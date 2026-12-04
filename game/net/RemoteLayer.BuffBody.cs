@@ -47,6 +47,7 @@ public sealed partial class RemoteLayer
         public void SetShadow(bool on) => FieldShadows.SetShadowEnabled(layer.npcs.RootOf(id), on);
         public void SetHideReason3(bool on) => layer.npcs.SetHideReason(id, BuffHideReason, on);
         public void SetAlpha(float alpha) => NodeFade.Set(layer.npcs.RootOf(id), alpha, true);
+        public void RemoveTracked() => layer.npcs.StopFade(id);
         public void SetListHidden(bool hidden) => layer.tags.SetBuffHidden(layer.npcs.RootOf(id), hidden);
         public void SetScale(float multiplier, float dt) => layer.npcs.SetBuffScale(id, multiplier, dt);
     }

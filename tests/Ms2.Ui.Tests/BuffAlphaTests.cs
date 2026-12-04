@@ -21,6 +21,7 @@ public class BuffAlphaTests
         public void SetListHidden(bool hidden) => Tag.Add(hidden);
         public void SetHideReason3(bool on) => Calls.Add($"hide3 {on}");
         public void SetAlpha(float alpha) => Calls.Add($"alpha {alpha}");
+        public void RemoveTracked() => Calls.Add("untrack");
         public void SetScale(float multiplier, float dt) { }
         public IEnumerable<string> NoShadow => Calls.Where(c => !c.StartsWith("shadow"));
     }
@@ -50,12 +51,12 @@ public class BuffAlphaTests
         list.UpdateBody();
         list.UpdateBody();
         Assert.That(list.Alpha, Is.EqualTo(0.5f));
-        Assert.That(body.NoShadow, Is.EqualTo(new[] { "hide3 False", "alpha 0.5" }), "set once, on the change");
+        Assert.That(body.NoShadow, Is.EqualTo(new[] { "untrack", "hide3 False", "alpha 0.5" }), "set once, on the change");
         list.Apply(new BuffPacket(BuffPacket.Remove, 5, 1, 7, 0, null, null));
         list.UpdateBody();
         Assert.That(list.Alpha, Is.EqualTo(1f));
         Assert.That(body.Calls, Does.Contain("shadow True"));
-        Assert.That(body.NoShadow.TakeLast(2), Is.EqualTo(new[] { "hide3 False", "alpha 1" }), "the body alpha back to 1");
+        Assert.That(body.NoShadow.TakeLast(3), Is.EqualTo(new[] { "untrack", "hide3 False", "alpha 1" }), "the body alpha back to 1");
     }
 
     [Test]
@@ -83,7 +84,7 @@ public class BuffAlphaTests
         body.Calls.Clear();
         list.Apply(new BuffPacket(BuffPacket.Remove, 5, 1, 7, 0, null, null));
         list.UpdateBody();
-        Assert.That(body.Calls, Is.EqualTo(new[] { "shadow True", "hide3 False", "alpha 1" }));
+        Assert.That(body.Calls, Is.EqualTo(new[] { "shadow True", "untrack", "hide3 False", "alpha 1" }));
     }
 
     [Test]
@@ -127,7 +128,7 @@ public class BuffAlphaTests
         var (l2, npc) = List(new Body { IsDead = true, IsPc = false });
         l2.Apply(Add(1, 2));
         l2.UpdateBody();
-        Assert.That(npc.NoShadow, Is.EqualTo(new[] { "hide3 False", "alpha 0.5" }));
+        Assert.That(npc.NoShadow, Is.EqualTo(new[] { "untrack", "hide3 False", "alpha 0.5" }));
     }
 
     [Test]

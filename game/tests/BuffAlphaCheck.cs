@@ -17,7 +17,8 @@ namespace Ms2Godot.Tests;
 ///   and its removal shows it again;
 /// - a fraction (the dim effects) leaves it shown and sets the list's alpha;
 /// - a hiding effect with a fraction alpha leaves the body drawn (no hostile or PvP local player here) but the list is hidden,
-///   which is what the name tag reads (LiveNameTags.SetBuffHidden).
+///   which is what the name tag reads (LiveNameTags.SetBuffHidden);
+/// - a buff alpha change on an npc still in its spawn fade stops the fade (CEffectService::RemoveTracked, :1036).
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class BuffAlphaCheck : Node3D
@@ -91,6 +92,27 @@ public partial class BuffAlphaCheck : Node3D
             Check(list.IsHidden && !pc.HasHideReason(3) && visual.Visible, "a hiding fractional effect hid a player no hostile local player looks at");
             list.Remove(3, 6);
             layer._Process(0);
+        }
+
+        // CEffectService::RemoveTracked (additionalcli_2.cpp:1036): a buff alpha change on an npc still fading in drops its fade
+        var npcs = (NpcLayer)typeof(RemoteLayer).GetField("npcs", Private).GetValue(layer);
+        var fadeRow = new Ms2.Formats.World.NpcTable(packs).Rows.FirstOrDefault(r => Ms2.Net.Replay.NpcSpawnFade.Fades(r.SpawnAlphaAnimation)
+            && r.Kfm != null && r.CollisionShape == "box");
+        Check(fadeRow != null, "no npc with a spawn alpha animation");
+        if (fadeRow != null)
+        {
+            layer.Tracker.Events.Enqueue(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = 77, NpcId = fadeRow.Id }));
+            layer._Process(0);
+            var npcLists = (IDictionary)typeof(RemoteLayer).GetField("npcBuffs", Private).GetValue(layer);
+            var npcList = (AdditionalBuffList)npcLists[77];
+            Check(npcs.FadeAlpha(77) != null && npcList != null, $"npc {fadeRow.Id}: no spawn fade running or no list");
+            if (npcList != null)
+            {
+                npcList.Apply(Add(5, dim));
+                layer._Process(0);
+                Check(npcs.FadeAlpha(77) == null, $"npc {fadeRow.Id}: its spawn fade still runs after the buff alpha was set");
+                npcList.Remove(5, 6);
+            }
         }
 
         long bare = CheckAlloc.Least(() => { for (int i = 0; i < 1000; i++) layer._Process(0); });

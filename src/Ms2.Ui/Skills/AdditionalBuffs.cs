@@ -212,6 +212,10 @@ public interface IBuffBody
     void SetHideReason3(bool on);
     /// <summary>vfunc_42(alpha, true): the node alpha of the owner's body (<c>NodeFade.Set(root, alpha, true)</c>).</summary>
     void SetAlpha(float alpha);
+    /// <summary>CEffectService::RemoveTracked(owner) @0x1411a6f00 (effectservice.cpp:1688-1701): the owner's running alpha
+    /// animation (StartAlphaAnimation's AddTracked, alphaanimation.cpp:290-292) is dropped, so it stops where it is
+    /// (~CAlphaAnimation, :326-338) and no longer drives the body's alpha; GameObject::vfunc_39 is empty. None by default.</summary>
+    void RemoveTracked() { }
     /// <summary>PCBase::IsBattleRiding (pcbase.cpp:3182-3187): the owner's ridee is a battle mount; false for an owner that cannot ride.</summary>
     bool IsBattleRiding => false;
     /// <summary>PCBase::vfunc_52 (pcbase.cpp:1064-1081): the list's scale multiplier is the actor's m_fScaleA8, and the actor's
@@ -820,8 +824,8 @@ public sealed class AdditionalBuffList
     /// <summary>
     /// AdditionalCliList::Update's alpha step FUN_140972770 @0x140972770 (additionalcli_2.cpp:1019-1041), once per frame after
     /// <see cref="SumIfDirty"/>: a dead owner is left as it is; on a change of the alpha an alpha of 0 adds hide reason 3, any other
-    /// removes hide reason 3 and sets the body alpha. STILL-OPEN: it also calls CEffectService::RemoveTracked(owner) (:1036), the
-    /// effects the sight band's fade tracks, which the port does not make.
+    /// stops the owner's tracked alpha animation (CEffectService::RemoveTracked, :1036, <see cref="IBuffBody.RemoveTracked"/>),
+    /// removes hide reason 3 and sets the body alpha.
     /// </summary>
     public void UpdateBody(float dt = 0f)
     {
@@ -837,6 +841,7 @@ public sealed class AdditionalBuffList
         if (NearlyEqual(a, 0f)) body.SetHideReason3(true);
         else
         {
+            body.RemoveTracked();
             body.SetHideReason3(false);
             body.SetAlpha(a);
         }

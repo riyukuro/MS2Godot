@@ -778,6 +778,13 @@ public sealed partial class NpcLayer
         if (over) i.Fade = null;
     }
 
+    /// <summary>CEffectService::RemoveTracked on a live npc (effectservice.cpp:1688-1701): its spawn fade (the tracked
+    /// CAlphaAnimation) is dropped, its meshes left at the value they have (~CAlphaAnimation's last update, alphaanimation.cpp:329).</summary>
+    public void StopFade(int id)
+    {
+        if (inst.TryGetValue(id, out var i)) i.Fade = null;
+    }
+
     /// <summary>The npc's fade alpha now, null when it has none running (for checks).</summary>
     public float? FadeAlpha(int id)
     {
