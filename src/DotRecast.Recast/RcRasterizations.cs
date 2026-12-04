@@ -143,7 +143,7 @@ namespace DotRecast.Recast
 
         /// Divides a convex polygon of max 12 vertices into two convex polygons
         /// across a separating axis.
-        /// 
+        ///
         /// @param[in]	inVerts			The input polygon vertices
         /// @param[in]	inVertsCount	The number of input polygon vertices
         /// @param[out]	outVerts1		Resulting polygon 1's vertices
@@ -218,7 +218,7 @@ namespace DotRecast.Recast
         ///	Rasterize a single triangle to the heightfield.
         ///
         ///	This code is extremely hot, so much care should be given to maintaining maximum perf here.
-        /// 
+        ///
         /// @param[in] 	v0					Triangle vertex 0
         /// @param[in] 	v1					Triangle vertex 1
         /// @param[in] 	v2					Triangle vertex 2
@@ -229,7 +229,7 @@ namespace DotRecast.Recast
         /// @param[in] 	cellSize			The x and z axis size of a voxel in the heightfield
         /// @param[in] 	inverseCellSize		1 / cellSize
         /// @param[in] 	inverseCellHeight	1 / cellHeight
-        /// @param[in] 	flagMergeThreshold	The threshold in which area flags will be merged 
+        /// @param[in] 	flagMergeThreshold	The threshold in which area flags will be merged
         /// @returns true if the operation completes successfully.  false if there was an error adding spans to the heightfield.
         private static bool RasterizeTri(float[] verts, int v0, int v1, int v2,
             int areaID, RcHeightfield heightfield,
@@ -410,7 +410,7 @@ namespace DotRecast.Recast
         /// Rasterizes an indexed triangle mesh into the specified heightfield.
         ///
         /// Spans will only be added for triangles that overlap the heightfield grid.
-        /// 
+        ///
         /// @see rcHeightfield
         /// @ingroup recast
         /// @param[in,out]	context				The build context to use during the operation.
@@ -420,7 +420,7 @@ namespace DotRecast.Recast
         /// @param[in]		triAreaIDs			The area id's of the triangles. [Limit: <= #RC_WALKABLE_AREA] [Size: @p nt]
         /// @param[in]		numTris				The number of triangles.
         /// @param[in,out]	heightfield			An initialized heightfield.
-        /// @param[in]		flagMergeThreshold	The distance where the walkable flag is favored over the non-walkable flag. 
+        /// @param[in]		flagMergeThreshold	The distance where the walkable flag is favored over the non-walkable flag.
         ///										[Limit: >= 0] [Units: vx]
         /// @returns True if the operation completed successfully.
         public static void RasterizeTriangles(RcContext context, float[] verts, int[] tris, int[] triAreaIDs, int numTris,
@@ -445,7 +445,7 @@ namespace DotRecast.Recast
         /// Expects each triangle to be specified as three sequential vertices of 3 floats.
         ///
         /// Spans will only be added for triangles that overlap the heightfield grid.
-        /// 
+        ///
         /// @see rcHeightfield
         /// @ingroup recast
         /// @param[in,out]	context				The build context to use during the operation.
@@ -453,7 +453,7 @@ namespace DotRecast.Recast
         /// @param[in]		triAreaIDs			The area id's of the triangles. [Limit: <= #RC_WALKABLE_AREA] [Size: @p nt]
         /// @param[in]		numTris				The number of triangles.
         /// @param[in,out]	heightfield			An initialized heightfield.
-        /// @param[in]		flagMergeThreshold	The distance where the walkable flag is favored over the non-walkable flag. 
+        /// @param[in]		flagMergeThreshold	The distance where the walkable flag is favored over the non-walkable flag.
         /// 									[Limit: >= 0] [Units: vx]
         /// @returns True if the operation completed successfully.
         public static void RasterizeTriangles(RcContext context, float[] verts, int[] triAreaIDs, int numTris, RcHeightfield heightfield, int flagMergeThreshold)

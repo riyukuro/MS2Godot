@@ -22,7 +22,7 @@ using DotRecast.Core.Numerics;
 
 namespace DotRecast.Recast
 {
-    /// Represents a polygon mesh suitable for use in building a navigation mesh. 
+    /// Represents a polygon mesh suitable for use in building a navigation mesh.
     /// @ingroup recast
     public class RcPolyMesh
     {

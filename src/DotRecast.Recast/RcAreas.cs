@@ -30,12 +30,12 @@ namespace DotRecast.Recast
     public static class RcAreas
     {
         /// Erodes the walkable area within the heightfield by the specified radius.
-        /// 
-        /// Basically, any spans that are closer to a boundary or obstruction than the specified radius 
+        ///
+        /// Basically, any spans that are closer to a boundary or obstruction than the specified radius
         /// are marked as un-walkable.
         ///
         /// This method is usually called immediately after the heightfield has been built.
-        /// 
+        ///
         /// @see rcCompactHeightfield, rcBuildCompactHeightfield, rcConfig::walkableRadius
         /// @ingroup recast
         ///
@@ -250,13 +250,13 @@ namespace DotRecast.Recast
         }
 
         /// Applies a median filter to walkable area types (based on area id), removing noise.
-        /// 
+        ///
         /// This filter is usually applied after applying area id's using functions
         /// such as #rcMarkBoxArea, #rcMarkConvexPolyArea, and #rcMarkCylinderArea.
-        /// 
+        ///
         /// @see rcCompactHeightfield
         /// @ingroup recast
-        /// 
+        ///
         /// @param[in,out]	context		The build context to use during the operation.
         /// @param[in,out]	compactHeightfield		A populated compact heightfield.
         /// @returns True if the operation completed successfully.
@@ -333,11 +333,11 @@ namespace DotRecast.Recast
             return true;
         }
 
-        /// Applies an area id to all spans within the specified bounding box. (AABB) 
-        /// 
+        /// Applies an area id to all spans within the specified bounding box. (AABB)
+        ///
         /// @see rcCompactHeightfield, rcMedianFilterWalkableArea
         /// @ingroup recast
-        /// 
+        ///
         /// @param[in,out]	context				The build context to use during the operation.
         /// @param[in]		boxMinBounds		The minimum extents of the bounding box. [(x, y, z)] [Units: wu]
         /// @param[in]		boxMaxBounds		The maximum extents of the bounding box. [(x, y, z)] [Units: wu]
@@ -351,7 +351,7 @@ namespace DotRecast.Recast
             int zSize = compactHeightfield.height;
             int zStride = xSize; // For readability
 
-            // Find the footprint of the box area in grid cell coordinates. 
+            // Find the footprint of the box area in grid cell coordinates.
             int minX = (int)((boxMinBounds[0] - compactHeightfield.bmin.X) / compactHeightfield.cs);
             int minY = (int)((boxMinBounds[1] - compactHeightfield.bmin.Y) / compactHeightfield.ch);
             int minZ = (int)((boxMinBounds[2] - compactHeightfield.bmin.Z) / compactHeightfield.cs);
@@ -428,16 +428,16 @@ namespace DotRecast.Recast
             }
         }
 
-        /// Applies the area id to the all spans within the specified convex polygon. 
+        /// Applies the area id to the all spans within the specified convex polygon.
         ///
         /// The value of spacial parameters are in world units.
-        /// 
-        /// The y-values of the polygon vertices are ignored. So the polygon is effectively 
+        ///
+        /// The y-values of the polygon vertices are ignored. So the polygon is effectively
         /// projected onto the xz-plane, translated to @p minY, and extruded to @p maxY.
-        /// 
+        ///
         /// @see rcCompactHeightfield, rcMedianFilterWalkableArea
         /// @ingroup recast
-        /// 
+        ///
         /// @param[in,out]	context				The build context to use during the operation.
         /// @param[in]		verts				The vertices of the polygon [For: (x, y, z) * @p numVerts]
         /// @param[in]		numVerts			The number of vertices in the polygon.
@@ -467,7 +467,7 @@ namespace DotRecast.Recast
             bmin.Y = minY;
             bmax.Y = maxY;
 
-            // Compute the grid footprint of the polygon 
+            // Compute the grid footprint of the polygon
             int minx = (int)((bmin.X - compactHeightfield.bmin.X) / compactHeightfield.cs);
             int miny = (int)((bmin.Y - compactHeightfield.bmin.Y) / compactHeightfield.ch);
             int minz = (int)((bmin.Z - compactHeightfield.bmin.Z) / compactHeightfield.cs);
@@ -555,13 +555,13 @@ namespace DotRecast.Recast
 
 
         /// Applies the area id to all spans within the specified y-axis-aligned cylinder.
-        /// 
+        ///
         /// @see rcCompactHeightfield, rcMedianFilterWalkableArea
-        /// 
+        ///
         /// @ingroup recast
-        /// 
+        ///
         /// @param[in,out]	context				The build context to use during the operation.
-        /// @param[in]		position			The center of the base of the cylinder. [Form: (x, y, z)] [Units: wu] 
+        /// @param[in]		position			The center of the base of the cylinder. [Form: (x, y, z)] [Units: wu]
         /// @param[in]		radius				The radius of the cylinder. [Units: wu] [Limit: > 0]
         /// @param[in]		height				The height of the cylinder. [Units: wu] [Limit: > 0]
         /// @param[in]		areaId				The area id to apply. [Limit: <= #RC_WALKABLE_AREA]
@@ -731,7 +731,7 @@ namespace DotRecast.Recast
         /// Helper function to offset convex polygons for rcMarkConvexPolyArea.
         ///
         /// @ingroup recast
-        /// 
+        ///
         /// @param[in]		verts		The vertices of the polygon [Form: (x, y, z) * @p numVerts]
         /// @param[in]		numVerts	The number of vertices in the polygon.
         /// @param[in]		offset		How much to offset the polygon by. [Units: wu]

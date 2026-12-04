@@ -23,7 +23,7 @@ using DotRecast.Core;
 
 namespace DotRecast.Recast
 {
-    
+
     using static RcRecast;
 
     // Altered from the release: walks the struct spans by index.
@@ -34,16 +34,16 @@ namespace DotRecast.Recast
         /// This removes small obstacles that the agent would be able to walk over such as curbs, and also allows agents to move up structures such as stairs.
         /// This removes small obstacles and rasterization artifacts that the agent would be able to walk over
         /// such as curbs.  It also allows agents to move up terraced structures like stairs.
-        /// 
+        ///
         /// Obstacle spans are marked walkable if: <tt>obstacleSpan.smax - walkableSpan.smax < walkableClimb</tt>
-        /// 
+        ///
         /// @warning Will override the effect of #rcFilterLedgeSpans.  If both filters are used, call #rcFilterLedgeSpans only after applying this filter.
         ///
         /// @see rcHeightfield, rcConfig
-        /// 
+        ///
         /// @ingroup recast
         /// @param[in,out]	context			The build context to use during the operation.
-        /// @param[in]		walkableClimb	Maximum ledge height that is considered to still be traversable. 
+        /// @param[in]		walkableClimb	Maximum ledge height that is considered to still be traversable.
         /// 								[Limit: >=0] [Units: vx]
         /// @param[in,out]	heightfield		A fully built heightfield.  (All spans have been added.)
         public static void FilterLowHangingWalkableObstacles(RcContext context, int walkableClimb, RcHeightfield heightfield)
@@ -86,18 +86,18 @@ namespace DotRecast.Recast
         ///
         /// A ledge is a span with one or more neighbors whose maximum is further away than @p walkableClimb
         /// from the current span's maximum.
-        /// This method removes the impact of the overestimation of conservative voxelization 
+        /// This method removes the impact of the overestimation of conservative voxelization
         /// so the resulting mesh will not have regions hanging in the air over ledges.
-        /// 
+        ///
         /// A span is a ledge if: <tt>rcAbs(currentSpan.smax - neighborSpan.smax) > walkableClimb</tt>
-        /// 
+        ///
         /// @see rcHeightfield, rcConfig
-        /// 
+        ///
         /// @ingroup recast
         /// @param[in,out]	context				The build context to use during the operation.
-        /// @param[in]		walkableHeight	Minimum floor to 'ceiling' height that will still allow the floor area to 
+        /// @param[in]		walkableHeight	Minimum floor to 'ceiling' height that will still allow the floor area to
         /// 								be considered walkable. [Limit: >= 3] [Units: vx]
-        /// @param[in]		walkableClimb	Maximum ledge height that is considered to still be traversable. 
+        /// @param[in]		walkableClimb	Maximum ledge height that is considered to still be traversable.
         /// 								[Limit: >=0] [Units: vx]
         /// @param[in,out]	heightfield			A fully built heightfield.  (All spans have been added.)
         public static void FilterLedgeSpans(RcContext context, int walkableHeight, int walkableClimb, RcHeightfield heightfield)
@@ -148,7 +148,7 @@ namespace DotRecast.Recast
                             int neighborSpan = heightfield.spans[neighborX + neighborZ * xSize];
 
                             // The most we can step down to the neighbor is the walkableClimb distance.
-                            // Start with the area under the neighbor span                            
+                            // Start with the area under the neighbor span
                             int neighborCeiling = neighborSpan != 0 ? heightfield.Span(neighborSpan).smin : RC_SPAN_MAX_HEIGHT;
 
                             // Skip neightbour if the gap between the spans is too small.
@@ -210,17 +210,17 @@ namespace DotRecast.Recast
         }
 
         /// Marks walkable spans as not walkable if the clearance above the span is less than the specified walkableHeight.
-        /// 
-        /// For this filter, the clearance above the span is the distance from the span's 
+        ///
+        /// For this filter, the clearance above the span is the distance from the span's
         /// maximum to the minimum of the next higher span in the same column.
         /// If there is no higher span in the column, the clearance is computed as the
         /// distance from the top of the span to the maximum heightfield height.
-        /// 
+        ///
         /// @see rcHeightfield, rcConfig
         /// @ingroup recast
-        /// 
+        ///
         /// @param[in,out]	context			The build context to use during the operation.
-        /// @param[in]		walkableHeight	Minimum floor to 'ceiling' height that will still allow the floor area to 
+        /// @param[in]		walkableHeight	Minimum floor to 'ceiling' height that will still allow the floor area to
         /// 								be considered walkable. [Limit: >= 3] [Units: vx]
         /// @param[in,out]	heightfield		A fully built heightfield.  (All spans have been added.)
         public static void FilterWalkableLowHeightSpans(RcContext context, int walkableHeight, RcHeightfield heightfield)

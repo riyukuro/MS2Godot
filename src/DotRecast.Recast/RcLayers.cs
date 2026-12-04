@@ -25,7 +25,7 @@ using DotRecast.Core.Numerics;
 
 namespace DotRecast.Recast
 {
-    
+
     using static RcRecast;
 
     public static class RcLayers
@@ -53,9 +53,9 @@ namespace DotRecast.Recast
         }
 
         /// @par
-        /// 
+        ///
         /// See the #rcConfig documentation for more information on the configuration parameters.
-        /// 
+        ///
         /// @see rcAllocHeightfieldLayerSet, rcCompactHeightfield, rcHeightfieldLayerSet, rcConfig
         /// @}
         /// @name Layer, Contour, Polymesh, and Detail Mesh Functions
@@ -66,9 +66,9 @@ namespace DotRecast.Recast
         /// @ingroup recast
         /// @param[in,out]	ctx				The build context to use during the operation.
         /// @param[in]		chf				A fully built compact heightfield.
-        /// @param[in]		borderSize		The size of the non-navigable border around the heightfield. [Limit: >=0] 
+        /// @param[in]		borderSize		The size of the non-navigable border around the heightfield. [Limit: >=0]
         ///  								[Units: vx]
-        /// @param[in]		walkableHeight	Minimum floor to 'ceiling' height that will still allow the floor area 
+        /// @param[in]		walkableHeight	Minimum floor to 'ceiling' height that will still allow the floor area
         ///  								to be considered walkable. [Limit: >= 3] [Units: vx]
         /// @param[out]		lset			The resulting layer set. (Must be pre-allocated.)
         /// @returns True if the operation completed successfully.
@@ -79,10 +79,10 @@ namespace DotRecast.Recast
 
             int w = chf.width;
             int h = chf.height;
-            
+
             int[] srcReg = new int[chf.spanCount];
             Array.Fill(srcReg, 0xFF);
-            
+
             int nsweeps = chf.width; // Math.Max(chf.width, chf.height);
             RcLayerSweepSpan[] sweeps = new RcLayerSweepSpan[nsweeps];
             for (int i = 0; i < sweeps.Length; i++)
@@ -93,7 +93,7 @@ namespace DotRecast.Recast
             // Partition walkable area into monotone regions.
             int[] prevCount = new int[256];
             int regId = 0;
-            
+
             // Sweep one line at a time.
             for (int y = borderSize; y < h - borderSize; ++y)
             {
@@ -110,9 +110,9 @@ namespace DotRecast.Recast
                         ref RcCompactSpan s = ref chf.spans[i];
                         if (chf.areas[i] == RC_NULL_AREA)
                             continue;
-                        
+
                         int sid = 0xFF;
-                        
+
                         // -x
                         if (GetCon(ref s, 0) != RC_NOT_CONNECTED)
                         {
@@ -450,7 +450,7 @@ namespace DotRecast.Recast
             bmin.Z += borderSize * chf.cs;
             bmax.X -= borderSize * chf.cs;
             bmax.Z -= borderSize * chf.cs;
-            
+
             lset = new RcHeightfieldLayerSet();
             lset.layers = new RcHeightfieldLayer[layerId];
             for (int i = 0; i < lset.layers.Length; i++)

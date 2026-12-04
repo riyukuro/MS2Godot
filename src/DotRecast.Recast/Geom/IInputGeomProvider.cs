@@ -32,7 +32,7 @@ namespace DotRecast.Recast.Geom
         RcVec3f GetMeshBoundsMax();
 
         IEnumerable<RcTriMesh> Meshes();
-        
+
         // convex volume
         void AddConvexVolume(RcConvexVolume convexVolume);
         IList<RcConvexVolume> ConvexVolumes();

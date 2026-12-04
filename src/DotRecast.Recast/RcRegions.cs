@@ -25,7 +25,7 @@ using DotRecast.Core;
 
 namespace DotRecast.Recast
 {
-    
+
     using static RcRecast;
 
     public static class RcRegions
