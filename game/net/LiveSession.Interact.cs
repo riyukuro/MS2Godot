@@ -30,6 +30,11 @@ public partial class LiveSession
     public Action<LiveInteractObject, string, bool> InteractEffect;
     /// <summary>The field's interact draws (World.FieldInteractDraws.StateEffect): a state effect a quest change shows or clears.</summary>
     public Action<LiveInteractObject, string> InteractStateEffect;
+    /// <summary>The field's interact draws (World.FieldInteractDraws.ReactionEffect): the interaction state's effect up at an object
+    /// (true) or stopped (false).</summary>
+    public Action<LiveInteractObject, string, bool> InteractReactionEffect;
+    /// <summary>The field's interact draws (World.FieldInteractDraws.ReactObjectAni): a mesh object's row reactObjectAni.</summary>
+    public Action<LiveInteractObject, string> InteractReactObjectAni;
     /// <summary>The action key's pick gained or lost its outline (CInteractObject::SetVisible, <see cref="IInteractHost.OnHighlightChanged"/>).</summary>
     public Action<LiveInteractObject, bool> InteractHighlight;
     /// <summary>The action key's pick changed (UIGuildFlagTooltip::HideTooltip) or picked an object by name
@@ -1402,6 +1407,8 @@ public partial class LiveSession
         public void OnObjectRemoveEffect(LiveInteractObject obj, string effect) => s.InteractEffect?.Invoke(obj, effect, false);
 
         public void OnStateEffectChanged(LiveInteractObject obj, string effect) => s.InteractStateEffect?.Invoke(obj, effect);
+        public void OnReactionEffect(LiveInteractObject at, string effect, bool on) => s.InteractReactionEffect?.Invoke(at, effect, on);
+        public void OnReactObjectAni(LiveInteractObject obj, string ani) => s.InteractReactObjectAni?.Invoke(obj, ani);
         public void OnHighlightChanged(LiveInteractObject obj, bool on) => s.InteractHighlight?.Invoke(obj, on);
         public void HideFlagTooltip() => s.InteractFlagTooltipHide?.Invoke();
         public void ShowFlagTooltip(string name) => s.InteractFlagTooltipShow?.Invoke(name);

@@ -11,8 +11,9 @@ namespace Ms2.Ui.Tests;
 /// every data set: what the client does with them (CInteractObject::vfunc_4 @0x1413fd740, interactobject.cpp:391-419, whose
 /// FUN_1413fdfc0 checks the row's use mask; UpdateStateEffect @0x1413fe500, :627-634, whose GetStateQuestMask gives the
 /// normal mask for state 0 and the reactable mask for state 1, and ShowStateEffect plays vfunc_13's effect: the row's normal or
-/// reactable effect). Nothing else reads the row's interaction mask or interaction effect (the loader only stores them), and the
-/// success effect plays from vfunc_12 on a finished use.
+/// reactable effect). The row's interaction mask and interaction effect are read only by StateInteraction::CreateReactionEffect
+/// (@0x1417d22f0, stateinteractdata.cpp:488-515; InteractReactionSweepTests), and the success effect plays from vfunc_12 on a
+/// finished use.
 /// </summary>
 [DataFixture]
 public class InteractQuestMaskSweepTests
@@ -117,7 +118,7 @@ public class InteractQuestMaskSweepTests
             if (effectOn) shown++;
         }
         TestContext.Progress.WriteLine($"{DataSets.Var}: {table.Count} interact rows; use mask {useMask}, reactable mask {reactMask}, normal mask {normalMask}, " +
-            $"interaction mask {interactionMask} (never read); effects normal {normalEffect}, reactable {reactEffect}, success {successEffect}, interaction {interactionEffect} (never read); " +
+            $"interaction mask {interactionMask} (read by the reaction effect); effects normal {normalEffect}, reactable {reactEffect}, success {successEffect}, interaction {interactionEffect} (read by the reaction effect); " +
             $"{rows} masked or reactable-effect rows, {outOfScope} not driven, {blocked} driven, {shown} showed the effect with their quests; " +
             $"{unresolved} effect paths without an effect file ({missing.Count} distinct): {string.Join(", ", missing.Take(12))}; {problems.Count} differences");
         Assert.That(rows, Is.GreaterThan(0));

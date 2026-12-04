@@ -143,6 +143,8 @@ public class EffectCasterKindSiteTests
             "1: CInteractObject::vfunc_12's success effect kept as m_nParticle, the local player its actor (interactobject.cpp:647-665)"),
         new("scripts/world/FieldInteractDraws.cs", "int handle = effects.Spawn(effect, StateAt(o), false, 0)", "RegionSkills.Spawn: CasterSystem",
             "0: CInteractObject::ShowStateEffect's state effect, request m_nObject 0 (interactobject.cpp:451-471)"),
+        new("scripts/world/FieldInteractDraws.cs", "reactionHandle = effects.Spawn(effect, StateAt(at), false, 0)", "RegionSkills.Spawn: CasterSystem",
+            "0: StateInteraction::CreateReactionEffect's interaction effect, request m_nObject 0 (stateinteractdata.cpp:488-515)"),
         // click to move's click mark: MouseClickEffect.Spawn inserts it through the field's RegionSkills with kind 0
         new("scripts/movement/MouseMove.cs", "Ms2.Ui.MouseClickEffect.Spawn(Effects, at)", "RegionSkills.Insert: CasterSystem",
             "0: CMouseController::SpawnClickEffect's one-shot, request m_nObject 0 (mousecontroller.cpp:469-483)"),

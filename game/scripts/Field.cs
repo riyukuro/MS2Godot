@@ -351,6 +351,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             lsInteract.InteractRemoved = Interacts.Remove;
             lsInteract.InteractEffect = Interacts.Effect;
             lsInteract.InteractStateEffect = Interacts.StateEffect;
+            lsInteract.InteractReactionEffect = Interacts.ReactionEffect;
+            lsInteract.InteractReactObjectAni = Interacts.ReactObjectAni;
             lsInteract.InteractHighlight = Interacts.Highlight;
             lsInteract.WeaponHighlight = Interacts.HighlightCube;
         }
@@ -566,7 +568,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Vibrates?.Detach();
         if (Interacts != null)
         {
-            if (Net.LiveSession.Instance is { } ls && ls.InteractStateDrawn == Interacts.Apply) { ls.InteractStateDrawn = null; ls.InteractRemoved = null; ls.InteractEffect = null; ls.InteractStateEffect = null; ls.InteractHighlight = null; }
+            if (Net.LiveSession.Instance is { } ls && ls.InteractStateDrawn == Interacts.Apply) { ls.InteractStateDrawn = null; ls.InteractRemoved = null; ls.InteractEffect = null; ls.InteractStateEffect = null; ls.InteractReactionEffect = null; ls.InteractReactObjectAni = null; ls.InteractHighlight = null; }
             Interacts.Detach();
         }
         Liftables?.Detach();

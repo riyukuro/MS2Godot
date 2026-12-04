@@ -255,6 +255,41 @@ public sealed class FieldInteractDraws
         ShowEffect(o, effect);
     }
 
+    int reactionHandle;
+
+    /// <summary>StateInteraction::CreateReactionEffect (stateinteractdata.cpp:488-515) and the state's end (:342-345): the effect
+    /// at the object's position + 1 z with its rotation, kept as the one handle the state holds, faded out when it ends.</summary>
+    public void ReactionEffect(LiveInteractObject at, string effect, bool on)
+    {
+        if (effects == null) return;
+        if (!on)
+        {
+            if (reactionHandle != 0) effects.FadeOut(reactionHandle, 0);
+            reactionHandle = 0;
+            return;
+        }
+        if (at == null || string.IsNullOrEmpty(effect)) return;
+        reactionHandle = effects.Spawn(effect, StateAt(at), false, 0);
+    }
+
+    /// <summary>CInteractMeshObject::PlayReactAni (interactobject.cpp:936-937) through FUN_1413ff690 (:909-921): an actor plays the
+    /// sequence once; a mesh entity's NifAsset becomes the asset, which changes the drawn model only where it names the entity's
+    /// asset A or B (STILL-OPEN: an asset the entity does not carry has no loaded model to show here).</summary>
+    public void ReactObjectAni(LiveInteractObject o, string ani)
+    {
+        if (model == null || o == null) return;
+        if (o.AssetType == 2)
+        {
+            if (ActorOf(o, out var actor)) actor.PlayAnimation(ani);
+        }
+        else if (o.AssetType == 1 && (string.Equals(ani, o.AssetA, StringComparison.Ordinal) || string.Equals(ani, o.AssetB, StringComparison.Ordinal)))
+        {
+            LiveInteractObjects.ApplyMeshAsset(o, ani);
+            SetVisible(o, o.State != 2);
+            SwapCollision(o);
+        }
+    }
+
     /// <summary>The object's remove (InteractObject mode 10): its entity goes (hidden here), its state effect is removed and its
     /// box released (WorldService::FUN_141bc5d60 and the objects' dtors, interactobject.cpp:344-351).</summary>
     public void Remove(LiveInteractObject o)

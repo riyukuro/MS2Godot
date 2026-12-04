@@ -37,7 +37,7 @@ public class InteractGateSweepTests
     };
 
     /// <summary>A host that satisfies every gate of the row except the four under test, and the object made from it as a state-1 one.</summary>
-    static LiveInteractObjects Make(InteractObjectRow row, LiveInteractObjectsTests.Host host, out LiveInteractObject o)
+    internal static LiveInteractObjects Make(InteractObjectRow row, LiveInteractObjectsTests.Host host, out LiveInteractObject o)
     {
         foreach (var m in new[] { row.MaskUse })
             foreach (var rg in m.Ranges) host.Quests[rg.StartQuest] = Standing(rg.StartState);
@@ -49,7 +49,18 @@ public class InteractGateSweepTests
         return live;
     }
 
-    static bool Drivable(InteractObjectRow row) =>
+    /// <summary>A host with every gate of the row open: its house privilege, arena point, mastery grade and required effect.</summary>
+    internal static LiveInteractObjectsTests.Host OpenHost(InteractObjectRow row)
+    {
+        var h = new LiveInteractObjectsTests.Host();
+        if (row.HomePrivilegeCheck != 0) h.HomePrivilegeRows.Add(row.Id);
+        if (row.CanInteractTeamId != 0) h.OwnPvpPoint = row.CanInteractTeamId;
+        if (row.MasteryType != 0 && row.MasteryValue > 0) h.Mastery[row.MasteryType] = row.MasteryValue;
+        if (row.ConditionEffects.Length > 0) h.Effects.Add(row.ConditionEffects[^1]);
+        return h;
+    }
+
+    internal static bool Drivable(InteractObjectRow row) =>
         row.Type != InteractObjectMessage.KindWatchTower && row.Type != InteractObjectMessage.KindGathering
         && (!row.MaskUse.IsSatisfied || row.MaskUse.Enable != 0 && row.MaskUse.Ranges.All(r => r.StartState is >= 1 and <= 3))
         && row.MaskUse.Ranges.Select(r => r.StartQuest).Distinct().Count() == row.MaskUse.Ranges.Count;
@@ -75,16 +86,7 @@ public class InteractGateSweepTests
             if (!Drivable(row)) { outOfScope++; continue; }
             driven++;
 
-            // a host with every gate open
-            LiveInteractObjectsTests.Host Open()
-            {
-                var h = new LiveInteractObjectsTests.Host();
-                if (hHome) h.HomePrivilegeRows.Add(row.Id);
-                if (hArena) h.OwnPvpPoint = row.CanInteractTeamId;
-                if (hMastery) h.Mastery[row.MasteryType] = row.MasteryValue;
-                if (hEffects) h.Effects.Add(row.ConditionEffects[^1]);
-                return h;
-            }
+            LiveInteractObjectsTests.Host Open() => OpenHost(row);
             string Name(string what) => $"row {row.Id} {what}";
             var all = Make(row, Open(), out var o);
             if (!all.CanUse(o)) problems.Add(Name("with every gate open: refused"));

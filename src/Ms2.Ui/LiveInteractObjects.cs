@@ -107,6 +107,13 @@ public interface IInteractHost
     /// <summary>SSG_INTERACT_REMOVE's effect (scenestategame.cpp:6415-6426): CEffectService::InsertEffect, one-shot, at the
     /// object's position with no rotation, object kind 0, before the object is removed.</summary>
     void OnObjectRemoveEffect(LiveInteractObject obj, string effect) { }
+    /// <summary>StateInteraction::CreateReactionEffect (@0x1417d22f0, stateinteractdata.cpp:488-515): the row's interaction effect
+    /// is spawned at <paramref name="at"/> (the nearest reactable object) plus 1 z with its rotation, scale 1, object kind 0, and
+    /// kept as the state's m_nEffect; <paramref name="on"/> false is the state's end (vfunc_5, :342-345: FUN_1411a6060 stops it).</summary>
+    void OnReactionEffect(LiveInteractObject at, string effect, bool on) { }
+    /// <summary>CInteractMeshObject::PlayReactAni (@0x1413ff840, interactobject.cpp:936-937): the row's reactObjectAni through
+    /// FUN_1413ff690 (:909-921): an MS2InteractMesh entity's NifAsset becomes the asset, an MS2InteractActor plays it once.</summary>
+    void OnReactObjectAni(LiveInteractObject obj, string ani) { }
     /// <summary>CInteractObject::vfunc_12 (@0x1413fe5d0): success particle effect at object pose.</summary>
     void OnObjectSuccessEffect(LiveInteractObject obj, string effectAsset);
     /// <summary>CInteractUIObject::vfunc_2 (@0x141400260, interactobject.cpp:1045-1056): the dialog the swf name finds
@@ -223,7 +230,8 @@ public sealed class LiveInteractObject
 /// <para>
 /// STILL-OPEN: ShutdownInteractObjectId event gate, CInteractMeshObject dynamic PhysX box toggle / NIF asset swap, CInteractGuildPosterObject upload,
 /// CInteractBillBoardObject owner dialog check, RideOffActionInteract dismount-then-interact, and OnInteractObject
-/// mode 15 (field weapon equip PC::FUN_14165f1f0).
+/// mode 15 (field weapon equip PC::FUN_14165f1f0), and the react animation's asset type 1 case for a URN that is neither the mesh's asset A
+/// nor asset B (CInteractMeshObject::PlayReactAni, interactobject.cpp:909-937).
 /// </para>
 /// </summary>
 public sealed class LiveInteractObjects : ICastingEventListener
@@ -241,6 +249,8 @@ public sealed class LiveInteractObjects : ICastingEventListener
     readonly List<LiveInteractObject> gatherInRange = new();
     readonly List<LiveInteractObject> activeGatherTargets = new();
     readonly Func<int, QuestMaskTable.QuestStatus> questLookup;
+    /// <summary>StateInteraction::m_nEffect is up (<see cref="CreateReactionEffect"/>).</summary>
+    bool reactionUp;
 
     /// <summary>CGameEventValueManager's MasteryReduce (the game event list's), for the gathering cast time and caption; the
     /// session sets its own, kept across fields.</summary>
@@ -1253,12 +1263,13 @@ public sealed class LiveInteractObjects : ICastingEventListener
     /// row only, which InteractAction never passes). The cast's object is then the nearest reactable one
     /// (FUN_141bc6090(pos, 1)); none ends the state. A gathering object sends 0x0b for every usable kind 6 object in the
     /// mastery distance (none: the state stays, with no cast); any other kind sends 0x0b only when usable (vfunc_8), and
-    /// the casting bar starts either way. A held item is let go first (SendRequestCube, :264-265). STILL-OPEN: CreateReactionEffect.
+    /// the casting bar starts either way. A held item is let go first (SendRequestCube, :264-265). CreateReactionEffect runs first (:259).
     /// </summary>
     void EnterInteraction(LiveInteractObject obj, Vec3 playerPos)
     {
         CancelCast();
         var row = obj.Row;
+        CreateReactionEffect(row, playerPos);
         if (row.ReactAnis.Length > 0) host.PlayPlayerAnim(row.ReactAnis[rng.Next(row.ReactAnis.Length)], loop: true);
         Held?.SendRequestCube(host.Send);     // GetHeldItem, then PC::SendRequestCube (stateinteractdata.cpp:264-265)
 
@@ -1288,11 +1299,13 @@ public sealed class LiveInteractObjects : ICastingEventListener
             var names = new string[activeGatherTargets.Count];
             for (int i = 0; i < activeGatherTargets.Count; i++) names[i] = activeGatherTargets[i].Name;
             host.Send(new InteractObjectStartRequest(names));
+            for (int i = 0; i < activeGatherTargets.Count; i++) PlayReactAni(activeGatherTargets[i]);   // :437-445
         }
         else if (CanUse(target))
         {
-            // CInteractObject::vfunc_8 (@0x1413fe370)
+            // CInteractObject::vfunc_8 (@0x1413fe370), then CInteractMeshObject::vfunc_8's PlayReactAni (:828-832)
             host.Send(new InteractObjectStartRequest(target.Name));
+            PlayReactAni(target);
         }
 
         // CInteractObject::vfunc_6 (@0x1413fd9b0): the action name and the row's reactTime; CInteractGatheringObject::vfunc_6
@@ -1312,6 +1325,36 @@ public sealed class LiveInteractObjects : ICastingEventListener
 
     }
 
+    /// <summary>StateInteraction::CreateReactionEffect (@0x1417d22f0, stateinteractdata.cpp:488-515), run when the state 0x8a is
+    /// entered (:259): the picked row's interaction effect, when the row's interaction mask holds (its own quest standing; no
+    /// mask passes), at the nearest reactable object's position + (0, 0, 1) with that object's rotation. No such object or no
+    /// effect: none. It is stopped when the state ends (<see cref="EndReactionEffect"/>).</summary>
+    void CreateReactionEffect(InteractObjectRow row, Vec3 playerPos)
+    {
+        if (string.IsNullOrEmpty(row.EffectInteraction)) return;
+        if (!QuestMaskTable.Check(row.MaskInteraction, questLookup)) return;
+        var at = FindNearest(playerPos, skipDisabled: true);
+        if (at == null) return;
+        reactionUp = true;
+        host.OnReactionEffect(at, row.EffectInteraction, true);
+    }
+
+    /// <summary>StateInteraction::vfunc_5 (@0x1417d1780, stateinteractdata.cpp:342-345): the state's end stops its effect.</summary>
+    void EndReactionEffect()
+    {
+        if (!reactionUp) return;
+        reactionUp = false;
+        host.OnReactionEffect(null, "", false);
+    }
+
+    /// <summary>CInteractMeshObject::PlayReactAni (@0x1413ff840, interactobject.cpp:936-937), from vfunc_8 (:828-832) and from
+    /// SendInteractObjectMode11 (stateinteractdata.cpp:437-445) for each object it sent: a mesh kind's row reactObjectAni.</summary>
+    void PlayReactAni(LiveInteractObject o)
+    {
+        if (o?.Row == null || !IsMeshKind(o.Kind) || string.IsNullOrEmpty(o.Row.ReactObjectAni)) return;
+        host.OnReactObjectAni(o, o.Row.ReactObjectAni);
+    }
+
     /// <summary>ICastingEventListener::OnCastingFinished (@0x1417d2210, stateinteractdata.cpp:467).</summary>
     public void OnCastingFinished() => castingFinished = true;
 
@@ -1324,6 +1367,7 @@ public sealed class LiveInteractObjects : ICastingEventListener
         castEndMs = 0;
         castingTarget = null;
         activeGatherTargets.Clear();
+        EndReactionEffect();
         host.StopPlayerInteractAnim();
     }
 
@@ -1378,6 +1422,7 @@ public sealed class LiveInteractObjects : ICastingEventListener
         castingFinished = false;
         castEndMs = 0;
         castingTarget = null;
+        EndReactionEffect();
         host.StopPlayerInteractAnim();
 
         if (obj.Kind == InteractObjectMessage.KindGathering)
@@ -1416,6 +1461,7 @@ public sealed class LiveInteractObjects : ICastingEventListener
         castingTarget = null;
         activeGatherTargets.Clear();
         host.CancelCasting();
+        EndReactionEffect();
         host.StopPlayerInteractAnim();
     }
 

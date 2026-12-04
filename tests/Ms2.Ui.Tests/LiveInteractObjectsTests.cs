@@ -102,6 +102,10 @@ public class LiveInteractObjectsTests
         public void OnObjectStateChanged(LiveInteractObject obj) => StateChanges.Add((obj.Name, obj.State));
         public readonly List<(string name, string effect)> StateEffects = new();
         public void OnStateEffectChanged(LiveInteractObject obj, string effect) => StateEffects.Add((obj.Name, effect));
+        public readonly List<(string at, string effect, bool on)> ReactionEffects = new();
+        public void OnReactionEffect(LiveInteractObject at, string effect, bool on) => ReactionEffects.Add((at?.Name, effect, on));
+        public readonly List<(string name, string ani)> ReactObjectAnis = new();
+        public void OnReactObjectAni(LiveInteractObject obj, string ani) => ReactObjectAnis.Add((obj.Name, ani));
         public readonly List<(string name, bool on)> Highlights = new();
         public void OnHighlightChanged(LiveInteractObject obj, bool on) => Highlights.Add((obj.Name, on));
         public List<string> FlagTooltip;   // set to record the flag tooltip calls (unset: the zero-allocation polls)
@@ -357,6 +361,96 @@ public class LiveInteractObjectsTests
         Assert.That(host.Sent, Has.Count.EqualTo(2));
         Assert.That(((InteractObjectCompleteRequest)host.Sent[1]).Names, Is.EqualTo(new[] { "lever-1" }));
         Assert.That(host.GuideTriggers, Is.EqualTo(new[] { (9, 300) }));
+    }
+
+    static QuestMaskTable.Mask Taken(int q) { var m = new QuestMaskTable.Mask(); m.Ranges.Add(new QuestMaskTable.Range(q, 1, q, 1)); return m; }
+
+    /// <summary>StateInteraction::CreateReactionEffect (@0x1417d22f0, stateinteractdata.cpp:488-515): entering the state 0x8a spawns
+    /// the picked row's interaction effect at the nearest reactable object (the closer one, not the picked), when the row's interaction
+    /// mask holds; the state's end (cast finished, cancelled, or the player moved) stops it. A row with no effect, or a failed
+    /// interaction mask, spawns none.</summary>
+    [Test]
+    public void TheInteractionEffectPlaysAtTheNearestObjectUntilTheStateEnds()
+    {
+        var host = new Host();
+        var tbl = MakeTable(
+            new InteractObjectRow { Id = 400, Type = 1, InteractionDistance = 300, ReactTimeMs = 1500, EffectInteraction = "fx_use.xml" },
+            new InteractObjectRow { Id = 401, Type = 1, InteractionDistance = 300, ReactTimeMs = 1500 },
+            new InteractObjectRow { Id = 402, Type = 1, InteractionDistance = 300, ReactTimeMs = 1500, EffectInteraction = "fx_masked.xml", MaskInteraction = Taken(77) });
+        var live = new LiveInteractObjects(host, tbl);
+        live.Attach(new[]
+        {
+            XblockEntity("far", 400, new Vec3(0, 0, 0)), XblockEntity("near", 401, new Vec3(40, 0, 0)),
+            XblockEntity("masked", 402, new Vec3(500, 0, 0)),
+        });
+        foreach (var n in new[] { "far", "near", "masked" })
+            live.Apply(new InteractObjectMessage { Mode = InteractObjectMessage.ModeState, Name = n, State = 1, Kind = 1 });
+
+        // the picked "far" row has the effect; the player stands beside "near", the nearest reactable one
+        var at = new Vec3(30, 0, 0);
+        Assert.That(live.Poll(new Vec3(0, 0, 0)), Is.True);
+        Assert.That(live.Use(at), Is.True);
+        Assert.That(host.ReactionEffects, Is.EqualTo(new[] { ("near", "fx_use.xml", true) }));
+        live.OnCastingFinished();
+        live.Tick(at, playerMoved: false);
+        Assert.That(host.ReactionEffects.Last(), Is.EqualTo(((string)null, "", false)), "the cast ended: the state stops its effect");
+        Assert.That(host.ReactionEffects, Has.Count.EqualTo(2));
+
+        // cancelled by moving: stopped once
+        host.ReactionEffects.Clear();
+        Assert.That(live.Poll(new Vec3(0, 0, 0)), Is.True);
+        Assert.That(live.Use(at), Is.True);
+        live.Tick(at, playerMoved: true);
+        Assert.That(host.ReactionEffects, Is.EqualTo(new (string, string, bool)[] { ("near", "fx_use.xml", true), (null, "", false) }));
+        live.CancelCast();
+        Assert.That(host.ReactionEffects, Has.Count.EqualTo(2), "nothing is up to stop twice");
+
+        // the interaction mask: its quest not taken, no effect; taken, the effect
+        host.ReactionEffects.Clear();
+        var far = new Vec3(480, 0, 0);
+        Assert.That(live.Poll(far), Is.True);
+        Assert.That(live.Use(far), Is.True);
+        Assert.That(host.ReactionEffects, Is.Empty, "the interaction mask fails");
+        live.CancelCast();
+        host.Quests[77] = QuestMaskTable.QuestStatus.Active;
+        Assert.That(live.Poll(far), Is.True);
+        Assert.That(live.Use(far), Is.True);
+        Assert.That(host.ReactionEffects, Is.EqualTo(new[] { ("masked", "fx_masked.xml", true) }));
+
+        // a row with no effect starts none
+        live.CancelCast();
+        host.ReactionEffects.Clear();
+        Assert.That(live.Poll(new Vec3(40, 0, 0)), Is.True);
+        Assert.That(live.Use(new Vec3(40, 0, 0)), Is.True);
+        Assert.That(host.ReactionEffects, Is.Empty);
+    }
+
+    /// <summary>CInteractMeshObject::PlayReactAni (@0x1413ff840, interactobject.cpp:936-937), called by CInteractMeshObject::vfunc_8 and
+    /// by SendInteractObjectMode11 for each gathering object it sent: the row's reactObjectAni, only for a usable object.</summary>
+    [Test]
+    public void TheObjectsReactAniPlaysWhenTheStartIsSent()
+    {
+        var host = new Host();
+        var tbl = MakeTable(
+            new InteractObjectRow { Id = 410, Type = 1, InteractionDistance = 300, ReactTimeMs = 1500, ReactObjectAni = "Bore_A" },
+            new InteractObjectRow { Id = 411, Type = 1, InteractionDistance = 300, ReactTimeMs = 1500, ReactObjectAni = "on", MaskUse = Taken(88) });
+        var live = new LiveInteractObjects(host, tbl);
+        live.Attach(new[] { XblockEntity("a", 410, new Vec3(0, 0, 0)), XblockEntity("b", 411, new Vec3(1000, 0, 0)) });
+        foreach (var n in new[] { "a", "b" })
+            live.Apply(new InteractObjectMessage { Mode = InteractObjectMessage.ModeState, Name = n, State = 1, Kind = 1 });
+
+        Assert.That(live.Poll(new Vec3(10, 0, 0)), Is.True);
+        Assert.That(live.Use(new Vec3(10, 0, 0)), Is.True);
+        Assert.That(host.ReactObjectAnis, Is.EqualTo(new[] { ("a", "Bore_A") }));
+
+        // an object its use mask refuses is not sent, and plays nothing
+        live.CancelCast();
+        host.ReactObjectAnis.Clear();
+        Assert.That(live.Poll(new Vec3(1000, 0, 0)), Is.False, "nothing is in range of the player there");
+        host.Quests[88] = QuestMaskTable.QuestStatus.Active;
+        Assert.That(live.Poll(new Vec3(1000, 0, 0)), Is.True);
+        Assert.That(live.Use(new Vec3(1000, 0, 0)), Is.True);
+        Assert.That(host.ReactObjectAnis, Is.EqualTo(new[] { ("b", "on") }));
     }
 
     [Test]
