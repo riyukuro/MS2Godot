@@ -45,9 +45,20 @@ public sealed class PvpFieldDialogs
     public Func<bool, PvPResultDialogController> ResultDialog = _ => null;
     /// <summary>The guild dialog 0x4e4f's UpdateBelongGuildText when it is open.</summary>
     public Action GuildTargetChanged = () => { };
+    /// <summary>The rank duel lobby 0x4f04 when it is open (Unk_RankDialog).</summary>
+    public Func<RankPvPDialogController> RankDuelDialog = () => null;
+    /// <summary>The etc option m_observer (informRankDuelMatchingObserve).</summary>
+    public Func<bool> ObserveFlag = () => false;
+
+    /// <summary>The rank duel sounds (pvprankduelcomponent.cpp DAT_143ac4828, DAT_143ac4880, DAT_143ac4888).</summary>
+    public const string RankDuelMatchedSound = "guildBattle_MatchingSuccess", RankDuelFailedSound = "guildBattle_MatchingFail";
+    /// <summary>The rank duel join and observe boxes: SetTimer(0xf, 1, common 0x2b8).</summary>
+    public const int RankDuelBoxSeconds = 0xf;
 
     /// <summary>The last mode 11 box, for checks.</summary>
     public MessageBoxData LastMatchedBox { get; private set; }
+    /// <summary>The last rank duel join or observe box, for checks.</summary>
+    public MessageBoxData LastRankDuelBox { get; private set; }
 
     /// <summary>
     /// The arena modes after <see cref="PvpManager.Apply"/>, with the state before it: 9 refreshes the arena dialog, adds common
@@ -131,6 +142,72 @@ public sealed class PvpFieldDialogs
                 RankingDialog(false)?.Refresh();
                 ResultDialog(false)?.UpdateRows(from, to);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// CPvpRankDuelComponent::OnMessage (@0x140dbde70, pvprankduelcomponent.cpp:234-423) after <see cref="PvpManager.Apply"/> took
+    /// the values, the lobby 0x4f04 only when it is open: 0xe refreshes its buttons and plays guildBattle_Apply; 0xf refreshes
+    /// them; 0x10 matched refreshes them and, with the lobby open, shows the join box (type 0, s_rank_duel_matching_complete, the
+    /// lobby listening, tag rankArenaJoin, a 15 second countdown of common 0x2b8, no input block, modaless, Enter and Escape not
+    /// answering it, the one button s_rank_duel_immediately_join), then plays guildBattle_MatchingSuccess; 0x10 failed refreshes
+    /// them, shows s_rank_duel_matching_fail and plays guildBattle_MatchingFail; 0x16 refreshes the own record and 0x17 the record
+    /// and the rows; 0x19, only while idle with the observe option on and the lobby open, shows the observe box (type 1,
+    /// s_rank_duel_matching_complete_to_observe, tag rankArenaObserve, the same countdown, no input block, modaless, Enter not
+    /// answering it).
+    /// </summary>
+    public void OnRankDuel(PvpMessage m)
+    {
+        var lobby = RankDuelDialog();
+        switch (m)
+        {
+            case PvpRankDuelRegistered:
+                lobby?.UpdateRegisterButtons();
+                Sound(RegisteredSound);
+                break;
+            case PvpRankDuelUnregistered:
+                lobby?.UpdateRegisterButtons();
+                break;
+            case PvpRankDuelMatch { Matched: true }:
+                if (lobby != null)
+                {
+                    lobby.UpdateRegisterButtons();
+                    var box = MessageBoxQueue.Create(0, CommonByKey("s_rank_duel_matching_complete"), lobby, RankPvPDialogController.JoinTag);
+                    box.SetTimer(RankDuelBoxSeconds, 1, Common(MatchedCountdown));
+                    box.NoInputBlock = true;       // FUN_141a02460(1)
+                    box.Modaless = true;
+                    box.EnterAllowed = false;      // FUN_141a024a0(0)
+                    box.NoEscape = true;           // FUN_141a024c0
+                    box.SetButtonLabels(CommonByKey("s_rank_duel_immediately_join"), "", "");
+                    LastRankDuelBox = box;
+                    ShowBox(box);
+                }
+                Sound(RankDuelMatchedSound);
+                break;
+            case PvpRankDuelMatch:
+                lobby?.UpdateRegisterButtons();
+                ShowBox(MessageBoxQueue.Create(0, CommonByKey("s_rank_duel_matching_fail"), null, ""));
+                Sound(RankDuelFailedSound);
+                break;
+            case PvpRankDuelOwnRecord:
+                lobby?.UpdateOwnRecord();
+                break;
+            case PvpRankDuelRecords:
+                lobby?.UpdateOwnRecord();
+                lobby?.UpdateHistoryRows();
+                break;
+            case PvpRankDuelObserve:
+            {
+                if (Pvp.RankDuel.State != 0 || !ObserveFlag() || lobby == null) break;
+                var box = MessageBoxQueue.Create(1, CommonByKey("s_rank_duel_matching_complete_to_observe"), lobby, RankPvPDialogController.ObserveTag);
+                box.SetTimer(RankDuelBoxSeconds, 1, Common(MatchedCountdown));
+                box.NoInputBlock = true;
+                box.Modaless = true;
+                box.EnterAllowed = false;
+                LastRankDuelBox = box;
+                ShowBox(box);
+                break;
+            }
         }
     }
 }

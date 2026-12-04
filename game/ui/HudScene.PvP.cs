@@ -20,8 +20,10 @@ public partial class HudScene
     MovieDialog killLogMovie;
     PvPKillLogController killLog;
     Action unwatchPvp;
-    MovieDialog arenaMovie, rankingMovie, resultMovie;
+    MovieDialog arenaMovie, rankingMovie, resultMovie, rankDuelMovie;
     IndividualPvPDialogController arenaDialog;
+    RankPvPDialogController rankDuelDialog;
+    Ms2.Formats.World.SeasonDataTable pvpSeasons;
     PvPRankingDialogController rankingDialog;
     PvPResultDialogController resultDialog;
     PvpFieldDialogs pvpDialogs;
@@ -30,6 +32,8 @@ public partial class HudScene
     public IndividualPvPDialogController ArenaDialog => arenaDialog is { IsClosed: false } d ? d : null;
     public PvPRankingDialogController RankingDialog => rankingDialog is { IsClosed: false } d ? d : null;
     public PvPResultDialogController ResultDialog => resultDialog is { IsClosed: false } d ? d : null;
+    /// <summary>The rank duel lobby 0x4f04 while it is open, for checks.</summary>
+    public RankPvPDialogController RankDuelDialog => rankDuelDialog is { IsClosed: false } d ? d : null;
     /// <summary>The Pvp modes' dialog part, for checks.</summary>
     public PvpFieldDialogs PvpDialogs => pvpDialogs;
 
@@ -59,7 +63,15 @@ public partial class HudScene
             RankingDialog = open => open && RankingDialog == null ? OpenPvpRanking() : RankingDialog,
             ResultDialog = open => open && ResultDialog == null ? OpenPvpResult() : ResultDialog,
             GuildTargetChanged = () => GuildDialog?.UpdateBelongGuildText(),
+            RankDuelDialog = () => RankDuelDialog,
+            ObserveFlag = () => GameOptions.Etc.InformRankDuelMatchingObserve,
         };
+        // CPvpRankDuelComponent's inputs: CSeasonDataTable::GetCurrentID(1) (the PvP seasons), CRankingArenaDataTable, the sends.
+        var duel = live.PvpManager.RankDuel;
+        duel.CurrentSeasonId = () => (pvpSeasons ??= new Ms2.Formats.World.SeasonDataTable(assets.Packs, "PvP"))
+            .Current(GuildServerTime(), Ms2.Net.MsTime.CalcZoneOffset)?.Id ?? 0;
+        duel.Grades = () => arenaGrades ??= new Ms2.Formats.World.RankingArenaDataTable(assets.Packs);
+        duel.Send = live.SendTalk;
         Action<PvpMessage, int> onArena = d.OnArena;
         live.PvpArenaChanged += onArena;
         Action<PvpMessage, int, int> onRanking = d.OnRanking;
@@ -68,6 +80,7 @@ public partial class HudScene
         {
             if (m is PvpTargetGuild) d.OnTargetGuild();
             else if (m is PvpArenaFieldResult r) d.OnArenaFieldResult(r);
+            else d.OnRankDuel(m);
         };
         live.PvpDialogMessageReceived += onDialog;
         unwatchPvp = () =>
@@ -78,9 +91,9 @@ public partial class HudScene
             live.PvpRankingChanged -= onRanking;
             live.PvpDialogMessageReceived -= onDialog;
             if (live.OwnPcRelation == own) live.OwnPcRelation = null;
-            foreach (var mv in new[] { arenaMovie, rankingMovie, resultMovie }) if (mv != null) { mv.Host.Unload(); mv.QueueFree(); }
-            arenaMovie = rankingMovie = resultMovie = null;
-            arenaDialog = null; rankingDialog = null; resultDialog = null;
+            foreach (var mv in new[] { arenaMovie, rankingMovie, resultMovie, rankDuelMovie }) if (mv != null) { mv.Host.Unload(); mv.QueueFree(); }
+            arenaMovie = rankingMovie = resultMovie = rankDuelMovie = null;
+            arenaDialog = null; rankingDialog = null; resultDialog = null; rankDuelDialog = null;
         };
     }
 
@@ -178,6 +191,35 @@ public partial class HudScene
             FieldId = () => live.FieldId,
         };
         arenaMovie = HostPvpDialog(c, m => { if (arenaMovie == m) arenaMovie = null; });
+        return c;
+    }
+
+    /// <summary>OpenDialog(0x4f04): the rank duel lobby. Its grade button's ranking dialog 0x4f24 is not in this HUD (logged);
+    /// the PvP rank page goes to the web browser.</summary>
+    public RankPvPDialogController OpenRankDuelDialog()
+    {
+        if (RankDuelDialog is { } open) return open;
+        if (Net.LiveSession.Instance is not { } live) return null;
+        if (rankDuelMovie != null) { rankDuelMovie.Host.Unload(); rankDuelMovie.QueueFree(); rankDuelMovie = null; }
+        var t = hudModel.Tables;
+        var c = rankDuelDialog = new RankPvPDialogController(live.PvpManager)
+        {
+            Common = t.Common,
+            CommonByKey = t.Common,
+            Notice = text => ChatLog.ShowSystemNotice?.Invoke(text, 1, true),   // ShowSystemNotice(text, 1, 1)
+            HasOwnPc = () => live.OwnFieldCharacterId != null,
+            HasPenaltyBuff = () => ownBuffs?.Buffs.Any(b => b.Id == IndividualPvPDialogController.PenaltyBuffId) == true,
+            OwnLevel = () => live.Me.User?.Level ?? 0,
+            OwnDead = () => live.OwnFieldCharacterId != null ? live.Me.Dead : null,
+            FeatureEnabled = hudModel.IsFeatureEnabled,
+            Locale = () => t.Locale,
+            ObserveFlag = () => GameOptions.Etc.InformRankDuelMatchingObserve,
+            SetObserveFlag = on => { GameOptions.Etc.InformRankDuelMatchingObserve = on; GameOptions.SaveCharacterSettings(); },   // uirankpvpdialog.cpp:503-504
+            ToggleShopTab = tab => ToggleShopTab(tab),
+            OpenRanking = category => Godot.GD.Print($"pvp: the ranking dialog (0x4f24, category {category}) is not in this HUD"),
+            NavigateWeb = url => WebBrowser.Navigate(url),
+        };
+        rankDuelMovie = HostPvpDialog(c, m => { if (rankDuelMovie == m) rankDuelMovie = null; });
         return c;
     }
 
