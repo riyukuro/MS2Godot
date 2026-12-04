@@ -304,7 +304,7 @@ public static class TriggerSweepRoutes
         new("DarkStreamPacket.Result", 0x00C5, "0207000000070000000700000007000000070000000207000000070007000000010101010700000007000700000001010101", ""),
         new("DungeonMissionPacket.SetAbandon", 0x0100, "0401", ""),
         new("DungeonMissionPacket.Stage", 0x0100, "0301", ""),
-        new("DungeonMissionPacket.Update", 0x0100, "010200000007000000070007000700000007000700", ""),
+        new("DungeonMissionPacket.Update", 0x0100, "0102000000{id}07000700{id}07000700", ""),
         new("DungeonRewardPacket.MiniGame", 0x001B, "01" + "01000000" + "03000000" + "02000000" + "0164000000" + "0232000000" + "01000000" + "012D3101" + "01000000" + "01000000" + "000000",
             "mode 1 (MiniGame) with MiniGameUserRecord.WriteTo laid out by hand: 1 of 3 rounds, meso 100, exp 50, one item; the client reads it as the round (OnRoundPacket @0x140e225a0)"),
         new("DungeonRoomPacket.DungeonResult[Clear]", 0x001A, "0A01010000000700000000000000000000000000000007000000", ""),

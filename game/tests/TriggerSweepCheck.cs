@@ -25,6 +25,8 @@ namespace Ms2Godot.Tests;
 /// <item>probe handled / probe unhandled: a writer that needs live server objects has no body here, so an empty body only
 /// shows whether a branch takes the opcode.</item>
 /// </list>
+/// A DungeonMission body (0x100) goes to a stage the sweep creates first (a RoomStageDungeon create and one mission), and is applied
+/// only when that stage's number, flag or missions changed.
 /// An action's state is its worst writer's. The check fails on a dropped action (not applied, read fault, unhandled or probe
 /// unhandled) that <see cref="TriggerSweepGaps.Known"/> does not list, and on a listed one that is no longer dropped. With
 /// MS2_SWEEP_OUT set it writes the per-writer and per-action tables there. Quits with 0 when all hold, else 1.
@@ -68,11 +70,29 @@ public partial class TriggerSweepCheck : Node
         Listen(ls);
 
         var byWriter = new Dictionary<string, (State State, string Detail)>();
+        // the mission the stage is created with: the first Event mission of the data set's own table, whose id the Update body names ({id})
+        var missionTable = Ms2.Ui.GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).DungeonMissions;
+        uint missionId = missionTable.All.Select(d => d.Id).FirstOrDefault(id => Ms2.Ui.Hud.DungeonMissionCli.Create(missionTable, id)?.Body == Ms2.Ui.Hud.DungeonMissionCli.BodyKind.Event);
+        if (missionId == 0) fails.Add("the data set has no Event mission to create the stage with");
+        string idHex = System.Convert.ToHexString(System.BitConverter.GetBytes(missionId));
+        ushort dungeonMission = game.Profile.Number(Inbound.DungeonMission), roomStage = game.Profile.Number(Inbound.RoomStageDungeon);
         foreach (var b in TriggerSweepRoutes.Bodies)
         {
+            // A DungeonMission body changes the stage that exists (RoomStageDungeonCli registers for it), so the stage is created first, as
+            // the server's RoomStageDungeon create makes it: room 1, stage 0, no flag, and one Event mission (the id the Update body names) at score 0 and count 0. Applied then means the stage changed, not only that the opcode was taken.
+            bool mission = b.Opcode == dungeonMission;
+            string stageBefore = null;
+            if (mission)
+            {
+                game.Incoming.Enqueue(new RawPacket(roomStage, System.Convert.FromHexString("00" + "01000000" + "00" + "00")));
+                game.Incoming.Enqueue(new RawPacket(dungeonMission, System.Convert.FromHexString("00" + "01000000" + idHex + "0000" + "0000")));
+                drain();
+                if (ls.Stage == null || ls.Stage.Missions.Count != 1) fails.Add($"{b.Writer}: the stage create left {(ls.Stage == null ? "no stage" : ls.Stage.Missions.Count + " mission(s)")}");
+                stageBefore = StageState(ls.Stage);
+            }
             int faults = ls.PacketFaults;
             unhandled.Clear(); readNot.Clear(); trigNot.Clear();
-            game.Incoming.Enqueue(new RawPacket(b.Opcode, b.Hex == null ? System.Array.Empty<byte>() : System.Convert.FromHexString(b.Hex)));
+            game.Incoming.Enqueue(new RawPacket(b.Opcode, b.Hex == null ? System.Array.Empty<byte>() : System.Convert.FromHexString(b.Hex.Replace("{id}", idHex))));
             drain();
             string fault = ls.PacketFaults > faults ? ls.LastPacketFault : null;
             string notes = string.Join(" ", readNot.Select(x => $"{x.Item1}:{x.Item2}").Concat(trigNot.Select(x => $"Trigger:0x{x >> 8:x}/{x & 0xff}")));
@@ -82,7 +102,9 @@ public partial class TriggerSweepCheck : Node
             else if (fault != null) s = IsReadFault(fault) ? State.ReadFault : State.ApplyFault;
             else if (notes.Length > 0) s = notes.Split(' ').All(n => ActorNotes.Contains(n)) ? State.NeedsActor : State.NotApplied;
             else s = State.Applied;
-            byWriter[b.Writer] = (s, fault ?? notes);
+            string detail = fault ?? notes;
+            if (mission && s == State.Applied && StageState(ls.Stage) == stageBefore) { s = State.NotApplied; detail = "the stage did not change: " + stageBefore; }
+            byWriter[b.Writer] = (s, detail);
         }
 
         var known = TriggerSweepGaps.Known;
@@ -121,6 +143,10 @@ public partial class TriggerSweepCheck : Node
             + $"{gapNames.Count} dropped; " + (fails.Count == 0 ? "all listed, OK" : "FAIL " + string.Join("; ", fails)));
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
+
+    /// <summary>The parts of the stage a DungeonMission body changes: its stage number, flag, and each mission's score and count.</summary>
+    static string StageState(Ms2.Ui.Hud.RoomStageDungeonCli stage) => stage == null ? "no stage"
+        : $"stage {stage.Stage} flag {stage.Flag} missions " + string.Join(",", stage.Missions.Select(m => $"{m.Id}:{m.Score}/{m.Count}"));
 
     /// <summary>Gives each public event of the session a handler that does nothing, as the HUD does in the game (its handlers
     /// are the dialogs, which a headless check has not), so a branch that logs "not applied" only without a listener does not
