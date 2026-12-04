@@ -213,6 +213,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         World.FieldContents.Prefetch(packs);   // the npc and region spawn tables
         Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).PrefetchSkillDamage();   // the first hit reads it
         Ui.UiAssets.Prefetch(packs, "gfxfontlib", "commonNameTag", "component_v1");   // shared UI movie parses overlap the field build
+        Ui.UiAssets.PrefetchDialogs(packs, "uirewardnotify", "uirevivaldialog");   // the level-up notice and the revival dialog open on their own in play
         var spec = ModelBuilder.SharedSpec(nifxml);
         var builder = new ModelBuilder(spec, packs);
         var assets = AssetIndex.For(packs);

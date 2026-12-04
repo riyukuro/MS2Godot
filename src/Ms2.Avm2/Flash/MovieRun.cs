@@ -73,6 +73,33 @@ public sealed class MovieSource
     JsonObject MainLayout(string key, SwfMovie m) => Cached(mains, key,
         () => Layouts != null ? Layouts(key, true, () => LayoutJson.Build(m, key, k => Movie(k)), null) : LayoutJson.Build(m, key, k => Movie(k)));
 
+    /// <summary>
+    /// Reads and parses what <see cref="Open"/> of <paramref name="key"/> reads before it makes the runtime: the movie and its
+    /// imports, their ABC blocks and their layouts. Safe on another thread (the caches above), so a dialog that opens on
+    /// its own in play (a level-up notice, the revival dialog) can have these ready before it opens; its open then makes
+    /// only its runtime, player and display list.
+    /// </summary>
+    public void Warm(string key)
+    {
+        key = Path.GetFileNameWithoutExtension(key);
+        if (Movie(key) is not { } m) return;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { key };
+        void Imports(SwfMovie mm)
+        {
+            foreach (var g in mm.Imports)
+            {
+                var ik = Path.GetFileNameWithoutExtension(g.Url);
+                if (!seen.Add(ik) || Movie(ik) is not { } im) continue;
+                Imports(im);
+                Abc(ik);
+                Layout(ik);
+            }
+        }
+        Imports(m);
+        Abc(key);
+        MainLayout(key, m);
+    }
+
     /// <summary>A runtime and player for one movie, its imports' code loaded first. The document class is not constructed yet (call Start).</summary>
     /// <param name="libraries">
     /// Movies the movie does not import but finds loaded beside it: the client loads each UI swf into a shared root movie

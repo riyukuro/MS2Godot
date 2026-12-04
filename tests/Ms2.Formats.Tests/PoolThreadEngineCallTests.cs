@@ -36,6 +36,10 @@ public class PoolThreadEngineCallTests
             "Ms2.Navigation (no engine); the folder is globalized on the main thread"),
         new("ui/UiAssets.cs", "ui.Dependency(k)", null,
             "SwfMovie parse and font bytes (no engine objects)"),
+        new("ui/UiAssets.cs", "src.Warm(k)", null,
+            "MovieSource.Warm: SwfMovie and ABC parses and the layouts (Ms2.Avm2, the per-install layout files through LayoutCache, " +
+            "no engine objects; its log lines go through EngineCalls); the source is taken on the main thread, the cache folder is " +
+            "read by the lobby's dialogs before any field loads, and the warning goes through EngineCalls"),
         new("ui/HudScene.CutSceneSwf.cs", "cutSceneSwfSoundReady.Enqueue(() => FinishCutSceneSwfSound(", null,
             "the swf cut scene's stream sound: SwfMovie parse and the PCM decode (no engine); the player is built on the main thread"),
         new("net/LiveSession.cs", "live: send {pk.GetType().Name} failed", null,

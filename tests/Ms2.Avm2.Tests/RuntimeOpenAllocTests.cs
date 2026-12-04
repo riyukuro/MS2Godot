@@ -45,6 +45,30 @@ public class RuntimeOpenAllocTests
         Assert.That(bytes, Is.LessThan(2_650_000));   // 2589464 B (Release)
     }
 
+    /// <summary>A dialog that opens on its own in play (the revival dialog) is warmed on a worker thread while the field
+    /// loads: its first open then reads no movie and costs what a second open costs (no parse, no ABC parse, no layout).</summary>
+    [Test]
+    [GameData]
+    public void AWarmedDialogsFirstOpenCostsASecondOpen()
+    {
+        var packs = new PackSet(DataSets.Dir());
+        int reads = 0;
+        byte[] Read(string k) { Interlocked.Increment(ref reads); return packs.FindByFileName("Resource/Gfx", k + ".gfx") is { } e ? packs.Read("Resource/Gfx", e) : null; }
+        const string movie = "uirevivaldialog";
+        if (Read(movie) == null) Assert.Ignore("no " + movie);
+        var src = new MovieSource(Read);
+        System.Threading.Tasks.Task.Run(() => src.Warm(movie)).Wait();
+        int warmed = reads;
+        long first = GC.GetAllocatedBytesForCurrentThread();
+        src.Open(movie, r => r.Budget = 20_000_000);
+        first = GC.GetAllocatedBytesForCurrentThread() - first;
+        int afterOpen = reads;
+        long second = Alloc.Least(() => src.Open(movie, r => r.Budget = 20_000_000));
+        TestContext.WriteLine($"{movie}: {warmed - 1} movies read by the warm, first open {first} B, second open {second} B");
+        Assert.That(afterOpen, Is.EqualTo(warmed), "the first open read a movie the warm left out");
+        Assert.That(first, Is.LessThan(second * 5 / 4), "the first open parsed what the warm should have");
+    }
+
     [Test]
     public void ABlockLoadedTwiceIntoOneRuntimeHasItsOwnPrivateNamespaces()
     {

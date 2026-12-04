@@ -56,7 +56,7 @@ public static class LayoutCache
             }
             catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
             {
-                GD.PushWarning("layout cache: " + e.Message);
+                EngineCalls.Warn("layout cache: " + e.Message);
             }
             return s;
         }
@@ -77,14 +77,14 @@ public static class LayoutCache
             var bytes = s.Store.Get(Piece(key), s.Config + "," + key, Build, () => LayoutCodec.Write(full()), b => b, b => b,
                 (a, b) => a.AsSpan().SequenceEqual(b) ? null : LayoutCodec.Diff(LayoutCodec.Read(a), LayoutCodec.Read(b)) ?? "bytes differ",
                 out var outcome, onlyConfig: true);
-            if (outcome != null && (PerfLog.On || outcome.Diff != null)) GD.Print("layout cache: " + outcome);
+            if (outcome != null && (PerfLog.On || outcome.Diff != null)) EngineCalls.Print("layout cache: " + outcome);
             // a whole file the codec can't read (its checksum matched: a codec fault) builds the layout from the movie, as
             // without the cache; the file is removed, so the setup step (or the next load) writes it again
             try { return LayoutCodec.Read(bytes, withLibrary); }
             catch (Exception e)
             {
                 s.Store.Remove(Piece(key), s.Config + "," + key);
-                GD.PushWarning($"layout cache: {key}: unreadable ({e.GetType().Name}: {e.Message}); built from the movie");
+                EngineCalls.Warn($"layout cache: {key}: unreadable ({e.GetType().Name}: {e.Message}); built from the movie");
                 return withLibrary ? full() : plain();
             }
         })).Value;
