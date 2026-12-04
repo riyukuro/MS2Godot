@@ -97,6 +97,26 @@ public class FieldLightShaderMirrorTests
         }
     }
 
+    /// <summary>character_lit writes its two light loops out the same way (ms2_char_lights, ms2_std_lights): every light read
+    /// with its own six rows, in order, each behind the count; no mask (a character takes every light).</summary>
+    [TestCase("ms2_char_lights", "ms2_char_light(p, n, v, ht, rim, {0}, diffuse, spec_light);")]
+    [TestCase("ms2_std_lights", "ms2_std_light(p, n, v, nis, {0}, diffuse, ambient, spec_light);")]
+    public void CharacterLoopsReadEveryLight(string loop, string call)
+    {
+        string src = Flat(GameFile("shaders", "character_lit.gdshader"));
+        int start = src.IndexOf($"void {loop}(", StringComparison.Ordinal);
+        Assert.That(start, Is.GreaterThanOrEqualTo(0), $"{loop} not found");
+        int end = src.IndexOf(" void ", start + 1, StringComparison.Ordinal);   // the next function
+        string body = end < 0 ? src[start..] : src[start..end];
+        var expect = new System.Text.StringBuilder();
+        for (int i = 0; i < MaxLights; i++)
+        {
+            string args = string.Join(", ", Enumerable.Range(0, Rows).Select(r => $"ms2_l{i}_{r}"));
+            expect.Append($"if (count < {i + 1}) {{ return; }} ").Append(string.Format(call, args)).Append(' ');
+        }
+        Assert.That(body, Does.Contain(Flat(expect.ToString())), $"{loop}: every light 0-{MaxLights - 1} in order, each behind the count");
+    }
+
     static string Flat(string s) => string.Join(" ", s.Split((char[])null!, StringSplitOptions.RemoveEmptyEntries));
 
     /// <summary>The shader lines each mirror above copies, whitespace-flattened. Edit the shader and these, and the mirror.</summary>
