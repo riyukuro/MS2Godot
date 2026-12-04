@@ -42,6 +42,11 @@ public sealed class SkillCooltimes
     readonly Dictionary<uint, uint> rechargeTicks = new();
 
     public event Action<ulong> Started, Ended;
+    /// <summary>FUN_1419f37f0 (uimainplayerinfo.cpp:1527) with the flags the cooldown and charge paths queue (5: gray and recharge,
+    /// skillslot.cpp:2734, scenestategame.cpp:7873): the quick slots refresh on the next flush.</summary>
+    public event Action<int> SlotRefresh;
+    /// <summary>The refresh flags those paths pass to FUN_1419f37f0: the gray state (1) and the recharge count (4).</summary>
+    public const int RefreshFlags = 5;
 
     public SkillCooltimes(Func<uint, SkillData> skills) { this.skills = skills; }
 
@@ -173,11 +178,15 @@ public sealed class SkillCooltimes
     ///   skill without a cooldown cools to its "loopend" key with the combo flag.
     /// - A cooldown of 0 takes the combo window; less the time the running skill state had already played; started from the
     ///   record's send tick (<see cref="Start"/>).
-    /// STILL-OPEN: the record's m_n8c and DAT_143ae0fbc returns, and the charging continue skill's m_n98 return (:2588), are not
-    /// kept: nothing here sets them (the record's ctor leaves m_n98 0, skillrecord.cpp:165).
+    /// - Returns at once for a record whose +0x8c is not 0 (:2541): that field is the record's motion index (CSkillRecord::
+    ///   GetMotionData @0x141759830 reads it from +0x8c, :200; the compare is at 0x141526020), so only the first motion of a
+    ///   skill starts a cooldown. The debug switch DAT_143ae0fbc (:2543, set by MyPC::FUN_141530910, never in play) is 0.
+    /// - A charging continue skill whose charge was released (m_n98, <see cref="CastRecord.Charged"/>) returns before it cools
+    ///   the swap skill (:2588), and does not take the "loopend" cooldown (:2611).
     /// </summary>
     public void StartCast(CastRecord r, KfAnimation seq, float elapsed, uint now)
     {
+        if (r.Motion != 0) return;
         bool comboFlag = false;
         float cool = r.Level.Cooldown;
         float comboTime = 0f;
@@ -203,6 +212,7 @@ public sealed class SkillCooltimes
                 }
                 else if (combo.ChargingSkill && d.Continue)
                 {
+                    if (r.Charged) return;
                     float start = KeyTime(seq, "loopstart") / speed;
                     float end = KeyTime(seq, "loopend") / speed;
                     swapCool = end - start;
@@ -212,7 +222,7 @@ public sealed class SkillCooltimes
                 Start((uint)r.SendTick, swapTo, swapCool, 0f, true, now);
                 if (swapTo == r.Level.Skill.Id) return;
             }
-            else if (d.Continue && NearlyZero(cool))
+            else if (d.Continue && !r.Charged && NearlyZero(cool))
             {
                 cool = KeyTime(seq, "loopend") / speed;
                 comboFlag = true;
@@ -354,7 +364,7 @@ public sealed class SkillCooltimes
 
     /// <summary>
     /// OnSkillCooldown @0x14172f030 (scenestategame.cpp:7856): per entry an end of 0 clears the key, else the key cools to the
-    /// end; the uses go under the key's low word (FUN_1417692f0). STILL-OPEN: the closing FUN_1419f37f0(5) UI refresh.
+    /// end; the uses go under the key's low word (FUN_1417692f0); then FUN_1419f37f0(5) (:7873), <see cref="SlotRefresh"/>.
     /// </summary>
     public void Apply(Ms2.Net.Packets.SkillCooldown c, uint now)
     {
@@ -365,6 +375,7 @@ public sealed class SkillCooltimes
             else SetEnd(key, (uint)e.EndTick, now);
             SetRechargeUses((uint)key, e.Uses);
         }
+        SlotRefresh?.Invoke(RefreshFlags);
     }
 
     /// <summary>SetRechargeUsesById @0x141768530 / SetRechargeUses @0x1417685c0 (:2645): under the skill's recharge id.</summary>
@@ -376,13 +387,14 @@ public sealed class SkillCooltimes
     /// <summary>
     /// CSkillSystem::OnRechargeSkillUsed @0x141768900 (skillslot.cpp:2722), the end of an own cast (MyPC::vfunc_102, :1233): a
     /// charge skill counts one more use and keeps the tick of the use (FUN_141768d40 @0x141768d40, :2772).
-    /// STILL-OPEN: the closing FUN_1419f37f0(5) UI refresh.
+    /// Then FUN_1419f37f0(5) (:2734), <see cref="SlotRefresh"/>.
     /// </summary>
     public void OnRechargeSkillUsed(SkillData s, uint now)
     {
         if (s == null || s.RechargeMaxCount == 0) return;
         uses[s.RechargeId] = RechargeUses(s) + 1;
         rechargeTicks[s.RechargeId] = now;
+        SlotRefresh?.Invoke(RefreshFlags);
     }
 
     /// <summary>GetRechargeTick @0x141768dd0 (:2780): the last use's tick under the recharge id, 0 without one.</summary>

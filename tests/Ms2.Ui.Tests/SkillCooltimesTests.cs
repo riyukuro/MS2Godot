@@ -29,6 +29,10 @@ public class SkillCooltimesTests
         + "<skill id=\"111\"><basic mainType=\"1\"><kinds continue=\"1\"/></basic><level value=\"1\"><motion sequenceName=\"B\"/></level></skill>"
         + "<skill id=\"112\"><basic mainType=\"1\"><combo inputSkill=\"1\" outputSkill=\"112\" chargingSkill=\"1\"/></basic>"
         + "<level value=\"1\"><motion sequenceName=\"B\"/></level></skill>"
+        // 130: a charging continue row swapping to 131
+        + "<skill id=\"130\"><basic mainType=\"1\"><kinds continue=\"1\"/><combo inputSkill=\"1\" outputSkill=\"131\" chargingSkill=\"1\"/></basic>"
+        + "<level value=\"1\"><motion sequenceName=\"B\" loopCount=\"2\"/></level></skill>"
+        + "<skill id=\"131\"><basic mainType=\"1\"/><level value=\"1\"><motion sequenceName=\"C\"/></level></skill>"
         // 120: a GMS2-shaped level (beginCondition cooldownTime 0.4 s) over a sequence whose combo key is 1.2 s
         + "<skill id=\"120\"><basic mainType=\"1\"/><level value=\"1\"><beginCondition cooldownTime=\"0.4\"/><motion sequenceName=\"B\"/></level></skill></ms2>") }, (e, n, _) => e.Elements(n).ToList());
 
@@ -329,6 +333,65 @@ public class SkillCooltimesTests
         // a continue skill without a cooldown cools to "loopend"
         c.StartCast(Record(t, 111, 1000), Seq((0.7, "loopend"), (1.5, "combo")), 0f, 1000);
         Assert.That(c.Get(111) is { End: 1700, IsCombo: true }, "loopend, not the combo window");
+    }
+
+    /// <summary>FUN_141525ff0 (mypc.cpp:2541): a record whose +0x8c (the motion index, 0x141759865) is not 0 starts nothing.</summary>
+    [Test]
+    public void OnlyTheFirstMotionOfASkillStartsACooldown()
+    {
+        var (c, log) = Make();
+        var t = Table();
+        var r = Record(t, 104, 1000);
+        r.Motion = 1;
+        c.StartCast(r, null, 0f, 1000);
+        Assert.That(c.Get(104), Is.Null);
+        Assert.That(log, Is.Empty);
+        r.Motion = 0;
+        c.StartCast(r, null, 0f, 1000);
+        Assert.That(c.Get(104) is { End: 6000 });
+    }
+
+    /// <summary>mypc.cpp:2588 / :2611: a charging continue record whose charge was released (m_n98) returns before the swap
+    /// skill is cooled, and a continue skill takes no "loopend" cooldown.</summary>
+    [Test]
+    public void AReleasedChargeCoolsNeitherTheSwapSkillNorLoopEnd()
+    {
+        var seq = Seq((0.4, "combo"), (0.2, "loopstart"), (0.6, "loopend"));
+        var (c, _) = Make();
+        var t = Table();
+        c.StartCast(Record(t, 130, 1000), seq, 0f, 1000);
+        Assert.That(c.Get(131) is { Start: 1000, End: 1800, IsCombo: true }, "(loopend - loopstart) * loopCount 2, charge not released");
+        (c, _) = Make();
+        var released = Record(t, 130, 1000);
+        released.Charged = true;
+        c.StartCast(released, seq, 0f, 1000);
+        Assert.That(c.Get(131), Is.Null, "FUN_1417664e0 not reached");
+        Assert.That(c.Get(130), Is.Null);
+
+        (c, _) = Make();
+        c.StartCast(Record(t, 111, 1000), Seq((0.7, "loopend"), (1.5, "combo")), 0f, 1000);
+        Assert.That(c.Get(111) is { End: 1700 });
+        (c, _) = Make();
+        var round = Record(t, 111, 1000);
+        round.Charged = true;
+        c.StartCast(round, Seq((0.7, "loopend"), (1.5, "combo")), 0f, 1000);
+        Assert.That(c.Get(111) is { End: 2500 }, "the combo window, not loopend");
+    }
+
+    /// <summary>FUN_1419f37f0(5) ends OnSkillCooldown (scenestategame.cpp:7873) and OnRechargeSkillUsed (skillslot.cpp:2734; not
+    /// on its early returns).</summary>
+    [Test]
+    public void CooldownPacketsAndChargeUsesQueueTheSlotRefresh()
+    {
+        var (c, _) = Make();
+        var t = Table();
+        var flags = new List<int>();
+        c.SlotRefresh += flags.Add;
+        c.Apply(new Ms2.Net.Packets.SkillCooldown(new[] { new Ms2.Net.Packets.SkillCooldownEntry(103, 0, 0) }), 1000);
+        c.OnRechargeSkillUsed(t.GetSkillData(110), 1000);
+        c.OnRechargeSkillUsed(t.GetSkillData(103), 1000);
+        c.OnRechargeSkillUsed(null, 1000);
+        Assert.That(flags, Is.EqualTo(new[] { 5, 5 }));
     }
 
     [Test]

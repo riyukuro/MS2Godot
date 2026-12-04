@@ -1995,12 +1995,14 @@ public partial class HudScene
             cooltimesWired.Ended -= playerInfo.OnCooldownEnded;
             cooltimesWired.Started -= BagCooldownStarted;
             cooltimesWired.Ended -= BagCooldownEnded;
+            cooltimesWired.SlotRefresh -= playerInfo.QueueSlotRefresh;
         }
         cooltimesWired = cool;
         cool.Started += playerInfo.OnCooldownStarted;
         cool.Ended += playerInfo.OnCooldownEnded;
         cool.Started += BagCooldownStarted;
         cool.Ended += BagCooldownEnded;
+        cool.SlotRefresh += playerInfo.QueueSlotRefresh;
     }
 
     /// <summary>InvenSlot::vfunc_23 / 24 (invenslot.cpp:1664): the same cooldown events reach the bag's slots while it is open.</summary>
