@@ -216,6 +216,7 @@ public sealed partial class NpcTalk : Node
         JobSource = () => live.Me.User?.JobCode,
         SubJobSource = () => live.Me.User?.Job,
         FameGradeSource = a => GameTables.Shared(packs, GameOptions.StringLanguage).Fame.GetGradeByPoint(a, live.Fame.GetFamePoints(a)),
+        MasteryGradeSource = t => live.MasteryGradeOf(t),
         HelperRewardSource = live.DungeonRecords.HelperRewardFlag, DungeonEnterStateSource = live.QuestDungeonEnterState,
         StampSource = live.HasStamp,
     };

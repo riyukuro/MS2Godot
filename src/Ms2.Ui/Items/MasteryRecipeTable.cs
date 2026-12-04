@@ -187,6 +187,18 @@ public sealed class MasteryRecipeTable
     /// <summary>Type (:437): the recipe's mastery type, 12 without the recipe.</summary>
     public int Type(int id) => Find(id)?.Type ?? 12;
 
+    /// <summary>CInteractGatheringObject::vfunc_7's recipe part (@0x141402940, interactobject.cpp:1521-1530): the recipe exists,
+    /// the own mastery exp of its type (PC::GetMastery) reaches its requireMastery, and CMasteryManager::FUN_140b6d330
+    /// (masterymanager.cpp:123-136) passes: no required quest, or one of them in progress.</summary>
+    public bool CanGather(int id, Func<int, uint> mastery, Func<uint, bool> questActive)
+    {
+        if (Find(id) is not { } r) return false;
+        if (mastery(r.Type) < r.RequireMastery) return false;
+        if (r.RequireQuests.Count == 0) return true;
+        for (int i = 0; i < r.RequireQuests.Count; i++) if (questActive(r.RequireQuests[i])) return true;
+        return false;
+    }
+
     public static int TypeFromID(uint id) => (int)(id / 1000);
     public static int GradeFromID(uint id) => (int)(id % 1000);
     public static int MakeID(int type, int grade) => type * 1000 + grade;

@@ -87,7 +87,9 @@ public sealed class LiveQuestState : IQuestState, IQuestContext
     /// GetFamePoints(alliance)); null when no fame source is given.</summary>
     public Func<int, int?> FameGradeSource { get; init; }
     public int? FameGrade(int alliance) => FameGradeSource?.Invoke(alliance);
-    public int? MasteryGrade(int type) => null;
+    /// <summary>vfunc_o10_14 (questmanager_2.cpp:509-514): the own mastery grade of the type; null when no source is given.</summary>
+    public Func<int, int?> MasteryGradeSource { get; init; }
+    public int? MasteryGrade(int type) => MasteryGradeSource?.Invoke(type);
     public int? DungeonRecord(uint dungeon) => null;
     /// <summary>vfunc_o10_16 (questmanager_2.cpp:527-530): CMyCharacter::GetDungeonEnterState(id), the table the FieldEntrance packet fills
     /// (0 for a dungeon it does not name); null when no source is given. A quest's enterDungeon needs it under 10 (QuestRules).</summary>

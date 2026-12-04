@@ -17,6 +17,22 @@ namespace Ms2Godot.Net;
 /// </summary>
 public partial class LiveSession
 {
+    /// <summary>PC::GetMasteryGrade (@0x1416627d0, pc.cpp:2153), also the quest condition's vfunc_o10_14 (questmanager_2.cpp:509-514):
+    /// CMasteryTable::Grade of the own exp; 0 for a type outside 0..11.</summary>
+    public int MasteryGradeOf(int masteryType) =>
+        (uint)masteryType >= Ms2.Ui.MasteryData.Types ? 0 : MasteryRecipesNow.Grade(masteryType, MasteryExpOf(masteryType));
+
+    /// <summary>PC::GetMasteryGrade's exp (PC::GetMastery): the mastery packet's value, else the character's own block.</summary>
+    uint MasteryExpOf(int masteryType) => Mastery.Loaded ? Mastery.Get(masteryType)
+        : Me.User?.Mastery is { } block && (uint)masteryType < (uint)block.Length ? (uint)block[masteryType] : 0;
+
+    Ms2.Ui.Items.MasteryRecipeTable MasteryRecipesNow =>
+        MasteryTable ?? Ms2.Ui.GameTables.Shared(PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).MasteryRecipes;
+
+    /// <summary>CInteractGatheringObject::vfunc_7's recipe checks (interactobject.cpp:1521-1530).</summary>
+    public bool CanGatherRecipeOf(int recipeId) =>
+        MasteryRecipesNow.CanGather(recipeId, MasteryExpOf, q => Quests.Get((int)q)?.State == 1);
+
     public LiveInteractObjects InteractObjects { get; private set; }
     /// <summary>The field's interact draws (World.FieldInteractDraws.Apply): each object state change, set while the field is up.</summary>
     public Action<LiveInteractObject> InteractStateDrawn;
@@ -1312,14 +1328,7 @@ public partial class LiveSession
         }
 
         public bool IsPartyLeader => s.Me.User != null && s.Party.IsLeader(s.Me.User.CharacterId);
-        /// <summary>PC::GetMasteryGrade (@0x1416627d0, pc.cpp:2153): CMasteryTable::Grade of the own exp; 0 for a type outside 0..11.</summary>
-        public int MasteryGrade(int masteryType)
-        {
-            if ((uint)masteryType >= Ms2.Ui.MasteryData.Types) return 0;
-            uint exp = s.Mastery.Loaded ? s.Mastery.Get(masteryType)
-                : s.Me.User?.Mastery is { } block && masteryType < block.Length ? (uint)block[masteryType] : 0;
-            return (s.MasteryTable ?? GameTables.Shared(Packs, GameOptions.StringLanguage).MasteryRecipes).Grade(masteryType, exp);
-        }
+        public int MasteryGrade(int masteryType) => s.MasteryGradeOf(masteryType);
         public bool HasHomeInteractPrivilege(int rowId)
         {
             // CHomePrivilege::FUN_14050d890 (homeprivilege.cpp:87-109): the own house is on this field, and the UGC group lists the row
@@ -1328,8 +1337,7 @@ public partial class LiveSession
             return info.Field20 == fieldId && s.UgcMaps().HasInteractPrivilege(info.Field20, info.Field24, rowId);
         }
         public int OwnPvpPoint => s.OwnPvp.Point;
-        // STILL-OPEN: the recipe's mastery and limit checks (CInteractGatheringObject::vfunc_7)
-        public bool CanGatherRecipe(int recipeId) => true;
+        public bool CanGatherRecipe(int recipeId) => s.CanGatherRecipeOf(recipeId);
 
         public void Send(Ms2.Net.Wire.IOutPacket packet)
         {
