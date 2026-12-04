@@ -3812,11 +3812,17 @@ public partial class LiveSession
                 if (charge)
                 {
                     int hold = int.Parse(c[1]), sent0 = live.CastsSent;
+                    // the slot refresh events of the cooldown table (an event the table may not have), counted through reflection
+                    int refreshes = 0;
+                    var refreshEvent = typeof(Ms2.Ui.Skills.SkillCooltimes).GetEvent("SlotRefresh");
+                    Action<int> onRefresh = _ => refreshes++;
+                    refreshEvent?.AddEventHandler(live.Cooltimes, onRefresh);
+                    GD.Print($"live: combat chargekey: slot refresh event {(refreshEvent != null ? "present" : "absent")}; before the press: {hud.CooldownScripted(sid)}");
                     Shot($"chargekey_{sid}_before.png");
                     Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = true });
                     for (int f = 0; f < hold; f++)
                     {
-                        if (f % 10 == 0) GD.Print($"live: combat chargekey: held frame {f}: {hud.OwnCastScripted()}");
+                        if (f % 10 == 0) GD.Print($"live: combat chargekey: held frame {f}: {hud.OwnCastScripted()}; cooldown {hud.CooldownScripted(sid)}; refreshes {refreshes}");
                         if (f == hold / 2) Shot($"chargekey_{sid}_held.png");
                         await frames(1);
                     }
@@ -3824,11 +3830,12 @@ public partial class LiveSession
                     Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = false });
                     for (int f = 0; f < 120; f++)
                     {
-                        if (f % 10 == 0) GD.Print($"live: combat chargekey: released frame {f}: {hud.OwnCastScripted()}");
+                        if (f % 10 == 0) GD.Print($"live: combat chargekey: released frame {f}: {hud.OwnCastScripted()}; cooldown {hud.CooldownScripted(sid)}; refreshes {refreshes}");
                         if (f == 20) Shot($"chargekey_{sid}_released.png");
                         await frames(1);
                     }
-                    GD.Print($"live: combat chargekey: casts sent {live.CastsSent - sent0}");
+                    GD.Print($"live: combat chargekey: casts sent {live.CastsSent - sent0}, slot refreshes {refreshes}, cooldown {hud.CooldownScripted(sid)}");
+                    refreshEvent?.RemoveEventHandler(live.Cooltimes, onRefresh);
                     Shot($"chargekey_{sid}_after.png");
                     await until(() => !hud.OwnSkillStateRunsScripted, 60 * 5); await frames(30);
                     continue;
@@ -3859,6 +3866,56 @@ public partial class LiveSession
                     }
                     await until(() => !hud.OwnSkillStateRunsScripted, 60 * 5); await frames(30);
                 }
+                continue;
+            }
+            // guidekey: every key's cast read with no guide limit, then with the guide's item limit (8, a tutorial step's shortcut limit)
+            // on: the keys whose read changes and the system notices that show (the key table's type 1 keys refuse with a notice)
+            if (step == "guidekey")
+            {
+                var guide = Ms2.Ui.Guide.GuideManager.Current;
+                GD.Print($"live: combat guidekey: guide manager {(guide != null ? "present" : "absent")}");
+                if (guide == null) { Check("guidekey: a guide manager", false); continue; }
+                var binds = hud.KeyBindingsScripted();
+                int type1 = binds.Count(b => b.Type == 1 && b.Slot != 0), spare = 0;
+                if (type1 == 0)
+                {
+                    // no type 1 key on this character: bind a spare key as one (the table's own binding call, no save), undone below
+                    var codes = binds.Where(b => b.Type != 0 && b.Code != 0 && !Ms2.Ui.KeyTable.IsQuickSlotAction(b.Code) && b.Code != 0x49401 && b.Code != 0x493e2).Select(b => b.Code).Distinct().ToList();
+                    foreach (var b in binds)
+                    {
+                        if (b.Type != 0 || hud.GodotKeyScripted(b.Key) == null) continue;
+                        foreach (var code in codes) if (hud.KeyBindScripted(b.Key, 1, code, 1, 0)) { spare = b.Key; break; }
+                        if (spare != 0) break;
+                    }
+                }
+                GD.Print($"live: combat guidekey: {type1} type 1 key(s) in the table; spare key 0x{spare:x} bound as one: {spare != 0}");
+                var free = new System.Collections.Generic.Dictionary<int, int>();
+                for (int dik = 1; dik < 0xd4; dik++) if (hud.GodotKeyScripted(dik) != null) free[dik] = hud.KeyReadScripted(dik).Read;
+                guide.AddLimit(Ms2.Ui.Guide.GuideLimit.ItemUse);
+                int changed = 0, noticed = 0, firstNotice = 0;
+                try
+                {
+                    foreach (var (dik, was) in free)
+                    {
+                        var (read, notices) = hud.KeyReadScripted(dik);
+                        if (read != was || notices > 0)
+                        {
+                            changed += read != was ? 1 : 0; noticed += notices;
+                            if (firstNotice == 0 && notices > 0) firstNotice = dik;
+                            GD.Print($"live: combat guidekey: key 0x{dik:x} read {was} -> {read}, notices {notices}");
+                        }
+                    }
+                    var (count, last) = hud.SystemNoticesScripted;
+                    GD.Print($"live: combat guidekey: under the item limit {changed} key(s) changed their read, {noticed} notice(s) shown, last notice \"{last}\"");
+                    await frames(20);
+                    Shot("guidekey_notice.png");
+                }
+                finally { guide.RemoveLimit(Ms2.Ui.Guide.GuideLimit.ItemUse); }
+                int again = 0;
+                foreach (var dik in free.Keys) again += hud.KeyReadScripted(dik).Notices;
+                if (spare != 0) hud.KeyBindScripted(spare, 0, 0, 0, 0);
+                GD.Print($"live: combat guidekey: with the limit off again: {again} notice(s)");
+                Check("guidekey: no notice once the limit is off", again == 0);
                 continue;
             }
             if (step.StartsWith("climbcast:"))

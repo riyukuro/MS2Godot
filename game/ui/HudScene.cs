@@ -1459,10 +1459,30 @@ public partial class HudScene : Node, IUiStageHost
     /// (@0x1412751f0), which is UISystemText::ShowMessage(text, 1, 0), the red warning line, and with bLog the same text as
     /// a chat line of kind 0x14 (FUN_1412751b0); nothing without the system text, nor for an empty string.
     /// </summary>
+    int systemNotices; string lastSystemNotice;
+
+    /// <summary>Harness: the system notices shown so far and the last one's text.</summary>
+    public (int Count, string Last) SystemNoticesScripted => (systemNotices, lastSystemNotice);
+
+    /// <summary>Harness: the key's cast read (<see cref="KeyRequest"/>, no cast sent) as <c>(0 none / 1 refused / 2 a skill, notices it showed)</c>.</summary>
+    public (int Read, int Notices) KeyReadScripted(int dik)
+    {
+        int n0 = systemNotices;
+        int read = KeyRequest(dik, out _);
+        return (read, systemNotices - n0);
+    }
+
+    /// <summary>Harness: every key binding of the key table (empty before the table loads).</summary>
+    public System.Collections.Generic.List<Ms2.Net.Packets.KeyBinding> KeyBindingsScripted() => hudModel?.Keys?.SnapshotBindings() ?? new();
+
+    /// <summary>Harness: binds a key in the key table (no save, no send).</summary>
+    public bool KeyBindScripted(int dik, int type, long code, int slot, int priority) => hudModel?.Keys?.SetBinding(dik, type, code, slot, priority) == true;
+
     void SystemNotice(string key)
     {
         string text = hudModel.Tables.Common(key);
         if (string.IsNullOrEmpty(text) || SystemText == null) return;
+        systemNotices++; lastSystemNotice = text;
         SystemText.ShowMessage(text, Ms2.Ui.Hud.SystemTextController.Warning, 0);
         ChatLog.AddSystemLine(text, Ms2.Ui.Hud.TalkKind.SystemNotice);
     }
