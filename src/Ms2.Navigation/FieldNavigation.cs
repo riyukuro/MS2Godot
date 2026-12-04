@@ -98,8 +98,17 @@ public sealed class FieldNavigation
         Write(xblock, cacheDir, inputs, geometry == null ? "" : Path.GetFileName(path));
     }
 
-    // the record's name for a field whose build failed with these inputs (no file name: a navmesh file name ends in .navmesh)
-    const string Failed = "!";
+    // the record's name for a field whose build failed with these inputs (no file name: a navmesh file name ends in .navmesh).
+    // A failure holds only for the builder that failed: the name carries the build code's identity (the Recast and navigation
+    // assemblies' module ids, which a deterministic build changes with any code change) and the build settings, so a Recast
+    // or builder change without a NavConfig.Version bump builds the field again instead of reading the old failure.
+    static readonly string Failed = "!" + BuilderId();
+
+    static string BuilderId()
+    {
+        var text = $"{typeof(DotRecast.Recast.RcRecast).Assembly.ManifestModule.ModuleVersionId};{typeof(FieldNavigation).Assembly.ManifestModule.ModuleVersionId};{SettingsText()}";
+        return Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16].ToLowerInvariant();
+    }
 
     static void Write(string xblock, string cacheDir, string inputs, string name)
     {
@@ -133,7 +142,8 @@ public sealed class FieldNavigation
             int tab = line.IndexOf('\t');
             if (tab < 0 || line[..tab] != RecordKey(inputs)) return null;
             var name = line[(tab + 1)..];
-            return name.Length == 0 || name == Failed || (Path.GetFileName(name) == name && File.Exists(Path.Combine(cacheDir, name))) ? name : null;
+            if (name.StartsWith('!')) return name == Failed ? name : null;   // a failure of another builder: build again
+            return name.Length == 0 || (Path.GetFileName(name) == name && File.Exists(Path.Combine(cacheDir, name))) ? name : null;
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
@@ -181,11 +191,16 @@ public sealed class FieldNavigation
         h.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(g.Verts)));
         h.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(g.Tris)));
         h.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(g.Areas)));
-        var s = NavConfig.BuildSettings();
-        var text = string.Join(";", typeof(RcNavMeshBuildSettings).GetFields().OrderBy(f => f.Name).Select(f => $"{f.Name}={Convert.ToString(f.GetValue(s), System.Globalization.CultureInfo.InvariantCulture)}"))
-            + $";vpp={NavConfig.VertsPerPoly};dotrecast={typeof(DtNavMesh).Assembly.GetName().Version}";
-        h.AppendData(System.Text.Encoding.UTF8.GetBytes(text));
+        h.AppendData(System.Text.Encoding.UTF8.GetBytes(SettingsText()));
         return Convert.ToHexString(h.GetHashAndReset())[..16].ToLowerInvariant();
+    }
+
+    // the build settings and DotRecast's version as text (part of the cache key and of a failure's builder identity)
+    static string SettingsText()
+    {
+        var s = NavConfig.BuildSettings();
+        return string.Join(";", typeof(RcNavMeshBuildSettings).GetFields().OrderBy(f => f.Name).Select(f => $"{f.Name}={Convert.ToString(f.GetValue(s), System.Globalization.CultureInfo.InvariantCulture)}"))
+            + $";vpp={NavConfig.VertsPerPoly};dotrecast={typeof(DtNavMesh).Assembly.GetName().Version}";
     }
 
     public static FieldNavigation FromMesh(string xblock, DtNavMesh mesh) => new(xblock, mesh);
