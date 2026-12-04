@@ -126,7 +126,7 @@ public partial class HudScene
             },
             NoticeText = SystemNoticeText,
             Notice = key => SystemNoticeText(tables.Common(key) ?? ""),
-            LocalPlayer = () => hudModel.HasLocalPlayer ? ((ushort, uint)?)((ushort)hudModel.Player.Level, (uint)(live?.Me.User?.GearScore ?? 0)) : null,
+            LocalPlayer = () => hudModel.HasLocalPlayer ? ((ushort, uint)?)((ushort)hudModel.Player.Level, live?.Me.GearScore ?? 0u) : null,
             LocalJobGroup = () => hudModel.Player.JobGroup,
         };
         c.Hooks.LocalName = () => hudModel.HasLocalPlayer ? hudModel.Player.Name : "";

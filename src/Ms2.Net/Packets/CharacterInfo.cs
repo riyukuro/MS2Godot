@@ -232,6 +232,8 @@ public sealed class PcInfo {
     public int SubJob;                          // m_20: GetSubJob
     public long AccountId, CharacterId;         // m_28, m_30
     public int Title;                           // m_38: FUN_141661c50 = m_n10f4
+    /// <summary>m_3c8: the player's proxy gear score (PC::vfunc_125, pc.cpp:4114-4142).</summary>
+    public uint GearScore;
     /// <summary>m_aStats0 / 1 / 2: the Stat packet's three values per stat (PCInfo::ReadStats, pcinfo.cpp:66).</summary>
     public readonly long[] Stats0 = new long[StatCount], Stats1 = new long[StatCount], Stats2 = new long[StatCount];
     /// <summary>m_3b0: CEquipment::GetAbilityTotal per special ability of the worn equipment; null while the equipment's
@@ -294,9 +296,9 @@ public sealed class MyCharacter {
     public int PvpPoint; public byte PvpMode, Team, PvpTeam;
     public long HomeCommendMonth; public int HomeCommendMonthly, HomeCommendPoint;
     public readonly long[] Stats0 = new long[PcInfo.StatCount], Stats1 = new long[PcInfo.StatCount], Stats2 = new long[PcInfo.StatCount];
-    /// <summary>The proxies' trophy triples by proxy id (ProxyGameObj AddPlayer, scenestategame.cpp:11358; removed by mode 4),
-    /// with their character ids: the record reads the own one (FindProxyObject; none = 0).</summary>
-    readonly Dictionary<int, (long CharacterId, int Combat, int Adventure, int Lifestyle)> proxies = new();
+    /// <summary>The proxies' trophy triples and gear scores by proxy id (ProxyGameObj AddPlayer, scenestategame.cpp:11358; the gear score
+    /// again by update flag 0x20; removed by mode 4), with their character ids: the record reads the own one (FindProxyObject; none = 0).</summary>
+    readonly Dictionary<int, (long CharacterId, int Combat, int Adventure, int Lifestyle, int GearScore)> proxies = new();
     public readonly List<uint> Titles = new();
     /// <summary>The own FieldAddUser's title layer period (SetLayerPeriod, scenestategame.cpp:11248) and its layer-2
     /// outfits (SetVariant(2), :11250-11264).</summary>
@@ -789,12 +791,27 @@ public sealed class MyCharacter {
         Changed?.Invoke();
     }
 
-    /// <summary>ProxyGameObj: AddPlayer keeps the proxy's trophy counts (its m_d0), Remove drops it.</summary>
+    /// <summary>ProxyGameObj: AddPlayer keeps the proxy's trophy counts (its m_d0) and gear score (m_c8), update flag 0x20 sets the gear
+    /// score of a known proxy (scenestategame.cpp:11373-11389), Remove drops it.</summary>
     public void Apply(ProxyGameObj p) {
-        if (p.Command == 3) proxies[p.ObjectId] = (p.CharacterId, p.AchievementCombat, p.AchievementAdventure, p.AchievementLifestyle);
+        if (p.Command == 3) proxies[p.ObjectId] = (p.CharacterId, p.AchievementCombat, p.AchievementAdventure, p.AchievementLifestyle, p.GearScore);
         else if (p.Command == 4) proxies.Remove(p.ObjectId);
+        else if (p.Command == 5 && (p.UpdateFlags & 0x20) != 0 && proxies.TryGetValue(p.ObjectId, out var t)) {
+            t.GearScore = p.UpdateGearScore;
+            proxies[p.ObjectId] = t;
+        }
         else return;
         Changed?.Invoke();
+    }
+
+    /// <summary>The own gear score: the own proxy's m_c8 (PC::vfunc_125 copies it into PCInfo m_3c8, pc.cpp:4114; MyPC reads the proxy by
+    /// FindProxyObject of its character id), 0 without one.</summary>
+    public uint GearScore {
+        get {
+            if (User == null) return 0;
+            foreach (var t in proxies.Values) if (t.CharacterId == User.CharacterId) return (uint) t.GearScore;
+            return 0;
+        }
     }
 
     /// <summary>PC::GetMonthlyCount (pc.cpp:2120): a month base from another month than the server's (IsMonthChanged,
@@ -812,7 +829,7 @@ public sealed class MyCharacter {
         var i = new PcInfo {
             IsLocal = true, Level = (ushort) User.Level, JobGroup = User.JobCode, SubJob = User.Job,
             AccountId = User.AccountId, CharacterId = User.CharacterId, Title = Title, Gender = User.Gender,
-            HomeCommendPoint = HomeCommendPoint, HomeCommendMonthly = GetMonthlyCount(serverTime),
+            HomeCommendPoint = HomeCommendPoint, HomeCommendMonthly = GetMonthlyCount(serverTime), GearScore = GearScore,
             Picture = User.Picture ?? "", Name = User.Name ?? "", GuildName = this.GuildName, Motto = User.Motto ?? "",
             PrestigeLevel = User.PrestigeLevel, CodiStart = CodiStart, CodiEnd = CodiEnd, CodiItems = CodiItems,
             Equips = Equips, Outfit2 = Outfit2, Gems = Gems,

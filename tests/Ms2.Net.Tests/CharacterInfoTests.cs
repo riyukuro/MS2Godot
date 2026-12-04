@@ -171,6 +171,26 @@ public class CharacterInfoTests {
         Assert.That((me.LeaveForBodyState(6), me.State), Is.EqualTo((false, 1)), "the server's idle is the body's own state");
     }
 
+    /// <summary>The own gear score is the own proxy's m_c8 (PC::vfunc_125 into PCInfo m_3c8): set by AddPlayer, changed by update flag 0x20
+    /// (scenestategame.cpp:11373-11389), unchanged by an update without the flag or for another proxy, 0 once the proxy is removed.</summary>
+    [Test] public void TheOwnGearScoreFollowsTheOwnProxy() {
+        var me = new MyCharacter();
+        Assert.That(me.GearScore, Is.Zero, "before the own FieldAddUser");
+        me.Apply(new FieldAddUser { ObjectId = 9, User = new UserBlock { CharacterId = 2, GearScore = 999 } });
+        Assert.That(me.GearScore, Is.Zero, "the user block's own gear score is not the proxy's");
+        me.Apply(new ProxyGameObj { Command = 3, ObjectId = 70, CharacterId = 2, GearScore = 353 });
+        me.Apply(new ProxyGameObj { Command = 3, ObjectId = 71, CharacterId = 3, GearScore = 1 });
+        Assert.That((me.GearScore, me.ToPcInfo(0).GearScore), Is.EqualTo((353u, 353u)));
+        me.Apply(new ProxyGameObj { Command = 5, ObjectId = 70, UpdateFlags = 0x20, UpdateGearScore = 420 });
+        Assert.That(me.GearScore, Is.EqualTo(420u));
+        me.Apply(new ProxyGameObj { Command = 5, ObjectId = 71, UpdateFlags = 0x20, UpdateGearScore = 5000 });
+        me.Apply(new ProxyGameObj { Command = 5, ObjectId = 70, UpdateFlags = 4, UpdateGearScore = 7 });
+        Assert.That(me.GearScore, Is.EqualTo(420u), "another proxy, or an update without flag 0x20");
+        me.Apply(new ProxyGameObj { Command = 5, ObjectId = 99, UpdateFlags = 0x20, UpdateGearScore = 8 });
+        me.Apply(new ProxyGameObj { Command = 4, ObjectId = 70 });
+        Assert.That(me.GearScore, Is.Zero);
+    }
+
     [Test] public void TheRecordIsTheOwnPlayersPackets() {
         var me = new MyCharacter();
         Assert.That(me.ToPcInfo(0), Is.Null, "before the own FieldAddUser");

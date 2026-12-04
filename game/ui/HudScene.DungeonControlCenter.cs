@@ -85,7 +85,7 @@ public partial class HudScene
                 if (live != null) live.SendParty(p);
                 else GD.Print($"dungeon finder: offline, not sent: {p}");
             },
-            LocalPlayer = () => hudModel.HasLocalPlayer ? ((ushort, uint)?)((ushort)hudModel.Player.Level, (uint)(live?.Me.User?.GearScore ?? 0)) : null,
+            LocalPlayer = () => hudModel.HasLocalPlayer ? ((ushort, uint)?)((ushort)hudModel.Player.Level, live?.Me.GearScore ?? 0u) : null,
             SelfCharacterId = () => live?.CharacterId ?? PartyFixture.SelfCharacterId,
             ClearState = id => live?.DungeonEnterStateOf((int)id),                              // CMyCharacter::GetDungeonEnterState
             MemberClearState = (member, id) => live?.Party.Find(member)?.Counter((int)id),      // CPartyMember::counters.Get
@@ -130,7 +130,7 @@ public partial class HudScene
         var live = Ms2Godot.Net.LiveSession.Instance;
         var c = new DungeonSearchController(partyBook, NewDungeonRewardEnv(), dungeonSearchRooms)
         {
-            LocalPlayer = () => hudModel.HasLocalPlayer ? ((ushort, uint)?)((ushort)hudModel.Player.Level, (uint)(live?.Me.User?.GearScore ?? 0)) : null,
+            LocalPlayer = () => hudModel.HasLocalPlayer ? ((ushort, uint)?)((ushort)hudModel.Player.Level, live?.Me.GearScore ?? 0u) : null,
             SelfCharacterId = () => live?.CharacterId ?? PartyFixture.SelfCharacterId,
             ClearState = id => live?.DungeonEnterStateOf((int)id),                              // CMyCharacter::GetDungeonEnterState
             MemberClearState = (member, id) => live?.Party.Find(member)?.Counter((int)id),      // CPartyMember::counters.Get
