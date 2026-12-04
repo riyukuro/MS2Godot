@@ -12,7 +12,7 @@ namespace Ms2.Ui.Hud;
 /// (m_dungeonList, 21 renderers m_dungeonListItem1..21) shows the rooms of the group, and the room's panel (UIDungeonRoomInfo, on
 /// m_dungeonInfo) shows the selected room. This class is the window itself: the group and room selection, the list texts, the season
 /// summary tooltip and the packet refreshes; the room panel is <see cref="DungeonRoomInfoPanel"/>.
-/// STILL-OPEN: the panel's own list (see its summary: the reward preview; of <see cref="DungeonRoomHooks"/> only SoloAllowed has no source);
+/// STILL-OPEN: the panel's own list (see its summary: the reward preview's event boxes; of <see cref="DungeonRoomHooks"/> only SoloAllowed has no source);
 /// the favourites group 0 (the character record's GetSeasonRooms); RefreshSeasonSummary's season values (every branch of the decompiled
 /// function ends with vfunc_4(false), so the summary is hidden; the real gauge and text are not recovered); the m_cooldownIcon tooltip (the
 /// record manager's expire date); the achievement tooltip of m_requireCondition (ShowAchieveTooltip); FUN_141924630 (the guard before the

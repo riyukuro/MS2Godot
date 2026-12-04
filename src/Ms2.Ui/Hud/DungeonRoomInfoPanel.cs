@@ -832,7 +832,7 @@ public sealed class DungeonRoomInfoPanel
 
     // ---- handlers ----
 
-    /// <summary>GetClearCount (:1720): 0xb without a room, else the local player's enter state of the room (STILL-OPEN hook; 0xb when unset).</summary>
+    /// <summary>GetClearCount (:1720): 0xb without a room, else the local player's enter state of the room (CMyCharacter::GetDungeonEnterState, fed by the game scene's ClearState hook; 0xb when unset).</summary>
     int ClearCountOfSelf => Room == null ? 0xb : Hooks.ClearState?.Invoke(Room.Id) ?? 0xb;
 
     /// <summary>OnEnterSolo (@0x1412b41a0): the extra ticket question, else the entry.</summary>
