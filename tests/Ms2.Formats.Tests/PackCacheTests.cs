@@ -94,6 +94,32 @@ public class PackCacheTests
         finally { Directory.Delete(dir, true); }
     }
 
+    /// <summary>
+    /// No weak table keyed on a pack set is left in src/ or game/: each of its entries is a dependent handle whose value the
+    /// background GC marks in its final pause, so a per-pack-set cache is a <see cref="PackCache{T}"/>.
+    /// </summary>
+    [Test]
+    public void NoWeakTableIsKeyedOnAPackSet()
+    {
+        string root = null;
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null && root == null; d = d.Parent)
+            if (Directory.Exists(Path.Combine(d.FullName, "src", "Ms2.Formats")) && File.Exists(Path.Combine(d.FullName, "game", "project.godot")))
+                root = d.FullName;
+        if (root == null) Assert.Ignore("source tree not found");
+        var weakOnPack = new System.Text.RegularExpressions.Regex(@"ConditionalWeakTable\s*<\s*(Ms2\.Formats\.Pack\.)?PackSet\s*,");
+        var found = new List<string>();
+        foreach (var top in new[] { "src", "game" })
+            foreach (var path in Directory.EnumerateFiles(Path.Combine(root, top), "*.cs", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
+                if (rel.Contains("/.godot/") || rel.Contains("/obj/") || rel.Contains("/bin/")) continue;
+                var text = File.ReadAllText(path);
+                foreach (System.Text.RegularExpressions.Match m in weakOnPack.Matches(text))
+                    found.Add(rel + ":" + (text[..m.Index].Count(c => c == '\n') + 1));
+            }
+        Assert.That(found, Is.Empty, "per-pack-set caches go through PackCache<T>");
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     static (WeakReference pack, WeakReference value) Make(PackCache<Box> cache, string dir)
     {

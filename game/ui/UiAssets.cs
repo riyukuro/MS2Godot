@@ -323,7 +323,7 @@ public sealed class UiAssets
     // the atlases being read ahead, by file name, per pack set, the dialogs with atlases to read in open order, and the
     // readers running; every list and state change is under readGate
     static readonly object readGate = new();
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Dictionary<string, AtlasRead>> pendingReads = new();
+    static readonly PackCache<Dictionary<string, AtlasRead>> pendingReads = new();
     static readonly List<AtlasReads> readQueue = new();
     static int readers, inFlight;
 

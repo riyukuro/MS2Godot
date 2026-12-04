@@ -24,6 +24,8 @@ namespace Ms2Godot;
 ///   types by sampled bytes;</item>
 /// <item>the objects the finalizer thread ran since the previous collection, counted and named by type (each one outlived a
 ///   collection to get there). They come one event each, thousands a second, so they are counted, not written.</item>
+/// <item>a "tl" row per thread-local collection (runtimes that collect a thread's own heap while only that thread waits report
+///   it with event 239, not through a suspension): its time, main thread or not, duration, occupancy before and after.</item>
 /// </list>
 /// Each row carries the CLOCK_MONOTONIC ns of the pause (StallRecorder's rows use the same clock) and the live harness's step
 /// label (<see cref="StallRecorder.Step"/>), so a long frame and the collection inside it can be matched. The events come on the
