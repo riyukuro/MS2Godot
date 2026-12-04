@@ -464,6 +464,7 @@ namespace Ms2.Avm2.Flash
         /// </summary>
         void BuildFrame(AsMovieClip mc, int f)
         {
+            int prev = mc.Frame;
             mc.Frame = f;
             if (mc.TL == null) return;
             var pls = mc.TL.Placements; var tracks = mc.TL.Tracks;
@@ -494,9 +495,9 @@ namespace Ms2.Avm2.Flash
                         if (mc.Spares != null && mc.Spares.Remove(pl, out spare)) spare.SpareOf = null;
                         var o = spare != null && spare.Parent == null && !spare.Seen ? PlaceAgain(mc, spare, pl) : Instantiate(mc, pl, mc.TL.Scope);
                         replaceParent = null; replaceBefore = null;
-                        if (o != null) { mc.Live[pl] = o; ApplyMoves(o, pl, tr, f); if (mc.OnStage) EnterStage(o); }
+                        if (o != null) { mc.Live[pl] = o; ApplyMoves(o, pl, tr, f, MoveSpan.New); if (mc.OnStage) EnterStage(o); }
                     }
-                    else if (alive) ApplyMoves(cur, pl, tr, f);
+                    else if (alive) ApplyMoves(cur, pl, tr, f, f < prev ? MoveSpan.Rewind : f > prev ? prev : MoveSpan.Same);
                     else if (cur != null)
                     {
                         mc.Live.Remove(pl);
@@ -559,20 +560,51 @@ namespace Ms2.Avm2.Flash
         readonly List<(Dictionary<int, AsDisplayObject> At, Dictionary<AsDisplayObject, AsDisplayObject> Next)> removedPool = new();
         int buildLevel;
 
-        static void ApplyMoves(AsDisplayObject o, JsonObject pl, Timeline.Track tr, int f)
+        /// <summary>
+        /// What <see cref="ApplyMoves"/> takes the filters, blend mode and ratio from; a value of 0 or more is a step or a
+        /// jump forward from that frame (the moves after it, <see cref="Timeline.Track.ResolveExtrasSince"/>).
+        /// </summary>
+        static class MoveSpan
+        {
+            /// <summary>An object placed now (Instantiate applied its placement): the moves up to the frame, when any.</summary>
+            public const int New = -1;
+            /// <summary>A jump back or the wrap to frame 0: the client places the object again and merges its moves up to the frame.</summary>
+            public const int Rewind = -2;
+            /// <summary>The frame again (a one-frame clip's advance): no tag runs.</summary>
+            public const int Same = -3;
+        }
+
+        static void ApplyMoves(AsDisplayObject o, JsonObject pl, Timeline.Track tr, int f, int span)
         {
             if (tr.Moves == null) return;
             // a goto that skips frames (or rebuilds from frame 0) still gets the fields the skipped moves set (Track.Resolve)
-            if (tr.HasExtras)
-            {
-                // the filters, blend mode and ratio the moves set (Track.ResolveExtras), the placement's own before the first
-                tr.ResolveExtras(f, out var fl, out var bl, out var r);
-                o.PlaceFilters = fl; o.Blend = bl;
-                if (o is AsMorphShape ms) ms.Ratio = r;
-            }
+            if (tr.HasExtras) ApplyExtras(o, tr, f, span);
             if (!tr.Resolve(f, out var m, out var c)) { ApplyPlacement(o, pl, initial: false); return; }
             if (!o.MatrixLocked && m is Mat mm) o.Matrix = mm;
             if (!o.ColorLocked) o.Color = c;
+        }
+
+        /// <summary>
+        /// The filters, blend mode and ratio the moves give <paramref name="o"/>. Only when a tag sets them
+        /// (DisplayList::MoveDisplayObject @0x1425fa410, sfr_gfx_06c.cpp:291): a frame without a move for the object leaves a
+        /// script's blendMode and filters as they are, and an object a script moved or coloured (AcceptAnimMoves cleared,
+        /// <see cref="AsDisplayObject.MatrixLocked"/> / <see cref="AsDisplayObject.ColorLocked"/> here) takes no move at all.
+        /// A new object took its tags before its constructor ran (the snapshot's add), so it is not held back by a lock.
+        /// </summary>
+        static void ApplyExtras(AsDisplayObject o, Timeline.Track tr, int f, int span)
+        {
+            JsonArray fl; string bl; float r;
+            if (span == MoveSpan.New)
+            {
+                if (tr.MoveAt(f) < 0) return;
+                tr.ResolveExtras(f, out fl, out bl, out r);
+            }
+            else if (span == MoveSpan.Same || o.MatrixLocked || o.ColorLocked) return;
+            else if (span == MoveSpan.Rewind) tr.ResolveExtras(f, out fl, out bl, out r);
+            else if (!tr.ResolveExtrasSince(span, f, out fl, out bl, out r)) return;
+            o.PlaceFilters = fl;
+            if (bl != null) o.Blend = bl;
+            if (o is AsMorphShape ms) ms.Ratio = r;
         }
 
         /// <summary>

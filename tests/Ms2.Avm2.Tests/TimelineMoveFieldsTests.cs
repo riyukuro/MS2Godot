@@ -9,7 +9,7 @@ namespace Ms2.Avm2.Tests;
 
 /// <summary>
 /// A timeline move sets the object's filters, blend mode and ratio too, not only its matrix and colour transform: the player
-/// applies them on every move (DisplayList::MoveDisplayObject @0x1425fa410, sfr_gfx_06c.cpp:291: SetBlendMode when the tag
+/// applies them on each move (DisplayList::MoveDisplayObject @0x1425fa410, sfr_gfx_06c.cpp:291: SetBlendMode when the tag
 /// has one, SetFilters and SetRatio always), and a goto merges each from the latest tag that set it (SourceTags::Union,
 /// gfx_timelinesnapshot.h:146; SourceTags::Unpack @0x1425d8e30, sfr_gfx_05.cpp:1105). Ratio only moves a morph shape
 /// (ShapeObject::SetRatio @0x142528da0, sfr_as3_19.cpp:3663).
@@ -90,6 +90,51 @@ public class TimelineMoveFieldsTests
         Assert.That(Look(face, morph), Is.EqualTo(Played[3]));
         root.gotoAndStop(1);                        // the placement: no filters, normal, ratio 0
         Assert.That(Look(face, morph), Is.EqualTo(Played[0]));
+    }
+
+    [Test]
+    public void AScriptBlendModeStaysUntilAMoveSetsOne()
+    {
+        var (p, root, face, _) = Clip();
+        p.GotoFrame(root, 2);
+        face.blendMode = "screen";
+        p.GotoFrame(root, 3);                       // no move of the shape on frame 3
+        Assert.That(face.Blend, Is.EqualTo("screen"));
+        p.GotoFrame(root, 4);                       // frame 4's move sets only the matrix
+        Assert.That(face.Blend, Is.EqualTo("screen"));
+        p.GotoFrame(root, 5);
+        Assert.That(face.Blend, Is.EqualTo("screen"));
+        p.GotoFrame(root, 6);                       // frame 6's move sets the normal blend
+        Assert.That(face.Blend, Is.EqualTo("normal"));
+        face.blendMode = "screen";
+        p.GotoFrame(root, 9);                       // a jump over frame 8's multiply
+        Assert.That(face.Blend, Is.EqualTo("multiply"));
+    }
+
+    [Test]
+    public void AJumpBackSetsTheBlendModeAgain()
+    {
+        // a jump back re-places the object; a placement without a blend mode sets the normal one
+        // (AvmSprite::AddDisplayObject @sfr_as3_16z.cpp:1548 on a reused object)
+        var (_, root, face, morph) = Clip();
+        root.gotoAndStop(4);
+        face.blendMode = "screen";
+        root.gotoAndStop(1);
+        Assert.That(Look(face, morph), Is.EqualTo(Played[0]));
+    }
+
+    [Test]
+    public void AnObjectAScriptMovedTakesNoBlendFromTheTimeline()
+    {
+        var (p, root, face, _) = Clip();
+        p.GotoFrame(root, 3);
+        face.blendMode = "screen";
+        face.ScriptMoved();                         // AcceptAnimMoves cleared: MoveDisplayObject returns at once
+        p.GotoFrame(root, 6);
+        p.GotoFrame(root, 9);
+        Assert.That(face.Blend, Is.EqualTo("screen"));
+        p.GotoFrame(root, 1);
+        Assert.That(face.Blend, Is.EqualTo("screen"));
     }
 
     [Test]

@@ -812,6 +812,39 @@ public sealed class Timeline
             ratio = kr >= 0 ? ratios[kr] : placeRatio;
         }
 
+        /// <summary>
+        /// The filters, blend mode and ratio the moves after frame <paramref name="after"/> up to <paramref name="f"/> give an
+        /// object the timeline already holds (only when <see cref="HasExtras"/>): a step runs only that frame's tags and a jump
+        /// forward runs the skipped frames' tags as one snapshot and then the frame's own (Sprite::GotoFrame @0x1425db6b0,
+        /// sfr_gfx_05b.cpp:1088), each through DisplayList::MoveDisplayObject (@0x1425fa410, sfr_gfx_06c.cpp:291). False when
+        /// no move is in that span: nothing moves the object, so a blend mode a script set stays. <paramref name="blend"/>
+        /// null: no move in the span sets one (MoveDisplayObject sets it only when the tag has one). The filters and the ratio
+        /// are set by every move (a move without them clears them, TreeNode::SetFilters @0x14261d2e0); as no move in the KMS
+        /// and GMS2 UI movies leaves them out after one set them (TimelineMoveFieldsCensusTests), they are the ones
+        /// <see cref="ResolveExtras"/> gives. Nothing is allocated.
+        /// </summary>
+        public bool ResolveExtrasSince(int after, int f, out JsonArray filters, out string blend, out float ratio)
+        {
+            int kb = -1;
+            bool any = false;
+            if (sorted)
+            {
+                int k = MoveAt(f);
+                if (k >= 0 && frames[k] > after) { any = true; kb = blendFrom[k]; }
+            }
+            else
+                for (int i = 0; i < frames.Length; i++)
+                {
+                    if (frames[i] > f || frames[i] <= after) continue;
+                    any = true;
+                    if (blendFrom[i] == i) kb = i;
+                }
+            if (!any) { filters = null; blend = null; ratio = 0; return false; }
+            ResolveExtras(f, out filters, out _, out ratio);
+            blend = kb >= 0 && frames[kb] > after ? blends[kb] : null;
+            return true;
+        }
+
         public bool AliveAt(int f) => First <= f && f <= Last;
 
         /// <summary>The last move (in list order) whose frame is at or before <paramref name="f"/>; -1 when none.</summary>
