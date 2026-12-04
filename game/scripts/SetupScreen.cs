@@ -41,7 +41,9 @@ public partial class SetupScreen : Control
         if (!string.IsNullOrEmpty(check) && check.StartsWith("res://tests/", System.StringComparison.Ordinal)
             && !check.Contains("..", System.StringComparison.Ordinal))
         {
-            GetTree().ChangeSceneToFile(check);
+            // Deferred: in _Ready the root is still adding this scene, and an immediate change logs "Parent node is
+            // busy adding/removing children" when it removes it.
+            GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, check);
             return;
         }
         if (Settings.Ready) { CallDeferred(nameof(PrepareUiCode), false); return; }
