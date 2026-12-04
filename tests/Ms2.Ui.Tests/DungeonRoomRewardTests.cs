@@ -169,6 +169,7 @@ public class DungeonRoomRewardTests
     public void EveryRoomListsItsRewardItems(int job, int level)
     {
         var t = Tables();
+        t.RewardContents.PercentRoll = _ => true;      // the round rewards roll per item: every roll hits, so the lists compare
         int withItems = 0, rooms = 0;
         foreach (var room in t.DungeonRooms.RoomList)
         {
@@ -195,6 +196,12 @@ public class DungeonRoomRewardTests
                     var seen = new HashSet<int>();
                     foreach (var d in l)           // GetBoxItems without the dedupe: the first entry of an id per box
                         if (seen.Add(d.ItemId)) expected.Add(d.ItemId);
+                }
+                if (room.RoundGroup != null)
+                {
+                    var res = new Ms2.Quest.QuestRewards.RewardResult();
+                    foreach (var round in room.RoundGroup.Rounds) t.RewardContents.GetReward(round.RewardId, room.DungeonLevel, res);
+                    expected.AddRange(res.Items.Select(x => (int) x.ItemId));
                 }
             }
             Assert.That(got.Select(x => x.ItemId).OrderBy(x => x), Is.EqualTo(expected.OrderBy(x => x)), $"room {room.Id}");
@@ -253,5 +260,35 @@ public class DungeonRoomRewardTests
         }
         TestContext.Out.WriteLine($"{with} of {t.DungeonRooms.RoomList.Count()} rooms have a description");
         if (with == 0) Assert.Ignore("this data has no room description");
+    }
+
+    /// <summary>
+    /// A room with no preview row lists the items its round group rewards (RefreshRewardPreview :1000-1010), and job group 1 reads the
+    /// boxes as 10 (:974): every such room of the data lists each round reward item, and a job 1 player sees what a job 10 player does.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void ARoomWithoutAPreviewRowListsItsRoundRewardsAndJobOneReadsTheBoxesAsTen()
+    {
+        var t = Tables();
+        t.RewardContents.PercentRoll = _ => true;
+        int withRounds = 0, missing = 0;
+        foreach (var room in t.DungeonRooms.RoomList)
+        {
+            if (t.RewardPreviews.GetDungeon((int) room.Id) != null) continue;
+            var one = DungeonRoomInfoPanel.PreviewItems(t, room, 1, 60).Select(x => x.ItemId).OrderBy(x => x).ToList();
+            var ten = DungeonRoomInfoPanel.PreviewItems(t, room, 10, 60).Select(x => x.ItemId).OrderBy(x => x).ToList();
+            Assert.That(one, Is.EqualTo(ten), $"room {room.Id}: job 1 counts as 10");
+            if (room.RoundGroup == null) continue;
+            var res = new Ms2.Quest.QuestRewards.RewardResult();
+            foreach (var round in room.RoundGroup.Rounds) t.RewardContents.GetReward(round.RewardId, room.DungeonLevel, res);
+            if (res.Items.Count == 0) continue;
+            withRounds++;
+            foreach (var r in res.Items)
+                if (!ten.Contains((int) r.ItemId)) { missing++; TestContext.Out.WriteLine($"room {room.Id}: round item {r.ItemId} not listed"); }
+        }
+        TestContext.Out.WriteLine($"rooms with round reward items and no preview row: {withRounds}");
+        Assert.That(missing, Is.EqualTo(0));
+        if (withRounds == 0) Assert.Ignore("this data has no round-reward room without a preview row");
     }
 }

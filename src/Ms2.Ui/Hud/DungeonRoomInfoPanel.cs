@@ -692,9 +692,9 @@ public sealed class DungeonRoomInfoPanel
     /// slot as it was, else the New or Event tag's badge, the slot shown and its binder name set. The event boxes come first
     /// (CGameRule::FUN_14047b300 with the room id and group type, <see cref="DungeonRoomHooks.EventBoxIds"/>): the unique items of each,
     /// tagged Event, before the preview row or the room's boxes.
-    /// STILL-OPEN: the dev key fallback (keys
-    /// 0x2a and 0x1d held force the box path), the reward items of the room's round group (RewardContentsTable::GetReward per round: the
-    /// RewardContentItemTable and its random roll are not ported; the box path is what the rooms with boxes show), the transfer count of a
+    /// The box path counts job group 1 as 10 (:974) and also lists the items of each round of the room's round group
+    /// (RewardContentsTable::GetReward at the room's dungeon level, each item kept by its percent roll, as the client rolls it on every open).
+    /// STILL-OPEN: the dev key fallback (keys 0x2a and 0x1d held force the box path; a developer feature), the transfer count of a
     /// tradable item (SetTransferCount acts only on an item with a transfer record, which a port item has not).
     /// </summary>
     void RefreshRewardPreview()
@@ -752,6 +752,13 @@ public sealed class DungeonRoomInfoPanel
                 drops.Clear();
                 if (tables.IndividualDrops.GetUniqueBoxItems(tables.Items, (int) box, dropJob, 2, drops))
                     foreach (var d in drops) items.Add(RewardPreviewItem.Of(d));
+            }
+            if (room.RoundGroup != null)      // :1000-1010: GetReward per round at the room's dungeon level; each rolled item is listed
+            {
+                var rewards = new Ms2.Quest.QuestRewards.RewardResult();
+                foreach (var round in room.RoundGroup.Rounds)
+                    tables.RewardContents.GetReward(round.RewardId, room.DungeonLevel, rewards);
+                foreach (var r in rewards.Items) items.Add(new RewardPreviewItem { ItemId = (int) r.ItemId, Rank = r.Rank });
             }
         }
         SortPreview(tables.Items, items);
