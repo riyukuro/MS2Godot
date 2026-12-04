@@ -297,8 +297,10 @@ public sealed class MyCharacter {
     public long HomeCommendMonth; public int HomeCommendMonthly, HomeCommendPoint;
     public readonly long[] Stats0 = new long[PcInfo.StatCount], Stats1 = new long[PcInfo.StatCount], Stats2 = new long[PcInfo.StatCount];
     /// <summary>The proxies' trophy triples and gear scores by proxy id (ProxyGameObj AddPlayer, scenestategame.cpp:11358; the gear score
-    /// again by update flag 0x20; removed by mode 4), with their character ids: the record reads the own one (FindProxyObject; none = 0).</summary>
-    readonly Dictionary<int, (long CharacterId, int Combat, int Adventure, int Lifestyle, int GearScore)> proxies = new();
+    /// again by update flag 0x20; removed by mode 4): the record reads the own one by the own object id
+    /// (FindProxyObject(GetObjectId()), pc.cpp:4138, questmanager_2.cpp:435; none = 0). Nothing clears the table on a field change, so a
+    /// character id lookup could find the own proxy of an earlier field.</summary>
+    readonly Dictionary<int, (int Combat, int Adventure, int Lifestyle, int GearScore)> proxies = new();
     public readonly List<uint> Titles = new();
     /// <summary>The own FieldAddUser's title layer period (SetLayerPeriod, scenestategame.cpp:11248) and its layer-2
     /// outfits (SetVariant(2), :11250-11264).</summary>
@@ -794,7 +796,7 @@ public sealed class MyCharacter {
     /// <summary>ProxyGameObj: AddPlayer keeps the proxy's trophy counts (its m_d0) and gear score (m_c8), update flag 0x20 sets the gear
     /// score of a known proxy (scenestategame.cpp:11373-11389), Remove drops it.</summary>
     public void Apply(ProxyGameObj p) {
-        if (p.Command == 3) proxies[p.ObjectId] = (p.CharacterId, p.AchievementCombat, p.AchievementAdventure, p.AchievementLifestyle, p.GearScore);
+        if (p.Command == 3) proxies[p.ObjectId] = (p.AchievementCombat, p.AchievementAdventure, p.AchievementLifestyle, p.GearScore);
         else if (p.Command == 4) proxies.Remove(p.ObjectId);
         else if (p.Command == 5 && (p.UpdateFlags & 0x20) != 0 && proxies.TryGetValue(p.ObjectId, out var t)) {
             t.GearScore = p.UpdateGearScore;
@@ -804,15 +806,9 @@ public sealed class MyCharacter {
         Changed?.Invoke();
     }
 
-    /// <summary>The own gear score: the own proxy's m_c8 (PC::vfunc_125 copies it into PCInfo m_3c8, pc.cpp:4114; MyPC reads the proxy by
-    /// FindProxyObject of its character id), 0 without one.</summary>
-    public uint GearScore {
-        get {
-            if (User == null) return 0;
-            foreach (var t in proxies.Values) if (t.CharacterId == User.CharacterId) return (uint) t.GearScore;
-            return 0;
-        }
-    }
+    /// <summary>The own gear score: the own proxy's m_c8 (PC::vfunc_125 copies it into PCInfo m_3c8, pc.cpp:4114; the proxy is
+    /// FindProxyObject of the own object id, pc.cpp:4138), 0 without one.</summary>
+    public uint GearScore => User != null && proxies.TryGetValue(ObjectId, out var t) ? (uint) t.GearScore : 0;
 
     /// <summary>PC::GetMonthlyCount (pc.cpp:2120): a month base from another month than the server's (IsMonthChanged,
     /// timeutil.cpp:361, CMsTime calendar months) resets it to the server time and the count to 0.</summary>
@@ -834,8 +830,7 @@ public sealed class MyCharacter {
             PrestigeLevel = User.PrestigeLevel, CodiStart = CodiStart, CodiEnd = CodiEnd, CodiItems = CodiItems,
             Equips = Equips, Outfit2 = Outfit2, Gems = Gems,
         };
-        foreach (var t in proxies.Values)
-            if (t.CharacterId == User.CharacterId) { i.Trophy = t.Combat + t.Adventure + t.Lifestyle; break; }
+        if (proxies.TryGetValue(ObjectId, out var t)) i.Trophy = t.Combat + t.Adventure + t.Lifestyle;   // m_3d4, pc.cpp:4142
         Array.Copy(Stats0, i.Stats0, PcInfo.StatCount); Array.Copy(Stats1, i.Stats1, PcInfo.StatCount); Array.Copy(Stats2, i.Stats2, PcInfo.StatCount);
         i.Titles.AddRange(Titles);
         return i;

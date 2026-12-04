@@ -171,24 +171,38 @@ public class CharacterInfoTests {
         Assert.That((me.LeaveForBodyState(6), me.State), Is.EqualTo((false, 1)), "the server's idle is the body's own state");
     }
 
-    /// <summary>The own gear score is the own proxy's m_c8 (PC::vfunc_125 into PCInfo m_3c8): set by AddPlayer, changed by update flag 0x20
-    /// (scenestategame.cpp:11373-11389), unchanged by an update without the flag or for another proxy, 0 once the proxy is removed.</summary>
+    /// <summary>The own gear score is the own proxy's m_c8 (PC::vfunc_125 into PCInfo m_3c8): the proxy of the own object id
+    /// (FindProxyObject(GetObjectId()), pc.cpp:4138), set by AddPlayer, changed by update flag 0x20 (scenestategame.cpp:11373-11389),
+    /// unchanged by an update without the flag or for another proxy, 0 once the proxy is removed.</summary>
     [Test] public void TheOwnGearScoreFollowsTheOwnProxy() {
         var me = new MyCharacter();
         Assert.That(me.GearScore, Is.Zero, "before the own FieldAddUser");
         me.Apply(new FieldAddUser { ObjectId = 9, User = new UserBlock { CharacterId = 2, GearScore = 999 } });
         Assert.That(me.GearScore, Is.Zero, "the user block's own gear score is not the proxy's");
-        me.Apply(new ProxyGameObj { Command = 3, ObjectId = 70, CharacterId = 2, GearScore = 353 });
+        me.Apply(new ProxyGameObj { Command = 3, ObjectId = 9, CharacterId = 2, GearScore = 353 });
         me.Apply(new ProxyGameObj { Command = 3, ObjectId = 71, CharacterId = 3, GearScore = 1 });
         Assert.That((me.GearScore, me.ToPcInfo(0).GearScore), Is.EqualTo((353u, 353u)));
-        me.Apply(new ProxyGameObj { Command = 5, ObjectId = 70, UpdateFlags = 0x20, UpdateGearScore = 420 });
+        me.Apply(new ProxyGameObj { Command = 5, ObjectId = 9, UpdateFlags = 0x20, UpdateGearScore = 420 });
         Assert.That(me.GearScore, Is.EqualTo(420u));
         me.Apply(new ProxyGameObj { Command = 5, ObjectId = 71, UpdateFlags = 0x20, UpdateGearScore = 5000 });
-        me.Apply(new ProxyGameObj { Command = 5, ObjectId = 70, UpdateFlags = 4, UpdateGearScore = 7 });
+        me.Apply(new ProxyGameObj { Command = 5, ObjectId = 9, UpdateFlags = 4, UpdateGearScore = 7 });
         Assert.That(me.GearScore, Is.EqualTo(420u), "another proxy, or an update without flag 0x20");
         me.Apply(new ProxyGameObj { Command = 5, ObjectId = 99, UpdateFlags = 0x20, UpdateGearScore = 8 });
-        me.Apply(new ProxyGameObj { Command = 4, ObjectId = 70 });
+        me.Apply(new ProxyGameObj { Command = 4, ObjectId = 9 });
         Assert.That(me.GearScore, Is.Zero);
+    }
+
+    /// <summary>After a field change the own proxy is the one of the new object id: the earlier field's own proxy (never removed for
+    /// the player who left) is not read, for the gear score or the trophy count.</summary>
+    [Test] public void TheOwnProxyIsTheOneOfTheOwnObjectIdAfterAFieldChange() {
+        var me = new MyCharacter();
+        var user = new UserBlock { CharacterId = 2 };
+        me.Apply(new FieldAddUser { ObjectId = 9, User = user });
+        me.Apply(new ProxyGameObj { Command = 3, ObjectId = 9, CharacterId = 2, GearScore = 100, AchievementCombat = 1 });
+        me.Apply(new FieldAddUser { ObjectId = 30, User = user });                 // the next field: a new object id
+        Assert.That((me.GearScore, me.ToPcInfo(0).Trophy), Is.EqualTo((0u, 0)), "the new field's own proxy has not come yet");
+        me.Apply(new ProxyGameObj { Command = 3, ObjectId = 30, CharacterId = 2, GearScore = 250, AchievementCombat = 5 });
+        Assert.That((me.GearScore, me.ToPcInfo(0).Trophy), Is.EqualTo((250u, 5)));
     }
 
     [Test] public void TheRecordIsTheOwnPlayersPackets() {
@@ -202,7 +216,7 @@ public class CharacterInfoTests {
         me.Apply(new PlayerStat(9, new Dictionary<byte, long[]> { [4] = new long[] { 500, 400, 480 }, [0x14] = new long[] { 30, 20, 31 } }));
         me.Apply(new UserEnvMessage.Titles(new uint[] { 10000002, 10000005 }));
         me.Apply(new UserEnvMessage.TitleChanged(8, 1));                    // another player's
-        me.Apply(new ProxyGameObj { Command = 3, ObjectId = 70, CharacterId = 2, AchievementCombat = 1, AchievementAdventure = 2, AchievementLifestyle = 4 });
+        me.Apply(new ProxyGameObj { Command = 3, ObjectId = 9, CharacterId = 2, AchievementCombat = 1, AchievementAdventure = 2, AchievementLifestyle = 4 });
         var i = me.ToPcInfo(now);
         Assert.That(i.IsLocal, Is.True);
         Assert.That((i.Level, i.JobGroup, i.SubJob, i.Gender, i.Title), Is.EqualTo(((ushort) 30, 10, 110, (byte) 1, 10000002)));
@@ -211,7 +225,7 @@ public class CharacterInfoTests {
         Assert.That(i.Titles, Is.EqualTo(new uint[] { 10000002, 10000005 }));
         Assert.That(i.Trophy, Is.EqualTo(7));
         Assert.That((i.HomeCommendPoint, i.HomeCommendMonthly), Is.EqualTo((40, 3)));
-        me.Apply(new ProxyGameObj { Command = 4, ObjectId = 70 });
+        me.Apply(new ProxyGameObj { Command = 4, ObjectId = 9 });
         Assert.That(me.ToPcInfo(now).Trophy, Is.Zero, "no proxy: FindProxyObject finds none");
         // another calendar month resets the count (PC::GetMonthlyCount)
         long nextMonth = new DateTimeOffset(2026, 12, 1, 3, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
