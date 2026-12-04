@@ -136,5 +136,15 @@ public partial class PlayerHoldCheck : Node3D
         Expect(leaves == 1, $"leave after modes 4 / 5: {leaves} mode 4 leaves, want 1");
         Expect(Mathf.Abs(Mathf.Wrap(pc.Visual.RotationDegrees.Y - entry, -180f, 180f)) < 0.5f, $"exit direction {pc.Visual.RotationDegrees.Y:0.#}, entry {entry:0.#}");
         Steps(90);
+
+        // the server's refusal of the hold (OnSkillUseFailed mode 6 with state 0x20): StateMoveSkill::vfunc_7(1), StateIdle;
+        // a refusal naming another state, or one after the hold ended, changes nothing
+        pc.HoldOn(Owner, Node);
+        Steps(5);
+        Expect(pc.ClientStateId == 0x20, $"hold again: state {pc.ClientStateId:x}");
+        Expect(!pc.CancelRefusedState(0x1d) && pc.ClientStateId == 0x20, $"a refusal of the climb state in a hold: state {pc.ClientStateId:x}");
+        Expect(pc.CancelRefusedState(0x20) && pc.ClientStateId == 1, $"the refusal of the hold: state {pc.ClientStateId:x}");
+        Expect(!pc.CancelRefusedState(0x20), "a second refusal after the hold ended");
+        Steps(30);
     }
 }

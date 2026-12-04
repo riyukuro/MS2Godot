@@ -48,6 +48,19 @@ public partial class Player : IHitBody, IPushBody
     /// body, else the move state's id.</summary>
     public int ClientStateId => skillSequence != null ? HitReaction.StateSkill : StateId(State);
 
+    /// <summary>
+    /// OnSkillUseFailed mode 6 (scenestategame.cpp:3440-3447) for the own pc: a refused state that is the current one
+    /// (<see cref="ClientStateId"/>) gets State::vfunc_7(1). For the swim dash, climb and hold that is StateMoveSkill::vfunc_7
+    /// (statemanager.cpp:690), vfunc_59(1): StateIdle (<see cref="SkillCast.RefusalEndsState"/>). Another state id, or the
+    /// state already left, changes nothing. True when the state was ended. The skill state (0x10) is the caller's.
+    /// </summary>
+    public bool CancelRefusedState(int state)
+    {
+        if (state != ClientStateId || !SkillCast.RefusalEndsState(state)) return false;
+        Enter(MoveState.Idle);
+        return true;
+    }
+
     /// <summary>PCBase::IsRiding: the own PC rides a mount.</summary>
     public bool Riding => Mount != null;
 

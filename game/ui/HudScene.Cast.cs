@@ -1875,9 +1875,9 @@ public partial class HudScene
     /// <summary>
     /// The live session's own skill packets: the cooldowns look up the HUD's skill rows, and the own state's cancel (State::vfunc_7(1)
     /// from OnSkillCancel / OnSkillUseFailed) ends the own cast's sequence when the player is in the skill state (0x10) of the uid.
-    /// Mode 6's cancel of the swim dash (0x1c) ends the dash (<see cref="Player.CancelSwimDash"/>), of the glide (0x1e) the glide
-    /// (<see cref="Player.CancelGlide"/>).
-    /// STILL-OPEN: the player has no other state ids, so mode 6's cancel of a state other than 0x10, 0x1c or 0x1e does nothing.
+    /// Mode 6's cancel of the current state skill state (the swim dash, climb, glide or hold) goes to StateIdle
+    /// (<see cref="Player.CancelRefusedState"/>); the summon state's cancel does nothing. While riding, GetCurStateId is StateRide,
+    /// so no cancel of mode 5, mode 6 or OnSkillCancel matches the own state.
     /// </summary>
     void WatchOwnSkill()
     {
@@ -1887,20 +1887,15 @@ public partial class HudScene
         _ = hudModel?.Tables.MagicPaths;   // read now, not in the frame of the first own attack (LoadMagicPath runs at the table load)
         Action<long, int> on = (uid, state) =>
         {
-            if (state == SkillCast.SwimDashState)
-            {
-                if (player?.CancelSwimDash(state) == true) GD.Print("cast: the swim dash refused by the server");
-                return;
-            }
-            if (state == SkillCast.GlideState)
-            {
-                if (player?.CancelGlide(state) == true) GD.Print("cast: the glide refused by the server");
-                return;
-            }
             // GetCurStateId is the PC's own manager (pcbase.cpp:1117-1120): riding it is StateRide (0x21), so neither mode 5
-            // (scenestategame.cpp:3437) nor OnSkillCancel (:3417) cancels a cast the mount's skill state runs
+            // (scenestategame.cpp:3437), mode 6 (:3443) nor OnSkillCancel (:3417) cancels a state the mount runs
             if (player?.Mount != null) return;
-            if (state != 0x10 || ownCast == null || player == null || (object)player.SkillSequence != ownSequence) return;
+            if (state != 0x10)
+            {
+                if (player?.CancelRefusedState(state) == true) GD.Print($"cast: state {state:x} refused by the server");
+                return;
+            }
+            if (ownCast == null || player == null || (object)player.SkillSequence != ownSequence) return;
             if (uid != 0 && uid != ownCast.CastId) return;
             GD.Print($"cast: skill {ownCast.Skill.Id} cancelled by the server");
             player.CancelSkillSequence();

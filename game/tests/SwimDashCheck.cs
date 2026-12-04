@@ -214,12 +214,12 @@ public partial class SwimDashCheck : Node3D
         Swim();
         Dash();
         Steps(0.2f);
-        Expect(!pc.CancelSwimDash(0x10) && pc.ClientStateId == 0x1c, $"a refusal of state 10: state {pc.ClientStateId:x}");
+        Expect(!pc.CancelRefusedState(0x10) && pc.ClientStateId == 0x1c, $"a refusal of state 10: state {pc.ClientStateId:x}");
         events.Clear();
-        Expect(pc.CancelSwimDash(0x1c), "the refusal of the dash ended nothing");
+        Expect(pc.CancelRefusedState(0x1c), "the refusal of the dash ended nothing");
         Where("refused by the server");
         Expect(pc.ClientStateId == 1 && events.Contains("effect stop"), $"refused by the server: state {pc.ClientStateId:x}, events {string.Join(", ", events)}");
-        Expect(!pc.CancelSwimDash(0x1c), "a second refusal after the dash ended");
+        Expect(!pc.CancelRefusedState(0x1c), "a second refusal after the dash ended");
 
         // off the water: StateIdle
         Swim();

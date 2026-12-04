@@ -811,6 +811,17 @@ public static class SkillCast
     public const int GlideState = 0x1e;
     /// <summary>StateHold's id, the hold skill's action kind.</summary>
     public const int HoldState = 0x20;
+    /// <summary>StateSummon's id (statesummon.cpp:946), the ride summon skill's action kind.</summary>
+    public const int SummonState = 0x26;
+
+    /// <summary>
+    /// State::vfunc_7(1) of a state skill's state, which the server's mode 6 refusal (OnSkillUseFailed,
+    /// scenestategame.cpp:3440-3447) calls when it names the current state: StateSwimDash, StateClimb and StateHold take
+    /// StateMoveSkill::vfunc_7 @0x1417df280 (statemanager.cpp:690) and StateGlide its own @0x1417c9250 (stateglide.cpp:210),
+    /// both vfunc_59(1), StateIdle; StateSummon (0x26) keeps State's empty one (state.cpp:628). The skill state (0x10,
+    /// StateSkill::vfunc_7) is not one of these.
+    /// </summary>
+    public static bool RefusalEndsState(int state) => state is SwimDashState or ClimbState or GlideState or HoldState;
 
     /// <summary>
     /// MyPC::FUN_141527650 (mypc.cpp:1931-1972), UseStateSkill's gate (stateskill.cpp:2005-2008, *pResult set before it) on
