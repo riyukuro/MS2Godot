@@ -3877,14 +3877,16 @@ public partial class LiveSession
                 if (guide == null) { Check("guidekey: a guide manager", false); continue; }
                 var binds = hud.KeyBindingsScripted();
                 int type1 = binds.Count(b => b.Type == 1 && b.Slot != 0), spare = 0;
+                Ms2.Net.Packets.KeyBinding spareWas = default;
                 if (type1 == 0)
                 {
-                    // no type 1 key on this character: bind a spare key as one (the table's own binding call, no save), undone below
+                    // no type 1 key on this character: bind a spare key as one (the table's own binding call, no save), undone below;
+                    // a key with a pair key (left/right) is skipped, since the binding call binds the pair too
                     var codes = binds.Where(b => b.Type != 0 && b.Code != 0 && !Ms2.Ui.KeyTable.IsQuickSlotAction(b.Code) && b.Code != 0x49401 && b.Code != 0x493e2).Select(b => b.Code).Distinct().ToList();
                     foreach (var b in binds)
                     {
-                        if (b.Type != 0 || hud.GodotKeyScripted(b.Key) == null) continue;
-                        foreach (var code in codes) if (hud.KeyBindScripted(b.Key, 1, code, 1, 0)) { spare = b.Key; break; }
+                        if (b.Type != 0 || hud.GodotKeyScripted(b.Key) == null || Ms2.Ui.KeyTable.GetPairKey(b.Key, out _)) continue;
+                        foreach (var code in codes) if (hud.KeyBindScripted(b.Key, 1, code, 1, 0)) { spare = b.Key; spareWas = b; break; }
                         if (spare != 0) break;
                     }
                 }
@@ -3913,7 +3915,7 @@ public partial class LiveSession
                 finally { guide.RemoveLimit(Ms2.Ui.Guide.GuideLimit.ItemUse); }
                 int again = 0;
                 foreach (var dik in free.Keys) again += hud.KeyReadScripted(dik).Notices;
-                if (spare != 0) hud.KeyBindScripted(spare, 0, 0, 0, 0);
+                if (spare != 0) hud.KeyBindScripted(spare, spareWas.Type, spareWas.Code, spareWas.Slot, spareWas.Priority);
                 GD.Print($"live: combat guidekey: with the limit off again: {again} notice(s)");
                 Check("guidekey: no notice once the limit is off", again == 0);
                 continue;
