@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Maple2.PacketLib.Tools;
 using Ms2.Avm2;
+using Ms2.Avm2.Flash;
 using Ms2.Formats;
 using Ms2.Formats.World;
 using Ms2.Net.Packets;
@@ -348,10 +349,14 @@ public class AllianceQuestDialogTests
             {
                 PassSeason(r, a);
                 var o = Open(r, a, points, level);
-                o.C.NpcId = n.Id; o.C.NpcScripts = npc; o.C.NpcIllust = _ => n.Illust;
+                o.C.NpcId = n.Id; o.C.NpcScripts = npc; o.C.NpcIllust = _ => n.Illust; o.C.ScriptText = scripts.ObjectText;
                 o.C.PlayVoice += voices.Add;
                 o.C.SetNpc();
                 Assert.That(o.Rt.Errors, Is.Empty, $"npc {n.Id}");
+                var line = (o.H.FindNamed("npcScript") as AsTextField)?.Text ?? "";
+                Assert.That(line, Does.Not.Contain("$script:"), $"npc {n.Id}: the balloon shows the script string, not its key");
+                if (npc?.Select is { Contents.Count: > 0 } sel && !string.IsNullOrEmpty(sel.Contents[0].Text) && points == null && level == 99)
+                    Assert.That(line, Is.Not.Empty, $"npc {n.Id}: the select talk's line is shown");
             }
         }
         TestContext.WriteLine($"{DataSets.Name}: {officers.Count} officer npcs, {select} with a select talk, {limitTalk} with limitFameGrade, {seasonTalk} with the season tag");

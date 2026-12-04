@@ -55,6 +55,7 @@ public partial class HudScene
             NpcId = npc?.Id ?? 0,
             NpcKind = npc?.NpcType ?? 0,
             NpcScripts = npc == null ? null : World.NpcTalk.Current?.ScriptTable?.Find(npc.Id),
+            ScriptText = World.NpcTalk.Current?.ScriptTable is { } scripts ? scripts.ObjectText : null,
             NpcIllust = id => npc != null && id == npc.Id ? npc.Illust ?? "" : "",
             ItemCountByTag = tag => live.Items.All.Where(i => ItemTags.ByName(hudModel.Tables.Items.Get(i.Id)?.StringTag) == tag).Sum(i => i.Amount),
             Send = live.SendTalk,

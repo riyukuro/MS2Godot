@@ -51,6 +51,10 @@ public sealed class AllianceQuestDialogController : UiController
     public int NpcKind;
     /// <summary>The talk npc's scripts (GetNpcPickTalk / FindNpcTalkByTag), null for none.</summary>
     public NpcScriptTable.Npc NpcScripts;
+
+    /// <summary>A talk content's text as the client holds it, its "$script:..$" words replaced (NpcScriptTable.ObjectText); null
+    /// leaves the text as it is.</summary>
+    public Func<string, string> ScriptText;
     /// <summary>NpcDataTableCli::GetIllust: the npc's illust name.</summary>
     public Func<int, string> NpcIllust = _ => "";
     /// <summary>g_143ab2a90.GetItemCountByTag(tag, 0): the bag's count of a tag's items.</summary>
@@ -187,7 +191,7 @@ public sealed class AllianceQuestDialogController : UiController
         if (script is { Contents.Count: > 0 })
         {
             var page = script.Contents[0];
-            text = page.Text ?? "";
+            text = page.Text == null ? "" : ScriptText?.Invoke(page.Text) ?? page.Text;
             if (!string.IsNullOrEmpty(page.VoiceId) && Model.HasLocalPlayer) PlayVoice?.Invoke(page.VoiceId);
         }
         Host.Invoke("setNpc", Host.Obj(

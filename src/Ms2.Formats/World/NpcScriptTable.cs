@@ -269,6 +269,14 @@ public sealed class NpcScriptTable
     /// <summary>FUN_1401aa6a0: the npc's "title name" (string tables 19 and 2), or the name alone when it has no title.</summary>
     public string NpcDisplayName(int npcId) => Words.NpcDisplayName(npcId);
 
+    /// <summary>
+    /// The text of a content as the client holds it after loading (CScriptContent::vfunc_2 runs ReplaceObjectWords), so
+    /// "$script:..$" is its string, without the value words a shown page adds (<see cref="Resolve"/>): the alliance quest
+    /// dialog's npc line (UIAllianceQuestDialog FUN_140bf70f0) takes this text.
+    /// </summary>
+    public string ObjectText(string text) =>
+        string.IsNullOrEmpty(text) ? "" : Words.ReplaceObjectWords(text).Replace("\\n", "\n");
+
     public string Resolve(string text, string playerName, int? playerGender = null)
     {
         if (string.IsNullOrEmpty(text)) return "";
