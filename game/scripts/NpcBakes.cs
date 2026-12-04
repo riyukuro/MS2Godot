@@ -268,8 +268,9 @@ public sealed class NpcBakes
         return ready[kfmEntry] = b;
     }
 
-    /// <summary>Starts the model's read or bake on a worker thread. Its own method: a lambda's captures are made at the start
-    /// of the method that holds it, so inside <see cref="Get"/> every call (one a frame for each body waiting) allocated them.</summary>
+    /// <summary>Starts the model's read or bake on a worker thread. Its own method: the closure that holds a lambda's variables is
+    /// made at the start of the method that holds it, so inside <see cref="Get"/> every call (one a frame for each body waiting)
+    /// allocated one.</summary>
     Task<AnimBake> Start(string kfmEntry, ModelData md, KfmFile kfm, string folder)
     {
         var seqs = kfm.Sequences.ToArray();
