@@ -64,7 +64,14 @@ public sealed class UgcMapTable
         return g.Count == 0 || !any ? false : all ? true : null;
     }
 
-    readonly record struct Group(bool AdminOnly, int HeightLimit);
+    /// <summary>
+    /// FUN_1408a0d30 (the group lookup by map) then group.privilegeInteract (CHomePrivilege::FUN_14050d890, homeprivilege.cpp:97-105):
+    /// whether the group lists the interact object row. False without the map or the group.
+    /// </summary>
+    public bool HasInteractPrivilege(int mapId, int group, int interactId) =>
+        Map(mapId) is { } g && g.TryGetValue(group, out var row) && Array.IndexOf(row.PrivilegeInteract, interactId) >= 0;
+
+    readonly record struct Group(bool AdminOnly, int HeightLimit, int[] PrivilegeInteract);
 
     /// <summary>LoadUGCMap's &lt;group&gt; loop: no (XmlGetAttr int, default 0) to its row; a repeated no keeps the last
     /// (groups[no] is assigned again). Null without the &lt;ugcmap&gt; root (:232-235).</summary>
@@ -73,8 +80,18 @@ public sealed class UgcMapTable
         if (doc?.Root is not { Name.LocalName: "ugcmap" } root) return null;
         var groups = new Dictionary<int, Group>();
         foreach (var e in root.Elements("group"))
-            groups[Int(e, "no")] = new Group(Bool((string)e.Attribute("adminOnly")), Int(e, "heightLimit"));
+            groups[Int(e, "no")] = new Group(Bool((string)e.Attribute("adminOnly")), Int(e, "heightLimit"), Ints((string)e.Attribute("privilegeInteract")));
         return groups;
+    }
+
+    /// <summary>LoadUGCMap's XmlSplit of a comma list into ints (:271-273): empty or unread entries are skipped.</summary>
+    static int[] Ints(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return Array.Empty<int>();
+        var list = new List<int>();
+        foreach (var t in text.Split(','))
+            if (int.TryParse(t.Trim(), out int n)) list.Add(n);
+        return list.ToArray();
     }
 
     /// <summary>XmlGetAttr's int: 0 when absent or unread.</summary>

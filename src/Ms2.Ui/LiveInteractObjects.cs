@@ -51,6 +51,11 @@ public interface IInteractHost
     bool IsPartyLeader { get; }
     /// <summary>PC::GetMasteryGrade(type) (interactobject.cpp:508).</summary>
     int MasteryGrade(int masteryType);
+    /// <summary>MyPC::GetHomePrivilege()->FUN_14050d890(rowId) (@0x14050d890, homeprivilege.cpp:87-109): the own house is on this field
+    /// and its UGC group lists the interact object row in privilegeInteract.</summary>
+    bool HasHomeInteractPrivilege(int rowId);
+    /// <summary>PC::GetPvPInfo()->GetPoint() of the local player (@0x140743710, interactobject.cpp:567-571).</summary>
+    int OwnPvpPoint { get; }
     /// <summary>CInteractGatheringObject::vfunc_7 (@0x141402940, interactobject.cpp:1521-1530): recipe mastery & limit checks.</summary>
     bool CanGatherRecipe(int recipeId);
 
@@ -216,8 +221,7 @@ public sealed class LiveInteractObject
 /// allocations.
 /// </para>
 /// <para>
-/// STILL-OPEN: CInteractObject::CheckHomePrivilege (m_homePrivilege.m_nCheck != 0), CInteractObject::CheckArenaTeam
-/// (m_arena.m_nCanInteractTeamId != 0), ShutdownInteractObjectId event gate, CInteractMeshObject dynamic PhysX box toggle / NIF asset swap, CInteractGuildPosterObject upload,
+/// STILL-OPEN: ShutdownInteractObjectId event gate, CInteractMeshObject dynamic PhysX box toggle / NIF asset swap, CInteractGuildPosterObject upload,
 /// CInteractBillBoardObject owner dialog check, RideOffActionInteract dismount-then-interact, and OnInteractObject
 /// mode 15 (field weapon equip PC::FUN_14165f1f0).
 /// </para>
@@ -922,11 +926,15 @@ public sealed class LiveInteractObjects : ICastingEventListener
         return true;
     }
 
-    /// <summary>CInteractObject::CheckHomePrivilege (@0x1413fe040): STILL-OPEN when check != 0 (false -> sends nothing).</summary>
-    bool CheckHomePrivilege(LiveInteractObject obj) => obj.Row != null && obj.Row.HomePrivilegeCheck == 0;
+    /// <summary>CInteractObject::CheckHomePrivilege (@0x1413fe040, interactobject.cpp:544-555): no player or row refuses; a row with
+    /// no homePrivilege check passes; otherwise the own house's privilege list holds the row id.</summary>
+    bool CheckHomePrivilege(LiveInteractObject obj) =>
+        host.HasPlayer && obj.Row != null && (obj.Row.HomePrivilegeCheck == 0 || host.HasHomeInteractPrivilege(obj.RowId));
 
-    /// <summary>CInteractObject::CheckArenaTeam (@0x1413fe120): STILL-OPEN when team != 0 (false -> sends nothing).</summary>
-    bool CheckArenaTeam(LiveInteractObject obj) => obj.Row != null && obj.Row.CanInteractTeamId == 0;
+    /// <summary>CInteractObject::CheckArenaTeam (@0x1413fe120, interactobject.cpp:557-573): no player or row refuses; a row with no
+    /// canInteractTeamId passes; otherwise the local player's PvP point must be that id.</summary>
+    bool CheckArenaTeam(LiveInteractObject obj) =>
+        host.HasPlayer && obj.Row != null && (obj.Row.CanInteractTeamId == 0 || host.OwnPvpPoint == obj.Row.CanInteractTeamId);
 
     /// <summary>CInteractObject::FUN_1413fdfc0 (@0x1413fdfc0): quest mask check on m_maskUse.</summary>
     bool CheckQuestMask(LiveInteractObject obj) => obj.Row != null && QuestMaskTable.Check(obj.Row.MaskUse, questLookup);

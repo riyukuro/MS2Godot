@@ -552,6 +552,8 @@ public partial class InteractDrawsCheck : Node
         public string AdditionalEffectName(uint effectId, ushort level) => "";
         public bool IsPartyLeader => false;
         public int MasteryGrade(int masteryType) => 0;
+        public bool HasHomeInteractPrivilege(int rowId) => false;
+        public int OwnPvpPoint => 0;
         public bool CanGatherRecipe(int recipeId) => false;
         public void Send(IOutPacket packet) { }
         public string Common(int id) => "";

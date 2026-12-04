@@ -1307,9 +1307,23 @@ public partial class LiveSession
         }
 
         public bool IsPartyLeader => s.Me.User != null && s.Party.IsLeader(s.Me.User.CharacterId);
-        // STILL-OPEN: the mastery grade and the recipe's mastery and limit checks (CInteractGatheringObject::vfunc_7) are
-        // not read; a mastery-gated object is refused, and a gathering recipe sends more once MasteryGrade is wired
-        public int MasteryGrade(int masteryType) => 0;
+        /// <summary>PC::GetMasteryGrade (@0x1416627d0, pc.cpp:2153): CMasteryTable::Grade of the own exp; 0 for a type outside 0..11.</summary>
+        public int MasteryGrade(int masteryType)
+        {
+            if ((uint)masteryType >= Ms2.Ui.MasteryData.Types) return 0;
+            uint exp = s.Mastery.Loaded ? s.Mastery.Get(masteryType)
+                : s.Me.User?.Mastery is { } block && masteryType < block.Length ? (uint)block[masteryType] : 0;
+            return (s.MasteryTable ?? GameTables.Shared(Packs, GameOptions.StringLanguage).MasteryRecipes).Grade(masteryType, exp);
+        }
+        public bool HasHomeInteractPrivilege(int rowId)
+        {
+            // CHomePrivilege::FUN_14050d890 (homeprivilege.cpp:87-109): the own house is on this field, and the UGC group lists the row
+            if (s.Home.HasNoHome) return false;
+            var info = s.Home.Info;
+            return info.Field20 == fieldId && s.UgcMaps().HasInteractPrivilege(info.Field20, info.Field24, rowId);
+        }
+        public int OwnPvpPoint => s.OwnPvp.Point;
+        // STILL-OPEN: the recipe's mastery and limit checks (CInteractGatheringObject::vfunc_7)
         public bool CanGatherRecipe(int recipeId) => true;
 
         public void Send(Ms2.Net.Wire.IOutPacket packet)
@@ -1340,8 +1354,10 @@ public partial class LiveSession
             return noticeTexts.TryGetValue(nameId.ToString(), out var n) ? n : "";
         }
 
-        public string MasteryTypeName(int type) => type.ToString();
-        public string MasteryGradeName(int type, int value) => value.ToString();
+        /// <summary>CMasteryTable::TypeName (@0x14066bdd0, masterytable.cpp:632).</summary>
+        public string MasteryTypeName(int type) => Ms2.Ui.Items.MasteryRecipeTable.TypeName(type, CommonByKey);
+        /// <summary>CMasteryTable::GradeName (@0x14066c690, :694): the value is the grade (interactobject.cpp, actionkeyobject.cpp:1580).</summary>
+        public string MasteryGradeName(int type, int value) => Ms2.Ui.Items.MasteryRecipeTable.GradeName(value, CommonByKey);
 
         public void SystemNotice(string text, int style = 1)
         {

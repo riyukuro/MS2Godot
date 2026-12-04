@@ -50,6 +50,10 @@ public class LiveInteractObjectsTests
         public bool IsPartyLeader { get; set; } = true;
         public readonly Dictionary<int, int> Mastery = new();
         public int MasteryGrade(int masteryType) => Mastery.GetValueOrDefault(masteryType);
+        /// <summary>The row ids the own house's UGC group lists in privilegeInteract.</summary>
+        public readonly HashSet<int> HomePrivilegeRows = new();
+        public bool HasHomeInteractPrivilege(int rowId) => HomePrivilegeRows.Contains(rowId);
+        public int OwnPvpPoint { get; set; }
         public bool GatherAllowed { get; set; } = true;
         public bool CanGatherRecipe(int recipeId) => GatherAllowed;
 
