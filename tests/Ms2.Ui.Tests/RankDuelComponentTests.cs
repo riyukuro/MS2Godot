@@ -8,7 +8,7 @@ using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
 
-/// <summary>CPvpRankDuelComponent (pvprankduelcomponent.cpp:426-485): Reset, RefreshLeague, RequestCancelMatch, CurrentRating,
+/// <summary>CPvpRankDuelComponent (pvprankduelcomponent.cpp:426-485): Reset, RefreshLeague, RequestCancelMatch, CurrentRating (the weekly reward max),
 /// FindRecord and the lobby's throttled sends; RefreshLeague over every SeasonData_PvP row of each data set.</summary>
 [DataFixture]
 public class RankDuelComponentTests
@@ -17,10 +17,10 @@ public class RankDuelComponentTests
     static readonly PerDataSet<PackSet> packsBySet = new();
 
     const string Grades = "<ms2>"
-        + "<gradeInfo grade='1' gradeRating='0'/><gradeInfo grade='2' gradeRating='1100'/>"
-        + "<gradeInfo grade='3' gradeRating='1200'/><gradeInfo grade='4' gradeRating='1300'/>"
-        + "<gradeInfo grade='5' gradeRating='1400'/><gradeInfo grade='6' gradeRating='1500'/>"
-        + "<gradeInfo grade='7' gradeRating='1600'/></ms2>";
+        + "<gradeInfo grade='1' gradeRating='0' weeklyRewardMax='100'/><gradeInfo grade='2' gradeRating='1100' weeklyRewardMax='200'/>"
+        + "<gradeInfo grade='3' gradeRating='1200' weeklyRewardMax='300'/><gradeInfo grade='4' gradeRating='1300' weeklyRewardMax='400'/>"
+        + "<gradeInfo grade='5' gradeRating='1400' weeklyRewardMax='500'/><gradeInfo grade='6' gradeRating='1500' weeklyRewardMax='600'/>"
+        + "<gradeInfo grade='7' gradeRating='1600' weeklyRewardMax='700'/></ms2>";
 
     static (PvpRankDuel d, List<IOutPacket> sent, Func<uint, uint> at) New()
     {
@@ -62,17 +62,17 @@ public class RankDuelComponentTests
     }
 
     [Test]
-    public void CurrentRatingIsTheGradeRatingOfTheRatingsGrade()
+    public void WeeklyRewardMaxIsTheRatingsGradesWeeklyRewardMax()
     {
         var (d, _, _) = New();
-        Assert.That(d.CurrentRating(), Is.EqualTo(0), "no table");
+        Assert.That(d.WeeklyRewardMax(), Is.EqualTo(0), "no table");
         var t = new RankingArenaDataTable(XDocument.Parse(Grades));
         d.Grades = () => t;
-        Assert.That(d.CurrentRating(), Is.EqualTo(0), "1000 is in grade 1");
+        Assert.That(d.WeeklyRewardMax(), Is.EqualTo(100), "1000 is in grade 1");
         d.Apply(new PvpRankDuelOwnRecord(1, 1450, 1450, 0));
-        Assert.That(d.CurrentRating(), Is.EqualTo(1400));
+        Assert.That(d.WeeklyRewardMax(), Is.EqualTo(500));
         d.Apply(new PvpRankDuelOwnRecord(1, 9999, 9999, 0));
-        Assert.That(d.CurrentRating(), Is.EqualTo(1600));
+        Assert.That(d.WeeklyRewardMax(), Is.EqualTo(700));
     }
 
     [Test]

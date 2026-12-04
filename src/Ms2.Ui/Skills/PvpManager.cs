@@ -123,7 +123,7 @@ public sealed class PvpRankDuel
     public int Rating { get; private set; } = DefaultRating;
     /// <summary>The season best rating (m_value24, UIRankPvPDialog::UpdateOwnRecord's m_seasonBestRating); 1000 until Pvp 0x16 (Reset).</summary>
     public int BestRating { get; private set; } = DefaultRating;
-    /// <summary>The reward gauge value (m_value28), shown against CurrentRating as "{0} / {1}" (UpdateOwnRecord).</summary>
+    /// <summary>The reward gauge value (m_value28), shown against WeeklyRewardMax as "{0} / {1}" (UpdateOwnRecord).</summary>
     public int Gauge { get; private set; }
     /// <summary>The season wins (m_total2c), summed over the history rows.</summary>
     public int Wins { get; private set; }
@@ -169,9 +169,9 @@ public sealed class PvpRankDuel
         if (League != league) { League = league; Rating = DefaultRating; }
     }
 
-    /// <summary>CurrentRating (@0x140dbf260, :473-477): the grade rating of the grade the rating is in (GetGradeOfRating); 0 without
-    /// the table.</summary>
-    public int CurrentRating() => Grades()?.GetGradeOfRating(Rating)?.GradeRating ?? 0;
+    /// <summary>CurrentRating (@0x140dbf260, :473-477): the weeklyRewardMax (RankingArenaData +0x28) of the grade the rating is in
+    /// (GetGradeOfRating); 0 without the table.</summary>
+    public int WeeklyRewardMax() => Grades()?.GetGradeOfRating(Rating)?.WeeklyRewardMax ?? 0;
 
     /// <summary>FindRecord (@0x140dbf2a0, :480-485): the history row of a key, null without one.</summary>
     public PvpDuelRecord? FindRecord(int key) => records.TryGetValue(key, out var r) ? r : null;
