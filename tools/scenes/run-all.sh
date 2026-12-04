@@ -1,0 +1,86 @@
+#!/bin/bash
+# tools/scenes/run-all.sh [scene ...]: runs the check scenes under game/tests (every res://tests/*.tscn, or the named ones) on
+# the display in $DISPLAY, each in its own Godot process, with the setup scenes.tsv names for it, and prints one result line per
+# scene and a table at the end. Exit 0 when no scene failed (skipped scenes are listed with their reason, not counted failed).
+#   MS2_DATA           the data folder to run on (required)
+#   MS2_GMS2_DATA      optional, handed on for the GMS2-only cases
+#   MS2_NIFXML         nif.xml (default: external/nifxml/nif.xml of this tree)
+#   SCENES_OUT         the folder for logs and results.tsv (default: tmp/scenes-<time> under the tree's parent folder)
+#   SCENES_TIMEOUT     seconds a scene may run (default 600)
+#   SCENES_WRAP        a command put in front of each Godot run (e.g. the machine's heavy-slot script)
+#   MS2_SCENES_SERVER  ip:port of a login server, with MS2_RETRY_ACCOUNT=user:password: runs the live scenes; else skipped
+# Needs an X display of at least 1920x1080 (hud_resize) and below 2560x1440 (window_row), on your own Xvnc with x11.
+set -u
+tree=$(cd "$(dirname "$0")/../.." && pwd)
+game=$tree/game
+[ -n "${MS2_DATA:-}" ] || { echo "run-all: set MS2_DATA" >&2; exit 2; }
+[ -n "${DISPLAY:-}" ] || { echo "run-all: set DISPLAY to your own Xvnc" >&2; exit 2; }
+export MS2_NIFXML=${MS2_NIFXML:-$tree/external/nifxml/nif.xml}
+out=${SCENES_OUT:-$(dirname "$tree")/tmp/scenes-$(date +%H%M%S)}
+tmo=${SCENES_TIMEOUT:-600}
+mkdir -p "$out"
+size=$(xdpyinfo -display "$DISPLAY" 2>/dev/null | awk '/dimensions:/{print $2; exit}')
+dw=${size%x*}; dh=${size#*x}; [ -n "$size" ] || { dw=0; dh=0; size=unknown; }
+echo "run-all: display $DISPLAY $size, data $MS2_DATA, out $out"
+: > "$out/results.tsv"
+
+# the scenes.tsv row of a scene: sets need, env, args, limit (empty when the scene has no row)
+row() {
+  need=-; env=; args=; limit=
+  local line; line=$(awk -F'\t' -v s="$1" '$1==s' "$tree/tools/scenes/scenes.tsv" | head -1)
+  [ -n "$line" ] || return 0
+  need=$(printf '%s' "$line" | awk -F'\t' '{print $2}')
+  env=$(printf '%s' "$line" | awk -F'\t' '{print $3}')
+  args=$(printf '%s' "$line" | awk -F'\t' '{print $4}')
+  limit=$(printf '%s' "$line" | awk -F'\t' '{print $5}')
+}
+# why a scene is not run here (prints the reason), or nothing
+skip_reason() {
+  case $1 in
+    live-script) echo "live: its script stops and starts the servers between steps, so it does not run in the list"; return;;
+    live) if [ -z "${MS2_SCENES_SERVER:-}" ] || [ -z "${MS2_RETRY_ACCOUNT:-}" ]; then
+            echo "live: needs a login server (MS2_SCENES_SERVER=ip:port, MS2_RETRY_ACCOUNT=user:password), none given"; fi; return;;
+    display\>=*) local w=${1#display>=}; local mw=${w%x*} mh=${w#*x}
+            if [ "$dw" -lt "$mw" ] || [ "$dh" -lt "$mh" ]; then echo "the display is $size; needs at least $w"; fi; return;;
+    display\<*) local w=${1#display<}; local mw=${w%x*} mh=${w#*x}
+            if [ "$dw" -ge "$mw" ] && [ "$dh" -ge "$mh" ]; then echo "the display is $size; needs one smaller than $w"; fi; return;;
+  esac
+}
+
+scenes=("$@")
+if [ ${#scenes[@]} = 0 ]; then
+  for f in "$game"/tests/*.tscn; do b=$(basename "$f" .tscn); scenes+=("$b"); done
+fi
+fails=0
+for s in "${scenes[@]}"; do
+  row "$s"
+  why=$(skip_reason "$need")
+  if [ -n "$why" ]; then
+    printf 'SKIP\t%s\t-\t0\t%s\n' "$s" "$why" | tee -a "$out/results.tsv"; continue
+  fi
+  tmp=$out/$s.d; mkdir -p "$tmp"
+  start=$(date +%s); rc=0; run=0
+  opts=$tmp/opts-$start.xml   # a new option file for every run of the scene
+  lim=${limit:-$tmo}; [ "$lim" -ge "$tmo" ] || lim=$tmo
+  IFS=$'\n' read -r -d '' -a phases < <(printf '%s' "$args" | sed 's/ ;; /\n/g'; printf '\0')
+  [ ${#phases[@]} -gt 0 ] || phases=("")
+  for ph in "${phases[@]}"; do
+    run=$((run + 1))
+    a=${ph//@OPTS@/$opts}; a=${a//@TMP@/$tmp}
+    if [ "$need" = live ]; then a="$a --ip ${MS2_SCENES_SERVER%:*} --port ${MS2_SCENES_SERVER#*:}"; fi
+    e=${env//@TMP@/$tmp}
+    # shellcheck disable=SC2086
+    ( cd "$game" && timeout "$lim" ${SCENES_WRAP:-} env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_SESSION_TYPE=x11 \
+        DOTNET_ROLL_FORWARD=Major DRI_PRIME=0 $e godot-mono --display-driver x11 --audio-driver Dummy --resolution 1280x720 \
+        --position 0,0 --log-file "$tmp/godot-$run.log" --path . "res://tests/$s.tscn" ${a:+-- $a} > "$tmp/run-$run.out" 2>&1 )
+    rc=$?
+    [ $rc = 0 ] || break
+  done
+  secs=$(( $(date +%s) - start ))
+  if [ $rc = 0 ]; then st=PASS; elif [ $rc = 124 ]; then st=TIMEOUT; fails=$((fails + 1)); else st=FAIL; fails=$((fails + 1)); fi
+  note=
+  [ $rc = 0 ] || note=$(grep -a -m1 -i -E 'FAIL|Exception|error' "$tmp/run-$run.out" | cut -c1-200)
+  printf '%s\t%s\trc=%s\t%s s\t%s\n' "$st" "$s" "$rc" "$secs" "$note" | tee -a "$out/results.tsv"
+done
+echo "run-all: $(grep -c '^PASS' "$out/results.tsv") passed, $fails failed, $(grep -c '^SKIP' "$out/results.tsv") skipped of ${#scenes[@]}"
+[ "$fails" = 0 ]

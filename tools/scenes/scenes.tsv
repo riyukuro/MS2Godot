@@ -1,0 +1,29 @@
+# Per-scene setup for run-all.sh. A scene not listed runs as it is: no arguments, no extra environment, any display.
+# Columns (tab separated): scene, needs, env, args, limit
+#   needs: - (nothing), live (a login server: MS2_SCENES_SERVER=ip:port and MS2_RETRY_ACCOUNT=user:password; else skipped),
+#          live-script (needs a server its own script stops and starts: always skipped here),
+#          display>=WxH or display<WxH (the display's size; else skipped with the size)
+#   env:   KEY=VALUE words; @TMP@ is the scene's own scratch folder
+#   args:  the user arguments after `--`; @OPTS@ is a fresh option file made for the run (a check that saves the options must
+#          never write the shared user file); ;; separates runs of one scene in order that share @OPTS@ and @TMP@
+#   limit: seconds the scene may run when it needs more than the default (SCENES_TIMEOUT); never less than the default
+as3view_sync	-	MS2_PERF_SYNCCHECK=1	
+gc_recorder_finalize	-	MS2_GCLOG=@TMP@/gc.tsv	
+camera_option	-		--options-file @OPTS@ --field 52000100_qd --no-npcs ;; --options-file @OPTS@ --field 52000100_qd --no-npcs --camopt-phase restart
+multisample_option	-		--options-file @OPTS@
+option_window	-		--options-file @OPTS@
+character_order	-		--options-file @OPTS@
+front_end_options	-		--options-file @OPTS@
+music_route	-		--options-file @OPTS@
+music_switch	-		--options-file @OPTS@
+options_threads	-		--options-file @OPTS@
+screen_mode	-		--options-file @OPTS@
+window_row	display<2560x1440		--options-file @OPTS@
+hud_resize	display>=1920x1080		
+delete_character	live		--steps back
+login_retry	live		--case password
+switch_character	live		
+login_saved_id	live		--options-file @OPTS@ --shot-dir @TMP@
+front_end	live-script		
+field_fog	-		--field 02000001_tw_tria --want 5276,20000,0 ;; --field 02000012_in --want 1000,10000,1
+cap_census	-			3000
