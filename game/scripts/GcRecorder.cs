@@ -57,6 +57,7 @@ public sealed class GcRecorder : EventListener
 
     const EventKeywords GcKeyword = (EventKeywords)0x1;
     const int GcStart = 1, GcEnd = 2, RestartEEEnd = 3, HeapStats = 4, SuspendEEBegin = 9, AllocTick = 10, SuspendEEEnd = 8, FinalizeObject = 29;
+    const int ThreadLocalCollection = 239; // runtimes with thread-local collections (Satori): only the allocating thread waits
     const int TopTypes = 6;
 
     readonly object gate = new();
@@ -157,6 +158,9 @@ public sealed class GcRecorder : EventListener
             writer.Write('\t'); writer.Write(StallRecorder.Step); Col(Covered ? 1 : 0);
             writer.WriteLine();
         }
+        else if (e.EventId == ThreadLocalCollection)
+            writer.WriteLine(string.Join('\t', "tl", ToMono(e.TimeStamp), e.OSThreadId == (long)mainTid ? 1 : 0, Num(e, "DurationNs"),
+                Num(e, "OccupancyBefore"), Num(e, "OccupancyAfter"), StallRecorder.Step, Covered ? 1 : 0));
         else if (e.EventId is not (AllocTick or HeapStats or 23))
             writer.WriteLine(string.Join('\t', "ph", ToMono(e.TimeStamp), e.EventId, e.EventName, e.OSThreadId, Num(e, "Type"), Num(e, "Bytes")));
         switch (e.EventId)
@@ -196,6 +200,9 @@ public sealed class GcRecorder : EventListener
                     // a suspension with no collection (a debugger, a thread abort, the runtime's own) is a pause too
                     if (!any) writer.WriteLine(string.Join('\t', "pause", ToMono(suspendBegin), "-", "-", "-", "-", F(ms), F(sms), 1, StallRecorder.Step, Covered ? 1 : 0));
                 }
+                // a blocking collection's stats come before the restart: its row waits for the pause it is in
+                foreach (var (g, stats) in deferred) Write(g, stats);
+                deferred.Clear();
                 break;
             case AllocTick:
             {
@@ -215,7 +222,8 @@ public sealed class GcRecorder : EventListener
                 lastEnded = null;
                 if (g == null) break;
                 open.Remove(g.Index);
-                Write(g, e);
+                if (suspended && inPause.Contains(g)) deferred.Add((g, e));
+                else Write(g, e);
                 break;
             }
             case GcEnd:
@@ -228,6 +236,7 @@ public sealed class GcRecorder : EventListener
     }
 
     Gc lastEnded;
+    readonly List<(Gc, EventWrittenEventArgs)> deferred = new();
 
     void Write(Gc g, EventWrittenEventArgs stats)
     {
