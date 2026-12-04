@@ -12,7 +12,7 @@ namespace Ms2Godot;
 /// </summary>
 public partial class BlobShadow : MeshInstance3D
 {
-    static readonly StringName StrengthParam = "strength";
+    static readonly StringName StrengthParam = "strength", RayName = "GroundRay";
     public const string Archive = "Resource/Image";
     public const string Entry = "effect/shadow.dds";
     public const float FadeHeight = 400f, FadeScale = 0.5f;
@@ -64,10 +64,11 @@ public partial class BlobShadow : MeshInstance3D
         return s;
     }
 
-    // One query and one exclude list per shadow, reused: a new RefCounted query, Array and result Dictionary every frame
-    // for every character was most of the managed frame time. The ground under an owner that has not moved does not change
-    // either, so a still owner re-casts only now and then (a moving owner every frame).
-    PhysicsRayQueryParameters3D query;
+    // One ray node per shadow, cast on demand: IntersectRay's result is a new tracked Dictionary per cast (about 22 MB of
+    // garbage per 20 min of play), a RayCast3D's hit is read as plain values. Its settings are a fresh query's (bodies, not
+    // areas, back faces hit, not from inside). The ground under an owner that has not moved does not change either, so a
+    // still owner re-casts only now and then (a moving owner every frame).
+    RayCast3D ray;
     Vector3 lastPos = new(float.NaN, 0, 0);
     float idleTime;
     const float RecastEvery = 1.5f;       // seconds (90 frames at 60 fps) a still owner keeps its last cast
@@ -121,20 +122,24 @@ public partial class BlobShadow : MeshInstance3D
         idleTime = 0;
         lastPos = pos;
         var from = pos + Vector3.Up * 60;
-        if (query == null)
+        if (ray == null)
         {
             // PCBase::vfunc_93 (pcbase.cpp:2458-2475) finds the shadow's ground with RayCastFixedDirection and mask 0,
             // which takes the default groups 0x389 (physxhelper.cpp @0x14168a310): no pc (2) or npc (4, 5) capsule is ground
-            query = PhysicsRayQueryParameters3D.Create(from, from + Vector3.Down * 4000, Movement.MoveConfig.DownRayGroups);
-            if (self != null) query.Exclude = new Godot.Collections.Array<Rid> { self.GetRid() };
+            ray = new RayCast3D
+            {
+                Name = RayName, TopLevel = true, Enabled = false, ExcludeParent = false,
+                TargetPosition = Vector3.Down * 4000, CollisionMask = Movement.MoveConfig.DownRayGroups,
+            };
+            if (self != null) ray.AddExceptionRid(self.GetRid());
+            AddChild(ray);
         }
-        query.From = from;
-        query.To = from + Vector3.Down * 4000;
-        using var hit = GetWorld3D().DirectSpaceState.IntersectRay(query);
-        if (hit.Count == 0) { Visible = false; return; }
+        ray.GlobalTransform = new Transform3D(Basis.Identity, from);
+        ray.ForceRaycastUpdate();
+        if (!ray.IsColliding()) { Visible = false; return; }
         Visible = true;
-        var p = (Vector3)hit[PhysicsKeys.Position];
-        var n = ((Vector3)hit[PhysicsKeys.Normal]).Normalized();
+        var p = ray.GetCollisionPoint();
+        var n = ray.GetCollisionNormal().Normalized();
         float dist = Mathf.Max(pos.Y - p.Y, 0);
         float fade = 1f - Mathf.Clamp(dist / FadeHeight, 0f, 1f) * (1f - FadeScale);
         // orient: local up along the ground normal, keep a fixed heading

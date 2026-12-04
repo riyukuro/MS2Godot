@@ -7,12 +7,15 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Headless check (res://tests/blob_shadow_writes.tscn) that a simple shadow writes its strength only when the value changes:
 /// an owner walking on flat ground re-casts every frame but keeps one strength, so after the first frame nothing is written;
-/// lifted 200 units the strength fades and is written again with the fade's value. Quits with 0 when all hold, else 1.
+/// lifted 200 units the strength fades and is written again with the fade's value. A walking owner's cast allocates under
+/// <see cref="Bound"/> bytes (the ray result was a new tracked Dictionary per cast), lands on the floor with the lift, and
+/// skips an owner that is a body standing in the ray. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class BlobShadowWritesCheck : Node3D
 {
+    const long Bound = 32;
     Node3D owner;
-    BlobShadow shadow;
+    BlobShadow shadow, bodyShadow;
     int frame;
     long startWrites;
     readonly List<string> fails = new();
@@ -27,6 +30,11 @@ public partial class BlobShadowWritesCheck : Node3D
         AddChild(owner);
         shadow = BlobShadow.Add(owner, 50f);
         if (shadow == null) { GD.PrintErr("blob shadow writes: no shadow (texture missing?)"); GetTree().Quit(1); return; }
+        // an owner that is a body: its own box is in the ray's way, the shadow lands on the floor under it
+        var body = new StaticBody3D { CollisionLayer = 1, CollisionMask = 0, Position = new Vector3(-500, 0, 0) };
+        body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(20, 40, 20) }, Position = new Vector3(0, 20, 0) });
+        AddChild(body);
+        bodyShadow = BlobShadow.Add(body, 50f, 1f);
         startWrites = BlobShadow.StrengthWrites;
     }
 
@@ -44,8 +52,22 @@ public partial class BlobShadowWritesCheck : Node3D
             float fade = 1f - Mathf.Clamp(200f / BlobShadow.FadeHeight, 0f, 1f) * (1f - BlobShadow.FadeScale);
             float want = BlobShadow.Strength * fade;
             GD.Print($"blob shadow writes: {walked} strength writes over 60 walked frames and a lift, shown {shown:F4} want {want:F4}");
-            if (walked != 2) fails.Add($"{walked} writes, want 2 (one on the first cast, one after the lift)");
+            if (walked != 3) fails.Add($"{walked} writes, want 3 (one on each shadow's first cast, one after the lift)");
             if (Mathf.Abs(shown - want) > 1e-6f) fails.Add($"strength {shown} after the lift, want {want}");
+            if (!bodyShadow.Visible || Mathf.Abs(bodyShadow.GlobalPosition.Y - 11f) > 0.01f)
+                fails.Add($"the body owner's shadow at y {bodyShadow.GlobalPosition.Y} (shown {bodyShadow.Visible}), want the floor + 11");
+
+            // the cast itself: an owner walking on the floor, the shadow's frame called directly
+            owner.Position = new Vector3(0, 0, 0);
+            void Walk() { owner.Position += new Vector3(5, 0, 0); shadow._Process(1.0 / 60); }
+            for (int i = 0; i < 20; i++) Walk();
+            long b0 = System.GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 200; i++) Walk();
+            long per = (System.GC.GetAllocatedBytesForCurrentThread() - b0) / 200;
+            GD.Print($"blob shadow writes: {per} B a cast");
+            if (per >= Bound) fails.Add($"a cast allocates {per} B");
+            if (!shadow.Visible || Mathf.Abs(shadow.GlobalPosition.Y - 13f) > 0.01f || Mathf.Abs(shadow.GlobalPosition.X - owner.Position.X) > 0.01f)
+                fails.Add($"the walked shadow at {shadow.GlobalPosition} (shown {shadow.Visible}), want under {owner.Position} at the floor + 13");
             foreach (var f in fails) GD.PrintErr("blob shadow writes: " + f);
             GD.Print(fails.Count == 0 ? "blob shadow writes: OK" : "blob shadow writes: FAIL");
             GetTree().Quit(fails.Count == 0 ? 0 : 1);
