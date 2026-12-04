@@ -4288,6 +4288,38 @@ public partial class LiveSession
             // more shots at the listed frames after the cast (each past 15 and before the wait's end). With
             // MS2_LIVE_FX_TRACE=1 and a frame list, the shot before and at 15 are left out and each effect the own skill
             // state keeps is shot two frames later instead (a shot stalls the frame, so timed shots miss a short effect)
+            // hitcast:<skill id>:<mob skill id>[:<seconds>]: the nearest mob made to cast its skill at the own player (the server's
+            // mob-attack GM command, again each 2 s) until the own player is in the hit state (0xd), at most the seconds (default 20); then the skill is
+            // cast as its key would cast it, the answer and the state logged, shots before and 10 and 30 frames after
+            if (step.StartsWith("hitcast:"))
+            {
+                var hp = step[8..].Split(':');
+                uint sid = uint.Parse(hp[0]);
+                string mobSkill = hp[1];
+                int secs = hp.Length > 2 ? int.Parse(hp[2]) : 20;
+                var me = live.OwnPlayer;
+                bool InHit() => me?.ClientStateId == Ms2.Ui.Skills.HitReaction.StateHit;
+                for (int t = 0; t < secs && !InHit(); t += 2)
+                {
+                    hud.SubmitChatLine($"/mob-attack {mobSkill}");
+                    await until(InHit, 120);
+                }
+                GD.Print($"live: combat {step}: hit state {(InHit() ? "entered" : "not entered")}, state {me?.ClientStateId:x}");
+                if (!InHit()) continue;
+                Shot($"hitcast{sid}_0.png");
+                bool cast = hud.CastSkillScripted(sid);
+                GD.Print($"live: combat {step}: {(cast ? "cast" : "refused")} in the hit state; state {me?.ClientStateId:x}, skill {me?.SkillSequence}");
+                for (int f = 1; f <= 30; f++)
+                {
+                    await frames(1);
+                    if (f is 10 or 30)
+                    {
+                        Shot($"hitcast{sid}_f{f}.png");
+                        GD.Print($"live: combat {step}: frame {f}: state {me?.ClientStateId:x}, skill {me?.SkillSequence}");
+                    }
+                }
+                continue;
+            }
             if (step.StartsWith("cast:"))
             {
                 var parts = step[5..].Split(':');
