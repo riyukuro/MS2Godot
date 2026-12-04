@@ -65,27 +65,33 @@ public sealed class PvPRankingDialogController : UiController
         return false;
     }
 
+    /// <summary>The movie's rank clips in m_context, rank 1 to 3.</summary>
+    static readonly string[] RankClips = { "m_firstRank", "m_secondRank", "m_thirdRank" };
+
     /// <summary>
     /// FUN_1413432b0 (@0x1413432b0): needs the movie and a local PC. Ranks 1 to 3 that have a row go to updateMember; then the own
-    /// rank (FUN_1413437e0, 0 when unranked) with its row goes to updateMe.
+    /// rank (FUN_1413437e0, 0 when unranked) with its row goes to updateMe. Deviation: the client leaves a rank clip with no row (and
+    /// the own clip of an unranked PC) on the movie's default name and score; here those clips are hidden and shown again once a
+    /// row comes.
     /// </summary>
     public void Refresh()
     {
         memberRows.Clear();
         MeRow = null;
         if (Host?.Entity == null || OwnCharacterId() is not long own) return;
+        var context = Host.Child("m_context");
         for (int rank = 1; rank <= TopRanks; rank++)
         {
-            if (Row(rank, Ranking.At(rank)) is not { } row) continue;
+            var row = Row(rank, Ranking.At(rank));
+            Host.SetVisible(Host.Child(RankClips[rank - 1], context), row != null);
+            if (row == null) continue;
             memberRows.Add(row);
             Host.Invoke(Host.Entity, "updateMember", Host.Obj(Pairs(row)));
         }
         int mine = Ranking.RankOf(own);
-        if (Row(mine, Ranking.At(mine)) is { } me)
-        {
-            MeRow = me;
-            Host.Invoke(Host.Entity, "updateMe", Host.Obj(Pairs(me)));
-        }
+        MeRow = Row(mine, Ranking.At(mine));
+        Host.SetVisible(Host.Child("m_myRank", context), MeRow != null);
+        if (MeRow != null) Host.Invoke(Host.Entity, "updateMe", Host.Obj(Pairs(MeRow)));
     }
 
     /// <summary>FUN_1413430f0 (@0x1413430f0): rank, rankText ("-" unless HasRank; the online flag is not read), charName, score,

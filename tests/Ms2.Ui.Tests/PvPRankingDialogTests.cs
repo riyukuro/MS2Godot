@@ -147,6 +147,31 @@ public class PvPRankingDialogTests
         Assert.That(c.MeRow, Is.Null, "own PC without a row");
     }
 
+    /// <summary>Deviation from the client: a rank clip with no row and the own clip of an unranked PC are hidden instead of showing
+    /// the movie's default name and score, and come back once the server sends the row.</summary>
+    [Test, GameData]
+    public void TheRankingHidesTheRowsTheServerDidNotSend()
+    {
+        var f = new Field { Own = 9 };
+        Fill(f, 1, 1);
+        var c = Ranking(f);
+        var (h, rt) = Load(c);
+        Assert.That(rt.Errors, Is.Empty);
+        var ctx = h.Child("m_context");
+        bool Shown(string clip) => Rt.ToBoolean(h.Get(h.Child(clip, ctx), "visible"));
+        Assert.That(Shown("m_firstRank"), Is.True);
+        Assert.That(Shown("m_secondRank"), Is.False, "rank 2 not sent");
+        Assert.That(Shown("m_thirdRank"), Is.False, "rank 3 not sent");
+        Assert.That(Shown("m_myRank"), Is.False, "own PC without a row");
+        Fill(f, 3);
+        f.List.SetScore(9, 1, 0, 1, 0);
+        c.Refresh();
+        Assert.That(new[] { "m_firstRank", "m_secondRank", "m_thirdRank", "m_myRank" }.Select(Shown), Is.All.True);
+        Assert.That(Text(h, ctx, "m_secondRank.m_current.m_charName.text"), Is.EqualTo(f.List.At(2).Name));
+        Assert.That(Text(h, ctx, "m_myRank.m_charName.text"), Is.EqualTo(f.List.At(f.List.RankOf(9)).Name));
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
     /// <summary>vfunc_28: the movie's result button (onShowResult) asks for the result dialog; OnClose closes; the ranking is not
     /// closable and has no tween.</summary>
     [Test, GameData]
