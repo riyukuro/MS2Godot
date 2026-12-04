@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Recast from DotRecast 2024.2.3 (https://github.com/ikpil/DotRecast, LICENSE.txt), built from source here so the
+    navmesh build can keep its spans in arrays instead of one object per span (see README.md for what changed).
+    Detour and Core stay the released packages; the assembly keeps the release's name and version.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>DotRecast.Recast</RootNamespace>
+    <AssemblyName>DotRecast.Recast</AssemblyName>
+    <Version>2024.2.3</Version>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="DotRecast.Core" Version="2024.2.3" />
+  </ItemGroup>
+</Project>

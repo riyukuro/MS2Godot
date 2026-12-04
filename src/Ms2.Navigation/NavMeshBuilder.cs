@@ -6,7 +6,6 @@ using DotRecast.Recast;
 using DotRecast.Recast.Geom;
 using DotRecast.Recast.Toolset;
 using DotRecast.Recast.Toolset.Builder;
-using DotRecast.Recast.Toolset.Builder;
 
 namespace Ms2.Navigation;
 
