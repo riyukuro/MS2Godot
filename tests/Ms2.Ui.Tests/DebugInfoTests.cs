@@ -13,7 +13,7 @@ public class DebugInfoTests
     static DebugInfoReport Sample() => new()
     {
         Commit = "a1b2c3d4e5f6", Dirty = false,
-        Engine = "4.7.2.stable.mono", Os = "Linux 7.3", Renderer = "NVIDIA RTX (forward_plus, vulkan)",
+        Engine = "4.8.rc2.mono", Os = "Linux 7.3", Renderer = "NVIDIA RTX (forward_plus, vulkan)",
         WindowWidth = 1920, WindowHeight = 1080,
         DataSet = "KMS restore", PatchVersion = "2026.11.3",
         Profile = "KMS",
@@ -38,7 +38,7 @@ public class DebugInfoTests
     {
         string t = Text(Sample());
         Assert.That(Value(t, "build"), Is.EqualTo("a1b2c3d4e5f6"));
-        Assert.That(Value(t, "godot"), Is.EqualTo("4.7.2.stable.mono"));
+        Assert.That(Value(t, "godot"), Is.EqualTo("4.8.rc2.mono"));
         Assert.That(Value(t, "os"), Is.EqualTo("Linux 7.3"));
         Assert.That(Value(t, "renderer"), Is.EqualTo("NVIDIA RTX (forward_plus, vulkan)"));
         Assert.That(Value(t, "window"), Is.EqualTo("1920x1080"));

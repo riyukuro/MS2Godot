@@ -261,7 +261,7 @@ public sealed class NxController
         return AnyShape(world, q) || TwoSidedSpace.Overlaps(world, shapeNode.Shape, q.Transform, groups);
     }
 
-#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+#if GODOT4_8_OR_GREATER
     // the non-allocating queries (4.8, engine patch 0008 on 4.7.2): one result object per kind of query, shared by every
     // controller and call site (overlapResult by Overlapping and SweptBisect); main thread only, and each caller reads it
     // out before its next query
@@ -585,7 +585,7 @@ public sealed class NxController
             float span = unsafeD - safe;
             q.Transform = new Transform3D(Basis.Identity, from + dir * safe) * local;
             q.Motion = dir * span;
-#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+#if GODOT4_8_OR_GREATER
             if (!space.CastMotionInto(q, castResult)) break;                   // false: no hit or a safe fraction of 1
             hit = true;
             unsafeD = safe + castResult.UnsafeFraction * span;
@@ -635,7 +635,7 @@ public sealed class NxController
     static bool RestInfo(PhysicsDirectSpaceState3D space, PhysicsShapeQueryParameters3D q, ref Vector3 normal, ref Vector3 point,
         ref Rid rid, ref int shapeIdx, ref ulong id)
     {
-#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+#if GODOT4_8_OR_GREATER
         if (!space.GetRestInfoInto(q, restResult)) return false;
         normal = restResult.Normal;
         point = restResult.Point;
@@ -730,7 +730,7 @@ public sealed class NxController
         // contacts (16, recovery as collision) are not this set: they miss shapes the query finds and add shapes only
         // within the margin, and EndSolid decided on them differs from this in a third of its calls inside a wall on a
         // 53,248-triangle mesh and a fifth of movement_sync's
-#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+#if GODOT4_8_OR_GREATER
         body.GetWorld3D().DirectSpaceState.IntersectShapeInto(q, overlapResult);
         int n = overlapResult.GetIntersectionCount();
         for (int i = 0; i < n; i++)
@@ -808,7 +808,7 @@ public sealed class NxController
         var q = Query(body.CollisionMask, true);
         q.Shape = sweptBounds;                                                  // Query() puts the body's shape back
         q.Transform = new Transform3D(Basis.Identity, bounds.GetCenter());
-#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+#if GODOT4_8_OR_GREATER
         body.GetWorld3D().DirectSpaceState.IntersectShapeInto(q, overlapResult);
         int n = overlapResult.GetIntersectionCount();
 #else
@@ -819,7 +819,7 @@ public sealed class NxController
         if (n >= OverlapResults) return false;
         for (int i = 0; i < n; i++)
         {
-#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+#if GODOT4_8_OR_GREATER
             var rid = overlapResult.GetColliderRid(i);
             int shapeIdx = overlapResult.GetColliderShape(i);
 #else

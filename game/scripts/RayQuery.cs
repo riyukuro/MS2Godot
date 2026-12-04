@@ -61,7 +61,7 @@ sealed class RayQuery
 
     public readonly record struct Hit(Vector3 Position, Vector3 Normal, ulong ColliderId, int Shape);
 
-#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+#if GODOT4_8_OR_GREATER
     // the non-allocating query (4.8, engine patch 0008 on 4.7.2): one result object for every caller, main thread only;
     // Cast and CastPosition copy its fields out before they return, so no caller sees another's result
     static readonly PhysicsIntersectRayResult3D result = new();
@@ -70,7 +70,7 @@ sealed class RayQuery
     /// <summary>One intersect_ray: the hit and the hit body's rid, or false. Main thread only.</summary>
     public static bool Cast(PhysicsDirectSpaceState3D space, PhysicsRayQueryParameters3D q, out Hit hit, out Rid rid)
     {
-#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+#if GODOT4_8_OR_GREATER
         if (!space.IntersectRayInto(q, result)) { hit = default; rid = default; return false; }
         hit = new Hit(result.Position, result.Normal, result.ColliderId, result.ColliderShape);
         rid = result.ColliderRid;
@@ -86,7 +86,7 @@ sealed class RayQuery
     /// <summary>One intersect_ray: the hit point, or null. Main thread only.</summary>
     public static Vector3? CastPosition(PhysicsDirectSpaceState3D space, PhysicsRayQueryParameters3D q)
     {
-#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+#if GODOT4_8_OR_GREATER
         return space.IntersectRayInto(q, result) ? result.Position : null;
 #else
         using var d = space.IntersectRay(q);

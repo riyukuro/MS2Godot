@@ -1,4 +1,4 @@
-<Project Sdk="Godot.NET.Sdk/4.7.2">
+<Project Sdk="Godot.NET.Sdk/4.8.0-rc.2">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
@@ -9,11 +9,6 @@
        configuration except the release export. Its files are wrapped in #if MS2_DEVTOOLS, so a release assembly has none of it. -->
   <PropertyGroup Condition="'$(Configuration)' != 'ExportRelease' And '$(Configuration)' != 'Release'">
     <DefineConstants>$(DefineConstants);MS2_DEVTOOLS</DefineConstants>
-  </PropertyGroup>
-  <!-- Ms2PhysicsInto=true: build against GodotSharp packages made from an engine with patch 0008 (the 4.8 non-allocating
-       physics queries on 4.7.2); the per-frame physics queries then take the _into forms, as they do on 4.8. -->
-  <PropertyGroup Condition="'$(Ms2PhysicsInto)' == 'true'">
-    <DefineConstants>$(DefineConstants);MS2_PHYSICS_INTO</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(Configuration)' != 'ExportRelease' And '$(Configuration)' != 'Release'">
     <Compile Include="../src/Ms2.Devtools/*.cs" LinkBase="devtools-lib" />

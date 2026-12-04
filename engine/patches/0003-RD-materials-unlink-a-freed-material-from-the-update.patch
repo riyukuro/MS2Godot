@@ -22,10 +22,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 7 insertions(+)
 
 diff --git a/servers/rendering/renderer_rd/storage_rd/material_storage.cpp b/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
-index d4906c9..636320d 100644
+index 05f9d88..12342c5 100644
 --- a/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
 +++ b/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
-@@ -2475,6 +2475,13 @@ void MaterialStorage::material_free(RID p_rid) {
+@@ -2509,6 +2509,13 @@ void MaterialStorage::material_free(RID p_rid) {
  	material_set_shader(p_rid, RID()); //clean up shader
  	material->dependency.deleted_notify(p_rid);
  

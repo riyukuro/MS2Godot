@@ -1,5 +1,5 @@
 extends Node3D
-# Quit crash: a camera and one mesh, quit after 120 frames. With the separate render thread on stock 4.7.2 the quit
+# Quit crash: a camera and one mesh, quit after 120 frames. With the separate render thread on stock 4.7.2 and 4.8-rc2 the quit
 # logs "This function (finalize) can only be called from the render thread" and the process dies (core dump).
 var n = 0
 func _ready():

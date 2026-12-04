@@ -12,13 +12,13 @@ Return the main device to the calling thread after the worker has stopped.
 Keep the null check for backends without a RenderingDevice.
 
 Upstream: godotengine/godot pull request 123391 (open, unmerged), commit
-b3574a906dd59b04070d04b400ddc0efbed4c439, taken unchanged onto 4.7.2-stable.
+b3574a906dd59b04070d04b400ddc0efbed4c439, taken unchanged onto 4.7.2-stable and 4.8-rc2.
 ---
  servers/rendering/rendering_server_default.cpp | 7 +++++++
  1 file changed, 7 insertions(+)
 
 diff --git a/servers/rendering/rendering_server_default.cpp b/servers/rendering/rendering_server_default.cpp
-index 49b80b1..c95f876 100644
+index 2d83384..6327ac9 100644
 --- a/servers/rendering/rendering_server_default.cpp
 +++ b/servers/rendering/rendering_server_default.cpp
 @@ -300,6 +300,13 @@ void RenderingServerDefault::finish() {

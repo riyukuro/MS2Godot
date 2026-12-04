@@ -3,7 +3,7 @@ extends Node3D
 # RIDs are made with material_create_from_shader, which queues a material update on the calling thread) and drops
 # the ones made the frame before (the render thread frees them). It also makes CHURN ShaderMaterials a frame and drops
 # each one at once: the render thread frees it while it is still queued for its update, as the main thread queues the
-# next ones. With the separate render thread on stock 4.7.2 the two threads change material_update_list at once, the
+# next ones. With the separate render thread on stock 4.7.2 and 4.8-rc2 the two threads change material_update_list at once, the
 # render thread logs self_list.h errors and can hang (main thread stuck in sync). Quits after FRAMES frames or 60 s.
 const PER_FRAME = 400
 const CHURN = 2000

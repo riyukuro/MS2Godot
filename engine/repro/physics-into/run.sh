@@ -1,9 +1,10 @@
 #!/bin/bash
 # engine/repro/physics-into/run.sh <godot binary> <out dir>
-# Runs the equivalence check of the non-allocating space state queries (patch 0008, the 4.8 API) headless on a fresh
-# copy of the project: every *_into result against the Dictionary/Array form on the same random 3D and 2D scenes, then
-# the time per call of both. Prints the INTO3D / INTO2D / TIME lines; exits non-zero on any difference, a crash, or an
-# engine without the *_into methods. Any build of the engine works (editor or template, .NET or not).
+# Runs the equivalence check of the non-allocating space state queries (Godot 4.8's API; on 4.7.2 a patch carried it)
+# headless on a fresh copy of the project: every *_into result against the Dictionary/Array form on the same random 3D
+# and 2D scenes, then the time per call of both. Prints the INTO3D / INTO2D / TIME lines; exits non-zero on any
+# difference, a crash, or an engine without the *_into methods. Any build of the engine works (editor or template, .NET
+# or not).
 set -u
 [ $# = 2 ] || { echo "usage: run.sh <godot binary> <out dir>" >&2; exit 2; }
 godot=$1 out=$2
