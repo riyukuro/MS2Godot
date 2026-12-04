@@ -144,10 +144,14 @@ public sealed partial class RemotePc : IHitBody, IPushBody
     string HitActionKey() => Mount == null ? Anims?.RandomName(Act.Hit, WeaponPrefix, hitDraw) : ActionKey((int)Act.Hit);
 
     /// <summary>NiActorManager's play of the hit's sequence (PlayAnimation(name, speed, restart)): a body without it plays
-    /// nothing and leaves the key empty.</summary>
+    /// nothing and leaves the key empty. The weapon prefix goes on every name played (CAnimationManager::PlayAnimation,
+    /// animationmanager.cpp:248-265): the data's animation, the fly sequence and Damg_C as well as the HIT action's; a mount's
+    /// row names its own sequences. <see cref="hitPlaying"/> keeps the asked name: EndOfSequence and the down step compare the
+    /// bare names.</summary>
     void PlayHitSequence(string seq, bool restart, float speed)
     {
-        string key = seq.Length > 0 ? Anims?.Sequence(seq, false) : null;
+        string played = Ms2.Ui.SequenceResolve.Resolve(seq, Mount == null ? WeaponPrefix : "", hasSequence.Invoke);
+        string key = played != null ? Anims?.Sequence(played, false) : null;
         hitAnim = key ?? "";
         hitPlaying = key != null ? seq : "";
         hitSeqEnded = false;
@@ -175,7 +179,7 @@ public sealed partial class RemotePc : IHitBody, IPushBody
         }
         var step = hit.Update(gameTime);
         if (step == HitStep.Idle) { States.ChangeState(RemotePcStates.StateIdle); return; }
-        if (step == HitStep.Down && hitPlaying != StateHitTimeline.DownSequence && Anims?.Sequence(StateHitTimeline.DownSequence, false) != null)
+        if (step == HitStep.Down && hitPlaying != StateHitTimeline.DownSequence && hasSequence(StateHitTimeline.DownSequence))
             PlayHitSequence(StateHitTimeline.DownSequence, false, 1f);
     }
 

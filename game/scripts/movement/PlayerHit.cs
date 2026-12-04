@@ -121,9 +121,16 @@ public partial class Player : IHitBody, IPushBody
         PlayHitSequence(seq, true, hit.Speed);
     }
 
+    /// <summary>
+    /// m_pOwner->PlayAnimation(m_strAnim, ...) (statehit.cpp:106): CAnimationManager::PlayAnimation (animationmanager.cpp:248-265)
+    /// puts the weapon prefix on every name it plays, the data's animation, the fly sequence and Damg_C as well as the HIT
+    /// action's (<see cref="Ms2.Ui.SequenceResolve"/>). <see cref="hitPlaying"/> keeps the asked name: EndOfSequence and the
+    /// down step compare the bare names.
+    /// </summary>
     void PlayHitSequence(string seq, bool restart, float speed)
     {
-        string key = seq.Length > 0 ? Anims?.Sequence(seq, false) : null;
+        string played = Ms2.Ui.SequenceResolve.Resolve(seq, WeaponPrefix, hasSequence.Invoke);
+        string key = played != null ? Anims?.Sequence(played, false) : null;
         hitAnim = key ?? "";
         hitPlaying = key != null ? seq : "";
         hitSeqEnded = false;
@@ -167,15 +174,8 @@ public partial class Player : IHitBody, IPushBody
         if (step == HitStep.Idle) { Enter(MoveState.Idle); return; }
         if (step == HitStep.Down && hitPlaying != StateHitTimeline.DownSequence)
         {
-            // PlayAnimation("Damg_C", 1, false): the speed is 1, not the data's
-            string key = Anims?.Sequence(StateHitTimeline.DownSequence, false);
-            if (key != null)
-            {
-                hitAnim = key;
-                hitPlaying = StateHitTimeline.DownSequence;
-                hitSeqEnded = false;
-                PlaySequence(key, 1f, false);
-            }
+            // PlayAnimation("Damg_C", 1, false): the speed is 1, not the data's; a body without it stays in the state
+            if (hasSequence(StateHitTimeline.DownSequence)) PlayHitSequence(StateHitTimeline.DownSequence, false, 1f);
         }
         // vfunc_8 (statehit.cpp:188): no escape while vfunc_63 is 0, the PC holding state flags (m_unk_158)
         if (CanAct)
