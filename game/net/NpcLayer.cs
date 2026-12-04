@@ -42,7 +42,8 @@ public sealed partial class NpcLayer
         /// <summary>The kfm's Damg_C sequence id (the hit state's get-up), -1 for none, -2 until looked up.</summary>
         public int GetUpId = -2;
         /// <summary>The clips a worker read for the model (<see cref="ClipData"/>, null for a sequence whose kf is not in the
-        /// pack), each taken by its first use; null when it has none left.</summary>
+        /// pack), kept for the model's life: a clip made for one route (baked or not) still has its read for the other;
+        /// null when the model was read on the main thread.</summary>
         public Dictionary<int, ClipData> Clips;   // the clips the model prep's workers read (null for a kf it lacks)
     }
 
@@ -373,7 +374,7 @@ public sealed partial class NpcLayer
     Godot.Animation BuildAnim(Model m, int seqId, bool bones)
     {
         ClipData c;
-        // a prepped model's clips were read by a worker (NpcLayer.Prep); the first use takes its clip
+        // a prepped model's clips were read by a worker (NpcLayer.Prep): the clip is made from that read
         if (m.Clips != null && m.Clips.TryGetValue(seqId, out c)) return MakeClip(m, seqId, c, bones);
         var seq = m.Kfm.ById(seqId);
         if (seq == null) return null;
