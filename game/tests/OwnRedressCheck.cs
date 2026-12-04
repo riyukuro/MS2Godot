@@ -80,6 +80,7 @@ public partial class OwnRedressCheck : Node3D
         if (Nodes(visual).Any(n => n.StartsWith($"eq{capId}_"))) fails.Add($"put off: an eq{capId} node is still under the skeleton");
         if (Describe(visual) != startLook) fails.Add($"put off: not the starting look\n    want: {startLook}\n    got:  {Describe(visual)}");
         if (!pc.WeaponsHeld) fails.Add("put off: the weapons left the hands in the battle stance");
+        SetNamePrefix(fails, pc);
 
         await Held(fails, pc, visual, start, startLook, HeldIds.FirstOrDefault(i => LiveSession.WornLayer(i) != null));
         await Held(fails, pc, visual, start, startLook, Flamethrower);
@@ -92,6 +93,21 @@ public partial class OwnRedressCheck : Node3D
 
     // the KMS and GMS2 181 group's first lift item (a weapon cube's train, model ca_liftup_train_A01); the flamethrower,
     // whose only nif is in its model's LH group
+    /// <summary>PC::vfunc_60 (pc.cpp:1737-1749): the weapon action's prefix while the weapons are held, else the set name.</summary>
+    static void SetNamePrefix(List<string> fails, Player pc)
+    {
+        const string set = "Check_";
+        pc.SetName = set;
+        string held = pc.Weapons is { HasAction: true } w ? w.Prefix : set;
+        if (pc.WeaponPrefix != held) fails.Add($"set name: held prefix '{pc.WeaponPrefix}', want '{held}'");
+        pc.SetBattleStance(false);
+        if (pc.WeaponsHeld) fails.Add("set name: the weapons stay in the hands out of the battle stance");
+        else if (pc.WeaponPrefix != set) fails.Add($"set name: prefix '{pc.WeaponPrefix}' out of the battle stance, want the set name");
+        pc.SetName = "";
+        if (!pc.WeaponsHeld && pc.WeaponPrefix != "") fails.Add($"set name: prefix '{pc.WeaponPrefix}' with no set name, want \"\"");
+        pc.SetBattleStance(true);
+    }
+
     static readonly int[] HeldIds = { 18100005, 18100004, 18000002 };
     const int Flamethrower = 18300001;
 

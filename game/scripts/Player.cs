@@ -31,8 +31,12 @@ public partial class Player : CharacterBody3D
     public bool InBattle { get; private set; }
     /// <summary>PC m_nD80: whether weapons are currently attached to Weapon_Hand_R/L_Point.</summary>
     public bool WeaponsHeld => Weapons?.WeaponsHeld ?? false;
-    /// <summary>PC::vfunc_60 (@0x141658a30, pc.cpp:1737-1749): the weapon animation prefix while weapons are held.</summary>
-    public string WeaponPrefix => Weapons?.ActivePrefix ?? "";
+    /// <summary>The worn equipment's set name (CEquipment::GetSetName @0x1411eabd0, m_strSetName); the host sets it from
+    /// EquipmentSetName for the own player.</summary>
+    public string SetName = "";
+    /// <summary>PC::vfunc_60 (@0x141658a30, pc.cpp:1737-1749): the weapon action's prefix while weapons are held and there is
+    /// an action (m_nD80 and m_spWeaponActionD70), else the set name (empty when there is none).</summary>
+    public string WeaponPrefix => Weapons is { WeaponsHeld: true, HasAction: true } w ? w.Prefix : SetName;
 
     /// <summary>The PC's cube state as the move states read it (the host sets it on every craft change).</summary>
     public struct CraftStance

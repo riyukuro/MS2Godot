@@ -256,6 +256,7 @@ public partial class LiveSession : Node
         Me.OwnItemPutOn += OwnPutOnAutoEquip;
         Me.OwnItemTakenOff += ExcludeOwnTakenOff;
         Me.EquipChanged += MarkQuestItemsDirty;   // the item events' put on / off (CQuestManager vfunc_21, vfunc_22)
+        Me.EquipChanged += OwnSetItemsChanged;    // the set refresh's mark when a worn model is loaded or taken off
         // the server's state change (a death included) leaves the running interaction, react or ride summon state
         Me.StateEntered += st => InteractKey.LeaveForServerState(st, InteractObjects, InteractNpcs, reactState, summonCast);
         Me.StateEntered += LeaveRecallForServerState;
@@ -1906,6 +1907,59 @@ public partial class LiveSession : Node
         catch (Exception e) { GD.Print($"live: object data unavailable ({e.Message})"); return null; }
     }
 
+    /// <summary>The own CEquipment's set name (EquipmentSetName); a new one per MyPC.</summary>
+    Ms2.Ui.Items.EquipmentSetName ownSetName = new();
+    /// <summary>The worn items the set refresh last saw, by uid: (origin-or-item id, layer), so a taken-off item still marks it.</summary>
+    readonly Dictionary<long, (int SetItemId, int Layer)> ownSetWorn = new();
+    static Ms2.Ui.Items.SetItemTable setItems;
+
+    static Ms2.Ui.Items.SetItemTable SetItemTable() {
+        try { return setItems ??= Ms2.Ui.GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).SetItems; }
+        catch (Exception e) { GD.Print($"live: set item data unavailable ({e.Message})"); return null; }
+    }
+
+    /// <summary>The own worn items as CEquipment::FUN_1411ec480 reads them: gear and skins on their worn layer (0 or 1), the
+    /// outfit tab on layer 2; expired when the expiry time has passed (CItem::IsExpired, item.cpp:1303).</summary>
+    List<Ms2.Ui.Items.EquipmentSetName.Piece> OwnSetPieces()
+    {
+        var list = new List<Ms2.Ui.Items.EquipmentSetName.Piece>();
+        long now = ServerTime;
+        void Add(EquipItem e, int layer) => list.Add(new(ItemDataOf(e.Id)?.OriginOrItemId ?? e.Id, e.Uid, layer, e.ExpiryTime > 0 && e.ExpiryTime <= now));
+        foreach (var e in Me.Equips ?? Array.Empty<EquipItem>()) Add(e, WornLayer(e.Id) ?? -1);
+        foreach (var e in Me.Outfit2 ?? Array.Empty<EquipItem>()) Add(e, 2);
+        return list;
+    }
+
+    /// <summary>The new MyPC: a new CEquipment (empty set name), then each worn item's model load marks the set
+    /// (FUN_1411ea430, equipmodel.cpp:729) and the refresh runs (FUN_1411ee930).</summary>
+    void NewOwnSetName()
+    {
+        ownSetName = new();
+        ownSetWorn.Clear();
+        OwnSetItemsChanged();
+    }
+
+    /// <summary>A put on, take off or worn replace: every item that came or went marks the set (FUN_1411ea430 on the new
+    /// model's load, FUN_1411ea500 on the old one's detach, equipmodel.cpp:729 / :760), then the refresh runs when marked.
+    /// STILL-OPEN: the refresh at a worn item's expiry (equipment.cpp:3068-3071) has no timer here.</summary>
+    void OwnSetItemsChanged()
+    {
+        if (SetItemTable() is not { } table) return;
+        var pieces = OwnSetPieces();
+        var seen = new HashSet<long>();
+        foreach (var w in pieces)
+        {
+            seen.Add(w.Uid);
+            if (ownSetWorn.TryGetValue(w.Uid, out var was) && was == (w.SetItemId, w.Layer)) continue;
+            if (ownSetWorn.ContainsKey(w.Uid)) ownSetName.ItemChanged(table, was.SetItemId, was.Layer);
+            ownSetName.ItemChanged(table, w.SetItemId, w.Layer);
+            ownSetWorn[w.Uid] = (w.SetItemId, w.Layer);
+        }
+        foreach (var (uid, was) in ownSetWorn.ToList())
+            if (!seen.Contains(uid)) { ownSetName.ItemChanged(table, was.SetItemId, was.Layer); ownSetWorn.Remove(uid); }
+        if (ownSetName.RefreshIfDirty(table, pieces) && player != null) player.SetName = ownSetName.Name;
+    }
+
     /// <summary>FUN_14053f870: the item's data; null when unknown or the item data is missing.</summary>
     internal static Ms2.Ui.Items.ItemData ItemDataOf(int itemId) {
         try { return (itemData ??= SharedItemTable()).Get(itemId); }
@@ -2668,6 +2722,7 @@ public partial class LiveSession : Node
     void BindPlayer(Player found)
     {
         player = found;
+        found.SetName = ownSetName.Name;
         found.MoveSpeed = OwnMoveSpeed;
         // the Maple2 server sends the field's property list after the own FieldAddUser, so the client's local player is there
         // when kind 3 applies (fieldpropertycli.cpp:149); ours is built after the field, so a kind 3 that came first applies now
@@ -2789,6 +2844,7 @@ public partial class LiveSession : Node
                     OwnKept.Clear();              // its kept cast records (PCBase m_unk_8e8) start empty (:11119)
                     SeedHomeCooldowns(u.User.StorageCooldown, u.User.DoctorCooldown);   // PC m_n1184 / m_n1188 (scenestategame.cpp:11152-11153)
                     selfObject = u.ObjectId; SelfInBattle = u.InBattle; selfEmotion = u.InBattle ? 1 : 0; Me.Apply(u); OwnMoveSpeed.Apply(Me.Stats2); player?.SetBattleStance(u.InBattle);
+                    NewOwnSetName();   // the new MyPC's CEquipment, then its worn models load
                     // a new MyPC, then its cube mode (PC::vfunc_135, scenestategame.cpp:11189-11192) before its model is in (vfunc_12)
                     CubeCraft.ConstructionUnlockOnEnter ??= ConstructionUnlockOnEnter;
                     CubeCraft.CraftChanged ??= SyncCarriedModel;

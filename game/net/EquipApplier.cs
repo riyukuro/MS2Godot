@@ -1202,6 +1202,8 @@ public sealed class EquipApplier
         readonly (int Rh, int Lh)? worn;
         public readonly string Prefix;
         public readonly int RightHand;
+        /// <summary>Whether the worn weapons have a weapon action (PC m_spWeaponActionD70 is set).</summary>
+        public readonly bool HasAction;
         // fields, not properties: the game assembly runs under the JIT (it is not precompiled), and each accessor is a
         // method compiled on the first walk. Only SetState writes them.
         public bool InBattle, WeaponsHeld, StateAllowsWeapons = true;
@@ -1216,12 +1218,14 @@ public sealed class EquipApplier
             this.worn = worn;
             Prefix = action?.Prefix ?? "";
             RightHand = action?.RightHand ?? 0;
+            HasAction = action != null;
         }
 
         /// <summary>
-        /// PC::vfunc_60 (@0x141658a30, pc.cpp:1737-1749): the weapon animation prefix while weapons are held. STILL-OPEN: when
-        /// they are not held the client returns the worn equipment's set name (CEquipment::GetSetName) when it has one, and only
-        /// then ""; no set name is read here, so "" stands in.
+        /// PC::vfunc_60 (@0x141658a30, pc.cpp:1737-1749): the weapon animation prefix while weapons are held. When they are not
+        /// held (or there is no weapon action) the client returns the worn equipment's set name (CEquipment::GetSetName), else "";
+        /// the own player reads it from <see cref="Ms2.Ui.Items.EquipmentSetName"/> (Player.WeaponPrefix). STILL-OPEN: other
+        /// players' set names are not kept, so "" stands in for them.
         /// </summary>
         public string ActivePrefix => WeaponsHeld ? Prefix : "";
 

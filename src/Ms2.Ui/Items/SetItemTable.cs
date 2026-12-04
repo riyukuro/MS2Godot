@@ -32,6 +32,9 @@ public sealed class SetItemTable
         public readonly List<(int Id, ushort Level)> Effects = new();
         /// <summary>m_stats / m_specials (std::map, so walked in key order): the non-zero values.</summary>
         public readonly SortedDictionary<int, int> Stats = new(), Specials = new();
+        /// <summary>animationPrefix, setEffect and groundAttribute (setitemoptionpart.cpp:47-49; GetAnimationPrefix
+        /// @0x1407bce70, GetSetEffect @0x1407bce90): "" without the attribute.</summary>
+        public string AnimationPrefix = "", SetEffect = "", GroundAttribute = "";
     }
 
     /// <summary>SetItemInfo.</summary>
@@ -71,7 +74,8 @@ public sealed class SetItemTable
             foreach (var pe in partRows)
             {
                 if (!available(pe)) continue;
-                var p = new Part { Count = I(pe, "count") };
+                var p = new Part { Count = I(pe, "count"), AnimationPrefix = S(pe, "animationPrefix"), SetEffect = S(pe, "setEffect"),
+                    GroundAttribute = S(pe, "groundAttribute") };
                 if (p.Count == 0) return;
                 var ids = Tokens(pe, "additionalEffectID");
                 var levels = Tokens(pe, "additionalEffectLevel");
@@ -100,8 +104,13 @@ public sealed class SetItemTable
     /// <summary>GetSetItemInfos: the sets that list the item, in file order.</summary>
     public IReadOnlyList<Set> SetsOf(int itemId) => byItem.TryGetValue(itemId, out var l) ? l : Array.Empty<Set>();
 
+    /// <summary>Every set, in no order.</summary>
+    public IReadOnlyCollection<Set> All => sets.Values;
     /// <summary>GetSetItemInfo: the set of an id, null when none.</summary>
     public Set Get(int setId) => sets.TryGetValue(setId, out var s) ? s : null;
+
+    /// <summary>IsShowEffect (@0x1407c5160, setitemtable.cpp:170): the set's showEffectIfItsSetItemMotion, false without the set.</summary>
+    public bool IsShowEffect(int setId) => Get(setId)?.ShowEffect ?? false;
 
     /// <summary>A GMS2 option part in the KMS part's shape: &lt;name&gt;_value_base as &lt;name&gt;, &lt;name&gt;_rate_base as
     /// &lt;name&gt; in thousandths, rounded; the other attributes as they are.</summary>
@@ -123,6 +132,9 @@ public sealed class SetItemTable
 
     /// <summary>XmlGetAttr into an int: 0 without the attribute.</summary>
     static int I(XElement e, string name) => !string.IsNullOrEmpty(name) && int.TryParse((string)e.Attribute(name), out int v) ? v : 0;
+
+    /// <summary>XmlGetAttr into a string: "" without the attribute.</summary>
+    static string S(XElement e, string name) => (string)e.Attribute(name) ?? "";
 
     /// <summary>XmlTokenList: the comma separated numbers.</summary>
     static List<int> Tokens(XElement e, string name)
