@@ -8,9 +8,9 @@ using Ms2.Navigation;
 namespace Ms2Godot;
 
 /// <summary>
-/// The field's navmesh: loaded at field load in a worker thread (built on first use and cached under user://navmesh), for
-/// the server's position test (ValidPosition) and the debug draw (F9 toggles; --nav starts it on). The mesh comes from
-/// Ms2.Navigation. Navmesh units are metres with Y up; the game's world is 100 times that with the same axes, so a vertex
+/// The field's navmesh: loaded at field load in a worker thread (built on first use and cached under user://navmesh; the
+/// field's loading screen waits for it), for the server's position test (ValidPosition) and the debug draw (F9 toggles;
+/// --nav starts it on). The mesh comes from Ms2.Navigation. Navmesh units are metres with Y up; the game's world is 100 times that with the same axes, so a vertex
 /// is drawn at 100 x its navmesh position.
 /// </summary>
 public partial class NavDebug : Node3D
@@ -20,6 +20,8 @@ public partial class NavDebug : Node3D
     readonly System.Threading.CancellationTokenSource cancel = new();
     MeshInstance3D drawn;
     public FieldNavigation Navigation { get; private set; }
+    /// <summary>The worker thread's time for the load (a read of the cached file, or the first visit's build).</summary>
+    public double LoadMs { get; private set; }
 
     public static NavDebug Start(Node parent, PackSet packs, AssetIndex assets, NifSpec spec, FlatLibrary flats, string xblock, bool on)
     {
@@ -27,7 +29,13 @@ public partial class NavDebug : Node3D
         parent.AddChild(n);
         var dir = ProjectSettings.GlobalizePath("user://navmesh");
         var cancel = n.cancel.Token;
-        n.loading = Task.Run(() => FieldNavigation.Load(packs, assets, spec, flats, xblock, dir, cancel, LoadInputs(packs, spec)), cancel);
+        n.loading = Task.Run(() =>
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            var nav = FieldNavigation.Load(packs, assets, spec, flats, xblock, dir, cancel, LoadInputs(packs, spec));
+            n.LoadMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+            return nav;
+        }, cancel);
         if (on) n.Toggle();
         return n;
     }

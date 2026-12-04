@@ -210,6 +210,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         var flats = new FlatLibrary(packs);
         await Budget();
         var map = FieldMap.Load(packs, flats, fieldName);
+        // the navmesh (F9 / --nav: its overlay) loads on a worker thread beside the build: a first visit builds it, seconds of
+        // CPU and hundreds of MB of allocations, so the loading screen waits for it (below) rather than the play's first seconds
+        var nav = NavDebug.Start(this, packs, assets, spec, flats, fieldName, navOn);
         SpawnPoints = new FieldSpawnPoints(map.Entities);
         Bushes.Fill(map.Entities);
         long tMap = sw.ElapsedMilliseconds;
@@ -315,6 +318,13 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (player != null) { Triggers.Bind(player.Climbs); player.ForceRegions = regionSkills.Objects; player.Platforms = Net.LiveSession.Instance?.Breakables ?? devBreakables; }   // FUN_141bc8420's zones
         if (player?.Platforms != null) AddChild(new World.MarkerStep { Markers = player.Platforms, Live = Net.LiveSession.Instance != null });   // the markers move before the player steps
         await Budget();
+        // the navmesh's load ends under the loading screen (only there: a field built in one frame does not wait for it)
+        if (staged)
+        {
+            long waitFrom = sw.ElapsedMilliseconds;
+            while (!nav.Loaded) await NextFrame();
+            GD.Print($"MS2Godot navmesh {fieldName}: loaded in {nav.LoadMs:0} ms, the loading screen waited {sw.ElapsedMilliseconds - waitFrom} ms for it");
+        }
         // From here to the end of the load, one frame: FieldContents.Start adopts the loading screen into the field, so no
         // frame is drawn between it and Loaded. The field is enabled again first, as it was throughout the one-frame build:
         // its colliders are back in the physics space for what follows (the camera's near-plane test in its first placement).
@@ -445,7 +455,6 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             player.StepKey += steps.Step;   // the body's run*/walk* keys (PCBase::TextKeyEvent)
             player.Landed += steps.Land;
         }
-        var nav = NavDebug.Start(this, packs, assets, spec, flats, fieldName, navOn);   // the navmesh; F9 / --nav: its overlay
         if (player != null) player.ValidPosition = nav.ValidPosition;
         if (SpawnsLocalPlayer) Quest = World.QuestGuide.Start(this, packs, builder, map, player, hdrFieldId(fieldName), questNpc);   // --quest-npc ID: the quest guide beam
 
