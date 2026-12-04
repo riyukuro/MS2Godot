@@ -21,7 +21,8 @@ namespace Ms2Godot.Tests;
 /// - under the loading screen the listed rows are built, a covered frame's steps within the budget plus one step;
 /// - after that a spawn of each reads no model and decodes nothing, and has the body a spawn without the prep has (its
 ///   meshes and bones);
-/// - out of the loading screen no body is built ahead (the workers still run), and a field left drops the rest.
+/// - out of the loading screen no body is built ahead, the workers still run through every listed row (more than run
+///   ahead at once), and a field left drops the rest.
 /// MS2_MODELPREP_NPC (comma list, default 23000101,23000400,24000409,21420102: the two heavy bosses, a field mob and the
 /// many-mesh boss) names the rows; the first is the row without the prep, the second the row spawned before its turn, the
 /// rest the prepped ones; rows the data lacks are skipped. Quits with 0 when all hold, else 1.
@@ -36,6 +37,8 @@ public partial class NpcModelPrepCheck : Node3D
     NpcLayer plain, layer;
     List<int> ids;
     int phase, frames, obj, builtAtPlay, takenObj;
+    List<int> playIds;
+    long playSince;
     System.Func<bool> covered;
     bool cover = true;
 
@@ -89,7 +92,7 @@ public partial class NpcModelPrepCheck : Node3D
     void Frame(double dt)
     {
         frames++;
-        if (frames > 5000) { fails.Add($"timed out in phase {phase}"); Finish(); return; }
+        if (phase == 0 && frames > 5000) { fails.Add($"timed out in phase {phase}"); Finish(); return; }
         long t0 = Stopwatch.GetTimestamp();
         int built0 = NpcLayer.PrepBuilt;
         layer.Process((float)dt);
@@ -130,14 +133,23 @@ public partial class NpcModelPrepCheck : Node3D
                             fails.Add($"npc {id} {name}: {len:0.000} s {loop}, {len2:0.000} s {loop2} without the prep");
                 }
             }
-            // out of the loading screen: no body built ahead
-            layer.PrepareModels(new[] { ids[0] });
+            // out of the loading screen (a field whose loading screen let go with rows left): no body built ahead, and the
+            // workers of every listed row get done, more rows than run ahead at once too, so that a spawn of any of them
+            // waits for no worker
+            var kfms = ids.Select(id => table.Find(id).Kfm).ToHashSet(System.StringComparer.OrdinalIgnoreCase);
+            playIds = new[] { ids[0] }.Concat(table.Rows.Where(r => !string.IsNullOrEmpty(r.Kfm)).OrderBy(r => r.Id)
+                .Where(r => kfms.Add(r.Kfm)).Take(6).Select(r => r.Id)).ToList();
+            layer.PrepareModels(playIds);
             builtAtPlay = NpcLayer.PrepBuilt;
+            playSince = Stopwatch.GetTimestamp();
             phase = 1; frames = 0;
             return;
         }
         if (frames < 30) return;
-        Check(NpcLayer.PrepBuilt == builtAtPlay && layer.ModelsQueued == 1, $"out of the loading screen {NpcLayer.PrepBuilt - builtAtPlay} bodies built ahead, {layer.ModelsQueued} queued");
+        if (layer.ModelsReady < layer.ModelsQueued && Stopwatch.GetElapsedTime(playSince).TotalSeconds < 20) return;
+        GD.Print($"npc model prep: in play the workers of {layer.ModelsReady} of {layer.ModelsQueued} listed rows done after {frames} frames");
+        Check(NpcLayer.PrepBuilt == builtAtPlay && layer.ModelsQueued == playIds.Count, $"out of the loading screen {NpcLayer.PrepBuilt - builtAtPlay} bodies built ahead, {layer.ModelsQueued} queued of {playIds.Count}");
+        Check(layer.ModelsReady == playIds.Count, $"out of the loading screen the workers of {layer.ModelsReady} of {playIds.Count} listed rows done (the rest never started)");
         layer.DropModelPrep();
         Check(layer.ModelsQueued == 0, "the field left keeps its queue");
         Finish();

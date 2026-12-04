@@ -67,6 +67,11 @@ public sealed partial class NpcLayer
 
     /// <summary>The field's rows whose model is not built yet (the loading screen waits for them).</summary>
     public int ModelsQueued => prepLeft;
+    /// <summary>The field's rows not built yet whose workers are done (a spawn of one waits for no worker).</summary>
+    public int ModelsReady
+    {
+        get { int n = 0; foreach (var q in prepQueue) if (!q.Taken && q.Stage == 3) n++; return n; }
+    }
     /// <summary>The built models' clips not made yet (a play makes one from its worker read).</summary>
     public int ClipsQueued => clipWarm.Count;
 
@@ -116,6 +121,7 @@ public sealed partial class NpcLayer
                     p.Work = Task.Run(() => DecodeTextures(p));
                     break;
                 default:
+                    p.Stage = 3;
                     return true;
             }
         }
@@ -263,8 +269,10 @@ public sealed partial class NpcLayer
         stagedKeys.Clear();
     }
 
-    /// <summary>At the start of the layer's frame: the workers of the list's head move on; under the loading screen the
-    /// head's rows take their model and build their body, <see cref="PrepCoveredMs"/> a frame (at least one).</summary>
+    /// <summary>At the start of the layer's frame: the workers of the first <see cref="PrepAhead"/> rows not done move on
+    /// (a row whose workers are done frees its place, in play too, where no step takes it: a later spawn of any listed row
+    /// then waits for no worker); under the loading screen the head's rows take their model and build their body,
+    /// <see cref="PrepCoveredMs"/> a frame (at least one).</summary>
     void PrepFrame()
     {
         ReleaseStaged();
@@ -273,9 +281,8 @@ public sealed partial class NpcLayer
         int ahead = 0;
         foreach (var q in prepQueue)
         {
-            if (q.Taken) continue;
-            if (++ahead > PrepAhead) break;
-            Prepare(q, false);
+            if (q.Taken || q.Stage == 3 || Prepare(q, false)) continue;
+            if (++ahead >= PrepAhead) break;
         }
         if (!NpcBakes.Covered()) return;            // in play no body is built ahead: a spawn builds its own
         long t0 = Stopwatch.GetTimestamp();
