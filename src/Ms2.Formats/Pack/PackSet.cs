@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Text;
 using System.IO.Compression;
 using System.Numerics;
@@ -118,8 +119,8 @@ public sealed class PackSet : IDisposable
         var a = Get(archive);
         if (!a.ByName.TryGetValue(entry.Replace('\\', '/'), out var e))
             throw new FileNotFoundException($"{entry} not in {archive}");
-        if (((uint)e.BufferFlag & XorFlag) != XorFlag && ((uint)e.BufferFlag & ZlibFlag) == ZlibFlag && Decrypted(a, e, out int length) is { } plain)
-            return new InflateStream(plain, length, (long)e.FileSize);
+        if (((uint)e.BufferFlag & XorFlag) != XorFlag && ((uint)e.BufferFlag & ZlibFlag) == ZlibFlag && Decrypted(a, e, out int length, out bool pooled) is { } plain)
+            return new InflateStream(plain, length, (long)e.FileSize, pooled);
         return new MemoryStream(Read(archive, entry), false);
     }
 
@@ -129,12 +130,15 @@ public sealed class PackSet : IDisposable
         readonly ZLibStream z;
         readonly long size;
         long read;
-        public InflateStream(byte[] deflated, long size) : this(deflated, deflated.Length, size) { }
-        /// <summary>The inflate of the first <paramref name="length"/> bytes of <paramref name="deflated"/>.</summary>
-        public InflateStream(byte[] deflated, int length, long size)
+        byte[] rented;
+        public InflateStream(byte[] deflated, long size) : this(deflated, deflated.Length, size, false) { }
+        /// <summary>The inflate of the first <paramref name="length"/> bytes of <paramref name="deflated"/>; a
+        /// <paramref name="pooled"/> array goes back to the shared pool when the stream is disposed.</summary>
+        public InflateStream(byte[] deflated, int length, long size, bool pooled)
         {
             z = new ZLibStream(new MemoryStream(deflated, 0, length, false), CompressionMode.Decompress);
             this.size = size;
+            if (pooled) rented = deflated;
         }
         public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
         public override int Read(Span<byte> buffer)
@@ -144,7 +148,15 @@ public sealed class PackSet : IDisposable
             if (read > size || (n == 0 && buffer.Length > 0 && read != size)) throw new InvalidDataException($"inflated {read} bytes of an entry of {size}");
             return n;
         }
-        protected override void Dispose(bool disposing) { if (disposing) z.Dispose(); base.Dispose(disposing); }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                z.Dispose();
+                if (rented != null) { ArrayPool<byte>.Shared.Return(rented); rented = null; }
+            }
+            base.Dispose(disposing);
+        }
         public override bool CanRead => true;
         public override bool CanSeek => false;
         public override bool CanWrite => false;
@@ -180,7 +192,7 @@ public sealed class PackSet : IDisposable
 
     const int KeystreamChunk = 4096;
 
-    static int FastAes(IPackFileHeader h, Encryption flag, byte[] src, out bool decoded)
+    static int FastAes(IPackFileHeader h, Encryption flag, Span<byte> src, out bool decoded)
     {
         decoded = false;
         try
@@ -204,7 +216,7 @@ public sealed class PackSet : IDisposable
                     for (int k = 15; k >= 0 && ++iv[k] == 0; k--) { }
                 }
                 aes.EncryptEcb(ks, ks, PaddingMode.None);
-                var d = src.AsSpan(at, n);
+                var d = src.Slice(at, n);
                 int i = 0;
                 for (; i + vs <= n; i += vs)
                     (new Vector<byte>(d[i..]) ^ new Vector<byte>(ks[i..])).CopyTo(d[i..]);
@@ -221,16 +233,21 @@ public sealed class PackSet : IDisposable
         var h = e;
         try
         {
-            var plain = Decrypted(a, e, out int length);
+            var plain = Decrypted(a, e, out int length, out bool pooled);
             if (plain != null)
             {
-                if (((uint)h.BufferFlag & ZlibFlag) != ZlibFlag)
-                    return length != (int)h.FileSize ? Fallback(a, e) : length == plain.Length ? plain : plain.AsSpan(0, length).ToArray();
-                var output = new byte[(int)h.FileSize];
-                using var z = new ZLibStream(new MemoryStream(plain, 0, length, false), CompressionMode.Decompress);
-                z.ReadExactly(output);
-                if (z.Read(new byte[1], 0, 1) != 0) return Fallback(a, e);
-                return output;
+                try
+                {
+                    if (((uint)h.BufferFlag & ZlibFlag) != ZlibFlag)
+                        return length != (int)h.FileSize ? Fallback(a, e) : !pooled && length == plain.Length ? plain : plain.AsSpan(0, length).ToArray();
+                    var output = new byte[(int)h.FileSize];
+                    using var z = new ZLibStream(new MemoryStream(plain, 0, length, false), CompressionMode.Decompress);
+                    z.ReadExactly(output);
+                    Span<byte> more = stackalloc byte[1];
+                    if (z.Read(more) != 0) return Fallback(a, e);
+                    return output;
+                }
+                finally { if (pooled) ArrayPool<byte>.Shared.Return(plain); }
             }
         }
         catch (Exception) { }
@@ -238,11 +255,14 @@ public sealed class PackSet : IDisposable
     }
 
     /// <summary>The entry's decrypted bytes (deflated when its flag has the zlib bit), the first <paramref name="length"/> of the
-    /// array, or null where only the package's reader can read it.</summary>
-    byte[] Decrypted(Archive a, PackIndex.Entry e, out int length)
+    /// array, or null where only the package's reader can read it. A <paramref name="pooled"/> array is rented from the shared
+    /// pool (the platform-AES route reads and decrypts in it): the caller returns it once done with the bytes and keeps no
+    /// reference to it after.</summary>
+    byte[] Decrypted(Archive a, PackIndex.Entry e, out int length, out bool pooled)
     {
         var h = e;
         length = 0;
+        pooled = false;
         try
         {
             if (!noDecrypt)
@@ -257,23 +277,33 @@ public sealed class PackSet : IDisposable
             // an empty entry goes to the package reader, whatever it does with it (none in the KMS2 archives: 0 of 210645)
             if (!noDecrypt && h.EncodedFileSize > 0 && h.FileSize > 0 && h.FileSize <= int.MaxValue)
             {
-                var buf = new byte[h.EncodedFileSize];
-                if (!ReadEncoded(a, h, buf)) return null;
-                var flag = (Encryption)((uint)h.BufferFlag & ~ZlibFlag);   // the package's decrypt, without its inflate
-                length = FastAes(h, flag, buf, out bool decoded);
-                if (length >= 0) return buf;
-                if (decoded && !ReadEncoded(a, h, buf)) return null;   // the in-place decode may have overwritten it
-                byte[] plain;
-                lock (gate) plain = (byte[])decrypt.Invoke(null, new object[] { h.Version, (uint)h.EncodedFileSize, (uint)h.CompressedFileSize, flag, buf });
-                length = plain?.Length ?? 0;
-                return plain;
+                int size = checked((int)h.EncodedFileSize);
+                var buf = ArrayPool<byte>.Shared.Rent(size);
+                bool give = false;
+                try
+                {
+                    var span = buf.AsSpan(0, size);
+                    if (!ReadEncoded(a, h, span)) return null;
+                    var flag = (Encryption)((uint)h.BufferFlag & ~ZlibFlag);   // the package's decrypt, without its inflate
+                    length = FastAes(h, flag, span, out bool decoded);
+                    if (length >= 0) { give = pooled = true; return buf; }
+                    // the package's decrypt takes an array of exactly the encoded bytes
+                    byte[] exact;
+                    if (!decoded) exact = span.ToArray();
+                    else if (!ReadEncoded(a, h, exact = new byte[size])) return null;   // the in-place decode overwrote them
+                    byte[] plain;
+                    lock (gate) plain = (byte[])decrypt.Invoke(null, new object[] { h.Version, (uint)h.EncodedFileSize, (uint)h.CompressedFileSize, flag, exact });
+                    length = plain?.Length ?? 0;
+                    return plain;
+                }
+                finally { if (!give) ArrayPool<byte>.Shared.Return(buf); }
             }
         }
         catch (Exception) { }
         return null;
     }
 
-    bool ReadEncoded(Archive a, PackIndex.Entry h, byte[] buf)
+    bool ReadEncoded(Archive a, PackIndex.Entry h, Span<byte> buf)
     {
         Interlocked.Increment(ref EncodedReads);
         lock (gate)

@@ -134,12 +134,12 @@ public class PackReadTests
         finally { entry.BufferFlag = flag; }
     }
 
-    /// <summary>A read costs the entry's encoded bytes and its output, not copies of them: the base64 decodes in place and
-    /// the AES keystream is made a chunk at a time, so no array as large as the entry is made besides the read buffer and the
-    /// result (the streamed read: the read buffer only).</summary>
+    /// <summary>A read costs its output only: the encoded bytes are read into a pooled buffer, the base64 decodes in place
+    /// and the AES keystream is made a chunk at a time, so no array as large as the entry is made besides the result (the
+    /// streamed read: none, its buffer goes back to the pool when the stream is disposed).</summary>
     [Test]
     [GameData]
-    public void ALargeEntryReadAllocatesTheEncodedBytesAndTheOutputOnly()
+    public void ALargeEntryReadAllocatesTheOutputOnly()
     {
         var data = DataSets.Dir();
         var packs = new PackSet(data);
@@ -161,14 +161,14 @@ public class PackReadTests
                 var got = packs.Read(archive, name);
                 long read = GC.GetAllocatedBytesForCurrentThread() - before;
                 Assert.That(got, Has.Length.EqualTo(size), name);
-                Assert.That(read, Is.LessThan(encoded + size + 64 * 1024), $"{archive}: {name} read ({encoded} encoded, {size} out)");
+                Assert.That(read, Is.LessThan(size + 64 * 1024), $"{archive}: {name} read ({encoded} encoded, {size} out)");
                 before = GC.GetAllocatedBytesForCurrentThread();
                 long streamed = 0;
                 using (var s = packs.OpenRead(archive, name))
                     for (int n; (n = s.Read(piece, 0, piece.Length)) > 0;) streamed += n;
                 long open = GC.GetAllocatedBytesForCurrentThread() - before;
                 Assert.That(streamed, Is.EqualTo(size), name);
-                Assert.That(open, Is.LessThan(encoded + 64 * 1024), $"{archive}: {name} stream ({encoded} encoded)");
+                Assert.That(open, Is.LessThan(64 * 1024), $"{archive}: {name} stream ({encoded} encoded)");
                 checkedEntries++;
             }
         }
