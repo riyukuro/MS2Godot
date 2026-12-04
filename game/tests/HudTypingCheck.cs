@@ -65,9 +65,12 @@ public partial class HudTypingDriver : Node
     static Vector2 ScreenOf(MovieDialog m, double x, double y) => ((As3View)Get(m, "view")).GetGlobalTransformWithCanvas() * new Vector2((float)x, (float)y);
     static Vector2 StageOf(MovieDialog m, Vector2 screen) => ((As3View)Get(m, "view")).GetGlobalTransformWithCanvas().AffineInverse() * screen;
 
-    /// <summary>The window's mouse moves there (the views sample the mouse every 50 ms).</summary>
+    /// <summary>The window's mouse moves there (the views sample the mouse every 50 ms). The pointer is warped there as well, as
+    /// a player's hand does: the viewport's mouse position follows the display's pointer, so an event alone leaves a view
+    /// sampling wherever the pointer was.</summary>
     void Move(Vector2 at)
     {
+        Input.WarpMouse(at);
         Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
         movedMs = Time.GetTicksMsec();
     }
