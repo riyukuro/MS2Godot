@@ -83,6 +83,31 @@ public class ItemRecoveryGateTests
     }
 
     [Test]
+    public void TheRecoveryFlagsAndTheDotGateAreRead()
+    {
+        // the defaults of RecoveryProperty (additionalactionadditional.h:435): the text shows, criticals are not disabled
+        var plain = Effect("<Recovery hpValue=\"5\"/>").GetLevel(1);
+        Assert.That((plain.RecoveryShowUiText, plain.RecoveryRate, plain.RecoveryDisableCriticalRecovery), Is.EqualTo((true, 0f, false)));
+        var flags = Effect("<Recovery showUIText=\"false\" RecoveryRate=\"0.25\" disableCriticalRecovery=\"true\"/>").GetLevel(1);
+        Assert.That((flags.RecoveryShowUiText, flags.RecoveryRate, flags.RecoveryDisableCriticalRecovery), Is.EqualTo((false, 0.25f, true)));
+        Assert.That(flags.RecoversHp || flags.RecoversSp || flags.RecoversEp, Is.False, "the shared rate is not one pool's value");
+        Assert.That(flags.IsRecovery, Is.True, "IsRecovery counts the shared rate (@0x140174f20)");
+        // IsRecovery: positive numbers only; a dot condition needs an interval
+        Assert.That(Effect("").GetLevel(1).IsRecovery, Is.False);
+        Assert.That(Effect("<Recovery hpValue=\"-5\"/>").GetLevel(1).IsRecovery, Is.False);
+        Assert.That(plain.IsRecovery, Is.True);
+        AdditionalLevelData Dot(string basic) => AdditionalData.Load(XElement.Parse("<additional id=\"7000\"><level level=\"1\"><Basic " + basic
+            + "/><Recovery epValue=\"3\"/></level></additional>"), _ => true).GetLevel(1);
+        Assert.That(Dot("dotCondition=\"1\" intervalTick=\"0\"").IsRecovery, Is.False, "a dot without an interval");
+        Assert.That(Dot("dotCondition=\"1\" intervalTick=\"1000\"").IsRecovery, Is.True);
+        Assert.That(Dot("intervalTick=\"0\"").IsRecovery, Is.True, "no dot condition: the interval is not tested");
+        // the GMS2 files carry the same attribute names in RecoveryProperty
+        var gms2 = AdditionalData.Load(AdditionalTable.FromGms2(8, XElement.Parse(
+            "<ms2><level><BasicProperty level=\"1\" buffType=\"2\"/><RecoveryProperty showUIText=\"false\" disableCriticalRecovery=\"true\" hpRate=\"0.5\"/></level></ms2>")), _ => true).GetLevel(1);
+        Assert.That((gms2.RecoveryShowUiText, gms2.RecoveryDisableCriticalRecovery, gms2.IsRecovery), Is.EqualTo((false, true, true)));
+    }
+
+    [Test]
     public void TheSkillLevelsEffectLinksAreReadInBothForms()
     {
         var kms = Skills(ItemSkill).Skills.GetSkillLevelData(700, 1);
@@ -92,6 +117,33 @@ public class ItemRecoveryGateTests
             + "<conditionSkill splash=\"0\" level=\"2\" skillID=\"7001\"/><motion><attack><conditionSkill splash=\"1\" level=\"1\" skillID=\"9\"/></attack></motion></level></skill></ms2>") },
             (e, name, _) => e.Elements(name).ToList(), gms2Rows: true);
         Assert.That(gms2.GetSkillLevelData(701, 1).Additional, Is.EqualTo(new[] { (7001u, (ushort)2) }), "the level's own links only");
+    }
+
+    /// <summary>Every effect level of the data set: the recovery flags agree with the row's own attributes, and the numbers say how many levels use each.</summary>
+    [Test, GameData]
+    public void EveryRecoveryRowOfTheDataKeepsItsFlags()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var tables = new GameTables(packs, "en");
+        var add = tables.Additional;
+        var ids = tables.Skills.Skills.Values.SelectMany(s => s.Levels).SelectMany(l => l.Additional).Select(a => a.Id).Distinct().ToList();
+        int rows = 0, hidden = 0, shared = 0, noCrit = 0, notRecovery = 0, dotGated = 0;
+        foreach (uint id in ids)
+            for (ushort lv = 1; lv <= 30; lv++)
+            {
+                var l = add.GetLevel(id, lv);
+                if (l == null) continue;
+                bool any = l.RecoversHp || l.RecoversSp || l.RecoversEp || l.RecoveryRate != 0f;
+                if (!any) { Assert.That((l.RecoveryShowUiText, l.RecoveryDisableCriticalRecovery), Is.EqualTo((true, false)), $"effect {id} level {lv} without a recovery row keeps the defaults"); continue; }
+                rows++;
+                if (!l.RecoveryShowUiText) hidden++;
+                if (l.RecoveryRate != 0f) shared++;
+                if (l.RecoveryDisableCriticalRecovery) noCrit++;
+                if (!l.IsRecovery) notRecovery++;
+                if (l.DotCondition != 0) dotGated++;
+            }
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {rows} recovery effect levels; {hidden} hide the text, {shared} use the shared rate, {noCrit} disable criticals, {notRecovery} not IsRecovery, {dotGated} with a dot condition");
+        Assert.That(rows, Is.GreaterThan(0));
     }
 
     /// <summary>Every item kind skill level of the data set that links a recovery effect: each refuses at the full stat and casts one short.</summary>

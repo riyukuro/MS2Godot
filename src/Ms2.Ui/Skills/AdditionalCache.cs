@@ -15,7 +15,7 @@ namespace Ms2.Ui.Skills;
 public sealed class AdditionalCache
 {
     /// <summary>The format and parse version: bump it with any change to what the build writes or how the XML is read.</summary>
-    public const int Version = 31;     // 2: the levels' EventBuffType; 3: PvpOnOff; 4: ForceApplyTarget, Hide; 5: SpecialEffect; 6: InvokeEffect; 7: SpecialAbility; 8: DisableRevivalHere; 9: Invincible, SuperArmor, SuperArmorApplyFieldType; 10: the GMS2 additionaleffect/ files; 11: the GMS2 koradditionaldescription files; 12: the GMS2 special abilities; 13: MaxBuffCount, Stun, StunAnimation; 14: the motion effects, InvokeEvent, OverlapKeep; 15: DotSoundMaterial; 16: IconBalloonOnOff; 17: Category; 18: the Shield; 19: AttackPossibleSkillIds; 20: the Recovery rows; 21: AlphaBlending; 22: Scale; 23: AllowBattleRidingState; 24: ConfusionMove; 25: NoFly; 26: SkillUseDisable, SkillUseDisableIds; 27: ItemSlotDisable; 28: FixedZRotation; 29: ImmediateActiveRequireSkill, UsedSkillIds; 30: VisibleItemOption; 31: InfinitySp, ConsumeSpRate, ConsumeSpChangeHpRate, the GMS2 sp cost option type
+    public const int Version = 32;     // 2: the levels' EventBuffType; 3: PvpOnOff; 4: ForceApplyTarget, Hide; 5: SpecialEffect; 6: InvokeEffect; 7: SpecialAbility; 8: DisableRevivalHere; 9: Invincible, SuperArmor, SuperArmorApplyFieldType; 10: the GMS2 additionaleffect/ files; 11: the GMS2 koradditionaldescription files; 12: the GMS2 special abilities; 13: MaxBuffCount, Stun, StunAnimation; 14: the motion effects, InvokeEvent, OverlapKeep; 15: DotSoundMaterial; 16: IconBalloonOnOff; 17: Category; 18: the Shield; 19: AttackPossibleSkillIds; 20: the Recovery rows; 21: AlphaBlending; 22: Scale; 23: AllowBattleRidingState; 24: ConfusionMove; 25: NoFly; 26: SkillUseDisable, SkillUseDisableIds; 27: ItemSlotDisable; 28: FixedZRotation; 29: ImmediateActiveRequireSkill, UsedSkillIds; 30: VisibleItemOption; 31: InfinitySp, ConsumeSpRate, ConsumeSpChangeHpRate, the GMS2 sp cost option type; 32: the Recovery show-text, rate and no-critical fields, IntervalTick, DotCondition
     const uint Magic = 0x4441324D;     // "M2AD"
     const uint EndMagic = 0x444E4541;  // "AEND"
 
@@ -172,6 +172,8 @@ public sealed class AdditionalCache
             w.Write(l.ShieldHpValue); w.Write(l.ShieldHpByTargetMaxHp); w.Write(l.ShieldUiType); w.Write(l.ShieldUiTypeValue);
             w.Write(l.RecoveryHpValue); w.Write(l.RecoveryHpRate); w.Write(l.RecoverySpValue); w.Write(l.RecoverySpRate);
             w.Write(l.RecoveryEpValue); w.Write(l.RecoveryEpRate);
+            w.Write(l.RecoveryShowUiText); w.Write(l.RecoveryRate); w.Write(l.RecoveryDisableCriticalRecovery);
+            w.Write(l.IntervalTick); w.Write(l.DotCondition);
             w.Write(l.AttackPossibleSkillIds?.Length ?? -1);
             if (l.AttackPossibleSkillIds != null) foreach (var v in l.AttackPossibleSkillIds) w.Write(v);
             w.Write(l.OverlapKeep != null);
@@ -338,6 +340,8 @@ public sealed class AdditionalCache
                 ShieldHpValue = r.ReadInt64(), ShieldHpByTargetMaxHp = r.ReadSingle(), ShieldUiType = r.ReadInt32(), ShieldUiTypeValue = r.ReadUInt32(),
                 RecoveryHpValue = r.ReadInt64(), RecoveryHpRate = r.ReadSingle(), RecoverySpValue = r.ReadInt64(), RecoverySpRate = r.ReadSingle(),
                 RecoveryEpValue = r.ReadInt64(), RecoveryEpRate = r.ReadSingle(),
+                RecoveryShowUiText = r.ReadBoolean(), RecoveryRate = r.ReadSingle(), RecoveryDisableCriticalRecovery = r.ReadBoolean(),
+                IntervalTick = r.ReadUInt32(), DotCondition = r.ReadInt32(),
             };
             int skills = r.ReadInt32();
             if (skills >= 0)

@@ -94,6 +94,8 @@ public class AdditionalCacheTests
                     Assert.That(lb.DotSoundMaterial, Is.EqualTo(la.DotSoundMaterial), $"effect {id} level {lv} dot sound material");
                     Assert.That((lb.RecoveryHpValue, lb.RecoveryHpRate, lb.RecoverySpValue, lb.RecoverySpRate, lb.RecoveryEpValue, lb.RecoveryEpRate),
                         Is.EqualTo((la.RecoveryHpValue, la.RecoveryHpRate, la.RecoverySpValue, la.RecoverySpRate, la.RecoveryEpValue, la.RecoveryEpRate)), $"effect {id} level {lv} recovery");
+                    Assert.That((lb.RecoveryShowUiText, lb.RecoveryRate, lb.RecoveryDisableCriticalRecovery, lb.IntervalTick, lb.DotCondition, lb.IsRecovery),
+                        Is.EqualTo((la.RecoveryShowUiText, la.RecoveryRate, la.RecoveryDisableCriticalRecovery, la.IntervalTick, la.DotCondition, la.IsRecovery)), $"effect {id} level {lv} recovery flags");
                     Assert.That((lb.ShieldHpValue, lb.ShieldHpByTargetMaxHp, lb.ShieldUiType, lb.ShieldUiTypeValue),
                         Is.EqualTo((la.ShieldHpValue, la.ShieldHpByTargetMaxHp, la.ShieldUiType, la.ShieldUiTypeValue)), $"effect {id} level {lv} shield");
                     Assert.That(lb.AttackPossibleSkillIds, Is.EqualTo(la.AttackPossibleSkillIds), $"effect {id} level {lv} attack possible skills");

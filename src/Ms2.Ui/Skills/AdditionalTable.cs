@@ -179,11 +179,23 @@ public sealed class AdditionalLevelData
     public int ShieldUiType;
     public uint ShieldUiTypeValue;
 
-    /// <summary>&lt;Recovery hpValue hpRate spValue spRate epValue epRate&gt; (m_recovery, additionalactionadditional.cpp:1257-1268): what
-    /// the effect heals; a potion's skill refuses at a full pool (CSkillSystem skillslot.cpp:3061-3081).
-    /// STILL-OPEN: showUIText, RecoveryRate and disableCriticalRecovery are not read (the server heals).</summary>
+    /// <summary>&lt;Recovery showUIText RecoveryRate hpValue hpRate spValue spRate epValue epRate disableCriticalRecovery&gt; (m_recovery,
+    /// additionalactionadditional.cpp:1257-1268): what the effect heals; a potion's skill refuses at a full pool (CSkillSystem
+    /// skillslot.cpp:3061-3081). The server heals; the client keeps the whole row, the show-text flag (true until the row says
+    /// otherwise, RecoveryProperty constructor additionalactionadditional.h:435), the rate that applies to every pool, and the
+    /// no-critical flag.</summary>
     public long RecoveryHpValue, RecoverySpValue, RecoveryEpValue;
     public float RecoveryHpRate, RecoverySpRate, RecoveryEpRate;
+    public bool RecoveryShowUiText = true;
+    public float RecoveryRate;
+    public bool RecoveryDisableCriticalRecovery;
+    /// <summary>&lt;Basic intervalTick dotCondition&gt; (:1056, :1061): the two fields IsRecovery gates on.</summary>
+    public uint IntervalTick;
+    public int DotCondition;
+    /// <summary>AdditionalLevelData::IsRecovery (@0x140174f20): a damage-over-time effect (dotCondition) needs an interval, then any
+    /// positive recovery number counts.</summary>
+    public bool IsRecovery => !(DotCondition != 0 && IntervalTick < 1)
+        && (RecoveryRate > 0 || RecoveryHpRate > 0 || RecoveryHpValue > 0 || RecoverySpRate > 0 || RecoverySpValue > 0 || RecoveryEpRate > 0 || RecoveryEpValue > 0);
     /// <summary>The pool tests of skillslot.cpp:3061-3076: a value or a rate set.</summary>
     public bool RecoversHp => RecoveryHpValue != 0 || RecoveryHpRate != 0f;
     public bool RecoversSp => RecoverySpValue != 0 || RecoverySpRate != 0f;
@@ -218,6 +230,8 @@ public sealed class AdditionalLevelData
         {
             lv.DurationTick = Xml.UInt(basic, "durationTick");
             lv.KeepCondition = Xml.Int(basic, "keepCondition");
+            lv.IntervalTick = Xml.UInt(basic, "intervalTick");
+            lv.DotCondition = Xml.Int(basic, "dotCondition");
             lv.CoolDownTime = Xml.Float(basic, "coolDownTime");
             lv.CostumeSetId = Xml.UInt(basic, "costumeSetID");
             if (basic.Attribute("maxBuffCount") != null) lv.MaxBuffCount = Xml.UInt(basic, "maxBuffCount");
@@ -294,6 +308,8 @@ public sealed class AdditionalLevelData
             lv.RecoveryHpValue = Xml.Long(rec, "hpValue"); lv.RecoveryHpRate = Xml.Float(rec, "hpRate");
             lv.RecoverySpValue = Xml.Long(rec, "spValue"); lv.RecoverySpRate = Xml.Float(rec, "spRate");
             lv.RecoveryEpValue = Xml.Long(rec, "epValue"); lv.RecoveryEpRate = Xml.Float(rec, "epRate");
+            lv.RecoveryShowUiText = Xml.GetBool(rec, "showUIText", true); lv.RecoveryRate = Xml.Float(rec, "RecoveryRate");
+            lv.RecoveryDisableCriticalRecovery = Xml.GetBool(rec, "disableCriticalRecovery", false);
         }
         if (e.Element("Shield") is { } shield)
         {
@@ -559,8 +575,9 @@ public sealed class AdditionalTable
     /// in the KMS data is type 56 in its GMS2 file (25 of 25 pairs, the same skill ids, values and rates) and no other KMS type is
     /// 56 there, so FromGms2 writes 56 as 1003. The other GMS2 types are kept: 1 holds both 1001 (rate rows) and 1002 (value rows)
     /// in the pairing and 3 is an effect option (KMS 3 and 4), so they have no single KMS type.
-    /// STILL-OPEN: the GMS2 cooldown options (KMS 1001/1002, GMS2 1) are not read on the GMS2 data; the GMS2 server does not apply
-    /// type 1, so a client-side cooldown cut there would need a live check first.
+    /// STILL-OPEN (decided to leave): the GMS2 cooldown options (KMS 1001/1002, GMS2 1) are not read on the GMS2 data. One GMS2 type
+    /// holds both KMS types, the GMS2 exe that reads them is not decompiled, and the GMS2 server does not apply type 1: a client
+    /// cooldown cut would let a cast out before the server's own cooldown, which that server would refuse.
     /// </summary>
     internal const string Gms2SpCostOptionType = "56";
 
