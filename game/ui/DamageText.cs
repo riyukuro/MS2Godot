@@ -339,14 +339,25 @@ public sealed partial class DamageText : CanvasLayer
         }
     }
 
-    /// <summary>One number kept floating (Warm releases its own), for the checks.</summary>
-    public void FloatForCheck()
+    /// <summary>One number kept floating (Warm releases its own), for the checks: on a monster, or on the player when
+    /// <paramref name="pc"/>; <paramref name="gradeName"/> replaces the grade's own name (RecoverCritical). False when it is not built.</summary>
+    public bool FloatForCheck(int grade = 0, bool pc = false, string gradeName = null)
     {
-        if (movie == null) return;
-        int len = DamageTextNames.ValueChars(12345, 0, text);
-        string kind = DamageTextNames.ValueKind(0);
-        var look = looks.Get(kind, DamageTextNames.TargetKindName(DamageTextNames.TargetKind(false), true), DamageTextNames.GradeName(0), null, true);
-        Build(look, text.AsSpan(0, len), DamageLook.IsNumber(kind), "", null, 1, -1);
+        if (movie == null) return false;
+        int len = DamageTextNames.ValueChars(12345, grade, text);
+        string kind = DamageTextNames.ValueKind(grade);
+        var look = looks.Get(kind, DamageTextNames.TargetKindName(DamageTextNames.TargetKind(pc), true), gradeName ?? DamageTextNames.GradeName(grade), null, true);
+        return Build(look, text.AsSpan(0, len), DamageLook.IsNumber(kind), "", null, 1, -1) != null;
+    }
+
+    /// <summary>Floating number <paramref name="index"/> shown at <paramref name="at"/> on <paramref name="frame"/> of its ani, for the shots.</summary>
+    public void PoseForCheck(int index, int frame, Vector2 at)
+    {
+        var c = clips[index];
+        c.Frame = Math.Min(frame, c.Ani.FrameCount - 1);
+        c.Ani.GotoFrame((int)c.Frame);
+        c.Wrap.Position = at;
+        c.Wrap.Visible = true;
     }
 
     /// <summary>

@@ -172,6 +172,9 @@ public partial class MovieClipNode : Node2D
         public MaskGroup MaskedBy;         // the mask group whose clip depth covers this child
         public bool Static9;              // drawn by a Scale9Node: ignores later matrix moves
         public List<(int Frame, Transform2D? M, Color? C, bool? Visible)> Moves = new();
+        public int Blend;                              // the placement's blend mode (0 and 1 normal)
+        public List<(int Frame, int Mode)> BlendMoves; // the moves that set a blend mode, in frame order; null without one
+        public int ShownBlend = -1, ShownKids = -1;    // the blend mode last put on the node and its child count then
     }
 
     public UiMovie Movie;
@@ -206,24 +209,37 @@ public partial class MovieClipNode : Node2D
         if (timeline?["labels"] is JsonArray ls) foreach (var l in ls) Labels.TryAdd((string)l["name"], (int)l["frame"]);
     }
 
-    /// <summary>SWF blend modes on a placed child: add / screen / lighten draw additively, multiply and subtract as Godot's; the rest normally.</summary>
-    static void ApplyBlend(Node node, int mode)
+    static CanvasItemMaterial addMat, mulMat, subMat;
+
+    /// <summary>SWF blend modes on a placed child: add / screen / lighten draw additively, multiply and subtract as Godot's; the rest normally (null).</summary>
+    static CanvasItemMaterial BlendMaterial(int mode) => mode switch
     {
-        CanvasItemMaterial.BlendModeEnum? b = mode switch
-        {
-            3 => CanvasItemMaterial.BlendModeEnum.Mul,
-            4 or 5 or 8 => CanvasItemMaterial.BlendModeEnum.Add,
-            9 => CanvasItemMaterial.BlendModeEnum.Sub,
-            _ => null,
-        };
-        if (b == null) return;
-        var mat = new CanvasItemMaterial { BlendMode = b.Value };
-        void Set(Node n)
-        {
-            if (n is CanvasItem ci && ci.Material == null) ci.Material = mat;
-            foreach (var ch in n.GetChildren()) Set(ch);
-        }
-        Set(node);
+        3 => mulMat ??= new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Mul },
+        4 or 5 or 8 => addMat ??= new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add },
+        9 => subMat ??= new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Sub },
+        _ => null,
+    };
+
+    /// <summary>
+    /// A child's blend mode covers what it holds, the content code adds later included (a damage number filled into its
+    /// slot): the node takes the mode's shared material unless it has one of its own, and every item below without its own
+    /// takes its parent's.
+    /// </summary>
+    static void ApplyBlend(Node2D node, int mode)
+    {
+        var own = node.Material;
+        if (own == null || own == addMat || own == mulMat || own == subMat) node.Material = BlendMaterial(mode);
+        InheritMaterial(node);
+    }
+
+    static void InheritMaterial(Node n)
+    {
+        for (int i = 0, k = n.GetChildCount(); i < k; i++)
+            if (n.GetChild(i) is CanvasItem ci)
+            {
+                if (ci.Material == null) ci.UseParentMaterial = true;
+                InheritMaterial(ci);
+            }
     }
 
     public bool IsA(string cls) => ClassName == cls || Bases.Contains(cls);
@@ -268,7 +284,12 @@ public partial class MovieClipNode : Node2D
                     {
                         Transform2D? t = (bool)mo["hasMatrix"] && !nine9 && nine == null ? UiBuilder.ToTransform(mo["matrix"]) : null;
                         child.Moves.Add(((int)mo["frame"], t, mo["color"] != null ? ToColor(mo["color"]) : null, mo["visible"] == null ? null : (bool)mo["visible"]));
+                        if (mo["blend"] is JsonNode bm) (child.BlendMoves ??= new()).Add(((int)mo["frame"], (int)bm));
                     }
+                if (c["blend"] != null) child.Blend = (int)c["blend"];
+                // content put into a blended child later (a pooled number back in its slot, which keeps the child count)
+                // takes the mode on the next frame
+                if (child.Blend > 1 || child.BlendMoves != null) { var held = child; child.Node.ChildEnteredTree += _ => held.ShownKids = -1; }
                 Children.Add(child);
                 int depth = (int)c["depth"];
                 if (group != null && depth > groupEnd) group = null;
@@ -292,7 +313,6 @@ public partial class MovieClipNode : Node2D
                     if (c["filters"] != null) foreach (var sub in mc.AllClips()) foreach (var ch2 in sub.Children) if (ch2.Node is TextNode t2) t2.ApplyFilters(c["filters"], (float)(sy * csy));
                 }
                 else if (node is TextNode tn && c["filters"] != null) tn.ApplyFilters(c["filters"], (float)(sy * csy));
-                if (c["blend"] != null) ApplyBlend(node, (int)c["blend"]);
             }
         GotoFrame(0);
     }
@@ -347,6 +367,15 @@ public partial class MovieClipNode : Node2D
             }
             c.Node.Transform = c.Override ?? m;
             c.Node.Modulate = col;
+            if (c.Blend > 1 || c.BlendMoves != null)
+            {
+                // a move's blend mode holds until a later move sets another (DisplayList::MoveDisplayObject @0x1425fa410 sets
+                // it only when the tag has one; a goto merges it from the latest tag, SourceTags::Union)
+                int b = c.Blend;
+                if (c.BlendMoves != null) foreach (var (fr, mode) in c.BlendMoves) { if (fr > f) break; b = mode; }
+                int kids = c.Node.GetChildCount();
+                if (b != c.ShownBlend || kids != c.ShownKids) { ApplyBlend(c.Node, b); c.ShownBlend = b; c.ShownKids = kids; }
+            }
             if (!vis || c.Hidden) c.Node.Visible = false;
         }
         foreach (var g in maskGroups) g.Update();
