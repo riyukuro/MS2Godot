@@ -121,6 +121,7 @@ public sealed partial class NpcLayer
         public Ms2.Ui.FaceEmotion Face;           // PCBase's face emotion (m_spD10, m_sp638) on the body, null on a placeholder
         public List<ShaderMaterial> BoostMaterials;                // the body's character-shader materials, gathered on the first boost
         public int[] AnchorBones;                 // the skeleton's bone per <nodeCollisions> row (-1: none), found on the first hit
+        public Ms2.Ui.Skills.HitBox[] PartBoxes;  // the <nodeCollisions> rows' posed boxes for the area pick (CNpc m_arrE68)
         byte state;
         /// <summary>
         /// GetCurStateId(): the sync blocks' state (ApplySyncBlock), 0x10 on a cast, 0xc dead. A change to another state leaves
@@ -640,7 +641,7 @@ public sealed partial class NpcLayer
         if (old != null) { i.Root.RemoveChild(old); old.QueueFree(); }
         i.Model = model;
         i.Placeholder = false;
-        i.AnchorBones = null; i.BoostMaterials = null;
+        i.AnchorBones = null; i.PartBoxes = null; i.BoostMaterials = null;
         i.Sequence = -1; i.Playing = "";
         BuildBody(i, model, row);
         ReleaseStaged();
@@ -1236,9 +1237,12 @@ public sealed partial class NpcLayer
     /// Hidden is FilterTarget's untargetable test (basecollision.cpp:797-805): the npc's buff list hides it
     /// (AdditionalCliList::IsHidden, additionalcli_2.cpp:536, <see cref="BuffHidden"/>) or it has the hide reason 6 or 7.
     /// Dead is PCBase::IsDead (CNpc::vfunc_125 sets it at the death), which the auto target keeps apart.
-    /// Parts is whether the npc has node collision boxes (m_arrE68, one per &lt;nodeCollisions&gt; row).
-    /// STILL-OPEN: the node collision boxes' places (m_arrE68 / m_arrE88), the ground point (PCBase::FUN_141678710, zero here
-    /// so a magic takes the position) and the corpse's dead state 0xc (Dead stands for it).
+    /// Parts is whether the npc has node collision boxes (m_arrE68, one per &lt;nodeCollisions&gt; row); on a model with a
+    /// skeleton they are posed at their nodes (CNpc::vfunc_50 @0x141095bd0, <see cref="Ms2.Ui.Skills.SkillHit.NodeBox"/>) and
+    /// the pick tests them instead of the body box (<see cref="Ms2.Ui.Skills.HitCandidate.PartsPosed"/>).
+    /// STILL-OPEN: on a placeholder or a model without a skeleton the parts cannot be posed and the body box stands for them;
+    /// the server boxes (m_arrE88, a magic's all-anchors pick), the ground point (PCBase::FUN_141678710, zero here so a magic
+    /// takes the position) and the corpse's dead state 0xc (Dead stands for it).
     /// </summary>
     public void HitCandidates(List<Ms2.Ui.Skills.HitCandidate> into)
     {
@@ -1248,8 +1252,10 @@ public sealed partial class NpcLayer
             if (row == null || row.CollisionShape != "box" || i.Root == null) continue;
             var g = i.Root.GlobalPosition;
             var p = new System.Numerics.Vector3(g.X, -g.Z, g.Y);
+            int parts = PoseParts(i, row.NodeCollisions);
             into.Add(new Ms2.Ui.Skills.HitCandidate
             {
+                PartsPosed = parts >= 0, PartBoxes = parts > 0 ? i.PartBoxes.AsMemory(0, parts) : default,
                 Id = id, Position = p,
                 Body = Ms2.Ui.Skills.SkillHit.NpcBody(row.CollisionWidth, row.CollisionDepth, row.CollisionHeight, p, i.TargetYaw),
                 Kind = Ms2.Ui.Skills.HitKind.Npc, Team = row.Friendly, Hp = i.Dead ? 0 : i.HpCur, HpMax = i.HpMax, NpcClass = row.Class,
@@ -1377,26 +1383,68 @@ public sealed partial class NpcLayer
         into.Clear();
         var rows = row.NodeCollisions;
         if (rows.Length == 0) return true;
-        if (i.Placeholder || i.Visual == null || !GodotObject.IsInstanceValid(i.Visual)) return false;
+        var sk = NodeSkeleton(i, rows);
+        if (sk == null) return false;
+        var skWorld = sk.GlobalTransform;
+        for (int k = 0; k < rows.Length; k++)
+        {
+            if (!NodeWorld(i, sk, skWorld, k, out var w)) continue;
+            var q = w.Basis.Orthonormalized().GetRotationQuaternion();
+            into.Add(Ms2.Ui.Hud.DamageHitEffects.NodeBoxCenter(rows[k].Volume, rows[k].Offset,
+                new System.Numerics.Quaternion(q.X, q.Y, q.Z, q.W), new System.Numerics.Vector3(w.Origin.X, w.Origin.Y, w.Origin.Z)));
+        }
+        return into.Count != 0;
+    }
+
+    /// <summary>The npc's skeleton the &lt;nodeCollisions&gt; rows' nodes are looked up on (their bones found once), settled to
+    /// the clock; null with no rows, on a placeholder or a model without a skeleton in the tree.</summary>
+    Skeleton3D NodeSkeleton(Inst i, Ms2.Formats.World.NpcNodeCollision[] rows)
+    {
+        if (rows.Length == 0 || i.Placeholder || i.Visual == null || !GodotObject.IsInstanceValid(i.Visual)) return null;
         var sk = i.Visual.GetNodeOrNull<Skeleton3D>(HoldSkeletonPath);
-        if (sk == null || !sk.IsInsideTree()) return false;
+        if (sk == null || !sk.IsInsideTree()) return null;
         Settle(i);
         if (i.AnchorBones == null)
         {
             i.AnchorBones = new int[rows.Length];
             for (int k = 0; k < rows.Length; k++) i.AnchorBones[k] = ModelBuilder.FindBone(sk, rows[k].TargetNode);
         }
+        return sk;
+    }
+
+    /// <summary>Row <paramref name="k"/>'s node's world transform in client space (GetWorldTranslate / GetWorldRotate,
+    /// vfunc_50 :2169); false when the skeleton lacks the node.</summary>
+    static bool NodeWorld(Inst i, Skeleton3D sk, Transform3D skWorld, int k, out Transform3D w)
+    {
+        int b = i.AnchorBones[k];
+        w = b < 0 ? default : RemoteLayer.ToClient * (skWorld * sk.GetBoneGlobalPose(b));
+        return b >= 0;
+    }
+
+    /// <summary>
+    /// CNpc::vfunc_50 @0x141095bd0 (unit_14108e1e0_npcactorandvibrate.cpp:2163-2172) for the area pick: each
+    /// &lt;nodeCollisions&gt; row's box posed at its node (<see cref="Ms2.Ui.Skills.SkillHit.NodeBox"/>, the node's rotation
+    /// orthonormalized) into <see cref="Inst.PartBoxes"/>. The count posed, the rows whose node the model lacks left out; -1
+    /// when they cannot be posed (<see cref="NodeSkeleton"/>), so the body box stands for them.
+    /// </summary>
+    int PoseParts(Inst i, Ms2.Formats.World.NpcNodeCollision[] rows)
+    {
+        var sk = NodeSkeleton(i, rows);
+        if (sk == null) return -1;
+        if (i.PartBoxes == null || i.PartBoxes.Length != rows.Length) i.PartBoxes = new Ms2.Ui.Skills.HitBox[rows.Length];
         var skWorld = sk.GlobalTransform;
+        int n = 0;
         for (int k = 0; k < rows.Length; k++)
         {
-            int b = i.AnchorBones[k];
-            if (b < 0) continue;
-            var w = RemoteLayer.ToClient * (skWorld * sk.GetBoneGlobalPose(b));
-            var q = w.Basis.Orthonormalized().GetRotationQuaternion();
-            into.Add(Ms2.Ui.Hud.DamageHitEffects.NodeBoxCenter(rows[k].Volume, rows[k].Offset,
-                new System.Numerics.Quaternion(q.X, q.Y, q.Z, q.W), new System.Numerics.Vector3(w.Origin.X, w.Origin.Y, w.Origin.Z)));
+            if (!NodeWorld(i, sk, skWorld, k, out var w)) continue;
+            var m = w.Basis.Orthonormalized();
+            i.PartBoxes[n++] = Ms2.Ui.Skills.SkillHit.NodeBox(rows[k].Volume, rows[k].Offset,
+                new System.Numerics.Vector3(w.Origin.X, w.Origin.Y, w.Origin.Z),
+                new System.Numerics.Vector3(m.Column0.X, m.Column0.Y, m.Column0.Z),
+                new System.Numerics.Vector3(m.Column1.X, m.Column1.Y, m.Column1.Z),
+                new System.Numerics.Vector3(m.Column2.X, m.Column2.Y, m.Column2.Z));
         }
-        return into.Count != 0;
+        return n;
     }
 
     /// <summary>Plays a named kfm sequence on an npc at 1, without the cast's rules (<see cref="PlayCastSequence"/>).

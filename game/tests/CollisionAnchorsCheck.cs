@@ -17,7 +17,9 @@ namespace Ms2Godot.Tests;
 ///   in skeleton space), and the centers move with the npc's root;
 /// - a tagged npc with rows but no skeleton in the tree, with none of the rows' bones, or a placeholder: false (the client
 ///   still has its boxes, so the packet goes on);
-/// - a tagged npc without rows, a placeholder too: tagged with no anchors (true, empty), which ends a mode 5 packet.
+/// - a tagged npc without rows, a placeholder too: tagged with no anchors (true, empty), which ends a mode 5 packet;
+/// - the area pick's part boxes (<see cref="NpcLayer.HitCandidates"/>, CNpc::vfunc_50) are centred on those anchors; a
+///   placeholder or a model without a skeleton has none posed, a model without any row's bone is posed with none.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class CollisionAnchorsCheck : Node3D
@@ -40,6 +42,8 @@ public partial class CollisionAnchorsCheck : Node3D
             return npcs.HoldInfo(obj, out _, out _, out var v) ? v : null;
         }
         static System.Numerics.Vector3 Client(Godot.Vector3 v) => new(v.X, -v.Z, v.Y);
+        var cands = new List<Ms2.Ui.Skills.HitCandidate>();
+        Ms2.Ui.Skills.HitCandidate Candidate(int id) { cands.Clear(); npcs.HitCandidates(cands); return cands.FirstOrDefault(c => c.Id == id); }
 
         var plain = table.Rows.First(r => !r.CollisionPosition && r.NodeCollisions.Length == 0);
         Spawn(plain.Id);
@@ -57,6 +61,7 @@ public partial class CollisionAnchorsCheck : Node3D
             phRows.Kfm = null;
             Check(Spawn(phRows.Id) == null, $"npc {phRows.Id} without a kfm is not a placeholder");
             Check(!npcs.CollisionAnchors(obj, anchors), $"placeholder tagged npc {phRows.Id} with rows reads as tagged");
+            Check(!Candidate(obj).PartsPosed, $"placeholder npc {phRows.Id} has posed parts");
         }
         if (phBare != null)
         {
@@ -75,6 +80,7 @@ public partial class CollisionAnchorsCheck : Node3D
             if (sk == null)
             {
                 Check(!npcs.CollisionAnchors(obj, anchors), $"tagged npc {row.Id} with rows but no skeleton reads as tagged");
+                Check(!Candidate(obj).PartsPosed, $"npc {row.Id} without a skeleton has posed parts");
                 continue;
             }
             tagged = row.Id;
@@ -98,6 +104,11 @@ public partial class CollisionAnchorsCheck : Node3D
                 Check(System.Numerics.Vector3.Distance(anchors[k], want) < 0.05f, $"npc {row.Id} anchor {k}: {anchors[k]}, not {want}");
             }
             Check(turns, $"npc {row.Id}: no anchor's offset is turned, so the rotation is not checked");
+            // the pick's part boxes (CNpc::vfunc_50) sit where the anchors are
+            var parts = Candidate(obj);
+            Check(parts.PartsPosed && parts.PartBoxes.Length == anchors.Count
+                && Enumerable.Range(0, anchors.Count).All(k => System.Numerics.Vector3.Distance(parts.PartBoxes.Span[k].Center, anchors[k]) < 0.05f),
+                $"npc {row.Id}: {parts.PartBoxes.Length} part boxes (posed {parts.PartsPosed}) not at its {anchors.Count} anchors");
             var before = anchors.ToList();
             root.Position += new Godot.Vector3(100, 0, 0);
             npcs.CollisionAnchors(obj, anchors);
@@ -113,6 +124,7 @@ public partial class CollisionAnchorsCheck : Node3D
             row.NodeCollisions = kept.Select(c => c with { TargetNode = "No Such Bone" }).ToArray();
             Check(Spawn(row.Id)?.GetNodeOrNull<Skeleton3D>(SkeletonPath) != null, $"npc {row.Id} respawned without a skeleton");
             Check(!npcs.CollisionAnchors(obj, anchors), $"tagged npc {row.Id} with none of its rows' bones reads as tagged");
+            Check(Candidate(obj) is { PartsPosed: true, PartBoxes.Length: 0 }, $"npc {row.Id} with none of its rows' bones: posed, no part box");
             row.NodeCollisions = kept;
             break;
         }

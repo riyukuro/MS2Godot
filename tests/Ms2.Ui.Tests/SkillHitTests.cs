@@ -291,4 +291,51 @@ public class SkillHitTests
         var hit = Detect(a, 0, Pc(20, 640, 0), Pc(21, 660, 0), Pc(22, 0, 0));
         Assert.That(hit, Is.EquivalentTo(new[] { 20, 22 }), "the near body by the segment test, the centred body by the zero axis; 660 is out");
     }
+
+    [Test]
+    public void ANodeBoxTakesItsRowOffsetAfterTheFlippedCentreAndTurnsWithItsNode()
+    {
+        // CNpc::BuildCollision (npcactorandvibrate.cpp:1659-1671): size (vx, vy/2, vz), add (0, vy/2, 0), m_ptDir the offset;
+        // CBoxCollision::vfunc_2 (boxcollision.cpp:30-49): centre (0, 0, vz/2) with y negated, plus m_ptDir, turned, plus the node
+        var b = SkillHit.NodeBox(new Vector3(100, 60, 200), new Vector3(0, -75, -150), new Vector3(10, 20, 30),
+            Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ);
+        Assert.That((b.Center, b.Extents, b.MinZ, b.MaxZ), Is.EqualTo((new Vector3(10, -55, -20), new Vector3(50, 30, 100), -120f, 80f)));
+        var turned = SkillHit.NodeBox(new Vector3(100, 60, 200), new Vector3(0, -75, -150), new Vector3(10, 20, 30),
+            Vector3.UnitY, -Vector3.UnitX, Vector3.UnitZ);
+        Assert.That(turned.Center, Is.EqualTo(new Vector3(85, 20, -20)), "the offset turns with the node");
+    }
+
+    static HitCandidate NodeNpc(int id, float x, float y, params Vector3[] parts) => new()
+    {
+        Id = id, Position = new Vector3(x, y, 0), Body = SkillHit.NpcBody(50, 50, 100, new Vector3(x, y, 0), 0), Kind = HitKind.Npc,
+        Parts = parts != null, PartsPosed = parts != null,
+        PartBoxes = parts?.Select(p => SkillHit.NodeBox(new Vector3(20, 20, 100), Vector3.Zero, p, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ)).ToArray(),
+    };
+
+    [Test]
+    public void AnNpcWithPosedPartsIsHitByThemAndNotByItsBody()
+    {
+        // CBaseCollision::Detect (basecollision.cpp:259-276): vfunc_27's boxes when there are any, a miss when none is hit;
+        // the body box (vfunc_26) only without them
+        var far = new Vector3(1000, 1000, 0);
+        var hit = Detect(Attack(Box), 0,
+            NodeNpc(1, 0, -100, far),                       // body in the area, its part out
+            NodeNpc(2, 1000, 1000, new Vector3(0, -100, 0)), // body out, its part in
+            NodeNpc(3, 0, -100, new Vector3[0]),            // posed, but no node found: nothing to hit
+            NodeNpc(4, 0, -100, far) with { PartsPosed = false }); // not posed (a placeholder): the body stands in
+        Assert.That(hit, Is.EquivalentTo(new[] { 2, 4 }));
+    }
+
+    [Test]
+    public void ThePartHitGivesTheSortMetric()
+    {
+        // kHit's metric is the box TestShape hit (basecollision.cpp:268-271): sort mode 3 orders by the part's front distance
+        var a = Attack("<attack direction='3' targetCount='5'><range rangeType='box' distance='300' height='100' width='100'/></attack>");
+        var near = NodeNpc(5, 0, -50, new Vector3(0, -200, 0));
+        var deep = NodeNpc(6, 0, -200, new Vector3(0, -60, 0));
+        Assert.That(Detect(a, 0, near, deep), Is.EqualTo(new[] { 6, 5 }));
+        Assert.That(Detect(a, 0, near with { PartsPosed = false }, deep with { PartsPosed = false }), Is.EqualTo(new[] { 5, 6 }),
+            "by their bodies without the parts");
+    }
 }
+

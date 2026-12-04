@@ -41,12 +41,18 @@ public struct HitBox
 
     /// <summary>CBoxCollision::vfunc_2 @0x140ada910 at scale 1: the same box posed by a rotation given as its columns
     /// <paramref name="ax"/>, <paramref name="ay"/> and <paramref name="az"/> (the arrow fill's matAim).</summary>
-    public static HitBox PoseAxes(Vector3 size, Vector3 add, Vector3 pos, Vector3 ax, Vector3 ay, Vector3 az)
+    public static HitBox PoseAxes(Vector3 size, Vector3 add, Vector3 pos, Vector3 ax, Vector3 ay, Vector3 az) =>
+        PoseAxes(size, add, Vector3.Zero, pos, ax, ay, az);
+
+    /// <summary>CBoxCollision::vfunc_2 @0x140ada910 (boxcollision.cpp:30-49) at scale 1 with the box's m_ptDir
+    /// <paramref name="offset"/>: it joins the bounds centre (y negated) before the rotation.</summary>
+    public static HitBox PoseAxes(Vector3 size, Vector3 add, Vector3 offset, Vector3 pos, Vector3 ax, Vector3 ay, Vector3 az)
     {
         var min = new Vector3(-size.X / 2f, -add.Y, -add.Z);
         var max = new Vector3(size.X / 2f, size.Y, size.Z);
         var local = (min + max) * 0.5f;
         local.Y = -local.Y;
+        local += offset;
         var b = new HitBox
         {
             Extents = (max - min) * 0.5f,
@@ -478,6 +484,12 @@ public struct HitCandidate
     /// <summary>vfunc_27's collision parts are there: an npc with &lt;nodeCollisions&gt; rows (CNpc::BuildCollision's m_arrE68);
     /// a magic's target point is then its nearest part (CMagic::FUN_141467100), else its position plus extent.</summary>
     public bool Parts;
+    /// <summary>The parts were posed on the npc's model (CNpc::vfunc_50 @0x141095bd0): the area pick then tests
+    /// <see cref="PartBoxes"/> alone, not <see cref="Body"/> (CBaseCollision::Detect, basecollision.cpp:259-276).</summary>
+    public bool PartsPosed;
+    /// <summary>The posed parts (<see cref="SkillHit.NodeBox"/>), one per &lt;nodeCollisions&gt; row whose node the model has; a
+    /// row whose node it lacks keeps an unposed box in the client, which is left out here.</summary>
+    public ReadOnlyMemory<HitBox> PartBoxes;
     /// <summary>PCBase::FUN_141678710 (m_pos9ac): the ground point under the object (PCBase::vfunc_93's downward ray), zero
     /// with no ground or when not known.</summary>
     public Vector3 Ground;
@@ -596,8 +608,13 @@ public static class SkillHit
     /// With a <paramref name="range"/> (the attack, CDetectContext m_pRange) its target filter and stat sort apply
     /// (<see cref="RangeFilter"/>, <see cref="StatSort"/>); <paramref name="owner"/> is the context's owner (m_pOwner), which
     /// the filter reads and which need not be among <paramref name="objects"/>.
-    /// STILL-OPEN: the rider of a Ridee caster, and the all-anchors and extra body boxes (vfunc_28 / vfunc_27) are not ported:
-    /// one body box per object.
+    /// An object whose parts are posed (vfunc_27, <see cref="HitCandidate.PartsPosed"/>) is hit when one of its
+    /// <see cref="HitCandidate.PartBoxes"/> is, the first one hit giving the metric (basecollision.cpp:259-276); else its body
+    /// box (vfunc_26). The caster is never a Ridee here (the Ridee objects are skipped first, :232), so the m_bRideToRider
+    /// branch puts the caster itself first.
+    /// STILL-OPEN: the all-anchors boxes (m_bUseAllAnchors, vfunc_28 / m_arrE88) are asked for only by a magic's pick
+    /// (magicdata.cpp:1774, :1900), which is not ported; a row's box whose node the model lacks is never posed in the client
+    /// (vfunc_50 :2169, its NxBox unset) and is left out here.
     /// </summary>
     public static void Detect(in SkillHitShape shape, Vector3 pos, Vector3 rotDegrees, int sortMode, bool includeCaster,
         bool ownerAfterTest, ReadOnlySpan<HitCandidate> objects, Func<int> rand, List<int> targets, SkillRange range = null,
@@ -630,7 +647,14 @@ public static class SkillHit
                 continue;
             }
             var metric = Vector3.Zero;
-            if (!shape.Test(pos, right, dir, o.Body, sortMode, ref metric)) continue;
+            if (o.PartsPosed)
+            {
+                bool hit = false;
+                foreach (ref readonly var part in o.PartBoxes.Span)
+                    if (hit = shape.Test(pos, right, dir, part, sortMode, ref metric)) break;
+                if (!hit) continue;
+            }
+            else if (!shape.Test(pos, right, dir, o.Body, sortMode, ref metric)) continue;
             if (ownerAfterTest && o.IsOwner)
             {
                 if (includeCaster) { first = o.Id; hasFirst = true; }
@@ -945,4 +969,13 @@ public static class SkillHit
     /// </summary>
     public static HitBox NpcBody(float width, float depth, float height, Vector3 pos, float rotZDegrees) =>
         HitBox.Pose(new Vector3(width, depth / 2f, height), new Vector3(0, depth / 2f, 0), pos, new Vector3(0, 0, rotZDegrees));
+
+    /// <summary>
+    /// A &lt;nodeCollisions&gt; row's box (CNpc::BuildCollision, unit_14108e1e0_npcactorandvibrate.cpp:1659-1671): size
+    /// (vx, vy / 2, vz), add (0, vy / 2, 0), m_ptDir the row's offset, posed at its node's world place and rotation given as
+    /// the columns <paramref name="ax"/>, <paramref name="ay"/>, <paramref name="az"/> (CNpc::vfunc_50 @0x141095bd0, :2161-2172,
+    /// CBoxCollision::vfunc_2 at scale 1).
+    /// </summary>
+    public static HitBox NodeBox(Vector3 volume, Vector3 offset, Vector3 nodePos, Vector3 ax, Vector3 ay, Vector3 az) =>
+        HitBox.PoseAxes(new Vector3(volume.X, volume.Y / 2f, volume.Z), new Vector3(0, volume.Y / 2f, 0), offset, nodePos, ax, ay, az);
 }
