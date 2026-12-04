@@ -197,9 +197,11 @@ public partial class HudScene
     /// </summary>
     void CastItemSkill(Ms2.Ui.Items.Item item)
     {
-        if (item?.Data is not { Type: 2 or 5 or 9 } data || item.Uid == 0) return;
-        if (hudModel?.Keys?.ShortcutsRestricted?.Invoke() == true) { hudModel.Keys.ShortcutsRestrictedNotice?.Invoke(); return; }
+        if (item == null) return;
         if (GetTree().GetFirstNodeInGroup(Player.Group) is not Player me) return;
+        // :1383, the guide's item limit (IsRestricted(8)) refuses with its notice after the player and before the item's type
+        if (hudModel?.Keys?.ShortcutsRestricted?.Invoke() == true) { hudModel.Keys.ShortcutsRestrictedNotice?.Invoke(); return; }
+        if (item.Data is not { Type: 2 or 5 or 9 } data || item.Uid == 0) return;
         var w = QuickSlotWorld();
         int skill = QuickSlotEdit.ItemSkillId(w, data);
         if (skill == 0) return;
