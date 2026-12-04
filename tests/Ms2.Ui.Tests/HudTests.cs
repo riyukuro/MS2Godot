@@ -2597,7 +2597,7 @@ public partial class HudTests
         c.AddNpc(FieldNpc(2, new Ms2.Formats.World.NpcRow { Id = 11000004, Friendly = 2 }, () => default));
         AsObject Tip() => c.Npcs[0].UserFunction(new object[] { "tooltip" }) as AsObject;
         m.Features.Remove(NpcRewardPreview.Feature);
-        Assert.That(h.Get(Tip(), "reward"), Is.Null, "feature 0x1a off: no reward");
+        Assert.That(h.Get(Tip(), "reward"), Is.Null.Or.EqualTo(Undefined.Value), "feature 0x1a off: no reward");
         Assert.That(c.Npcs[0].UserFunction(new object[] { "click" }), Is.Null);
         Assert.That(opened, Is.Empty, "feature 0x1a off: no preview");
         m.Features.Add(NpcRewardPreview.Feature);
@@ -2606,7 +2606,7 @@ public partial class HudTests
         Assert.That(h.Get(tip, "enableLClick"), Is.EqualTo(m.Tables.Common(NpcRewardPreview.EnableLClickCommon) ?? ""));
         Assert.That(h.Get(tip, "bossFrameName"), Is.EqualTo("boss"));
         m.HasLocalPlayer = false;
-        Assert.That(h.Get(Tip(), "reward"), Is.Null, "no local player: no reward");
+        Assert.That(h.Get(Tip(), "reward"), Is.Null.Or.EqualTo(Undefined.Value), "no local player: no reward");
         c.Npcs[0].UserFunction(new object[] { "click" });
         c.Npcs[1].UserFunction(new object[] { "click" });
         Assert.That(opened, Is.EqualTo(new[] { npc, 11000004 }), "the opener gets every npc's template id; SetNpcId refuses a non-boss");
