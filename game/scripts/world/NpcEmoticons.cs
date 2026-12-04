@@ -170,6 +170,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
         live = spawned == null;
         Build();
         if (spawned != null) foreach (var n in spawned) Add(n);
+        ReadPortraits();
     }
     public NpcEmoticons() { }
 
@@ -294,11 +295,28 @@ public sealed partial class NpcEmoticons : CanvasLayer
             };
             x.Balloon = b;
             byBalloon[b] = x;
+            if (b.Portrait.Length > 0 && talk?.ScriptTable?.Monologues(n.Row.Id) != null) portraits.Add(Ms2.Ui.ChatEmoticons.ChatEmoticonTable.ResourceImageEntry(Ms2.Ui.ChatEmoticons.ChatEmoticonTable.ImageUrlPath(b.Portrait)));
             x.Monologue = new NpcMonologue.Npc { ObjectId = a.ObjectId, NpcId = n.Row.Id, Balloon = b };
             byMonologue[x.Monologue] = x;
             a.Balloon = () => balloons.NpcBalloon(b);
         }
         npcs[n] = byActor[a] = x;
+    }
+
+    readonly List<string> portraits = new();
+    readonly UiAssets.ImageReadAhead portraitReads = new();
+
+    /// <summary>
+    /// The portraits of the npcs just added that have idle monologues, read on a worker (<see cref="UiAssets.PrefetchImages"/>):
+    /// a balloon's first open shows its npc's portrait (<see cref="ChatBalloonController.ImagePath"/>), and its file read was
+    /// the bulk of that frame (50-150 ms on a busy disk). The entry is the one the movie's image load asks for
+    /// (As3View.ResolveImage of the image path).
+    /// </summary>
+    void ReadPortraits()
+    {
+        if (portraits.Count == 0) return;
+        assets.PrefetchImages(portraits, portraitReads);
+        portraits.Clear();
     }
 
     void OnNameTag(FieldNpcs.Placed n, string text)
@@ -392,6 +410,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
             npcs.Remove(gone);
         }
         foreach (var n in now) Add(n);
+        ReadPortraits();
         SyncPcs();
     }
     readonly HashSet<FieldNpcs.Placed> syncNpcs = new();
@@ -616,6 +635,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
         foreach (var x in pcs.Values) x.Gems.CharEffect?.Remove();
         if (sizeSource != null) { sizeSource.SizeChanged -= Relayout; sizeSource = null; }
         if (Live == this) Live = null;
+        assets?.DropPrefetched(portraitReads);
     }
 
     void Relayout()

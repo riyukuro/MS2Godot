@@ -255,15 +255,195 @@ public sealed class UiAssets
             Texture2D tex = null;
             try
             {
-                var entry = Packs.FindByFileName("Resource/Gfx", file);
+                double waited = 0;
+                var ahead = TakeAtlasRead(file, ref waited);
+                var entry = ahead?.Entry ?? Packs.FindByFileName("Resource/Gfx", file);
+                if (ahead == null && entry != null) AtlasMainReads++;
                 // the texture holds its own copy: the image's pixels are let go now, not at a later collection
-                if (entry != null && AtlasCache.Load(Packs, entry) is { } img)
+                if (entry != null && AtlasCache.Load(Packs, entry, ahead, waited) is { } img)
                     using (img) tex = ImageTexture.CreateFromImage(img);
             }
             catch (Exception e) { GD.PushWarning($"UI atlas {file}: {e.Message}"); }
             if (tex == null) GD.PushWarning($"UI atlas {file} not available");
             shared[file] = tex;
             return tex;
+        }
+    }
+
+    /// <summary>
+    /// The atlases one dialog's open reads ahead (<see cref="ReadAtlases"/>): a worker reads and decodes their cache files
+    /// in the layout's order while the open builds the dialog; the first frame's display-list sync takes them
+    /// (<see cref="Atlas"/>: only the image and the texture are made there), and the ones no frame took are let go at
+    /// <see cref="DropAtlasReads"/>. At most <see cref="AtlasesWaiting"/> read atlases wait for the main thread at a time
+    /// (each holds a set of read buffers); the worker goes on as they are taken.
+    /// </summary>
+    public sealed class AtlasReads
+    {
+        internal readonly PackSet Packs;
+        internal readonly List<AtlasRead> Files = new();
+        internal int Next, Waiting;
+        internal bool Running, Dropped;
+        /// <summary>MS2_PERF: the atlases read on the worker and the ones of them a frame took.</summary>
+        internal int Read, Taken;
+        internal AtlasReads(PackSet packs) => Packs = packs;
+    }
+
+    internal sealed class AtlasRead
+    {
+        public string File, Entry;
+        public AtlasReads Owner;
+        /// <summary>0 queued, 1 being read, 2 read (waiting in <see cref="Pixels"/>), 3 taken or let go.</summary>
+        public int State;
+        public AtlasCache.Pixels Pixels;
+    }
+
+    /// <summary>The atlases <see cref="Atlas"/> read on the main thread (none read ahead): the read-ahead check counts them.</summary>
+    public static int AtlasMainReads;
+
+    /// <summary>The read atlases that may wait for the main thread at once (see <see cref="AtlasReads"/>).</summary>
+    public const int AtlasesWaiting = 3;
+
+    // the atlases being read ahead, by file name, per pack set; every list and state change is under readGate
+    static readonly object readGate = new();
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Dictionary<string, AtlasRead>> pendingReads = new();
+
+    /// <summary>
+    /// Starts reading ahead, on a worker, the atlases <paramref name="layout"/> names (its images and its library's) that
+    /// this pack set has not made yet: the cache file read and its decode leave the main thread (see <see cref="AtlasReads"/>).
+    /// Null when there is none to read or the cache is not in use (MS2_UICACHE off or check: the atlases read as before).
+    /// </summary>
+    public AtlasReads ReadAtlases(JsonObject layout)
+    {
+        if (layout == null || !AtlasCache.ReadsCache(Packs)) return null;
+        var names = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(JsonNode images)
+        {
+            if (images is not JsonArray a) return;
+            foreach (var n in a)
+                if (n is JsonObject o && o["file"] is JsonValue v && v.TryGetValue<string>(out var f) && f.Length > 0 && seen.Add(f)) names.Add(f);
+        }
+        Add(layout["images"]);
+        if (layout["library"] is JsonObject lib) foreach (var (_, v) in lib) Add(v?["images"]);
+        if (names.Count == 0) return null;
+        var shared = atlases.GetValue(Packs, _ => new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase));
+        var reads = new AtlasReads(Packs);
+        lock (shared)
+            lock (readGate)
+            {
+                var pending = pendingReads.GetOrCreateValue(Packs);
+                foreach (var f in names)
+                {
+                    if (shared.ContainsKey(f) || pending.ContainsKey(f) || Packs.FindByFileName("Resource/Gfx", f) is not { } entry) continue;
+                    var r = new AtlasRead { File = f, Entry = entry, Owner = reads };
+                    reads.Files.Add(r);
+                    pending[f] = r;
+                }
+                if (reads.Files.Count == 0) return null;
+                StartReads(reads);
+            }
+        return reads;
+    }
+
+    // under readGate
+    static void StartReads(AtlasReads reads)
+    {
+        if (reads.Running || reads.Dropped || reads.Waiting >= AtlasesWaiting || reads.Next >= reads.Files.Count) return;
+        reads.Running = true;
+        System.Threading.Tasks.Task.Run(() => RunReads(reads));
+    }
+
+    // the worker: the queued atlases in order, while fewer than AtlasesWaiting wait for the main thread
+    static void RunReads(AtlasReads reads)
+    {
+        while (true)
+        {
+            AtlasRead r = null;
+            lock (readGate)
+            {
+                while (reads.Next < reads.Files.Count && reads.Files[reads.Next].State != 0) reads.Next++;
+                if (reads.Dropped || reads.Waiting >= AtlasesWaiting || reads.Next >= reads.Files.Count) { reads.Running = false; return; }
+                r = reads.Files[reads.Next++];
+                r.State = 1;
+            }
+            AtlasCache.Pixels px = null;
+            try { px = AtlasCache.ReadPixels(reads.Packs, r.Entry); }
+            catch (Exception) { px = null; }   // the main thread reads it again, and says what failed
+            lock (readGate)
+            {
+                reads.Read++;
+                if (reads.Dropped)
+                {
+                    // let go: a waiting Atlas call reads the file itself
+                    px?.Release();
+                    r.State = 3;
+                    Forget(reads.Packs, r);
+                }
+                else
+                {
+                    r.Pixels = px;
+                    r.State = 2;
+                    reads.Waiting++;
+                }
+                System.Threading.Monitor.PulseAll(readGate);
+            }
+        }
+    }
+
+    // under readGate
+    static void Forget(PackSet packs, AtlasRead r)
+    {
+        if (pendingReads.TryGetValue(packs, out var pending) && pending.TryGetValue(r.File, out var had) && had == r) pending.Remove(r.File);
+    }
+
+    /// <summary>
+    /// The read-ahead of <paramref name="file"/>: waits while the worker reads it, takes it when read (null when queued: the
+    /// caller reads it, and the worker skips it), and starts the worker on the next queued atlas. Main thread, under the
+    /// atlases' lock.
+    /// </summary>
+    AtlasCache.Pixels TakeAtlasRead(string file, ref double waitedMs)
+    {
+        lock (readGate)
+        {
+            if (!pendingReads.TryGetValue(Packs, out var pending) || !pending.TryGetValue(file, out var r)) return null;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            while (r.State == 1) System.Threading.Monitor.Wait(readGate);
+            waitedMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+            AtlasCache.Pixels px = null;
+            if (r.State == 2)
+            {
+                px = r.Pixels;
+                r.Pixels = null;
+                r.Owner.Waiting--;
+                r.Owner.Taken++;
+            }
+            r.State = 3;
+            Forget(Packs, r);
+            StartReads(r.Owner);
+            return px;
+        }
+    }
+
+    /// <summary>
+    /// Lets go of the atlases <paramref name="reads"/> read and no frame took (their buffers go back to the spares) and of
+    /// the ones still queued; one being read is let go by the worker when done. Main thread.
+    /// </summary>
+    public static void DropAtlasReads(AtlasReads reads)
+    {
+        if (reads == null) return;
+        lock (readGate)
+        {
+            if (reads.Dropped) return;
+            reads.Dropped = true;
+            int left = 0;
+            foreach (var r in reads.Files)
+            {
+                if (r.State == 1) continue;
+                if (r.State == 2) { r.Pixels?.Release(); r.Pixels = null; left++; }
+                if (r.State != 3) { r.State = 3; Forget(reads.Packs, r); }
+            }
+            reads.Waiting = 0;
+            if (PerfLog.On) PerfLog.Print($"atlas read-ahead: {reads.Files.Count} named, {reads.Read} read on a worker, {reads.Taken} taken, {left} let go");
         }
     }
 
@@ -301,13 +481,11 @@ public sealed class UiAssets
         Texture2D tex = null;
         try
         {
-            // CPackFile::Read: the NA mode folder ("<dir>/na/en/"), then the data's locale folder (the GMS2 story book pages
-            // are only in "<book>/na/"), then the plain entry; then the same file name elsewhere, story book pages excepted
-            var name = TablePath.ImageEntry(e => Packs.Exists("Resource/Image", e), e => Packs.FindByFileName("Resource/Image", e),
-                entry, ImageRegion, Language);
+            var name = ImageName(entry);
             if (name != null)
             {
-                var bytes = Packs.Read("Resource/Image", name);
+                var bytes = TakePrefetched(name);
+                if (bytes == null) { ImageArchiveReads++; bytes = Packs.Read("Resource/Image", name); }
                 Image img;
                 if (name.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) { img = new Image(); if (img.LoadPngFromBuffer(bytes) != Error.Ok) img = null; }
                 else img = DdsLoader.Load(bytes);
@@ -316,6 +494,77 @@ public sealed class UiAssets
         }
         catch (Exception e) { GD.PushWarning($"image {entry}: {e.Message}"); }
         return tex;
+    }
+
+    /// <summary>
+    /// The Resource/Image entry a file path names (null when absent). CPackFile::Read: the NA mode folder ("&lt;dir&gt;/na/en/"),
+    /// then the data's locale folder (the GMS2 story book pages are only in "&lt;book&gt;/na/"), then the plain entry; then the
+    /// same file name elsewhere, story book pages excepted.
+    /// </summary>
+    string ImageName(string entry) =>
+        TablePath.ImageEntry(e => Packs.Exists("Resource/Image", e), e => Packs.FindByFileName("Resource/Image", e), entry, ImageRegion, Language);
+
+    // Resource/Image files read on a worker ahead of their first use (by archive entry); the read that uses one takes it
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> prefetched = new(StringComparer.OrdinalIgnoreCase);
+    long prefetchedBytes;
+    /// <summary>The image files this UiAssets read from the archive on the calling thread (the read-ahead check counts them).</summary>
+    internal int ImageArchiveReads;
+    /// <summary>The most file bytes <see cref="PrefetchImages"/> keeps unused (a field's npc portraits are a few MB).</summary>
+    public const long PrefetchCapBytes = 16 << 20;
+
+    /// <summary>The files one owner had <see cref="PrefetchImages"/> read, for <see cref="DropPrefetched"/> to let go.</summary>
+    public sealed class ImageReadAhead
+    {
+        internal volatile bool Dropped;
+        internal readonly System.Collections.Concurrent.ConcurrentQueue<string> Names = new();
+    }
+
+    /// <summary>
+    /// Reads the files of the image entries (as <see cref="ImageFile"/> takes them) on a worker, for their first
+    /// <see cref="ImageFile"/> to take instead of reading the archive on the main thread: the npc chat balloon's portrait
+    /// (a 50-150 ms read on a busy disk, in the frame the balloon first opens). Bytes only, no engine object: the decode
+    /// and the texture stay where they were. Entries already loaded or read ahead are skipped; the kept bytes stop at
+    /// <see cref="PrefetchCapBytes"/>, and the ones nothing took go with <see cref="DropPrefetched"/> of <paramref name="owner"/>.
+    /// </summary>
+    public void PrefetchImages(IReadOnlyList<string> entries, ImageReadAhead owner)
+    {
+        var todo = new List<string>();
+        for (int i = 0; i < entries.Count; i++)
+            if (entries[i] is var e && !string.IsNullOrEmpty(e) && !textures.ContainsKey("image:" + e) && !todo.Contains(e, StringComparer.OrdinalIgnoreCase)) todo.Add(e);
+        if (todo.Count == 0 || owner.Dropped) return;
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            foreach (var e in todo)
+            {
+                if (owner.Dropped || Interlocked.Read(ref prefetchedBytes) >= PrefetchCapBytes) return;
+                try
+                {
+                    if (ImageName(e) is not { } name || prefetched.ContainsKey(name)) continue;
+                    var bytes = Packs.Read("Resource/Image", name);
+                    if (!prefetched.TryAdd(name, bytes)) continue;
+                    Interlocked.Add(ref prefetchedBytes, bytes.Length);
+                    owner.Names.Enqueue(name);
+                    if (owner.Dropped) TakePrefetched(name);   // dropped meanwhile: the drop may not have seen it
+                }
+                catch (Exception) { }   // the main thread's read reports it
+            }
+        });
+    }
+
+    /// <summary>Lets go of the files <see cref="PrefetchImages"/> read for <paramref name="owner"/> that nothing took (the
+    /// field they were for is gone); its later requests read nothing.</summary>
+    public void DropPrefetched(ImageReadAhead owner)
+    {
+        owner.Dropped = true;
+        while (owner.Names.TryDequeue(out var name)) TakePrefetched(name);
+    }
+
+    /// <summary>The bytes <see cref="PrefetchImages"/> read for the entry, taken (null when it has none).</summary>
+    internal byte[] TakePrefetched(string name)
+    {
+        if (!prefetched.TryRemove(name, out var bytes)) return null;
+        Interlocked.Add(ref prefetchedBytes, -bytes.Length);
+        return bytes;
     }
 
     /// <summary>

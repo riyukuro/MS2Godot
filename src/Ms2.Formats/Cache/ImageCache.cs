@@ -54,13 +54,15 @@ public static class ImageCache
 
     /// <summary>
     /// The read buffers of <see cref="Read(CacheStore, string, string, Buffers, out int, out double, out string)"/>: the body
-    /// and the image's bytes, kept from one image to the next. <see cref="Take"/> gives the spare arrays (none when another
-    /// reader has them), <see cref="Return"/> keeps them as the spare, held weakly: a session's atlas opens reuse two buffers,
-    /// and a full collection after them frees them (the shared ArrayPool would keep them per thread for the rest of the
-    /// process). The arrays themselves are held weakly, not the small set object: an atlas-sized array lives on the large
-    /// object heap, which only a full collection frees, so the spare outlives the many young collections between two opens,
-    /// where a weakly held set object would be lost at the first one and its arrays left unused until a full collection.
-    /// A returned set is emptied, so nothing reads the arrays through it once another reader may have them.
+    /// and the image's bytes, kept from one image to the next. <see cref="Take"/> gives a spare pair of arrays (none when the
+    /// readers have them all), <see cref="Return"/> keeps them as a spare, held weakly: a session's atlas opens reuse a few
+    /// buffers, and a full collection after them frees them (the shared ArrayPool would keep them per thread for the rest of
+    /// the process). Up to <see cref="Spares"/> are kept, for the atlases a dialog's open reads ahead on a worker while the
+    /// earlier ones wait for the main thread to make their images; past that the larger arrays stay. The arrays themselves
+    /// are held weakly, not the small set object: an atlas-sized array lives on the large object heap, which only a full
+    /// collection frees, so a spare outlives the many young collections between two opens, where a weakly held set object
+    /// would be lost at the first one and its arrays left unused until a full collection. A returned set is emptied, so
+    /// nothing reads the arrays through it once another reader may have them.
     /// </summary>
     public sealed class Buffers
     {
@@ -69,8 +71,18 @@ public static class ImageCache
         /// <summary>The bytes the two buffers hold.</summary>
         public long Length => (Body?.LongLength ?? 0) + (Bytes?.LongLength ?? 0);
 
+        /// <summary>The spare arrays of each kind kept.</summary>
+        public const int Spares = 4;
+
         static readonly object gate = new();
-        static readonly WeakReference<byte[]> spareBody = new(null), spareBytes = new(null);
+        static readonly WeakReference<byte[]>[] spareBody = NewSpares(), spareBytes = NewSpares();
+
+        static WeakReference<byte[]>[] NewSpares()
+        {
+            var a = new WeakReference<byte[]>[Spares];
+            for (int i = 0; i < a.Length; i++) a[i] = new(null);
+            return a;
+        }
 
         public static Buffers Take()
         {
@@ -88,23 +100,34 @@ public static class ImageCache
             if (b == null) return;
             lock (gate)
             {
-                KeepLarger(spareBody, b.Body);
-                KeepLarger(spareBytes, b.Bytes);
+                Keep(spareBody, b.Body);
+                Keep(spareBytes, b.Bytes);
             }
             b.Body = b.Bytes = null;
         }
 
-        static byte[] TakeSpare(WeakReference<byte[]> spare)
+        // the largest spare: the next atlas fits it most often
+        static byte[] TakeSpare(WeakReference<byte[]>[] spares)
         {
-            if (!spare.TryGetTarget(out var a)) return null;
-            spare.SetTarget(null);
-            return a;
+            int best = -1;
+            byte[] found = null;
+            for (int i = 0; i < spares.Length; i++)
+                if (spares[i].TryGetTarget(out var a) && (found == null || a.Length > found.Length)) { found = a; best = i; }
+            if (best >= 0) spares[best].SetTarget(null);
+            return found;
         }
 
-        // two readers at once: the larger of their arrays stays the spare
-        static void KeepLarger(WeakReference<byte[]> spare, byte[] a)
+        // into a free place, else in place of the smallest spare when it is smaller
+        static void Keep(WeakReference<byte[]>[] spares, byte[] a)
         {
-            if (a != null && (!spare.TryGetTarget(out var had) || had.Length < a.Length)) spare.SetTarget(a);
+            if (a == null) return;
+            int smallest = -1, smallestLength = int.MaxValue;
+            for (int i = 0; i < spares.Length; i++)
+            {
+                if (!spares[i].TryGetTarget(out var had)) { spares[i].SetTarget(a); return; }
+                if (had.Length < smallestLength) { smallest = i; smallestLength = had.Length; }
+            }
+            if (smallestLength < a.Length) spares[smallest].SetTarget(a);
         }
     }
 

@@ -19,7 +19,7 @@ namespace Ms2Godot.Net;
 /// <item>the npcs the field can spawn, with their own spawn, keep, regen, damage and dead effects: its npc spawn points
 /// (all of them, the ones a trigger spawns later too) and the npcs its region spawn rows can pick
 /// (<see cref="AddFieldNpcs"/>);</item>
-/// <item>the own PC's skill book (<see cref="AddBook"/>);</item>
+/// <item>the own PC's skill book (<see cref="AddBook"/>) and its level-up effects (<see cref="AddOwnCommon"/>);</item>
 /// <item>an npc that arrives without having been listed (<see cref="AddNpc"/>).</item>
 /// </list>
 /// The field's load works the list through behind the loading screen (<see cref="Step"/>); what comes later is worked
@@ -190,6 +190,19 @@ public sealed partial class EffectPreload : Node
         if (book == null) return;
         foreach (var s in book.Skills)
             if (s.Level > 0) AddSkill(s.SkillId, s.Level, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+    }
+
+    /// <summary>The commonResource.xml keys of the effects the own PC plays without a skill: OnLevelUp's and OnPrestige kind
+    /// 2's (<see cref="LiveSession.LevelUpEffectKey"/>, <see cref="LiveSession.AdventureLevelUpEffectKey"/>).</summary>
+    public static readonly string[] OwnCommonEffectKeys = { LiveSession.LevelUpEffectKey, LiveSession.AdventureLevelUpEffectKey };
+
+    /// <summary>The own PC's common effects (<see cref="OwnCommonEffectKeys"/>, their paths from
+    /// <paramref name="commonResource"/>), as the own PC's: a level-up plays the effect in the frame its packet comes, which
+    /// otherwise reads and builds the effect and compiles its pipelines there.</summary>
+    public void AddOwnCommon(Func<string, string> commonResource)
+    {
+        if (commonResource == null) return;
+        foreach (var key in OwnCommonEffectKeys) AddFile(commonResource(key), Ms2.Audio.SoundMusicEffectState.CasterMyPc);
     }
 
     /// <summary>

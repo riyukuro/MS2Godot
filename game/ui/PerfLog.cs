@@ -136,6 +136,8 @@ public static class PerfLog
         public Steps(string what) { this.what = what; }
         public void Step(string name) { line.Append($" {name} {step.Elapsed.TotalMilliseconds:0.0}"); step.Restart(); }
         public void Extra(string name, double ms) => line.Append($" {name} {ms:0.0}");
+        /// <summary>A word or two that is no time (the frame of a step, the loading screen).</summary>
+        public void Note(string text) => line.Append(' ').Append(text);
         public double TotalMs => all.Elapsed.TotalMilliseconds;
         public void Done() => Print($"{what}: total {all.Elapsed.TotalMilliseconds:0.0} ms:{line}, gc {GC.CollectionCount(0) - g0}/{GC.CollectionCount(1) - g1}/{GC.CollectionCount(2) - g2}, " +
                                     $"alloc {(GC.GetTotalAllocatedBytes() - bytes) / 1048576.0:0.0} MB, " +

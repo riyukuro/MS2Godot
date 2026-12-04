@@ -312,11 +312,11 @@ public sealed class PackSet : IDisposable
     bool ReadEncoded(Archive a, PackIndex.Entry h, Span<byte> buf)
     {
         Interlocked.Increment(ref EncodedReads);
-        lock (gate)
-        {
-            a.Handle ??= File.OpenHandle(a.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            return RandomAccess.Read(a.Handle, buf, (long)h.Offset) == buf.Length;
-        }
+        // only the handle's first open takes the set's lock: a positioned read needs none, and a worker's read of a big
+        // entry (tens of milliseconds on a busy disk) would otherwise hold up every lookup and read the main thread makes
+        SafeFileHandle handle;
+        lock (gate) handle = a.Handle ??= File.OpenHandle(a.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        return RandomAccess.Read(handle, buf, (long)h.Offset) == buf.Length;
     }
 
     byte[] Fallback(Archive a, PackIndex.Entry e)

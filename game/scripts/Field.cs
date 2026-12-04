@@ -291,6 +291,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         AddChild(EffectPreloader = new Net.EffectPreload(packs, builder, models));
         EffectPreloader.AddFieldNpcs(map, World.FieldContents.Regions(packs), fd?.Id ?? 0);
         EffectPreloader.AddBook(Net.LiveSession.Instance?.SkillBook);
+        if (Net.LiveSession.Instance != null)   // the level-up effects (a live session's packets play them)
+            EffectPreloader.AddOwnCommon(Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).CommonResource);
         while (EffectPreloader.Step()) await Budget();
         long tBuild = sw.ElapsedMilliseconds;
         GD.Print($"MS2Godot effect preload: {EffectPreloader.Files} effect files, {EffectPreloader.Scenes} scenes, {EffectPreloader.Built} built, {EffectPreloader.Ms:0} ms (longest step {EffectPreloader.MaxStepMs:0} ms); workers parsed {EffectPreloader.ParsedOff} scenes and decoded {EffectPreloader.DecodedOff} textures, the steps {EffectPreloader.ParsedInStep} and {EffectPreloader.DecodedInStep}");

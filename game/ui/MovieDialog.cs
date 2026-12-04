@@ -62,6 +62,9 @@ public partial class MovieDialog : Node2D
             perf.Step("abc-parse");
         }
         var (rt, p) = src.Open(controller.Movie, r => r.Budget = 20_000_000, controller.Libraries);
+        // the movie's atlases are read and decoded on a worker while the open goes on (the class constructors, the
+        // controller's init); the first frame's sync makes their images (UiAssets.ReadAtlases)
+        atlasReads = assets.ReadAtlases(p.Layout);
         perf?.Step("layout+abc-load");
         Player = p;
         Resize(window);
@@ -85,12 +88,19 @@ public partial class MovieDialog : Node2D
     long openedAt;
 
     // processed only while an open is being timed (MS2_PERF): no per-frame call otherwise
-    public override void _Ready() => SetProcess(openPerf != null);
+    public override void _Ready() => SetProcess(openPerf != null || atlasReads != null);
+
+    // the atlases the open reads ahead; the ones the first frame's sync (the view, a child, processes after this node) did
+    // not take are let go at the next frame, or when the dialog leaves the tree first
+    UiAssets.AtlasReads atlasReads;
+    bool atlasFrame;
 
     public override void _Process(double delta)
     {
         if (resizePending) DeliverResize();         // the parent processes before its view, which advances the movie
-        SetProcess(false);
+        if (atlasReads != null && atlasFrame) { UiAssets.DropAtlasReads(atlasReads); atlasReads = null; }
+        atlasFrame = true;
+        SetProcess(atlasReads != null);
         if (openPerf == null) return;
         // the first frame after the open: the time until this node is processed; the view (a child, processed after it)
         // then ticks and syncs its display list ("first-sync"), and the frame is drawn ("to-drawn": from the end of that
@@ -98,6 +108,8 @@ public partial class MovieDialog : Node2D
         var perf = openPerf;
         openPerf = null;
         perf.Extra("to-first-frame", System.Diagnostics.Stopwatch.GetElapsedTime(openedAt).TotalMilliseconds);
+        // the stall recorder's frame of that first frame and whether the loading screen covers it: an open inside a field's load is no frame of play
+        perf.Note($"(frame {StallRecorder.CurrentFrame}{(World.FieldContents.CoverUp ? ", covered" : "")})");
         view.NextProcessMs = ms =>
         {
             perf.Extra("first-sync", ms);
@@ -147,6 +159,8 @@ public partial class MovieDialog : Node2D
 
     public override void _ExitTree()
     {
+        UiAssets.DropAtlasReads(atlasReads);
+        atlasReads = null;
         Player.CancelDrag();             // closed mid-drag: no capture left behind
         stage?.Remove(Host);
         stage = null;

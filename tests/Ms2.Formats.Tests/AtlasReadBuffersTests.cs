@@ -42,6 +42,7 @@ public class AtlasReadBuffersTests
     [Test]
     public void SpareBuffersOutliveYoungCollections()
     {
+        Drain();
         var (body, bytes) = ReturnPair();
         GC.Collect(0, GCCollectionMode.Forced, blocking: true);
         GC.Collect(1, GCCollectionMode.Forced, blocking: true);
@@ -57,6 +58,55 @@ public class AtlasReadBuffersTests
         {
             ImageCache.Buffers.Return(other);
             ImageCache.Buffers.Return(b);
+        }
+    }
+
+    /// <summary>
+    /// The atlases a dialog's open reads ahead on a worker each hold a set until the main thread makes their images: as many
+    /// as <see cref="ImageCache.Buffers.Spares"/> sets returned are all kept and taken again (the next opens allocate none of
+    /// them), and one more reader gets none. With a single spare (the former shape) the second reader got no arrays.
+    /// </summary>
+    [Test]
+    public void SeveralReadersSetsAreKept()
+    {
+        Drain();
+        var sets = new ImageCache.Buffers[ImageCache.Buffers.Spares];
+        var arrays = new HashSet<byte[]>(ReferenceEqualityComparer.Instance);
+        for (int i = 0; i < sets.Length; i++)
+        {
+            sets[i] = ImageCache.Buffers.Take();
+            sets[i].Body = new byte[(1 + i) << 20];
+            sets[i].Bytes = new byte[(2 + i) << 20];
+            arrays.Add(sets[i].Body);
+            arrays.Add(sets[i].Bytes);
+        }
+        foreach (var b in sets) ImageCache.Buffers.Return(b);
+        var again = new ImageCache.Buffers[sets.Length];
+        try
+        {
+            for (int i = 0; i < again.Length; i++)
+            {
+                again[i] = ImageCache.Buffers.Take();
+                Assert.That(again[i].Body != null && arrays.Remove(again[i].Body), Is.True, $"reader {i + 1} gets a kept body buffer");
+                Assert.That(again[i].Bytes != null && arrays.Remove(again[i].Bytes), Is.True, $"reader {i + 1} gets a kept pixel buffer");
+            }
+            Assert.That(again[0].Bytes.Length, Is.EqualTo((1 + sets.Length) << 20), "the largest spare goes first");
+            var more = ImageCache.Buffers.Take();
+            Assert.That(more.Body is null && more.Bytes is null, Is.True, "a reader past the kept sets gets none");
+        }
+        finally
+        {
+            foreach (var b in again) ImageCache.Buffers.Return(b);
+        }
+    }
+
+    // the spares other tests left are taken, so the ones a test returns are the only ones
+    static void Drain()
+    {
+        for (int i = 0; i <= ImageCache.Buffers.Spares; i++)
+        {
+            var b = ImageCache.Buffers.Take();
+            if (b.Body is null && b.Bytes is null) return;
         }
     }
 

@@ -13,7 +13,7 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Headless check (res://tests/effect_preload.tscn) that a field's skill effects are built before their first play:
 /// <list type="bullet">
-/// <item>the preload (Net.EffectPreload) takes a skill and npcs (their own spawn, keep, regen, damage and dead effects,
+/// <item>the preload (Net.EffectPreload) takes a skill, the own PC's level-up effects and npcs (their own spawn, keep, regen, damage and dead effects,
 /// their row's skills, and the effects of the additional effects they have from their spawn) and works the list through one effect file per step;</item>
 /// <item>after it every nif part's scene is in the model cache and every drawn mesh of it is built (EffectInstance's mesh
 /// tables), so the first play neither parses nor builds: the model cache gains no entry and no mesh is built;</item>
@@ -132,6 +132,11 @@ public partial class EffectPreloadCheck : Node
         var table = EffectTable.For(packs);
         var npcTable = World.FieldContents.Npcs(packs);
         var mine = EffectPreloadFiles(skills, skill, 1).ToList();
+        // the own PC's level-up effects (OnLevelUp, OnPrestige kind 2: CommonResource paths), which play without a skill
+        var tables = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage);
+        var common = new[] { "EFFECT_LEVEL_UP", "EFFECT_ADVENTURE_LEVEL_UP" }.Select(tables.CommonResource).ToList();
+        Check(common.All(x => !string.IsNullOrEmpty(x) && table.Get(x) is { Count: > 0 }), $"a level-up effect names no effect file: {string.Join(", ", common)}");
+        mine = mine.Union(common, StringComparer.OrdinalIgnoreCase).ToList();
         var own = new List<string>();
         var theirs = new List<string>();
         var spawnBuffs = new List<string>();
@@ -164,6 +169,7 @@ public partial class EffectPreloadCheck : Node
         pre = Activator.CreateInstance(PreloadType, packs, mb, lease);
         AddChild(pre);     // a field's preload is in the tree (Field adds it before its list); Queued counts those
         pre.AddSkill(skill, 1, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+        pre.AddOwnCommon(new Func<string, string>(tables.CommonResource));
         foreach (int npc in npcs) pre.AddNpc(npc);
         int files = mine.Union(theirs, StringComparer.OrdinalIgnoreCase).Count();
         // the queued count the field's loading screen waits on (FieldContents' settle): every listed file until its step
