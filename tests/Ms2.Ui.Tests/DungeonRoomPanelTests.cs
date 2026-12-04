@@ -992,4 +992,38 @@ public class DungeonRoomPanelTests
         Assert.That(shown, Does.StartWith(table.Substring(0, Math.Min(table.Length, 6))), "not the list index text of the movie");
         Assert.That(Rt.ToNumber(e.Host.Get(desc, "height")), Is.GreaterThan(0x14));
     }
+
+    /// <summary>
+    /// OnLoadComplete (uidungeonroomdialog.cpp:564-590): SetChildTextAutoSize(m_rewardText1 / 2, 2) is TextFieldEx shrink (the 2 is the
+    /// movie id), the extra reward button's SetVerticalAlign(2) sets its "valign" member to center, the require condition's text field
+    /// is centered vertically; each new mission label's title shrinks too (:383).
+    /// </summary>
+    [Test]
+    [GameData]
+    public void TheRewardTextsShrinkAndTheExtraButtonAndRequireConditionAreCentered()
+    {
+        var room = Room(r => r.GroupType > 0 && r.HasMissions && r.Missions().All(id => Tables().DungeonMissions.GetMission(id) != null), "missions in the table");
+        var e = Make(room, before: x => { x.Model.Features.Add(0x71); x.C.Hooks.Mission = Tables().DungeonMissionInfo; });
+        foreach (var n in new[] { "m_rewardText1", "m_rewardText2" })
+        {
+            var f = Child(e, n);
+            Assert.That(f, Is.Not.Null, n);
+            Assert.That(((AsTextField)(e.Host.Has(f, "htmlText") ? f : e.Host.Child("textField", f))).TextAutoSize, Is.EqualTo("shrink"), n);
+        }
+        Assert.That(Rt.ToString(e.Host.Get(Child(e, "m_addExtraRewardCount"), "valign")), Is.EqualTo("center"));
+        var require = Child(e, "m_requireCondition", Sub(e, "m_subPanel1"));
+        Assert.That(((AsTextField)e.Host.Child("textField", require)).VerticalAlign, Is.EqualTo("center"));
+        var panel = Sub(e, "m_subPanel3");
+        int labels = 0, n2 = (int)Rt.ToNumber(e.Host.Get(panel, "numChildren"));
+        for (int i = 0; i < n2; i++)
+        {
+            var ch = e.Host.Invoke(panel, "getChildAt", i);
+            if (e.Host.Child("titleText", ch) is { } t && e.Host.Child("scoreText", ch) != null)
+            {
+                labels++;
+                Assert.That(((AsTextField)(e.Host.Has(t, "htmlText") ? t : e.Host.Child("textField", t))).TextAutoSize, Is.EqualTo("shrink"), "mission label title");
+            }
+        }
+        Assert.That(labels, Is.GreaterThan(0));
+    }
 }

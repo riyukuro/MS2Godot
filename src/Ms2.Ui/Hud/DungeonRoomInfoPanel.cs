@@ -61,9 +61,8 @@ public sealed class DungeonRoomHooks
 /// <summary>
 /// UIDungeonRoomInfo (client/ms2/uidungeonroomdialog.cpp:535-1827, ctor @0x1412a99a0): the panel on the movie's m_dungeonInfo that shows
 /// the selected room: banner, title, description, enter buttons, party status, limits, rewards and the rank panels. Its Refresh runs in
-/// the client's order. STILL-OPEN: RefreshRewardPreview's dev key fallback, the reward items of a
-/// round group (RewardContentsTable needs RewardContentItemTable and a random roll; <see cref="RefreshRewardPreview"/>) and the transfer
-/// count; the party member frame labels ("green", "blue", "red") and the sub panels'
+/// the client's order. STILL-OPEN: RefreshRewardPreview's dev key fallback and the
+/// transfer count (<see cref="RefreshRewardPreview"/>); the party member frame labels ("green", "blue", "red") and the sub panels'
 /// children of tabs 3 and 4 are read from the movie by their names and checked live.
 /// </summary>
 public sealed class DungeonRoomInfoPanel
@@ -161,7 +160,10 @@ public sealed class DungeonRoomInfoPanel
         for (int i = 0; i < PartyMemberCount; i++) partyMembers[i] = partyMembersClip == null ? null : Host.Child("m_partyMember" + i, partyMembersClip);
 
         if (helpEvent != null) Host.SetVisible(helpEvent, false);
-        foreach (var t in new[] { rewardText1, rewardText2 }) if (t != null) Host.Set(t, "autoSize", 2);
+        foreach (var t in new[] { rewardText1, rewardText2 }) if (t != null) Host.SetTextAutoSizeShrink(t);   // SetChildTextAutoSize(..., 2): shrink, 2 is the movie id
+        if (addExtra != null) Host.Set(addExtra, "valign", "center");                  // ASButton::SetVerticalAlign(2) @0x1422ce1f0
+        if (requireCondition != null && Host.Child("textField", requireCondition) is { } requireText)
+            Host.SetTextVerticalAlign(requireText, 2);                                  // FUN_140d01340(textField, 2, 2)
         if (limitText != null && subPanels[1] != null) limits = new LimitTextGroup(Host, subPanels[1], limitText);
         rank = new RankPanel(this, subPanels.Length > 3 ? subPanels[3] : null);
         season = new SeasonRankReward(this, subPanels.Length > 4 ? subPanels[4] : null);
@@ -1090,7 +1092,7 @@ public sealed class DungeonRoomInfoPanel
                 });
                 if (label == null) { Host.RT.NoteMissing("dungeon room panel: UIDungeonRoom_MissionLabel"); break; }
                 var t = Host.Child("titleText", label);
-                if (t != null) Host.Set(t, "autoSize", 2);
+                if (t != null) Host.SetTextAutoSizeShrink(t);               // SetChildTextAutoSize(label, "titleText", 2): shrink
                 p.SetText(t, "");
                 p.SetText(Host.Child("scoreText", label), "");
                 labels.Add(label);
