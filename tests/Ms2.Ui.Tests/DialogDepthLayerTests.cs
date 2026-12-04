@@ -82,6 +82,12 @@ public class DialogDepthLayerTests
     static IEnumerable<Type> Controllers() =>
         typeof(UiController).Assembly.GetTypes().Where(t => !t.IsAbstract && typeof(UiController).IsAssignableFrom(t)).OrderBy(t => t.Name);
 
+    /// <summary>A controller without its ctor run, except the story book viewer: its layers are its book's, so it gets a fresh book
+    /// (the layers OpenBook leaves when it asks for none).</summary>
+    static UiController Make(Type t) => t == typeof(CartoonDialogController)
+        ? new CartoonDialogController(new CartoonBook(() => null!))
+        : (UiController)RuntimeHelpers.GetUninitializedObject(t);
+
     /// <summary>The dialogs whose ctor (or a base class's) sets m_2c; every other dialog is on 0x19 (uidialog.cpp:202).</summary>
     static readonly Dictionary<Type, int> ClientLayers = new()
     {
@@ -127,7 +133,7 @@ public class DialogDepthLayerTests
         int n = 0;
         foreach (var t in Controllers())
         {
-            var c = (UiController)RuntimeHelpers.GetUninitializedObject(t);
+            var c = Make(t);
             if (!c.IsDialogEntity) continue;
             n++;
             int want = ClientLayers.TryGetValue(t, out var l) ? l : CommonDepth.Dialog;
@@ -153,7 +159,7 @@ public class DialogDepthLayerTests
         {
             UiController c;
             string movie;
-            try { c = (UiController)RuntimeHelpers.GetUninitializedObject(t); movie = c.Movie; }
+            try { c = Make(t); movie = c.Movie; }
             catch (Exception) { continue; }
             if (string.IsNullOrEmpty(movie) || !c.IsDialogEntity) continue;
             var (_, p) = src.Open(movie, r => r.Budget = 20_000_000);
