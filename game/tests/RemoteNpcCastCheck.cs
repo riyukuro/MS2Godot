@@ -96,8 +96,10 @@ public partial class RemoteNpcCastCheck : Node3D
         Check(s == AttackSpeedRate.Npc(150, 1.2f) && Mathf.Abs(s - 1.8f) < 1e-4f, $"attack speed 150, sequence speed 1.2 played at {s}, not 1.8");
 
         // the same sequence again a while later: from its start
+        // (the sequence's own position is waited for: its pose starts a load frame after the cast, in which the layer clock has
+        // already run on, so a wait on the clock alone left the position at 0.28-0.31 s of the 0.333 s clip, at the check's edge)
         float t0 = npcs.Now;
-        while (npcs.Now - t0 < 0.3f) await Frame();
+        while (Position(obj) <= 0.3f && npcs.Now - t0 < 3f) await Frame();
         float before = Position(obj);
         // a Stat packet's attack speed 250, sequence speed 0.8
         layer.Tracker.Events.Enqueue(new NpcAttackSpeedEvent(0, obj, 250));
