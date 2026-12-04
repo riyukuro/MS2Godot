@@ -67,10 +67,12 @@ for s in "${scenes[@]}"; do
   for ph in "${phases[@]}"; do
     run=$((run + 1))
     a=${ph//@OPTS@/$opts}; a=${a//@TMP@/$tmp}
-    if [ "$need" = live ]; then a="$a --ip ${MS2_SCENES_SERVER%:*} --port ${MS2_SCENES_SERVER#*:}"; fi
+    # the launcher's form: LauncherArgs reads only --ip=HOST and --port=PORT (a value after a space is skipped)
+    if [ "$need" = live ]; then a="$a --ip=${MS2_SCENES_SERVER%:*} --port=${MS2_SCENES_SERVER#*:}"; fi
     e=${env//@TMP@/$tmp}
+    # the wrapper goes outside the limit: a wait for a heavy slot is not the scene's run time
     # shellcheck disable=SC2086
-    ( cd "$game" && timeout "$lim" ${SCENES_WRAP:-} env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_SESSION_TYPE=x11 \
+    ( cd "$game" && ${SCENES_WRAP:-} timeout "$lim" env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_SESSION_TYPE=x11 \
         DOTNET_ROLL_FORWARD=Major DRI_PRIME=0 $e godot-mono --display-driver x11 --audio-driver Dummy --resolution 1280x720 \
         --position 0,0 --log-file "$tmp/godot-$run.log" --path . "res://tests/$s.tscn" ${a:+-- $a} > "$tmp/run-$run.out" 2>&1 )
     rc=$?

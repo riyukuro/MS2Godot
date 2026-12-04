@@ -20,10 +20,13 @@ options_threads	-		--options-file @OPTS@
 screen_mode	-		--options-file @OPTS@
 window_row	display<2560x1440		--options-file @OPTS@
 hud_resize	display>=1920x1080		
-delete_character	live		--steps back
-login_retry	live		--case password
-switch_character	live		
+# delete_character: no --steps, so the run is the login and the list (each step names one of the account's characters)
+delete_character	live		--options-file @OPTS@
+login_retry	live		--options-file @OPTS@ --case password
+switch_character	live		--options-file @OPTS@
 login_saved_id	live		--options-file @OPTS@ --shot-dir @TMP@
 front_end	live-script		
 field_fog	-		--field 02000001_tw_tria --want 5276,20000,0 ;; --field 02000012_in --want 1000,10000,1
 cap_census	-			3000
+field_lights_shot	-		--dir @TMP@
+multisample_shot	-		--dir @TMP@
