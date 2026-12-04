@@ -142,6 +142,7 @@ public partial class HudScene
             case "sysmenu": OpenSystemMenu(); return systemMenu is { IsClosed: false };
             case "achieve": OpenAchieve(); return AchieveOpen;
             case "fame": OpenFamePointBoard(); return FamePointBoardOpen;
+            case "dailymission": OpenDailyMission(); return DailyMissionOpen;
             case "famemenu": FamePointBoardMenu(); return FamePointBoardOpen;    // the game menu entry: s_fame_point_board_warn2 without a tab
         }
         return false;

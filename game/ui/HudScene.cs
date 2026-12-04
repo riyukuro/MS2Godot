@@ -295,6 +295,8 @@ public partial class HudScene : Node, IUiStageHost
         unwatchAchieves = null;
         unwatchFame?.Invoke();
         unwatchFame = null;
+        unwatchDailyMission?.Invoke();
+        unwatchDailyMission = null;
         unwatchMails?.Invoke();
         unwatchMails = null;
         unwatchTrades?.Invoke();
@@ -526,6 +528,7 @@ public partial class HudScene : Node, IUiStageHost
         GameMenu(uiRoot);
         EventWidgets(uiRoot);
         LearningQuest();
+        WatchDailyMission();
         if (unwatchPrestige == null) WatchPrestige();
         if (unwatchCouple == null) WatchCouple();
         CharacterAbility();
@@ -2631,6 +2634,7 @@ public partial class HudScene : Node, IUiStageHost
             for (int i = eventWidgets.Count - 1; i >= 0; i--)
                 if (i < eventWidgets.Count && eventWidgets[i].Host.Controller is Ms2.Ui.Hud.LevelUpPackageWidgetController w) w.OnQuestUpdated(id);
             levelUpGuide?.OnQuestUpdated(id);
+            if (DailyMissionOpen) dailyMission.OnQuestUpdated(id);     // vfunc_o178_8 @0x140bffd70, a listener while open
         };
         live.Quests.Changed += onQuest;
         unwatchEventWidgets = () => live.Quests.Changed -= onQuest;
@@ -3899,6 +3903,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == 0x4e7a) ToggleDynamicAction();   // UIDynamicActionDialog
         else if (id == 0x4f80) ToggleChatEmoticon();    // UIChatEmoticonDialog
         else if (id == ChangeJobDialogController.UiId) ToggleChangeJob();
+        else if (id == DailyMissionController.UiId) ToggleDailyMission();
         else if (id == QuestPostBoxDialogController.UiId) ToggleQuestPostBox();   // the quest button's OnQuest
         else if (id == AttendGiftDialogController.UiId) ToggleAttendGift();    // entry 38 "attend"
     }
@@ -5313,6 +5318,7 @@ public partial class HudScene : Node, IUiStageHost
         RevivalTick();                       // UIRevivalDialog::vfunc_72 and its open on the own death
         BlackMarketTick();                   // UIBlackMarketDialog::vfunc_15
         ShopTick();                          // UIShopDialog::vfunc_72
+        DailyMissionFrame();
         learningQuest?.Update();             // UILearningQuestDialog::vfunc_72: the new learning quest after MarkDirty
         CommunityTick();                     // UICommunityDialog::vfunc_72
         characterAbility?.Process(Time.GetTicksMsec());     // UICharacterAbilityDialog::vfunc_72: the reset button's time

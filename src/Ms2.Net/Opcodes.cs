@@ -45,6 +45,7 @@ public enum Inbound : ushort {
     BannerList = 0xB3,            // RecvOp BannerList: CAdBannerManagerCli::OnBannerList (adbannermanagercli.cpp:31, @0x14096b3a0)
     Survival = 0x119,             // RecvOp Survival (commonfiles/opcodes.h:280): no named client handler; layouts from the recordings and the Maple2 server's SurvivalPacket
     Mentoring = 0x10A,            // RecvOp Mentoring: CMentoringManager::OnPacket (mentoringmanager.cpp:255)
+    DailyReset = 0x10B,           // no body; handlers: CQuestManager::ResetRefreshCount (questmanager_2.cpp:362, :766), UIDailyMissionDialog (uidailymissiondialog.cpp:116, :298) and other daily dialogs
     LegionBattle = 0xF4,          // RecvOp LegionBattle: CSceneStateGame::OnLegionBattle (scenestategame.cpp:8480)
     MoveEventField = 0x85,        // RecvOp MoveEventField (commonfiles/opcodes.h:141): UIWorldMapDialog::vfunc_79 (uiworldmapdialog.cpp:413), the refusal byte
     Worldmap = 0x84,              // RecvOp Worldmap (commonfiles/opcodes.h:140): UIWorldMapDialog::vfunc_79 (uiworldmapdialog.cpp:400-421)

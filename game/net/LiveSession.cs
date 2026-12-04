@@ -696,6 +696,8 @@ public partial class LiveSession : Node
     public readonly ServerKeyTable KeyTable = new();
     /// <summary>Raised after a KeyTable packet was applied (its mode: 0 load, 7 pages).</summary>
     public event Action<int> KeyTableChanged;
+    /// <summary>Raised for the daily reset packet (RecvOp 0x10B, no body), after the quest refresh count went back to 0.</summary>
+    public event Action DailyReset;
     /// <summary>Outbound KeyTable (0x3A) mode 1: bind a single key (CKeyTable::SendKeyTableMode1, keytable.cpp:378).</summary>
     public void SendKeyTableBind(KeyBinding binding) { if (game != null) Send(new KeyTableBindRequest(binding)); }
     /// <summary>Outbound KeyTable (0x3A) mode 2: save all key bindings (CKeyTable::SendKeysToServer, keytable.cpp:399).</summary>
@@ -3647,6 +3649,12 @@ public partial class LiveSession : Node
                 OnWeddingBillboard(p);   // UIWeddingBillboardDialog's raw handler (uiweddingbillboarddialog.cpp, FUN_140fc3300)
             else if (game.Is(p, Inbound.Survival))
                 ReadNotApplied("Survival", Ms2.Net.Packets.SurvivalPacket.Read(p.Reader()).Mode);   // the survival season pass and medals; no client handler is named in the decompile and the survival UI is not ported
+            else if (game.Is(p, Inbound.DailyReset))
+            {
+                Quests.ResetRefreshCount();     // CQuestManager::ResetRefreshCount (questmanager_2.cpp:362)
+                DailyReset?.Invoke();           // UIDailyMissionDialog FUN_140bfff90 (uidailymissiondialog.cpp:116)
+                if (LiveCheck) GD.Print("live: daily reset");
+            }
             else if (game.Is(p, Inbound.Mentoring))
             {
                 var m = Ms2.Net.Packets.MentoringPacket.Read(p.Reader());   // CMentoringManager::OnPacket (mentoringmanager.cpp:255)

@@ -35,6 +35,19 @@ public class QuestPacketTests {
         Assert.That(book.All, Is.Empty); Assert.That(book.Group, Is.EqualTo(9));
     }
 
+    /// <summary>The daily reset packet (0x10b, no body): CQuestManager::ResetRefreshCount (questmanager_2.cpp:766) puts the
+    /// refresh count of the exploration reset back to 0 and keeps the records.</summary>
+    [Test] public void DailyResetPutsTheRefreshCountBackToZero() {
+        var book = new QuestBook();
+        book.Apply(Read(w => { w.WriteByte(2); w.WriteInt(5); w.WriteLong(1); w.WriteBool(false); w.WriteInt(0); }));
+        book.Apply(Read(w => { w.WriteByte(0x15); w.WriteInt(9); w.WriteInt(3); })); Assert.That(book.RefreshCount, Is.EqualTo(3));
+        book.Apply(Read(w => { w.WriteByte(2); w.WriteInt(5); w.WriteLong(1); w.WriteBool(false); w.WriteInt(0); }));
+        book.ResetRefreshCount();
+        Assert.That(book.RefreshCount, Is.EqualTo(0)); Assert.That(book.Group, Is.EqualTo(9)); Assert.That(book.Get(5), Is.Not.Null);
+        Assert.That(ProtocolProfile.Kms2525.Number(Inbound.DailyReset), Is.EqualTo((ushort) 0x10B));
+        Assert.That(ProtocolProfile.Gms2.Number(Inbound.DailyReset), Is.EqualTo((ushort) 0x10D));
+    }
+
     [Test] public void ResultZeroRemovesAndOtherModesAreSkipped() {
         var book = new QuestBook();
         book.Apply(Read(w => { w.WriteByte(2); w.WriteInt(5); w.WriteLong(1); w.WriteBool(false); w.WriteInt(0); }));

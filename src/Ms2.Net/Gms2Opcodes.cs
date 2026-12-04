@@ -57,6 +57,7 @@ static class Gms2Opcodes {
         [Inbound.MoveEventField] = 0x87,      // upstream SendOp MoveEventField
         [Inbound.Club] = 0xF8,           // data/names/opcodes-kms2.tsv: recv 0xf6 -> 0xf8 Club (confirmed, shift 2; modes 28/28)
         [Inbound.Mentoring] = 0x10C,
+        [Inbound.DailyReset] = 0x10D,    // inferred: the Maple2 server's GMS2 list has Mentor 0x10C and SkillBookTree 0x10E with 0x10D unnamed between
         [Inbound.Survival] = 0x11B,
         [Inbound.Wedding] = 0x12A,
         [Inbound.PremiumClub] = 0xED,

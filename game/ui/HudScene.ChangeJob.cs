@@ -39,7 +39,9 @@ public partial class HudScene
     }
 
     /// <summary>The menu's m_isEnabled functions this HUD answers (the rest answer no, see <see cref="GameMenuController.EnabledBy"/>).</summary>
-    bool GameMenuEnabledBy(Ms2.Ui.Hud.GameMenuDef def) => def.EnabledBy == "UIChangeJobDialog::CanChangeJob" && CanChangeJob();
+    bool GameMenuEnabledBy(Ms2.Ui.Hud.GameMenuDef def) =>
+        def.EnabledBy == "UIChangeJobDialog::CanChangeJob" && CanChangeJob()
+        || def.EnabledBy == "UIDailyMissionDialog::FUN_140bffff0" && DailyMissionController.CanOpen(hudModel);
 
     /// <summary>The sub job's start quest, for the menu's FUN_14193b4a0.</summary>
     int ChangeJobStartQuest() => hudModel.HasLocalPlayer ? ChangeJobs().GetStartQuestId(LocalJobs().SubJob) : 0;
