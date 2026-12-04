@@ -107,6 +107,28 @@ public class QueuedBuffRemovalTests
     }
 
     [Test]
+    public void TheHeldStopPlaysWhenTheFieldIsLeftBeforeTheRemoveDrains()
+    {
+        var fx = new Inserts();
+        var removals = new QueuedBuffRemovals();
+        var list = new AdditionalBuffList(Level) { Effects = fx, QueuedRemovals = removals };
+        list.Apply(Add(2));
+        fx.Calls.Clear();
+        removals.Removed(2, list.Find(2));
+        list.Apply(Remove(2));
+        Assert.That(fx.Calls, Is.Empty, "held for the queued remove");
+        removals.FieldLeft();   // the field goes with the remove's event unread
+        Assert.That(fx.Calls, Is.EqualTo(new[] { "stop.xml on 5" }), "the client played it at the remove");
+        Assert.That(removals.Count, Is.Zero);
+        removals.FieldLeft();
+        Assert.That(fx.Calls, Has.Count.EqualTo(1), "played once");
+        list.Apply(Add(2));
+        fx.Calls.Clear();
+        list.Apply(Remove(2));   // nothing in flight now: the next remove stops at once
+        Assert.That(fx.Calls, Is.EqualTo(new[] { "stop.xml on 5" }));
+    }
+
+    [Test]
     public void ALaterPacketOfTheKeyComesAfterTheHeldStopAndADrainedRemoveStopsAtOnce()
     {
         var fx = new Inserts();
@@ -131,9 +153,10 @@ public class QueuedBuffRemovalTests
         list.Apply(Add(2));
         removals.Removed(2, list.Find(2));
         list.Apply(Remove(2));
-        removals.Clear();
+        removals.FieldLeft();
+        Assert.That(fx.Calls, Has.Count.EqualTo(2), "a left field plays what it held");
         removals.Drained(2);
         list.Apply(Add(2));
-        Assert.That(fx.Calls, Has.Count.EqualTo(1), "a left field drops what it held");
+        Assert.That(fx.Calls, Has.Count.EqualTo(2), "and holds nothing after");
     }
 }

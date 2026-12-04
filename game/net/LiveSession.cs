@@ -2391,8 +2391,9 @@ public partial class LiveSession : Node
         field.TreeExiting += () => { if (drops == dropLayer) { drops = null; PickupKeyHeld = false; } };
         // the field is freed: its tracker stops filling Events (a newer field's layer is left alone); the guide stops and
         // updates on the map's unload (worldservice_1.cpp:10021)
-        // the field's effects go with it: the own buffs' keep effect ids are forgotten, kept anew in the next field
-        field.TreeExiting += () => { if (remote == layer) remote = null; guide?.StopAndUpdate(); OwnBuffList?.ForgetEffects(); TargetBar?.UntrackAll(); };
+        // the field's effects go with it: the own buffs' keep effect ids are forgotten, kept anew in the next field; the own
+        // removes still queued play their held stop effects first, in this field (its effect ids are its own)
+        field.TreeExiting += () => { if (remote == layer) layer.OwnRemovals.FieldLeft(); if (remote == layer) remote = null; guide?.StopAndUpdate(); OwnBuffList?.ForgetEffects(); TargetBar?.UntrackAll(); };
         AddReactorLayer(field, builder);
         // the field is whole: the entry's answer (the login's comes through the flow as well; only one goes out)
         field.Loaded += FieldLoaded;
@@ -2837,7 +2838,7 @@ public partial class LiveSession : Node
                 {
                     if (LiveCheck) GD.Print($"live: own buff {b.Describe()}");
                     LastOwnBuff = b;
-                    if (b.Mode == BuffPacket.Remove) remote?.OwnBuffRemoving(b.Key, OwnBuffList?.Find(b.Key));
+                    if (b.Mode == BuffPacket.Remove) remote?.OwnBuffRemoving(b.OwnerObjectId, b.Key, OwnBuffList?.Find(b.Key));
                     if (OwnBuffList != null) OwnBuffList.QueuedRemovals = remote?.OwnRemovals;   // the field's queue, null without one
                     OwnBuff(b);
                 }

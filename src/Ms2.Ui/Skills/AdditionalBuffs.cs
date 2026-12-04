@@ -1503,6 +1503,17 @@ public sealed class QueuedBuffRemovals
     public Dictionary<int, AdditionalBuff>.ValueCollection Held => leaving.Values;
 
     public int Count => leaving.Count;
-    /// <summary>The field is left: the entries and the held stop effects are dropped with the field's effects.</summary>
-    public void Clear() { leaving.Clear(); inFlight.Clear(); stops.Clear(); }
+    /// <summary>The field is left with its queue unread: the held stop effects play now, in the order they were held (the
+    /// client played them at the remove, before the field went; a stance's stops the stance bar, which outlives the field),
+    /// and the entries are dropped.</summary>
+    public void FieldLeft()
+    {
+        leaving.Clear();
+        inFlight.Clear();
+        if (stops.Count == 0) return;
+        var held = new Action[stops.Count];
+        stops.Values.CopyTo(held, 0);
+        stops.Clear();
+        foreach (var stop in held) stop();
+    }
 }

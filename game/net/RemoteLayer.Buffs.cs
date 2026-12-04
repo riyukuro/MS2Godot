@@ -33,8 +33,12 @@ public partial class RemoteLayer
     /// <summary>The own list's entries a remove took before the queued records read ahead of it (<see cref="QueuedBuffRemovals"/>).</summary>
     readonly QueuedBuffRemovals ownRemovals = new();
 
-    /// <summary>OnBuff mode 1 for the own PC, before its list takes it: the entry it held stays found by the queued records.</summary>
-    internal void OwnBuffRemoving(int key, AdditionalBuff held) => ownRemovals.Removed(key, held);
+    /// <summary>OnBuff mode 1 for the own PC, before its list takes it: the entry it held stays found by the queued records.
+    /// Counted only when the tracker queued the packet (its owner in the field, as FieldTracker tests), so its drain comes.</summary>
+    internal void OwnBuffRemoving(int ownerId, int key, AdditionalBuff held)
+    {
+        if (Tracker.HasObject(ownerId)) ownRemovals.Removed(key, held);
+    }
 
     /// <summary>The own list's removes in flight, whose stop effects wait for their queued event.</summary>
     internal QueuedBuffRemovals OwnRemovals => ownRemovals;
