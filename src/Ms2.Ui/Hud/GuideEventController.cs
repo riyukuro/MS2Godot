@@ -289,8 +289,8 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     /// no tab of the name.</summary>
     public Func<string, (double TabsX, double TabsY, double ButtonX, double ButtonY)?> InventoryTabOf;
     /// <summary>The loop effect while an arrow shows (UpdateArrowSound): the effect's name plays and a handle comes
-    /// back (CEffectService FUN_1411a49c0). STILL-OPEN: no effect service is wired anywhere yet (the Effect action's
-    /// own hook is the same gap), so the host leaves these null and the arrows are silent.</summary>
+    /// back (CEffectService FUN_1411a49c0, a target with no object), and the handle stops it (FUN_1411a6060). The host
+    /// wires the field's effect service; null leaves the arrows silent.</summary>
     public Func<string, int> PlayLoopEffect;
     public Action<int> StopLoopEffect;
 

@@ -1089,6 +1089,10 @@ public partial class HudScene : Node, IUiStageHost
             // the inventory's own state the kind 2-6 arrows ask
             InventoryOf = GuideInventoryOf,
             InventoryTabOf = GuideInventoryTabOf,
+            // the arrow loop effect: CEffectService FUN_1411a49c0 of a target with no object (uiguideeventarrow.cpp:347-352)
+            // and FUN_1411a6060 on the stop, through the field's effect service
+            PlayLoopEffect = name => Ms2Godot.Net.LiveSession.Instance?.FieldEffects?.Spawn(name, Ms2.Formats.Model.Xform.Identity, false, 0) ?? 0,
+            StopLoopEffect = handle => Ms2Godot.Net.LiveSession.Instance?.FieldEffects?.FadeOut(handle, 0),
         };
         // UIGuideEvent loads its movie into CommonDepth layer 0x23 = GuideEvent (LoadSwf(0x23), uiguideeventarrow.cpp:102),
         // over the dialog layers (25, 26, 29) and the message box (34), under the system text (36), tooltip (37) and cursor

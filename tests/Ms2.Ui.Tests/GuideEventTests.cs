@@ -531,6 +531,49 @@ public class GuideEventTests
     /// </summary>
     [Test]
     [GameData]
+    public void TheArrowLoopEffectPlaysWhileAnArrowShowsAndStopsWithIt()
+    {
+        // UpdateArrowSound (@0x14195be30): every 300 ms the loop effect (CommonResource tutorial_Sound_arrow) starts when
+        // the movie reports an arrow and stops when none is left; leaving the scene stops it too.
+        Model();
+        uint now = 1000;
+        var played = new List<string>();
+        var stopped = new List<int>();
+        var c = new GuideEventController { Strings = GuideStrings.Parse(packs, "en"), NowMs = () => now };
+        c.PlayLoopEffect = n => { played.Add(n); return 40 + played.Count; };
+        c.StopLoopEffect = stopped.Add;
+        var h = Load(c);
+        c.ProjectWorld = o => (o.X, o.Y);
+
+        c.Process();
+        Assert.That(played, Is.Empty, "no arrow, no sound");
+        c.AddArrow(new GuideArrow(50, new System.Numerics.Vector3(100, 200, 0), 2, 1, 5));
+        now += 300;
+        c.Process();
+        Assert.That(played, Has.Count.EqualTo(1));
+        Assert.That(played[0], Is.Not.Empty, "the common resource's tutorial_Sound_arrow value");
+        now += 300;
+        c.Process();
+        Assert.That(played, Has.Count.EqualTo(1), "it keeps playing, no second start");
+
+        c.ReleaseArrow(50);
+        now += 100;
+        c.Process();
+        Assert.That(stopped, Is.Empty, "the check runs every 300 ms");
+        now += 300;
+        c.Process();
+        Assert.That(stopped, Is.EqualTo(new[] { 41 }));
+
+        c.AddArrow(new GuideArrow(51, new System.Numerics.Vector3(100, 200, 0), 2, 1, 5));
+        now += 300;
+        c.Process();
+        Assert.That(played, Has.Count.EqualTo(2));
+        c.Hide();
+        Assert.That(stopped, Is.EqualTo(new[] { 41, 42 }), "leaving the scene stops the loop");
+    }
+
+    [Test]
+    [GameData]
     public void TextBalloonsStayOnTheScreenAndOverlappingOnesShowOneAtATime()
     {
         Model();
