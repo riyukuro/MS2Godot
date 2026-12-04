@@ -91,6 +91,14 @@ public partial class PressRoutingCheck : Node
 
     void Is(bool ok, string what) { if (!ok) fails.Add(what); }
 
+    /// <summary>Every sample of the check is built on the real pointer resting at the viewport's (0, 0): a display that ignores the
+    /// warp, or a pointer moved during the run, fails here with its place instead of as a routing failure.</summary>
+    void PointerAtOrigin(string when)
+    {
+        var pointer = GetViewport().GetMousePosition();
+        Is(pointer.Length() < 1, $"setup ({when}): the pointer is at {pointer}, not at the viewport's (0, 0)");
+    }
+
     public override void _Process(double delta)
     {
         frames++;
@@ -98,11 +106,10 @@ public partial class PressRoutingCheck : Node
         // (0, 0) headless, and on a display it is put there (once the window is mapped), so the check does not depend on
         // where the display left it (the screen's centre on a fresh X server)
         if (frames == 3) Input.WarpMouse(Vector2.Zero);
-        // frame 10: the real cursor is at the viewport's (0, 0): the upper dialog, drawn there, sampled "over"
+        // by frame 15 the real cursor is at the viewport's (0, 0): the upper dialog, drawn there, sampled "over"
         if (frames == 15)
         {
-            var pointer = GetViewport().GetMousePosition();
-            Is(pointer.Length() < 1, $"setup: the pointer is at {pointer}, not at the viewport's (0, 0)");
+            PointerAtOrigin("frame 15");
             Is(upper.MouseOverUi, "setup: the upper dialog did not sample the cursor over it");
             // 1. a press at the lower dialog's point, the upper's sample stale (over)
             int g0 = game.Presses; lowerDown = upperDown = 0;
@@ -124,6 +131,7 @@ public partial class PressRoutingCheck : Node
             // 4. the sample is "not over" now (the dialog stands at x 200, the cursor at 0); the dialog moves under the cursor and a press follows at once:
             //    the dialog gets it (its hit test) and the game takes it too (the flag read at the press is clear: mode 3, the release runs)
             // 5. a press at no dialog with the sample "not over" walks
+            PointerAtOrigin("frame 40");
             Is(!upper.MouseOverUi, "setup: the upper dialog still samples the cursor over it");
             upperBox.x = 0;
             int g0 = game.Presses; lowerDown = upperDown = 0;
@@ -177,6 +185,7 @@ public partial class PressRoutingCheck : Node
         }
         if (controlAdded && frames == 60)
         {
+            PointerAtOrigin("frame 60");
             Is(upper.MouseOverUi, "setup: the upper dialog did not sample the cursor over it");
             // 10. mode 2 (the move of an earlier release still runs): a release over a dialog retargets it, as the client's
             //     m_nMode != 1 branch; without a move the press taken over the dialog does not walk
