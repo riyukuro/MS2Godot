@@ -1224,10 +1224,14 @@ public sealed class EquipApplier
         /// <summary>
         /// PC::vfunc_60 (@0x141658a30, pc.cpp:1737-1749): the weapon animation prefix while weapons are held. When they are not
         /// held (or there is no weapon action) the client returns the worn equipment's set name (CEquipment::GetSetName), else "";
-        /// the own player reads it from <see cref="Ms2.Ui.Items.EquipmentSetName"/> (Player.WeaponPrefix). STILL-OPEN: other
-        /// players' set names are not kept, so "" stands in for them.
+        /// the set name comes from <see cref="Ms2.Ui.Items.SetNameWatch"/> (the own player's in Player.WeaponPrefix, another
+        /// player's in <see cref="PrefixOr"/>). This one is the weapon's prefix alone.
         /// </summary>
         public string ActivePrefix => WeaponsHeld ? Prefix : "";
+
+        /// <summary>PC::vfunc_60 (pc.cpp:1737-1749) in full: the weapon prefix when the weapons are held and the weapon has an
+        /// action (m_nD80 and m_spWeaponActionD70), else the set name (CEquipment::GetSetName, equipment.cpp:2074).</summary>
+        public string PrefixOr(string setName) => Ms2.Ui.SequenceResolve.PcPrefix(WeaponsHeld, HasAction, Prefix, setName);
 
         /// <summary>The Point01 node of the weapon worn in <paramref name="slot"/> (FUN_1411e1860 then FindPoint01Node,
         /// nifeffectparam.cpp:1146-1150): the first of its meshes whose item has one, and the node relative to that mesh.</summary>

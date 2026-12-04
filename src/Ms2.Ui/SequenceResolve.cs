@@ -22,6 +22,12 @@ public static class SequenceResolve
         return name;
     }
 
+    /// <summary>PC::vfunc_60 (@0x141658a30, pc.cpp:1737-1749): the weapon action's prefix while the weapons are held and the
+    /// weapon has an action (m_nD80 and m_spWeaponActionD70), else the equipment's set name (CEquipment::GetSetName,
+    /// equipment.cpp:2074). The own player and every other player ask the same.</summary>
+    public static string PcPrefix(bool weaponsHeld, bool hasAction, string weaponPrefix, string setName) =>
+        weaponsHeld && hasAction ? weaponPrefix ?? "" : setName ?? "";
+
     /// <summary>
     /// The name the fall states ask for (StateFall::vfunc_4 @0x1417c6ef0, statefall.cpp:93-130; StateFallDamage::vfunc_4
     /// @0x1417c7c90, statefalldamage.cpp:51-70): with a set name (CEquipment::GetSetName) and an actor that has set name + the

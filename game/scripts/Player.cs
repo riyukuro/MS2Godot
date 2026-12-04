@@ -36,7 +36,7 @@ public partial class Player : CharacterBody3D
     public string SetName = "";
     /// <summary>PC::vfunc_60 (@0x141658a30, pc.cpp:1737-1749): the weapon action's prefix while weapons are held and there is
     /// an action (m_nD80 and m_spWeaponActionD70), else the set name (empty when there is none).</summary>
-    public string WeaponPrefix => Weapons is { WeaponsHeld: true, HasAction: true } w ? w.Prefix : SetName;
+    public string WeaponPrefix => Weapons?.PrefixOr(SetName) ?? SetName;
 
     /// <summary>The PC's cube state as the move states read it (the host sets it on every craft change).</summary>
     public struct CraftStance

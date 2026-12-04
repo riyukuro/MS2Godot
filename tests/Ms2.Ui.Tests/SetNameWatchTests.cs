@@ -82,6 +82,23 @@ public class SetNameWatchTests
     }
 
     [Test]
+    public void AnotherPlayerWearingASetAsksForItsPrefixUntilItsWeaponsAreHeld()
+    {
+        var theirs = new SetNameWatch();
+        Fill(theirs, false, (10, 1), (11, 2));
+        Func<string, bool> has = n => n is "A_idle_a" or "idle_a" or "W_idle_a";
+        // vfunc_60: not held, the set name; held with a weapon action, the weapon's prefix; held without an action, the set name
+        string sheathed = SequenceResolve.PcPrefix(false, true, "W_", theirs.Name);
+        Assert.That(sheathed, Is.EqualTo("A_"));
+        Assert.That(SequenceResolve.Resolve("idle_a", sheathed, has), Is.EqualTo("A_idle_a"));
+        Assert.That(SequenceResolve.PcPrefix(true, true, "W_", theirs.Name), Is.EqualTo("W_"));
+        Assert.That(SequenceResolve.PcPrefix(true, false, "", theirs.Name), Is.EqualTo("A_"));
+        // the set expires on the tick: the plain sequence again
+        Fill(theirs, true, (10, 1), (11, 2));
+        Assert.That(SequenceResolve.Resolve("idle_a", SequenceResolve.PcPrefix(false, true, "W_", theirs.Name), has), Is.EqualTo("idle_a"));
+    }
+
+    [Test]
     public void ATickThatChangesNothingAllocatesNothing()
     {
         var w = new SetNameWatch();

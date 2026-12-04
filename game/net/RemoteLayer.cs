@@ -32,6 +32,8 @@ public sealed partial class RemoteLayer : Node3D
         public string GuildName = "";
         public long HpCur, HpMax; public bool InBattle; public int Emotion;         // PCBase's stat pair and battle stance (m_unk_160)
         public EquipApplier.WeaponRig Weapons;
+        /// <summary>The PC's CEquipment set name (PC::vfunc_60 returns it while the weapons are not held), made once.</summary>
+        public readonly Ms2.Ui.Items.SetNameWatch SetNames = new();
         public PcHpBar Bar;
         public byte Gender;
         /// <summary>FieldAddUser's skin colour (the user block's), which the model was built with.</summary>
@@ -445,6 +447,7 @@ public sealed partial class RemoteLayer : Node3D
         int faceBefore = equip.FaceItem(r.Visual);
         equip.Reapply(r.Visual, LookOf(r), force, r.Held.WornEquip(LiveSession.WornLayer));
         r.Weapons = EquipApplier.RigOf(r.Visual);
+        UpdateSetName(r);
         RefreshWeapons(r);
         if (equip.FaceItem(r.Visual) != faceBefore) SetRemoteFace(r);   // a new face item: its group (PC::vfunc_69)
         r.Buffs?.ApplyAlphaBlending();   // PC::vfunc_127 / vfunc_128's FUN_141656710 (pc.cpp:1410, :1425): the new models take the buff alpha
@@ -1021,7 +1024,43 @@ public sealed partial class RemoteLayer : Node3D
         // vfunc_15 allows the hands, vfunc_16 forces them (StateHold not riding; ridees are not modelled, so never riding)
         r.Weapons?.SetState(r.InBattle, Ms2.Ui.Items.WeaponStance.StateHoldsWeapons(st.Cur, st.Sub, st.WalkRun),
             stateForces: Ms2.Ui.Items.WeaponStance.StateForces(st.Cur), inCubeMode: r.Cube.InCubeMode);
-        r.Pc.SetWeaponPrefix(r.Weapons?.ActivePrefix);
+        // PC::vfunc_60 (pc.cpp:1737-1749): the weapon's prefix while held, else the set name
+        string setName = r.SetNames.Name;
+        r.Pc.SetWeaponPrefix(r.Weapons?.PrefixOr(setName) ?? setName, setName);
+    }
+
+    /// <summary>The worn items as CEquipment::FUN_1411ec480 reads them (the own player's, LiveSession.FillOwnSetName): gear
+    /// and skins on their worn layer, the outfit tab on layer 2; expired when the expiry time has passed (CItem::IsExpired,
+    /// item.cpp:1303). Then the watch marks what came, went or expired and refreshes. Returns whether the name changed.</summary>
+    bool UpdateSetName(Remote r)
+    {
+        if (LiveSession.SetItemTable() is not { } table) return false;
+        var watch = r.SetNames;
+        watch.Begin();
+        long now = ServerNow();
+        var equips = r.Equips;
+        if (equips != null)
+            for (int i = 0; i < equips.Count; i++) AddSetPiece(watch, equips[i], LiveSession.WornLayer(equips[i].Id) ?? -1, now);
+        var outfit = r.Outfit2;
+        if (outfit != null)
+            for (int i = 0; i < outfit.Count; i++) AddSetPiece(watch, outfit[i], 2, now);
+        string was = watch.Name;
+        return watch.Commit(table) && watch.Name != was;
+    }
+
+    static void AddSetPiece(Ms2.Ui.Items.SetNameWatch watch, Ms2.Net.Packets.EquipItem e, int layer, long now) =>
+        watch.Add(LiveSession.ItemDataOf(e.Id)?.OriginOrItemId ?? e.Id, e.Uid, layer, e.ExpiryTime > 0 && e.ExpiryTime <= now);
+
+    /// <summary>CEquipment::FUN_1411ebde0's 500 ms check (equipment.cpp:2081-2093) for every other player: a worn item that
+    /// expired marks its set and the refresh drops it. No allocation while nothing changes.</summary>
+    float setNameClock;
+    void SetNameTick(float dt)
+    {
+        setNameClock += dt;
+        if (setNameClock < 0.5f) return;
+        setNameClock = 0;
+        foreach (var r in users.Values)
+            if (UpdateSetName(r)) RefreshWeapons(r);
     }
     Remote Spawn(FieldAddUser u)
     {
@@ -1104,6 +1143,7 @@ public sealed partial class RemoteLayer : Node3D
         r.Held.AddUser(u.HeldObject, ItemExists?.Invoke(u.HeldObject) ?? true);
         r.Weapons = EquipApplier.RigOf(visual);
         r.Pc.States.WeaponKeyChanged = () => RefreshWeapons(r);
+        UpdateSetName(r);   // the new PC's CEquipment: its worn models load and mark the set (equipmodel.cpp:729)
         RefreshWeapons(r);
         // FUN_14165f1f0's vfunc_127 / vfunc_128 (pc.cpp:3443, :3453): the held item's model on layer 5 and its weapon action
         r.Held.Changed += () => Redress(r);
@@ -1622,6 +1662,7 @@ public sealed partial class RemoteLayer : Node3D
         LiveSession.Instance?.Vibrates.Update(tick);   // the world tick's vibrators (worldservice_1.cpp:9243-9250)
         if (TombTags.Count > 0) { RunVibrateTags(); RunMarkerTags(); RunTombTags(); }
         CodiTick(dt);
+        SetNameTick(dt);
         var npcFrame = new NpcFrame(this, dt);
         Ms2.Net.Replay.ActorFrame.Run(ref npcFrame);   // npcs.Process, then their buff lists (TickNpcBuffs)
         UpdateFieldHides(now);
