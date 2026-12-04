@@ -266,4 +266,54 @@ public class SidePopupTalkTests
             Assert.That(g.C.Pending, Is.Zero, $"map {-map}");
         }
     }
+
+    /// <summary>
+    /// The quest events on rows the data sets do not have: neither data set has a QuestAccept row and each has one QuestComplete
+    /// and one QuestSatisfied row without a map, so the sweeps above cannot show the accept row, the satisfied row after it
+    /// (UISidePopupTalk vfunc_o178_1 @0x140e87a40: ACCEPT, then SATISFIED when the quest is complete), an accept row's map
+    /// filter, or that a field entry never shows an accept or complete row (their vfunc_4 is the base class's 0).
+    /// </summary>
+    [Test]
+    public void AStartShowsItsAcceptRowThenItsSatisfiedRowOnARowMap()
+    {
+        static System.Xml.Linq.XElement Row(string type, int key, string map, string illust, string args = "") =>
+            new("popup", new System.Xml.Linq.XAttribute("eventType", type), new System.Xml.Linq.XAttribute("key", key),
+                new System.Xml.Linq.XAttribute("args", args), new System.Xml.Linq.XAttribute("map", map),
+                new System.Xml.Linq.XAttribute("illust", illust), new System.Xml.Linq.XAttribute("duration", "10000"));
+        var table = new SidePopupTalkTable(new[]
+        {
+            Row("QuestAccept", 100, "", "accept100"), Row("QuestSatisfied", 100, "", "satisfied100"),
+            Row("QuestComplete", 100, "", "complete100"), Row("QuestAccept", 200, "5", "accept200"),
+            Row("QuestComplete", 300, "5", "complete300"),
+        });
+        SidePopupTalkController.QuestView quest = null;
+        int field = 5;
+        var c = new SidePopupTalkController { LoadRequested = () => { }, Table = table, Quest = _ => quest, FieldId = () => field };
+        string[] Shown() => c.PendingPopups.Select(p => p.Icon).ToArray();
+
+        quest = new(0, false, Array.Empty<long>());
+        c.OnQuestStarted(100);
+        Assert.That(Shown(), Is.EqualTo(new[] { "accept100" }), "an accept row of any map, no satisfied row while the quest is not complete");
+        quest = new(0, true, Array.Empty<long>());
+        c.OnQuestStarted(100);
+        Assert.That(Shown(), Is.EqualTo(new[] { "accept100", "accept100", "satisfied100" }), "no repeat guard; the satisfied row after the accept row");
+        c.OnQuestRewarded(100);
+        Assert.That(Shown().Last(), Is.EqualTo("complete100"));
+
+        c = new SidePopupTalkController { LoadRequested = () => { }, Table = table, Quest = _ => quest, FieldId = () => field };
+        field = 6;
+        c.OnQuestStarted(200);
+        Assert.That(Shown(), Is.Empty, "the accept row of map 5 on map 6");
+        field = 5;
+        c.OnQuestStarted(200);
+        Assert.That(Shown(), Is.EqualTo(new[] { "accept200" }));
+
+        c = new SidePopupTalkController { LoadRequested = () => { }, Table = table, Quest = _ => quest, FieldId = () => field };
+        c.OnFadeInComplete();
+        Assert.That(Shown(), Is.Empty, "a field entry shows no accept or complete row, its map's or not");
+        quest = new(4, true, Array.Empty<long>());
+        c.OnQuestStarted(100);
+        c.OnQuestRewarded(100);
+        Assert.That(Shown(), Is.Empty, "a type 4 quest has its own slot");
+    }
 }
