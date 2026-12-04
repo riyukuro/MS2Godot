@@ -11,7 +11,7 @@ using FlashPlayer = Ms2.Avm2.Flash.Player;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// Headless check (res://tests/press_routing.tscn, needs the game data for the views' assets): which movie a press goes to.
+/// Scene check (res://tests/press_routing.tscn, headless or on a display; needs the game data for the views' assets): which movie a press goes to.
 /// The client's dialogs are clips of one movie, so a press is the top entity's under the press itself. Two
 /// <see cref="As3View"/>s (two dialogs of ours) and a game node under them take presses through the viewport's own input routing:
 /// a press at a point of the lower dialog reaches it though the upper dialog's 50 ms sample of the cursor (MouseOverUi) still says
@@ -94,9 +94,15 @@ public partial class PressRoutingCheck : Node
     public override void _Process(double delta)
     {
         frames++;
-        // frame 10: the real cursor is at the viewport's (0, 0) (headless): the upper dialog, drawn there, sampled "over"
+        // the views sample the real pointer (Viewport.GetMousePosition), not the pushed events: it rests at the viewport's
+        // (0, 0) headless, and on a display it is put there (once the window is mapped), so the check does not depend on
+        // where the display left it (the screen's centre on a fresh X server)
+        if (frames == 3) Input.WarpMouse(Vector2.Zero);
+        // frame 10: the real cursor is at the viewport's (0, 0): the upper dialog, drawn there, sampled "over"
         if (frames == 15)
         {
+            var pointer = GetViewport().GetMousePosition();
+            Is(pointer.Length() < 1, $"setup: the pointer is at {pointer}, not at the viewport's (0, 0)");
             Is(upper.MouseOverUi, "setup: the upper dialog did not sample the cursor over it");
             // 1. a press at the lower dialog's point, the upper's sample stale (over)
             int g0 = game.Presses; lowerDown = upperDown = 0;
