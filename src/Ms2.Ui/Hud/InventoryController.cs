@@ -1244,7 +1244,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// item's uid: the cash call manager's checks (<see cref="CashCallItems"/>) with the call they start (StateCashCall kind 4, 5 or
     /// 6 with the item, a rider rides off first) or the notice they show. The item function returns 1 either way, so the use is
     /// over and nothing is sent here: the state's SendRequest sends the item's use at its end. False (no live session) and null: the
-    /// use goes on as for any item.</summary>
+    /// use goes on as for any item (raised as unported).</summary>
     public Func<string, long, bool> CashCallUse;
 
     /// <summary>RecallGuild (@0x140d226b0, unit_140d1ae30_itemfunctiondispatch.cpp:1346): the guild recall's checks, then

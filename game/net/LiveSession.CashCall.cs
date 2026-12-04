@@ -51,15 +51,16 @@ public partial class LiveSession
     /// The cash call items (CallMedic @0x140d24da0, CallBlackMarket @0x140d24d30, OpenBank @0x140d24cc0) run CCashCallManager's list
     /// (<see cref="CashCallItems"/>, cashcallmanager.cpp:155-292) with the own pc's and the field's facts: a refusal shows its common
     /// string; a rider rides off with RideOffActionCashCall(kind, item, field 0), whose answer starts the state; anyone else enters
-    /// StateCashCall (0x2a) with StateCashCallData(kind, item, 0). The item function returns 1 either way. Returns false when there is
-    /// no own player to ask for (the caller then uses the item as any other).
+    /// StateCashCall (0x2a) with StateCashCallData(kind, item, 0). The item function returns 1 either way, also with no local player
+    /// (GetLocalPlayer() 0: nothing happens). Returns false only for a function that is not a call item.
     /// FUN_141527160(0x2a) is <see cref="OwnPcState.CanEnterCall"/> on the own state (idle, emotion, ride or couple emotion only).
-    /// STILL-OPEN: SetRotationAndTargetYaw(vfunc_20) before the state (the own rotation set as its own target, which only matters to a
-    /// turn in progress).
+    /// Before the state, SetRotationAndTargetYaw(vfunc_20()) (cashcallmanager.cpp:195-196, :243-244, :286-287; pcbase.cpp:1447-1452):
+    /// the own rotation becomes the target yaw, so a turn in progress stops where it is.
     /// </summary>
     public bool CashCallItemUse(string function, long uid)
     {
-        if (!CashCallItems.IsCallItem(function) || !TaxiPlayerReady) return false;
+        if (!CashCallItems.IsCallItem(function)) return false;
+        if (!TaxiPlayerReady) return true;
         var field = CurrentFieldData();
         int state = OwnCurStateId(OwnSkillStateRunsOf?.Invoke() ?? false);
         var f = new CashCallItemFacts
@@ -79,7 +80,10 @@ public partial class LiveSession
         if (LiveCheck) GD.Print($"live: cash call item {function}: {outcome} kind {kind} item {uid} notice 0x{notice:x}");
         switch (outcome)
         {
-            case CashCallItems.Outcome.Call: BeginCashCall(kind, uid, 0); break;
+            case CashCallItems.Outcome.Call:
+                player.FaceRotZ(player.FacingRotZ);
+                BeginCashCall(kind, uid, 0);
+                break;
             case CashCallItems.Outcome.RideOff: RequestCashCallRideOff(0, kind, uid); break;
             default: if (notice != 0) CommonBoxSink?.Invoke(notice); break;
         }
@@ -180,6 +184,23 @@ public partial class LiveSession
         bool held = cashCall.HoldsMove(moveInput);
         if (cashCall.Finished) cashCall = null;
         return held;
+    }
+
+    /// <summary>A hit's vfunc_59(0xd), vfunc_59(1) or the grab's vfunc_59(0x2b) (pc.cpp:943-951) changes the state: StateCashCall's
+    /// vfunc_5 runs (<see cref="CashCallState.LeaveState"/>).</summary>
+    void LeaveCashCallByHit()
+    {
+        if (cashCall == null) return;
+        cashCall.LeaveState();
+        cashCall = null;
+    }
+
+    /// <summary>A damage hit that keeps the state runs its vfunc_6 (pc.cpp:952): <see cref="CashCallState.OnHit"/>.</summary>
+    void HitCashCall()
+    {
+        if (cashCall == null) return;
+        cashCall.OnHit();
+        if (cashCall.Finished) cashCall = null;
     }
 
     /// <summary>The own pc goes (a field move): the state goes with it, nothing is sent and no notice shows.</summary>

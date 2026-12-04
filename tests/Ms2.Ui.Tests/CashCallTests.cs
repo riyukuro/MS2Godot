@@ -257,6 +257,34 @@ public class CashCallTests
     }
 
     [Test]
+    public void ADamageHitReturnsTheCallToIdleWithTheNoticeOnlyBeforeTheRequest()
+    {
+        // vfunc_6 (statecashcalldata.cpp:273-278): vfunc_7(1) unless the phase is 0x69; vfunc_5 shows 0xa0 while the use is not sent
+        var h = new Host();
+        h.Bag[80] = "Bank";
+        var s = new CashCallState(h);
+        s.Begin(CashCallItems.KindBank, 80, 0, 1000);
+        Run(s, 500);
+        s.OnHit();
+        Assert.That(s.Finished, Is.True);
+        Assert.That(h.Log.Skip(2), Is.EqualTo(new[] { "show", "notice [a0Bank]", "bar off", "show", "rest" }));
+        Assert.That(h.Log.Any(l => l.StartsWith("use")), Is.False, "the item is not used");
+        s.OnHit();
+        Assert.That(h.Log.Count, Is.EqualTo(7), "a left state takes no hit");
+
+        h = new Host();
+        h.Bag[81] = "Pass";
+        s = new CashCallState(h);
+        s.Begin(CashCallItems.KindMarket, 81, 0, 1000);
+        Run(s, 1100 + 0xc80 + 150);
+        Assert.That((s.Phase, h.Log.Contains("use 81 0")), Is.EqualTo((CashCallState.Away, true)));
+        s.OnHit();
+        Assert.That(s.Finished, Is.True, "the away wait ends at the hit");
+        Assert.That(h.Log.Count(l => l.StartsWith("notice")), Is.Zero, "sent: no notice");
+        Assert.That(h.Log[^1], Is.EqualTo("rest"));
+    }
+
+    [Test]
     public void AMoveInTheCastLeavesWithTheItemsNoticeAndLaterPhasesHoldTheBody()
     {
         var h = new Host();

@@ -167,7 +167,8 @@ public interface ICashCallHost
 /// (vfunc_7(1), :186). vfunc_5 (leave, :195-215) shows the item's "not used" notice 0xa0 when the request was not sent.
 /// The three call items start it with kind 4 (black market), 5 (medic) or 6 (bank), the item's uid and field 0 (CCashCallManager
 /// @0x140b03980, @0x140b03590, @0x140b03d70); the item's use is its SendRequest.
-/// STILL-OPEN: the hit reaction (vfunc_6 :291).
+/// A hit that changes the state (StateHit, StateIdle, a grab) leaves it through vfunc_5; a damage hit that keeps it runs vfunc_6
+/// (<see cref="OnHit"/>), which returns it to idle.
 /// </summary>
 public sealed class CashCallState
 {
@@ -280,6 +281,14 @@ public sealed class CashCallState
         host.SetShown(true);
         Sent = false;
         Finished = true;
+    }
+
+    /// <summary>vfunc_6 (@0x141023330, :273-278): a damage hit taken while the state is kept (PC::vfunc_33/vfunc_35, pc.cpp:952)
+    /// returns it to idle (vfunc_7(1)) unless the phase is 0x69, which this state never sets; before the request, that is the item's
+    /// "not used" notice.</summary>
+    public void OnHit()
+    {
+        if (!Finished) ToIdle();
     }
 
     /// <summary>OnCastEnd (@0x1410233d0).</summary>
