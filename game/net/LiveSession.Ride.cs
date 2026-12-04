@@ -62,10 +62,12 @@ public partial class LiveSession
         p.FieldUsesEp = FieldUsesEp;
         p.RideAbilityRate = type => OwnAbilityRate(type);
         p.RiderEventBuff = type => OwnEventBuff(type);
+        // the mount's run effects are kept on the ridee (SetActor of the Ridee, ridee.cpp:745-751, :790-796) with the
+        // rider's kind (Ridee::vfunc_58, :539-545), so a hideRider row's hidden body does not hide them
         p.PlayRideEffect = path =>
         {
             if (remote == null || player == null || !IsInstanceValid(player)) return 0;
-            PlayOwnEffect(path);
+            PlayOwnEffect(path, player.Mount?.Visual);
             return remote.EffectLength(path);
         };
         // Ridee::vfunc_12's loop effect at the own mount (ridee.cpp:527-534), the actor's kind the own pc's

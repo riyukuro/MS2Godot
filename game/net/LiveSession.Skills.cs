@@ -190,13 +190,14 @@ public partial class LiveSession
     /// effect follows the PC's node for its own life, kept by nothing); nothing for an empty path. A hidden body keeps it
     /// too: the client inserts on the PC whatever its hide reasons (the ride-on effect before a hideRider row's
     /// AddHideReason(2), pcbase.cpp:3324-3333; StateDead's after its vfunc_23(1), statedead.cpp:103-166), so the parts
-    /// attached to the hidden body do not show while its placed parts and sounds play.
+    /// attached to the hidden body do not show while its placed parts and sounds play. <paramref name="actor"/> is another
+    /// node of the own PC the client sets as the actor (its ridee); null is the body.
     /// </summary>
-    void PlayOwnEffect(string path)
+    void PlayOwnEffect(string path, Node3D actor = null)
     {
         if (string.IsNullOrEmpty(path) || player == null || !IsInstanceValid(player)) return;
         OwnEffectsPlayed?.Invoke(path);
-        if (player.Visual is { } visual)
+        if ((actor ?? player.Visual) is { } visual)
             ReleaseKeptEffect(SpawnKeptEffect(path, visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc));
     }
 
