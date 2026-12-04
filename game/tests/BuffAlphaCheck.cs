@@ -18,7 +18,8 @@ namespace Ms2Godot.Tests;
 /// - a fraction (the dim effects) leaves it shown and sets the list's alpha;
 /// - a hiding effect with a fraction alpha leaves the body drawn (no hostile or PvP local player here) but the list is hidden,
 ///   which is what the name tag reads (LiveNameTags.SetBuffHidden);
-/// - a buff alpha change on an npc still in its spawn fade stops the fade (CEffectService::RemoveTracked, :1036).
+/// - a buff alpha change on an npc still in its spawn fade stops the fade (CEffectService::RemoveTracked, :1036);
+/// - another player's list feeds the target and duel bars when it has PvP points (FUN_140973680, :1196-1204).
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class BuffAlphaCheck : Node3D
@@ -114,6 +115,13 @@ public partial class BuffAlphaCheck : Node3D
                 npcList.Remove(5, 6);
             }
         }
+
+        // FUN_140973680 (additionalcli_2.cpp:1196-1204): another player's effects reach the target and duel bars once it has PvP points
+        Check(list.UpperBar != null && list.DuelBar != null && list.OwnerPcOnTargetBar?.Invoke() == false,
+            "another player's list: no target bar, or on it without PvP points on a plain field");
+        layer.SetPvpInfo(5, new PvpInfo(10, 1, 1));
+        Check(list.OwnerPcOnTargetBar?.Invoke() == true, "a player with PvP points: its effects are not for the target bar");
+        layer.SetPvpInfo(5, new PvpInfo(0, 0, 0));
 
         long bare = CheckAlloc.Least(() => { for (int i = 0; i < 1000; i++) layer._Process(0); });
         list.Apply(Add(4, dim));

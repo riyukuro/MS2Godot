@@ -1076,6 +1076,9 @@ public sealed partial class RemoteLayer : Node3D
         {
             Effects = BuffEffects, ServerTick = BuffTick, Balloon = BalloonOf(r.ObjectId),
             ShieldBar = ShieldBarOf(r.ObjectId), OwnerDead = () => r.Pc?.States.Dead ?? false,
+            // FUN_140973680's PC part (additionalcli_2.cpp:1196-1204): the PK field, a map of type 3, or the PC's PvP points
+            UpperBar = TargetBar, DuelBar = () => DuelBarOf?.Invoke(),
+            OwnerPcOnTargetBar = () => FieldPkMode() != 0 || HitMapType() == 3 || r.Pvp.HasPoint,
             Body = new PcBuffBody(this, r),
             Stances = stances ??= Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).Stances,
             StanceBar = StanceBarLive, StanceUpperTargetId = UpperTargetLive,

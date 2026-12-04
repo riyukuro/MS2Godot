@@ -322,8 +322,7 @@ public sealed class AdditionalBuffList
     public bool OwnerIsNpc, OwnerIsBoss;
     /// <summary>
     /// FUN_140973680's PC part (additionalcli_2.cpp:1196-1204) for another player: the field's PK mode, map type 3, or the PC's
-    /// PvP info has points. Null = none of them holds. STILL-OPEN: the field's PK mode and the PvP points are not kept by the
-    /// port, so the game passes none and another player's buffs never reach the target bar.
+    /// PvP info has points (the remote layer's lists ask the field data and the PC's CPvPInfo). Null = none of them holds.
     /// </summary>
     public Func<bool> OwnerPcOnTargetBar;
     /// <summary>m_pOwner->vfunc_81(): the owner's shield bar, null for none (an npc, an option off, a PC not in the party).</summary>
