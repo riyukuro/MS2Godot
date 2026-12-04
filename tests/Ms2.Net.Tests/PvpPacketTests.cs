@@ -33,8 +33,101 @@ public class PvpPacketTests {
     }
 
     [Test]
-    public void AnUnportedModeLeavesItsBodyUnread() =>
-        Assert.That(PvpMessage.Read(R(w => { w.WriteByte(9); w.WriteInt(5); })), Is.EqualTo(new PvpOther(9)));
+    public void AModeTheClientIgnoresLeavesItsBodyUnread() {
+        Assert.That(PvpMessage.Read(R(w => { w.WriteByte(0x40); w.WriteInt(5); })), Is.EqualTo(new PvpOther(0x40)));
+        Assert.That(PvpMessage.Read(R(w => { w.WriteByte(0x18); w.WriteInt(5); })), Is.EqualTo(new PvpOther(0x18)));
+    }
+
+    /// <summary>CSceneStateGame::OnPvp's 4, 9, 10, 11, 12 and 0x11 (scenestategame.cpp:5022-5065; guildmanager.cpp:1221).</summary>
+    [Test]
+    public void TheArenaModesReadTheirBodies() {
+        Assert.That(PvpMessage.Read(R(w => { w.WriteByte(4); w.WriteLong(99); w.WriteUnicodeString("Guild"); })), Is.EqualTo(new PvpTargetGuild(99, "Guild")));
+        Assert.That(PvpMessage.Read(R(w => { w.WriteByte(9); w.WriteInt(3); })), Is.EqualTo(new PvpArenaRegistered(3)));
+        Assert.That(PvpMessage.Read(R(w => w.WriteByte(10))), Is.EqualTo(new PvpArenaCancelled()));
+        Assert.That(PvpMessage.Read(R(w => { w.WriteByte(11); w.WriteInt(1); })), Is.EqualTo(new PvpArenaMatched(1)));
+        Assert.That(PvpMessage.Read(R(w => { w.WriteByte(0x11); w.WriteInt(0); })), Is.EqualTo(new PvpArenaFieldResult(0)));
+        var wait = (PvpWaitTimes)PvpMessage.Read(R(w => { w.WriteByte(12); w.WriteByte(2); w.WriteInt(1); w.WriteInt(90000); w.WriteInt(3); w.WriteInt(0); }));
+        Assert.That(wait.Pairs, Is.EqualTo(new[] { new PvpPair(1, 90000), new PvpPair(3, 0) }));
+        Assert.That(((PvpWaitTimes)PvpMessage.Read(R(w => { w.WriteByte(12); w.WriteByte(0); }))).Pairs, Is.Empty);
+    }
+
+    [Test]
+    public void TheGuildBattleModesReadTheirBodies() {
+        var r = (PvpGuildTeams)PvpMessage.Read(R(w => {
+            w.WriteByte((byte)'r');
+            w.WriteLong(1); w.WriteUnicodeString("A"); w.WriteUnicodeString("ma");
+            w.WriteLong(2); w.WriteUnicodeString("B"); w.WriteUnicodeString("mb");
+        }));
+        Assert.That((r.A, r.B), Is.EqualTo((new PvpTeamGuild(1, "A", "ma"), new PvpTeamGuild(2, "B", "mb"))));
+        var u = (PvpGuildBattleResult)PvpMessage.Read(R(w => {
+            w.WriteByte((byte)'u');
+            w.WriteUnicodeString("A"); w.WriteLong(1); w.WriteInt(10); w.WriteInt(3); w.WriteInt(4); w.WriteUnicodeString("ma");
+            w.WriteUnicodeString("B"); w.WriteLong(2); w.WriteInt(5); w.WriteInt(6); w.WriteInt(7); w.WriteUnicodeString("mb");
+            w.WriteInt(2);
+        }));
+        Assert.That((u.A, u.B, u.RewardCount), Is.EqualTo((new PvpResultGuild("A", 1, 10, 3, 4, "ma"), new PvpResultGuild("B", 2, 5, 6, 7, "mb"), 2)));
+    }
+
+    /// <summary>CPvpRankDuelComponent::OnMessage (pvprankduelcomponent.cpp:234-425).</summary>
+    [Test]
+    public void TheRankDuelModesReadTheirBodies() {
+        Assert.That(PvpMessage.Read(R(w => w.WriteByte(0xe))), Is.EqualTo(new PvpRankDuelRegistered()));
+        Assert.That(PvpMessage.Read(R(w => w.WriteByte(0xf))), Is.EqualTo(new PvpRankDuelUnregistered()));
+        Assert.That(PvpMessage.Read(R(w => { w.WriteByte(0x10); w.WriteBool(true); })), Is.EqualTo(new PvpRankDuelMatch(true)));
+        Assert.That(PvpMessage.Read(R(w => { w.WriteByte(0x13); w.WriteBool(false); })), Is.EqualTo(new PvpRankDuelRelease(false)));
+        Assert.That(PvpMessage.Read(R(w => { w.WriteByte(0x16); w.WriteInt(1); w.WriteInt(1500); w.WriteInt(1600); w.WriteInt(7); })),
+            Is.EqualTo(new PvpRankDuelOwnRecord(1, 1500, 1600, 7)));
+        Assert.That(PvpMessage.Read(R(w => w.WriteByte(0x19))), Is.EqualTo(new PvpRankDuelObserve()));
+        Assert.That(PvpMessage.Read(R(w => { w.WriteByte(0x1b); w.WriteInt(2); w.WriteInt(3); })), Is.EqualTo(new PvpRankDuelRound(2, 3)));
+        foreach (byte mode in new byte[] { 0x1a, 0x1c, 0x1d, 0x1e, 0x1f })
+            Assert.That(PvpMessage.Read(R(w => { w.WriteByte(mode); w.WriteInt(8); })), Is.EqualTo(new PvpRankDuelBanner(mode, 8)));
+        var rec = (PvpRankDuelRecords)PvpMessage.Read(R(w => {
+            w.WriteByte(0x17); w.WriteInt(2); w.WriteInt(1); w.WriteInt(2); w.WriteInt(3); w.WriteInt(4); w.WriteInt(5); w.WriteInt(6);
+        }));
+        Assert.That(rec.Rows, Is.EqualTo(new[] { new PvpDuelRecord(1, 2, 3), new PvpDuelRecord(4, 5, 6) }));
+        var res = (PvpRankDuelResult)PvpMessage.Read(R(w => {
+            w.WriteByte(0x12); w.WriteLong(11);
+            w.WriteUnicodeString("L"); w.WriteLong(11); w.WriteInt(1); w.WriteInt(2); w.WriteInt(3); w.WriteInt(4);
+            w.WriteUnicodeString("R"); w.WriteLong(12); w.WriteInt(5); w.WriteInt(6); w.WriteInt(7); w.WriteInt(8);
+        }));
+        Assert.That((res.WinnerId, res.Left, res.Right), Is.EqualTo((11L, new PvpDuelSide("L", 11, 1, 2, 3, 4), new PvpDuelSide("R", 12, 5, 6, 7, 8))));
+    }
+
+    /// <summary>Unk_PvpEntryBlock::OnMessage (unit_14101b7f0_pvpteammembertables.cpp:60-200).</summary>
+    [Test]
+    public void TheTeamTableModesReadTheirBodies() {
+        Assert.That(PvpMessage.Read(R(w => w.WriteByte(0x6b))), Is.EqualTo(new PvpTeamReset()));
+        Assert.That(PvpMessage.Read(R(w => { w.WriteByte(0x6c); w.WriteInt(3); w.WriteInt(4); })), Is.EqualTo(new PvpTeamScores(3, 4)));
+        Assert.That(PvpMessage.Read(R(w => { w.WriteByte(0x6d); w.WriteLong(77); w.WriteInt(1); w.WriteInt(2); w.WriteInt(3); })), Is.EqualTo(new PvpTeamMemberRecord(77, 1, 2, 3)));
+        Assert.That(PvpMessage.Read(R(w => { w.WriteByte(0x6e); w.WriteInt(1); w.WriteInt(6); })), Is.EqualTo(new PvpTeamResult(1, 6)));
+        Assert.That(PvpMessage.Read(R(w => { w.WriteByte(0x6f); w.WriteInt(0); w.WriteInt(450); })), Is.EqualTo(new PvpTeamFlagGauge(0, 450)));
+        Assert.That(PvpMessage.Read(R(w => { w.WriteByte(0x70); w.WriteInt(2); w.WriteInt(1); })), Is.EqualTo(new PvpTeamNotice(2, 1)));
+        Assert.That(PvpMessage.Read(R(w => { w.WriteByte(0x71); w.WriteUnicodeString("Ann"); w.WriteByte(2); })), Is.EqualTo(new PvpTeamFlagNotice("Ann", 2)));
+    }
+
+    [Test]
+    public void ANewModeWithTrailingBytesIsRefused() {
+        Assert.That(() => PvpMessage.Read(R(w => { w.WriteByte(9); w.WriteInt(1); w.WriteByte(0); })), Throws.Exception);
+        Assert.That(() => PvpMessage.Read(R(w => { w.WriteByte(10); w.WriteByte(0); })), Throws.Exception);
+        Assert.That(() => PvpMessage.Read(R(w => { w.WriteByte(12); w.WriteByte(1); w.WriteInt(1); w.WriteInt(2); w.WriteByte(0); })), Throws.Exception);
+        Assert.That(() => PvpMessage.Read(R(w => { w.WriteByte(0x71); w.WriteUnicodeString("A"); w.WriteByte(1); w.WriteByte(0); })), Throws.Exception);
+    }
+
+    /// <summary>UIPvPGuildTeamDialog::vfunc_79 (uipvpguildteamdialog.cpp:230-300): RecvOp 0x9A.</summary>
+    [Test]
+    public void TeamPvpReadsTheRoundAndTheResult() {
+        Assert.That((ushort)Inbound.TeamPvp, Is.EqualTo(0x9A));
+        Assert.That(() => RcLane.Gms2Inbound(Inbound.TeamPvp), Throws.Exception, "GMS2 has no mapped TeamPvp opcode");
+        var s = (TeamPvpRound)TeamPvpMessage.Read(R(w => {
+            w.WriteByte((byte)'s'); w.WriteInt(2); w.WriteInt(1234); w.WriteInt(0); w.WriteInt(2); w.WriteLong(10); w.WriteLong(11);
+            w.WriteLong(500); w.WriteInt(3); w.WriteLong(600); w.WriteInt(4);
+        }));
+        Assert.That((s.Round, s.EndTime, s.Unused, s.A, s.B), Is.EqualTo((2, 1234, 0, new TeamPvpScore(500, 3), new TeamPvpScore(600, 4))));
+        Assert.That(s.CharacterIds, Is.EqualTo(new long[] { 10, 11 }));
+        Assert.That(TeamPvpMessage.Read(R(w => { w.WriteByte((byte)'t'); w.WriteLong(0); })), Is.EqualTo(new TeamPvpResult(0)));
+        Assert.That(TeamPvpMessage.Read(R(w => { w.WriteByte(7); w.WriteInt(1); })), Is.EqualTo(new TeamPvpOther(7)));
+        Assert.That(() => TeamPvpMessage.Read(R(w => { w.WriteByte((byte)'t'); w.WriteLong(1); w.WriteByte(0); })), Throws.Exception);
+    }
 
     /// <summary>CPVPManager::OnMessage's Unk_PvpTimer part (unit_141017950_pvprankinglist.cpp:143-201).</summary>
     [Test]
