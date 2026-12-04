@@ -458,41 +458,59 @@ namespace Ms2.Avm2.Flash
             // the objects removed this frame by depth, and the child that followed each removed object (a replacing
             // placement comes after the one it replaces, which was placed earlier); built only when a frame removes
             // something. When that child was itself removed, the anchor walks on to the child that followed it.
+            // The two maps come from a pool with one pair per nesting level (an object the loop instantiates can run a
+            // constructor that builds another clip's frame), taken at the frame's first removal and cleared on the way out.
             Dictionary<int, AsDisplayObject> removedAt = null;
             Dictionary<AsDisplayObject, AsDisplayObject> removedNext = null;
-            for (int i = 0; i < pls.Count; i++)
+            int level = buildLevel++;
+            try
             {
-                var pl = pls[i]; var tr = tracks[i];
-                bool alive = tr.AliveAt(f);
-                mc.Live.TryGetValue(pl, out var cur);
-                if (alive && cur == null)
+                for (int i = 0; i < pls.Count; i++)
                 {
-                    if (removedAt != null && pl["replace"] != null && removedAt.TryGetValue(J.Iv(pl["depth"]), out var gone))
+                    var pl = pls[i]; var tr = tracks[i];
+                    bool alive = tr.AliveAt(f);
+                    mc.Live.TryGetValue(pl, out var cur);
+                    if (alive && cur == null)
                     {
-                        replaceBefore = removedNext[gone];
-                        while (replaceBefore != null && removedNext.TryGetValue(replaceBefore, out var next)) replaceBefore = next;
-                        replaceParent = mc;
+                        if (removedAt != null && pl["replace"] != null && removedAt.TryGetValue(J.Iv(pl["depth"]), out var gone))
+                        {
+                            replaceBefore = removedNext[gone];
+                            while (replaceBefore != null && removedNext.TryGetValue(replaceBefore, out var next)) replaceBefore = next;
+                            replaceParent = mc;
+                        }
+                        var o = Instantiate(mc, pl, mc.TL.Scope);
+                        replaceParent = null; replaceBefore = null;
+                        if (o != null) { mc.Live[pl] = o; ApplyMoves(o, pl, tr, f); if (mc.OnStage) EnterStage(o); }
                     }
-                    var o = Instantiate(mc, pl, mc.TL.Scope);
-                    replaceParent = null; replaceBefore = null;
-                    if (o != null) { mc.Live[pl] = o; ApplyMoves(o, pl, tr, f); if (mc.OnStage) EnterStage(o); }
-                }
-                else if (alive) ApplyMoves(cur, pl, tr, f);
-                else if (cur != null)
-                {
-                    mc.Live.Remove(pl);
-                    if (cur.Parent == mc)
+                    else if (alive) ApplyMoves(cur, pl, tr, f);
+                    else if (cur != null)
                     {
-                        int idx = mc.Children.IndexOf(cur);
-                        removedAt ??= new Dictionary<int, AsDisplayObject>();
-                        removedNext ??= new Dictionary<AsDisplayObject, AsDisplayObject>();
-                        removedAt[cur.Depth] = cur;
-                        removedNext[cur] = idx + 1 < mc.Children.Count ? mc.Children[idx + 1] : null;
-                        mc.RemoveChildInternal(cur, true);
+                        mc.Live.Remove(pl);
+                        if (cur.Parent == mc)
+                        {
+                            int idx = mc.Children.IndexOf(cur);
+                            if (removedAt == null)
+                            {
+                                while (removedPool.Count <= level) removedPool.Add((new Dictionary<int, AsDisplayObject>(), new Dictionary<AsDisplayObject, AsDisplayObject>()));
+                                (removedAt, removedNext) = removedPool[level];
+                            }
+                            removedAt[cur.Depth] = cur;
+                            removedNext[cur] = idx + 1 < mc.Children.Count ? mc.Children[idx + 1] : null;
+                            mc.RemoveChildInternal(cur, true);
+                        }
                     }
                 }
             }
+            finally
+            {
+                buildLevel--;
+                if (removedAt != null) { removedAt.Clear(); removedNext.Clear(); }
+            }
         }
+
+        // BuildFrame's removed-object maps by nesting level, and the level of the BuildFrame running now
+        readonly List<(Dictionary<int, AsDisplayObject> At, Dictionary<AsDisplayObject, AsDisplayObject> Next)> removedPool = new();
+        int buildLevel;
 
         static void ApplyMoves(AsDisplayObject o, JsonObject pl, Timeline.Track tr, int f)
         {
