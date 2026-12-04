@@ -191,9 +191,13 @@ public partial class DevEndpoint
             // the viewport's mouse position (Viewport.GetMousePosition, what the movie views sample every 50 ms) follows only the
             // pointer, not a parsed event: moved here too, so a click is at the point the game reads
             GetViewport().WarpMouse(pos);
+            // a parsed mouse event is read as window pixels and taken back through the inverse of the root viewport's final
+            // (stretch) transform, so it carries x, y moved into window pixels: with the content scaled (a 1024x768 movie in a
+            // 1280x720 window) the raw x, y would click a different point than the warped pointer hovers
+            var win = GetViewport().GetFinalTransform() * pos;
             if (what == "move")
             {
-                Godot.Input.ParseInputEvent(new InputEventMouseMotion { Position = pos, GlobalPosition = pos, Relative = Vector2.Zero });
+                Godot.Input.ParseInputEvent(new InputEventMouseMotion { Position = win, GlobalPosition = win, Relative = Vector2.Zero });
                 return new JsonObject { ["sent"] = "mouse move", ["at"] = Struct(pos) };
             }
             MouseButton button = what switch
@@ -202,9 +206,9 @@ public partial class DevEndpoint
                 "wheel_up" => MouseButton.WheelUp, "wheel_down" => MouseButton.WheelDown, _ => throw new ArgumentException("unknown mouse " + what),
             };
             var mask = button switch { MouseButton.Left => MouseButtonMask.Left, MouseButton.Right => MouseButtonMask.Right, MouseButton.Middle => MouseButtonMask.Middle, _ => (MouseButtonMask)0 };
-            Godot.Input.ParseInputEvent(new InputEventMouseMotion { Position = pos, GlobalPosition = pos });
+            Godot.Input.ParseInputEvent(new InputEventMouseMotion { Position = win, GlobalPosition = win });
             foreach (bool down in pressed is { } one ? new[] { one } : new[] { true, false })
-                Godot.Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = button, Pressed = down, Position = pos, GlobalPosition = pos, ButtonMask = down ? mask : 0 });
+                Godot.Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = button, Pressed = down, Position = win, GlobalPosition = win, ButtonMask = down ? mask : 0 });
             return new JsonObject { ["sent"] = "mouse " + what, ["at"] = Struct(pos) };
         }
         if (r.GetString("action") is { } action)
