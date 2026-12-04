@@ -57,7 +57,7 @@ public class DialogDepthLayerTests
     const string WindowClass = "scaleform.ms2.controls.dialog.Window";
     const string CommonDepthClass = "scaleform.ms2.common.CommonDepth";
 
-    static List<AsDisplayObject> Windows(Player p)
+    internal static List<AsDisplayObject> Windows(Player p)
     {
         var found = new List<AsDisplayObject>();
         if (p.RT.GetClass(WindowClass) is not { } w) return found;
@@ -79,12 +79,12 @@ public class DialogDepthLayerTests
         return p.RT.GetProperty(layers, Name.Public(layer.ToString(System.Globalization.CultureInfo.InvariantCulture)));
     }
 
-    static IEnumerable<Type> Controllers() =>
+    internal static IEnumerable<Type> Controllers() =>
         typeof(UiController).Assembly.GetTypes().Where(t => !t.IsAbstract && typeof(UiController).IsAssignableFrom(t)).OrderBy(t => t.Name);
 
     /// <summary>A controller without its ctor run, except the story book viewer: its layers are its book's, so it gets a fresh book
     /// (the layers OpenBook leaves when it asks for none).</summary>
-    static UiController Make(Type t) => t == typeof(CartoonDialogController)
+    internal static UiController Make(Type t) => t == typeof(CartoonDialogController)
         ? new CartoonDialogController(new CartoonBook(() => null!))
         : (UiController)RuntimeHelpers.GetUninitializedObject(t);
 
