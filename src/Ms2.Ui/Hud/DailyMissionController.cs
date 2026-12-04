@@ -26,6 +26,10 @@ public sealed class DailyMissionController : UiController
     public QuestTable Table;
     /// <summary>CQuestManager's records (vfunc_o10_3, GetQuestsByStateAndGrade).</summary>
     public IQuestState State;
+    /// <summary>The records one refresh pass walks: <see cref="State"/>'s list read once for the pass (each walk below would
+    /// otherwise map and copy every record again; the client walks m_quests50 in place).</summary>
+    IQuestState Walk => pass ?? State;
+    Snapshot pass;
 
     /// <summary>SendQuest (@0x140c00070): Quest mode 0x18 with the quest (<see cref="Ms2.Net.Packets.QuestGuideRewardRequest"/>).</summary>
     public event Action<int> SendGuideReward;
@@ -61,9 +65,14 @@ public sealed class DailyMissionController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        RefreshGroupTabs();
-        RefreshRecommendList();
-        RefreshLevelGuide();
+        pass = Snapshot.Of(State);
+        try
+        {
+            RefreshGroupTabs();
+            RefreshRecommendList();
+            RefreshLevelGuide();
+        }
+        finally { pass = null; }
     }
 
     /// <summary>
@@ -74,9 +83,14 @@ public sealed class DailyMissionController : UiController
     {
         if (IsClosed || Pending == 0) return;
         int p = Pending;
-        if ((p & 1) != 0) RefreshLevelGuide();
-        if ((p & 2) != 0) RefreshRecommendList();
-        if ((p & 4) != 0) RefreshCounts();
+        pass = Snapshot.Of(State);
+        try
+        {
+            if ((p & 1) != 0) RefreshLevelGuide();
+            if ((p & 2) != 0) RefreshRecommendList();
+            if ((p & 4) != 0) RefreshCounts();
+        }
+        finally { pass = null; }
         Pending = 0;
     }
 
@@ -165,10 +179,11 @@ public sealed class DailyMissionController : UiController
         if (Host?.Entity == null || Host.Child("m_recommendList") is not { } list) return;
         var dp = Host.Get(list, "dataProvider");
         if (!Rt.IsNullish(dp)) Host.Invoke(dp, "cleanUp");       // FUN_1422dd1d0 (ascorelist.cpp:150)
-        foreach (var (rec, q) in RecommendedRows(Table, State, Group))
+        foreach (var (rec, q) in RecommendedRows(Table, Walk, Group))
         {
-            var row = QuestRow(rec, q);
-            if (row != null && !Rt.IsNullish(dp)) Host.Invoke(dp, "push", Host.Obj(row.ToArray()));     // AddItem (ascorelist.cpp:159)
+            // the row is added even when FillQuestRow left it empty (no local player), so the list keeps one row per quest
+            var row = QuestRow(rec, q) ?? new List<(string, object)>();
+            if (!Rt.IsNullish(dp)) Host.Invoke(dp, "push", Host.Obj(row.ToArray()));     // AddItem (ascorelist.cpp:159)
         }
         Host.Invoke(list, "invalidate");
         Host.Invoke(list, "validateNow");
@@ -189,7 +204,7 @@ public sealed class DailyMissionController : UiController
             if (row != null) Host.Invoke("addLevelGuide", Host.Obj(row.ToArray()));
         }
         if (!Model.HasLocalPlayer) return;
-        int cur = MissionPoints(Table, State), max = MaxMissionPoint(Table, State);
+        int cur = MissionPoints(Table, Walk), max = MaxMissionPoint(Table, Walk);
         Host.Invoke("setPC", cur);
         SetPointGauge(cur, max);
     }
@@ -210,7 +225,7 @@ public sealed class DailyMissionController : UiController
                 string key = g == 2 && Pc.Level < 0x32 ? "newbee" : GroupKeys[g];
                 if (!Rt.IsNullish(dp))
                     Host.Invoke(dp, "push", Host.Obj(("label", Model.Tables.Common("s_daily_mission_" + key) ?? ""),
-                                                     ("enabled", GroupHasQuest(Table, State, g) ? 1 : 0)));
+                                                     ("enabled", GroupHasQuest(Table, Walk, g) ? 1 : 0)));
             }
             Host.Set(bar, "selectedIndex", 0);
             Host.Invoke(bar, "invalidate");
@@ -235,12 +250,12 @@ public sealed class DailyMissionController : UiController
         if (Host?.Entity == null) return;
         var clear = new List<object>(6);
         var satisfied = new List<object>(6);
-        for (int g = 0; g < 6; g++) clear.Add(RewardedCount(Table, State, g));
-        for (int g = 0; g < 6; g++) satisfied.Add(SatisfiedCount(Table, State, g));
+        for (int g = 0; g < 6; g++) clear.Add(RewardedCount(Table, Walk, g));
+        for (int g = 0; g < 6; g++) satisfied.Add(SatisfiedCount(Table, Walk, g));
         Host.Invoke("refreshClearCount", new AsArray(Host.RT, clear));       // InvokeWithArray
         Host.Invoke("refreshSatisfiedCount", new AsArray(Host.RT, satisfied));
-        int max = MaxMissionPoint(Table, State);
-        int cur = MissionPoints(Table, State);
+        int max = MaxMissionPoint(Table, Walk);
+        int cur = MissionPoints(Table, Walk);
         SetPointGauge(cur, max);
     }
 
@@ -374,4 +389,18 @@ public sealed class DailyMissionController : UiController
 
     /// <summary>The first condition's goal (m_conditions[0]-&gt;m_nGoal).</summary>
     static int Goal(QuestData q) => (int)q.Conditions[0].Goal;
+
+    /// <summary>A refresh pass's view of the quest state: the record list read once, the rest asked of the state.</summary>
+    sealed class Snapshot : IQuestState
+    {
+        readonly IQuestState inner;
+        Snapshot(IQuestState inner) { this.inner = inner; Records = inner.Records; }
+        public static Snapshot Of(IQuestState state) => state == null ? null : new Snapshot(state);
+        public IReadOnlyList<QuestRecord> Records { get; }
+        public QuestRecord Get(int questId) => inner.Get(questId);
+        public bool CanStart(int questId) => inner.CanStart(questId);
+        public int PlayerLevel => inner.PlayerLevel;
+        public long CharacterId => inner.CharacterId;
+        public bool NpcFieldOpen(int npcId, int fieldId) => inner.NpcFieldOpen(npcId, fieldId);
+    }
 }

@@ -27,7 +27,9 @@ public class DailyMissionTests
     {
         readonly SortedDictionary<int, QuestRecord> map = new();
         public FakeState(IEnumerable<QuestRecord> records) { foreach (var r in records) map[r.Id] = r; }
-        public IReadOnlyList<QuestRecord> Records => map.Values.ToList();
+        public IReadOnlyList<QuestRecord> Records { get { Reads++; return map.Values.ToList(); } }
+        /// <summary>How often <see cref="Records"/> was read (a live state maps and copies every record on each read).</summary>
+        public int Reads;
         public QuestRecord Get(int questId) => map.TryGetValue(questId, out var r) ? r : null;
         public bool CanStart(int questId) => false;
         public int PlayerLevel => 0;
@@ -147,6 +149,20 @@ public class DailyMissionTests
         Assert.That(bar, Is.Not.Null);
         Assert.That((int)Rt.ToNumber(h.Get(h.Get(bar, "m_container"), "length")), Is.EqualTo(points.Count), "one guide entry per mission point quest");
         Assert.That(rt.Errors, Is.Empty);
+        // one refresh pass (vfunc_72) reads the record list once, however many walks it makes
+        c.OnQuestUpdated(daily[0].Id);
+        if (points.Count > 0) c.OnQuestUpdated(points[0].Id);
+        Assert.That(c.Pending, Is.Not.EqualTo(0));
+        state.Reads = 0;
+        c.Update();
+        Assert.That(state.Reads, Is.EqualTo(1), "record list reads in one refresh pass");
+        // without a local player FillQuestRow leaves each row empty, but RefreshRecommendList still adds it
+        int g0 = Enumerable.Range(0, 6).First(g => daily.Any(q => q.GuideGroup == g));
+        model.HasLocalPlayer = false;
+        c.OnCallback("onChangeIndex", new object[] { g0 });
+        Assert.That(Rows(), Is.EqualTo(daily.Count(q => q.GuideGroup == g0)), "one row per quest without a local player");
+        model.HasLocalPlayer = true;
+        c.OnCallback("onChangeIndex", new object[] { g0 });
         var complete = recs.First(r => r.Complete && r.IsActive);
         var open = recs.First(r => !r.Complete && r.IsActive);
         c.OnCallback("onReceiveItem", new object[] { (uint)complete.Id });
