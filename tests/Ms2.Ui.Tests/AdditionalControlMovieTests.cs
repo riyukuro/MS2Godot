@@ -1,0 +1,26 @@
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// UIAdditionalControlDialog (UI type 0x4e8f, "AdditionalEffectControlDialog", uiadditionalcontroldialog.cpp) is the developer
+/// tool of the debug hotkeys (UISceneGamePlay::HandleDebugHotkeys, uiscenegame.cpp:1294) and of the debug center menu
+/// (uidialogcenterdialog.cpp:252). No data set has a movie for it or for the debug center menu, so the dialog has nothing to
+/// build from and is not ported; the packet it sends (RequestAdditionalEffect 0x5C) stays in the net layer.
+/// </summary>
+[DataFixture]
+public class AdditionalControlMovieTests
+{
+    [Test]
+    [GameData]
+    public void NoMovieOfTheDeveloperToolIsInTheData()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var names = packs.List("Resource/Gfx").Select(n => Path.GetFileNameWithoutExtension(n).ToLowerInvariant()).ToHashSet();
+        var found = names.Where(n => n.Contains("additionalcontrol") || n.Contains("additionaleffectcontrol") || n.Contains("dialogcenter")).OrderBy(n => n).ToList();
+        TestContext.Out.WriteLine($"developer tool movies: [{string.Join(",", found)}]");
+        Assert.That(found, Is.Empty, "a movie of the tool would need its controller");
+    }
+}

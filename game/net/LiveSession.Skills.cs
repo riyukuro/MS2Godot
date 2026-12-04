@@ -29,8 +29,8 @@ public partial class LiveSession
     }
 
     /// <summary>SendOp RequestAdditionalEffect 0x5C of the GM additional-effect dialog (uiadditionalcontroldialog.cpp:139-160).
-    /// STILL-OPEN: the dialog (UIAdditionalControlDialog) and its AdditionalLevelData check have no port; nothing calls this yet.
-    /// False offline.</summary>
+    /// The dialog (UIAdditionalControlDialog, a developer tool of the debug hotkeys) has no port: no data set has its movie
+    /// (AdditionalControlMovieTests), so nothing calls this. False offline.</summary>
     public bool SendAdditionalEffect(Ms2.Net.Packets.AdditionalEffectRequest req)
     {
         if (game == null) return false;
