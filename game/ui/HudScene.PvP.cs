@@ -48,11 +48,11 @@ public partial class HudScene
         live.PlayerKillNoticeReceived += on;
         Action<PvpKillNotice> onPvp = OnPvpKillNotice;
         live.PvpKillNoticeReceived += onPvp;
-        var t = hudModel.Tables;
+        // The HUD model is made after BuildHud watches the session: the strings are looked up when a mode needs one.
         var d = pvpDialogs = new PvpFieldDialogs(live.PvpManager)
         {
-            Common = t.Common,
-            CommonByKey = key => t.Common(key) ?? "",
+            Common = id => hudModel?.Tables?.Common(id) ?? "",
+            CommonByKey = key => hudModel?.Tables?.Common(key) ?? "",
             ChatLine = (text, kind) => { if (!string.IsNullOrEmpty(text)) ChatLog.AddSystemLine(text, kind); },
             Sound = key => FieldAudio.Instance?.PlayUi(key),
             ArenaDialog = () => ArenaDialog,
