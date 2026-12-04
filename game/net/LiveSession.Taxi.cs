@@ -103,6 +103,7 @@ public partial class LiveSession
             StartCasting = (text, ms) => CastingBar?.StartCastingText(null, text ?? "", ms, showTime: false, activeBar: true, endText: ""),
             CancelCasting = () => CastingBar?.Cancel(),
             PlaySound = key => FieldAudio.Instance?.PlayUi(key),
+            ReleaseHeldItem = () => HeldItem.EnterState(HeldItemState.TaxiCall, Send),
             PlayAnimation = name =>
             {
                 if (!TaxiPlayerReady) return;

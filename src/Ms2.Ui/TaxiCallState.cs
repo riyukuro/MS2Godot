@@ -60,6 +60,9 @@ public sealed class TaxiCallState
     public Action EnterIdle;
     /// <summary>PlaySystemSound(s_strTaxiCall, "") (vfunc_4 :232): the system sound row, local player only, after the bar opens.</summary>
     public Action<string> PlaySound;
+    /// <summary>vfunc_4 with its data for the own pc (statetaxicalldata.cpp:179-184): a held item goes with PC::SendRequestCube
+    /// (<see cref="HeldItemState.TaxiCall"/>), before the call animation.</summary>
+    public Action ReleaseHeldItem;
     /// <summary>s_strTaxiCall (statetaxicalldata.cpp:30), a system sound row of table/systemsound.xml (the pc's voice by gender and job).</summary>
     public const string CallSound = "PC_Taxi_Call";
     /// <summary>The call animation's sequence name (vfunc_4 :227).</summary>
@@ -89,6 +92,7 @@ public sealed class TaxiCallState
         elapsed = 0;
         end = durationMs;
         Finished = false;
+        if (local) ReleaseHeldItem?.Invoke();                    // :179-184
         PlayAnimation?.Invoke(CallAnimation);                    // :227, before the local-only bar
         if (local)
         {

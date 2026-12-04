@@ -136,6 +136,7 @@ public partial class LiveSession
 
         bool Own => s.player != null && IsInstanceValid(s.player);
         public void Send(IOutPacket packet) => s.Send(packet);
+        public void ReleaseHeldItem() => s.HeldItem.EnterState(HeldItemState.HomeConvenient, s.Send);
         public string Common(int id) => MessageBoxData.Common(id);
 
         public void StartCasting(string text, int durationMs) =>

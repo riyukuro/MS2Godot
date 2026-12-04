@@ -105,7 +105,7 @@ public sealed class HeldItem
     }
 
     /// <summary>A state's vfunc_4 for the local pc (FUN_1417b84b0): the states that start with PC::SendRequestCube.
-    /// Rope, Climb, Ladder, Talk and the emotions test GetHeldItem first, Ride, Dead, Glide and SwimDash don't; SendRequestCube tests it
+    /// Rope, Climb, Ladder, Talk and the emotions test GetHeldItem first, Ride, Dead, Glide, Swim and SwimDash don't; SendRequestCube tests it
     /// itself, so the result is the same. Every other state sends nothing.</summary>
     public bool EnterState(HeldItemState state, Action<IOutPacket> send) => state switch
     {
@@ -123,28 +123,46 @@ public sealed class HeldItem
         HeldItemState.AutoInteraction => SendRequestCube(send), // StateAutoInteraction::vfunc_4 (stateinteractdata.cpp:690-695)
         HeldItemState.TreeWatering => SendRequestCube(send),    // StateTreeWatering::vfunc_4 (statetreewateringcontext.cpp:114-118)
         HeldItemState.SwimDash => SendRequestCube(send),        // StateSwimDash::vfunc_4 (stateswimdash.cpp:96-98), after its fallback too
+        HeldItemState.Swim => SendRequestCube(send),            // StateSwim::vfunc_4 (stateswim.cpp:94-96), for the local pc always
+        HeldItemState.TaxiCall => SendRequestCube(send),        // StateTaxiCall::vfunc_4 with its data (statetaxicalldata.cpp:179-184)
+        HeldItemState.CashCall => SendRequestCube(send),        // StateCashCall::vfunc_4 with its data (statecashcalldata.cpp:173-178)
+        HeldItemState.HomeConvenient => SendRequestCube(send),  // StateHomeConvenient::vfunc_4 (statehomeconvenient.cpp:258-263)
+        HeldItemState.CoupleEmotion => SendRequestCube(send),   // StateCoupleEmotion::vfunc_4 (statecoupleemotion.cpp:418-420), before its data test
+        HeldItemState.Homemade => SendRequestCube(send),        // StateHomemade::vfunc_4 (statehomemade.cpp:157-159)
+        HeldItemState.Nurturing => SendRequestCube(send),       // StateNurturing::vfunc_4 (statenurturing.cpp:176-179)
         HeldItemState.Talk => SendRequestCube(send),            // StateTalk::vfunc_4 (statetalk.cpp:124-126)
         HeldItemState.TriggerFollowNpc => SendRequestCube(send), // StateTriggerFollowNpc::vfunc_4 (stateemotionidle.cpp:502-505), before its data test
         HeldItemState.Grab => SendRequestCube(send),            // StateGrabTarget::vfunc_4 with its data (statedatagrabtarget.cpp:95-100)
         _ => false,
     };
 
-    /// <summary>The PC state ids (PC ctor, pc.cpp:675-697) whose state is in <see cref="HeldItemState"/>: 8 ladder, 9 rope,
-    /// 0xc dead, 0x1d climb, 0x21 ride, 0x26 summon, 0x1c swim dash, 0x16 talk, 0x2c recall, 0x39 auto interaction, 0x3e tree watering, 0x46 trigger follow npc (pc.cpp:709). STILL-OPEN: 0xb emotion and 0x1e glide map to Other until those states are
-    /// ported (their vfunc_4 also calls SendRequestCube); TriggerEmotion's id is not registered in that ctor.</summary>
+    /// <summary>The PC state ids (PC ctor, pc.cpp:668-721) whose vfunc_4 lets go of the own pc's held item with no state data,
+    /// as OnUserState enters them (vfunc_59(state, 0, 0, 0), scenestategame.cpp:5759-5771): 8 ladder, 9 rope, 0xb emotion, 0xc dead,
+    /// 0x16 talk, 0x1b swim, 0x1c swim dash, 0x1d climb, 0x1e glide, 0x21 ride, 0x26 summon, 0x2c recall, 0x35 trigger emotion,
+    /// 0x37 homemade, 0x39 auto interaction, 0x3a couple emotion, 0x3e tree watering, 0x40 nurturing, 0x46 trigger follow npc.
+    /// The states that release only with their data (0x19/0x1a interaction, 0x20 hold, 0x25 taxi call, 0x2a cash call, 0x2b grab,
+    /// 0x36 home convenient, 0x47 wedding emotion) go to idle here and keep it. Glide's capsule overlap return before its release
+    /// (stateglide.cpp:136-139) is not tested here.</summary>
     public static HeldItemState ForStateId(int state) => state switch
     {
         8 => HeldItemState.Ladder,
         9 => HeldItemState.Rope,
+        0xb => HeldItemState.Emotion,
         0xc => HeldItemState.Dead,
+        0x1b => HeldItemState.Swim,
         0x1c => HeldItemState.SwimDash,
         0x16 => HeldItemState.Talk,
         0x1d => HeldItemState.Climb,
+        0x1e => HeldItemState.Glide,
         0x21 => HeldItemState.Ride,
         0x26 => HeldItemState.Summon,
         0x2c => HeldItemState.Recall,
+        0x35 => HeldItemState.TriggerEmotion,
+        0x37 => HeldItemState.Homemade,
         0x39 => HeldItemState.AutoInteraction,
+        0x3a => HeldItemState.CoupleEmotion,
         0x3e => HeldItemState.TreeWatering,
+        0x40 => HeldItemState.Nurturing,
         0x46 => HeldItemState.TriggerFollowNpc,
         _ => HeldItemState.Other,
     };
@@ -191,4 +209,4 @@ public sealed class HeldItem
 }
 
 /// <summary>The local pc's states whose vfunc_4 calls PC::SendRequestCube (see <see cref="HeldItem.EnterState"/>).</summary>
-public enum HeldItemState { Other, Ride, Rope, Climb, Ladder, Dead, Glide, Emotion, TriggerEmotion, Hold, Summon, Recall, AutoInteraction, TreeWatering, SwimDash, Talk, TriggerFollowNpc, Grab }
+public enum HeldItemState { Other, Ride, Rope, Climb, Ladder, Dead, Glide, Emotion, TriggerEmotion, Hold, Summon, Recall, AutoInteraction, TreeWatering, SwimDash, Talk, TriggerFollowNpc, Grab, Swim, TaxiCall, CashCall, HomeConvenient, CoupleEmotion, Homemade, Nurturing }

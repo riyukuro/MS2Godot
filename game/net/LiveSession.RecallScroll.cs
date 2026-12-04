@@ -171,6 +171,7 @@ public partial class LiveSession
 
         public bool HasPlayer => s.player != null && IsInstanceValid(s.player) && s.selfObject > 0;
         public void Send(IOutPacket packet) => s.Send(packet);
+        public void ReleaseHeldItem() => s.HeldItem.EnterState(HeldItemState.Recall, s.Send);
 
         public bool StartCasting(ICastingEventListener listener, string text, int durationMs)
         {

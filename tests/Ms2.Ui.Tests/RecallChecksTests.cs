@@ -160,6 +160,21 @@ public class RecallChecksTests
         public void PlayPlayerAnim(string animName, bool loop) { Anim = animName; AnimHolds = loop; }
         public void StopPlayerInteractAnim() => Anim = null;
         public bool UseItem(long uid) { Used.Add(uid); return true; }
+        public int Releases;
+        public string AnimAtRelease = "unset";
+        public void ReleaseHeldItem() { Releases++; AnimAtRelease = Anim; }
+    }
+
+    [Test]
+    public void TheRecallLetsGoOfTheHeldItemBeforeItsAnimation()
+    {
+        // StateRecall::vfunc_4 (statesummon.cpp:495-505): the own pc's PC::SendRequestCube, then "Object_React_A"
+        var h = new Host();
+        new RecallCast(h).Start(0x77, 5000, "Recalling");
+        Assert.That((h.Releases, h.AnimAtRelease, h.Anim), Is.EqualTo((1, (string)null, "Object_React_A")));
+        h = new Host { Has = false };
+        new RecallCast(h).Start(0x77, 5000, "Recalling");
+        Assert.That(h.Releases, Is.Zero, "no own pc, no state");
     }
 
     [Test]

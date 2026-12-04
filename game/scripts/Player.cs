@@ -682,7 +682,12 @@ public partial class Player : CharacterBody3D
         if (s == MoveState.Ladder) HeldStateEntered?.Invoke(Ms2.Ui.HeldItemState.Ladder);
         else if (s == MoveState.Rope) HeldStateEntered?.Invoke(Ms2.Ui.HeldItemState.Rope);
         else if (s == MoveState.Climb) HeldStateEntered?.Invoke(Ms2.Ui.HeldItemState.Climb);
-        if (s == MoveState.Swim) swimRideTick = syncClock;                   // StateSwim::vfunc_4: m_nMode = the server tick
+        if (s == MoveState.Swim)
+        {
+            swimRideTick = syncClock;                   // StateSwim::vfunc_4: m_nMode = the server tick
+            // StateSwim::vfunc_4 (stateswim.cpp:94-96): the own pc lets go of its held item, with RequestCube 0x12
+            HeldStateEntered?.Invoke(Ms2.Ui.HeldItemState.Swim);
+        }
         if (s == MoveState.Fall) fallStartY = float.IsNaN(fallStartY) ? GlobalPosition.Y : fallStartY;
         if (s == MoveState.Land || (s == MoveState.Idle && old is MoveState.Fall or MoveState.Jump)) SendFallDamage();
         else if (s == MoveState.Idle && old == MoveState.Hit && Grounded) SendFallDamage();

@@ -208,6 +208,9 @@ public interface IRecallHost
     bool StartCasting(ICastingEventListener listener, string text, int durationMs);
     /// <summary>UICastingBar 0x4e72 FUN_1418e1390 (cancel).</summary>
     void CancelCasting();
+    /// <summary>vfunc_4 for the own pc (statesummon.cpp:495-501): a held item goes with PC::SendRequestCube
+    /// (<see cref="HeldItemState.Recall"/>), before the animation.</summary>
+    void ReleaseHeldItem();
     long NowMs { get; }
     void PlayPlayerAnim(string animName, bool loop);
     void StopPlayerInteractAnim();
@@ -221,7 +224,7 @@ public interface IRecallHost
 /// ClientConstants RecallCastingTime (+0x3628, 5000 when the tables do not set it); a finished cast uses the scroll (its
 /// uid) or, with no scroll (-1), sends Party 0x1d, then returns to state 1; move input leaves for state 2, whose exit
 /// cancels the bar.
-/// STILL-OPEN: vfunc_4's held item put back (SendRequestCube), the owner's zero move (vfunc_22 of the move direction) and
+/// STILL-OPEN: the owner's zero move (vfunc_22 of the move direction) and
 /// FUN_14166e0a0 at the exit, and FUN_1417b9460's queued skill while no key is held.
 /// </summary>
 public sealed class RecallCast : ICastingEventListener
@@ -255,6 +258,7 @@ public sealed class RecallCast : ICastingEventListener
         target = scrollOrNoScroll;
         active = true;
         finished = false;
+        host.ReleaseHeldItem();
         host.PlayPlayerAnim(Animation, true);
         endMs = 0;
         if (!host.StartCasting(this, label ?? "", castMs)) endMs = host.NowMs + castMs;

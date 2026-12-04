@@ -17,6 +17,21 @@ public class TaxiCallCastTests
     }
 
     [Test]
+    public void TheLocalCallLetsGoOfTheHeldItemBeforeTheCallAnimation()
+    {
+        // StateTaxiCall::vfunc_4 with its data (statetaxicalldata.cpp:179-184, :227): the own pc's PC::SendRequestCube, then the
+        // animation; another pc's call and a call with no data keep it
+        var log = new List<string>();
+        TaxiCallState New() => new() { ReleaseHeldItem = () => log.Add("let go"), PlayAnimation = a => log.Add("anim"), EnterIdle = () => log.Add("idle") };
+        New().Begin(true, 5, 3000, true);
+        Assert.That(log, Is.EqualTo(new[] { "let go", "anim" }));
+        log.Clear();
+        New().Begin(true, 5, 3000, false);
+        New().Begin(false, 5, 3000, true);
+        Assert.That(log, Is.EqualTo(new[] { "anim", "idle" }));
+    }
+
+    [Test]
     public void AnotherPlayersCallHasNoBar()
     {
         var log = new List<string>();

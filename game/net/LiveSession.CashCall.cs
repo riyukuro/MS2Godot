@@ -177,6 +177,7 @@ public partial class LiveSession
 
         bool Own => s.player != null && IsInstanceValid(s.player);
         public void Send(IOutPacket packet) => s.Send(packet);
+        public void ReleaseHeldItem() => s.HeldItem.EnterState(HeldItemState.CashCall, s.Send);
 
         /// <summary>FindItemByUid then FUN_140a63880(item, argument), as <see cref="RecallHost.UseItem"/> does with "".</summary>
         public bool UseItem(long uid, string argument)

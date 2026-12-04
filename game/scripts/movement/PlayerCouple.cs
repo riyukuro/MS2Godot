@@ -64,6 +64,7 @@ public partial class Player
         CancelSkillSequence();
         StopInteractAnim();
         Enter(MoveState.CoupleEmotion);
+        HeldStateEntered?.Invoke(Ms2.Ui.HeldItemState.CoupleEmotion);   // :418-420, the own pc's PC::SendRequestCube first
         Couple.Enter(data, sub);
         coupleInfo = null;
         couplePath = null;

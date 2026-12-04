@@ -123,6 +123,19 @@ public class CashCallTests
         public void SetShown(bool shown) { Shown = shown; Log.Add(shown ? "show" : "hide"); }
         public void SpawnEffect(string path) => Log.Add("effect " + path);
         public void EnterIdle() => Log.Add("rest");
+        /// <summary>The held item's release: how often, and how many log lines were there before it.</summary>
+        public int Releases, ReleasedAfter = -1;
+        public void ReleaseHeldItem() { Releases++; ReleasedAfter = Log.Count; }
+    }
+
+    [Test]
+    public void TheCallLetsGoOfTheHeldItemAfterTheAnimationAndBeforeTheBar()
+    {
+        // StateCashCall::vfunc_4 (statecashcalldata.cpp:170-178): PlayAnimation, then the own pc's PC::SendRequestCube, then the bar
+        var h = new Host();
+        new CashCallState(h).Begin(CashCall.KindMeso, 0, 2000062, 3000);
+        Assert.That((h.Releases, h.ReleasedAfter), Is.EqualTo((1, 1)));
+        Assert.That(h.Log, Is.EqualTo(new[] { "anim AirTaxi_A", "cast [64c{0}] 3000" }));
     }
 
     static void Run(CashCallState s, int ms) { for (int i = 0; i < ms / 10; i++) s.Tick(0.01); }

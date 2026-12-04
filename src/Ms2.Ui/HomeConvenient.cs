@@ -73,6 +73,9 @@ public interface IHomeConvenientHost
     /// <summary>PlayAnimation(name, 1.0, false, false) and PlayAnimationById(0) (the idle).</summary>
     void PlayAnimation(string name);
     void PlayIdle();
+    /// <summary>vfunc_4 for the own pc (statehomeconvenient.cpp:258-263): a held item goes with PC::SendRequestCube
+    /// (<see cref="HeldItemState.HomeConvenient"/>).</summary>
+    void ReleaseHeldItem();
     /// <summary>The doctor's talk (Finish's kind 3): PC::FUN_141661aa0 &gt; 0 picks the npc's job talk, else HomeDoctorScriptID1.</summary>
     void BeginDoctorTalk();
 }
@@ -84,7 +87,6 @@ public interface IHomeConvenientHost
 /// after, Finish's SetSub(0x89, 0) adding no time. Finish (@0x140ddd950, :187-232): the bank sends RequestHomeBank(kind), the doctor
 /// opens its talk. A move input in 0x88 sends the owner to the walk state (vfunc_8, :325-339), which leaves the state with nothing
 /// sent; leaving cancels the bar (vfunc_5, :287-301). A hit's reaction returns to idle (vfunc_6, :342).
-/// STILL-OPEN: the held item's SendRequestCube in vfunc_4 (:262-263).
 /// </summary>
 public sealed class HomeConvenientState
 {
@@ -133,6 +135,7 @@ public sealed class HomeConvenientState
         host.PlayAnimation(animation);
         elapsed = 0;
         end = durationMs + 100;
+        host.ReleaseHeldItem();     // :261-262, after the animation and before the bar
         host.StartCasting(host.Common(LabelId(kind)) ?? "", durationMs);
     }
 

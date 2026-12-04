@@ -21,6 +21,19 @@ public class HomeConvenientTests
         public void PlayAnimation(string name) => Log.Add($"anim {name}");
         public void PlayIdle() => Log.Add("idle");
         public void BeginDoctorTalk() => DoctorTalks++;
+        public int Releases, ReleasedAfter = -1;
+        public void ReleaseHeldItem() { Releases++; ReleasedAfter = Log.Count; }
+    }
+
+    [Test]
+    public void TheCallLetsGoOfTheHeldItemAfterTheAnimationAndBeforeTheBar()
+    {
+        // StateHomeConvenient::vfunc_4 (statehomeconvenient.cpp:252-263): PlayAnimation, then the own pc's PC::SendRequestCube
+        var h = new Host();
+        new HomeConvenientState(h).Begin(3, 1000, "EmergencyHelicopter_A");
+        Assert.That((h.Releases, h.ReleasedAfter), Is.EqualTo((1, 1)));
+        Assert.That(h.Log[0], Is.EqualTo("anim EmergencyHelicopter_A"));
+        Assert.That(h.Log[1], Does.StartWith("cast "));
     }
 
     static HomeConvenientFacts Ok => new() { OwnsHome = true, CanEnter = true };

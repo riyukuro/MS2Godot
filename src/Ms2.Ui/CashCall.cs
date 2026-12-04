@@ -135,6 +135,9 @@ public interface ICashCallHost
     void SystemNotice(string text);
     /// <summary>GetStringCommon(id).</summary>
     string Common(int id);
+    /// <summary>vfunc_4 for the own pc (statecashcalldata.cpp:173-178): a held item goes with PC::SendRequestCube
+    /// (<see cref="HeldItemState.CashCall"/>).</summary>
+    void ReleaseHeldItem();
     /// <summary>CommonResource's member by its commonResource.xml key; "" when absent.</summary>
     string CommonResource(string key);
     /// <summary>The casting bar 0x4e72: StartCastingText(0, text, ms, false, true, "") and FUN_1418e1390 (stop).</summary>
@@ -159,7 +162,7 @@ public interface ICashCallHost
 /// cash air taxi's), or with no effect goes to 0x6d at once (+100 ms); 0x6c -> OnArrived (:341) hides the pc for the air taxis and
 /// waits 1 s; 0x6d -> OnLeave (:358) sends the request (SendRequest :378) and waits 3 s; after that the state returns to idle
 /// (vfunc_7(1), :186). vfunc_5 (leave, :195-215) shows the item's "not used" notice 0xa0 when the request was not sent.
-/// STILL-OPEN: the held item's SendRequestCube (vfunc_4 :170), the hit reaction (vfunc_6 :291), and the medic's leave delay and
+/// STILL-OPEN: the hit reaction (vfunc_6 :291), and the medic's leave delay and
 /// notice (kind 5) and the bank (kind 6), which this port does not start.
 /// </summary>
 public sealed class CashCallState
@@ -233,6 +236,7 @@ public sealed class CashCallState
         host.PlayAnimation(AnimationName(kind));
         elapsed = 0;
         end = durationMs + 100;
+        host.ReleaseHeldItem();     // :177-178, after the animation and before the bar
         host.StartCasting(host.Common(kind == 6 ? BankCastTextId : CastTextId) ?? "", durationMs);
     }
 
