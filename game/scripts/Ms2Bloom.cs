@@ -460,31 +460,35 @@ void main() {
     }
 
     /// <summary>OutlineRenderStep (outlinerenderstep.cpp:19-77): the mask blurred across, then down, then composited.</summary>
-    void RunOutline(int mode, Vector2I size, Rid color, Rid mask, RDUniform bloom)
+    void RunOutline(int mode, Vector2I size, Rid color, Rid mask, Uniform bloom)
     {
         Run(4, size, new Vector2(1f / size.X, 0), Sampled(0, mask, true), Image(1, outlineH));
         Run(4, size, new Vector2(0, 1f / size.Y), Sampled(0, outlineH, true), Image(1, outlineV));
-        if (bloom != null) Run(mode, size, Vector2.Zero, Image(0, color), bloom, Sampled(2, mask, true), Sampled(3, outlineV, true));
+        if (bloom.Tex.IsValid) Run(mode, size, Vector2.Zero, Image(0, color), bloom, Sampled(2, mask, true), Sampled(3, outlineV, true));
         else Run(mode, size, Vector2.Zero, Image(0, color), Sampled(2, mask, true), Sampled(3, outlineV, true));
     }
 
-    static RDUniform Image(int binding, Rid tex)
-    {
-        var u = new RDUniform { UniformType = RenderingDevice.UniformType.Image, Binding = binding };
-        u.AddId(tex);
-        return u;
-    }
+    /// <summary>One binding of a pass's uniform set: an image, or a texture with its sampler. A value, so a frame's passes
+    /// make no RDUniform wrapper once their set is known.</summary>
+    readonly record struct Uniform(RenderingDevice.UniformType Type, int Binding, Rid Sampler, Rid Tex);
 
-    RDUniform Sampled(int binding, Rid tex, bool nearest = false)
-    {
-        var u = new RDUniform { UniformType = RenderingDevice.UniformType.SamplerWithTexture, Binding = binding };
-        u.AddId(nearest ? point : sampler);
-        u.AddId(tex);
-        return u;
-    }
+    /// <summary>A pass's whole uniform set by what is in it (unused slots default).</summary>
+    readonly record struct SetKey(int Mode, Uniform A, Uniform B, Uniform C, Uniform D, Uniform E);
 
-    void Run(int mode, Vector2I size, Vector2 step, params RDUniform[] uniforms)
+    static Uniform Image(int binding, Rid tex) => new(RenderingDevice.UniformType.Image, binding, default, tex);
+
+    Uniform Sampled(int binding, Rid tex, bool nearest = false) =>
+        new(RenderingDevice.UniformType.SamplerWithTexture, binding, nearest ? point : sampler, tex);
+
+    // The uniform sets by their contents, render thread only. UniformSetCacheRD frees a set when a texture in it is freed
+    // (a resize, an outline that ends), so a remembered set is used only while the device still holds it; a freed texture's
+    // id is never handed out again, so a stale entry is never matched by new textures, and the map is cleared when it grows.
+    readonly System.Collections.Generic.Dictionary<SetKey, Rid> sets = new();
+
+    Rid UniformSet(SetKey key)
     {
+        if (sets.TryGetValue(key, out var known) && rd.UniformSetIsValid(known)) return known;
+        if (sets.Count >= 64) sets.Clear();
         // the cache copies the uniforms into its own set, so the wrappers are disposed here (they ran at ~9 a frame
         // and sat in the SDK's disposables tracker until a GC finalized them)
         // an Array<T> only wraps a non-generic Array, and that one is what the tracker holds: build it under `using`
@@ -492,14 +496,26 @@ void main() {
         // disposable too, and left alone it kept every uniform alive (ObjectCount and the tracker's Variant entries
         // grew by ~9 a frame until a GC): convert under `using`, the array keeps its own copy
         using var raw = new Godot.Collections.Array();
-        foreach (var u in uniforms)
-        {
-            using var v = Variant.From(u);
-            raw.Add(v);
-        }
-        var array = new Array<RDUniform>(raw);
-        var set = UniformSetCacheRD.GetCache(shaders[mode], 0, array);
-        foreach (var u in uniforms) u.Dispose();
+        Add(raw, key.A); Add(raw, key.B); Add(raw, key.C); Add(raw, key.D); Add(raw, key.E);
+        var set = UniformSetCacheRD.GetCache(shaders[key.Mode], 0, new Array<RDUniform>(raw));
+        sets[key] = set;
+        return set;
+    }
+
+    static void Add(Godot.Collections.Array raw, Uniform u)
+    {
+        if (!u.Tex.IsValid) return;
+        using var r = new RDUniform { UniformType = u.Type, Binding = u.Binding };
+        if (u.Sampler.IsValid) r.AddId(u.Sampler);
+        r.AddId(u.Tex);
+        using var v = Variant.From(r);
+        raw.Add(v);
+    }
+
+    void Run(int mode, Vector2I size, Vector2 step, Uniform a, Uniform b = default, Uniform c = default, Uniform d = default,
+        Uniform e = default)
+    {
+        var set = UniformSet(new SetKey(mode, a, b, c, d, e));
         var pc = pcValues;   // render thread only: reused, no array a pass
         pc[0] = step.X; pc[1] = step.Y; pc[2] = Threshold; pc[3] = Offset; pc[4] = BloomScale; pc[5] = GlowScale;
         pc[6] = dofNear; pc[7] = dofFar; pc[8] = zNear; pc[9] = zFar; pc[10] = ortho;
@@ -531,7 +547,7 @@ void main() {
             {
                 var c = buffers.GetColorLayer(view, false);
                 if (dof) RunDof(size, c, buffers.GetDepthLayer(view, false), mask);
-                else if (mask.IsValid) RunOutline(6, size, c, mask, null);
+                else if (mask.IsValid) RunOutline(6, size, c, mask, default);
                 else Run(3, size, Vector2.Zero, Image(0, c));
             }
             return;
