@@ -1,0 +1,96 @@
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>What a click on each game menu entry does in the HUD (<see cref="GameMenuBindings"/>): the whole list of
+/// <see cref="GameMenuTable.Defs"/> and the field key rows, and the arena entry's conditions (UIGameMenuDialog::FUN_14193b670
+/// @0x14193b670, keytable.cpp:813-818).</summary>
+public class GameMenuBindingsTests
+{
+    static GameMenuDef Def(int id) => GameMenuTable.Defs.First(d => d.Id == id);
+    static bool On(int _) => true;
+    static bool Off(int _) => false;
+    static Func<int, bool> Only(int feature) => f => f == feature;
+
+    [Test]
+    public void EveryEntryOfTheMenuTableIsBoundOrListedAsNotPorted()
+    {
+        var unbound = GameMenuTable.Defs.Where(d => GameMenuBindings.StateOf(d) == GameMenuBindings.State.Unbound)
+            .Select(d => $"{d.Id} {d.Name} (action {d.Action ?? "none"}, dialog 0x{d.UiId:x})").ToList();
+        Assert.That(unbound, Is.Empty, "entries a click does nothing for, and nobody listed");
+        int bound = GameMenuTable.Defs.Count(d => GameMenuBindings.StateOf(d) == GameMenuBindings.State.Bound);
+        int listed = GameMenuTable.Defs.Count(d => GameMenuBindings.StateOf(d) == GameMenuBindings.State.NotPortedListed);
+        int groups = GameMenuTable.Defs.Count(d => GameMenuBindings.StateOf(d) == GameMenuBindings.State.Group);
+        TestContext.WriteLine($"{GameMenuTable.Defs.Count} entries: {bound} bound, {listed} not ported, {groups} group headings");
+        Assert.That(bound + listed + groups, Is.EqualTo(GameMenuTable.Defs.Count));
+        Assert.That(bound, Is.GreaterThan(25));
+    }
+
+    [Test]
+    public void ANotPortedRowNamesAnEntryThatIsNotAlsoBound()
+    {
+        foreach (var (id, reason) in GameMenuBindings.NotPorted)
+        {
+            var def = Def(id);
+            Assert.That(reason, Does.Contain("not ported").Or.Contain("has no counterpart").Or.Contain("opens from a url"), $"entry {id}: a reason");
+            if (def.Action != null) Assert.That(GameMenuBindings.BoundActions, Does.Not.Contain(def.Action), $"entry {id} {def.Name}");
+            else Assert.That(GameMenuBindings.BoundUiIds, Does.Not.Contain(def.UiId), $"entry {id} {def.Name}");
+        }
+    }
+
+    [Test]
+    public void EveryBoundActionBelongsToAnEntry()
+    {
+        foreach (var a in GameMenuBindings.BoundActions)
+            Assert.That(GameMenuTable.Defs.Any(d => d.Action == a), Is.True, a);
+    }
+
+    [Test]
+    public void EveryFieldKeyRowDialogIsBoundOrListedAsNotPorted()
+    {
+        int rows = 0;
+        foreach (long action in FieldShortcuts.DialogActions)
+        {
+            int id = FieldShortcuts.DialogOfAction(action, On);
+            Assert.That(GameMenuBindings.StateOfKeyDialog(id), Is.Not.EqualTo(GameMenuBindings.State.Unbound), $"key row {action} toggles 0x{id:x}");
+            rows++;
+        }
+        Assert.That(rows, Is.GreaterThan(25));
+    }
+
+    [Test]
+    public void TheArenaEntryTogglesTheRankDuelLobbyWhileFeature4eIsOn()
+    {
+        var arena = Def(19);
+        Assert.That(arena.Name, Is.EqualTo("individualbattle"));
+        Assert.That(arena.Action, Is.EqualTo(GameMenuActions.ToggleArena));
+        Assert.That(GameMenuBindings.StateOf(arena), Is.EqualTo(GameMenuBindings.State.Bound));
+        Assert.That(GameMenuBindings.DialogOf(arena, On), Is.EqualTo(0x4f04));
+        Assert.That(GameMenuBindings.DialogOf(arena, Only(0x4e)), Is.EqualTo(0x4f04));
+        Assert.That(GameMenuBindings.DialogOf(arena, Off), Is.Zero, "feature 0x4e off: the closed season box, no dialog");
+        Assert.That(GameMenuBindings.DialogOf(arena, Only(0x4d)), Is.Zero);
+        Assert.That(GameMenuBindings.ArenaOpens(null), Is.False);
+    }
+
+    [Test]
+    public void TheArenaKeyShowsTheClosedSeasonBoxOnlyWithFeature4eOff()
+    {
+        Assert.That(FieldShortcuts.ArenaClosedBox(400020, Off), Is.True);
+        Assert.That(FieldShortcuts.ArenaClosedBox(400020, On), Is.False);
+        Assert.That(FieldShortcuts.ArenaClosedBox(400021, Off), Is.False, "another row");
+        Assert.That(FieldShortcuts.DialogOfAction(400020, Off), Is.Zero);
+        Assert.That(FieldShortcuts.DialogOfAction(400020, On), Is.EqualTo(0x4f04));
+        Assert.That(FieldShortcuts.PvpArenaClosedKey, Is.EqualTo("s_pvp_arena_close_test_season_msg"));
+    }
+
+    [Test]
+    public void TheBlackMarketAttendAndQuitEntriesAreBound()
+    {
+        Assert.That(GameMenuBindings.DialogOf(Def(18), On), Is.EqualTo(0x4e97));
+        Assert.That(GameMenuBindings.StateOf(Def(18)), Is.EqualTo(GameMenuBindings.State.Bound));
+        Assert.That(GameMenuBindings.DialogOf(Def(38), On), Is.EqualTo(0x4eb8));
+        foreach (int id in new[] { 38, 48, 49 })
+            Assert.That(GameMenuBindings.StateOf(Def(id)), Is.EqualTo(GameMenuBindings.State.Bound), $"entry {id}");
+    }
+}

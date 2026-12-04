@@ -27,6 +27,15 @@ public static class GameMenuActions
     /// <summary>The dungeonSearch entry's handler: ToggleDialog(0x4f84) while feature 0xf9 is on, else ToggleDialog(0x4f1c)
     /// (@0x14193d5e0, uigamemenudialog.cpp:2213; the key action 400018 does the same, keytable.cpp:806-808).</summary>
     public const string ToggleDungeonSearch = "FUN_14193d5e0";
+    /// <summary>The individualbattle entry's handler: ToggleDialog(0x4f04) while feature 0x4e is on, else the
+    /// s_pvp_arena_close_test_season_msg box (@0x14193b670, uigamemenudialog.cpp:1821-1827).</summary>
+    public const string ToggleArena = "FUN_14193b670";
+    /// <summary>The attend entry's handler, ToggleDialog(0x4eb8) (@0x14193c630, uigamemenudialog.cpp:1997).</summary>
+    public const string ToggleAttend = "FUN_14193c630";
+    /// <summary>The characterSelect entry's handler, SendRequestQuit (@0x14193d3d0, uigamemenudialog.cpp:2158).</summary>
+    public const string SelectCharacter = "FUN_14193d3d0";
+    /// <summary>The end entry's handler: the game exit box 0x288 (@0x14193d400, uigamemenudialog.cpp:2164).</summary>
+    public const string GameEnd = "FUN_14193d400";
 }
 
 /// <summary>One CGameMenuItem: a table/gamemenu.xml menu or child, with its filter.</summary>
@@ -55,6 +64,9 @@ public sealed class GameMenuTable
 {
     /// <summary>RegisterDefs in its order; an entry whose feature is off is not registered. Id 51's dialog is 0x4f67 with
     /// feature 251 on, else 0x4f87.</summary>
+    /// <summary>Every CGameMenuDef RegisterDefs makes (gameeventmanagercli.cpp:486-692), in the order of its ids.</summary>
+    public static IReadOnlyList<GameMenuDef> Defs => AllDefs;
+
     static readonly GameMenuDef[] AllDefs =
     {
         new(1, "worldmap", "$s_gamemenu_btn_worldmap", "s_tooltip_gamemenu_worldmap", "", 400006, 0x4e42, 0),
@@ -75,7 +87,7 @@ public sealed class GameMenuTable
         new(16, "cashshop", "$s_gamemenu_btn_cashshop", "s_tooltip_gamemenu_cashshop", "", 400017, 0x4ebc, 0, Action: "FUN_14193b5b0"),
         new(17, "beauty", "$s_gamemenu_popup_beauty", "s_tooltip_gamemenu_beauty", "", 400024, 0x4efe, 0),
         new(18, "blackmarket", "$s_gamemenu_popup_blackmarket", "s_tooltip_gamemenu_blackmarket", "", 400021, 0x4e97, 0),
-        new(19, "individualbattle", "$s_gamemenu_popup_individualbattle", "s_tooltip_gamemenu_individualbattle", "", 400020, 0x4f04, 0, Action: "FUN_14193b670"),
+        new(19, "individualbattle", "$s_gamemenu_popup_individualbattle", "s_tooltip_gamemenu_individualbattle", "", 400020, 0x4f04, 0, Action: GameMenuActions.ToggleArena),
         new(20, "characterability", "$s_gamemenu_popup_characterability", "s_tooltip_gamemenu_enable_characterability", "", 400025, 0x4f0c, 0),
         new(21, "design", "$s_gamemenu_btn_design", "s_tooltip_gamemenu_design", "", 400028, 0x4e69, 0, Action: "FUN_14193bbe0"),
         new(22, "home", "$s_gamemenu_btn_home", "s_tooltip_gamemenu_home", "s_returnhome_disable", 300035, 0, 0, Action: "FUN_14193b750"),
@@ -94,7 +106,7 @@ public sealed class GameMenuTable
         new(35, "levelup_package", "$s_gamemenu_btn_levelup_package", "s_tooltip_gamemenu_levelup_package", "", 0, 0x4f2f, 0, Action: "FUN_14193c3c0", EnabledBy: "UILevelUpPackageDialog::HasOpenPackageQuest"),
         new(36, "maver", "$s_gamemenu_popup_adventurebar", "s_tooltip_gamemenu_adventurebar", "", 400015, 0x4e6a, 92),
         new(37, "stamp", "$s_gamemenu_popup_stampevent", "s_tooltip_gamemenu_stampevent", "", 0, 0x4f33, 0, Action: "OpenStampEventDialog"),
-        new(38, "attend", "$s_gamemenu_popup_attendgift", "s_tooltip_gamemenu_attendgift", "", 0, 0x4eb8, 0, Action: "FUN_14193c630"),
+        new(38, "attend", "$s_gamemenu_popup_attendgift", "s_tooltip_gamemenu_attendgift", "", 0, 0x4eb8, 0, Action: GameMenuActions.ToggleAttend),
         new(39, "pet", "$s_gamemenu_btn_pet", "s_tooltip_gamemenu_pet", "", 400035, 0x4f38, 140, Action: "FUN_14193c730"),
         new(40, "live", "$s_gamemenu_btn_live_cam", "s_tooltip_gamemenu_live_cam", "", 400015, 0x4e6a, 0, Action: "FUN_14193c780"),
         new(41, "timerun", "$s_gamemenu_btn_time_run_event", "s_tooltip_gamemenu_time_run_event", "", 0, 0x4f43, 0, Action: "FUN_14193c800", EnabledBy: "UITimeRunEventDialog::FUN_140ee3290"),
@@ -104,8 +116,8 @@ public sealed class GameMenuTable
         new(45, "gallery", "$s_gamemenu_popup_galleryevent", "s_tooltip_gamemenu_gallery", "", 0, 0x4f59, 0, Action: "FUN_14193cf60"),
         new(46, "skyFortress", "$s_gamemenu_popup_sky_fortress", "s_tooltip_gamemenu_sky_fortress", "", 0, 0, 0, Action: "FUN_14193d030"),
         new(47, "rps", "$s_gamemenu_popup_rps", "s_tooltip_gamemenu_rps", "", 0, 0x4f5f, 0, Action: "FUN_14193d250"),
-        new(48, "characterSelect", "$s_gamemenu_popup_characterselect", "s_tooltip_gamemenu_characterselect", "", 0, 0, 0, Action: "FUN_14193d3d0"),
-        new(49, "end", "$s_gamemenu_popup_end", "s_tooltip_gamemenu_end", "", 0, 0, 0, Action: "FUN_14193d400"),
+        new(48, "characterSelect", "$s_gamemenu_popup_characterselect", "s_tooltip_gamemenu_characterselect", "", 0, 0, 0, Action: GameMenuActions.SelectCharacter),
+        new(49, "end", "$s_gamemenu_popup_end", "s_tooltip_gamemenu_end", "", 0, 0, 0, Action: GameMenuActions.GameEnd),
         new(51, "adventure_level", "$s_gamemenu_popup_adventure_level", "s_tooltip_gamemenu_adventure_level", "", 0, 0x4f67, 0),
         new(52, "world_champion", "$s_gamemenu_popup_world_champion", "s_tooltip_gamemenu_world_champion", "", 0, 0, 199, Action: "SendWorldChampionMode8"),
         new(53, "cashAttend", "$s_gamemenu_popup_cashAttend", "s_tooltip_gamemenu_cashAttend", "", 0, 0x4eb9, 0, Action: "FUN_14193d560"),

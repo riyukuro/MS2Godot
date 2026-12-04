@@ -1,0 +1,123 @@
+namespace Ms2.Ui.Hud;
+
+/// <summary>
+/// What the HUD does for each game menu entry (<see cref="GameMenuTable.Defs"/>): the entry's click is its m_onClick
+/// (<see cref="GameMenuDef.Action"/>) or, without one, CUIService::ToggleDialog(m_nUiId) (UIGameMenuDialog::vfunc_28
+/// @0x141936e30). An entry is bound when the HUD answers its action or its dialog id, and otherwise it is listed in
+/// <see cref="NotPorted"/> with the reason: a click on it does nothing and never falls back to another dialog. The HUD builds
+/// its dispatch from these ids and checks that it matches (<see cref="BoundUiIds"/>, <see cref="BoundActions"/>).
+/// </summary>
+public static class GameMenuBindings
+{
+    /// <summary>The dialog ids the HUD toggles for entries without an m_onClick (and for the key rows that name them).</summary>
+    public static readonly IReadOnlySet<int> BoundUiIds = new HashSet<int>
+    {
+        0x4e42, 0x4e49, 0x4e4d, 0x4e4f, 0x4efa, 0x4e21, 0x2711, 0x4e2d, 0x4f2d, 0x4e3e, 0x4e73, 0x4e97, 0x4f0c, 0x4f1e, 0x4eda,
+        0x4ef6, 0x4f0b, 0x4f53, 0x4f67, 0x4f6d, 0x4f8c,
+        // not an entry's id: the quest button (0x4f56), the dynamic action and chat emoticon windows
+        0x4f56, 0x4e7a, 0x4f80,
+        // the arena (0x4f04): entry 19's action and the key row 400020 name it
+        0x4f04,
+    };
+
+    /// <summary>The m_onClick handlers the HUD answers.</summary>
+    public static readonly IReadOnlySet<string> BoundActions = new HashSet<string>
+    {
+        GameMenuActions.OpenLearningQuest, GameMenuActions.ToggleSystemShop, GameMenuActions.ToggleChangeJob,
+        GameMenuActions.ToggleFamePointBoard, GameMenuActions.ToggleDungeonSearch, GameMenuActions.ToggleArena,
+        GameMenuActions.ToggleAttend, GameMenuActions.SelectCharacter, GameMenuActions.GameEnd,
+    };
+
+    /// <summary>Entries whose click does nothing yet, by entry id, with the client handler and the reason.</summary>
+    public static readonly IReadOnlyDictionary<int, string> NotPorted = new Dictionary<int, string>
+    {
+        [6] = "arcade: dialog 0x4efd is not ported",
+        [14] = "maver (maview): the web browser 0x4e6a opens from a url, the entry's url source is not ported",
+        [15] = "ugcshop: dialog 0x4ec1 is not ported (FUN_14193b630 also asks CTradeManagerEx::CanStartTrade)",
+        [16] = "cashshop: dialog 0x4ebc is not ported (FUN_14193b5b0 shows common box 0xa69 without the cash market flag)",
+        [17] = "beauty: dialog 0x4efe is not ported",
+        [21] = "design: dialog 0x4e69 is not ported (FUN_14193bbe0 asks the ugc turms box when not accepted)",
+        [22] = "home: the home return flow (FUN_14193b750) and the no-home dialog 0x4f3f are not ported",
+        [23] = "vip: dialog 0x4f1b is not ported (FUN_14193bda0 asks feature 0x4a)",
+        [29] = "ranking: dialog 0x4f24 is not ported",
+        [30] = "beauty_hair: the goto-beauty-map box and its SendBeauty answer (FUN_14193e2e0) are not ported",
+        [31] = "beauty_item: the goto-beauty-map box and its SendBeauty answer (FUN_14193e2e0) are not ported",
+        [32] = "beauty_skin: the goto-beauty-map box and its SendBeauty answer (FUN_14193e2e0) are not ported",
+        [33] = "club: dialog 0x4f25 is not ported",
+        [34] = "epic_restart: the epic restart event table and its SendQuest answer (FUN_14193c000) are not ported",
+        [35] = "levelup_package: dialog 0x4f2f is not ported",
+        [36] = "maver (adventurebar): the web browser 0x4e6a opens from a url, the entry's url source is not ported",
+        [37] = "stamp: dialog 0x4f33 is not ported",
+        [39] = "pet: dialog 0x4f38 (UIPetSystemDialog) is not ported",
+        [40] = "live: the platform's live cam handler (Unk_GmNet vfunc_66) has no counterpart",
+        [41] = "timerun: dialog 0x4f43 is not ported",
+        [42] = "mentoring: dialog 0x4f4b is not ported",
+        [45] = "gallery: dialog 0x4f59 is not ported",
+        [46] = "skyFortress: the sky fortress goto-map box and its answer (FUN_14193dab0) are not ported",
+        [47] = "rps: dialog 0x4f5f is not ported",
+        [52] = "world_champion: the mode 8 world champion request is not ported",
+        [53] = "cashAttend: dialog 0x4eb9 is not ported",
+        [57] = "coupledance: dialog 0x4f71 is not ported",
+        [60] = "collectitemgroupevent: dialog 0x4f81 is not ported",
+        [61] = "bingoevent: dialog 0x4f83 is not ported",
+        [62] = "payback: dialog 0x4f93 is not ported",
+        [64] = "longtermattendgift: dialog 0x4f98 is not ported",
+    };
+
+    /// <summary>The dialogs a key row (ExecuteActionKey, <see cref="FieldShortcuts"/>) toggles without a game menu entry that the HUD
+    /// answers itself: the dungeon room (0x4ebd), the dungeon finder (0x4f84) and the older dungeon search (0x4f1c).</summary>
+    public static readonly IReadOnlySet<int> FieldKeyBound = new HashSet<int> { 0x4ebd, 0x4f84, 0x4f1c };
+
+    /// <summary>Key rows whose dialog has no game menu entry and is not ported, by dialog id.</summary>
+    public static readonly IReadOnlyDictionary<int, string> KeyOnlyNotPorted = new Dictionary<int, string>
+    {
+        [0x4e5b] = "key row 400008 (the dialog the game menu's FUN_14193e760 toggles): not ported",
+        [0x4ec9] = "key row 400019: not ported",
+        [0x4f63] = "key row 800004: not ported",
+    };
+
+    /// <summary>Whether a key row's dialog is answered by the HUD or listed as not ported (every other id is unbound).</summary>
+    public static State StateOfKeyDialog(int uiId)
+    {
+        if (BoundUiIds.Contains(uiId) || FieldKeyBound.Contains(uiId)) return State.Bound;
+        if (KeyOnlyNotPorted.ContainsKey(uiId)) return State.NotPortedListed;
+        foreach (var d in GameMenuTable.Defs)
+            if (d.UiId == uiId && NotPorted.ContainsKey(d.Id)) return State.NotPortedListed;
+        return State.Unbound;
+    }
+
+    /// <summary>The state of one entry's click.</summary>
+    public enum State
+    {
+        /// <summary>The HUD answers the action or the dialog id.</summary>
+        Bound,
+        /// <summary>The entry is listed in <see cref="NotPorted"/>.</summary>
+        NotPortedListed,
+        /// <summary>A group heading: its click opens its sub menu, there is no handler.</summary>
+        Group,
+        /// <summary>Neither bound nor listed: a click does nothing and nobody knows.</summary>
+        Unbound,
+    }
+
+    public static State StateOf(GameMenuDef def)
+    {
+        if (def.Action == null && def.UiId == 0) return NotPorted.ContainsKey(def.Id) ? State.NotPortedListed : State.Group;
+        if (NotPorted.ContainsKey(def.Id)) return State.NotPortedListed;
+        if (def.Action != null) return BoundActions.Contains(def.Action) ? State.Bound : State.Unbound;
+        return BoundUiIds.Contains(def.UiId) ? State.Bound : State.Unbound;
+    }
+
+    /// <summary>The dialog an entry's handler toggles when its condition holds (0 for none), for the handlers that are one
+    /// ToggleDialog behind a condition: the arena (feature 0x4e) and the attend entry.</summary>
+    public static int DialogOf(GameMenuDef def, Func<int, bool> featureEnabled) => def.Action switch
+    {
+        GameMenuActions.ToggleArena => ArenaOpens(featureEnabled) ? FieldShortcuts.PvpArena : 0,
+        GameMenuActions.ToggleAttend => 0x4eb8,
+        null => def.UiId,
+        _ => 0,
+    };
+
+    /// <summary>FUN_14193b670: feature 0x4e on toggles the rank duel lobby (0x4f04), off shows the closed season box
+    /// (<see cref="FieldShortcuts.PvpArenaClosedKey"/>).</summary>
+    public static bool ArenaOpens(Func<int, bool> featureEnabled) => featureEnabled?.Invoke(FieldShortcuts.PvpArenaFeature) == true;
+}

@@ -87,6 +87,13 @@ public partial class HudScene
         return false;
     }
 
+    /// <summary>CUIService::ToggleDialog(0x4e97): an open window closes (vfunc_67), a closed one opens (the game menu's entry and key row 400021).</summary>
+    void ToggleBlackMarket()
+    {
+        if (BlackMarketOpen) { blackMarket.Close(); return; }
+        OpenBlackMarket();
+    }
+
     /// <summary>
     /// Opens the black market (CUIService::ShowDialog(0x4e97) -> vfunc_73, vfunc_65): the can-open test, the movie with the
     /// dialog's C++ side, then SendBlackMarketMode1. The movie is dropped when its close tween ends.

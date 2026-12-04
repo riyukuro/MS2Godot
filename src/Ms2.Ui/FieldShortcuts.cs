@@ -21,6 +21,15 @@ public static class FieldShortcuts
         DungeonFinder = 0x4f84, DungeonSearch = 0x4f1c, Mastery = 0x4f1e, SkillCompact = 0x4ef6, GameDictionary = 0x4f0b,
         PartySearch = 0x4eda, PvpArena = 0x4f04, Lapenshard = 0x4f6d;
 
+    /// <summary>The arena key (400020) and its closed-season box text, shown while feature 0x4e is off (keytable.cpp:813-818; the
+    /// game menu's arena entry does the same, uigamemenudialog.cpp:1821-1827).</summary>
+    public const long PvpArenaAction = 400020;
+    public const string PvpArenaClosedKey = "s_pvp_arena_close_test_season_msg";
+
+    /// <summary>The key row 400020 with feature 0x4e off: ExecuteActionKey shows the s_pvp_arena_close_test_season_msg box.</summary>
+    public static bool ArenaClosedBox(long action, Func<int, bool> featureEnabled) =>
+        action == PvpArenaAction && featureEnabled?.Invoke(PvpArenaFeature) != true;
+
     /// <summary>The features ExecuteActionKey asks (CFeatureManager::IsFeatureEnabled).</summary>
     public const int FinderFeature = 0xf9, PvpArenaFeature = 0x4e, Feature4a = 0x4a, Feature8c = 0x8c, LapenshardFeature = 0xd3;
 
@@ -51,8 +60,8 @@ public static class FieldShortcuts
     /// The dialog ExecuteActionKey (keytable.cpp:727) toggles for <paramref name="action"/>: 0 for an action that toggles none
     /// or whose feature is off. 400018 picks the finder (0x4f84) with feature 0xf9, else the older search (0x4f1c); 400020
     /// (feature 0x4e), 400026 (0x4a), 400035 (0x8c) and 400038 (0xd3) only with their feature.
-    /// STILL-OPEN: 400020 with its feature off shows the s_pvp_arena_close_test_season_msg box; 400038 asks the content shutdown
-    /// flag 0x5b (FUN_14025e7b0) first and shows system message 0x2f7; 400010 / 400011 (the beauty shop sub scene 0x620001f,
+    /// 400020 with its feature off opens nothing here (<see cref="ArenaClosedBox"/> says when the key shows the closed-season box
+    /// instead). STILL-OPEN: 400038 asks the content shutdown flag 0x5b (FUN_14025e7b0) first and shows system message 0x2f7; 400010 / 400011 (the beauty shop sub scene 0x620001f,
     /// from level 50, DAT_143ab2914), 400028 / 400030 (the game menu's own popups) and 300014 (the Trigger packet) are not
     /// dialog toggles and are not in this table.
     /// </summary>

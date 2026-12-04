@@ -3955,16 +3955,22 @@ public partial class HudScene : Node, IUiStageHost
         else if (def.Action == GameMenuActions.ToggleChangeJob) ToggleChangeJob();   // FUN_14193d590, uigamemenudialog.cpp:2200
         else if (def.Action == GameMenuActions.ToggleFamePointBoard) FamePointBoardMenu();   // FUN_14193cea0, uigamemenudialog.cpp:2101
         else if (def.Action == GameMenuActions.ToggleDungeonSearch) ToggleDungeonSearch();   // FUN_14193d5e0, uigamemenudialog.cpp:2213
+        else if (def.Action == GameMenuActions.ToggleArena) ToggleArenaEntry();   // FUN_14193b670, uigamemenudialog.cpp:1821
+        else if (def.Action == GameMenuActions.ToggleAttend) ToggleAttendGift();   // FUN_14193c630, uigamemenudialog.cpp:1997
+        else if (def.Action == GameMenuActions.SelectCharacter) SystemMenuSelectCharacter?.Invoke();   // FUN_14193d3d0: SendRequestQuit, as the system menu's OnSelectCharacter
+        else if (def.Action == GameMenuActions.GameEnd) ShowGameExitBox(commonStrings);   // FUN_14193d400: box 0x288, type 0x17 (uigamemenudialog.cpp:2164)
     }
 
-    /// <summary>CUIService::ToggleDialog for a game menu entry, for the dialogs this HUD has: the system menu (0x4e21, as
-    /// Esc toggles it), the quest log (0x4e3e) and the world map (0x4e42).</summary>
+    /// <summary>CUIService::ToggleDialog for a game menu entry, for the dialogs this HUD has (<see cref="GameMenuBindings.BoundUiIds"/>):
+    /// the system menu (0x4e21, as Esc toggles it), the quest log (0x4e3e), the world map (0x4e42) and the others below.</summary>
     void GameMenuToggle(int id)
     {
         if (id == 0x4e21) { if (systemMenu == null || systemMenu.IsClosed) OpenSystemMenu(); else systemMenu.Close(); }
         else if (id == 0x4e3e) ToggleQuestLog();
         else if (id == 0x4e42) ToggleWorldMap();
         else if (id == 0x4e2d) ToggleInventory();
+        else if (id == 0x4e97) ToggleBlackMarket();     // entry 18 "blackmarket", key row 400021
+        else if (id == FieldShortcuts.PvpArena) ToggleRankDuel();     // key row 400020 (its feature is tested by DialogOfAction)
         else if (id == 0x2711) ToggleMyInfo();      // "characterinfo" (gameeventmanagercli.cpp:486-494)
         else if (id == 0x4efa) ToggleLevelUpGuide();
         else if (id == 0x4f0b) ToggleGameDictionary();

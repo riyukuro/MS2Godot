@@ -229,6 +229,25 @@ public partial class HudScene
         return c;
     }
 
+    /// <summary>CUIService::ToggleDialog(0x4f04): an open lobby closes (vfunc_67), a closed one opens.</summary>
+    void ToggleRankDuel()
+    {
+        if (RankDuelDialog is { } open) { open.Close(); return; }
+        OpenRankDuelDialog();
+    }
+
+    /// <summary>The game menu's individualbattle entry (FUN_14193b670, uigamemenudialog.cpp:1821-1827): ToggleDialog(0x4f04) while
+    /// feature 0x4e is on, else the s_pvp_arena_close_test_season_msg box.</summary>
+    void ToggleArenaEntry()
+    {
+        if (GameMenuBindings.ArenaOpens(hudModel.IsFeatureEnabled)) ToggleRankDuel();
+        else ShowArenaClosedBox();
+    }
+
+    /// <summary>ShowMessageBox(GetStringByKey("s_pvp_arena_close_test_season_msg"), 0, 0, "") (keytable.cpp:817, uigamemenudialog.cpp:1826).</summary>
+    void ShowArenaClosedBox() =>
+        MessageBoxQueue.ShowMessageBox(hudModel.Tables.Common(FieldShortcuts.PvpArenaClosedKey), 0, null, "");
+
     /// <summary>OpenDialog(0x4f05): the rank duel result dialog.</summary>
     PvPRankDuelResultDialogController OpenRankDuelResult()
     {

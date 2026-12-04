@@ -19,7 +19,13 @@ public partial class HudScene
     bool FieldShortcutKey(InputEventKey k)
     {
         int id = FieldShortcuts.DialogOfKey(hudModel.Keys, IdOfKey(k), hudModel.IsFeatureEnabled, out long action);
-        if (id == 0) return false;
+        if (id == 0)
+        {
+            if (!FieldShortcuts.ArenaClosedBox(action, hudModel.IsFeatureEnabled)) return false;
+            if (RideRefusesKey((int)action)) return true;
+            ShowArenaClosedBox();   // keytable.cpp:813-818
+            return true;
+        }
         if (RideRefusesKey((int)action)) return true;
         if (id is FieldShortcuts.DungeonFinder or FieldShortcuts.DungeonSearch) ToggleDungeonSearch();
         else if (id == FieldShortcuts.DungeonRoom) ToggleDungeonRoom();
