@@ -69,6 +69,10 @@ public partial class Player : ISkillMotionOwner
         // inventory.cpp:1393) and the own skill sync plays its motion; vfunc_59(0x10) (mypc.cpp:1213-1216) runs the old state's
         // vfunc_5 (stateladder.cpp:206-216, statemanager.cpp:1266-1275, state.cpp:1059-1064) and the body falls under the skill
         else if (InClimbState) Enter(MoveState.Idle);
+        // in the glide the same vfunc_59(0x10) runs StateGlide::vfunc_5 (stateglide.cpp:188-207): the glide ends (its effect,
+        // row and name tag offsets) and the body falls under the skill, as a sequence cast in its first 100 ms or low over
+        // the ground passes FUN_141769b70
+        else if (State == MoveState.Glide) Enter(MoveState.Idle);
         if (Mount != null) Mount.PlayCast(key, speed);
         else
         {
