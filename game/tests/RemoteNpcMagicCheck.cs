@@ -192,7 +192,7 @@ public partial class RemoteNpcMagicCheck : Node3D
             {
                 keys = (List<(double time, string text)>)all[seq];
                 var seqEnds = F<System.Collections.IDictionary>(model, "Ends");
-                duration = seqEnds.Contains(seq) ? (double)seqEnds[seq].GetType().GetField("Item2").GetValue(seqEnds[seq]) : double.PositiveInfinity;
+                duration = seqEnds.Contains(seq) ? (((double EndKey, double Duration, bool Loops))seqEnds[seq]).Duration : double.PositiveInfinity;
             }
         }
         if (keys != null)

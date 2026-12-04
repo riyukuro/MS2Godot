@@ -571,6 +571,7 @@ public sealed partial class NpcLayer
         i.ModelNode = i.Visual.GetNodeOrNull<Node3D>(ModelPath);
         i.Skel = i.Visual.GetNodeOrNull<Skeleton3D>(HoldSkeletonPath);
         i.Baked = null;
+        i.PoseFreeDone = false;   // a new player and model (ChangeModel): its clips are scanned again
         // the baked route (Settings.BakedNpcAnimation): once the model's bake is there, the body draws its clips from it and the
         // player keeps only the clock and the tracks that move no bone; until then (the bake runs on a worker) the skeleton's
         // (<see cref="MoveToBake"/> moves it over once the bake is there)
