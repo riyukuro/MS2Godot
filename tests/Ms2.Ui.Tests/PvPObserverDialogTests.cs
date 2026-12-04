@@ -192,6 +192,8 @@ public class PvPObserverDialogTests
         e.C.OnTrigger(Match(TriggerDialogCommand.PvpObserver, A, B));
         e.C.Update();
         Assert.That(e.C.ShownTime, Is.EqualTo("0030"));
+        e.Now += 1; e.C.Update();     // 29.999 s left: the text of the second the frames below stay in
+        Assert.That(e.C.ShownTime, Is.EqualTo("0029"));
         long least = long.MaxValue;
         for (int run = 0; run < 5; run++)
         {
@@ -200,8 +202,9 @@ public class PvPObserverDialogTests
             least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
         }
         Assert.That(least, Is.EqualTo(0), "bytes allocated by 50 frames in one second");
-        e.Now += 750; e.C.Update();   // one second after the start
         Assert.That(e.C.ShownTime, Is.EqualTo("0029"));
+        e.Now += 1_000; e.C.Update();   // the next second: the text is set again
+        Assert.That(e.C.ShownTime, Is.EqualTo("0028"));
         Assert.That(e.Run.Errors, Is.Empty);
     }
 
@@ -238,6 +241,38 @@ public class PvPObserverDialogTests
         e.Now += 10_000; e.C.Update();
         Assert.That(e.C.IsClosed, Is.True);
         Assert.That(e.Log.Skip(1), Is.EqualTo(new[] { "stop effect 7", "damage observer False", "damage id 0", "stop observing" }));
+        Assert.That(e.Run.Errors, Is.Empty);
+    }
+
+    /// <summary>vfunc_72 (@0x141a91400, uipvpobserverdialog.cpp:143-151): the effect starts at ten seconds left (not at eleven),
+    /// stops at 0:00 with the timer's flag clear while the dialog stays open, does not start again in that open, and starts again
+    /// after a reopen (vfunc_65 clears m_1cc).</summary>
+    [Test, GameData]
+    public void TheCountdownEffectStartsAtTenSecondsStopsAtZeroAndPlaysAgainAfterAReopen()
+    {
+        var e = Open();
+        string effect = "effect " + tables.CommonResource(PvPObserverDialogController.TimeLimitEffectKey);
+        e.C.Timer.Set(e.Now, 12_000, 0);
+        e.C.OnTrigger(Match(TriggerDialogCommand.PvpObserver, A, B));
+        e.Log.Clear();
+        e.C.Update();
+        e.Now += 1_000; e.C.Update();
+        Assert.That((e.C.ShownTime, e.Log.Count), Is.EqualTo(("0011", 0)), "eleven seconds left: no effect");
+        e.Now += 1; e.C.Update();
+        Assert.That(e.C.ShownTime, Is.EqualTo("0010"));
+        Assert.That(e.Log, Is.EqualTo(new[] { effect }), "ten seconds left");
+        e.Now += 11_000; e.C.Update();
+        e.Now += 1_000; e.C.Update();
+        Assert.That((e.C.ShownTime, e.C.IsClosed, e.C.EffectRunning), Is.EqualTo(("0000", false, false)));
+        Assert.That(e.Log, Is.EqualTo(new[] { effect, "stop effect 7" }), "stopped once at 0:00, not started again");
+        e.C.Close();
+        Assert.That(e.Log.Count(l => l == "stop effect 7"), Is.EqualTo(1), "the close has no effect left to stop");
+        Reopen(e);
+        e.C.Timer.Set(e.Now, 5_000, 1);
+        e.C.Update();
+        Assert.That(e.Log, Is.EqualTo(new[] { effect }), "the reopened dialog plays it again");
+        e.C.Close();
+        Assert.That(e.Log, Is.EqualTo(new[] { effect, "stop effect 7" }), "the close stops it");
         Assert.That(e.Run.Errors, Is.Empty);
     }
 

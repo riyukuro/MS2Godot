@@ -206,7 +206,7 @@ public class EffectCasterKindSiteTests
         new("scripts/world/NpcTalk.cs", "FieldAudio.Instance?.PlayEventVoice(voice, npc.Position, 0, 1, null)", "PlayEventVoice(voice,",
             "0: the talk npc's page voice, PlayVoiceAt's kind 0 (uitalkcinematic.cpp:356, effectservice.cpp:1316)"),
         new("ui/HudScene.RoomTimer.cs", "live?.SpawnKeptEffectAt(name, System.Numerics.Vector3.Zero)", "RegionSkills.Spawn: CasterSystem",
-            "0: the timer dialogs' low-time effect, the target's m_nKind set to 0 with no actor (UITimerDialog::vfunc_72, uitimerdialog.cpp:76-80; UITriggerTimerDialog::vfunc_72, uitriggertimerdialog.cpp:90-94)"),
+            "0: the timer dialogs' low-time effect, the target's m_nKind set to 0 with no actor (UITimerDialog::vfunc_72, uitimerdialog.cpp:76-80; UITriggerTimerDialog::vfunc_72, uitriggertimerdialog.cpp:90-94; UIPvPObserverDialog::vfunc_72, uipvpobserverdialog.cpp:147-151)"),
         new("net/LiveSession.BuddyBadge.cs", "=> remote?.SpawnKeptEffectAt(effect, at)", "RegionSkills.Spawn: CasterSystem",
             "0: RemoteLayer.SpawnKeptEffectAt, RegionSkills.Spawn with no actor (its callers are rows of this table)"),
         new("scripts/world/NpcEmoticons.cs", "SpawnKeptEffectAt(effect, at)", "RegionSkills.Spawn: CasterSystem",

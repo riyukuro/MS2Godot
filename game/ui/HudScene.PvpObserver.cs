@@ -8,8 +8,10 @@ namespace Ms2Godot.Ui;
 /// (CTriggerService::FUN_141862110, triggerservice.cpp:556-597) fill it with the two fighters and open it, or start its close
 /// when a fighter id is 0. While open its vfunc_72 runs each frame over the session's field timer, and the fighters' hp
 /// changes (PC::vfunc_74) reach its bars. Its watch buttons run the local player's spectate (<see cref="PartyObserving"/>).
-/// STILL-OPEN: the low-time effect (the common resource's timeLimit) and UIDamageText's observer mode (0x4e32 SetObserver /
-/// SetObservedId) are not ported, so both are logged and not shown.
+/// The countdown's low-time effect (m_strCountdownEffect, the common resource's timeLimit) is CEffectService::FUN_1411a49c0 with
+/// no owner and kind 0 (vfunc_72 @0x141a91400, uipvpobserverdialog.cpp:147-151), removed by FUN_1411a6060 at 0:00 and in vfunc_67
+/// (:105, :143): the timer dialogs' kept field effect with no actor, its own instance.
+/// STILL-OPEN: UIDamageText's observer mode (0x4e32 SetObserver / SetObservedId) is not ported, so it is logged and not shown.
 /// </summary>
 public partial class HudScene
 {
@@ -18,6 +20,7 @@ public partial class HudScene
     public PvPObserverDialogController PvpObserver => pvpObserverMovie != null && pvpObserver is { IsClosed: false } o ? o : null;
     MovieDialog pvpObserverMovie;                // the movie, from open until OnEndClose
     Action unwatchPvpObserver;
+    readonly TimeLimitEffect pvpObserverEffect = new();
 
     void WatchPvpObserver()
     {
@@ -48,7 +51,7 @@ public partial class HudScene
 
     PvPObserverDialogController NewPvpObserver(Net.LiveSession live)
     {
-        bool effectLogged = false, damageLogged = false;
+        bool damageLogged = false;
         void DamageText(string what)
         {
             if (damageLogged) return;
@@ -61,12 +64,8 @@ public partial class HudScene
             FindFighter = id => Net.LiveSession.Instance?.PvpObserverFighter(id),
             Timer = live.FieldTimer,
             ServerTick = () => Net.LiveSession.Instance?.ServerTick ?? 0,
-            PlayEffect = name =>
-            {
-                if (!effectLogged) NotApplied.Print($"pvp observer: effect {name} is not played (no screen effect path)");
-                effectLogged = true;
-                return 0;
-            },
+            PlayEffect = pvpObserverEffect.Play,
+            StopEffect = pvpObserverEffect.Stop,
             StartObserving = PvpObserveFighter,
             ObserveCenter = team => { WireObserving(); observing.ObserveCenter(team); },
             StopObserving = () => { WireObserving(); observing.Stop(); },

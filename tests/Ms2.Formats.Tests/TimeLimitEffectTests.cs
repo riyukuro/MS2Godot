@@ -7,10 +7,11 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>
-/// The timer dialogs' low-time effect: UITimerDialog::vfunc_72 (@0x141b26780, uitimerdialog.cpp:56) and UITriggerTimerDialog::vfunc_72
-/// (@0x141b33200, uitriggertimerdialog.cpp:70) start the common resource's timeLimit effect with CEffectService::FUN_1411a49c0 (no owner,
-/// kind 0) and stop it with FUN_1411a6060. The effect xml is one soundEvent part, so the game scene must play it as a kept effect
-/// with no actor and stop it by its handle; the dialogs' controllers already call both hooks.
+/// The timer dialogs' low-time effect: UITimerDialog::vfunc_72 (@0x141b26780, uitimerdialog.cpp:56), UITriggerTimerDialog::vfunc_72
+/// (@0x141b33200, uitriggertimerdialog.cpp:70) and UIPvPObserverDialog::vfunc_72 (@0x141a91400, uipvpobserverdialog.cpp:147-151) start
+/// the common resource's timeLimit effect with CEffectService::FUN_1411a49c0 (no owner, kind 0) and stop it with FUN_1411a6060. The
+/// effect xml is one soundEvent part, so the game scene must play it as a kept effect with no actor and stop it by its handle; the
+/// dialogs' controllers already call both hooks.
 /// </summary>
 [DataFixture]
 public class TimeLimitEffectTests
@@ -31,10 +32,11 @@ public class TimeLimitEffectTests
         Assert.That(part.SoundEvent, Is.Not.Empty);
     }
 
-    /// <summary>The two scene files hand the effect to the field's effect layer, no actor, and stop it by the handle; the old
+    /// <summary>The three scene files hand the effect to the field's effect layer, no actor, and stop it by the handle; the old
     /// stand-in that only logged the name is gone.</summary>
     [TestCase("ui/HudScene.RoomTimer.cs", "PlayEffect = roomTimerEffect.Play", "StopEffectOf = roomTimerEffect.Stop")]
     [TestCase("ui/HudScene.TriggerTimer.cs", "PlayEffect = triggerTimerEffect.Play", "StopEffect = triggerTimerEffect.Stop")]
+    [TestCase("ui/HudScene.PvpObserver.cs", "PlayEffect = pvpObserverEffect.Play", "StopEffect = pvpObserverEffect.Stop")]
     public void TheTimerDialogsPlayAndStopTheEffectInTheField(string file, string playHook, string stopHook)
     {
         var text = File.ReadAllText(Path.Combine(GameDir(), file)).Replace("\r\n", "\n");
