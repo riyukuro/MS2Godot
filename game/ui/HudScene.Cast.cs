@@ -73,6 +73,7 @@ public partial class HudScene
         for (int dik = 1; dik < 0xd4; dik++)
         {
             if (GodotKeyOfDik(dik) != k.PhysicalKeycode) continue;
+            if (hudModel.Keys.IsShortKey(dik)) continue;   // a dialog's short key casts nothing (mypc.cpp:1799)
             if (CastKey(dik) is { } r) return r;
         }
         return false;
@@ -465,7 +466,7 @@ public partial class HudScene
 
     readonly HeldKeyPoll heldKeys = new();          // MyPC m_map17c0, m_n15ec / m_n15f0
     readonly System.Collections.Generic.List<int> boundKeys = new();
-    Func<int, bool> pollKeyDown, pollNoPress;
+    Func<int, bool> pollKeyDown, pollNoPress, pollShortKey;
     Func<int, SkillData> pollKeySkill;
     SlotWorld ownPollWorld;                         // the poll's world for the keys' skills, taken once per state
     WeaponAction ownPollHeld;
@@ -518,7 +519,8 @@ public partial class HudScene
         pollKeyDown ??= CastKeyDown;
         pollNoPress ??= _ => false;
         pollKeySkill ??= OwnKeySkill;
-        return heldKeys.Pick(boundKeys, true, pollKeyDown, pollNoPress, pollKeySkill, true, (uint)Time.GetTicksMsec());
+        pollShortKey ??= k => hudModel?.Keys?.IsShortKey(k) == true;   // CKeyTable::IsShortKey (mypc.cpp:1779/1799/1819)
+        return heldKeys.Pick(boundKeys, true, pollKeyDown, pollNoPress, pollKeySkill, true, (uint)Time.GetTicksMsec(), pollShortKey);
     }
 
     /// <summary>GetSkillIdByKey and the skill table's row (FUN_141526730 :1820-1829), null for none.</summary>

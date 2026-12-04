@@ -17,7 +17,7 @@ public partial class HudScene
     int compactWorldSubJob;
     int? compactWorldField;
     WeaponAction compactHeld;
-    Func<long, bool> compactActionDown;
+    Func<long, bool> compactActionDown, compactShortKey;
     Action<int> compactNotice;
     uint compactRefused;                               // the pick the idle poll's request refused, until the pick changes
 
@@ -63,12 +63,15 @@ public partial class HudScene
     {
         if (compact.Tab == null || hudModel == null) return 0;
         compactActionDown ??= CompactActionDown;
+        // the key walk only runs while a dialog holds a short key (the story book viewer's Page Up and Page Down)
+        compactShortKey ??= a => hudModel?.Keys is { HasShortKeys: true } k && k.IsShortKey(k.FindKeyByActionAndPriority(a, 0));
         compactNotice ??= why =>
         {
             if (!CastNotice.Of(why).Shows) GD.Print($"compact: the held tab's skill refused, reason {why}");
             ShowCastRefusal(why);
         };
-        return compact.Pick(any, castAllowed, CompactOn, compactActionDown, CompactWorld(), (uint)Time.GetTicksMsec(), compactNotice);
+        return compact.Pick(any, castAllowed, CompactOn, compactActionDown, CompactWorld(), (uint)Time.GetTicksMsec(), compactNotice,
+                            compactShortKey);
     }
 
     /// <summary>
@@ -89,6 +92,8 @@ public partial class HudScene
         if (live != null && (object)live.CompactConfigs != compactFed) FeedCompactConfigs(live.CompactConfigs, false);   // mode 2
         if (!CompactOn || compactFed == null || compactFed.Count == 0) return;
         compactActionDown ??= CompactActionDown;
+        // the key walk only runs while a dialog holds a short key (the story book viewer's Page Up and Page Down)
+        compactShortKey ??= a => hudModel?.Keys is { HasShortKeys: true } k && k.IsShortKey(k.FindKeyByActionAndPriority(a, 0));
         var w = CompactWorld();
         compact.Update(false, true, compactActionDown, w.Jobs?.JobGroupId ?? 0, w, hudModel.Tables.SkillCompactControl);
         if (OwnSkillStateRuns() || player == null || CubeModeHoldsPick()) return;   // mypc.cpp:1673: before the compact pick
@@ -107,6 +112,8 @@ public partial class HudScene
     {
         compactFed = tabs;
         compactActionDown ??= CompactActionDown;
+        // the key walk only runs while a dialog holds a short key (the story book viewer's Page Up and Page Down)
+        compactShortKey ??= a => hudModel?.Keys is { HasShortKeys: true } k && k.IsShortKey(k.FindKeyByActionAndPriority(a, 0));
         var w = CompactWorld();
         compact.SetConfigs(tabs, force, CompactOn, compactActionDown, w.Jobs?.JobGroupId ?? 0, w, hudModel.Tables.SkillCompactControl);
     }

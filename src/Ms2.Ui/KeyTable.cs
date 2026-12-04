@@ -305,6 +305,23 @@ public sealed class KeyTable : IKeyTable
     /// <summary>IsGamepadKey (:2536).</summary>
     public static bool IsGamepadKey(long k) => (k > 0x91 && k < 0xb3) || (k > 0xf00000 && k < 0xf10811);
 
+    readonly HashSet<int> shortKeys = new();   // m_shortKeys
+
+    /// <summary>CKeyTable::IsShortKey @0x14142e6f0 (keytable.cpp:1725): a key a dialog took for itself; the own player's cast
+    /// key pick (MyPC::FUN_141526730, mypc.cpp:1779/1799/1819), the compact auto-cast (skillslot.cpp:2460) and the quick slot
+    /// item keys (FUN_14142bb10, keytable.cpp:969, not ported) skip it.</summary>
+    public bool IsShortKey(int key) => shortKeys.Contains(key);
+
+    /// <summary>Whether any key is short, so a caller can skip the key lookup that would ask <see cref="IsShortKey"/>.</summary>
+    public bool HasShortKeys => shortKeys.Count != 0;
+
+    /// <summary>CKeyTable::AddShortKey @0x14142e730 (keytable.cpp:1733). <see cref="Empty"/> is shared by every reader without
+    /// packs, so it keeps none.</summary>
+    public void AddShortKey(int key) { if (!ReferenceEquals(this, Empty)) shortKeys.Add(key); }
+
+    /// <summary>CKeyTable::RemoveShortKey @0x14142e770 (keytable.cpp:1740).</summary>
+    public void RemoveShortKey(int key) => shortKeys.Remove(key);
+
     /// <summary>FindKeyByActionAndPriority (:1160): a key bound to <paramref name="action"/> at that priority; 0 = none.</summary>
     public int FindKeyByActionAndPriority(long action, int priority)
     {

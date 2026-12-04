@@ -53,6 +53,23 @@ public class HeldKeyPollTests
     }
 
     [Test]
+    public void AShortKeyIsSkippedInEveryLoop()
+    {
+        // mypc.cpp:1779, 1799, 1819: a short key (a dialog's own key) neither enters the held map, nor counts as pressed,
+        // nor is picked while held
+        var p = new HeldKeyPoll();
+        skills[KeyA] = Attack; skills[KeyS] = Plain;
+        Func<int, bool> shortA = k => k == KeyA;
+        down.Add(KeyA); pressed.Add(KeyA);
+        Assert.That(p.Pick(bound, true, isDown, wasPressed, skillOf, true, 100, shortA), Is.EqualTo(0), "pressed and held");
+        Assert.That(p.HeldCount, Is.EqualTo(0), "not in the held map");
+        down.Add(KeyS);
+        Assert.That(p.Pick(bound, true, isDown, wasPressed, skillOf, true, 116, shortA), Is.EqualTo(KeyS), "the other key still casts");
+        Assert.That(p.HeldCount, Is.EqualTo(1));
+        Assert.That(p.Pick(bound, true, isDown, wasPressed, skillOf, true, 132), Is.EqualTo(KeyA), "no short keys: the press wins");
+    }
+
+    [Test]
     public void APressWinsThenTheLastKeyDown()
     {
         var p = new HeldKeyPoll();

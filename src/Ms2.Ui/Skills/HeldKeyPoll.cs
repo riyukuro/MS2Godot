@@ -8,10 +8,10 @@ namespace Ms2.Ui.Skills;
 /// (mypc.cpp:1767-1859) with its map of since when each bound key is down (m_map17c0), and the key-down skill's first press
 /// (m_n15ec, m_n15f0) in MyPC::vfunc_104 (:1711-1726) and MyPC::vfunc_53 (:2998-3004). 0 B per call once the map holds the
 /// held keys.
-/// CKeyTable's short keys (IsShortKey, keytable.cpp:1725) are skipped by the client; their only adder is UICartoonDialog
-/// (OnLoadComplete adds keys 0x7f and 0x7a, vfunc_67 removes them, uicameraeditdialog.cpp:621-640), which is not ported, so no
-/// key is short here.
-/// STILL-OPEN: the short keys come with the cartoon dialog; the bound keys come in key order (the client's m_keys is a CAtlMap, hash order).
+/// CKeyTable's short keys (IsShortKey, keytable.cpp:1725) are skipped at the top of all three loops (mypc.cpp:1779, 1799,
+/// 1819); their only adder is UICartoonDialog (OnLoadComplete adds keys 0x7f and 0x7a, vfunc_67 removes them,
+/// uicameraeditdialog.cpp:621-640), so Page Up and Page Down cast nothing while a story book is open.
+/// STILL-OPEN: the bound keys come in key order (the client's m_keys is a CAtlMap, hash order).
 /// </summary>
 public sealed class HeldKeyPoll
 {
@@ -29,29 +29,35 @@ public sealed class HeldKeyPoll
     /// skill and a row: an item kind, recharge or immediateActive skill that is no key-down skill counts only when just
     /// pressed, any other while down, and of those the one that went down last wins (the largest tick), else the first.
     /// <paramref name="skillOf"/> gives a key's skill row (GetSkillIdByKey, then the skill table), null for none. 0 when
-    /// no key is picked.
+    /// no key is picked. <paramref name="isShortKey"/> is CKeyTable::IsShortKey; a short key is skipped in every loop (it
+    /// neither enters nor leaves the map and is never picked). Null = no short keys.
     /// </summary>
     public int Pick(List<int> bound, bool anyKeyDown, Func<int, bool> isDown, Func<int, bool> wasPressed,
-                    Func<int, SkillData> skillOf, bool auto, uint tickCount)
+                    Func<int, SkillData> skillOf, bool auto, uint tickCount, Func<int, bool> isShortKey = null)
     {
         if (anyKeyDown)
         {
             for (int i = 0; i < bound.Count; i++)
             {
                 int k = bound[i];
+                if (isShortKey != null && isShortKey(k)) continue;   // :1779
                 if (isDown(k)) { if (!since.ContainsKey(k)) since[k] = tickCount; }
                 else if (since.Count != 0) since.Remove(k);
             }
         }
         else since.Clear();
         for (int i = 0; i < bound.Count; i++)
+        {
+            if (isShortKey != null && isShortKey(bound[i])) continue;   // :1799
             if (wasPressed(bound[i]) && skillOf(bound[i]) != null) return bound[i];
+        }
         if (!auto) return 0;
         int slot = 0;
         uint longest = 0;
         for (int i = 0; i < bound.Count; i++)
         {
             int k = bound[i];
+            if (isShortKey != null && isShortKey(k)) continue;   // :1819
             if (!isDown(k) && !wasPressed(k)) continue;   // neither counts (the order of the reads does not change the pick)
             var s = skillOf(k);
             if (s == null) continue;

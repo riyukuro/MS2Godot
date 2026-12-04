@@ -9,8 +9,9 @@ namespace Ms2.Ui.Skills;
 /// FUN_1417674a0 @0x1417674a0 (:2446-2508, <see cref="Pick"/>), FUN_141767990 @0x141767990 (:2512-2526, <see cref="Used"/>),
 /// SetCompactConfigs @0x141767d90 (:2551-2556, <see cref="SetConfigs"/>) and FUN_141767df0 @0x141767df0 (:2560-2567,
 /// <see cref="HotKeyCapture"/>). 0 B per call once the lists have grown.
-/// The refusal notice (FUN_141769440) goes to the caller (<see cref="CastNotice"/> maps every reason of its switch); IsShortKey (:2457) is always false here:
-/// the only adder of short keys is UICartoonDialog (uicameraeditdialog.cpp:621-640), which is not ported; the state flag 0x80 of the capture has no reader here.
+/// The refusal notice (FUN_141769440) goes to the caller (<see cref="CastNotice"/> maps every reason of its switch); the tab's first key being a short key
+/// (IsShortKey, :2460; the story book viewer UICartoonDialog takes Page Up and Page Down, uicameraeditdialog.cpp:621-640)
+/// casts nothing; the state flag 0x80 of the capture has no reader here.
 /// </summary>
 public sealed class CompactCast
 {
@@ -112,15 +113,18 @@ public sealed class CompactCast
     /// <see cref="CastGate.Why"/> with <paramref name="castAllowed"/>) passes. <paramref name="castAllowed"/> is
     /// m_nCastAllowed: 1 inside the skill state (StateSkill::vfunc_8 stateskill.cpp:639-697 and the end step :2906-2928 set
     /// it around the poll and the hold check), 0 for the idle poll and a key press. The first refusal after the key went
-    /// down goes to <paramref name="notice"/> (FUN_141769440) once.
+    /// down goes to <paramref name="notice"/> (FUN_141769440) once. <paramref name="firstKeyShort"/> says whether an
+    /// action's first key (FindKeyByActionAndPriority(action, 0)) is a short key (CKeyTable::IsShortKey); the tab's being one
+    /// casts nothing (:2460). Null = no short keys.
     /// </summary>
-    public uint Pick(bool any, bool castAllowed, bool featureOn, Func<long, bool> actionDown, SlotWorld w, uint now, Action<int> notice)
+    public uint Pick(bool any, bool castAllowed, bool featureOn, Func<long, bool> actionDown, SlotWorld w, uint now, Action<int> notice,
+                     Func<long, bool> firstKeyShort = null)
     {
         if (!featureOn) return 0;
         if (lapenTick > now) return 0;
         if (tab == null) return 0;
         if (!actionDown(tab.KeyAction)) { dirty = true; return 0; }
-        // :2457: IsShortKey(FindKeyByActionAndPriority(m_30, 0)), always false here (short keys come only from the unported cartoon dialog)
+        if (firstKeyShort != null && firstKeyShort(tab.KeyAction)) return 0;   // :2460: IsShortKey(FindKeyByActionAndPriority(m_30, 0))
         for (int i = 0; i < skills.Count + chains.Count; i++)
         {
             uint id = i < skills.Count ? skills[i] : chains[i - skills.Count];

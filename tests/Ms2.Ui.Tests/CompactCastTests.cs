@@ -105,6 +105,20 @@ public class CompactCastTests
     }
 
     [Test]
+    public void ATabWhoseFirstKeyIsAShortKeyCastsNothing()
+    {
+        // skillslot.cpp:2460: IsShortKey(FindKeyByActionAndPriority(m_30, 0)) returns 0 before the lists are walked
+        var c = Cast();
+        down.Add(ActionA);
+        Update(c);
+        var asked = new List<long>();
+        Assert.That(c.Pick(false, false, true, actionDown, w, 5000, notice, a => { asked.Add(a); return true; }), Is.EqualTo(0u));
+        Assert.That(asked, Is.EqualTo(new[] { ActionA }), "asked for the tab's action");
+        Assert.That(notices, Is.Empty, "no refusal notice");
+        Assert.That(c.Pick(false, false, true, actionDown, w, 5000, notice, _ => false), Is.EqualTo(10u), "not short: the pick goes on");
+    }
+
+    [Test]
     public void TheFirstRefusalAfterTheKeyWentUpIsNoticedOnce()
     {
         var c = Cast();
