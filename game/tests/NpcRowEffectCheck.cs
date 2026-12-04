@@ -83,7 +83,11 @@ public partial class NpcRowEffectCheck : Node3D
         int k5 = npcs.KeepEffectOf(5);
         Check(k5 != 0 && kept.Count == keptBefore + 1, "the second keep npc kept nothing");
         npcs.Remove(5, false);
-        Check(stopped.Count > 0 && stopped[^1] == k5, "the removed npc kept its keep effect");
+        int stoppedAtRemoval = stopped.Count;
+        // CNpc::~CNpc stops it, and the world's timed list holds the removed body for its stay
+        Check(stopped.Count == 0 || stopped[^1] != k5, "the removal stopped the keep effect with the body still there");
+        for (int f = 0; f < 40 && npcs.Leaving > 0; f++) npcs.Process(1f / 60f);
+        Check(npcs.Leaving == 0 && stopped.Count > stoppedAtRemoval && stopped[^1] == k5, "the removed npc kept its keep effect past its stay");
         // the replacement by a new add stops the old one and keeps a new one
         npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = 6, NpcId = keepRow.Id }));
         int k6 = npcs.KeepEffectOf(6);

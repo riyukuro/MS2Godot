@@ -14,7 +14,11 @@ namespace Ms2Godot.Tests;
 /// attached to a node (type 1+) is played on an npc root (NpcLayer.RootOf) and on a second npc. The check asserts:
 /// - its nodes are under the target's root (on the node each part's attach type names), and they move when the root moves
 ///   (read a frame later: a world dummy such as Eff_Body_World follows in its own process, after this node's);
-/// - FieldRemoveNpc frees them with the root, and the live fade list then ticks without them;
+/// - FieldRemoveNpc leaves them on the removed body: the client takes the npc out of the field at once (OnFieldRemoveNpc,
+///   scenestategame.cpp:3587-3600, WorldService::FUN_141bbb7f0 puts the body on the timed list) but only the body's
+///   release at the end of its stay (worldservice_1.cpp:9740-9750) takes the node tree, with the effects hung on it, out of
+///   the scene; CEffect::vfunc_9 / CNifEffect::vfunc_9 never look at the owner. So the effect rides the leaving body, and
+///   goes with the root when the body is freed, and the live fade list then ticks without them;
 /// - the effect on the second npc goes when the field node goes;
 /// - an actor that is gone (null) plays nothing.
 /// A type 0 effect (the staff attack remain) on the first npc goes under the field at the npc's place, stays there when
@@ -56,7 +60,8 @@ public partial class RemainFollowCheck : Node3D
         }
         else if (frame == 4) AfterMove();    // frame 3 ran the new dummies' first process after this node's
         else if (frame == 6) AfterRemove();
-        else if (frame == 8) AfterField();
+        else if (frame == 7) AfterBodyFreed();
+        else if (frame == 9) AfterField();
     }
 
     void Start()
@@ -502,9 +507,23 @@ public partial class RemainFollowCheck : Node3D
     {
         Check(emptySeparate == null || !GodotObject.IsInstanceValid(emptySeparate), "an empty SeparateNode stayed");
         Check(idleDummy == null || !GodotObject.IsInstanceValid(idleDummy) || !idleDummy.IsProcessing(), "a dummy with no part on it still follows each frame");
-        Check(fx == null || !GodotObject.IsInstanceValid(fx), "the effect outlived its removed target");
+        // the removed body stays its half second with its effect on it (no effect cut while the body is still there)
+        Check(npcs.Leaving >= 1 && GodotObject.IsInstanceValid(movedRoot) && !movedRoot.IsQueuedForDeletion(), $"the removed body did not stay ({npcs.Leaving} staying)");
+        Check(fx != null && GodotObject.IsInstanceValid(fx) && movedRoot.IsAncestorOf(fx), "the effect did not stay on the removed body");
         Check(fieldFx != null && GodotObject.IsInstanceValid(fieldFx), "the second npc's effect went too early");
         Check(worldFx != null && GodotObject.IsInstanceValid(worldFx), "the type 0 effect went with its target");
+        // past the stay the body is freed, and its effect goes with it (nothing hangs in the air)
+        for (float t = 0; t < 1f && npcs.Leaving > 0; t += 1f / 60f) npcs.Process(1f / 60f);
+        Check(npcs.Leaving == 0 && movedRoot.IsQueuedForDeletion(), "the removed body was not freed past its stay");
+        combat.Process(0.016f);
+    }
+
+    void AfterBodyFreed()
+    {
+        Check(movedRoot == null || !GodotObject.IsInstanceValid(movedRoot), "the removed body stayed after it was freed");
+        Check(fx == null || !GodotObject.IsInstanceValid(fx), "the effect outlived its removed target");
+        Check(fieldFx != null && GodotObject.IsInstanceValid(fieldFx), "the second npc's effect went with the first's body");
+        Check(worldFx != null && GodotObject.IsInstanceValid(worldFx), "the type 0 effect went with its target's body");
         combat.Process(0.016f);
         field.QueueFree();
     }

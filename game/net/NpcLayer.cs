@@ -636,8 +636,8 @@ public sealed class NpcLayer
     {
         if (dead) { Die(id, true); return; }
         if (!inst.Remove(id, out var i)) return;
-        ReleaseOwnerEffect(i);                      // CNpc::~CNpc (:519-521)
-        StopKeepEffect(i);                          // CNpc::~CNpc (:518-519): m_nE54
+        // CNpc::~CNpc's effect stops (ReleaseOwnerEffect, m_nE54: unit_14108e1e0_npcactorandvibrate.cpp:516-521) wait for the
+        // end of the stay (Leave): the world's timed list holds the body, so the destructor runs when it lets go of it
         BossGone(id, i);                            // CNpc::vfunc_14 (:613): RemoveCombatBgmTracker
         TargetBar?.Invoke()?.Untrack(id);           // UIUpperHpBar::vfunc_o70_2 (uiupperhpbar.cpp:221): the shown npc's bar goes
         Removed?.Invoke(id);
@@ -680,6 +680,8 @@ public sealed class NpcLayer
             if (!Ms2.Net.Replay.NpcSpawnFade.Expired(l.RemovedAt, Now)) continue;
             leaving.RemoveAt(k);
             if (LiveSession.LiveCheck) GD.Print($"live: npc {l.NpcId} body freed {Now - l.RemovedAt:0.000} s after its removal");
+            ReleaseOwnerEffect(l);                  // CNpc::~CNpc (:519-521), with the body gone
+            StopKeepEffect(l);                      // CNpc::~CNpc (:518-519): m_nE54
             if (GodotObject.IsInstanceValid(l.Root)) l.Root.QueueFree();
             break;
         }

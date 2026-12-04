@@ -76,7 +76,10 @@ public partial class NpcOwnerEffectCheck : Node3D
         npcs.SetOwnerEffect(1, "Etc/Other.xml");
         Sync(1, 12);
         npcs.Remove(1, false);
-        Check(stopped.Last() == 106 && kept.Count == 6, $"the removed npc kept its effect ({stopped.Last()})");
+        // CNpc::~CNpc releases it, and the world's timed list holds the removed body for its stay: the effect rides it
+        Check(stopped.Last() == 105 && kept.Count == 6, $"the removed npc's effect stopped with its removal ({stopped.Last()})");
+        for (int f = 0; f < 40 && npcs.Leaving > 0; f++) npcs.Process(1f / 60f);
+        Check(npcs.Leaving == 0 && stopped.Last() == 106 && kept.Count == 6, $"the removed npc kept its effect past its stay ({stopped.Last()})");
         GD.Print($"npc owner effect: {kept.Count} kept, {stopped.Count} stopped");
         GD.Print($"npc owner effect: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
