@@ -104,6 +104,46 @@ public class WeddingDialogTests
             Assert.That(s.Level(w.MaxGrade), Is.LessThanOrEqualTo(s.MaxCount + 1), $"skill {s.Id}");
     }
 
+    /// <summary>Every available row of the data's weddingSkill.xml (LoadSkill @0x1409088e0: WeddingSkillData::Read @0x1409079c0, its
+    /// item part ItemEntity itemID/grade/count, commonstruct_wa.cpp:61-63) and weddingExp.xml (LoadExp), read again by the client's
+    /// attribute names, is what the table holds; each grade starts at its own value (GetGrade @0x140908f90).</summary>
+    [Test]
+    [GameData]
+    public void EveryWeddingSkillAndGradeRowReadsByTheClientsAttributes()
+    {
+        var p = Packs();
+        var w = WeddingTable.Load(p);
+        IEnumerable<System.Xml.Linq.XElement> Rows(string path) => !p.Exists("Xml", path) ? Enumerable.Empty<System.Xml.Linq.XElement>()
+            : Ms2.Formats.Text.PackXml.Parse(p.Read("Xml", path)).Root?.Elements("v").Where(v => Ms2.Ui.FeatureElements.IsAvailable(p, v))
+              ?? Enumerable.Empty<System.Xml.Linq.XElement>();
+        static int I(System.Xml.Linq.XElement v, string a) => int.TryParse((string)v.Attribute(a), out int x) ? x : 0;
+        static float F(System.Xml.Linq.XElement v, string a) => float.TryParse((string)v.Attribute(a), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x) ? x : 0f;
+        // m_skills[id] = row: a later row of the same id replaces the kept one
+        var skills = Rows("table/weddingskill.xml").GroupBy(v => I(v, "id")).Select(g => g.Last()).ToList();
+        Assert.That(w.Skills.Count(), Is.EqualTo(skills.Count), "one skill per id");
+        foreach (var v in skills)
+        {
+            var s = w.FindSkill(I(v, "id"));
+            Assert.That(s, Is.Not.Null, $"skill {I(v, "id")}");
+            int type = string.Equals((string)v.Attribute("type"), "item", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            Assert.That((s.Type, s.RequireGrade, s.EffectId, s.MaxCount, s.ItemId, s.ItemRank, s.ItemCount),
+                Is.EqualTo((type, I(v, "requireGrade"), I(v, "additionalEffectID"), I(v, "maxCount"), I(v, "itemID"), I(v, "grade"), I(v, "count"))), $"skill {s.Id}");
+            Assert.That((s.StartValue, s.AddValue), Is.EqualTo((F(v, "startValue"), F(v, "addValue"))), $"skill {s.Id}");
+            if (type == 1) Assert.That(s.ItemId, Is.Not.Zero, $"item skill {s.Id} names its item");
+        }
+        var grades = Rows("table/weddingexp.xml").GroupBy(v => int.TryParse((string)v.Attribute("grade"), out int x) ? x : 1)
+            .Select(g => (Grade: g.Key, Value: long.TryParse((string)g.Last().Attribute("value"), out long x) ? x : 0)).OrderBy(x => x.Grade).ToList();
+        Assert.That(w.GradeCount, Is.EqualTo(grades.Count));
+        for (int i = 0; i < grades.Count; i++)
+        {
+            var (g, value) = grades[i];
+            Assert.That(w.ExpValue(g), Is.EqualTo(value), $"grade {g}");
+            Assert.That(w.Grade(value), Is.EqualTo(g), $"grade {g} starts at {value}");
+            if (i > 0) Assert.That(w.Grade(value - 1), Is.EqualTo(grades[i - 1].Grade), $"one exp below grade {g}");
+        }
+        TestContext.WriteLine($"{DataSets.Name}: {skills.Count} skill rows, {grades.Count} grade rows compared");
+    }
+
     /// <summary>
     /// The window over the data: setData, the three tabs, the message page with both couple messages, the mission page with a row
     /// per wedding quest record (every type 10 quest of the data, 50000001 among them), its reward claim and exp tooltip, the skill
