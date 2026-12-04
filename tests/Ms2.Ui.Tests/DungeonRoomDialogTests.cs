@@ -357,8 +357,11 @@ public class DungeonRoomDialogTests
         var tip = e.C.GetTooltip(new object[] { "m_cooldownIcon" });
         Assert.That(tip, Is.Not.Null);
         Assert.That(tip["text"], Is.EqualTo(Expected(expire)), "the reward room's record, not the room's own");
-        if (Common(DungeonRoomDialogController.CooldownTooltipKey).Contains("{0}"))     // the data's string may drop the date
+        string raw = Common(DungeonRoomDialogController.CooldownTooltipKey);
+        if (raw.Contains("{0}"))     // the data's string may drop the date
             Assert.That(tip["text"], Is.Not.EqualTo(Expected(0)));
+        else if (!raw.Contains('{'))
+            Assert.That(tip["text"], Is.EqualTo(raw), "a string with no field shows as written: no date appended (fmt drops unused args)");
         e.C.SetRoom(null);
         Assert.That(e.C.GetTooltip(new object[] { "m_cooldownIcon" }), Is.Null, "no room: no tooltip");
     }

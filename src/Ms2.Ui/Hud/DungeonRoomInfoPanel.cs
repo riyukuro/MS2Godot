@@ -39,9 +39,8 @@ public sealed class DungeonRoomHooks
     public Func<long, uint, int?> MemberClearState;
     /// <summary>FUN_140d9f5d0(3) on the player's character (the solo enter of a party-only room, uidungeonroomdialog.cpp:1165, :1195):
     /// m_titles[3], the IgDun bit (FUN_140d9f600) of the titles that only OnTitlesPacket decodes (@0x140d9f200, the DebugState message
-    /// 0xd9 registered at notifydebugstate.cpp:112; all three byte-matched). No server sends that message: the server fork has the opcode
-    /// in its send table and no sender, and none of the retail KMS recordings carries it, so the HUD answers false, as the client does
-    /// against a retail server.
+    /// 0xd9 registered at notifydebugstate.cpp:112; all three byte-matched). No server sends that message (the server fork has the opcode in
+    /// its send table and no sender), so the HUD answers false.
     /// FUN_140930b40 (the enter block of the current field: a dungeon field, LiveSession.InDungeonField).</summary>
     public Func<bool?> SoloAllowed;
     public Func<bool> EnterBlocked;

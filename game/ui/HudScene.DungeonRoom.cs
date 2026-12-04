@@ -143,7 +143,7 @@ public partial class HudScene
         c.Hooks.Language = () => GameOptions.Language;                                                  // GetLanguage
         c.Hooks.AdditionalEffectActive = id => ownBuffs?.Has(id, 0, 0, 1);                              // AdditionalCliList::FUN_140970020(id, 0, 0, 1), :747
         c.Hooks.EnterBlocked = () => live?.InDungeonField == true;                                       // FUN_140930b40
-        // FUN_140d9f5d0(3): the IgDun bit of the DebugState titles (notifydebugstate.cpp:112, :220-240); no server and no retail recording sends 0xd9
+        // FUN_140d9f5d0(3): the IgDun bit of the DebugState titles (notifydebugstate.cpp:112, :220-240); no server sends 0xd9
         c.Hooks.SoloAllowed = () => false;
         c.Hooks.OpenAchievement = id =>                                                                  // OnRequireCondition :1452-1455: FUN_1418aa9b0(id)
         {
