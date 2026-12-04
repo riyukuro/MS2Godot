@@ -552,6 +552,7 @@ public partial class HudScene
         ownNext = null;
         AimOwn(r, false);                          // :3170 vfunc_100(m_spNext, 0)
         r.HasSequence = r.Level.HasSequenceName;   // :3172-3174, m_bAD from its level
+        if (r.HasSequence && running != null) running.MotionDone = true;   // :3177-3178 FUN_141759fc0
         ownCastingBar.Stop(OwnCastingBar, true);   // :3179 StopCastingBar(true): the bar set full
         UseOwnRecord(player, r);
     }
@@ -594,6 +595,7 @@ public partial class HudScene
         ownEndStepFrame.Take(Engine.GetProcessFrames());
         var running = ownCast;
         if (running == null) { ownNext = null; return false; }
+        running.MotionDone = true;                 // :2895 FUN_141759fc0
         if (!SkillFollow.IsLastMotion(running)) return OwnNextMotion(running);
         var next = ownNext ?? OwnEndPoll();
         ownNext = null;
@@ -744,6 +746,7 @@ public partial class HudScene
         StopOwnPause();                            // vfunc_5's StopPause (stateskill.cpp:512)
         ownCastingBar.Stop(OwnCastingBar, false);  // :570
         ownLoop.LeaveSkillState();
+        if (ownCast != null) ownCast.Ended = true;   // :515-516 FUN_141759fe0 unless already done
         ownCast = null;
         ownNext = null;
         ownEnded = false;
@@ -926,12 +929,11 @@ public partial class HudScene
         if (live != null && live.TaxiHoldsSkill) return false;
         // MyPC::vfunc_102 (mypc.cpp:1152-1166): a skill still cooling is never sent; in the skill state it becomes the state's
         // queued press (StateSkill::SetChargeRecord @0x1417ed740, stateskill.cpp:1491, a later press replacing it), else dropped.
-        // STILL-OPEN: the running record's +0x90 (= 0 here, mypc.cpp:1165; CSkillRecord::FUN_141759fc0 sets it to 1) has no
-        // reader in this port.
+        // The queue clears the state record's m_nAttack (mypc.cpp:1163-1165), so it is not done (RunningOwnCast) again.
         if (live != null)
         {
             var gate = SkillCast.CooldownGate(live.Cooltimes, r, OwnSkillStateRuns(), now);
-            if (gate == CoolGate.Queued) { ownQueued = r; r.QueuedCharge = true; }
+            if (gate == CoolGate.Queued) { ownQueued = r; r.QueuedCharge = true; if (ownCast != null) ownCast.MotionDone = false; }
             if (gate != CoolGate.Cast)
             {
                 if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"cast: skill {r.Skill.Id} cooling, {(gate == CoolGate.Queued ? "queued" : "refused")}");
@@ -1099,6 +1101,7 @@ public partial class HudScene
         EndOwnTagEffects();
         StopOwnPause();                            // the motion's start (FUN_1417f0940 :2225)
         ownCastingBar.Stop(OwnCastingBar, false);  // vfunc_5's StopCastingBar (stateskill.cpp:570)
+        if (ownCast != null && ownCast != r) ownCast.Ended = true;   // vfunc_5 :515-516 (CStateManager::ChangeState exits the old state)
         ownCast = r;
         // vfunc_4 (stateskill.cpp:481-483): a releaseObjectWeapon skill lets the held item go, without a send
         Net.LiveSession.Instance?.HeldItem.EnterSkill(r.Skill.ReleaseObjectWeapon);
@@ -1647,12 +1650,12 @@ public partial class HudScene
     /// <summary>The hold check's world: the quick slots' one, taken once per state, with the player's level, hp, sp, ep and
     /// meso (the cost check, FUN_14176a380) and the buffs' skill mask read again each call.</summary>
     /// <summary>
-    /// PCBase::vfunc_103 @0x1416738c0 (pcbase.cpp:2703): the last used record unless CSkillRecord::FUN_141759e40 says it is
-    /// done (its motion is past the level's motions).
-    /// STILL-OPEN: the record's m_bEnd and m_nAttack are not kept, and the client keeps the record after the state ends
-    /// while here it goes with the state.
+    /// PCBase::vfunc_103 @0x1416738c0 (pcbase.cpp:2703): the kept list's tail record unless CSkillRecord::FUN_141759e40 says
+    /// it is done (<see cref="KeptCastRecords.Running"/>): the record stays after the state ends, done through its m_bEnd.
+    /// With no live session there is no kept list and the state's record stands in for it.
     /// </summary>
-    CastRecord RunningOwnCast() => ownCast is { } r && r.Motion < r.Level.Motions.Count ? r : null;
+    CastRecord RunningOwnCast() => Net.LiveSession.Instance is { } live ? live.OwnKept.Running()
+        : ownCast is { } r && !r.Done() ? r : null;
 
     SlotWorld OwnHoldWorld()
     {
@@ -1961,6 +1964,7 @@ public partial class HudScene
             CancelOwnMagics();
             EndOwnTagEffects();   // the running state's exit (vfunc_5 :515-524)
             StopOwnPause();       // :512
+            if (ownCast != null) ownCast.Ended = true;   // :515-516
             ownCast = null;
         }
         castMotions ??= Ms2.Formats.World.SkillTable.For(assets.Packs);

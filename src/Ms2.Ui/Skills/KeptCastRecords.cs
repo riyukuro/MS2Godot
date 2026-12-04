@@ -55,6 +55,10 @@ public sealed class KeptCastRecords
         return true;
     }
 
+    /// <summary>PCBase::vfunc_103 @0x1416738c0 (pcbase.cpp:2703-2711): the tail record unless it is
+    /// <see cref="CastRecord.Done"/> (FUN_141759e40), else null.</summary>
+    public CastRecord Running() => list.Count > 0 && list[^1] is { } r && !r.Done() ? r : null;
+
     /// <summary>PCBase::FUN_141673e10 @0x141673e10 (pcbase.cpp:2922): the first record of <paramref name="castId"/>, else null.</summary>
     public CastRecord Find(long castId) => firstByCast.TryGetValue(castId, out var r) ? r : null;
 

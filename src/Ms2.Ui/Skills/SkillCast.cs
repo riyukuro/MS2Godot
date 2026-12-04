@@ -48,6 +48,17 @@ public sealed class CastRecord
     public float TargetDistance;
     /// <summary>m_bAE (request b3a), m_bAD (request b38).</summary>
     public bool Flag, HasSequence;
+    /// <summary>m_nAttack (+0x90, 0 or 1): CSkillRecord::FUN_141759fc0 sets it when the skill state is done with the motion
+    /// (StateSkill::FUN_1417ee120 after the sequence's end, stateskill.cpp:2895; a chained next cast with a sequence,
+    /// :3177-3178); MyPC::vfunc_102 clears it when a cooling press is queued behind the record (mypc.cpp:1165).</summary>
+    public bool MotionDone;
+    /// <summary>m_bEnd: CSkillRecord::FUN_141759fe0, set when the skill state left with the record not yet
+    /// <see cref="Done"/> (StateSkill::vfunc_5, stateskill.cpp:515-516).</summary>
+    public bool Ended;
+
+    /// <summary>CSkillRecord::FUN_141759e40 @0x141759e40 (skillrecord.cpp:315-323): <see cref="Ended"/>, or the motion plus
+    /// <see cref="MotionDone"/> at or past the level's motion count.</summary>
+    public bool Done() => Ended || Level == null || Motion + (MotionDone ? 1 : 0) >= Level.Motions.Count;
 
     /// <summary>
     /// CSkillRecord::FUN_141759ad0 @0x141759ad0 (skillrecord.cpp:258-272), the z offset StateSkill::PickAttackTargets gives
