@@ -350,7 +350,7 @@ public partial class HudScene
         return true;
     }
 
-    /// <summary>The DIK key that gives skill <paramref name="skillId"/> (KeyTable GetSkillIdByKey, as <see cref="KeyRequest"/> reads
+    /// <summary>The key id that gives skill <paramref name="skillId"/> (KeyTable GetSkillIdByKey, as <see cref="KeyRequest"/> reads
     /// a press), 0 when no key gives it. The attack key is read as giving no skill: the sought skill sits on a quick slot.</summary>
     public int SkillKeyScripted(uint skillId)
     {
@@ -361,17 +361,17 @@ public partial class HudScene
         return 0;
     }
 
-    /// <summary>A press of the DIK key <paramref name="dik"/> through the cast key route (<see cref="CastKey"/>, MyPC::vfunc_104):
+    /// <summary>A press of the key id <paramref name="dik"/> through the cast key route (<see cref="CastKey"/>, MyPC::vfunc_104):
     /// null when the key gives no skill, false when its quick slot item refused, true when it went to the request.</summary>
     public bool? CastKeyScripted(int dik) => CastKey(dik);
 
-    /// <summary>A press of the DIK key <paramref name="dik"/> as an input event through the cast keys' read
+    /// <summary>A press of the key id <paramref name="dik"/> as an input event through the cast keys' read
     /// (<see cref="CastKeys"/>, with its gate <see cref="Ms2.Ui.InputBlock.OwnKeysBlocked"/>): true when the key gave a skill.
     /// False for a key with no Godot key.</summary>
     public bool CastKeyPressScripted(int dik) =>
         GodotKeyOfId(dik) is { } g && CastKeys(new InputEventKey { Pressed = true, PhysicalKeycode = g });
 
-    /// <summary>The Godot key a player presses for DIK key <paramref name="dik"/>; null for a key with none.</summary>
+    /// <summary>The Godot key a player presses for key id <paramref name="dik"/>; null for a key with none.</summary>
     public Key? GodotKeyScripted(int dik) => GodotKeyOfId(dik);
 
     /// <summary>The own skill state's cast as the live log prints it: the skill, its motion, the continue loop's flags and charge

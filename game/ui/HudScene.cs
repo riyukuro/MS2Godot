@@ -2295,7 +2295,7 @@ public partial class HudScene : Node, IUiStageHost
                 || (k.Keycode == Key.Up && onKey(MessengerController.DikUp, false))        // the input history (FUN_141a13c20)
                 || (k.Keycode == Key.Down && onKey(MessengerController.DikDown, false))
                 || (k.Keycode == Key.Tab && onKey(MessengerController.DikTab, false))       // the next target (FUN_141a14760)
-                || (IdOfGodotKey(k.PhysicalKeycode) is var dik and not 0 && onKey(dik, false)))   // the whisper action key
+                || (IdOfKey(k) is var dik and not 0 && onKey(dik, false)))   // the whisper action key
                 return true;
         }
         if (!inputActive()) return null;
@@ -2315,7 +2315,7 @@ public partial class HudScene : Node, IUiStageHost
 
     /// <summary>
     /// The scene's action keys and an open dialog's Escape, while nothing takes typing. UISceneGame::vfunc_13 runs the
-    /// action keys (IsActionKeyPressed 0x61a87, the quest log, action 400007: DIK 38, L; the inventory, action 400001: DIK 23, I;
+    /// action keys (IsActionKeyPressed 0x61a87, the quest log, action 400007: key 38, L; the inventory, action 400001: key 23, I;
     /// in table/default/defaultkey.xml) through CKeyTable::FUN_14142b300, which toggles the dialog (keytable.cpp: case 400007,
     /// ToggleDialog(0x4e3e); case 400001, ToggleDialog(0x4e2d)).
     /// UIDialog::vfunc_13: Escape closes an open dialog (vfunc_69 -> vfunc_67).

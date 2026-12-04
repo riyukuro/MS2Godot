@@ -70,9 +70,10 @@ public partial class HudScene
     bool CastKeys(InputEvent e)
     {
         if (e is not InputEventKey { Pressed: true, Echo: false } k || Ms2.Ui.InputBlock.OwnKeysBlocked || hudModel?.Keys == null) return false;
+        int sided = k.Location == KeyLocation.Unspecified ? 0 : IdOfKey(k);   // a left or right Ctrl, Shift, Alt or Windows key
         for (int dik = 1; dik < Ms2.Ui.KeyboardKeys.Count; dik++)
         {
-            if (GodotKeyOfId(dik) != k.PhysicalKeycode) continue;
+            if (GodotKeyOfId(dik) != k.PhysicalKeycode || (sided != 0 && dik != sided)) continue;
             if (hudModel.Keys.IsShortKey(dik)) continue;   // a dialog's short key casts nothing (mypc.cpp:1799)
             if (CastKey(dik) is { } r) return r;
         }
@@ -275,7 +276,7 @@ public partial class HudScene
     /// NotifyUseSKill and the DPS meter (:1206, :1210); a level with a sequence while riding, and a level without one's
     /// ridee FUN_141706650 / FUN_141524a80 (:1220-1224); its StateSkill::FireFirstAttack (:1225) is
     /// <see cref="FireOwnAttack"/>.
-    /// <paramref name="key"/>: the DIK key of the press (kReq.m_n34, mypc.cpp:1690-1729), 0 for a clicked slot without a key;
+    /// <paramref name="key"/>: the key id of the press (kReq.m_n34, mypc.cpp:1690-1729), 0 for a clicked slot without a key;
     /// the record keeps it (m_nA4, skillrecord.cpp:192) for the charging skill's release (<see cref="TickOwnSync"/>).
     /// </summary>
     void CastOwn(SlotWorld w, uint skillId, WeaponAction held, int key)
@@ -1607,7 +1608,7 @@ public partial class HudScene
         ownKeyPos = Ms2.Net.Replay.SkillMotion.KeysFromStart;
     }
 
-    /// <summary>IsKeyDown(m_nA4) (stateskill.cpp:701, :949): the cast's DIK key is down (<see cref="OwnKeyDown"/>); false
+    /// <summary>IsKeyDown(m_nA4) (stateskill.cpp:701, :949): the cast's key is down (<see cref="OwnKeyDown"/>); false
     /// for 0 (a clicked slot).</summary>
     bool CastKeyDown(int dik) => dik != 0 && GodotKeyOfId(dik) is { } g && OwnKeyDown(g);
 

@@ -18,7 +18,7 @@ public partial class HudScene
     /// </summary>
     bool FieldShortcutKey(InputEventKey k)
     {
-        int id = FieldShortcuts.DialogOfKey(hudModel.Keys, IdOfGodotKey(k.PhysicalKeycode), hudModel.IsFeatureEnabled, out long action);
+        int id = FieldShortcuts.DialogOfKey(hudModel.Keys, IdOfKey(k), hudModel.IsFeatureEnabled, out long action);
         if (id == 0) return false;
         if (RideRefusesKey((int)action)) return true;
         if (id is FieldShortcuts.DungeonFinder or FieldShortcuts.DungeonSearch) ToggleDungeonSearch();
@@ -36,7 +36,7 @@ public partial class HudScene
     void MinimapKey(InputEvent e)
     {
         if (minimapSide == null || e is not InputEventKey { Echo: false } k) return;
-        if (!hudModel.Keys.IsKeyBoundToAction(IdOfGodotKey(k.PhysicalKeycode), FieldShortcuts.MinimapExtendViewAction)) return;
+        if (!hudModel.Keys.IsKeyBoundToAction(IdOfKey(k), FieldShortcuts.MinimapExtendViewAction)) return;
         bool typing = UiFocus.IsTyping || InputBlock.TextFieldFocused();
         minimapSide.TabKeyPoll(k.Pressed && !FieldMoveCover.Up, !k.Pressed, typing, true);
     }

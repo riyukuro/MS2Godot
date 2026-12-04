@@ -81,11 +81,23 @@ public partial class HudScene
         return 0;
     }
 
+    /// <summary>The client key id of a key event: <see cref="IdOfGodotKey"/>, but the right Ctrl, Shift, Alt or Windows key
+    /// (InputEventKey.Location Right) gives the right key's id, the higher one of its pair (NiInputKeyboard's KEY_RCONTROL,
+    /// KEY_RSHIFT, KEY_RMENU, KEY_RWIN). A key with no side, or a platform that reports none, gives the left id.</summary>
+    static int IdOfKey(InputEventKey k)
+    {
+        int id = IdOfGodotKey(k.PhysicalKeycode);
+        if (id == 0 || k.Location != KeyLocation.Right) return id;
+        for (int right = Ms2.Ui.KeyboardKeys.Count - 1; right > id; right--)
+            if (GodotKeyOfId(right) == k.PhysicalKeycode) return right;
+        return id;
+    }
+
     /// <summary>The window's keys: while its hot key field reads a key (vfunc_13 @0x140f9e700), every press goes to it.</summary>
     bool SkillCompactKeys(InputEventKey k)
     {
         if (!SkillCompactOpen) return false;
-        if (skillCompact.CapturingKey) return skillCompact.OnKey(IdOfGodotKey(k.PhysicalKeycode));
+        if (skillCompact.CapturingKey) return skillCompact.OnKey(IdOfKey(k));
         return false;
     }
 }
