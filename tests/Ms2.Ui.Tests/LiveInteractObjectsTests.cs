@@ -426,9 +426,9 @@ public class LiveInteractObjectsTests
     }
 
     /// <summary>CInteractMeshObject::PlayReactAni (@0x1413ff840, interactobject.cpp:936-937), called by CInteractMeshObject::vfunc_8 and
-    /// by SendInteractObjectMode11 for each gathering object it sent: the row's reactObjectAni, only for a usable object.</summary>
+    /// by SendInteractObjectMode11 for each gathering object it sent: the row's reactObjectAni, also for an object vfunc_4 refuses.</summary>
     [Test]
-    public void TheObjectsReactAniPlaysWhenTheStartIsSent()
+    public void TheObjectsReactAniPlaysWhenTheStateStarts()
     {
         var host = new Host();
         var tbl = MakeTable(
@@ -443,7 +443,7 @@ public class LiveInteractObjectsTests
         Assert.That(live.Use(new Vec3(10, 0, 0)), Is.True);
         Assert.That(host.ReactObjectAnis, Is.EqualTo(new[] { ("a", "Bore_A") }));
 
-        // an object its use mask refuses is not sent, and plays nothing
+        // an object its use mask refuses is not picked at all
         live.CancelCast();
         host.ReactObjectAnis.Clear();
         Assert.That(live.Poll(new Vec3(1000, 0, 0)), Is.False, "nothing is in range of the player there");
@@ -451,6 +451,17 @@ public class LiveInteractObjectsTests
         Assert.That(live.Poll(new Vec3(1000, 0, 0)), Is.True);
         Assert.That(live.Use(new Vec3(1000, 0, 0)), Is.True);
         Assert.That(host.ReactObjectAnis, Is.EqualTo(new[] { ("b", "on") }));
+
+        // CInteractMeshObject::vfunc_8 (interactobject.cpp:828-832) plays the react ani after CInteractObject::vfunc_8 even
+        // when vfunc_4 refuses the object (here: shut down) and no 0x0b is sent
+        live.CancelCast();
+        host.ReactObjectAnis.Clear();
+        host.Shutdown.Add((host.FieldId, 410));
+        int sent = host.Sent.Count;
+        Assert.That(live.Poll(new Vec3(10, 0, 0)), Is.True);
+        Assert.That(live.Use(new Vec3(10, 0, 0)), Is.True);
+        Assert.That(host.Sent, Has.Count.EqualTo(sent), "a refused object sends no start");
+        Assert.That(host.ReactObjectAnis, Is.EqualTo(new[] { ("a", "Bore_A") }));
     }
 
     [Test]

@@ -1301,10 +1301,12 @@ public sealed class LiveInteractObjects : ICastingEventListener
             host.Send(new InteractObjectStartRequest(names));
             for (int i = 0; i < activeGatherTargets.Count; i++) PlayReactAni(activeGatherTargets[i]);   // :437-445
         }
-        else if (CanUse(target))
+        else
         {
-            // CInteractObject::vfunc_8 (@0x1413fe370), then CInteractMeshObject::vfunc_8's PlayReactAni (:828-832)
-            host.Send(new InteractObjectStartRequest(target.Name));
+            // stateinteractdata.cpp:291 calls the object's vfunc_8 with no check: CInteractObject::vfunc_8 (@0x1413fe370) sends
+            // 0x0b only when vfunc_4 (CanUse) holds, and CInteractMeshObject::vfunc_8 (interactobject.cpp:828-832) plays
+            // PlayReactAni after it either way
+            if (CanUse(target)) host.Send(new InteractObjectStartRequest(target.Name));
             PlayReactAni(target);
         }
 
