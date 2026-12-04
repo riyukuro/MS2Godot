@@ -70,9 +70,581 @@ ms2_hfog={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
-ms2_lights={
-"type": "sampler2D",
-"value": ""
+ms2_l0_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l0_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l0_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l0_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l0_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l0_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l1_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l1_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l1_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l1_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l1_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l1_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l2_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l2_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l2_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l2_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l2_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l2_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l3_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l3_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l3_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l3_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l3_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l3_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l4_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l4_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l4_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l4_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l4_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l4_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l5_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l5_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l5_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l5_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l5_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l5_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l6_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l6_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l6_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l6_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l6_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l6_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l7_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l7_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l7_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l7_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l7_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l7_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l8_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l8_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l8_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l8_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l8_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l8_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l9_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l9_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l9_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l9_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l9_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l9_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l10_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l10_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l10_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l10_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l10_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l10_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l11_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l11_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l11_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l11_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l11_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l11_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l12_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l12_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l12_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l12_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l12_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l12_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l13_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l13_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l13_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l13_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l13_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l13_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l14_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l14_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l14_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l14_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l14_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l14_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l15_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l15_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l15_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l15_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l15_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l15_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l16_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l16_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l16_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l16_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l16_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l16_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l17_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l17_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l17_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l17_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l17_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l17_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l18_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l18_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l18_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l18_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l18_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l18_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l19_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l19_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l19_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l19_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l19_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l19_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l20_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l20_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l20_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l20_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l20_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l20_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l21_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l21_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l21_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l21_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l21_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l21_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l22_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l22_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l22_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l22_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l22_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l22_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l23_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l23_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l23_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l23_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l23_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_l23_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
 }
 ms2_light_count={
 "type": "float",

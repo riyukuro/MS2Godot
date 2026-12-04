@@ -145,8 +145,8 @@ public sealed class FieldLightSet
         EffectVersion++;
     }
 
-    /// <summary>A light's colour rows in the shaders' light texture (ms2_lights.gdshaderinc: rows 1-3 of column
-    /// <paramref name="slot"/>, <paramref name="width"/> columns, RGBA floats): diffuse, ambient and specular, each times the
+    /// <summary>A light's colour rows for the shaders (ms2_lights.gdshaderinc: rows 1-3 of light <paramref name="slot"/>,
+    /// row r at (r * <paramref name="width"/> + slot) * 4, RGBA floats): diffuse, ambient and specular, each times the
     /// dimmer times <paramref name="dimmerScale"/> (the HDR light scale, ScaleLightIntensity, ms2lightservice.cpp:395-403), with
     /// the constant, linear and quadratic attenuation in alpha.</summary>
     public static void PutColourRows(float[] data, int width, int slot, FieldLight l, float dimmerScale)

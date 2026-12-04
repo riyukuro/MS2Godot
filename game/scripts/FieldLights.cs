@@ -5,9 +5,9 @@ using Ms2.Formats.World;
 namespace Ms2Godot;
 
 /// <summary>
-/// The field's point and spot lights (FieldLightSet: the xblock's PointLight / SpotLight entities) for the shaders: a float
-/// texture of their values (ms2_lights.gdshaderinc's layout) and their count, as global shader parameters. The shaders
-/// evaluate the client's light fragments from it; each field draw masks out the lights the client does not attach to it
+/// The field's point and spot lights (FieldLightSet: the xblock's PointLight / SpotLight entities) for the shaders: their
+/// values as vec4 global shader parameters, six per light (ms2_lights.gdshaderinc's layout, ms2_l&lt;light&gt;_&lt;row&gt;), and
+/// their count. The shaders evaluate the client's light fragments from them; each field draw masks out the lights the client does not attach to it
 /// (FieldBuilder, ms2_light_off), and characters take every light. No Godot light nodes.
 /// <para>Colours are times the dimmer as the light entity gives it, times the HDR light scale: MS2LightService::
 /// HandleEntityEnterWorld @0x1414c08e0 (ms2lightservice.cpp:407-435) raises every entering light's dimmer by 1.1 unless HDR
@@ -23,7 +23,7 @@ namespace Ms2Godot;
 /// </summary>
 public static class FieldLights
 {
-    /// <summary>Rows per light in the texture.</summary>
+    /// <summary>Rows (vec4 globals) per light.</summary>
     const int Rows = 6;
     /// <summary>The light mask is a float instance uniform: 24 bits are exact.</summary>
     const int MaxLights = 24;
@@ -31,23 +31,23 @@ public static class FieldLights
     static FieldLightSet current;
     /// <summary>The HDR light scale every light's dimmer is times (GraphicGates.LightDimmerScale).</summary>
     static float scale = 1;
-    static float[] data;
-    static byte[] bytes;
-    static Image image;
-    static ImageTexture texture;
+    /// <summary>The rows as the shaders should see them: row r of light i at (r * MaxLights + i) * 4.</summary>
+    static readonly float[] data = new float[MaxLights * Rows * 4];
+    /// <summary>The rows as last set on the globals (all 0 at start, as project.godot declares them).</summary>
+    static readonly float[] sent = new float[MaxLights * Rows * 4];
+    static readonly StringName[] rowNames = RowNames();
+    static readonly StringName countName = "ms2_light_count";
 
-    /// <summary>Sets the field's lights, each dimmer times <paramref name="dimmerScale"/>; returns how many. The texture is as
-    /// wide as the light mask (<see cref="MaxLights"/>), so an effect light that starts or ends only rewrites its column
-    /// (<see cref="Refresh"/>): nothing is built per frame.</summary>
+    /// <summary>Sets the field's lights, each dimmer times <paramref name="dimmerScale"/>; returns how many. There are rows for
+    /// as many lights as the light mask holds (<see cref="MaxLights"/>), and only the rows that changed are set, so an effect
+    /// light that starts or ends only rewrites its own (<see cref="Refresh"/>): nothing is set per frame.</summary>
     public static int Add(FieldLightSet set, float dimmerScale)
     {
         scale = dimmerScale;
         int n = Math.Min(set?.Lights.Count ?? 0, MaxLights);
         if (set != null && set.Lights.Count > MaxLights) GD.PushWarning($"field lights: {set.Lights.Count} lights, using the first {MaxLights}");
         current = set;
-        data = new float[MaxLights * Rows * 4];
-        bytes = new byte[data.Length * 4];
-        image = null; texture = null;
+        Array.Clear(data);
         for (int i = 0; i < n; i++) PutLight(i, set.Lights[i]);
         Publish(n);
         return n;
@@ -62,7 +62,7 @@ public static class FieldLights
     }
 
     /// <summary>Starts an effect light at a client-space place (CLightEffect, FieldLightSet.StartEffect); null when the field has
-    /// no free slot. One texture write, at the start.</summary>
+    /// no free slot. Its rows set once, at the start.</summary>
     public static FieldLight Start(EffectLightParam p, Ms2.Formats.Model.Vec3 position)
     {
         if (current == null) return null;
@@ -71,7 +71,7 @@ public static class FieldLights
         return l;
     }
 
-    /// <summary>Ends an effect light: its slot goes dark and free. One texture write, at the end.</summary>
+    /// <summary>Ends an effect light: its slot goes dark and free. Its rows set once, at the end.</summary>
     public static void End(FieldLight l)
     {
         if (current == null || l == null) return;
@@ -79,8 +79,8 @@ public static class FieldLights
         Refresh();
     }
 
-    /// <summary>An effect light's dimmer changed (CLightEffect::vfunc_10, lighteffectparam.cpp:451-456: its own or 0). One
-    /// texture write.</summary>
+    /// <summary>An effect light's dimmer changed (CLightEffect::vfunc_10, lighteffectparam.cpp:451-456: its own or 0). Its
+    /// colour rows set once.</summary>
     public static void SetDimmer(FieldLight l, float dimmer)
     {
         if (current == null || l == null || l.Dimmer == dimmer) return;
@@ -89,7 +89,7 @@ public static class FieldLights
     }
 
     /// <summary>ScaleLightIntensity @0x1414c0820 (ms2lightservice.cpp:395-403): every light's own dimmer times
-    /// <paramref name="dimmerScale"/>. Rewrites the field lights' columns and the effect columns into the same buffers.</summary>
+    /// <paramref name="dimmerScale"/>. Rewrites the field lights' and the effect lights' colour rows.</summary>
     public static void Rescale(float dimmerScale)
     {
         scale = dimmerScale;
@@ -99,7 +99,7 @@ public static class FieldLights
         Refresh();
     }
 
-    /// <summary>Rewrites the effect columns and the count: the field's lights keep theirs.</summary>
+    /// <summary>Rewrites the effect lights' rows and the count: the field's lights keep theirs.</summary>
     static void Refresh()
     {
         int n = Math.Min(current.Lights.Count, MaxLights), top = n;
@@ -133,23 +133,25 @@ public static class FieldLights
         Put(data, MaxLights, i, 1, 0, 0, 0, 1);
     }
 
+    static StringName[] RowNames()
+    {
+        var names = new StringName[MaxLights * Rows];
+        for (int i = 0; i < MaxLights; i++)
+            for (int r = 0; r < Rows; r++) names[r * MaxLights + i] = new StringName($"ms2_l{i}_{r}");
+        return names;
+    }
+
+    /// <summary>Sets the rows that changed since the last call, and the count.</summary>
     static void Publish(int count)
     {
-        Buffer.BlockCopy(data, 0, bytes, 0, bytes.Length);
-        if (image == null)
+        for (int k = 0; k < rowNames.Length; k++)
         {
-            image = Image.CreateFromData(MaxLights, Rows, false, Image.Format.Rgbaf, bytes);
-            texture = ImageTexture.CreateFromImage(image);
-            RenderingServer.GlobalShaderParameterSet("ms2_lights", texture);
+            int o = k * 4;
+            if (data[o] == sent[o] && data[o + 1] == sent[o + 1] && data[o + 2] == sent[o + 2] && data[o + 3] == sent[o + 3]) continue;
+            Array.Copy(data, o, sent, o, 4);
+            RenderingServer.GlobalShaderParameterSet(rowNames[k], new Vector4(data[o], data[o + 1], data[o + 2], data[o + 3]));
         }
-        else
-        {
-            // a new Image each time: with a separate render thread the update keeps a reference to it and reads it later, so
-            // rewriting the one image (SetData) could swap its data under that read; 2.3 KB, only when a light changes
-            using var next = Image.CreateFromData(MaxLights, Rows, false, Image.Format.Rgbaf, bytes);
-            texture.Update(next);
-        }
-        RenderingServer.GlobalShaderParameterSet("ms2_light_count", (float)count);
+        RenderingServer.GlobalShaderParameterSet(countName, (float)count);
     }
 
     static void Put(float[] data, int w, int light, int row, float x, float y, float z, float a)

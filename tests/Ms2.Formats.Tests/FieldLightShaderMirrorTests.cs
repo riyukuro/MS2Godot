@@ -63,27 +63,50 @@ public class FieldLightShaderMirrorTests
         Assert.That(Share(2f, 0.5f, 0.5f, 0.5f), Is.EqualTo(0.5f + 0.25f), "2 * 0.25 + 0.5 * 0.5");
     }
 
-    static string Include()
+    static string Include() => GameFile("shaders", "ms2_lights.gdshaderinc");
+
+    static string GameFile(params string[] parts)
     {
         for (var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory); dir != null; dir = dir.Parent)
         {
-            var path = Path.Combine(dir.FullName, "game", "shaders", "ms2_lights.gdshaderinc");
+            var path = Path.Combine(new[] { dir.FullName, "game" }.Concat(parts).ToArray());
             if (File.Exists(path)) return File.ReadAllText(path);
         }
-        Assert.Fail("game/shaders/ms2_lights.gdshaderinc not found above the test directory");
+        Assert.Fail($"game/{string.Join('/', parts)} not found above the test directory");
         return null!;
+    }
+
+    const int MaxLights = 24, Rows = 6;
+
+    /// <summary>Global uniforms cannot be arrays, so each light row is its own vec4 global (FieldLights.Publish sets them) and
+    /// ms2_point_lights is written out per light: every row must be declared in the include and in project.godot, and every
+    /// light read, in order, behind its mask bit and the count.</summary>
+    [Test]
+    public void EveryLightRowIsAGlobalAndEveryLightIsRead()
+    {
+        string inc = Flat(Include()), project = GameFile("project.godot");
+        for (int i = 0; i < MaxLights; i++)
+        {
+            for (int r = 0; r < Rows; r++)
+            {
+                Assert.That(inc, Does.Contain($"global uniform vec4 ms2_l{i}_{r};"), $"light {i} row {r} declared");
+                Assert.That(project, Does.Contain($"\nms2_l{i}_{r}={{"), $"light {i} row {r} in project.godot");
+            }
+            string args = string.Join(", ", Enumerable.Range(0, Rows).Select(r => $"ms2_l{i}_{r}"));
+            Assert.That(inc, Does.Contain(Flat($"if (count < {i + 1}) {{ return sum; }} if ((off & {1 << i}) == 0) {{ sum += ms2_point_light(p, n, {args}); }}")), $"light {i} read");
+        }
     }
 
     static string Flat(string s) => string.Join(" ", s.Split((char[])null!, StringSplitOptions.RemoveEmptyEntries));
 
     /// <summary>The shader lines each mirror above copies, whitespace-flattened. Edit the shader and these, and the mirror.</summary>
-    [TestCase("float att = 1.0 / max(1.0, texelFetch(ms2_lights, ivec2(i, 1), 0).w + texelFetch(ms2_lights, ivec2(i, 2), 0).w * d + texelFetch(ms2_lights, ivec2(i, 3), 0).w * d * d);")]
+    [TestCase("float att = 1.0 / max(1.0, r1.w + r2.w * d + r3.w * d * d);")]
     [TestCase("float diff = r5.x - r4.w;")]
     [TestCase("float t = diff != 0.0 ? clamp((ca - r4.w) / diff, 0.0, 1.0) : (ca > r4.w ? 1.0 : 0.0);")]
     [TestCase("att *= t <= 0.0 ? 0.0 : pow(t, r5.y);")]
     [TestCase("float ndl = max(dot(l, n), 0.0);")]
-    [TestCase("sum += ms2_light_diffuse(i) * (ndl * ms2_light_atten(i, r0, l, d));")]
-    [TestCase("sum += ms2_light_ambient(i) * (1.0 - ndl);")]
+    [TestCase("vec3 sum = r1.rgb * (ndl * ms2_light_atten(r0, r1, r2, r3, r4, r5, l, d));")]
+    [TestCase("sum += r2.rgb * (1.0 - ndl);")]
     public void ShaderStillHoldsTheMirroredLine(string line)
     {
         Assert.That(Flat(Include()), Does.Contain(Flat(line)), "the shader formula changed: update the C# mirror in this file with it");

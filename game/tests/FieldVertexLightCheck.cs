@@ -109,20 +109,18 @@ public partial class FieldVertexLightCheck : Node
         RenderingServer.GlobalShaderParameterSet("ms2_sun_specular", Vector3.Zero);
         RenderingServer.GlobalShaderParameterSet("ms2_ambient", Vector3.Zero);
         RenderingServer.GlobalShaderParameterSet("ms2_hfog", Vector3.Zero);
-        // ms2_lights.gdshaderinc's layout, one column: position + flags, diffuse + constant, ambient + linear,
+        // ms2_lights.gdshaderinc's layout, light 0's rows: position + flags, diffuse + constant, ambient + linear,
         // specular + quadratic, direction + cos outer, cos inner + exponent
-        var rows = new float[]
+        var rows = new[]
         {
-            LightPos.X, LightPos.Y, LightPos.Z, 0,
-            1, 1, 1, 0,
-            0, 0, 0, 0,
-            0, 0, 0, Quadratic,
-            0, 0, -1, 0,
-            0, 0, 0, 0,
+            new Vector4(LightPos.X, LightPos.Y, LightPos.Z, 0),
+            new Vector4(1, 1, 1, 0),
+            new Vector4(0, 0, 0, 0),
+            new Vector4(0, 0, 0, Quadratic),
+            new Vector4(0, 0, -1, 0),
+            new Vector4(0, 0, 0, 0),
         };
-        var bytes = new byte[rows.Length * 4];
-        Buffer.BlockCopy(rows, 0, bytes, 0, bytes.Length);
-        RenderingServer.GlobalShaderParameterSet("ms2_lights", ImageTexture.CreateFromImage(Image.CreateFromData(1, 6, false, Image.Format.Rgbaf, bytes)));
+        for (int r = 0; r < rows.Length; r++) RenderingServer.GlobalShaderParameterSet($"ms2_l0_{r}", rows[r]);
         RenderingServer.GlobalShaderParameterSet("ms2_light_count", 1f);
 
         float perVertex = 0.5f * (LightAt(new Vector3(-1, -1, 0)) + LightAt(new Vector3(1, 1, 0)));
