@@ -31,15 +31,24 @@ public sealed class BossNotice
     public int AbsLevel = 5;
 
     /// <summary>OnWorldShareInfo mode 0's checks in order; true with the option check's type and value when it passes.</summary>
-    public bool Accept(int npc, int field, out int type, out int value)
+    public bool Accept(int npc, int field, out int type, out int value) => Accept(npc, field, out type, out value, out _);
+
+    /// <summary><see cref="Accept(int, int, out int, out int)"/> with the first check that refused the notice (null when it
+    /// passes), for the live run's report.</summary>
+    public bool Accept(int npc, int field, out int type, out int value, out string rejected)
     {
         type = 2;
         value = 0;
-        if (!BossNotify(npc)) return false;
-        if (!TilePublic(field)) return false;
-        if (!Visited(field)) return false;
-        if (SpecialField()) return false;
-        return Check(DisplayOption(), npc, TargetQuest, PlayerLevel(), NpcLevel(npc), AbsLevel, out type, out value);
+        rejected = !BossNotify(npc) ? "no bossNotify"
+            : !TilePublic(field) ? "world map tile not public"
+            : !Visited(field) ? "field not visited"
+            : SpecialField() ? "player in a special field"
+            : null;
+        if (rejected != null) return false;
+        int option = DisplayOption();
+        if (Check(option, npc, TargetQuest, PlayerLevel(), NpcLevel(npc), AbsLevel, out type, out value)) return true;
+        rejected = $"option {option} check";
+        return false;
     }
 
     /// <summary>

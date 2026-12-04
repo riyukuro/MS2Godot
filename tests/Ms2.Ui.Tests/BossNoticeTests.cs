@@ -28,7 +28,8 @@ public class BossNoticeTests
     static QuestTable quests { get => questsBySet.Value; set => questsBySet.Value = value; }
     static readonly PerDataSet<QuestTable> questsBySet = new();
 
-    /// <summary>The field bosses the world boss schedule starts (as WorldMapTests' list).</summary>
+    /// <summary>The field bosses the world boss schedule starts: the npcs of the server time event table's boss entries
+    /// (timeEventData type boss). The client data has no list of them, so it is kept here.</summary>
     static readonly int[] ScheduledFieldBosses =
     {
         23000001, 23000009, 23000012, 23000013, 23000017, 23000018, 23000019, 23000020, 23000024, 23000026, 23000029,
@@ -131,12 +132,36 @@ public class BossNoticeTests
             change(n);
             Assert.That(n.Accept(1, 2, out _, out _), Is.False, why);
         }
+        Assert.That(Passing().Accept(1, 2, out _, out _, out string passed), Is.True);
+        Assert.That(passed, Is.Null, "a shown notice has no refusing check");
         var asked = new List<int>();
         var f = Passing();
         f.TilePublic = id => { asked.Add(id); return true; };
         f.Visited = id => { asked.Add(-id); return true; };
         f.Accept(1, 2000, out _, out _);
         Assert.That(asked, Is.EqualTo(new[] { 2000, -2000 }), "the tile and the visit are the notice's field");
+    }
+
+    [Test]
+    public void ARefusedNoticeNamesTheFirstCheckThatRefusedIt()
+    {
+        var cases = new (string, Action<BossNotice>)[]
+        {
+            ("no bossNotify", n => { n.BossNotify = _ => false; n.TilePublic = _ => false; }),
+            ("world map tile not public", n => { n.TilePublic = _ => false; n.Visited = _ => false; }),
+            ("field not visited", n => { n.Visited = _ => false; n.SpecialField = () => true; }),
+            ("player in a special field", n => { n.SpecialField = () => true; n.DisplayOption = () => 2; }),
+            ("option 2 check", n => n.DisplayOption = () => 2),
+            ("option 1 check", n => n.DisplayOption = () => 1),
+            ("option 0 check", n => { n.PlayerLevel = () => 60; n.NpcLevel = _ => 15; }),
+        };
+        foreach (var (reason, change) in cases)
+        {
+            var n = Passing();
+            change(n);
+            Assert.That(n.Accept(1, 2, out _, out _, out string rejected), Is.False, reason);
+            Assert.That(rejected, Is.EqualTo(reason));
+        }
     }
 
     // ---- UISidePopupTalk::vfunc_1 and the whisper --------------------------------------------------------------------

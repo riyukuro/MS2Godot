@@ -89,13 +89,14 @@ public partial class HudScene
     void WorldShareInfo(Ms2.Net.Packets.SpecialNpcInfo n)
     {
         if (sidePopup == null || bossNotice == null) return;
-        if (!bossNotice.Accept(n.NpcId, n.FieldId, out int type, out int value))
+        if (!bossNotice.Accept(n.NpcId, n.FieldId, out int type, out int value, out string rejected))
+            LastBossNoticeShown = $"boss {n.NpcId} field {n.FieldId}: not announced ({rejected})";
+        else
         {
-            LastBossNoticeShown = $"boss {n.NpcId} field {n.FieldId}: not announced";
-            return;
+            sidePopup.NotifyBoss(n.NpcId, n.Unk10, type, value);
+            LastBossNoticeShown = $"boss {n.NpcId} field {n.FieldId} type {type} quest {value}: {sidePopup.LastNotify}";
         }
-        sidePopup.NotifyBoss(n.NpcId, n.Unk10, type, value);
-        LastBossNoticeShown = $"boss {n.NpcId} field {n.FieldId} type {type} quest {value}: {sidePopup.LastNotify}";
+        if (Net.LiveSession.Instance is { } live) live.WorldShareInfoNotice = LastBossNoticeShown;
     }
 
     /// <summary>What the last boss notice did (the live run's report).</summary>

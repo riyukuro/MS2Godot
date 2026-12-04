@@ -1263,6 +1263,9 @@ public partial class LiveSession : Node
     public event Action<NpcNotice> NpcNoticeReceived;
     /// <summary>WorldShareInfo mode 0 (OnWorldShareInfo, scenestategame.cpp:9756): an announced npc for the HUD's boss notice.</summary>
     public event Action<Ms2.Net.Packets.SpecialNpcInfo> WorldShareInfoReceived;
+    /// <summary>What the HUD's boss notice did with the last <see cref="WorldShareInfoReceived"/> (shown or the refusing check),
+    /// for the live run's world share line.</summary>
+    internal string WorldShareInfoNotice { get; set; }
     /// <summary>Worldmap (UIWorldMapDialog::vfunc_79, uiworldmapdialog.cpp:400-421): the boss icons and hot spot ranks the
     /// world map asked for.</summary>
     public event Action<Ms2.Net.Packets.Worldmap> WorldmapReceived;
@@ -3606,8 +3609,9 @@ public partial class LiveSession : Node
                 // OnWorldShareInfo (scenestategame.cpp:9756-9784): mode 0's npc goes to the HUD's boss notice (its checks and
                 // UISidePopupTalk); any other mode does nothing
                 var w = Ms2.Net.Packets.WorldShareInfo.Read(p.Reader());
-                string applied = w.Mode != 0 ? "nothing" : WorldShareInfoReceived != null ? "to the HUD" : "no HUD";
+                WorldShareInfoNotice = null;
                 if (w.Mode == 0) WorldShareInfoReceived?.Invoke(w.Npc);
+                string applied = w.Mode != 0 ? "nothing" : WorldShareInfoReceived == null ? "no HUD" : WorldShareInfoNotice ?? "to the HUD";
                 if (LiveCheck) GD.Print($"live: world share info mode {w.Mode} npc {w.Npc.NpcId} field {w.Npc.FieldId}: {applied}");
             }
             else if (game.Is(p, Inbound.Worldmap))
