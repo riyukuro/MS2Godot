@@ -88,32 +88,29 @@ public static class CameraMath
     /// </summary>
     public static (float X, float Y, float Z) RotationLerp(float t, (float X, float Y, float Z) a, (float X, float Y, float Z) b)
     {
-        var ma = FromEuler(a.X, a.Y, a.Z);
-        var mb = FromEuler(b.X, b.Y, b.Z);
-        var c0 = new double[3];
-        var c1 = new double[3];
-        for (int i = 0; i < 3; i++)
-        {
-            c0[i] = ma[i, 0] + t * (mb[i, 0] - ma[i, 0]);
-            c1[i] = ma[i, 1] + t * (mb[i, 1] - ma[i, 1]);
-        }
-        Unitize(c0);
-        Unitize(c1);
-        var c2 = Cross(c0, c1);
-        Unitize(c2);
-        c1 = Cross(c2, c0);
-        Unitize(c1);
-        return ToEuler(new double[,] { { c0[0], c1[0], c2[0] }, { c0[1], c1[1], c2[1] }, { c0[2], c1[2], c2[2] } });
+        // the trigger, local-target and boss cameras run this every frame, so the matrices stay on the stack
+        Span<double> ma = stackalloc double[9];
+        Span<double> mb = stackalloc double[9];
+        FromEuler(a.X, a.Y, a.Z, ma);
+        FromEuler(b.X, b.Y, b.Z, mb);
+        double d0 = ma[0] + t * (mb[0] - ma[0]), d1 = ma[3] + t * (mb[3] - ma[3]), d2 = ma[6] + t * (mb[6] - ma[6]);
+        double u0 = ma[1] + t * (mb[1] - ma[1]), u1 = ma[4] + t * (mb[4] - ma[4]), u2 = ma[7] + t * (mb[7] - ma[7]);
+        Unitize(ref d0, ref d1, ref d2);
+        Unitize(ref u0, ref u1, ref u2);
+        // right = dir x up
+        double r0 = d1 * u2 - d2 * u1, r1 = d2 * u0 - d0 * u2, r2 = d0 * u1 - d1 * u0;
+        Unitize(ref r0, ref r1, ref r2);
+        // up = right x dir
+        u0 = r1 * d2 - r2 * d1; u1 = r2 * d0 - r0 * d2; u2 = r0 * d1 - r1 * d0;
+        Unitize(ref u0, ref u1, ref u2);
+        return ToEuler(d0, u0, r0, d1, u1, r1, r2);
     }
 
-    static double[] Cross(double[] a, double[] b) =>
-        new[] { a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] };
-
     /// <summary>NiPoint3::Unitize: a vector shorter than 1e-6 becomes zero.</summary>
-    static void Unitize(double[] v)
+    static void Unitize(ref double x, ref double y, ref double z)
     {
-        double n = Math.Sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-        if (n > 1e-6) { v[0] /= n; v[1] /= n; v[2] /= n; }
-        else { v[0] = v[1] = v[2] = 0; }
+        double n = Math.Sqrt(x * x + y * y + z * z);
+        if (n > 1e-6) { x /= n; y /= n; z /= n; }
+        else { x = y = z = 0; }
     }
 }

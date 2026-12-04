@@ -57,4 +57,55 @@ public class CameraMathTests {
         }
         Assert.That(least, Is.EqualTo(0), "the least of 5 windows of 1000 calls " + sink);
     }
+
+    /// <summary>FUN_140afdec0 (cameramode.cpp:335-363) written with the matrices on the stack gives the same angles as the
+    /// array form it replaced (kept here as the reference) over a sweep of rotations and fractions, and allocates nothing
+    /// (the trigger, local-target and boss cameras call it every frame).</summary>
+    [Test] public void RotationLerpMatchesTheMatrixFormAndAllocatesNothing() {
+        var rnd = new Random(417);
+        for (int n = 0; n < 2000; n++) {
+            var a = ((float)(rnd.NextDouble() * 360 - 180), (float)(rnd.NextDouble() * 180 - 90), (float)(rnd.NextDouble() * 360 - 180));
+            var b = ((float)(rnd.NextDouble() * 360 - 180), (float)(rnd.NextDouble() * 180 - 90), (float)(rnd.NextDouble() * 360 - 180));
+            float t = (float)rnd.NextDouble();
+            var got = CameraMath.RotationLerp(t, a, b);
+            var want = ArrayForm(t, a, b);
+            Assert.That(got, Is.EqualTo(want), $"{a} {b} {t}");
+        }
+        float sink = 0;
+        CameraMath.RotationLerp(0.3f, (90, 0, -40), (80, 10, 170));
+        long least = long.MaxValue;
+        for (int w = 0; w < 5 && least > 0; w++) {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 500; i++) sink += CameraMath.RotationLerp(i / 500f, (90, 0, -40), (80, 10, 170)).X;
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        Assert.That(least, Is.EqualTo(0), "the least of 5 windows of 500 calls " + sink);
+    }
+
+    static (float X, float Y, float Z) ArrayForm(float t, (float X, float Y, float Z) a, (float X, float Y, float Z) b) {
+        var ma = CameraMath.FromEuler(a.X, a.Y, a.Z);
+        var mb = CameraMath.FromEuler(b.X, b.Y, b.Z);
+        var c0 = new double[3];
+        var c1 = new double[3];
+        for (int i = 0; i < 3; i++) {
+            c0[i] = ma[i, 0] + t * (mb[i, 0] - ma[i, 0]);
+            c1[i] = ma[i, 1] + t * (mb[i, 1] - ma[i, 1]);
+        }
+        Unitize(c0);
+        Unitize(c1);
+        var c2 = Cross(c0, c1);
+        Unitize(c2);
+        c1 = Cross(c2, c0);
+        Unitize(c1);
+        return CameraMath.ToEuler(new double[,] { { c0[0], c1[0], c2[0] }, { c0[1], c1[1], c2[1] }, { c0[2], c1[2], c2[2] } });
+    }
+
+    static double[] Cross(double[] a, double[] b) =>
+        new[] { a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] };
+
+    static void Unitize(double[] v) {
+        double n = Math.Sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        if (n > 1e-6) { v[0] /= n; v[1] /= n; v[2] /= n; }
+        else { v[0] = v[1] = v[2] = 0; }
+    }
 }
