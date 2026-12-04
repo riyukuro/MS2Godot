@@ -18,8 +18,8 @@ public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
 
     /// <summary>
     /// OnSkillUse @0x141717b40 (scenestategame.cpp:3297): the actor's new record of the uid and motion (CSkillRecord::Init,
-    /// FUN_141673b40 -> StateSkill::PlayCastStartEffect plays its motion; the packet's speed goes to the record's m_fSpeed, which
-    /// the state does not read for a user: <see cref="PlayCast"/>).
+    /// FUN_141673b40 -> StateSkill::PlayCastStartEffect plays its motion). The packet's speed (a short / 10, :3339) goes to the
+    /// record's +0x74, the motion controller's rate and arc distance override (<see cref="CastMove.TargetDistance"/>: <see cref="PlayCast"/>).
     /// The record's extra (an actor id and its node) is StateSkill's m_nB0 / m_strB8: the cast's end holds that actor
     /// (StateHold, 0x20) instead of going to StateIdle.
     /// With the actor found, CEffectService::SetTick(serial) (:3340) before the cast plays: the seed of its random parts' pick
@@ -32,11 +32,12 @@ public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
         if (users.ContainsKey(u.ActorId) || u.ActorId == Tracker.SelfObjectId) Ms2.Formats.World.EffectRandom.Tick = unchecked((uint)u.Serial);
         if (users.TryGetValue(u.ActorId, out var r)) r.Cast.Use(u.CastUid, u.Motion);
         PlayCast(u.ActorId, u.SkillId, u.Level, u.Motion, new System.Numerics.Vector3(u.Position.X, u.Position.Y, u.Position.Z), u.Rotation.Z,
-            new System.Numerics.Vector3(u.Direction.X, u.Direction.Y, u.Direction.Z), u.HasExtra ? u.Extra : 0, u.HasExtra ? u.ExtraText ?? "" : "", u.CastUid);
+            new System.Numerics.Vector3(u.Direction.X, u.Direction.Y, u.Direction.Z), u.Speed, u.HasExtra ? u.Extra : 0, u.HasExtra ? u.ExtraText ?? "" : "", u.CastUid);
     }
 
     /// <summary>
-    /// OnSkillSync @0x141718150 (:3361): another cast than the actor's running one is started as OnSkillUse starts it (serial 0); the
+    /// OnSkillSync @0x141718150 (:3361): another cast than the actor's running one is started as OnSkillUse starts it (serial 0,
+    /// the packet's float speed in the new record's +0x74, :3391); the
     /// running one takes the record rotation (m_kRot), PCBase::vfunc_22(move) and, in StateSkill, FUN_1417ec630(A, B) (<see cref="RemotePcStates.SkillSync"/>).
     /// STILL-OPEN: an npc's sync plays its sequence again even for the cast record it holds (<see cref="NpcLayer.BeginCast"/>).
     /// </summary>
@@ -54,7 +55,7 @@ public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
         }
         else if (npcs.Info(s.ActorId) == null) return;
         PlayCast(s.ActorId, s.SkillId, s.Level, s.Motion, new System.Numerics.Vector3(s.Position.X, s.Position.Y, s.Position.Z), s.Rotation.Z,
-            new System.Numerics.Vector3(s.Direction.X, s.Direction.Y, s.Direction.Z), castUid: s.CastUid);
+            new System.Numerics.Vector3(s.Direction.X, s.Direction.Y, s.Direction.Z), s.Speed, castUid: s.CastUid);
     }
 
     /// <summary>OnSkillCancel @0x141718680 (:3409): the cast of the uid in the skill state leaves it for StateIdle
@@ -76,14 +77,17 @@ public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
     /// (RemotePc.PlaySkill) at the record's position <paramref name="pos"/> (MS2 axes) and rotation <paramref name="rotZ"/>,
     /// with the motion index and the level's motion count that decide whether the sequence end leaves the state, and what
     /// the motion controller reads (<see cref="CastMove"/>: the motion's move data, the skill's stateAttr and magicControl,
-    /// and the packet's direction <paramref name="dir"/>, the record's m_kStart).
+    /// the packet's direction <paramref name="dir"/>, the record's m_kStart, and its speed <paramref name="speed"/>, the record's
+    /// +0x74: CSkillRecord::FUN_141759b60 (skillrecord.cpp:281-283) takes a nonzero one over keyMove / movedistance as the linear,
+    /// move and blink controllers' rate, with the rotation's forward for the direction (CMotionController::vfunc_5,
+    /// motioncontroller.cpp:129-131), and CArcMotionController::vfunc_2 over movedistance as the arc's length (:227-228)).
     /// PlayCastStartEffect returns at once for a dead owner (stateskill.cpp:1821-1822, PCBase::IsDead: the user's
     /// <see cref="RemotePcStates.Dead"/>, the npc's <see cref="NpcLayer.IsDead"/>, set by CNpc::vfunc_125).
     /// A user's cast record of <paramref name="castUid"/> and the motion is the one its magics join
     /// (<see cref="Ms2.Ui.Hud.RemoteTagMagics.BeginCast"/>).
     /// </summary>
     void PlayCast(int actorId, int skillId, int level, int motionIndex, System.Numerics.Vector3 pos, float rotZ,
-        System.Numerics.Vector3 dir, int holdId = 0, string holdNode = "", long castUid = 0)
+        System.Numerics.Vector3 dir, float speed, int holdId = 0, string holdNode = "", long castUid = 0)
     {
         skillMotions ??= Ms2.Formats.World.SkillTable.For(packs);
         var motion = skillMotions.Motion(skillId, level, motionIndex);
@@ -98,7 +102,7 @@ public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
             {
                 var st = skillMotions.StateMove(skillId);
                 var move = new CastMove(motion.MoveType, motion.KeyMove, motion.MoveDistance, motion.MoveAngle,
-                    st.MoveType, st.MovingInMovekey, st.MagicControl, dir, motion.IgnoreCollisionGroups);
+                    st.MoveType, st.MovingInMovekey, st.MagicControl, dir, motion.IgnoreCollisionGroups, speed);
                 // FUN_141673ce0 before the state is entered: the record list replaced unless the uid and motion are there,
                 // and then no state is entered (PlayCastStartEffect, stateskill.cpp:1825-1827): a riding PC, which stays in
                 // StateRide, takes each SkillSync of its running cast as a new one (OnSkillSync's GetCurStateId test,

@@ -117,8 +117,9 @@ public interface IRemotePc : ISkillMotionOwner
 /// enable != 0, and the record's m_kStart (the SkillUse / SkillSync packet's direction, MS2 axes).
 /// <see cref="IgnoreCollisionGroups"/> is the motion's m_nIgnoreCollisionGroups, the groups StateSkill::FUN_1417edc20
 /// (stateskill.cpp:2862-2874) leaves out of both of its controller moves (vfunc_68's nFlags).
-/// <see cref="TargetDistance"/> is the record's +0x74 (m_fCooldown / m_fSpeedScale): the auto target's distance, set only on
-/// the own cast (CSkillRecord's; the inbound SkillUse carries none, so another player's is 0).
+/// <see cref="TargetDistance"/> is the record's +0x74 (m_fCooldown / m_fSpeedScale): on the own cast the auto target's distance,
+/// which the SkillUse request carries; on another actor's the inbound SkillUse speed (a short / 10, scenestategame.cpp:3339) or
+/// SkillSync speed (a float, :3391) that the server sends back.
 /// </summary>
 public readonly record struct CastMove(int MotionMoveType, float KeyMove, float MoveDistance, float MoveAngle,
     int SkillMoveType, bool MovingInMovekey, bool MagicControl, Vector3 Direction, uint IgnoreCollisionGroups = 0,
