@@ -208,6 +208,7 @@ static class Gms2Opcodes {
         [Inbound.TimeScale] = 0xF5,
         [Inbound.ChangeBackground] = 0x100,  // the upstream Maple2 server's SendOp ChangeBackground (SendOp.cs:254; KMS2 0xFE); its writer FieldPropertyPacket.Background is the one string the KMS2 reader takes
         [Inbound.GuideRecord] = 0x8B,
+        [Inbound.StoryBook] = 0x8A,  // the upstream Maple2 server's SendOp StoryBook (SendOp.cs:141; KMS2 0x88)
         [Inbound.DynamicChannel] = 0xA9,
         [Inbound.ChatStamp] = 0x128,
         [Inbound.MessengerBrowserStamp] = 0x12E,

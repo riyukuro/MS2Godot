@@ -215,6 +215,7 @@ public enum Inbound : ushort {
     ChangeBackground = 0xFE,    // RecvOp::ChangeBackground (commonfiles/opcodes.h:256): CSceneStateGame::OnChangeBackground @0x14173b380 (scenestategame.cpp:6675)
     Trade = 0x82,           // RecvOp Trade (commonfiles/opcodes.h): CSceneStateGame -> CTradeManagerEx::OnTrade
     GuideRecord = 0x89,     // RecvOp GuideRecord (commonfiles/opcodes.h): CGuideManager::ReceiveStates
+    StoryBook = 0x88,       // RecvOp StoryBook (commonfiles/opcodes.h:144): UICartoonDialog::OnBookPacket @0x1418dfc60 (uicameraeditdialog.cpp:724)
     DynamicChannel = 0xA7,  // RecvOp DynamicChannel (commonfiles/opcodes.h): CNetworkService::OnDynamicChannel @0x14153c4b0 (networkservice.cpp:977)
     RelocateWorld = 0x72,       // RecvOp RelocateWorld (commonfiles/opcodes.h:122): CNetworkService::OnRelocateWorld @0x14153c0c0 (networkservice.cpp:957)
     WaitingTicketUpdate = 0xB4, // RecvOp WaitingTicketUpdate (commonfiles/opcodes.h:187): CSceneStateMulti::OnWaitingTicketUpdate @0x14174f8d0 (scenestatemulti.cpp:733)

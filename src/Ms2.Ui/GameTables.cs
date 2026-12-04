@@ -440,6 +440,12 @@ public sealed class GameTables
     ChapterBookTable chapterBooks;
     /// <summary>CChapterBookTable::GetInstance, read on first use (no rows without packs).</summary>
     public ChapterBookTable ChapterBooks => chapterBooks ??= packs == null ? new ChapterBookTable(Array.Empty<System.Xml.Linq.XElement>()) : new ChapterBookTable(packs);
+    StoryBookTable storyBooks;
+    /// <summary>CStoryBookTable::GetInstance, read on first use (no rows without packs): the image root is IMAGE_PATH and the
+    /// page texts get ReplaceObjectWords (storybooktable.cpp:139).</summary>
+    public StoryBookTable StoryBooks => storyBooks ??= packs == null
+        ? new StoryBookTable(Array.Empty<System.Xml.Linq.XElement>(), "", null)
+        : new StoryBookTable(packs, CommonResource("IMAGE_PATH"), s => ReservedWords.ReplaceObjectWords(s));
     public string Common(string key) => common(key);
     /// <summary>GetStringCommon (commonutil.cpp:860): the common string of the id (CommonString::RegisterIds keys); "" when
     /// the id or its key is unknown.</summary>
