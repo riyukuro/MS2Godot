@@ -204,6 +204,15 @@ public class StringKeysTests
             // (a data set without the kr folder's table, the GMS2 data, has nothing to fill from)
             var kr = packs.List("Xml").FirstOrDefault(e => string.Equals(e, "string/kr/korflash.xml", StringComparison.OrdinalIgnoreCase));
             if (l != "kr" && kr != null) GameStrings.FillUntranslated(expect, GameStrings.FlashTable(packs, "kr", locale));
+            // the kr folder's table takes the en folder's rows (its three files) for the keys it lacks (FillMissing)
+            if (l == "kr" && Languages(packs).Contains("en"))
+            {
+                var en = new Dictionary<string, string>();
+                foreach (var (file, attr) in new[] { ("korflash.xml", "value"), ("usmsubtitletext.xml", "name"), ("stringmovie.xml", "name") })
+                    if (packs.List("Xml").FirstOrDefault(e => string.Equals(e, $"string/en/{file}", StringComparison.OrdinalIgnoreCase)) is { } enEntry)
+                        GameStrings.FlashKeys(packs.Read("Xml", enEntry), locale, attr, en);
+                GameStrings.FillMissing(expect, en);
+            }
             Assert.That(table, Is.EqualTo(expect), l);
             Assert.That(table.Count, Is.GreaterThan(GameStrings.FlashKeys(packs.Read("Xml", $"string/{l}/korflash.xml"), locale).Count),
                 l + ": the other files add rows (" + files + " files)");

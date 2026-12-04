@@ -288,16 +288,36 @@ public sealed class GameStrings
     /// stringMovie.xml by "name" (loader 3, LoadStringMovie), each from the string folder (FUN_14071ae20, ms2memfile.cpp:543-566;
     /// set at ms2memfile.cpp:324-327). A later row replaces an earlier one. Loader 4 (flashDebug.xml, GetXmlDebugPath) is the
     /// developer layout's file and is not in the packed data. A file the data lacks is skipped (its loader returns false).
+    /// The kr folder's table also takes the en folder's rows for the keys it does not have (<see cref="FillMissing"/>): the KMS2
+    /// data's kr korFlash.xml lacks 56 (restored data) or 57 (KMS2) keys the en one has (the daily mission dialog's title, points and tooltip, Mushking
+    /// Royale, the meso market), so the client, which runs in the kr folder, shows "$s_dailymission_title" as it is. An
+    /// en text beats the key on screen.
     /// </summary>
     public static Dictionary<string, string> FlashTable(PackSet packs, string language, string locale)
+    {
+        var map = FolderFlashTable(packs, language, locale);
+        if (language != "kr" && FindXml(packs, "string/kr/korflash.xml") != null)
+            FillUntranslated(map, FlashTable(packs, "kr", locale));    // the kr folder's whole map (its en-filled keys too): the movie subtitles carry markers too
+        else if (language == "kr" && FindXml(packs, "string/en/korflash.xml") != null)
+            FillMissing(map, FolderFlashTable(packs, "en", locale));
+        return map;
+    }
+
+    /// <summary>The three Flash string files of one string folder, as the client loads them.</summary>
+    static Dictionary<string, string> FolderFlashTable(PackSet packs, string language, string locale)
     {
         var map = new Dictionary<string, string>();
         foreach (var (file, attr) in FlashFiles)
             if (FindXml(packs, $"string/{language}/{file}") is { } entry)
                 FlashKeys(packs.Read("Xml", entry), locale, attr, map);
-        if (language != "kr" && FindXml(packs, "string/kr/korflash.xml") != null)
-            FillUntranslated(map, FlashTable(packs, "kr", locale));    // the kr folder's whole map: the movie subtitles carry markers too
         return map;
+    }
+
+    /// <summary>The keys <paramref name="map"/> does not have, from <paramref name="fallback"/>; a marker text is not taken.</summary>
+    public static void FillMissing(Dictionary<string, string> map, IReadOnlyDictionary<string, string> fallback)
+    {
+        foreach (var (key, text) in fallback)
+            if (!map.ContainsKey(key) && !IsUntranslated(text)) map[key] = text;
     }
 
     /// <summary>

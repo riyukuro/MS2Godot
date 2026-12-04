@@ -103,4 +103,37 @@ public class FlashKeysTests
         }
         if (checkedLanguages == 0) Assert.Ignore("the data has no other language folder with korflash.xml");
     }
+
+    [Test]
+    public void FillMissingAddsOnlyAbsentKeysAndNoMarker()
+    {
+        var map = new Dictionary<string, string> { ["$s_have"] = "kr text" };
+        GameStrings.FillMissing(map, new Dictionary<string, string>
+        {
+            ["$s_have"] = "en text", ["$s_new"] = "Daily Missions", ["$s_marker"] = "KORFLASH_$S_MARKER_VALUE:[F]Feature",
+        });
+        Assert.That(map["$s_have"], Is.EqualTo("kr text"), "a key the table has keeps its text");
+        Assert.That(map["$s_new"], Is.EqualTo("Daily Missions"), "an absent key takes the fallback's text");
+        Assert.That(map.ContainsKey("$s_marker"), Is.False, "a marker is not taken");
+    }
+
+    /// <summary>
+    /// The real data: the kr folder's table (the client's) has a text for every en key that has one, so the daily mission
+    /// dialog's title and points (en only in the KMS2 data) show their text, not the key.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void TheKrTableHasEveryEnKeyWithAText()
+    {
+        using var packs = new Ms2.Formats.Pack.PackSet(DataSets.Dir());
+        if (!packs.Exists("Xml", "string/kr/korflash.xml") || !packs.Exists("Xml", "string/en/korflash.xml"))
+            Assert.Ignore("the data has no kr and en korflash.xml");
+        string locale = Ms2.Ui.LobbyFeatures.LocaleOf(packs);
+        var kr = GameStrings.FlashTable(packs, "kr", locale);
+        var en = GameStrings.FlashKeys(packs.Read("Xml", "string/en/korflash.xml"), locale);
+        var missing = en.Where(kv => !GameStrings.IsUntranslated(kv.Value) && !kr.ContainsKey(kv.Key)).Select(kv => kv.Key).ToList();
+        Assert.That(missing, Is.Empty, "en keys the kr table does not have");
+        foreach (var key in new[] { "$s_dailymission_title", "$s_dailymission_point", "$s_dailymission_mp_info" })
+            Assert.That(kr.TryGetValue(key, out var t) && t.Length > 0 && t != key, Is.True, key);
+    }
 }

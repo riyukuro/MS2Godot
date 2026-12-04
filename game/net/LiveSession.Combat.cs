@@ -1136,6 +1136,7 @@ public partial class LiveSession
                 int kindWanted = a[1].StartsWith("kind") ? int.Parse(a[1][4..]) : -1;
                 int id = kindWanted >= 0 ? 0 : int.Parse(a[1]), pages = a.Length > 2 ? int.Parse(a[2]) : 16;
                 bool waitList = a.Length > 3 && a[3] == "list";
+                int focusDown = a.Length > 4 ? int.Parse(a[4]) : 0;     // talk:<id>:<pages>:list:<n>: the focus moved down n choices before the pages
                 var tfc = flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) as FieldContents;
                 FieldNpcs.Placed n = null;
                 await until(() => (n = live.TalkNpcs.FirstOrDefault(x => (kindWanted >= 0 ? x.Row.Kind == kindWanted && x.Root.Visible : x.Row.Id == id) && Alive(x))) != null, 60 * 30);
@@ -1184,6 +1185,7 @@ public partial class LiveSession
                 Shot($"talk{id}_{Math.Abs(step.GetHashCode()) % 1000}_open.png");
                 if (waitList) await until(() => tfc.Talk.ShownChoices.Count > 0 || !tfc.Talk.Open, 60 * 20);
                 if (waitList) { await frames(30); Shot($"talk{id}_list.png"); }
+                for (int k = 0; k < focusDown && tfc.Talk.Open; k++) { tfc.Talk.FocusDown(); await frames(10); }
                 for (int k = 0; k < pages && tfc.Talk.Open; k++)
                 {
                     GD.Print($"live: combat {step} page {k + 1}: script {tfc.Talk.ScriptId} page {tfc.Talk.Page + 1}, quest page {tfc.Talk.OnQuestPage}, choices [{string.Join(" | ", tfc.Talk.ShownChoices)}], shop window {hud.ShopWindowOpen}");
@@ -1202,6 +1204,7 @@ public partial class LiveSession
                     if (k == 0 && tfc.Talk.Open) Shot($"talk{id}_{Math.Abs(step.GetHashCode()) % 1000}_page2.png");   // the window drawn, its second page
                 }
                 if (waitList) await until(() => hud.ShopWindowOpen, 60 * 8);
+                if (focusDown > 0) Shot($"talk{id}_picked.png");     // the picked choice's answer (a talk ui opened by it) before the talk ends
                 GD.Print($"live: combat {step}: after the pages: talk open {tfc.Talk.Open}, shop window {hud.ShopWindowOpen}");
                 if (hud.ShopWindowOpen) Shot($"talk{id}_{Math.Abs(step.GetHashCode()) % 1000}_shop.png");
                 if (tfc.Talk.Open) { GD.Print($"live: combat {step}: still open after {pages} pages, ended"); tfc.Talk.End(); }

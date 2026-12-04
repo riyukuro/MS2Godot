@@ -1136,6 +1136,9 @@ public sealed partial class NpcTalk : Node
         player.Input2 = Vector2.Zero;
     }
 
+    /// <summary>The down key on the open window: the choice focus one down (live steps).</summary>
+    public void FocusDown() => side?.Key(TalkCinematicController.TalkKey.Down);
+
     /// <summary>The action key: Next on the open window, or start a talk with the npc in front.</summary>
     public bool ActionKey()
     {
