@@ -56,4 +56,20 @@ public class EtcOptionTests
         Assert.That(Loaded(d.ToString()).InformGuildArenaMatching, Is.False);
         Assert.That((string)d.Root.Element("etc").Attribute("displayEpicQuest"), Is.EqualTo("false"));
     }
+
+    /// <summary>m_bInformRankDuelMatchingObserve: reset false (FUN_141261780), read and written as
+    /// "etc"/"informRankDuelMatchingObserve" right after the guild championship flag (LoadGameOptionEtc / SaveGameOptionEtc).</summary>
+    [Test]
+    public void TheRankDuelObserveFlagResetsOffAndRoundTrips()
+    {
+        Assert.That(Loaded("<ms2/>").InformRankDuelMatchingObserve, Is.False);
+        Assert.That(Loaded("<ms2><etc informRankDuelMatchingObserve=\"true\"/></ms2>").InformRankDuelMatchingObserve, Is.True);
+        var d = XDocument.Parse("<ms2><etc displayEpicQuest=\"false\"/></ms2>");
+        new GameOption.Etc { InformRankDuelMatchingObserve = true }.Save(d);
+        Assert.That((string)d.Root.Element("etc").Attribute("informRankDuelMatchingObserve"), Is.EqualTo("true"));
+        Assert.That(Loaded(d.ToString()).InformRankDuelMatchingObserve, Is.True);
+        Assert.That((string)d.Root.Element("etc").Attribute("displayEpicQuest"), Is.EqualTo("false"));
+        new GameOption.Etc().Save(d);
+        Assert.That((string)d.Root.Element("etc").Attribute("informRankDuelMatchingObserve"), Is.EqualTo("false"));
+    }
 }

@@ -827,7 +827,7 @@ public sealed class GameOption
     /// <summary>
     /// The character file's "etc" block (Unk_GsEtc, CGameOption m_etc): reset FUN_141261780 (gameoptionstruct.cpp:3250-3262), load
     /// LoadGameOptionEtc @0x141261810 (:3268), save SaveGameOptionEtc @0x1412619e0 (:3287). Only the guild championship flag
-    /// (informGuildArenaMatching) and the tracked quest are modelled (tracingQuestID, m_nTracingQuestID: CQuestNavigator reads it in OnCreateMyPC and SelectQuest writes it,
+    /// (informGuildArenaMatching), the rank duel observe flag (informRankDuelMatchingObserve) and the tracked quest are modelled (tracingQuestID, m_nTracingQuestID: CQuestNavigator reads it in OnCreateMyPC and SelectQuest writes it,
     /// questnavigator.cpp:247-258, :290-299); the other keys of the block stay as read from the file.
     /// </summary>
     public sealed class Etc
@@ -835,6 +835,9 @@ public sealed class GameOption
         /// <summary>m_bInformGuildArenaMatching, reset true (FUN_141261780, gameoptionstruct.cpp:3250): the guild dialog's
         /// championship page check box (UIGuildDialog SetInformArena, OnChangedInformArenaMatching uiguilddialog.cpp:1073).</summary>
         public bool InformGuildArenaMatching = true;
+        /// <summary>m_bInformRankDuelMatchingObserve, reset false (FUN_141261780, gameoptionstruct.cpp:3253): the rank duel dialog's
+        /// observe check box (UIRankPvPDialog's observeCheck click); Pvp 0x19 shows the observe box only with it on.</summary>
+        public bool InformRankDuelMatchingObserve;
         /// <summary>m_nTracingQuestID, reset 0: the quest the navigator traces.</summary>
         public uint TracingQuestId;
 
@@ -845,15 +848,18 @@ public sealed class GameOption
         public void Load(XDocument d)
         {
             Xml.ReadBool(d, "etc", "informGuildArenaMatching", ref InformGuildArenaMatching);   // LoadGameOptionEtc :3268
+            Xml.ReadBool(d, "etc", "informRankDuelMatchingObserve", ref InformRankDuelMatchingObserve);   // :3269
             ulong v = TracingQuestId;
             Xml.ReadUInt64(d, "etc", "tracingQuestID", ref v);
             TracingQuestId = unchecked((uint)v);
         }
 
-        /// <summary>SaveGameOptionEtc (@0x1412619e0): the guild championship flag first, then the traced quest.</summary>
+        /// <summary>SaveGameOptionEtc (@0x1412619e0): the guild championship flag first, the rank duel observe flag, then the traced
+        /// quest.</summary>
         public void Save(XDocument d)
         {
             Xml.WriteBool(d, "etc", "informGuildArenaMatching", InformGuildArenaMatching);
+            Xml.WriteBool(d, "etc", "informRankDuelMatchingObserve", InformRankDuelMatchingObserve);
             Xml.WriteString(d, "etc", "tracingQuestID", TracingQuestId.ToString(CultureInfo.InvariantCulture));
         }
     }
