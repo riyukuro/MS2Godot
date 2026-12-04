@@ -115,6 +115,23 @@ public class SkillTableFeedTests
         }
     }
 
+    [Test]
+    [GameData]
+    public void AfterTheFieldPrefetchTheFirstSkillTooltipDescriptionReadsNoFile()
+    {
+        // the skill book's first tooltip read every description file on its frame (GMS2: 13 korskilldescription files, a
+        // 155 ms frame); the field build's prefetch reads them on its worker
+        var packs = new PackSet(DataSets.Dir());
+        var tables = new GameTables(packs, "en");
+        tables.PrefetchSkillDamage().Wait();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        string text = SkillTooltip.Description(tables, 10000001, 1);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        TestContext.Out.WriteLine($"first description after the prefetch: {bytes} B, \"{text}\"");
+        Assert.That(text, Is.Not.Empty);
+        Assert.That(bytes, Is.LessThan(16 * 1024), "the description files were read on the tooltip's thread");
+    }
+
     static string Text(IReadOnlyList<SkillLevelRow> levels) => string.Join(";", levels.Select(l => l.Level + ":" + string.Join(",", l.Motions.Select(m =>
         string.Join("|", m.SequenceName, m.SequenceSpeed, m.MotionEffect, string.Join("/", m.HitEffects), m.LoopCount, string.Join("/", m.AttackPoints), m.MoveType,
             m.KeyMove, m.MoveDistance, m.MoveAngle, m.IgnoreCollisionGroups, m.LoopEffect, m.SplashInvokeEffect, m.SplashEndEffect,
