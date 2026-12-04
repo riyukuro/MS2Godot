@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Ms2.Net.Packets;
 using Ms2.Ui.Hud;
 using Ms2.Ui;
@@ -8,7 +9,9 @@ namespace Ms2Godot.Ui;
 /// <summary>
 /// The field PvP part of the HUD: PlayerKillNotice (CSceneStateGame::OnPlayerKillNotice @0x141733850, scenestategame.cpp:4344)
 /// into the kill log dialog <see cref="PvPKillLogController"/> (0x4ea0) and the streak notice, and the own PC's relation for
-/// the other players' hostile name tag colour (<see cref="Net.LiveSession.OwnPcRelation"/>).
+/// the other players' hostile name tag colour (<see cref="Net.LiveSession.OwnPcRelation"/>); the Pvp arena, ranking and guild
+/// battle modes into the arena dialog (0x4ed1), the ranking (0x4e9a) and result (0x4e9b) dialogs, their chat lines and boxes
+/// (<see cref="PvpFieldDialogs"/>).
 /// </summary>
 public partial class HudScene
 {
@@ -17,6 +20,18 @@ public partial class HudScene
     MovieDialog killLogMovie;
     PvPKillLogController killLog;
     Action unwatchPvp;
+    MovieDialog arenaMovie, rankingMovie, resultMovie;
+    IndividualPvPDialogController arenaDialog;
+    PvPRankingDialogController rankingDialog;
+    PvPResultDialogController resultDialog;
+    PvpFieldDialogs pvpDialogs;
+
+    /// <summary>The arena, ranking and result dialogs while they are open, for checks.</summary>
+    public IndividualPvPDialogController ArenaDialog => arenaDialog is { IsClosed: false } d ? d : null;
+    public PvPRankingDialogController RankingDialog => rankingDialog is { IsClosed: false } d ? d : null;
+    public PvPResultDialogController ResultDialog => resultDialog is { IsClosed: false } d ? d : null;
+    /// <summary>The Pvp modes' dialog part, for checks.</summary>
+    public PvpFieldDialogs PvpDialogs => pvpDialogs;
 
     /// <summary>The kill log dialog, for checks.</summary>
     public PvPKillLogController KillLog => killLog;
@@ -33,11 +48,39 @@ public partial class HudScene
         live.PlayerKillNoticeReceived += on;
         Action<PvpKillNotice> onPvp = OnPvpKillNotice;
         live.PvpKillNoticeReceived += onPvp;
+        var t = hudModel.Tables;
+        var d = pvpDialogs = new PvpFieldDialogs(live.PvpManager)
+        {
+            Common = t.Common,
+            CommonByKey = key => t.Common(key) ?? "",
+            ChatLine = (text, kind) => { if (!string.IsNullOrEmpty(text)) ChatLog.AddSystemLine(text, kind); },
+            Sound = key => FieldAudio.Instance?.PlayUi(key),
+            ArenaDialog = () => ArenaDialog,
+            RankingDialog = open => open && RankingDialog == null ? OpenPvpRanking() : RankingDialog,
+            ResultDialog = open => open && ResultDialog == null ? OpenPvpResult() : ResultDialog,
+            GuildTargetChanged = () => GuildDialog?.UpdateBelongGuildText(),
+        };
+        Action<PvpMessage, int> onArena = d.OnArena;
+        live.PvpArenaChanged += onArena;
+        Action<PvpMessage, int, int> onRanking = d.OnRanking;
+        live.PvpRankingChanged += onRanking;
+        Action<PvpMessage> onDialog = m =>
+        {
+            if (m is PvpTargetGuild) d.OnTargetGuild();
+            else if (m is PvpArenaFieldResult r) d.OnArenaFieldResult(r);
+        };
+        live.PvpDialogMessageReceived += onDialog;
         unwatchPvp = () =>
         {
             live.PlayerKillNoticeReceived -= on;
             live.PvpKillNoticeReceived -= onPvp;
+            live.PvpArenaChanged -= onArena;
+            live.PvpRankingChanged -= onRanking;
+            live.PvpDialogMessageReceived -= onDialog;
             if (live.OwnPcRelation == own) live.OwnPcRelation = null;
+            foreach (var mv in new[] { arenaMovie, rankingMovie, resultMovie }) if (mv != null) { mv.Host.Unload(); mv.QueueFree(); }
+            arenaMovie = rankingMovie = resultMovie = null;
+            arenaDialog = null; rankingDialog = null; resultDialog = null;
         };
     }
 
@@ -100,6 +143,74 @@ public partial class HudScene
             if (killLogMovie == m) killLogMovie = null;
         };
         uiRoot.AddChild(m);
+    }
+
+    /// <summary>A PvP dialog's movie hosted on the HUD's UI root; its close drops it.</summary>
+    MovieDialog HostPvpDialog(UiController c, Action<MovieDialog> dropped)
+    {
+        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        c.Unloaded += () =>
+        {
+            m.Host.Unload();
+            m.QueueFree();
+            dropped(m);
+        };
+        uiRoot.AddChild(m);
+        return m;
+    }
+
+    /// <summary>OpenDialog(0x4ed1): the individual arena dialog. STILL-OPEN: the client's opener of the id was not found (see
+    /// <see cref="IndividualPvPDialogController"/>); the live pvpmode step opens it.</summary>
+    public IndividualPvPDialogController OpenArenaDialog()
+    {
+        if (ArenaDialog is { } open) return open;
+        if (Net.LiveSession.Instance is not { } live) return null;
+        if (arenaMovie != null) { arenaMovie.Host.Unload(); arenaMovie.QueueFree(); arenaMovie = null; }
+        var t = hudModel.Tables;
+        var c = arenaDialog = new IndividualPvPDialogController(live.PvpManager)
+        {
+            Common = t.Common,
+            Send = live.SendTalk,
+            HasOwnPc = () => live.OwnFieldCharacterId != null,
+            HasPenaltyBuff = () => ownBuffs?.Buffs.Any(b => b.Id == IndividualPvPDialogController.PenaltyBuffId) == true,
+            OwnLevel = () => live.Me.User?.Level ?? 0,
+            OwnDead = () => live.OwnFieldCharacterId != null ? live.Me.Dead : null,
+            FieldId = () => live.FieldId,
+        };
+        arenaMovie = HostPvpDialog(c, m => { if (arenaMovie == m) arenaMovie = null; });
+        return c;
+    }
+
+    /// <summary>OpenDialog(0x4e9a): the ranking dialog; its result button opens the result dialog when it is closed
+    /// (uipvprankingdialog.cpp:186-190).</summary>
+    PvPRankingDialogController OpenPvpRanking()
+    {
+        if (Net.LiveSession.Instance is not { } live) return null;
+        if (rankingMovie != null) { rankingMovie.Host.Unload(); rankingMovie.QueueFree(); rankingMovie = null; }
+        var c = rankingDialog = new PvPRankingDialogController(live.PvpRanking)
+        {
+            OwnCharacterId = () => live.OwnFieldCharacterId,
+            FieldPcSubJob = live.FieldPcSubJob,
+            ShowResult = () => { if (ResultDialog == null) OpenPvpResult(); },
+        };
+        rankingMovie = HostPvpDialog(c, m => { if (rankingMovie == m) rankingMovie = null; });
+        return c;
+    }
+
+    /// <summary>OpenDialog(0x4e9b): the result dialog.</summary>
+    PvPResultDialogController OpenPvpResult()
+    {
+        if (Net.LiveSession.Instance is not { } live) return null;
+        if (resultMovie != null) { resultMovie.Host.Unload(); resultMovie.QueueFree(); resultMovie = null; }
+        var c = resultDialog = new PvPResultDialogController(live.PvpRanking, hudModel.Tables)
+        {
+            OwnCharacterId = () => live.OwnFieldCharacterId,
+            FieldPcSubJob = live.FieldPcSubJob,
+            OwnPvpMode = () => live.OwnFieldCharacterId != null ? live.Me.PvpMode : null,
+            Send = live.SendTalk,
+        };
+        resultMovie = HostPvpDialog(c, m => { if (resultMovie == m) resultMovie = null; });
+        return c;
     }
 
     /// <summary>UISceneGamePlay::vfunc_58's pk zone part (<see cref="PkZoneNotice"/>), at the field's fade-in complete: the

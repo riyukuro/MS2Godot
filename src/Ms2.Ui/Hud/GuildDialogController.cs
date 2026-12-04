@@ -548,8 +548,8 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
     /// <summary>CFeatureManager::FUN_14036dc60 (@0x14036dc60, featuremanager.cpp:980; the GMS2 exe's @0x14029a9a0 too): the
     /// member level the championship registration counts.</summary>
     public const int ChampionshipLevel = 0x32;
-    /// <summary>CGuildManager::GetTargetGuildName (the guild the championship is set against, UpdateBelongGuildText). STILL-OPEN: the target
-    /// guild (SetTargetGuildAndNotify, @0x1413bc250) is not ported, so the host leaves it empty.</summary>
+    /// <summary>CGuildManager::GetTargetGuildName (the guild the championship is set against, UpdateBelongGuildText): Pvp mode 4's
+    /// guild (SetTargetGuildAndNotify, @0x1413bc250), empty before one.</summary>
     public Func<string> TargetGuildName = () => "";
     /// <summary>FUN_14083bdc0(CMsTime, true, "/", ":"): the date and time text of an instant.</summary>
     public Func<long, string> DateText = unix => MailTexts.DateString(unix, 0);
@@ -605,8 +605,9 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
         }
     }
 
-    /// <summary>UpdateBelongGuildText (@0x14196cf80, :1904): string 0x3fb of the target guild's name, empty without one.</summary>
-    void UpdateBelongGuildText()
+    /// <summary>UpdateBelongGuildText (@0x14196cf80, :1904): string 0x3fb of the target guild's name, empty without one. Pvp mode 4
+    /// (SetTargetGuildAndNotify) calls it on the open dialog.</summary>
+    public void UpdateBelongGuildText()
     {
         if (championshipPage == null) return;
         string guild = TargetGuildName() ?? "";

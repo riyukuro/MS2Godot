@@ -80,6 +80,8 @@ public partial class MessageBoxLayer : CanvasLayer
         controller.AnswerRecallUser = a => Ms2Godot.Net.LiveSession.Instance?.AnswerRecallUser(a);
         controller.SendRecallScroll = p => Ms2Godot.Net.LiveSession.Instance?.SendTalk(p);   // HandleRecallscrollconfirmButton
         controller.SendHomeVote = () => Ms2Godot.Net.LiveSession.Instance?.SendTalk(new Ms2.Net.Packets.HomeVoteRequest());   // HandleConfirmCommendButton
+        controller.SendCancelPvpRequest = () => Ms2Godot.Net.LiveSession.Instance?.SendPvpCancelRequest(   // OnConfirmCancelPvpRequest
+            GameTables.Shared(assets.Packs, assets.Language).IndividualArenas, id => MessageBoxQueue.ShowCommon(id, 0, null, ""));
         controller.AnswerCoupleEmotion = (b, e, id) => CoupleEmotionAnswer?.Invoke(b, e, id);
         controller.UnportedTag += (b, t) => GD.Print($"message box: button {b} of tag {t}: its handler is not ported");
         movie = new MovieDialog(assets, controller, new UiModel(GameTables.Shared(assets.Packs, assets.Language)), ScreenMode.PixelSize(root));

@@ -9,12 +9,13 @@ namespace Ms2Godot.Net;
 /// <para>Applied: 'd' (the PC's point, team and mode), 'e' (the own win / lose pose), 'f' (CPVPManager::Clear) and the
 /// field ranking 0x67-0x6a (<see cref="PvpRanking"/>, the 0x69 kill notice through the HUD). Read and held in
 /// <see cref="PvpManager"/>: 9, 10, 11 (the arena state and selection), 12 (the wait times) and the rank duel modes 0xe-0x17
-/// (state, own record, history). Read and handed to <see cref="PvpDialogMessageReceived"/> (the dialogs are separate lanes):
-/// 4, 0x11, 'r', 'u', the rank duel result and banners, and the team tables 0x6b-0x71; TeamPvp (0x9A) to
+/// (state, own record, history); the arena modes then go to <see cref="PvpArenaChanged"/> and the ranking modes to
+/// <see cref="PvpRankingChanged"/> (the HUD's arena, ranking and result dialogs, notices and boxes,
+/// <see cref="Ms2.Ui.Hud.PvpFieldDialogs"/>). Read and handed to <see cref="PvpDialogMessageReceived"/>: 4 (the HUD's target guild box),
+/// 0x11 (the HUD's arena field box), 'r', 'u', the rank duel result and banners, and the team tables 0x6b-0x71; TeamPvp (0x9A) to
 /// <see cref="TeamPvpReceived"/>.</para>
-/// <para>STILL-OPEN: the ranking and result dialogs (0x4e9a, 0x4e9b) the ranking modes open and refresh; the team tables
-/// (Unk_PvpEntryBlock, 0x6b-0x71) 'f' also clears; the arena, rank duel, team and guild dialogs and notices the modes
-/// above open; mode 4's guild notify (CGuildManager::SetTargetGuildAndNotify); the KMS fork sends none of these modes.</para>
+/// <para>STILL-OPEN: the team tables (Unk_PvpEntryBlock, 0x6b-0x71) 'f' also clears; the rank duel, team and guild battle dialogs
+/// the modes above open. The KMS fork sends none of these modes (the pvpmode live step drives them through this receive path).</para>
 /// </summary>
 public partial class LiveSession
 {
@@ -32,9 +33,16 @@ public partial class LiveSession
     /// for FormatStringId; the HUD shows it as a system notice of type 4 and plays System_KillSlayer.</summary>
     public event System.Action<PvpKillNotice> PvpKillNoticeReceived;
 
-    /// <summary>The Pvp modes whose dialogs are not ported yet (4, 0x11, 'r', 'u', the rank duel result, release and banners, the
-    /// team tables 0x6b-0x71), after the manager took what it holds.</summary>
+    /// <summary>The Pvp modes the manager does not end with: 4 and 0x11 (the HUD's boxes), and those whose dialogs are not ported yet
+    /// ('r', 'u', the rank duel result, release and banners, the team tables 0x6b-0x71), after the manager took what it holds.</summary>
     public event System.Action<PvpMessage> PvpDialogMessageReceived;
+
+    /// <summary>Pvp 9, 10, 11 and 12 after <see cref="PvpManager"/> took them, with the arena state before (mode 10's line shows only
+    /// when it was 1).</summary>
+    public event System.Action<PvpMessage, int> PvpArenaChanged;
+
+    /// <summary>Pvp 0x67 and 0x6a after the ranking took them, with the row's rank before and after; 0x68 with its rank twice.</summary>
+    public event System.Action<PvpMessage, int, int> PvpRankingChanged;
 
     /// <summary>A TeamPvp packet (UIPvPGuildTeamDialog::vfunc_79, uipvpguildteamdialog.cpp:230).</summary>
     public event System.Action<TeamPvpMessage> TeamPvpReceived;
@@ -53,6 +61,19 @@ public partial class LiveSession
         FieldPcName = id => Me.User != null && id == Me.User.CharacterId && selfObject >= 0 ? Me.User.Name : remote?.NameOfCharacter(id),
         OwnMode = () => Me.User != null && selfObject >= 0 ? Me.PvpMode : null,
     };
+
+    /// <summary>WorldService::FUN_141bd1530(character id) then PC::GetSubJob: the own PC's or another field player's job code, null
+    /// when the character is not in the field (the ranking and result dialogs' job icons).</summary>
+    public int? FieldPcSubJob(long characterId) =>
+        Me.User != null && characterId == Me.User.CharacterId && selfObject >= 0 ? Me.User.Job : remote?.SubJobOfCharacter(characterId);
+
+    /// <summary>The own character id while the own PC is in the field (WorldService::GetLocalPlayer, then its id), else null.</summary>
+    public long? OwnFieldCharacterId => Me.User != null && selfObject >= 0 ? Me.User.CharacterId : null;
+
+    /// <summary>CPVPManager::SendCancelRequest with the own PC's dead flag and the field (the arena join: the arena dialog's join
+    /// button and the matched box's yes).</summary>
+    public void SendPvpCancelRequest(Ms2.Formats.World.IndividualArenaTable arenas, System.Action<int> showCommonBox) =>
+        PvpManager.SendCancelRequest(Me.User != null && selfObject >= 0 ? Me.Dead : null, FieldId, arenas, showCommonBox, Send);
 
     /// <summary>TeamPvp (RecvOp 0x9A): the round state and result of the guild battle HUD; the dialog is a separate lane.</summary>
     void OnTeamPvp(TeamPvpMessage m)
@@ -89,6 +110,7 @@ public partial class LiveSession
                 int before = PvpManager.State;   // 9, 10, 11, 12 (scenestategame.cpp:5022-5062)
                 PvpManager.Apply(m);
                 if (LiveCheck) GD.Print($"live: pvp mode {m.Mode} state {before} -> {PvpManager.State}, selection {PvpManager.Selection}, wait times {PvpManager.WaitTimes.Count}");
+                PvpArenaChanged?.Invoke(m, before);
                 break;
             }
             case PvpRankDuelRegistered or PvpRankDuelUnregistered or PvpRankDuelMatch or PvpRankDuelOwnRecord or PvpRankDuelRecords:
@@ -111,12 +133,14 @@ public partial class LiveSession
             {
                 var (from, to) = PvpRanking.SetScore(row.CharacterId, row.Score, row.Kill, row.Death, row.N1c);
                 if (LiveCheck) GD.Print($"live: pvp rank row {row.CharacterId} score {row.Score} kill {row.Kill} death {row.Death} rank {from} -> {to}");
+                PvpRankingChanged?.Invoke(m, from, to);
                 break;
             }
             case PvpLastRank last:
                 PvpRanking.RefreshFirst();
                 PvpLastRank = last.Rank;
                 if (LiveCheck) GD.Print($"live: pvp last rank {last.Rank}");
+                PvpRankingChanged?.Invoke(m, last.Rank, last.Rank);
                 break;
             case PvpKillNotice k:
                 if (LiveCheck) GD.Print($"live: pvp kill notice {k.StringId} {k.Name}");
@@ -126,6 +150,7 @@ public partial class LiveSession
             {
                 var (from, to) = PvpRanking.SetDamage(dmg.CharacterId, dmg.Damage);
                 if (LiveCheck) GD.Print($"live: pvp damage {dmg.CharacterId} {dmg.Damage} rank {from} -> {to}");
+                PvpRankingChanged?.Invoke(m, from, to);
                 break;
             }
         }

@@ -309,6 +309,11 @@ public sealed class MessageBoxController : UiController
     /// <summary>FUN_140710590 of SendRequestCube's RequestCube 0x19 (the home vote).</summary>
     public Action SendHomeVote;
 
+    /// <summary>s_143af3c50 (uimessagebox.cpp:68): the tag of Pvp 11's arena matched box (scenestategame.cpp:5044, DAT_143ae7a08).</summary>
+    public const string IndividualArenaJoinTag = "individualArenaJoin";
+    /// <summary>CPVPManager::SendCancelRequest: OnConfirmCancelPvpRequest's yes (the arena join).</summary>
+    public Action SendCancelPvpRequest;
+
     /// <summary>CGuildManager::SendGuildMode5(accept): HandleGuildinviteButton's answer to the invite received.</summary>
     public Action<bool> AnswerGuildInvite;
 
@@ -610,6 +615,8 @@ public sealed class MessageBoxController : UiController
             return HandleGuildinviteButton(button);
         if (tag == "requestTradeEx")
             return HandleRequestTradeExButton(button);
+        if (tag == IndividualArenaJoinTag)                                 // s_143af3c50 (uimessagebox.cpp:938-942)
+            return OnConfirmCancelPvpRequest(button);
         if (tag == ConfirmCommendTag)                                      // s_143af3c38 (uimessagebox.cpp:923-927)
             return HandleConfirmCommendButton(button);
         if (tag == RecallScrollNotifyController.ConfirmTag)
@@ -672,6 +679,14 @@ public sealed class MessageBoxController : UiController
     bool HandleRecallconfirmButton(int button)
     {
         AnswerRecallUser?.Invoke(button == 0);
+        return true;
+    }
+
+    /// <summary>UIMessageBox::OnConfirmCancelPvpRequest @0x1419fcde0 (uimessagebox.cpp:1615): the yes sends CPVPManager::SendCancelRequest
+    /// (the arena join); always used up.</summary>
+    bool OnConfirmCancelPvpRequest(int button)
+    {
+        if (button == 0) SendCancelPvpRequest?.Invoke();
         return true;
     }
 

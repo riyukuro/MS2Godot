@@ -26,6 +26,15 @@ public sealed partial class RemoteLayer
         return null;
     }
 
+    /// <summary>WorldService::FUN_141bd1530 over the other players, then PC::GetSubJob: the job code of the field's player with this
+    /// character id; null when none is here.</summary>
+    public int? SubJobOfCharacter(long characterId)
+    {
+        foreach (var r in users.Values)
+            if (r.CharacterId == characterId) return r.Job;
+        return null;
+    }
+
     /// <summary>The PvP info of another player (the live run's view); null when there is no such player.</summary>
     public Ms2.Ui.Skills.PvpInfo? PvpOf(int objectId) => users.TryGetValue(objectId, out var r) ? r.Pvp : null;
 
