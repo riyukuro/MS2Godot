@@ -112,7 +112,7 @@ public sealed class EffectDummyTable
         pc = pcRows ?? new();
     }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, EffectDummyTable> loaded = new();
+    static readonly PackCache<EffectDummyTable> loaded = new();
 
     /// <summary>Both tables of the Xml pack (a table that is missing gives no rows), read once per pack set: the client
     /// loads them once at start, and the callers ask per spawn and per frame (the name tags, the chat balloons). The rows

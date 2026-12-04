@@ -213,7 +213,7 @@ public sealed class ItemCatalog
         return a.Id.CompareTo(b.Id);
     }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, ItemCatalog> shared = new();
+    static readonly PackCache<ItemCatalog> shared = new();
 
     /// <summary>The catalog of a pack set, built on the first call and kept for the run (main thread).</summary>
     public static ItemCatalog Shared(PackSet packs, GameTables tables) => shared.GetValue(packs, _ => Build(packs, tables));

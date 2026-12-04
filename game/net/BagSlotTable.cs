@@ -21,7 +21,7 @@ public static class BagSlotTable {
     /// they depend on are kept per pack set too, LobbyFeatures).</summary>
     sealed record Entries(Dictionary<string, int[]> Values, bool Renewal);
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Entries> sets = new();
+    static readonly PackCache<Entries> sets = new();
 
     static Func<int, int> Read(PackSet packs, Func<int, bool, Func<string, int[]>, int> pick) {
         var e = sets.GetValue(packs, Parse);

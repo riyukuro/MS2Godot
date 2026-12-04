@@ -280,7 +280,7 @@ public sealed class NpcTable
         public Lazy<NpcTable> Table;
     }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, System.Runtime.CompilerServices.StrongBox<Slot>> shared = new();
+    static readonly PackCache<System.Runtime.CompilerServices.StrongBox<Slot>> shared = new();
 
     /// <summary>The table build of <see cref="For"/>; a test may make it fail.</summary>
     internal static Func<PackSet, string, NpcTable> Build = (packs, language) => new NpcTable(packs, language);

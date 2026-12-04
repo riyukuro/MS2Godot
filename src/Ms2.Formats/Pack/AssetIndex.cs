@@ -18,9 +18,9 @@ public sealed class AssetIndex
     public const string Archive = "Resource/asset-web-metadata";
     const string Piece = "asset-web";
 
-    // The catalog is the same for every field of a pack set, so it is read once per pack set. The weak key keeps the
-    // cache from outliving the pack set; the index itself holds no reference to it.
-    static readonly ConditionalWeakTable<PackSet, Lazy<AssetIndex>> cache = new();
+    // The catalog is the same for every field of a pack set, so it is read once per pack set. The pack set holds the
+    // cache, so it never outlives the pack set; the index itself holds no reference to it.
+    static readonly PackCache<Lazy<AssetIndex>> cache = new();
 
     /// <summary>The catalog of a pack set, read on first use and shared afterwards (safe to call from any thread).</summary>
     public static AssetIndex For(PackSet packs) => cache.GetValue(packs, p => new Lazy<AssetIndex>(() => new AssetIndex(p))).Value;

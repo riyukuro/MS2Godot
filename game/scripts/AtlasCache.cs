@@ -27,7 +27,7 @@ public static class AtlasCache
         public bool Ready;
     }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Set> sets = new();
+    static readonly PackCache<Set> sets = new();
 
     /// <summary>
     /// The build part of every atlas key: a constant. The key used to hold the module version id of Ms2.Formats, which changes

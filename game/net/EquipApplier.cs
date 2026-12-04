@@ -54,7 +54,7 @@ public sealed class EquipApplier
         Ms2.Ui.Items.ItemFiles files;
         public Ms2.Ui.Items.ItemFiles Files(PackSet packs) => files ??= new Ms2.Ui.Items.ItemFiles(packs);
     }
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, ItemTables> tables = new();
+    static readonly PackCache<ItemTables> tables = new();
     readonly ItemTables shared;
     Dictionary<int, Dictionary<int, XElement>> docs => shared.Models;
     Dictionary<int, Dictionary<int, int>> presets => shared.Presets;

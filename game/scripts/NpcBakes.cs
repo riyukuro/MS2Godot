@@ -44,7 +44,7 @@ public sealed class NpcBakes
     /// <summary>A model not baked yet is baked before <see cref="Get"/> returns (the checks; MS2_ANIM_BAKE_WAIT=1).</summary>
     public static bool Blocking = System.Environment.GetEnvironmentVariable("MS2_ANIM_BAKE_WAIT") == "1";
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, NpcBakes> sets = new();
+    static readonly PackCache<NpcBakes> sets = new();
 
     public static NpcBakes Of(PackSet packs, ModelBuilder mb)
     {

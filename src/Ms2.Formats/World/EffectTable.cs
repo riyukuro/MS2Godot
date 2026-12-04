@@ -204,7 +204,7 @@ public sealed class EffectTable
     readonly Dictionary<string, List<EffectPart>> cache = new(StringComparer.OrdinalIgnoreCase);
     public EffectTable(PackSet packs) { this.packs = packs; }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, EffectTable> shared = new();
+    static readonly PackCache<EffectTable> shared = new();
 
     /// <summary>The one table of a data set, shared by every field: an effect xml is read and parsed once per process, as
     /// EffectDataManager::GetEffectData (@0x14119f870, effectservice.cpp:556-577) keeps every effect it loaded in its map.</summary>

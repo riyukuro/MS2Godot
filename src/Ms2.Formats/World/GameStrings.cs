@@ -106,7 +106,7 @@ public sealed class GameStrings
         public readonly Dictionary<string, int> Reads = new(StringComparer.OrdinalIgnoreCase);
     }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, SetTables> sets = new();
+    static readonly PackCache<SetTables> sets = new();
 
     string SharedKey(string name) => string.Join(",", Languages) + "|" + name.ToLowerInvariant();
 

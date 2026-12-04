@@ -189,7 +189,7 @@ public sealed class SkillTable
         return id.Length > 0 && id.All(char.IsAsciiDigit) ? id : null;
     }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Lazy<SkillTable>> shared = new();
+    static readonly PackCache<Lazy<SkillTable>> shared = new();
 
     /// <summary>The one table of a data set: the parse of every skilldata file (about 190 MB of XML nodes and 0.2 s) is paid
     /// once per PackSet, not again by each user (the own cast, the remote casts, the region skills, the replay). Nothing
@@ -198,7 +198,7 @@ public sealed class SkillTable
     public static SkillTable For(PackSet packs) => shared.GetValue(packs, p => new Lazy<SkillTable>(() =>
         sources.TryGetValue(p, out var source) && source() is { } fed ? fed : new SkillTable(p))).Value;
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Func<SkillTable>> sources = new();
+    static readonly PackCache<Func<SkillTable>> sources = new();
 
     /// <summary>Gives <see cref="For"/> the table another reader of the same skilldata files fills (<see cref="Add"/> per
     /// &lt;skill&gt; as it reads them), so one read of the files serves both; <paramref name="source"/> returns null when that

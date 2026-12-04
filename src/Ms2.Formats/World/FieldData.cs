@@ -163,7 +163,7 @@ public sealed class FieldData
     /// <summary>CFieldData::HasLimitContent @0x140375660 (fielddata.cpp:836): any bit of the mask in limitContent.</summary>
     public bool HasLimitContent(uint mask) => (LimitContent & mask) != 0;
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, XDocument> docs = new();
+    static readonly PackCache<XDocument> docs = new();
 
     /// <summary>The parsed table, once per pack set: a pack entry never changes, the callers only read the tree, and FieldData results are built fresh from it.</summary>
     static XDocument Doc(PackSet packs) => docs.GetValue(packs, p => Table(p) ?? new XDocument(new XElement("ms2")));
@@ -194,7 +194,7 @@ public sealed class FieldData
         public readonly Dictionary<string, XElement> ByXBlock = new(StringComparer.OrdinalIgnoreCase);
     }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Index> indexes = new();
+    static readonly PackCache<Index> indexes = new();
 
     static Index IndexOf(PackSet packs) => indexes.GetValue(packs, p =>
     {

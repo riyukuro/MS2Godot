@@ -138,7 +138,7 @@ public sealed class QuestMapGraph
         public Lazy<QuestMapGraph> Graph;
     }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Built> shared = new();
+    static readonly PackCache<Built> shared = new();
 
     static Built For(PackSet packs) => shared.GetValue(packs, p =>
     {

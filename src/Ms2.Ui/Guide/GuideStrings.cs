@@ -22,8 +22,7 @@ public sealed class GuideStrings
     readonly Dictionary<uint, string> voices = new();
 
     /// <summary>The tables built this run, per data folder and language (the client builds one per run).</summary>
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet,
-        System.Collections.Concurrent.ConcurrentDictionary<string, GuideStrings>> shared = new();
+    static readonly PackCache<System.Collections.Concurrent.ConcurrentDictionary<string, GuideStrings>> shared = new();
 
     /// <summary>The strings of <paramref name="packs"/> in <paramref name="language"/>, built on the first call.</summary>
     public static GuideStrings Shared(PackSet packs, string language) =>

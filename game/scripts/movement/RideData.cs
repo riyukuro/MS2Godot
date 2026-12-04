@@ -183,7 +183,7 @@ public sealed class RideData
     }
 
     /// <summary>The common rows per pack set, read once.</summary>
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, IReadOnlyList<EffectDummy>> CommonDummies = new();
+    static readonly PackCache<IReadOnlyList<EffectDummy>> CommonDummies = new();
 
     /// <summary>CRideeData::GetKfmName (ridingtable.cpp:684-689): kfm2 for a rider of gender 0 when the row has one, else
     /// kfm. Ridee::FUN_1417043a0 passes the PC rider's GetGender, 1 for any other rider (ridee.cpp:417-420).</summary>

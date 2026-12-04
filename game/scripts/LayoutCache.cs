@@ -29,7 +29,7 @@ public static class LayoutCache
         public readonly ConcurrentDictionary<(string, bool), Lazy<JsonObject>> Layouts = new();
     }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Set> sets = new();
+    static readonly PackCache<Set> sets = new();
 
     /// <summary>The build part of a layout file's key: the layout format version, not a module version id. A game update that
     /// leaves the layouts as they were (any change to another library, to the game's own code) builds none of them again at

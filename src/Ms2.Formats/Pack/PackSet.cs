@@ -22,6 +22,9 @@ public sealed class PackSet : IDisposable
     readonly Dictionary<string, Archive> open = new(StringComparer.OrdinalIgnoreCase);
     readonly object gate = new();
 
+    /// <summary>Values built from this pack set's data, keyed by their <see cref="PackCache{T}"/>; they live as long as the pack set.</summary>
+    internal readonly System.Collections.Concurrent.ConcurrentDictionary<object, object> Owned = new(ReferenceEqualityComparer.Instance);
+
     sealed class Archive
     {
         public M2dReader Reader;                          // the package's reader, opened only for a read that falls back to it

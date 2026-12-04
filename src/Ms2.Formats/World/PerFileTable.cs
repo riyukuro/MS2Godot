@@ -100,7 +100,7 @@ public static class PerFileTable
         return copy;
     }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Dictionary<string, XDocument>> built = new();
+    static readonly PackCache<Dictionary<string, XDocument>> built = new();
 
     static IEnumerable<(string Name, XElement Root)> Files(PackSet packs, string folder)
     {
@@ -168,7 +168,7 @@ public static class PerFileTable
     }
 
     sealed class Presets { public Dictionary<int, List<(long Id, string Name)>> Index; public readonly Dictionary<int, XDocument> Docs = new(); }
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Presets> presets = new();
+    static readonly PackCache<Presets> presets = new();
 
     /// <summary>prefix (id / 100000) -> the itempreset files of it, in id order.</summary>
     internal static Dictionary<int, List<(long Id, string Name)>> PresetIndex(IEnumerable<string> names)

@@ -22,7 +22,7 @@ public static class LobbyFeatures
         public readonly HashSet<string> All = new(StringComparer.Ordinal);
     }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Levels> sets = new();
+    static readonly PackCache<Levels> sets = new();
 
     /// <summary>
     /// The locale the client runs as (CFeatureManager::GetLocaleName, read by IsElementAvailable commonutil.cpp:1047,

@@ -73,7 +73,7 @@ public sealed class InteractObjectRow
 /// </summary>
 public sealed class InteractObjectTable
 {
-    static readonly ConditionalWeakTable<PackSet, InteractObjectTable> cache = new();
+    static readonly PackCache<InteractObjectTable> cache = new();
     readonly Dictionary<int, InteractObjectRow> rows;
 
     public InteractObjectTable(Dictionary<int, InteractObjectRow> rows) => this.rows = rows;

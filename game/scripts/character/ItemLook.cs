@@ -143,7 +143,7 @@ public static class StarterLook
         return (items, palettes.Skin(skinRow));
     }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Ms2.Ui.Items.ItemFiles> shared = new();
+    static readonly PackCache<Ms2.Ui.Items.ItemFiles> shared = new();
 
     /// <summary>The pack set's item and model reader, kept across calls (a pack entry never changes; the reader caches the
     /// parsed files and is used under its own lock).</summary>

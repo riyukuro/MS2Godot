@@ -20,7 +20,7 @@ public sealed class AutoDistributeTable
     public static readonly AutoDistributeTable Empty = new();
 
     // one parse per pack set: the skill window loads the table at each open, and the file is the same every time
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, AutoDistributeTable> cache = new();
+    static readonly PackCache<AutoDistributeTable> cache = new();
 
     public static AutoDistributeTable Load(PackSet packs)
     {

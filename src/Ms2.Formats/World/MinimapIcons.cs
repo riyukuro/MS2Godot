@@ -113,7 +113,7 @@ public sealed class MinimapIcons
     /// </summary>
     public static Entity Taxi(bool found, bool best) => new(best ? "taxibest" : "taxi", found ? "enabled" : "disabled", "taxi", null, true, false);
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Dictionary<int, (string icon, int type)>> interactRows = new();
+    static readonly PackCache<Dictionary<int, (string icon, int type)>> interactRows = new();
 
     /// <summary>The interact object row (table/interactobject.xml): its display minimapIcon ("" when none) and type.</summary>
     public (string icon, int type) InteractRow(PackSet packs, int interactId) => InteractRowOf(packs, interactId);

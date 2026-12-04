@@ -41,7 +41,7 @@ public sealed class GameTables
 
     // the client reads its tables once (each table singleton loads at startup or on first use) and every window reads the
     // same ones; nothing changes a GameTables after it is built, so the windows' models share one per pack set and language
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, System.Collections.Concurrent.ConcurrentDictionary<string, GameTables>> shared = new();
+    static readonly PackCache<System.Collections.Concurrent.ConcurrentDictionary<string, GameTables>> shared = new();
 
     /// <summary>The tables of <paramref name="packs"/> in <paramref name="language"/>, made on the first call. The tables are
     /// read on first use, also off the main thread (the field's prefetch, the setup screen); each is built whole and then

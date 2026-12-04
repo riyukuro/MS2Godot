@@ -67,8 +67,8 @@ public sealed class UiAssets
     }
 
     // The TTF of a flash font class, built from the glyph outlines in the shared font library. Pure, so it is built once per
-    // pack set and a prefetch may build it on another thread; a weak key keeps the cache from outliving the pack set.
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<byte[]>>> fontData = new();
+    // pack set and a prefetch may build it on another thread; the pack set holds the cache, so it never outlives the pack set.
+    static readonly PackCache<System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<byte[]>>> fontData = new();
 
     byte[] FontBytes(string fontClass)
     {
@@ -145,8 +145,8 @@ public sealed class UiAssets
 
     // Movies a layout depends on (the font library, shared components) are parsed once per pack set and shared by every
     // layout that names them; the parse is pure, so a prefetch may run it on another thread.
-    // The cache lives and dies with its pack set (a weak key), so a pack set of an earlier field is never kept alive by it.
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<SwfMovie>>> dependencies = new();
+    // The cache lives and dies with its pack set (the pack set holds it), so a pack set of an earlier field is never kept alive by it.
+    static readonly PackCache<System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<SwfMovie>>> dependencies = new();
 
     public SwfMovie Dependency(string key)
     {
@@ -161,7 +161,7 @@ public sealed class UiAssets
     // The movie source every dialog opens from: the parsed movies above, with their ABC blocks and layouts built once per
     // pack set (GFx keeps a loaded movie's definition; each open still makes its own runtime, player and display list).
     // Opened on the main thread only.
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Ms2.Avm2.Flash.MovieSource> sources = new();
+    static readonly PackCache<Ms2.Avm2.Flash.MovieSource> sources = new();
 
     public Ms2.Avm2.Flash.MovieSource Movies => sources.GetValue(Packs, p => { var ui = new UiAssets(p); var s = Ms2.Avm2.Flash.MovieSource.FromParsed(ui.Dependency);
         s.Layouts = (k, withLibrary, full, plain) => LayoutCache.Get(p, k, withLibrary, full, plain);
@@ -249,7 +249,7 @@ public sealed class UiAssets
 
     // the atlases of a pack set, shared by its UiAssets (the HUD's, each NPC dialog's, the message boxes'...): an atlas is
     // decoded and uploaded once per session, and its texture is kept for every later open
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Dictionary<string, Texture2D>> atlases = new();
+    static readonly PackCache<Dictionary<string, Texture2D>> atlases = new();
 
     /// <summary>The DDS atlas next to a movie, e.g. "UILoginDialog_I1.dds" (<see cref="AtlasCache"/>). Null when missing.</summary>
     public Texture2D Atlas(string file)

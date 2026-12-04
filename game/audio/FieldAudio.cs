@@ -450,7 +450,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
             if (p != null && IsInstanceValid(p)) p.QueueFree();
     }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, SystemSoundTable> systemSoundTables = new();
+    static readonly PackCache<SystemSoundTable> systemSoundTables = new();
 
     /// <summary>table/systemsound.xml, parsed once per pack set: the client reads it once, in SoundPropertyMgr::Load
     /// (soundproperty.cpp:477, called at startup from ms2.cpp:1872), not per field. Null when the table cannot be read
@@ -465,7 +465,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     }
 
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, HitSoundTable> hitSoundTables = new();
+    static readonly PackCache<HitSoundTable> hitSoundTables = new();
 
     /// <summary>table/hitsound.xml, parsed once per pack set (SoundPropertyMgr::LoadHitSound, soundproperty.cpp:513, from the
     /// same startup Load). Null when the table cannot be read (warned once).</summary>
@@ -478,7 +478,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         return t;
     }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, TriggerVoiceTable> triggerVoiceTables = new();
+    static readonly PackCache<TriggerVoiceTable> triggerVoiceTables = new();
 
     /// <summary>table/triggervoice.xml, parsed once per pack set (SoundPropertyMgr::LoadTriggerVoice, soundproperty.cpp:501, from the
     /// same startup Load). Null when the table cannot be read (warned once): no trigger voice plays.</summary>
@@ -491,7 +491,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         return t;
     }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, EventSoundTable> eventSoundTables = new();
+    static readonly PackCache<EventSoundTable> eventSoundTables = new();
 
     /// <summary>table/eventsound.xml, parsed once per pack set (SoundPropertyMgr::LoadEventSound, soundproperty.cpp:591, from
     /// the same startup Load). Null when the table cannot be read (warned once).</summary>
@@ -504,7 +504,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         return t;
     }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, PitchSoundTable> pitchSoundTables = new();
+    static readonly PackCache<PitchSoundTable> pitchSoundTables = new();
 
     /// <summary>table/pitchsound.xml, parsed once per pack set (SoundPropertyMgr::LoadPitchSound, soundproperty.cpp:565, from the
     /// same startup Load). Null when the table cannot be read (warned once): no voice is pitched.</summary>
@@ -517,12 +517,12 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         return t;
     }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Ms2.Formats.World.EffectSkipTable> effectSkipTables = new();
+    static readonly PackCache<Ms2.Formats.World.EffectSkipTable> effectSkipTables = new();
 
     /// <summary>Table/effectOption.xml for the graphic quality (EffectSkipMgr::LoadOption, effectskipmgr.cpp:181), read once per
     /// pack set as the client reads it once. Null when the table cannot be read (warned once): nothing is skipped by view.</summary>
     // one per data set for the session: a cooldown outlives a field change (CCooltimeManager::GetInstance)
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Ms2.Formats.World.CooltimeTable> cooltimeTables = new();
+    static readonly PackCache<Ms2.Formats.World.CooltimeTable> cooltimeTables = new();
 
     static Ms2.Formats.World.CooltimeTable Cooltimes(PackSet packs)
     {

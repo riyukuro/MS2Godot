@@ -259,7 +259,7 @@ public sealed class WeaponStance
         return list;
     }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Dictionary<int, List<int>>> jobStartItems = new();
+    static readonly PackCache<Dictionary<int, List<int>>> jobStartItems = new();
 
     /// <summary>
     /// JobData::Load (@0x140643a60, commonfiles/jobtable.cpp:152): the startItems list of <paramref name="jobGroup"/> in
