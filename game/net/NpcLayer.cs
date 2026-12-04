@@ -168,7 +168,7 @@ public sealed partial class NpcLayer
         public int SkelChildren;
         public BakedPlayer Baked;                 // the body on the baked route (Settings.BakedNpcAnimation), null on the skeleton's
         public double ChangedAt;                  // the layer time its player last played, sought or changed sequence (SyncBaked)
-        public double PoseFreeAt = -1;            // the layer time PoseFreeAhead found every clip of its player copied
+        public bool PoseFreeDone;                 // PoseFreeAhead found every clip of its player copied, and none has changed since (SyncBaked clears it)
         public Ms2Godot.Look.FaceTexture FaceTex; // the face's texture layer on the body (moved to the bake's materials with it)
         public long ResyncAt = -1;                // the layer frame its player is read again at (SyncBaked), -1 when none is due
         public Func<bool> MayStop;                // made once per npc: MayStop(this)
@@ -975,7 +975,7 @@ public sealed partial class NpcLayer
     /// up to about a millisecond each.</summary>
     void PoseFreeAhead(Inst i)
     {
-        if (i.PoseFreeAt > i.ChangedAt) return;   // all copied, and no clip has been added since
+        if (i.PoseFreeDone) return;
         var lib = i.Player.GetAnimationLibrary(DefaultLibrary);
         foreach (var name in lib.GetAnimationList())
         {
@@ -984,7 +984,7 @@ public sealed partial class NpcLayer
             PoseFree(i.Model, seq, lib.GetAnimation(name));
             return;
         }
-        i.PoseFreeAt = Now;
+        i.PoseFreeDone = true;
     }
 
     /// <summary>
@@ -997,6 +997,7 @@ public sealed partial class NpcLayer
     void SyncBaked(Inst i, float fade)
     {
         i.ChangedAt = Now;
+        i.PoseFreeDone = false;
         if (!Mirror(i, fade, AnimClock.Now, hold: true)) return;
         if (i.ResyncAt < 0) resync.Add(i);
         i.ResyncAt = frame + 2;
