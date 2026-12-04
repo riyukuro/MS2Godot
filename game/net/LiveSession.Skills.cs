@@ -187,18 +187,17 @@ public partial class LiveSession
 
     /// <summary>
     /// An effect xml inserted on the own PC as <see cref="PlayOwnCommonEffect"/> plays it (InsertEffect with SetActor: the
-    /// effect follows the PC's node for its own life, kept by nothing); nothing for an empty path. A body hidden now
-    /// (its hide reasons, StateDead's vfunc_23) gets the effect at its place and facing instead, as a child of the hidden
-    /// node would not show.
+    /// effect follows the PC's node for its own life, kept by nothing); nothing for an empty path. A hidden body keeps it
+    /// too: the client inserts on the PC whatever its hide reasons (the ride-on effect before a hideRider row's
+    /// AddHideReason(2), pcbase.cpp:3324-3333; StateDead's after its vfunc_23(1), statedead.cpp:103-166), so the parts
+    /// attached to the hidden body do not show while its placed parts and sounds play.
     /// </summary>
     void PlayOwnEffect(string path)
     {
         if (string.IsNullOrEmpty(path) || player == null || !IsInstanceValid(player)) return;
         OwnEffectsPlayed?.Invoke(path);
-        if (player.Visual is { Visible: true } visual)
+        if (player.Visual is { } visual)
             ReleaseKeptEffect(SpawnKeptEffect(path, visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc));
-        else
-            remote?.PlayEffect(path, player.GlobalPosition, player.Visual?.Rotation.Y ?? 0, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
     }
 
     /// <summary>An effect xml at an offset from the own PC (godot axes) turned to a yaw, as an effect inserted with its own transform.</summary>

@@ -53,7 +53,6 @@ public class EffectCasterKindSiteTests
         new("ui/HudScene.Cast.cs", "live.PlayFieldEffect(fx.File,", "CasterMyPc", "1: the own magic's end effect (CMagic, magicdata.cpp:2151)"),
         new("net/LiveSession.Skills.cs", "ReleaseKeptEffect(SpawnKeptEffect(path, visual,", "CasterMyPc",
             "1: a CommonResource effect inserted on the own PC (InsertEffect with SetActor, kind 1: statedead.cpp:161-166, pcbase.cpp:3325-3329, :3416-3422)"),
-        new("net/LiveSession.Skills.cs", "remote?.PlayEffect(path, player.GlobalPosition,", "CasterMyPc", "1: the same effect at a hidden own PC's place"),
         new("net/LiveSession.Skills.cs", "remote?.PlayEffect(path, player.GlobalPosition + offset,", "CasterMyPc",
             "1: the own cash-call vehicle effect (StateCashCall::SpawnEffect, statecashcalldata.cpp:418: 1 for the own PC, 3 otherwise; only the own PC runs it here)"),
         new("net/LiveSession.cs", "ReleaseKeptEffect(SpawnKeptEffect(path, actor,", "CasterMyPc",
