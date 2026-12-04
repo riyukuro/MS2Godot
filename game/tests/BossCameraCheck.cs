@@ -105,6 +105,7 @@ public partial class BossCameraCheck : Node
         Entry();
         Boss();
         MoveAndRetarget();
+        TriggerFlyBy();
         NotBoss();
         Takeover();
         Allocation();
@@ -198,6 +199,33 @@ public partial class BossCameraCheck : Node
         c.SetBoss(5);
         c.RetargetBoss();
         c.Update(1 / 60f);
+    }
+
+    void TriggerFlyBy()
+    {
+        // a trigger camera with a start interpolation on the boss field: SetFlyBy then SetMode(4) fly from the boss mode's
+        // shown camera to the lock mode, whose end runs the next camera step; its end flies back to the follow mode
+        var data = Data(2000207);
+        var (c, _) = Camera(V3.Zero);
+        int steps = 0;
+        c.RunNextCameraStep = () => steps++;
+        c.ApplyMapCamera(data);
+        c.Update(1 / 60f);
+        if (c.Boss is not { } b) { fails.Add("fly-by: no mode"); return; }
+        var from = b.Shown.Position;
+        var to = new CameraSetting { Fov = 40, Position = new Vector3(100, 200, 300), Rotation = new Vector3(60, 0, 90) };
+        c.SetFlyBy(c.MakeFlyBy(1f, to), 1, 1f);
+        c.SetMode(TriggerCamera.Lock, false);
+        if (c.ModeType != TriggerCamera.FlyBy) { fails.Add($"fly-by: mode {c.ModeType} after the trigger camera (want 3)"); return; }
+        if (c.Boss != null) fails.Add("fly-by: the boss mode still shown");
+        if (c.Shown is { } s0) Near("fly-by start", s0.Position, from, 1f);
+        Frames(c, 1.2f);
+        if (c.ModeType != TriggerCamera.Lock || steps != 1) fails.Add($"fly-by: mode {c.ModeType}, {steps} next steps at the end (want 4, 1)");
+        if (c.Shown is { } s1) Near("fly-by end", s1.Position, new V3(100, 200, 300));
+        c.SetFlyBy(c.MakeFlyBy(0.5f, c.TargetSetting), 1, 1f);
+        c.SetMode(TriggerCamera.Target, true);
+        Frames(c, 0.7f);
+        if (c.ModeType != TriggerCamera.Target) fails.Add($"fly-by: mode {c.ModeType} after the end (want 2)");
     }
 
     void NotBoss()

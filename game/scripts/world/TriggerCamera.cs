@@ -228,7 +228,8 @@ public sealed class TriggerCamera
     {
         if (nMode is not (Target or Lock or Action or LocalTarget or BossTarget)) return;
         if ((flyBy || mode == FlyBy) && (nMode == LocalTarget || mode == LocalTarget)) return;   // STILL-OPEN: no fly-by with the local mode
-        if ((flyBy || mode == FlyBy) && (nMode == BossTarget || mode == BossTarget)) return;     // STILL-OPEN: no fly-by with the boss mode
+        // a fly-by from the boss mode (a trigger camera's start or end on its field) flies from its shown camera like any mode's
+        if ((flyBy || mode == FlyBy) && nMode == BossTarget) return;     // STILL-OPEN: no fly-by into the boss mode (the map camera clears it first)
         if (nMode == LocalTarget && mode == LocalTarget && !starting) return;   // STILL-OPEN: the local mode again with no setup (class summary)
         pendingMode = 0;
         // the old mode's vfunc_7 (localtargetcameramode.cpp:147-155): a local mode started from the follow one hands it its
