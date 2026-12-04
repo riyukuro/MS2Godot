@@ -74,9 +74,17 @@ public partial class MovieDialog : Node2D
         SetClientStage(window);
         Loaded = Host.Load();
         // the atlases the first frame's sync draws, as the load left the display list, are read and decoded on the shared
-        // readers while the frame goes on; that sync makes their images (UiAssets.ReadAtlases). A dialog the load leaves
-        // hidden (a HUD part under the loading screen) names none: its atlases are read when it shows.
-        if (Loaded) atlasReads = assets.ReadAtlases(view.DrawnAtlases(), controller.Movie);
+        // readers while the frame goes on; that sync makes their images (UiAssets.ReadAtlases). A dialog the load shows
+        // (VisibleOnLoad) but its controller hid until its data comes (the skill book until its tab packet) names what it
+        // draws once shown, kept until the first frame it shows. A dialog the load leaves hidden (a HUD part shown on an
+        // event) names none: its atlases are read when it shows.
+        if (Loaded)
+        {
+            bool shown = As3View.Shows(Host.Entity);
+            if (shown || controller.VisibleOnLoad && controller.LoadSetsVisibility)
+                atlasReads = assets.ReadAtlases(view.DrawnAtlases(shown ? null : Host.Entity), controller.Movie);
+            if (!shown) atlasWaits = AtlasShowFrames;
+        }
         foreach (var e in rt.Errors) GD.PushWarning($"[{controller.Movie}] {e}");
         if (perf != null) { openPerf = perf; openedAt = System.Diagnostics.Stopwatch.GetTimestamp(); }
         if (PerfLog.On) lock (Opened) Opened.Add((controller.Movie, new WeakReference<FlashPlayer>(p)));
@@ -88,19 +96,29 @@ public partial class MovieDialog : Node2D
     PerfLog.Steps openPerf;
     long openedAt;
 
-    // processed only while an open is being timed (MS2_PERF) or its atlases read ahead wait (the first two frames): no per-frame call otherwise
+    // processed only while an open is being timed (MS2_PERF) or its atlases read ahead wait (the first two shown frames): no per-frame call otherwise
     public override void _Ready() => SetProcess(openPerf != null || atlasReads != null);
 
-    // the atlases the open reads ahead; the ones the first frame's sync (the view, a child, processes after this node) did
-    // not take are let go at the next frame, or when the dialog leaves the tree first
+    // the atlases the open reads ahead; the ones the first sync of the shown dialog (the view, a child, processes after
+    // this node) did not take are let go at the next frame, or when the dialog leaves the tree first. A dialog shown later
+    // lets them go after AtlasShowFrames frames still hidden.
     UiAssets.AtlasReads atlasReads;
     bool atlasFrame;
+    int atlasWaits;
+
+    /// <summary>The frames a dialog its controller hid at its load keeps its read atlases for its first shown frame: about
+    /// two seconds at 30 fps, past a server reply's round trip (the skill book's tab packet).</summary>
+    public const int AtlasShowFrames = 60;
 
     public override void _Process(double delta)
     {
         if (resizePending) DeliverResize();         // the parent processes before its view, which advances the movie
-        if (atlasReads != null && atlasFrame) { UiAssets.DropAtlasReads(atlasReads); atlasReads = null; }
-        atlasFrame = true;
+        if (atlasReads != null)
+        {
+            bool hidden = !atlasFrame && atlasWaits > 0 && !As3View.Shows(Host.Entity);
+            if (atlasFrame || hidden && --atlasWaits == 0) { UiAssets.DropAtlasReads(atlasReads); atlasReads = null; }
+            else if (!hidden) atlasFrame = true;
+        }
         SetProcess(atlasReads != null);
         if (openPerf == null) return;
         // the first frame after the open: the time until this node is processed; the view (a child, processed after it)

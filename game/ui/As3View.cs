@@ -208,16 +208,17 @@ public partial class As3View : Node2D
     /// The atlas files the next sync takes as it stands now, in the order it takes them: the bitmap fills of the shapes and
     /// the placed bitmaps of every object the sync reaches (not under a deferred one, <see cref="Defers"/>), as
     /// <see cref="MakeContent"/> makes them. A dialog's open asks it after its load (MovieDialog), so its read-ahead names
-    /// only what the first frame draws: not the atlases of hidden parts, or of a dialog that opens hidden.
+    /// only what the first frame draws: not the atlases of hidden parts, or of a dialog that opens hidden. With
+    /// <paramref name="shownLater"/> (a dialog's entity its controller hid until its data comes), the ones it draws once shown.
     /// </summary>
-    public List<string> DrawnAtlases()
+    public List<string> DrawnAtlases(AsObject shownLater = null)
     {
         var files = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void Add(UiScope s, int id) { if (s.AtlasFile(id) is { Length: > 0 } f && seen.Add(f)) files.Add(f); }
         void Visit(AsDisplayObject o, bool clipMask)
         {
-            if (Defers(o, clipMask)) return;
+            if (o != shownLater && Defers(o, clipMask)) return;
             if (o is AsShape { GraphicsOrNull: { Ops.Count: > 0 } }) { }   // drawn from its graphics
             else if (o is AsShape or AsMorphShape)
             {
@@ -395,6 +396,10 @@ public partial class As3View : Node2D
     /// children the same way.
     /// </summary>
     static bool Defers(AsDisplayObject o, bool clipMask) => !o.IsVisible && !clipMask;
+
+    /// <summary>Whether the sync draws <paramref name="o"/> as the display list stands: it is a visible display object and no
+    /// ancestor defers it (a dialog's entity: MovieDialog reads ahead what a shown one draws).</summary>
+    public static bool Shows(AsObject o) => o is AsDisplayObject d && !Defers(d, IsClipMask(d)) && Reached(d);
 
     /// <summary>
     /// Whether the sync reaches the object: no ancestor below the stage defers it (<see cref="Defers"/>). A button's state

@@ -22,6 +22,9 @@ namespace Ms2Godot.Tests;
 /// <item>a dialog that opens hidden (the casting bar, hidden at load) reads nothing ahead and lets go of nothing, and the
 /// same movie opened shown reads ahead what it draws, all of it taken by its first sync (the former shape read the
 /// layout's every atlas for both, and let go of the hidden one's at its second frame).</item>
+/// <item>a dialog its controller hides at its load until its data comes (the skill book) reads ahead what it draws once
+/// shown and keeps it until then, the main thread reading none; a HUD entity shown at load that draws nothing yet (a buff
+/// balloon) reads nothing ahead.</item>
 /// </list>
 /// The movie's atlas files are written first if missing (the setup step's files: same key, same bytes). Needs MS2_DATA (or
 /// local.cfg). Quits with 0 when it holds, else 1.
@@ -142,12 +145,17 @@ public partial class AtlasReadAheadCheck : Node
         ImageCache.BuildAll(store, castFiles.Select(f => packs.FindByFileName("Resource/Gfx", f)).ToList(), AtlasCache.Piece,
             n => AtlasCache.KeyOf(n, config), n => packs.Read("Resource/Gfx", n), null, (n, e) => fails.Add($"{n}: not built ({e.Message})"));
         var tables = Ms2.Ui.GameTables.Shared(packs, assets.Language);
-        async System.Threading.Tasks.Task<(int Named, int LetGo, int Main)> Open(Ms2.Ui.UiController c)
+        // a dialog opened, and shown at frame showAt when its controller hid it at its load (as the skill book's tab packet does)
+        async System.Threading.Tasks.Task<(int Named, int LetGo, int Main)> Open(Ms2.Ui.UiController c, int showAt = 0)
         {
             int named = UiAssets.AtlasReadsNamed, letGo = UiAssets.AtlasReadsLetGo, main = UiAssets.AtlasMainReads;
             var d = new MovieDialog(assets, c, new Ms2.Ui.UiModel(tables), new Vector2(1280, 720));
             AddChild(d);
-            for (int i = 0; i < 4; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            for (int i = 0; i < showAt + 4; i++)
+            {
+                if (showAt > 0 && i == showAt) d.Host.SetVisible(d.Host.Entity, true);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            }
             Is(d.Loaded, $"{c.Movie} ({c.GetType().Name}) loads");
             d.QueueFree();
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -155,15 +163,45 @@ public partial class AtlasReadAheadCheck : Node
         }
         var hidden = await Open(cast);
         Is(hidden.Named == 0 && hidden.LetGo == 0, $"{cast.Movie} hidden at load: {hidden.Named} atlases read ahead, {hidden.LetGo} let go");
-        var shown = await Open(new ShownCastingBar());
-        Is(shown.Named > 0 && shown.LetGo == 0 && shown.Main == 0,
-            $"{cast.Movie} shown: {shown.Named} atlases read ahead, {shown.LetGo} let go, {shown.Main} read on the main thread");
-        GD.Print($"atlas read-ahead: {cast.Movie} hidden {hidden.Named} named {hidden.LetGo} let go; shown {shown.Named} named {shown.LetGo} let go {shown.Main} main reads");
-
+        var shown = await Open(new ShownMovie("uicastingbar", "startCasting", false));
+        Is(shown.Named == castFiles.Count && shown.Main == 0,
+            $"{cast.Movie} shown: {shown.Named} of its {castFiles.Count} atlases read ahead, {shown.LetGo} let go, {shown.Main} read on the main thread");
+        // a dialog its controller hides at its load until its data comes (the job change skill book until its tab packet),
+        // shown ten frames later: it names what it draws once shown and keeps them for that frame, which takes them all
+        var made = new HashSet<string>(picked.SelectMany(p => p.Files).Concat(castFiles), StringComparer.OrdinalIgnoreCase);
+        var tree = new ShownMovie("uiskillbooktreedialog_jobchange01", "setRemainSkillPoint", true, hideAtLoad: true);
+        var treeFiles = Files(assets.LoadLayout(tree.Movie)).Where(f => !made.Contains(f) && packs.FindByFileName("Resource/Gfx", f) != null).ToList();
+        ImageCache.BuildAll(store, treeFiles.Select(f => packs.FindByFileName("Resource/Gfx", f)).ToList(), AtlasCache.Piece,
+            n => AtlasCache.KeyOf(n, config), n => packs.Read("Resource/Gfx", n), null, (n, e) => fails.Add($"{n}: not built ({e.Message})"));
+        var later = await Open(tree, showAt: 10);
+        Is(later.Named > 1 && later.LetGo == 0 && later.Main == 0,
+            $"{tree.Movie} shown after its load: {later.Named} atlases read ahead, {later.LetGo} let go, {later.Main} read on the main thread");
+        // a HUD entity shown at its load that draws nothing yet (a buff balloon before any buff) names none and lets none go
+        var balloon = new Ms2.Ui.Hud.BuffBalloonController();
+        ImageCache.BuildAll(store, Files(assets.LoadLayout(balloon.Movie)).Select(f => packs.FindByFileName("Resource/Gfx", f)).Where(e => e != null).ToList(),
+            AtlasCache.Piece, n => AtlasCache.KeyOf(n, config), n => packs.Read("Resource/Gfx", n), null, (n, e) => fails.Add($"{n}: not built ({e.Message})"));
+        var empty = await Open(balloon);
+        Is(empty.Named == 0 && empty.LetGo == 0, $"{balloon.Movie} drawing nothing: {empty.Named} atlases read ahead, {empty.LetGo} let go");
+        GD.Print($"atlas read-ahead: {tree.Movie} shown later {later.Named} named {later.LetGo} let go {later.Main} main reads; {balloon.Movie} empty {empty.Named} named {empty.LetGo} let go");
         GD.Print($"atlas read-ahead: {picked[0].Movie} {files1.Count} and {movie2} {files2.Count} atlases, {built.Done} files written");
         Finish(fails);
     }
 
+    /// <summary>A movie shown at load with no game behind it (the real casting bar is hidden then); with
+    /// <paramref name="hideAtLoad"/> hidden at the end of its load as the skill book's controller does until its tab packet.</summary>
+    sealed class ShownMovie(string movie, string entityMethod, bool dialog, bool hideAtLoad = false) : Ms2.Ui.UiController
+    {
+        public override string Movie => movie;
+        protected override string EntityMethod => entityMethod;
+        protected override bool IsDialog => dialog;
+        public override void OnLoadComplete()
+        {
+            base.OnLoadComplete();
+            if (hideAtLoad) Host.SetVisible(Host.Entity, false);
+        }
+    }
+
+    /// <summary>The atlas files of a movie's layout and of its libraries, once each.</summary>
     static IEnumerable<string> Files(System.Text.Json.Nodes.JsonObject layout)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -172,14 +210,6 @@ public partial class AtlasReadAheadCheck : Node
             foreach (var (_, v) in lib) images = images.Concat(v?["images"] as System.Text.Json.Nodes.JsonArray ?? new());
         foreach (var n in images)
             if (n?["file"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var f) && f.Length > 0 && seen.Add(f)) yield return f;
-    }
-
-    /// <summary>The casting bar's movie shown at load (the real one is hidden then).</summary>
-    sealed class ShownCastingBar : Ms2.Ui.UiController
-    {
-        public override string Movie => "uicastingbar";
-        protected override string EntityMethod => "startCasting";
-        protected override bool IsDialog => false;
     }
 
     void Finish(List<string> fails)
