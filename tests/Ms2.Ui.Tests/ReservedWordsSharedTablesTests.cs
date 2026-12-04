@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Ms2.Formats.Pack;
 using Ms2.Formats.World;
 using NUnit.Framework;
 
@@ -8,7 +9,9 @@ namespace Ms2.Ui.Tests;
 /// The reserved words of every surface read the data set's shared string tables (<see cref="GameStrings.SharedIds"/>), and
 /// <see cref="GameTables"/> shares the name tables its per-install cache holds: an npc's monologue resolved in play ($script
 /// words that hold $item, $itemPlural, $map, $npc) reads no string table again once the tables are built. Before, the npc
-/// scripts' own words parsed itemname and itemnameplural on the first monologue in play (a 298 ms frame).
+/// scripts' own words parsed itemname and itemnameplural on the first monologue in play (a 298 ms frame). Each test opens its
+/// own pack set: the read counts and the shared rows are per pack set, and the fixtures that run beside this one build their
+/// tables on the shared one.
 /// </summary>
 [DataFixture]
 public class ReservedWordsSharedTablesTests
@@ -19,7 +22,7 @@ public class ReservedWordsSharedTablesTests
     [GameData]
     public void MonologuesReadNoTableAfterTheGameTables()
     {
-        var packs = TestData.Packs(DataSets.Dir());
+        using var packs = new PackSet(DataSets.Dir());
         GameTables.Shared(packs, "en");
         var npcs = new NpcTable(packs, "en");   // the field's npc table: the npc names and titles
         var before = Names.ToDictionary(n => n, n => GameStrings.Reads(packs, n));
@@ -44,7 +47,7 @@ public class ReservedWordsSharedTablesTests
     [GameData]
     public void SharedItemNamesAreTheTableRows()
     {
-        var packs = TestData.Packs(DataSets.Dir());
+        using var packs = new PackSet(DataSets.Dir());
         GameTables.Shared(packs, "en");
         var strings = new GameStrings(packs, "en");
         var words = new ReservedWords(new GameStrings(packs, "en"), null);
