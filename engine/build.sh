@@ -21,7 +21,9 @@
 #   windows:  godot.windows.editor.x86_64.mono.exe (+ .console.exe, GodotSharp/), godot.windows.template_*.x86_64.mono.exe
 # Needs: git, python3 with the zstandard module (pip install zstandard; Python 3.14+ has it built in), scons 4 (pip install scons),
 # a C++ toolchain, the .NET 10 SDK (GodotSharp 4.8 targets net10.0), the X11/Wayland/ALSA/Pulse/udev development
-# headers Godot's Linux build needs; for windows MinGW-w64 (posix threads) with gendef and dlltool.
+# headers Godot's Linux build needs; for windows a UCRT MinGW-w64 (posix threads) with gendef and dlltool, its tools named
+# x86_64-w64-mingw32-* on PATH or under $MINGW_PREFIX/bin: the prebuilt ANGLE of 4.8 does not link with an msvcrt one such
+# as Ubuntu 24.04's or Fedora's mingw64-* (engine.yml uses Fedora 43's ucrt64-* toolchain).
 # The full LTO link of the editor needs about 16 GB of RAM.
 set -euo pipefail
 

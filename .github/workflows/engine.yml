@@ -133,11 +133,27 @@ jobs:
           free -g
           df -h / "$(dirname "$swap")"
       - name: Build tools
+        # Godot 4.8's prebuilt ANGLE (chromium/8118) needs a UCRT MinGW-w64; the one Ubuntu 24.04 has is built for msvcrt
+        # and cannot link it. The compile steps run in a Fedora 43 container with its UCRT MinGW-w64 (ucrt64-*, GCC 15,
+        # posix threads; Fedora's mingw64-* is msvcrt too) as the runner's user, on the runner's workspace; the swap above
+        # serves it too. Its tools are named x86_64-w64-mingw32ucrt-*: /opt/ucrt/bin gives them the x86_64-w64-mingw32-*
+        # names Godot looks for under MINGW_PREFIX. The C# step runs on the runner.
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential mingw-w64 mingw-w64-tools
-          sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
-          sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
+          docker run -d --name mingw -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" fedora:43 sleep infinity
+          docker exec mingw dnf -y -q install ucrt64-gcc-c++ ucrt64-winpthreads-static ucrt64-binutils mingw-w64-tools \
+            python3 git unzip which findutils pkgconf-pkg-config
+          docker exec mingw bash -c 'mkdir -p /opt/ucrt/bin; for f in /usr/bin/x86_64-w64-mingw32ucrt-*; do
+            w=/opt/ucrt/bin/x86_64-w64-mingw32-${f#/usr/bin/x86_64-w64-mingw32ucrt-}
+            printf "#!/bin/sh\nexec %s \"\$@\"\n" "$f" > "$w"; chmod +x "$w"; done'
+          docker exec mingw python3 -m venv /opt/venv
+          docker exec mingw /opt/venv/bin/pip install scons==4.11.1 zstandard==0.25.0
+          docker exec mingw /opt/ucrt/bin/x86_64-w64-mingw32-g++ --version
+          cat > "$RUNNER_TEMP/mingw" <<EOF
+          #!/bin/bash
+          exec docker exec -u $(id -u):$(id -g) -w "\$PWD" -e HOME=/tmp -e PATH=/opt/venv/bin:/usr/bin:/bin -e PLATFORM=windows \\
+            -e MINGW_PREFIX=/opt/ucrt -e SCONS_CACHE_DIR -e SCONS_CACHE_LIMIT -e TEMPLATES mingw "\$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/mingw"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -160,11 +176,11 @@ jobs:
             engine-windows-${{ hashFiles('engine/patches/**') }}-
             engine-windows-
       - name: Editor
-        run: PLATFORM=windows engine/build.sh "$WORK" editor
+        run: $RUNNER_TEMP/mingw engine/build.sh "$WORK" editor
       - name: C# assemblies
         run: PLATFORM=windows GLUE_DIR="$RUNNER_TEMP/glue" engine/build.sh "$WORK" glue
       - name: Release export template
-        run: PLATFORM=windows engine/build.sh "$WORK" templates
+        run: $RUNNER_TEMP/mingw engine/build.sh "$WORK" templates
       - name: Save scons cache
         if: always()
         uses: actions/cache/save@v4
