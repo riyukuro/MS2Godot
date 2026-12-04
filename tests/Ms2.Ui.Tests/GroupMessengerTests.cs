@@ -181,6 +181,50 @@ public class GroupMessengerTests
         Assert.That(toggles, Is.EqualTo(1));
     }
 
+    /// <summary>
+    /// The browser's place through window resizes, against the client's arithmetic worked out from the movie's height h alone:
+    /// UIGroupMessengerBrowser::vfunc_43 (uigroupmessenger.cpp:1513) places the dialog by its align type and offsets (align 7 is
+    /// (0, stage height - h), offsets added), then UIDialog::FUN_141926620 (uidialog.cpp:1056) takes the align type and offsets back
+    /// from the place by the quadrant against half the stage. The opening offset (0, -300) keeps the dialog in the lower half of a
+    /// 1920x1080 stage but not of a 1280x720 one (y 326 against 360), so there the align turns to 5 with offset (0, 326); the
+    /// 960x540 step reads the same y as the lower half again (align 7, offset y + h - 540), and growing back to 1280x720 then
+    /// puts it lower than the first 1280x720 place. That is the client's own result, not a drift of the port: h does not change.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void TheBrowserKeepsTheClientsPlaceThroughResizes()
+    {
+        var m = Model();
+        var b = Browser(m);
+        var h = Load(b, m);
+        double Num(string n) => Rt.ToNumber(h.Get(h.Entity, n));
+        b.LayoutAndClear(1920, 1080);
+        int height = (int)Math.Ceiling(Num("height"));
+        Assert.That(height, Is.GreaterThan(0));
+        Assert.That(Num("height"), Is.EqualTo(height), "a whole height, so the placing and the re-deriving read the same h");
+        // the client's model: the align type and offset, and the y the align puts the dialog at
+        int align = 7; double offY = -300;
+        double ow = 1920, oh = 1080;
+        var places = new List<string>();
+        foreach (var (w, sh) in new[] { (1920.0, 1080.0), (1280.0, 720.0), (960.0, 540.0), (1280.0, 720.0), (1920.0, 1080.0) })
+        {
+            h.Player.StageW = w; h.Player.StageH = sh;
+            b.RestoreDevice(ow, oh, w, sh);
+            b.LayoutAndClear(w, sh);
+            ow = w; oh = sh;
+            double y = (align == 5 ? 0 : sh - height) + offY;                  // vfunc_2: top for 5, bottom for 7 (x stays at 0)
+            Assert.That(Num("x"), Is.Zero, $"{w}x{sh} x");
+            Assert.That(Num("y"), Is.EqualTo(y), $"{w}x{sh} y with align {align}, offset {offY}");
+            Assert.That(Num("height"), Is.EqualTo(height), $"{w}x{sh} height");
+            align = y <= sh * 0.5 ? 5 : 7;                                     // FUN_141926620 with x = 0: the top or the bottom half
+            offY = align == 5 ? y : y + height - sh;
+            places.Add($"{w}x{sh}: y {y}, then align {align} offset {offY}");
+        }
+        // the shrink to 1280x720 flips the quadrant: the 960x540 step flips it back, so the way back up ends below the first 1280x720 place
+        Assert.That(places[1], Does.Contain("align 5"), string.Join("; ", places));
+        Assert.That(places[2], Does.Contain("align 7"), string.Join("; ", places));
+    }
+
     [Test]
     [GameData]
     public void TheFrameProcessCopiesNoQueue()
