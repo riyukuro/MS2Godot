@@ -60,6 +60,8 @@ public enum Inbound : ushort {
     DungeonWaiting = 0xF0,        // RecvOp DungeonWaiting (commonfiles/opcodes.h:243): UIDungeonLobby::OnRoomPacket @0x140e17930 (uidungeonlobby.cpp:68)
     PremiumClub = 0xEB,           // RecvOp PremiumClub: CSceneStateGame::OnPremiumClub (scenestategame.cpp:8426)
     ResponsePet = 0xCC,           // RecvOp ResponsePet: CPetManager::OnResponsePet (petmanager.cpp:722)
+    PetInventory = 0xCE,          // RecvOp PetInventory (commonfiles/opcodes.h:213)
+    PetSkinBadge = 0x108,         // RecvOp PetSkinBadge (commonfiles/opcodes.h:265)
     FunctionCube = 0x4D,        // RecvOp FunctionCube: CSceneStateGame::OnFunctionCube (scenestategame.cpp:3660, @0x1417212a0) -> CFunctionCubeService::FUN_14122f270 (functioncubeobject.cpp:2411)
     Trigger = 0x4E,             // RecvOp Trigger (commonfiles/opcodes.h:86): CSceneStateGame::OnTrigger
     Cinematic = 0x66,           // RecvOp Cinematic (commonfiles/opcodes.h:110): CSceneStateGame::OnCinematic (scenestategame.cpp:3867) -> UICutSceneCinematic::OnPacket
@@ -148,6 +150,7 @@ public enum Inbound : ushort {
     InteractNpc = 0x59,
     FieldAddPet = 0x5A,     // RecvOp::FieldAddPet (commonfiles/opcodes.h:98): CSceneStateGame::OnFieldAddPet
     FieldRemovePet = 0x5B,  // RecvOp::FieldRemovePet (commonfiles/opcodes.h:99): CSceneStateGame::OnFieldRemovePet
+    SyncPetTamingPoint = 0x5C, // RecvOp::SyncPetTamingPoint (commonfiles/opcodes.h:100)
     InteractObject = 0x63,  // RecvOp::InteractObject (commonfiles/opcodes.h:107): CSceneStateGame::OnInteractObject
     GameEvent = 0xB2,       // RecvOp::GameEvent (commonfiles/opcodes.h:185): GameEventManagerCli::Dispatch
     Attendance = 0xA4,      // RecvOp::Attendance: UIAttendGiftDialog::OnAttendancePacket @0x14102EBB0 (uiattendgiftdialog.cpp:345); GMS2 0xA6

@@ -62,6 +62,8 @@ static class Gms2Opcodes {
         [Inbound.Wedding] = 0x12A,
         [Inbound.PremiumClub] = 0xED,
         [Inbound.ResponsePet] = 0xCE,
+        [Inbound.PetInventory] = 0xD0,    // upstream SendOp PetInventory
+        [Inbound.PetSkinBadge] = 0x10A,   // upstream SendOp PetSkinBadge
         [Inbound.FunctionCube] = 0x4E,
         [Inbound.Trigger] = 0x4F,
         [Inbound.Cinematic] = 0x68,       // recorded: 4 packets on the tutorial map (KeyMode, StartCinematic, Close)
@@ -147,6 +149,7 @@ static class Gms2Opcodes {
         [Inbound.InteractNpc] = 0x5A,
         [Inbound.FieldAddPet] = 0x5B,
         [Inbound.FieldRemovePet] = 0x5C,
+        [Inbound.SyncPetTamingPoint] = 0x5D,  // upstream SendOp SyncPetTamingPoint
         [Inbound.InteractObject] = 0x65,
         [Inbound.GameEvent] = 0xB4,
         [Inbound.Attendance] = 0xA6,
