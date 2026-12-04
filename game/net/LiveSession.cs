@@ -2669,6 +2669,8 @@ public partial class LiveSession : Node
         player.SwimTubes.Scope = OwnSwimEffectScope;
         player.SwimDashEffectStart += StartSwimDashEffect;   // the body's own StateSwimDash (Player.StartSwimDash)
         player.SwimDashEffectStop += StopSwimDashEffect;
+        player.GlideEffectStart = StartGlideEffect;   // the body's own StateGlide (Player.StartGlide)
+        player.GlideEffectStop = StopGlideEffect;
         player.DeadExit += StopDeathEffect;     // StateDead::vfunc_5 (statedead.cpp:179-181)
         ownStateExit.SequenceLength ??= OwnSequenceSeconds;
         ownStateExit.SequenceCycle ??= n => player != null && IsInstanceValid(player) ? player.SequenceCycle(n) : default;

@@ -17,7 +17,7 @@ public partial class Player : CharacterBody3D
     public static readonly StringName Group = "player";   // one interned name: a string here made a new tracked StringName at each lookup
     public Player() { AddToGroup(Group); }
 
-    public enum MoveState { Idle, Walk, Jump, Fall, Land, Swim, Ladder, Rope, Climb, Dash, Dead, Revival, Hit, Hold, FallDamage, TriggerEmotion, Emotion, EmotionIdle, CoupleEmotion, TriggerFollowNpc, SwimDash, Grab }
+    public enum MoveState { Idle, Walk, Jump, Fall, Land, Swim, Ladder, Rope, Climb, Dash, Dead, Revival, Hit, Hold, FallDamage, TriggerEmotion, Emotion, EmotionIdle, CoupleEmotion, TriggerFollowNpc, SwimDash, Grab, Glide }
 
     public Node3D Visual;                 // the character root (faces +Z)
     /// <summary>The body's gender (0 male, 1 female) and its model root node name, for the player's effect dummies.</summary>
@@ -530,6 +530,10 @@ public partial class Player : CharacterBody3D
                 SwimDashUpdate(dir, hasInput, grounded, dt);
                 break;
 
+            case MoveState.Glide:
+                glideMove = GlideUpdate(lastMoveDir, hasInput, dt);
+                break;
+
             case MoveState.Dead:
             case MoveState.Revival:
                 DeathUpdate();
@@ -580,8 +584,12 @@ public partial class Player : CharacterBody3D
         {
             if (hasInput && State != MoveState.Dash) targetYawDeg = Mathf.RadToDeg(Mathf.Atan2(dir.X, dir.Z));
             var before = GlobalPosition;
-            Integrate(dt, skill ? SkillMotionMove(skillInput, dt) : Vector3.Zero, skill ? SkillIgnoreGroups : 0);
+            // StateGlide's UpdateGlide: vfunc_68(kMove, dt, 0, 0x10, 1) (stateglide.cpp:311)
+            bool glideMoves = State == MoveState.Glide && !skill;
+            Integrate(dt, skill ? SkillMotionMove(skillInput, dt) : glideMoves ? glideMove : Vector3.Zero,
+                skill ? SkillIgnoreGroups : glideMoves ? GlideIgnoreGroups : 0);
             if (State == MoveState.Dash) DashAfterMove(before, dt);
+            else if (glideMoves) GlideAfterMove();
         }
         else wallHit = false;
         HitFlashTick();                // PCBase::vfunc_53's UpdateBoosts (pcbase.cpp:3733), after the states
@@ -639,6 +647,7 @@ public partial class Player : CharacterBody3D
         if (old == MoveState.Rope) rope = null;
         if (old == MoveState.Dash && s != MoveState.Dash) DashExit();
         if (old == MoveState.SwimDash && s != MoveState.SwimDash) SwimDashExit();
+        if (old == MoveState.Glide && s != MoveState.Glide) GlideExit();
         if (old == MoveState.Hold && s != MoveState.Hold) HoldExit();
         if (old == MoveState.Grab && s != MoveState.Grab) GrabExit();
         if (old is MoveState.Ladder or MoveState.Climb) StopJump();                // StateLadder / StateClimb::vfunc_5
@@ -851,7 +860,8 @@ public partial class Player : CharacterBody3D
         bool changed = SceneChange.Read();
         bool still = !lifted && Grounded && !jumping && !lift.Active && airTime == 0f && !changed && hitOwner != 0
                      && v == Vector3.Zero && skillMove == Vector3.Zero;
-        if (skillNoVelocity) v = Vector3.Zero;
+        // StateGlide passes bNoVelocity (stateglide.cpp:311): its move only, no controller step
+        if (skillNoVelocity || State == MoveState.Glide && !skillCast) v = Vector3.Zero;
         else if (still) { }
         else if (lifted)
         {
@@ -1398,6 +1408,9 @@ public partial class Player : CharacterBody3D
                 break;
             case MoveState.SwimDash:
                 SwimDashAnimation();
+                break;
+            case MoveState.Glide:
+                GlideAnimation();
                 break;
             case MoveState.Dash:
                 DashAnimation();

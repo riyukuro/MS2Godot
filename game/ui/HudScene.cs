@@ -4832,6 +4832,8 @@ public partial class HudScene : Node, IUiStageHost
     /// HUD's xblock); the cooldowns the live session's (idle offline). The skill set has no feed yet and keeps its idle value; the buffs only feed the buff strip.
     /// </summary>
     ClientConstants slotConstants;
+    Ms2.Ui.Skills.GlideDataTable slotGlides;      // Table/glideData.xml, read once
+    Func<bool> slotGrounded; Func<float> slotGroundDistance;
 
     /// <summary>The job system the quick slots and the cooldown table read, rebuilt when the book changes.</summary>
     Ms2.Ui.Skills.JobSystem EnsureSlotJobs()
@@ -4902,6 +4904,12 @@ public partial class HudScene : Node, IUiStageHost
         world.SummonRideSkill = slotConstants.Int("SummonRideSkillID", world.SummonRideSkill);
         world.GlideItemSkill = slotConstants.Int("GlideItemSkillID", world.GlideItemSkill);
         world.SummonPetSkill = slotConstants.Int("SummonPetSkillID", world.SummonPetSkill);
+        // FUN_14176a8c0's glide checks (skillslot.cpp:3156-3189): the glide rows, the GM glide row and level, the own feet
+        world.GmGlideSkill = slotConstants.Int("GmGlideSkillID", world.GmGlideSkill);
+        world.GmLevel = ChatLog?.GmLevel() ?? 0;
+        world.Glides = slotGlides ??= Ms2.Ui.Skills.GlideDataTable.Load(assets.Packs);
+        world.Grounded = slotGrounded ??= () => player != null && IsInstanceValid(player) && player.Grounded;
+        world.GroundDistance = slotGroundDistance ??= () => player != null && IsInstanceValid(player) ? player.GroundDistance : float.PositiveInfinity;
         // PC::UpdateWeaponAction (pc.cpp:2838) and GetNormalAttackSkillId (:2885-2888) take the layer 5 item first: the held item
         // (FUN_14165f1f0's CItem, equipped through vfunc_127), in the hands its model has a group for (CEquipment::FUN_1411ec190,
         // equipment.cpp:2174-2196): a preset without an item model fills no hand and the worn weapons stay

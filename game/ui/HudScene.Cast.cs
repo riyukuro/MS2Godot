@@ -138,6 +138,14 @@ public partial class HudScene
         if (Net.LiveSession.Instance is { } live && live.OwnCurStateIdNow is var s && s >= 0) return s;
         return player != null && IsInstanceValid(player) ? player.ClientStateId : 0;
     }
+    /// <summary>The own glide's hooks: StateGlide::vfunc_3's no-fly buff (AdditionalCliList::FUN_140970a00) and the height
+    /// limit's ShowSystemNotice(GetStringCommonByKey("s_err_skill_maximum_Height"), 1, 1) (stateglide.cpp:126-127, :362-363).</summary>
+    void WireOwnGlide(Player me)
+    {
+        me.GlideNoFly ??= () => ownBuffs?.NoFly == true;
+        me.GlideHeightNotice ??= () => SystemNoticeText(Ms2.Ui.Hud.MessageBoxData.CommonByKey("s_err_skill_maximum_Height"));
+    }
+
     /// <summary>What MyPC::FUN_141527650 reads (<see cref="StateSkillGate"/>): the state, the field's climb / fly flags, the
     /// GM level, and the climb wall and hold target tests on the own body. 0 B after the first call.</summary>
     StateSkillGate OwnStateSkillGate(Player me, Net.LiveSession live)
@@ -943,6 +951,7 @@ public partial class HudScene
         // (:2007, its notice; *pResult is already 1, so the cooldown below still starts), then the state entered with the
         // cast's StateSkillData (vfunc_59, :2059) before the 0x21 send; it returns nStarted 0, so no first attack fires
         int kind = r.Skill.ActionKind;
+        bool glideHeld = false;
         bool stateRefused = kind != 0 && !SkillCast.StateSkillAllowed(kind, OwnStateSkillGate(me, live));
         if (stateRefused) ShowCastRefusal(15);
         else if (kind == SkillCast.SwimDashState)
@@ -953,13 +962,26 @@ public partial class HudScene
             ownHoldWorld = null;                                    // the state's own world, taken on its first check
             me.StartSwimDash((int)r.Skill.Id, r.Level.Ep);
         }
+        else if (kind == SkillCast.GlideState)
+        {
+            // stateskill.cpp:2023-2052: the item's glide id (no item: nothing, no send); the same glide again ends it (no send),
+            // else vfunc_59(0x1e, StateGlideData, 0, 1) and the send
+            var gw = OwnHoldWorld();
+            int glideId = CastGate.GlideItemId(gw, r.ItemUid);
+            if (glideId == 0 || me.GlideToggles((int)r.Skill.Id, glideId)) glideHeld = true;
+            else
+            {
+                WireOwnGlide(me);
+                me.StartGlide((int)r.Skill.Id, (short)r.Level.Level, gw.Glides.Find(glideId));   // no row: vfunc_38 fails, StateIdle
+            }
+        }
         else if (kind == SkillCast.ClimbState)
         {
             me.OwnSkillUse = ownSkillUse ??= id => MoveSkillCheck.OwnUse(OwnHoldWorld(), (uint)id);   // StateClimb::vfunc_3's FUN_1417df6a0
             ownHoldWorld = null;
             me.StartClimbSkill((int)r.Skill.Id, r.Level.Ep);   // the gate's snap, then StateClimb TakeUp / TakeDown
         }
-        bool sent = !waterHeld && !stateRefused && (live?.SendCast(r, hudModel.IsFeatureEnabled(174)) ?? false);
+        bool sent = !waterHeld && !stateRefused && !glideHeld && (live?.SendCast(r, hudModel.IsFeatureEnabled(174)) ?? false);
         // FUN_1417ebc00 after the send (stateskill.cpp:2114-2119): the held item's main type 4 skill clears m_n1050
         if (sent) live.HeldItem.CastSent(r.Skill.MainType, (int)r.Skill.Id, HeldObjectSkill(live));
         SkillCast.Casted(castWorld, r);
@@ -1833,8 +1855,9 @@ public partial class HudScene
     /// <summary>
     /// The live session's own skill packets: the cooldowns look up the HUD's skill rows, and the own state's cancel (State::vfunc_7(1)
     /// from OnSkillCancel / OnSkillUseFailed) ends the own cast's sequence when the player is in the skill state (0x10) of the uid.
-    /// Mode 6's cancel of the swim dash (0x1c) ends the dash (<see cref="Player.CancelSwimDash"/>).
-    /// STILL-OPEN: the player has no other state ids, so mode 6's cancel of a state other than 0x10 or 0x1c does nothing.
+    /// Mode 6's cancel of the swim dash (0x1c) ends the dash (<see cref="Player.CancelSwimDash"/>), of the glide (0x1e) the glide
+    /// (<see cref="Player.CancelGlide"/>).
+    /// STILL-OPEN: the player has no other state ids, so mode 6's cancel of a state other than 0x10, 0x1c or 0x1e does nothing.
     /// </summary>
     void WatchOwnSkill()
     {
@@ -1847,6 +1870,11 @@ public partial class HudScene
             if (state == SkillCast.SwimDashState)
             {
                 if (player?.CancelSwimDash(state) == true) GD.Print("cast: the swim dash refused by the server");
+                return;
+            }
+            if (state == SkillCast.GlideState)
+            {
+                if (player?.CancelGlide(state) == true) GD.Print("cast: the glide refused by the server");
                 return;
             }
             // GetCurStateId is the PC's own manager (pcbase.cpp:1117-1120): riding it is StateRide (0x21), so neither mode 5

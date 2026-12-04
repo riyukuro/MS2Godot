@@ -113,6 +113,16 @@ public sealed class SlotWorld
     /// <summary>The client constants FUN_141769320 reads (Common::Constants, unit_1402ab440_constantsblocks.cpp:1181, :1183,
     /// :1217): SummonRideSkillID (+0x9a90), GlideItemSkillID (+0x9a98) and SummonPetSkillID (+0xa284), the defaults theirs.</summary>
     public int SummonRideSkill = 80000001, GlideItemSkill = 80010001, SummonPetSkill = 82100001;
+    /// <summary>GmGlideSkillID (Unk_SsConst +0x9a9c, unit_1402ab440_constantsblocks.cpp:1184): the glide row a GM uses anywhere.</summary>
+    public int GmGlideSkill = 19900011;
+    /// <summary>DAT_143ab2914: the account's GM level.</summary>
+    public int GmLevel;
+    /// <summary>SkillDataTable::GetGlideData's rows (Table/glideData.xml).</summary>
+    public GlideDataTable Glides = GlideDataTable.Empty;
+    /// <summary>The own pc's FUN_141671a30 (on the ground) and the distance to the ground below its feet, for the glide checks
+    /// (FUN_14176a8c0 :3168-3178). Unfed: in the air, no ground.</summary>
+    public Func<bool> Grounded = () => false;
+    public Func<float> GroundDistance = () => float.PositiveInfinity;
     /// <summary>WorldService::FindPetByKind finds the player's pet near them.</summary>
     public bool PetNearby;
     /// <summary>FUN_14165f150 and the held item's FUN_14053dc90: the skill of the held item, 0 without one.</summary>
@@ -193,13 +203,14 @@ public static class CastGate
         return w.Jobs?.LevelData(skillId);
     }
 
-    /// <summary>FUN_14176a380 (:3090): the cast's output skill's level when it differs, then the conditions and the cost.</summary>
-    public static int Why(SlotWorld w, SkillLevelData level, bool castAllowed)
+    /// <summary>FUN_14176a380 (:3090): the cast's output skill's level when it differs, then the conditions and the cost, for a
+    /// request with the item <paramref name="itemUid"/> (m_n40; 0 for the quick slot's check).</summary>
+    public static int Why(SlotWorld w, SkillLevelData level, bool castAllowed, long itemUid = 0)
     {
         uint id = level.Skill.Id;
         uint bas = w.OutputSkill(id);
         if (bas != 0 && bas != id && w.Jobs?.LevelData(bas) is { } other) level = other;
-        int why = Condition(w, level.Skill, id, itemUid: 0);
+        int why = Condition(w, level.Skill, id, itemUid);
         return why != 0 ? why : Cost(w, level, castAllowed);
     }
 
@@ -229,6 +240,16 @@ public static class CastGate
         return false;
     }
 
+    /// <summary>g_143ab2a90.FindItemByUid(uid)->GetData()->GetGlideItemId() (skillslot.cpp:3159-3164): 0 for uid 0 or an item
+    /// not in the bag.</summary>
+    public static int GlideItemId(SlotWorld w, long itemUid)
+    {
+        if (itemUid == 0) return 0;
+        foreach (var item in w.Inventory)
+            if (item.Uid == itemUid) return w.ItemData(item.Id)?.GlideItemId ?? 0;
+        return 0;
+    }
+
     /// <summary>
     /// FUN_14176a8c0 (:3150): the skill's conditions. <paramref name="requestSkill"/> is the request's skill (m_nSkillId), whose
     /// learnt rank is checked; <paramref name="itemUid"/> its item (m_n40), 0 from a quick slot.
@@ -238,10 +259,23 @@ public static class CastGate
         if (w.Field is not { } map) return 0xd;
         var c = d.Condition;
         if (d.ActionKind == 0x1e)
-            // The glide id comes from the request's item (m_n40); a quick slot request has none, so GetGlideData(0) finds no
-            // row. The glide table (SkillGlideData) is not ported, so a request with an item gives the same.
-            return 0xd;
-        if (d.ActionKind == 0x1d)
+        {
+            // :3156-3189: the glide id of the request's item (m_n40, FindItemByUid's CItemData::GetGlideItemId; a quick slot
+            // request has none, so GetGlideData(0) finds no row)
+            int glideId = GlideItemId(w, itemUid);
+            if (w.Glides.Find(glideId) is not { } glide) return 0xd;
+            // :3168-3178: an onGroundDisable row is refused on the ground (FUN_141671a30) or within 100 of it (a 200 ray down
+            // from vfunc_18, CPhysXHelper::GetGroundDistance)
+            if (glide.OnGroundDisable && (w.Grounded() || w.GroundDistance() < 100f)) return 0xe;
+            // :3180-3188: unless a GM (DAT_143ab2914 >= 0x32) uses the GmGlideSkillID row (Unk_SsConst +0x9a9c), map type 3
+            // with cube state 6, or a field without checkFly, refuses
+            if (w.GmLevel < 0x32 || glideId != w.GmGlideSkill)
+            {
+                if (map.MapType == 3 && w.CubeState(6)) return 0xf;
+                if (!map.CheckFly) return 0xf;
+            }
+        }
+        else if (d.ActionKind == 0x1d)
         {
             if (!map.CheckClimb) return 0x10;
             if (w.CubeState(1)) return 0x11;

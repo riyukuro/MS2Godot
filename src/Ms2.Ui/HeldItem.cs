@@ -9,8 +9,6 @@ namespace Ms2.Ui;
 /// actionkeyobject.cpp:619-620).
 /// The held item's skill (CItemData::FUN_14053dc90, ItemData.ObjectWeaponSkillId) is cast by the skill state, which lets the
 /// item go: <see cref="CastSent"/>, <see cref="EnterSkill"/> and <see cref="LeaveSkill"/>.
-/// STILL-OPEN: StateGlide, StateEmotion and StateTriggerEmotion have no port, so nothing calls <see cref="EnterState"/>
-/// with them yet; they are listed for when they come.
 /// Each other pc has its own (the game's RemoteLayer: AddUser, ResponseCube for its id).
 /// The held item's model is worn on layer 5 by any pc (PC::vfunc_127, <see cref="WornEquip"/>, the game's EquipApplier).
 /// </summary>

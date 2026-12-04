@@ -659,7 +659,7 @@ public static class SkillCast
     ///   0x20; any other skill: 1 within CastReuse of the last cast (with CastRepeat, only for the same skill);
     /// - main type 5 with cube state 4: 0x12;
     /// - an item kind: 1 when the key's item is gone, then <see cref="RecoveryFull"/> (8 / 9 / 10);
-    /// - then FUN_14176a380 (<see cref="CastGate.Why"/> with <see cref="CastWorld.CastAllowed"/>).
+    /// - then FUN_14176a380 (<see cref="CastGate.Why"/> with <see cref="CastWorld.CastAllowed"/> and the request's item).
     /// </summary>
     public static int Check(SlotWorld w, CastWorld c, SkillLevelData level, CastRequest req)
     {
@@ -686,7 +686,7 @@ public static class SkillCast
             if (req.Key != 0 && !c.KeyItemPresent(req.Key)) return 1;
             if (RecoveryFull(w, level) is int full) return full;
         }
-        return CastGate.Why(w, level, c.CastAllowed);
+        return CastGate.Why(w, level, c.CastAllowed, req.ItemUid);
     }
 
     /// <summary>
@@ -807,9 +807,10 @@ public static class SkillCast
     /// kind 0x26 (MyPC's class takes the UseRideeItem / pet summon branch, :2009-2021) and kind 0x1e without an item uid (the
     /// glide item lookup fails, :2024-2026).
     /// MyPC::FUN_141527650(state) comes first (<see cref="StateSkillAllowed"/>, no send when it fails); the swim dash's
-    /// StateSkillData entry (vfunc_59(0x1c)) is the caller's (Player.StartSwimDash).
-    /// STILL-OPEN: kind 0x1e's glide-off toggle (same skill and glide item while gliding: FUN_1417df370, no send) and a glide
-    /// item uid that names no glide item, and the StateGlideData / StateSkillData entry (vfunc_59) of the kinds other than 0x1c.
+    /// StateSkillData entry (vfunc_59(0x1c)) and the glide's StateGlideData entry (vfunc_59(0x1e)) are the caller's
+    /// (Player.StartSwimDash, Player.StartGlide), as are kind 0x1e's glide-off toggle (same skill and glide item while gliding:
+    /// FUN_1417df370, no send, Player.GlideToggles) and an item uid that names no glide item (no send).
+    /// STILL-OPEN: the StateSkillData entry (vfunc_59) of the kinds other than 0x1c, 0x1d and 0x1e.
     /// </summary>
     public static StateSkillRequest UseState(CastRecord r, int elapsed) => r.Skill.ActionKind switch
     {

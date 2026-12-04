@@ -35,6 +35,8 @@ public class EffectCasterKindSiteTests
             "1: StateSwimDash's dash effect started at the own PC (SetActor) and kept as m_nEffect (FUN_1417fbec0, stateswimdash.cpp:221-233)"),
         new("net/LiveSession.SwimDash.cs", "int id = SpawnKeptEffect(name, player.Visual,", "CasterMyPc",
             "1: StateSwim's and StateIdle's kept swim effect (PC::GetSwimEffectName) started at the own PC (SetActor) and kept (stateswim.cpp:330-334, stateidle.cpp:690-694)"),
+        new("net/LiveSession.Glide.cs", "int id = SpawnKeptEffect(name, player.Visual,", "CasterMyPc",
+            "1: StateGlide's idle or run effect of the glide row started at the own PC (SetActor, bFlag31) and kept as m_nEffect (stateglide.cpp:144-149, :238-262)"),
         new("ui/HudScene.Cast.cs", "ownTagIds.Motion = live.SpawnKeptEffect(fx, me.CasterVisual,", "CasterMyPc",
             "1: the own motion effect kept on the state's owner, the PC or its ridee with the rider's kind (AnimActivated SetActor, stateskill.cpp:750-761; Ridee::vfunc_58, ridee.cpp:539-545)"),
         new("ui/HudScene.Cast.cs", "if (played) ownTagIds.Motion = live.SpawnKeptEffect(motion.MotionEffect, player.CasterVisual,", "CasterMyPc",

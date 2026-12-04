@@ -75,6 +75,8 @@ public sealed class ItemData
     /// item whose subtype is 0x50..0x53 (the weapon cubes' items, groups 180..183), else 0. The held item's skill
     /// (CKeyTable::GetSkillIdByKey, PC::GetNormalAttackSkillId, the main type 4 use checks).</summary>
     public int ObjectWeaponSkillId => Type == 1 && Subtype is >= 0x50 and <= 0x53 ? Param1 : 0;
+    /// <summary>CItemData::GetGlideItemId (itemdata.cpp:1189): a type 5 item's param1, its Table/glideData.xml row id; else 0.</summary>
+    public int GlideItemId => Type == 5 ? Param1 : 0;
     /// <summary>&lt;basic stringTag&gt;: the tag name, which CItemData::Load maps through CItemDataTable::GetTagByName (itemdatatable.cpp:578,
     /// a case-insensitive name match of the AddItemTag list) to stringTag.</summary>
     public string StringTag = "";

@@ -10,9 +10,17 @@ namespace Ms2Godot;
 /// another player's mount seat (target = the owner, node = the seat's rideBone). Other players' holds are
 /// <see cref="RemotePcStates"/>.
 /// STILL-OPEN: the camera on the ridee (CameraMgr::SetTarget, FUN_1417ccd50) and back on the own pc for modes 4 / 5, the
-/// shadow (vfunc_31), the job 0x46 hold skill key (FUN_1417cce10, feature 0xae), the own pc or a ridee as the held actor,
+/// shadow (vfunc_31), the own pc or a ridee as the held actor,
 /// a hold entered without data (vfunc_59(1) at once), the vfunc_36 key 0x493e2 and FUN_14166ebf0(ridee) of the seat
 /// placement.
+/// STILL-OPEN: the hold attack (feature 0xae, HoldAttackSkillID, default 10700252), a chain of six client pieces none of
+/// which is ported: the attack key (0x49401) pressed in the hold by a job 0x46 pc on a hostile CNpc (0x6200028) not of team
+/// 2 makes a level 1 record attached to the held npc and node (StateHold::FUN_1417cce10, stateholddata.cpp:417-446); the
+/// skill state of an attached record is sub state 0x3b (StateSkill::vfunc_4, stateskill.cpp:491-495), placed on the node
+/// each frame (FUN_1417efbe0, :3188-3215) and synced with the attach (vfunc_26, :1080-1090); the chain and the end step make
+/// the next record the same way with the key held (FUN_1417f0230, :2129-2156, called at :2907 and :3003); the next motion
+/// copies the attach (:2980-2982); the end goes back to StateHold on the npc (FUN_1417f0070, :2811-2822). The cast's attach
+/// tail is written (SkillCastRequest) but no record sets it.
 /// </summary>
 public partial class Player
 {
