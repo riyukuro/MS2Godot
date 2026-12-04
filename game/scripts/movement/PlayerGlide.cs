@@ -59,18 +59,6 @@ public partial class Player
     }
 
     /// <summary>
-    /// OnSkillUseFailed mode 6 (scenestategame.cpp:3440-3447) for the own pc: a refused glide that is the current state gets
-    /// StateGlide::vfunc_7(1) (stateglide.cpp:210-213), vfunc_59(1): StateIdle. Another state id, or the glide already left,
-    /// changes nothing. True when the glide was ended.
-    /// </summary>
-    public bool CancelGlide(int state)
-    {
-        if (state != 0x1e || State != MoveState.Glide) return false;
-        Enter(MoveState.Idle);
-        return true;
-    }
-
-    /// <summary>
     /// vfunc_59(0x1e, StateGlideData, 0, 1) (bForce: a glide entered from a glide runs its exit, then the enter again), then
     /// StateGlide::vfunc_4 (stateglide.cpp:109-155). <paramref name="row"/> null is vfunc_38's failure (no row): StateIdle.
     /// The own body that overlaps where it stands goes to StateIdle before the held item goes. True when the glide runs.

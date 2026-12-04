@@ -51,7 +51,8 @@ public partial class Player : IHitBody, IPushBody
     /// <summary>
     /// OnSkillUseFailed mode 6 (scenestategame.cpp:3440-3447) for the own pc: a refused state that is the current one
     /// (<see cref="ClientStateId"/>) gets State::vfunc_7(1). For the swim dash, climb and hold that is StateMoveSkill::vfunc_7
-    /// (statemanager.cpp:690), vfunc_59(1): StateIdle (<see cref="SkillCast.RefusalEndsState"/>). Another state id, or the
+    /// (statemanager.cpp:690), for the glide StateGlide::vfunc_7 (stateglide.cpp:210-213), both vfunc_59(1): StateIdle
+    /// (<see cref="SkillCast.RefusalEndsState"/>; Enter runs the glide's exit). Another state id, or the
     /// state already left, changes nothing. True when the state was ended. The skill state (0x10) is the caller's.
     /// </summary>
     public bool CancelRefusedState(int state)

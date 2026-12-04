@@ -18,7 +18,9 @@ namespace Ms2Godot.Tests;
 /// - the jump key does not leave the hold while the owner rides (MyPC::FUN_141527960);
 /// - the owner riding off (the seat node gone) leaves for StateJump sub 0x22 and sends the mode 4 leave once;
 /// - a second hold after modes 4 / 5 (HoldCameraBack) sends no mode 4 on leaving, and the jump key leaves it when the held
-///   actor has no ridee, the entry direction back.
+///   actor has no ridee, the entry direction back;
+/// - the server's refusal (OnSkillUseFailed mode 6) of the hold, and of a glide, ends that state to StateIdle; a refusal
+///   naming another state, or one after the state ended, changes nothing.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class PlayerHoldCheck : Node3D
@@ -145,6 +147,15 @@ public partial class PlayerHoldCheck : Node3D
         Expect(!pc.CancelRefusedState(0x1d) && pc.ClientStateId == 0x20, $"a refusal of the climb state in a hold: state {pc.ClientStateId:x}");
         Expect(pc.CancelRefusedState(0x20) && pc.ClientStateId == 1, $"the refusal of the hold: state {pc.ClientStateId:x}");
         Expect(!pc.CancelRefusedState(0x20), "a second refusal after the hold ended");
+        Steps(30);
+
+        // the same refusal of a glide (state 0x1e): StateGlide::vfunc_7(1) (stateglide.cpp:210-213), vfunc_59(1): StateIdle
+        pc.GlobalPosition = new Vector3(0, 5, 0);
+        bool glides = pc.StartGlide(1, 1, new Ms2.Ui.Skills.GlideData { Id = 1 });
+        Expect(glides && pc.ClientStateId == 0x1e, $"glide: started {glides}, state {pc.ClientStateId:x}");
+        Expect(!pc.CancelRefusedState(0x20) && pc.ClientStateId == 0x1e, $"a refusal of the hold state in a glide: state {pc.ClientStateId:x}");
+        Expect(pc.CancelRefusedState(0x1e) && pc.ClientStateId == 1 && !pc.IsGliding, $"the refusal of the glide: state {pc.ClientStateId:x}");
+        Expect(!pc.CancelRefusedState(0x1e), "a second refusal after the glide ended");
         Steps(30);
     }
 }
