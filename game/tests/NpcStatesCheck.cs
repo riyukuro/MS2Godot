@@ -105,7 +105,8 @@ public partial class NpcStatesCheck : Node3D
         Run(npcs, 0.1f);
         Check(npcs.Leaving == 0 && root.IsQueuedForDeletion(), $"npc {npcId}: the removed body was not freed past 0.5 s");
 
-        // two removed at once: one body is freed a frame, so the second waits past its fade's end, hidden and not processed
+        // two removed at once: one body is freed a frame, so the second waits past its fade's end: its faded meshes hidden and its
+        // animation stopped, the rest of its tree (the effects on it) still processed
         npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = 4, NpcId = npcId }));
         npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = 5, NpcId = npcId }));
         Run(npcs, 0.6f);
@@ -113,13 +114,17 @@ public partial class NpcStatesCheck : Node3D
         npcs.HoldInfo(5, out _, out _, out var secondBody);
         npcs.Remove(4, false);
         npcs.Remove(5, false);
-        Check(secondBody != null && secondBody.Visible && second.ProcessMode != ProcessModeEnum.Disabled, $"npc {npcId}: a removed body was hidden at its removal");
+        var secondPlayer = secondBody?.GetNodeOrNull<AnimationPlayer>("Model/AnimationPlayer");
+        var secondMeshes = new System.Collections.Generic.List<MeshInstance3D>();
+        NodeFade.Collect(secondBody, secondMeshes);
+        Check(secondBody != null && secondMeshes.Count > 0 && secondMeshes.TrueForAll(m => m.Visible) && secondPlayer is { Active: true },
+            $"npc {npcId}: a removed body was hidden or stopped at its removal");
         float waited = 0;
         while (npcs.Leaving == 2 && waited < 1f) { npcs.Process(Dt); waited += Dt; }
         Check(npcs.Leaving == 1 && GodotObject.IsInstanceValid(second) && !second.IsQueuedForDeletion(),
             $"npc {npcId}: {npcs.Leaving} bodies stay after the first was freed, not 1");
-        Check(secondBody != null && !secondBody.Visible && second.ProcessMode == ProcessModeEnum.Disabled,
-            $"npc {npcId}: a body waiting past its fade-out is still shown or processed");
+        Check(secondBody != null && secondMeshes.TrueForAll(m => !m.Visible) && secondPlayer is { Active: false } && second.ProcessMode != ProcessModeEnum.Disabled,
+            $"npc {npcId}: a body waiting past its fade-out still shows its faded meshes or animates, or its effects stopped");
         Run(npcs, 0.05f);
         Check(npcs.Leaving == 0 && second.IsQueuedForDeletion(), $"npc {npcId}: the waiting body was not freed the next frame");
 

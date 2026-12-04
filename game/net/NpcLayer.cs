@@ -104,6 +104,7 @@ public sealed class NpcLayer
         public Ms2.Net.Replay.AlphaFade? Fade;    // the running spawn or removal fade (GameObject::vfunc_40), null for none
         public List<MeshInstance3D> FadeMeshes;   // the body's marked meshes the fade sets, collected at its start
         public double RemovedAt;                  // the layer time OnFieldRemoveNpc took it out of the field
+        public int RemovedId;                     // the object id it had in the field
         public bool Battle;                       // PCBase m_unk_160 (vfunc_65): the battle emotion, from the stance events
         public ShaderMaterial HpMat;                 // a replay's stand-in quad
         public Node3D HpBarNode;                     // that quad's node (CombatLayer.HpBar), kept so a buff scale moves it without a lookup
@@ -637,8 +638,10 @@ public sealed class NpcLayer
         if (dead) { Die(id, true); return; }
         if (!inst.Remove(id, out var i)) return;
         // CNpc::~CNpc's effect stops (ReleaseOwnerEffect, m_nE54: unit_14108e1e0_npcactorandvibrate.cpp:516-521) wait for the
-        // end of the stay (Leave): the world's timed list holds the body, so the destructor runs when it lets go of it
-        BossGone(id, i);                            // CNpc::vfunc_14 (:613): RemoveCombatBgmTracker
+        // end of the stay (Leave): the world's timed list holds the body, so the destructor runs when it lets go of it.
+        // CNpc::vfunc_14 (RemoveCombatBgmTracker, the terrain box) waits too: WorldService::FUN_141bbb7f0 runs it at once only for a
+        // removal that is not timed; the timed list's expiry calls it (vtable +0x70, worldservice_1.cpp:9740-9750). The removal's
+        // vfunc_15 (PCBase::vfunc_15: m_unk_748.ClearAll) ends the buffs and their keep effects at once (RemoteLayer.DropNpcBuffs).
         TargetBar?.Invoke()?.Untrack(id);           // UIUpperHpBar::vfunc_o70_2 (uiupperhpbar.cpp:221): the shown npc's bar goes
         Removed?.Invoke(id);
         Tags?.Remove(i.Root);
@@ -647,9 +650,9 @@ public sealed class NpcLayer
         if (!i.Placeholder && row != null && Ms2.Net.Replay.NpcSpawnFade.Fades(row.SpawnAlphaAnimation)) StartFade(i, Ms2.Net.Replay.AlphaFade.Out(Now));
         if (!i.Placeholder) FieldShadows.CastersOff(i.Visual);   // FUN_1410932c0(false)
         if (i.Capsule != null && GodotObject.IsInstanceValid(i.Capsule)) { i.Root.RemoveChild(i.Capsule); i.Capsule.QueueFree(); }
-        ReleaseTerrainBox(i);                       // CNpc::vfunc_14 (:617): FUN_141099ab0
         i.Root.Name = RemovedName;                  // a new npc of the id takes its name
         i.RemovedAt = Now;
+        i.RemovedId = id;
         leaving.Add(i);
         if (LiveSession.LiveCheck) GD.Print($"live: npc {id} removed at {Now:0.000}, {(i.Fade != null ? "fading out" : "no fade")}");
     }
@@ -663,8 +666,8 @@ public sealed class NpcLayer
     long frame;                                  // the layer's frames (Process calls)
 
     /// <summary>The removed npcs' fades, and WorldService's timed list (worldservice_1.cpp:9740-9750): the first body past its
-    /// stay is freed, one a frame. A body whose fade-out is over draws nothing (every faded mesh at 0) but may wait many frames
-    /// in a removal burst: it is hidden and stops processing (its animation and effects) until it is freed.</summary>
+    /// stay is freed, one a frame. A body whose fade-out is over may wait many frames in a removal burst (<see cref="Faded"/>);
+    /// at its release CNpc::vfunc_14 and ~CNpc run (the boss music tracker, the terrain box, the effects kept on it).</summary>
     void Leave()
     {
         for (int k = 0; k < leaving.Count; k++)
@@ -680,6 +683,10 @@ public sealed class NpcLayer
             if (!Ms2.Net.Replay.NpcSpawnFade.Expired(l.RemovedAt, Now)) continue;
             leaving.RemoveAt(k);
             if (LiveSession.LiveCheck) GD.Print($"live: npc {l.NpcId} body freed {Now - l.RemovedAt:0.000} s after its removal");
+            // CNpc::vfunc_14 (unit_14108e1e0_npcactorandvibrate.cpp:613-622), the timed list's expiry: a boss's music tracker goes
+            // (kept when a new boss of the id is in the field: the tracker is keyed by the id), then the terrain box
+            if (!(inst.TryGetValue(l.RemovedId, out var now) && now.BossRow != null)) BossGone(l.RemovedId, l);
+            ReleaseTerrainBox(l);
             ReleaseOwnerEffect(l);                  // CNpc::~CNpc (:519-521), with the body gone
             StopKeepEffect(l);                      // CNpc::~CNpc (:518-519): m_nE54
             if (GodotObject.IsInstanceValid(l.Root)) l.Root.QueueFree();
@@ -687,11 +694,14 @@ public sealed class NpcLayer
         }
     }
 
-    /// <summary>A removed body at the end of its fade-out: hidden, and its tree no longer processed.</summary>
+    /// <summary>A removed body at the end of its fade-out: its faded meshes (at 0, drawing nothing) are hidden and its animation
+    /// stops (Active, which the off-screen gate does not turn back on). The rest of its tree, the effects hung on it, keeps
+    /// drawing and running until the body is freed, as on the client's body until its release.</summary>
     static void Faded(Inst l)
     {
-        if (l.Visual != null && GodotObject.IsInstanceValid(l.Visual)) l.Visual.Visible = false;
-        if (GodotObject.IsInstanceValid(l.Root)) l.Root.ProcessMode = Node.ProcessModeEnum.Disabled;
+        if (l.FadeMeshes != null)
+            foreach (var m in l.FadeMeshes) if (GodotObject.IsInstanceValid(m)) m.Visible = false;
+        if (l.Player != null && GodotObject.IsInstanceValid(l.Player)) l.Player.Active = false;
     }
 
     /// <summary>The removed npcs whose bodies still stay (for checks).</summary>
