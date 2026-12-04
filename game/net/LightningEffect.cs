@@ -114,7 +114,7 @@ public sealed partial class LightningEffect : MeshInstance3D
         life -= (float)delta;
         if (life <= 0) { QueueFree(); return; }
         if (!Visible) return;
-        var cam = GetViewport()?.GetCamera3D();
+        var cam = EffectInstance.FrameCamera(this);   // one fetch a frame for all the field's effects
         // CameraMgr::FUN_140af0250: the camera's world direction (the view axis), zero without a camera
         var look = cam != null ? -cam.GlobalBasis.Z : Vector3.Zero;
         if (!path.Rebuild(points.From, points.To, new System.Numerics.Vector3(look.X, -look.Z, look.Y), (uint)Time.GetTicksMsec(), Rand))

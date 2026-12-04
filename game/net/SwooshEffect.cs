@@ -144,7 +144,9 @@ void fragment() {
         double now = Time.GetTicksUsec() * 1e-6;
         if (!trail.Due(now)) return;
         // a trail node gone with its skeleton, node or effect (the actor's model rebuilt, the effect ended): the trail stops
-        if (!Point(trail1, out var a) || !Point(trail2, out var b)) { QueueFree(); return; }
+        // two nodes on one skeleton (a weapon's two trail bones) take its pose and world transform once
+        Skeleton3D sk = null; Transform3D skWorld = default;
+        if (!Point(trail1, ref sk, ref skWorld, out var a) || !Point(trail2, ref sk, ref skWorld, out var b)) { QueueFree(); return; }
         if (trail.Sample(now, N(a), N(b))) Lay();
     }
 
@@ -190,15 +192,21 @@ void fragment() {
         for (int i = 0; i < count; i++) Walk(n.GetChild(i), name1, name2, ref t1, ref t2);
     }
 
-    /// <summary>The node's world point this frame; false when what holds it was freed.</summary>
-    static bool Point(in TrailNode t, out Vector3 at)
+    /// <summary>The node's world point this frame; false when what holds it was freed. <paramref name="sk"/> and
+    /// <paramref name="skWorld"/> carry the last skeleton read and its world transform, so a second node on it reads neither again.</summary>
+    static bool Point(in TrailNode t, ref Skeleton3D sk, ref Transform3D skWorld, out Vector3 at)
     {
         at = default;
         if (t.Sk != null)
         {
             if (!IsInstanceValid(t.Sk)) return false;
-            BakedPlayer.Pose(t.Sk);   // a baked npc's skeleton is posed only when read
-            at = t.Sk.GlobalTransform * t.Sk.GetBoneGlobalPose(t.Bone).Origin;
+            if (!ReferenceEquals(t.Sk, sk))
+            {
+                sk = t.Sk;
+                BakedPlayer.Pose(sk);   // a baked npc's skeleton is posed only when read
+                skWorld = sk.GlobalTransform;
+            }
+            at = skWorld * t.Sk.GetBoneGlobalPose(t.Bone).Origin;
             return true;
         }
         if (t.Node != null)

@@ -1348,11 +1348,14 @@ void fragment() {
     // the frame's camera, fetched once per frame for all effects (one viewport holds them); its position is still read
     // per effect, as the camera may move between two effects' _Process
     static ulong camFrame = ulong.MaxValue; static Camera3D camThisFrame;
-    Camera3D FrameCamera()
+    Camera3D FrameCamera() => inTree ? FrameCamera(this) : null;
+
+    /// <summary>The camera of the viewport the field's effects are drawn in, fetched once per frame for every effect node
+    /// (these instances, beams, lightning) that asks; <paramref name="effect"/> is in the tree.</summary>
+    internal static Camera3D FrameCamera(Node effect)
     {
-        if (!inTree) return null;
         ulong f = Engine.GetProcessFrames();
-        if (f != camFrame || camThisFrame == null || !IsInstanceValid(camThisFrame)) { camFrame = f; camThisFrame = GetViewport()?.GetCamera3D(); }
+        if (f != camFrame || camThisFrame == null || !IsInstanceValid(camThisFrame)) { camFrame = f; camThisFrame = effect.GetViewport()?.GetCamera3D(); }
         return camThisFrame;
     }
 
