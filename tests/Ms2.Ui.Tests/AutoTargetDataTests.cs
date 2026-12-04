@@ -102,4 +102,36 @@ public class AutoTargetDataTests
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(30)));
         Assert.That(off, Is.GreaterThan(0), "rows with autoTargeting=\"0\"");
     }
+
+    /// <summary>
+    /// Whole list of the casts that send a target distance: the levels whose &lt;autoTargeting autoTargetUseMove&gt; is set
+    /// (SkillCast's auto target, the SkillUse request's +0x74, which the server sends back to the other players), with their
+    /// motions by movetype (0 linear, 1 arc, 2 blink, 3 move input) and the motions with no keyMove and no movedistance.
+    /// </summary>
+    [Test, GameData]
+    public void TheUseMoveLevelsAndTheirMotionKinds()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var tables = GameTables.Shared(packs, "en");
+        var motions = SkillTable.For(packs);
+        var skills = new SortedSet<uint>();
+        int levels = 0, still = 0;
+        var kinds = new int[5];
+        foreach (var d in tables.Skills.Skills.Values)
+            foreach (var lv in d.Levels)
+            {
+                if (lv.AutoTarget.UseMove == 0) continue;
+                skills.Add(d.Id);
+                levels++;
+                for (int i = 0, n = motions.MotionCount((int)d.Id, lv.Level); i < n; i++)
+                {
+                    var mo = motions.Motion((int)d.Id, lv.Level, i);
+                    kinds[Math.Clamp(mo.MoveType, 0, 4)]++;
+                    if (mo.KeyMove == 0f && mo.MoveDistance == 0f) still++;
+                }
+            }
+        TestContext.Progress.WriteLine($"autoTargetUseMove ({DataSets.Name}): {skills.Count} skills, {levels} levels; motions linear {kinds[0]}, arc {kinds[1]}, "
+            + $"blink {kinds[2]}, move input {kinds[3]}, other {kinds[4]}; {still} without keyMove or movedistance; skills {string.Join(" ", skills)}");
+        Assert.That(skills, Is.Not.Empty);
+    }
 }
