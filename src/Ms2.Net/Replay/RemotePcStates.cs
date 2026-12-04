@@ -548,8 +548,8 @@ public sealed class RemotePcStates
     /// <summary>
     /// PC::vfunc_137 (pc.cpp:4593-4607; OnUserState state 12 and OnDeadUser, scenestategame.cpp:6533-6544): not in the
     /// death state (0xc) and with no current health <paramref name="hp"/>: FUN_14166ce50(1). Returns whether it ran.
-    /// m_n10f0 (set when a confirm count is kept) is the owner's (RemoteLayer). STILL-OPEN: m_nFF4 and the PvP time scale
-    /// (IsMode1 / IsMode10).
+    /// m_nFF4 and m_n10f0 (set when a confirm count is kept) are the owner's (RemoteDeath.Died). STILL-OPEN: the PvP time
+    /// scale (IsMode1 / IsMode10).
     /// </summary>
     public bool Die(long hp)
     {

@@ -1368,14 +1368,14 @@ public sealed partial class RemoteLayer : Node3D
                     break;
                 case UserStateEvent us:
                     // OnUserState (scenestategame.cpp:5759-5771): vfunc_59(state) twice, or vfunc_137 after state 12
-                    if (users.TryGetValue(us.ObjectId, out var uu)) uu.Pc.States.UserState(us.State, uu.HpCur, uu.HpMax);
+                    if (users.TryGetValue(us.ObjectId, out var uu) && uu.Pc.States.UserState(us.State, uu.HpCur, uu.HpMax)) uu.Death.Died();
                     break;
                 case UserDeadEvent ud:
                     // OnDeadUser (scenestategame.cpp:6533-6544): a set flag is FUN_141661ba0(1), then vfunc_137, which sets
-                    // m_n10f0 when it ran with a confirm count (pc.cpp:4598)
+                    // m_nFF4 and, with a confirm count, m_n10f0 when it ran (pc.cpp:4597-4599)
                     if (!users.TryGetValue(ud.ObjectId, out var du)) break;
                     if (ud.Flag) du.Death.Revival.Flag = true;
-                    if (du.Pc.States.Die(du.HpCur)) du.Death.Revival.Died();
+                    if (du.Pc.States.Die(du.HpCur)) du.Death.Died();
                     SyncTargetBar(du);   // the target bar reads PCBase's death live; ours is a copy
                     break;
                 case UserRevivalEvent rv:

@@ -369,6 +369,7 @@ public sealed class MyCharacter {
         SetRevivalEndTick(u.RevivalEndTick); RevivalConfirmCount = u.RevivalCount; RevivalFlag = u.RevivalFlag;   // scenestategame.cpp:11280-11281
         MesoRevivalsUsed = 0;   // the own FieldAddUser makes a new MyPC (scenestategame.cpp:11117-11120), whose ctor zeroes m_n1644 (mypc.cpp:880)
         Dead = u.Stats[2].Health == 0;                                  // scenestategame.cpp:11185: FUN_141670a00(4) == 0 -> FUN_14166ce50(1)
+        SeenDying = false;                                              // the new MyPC's ctor (pc.cpp:640): m_nFF4 0
         Changed?.Invoke();
     }
 
@@ -404,6 +405,12 @@ public sealed class MyCharacter {
     /// <summary>PCBase::IsDead (pcbase.cpp:1256, m_unk_15c) of the local player: set by the own FieldAddUser with no current
     /// health and by <see cref="Die"/>, cleared by <see cref="Revive"/>.</summary>
     public bool Dead;
+    /// <summary>PC m_nFF4 of the local player: set when <see cref="Die"/> runs the dying (pc.cpp:4597), cleared by the own
+    /// FieldAddUser (a new MyPC) and the tomb's break (<see cref="TombBroken"/>); the tomb's entity add starts it in regen when
+    /// set (PC::FUN_14165c970, pc.cpp:2666).</summary>
+    public bool SeenDying;
+    /// <summary>PC::FUN_14165d550 (pc.cpp:3490-3506), the Tombstone packet's break on the standing own tomb: m_nFF4 cleared.</summary>
+    public void TombBroken() => SeenDying = false;
     /// <summary>
     /// CStateManager m_nCur (GetCurStateId) of the local player as the inbound packets set it: 0 after FieldAddUser (a new
     /// MyPC, scenestategame.cpp:11119), then <see cref="EnterState"/>; left for the body's own state by
@@ -523,6 +530,7 @@ public sealed class MyCharacter {
         if (objectId != ObjectId || User == null) return false;
         if (flag) RevivalFlag = true;      // OnDeadUser's flag: FUN_14028d780 -> PC::FUN_141661ba0(1)
         bool changed = false;
+        if (State != 0xc && Stats2[PlayerStat.Health] == 0) SeenDying = true;      // PC::vfunc_137 (pc.cpp:4595-4597)
         if (State != 0xc && Stats2[PlayerStat.Health] == 0 && !Dead)
         {
             Dead = true; changed = true;

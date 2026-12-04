@@ -12,8 +12,9 @@ namespace Ms2Godot.Movement;
 /// (statedead.cpp:145). The flat model is MS2TombStoneDark while the revival is blocked (PC::IsRevivalBlocked), else
 /// MS2TombStone; its KfmAsset names the kfm, placed at the player's position with no rotation and scale 1
 /// (EntityWorldManager::FUN_1411ce7c0). The states and the packet's hits are <see cref="Ms2.Ui.Hud.Tombstone"/>; this node
-/// plays what they ask for: the entity's InitialSequence first (the random regen entry), then each SetState's sequence,
-/// forced (restarted) or not. The kf's own cycle type sets the loop (0 loop, 1 back and forth, 2 clamp).
+/// plays what they ask for: the entity's InitialSequence first (the random regen entry), then the entity add's SetState
+/// (<see cref="Tombstone.Added"/>: regen for a PC seen dying, else idle) and each later SetState's sequence, forced
+/// (restarted) or not. The kf's own cycle type sets the loop (0 loop, 1 back and forth, 2 clamp).
 /// Each frame is PC::vfunc_142 (pc.cpp:4612): the tomb follows the player's position and runs the state timer; it is freed
 /// once finished, or while not breaking and the player left StateDead.
 /// STILL-OPEN: the position snap (CubeMapInformationService::FUN_1410b9150: a ray down 750 onto a cube whose field70 is set
@@ -36,8 +37,11 @@ public sealed partial class PlayerTombstone : Node3D
     string archive, folder;
 
     /// <summary>The tomb for the PC body <paramref name="pc"/> (its feet position) under <paramref name="parent"/>, or null when the
-    /// flat or its model is missing. <paramref name="inDeath"/> tells whether the PC is in StateDead (GetCurStateId() == 0xc).</summary>
-    public static PlayerTombstone Build(Node3D parent, PackSet packs, ModelBuilder builder, Node3D pc, Func<bool> inDeath, bool revivalBlocked)
+    /// flat or its model is missing. <paramref name="inDeath"/> tells whether the PC is in StateDead (GetCurStateId() == 0xc);
+    /// <paramref name="seenDying"/> is the PC's m_nFF4, read by the entity add (PC::FUN_14165c970, pc.cpp:2666).
+    /// STILL-OPEN: the client reads m_nFF4 when the world service adds the entity, a later tick; it is read here at the build.</summary>
+    public static PlayerTombstone Build(Node3D parent, PackSet packs, ModelBuilder builder, Node3D pc, Func<bool> inDeath, bool revivalBlocked,
+        bool seenDying)
     {
         try
         {
@@ -67,6 +71,10 @@ public sealed partial class PlayerTombstone : Node3D
             parent.AddChild(t);
             t.GlobalPosition = pc.GlobalPosition;
             t.Play(t.State.Initial, true);
+            // the entity add (worldservice_1.cpp:10474 -> PC::FUN_14165c970 -> vfunc_1, breakableobject.cpp:265)
+            t.State.Added(seenDying, (long)Time.GetTicksMsec());
+            t.Play(t.State.Play, t.State.PlayForce);
+            t.State.Played();
             return t;
         }
         catch (Exception ex) { GD.PushWarning($"tombstone: {ex.Message}"); return null; }

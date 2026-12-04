@@ -109,6 +109,30 @@ public class TombstoneTests
     }
 
     [Test]
+    public void TheEntityAddStartsRegenForAPcSeenDyingElseIdle()
+    {
+        // PC::FUN_14165c970 (pc.cpp:2666-2674) -> vfunc_1's SetState (breakableobject.cpp:265): m_nFF4 ? 5 : 2, no delay
+        var seen = Make();
+        seen.Added(true, 0);
+        Assert.That((seen.State, seen.Play, seen.PlayForce), Is.EqualTo((Tombstone.Regen, Prefix + "Regen_A", true)));
+        seen.Played();
+        seen.Update(1_000_000);
+        Assert.That(seen.State, Is.EqualTo(Tombstone.Regen), "no timer: only the sequence's end leaves the regen");
+        Assert.That(seen.CanBeHit, Is.False);
+        seen.EndOfSequence(1_000_001);
+        Assert.That((seen.State, seen.Play, seen.PlayForce), Is.EqualTo((Tombstone.Idle, Prefix + "Idle_A", true)));
+
+        var unseen = Make();
+        unseen.Added(false, 0);
+        Assert.That((unseen.State, unseen.Play, unseen.PlayForce), Is.EqualTo((Tombstone.Idle, Prefix + "Idle_A", true)),
+            "the idle, forced, over the initial regen entry");
+        Assert.That(unseen.IdleSequence, Is.EqualTo(Prefix + "Idle_A"));
+        unseen.Played();
+        unseen.Update(1_000_000);
+        Assert.That((unseen.State, unseen.Play), Is.EqualTo((Tombstone.Idle, (string)null)));
+    }
+
+    [Test]
     public void EmptyListsPlayNothing()
     {
         var t = new Tombstone(null, "", "idle", null);

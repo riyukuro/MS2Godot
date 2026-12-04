@@ -70,6 +70,34 @@ public class CharacterInfoTests {
         Assert.That(HomeCommend.Read(R(w => { w.WriteByte(0); w.WriteLong(1); w.WriteLong(2); })), Is.Null);
     }
 
+    [Test] public void SeenDyingIsSetByTheDyingAndClearedByTheTombsBreakAndANewPc() {
+        // PC m_nFF4: set by PC::vfunc_137 (pc.cpp:4595-4597), cleared by FUN_14165d550 (pc.cpp:3506) and a new MyPC (pc.cpp:640)
+        FieldAddUser Add(long hp) { var u = new FieldAddUser { ObjectId = 9, User = new UserBlock { Name = "a" } }; u.Stats[0].Health = 500; u.Stats[2].Health = hp; return u; }
+        var me = new MyCharacter();
+        me.Apply(Add(0));
+        Assert.That((me.Dead, me.SeenDying), Is.EqualTo((true, false)), "added dead: the dying did not run");
+        me.Die(9);
+        Assert.That((me.State, me.SeenDying), Is.EqualTo((0xc, true)), "a DeadUser on a player added dead runs the dying (state 0)");
+        me.TombBroken();
+        Assert.That(me.SeenDying, Is.False, "the tomb's break");
+        me.Die(9);
+        Assert.That(me.SeenDying, Is.False, "already in the death state: vfunc_137 does nothing");
+
+        me.Apply(Add(480));
+        me.Apply(new PlayerStat(9, new Dictionary<byte, long[]> { [PlayerStat.Health] = new long[] { 500, 400, 0 } }));
+        me.Die(8);
+        Assert.That(me.SeenDying, Is.False, "another object");
+        me.Die(9);
+        Assert.That(me.SeenDying, Is.True);
+        me.Apply(Add(0));
+        Assert.That(me.SeenDying, Is.False, "a new field's FieldAddUser makes a new MyPC");
+
+        me.Apply(Add(480));
+        me.Apply(new PlayerStat(9, new Dictionary<byte, long[]> { [PlayerStat.Health] = new long[] { 500, 400, 0 } }));
+        me.ApplyUserState(9, 12);
+        Assert.That((me.State, me.SeenDying), Is.EqualTo((0xc, false)), "user state 12 enters the death state before vfunc_137");
+    }
+
     [Test] public void TheDeadStateIsTheOwnPlayersPackets() {
         Assert.That(DeadUser.Read(R(w => { w.WriteInt(9); w.WriteByte(1); w.WriteByte(7); })), Is.EqualTo(new DeadUser(9, true)), "trailing bytes ignored");
         Assert.That(Revival.Read(R(w => { w.WriteInt(9); w.WriteByte(2); })), Is.EqualTo(new Revival(9, 2)));

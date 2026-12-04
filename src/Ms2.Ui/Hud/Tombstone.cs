@@ -7,7 +7,10 @@ namespace Ms2.Ui.Hud;
 /// <item>Setup (FUN_140adf370 without the tomb gem, then FUN_140ae0c20 and FUN_140adf9d0): the regen list from
 /// SpawnAnimation, the damage list from HitAnimation, the revive list from reactionSequenceName (each split on ","), the
 /// idle from InitialSequence; the entity's InitialSequence becomes a random regen entry (<see cref="Initial"/>), which is
-/// what the model shows first. No SetState runs: the state is the ctor's 2 (idle) without a timer.</item>
+/// what the actor plays when it is made. The state is the ctor's 2 (idle) without a timer until the entity add.</item>
+/// <item>The entity add (worldservice_1.cpp:10474, PC::FUN_14165c970, pc.cpp:2666-2674): vfunc_1 (breakableobject.cpp:244)
+/// ends with SetState(5, 0) when the PC was seen dying (m_nFF4: set by PC::vfunc_137, pc.cpp:4597, cleared by the break
+/// FUN_14165d550, pc.cpp:3506), else SetState(2, 0) (<see cref="Added"/>).</item>
 /// <item>SetState (@0x140ade420): the state timer is reset and started for a delay above 0; 5 plays a random regen entry,
 /// 2 the idle, 6 a random damage entry, 3 a random revive entry (a name the model lacks plays nothing: PlayAnimation
 /// finds no sequence id). 4 hides it.</item>
@@ -24,9 +27,6 @@ namespace Ms2.Ui.Hud;
 /// tomb (FUN_140997ab0, animationcallbackmanager.cpp:345-346) once the world service adds the tomb entity and hands it to its
 /// PC (worldservice_1.cpp:10474, PC::FUN_14165c970, pc.cpp:2666). A clamped damage entry so moves the tomb back to idle when
 /// it ends, before SetState(6, 1000)'s timer.
-/// STILL-OPEN: vfunc_1 also runs SetState(5, 0) (a fresh regen pick, ended by EndOfSequence) when the PC died while seen
-/// (m_nFF4, set by PC::vfunc_137, cleared by FUN_14165d550), else SetState(2, 0); the port keeps the setup's idle state
-/// with the InitialSequence playing.
 /// </summary>
 public sealed class Tombstone
 {
@@ -90,6 +90,8 @@ public sealed class Tombstone
     public bool Visible { get; private set; } = true;
     /// <summary>The sequence the setup gave the entity as its InitialSequence (a random regen entry, else the idle).</summary>
     public string Initial { get; }
+    /// <summary>m_strIdleAnim: the flat's InitialSequence, the idle state's sequence.</summary>
+    public string IdleSequence => idle;
     /// <summary>The sequence the last SetState asked for, and PlayAnimation's force flag (false for the revive entry);
     /// null when the state plays nothing. Read and cleared by the model.</summary>
     public string Play { get; private set; }
@@ -127,6 +129,13 @@ public sealed class Tombstone
         };
         if (state == Hidden) Visible = false;
     }
+
+    /// <summary>
+    /// vfunc_1's last step (breakableobject.cpp:265), as PC::FUN_14165c970 (pc.cpp:2666-2674) asks for it: SetState(5, 0) for a
+    /// PC seen dying (<paramref name="seenDying"/>, m_nFF4): a fresh regen pick, forced, which EndOfSequence ends; else
+    /// SetState(2, 0): the idle, forced. Neither starts the timer.
+    /// </summary>
+    public void Added(bool seenDying, long nowMs) => SetState(seenDying ? Regen : Idle, 0, nowMs);
 
     /// <summary>The model took <see cref="Play"/>.</summary>
     public void Played() => Play = null;

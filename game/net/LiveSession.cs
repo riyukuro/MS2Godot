@@ -112,7 +112,7 @@ public partial class LiveSession : Node
             if (Tomb != null && IsInstanceValid(Tomb)) Tomb.QueueFree();
             var body = player;
             Tomb = Movement.PlayerTombstone.Build(triggerField, triggerField.Packs, fieldBuilder, body,
-                () => body.State == Player.MoveState.Dead, OwnRevivalBlocked);
+                () => body.State == Player.MoveState.Dead, OwnRevivalBlocked, Me.SeenDying);
         }
     }
     /// <summary>StateDead's kept revive-in-place effect (m_nEffect, statedead.cpp:155-160) and the layer it is of.</summary>
@@ -3417,6 +3417,7 @@ public partial class LiveSession : Node
                             Ms2.Audio.SoundMusicEffectState.CasterMyPc,
                             player.GlobalPosition, player.GlobalPosition, OwnBuffList?.SoundPitch ?? 0);
                     Tomb.Hit(t.Kind, t.Value);
+                    if (t.Kind == 0) Me.TombBroken();      // FUN_14165d550's last step (pc.cpp:3506)
                 }
                 // OnTombstone's bPet (scenestategame.cpp:9655-9659): the pc's pet goes to state 1, out of StateSummonRevive
                 if (t.Pet) remote?.PetTombHit(t.ObjectId);

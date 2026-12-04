@@ -18,8 +18,10 @@ namespace Ms2Godot.Tests;
 /// - the dead flag alone (a player added dead): the body stays idle, the keys neither walk nor jump it, the death state still
 ///   enters (PC::vfunc_124); with the flag cleared the revival goes on to idle.
 /// - the body: hidden by the normal death (PC::vfunc_23(1)), shown by the revival and the revive-in-place death;
-/// - the tomb (PlayerTombstone): MS2TombStone and MS2TombStoneDark load with their kfm, play the initial sequence, a hit
-///   plays the hit sequence and gives the bar's stage, it stays while the player is dead and is gone after the revival;
+/// - the tomb (PlayerTombstone): MS2TombStone and MS2TombStoneDark load with their kfm; the entity add's SetState
+///   (PC::FUN_14165c970) starts a tomb of a PC not seen dying in idle (the idle sequence, not the initial regen entry) and
+///   one of a PC seen dying in regen, whose clamped sequence's end goes to idle; a hit plays the hit sequence and gives the
+///   bar's stage, it stays while the player is dead and is gone after the revival;
 /// - the bar's movie (uitombgaugebar): the class tombGaugeBar builds with the labels start and hit0-hit4;
 /// - the own death effects: dead_Start_MyPC, dead_Start_MyPC_PvP and EFFECT_RESOLVE_PANELTY name effect xmls with parts.
 /// With MS2_SHOT_DIR set and a window, saves dead.png and revival.png. Quits with 0 when all hold, else 1.
@@ -139,19 +141,34 @@ public partial class PlayerDeathCheck : Node3D
 
     void Tomb()
     {
-        var dark = PlayerTombstone.Build(this, packs, builder, pc, InDeath, true);
-        Expect(dark != null && dark.Current == dark.State.Initial, $"dark tomb: {(dark == null ? "not built" : $"'{dark.Current}' (initial '{dark.State.Initial}')")}");
+        // not seen dying (m_nFF4 0): SetState(2, 0) plays the idle, forced, over the initial regen entry
+        var dark = PlayerTombstone.Build(this, packs, builder, pc, InDeath, true, false);
+        Expect(dark != null && dark.State.State == Ms2.Ui.Hud.Tombstone.Idle && dark.State.Play == null
+            && !string.IsNullOrEmpty(dark.Current) && string.Equals(dark.Current, dark.State.IdleSequence, System.StringComparison.OrdinalIgnoreCase),
+            $"dark tomb not seen dying: {(dark == null ? "not built" : $"state {dark.State.State} '{dark.Current}' (idle '{dark.State.IdleSequence}', initial '{dark.State.Initial}')")}");
+        string darkShown = dark?.Current;
         dark?.QueueFree();
-        tomb = PlayerTombstone.Build(this, packs, builder, pc, InDeath, false);
+        // seen dying (m_nFF4 1): SetState(5, 0) plays a fresh regen entry, forced; its end (EndOfSequence) goes to idle
+        tomb = PlayerTombstone.Build(this, packs, builder, pc, InDeath, false, true);
         if (tomb == null) { fails.Add("tomb not built"); return; }
         string initial = tomb.Current;
-        Expect(!string.IsNullOrEmpty(initial) && initial == tomb.State.Initial, $"tomb initial: '{initial}' (state '{tomb.State.Initial}')");
+        Expect(tomb.State.State == Ms2.Ui.Hud.Tombstone.Regen && !string.IsNullOrEmpty(initial)
+            && !string.Equals(initial, tomb.State.IdleSequence, System.StringComparison.OrdinalIgnoreCase),
+            $"tomb seen dying: state {tomb.State.State} '{initial}' (idle '{tomb.State.IdleSequence}')");
+        var ap = tomb.FindChild("AnimationPlayer", true, false) as AnimationPlayer;
+        var regenAnim = ap?.GetAnimation(ap.AssignedAnimation);
+        bool clamped = regenAnim != null && regenAnim.LoopMode == Godot.Animation.LoopModeEnum.None;
+        Expect(clamped, $"tomb regen '{initial}' is not clamped (loop {regenAnim?.LoopMode})");
+        if (clamped) ap.Advance(regenAnim.Length + 0.05);
+        Expect(tomb.State.State == Ms2.Ui.Hud.Tombstone.Idle
+            && string.Equals(tomb.State.Play, tomb.State.IdleSequence, System.StringComparison.OrdinalIgnoreCase),
+            $"tomb after its regen: state {tomb.State.State}, asks '{tomb.State.Play}' (idle '{tomb.State.IdleSequence}')");
         int? stage = tomb.Hit(1, 5);
         Expect(stage == 1 && tomb.State.State == Ms2.Ui.Hud.Tombstone.Hit, $"tomb hit 1 of 5: stage {stage}, state {tomb.State.State}");
         // SetState(6, 1000) (breakableobject.cpp:270-339) asks for a random damage entry, forced
         tombHit = tomb.State.Play;
         Expect(!string.IsNullOrEmpty(tombHit) && tomb.State.PlayForce, $"tomb hit asks for '{tombHit}', forced {tomb.State.PlayForce}");
-        GD.Print($"player death: tomb initial '{initial}', dark '{dark?.Current}'");
+        GD.Print($"player death: tomb seen dying '{initial}' {regenAnim?.Length:0.##} s, dark not seen dying '{darkShown}'");
     }
 
     void TombHeld()
