@@ -54,6 +54,30 @@ public class TwoDEventSoundTests
         Assert.That(auraClip.AudibilityAt(1, 5000), Is.EqualTo(1f));
     }
 
+    /// <summary>The low-time clock's effect (commonresource.xml timeLimit) has no owner and no transform: the timer dialogs start it
+    /// with CEffectService::FUN_1411a49c0 (effectservice.cpp:1253, uitimerdialog.cpp:77-80), so CSoundEventEffect::vfunc_3
+    /// (@0x141776760, soundeventmgr.cpp:456) roots its sound at the world origin, as ours does. Its one sound is a 2D event
+    /// that is not attached to a node, so it is heard at its own gain however far the player is from the origin.</summary>
+    [DataCase("MS2_DATA", 0)]
+    [DataCase("MS2_GMS2_DATA", 2)]
+    [GameData]
+    public void TheLowTimeClockSoundIsATwoDEventHeardFarFromTheOrigin(string env, int voice)
+    {
+        var data = DataSets.Dir();
+        var packs = AudioData.Packs(data);
+        var lib = new SoundLibrary(Path.Combine(data, "Sound"), voice);
+        var common = System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/commonresource.xml"));
+        var name = System.Text.RegularExpressions.Regex.Match(common, "<timeLimit\\s+value=\"([^\"]+)\"",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase).Groups[1].Value;
+        var sounds = (new EffectTable(packs).Get(name) ?? []).Where(p => p.Type == "soundEvent").ToList();
+        Assert.That(sounds, Has.Count.EqualTo(1), env);
+        Assert.That(sounds[0].AttachToNode, Is.False, env);
+        var clip = lib.ResolveEvent(sounds[0].SoundGroup == null ? sounds[0].SoundEvent : sounds[0].SoundGroup + "/" + sounds[0].SoundEvent);
+        Assert.That(clip, Is.Not.Null, env);
+        Assert.That(clip.Is2D, Is.True, env);
+        Assert.That(clip.AudibilityAt(1, 20000), Is.EqualTo(1f), env);
+    }
+
     static (int Resolved, int TwoD, int WithCurve) Census(SoundLibrary lib, List<string> events)
     {
         int resolved = 0, twoD = 0, withCurve = 0;

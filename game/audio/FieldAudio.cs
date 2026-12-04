@@ -1457,8 +1457,23 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         // applyNodeTransform (:524-526): the root's local is kXform under the named node, and an effect played on a node has
         // no world transform of its own (Unk_EffectTarget::m_pXform, effectparam.h:37), so the sound starts at that node
         if (follow != null && follow != actor && part.ApplyNodeTransform) at = follow.GlobalPosition;
-        return PlayEventVoice(part.SoundGroup == null ? ev : part.SoundGroup + "/" + ev, at, part.SoundStartDelayFor(owner.JobCode),
-            1, follow, rate);
+        string path = part.SoundGroup == null ? ev : part.SoundGroup + "/" + ev;
+        int voice = PlayEventVoice(path, at, part.SoundStartDelayFor(owner.JobCode), 1, follow, rate);
+        if (Ms2Godot.Net.LiveSession.LiveCheck) LogEffectSound(path, owner.Kind, at, voice);
+        return voice;
+    }
+
+    /// <summary>The live check's line of an effect sound: its event, 2D or 3D, the listener's distance and what its voice plays at.</summary>
+    void LogEffectSound(string path, int kind, Vector3 at, int voice)
+    {
+        var clip = library?.ResolveEvent(path);
+        string mode = clip == null ? "no event" : clip.Is2D ? "2D" : "3D";
+        string dist = HasListener ? ListenerAt.DistanceTo(at).ToString("F0") : "no listener";
+        int slot = voiceSlots.SlotOf(voice);
+        string state = slot >= 0 && voices3d[slot] is { } v && IsInstanceValid(v)
+            ? $"playing {v.Playing} db {v.VolumeDb:F1} attenuation {v.AttenuationModel} max {v.MaxDistance:F0} pan {v.PanningStrength:F2} bus {v.Bus} bus gain {SoundBuses.BusGain(v.Bus):F2}"
+            : "no voice";
+        GD.Print($"audio: effect sound {path} kind {kind} {mode} at {at} listener {dist} away, voice {voice}: {state}");
     }
 
     /// <summary>
