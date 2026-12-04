@@ -81,8 +81,14 @@ public partial class RemoteNpcMagicCheck : Node3D
 
     static T F<T>(object m, string name) => (T)m.GetType().GetField(name, Any).GetValue(m);
 
-    void Add(int obj, int npcId, System.Numerics.Vector3 at) => layer.Tracker.Events.Enqueue(new NpcAddedEvent(0,
-        new FieldAddNpc { ObjectId = obj, NpcId = npcId, Position = at }));
+    // the attack speed stat 100: a cast plays at its attack speed rate (GetMotionSpeedScale, 60bf2b17c), and a body added with none
+    // plays it at the least rate, a tenth of its speed
+    void Add(int obj, int npcId, System.Numerics.Vector3 at)
+    {
+        var n = new FieldAddNpc { ObjectId = obj, NpcId = npcId, Position = at };
+        n.Stats[2].Spirit = 100;
+        layer.Tracker.Events.Enqueue(new NpcAddedEvent(0, n));
+    }
 
     void Cast(long uid) => layer.Tracker.Events.Enqueue(new SkillUsedEvent(0,
         new SkillUse(uid, 0, Owner, Skill, 1, Motion, default, new System.Numerics.Vector3(0, -1, 0), default, 1f, false, false, 0, null)));
@@ -170,14 +176,25 @@ public partial class RemoteNpcMagicCheck : Node3D
         { ulong idle = Time.GetTicksMsec(); await Until(() => Time.GetTicksMsec() - idle > 1000, 2f); }
 
         // a packet without bServer: the record keeps the root until the motion's attack point key
-        bool keyed = false; double keyAt = -1, duration = 0;
+        bool keyed = false; double keyAt = -1;
         Cast(702);
         await Frame();
         ulong cast = Time.GetTicksMsec();
-        var castKeys = typeof(NpcLayer).GetMethod("CastKeys");
-        var args = new object[] { Owner, null, 0.0 };
-        var keys = castKeys != null && (bool)castKeys.Invoke(npcs, args) ? (List<(double time, string text)>)args[1] : null;
-        duration = (double)args[2];
+        // the cast sequence's keys and duration as the cast loop reads them (the model's Keys and Ends of the cast's sequence)
+        List<(double time, string text)> keys = null;
+        double duration = 0;
+        if (typeof(NpcLayer).GetField("inst", Private)?.GetValue(npcs) is System.Collections.IDictionary insts && insts.Contains(Owner))
+        {
+            var i = insts[Owner];
+            int seq = F<int>(i, "CastSeq");
+            var model = F<object>(i, "Model");
+            if (seq >= 0 && model != null && F<System.Collections.IDictionary>(model, "Keys") is { } all && all.Contains(seq))
+            {
+                keys = (List<(double time, string text)>)all[seq];
+                var seqEnds = F<System.Collections.IDictionary>(model, "Ends");
+                duration = seqEnds.Contains(seq) ? (double)seqEnds[seq].GetType().GetField("Item2").GetValue(seqEnds[seq]) : double.PositiveInfinity;
+            }
+        }
         if (keys != null)
             foreach (var (t, text) in keys) if (text == "p0") { keyAt = t; keyed = true; break; }
         Check(keyed && keyAt < duration, $"the owner's cast sequence has no p0 key before its end {duration:0.00} s ({keys?.Count ?? 0} keys)");
