@@ -27,7 +27,7 @@ public partial class NavDebug : Node3D
         parent.AddChild(n);
         var dir = ProjectSettings.GlobalizePath("user://navmesh");
         var cancel = n.cancel.Token;
-        n.loading = Task.Run(() => FieldNavigation.Load(packs, assets, spec, flats, xblock, dir, cancel), cancel);
+        n.loading = Task.Run(() => FieldNavigation.Load(packs, assets, spec, flats, xblock, dir, cancel, LoadInputs(packs, spec)), cancel);
         if (on) n.Toggle();
         return n;
     }
@@ -50,6 +50,23 @@ public partial class NavDebug : Node3D
         var built = FieldNavigation.Prepare(packs, AssetIndex.For(packs), Ms2Godot.ModelBuilder.SharedSpec(nifXml), new FlatLibrary(packs),
             Field.StartField, dir, inputs);
         return built == true ? sw.Elapsed.TotalSeconds : -1;
+    }
+
+    // the inputs of this session's loads: worked out once (the data folder and nif.xml stay for the session); null when
+    // nif.xml's path is not known or a file cannot be read (the loads then compute the key from the geometry)
+    static (string Data, string Nif, string Inputs) loadInputs;
+    static readonly object loadInputsGate = new();
+    static string LoadInputs(PackSet packs, NifSpec spec)
+    {
+        if (spec?.Source is not { } nif || packs?.DataDir is not { } data) return null;
+        lock (loadInputsGate)
+            try
+            {
+                if (loadInputs.Data != data || loadInputs.Nif != nif) loadInputs = (data, nif, Inputs(data, nif));
+                return loadInputs.Inputs;
+            }
+            catch (System.IO.IOException) { return null; }
+            catch (System.UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>The hashes (the stamps file's, read again only for a changed file) of every archive's index file and nif.xml.</summary>

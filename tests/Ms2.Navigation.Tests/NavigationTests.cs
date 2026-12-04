@@ -143,4 +143,37 @@ public class NavigationTests
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
     }
+
+    /// <summary>
+    /// A load given the inputs its field was recorded with reads the file the record names without building the field's
+    /// geometry (the key is computed from it); a load that computed the key records it for the next one.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void ARecordedLoadSkipsTheGeometry()
+    {
+        var (packs, spec) = Data();
+        var assets = AssetIndex.For(packs);
+        var flats = new FlatLibrary(packs);
+        var dir = Path.Combine(Path.GetTempPath(), "ms2nav-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Assert.That(FieldNavigation.Load(packs, assets, spec, flats, Tria, dir, default, "a"), Is.Not.Null, "built");
+            Assert.That(FieldNavigation.Current(Tria, dir, "a"), Is.True, "the build recorded its inputs");
+            long Bytes(string inputs)
+            {
+                long b0 = GC.GetTotalAllocatedBytes(true);
+                Assert.That(FieldNavigation.Load(packs, assets, spec, flats, Tria, dir, default, inputs), Is.Not.Null);
+                return GC.GetTotalAllocatedBytes(true) - b0;
+            }
+            Bytes("a"); Bytes(null);   // warm
+            long geometry = Bytes(null), recorded = Bytes("a");
+            TestContext.Out.WriteLine($"cached load with the geometry {geometry >> 10} KB, recorded {recorded >> 10} KB");
+            Assert.That(recorded, Is.LessThan(geometry / 4), "the recorded load builds no geometry");
+            Assert.That(FieldNavigation.Current(Tria, dir, "b"), Is.False);
+            Assert.That(Bytes("b"), Is.GreaterThan(geometry / 2), "other inputs: the key comes from the geometry");
+            Assert.That(FieldNavigation.Current(Tria, dir, "b"), Is.True, "and that load recorded them");
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
 }
