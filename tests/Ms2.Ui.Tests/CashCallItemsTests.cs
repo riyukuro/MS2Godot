@@ -135,4 +135,52 @@ public class CashCallItemsTests
         Assert.That(fields, Is.GreaterThan(1000));
         Assert.That(wrong, Is.Empty);
     }
+    /// <summary>
+    /// Every item of the data whose function is CallMedic, CallBlackMarket or OpenBank starts the call its kind names (4 market, 5 medic,
+    /// 6 bank) with the price argument 0, and everything each kind reads is in the data: the common strings the refusals, the cast and
+    /// the medic's leave notice show (0x94-0xa0, 0x64c, 0x65a), the vehicle effect keys of the market and the medic, and the
+    /// constants the durations come from.
+    /// </summary>
+    [Test, GameData]
+    public void EveryCallItemAndEveryRowTheCallsReadAreInTheData()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var items = new Ms2.Ui.Items.ItemDataTable(packs);
+        var found = new SortedDictionary<string, List<int>> { ["CallMedic"] = new(), ["CallBlackMarket"] = new(), ["OpenBank"] = new() };
+        var wrong = new List<string>();
+        foreach (int id in ItemFunctionSweepTests.ItemIds(packs))
+        {
+            if (items.Get(id) is not { } d || !CashCallItems.IsCallItem(d.FunctionName)) continue;
+            found[d.FunctionName].Add(id);
+            if (!CashCallItems.Check(d.FunctionName, Ok(), out var outcome, out _) || outcome != CashCallItems.Outcome.Call)
+                wrong.Add($"{id} {d.FunctionName}: {outcome}");
+        }
+        foreach (var (name, ids) in found) TestContext.Out.WriteLine($"{DataSets.Var}: {name}: {ids.Count} items {string.Join(" ", ids)}");
+        Assert.That(wrong, Is.Empty);
+        Assert.That(found.Values.Sum(l => l.Count), Is.GreaterThan(0), "the data has call items");
+
+        var tables = GameTables.Shared(packs, "en");
+        var missing = new List<string>();
+        foreach (int id in Enumerable.Range(0x94, 0xa0 - 0x94 + 1).Concat(new[] { CashCallState.CastTextId, CashCallState.BankCastTextId }))
+            if (string.IsNullOrEmpty(tables.Common(id))) missing.Add($"common string 0x{id:x}");
+        foreach (int kind in new[] { CashCallItems.KindMarket, CashCallItems.KindMedic })
+        {
+            string key = CashCallState.StationEffectKey(kind);
+            string effect = tables.CommonResource(key);
+            TestContext.Out.WriteLine($"{DataSets.Var}: kind {kind} {key} = {effect}");
+            if (string.IsNullOrEmpty(effect)) missing.Add(key);
+        }
+        var c = FeatureElements.Constants(packs);
+        int Const(string n, int def) => c.Int(n, def);
+        foreach (int kind in new[] { CashCallItems.KindMarket, CashCallItems.KindMedic, CashCallItems.KindBank })
+        {
+            int ms = CashCallState.Duration(kind, Const, true);
+            TestContext.Out.WriteLine($"{DataSets.Var}: kind {kind} cast {ms} ms, animation {CashCallState.AnimationName(kind)}");
+            if (ms <= 0) missing.Add($"kind {kind} duration {ms}");
+        }
+        float leave = c.Float("CashCallMedicLeaveDelay", 0f);
+        TestContext.Out.WriteLine($"{DataSets.Var}: CashCallMedicLeaveDelay {leave} s, {c.String("CashCallMedicLeaveDelay") ?? "(default)"}");
+        Assert.That(leave, Is.GreaterThanOrEqualTo(0f));
+        Assert.That(missing, Is.Empty);
+    }
 }
