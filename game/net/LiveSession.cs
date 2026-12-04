@@ -1907,23 +1907,21 @@ public partial class LiveSession : Node
         catch (Exception e) { GD.Print($"live: object data unavailable ({e.Message})"); return null; }
     }
 
-    /// <summary>The own CEquipment's set name (EquipmentSetName); a new one per MyPC.</summary>
-    Ms2.Ui.Items.EquipmentSetName ownSetName = new();
-    /// <summary>The worn items the set refresh last saw, by uid: (origin-or-item id, layer), so a taken-off item still marks it.</summary>
-    readonly Dictionary<long, (int SetItemId, int Layer)> ownSetWorn = new();
+    /// <summary>The own CEquipment's set name (SetNameWatch); reset per MyPC.</summary>
+    readonly Ms2.Ui.Items.SetNameWatch ownSetName = new();
     static Ms2.Ui.Items.SetItemTable setItems;
 
-    static Ms2.Ui.Items.SetItemTable SetItemTable() {
+    internal static Ms2.Ui.Items.SetItemTable SetItemTable() {
         try { return setItems ??= Ms2.Ui.GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).SetItems; }
         catch (Exception e) { GD.Print($"live: set item data unavailable ({e.Message})"); return null; }
     }
 
     /// <summary>The own worn items as CEquipment::FUN_1411ec480 reads them: gear and skins on their worn layer (0 or 1), the
     /// outfit tab on layer 2; expired when the expiry time has passed (CItem::IsExpired, item.cpp:1303). Fills the reused
-    /// <see cref="ownSetPieces"/> (each equip packet runs this, so nothing is allocated per call).</summary>
-    void OwnSetPieces()
+    /// <see cref="ownSetName"/> (each equip packet and tick runs this, so nothing is allocated per call).</summary>
+    void FillOwnSetName()
     {
-        ownSetPieces.Clear();
+        ownSetName.Begin();
         long now = ServerTime;
         var equips = Me.Equips;
         if (equips != null)
@@ -1934,44 +1932,34 @@ public partial class LiveSession : Node
     }
 
     void AddOwnSetPiece(EquipItem e, int layer, long now) =>
-        ownSetPieces.Add(new(ItemDataOf(e.Id)?.OriginOrItemId ?? e.Id, e.Uid, layer, e.ExpiryTime > 0 && e.ExpiryTime <= now));
-
-    /// <summary>OwnSetItemsChanged's buffers, reused per call: the worn pieces, the uids still worn, the uids taken off.</summary>
-    readonly List<Ms2.Ui.Items.EquipmentSetName.Piece> ownSetPieces = new();
-    readonly HashSet<long> ownSetSeen = new();
-    readonly List<long> ownSetGone = new();
+        ownSetName.Add(ItemDataOf(e.Id)?.OriginOrItemId ?? e.Id, e.Uid, layer, e.ExpiryTime > 0 && e.ExpiryTime <= now);
 
     /// <summary>The new MyPC: a new CEquipment (empty set name), then each worn item's model load marks the set
     /// (FUN_1411ea430, equipmodel.cpp:729) and the refresh runs (FUN_1411ee930).</summary>
     void NewOwnSetName()
     {
-        ownSetName = new();
-        ownSetWorn.Clear();
+        ownSetName.Reset();
         OwnSetItemsChanged();
     }
 
     /// <summary>A put on, take off or worn replace: every item that came or went marks the set (FUN_1411ea430 on the new
     /// model's load, FUN_1411ea500 on the old one's detach, equipmodel.cpp:729 / :760), then the refresh runs when marked.
-    /// STILL-OPEN: the refresh at a worn item's expiry (equipment.cpp:3068-3071) has no timer here.</summary>
+    /// Also the 500 ms tick (<see cref="OwnSetNameTick"/>): an item that expired marks it too (equipment.cpp:3068-3071).</summary>
     void OwnSetItemsChanged()
     {
         if (SetItemTable() is not { } table) return;
-        OwnSetPieces();
-        ownSetSeen.Clear();
-        foreach (var w in ownSetPieces)
-        {
-            ownSetSeen.Add(w.Uid);
-            bool had = ownSetWorn.TryGetValue(w.Uid, out var was);
-            if (had && was == (w.SetItemId, w.Layer)) continue;
-            if (had) ownSetName.ItemChanged(table, was.SetItemId, was.Layer);
-            ownSetName.ItemChanged(table, w.SetItemId, w.Layer);
-            ownSetWorn[w.Uid] = (w.SetItemId, w.Layer);
-        }
-        ownSetGone.Clear();
-        foreach (var (uid, was) in ownSetWorn)
-            if (!ownSetSeen.Contains(uid)) { ownSetName.ItemChanged(table, was.SetItemId, was.Layer); ownSetGone.Add(uid); }
-        foreach (long uid in ownSetGone) ownSetWorn.Remove(uid);
-        if (ownSetName.RefreshIfDirty(table, ownSetPieces) && player != null) player.SetName = ownSetName.Name;
+        FillOwnSetName();
+        if (ownSetName.Commit(table) && player != null) player.SetName = ownSetName.Name;
+    }
+
+    /// <summary>The 500 ms equipment tick (FUN_1411ebde0 @0x1411ebde0, equipment.cpp:2081-2093) for the own set name.</summary>
+    float ownSetNameClock;
+    void OwnSetNameTick(float dt)
+    {
+        ownSetNameClock += dt;
+        if (ownSetNameClock < 0.5f) return;
+        ownSetNameClock = 0;
+        OwnSetItemsChanged();
     }
 
     /// <summary>FUN_14053f870: the item's data; null when unknown or the item data is missing.</summary>
@@ -2821,6 +2809,7 @@ public partial class LiveSession : Node
         Me.ExpireRevival((uint)game.Session.ServerTick);   // PC::FUN_141661ac0 (pc.cpp:2043), in PC's per-frame update
         if (player != null && IsInstanceValid(player)) Me.LeaveFallOnGround(player.Grounded);   // StateFall::vfunc_9, the state's update
         TickOwnStateExit(delta);
+        OwnSetNameTick((float)delta);   // CEquipment::FUN_1411ebde0's 500 ms check (equipment.cpp:2081-2093)
         if (bindPending) TryBindPlayer();
         TickGameStart();   // WorldService::FUN_141bca240 (worldservice_1.cpp:817): OnGameStart once the own pc is in
         CubeCraft.Owner ??= cubeCraftOwner ??= new CubeCraftOwner(this);

@@ -21,8 +21,10 @@ namespace Ms2.Ui.Items;
 /// (FUN_1411ea430 / FUN_1411ea500, equipment.cpp:1986-2010, called from equipmodel.cpp:729 and :760; a layer 3 item too) or
 /// a worn item expired (equipment.cpp:3068-3071). The uid lists are compared in uid order: the client's lists follow its slot
 /// map (m_slots), whose order does not change for the same slots.
-/// STILL-OPEN: the client refreshes on the next 500 ms equipment tick once all item models are loaded (FUN_1411ebde0,
-/// equipment.cpp:2081-2093); <see cref="RefreshIfDirty"/> runs where the host calls it. The client also counts the last
+/// The client refreshes on the next 500 ms equipment tick once all item models are loaded (FUN_1411ebde0,
+/// equipment.cpp:2081-2093); <see cref="SetNameWatch"/> runs <see cref="RefreshIfDirty"/> on that tick, and marks an item's
+/// expiry with <see cref="MarkExpired"/>.
+/// STILL-OPEN: the client also counts the last
 /// layer's stored entry as changed while its set effect has not started (m_nEffect == 0, equipment.cpp:2768-2772); the set
 /// effects are not played here, so that check is left out. The set effects themselves and the ground attribute
 /// (PC::FUN_141670e50) are not ported. The fitting doll (class 0x6200016, equipment.cpp:2100) never refreshes.
@@ -57,6 +59,10 @@ public sealed class EquipmentSetName
     {
         if (table.HasSetItem(setItemId) || layer == 3) dirty = true;
     }
+
+    /// <summary>A shown worn item expired: the per-frame loop marks the set dirty (FUN_1411e7660; m_bSetDirty = true,
+    /// equipment.cpp:3068-3071), so the next tick refreshes without it (the refresh skips expired items, equipment.cpp:2697).</summary>
+    public void MarkExpired() => dirty = true;
 
     /// <summary>FUN_1411ee930: the refresh when marked, which clears the mark. Returns whether it ran.</summary>
     public bool RefreshIfDirty(SetItemTable table, IEnumerable<Piece> worn)
