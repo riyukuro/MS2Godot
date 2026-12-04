@@ -153,10 +153,25 @@ public class AsEventDispatcher : AsObject
         return true;
     }
 
-    /// <summary>Makes and dispatches a plain event of a native class (Event, MouseEvent ...).</summary>
+    /// <summary>
+    /// Whether an event of <paramref name="type"/> dispatched from here calls any listener: an ancestor's capture listener,
+    /// this object's own (target phase, the bubble map) or, for a bubbling event, an ancestor's bubble listener (the phases of
+    /// <see cref="Dispatch"/>). willTrigger also counts the ancestors' bubble listeners of an event that does not bubble,
+    /// which never hear it: a clip whose own addedToStage listener is in the bubble map would make an event for every child
+    /// a timeline places under it. With no listener called, no listener can add one during the dispatch either.
+    /// </summary>
+    internal bool Reaches(string type, bool bubbles)
+    {
+        if (bubble != null && bubble.ContainsKey(type)) return true;
+        for (var p = (this as AsDisplayObject)?.Parent; p != null; p = p.Parent)
+            if (p.capture != null && p.capture.ContainsKey(type) || bubbles && p.bubble != null && p.bubble.ContainsKey(type)) return true;
+        return false;
+    }
+
+    /// <summary>Makes and dispatches a plain event of a native class (Event, MouseEvent ...), when a listener would hear it.</summary>
     public bool Send(string cls, string type, bool bubbles = false, Action<AsEvent> init = null)
     {
-        if (!willTrigger(type) && !hasEventListener(type)) return true;
+        if (type == null || !Reaches(type, bubbles)) return true;
         var e = (AsEvent)RT.GetClass(cls).Construct(type, Rt.Box(bubbles));
         init?.Invoke(e);
         return Dispatch(e);
