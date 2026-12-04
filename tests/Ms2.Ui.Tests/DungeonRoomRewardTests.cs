@@ -80,6 +80,41 @@ public class DungeonRoomRewardTests
         Assert.That(RewardPreviewItem.Less(items, new RewardPreviewItem { ItemId = -5 }, P(a)), Is.False, "unknown data: false");
     }
 
+    /// <summary>Every room of the data: with event boxes the grid lists their unique items first, tagged Event, then what it listed
+    /// without them (RefreshRewardPreview :975-989).</summary>
+    [Test]
+    [GameData]
+    public void EveryRoomListsTheEventBoxItemsFirstTaggedEvent()
+    {
+        var t = Tables();
+        var drops = new List<ItemDropEntry>();
+        uint box = 0;
+        foreach (var id in t.IndividualDrops.BoxIds.Where(b => !IndividualDropTable.IsGlobalBox(b)))
+        {
+            drops.Clear();
+            if (t.IndividualDrops.GetUniqueBoxItems(t.Items, id, 0, 2, drops) && drops.Count > 0) { box = (uint) id; break; }
+        }
+        if (box == 0) Assert.Ignore("this data has no individual drop box with an item");
+        var expected = drops.Select(d => d.ItemId).ToList();
+        int rooms = 0;
+        foreach (var room in t.DungeonRooms.RoomList)
+        {
+            var plain = DungeonRoomInfoPanel.PreviewItems(t, room, 0, 60);
+            var with = DungeonRoomInfoPanel.PreviewItems(t, room, 0, 60, new[] { box });
+            Assert.That(plain.All(x => x.Tag != RewardPreviewItemTag.Event) || RawEventTag(room), Is.True, $"room {room.Id}");
+            var ev = with.Where(x => x.Tag == RewardPreviewItemTag.Event).Select(x => x.ItemId).ToList();
+            Assert.That(ev.Count, Is.GreaterThanOrEqualTo(expected.Count), $"room {room.Id}");
+            Assert.That(expected.All(ev.Contains), Is.True, $"room {room.Id}: the event box items");
+            Assert.That(with.Count, Is.EqualTo(plain.Count + expected.Count), $"room {room.Id}: the rest is what it listed without");
+            Assert.That(DungeonRoomInfoPanel.PreviewItems(t, room, 0, 60, Array.Empty<uint>()).Select(x => x.ItemId), Is.EqualTo(plain.Select(x => x.ItemId)));
+            rooms++;
+        }
+        TestContext.Out.WriteLine($"rooms={rooms} eventBox={box} items={expected.Count}");
+        Assert.That(rooms, Is.GreaterThan(0));
+    }
+
+    static bool RawEventTag(DungeonRoomData room) => RawPreviewItems(packs, (int) room.Id)?.Any(e => RewardPreviewItem.Load(e).Tag == RewardPreviewItemTag.Event) == true;
+
     [Test]
     [GameData]
     public void AGlobalOrUnknownBoxListsNothing()

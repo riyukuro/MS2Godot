@@ -67,4 +67,23 @@ public class DungeonRoomEventValuesTests
         v.Clear();
         Assert.That(v.HelperBonus, Is.EqualTo(0));
     }
+
+    static DungeonBonusRewardEvent Bonus(int id, uint room, int group, params uint[] boxes) => new(id, room, group, 0, 0, 0, boxes);
+
+    [Test]
+    public void TheEventBoxesAreTheGroupsThenTheRoomsAndLeaveWithTheirEvent()
+    {
+        var v = new DungeonRoomEventValues();
+        Assert.That(v.EventBoxIds(100, 2), Is.Empty);
+        v.Apply(Events(1, Bonus(7, 100, 0, 11, 12), Bonus(8, 0, 2, 21), Bonus(9, 100, 2, 31)));
+        // FUN_14047b300: the group's contexts first (event 8 and 9: a context with a group joins the group map), then the room's (7 and 9)
+        Assert.That(v.EventBoxIds(100, 2), Is.EqualTo(new uint[] { 21, 31, 11, 12, 31 }));
+        Assert.That(v.EventBoxIds(101, 2), Is.EqualTo(new uint[] { 21, 31 }), "another room of the group");
+        Assert.That(v.EventBoxIds(100, 1), Is.EqualTo(new uint[] { 11, 12, 31 }), "another group: the room's only");
+        Assert.That(v.EventBoxIds(100, 0), Is.EqualTo(new uint[] { 11, 12, 31 }), "group 0 is never in the group map");
+        v.Apply(Removed(9));
+        Assert.That(v.EventBoxIds(100, 2), Is.EqualTo(new uint[] { 21, 11, 12 }));
+        v.Clear();
+        Assert.That(v.EventBoxIds(100, 2), Is.Empty);
+    }
 }

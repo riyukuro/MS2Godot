@@ -76,6 +76,12 @@ public sealed record DungeonEnterTimeLimitEvent(int Id, IReadOnlyList<DungeonEnt
 /// (m_d0) OnStart (:4583) adds to CGameEventValueDungeonHelperBonus and vfunc_6 (:4587) takes off again.</summary>
 public sealed record DungeonHelperBonusEvent(int Id, int Bonus);
 
+/// <summary>One GameEventDungeonBonusReward (vfunc_4 @0x1403bd270, commonfiles/gameevent.cpp:1019-1030): the event id and its
+/// DungeonBonusRewardCtx (Read @0x1403fda90, commonfiles/gameeventcontext.cpp:775-783): dungeon id, group type (a byte), meso rate, exp
+/// rate, item rolls and the custom drop box ids. OnStart (@0x1403bd2c0) hands the context to CGameRule::AddDungeonBonusReward, vfunc_6
+/// (@0x1403bd330) takes it back.</summary>
+public sealed record DungeonBonusRewardEvent(int Id, uint DungeonId, int GroupType, float MesoRate, float ExpRate, int ItemRolls, IReadOnlyList<uint> CustomDropBoxIds);
+
 /// <summary>One GameEventMassiveConstructionEvent (commonfiles/gameevent.cpp:2926-2944): the event id, the field ids (m_d0),
 /// the channel (m_f0) and the account ids (m_f8) OnStart (:2946-2958) puts in the game rule.</summary>
 public sealed record MassiveConstructionEvent(int Id, IReadOnlyList<uint> FieldIds, int Channel, IReadOnlyList<long> AccountIds);
@@ -366,8 +372,18 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 r.ReadInt(); r.ReadByte();
                 return true;
             case "DungeonBonusReward":  // :1019, DungeonBonusRewardCtx::Read: id, I, B, F, F, I, i32 n x I
-                r.ReadInt(); r.ReadInt(); r.ReadByte(); r.ReadFloat(); r.ReadFloat(); r.ReadInt(); Ints(r);
+            {
+                int id = r.ReadInt();
+                uint dungeonId = (uint)r.ReadInt();
+                int group = r.ReadByte();
+                float meso = r.ReadFloat(), exp = r.ReadFloat();
+                int rolls = r.ReadInt();
+                uint n = (uint)r.ReadInt();
+                var boxes = new List<uint>((int)Math.Min(n, 4096u));
+                for (uint i = 0; i < n; i++) boxes.Add((uint)r.ReadInt());
+                dungeonRoom?.Add(new DungeonBonusRewardEvent(id, dungeonId, group, meso, exp, rolls, boxes));
                 return true;
+            }
             // id, L: Ontime (:1131), ShutdownDummy (:6563)
             case "Ontime": case "ShutdownDummy":
                 r.ReadInt(); r.ReadLong();

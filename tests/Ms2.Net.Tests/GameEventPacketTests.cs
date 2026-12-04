@@ -385,6 +385,25 @@ public class GameEventPacketTests
     }
 
     [Test]
+    public void ADungeonBonusRewardKeepsItsContext()
+    {
+        // GameEventDungeonBonusReward::vfunc_4 (gameevent.cpp:1019-1030) -> DungeonBonusRewardCtx::Read (gameeventcontext.cpp:775-783):
+        // id, u32 dungeon id, u8 group type, f32 meso rate, f32 exp rate, i32 item rolls, i32 n x u32 custom drop box id
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(1); w.WriteInt(2);
+            w.WriteUnicodeString("DungeonBonusReward"); w.WriteInt(80); w.WriteInt(20000003); w.WriteByte(2);
+            w.WriteFloat(1.5f); w.WriteFloat(2f); w.WriteInt(3); w.WriteInt(2); w.WriteInt(30000001); w.WriteInt(30000002);
+            w.WriteUnicodeString("MasteryReduce"); w.WriteInt(50); w.WriteInt(20000);
+        }));
+        Assert.That(m.Truncated, Is.False);
+        var e = (DungeonBonusRewardEvent)m.DungeonRoomEvents.Single();
+        Assert.That((e.Id, e.DungeonId, e.GroupType, e.MesoRate, e.ExpRate, e.ItemRolls), Is.EqualTo((80, 20000003u, 2, 1.5f, 2f, 3)));
+        Assert.That(e.CustomDropBoxIds, Is.EqualTo(new uint[] { 30000001, 30000002 }));
+        Assert.That(m.MasteryReduceEvents, Is.EqualTo(new[] { new MasteryReduceEvent(50, 20000) }), "the next entry is read after it");
+    }
+
+    [Test]
     public void ConstructionEventsKeepTheirListsInPacketOrder()
     {
         // GameEventMassiveConstructionEvent::vfunc_4 (gameevent.cpp:2926-2944): id, n x u32 field id, i32 channel,

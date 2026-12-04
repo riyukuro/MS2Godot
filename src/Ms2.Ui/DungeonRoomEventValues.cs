@@ -14,6 +14,9 @@ namespace Ms2.Ui;
 /// <item>GameEventDungeonOpenPeriod (gameevent.cpp:1738-1800) adds (tag, begin, end) to CGameEventValueDungeonOpenPeriod
 /// (Add @0x140427690, gameeventvalue.cpp:1302-1310, refuses a tag already held; OnStart then empties its own tag so its vfunc_6 removes
 /// nothing) and vfunc_6 removes the tag (Remove @0x140427780); GetPeriod (@0x1404278c0, :1329-1335) looks a tag up.</item>
+/// <item>GameEventDungeonBonusReward (gameevent.cpp:1019-1030) hands its context to CGameRule's bonus reward maps (AddDungeonBonusReward
+/// @0x14047a900, :1715-1727, by group type and by dungeon id) and vfunc_6 takes it back (RemoveDungeonBonusReward @0x14047aa00);
+/// <see cref="EventBoxIds"/> reads the custom drop boxes (FUN_14047b300).</item>
 /// <item>GameEventFindDungeonHelperBonus (gameevent.cpp:4560-4603) adds its bonus to CGameEventValueDungeonHelperBonus (Add @0x140424c80,
 /// gameeventvalue.cpp:814) and vfunc_6 takes it off (Sub @0x140424cd0, :821); GetBonus (@0x140424d20, :828) is the sum.</item>
 /// </list>
@@ -28,6 +31,7 @@ public sealed class DungeonRoomEventValues
     readonly Dictionary<string, (long Begin, long End)> periods = new();
     readonly Dictionary<int, string> periodTags = new();     // the tag each open period event holds (empty when Add refused it)
     int helperBonus;
+    readonly List<DungeonBonusRewardEvent> bonusRewards = new();    // CGameRule m_3b8 / m_3c8 contexts, in event order
 
     /// <summary>CGameRule::GetEventTimeLimitDungeonRanges(dungeonId) (@0x14047a1b0): the room's day-time ranges, in insertion order
     /// (start and end in seconds of the day).</summary>
@@ -44,6 +48,22 @@ public sealed class DungeonRoomEventValues
 
     /// <summary>CGameEventValueDungeonHelperBonus::GetBonus (@0x140424d20): the sum of the running events' bonuses.</summary>
     public int HelperBonus => helperBonus;
+
+    /// <summary>CGameRule::FUN_14047b300(dungeonId, group, out) (@0x14047b300, gamerule.cpp:1828-1848): the custom drop boxes of the
+    /// bonus reward contexts held for the group (a context joins the group map only with a group type but 0, AddDungeonBonusReward
+    /// @0x14047a900, :1715) and then those held for the dungeon (only with a dungeon id but 0), each in event order (the client's sets
+    /// order the contexts by pointer, which carries no meaning).</summary>
+    public List<uint> EventBoxIds(uint dungeonId, int group)
+    {
+        var ids = new List<uint>();
+        if (group != 0)
+            foreach (var c in bonusRewards)
+                if (c.GroupType == group) ids.AddRange(c.CustomDropBoxIds);
+        if (dungeonId != 0)
+            foreach (var c in bonusRewards)
+                if (c.DungeonId == dungeonId) ids.AddRange(c.CustomDropBoxIds);
+        return ids;
+    }
 
     /// <summary>GameEventManagerCli::Dispatch (:77-95) for one GameEvent message.</summary>
     public void Apply(GameEventMessage m)
@@ -87,6 +107,7 @@ public sealed class DungeonRoomEventValues
         DungeonOpenPeriodEvent p => p.Id,
         DungeonEnterTimeLimitEvent t => t.Id,
         DungeonHelperBonusEvent b => b.Id,
+        DungeonBonusRewardEvent d => d.Id,
         _ => 0,
     };
 
@@ -106,6 +127,9 @@ public sealed class DungeonRoomEventValues
             case DungeonHelperBonusEvent b:
                 helperBonus += b.Bonus;
                 break;
+            case DungeonBonusRewardEvent d:
+                bonusRewards.Add(d);
+                break;
         }
     }
 
@@ -121,6 +145,9 @@ public sealed class DungeonRoomEventValues
                 break;
             case DungeonHelperBonusEvent b:
                 helperBonus -= b.Bonus;
+                break;
+            case DungeonBonusRewardEvent d:
+                bonusRewards.Remove(d);
                 break;
         }
     }

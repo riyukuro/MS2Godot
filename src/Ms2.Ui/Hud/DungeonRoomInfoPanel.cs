@@ -47,6 +47,9 @@ public sealed class DungeonRoomHooks
     public Func<int, string> AchieveName;
     /// <summary>DungeonMissionDataTable.GetMission(id): the mission's name and top score (GameTables.DungeonMissionInfo).</summary>
     public Func<uint, (string Name, int MaxScore)?> Mission;
+    /// <summary>CGameRule::FUN_14047b300(roomId, groupType) (RefreshRewardPreview :976): the custom drop boxes of the running dungeon
+    /// bonus reward events (<see cref="DungeonRoomEventValues.EventBoxIds"/>); none without the hook.</summary>
+    public Func<uint, int, List<uint>> EventBoxIds;
     /// <summary>CGameEventValueDungeonHelperBonus::GetBonus (RefreshFindHelper :841, (unsigned) > 0, so any bonus but 0 shows m_dungeonHelpEvent;
     /// <see cref="DungeonRoomEventValues.HelperBonus"/>).</summary>
     public Func<int> HelperBonus;
@@ -58,7 +61,7 @@ public sealed class DungeonRoomHooks
 /// <summary>
 /// UIDungeonRoomInfo (client/ms2/uidungeonroomdialog.cpp:535-1827, ctor @0x1412a99a0): the panel on the movie's m_dungeonInfo that shows
 /// the selected room: banner, title, description, enter buttons, party status, limits, rewards and the rank panels. Its Refresh runs in
-/// the client's order. STILL-OPEN: RefreshRewardPreview's event boxes (CGameRule::FUN_14047b300), its dev key fallback, the reward items of a
+/// the client's order. STILL-OPEN: RefreshRewardPreview's dev key fallback, the reward items of a
 /// round group (RewardContentsTable needs RewardContentItemTable and a random roll; <see cref="RefreshRewardPreview"/>) and the transfer
 /// count; the party member frame labels ("green", "blue", "red") and the sub panels'
 /// children of tabs 3 and 4 are read from the movie by their names and checked live.
@@ -686,8 +689,10 @@ public sealed class DungeonRoomInfoPanel
     /// player's job group and level (GetValidVector), or, with no row, the unique items of each of the room's reward drop boxes
     /// (<see cref="IndividualDropTable.GetUniqueBoxItems"/>, job group and gender 2 = any); sorts them with RewardPreviewItem::Compare
     /// (<see cref="RewardPreviewItem.Less"/>) and fills the 0x1c slots: none leaves "" in the slot, an item that cannot be made leaves the
-    /// slot as it was, else the New or Event tag's badge, the slot shown and its binder name set.
-    /// STILL-OPEN: the event boxes (CGameRule::FUN_14047b300 with the room id and group type: no source here), the dev key fallback (keys
+    /// slot as it was, else the New or Event tag's badge, the slot shown and its binder name set. The event boxes come first
+    /// (CGameRule::FUN_14047b300 with the room id and group type, <see cref="DungeonRoomHooks.EventBoxIds"/>): the unique items of each,
+    /// tagged Event, before the preview row or the room's boxes.
+    /// STILL-OPEN: the dev key fallback (keys
     /// 0x2a and 0x1d held force the box path), the reward items of the room's round group (RewardContentsTable::GetReward per round: the
     /// RewardContentItemTable and its random roll are not ported; the box path is what the rooms with boxes show), the transfer count of a
     /// tradable item (SetTransferCount acts only on an item with a transfer record, which a port item has not).
@@ -698,7 +703,7 @@ public sealed class DungeonRoomInfoPanel
         slotBinder.Clear();
         if (owner.LocalPlayer() is not { } me || Room == null) return;
         var tables = Model.Tables;
-        var items = PreviewItems(tables, Room, owner.LocalJobGroup(), me.Level);
+        var items = PreviewItems(tables, Room, owner.LocalJobGroup(), me.Level, Hooks.EventBoxIds?.Invoke(Room.Id, Room.GroupType));
         for (int i = 0; i < rewardItems.Length; i++)
         {
             var slot = rewardItems[i];
@@ -715,22 +720,37 @@ public sealed class DungeonRoomInfoPanel
 
     /// <summary>
     /// The items RefreshRewardPreview lists for a room, sorted (:966-1054, see <see cref="RefreshRewardPreview"/>): the room's preview row
-    /// filtered by <paramref name="job"/> and <paramref name="level"/>, else the unique items of each of its reward drop boxes.
+    /// filtered by <paramref name="job"/> and <paramref name="level"/>, else the unique items of each of its reward drop boxes, after the
+    /// unique items of each of <paramref name="eventBoxIds"/> (the running events' custom boxes), which carry the Event tag. The drop
+    /// context's job is the job group, 10 for group 1 (:967-969), in both box paths.
     /// </summary>
-    public static List<RewardPreviewItem> PreviewItems(GameTables tables, DungeonRoomData room, int job, int level)
+    public static List<RewardPreviewItem> PreviewItems(GameTables tables, DungeonRoomData room, int job, int level, IReadOnlyList<uint> eventBoxIds = null)
     {
         var items = new List<RewardPreviewItem>();
+        int dropJob = job == 1 ? 10 : job;
+        var drops = new List<ItemDropEntry>();
+        if (eventBoxIds != null)
+            foreach (var box in eventBoxIds)
+            {
+                drops.Clear();
+                if (tables.IndividualDrops.GetUniqueBoxItems(tables.Items, (int) box, dropJob, 2, drops))
+                    foreach (var d in drops)
+                    {
+                        var item = RewardPreviewItem.Of(d);
+                        item.Tag = RewardPreviewItemTag.Event;
+                        items.Add(item);
+                    }
+            }
         if (tables.RewardPreviews.GetDungeon((int) room.Id) is { } preview)
         {
             foreach (var i in preview) if (i.IsValid(job, level)) items.Add(i);
         }
         else
         {
-            var drops = new List<ItemDropEntry>();
             foreach (var box in room.RewardDropBoxIds)
             {
                 drops.Clear();
-                if (tables.IndividualDrops.GetUniqueBoxItems(tables.Items, (int) box, job, 2, drops))
+                if (tables.IndividualDrops.GetUniqueBoxItems(tables.Items, (int) box, dropJob, 2, drops))
                     foreach (var d in drops) items.Add(RewardPreviewItem.Of(d));
             }
         }

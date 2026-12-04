@@ -152,6 +152,7 @@ public partial class HudScene
             c.Hooks.AchieveCompleted = id => live.Achieves.Find(id)?.IsCompleted ?? false;               // CAchieveManager::IsCompleted, :779
             c.Hooks.TimeLimitRanges = live.DungeonRoomEvents.TimeLimitRanges;                            // CGameRule::GetEventTimeLimitDungeonRanges, :727
             c.Hooks.OpenPeriod = live.DungeonRoomEvents.OpenPeriod;                                      // CGameEventValueDungeonOpenPeriod::GetPeriod, :761
+            c.Hooks.EventBoxIds = live.DungeonRoomEvents.EventBoxIds;                                    // CGameRule::FUN_14047b300, RefreshRewardPreview :976
             c.Hooks.HelperBonus = () => live.DungeonRoomEvents.HelperBonus;                              // CGameEventValueDungeonHelperBonus::GetBonus, :841
             var use = new Ms2.Ui.Hud.PcItemUse.Pc { ServerTime = () => live.ServerTime };
             c.Hooks.RecommendWeaponEquipped = () =>                                                      // MyPC::FUN_1415272b0 (mypc.cpp:1887), :717
