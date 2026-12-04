@@ -1037,11 +1037,22 @@ public partial class HudScene : Node, IUiStageHost
         return code == 0x14 ? fc.Talk?.TalkActionCaption(hudModel?.Tables) ?? "" : ls.ActionKeyCaption(code);
     }
 
+    ulong camFrame = ulong.MaxValue; Camera3D camThisFrame;
+
+    /// <summary>The field camera, fetched once per frame for every projection that asks (the quest markers, the guide arrow,
+    /// the action and guild flag tooltips); its transform is read at each projection.</summary>
+    Camera3D FrameCamera()
+    {
+        ulong f = Engine.GetProcessFrames();
+        if (f != camFrame || camThisFrame == null || !IsInstanceValid(camThisFrame)) { camFrame = f; camThisFrame = GetViewport().GetCamera3D(); }
+        return camThisFrame;
+    }
+
     /// <summary>The tooltip's WorldToScreen: the camera's place of the field point at the movie's stage units, in whole
     /// twips; null behind the camera.</summary>
     (float X, float Y)? ProjectActionTarget(Vec3 at)
     {
-        var c = GetViewport().GetCamera3D();
+        var c = FrameCamera();
         var godot = FieldBuilder.ToGodotPoint(at);
         if (c == null || c.IsPositionBehind(godot)) return null;
         var p = c.UnprojectPosition(godot);
@@ -1245,7 +1256,7 @@ public partial class HudScene : Node, IUiStageHost
     /// </summary>
     (double X, double Y)? ProjectGuideWorld(System.Numerics.Vector3 pos)
     {
-        var c = GetViewport().GetCamera3D();
+        var c = FrameCamera();
         var godot = new Vector3(pos.X, pos.Z, -pos.Y);
         if (c == null || c.IsPositionBehind(godot)) return null;
         var p = c.UnprojectPosition(godot);

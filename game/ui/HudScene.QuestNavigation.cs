@@ -317,7 +317,7 @@ public partial class HudScene
     /// <summary>The camera's projection for the markers: the stage point and the camera-pitch shift there.</summary>
     (float X, float Y, float Shift)? ProjectQuestNavigation(QuestNavigationController.Point pos)
     {
-        var c = GetViewport().GetCamera3D();
+        var c = FrameCamera();
         var godot = new Vector3(pos.X, pos.Z, -pos.Y);
         if (c == null || c.IsPositionBehind(godot)) return null;
         var p = c.UnprojectPosition(godot);
