@@ -61,6 +61,27 @@ public sealed class IndividualArenaTable
     /// <summary>The rows by arenaType ascending.</summary>
     public IEnumerable<Arena> Rows => rows.Values;
 
+    /// <summary>The arena string file (StringManager category 4, stringidinterfacebase.cpp:226: StringIndividualArena.xml, key
+    /// attribute "id", text attribute "name").</summary>
+    public const string StringFile = "stringindividualarena";
+
+    /// <summary>
+    /// StringXmlProc&lt;IndividualArenaStringId&gt;::LoadData (uiindividualpvpdialog.cpp:451-489): each &lt;key&gt; row's id names a
+    /// string of <see cref="StringIds"/> and takes its text; a row whose id the map lacks fails the whole load (no text at all).
+    /// <paramref name="rows"/> are the file's id to text rows.
+    /// </summary>
+    public static IReadOnlyDictionary<int, string> Texts(IReadOnlyDictionary<string, string> rows)
+    {
+        var d = new Dictionary<int, string>();
+        if (rows == null) return d;
+        foreach (var (key, text) in rows)
+        {
+            if (!StringIds.TryGetValue(key, out int id)) return new Dictionary<int, string>();
+            d[id] = text;
+        }
+        return d;
+    }
+
     static int Int(XElement n, string a) =>
         int.TryParse((string)n.Attribute(a), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : 0;
 }

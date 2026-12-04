@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Ms2.Net.Packets;
+using Ms2.Net.Wire;
 
 namespace Ms2.Ui.Skills;
 
@@ -32,6 +33,27 @@ public sealed class PvpManager
 
     /// <summary>Unk_SSGChatHolder::SetPvPState (scenestategame.cpp:475).</summary>
     public void SetPvPState(int state, int arg) { State = state; Selection = arg; }
+
+    /// <summary>The common string of the join refusal while the own PC is dead (SendCancelRequest).</summary>
+    public const int DeadJoinBox = 0x42e;
+    /// <summary>The common string of the join refusal while the own PC is in the arena's field already (SendCancelRequest).</summary>
+    public const int InArenaFieldBox = 0x42f;
+
+    /// <summary>
+    /// SendCancelRequest (@0x141280d40, pvpmanager.cpp:96-122): only in state 2 (matched). No local PC
+    /// (<paramref name="ownDead"/> null): nothing; a dead one: the box of common 0x42e; no arena row for <see cref="Selection"/>: nothing;
+    /// the row's field is the current field (WorldService::GetFieldId, 0 without one): the box of common 0x42f; else Pvp 0x0b (join the
+    /// match). The arena dialog's join button and the matched box's yes (the "individualArenaJoin" tag) send it.
+    /// </summary>
+    public void SendCancelRequest(bool? ownDead, int? fieldId, Ms2.Formats.World.IndividualArenaTable arenas, Action<int> showCommonBox, Action<IOutPacket> send)
+    {
+        if (State != 2) return;
+        if (ownDead is not bool dead) return;
+        if (dead) { showCommonBox(DeadJoinBox); return; }
+        if (arenas?.Get(Selection) is not { } arena) return;
+        if (arena.FieldId == (uint)(fieldId ?? 0)) { showCommonBox(InArenaFieldBox); return; }
+        send(new PvpRequest(0x0b));
+    }
 
     /// <summary>Clear (@0x141280c60): the ranking (Unk_PvpTimer::Clear); the team tables are not ported.</summary>
     public void Clear() => Ranking.Clear();

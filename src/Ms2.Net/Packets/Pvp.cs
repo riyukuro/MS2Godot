@@ -271,9 +271,22 @@ public sealed record PlayerKillNotice(byte Mode, string Killer, string Victim, S
 /// The guild championship's Pvp send (SendOp::Pvp, a u8 mode and no body): 1 registers the guild (UIGuildDialog OnRegistPVP,
 /// uiguilddialog.cpp:996-1052), 2 takes the registration back (the unregistPvP box's yes, :599-604), 3 joins the guild's match
 /// (CGuildManager::SendPVPMode3 @0x1413bc050, guildmanager.cpp:1179) and 4 joins as the champion guild (SendPVPMode4
-/// @0x1413bc190, :1204, the checkChampionGuild box's yes).
+/// @0x1413bc190, :1204, the checkChampionGuild box's yes). The individual arena sends 10 (unregister, UIIndividualPvPDialog
+/// SendPVPMode10 @0x1412cb770) and 0x0b (join the match, CPVPManager::SendCancelRequest @0x141280d40) the same way; its register
+/// carries the arena (<see cref="PvpArenaRegisterRequest"/>).
 /// </summary>
 public sealed record PvpRequest(byte Mode) : IOutPacket {
     public Outbound Op => Outbound.Pvp;
     public void Write(ByteWriter w) => w.WriteByte(Mode);
+}
+
+/// <summary>
+/// The individual arena's register send (UIIndividualPvPDialog FUN_1412cb4e0 @0x1412cb4e0, uiindividualpvpdialog.cpp:308-337):
+/// SendOp::Pvp, u8 9 and the i32 arena type picked in the dialog. Mode 10 (take the registration back, SendPVPMode10 @0x1412cb770)
+/// and 0x0b (join the matched arena, CPVPManager::SendCancelRequest @0x141280d40) carry no body (<see cref="PvpRequest"/>).
+/// </summary>
+public sealed record PvpArenaRegisterRequest(int Arena) : IOutPacket {
+    public const byte Mode = 9;
+    public Outbound Op => Outbound.Pvp;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteInt(Arena); }
 }

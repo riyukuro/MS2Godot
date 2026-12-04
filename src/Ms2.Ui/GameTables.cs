@@ -108,6 +108,15 @@ public sealed class GameTables
         ItemBoxMultiOpenMaxCount = (int)k.Float("ItemBoxMultiOpenMaxCount", ItemBoxMultiOpenMaxCount);
         ItemBoxMultiOpenLimitCount = (int)k.Float("ItemBoxMultiOpenLimitCount", ItemBoxMultiOpenLimitCount);
         WeddingCoolingOffDay = (int)k.Float("WeddingCoolingOffDay", WeddingCoolingOffDay);
+        PvpFfaRewardItem = k.Int("PvpFFARewardItem", PvpFfaRewardItem);
+        PvpFfaAdditionRewardRate = k.Int("PvpFFAAdditionRewardRate", PvpFfaAdditionRewardRate);
+        PvpOnePunchRewardItem = k.Int("PvpOnePunchRewardItem", PvpOnePunchRewardItem);
+        for (int i = 0; i < PvpFfaRewardCounts.Length; i++)
+        {
+            string n = (i + 1).ToString(CultureInfo.InvariantCulture);
+            PvpFfaRewardCounts[i] = k.Int("PvpFFAReward" + n + "Count", PvpFfaRewardCounts[i]);
+            PvpOnePunchRewardCounts[i] = k.Int("PvpOnePunchReward" + n + "Count", PvpOnePunchRewardCounts[i]);
+        }
         IngredientFeeReduceLimit = k.Float("IngredientFeeReduceLimit", IngredientFeeReduceLimit);
         CharacterAbilityDefaultPoint = (uint)k.Float("CharacterAbilityDefaultPoint", CharacterAbilityDefaultPoint);
         CharacterAbilityResetCoolTimeMinute = (uint)k.Float("CharacterAbilityResetCoolTimeMinute", CharacterAbilityResetCoolTimeMinute);
@@ -601,6 +610,20 @@ public sealed class GameTables
     WeddingTable wedding;
     /// <summary>WeddingTable's grades, rewards and skills, read on first use.</summary>
     public WeddingTable Wedding => wedding ??= WeddingTable.Load(packs);
+    /// <summary>ClientConstants PvpFFARewardItem, PvpFFAAdditionRewardRate and PvpOnePunchRewardItem (Define default 0,
+    /// unit_1402ab440_constantsblocks.cpp:954-955, :1242): the field PvP reward item of the free for all (mode 2) and one punch
+    /// (mode 5) modes (CPvPInfo::GetRewardItemId, pvpinfo.cpp:139) and the extra count per kill of the free for all.</summary>
+    public int PvpFfaRewardItem, PvpFfaAdditionRewardRate, PvpOnePunchRewardItem;
+    /// <summary>ClientConstants PvpFFAReward{1..10}Count and PvpOnePunchReward{1..10}Count (default 0, constantsblocks.cpp:956-959,
+    /// :1243-1246): the reward count of ranks 1 to 10 (the result dialog's rewardCount).</summary>
+    public readonly int[] PvpFfaRewardCounts = new int[10], PvpOnePunchRewardCounts = new int[10];
+    IndividualArenaTable individualArenas;
+    /// <summary>CIndividualArenaDataTable (table/IndividualArena.xml), read on first use.</summary>
+    public IndividualArenaTable IndividualArenas => individualArenas ??= packs == null ? new IndividualArenaTable((XDocument)null) : new IndividualArenaTable(packs);
+    IReadOnlyDictionary<int, string> individualArenaTexts;
+    /// <summary>StringManager category 4 (StringIndividualArena.xml): the arena names and details by string id, read on first use.</summary>
+    public IReadOnlyDictionary<int, string> IndividualArenaTexts => individualArenaTexts ??= packs == null || strings == null
+        ? new Dictionary<int, string>() : IndividualArenaTable.Texts(strings.Table(IndividualArenaTable.StringFile, "name"));
     /// <summary>ClientConstants IngredientFeeReduceLimit (+0x90fc, default 0.5, constantsblocks.cpp:1146): the cap of a remake
     /// ingredient discount (GetDiscountedIngredientCount @0x140616d40).</summary>
     public float IngredientFeeReduceLimit = 0.5f;
