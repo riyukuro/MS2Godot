@@ -135,6 +135,9 @@ public interface ICashCallHost
     void SystemNotice(string text);
     /// <summary>GetStringCommon(id).</summary>
     string Common(int id);
+    /// <summary>ClientConstants CashCallMedicLeaveDelay (a float in seconds, 0 by default, constantsblocks.cpp:1509) as FUN_14028d260
+    /// makes it milliseconds: (int)(f * 1000.0f).</summary>
+    int MedicLeaveDelayMs();
     /// <summary>vfunc_4 for the own pc (statecashcalldata.cpp:173-178): a held item goes with PC::SendRequestCube
     /// (<see cref="HeldItemState.CashCall"/>).</summary>
     void ReleaseHeldItem();
@@ -162,13 +165,14 @@ public interface ICashCallHost
 /// cash air taxi's), or with no effect goes to 0x6d at once (+100 ms); 0x6c -> OnArrived (:341) hides the pc for the air taxis and
 /// waits 1 s; 0x6d -> OnLeave (:358) sends the request (SendRequest :378) and waits 3 s; after that the state returns to idle
 /// (vfunc_7(1), :186). vfunc_5 (leave, :195-215) shows the item's "not used" notice 0xa0 when the request was not sent.
-/// STILL-OPEN: the hit reaction (vfunc_6 :291), and the medic's leave delay and
-/// notice (kind 5) and the bank (kind 6), which this port does not start.
+/// The three call items start it with kind 4 (black market), 5 (medic) or 6 (bank), the item's uid and field 0 (CCashCallManager
+/// @0x140b03980, @0x140b03590, @0x140b03d70); the item's use is its SendRequest.
+/// STILL-OPEN: the hit reaction (vfunc_6 :291).
 /// </summary>
 public sealed class CashCallState
 {
     public const int Cast = 0x6b, Arrive = 0x6c, Leave = 0x6d, Away = 0x6e;
-    public const int CastTextId = 0x64c, BankCastTextId = 0x65a, NotUsedNoticeId = 0xa0;
+    public const int CastTextId = 0x64c, BankCastTextId = 0x65a, NotUsedNoticeId = 0xa0, MedicLeaveNoticeId = 0x98;
     /// <summary>CommonResource EFFECT_AIRTAXI_CASH (+0x3a0): its wait is 1 s, any other effect's 0xc80 ms (OnCastEnd :329-331).</summary>
     public const string CashEffectKey = "EFFECT_AIRTAXI_CASH";
 
@@ -301,11 +305,19 @@ public sealed class CashCallState
         Next(Leave, wait);
     }
 
-    /// <summary>OnLeave (@0x141023560): the request, then 3 s for kinds 1-4 (100 ms otherwise; the medic's delay is STILL-OPEN).</summary>
+    /// <summary>OnLeave (@0x141023560, :341-357): the request, then 3 s for kinds 1-4, the medic's CashCallMedicLeaveDelay with the
+    /// notice 0x98 for kind 5, 100 ms otherwise.</summary>
     void OnLeave()
     {
         SendRequest();
-        Next(Away, Kind is 1 or 2 or 3 or 4 ? 3000 : 100);
+        int wait = 100;
+        if (Kind is 1 or 2 or 3 or 4) wait = 3000;
+        else if (Kind == 5)
+        {
+            wait = host.MedicLeaveDelayMs();
+            host.SystemNotice(host.Common(MedicLeaveNoticeId) ?? "");
+        }
+        Next(Away, wait);
     }
 
     /// <summary>SendRequest (@0x141023650): no item: RequestTaxi mode 3 (kinds 1 and 2) or 4 (kind 3) with the field; an item: its use

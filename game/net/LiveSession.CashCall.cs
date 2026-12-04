@@ -48,22 +48,25 @@ public partial class LiveSession
     public Func<bool> BlackMarketDialogOpen;
 
     /// <summary>
-    /// The cash call items' checks (CallMedic, CallBlackMarket, OpenBank: <see cref="CashCallItems"/>) with the own pc's and the field's
-    /// facts; a refusal shows its common string. Returns true when a check refused.
+    /// The cash call items (CallMedic @0x140d24da0, CallBlackMarket @0x140d24d30, OpenBank @0x140d24cc0) run CCashCallManager's list
+    /// (<see cref="CashCallItems"/>, cashcallmanager.cpp:155-292) with the own pc's and the field's facts: a refusal shows its common
+    /// string; a rider rides off with RideOffActionCashCall(kind, item, field 0), whose answer starts the state; anyone else enters
+    /// StateCashCall (0x2a) with StateCashCallData(kind, item, 0). The item function returns 1 either way. Returns false when there is
+    /// no own player to ask for (the caller then uses the item as any other).
     /// FUN_141527160(0x2a) is <see cref="OwnPcState.CanEnterCall"/> on the own state (idle, emotion, ride or couple emotion only).
-    /// STILL-OPEN: a passed check does nothing here (StateCashCall kinds 4 to 6 and their ride off are not ported), so the item is
-    /// raised as unported by the caller.
+    /// STILL-OPEN: SetRotationAndTargetYaw(vfunc_20) before the state (the own rotation set as its own target, which only matters to a
+    /// turn in progress).
     /// </summary>
-    public bool CashCallItemRefused(string function)
+    public bool CashCallItemUse(string function, long uid)
     {
+        if (!CashCallItems.IsCallItem(function) || !TaxiPlayerReady) return false;
         var field = CurrentFieldData();
-        bool has = TaxiPlayerReady;
         int state = OwnCurStateId(OwnSkillStateRunsOf?.Invoke() ?? false);
         var f = new CashCallItemFacts
         {
-            HasPlayer = has,
+            HasPlayer = true,
             Dead = Me.Dead,
-            Riding = has && player.Mount != null,
+            Riding = player.Mount != null,
             StateId = state,
             PenaltyCount = Me.RevivalConfirmCount,
             MedicAllowed = field == null || !field.CashCallMedicProhibit,
@@ -71,9 +74,15 @@ public partial class LiveSession
             DialogOpen = function == "CallBlackMarket" ? BlackMarketDialogOpen?.Invoke() ?? false : StoreDialogOpen?.Invoke() ?? false,
             CanEnterCashCall = OwnPcState.CanEnterCall(CashCall.StateId, state, OwnCurSubStateNow),   // MyPC::FUN_141527160(0x2a), mypc.cpp:1873-1882
         };
-        if (!CashCallItems.Check(function, f, out var outcome, out int notice) || outcome != CashCallItems.Outcome.Refused) return false;
-        if (LiveCheck) GD.Print($"live: cash call item {function} refused, notice 0x{notice:x}");
-        if (notice != 0) CommonBoxSink?.Invoke(notice);
+        if (!CashCallItems.Check(function, f, out var outcome, out int notice)) return false;
+        int kind = function switch { "CallBlackMarket" => CashCallItems.KindMarket, "CallMedic" => CashCallItems.KindMedic, _ => CashCallItems.KindBank };
+        if (LiveCheck) GD.Print($"live: cash call item {function}: {outcome} kind {kind} item {uid} notice 0x{notice:x}");
+        switch (outcome)
+        {
+            case CashCallItems.Outcome.Call: BeginCashCall(kind, uid, 0); break;
+            case CashCallItems.Outcome.RideOff: RequestCashCallRideOff(0, kind, uid); break;
+            default: if (notice != 0) CommonBoxSink?.Invoke(notice); break;
+        }
         return true;
     }
 
@@ -116,15 +125,21 @@ public partial class LiveSession
                 BeginCashCall(kind, uid, field);
                 return true;
             case CashCall.Outcome.RideOff:
-                // SendRequestRideMode1(RideOffActionCashCall(0) with m_n28 = field, m_n2c = kind, m_n30 = item); the answer starts the state
-                var ride = player?.Mount?.Data;
-                if (RideOff.Request(true, ride != null, ride?.Type ?? 0, ride?.EnableRideOffUI ?? false, 0, false,
-                        new RideOffCashCallRequest(field, (byte)kind, uid), Send) == RideOff.Outcome.CantRide)
-                    SystemNoticeSink?.Invoke(MessageBoxData.Common(RideOff.CantRideNoticeId));
+                RequestCashCallRideOff(field, kind, uid);
                 return true;
             default:
                 return false;
         }
+    }
+
+    /// <summary>SendRequestRideMode1(RideOffActionCashCall(0) with m_n28 = field, m_n2c = kind, m_n30 = item); the answer starts the
+    /// state.</summary>
+    void RequestCashCallRideOff(int field, int kind, long uid)
+    {
+        var ride = player?.Mount?.Data;
+        if (RideOff.Request(true, ride != null, ride?.Type ?? 0, ride?.EnableRideOffUI ?? false, 0, false,
+                new RideOffCashCallRequest(field, (byte)kind, uid), Send) == RideOff.Outcome.CantRide)
+            SystemNoticeSink?.Invoke(MessageBoxData.Common(RideOff.CantRideNoticeId));
     }
 
     /// <summary>vfunc_59(0x2a, new StateCashCallData(kind, item, field)) for the own pc.</summary>
@@ -198,6 +213,9 @@ public partial class LiveSession
         }
 
         public void SystemNotice(string text) => s.SystemNoticeSink?.Invoke(text);
+
+        /// <summary>CashCallMedicLeaveDelay (seconds, default 0) as FUN_14028d260 makes milliseconds.</summary>
+        public int MedicLeaveDelayMs() => (int)((LiveSession.Constants()?.Float("CashCallMedicLeaveDelay", 0f) ?? 0f) * 1000.0f);
         public string Common(int id) => MessageBoxData.Common(id);
 
         public string CommonResource(string key)

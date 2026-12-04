@@ -1192,7 +1192,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         if (item.Data.FunctionName == "BlueprintImport" && BlueprintOpenAnswer != null && BlueprintUgcUid(item) is long and not 0)
             return BlueprintImport(item);                                                                             // @0x140d1f6d0
         if (item.Data.FunctionName == "CallAirTaxi" && CallAirTaxi != null) { CallAirTaxi(); return true; }          // @0x140d24e10
-        if (CashCallItems.IsCallItem(item.Data.FunctionName) && CashCallRefused != null && CashCallRefused(item.Data.FunctionName)) return true;   // @0x140d24cc0, @0x140d24d30, @0x140d24da0: 1 whatever the checks said
+        if (CashCallItems.IsCallItem(item.Data.FunctionName) && CashCallUse != null && CashCallUse(item.Data.FunctionName, item.Uid)) return true;   // @0x140d24cc0, @0x140d24d30, @0x140d24da0: 1 whatever the checks said
         if (item.Data.FunctionName == "RecallParty") return true;                                                     // @0x140d1df70: 1, nothing
         if (item.Data.FunctionName == "RecallGuild" && RecallGuild != null) return RecallGuild(item);                 // @0x140d226b0
         if (item.Data.FunctionName == "ChatEmoticonAdd") return ChatEmoticonAdd(item);                               // @0x140d1fba0
@@ -1240,10 +1240,12 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// closed (IsDialogClosed, OpenDialog); 1. Nothing is sent: the world map's air taxi asks the server. Null: raised as unported.</summary>
     public Action CallAirTaxi;
 
-    /// <summary>CallMedic, CallBlackMarket and OpenBank (@0x140d24da0, @0x140d24d30, @0x140d24cc0): the cash call manager's checks
-    /// (<see cref="CashCallItems"/>), given the item function; true when one refused (its notice shown) and the use is over. False
-    /// goes on to the raise: the call itself (StateCashCall kinds 4 to 6) is not ported. Null: raised as unported.</summary>
-    public Func<string, bool> CashCallRefused;
+    /// <summary>CallMedic, CallBlackMarket and OpenBank (@0x140d24da0, @0x140d24d30, @0x140d24cc0), given the item function and the
+    /// item's uid: the cash call manager's checks (<see cref="CashCallItems"/>) with the call they start (StateCashCall kind 4, 5 or
+    /// 6 with the item, a rider rides off first) or the notice they show. The item function returns 1 either way, so the use is
+    /// over and nothing is sent here: the state's SendRequest sends the item's use at its end. False (no live session) and null: the
+    /// use goes on as for any item.</summary>
+    public Func<string, long, bool> CashCallUse;
 
     /// <summary>RecallGuild (@0x140d226b0, unit_140d1ae30_itemfunctiondispatch.cpp:1346): the guild recall's checks, then
     /// StateRecall with the scroll (<see cref="RecallChecks.Guild"/>); its result is UseItem's. Null: raised as unported.

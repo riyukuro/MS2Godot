@@ -123,6 +123,8 @@ public class CashCallTests
         public void SetShown(bool shown) { Shown = shown; Log.Add(shown ? "show" : "hide"); }
         public void SpawnEffect(string path) => Log.Add("effect " + path);
         public void EnterIdle() => Log.Add("rest");
+        public int MedicDelayMs;
+        public int MedicLeaveDelayMs() => MedicDelayMs;
         /// <summary>The held item's release: how often, and how many log lines were there before it.</summary>
         public int Releases, ReleasedAfter = -1;
         public void ReleaseHeldItem() { Releases++; ReleasedAfter = Log.Count; }
@@ -192,6 +194,66 @@ public class CashCallTests
         Assert.That(s.Phase, Is.EqualTo(CashCallState.Leave), "no effect: 0x6d after 100 ms");
         Run(s, 100);
         Assert.That(h.Sent, Is.EqualTo(new IOutPacket[] { new RequestTaxiCash(3, 7) }));
+    }
+
+    [Test]
+    public void TheMedicCallCastsWaitsItsLeaveDelayAndShowsTheCureNotice()
+    {
+        // kind 5: EmergencyHelicopter_A, TaxiCallDuration bar, EFFECT_CASH_CALL_MEDIC 0xc80, OnArrived 100 ms (the pc stays shown),
+        // OnLeave: the item's use with the price 0, the notice 0x98 and CashCallMedicLeaveDelay (statecashcalldata.cpp:341-357)
+        var h = new Host { MedicDelayMs = 1500 };
+        h.Bag[77] = "Medic";
+        h.Resource["EFFECT_CASH_CALL_MEDIC"] = "ETC/Eff_Medic.xml";
+        var s = new CashCallState(h);
+        s.Begin(CashCallItems.KindMedic, 77, 0, 3000);
+        Assert.That(h.Log, Is.EqualTo(new[] { "anim EmergencyHelicopter_A", "cast [64c{0}] 3000" }));
+        Run(s, 3100);
+        Assert.That(s.Phase, Is.EqualTo(CashCallState.Arrive));
+        Assert.That(h.Log, Does.Contain("effect ETC/Eff_Medic.xml"));
+        Run(s, 0xc80 + 50);
+        Assert.That((s.Phase, h.Shown), Is.EqualTo((CashCallState.Leave, true)), "the medic helicopter does not hide the pc");
+        Assert.That(h.Log.Any(l => l.StartsWith("use")), Is.False);
+        Run(s, 100);
+        Assert.That(s.Phase, Is.EqualTo(CashCallState.Away));
+        Assert.That(h.Log.Skip(h.Log.IndexOf("use 77 0")), Is.EqualTo(new[] { "use 77 0", "notice [98{0}]" }));
+        Run(s, 1400);
+        Assert.That(s.Finished, Is.False);
+        Run(s, 100);
+        Assert.That(s.Finished, Is.True, "CashCallMedicLeaveDelay (1.5 s) after the request");
+        Assert.That(h.Log.Count(l => l.StartsWith("notice")), Is.EqualTo(1), "sent: no 'not used' notice on leave");
+    }
+
+    [Test]
+    public void TheBlackMarketCallWaitsThreeSecondsAfterTheRequestAndTheBankHasNoVehicle()
+    {
+        var h = new Host();
+        h.Bag[78] = "Pass";
+        h.Resource["EFFECT_CASH_CALL_BLACK_MARKET"] = "ETC/Eff_Market.xml";
+        var s = new CashCallState(h);
+        s.Begin(CashCallItems.KindMarket, 78, 0, 3000);
+        Assert.That(h.Log[0], Is.EqualTo("anim BlackMarketHelicopter_A"));
+        Run(s, 3100 + 0xc80 + 50);
+        Assert.That(s.Phase, Is.EqualTo(CashCallState.Leave));
+        Run(s, 100);
+        Assert.That((s.Phase, h.Log.Contains("use 78 0")), Is.EqualTo((CashCallState.Away, true)));
+        Run(s, 2900);
+        Assert.That(s.Finished, Is.False);
+        Run(s, 150);
+        Assert.That(s.Finished, Is.True);
+        Assert.That(h.Log.Count(l => l.StartsWith("notice")), Is.Zero, "the market call shows no notice");
+        // kind 6: its own cast text 0x65a, Object_React_A, BankCallDuration, no vehicle: 0x6d 100 ms after the cast, 100 ms after the request
+        h = new Host();
+        h.Bag[79] = "Bank";
+        s = new CashCallState(h);
+        s.Begin(CashCallItems.KindBank, 79, 0, 1000);
+        Assert.That(h.Log, Is.EqualTo(new[] { "anim Object_React_A", "cast [65a{0}] 1000" }));
+        Run(s, 1150);
+        Assert.That(s.Phase, Is.EqualTo(CashCallState.Leave), "no station effect for kind 6");
+        Assert.That(h.Log.Any(l => l.StartsWith("effect")), Is.False);
+        Run(s, 100);
+        Assert.That((s.Phase, h.Log.Contains("use 79 0")), Is.EqualTo((CashCallState.Away, true)));
+        Run(s, 100);
+        Assert.That(s.Finished, Is.True, "100 ms after the request");
     }
 
     [Test]

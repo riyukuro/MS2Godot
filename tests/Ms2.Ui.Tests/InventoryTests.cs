@@ -1668,7 +1668,8 @@ public partial class InventoryTests
     public void TheCashCallItemsStopAtTheirRefusalBeforeTheUnportedRaise()
     {
         // CallMedic @0x140d24da0, CallBlackMarket @0x140d24d30, OpenBank @0x140d24cc0: the checks run, a refusal shows its
-        // string, and the item function returns 1 either way. A refusal is not raised and not sent; a pass raises (the call is not ported).
+        // string or starts the call, and the item function returns 1 either way. Neither is raised or sent by the use itself (the call's
+        // state sends the use at its end).
         Packs();
         var model = NewModel();
         model.HasLocalPlayer = true;
@@ -1682,20 +1683,19 @@ public partial class InventoryTests
             c.Wearer = () => new PcInfo { Level = 50, JobGroup = 10, Equips = Array.Empty<EquipItem>() };
             var sent = new List<(long, string)>(); c.View.RequestUse = (u, a) => sent.Add((u, a));
             var raised = new List<string>(); c.Button += raised.Add;
-            var asked = new List<string>(); bool refuse = true;
-            c.CashCallRefused = fn => { asked.Add(fn); return refuse; };
+            var asked = new List<string>(); var uids = new List<long>();
+            c.CashCallUse = (fn, uid) => { asked.Add(fn); uids.Add(uid); return true; };
             foreach (var fn in new[] { "CallMedic", "CallBlackMarket", "OpenBank" })
             {
                 d.FunctionName = fn;
-                refuse = true;
                 Assert.That(c.UseItem(c.FindItem(30), true), Is.True, fn + ": the item function returns 1");
-                Assert.That((sent.Count, raised.Count), Is.EqualTo((0, 0)), fn + ": a refusal is not raised or sent");
-                refuse = false;
-                Assert.That(c.UseItem(c.FindItem(30), true), Is.True, fn);
-                Assert.That(raised.Count, Is.EqualTo(1), fn + ": a passed check goes on to the raise");
-                raised.Clear();
+                Assert.That((sent.Count, raised.Count), Is.EqualTo((0, 0)), fn + ": the use is not raised or sent");
             }
-            Assert.That(asked, Is.EqualTo(new[] { "CallMedic", "CallMedic", "CallBlackMarket", "CallBlackMarket", "OpenBank", "OpenBank" }));
+            Assert.That(asked, Is.EqualTo(new[] { "CallMedic", "CallBlackMarket", "OpenBank" }));
+            Assert.That(uids, Is.EqualTo(new long[] { 30, 30, 30 }), "the item's uid goes to the call (m_n30)");
+            c.CashCallUse = null; d.FunctionName = "OpenBank";
+            c.UseItem(c.FindItem(30), true);
+            Assert.That(sent.Count + raised.Count, Is.GreaterThan(0), "without the call wired the use goes on as for any item");
             d.FunctionName = "RecallWedding"; asked.Clear();
             c.UseItem(c.FindItem(30), true);
             Assert.That(asked, Is.Empty, "other items never ask the call check");
