@@ -68,6 +68,14 @@ public sealed class NineCtx
     public NineCtx At(Vector2 offset) => new() { Grid = Grid, Bounds = Bounds, Sx = Sx, Sy = Sy, Offset = offset };
     public NineCtx With(Transform2D chain) => new() { Grid = Grid, Bounds = Bounds, Sx = Sx, Sy = Sy, Chain = chain };
 
+    /// <summary><paramref name="kept"/> when it is already this context with <paramref name="chain"/>, else a new one
+    /// (<see cref="With"/>): a sync that walks the same grid again makes nothing.</summary>
+    public NineCtx With(Transform2D chain, NineCtx kept) => kept != null && kept.Is(Grid, Bounds, Sx, Sy, chain) ? kept : With(chain);
+
+    /// <summary>Whether this is the chained context of these values (<see cref="Offset"/> unset).</summary>
+    public bool Is(Rect2 grid, Rect2 bounds, float sx, float sy, Transform2D chain) =>
+        Grid == grid && Bounds == bounds && Sx == sx && Sy == sy && Offset == default && Chain == chain;
+
     /// <summary>A point of the shape in the grid sprite's own space.</summary>
     public Vector2 ToGrid(Vector2 q) => Chain is { } c ? c * q : q + Offset;
 

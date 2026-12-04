@@ -63,6 +63,9 @@ public partial class As3View : Node2D
         public Node2D Holder;            // transform, visibility, colour
         public Node2D Content;           // what the object itself draws (shape, text, bitmap, graphics)
         public object ContentKey;
+        // the scale-9 contexts last given to the children and to the content (a grid shape's key holds its own): kept
+        // while their values stay, so a sync under a grid makes no new ones
+        public NineCtx ChildNine, ShapeNine;
         public MaskShape Mask;           // set when this object masks following siblings or is masked by script
         public int Seen;                 // the last sync that walked it (MS2_PERF_SYNCCHECK)
         public bool ClipMask;            // a timeline mask (not drawn)
@@ -521,14 +524,22 @@ public partial class As3View : Node2D
         // the shape's matrices up to the nearest grid sprite (NF_PartOfScale9 passes down to every child,
         // TreeShape::NodeData::updateCache sfr_render_03f.cpp:183; TreeCacheShapeLayer::calcMeshKey :534 stops at the
         // first node with a grid). Text is not a shape (TreeCacheText, sfr_render_04l.cpp:115) and is drawn plainly.
-        NineCtx childNine = nine?.With(Xf(m.Then(FromXf(nine.Chain.Value))));
-        if (o.Symbol?["scale9"] is JsonObject g9 && o is AsContainer)
+        NineCtx childNine = null;
+        if (o is AsContainer or AsSimpleButton)
         {
-            // a grid at scale 1 maps nothing, but it still ends the outer grid's reach
-            double sx = Math.Sqrt(m.A * m.A + m.B * m.B), sy = Math.Sqrt(m.C * m.C + m.D * m.D);
-            childNine = Math.Abs(sx - 1) > 1e-3 || Math.Abs(sy - 1) > 1e-3
-                ? new NineCtx { Grid = UiBuilder.Rc(g9), Bounds = UiBuilder.Rc(o.Symbol["bounds"]), Sx = (float)sx, Sy = (float)sy, Chain = Transform2D.Identity }
-                : null;
+            if (o.Symbol?["scale9"] is JsonObject g9 && o is AsContainer)
+            {
+                // a grid at scale 1 maps nothing, but it still ends the outer grid's reach
+                double sx = Math.Sqrt(m.A * m.A + m.B * m.B), sy = Math.Sqrt(m.C * m.C + m.D * m.D);
+                if (Math.Abs(sx - 1) > 1e-3 || Math.Abs(sy - 1) > 1e-3)
+                {
+                    Rect2 grid = UiBuilder.Rc(g9), bounds = UiBuilder.Rc(o.Symbol["bounds"]);
+                    childNine = e.ChildNine is { } k && k.Is(grid, bounds, (float)sx, (float)sy, Transform2D.Identity) ? k
+                        : new NineCtx { Grid = grid, Bounds = bounds, Sx = (float)sx, Sy = (float)sy, Chain = Transform2D.Identity };
+                }
+            }
+            else childNine = nine?.With(Xf(m.Then(FromXf(nine.Chain.Value))), e.ChildNine);
+            e.ChildNine = childNine;
         }
         if (self)
         {
@@ -667,7 +678,7 @@ public partial class As3View : Node2D
         var o = e.Obj;
         // the key and the node are picked by the same cases (ContentKey, MakeContent); the node is made only when the key
         // changed, so a frame with nothing new allocates nothing here
-        object key = ContentKey(o, nine, out var sn);
+        object key = ContentKey(o, nine, e, out var sn);
         if (!Equals(key, e.ContentKey))
         {
             Checked(true, "content", e);
@@ -686,15 +697,19 @@ public partial class As3View : Node2D
     /// What a display object's own content is drawn from: its node is rebuilt when this changes. A shape under a scale-9
     /// grid also keys on the grid it is drawn through (<paramref name="sn"/>); outside a grid its symbol alone is the key.
     /// </summary>
-    static object ContentKey(AsDisplayObject o, NineCtx nine, out NineCtx sn)
+    static object ContentKey(AsDisplayObject o, NineCtx nine, Entry e, out NineCtx sn)
     {
         sn = null;
         switch (o)
         {
             case AsShape sh when sh.GraphicsOrNull is { Ops.Count: > 0 } g: return g;
             case AsShape or AsMorphShape when o.Symbol != null && o.Scope != null:
-                sn = nine?.With(Xf(o.Matrix.Then(FromXf(nine.Chain.Value))));
-                return sn == null ? o.Symbol : (o.Symbol, sn.Grid, sn.Bounds, sn.Sx, sn.Sy, sn.Chain);
+                if (nine == null) { e.ShapeNine = null; return o.Symbol; }
+                // the kept context is the one in the key: the same values give the same key without making either again
+                sn = nine.With(Xf(o.Matrix.Then(FromXf(nine.Chain.Value))), e.ShapeNine);
+                if (sn == e.ShapeNine && e.ContentKey is ShapeNineKey k && k.Symbol == o.Symbol) return k;
+                e.ShapeNine = sn;
+                return new ShapeNineKey(o.Symbol, sn.Grid, sn.Bounds, sn.Sx, sn.Sy, sn.Chain);
             case AsTextField tf: return tf;
             case AsStaticText when (o.Symbol?["text"]) != null && o.Scope != null: return o.Symbol;
             case AsBitmap bm when bm.bitmapData?.Source is string url: return (url, bm.bitmapData.width, bm.bitmapData.height);
@@ -703,6 +718,9 @@ public partial class As3View : Node2D
             default: return null;
         }
     }
+
+    /// <summary>The content key of a shape drawn through a scale-9 grid: its symbol and the grid context's values.</summary>
+    sealed record ShapeNineKey(JsonObject Symbol, Rect2 Grid, Rect2 Bounds, float Sx, float Sy, Transform2D? Chain);
 
     /// <summary>The node for a display object's content, by the cases of <see cref="ContentKey"/>.</summary>
     Node2D MakeContent(AsDisplayObject o, NineCtx sn)
