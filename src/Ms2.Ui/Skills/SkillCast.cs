@@ -43,7 +43,8 @@ public sealed class CastRecord
     public long CastId;
     public byte Motion;
     public Vector3 Position, Direction, Rotation;
-    /// <summary>+0x74: set only by the auto target (PCBase::vfunc_101); 0 otherwise.</summary>
+    /// <summary>+0x74: the auto target's distance (PCBase::vfunc_101), or the packet's speed of a server cast's record
+    /// (<see cref="SkillCast.FromServer"/>); 0 otherwise.</summary>
     public float TargetDistance;
     /// <summary>m_bAE (request b3a), m_bAD (request b38).</summary>
     public bool Flag, HasSequence;
@@ -437,6 +438,27 @@ public static class SkillCast
         ushort level = running.Level.Level;
         ChangeSkill(w, ref id, ref level);
         return id == next.Skill.Id && level == next.Level.Level;
+    }
+
+    /// <summary>
+    /// The record CSceneStateGame::OnSkillUse @0x141717b40 (scenestategame.cpp:3322-3339) and OnSkillSync @0x141718150
+    /// (:3384-3391) make of a server cast for FUN_141673b40: a request of the packet's skill and level (the ctor's server tick
+    /// <paramref name="tick"/>, m_b38 set, no key, no item, b3a clear) with the packet's cast id, motion, position, direction
+    /// and rotation z, through CSkillRecord::Init (skillrecord.cpp:175-195: null when the skill or its level is missing, which
+    /// returns before the record is offered); then the packet's speed in +0x74 (<see cref="CastRecord.TargetDistance"/>, the
+    /// field the auto target's distance also takes).
+    /// </summary>
+    public static CastRecord FromServer(SkillData skill, short level, long castUid, byte motion, Vector3 position, Vector3 direction,
+        float rotZ, float speed, int tick)
+    {
+        var lv = skill?.GetLevelData(level);
+        if (lv == null) return null;
+        return new CastRecord
+        {
+            Skill = skill, Level = lv, Tick = tick, SendTick = tick, CastId = castUid, Motion = motion,
+            Position = position, Direction = direction, Rotation = new Vector3(0, 0, rotZ), HasSequence = true,
+            TargetDistance = speed,
+        };
     }
 
     /// <summary>

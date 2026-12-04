@@ -1218,7 +1218,7 @@ public partial class HudScene
         ownIdleMs = (uint)Time.GetTicksMsec();
         if (ownCast == null)
         {
-            // a skill state the server's sync started (OwnSkillSync, no record here) left for another state: vfunc_5
+            // a skill state whose sequence did not play (StartServerOwnCast) left for another state: vfunc_5
             // (stateskill.cpp:564-565) clears the charge tick it kept, so a later cast from that state starts at 0
             if (ownLoop.ChargeTick != 0 && player?.SkillSequence == null) ownLoop.LeaveSkillState();
             return;
@@ -1913,38 +1913,68 @@ public partial class HudScene
 
     /// <summary>
     /// OnSkillSync @0x141718150 (scenestategame.cpp:3378) for the own player: another cast than the own running one (no record,
-    /// another uid or motion, or the sequence no longer playing) starts the packet's: its motion sequence at the packet's speed
-    /// and its motion effect, unless the owner is dead or the PC keeps the cast id and motion already (<see cref="OfferOwnRecord"/>;
-    /// a cast it does not keep empties the kept list and stays in it alone).
-    /// STILL-OPEN: that cast has no CSkillRecord here (CSkillRecord::Init of the request), so its attacks do not fire; the running
-    /// cast's update (m_kRot, vfunc_22(move), StateSkill::FUN_1417ec630's charge flags) is not ported.
+    /// another uid or motion, or the sequence no longer playing) makes the packet's record (<see cref="SkillCast.FromServer"/>)
+    /// and starts it (<see cref="StartServerOwnCast"/>).
+    /// STILL-OPEN: the running cast's update (m_kRot, vfunc_22(move), StateSkill::FUN_1417ec630's charge flags) is not ported.
     /// </summary>
     void OwnSkillSync(Ms2.Net.Packets.SkillSync s)
     {
         if (player == null) return;
         bool running = ownCast != null && (object)player.SkillSequence == ownSequence;
         if (running && ownCast.CastId == s.CastUid && ownCast.Motion == s.Motion) return;
-        // FUN_141673b40 -> PlayCastStartEffect (stateskill.cpp:1820-1828): a dead owner returns at once; a level with a sequence
-        // whose cast id and motion the PC keeps enters no state
-        if (OfferOwnRecord(s.SkillId, s.Level, s.CastUid, s.Motion) == false) return;
-        CancelOwnMagics();
-        EndOwnTagEffects();   // the running state's exit (vfunc_5 :515-524)
-        StopOwnPause();       // :512
-        ownCast = null;
+        var r = SkillCast.FromServer(hudModel?.Tables.Skills.GetSkillData((uint)s.SkillId), s.Level, s.CastUid, s.Motion, s.Position,
+            s.Direction, s.Rotation.Z, s.Speed, Net.LiveSession.CastTick());
+        if (r != null) StartServerOwnCast(r, running, true);
+    }
+
+    /// <summary>
+    /// OnSkillUse @0x141717b40 (scenestategame.cpp:3297) for the own player, whose casts the server sends back: the packet's
+    /// record (<see cref="SkillCast.FromServer"/>) through FUN_141673b40 (:3341, <see cref="StartServerOwnCast"/>); the own
+    /// cast's own echo is kept already and changes nothing.
+    /// </summary>
+    void OwnSkillUse(Ms2.Net.Packets.SkillUse u)
+    {
+        if (player == null) return;
+        bool running = ownCast != null && (object)player.SkillSequence == ownSequence;
+        var r = SkillCast.FromServer(hudModel?.Tables.Skills.GetSkillData((uint)u.SkillId), u.Level, u.CastUid, u.Motion,
+            new System.Numerics.Vector3(u.Position.X, u.Position.Y, u.Position.Z), u.Direction, u.Rotation.Z, u.Speed,
+            Net.LiveSession.CastTick());
+        if (r != null) StartServerOwnCast(r, running, false);
+    }
+
+    /// <summary>
+    /// PCBase::FUN_141673b40 -> StateSkill::PlayCastStartEffect (stateskill.cpp:1820-1838) for a server cast's record: a dead
+    /// owner returns at once; a level with a sequence whose cast id and motion the PC keeps enters no state
+    /// (<see cref="OfferOwnRecord"/>), one it does not keep empties the kept list, stays in it alone and enters the skill state
+    /// with it (vfunc_59(0x10)): the record's motion sequence at the state's speed (GetMotionSpeedScale, :2248), from the
+    /// record's direction and rotation, and its attacks (<see cref="StartOwnAttacks"/>), as the own cast's state. A level
+    /// without a sequence has its motion effect inserted on the PC.
+    /// STILL-OPEN: that insert runs for a sync only; the own cast inserts it at the cast (<see cref="UseOwnRecord"/>), where the
+    /// client inserts it at the server's SkillUse.
+    /// </summary>
+    void StartServerOwnCast(CastRecord r, bool running, bool sync)
+    {
+        bool? offer = OfferOwnRecord(r);
+        if (offer == false) return;
+        if (offer == true)
+        {
+            CancelOwnMagics();
+            EndOwnTagEffects();   // the running state's exit (vfunc_5 :515-524)
+            StopOwnPause();       // :512
+            ownCast = null;
+        }
         castMotions ??= Ms2.Formats.World.SkillTable.For(assets.Packs);
-        var motion = castMotions.Motion(s.SkillId, s.Level, s.Motion);
+        var motion = castMotions.Motion((int)r.Skill.Id, r.Level.Level, r.Motion);
         if (motion == null) return;
         bool played = false;
-        if (!string.IsNullOrEmpty(motion.SequenceName))
+        if (offer == true && !string.IsNullOrEmpty(motion.SequenceName))
         {
-            // the sync's cast has no record here (STILL-OPEN below): the motion starts from the PC's facing
-            float rotZ = player.FacingRotZ, rad = Mathf.DegToRad(rotZ);
-            played = player.PlaySkillSequence(motion.SequenceName, MathF.Max(s.Speed, 0.1f),
-                OwnCastMove(s.SkillId, s.Level, s.Motion, new System.Numerics.Vector3(MathF.Sin(rad), -MathF.Cos(rad), 0)), rotZ,
-                hudModel?.Tables.Skills.GetSkillData((uint)s.SkillId), motion.WeaponSequenceName);
+            played = player.PlaySkillSequence(motion.SequenceName, SkillCast.MotionSpeedScale(r, OwnAttackSpeed()),
+                OwnCastMove((int)r.Skill.Id, r.Level.Level, r.Motion, r.Direction, r.TargetDistance), r.Rotation.Z, r.Skill,
+                motion.WeaponSequenceName);
             // AnimActivated's offset (stateskill.cpp:771): the charge tick of a skill state this one follows, none otherwise
             if (!running) ownLoop.LeaveSkillState();
-            if (played) SeekOwnStart(player);
+            if (played) StartOwnAttacks(player, r);
         }
         // the motion effect on the player as the cast's state keeps it (AnimActivated, stateskill.cpp:750-761), or inserted on
         // it for a motion without a sequence (PlayCastStartEffect :1829-1838)
@@ -1952,23 +1982,11 @@ public partial class HudScene
         if (!string.IsNullOrEmpty(motion.MotionEffect) && Net.LiveSession.Instance is { } live && player.Visual != null)
         {
             if (played) ownTagIds.Motion = live.SpawnKeptEffect(motion.MotionEffect, player.CasterVisual, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
-            else if (string.IsNullOrEmpty(motion.SequenceName))
+            else if (offer == null && sync)
                 live.ReleaseKeptEffect(live.SpawnKeptEffect(motion.MotionEffect, player.Visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc));
         }
-        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"cast: skill {s.SkillId} motion {s.Motion} started by the server");
-    }
-
-    /// <summary>
-    /// OnSkillUse @0x141717b40 (scenestategame.cpp:3297) for the own player, whose casts the server sends back: FUN_141673b40
-    /// (:3341) offers the packet's record (<see cref="OfferOwnRecord"/>); the own cast's own echo is kept already and changes
-    /// nothing.
-    /// STILL-OPEN: a server cast the PC does not keep empties the list and enters the skill state with it (vfunc_59(0x10),
-    /// stateskill.cpp:1827); only the list's part is ported, the state entry is logged.
-    /// </summary>
-    void OwnSkillUse(Ms2.Net.Packets.SkillUse u)
-    {
-        if (OfferOwnRecord(u.SkillId, u.Level, u.CastUid, u.Motion) == true)
-            GD.Print($"cast: skill {u.SkillId} motion {u.Motion} used by the server, not kept before");
+        if (Ms2Godot.Net.LiveSession.LiveCheck && offer == true)
+            GD.Print($"cast: skill {r.Skill.Id} motion {r.Motion} {(sync ? "started" : "used")} by the server{(played ? ", its attacks run" : "")}");
     }
 
     /// <summary>
@@ -1977,14 +1995,12 @@ public partial class HudScene
     /// (<see cref="Ms2.Ui.Skills.KeptCastRecords.Offer"/>): false when the cast id and motion are kept, true when the list now
     /// holds the packet's record alone.
     /// </summary>
-    bool? OfferOwnRecord(int skillId, short level, long castUid, byte motion)
+    bool? OfferOwnRecord(CastRecord r)
     {
         if (Net.LiveSession.Instance is not { } live) return null;
         if (live.Me.Dead) return false;
-        var skill = hudModel?.Tables.Skills.GetSkillData((uint)skillId);
-        var lv = skill?.GetLevelData(level);
-        if (lv == null || !lv.HasSequenceName) return null;
-        return live.OwnKept.Offer(new CastRecord { Skill = skill, Level = lv, CastId = castUid, Motion = motion });
+        if (!r.Level.HasSequenceName) return null;
+        return live.OwnKept.Offer(r);
     }
 
     /// <summary>Each frame: CSkillSystem::Update's cooldown part at the server tick (0 B/frame).</summary>
