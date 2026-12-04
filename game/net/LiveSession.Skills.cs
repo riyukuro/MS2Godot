@@ -170,9 +170,10 @@ public partial class LiveSession
         => remote?.PlayEffect(effect, at, rotation, casterKind);
 
     /// <summary>
-    /// A CommonResource effect on the own PC (CEffectService::InsertEffect with the actor set and kind 1, the own PC):
-    /// <paramref name="key"/> is the commonResource.xml key. Played once at the body's place and facing.
-    /// STILL-OPEN: the effect is not attached to the actor (it stays where it started). StateDead's kept one (m_nEffect) is
+    /// A CommonResource effect on the own PC (CEffectService::InsertEffect with SetActor of the PC and its object kind 1):
+    /// <paramref name="key"/> is the commonResource.xml key; played by <see cref="PlayOwnEffect"/>. StateDead's death
+    /// effect (statedead.cpp:161-166), the revival penalty and fall damage effects (CSceneStateGame), the ride on and off
+    /// effects (PCBase::vfunc_120 / 121, pcbase.cpp:3325-3329, :3416-3422). StateDead's kept one (m_nEffect) is
     /// <see cref="StartDeathEffect"/>.
     /// </summary>
     void PlayOwnCommonEffect(string key)
@@ -184,12 +185,20 @@ public partial class LiveSession
         PlayOwnEffect(path);
     }
 
-    /// <summary>An effect xml at the own PC as <see cref="PlayOwnCommonEffect"/> plays it; nothing for an empty path.</summary>
+    /// <summary>
+    /// An effect xml inserted on the own PC as <see cref="PlayOwnCommonEffect"/> plays it (InsertEffect with SetActor: the
+    /// effect follows the PC's node for its own life, kept by nothing); nothing for an empty path. A body hidden now
+    /// (its hide reasons, StateDead's vfunc_23) gets the effect at its place and facing instead, as a child of the hidden
+    /// node would not show.
+    /// </summary>
     void PlayOwnEffect(string path)
     {
         if (string.IsNullOrEmpty(path) || player == null || !IsInstanceValid(player)) return;
         OwnEffectsPlayed?.Invoke(path);
-        remote?.PlayEffect(path, player.GlobalPosition, player.Visual?.Rotation.Y ?? 0, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+        if (player.Visual is { Visible: true } visual)
+            ReleaseKeptEffect(SpawnKeptEffect(path, visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc));
+        else
+            remote?.PlayEffect(path, player.GlobalPosition, player.Visual?.Rotation.Y ?? 0, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
     }
 
     /// <summary>An effect xml at an offset from the own PC (godot axes) turned to a yaw, as an effect inserted with its own transform.</summary>

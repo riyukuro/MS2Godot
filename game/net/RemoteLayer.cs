@@ -955,6 +955,8 @@ public sealed partial class RemoteLayer : Node3D
     static string BodyDir(byte gender) => gender == 0 ? "male" : "female";
 
     Ms2.Formats.World.EmotionTable emotionTable;
+    /// <summary>StateEffectMgr's table (Table/StateEffectPC.xml), read at the first state that asks for it.</summary>
+    Ms2.Ui.StateEffectPcTable stateEffects;
     readonly int[] defaultFace = { -1, -1 };
 
     /// <summary>PC::vfunc_69 (pc.cpp:3094-3108) and CEmotionManager::GetGroup: the worn face item when its model has parts,
@@ -1093,6 +1095,18 @@ public sealed partial class RemoteLayer : Node3D
         pc.States.Emotion = pc;
         pc.EmotionRowOf = EmotionRow;
         pc.EmotionGroupOf = () => EmotionGroup(equip.FaceItem(visual), r.Gender);
+        // the state effects (StateEffectMgr::GetEffects, stateeffectmgr.cpp:116-146): the state's rows of the PC's gender and
+        // emotion, each kept on the PC (FUN_1411a49c0, SetActor) with its object kind 3 and no sight test
+        pc.States.StateEffects = (type, emotion, ids) =>
+        {
+            stateEffects ??= Ms2.Ui.StateEffectPcTable.Load(packs);
+            foreach (var fx in stateEffects.Effects(type, r.Gender, emotion))
+            {
+                int h = SpawnKeptEffect(fx, visual, Ms2.Audio.SoundMusicEffectState.CasterOtherPc);
+                if (LiveSession.LiveCheck) GD.Print($"live: other player {r.Name} state {type:x} effect {fx} -> {(h != 0 ? h.ToString() : "none")}");
+                if (h != 0) ids.Add(h);
+            }
+        };
         // the PC's face emotion (PCBase m_spD10 / m_sp638, RemotePcFace.cs) and its effects, kept on the PC with its object kind 3
         // in this field's effect layer (FieldScopedEffects)
         var faceFx = new Ms2.Ui.FieldScopedEffects(file =>

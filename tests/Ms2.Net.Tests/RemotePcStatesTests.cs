@@ -1942,6 +1942,35 @@ public class RemotePcStatesTests {
         Assert.That(b.RotationZ, Is.EqualTo(10f).Within(1e-3f), "the angles the last animation's end saved");
     }
 
+    [Test] public void TheEmotionStatesKeepTheirStateEffectsUntilTheyAreLeft() {
+        // State::FUN_1417b92a0 (state.cpp:934-939) asks StateEffectMgr::GetEffects for the state's effects: StateEmotion::vfunc_4
+        // after the face and before the anim (stateemotionidle.cpp:208-241), StateEmotionIdle::vfunc_4 after its idle anim
+        // (:657-688); State::vfunc_5 and vfunc_4's FUN_1417b9310 (state.cpp:601-619) stop every kept one
+        var e = Emotions();
+        var sm = new RemotePcStates(new Body()) { Emotion = e };
+        var log = new List<string>();
+        int next = 100;
+        sm.StateEffects = (type, emotion, ids) => {
+            log.Add($"start {type:x} {emotion} faces {e.Faces.Count} played {e.Played.Count}");
+            ids.Add(next++);
+        };
+        sm.StopEffect = id => log.Add($"stop {id}");
+        sm.Spawn(); Run(sm, 0.5f);
+        sm.Push(Rec(0xb, 0, Vector3.Zero, Vector2.Zero, 0f, skill: Hello));
+        Run(sm, 0.1f);
+        Assert.That(log, Is.EqualTo(new[] { $"start b {Hello} faces 1 played 0" }), "after the face, before the anim");
+        Assert.That(sm.StateEffectIds, Is.EqualTo(new[] { 100 }));
+        Run(sm, 1.0f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateEmotionIdle));
+        Assert.That(log, Is.EqualTo(new[] { $"start b {Hello} faces 1 played 0", "stop 100", $"start f {Hello} faces 2 played 2" }),
+            "leaving StateEmotion stops its effect; StateEmotionIdle asks after its idle anim");
+        Assert.That(sm.StateEffectIds, Is.EqualTo(new[] { 101 }));
+        sm.Push(Rec(RemotePcStates.StateIdle, 1, Vector3.Zero, Vector2.Zero, 0f)); Run(sm, 0.1f);
+        Assert.That(log[^1], Is.EqualTo("stop 101"));
+        Assert.That(log.Count(l => l.StartsWith("start")), Is.EqualTo(2), "State::vfunc_4 alone only stops: StateIdle asks for none");
+        Assert.That(sm.StateEffectIds, Is.Empty);
+    }
+
     [Test] public void AnEmotionRecordPlaysTheAnimThenTheIdleAnimAndItsBoreSubs() {
         // the record's m_n64 is StateEmotionData's emotion (vfunc_2); StateEmotion::vfunc_4 plays the face, the offsets and
         // the anim forced; its EndOfSequence goes to StateEmotionIdle (no face rest between), whose vfunc_9 plays the sub's

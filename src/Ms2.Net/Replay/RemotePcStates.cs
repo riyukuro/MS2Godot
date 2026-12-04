@@ -770,7 +770,11 @@ public sealed class RemotePcStates
     /// outside the ended charge loop and stopped at "loopend"; "startLoopKeepEffect" / "endLoopKeepEffect" (:1039-1045) keep
     /// and end the state's loop keep effect (<see cref="SkillTagEffects.Handles"/>). Each effect goes through the
     /// callbacks, which run the sight test (FUN_1417f4bc0, object kind 3) for this PC.
-    /// STILL-OPEN: FireCurrentAttack's hits and the weapon sync (FUN_141663be0) are not ported.
+    /// FireCurrentAttack (@0x1417f0d60, :2255-2268) for this PC is the attack's tick (FUN_1417ecce0, :1326-1330, whose
+    /// targets and hits are MyPC's: vfunc_108 is 0 for another PC), SetTargetStartTicks and StopCastingBar, which
+    /// <see cref="AttackFired"/> carries; its FUN_1417f2cb0 (:2523-2557) draws the attack's range only with the debug
+    /// flags DAT_143ae95e0 / e1 on, so it is left out.
+    /// STILL-OPEN: the weapon sync (FUN_141663be0, :940) is not ported.
     /// </summary>
     public void CastTextKey(string key, float time)
     {
@@ -1022,6 +1026,7 @@ public sealed class RemotePcStates
             SkillExited?.Invoke();
         }
         Exit(Cur, state);
+        StopStateEffects();                               // State::vfunc_5's FUN_1417b9310 (state.cpp:614-619)
         Prev = Cur;
         if (sub != 0) subs[state] = sub;
         if (sub != 0 && state == StateStun) Stun.SetSub(sub);
@@ -1033,8 +1038,37 @@ public sealed class RemotePcStates
             castEffects = nextEffects;
             SkillEntered?.Invoke();
         }
+        StopStateEffects();                               // State::vfunc_4's FUN_1417b9310 (state.cpp:601-611)
         Enter(state);
         NotifyWeaponKey();
+    }
+
+    // ---- the state effects (StateEffectMgr) ----------------------------------------------------------------------------
+
+    /// <summary>StateEffectMgr::GetEffects (@0x140c9fa00, stateeffectmgr.cpp:116-146) for this PC: the state type, the PC's
+    /// emotion (PCBase::FUN_14166f6d0, <see cref="EmotionId"/>) and the list each kept effect's nonzero id is added to (the
+    /// effects kept on the PC, FUN_1411a49c0 with SetActor and its object kind).</summary>
+    public System.Action<int, int, System.Collections.Generic.List<int>> StateEffects;
+    readonly System.Collections.Generic.List<int> stateEffectIds = new();
+    /// <summary>The ids of the state effects kept now (State m_ids; for tests).</summary>
+    public System.Collections.Generic.IReadOnlyList<int> StateEffectIds => stateEffectIds;
+
+    /// <summary>State::FUN_1417b9310 (@0x1417b9310, state.cpp:942-949): each kept state effect stops at once
+    /// (CEffectService::FUN_1411a6060), the list cleared. Each state keeps its own list, which its entry and exit clear, so
+    /// only the current state's can hold ids and one list does for all.</summary>
+    void StopStateEffects()
+    {
+        if (stateEffectIds.Count == 0) return;
+        foreach (int id in stateEffectIds) StopEffect?.Invoke(id);
+        stateEffectIds.Clear();
+    }
+
+    /// <summary>State::FUN_1417b92a0 (@0x1417b92a0, state.cpp:934-939): the kept state effects stop, then the current state's
+    /// (vfunc_1) effects of StateEffectMgr are kept.</summary>
+    void StartStateEffects()
+    {
+        StopStateEffects();
+        StateEffects?.Invoke(Cur, EmotionId, stateEffectIds);
     }
 
     // ---- the emotion states ------------------------------------------------------------------------------------------
@@ -1043,8 +1077,8 @@ public sealed class RemotePcStates
     /// StateEmotion::vfunc_4 @0x1417c3990 (stateemotionidle.cpp:208-241) past State::vfunc_4, for another PC (the held item's
     /// SendRequestCube is MyPC's): the record's StateEmotionData; a skill without a row or that is no main type 0xe keeps the
     /// state with nothing played; else m_strAnim = paramStr, the name tag offsets (offsetNameTag), the face
-    /// (FUN_14166ef10(anim, 1, 0, false)), and the emotion's anim (kind 0) played from its start into m_strLoop.
-    /// STILL-OPEN: the state effects (State::FUN_1417b92a0, StateEffectMgr).
+    /// (FUN_14166ef10(anim, 1, 0, false)), the state effects (State::FUN_1417b92a0, <see cref="StartStateEffects"/>), and
+    /// the emotion's anim (kind 0) played from its start into m_strLoop.
     /// </summary>
     void EmotionEnter()
     {
@@ -1056,6 +1090,7 @@ public sealed class RemotePcStates
         emotionAnim = row.ParamStr ?? "";
         Emotion.Offsets(row.OffsetNameTag, row.OffsetHpBar);
         Emotion.Face(emotionAnim);
+        StartStateEffects();
         emotionLoop = Emotion.Animation(emotionAnim, 0);
         if (emotionLoop != null) EmotionPlay(emotionLoop, true);
     }
@@ -1063,7 +1098,7 @@ public sealed class RemotePcStates
     /// <summary>
     /// StateEmotionIdle::vfunc_4 @0x1417c5d10 (:657-688): the timer reset, m_n10 = 0x6f, the StateEmotionIdleData; a skill
     /// without a row or that is no main type 0xe goes to StateIdle; else m_strAnim, the face, the name tag offsets and the
-    /// idleAnim (kind 1) played from its start. STILL-OPEN: the state effects (FUN_1417b92a0).
+    /// idleAnim (kind 1) played from its start, then the state effects (FUN_1417b92a0, <see cref="StartStateEffects"/>).
     /// </summary>
     void EmotionIdleEnter()
     {
@@ -1077,6 +1112,7 @@ public sealed class RemotePcStates
         Emotion.Face(idleAnim);
         Emotion.Offsets(row.OffsetNameTag, row.OffsetHpBar);
         if (Emotion.Animation(idleAnim, 1) is { } idle) EmotionPlay(idle, true);
+        StartStateEffects();
     }
 
     /// <summary>PlayAnimation(name, 1, bForce, false) and its EndOfSequence: at a clamped sequence's end and, INFERRED
@@ -1619,8 +1655,9 @@ public sealed class RemotePcStates
     /// movingInMovekey skill's record has no time left. The controller's displacement is in meters (PhysX units); here
     /// in units (x100), as the walk moves.
     /// Both moves leave out the motion's ignoreCollisionGroups (nIgnoreGroups, :2862-2865).
-    /// STILL-OPEN: the hit pause (feature 0xca: m_f80 grows and nothing moves), the vfunc_6 flags for vfunc_68, and the
-    /// lift test of the linear and move controllers are not ported.
+    /// The hit pause (feature 0xca: m_f80 grows and nothing moves) never runs here: only SkillTargetRecord::FUN_1417591b0
+    /// (skillrecord.cpp:143-156) arms it, for MyPC in StateSkill, so another PC's cast neither holds nor shakes.
+    /// STILL-OPEN: the vfunc_6 flags for vfunc_68 and the lift test of the linear and move controllers are not ported.
     /// </summary>
     void SkillMotion(float dt)
     {
