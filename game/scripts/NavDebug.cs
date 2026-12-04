@@ -53,10 +53,13 @@ public partial class NavDebug : Node3D
     public static double BuildStart(PackSet packs, string nifXml, string dir)
     {
         var inputs = Inputs(packs.DataDir, nifXml);
-        if (FieldNavigation.Current(Field.StartField, dir, inputs)) return -1;
+        // the name a live load asks for: the field table's casing of the xblock (a move names it from the table); the cache
+        // files keep the name's casing and the file system may tell cases apart, so a lower-case build was not found
+        var xblock = FieldData.FindByXBlock(packs, Field.StartField)?.XBlock ?? Field.StartField;
+        if (FieldNavigation.Current(xblock, dir, inputs)) return -1;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var built = FieldNavigation.Prepare(packs, AssetIndex.For(packs), Ms2Godot.ModelBuilder.SharedSpec(nifXml), new FlatLibrary(packs),
-            Field.StartField, dir, inputs);
+            xblock, dir, inputs);
         return built == true ? sw.Elapsed.TotalSeconds : -1;
     }
 
