@@ -54,6 +54,7 @@ static class Gms2Opcodes {
         [Inbound.DungeonWaiting] = 0xF2,
         [Inbound.LegionBattle] = 0xF6,
         [Inbound.Worldmap] = 0x86,
+        [Inbound.MoveEventField] = 0x87,      // upstream SendOp MoveEventField
         [Inbound.Club] = 0xF8,           // data/names/opcodes-kms2.tsv: recv 0xf6 -> 0xf8 Club (confirmed, shift 2; modes 28/28)
         [Inbound.Mentoring] = 0x10C,
         [Inbound.Survival] = 0x11B,
@@ -314,6 +315,8 @@ static class Gms2Opcodes {
         [Outbound.TakeBoat] = 0x46,
         [Outbound.RequestTaxi] = 0x49,
         [Outbound.RequestWorldmap] = 0x4B,
+        [Outbound.EnterEventField] = 0x86,     // upstream RecvOp EnterEventField
+        [Outbound.RequestMoveEventField] = 0x55, // upstream RecvOp RequestMoveEventField
         [Outbound.Achieve] = 0x47,
         [Outbound.Mail] = 0x2D,
         [Outbound.BlackMarket] = 0x60,

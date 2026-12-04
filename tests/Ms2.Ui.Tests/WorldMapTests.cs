@@ -601,6 +601,80 @@ public partial class WorldMapTests
 
     static object[] TaxiArgs(uint field) => new object[] { "name", field };
 
+    // ---- the event field portal: OnPortal (uiworldmapdialog.cpp:604), MoveByPortal (:1510), vfunc_79's MoveEventField (:413) ----
+
+    static WorldMapTable.Field PortalField(WorldMapController c, bool sameGroup)
+    {
+        int tria = table.FindField(Tria).Continent;
+        return table.Fields.Values.Where(f => f.Id != (int)Tria && f.MapType != 3 && c.AreSameGroup(tria, f.Continent) == sameGroup)
+                    .OrderBy(f => f.Id).First();
+    }
+
+    [Test]
+    [GameData]
+    public void OnPortalRefusesTheCurrentFieldAndAnotherContinent()
+    {
+        var r = Rig(out _);
+        r.C.OnCallback("OnPortal", new object[] { Tria });
+        Assert.That(r.Boxes.Select(b => (b.Type, b.Msg)), Is.EqualTo(new[] { (0, MessageBoxData.Common(0xa3)) }), "s_err_timeevent_samefield");
+        r.Boxes.Clear();
+        r.C.OnCallback("OnPortal", new object[] { (uint)PortalField(r.C, false).Id });
+        Assert.That(r.Boxes.Select(b => (b.Type, b.Msg)), Is.EqualTo(new[] { (0, MessageBoxData.Common(0xa4)) }), "s_err_timeevent_same_continent");
+        Assert.That(MessageBoxData.Common(0xa3), Is.Not.Empty);
+        Assert.That(MessageBoxData.Common(0xa4), Is.Not.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void OnPortalAsksAndYesClosesTheMapAndSendsTheField()
+    {
+        var r = Rig(out _);
+        var sent = new List<Ms2.Net.Wire.IOutPacket>();
+        r.C.SendMoveEventField = sent.Add;
+        int field = PortalField(r.C, true).Id;
+        Assert.That(r.C.OnCallback("OnPortal", new object[] { (uint)field }), Is.True);
+        Assert.That(r.Boxes, Has.Count.EqualTo(1));
+        Assert.That((r.Boxes[0].Type, r.Boxes[0].Extra, r.Boxes[0].Msg), Is.EqualTo((1, "onPortal", MessageBoxData.Common(0xa8))), "s_worldmap_timeevent_move");
+        Assert.That(sent, Is.Empty, "nothing goes out before the answer");
+        Assert.That(r.C.OnMessageBox(null, 0, "onPortal"), Is.True);
+        Assert.That(sent, Is.EqualTo(new[] { new RequestMoveEventField(field) }));
+        Assert.That(r.Sent, Is.Empty, "not through the ride-off send");
+        Assert.That(r.C.IsClosed || r.C.CloseAsked, Is.True, "MoveByPortal closed the map");
+    }
+
+    [Test]
+    [GameData]
+    public void MoveByPortalRefusesInBattleAndWithoutAPlayer()
+    {
+        var r = Rig(out _);
+        var sent = new List<Ms2.Net.Wire.IOutPacket>();
+        r.C.SendMoveEventField = sent.Add;
+        int field = PortalField(r.C, true).Id;
+        r.C.OnCallback("OnPortal", new object[] { (uint)field });
+        r.Boxes.Clear();
+        r.C.PlayerInBattle = () => true;
+        r.C.OnMessageBox(null, 0, "onPortal");
+        Assert.That(r.Boxes.Select(b => b.Msg), Is.EqualTo(new[] { MessageBoxData.Common(0xa2) }), "s_err_timeevent_battle");
+        r.Boxes.Clear();
+        r.C.PlayerDead = () => true;
+        r.C.OnMessageBox(null, 0, "onPortal");
+        Assert.That(r.Boxes, Is.Empty, "a dead player: nothing");
+        Assert.That(sent, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void MoveEventFieldShowsTheRefusalOfModes0And1()
+    {
+        var r = Rig(out _);
+        Assert.That(r.C.OnMoveEventField(0), Is.True);
+        Assert.That(r.C.OnMoveEventField(1), Is.True);
+        Assert.That(r.C.OnMoveEventField(2), Is.False);
+        Assert.That(r.Boxes.Select(b => (b.Type, b.Msg)), Is.EqualTo(new[] { (0, MessageBoxData.Common(0xa1)), (0, MessageBoxData.Common(0xa4)) }),
+                    "s_err_timeevent_move_field, s_err_timeevent_same_continent");
+        Assert.That(MessageBoxData.Common(0xa1), Is.Not.Empty);
+    }
+
     [Test]
     [GameData]
     public void OnTaxiAsksTheFareAndYesStartsTheCall()

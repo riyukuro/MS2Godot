@@ -53,6 +53,13 @@ public abstract class UiController
         return (float)stageW >= x && (float)stageH >= y && x >= 0f && y >= 0f;
     }
 
+    /// <summary>m_60 = 1 (UISwfEntity): the next layout re-aligns the dialog (<see cref="KeepsPlace"/> false) until
+    /// <see cref="LayoutAndClear"/> clears it.</summary>
+    protected void MarkRealign() => realign = true;
+
+    /// <summary>ASDisplayObject::SetPositionInt of m_30, for a subclass's own vfunc_43.</summary>
+    protected void SetPositionInt(int x, int y) => SetPosition(x, y);
+
     // ---- UIDialog: the dialog's place and its settings file (uidialog.cpp) ---------------------------------------------
 
     /// <summary>GetTypeName (UIDialog: "Dialog"): the settings file's name and root element.</summary>

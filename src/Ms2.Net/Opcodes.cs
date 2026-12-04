@@ -46,6 +46,7 @@ public enum Inbound : ushort {
     Survival = 0x119,             // RecvOp Survival (commonfiles/opcodes.h:280): no named client handler; layouts from the recordings and the Maple2 server's SurvivalPacket
     Mentoring = 0x10A,            // RecvOp Mentoring: CMentoringManager::OnPacket (mentoringmanager.cpp:255)
     LegionBattle = 0xF4,          // RecvOp LegionBattle: CSceneStateGame::OnLegionBattle (scenestategame.cpp:8480)
+    MoveEventField = 0x85,        // RecvOp MoveEventField (commonfiles/opcodes.h:141): UIWorldMapDialog::vfunc_79 (uiworldmapdialog.cpp:413), the refusal byte
     Worldmap = 0x84,              // RecvOp Worldmap (commonfiles/opcodes.h:140): UIWorldMapDialog::vfunc_79 (uiworldmapdialog.cpp:400-421)
     Club = 0xF6,                  // RecvOp Club (commonfiles/opcodes.h:249): CClubClientManager::OnClub @0x140b158c0 (clubcli.cpp:792); feature 0x56
     Wedding = 0x128,              // RecvOp Wedding (commonfiles/opcodes.h:294): CWeddingManager::OnPacket (weddingmanager.cpp:198)
@@ -343,6 +344,8 @@ public enum Outbound : ushort {
     TreasureMap = 0x9F,     // SendOp TreasureMap (commonfiles/opcodes.h:462): UIItemTreasureMapDialog's cost request
     MinimapPing = 0xB1,     // SendOp MinimapPing (commonfiles/opcodes.h:480): UIMinimapDialog::SendMinimapPing
     RequestWorldmap = 0x4A, // SendOp RequestWorldmap (commonfiles/opcodes.h:379): UIWorldMapDialog::SendRequestWorldmapMode0 / Mode1
+    EnterEventField = 0x85, // SendOp EnterEventField (commonfiles/opcodes.h:438): UIEnterEventFieldDialog::OnEnterConfirm (@0x140f40340), no body
+    RequestMoveEventField = 0x54, // SendOp RequestMoveEventField (commonfiles/opcodes.h:389): UIWorldMapDialog::MoveByPortal (uiworldmapdialog.cpp:1510)
     SmartPush = 0x83,       // SendOp SmartPush (commonfiles/opcodes.h:436): CSmartPush::vfunc_5 (smartpush.cpp:322)
     NewsNotification = 0x63, // SendOp NewsNotification (commonfiles/opcodes.h:404): CWebBrowserService::SendNewsNotification (webbrowserservice.cpp:359)
     Channel = 0x3B,         // SendOp::Channel (commonfiles/opcodes.h): WorldService::FUN_141bc80c0 (worldservice_1.cpp:4936) and its message box answer

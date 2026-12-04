@@ -876,15 +876,69 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     /// <summary>
     /// OnMessage (:755-775): a box's answer is taken from the queue first (FUN_14151f200); yes (0) on "onTaxi" is TakeTaxi(m_190),
     /// on "onCashTaxi" TakeCashTaxi(m_190), handled. Any other yes is handled too (return 1 at :774); another answer is not.
-    /// STILL-OPEN: "onPortal" and "onTopMostLayer" (MoveByPortal, the layer) are not ported here.
+    /// Yes on "onPortal" is MoveByPortal(m_198). STILL-OPEN: "onTopMostLayer" (the movie layer FUN_1422d4dd0) is not ported here.
     /// </summary>
     public bool OnMessageBox(MessageBoxController sender, int button, string tag)
     {
         MessageBoxQueue.Next();
         if (button != 0) return false;
         if (tag == "onTaxi") { TakeTaxi((int)taxiTarget); return true; }
+        if (tag == "onPortal") { MoveByPortal((int)portalTarget); return true; }
         if (tag == "onCashTaxi") { TakeCashTaxi((int)taxiTarget); return true; }
-        return true;     // :774: any yes answer is handled, whatever the tag (onPortal, onTopMostLayer do their part below)
+        return true;     // :774: any yes answer is handled, whatever the tag
+    }
+
+    // ---- the time event portal (OnPortal :604-623, MoveByPortal @0x141b5afe0 :1510, vfunc_79's 0x85 :413) ----
+    // The tile's "portal" / "portaltimes" arrays (FUN_141b5e330) come from UIWorldMap::IconInfo m_68, which no recovered client
+    // code fills (every GetOrAddIconInfo caller writes the boss, quest, party or buddy lines): the movie's portal icon and its
+    // "OnPortal" call are reached only by a tile that has them.
+    uint portalTarget;           // m_198
+    /// <summary>PCBase::vfunc_65 (@0x14166ced0): the player is in battle stance.</summary>
+    public Func<bool> PlayerInBattle = () => false;
+    /// <summary>The RequestMoveEventField send (the live session's); null sends nothing.</summary>
+    public Action<Ms2.Net.Wire.IOutPacket> SendMoveEventField;
+
+    /// <summary>
+    /// "OnPortal" (:604-623): m_198 = the field. The current field (WorldService::GetFieldId): notice 0xa3
+    /// (s_err_timeevent_samefield); a field outside the current field's continent group (FUN_141b60b40, :2348: either field
+    /// unknown is outside too): notice 0xa4 (s_err_timeevent_same_continent); else the yes / no box 0xa8
+    /// (s_worldmap_timeevent_move) with the tag "onPortal".
+    /// </summary>
+    void OnPortal(object[] args)
+    {
+        if (args.Length < 1) return;
+        portalTarget = UInt(args, 0);
+        if (FieldId == portalTarget) { Notice(0xa3); return; }
+        if (!SameContinentGroup(FieldId, (int)portalTarget)) { Notice(0xa4); return; }
+        ShowBox(MessageBoxQueue.Create(1, MessageBoxData.Common(0xa8), this, "onPortal"));
+    }
+
+    /// <summary>FUN_141b60b40 (:2348): both fields known and Constants::AreSameGroup of their continents.</summary>
+    bool SameContinentGroup(int from, int to) =>
+        Table.FindField((uint)from) is { } a && Table.FindField((uint)to) is { } b && AreSameGroup(a.Continent, b.Continent);
+
+    /// <summary>
+    /// MoveByPortal (@0x141b5afe0, :1510): no player or a dead one: nothing. In battle: notice 0xa2 (s_err_timeevent_battle);
+    /// a field of map type 3: notice 0x51; the current field: 0xa3. Else the world map closes (CloseDialog 0x4e42) and
+    /// RequestMoveEventField goes out with the field.
+    /// </summary>
+    void MoveByPortal(int fieldId)
+    {
+        if (!HasPlayer() || PlayerDead()) return;
+        if (PlayerInBattle()) { Notice(0xa2); return; }
+        if (FieldMapType3(fieldId)) { Notice(0x51); return; }
+        if (FieldId == fieldId) { Notice(0xa3); return; }
+        Close();
+        SendMoveEventField?.Invoke(new Ms2.Net.Packets.RequestMoveEventField(fieldId));
+    }
+
+    /// <summary>vfunc_79's inbound MoveEventField (:413-419): mode 0 shows notice 0xa1 (s_err_timeevent_move_field), mode 1
+    /// notice 0xa4 (s_err_timeevent_same_continent); any other mode nothing. False when nothing is shown.</summary>
+    public bool OnMoveEventField(byte mode)
+    {
+        if (mode == 0) { Notice(0xa1); return true; }
+        if (mode == 1) { Notice(0xa4); return true; }
+        return false;
     }
 
     /// <summary>
@@ -1541,12 +1595,11 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
                 // :586-603: behind feature 0x1a; the id is a dungeon or a room id (OpenDungeonOrRoom)
                 if (FeatureEnabled(DungeonRoomFeature) && args.Length > 0) OpenDungeonOrRoomDialog?.Invoke(UInt(args, 0));
                 return true;
-            // a portal move and the mission reward (SendQuest :1782, the Quest packet 0x1a once the
-            // round's target is reached) move the player or spend: not here
             case "onboss":
                 if (args.Length > 0) OnBoss(UInt(args, 0));
                 return true;
-            case "onportal":
+            case "onportal": OnPortal(args); return true;
+            // the mission reward (SendQuest :1782, the Quest packet 0x1a once the round's target is reached) spends: not here
             case "onclickmissionreward":
                 return true;
         }

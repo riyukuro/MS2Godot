@@ -1266,6 +1266,9 @@ public partial class LiveSession : Node
     /// <summary>Worldmap (UIWorldMapDialog::vfunc_79, uiworldmapdialog.cpp:400-421): the boss icons and hot spot ranks the
     /// world map asked for.</summary>
     public event Action<Ms2.Net.Packets.Worldmap> WorldmapReceived;
+    /// <summary>MoveEventField (UIWorldMapDialog::vfunc_79, uiworldmapdialog.cpp:413-420): the refusal of a world map portal move
+    /// (mode 0 s_err_timeevent_move_field, 1 s_err_timeevent_same_continent), for the open world map.</summary>
+    public event Action<byte> MoveEventFieldReceived;
     public event Action<TriggerDuelHpBar> DuelHpBarReceived;      // Trigger type 0x15 (OnNpcDuelHpBar), the HUD's when it listens
     /// <summary>The minimap dialog's ping send (MinimapPing 0xB1).</summary>
     public void SendMinimapPing(Ms2.Net.Wire.IOutPacket packet)
@@ -1997,6 +2000,7 @@ public partial class LiveSession : Node
         BeautySales.Clear();
         MesoRevivals.Clear();
         MasteryReduce.Clear();
+        EventFieldPopups.Clear();
         ShutdownItems.Clear();
         QuestRewards.Clear();
         StampEvents.Clear();
@@ -3613,6 +3617,13 @@ public partial class LiveSession : Node
                 if (LiveCheck)
                     GD.Print($"live: worldmap mode {w.Mode} npcs {w.Npcs?.Count ?? 0} extra {w.Extra?.Count ?? 0} ranks {w.Additional?.Count ?? -1}: {(WorldmapReceived != null ? "to the world map" : "no world map")}");
                 WorldmapReceived?.Invoke(w);
+            }
+            else if (game.Is(p, Inbound.MoveEventField))
+            {
+                // UIWorldMapDialog::vfunc_79 (uiworldmapdialog.cpp:413-420): mode 0 notice 0xa1, mode 1 notice 0xa4, while the map is open
+                var m = Ms2.Net.Packets.MoveEventField.Read(p.Reader());
+                if (LiveCheck) GD.Print($"live: move event field mode {m.Mode}: {(MoveEventFieldReceived != null ? "to the world map" : "no world map")}");
+                MoveEventFieldReceived?.Invoke(m.Mode);
             }
             else if (game.Is(p, Inbound.BannerList))
                 { Ms2.Net.Packets.BannerList.Read(p.Reader()); ReadNotApplied("BannerList", 0); }   // CAdBannerManagerCli::OnBannerList (adbannermanagercli.cpp:31): the ad banner manager and its consumers (cash shop, title) are not ported

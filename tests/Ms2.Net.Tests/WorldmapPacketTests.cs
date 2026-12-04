@@ -89,4 +89,26 @@ public class WorldmapPacketTests {
         Assert.That(ProtocolProfile.Kms2525.Number(Outbound.RequestWorldmap), Is.EqualTo((ushort) 0x4A));
         Assert.That(ProtocolProfile.Gms2.Number(Outbound.RequestWorldmap), Is.EqualTo((ushort) 0x4B));
     }
+    // the event field: UIEnterEventFieldDialog::OnEnterConfirm (@0x140f40340), UIWorldMapDialog::MoveByPortal (:1510) and vfunc_79 (:413)
+    [Test] public void EventFieldRequestsWriteTheClientsLayouts() {
+        Assert.That(Bytes(new EnterEventFieldRequest()), Is.Empty, "EnterEventField has no body");
+        Assert.That(Bytes(new RequestMoveEventField(63000060)), Is.EqualTo(BitConverter.GetBytes(63000060)));
+        Assert.That(new EnterEventFieldRequest().Op, Is.EqualTo(Outbound.EnterEventField));
+        Assert.That(new RequestMoveEventField(0).Op, Is.EqualTo(Outbound.RequestMoveEventField));
+    }
+
+    [Test] public void MoveEventFieldIsOneByte() {
+        var r = R(w => { w.WriteByte(1); w.WriteByte(9); });
+        Assert.That(MoveEventField.Read(r).Mode, Is.EqualTo(1));
+        Assert.That(r.Available, Is.EqualTo(1));
+    }
+
+    [Test] public void EventFieldNumbersOnBothProfiles() {
+        Assert.That(ProtocolProfile.Kms2525.Number(Outbound.EnterEventField), Is.EqualTo((ushort) 0x85));
+        Assert.That(ProtocolProfile.Gms2.Number(Outbound.EnterEventField), Is.EqualTo((ushort) 0x86));
+        Assert.That(ProtocolProfile.Kms2525.Number(Outbound.RequestMoveEventField), Is.EqualTo((ushort) 0x54));
+        Assert.That(ProtocolProfile.Gms2.Number(Outbound.RequestMoveEventField), Is.EqualTo((ushort) 0x55));
+        Assert.That(ProtocolProfile.Kms2525.Number(Inbound.MoveEventField), Is.EqualTo((ushort) 0x85));
+        Assert.That(ProtocolProfile.Gms2.Number(Inbound.MoveEventField), Is.EqualTo((ushort) 0x87));
+    }
 }

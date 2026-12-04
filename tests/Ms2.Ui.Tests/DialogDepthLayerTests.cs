@@ -101,6 +101,7 @@ public class DialogDepthLayerTests
         [typeof(RevivalDialogController)] = 0x1d,           // uirevivaldialog.cpp:156
         [typeof(TimerDialogController)] = 19,               // uitimerdialog.cpp:33
         [typeof(TimerGaugeDialogController)] = 19,          // uitimergaugedialog.cpp ctor @0x140edec30
+        [typeof(EnterEventFieldDialogController)] = 25,     // uientereventfielddialog.cpp ctor @0x140f3fb10
         [typeof(TriggerTimerDialogController)] = 0x13,      // uitriggertimerdialog.cpp:45
         [typeof(GameMenuController)] = 14,                  // UIBuiltInDialog, uibuiltindialog.cpp:21
         [typeof(MainPlayerInfoController)] = 14,            // UIBuiltInDialog, uibuiltindialog.cpp:21

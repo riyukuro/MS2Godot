@@ -79,3 +79,25 @@ public sealed record RequestWorldmapAdditional(int World) : Wire.IOutPacket
     public Outbound Op => Outbound.RequestWorldmap;
     public void Write(ByteWriter w) { w.WriteByte(1); w.WriteInt(World); }
 }
+
+/// <summary>Outbound EnterEventField (KMS 0x85, GMS2 0x86): UIEnterEventFieldDialog::OnEnterConfirm (@0x140f40340) sends it with no body
+/// when the confirm box answers yes.</summary>
+public sealed record EnterEventFieldRequest() : Wire.IOutPacket
+{
+    public Outbound Op => Outbound.EnterEventField;
+    public void Write(ByteWriter w) { }
+}
+
+/// <summary>Outbound RequestMoveEventField (KMS 0x54, GMS2 0x55): UIWorldMapDialog::MoveByPortal (uiworldmapdialog.cpp:1510), i32 the field.</summary>
+public sealed record RequestMoveEventField(int FieldId) : Wire.IOutPacket
+{
+    public Outbound Op => Outbound.RequestMoveEventField;
+    public void Write(ByteWriter w) { w.WriteInt(FieldId); }
+}
+
+/// <summary>Inbound MoveEventField (KMS 0x85, GMS2 0x87): UIWorldMapDialog::vfunc_79 (uiworldmapdialog.cpp:413), one byte: 0 shows the
+/// notice 0xa1, 1 the notice 0xa4; any other value shows nothing.</summary>
+public sealed record MoveEventField(byte Mode)
+{
+    public static MoveEventField Read(ByteReader r) => new(r.ReadByte());
+}

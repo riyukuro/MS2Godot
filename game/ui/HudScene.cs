@@ -260,6 +260,7 @@ public partial class HudScene : Node, IUiStageHost
         MassiveEventUnwatch();
         TriggerTimerUnwatch();
         RoomTimerUnwatch();
+        EventFieldUnwatch();
         SidePopupUnwatch();
         unwatchWorldMap?.Invoke();
         unwatchWorldMap = null;
@@ -538,6 +539,7 @@ public partial class HudScene : Node, IUiStageHost
         MassiveEventPane();
         if (unwatchTriggerTimer == null) WatchTriggerTimer();
         if (unwatchRoomTimer == null) RoomTimerPane();
+        if (unwatchEventField == null) EventFieldPane();
         if (unwatchSidePopup == null) SidePopupPane();
         if (unwatchDuelBar == null) NpcDuelHpBarPane();
         MessageBoxLayer.Ensure(this);       // the client's one message box layer (CUIService::CreateAllDialogs)
@@ -1500,6 +1502,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (minimapPcsFixture) MinimapPcsFixture(c);
         minimap = new MovieDialog(assets, c, model, ScreenMode.PixelSize(GetWindow()));
         minimapSlot.AddChild(minimap);
+        EventFieldMinimapLoaded();          // uiminimapentity.cpp:1120: LayoutAndClear on 0x4f00
     }
 
     Action unwatchMinimapPing;
@@ -2657,6 +2660,13 @@ public partial class HudScene : Node, IUiStageHost
     Action unwatchWorldMap;
 
     /// <summary>The Worldmap packet goes to the dialog while it is open (UIWorldMapDialog::vfunc_79).</summary>
+    /// <summary>MoveEventField: the open world map's refusal notice (vfunc_79 returns while it is closed).</summary>
+    void MoveEventFieldPacket(byte mode)
+    {
+        if (!WorldMapOpen) return;
+        worldMapSide.OnMoveEventField(mode);
+    }
+
     void WorldmapPacket(Ms2.Net.Packets.Worldmap w)
     {
         if (!WorldMapOpen) return;
@@ -2697,6 +2707,9 @@ public partial class HudScene : Node, IUiStageHost
             live.SendRideOffRequest(p);
         };
         c.SystemNotice = id => Ms2Godot.Net.LiveSession.Instance?.SystemNoticeSink?.Invoke(Ms2.Ui.Hud.MessageBoxData.Common(id));
+        // MoveByPortal: PCBase::vfunc_65 and RequestMoveEventField
+        c.PlayerInBattle = () => Ms2Godot.Net.LiveSession.Instance?.SelfInBattle ?? false;
+        c.SendMoveEventField = p => Ms2Godot.Net.LiveSession.Instance?.SendTalk(p);
         c.StartTaxiCall = field =>
         {
             if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
@@ -2821,7 +2834,9 @@ public partial class HudScene : Node, IUiStageHost
             worldMapSide.ChannelLimit = group => (uint)group < 8 && group < session.ClassTable.Count ? session.ClassTable[group] : 0;
             Action<Ms2.Net.Packets.Worldmap> onWorldmap = WorldmapPacket;
             session.WorldmapReceived += onWorldmap;
-            unwatchWorldMap = () => session.WorldmapReceived -= onWorldmap;
+            Action<byte> onMoveEventField = MoveEventFieldPacket;
+            session.MoveEventFieldReceived += onMoveEventField;
+            unwatchWorldMap = () => { session.WorldmapReceived -= onWorldmap; session.MoveEventFieldReceived -= onMoveEventField; };
         }
         else
         {
@@ -5214,6 +5229,7 @@ public partial class HudScene : Node, IUiStageHost
         MassiveEventTick();                                   // UIMassiveEvent::vfunc_15: the step countdown
         TriggerTimerTick();                                   // UITriggerTimerDialog::vfunc_72
         RoomTimerTick();                                      // UITimerDialog::vfunc_72
+        EventFieldTick();                                     // UIEnterEventFieldDialog::vfunc_72
         NpcDuelHpBarTick();                                   // UINpcDuelHPBarDialog::vfunc_72
         rewardNotify?.Update();                               // UIRewardNotify::vfunc_15: the held toasts
         gameMenu?.Update();                                   // UIGameMenuDialog::vfunc_15: a dirty menu refreshed

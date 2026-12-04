@@ -252,6 +252,21 @@ public class GameEventPacketTests
     }
 
     [Test]
+    public void EventFieldPopupEventsKeepTheirIdAndField()
+    {
+        // GameEventEventFieldPopup::vfunc_4 (gameevent.cpp:1529): id, then ReadInt m_d0 (the field)
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(1); w.WriteInt(2);
+            w.WriteUnicodeString("EventFieldPopup"); w.WriteInt(150017); w.WriteInt(63000060);
+            w.WriteUnicodeString("MasteryReduce"); w.WriteInt(50); w.WriteInt(20000);
+        }));
+        Assert.That(m.Truncated, Is.False);
+        Assert.That(m.EventFieldPopupEvents, Is.EqualTo(new[] { new EventFieldPopupEvent(150017, 63000060) }));
+        Assert.That(m.MasteryReduceEvents, Is.EqualTo(new[] { new MasteryReduceEvent(50, 20000) }), "the next entry is read after it");
+    }
+
+    [Test]
     public void QuestAdditionalRewardEventsKeepTheirKeyRatesAndItemRows()
     {
         // GameEventQuestAdditionalReward::vfunc_4 (gameevent.cpp:3170-3177): id, u16 type, u16 subtype, then the context

@@ -46,6 +46,10 @@ public sealed record StampEventEvent(int Id, string Tag, int Key, IReadOnlyList<
 /// OnStart (:3594) sets on CGameEventValueMasteryReduce (SetRate); vfunc_6 (:3598) sets it to 0.</summary>
 public sealed record MasteryReduceEvent(int Id, int Rate);
 
+/// <summary>One GameEventEventFieldPopup (commonfiles/gameevent.cpp:1498-1540): the event id and the field m_d0 (vfunc_4 :1529) whose
+/// entry button GameEventEventFieldPopupCli::OnStart (@0x140ce2c50) opens; vfunc_6 (@0x140ce2cd0) clears it.</summary>
+public sealed record EventFieldPopupEvent(int Id, int FieldId);
+
 /// <summary>One entry of a GameEventDungeonExtraReward's map (vfunc_4 @0x1403c0ce0, commonfiles/gameevent.cpp:1899-1905, the map's key then
 /// DungeonExtraRewardCountCtx's operator>> @0x1403fd7e0, gameeventcontext.cpp:724-732): <paramref name="Key"/> is the room id
 /// OnStart adds the context under (:1912), the context's own dungeon id is read and not used; <paramref name="EventId"/> is its m_18
@@ -137,6 +141,9 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
     /// <summary>The MasteryReduce events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<MasteryReduceEvent> MasteryReduceEvents { get; init; } = Array.Empty<MasteryReduceEvent>();
 
+    /// <summary>The EventFieldPopup events of a kind 0, 1 or 3 message, in packet order.</summary>
+    public IReadOnlyList<EventFieldPopupEvent> EventFieldPopupEvents { get; init; } = Array.Empty<EventFieldPopupEvent>();
+
     /// <summary>The DungeonExtraReward events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<DungeonExtraRewardEvent> DungeonExtraRewardEvents { get; init; } = Array.Empty<DungeonExtraRewardEvent>();
     /// <summary>The DungeonOpenPeriod, DungeonEnterTimeLimit and FindDungeonHelperBonus events of a kind 0, 1 or 3 message, in packet
@@ -170,6 +177,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
         var shutdownItems = new List<ShutdownItemEvent>();
         var questRewards = new List<QuestAdditionalRewardEvent>();
         var stampEvents = new List<StampEventEvent>();
+        var eventFields = new List<EventFieldPopupEvent>();
         bool truncated = false;
         switch (kind)
         {
@@ -181,7 +189,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 for (int i = 0; i < n; i++)
                 {
                     string name = r.ReadUnicodeString();
-                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents))
+                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields))
                     {
                         truncated = true;     // Create failed (:144-147): the client returns here
                         break;
@@ -200,7 +208,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
         return new GameEventMessage(kind, shutdowns, removed, truncated) { HotTimes = hotTimes, SaleEvents = saleEvents, ConstructionEvents = construction, BeautySaleEvents = beautySales,
             ReactorEvents = reactors, MesoRevivalEvents = mesoRevivals, MasteryReduceEvents = masteryReduces,
             DungeonExtraRewardEvents = extraRewards, AttendGiftEvents = attendGifts, DungeonRoomEvents = dungeonRoom, ShutdownItemEvents = shutdownItems,
-            QuestAdditionalRewardEvents = questRewards, StampEvents = stampEvents };
+            QuestAdditionalRewardEvents = questRewards, StampEvents = stampEvents,
+            EventFieldPopupEvents = eventFields };
     }
 
     /// <summary>
@@ -215,7 +224,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                                   List<ReactorEvent> reactors = null, List<MesoRevivalEvent> mesoRevivals = null,
                                   List<MasteryReduceEvent> masteryReduces = null, List<DungeonExtraRewardEvent> extraRewards = null,
                                   List<AttendGiftEvent> attendGifts = null, List<object> dungeonRoom = null,
-                                  List<ShutdownItemEvent> shutdownItems = null, List<QuestAdditionalRewardEvent> questRewards = null, List<StampEventEvent> stampEvents = null)
+                                  List<ShutdownItemEvent> shutdownItems = null, List<QuestAdditionalRewardEvent> questRewards = null, List<StampEventEvent> stampEvents = null,
+                                  List<EventFieldPopupEvent> eventFields = null)
     {
         switch (name)
         {
@@ -285,13 +295,13 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 return true;
 
             // id, I: LobbyMap (gameeventlobbymap.cpp:86), CharacterCountRestricted (:148), ItemBuff (gameevent.cpp:961),
-            // SaleEnchant (:1183), UGCMapSaleCoupon (:1359), EventFieldPopup (:1529), the types read as GameEventSale
+            // SaleEnchant (:1183), UGCMapSaleCoupon (:1359), the types read as GameEventSale
             // (:1952), GuildSkillSale (:3218), GuildPersonalSkillSale (:3264), GuildExp (:3318), GuildFund (:3364),
             // GuildCoin (:3410), UGCMapContractSale (:3648), UGCMapExtensionSale (:3694),
             // PetBattleExp (:4103), PetComposeSale (:4149), StarShop (:4997),
             // AdventureLevelBonusExpRate (:5876), SalePetCrystal (:6621), ArcadeOpen (:6692, ArcadeOpenContext::Read)
             case "LobbyMap": case "CharacterCountRestricted": case "ItemBuff": case "SaleEnchant": case "UGCMapSaleCoupon":
-            case "EventFieldPopup": case "SaleGemStoneUpgrade": case "SaleLapenshardUpgradeRGB":
+            case "SaleGemStoneUpgrade": case "SaleLapenshardUpgradeRGB":
             case "SaleUGCDesign": case "GuildSkillSale": case "GuildPersonalSkillSale": case "GuildExp": case "GuildFund":
             case "GuildCoin": case "UGCMapContractSale": case "UGCMapExtensionSale":
             case "PetBattleExp": case "PetComposeSale": case "StarShop":
@@ -333,6 +343,12 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             case "SaleRemake":          // :1995: id, I, B
                 r.ReadInt(); r.ReadInt(); r.ReadByte();
                 return true;
+            case "EventFieldPopup":     // :1529: id, I (the field)
+            {
+                int id = r.ReadInt();
+                eventFields?.Add(new EventFieldPopupEvent(id, r.ReadInt()));
+                return true;
+            }
             case "MasteryReduce":       // :3610-3614: id, I
             {
                 int id = r.ReadInt();
