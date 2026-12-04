@@ -261,6 +261,8 @@ public partial class HudScene : Node, IUiStageHost
         TriggerTimerUnwatch();
         RoomTimerUnwatch();
         SidePopupUnwatch();
+        unwatchWorldMap?.Invoke();
+        unwatchWorldMap = null;
         NpcDuelHpBarUnwatch();
         CloseQuestNavigation();
         unwatchQuestGuide?.Invoke();
@@ -2652,6 +2654,17 @@ public partial class HudScene : Node, IUiStageHost
     static Ms2.Ui.WorldMap.FieldMissionTable fieldMissionTable;    // CFieldMissionTable, read once
 
     bool WorldMapOpen => worldMap != null && worldMapSide?.IsClosed == false;
+    Action unwatchWorldMap;
+
+    /// <summary>The Worldmap packet goes to the dialog while it is open (UIWorldMapDialog::vfunc_79).</summary>
+    void WorldmapPacket(Ms2.Net.Packets.Worldmap w)
+    {
+        if (!WorldMapOpen) return;
+        worldMapSide.OnWorldmap(w);
+        if (Ms2Godot.Net.LiveSession.LiveCheck && w.Mode == 0)
+            GD.Print("live: world map boss icons " + string.Join(", ", worldMapSide.BossIcons.Select(b =>
+                $"npc {b.Npc} field {b.Field} type {b.Type} channels [{string.Join(' ', b.Channels)}]")));
+    }
 
     /// <summary>CUIService::ToggleDialog(0x4e42): M (action 400006), the game menu's entry and the minimap's button.</summary>
     /// <summary>TaxiStationAction::vfunc_2 (@0x14095bef0, actionkeyobject.cpp:811-821): the world map (0x4e42) opens when
@@ -2796,6 +2809,25 @@ public partial class HudScene : Node, IUiStageHost
         worldMapSide.Party = partyBook;
         worldMapSide.SelfCharacterId = () => Ms2Godot.Net.LiveSession.Instance?.CharacterId ?? 0;
         worldMapSide.CurrentChannel = () => Ms2Godot.Net.LiveSession.Instance?.CurrentChannel ?? 0;
+        // RequestWorldmap and its answer (live); offline the icon request is answered at once with no icons. FUN_1414738f0:
+        // the channel class table's count for groups 0-7, 0 for any other
+        worldMapSide.BossTooltipCount = hudModel.Tables.WorldmapBossTooltipCount;
+        unwatchWorldMap?.Invoke();
+        unwatchWorldMap = null;
+        if (Ms2Godot.Net.LiveSession.Instance is { } session)
+        {
+            worldMapSide.SendRequestWorldmap = (m, radio, w) => session.SendTalk(m == 0
+                ? new Ms2.Net.Packets.RequestWorldmapIcons(radio, w) : new Ms2.Net.Packets.RequestWorldmapAdditional(w));
+            worldMapSide.ChannelLimit = group => (uint)group < 8 && group < session.ClassTable.Count ? session.ClassTable[group] : 0;
+            Action<Ms2.Net.Packets.Worldmap> onWorldmap = WorldmapPacket;
+            session.WorldmapReceived += onWorldmap;
+            unwatchWorldMap = () => session.WorldmapReceived -= onWorldmap;
+        }
+        else
+        {
+            worldMapSide.SendRequestWorldmap = null;
+            worldMapSide.ChannelLimit = _ => 0;
+        }
         // AddQuestIcons: the character's quest records (live, or the shot fixture's) over the quest tables; the level the filters
         // read. GetLocalPlayer is WireTaxi's HasPlayer: offline there is no player, so no lines.
         worldMapSide.PlayerLevel = PlayerLevel;

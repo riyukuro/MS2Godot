@@ -14,7 +14,7 @@ namespace Ms2.Ui.Tests;
 /// with UIWorldMapDialog's C++ side (needs MS2_DATA).</summary>
 [NonParallelizable]   // sets UiHost.Tooltips, which every UiHost movie reads
 [DataFixture]
-public class WorldMapTests
+public partial class WorldMapTests
 {
     Func<string, string> commonByKeyBefore;
 

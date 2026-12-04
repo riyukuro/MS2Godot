@@ -16,9 +16,9 @@ public class RcWorldShareInfoTests {
         Assert.That(m.Mode, Is.EqualTo(0));
         Assert.That(m.Npc.NpcId, Is.EqualTo(0x015EF3D3));
         Assert.That(m.Npc.FieldId, Is.EqualTo(0x001E84D5));
-        Assert.That(m.Npc.Unk08, Is.EqualTo(2));
+        Assert.That(m.Npc.Channel, Is.EqualTo(2));
         Assert.That(m.Npc.Unk10, Is.EqualTo(0x5EA50AC4));
-        Assert.That(m.Npc.Unk18, Is.EqualTo(1));
+        Assert.That(m.Npc.Type, Is.EqualTo(1));
         Assert.That(r.Available, Is.EqualTo(0));
     }
 

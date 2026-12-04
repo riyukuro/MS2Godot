@@ -53,6 +53,7 @@ static class Gms2Opcodes {
         [Inbound.PlayerKillNotice] = 0xA5,
         [Inbound.DungeonWaiting] = 0xF2,
         [Inbound.LegionBattle] = 0xF6,
+        [Inbound.Worldmap] = 0x86,
         [Inbound.Club] = 0xF8,           // data/names/opcodes-kms2.tsv: recv 0xf6 -> 0xf8 Club (confirmed, shift 2; modes 28/28)
         [Inbound.Mentoring] = 0x10C,
         [Inbound.Survival] = 0x11B,
@@ -312,6 +313,7 @@ static class Gms2Opcodes {
         [Outbound.ResolvePenalty] = 0x45,
         [Outbound.TakeBoat] = 0x46,
         [Outbound.RequestTaxi] = 0x49,
+        [Outbound.RequestWorldmap] = 0x4B,
         [Outbound.Achieve] = 0x47,
         [Outbound.Mail] = 0x2D,
         [Outbound.BlackMarket] = 0x60,

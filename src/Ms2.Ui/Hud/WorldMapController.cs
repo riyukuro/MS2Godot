@@ -140,8 +140,8 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     {
         base.OnLoadComplete();
         if (Table == null) return;
-        // the boss icon tooltip (GetBossIconTooltip :779): no boss icons without the server's icon packet
-        Func<object[], object> bossTooltip = _ => null;
+        // the boss icon tooltip (GetBossIconTooltip :779): its argument is the icon's key, the field
+        Func<object[], object> bossTooltip = args => BossIconTooltip(UInt(args, 0));
         Host.Invoke("setTooltipFunctionBossIcon", bossTooltip);
         Host.Invoke("initializeIsland", (uint)JobGroupId, Host.Obj(("karkarIsland", Model.IsFeatureEnabled(3))));
         for (int i = 0; i < 2; i++) Host.Invoke("setCachedIslandIndexByWorld", (uint)i, (uint)islandIndex[i]);
@@ -304,15 +304,24 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     }
 
     /// <summary>
-    /// OnIconPacket (:884), packet 0x84 mode 0: the icons (LoadIconPacket), in quest mode its lines, the visited fields, the
-    /// npc quest lines, then the tiles. The buddy icons are not ported.
+    /// vfunc_79 (:400-421), the Worldmap packet: mode 0 the icons (<see cref="OnIconPacket"/>), mode 1 the additional infos
+    /// (<see cref="OnAdditionalInfoPacket"/>); any other mode nothing.
     /// </summary>
-    public void OnIconPacket()
+    public void OnWorldmap(Worldmap p)
+    {
+        if (p.Mode == 0) OnIconPacket(p);
+        else if (p.Mode == 1) OnAdditionalInfoPacket(p.Additional);
+    }
+
+    /// <summary>
+    /// OnIconPacket (:884), packet 0x84 mode 0: the icons (LoadIconPacket; null = no server, no icons), in quest mode its
+    /// lines, the visited fields, the npc quest lines, then the tiles. The buddy icons are not ported.
+    /// </summary>
+    public void OnIconPacket(Worldmap packet = null)
     {
         if (Host?.Entity == null || IsClosed) return;
-        dungeonIcons.Clear();                                   // LoadIconPacket: ClearIconInfos
-        partyIcons.Clear();
-        if (mode == 2) AddQuestIcons();
+        LoadIconPacket(packet);
+        if (mode == 2) { rankings.Clear(); AddQuestIcons(); }  // ClearAddtionalInfos, AddQuestIcons
         foreach (uint id in VisitedFields) visited.Add(id);     // FUN_141b58f00
         AddNpcQuestIcons();
         AddDungeonIcons();
@@ -320,6 +329,158 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         SelectPendingField();
         ApplyPendingSearch();
         BuildWorldTiles();
+    }
+
+    /// <summary>OnAdditionalInfoPacket (:903-908): LoadAddtionalInfos, then UpdateAdditionalInfos.</summary>
+    public void OnAdditionalInfoPacket(IReadOnlyList<WorldmapRanking> infos)
+    {
+        if (Host?.Entity == null || IsClosed || infos == null) return;
+        LoadAdditionalInfos(infos);
+        UpdateAdditionalInfos();
+    }
+
+    /// <summary>
+    /// The boss part of the manager's icon infos (IconInfo m_20: m_0 the npc, m_20 the type, m_8 the channels) by field.
+    /// m_80 (AddSpecialNpc, the records by npc) has no reader in the client: not kept.
+    /// </summary>
+    sealed class BossIcon
+    {
+        public int Npc, Type;
+        public readonly List<int> Channels = new();
+    }
+    readonly Dictionary<uint, BossIcon> bossIcons = new();
+    /// <summary>AddtionalInfo m_1c (LoadAddtionalInfos): the hot spot rank and its channel by field.</summary>
+    readonly Dictionary<uint, (int Ranking, int Channel)> rankings = new();
+
+    /// <summary>The boss icons the last icon packet left: field, npc, type and channels (for checks).</summary>
+    public IEnumerable<(uint Field, int Npc, int Type, IReadOnlyList<int> Channels)> BossIcons =>
+        bossIcons.Where(b => b.Value.Npc != 0).OrderBy(b => b.Key).Select(b => (b.Key, b.Value.Npc, b.Value.Type, (IReadOnlyList<int>)b.Value.Channels));
+
+    /// <summary>CMainSystem::FUN_1414738f0 (mainsystem.cpp:449): a channel group's channel count, DynamicChannel kind 0's
+    /// table (networkservice.cpp:986) for groups 0-7, 0 for any other.</summary>
+    public Func<int, int> ChannelLimit = _ => 0;
+
+    /// <summary>Client::Constants WorldmapBossTooltipCount (Define default 9, constantsblocks.cpp:1490): the channels a boss
+    /// tooltip lists.</summary>
+    public int BossTooltipCount = 9;
+
+    /// <summary>
+    /// WorldMapManager::LoadIconPacket (worldmapmanager.cpp:646-656): ClearIconInfos (the boss, dungeon and party parts), the
+    /// special npcs, the second list, the additional infos when sent.
+    /// </summary>
+    void LoadIconPacket(Worldmap p)
+    {
+        bossIcons.Clear();
+        dungeonIcons.Clear();
+        partyIcons.Clear();
+        if (p == null) return;
+        if (p.Npcs != null) LoadSpecialNpcs(p.Npcs);
+        if (p.Extra != null) LoadSpecialNpcs(p.Extra);
+        if (p.Additional != null) LoadAdditionalInfos(p.Additional);
+    }
+
+    /// <summary>
+    /// LoadSpecialNpcs (worldmapmanager.cpp:660-718), outside debug mode: a record whose field has no data or whose channel is
+    /// above the field's channel group limit is dropped; the rest sorted by channel. Per record with npc data: the field's
+    /// first npc takes the icon (npc and type), a record of another npc for that field is skipped, a channel above 0 is
+    /// listed.
+    /// </summary>
+    void LoadSpecialNpcs(IReadOnlyList<SpecialNpcInfo> list)
+    {
+        var records = new List<SpecialNpcInfo>(list.Count);
+        foreach (var r in list)
+        {
+            if (Table.FindField((uint)r.FieldId) is not { } f) continue;
+            if (r.Channel > ChannelLimit(f.ChannelGroupId)) continue;
+            records.Add(r);
+        }
+        foreach (var r in records.OrderBy(r => r.Channel))
+        {
+            if (Npcs?.Find(r.NpcId) == null) continue;
+            if (!bossIcons.TryGetValue((uint)r.FieldId, out var b)) bossIcons[(uint)r.FieldId] = b = new BossIcon();
+            if (b.Npc == 0) { b.Npc = r.NpcId; b.Type = r.Type; }
+            if (b.Npc != r.NpcId) continue;
+            if (r.Channel > 0) b.Channels.Add(r.Channel);
+        }
+    }
+
+    /// <summary>LoadAddtionalInfos (worldmapmanager.cpp:731-750): ClearAddtionalInfos, then each record's rank and channel.</summary>
+    void LoadAdditionalInfos(IReadOnlyList<WorldmapRanking> infos)
+    {
+        rankings.Clear();
+        foreach (var r in infos) rankings[(uint)r.FieldId] = (r.Ranking, r.Channel);
+    }
+
+    /// <summary>
+    /// FUN_141b5e160 (:1969-1992): a field's boss icon with npc data gives npcID, the frame ("event" for an event_icon npc,
+    /// else "elite" for class 3 or less or 7, else "boss") and bossIcon.
+    /// </summary>
+    void BossMembers(uint field, Dictionary<string, object> o)
+    {
+        if (!bossIcons.TryGetValue(field, out var b) || b.Npc == 0) return;
+        if (Npcs?.Find(b.Npc) is not { } n) return;
+        o["npcID"] = (uint)b.Npc;
+        o["bossFrameName"] = n.HasTag("event_icon") ? "event" : n.Class <= 3 || n.Class == 7 ? "elite" : "boss";
+        o["bossIcon"] = true;
+    }
+
+    /// <summary>WorldMapManager::BuildNpcRewardPreview(npc, tooltip): the boss's reward items on its tooltip.</summary>
+    public Action<int, AsTooltip> NpcRewardPreview;
+
+    /// <summary>
+    /// GetBossIconTooltip (@0x141b56c30, :779-840), null without a local player, an icon or npc data: the WorldMapTooltip_Boss
+    /// class (align 1, delays 300 / 5000), s_worldmap_tooltip_boss (0x71a) of the npc's title and name and its level ("??"
+    /// with hide_hpbar_level). Type 1 lists the first <see cref="BossTooltipCount"/> channels (0x71b the current one, 0x71c
+    /// the others) and 0x71d of the rest's count; any other type s_worldmap_tooltip_channel_all and enableLClick 0x764.
+    /// Then the reward preview.
+    /// </summary>
+    public AsTooltip BossIconTooltip(uint field)
+    {
+        if (!HasPlayer()) return null;
+        if (!bossIcons.TryGetValue(field, out var b)) return null;
+        if (Npcs?.Find(b.Npc) is not { } n) return null;
+        var tip = new AsTooltip { ["tooltip"] = "WorldMapTooltip_Boss", ["onDelay"] = 300, ["offDelay"] = 5000 };
+        tip.SetTooltipAlign(1);
+        string name = Model.Tables.NpcNameWithTitle(b.Npc) ?? "";     // FUN_1401aa6a0
+        string title = Model.Tables.Common(0x71a) ?? "";
+        tip["text"] = n.HideHpBarLevel ? Fill(title, name, "??") : Fill(title, name, (ushort)n.Level);
+        if (b.Type == 1)
+        {
+            int shown = Math.Min(b.Channels.Count, Math.Max(BossTooltipCount, 0));
+            var channels = new string[shown];
+            for (int i = 0; i < shown; i++) channels[i] = ChannelLine(b.Channels[i]);
+            tip["channels"] = channels;
+            if (b.Channels.Count > BossTooltipCount)
+                tip["extra"] = Fill(Model.Tables.Common(0x71d) ?? "", b.Channels.Count - BossTooltipCount);
+        }
+        else
+        {
+            tip["extra"] = Common("s_worldmap_tooltip_channel_all");
+            tip["enableLClick"] = Model.Tables.Common(0x764) ?? "";
+        }
+        NpcRewardPreview?.Invoke(b.Npc, tip);
+        return tip;
+    }
+
+    /// <summary>CRewardPreviewTable::GetBoss(npc) != null (OnBoss's type 1 test).</summary>
+    public Func<int, bool> HasBossRewardPreview = _ => false;
+    /// <summary>UIBossRewardPreviewDialog (0x4efb): RequestCloseDialog, SetNpcId(npc), OpenDialog.</summary>
+    public Action<int> OpenBossRewardPreview;
+    /// <summary>UIWorldChampionRewardDialog (0x4f68)'s SendWorldChampionMode8 (OnBoss's type 2).</summary>
+    public Action WorldChampionReward;
+
+    /// <summary>
+    /// OnBoss (:555-585): the clicked icon's key (the field); its boss of type 1 opens the boss reward preview on the npc
+    /// (behind feature 0x1a, when the npc has a preview), of type 2 asks the world champion rewards.
+    /// </summary>
+    void OnBoss(uint field)
+    {
+        if (!bossIcons.TryGetValue(field, out var b) || b.Npc == 0) return;
+        if (b.Type == 1)
+        {
+            if (FeatureEnabled(DungeonRoomFeature) && HasBossRewardPreview(b.Npc)) OpenBossRewardPreview?.Invoke(b.Npc);
+        }
+        else if (b.Type == 2) WorldChampionReward?.Invoke();
     }
 
     void SelectPendingField()
@@ -437,7 +598,8 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         if (!TileShown(t)) return null;
         var o = new Dictionary<string, object>();
         TileMembers(t, o);
-        // the icon parts (FUN_141b5e160 boss, e330 portals, e580 npc quests, e9e0 party, ec30 buddies): no icons offline
+        BossMembers(t.FieldId, o);
+        // the icon parts (e330 portals, e580 npc quests, e9e0 party, ec30 buddies): no portal or buddy icons
         o["portal"] = Array.Empty<object>(); o["portaltimes"] = Array.Empty<object>();
         Quests?.Members(Quests.NpcLines(t.FieldId), o);     // FUN_141b5e580: the npc quest lines
         if (Quests == null) { o["quest"] = Array.Empty<object>(); o["questType"] = Array.Empty<object>(); o["questLevel"] = Array.Empty<object>(); }
@@ -964,7 +1126,15 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
                 if (Quests != null) Quests.Members(Quests.TileLines(t.FieldId), o);
                 else { o["quest"] = Array.Empty<object>(); o["questType"] = Array.Empty<object>(); o["questLevel"] = Array.Empty<object>(); }
                 break;
-            // 1 (ranking) comes from the server; 4 (fishing, FUN_141b60170) needs the fishing table: not ported
+            case 1:     // FUN_141b5faa0 (:2188): the rank and its channel line; GetOrAddAddtionalInfo makes an info (0, channel 0)
+                        // for a field the packet did not name
+            {
+                rankings.TryGetValue(t.FieldId, out var r);
+                o["ranking"] = ((uint)r.Ranking).ToString(CultureInfo.InvariantCulture);
+                o["rankingChannel"] = ChannelLine(r.Channel);
+                break;
+            }
+            // 4 (fishing, FUN_141b60170) needs the fishing table: not ported
         }
         if (selected == t.FieldId) o["fieldSearchID"] = selected;
         return o;
@@ -984,7 +1154,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         switch (mode)
         {
             case 1: SendRequestWorldmap?.Invoke(1, 0, world); break;
-            case 2: AddQuestIcons(); UpdateAdditionalInfos(); break;
+            case 2: rankings.Clear(); AddQuestIcons(); UpdateAdditionalInfos(); break;     // ClearAddtionalInfos first
             case 0: case 3: case 4: UpdateAdditionalInfos(); break;
         }
     }
@@ -1373,9 +1543,12 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
                 // :586-603: behind feature 0x1a; the id is a dungeon or a room id (OpenDungeonOrRoom)
                 if (FeatureEnabled(DungeonRoomFeature) && args.Length > 0) OpenDungeonOrRoomDialog?.Invoke(UInt(args, 0));
                 return true;
-            // a portal move, the boss dialog and the mission reward (SendQuest :1782, the Quest packet 0x1a once the
+            // a portal move and the mission reward (SendQuest :1782, the Quest packet 0x1a once the
             // round's target is reached) move the player or spend: not here
-            case "onportal": case "onboss":
+            case "onboss":
+                if (args.Length > 0) OnBoss(UInt(args, 0));
+                return true;
+            case "onportal":
             case "onclickmissionreward":
                 return true;
         }

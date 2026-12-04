@@ -40,6 +40,8 @@ public sealed class WorldMapTable
         /// <summary>m_nCashTaxiNotDeparture: &lt;cashCall cashTaxiNotDeparture&gt; (fielddata.cpp:736); m_nEnterAdminLevel:
         /// &lt;property enterAdminLevel&gt; (:669).</summary>
         public int CashTaxiNotDeparture, EnterAdminLevel;
+        /// <summary>m_nChannelGroupId: &lt;property channelGroupID&gt; (fielddata.cpp:668), the index into the channel class table.</summary>
+        public int ChannelGroupId;
         public bool CashTaxiDepartureAllowed => CashTaxiNotDeparture == 0;   // fielddata.cpp:799
         public bool MapSearch = true;   // the ctor's m_bMapSearch(true) (fielddata.cpp:548)
         public bool IsIndoor => IndoorMask == 2 || IndoorMask == 4;     // IsIndoor (fielddata.cpp:757)
@@ -120,6 +122,7 @@ public sealed class WorldMapTable
             f.CashTaxiNotDestination = Int(env.Element("cashCall"), "cashTaxiNotDestination");
             f.CashTaxiNotDeparture = Int(env.Element("cashCall"), "cashTaxiNotDeparture");
             f.EnterAdminLevel = Int(prop, "enterAdminLevel");
+            f.ChannelGroupId = Int(prop, "channelGroupID");
             if (env.Element("indoor") is { } indoor) f.IndoorMask = 1 << Int(indoor, "type");
             fields[f.Id] = f;
         }

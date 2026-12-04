@@ -1263,6 +1263,9 @@ public partial class LiveSession : Node
     public event Action<NpcNotice> NpcNoticeReceived;
     /// <summary>WorldShareInfo mode 0 (OnWorldShareInfo, scenestategame.cpp:9756): an announced npc for the HUD's boss notice.</summary>
     public event Action<Ms2.Net.Packets.SpecialNpcInfo> WorldShareInfoReceived;
+    /// <summary>Worldmap (UIWorldMapDialog::vfunc_79, uiworldmapdialog.cpp:400-421): the boss icons and hot spot ranks the
+    /// world map asked for.</summary>
+    public event Action<Ms2.Net.Packets.Worldmap> WorldmapReceived;
     public event Action<TriggerDuelHpBar> DuelHpBarReceived;      // Trigger type 0x15 (OnNpcDuelHpBar), the HUD's when it listens
     /// <summary>The minimap dialog's ping send (MinimapPing 0xB1).</summary>
     public void SendMinimapPing(Ms2.Net.Wire.IOutPacket packet)
@@ -3602,6 +3605,14 @@ public partial class LiveSession : Node
                 string applied = w.Mode != 0 ? "nothing" : WorldShareInfoReceived != null ? "to the HUD" : "no HUD";
                 if (w.Mode == 0) WorldShareInfoReceived?.Invoke(w.Npc);
                 if (LiveCheck) GD.Print($"live: world share info mode {w.Mode} npc {w.Npc.NpcId} field {w.Npc.FieldId}: {applied}");
+            }
+            else if (game.Is(p, Inbound.Worldmap))
+            {
+                // UIWorldMapDialog::vfunc_79: mode 0 the icons (OnIconPacket), mode 1 the hot spot ranks (OnAdditionalInfoPacket)
+                var w = Ms2.Net.Packets.Worldmap.Read(p.Reader());
+                if (LiveCheck)
+                    GD.Print($"live: worldmap mode {w.Mode} npcs {w.Npcs?.Count ?? 0} extra {w.Extra?.Count ?? 0} ranks {w.Additional?.Count ?? -1}: {(WorldmapReceived != null ? "to the world map" : "no world map")}");
+                WorldmapReceived?.Invoke(w);
             }
             else if (game.Is(p, Inbound.BannerList))
                 { Ms2.Net.Packets.BannerList.Read(p.Reader()); ReadNotApplied("BannerList", 0); }   // CAdBannerManagerCli::OnBannerList (adbannermanagercli.cpp:31): the ad banner manager and its consumers (cash shop, title) are not ported

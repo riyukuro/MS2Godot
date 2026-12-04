@@ -4,10 +4,12 @@ using Maple2.PacketLib.Tools;
 namespace Ms2.Net.Packets;
 
 /// <summary>
-/// One SpecialNPCInfo (SpecialNPCInfo::Read, winhttpclient.cpp:1492), 19 bytes: i32 npc id, i32 field id, u16, i64, u8. The
-/// client names none of the last three; the recordings carry 2, a unix time and 1.
+/// One SpecialNPCInfo (SpecialNPCInfo::Read, winhttpclient.cpp:1492), 19 bytes: i32 npc id, i32 field id, u16 channel (m_n08,
+/// which WorldMapManager::LoadSpecialNpcs checks against the field's channel limit and lists), i64 (m_n10, unnamed; the
+/// recordings carry a unix time), u8 type (m_n18: the world map's boss icon kind, 1 a field boss with its channels, 2 the
+/// world champion on every channel).
 /// </summary>
-public readonly record struct SpecialNpcInfo(int NpcId, int FieldId, ushort Unk08, long Unk10, byte Unk18)
+public readonly record struct SpecialNpcInfo(int NpcId, int FieldId, ushort Channel, long Unk10, byte Type)
 {
     public const int Size = 19;
 
