@@ -167,22 +167,23 @@ public sealed class UiAssets
         s.Layouts = (k, withLibrary, full, plain) => LayoutCache.Get(p, k, withLibrary, full, plain);
         return s; });
 
-    /// <summary>Parses the shared dependency movies on a worker thread while the field loads.</summary>
-    public static void Prefetch(PackSet packs, params string[] keys)
+    /// <summary>
+    /// Parses the shared dependency movies (<paramref name="keys"/>) on a worker thread while the field loads, then reads on
+    /// the same worker what the dialogs that open on their own in play (<paramref name="dialogs"/>) read on their first open
+    /// (their movies, code and layouts; <see cref="Ms2.Avm2.Flash.MovieSource.Warm"/>), so that open makes only its runtime.
+    /// One worker for both: the dialogs' imports are the movies just parsed. Done once per pack set; a later call finds
+    /// everything cached.
+    /// </summary>
+    public static void Prefetch(PackSet packs, string[] keys, params string[] dialogs)
     {
         var ui = new UiAssets(packs);
-        System.Threading.Tasks.Task.Run(() => { foreach (var k in keys) try { ui.Dependency(k); } catch { } try { ui.FontBytes("$Font_SD_Neo_1"); } catch { } });
-    }
-
-    /// <summary>
-    /// Reads and parses, on a worker thread while the field loads, what the dialogs that open on their own in play read on
-    /// their first open (their movies, code and layouts; <see cref="Ms2.Avm2.Flash.MovieSource.Warm"/>), so that open makes
-    /// only its runtime. Done once per pack set; a later call finds everything cached.
-    /// </summary>
-    public static void PrefetchDialogs(PackSet packs, params string[] movies)
-    {
-        var src = new UiAssets(packs).Movies;
-        System.Threading.Tasks.Task.Run(() => { foreach (var k in movies) try { src.Warm(k); } catch (Exception e) { EngineCalls.Warn($"UI prefetch {k}: {e.Message}"); } });
+        var src = dialogs.Length > 0 ? ui.Movies : null;   // the dialogs' source, taken on the main thread
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            foreach (var k in keys) try { ui.Dependency(k); } catch { }
+            try { ui.FontBytes("$Font_SD_Neo_1"); } catch { }
+            foreach (var k in dialogs) try { src.Warm(k); } catch (Exception e) { EngineCalls.Warn($"UI prefetch {k}: {e.Message}"); }
+        });
     }
 
     // A movie's layout is read once per pack set (from the install's layout file, LayoutCache, else parsed), and every load
