@@ -170,7 +170,9 @@ public sealed class FieldInteractDraws
         {
             foreach (var h in effectHandles.Values) if (h != 0) effects.FadeOut(h, 0);
             foreach (var h in particles.Values) if (h != 0) effects.FadeOut(h, 0);
+            if (reactionHandle != 0) effects.FadeOut(reactionHandle, 0);
         }
+        reactionHandle = 0;
         effectHandles.Clear();
         particles.Clear();
         foreach (var a in spawnedActors.Values) if (GodotObject.IsInstanceValid(a.Root)) a.Root.QueueFree();
