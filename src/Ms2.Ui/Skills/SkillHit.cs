@@ -612,8 +612,9 @@ public static class SkillHit
     /// <see cref="HitCandidate.PartBoxes"/> is, the first one hit giving the metric (basecollision.cpp:259-276); else its body
     /// box (vfunc_26). The caster is never a Ridee here (the Ridee objects are skipped first, :232), so the m_bRideToRider
     /// branch puts the caster itself first.
-    /// STILL-OPEN: the all-anchors boxes (m_bUseAllAnchors, vfunc_28 / m_arrE88) are asked for only by a magic's pick
-    /// (magicdata.cpp:1774, :1900), which is not ported; a row's box whose node the model lacks is never posed in the client
+    /// STILL-OPEN: the all-anchors boxes (m_bUseAllAnchors, vfunc_28 / m_arrE88, the npc's &lt;nodeServerCollisions&gt;) are
+    /// asked for only by a magic's pick whose m_n534 is set (magicdata.cpp:1774, :1900); the magic picks take m_n534 as 0 and
+    /// those rows are not read, so such a magic tests the node parts as well; a row's box whose node the model lacks is never posed in the client
     /// (vfunc_50 :2169, its NxBox unset) and is left out here.
     /// </summary>
     public static void Detect(in SkillHitShape shape, Vector3 pos, Vector3 rotDegrees, int sortMode, bool includeCaster,
