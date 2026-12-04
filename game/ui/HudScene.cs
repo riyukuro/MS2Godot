@@ -3628,7 +3628,14 @@ public partial class HudScene : Node, IUiStageHost
         };
         // UIAlignWidgetManager::LoadWidgets (uiservice.cpp:1941): table/alignwidget.xml, one manager for the scene
         hudModel.AlignWidgets = alignWidgets ??= AlignWidgetManager.Load(assets.Table("table/alignwidget.xml")?.Root);
-        hudModel.Keys = new KeyTable(assets.Packs, assets.Language);
+        hudModel.Keys = new KeyTable(assets.Packs, assets.Language)
+        {
+            // CKeyTable::GetKeySkillId (keytable.cpp:1418): type 2 keys list by korDynamicAction.xml, type 1 keys go quiet
+            // while the guide restricts limit 8 (notice 0x888)
+            DynamicActionListed = id => id > 0 && hudModel.Tables.DynamicActionReserved((uint)id) != null,
+            ShortcutsRestricted = () => Ms2.Ui.Guide.GuideManager.Current?.IsRestricted(Ms2.Ui.Guide.GuideLimit.ItemUse) == true,
+            ShortcutsRestrictedNotice = () => SystemNotice("s_tutorial_shortcutkey_limit"),
+        };
         WireReservedWordState(hudModel.Tables.ReservedWords);
         // the server's key table when live (OnKeyTable), else the packet a new character gets
         hudModel.ServerKeys = Ms2Godot.Net.LiveSession.Instance?.KeyTable is { Loaded: true } live ? live

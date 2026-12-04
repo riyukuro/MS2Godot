@@ -64,8 +64,9 @@ public partial class HudScene
     /// Unk_PCMove::FUN_141683ef0 (@0x141683ef0) says no: it asks CInputKeyHandler::FUN_14116d7a0(0xf), so a focused text field
     /// of a movie (CUIService::IsTextFieldFocused) or the loading screen keeps the casts off (<see cref="Ms2.Ui.InputBlock"/>).
     /// The held item key (0x493e2) gives the held item's skill while m_n1050 is set (<see cref="CastHeldItemSkill"/>).
-    /// STILL-OPEN: the skill expansion keys are not read; the item's own request fields (the item uid on the skill request)
-    /// are not carried.
+    /// The skill expansion keys are KeyTable's type 2 keys (CDynamicActionData::IsListed) and the guide's limit 8 on type 1 keys
+    /// (notice 0x888), both set when the table is made; the item's own request field (the uid, request.item) goes with the
+    /// quick slot's item (<see cref="SkillCast.Request"/>).
     /// </summary>
     bool CastKeys(InputEvent e)
     {
@@ -193,11 +194,11 @@ public partial class HudScene
     /// with the item uid on the record (request.item): CreateSkillRecord directly (<see cref="SkillCast.ItemRequest"/>), not
     /// the quick slot chain (CSkillSystem::FUN_141764e30), then the record to the state (<see cref="RouteOwn"/>, the port's
     /// MyPC::vfunc_102); a ride item's record reaches the ride item use.
-    /// STILL-OPEN: the guide restriction 8 (notice 2184).
     /// </summary>
     void CastItemSkill(Ms2.Ui.Items.Item item)
     {
         if (item?.Data is not { Type: 2 or 5 or 9 } data || item.Uid == 0) return;
+        if (hudModel?.Keys?.ShortcutsRestricted?.Invoke() == true) { hudModel.Keys.ShortcutsRestrictedNotice?.Invoke(); return; }
         if (GetTree().GetFirstNodeInGroup(Player.Group) is not Player me) return;
         var w = QuickSlotWorld();
         int skill = QuickSlotEdit.ItemSkillId(w, data);
@@ -530,7 +531,7 @@ public partial class HudScene
         if (hudModel?.Keys is not { } keys || ownPollWorld == null) return null;
         castKeyWorld = ownPollWorld;
         castKeyHeld = ownPollHeld;
-        int id = keys.GetSkillIdByKey(dik, ownPollWorld.HasPc, CastAttackSkill, CastHeldItemSkill, hudModel.ServerKeys);
+        int id = keys.GetSkillIdByKey(dik, ownPollWorld.HasPc, CastAttackSkill, CastHeldItemSkill, hudModel.ServerKeys, null, false);
         return id == 0 ? null : ownPollWorld.Tables.GetSkillData((uint)id);
     }
 

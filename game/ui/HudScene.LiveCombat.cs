@@ -357,7 +357,7 @@ public partial class HudScene
         if (hudModel?.Keys is not { } keys) return 0;
         var w = QuickSlotWorld();
         for (int dik = 1; dik < Ms2.Ui.KeyboardKeys.Count; dik++)
-            if (keys.GetSkillIdByKey(dik, w.HasPc, static () => 0, null, hudModel.ServerKeys) == (int)skillId) return dik;
+            if (keys.GetSkillIdByKey(dik, w.HasPc, static () => 0, null, hudModel.ServerKeys, null, false) == (int)skillId) return dik;
         return 0;
     }
 

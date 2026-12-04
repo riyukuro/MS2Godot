@@ -134,6 +134,43 @@ public class KeySkillTests
         Assert.That(t.GetKeySkillId(0x99, null), Is.EqualTo(0), "no key data");
     }
 
+    [Test] public void TheTableHoldsTheDynamicActionListForItsTypeTwoKeys()
+    {
+        var t = Keys(new KeyBinding(KeyE, 2, 777, 5, 0));
+        Assert.That(Skill(t, KeyE, null), Is.EqualTo(0), "no list: listed for none");
+        t.DynamicActionListed = c => c == 777;
+        Assert.That(Skill(t, KeyE, null), Is.EqualTo(777), "CDynamicActionData::IsListed through GetSkillIdByKey");
+        Assert.That(t.GetKeySkillId(KeyE, null, c => false), Is.EqualTo(0), "a call's own list wins");
+        t.DynamicActionListed = c => false;
+        Assert.That(Skill(t, KeyE, null), Is.EqualTo(0), "not listed");
+    }
+
+    [Test] public void AGuideRestrictionOnShortcutsRefusesTypeOneKeysWithTheNotice()
+    {
+        // keytable.cpp:1432-1438: IsRestricted(8) gives 0 and FUN_141275260(0x888, 1, 1); the other types and quick slots go on
+        var t = Keys(new KeyBinding(KeyQ, 1, 777, 4, 0), new KeyBinding(Key1, 1, Slot0, 0, 0), new KeyBinding(KeyE, 3, 777, 9, 0));
+        bool restricted = false; int notices = 0;
+        t.ShortcutsRestricted = () => restricted;
+        t.ShortcutsRestrictedNotice = () => notices++;
+        var s = Slots(0);
+        Assert.That(Skill(t, KeyQ, s), Is.EqualTo(4));
+        Assert.That(notices, Is.EqualTo(0));
+        restricted = true;
+        Assert.That(Skill(t, KeyQ, s), Is.EqualTo(0), "refused");
+        Assert.That(notices, Is.EqualTo(1), "the notice");
+        Assert.That(Skill(t, KeyQ, s), Is.EqualTo(0));
+        Assert.That(notices, Is.EqualTo(2), "once per ask");
+        Assert.That(Skill(t, Key1, s), Is.EqualTo(10200001), "a quick slot key is not restricted");
+        Assert.That(Skill(t, KeyE, s), Is.EqualTo(9), "another type is not restricted");
+        Assert.That(notices, Is.EqualTo(2));
+        // the per-frame polls ask without the notice
+        Assert.That(t.GetSkillIdByKey(KeyQ, true, () => 100, () => null, s, null, false), Is.EqualTo(0));
+        Assert.That(t.IsKeyOfSkill(KeyQ, 4, s), Is.False);
+        Assert.That(notices, Is.EqualTo(2), "no notice from a poll");
+        restricted = false;
+        Assert.That(t.IsKeyOfSkill(KeyQ, 4, s), Is.True, "the guide lifts it");
+    }
+
     [Test] public void TheItemUidComesFromAnyPriorityOrThePairKey()
     {
         var t = Keys(new KeyBinding(Key1, 1, Slot0, 0, 0), new KeyBinding(KeyQ, 1, Slot1, 0, 2), new KeyBinding(LShift, 1, Slot1, 0, 1));

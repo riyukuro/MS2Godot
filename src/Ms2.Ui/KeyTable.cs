@@ -379,14 +379,24 @@ public sealed class KeyTable : IKeyTable
         return -1;
     }
 
+    /// <summary>CDynamicActionData::IsListed for an action code (korDynamicAction.xml lists the skill id). Set once by the host;
+    /// null lists none. A call's own <c>dynamicActionListed</c> overrides it.</summary>
+    public Func<long, bool> DynamicActionListed;
+
+    /// <summary>CGuideManager::IsRestricted(8) (the guide's item / shortcut use limit). Set once by the host; null = never.</summary>
+    public Func<bool> ShortcutsRestricted;
+
+    /// <summary>FUN_141275260(0x888, 1, 1): the system notice of a refused type 1 key (common string s_tutorial_shortcutkey_limit).</summary>
+    public Action ShortcutsRestrictedNotice;
+
     /// <summary>
     /// GetKeySkillId @0x14142d9b0 (:1418) on FindKeyData(key) (:1150): a quick slot action gives the skill of its slot on the
-    /// current page (GetQuickSlotEntry, :1574; 0 for an empty slot); type 1 the key's slot; type 2 the action code when
-    /// CDynamicActionData lists it (<paramref name="dynamicActionListed"/>, null = listed for none); else the key's slot.
-    /// STILL-OPEN: type 1's CGuideManager IsRestricted(8) refusal and its FUN_141275260(0x888, 1, 1) notice are not ported,
-    /// and CDynamicActionData is not loaded (the HUD passes null).
+    /// current page (GetQuickSlotEntry, :1574; 0 for an empty slot); type 1 the key's slot, or 0 with the notice while the guide
+    /// restricts limit 8 (<see cref="ShortcutsRestricted"/>; <paramref name="notify"/> false asks without the notice, for the
+    /// per-frame polls); type 2 the action code when CDynamicActionData lists it (<paramref name="dynamicActionListed"/>, else
+    /// <see cref="DynamicActionListed"/>, null = listed for none); else the key's slot.
     /// </summary>
-    public int GetKeySkillId(int key, ServerKeyTable slots, Func<long, bool> dynamicActionListed = null)
+    public int GetKeySkillId(int key, ServerKeyTable slots, Func<long, bool> dynamicActionListed = null, bool notify = true)
     {
         if (!byId.TryGetValue(key, out var k)) return 0;
         if (IsQuickSlotAction(k.Code))
@@ -395,8 +405,20 @@ public sealed class KeyTable : IKeyTable
             if (index < 0 || slots == null) return 0;
             return slots.Entry(slots.CurrentPage, index).SkillId;
         }
-        if (k.Type == 1) return k.Slot;
-        if (k.Type == 2) return dynamicActionListed != null && dynamicActionListed(k.Code) ? (int)k.Code : 0;
+        if (k.Type == 1)
+        {
+            if (ShortcutsRestricted?.Invoke() == true)
+            {
+                if (notify) ShortcutsRestrictedNotice?.Invoke();
+                return 0;
+            }
+            return k.Slot;
+        }
+        if (k.Type == 2)
+        {
+            var listed = dynamicActionListed ?? DynamicActionListed;
+            return listed != null && listed(k.Code) ? (int)k.Code : 0;
+        }
         return k.Slot;
     }
 
@@ -408,7 +430,7 @@ public sealed class KeyTable : IKeyTable
     public bool IsKeyOfSkill(int key, int skillId, ServerKeyTable slots)
     {
         if (!byId.TryGetValue(key, out var k) || !IsKeyEntryValid(k, slots)) return false;
-        return GetKeySkillId(key, slots) == skillId;
+        return GetKeySkillId(key, slots, null, false) == skillId;
     }
 
     /// <summary>IsKeyEntryValid @0x14142cf60 (keytable.cpp:1292-1314): a type and a code, a quick slot action's slot not empty
@@ -472,12 +494,12 @@ public sealed class KeyTable : IKeyTable
     /// null = no held item, which falls through); else <see cref="GetKeySkillId"/>.
     /// </summary>
     public int GetSkillIdByKey(int key, bool hasPlayer, Func<int> attackSkill, Func<int?> heldItemSkill, ServerKeyTable slots,
-                               Func<long, bool> dynamicActionListed = null)
+                               Func<long, bool> dynamicActionListed = null, bool notify = true)
     {
         if (!hasPlayer) return 0;
         if (IsKeyBoundToAction(key, 0x49401)) return attackSkill();
         if (IsKeyBoundToAction(key, HeldItemAction) && heldItemSkill?.Invoke() is { } held) return held;
-        return GetKeySkillId(key, slots, dynamicActionListed);
+        return GetKeySkillId(key, slots, dynamicActionListed, notify);
     }
 
     /// <summary>
