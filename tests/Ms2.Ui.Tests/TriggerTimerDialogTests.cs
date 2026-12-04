@@ -86,6 +86,27 @@ public class TriggerTimerDialogTests
         return g;
     }
 
+    /// <summary>
+    /// The clock face (m_timer) is placed at alpha 0 and faded in by the popup's moves of frames 1-9. With 10 s or less left
+    /// the first time call runs the second busy function (TriggerTimerDialog fn_871: gotoAndPlay "_busy", frame 20) while the
+    /// fade is still playing; the jump applies the skipped moves (Sprite::GotoFrame @0x1425db6b0), so the face shows.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void TheClockFaceShowsAtFullAlphaAfterTheJumpToBusy()
+    {
+        var g = Load(1_000_000, 8_000, 1);
+        object face = g.H.Child("m_timer"), popup = g.H.Get(face, "parent");
+        Assert.That(Rt.ToNumber(g.H.Get(popup, "currentFrame")), Is.LessThan(10), "still fading in");
+        g.C.Update();
+        Assert.That(g.C.ShownTime, Is.EqualTo("0008"));
+        Assert.That(Rt.ToNumber(g.H.Get(popup, "currentFrame")), Is.EqualTo(21), "the jump to _busy");
+        Assert.That(Rt.ToNumber(g.H.Get(face, "alpha")), Is.EqualTo(1).Within(1e-6));
+        for (int i = 0; i < 3; i++) g.H.Player.Tick();
+        Assert.That(Rt.ToNumber(g.H.Get(face, "alpha")), Is.EqualTo(1).Within(1e-6), "playing on in the busy part");
+        Assert.That(g.RT.Errors, Is.Empty);
+    }
+
     [Test]
     [GameData]
     public void TheDialogShowsTheMinutesAndSecondsAndStartsTheLowTimeEffectOnce()

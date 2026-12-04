@@ -108,6 +108,7 @@ public class RoomTimerTests
         public TimerDialogController C;
         public UiHost H;
         public Runtime RT;
+        public Player P;
         public int Server = 1_000_000;
         public uint Ms = 50_000;
         public readonly List<string> Effects = new();
@@ -135,7 +136,7 @@ public class RoomTimerTests
         g.C.SetTime(start, duration, offset);
         var (rt, p) = src.Open(g.C.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1920; p.StageH = 1080;
-        g.RT = rt;
+        g.RT = rt; g.P = p;
         g.H = new UiHost(p, g.C, new UiModel(tables));
         Assert.That(g.H.Load(), Is.True, g.C.Movie + " load: " + string.Join("; ", rt.Errors));
         for (int i = 0; i < 5; i++) p.Tick();
@@ -158,6 +159,38 @@ public class RoomTimerTests
         Assert.That(g.C.LastTimeCall, Is.EqualTo("resetTime"));
         g.C.ShowIncreaseEffect();
         g.C.ShowDecreaseEffect();
+        Assert.That(g.RT.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// The clock face (m_timer) is placed at alpha 0 and faded in by the popup's moves of frames 1-9. With more than 30 s left the
+    /// first time call runs the normal function (TimerDialog fn_909: gotoAndStop "_normal", frame 14, whose own move sets only
+    /// the matrix) while the fade is still playing. A goto applies the skipped moves as one timeline snapshot
+    /// (Sprite::GotoFrame @0x1425db6b0), so the face shows at full alpha; the same after the busy jump and a reset back.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void TheClockFaceShowsAtFullAlphaAfterTheJumpToNormal()
+    {
+        var g = Load(1_000_000, 75_000);
+        object face = g.H.Child("m_timer"), popup = g.H.Get(face, "parent");
+        int Frame() => (int)Rt.ToNumber(g.H.Get(popup, "currentFrame"));
+        double Alpha() { for (int i = 0; i < 3; i++) g.P.Tick(); return Rt.ToNumber(g.H.Get(face, "alpha")); }
+        Assert.That(Frame(), Is.LessThan(10), "still fading in");
+        g.Step(0);
+        Assert.That((g.C.LastTimeCall, Frame()), Is.EqualTo(("resetTime", 15)), "the jump to _normal");
+        Assert.That(Alpha(), Is.EqualTo(1).Within(1e-6), "after the jump to _normal");
+        g.Step(1_000);
+        Assert.That(Alpha(), Is.EqualTo(1).Within(1e-6), "after a set");
+        g.C.SetTime(1_000_000, 11_000, 0);         // 11 s left: reset, then the 10 s busy jump
+        g.Step(200);
+        g.Step(1_000);
+        Assert.That(Frame(), Is.GreaterThanOrEqualTo(21), "the busy part");
+        Assert.That(Alpha(), Is.EqualTo(1).Within(1e-6), "in the busy part");
+        g.C.SetTime(1_000_000, 60_000, 0);         // a new time: back to _normal
+        g.Step(200);
+        Assert.That((g.C.LastTimeCall, Frame()), Is.EqualTo(("resetTime", 15)), "back to _normal");
+        Assert.That(Alpha(), Is.EqualTo(1).Within(1e-6), "after the jump back to _normal");
         Assert.That(g.RT.Errors, Is.Empty);
     }
 
