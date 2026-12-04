@@ -89,7 +89,8 @@ public partial class HudScene : Node, IUiStageHost
     string dragShot;                        // --uigen-drag FROM>TO: both windows open, then a mouse drag from one slot binding to another (FROM "worn": the first worn equip slot)
     Vector2 dragFrom, dragTo;
     Ms2.Formats.World.DungeonRoomTable dungeonRooms => hudModel?.Tables?.DungeonRooms;     // the one room table (DungeonRoomTable::GetInstance), shared with the dungeon dialogs
-    bool damageShot;                        // --damageshot: hits, exp, meso and a quest item's gain on the own player
+    bool damageShot;                        // --damageshot: hits, exp, meso and a quest item's gain on the own player, then a
+                                            // monster's critical, miss and block and the player's miss and block
     bool questFixture;                      // --questlog-fixture: the shot's quest log lists made-up quest state (QuestShotState)
 
     public override void _Ready()
@@ -5606,8 +5607,8 @@ public partial class HudScene : Node, IUiStageHost
         if (dragShot != null && frames == 220) PlaceBeside(inventoryMovie, myInfoMovie);
         if (dragShot != null && frames >= 240 && frames <= 270) DragStep(frames - 240);
         if (partyMenuShot != 0 && frames >= 240 && frames <= 244) ShotPartyMenu(partyMenuShot, frames - 240);
-        if (damageShot && frames is 282 or 286 or 290) ShotDamage(frames);
-        if (damageShot && frames is 284 or 288 or 292)
+        if (damageShot && frames is 282 or 286 or 290 or 294 or 297) ShotDamage(frames);
+        if (damageShot && frames is 284 or 288 or 292 or 296 or 299)
         {
             DirAccess.MakeDirRecursiveAbsolute(shotDir);
             GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(shotDir, $"damage_{frames}.png"));
@@ -5623,10 +5624,20 @@ public partial class HudScene : Node, IUiStageHost
     }
 
     /// <summary>The damage text shot's numbers on the own player: a hit and a critical, exp, meso, then quest exp (queued)
-    /// and the first type 3 (quest) item of the 3000000xx ids with its icon.</summary>
+    /// and the first type 3 (quest) item of the 3000000xx ids with its icon; then on a monster target beside the player
+    /// (the Monster looks, bUser false) a critical dealt by the player and the player's miss, then the monster's miss and
+    /// block and the player's block.</summary>
     void ShotDamage(int frame)
     {
         if (damageText == null) return;
+        if (frame is 294 or 297)
+        {
+            if (GetTree().GetFirstNodeInGroup(Player.Group) is not Node3D p) { GD.PushWarning("damage shot: no player"); return; }
+            var monster = new DamageTarget(p, () => p.GlobalPosition + new Vector3(1.6f, 1.6f, 0), false);
+            if (frame == 294) { damageText.OnPc(monster, 98765, 1, true, user: false); damageText.OnPlayer(0, 2); }
+            else { damageText.OnPc(monster, 0, 2, true, user: false); damageText.OnPc(monster, 0, 3, true, user: false); damageText.OnPlayer(0, 3); }
+            return;
+        }
         if (frame == 282) { damageText.OnPlayer(-1234, 0); damageText.OnExp(5280, 0); damageText.OnMeso(null, 750); }
         if (frame == 286) { damageText.OnPlayer(-56789, 1); damageText.OnExp(320, 0xc20); damageText.OnExp(40, 0xc21); }
         if (frame == 290)
