@@ -31,7 +31,6 @@ public class MassiveEventTests
         public uint Now = 100_000;
         public readonly List<string> Sounds = new();
         public readonly List<(string Text, int Kind)> Chat = new();
-        public readonly List<MassiveEventMessage> Unapplied = new();
     }
 
     static Rig Load()
@@ -50,7 +49,6 @@ public class MassiveEventTests
             SystemSound = g.Sounds.Add,
             ChatLine = (t, k) => g.Chat.Add((t, k)),
             Text = t => t.Text,
-            Unapplied = g.Unapplied.Add,
         };
         var (rt, p) = src.Open(g.C.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1920; p.StageH = 1080;
@@ -173,13 +171,10 @@ public class MassiveEventTests
 
     [Test]
     [GameData]
-    public void ARoundWithAGoalIsReportedUnappliedAndOtherKindsDoNothing()
+    public void OtherKindsDoNothing()
     {
         var g = Load();
-        g.C.Apply(new MassiveEventMessage(MassiveEventMessage.Round) { RoundNumber = 1, Goal = 3000 });
-        g.C.Apply(new MassiveEventMessage(MassiveEventMessage.Round) { RoundNumber = 1, Goal = 0 });
         g.C.Apply(new MassiveEventMessage(9));
-        Assert.That(g.Unapplied.Select(m => m.Goal), Is.EqualTo(new[] { 3000 }));
         Assert.That((g.Sounds.Count, g.Chat.Count, g.C.Remaining), Is.EqualTo((0, 0, 0)));
     }
 }

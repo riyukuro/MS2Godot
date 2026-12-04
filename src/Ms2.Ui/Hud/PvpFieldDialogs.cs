@@ -51,11 +51,19 @@ public sealed class PvpFieldDialogs
     public Func<bool, PvPRankDuelResultDialogController> RankDuelResultDialog = _ => null;
     /// <summary>The etc option m_observer (informRankDuelMatchingObserve).</summary>
     public Func<bool> ObserveFlag = () => false;
+    /// <summary>The event intro 0x4f06 when it is loaded (Unk_RankDialog; the game scene loads it).</summary>
+    public Func<EventIntroduceController> EventIntroduce = () => null;
 
     /// <summary>The rank duel sounds (pvprankduelcomponent.cpp DAT_143ac4828, DAT_143ac4880, DAT_143ac4888).</summary>
     public const string RankDuelMatchedSound = "guildBattle_MatchingSuccess", RankDuelFailedSound = "guildBattle_MatchingFail";
     /// <summary>The rank duel join and observe boxes: SetTimer(0xf, 1, common 0x2b8).</summary>
     public const int RankDuelBoxSeconds = 0xf;
+    /// <summary>The intro sounds, a system and a voice sound each (pvprankduelcomponent.cpp DAT_143ac4898-DAT_143ac48f0): 0x1b round,
+    /// 0x1a fight, 0x1c win, 0x1d lose, 0x1e draw, 0x1f perfect (the data spells it "Pefect").</summary>
+    public static readonly (string System, string Voice) RoundSounds = ("System_GetReady_01", "Voice_GetReady_01"),
+        FightSounds = ("System_Fight_01", "Voice_Fight_01"), WinSounds = ("System_YouWin_01", "Voice_YouWin_01"),
+        LoseSounds = ("System_YouLose_01", "Voice_YouLose_01"), DrawSounds = ("System_Draw_01", "Voice_Draw_01"),
+        PerfectSounds = ("System_Pefect_01", "Voice_Pefect_01");
 
     /// <summary>The last mode 11 box, for checks.</summary>
     public MessageBoxData LastMatchedBox { get; private set; }
@@ -156,7 +164,9 @@ public sealed class PvpFieldDialogs
     /// them, shows s_rank_duel_matching_fail and plays guildBattle_MatchingFail; 0x16 refreshes the own record and 0x17 the record
     /// and the rows; 0x19, only while idle with the observe option on and the lobby open, shows the observe box (type 1,
     /// s_rank_duel_matching_complete_to_observe, tag rankArenaObserve, the same countdown, no input block, modaless, Enter not
-    /// answering it); 0x12 opens the result dialog 0x4f05 when it is closed and gives it the result (FUN_140f90b10).
+    /// answering it); 0x12 opens the result dialog 0x4f05 when it is closed and gives it the result (FUN_140f90b10); 0x1b and
+    /// 0x1a/0x1c-0x1f, only with the event intro 0x4f06 loaded, show its round (the round number, the time), fight, win, lose,
+    /// draw or perfect intro, then play the intro's system and voice sounds.
     /// </summary>
     public void OnRankDuel(PvpMessage m)
     {
@@ -201,6 +211,29 @@ public sealed class PvpFieldDialogs
             case PvpRankDuelResult result:
                 RankDuelResultDialog(true)?.SetResult(result);
                 break;
+            case PvpRankDuelRound round:
+            {
+                if (EventIntroduce() is not { } intro) break;
+                intro.OnRound(round.Round, round.DurationMs);
+                IntroSounds(RoundSounds);
+                break;
+            }
+            case PvpRankDuelBanner banner:
+            {
+                if (EventIntroduce() is not { } intro) break;
+                var sounds = banner.BannerMode switch { 0x1a => FightSounds, 0x1c => WinSounds, 0x1d => LoseSounds, 0x1e => DrawSounds, 0x1f => PerfectSounds, _ => default };
+                if (sounds.System == null) break;
+                switch (banner.BannerMode)
+                {
+                    case 0x1a: intro.OnFight(banner.Value); break;
+                    case 0x1c: intro.OnWin(banner.Value); break;
+                    case 0x1d: intro.OnLose(banner.Value); break;
+                    case 0x1e: intro.OnDraw(banner.Value); break;
+                    default: intro.OnPerfect(banner.Value); break;
+                }
+                IntroSounds(sounds);
+                break;
+            }
             case PvpRankDuelObserve:
             {
                 if (Pvp.RankDuel.State != 0 || !ObserveFlag() || lobby == null) break;
@@ -214,5 +247,12 @@ public sealed class PvpFieldDialogs
                 break;
             }
         }
+    }
+
+    /// <summary>RANK_SFX twice: PlaySystemSound(system, "") then PlaySystemSound(voice, "").</summary>
+    void IntroSounds((string System, string Voice) sounds)
+    {
+        Sound(sounds.System);
+        Sound(sounds.Voice);
     }
 }

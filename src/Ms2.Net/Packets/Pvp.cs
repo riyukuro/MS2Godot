@@ -165,10 +165,13 @@ public sealed record PvpRankDuelRecords(PvpDuelRecord[] Rows) : PvpMessage(0x17)
 /// <summary>Pvp 0x19: matching complete to observe (when idle and the observer option is on).</summary>
 public sealed record PvpRankDuelObserve() : PvpMessage(0x19);
 
-/// <summary>Pvp 0x1b: UIEventIntroduce::OnRound(total, round).</summary>
-public sealed record PvpRankDuelRound(int Round, int Total) : PvpMessage(0x1b);
+/// <summary>Pvp 0x1b: the round intro's time on screen in ms, then the round number. CPvpRankDuelComponent::OnMessage
+/// (pvprankduelcomponent.cpp:304-313) passes them to UIEventIntroduce::OnRound in the other order: the movie's onRound draws its
+/// first argument as the round and gives the second to addMovie as the time.</summary>
+public sealed record PvpRankDuelRound(int DurationMs, int Round) : PvpMessage(0x1b);
 
-/// <summary>Pvp 0x1a OnFight, 0x1c OnWin, 0x1d OnLose, 0x1e OnDraw, 0x1f OnPerfect of UIEventIntroduce, each with an i32.</summary>
+/// <summary>Pvp 0x1a OnFight, 0x1c OnWin, 0x1d OnLose, 0x1e OnDraw, 0x1f OnPerfect of UIEventIntroduce, each with the intro's
+/// time on screen in ms.</summary>
 public sealed record PvpRankDuelBanner(byte BannerMode, int Value) : PvpMessage(BannerMode);
 
 /// <summary>Pvp 0x6b: the team result dialog resets and selects the own team.</summary>

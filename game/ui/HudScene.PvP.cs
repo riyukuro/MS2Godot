@@ -69,6 +69,7 @@ public partial class HudScene
             RankDuelDialog = () => RankDuelDialog,
             RankDuelResultDialog = open => open && RankDuelResultDialog == null ? OpenRankDuelResult() : RankDuelResultDialog,
             ObserveFlag = () => GameOptions.Etc.InformRankDuelMatchingObserve,
+            EventIntroduce = () => EventIntroduce,
         };
         // CPvpRankDuelComponent's inputs: CSeasonDataTable::GetCurrentID(1) (the PvP seasons), CRankingArenaDataTable, the sends.
         var duel = live.PvpManager.RankDuel;

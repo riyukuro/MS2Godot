@@ -10,8 +10,7 @@ namespace Ms2.Ui.Hud;
 /// (uiservice.cpp:2333) and loads it with the game scene 0x620001d (uiservice.cpp:813); the scene's exit clears its stage
 /// (UISceneGamePlay::vfunc_56, uiscenegame.cpp:1153).
 /// <para>
-/// STILL-OPEN: kind 7's event introduce dialog (UIEventIntroduce 0x4f06, OnRound / OnFinalRound; not ported, so kind 7 goes
-/// to <see cref="Unapplied"/>); the ChromaSDK lighting of messages 2 and 5 (SetState(9)); vfunc_2's micro-game check
+/// STILL-OPEN: the ChromaSDK lighting of messages 2 and 5 (SetState(9)); vfunc_2's micro-game check
 /// (FUN_1412755a0, which skips the load), which no ported micro game sets.
 /// </para>
 /// </summary>
@@ -37,8 +36,8 @@ public sealed class MassiveEventController : UiController
     public Action<string, int> ChatLine;
     /// <summary>StringIdInterface::FUN_141024e60: the text of a StringIdInterface (NoticeController.Text); null gives "".</summary>
     public Func<StringIdText, string> Text;
-    /// <summary>A packet this pane reads but does not apply (kind 7, see the STILL-OPEN above).</summary>
-    public Action<MassiveEventMessage> Unapplied;
+    /// <summary>The event intro 0x4f06 when it is loaded (Unk_RankDialog), for kind 7.</summary>
+    public Func<EventIntroduceController> EventIntroduce = () => null;
     /// <summary>DAT_143af62d4 / DAT_143af62d8, the client size, and GFxManager::GetMovieScale(m_28), read at each layout (vfunc_43).</summary>
     public Func<(int Width, int Height, double MovieScale)> ClientSize = () => (1280, 720, 1);
 
@@ -122,10 +121,19 @@ public sealed class MassiveEventController : UiController
             case MassiveEventMessage.StepText: ShowStepMessage(TextOf(m.Message), m.Step, m.Duration, m.SoundType); break;      // :265
             case MassiveEventMessage.Win: ShowMessage(2, TextOf(m.Message), m.Duration); break;                                 // :275
             case MassiveEventMessage.Lose: ShowMessage(1, TextOf(m.Message), m.Duration); break;                                // :283
-            case MassiveEventMessage.Round: if (m.Goal > 0) Unapplied?.Invoke(m); break;                                     // :228
+            case MassiveEventMessage.Round: Round(m.RoundNumber, m.Final, m.Goal); break;                                     // :228
             case MassiveEventMessage.TypedKey: ShowMessage(m.MessageType, ServerString(m.Key), m.Duration); break;           // :291
             case MassiveEventMessage.PvpCountdown: ShowStepMessage(Model.Tables.Common(PvpCountdownStringId), 0, m.Duration, 2); break;   // :301
         }
+    }
+
+    /// <summary>FUN_1419f60a0 (@0x1419f60a0, :228-243): with a goal above 0 and the event intro 0x4f06 loaded, the final round shows
+    /// its final round intro for the goal and any other round its round intro (the round number, the goal as the time).</summary>
+    void Round(int round, bool final, int goal)
+    {
+        if (goal <= 0 || EventIntroduce() is not { } intro) return;
+        if (final) intro.OnFinalRound(goal);
+        else intro.OnRound(round, goal);
     }
 
     string TextOf(StringIdText t) => t == null || Text == null ? "" : Text(t) ?? "";
