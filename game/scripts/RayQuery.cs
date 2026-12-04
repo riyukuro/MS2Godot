@@ -62,7 +62,8 @@ sealed class RayQuery
     public readonly record struct Hit(Vector3 Position, Vector3 Normal, ulong ColliderId, int Shape);
 
 #if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
-    // the non-allocating query (4.8, engine patch 0008 on 4.7.2): one result object, main thread only
+    // the non-allocating query (4.8, engine patch 0008 on 4.7.2): one result object for every caller, main thread only;
+    // Cast and CastPosition copy its fields out before they return, so no caller sees another's result
     static readonly PhysicsIntersectRayResult3D result = new();
 #endif
 

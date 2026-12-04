@@ -249,8 +249,10 @@ them builds unchanged on 4.8. Two things differ from the upstream change: the re
 from the space state headers, where 4.7.2 keeps them (4.8 moved them to the physics server types headers), and those
 structs get the `get_collider()` helper they have in 4.8. On 4.8 the patch is dropped.
 
-The game takes the `_into` forms under `#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO`, with one result object per call
-site, and keeps the Dictionary forms otherwise. The stock `Godot.NET.Sdk/4.7.2` packages do not have the new classes,
+The game takes the `_into` forms under `#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO`, and keeps the Dictionary forms
+otherwise. The result objects are kept per query helper (`RayQuery`'s ray, `NxController`'s four, one per two-sided
+space), not per call site: they are used on the main thread only, and every caller copies the fields it needs out before
+the next query of that helper, so call sites can share one. The stock `Godot.NET.Sdk/4.7.2` packages do not have the new classes,
 and a stock GodotSharp cannot wrap them either (its binding setup finds no wrapper class for a type it was not built
 with). So on 4.7.2 the gain needs GodotSharp packages built from the patched engine
 (`build_assemblies.py --push-nupkgs-local <feed>`). They carry the version 4.7.2 too, so build with a NuGet package

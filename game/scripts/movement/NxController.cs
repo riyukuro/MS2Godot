@@ -262,7 +262,9 @@ public sealed class NxController
     }
 
 #if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
-    // the non-allocating queries (4.8, engine patch 0008 on 4.7.2): one result object per use, reused on the main thread
+    // the non-allocating queries (4.8, engine patch 0008 on 4.7.2): one result object per kind of query, shared by every
+    // controller and call site (overlapResult by Overlapping and SweptBisect); main thread only, and each caller reads it
+    // out before its next query
     static readonly PhysicsIntersectShapeResult3D anyResult = new() { MaxIntersections = 1 };
     static readonly PhysicsIntersectShapeResult3D overlapResult = new() { MaxIntersections = OverlapResults };
     static readonly PhysicsCastMotionResult3D castResult = new();
