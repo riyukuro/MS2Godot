@@ -65,6 +65,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
 
     sealed class Pc
     {
+        public int Id;          // the object id it is kept under
         public ChatBalloonController.Actor Balloon;
         /// <summary>The picture key, character and <see cref="ProfileImages.Version"/> the balloon's path was made for.</summary>
         public string Picture; public long PictureChar; public int PictureVersion = -1;
@@ -96,7 +97,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
 
         public CouplePc FindPc(long characterId)
         {
-            foreach (var x in owner.pcs.Values)
+            foreach (var x in owner.pcOrder)
                 if (x.Couple != null && x.Couple.CharacterId == characterId) return x.Couple;
             return null;
         }
@@ -124,6 +125,9 @@ public sealed partial class NpcEmoticons : CanvasLayer
     readonly Dictionary<NpcMonologue.Npc, Npc> byMonologue = new();
     readonly NpcQuestMarks marks;
     readonly SortedDictionary<int, Pc> pcs = new();             // by object id, as WorldService m_118
+    // pcs' values in that order, kept with each PC that comes or goes: the frame walks them (a SortedDictionary walk
+    // allocates its stack each time)
+    readonly List<Pc> pcOrder = new();
     readonly Dictionary<ChatBalloonController.Actor, Pc> byPcBalloon = new();
     ChatSpeakerBalloon speakers;
     EmoticonController controller;
@@ -260,6 +264,12 @@ public sealed partial class NpcEmoticons : CanvasLayer
     void Add(FieldNpcs.Placed n)
     {
         if (controller == null || n.Mob || n.Row == null || npcs.ContainsKey(n)) return;
+        AddNew(n);
+    }
+
+    // the npc's actors (its closures are made at the method's start: here only for a new npc, not for each one a sync sees)
+    void AddNew(FieldNpcs.Placed n)
+    {
         var a = new EmoticonController.Actor
         {
             ObjectId = n.ObjectId != 0 ? n.ObjectId : nextId++,
@@ -367,8 +377,13 @@ public sealed partial class NpcEmoticons : CanvasLayer
     void Sync()
     {
         if (Ms2Godot.Net.LiveSession.Instance is not { } s) return;
-        var now = s.TalkNpcs.ToHashSet();
-        foreach (var gone in npcs.Keys.Where(k => !now.Contains(k)).ToList())
+        var now = syncNpcs;     // every quarter second: one set and one list, cleared
+        now.Clear();
+        foreach (var n in s.TalkNpcs) now.Add(n);
+        var goneNpcs = syncNpcsGone;
+        goneNpcs.Clear();
+        foreach (var k in npcs.Keys) if (!now.Contains(k)) goneNpcs.Add(k);
+        foreach (var gone in goneNpcs)
         {
             controller.Release(npcs[gone].Actor.ObjectId);
             byActor.Remove(npcs[gone].Actor);
@@ -379,6 +394,8 @@ public sealed partial class NpcEmoticons : CanvasLayer
         foreach (var n in now) Add(n);
         SyncPcs();
     }
+    readonly HashSet<FieldNpcs.Placed> syncNpcs = new();
+    readonly List<FieldNpcs.Placed> syncNpcsGone = new();
 
     /// <summary>
     /// The live field's PCs: the own one (the session's FieldAddUser object, the walkable player) and the remote layer's;
@@ -408,12 +425,12 @@ public sealed partial class NpcEmoticons : CanvasLayer
             now[s.SelfObjectId] = (me.CharacterId, me.Name ?? "", me.Picture ?? "", p, selfAnchor, true, s.Me.Gems,
                 s.Me.PremiumTime, me.PcBangGrade, s.Me.WeddingState);
         }
-        foreach (var r in s.FieldPcs)
+        foreach (var r in s.FieldPcsNow)
             if (IsInstanceValid(r.Root)) now[r.ObjectId] = (r.CharacterId, r.Name, r.Picture, r.Root, r.Anchor, false, r.Gems,
                 r.PremiumTime, r.PcBangGrade, r.WeddingState);
         var goneIds = syncGone;
         goneIds.Clear();
-        foreach (var k in pcs.Keys) if (!now.ContainsKey(k)) goneIds.Add(k);
+        foreach (var x in pcOrder) if (!now.ContainsKey(x.Id)) goneIds.Add(x.Id);
         foreach (var gone in goneIds)
         {
             // FieldRemoveUser: MyPC's PC::FUN_141663500 with the leaving object, then the PC's destructor (its couple
@@ -422,6 +439,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
             pcs[gone].Gems.CharEffect?.Remove();
             balloons.RemovePc(pcs[gone].Balloon);
             byPcBalloon.Remove(pcs[gone].Balloon);
+            pcOrder.Remove(pcs[gone]);
             pcs.Remove(gone);
         }
         foreach (var (id, v) in now)
@@ -437,7 +455,8 @@ public sealed partial class NpcEmoticons : CanvasLayer
                     ActorAdded = true,
                     Offset = constants.Float("OffsetPcChatballoon", 210),
                 };
-                pcs[id] = x = new Pc { Balloon = b, Gems = new GemEquip(balloons, b) { GemSystem = GemSystem } };
+                pcs[id] = x = new Pc { Id = id, Balloon = b, Gems = new GemEquip(balloons, b) { GemSystem = GemSystem } };
+                pcOrder.Clear(); pcOrder.AddRange(pcs.Values);
                 // the buddy badge (CGemCharEffect): the wearer's effect kept on the PC's root, the couple system on the PC
                 var root = v.Root;
                 x.Couple = new CouplePc
@@ -484,7 +503,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
     /// <summary>The own PC of the field, null when not in yet.</summary>
     Pc MyPc()
     {
-        foreach (var x in pcs.Values) if (x.Balloon.IsMyPc) return x;
+        foreach (var x in pcOrder) if (x.Balloon.IsMyPc) return x;
         return null;
     }
 
@@ -607,12 +626,14 @@ public sealed partial class NpcEmoticons : CanvasLayer
         balloonMovie?.Relayout(size);
     }
 
+    static readonly StringName FieldGroup = Field.Group;    // asked each frame until the field is in: no string conversion
+
     public override void _Process(double delta)
     {
         if (controller == null) return;
         camera ??= GetViewport().GetCamera3D();
         if (camera == null) return;
-        field ??= GetTree().GetFirstNodeInGroup(Field.Group) as Field;
+        field ??= GetTree().GetFirstNodeInGroup(FieldGroup) as Field;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         if (live && (syncIn -= delta) <= 0) { syncIn = 0.25; Sync(); }
         var eye = Viewer != null && IsInstanceValid(Viewer) ? Viewer.GlobalPosition : camera.GlobalPosition;
@@ -638,43 +659,49 @@ public sealed partial class NpcEmoticons : CanvasLayer
             if (monologue != null && n.Monologue != null) monologue.Update(n.Monologue, monologueDelta);    // CNpc::vfunc_53
         }
         // GameObject m_unk_bc of the PCs: from the focus (the local player)
-        foreach (var x in pcs.Values) if (IsInstanceValid(x.Root)) x.Balloon.Distance = eye.DistanceTo(x.Root.GlobalPosition);
+        foreach (var x in pcOrder) if (IsInstanceValid(x.Root)) x.Balloon.Distance = eye.DistanceTo(x.Root.GlobalPosition);
         // PC::vfunc (pc.cpp:4476): each PC's couple effect system's Update (only the own linked one acts)
-        foreach (var x in pcs.Values) x.Couple?.Update();
-        bool layer = MovieLayerHost.Layers.IsVisible(CommonDepth.Emoticon);
-        controller.Process(Project);
-        bool balloonLayer = MovieLayerHost.Layers.IsVisible(CommonDepth.ChatBalloon);
-        balloons?.Process(ProjectBalloon);
+        foreach (var x in pcOrder) x.Couple?.Update();
+        layer = MovieLayerHost.Layers.IsVisible(CommonDepth.Emoticon);
+        controller.Process(project ??= Project);
+        balloonLayer = MovieLayerHost.Layers.IsVisible(CommonDepth.ChatBalloon);
+        balloons?.Process(projectBalloon ??= ProjectBalloon);
         FrameMs += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         Frames++;
+    }
 
-        (float, float, float)? Project(EmoticonController.Actor a)
-        {
-            if (!layer) return null;
-            if (!byActor.TryGetValue(a, out var n) || !IsInstanceValid(n.Placed.Root)) return null;
-            var anchor = NpcPresence.Dummy(n.Placed, "Eff_UI") ?? n.Placed.Root.GlobalPosition;
-            if (camera.IsPositionBehind(anchor)) return null;
-            var p = camera.UnprojectPosition(anchor);
-            float shift = field == null ? 0 : PlayerNameTag.PitchShift(field, anchor);
-            // SetPositionFloat: the screen point times GetMovieScale, in whole twips
-            return ((float)(Math.Floor(p.X / u * 20.0) / 20.0), (float)(Math.Floor(p.Y / u * 20.0) / 20.0), shift);
-        }
+    // the frame's projections, made once: as local functions over the frame's layer flags they were a closure and two
+    // delegates every frame
+    bool layer, balloonLayer;
+    Func<EmoticonController.Actor, (float, float, float)?> project;
+    Func<ChatBalloonController.Actor, (float, float)?> projectBalloon;
 
-        // UIHudEntity's projection of the actor's vfunc_10 anchor ("Eff_UI"); the balloon's vfunc_6 has no pitch shift
-        (float, float)? ProjectBalloon(ChatBalloonController.Actor b)
+    (float, float, float)? Project(EmoticonController.Actor a)
+    {
+        if (!layer) return null;
+        if (!byActor.TryGetValue(a, out var n) || !IsInstanceValid(n.Placed.Root)) return null;
+        var anchor = NpcPresence.Dummy(n.Placed, "Eff_UI") ?? n.Placed.Root.GlobalPosition;
+        if (camera.IsPositionBehind(anchor)) return null;
+        var p = camera.UnprojectPosition(anchor);
+        float shift = field == null ? 0 : PlayerNameTag.PitchShift(field, anchor);
+        // SetPositionFloat: the screen point times GetMovieScale, in whole twips
+        return ((float)(Math.Floor(p.X / u * 20.0) / 20.0), (float)(Math.Floor(p.Y / u * 20.0) / 20.0), shift);
+    }
+
+    // UIHudEntity's projection of the actor's vfunc_10 anchor ("Eff_UI"); the balloon's vfunc_6 has no pitch shift
+    (float, float)? ProjectBalloon(ChatBalloonController.Actor b)
+    {
+        if (!balloonLayer) return null;
+        Vector3 anchor;
+        if (byPcBalloon.TryGetValue(b, out var pc))
         {
-            if (!balloonLayer) return null;
-            Vector3 anchor;
-            if (byPcBalloon.TryGetValue(b, out var pc))
-            {
-                if (!IsInstanceValid(pc.Root)) return null;
-                anchor = pc.Anchor?.Invoke() ?? pc.Root.GlobalPosition;
-            }
-            else if (!byBalloon.TryGetValue(b, out var n) || !IsInstanceValid(n.Placed.Root)) return null;
-            else anchor = NpcPresence.Dummy(n.Placed, "Eff_UI") ?? n.Placed.Root.GlobalPosition;
-            if (camera.IsPositionBehind(anchor)) return null;
-            var p = camera.UnprojectPosition(anchor);
-            return ((float)(Math.Floor(p.X / u * 20.0) / 20.0), (float)(Math.Floor(p.Y / u * 20.0) / 20.0));
+            if (!IsInstanceValid(pc.Root)) return null;
+            anchor = pc.Anchor?.Invoke() ?? pc.Root.GlobalPosition;
         }
+        else if (!byBalloon.TryGetValue(b, out var n) || !IsInstanceValid(n.Placed.Root)) return null;
+        else anchor = NpcPresence.Dummy(n.Placed, "Eff_UI") ?? n.Placed.Root.GlobalPosition;
+        if (camera.IsPositionBehind(anchor)) return null;
+        var p = camera.UnprojectPosition(anchor);
+        return ((float)(Math.Floor(p.X / u * 20.0) / 20.0), (float)(Math.Floor(p.Y / u * 20.0) / 20.0));
     }
 }

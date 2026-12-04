@@ -1429,6 +1429,8 @@ public partial class LiveSession : Node
         remote?.NearestTalkNpc(friendly, me, face, range, frontOnly);
     /// <summary>The field's other players (the remote layer's), none before the field is built.</summary>
     public IEnumerable<RemoteLayer.Pc> FieldPcs => remote?.Pcs ?? Enumerable.Empty<RemoteLayer.Pc>();
+    /// <summary><see cref="FieldPcs"/> without the iterator (the chat balloons ask every frame).</summary>
+    public RemoteLayer.PcWalk FieldPcsNow => remote?.PcsNow ?? default;
     /// <summary>The other pcs the field shows now, as the minimap's proxies read them.</summary>
     public IEnumerable<RemoteLayer.ShownPc> ShownPcs => remote?.ShownPcs ?? Enumerable.Empty<RemoteLayer.ShownPc>();
     /// <summary>Adds the other pcs' roots (field space) to the list: <see cref="RemoteLayer.AddPcPositions"/>.</summary>

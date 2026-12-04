@@ -533,8 +533,34 @@ public sealed partial class RemoteLayer : Node3D
     }
 
     /// <summary>The other players shown now (the own PC is not among them).</summary>
-    public IEnumerable<Pc> Pcs => users.Values.Select(r => new Pc(r.ObjectId, r.CharacterId, r.Name ?? "", r.Picture, r.Root, r.Anchor, r.Gems,
-        r.PremiumTime, r.PcBangGrade, r.WeddingState));
+    public IEnumerable<Pc> Pcs => users.Values.Select(PcOf);
+
+    /// <summary><see cref="Pcs"/> as a struct walk with no iterator, for the callers that ask every frame.</summary>
+    public PcWalk PcsNow => new(this);
+
+    static Pc PcOf(Remote r) => new(r.ObjectId, r.CharacterId, r.Name ?? "", r.Picture, r.Root, r.Anchor, r.Gems,
+        r.PremiumTime, r.PcBangGrade, r.WeddingState);
+
+    /// <summary>A foreach over the shown players without an allocation; the default one walks none.</summary>
+    public readonly struct PcWalk
+    {
+        readonly RemoteLayer layer;
+        internal PcWalk(RemoteLayer layer) => this.layer = layer;
+        public Enumerator GetEnumerator() => new(layer);
+
+        public struct Enumerator
+        {
+            Dictionary<int, Remote>.ValueCollection.Enumerator e;
+            readonly bool any;
+            internal Enumerator(RemoteLayer layer)
+            {
+                any = layer != null;
+                e = any ? layer.users.Values.GetEnumerator() : default;
+            }
+            public bool MoveNext() => any && e.MoveNext();
+            public Pc Current => PcOf(e.Current);
+        }
+    }
 
     /// <summary>The look of the other player of that character id now on the field (the worn items the layer shows), or null: the
     /// dungeon closing photo's copy of it (PCs found by WorldService::FUN_141bd1530, uidungeonclosingphotodialog.cpp:419).</summary>
