@@ -9,8 +9,8 @@ namespace Ms2.Ui.Tests;
 /// The movies the damage text, the low health effect and the compact skill control run, against the data: the port builds
 /// uidamagetext (UIDamageText, 0x4e32), uidamageeffect (UIDamageEffect, uidamageeffect.cpp) and uiskillcompactcontrol
 /// (UISkillCompactControlDialog) from their own movie, and the digit fonts and the shared font library come from
-/// uidamagefont_&lt;id&gt; and commondamagefont (the import of the damage text movie). A movie of the name commondamagetext is
-/// in no data set: the client has no literal of it either, so the name in the census list is the font library's.
+/// uidamagefont_&lt;id&gt; and commondamagefont (the import of the damage text movie). The data also holds a commondamagetext
+/// library, but no movie imports it or names its class and the client has no literal of it, so nothing loads it.
 /// </summary>
 [DataFixture]
 public class DamageMovieNamesTests
@@ -25,8 +25,7 @@ public class DamageMovieNamesTests
         var missing = new[] { "uidamagetext", "commondamagefont", "uidamageeffect", "uiskillcompactcontrol" }.Where(n => !names.Contains(n)).ToList();
         TestContext.Out.WriteLine($"damage movies missing: [{string.Join(",", missing)}]; commondamagetext in data: {names.Contains("commondamagetext")}");
         Assert.That(missing, Is.Empty);
-        // no other movie names the library class, imports the movie, and the client has no literal of it
-        // who imports commondamagetext among the damage movies, and what it exports
+        // no other movie imports commondamagetext or names its class
         var importers = new List<string>();
         var abcUsers = new List<string>();
         string libEntry = null;
@@ -42,6 +41,7 @@ public class DamageMovieNamesTests
         }
         Assert.That(importers, Is.Empty);
         Assert.That(abcUsers, Is.Empty, "a movie that names the library class would need it loaded");
+        Assert.That(libEntry, Is.Not.Null, "the commondamagetext library");
         var lib = Ms2.Swf.SwfMovie.Parse(packs.Read("Resource/Gfx", libEntry));
         TestContext.Out.WriteLine($"commondamagetext imported by [{string.Join(",", importers)}]; abc names it in [{string.Join(",", abcUsers)}]; exports {lib.SymbolClasses.Count} classes: {string.Join(",", lib.SymbolClasses.Values.Take(12))}");
     }
