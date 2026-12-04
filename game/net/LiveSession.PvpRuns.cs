@@ -198,9 +198,24 @@ public partial class LiveSession
             }
             return true;
         }
-        if (step.StartsWith("pvpmode:"))      // pvpmode:<reg|match|cancel|wait|duel|team>: the raw arena / rank duel / TeamPvp packets through the own receive path
+        // pvpmode:<arena|reg|match|cancel|wait|fieldres|guild|rankrow|lastrank|damage|boxes|duel|team>: the raw arena, ranking, rank duel and TeamPvp
+        // packets through the own receive path (the server sends none of them); arena opens the arena dialog 0x4ed1 (no client opener
+        // is known), boxes closes the shown boxes with no
+        if (step.StartsWith("pvpmode:"))
         {
             string arg = step[8..];
+            if (arg == "arena" || arg == "boxes")
+            {
+                if (arg == "arena") hud.OpenArenaDialog();
+                else Ms2.Ui.Hud.MessageBoxQueue.Clear(1);
+                await frames(30);
+                var ad = hud.ArenaDialog;
+                GD.Print($"live: pvp {step}: arena dialog {(ad?.Host?.Entity != null ? "loaded" : ad != null ? "open" : "closed")}, box {Ms2.Ui.Hud.MessageBoxQueue.Current()?.Extra ?? "none"}");
+                shot($"pvpmode_{arg}.png");
+                if (arg == "arena") check("the arena dialog 0x4ed1 opens and loads its movie", ad?.Host?.Entity != null);
+                else check("no box is left", Ms2.Ui.Hud.MessageBoxQueue.Current() == null);
+                return true;
+            }
             ushort pvp = game.Profile.Number(Ms2.Net.Inbound.Pvp);
             var b = new List<byte>();
             ushort op = pvp;
@@ -210,6 +225,11 @@ public partial class LiveSession
                 case "match": b.Add(11); I32(b, 3); break;
                 case "cancel": b.Add(10); break;
                 case "wait": b.Add(12); b.Add(3); I32(b, 1); I32(b, 90000); I32(b, 2); I32(b, 0); I32(b, 3); I32(b, 900000); break;
+                case "fieldres": b.Add(0x11); I32(b, 0); break;
+                case "guild": b.Add(4); I64(b, 777); Unicode(b, "TargetGuild"); break;
+                case "rankrow": b.Add(0x67); I64(b, CharacterId); I32(b, 30); I32(b, 3); I32(b, 1); I32(b, 0); break;
+                case "lastrank": b.Add(0x68); I32(b, 1); break;
+                case "damage": b.Add(0x6a); I64(b, CharacterId); I32(b, 4200); break;
                 case "duel": b.Add(0x16); I32(b, 1); I32(b, 1500); I32(b, 1600); I32(b, 7); break;
                 case "team":
                     op = game.Profile.Number(Ms2.Net.Inbound.TeamPvp);
@@ -218,6 +238,8 @@ public partial class LiveSession
             }
             int state = PvpManager.State, sel = PvpManager.Selection, rule = PvpManager.WaitTimes.Count;
             int rating = PvpManager.RankDuel.Rating;
+            int lines = chat.Logs.Count(l => l.Kind == Ms2.Ui.Hud.PvpFieldDialogs.LineKind);
+            var boxBefore = Ms2.Ui.Hud.MessageBoxQueue.Current();
             TeamPvpMessage team = null;
             void OnTeam(TeamPvpMessage t) => team = t;
             TeamPvpReceived += OnTeam;
@@ -227,12 +249,26 @@ public partial class LiveSession
             var labels = PvpManager.Labels(_ => true).Select(kv => $"{kv.Key}=0x{kv.Value.StringId:x}/{kv.Value.Minutes}").ToArray();
             GD.Print($"live: pvp {step}: handled {sent}, arena state {state} -> {PvpManager.State}, selection {sel} -> {PvpManager.Selection}, " +
                 $"wait rows {rule} -> {PvpManager.WaitTimes.Count} [{string.Join(' ', labels)}], rank duel rating {rating} -> {PvpManager.RankDuel.Rating}, team pvp {team?.GetType().Name ?? "none"}");
+            int linesAfter = chat.Logs.Count(l => l.Kind == Ms2.Ui.Hud.PvpFieldDialogs.LineKind);
+            var box = Ms2.Ui.Hud.MessageBoxQueue.Current();
+            var rd = hud.RankingDialog; var res = hud.ResultDialog;
+            GD.Print($"live: pvp {step}: notice lines {lines} -> {linesAfter}, box {(box == boxBefore ? "same" : box == null ? "none" : $"type {box.Type} tag \"{box.Extra}\" timer {box.Timer.Sec}")}, " +
+                $"arena dialog {(hud.ArenaDialog != null ? "open" : "closed")}, ranking {(rd != null ? $"open rows {rd.MemberRows.Count} me {rd.MeRow != null}" : "closed")}, " +
+                $"result {(res != null ? $"open last rank {res.LastRank} rows sent {res.SentRows.Count}" : "closed")}, target guild {PvpTargetGuild.Id}");
+            if (arg is not ("wait" or "duel" or "team")) shot($"pvpmode_{arg}.png");
             switch (arg)
             {
-                case "reg": check("Pvp 9 sets the arena state 1 and the selection", PvpManager.State == 1 && PvpManager.Selection == 3); break;
-                case "match": check("Pvp 11 sets the arena state 2 and the selection", PvpManager.State == 2 && PvpManager.Selection == 3); break;
-                case "cancel": check("Pvp 10 resets the arena state and the selection", PvpManager.State == 0 && PvpManager.Selection == 0); break;
+                case "reg": check("Pvp 9 sets the arena state 1 and the selection and logs the notice line", PvpManager.State == 1 && PvpManager.Selection == 3 && linesAfter == lines + 1); break;
+                case "match": check("Pvp 11 sets the arena state 2 and the selection and shows the join box", PvpManager.State == 2 && PvpManager.Selection == 3
+                    && box is { Type: 1, Extra: Ms2.Ui.Hud.MessageBoxController.IndividualArenaJoinTag }); break;
+                case "cancel": check("Pvp 10 resets the arena state and the selection, a line only after state 1", PvpManager.State == 0 && PvpManager.Selection == 0
+                    && linesAfter == lines + (state == 1 ? 1 : 0)); break;
                 case "wait": check("Pvp 12 fills the wait times, the dialog's arena 2 skipped", PvpManager.WaitTimes.Count == 3 && labels.Length == 2); break;
+                case "fieldres": check("Pvp 0x11 with result 0 shows the arena field error box", box != boxBefore && box is { Type: 0 }); break;
+                case "guild": check("Pvp 4 holds the target guild and shows its box", PvpTargetGuild.Id == 777 && box != boxBefore && box is { Type: 0 }); break;
+                case "rankrow": check("Pvp 0x67 opens the ranking dialog with the own row", rd?.MeRow != null); break;
+                case "lastrank": check("Pvp 0x68 opens the result dialog with the last rank", res is { LastRank: 1 } && res.SentRows.Count > 0); break;
+                case "damage": check("Pvp 0x6a updates the open dialogs' rows", rd?.MeRow != null && res != null); break;
                 case "duel": check("Pvp 0x16 sets the own rank duel rating", PvpManager.RankDuel.Rating == 1500); break;
                 case "team": check("TeamPvp 's' reaches the guild battle HUD", team is TeamPvpRound { Round: 2 }); break;
             }
