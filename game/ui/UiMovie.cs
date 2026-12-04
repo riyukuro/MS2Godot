@@ -26,6 +26,13 @@ public sealed class UiScope
 
     public JsonObject Symbol(int id) => Symbols.Get(id);
 
+    /// <summary>The atlas file <see cref="Bitmap"/> takes a bitmap id's texture from (null when it has none), without reading it.</summary>
+    public string AtlasFile(int id)
+    {
+        if (!SubImages.TryGetValue(id, out var sub)) return Images.TryGetValue(id, out var whole) ? (string)whole["file"] : null;
+        return Images.TryGetValue((int)sub["image"], out var im) ? (string)im["file"] : null;
+    }
+
     /// <summary>Texture region (atlas file and rectangle) of a bitmap id used by a shape fill.</summary>
     public (Texture2D Tex, Rect2 Region)? Bitmap(int id)
     {

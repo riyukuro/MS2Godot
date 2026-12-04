@@ -271,21 +271,23 @@ public sealed class UiAssets
     }
 
     /// <summary>
-    /// The atlases one dialog's open reads ahead (<see cref="ReadAtlases"/>): a worker reads and decodes their cache files
-    /// in the layout's order while the open builds the dialog; the first frame's display-list sync takes them
-    /// (<see cref="Atlas"/>: only the image and the texture are made there), and the ones no frame took are let go at
-    /// <see cref="DropAtlasReads"/>. At most <see cref="AtlasesWaiting"/> read atlases wait for the main thread at a time
-    /// (each holds a set of read buffers); the worker goes on as they are taken.
+    /// The atlases one dialog's open reads ahead (<see cref="ReadAtlases"/>): the shared readers (<see cref="AtlasReaders"/>)
+    /// read and decode their cache files in the order the first sync takes them, while the frame goes on; that sync takes
+    /// them (<see cref="Atlas"/>: only the image and the texture are made there), and the ones no frame took are let go at
+    /// <see cref="DropAtlasReads"/>. At most <see cref="AtlasesWaiting"/> read atlases of one dialog wait for the main thread
+    /// at a time (each holds a set of read buffers), and one reader at a time reads a dialog's; they go on as they are taken.
     /// </summary>
     public sealed class AtlasReads
     {
         internal readonly PackSet Packs;
+        internal readonly string Name;
         internal readonly List<AtlasRead> Files = new();
         internal int Next, Waiting;
-        internal bool Running, Dropped;
-        /// <summary>MS2_PERF: the atlases read on the worker and the ones of them a frame took.</summary>
+        /// <summary>A reader is reading one of them; the dialog is in the readers' queue.</summary>
+        internal bool Reading, Queued, Dropped;
+        /// <summary>MS2_PERF: the atlases read on a reader and the ones of them a frame took.</summary>
         internal int Read, Taken;
-        internal AtlasReads(PackSet packs) => Packs = packs;
+        internal AtlasReads(PackSet packs, string name) { Packs = packs; Name = name; }
     }
 
     internal sealed class AtlasRead
@@ -300,83 +302,105 @@ public sealed class UiAssets
     /// <summary>The atlases <see cref="Atlas"/> read on the main thread (none read ahead): the read-ahead check counts them.</summary>
     public static int AtlasMainReads;
 
-    /// <summary>The read atlases that may wait for the main thread at once (see <see cref="AtlasReads"/>).</summary>
+    /// <summary>The atlases named to read ahead, the ones of them read and no frame took (let go, their read wasted), and the
+    /// most read at once: the read-ahead check counts them.</summary>
+    public static int AtlasReadsNamed, AtlasReadsLetGo, AtlasReadsPeak;
+
+    /// <summary>The read atlases of one dialog that may wait for the main thread at once (see <see cref="AtlasReads"/>).</summary>
     public const int AtlasesWaiting = 3;
 
-    // the atlases being read ahead, by file name, per pack set; every list and state change is under readGate
+    /// <summary>The readers every dialog's read-ahead shares: a burst of opens (the HUD's, under the loading screen) reads
+    /// on this many pool threads, not one per open.</summary>
+    public const int AtlasReaders = 2;
+
+    // the atlases being read ahead, by file name, per pack set, the dialogs with atlases to read in open order, and the
+    // readers running; every list and state change is under readGate
     static readonly object readGate = new();
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Dictionary<string, AtlasRead>> pendingReads = new();
+    static readonly List<AtlasReads> readQueue = new();
+    static int readers, inFlight;
 
     /// <summary>
-    /// Starts reading ahead, on a worker, the atlases <paramref name="layout"/> names (its images and its library's) that
-    /// this pack set has not made yet: the cache file read and its decode leave the main thread (see <see cref="AtlasReads"/>).
-    /// Null when there is none to read or the cache is not in use (MS2_UICACHE off or check: the atlases read as before).
+    /// Starts reading ahead the atlases of <paramref name="files"/> (the ones a dialog's first sync draws:
+    /// As3View.DrawnAtlases) that this pack set has not made yet, on the shared readers: the cache file read and its decode
+    /// leave the main thread (see <see cref="AtlasReads"/>). Null when there is none to read or the cache is not in use
+    /// (MS2_UICACHE off or check: the atlases read as before). <paramref name="name"/> names the dialog in the perf line.
     /// </summary>
-    public AtlasReads ReadAtlases(JsonObject layout)
+    public AtlasReads ReadAtlases(IReadOnlyList<string> files, string name)
     {
-        if (layout == null || !AtlasCache.ReadsCache(Packs)) return null;
-        var names = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        void Add(JsonNode images)
-        {
-            if (images is not JsonArray a) return;
-            foreach (var n in a)
-                if (n is JsonObject o && o["file"] is JsonValue v && v.TryGetValue<string>(out var f) && f.Length > 0 && seen.Add(f)) names.Add(f);
-        }
-        Add(layout["images"]);
-        if (layout["library"] is JsonObject lib) foreach (var (_, v) in lib) Add(v?["images"]);
-        if (names.Count == 0) return null;
+        if (files == null || files.Count == 0 || !AtlasCache.ReadsCache(Packs)) return null;
         var shared = atlases.GetValue(Packs, _ => new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase));
-        var reads = new AtlasReads(Packs);
+        var reads = new AtlasReads(Packs, name);
         lock (shared)
             lock (readGate)
             {
                 var pending = pendingReads.GetOrCreateValue(Packs);
-                foreach (var f in names)
+                foreach (var f in files)
                 {
-                    if (shared.ContainsKey(f) || pending.ContainsKey(f) || Packs.FindByFileName("Resource/Gfx", f) is not { } entry) continue;
+                    if (string.IsNullOrEmpty(f) || shared.ContainsKey(f) || pending.ContainsKey(f) || Packs.FindByFileName("Resource/Gfx", f) is not { } entry) continue;
                     var r = new AtlasRead { File = f, Entry = entry, Owner = reads };
                     reads.Files.Add(r);
                     pending[f] = r;
                 }
                 if (reads.Files.Count == 0) return null;
+                AtlasReadsNamed += reads.Files.Count;
                 StartReads(reads);
             }
         return reads;
     }
 
-    // under readGate
-    static void StartReads(AtlasReads reads)
+    // under readGate: a queued atlas left, fewer than AtlasesWaiting waiting, not let go
+    static bool Readable(AtlasReads reads)
     {
-        if (reads.Running || reads.Dropped || reads.Waiting >= AtlasesWaiting || reads.Next >= reads.Files.Count) return;
-        reads.Running = true;
-        System.Threading.Tasks.Task.Run(() => RunReads(reads));
+        while (reads.Next < reads.Files.Count && reads.Files[reads.Next].State != 0) reads.Next++;
+        return !reads.Dropped && reads.Waiting < AtlasesWaiting && reads.Next < reads.Files.Count;
     }
 
-    // the worker: the queued atlases in order, while fewer than AtlasesWaiting wait for the main thread
-    static void RunReads(AtlasReads reads)
+    // under readGate: the dialog joins the readers' queue, and a reader starts when fewer than AtlasReaders run
+    static void StartReads(AtlasReads reads)
+    {
+        if (!Readable(reads)) return;
+        if (!reads.Queued) { reads.Queued = true; readQueue.Add(reads); }
+        if (readers >= AtlasReaders) return;
+        readers++;
+        System.Threading.Tasks.Task.Run(RunReads);
+    }
+
+    // a reader: the next queued atlas of the first dialog in the queue that no reader is on, until none is left to read
+    static void RunReads()
     {
         while (true)
         {
             AtlasRead r = null;
+            AtlasReads reads = null;
             lock (readGate)
             {
-                while (reads.Next < reads.Files.Count && reads.Files[reads.Next].State != 0) reads.Next++;
-                if (reads.Dropped || reads.Waiting >= AtlasesWaiting || reads.Next >= reads.Files.Count) { reads.Running = false; return; }
+                for (int i = 0; i < readQueue.Count && reads == null; i++)
+                {
+                    var q = readQueue[i];
+                    if (!Readable(q)) { q.Queued = false; readQueue.RemoveAt(i--); }   // back in at a take (StartReads)
+                    else if (!q.Reading) reads = q;
+                }
+                if (reads == null) { readers--; return; }
                 r = reads.Files[reads.Next++];
                 r.State = 1;
+                reads.Reading = true;
+                if (++inFlight > AtlasReadsPeak) AtlasReadsPeak = inFlight;
             }
             AtlasCache.Pixels px = null;
             try { px = AtlasCache.ReadPixels(reads.Packs, r.Entry); }
             catch (Exception) { px = null; }   // the main thread reads it again, and says what failed
             lock (readGate)
             {
+                inFlight--;
+                reads.Reading = false;
                 reads.Read++;
                 if (reads.Dropped)
                 {
                     // let go: a waiting Atlas call reads the file itself
                     px?.Release();
                     r.State = 3;
+                    AtlasReadsLetGo++;
                     Forget(reads.Packs, r);
                 }
                 else
@@ -397,9 +421,9 @@ public sealed class UiAssets
     }
 
     /// <summary>
-    /// The read-ahead of <paramref name="file"/>: waits while the worker reads it, takes it when read (null when queued: the
-    /// caller reads it, and the worker skips it), and starts the worker on the next queued atlas. Main thread, under the
-    /// atlases' lock.
+    /// The read-ahead of <paramref name="file"/>: waits while a reader reads it, takes it when read (null when queued: the
+    /// caller reads it, and the readers skip it), and lets the readers go on with the dialog's next queued atlas. Main
+    /// thread, under the atlases' lock.
     /// </summary>
     AtlasCache.Pixels TakeAtlasRead(string file, ref double waitedMs)
     {
@@ -426,7 +450,7 @@ public sealed class UiAssets
 
     /// <summary>
     /// Lets go of the atlases <paramref name="reads"/> read and no frame took (their buffers go back to the spares) and of
-    /// the ones still queued; one being read is let go by the worker when done. Main thread.
+    /// the ones still queued; one being read is let go by its reader when done. Main thread.
     /// </summary>
     public static void DropAtlasReads(AtlasReads reads)
     {
@@ -443,7 +467,8 @@ public sealed class UiAssets
                 if (r.State != 3) { r.State = 3; Forget(reads.Packs, r); }
             }
             reads.Waiting = 0;
-            if (PerfLog.On) PerfLog.Print($"atlas read-ahead: {reads.Files.Count} named, {reads.Read} read on a worker, {reads.Taken} taken, {left} let go");
+            AtlasReadsLetGo += left;
+            if (PerfLog.On) PerfLog.Print($"atlas read-ahead: {reads.Files.Count} named, {reads.Read} read on a worker, {reads.Taken} taken, {left} let go ({reads.Name})");
         }
     }
 

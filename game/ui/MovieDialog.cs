@@ -62,9 +62,6 @@ public partial class MovieDialog : Node2D
             perf.Step("abc-parse");
         }
         var (rt, p) = src.Open(controller.Movie, r => r.Budget = 20_000_000, controller.Libraries);
-        // the movie's atlases are read and decoded on a worker while the open goes on (the class constructors, the
-        // controller's init); the first frame's sync makes their images (UiAssets.ReadAtlases)
-        atlasReads = assets.ReadAtlases(p.Layout);
         perf?.Step("layout+abc-load");
         Player = p;
         Resize(window);
@@ -76,6 +73,10 @@ public partial class MovieDialog : Node2D
         Host = new UiHost(p, controller, model) { Folder = folder ?? CharacterFolder.ForChosen(), Mark = perf == null ? null : perf.Step };
         SetClientStage(window);
         Loaded = Host.Load();
+        // the atlases the first frame's sync draws, as the load left the display list, are read and decoded on the shared
+        // readers while the frame goes on; that sync makes their images (UiAssets.ReadAtlases). A dialog the load leaves
+        // hidden (a HUD part under the loading screen) names none: its atlases are read when it shows.
+        if (Loaded) atlasReads = assets.ReadAtlases(view.DrawnAtlases(), controller.Movie);
         foreach (var e in rt.Errors) GD.PushWarning($"[{controller.Movie}] {e}");
         if (perf != null) { openPerf = perf; openedAt = System.Diagnostics.Stopwatch.GetTimestamp(); }
         if (PerfLog.On) lock (Opened) Opened.Add((controller.Movie, new WeakReference<FlashPlayer>(p)));

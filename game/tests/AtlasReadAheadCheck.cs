@@ -10,13 +10,18 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Headless check (res://tests/atlas_readahead.tscn) of a dialog open's atlas read-ahead (<see cref="UiAssets.ReadAtlases"/>,
-/// which MovieDialog asks right after the movie's layouts load):
+/// which MovieDialog asks after the dialog's load with the atlases its first sync draws):
 /// <list type="bullet">
-/// <item>a worker reads and decodes the atlases the layout names, at most <see cref="UiAssets.AtlasesWaiting"/> ahead of the
+/// <item>a reader reads and decodes the named atlases, at most <see cref="UiAssets.AtlasesWaiting"/> ahead of the
 /// main thread; the first <see cref="UiAssets.Atlas"/> of each read one reads no cache file on the main thread (the former
 /// shape read every atlas there) and makes the same pixels as a plain <see cref="AtlasCache.Load"/>;</item>
 /// <item>an atlas made already is not read again, <see cref="UiAssets.DropAtlasReads"/> lets go of what no frame took (a later
-/// Atlas of a dropped file reads it on the main thread, the same pixels), and MS2_UICACHE=off reads nothing ahead.</item>
+/// Atlas of a dropped file reads it on the main thread, the same pixels), and MS2_UICACHE=off reads nothing ahead;</item>
+/// <item>many opens at once read on <see cref="UiAssets.AtlasReaders"/> shared readers at most, not one each (the former
+/// shape ran a pool task per open);</item>
+/// <item>a dialog that opens hidden (the casting bar, hidden at load) reads nothing ahead and lets go of nothing, and the
+/// same movie opened shown reads ahead what it draws, all of it taken by its first sync (the former shape read the
+/// layout's every atlas for both, and let go of the hidden one's at its second frame).</item>
 /// </list>
 /// The movie's atlas files are written first if missing (the setup step's files: same key, same bytes). Needs MS2_DATA (or
 /// local.cfg). Quits with 0 when it holds, else 1.
@@ -65,7 +70,7 @@ public partial class AtlasReadAheadCheck : Node
         // the first movie: read ahead, at most AtlasesWaiting ahead of the main thread
         var (movie, first, files1) = picked[0];
         int mainBefore = UiAssets.AtlasMainReads;
-        var reads = assets.ReadAtlases(first);
+        var reads = assets.ReadAtlases(files1, movie);
         Is(reads != null && reads.Files.Count == files1.Count, $"{movie}: {files1.Count} atlases to read ahead ({reads?.Files.Count})");
         if (reads == null) { Finish(fails); return; }
         int ahead = Math.Min(files1.Count, UiAssets.AtlasesWaiting);
@@ -83,11 +88,11 @@ public partial class AtlasReadAheadCheck : Node
         }
         Is(reads.Taken == files1.Count, $"{movie}: every read atlas was taken ({reads.Taken} of {files1.Count})");
         UiAssets.DropAtlasReads(reads);
-        Is(assets.ReadAtlases(first) == null, $"{movie}: atlases made already were read again");
+        Is(assets.ReadAtlases(files1, movie) == null, $"{movie}: atlases made already were read again");
 
         // the second movie: dropped before any is taken
         var (movie2, second, files2) = picked[1];
-        var reads2 = assets.ReadAtlases(second);
+        var reads2 = assets.ReadAtlases(files2, movie2);
         for (int i = 0; i < 600 && reads2 != null && reads2.Read < Math.Min(files2.Count, UiAssets.AtlasesWaiting); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         UiAssets.DropAtlasReads(reads2);
         int taken2 = reads2?.Taken ?? -1;
@@ -101,8 +106,59 @@ public partial class AtlasReadAheadCheck : Node
         // MS2_UICACHE=off: no read-ahead (the archive is read as before)
         var was = System.Environment.GetEnvironmentVariable("MS2_UICACHE");
         System.Environment.SetEnvironmentVariable("MS2_UICACHE", "off");
-        Is(assets.ReadAtlases(second) == null, "MS2_UICACHE=off read ahead");
+        Is(assets.ReadAtlases(files2, movie2) == null, "MS2_UICACHE=off read ahead");
         System.Environment.SetEnvironmentVariable("MS2_UICACHE", was);
+
+        // many opens at once: the other movies' own atlases, read ahead together, on the shared readers only
+        var burst = new List<(string Movie, List<string> Files)>();
+        foreach (var m in Movies)
+        {
+            if (picked.Any(p => p.Movie == m)) continue;
+            try
+            {
+                var files = Files(assets.LoadLayout(m)).Where(f => !used.Contains(f) && packs.FindByFileName("Resource/Gfx", f) != null).ToList();
+                if (files.Count == 0) continue;
+                used.UnionWith(files);
+                burst.Add((m, files));
+            }
+            catch (Exception) { }
+        }
+        ImageCache.BuildAll(store, burst.SelectMany(b => b.Files).Select(f => packs.FindByFileName("Resource/Gfx", f)).ToList(), AtlasCache.Piece,
+            n => AtlasCache.KeyOf(n, config), n => packs.Read("Resource/Gfx", n), null, (n, e) => fails.Add($"{n}: not built ({e.Message})"));
+        Is(burst.Count > UiAssets.AtlasReaders, $"more opens with atlases than readers ({burst.Count})");
+        UiAssets.AtlasReadsPeak = 0;
+        var many = burst.Select(b => assets.ReadAtlases(b.Files, b.Movie)).Where(r => r != null).ToList();
+        bool AllRead() => many.All(r => r.Read >= Math.Min(r.Files.Count, UiAssets.AtlasesWaiting));
+        for (int i = 0; i < 600 && !AllRead(); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        Is(AllRead(), $"the readers read every open's first atlases ({many.Sum(r => r.Read)})");
+        Is(UiAssets.AtlasReadsPeak is > 0 and <= UiAssets.AtlasReaders,
+            $"{many.Count} opens read {UiAssets.AtlasReadsPeak} atlases at once (readers {UiAssets.AtlasReaders})");
+        foreach (var r in many) UiAssets.DropAtlasReads(r);
+        GD.Print($"atlas read-ahead: {many.Count} opens at once, at most {UiAssets.AtlasReadsPeak} read at once");
+
+        // real opens: the casting bar hidden at load, then the same movie shown
+        var cast = new Ms2.Ui.Hud.CastingBarController();
+        var castFiles = Files(assets.LoadLayout(cast.Movie)).Where(f => packs.FindByFileName("Resource/Gfx", f) != null).ToList();
+        ImageCache.BuildAll(store, castFiles.Select(f => packs.FindByFileName("Resource/Gfx", f)).ToList(), AtlasCache.Piece,
+            n => AtlasCache.KeyOf(n, config), n => packs.Read("Resource/Gfx", n), null, (n, e) => fails.Add($"{n}: not built ({e.Message})"));
+        var tables = Ms2.Ui.GameTables.Shared(packs, assets.Language);
+        async System.Threading.Tasks.Task<(int Named, int LetGo, int Main)> Open(Ms2.Ui.UiController c)
+        {
+            int named = UiAssets.AtlasReadsNamed, letGo = UiAssets.AtlasReadsLetGo, main = UiAssets.AtlasMainReads;
+            var d = new MovieDialog(assets, c, new Ms2.Ui.UiModel(tables), new Vector2(1280, 720));
+            AddChild(d);
+            for (int i = 0; i < 4; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            Is(d.Loaded, $"{c.Movie} ({c.GetType().Name}) loads");
+            d.QueueFree();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            return (UiAssets.AtlasReadsNamed - named, UiAssets.AtlasReadsLetGo - letGo, UiAssets.AtlasMainReads - main);
+        }
+        var hidden = await Open(cast);
+        Is(hidden.Named == 0 && hidden.LetGo == 0, $"{cast.Movie} hidden at load: {hidden.Named} atlases read ahead, {hidden.LetGo} let go");
+        var shown = await Open(new ShownCastingBar());
+        Is(shown.Named > 0 && shown.LetGo == 0 && shown.Main == 0,
+            $"{cast.Movie} shown: {shown.Named} atlases read ahead, {shown.LetGo} let go, {shown.Main} read on the main thread");
+        GD.Print($"atlas read-ahead: {cast.Movie} hidden {hidden.Named} named {hidden.LetGo} let go; shown {shown.Named} named {shown.LetGo} let go {shown.Main} main reads");
 
         GD.Print($"atlas read-ahead: {picked[0].Movie} {files1.Count} and {movie2} {files2.Count} atlases, {built.Done} files written");
         Finish(fails);
@@ -116,6 +172,14 @@ public partial class AtlasReadAheadCheck : Node
             foreach (var (_, v) in lib) images = images.Concat(v?["images"] as System.Text.Json.Nodes.JsonArray ?? new());
         foreach (var n in images)
             if (n?["file"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var f) && f.Length > 0 && seen.Add(f)) yield return f;
+    }
+
+    /// <summary>The casting bar's movie shown at load (the real one is hidden then).</summary>
+    sealed class ShownCastingBar : Ms2.Ui.UiController
+    {
+        public override string Movie => "uicastingbar";
+        protected override string EntityMethod => "startCasting";
+        protected override bool IsDialog => false;
     }
 
     void Finish(List<string> fails)

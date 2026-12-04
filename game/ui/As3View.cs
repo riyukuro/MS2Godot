@@ -205,6 +205,37 @@ public partial class As3View : Node2D
     }
 
     /// <summary>
+    /// The atlas files the next sync takes as it stands now, in the order it takes them: the bitmap fills of the shapes and
+    /// the placed bitmaps of every object the sync reaches (not under a deferred one, <see cref="Defers"/>), as
+    /// <see cref="MakeContent"/> makes them. A dialog's open asks it after its load (MovieDialog), so its read-ahead names
+    /// only what the first frame draws: not the atlases of hidden parts, or of a dialog that opens hidden.
+    /// </summary>
+    public List<string> DrawnAtlases()
+    {
+        var files = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(UiScope s, int id) { if (s.AtlasFile(id) is { Length: > 0 } f && seen.Add(f)) files.Add(f); }
+        void Visit(AsDisplayObject o, bool clipMask)
+        {
+            if (Defers(o, clipMask)) return;
+            if (o is AsShape { GraphicsOrNull: { Ops.Count: > 0 } }) { }   // drawn from its graphics
+            else if (o is AsShape or AsMorphShape)
+            {
+                if (o.Scope != null && o.Symbol?["bitmaps"] is JsonArray fills)
+                {
+                    var sc = Scope(o.Scope);
+                    foreach (var f in fills) Add(sc, (int)f["id"]);
+                }
+            }
+            else if (o is AsBitmap { bitmapData: { Source: null, ImageScope: { } isc } bd }) Add(Scope(isc), bd.ImageId);
+            if (o is AsContainer c) foreach (var k in c.Children) Visit(k, IsClipMask(k));
+            else if (o is AsSimpleButton b) foreach (var st in b.Drawn) Visit(st, false);
+        }
+        foreach (var k in Player.Stage.Children) Visit(k, IsClipMask(k));
+        return files;
+    }
+
+    /// <summary>
     /// The focused field's selection on its text node, in the active colours, black behind white text
     /// (GFX_ACTIVE_SEL_BKCOLOR / GFX_ACTIVE_SEL_TEXTCOLOR); the field that lost the focus is shown once more, in the inactive
     /// colours, grey behind white (the client's EditorKit constructor, sfr_gfx_07.cpp:52), when it kept its selection
