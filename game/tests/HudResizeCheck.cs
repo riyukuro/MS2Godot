@@ -13,7 +13,8 @@ namespace Ms2Godot.Tests;
 /// the HUD's movies and dialogs, as the client's device reset does (CUIService::OnDeviceReset, uiservice.cpp:2829, rebuilds
 /// nothing; GFxService::vfunc_17 resizes the movies, UIDialog::vfunc_17 keeps an open dialog's position ratio, then every
 /// entity is laid out). It opens the HUD on 02000001_tw_tria at 1280 x 720, opens the inventory on its fourth tab and the
-/// quest log, then goes to 1920 x 1080 (the display must hold it), back to 1280 x 720, to full screen and back to the window, checking after each that
+/// quest log, then goes to 1920 x 1080 (the display must hold it), back to 1280 x 720, to full screen and back to the
+/// window, checking after each that
 /// <list type="bullet">
 /// <item>every movie of the HUD is the same instance and still in the tree, and the inventory is open on the same tab;</item>
 /// <item>every movie's stage is the new window's (UiScale.MovieStage);</item>
@@ -37,9 +38,11 @@ public partial class HudResizeCheck : Node
         // a window cannot be made larger than its display: on a smaller one (a 1280 x 720 display, a headless run's 64 x 64
         // window) the first step would leave the window as it is and test nothing, so say that and stop
         var screen = DisplayServer.ScreenGetSize();
-        if (screen.X < 1920 || screen.Y < 1080)
+        var need = HudResizeDriver.LargestWindow;
+        if (screen.X < need.X || screen.Y < need.Y)
         {
-            GD.Print($"hud resize: FAIL the display is {screen.X}x{screen.Y}; the check resizes the window to 1920x1080 and needs a display of at least that size");
+            GD.Print($"hud resize: FAIL the display is {screen.X}x{screen.Y}; the check resizes the window to {need.X}x{need.Y} "
+                + "and needs a display of at least that size");
             GetTree().Quit(1);
             return;
         }
@@ -53,6 +56,17 @@ public partial class HudResizeDriver : Node
 {
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     static readonly (bool Full, int W, int H)[] Steps = { (false, 1920, 1080), (false, 1280, 720), (true, 1280, 720), (false, 1280, 720) };
+
+    /// <summary>The largest window size of <see cref="Steps"/>, which the display must hold.</summary>
+    internal static Vector2I LargestWindow
+    {
+        get
+        {
+            var m = Vector2I.Zero;
+            foreach (var s in Steps) if (!s.Full) m = new Vector2I(Math.Max(m.X, s.W), Math.Max(m.Y, s.H));
+            return m;
+        }
+    }
     HudScene hud;
     readonly List<MovieDialog> movies = new();
     readonly Dictionary<MovieDialog, (double X, double Y)> start = new();

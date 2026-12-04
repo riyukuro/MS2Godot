@@ -258,8 +258,10 @@ public partial class LoadingEndDriver : Node
         void Over(Node n)
         {
             // the software cursor's movie is the one drawn over every other screen, as the cursor shows over whatever is up
-            // (MouseCursorLayer, layer 100 and the root's last child; GFxManager::Render @0x1422adf90, gfxmanager.cpp:232, draws the
-            // movies of m_mapMovies in order); it is not the field or HUD showing through the loading screen
+            // (MouseCursorLayer, layer 100 and the root's last child, holds only that movie; GFxManager::Render @0x1422adf90,
+            // gfxmanager.cpp:232, draws the movies of m_mapMovies, a CRBMap, in key order, and the cursor's key 6 (:1157) is
+            // after the main movie's 2 (:1120), which holds the UI entities, the loading screen UILoadingProgress among them);
+            // it is not the field or HUD showing through the loading screen
             if (n == own || n is MouseCursorLayer) return;
             if (n is CanvasLayer c)
             {
