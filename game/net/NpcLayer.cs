@@ -122,6 +122,8 @@ public sealed partial class NpcLayer
         public List<ShaderMaterial> BoostMaterials;                // the body's character-shader materials, gathered on the first boost
         public int[] AnchorBones;                 // the skeleton's bone per <nodeCollisions> row (-1: none), found on the first hit
         public Ms2.Ui.Skills.HitBox[] PartBoxes;  // the <nodeCollisions> rows' posed boxes for the area pick (CNpc m_arrE68)
+        public ulong PartsFrame = ulong.MaxValue; // the process frame PartBoxes were posed in (the picks of one frame share it)
+        public int PartsCount;                    // PoseParts's result in that frame
         byte state;
         /// <summary>
         /// GetCurStateId(): the sync blocks' state (ApplySyncBlock), 0x10 on a cast, 0xc dead. A change to another state leaves
@@ -641,7 +643,7 @@ public sealed partial class NpcLayer
         if (old != null) { i.Root.RemoveChild(old); old.QueueFree(); }
         i.Model = model;
         i.Placeholder = false;
-        i.AnchorBones = null; i.PartBoxes = null; i.BoostMaterials = null;
+        i.AnchorBones = null; i.PartBoxes = null; i.PartsFrame = ulong.MaxValue; i.BoostMaterials = null;
         i.Sequence = -1; i.Playing = "";
         BuildBody(i, model, row);
         ReleaseStaged();
@@ -1432,9 +1434,19 @@ public sealed partial class NpcLayer
     /// CNpc::vfunc_50 @0x141095bd0 (unit_14108e1e0_npcactorandvibrate.cpp:2163-2172) for the area pick: each
     /// &lt;nodeCollisions&gt; row's box posed at its node (<see cref="Ms2.Ui.Skills.SkillHit.NodeBox"/>, the node's rotation
     /// orthonormalized) into <see cref="Inst.PartBoxes"/>. The count posed, the rows whose node the model lacks left out; -1
-    /// when they cannot be posed (<see cref="NodeSkeleton"/>), so the body box stands for them.
+    /// when they cannot be posed (<see cref="NodeSkeleton"/>), so the body box stands for them. The client poses them once a
+    /// frame (GameObject::vfunc_53 calls vfunc_50); here the first pick of a frame poses them and the frame's other picks
+    /// (each magic's tick, a hit packet's, the own attack's) read those boxes.
     /// </summary>
     int PoseParts(Inst i, Ms2.Formats.World.NpcNodeCollision[] rows)
+    {
+        ulong frame = Engine.GetProcessFrames();
+        if (i.PartsFrame == frame) return i.PartsCount;
+        i.PartsFrame = frame;
+        return i.PartsCount = PosePartsNow(i, rows);
+    }
+
+    int PosePartsNow(Inst i, Ms2.Formats.World.NpcNodeCollision[] rows)
     {
         var sk = NodeSkeleton(i, rows);
         if (sk == null) return -1;
