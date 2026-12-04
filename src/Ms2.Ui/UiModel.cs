@@ -102,7 +102,7 @@ public sealed class FieldState
 /// </summary>
 public sealed class UiModel
 {
-    public readonly PlayerState Player = new();
+    public readonly PlayerState Player;
     public readonly FieldState Field = new();
     public readonly GameTables Tables;
     /// <summary>CKeyTable: the keys and their bound actions (key captions on the quick slots).</summary>
@@ -132,7 +132,16 @@ public sealed class UiModel
 
     public event Action<StatusEvent> Changed;
 
-    public UiModel(GameTables tables) { Tables = tables ?? GameTables.Empty; }
+    /// <param name="tables">The tables the movies read.</param>
+    /// <param name="localPlayerOf">The model whose local player this one stands for (the client keeps one local player behind
+    /// WorldService::GetLocalPlayer, whichever dialog asks): the same player numbers and the same "a local player exists"
+    /// answer, read when this model is made. Null = a state of its own with no local player.</param>
+    public UiModel(GameTables tables, UiModel localPlayerOf = null)
+    {
+        Tables = tables ?? GameTables.Empty;
+        Player = localPlayerOf?.Player ?? new();
+        HasLocalPlayer = localPlayerOf?.HasLocalPlayer ?? false;
+    }
 
     public void Notify(StatusEvent e) => Changed?.Invoke(e);
     public DateTime Now => ServerTime?.Invoke() ?? DateTime.Now;

@@ -100,14 +100,25 @@ public partial class WorldMapTests
         Assert.That(table.FindTile(henesys.MappedId)?.World, Is.EqualTo(tile.World), "Henesys is on Tria's island");
     }
 
-    static (UiHost, WorldMapController, Runtime) Load()
+    /// <summary>A model the way the HUD makes the world map's: HudScene.NewModel(hudModel) over the HUD's model, which has the local
+    /// player (HasLocalPlayer, job group, level); the feature table by name as in NewModel.</summary>
+    static UiModel HudShapedModel(int job, int level)
+    {
+        var hud = NewModel();
+        hud.HasLocalPlayer = true;
+        hud.Player.JobGroup = job;
+        hud.Player.Level = level;
+        return new UiModel(hud.Tables, hud) { FeatureEnabledByName = hud.FeatureEnabledByName };
+    }
+
+    static (UiHost, WorldMapController, Runtime) Load(UiModel model = null)
     {
         Packs();
         var c = new WorldMapController { Table = table, Meta = meta, FieldId = (int)Tria, PlayerName = "Tester", PlayerLevel = 1, JobGroupId = 50,
                                          VisitedFields = new[] { Tria }, Npcs = npcs, Rooms = rooms };
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 200_000_000);
         p.StageW = 1280; p.StageH = 720;
-        var h = new UiHost(p, c, NewModel());
+        var h = new UiHost(p, c, model ?? NewModel());
         Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
         for (int i = 0; i < 10; i++) p.Tick();
         for (int i = 0; i < 400 && c.QueuedTiles > 0; i++) { c.Process(); p.Tick(); }

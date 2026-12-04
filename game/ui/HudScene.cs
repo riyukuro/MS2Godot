@@ -1458,7 +1458,7 @@ public partial class HudScene : Node, IUiStageHost
         MinimapInfo info = null;
         try { info = MinimapInfo.Parse(Ms2.Formats.World.MapXBlock.Load(assets.Packs, xblock)); }
         catch (Exception e) { GD.PushWarning("minimap: " + e.Message); }
-        var model = NewModel();
+        var model = NewModel(hudModel);       // BuildNpcRewardPreview's boss tooltip reads the local player
         model.Field.Name = MapName();
         bool pingAllowed = false, invisible = false;
         try
@@ -2787,7 +2787,7 @@ public partial class HudScene : Node, IUiStageHost
     {
         if (GuideRefusesOpen("WorldMapDialog")) return;
         if (worldMap != null) { worldMap.Host.Unload(); worldMap.QueueFree(); worldMap = null; }
-        var model = NewModel();
+        var model = NewModel(hudModel);       // GetBossIconTooltip's BuildNpcRewardPreview reads the local player
         if (worldMapSide == null)
         {
             fieldMeta ??= QuestMapGraph.SharedMeta(assets.Packs);
@@ -3478,11 +3478,13 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>
     /// A model for the field's movies: the tables, and the features as the client runs them (CFeatureManager by id and by
     /// name: table/feature.xml within the Live server level, <see cref="Ms2.Ui.LobbyFeatures"/>). The text link methods of
-    /// UIObject::vfunc_45 (uiobject.cpp:131-183) and the tables their gates read are wired here too.
+    /// UIObject::vfunc_45 (uiobject.cpp:131-183) and the tables their gates read are wired here too. A dialog that reads the
+    /// local player (WorldService::GetLocalPlayer: BuildNpcRewardPreview's boss tooltip items) passes the HUD's model as
+    /// <paramref name="localPlayerOf"/>, so the model has the same player and the same "a local player exists" answer.
     /// </summary>
-    UiModel NewModel()
+    UiModel NewModel(UiModel localPlayerOf = null)
     {
-        var model = new UiModel(GameTables.Shared(assets.Packs, assets.Language))
+        var model = new UiModel(GameTables.Shared(assets.Packs, assets.Language), localPlayerOf)
         {
             FeatureEnabledByName = f => Ms2.Ui.LobbyFeatures.IsEnabled(assets.Packs, f),
             OpenExternalWeb = WebBrowser.OpenExternal,   // UIObject::vfunc_45 "externalWeb"

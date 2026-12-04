@@ -237,4 +237,30 @@ public partial class WorldMapTests
         Assert.That(c.AdditionalObject(tile)["ranking"], Is.EqualTo("0"));
         Assert.That(rt.Errors, Is.Empty);
     }
+
+    [Test]
+    [GameData]
+    public void TheBossIconTooltipCarriesItsRewardOnTheHudShapedModel()
+    {
+        // GetBossIconTooltip ends in BuildNpcRewardPreview (:837), which reads the local player (WorldService::GetLocalPlayer): the
+        // HUD makes the world map's model over its own, so the player, the job group and the level are the HUD's
+        Packs();
+        int npc = BossFields().Select(b => b.Npc).FirstOrDefault(n => NewModel().Tables.RewardPreviews.GetBoss(n) != null);
+        if (npc == 0) Assert.Ignore("no scheduled field boss with a reward preview in this data");
+        var first = NewModel().Tables.RewardPreviews.GetBoss(npc).First();
+        var model = HudShapedModel(first.ReqJobs.Count > 0 ? first.ReqJobs[0] : 1, Math.Max(1, first.ReqLevelLow));
+        model.Features.Add(NpcRewardPreview.Feature);
+        var (h, c, rt) = Load(model);
+        Assert.That((model.HasLocalPlayer, model.IsFeatureEnabled(NpcRewardPreview.Feature), c.Model == model), Is.EqualTo((true, true, true)), "the dialog's model");
+        c.HasPlayer = () => true;
+        c.CurrentChannel = () => 1;
+        c.ChannelLimit = _ => 20;
+        var field = BossFields().First(b => b.Npc == npc).Field;
+        c.OnWorldmap(Icons(new[] { Rec(npc, (int)field, 3, type: 2) }));
+        var tip = c.BossIconTooltip(field);
+        Assert.That(tip, Is.Not.Null);
+        Assert.That(tip["reward"], Is.Not.Null, "the reward preview of the boss's items");
+        Assert.That(tip["enableLClick"], Is.EqualTo(model.Tables.Common(NpcRewardPreview.EnableLClickCommon) ?? ""));
+        Assert.That(rt.Errors, Is.Empty);
+    }
 }

@@ -2348,11 +2348,11 @@ public partial class HudTests
 
     static readonly Ms2.Formats.World.MinimapInfo NpcView = new() { FrLeft = -1000, FrRight = 1000, FrBottom = -1000, FrTop = 1000, ScrRight = 1920, ScrBottom = 1200, ImgRight = 1920, ImgBottom = 1200 };
 
-    static (MinimapController c, UiHost h) NpcMinimap(Action<MinimapController> setup = null)
+    static (MinimapController c, UiHost h) NpcMinimap(Action<MinimapController> setup = null, UiModel model = null)
     {
         var c = new MinimapController { ImageName = "map/minimap/02000001.dds", LocalPlayer = () => (default, 90f, false), Viewport = NpcView };
         setup?.Invoke(c);
-        var h = Load(c, Model());
+        var h = Load(c, model ?? Model());
         Assert.That(c.OnCallback("onFieldLoadComplete", new object[] { c.FieldClip }), Is.True);
         return (c, h);
     }
