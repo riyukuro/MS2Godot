@@ -1107,6 +1107,7 @@ public sealed partial class RemoteLayer : Node3D
                 if (h != 0) ids.Add(h);
             }
         };
+        pc.States.StateEffectScope = () => KeptEffectScope;
         // the PC's face emotion (PCBase m_spD10 / m_sp638, RemotePcFace.cs) and its effects, kept on the PC with its object kind 3
         // in this field's effect layer (FieldScopedEffects)
         var faceFx = new Ms2.Ui.FieldScopedEffects(file =>

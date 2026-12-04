@@ -1052,6 +1052,11 @@ public sealed class RemotePcStates
     readonly System.Collections.Generic.List<int> stateEffectIds = new();
     /// <summary>The ids of the state effects kept now (State m_ids; for tests).</summary>
     public System.Collections.Generic.IReadOnlyList<int> StateEffectIds => stateEffectIds;
+    /// <summary>The field's effect layer now (null without one): the layer numbers its kept ids again in each field, so the
+    /// ids are stopped only in the layer they were kept in (the scope check of <see cref="SwimEffects"/> and the face's
+    /// FieldScopedEffects).</summary>
+    public System.Func<object> StateEffectScope;
+    object stateEffectScope;
 
     /// <summary>State::FUN_1417b9310 (@0x1417b9310, state.cpp:942-949): each kept state effect stops at once
     /// (CEffectService::FUN_1411a6060), the list cleared. Each state keeps its own list, which its entry and exit clear, so
@@ -1059,9 +1064,15 @@ public sealed class RemotePcStates
     void StopStateEffects()
     {
         if (stateEffectIds.Count == 0) return;
-        foreach (int id in stateEffectIds) StopEffect?.Invoke(id);
+        if (ReferenceEquals(stateEffectScope, StateEffectScope?.Invoke()))
+            foreach (int id in stateEffectIds) StopEffect?.Invoke(id);
         stateEffectIds.Clear();
+        stateEffectScope = null;
     }
+
+    /// <summary>The PC's teardown: State's destructor (state.h:104, the dtor beside slots 4/5) runs FUN_1417b9310, so the
+    /// kept state effects of a PC that leaves the field (or is added again) in an emotion state stop with it.</summary>
+    public void FreeStateEffects() => StopStateEffects();
 
     /// <summary>State::FUN_1417b92a0 (@0x1417b92a0, state.cpp:934-939): the kept state effects stop, then the current state's
     /// (vfunc_1) effects of StateEffectMgr are kept.</summary>
@@ -1069,6 +1080,7 @@ public sealed class RemotePcStates
     {
         StopStateEffects();
         StateEffects?.Invoke(Cur, EmotionId, stateEffectIds);
+        if (stateEffectIds.Count != 0) stateEffectScope = StateEffectScope?.Invoke();
     }
 
     // ---- the emotion states ------------------------------------------------------------------------------------------

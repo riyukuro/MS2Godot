@@ -784,6 +784,7 @@ public sealed partial class RemotePc : IRemotePc
     public void Free()
     {
         States.SwimTubes.Free();                      // ~StateSwim, ~StateIdle: the kept swim effects stop
+        States.FreeStateEffects();                    // ~State (state.h:104): the kept state effects stop
         FreeFace();                                   // ~PCBase: ClearEffects (pcbase.cpp:830)
         Anim.AnimationFinished -= OnAnimationFinished;
         if (RideBox != null)

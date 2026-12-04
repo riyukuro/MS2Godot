@@ -1971,6 +1971,36 @@ public class RemotePcStatesTests {
         Assert.That(sm.StateEffectIds, Is.Empty);
     }
 
+    [Test] public void APcFreedInAnEmotionStateStopsItsStateEffectsOnlyInTheFieldTheyWereKeptIn() {
+        // ~State (state.h:104) runs FUN_1417b9310: a PC that leaves in StateEmotion stops its kept state effects with it. The
+        // field's effect layer numbers its kept ids again in each field, so a teardown after a field change stops none there
+        var e = Emotions();
+        object layer = new object();
+        var stops = new List<int>();
+        RemotePcStates Kept()
+        {
+            var sm = new RemotePcStates(new Body()) { Emotion = e };
+            int next = 100;
+            sm.StateEffects = (type, emotion, ids) => ids.Add(next++);
+            sm.StopEffect = stops.Add;
+            sm.StateEffectScope = () => layer;
+            sm.Spawn(); Run(sm, 0.5f);
+            sm.Push(Rec(0xb, 0, Vector3.Zero, Vector2.Zero, 0f, skill: Hello)); Run(sm, 0.1f);
+            Assert.That(sm.StateEffectIds, Is.EqualTo(new[] { 100 }));
+            return sm;
+        }
+        var a = Kept();
+        a.FreeStateEffects();
+        Assert.That(stops, Is.EqualTo(new[] { 100 }), "the PC left in its field: the kept id stops");
+        Assert.That(a.StateEffectIds, Is.Empty);
+        stops.Clear();
+        var b = Kept();
+        layer = new object();
+        b.FreeStateEffects();
+        Assert.That(stops, Is.Empty, "the field changed first: id 100 names another effect in the new layer");
+        Assert.That(b.StateEffectIds, Is.Empty);
+    }
+
     [Test] public void AnEmotionRecordPlaysTheAnimThenTheIdleAnimAndItsBoreSubs() {
         // the record's m_n64 is StateEmotionData's emotion (vfunc_2); StateEmotion::vfunc_4 plays the face, the offsets and
         // the anim forced; its EndOfSequence goes to StateEmotionIdle (no face rest between), whose vfunc_9 plays the sub's
