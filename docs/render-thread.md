@@ -179,14 +179,17 @@ back as another object.
 ### 5. A bound method's callable hashes differently at connect and at disconnect (patch 0006)
 
 This one has nothing to do with the render thread. `CallableCustomMethodPointerBase` (`core/object/callable_mp.cpp`,
-the callables `callable_mp` makes) compared and hashed its typed fields by reading them back as `uint32_t` words, a
-strict-aliasing violation. With GCC 16 and full LTO our release template computed different hashes for the same callable
+the callables `callable_mp` makes) hashed its typed fields by reading them back as `uint32_t` words, a strict-aliasing
+violation. With GCC 16 and full LTO our release template computed different hashes for the same callable
 where `BoneAttachment3D` connects to its skeleton's `skeleton_updated` signal and where it disconnects. The disconnect
 then missed, the stale connection stayed, and every unbind logged `Attempt to disconnect a nonexistent connection`,
 about 400-1250 times in a live run. The patch is upstream's fix (Godot pull request #123998, merged for 4.8 and not on
 the 4.7 branch), backported with its author kept. It hashes the bytes with a murmur3 that reads them through `memcpy`
 and compares them with `memcmp`, and it drops 4.7.2's workaround for the same bug ("do not inline new operators"), as
-upstream does. The editor, the debug templates and the official 4.7.2 release template never showed the bug.
+upstream does. The editor, the debug templates and the official 4.7.2 release template never showed the bug. The
+official template is built with the same scons options as ours (`production=yes`: full LTO, `-O3`) but by GCC 13.2 from
+the official build SDK, so the compiler is the difference: GCC 16 turns the aliasing violation into wrong hashes. With the
+patch the code no longer depends on the compiler, so `engine/build.sh` keeps the build machine's compiler.
 
 Repro: `engine/repro/bonehash/run.sh <editor> <out dir> <release template>...` exports the project once and runs it on
 each template. 50 rounds of adding, removing, branching out, building off-tree and reparenting `BoneAttachment3D` nodes

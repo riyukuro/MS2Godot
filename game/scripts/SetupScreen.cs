@@ -35,9 +35,11 @@ public partial class SetupScreen : Control
     {
         // Check scenes on an exported build: a release template takes no scene path on the command line (production
         // builds compile path overrides out), so MS2_CHECK_SCENE=res://tests/<scene>.tscn opens that check scene in
-        // place of this screen. Unset (every player run) it is one environment read at start.
+        // place of this screen. Unset (every player run) it is one environment read at start. A path with ".." is
+        // ignored: the loader simplifies res://tests/../x to res://x, which would open any scene in the pack.
         string check = System.Environment.GetEnvironmentVariable("MS2_CHECK_SCENE");
-        if (!string.IsNullOrEmpty(check) && check.StartsWith("res://tests/", System.StringComparison.Ordinal))
+        if (!string.IsNullOrEmpty(check) && check.StartsWith("res://tests/", System.StringComparison.Ordinal)
+            && !check.Contains("..", System.StringComparison.Ordinal))
         {
             GetTree().ChangeSceneToFile(check);
             return;

@@ -3,9 +3,11 @@
 # The bug shows only in release export templates, and a release template takes no --path or scene argument (production
 # builds compile path overrides out), so the project is exported once as a .pck with <editor> and each template binary
 # is copied next to a copy of it (a template loads <its own name>.pck). Each template runs the repro headless once and
-# prints its BONEHASH line plus the count of disconnect errors in its output. Exits non-zero when a template fails.
+# prints its BONEHASH line plus the count of disconnect errors in its output. A template fails when it exits non-zero or
+# its output holds a disconnect error; the script exits non-zero when any template fails.
 # <editor> is a .NET editor in its build directory (it loads the GodotSharp folder next to it).
 set -u
+[ $# -ge 3 ] || { echo "usage: run.sh <editor> <out dir> <template> [template ...]" >&2; exit 2; }
 editor=$1 out=$2; shift 2
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$out/proj"; out=$(cd "$out" && pwd)
@@ -25,7 +27,7 @@ for t in "$@"; do
     echo "template $t"
     grep "^case \|^BONEHASH" "$d/out.txt" | sed 's/^/  /'
     echo "  rc=$rc disconnect_errors_in_output=$errs"
-    [ $rc = 0 ] || bad=$((bad + 1))
+    [ $rc = 0 ] && [ "$errs" = 0 ] || bad=$((bad + 1))
 done
 echo "TOTAL bonehash templates=$i failed=$bad"
 [ $bad = 0 ]
