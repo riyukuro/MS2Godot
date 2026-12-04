@@ -46,6 +46,8 @@ public partial class ReactionDoorsCheck : Node
         GD.Print($"reaction doors check: {XBlock} {n} doors, {drawn} drawn");
         if (n == 0) { fails.Add("the field has no reaction door"); return; }
         if (drawn != n) fails.Add($"{n - drawn} doors not drawn");
+        foreach (var d in pass.Doors.Where(d => fnpcs.BreakableActors.ContainsKey(d.Entity) && !d.Entity.HasMixin("MS2Breakable")))
+            fails.Add($"{d.Entity.Raw.Id}: a plain door filed with the breakables");
         foreach (var d in pass.Doors.Where(d => fnpcs.ReactionActors.ContainsKey(d.Entity)))
         {
             var a = fnpcs.ReactionActors[d.Entity];

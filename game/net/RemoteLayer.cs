@@ -154,6 +154,17 @@ public sealed partial class RemoteLayer : Node3D
     }
     /// <summary>The pcs spawned now, for a minimap built after them.</summary>
     public IEnumerable<ShownPc> ShownPcs => users.Values.Select(Shown);
+    /// <summary>Adds the root of every pc in the field (field space, z up) to the list, without allocating: the reaction enter
+    /// pass's walk of the pc map (worldservice_1.cpp:10684-10776). A pc whose model is not in the tree yet is skipped.</summary>
+    public void AddPcPositions(List<Ms2.Formats.Model.Vec3> into)
+    {
+        foreach (var r in users.Values)
+            if (r.Root != null && GodotObject.IsInstanceValid(r.Root) && r.Root.IsInsideTree())
+            {
+                var g = r.Root.GlobalPosition;
+                into.Add(new(g.X, -g.Z, g.Y));
+            }
+    }
     ShownPc Shown(Remote r) => r.Shown ??= new ShownPc(r.ObjectId, r.CharacterId, r.Name ?? "", r.Motto ?? "", r.Picture ?? "",
         () => r.Root != null && GodotObject.IsInstanceValid(r.Root) && r.Root.IsInsideTree() && r.Root.GlobalPosition is var g
             ? new System.Numerics.Vector3(g.X, -g.Z, g.Y) : default,

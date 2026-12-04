@@ -1413,6 +1413,8 @@ public partial class LiveSession : Node
     public IEnumerable<RemoteLayer.Pc> FieldPcs => remote?.Pcs ?? Enumerable.Empty<RemoteLayer.Pc>();
     /// <summary>The other pcs the field shows now, as the minimap's proxies read them.</summary>
     public IEnumerable<RemoteLayer.ShownPc> ShownPcs => remote?.ShownPcs ?? Enumerable.Empty<RemoteLayer.ShownPc>();
+    /// <summary>Adds the other pcs' roots (field space) to the list: <see cref="RemoteLayer.AddPcPositions"/>.</summary>
+    public void AddPcPositions(List<Ms2.Formats.Model.Vec3> into) => remote?.AddPcPositions(into);
     /// <summary>Another pc entered the field (UIMinimapDialog::vfunc_3) or left it (vfunc_4, by object id); a new field's
     /// layer starts empty.</summary>
     public event Action<RemoteLayer.ShownPc> FieldPcShown;

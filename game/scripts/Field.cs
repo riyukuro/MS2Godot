@@ -1610,8 +1610,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (reactionDoors.Doors.Count == 0) return;
         reactionPlayers.Clear();
         if (player != null) { var g = player.GlobalPosition; reactionPlayers.Add(new(g.X, -g.Z, g.Y)); }   // field space (z up)
-        if (Net.LiveSession.Instance is { } ls)
-            foreach (var pc in ls.ShownPcs) { var q = pc.Position(); reactionPlayers.Add(new(q.X, q.Y, q.Z)); }
+        Net.LiveSession.Instance?.AddPcPositions(reactionPlayers);
         reactionDoors.Step(Time.GetTicksMsec() / 1000.0, reactionPlayers);
     }
 

@@ -280,7 +280,7 @@ public sealed class FieldNpcs
                 if (reaction) ReactionActors[e] = t;
                 if (trigger) TriggerActors.Add(t);
                 else if (interact) InteractActors[e] = t;
-                else BreakableActors[e] = t;
+                else if (breakable) BreakableActors[e] = t;
             }
             else Place(parent, m.Value, e.Name ?? "Actor", e, (float)e.Scale, new[] { seq, "Idle_A" }.Where(s => !string.IsNullOrEmpty(s)));
             Actors++;

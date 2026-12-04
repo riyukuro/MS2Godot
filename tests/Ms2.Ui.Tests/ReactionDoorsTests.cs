@@ -145,7 +145,7 @@ public class ReactionDoorsTests
         var flats = new FlatLibrary(packs);
         var assets = new AssetIndex(packs);
         var kfms = new Dictionary<string, KfmFile>();
-        int fields = 0, withReaction = 0, props = 0, read = 0, noModel = 0, skippedProps = 0, knownMissing = 0;
+        int fields = 0, withReaction = 0, props = 0, read = 0, noModel = 0, skippedProps = 0, knownMissing = 0, notActor = 0;
         var problems = new List<string>();
         var perModel = new SortedDictionary<string, int>();
         var noModelBy = new SortedDictionary<string, int>();
@@ -174,6 +174,9 @@ public class ReactionDoorsTests
                 if (d == null) { problems.Add($"{entry} {e.Raw.Id}: reactionEnter set, the pass skips it"); continue; }
                 read++;
                 perModel[e.ModelName] = perModel.GetValueOrDefault(e.ModelName) + 1;
+                // the door is drawn once: by its kfm (FieldNpcs.PlaceActors), never also by a NifAsset of the static field build
+                if (FieldCollision.NifLlid(e) != null) problems.Add($"{entry} {e.Raw.Id}: a NifAsset beside its kfm, drawn twice");
+                if (e.ModelName != "MS2Actor" && !e.HasMixin("Actor")) notActor++;
                 if (!d.Contains(d.Position)) problems.Add($"{entry} {e.Raw.Id}: its box does not hold its own position");
                 if (d.Contains(new Vec3(d.Position.X + d.Size.X + 1, d.Position.Y + d.Size.Y + 1, d.Position.Z + d.Size.Z + 1)))
                     problems.Add($"{entry} {e.Raw.Id}: its box holds a point beyond it");
@@ -201,7 +204,7 @@ public class ReactionDoorsTests
             }
         }
         TestContext.Progress.WriteLine($"{DataSets.Var}: {fields} fields, {withReaction} with reactionEnter props, {props} props, {read} read by the pass, " +
-            $"{skippedProps} with no reactionSequenceName or no box (skipped), {noModel} without a loadable kfm, {knownMissing} sequence names the model lacks, " +
+            $"{skippedProps} with no reactionSequenceName or no box (skipped), {noModel} without a loadable kfm, {notActor} not an actor, {knownMissing} sequence names the model lacks, " +
             $"{problems.Count} differences; no model: {string.Join(", ", noModelBy.Select(kv => kv.Key + " " + kv.Value))}; models: {string.Join(", ", perModel.Select(kv => kv.Key + " " + kv.Value))}");
         Assert.That(props, Is.GreaterThan(0));
         Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(60)));
