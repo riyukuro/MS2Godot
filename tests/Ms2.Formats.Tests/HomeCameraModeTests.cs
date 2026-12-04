@@ -109,7 +109,7 @@ public class HomeCameraModeTests
             m.Update(Player, 1f / 60, -1, v);
             Assert.That(m.Velocity, Is.GreaterThanOrEqualTo(-150f));
         }
-        Assert.That(m.Distance, Is.GreaterThan(1100f).And.LessThanOrEqualTo(1100f + HomeCameraMode.PlayerHeight));
+        Assert.That(m.Distance, Is.GreaterThan(1100f).And.LessThanOrEqualTo(1100f + m.ExtraDistance));
     }
 
     [Test]
@@ -191,7 +191,7 @@ public class HomeCameraModeTests
         var m = Make(Iso, UpZ);
         var v = new View { BlockedCalls = int.MaxValue };
         Assert.That(m.Update(Player, 1f / 60, 0, v), Is.EqualTo(HomeCameraMode.MaxPasses));
-        Assert.That(m.Distance, Is.LessThanOrEqualTo(1100f + HomeCameraMode.PlayerHeight));
+        Assert.That(m.Distance, Is.LessThanOrEqualTo(1100f + m.ExtraDistance));
     }
 
     [Test]

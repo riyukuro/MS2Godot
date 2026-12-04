@@ -2290,6 +2290,7 @@ public partial class LiveSession : Node
         if (entry == null) return;
         triggerField = field;
         fieldBuilder = builder;
+        field.InCubeMode = () => CubeCraft.InCubeMode;   // WorldService::GetPlayerHeight's PC::IsInCubeMode
         FieldProperties.Lights = field;   // the field's ambient and sun light entities: stored light records apply now
         if (field.TriggerCamera != null) field.TriggerCamera.LocalCamerasOn = FieldProperties.LocalCamerasOn;   // CameraMgr m_24c is not the field's: the list's kind 10 may have come first
         FieldProperties.Scene = field;    // its MS2PhysXScene: a stored gravity record applies now

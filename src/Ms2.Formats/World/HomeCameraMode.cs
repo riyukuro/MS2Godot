@@ -25,8 +25,9 @@ public sealed class HomeCameraMode
     public const int ModeId = 0x11;
     /// <summary>CCameraMode's default nearest zoom (m_58, cameramode.cpp:299).</summary>
     public const float Nearest = TargetCameraZoom.Nearest;
-    /// <summary>The player's height, added to the farthest zoom (m_9c, :128).</summary>
-    public const float PlayerHeight = TargetCameraZoom.PlayerHeight;
+    /// <summary>m_9c (:128, :383): WorldService::GetPlayerHeight as the mode is made or re-targeted, added to the farthest zoom
+    /// (<see cref="TargetCameraZoom.ExtraDistanceOf"/>).</summary>
+    public float ExtraDistance = TargetCameraZoom.DefaultExtraDistance;
     /// <summary>vfunc_8's pass cap (nLoop = 100, :207).</summary>
     public const int MaxPasses = 100;
     /// <summary>The client's frame rate, on which the coast counts its frames.</summary>
@@ -35,7 +36,7 @@ public sealed class HomeCameraMode
     /// <summary>The field's camera: Distance is the farthest zoom (m_54), the height offsets are m_60 (zoomed out) and m_64 (zoomed in);
     /// the mode takes them from the previous mode (cameramode.cpp:285-291).</summary>
     public FieldCamera Setting = new();
-    /// <summary>m_50: the eye's distance from the look point (in the ground plane for a Z up axis), Nearest .. farthest + PlayerHeight.</summary>
+    /// <summary>m_50: the eye's distance from the look point (in the ground plane for a Z up axis), Nearest .. farthest + ExtraDistance.</summary>
     public float Distance;
     /// <summary>m_94: the zoom velocity, + toward the look point.</summary>
     public float Velocity;
@@ -57,7 +58,7 @@ public sealed class HomeCameraMode
     bool upIsMs2Y, upIsMs2Z;   // m_10c against efd::Point3::UNIT_Y / UNIT_Z
     float frameAcc;        // 60 fps client frames not yet run
 
-    float Farthest => Setting.Distance + PlayerHeight;
+    float Farthest => Setting.Distance + ExtraDistance;
 
     /// <summary>
     /// CHomeCameraMode::vfunc_6 (@0x140b64ea0, :138-177) and vfunc_24 (@0x140b661e0, :374-400) as ApplyCamera's SetMode(0x11, 1) and

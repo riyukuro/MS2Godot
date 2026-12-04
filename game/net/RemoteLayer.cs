@@ -592,6 +592,8 @@ public sealed partial class RemoteLayer : Node3D
         combat = new CombatLayer(packs, mb, EffectTable.For(packs), this) { Lease = field.ModelLease };
         npcs.Combat = combat;
         npcs.Preload = field.EffectPreloader;
+        npcs.BossTargeted = field.BossTargeted;   // CBossTargetCamera::FUN_140a38550 from CNpc
+        field.ObjectPosition = npcs.ClientPosition;
         // the models of the npcs the field can spawn, built under the loading screen (it comes up before the field is built);
         // a layer made in play preps none: its spawns build their own, as after the loading screen
         if (NpcBakes.Covered()) npcs.PrepareModels(field.EffectPreloader?.Npcs);

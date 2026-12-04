@@ -17,6 +17,9 @@ public sealed class FieldCamera
     public float ZoomOutHeightOffset = 60f;     // target height above the player at the farthest zoom
     public float ZoomInHeightOffset = 95f;      // ... at the nearest zoom
     public float FovDeg = 40f;                  // <fov value>: vertical field of view
+    /// <summary>&lt;camera useFileSetting&gt; (CFieldDataCli m_bUseFileSetting +0x24c, default false, fielddatacli.cpp:266): the
+    /// field loads its camera from Xml camera/map/%08d.xml (CCameraMgr LoadMapCamera @0x140aebb30, camera.cpp:1859-1899).</summary>
+    public bool UseFileSetting;
 }
 
 /// <summary>The &lt;hdr&gt; bloom settings (CFieldDataCli defaults when the entry has none).</summary>
@@ -72,6 +75,10 @@ public sealed class FieldData
     /// fielddatacli.cpp:234): where it is 0 the camera option page's save leaves the camera's fov and loose as they are
     /// (CGameOptionCamera::vfunc_10, gameoption.cpp:507-509).</summary>
     public bool ApplyCameraOption = true;
+    /// <summary>&lt;ui cameraExtraDistance&gt; (CFieldDataCli m_fCameraExtraDistance +0x1ec, default 0, fielddatacli.cpp:235): added
+    /// to the constants' CameraExtraDistance by WorldService::GetPlayerHeight (@0x141bd4120, worldservice_1.cpp:7258-7267)
+    /// only while the own pc is in cube mode.</summary>
+    public float CameraExtraDistance;
     /// <summary>&lt;property skillUseDisable&gt;: a comma list of skill main types, each a bit of m_nSkillUseDisableMask (fielddata.cpp:707).</summary>
     public uint SkillUseDisableMask;
     /// <summary>&lt;property capacity&gt; (CFieldData m_nCapacity, default 0; fielddata.cpp:667, GetCapacity @0x1403757c0, :870).</summary>
@@ -245,6 +252,7 @@ public sealed class FieldData
             Read(cam, "vangle", ref o.Camera.VAngleDeg);
             Read(cam, "zoomOutHeightOffset", ref o.Camera.ZoomOutHeightOffset);
             Read(cam, "zoomInHeightOffset", ref o.Camera.ZoomInHeightOffset);
+            o.Camera.UseFileSetting = BoolAttr(cam, "useFileSetting", false);
         }
         var prop = env.Element("property") ?? fd.Element("property");
         // every int property: XmlGetAttr of an int is QueryIntAttribute (tinyxmlhelper.cpp:151, sscanf "%d"), so a value with no
@@ -262,6 +270,7 @@ public sealed class FieldData
         o.UsePet = QueryInt(ui, "usePet", 1) != 0;
         o.AutoFindTaxiStation = QueryInt(ui, "autoFindTaxiStation", 1) != 0;
         o.ApplyCameraOption = QueryInt(ui, "applyCameraOption", 1) != 0;
+        if (ui != null) Read(ui, "cameraExtraDistance", ref o.CameraExtraDistance);
         o.MapType = QueryInt(prop, "mapType", 0);
         if (env.Element("indoor") is { } indoor) o.IndoorMask = 1 << QueryInt(indoor, "type", 0);
         o.Capacity = QueryInt(prop, "capacity", 0);

@@ -35,7 +35,7 @@ public class TargetCameraZoomTests
         z.Update(start, Yaw, Dt, 0, view);
         for (int i = 0; i < 4; i++)                       // out to the farthest + the player's height
             for (int f = 0; f < 30; f++) z.Update(start, Yaw, Dt, f == 0 ? -1 : 0, view);
-        Assert.That(z.Distance, Is.EqualTo(z.Setting.Distance + TargetCameraZoom.PlayerHeight).Within(0.01f));
+        Assert.That(z.Distance, Is.EqualTo(z.Setting.Distance + z.ExtraDistance).Within(0.01f));
         return z;
     }
 
@@ -57,7 +57,7 @@ public class TargetCameraZoomTests
             at += dir * Speed * Dt;
             int passes = z.Update(at, Yaw, Dt, f % 15 == 0 ? -1 : 0, view);
             most = Math.Max(most, passes);
-            Assert.That(z.Distance, Is.EqualTo(z.Setting.Distance + TargetCameraZoom.PlayerHeight).Within(0.01f), $"frame {f}");
+            Assert.That(z.Distance, Is.EqualTo(z.Setting.Distance + z.ExtraDistance).Within(0.01f), $"frame {f}");
         }
         Assert.That(most, Is.LessThanOrEqualTo(2), "passes in one frame");
     }
@@ -83,7 +83,7 @@ public class TargetCameraZoomTests
             least = MathF.Min(least, z.Distance);
         }
         Assert.That(blocked, Is.GreaterThan(0), "the eye went through the obstacle");
-        Assert.That(least, Is.EqualTo(z.Setting.Distance + TargetCameraZoom.PlayerHeight).Within(0.01f), "distance");
+        Assert.That(least, Is.EqualTo(z.Setting.Distance + z.ExtraDistance).Within(0.01f), "distance");
     }
 
     [Test]
@@ -97,5 +97,34 @@ public class TargetCameraZoomTests
             z.Update(new Vector3(0, 0, 0), Yaw, dt, 1, new View());
             Assert.That(z.Velocity, Is.EqualTo(expect).Within(0.01f), $"one notch in a {dt} s frame");
         }
+    }
+
+    /// <summary>The farthest zoom is the field's distance + m_b4, and m_b4 is WorldService::GetPlayerHeight (@0x141bd4120,
+    /// worldservice_1.cpp:7258-7267): the constants' CameraExtraDistance, 200, outside cube mode (it was 150 here).</summary>
+    [Test]
+    public void TheFarthestZoomIsTheDistancePlus200()
+    {
+        var z = new TargetCameraZoom { Setting = new FieldCamera() };
+        z.Reset();
+        var view = new View();
+        for (int i = 0; i < 6; i++)
+            for (int f = 0; f < 30; f++) z.Update(Vector3.Zero, Yaw, Dt, f == 0 ? -1 : 0, view);
+        Assert.That(z.Distance, Is.EqualTo(1100f + 200f).Within(0.01f));
+    }
+
+    /// <summary>GetPlayerHeight adds the field's &lt;ui cameraExtraDistance&gt; only while the own pc is in cube mode.</summary>
+    [TestCase(false, 200f)]
+    [TestCase(true, 1200f)]
+    public void TheFieldsExtraDistanceCountsOnlyInCubeMode(bool cube, float want)
+    {
+        var field = new FieldData { CameraExtraDistance = 1000f };
+        Assert.That(TargetCameraZoom.ExtraDistanceOf(TargetCameraZoom.DefaultExtraDistance, field, cube), Is.EqualTo(want));
+        Assert.That(TargetCameraZoom.ExtraDistanceOf(200f, null, true), Is.EqualTo(200f));
+        var z = new TargetCameraZoom { Setting = new FieldCamera(), ExtraDistance = want };
+        z.Reset();
+        var view = new View();
+        for (int i = 0; i < 12; i++)
+            for (int f = 0; f < 30; f++) z.Update(Vector3.Zero, Yaw, Dt, f == 0 ? -1 : 0, view);
+        Assert.That(z.Distance, Is.EqualTo(1100f + want).Within(0.01f));
     }
 }

@@ -239,4 +239,41 @@ public class FieldDataTests
         Assert.That(indoor, Is.GreaterThan(0));
         TestContext.WriteLine($"indoor {indoor}, other {outdoor}");
     }
+
+    /// <summary>&lt;ui cameraExtraDistance&gt; (fielddatacli.cpp:235, float, default 0) and &lt;camera useFileSetting&gt; (:266,
+    /// QueryBoolAttribute, default false) on every field of the data, and the rows that set them.</summary>
+    // KMS: the house field only. GMS2 adds its test/event fields 99999841..99999879 (odd ids but 99999845) and 99999899 at 200,
+    // 99999900 at 500 and 99999901 at 1000. useFileSetting: Zakum's field 2000207 (camera/map/02000207.xml), and fields without a
+    // boss target file.
+    [DataCase("MS2_DATA", 1, 1000f, "2000064,2000207")]
+    [DataCase("MS2_GMS2_DATA", 23, 1000f + 20 * 200f + 500f + 1000f, "2000207,2000426")]
+    [GameData]
+    public void CameraExtraDistanceAndUseFileSettingFollowEveryRow(string set, int extraRows, float extraSum, string fileSettings)
+    {
+        var packs = new PackSet(DataSets.Dir());
+        var extra = new SortedDictionary<int, float>();
+        var fileSetting = new SortedSet<int>();
+        int rows = 0;
+        foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
+        {
+            var env = FieldData.DefaultEnvironment(fd);
+            if (env?.Element("xblock")?.Attribute("name") == null) continue;
+            var f = FieldData.FindById(packs, (int)fd.Attribute("id"));
+            if (f == null || f.Id != (int)fd.Attribute("id")) continue;
+            rows++;
+            float wantExtra = float.TryParse((string)env.Element("ui")?.Attribute("cameraExtraDistance"), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var x) ? x : 0f;
+            bool wantFile = ((string)env.Element("camera")?.Attribute("useFileSetting"))?.ToLowerInvariant() is "true" or "yes" or "1";
+            Assert.That(f.CameraExtraDistance, Is.EqualTo(wantExtra), "field " + f.Id);
+            Assert.That(f.Camera.UseFileSetting, Is.EqualTo(wantFile), "field " + f.Id);
+            if (wantExtra != 0) extra[f.Id] = wantExtra;
+            if (wantFile) fileSetting.Add(f.Id);
+        }
+        TestContext.WriteLine($"{DataSets.Var}: {rows} fields; cameraExtraDistance {string.Join(", ", extra.Select(e => $"{e.Key}={e.Value}"))}; "
+            + $"useFileSetting {string.Join(", ", fileSetting)}");
+        Assert.That(extra[62000000], Is.EqualTo(1000f));                       // the house field
+        Assert.That(extra.Count, Is.EqualTo(extraRows));
+        Assert.That(extra.Values.Sum(), Is.EqualTo(extraSum));
+        Assert.That(string.Join(",", fileSetting), Is.EqualTo(fileSettings));
+    }
 }

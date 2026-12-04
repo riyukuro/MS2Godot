@@ -115,6 +115,17 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     float camYaw;                         // Ctrl + left/right arrows turn the camera round the player
     readonly TargetCameraZoom zoom = new();   // CTargetCameraMode's distance, angle and passes
     readonly HomeCameraMode homeCamera = new();   // CHomeCameraMode (mode 17), which replaces the follow mode on a home after ApplyHomeCamera
+    /// <summary>The field's boss target camera (mode 0x12, <see cref="Ms2.Formats.World.BossTargetCameraMode"/>): LoadMapCamera's file
+    /// camera, which the field entry's FUN_140aec8a0 sets (worldservice_1.cpp:3132-3134); null when the field has none.</summary>
+    Ms2.Formats.World.BossTargetCameraMode bossCamera;
+    /// <summary>The boss camera runs: from the field entry until a trigger camera leaves the follow mode (its return is
+    /// SetMode(2), triggeractioncli.cpp:989/993, the plain follow mode).</summary>
+    bool bossCameraOn;
+    float extraDistanceConst = Ms2.Formats.World.TargetCameraZoom.DefaultExtraDistance;   // the constants' CameraExtraDistance
+    /// <summary>The own pc's cube mode (PC::IsInCubeMode), for GetPlayerHeight; set by the live session.</summary>
+    public Func<bool> InCubeMode;
+    /// <summary>An object's place in MS2 axes, or null when it is not in the field (WorldService::FindObjectById).</summary>
+    public Func<int, System.Numerics.Vector3?> ObjectPosition;
     (System.Numerics.Vector3 Offset, System.Numerics.Vector3 Up)? homeCameraPending;   // ApplyHomeCamera before the player stands
     bool homeCameraOn;
     ToolCameraMode freeCamera = new();   // CToolCameraMode (mode 6), the home menu's free camera; a new one at each entry
@@ -347,6 +358,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (player != null && fd != null) player.CheckClimb = fd.CheckClimb;
         zoom.Setting = cam;
         zoom.Reset();
+        try { bossCamera = Ms2.Formats.World.BossTargetCameraData.Load(packs, fd) is { } bd ? new Ms2.Formats.World.BossTargetCameraMode(bd) : null; }
+        catch (Exception ex) { GD.PushWarning("boss camera: " + ex.Message); bossCamera = null; }
+        bossCameraOn = bossCamera != null;
         var camOption = GameOptions.Current.CameraOption;
         modeFov = Ms2.Formats.Options.CameraOptions.FieldFov(fieldData, camOption, MouseMode);
         Fade.SetUserFlags(Ms2.Formats.Options.CameraOptions.TransparencyUserFlags(camOption));   // MyPC::vfunc_10 (mypc.cpp:1001)
@@ -359,6 +373,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             Player.EscapeHit = Ms2.Ui.Skills.EscapeHitMethods.From(k);   // StateHit::vfunc_8's constants (statehit.cpp:184-187)
             Player.CancelSwingKeyIsDown = k.Int("CancelSwing_KeyIsDown", 0);   // StateSkill::FUN_1417ed7f0 (stateskill.cpp:1523)
             shimmerRadius = k.Float("FastShimmerRadius", shimmerRadius);
+            extraDistanceConst = k.Float("CameraExtraDistance", extraDistanceConst);
+            zoom.ExtraDistance = ExtraDistance();   // the follow mode made at the field entry (targetcameramode.cpp:128)
             shimmerHeight = k.Float("FastShimmerHeight", shimmerHeight);
         }
         catch (Exception ex) { GD.PushWarning("constants: " + ex.Message); }
@@ -1100,6 +1116,11 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             return;
         }
         if (CameraTarget is not { } p) return;   // vfunc_8 stops without a target: the camera holds where it is
+        if (bossCameraOn)
+        {
+            if (TriggerCamera != null && TriggerCamera.ModeType is not (World.TriggerCamera.Target or World.TriggerCamera.LocalTarget)) bossCameraOn = false;
+            else { UpdateBossCamera(p, (float)dt); return; }
+        }
         var ms2yaw = Mathf.DegToRad(cam.HAngleDeg + 180f) + camYaw;
         CameraYaw = ms2yaw;
         zoom.Update(new System.Numerics.Vector3(p.X, p.Y, p.Z), ms2yaw, (float)dt, ZoomAxis(), this);
@@ -1110,7 +1131,40 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     /// <summary>The camera mode CameraMgr runs: 2, the follow mode, or 17 (0x11), the home mode, which
     /// the fall-return report carries as its camera field (<see cref="HomeCameraMode.ModeId"/>).</summary>
-    public int CameraModeId => freeCameraOn ? ToolCameraMode.ModeId : homeCameraOn ? HomeCameraMode.ModeId : 2;
+    public int CameraModeId => freeCameraOn ? ToolCameraMode.ModeId : homeCameraOn ? HomeCameraMode.ModeId
+        : bossCameraOn ? Ms2.Formats.World.BossTargetCameraMode.ModeId : 2;
+
+    /// <summary>WorldService::GetPlayerHeight as a camera mode is made or re-targeted (<see cref="Ms2.Formats.World.TargetCameraZoom.ExtraDistanceOf"/>).</summary>
+    float ExtraDistance() => Ms2.Formats.World.TargetCameraZoom.ExtraDistanceOf(extraDistanceConst, fieldData, InCubeMode?.Invoke() ?? false);
+
+    /// <summary>CBossTargetCamera::FUN_140a38550: the boss npc the boss camera looks at, while it runs (each caller checks
+    /// GetModeType() == 0x12).</summary>
+    public void BossTargeted(int objectId)
+    {
+        if (bossCameraOn && !freeCameraOn && !homeCameraOn) bossCamera.BossId = objectId;
+    }
+
+    /// <summary>CBossTargetCamera::vfunc_8 (@0x140a37ac0) and vfunc_39 (@0x140a37dd0): the look point and eye of
+    /// <see cref="Ms2.Formats.World.BossTargetCameraMode"/>, eased by the follow mode's ease with the mode's lerp speed.</summary>
+    void UpdateBossCamera(Vector3 p, float dt)
+    {
+        var b = bossCamera;
+        var bossAt = b.BossId != 0 ? ObjectPosition?.Invoke(b.BossId) : null;
+        var t = b.TargetPoint(ToMs2(p), bossAt);
+        var eye = b.Eye(t);
+        var look = new Vector3(t.X, t.Z, -t.Y);
+        var e = new Vector3(eye.X, eye.Z, -eye.Y);
+        var offset = e - look;
+        player.CameraYaw = Mathf.Atan2(offset.X, offset.Z);   // movement is camera relative
+        var (ex, ey, ez) = Ms2.Net.CameraMath.Euler(eye.X, eye.Y, eye.Z, t.X, t.Y, t.Z, 0, 0, 1);   // FUN_140afdd40 with UNIT_Z
+        player.CameraEuler = new Vector3(ex, ey, ez);
+        var ideal = Transform3D.Identity.LookingAt(look - e, Vector3.Up);
+        ideal.Origin = e;
+        float gap = shownCam is { } shown ? (e - shown.Origin).Length() : 0f;
+        camera.GlobalTransform = EaseCamera(ideal, dt, b.LerpSpeed(gap));
+        SetFogBias(b.Distance);
+        Shake();
+    }
 
     /// <summary>
     /// UgcHomeOptionData::ApplyCamera's mode switch (ugchomebgdata.cpp:166-172): CameraMgr::SetMode(0x11, 1), then the mode's
@@ -1198,6 +1252,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         {
             homeCameraPending = null;
             homeCamera.Setting = cam;
+            homeCamera.ExtraDistance = ExtraDistance();   // the mode's ctor and vfunc_24 (homecameramode.cpp:128, :383)
             homeCamera.Enter(pend.Offset, pend.Up, target);
             homeCameraOn = true;
             shownCam = null;   // the mode's m_c0 is 0: the first shown camera is the placed one (homecameramode.cpp:166, :379)
@@ -1280,7 +1335,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     bool camBlending;
     float camBlendTime;
 
-    Transform3D EaseCamera(Transform3D placed, float dt)
+    Transform3D EaseCamera(Transform3D placed, float dt, float? lerp = null)
     {
         if (shakeSnap) { shakeSnap = false; return (shownCam = placed).Value; }
         if (shownCam is not { } shown || dt <= 0) return (shownCam = placed).Value;
@@ -1303,7 +1358,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             looseNow = Mathf.Abs(looseNow - looseFinal) < speed ? looseFinal : looseNow + (looseNow > looseFinal ? -speed : speed);
         // vfunc_39 closes t = dt * distance * loose (+ the blend) of the gap each frame: at the client's 60 fps that is
         // t60 = distance * loose / 60 + blend a frame, taken here as the same share per second at any frame rate
-        float t60 = dist * looseNow / FrameRate.Reference + blend;
+        float t60 = dist * (lerp ?? looseNow) / FrameRate.Reference + blend;   // the boss mode's own loose (bosstargetcamera.cpp:225-242)
         if (t60 > 1f) return (shownCam = placed).Value;
         float t = FrameRate.Ease(t60, dt);
         var view = (shown.Basis.Z + t * (placed.Basis.Z - shown.Basis.Z)).Normalized();
@@ -1375,6 +1430,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         shownCam = null;            // m_f0 = 0: the next pass takes the placed camera
         camBlending = false;
         camYaw = 0;                 // m_68 = m_48, the field's yaw
+        zoom.ExtraDistance = ExtraDistance();   // vfunc_24 (targetcameramode.cpp:373)
         zoom.SetView(distance ?? zoom.Setting.Distance, null);
     }
 

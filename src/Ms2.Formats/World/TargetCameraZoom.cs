@@ -23,8 +23,11 @@ public sealed class TargetCameraZoom
 {
     /// <summary>CCameraMode's default nearest zoom (m_58).</summary>
     public const float Nearest = 400f;
-    /// <summary>m_b4: the player's height, added to the farthest zoom.</summary>
-    public const float PlayerHeight = 150f;
+    /// <summary>Client::Constants CameraExtraDistance (+0x1b88): 200 in the KMS and GMS2 constants.</summary>
+    public const float DefaultExtraDistance = 200f;
+    /// <summary>m_b4 (targetcameramode.cpp:128, :373): WorldService::GetPlayerHeight as the mode is made or re-targeted, added to
+    /// the farthest zoom; see <see cref="ExtraDistanceOf"/>.</summary>
+    public float ExtraDistance = DefaultExtraDistance;
     /// <summary>vfunc_8's pass cap (nMaxLoop).</summary>
     public const int MaxPasses = 100;
     /// <summary>The client's frame rate, on which the coast counts its frames.</summary>
@@ -32,7 +35,7 @@ public sealed class TargetCameraZoom
 
     /// <summary>The field's camera (m_54 = Distance, the farthest zoom).</summary>
     public FieldCamera Setting = new();
-    /// <summary>m_50: the eye's distance from the target in the ground plane, Nearest .. farthest + PlayerHeight.</summary>
+    /// <summary>m_50: the eye's distance from the target in the ground plane, Nearest .. farthest + ExtraDistance.</summary>
     public float Distance;
     /// <summary>m_84: the zoom velocity, + toward the target.</summary>
     public float Velocity;
@@ -54,7 +57,13 @@ public sealed class TargetCameraZoom
     float coastLeft;
     float coastDist, coastPhase;   // the coast's distance at its last 1/60 s grid step, and the frames since it
 
-    float Farthest => Setting.Distance + PlayerHeight;
+    float Farthest => Setting.Distance + ExtraDistance;
+
+    /// <summary>WorldService::GetPlayerHeight (@0x141bd4120, worldservice_1.cpp:7258-7267): the constants' CameraExtraDistance, plus
+    /// the field's &lt;ui cameraExtraDistance&gt; only while the own pc is in cube mode (PC::IsInCubeMode, m_nCubeModeFFC != 0).
+    /// The camera modes read it only when made or re-targeted, so a cube mode toggle alone does not move the zoom limit.</summary>
+    public static float ExtraDistanceOf(float constant, FieldData field, bool inCubeMode) =>
+        inCubeMode && field != null ? field.CameraExtraDistance + constant : constant;
 
     /// <summary>Puts the zoom at the field's farthest distance with no motion (the field load).</summary>
     public void Reset()
@@ -65,7 +74,7 @@ public sealed class TargetCameraZoom
         coastPhase = 0;
     }
 
-    /// <summary>Scripted runs: the zoom distance (clamped to Nearest .. farthest + PlayerHeight) and the angle in radians
+    /// <summary>Scripted runs: the zoom distance (clamped to Nearest .. farthest + ExtraDistance) and the angle in radians
     /// (null: the distance's own). Any zoom coast stops.</summary>
     public void SetView(float dist, float? pitch)
     {

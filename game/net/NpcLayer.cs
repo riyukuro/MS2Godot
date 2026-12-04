@@ -528,7 +528,7 @@ public sealed partial class NpcLayer
         i.AccumDamage = n.AccumulatedDamage;       // :3577, FUN_141095240, 0 without the tag
         i.Life = lives[n.ObjectId] = lives.GetValueOrDefault(n.ObjectId, -1) + 1;
         inst[n.ObjectId] = i;
-        if (row.IsBoss) { i.BossRow = row; FieldAudio.Instance?.BossAdded((ulong)n.ObjectId); }   // CNpc::vfunc_10 (:534): AddCombatBgmTracker
+        if (row.IsBoss) { i.BossRow = row; FieldAudio.Instance?.BossAdded((ulong)n.ObjectId); BossTargeted?.Invoke(n.ObjectId); }   // CNpc::vfunc_10 (:534): AddCombatBgmTracker; :529-533 the boss camera
         ActorAdded?.Invoke(n.ObjectId);            // WorldService::OnActorAdded: the field's effect nif of this id (m_848)
         Spawned++;
         Preload?.AddNpc(n.NpcId);                 // an npc the field's list did not name: its skill effects build a few ms per frame
@@ -815,6 +815,10 @@ public sealed partial class NpcLayer
 
     /// <summary>WorldService::OnActorAdded (@0x141bbfb50): an npc was added, with its object id (FieldEffectNifs.ActorAdded).</summary>
     public Action<int> ActorAdded;
+    /// <summary>CBossTargetCamera::FUN_140a38550 (m_108 = id): a boss npc was added (CNpc::vfunc_10, unit_14108e1e0 :529-533) or
+    /// hit by a cast, dot or splash whose owner is a pc, any player (vfunc_33/34/35, :1853, :1919, :1971: IsBoss and
+    /// FUN_141bd19d0(owner) == 1); the field's boss camera, when it runs, looks at it.</summary>
+    public Action<int> BossTargeted;
 
     /// <summary>The Model pack an effect nif's path names: "Model/" + the path (JoinPath("Model", name)), its first folder the pack.</summary>
     const string ModelRoot = "Resource/Model/";
@@ -1445,6 +1449,7 @@ public sealed partial class NpcLayer
         if (!inst.TryGetValue(id, out var i)) return false;
         var row = table.Find(i.NpcId);
         bool cast = kind == NpcHitKind.Cast;
+        if (row != null && row.IsBoss && owner == Ms2.Ui.Skills.HitOwner.Pc) BossTargeted?.Invoke(id);   // vfunc_33/34/35 (:1853, :1919, :1971)
         if (kind != NpcHitKind.Dot && totalDamage < 0) PlayNpcEffect(i, row, row?.DamageEffect);
         if (cast && row != null && totalDamage < 0 && byLocalPlayer) i.Boost.Add(Now, row.DamagedColorScale, DamagedBoostDuration, DamagedBoostAccumRatio);
         if (cast && row != null && totalDamage < 0 && byLocalPlayer && row.IsBoss) bossHits.Add(id);   // MyPC::FUN_14152e240 (:1871)
