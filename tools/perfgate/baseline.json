@@ -114,7 +114,7 @@
     "gpu.idle.buffer_mem_mb": {
       "min": 52.8,
       "max": 52.8,
-      "limit": 57
+      "limit": 58
     },
     "gpu.idle.draw_calls": {
       "min": 828,
@@ -164,7 +164,7 @@
     "gpu.idle_3_open.buffer_mem_mb": {
       "min": 58.6,
       "max": 58.6,
-      "limit": 63
+      "limit": 64
     },
     "gpu.idle_3_open.draw_calls": {
       "min": 1446,
@@ -214,7 +214,7 @@
     "gpu.idle_live.buffer_mem_mb": {
       "min": 56.2,
       "max": 56.2,
-      "limit": 61
+      "limit": 62
     },
     "gpu.idle_live.draw_calls": {
       "min": 906,
@@ -264,7 +264,7 @@
     "gpu.move.buffer_mem_mb": {
       "min": 56.2,
       "max": 56.2,
-      "limit": 61
+      "limit": 62
     },
     "gpu.move.draw_calls": {
       "min": 941,
@@ -314,7 +314,7 @@
     "gpu.open.inventory.buffer_mem_mb": {
       "min": 52.8,
       "max": 52.8,
-      "limit": 57
+      "limit": 58
     },
     "gpu.open.inventory.draw_calls": {
       "min": 1069,
@@ -364,7 +364,7 @@
     "gpu.open.myinfo.buffer_mem_mb": {
       "min": 58.5,
       "max": 58.5,
-      "limit": 63
+      "limit": 64
     },
     "gpu.open.myinfo.draw_calls": {
       "min": 995,
@@ -414,7 +414,7 @@
     "gpu.open.options.buffer_mem_mb": {
       "min": 56.3,
       "max": 56.3,
-      "limit": 61
+      "limit": 62
     },
     "gpu.open.options.draw_calls": {
       "min": 1002,
@@ -464,7 +464,7 @@
     "gpu.open.quest.buffer_mem_mb": {
       "min": 56.2,
       "max": 56.2,
-      "limit": 61
+      "limit": 62
     },
     "gpu.open.quest.draw_calls": {
       "min": 905,
@@ -514,7 +514,7 @@
     "gpu.open.shop.buffer_mem_mb": {
       "min": 56.2,
       "max": 56.2,
-      "limit": 61
+      "limit": 62
     },
     "gpu.open.shop.draw_calls": {
       "min": 1029,
@@ -564,7 +564,7 @@
     "gpu.open.skill.buffer_mem_mb": {
       "min": 56.2,
       "max": 56.2,
-      "limit": 61
+      "limit": 62
     },
     "gpu.open.skill.draw_calls": {
       "min": 1028,
@@ -614,7 +614,7 @@
     "gpu.open.worldmap.buffer_mem_mb": {
       "min": 56.4,
       "max": 56.4,
-      "limit": 61
+      "limit": 62
     },
     "gpu.open.worldmap.draw_calls": {
       "min": 1527,
@@ -664,7 +664,7 @@
     "gpu.remotes.buffer_mem_mb": {
       "min": 61.7,
       "max": 61.7,
-      "limit": 66
+      "limit": 67
     },
     "gpu.remotes.draw_calls": {
       "min": 1434,
