@@ -20,9 +20,10 @@ public partial class HudScene
     MovieDialog killLogMovie;
     PvPKillLogController killLog;
     Action unwatchPvp;
-    MovieDialog arenaMovie, rankingMovie, resultMovie, rankDuelMovie;
+    MovieDialog arenaMovie, rankingMovie, resultMovie, rankDuelMovie, rankDuelResultMovie;
     IndividualPvPDialogController arenaDialog;
     RankPvPDialogController rankDuelDialog;
+    PvPRankDuelResultDialogController rankDuelResultDialog;
     Ms2.Formats.World.SeasonDataTable pvpSeasons;
     PvPRankingDialogController rankingDialog;
     PvPResultDialogController resultDialog;
@@ -34,6 +35,8 @@ public partial class HudScene
     public PvPResultDialogController ResultDialog => resultDialog is { IsClosed: false } d ? d : null;
     /// <summary>The rank duel lobby 0x4f04 while it is open, for checks.</summary>
     public RankPvPDialogController RankDuelDialog => rankDuelDialog is { IsClosed: false } d ? d : null;
+    /// <summary>The rank duel result dialog 0x4f05 while it is open, for checks.</summary>
+    public PvPRankDuelResultDialogController RankDuelResultDialog => rankDuelResultDialog is { IsClosed: false } d ? d : null;
     /// <summary>The Pvp modes' dialog part, for checks.</summary>
     public PvpFieldDialogs PvpDialogs => pvpDialogs;
 
@@ -64,6 +67,7 @@ public partial class HudScene
             ResultDialog = open => open && ResultDialog == null ? OpenPvpResult() : ResultDialog,
             GuildTargetChanged = () => GuildDialog?.UpdateBelongGuildText(),
             RankDuelDialog = () => RankDuelDialog,
+            RankDuelResultDialog = open => open && RankDuelResultDialog == null ? OpenRankDuelResult() : RankDuelResultDialog,
             ObserveFlag = () => GameOptions.Etc.InformRankDuelMatchingObserve,
         };
         // CPvpRankDuelComponent's inputs: CSeasonDataTable::GetCurrentID(1) (the PvP seasons), CRankingArenaDataTable, the sends.
@@ -91,9 +95,9 @@ public partial class HudScene
             live.PvpRankingChanged -= onRanking;
             live.PvpDialogMessageReceived -= onDialog;
             if (live.OwnPcRelation == own) live.OwnPcRelation = null;
-            foreach (var mv in new[] { arenaMovie, rankingMovie, resultMovie, rankDuelMovie }) if (mv != null) { mv.Host.Unload(); mv.QueueFree(); }
-            arenaMovie = rankingMovie = resultMovie = rankDuelMovie = null;
-            arenaDialog = null; rankingDialog = null; resultDialog = null; rankDuelDialog = null;
+            foreach (var mv in new[] { arenaMovie, rankingMovie, resultMovie, rankDuelMovie, rankDuelResultMovie }) if (mv != null) { mv.Host.Unload(); mv.QueueFree(); }
+            arenaMovie = rankingMovie = resultMovie = rankDuelMovie = rankDuelResultMovie = null;
+            arenaDialog = null; rankingDialog = null; resultDialog = null; rankDuelDialog = null; rankDuelResultDialog = null;
         };
     }
 
@@ -220,6 +224,22 @@ public partial class HudScene
             NavigateWeb = url => WebBrowser.Navigate(url),
         };
         rankDuelMovie = HostPvpDialog(c, m => { if (rankDuelMovie == m) rankDuelMovie = null; });
+        return c;
+    }
+
+    /// <summary>OpenDialog(0x4f05): the rank duel result dialog.</summary>
+    PvPRankDuelResultDialogController OpenRankDuelResult()
+    {
+        if (Net.LiveSession.Instance is not { } live) return null;
+        if (rankDuelResultMovie != null) { rankDuelResultMovie.Host.Unload(); rankDuelResultMovie.QueueFree(); rankDuelResultMovie = null; }
+        var c = rankDuelResultDialog = new PvPRankDuelResultDialogController(hudModel.Tables)
+        {
+            OwnCharacterId = () => live.OwnFieldCharacterId,
+            ProfileUrl = live.FieldPcProfileUrl,
+            Send = live.SendTalk,
+            Sound = key => FieldAudio.Instance?.PlayUi(key),
+        };
+        rankDuelResultMovie = HostPvpDialog(c, m => { if (rankDuelResultMovie == m) rankDuelResultMovie = null; });
         return c;
     }
 

@@ -149,7 +149,7 @@ public readonly record struct PvpDuelSide(string Name, long CharacterId, int Sco
 /// <summary>Pvp 0x12: the rank duel result (winner character id, the left and the right side).</summary>
 public sealed record PvpRankDuelResult(long WinnerId, PvpDuelSide Left, PvpDuelSide Right) : PvpMessage(0x12);
 
-/// <summary>Pvp 0x13: true removes the local player's state flag 1, false moves the player to the lobby point and adds it.</summary>
+/// <summary>Pvp 0x13: true removes the local player's state flag 1, false moves the player to the origin (efd::Point3::ZERO) and adds it.</summary>
 public sealed record PvpRankDuelRelease(bool Release) : PvpMessage(0x13);
 
 /// <summary>Pvp 0x16: the own rank duel record: league, rating (GetGradeOfRating's input), the season best rating and the reward

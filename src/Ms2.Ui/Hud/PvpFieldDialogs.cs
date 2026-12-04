@@ -47,6 +47,8 @@ public sealed class PvpFieldDialogs
     public Action GuildTargetChanged = () => { };
     /// <summary>The rank duel lobby 0x4f04 when it is open (Unk_RankDialog).</summary>
     public Func<RankPvPDialogController> RankDuelDialog = () => null;
+    /// <summary>The rank duel result dialog 0x4f05 (opened first with <c>open</c> when it is closed), null when it is not there.</summary>
+    public Func<bool, PvPRankDuelResultDialogController> RankDuelResultDialog = _ => null;
     /// <summary>The etc option m_observer (informRankDuelMatchingObserve).</summary>
     public Func<bool> ObserveFlag = () => false;
 
@@ -154,7 +156,7 @@ public sealed class PvpFieldDialogs
     /// them, shows s_rank_duel_matching_fail and plays guildBattle_MatchingFail; 0x16 refreshes the own record and 0x17 the record
     /// and the rows; 0x19, only while idle with the observe option on and the lobby open, shows the observe box (type 1,
     /// s_rank_duel_matching_complete_to_observe, tag rankArenaObserve, the same countdown, no input block, modaless, Enter not
-    /// answering it).
+    /// answering it); 0x12 opens the result dialog 0x4f05 when it is closed and gives it the result (FUN_140f90b10).
     /// </summary>
     public void OnRankDuel(PvpMessage m)
     {
@@ -195,6 +197,9 @@ public sealed class PvpFieldDialogs
             case PvpRankDuelRecords:
                 lobby?.UpdateOwnRecord();
                 lobby?.UpdateHistoryRows();
+                break;
+            case PvpRankDuelResult result:
+                RankDuelResultDialog(true)?.SetResult(result);
                 break;
             case PvpRankDuelObserve:
             {

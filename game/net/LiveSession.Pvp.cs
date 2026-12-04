@@ -67,6 +67,18 @@ public partial class LiveSession
     public int? FieldPcSubJob(long characterId) =>
         Me.User != null && characterId == Me.User.CharacterId && selfObject >= 0 ? Me.User.Job : remote?.SubJobOfCharacter(characterId);
 
+    /// <summary>WorldService::FUN_141bd1530(character id) then FUN_141028be0(id, PC::FUN_1416612e0, 1, ""): the profile picture path
+    /// of the own PC or another field player, null when the character is not in the field (the rank duel result's profiles).</summary>
+    public string FieldPcProfileUrl(long characterId)
+    {
+        string picture = Me.User != null && characterId == Me.User.CharacterId && selfObject >= 0 ? Me.User.Picture ?? ""
+            : remote?.PictureOfCharacter(characterId);
+        return picture == null ? null : ProfileImageService.Images.Path(characterId, picture, true);
+    }
+
+    /// <summary>The PCBase state flag Pvp 0x13 holds on the local player (AddStateFlags(1)).</summary>
+    public const uint RankDuelStateFlag = 1;
+
     /// <summary>The own character id while the own PC is in the field (WorldService::GetLocalPlayer, then its id), else null.</summary>
     public long? OwnFieldCharacterId => Me.User != null && selfObject >= 0 ? Me.User.CharacterId : null;
 
@@ -123,7 +135,15 @@ public partial class LiveSession
                 if (LiveCheck) GD.Print($"live: pvp target guild {g.GuildId} {g.Name}");
                 PvpDialogMessageReceived?.Invoke(m);
                 break;
-            case PvpArenaFieldResult or PvpGuildTeams or PvpGuildBattleResult or PvpRankDuelResult or PvpRankDuelRelease or PvpRankDuelObserve
+            case PvpRankDuelRelease release:
+                // CPvpRankDuelComponent::OnMessage 0x13 (pvprankduelcomponent.cpp:288-301): needs the local player; true removes its
+                // state flag 1, false puts it at DAT_143b01a60 (efd::Point3::ZERO) and adds the flag (the move gate closes).
+                if (LiveCheck) GD.Print($"live: pvp rank duel release {release.Release}");
+                if (player == null || !GodotObject.IsInstanceValid(player)) break;
+                if (release.Release) player.RemoveStateFlags(RankDuelStateFlag);
+                else { player.GlobalPosition = FieldBuilder.ToGodotPoint(default); player.AddStateFlags(RankDuelStateFlag); }
+                break;
+            case PvpArenaFieldResult or PvpGuildTeams or PvpGuildBattleResult or PvpRankDuelResult or PvpRankDuelObserve
                 or PvpRankDuelRound or PvpRankDuelBanner or PvpTeamReset or PvpTeamScores or PvpTeamMemberRecord or PvpTeamResult
                 or PvpTeamFlagGauge or PvpTeamNotice or PvpTeamFlagNotice:
                 if (LiveCheck) GD.Print($"live: pvp mode {m.Mode} {m.GetType().Name}");

@@ -35,6 +35,15 @@ public sealed partial class RemoteLayer
         return null;
     }
 
+    /// <summary>WorldService::FUN_141bd1530 over the other players, then PC::FUN_1416612e0: the profile picture key of the field's
+    /// player with this character id; null when none is here.</summary>
+    public string PictureOfCharacter(long characterId)
+    {
+        foreach (var r in users.Values)
+            if (r.CharacterId == characterId) return r.Picture ?? "";
+        return null;
+    }
+
     /// <summary>The PvP info of another player (the live run's view); null when there is no such player.</summary>
     public Ms2.Ui.Skills.PvpInfo? PvpOf(int objectId) => users.TryGetValue(objectId, out var r) ? r.Pvp : null;
 
