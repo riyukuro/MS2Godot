@@ -13,19 +13,33 @@ public static class PetActor
 
     /// <summary>
     /// CPet::FUN_140b10150 @0x140b10150 (:390): 0 without an owner pc; 1 for the own pc's pet while DisplayHideMyPet is on, 1 for
-    /// another pc's pet while DisplayShowOnlyMyPet is on; else IsHidden (any hide reason on the pet).
-    /// <paramref name="hideOtherPet"/> is the GMS2 option DisplayHideOtherPet (its option movie's m_displayHideOtherPet check box,
-    /// the KMS client has neither): taken here to hide another pc's pet, the way DisplayShowOnlyMyPet does.
-    /// STILL-OPEN: the GMS2 exe's own pet hide function was not found, so which pets DisplayHideOtherPet hides is INFERRED from the
-    /// option's name and place next to DisplayHideMyPet.
+    /// another pc's pet while <paramref name="hideOtherPets"/> is on; else IsHidden (any hide reason on the pet).
+    /// <paramref name="hideOtherPets"/> is the profile's switch for another pc's pet: DisplayShowOnlyMyPet (status +0x12) in the KMS
+    /// client, DisplayHideOtherPet in the GMS2 one. The GMS2 twin @0x1405c89b0 reads the option object's +0x47 (DisplayHideMyPet) with
+    /// the owner's class 0x6200004 and +0x48 (DisplayHideOtherPet) with another owner, then IsHidden; it never reads +0x46
+    /// (DisplayShowOnlyMyPet), which there only gates the vfunc_127 twin @0x1405c9a70. The status struct sits at the option's +0x34
+    /// (its loader @0x1409c7580 is called with option+0x34 at 0x1409b7f93), so +0x46/+0x47/+0x48 are status +0x12/+0x13/+0x14.
     /// </summary>
-    public static bool Hidden(bool hasOwner, bool ownerIsMine, bool hideMyPet, bool showOnlyMyPet, bool hideOtherPet, bool hideReasons)
+    public static bool Hidden(bool hasOwner, bool ownerIsMine, bool hideMyPet, bool hideOtherPets, bool hideReasons)
     {
         if (!hasOwner) return false;
         if (hideMyPet && ownerIsMine) return true;
-        if ((showOnlyMyPet || hideOtherPet) && !ownerIsMine) return true;
+        if (hideOtherPets && !ownerIsMine) return true;
         return hideReasons;
     }
+
+    /// <summary>
+    /// The switch that hides another pc's pet in FUN_140b10150 (<see cref="Hidden"/>): DisplayShowOnlyMyPet in the KMS client,
+    /// DisplayHideOtherPet in the GMS2 one (twin @0x1405c89b0, option +0x48; it never reads DisplayShowOnlyMyPet).
+    /// </summary>
+    public static bool HideOtherPets(bool gms2, bool showOnlyMyPet, bool hideOtherPet) => gms2 ? hideOtherPet : showOnlyMyPet;
+
+    /// <summary>
+    /// CPet::vfunc_127 @0x140b11460 (:706) for a pet with an owner (the summon sound and talk): not while FUN_140b10150 holds
+    /// (<paramref name="optionHidden"/>), nor for another pc's pet while DisplayShowOnlyMyPet is on. In the KMS client that second
+    /// test repeats the first; in the GMS2 one (twin @0x1405c9a70, option +0x46) it is DisplayShowOnlyMyPet's only use.
+    /// </summary>
+    public static bool Shown(bool optionHidden, bool ownerIsMine, bool showOnlyMyPet) => !optionHidden && (ownerIsMine || !showOnlyMyPet);
 
     /// <summary>
     /// CPet::FUN_140b10c80 @0x140b10c80 (:595), called with the packet's name by OnFieldAddPet (scenestategame.cpp:9709): an empty

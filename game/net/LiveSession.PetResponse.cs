@@ -75,23 +75,24 @@ public partial class LiveSession
         if (PetOwnerAt(pet.OwnerId) is { } at && PetShown(pet.ObjectId, pet.OwnerId, own)) PlayPetSummonSound(at);
     }
 
-    /// <summary>
-    /// CPet::vfunc_127 @0x140b11460 (unit_140b0f4c0_petactor.cpp:706) for a pet with an owner: not while FUN_140b10150 holds
-    /// (DisplayHideMyPet with the own pc's pet, ShowOnlyMyPet with another's, or any hide reason), nor ShowOnlyMyPet with another's.
-    /// </summary>
-    bool PetShown(int petObjectId, int ownerId, bool ownerIsMine) => !PetOptionHides(ownerId, remote?.NpcHidden(petObjectId) ?? false, ownerIsMine);
+    /// <summary>CPet::vfunc_127 (<see cref="Ms2.Ui.Items.PetActor.Shown"/>) for a pet with an owner.</summary>
+    bool PetShown(int petObjectId, int ownerId, bool ownerIsMine) =>
+        Ms2.Ui.Items.PetActor.Shown(PetOptionHides(ownerId, remote?.NpcHidden(petObjectId) ?? false, ownerIsMine), ownerIsMine,
+            GameOptions.Current?.StatusOption?.DisplayShowOnlyMyPet ?? false);
 
     /// <summary>
-    /// CPet::FUN_140b10150 (<see cref="Ms2.Ui.Items.PetActor.Hidden"/>) with the game options: DisplayHideMyPet, DisplayShowOnlyMyPet and,
-    /// from the GMS2 option movie, DisplayHideOtherPet. The pet has an owner while GetOwnerPC finds the pc.
+    /// CPet::FUN_140b10150 (<see cref="Ms2.Ui.Items.PetActor.Hidden"/>) with the game options: DisplayHideMyPet for the own pc's pet,
+    /// and for another pc's pet the profile's switch (<see cref="Ms2.Ui.Items.PetActor.HideOtherPets"/>). The pet has an owner while
+    /// GetOwnerPC finds the pc.
     /// </summary>
     internal bool PetOptionHides(int ownerId, bool hideReasons) => PetOptionHides(ownerId, hideReasons, ownerId != 0 && ownerId == selfObject);
 
     bool PetOptionHides(int ownerId, bool hideReasons, bool ownerIsMine)
     {
         var status = GameOptions.Current?.StatusOption;
+        bool hideOthers = Ms2.Ui.Items.PetActor.HideOtherPets(GameProfile.IsGms2, status?.DisplayShowOnlyMyPet ?? false, status?.DisplayHideOtherPet ?? false);
         return Ms2.Ui.Items.PetActor.Hidden(PetOwnerAt(ownerId) != null || ownerIsMine, ownerIsMine, status?.DisplayHideMyPet ?? false,
-            status?.DisplayShowOnlyMyPet ?? false, status?.DisplayHideOtherPet ?? false, hideReasons);
+            hideOthers, hideReasons);
     }
 
     /// <summary>The owner pc's position (vfunc_18) in client coordinates; null when the pc is not here (GetOwnerPC 0).</summary>

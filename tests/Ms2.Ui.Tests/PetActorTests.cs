@@ -9,32 +9,45 @@ public class PetActorTests
     [Test]
     public void APetWithoutAnOwnerIsNeverHiddenByTheOptions()
     {
-        for (int bits = 0; bits < 32; bits++)
-            Assert.That(PetActor.Hidden(false, (bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, (bits & 8) != 0, (bits & 16) != 0), Is.False, $"bits {bits}");
+        for (int bits = 0; bits < 16; bits++)
+            Assert.That(PetActor.Hidden(false, (bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, (bits & 8) != 0), Is.False, $"bits {bits}");
     }
 
     [Test]
-    public void HideMyPetHidesTheOwnPetsOnlyAndShowOnlyMyPetTheOthers()
+    public void HideMyPetHidesTheOwnPetsOnlyAndTheOthersSwitchTheOthers()
     {
-        Assert.That(PetActor.Hidden(true, true, true, false, false, false), Is.True);
-        Assert.That(PetActor.Hidden(true, false, true, false, false, false), Is.False);
-        Assert.That(PetActor.Hidden(true, false, false, true, false, false), Is.True);
-        Assert.That(PetActor.Hidden(true, true, false, true, false, false), Is.False);
-        Assert.That(PetActor.Hidden(true, true, false, false, false, false), Is.False);
-    }
-
-    [Test]
-    public void HideOtherPetHidesAnotherPcsPetAndNotTheOwn()
-    {
-        Assert.That(PetActor.Hidden(true, false, false, false, true, false), Is.True);
-        Assert.That(PetActor.Hidden(true, true, false, false, true, false), Is.False);
+        Assert.That(PetActor.Hidden(true, true, true, false, false), Is.True);
+        Assert.That(PetActor.Hidden(true, false, true, false, false), Is.False);
+        Assert.That(PetActor.Hidden(true, false, false, true, false), Is.True);
+        Assert.That(PetActor.Hidden(true, true, false, true, false), Is.False);
+        Assert.That(PetActor.Hidden(true, true, false, false, false), Is.False);
     }
 
     [Test]
     public void AHideReasonHidesAPetWithAnOwnerWhateverTheOptions()
     {
-        for (int bits = 0; bits < 16; bits++)
-            Assert.That(PetActor.Hidden(true, (bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, (bits & 8) != 0, true), Is.True, $"bits {bits}");
+        for (int bits = 0; bits < 8; bits++)
+            Assert.That(PetActor.Hidden(true, (bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, true), Is.True, $"bits {bits}");
+    }
+
+    [Test]
+    public void TheOthersSwitchIsShowOnlyMyPetOnKmsAndHideOtherPetOnGms2()
+    {
+        Assert.That(PetActor.HideOtherPets(false, true, false), Is.True);
+        Assert.That(PetActor.HideOtherPets(false, false, true), Is.False);
+        Assert.That(PetActor.HideOtherPets(true, false, true), Is.True);
+        Assert.That(PetActor.HideOtherPets(true, true, false), Is.False);
+    }
+
+    [Test]
+    public void ShowOnlyMyPetOnGms2KeepsAnotherPcsPetDrawnButSilent()
+    {
+        bool hidden = PetActor.Hidden(true, false, false, PetActor.HideOtherPets(true, true, false), false);
+        Assert.That(hidden, Is.False);
+        Assert.That(PetActor.Shown(hidden, false, true), Is.False);
+        Assert.That(PetActor.Shown(hidden, true, true), Is.True);
+        Assert.That(PetActor.Shown(true, true, false), Is.False);
+        Assert.That(PetActor.Shown(false, false, false), Is.True);
     }
 
     static string Common(string key) => key switch
