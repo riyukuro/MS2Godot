@@ -260,7 +260,12 @@ public class GlideDataTests
     public void EveryGlideRowMovesWithinTheSpeedCap()
     {
         var glides = GlideDataTable.Load(Packs());
-        if (glides.Count == 0) Assert.Ignore("no glide table in this data set");
+        // GMS2 has no glide table (EveryGlideItemNamesAGlideRow); any other data set without rows is a load failure, not a skip
+        if (glides.Count == 0)
+        {
+            Assert.That(DataSets.Name, Is.EqualTo("gms2"), "a KMS data set with no glide rows");
+            return;
+        }
         var bad = new List<string>();
         foreach (var row in glides.Rows)
         {
