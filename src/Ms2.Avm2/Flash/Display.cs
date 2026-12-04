@@ -93,6 +93,13 @@ public class AsDisplayObject : AsEventDispatcher
     public void ClearMarks() => marks = 0;
     /// <summary>Set to <see cref="Player"/>'s current advance epoch when this object or a descendant is a playing multi-frame clip.</summary>
     internal uint AdvanceEpoch;
+    /// <summary>
+    /// Set when the object may have reached a script: a container getter handed it out (getChildAt, removeChildAt,
+    /// getChildByName, getObjectsUnderPoint) or an event was dispatched with it as the target. A timeline shape without the
+    /// mark has no script reference, so its clip can place it again when the timeline comes back to its placement
+    /// (<see cref="AsMovieClip.Spares"/>).
+    /// </summary>
+    internal bool Seen;
     public bool CacheAsBitmapFlag;
     /// <summary>InteractiveObjectEx.setHitTestDisable: point tests skip the object (counted in the runtime's HitMarks).</summary>
     public bool HitTestDisabled { get => hitTestDisabled; set { if (hitTestDisabled != value) { hitTestDisabled = value; if (Class?.Runtime is { } rt) rt.HitMarks++; } } }
@@ -451,7 +458,7 @@ public class AsContainer : AsInteractiveObject
     [As] public AsDisplayObject removeChildAt(int index)
     {
         if (index < 0 || index >= Children.Count) throw RT.RangeError("Error #2006: The supplied index is out of bounds.");
-        var c = Children[index]; RemoveChildInternal(c, true); return c;
+        var c = Children[index]; c.Seen = true; RemoveChildInternal(c, true); return c;
     }
 
     [As] public void removeChildren(int beginIndex = 0, int endIndex = int.MaxValue)
@@ -463,9 +470,14 @@ public class AsContainer : AsInteractiveObject
     [As] public AsDisplayObject getChildAt(int index)
     {
         if (index < 0 || index >= Children.Count) throw RT.RangeError("Error #2006: The supplied index is out of bounds.");
-        return Children[index];
+        var c = Children[index]; c.Seen = true; return c;
     }
-    [As] public AsDisplayObject getChildByName(string name) => Children.FirstOrDefault(c => c.InstanceName == name);
+    [As] public AsDisplayObject getChildByName(string name)
+    {
+        var c = Children.FirstOrDefault(c => c.InstanceName == name);
+        if (c != null) c.Seen = true;
+        return c;
+    }
     [As] public int getChildIndex(AsDisplayObject child)
     {
         int i = Children.IndexOf(child);
@@ -559,6 +571,12 @@ public class AsMovieClip : AsSprite
         return s;
     }
     public readonly Dictionary<JsonObject, AsDisplayObject> Live = new(ReferenceEqualityComparer.Instance);
+    /// <summary>
+    /// The plain timeline shapes this clip's timeline removed that no script can hold (<see cref="AsDisplayObject.Seen"/>
+    /// unset, no name, no drawing API used), by placement: when the timeline comes back to the placement the clip places the
+    /// same shape again instead of making a new one (a looping digit clip swaps a shape every frame). Made at the first one.
+    /// </summary>
+    internal Dictionary<JsonObject, AsShape> Spares;
     public bool TimelineBuilt;
     public int LastScriptFrame = -1;
     internal bool ScriptQueued;             // in the player's scriptQueue (Flag_NeedExecuteFrame set)

@@ -27,6 +27,7 @@ public class MassiveEventTests
         public MassiveEventController C;
         public UiHost H;
         public Runtime RT;
+        public Player P;
         public uint Now = 100_000;
         public readonly List<string> Sounds = new();
         public readonly List<(string Text, int Kind)> Chat = new();
@@ -53,7 +54,7 @@ public class MassiveEventTests
         };
         var (rt, p) = src.Open(g.C.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1920; p.StageH = 1080;
-        g.RT = rt;
+        g.RT = rt; g.P = p;
         g.H = new UiHost(p, g.C, new UiModel(tables));
         Assert.That(g.H.Load(), Is.True, g.C.Movie + " load: " + string.Join("; ", rt.Errors));
         for (int i = 0; i < 5; i++) p.Tick();
@@ -63,6 +64,23 @@ public class MassiveEventTests
 
     static int Int(Rig g, object o, string m) => (int)Rt.ToNumber(g.H.Get(o, m));
     static object Number(Rig g) => g.H.Child("m_number", g.H.Child("time", g.H.Child("m_counter")));
+
+    /// <summary>
+    /// The idle pane's digit clips (m_counter/time and m_round's numbers with their outlines) loop their ten frames, one
+    /// shape a frame, while the pane waits on the stage: a frame that swaps those shapes allocates nothing once each
+    /// placement's shape has been made, and the shown digits and the children stay what they were.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void AnIdlePaneFrameAllocatesNothing()
+    {
+        var g = Load();
+        for (int i = 0; i < 30; i++) g.P.Tick();
+        long bytes = Alloc.Least(() => { for (int i = 0; i < 20; i++) g.P.Tick(); });
+        TestContext.WriteLine($"20 idle frames: {bytes} B");
+        Assert.That(g.RT.Errors, Is.Empty);
+        Assert.That(bytes, Is.Zero);
+    }
 
     [Test]
     [GameData]

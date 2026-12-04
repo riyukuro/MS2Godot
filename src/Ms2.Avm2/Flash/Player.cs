@@ -478,7 +478,8 @@ namespace Ms2.Avm2.Flash
                             while (replaceBefore != null && removedNext.TryGetValue(replaceBefore, out var next)) replaceBefore = next;
                             replaceParent = mc;
                         }
-                        var o = Instantiate(mc, pl, mc.TL.Scope);
+                        var o = mc.Spares != null && mc.Spares.Remove(pl, out var spare) && spare.Parent == null && !spare.Seen
+                            ? PlaceAgain(mc, spare, pl) : Instantiate(mc, pl, mc.TL.Scope);
                         replaceParent = null; replaceBefore = null;
                         if (o != null) { mc.Live[pl] = o; ApplyMoves(o, pl, tr, f); if (mc.OnStage) EnterStage(o); }
                     }
@@ -497,6 +498,7 @@ namespace Ms2.Avm2.Flash
                             removedAt[cur.Depth] = cur;
                             removedNext[cur] = idx + 1 < mc.Children.Count ? mc.Children[idx + 1] : null;
                             mc.RemoveChildInternal(cur, true);
+                            KeepSpare(mc, pl, cur);
                         }
                     }
                 }
@@ -506,6 +508,35 @@ namespace Ms2.Avm2.Flash
                 buildLevel--;
                 if (removedAt != null) { removedAt.Clear(); removedNext.Clear(); }
             }
+        }
+
+        /// <summary>
+        /// Keeps a shape the timeline just removed for its placement's next showing (<see cref="AsMovieClip.Spares"/>): only
+        /// a plain flash.display.Shape no script can hold (no name, never handed to a script or made an event target, no
+        /// graphics), as one placed again is then the same as a new one to every script.
+        /// </summary>
+        static void KeepSpare(AsMovieClip mc, JsonObject pl, AsDisplayObject o)
+        {
+            if (o is not AsShape s || s.GetType() != typeof(AsShape) || s.Seen || s.Parent != null || s.InstanceName != null
+                || s.GraphicsOrNull != null || s.Class?.Name != "flash.display.Shape") return;
+            (mc.Spares ??= new(ReferenceEqualityComparer.Instance))[pl] = s;
+        }
+
+        /// <summary>
+        /// Places a kept shape again where <see cref="Instantiate"/> would put a new one, in the state a new one would have:
+        /// the placement's matrix and colour over the identity (the timeline moves of its last showing undone), its depth,
+        /// a full redraw mark (the insert sets it). Nothing else of a shape no script could reach has changed since it was
+        /// made, and a new shape's construction runs no script (flash.display.Shape's constructor is native).
+        /// </summary>
+        AsDisplayObject PlaceAgain(AsMovieClip mc, AsShape s, JsonObject pl)
+        {
+            s.Matrix = Mat.Identity; s.Color = Cx.Identity;
+            s.AdvanceEpoch = 0;
+            s.Placement = pl; s.Depth = J.I(pl["depth"]) ?? 0;
+            ApplyPlacement(s, pl, initial: true);
+            PlaceChild(mc, s);
+            s.Parent = mc;
+            return s;
         }
 
         // BuildFrame's removed-object maps by nesting level, and the level of the BuildFrame running now
@@ -533,7 +564,7 @@ namespace Ms2.Avm2.Flash
             {
                 // going back: placements first shown after the target frame go; ones shown before it are kept or rebuilt
                 foreach (var (pl, o) in mc.Live.ToList())
-                    if (!AliveAt(pl, f) || J.Iv(pl["first"]) > f) { mc.Live.Remove(pl); if (o.Parent == mc) mc.RemoveChildInternal(o, true); }
+                    if (!AliveAt(pl, f) || J.Iv(pl["first"]) > f) { mc.Live.Remove(pl); if (o.Parent == mc) { mc.RemoveChildInternal(o, true); KeepSpare(mc, pl, o); } }
             }
             BuildFrame(mc, f);
             MarkScript(mc);
@@ -962,7 +993,7 @@ namespace Ms2.Avm2.Flash
                         try
                         {
                             foreach (var (pl, ch) in wrapBuf)
-                                if (J.Iv(pl["first"]) > 0) { mc.Live.Remove(pl); if (ch.Parent == mc) mc.RemoveChildInternal(ch, true); }
+                                if (J.Iv(pl["first"]) > 0) { mc.Live.Remove(pl); if (ch.Parent == mc) { mc.RemoveChildInternal(ch, true); KeepSpare(mc, pl, ch); } }
                         }
                         finally { wrapBuf.Clear(); }
                     }
@@ -2303,7 +2334,7 @@ namespace Ms2.Avm2.Flash
             void Walk(AsDisplayObject o)
             {
                 if (o is AsContainer cc) foreach (var k in cc.Children) Walk(k);
-                else if (o.IsVisible && o.HitsContent(x, y)) r.Add(o);
+                else if (o.IsVisible && o.HitsContent(x, y)) { o.Seen = true; r.Add(o); }
             }
             Walk(c);
             return r;

@@ -72,6 +72,7 @@ public class AsEventDispatcher : AsObject
     public bool Dispatch(AsEvent e)
     {
         var tgt = target ?? this;
+        if (tgt is AsDisplayObject seen) seen.Seen = true;
         e.Dispatched = true;
         e.Target = tgt;
         // the ancestors as they are at the start (pooled; none for an object off the display list)
