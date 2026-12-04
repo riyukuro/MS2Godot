@@ -683,6 +683,9 @@ public sealed class Timeline
         readonly Mat[] mats;
         readonly Cx[] colors;
         readonly byte[] state;                      // 1 parsed, 2 sets the matrix, 4 sets the colour
+        readonly int[] matFrom, colFrom;            // per move: the last move up to it (list order) that sets the matrix / the colour, -1 none
+        readonly Mat? placeMat;                     // the placement's own matrix for a rebuild; null keeps the matrix
+        readonly Cx placeColor;                     // the placement's own colour transform for a rebuild (identity when it has none)
 
         public Track(JsonObject pl)
         {
@@ -690,12 +693,60 @@ public sealed class Timeline
             Last = pl["last"] is JsonNode l ? J.Iv(l) : int.MaxValue;
             if (pl["moves"] is not JsonArray mv) return;
             Moves = new JsonObject[mv.Count]; frames = new int[mv.Count]; sorted = true;
+            matFrom = new int[mv.Count]; colFrom = new int[mv.Count];
+            int lm = -1, lc = -1;
             for (int i = 0; i < Moves.Length; i++)
             {
                 Moves[i] = (JsonObject)mv[i]; frames[i] = J.Iv(Moves[i]["frame"]);
                 if (i > 0 && frames[i] < frames[i - 1]) sorted = false;
+                if (SetsMatrix(Moves[i])) lm = i;
+                if (SetsColor(Moves[i])) lc = i;
+                matFrom[i] = lm; colFrom[i] = lc;
             }
             mats = new Mat[Moves.Length]; colors = new Cx[Moves.Length]; state = new byte[Moves.Length];
+            // the same rule as a placement applied again (Player.ApplyPlacement, initial: false)
+            if (pl["matrix"] is JsonObject pm) placeMat = SymbolScope.Matrix(pm);
+            else if ((bool?)pl["hasMatrix"] == true) placeMat = Mat.Identity;
+            placeColor = pl["color"] is JsonObject pc ? SymbolScope.Color(pc) : Cx.Identity;
+        }
+
+        // PlaceObject2 with PlaceFlagHasMatrix: the layout writes an identity matrix as null (LayoutJson Mx), so null = identity
+        static bool SetsMatrix(JsonObject mv) => (bool?)mv["hasMatrix"] != false;
+        static bool SetsColor(JsonObject mv) => mv["color"] is JsonObject;
+
+        /// <summary>
+        /// The matrix and colour transform the timeline gives this placement at frame <paramref name="f"/>, however the clip got
+        /// there: each field comes from the latest move up to <paramref name="f"/> that sets it, else from the placement itself
+        /// (<paramref name="m"/> null: the placement keeps the matrix). Scaleform's Sprite::GotoFrame (@0x1425db6b0,
+        /// sfr_gfx_05b.cpp:1088) applies the skipped frames as one TimelineSnapshot (rebuilt from frame 0 when going back), and
+        /// PlaceObject2Tag::AddToTimelineSnapshot (@0x1425d5b90, sfr_gfx_05.cpp:161) and PlaceObject3Tag's (@0x1425d5e40) merge a
+        /// move into the snapshot with Tags.Union, so a move that leaves a field out keeps the one an earlier frame set.
+        /// False when no move is at or before <paramref name="f"/> (the placement alone).
+        /// </summary>
+        public bool Resolve(int f, out Mat? m, out Cx c)
+        {
+            int km = -1, kc = -1;
+            if (sorted)
+            {
+                int k = MoveAt(f);
+                if (k < 0) { m = null; c = default; return false; }
+                km = matFrom[k]; kc = colFrom[k];
+            }
+            else
+            {
+                bool any = false;
+                for (int i = 0; i < frames.Length; i++)
+                {
+                    if (frames[i] > f) continue;
+                    any = true;
+                    if (matFrom[i] == i) km = i;
+                    if (colFrom[i] == i) kc = i;
+                }
+                if (!any) { m = null; c = default; return false; }
+            }
+            if (km >= 0) Get(km, out m, out _); else m = placeMat;
+            if (kc >= 0) { Get(kc, out _, out var cc); c = cc.Value; } else c = placeColor;
+            return true;
         }
 
         public bool AliveAt(int f) => First <= f && f <= Last;
@@ -722,9 +773,8 @@ public sealed class Timeline
             {
                 var mv = Moves[k];
                 s = 1;
-                // PlaceObject2 with PlaceFlagHasMatrix: the layout writes an identity matrix as null (LayoutJson Mx), so null = identity
-                if ((bool?)mv["hasMatrix"] != false) { mats[k] = SymbolScope.Matrix(mv["matrix"]); s |= 2; }
-                if (mv["color"] is JsonObject cj) { colors[k] = SymbolScope.Color(cj); s |= 4; }
+                if (SetsMatrix(mv)) { mats[k] = SymbolScope.Matrix(mv["matrix"]); s |= 2; }
+                if (SetsColor(mv)) { colors[k] = SymbolScope.Color((JsonObject)mv["color"]); s |= 4; }
                 System.Threading.Volatile.Write(ref state[k], (byte)s);
             }
             m = (s & 2) != 0 ? mats[k] : null;

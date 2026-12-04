@@ -550,11 +550,10 @@ namespace Ms2.Avm2.Flash
         static void ApplyMoves(AsDisplayObject o, JsonObject pl, Timeline.Track tr, int f)
         {
             if (tr.Moves == null) return;
-            int k = tr.MoveAt(f);
-            if (k < 0) { ApplyPlacement(o, pl, initial: false); return; }
-            tr.Get(k, out var m, out var c);
+            // a goto that skips frames (or rebuilds from frame 0) still gets the fields the skipped moves set (Track.Resolve)
+            if (!tr.Resolve(f, out var m, out var c)) { ApplyPlacement(o, pl, initial: false); return; }
             if (!o.MatrixLocked && m is Mat mm) o.Matrix = mm;
-            if (!o.ColorLocked && c is Cx cc) o.Color = cc;
+            if (!o.ColorLocked) o.Color = c;
         }
 
         /// <summary>
