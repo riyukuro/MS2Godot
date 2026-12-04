@@ -78,21 +78,24 @@ public sealed class Binding
 }
 
 /// <summary>Traits by local name; several namespaces may share a local name.</summary>
+/// <remarks>A subclass's table starts as a copy of its base's (every runtime builds the flash classes again, so a dialog
+/// open copies each class's inherited traits). The copy shares the base's binding arrays: no array held by the map is ever
+/// written, <see cref="Set"/> stores a new one, so a change to either table leaves the other's arrays as they were.</remarks>
 public sealed class TraitTable
 {
-    readonly Dictionary<string, Binding[]> map = new();
+    readonly Dictionary<string, Binding[]> map;
     public int SlotCount;
-    public readonly List<object> SlotDefaults = new();
-    public readonly List<string> SlotTypes = new();
+    public readonly List<object> SlotDefaults;
+    public readonly List<string> SlotTypes;
 
-    public TraitTable() { }
+    public TraitTable() { map = new(); SlotDefaults = new(); SlotTypes = new(); }
     public TraitTable(TraitTable baseTable)
     {
-        if (baseTable == null) return;
-        foreach (var (k, v) in baseTable.map) map[k] = v.ToArray();
+        if (baseTable == null) { map = new(); SlotDefaults = new(); SlotTypes = new(); return; }
+        map = new(baseTable.map);
         SlotCount = baseTable.SlotCount;
-        SlotDefaults.AddRange(baseTable.SlotDefaults);
-        SlotTypes.AddRange(baseTable.SlotTypes);
+        SlotDefaults = new(baseTable.SlotDefaults);
+        SlotTypes = new(baseTable.SlotTypes);
     }
 
     public IEnumerable<Binding> All => map.Values.SelectMany(x => x);
@@ -120,9 +123,12 @@ public sealed class TraitTable
     public void Set(Binding b)
     {
         if (!map.TryGetValue(b.Local, out var arr)) { map[b.Local] = new[] { b }; return; }
+        // a new array, never a write into the stored one: a subclass's table may share it (see the remarks)
         for (int i = 0; i < arr.Length; i++)
-            if (ReferenceEquals(arr[i].Ns, b.Ns)) { arr[i] = b; return; }
-        map[b.Local] = arr.Append(b).ToArray();
+            if (ReferenceEquals(arr[i].Ns, b.Ns)) { var c = (Binding[])arr.Clone(); c[i] = b; map[b.Local] = c; return; }
+        var a = new Binding[arr.Length + 1];
+        arr.CopyTo(a, 0); a[^1] = b;
+        map[b.Local] = a;
     }
 
     /// <summary>Adds a slot binding with a fresh or given (1-based, 0 = next) slot id.</summary>

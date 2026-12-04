@@ -25,7 +25,7 @@ public class RuntimeOpenAllocTests
         for (int i = 0; i < 20; i++) New();
         double ms = sw.Elapsed.TotalMilliseconds / 20;
         TestContext.WriteLine($"new runtime + flash classes: {bytes} B, {ms:F3} ms");
-        Assert.That(bytes, Is.LessThan(1_100_000));   // 1051424 B (Release); each native global and constant copied every slot before
+        Assert.That(bytes, Is.LessThan(960_000));   // 920096 B (Release); 1052608 B while each subclass copied its base's binding arrays, more while each native global and constant copied every slot
     }
 
     [Test]
