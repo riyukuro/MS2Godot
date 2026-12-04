@@ -524,17 +524,13 @@ public class GuideEventTests
     }
 
     /// <summary>
-    /// DEVIATION from the client (no clamp, no queue: uiguideeventarrow.cpp:519-600, guideentity_1b.cpp:350-440): the
-    /// menu buttons' "mouse over" balloons (events 10553, 10740, 70000: text 5, arrow down, centered) all open for a
-    /// character with an empty guide record. The screen's right edge cut the rightmost one and the three lay over each
-    /// other; now each one is kept on the screen and one of the overlapping ones shows, the lowest event id first.
+    /// UpdateArrowSound (@0x14195be30): every 300 ms the loop effect (CommonResource tutorial_Sound_arrow) starts when the
+    /// movie reports an arrow and stops when none is left; leaving the scene stops it too.
     /// </summary>
     [Test]
     [GameData]
     public void TheArrowLoopEffectPlaysWhileAnArrowShowsAndStopsWithIt()
     {
-        // UpdateArrowSound (@0x14195be30): every 300 ms the loop effect (CommonResource tutorial_Sound_arrow) starts when
-        // the movie reports an arrow and stops when none is left; leaving the scene stops it too.
         Model();
         uint now = 1000;
         var played = new List<string>();
@@ -572,6 +568,12 @@ public class GuideEventTests
         Assert.That(stopped, Is.EqualTo(new[] { 41, 42 }), "leaving the scene stops the loop");
     }
 
+    /// <summary>
+    /// DEVIATION from the client (no clamp, no queue: uiguideeventarrow.cpp:519-600, guideentity_1b.cpp:350-440): the
+    /// menu buttons' "mouse over" balloons (events 10553, 10740, 70000: text 5, arrow down, centered) all open for a
+    /// character with an empty guide record. The screen's right edge cut the rightmost one and the three lay over each
+    /// other; now each one is kept on the screen and one of the overlapping ones shows, the lowest event id first.
+    /// </summary>
     [Test]
     [GameData]
     public void TextBalloonsStayOnTheScreenAndOverlappingOnesShowOneAtATime()
