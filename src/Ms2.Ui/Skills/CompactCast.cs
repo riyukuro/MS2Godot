@@ -11,7 +11,7 @@ namespace Ms2.Ui.Skills;
 /// <see cref="HotKeyCapture"/>). 0 B per call once the lists have grown.
 /// The refusal notice (FUN_141769440) goes to the caller (<see cref="CastNotice"/> maps every reason of its switch); the tab's first key being a short key
 /// (IsShortKey, :2460; the story book viewer UICartoonDialog takes Page Up and Page Down, uicameraeditdialog.cpp:621-640)
-/// casts nothing; the state flag 0x80 of the capture has no reader here.
+/// casts nothing; the state flag 0x80 of the hot key field has no reader here.
 /// </summary>
 public sealed class CompactCast
 {
