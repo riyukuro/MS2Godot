@@ -13,11 +13,15 @@ namespace Ms2.Ui;
 public sealed class GameTables
 {
     readonly Dictionary<int, long> nextExp = new();
-    readonly Dictionary<string, string> jobNames = new();
+    readonly IReadOnlyDictionary<string, string> jobNames = new Dictionary<string, string>();
     readonly IReadOnlyDictionary<string, string> mapNames = new Dictionary<string, string>();
-    readonly Dictionary<string, string> mapTileDescs = new(), npcFunctionNames = new(), interactNames = new(), fieldEnterances = new(), raceNames = new();
+    readonly Dictionary<string, string> mapTileDescs = new(), interactNames = new(), raceNames = new();
+    readonly IReadOnlyDictionary<string, string> npcFunctionNames = new Dictionary<string, string>(), fieldEnterances = new Dictionary<string, string>();
     readonly Func<string, string> common = _ => null;
-    readonly Dictionary<string, string> titleNames = new(), itemNames = new();
+    readonly Dictionary<string, string> titleNames = new();
+    readonly IReadOnlyDictionary<string, string> itemNames = new Dictionary<string, string>();
+    // the item names holding "$" with their object words replaced, by id (the shared rows above stay as read)
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> itemNameWords = new(StringComparer.Ordinal);
     readonly Dictionary<int, string> statNames = new(), specialNames = new(), statOptions = new();
 
     /// <summary>
@@ -68,17 +72,20 @@ public sealed class GameTables
         var r = read = CacheStore.Load(packs, CachePiece, CacheConfig(packs, s.Languages), CacheBuild, () => Parse(packs, s), _ => { });
         equipmentSellRates = r.EquipmentSellRates;
         nextExp = r.NextExp;
-        jobNames = r.JobNames;
+        // the name tables the reserved words also read are the data set's shared rows from here on (GameStrings.Adopt), so a
+        // surface's own words (an npc's monologue, the loading tips) never parse them again in play
+        jobNames = s.Adopt("jobname", r.JobNames);
         mapNames = s.Adopt("mapname", r.MapNames);   // the data set's one map name table (GameStrings.Shared)
         mapTileDescs = r.MapTileDescs;
         commonResource = r.CommonResource;
-        npcFunctionNames = r.NpcFunctionNames;
+        npcFunctionNames = s.Adopt("npcfunctionname", r.NpcFunctionNames);
         interactNames = r.InteractNames;
-        fieldEnterances = r.FieldEnterances;
+        fieldEnterances = s.Adopt("stringfieldenterance", r.FieldEnterances);
         raceNames = r.RaceNames;
         common = GameStrings.Common(r.CommonStrings, r.KeyNames);
         titleNames = r.TitleNames;
-        itemNames = r.ItemNames;
+        itemNames = s.Adopt("itemname", r.ItemNames);
+        if (r.ItemNamesPlural != null) s.Adopt("itemnameplural", r.ItemNamesPlural);
         statNames = r.StatNames;
         statOptions = r.StatOptions;
         specialNames = r.SpecialNames;
@@ -200,6 +207,9 @@ public sealed class GameTables
         public Dictionary<string, string> CommonResource = new();
         public Dictionary<string, string> JobNames, MapNames, MapTileDescs, NpcFunctionNames, InteractNames, FieldEnterances, RaceNames,
             CommonStrings, KeyNames, TitleNames, ItemNames;
+        /// <summary>String table 62 (itemnameplural), the reserved word $itemPlural's in a language with plurals
+        /// (<see cref="ReservedWords"/>); null in kr, jp and cn, where $itemPlural reads the item name.</summary>
+        public Dictionary<string, string> ItemNamesPlural;
         public Dictionary<int, string> StatNames, StatOptions, SpecialNames;
         /// <summary>String tables stringstatname and stringspecialabilityname by id (the item option tables' value names).</summary>
         public Dictionary<string, string> StatValueNames, SpecialValueNames;
@@ -266,6 +276,7 @@ public sealed class GameTables
         (r.CommonStrings, r.KeyNames) = s.CommonTables();
         r.TitleNames = s.Table("titlename", "name");
         r.ItemNames = s.Table("itemname", "name");
+        if (s.Languages.FirstOrDefault()?.ToLowerInvariant() is not ("kr" or "jp" or "cn")) r.ItemNamesPlural = s.Table("itemnameplural", "name");
         // the item option tables read the same two string tables (only looked up, as CommonTexts does)
         r.StatValueNames = s.Table("stringstatname", "name");
         r.SpecialValueNames = s.Table("stringspecialabilityname", "name");
@@ -392,8 +403,9 @@ public sealed class GameTables
     {
         var key = id.ToString(CultureInfo.InvariantCulture);
         if (!itemNames.TryGetValue(key, out var n) || n == null) return "";
-        if (n.Contains('$')) itemNames[key] = n = ReservedWords.ReplaceObjectWords(n);
-        return n;
+        if (!n.Contains('$')) return n;
+        if (!itemNameWords.TryGetValue(key, out var w)) itemNameWords[key] = w = ReservedWords.ReplaceObjectWords(n);
+        return w;
     }
     /// <summary>A CommonResource member by its commonResource.xml key (e.g. HDR_PATH); "" when absent.</summary>
     public string CommonResource(string key) => commonResource.TryGetValue(key, out var v) ? v : "";

@@ -29,7 +29,6 @@ public sealed class ReservedWords
 
     readonly GameStrings text;
     readonly Func<ulong, string> script;
-    readonly Dictionary<string, Dictionary<int, string>> tables = new(StringComparer.Ordinal);
     readonly Dictionary<string, Word> objectWords;
     readonly bool singular;
 
@@ -334,18 +333,9 @@ public sealed class ReservedWords
         return title.Length != 0 ? $"{title} {name}" : name;
     }
 
-    /// <summary>CStringTable::FUN_141811980: the string with the numeric id in the named table, empty when missing. The tables
-    /// several surfaces read (<see cref="GameStrings.SharedNames"/>) are the data set's shared rows.</summary>
-    public string Lookup(string table, int id)
-    {
-        if (GameStrings.SharedNames.Contains(table)) return text.SharedIds(table).GetValueOrDefault(id, "");
-        if (!tables.TryGetValue(table, out var t))
-        {
-            t = new Dictionary<int, string>();
-            foreach (var (k, v) in text.Table(table, "name"))
-                if (int.TryParse(k, out int n) && !t.ContainsKey(n)) t[n] = v ?? "";
-            tables[table] = t;
-        }
-        return t.GetValueOrDefault(id, "");
-    }
+    /// <summary>CStringTable::FUN_141811980: the string with the numeric id in the named table, empty when missing. Every
+    /// table is the data set's shared rows (<see cref="GameStrings.SharedIds"/>), as the client's one CStringTable holds
+    /// them: each surface's own words (the npc scripts, the loading tips, the tables') read a table once between them, and
+    /// the tables the per-install cache holds (<c>GameTables</c>) are not read again.</summary>
+    public string Lookup(string table, int id) => text.SharedIds(table).GetValueOrDefault(id, "");
 }

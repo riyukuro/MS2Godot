@@ -112,7 +112,7 @@ public sealed class GameStrings
 
     /// <summary>
     /// The table's "name" rows as <see cref="Table"/> reads them, read once per data set and language order and then shared by
-    /// every reader (one of <see cref="SharedNames"/>). Nothing may change the rows.
+    /// every reader (<see cref="SharedNames"/>, and every table <see cref="ReservedWords.Lookup"/> reads). Nothing may change the rows.
     /// </summary>
     public IReadOnlyDictionary<string, string> Shared(string name)
     {
