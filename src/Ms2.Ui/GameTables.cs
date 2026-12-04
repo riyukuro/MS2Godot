@@ -61,6 +61,7 @@ public sealed class GameTables
         GachaBoxes = new Items.GachaBoxTable(packs);
         BreakIngredients = new Items.ItemBreakIngredientTable(packs, GachaBoxes);
         Pets = new Items.PetDataTable(packs);
+        PetExp = new Items.PetExpTable(packs);
         ItemSockets = new Items.ItemSocketTable(packs);
         IndividualDrops = new Items.IndividualDropTable(packs);
         ItemModels = new Items.ItemModelTable(packs);
@@ -117,6 +118,20 @@ public sealed class GameTables
         foreach (var (key, i) in new[] { ("str", 0), ("dex", 1), ("int", 2), ("luk", 3), ("hp", 4), ("cap", 0x11) })
             StatPointLimit[i] = k.Int("StatPointLimit_" + key, StatPointLimit[i]);
         PetMaxLevel = (uint)k.Float("PetMaxLevel", PetMaxLevel);
+        PetChangeNameMerat = (long)k.Float("PetChangeNameMerat", PetChangeNameMerat);
+        DailyPetEnchantMaxCount = k.Int("DailyPetEnchantMaxCount", DailyPetEnchantMaxCount);
+        TamingPetMaxPoint = k.Int("TamingPetMaxPoint", TamingPetMaxPoint);
+        TamingPetEscapeTime = k.Int("TamingPetEscapeTime", TamingPetEscapeTime);
+        GemPetSkinBaseItemID = (uint)k.Float("gemPetSkinBaseItemID", GemPetSkinBaseItemID);
+        PetNameLengthMin = k.Int("PetNameLengthMin", PetNameLengthMin);
+        PetNameLengthMax = k.Int("PetNameLengthMax", PetNameLengthMax);
+        PetTrapAreaDistanceEasy = k.Float("PetTrapAreaDistanceEasy", PetTrapAreaDistanceEasy);
+        PetTrapAreaDistanceNormal = k.Float("PetTrapAreaDistanceNormal", PetTrapAreaDistanceNormal);
+        PetTrapAreaDistanceHard = k.Float("PetTrapAreaDistanceHard", PetTrapAreaDistanceHard);
+        PetTrapAreaEffectEasy = k.String("PetTrapAreaEffectEasy", PetTrapAreaEffectEasy);
+        PetTrapAreaEffectNormal = k.String("PetTrapAreaEffectNormal", PetTrapAreaEffectNormal);
+        PetTrapAreaEffectHard = k.String("PetTrapAreaEffectHard", PetTrapAreaEffectHard);
+        PetTrapAreaEffectOtherUser = k.String("PetTrapAreaEffectOtherUser", PetTrapAreaEffectOtherUser);
         PartyVoteReadyTagExpireSeconds = (int)k.Float("PartyVoteReadyTagExpireSeconds", PartyVoteReadyTagExpireSeconds);
         PCBangItemDefaultPeriod = (uint)k.Float("PCBangItemDefaultPeriod", PCBangItemDefaultPeriod);
         MeratConsumeWorldChat = (uint)k.Float("MeratConsumeWorldChat", MeratConsumeWorldChat);
@@ -487,6 +502,8 @@ public sealed class GameTables
     public readonly Items.ItemBreakIngredientTable BreakIngredients = Ms2.Ui.Items.ItemBreakIngredientTable.Empty;
     /// <summary>CPetDataTable (table/petproperty.xml), read on first use.</summary>
     public readonly Items.PetDataTable Pets = Ms2.Ui.Items.PetDataTable.Empty;
+    /// <summary>CExpTable's pet part (table/petExp.xml, GetPetExp), read on first use.</summary>
+    public readonly Items.PetExpTable PetExp = Ms2.Ui.Items.PetExpTable.Empty;
     /// <summary>table/itemSocket.xml (CItemSocketTable); empty without data.</summary>
     public readonly Items.ItemSocketTable ItemSockets = Ms2.Ui.Items.ItemSocketTable.Empty;
     /// <summary>table/individualItemDrop_Final.xml (ItemDropTable's individual boxes), read on first use; empty without data.</summary>
@@ -516,6 +533,26 @@ public sealed class GameTables
     public long AdventureLevelLvUpExp = 15000;
     /// <summary>Client::Constants PetMaxLevel (+0x84c0, default 50: clientconstants.h:516, constantsblocks.cpp:1110).</summary>
     public uint PetMaxLevel = 50;
+    // Client::Constants pet block (clientconstants.h; the defaults are Define's, unit_1402ab440_constantsblocks.cpp:1070-1217)
+    /// <summary>PetChangeNameMerat (i64, default 100): the merat a pet rename costs.</summary>
+    public long PetChangeNameMerat = 100;
+    /// <summary>DailyPetEnchantMaxCount (default 10).</summary>
+    public int DailyPetEnchantMaxCount = 10;
+    /// <summary>TamingPetMaxPoint (default 10000).</summary>
+    public int TamingPetMaxPoint = 10000;
+    /// <summary>TamingPetEscapeTime (default 150).</summary>
+    public int TamingPetEscapeTime = 150;
+    /// <summary>gemPetSkinBaseItemID (default 70100000).</summary>
+    public uint GemPetSkinBaseItemID = 70100000;
+    /// <summary>PetNameLengthMin / PetNameLengthMax (defaults 2 and 12).</summary>
+    public int PetNameLengthMin = 2, PetNameLengthMax = 12;
+    /// <summary>PetTrapAreaDistanceEasy / Normal / Hard (defaults 150, 300, 600).</summary>
+    public float PetTrapAreaDistanceEasy = 150f, PetTrapAreaDistanceNormal = 300f, PetTrapAreaDistanceHard = 600f;
+    /// <summary>PetTrapAreaEffectEasy / Normal / Hard (the Pet/Eff_Pet_TrapInstallArea_* files) and PetTrapAreaEffectOtherUser (empty).</summary>
+    public string PetTrapAreaEffectEasy = "Pet/Eff_Pet_TrapInstallArea_easy.xml",
+        PetTrapAreaEffectNormal = "Pet/Eff_Pet_TrapInstallArea_normal.xml",
+        PetTrapAreaEffectHard = "Pet/Eff_Pet_TrapInstallArea_hard.xml",
+        PetTrapAreaEffectOtherUser = "";
     Dictionary<int, uint[]> petEvolution;
     /// <summary>CExpTable::GetPetEvolution (exptable.cpp:480): the evolution points a pet of an item level and grade needs; 0
     /// for none. LoadPetEvolution (:333) reads Table/petEvolution.xml's available &lt;petEvolution&gt; rows by

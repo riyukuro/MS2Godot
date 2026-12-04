@@ -36,7 +36,6 @@ public class RcG22PetDataTests
     }
 
     [Test]
-    [Ignore("G22: PetDataTable keeps code->type only; npcID/slotNum/<skill> are unread")]
     [GameData("gms2")]
     public void TheGms2PetReadsItsRow()
     {
