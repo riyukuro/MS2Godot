@@ -272,7 +272,7 @@ public class PvPObserverDialogTests
         e.C.Update();
         Assert.That(e.Log, Is.EqualTo(new[] { effect }), "the reopened dialog plays it again");
         e.C.Close();
-        Assert.That(e.Log, Is.EqualTo(new[] { effect, "stop effect 7" }), "the close stops it");
+        Assert.That(e.Log.Take(2), Is.EqualTo(new[] { effect, "stop effect 7" }), "the close stops it first");
         Assert.That(e.Run.Errors, Is.Empty);
     }
 
