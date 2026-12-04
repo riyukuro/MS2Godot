@@ -71,13 +71,6 @@ public interface ILocalCameraFollow
     /// 364-397): m_f0 = 0, so the follow camera is placed at once, at <paramref name="distance"/> (null: the farthest, m_54)
     /// and the field's turn (m_68 = m_48).</summary>
     void Retarget(float? distance);
-    /// <summary>GetModeType of the field's own camera while the manager runs it: 2 the follow mode, 0x12 the boss target
-    /// mode (CBossTargetCamera, the map camera file's).</summary>
-    int FieldModeType { get; }
-    /// <summary>SetMode(2) or SetMode(0x12) (camera.cpp:2034-2036, 2159-2160): 2 puts the follow mode back (m_spTargetMode);
-    /// 0x12 makes a new CBossTargetCamera, at its constructor's state (bosstargetcamera.cpp:131-138: no boss, the default
-    /// data, m_68 = pi, m_6c = 1.3089969) and placed at once (its vfunc_6: m_f0 = 0).</summary>
-    void SetFieldMode(int nMode);
 }
 
 /// <summary>
@@ -105,7 +98,7 @@ public interface ILocalCameraFollow
 /// </summary>
 public sealed class TriggerCamera
 {
-    public const int Target = 2, FlyBy = 3, Lock = 4, Action = 5, LocalTarget = 0x10, BossTarget = 0x12;
+    public const int Target = 2, FlyBy = 3, Lock = 4, Action = 5, LocalTarget = 0x10, BossTarget = Ms2.Ui.BossTargetCamera.ModeId;
 
     readonly ITargetCamera target;
     int mode = Target;          // the current mode's type (GetModeType, camera.h:248)
@@ -120,6 +113,8 @@ public sealed class TriggerCamera
     Ms2.Ui.ILocalCameraTarget localTarget;
     System.Func<int, System.Numerics.Vector3, bool> localBoxContains;   // localTarget.BoxContains, made once in Bind: AutoCheck runs per frame
     Ms2.Ui.LocalTargetCamera local;
+    Ms2.Ui.BossTargetCamera boss;
+    System.Numerics.Vector3 move;   // m_138, the frame's camera move input (FUN_140a38d00)
     bool keepDistance;          // the follow mode's m_bc (FUN_14183cc80)
     bool starting;              // StartLocal's SetMode, which a FUN_140aed1e0 (the setup's start) follows
     float keptDistance;         // g_143aef240
@@ -128,6 +123,14 @@ public sealed class TriggerCamera
     public readonly List<Ms2.Ui.LocalCameraSetup> Setups = new();
     /// <summary>The running local mode while the mode is <see cref="LocalTarget"/>.</summary>
     public Ms2.Ui.LocalTargetCamera Local => mode == LocalTarget ? local : null;
+    /// <summary>The running boss target mode while the mode is <see cref="BossTarget"/>.</summary>
+    public Ms2.Ui.BossTargetCamera Boss => mode == BossTarget ? boss : null;
+    /// <summary>The place of a field object by its object id (FindObjectById, then its entity's position), in MS2 axes;
+    /// null when there is none. The boss target mode reads its boss through it.</summary>
+    public System.Func<int, System.Numerics.Vector3?> ObjectPosition;
+    /// <summary>The client constants CameraFinalLoose, CameraCurrentLoose and CameraUpdateLoose (m_1a80, m_1ad8, m_1b30),
+    /// unscaled: the boss target mode's start reads them (bosstargetcamera.cpp:167-169).</summary>
+    public (float Final, float Now, float Update) LooseConstants;
 
     /// <summary>The effect state the camera trigger objects drive: the depth of field request, the effects flag, the
     /// remembered setting's flag and the end interpolation (<see cref="Ms2.Ui.CameraEffectState"/>).</summary>
@@ -144,16 +147,16 @@ public sealed class TriggerCamera
     /// <summary>Binds the follow camera's local-mode side and the camera target (the own player).</summary>
     public void Bind(ILocalCameraFollow f, Ms2.Ui.ILocalCameraTarget t) { follow = f; localTarget = t; localBoxContains = t != null ? t.BoxContains : null; }
 
-    /// <summary>GetModeType: 2 follow, 3 fly-by, 4 lock, 0x10 local, 0x12 boss target (the field's own camera then).</summary>
-    public int ModeType => mode == Target && follow != null ? follow.FieldModeType : mode;
+    /// <summary>GetModeType: 2 follow, 3 fly-by, 4 lock, 5 action, 0x10 local, 0x12 boss target.</summary>
+    public int ModeType => mode;
     /// <summary>The mode a running fly-by ends in.</summary>
     public int FlyByMode => flyToMode;
     /// <summary>The mode set after the current fly-by, applied on the next <see cref="Update"/> (0: none).</summary>
     public int PendingMode => pendingMode;
     /// <summary>The current mode's setting (the follow mode's own while it is current).</summary>
-    public CameraSetting Current => mode == Target ? target.Setting : mode == LocalTarget ? LocalSetting() : modeSetting;
+    public CameraSetting Current => mode == Target ? target.Setting : mode == LocalTarget ? LocalSetting() : mode == BossTarget ? BossSetting() : modeSetting;
     /// <summary>The current mode's setting while it is not the follow mode.</summary>
-    public CameraSetting? Shown => mode == Target ? null : mode == LocalTarget ? LocalSetting() : modeSetting;
+    public CameraSetting? Shown => mode == Target ? null : mode == LocalTarget ? LocalSetting() : mode == BossTarget ? BossSetting() : modeSetting;
 
     // the local mode's m_setting: its fov and the shown camera (vfunc_39 puts it there)
     CameraSetting LocalSetting() => new()
@@ -162,7 +165,11 @@ public sealed class TriggerCamera
         Position = V(local.Shown.Position), Rotation = V(local.Shown.Rotation),
     };
 
+    // the boss mode's m_setting: the fov and depth of field it was handed, the shown camera (vfunc_39 puts it there)
+    CameraSetting BossSetting() => ToSetting(boss.Setting);
+
     static Vector3 V(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
+    static System.Numerics.Vector3 N(Vector3 v) => new(v.X, v.Y, v.Z);
     /// <summary>The follow mode's setting (GetTargetMode's getters).</summary>
     public CameraSetting TargetSetting => target.Setting;
     /// <summary>m_setting, the setting the next mode applies.</summary>
@@ -221,6 +228,7 @@ public sealed class TriggerCamera
     {
         if (nMode is not (Target or Lock or Action or LocalTarget or BossTarget)) return;
         if ((flyBy || mode == FlyBy) && (nMode == LocalTarget || mode == LocalTarget)) return;   // STILL-OPEN: no fly-by with the local mode
+        if ((flyBy || mode == FlyBy) && (nMode == BossTarget || mode == BossTarget)) return;     // STILL-OPEN: no fly-by with the boss mode
         if (nMode == LocalTarget && mode == LocalTarget && !starting) return;   // STILL-OPEN: the local mode again with no setup (class summary)
         pendingMode = 0;
         // the old mode's vfunc_7 (localtargetcameramode.cpp:147-155): a local mode started from the follow one hands it its
@@ -248,16 +256,14 @@ public sealed class TriggerCamera
             duration = fly.Duration;
             return;
         }
-        if (nMode is Target or BossTarget)
+        if (nMode == Target)
         {
-            // the field's own camera: the follow mode, or a new boss target mode (the local mode's end into the mode it
-            // started from, localtargetcameramode.cpp:228-231, or a fly-by's end)
             mode = Target;
             setting = target.Setting;
             local = null;
-            follow?.SetFieldMode(nMode);
+            boss = null;
             // m_1b8: the depth of field is handed back only to the follow mode (m_spMode == m_spTargetMode, :2176-2183)
-            if (nMode == Target) Effects.FollowModeSet(setting.DofNear, setting.DofFar);
+            Effects.FollowModeSet(setting.DofNear, setting.DofFar);
             return;
         }
         if (nMode == LocalTarget)
@@ -266,11 +272,25 @@ public sealed class TriggerCamera
             if (mode == Target) keptDistance = keepDistance ? follow.FollowDistance : 0;
             // the constructor over the current mode (the follow one, or the local one it replaces), then vfunc_11 .. vfunc_5
             // of m_setting (that mode's own, so they change nothing) and vfunc_6(1)
-            local = new Ms2.Ui.LocalTargetCamera(mode == LocalTarget ? local.AsPrev() : follow.LocalPrev);
+            local = new Ms2.Ui.LocalTargetCamera(mode == LocalTarget ? local.AsPrev() : mode == BossTarget ? boss.AsPrev() : follow.LocalPrev);
+            boss = null;
             mode = LocalTarget;
             return;
         }
+        if (nMode == BossTarget)
+        {
+            // case 0x12 (camera.cpp:2160): a new CBossTargetCamera handed m_setting (vfunc_11 .. vfunc_3, :2172-2177), then
+            // its vfunc_6(1) (:2190)
+            // over the current mode (CCameraMode::FUN_140afdaa0 copies its distance, zoom range and heights)
+            var prev = mode == LocalTarget ? local.AsPrev() : mode == BossTarget ? boss.AsPrev() : follow?.LocalPrev ?? default;
+            boss = new Ms2.Ui.BossTargetCamera(new Ms2.Ui.LocalCameraSetting(setting.Fov, setting.DofNear, setting.DofFar, N(setting.Position), N(setting.Rotation)), prev, LooseConstants);
+            local = null;
+            mode = BossTarget;
+            boss.Start(localTarget?.Position, BossPosition());
+            return;
+        }
         local = null;
+        boss = null;
         mode = nMode == Action ? Action : Lock;
         modeSetting = setting;
     }
@@ -293,6 +313,64 @@ public sealed class TriggerCamera
             local.Frame(dt, zoom, localTarget);
             if (local.PendingMode != 0) { pendingMode = local.PendingMode; local.PendingMode = 0; }
         }
+        else if (mode == BossTarget) boss.Frame(dt, move, localTarget?.Position, BossPosition());
+        move = default;   // FUN_140a38d90(0) after the mode's frame
+    }
+
+    System.Numerics.Vector3? BossPosition() => boss is { BossId: not 0 } b ? ObjectPosition?.Invoke(b.BossId) : null;
+
+    /// <summary>FUN_140a38d50 (CameraMgr m_138): the camera move input of this frame (the keyboard's camera turn keys),
+    /// which the boss target mode reads as a distance change; cleared after the frame.</summary>
+    public void SetMove(System.Numerics.Vector3 m) => move = m;
+
+    /// <summary>
+    /// The boss of a field in the boss target mode (CBossTargetCamera::FUN_140a38550, :466), as CNpc sets it: when a boss
+    /// npc comes into the field (CNpc::vfunc_10, npcactorandvibrate.cpp:528-533) and when a player's damage, dot or splash
+    /// hits a boss (vfunc_33 :1851-1856, vfunc_34 :1917-1922, vfunc_35 :1969-1974: WorldService::FUN_141bd19d0 of the owner,
+    /// its object kind, is 1, any player). Only in mode 0x12.
+    /// </summary>
+    public void SetBoss(int objectId)
+    {
+        if (mode == BossTarget) boss.BossId = objectId;
+    }
+
+    /// <summary>
+    /// CameraMgr::FUN_140aec8a0(false) (@0x140aec8a0, camera.cpp:1109-1139) with the field's map camera data
+    /// (<see cref="Ms2.Formats.World.BossTargetCameraData.Load"/>, null unless useFileSetting is on and the file is
+    /// bosstarget): m_setting takes the manager's camera
+    /// (its fov, depth of field, rotation and position: the follow camera here), no fly-by, SetMode(m_18, 1) and the new
+    /// mode's vfunc_36 with the data. Only the boss target mode takes a data mode here; the follow mode's own distance and
+    /// angles come from the same field values already (FUN_140af9b40 .. FUN_140af9ab0 at :1116-1119).
+    /// STILL-OPEN: the data mode 2 with useFileSetting on (SetMode(2, 1) and the follow mode's vfunc_36, cameramode.cpp:420)
+    /// re-presets the follow camera, which the follow camera here has from the field data already; the dummy target
+    /// (m_nUseDummyTarget, FUN_140aeb730).
+    /// </summary>
+    public void ApplyMapCamera(Ms2.Formats.World.BossTargetCameraData data)
+    {
+        if (data == null) return;
+        if (mode == LocalTarget) EnterLocalLeave();   // FUN_140aed260
+        setting = target.Setting;
+        flyBy = false;
+        SetMode(BossTarget, true);
+        boss?.Preset(data);
+    }
+
+    /// <summary>
+    /// CameraMgr::SetTarget(target, 1) (camera.cpp:882-899) in the boss target mode: its vfunc_24 (@0x140a38400, :305-311)
+    /// starts it again at the new target (the first frame takes the placed camera).
+    /// </summary>
+    public void RetargetBoss()
+    {
+        if (mode == BossTarget) boss.Start(localTarget?.Position, BossPosition());
+    }
+
+    // FUN_140aed260 (camera.cpp:1331-1346): a local mode goes back to the mode it started from
+    void EnterLocalLeave()
+    {
+        flyBy = false;
+        int n = local.PreviousType != 0 ? local.PreviousType : Target;
+        setting = ToSetting(local.PreviousSetting);
+        SetMode(n, true);
     }
 
     /// <summary>
@@ -324,13 +402,13 @@ public sealed class TriggerCamera
     /// the leave (FUN_14183cc80(1): m_bc = 1). Enter, from any mode (an auto local mode too): no fly-by, m_setting = the
     /// current mode's, the local mode (SetMode(0x10, 1) builds a new one over the current), and its Start with the setup.
     /// Leave: FUN_140aed260 (:1331-1346) back to the mode the local one started from (the follow
-    /// one, or a new boss target mode), then SetTarget(player, 1), which places the follow camera at once at the kept distance (m_bc with a kept
+    /// one), then SetTarget(player, 1), which places the follow camera at once at the kept distance (m_bc with a kept
     /// distance) or the farthest. Returns false when the id names no setup.
     /// </summary>
     public bool EnterLocal(int id, int objectId, bool enter)
     {
         if (id == 0 || Ms2.Ui.LocalCameraSetup.FindTrigger(Setups, id) is not { } s) return false;
-        bool wasTarget = ModeType == Target;   // FUN_14183cc80(1) only in the follow mode (camera.cpp:1155-1158)
+        bool wasTarget = mode == Target;
         if (wasTarget) keepDistance = true;
         if (enter)
         {
@@ -340,16 +418,10 @@ public sealed class TriggerCamera
         }
         else
         {
-            if (mode == LocalTarget)
-            {
-                flyBy = false;
-                int n = local.PreviousType != 0 ? local.PreviousType : Target;
-                setting = ToSetting(local.PreviousSetting);
-                SetMode(n, true);
-            }
-            // SetTarget(player, 1): m_spMode->vfunc_24, the follow mode's when it is current (the boss mode's, vfunc_6(0),
-            // places a new boss mode at once, which it already is)
-            if (ModeType == Target) follow?.Retarget(keepDistance && keptDistance != 0 ? keptDistance : null);
+            if (mode == LocalTarget) EnterLocalLeave();
+            // SetTarget(player, 1): m_spMode->vfunc_24, the follow mode's when it is current
+            if (mode == Target) follow?.Retarget(keepDistance && keptDistance != 0 ? keptDistance : null);
+            else RetargetBoss();
             if (wasTarget) keepDistance = false;
         }
         return true;

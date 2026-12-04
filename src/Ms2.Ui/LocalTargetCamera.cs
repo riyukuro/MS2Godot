@@ -169,7 +169,7 @@ public struct LocalCameraPrev
 /// <summary>CameraMgr's mode rules around the local camera mode (camera.cpp), by mode type (GetModeType, camera.h:248).</summary>
 public static class LocalCameraModes
 {
-    public const int Target = 2, LocalTarget = 0x10;
+    public const int Target = 2, LocalTarget = 0x10, BossTarget = 0x12;
 
     /// <summary>FUN_140aed4b0 (@0x140aed4b0, camera.cpp:1390-1407): false for the modes 1 and 3 to 10, true for any other
     /// (0, 2 and 11 up).</summary>
@@ -180,9 +180,10 @@ public static class LocalCameraModes
     public static bool AutoCheckRuns(int mode) => mode != LocalTarget && AutoCheckMode(mode);
 
     /// <summary>The local mode's constructor (localtargetcameramode.cpp:122-128) reads the previous mode's shown and placed
-    /// cameras and loose when it is a CTargetCameraMode: the follow mode (2) or another local mode (0x10, a subclass).
+    /// cameras and loose when it is a CTargetCameraMode (the dynamic_cast at :114): the follow mode (2), another local mode
+    /// (0x10, a subclass) or the boss target mode (0x12, CBossTargetCamera derives CTargetCameraMode, bosstargetcamera.cpp:135).
     /// Any other previous mode takes the constructor's other branch (the manager's camera and the client constants).</summary>
-    public static bool BuildsOverTargetMode(int mode) => mode is Target or LocalTarget;
+    public static bool BuildsOverTargetMode(int mode) => mode is Target or LocalTarget or BossTarget;
 }
 
 /// <summary>
