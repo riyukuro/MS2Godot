@@ -174,4 +174,20 @@ public static class KeyboardKeys
     /// <summary>The Godot Key member name of the physical key a keyboard key id means (Left and Right Ctrl, Shift, Alt and Win share
     /// Godot's one code); null for no key, for a mouse or game pad id and for a key Godot has no code for.</summary>
     public static string PhysicalKeyName(int id) => (uint)id < (uint)Keys.Length ? Keys[id].Physical : null;
+
+    /// <summary>The other side's id of a key with a left and a right id (KEY_LCONTROL 0x1d and KEY_RCONTROL 0x6b, KEY_LSHIFT 0x2a and
+    /// KEY_RSHIFT 0x36, KEY_LMENU 0x38 and KEY_RMENU 0x76, KEY_LWIN 0x82 and KEY_RWIN 0x83: the ids that share one physical key),
+    /// 0 for any other id.</summary>
+    public static int OtherSideOf(int id) => (uint)id < (uint)OtherSide.Length ? OtherSide[id] : 0;
+
+    static readonly int[] OtherSide = PairSides();
+
+    static int[] PairSides()
+    {
+        var other = new int[Keys.Length];
+        for (int a = 1; a < Keys.Length; a++)
+            for (int b = 1; b < Keys.Length; b++)
+                if (a != b && Keys[a].Physical != null && Keys[a].Physical == Keys[b].Physical) other[a] = b;
+        return other;
+    }
 }

@@ -232,6 +232,7 @@ public partial class HudScene : Node, IUiStageHost
         // the dialogs go with the scene without their hide (UiHost.Unload fires no Unloaded): the layers they hold are given
         // back here, or the next login starts with the action keys off and the next modal leaves the own pc frozen
         KeyInput.ReleaseAll();
+        keySides.Clear();
         if (Ms2Godot.Net.LiveSession.Instance is { } livePortals)
         {
             if (livePortals.SystemNoticeSink == (Action<string>)SystemNoticeText) livePortals.SystemNoticeSink = null;
@@ -2203,10 +2204,10 @@ public partial class HudScene : Node, IUiStageHost
         if (e is not InputEventKey { Echo: false } k) return;
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
         foreach (int dik in hudModel.Keys.KeysOfAction(PickupAction))
-            if (GodotKeyOfId(dik) is { } g && g == k.PhysicalKeycode) { live.PickupKeyHeld = k.Pressed; break; }
+            if (EventIsKey(k, dik)) { live.PickupKeyHeld = k.Pressed; break; }
         // the attack key the same way, for the own mount's RunX (Ridee::UpdateRunEffects' IsActionKeyDown(0x49401))
         foreach (int dik in hudModel.Keys.KeysOfAction(AttackAction))
-            if (GodotKeyOfId(dik) is { } g && g == k.PhysicalKeycode) { live.AttackKeyHeld = k.Pressed; return; }
+            if (EventIsKey(k, dik)) { live.AttackKeyHeld = k.Pressed; return; }
     }
 
     const int AttackAction = 0x49401;
@@ -2222,8 +2223,8 @@ public partial class HudScene : Node, IUiStageHost
         ScriptedInput?.Invoke(e);
         // the held-state trackers see every key, also while the debug item browser is open: a release that arrives then
         // must not leave the pickup or the left Ctrl held after the window closes
+        TrackKeySides(e);     // first: the held reads below and in the frame read the sides it keeps
         TrackPickupKey(e);
-        TrackLeftCtrl(e);
         MinimapKey(e);        // UIMinimapDialog::vfunc_13: the held minimapExtendView action (Tab)
         if (DebugInfoKey(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }
 #if MS2_DEVTOOLS
@@ -4293,11 +4294,33 @@ public partial class HudScene : Node, IUiStageHost
     /// InputBlock.Active). No caller at present.
     /// </summary>
     bool ActionKeyDown(int action) =>
-        hudModel.Keys.KeysOfAction(action).Any(k => GodotKeyOfId(k) is { } g && Input.IsPhysicalKeyPressed(g));
+        hudModel.Keys.KeysOfAction(action).Any(KeyIdDown);
 
     /// <summary>The keyboard's IsKeyDown(key, false, 0) for the guide: the client key's physical key is held, with no text
     /// field gate (the guide's Next and Input conditions test the focus themselves).</summary>
-    static bool GuideKeyDown(int id) => id != 0 && GodotKeyOfId(id) is { } g && Input.IsPhysicalKeyPressed(g);
+    static bool GuideKeyDown(int id) => id != 0 && KeyIdDown(id);
+
+    /// <summary>The sides of the Ctrl, Shift, Alt and Windows keys from the key events (<see cref="TrackKeySides"/>); one for
+    /// the process, cleared when the window loses the focus and when the scene leaves the tree.</summary>
+    static readonly Ms2.Ui.KeySides keySides = new();
+
+    /// <summary>A key event that names its side (InputEventKey.Location) sets that side's held flag (<see cref="IdOfKey"/>).</summary>
+    static void TrackKeySides(InputEvent e)
+    {
+        if (e is InputEventKey { Echo: false } k && k.Location != KeyLocation.Unspecified) keySides.Set(IdOfKey(k), k.Pressed);
+    }
+
+    /// <summary>
+    /// NiInputKeyboard::KeyIsDown of a client key id: its physical key is held, and for a key with a left and a right id
+    /// (Ctrl, Shift, Alt, Windows) the id's own side is (<see cref="Ms2.Ui.KeySides"/>): a binding on the left Ctrl is not held
+    /// while only the right Ctrl is down. False for an id that is no keyboard key.
+    /// </summary>
+    static bool KeyIdDown(int id) => GodotKeyOfId(id) is { } g && keySides.IsDown(id, Input.IsPhysicalKeyPressed(g));
+
+    /// <summary>A key event is the press or release of client key <paramref name="id"/>: its physical key, and its side when
+    /// the event names one.</summary>
+    static bool EventIsKey(InputEventKey k, int id) =>
+        GodotKeyOfId(id) == k.PhysicalKeycode && (k.Location == KeyLocation.Unspecified || IdOfKey(k) == id);
 
     /// <summary>
     /// The Godot physical key of a client keyboard key id; null for an id that is no keyboard key (0, a mouse button, a game pad

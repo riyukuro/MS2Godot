@@ -18,7 +18,6 @@ public partial class HudScene
     MovieDialog partyDpsMovie;
     BattleRecordManager shotRecords;                    // --uigen-open partydps: the offline records
     Action unwatchPartyDps;
-    bool leftCtrlDown;                                  // DIK 0x1d: the left Ctrl key only (TrackLeftCtrl)
     /// <summary>The key that toggled the meter also goes to the casts (see <see cref="PartyDpsKeys"/>).</summary>
     bool partyDpsCastThrough;
 
@@ -96,11 +95,9 @@ public partial class HudScene
         if (PartyDpsOpen) partyDps.Update(Time.GetTicksMsec());
     }
 
-    /// <summary>The left Ctrl key's state from its own press and release events (the modifier flag takes either Ctrl).</summary>
-    void TrackLeftCtrl(InputEvent e)
-    {
-        if (e is InputEventKey { Keycode: Key.Ctrl, Location: KeyLocation.Left } k) leftCtrlDown = k.Pressed;
-    }
+    /// <summary>The left Ctrl key's state from its own press and release events (<see cref="keySides"/>; the modifier flag takes
+    /// either Ctrl).</summary>
+    static bool LeftCtrlDown => keySides.Pressed(0x1d);
 
     /// <summary>
     /// Left Ctrl+Q (the physical keys; IsKeyDown(0x1d) and WasKeyPressed(0x10), uiscenegame.cpp:1313) toggles the meter in a
@@ -111,7 +108,7 @@ public partial class HudScene
     /// </summary>
     bool PartyDpsKeys(InputEventKey k)
     {
-        if (k.PhysicalKeycode == Key.Q && k.Pressed && !k.Echo && leftCtrlDown && k.CtrlPressed && !Ms2.Ui.InputBlock.Active && partyBook?.IsInParty == true)
+        if (k.PhysicalKeycode == Key.Q && k.Pressed && !k.Echo && LeftCtrlDown && k.CtrlPressed && !Ms2.Ui.InputBlock.Active && partyBook?.IsInParty == true)
         {
             TogglePartyDps();
             partyDpsCastThrough = true;

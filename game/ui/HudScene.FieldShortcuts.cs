@@ -41,9 +41,11 @@ public partial class HudScene
         minimapSide.TabKeyPoll(k.Pressed && !FieldMoveCover.Up, !k.Pressed, typing, true);
     }
 
-    /// <summary>The window lost the focus (g_bAppActive 0): the held large map is let go (vfunc_13's first branch).</summary>
+    /// <summary>The window lost the focus (g_bAppActive 0): the held large map is let go (vfunc_13's first branch), and no side of
+    /// a Ctrl, Shift, Alt or Windows key stays held (its release goes to the other window).</summary>
     public override void _Notification(int what)
     {
+        if (what == NotificationApplicationFocusOut || what == NotificationWMWindowFocusOut) keySides.Clear();
         if (what == NotificationApplicationFocusOut) minimapSide?.TabKeyPoll(false, false, false, false);
     }
 

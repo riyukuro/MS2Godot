@@ -21,6 +21,8 @@ namespace Ms2Godot.Tests;
 /// <item>The reverse map the hot key field reads (HudScene.IdOfGodotKey) gives, for each of those keys, an id that maps back to it.</item>
 /// <item>A key event's id (HudScene.IdOfKey, the hot key field and the cast walk): the left and right Ctrl, Shift, Alt and
 /// Windows keys (InputEventKey.Location) give their own ids, a key event with no side gives the left one.</item>
+/// <item>The held reads (HudScene.KeyIdDown): with one side of a pair held through the engine's input, the other side's id is
+/// not held; after the release neither is.</item>
 /// <item>The default bindings: every keyboard id the default table binds to an action maps to a key.</item>
 /// </list>
 /// Needs MS2_DATA (or local.cfg). Quits with 0 when all hold, else 1.
@@ -56,6 +58,14 @@ public partial class KeyMapCheck : Node
     static T Call<T>(string name, params object[] args) =>
         (T)typeof(HudScene).GetMethod(name, Static)!.Invoke(null, args);
 
+    /// <summary>A key event through the engine's input (its held state) and the HUD's side tracker, as HudScene._Input feeds it.</summary>
+    static void Send(MethodInfo track, InputEventKey e)
+    {
+        Input.ParseInputEvent(e);
+        Input.FlushBufferedEvents();
+        track?.Invoke(null, new object[] { e });
+    }
+
     public override void _Ready()
     {
         var fails = new List<string>();
@@ -80,6 +90,20 @@ public partial class KeyMapCheck : Node
             if (l != left || r != right || none != left)
                 fails.Add($"{key}: left reads as 0x{l:x}, right as 0x{r:x}, no side as 0x{none:x} (want 0x{left:x}, 0x{right:x}, 0x{left:x})");
         }
+        // the held reads (HudScene.KeyIdDown; GuideKeyDown reads through it): one side held through the engine's input, the
+        // other side's id is not held, and after the release neither is
+        var track = typeof(HudScene).GetMethod("TrackKeySides", Static);
+        foreach (var (key, left, right) in new[] { (Key.Ctrl, 0x1d, 0x6b), (Key.Shift, 0x2a, 0x36), (Key.Alt, 0x38, 0x76), (Key.Meta, 0x82, 0x83) })
+            foreach (var side in new[] { KeyLocation.Left, KeyLocation.Right })
+            {
+                int own = side == KeyLocation.Left ? left : right, other = side == KeyLocation.Left ? right : left;
+                Send(track, new InputEventKey { PhysicalKeycode = key, Location = side, Pressed = true });
+                bool ownHeld = Call<bool>("GuideKeyDown", own), otherHeld = Call<bool>("GuideKeyDown", other);
+                Send(track, new InputEventKey { PhysicalKeycode = key, Location = side, Pressed = false });
+                bool after = Call<bool>("GuideKeyDown", own) || Call<bool>("GuideKeyDown", other);
+                if (!ownHeld || otherHeld || after)
+                    fails.Add($"{side} {key} held: 0x{own:x} reads {ownHeld}, 0x{other:x} reads {otherHeld}, after the release {after} (want True, False, False)");
+            }
         foreach (var b in table.SnapshotBindings())
         {
             if (b.Key <= 0 || b.Key >= KeyboardIds || b.Code == 0) continue;

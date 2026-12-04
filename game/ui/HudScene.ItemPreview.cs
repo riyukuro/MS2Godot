@@ -28,7 +28,7 @@ public partial class HudScene
     /// </summary>
     void TickItemPreviewHud() =>
         itemPreviewHudOn = hudModel?.Keys is { } keys && keys.IsActionKeyDown(ItemPreviewAction,
-            dik => GodotKeyOfId(dik) is { } key && Input.IsPhysicalKeyPressed(key));
+            static dik => KeyIdDown(dik));
 
     /// <summary>ItemPreviewMgr::IsHudOn's state, for the scripted checks.</summary>
     public bool ItemPreviewHudOnScripted => itemPreviewHudOn;

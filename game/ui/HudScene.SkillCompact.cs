@@ -87,10 +87,9 @@ public partial class HudScene
     static int IdOfKey(InputEventKey k)
     {
         int id = IdOfGodotKey(k.PhysicalKeycode);
-        if (id == 0 || k.Location != KeyLocation.Right) return id;
-        for (int right = Ms2.Ui.KeyboardKeys.Count - 1; right > id; right--)
-            if (GodotKeyOfId(right) == k.PhysicalKeycode) return right;
-        return id;
+        if (k.Location != KeyLocation.Right) return id;
+        int other = Ms2.Ui.KeyboardKeys.OtherSideOf(id);
+        return other > id ? other : id;
     }
 
     /// <summary>The window's keys: while its hot key field reads a key (vfunc_13 @0x140f9e700), every press goes to it.</summary>

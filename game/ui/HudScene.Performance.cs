@@ -76,7 +76,7 @@ public partial class HudScene
     /// </summary>
     void PerformanceKeys(InputEventKey k)
     {
-        if (k.PhysicalKeycode == Key.P && k.Pressed && !k.Echo && leftCtrlDown && k.CtrlPressed && !Ms2.Ui.InputBlock.Active)
+        if (k.PhysicalKeycode == Key.P && k.Pressed && !k.Echo && LeftCtrlDown && k.CtrlPressed && !Ms2.Ui.InputBlock.Active)
             TogglePerformance();
     }
 

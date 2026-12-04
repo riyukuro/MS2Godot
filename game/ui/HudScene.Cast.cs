@@ -1610,7 +1610,7 @@ public partial class HudScene
 
     /// <summary>IsKeyDown(m_nA4) (stateskill.cpp:701, :949): the cast's key is down (<see cref="OwnKeyDown"/>); false
     /// for 0 (a clicked slot).</summary>
-    bool CastKeyDown(int dik) => dik != 0 && GodotKeyOfId(dik) is { } g && OwnKeyDown(g);
+    bool CastKeyDown(int dik) => dik != 0 && OwnKeyDown(dik);
 
     /// <summary>vfunc_8 :651-660: a keyboard key CKeyTable::FUN_14142c6c0 lists for the skill (<see cref="KeyTable.IsKeyOfSkill"/>)
     /// is down (IsKeyDown, <see cref="OwnKeyDown"/>).</summary>
@@ -1619,7 +1619,7 @@ public partial class HudScene
         if (Ms2.Ui.InputBlock.OwnKeysBlocked || hudModel?.Keys is not { } keys) return false;
         var slots = hudModel.ServerKeys;
         for (int dik = 1; dik < Ms2.Ui.KeyboardKeys.Count; dik++)
-            if (keys.IsKeyOfSkill(dik, originId, slots) && GodotKeyOfId(dik) is { } g && OwnKeyDown(g)) return true;
+            if (keys.IsKeyOfSkill(dik, originId, slots) && OwnKeyDown(dik)) return true;
         return false;
     }
 
@@ -1628,7 +1628,7 @@ public partial class HudScene
     /// held, but nothing is while FUN_141683ef0 (@0x141683ef0) finds CInputKeyHandler::FUN_14116d7a0(0xf) set, a focused
     /// text field (a movie's or an engine control's) or the loading screen (<see cref="Ms2.Ui.InputBlock"/>).
     /// </summary>
-    static bool OwnKeyDown(Key g) => !Ms2.Ui.InputBlock.OwnKeysBlocked && Input.IsPhysicalKeyPressed(g);
+    static bool OwnKeyDown(int id) => !Ms2.Ui.InputBlock.OwnKeysBlocked && KeyIdDown(id);
 
     /// <summary>The hold check's world: the quick slots' one, taken once per state, with the player's level, hp, sp, ep and
     /// meso (the cost check, FUN_14176a380) and the buffs' skill mask read again each call.</summary>
