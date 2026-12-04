@@ -15,7 +15,8 @@ namespace Ms2Godot.Net;
 /// 0x11 (the HUD's arena field box), 'r', 'u', the rank duel result and banners, and the team tables 0x6b-0x71; TeamPvp (0x9A) to
 /// <see cref="TeamPvpReceived"/>.</para>
 /// <para>STILL-OPEN: the team tables (Unk_PvpEntryBlock, 0x6b-0x71) 'f' also clears; the team and guild battle dialogs the modes
-/// above open. The KMS fork sends none of these modes (the pvpmode live step drives them through this receive path).</para>
+/// above open. The KMS fork sends the rank duel own record and history (modes 0x16 and 0x17) at login, which the
+/// game menu's arena entry then shows in the lobby; the other modes come only from the pvpmode live step, which drives them through this receive path.</para>
 /// </summary>
 public partial class LiveSession
 {

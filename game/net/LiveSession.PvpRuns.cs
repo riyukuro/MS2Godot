@@ -198,14 +198,28 @@ public partial class LiveSession
             }
             return true;
         }
-        // pvpmode:<arena|reg|match|cancel|wait|fieldres|guild|rankrow|lastrank|damage|boxes|duel|team|lobby|result|round|observer|observerclose>:
-        // the raw arena, ranking, rank duel and TeamPvp packets through the own receive path (the server sends none of them); arena
-        // opens the arena dialog 0x4ed1 (no client opener is known), boxes closes the shown boxes with no; lobby opens the rank duel
-        // dialog 0x4f04 (its opener is the system menu); observer and observerclose are the Trigger Dialog kind 5 that opens the
+        // pvpmode:<arena|reg|match|cancel|wait|fieldres|guild|rankrow|lastrank|damage|boxes|duel|team|lobby|menuarena|result|round|observer|observerclose>:
+        // the raw arena, ranking, rank duel and TeamPvp packets through the own receive path (the Maple2 server sends only the rank duel
+        // own record and history, at login); arena opens the arena dialog 0x4ed1 (no client opener is known), boxes closes the shown
+        // boxes with no; lobby opens the rank duel dialog 0x4f04 directly, menuarena does it through the game menu's Arena entry
+        // (individualbattle, its click path); observer and observerclose are the Trigger Dialog kind 5 that opens the
         // observer dialog 0x4e96 with the own pc against another id, and the one with id 0 that closes it
         if (step.StartsWith("pvpmode:"))
         {
             string arg = step[8..];
+            if (arg == "menuarena")
+            {
+                // the game menu's Adventure > Arena entry (individualbattle, 19): its click goes the movie's way
+                bool listed = hud.GameMenuListed(19);
+                bool clicked = hud.GameMenuClickScripted("individualbattle_event");
+                await until(() => hud.RankDuelDialog?.Host?.Entity != null, 300);
+                await frames(30);
+                var md = hud.RankDuelDialog;
+                GD.Print($"live: pvp {step}: entry listed {listed}, clicked {clicked}, rank duel dialog {(md?.Host?.Entity != null ? "loaded" : md != null ? "open" : "none")}, rating {PvpManager.RankDuel.Rating}, box {Ms2.Ui.Hud.MessageBoxQueue.Current()?.Extra ?? "none"}");
+                shot("pvpmode_menuarena.png");
+                check("the game menu's arena entry opens the rank duel dialog 0x4f04", md?.Host?.Entity != null);
+                return true;
+            }
             if (arg is "lobby" or "observer" or "observerclose")
             {
                 if (arg == "lobby")
