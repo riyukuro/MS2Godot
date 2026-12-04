@@ -42,10 +42,11 @@ public class PoolThreadEngineCallTests
         new("ui/UiAssets.cs", "prefetched.TryAdd(name, bytes)", null,
             "PrefetchImages, the npc balloon portraits read ahead: the archive lookup and read (PackSet, no engine) into a " +
             "concurrent map; the texture cache is checked on the main thread first, and the decode and texture stay there"),
-        new("ui/UiAssets.cs", "RunReads(reads)", null,
-            "ReadAtlases, a dialog's atlases read ahead while it builds: AtlasCache.ReadPixels (the CacheStore read and the ImageBlob " +
-            "LZ4 decode into ImageCache.Buffers, no engine; the store and its config are made on the main thread by ReadsCache first) " +
-            "under readGate; the entries are found on the main thread, and the images and textures are made there (UiAssets.Atlas)"),
+        new("ui/UiAssets.cs", "Task.Run(RunReads)", null,
+            "RunReads, one of the AtlasReaders shared readers of the dialogs' read-ahead queue (ReadAtlases): AtlasCache.ReadPixels " +
+            "(the CacheStore read and the ImageBlob LZ4 decode into ImageCache.Buffers, no engine; the store and its config are made " +
+            "on the main thread by ReadsCache first), the queue and states under readGate; the entries are found on the main thread, " +
+            "and the images and textures are made there (UiAssets.Atlas)"),
         new("ui/HudScene.CutSceneSwf.cs", "cutSceneSwfSoundReady.Enqueue(() => FinishCutSceneSwfSound(", null,
             "the swf cut scene's stream sound: SwfMovie parse and the PCM decode (no engine); the player is built on the main thread"),
         new("net/LiveSession.cs", "live: send {pk.GetType().Name} failed", null,
