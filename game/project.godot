@@ -17,6 +17,7 @@ FrameRateClock="*res://scripts/FrameRateClock.cs"
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
+window/size/enable_toggle_fullscreen_shortcut=false
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
