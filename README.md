@@ -85,8 +85,9 @@ godot-mono --path .
 `godot-mono` is the name of the Godot .NET binary on some distributions; use whatever your install calls it, or open
 `game/project.godot` in the editor and press Play.
 
-The game runs with Godot's default render thread model. `--render-thread separate` is not supported yet (two engine
-bugs in Godot 4.7.2); see [docs/render-thread.md](docs/render-thread.md).
+Stock Godot 4.7.2 runs the game with its default render thread model. Our patched 4.7.2 build (Releases, tag
+`engine-4.7.2-msN`) fixes the engine bugs in the separate render thread and runs the game on it: main-thread time per
+frame drops from about 21-23 ms to 1-2.5 ms in our measurements. See [docs/render-thread.md](docs/render-thread.md).
 
 On the first run the game shows a setup screen. Choose the client's `Data` folder, then give it `nif.xml` (download it,
 or choose a local file). Paths are kept in `user://settings.cfg`. More on this, on the window and on the options file:
