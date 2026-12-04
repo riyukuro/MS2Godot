@@ -31,11 +31,13 @@ public struct CameraSetting
     /// (<see cref="Ms2.Net.CameraMath.FromEuler"/>) and the position, each taken from MS2 axes (x, y, z) to (x, z, -y).</summary>
     public readonly Transform3D Transform()
     {
-        var m = Ms2.Net.CameraMath.FromEuler(Rotation.X, Rotation.Y, Rotation.Z);
-        Vector3 Col(int c) => new((float)m[0, c], (float)m[2, c], (float)-m[1, c]);
-        var dir = Col(0);
+        // the 3x3 on the stack: a shown camera is placed every frame
+        System.Span<double> m = stackalloc double[9];
+        Ms2.Net.CameraMath.FromEuler(Rotation.X, Rotation.Y, Rotation.Z, m);
+        Vector3 Col(System.Span<double> k, int c) => new((float)k[c], (float)k[6 + c], (float)-k[3 + c]);
+        var dir = Col(m, 0);
         // Godot's camera looks along -z with +y up and +x right
-        return new Transform3D(new Basis(Col(2), Col(1), -dir), new Vector3(Position.X, Position.Z, -Position.Y));
+        return new Transform3D(new Basis(Col(m, 2), Col(m, 1), -dir), new Vector3(Position.X, Position.Z, -Position.Y));
     }
 }
 
