@@ -4,6 +4,10 @@
 //   MS2_CENSUS_NPCS=id:count,...  npcs in a grid in front of the PC (away from the camera), cycling their Attack/Skill sequences
 //   MS2_CENSUS_WALK=1             the PC walks a fixed square
 //   MS2_CENSUS_FX=n               n skill effects near the PC on a loop
+//   MS2_CENSUS_REMOTES=n          n other players (the PC's offline look) through a RemoteLayer, each walking a circle round
+//                                 the PC (a walk record every 6 frames) with a normal attack cast every 120 (the perf gate's
+//                                 remotes traffic), on the ground below each point (a downward ray per walk step, cast at
+//                                 spawn; a fixed height walks them through the terrain, which a server never sends)
 //   MS2_CENSUS_POS=x,y,z          the PC's place (field coordinates)
 //   MS2_CENSUS_STEP / _NEAR       the npc grid's spacing and distance
 //   MS2_CENSUS_WARM / _FRAMES     frames before measuring (900) and measured frames (1200)
@@ -52,6 +56,13 @@ public sealed partial class GpuCensus : Node
     readonly Dictionary<int, (Vector3S pos, short rot)> placed = new();
     EffectInstance[] pending; int npending;
     int frame, warm, frames, walkFrame;
+    GlueProbe glue;
+    RemoteLayer remotes;
+    System.Numerics.Vector3 remoteHome;
+    float[] remoteGround;
+    int remoteSteps;
+    int remoteSkill, remoteCast, remoteFrame, remoteCount;
+    const int RemoteBase = 0x10000;
     const int SpawnAt = 120, Win = 120;
     bool walk;
     double ms, maxMs, procMs, physMs, spanMs, pspanMs; int pticks;
@@ -148,6 +159,8 @@ public sealed partial class GpuCensus : Node
         }
         if (hits > 0 && npcs != null) damage = Under<Ms2Godot.Ui.DamageText>(GetTree().Root).FirstOrDefault();
         if (hits > 0) GD.Print($"census {name}: {hits} critical hits a frame on {(damage == null ? "no damage text" : ids.Count + " npcs")}");
+        int nrem = EnvI("MS2_CENSUS_REMOTES", 0);
+        if (nrem > 0) SpawnRemotes(nrem, builder, at);
         int nfx = EnvI("MS2_CENSUS_FX", 0);
         if (nfx > 0)
         {
@@ -162,6 +175,99 @@ public sealed partial class GpuCensus : Node
                 var f = new EffectInstance(sc, fxb, (float)sc.Duration, k + 1) { Position = at + fwd * (150 + k % 3 * 120) + right * ((k % 4 - 1.5f) * 150), Delay = k * 0.1f, Release = release };
                 f.FileSpace = Transform3D.Identity;
                 field.AddChild(f);
+            }
+        }
+    }
+
+    void SpawnRemotes(int count, ModelBuilder builder, Vector3 at)
+    {
+        var p = player;
+        remotes = new RemoteLayer(field, builder, -1) { Viewer = () => p?.GlobalPosition ?? at };
+        remoteSkill = Ms2.Ui.Skills.SkillCast.NormalAttackSkillId(null, Ms2.Ui.Skills.WeaponActionTable.Load(field.Packs), 0);
+        remoteHome = new System.Numerics.Vector3(at.X, -at.Z, at.Y);
+        remoteCount = count;
+        Ground(count, at);
+        var worn = Look.PlayerLook.OfflineWorn ?? Array.Empty<EquipItem>();
+        for (int i = 0; i < count; i++)
+        {
+            var u = new FieldAddUser
+            {
+                ObjectId = RemoteBase + i,
+                User = new UserBlock
+                {
+                    CharacterId = 0x70000000L + i, Name = "Remote" + i, Gender = (byte)Look.PlayerLook.OfflineGender, Level = 50,
+                    JobCode = Look.PlayerLook.OfflineJob, Job = Look.PlayerLook.OfflineJob, GuildName = "", Motto = "", Picture = "",
+                },
+                Position = RemoteAt(i, count, 0), InBattle = i % 4 == 0, Picture = "",
+            };
+            for (int k = 0; k < 3; k++) u.Stats[k] = (k == 2 && i % 4 == 0 ? 700 : 1000, 100, 100, 100, 100);
+            u.Equips.AddRange(worn);
+            remotes.Tracker.Events.Enqueue(new UserAddedEvent(0, u, false));
+        }
+        GD.Print($"census {name}: remotes {count} skill {remoteSkill}");
+    }
+
+    /// <summary>Player <paramref name="i"/>'s point on its circle round the PC (radius 250..650) at walk step
+    /// <paramref name="step"/>, at the ground's height there when <see cref="Ground"/> found one.</summary>
+    System.Numerics.Vector3 RemoteAt(int i, int count, int step)
+    {
+        var p = Flat(i, count, step);
+        float z = remoteGround != null && step < remoteSteps ? remoteGround[i * remoteSteps + step] : float.NaN;
+        return float.IsNaN(z) ? p : new System.Numerics.Vector3(p.X, p.Y, z);
+    }
+
+    System.Numerics.Vector3 Flat(int i, int count, int step)
+    {
+        float r = 250 + i % 5 * 100, a = i * MathF.Tau / count + step * 60f / r;
+        return remoteHome + new System.Numerics.Vector3(r * MathF.Cos(a), r * MathF.Sin(a), 0);
+    }
+
+    /// <summary>The ground's height below every remote's walk step of the run (a ray down from 2 m above the PC's height to
+    /// 20 m below it; NaN where it hits nothing), cast once at spawn so the measured windows pay none of it.</summary>
+    void Ground(int count, Vector3 at)
+    {
+        remoteSteps = (warm + frames) / 6 + 8;
+        remoteGround = new float[count * remoteSteps];
+        var space = field.GetWorld3D().DirectSpaceState;
+        var ray = RayQuery.CastRay();
+        int found = 0;
+        for (int i = 0; i < count; i++)
+            for (int s = 0; s < remoteSteps; s++)
+            {
+                var p = Flat(i, count, s);
+                var hit = ray.Nearest(space, new Vector3(p.X, at.Y + 200, -p.Y), new Vector3(p.X, at.Y - 2000, -p.Y), default, uint.MaxValue);
+                remoteGround[i * remoteSteps + s] = hit is { } h ? h.Position.Y : float.NaN;
+                if (hit != null) found++;
+            }
+        GD.Print($"census {name}: remote ground {found} of {remoteGround.Length} steps");
+    }
+
+    void TickRemotes()
+    {
+        int f = remoteFrame++, count = remoteCount;
+        var events = remotes.Tracker.Events;
+        for (int i = 0; i < count; i++)
+        {
+            int id = RemoteBase + i, fi = f + i * 7;
+            if (fi % 6 == 0)
+            {
+                var p = RemoteAt(i, count, f / 6 + 1);
+                var step = p - RemoteAt(i, count, f / 6);
+                var d = System.Numerics.Vector2.Normalize(new(step.X, step.Y));
+                float yaw = MathF.Atan2(d.Y, d.X) * 180 / MathF.PI;
+                int ax = MathF.Abs(d.X) < 0.5f ? 1 : d.X > 0 ? 2 : 0, ay = MathF.Abs(d.Y) < 0.5f ? 2 : d.Y > 0 ? 3 : 1;
+                var rec = new StateSync
+                {
+                    State = 2, SubState = 0x18, Position = new Vector3S((short)p.X, (short)p.Y, (short)p.Z), Rotation = (short)(yaw * 10), Rotation2 = (short)(yaw * 10),
+                    Speed = new Vector3S(57, 90, 0), Unknown1 = 2, SyncNumber = 0x7fffffff, Animation = (byte)(ax + 4 * ay),
+                };
+                events.Enqueue(new UserMovedEvent(0, id, false, p, yaw, rec));
+            }
+            if (fi % 120 == 60 && remoteSkill != 0)
+            {
+                var p = RemoteAt(i, count, f / 6);
+                events.Enqueue(new SkillUsedEvent(0, new SkillUse(++remoteCast, 0, id, remoteSkill, 1, 0,
+                    new Vector3S((short)p.X, (short)p.Y, (short)p.Z), new System.Numerics.Vector3(1, 0, 0), default, 1f, false, false, 0, null)));
             }
         }
     }
@@ -204,6 +310,7 @@ public sealed partial class GpuCensus : Node
                 hitCount += hits;
             }
         }
+        if (remotes != null) TickRemotes();
         if (walk && player != null)
         {
             int f = walkFrame++;
@@ -215,6 +322,8 @@ public sealed partial class GpuCensus : Node
             probe = new RenderProbe(GetViewport(), true);
             wall = start = System.Diagnostics.Stopwatch.GetTimestamp();
             t0 = ThreadTimes.Read();
+            glue = new GlueProbe();
+            GD.Print($"census-measure {name} start");
         }
         if (n <= 0) return;
         long ts = System.Diagnostics.Stopwatch.GetTimestamp(); probe.Sample(); sampleUs += System.Diagnostics.Stopwatch.GetElapsedTime(ts).TotalMicroseconds; sampled++;
@@ -224,6 +333,7 @@ public sealed partial class GpuCensus : Node
         rows.Add(new[] { ms / Win, maxMs, probe.GpuAvg, probe.GpuMax, probe.CpuAvg, probe.DrawsAvg, probe.DrawsMax, probe.PrimsAvg, probe.PrimsMax, probe.ObjsMax, RenderProbe.VideoMem / 1048576.0, procMs / Win, physMs / Win, probe.ObjsAvg, spanMs / Win, pspanMs / Win });
         double wallMs = System.Diagnostics.Stopwatch.GetElapsedTime(wall).TotalMilliseconds / Win; wall = System.Diagnostics.Stopwatch.GetTimestamp();
         GD.Print($"census {name} w{n / Win} wall ms {wallMs:F2} frame ms {ms / Win:F2} max {maxMs:F1} process ms {procMs / Win:F2} physics ms {physMs / Win:F2} (per-second max) span ms {spanMs / Win:F2} physics span ms {pspanMs / Win:F2} ticks {pticks} | {probe.Line()}");
+        GD.Print($"census-glue {name} w{n / Win} {glue.Line(Win)}");
         ms = 0; maxMs = 0; procMs = 0; physMs = 0; spanMs = 0; pspanMs = 0; pticks = 0;
         if (n < frames) return;
         var t1 = ThreadTimes.Read();
@@ -239,6 +349,8 @@ public sealed partial class GpuCensus : Node
                  $"proc_span {Avg(14)} phys_span_per_frame {Avg(15)} process_maxps {Avg(11)} physics_maxps {Avg(12)} {sched} " +
                  $"drawn {Avg(13, "F0")} draws {Avg(5, "F0")} draws_max {Max(6, "F0")} prims {Avg(7, "F0")} prims_max {Max(8, "F0")} drawn_max {Max(9, "F0")} vmem {Max(10, "F1")} sample_us {sampleUs / Math.Max(1, sampled):F1}" +
                  (hits > 0 ? $" hits {hitCount} hit_us {hitTicks * 1e6 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, hitCount):F2} hit_bytes {(double)hitBytes / Math.Max(1, hitCount):F1} damage_numbers {damage?.Count ?? -1}" : ""));
+        GD.Print($"census-glue-calls {name} {GlueProbe.Hist(n, 60)}");
+        if (System.Environment.GetEnvironmentVariable("MS2_CENSUS_SITES") == "1") GD.Print($"census-glue-sites {name} {GlueProbe.Sites(n, 40)}");
         var size = DisplayServer.WindowGetSize();
         GD.Print($"census-device {name} display {DisplayServer.GetName()} window {size.X}x{size.Y} vsync {DisplayServer.WindowGetVsyncMode()} | {RenderProbe.Device()}");
         VisCensus();

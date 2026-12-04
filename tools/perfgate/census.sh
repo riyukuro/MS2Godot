@@ -74,6 +74,8 @@ PY
   newuids | comm -13 "$exp/uids.before" - | (cd "$root" && xargs -r -d '\n' rm -f --)
   if [ -n "${GODOT_TEMPLATE:-}" ]; then cp "$exp/export_presets.cfg.saved" "$preset"; trap - EXIT; fi
   [ $rc = 0 ] && [ -x "$exp/MS2Godot.x86_64" ] || { echo "census: export failed (rc $rc, $exp/export.out; no export templates? set GODOT_TEMPLATE)" >&2; exit 2; }
+  # a C# build error still exits 0 and leaves the previous export's assemblies in place: the census would measure old code
+  ! grep -qa "Failed to build project" "$exp/export.log" || { echo "census: the C# build failed, the export holds the previous assemblies ($exp/export.log)" >&2; exit 2; }
 fi
 exe=$exp/MS2Godot.x86_64
 [ -x "$exe" ] || { echo "census: no $exe" >&2; exit 2; }
@@ -96,11 +98,12 @@ trap 'echo "census: interrupted" >&2; exit 130' INT
 t0=$SECONDS failed=0
 read -r -a census_args <<< "${CENSUS_ARGS:-}"
 for c in $cases; do
-  field= npcs= walk= fx= pos= step=220 near=300
+  field= npcs= walk= fx= pos= rem= step=220 near=300
   case $c in
     tria_walk)  field=02000001_tw_tria walk=1 ;;
     tria_spot)  field=02000001_tw_tria pos=-100,-1025,3001 ;;
     tria_spot2) field=02000001_tw_tria pos=-1025,-100,3001 ;;
+    tria_crowd) field=02000001_tw_tria rem=20 ;;
     mobs42)     field=02000290_bf npcs=24000401:12,24000402:10,24000403:10,24000404:10 fx=4 step=200 ;;
     boss3)      field=02200001_dg npcs=23000101:1,23000400:1,21420102:1 step=520 near=500 ;;
     bb10)       field=02200001_dg npcs=23000101:10 step=520 near=500 ;;
@@ -112,7 +115,7 @@ for c in $cases; do
     *) echo "census: unknown case $c" >&2; failed=$((failed + 1)); continue ;;
   esac
   L=$out/$c
-  MS2_CENSUS=$c MS2_CENSUS_NPCS=$npcs MS2_CENSUS_WALK=$walk MS2_CENSUS_FX=$fx MS2_CENSUS_POS=$pos MS2_CENSUS_STEP=$step \
+  MS2_CENSUS=$c MS2_CENSUS_NPCS=$npcs MS2_CENSUS_WALK=$walk MS2_CENSUS_FX=$fx MS2_CENSUS_REMOTES=$rem MS2_CENSUS_POS=$pos MS2_CENSUS_STEP=$step \
     MS2_CENSUS_NEAR=$near MS2_CENSUS_SHOT=$L.png \
     timeout --foreground 600 "$exe" --log-file "$L.log" "${driver[@]}" --rendering-driver vulkan --audio-driver Dummy \
       --resolution 1280x720 --disable-vsync "${census_args[@]}" -- --field $field --options-file "$opts" > "$L.out" 2>&1

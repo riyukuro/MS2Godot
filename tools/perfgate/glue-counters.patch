@@ -1,0 +1,293 @@
+Diagnostic GodotSharp for the census's glue line (tools/perfgate/README.md, "Census on a desktop"); never shipped.
+
+Counts, per process, the wrappers GodotSharp's DisposablesTracker registers (GodotObjects and the others by type),
+their explicit disposes and finalizer runs, and the engine's calls into C# (CSharpInstanceBridge Call/Set/Get by
+type, method and argument count, hit or miss); with sites on, the stack that registered each main-thread wrapper.
+game/tests/GlueProbe.cs reads them by reflection; with the stock SDK its line has the byte and GC columns only.
+
+Use: apply to the pinned engine tree (git apply -p1, from the tree's root), build GodotSharp
+(modules/mono/glue/GodotSharp, dotnet build -c Release), and copy GodotSharp/bin/Release/GodotSharp.dll over the
+export's data_MS2Godot_linuxbsd_x86_64/GodotSharp.dll. Leave the engine tree as it was afterwards.
+
+diff --git a/modules/mono/glue/GodotSharp/GodotSharp/Core/Array.cs b/modules/mono/glue/GodotSharp/GodotSharp/Core/Array.cs
+index fc91393..d591964 100644
+--- a/modules/mono/glue/GodotSharp/GodotSharp/Core/Array.cs
++++ b/modules/mono/glue/GodotSharp/GodotSharp/Core/Array.cs
+@@ -186,6 +186,7 @@ namespace Godot.Collections
+ 
+         ~Array()
+         {
++            System.Threading.Interlocked.Increment(ref GlueCounters.OtherFinal);
+             Dispose(false);
+         }
+ 
+diff --git a/modules/mono/glue/GodotSharp/GodotSharp/Core/Bridge/CSharpInstanceBridge.cs b/modules/mono/glue/GodotSharp/GodotSharp/Core/Bridge/CSharpInstanceBridge.cs
+index d17b732..0c888a1 100644
+--- a/modules/mono/glue/GodotSharp/GodotSharp/Core/Bridge/CSharpInstanceBridge.cs
++++ b/modules/mono/glue/GodotSharp/GodotSharp/Core/Bridge/CSharpInstanceBridge.cs
+@@ -12,6 +12,7 @@ namespace Godot.Bridge
+         {
+             try
+             {
++                System.Threading.Interlocked.Increment(ref GlueCounters.InstCall);
+                 var godotObject = (GodotObject)GCHandle.FromIntPtr(godotObjectGCHandle).Target;
+ 
+                 if (godotObject == null)
+@@ -23,6 +24,7 @@ namespace Godot.Bridge
+ 
+                 bool methodInvoked = godotObject.InvokeGodotClassMethod(CustomUnsafe.AsRef(method),
+                     new NativeVariantPtrArgs(args, argCount), out godot_variant retValue);
++                GlueCounters.Call(godotObject, method, argCount, methodInvoked);
+ 
+                 if (!methodInvoked)
+                 {
+@@ -49,6 +51,7 @@ namespace Godot.Bridge
+         {
+             try
+             {
++                System.Threading.Interlocked.Increment(ref GlueCounters.InstSet);
+                 var godotObject = (GodotObject)GCHandle.FromIntPtr(godotObjectGCHandle).Target;
+ 
+                 if (godotObject == null)
+@@ -84,6 +87,7 @@ namespace Godot.Bridge
+         {
+             try
+             {
++                System.Threading.Interlocked.Increment(ref GlueCounters.InstGet);
+                 var godotObject = (GodotObject)GCHandle.FromIntPtr(godotObjectGCHandle).Target;
+ 
+                 if (godotObject == null)
+diff --git a/modules/mono/glue/GodotSharp/GodotSharp/Core/Bridge/ScriptManagerBridge.cs b/modules/mono/glue/GodotSharp/GodotSharp/Core/Bridge/ScriptManagerBridge.cs
+index 342a49e..50f61e0 100644
+--- a/modules/mono/glue/GodotSharp/GodotSharp/Core/Bridge/ScriptManagerBridge.cs
++++ b/modules/mono/glue/GodotSharp/GodotSharp/Core/Bridge/ScriptManagerBridge.cs
+@@ -81,6 +81,7 @@ namespace Godot.Bridge
+         {
+             try
+             {
++                System.Threading.Interlocked.Increment(ref GlueCounters.FrameCb);
+                 Dispatcher.DefaultGodotTaskScheduler?.Activate();
+             }
+             catch (Exception e)
+@@ -94,6 +95,7 @@ namespace Godot.Bridge
+         {
+             try
+             {
++                System.Threading.Interlocked.Increment(ref GlueCounters.CreateBinding);
+                 using var stringName = StringName.CreateTakingOwnershipOfDisposableValue(
+                     NativeFuncs.godotsharp_string_name_new_copy(CustomUnsafe.AsRef(nativeTypeName)));
+                 string nativeTypeNameStr = stringName.ToString();
+diff --git a/modules/mono/glue/GodotSharp/GodotSharp/Core/Dictionary.cs b/modules/mono/glue/GodotSharp/GodotSharp/Core/Dictionary.cs
+index ee337b5..051d208 100644
+--- a/modules/mono/glue/GodotSharp/GodotSharp/Core/Dictionary.cs
++++ b/modules/mono/glue/GodotSharp/GodotSharp/Core/Dictionary.cs
+@@ -49,6 +49,7 @@ namespace Godot.Collections
+ 
+         ~Dictionary()
+         {
++            System.Threading.Interlocked.Increment(ref GlueCounters.OtherFinal);
+             Dispose(false);
+         }
+ 
+diff --git a/modules/mono/glue/GodotSharp/GodotSharp/Core/DisposablesTracker.cs b/modules/mono/glue/GodotSharp/GodotSharp/Core/DisposablesTracker.cs
+index 0ae3e1e..8885e5a 100644
+--- a/modules/mono/glue/GodotSharp/GodotSharp/Core/DisposablesTracker.cs
++++ b/modules/mono/glue/GodotSharp/GodotSharp/Core/DisposablesTracker.cs
+@@ -67,26 +67,28 @@ namespace Godot
+ 
+         public static WeakReference<GodotObject> RegisterGodotObject(GodotObject godotObject)
+         {
+-            var weakReferenceToSelf = new WeakReference<GodotObject>(godotObject);
++            GlueCounters.Reg(godotObject); var weakReferenceToSelf = new WeakReference<GodotObject>(godotObject);
+             GodotObjectInstances.TryAdd(weakReferenceToSelf, 0);
+             return weakReferenceToSelf;
+         }
+ 
+         public static WeakReference<IDisposable> RegisterDisposable(IDisposable disposable)
+         {
+-            var weakReferenceToSelf = new WeakReference<IDisposable>(disposable);
++            GlueCounters.Reg(disposable); var weakReferenceToSelf = new WeakReference<IDisposable>(disposable);
+             OtherInstances.TryAdd(weakReferenceToSelf, 0);
+             return weakReferenceToSelf;
+         }
+ 
+         public static void UnregisterGodotObject(GodotObject godotObject, WeakReference<GodotObject> weakReferenceToSelf)
+         {
++            System.Threading.Interlocked.Increment(ref GlueCounters.ObjDispose);
+             if (!GodotObjectInstances.TryRemove(weakReferenceToSelf, out _))
+                 throw new ArgumentException("Godot Object not registered.", nameof(weakReferenceToSelf));
+         }
+ 
+         public static void UnregisterDisposable(WeakReference<IDisposable> weakReference)
+         {
++            System.Threading.Interlocked.Increment(ref GlueCounters.OtherDispose);
+             if (!OtherInstances.TryRemove(weakReference, out _))
+                 throw new ArgumentException("Disposable not registered.", nameof(weakReference));
+         }
+diff --git a/b/modules/mono/glue/GodotSharp/GodotSharp/Core/GlueCounters.cs b/modules/mono/glue/GodotSharp/GodotSharp/Core/GlueCounters.cs
+new file mode 100644
+index 0000000..36f37b0
+--- /dev/null
++++ b/modules/mono/glue/GodotSharp/GodotSharp/Core/GlueCounters.cs
+@@ -0,0 +1,95 @@
++using System;
++using System.Collections.Generic;
++using System.Threading;
++using Godot.NativeInterop;
++namespace Godot
++{
++    // Diagnostic build only (tools/perfgate/glue-counters.patch): counts glue events; game/tests/GlueProbe.cs reads them by reflection.
++    public static class GlueCounters
++    {
++        public static long ObjReg, ObjDispose, ObjFinal, OtherReg, OtherDispose, OtherFinal;
++        public static long RegStringName, RegNodePath, RegArray, RegDictionary, RegVariant;
++        public static long InstCall, InstSet, InstGet, DelegateInvoke, CreateBinding, FreeHandle, FrameCb;
++        public static long StrToStringName, StrToNodePath;
++        public static long ObjRegMain, OtherRegMain;
++        public static int MainThreadId = -1;
++        public static long InstCallMiss, InstCallMainHit, InstCallMainMiss;
++        static readonly object HistLock = new();
++        static readonly Dictionary<(Type, IntPtr, int, bool), long[]> Hist = new();
++        static readonly Dictionary<IntPtr, string> Names = new();
++        internal static unsafe void Call(GodotObject o, godot_string_name* m, int argc, bool hit)
++        {
++            if (!hit) Interlocked.Increment(ref InstCallMiss);
++            if (Thread.CurrentThread.ManagedThreadId != MainThreadId) return;
++            if (hit) InstCallMainHit++; else InstCallMainMiss++;
++            IntPtr key = *(IntPtr*)m;
++            lock (HistLock)
++            {
++                if (!Hist.TryGetValue((o.GetType(), key, argc, hit), out var c))
++                {
++                    Hist[(o.GetType(), key, argc, hit)] = c = new long[1];
++                    if (!Names.ContainsKey(key))
++                        Names[key] = StringName.CreateTakingOwnershipOfDisposableValue(NativeFuncs.godotsharp_string_name_new_copy(*m)).ToString();
++                }
++                c[0]++;
++            }
++        }
++        public static void ResetHist() { lock (HistLock) foreach (var c in Hist.Values) c[0] = 0; }
++        public static string DumpHist(int frames, int top)
++        {
++            var rows = new List<(long, string)>();
++            lock (HistLock)
++                foreach (var kv in Hist)
++                    if (kv.Value[0] > 0)
++                        rows.Add((kv.Value[0], $"{kv.Key.Item1.Name}.{Names[kv.Key.Item2]}/{kv.Key.Item3}:{(kv.Key.Item4 ? "hit" : "miss")}"));
++            rows.Sort((a, b) => b.Item1.CompareTo(a.Item1));
++            var sb = new System.Text.StringBuilder();
++            for (int i = 0; i < rows.Count && i < top; i++) sb.Append($" {rows[i].Item2}={rows[i].Item1 / (double)frames:F2}");
++            return $"kinds {rows.Count}" + sb;
++        }
++        static readonly Dictionary<string, long> Sites = new();
++        public static bool SitesOn;
++        static void Site(object o)
++        {
++            var st = new System.Diagnostics.StackTrace(2, false);
++            var sb = new System.Text.StringBuilder(o.GetType().Name);
++            int n = 0;
++            foreach (var f in st.GetFrames())
++            {
++                var m = f.GetMethod(); var t = m?.DeclaringType;
++                if (t == null) continue;
++                var asm = t.Assembly.GetName().Name;
++                if (asm == "GodotSharp" || asm.StartsWith("System")) continue;
++                sb.Append(" <- ").Append(t.Name).Append('.').Append(m.Name);
++                if (++n == 3) break;
++            }
++            var k = sb.ToString();
++            lock (Sites) Sites[k] = Sites.GetValueOrDefault(k) + 1;
++        }
++        public static void ResetSites() { lock (Sites) Sites.Clear(); SitesOn = true; }
++        public static string DumpSites(int frames, int top)
++        {
++            var rows = new List<(long, string)>();
++            lock (Sites) foreach (var kv in Sites) rows.Add((kv.Value, kv.Key));
++            rows.Sort((a, b) => b.Item1.CompareTo(a.Item1));
++            var sb = new System.Text.StringBuilder();
++            for (int i = 0; i < rows.Count && i < top; i++) sb.Append($" | {rows[i].Item2} ={rows[i].Item1 / (double)frames:F2}");
++            return $"sites {rows.Count}" + sb;
++        }
++        internal static void Reg(object o)
++        {
++            bool main = Thread.CurrentThread.ManagedThreadId == MainThreadId;
++            if (main && SitesOn) Site(o);
++            if (o is GodotObject) { Interlocked.Increment(ref ObjReg); if (main) Interlocked.Increment(ref ObjRegMain); return; }
++            Interlocked.Increment(ref OtherReg); if (main) Interlocked.Increment(ref OtherRegMain);
++            switch (o)
++            {
++                case StringName: Interlocked.Increment(ref RegStringName); break;
++                case NodePath: Interlocked.Increment(ref RegNodePath); break;
++                case Collections.Array: Interlocked.Increment(ref RegArray); break;
++                case Collections.Dictionary: Interlocked.Increment(ref RegDictionary); break;
++                default: Interlocked.Increment(ref RegVariant); break;
++            }
++        }
++    }
++}
+diff --git a/modules/mono/glue/GodotSharp/GodotSharp/Core/GodotObject.base.cs b/modules/mono/glue/GodotSharp/GodotSharp/Core/GodotObject.base.cs
+index 08aea77..ee8ff01 100644
+--- a/modules/mono/glue/GodotSharp/GodotSharp/Core/GodotObject.base.cs
++++ b/modules/mono/glue/GodotSharp/GodotSharp/Core/GodotObject.base.cs
+@@ -97,6 +97,7 @@ namespace Godot
+ 
+         ~GodotObject()
+         {
++            System.Threading.Interlocked.Increment(ref GlueCounters.ObjFinal);
+             Dispose(false);
+         }
+ 
+diff --git a/modules/mono/glue/GodotSharp/GodotSharp/Core/NodePath.cs b/modules/mono/glue/GodotSharp/GodotSharp/Core/NodePath.cs
+index 0af6405..01087d2 100644
+--- a/modules/mono/glue/GodotSharp/GodotSharp/Core/NodePath.cs
++++ b/modules/mono/glue/GodotSharp/GodotSharp/Core/NodePath.cs
+@@ -50,6 +50,7 @@ namespace Godot
+ 
+         ~NodePath()
+         {
++            System.Threading.Interlocked.Increment(ref GlueCounters.OtherFinal);
+             Dispose(false);
+         }
+ 
+@@ -132,7 +133,7 @@ namespace Godot
+         /// Converts a string to a <see cref="NodePath"/>.
+         /// </summary>
+         /// <param name="from">The string to convert.</param>
+-        public static implicit operator NodePath(string from) => new NodePath(from);
++        public static implicit operator NodePath(string from) { System.Threading.Interlocked.Increment(ref GlueCounters.StrToNodePath); return new NodePath(from); }
+ 
+         /// <summary>
+         /// Converts this <see cref="NodePath"/> to a string.
+diff --git a/modules/mono/glue/GodotSharp/GodotSharp/Core/StringName.cs b/modules/mono/glue/GodotSharp/GodotSharp/Core/StringName.cs
+index a282306..789e9f6 100644
+--- a/modules/mono/glue/GodotSharp/GodotSharp/Core/StringName.cs
++++ b/modules/mono/glue/GodotSharp/GodotSharp/Core/StringName.cs
+@@ -21,6 +21,7 @@ namespace Godot
+ 
+         ~StringName()
+         {
++            System.Threading.Interlocked.Increment(ref GlueCounters.OtherFinal);
+             Dispose(false);
+         }
+ 
+@@ -78,7 +79,7 @@ namespace Godot
+         /// Converts a string to a <see cref="StringName"/>.
+         /// </summary>
+         /// <param name="from">The string to convert.</param>
+-        public static implicit operator StringName(string from) => new StringName(from);
++        public static implicit operator StringName(string from) { System.Threading.Interlocked.Increment(ref GlueCounters.StrToStringName); return new StringName(from); }
+ 
+         /// <summary>
+         /// Converts a <see cref="StringName"/> to a string.
+diff --git a/modules/mono/glue/GodotSharp/GodotSharp/Core/Variant.cs b/modules/mono/glue/GodotSharp/GodotSharp/Core/Variant.cs
+index b40f524..72e7618 100644
+--- a/modules/mono/glue/GodotSharp/GodotSharp/Core/Variant.cs
++++ b/modules/mono/glue/GodotSharp/GodotSharp/Core/Variant.cs
+@@ -29,6 +29,7 @@ public partial struct Variant : IDisposable
+ 
+         ~Disposer()
+         {
++            System.Threading.Interlocked.Increment(ref GlueCounters.OtherFinal);
+             Dispose(false);
+         }
+ 

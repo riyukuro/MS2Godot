@@ -165,6 +165,7 @@ Cases:
 | `boss3` | `02200001_dg` | three bosses (Black Bean, Blue Rook, Celine) cycling their attacks |
 | `slime5` | `02000290_bf` | five slimes |
 | `bf_empty` | `02000290_bf` | the field alone |
+| `tria_crowd` | Tria | 20 other players walking circles round the player on the ground, each with a normal attack every 2 s (not in the default list) |
 
 It writes `OUT_DIR/census.md` (default `build/census/<UTC time>/`), plus each case's log and a screenshot. It exits 1 when a case fails (no summary line in its log; the table leaves it out) and 2 when it cannot start. Ctrl-C stops the running case and the rest. The table has one row per case, as ms per frame:
 
@@ -176,3 +177,10 @@ It writes `OUT_DIR/census.md` (default `build/census/<UTC time>/`), plus each ca
 - `main user / kernel`, `all threads user / kernel`: the split from `/proc` (10 ms ticks, so short cases round). Kernel time is mostly the driver's present.
 
 When `frame` is well above both `gpu` and `main on-cpu`, the main thread is waiting: on the present, or on the GPU.
+
+Each window also prints a `census-glue` line: the main thread's managed bytes and the whole process's per frame, the GC's
+pause time and collections. With a diagnostic GodotSharp (`tools/perfgate/glue-counters.patch`, applied to the engine's
+`modules/mono` and built as GodotSharp.dll in place of the export's), the line also counts per frame the wrappers the SDK
+tracks (GodotObjects and the others by type), their disposes and finalizer runs, and the end of the run prints the engine's
+calls into C# by type and method (`census-glue-calls`). `MS2_CENSUS_SITES=1` adds the stacks that register the wrappers
+(`census-glue-sites`); taking a stack per wrapper allocates, so measure bytes on a run without it.
