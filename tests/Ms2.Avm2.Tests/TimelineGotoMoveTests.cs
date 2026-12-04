@@ -99,6 +99,25 @@ public class TimelineGotoMoveTests
     }
 
     [Test]
+    public void AJumpAllocatesNothing()
+    {
+        var (p, root, face) = Clip();
+        long bytes = Alloc.Least(() =>
+        {
+            // forward jumps only: a backward jump rebuilds the clip, and that rebuild allocated before Track.Resolve too
+            p.GotoFrame(root, 0);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            p.GotoFrame(root, 3);
+            p.GotoFrame(root, 12);                  // over the matrix-only moves
+            p.GotoFrame(root, 17);                  // over the colour-only moves
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        });
+        TestContext.WriteLine($"three forward jumps: {bytes} B");
+        Assert.That((face.Color.Am, face.Matrix.Ty), Is.EqualTo((0.5, 14.0)));
+        Assert.That(bytes, Is.Zero);
+    }
+
+    [Test]
     public void AMovesListOutOfFrameOrderResolvesInListOrder()
     {
         var pl = new JsonObject
@@ -197,4 +216,83 @@ public class TimelineGotoMoveCensusTests
     static bool Same(Mat? a, Mat? b) => a.HasValue == b.HasValue && (!a.HasValue || a.Value.Equals(b.Value));
 
     static Mat? PlaceMatrix(JsonObject pl) => pl["matrix"] is JsonObject pm ? SymbolScope.Matrix(pm) : (bool?)pl["hasMatrix"] == true ? Mat.Identity : null;
+}
+
+/// <summary>
+/// Every labelled timeline of every UI movie, on the real goto path: a jump to a label (forward from frame 0, and back from
+/// the last frame) leaves the clip's children with the matrix, colour transform and visibility that playing the frames one
+/// by one gives. That is the client's rule: Sprite::GotoFrame (@0x1425db6b0, sfr_gfx_05b.cpp:1088) applies the skipped
+/// frames as one snapshot merged field by field (rebuilt from frame 0 when going back), the same state the frames give
+/// played in order. Every labelled sprite symbol of a movie is placed on a one-frame root, so library movies such as
+/// component_v1 are covered too.
+/// </summary>
+[DataFixture]
+public class TimelineGotoJumpCensusTests
+{
+    [Test, GameData]
+    public void AJumpToEveryLabelEndsWhereSteppingThereEnds()
+    {
+        var packs = new PackSet(DataSets.Dir());
+        int movies = 0, labels = 0, differ = 0;
+        var bad = new List<string>();
+        var moviesHit = new HashSet<string>();
+        foreach (var e in packs.List("Resource/Gfx").Where(e => e.EndsWith(".gfx", StringComparison.OrdinalIgnoreCase)).OrderBy(e => e, StringComparer.Ordinal))
+        {
+            SwfMovie m;
+            try { m = SwfMovie.Parse(packs.Read("Resource/Gfx", e)); }
+            catch (FormatException) { continue; }
+            var name = Path.GetFileNameWithoutExtension(e);
+            var layout = LayoutJson.Build(m, name);
+            if (layout["symbols"] is not JsonObject syms) continue;
+            var placed = new JsonArray();
+            foreach (var (id, s) in syms)
+                if (s?["timeline"] is JsonObject tl && tl["labels"] is JsonArray { Count: > 0 })
+                    placed.Add(new JsonObject { ["id"] = int.Parse(id), ["depth"] = placed.Count + 1, ["first"] = 0, ["hasMatrix"] = true });
+            if (placed.Count == 0) continue;
+            layout["root"] = new JsonObject { ["frames"] = 1, ["children"] = placed };
+            movies++;
+            var rt = new Runtime();
+            var p = new Player(rt, layout);
+            Runtime.Current = rt;
+            Assert.That(p.Start(), Is.True, name);
+            var clips = new List<AsMovieClip>();
+            void Walk(AsDisplayObject d)
+            {
+                if (d is AsMovieClip mc && mc.TL is { Labels.Count: > 0 }) clips.Add(mc);
+                if (d is AsContainer c) foreach (var k in c.Children) Walk(k);
+            }
+            Walk(p.Root);
+            foreach (var mc in clips)
+            {
+                int last = mc.totalFrames - 1;
+                foreach (var (f, label) in mc.TL.Labels)
+                {
+                    if (f <= 0 || f > last) continue;
+                    labels++;
+                    p.GotoFrame(mc, 0);
+                    for (int i = 1; i <= f; i++) p.GotoFrame(mc, i);
+                    var step = State(mc);
+                    p.GotoFrame(mc, 0);
+                    p.GotoFrame(mc, f);
+                    var forward = State(mc);
+                    p.GotoFrame(mc, last);
+                    p.GotoFrame(mc, f);
+                    var back = State(mc);
+                    if (forward == step && back == step) continue;
+                    differ++;
+                    moviesHit.Add(name);
+                    if (bad.Count < 20) bad.Add($"{name} {mc.name} '{label}' frame {f}: stepped [{step}] forward [{(forward == step ? "same" : forward)}] back [{(back == step ? "same" : back)}]");
+                }
+            }
+            Assert.That(rt.Errors, Is.Empty, name);
+        }
+        var sum = $"{DataSets.Var}: {movies} movies, {labels} label jumps, {differ} differ from stepping ({moviesHit.Count} movies)";
+        TestContext.Out.WriteLine(sum);
+        Assert.That(movies, Is.GreaterThan(250));
+        Assert.That(labels, Is.GreaterThan(10000));
+        Assert.That(bad, Is.Empty, sum);
+    }
+
+    static string State(AsMovieClip mc) => string.Join("; ", mc.Children.OrderBy(c => c.Depth).Select(c =>
+        $"{c.Depth} {c.name} {c.Matrix.A:R} {c.Matrix.B:R} {c.Matrix.C:R} {c.Matrix.D:R} {c.Matrix.Tx:R} {c.Matrix.Ty:R} {c.Color} {c.visible}"));
 }
