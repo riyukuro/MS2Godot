@@ -220,8 +220,8 @@ public class TimelineGotoMoveCensusTests
 
 /// <summary>
 /// Every labelled timeline of every UI movie, on the real goto path: a jump to a label (forward from frame 0, and back from
-/// the last frame) leaves the clip's children with the matrix, colour transform and visibility that playing the frames one
-/// by one gives. That is the client's rule: Sprite::GotoFrame (@0x1425db6b0, sfr_gfx_05b.cpp:1088) applies the skipped
+/// the last frame) leaves the clip's children with the matrix, colour transform, visibility, filters, blend mode and (a morph
+/// shape) ratio that playing the frames one by one gives. That is the client's rule: Sprite::GotoFrame (@0x1425db6b0, sfr_gfx_05b.cpp:1088) applies the skipped
 /// frames as one snapshot merged field by field (rebuilt from frame 0 when going back), the same state the frames give
 /// played in order. Every labelled sprite symbol of a movie is placed on a one-frame root, so library movies such as
 /// component_v1 are covered too.
@@ -294,5 +294,6 @@ public class TimelineGotoJumpCensusTests
     }
 
     static string State(AsMovieClip mc) => string.Join("; ", mc.Children.OrderBy(c => c.Depth).Select(c =>
-        $"{c.Depth} {c.name} {c.Matrix.A:R} {c.Matrix.B:R} {c.Matrix.C:R} {c.Matrix.D:R} {c.Matrix.Tx:R} {c.Matrix.Ty:R} {c.Color} {c.visible}"));
+        $"{c.Depth} {c.name} {c.Matrix.A:R} {c.Matrix.B:R} {c.Matrix.C:R} {c.Matrix.D:R} {c.Matrix.Tx:R} {c.Matrix.Ty:R} {c.Color} {c.visible} "
+        + $"{c.PlaceFilters?.ToJsonString()} {c.Blend} {(c as AsMorphShape)?.Ratio:R}"));
 }

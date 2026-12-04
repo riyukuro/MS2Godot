@@ -686,6 +686,16 @@ public sealed class Timeline
         readonly int[] matFrom, colFrom;            // per move: the last move up to it (list order) that sets the matrix / the colour, -1 none
         readonly Mat? placeMat;                     // the placement's own matrix for a rebuild; null keeps the matrix
         readonly Cx placeColor;                     // the placement's own colour transform for a rebuild (identity when it has none)
+        // filters, blend mode and ratio: per move the last move up to it (list order) that sets each, -1 none; null when no
+        // move of the placement sets any of the three (most placements), then the player leaves them as placed
+        readonly int[] filtFrom, blendFrom, ratioFrom;
+        readonly string[] blends;
+        readonly float[] ratios;
+        readonly JsonArray placeFilters;
+        readonly string placeBlend;
+        readonly float placeRatio;
+        /// <summary>A move of the placement sets its filters, blend mode or ratio (see <see cref="ResolveExtras"/>).</summary>
+        public bool HasExtras => filtFrom != null;
 
         public Track(JsonObject pl)
         {
@@ -704,6 +714,24 @@ public sealed class Timeline
                 matFrom[i] = lm; colFrom[i] = lc;
             }
             mats = new Mat[Moves.Length]; colors = new Cx[Moves.Length]; state = new byte[Moves.Length];
+            bool extras = false;
+            foreach (var x in Moves) if (x.ContainsKey("filters") || x.ContainsKey("blend") || x.ContainsKey("ratio")) { extras = true; break; }
+            if (extras)
+            {
+                filtFrom = new int[Moves.Length]; blendFrom = new int[Moves.Length]; ratioFrom = new int[Moves.Length];
+                blends = new string[Moves.Length]; ratios = new float[Moves.Length];
+                int lf = -1, lb = -1, lr = -1;
+                for (int i = 0; i < Moves.Length; i++)
+                {
+                    if (Moves[i].ContainsKey("filters")) lf = i;
+                    if (Moves[i]["blend"] is JsonNode b) { lb = i; blends[i] = Player.BlendName(b); }
+                    if (Moves[i]["ratio"] is JsonNode r) { lr = i; ratios[i] = RatioOf(r); }
+                    filtFrom[i] = lf; blendFrom[i] = lb; ratioFrom[i] = lr;
+                }
+                placeFilters = pl["filters"] as JsonArray;
+                placeBlend = pl["blend"] is JsonNode pb ? Player.BlendName(pb) : "normal";
+                placeRatio = pl["ratio"] is JsonNode pr ? RatioOf(pr) : 0f;
+            }
             // the same rule as a placement applied again (Player.ApplyPlacement, initial: false)
             if (pl["matrix"] is JsonObject pm) placeMat = SymbolScope.Matrix(pm);
             else if ((bool?)pl["hasMatrix"] == true) placeMat = Mat.Identity;
@@ -747,6 +775,41 @@ public sealed class Timeline
             if (km >= 0) Get(km, out m, out _); else m = placeMat;
             if (kc >= 0) { Get(kc, out _, out var cc); c = cc.Value; } else c = placeColor;
             return true;
+        }
+
+        /// <summary>PlaceObject's ratio field: a U16 read as ratio / 65535 (PlaceObject3Tag::Unpack @0x1425d8a40, sfr_gfx_05.cpp:1001).</summary>
+        public static float RatioOf(JsonNode r) => J.Iv(r) / 65535f;
+
+        /// <summary>
+        /// The filters, blend mode and ratio the timeline gives this placement at frame <paramref name="f"/> (only when
+        /// <see cref="HasExtras"/>): each from the latest move up to <paramref name="f"/> that sets it, else the placement's own
+        /// (no filters, the normal blend, ratio 0 when it has none). A goto merges each field from the tag that last set it
+        /// (SourceTags::Union, gfx_timelinesnapshot.h:146; SourceTags::Unpack @0x1425d8e30, sfr_gfx_05.cpp:1105) and the
+        /// player applies the merged position like a move (DisplayList::MoveDisplayObject @0x1425fa410, sfr_gfx_06c.cpp:291:
+        /// SetBlendMode when the tag has one, SetFilters and SetRatio always). Every move in the KMS and GMS2 UI movies that
+        /// leaves the filters or a morph's ratio out comes after no move that set them (TimelineMoveFieldsCensusTests), so a
+        /// step, which takes only the frame's own tag, ends the same. The filter list is the layout's own array: nothing is
+        /// allocated.
+        /// </summary>
+        public void ResolveExtras(int f, out JsonArray filters, out string blend, out float ratio)
+        {
+            int kf = -1, kb = -1, kr = -1;
+            if (sorted)
+            {
+                int k = MoveAt(f);
+                if (k >= 0) { kf = filtFrom[k]; kb = blendFrom[k]; kr = ratioFrom[k]; }
+            }
+            else
+                for (int i = 0; i < frames.Length; i++)
+                {
+                    if (frames[i] > f) continue;
+                    if (filtFrom[i] == i) kf = i;
+                    if (blendFrom[i] == i) kb = i;
+                    if (ratioFrom[i] == i) kr = i;
+                }
+            filters = kf >= 0 ? Moves[kf]["filters"] as JsonArray : placeFilters;
+            blend = kb >= 0 ? blends[kb] : placeBlend;
+            ratio = kr >= 0 ? ratios[kr] : placeRatio;
         }
 
         public bool AliveAt(int f) => First <= f && f <= Last;
@@ -805,7 +868,16 @@ public class AsShape : AsDisplayObject
 public class AsStaticText : AsDisplayObject { [As] public string text => ""; }
 
 [AsClass("flash.display.MorphShape", "flash.display.DisplayObject")]
-public class AsMorphShape : AsDisplayObject { }
+public class AsMorphShape : AsDisplayObject
+{
+    float ratio;
+    /// <summary>
+    /// The morph position 0..1 the timeline gives (PlaceObject ratio / 65535, PlaceObject3Tag::Unpack @0x1425d8a40,
+    /// sfr_gfx_05.cpp:1001). Only a morph shape takes it (ShapeObject::SetRatio @0x142528da0, sfr_as3_19.cpp:3663; the
+    /// base DisplayObjectBase::SetRatio is empty, sfr_as3_19.cpp:9981).
+    /// </summary>
+    public float Ratio { get => ratio; set { if (ratio != value) { ratio = value; MarkChanged(); } } }
+}
 
 [AsClass("flash.display.SimpleButton", "flash.display.InteractiveObject")]
 public class AsSimpleButton : AsInteractiveObject

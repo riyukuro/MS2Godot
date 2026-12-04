@@ -375,6 +375,17 @@ namespace Ms2.Avm2.Flash
 
         static readonly string[] BlendNames = { "normal", "normal", "layer", "multiply", "screen", "lighten", "darken", "difference", "add", "subtract", "invert", "alpha", "erase", "overlay", "hardlight" };
 
+        /// <summary>
+        /// A layout blend value as the AS3 name: a name as it is, a PlaceObject3 blend mode by its number, one outside 1..14
+        /// as normal (PlaceObject3Tag::Unpack @0x1425d8a40, sfr_gfx_05.cpp:1001, clamps it to 1).
+        /// </summary>
+        internal static string BlendName(JsonNode bv)
+        {
+            if (bv is JsonValue v && v.TryGetValue<string>(out var bs)) return bs;
+            int i = J.Iv(bv);
+            return (uint)i < (uint)BlendNames.Length ? BlendNames[i] : "normal";
+        }
+
         static void ApplyPlacement(AsDisplayObject d, JsonObject pl, bool initial)
         {
             if (initial || !d.MatrixLocked)
@@ -398,7 +409,8 @@ namespace Ms2.Avm2.Flash
             {
                 if (J.I(pl["clipDepth"]) is int cd) d.ClipDepth = cd;
                 if (pl["filters"] is JsonArray fl) d.PlaceFilters = fl;
-                if (pl["blend"] is JsonValue bv) d.Blend = bv.TryGetValue<string>(out var bs) ? bs : BlendNames[Math.Clamp(J.Iv(bv), 0, BlendNames.Length - 1)];
+                if (pl["blend"] is JsonValue bv) d.Blend = BlendName(bv);
+                if (d is AsMorphShape ms && pl["ratio"] is JsonNode r) ms.Ratio = Timeline.Track.RatioOf(r);
             }
         }
 
@@ -551,6 +563,13 @@ namespace Ms2.Avm2.Flash
         {
             if (tr.Moves == null) return;
             // a goto that skips frames (or rebuilds from frame 0) still gets the fields the skipped moves set (Track.Resolve)
+            if (tr.HasExtras)
+            {
+                // the filters, blend mode and ratio the moves set (Track.ResolveExtras), the placement's own before the first
+                tr.ResolveExtras(f, out var fl, out var bl, out var r);
+                o.PlaceFilters = fl; o.Blend = bl;
+                if (o is AsMorphShape ms) ms.Ratio = r;
+            }
             if (!tr.Resolve(f, out var m, out var c)) { ApplyPlacement(o, pl, initial: false); return; }
             if (!o.MatrixLocked && m is Mat mm) o.Matrix = mm;
             if (!o.ColorLocked) o.Color = c;

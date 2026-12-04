@@ -340,10 +340,17 @@ public static class LayoutJson
                 {
                     // property change of an existing child
                     if (p.Name != null) cur["name"] ??= p.Name;
-                    if (p.Matrix != null || p.Color != null || p.Visible != null)
+                    // a move also carries the filters, blend mode and ratio it sets: the player applies them on every move
+                    // (DisplayList::MoveDisplayObject @0x1425fa410, sfr_gfx_06c.cpp:291) and a goto merges each from the
+                    // latest tag that set it (SourceTags::Union, gfx_timelinesnapshot.h:146); a key is left out when unset
+                    if (p.Matrix != null || p.Color != null || p.Visible != null || p.Filters != null || p.BlendMode != null || p.Ratio != null)
                     {
                         var mv = cur["moves"] as JsonArray ?? (JsonArray)(cur["moves"] = new JsonArray());
-                        mv.Add(new JsonObject { ["frame"] = f, ["matrix"] = Mx(p.Matrix ?? Matrix.Identity), ["color"] = Cx(p.Color), ["visible"] = p.Visible, ["hasMatrix"] = p.Matrix != null });
+                        var o = new JsonObject { ["frame"] = f, ["matrix"] = Mx(p.Matrix ?? Matrix.Identity), ["color"] = Cx(p.Color), ["visible"] = p.Visible, ["hasMatrix"] = p.Matrix != null };
+                        if (p.Filters != null) o["filters"] = Filters(p.Filters);
+                        if (p.BlendMode != null) o["blend"] = p.BlendMode;
+                        if (p.Ratio != null) o["ratio"] = p.Ratio;
+                        mv.Add(o);
                     }
                 }
             }
