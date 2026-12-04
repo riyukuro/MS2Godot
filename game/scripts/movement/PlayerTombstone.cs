@@ -130,8 +130,12 @@ public sealed partial class PlayerTombstone : Node3D
     /// <summary>The bar's stage of the last hit, until the bar (TombGaugeBar) took it.</summary>
     public int? PendingStage;
 
-    /// <summary>The playing sequence, for the checks.</summary>
-    public string Current => player?.CurrentAnimation;
+    /// <summary>
+    /// The sequence the model shows, for the checks: the playing one, or one that ended and holds its last frame (a clamped
+    /// sequence such as the damage entry ends long before SetState(6, 1000)'s timer moves the tomb on, and nothing else
+    /// replaces it: the tomb has no EndOfSequence callback, breakableobject.cpp:570).
+    /// </summary>
+    public string Current => player?.AssignedAnimation;
 
     /// <summary>The tomb bars look at the new tomb (TombGaugeBar.TombBuilt).</summary>
     public override void _Ready() => GetTree().CallGroup(Ms2Godot.Ui.TombGaugeBar.Group, Ms2Godot.Ui.TombGaugeBar.MethodName.TombBuilt);

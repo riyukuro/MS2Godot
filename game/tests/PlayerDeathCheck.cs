@@ -32,6 +32,7 @@ public partial class PlayerDeathCheck : Node3D
     Player pc;
     BlobShadow shadow;
     PlayerTombstone tomb;
+    string tombHit;
     PackSet packs;
     ModelBuilder builder;
     MethodInfo step;
@@ -147,6 +148,9 @@ public partial class PlayerDeathCheck : Node3D
         Expect(!string.IsNullOrEmpty(initial) && initial == tomb.State.Initial, $"tomb initial: '{initial}' (state '{tomb.State.Initial}')");
         int? stage = tomb.Hit(1, 5);
         Expect(stage == 1 && tomb.State.State == Ms2.Ui.Hud.Tombstone.Hit, $"tomb hit 1 of 5: stage {stage}, state {tomb.State.State}");
+        // SetState(6, 1000) (breakableobject.cpp:270-339) asks for a random damage entry, forced
+        tombHit = tomb.State.Play;
+        Expect(!string.IsNullOrEmpty(tombHit) && tomb.State.PlayForce, $"tomb hit asks for '{tombHit}', forced {tomb.State.PlayForce}");
         GD.Print($"player death: tomb initial '{initial}', dark '{dark?.Current}'");
     }
 
@@ -154,7 +158,16 @@ public partial class PlayerDeathCheck : Node3D
     {
         Expect(tomb != null && IsInstanceValid(tomb) && !tomb.IsQueuedForDeletion(), "the tomb went while the player is dead");
         if (tomb == null || !IsInstanceValid(tomb)) return;
-        Expect(!string.IsNullOrEmpty(tomb.Current), "the tomb plays nothing after the hit");
+        // the damage entry shows (held on its last frame once it ended) until the timer's SetState(2, 0) plays the idle
+        // (FUN_140adf6e0, breakableobject.cpp:515-527); which one shows depends on the frames' wall time
+        string shown = tomb.Current;
+        if (tomb.State.State == Ms2.Ui.Hud.Tombstone.Hit)
+            Expect(!string.IsNullOrEmpty(shown) && string.Equals(shown, tombHit, System.StringComparison.OrdinalIgnoreCase),
+                $"the tomb shows '{shown}' in the hit state, not its damage entry '{tombHit}'");
+        else
+            Expect(tomb.State.State == Ms2.Ui.Hud.Tombstone.Idle && !string.IsNullOrEmpty(shown)
+                && !string.Equals(shown, tombHit, System.StringComparison.OrdinalIgnoreCase),
+                $"the tomb after the hit: state {tomb.State.State}, shows '{shown}' (damage entry '{tombHit}')");
         GD.Print($"player death: tomb after the hit '{tomb.Current}', state {tomb.State.State}");
     }
 
