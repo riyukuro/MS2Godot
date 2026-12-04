@@ -40,7 +40,7 @@ public sealed class MessengerController : UiController
     public const int Social = 0, Party = 7, Guild = 8, World = 0xb, Channel = 0xc, Super = 0x10, GuildMegaphone = 0x12, Talk = 0x14;
     /// <summary>IsTypeHidden (:3614): super chat needs feature 0x19.</summary>
     public const int SuperChatFeature = 0x19;
-    /// <summary>DIK codes vfunc_13 (:810) reads.</summary>
+    /// <summary>Key ids (NiInputKeyboard codes) vfunc_13 (:810) reads.</summary>
     public const int DikReturn = 0x1c, DikUp = 0x79, DikDown = 0x7e, DikTab = 0xf, DikSpace = 0x39;
     /// <summary>The whisper action (IsActionKeyPressed 0x49405, vfunc_13 :823; code 300037 in defaultkey.xml, the H key).</summary>
     public const long ActionWhisper = 0x49405;
