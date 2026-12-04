@@ -143,6 +143,7 @@ public partial class HudScene
             case "achieve": OpenAchieve(); return AchieveOpen;
             case "fame": OpenFamePointBoard(); return FamePointBoardOpen;
             case "dailymission": OpenDailyMission(); return DailyMissionOpen;
+            case "wedding": OpenWedding(); return WeddingOpen;
             case "famemenu": FamePointBoardMenu(); return FamePointBoardOpen;    // the game menu entry: s_fame_point_board_warn2 without a tab
         }
         return false;

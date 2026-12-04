@@ -28,7 +28,7 @@ public partial class LiveSession
         else ReadNotApplied("BirthdayCardOther", 1);
     }
 
-    /// <summary>SendOp::BirthdayCard and SendOp::WeddingBillboard through FUN_140710590.</summary>
+    /// <summary>SendOp::BirthdayCard, SendOp::WeddingBillboard and SendOp::Wedding (the married couple's window) through FUN_140710590.</summary>
     public void SendBirthdayWedding(IOutPacket packet) { Godot.GD.Print($"live: sent {packet.GetType().Name}"); Send(packet); }
 
     /// <summary>The raw handler of UIWeddingBillboardDialog (FUN_140fc3300): handed to the open dialog.</summary>

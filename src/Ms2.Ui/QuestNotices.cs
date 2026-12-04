@@ -88,6 +88,10 @@ public sealed class QuestNotices
     public Action<long, long> ShowMoneyToast = (_, _) => { };
     /// <summary>UIRewardNotify::FUN_141abf6e0(itemId, count) (@0x141abf6e0); the client passes the count where the toast takes its grade.</summary>
     public Action<int, int> ShowItemToast = (_, _) => { };
+    /// <summary>UIRewardNotify::FUN_141ac1580(icon, text, effect) (@0x141ac1580): an icon toast.</summary>
+    public Action<string, string, int> ShowIconToast = (_, _, _) => { };
+    /// <summary>The wedding exp toast's icon (CWeddingMission::ShowRewards).</summary>
+    public const string WeddingExpIcon = "./Data/Resource/Image/ETC/wedding.png";
 
     /// <summary>CFieldMissionTable::GetReward(round) (fieldmissiontable.cpp:136): the exploration reward of a round, null for none.</summary>
     public Func<int, Ms2.Ui.WorldMap.FieldMissionTable.Reward> FieldMissionReward = _ => null;
@@ -195,6 +199,17 @@ public sealed class QuestNotices
     /// On accept the exp and meso readers are disabled (FUN_140761ba0 / cc0 with 0) and read 0.
     /// </summary>
     public void ShowRewards(int id, int reward)
+    {
+        BaseRewards(id, reward);
+        // CWeddingMission::ShowRewards (@0x140d73600, unit_140d72a60_questmissionclasses.cpp:247-258): after the base, a rewarded
+        // wedding quest (type 10) with wedding exp adds the icon toast s_system_quest_reward_wedding_exp(exp) with the wedding
+        // picture, when the reward notify is there (no local player check of its own)
+        if (reward != 0 && Data(id) is { Type: 10 } w && w.Complete.WeddingExp != 0 && HasRewardNotify())
+            ShowIconToast(WeddingExpIcon, ClientFormat.Format(Common("s_system_quest_reward_wedding_exp"), w.Complete.WeddingExp), 0);
+    }
+
+    /// <summary>CQuest::ShowRewards itself (see <see cref="ShowRewards"/>).</summary>
+    void BaseRewards(int id, int reward)
     {
         if (!HasLocalPlayer() || Data(id) is not { } d) return;
         int type = d.Type, subtype = d.Repeat;

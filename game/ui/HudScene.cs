@@ -297,6 +297,8 @@ public partial class HudScene : Node, IUiStageHost
         unwatchFame = null;
         unwatchDailyMission?.Invoke();
         unwatchDailyMission = null;
+        unwatchWedding?.Invoke();
+        unwatchWedding = null;
         unwatchMails?.Invoke();
         unwatchMails = null;
         unwatchTrades?.Invoke();
@@ -529,6 +531,7 @@ public partial class HudScene : Node, IUiStageHost
         EventWidgets(uiRoot);
         LearningQuest();
         WatchDailyMission();
+        WatchWedding();
         if (unwatchPrestige == null) WatchPrestige();
         if (unwatchCouple == null) WatchCouple();
         CharacterAbility();
@@ -2635,6 +2638,7 @@ public partial class HudScene : Node, IUiStageHost
                 if (i < eventWidgets.Count && eventWidgets[i].Host.Controller is Ms2.Ui.Hud.LevelUpPackageWidgetController w) w.OnQuestUpdated(id);
             levelUpGuide?.OnQuestUpdated(id);
             if (DailyMissionOpen) dailyMission.OnQuestUpdated(id);     // vfunc_o178_8 @0x140bffd70, a listener while open
+            if (WeddingOpen) weddingSide.OnQuestUpdated(id);      // the mission page's vfunc_o178_12 @0x140fe8e20, a listener while open
         };
         live.Quests.Changed += onQuest;
         unwatchEventWidgets = () => live.Quests.Changed -= onQuest;
@@ -3904,6 +3908,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == 0x4f80) ToggleChatEmoticon();    // UIChatEmoticonDialog
         else if (id == ChangeJobDialogController.UiId) ToggleChangeJob();
         else if (id == DailyMissionController.UiId) ToggleDailyMission();
+        else if (id == WeddingDialogController.UiId) ToggleWedding();
         else if (id == QuestPostBoxDialogController.UiId) ToggleQuestPostBox();   // the quest button's OnQuest
         else if (id == AttendGiftDialogController.UiId) ToggleAttendGift();    // entry 38 "attend"
     }

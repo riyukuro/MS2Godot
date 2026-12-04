@@ -43,6 +43,7 @@ public class QuestRewardNoticeTests
                 ShowExpToast = (e, b) => Log.Add($"exp {e} {b}"),
                 ShowMoneyToast = (m, b) => Log.Add($"money {m} {b}"),
                 ShowItemToast = (i, c) => Log.Add($"item {i} {c}"),
+                ShowIconToast = (icon, m, e) => Log.Add($"icon {icon} {e} {m}"),
                 ShowSkillPointToast = (p, j) => Log.Add($"skillpoint {p} {j}"),
                 ShowStatPointToast = p => Log.Add($"statpoint {p}"),
                 StampOf = id => Stamps.TryGetValue(id, out var st) ? st : null,
@@ -61,6 +62,9 @@ public class QuestRewardNoticeTests
     /// <summary>A daily pick mission: CDailyMission::Complete adds its mission point line after CQuest::Complete.</summary>
     static bool MissionLine(QuestData d) => d.Type == 3 && d.GuideType is 3 or 4;
 
+    /// <summary>A wedding quest with wedding exp: CWeddingMission::ShowRewards adds the icon toast after CQuest::ShowRewards.</summary>
+    static bool WeddingToast(QuestData d) => d.Type == 10 && d.Complete.WeddingExp != 0;
+
     /// <summary>What the client's Complete shows for a quest: ShowRewards(1)'s exp, meso and the choice items that fit, in that
     /// order, then a daily pick mission's mission point line (unit_140d72a60_questmissionclasses.cpp:130-135).</summary>
     static List<string> ExpectedComplete(QuestTable table, QuestData d, int hotTime, int saIgnore = 10, int guildNpcLevel = 0)
@@ -77,6 +81,8 @@ public class QuestRewardNoticeTests
         if (meso != 0) want.Add($"money {meso} 0");
         foreach (var item in d.Complete.ChoiceRewards)
             if (item.ItemId != 0 && item.ItemId % 2 == 0) want.Add($"item {item.ItemId} {item.Count}");
+        if (WeddingToast(d))
+            want.Add($"icon {QuestNotices.WeddingExpIcon} 0 {ClientFormat.Format(table.Common("s_system_quest_reward_wedding_exp") ?? "", d.Complete.WeddingExp)}");
         if (MissionLine(d))
             want.Add($"line {QuestNotices.MissionPointLine} {ClientFormat.Format(table.Common("s_daily_mission_reward_mission_point") ?? "", d.Complete.MissionPoint)}");
         return want;
@@ -108,7 +114,7 @@ public class QuestRewardNoticeTests
     public void EveryQuestCompleteShowsExpMesoAndTheFittingChoiceItems(string variable, string region)
     {
         var table = Table(region);
-        int exps = 0, mesos = 0, items = 0, filtered = 0, missions = 0;
+        int exps = 0, mesos = 0, items = 0, filtered = 0, missions = 0, weddings = 0;
         var problems = new List<string>();
         foreach (var d in table.Quests)
         {
@@ -121,6 +127,7 @@ public class QuestRewardNoticeTests
             exps += want.Count(w => w.StartsWith("exp")); mesos += want.Count(w => w.StartsWith("money")); items += want.Count(w => w.StartsWith("item"));
             filtered += d.Complete.ChoiceRewards.Count(i => i.ItemId % 2 != 0);
             if (MissionLine(d) && want.Count > 1) missions++;
+            if (WeddingToast(d)) weddings++;
             if (!r.Log.SequenceEqual(want)) problems.Add($"{d.Id}: {string.Join("|", r.Log)} != {string.Join("|", want)}");
         }
         Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(20)));
@@ -129,6 +136,8 @@ public class QuestRewardNoticeTests
         Assert.That(items, Is.GreaterThan(0));
         Assert.That(filtered, Is.GreaterThan(0), "the job filter dropped some choice items");
         Assert.That(missions, Is.GreaterThan(0), "daily pick missions with toasts before their mission point line");
+        Assert.That(weddings, Is.GreaterThan(0), "wedding quests with the wedding exp toast");
+        TestContext.Out.WriteLine($"{weddings} wedding exp toasts, {table.Quests.Count(q => q.Complete.WeddingExp != 0 && q.Type != 10)} wedding exp rows outside type 10");
     }
 
     /// <summary>A guild quest (type 6) scales its exp and meso by the guild's npc level factor (Unk_QuestRewardCalc's

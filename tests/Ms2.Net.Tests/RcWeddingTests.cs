@@ -1,6 +1,7 @@
 using Maple2.PacketLib.Tools;
 using Ms2.Net;
 using Ms2.Net.Packets;
+using Ms2.Net.Wire;
 using NUnit.Framework;
 
 namespace Ms2.Net.Tests;
@@ -31,7 +32,7 @@ public class RcWeddingTests {
             w.WriteByte(0); w.WriteLong(1); w.WriteByte(3); w.WriteLong(2); w.WriteLong(3);
             w.WriteLong(10); w.WriteLong(11); w.WriteUnicodeString("A"); w.WriteBool(true);
             w.WriteLong(20); w.WriteLong(21); w.WriteUnicodeString("B"); w.WriteBool(false);
-            w.WriteLong(999); w.WriteUnicodeString("w0"); w.WriteUnicodeString("w1"); w.WriteString("a0"); w.WriteString("a1");
+            w.WriteLong(999); w.WriteUnicodeString("w0"); w.WriteUnicodeString("w1"); w.WriteUnicodeString("a0"); w.WriteUnicodeString("a1");
             w.WriteInt(2); w.WriteShort(4); w.WriteLong(50); w.WriteLong(60); w.WriteShort(5); w.WriteLong(-7); w.WriteLong(61);
         }));
         Assert.That((m.Proxy.N18, m.Proxy.State, m.Proxy.N28, m.Proxy.N30), Is.EqualTo((1L, (byte) 3, 2L, 3L)));
@@ -142,6 +143,28 @@ public class RcWeddingTests {
             Assert.That(r.Available, Is.EqualTo(0), file);
         }
         Assert.That(modes, Is.EquivalentTo(new byte[] { 0, 1, 0x17 }));
+    }
+
+    static byte[] Bytes(IOutPacket p) { var w = new ByteWriter(); p.Write(w); return w.Buffer.AsSpan(0, w.Length).ToArray(); }
+
+    // uiweddingdialog.cpp:291 (mode 7), uiweddingpage.cpp:215 (0x22 + the text), :309 (0x25 + the skill id)
+    [Test] public void WeddingRequestsWriteTheirModeAndBody() {
+        Assert.That(Bytes(new WeddingRequest(WeddingRequest.Divorce)), Is.EqualTo(new byte[] { 7 }));
+        Assert.That(Bytes(new WeddingRequest(WeddingRequest.CoupleMessage, Message: "Hi")), Is.EqualTo(new byte[] { 0x22, 2, 0, (byte)'H', 0, (byte)'i', 0 }));
+        Assert.That(Bytes(new WeddingRequest(WeddingRequest.SkillItem, SkillId: 0x01020304)), Is.EqualTo(new byte[] { 0x25, 4, 3, 2, 1 }));
+        Assert.That(new WeddingRequest(7).Op, Is.EqualTo(Outbound.Wedding));
+    }
+
+    // uiweddingpage.cpp:440: Quest 0x27 + the quest id
+    [Test] public void WeddingQuestRewardIsQuestMode0x27() {
+        var p = new QuestWeddingRewardRequest(50000001);
+        Assert.That(p.Op, Is.EqualTo(Outbound.Quest));
+        Assert.That(Bytes(p), Is.EqualTo(new byte[] { 0x27, 0x81, 0xF0, 0xFA, 0x02 }));
+    }
+
+    [Test] public void OutboundWeddingOnBothProfiles() {
+        Assert.That(ProtocolProfile.Kms2525.Number(Outbound.Wedding), Is.EqualTo((ushort) 0xBA));
+        Assert.That(ProtocolProfile.Gms2.Number(Outbound.Wedding), Is.EqualTo((ushort) 0xBC));
     }
 
     [Test] public void NumberOnBothProfiles() {

@@ -245,6 +245,13 @@ public sealed record QuestGuideRewardRequest(int QuestId) : IOutPacket {
     public void Write(ByteWriter w) { w.WriteByte(0x18); w.WriteInt(QuestId); }
 }
 
+/// <summary>Outbound 0x29 mode 0x27 (UIWeddingPageMission::SendQuest @0x140fe8e50, uiweddingpage.cpp:440): u8 0x27, i32 quest id. Claims a
+/// complete wedding (type 10) quest's reward.</summary>
+public sealed record QuestWeddingRewardRequest(int QuestId) : IOutPacket {
+    public Outbound Op => Outbound.Quest;
+    public void Write(ByteWriter w) { w.WriteByte(0x27); w.WriteInt(QuestId); }
+}
+
 /// <summary>Outbound 0x29 mode 0x10 (UILearningQuestDialog vfunc_28 "onOk" @0x140ea12a0, uilearningquestdialog.cpp:179-181):
 /// u8 0x10, i32 learning id (m_18c, the shown row of Table/learningQuest.xml). Starts the learning quest.</summary>
 public sealed record QuestLearningRequest(int LearningId) : IOutPacket {

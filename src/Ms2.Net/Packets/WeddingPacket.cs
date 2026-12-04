@@ -1,5 +1,6 @@
 // Inbound 0x12A Wedding (KMS 0x128, commonfiles/opcodes.h:294): CWeddingManager::OnPacket (weddingmanager.cpp:198).
 using Maple2.PacketLib.Tools;
+using Ms2.Net.Wire;
 
 namespace Ms2.Net.Packets;
 
@@ -13,8 +14,10 @@ public readonly record struct WeddingPartner(long CharacterId, long AccountId, s
 public readonly record struct WeddingLogEntry(ushort Type, long Amount, long Time);
 
 /// <summary>
-/// WeddingProxy::Read (weddingproxy.cpp:227): i64, u8 state, i64, i64, groom, bride, i64 meso, two unicode and two ansi messages, i32 count and
-/// count log entries. The two i64 after the id and the state are unnamed by the client.
+/// WeddingProxy::Read (weddingproxy.cpp:227): i64, u8 state, i64, i64, groom, bride, i64 meso, two unicode messages, the two profile paths
+/// (CInPacket::ReadUnicodeStringA, packet.cpp:537: a unicode string narrowed after the read, so u16 count + UTF-16 on the wire), i32 count and
+/// count log entries. N28 is the divorce base time (GetDivorceTime), N30 the marriage time (the dialog's anniversary and day counter).
+/// MessageW0/MessageA0 are the groom's (SetMessageW/SetMessageA with true), the W1/A1 pair the bride's.
 /// </summary>
 public sealed record WeddingProxyState(long N18, byte State, long N28, long N30, WeddingPartner Groom, WeddingPartner Bride, long Meso,
     string MessageW0, string MessageW1, string MessageA0, string MessageA1, IReadOnlyList<WeddingLogEntry> Log)
@@ -27,7 +30,7 @@ public sealed record WeddingProxyState(long N18, byte State, long N28, long N30,
         var groom = WeddingPartner.Read(r);
         var bride = WeddingPartner.Read(r);
         long meso = r.ReadLong();
-        string w0 = r.ReadUnicodeString(), w1 = r.ReadUnicodeString(), a0 = r.ReadString(), a1 = r.ReadString();
+        string w0 = r.ReadUnicodeString(), w1 = r.ReadUnicodeString(), a0 = r.ReadUnicodeString(), a1 = r.ReadUnicodeString();
         int count = r.ReadInt();
         if (count < 0 || count > r.Available / 18) throw new InvalidDataException($"Wedding log count {count} with {r.Available} bytes left");
         var log = new List<WeddingLogEntry>(count);
@@ -117,5 +120,22 @@ public sealed record WeddingPacket(byte Mode)
         }
         r.ExpectEnd("Wedding " + mode);
         return o;
+    }
+}
+
+/// <summary>
+/// SendOp::Wedding (0xBA; GMS2 0xBC) as the married couple's window writes it: mode 7 alone (UIWeddingDialog::SendWedding @0x140fc7fd0,
+/// the divorce request), 0x22 with the couple message (UIWeddingPageMessage, uiweddingpage.cpp:215, a unicode string) and 0x25 with an
+/// item skill's id (UIWeddingPageSkill onReceive, uiweddingpage.cpp:309, i32).
+/// </summary>
+public sealed record WeddingRequest(byte Mode, string Message = null, int SkillId = 0) : IOutPacket
+{
+    public const byte Divorce = 7, CoupleMessage = 0x22, SkillItem = 0x25;
+    public Outbound Op => Outbound.Wedding;
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        if (Mode == CoupleMessage) w.WriteUnicodeString(Message ?? "");
+        else if (Mode == SkillItem) w.WriteInt(SkillId);
     }
 }

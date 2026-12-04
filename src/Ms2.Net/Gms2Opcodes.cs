@@ -347,6 +347,7 @@ static class Gms2Opcodes {
         [Outbound.WaitingTicket] = 0x6E,
         [Outbound.SyncWorld] = 0xA6,
         [Outbound.BirthdayCard] = 0xA7,     // opcodes-kms2.tsv (confirmed)
+        [Outbound.Wedding] = 0xBC,          // opcodes-kms2.tsv (confirmed, shift 2)
         [Outbound.WeddingBillboard] = 0xBD, // opcodes-kms2.tsv (confirmed)
     };
 }

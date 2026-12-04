@@ -106,6 +106,7 @@ public sealed class GameTables
         BeautyStyleMaxSlotCount = (int)k.Float("BeautyStyleMaxSlotCount", BeautyStyleMaxSlotCount);
         ItemBoxMultiOpenMaxCount = (int)k.Float("ItemBoxMultiOpenMaxCount", ItemBoxMultiOpenMaxCount);
         ItemBoxMultiOpenLimitCount = (int)k.Float("ItemBoxMultiOpenLimitCount", ItemBoxMultiOpenLimitCount);
+        WeddingCoolingOffDay = (int)k.Float("WeddingCoolingOffDay", WeddingCoolingOffDay);
         IngredientFeeReduceLimit = k.Float("IngredientFeeReduceLimit", IngredientFeeReduceLimit);
         CharacterAbilityDefaultPoint = (uint)k.Float("CharacterAbilityDefaultPoint", CharacterAbilityDefaultPoint);
         CharacterAbilityResetCoolTimeMinute = (uint)k.Float("CharacterAbilityResetCoolTimeMinute", CharacterAbilityResetCoolTimeMinute);
@@ -542,6 +543,13 @@ public sealed class GameTables
     /// min(m_194, it)) and ItemBoxMultiOpenLimitCount (the clamp of the bag count in the use dispatch, +0xa340): the Define
     /// defaults 20 and 1000, unit_1402ab440_constantsblocks.cpp:1220, :1221.</summary>
     public int ItemBoxMultiOpenMaxCount = 20, ItemBoxMultiOpenLimitCount = 1000;
+
+    /// <summary>ClientConstants WeddingCoolingOffDay (Define default 7, unit_1402ab440_constantsblocks.cpp:1228): the days after the
+    /// divorce request time that WeddingProxy::GetDivorceTime adds.</summary>
+    public int WeddingCoolingOffDay = 7;
+    WeddingTable wedding;
+    /// <summary>WeddingTable's grades, rewards and skills, read on first use.</summary>
+    public WeddingTable Wedding => wedding ??= WeddingTable.Load(packs);
     /// <summary>ClientConstants IngredientFeeReduceLimit (+0x90fc, default 0.5, constantsblocks.cpp:1146): the cap of a remake
     /// ingredient discount (GetDiscountedIngredientCount @0x140616d40).</summary>
     public float IngredientFeeReduceLimit = 0.5f;
