@@ -1,0 +1,104 @@
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// The movies' own Graphics path callers, run from the game data: the minimap storm ring (controls.Storm.drawCircle: an
+/// alpha 0 fill under a 3 px ring), the cut scene letterbox bars (entity.Matinee.onAddedToStage: a black fill under a
+/// hairline) and the pop-up blocker (PopUpManager.showModal: an invisible fill over the stage that takes every click).
+/// Each draws what the client's DrawingContext records and is hit by its filled path, not by its rectangle.
+/// </summary>
+[DataFixture]
+public class GraphicsCallerTests
+{
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+
+    static void Init()
+    {
+        if (src == null) src = TestData.Movies(TestData.Packs(DataSets.Dir()));
+    }
+
+    /// <summary>A member of a movie class by its local name, in whatever namespace the class declares it.</summary>
+    static Name Member(object o, string n) =>
+        ((AsObject)o).Class.InstanceTraits.FindAny(n) is { } b ? new Name(n, new[] { b.Ns }) : Name.Public(n);
+
+    static object Get(Player p, object o, string n) => p.RT.GetProperty(o, Member(o, n));
+
+    static void Call(Runtime rt, object o, string n, params object[] args) =>
+        rt.Guard("call", n, (rt, o, nm: Member(o, n), args), s => s.rt.CallProperty(s.o, s.nm, s.args));
+
+    /// <summary>Starts the movie and makes one of its classes inside the runtime's guard (class scripts run on first use).</summary>
+    static (Runtime rt, Player p, object made) Make(string movie, string cls, Action<Player> before = null)
+    {
+        var (rt, p) = src.Open(movie, r => r.Budget = 20_000_000);
+        before?.Invoke(p);
+        Assert.That(p.Start(), Is.True, movie + " starts");
+        object made = null;
+        rt.Guard("make", cls, (rt, cls), s => made = s.rt.Construct(s.rt.GetClass(s.cls), Array.Empty<object>()));
+        Assert.That(made, Is.Not.Null, cls + ": " + string.Join("; ", rt.Errors));
+        return (rt, p, made);
+    }
+
+    static void AreBounds(RectD b, double x, double y, double w, double h)
+    {
+        Assert.That(new[] { b.X, b.Y, b.W, b.H }, Is.EqualTo(new[] { x, y, w, h }).Within(0.06), $"bounds {b}");
+    }
+
+    [Test]
+    [GameData]
+    public void StormRingIsDrawnAndHitByItsCircle()
+    {
+        Init();
+        var (rt, p, made) = Make("uiminimapdialog", "scaleform.ms2.controls.Storm");
+        var storm = (AsSprite)made;
+        storm.x = 300; storm.y = 300;
+        p.Stage.addChild(storm);
+        // m_radius starts at 100 and drawCircle returns when the radius is unchanged
+        Call(rt, storm, "drawCircle", 80.0);
+        Assert.That(rt.Errors, Is.Empty, string.Join("; ", rt.Errors));
+        var g = storm.GraphicsOrNull;
+        Assert.That(g, Is.Not.Null, "the ring is recorded");
+        AreBounds(g.Bounds, -81.5, -81.5, 163, 163);
+        Assert.That(p.HitTestShapes(300, 300), Is.True, "the alpha 0 fill inside the ring is hit");
+        Assert.That(p.HitTestShapes(365, 365), Is.False, "inside the ring's rectangle, outside the circle");
+    }
+
+    [Test]
+    [GameData]
+    public void MatineeBarsAreDrawnWithTheirHairline()
+    {
+        Init();
+        var (rt, p, made) = Make("uimatinee", "scaleform.ms2.entity.Matinee", p => { p.StageW = 1280; p.StageH = 720; });
+        var m = (AsSprite)made;
+        // onAddedToStage draws the bars
+        rt.Guard("add", null, (p, m), s => s.p.Stage.addChild(s.m));
+        Assert.That(rt.Errors, Is.Empty, string.Join("; ", rt.Errors));
+        double w = p.Stage.stageWidth + 10, h = p.Stage.stageHeight * 0.1;
+        foreach (var n in new[] { "m_top", "m_bottom" })
+        {
+            var bar = (AsSprite)Get(p, m, n);
+            Assert.That(bar.GraphicsOrNull, Is.Not.Null, n);
+            AreBounds(bar.graphics.Bounds, -0.5, -0.5, w + 1, h + 1);
+            var (gx, gy) = bar.LocalToGlobal(w / 2, h / 2);
+            Assert.That(p.HitTestShapes(gx, gy), Is.True, $"{n} is hit at its middle");
+        }
+    }
+
+    [Test]
+    [GameData]
+    public void PopUpBlockerTakesClicksOverTheStage()
+    {
+        Init();
+        var (rt, p, dialog) = Make("background", "flash.display.Sprite");
+        object pm = null;
+        rt.Guard("class", null, rt, r => pm = r.GetClass("scaleform.clik.managers.PopUpManager"));
+        p.Call(pm, "init", p.Stage);
+        p.Call(pm, "showModal", dialog);
+        Assert.That(rt.Errors, Is.Empty, string.Join("; ", rt.Errors));
+        Assert.That(p.HitTestShapes(p.Stage.stageWidth / 2, p.Stage.stageHeight / 2), Is.True);
+        Assert.That(p.HitTestShapes(5, 5), Is.True);
+    }
+}
