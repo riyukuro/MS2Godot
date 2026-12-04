@@ -153,7 +153,7 @@ public sealed class PackSet : IDisposable
             if (disposing)
             {
                 z.Dispose();
-                if (rented != null) { ArrayPool<byte>.Shared.Return(rented); rented = null; }
+                if (rented != null) { Buffers.Return(rented); rented = null; }
             }
             base.Dispose(disposing);
         }
@@ -191,6 +191,12 @@ public sealed class PackSet : IDisposable
     static int Miss() { Interlocked.Increment(ref FastAesMisses); return -1; }
 
     const int KeystreamChunk = 4096;
+
+    /// <summary>The pool of the encoded bytes a read decrypts in. Not ArrayPool.Shared: that one keeps an array per thread
+    /// and per core for each size, freed only by gen2 collections a minute after its last use, so a burst of reads on all
+    /// cores (a field load) left ~95 MB of buffers held on a 32-core box. This one keeps at most 4 arrays of each size up
+    /// to 4 MB (under 32 MB in all); an entry encoded larger gets a new array.</summary>
+    internal static readonly ArrayPool<byte> Buffers = ArrayPool<byte>.Create(4 << 20, 4);
 
     static int FastAes(IPackFileHeader h, Encryption flag, Span<byte> src, out bool decoded)
     {
@@ -247,7 +253,7 @@ public sealed class PackSet : IDisposable
                     if (z.Read(more) != 0) return Fallback(a, e);
                     return output;
                 }
-                finally { if (pooled) ArrayPool<byte>.Shared.Return(plain); }
+                finally { if (pooled) Buffers.Return(plain); }
             }
         }
         catch (Exception) { }
@@ -278,7 +284,7 @@ public sealed class PackSet : IDisposable
             if (!noDecrypt && h.EncodedFileSize > 0 && h.FileSize > 0 && h.FileSize <= int.MaxValue)
             {
                 int size = checked((int)h.EncodedFileSize);
-                var buf = ArrayPool<byte>.Shared.Rent(size);
+                var buf = Buffers.Rent(size);
                 bool give = false;
                 try
                 {
@@ -296,7 +302,7 @@ public sealed class PackSet : IDisposable
                     length = plain?.Length ?? 0;
                     return plain;
                 }
-                finally { if (!give) ArrayPool<byte>.Shared.Return(buf); }
+                finally { if (!give) Buffers.Return(buf); }
             }
         }
         catch (Exception) { }

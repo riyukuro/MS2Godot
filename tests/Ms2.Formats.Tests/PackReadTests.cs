@@ -175,6 +175,36 @@ public class PackReadTests
         Assert.That(checkedEntries, Is.GreaterThan(0));
     }
 
+    /// <summary>The read buffers stay bounded: reads on every core at once (a field load) leave at most the read pool's
+    /// arrays held (4 of each size up to 4 MB, under 32 MB), where the shared pool kept an array per core and size (~95 MB
+    /// after this burst on a 32-core box) until gen2 collections trimmed them.</summary>
+    [Test]
+    [GameData]
+    public void ParallelReadsLeaveABoundedPool()
+    {
+        var data = DataSets.Dir();
+        var packs = new PackSet(data);
+        var sample = new List<(string Archive, string Name)>();
+        var rnd = new Random(11);
+        foreach (var archive in new[] { "Resource/Model/Textures", "Resource/Model/Map", "Resource/Model/Character", "Resource/Model/Effect", "Resource/Image" })
+        {
+            var path = Path.Combine(data, archive + ".m2d");
+            if (!File.Exists(path)) continue;
+            using var reader = new M2dReader(path);
+            var all = reader.Files.Where(f => f.FileHeader.FileSize < 64 << 20).Select(f => f.Name.Replace('\\', '/')).ToList();
+            foreach (var name in all.OrderBy(_ => rnd.Next()).Take(600)) sample.Add((archive, name));
+            packs.Read(archive, sample[^1].Name);   // the archive's index is opened before the count
+        }
+        Assert.That(sample, Is.Not.Empty);
+        long Live() { GC.Collect(2, GCCollectionMode.Forced, true, true); GC.WaitForPendingFinalizers(); GC.Collect(2, GCCollectionMode.Forced, true, true); return GC.GetTotalMemory(true); }
+        long before = Live();
+        for (int round = 0; round < 3; round++)
+            Parallel.ForEach(sample, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(Environment.ProcessorCount, 16) }, s => packs.Read(s.Archive, s.Name));
+        long held = Live() - before;
+        GC.KeepAlive(packs);
+        Assert.That(held, Is.LessThan(40L << 20), $"held after {sample.Count * 3} parallel reads on {Environment.ProcessorCount} cores");
+    }
+
     /// <summary>Archives opened side by side by Prefetch (and by reads from several threads at once) hold the same entries and bytes as opened one by one.</summary>
     [Test]
     [GameData]
