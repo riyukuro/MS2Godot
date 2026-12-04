@@ -29,6 +29,23 @@ public class BossTargetCameraTests
     }
 
     [Test]
+    public void ANewBossModeWithoutFileDataStartsAtItsConstructorState()
+    {
+        // SetMode(0x12) after a local mode: the constructor's m_68 = pi, m_6c = 1.3089969, the default data, no boss
+        var m = new BossTargetCameraMode();
+        Assert.That(m.HAngle, Is.EqualTo(3.1415927f));
+        Assert.That(m.VAngle, Is.EqualTo(1.3089969f));
+        Assert.That(m.BossId, Is.EqualTo(0));
+        Assert.That(m.Data.ViewOffsetZ, Is.EqualTo(200f));
+        var t = m.TargetPoint(new Vector3(0, 0, 0), null);
+        Assert.That(t, Is.EqualTo(new Vector3(0, 0, 200)));
+        var eye = m.Eye(t);                                  // h pi: behind on -y; v 75 degrees: cos 0.2588 up
+        Assert.That(eye.X, Is.EqualTo(0f).Within(0.5f));
+        Assert.That(eye.Y, Is.EqualTo(-2000f).Within(0.01f));
+        Assert.That(eye.Z, Is.EqualTo(200f + 2000f * 0.25881904f).Within(0.5f));
+    }
+
+    [Test]
     public void ABossInRangeMovesTheTargetToItHalfWayUp()
     {
         var m = Zakum();

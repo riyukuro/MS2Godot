@@ -116,11 +116,15 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     readonly TargetCameraZoom zoom = new();   // CTargetCameraMode's distance, angle and passes
     readonly HomeCameraMode homeCamera = new();   // CHomeCameraMode (mode 17), which replaces the follow mode on a home after ApplyHomeCamera
     /// <summary>The field's boss target camera (mode 0x12, <see cref="Ms2.Formats.World.BossTargetCameraMode"/>): LoadMapCamera's file
-    /// camera, which the field entry's FUN_140aec8a0 sets (worldservice_1.cpp:3132-3134); null when the field has none.</summary>
+    /// camera, which the field entry's FUN_140aec8a0 sets (worldservice_1.cpp:3132-3134); null when the field has none. A local
+    /// mode started from it ends into a new one at the constructor's state (<see cref="World.ILocalCameraFollow.SetFieldMode"/>).
+    /// STILL-OPEN: the local mode's target-lost FUN_140aec8a0(false), which applies the file camera again.</summary>
     Ms2.Formats.World.BossTargetCameraMode bossCamera;
-    /// <summary>The boss camera runs: from the field entry until a trigger camera leaves the follow mode (its return is
-    /// SetMode(2), triggeractioncli.cpp:989/993, the plain follow mode).</summary>
+    /// <summary>The boss camera runs: from the field entry until a trigger camera leaves it (its return is SetMode(2),
+    /// triggeractioncli.cpp:989/993, the plain follow mode); the trigger camera's mode type is 0x12 meanwhile.</summary>
     bool bossCameraOn;
+    /// <summary>The boss mode's placed eye (m_d8) as the last pass set it, in MS2 axes.</summary>
+    System.Numerics.Vector3 bossPlacedEye;
     float extraDistanceConst = Ms2.Formats.World.TargetCameraZoom.DefaultExtraDistance;   // the constants' CameraExtraDistance
     /// <summary>The own pc's cube mode (PC::IsInCubeMode), for GetPlayerHeight; set by the live session.</summary>
     public Func<bool> InCubeMode;
@@ -1124,7 +1128,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (CameraTarget is not { } p) return;   // vfunc_8 stops without a target: the camera holds where it is
         if (bossCameraOn)
         {
-            if (TriggerCamera != null && TriggerCamera.ModeType is not (World.TriggerCamera.Target or World.TriggerCamera.LocalTarget)) bossCameraOn = false;
+            if (TriggerCamera != null && TriggerCamera.ModeType is not (World.TriggerCamera.BossTarget or World.TriggerCamera.LocalTarget)) bossCameraOn = false;
             else { UpdateBossCamera(p, (float)dt); return; }
         }
         var ms2yaw = Mathf.DegToRad(cam.HAngleDeg + 180f) + camYaw;
@@ -1158,6 +1162,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         var bossAt = b.BossId != 0 ? ObjectPosition?.Invoke(b.BossId) : null;
         var t = b.TargetPoint(ToMs2(p), bossAt);
         var eye = b.Eye(t);
+        bossPlacedEye = eye;
         var look = new Vector3(t.X, t.Z, -t.Y);
         var e = new Vector3(eye.X, eye.Z, -eye.Y);
         var offset = e - look;
@@ -1407,6 +1412,26 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         {
             var shown = PoseOf(shownCam ?? camera.GlobalTransform);
             var euler = player?.CameraEuler ?? default;
+            if (bossCameraOn)
+            {
+                // CBossTargetCamera (a CTargetCameraMode, so the shown and placed cameras and loose are read): vfunc_1 0x12,
+                // m_68 / m_6c, m_50; vfunc_35 is the inherited m_78, which the boss mode never sets (its vfunc_6/8/24
+                // replace the follow mode's, the only writers besides the smooth zoom FUN_14183c670), so it stays the
+                // constructor's zero point (targetcameramode.cpp:108)
+                var b = bossCamera;
+                return new Ms2.Ui.LocalCameraPrev
+                {
+                    Type = World.TriggerCamera.BossTarget,
+                    Yaw = b.HAngle, Pitch = b.VAngle, Distance = b.Distance,
+                    Setting = new Ms2.Ui.LocalCameraSetting(modeFov, 250, 18000, shown.Position, shown.Rotation),
+                    Center = System.Numerics.Vector3.Zero,
+                    Shown = shown,
+                    Placed = new Ms2.Ui.CameraPose(bossPlacedEye, new System.Numerics.Vector3(euler.X, euler.Y, euler.Z)),
+                    LooseFinal = looseFinal, LooseNow = looseNow, LooseUpdate = looseUpdate,
+                    Nearest = TargetCameraZoom.Nearest, Farthest = zoom.Setting.Distance,
+                    ZoomOutHeight = zoom.Setting.ZoomOutHeightOffset, ZoomInHeight = zoom.Setting.ZoomInHeightOffset,
+                };
+            }
             return new Ms2.Ui.LocalCameraPrev
             {
                 Type = World.TriggerCamera.Target,
@@ -1424,6 +1449,17 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     }
 
     float World.ILocalCameraFollow.FollowDistance => zoom.Distance;
+
+    int World.ILocalCameraFollow.FieldModeType => bossCameraOn ? World.TriggerCamera.BossTarget : World.TriggerCamera.Target;
+
+    void World.ILocalCameraFollow.SetFieldMode(int nMode)
+    {
+        if (nMode != World.TriggerCamera.BossTarget) { bossCameraOn = false; return; }
+        bossCamera = new Ms2.Formats.World.BossTargetCameraMode();
+        bossCameraOn = true;
+        shownCam = null;            // vfunc_6: m_f0 = 0, the next pass takes the placed camera
+        camBlending = false;
+    }
 
     void World.ILocalCameraFollow.TakeShown(Ms2.Ui.CameraPose shown)
     {
@@ -1492,6 +1528,11 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             }
             else if ((TriggerCamera?.ModeType ?? World.TriggerCamera.Target) == World.TriggerCamera.Target)
                 ((World.ILocalCameraFollow)this).Retarget(null);
+            else if (TriggerCamera?.ModeType == World.TriggerCamera.BossTarget)
+            {
+                shownCam = null;     // the boss mode's vfunc_24 (bosstargetcamera.cpp:305-310): vfunc_6(0), m_f0 = 0
+                camBlending = false;
+            }
         }
         other?.SetCameraMode(CameraModeType);
     }

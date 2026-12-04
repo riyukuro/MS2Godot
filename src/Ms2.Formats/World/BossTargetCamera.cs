@@ -98,6 +98,17 @@ public sealed class BossTargetCameraMode
         Distance = data.ZoomOut;
     }
 
+    /// <summary>A mode SetMode(0x12) makes with no file data after it (the local mode's end into the boss mode it started
+    /// from): the constructor's state (bosstargetcamera.cpp:131-138), the default m_data, m_68 = pi, m_6c = 1.3089969
+    /// (75 degrees from the up axis), no boss (m_108 = 0).</summary>
+    public BossTargetCameraMode()
+    {
+        Data = new BossTargetCameraData();
+        HAngle = 3.1415927f;
+        VAngle = 1.3089969f;
+        Distance = Data.ZoomOut;
+    }
+
     /// <summary>FUN_140a38570: the look point for the player at <paramref name="player"/> and the boss at <paramref name="boss"/>
     /// (null when <see cref="BossId"/> names no object); sets <see cref="Distance"/>.</summary>
     public Vector3 TargetPoint(Vector3 player, Vector3? boss)

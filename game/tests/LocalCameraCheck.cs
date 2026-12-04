@@ -34,6 +34,9 @@ public partial class LocalCameraCheck : Node
         public Ms2.Ui.CameraPose? Taken;
         public float? RetargetDistance = -1;
         public int Retargets;
+        /// <summary>The field's own camera mode: 2 the follow mode, 0x12 the boss target mode.</summary>
+        public int FieldMode = TriggerCamera.Target;
+        public readonly List<int> FieldModeSets = new();
         public Ms2.Ui.LocalCameraPrev LocalPrev
         {
             get
@@ -44,7 +47,7 @@ public partial class LocalCameraCheck : Node
                 var rot = new System.Numerics.Vector3(rx, ry, rz);
                 return new Ms2.Ui.LocalCameraPrev
                 {
-                    Type = TriggerCamera.Target, Yaw = yaw, Pitch = pitch, Distance = d,
+                    Type = FieldMode, Yaw = yaw, Pitch = pitch, Distance = d,
                     Setting = new Ms2.Ui.LocalCameraSetting(34, 250, 18000, eye, rot), Center = Center,
                     Shown = new Ms2.Ui.CameraPose(eye, rot), Placed = new Ms2.Ui.CameraPose(eye, rot),
                     LooseFinal = 2, LooseNow = 2, LooseUpdate = 1, Nearest = 150, Farthest = 1000,
@@ -54,6 +57,8 @@ public partial class LocalCameraCheck : Node
         public float FollowDistance => 800f;
         public void TakeShown(Ms2.Ui.CameraPose shown) => Taken = shown;
         public void Retarget(float? distance) { RetargetDistance = distance; Retargets++; }
+        public int FieldModeType => FieldMode;
+        public void SetFieldMode(int nMode) { FieldMode = nMode; FieldModeSets.Add(nMode); }
     }
 
     sealed class Player : Ms2.Ui.ILocalCameraTarget
@@ -112,6 +117,7 @@ public partial class LocalCameraCheck : Node
         Box();
         Scope();
         EnableLocalCamera();
+        Boss();
     }
 
     void Trigger()
@@ -194,6 +200,44 @@ public partial class LocalCameraCheck : Node
         var (c2, _, _) = Field(2000064, at - new System.Numerics.Vector3(0, 20, 0));
         c2.Update(1 / 60f);
         Mode("02000064 460 from setup 101", c2, TriggerCamera.Target);
+    }
+
+    /// <summary>A local mode started from the boss target mode (0x12) ends into a new boss target mode, not the follow one
+    /// (localtargetcameramode.cpp:228-231, FUN_140aed260): no shown camera is handed to the follow mode (vfunc_7 does that
+    /// only for 2) and the follow mode is not placed again; a SetMode(2) after it puts the follow mode back.</summary>
+    void Boss()
+    {
+        var (c, f, p) = Field(52000066, new System.Numerics.Vector3(0, 0, 1500));
+        if (Ms2.Ui.LocalCameraSetup.FindTrigger(c.Setups, 700) is not { } s) { fails.Add("boss: no Operate 2 setup 700"); return; }
+        p.Position = s.Setting.Position;
+        f.Center = s.Setting.Position;
+        f.FieldMode = TriggerCamera.BossTarget;
+        Mode("boss: the field's boss mode", c, TriggerCamera.BossTarget);
+        c.EnterLocal(700, 0, true);
+        Mode("boss: 700 enter", c, TriggerCamera.LocalTarget);
+        if (c.Local?.PreviousType != TriggerCamera.BossTarget) fails.Add($"boss: the local mode's previous type {c.Local?.PreviousType} (want 0x12)");
+        Frames(c, s.InterpolationTime + 0.1f);
+        c.EnterLocal(700, 0, false);
+        Mode("boss: 700 leave", c, TriggerCamera.BossTarget);
+        if (f.FieldModeSets.Count != 1 || f.FieldModeSets[0] != TriggerCamera.BossTarget) fails.Add($"boss leave: field modes set {string.Join(",", f.FieldModeSets)} (want a new 0x12)");
+        if (f.Taken != null) fails.Add("boss leave: the follow mode took the shown camera");
+        if (f.Retargets != 0) fails.Add($"boss leave: the follow mode was placed again {f.Retargets} times");
+
+        // the move back (cameras off) sets the boss mode pending; the next Update sets it
+        c.EnterLocal(700, 0, true);
+        Frames(c, 0.5f);
+        c.LocalCamerasOn = false;
+        c.Update(1 / 60f);
+        for (int i = 0; i < 600 && c.ModeType == TriggerCamera.LocalTarget; i++) c.Update(1 / 60f);
+        Mode("boss: cameras off, back", c, TriggerCamera.BossTarget);
+        if (f.FieldModeSets.Count != 2 || f.FieldModeSets[1] != TriggerCamera.BossTarget) fails.Add($"boss cameras off: field modes set {string.Join(",", f.FieldModeSets)}");
+        if (f.Taken != null) fails.Add("boss cameras off: the follow mode took the shown camera");
+        c.LocalCamerasOn = true;
+
+        c.SetMode(TriggerCamera.Target, false);
+        Mode("boss: SetMode(2)", c, TriggerCamera.Target);
+        if (f.FieldModeSets[^1] != TriggerCamera.Target) fails.Add("boss: SetMode(2) did not put the follow mode back");
+        notes.Add($"boss: field modes {string.Join(",", f.FieldModeSets)}");
     }
 
     /// <summary>The fields of the trigger xmls' EnableLocalCamera uses (both data sets).</summary>
