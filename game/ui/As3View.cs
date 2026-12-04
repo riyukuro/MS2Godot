@@ -1460,11 +1460,10 @@ public partial class FieldText : Node2D
         var gs = GetGlobalTransform().Scale;
         float sx = Math.Max(0.001f, Math.Abs(gs.X)), sy = Math.Max(0.001f, Math.Abs(gs.Y));
         var f = tf.Format;
-        var filters = Filters();
         object N(object v) => v == null || Rt.IsNullish(v) ? null : v;
         // what the node is built from; the box is not in it: a box that changed moves and resizes the node
         var key = new Look(N(f?.font), N(f?.size), N(f?.color), N(f?.align), N(f?.leading), tf.wordWrap, tf.multiline,
-            (int)MathF.Round(sx * 1000), (int)MathF.Round(sy * 1000), filters?.ToJsonString(), tf.antiAliasType, tf.TextAutoSize,
+            (int)MathF.Round(sx * 1000), (int)MathF.Round(sy * 1000), FiltersKey(), tf.antiAliasType, tf.TextAutoSize,
             tf.type, tf.autoSizeMode);
         bool rebuilt = !hasBuilt || key != built;
         var box = tf.Box;
@@ -1492,7 +1491,7 @@ public partial class FieldText : Node2D
             };
             node = new TextNode(scope, sym, sx, sy) { PlacedInField = true };
             AddChild(node);
-            if (filters != null) node.ApplyFilters(filters, sy);
+            if (Filters() is { } filters) node.ApplyFilters(filters, sy);
             built = key; hasBuilt = true; builtBox = box;
             version = -1;
             // a click on a link is tested where this node drew the text (its wrap, its scroll), not on the runtime's own layout
@@ -1539,6 +1538,46 @@ public partial class FieldText : Node2D
 
     int shownLine;
     bool shownAtEnd;
+
+    // the filters part of the look: the layout string of Filters(), made again only when the filters differ from the
+    // ones it was made for (each sync of the field asks it, and the string was 28 MB of a 20 min play). The placement's
+    // list is the layout's own node, never changed: it is compared by reference; the script's by each filter's values.
+    object filtersPlace;
+    bool filtersScript;
+    string filtersKey;
+    readonly List<FilterVals> filtersSeen = new();
+    readonly record struct FilterVals(bool Glow, uint Color, double BlurX, double BlurY, double Angle, double Distance, double Strength);
+
+    string FiltersKey()
+    {
+        if (tf.Filters is not AsArray a)
+        {
+            var place = tf.PlaceFilters;
+            if (filtersScript || !ReferenceEquals(place, filtersPlace) || (place != null && filtersKey == null))
+            {
+                filtersScript = false; filtersPlace = place; filtersSeen.Clear();
+                filtersKey = place?.ToJsonString();
+            }
+            return filtersKey;
+        }
+        int n = 0;
+        bool same = filtersScript;
+        foreach (var x in a.Items)
+        {
+            FilterVals v;
+            if (x is AsDropShadowFilter d) v = new(false, d.color, d.blurX, d.blurY, d.angle, d.distance, d.strength);
+            else if (x is AsGlowFilter g) v = new(true, g.color, g.blurX, g.blurY, 0, 0, g.strength);
+            else continue;
+            if (same && (n >= filtersSeen.Count || filtersSeen[n] != v)) same = false;
+            if (!same) { if (n < filtersSeen.Count) filtersSeen[n] = v; else filtersSeen.Add(v); }
+            n++;
+        }
+        if (same && n == filtersSeen.Count) return filtersKey;
+        if (filtersSeen.Count > n) filtersSeen.RemoveRange(n, filtersSeen.Count - n);
+        filtersScript = true; filtersPlace = null;
+        filtersKey = Filters().ToJsonString();
+        return filtersKey;
+    }
 
     /// <summary>The field's filters as the layout writes them: the ones ActionScript set (angle in degrees), else the placement's.</summary>
     JsonArray Filters()
