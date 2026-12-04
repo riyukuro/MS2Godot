@@ -4,6 +4,7 @@ using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Quest;
+using Ms2.Ui.Items;
 
 namespace Ms2.Ui.Hud;
 
@@ -14,9 +15,8 @@ namespace Ms2.Ui.Hud;
 /// the level's sub tab (<see cref="DungeonCategoryTable"/>), tab 1 the event, item, guild raid, dark stream and VIP groups. Below sit the
 /// find component (match, party search, setting) and the weekly reward component. The bookmarks (m_bookmarks) are the room ids the find
 /// button matches for; they persist in the dialog's settings file as the attribute "dungeon".
-/// STILL-OPEN: the weekly reward preview (RewardContentsTable::GetReward of the next united weekly step: the first item's binding, the meso and
-/// the exp, <see cref="WeeklyRewardPreview"/>) has no table here, so those three members stay unset; the local player's gear
-/// score is a hook (FUN_14152ea50).
+/// The weekly reward component shows the next united weekly step's reward (RewardContentsTable::GetReward: the first item's binding, the meso
+/// and the exp, <see cref="GameTables.RewardContents"/>). STILL-OPEN: the local player's gear score is a hook (FUN_14152ea50).
 /// </summary>
 public sealed class DungeonControlCenterController : UiController
 {
@@ -72,9 +72,15 @@ public sealed class DungeonControlCenterController : UiController
     public Func<int, bool> IsFeatureEnabled;
     /// <summary>GetMyCharacter()->GetRecord(): the server clock.</summary>
     public Func<long> ServerTime;
-    /// <summary>RewardContentsTable::GetReward(rewardId, level) for the weekly step: the first item's binding string, the meso and the exp
-    /// (before the boost rates). STILL-OPEN: null, so the three members stay unset.</summary>
-    public Func<uint, ushort, (string Binding, long Meso, long Exp)?> WeeklyRewardPreview;
+    /// <summary>m_binder (ctor @0x140c0ab00 area, "DungeonControlCenter"): the slot of the weekly reward's first item, cleared when the dialog closes (vfunc_67).</summary>
+    ItemSlotBinder binder;
+
+    /// <summary>vfunc_67 (@0x140c0b020): UIDialog's, then the binder's slots are released.</summary>
+    public override void Close()
+    {
+        binder?.Clear();
+        base.Close();
+    }
 
     /// <summary>The packets the find component sends (FUN_140710590).</summary>
     public Action<IOutPacket> Send = _ => { };
@@ -297,7 +303,7 @@ public sealed class DungeonControlCenterController : UiController
     /// <summary>
     /// UpdateWeeklyReward (@0x140c0bab0, :458): the weekly record (room 0x3ee) gives "weekly" and "daily"; the next united weekly step is the
     /// first whose count the weekly count has not reached (none: the maximum, complete, "count" the complete text; else the remaining
-    /// count); that step's reward gives binding, meso and exp (STILL-OPEN, see <see cref="WeeklyRewardPreview"/>); then
+    /// count); that step's reward gives binding, meso and exp (<see cref="GameTables.RewardContents"/>); then
     /// m_dungeonRewardComponent.setData.
     /// </summary>
     public void UpdateWeeklyReward()
@@ -332,20 +338,31 @@ public sealed class DungeonControlCenterController : UiController
             data["complete"] = 0;
             data["count"] = ClientFormat.Format(Common("s_dungeon_control_center_require_reward_count"), (uint)(next - (uint)weekly));
         }
-        if (rooms.FindUnitedWeeklyReward(next) is { } reward && WeeklyRewardPreview?.Invoke(reward.RewardId, me.Level) is { } preview)
+        if (rooms.FindUnitedWeeklyReward(next) is { } reward)
         {
-            long meso = preview.Meso, exp = preview.Exp;
+            // GetReward's result is not tested: an unknown reward id leaves the zeroes (uidungeoncategory.cpp:496-515)
+            var result = new QuestRewards.RewardResult();
+            Tables.RewardContents.GetReward(reward.RewardId, me.Level, result);
+            if (result.Items.Count > 0)
+            {
+                binder ??= new ItemSlotBinder(Model, "DungeonControlCenter");
+                data["binding"] = binder.BindNewItem((int)result.Items[0].ItemId, result.Items[0].Rank, (int)result.Items[0].Count);
+            }
+            long meso = result.Meso, exp = result.Exp;
             if (Feature(0xb9) && Records.IsBoostActive())
             {
                 meso *= Records.BoostB;             // GetRateB
                 exp *= Records.BoostA;              // GetRateA
             }
-            if (preview.Binding != null) data["binding"] = preview.Binding;
             data["meso"] = NumberText.Group(meso.ToString(CultureInfo.InvariantCulture));
             data["exp"] = ClientFormat.Format(Common("s_number_string_exp"), NumberText.Group(exp.ToString(CultureInfo.InvariantCulture)));
         }
+        LastWeeklyReward = data;
         if (Host.Child("m_dungeonRewardComponent") is { } comp) Host.Invoke(comp, "setData", data);
     }
+
+    /// <summary>The members UpdateWeeklyReward passed to setData (weekly, daily, complete, count, binding, meso, exp).</summary>
+    internal IReadOnlyDictionary<string, object> LastWeeklyReward { get; private set; }
 
     long Now() => ServerTime != null ? ServerTime() : Records.ServerTime();
 

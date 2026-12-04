@@ -24,7 +24,8 @@ public sealed class QuestRewards
     readonly ExpCurve[] typeCurves = Enumerable.Range(0, 0x30).Select(_ => new ExpCurve()).ToArray();
     // RewardContentsTable
     readonly Dictionary<uint, List<long>> mesoTables = new();
-    readonly Dictionary<uint, (uint MesoTable, double MesoFactor)> contents = new();
+    readonly Dictionary<uint, RewardRow> contents = new();
+    readonly Dictionary<uint, List<ItemGroup>> itemTables = new();      // m_itemTables
     // CGuildXmlData::questFactors (memset 0 by the ctor)
     readonly float[,] guildFactors = new float[300, 5];
     // CGloabalFactor::m_multi
@@ -40,7 +41,7 @@ public sealed class QuestRewards
 
     /// <summary>The client tables from the packs: Table/nextExp, ExpBaseTable, RewardContentExpStaticTable, commonExpTable,
     /// RewardContentMesoTable, RewardContentMesoStaticTable, RewardContent, GuildQuestRewardFactor and multicontrol.</summary>
-    public static QuestRewards Load(PackSet packs, string locale, Func<XElement, bool> available)
+    public static QuestRewards Load(PackSet packs, string locale, Func<XElement, bool> available, bool withItems = false)
     {
         var r = new QuestRewards();
         XDocument Doc(string file)
@@ -58,6 +59,7 @@ public sealed class QuestRewards
         r.ReadMesoTable(Doc("rewardcontentmesotable.xml"), available);
         r.ReadMesoTable(Doc("rewardcontentmesostatictable.xml"), available);
         r.ReadContents(Doc("rewardcontent.xml"), available);
+        if (withItems) r.ReadItemTable(Doc("rewardcontentitemtable.xml"), available);
         r.LoadGuildQuestRewardFactor(Doc("guildquestrewardfactor.xml"), available);
         r.LoadMultiControl(Doc("multicontrol.xml"));
         return r;
@@ -189,19 +191,115 @@ public sealed class QuestRewards
         return true;
     }
 
+    /// <summary>RewardContents (rewardcontentstable.h): a reward id's tables and factors (the adventure exp table id is not used here).</summary>
+    readonly record struct RewardRow(uint MesoTable, double MesoFactor, uint ExpTable, double ExpFactor, uint ItemTable);
+
+    /// <summary>RewardContentsItem, an ItemEntity (itemID, grade, count; defaults rank 1, count 1) with its "prob" (10000 = 100%).</summary>
+    public readonly record struct RewardItem(uint ItemId, int Rank, uint Count, uint Prob);
+
+    /// <summary>RewardContentsItemGroup: the items of a level range (both 0 = every level).</summary>
+    sealed class ItemGroup
+    {
+        public ushort MinLevel, MaxLevel;
+        public readonly List<RewardItem> Items = new();
+    }
+
+    /// <summary>RewardContentsTable::Result (rewardcontentstable.h): the meso, the exp and the rolled items. STILL-OPEN: m_nAdventureExp
+    /// (CAdventureLevelTable::FindUnused2) is not read here; no dialog shows it.</summary>
+    public sealed class RewardResult
+    {
+        public long Meso, Exp;
+        public readonly List<RewardItem> Items = new();
+    }
+
+    /// <summary>FUN_140768040 (questmasktable.cpp:477): the percent roll, GetRandomRange(10000, 0) &lt; chance. Replaceable by a test.</summary>
+    public Func<uint, bool> PercentRoll = chance => (uint)Random.Shared.Next(0, 10000) < chance;
+
     /// <summary>RewardContentsTable::ReadContents (RewardContents::Load): each available row with a rewardID, a later one replacing.</summary>
     public void ReadContents(XDocument doc, Func<XElement, bool> available)
     {
         foreach (var v in doc?.Root?.Elements("v") ?? Enumerable.Empty<XElement>())
         {
             if (!available(v)) continue;
-            int id = 0, meso = 0;
+            uint id = 0, meso = 0, expTable = 0, itemTable = 0;
             QuestTable.QueryUInt(v, "rewardID", ref id);
             QuestTable.QueryUInt(v, "mesoTableID", ref meso);
-            double factor = DoubleAttr(v, "mesoFactor", 1.0);
+            QuestTable.QueryUInt(v, "expTableID", ref expTable);
+            QuestTable.QueryUInt(v, "itemTableID", ref itemTable);
+            double factor = DoubleAttr(v, "mesoFactor", 1.0), expFactor = DoubleAttr(v, "expFactor", 1.0);
             if (id == 0) continue;
-            contents[(uint)id] = ((uint)meso, factor);
+            contents[id] = new RewardRow(meso, factor, expTable, expFactor, itemTable);
         }
+    }
+
+    /// <summary>
+    /// RewardContentsTable::ReadItemTable (@0x1407713d0) with RewardContentsItemTable::Load (@0x140770810) and RewardContentsItemGroup::Load
+    /// (@0x1407704a0): each available table with an itemTableID keeps its groups; a group with an item without id or count is skipped,
+    /// a table without groups is dropped, and a second table of one id stops the read (the load returns false).
+    /// </summary>
+    public bool ReadItemTable(XDocument doc, Func<XElement, bool> available)
+    {
+        foreach (var t in doc?.Root?.Elements("table") ?? Enumerable.Empty<XElement>())
+        {
+            if (!available(t)) continue;
+            uint id = 0;
+            QuestTable.QueryUInt(t, "itemTableID", ref id);
+            if (id == 0) continue;
+            var groups = new List<ItemGroup>();
+            foreach (var v in t.Elements("v"))
+            {
+                var g = new ItemGroup();
+                int low = 0, high = 0;
+                QuestTable.QueryUInt(v, "minLevel", ref low);
+                QuestTable.QueryUInt(v, "maxLevel", ref high);
+                g.MinLevel = (ushort)low;
+                g.MaxLevel = (ushort)high;
+                bool ok = true;
+                foreach (var item in v.Elements("item"))
+                {
+                    uint itemId = 0, count = 1, prob = 0;
+                    int rank = 1;
+                    QuestTable.QueryUInt(item, "itemID", ref itemId);
+                    QuestTable.QueryInt(item, "grade", ref rank);
+                    QuestTable.QueryUInt(item, "count", ref count);
+                    QuestTable.QueryUInt(item, "prob", ref prob);
+                    if (itemId == 0 || count == 0) { ok = false; break; }
+                    g.Items.Add(new RewardItem(itemId, rank, count, prob));
+                }
+                if (ok) groups.Add(g);
+            }
+            if (groups.Count == 0) continue;
+            if (itemTables.ContainsKey(id)) return false;
+            itemTables[id] = groups;
+        }
+        return true;
+    }
+
+    /// <summary>RewardContentsTable::GetReward (@0x140770e40): false for an unknown reward id; the exp is CExpTable::GetScaledValue, the
+    /// meso GetMeso, the items GetItems (the first group whose level range fits, each item kept by its percent roll).</summary>
+    public bool GetReward(uint rewardId, ushort level, RewardResult result)
+    {
+        if (!contents.TryGetValue(rewardId, out var c)) return false;
+        result.Exp = GetScaledValue(level, c.ExpTable, c.ExpFactor);
+        GetRewardMeso((int)rewardId, level, out result.Meso);
+        if (itemTables.TryGetValue(c.ItemTable, out var groups))
+            foreach (var g in groups)
+            {
+                if ((g.MinLevel != 0 || g.MaxLevel != 0) && (level < g.MinLevel || level > g.MaxLevel)) continue;
+                foreach (var item in g.Items)
+                    if (item.Prob == 0 || PercentRoll(item.Prob)) result.Items.Add(item);
+                break;
+            }
+        return true;
+    }
+
+    /// <summary>CExpTable::GetScaledValue (@0x1403537a0): 0 for no table id, else the curve's value at the level times the factor, rounded,
+    /// at least 1 (a table that was never read counts as an empty curve).</summary>
+    public long GetScaledValue(int level, uint tableId, double factor)
+    {
+        if (tableId == 0) return 0;
+        long value = curves.TryGetValue(tableId, out var curve) ? curve.GetValue(level) : 0;
+        return Math.Max((long)(value * factor + 0.5), 1L);
     }
 
     /// <summary>RewardContentsTable::GetReward's meso (GetMeso): the table's value at the level (its one value for a level-less table) times the factor.</summary>

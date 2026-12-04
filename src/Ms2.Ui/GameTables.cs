@@ -386,6 +386,13 @@ public sealed class GameTables
         ? new DungeonRoomTable(_ => null, null, null, null)
         : new DungeonRoomTable(packs, FeatureElements.Constants(packs));
 
+    Ms2.Quest.QuestRewards rewardContents;
+    /// <summary>RewardContentsTable (rewardcontentstable.cpp) with the exp tables it reads (CExpTable): meso, exp and items of a reward id at a level.
+    /// Read on the first use; empty without data.</summary>
+    public Ms2.Quest.QuestRewards RewardContents => rewardContents ??= packs == null
+        ? new Ms2.Quest.QuestRewards()
+        : Ms2.Quest.QuestRewards.Load(packs, LobbyFeatures.LocaleOf(packs), e => FeatureElements.IsAvailable(packs, e), withItems: true);
+
     DungeonMissionTable dungeonMissions;
     /// <summary>The dungeon mission table (DungeonMissionDataTable, Table/DungeonMission.xml), read on the first use; empty without data.</summary>
     public DungeonMissionTable DungeonMissions => dungeonMissions ??= packs == null

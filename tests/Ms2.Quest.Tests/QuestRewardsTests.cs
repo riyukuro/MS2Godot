@@ -35,6 +35,48 @@ public class QuestRewardsTests
         return t.Quest(1);
     }
 
+    // RewardContentsTable::GetReward: exp and meso by level, the items of the first group whose level range fits (0/0 fits all), each by its percent roll
+    [Test]
+    public void TheRewardGivesTheFirstFittingItemGroupAndTheScaledExpAndMeso()
+    {
+        var r = Tables();
+        r.ReadContents(XDocument.Parse(@"<ms2><v rewardID=""2001"" mesoTableID=""2"" mesoFactor=""2"" expTableID=""1"" expFactor=""2"" itemTableID=""5"" /></ms2>"), All);
+        Assert.That(r.ReadItemTable(XDocument.Parse(@"<ms2><table itemTableID=""5"">
+            <v minLevel=""1"" maxLevel=""1""><item itemID=""11"" grade=""2"" count=""3"" prob=""0"" /><item itemID=""12"" count=""1"" prob=""5000"" /></v>
+            <v minLevel=""0"" maxLevel=""0""><item itemID=""13"" count=""4"" /></v>
+            <v minLevel=""2"" maxLevel=""2""><item itemID=""14"" count=""0"" /></v></table></ms2>"), All), Is.True);
+        r.PercentRoll = chance => chance < 5000;      // the 5000 roll fails
+
+        var low = new QuestRewards.RewardResult();
+        Assert.That(r.GetReward(2001, 1, low), Is.True);
+        Assert.That(low.Meso, Is.EqualTo(200));
+        Assert.That(low.Exp, Is.EqualTo(8));           // curve 1 at level 1 is 4, times 2
+        Assert.That(low.Items, Is.EqualTo(new[] { new QuestRewards.RewardItem(11, 2, 3, 0) }));
+
+        var other = new QuestRewards.RewardResult();    // level 2: the 1..1 group does not fit, the 0/0 group does (the 2..2 group was skipped for count 0)
+        r.GetReward(2001, 2, other);
+        Assert.That(other.Items.Select(i => i.ItemId), Is.EqualTo(new uint[] { 13 }));
+        Assert.That(other.Meso, Is.EqualTo(500));
+        Assert.That(other.Exp, Is.EqualTo(18));
+
+        r.PercentRoll = _ => true;
+        var rolled = new QuestRewards.RewardResult();
+        r.GetReward(2001, 1, rolled);
+        Assert.That(rolled.Items.Select(i => i.ItemId), Is.EqualTo(new uint[] { 11, 12 }));
+
+        Assert.That(r.GetReward(9999, 1, new QuestRewards.RewardResult()), Is.False);
+        Assert.That(r.GetScaledValue(1, 0, 3), Is.EqualTo(0));
+        Assert.That(r.GetScaledValue(1, 99, 3), Is.EqualTo(1));          // a table that was never read: the value 0 is raised to 1
+    }
+
+    [Test]
+    public void TheItemTableReadStopsOnASecondTableOfOneId()
+    {
+        var r = new QuestRewards();
+        Assert.That(r.ReadItemTable(XDocument.Parse(@"<ms2><table itemTableID=""1""><v><item itemID=""5"" count=""1"" /></v></table>
+            <table itemTableID=""1""><v><item itemID=""6"" count=""1"" /></v></table></ms2>"), All), Is.False);
+    }
+
     [Test]
     public void TheLuaFunctionsAsTheClientChunkAnswers()
     {

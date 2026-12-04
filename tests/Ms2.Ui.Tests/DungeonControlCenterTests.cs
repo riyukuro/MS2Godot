@@ -437,6 +437,54 @@ public class DungeonControlCenterTests
         Assert.That(Text(e, "m_rewardCount", "m_dungeonRewardComponent"), Is.Not.Empty);
     }
 
+    // the weekly reward preview: the next united step's RewardContentsTable::GetReward at the player's level (uidungeoncategory.cpp:496-515)
+    [Test]
+    [GameData]
+    public void TheWeeklyRewardPreviewIsTheNextUnitedStepsRewardAtEveryLevel()
+    {
+        var t = Tables();
+        var rooms = t.DungeonRooms;
+        Assert.That(rooms.UnitedWeeklyRewardCount, Is.GreaterThan(0));
+        int withItem = 0, withMeso = 0, withExp = 0;
+        foreach (ushort level in new ushort[] { 1, 10, 30, 50, 60, 70, 80, 90, 99 })
+        {
+            var e = Make(level: level);
+            // no record: the weekly count is 0, so the next step is the first one whose count is above 0
+            var step = rooms.FindUnitedWeeklyReward(rooms.GetUnitedWeeklyReward(0).RewardCount);
+            Assert.That(step, Is.Not.Null);
+            var want = new Ms2.Quest.QuestRewards.RewardResult();
+            Assert.That(t.RewardContents.GetReward(step.RewardId, level, want), Is.True, "reward " + step.RewardId);
+            var got = e.C.LastWeeklyReward;
+            Assert.That(got, Is.Not.Null);
+            Assert.That(got.ContainsKey("binding"), Is.EqualTo(want.Items.Count > 0), "binding at level " + level);
+            Assert.That(got["meso"], Is.EqualTo(NumberText.Group(want.Meso.ToString())), "meso at level " + level);
+            Assert.That(got.ContainsKey("exp"), Is.True);
+            if (want.Items.Count > 0) withItem++;
+            if (want.Meso > 0) withMeso++;
+            if (want.Exp > 0) withExp++;
+        }
+        Assert.That(withItem + withMeso + withExp, Is.GreaterThan(0), "the data gives the first step no reward at any level");
+    }
+
+    [Test]
+    [GameData]
+    public void TheWeeklyRewardPreviewIsTheSameForEveryStepOfTheDataSet()
+    {
+        var t = Tables();
+        var rooms = t.DungeonRooms;
+        int steps = 0;
+        for (int i = 0; i < rooms.UnitedWeeklyRewardCount; i++)
+        {
+            var step = rooms.GetUnitedWeeklyReward(i);
+            // every step's reward id is a known contents row, with an exp or a meso value at a mid level
+            var r = new Ms2.Quest.QuestRewards.RewardResult();
+            Assert.That(t.RewardContents.GetReward(step.RewardId, 60, r), Is.True, "reward " + step.RewardId);
+            Assert.That(r.Exp + r.Meso + r.Items.Count, Is.GreaterThan(0), "reward " + step.RewardId);
+            steps++;
+        }
+        Assert.That(steps, Is.EqualTo(rooms.UnitedWeeklyRewardCount));
+    }
+
     [Test]
     public void TheFinderIsOpenedByFeatureAndTheKeyActionIs400018()
     {
