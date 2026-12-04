@@ -192,7 +192,14 @@ public sealed class UiAssets
     public JsonObject LoadLayout(string movie)
     {
         var packs = Packs;
-        JsonObject Parse() => LayoutJson.Build(SwfMovie.Parse(packs.Read("Resource/Gfx", movie.EndsWith(".gfx") ? movie : movie + ".gfx")), movie, Dependency);
+        // a movie of the locale folder (kr/ or na/, e.g. commondamagefont) is found by its file name, as the client's
+        // OpenGfxFile reads it through the file system's alternate paths (ms2memfile.cpp:521, GetFileBuffer)
+        JsonObject Parse()
+        {
+            string entry = movie.EndsWith(".gfx") ? movie : movie + ".gfx";
+            if (!packs.Exists("Resource/Gfx", entry)) entry = packs.FindByFileName("Resource/Gfx", entry) ?? entry;
+            return LayoutJson.Build(SwfMovie.Parse(packs.Read("Resource/Gfx", entry)), movie, Dependency);
+        }
         // a key named with its extension builds a layout named so (not the file's)
         var template = movie.EndsWith(".gfx") ? Parse() : LayoutCache.Get(packs, movie, true, Parse, null);
         return (JsonObject)Ms2.Swf.LayoutCodec.Clone(template);

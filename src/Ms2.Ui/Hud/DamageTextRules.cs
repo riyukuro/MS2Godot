@@ -166,9 +166,10 @@ public sealed record DamageLook(string Glyphs, int SignSpacing, int NumberSpacin
 
     /// <summary>
     /// loadDamageFont's MonsterCriticalTxt&lt;id&gt;: getnerateMovieClipFromString("dmg_mc_monstercri_" + id), set with the
-    /// font's glyphs; null for no font. No font movie of the data has that class, and Scaleform's getDefinitionByName gives
-    /// undefined for an unknown class, so the entry is null and getCriticalTxt falls back to MonsterCriticalTxt
-    /// (<see cref="CritText"/>, the damage text movie's own): the font's class when its movie has it, else the plain one.
+    /// font's glyphs; null for no font. The class is in commondamagefont, the font library the factory loads beside its own
+    /// movie (DamageTextFactory.loadSwf("CommonDamageFont.swf")), for most ids of the data; where no loaded movie has it,
+    /// Scaleform's getDefinitionByName gives undefined, the entry is null and getCriticalTxt falls back to
+    /// MonsterCriticalTxt (<see cref="CritText"/>, dmg_mc_monstercri, also in commondamagefont).
     /// </summary>
     public string FontCritText { get; init; }
 

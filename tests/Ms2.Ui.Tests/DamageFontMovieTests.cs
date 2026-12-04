@@ -8,12 +8,13 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>
-/// Every gem damage font movie of the data (uidamagefont_&lt;id&gt;, DamageTextCommon.loadDamageFont) against what the port
-/// builds from it, with the class names <see cref="DamageLook"/> makes: the MonsterNormal&lt;id&gt; and MonsterCritical&lt;id&gt;
-/// digits (Nor0_&lt;id&gt; .. Nor9_&lt;id&gt;, Cri0_&lt;id&gt; .. Cri9_&lt;id&gt;) are in the font movie, and a critical's text
-/// resolves: the font's dmg_mc_monstercri_&lt;id&gt; when the movie has it, else getCriticalTxt's fallback, the damage text
-/// movie's dmg_mc_monstercri (from its commondamagefont import). Miss_&lt;id&gt; and Block_&lt;id&gt; are in no font movie: getnerateMovieClipFromString gives null,
-/// so the client's gem Miss and Block numbers are empty (createDamageMovie traces and adds nothing), as the port's.
+/// Every gem damage font movie of the data (uidamagefont_&lt;id&gt;, DamageTextCommon.loadDamageFont) against the class names
+/// <see cref="DamageLook"/> makes: the MonsterNormal&lt;id&gt; and MonsterCritical&lt;id&gt; digits (Nor0_&lt;id&gt; .. Nor9_&lt;id&gt;,
+/// Cri0_&lt;id&gt; .. Cri9_&lt;id&gt;) are in the font movie. Miss_&lt;id&gt;, Block_&lt;id&gt; and dmg_mc_monstercri_&lt;id&gt; are found by
+/// name like every class (getnerateMovieClipFromString's getDefinitionByName) and sit in commondamagefont, the font library
+/// DamageTextFactory loads beside uidamagetext (loadSwf("CommonDamageFont.swf")), for the ids that have them; one in no movie
+/// gives null (createDamageMovie adds nothing, getCriticalTxt falls back to dmg_mc_monstercri, also in commondamagefont).
+/// No class may be in two of the movies, so the lookup order cannot change what a name gives.
 /// </summary>
 [DataFixture]
 public class DamageFontMovieTests
@@ -24,7 +25,7 @@ public class DamageFontMovieTests
 
     [Test]
     [GameData]
-    public void EveryFontMovieHoldsItsDigitsAndItsCriticalTextResolves()
+    public void EveryFontHoldsItsDigitsAndFindsItsSharedClassesInCommonDamageFont()
     {
         var d = DataSets.Dir();
         var packs = TestData.Packs(d);
@@ -32,24 +33,30 @@ public class DamageFontMovieTests
             .Where(k => k.StartsWith("uidamagefont_", StringComparison.Ordinal) && int.TryParse(k["uidamagefont_".Length..], out _))
             .Select(k => k["uidamagefont_".Length..]).Distinct(StringComparer.Ordinal).OrderBy(k => k, StringComparer.Ordinal).ToList();
         Assert.That(ids, Is.Not.Empty);
-        // the damage text movie and the font library it imports (commondamagefont, where dmg_mc_monstercri is)
         var own = Classes(packs, "uidamagetext");
-        own.UnionWith(Classes(packs, "commondamagefont"));
+        var common = Classes(packs, "commondamagefont");
+        Assert.That(common, Does.Contain("dmg_mc_monstercri"), "commondamagefont holds the plain critical text");
         var wrong = new List<string>();
-        int fontCrit = 0, missBlock = 0;
+        foreach (var c in own.Where(common.Contains)) wrong.Add("uidamagetext and commondamagefont: " + c);
+        int fontCrit = 0, missBlock = 0, absent = 0;
         foreach (var id in ids)
         {
             var classes = Classes(packs, "uidamagefont_" + id);
+            foreach (var c in classes.Where(c => own.Contains(c) || common.Contains(c))) wrong.Add($"uidamagefont_{id} and a shared movie: {c}");
             var nor = DamageLook.For("1", "Monster", "Normal", "", id, myDamage: true, gemLoaded: true);
             var cri = DamageLook.For("1", "Monster", "Critical", "", id, myDamage: true, gemLoaded: true);
             for (int k = 0; k < 10; k++)
                 foreach (var c in new[] { nor.Glyph(k), cri.Glyph(k) })
                     if (c == null || !classes.Contains(c)) wrong.Add($"uidamagefont_{id}: {c ?? "(null)"}");
-            if (cri.FontCritText != null && classes.Contains(cri.FontCritText)) fontCrit++;
-            else if (cri.CritText == null || !own.Contains(cri.CritText)) wrong.Add($"uidamagefont_{id}: critical text {cri.CritText ?? "(null)"}");
-            if (classes.Contains(nor.Glyph(DamageLook.MissKey)) || classes.Contains(nor.Glyph(DamageLook.BlockKey))) missBlock++;
+            if (cri.FontCritText != null && (classes.Contains(cri.FontCritText) || common.Contains(cri.FontCritText))) fontCrit++;
+            else if (cri.CritText == null || !common.Contains(cri.CritText)) wrong.Add($"uidamagefont_{id}: critical text {cri.CritText ?? "(null)"}");
+            else absent++;
+            foreach (var c in new[] { nor.Glyph(DamageLook.MissKey), nor.Glyph(DamageLook.BlockKey) })
+                if (classes.Contains(c) || common.Contains(c)) missBlock++;
+                else absent++;
         }
-        TestContext.Out.WriteLine($"{ids.Count} font movies, {fontCrit} with their own critical text, {missBlock} with Miss / Block");
+        TestContext.Out.WriteLine($"{ids.Count} font movies, {fontCrit} with their own critical text, {missBlock} Miss / Block classes, {absent} gem classes in no movie");
+        Assert.That(fontCrit, Is.GreaterThan(0), "the gem critical texts resolve (commondamagefont)");
         Assert.That(wrong, Is.Empty);
     }
 }

@@ -21,7 +21,8 @@ public sealed class DamageTarget(Node3D root, Func<Vector3> point, bool pc, Func
 }
 
 /// <summary>
-/// Floating combat numbers (UIDamageText, the uidamagetext movie), default mode only (UpdateNormals + UpdateOwnerFollowers;
+/// Floating combat numbers (UIDamageText, the uidamagetext movie with the commondamagefont movie its factory loads: the
+/// critical texts and the Miss, Block and Exp glyphs are there), default mode only (UpdateNormals + UpdateOwnerFollowers;
 /// the old "Clearing" mode is a dev toggle). Hits and heals on npcs, the own PC and the other players
 /// (FUN_141911e90): grades 0 Normal, 1 Critical, 2 Miss, 3 Block and the recover grades 5, 6 and 7, picked by the
 /// movie's factory as <see cref="DamageLook"/> says; and the gains (FUN_141912a80, FUN_141913060): exp, meso and items.
@@ -37,8 +38,9 @@ public sealed class DamageTarget(Node3D root, Func<Vector3> point, bool pc, Func
 /// <item>Gem fonts (bGem, uidamagetext.cpp:354, :399-407): a PC caster's usable type 2 gem names its font for a damage
 /// grade on another target; once GFxMovieDamage::LoadDamageFont (gfxmoviedamage.cpp:210, <see cref="DamageFonts"/>) has
 /// loaded uidamagefont_&lt;gem id&gt;, the monster numbers take its Nor / Cri / Miss / Block glyphs and dmg_mc_monstercri
-/// text (loadDamageFont); the data's font movies hold only the digits, so a gem Miss or Block is empty and a gem critical
-/// takes the plain critical text (getCriticalTxt's fallback, <see cref="DamageLook.FontCritText"/>). The loads come from <see cref="NpcEmoticons.DamageFontAsked"/>; a field move (ClearAll) unloads
+/// text (loadDamageFont): the digits from the font movie, Miss_&lt;id&gt;, Block_&lt;id&gt; and dmg_mc_monstercri_&lt;id&gt; from
+/// commondamagefont; a class no movie has falls back as the client does (getCriticalTxt's plain critical text,
+/// <see cref="DamageLook.FontCritText"/>; an empty Miss or Block). The loads come from <see cref="NpcEmoticons.DamageFontAsked"/>; a field move (ClearAll) unloads
 /// the fonts not asked for in the last 60 s (UnloadExpiredFonts, :249).</item>
 /// <item>Pooling: the ani sets, glyph nodes, numbers, clips and entries are reused (no per-hit allocation); a clip's
 /// generation keeps a stale entry from touching its next use. The client has no pool (Scaleform makes the AS objects per
@@ -57,8 +59,7 @@ public sealed class DamageTarget(Node3D root, Func<Vector3> point, bool pc, Func
 /// myDamage (scale 1, the other numbers' containers), an item always goes to the own containers (itemIcon). The entry
 /// is type 1 grade 1 (never hidden, never lifted, never jumps), always appended, mine when the target is the own PC.
 /// Quest exp (OnExpUp's types 0xc1f-0xc22) waits in the queue (FUN_1419129d0), one shown each 200 ms (FUN_141916340).
-/// The DamageMovie: the Exp glyph before the digits (no such class in the KR Live or the restore movie: preGradeText
-/// reads its x of null, the init throws and an exp gain shows nothing), the Meso glyph after them (moved to child 0), the item's icon
+/// The DamageMovie: the Exp glyph (ExpExp, commondamagefont) before the digits, the Meso glyph after them (moved to child 0), the item's icon
 /// (the ItemMovie's "icon" with the item image fitted to its width) before them; the ani's mesoeff at child 0.</item>
 /// <item>Target name: another player's number is User or Monster by its bUser (<see cref="DamageTextNames.TargetUser"/>,
 /// the PvP and pk hostility and the caster's forceApplyTarget bit 2), the own PC's always User, an npc's Monster.</item>
@@ -145,6 +146,9 @@ public sealed partial class DamageText : CanvasLayer
     }
 
     readonly UiMovie movie;
+    /// <summary>commondamagefont: the critical texts, the Miss / Block / Exp glyphs and every gem font's Miss, Block and
+    /// critical text (DamageTextFactory's loadSwf("CommonDamageFont.swf"), see <see cref="Resolve"/>).</summary>
+    readonly UiMovie common;
     float u = 1;
     int epoch;                         // the scale the pooled nodes were built at: bumped on a resize
     readonly DamageTextLayout layout;
@@ -205,6 +209,11 @@ public sealed partial class DamageText : CanvasLayer
         string[] names = ["m_listNormal", "m_listCritical", "m_myDamageNormal", "m_myDamageCritical"];
         for (int i = 0; i < containers.Length; i++) AddChild(containers[i] = new Node2D { Name = names[i] });
         try { movie = new UiMovie(ui, "uidamagetext"); } catch (Exception e) { GD.PushWarning("damage text movie: " + e.Message); }
+        // DamageTextFactory() loads CommonDamageFont.swf into a Loader child once (loadSwf, then onLoadCompleSwf runs
+        // DamageTextCommon.init: initNumbers, initAni, initMovieClip, initImageText); its classes are then found by name
+        // like the factory's own (getnerateMovieClipFromString's getDefinitionByName)
+        if (movie != null)
+            try { common = new UiMovie(ui, "commondamagefont"); } catch (Exception e) { GD.PushWarning("damage text font movie: " + e.Message); }
         Warm();
     }
 
@@ -361,6 +370,23 @@ public sealed partial class DamageText : CanvasLayer
     }
 
     /// <summary>
+    /// For the checks: one number of the look built and released at once; the movie and class of every node it held, as
+    /// "movie/class" (the number's glyphs, then the critical texts and the extra effect), or null when none was built.
+    /// </summary>
+    public List<string> PartsForCheck(DamageLook look, string value, string grade)
+    {
+        var clip = Build(look, value.AsSpan(), DamageLook.IsNumber(value), grade, null, 1, -1);
+        if (clip == null) return null;
+        var l = new List<string>();
+        for (int i = 0; i < clip.Number.Parts.Count; i++) l.Add(clip.Number.Parts[i].Movie.Name + "/" + clip.Number.Parts[i].Class);
+        for (int i = 0; i < clip.Parts.Count; i++) l.Add(clip.Parts[i].Movie.Name + "/" + clip.Parts[i].Class);
+        clips.Remove(clip);
+        Kill(clip);
+        Release(clip);
+        return l;
+    }
+
+    /// <summary>
     /// UIDamageText::ClearAll (@0x1419135c0, uidamagetext.cpp:523), which a field move runs from GFxMovieDamage::
     /// UnloadExpiredFonts (@0x140b61ce0, gfxmoviedamage.cpp:249, called by CUIService FUN_141ad9dc0 in FUN_141adb900,
     /// uiservice.cpp:1316): the normal and follower lists and their counters are emptied (m_normals, m_ownerFollowers,
@@ -435,7 +461,7 @@ public sealed partial class DamageText : CanvasLayer
     }
 
     /// <summary>CNpc::FlushDamageText (@0x141093910): an npc's exp at the end of its death sequence, FUN_141912a80 type 0 on
-    /// the npc (its Eff_Body). With no Exp glyph in the movie it shows nothing, as the own PC's exp.</summary>
+    /// the npc (its Eff_Body).</summary>
     public void OnNpcExp(FieldNpcs.Placed n, long exp)
     {
         if (!Ready() || n?.Root == null || exp <= 0) return;
@@ -637,12 +663,13 @@ public sealed partial class DamageText : CanvasLayer
         }
         if (set.Cridmy != null)
         {
-            // getCriticalTxt: the font's MonsterCriticalTxt<id> when its movie has the class (none of the data's do), else
-            // the damage text movie's MonsterCriticalTxt; duplicateMovieClip makes the second of the same class
-            UiMovie cm = glyphs;
+            // getCriticalTxt: DamageTextCommon[MonsterCriticalTxt + gem] (loadDamageFont's dmg_mc_monstercri_<id>, in
+            // commondamagefont) when the gem's class resolves, else the plain MonsterCriticalTxt (initImageText's
+            // dmg_mc_monstercri, also commondamagefont); duplicateMovieClip makes the second of the same class
+            UiMovie cm = null;
             string ct = look.FontCritText;
-            MovieClipNode crit = ct != null ? Take(cm, ct) : null;
-            if (crit == null) { cm = movie; ct = look.CritText; crit = ct != null ? Take(cm, ct) : null; }
+            MovieClipNode crit = ct != null ? Resolve(glyphs, ct, out cm) : null;
+            if (crit == null) { ct = look.CritText; crit = ct != null ? Resolve(movie, ct, out cm) : null; }
             if (crit == null) { Strip(clip); return false; }
             set.Cridmy.AddChild(crit);
             clip.Parts.Add(new Part(cm, ct, crit));
@@ -656,10 +683,10 @@ public sealed partial class DamageText : CanvasLayer
         }
         if (set.ExSlot != null)
         {
-            if (look.ExEffect != null && set.ExNode != null && Take(movie, look.ExEffect) is { } ex)
+            if (look.ExEffect != null && set.ExNode != null && Resolve(movie, look.ExEffect, out var em) is { } ex)
             {
                 set.ExNode.AddChild(ex);
-                clip.Parts.Add(new Part(movie, look.ExEffect, ex));
+                clip.Parts.Add(new Part(em, look.ExEffect, ex));
                 clip.Loop3 = ex;
                 set.ExSlot.Hidden = false;
             }
@@ -716,11 +743,26 @@ public sealed partial class DamageText : CanvasLayer
         return n;
     }
 
+    /// <summary>
+    /// A class by name as getnerateMovieClipFromString finds it (getDefinitionByName over every loaded movie): the movie
+    /// <paramref name="first"/> (a gem font's, else uidamagetext), then commondamagefont, then uidamagetext. The data's
+    /// three movies share no class name, so the order only saves lookups. <paramref name="from"/> is the movie that has it.
+    /// </summary>
+    MovieClipNode Resolve(UiMovie first, string cls, out UiMovie from)
+    {
+        from = first;
+        if (Take(first, cls) is { } n) return n;
+        if (common != null && common != first && (n = Take(common, cls)) != null) { from = common; return n; }
+        if (movie != first && (n = Take(movie, cls)) != null) { from = movie; return n; }
+        from = null;
+        return null;
+    }
+
     void Give(in Part p, int builtAt)
     {
         var n = p.Node;
         n.GetParent()?.RemoveChild(n);
-        if (builtAt != epoch || (p.Movie != movie && !fontMovies.ContainsValue(p.Movie))) { n.Free(); return; }
+        if (builtAt != epoch || (p.Movie != movie && p.Movie != common && !fontMovies.ContainsValue(p.Movie))) { n.Free(); return; }
         n.Position = Vector2.Zero;
         if (!nodePool.TryGetValue(p.Movie, out var mp)) nodePool[p.Movie] = mp = new MoviePool();
         if (!mp.Nodes.TryGetValue(p.Class, out var st)) mp.Nodes[p.Class] = st = new Stack<MovieClipNode>();
@@ -795,7 +837,7 @@ public sealed partial class DamageText : CanvasLayer
     /// glyph first (the digits from its right edge - 2), each glyph advancing by its right edge plus the movie's spacing,
     /// then gradeText (Meso: its glyph at x - numberLetterSpacing - 2, moved to child 0; Item: the icon added); a leading
     /// "+" (child 0) is moved to the text's length - 1. The pcBang glyphs are never made (FUN_141914490 returns 0).
-    /// Null when an exp number's Exp glyph is not in the movie (the init throws).
+    /// Null when an exp number's Exp glyph is in no loaded movie (the init throws).
     /// </summary>
     Num Number(DamageLook look, UiMovie m, ReadOnlySpan<char> value, bool isNumber, string grade, string iconPath, out float h)
     {
@@ -820,8 +862,8 @@ public sealed partial class DamageText : CanvasLayer
         {
             if (grade == DamageTextNames.Exp)
             {
-                // preGradeText reads the Exp glyph's x and width without a test: initImageText's ExpExp class is in
-                // neither the KR Live nor the restore movie, so the DamageMovie's init throws and damageText adds nothing
+                // preGradeText reads the Exp glyph's x and width without a test: initImageText's ExpExp (commondamagefont);
+                // were it missing, the DamageMovie's init would throw and damageText would add nothing
                 if (Add(num, m, look.Glyph(DamageLook.ExpKey)) is not { } exp) { FreeNum(num, epoch); return null; }
                 exp.Position = new Vector2(x, 0);
                 x = exp.Position.X + exp.Bounds.Size.X - 2;
@@ -852,12 +894,13 @@ public sealed partial class DamageText : CanvasLayer
         return num;
     }
 
-    /// <summary>A glyph of the class added to the number (and tracked), null when the class is not in the movie.</summary>
+    /// <summary>A glyph of the class added to the number (and tracked), found as <see cref="Resolve"/> does; null when no
+    /// loaded movie has the class.</summary>
     MovieClipNode Add(Num num, UiMovie m, string cls)
     {
-        if (cls == null || Take(m, cls) is not { } g) return null;
+        if (cls == null || Resolve(m, cls, out var from) is not { } g) return null;
         num.Node.AddChild(g);
-        num.Parts.Add(new Part(m, cls, g));
+        num.Parts.Add(new Part(from, cls, g));
         return g;
     }
 
