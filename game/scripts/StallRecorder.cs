@@ -32,7 +32,7 @@ public sealed partial class StallRecorder : Node
     public static bool Enabled => !string.IsNullOrEmpty(OutPath);
     /// <summary>The label of what the game is doing now, written into each row (a live harness step). Set it only from the main thread.</summary>
     public static string Step = "";
-    /// <summary>The frame number of the recording's current frame (its rows' frame column), for logs to name; 0 when not recording.</summary>
+    /// <summary>The frame number of the recorder's current frame (its rows' frame column), for logs to name; 0 when the recorder is off.</summary>
     public static int CurrentFrame;
 
     public enum Phase { Input, Physics, Gap, Process, Post, Draw, Count }
