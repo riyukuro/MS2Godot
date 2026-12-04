@@ -59,11 +59,23 @@ public class KeyboardKeysTests
     [DataCase("MS2_GMS2_DATA")]
     public void MouseAndGamepadIdsAreNoKeyboardKeys(string variable)
     {
+        // every id above the keyboard the data names is a mouse button or a game pad key as the client sorts them
+        // (CKeyTable::IsMouseButtonKey 0xc8 < id < 0xd0, IsGamepadKey 0x91 < id < 0xb3; keytable.cpp:2527, :2536)
+        // and has no keyboard key; and no default binding sits on such an id
         var table = Table(variable);
         var wrong = new List<string>();
+        int named = 0;
+        for (int id = KeyboardKeys.Count; id < 0xd0; id++)
+        {
+            if (string.IsNullOrEmpty(table.GetKeyName(id))) continue;
+            named++;
+            if (id is not (> 0xc8 and < 0xd0 or > 0x91 and < 0xb3)) wrong.Add($"id 0x{id:x} \"{table.GetKeyName(id)}\" is neither a mouse nor a pad id");
+            if (KeyboardKeys.PhysicalKeyName(id) != null || KeyboardKeys.NiName(id) != null) wrong.Add($"id 0x{id:x} has a keyboard key");
+        }
         foreach (var b in table.SnapshotBindings())
-            if (b.Key >= KeyboardKeys.Count && (KeyboardKeys.PhysicalKeyName(b.Key) != null || KeyboardKeys.NiName(b.Key) != null))
-                wrong.Add($"id {b.Key} (0x{b.Key:x}) \"{table.GetKeyName(b.Key)}\" means a keyboard key");
+            if (b.Key >= KeyboardKeys.Count && b.Code != 0)
+                wrong.Add($"default binding of id 0x{b.Key:x} \"{table.GetKeyName(b.Key)}\" (action {b.Code}) is not read by the keyboard path");
+        Assert.That(named, Is.GreaterThanOrEqualTo(30), "mouse and pad ids the data names");
         Assert.That(wrong, Is.Empty, string.Join("\n", wrong));
     }
 
