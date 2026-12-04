@@ -83,6 +83,7 @@ public sealed class QuestGuideController : UiController
     int recommendQuest;     // m_nRecommendQuest
     readonly List<int> addQueue = new(), removeQueue = new();      // m_addQueue, m_removeQueue
     bool recommendDirty, rebuild;      // m_bRecommendDirty, m_bRebuild
+    bool missionUpdate;                // a mode 1 DungeonMission packet seen: updateMission on the next frame
     bool navigation;                   // m_navigation: the movie's updateNavigation, with feature 0x77
     bool navigationArmed;              // m_navigationTick
     long navigationLast;
@@ -196,12 +197,13 @@ public sealed class QuestGuideController : UiController
     /// <summary>
     /// FUN_141aab700 (@0x141aab700, uiquesteventlistener.cpp:683), the tracker's handler of the DungeonMission packet (RecvOp 0x100,
     /// registered at OnLoadComplete, dropped by vfunc_26): a first byte of 1 (some missions updated) is UpdateDungeonMission
-    /// (@0x141aadbc0), updateMission with <see cref="DungeonMissionObject"/>; any other mode does nothing here. It runs after the
-    /// stage's own handler only when it was registered later.
+    /// (@0x141aadbc0), updateMission with <see cref="DungeonMissionObject"/>; any other mode does nothing here. The tracker is
+    /// built once, before any stage, so its handler runs before the stage's own handler has applied the packet's counts: the
+    /// redraw waits for the next <see cref="Tick"/>, which reads the counts after the whole dispatch.
     /// </summary>
     public void OnDungeonMissionPacket(Maple2.PacketLib.Tools.ByteReader r)
     {
-        if (r.ReadByte() == 1 && DungeonMissionObject() is { } obj) Host.Invoke("updateMission", obj);
+        if (r.ReadByte() == 1 && Loaded) missionUpdate = true;
     }
 
     /// <summary>
@@ -319,6 +321,11 @@ public sealed class QuestGuideController : UiController
         {
             rebuild = false;
             BuildAll();
+        }
+        if (missionUpdate)
+        {
+            missionUpdate = false;
+            if (DungeonMissionObject() is { } obj) Host.Invoke("updateMission", obj);
         }
         if (navigation)
         {

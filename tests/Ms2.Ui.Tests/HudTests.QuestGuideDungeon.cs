@@ -78,11 +78,13 @@ public partial class HudTests
         Assert.That(all, Does.Contain("M3 (2/2)"));
         Assert.That(all, Has.None.Contains("Run"), "no field mission rows");
 
-        // a mode 1 packet changes the counts; the tracker's handler (registered after the stage's own) redraws them
+        // a mode 1 packet changes the counts. The tracker is built before any stage, so its handler runs first, before the
+        // stage's own handler has applied the counts; the next frame redraws with the new counts.
         var update = Body(w => { w.WriteByte(1); w.WriteInt(1); w.WriteInt(2); w.WriteShort(0); w.WriteShort(3); });
-        stage.OnPacket(update);
-        update = Body(w => { w.WriteByte(1); w.WriteInt(1); w.WriteInt(2); w.WriteShort(0); w.WriteShort(3); });
         c.OnDungeonMissionPacket(update);
+        update = Body(w => { w.WriteByte(1); w.WriteInt(1); w.WriteInt(2); w.WriteShort(0); w.WriteShort(3); });
+        stage.OnPacket(update);
+        c.Tick();
         all = AllTexts((AsContainer)h.Get(h.Entity, "m_topContainer")).Select(s => s[(s.IndexOf('=') + 1)..]).ToList();
         Assert.That(all, Does.Contain("OK M2 (3/3)"));
         Assert.That(all, Does.Contain("M3 (2/2)"));
@@ -90,6 +92,7 @@ public partial class HudTests
         // a mode other than 1 changes nothing on the tracker
         var topBefore = h.Get(h.Entity, "m_topContainer");
         c.OnDungeonMissionPacket(Body(w => { w.WriteByte(3); w.WriteByte(1); }));
+        c.Tick();
         Assert.That(h.Get(h.Entity, "m_topContainer"), Is.SameAs(topBefore));
 
         // a field mission quest's event leaves the dungeon section alone (vfunc_o178_9 returns with a stage)
