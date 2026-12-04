@@ -143,6 +143,27 @@ public class TriggerTimerDialogTests
         Assert.That(k.Stopped, Is.Empty);
     }
 
+    /// <summary>vfunc_72 runs each frame: within one second it sets no new time text, and allocates nothing.</summary>
+    [Test]
+    [GameData]
+    public void TheCountdownFrameAllocatesNothingWithinASecond()
+    {
+        var g = Load(1_000_000, 30_000, 0);
+        g.C.Update();
+        Assert.That(g.C.ShownTime, Is.EqualTo("0030"));
+        long least = long.MaxValue;
+        for (int run = 0; run < 5; run++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 50; i++) { g.Now += 1; g.C.Update(); }
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        Assert.That(least, Is.EqualTo(0), "bytes allocated by 50 frames in one second");
+        g.Now += 750; g.C.Update();   // one second after the start
+        Assert.That(g.C.ShownTime, Is.EqualTo("0029"));
+        Assert.That(g.RT.Errors, Is.Empty);
+    }
+
     [Test]
     [GameData]
     public void TheAlignAndOffsetLayTheEntityOutAgain()

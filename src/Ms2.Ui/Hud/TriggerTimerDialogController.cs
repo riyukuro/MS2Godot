@@ -41,6 +41,7 @@ public sealed class TriggerTimerDialogController : UiController
     int offsetY;               // m_nOffsetY
     bool effectRunning;        // m_nEffectRunning
     int effect;                // m_nEffect
+    int shownMin = -1, shownSec = -1;   // the minutes and seconds setTime was given last on this movie
 
     /// <summary>The text setTime was given last, for checks.</summary>
     public string ShownTime { get; private set; } = "";
@@ -48,8 +49,13 @@ public sealed class TriggerTimerDialogController : UiController
     public int Align => align;
     public int OffsetY => offsetY;
 
-    /// <summary>OnLoadInit (@0x141b333f0), ahead of the load complete: UIObject's, then the effect counts as not started.</summary>
-    public override void OnLoadCompleteBeforeBase() => effectRunning = false;
+    /// <summary>OnLoadInit (@0x141b333f0), ahead of the load complete: UIObject's, then the effect counts as not started. The new
+    /// movie shows no time yet, so the next frame sets it.</summary>
+    public override void OnLoadCompleteBeforeBase()
+    {
+        effectRunning = false;
+        shownMin = shownSec = -1;
+    }
 
     /// <summary>SetOffsetY (@0x141b334d0): the offset, then the layout again.</summary>
     public void SetOffsetY(int y)
@@ -92,8 +98,15 @@ public sealed class TriggerTimerDialogController : UiController
             Close();
             return;
         }
-        ShownTime = $"{min:00}{sec:00}";
-        Host.Invoke(Host.Entity, "setTime", ShownTime);
+        if (min != shownMin || sec != shownSec)
+        {
+            // The client sets the same "%02d%02d" text each frame; the movie's text changes only with it, so it is set on a change
+            // (no string and argument array per frame).
+            shownMin = min;
+            shownSec = sec;
+            ShownTime = $"{min:00}{sec:00}";
+            Host.Invoke(Host.Entity, "setTime", ShownTime);
+        }
         if (!effectRunning && min == 0 && sec <= 10)
         {
             effect = PlayEffect?.Invoke(Model.Tables.CommonResource(TimeLimitEffectKey)) ?? 0;
