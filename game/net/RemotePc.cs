@@ -67,7 +67,7 @@ public sealed partial class RemotePc : IRemotePc
     /// <summary>The session's breakable markers, for the platform carry (a PC's and a ridee's: Ridee is a PCBase, ridee.h:39); null: none.</summary>
     public Ms2.Ui.BreakableObjects Platforms;
     // the sequence the states asked for
-    int currentAct = -1; string currentName; double lastPos = -1;
+    int currentAct = -1; string currentName; double lastPos = -1; bool currentSetFirst;
 
     RemotePc(CharacterBody3D body, Node3D visual, AnimationPlayer anim, ActionAnims anims, Mount mount, float gravity, NxController.FaceGrids faces)
     {
@@ -470,7 +470,9 @@ public sealed partial class RemotePc : IRemotePc
     /// on the player (a string to StringName conversion each call).</summary>
     public bool HasAction(int action) => ActionKey(action) != null;
 
-    string ActionKey(int action) => Mount == null ? Anims?.Name((Act)action, WeaponPrefix) : action switch
+    string ActionKey(int action, bool setNameFirst = false) => Mount == null
+        ? (setNameFirst ? Anims?.NameWithSet((Act)action, WeaponPrefix, SetName) : Anims?.Name((Act)action, WeaponPrefix))
+        : action switch
     {
         0x1e => Mount.SequenceKey(Mount.Data.IdleXMotion, true),
         0x1f => Mount.SequenceKey(Mount.Data.RunXMotion, true),
@@ -487,17 +489,23 @@ public sealed partial class RemotePc : IRemotePc
     }
     const double MountBlend = 0.15;
 
-    /// <summary>PC::vfunc_60 (@0x141658a30, pc.cpp:1737-1749): the weapon action's prefix while weapons are held, "" otherwise.
-    /// Every action resolves through it (CAnimationManager::PlayAnimation, animationmanager.cpp:248-265).</summary>
+    /// <summary>PC::vfunc_60 (@0x141658a30, pc.cpp:1737-1749): the weapon action's prefix while weapons are held, else the
+    /// worn equipment's set name (<see cref="SetName"/>), "" with neither. Every action resolves through it
+    /// (CAnimationManager::PlayAnimation, animationmanager.cpp:248-265).</summary>
     public string WeaponPrefix { get; private set; } = "";
 
-    /// <summary>The prefix changed (weapons drawn or sheathed): the running action switches to its prefixed or plain sequence.</summary>
-    public void SetWeaponPrefix(string prefix)
+    /// <summary>The worn equipment's set name (CEquipment::GetSetName, @0x1411eabd0, equipment.cpp:2074), "" with none.
+    /// The fall state reads it by itself (StateFall::vfunc_4, statefall.cpp:93-130), see <see cref="PlayAction"/>.</summary>
+    public string SetName { get; private set; } = "";
+
+    /// <summary>The prefix (vfunc_60's result) or the set name changed (weapons drawn or sheathed, a set put on or taken off):
+    /// the running action switches to its prefixed or plain sequence.</summary>
+    public void SetWeaponPrefix(string prefix, string setName = "")
     {
-        prefix ??= "";
-        if (prefix == WeaponPrefix) return;
-        WeaponPrefix = prefix;
-        if (currentAct >= 0) PlayAction(currentAct, (float)Anim.SpeedScale, false);
+        prefix ??= ""; setName ??= "";
+        if (prefix == WeaponPrefix && setName == SetName) return;
+        WeaponPrefix = prefix; SetName = setName;
+        if (currentAct >= 0) PlayAction(currentAct, (float)Anim.SpeedScale, false, currentSetFirst);
     }
 
     /// <summary>
@@ -551,10 +559,13 @@ public sealed partial class RemotePc : IRemotePc
     }
     bool seeked;
 
-    public bool PlayAction(int action, float rate, bool restart)
+    /// <summary><paramref name="setNameFirst"/>: the fall state's name rule, the set name + the action's name before the weapon
+    /// prefix (<see cref="ActionAnims.NameWithSet"/>); it is kept with the action for the replay when the prefix changes.</summary>
+    public bool PlayAction(int action, float rate, bool restart, bool setNameFirst = false)
     {
-        var name = ActionKey(action);
+        var name = ActionKey(action, setNameFirst);
         if (name == null) return false;
+        currentSetFirst = setNameFirst;
         if (name == currentName && !restart && Anim.IsPlaying()) { Anim.SpeedScale = rate; currentAct = action; return true; }
         Anim.Play(name, Blend(name));
         Anim.SpeedScale = rate;

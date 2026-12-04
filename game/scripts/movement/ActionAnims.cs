@@ -82,6 +82,35 @@ public sealed class ActionAnims
     static readonly string NoSequence = new string('\0', 1);
 
     /// <summary>
+    /// The fall states' name rule (StateFall::vfunc_4 @0x1417c6ef0, statefall.cpp:93-130 for JUMP_FALL; StateFallDamage::vfunc_4
+    /// @0x1417c7c90, statefalldamage.cpp:51-70 for FALL_DAMAGE): when the equipment has a set name and the body has set name +
+    /// the action's name, that is the asked name, then CAnimationManager::PlayAnimation (animationmanager.cpp:238-293) puts the
+    /// weapon prefix in front when that exists too. The order is weapon prefix + set + base, set + base, weapon prefix + base,
+    /// base. Only these two states read the set name; every other action goes through <see cref="Name(Act, string)"/>.
+    /// An empty set name is the plain rule.
+    /// </summary>
+    public string NameWithSet(Act a, string prefix, string setName)
+    {
+        if (string.IsNullOrEmpty(setName)) return Name(a, prefix);
+        prefix ??= "";
+        var key = (prefix, setName, a);
+        if (!setResolved.TryGetValue(key, out var name))
+            setResolved[key] = name = ResolveWithSet(a, prefix, setName) ?? NoSequence;
+        return ReferenceEquals(name, NoSequence) ? null : name;
+    }
+
+    readonly Dictionary<(string, string, Act), string> setResolved = new();
+
+    string ResolveWithSet(Act a, string prefix, string setName)
+    {
+        if (!names.TryGetValue(a, out var baseKey)) return null;
+        bool loop = Looping.Contains(a);
+        string asked = Ms2.Ui.SequenceResolve.Asked(baseKey, setName.ToLowerInvariant(), s => Sequence(s, loop) != null);
+        return ResolveName(asked, loop, prefix);
+    }
+
+
+    /// <summary>
     /// PCBase::vfunc_123(type) (pcbase.cpp:3494) for an action with several names (the HIT action's Damg_A and Damg_B):
     /// PCActionGroupDefault::RandomName draws rand() % count (<see cref="Ms2.Ui.Skills.PcHitFeedback.RandomIndex"/>), and the
     /// animation manager plays the drawn name with the weapon prefix first (<see cref="Name(Act, string)"/>'s rule). Null when the

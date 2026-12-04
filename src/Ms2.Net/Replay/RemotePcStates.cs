@@ -49,8 +49,10 @@ public interface IRemotePc : ISkillMotionOwner
     bool IsAction(int action);
     /// <summary>HasAnimSequence(vfunc_123(action)): the body has the action's sequence.</summary>
     bool HasAction(int action);
-    /// <summary>PlayAnimation(vfunc_123(action), rate, restart): false when the body has no such sequence.</summary>
-    bool PlayAction(int action, float rate, bool restart);
+    /// <summary>PlayAnimation(vfunc_123(action), rate, restart): false when the body has no such sequence.
+    /// <paramref name="setNameFirst"/>: the fall state's name, the worn set's name + the action's name tried before the weapon
+    /// prefix (StateFall::vfunc_4, statefall.cpp:93-130).</summary>
+    bool PlayAction(int action, float rate, bool restart, bool setNameFirst = false);
     /// <summary>PC::vfunc_115 through StateWalk::vfunc_10 (statewalk.cpp:387-390): the gait rate of
     /// <paramref name="speed"/> and whether it is the run (m_n48).</summary>
     float Gait(float speed, float run, float walk, out bool isRun);
@@ -1456,10 +1458,10 @@ public sealed class RemotePcStates
                 // StateFall::vfunc_4 (@0x1417c6ef0, statefall.cpp:93-130): State::vfunc_4 (@0x1417b7e80, state.cpp:600-610)
                 // calls State::vfunc_10 (@0x1417b8090, state.cpp:649-652) -> FUN_141670d80(1f); on water and on the ground
                 // it lands at once, else plays the fall sequence at FUN_1416713c0() (statefall.cpp:128).
-                // STILL-OPEN: the set name prefix of the fall sequence (CEquipment::GetSetName).
+                // The sequence is the worn set's name + JUMP_FALL when the body has it (CEquipment::GetSetName, statefall.cpp:100-125).
                 pc.AnimSpeed = 1f;
                 if (pc.OnWater && pc.OnGround) { ChangeState(StateLand); return; }
-                pc.PlayAction(ActJumpFall, pc.AnimSpeed, false);
+                pc.PlayAction(ActJumpFall, pc.AnimSpeed, false, setNameFirst: true);
                 break;
             case StateJump:
                 pc.AnimSpeed = 1f;                            // State::vfunc_4 -> State::vfunc_10

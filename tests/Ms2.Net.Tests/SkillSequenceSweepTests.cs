@@ -232,7 +232,7 @@ public class SkillSequenceSweepTests
         public void PlayEffects(string action) { }
         public bool IsAction(int action) => false;
         public bool HasAction(int action) => true;
-        public bool PlayAction(int action, float rate, bool restart) => true;
+        public bool PlayAction(int action, float rate, bool restart, bool setNameFirst = false) => true;
         public float Gait(float speed, float run, float walk, out bool isRun) { isRun = true; return 1f; }
         public float WalkSpeed => 120f;
         public float RunSpeed => 350f;

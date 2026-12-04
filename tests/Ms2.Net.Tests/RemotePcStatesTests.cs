@@ -66,9 +66,10 @@ public class RemotePcStatesTests {
         public void PlayEffects(string action) => Effects.Add((action, Material));
         public int Current = -1; public readonly List<int> Played = new();
         public readonly List<(int action, float rate, bool restart)> PlayLog = new();
+        public readonly List<int> SetFirstPlayed = new();
         public bool IsAction(int action) => Current == action;
         public bool HasAction(int action) => true;
-        public bool PlayAction(int action, float rate, bool restart) { PlayLog.Add((action, rate, restart)); if (Current != action || restart) Played.Add(action); Current = action; return true; }
+        public bool PlayAction(int action, float rate, bool restart, bool setNameFirst = false) { PlayLog.Add((action, rate, restart)); if (setNameFirst) SetFirstPlayed.Add(action); if (Current != action || restart) Played.Add(action); Current = action; return true; }
         public float Gait(float speed, float run, float walk, out bool isRun) { isRun = speed > walk; return (speed == run ? 1f : speed / run) * ScaleAnimRate; }
         public float WalkSpeed => 120f;
         public float RunSpeed => 350f;
@@ -559,6 +560,20 @@ public class RemotePcStatesTests {
         Assert.That(RemotePcStates.ScaleRate(0.75f, 1f), Is.EqualTo(1.25f).Within(1e-5));
         Assert.That(RemotePcStates.ScaleRate(1.5f, 1f), Is.EqualTo(0.75f).Within(1e-5));
         Assert.That(RemotePcStates.ScaleRate(2.5f, 1f), Is.EqualTo(0.5f));
+    }
+
+    [Test] public void StateFallAsksForTheSetNameFirst() {
+        // StateFall::vfunc_4 (statefall.cpp:93-130) asks for the set name + JUMP_FALL (StateJump's fall loop plays the plain name)
+        var b = new Body();
+        var sm = new RemotePcStates(b);
+        sm.Spawn(); Run(sm, 0.1f);
+        sm.SequenceEnded(RemotePcStates.ActJumpLand);
+        b.Position = new Vector3(0, 0, 200);
+        b.PlayLog.Clear(); b.SetFirstPlayed.Clear();
+        sm.ChangeState(RemotePcStates.StateFall);
+        Assert.That(b.PlayLog, Is.Not.Empty);
+        Assert.That(b.PlayLog.Select(p => p.action), Is.All.EqualTo(RemotePcStates.ActJumpFall));
+        Assert.That(b.SetFirstPlayed.Count, Is.EqualTo(b.PlayLog.Count), "every fall play asks the set name first");
     }
 
     [Test] public void StateFallUsesOwnerAnimSpeed() {

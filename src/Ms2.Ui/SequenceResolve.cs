@@ -23,6 +23,18 @@ public static class SequenceResolve
     }
 
     /// <summary>
+    /// The name the fall states ask for (StateFall::vfunc_4 @0x1417c6ef0, statefall.cpp:93-130; StateFallDamage::vfunc_4
+    /// @0x1417c7c90, statefalldamage.cpp:51-70): with a set name (CEquipment::GetSetName) and an actor that has set name + the
+    /// action's name, that name, else the action's name. <see cref="Resolve"/> then puts the actor's prefix (the weapon
+    /// prefix, or the set name again when the weapons are not held) on it. No other state reads the set name by itself.
+    /// </summary>
+    public static string Asked(string name, string setName, Func<string, bool> has)
+    {
+        if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(setName) || has == null) return name;
+        return has(setName + name) ? setName + name : name;
+    }
+
+    /// <summary>
     /// The name the state asked for, from the sequence <see cref="Resolve"/> played (<paramref name="played"/>): the bare name
     /// when the played one is <paramref name="prefix"/> + a name the actor also has, else the played one. CAnimationManager::
     /// PlayAnimation (animationmanager.cpp:283-288) hands the equipment the asked name (kName), not the resolved one.

@@ -1392,7 +1392,7 @@ public partial class Player : CharacterBody3D
                 break;
             }
             case MoveState.Fall:
-                PlayAct(Act.JumpFall);
+                PlayAct(Act.JumpFall, setNameFirst: true);   // StateFall::vfunc_4 (statefall.cpp:93-130): the set name + JUMP_FALL first; StateJump's fall loop does not read it
                 break;
             case MoveState.Land:
                 if (stateTime < 0.05f) PlayAct(LandAct, restart: CurrentAnim != Anims.Name(LandAct, WeaponPrefix));
@@ -1436,10 +1436,11 @@ public partial class Player : CharacterBody3D
 
     /// <summary>Plays the action's sequence; true when it started (CAnimationManager::PlayAnimation's result: false for the
     /// sequence already playing, animationmanager.cpp:238-290).</summary>
-    bool PlayAct(Act a, float speed = 1f, bool restart = false)
+    bool PlayAct(Act a, float speed = 1f, bool restart = false, bool setNameFirst = false)
     {
         if (SkillSequencePlaying()) return false;   // the own cast's motion plays to its end (PlayerSkill)
-        var name = Anims?.Name(a, WeaponPrefix);
+        // setNameFirst: the fall states' set name + action name, then the weapon prefix on it (ActionAnims.NameWithSet)
+        var name = setNameFirst ? Anims?.NameWithSet(a, WeaponPrefix, SetName) : Anims?.Name(a, WeaponPrefix);
         if (name == null || (name == CurrentAnim && !restart)) return false;   // HasAnimation(string) makes a StringName per call: ask only on a change
         if (!Anim.HasAnimation(name)) return false;
         PlaySequence(name, speed, restart);
