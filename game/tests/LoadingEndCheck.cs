@@ -257,7 +257,10 @@ public partial class LoadingEndDriver : Node
         }
         void Over(Node n)
         {
-            if (n == own) return;
+            // the software cursor's movie is the one drawn over every other screen, as the cursor shows over whatever is up
+            // (MouseCursorLayer, layer 100 and the root's last child; GFxManager::Render @0x1422adf90, gfxmanager.cpp:232, draws the
+            // movies of m_mapMovies in order); it is not the field or HUD showing through the loading screen
+            if (n == own || n is MouseCursorLayer) return;
             if (n is CanvasLayer c)
             {
                 if (!c.Visible) return;
