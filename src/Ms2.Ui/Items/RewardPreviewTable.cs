@@ -90,14 +90,17 @@ public sealed class RewardPreviewItem
 }
 
 /// <summary>
-/// CRewardPreviewTable's dungeon part (@0x140dc4c60 LoadDungeon, rewardpreviewitem.cpp:412): Table/RewardPreview_dungeon.xml, each
-/// &lt;preview id&gt; of the &lt;ms2&gt; root by room id (id 0 skipped, a later row of an id replacing the earlier), holding its available
-/// &lt;item&gt; children (RewardPreviewInfo::Load @0x140dc37b0). The GMS2 data has it in the region folder (table/na/).
-/// STILL-OPEN: the boss part (LoadBoss, GetBoss) is not read; the dungeon room panel does not use it.
+/// CRewardPreviewTable (rewardpreviewitem.cpp), its two lists of &lt;preview id&gt; rows of an &lt;ms2&gt; root, each holding its available
+/// &lt;item&gt; children (RewardPreviewInfo::Load @0x140dc37b0), a later row of an id replacing the earlier (SetAt):
+/// the dungeon part (@0x140dc4c60 LoadDungeon, :412): Table/RewardPreview_dungeon.xml by room id, id 0 skipped; the GMS2 data has
+/// it in the region folder (table/na/);
+/// the boss part (@0x140dc49e0 LoadBoss, :268-292): Table/RewardPreview_boss.xml by npc id, a row whose id does not read as a number
+/// skipped (XmlGetAttr's unsigned form). The GMS2 data has no boss file, so there the boss list is empty.
 /// </summary>
 public sealed class RewardPreviewTable
 {
     readonly Dictionary<int, List<RewardPreviewItem>> dungeon = new();
+    readonly Dictionary<int, List<RewardPreviewItem>> boss = new();
 
     public static readonly RewardPreviewTable Empty = new();
 
@@ -105,19 +108,46 @@ public sealed class RewardPreviewTable
 
     public RewardPreviewTable(PackSet packs)
     {
-        string entry = packs == null ? null : TablePath.Resolve(packs, "RewardPreview_dungeon.xml");
-        if (entry == null) return;
-        var root = Ms2.Formats.Text.PackXml.Parse(packs.Read("Xml", entry))?.Root;
-        if (root is not { Name.LocalName: "ms2" }) return;
-        foreach (var p in root.Elements("preview"))
+        if (packs == null) return;
+        foreach (var (p, items) in Rows(packs, "RewardPreview_boss.xml"))
+            if (BossId(p) is { } id) boss[id] = items;
+        foreach (var (p, items) in Rows(packs, "RewardPreview_dungeon.xml"))
         {
             int id = ItemData.Atoi((string)p.Attribute("id") ?? "0");
-            if (id == 0) continue;
+            if (id != 0) dungeon[id] = items;
+        }
+    }
+
+    static IEnumerable<(XElement Row, List<RewardPreviewItem> Items)> Rows(PackSet packs, string file)
+    {
+        string entry = TablePath.Resolve(packs, file);
+        if (entry == null) yield break;
+        var root = Ms2.Formats.Text.PackXml.Parse(packs.Read("Xml", entry))?.Root;
+        if (root is not { Name.LocalName: "ms2" }) yield break;
+        foreach (var p in root.Elements("preview"))
+        {
             var items = new List<RewardPreviewItem>();
             foreach (var i in p.Elements("item"))
                 if (FeatureElements.IsAvailable(packs, i)) items.Add(RewardPreviewItem.Load(i));
-            dungeon[id] = items;
+            yield return (p, items);
         }
+    }
+
+    /// <summary>XmlGetAttr(row, "id", unsigned&amp;) (QueryUnsignedAttribute, sscanf "%u"): null when the id is absent or does not start
+    /// with a number.</summary>
+    internal static int? BossId(XElement p)
+    {
+        string s = (string)p.Attribute("id");
+        if (s == null) return null;
+        int i = 0;
+        while (i < s.Length && char.IsWhiteSpace(s[i])) i++;
+        bool neg = i < s.Length && s[i] == '-';
+        if (i < s.Length && (s[i] == '-' || s[i] == '+')) i++;
+        int start = i;
+        long v = 0;
+        while (i < s.Length && s[i] >= '0' && s[i] <= '9') v = unchecked(v * 10 + (s[i++] - '0'));
+        if (i == start) return null;
+        return unchecked((int)(uint)(neg ? -v : v));
     }
 
     /// <summary>The ids of the rooms that have a preview.</summary>
@@ -125,4 +155,20 @@ public sealed class RewardPreviewTable
 
     /// <summary>GetDungeon (@0x140dc3d30): the room's preview items, null when it has none.</summary>
     public IReadOnlyList<RewardPreviewItem> GetDungeon(int roomId) => dungeon.TryGetValue(roomId, out var l) ? l : null;
+
+    /// <summary>The ids of the npcs that have a boss preview.</summary>
+    public IEnumerable<int> BossIds => boss.Keys;
+
+    /// <summary>GetBoss (@0x140dc3c70): the npc's preview items, null when it has none.</summary>
+    public IReadOnlyList<RewardPreviewItem> GetBoss(int npcId) => boss.TryGetValue(npcId, out var l) ? l : null;
+
+    /// <summary>RewardPreviewInfo::GetValid (@0x140dc3950): the items IsValid for the player's job group and level, in the data's
+    /// order (no sort).</summary>
+    public static List<RewardPreviewItem> GetValid(IReadOnlyList<RewardPreviewItem> items, int jobGroup, int level)
+    {
+        var l = new List<RewardPreviewItem>();
+        if (items != null)
+            foreach (var i in items) if (i.IsValid(jobGroup, level)) l.Add(i);
+        return l;
+    }
 }

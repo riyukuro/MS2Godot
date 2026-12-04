@@ -197,6 +197,12 @@ public partial class WorldMapTests
         c.OnCallback("OnBoss", new object[] { 99u });
         Assert.That(champion, Is.EqualTo(1));
         Assert.That(previews, Is.EqualTo(new[] { checky }));
+        // no override: the model's CRewardPreviewTable decides (GetBoss)
+        c.HasBossRewardPreview = null;
+        c.OnCallback("OnBoss", new object[] { field });
+        bool hasRow = c.Model.Tables.RewardPreviews.GetBoss(checky) != null;
+        TestContext.Out.WriteLine($"npc {checky} boss preview row: {hasRow}");
+        Assert.That(previews, Is.EqualTo(hasRow ? new[] { checky, checky } : new[] { checky }));
     }
 
     [Test]

@@ -424,9 +424,6 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         o["bossIcon"] = true;
     }
 
-    /// <summary>WorldMapManager::BuildNpcRewardPreview(npc, tooltip): the boss's reward items on its tooltip.</summary>
-    public Action<int, AsTooltip> NpcRewardPreview;
-
     /// <summary>
     /// GetBossIconTooltip (@0x141b56c30, :779-840), null without a local player, an icon or npc data: the WorldMapTooltip_Boss
     /// class (align 1, delays 300 / 5000), s_worldmap_tooltip_boss (0x71a) of the npc's title and name and its level ("??"
@@ -458,12 +455,12 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
             tip["extra"] = Common("s_worldmap_tooltip_channel_all");
             tip["enableLClick"] = Model.Tables.Common(0x764) ?? "";
         }
-        NpcRewardPreview?.Invoke(b.Npc, tip);
+        Ms2.Ui.Hud.NpcRewardPreview.Apply(Model, b.Npc, tip);        // BuildNpcRewardPreview (:837)
         return tip;
     }
 
-    /// <summary>CRewardPreviewTable::GetBoss(npc) != null (OnBoss's type 1 test).</summary>
-    public Func<int, bool> HasBossRewardPreview = _ => false;
+    /// <summary>CRewardPreviewTable::GetBoss(npc) != null (OnBoss's type 1 test); null: the model's table.</summary>
+    public Func<int, bool> HasBossRewardPreview;
     /// <summary>UIBossRewardPreviewDialog (0x4efb): RequestCloseDialog, SetNpcId(npc), OpenDialog.</summary>
     public Action<int> OpenBossRewardPreview;
     /// <summary>UIWorldChampionRewardDialog (0x4f68)'s SendWorldChampionMode8 (OnBoss's type 2).</summary>
@@ -478,7 +475,8 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         if (!bossIcons.TryGetValue(field, out var b) || b.Npc == 0) return;
         if (b.Type == 1)
         {
-            if (FeatureEnabled(DungeonRoomFeature) && HasBossRewardPreview(b.Npc)) OpenBossRewardPreview?.Invoke(b.Npc);
+            if (FeatureEnabled(DungeonRoomFeature) && (HasBossRewardPreview?.Invoke(b.Npc) ?? Model?.Tables.RewardPreviews.GetBoss(b.Npc) != null))
+                OpenBossRewardPreview?.Invoke(b.Npc);
         }
         else if (b.Type == 2) WorldChampionReward?.Invoke();
     }

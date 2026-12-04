@@ -152,7 +152,7 @@ public sealed partial class MinimapController
         n.Visible = false;
         UpdateNpc(n);
         var npc = n;
-        n.UserFunction ??= a => OnUserFunction(a, () => NpcTooltip(npc));
+        n.UserFunction ??= a => OnUserFunction(a, () => NpcTooltip(npc), () => ClickNpc(npc));
         n.Clip = Create(n.Icon, n.State, n.Layer, n.Name ?? "", false, n.ShowGuide, n.Base?.InFieldNpc ?? false, n.Pos, n.Visible,
             userFunction: n.UserFunction, guideName: n.GuideName);
         n.Kept = n.Clip != null;
@@ -247,8 +247,7 @@ public sealed partial class MinimapController
     /// UIMinimapEntityProxy::vfunc_5 (@0x141a33080, uiminimapentity.cpp:716-761) for an npc: a quest mark's text (the quest
     /// lines, <see cref="NpcQuestMarks.Minimap.Text"/>); else a boss (class 4 or 6) s_worldmap_tooltip_boss over the name
     /// with its title and the level ("??" with hide_hpbar_level), with npcID and bossFrameName ("event" with event_icon,
-    /// else "boss"); else GetNpcTooltip(npc, "center", true).
-    /// STILL-OPEN: the boss tooltip's BuildNpcRewardPreview (WorldMapManager, the reward items) is not ported.
+    /// else "boss") and BuildNpcRewardPreview's reward items (<see cref="NpcRewardPreview"/>); else GetNpcTooltip(npc, "center", true).
     /// </summary>
     AsObject NpcTooltip(Npc n)
     {
@@ -266,6 +265,8 @@ public sealed partial class MinimapController
                 // the elite frame is for class 3 or 7, which this branch never has
                 Host.Set(tip, "npcID", (uint)r.Id);
                 Host.Set(tip, "bossFrameName", r.HasTag("event_icon") ? "event" : "boss");
+                if (NpcRewardPreview.Build(Model, r.Id) is { } reward)
+                    foreach (var (k, v) in reward) Host.Set(tip, k, v);
             }
             else text = NpcFunctionTooltip(r, "center", true);
         }
@@ -302,9 +303,26 @@ public sealed partial class MinimapController
     }
 
     /// <summary>OnUserFunction @0x141a32120 (uiminimapentity.cpp:490-505): "tooltip" answers BuildTooltip's object, "click" is
-    /// SendSetDebugMode (vfunc_3; the debug mode's packet is not sent: the debug mode is not ported).</summary>
-    static object OnUserFunction(object[] a, Func<AsObject> tooltip) =>
-        a.Length > 0 && Rt.ToString(a[0]) == "tooltip" ? tooltip() : null;
+    /// SendSetDebugMode (its vfunc_3, <paramref name="click"/>; the debug mode's packet is not sent: the debug mode is not ported).</summary>
+    static object OnUserFunction(object[] a, Func<AsObject> tooltip, Action click = null)
+    {
+        if (a.Length == 0) return null;
+        string name = Rt.ToString(a[0]);
+        if (name == "tooltip") return tooltip();
+        if (name == "click") click?.Invoke();
+        return null;
+    }
+
+    /// <summary>
+    /// UIMinimapEntityProxy::vfunc_3 (@0x141a32ed0, uiminimapentity.cpp:680-715) for an npc proxy (no portal, FUN_1416c2090): with
+    /// feature 0x1a, the boss reward preview on its template id (RequestCloseDialog(0x4efb), SetNpcId, OpenDialog: SetNpcId refuses
+    /// an npc that is not a boss with a preview). An npc without data has no template id here, so nothing happens for it.
+    /// </summary>
+    public void ClickNpc(Npc n)
+    {
+        if (n?.Row == null || !Model.IsFeatureEnabled(DungeonRoomFeature)) return;
+        OpenBossRewardPreview?.Invoke(n.Row.Id);
+    }
 
     // ---- named objects ----------------------------------------------------------------------------------------------
 

@@ -93,13 +93,17 @@ public sealed partial class MinimapController : UiController
     /// dialog then (uiminimapentity.cpp:689-694).</summary>
     public Func<uint, bool> OpenDungeonOrRoomDialog;
 
+    /// <summary>UIBossRewardPreviewDialog (0x4efb): RequestCloseDialog, then OpenDialog when SetNpcId(the npc) takes it
+    /// (uiminimapentity.cpp:703-710).</summary>
+    public Action<int> OpenBossRewardPreview;
+
     /// <summary>
     /// UIMinimapEntityProxy::vfunc_3 (@0x141a32ed0, uiminimapentity.cpp:680-715), reached by the entity's "click" (SendSetDebugMode
     /// @0x141a32330, :520-530): nothing without feature 0x1a; a proxy with a portal of type 8 opens the dungeon room dialog on the
-    /// portal's id (OpenDungeonOrRoom; the dialog opens when it found a room). Other portal types do nothing.
-    /// STILL-OPEN: the proxy without a portal that is a boss (FUN_1416c2090) opens UIBossRewardPreviewDialog 0x4efb
-    /// (SetNpcId(template id), :703-710); that dialog is not ported. SendSetDebugMode's debug-mode packet
-    /// (SendOp::SetDebugMode, mode 2 with the position) is not sent: the debug mode is not ported.
+    /// portal's id (OpenDungeonOrRoom; the dialog opens when it found a room). Other portal types do nothing. An npc's click is
+    /// <see cref="ClickNpc"/>.
+    /// STILL-OPEN: SendSetDebugMode's debug-mode packet (SendOp::SetDebugMode, mode 2 with the position) is not sent: the debug
+    /// mode is not ported.
     /// </summary>
     public void ClickMark(Mark m)
     {

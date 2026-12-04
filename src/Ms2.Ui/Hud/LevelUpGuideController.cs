@@ -15,9 +15,7 @@ namespace Ms2.Ui.Hud;
 /// </summary>
 /// <remarks>
 /// STILL-OPEN: the quest updates (UIQuestEventListener vfunc_o178_8) need the quest event dispatcher, which the HUD has
-/// not got yet; <see cref="OnQuestUpdated"/> is there for it. The boss tooltip's reward preview
-/// (WorldMapManager::BuildNpcRewardPreview, worldmapmanager.cpp:1133: CRewardPreviewTable) is not ported, so it shows
-/// the text only.
+/// not got yet; <see cref="OnQuestUpdated"/> is there for it.
 /// </remarks>
 public sealed class LevelUpGuideController : UiController
 {
@@ -391,7 +389,7 @@ public sealed class LevelUpGuideController : UiController
         int npc = row.Code;
         if (Npcs?.Find(npc) is not { } n) return null;
         var tip = new AsTooltip();
-        // STILL-OPEN: WorldMapManager::BuildNpcRewardPreview(npc, tip) (the "reward" previews, CRewardPreviewTable)
+        NpcRewardPreview.Apply(Model, npc, tip);        // WorldMapManager::BuildNpcRewardPreview(npc, tip)
         tip["text"] = ClientFormat.Format(Model.Tables.Common("s_recommend_contents_tooltip_boss") ?? "", NpcName(n), (ushort)n.Level);
         tip["enableLClick"] = "";
         tip["tooltip"] = "WorldMapTooltip_Boss";        // SetTooltipClass

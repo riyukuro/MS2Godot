@@ -74,8 +74,11 @@ public partial class HudScene
     }
 
     /// <summary>The minimap entity click's opener (uiminimapentity.cpp:689-694): RequestCloseDialog(0x4ebd), OpenDungeonOrRoom(portal id), OpenDialog.</summary>
-    void WireMinimapDungeons(Ms2.Ui.Hud.MinimapController c) =>
+    void WireMinimapDungeons(Ms2.Ui.Hud.MinimapController c)
+    {
         c.OpenDungeonOrRoomDialog = id => { bool ok = false; OpenDungeonRoom(d => ok = d.OpenDungeonOrRoom(id)); return ok; };
+        c.OpenBossRewardPreview = OpenBossRewardPreview;
+    }
 
     /// <summary>
     /// The world map's openers (uiworldmapdialog.cpp:586-603, :659-664, :694-700): RequestCloseDialog(0x4ebd), then OpenDungeonOrRoom or
@@ -85,6 +88,7 @@ public partial class HudScene
     {
         c.OpenDungeonOrRoomDialog = id => { bool ok = false; OpenDungeonRoom(d => ok = d.OpenDungeonOrRoom(id)); return ok; };
         c.OpenRoomDialog = id => OpenDungeonRoom(d => { d.OpenRoom(id); return true; });
+        c.OpenBossRewardPreview = OpenBossRewardPreview;
     }
 
     /// <summary>ToggleDialog(0x4ebd): an open window closes (vfunc_67), a closed one opens as it is (no room: the first group that has rooms).</summary>

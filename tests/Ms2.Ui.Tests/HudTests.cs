@@ -2582,6 +2582,41 @@ public partial class HudTests
 
     [Test]
     [GameData]
+    public void MinimapBossNpcCarriesItsRewardAndOpensThePreviewOnClick()
+    {
+        // vfunc_5's boss branch then BuildNpcRewardPreview (worldmapmanager.cpp:1133-1166): "reward" and "enableLClick" on the
+        // tooltip, behind feature 0x1a and a local player; the entity's "click" (OnUserFunction :490-505, the proxy's vfunc_3
+        // :680-715): the boss reward preview opener on the npc's template id, behind feature 0x1a
+        var opened = new List<int>();
+        var (c, h) = NpcMinimap(c => c.OpenBossRewardPreview = opened.Add);
+        var m = c.Model;
+        int npc = m.Tables.RewardPreviews.BossIds.FirstOrDefault();
+        if (npc == 0) Assert.Ignore("no boss reward preview in this data");
+        m.HasLocalPlayer = true;
+        c.AddNpc(FieldNpc(1, new Ms2.Formats.World.NpcRow { Id = npc, Class = 4, Level = 50 }, () => default));
+        c.AddNpc(FieldNpc(2, new Ms2.Formats.World.NpcRow { Id = 11000004, Friendly = 2 }, () => default));
+        AsObject Tip() => c.Npcs[0].UserFunction(new object[] { "tooltip" }) as AsObject;
+        m.Features.Remove(NpcRewardPreview.Feature);
+        Assert.That(h.Get(Tip(), "reward"), Is.Null, "feature 0x1a off: no reward");
+        Assert.That(c.Npcs[0].UserFunction(new object[] { "click" }), Is.Null);
+        Assert.That(opened, Is.Empty, "feature 0x1a off: no preview");
+        m.Features.Add(NpcRewardPreview.Feature);
+        var tip = Tip();
+        Assert.That(h.Get(tip, "reward"), Is.Not.Null);
+        Assert.That(h.Get(tip, "enableLClick"), Is.EqualTo(m.Tables.Common(NpcRewardPreview.EnableLClickCommon) ?? ""));
+        Assert.That(h.Get(tip, "bossFrameName"), Is.EqualTo("boss"));
+        m.HasLocalPlayer = false;
+        Assert.That(h.Get(Tip(), "reward"), Is.Null, "no local player: no reward");
+        c.Npcs[0].UserFunction(new object[] { "click" });
+        c.Npcs[1].UserFunction(new object[] { "click" });
+        Assert.That(opened, Is.EqualTo(new[] { npc, 11000004 }), "the opener gets every npc's template id; SetNpcId refuses a non-boss");
+        c.ClickNpc(new MinimapController.Npc { ObjectId = 9 });
+        Assert.That(opened, Has.Count.EqualTo(2), "an npc without data has no template id");
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
     public void MinimapQuestFramesAreTheMoviesOwn()
     {
         // ResolveQuestIcon's frames (every one the whole-list quest test gives over both data sets): createEntity's "quest"
