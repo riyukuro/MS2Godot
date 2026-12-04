@@ -200,6 +200,32 @@ disconnect errors, and passes on 0001-0006. In a live run on the restore data, a
 combat steps gave 938 disconnect errors on the 0001-0005 export and 0 on 0001-0006. The other errors and warnings
 were the same in both runs.
 
+### 6. Engine calls into C# scripts ask the managed side for methods the class does not have (patch 0007)
+
+This one is a cost, not a crash. The engine sends every notification to every C# instance and calls virtuals such as
+`_process` by name. `CSharpInstance::callp` and `_call_notification` always cross into managed code
+(`CSharpInstanceBridge.Call`), where the generated `InvokeGodotClassMethod` of the class and of each of its bases compare
+the name with every method they have before answering "no such method". A class without `_Notification` pays that walk
+for every notification it gets. The patch makes each `CSharpScript` remember the (name, argument count) calls its class
+answered with "no such method", and whether it has no `_notification`, and answers those calls without a managed call.
+The set is dropped when the script's class info is updated (a reload) and when the script is cleared. Calls the class
+does answer, and calls that throw, still go to the managed side every time.
+
+Repro: `engine/repro/calls/run.sh <editor> <out dir> <release template>...` exports the project once and runs it on
+each template. 2000 C# nodes without `_Notification` get a notification each frame and an `Object.call` of a native
+method; other classes check that a class with `_Notification`, a class that inherits it, a method with the same name on
+another class and a method called with another argument count still get their calls. Over 240 frames:
+
+| Release template | Wrong answers | Notification to a node without `_Notification` | `Object.call` of a native method |
+|---|---|---|---|
+| 0001-0006 | 0 | 175 ns | 1765 ns |
+| 0001-0007 | 0 | 68 ns | 1571 ns |
+
+In the game (release export, sampled), the time the main thread spends in the engine-to-C# dispatch went from about
+7% to 6.5% on a dungeon boss with 10 copies, and stayed about 2.5% on Tria with 20 other players; the patch removes the
+managed miss calls (about 200 a frame on Tria, from nodes without `_Notification`). What is left are calls the classes
+answer, which walk the generated chain up to the method.
+
 ### Results
 
 `engine/repro/run.sh` on Linux (X11, Vulkan), stock 4.7.2 against the patched build. A run fails when it exits non-zero,

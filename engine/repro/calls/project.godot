@@ -1,0 +1,11 @@
+config_version=5
+
+[application]
+
+run/main_scene="res://main.tscn"
+run/flush_stdout_on_print=true
+config/features=PackedStringArray("4.7", "C#")
+
+[dotnet]
+
+project/assembly_name="calls"

@@ -1,0 +1,154 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 11:22:13 -0600
+Subject: [PATCH 7/7] C#: remember the methods a script class does not have
+
+CSharpInstance::callp and the notification path called into managed code
+for every call. The engine sends every notification to every C# instance
+(process, physics process, transform changes, visibility and the rest),
+and the managed side then walks the generated InvokeGodotClassMethod
+chains of the class and all of its bases, comparing the method name
+against each method it declares, before answering that the class does
+not implement _notification. Virtuals called by name, such as _process
+on a node with processing on but no _Process, take the same way, and so
+does every Object::call on a C# object that ends at a native method.
+
+The generated dispatch depends only on the exact class (the source
+generators emit it per class), so a "no such method" answer for a name and
+argument count stays true until the class info is updated. Each
+CSharpScript now keeps the calls its class answered that way, and
+CSharpInstance returns the same answer without crossing into managed code.
+_notification has its own flag, so the common case needs no lock. The
+cache is cleared whenever the script's class info is updated or the
+script is cleared, as on an assembly reload.
+
+Classes that do implement a method are called as before, and an error
+other than "no such method" (a null instance, an exception in the method)
+is never cached.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ modules/mono/csharp_script.cpp | 36 ++++++++++++++++++++++++++++++++++
+ modules/mono/csharp_script.h   | 20 +++++++++++++++++++
+ 2 files changed, 56 insertions(+)
+
+diff --git a/modules/mono/csharp_script.cpp b/modules/mono/csharp_script.cpp
+index c6d6706..247d908 100644
+--- a/modules/mono/csharp_script.cpp
++++ b/modules/mono/csharp_script.cpp
+@@ -1729,10 +1729,20 @@ int CSharpInstance::get_method_argument_count(const StringName &p_method, bool *
+ Variant CSharpInstance::callp(const StringName &p_method, const Variant **p_args, int p_argcount, Callable::CallError &r_error) {
+ 	ERR_FAIL_COND_V(script.is_null(), Variant());
+ 
++	if (script->_is_call_missing(p_method, p_argcount)) {
++		// The same answer the managed side gave before: it tells Object::callp to try the native methods.
++		r_error.error = Callable::CallError::CALL_ERROR_INVALID_METHOD;
++		return Variant();
++	}
++
+ 	Variant ret;
+ 	GDMonoCache::managed_callbacks.CSharpInstanceBridge_Call(
+ 			gchandle.get_intptr(), &p_method, p_args, p_argcount, &r_error, &ret);
+ 
++	if (r_error.error == Callable::CallError::CALL_ERROR_INVALID_METHOD) {
++		script->_set_call_missing(p_method, p_argcount);
++	}
++
+ 	return ret;
+ }
+ 
+@@ -1985,6 +1995,10 @@ void CSharpInstance::notification(int p_notification, bool p_reversed) {
+ }
+ 
+ void CSharpInstance::_call_notification(int p_notification, bool p_reversed) {
++	if (script.is_valid() && script->notification_missing.is_set()) {
++		return;
++	}
++
+ 	Variant arg = p_notification;
+ 	const Variant *args[1] = { &arg };
+ 
+@@ -1992,6 +2006,10 @@ void CSharpInstance::_call_notification(int p_notification, bool p_reversed) {
+ 	Callable::CallError call_error;
+ 	GDMonoCache::managed_callbacks.CSharpInstanceBridge_Call(
+ 			gchandle.get_intptr(), &SNAME("_notification"), args, 1, &call_error, &ret);
++
++	if (call_error.error == Callable::CallError::CALL_ERROR_INVALID_METHOD && script.is_valid()) {
++		script->notification_missing.set();
++	}
+ }
+ 
+ String CSharpInstance::to_string(bool *r_valid) {
+@@ -2299,6 +2317,7 @@ void CSharpScript::update_script_class_info(Ref<CSharpScript> p_script) {
+ 			&methods_array, &rpc_functions_dict, &signals_dict, &base_script);
+ 
+ 	p_script->type_info = type_info;
++	p_script->_clear_missing_calls();
+ 
+ 	p_script->rpc_config.clear();
+ 	p_script->rpc_config = rpc_functions_dict;
+@@ -2810,6 +2829,23 @@ void CSharpScript::_clear() {
+ 	type_info = TypeInfo();
+ 	valid = false;
+ 	reload_invalidated = true;
++	_clear_missing_calls();
++}
++
++bool CSharpScript::_is_call_missing(const StringName &p_method, int p_argcount) const {
++	RWLockRead lock(missing_calls_lock);
++	return missing_calls.has(MissingCall{ p_method, p_argcount });
++}
++
++void CSharpScript::_set_call_missing(const StringName &p_method, int p_argcount) const {
++	RWLockWrite lock(missing_calls_lock);
++	missing_calls.insert(MissingCall{ p_method, p_argcount });
++}
++
++void CSharpScript::_clear_missing_calls() {
++	RWLockWrite lock(missing_calls_lock);
++	missing_calls.clear();
++	notification_missing.clear();
+ }
+ 
+ CSharpScript::CSharpScript() {
+diff --git a/modules/mono/csharp_script.h b/modules/mono/csharp_script.h
+index eee61d1..68cbe39 100644
+--- a/modules/mono/csharp_script.h
++++ b/modules/mono/csharp_script.h
+@@ -35,6 +35,7 @@
+ 
+ #include "core/doc_data.h"
+ #include "core/object/script_language.h"
++#include "core/os/rw_lock.h"
+ #include "core/templates/rb_map.h"
+ #include "core/templates/self_list.h"
+ 
+@@ -187,6 +188,25 @@ private:
+ 	Vector<EventSignalInfo> event_signals;
+ 	Vector<CSharpMethodInfo> methods;
+ 
++	// Calls the managed class answered with "no such method", by name and argument count. The generated dispatch
++	// (InvokeGodotClassMethod) depends only on the exact class, so the answer holds until the class info is updated.
++	// The engine sends every notification to every C# instance and calls virtuals such as _process by name, so
++	// without this each of them crosses into managed code even when the class does not implement it.
++	struct MissingCall {
++		StringName name;
++		int argcount = 0;
++
++		bool operator==(const MissingCall &p_other) const { return name == p_other.name && argcount == p_other.argcount; }
++		static uint32_t hash(const MissingCall &p_call) { return hash_murmur3_one_32((uint32_t)p_call.argcount, p_call.name.hash()); }
++	};
++	mutable RWLock missing_calls_lock;
++	mutable HashSet<MissingCall, MissingCall> missing_calls;
++	mutable SafeFlag notification_missing;
++
++	bool _is_call_missing(const StringName &p_method, int p_argcount) const;
++	void _set_call_missing(const StringName &p_method, int p_argcount) const;
++	void _clear_missing_calls();
++
+ #ifdef TOOLS_ENABLED
+ 	List<PropertyInfo> exported_members_cache; // members_cache
+ 	HashMap<StringName, Variant> exported_members_defval_cache; // member_default_values_cache
+-- 
+2.56.1
+
