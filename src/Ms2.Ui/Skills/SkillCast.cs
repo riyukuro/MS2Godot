@@ -111,12 +111,22 @@ public sealed class CastWorld
     /// <summary>CMainSystem::GetGameTime in seconds.</summary>
     public double GameTime;
     /// <summary>
-    /// The client constants m_kCastReuse (+0xbe18, float), m_kCastRepeat (+0xbe70) and m_kFlyCast.
-    /// STILL-OPEN: their key names and compiled defaults are not recovered (the constants block does not name them), so the
-    /// caller sets them; 0 here.
+    /// The client constants FUN_141769b70 reads (Unk_SsConst, skillslot.cpp:2247-2251): m_kFlyCast (+0xbdc0) is
+    /// EnableSkillJumpDown, m_kCastReuse (+0xbe18, float) SkillGlobalCooldown and m_kCastRepeat (+0xbe70)
+    /// SkillGlobalCooldown_CheckSameSkill (clientconstants.h:707-709). 0 here; <see cref="ReadConstants"/> sets them.
     /// </summary>
     public float CastReuse;
     public int CastRepeat, FlyCast;
+
+    /// <summary>The three constants from the tables, else the client's defaults (unit_1402ab440_constantsblocks.cpp:1441-1443):
+    /// EnableSkillJumpDown 0, SkillGlobalCooldown 0.5, SkillGlobalCooldown_CheckSameSkill 0. FUN_141769b70 reads each once into
+    /// a function static (skillslot.cpp:3027, :3037), so the caller reads them once.</summary>
+    public void ReadConstants(Ms2.Formats.World.ClientConstants k)
+    {
+        FlyCast = k.Int("EnableSkillJumpDown", 0);
+        CastReuse = k.Float("SkillGlobalCooldown", 0.5f);
+        CastRepeat = k.Int("SkillGlobalCooldown_CheckSameSkill", 0);
+    }
     /// <summary>The body's (or the ridee's) IsJumping / IsRising.</summary>
     public bool Jumping, Rising;
     /// <summary>PCBase::vfunc_99(0) (pcbase.cpp:2544): falling for longer than 100 (the fall time) at speed over 0.3.</summary>
@@ -312,10 +322,11 @@ public static class SkillCast
 
     /// <summary>
     /// PCBase::vfunc_99(0) (pcbase.cpp:2544-2556) for the cast gate: the fall timer is past 100 ms (and the body more than 30
-    /// above the ground, not grounded) in any state, so the first 100 ms of a fall still cast. The jump state keeps reading as
-    /// not falling (STILL-OPEN: FUN_141769b70's m_kFlyCast, skillslot.cpp:3027-3029, is unrecovered).
+    /// above the ground, not grounded) in any state, the jump included, so the first 100 ms of a fall still cast. In a jump
+    /// FUN_141769b70 lets a sequence skill through by the jump flag alone when <see cref="CastWorld.FlyCast"/>
+    /// (EnableSkillJumpDown, 1 on both data sets) is set (skillslot.cpp:3027-3029).
     /// </summary>
-    public static void OwnFalling(CastWorld c, bool jumpState, bool fallTimerPast100) => c.Falling = !jumpState && fallTimerPast100;
+    public static void OwnFalling(CastWorld c, bool fallTimerPast100) => c.Falling = fallTimerPast100;
 
     /// <summary>
     /// CSkillSystem::FUN_141764e30 @0x141764e30 (skillslot.cpp:2084): not learnt → notice s_err_not_learn_skill; the key's quick

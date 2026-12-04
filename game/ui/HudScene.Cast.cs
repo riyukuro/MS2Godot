@@ -9,6 +9,7 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     readonly CastWorld castWorld = new();          // CSkillSystem's last cast time / skill, kept across casts
+    bool castConstantsRead;                       // FUN_141769b70's three constants, read once (function statics)
     Ms2.Formats.World.SkillTable castMotions;      // the motion effects, the table the replayed casts read
 
     /// <summary>What the own skill state's motion controller reads (the remote casts' CastMove, RemoteLayer.Casts): the motion's
@@ -315,13 +316,16 @@ public partial class HudScene
         var sp = me.Velocity;
         castWorld.Jumping = me.State == Player.MoveState.Jump;
         castWorld.Rising = sp.Y > 0;
-        // vfunc_99(0) (pcbase.cpp:2544-2556): the fall timer past 100 ms more than 30 above the ground, in any state; on a
-        // climb wall it runs from the first climb move off the ground (StateClimb::MoveByPhase, state.cpp:1433-1491), so a
-        // sequence skill cast high on a wall is refused (FUN_141769b70, skillslot.cpp:3031-3033)
-        // STILL-OPEN: the jump state keeps reading the fall state only. The client's timer runs through the jump, but the
-        // recordings hold sequence casts 500-900 ms into GMS2 jumps, which FUN_141769b70 lets through only with the
-        // m_kFlyCast constant set (skillslot.cpp:3027-3029); its value is not recovered (CastWorld.FlyCast is 0)
-        SkillCast.OwnFalling(castWorld, me.State == Player.MoveState.Jump, me.SwingFalling);
+        // vfunc_99(0) (pcbase.cpp:2544-2556): the fall timer past 100 ms more than 30 above the ground, in any state (the jump
+        // too); on a climb wall it runs from the first climb move off the ground (StateClimb::MoveByPhase, state.cpp:1433-1491),
+        // so a sequence skill cast high on a wall is refused (FUN_141769b70, skillslot.cpp:3031-3033). In a jump the
+        // EnableSkillJumpDown constant (m_kFlyCast, 1 on both data sets) lets it through (:3027-3029).
+        if (!castConstantsRead)
+        {
+            castWorld.ReadConstants(slotConstants ??= Ms2.Ui.FeatureElements.Constants(assets.Packs));
+            castConstantsRead = true;
+        }
+        SkillCast.OwnFalling(castWorld, me.SwingFalling);
         castWorld.GameTime = Time.GetTicksMsec() / 1000.0;
         if (Net.LiveSession.Instance != null) castWorld.KeyItemPresent = ownKeyItemPresent ??= OwnKeyItemPresent;
         // vfunc_100(rec, 1), skillslot.cpp:2178: the same-skill keep (pcbase.cpp:2575-2591), then the auto target from it

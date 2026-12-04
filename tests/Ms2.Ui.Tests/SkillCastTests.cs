@@ -271,7 +271,7 @@ public class SkillCastTests
 
     /// <summary>
     /// vfunc_99(0) is the fall timer past 100 ms, not the fall move state: a sequence skill pressed in the first 100 ms of a
-    /// fall casts, one pressed later is refused, and the jump state does not read as falling.
+    /// fall casts, one pressed later is refused.
     /// </summary>
     [Test]
     public void ASequenceSkillCastsInTheFirstHundredMillisecondsOfAFall()
@@ -279,12 +279,33 @@ public class SkillCastTests
         var w = World(Skills(Attack));
         var c = new CastWorld();
         int Press() => SkillCast.Check(w, c, w.Tables.Skills.GetSkillLevelData(100, 1), Req(100));
-        SkillCast.OwnFalling(c, false, false);       // the fall state at 50 ms: the timer is not past 100
+        SkillCast.OwnFalling(c, false);       // 50 ms into the fall: the timer is not past 100
         Assert.That(Press(), Is.Not.EqualTo(1), "50 ms into the fall");
-        SkillCast.OwnFalling(c, false, true);        // at 150 ms
+        SkillCast.OwnFalling(c, true);        // at 150 ms
         Assert.That(Press(), Is.EqualTo(1), "150 ms into the fall");
-        SkillCast.OwnFalling(c, true, true);
-        Assert.That(c.Falling, Is.False, "the jump state");
+    }
+
+    /// <summary>
+    /// FUN_141769b70 (skillslot.cpp:3027-3033) in a jump past its top with the fall timer past 100 ms: m_kFlyCast
+    /// (EnableSkillJumpDown) set lets a sequence skill through on the jump flag alone; unset, only the rise does. The record
+    /// is then the skill's jump skill (GetCastSkillId, :2041-2054), and a skill without one gives none (:2157-2163).
+    /// </summary>
+    [Test]
+    public void AJumpPastItsTopCastsOnlyWithEnableSkillJumpDown()
+    {
+        var w = World(Skills(Attack, JumpAttack));
+        var c = new CastWorld { Jumping = true, Rising = false };
+        SkillCast.OwnFalling(c, true);
+        int Press() => SkillCast.Check(w, c, w.Tables.Skills.GetSkillLevelData(100, 1), Req(100));
+        c.ReadConstants(new Ms2.Formats.World.ClientConstants(System.Array.Empty<KeyValuePair<string, string>>()));
+        Assert.That(Press(), Is.EqualTo(1), "FlyCast 0: refused past the jump's top");
+        c.Rising = true;
+        Assert.That(Press(), Is.Not.EqualTo(1), "FlyCast 0: the rise passes");
+        c.Rising = false;
+        c.ReadConstants(new Ms2.Formats.World.ClientConstants(new Dictionary<string, string> { ["EnableSkillJumpDown"] = "1" }));
+        Assert.That(Press(), Is.Not.EqualTo(1), "FlyCast 1: the jump flag alone");
+        Assert.That(SkillCast.CreateRecord(w, c, Req(100)).Record?.Skill.Id, Is.EqualTo(101u), "the jump skill");
+        Assert.That(SkillCast.CreateRecord(w, c, Req(101)).Record, Is.Null, "101 has no jump skill (0)");
     }
 
     /// <summary>vfunc_100 skips the auto target in the camera modes 9 and 10 only (pcbase.cpp:2598-2599).</summary>
