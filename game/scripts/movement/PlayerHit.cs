@@ -49,13 +49,13 @@ public partial class Player : IHitBody, IPushBody
 
     /// <summary>
     /// State::vfunc_14 (m_n14, 1 from State's ctor, state.cpp:569) of the current state: StateSkill's is whether the push
-    /// runs with a speed above 0 (stateskill.cpp:1300); StateIdle's is 0 on water (m_n10 7, stateidle.cpp:493); StateWalk
+    /// runs with a speed above 0 (stateskill.cpp:1300); StateIdle's is 0 on water (m_n10 7, stateidle.cpp:493), but not under a call state (StateCashCall, StateTaxiCall keep 1); StateWalk
     /// and StateHit keep 1, StateHold sets 1 (stateholddata.cpp:148) and StateTriggerEmotion's, StateEmotion's and
     /// StateEmotionIdle's ctors leave it (stateemotionidle.cpp:369-375, :197-200, :647-649), as StateCoupleEmotion's does (statecoupleemotion.cpp:400-405); jump, fall, land, swim, ladder, rope, climb, dash, dead and revival set 0 in their ctors.
     /// </summary>
     public bool StateTakesHits => skillSequence != null ? Push.Speed > 0f : State switch
     {
-        MoveState.Idle => !OnWater,
+        MoveState.Idle => Ms2.Ui.OwnCallHits.TakesHits(OnWater, CallRuns?.Invoke() == true),   // a call state keeps m_n14 = 1 on water
         MoveState.Walk or MoveState.Hit or MoveState.Hold or MoveState.TriggerEmotion or MoveState.Emotion or MoveState.EmotionIdle or MoveState.CoupleEmotion => true,
         _ => false,
     };

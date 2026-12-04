@@ -325,6 +325,9 @@ public partial class Player : CharacterBody3D
 
     /// <summary>The own taxi call (StateTaxiCall): asked each frame with whether a move input is down; true holds the move, jump and click-move input.</summary>
     public System.Func<bool, bool> TaxiHold;
+    /// <summary>A call state (StateCashCall, StateTaxiCall) is the own state: the body stays idle under it, and it takes hits on water
+    /// (<see cref="Ms2.Ui.OwnCallHits.TakesHits"/>).</summary>
+    public System.Func<bool> CallRuns;
     /// <summary>A state the server put the own pc into whose input step reads no move key (Ms2.Ui.OwnStateExit.HoldsBody:
     /// StateStun, StateSpawn, StateTransform, StatePvPWinLose): true holds the move, jump and click-move input.</summary>
     public System.Func<bool> ServerStateHold;

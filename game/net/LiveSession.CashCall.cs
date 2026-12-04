@@ -186,22 +186,15 @@ public partial class LiveSession
         return held;
     }
 
-    /// <summary>A hit's vfunc_59(0xd), vfunc_59(1) or the grab's vfunc_59(0x2b) (pc.cpp:943-951) changes the state: StateCashCall's
-    /// vfunc_5 runs (<see cref="CashCallState.LeaveState"/>).</summary>
-    void LeaveCashCallByHit()
-    {
-        if (cashCall == null) return;
-        cashCall.LeaveState();
-        cashCall = null;
-    }
+    /// <summary>A hit's vfunc_59(0xd), vfunc_59(1) or the grab's vfunc_59(0x2b) (pc.cpp:943-951) changes the state: the air taxi's
+    /// and the taxi call's vfunc_5 run (<see cref="OwnCallHits.LeaveByHit"/>).</summary>
+    void LeaveCallsByHit() => OwnCallHits.LeaveByHit(ref cashCall, ref taxiCall);
 
-    /// <summary>A damage hit that keeps the state runs its vfunc_6 (pc.cpp:952): <see cref="CashCallState.OnHit"/>.</summary>
-    void HitCashCall()
-    {
-        if (cashCall == null) return;
-        cashCall.OnHit();
-        if (cashCall.Finished) cashCall = null;
-    }
+    /// <summary>A damage hit that keeps the state runs its vfunc_6 (pc.cpp:952): <see cref="OwnCallHits.Kept"/>.</summary>
+    void HitCalls() => OwnCallHits.Kept(ref cashCall, ref taxiCall);
+
+    /// <summary>The body's idle takes hits on water while a call runs (<see cref="OwnCallHits.TakesHits"/>).</summary>
+    bool CallRuns() => cashCall is { Finished: false } || taxiCall is { Finished: false };
 
     /// <summary>The own pc goes (a field move): the state goes with it, nothing is sent and no notice shows.</summary>
     void DropCashCall() => cashCall = null;

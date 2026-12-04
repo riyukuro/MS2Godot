@@ -119,11 +119,12 @@ public sealed class TaxiCallState
     }
 
     /// <summary>vfunc_6 (@0x1417fdae0, :318-324), the hit reaction hook (pc.cpp:952/1075, "hit while dead" in statedead.h): back to
-    /// idle (state 1) unless the phase is 0x69. It is not "leave the state", see <see cref="LeaveState"/>. STILL-OPEN: the caller, the
-    /// own player's hit with a reaction, is not wired (the own PC's hit reaction is not ported).</summary>
+    /// idle (state 1) unless the phase is 0x69. It is not "leave the state", see <see cref="LeaveState"/>. Its caller is the own
+    /// player's damage hit that keeps the state (<see cref="OwnCallHits.Kept"/>). A left state takes no hit. STILL-OPEN: vfunc_6's
+    /// vfunc_23(0) (show the pc) has no counterpart, the 0x67 to 0x68 step's vfunc_23(1) hide is not ported either.</summary>
     public void Cancel()
     {
-        if (Phase == Leave) return;
+        if (Finished || Phase == Leave) return;
         LeaveState();
         EnterIdle?.Invoke();
     }

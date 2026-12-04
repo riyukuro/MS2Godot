@@ -284,6 +284,62 @@ public class CashCallTests
         Assert.That(h.Log[^1], Is.EqualTo("rest"));
     }
 
+    static TaxiCallState TaxiCall(List<string> log)
+    {
+        var t = new TaxiCallState { CancelCasting = () => log.Add("bar off"), EnterIdle = () => log.Add("rest") };
+        t.Begin(true, 5, 3000, true);
+        return t;
+    }
+
+    [Test]
+    public void ADamageHitKeepingTheStateEndsTheTaxiCallToIdleExceptInThePhaseOfTheRequest()
+    {
+        // StateTaxiCall::vfunc_6 (@0x1417fdae0, statetaxicalldata.cpp:320-326), reached through the cash call's path (pc.cpp:952)
+        CashCallState cash = null;
+        var log = new List<string>();
+        TaxiCallState taxi = TaxiCall(log);
+        OwnCallHits.Kept(ref cash, ref taxi);
+        Assert.That(taxi, Is.Null, "the call is gone");
+        Assert.That(log, Is.EqualTo(new[] { "bar off", "rest" }));
+
+        log.Clear();
+        taxi = TaxiCall(log);
+        while (taxi.Phase != TaxiCallState.Leave) taxi.Tick(0.05);
+        OwnCallHits.Kept(ref cash, ref taxi);
+        Assert.That(taxi, Is.Not.Null, "0x69 takes no hit: the request goes out");
+        Assert.That(taxi.Finished, Is.False);
+    }
+
+    [Test]
+    public void AHitThatChangesTheStateLeavesTheTaxiCallWithoutTheIdleAndTheCashCallWithItsNotice()
+    {
+        // vfunc_59(0xd / 1 / 0x2b) runs the left state's vfunc_5 (pc.cpp:943-951): the bar closes, no rest face, no request
+        var log = new List<string>();
+        CashCallState cash = null;
+        var taxi = TaxiCall(log);
+        OwnCallHits.LeaveByHit(ref cash, ref taxi);
+        Assert.That(taxi, Is.Null);
+        Assert.That(log, Is.EqualTo(new[] { "bar off" }));
+
+        var h = new Host();
+        h.Bag[80] = "Bank";
+        cash = new CashCallState(h);
+        cash.Begin(CashCallItems.KindBank, 80, 0, 1000);
+        taxi = null;
+        OwnCallHits.LeaveByHit(ref cash, ref taxi);
+        Assert.That(cash, Is.Null);
+        Assert.That(h.Log, Does.Contain("notice [a0Bank]"));
+    }
+
+    [Test]
+    public void ACallKeepsTheHitReactionOnWaterWhereIdleDoesNot()
+    {
+        // StateIdle::vfunc_14 is 0 on water (stateidle.cpp:493); the call states keep State's m_n14 = 1 (state.cpp:569)
+        Assert.That(OwnCallHits.TakesHits(onWater: true, callRuns: false), Is.False, "plain idle on water");
+        Assert.That(OwnCallHits.TakesHits(onWater: true, callRuns: true), Is.True, "a call on water");
+        Assert.That(OwnCallHits.TakesHits(onWater: false, callRuns: false), Is.True, "idle on land");
+    }
+
     [Test]
     public void AMoveInTheCastLeavesWithTheItemsNoticeAndLaterPhasesHoldTheBody()
     {

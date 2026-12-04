@@ -60,13 +60,13 @@ public partial class LiveSession : IOwnHitField
                 ownHitData, out string grabNode);
             if (LiveCheck && (d.Mode != 1 || change == HitReaction.Change.Grab))
                 Godot.GD.Print($"live: mode {d.Mode} hit on the own player: {change}, push {player.Push.Running}, up {ownHitData.UpDistance}, grab {record.OwnerId} {grabNode}");
-            if (change != HitReaction.Change.None) LeaveCashCallByHit();   // vfunc_59 runs the left state's vfunc_5 before the new one
+            if (change != HitReaction.Change.None) LeaveCallsByHit();   // vfunc_59 runs the left state's vfunc_5 before the new one
             if (change == HitReaction.Change.Hit) player.EnterHit(ownHitData, ownHitData.Duration > 0f);   // vfunc_59(0xd, data, 0, duration > 0), pc.cpp:943
             else if (change == HitReaction.Change.Idle) player.ReactIdle();
             else if (change == HitReaction.Change.Grab) player.GrabOn(record.OwnerId, grabNode);   // PC::FUN_1416538d0's vfunc_59(0x2b)
             else if (total < 0)
             {
-                HitCashCall();   // StateCashCall::vfunc_6
+                HitCalls();   // StateCashCall::vfunc_6 and StateTaxiCall::vfunc_6
                 // pc.cpp:952: the state kept takes vfunc_6; StateSummon, StateRecall and StateTreeWatering enter StateIdle
                 int st = ownStateExit.State;
                 if (st != 0 && Me.State == st && ownStateExit.Hit() && Me.LeaveServerState(st))

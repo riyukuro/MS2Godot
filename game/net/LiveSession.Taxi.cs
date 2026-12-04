@@ -162,8 +162,8 @@ public partial class LiveSession
     /// <summary>The own state is set (CStateManager::ChangeState, statemanager.cpp:291, through PCBase::vfunc_59, pcbase.cpp:1098): the
     /// old state's vfunc_5 runs and the state is swapped in every phase, so the call ends and no RequestTaxi goes out, 0x69 included
     /// (<see cref="TaxiCallState.LeaveState"/>). Run for the server's UserState, OnDeadUser's vfunc_137, a ride and a skill's cast.
-    /// STILL-OPEN: a hit with a reaction cancels the call before 0x69 (<see cref="TaxiCallState.Cancel"/>, pc.cpp:952/1075), to be
-    /// wired when the own player's hit reaction lands.</summary>
+    /// A hit that changes the state ends it the same way (<see cref="OwnCallHits.LeaveByHit"/>, ReactToHits); a damage hit that keeps
+    /// the state is <see cref="TaxiCallState.Cancel"/> (<see cref="OwnCallHits.Kept"/>).</summary>
     void EndTaxiCall()
     {
         if (taxiCall == null) return;
@@ -184,7 +184,7 @@ public partial class LiveSession
     }
 
     /// <summary>The call is no longer the own state: a state other than the one the call began in (the server's UserState),
-    /// death, a ride, or a skill's cast. A hit's reaction is not here (STILL-OPEN, <see cref="EndTaxiCall"/>).</summary>
+    /// death, a ride, or a skill's cast. A hit's reaction is <see cref="OwnCallHits"/>, from ReactToHits.</summary>
     bool TaxiStateLeft() =>
         selfObject < 0 || player == null || !IsInstanceValid(player) || Me.Dead || Me.State != taxiStateAtBegin
         || player.Mount != null || player.DeathHoldsMove || player.SkillSequence != null;
