@@ -39,10 +39,9 @@ public partial class HudScene
     // the sequence's "loopstart" / "loopend" times (FUN_141b6fe90 at speed 1), -1 without; the sequence time the text keys
     // were read up to
     float ownLoopStartKey = -1, ownLoopEndKey = -1;
-    // a charging skill's "charging_attack" / "charging_combo" times (-1 without) and m_nChargingComboTick (stateskill.cpp:769)
+    // a charging skill's "charging_attack" / "charging_combo" times (-1 without)
     float ownChargingAttackKey = -1, ownChargingComboKey = -1;
-    uint ownChargingComboTick;
-    uint ownComboTick, ownSelfComboTick;           // m_nComboTick, m_nSelfComboTick (stateskill.cpp:767-768)
+    readonly SkillStartTicks ownTicks = new();     // m_nStartTick and the combo ticks (stateskill.cpp:421, 767-769, 941, 1607)
     double ownKeyPos = -1;
     Func<int, bool> ownSkillUse;                   // the move states' own use check, one delegate
     SlotWorld ownHoldWorld;                        // the hold check's cast test world, taken once per state
@@ -1134,11 +1133,9 @@ public partial class HudScene
         ownLoopEndKey = me.SkillSequenceKeyTime(ownSequence, "loopend");
         ownChargingAttackKey = me.SkillSequenceKeyTime(ownSequence, "charging_attack");
         ownChargingComboKey = me.SkillSequenceKeyTime(ownSequence, "charging_combo");
-        // :767-769: m_nStartTick (the enter's tick, :421) plus the key's time at the state's speed in ms (FUN_14028d260)
         float speed = SkillCast.MotionSpeedScale(r, OwnAttackSpeed());
-        ownComboTick = SkillLoop.KeyTick((uint)ownStateStartMs, me.SkillSequenceKeyTime(ownSequence, "combo"), speed);
-        ownSelfComboTick = SkillLoop.KeyTick((uint)ownStateStartMs, me.SkillSequenceKeyTime(ownSequence, "selfcombo"), speed);
-        ownChargingComboTick = SkillLoop.KeyTick((uint)ownStateStartMs, ownChargingComboKey, speed);
+        ownTicks.Enter((uint)ownStateStartMs);     // :421
+        ActivateOwnComboTicks(me, speed, false);
         ownKeyPos = -1;
         ownHoldWorld = null;
         SeekOwnStart(me);
@@ -1147,6 +1144,15 @@ public partial class HudScene
             motion?.LoopCount ?? 0, ownKeyTimeFn ??= OwnKeyTime, (float)ownSequenceLength);
         if (Ms2Godot.Net.LiveSession.LiveCheck && ownCastingBar.CastDuration != 0)
             GD.Print($"cast: skill {r.Skill.Id} casting bar timed at +{ownCastingBar.CastEnd - (long)ownStateStartMs} ms for {ownCastingBar.CastDuration} ms");
+    }
+
+    /// <summary>AnimActivated (stateskill.cpp:767-769), the combo ticks (<see cref="SkillStartTicks"/>); with
+    /// <paramref name="restart"/> a loop round's restart, after which m_nStartTick is now (:941, :1607).</summary>
+    void ActivateOwnComboTicks(Player me, float speed, bool restart)
+    {
+        float combo = me.SkillSequenceKeyTime(ownSequence, "combo"), self = me.SkillSequenceKeyTime(ownSequence, "selfcombo");
+        if (restart) ownTicks.Restart((uint)Time.GetTicksMsec(), combo, self, ownChargingComboKey, speed);
+        else ownTicks.Activate(combo, self, ownChargingComboKey, speed);
     }
 
     /// <summary>The own skill state's casting bar (FUN_1417f2150, StartCastingBar, StopCastingBar); one per own pc, as
@@ -1325,7 +1331,7 @@ public partial class HudScene
                 }
                 // :946-956: with the key held, m_b112 and m_bLoop on, then FUN_1417ef4a0 for the queued next cast
                 if (ownChargingComboKey == t
-                    && ownLoop.OnChargingCombo(charging, CastKeyDown(ownCast.Key), keyNow, ownChargingComboTick, ref ownWindow)
+                    && ownLoop.OnChargingCombo(charging, CastKeyDown(ownCast.Key), keyNow, ownTicks.ChargingCombo, ref ownWindow)
                     && ownNext != null)
                 {
                     var running = ownCast;
@@ -1355,7 +1361,7 @@ public partial class HudScene
                 if (ownComboKeys.Advance(ref ownWindow, prev, t, canChain, out var chainKey))
                 {
                     // :1003, :1024: the charge tick from the key's tick, then FUN_1417ef4a0
-                    ownLoop.OnComboKey(keyNow, chainKey == SkillFollow.ComboKey.SelfCombo ? ownSelfComboTick : ownComboTick);
+                    ownLoop.OnComboKey(keyNow, chainKey == SkillFollow.ComboKey.SelfCombo ? ownTicks.SelfCombo : ownTicks.Combo);
                     if (ownNext != null)
                     {
                         TryChainOwn(running);
@@ -1552,10 +1558,13 @@ public partial class HudScene
     /// (<see cref="Ms2.Net.Replay.SkillMotion.Restarted"/>): the loopstart key comes again then (its m_fChargeTime = 0 lets the
     /// hold check run for the next round), with the earlier combo keys and the current attack's point if it lies there.
     /// FUN_1417f1a90 (move0 / move2) runs in the body's seek (Player.SeekSkillSequence).
-    /// STILL-OPEN: m_nStartTick (the combo ticks) is not ported.
+    /// The combo ticks: the restart's Update activates the sequence again, and AnimActivated (:767-769) counts them from the
+    /// m_nStartTick of the round before (the state's enter for the second round) at the loopend's speed (m_fSpeed, :907); only
+    /// then does m_nStartTick take the restart's tick (:941, :1607) for the next round's.
     /// </summary>
     void SeekOwnLoop(Player me)
     {
+        ActivateOwnComboTicks(me, ownLoop.Speed, true);
         double t = ownLoop.LoopStart + ownLoop.ChargeTick * 0.001;
         me.SeekSkillSequence(t, true);
         ownKeyPos = Ms2.Net.Replay.SkillMotion.KeysFromStart;

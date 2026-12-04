@@ -251,3 +251,36 @@ public sealed class SkillLoop
         return left - tick < 0f ? 0f : left - tick;
     }
 }
+
+/// <summary>
+/// StateSkill's m_nStartTick and the combo ticks AnimActivated counts from it (stateskill.cpp:767-769): the state's enter takes
+/// the tick (vfunc_4 :421) and the sequence's activation the ticks. A loop round's restart (loopend :932-941, the queued
+/// charged press FUN_1417f11d0 :1600-1607) forces the sequence again and updates the actor manager, which activates it
+/// (AnimActivated runs there, the callbacks not queued outside the scene's update, AnimationCallbackManager queue mode 0):
+/// the ticks count from the m_nStartTick of the round before, and only then is m_nStartTick the restart's tick.
+/// </summary>
+public sealed class SkillStartTicks
+{
+    /// <summary>m_nStartTick.</summary>
+    public uint StartTick;
+    /// <summary>m_nComboTick, m_nSelfComboTick, m_nChargingComboTick.</summary>
+    public uint Combo, SelfCombo, ChargingCombo;
+
+    /// <summary>vfunc_4 (:421): the state's enter.</summary>
+    public void Enter(uint now) => StartTick = now;
+
+    /// <summary>AnimActivated (:767-769) at the state's speed m_fSpeed; a key the sequence lacks is -1 here.</summary>
+    public void Activate(float comboKey, float selfComboKey, float chargingComboKey, float speed)
+    {
+        Combo = SkillLoop.KeyTick(StartTick, comboKey, speed);
+        SelfCombo = SkillLoop.KeyTick(StartTick, selfComboKey, speed);
+        ChargingCombo = SkillLoop.KeyTick(StartTick, chargingComboKey, speed);
+    }
+
+    /// <summary>A loop round's restart: the activation, then m_nStartTick = GetTickCountMs2() (:941, :1607).</summary>
+    public void Restart(uint now, float comboKey, float selfComboKey, float chargingComboKey, float speed)
+    {
+        Activate(comboKey, selfComboKey, chargingComboKey, speed);
+        StartTick = now;
+    }
+}

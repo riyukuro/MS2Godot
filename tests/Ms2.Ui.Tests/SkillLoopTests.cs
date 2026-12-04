@@ -316,4 +316,22 @@ public class SkillLoopTests
         }
         Assert.That(Alloc.Least(Window), Is.LessThan(512));
     }
+
+    /// <summary>
+    /// m_nStartTick across loop rounds (stateskill.cpp:421, 767-769, 941): the second round's combo ticks count from the state's
+    /// enter, the third round's from the second round's restart, at the loopend's speed.
+    /// </summary>
+    [Test]
+    public void EachLoopRoundsComboTicksCountFromTheRoundBeforesStartTick()
+    {
+        var t = new SkillStartTicks();
+        t.Enter(1000);
+        t.Activate(0.5f, 0.25f, -1f, 1f);
+        Assert.That((t.Combo, t.SelfCombo), Is.EqualTo((1500u, 1250u)), "the enter's activation");
+        Assert.That(t.ChargingCombo, Is.EqualTo(SkillLoop.KeyTick(1000, -1f, 1f)), "a missing key as the client's -FLT_MAX path");
+        t.Restart(3000, 0.5f, 0.25f, -1f, 2f);
+        Assert.That((t.Combo, t.SelfCombo, t.StartTick), Is.EqualTo((1250u, 1125u, 3000u)), "round 2: from the enter's tick, at the new speed");
+        t.Restart(5000, 0.5f, 0.25f, -1f, 2f);
+        Assert.That((t.Combo, t.SelfCombo, t.StartTick), Is.EqualTo((3250u, 3125u, 5000u)), "round 3: from round 2's restart");
+    }
 }
