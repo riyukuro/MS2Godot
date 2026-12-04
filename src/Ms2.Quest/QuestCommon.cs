@@ -60,6 +60,27 @@ public static class QuestCommon
     public static bool InMainQuestMap(QuestData d) => d == null || d.Type is not (3 or 4 or 5 or 7 or 10);
 
     /// <summary>
+    /// CQuestManager FUN_1416cede0 (questmanager_2.cpp:1357): the first started quest (state 1) of m_quests20
+    /// (GetQuestsFiltered(1, 11, -1), id order), then of the daily mission map m_quests50 (GetQuestsByStateAndGrade(1, 0), the
+    /// type 3 quests), that has an npc kind condition (<see cref="ConditionTypes.IsNpcKind"/>) whose code holds the npc
+    /// (FUN_14074b0e0(data, npc, 1), questdata.cpp:1560); 0 for none.
+    /// </summary>
+    public static int NpcTargetQuest(QuestTable table, IQuestState state, int npc)
+    {
+        if (table == null || state == null) return 0;
+        for (int pass = 0; pass < 2; pass++)
+            foreach (var q in state.Records)
+            {
+                if (q.State != 1) continue;
+                var d = table.Quest(q.Id);
+                if (d == null || (pass == 0 ? !InMainQuestMap(d) : d.Type != 3)) continue;
+                foreach (var c in d.Conditions)
+                    if (ConditionTypes.IsNpcKind(c.Type) && c.Code.Matches(npc)) return q.Id;
+            }
+        return 0;
+    }
+
+    /// <summary>
     /// FUN_14074b090 (questdata.cpp:1549): a quest with a duration, a term tag (eventTag) or a reset weekday has an end.
     /// QuestProgressStory shows the end time line only for these (uiquestdialog.cpp:1032).
     /// </summary>

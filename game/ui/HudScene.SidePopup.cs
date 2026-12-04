@@ -35,7 +35,13 @@ public partial class HudScene
             SystemSound = key => { if (FieldAudio.Instance?.PlayUi(key) != true) NotApplied.Print($"side popup: system sound {key} is not played"); },
             ServerTime = () => Net.LiveSession.Instance?.ServerTime ?? 0,
             Unapplied = name => NotApplied.Print($"side popup: {name} is not applied (the field war and wedding hall sends are not ported)"),
+            Table = hudModel.Tables.SidePopupTalk,
+            FieldId = () => Net.LiveSession.Instance?.FieldId ?? xblockFieldId,
+            ScriptText = hudModel.Tables.SidePopupScript,
+            SystemWhisper = (npc, time, type, value) => systemWhisper.Add(npc, time, type, value),
         };
+        bossNotice ??= BossNoticeFilter();
+        systemWhisper ??= SystemWhisper();
         unwatchSidePopup?.Invoke();
         unwatchSidePopup = null;
         if (Net.LiveSession.Instance is { } live)
@@ -45,7 +51,9 @@ public partial class HudScene
             live.SidePopupReceived += on;
             Action<Ms2.Net.Packets.NpcNotice> notice = NpcNotice;
             live.NpcNoticeReceived += notice;
-            unwatchSidePopup = () => { live.SidePopupReceived -= on; live.NpcNoticeReceived -= notice; };
+            Action<Ms2.Net.Packets.SpecialNpcInfo> share = WorldShareInfo;
+            live.WorldShareInfoReceived += share;
+            unwatchSidePopup = () => { live.SidePopupReceived -= on; live.NpcNoticeReceived -= notice; live.WorldShareInfoReceived -= share; };
         }
     }
 
@@ -71,6 +79,63 @@ public partial class HudScene
             sidePopup.ShowPopup(new SidePopupTalkParam(n.Kind, n.Name, n.Icon, n.NpcId, n.Sound, n.Script, text));
             LastNpcNoticeShown = $"side popup {n.Kind} illustration '{n.Icon}' '{text}'";
         }
+    }
+
+    BossNotice bossNotice;
+    SystemWhisperNotice systemWhisper;
+
+    /// <summary>OnWorldShareInfo mode 0 (scenestategame.cpp:9756-9784): the announced npc through the boss notice's checks to
+    /// UISidePopupTalk (its BossRegen popup, else the whisper dialog's system whisper).</summary>
+    void WorldShareInfo(Ms2.Net.Packets.SpecialNpcInfo n)
+    {
+        if (sidePopup == null || bossNotice == null) return;
+        if (!bossNotice.Accept(n.NpcId, n.FieldId, out int type, out int value))
+        {
+            LastBossNoticeShown = $"boss {n.NpcId} field {n.FieldId}: not announced";
+            return;
+        }
+        sidePopup.NotifyBoss(n.NpcId, n.Unk10, type, value);
+        LastBossNoticeShown = $"boss {n.NpcId} field {n.FieldId} type {type} quest {value}: {sidePopup.LastNotify}";
+    }
+
+    /// <summary>What the last boss notice did (the live run's report).</summary>
+    internal string LastBossNoticeShown { get; private set; }
+
+    /// <summary>The boss notice's game state: the npc table, the world map tiles, the visited fields, the field entry's
+    /// type, the option, the quest log and the player's level.</summary>
+    BossNotice BossNoticeFilter()
+    {
+        var npcs = World.FieldContents.Npcs(assets.Packs);
+        return new BossNotice
+        {
+            BossNotify = id => npcs.Find(id) is { BossNotify: true },
+            TilePublic = TileLoaded,
+            Visited = id => IsVisitedField(id),
+            SpecialField = () => (Net.LiveSession.Instance?.CurrentEntry?.FieldType ?? 0) != 0,
+            DisplayOption = () => GameOptions.Current.StatusOption.DisplayBossMonsterNotify,
+            TargetQuest = id => QuestLogSource() is { } log ? QuestCommon.NpcTargetQuest(log.Table, log.State, id) : 0,
+            PlayerLevel = () => hudModel.HasLocalPlayer ? hudModel.Player.Level : null,
+            NpcLevel = id => npcs.Find(id)?.Level,
+            AbsLevel = hudModel.Tables.BossNotifyAbsLevel,
+        };
+    }
+
+    /// <summary>The whisper dialog's (0x4e5e) system whisper: its movie is not ported, so the whisper itself is reported and
+    /// the chat line shows.</summary>
+    SystemWhisperNotice SystemWhisper()
+    {
+        var npcs = World.FieldContents.Npcs(assets.Packs);
+        var words = hudModel.Tables.ReservedWords;
+        return new SystemWhisperNotice
+        {
+            NpcDisplayName = words.NpcDisplayName,
+            Portrait = id => npcs.Find(id) is { } row ? row.Portrait ?? "" : null,
+            QuestTitle = id => QuestLogSource()?.Table is { } t && t.Quest(id) != null ? t.QuestName(id) : null,
+            ReplaceValueWords = t => words.ReplaceValueWords(t, hudModel.HasLocalPlayer ? hudModel.Player.Name : null),
+            Common = hudModel.Tables.Common,
+            AddSystemWhisper = (id, _, text) => NotApplied.Print($"boss notice: the whisper dialog (0x4e5e) is not ported, its system whisper '{text}' for npc {id} is not shown"),
+            ChatLine = line => ChatLog.AddSystemLine(line, TalkKind.SystemNotice),
+        };
     }
 
     /// <summary>What the last npc notice showed (the live run's report).</summary>

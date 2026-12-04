@@ -12,6 +12,9 @@ public sealed record SidePopupTalkParam(int Kind, string Name, string Icon, int 
     public string MapName { get; init; } = "";
     public string Expire { get; init; } = "";
     public string UserValue { get; init; } = "";
+    /// <summary>m_script: a table popup's string ids (stringSidePopupScript); AddPopup shows one picked at random instead of
+    /// the text.</summary>
+    public IReadOnlyList<int> Scripts { get; init; } = Array.Empty<int>();
 }
 
 /// <summary>
@@ -19,9 +22,10 @@ public sealed record SidePopupTalkParam(int Kind, string Name, string Icon, int 
 /// 0x1a): the NPC speech popups at the screen side. A popup shown before the movie is loaded waits, and the load is asked
 /// for (<see cref="LoadRequested"/>); the load complete adds the waiting ones (<see cref="ShowPopup"/>). A kind 1 popup
 /// hides the minimap (0x4e29) and the quest guide (0x4e43) until the movie's onHideComplete of kind 1.
-/// STILL-OPEN: the popup table (m_table: the quest accept / progress / satisfied / complete, boss regen and map entry popups,
-/// with their random scripts, CStringTable 0x44) and the boss regen whisper fallback are not ported, so only the trigger's
-/// popups show; onEnterFieldWar (SidePopup send 1) and onEnterWeddingHall (0x4f96 or the wedding invitation) are logged.
+/// The world share info's boss notice (<see cref="NotifyBoss"/>) shows the table's boss regen popup, else the system whisper.
+/// STILL-OPEN: the table's quest popups (the quest accept / progress / satisfied / complete listener vfunc_o178_* and the
+/// map entry popups of OnNotifyFadeInComplete) are not ported; onEnterFieldWar (SidePopup send 1) and onEnterWeddingHall
+/// (0x4f96 or the wedding invitation) are logged.
 /// </summary>
 public sealed class SidePopupTalkController : UiController
 {
@@ -52,6 +56,23 @@ public sealed class SidePopupTalkController : UiController
     /// <summary>A movie call this pane reads but does not apply (see the STILL-OPEN).</summary>
     public Action<string> Unapplied;
 
+    /// <summary>m_table: Table/SidePopupTalk.xml.</summary>
+    public SidePopupTalkTable Table = SidePopupTalkTable.Empty;
+    /// <summary>WorldService::GetFieldId, the table popups' map check.</summary>
+    public Func<int> FieldId = () => 0;
+    /// <summary>GetTickCountMs2, in ms.</summary>
+    public Func<long> Ticks = () => Environment.TickCount64;
+    /// <summary>CStringTable::FUN_141811980(0x44, id): stringSidePopupScript's text.</summary>
+    public Func<int, string> ScriptText = _ => "";
+    /// <summary>GetRandomRange(count, 0): an index below the count.</summary>
+    public Func<int, int> RandomIndex = n => Random.Shared.Next(n);
+    /// <summary>UIWhisperNotifyDialog (0x4e5e) AddSystemWhisper(info, type, value): the npc, the notice's time, the type and
+    /// value of the option check (<see cref="BossNotice.Check"/>).</summary>
+    public Action<int, long, int, int> SystemWhisper;
+
+    readonly Dictionary<int, long> lastTick = new();
+    /// <summary>What the last <see cref="NotifyBoss"/> did: "throttled", "popup" or "system whisper".</summary>
+    public string LastNotify { get; private set; }       // m_lastTick: per npc, the tick of its last notice
     readonly List<SidePopupTalkParam> pending = new();      // m_pending
     readonly Dictionary<int, int> voices = new();           // m_voices: the voice key's effect
 
@@ -87,13 +108,41 @@ public sealed class SidePopupTalkController : UiController
     }
 
     /// <summary>
-    /// AddPopup (@0x140e88010): the text (a trigger's has no scripts) through ReplaceObjectAndValueWords, then addPopup with
+    /// vfunc_1 (@0x140e87da0), the UIWorldShareInfoEventListener: a notice of an npc noticed in the last 60 s
+    /// (FUN_140e88690 @0x140e88690) is dropped, else the tick is kept and the table's BossRegen popup of the npc
+    /// (<see cref="SidePopupTalkTable.Find"/>) is shown, else the whisper dialog's system whisper.
+    /// </summary>
+    public void NotifyBoss(int npcId, long time, int type, int value)
+    {
+        long now = Ticks();
+        if (lastTick.TryGetValue(npcId, out long tick) && unchecked((uint)(now - tick)) <= 60000)
+        {
+            LastNotify = "throttled";
+            return;
+        }
+        lastTick[npcId] = now;
+        if (Table.Find(SidePopupTalkTable.BossRegen, unchecked((uint)npcId), FieldId()) is { } row)
+        {
+            LastNotify = "popup";
+            ShowPopup(row.Param);
+        }
+        else
+        {
+            LastNotify = "system whisper";
+            SystemWhisper?.Invoke(npcId, time, type, value);
+        }
+    }
+
+    /// <summary>
+    /// AddPopup (@0x140e88010): a table popup's text is one of its scripts at random (GetRandomRange, CStringTable 0x44),
+    /// a trigger's (no scripts) its own; the text through ReplaceObjectAndValueWords, then addPopup with
     /// type, movie, msg, illust, duration, voice, sound, mapTile, mapName, expire, userValue and the volume (0 when muted);
     /// kind 1 hides the minimap and the quest guide.
     /// </summary>
     void AddPopup(SidePopupTalkParam p)
     {
-        string msg = ReplaceObjectAndValueWords(p.Text ?? "") ?? "";
+        string text = p.Scripts.Count > 0 ? ScriptText(p.Scripts[RandomIndex(p.Scripts.Count)]) ?? "" : p.Text;
+        string msg = ReplaceObjectAndValueWords(text ?? "") ?? "";
         var members = new Dictionary<string, object>
         {
             ["type"] = p.Kind,

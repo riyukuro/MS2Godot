@@ -99,4 +99,11 @@ public static class ConditionTypes
 
     /// <summary>ConditionTypeFromName: the id of a type name, 0 when the client does not know it.</summary>
     public static int FromName(string name) => name != null && byName.TryGetValue(name, out int id) ? id : 0;
+
+    /// <summary>
+    /// ConditionKindOfType (@0x14029f2b0, conditionutil.cpp:469) is 1: the npc kinds RegisterConditionTypes (:505) gives npc
+    /// 0xc, npc_no_damage 0xd, npc_timeattack 0xe, spawner 0x12, npc_race 0x13, npc_field_boss 0x15, npc_field_elite 0x16,
+    /// npc_dungeon_boss 0x17 and npc_event_tag 0x19.
+    /// </summary>
+    public static bool IsNpcKind(int type) => type is 0xc or 0xd or 0xe or 0x12 or 0x13 or 0x15 or 0x16 or 0x17 or 0x19;
 }

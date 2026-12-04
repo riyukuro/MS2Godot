@@ -1261,6 +1261,8 @@ public partial class LiveSession : Node
     public event Action<TriggerSidePopup> SidePopupReceived;
     /// <summary>The NpcNotice modes the HUD shows (0 the timed system line, 3 the side popup talk).</summary>
     public event Action<NpcNotice> NpcNoticeReceived;
+    /// <summary>WorldShareInfo mode 0 (OnWorldShareInfo, scenestategame.cpp:9756): an announced npc for the HUD's boss notice.</summary>
+    public event Action<Ms2.Net.Packets.SpecialNpcInfo> WorldShareInfoReceived;
     public event Action<TriggerDuelHpBar> DuelHpBarReceived;      // Trigger type 0x15 (OnNpcDuelHpBar), the HUD's when it listens
     /// <summary>The minimap dialog's ping send (MinimapPing 0xB1).</summary>
     public void SendMinimapPing(Ms2.Net.Wire.IOutPacket packet)
@@ -3593,7 +3595,14 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.RoomDungeon))
                 OnRoomDungeon(Ms2.Net.Packets.RoomDungeonReply.Read(p.Reader(), game.Profile));   // OnRoomDungeon (scenestategame.cpp:4531)
             else if (game.Is(p, Inbound.WorldShareInfo))
-                ReadNotApplied("WorldShareInfo", Ms2.Net.Packets.WorldShareInfo.Read(p.Reader()).Mode);   // OnWorldShareInfo (scenestategame.cpp:9756): the boss-notify npc flag, the world map tile and the world share event dialog are not ported
+            {
+                // OnWorldShareInfo (scenestategame.cpp:9756-9784): mode 0's npc goes to the HUD's boss notice (its checks and
+                // UISidePopupTalk); any other mode does nothing
+                var w = Ms2.Net.Packets.WorldShareInfo.Read(p.Reader());
+                string applied = w.Mode != 0 ? "nothing" : WorldShareInfoReceived != null ? "to the HUD" : "no HUD";
+                if (w.Mode == 0) WorldShareInfoReceived?.Invoke(w.Npc);
+                if (LiveCheck) GD.Print($"live: world share info mode {w.Mode} npc {w.Npc.NpcId} field {w.Npc.FieldId}: {applied}");
+            }
             else if (game.Is(p, Inbound.BannerList))
                 { Ms2.Net.Packets.BannerList.Read(p.Reader()); ReadNotApplied("BannerList", 0); }   // CAdBannerManagerCli::OnBannerList (adbannermanagercli.cpp:31): the ad banner manager and its consumers (cash shop, title) are not ported
             else if (game.Is(p, Inbound.ServerList)) { }   // the server list sent again after the field entry: CSceneStateGame::OnPacket has no case for it (only CSceneStateLogin::OnPacket reads it, scenestatelogin.cpp:117), so the client drops it unread

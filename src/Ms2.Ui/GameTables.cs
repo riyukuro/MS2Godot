@@ -91,6 +91,7 @@ public sealed class GameTables
         AdventureLevelLvUpExp = (long)k.Float("AdventureLevelLvUpExp", AdventureLevelLvUpExp);
         AdventureLevelStartLevel = (int)k.Float("AdventureLevelStartLevel", AdventureLevelStartLevel);
         QuestRewardSaIgnoreLevel = k.Int("QuestRewardSAIgnoreLevel", QuestRewardSaIgnoreLevel);
+        BossNotifyAbsLevel = k.Int("BossNotifyAbsLevel", BossNotifyAbsLevel);
         BeautyStyleExpandSlotPrice = (long)k.Float("BeautyStyleExpandSlotPrice", BeautyStyleExpandSlotPrice);
         BeautyStyleExpandSlotCount1time = (int)k.Float("BeautyStyleExpandSlotCount1time", BeautyStyleExpandSlotCount1time);
         BeautyStyleDefaultSlotCount = (int)k.Float("BeautyStyleDefaultSlotCount", BeautyStyleDefaultSlotCount);
@@ -432,6 +433,12 @@ public sealed class GameTables
     /// <summary>CServerString m_npcAi: string/&lt;language&gt;/stringnpcai.xml, read on first use.</summary>
     public Hud.ServerStringGroup NpcAiStrings => npcAiStrings ??= packs == null ? Hud.ServerStringGroup.Empty
         : Hud.ServerStringGroup.Load(packs, strings.Languages, "stringnpcai.xml", e => FeatureElements.IsAvailable(packs, e), ReservedWords.ReplaceObjectWords);
+    Hud.SidePopupTalkTable sidePopupTalk;
+    /// <summary>CSidePopupTalkTable (Init @0x140e8e020): Table/SidePopupTalk.xml's popups, read on first use.</summary>
+    public Hud.SidePopupTalkTable SidePopupTalk => sidePopupTalk ??= TableXml("sidepopuptalk.xml")?.Root is { Name.LocalName: "ms2" } root
+        ? new Hud.SidePopupTalkTable(FeatureElements.Collect(packs, root, "popup", "id")) : Hud.SidePopupTalkTable.Empty;
+    /// <summary>CStringTable 0x44 (stringSidePopupScript): a side popup's script text (UISidePopupTalk::AddPopup @0x140e88010).</summary>
+    public string SidePopupScript(int id) => ReservedWords.Lookup("stringsidepopupscript", id);
     /// <summary>CServerStringGroup::GetString (@0x14087ede0) as the client calls it: the key's text with ReplaceValueWords
     /// (CReservedWordTable, the local player's name) applied inside the lookup, as the npc notice (OnNpcNotice,
     /// scenestategame.cpp:9148-9213) and the trigger notices read their text.</summary>
@@ -505,6 +512,9 @@ public sealed class GameTables
     /// <summary>Client::Constants QuestRewardSAIgnoreLevel (+0x59c0, default 10: constantsblocks.cpp:991): the quest level from which the
     /// exp toast adds the hot time bonus (CQuest::ShowRewards).</summary>
     public int QuestRewardSaIgnoreLevel = QuestNotices.DefaultSaIgnoreLevel;
+    /// <summary>Client::Constants BossNotifyAbsLevel (+0xcf88, default 5: constantsblocks.cpp:1491): the level gap within which a
+    /// field boss under level 50 is announced (the boss notice's option check, FUN_14125c5d0).</summary>
+    public int BossNotifyAbsLevel = 5;
     /// <summary>Client::Constants BeautyStyleExpandSlotPrice (+0x64b8, default 790: GetExtendPrice), BeautyStyleExpandSlotCount1time
     /// (+0x6518, default 3: the slots one extend adds), BeautyStyleDefaultSlotCount (+0x6570, default 1) and BeautyStyleMaxSlotCount
     /// (+0x65c8, default 12: the extra slots on top of the default); clientconstants.h:428-431, constantsblocks.cpp:1023-1026.</summary>
