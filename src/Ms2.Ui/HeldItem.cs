@@ -133,14 +133,15 @@ public sealed class HeldItem
         HeldItemState.Talk => SendRequestCube(send),            // StateTalk::vfunc_4 (statetalk.cpp:124-126)
         HeldItemState.TriggerFollowNpc => SendRequestCube(send), // StateTriggerFollowNpc::vfunc_4 (stateemotionidle.cpp:502-505), before its data test
         HeldItemState.Grab => SendRequestCube(send),            // StateGrabTarget::vfunc_4 with its data (statedatagrabtarget.cpp:95-100)
+        HeldItemState.InteractionNpc => SendRequestCube(send),  // StateInteractionNpc::vfunc_4 (stateinteractdata.cpp:600-605), with or without its data
         _ => false,
     };
 
     /// <summary>The PC state ids (PC ctor, pc.cpp:668-721) whose vfunc_4 lets go of the own pc's held item with no state data,
     /// as OnUserState enters them (vfunc_59(state, 0, 0, 0), scenestategame.cpp:5759-5771): 8 ladder, 9 rope, 0xb emotion, 0xc dead,
-    /// 0x16 talk, 0x1b swim, 0x1c swim dash, 0x1d climb, 0x1e glide, 0x21 ride, 0x26 summon, 0x2c recall, 0x35 trigger emotion,
+    /// 0x16 talk, 0x1a npc interaction, 0x1b swim, 0x1c swim dash, 0x1d climb, 0x1e glide, 0x21 ride, 0x26 summon, 0x2c recall, 0x35 trigger emotion,
     /// 0x37 homemade, 0x39 auto interaction, 0x3a couple emotion, 0x3e tree watering, 0x40 nurturing, 0x46 trigger follow npc.
-    /// The states that release only with their data (0x19/0x1a interaction, 0x20 hold, 0x25 taxi call, 0x2a cash call, 0x2b grab,
+    /// The states that release only with their data (0x19 interaction, 0x20 hold, 0x25 taxi call, 0x2a cash call, 0x2b grab,
     /// 0x36 home convenient, 0x47 wedding emotion) go to idle here and keep it. Glide's capsule overlap return before its release
     /// (stateglide.cpp:136-139) is not tested here.</summary>
     public static HeldItemState ForStateId(int state) => state switch
@@ -152,6 +153,7 @@ public sealed class HeldItem
         0x1b => HeldItemState.Swim,
         0x1c => HeldItemState.SwimDash,
         0x16 => HeldItemState.Talk,
+        0x1a => HeldItemState.InteractionNpc,
         0x1d => HeldItemState.Climb,
         0x1e => HeldItemState.Glide,
         0x21 => HeldItemState.Ride,
@@ -168,13 +170,10 @@ public sealed class HeldItem
     };
 
     /// <summary>OnUserState (@0x141721940, scenestategame.cpp:5759-5771) for the local pc: vfunc_59(state) enters the
-    /// state, so its vfunc_4 runs (<see cref="EnterState"/>). State 12 also needs the pc dead (MyPC::vfunc_137,
-    /// mypc.cpp:1346-1348). Returns whether 0x12 was sent.</summary>
-    public bool UserState(int state, bool dead, Action<IOutPacket> send)
-    {
-        if (state == 0xc && !dead) return false;
-        return EnterState(ForStateId(state), send);
-    }
+    /// state, so its vfunc_4 runs (<see cref="EnterState"/>). The first vfunc_59 runs for every state (exe 0x1417219dc), and
+    /// PC::vfunc_124 (pc.cpp:1197-1203) lets state 12 in on a live pc too, so StateDead lets go whether or not the pc is dead; a
+    /// dead pc's other states are refused there, but it let go when it died. Returns whether 0x12 was sent.</summary>
+    public bool UserState(int state, Action<IOutPacket> send) => EnterState(ForStateId(state), send);
 
     /// <summary>
     /// OnResponseCube's held-item modes for the pc whose object id is <paramref name="pcId"/> (FindPCById: a packet for
@@ -209,4 +208,4 @@ public sealed class HeldItem
 }
 
 /// <summary>The local pc's states whose vfunc_4 calls PC::SendRequestCube (see <see cref="HeldItem.EnterState"/>).</summary>
-public enum HeldItemState { Other, Ride, Rope, Climb, Ladder, Dead, Glide, Emotion, TriggerEmotion, Hold, Summon, Recall, AutoInteraction, TreeWatering, SwimDash, Talk, TriggerFollowNpc, Grab, Swim, TaxiCall, CashCall, HomeConvenient, CoupleEmotion, Homemade, Nurturing }
+public enum HeldItemState { Other, Ride, Rope, Climb, Ladder, Dead, Glide, Emotion, TriggerEmotion, Hold, Summon, Recall, AutoInteraction, TreeWatering, SwimDash, Talk, TriggerFollowNpc, Grab, Swim, TaxiCall, CashCall, HomeConvenient, CoupleEmotion, Homemade, Nurturing, InteractionNpc }

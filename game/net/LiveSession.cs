@@ -3265,7 +3265,7 @@ public partial class LiveSession : Node
                 if (u.ObjectId == selfObject) EndTaxiCall();    // any state set on the own player leaves StateTaxiCall (ChangeState, vfunc_5)
                 bool died = u.ObjectId == selfObject && u.State == 12 && Me.Dead;  // the dead branch runs each time, not only on the flip
                 // every state goes through vfunc_59, so ride, rope, climb and ladder from the server let go of the held item too
-                if (u.ObjectId == selfObject) HeldItem.UserState(u.State, Me.Dead, Send);
+                if (u.ObjectId == selfObject) HeldItem.UserState(u.State, Send);
                 if (died)
                 {
                     GD.Print($"live: own player dead (state {u.State})");

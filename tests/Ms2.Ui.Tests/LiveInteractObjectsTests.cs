@@ -1018,20 +1018,19 @@ public class HeldItemTests
             var held = new HeldItem();
             var sent = new List<IOutPacket>();
             held.Hold(15000001, true);
-            Assert.That(held.UserState(state, false, sent.Add), Is.True, $"state {state}");
+            Assert.That(held.UserState(state, sent.Add), Is.True, $"state {state}");
             Assert.That(held.Held, Is.False);
             Assert.That(sent.Count, Is.EqualTo(1));
         }
         var h = new HeldItem();
         var s = new List<IOutPacket>();
         h.Hold(15000001, true);
-        // walk (2) and taxi call (0x25) do not let go; dead (0xc) needs the pc dead
-        Assert.That(h.UserState(2, false, s.Add), Is.False);
-        Assert.That(h.UserState(0x25, false, s.Add), Is.False);
-        Assert.That(h.UserState(0xc, false, s.Add), Is.False);
+        // walk (2) and taxi call (0x25) do not let go; dead (0xc) does, on a live pc too (TheDeadStateLetsGoOnALivePcToo)
+        Assert.That(h.UserState(2, s.Add), Is.False);
+        Assert.That(h.UserState(0x25, s.Add), Is.False);
         Assert.That(h.Held, Is.True);
         Assert.That(s, Is.Empty);
-        Assert.That(h.UserState(0xc, true, s.Add), Is.True);
+        Assert.That(h.UserState(0xc, s.Add), Is.True);
         Assert.That(s.Count, Is.EqualTo(1));
     }
 
@@ -1105,6 +1104,7 @@ public class HeldItemTests
     [TestCase(HeldItemState.CoupleEmotion)]
     [TestCase(HeldItemState.Homemade)]
     [TestCase(HeldItemState.Nurturing)]
+    [TestCase(HeldItemState.InteractionNpc)]
     public void EnteringAStateThatSendsRequestCubeLetsTheHeldItemGo(HeldItemState state)
     {
         // each state's vfunc_4 calls PC::SendRequestCube (StateRide statemanager.cpp:1095, StateRope :1239, StateClimb
@@ -1122,16 +1122,17 @@ public class HeldItemTests
 
     // Every PC state the PC ctor registers (pc.cpp:668-721) whose vfunc_4 starts with PC::SendRequestCube for the own pc and needs
     // no state data, by its id, as the server's UserState enters it: 8 ladder (stateladder.cpp:163), 9 rope (statemanager.cpp:1238),
-    // 0xb emotion (stateemotionidle.cpp:214), 0xc dead (statedead.cpp:152), 0x16 talk (statetalk.cpp:122), 0x1b swim
+    // 0xb emotion (stateemotionidle.cpp:214), 0xc dead (statedead.cpp:152), 0x16 talk (statetalk.cpp:122), 0x1a npc interaction
+    // (stateinteractdata.cpp:604, its null-data branch too: exe 0x1417d2d77 -> SendRequestCube at 0x1417d2dce), 0x1b swim
     // (stateswim.cpp:96), 0x1c swim dash (stateswimdash.cpp:98), 0x1d climb (state.cpp:1040), 0x1e glide (stateglide.cpp:140),
     // 0x21 ride (statemanager.cpp:1095), 0x26 summon (statesummon.cpp:262), 0x2c recall (statesummon.cpp:499), 0x35 trigger emotion
     // (stateemotionidle.cpp:390), 0x37 homemade (statehomemade.cpp:158), 0x39 auto interaction (stateinteractdata.cpp:693),
     // 0x3a couple emotion (statecoupleemotion.cpp:419), 0x3e tree watering (statetreewateringcontext.cpp:117), 0x40 nurturing
     // (statenurturing.cpp:178), 0x46 trigger follow npc (stateemotionidle.cpp:504). The others release only with their data, which
-    // UserState never carries (0x19/0x1a stateinteractdata.cpp:264/:604, 0x20 stateholddata.cpp:177, 0x25 statetaxicalldata.cpp:182,
+    // UserState never carries (0x19 stateinteractdata.cpp:264, 0x20 stateholddata.cpp:177, 0x25 statetaxicalldata.cpp:182,
     // 0x2a statecashcalldata.cpp:177, 0x2b statedatagrabtarget.cpp:98, 0x36 statehomeconvenient.cpp:244-248, 0x47
     // stateweddingemotiondata.cpp:118-128), or not at all.
-    static readonly int[] ReleasingIds = { 8, 9, 0xb, 0xc, 0x16, 0x1b, 0x1c, 0x1d, 0x1e, 0x21, 0x26, 0x2c, 0x35, 0x37, 0x39, 0x3a, 0x3e, 0x40, 0x46 };
+    static readonly int[] ReleasingIds = { 8, 9, 0xb, 0xc, 0x16, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x21, 0x26, 0x2c, 0x35, 0x37, 0x39, 0x3a, 0x3e, 0x40, 0x46 };
     static readonly int[] RegisteredIds =
     {
         1, 2, 3, 4, 5, 6, 7, 8, 9, 0xb, 0xc, 0xd, 0xe, 0xf, 0x10, 0x11, 0x12, 0x14, 0x15, 0x16, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e,
@@ -1147,11 +1148,24 @@ public class HeldItemTests
             var held = new HeldItem();
             var sent = new List<IOutPacket>();
             held.Hold(15000001, true);
-            bool released = held.UserState(id, dead: true, sent.Add);
+            bool released = held.UserState(id, sent.Add);
             bool expected = System.Array.IndexOf(ReleasingIds, id) >= 0;
             Assert.That(released, Is.EqualTo(expected), $"state 0x{id:x}");
             Assert.That(held.Held, Is.EqualTo(!expected), $"state 0x{id:x}");
         }
+    }
+
+    [Test]
+    public void TheDeadStateLetsGoOnALivePcToo()
+    {
+        // OnUserState (scenestategame.cpp:5759-5771) runs vfunc_59(12) before the vfunc_137 branch, and PC::vfunc_124
+        // (pc.cpp:1197-1203) lets state 12 in on a live pc, so StateDead::vfunc_4 (statedead.cpp:147-152) lets go
+        var held = new HeldItem();
+        var sent = new List<IOutPacket>();
+        held.Hold(15000001, true);
+        Assert.That(held.UserState(0xc, sent.Add), Is.True);
+        Assert.That(sent.Single(), Is.InstanceOf<HeldItemReleaseRequest>());
+        Assert.That(held.Held, Is.False);
     }
 
     [Test]
