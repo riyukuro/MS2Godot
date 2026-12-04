@@ -3890,7 +3890,7 @@ public partial class LiveSession
                 }
                 GD.Print($"live: combat guidekey: {type1} type 1 key(s) in the table; spare key 0x{spare:x} bound as one: {spare != 0}");
                 var free = new System.Collections.Generic.Dictionary<int, int>();
-                for (int dik = 1; dik < 0xd4; dik++) if (hud.GodotKeyScripted(dik) != null) free[dik] = hud.KeyReadScripted(dik).Read;
+                for (int dik = 1; dik < Ms2.Ui.KeyboardKeys.Count; dik++) if (hud.GodotKeyScripted(dik) != null) free[dik] = hud.KeyReadScripted(dik).Read;
                 guide.AddLimit(Ms2.Ui.Guide.GuideLimit.ItemUse);
                 int changed = 0, noticed = 0, firstNotice = 0;
                 try
