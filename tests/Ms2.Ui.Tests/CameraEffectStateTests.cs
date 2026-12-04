@@ -10,6 +10,13 @@ namespace Ms2.Ui.Tests;
 public class CameraEffectStateTests
 {
     [Test]
+    public void TheRangeStartsAtTheEffectFilesDefaults()
+    {
+        var s = new CameraEffectState();
+        Assert.That((s.DofOn, s.DofNear, s.DofFar), Is.EqualTo((false, 250f, 18000f)), "gfRange's default in postprocessing.fxo");
+    }
+
+    [Test]
     public void DofOnTakesNearAndFarAndAskingAgainChangesNothing()
     {
         var s = new CameraEffectState();

@@ -401,6 +401,11 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Net.CameraShakes.Effects.Clear();   // the camera set up in this field (camera.cpp:803): the last field's shakes are gone
         SwitchPostProcess(hdrOn);
         ApplyShimmer(GameOptions.Current.GraphicOption);
+        // CDepthOfFieldManager::Initialize (depthoffieldmanager.cpp:56-79): the step from advancedEffect, which only GameOption.xml
+        // sets (SetAdvancedEffect has no caller); with multisampling the mask reads the resolved depth, asked for only then
+        bool dof = Ms2.Formats.Options.DepthOfField.Enabled(GameOptions.Current.GraphicOption);
+        bloom.AccessResolvedDepth = dof;
+        bloom.Dof = dof;
         AddChild(camera);
         listener = new AudioListener3D();
         AddChild(listener);
@@ -411,6 +416,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // WorldService::FUN_141bbd640 (worldservice_1.cpp:10223-10253): the field's local cameras into CameraMgr
         TriggerCamera.Setups.AddRange(Ms2.Ui.LocalCameraSetup.All(map.Entities));
         TriggerCamera.Bind(this, this);
+        bloom.DofRange = TriggerCamera.Effects;   // the range the depth of field reads (gfRange), the trigger cameras' to set
         // PCBase::vfunc_68 (pcbase.cpp:1864-1868): in a local camera only the camera's target turns, and only when the setup lets it
         if (player != null) player.TurnsTowardTargetYaw = () => TriggerCamera.Local is not { } l || (!CameraOffOwnPlayer && l.Setup.CharacterMovable);
         OnFieldBuilt(builder, map, fieldName);

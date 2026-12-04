@@ -26,6 +26,11 @@ namespace Ms2Godot;
 /// The outline step (OutlineRenderStep, step 0x11, outlinerenderstep.cpp:19-77) runs after the bloom on the 8-bit scene, so here
 /// it comes after the bloom sum and before the conversion, with the bloom (mode 5) or without it (mode 6), only while
 /// <see cref="Outline"/> draws something.
+/// The depth of field (DepthOfFieldRenderStep, step 4, <see cref="Ms2.Formats.Options.DepthOfField"/>) runs between the two when
+/// <see cref="Dof"/> is on (the graphic option advancedEffect): the bloom sum (mode 7) or the HDR-off scene stays gamma in the
+/// colour buffer, the scene goes to quarter size and is blurred (8, 9), the depth buffer makes the blur mask (10) that is spread
+/// across and down (11), and the last pass (12, or 13 with the outline) mixes scene and blur by the mask and converts. Off, it
+/// runs no pass and holds no target.
 /// </summary>
 public partial class Ms2Bloom : CompositorEffect
 {
@@ -36,6 +41,10 @@ public partial class Ms2Bloom : CompositorEffect
     /// <summary>Only the gamma -> linear conversion, no bloom (BloomRenderStep, step 3, inactive: applyeffect.cpp:488). Read on
     /// the render thread; the option dialog's HDR switch (Field.ApplyHdr) changes it while the field runs.</summary>
     public volatile bool ConvertOnly;
+    /// <summary>The depth of field step (advancedEffect); set by the field when it sets up, read on the render thread.</summary>
+    public volatile bool Dof;
+    /// <summary>The camera's effect state: its DofNear / DofFar are the range the step reads (gfRange, gfNearZ).</summary>
+    public Ms2.Ui.CameraEffectState DofRange;
 
     /// <summary>A compositor for a 3D view that draws the gamma-valued shaders without the bloom.</summary>
     public static Compositor GammaOut() => new() { CompositorEffects = new Array<CompositorEffect> { new Ms2Bloom { ConvertOnly = true } } };
@@ -46,14 +55,38 @@ public partial class Ms2Bloom : CompositorEffect
     public bool Failed => setup < 0;
 
     RenderingDevice rd;
-    const int Modes = 7;
-    readonly Rid[] shaders = new Rid[Modes], pipes = new Rid[Modes];
-    Rid sampler, point, bright, blurH, blurV, black, outlineH, outlineV;
-    Vector2I quarter, outlineSize;
+    // 5 and 6: the final pass with the bloom (2) or without it (3), and the outline; 7: the bloom sum kept gamma for the depth
+    // of field; 8-12 its passes, 13 its last pass with the outline
+    static readonly string[] ModeDefines =
+    {
+        "0", "1", "2", "3", "4", "2\n#define OUTLINE", "3\n#define OUTLINE", "2\n#define DOF_OUT", "8", "9", "10", "11", "12",
+        "12\n#define OUTLINE",
+    };
+    static readonly int Modes = ModeDefines.Length;
+    readonly Rid[] shaders = new Rid[ModeDefines.Length], pipes = new Rid[ModeDefines.Length];
+    Rid sampler, point, bright, blurH, blurV, black, outlineH, outlineV, dofA, dofB, dofMaskA, dofMaskB;
+    Vector2I quarter, outlineSize, dofSize;
+    // the push constants, filled per pass on the render thread: step_uv, threshold, offset, scale, glow_scale, then the depth
+    // of field's near, far and the camera's z planes and orthogonal flag
+    readonly float[] pcValues = new float[12];
+    readonly byte[] pcBytes = new byte[48];
+    float dofNear, dofFar, zNear, zFar, ortho;
+
+    /// <summary>The DoF weights and constants for the shaders, from <see cref="Ms2.Formats.Options.DepthOfField"/>.</summary>
+    static string DofDefines()
+    {
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        var w = string.Join(", ", System.Linq.Enumerable.Select(Ms2.Formats.Options.DepthOfField.BlurWeights, f => f.ToString("R", c)));
+        return $"#define DOF_W float[8]({w})\n" +
+            $"#define DOF_FORE {Ms2.Formats.Options.DepthOfField.ForeScale.ToString("R", c)}\n" +
+            $"#define DOF_STRENGTH {Ms2.Formats.Options.DepthOfField.Strength.ToString("0.0###", c)}\n" +
+            $"#define DOF_FADE {Ms2.Formats.Options.DepthOfField.FarFade.ToString("0.0###", c)}\n";
+    }
 
     const string Code = @"
 layout(local_size_x = 8, local_size_y = 8) in;
-layout(push_constant, std430) uniform Params { vec2 step_uv; float threshold; float offset; float scale; float glow_scale; float pad1; float pad2; } pc;
+layout(push_constant, std430) uniform Params { vec2 step_uv; float threshold; float offset; float scale; float glow_scale;
+	float dof_near; float dof_far; float z_near; float z_far; float ortho; float pad; } pc;
 
 vec3 to_linear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 
@@ -109,6 +142,71 @@ void main() {
 	for (int i = 0; i < 9; i++) s += w[i] * texture(src, uv + float(i - 4) * pc.step_uv).rgb;
 	imageStore(dst, q, vec4(min(s, vec3(1.0)), 1.0));
 }
+#elif MODE == 8
+// Dof_DownSample: one linear tap of the 8-bit scene at the quarter texel's centre, the middle 2x2 of its 4x4 block
+layout(rgba16f, set = 0, binding = 0) uniform restrict readonly image2D scene;
+layout(rgba8, set = 0, binding = 1) uniform restrict writeonly image2D dst;
+void main() {
+	ivec2 q = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(q, imageSize(dst)))) return;
+	ivec2 last = imageSize(scene) - 1;
+	vec3 s = vec3(0.0);
+	for (int y = 1; y < 3; y++)
+		for (int x = 1; x < 3; x++)
+			s += min(imageLoad(scene, min(q * 4 + ivec2(x, y), last)).rgb, vec3(1.0));
+	imageStore(dst, q, vec4(s * 0.25, 1.0));
+}
+#elif MODE == 9
+// Dof_HorzBlur / Dof_VertBlur: 15 linear taps at 0, +-0.5 .. +-3.5 texels (dsx / dsy of the quarter target)
+layout(set = 0, binding = 0) uniform sampler2D src;
+layout(rgba8, set = 0, binding = 1) uniform restrict writeonly image2D dst;
+void main() {
+	ivec2 q = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 size = imageSize(dst);
+	if (any(greaterThanEqual(q, size))) return;
+	vec2 uv = (vec2(q) + 0.5) / vec2(size);
+	const float w[8] = DOF_W;
+	vec3 s = w[0] * texture(src, uv).rgb;
+	for (int i = 1; i < 8; i++) {
+		vec2 o = float(i) * 0.5 * pc.step_uv;
+		s += w[i] * (texture(src, uv + o).rgb + texture(src, uv - o).rgb);
+	}
+	imageStore(dst, q, vec4(min(s, vec3(1.0)), 1.0));
+}
+#elif MODE == 10
+// Dof_DepthBlurMask: the client's depth texture holds z before the divide, (view depth - zn) * zf / (zf - zn); Godot's
+// depth is reversed (1 at the near plane, 0 where nothing was drawn, which the client's ps kills: the click's black stays)
+layout(set = 0, binding = 0) uniform sampler2D depth;
+layout(rgba8, set = 0, binding = 1) uniform restrict writeonly image2D dst;
+void main() {
+	ivec2 q = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(q, imageSize(dst)))) return;
+	float raw = texelFetch(depth, q, 0).r;
+	float m = 0.0;
+	if (raw > 0.0) {
+		float zr = pc.z_far - pc.z_near;
+		float d = pc.ortho > 0.5 ? 1.0 - raw
+			: (pc.z_near * pc.z_far / (raw * zr + pc.z_near) - pc.z_near) * pc.z_far / zr;
+		if (d <= pc.dof_near) m += (1.0 - d / pc.dof_near) * DOF_STRENGTH;
+		if (d >= pc.dof_far && d <= pc.dof_far + DOF_FADE) m += clamp((d - pc.dof_far) / DOF_FADE, 0.0, 1.0) * DOF_STRENGTH;
+		if (d >= pc.dof_far + DOF_FADE) m += DOF_STRENGTH;
+	}
+	imageStore(dst, q, vec4(clamp(m, 0.0, 1.0), 0.0, 0.0, 1.0));
+}
+#elif MODE == 11
+// Dof_DepthBlurHorzFore / VertFore: the largest weighted mask tap of -7 .. 7 point-sampled texels, times 1 / w[0]
+layout(set = 0, binding = 0) uniform sampler2D src;
+layout(rgba8, set = 0, binding = 1) uniform restrict writeonly image2D dst;
+void main() {
+	ivec2 q = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 size = imageSize(dst);
+	if (any(greaterThanEqual(q, size))) return;
+	vec2 uv = (vec2(q) + 0.5) / vec2(size);
+	const float w[8] = DOF_W;
+	float m = 0.0;
+	for (int i = -7; i <= 7; i++) m = max(m, texture(src, uv + float(i) * pc.step_uv).x * w[abs(i)]);
+	imageStore(dst, q, vec4(min(m * DOF_FORE, 1.0), texture(src, uv).y, 0.0, 1.0));
+}
 #else
 #ifdef OUTLINE
 layout(set = 0, binding = 2) uniform sampler2D omask;
@@ -136,8 +234,29 @@ void main() {
 	vec4 c = imageLoad(scene, p);
 	vec2 uv = (vec2(p) + 0.5) / vec2(size);
 	vec3 g = min(c.rgb, vec3(1.0)) + pc.scale * texture(bloom, uv).rgb;
+#ifdef DOF_OUT
+	imageStore(scene, p, vec4(min(g, vec3(1.0)), c.a));   // the 8-bit scene the depth of field reads
+#else
 #ifdef OUTLINE
 	g = outline(min(g, vec3(1.0)), uv);
+#endif
+	imageStore(scene, p, vec4(to_linear(g), c.a));
+#endif
+}
+#elif MODE == 12
+// Dof_DepthOfField: s0 the blurred quarter scene (linear), s1 the scene, s2 the mask (point): lerp(scene, blur, mask.x)
+layout(rgba16f, set = 0, binding = 0) uniform restrict image2D scene;
+layout(set = 0, binding = 1) uniform sampler2D blur;
+layout(set = 0, binding = 4) uniform sampler2D dmask;
+void main() {
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 size = imageSize(scene);
+	if (any(greaterThanEqual(p, size))) return;
+	vec4 c = imageLoad(scene, p);
+	vec2 uv = (vec2(p) + 0.5) / vec2(size);
+	vec3 g = mix(min(c.rgb, vec3(1.0)), texture(blur, uv).rgb, texelFetch(dmask, p, 0).x);
+#ifdef OUTLINE
+	g = outline(g, uv);
 #endif
 	imageStore(scene, p, vec4(to_linear(g), c.a));
 }
@@ -176,10 +295,10 @@ void main() {
             setup = -1;
             return;
         }
+        var dof = DofDefines();
         for (int m = 0; m < Modes; m++)
         {
-            // 5 and 6: the final pass with the bloom (2) or without it (3), and the outline
-            var defines = m < 5 ? $"#define MODE {m}\n" : $"#define MODE {m - 3}\n#define OUTLINE\n";
+            var defines = $"#define MODE {ModeDefines[m]}\n" + dof;
             var spirv = rd.ShaderCompileSpirVFromSource(new RDShaderSource
             {
                 Language = RenderingDevice.ShaderLanguage.Glsl,
@@ -228,6 +347,43 @@ void main() {
         foreach (var t in new[] { bright, blurH, blurV })
             if (t.IsValid) rd.FreeRid(t);
         bright = blurH = blurV = default;
+    }
+
+    /// <summary>The depth of field's targets (DepthOfFieldRenderStep m_b0 / m_b8 at quarter size, m_a0 / m_a8 full size).</summary>
+    void FreeDofTargets()
+    {
+        foreach (var t in new[] { dofA, dofB, dofMaskA, dofMaskB })
+            if (t.IsValid) rd.FreeRid(t);
+        dofA = dofB = dofMaskA = dofMaskB = default;
+    }
+
+    /// <summary>DepthOfFieldRenderStep (postprocessingservice.cpp:548-628) on the gamma scene in <paramref name="color"/>,
+    /// then the outline (step 0x11) and the conversion.</summary>
+    void RunDof(Vector2I size, Rid color, Rid depth, Rid mask)
+    {
+        var q = size / 4;
+        if (size != dofSize || !dofA.IsValid)
+        {
+            FreeDofTargets();
+            dofSize = size;
+            dofA = Target(q);
+            dofB = Target(q);
+            dofMaskA = Target(size);
+            dofMaskB = Target(size);
+        }
+        Run(8, q, Vector2.Zero, Image(0, color), Image(1, dofA));
+        Run(9, q, new Vector2(1f / q.X, 0), Sampled(0, dofA), Image(1, dofB));
+        Run(9, q, new Vector2(0, 1f / q.Y), Sampled(0, dofB), Image(1, dofA));
+        Run(10, size, Vector2.Zero, Sampled(0, depth, true), Image(1, dofMaskA));
+        Run(11, size, new Vector2(1f / size.X, 0), Sampled(0, dofMaskA, true), Image(1, dofMaskB));
+        Run(11, size, new Vector2(0, 1f / size.Y), Sampled(0, dofMaskB, true), Image(1, dofMaskA));
+        if (mask.IsValid)
+        {
+            Run(4, size, new Vector2(1f / size.X, 0), Sampled(0, mask, true), Image(1, outlineH));
+            Run(4, size, new Vector2(0, 1f / size.Y), Sampled(0, outlineH, true), Image(1, outlineV));
+            Run(13, size, Vector2.Zero, Image(0, color), Sampled(1, dofA), Sampled(2, mask, true), Sampled(3, outlineV, true), Sampled(4, dofMaskA, true));
+        }
+        else Run(12, size, Vector2.Zero, Image(0, color), Sampled(1, dofA), Sampled(4, dofMaskA, true));
     }
 
     /// <summary>The outline blur's two full-size targets (OutlineRenderStep m_b8, m_c0), held only while something is outlined.</summary>
@@ -299,8 +455,10 @@ void main() {
         var array = new Array<RDUniform>(raw);
         var set = UniformSetCacheRD.GetCache(shaders[mode], 0, array);
         foreach (var u in uniforms) u.Dispose();
-        var pc = new float[] { step.X, step.Y, Threshold, Offset, BloomScale, GlowScale, 0, 0 };
-        var bytes = new byte[pc.Length * 4];
+        var pc = pcValues;   // render thread only: reused, no array a pass
+        pc[0] = step.X; pc[1] = step.Y; pc[2] = Threshold; pc[3] = Offset; pc[4] = BloomScale; pc[5] = GlowScale;
+        pc[6] = dofNear; pc[7] = dofFar; pc[8] = zNear; pc[9] = zFar; pc[10] = ortho;
+        var bytes = pcBytes;
         Buffer.BlockCopy(pc, 0, bytes, 0, bytes.Length);
         long list = rd.ComputeListBegin();
         rd.ComputeListBindComputePipeline(list, pipes[mode]);
@@ -320,12 +478,15 @@ void main() {
         if (sceneBuffers is not RenderSceneBuffersRD buffers) return;
         var size = buffers.GetInternalSize();
         var mask = size.X > 0 && size.Y > 0 ? OutlineMask(size) : default;
+        bool dof = Dof && size.X >= 4 && size.Y >= 4 && DofSetup(renderData);
+        if (!dof && dofA.IsValid) FreeDofTargets();
         if (ConvertOnly)
         {
             for (uint view = 0; view < buffers.GetViewCount(); view++)
             {
                 var c = buffers.GetColorLayer(view, false);
-                if (mask.IsValid) RunOutline(6, size, c, mask, null);
+                if (dof) RunDof(size, c, buffers.GetDepthLayer(view, false), mask);
+                else if (mask.IsValid) RunOutline(6, size, c, mask, null);
                 else Run(3, size, Vector2.Zero, Image(0, c));
             }
             return;
@@ -349,9 +510,33 @@ void main() {
             Run(0, q, Vector2.Zero, Image(0, color), Image(1, bright), Sampled(2, glowTex.IsValid ? glowTex : black));
             Run(1, q, new Vector2(texel, 0), Sampled(0, bright, true), Image(1, blurH));
             Run(1, q, new Vector2(0, texel), Sampled(0, blurH, true), Image(1, blurV));
-            if (mask.IsValid) RunOutline(5, size, color, mask, Sampled(1, blurV));
+            if (dof)
+            {
+                Run(7, size, Vector2.Zero, Image(0, color), Sampled(1, blurV));
+                RunDof(size, color, buffers.GetDepthLayer(view, false), mask);
+            }
+            else if (mask.IsValid) RunOutline(5, size, color, mask, Sampled(1, blurV));
             else Run(2, size, Vector2.Zero, Image(0, color), Sampled(1, blurV));
         }
+    }
+
+    /// <summary>The frame's depth of field range (gfRange, gfNearZ) and the camera's z planes for the depth conversion.</summary>
+    bool DofSetup(RenderData renderData)
+    {
+        var range = DofRange;   // read once: the main thread owns the camera
+        dofNear = range?.DofNear ?? Ms2.Formats.Options.DepthOfField.DefaultNear;
+        dofFar = range?.DofFar ?? Ms2.Formats.Options.DepthOfField.DefaultFar;
+        if (dofNear <= 0) return false;   // the mask divides by gfNearZ
+        using var scene = renderData.GetRenderSceneData();
+        if (scene == null) return false;
+        var proj = scene.GetCamProjection();
+        ortho = proj.IsOrthogonal() ? 1f : 0f;
+        // the scene data's projection is the one the frame drew with: reversed z in 0..1 (depth = c22 + c32 / view depth with
+        // c22 = n / (f - n), c32 = n f / (f - n)), which GetZNear / GetZFar (GL's -1..1) do not read; the planes from its z terms
+        float c22 = proj.Z.Z, c32 = proj.W.Z;
+        zNear = c32 / (1f + c22);
+        zFar = c22 != 0 ? c32 / c22 : 0;
+        return zFar > zNear;
     }
 
     public override void _Notification(int what)
@@ -360,6 +545,7 @@ void main() {
         {
             FreeTargets();
             FreeOutlineTargets();
+            FreeDofTargets();
             for (int m = 0; m < Modes; m++)
                 if (shaders[m].IsValid) rd.FreeRid(shaders[m]);   // frees the pipeline too
             if (sampler.IsValid) rd.FreeRid(sampler);

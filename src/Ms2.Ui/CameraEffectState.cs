@@ -6,8 +6,9 @@ namespace Ms2.Ui;
 /// effect state's EndInterpolationTime (m_effect.m_20, set by TriggerObjectCamera::vfunc_3 :934). The effects flag (m_244,
 /// FUN_140af7be0) and the shake queue are <see cref="Ms2.Formats.World.CameraEffects"/>.
 /// <see cref="DofNear"/> and <see cref="DofFar"/> are what the DoF post effect was last given (FUN_1411780e0
-/// @0x1411780e0, two shader constants).
-/// STILL-OPEN: nothing here draws a depth of field; the near and far values are state only (no post effect in the port).
+/// @0x1411780e0, the shader constants gfRange and gfNearZ), at first the effect file's 250 / 18000; the field's bloom pass
+/// reads them when the graphic option advancedEffect draws the depth of field (Ms2.Formats.Options.DepthOfField).
+/// The client's constants are global and outlive a field change; this state is the field camera's and starts over.
 /// </summary>
 public sealed class CameraEffectState
 {
@@ -15,8 +16,8 @@ public sealed class CameraEffectState
     public bool DofOn { get; private set; }
     /// <summary>m_1b8: the off request, applied when the follow mode is set.</summary>
     public bool DofFadeOut { get; private set; }
-    public float DofNear { get; private set; }
-    public float DofFar { get; private set; }
+    public float DofNear { get; private set; } = Ms2.Formats.Options.DepthOfField.DefaultNear;
+    public float DofFar { get; private set; } = Ms2.Formats.Options.DepthOfField.DefaultFar;
     /// <summary>m_248: a setting is remembered (RememberSetting) and the next effect stop puts it back.</summary>
     public bool Remembered { get; private set; }
     /// <summary>m_effect.m_20: the end interpolation time the action camera's end flies for.</summary>

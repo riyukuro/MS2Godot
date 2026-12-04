@@ -71,6 +71,45 @@ public class TriggerCameraActionSweepTests
         Assert.That(withModel + withoutModel, Is.EqualTo(actions));
     }
 
+    /// <summary>The whole list of what sets the depth of field's range: each camera object's step start gives the post effect
+    /// its DOFNear and DOFFar (TriggerObjectCamera::vfunc_3 :862-872 and FUN_140af0b70, Unk_CameraSetting defaults 250 and
+    /// 18000), and the follow mode puts 250 / 18000 back (camera.cpp:2175-2186). Whether the effect draws at all is the
+    /// graphic option advancedEffect alone (CDepthOfFieldManager::Initialize, depthoffieldmanager.cpp:56-79); no camera
+    /// object or field row turns it on. Both sets: 60 objects in six fields have their own range (150/18000 x2, 250/1800 x32,
+    /// 250/2800 x15, 2500/18000 x10, 350/18000 x1), the rest keep 250/18000.</summary>
+    [Test]
+    [DataCase("MS2_DATA", 60, "02000334_bf,51000003_dg,52000045_qd,52100101_qd,52100102_qd,52100108_qd")]
+    [DataCase("MS2_GMS2_DATA", 60, "02000334_bf,51000003_dg,52000045_qd,52100101_qd,52100102_qd,52100108_qd")]
+    [GameData]
+    public void EveryCameraObjectsDepthOfFieldRange(string set, int otherRange, string otherFields)
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var flats = new FlatLibrary(packs);
+        int cameras = 0;
+        var ranges = new SortedDictionary<string, int>();
+        var fields = new SortedSet<string>();
+        foreach (var entry in packs.List(XBlock.Archive).Where(e => e.StartsWith("xblock/") && e.EndsWith(".xblock")))
+        {
+            XBlock xb;
+            try { xb = XBlock.Parse(packs.Read(XBlock.Archive, entry)); } catch (Exception) { continue; }
+            foreach (var en in xb.Entities)
+            {
+                var e = new FieldEntity { Raw = en, Flat = flats.Get(en.ModelName) };
+                if (!e.HasMixin("MS2TriggerCamera")) continue;
+                cameras++;
+                double near = e.Number("DOFNear", 250), far = e.Number("DOFFar", 18000);
+                var key = $"{near}/{far}";
+                ranges[key] = ranges.GetValueOrDefault(key) + 1;
+                if (near != 250 || far != 18000) fields.Add(entry["xblock/".Length..^".xblock".Length]);
+            }
+        }
+        int other = ranges.Where(k => k.Key != "250/18000").Sum(k => k.Value);
+        TestContext.Progress.WriteLine($"{set}: {cameras} camera objects; near/far {string.Join(" ", ranges.Select(k => k.Key + "=" + k.Value))}; other than 250/18000: {other} in {string.Join(",", fields)}");
+        Assert.That(cameras, Is.GreaterThan(0));
+        Assert.That(other, Is.EqualTo(otherRange));
+        Assert.That(string.Join(",", fields), Is.EqualTo(otherFields));
+    }
+
     [Test, GameData]
     public void ACameraFileAbsentFromTheDataIsNull()
     {
