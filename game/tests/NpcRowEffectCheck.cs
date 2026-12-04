@@ -40,7 +40,10 @@ public partial class NpcRowEffectCheck : Node3D
         var npcRow = rows.FirstOrDefault(r => !string.IsNullOrEmpty(r.KeepEffect) && !r.IsBoss && !string.IsNullOrEmpty(r.Kfm));
         var createRow = rows.FirstOrDefault(r => !string.IsNullOrEmpty(r.CreateEffect));
         var plainRow = rows.FirstOrDefault(r => string.IsNullOrEmpty(r.KeepEffect) && string.IsNullOrEmpty(r.CreateEffect) && !string.IsNullOrEmpty(r.Kfm));
-        Check(keepRow != null && createRow != null && plainRow != null, "no rows with the effects");
+        // the KMS data's createEffect rows are all on features that are off on Live (Develop, SurvivalContents03), so the
+        // client builds none of them there: the create step is skipped without one
+        Check(keepRow != null && plainRow != null, "no rows with the effects");
+        if (createRow == null) GD.Print("npc row effect: no create effect row in this data, its step skipped");
         if (fails.Count > 0) { Finish(fails, 0, 0, 0); return; }
 
         var kept = new System.Collections.Generic.Dictionary<int, (string Fx, Node3D On, int Kind)>();
@@ -65,11 +68,14 @@ public partial class NpcRowEffectCheck : Node3D
         npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = 3, NpcId = keepRow.Id, Hidden = true }));
         Check(kept.Count == 1 && npcs.KeepEffectOf(3) == 0, "a hidden npc kept its keep effect");
         // a create effect plays once on the body, nothing kept for it
-        npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = 4, NpcId = createRow.Id }));
-        Check(inserted.Count == ins0 + 1 && inserted[^1].Fx == createRow.CreateEffect && inserted[^1].Kind == KindOf(createRow) && OnBody(inserted[^1].On, 4),
-            $"the create effect of npc {createRow.Id}: {inserted.Count - ins0}");
+        if (createRow != null)
+        {
+            npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = 4, NpcId = createRow.Id }));
+            Check(inserted.Count == ins0 + 1 && inserted[^1].Fx == createRow.CreateEffect && inserted[^1].Kind == KindOf(createRow) && OnBody(inserted[^1].On, 4),
+                $"the create effect of npc {createRow.Id}: {inserted.Count - ins0}");
+            if (!string.IsNullOrEmpty(createRow.KeepEffect)) Check(npcs.KeepEffectOf(4) != 0, "the create row's keep effect");
+        }
         int keptBefore = kept.Count;
-        if (!string.IsNullOrEmpty(createRow.KeepEffect)) Check(npcs.KeepEffectOf(4) != 0, "the create row's keep effect");
         // a death without its dead effect leaves the keep effect; one with it stops it
         npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = 9, NpcId = keepRow.Id }));
         int k9 = npcs.KeepEffectOf(9);
@@ -113,7 +119,7 @@ public partial class NpcRowEffectCheck : Node3D
             npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = 8, NpcId = npcRow.Id }));
             Check(kept.TryGetValue(npcs.KeepEffectOf(8), out var n8) && n8.Kind == Ms2.Audio.SoundMusicEffectState.CasterNpc, "the npc's keep effect kind");
         }
-        GD.Print($"npc row effect: keep row {keepRow.Id} ({keepRow.KeepEffect}), create row {createRow.Id} ({createRow.CreateEffect}), " +
+        GD.Print($"npc row effect: keep row {keepRow.Id} ({keepRow.KeepEffect}), create row {createRow?.Id} ({createRow?.CreateEffect}), " +
             $"boss row {bossRow?.Id}, npc row {npcRow?.Id}");
         Finish(fails, kept.Count, stopped.Count, inserted.Count);
     }
