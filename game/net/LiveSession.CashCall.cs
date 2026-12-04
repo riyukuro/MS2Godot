@@ -188,10 +188,20 @@ public partial class LiveSession
 
     /// <summary>A hit's vfunc_59(0xd), vfunc_59(1) or the grab's vfunc_59(0x2b) (pc.cpp:943-951) changes the state: the air taxi's
     /// and the taxi call's vfunc_5 run (<see cref="OwnCallHits.LeaveByHit"/>).</summary>
-    void LeaveCallsByHit() => OwnCallHits.LeaveByHit(ref cashCall, ref taxiCall);
+    void LeaveCallsByHit()
+    {
+        bool taxi = taxiCall != null, cash = cashCall != null;
+        OwnCallHits.LeaveByHit(ref cashCall, ref taxiCall);
+        if (LiveCheck && (taxi || cash)) GD.Print($"live: call hit: state change left the {(taxi ? "taxi" : "cash")} call, taxi call {(TaxiCalling ? "runs" : "ended")}, cash call {(CashCalling ? "runs" : "ended")}, state {OwnCurStateIdNow}");
+    }
 
     /// <summary>A damage hit that keeps the state runs its vfunc_6 (pc.cpp:952): <see cref="OwnCallHits.Kept"/>.</summary>
-    void HitCalls() => OwnCallHits.Kept(ref cashCall, ref taxiCall);
+    void HitCalls()
+    {
+        bool taxi = taxiCall is { Finished: false }, cash = cashCall is { Finished: false };
+        OwnCallHits.Kept(ref cashCall, ref taxiCall);
+        if (LiveCheck && (taxi || cash)) GD.Print($"live: call hit: kept-state damage hit, taxi call {(taxi ? (TaxiCalling ? "runs on" : "ended") : "none")}, cash call {(cash ? (CashCalling ? "runs on" : "ended") : "none")}, state {OwnCurStateIdNow}");
+    }
 
     /// <summary>The body's idle takes hits on water while a call runs (<see cref="OwnCallHits.TakesHits"/>).</summary>
     bool CallRuns() => cashCall is { Finished: false } || taxiCall is { Finished: false };

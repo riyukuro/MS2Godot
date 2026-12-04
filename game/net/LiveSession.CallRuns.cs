@@ -118,6 +118,17 @@ public partial class LiveSession
             await frames(240);
             return true;
         }
+        if (line.StartsWith("@taxihit:"))
+        {
+            // the taxi call runs: send the GM line (an npc skill on the own player) and wait for the call to end or run on
+            await until(() => Instance == null || Instance.TaxiCalling, 60 * 5);
+            bool sent = hud.SubmitChatLine(line.Substring("@taxihit:".Length));
+            GD.Print($"live: taxi hit {n}: taxi call {(Instance?.TaxiCalling == true ? "runs" : "not running")}, '{line.Substring("@taxihit:".Length)}' {(sent ? "sent" : "no chat window")}");
+            await until(() => Instance == null || !Instance.TaxiCalling, 60 * 10);
+            GD.Print($"live: taxi hit {n}: taxi call {(Instance?.TaxiCalling == true ? "still runs" : "ended")}, field {Instance?.FieldId ?? 0}");
+            await frames(120);
+            return true;
+        }
         if (line.StartsWith("@ride:") && int.TryParse(line.AsSpan("@ride:".Length), out int rideItem))
         {
             if (Instance == null) return true;
