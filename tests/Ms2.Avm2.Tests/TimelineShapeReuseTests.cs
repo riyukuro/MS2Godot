@@ -54,6 +54,8 @@ public class TimelineShapeReuseTests
                 Assert.That(s.Parent, Is.SameAs(root));
                 Assert.That(s.Matrix.Tx, Is.EqualTo(root.Frame));
                 Assert.That(s.Placement, Is.SameAs(root.TL.Placements[root.Frame]));
+                for (int k = 0; k < 3; k++)                 // the shapes out of the list are kept by the clip (a view keeps their nodes)
+                    Assert.That(((AsShape)first[k]).SpareOf, k == root.Frame ? Is.Null : Is.SameAs(root), $"kept {k} at frame {root.Frame}");
                 p.Tick();
             }
         long bytes = Alloc.Least(() => { for (int i = 0; i < 6; i++) p.Tick(); });
@@ -73,6 +75,7 @@ public class TimelineShapeReuseTests
         var now = Only(root);
         Assert.That(now, Is.Not.SameAs(held));
         Assert.That(held.Parent, Is.Null);
+        Assert.That(((AsShape)held).SpareOf, Is.Null, "a held shape is not kept");
         // the new one is not handed out, so the next loop places it again
         for (int i = 0; i < 3; i++) p.Tick();
         Assert.That(Only(root), Is.SameAs(now));

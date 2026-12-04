@@ -1,0 +1,110 @@
+using System;
+using System.Text.Json.Nodes;
+using Godot;
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Pack;
+using Ms2Godot.Ui;
+using FlashPlayer = Ms2.Avm2.Flash.Player;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// Headless check (res://tests/spare_shape_sync.tscn, needs the game data for the view's assets): a looping clip that
+/// shows a different plain shape each frame (a digit clip), whose shapes the player places again (AsShape.SpareOf). The
+/// view keeps a shape's holder and content node while its clip keeps the shape, so a frame of the loop makes no nodes
+/// (each frame made a new holder, entry and ShapeNode): every shape keeps its node over the loops and a frame stays under
+/// <see cref="Bound"/> bytes. A shape a script was handed is not placed again, and its nodes go. With the sync check on, the
+/// full syncs find nothing to change. Quits with 0 when all hold, else 1.
+/// </summary>
+public partial class SpareShapeSyncCheck : Node
+{
+    const long Bound = 64;
+
+    public override async void _Ready()
+    {
+        try { await Run(); }
+        catch (Exception e) { GD.PrintErr($"spare shape sync: {e}"); GetTree().Quit(1); }
+    }
+
+    async System.Threading.Tasks.Task Run()
+    {
+        var fails = new System.Collections.Generic.List<string>();
+        void Is(bool ok, string what) { if (!ok) fails.Add(what); }
+        JsonObject Shape(string fill) => new()
+        {
+            ["kind"] = "shape",
+            ["paths"] = new JsonArray(new JsonObject { ["pts"] = new JsonArray(0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 10.0), ["fill"] = fill }),
+        };
+        JsonObject Pl(int id, int frame) => new() { ["id"] = id, ["depth"] = 1, ["first"] = frame, ["last"] = frame, ["matrix"] = new JsonObject { ["x"] = 20.0 * frame } };
+        var layout = new JsonObject
+        {
+            ["movie"] = "t", ["stage"] = new JsonObject { ["width"] = 800, ["height"] = 600 },
+            ["symbols"] = new JsonObject { ["2"] = Shape("#ff0000"), ["3"] = Shape("#00ff00"), ["4"] = Shape("#0000ff") },
+            ["root"] = new JsonObject { ["frames"] = 3, ["children"] = new JsonArray(Pl(2, 0), Pl(3, 1), Pl(4, 2)) },
+        };
+        var assets = new UiAssets(PackSet.Shared(Settings.DataDir));
+        var rt = new Runtime();
+        var player = new FlashPlayer(rt, layout);
+        Runtime.Current = rt;
+        Is(player.Start(), "the movie did not start");
+        var root = (AsMovieClip)player.Root;
+        var view = new As3View(player, assets) { AutoPlay = false };
+        AddChild(view);
+        view.Sync();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+        AsDisplayObject Only() => root.Children.Count == 1 ? root.Children[0] : null;
+        Node2D ContentOf(AsDisplayObject o) => view.ContentOf(o);
+        void Frame() { player.Tick(); view.Sync(); }
+
+        var shapes = new AsDisplayObject[3];
+        var nodes = new Node2D[3];
+        for (int i = 0; i < 3; i++)
+        {
+            var s = Only();
+            shapes[root.Frame] = s;
+            nodes[root.Frame] = ContentOf(s);
+            Frame();
+        }
+        for (int i = 0; i < 3; i++) Is(nodes[i] is ShapeNode, $"frame {i}'s shape is not drawn");
+        for (int loop = 0; loop < 3; loop++)
+            for (int i = 0; i < 3; i++)
+            {
+                var s = Only();
+                Is(s == shapes[root.Frame], $"frame {root.Frame}'s shape was not placed again");
+                Is(ContentOf(s) == nodes[root.Frame], $"frame {root.Frame}'s shape was given a new node");
+                Frame();
+            }
+
+        bool checks = view.Checks;
+        view.Checks = false;                                      // the full check sync allocates by design
+        for (int i = 0; i < 30; i++) Frame();
+        long b0 = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 300; i++) Frame();
+        long per = (GC.GetAllocatedBytesForCurrentThread() - b0) / 300;
+        view.Checks = checks;
+        GD.Print($"spare shape sync: {per} B/frame");
+        Is(per < Bound, $"a frame swapping shapes allocates {per} B");
+        for (int i = 0; i < 3; i++) Is(ContentOf(shapes[i]) == nodes[i], $"frame {i}'s shape lost its node");
+
+        // a shape a script holds is not kept: the timeline makes a new one, and the held one's nodes go
+        while (root.Frame != 0) Frame();
+        var held = root.getChildAt(0);
+        var heldNode = ContentOf(held);
+        for (int i = 0; i < 3; i++) Frame();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        Is(Only() != held, "a held shape was placed again");
+        Is(heldNode is ShapeNode, "the held shape is not drawn");
+        Is(held.Tag == null && ContentOf(held) == null, "a held shape's entry stayed after it left");
+        Is(!GodotObject.IsInstanceValid(heldNode), "a held shape's node stayed");
+        for (int i = 0; i < 3; i++) Frame();
+        Is(ContentOf(Only()) != null, "the new shape is not drawn");
+
+        if (checks) Is(As3View.CheckDiffs == 0, $"the full syncs found {As3View.CheckDiffs} differences");
+        Is(rt.Errors.Count == 0, "script errors");
+        GD.Print($"spare shape sync: {(fails.Count == 0 ? "ok" : "FAIL " + string.Join("; ", fails))}");
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+}

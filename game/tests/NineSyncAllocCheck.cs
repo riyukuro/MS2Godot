@@ -66,10 +66,13 @@ public partial class NineSyncAllocCheck : Node
         Is(first is ShapeNode { Nine: not null }, "the shape is not drawn through the grid");
 
         void Round(int i) { double a = i % 2 == 0 ? 0.5 : 1; grid.alpha = a; kid.alpha = a; shape.alpha = a; view.Sync(); }
+        bool checks = view.Checks;
+        view.Checks = false;                                      // the full check sync allocates by design
         for (int i = 0; i < 20; i++) Round(i);
         long b0 = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 200; i++) Round(i);
         long per = (GC.GetAllocatedBytesForCurrentThread() - b0) / 200;
+        view.Checks = checks;
         GD.Print($"nine sync alloc: {per} B/sync");
         Is(per < Bound, $"a sync under a grid allocates {per} B");
         Is(Content() == first, "the shape's node was made again with the grid unchanged");

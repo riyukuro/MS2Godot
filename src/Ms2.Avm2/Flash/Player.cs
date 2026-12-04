@@ -478,8 +478,9 @@ namespace Ms2.Avm2.Flash
                             while (replaceBefore != null && removedNext.TryGetValue(replaceBefore, out var next)) replaceBefore = next;
                             replaceParent = mc;
                         }
-                        var o = mc.Spares != null && mc.Spares.Remove(pl, out var spare) && spare.Parent == null && !spare.Seen
-                            ? PlaceAgain(mc, spare, pl) : Instantiate(mc, pl, mc.TL.Scope);
+                        AsShape spare = null;
+                        if (mc.Spares != null && mc.Spares.Remove(pl, out spare)) spare.SpareOf = null;
+                        var o = spare != null && spare.Parent == null && !spare.Seen ? PlaceAgain(mc, spare, pl) : Instantiate(mc, pl, mc.TL.Scope);
                         replaceParent = null; replaceBefore = null;
                         if (o != null) { mc.Live[pl] = o; ApplyMoves(o, pl, tr, f); if (mc.OnStage) EnterStage(o); }
                     }
@@ -519,7 +520,10 @@ namespace Ms2.Avm2.Flash
         {
             if (o is not AsShape s || s.GetType() != typeof(AsShape) || s.Seen || s.Parent != null || s.InstanceName != null
                 || s.GraphicsOrNull != null || s.Class?.Name != "flash.display.Shape") return;
-            (mc.Spares ??= new(ReferenceEqualityComparer.Instance))[pl] = s;
+            mc.Spares ??= new(ReferenceEqualityComparer.Instance);
+            if (mc.Spares.TryGetValue(pl, out var was)) was.SpareOf = null;
+            mc.Spares[pl] = s;
+            s.SpareOf = mc;
         }
 
         /// <summary>

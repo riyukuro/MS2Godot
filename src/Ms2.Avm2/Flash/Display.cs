@@ -739,6 +739,9 @@ public class AsShape : AsDisplayObject
     AsGraphics graphicsObj;
     [As] public AsGraphics graphics => graphicsObj ??= AsGraphics.For(RT, this);
     public AsGraphics GraphicsOrNull => graphicsObj;
+    /// <summary>The clip that keeps this shape to place it again (<see cref="AsMovieClip.Spares"/>), while it is kept: a
+    /// view may keep the shape's nodes for that showing.</summary>
+    public AsMovieClip SpareOf { get; internal set; }
     public override RectD LocalBounds() => base.LocalBounds().Union(graphicsObj?.Bounds ?? RectD.None);
     public override bool HitsContent(double gx, double gy)
     {

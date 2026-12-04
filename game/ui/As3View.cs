@@ -238,7 +238,10 @@ public partial class As3View : Node2D
     /// freed holder go with it, and so do their entries. A holder whose object is still on the stage under a deferred
     /// ancestor (<see cref="Waiting"/>: moved into a hidden container, which takes its children in only when shown) is
     /// parked out of the tree with its nodes instead, and that container's first sync when shown takes it back as it is.
-    /// A parked holder that was not taken back is freed once its object is no longer waiting.
+    /// A parked holder that was not taken back is freed once its object is no longer waiting. A plain timeline shape its clip
+    /// keeps to place again (<see cref="AsShape.SpareOf"/>: a looping digit clip swaps one every frame) is parked the same
+    /// way while that clip is in the view, so its next showing takes back its holder and content node instead of making
+    /// them again.
     /// </summary>
     void Sweep()
     {
@@ -246,7 +249,7 @@ public partial class As3View : Node2D
         foreach (var n in detached)
             if (byNode.TryGetValue(n, out var e) && entries.Contains(e) && !Attached(e.Holder))
             {
-                if (Waiting(e.Obj)) parked.Add(e);
+                if (Waiting(e.Obj) || KeptSpare(e.Obj)) parked.Add(e);
                 else Free(e);
             }
         detached.Clear();
@@ -256,10 +259,17 @@ public partial class As3View : Node2D
         {
             if (!parked.Contains(e)) continue;                  // freed with a parked ancestor's holder
             if (Attached(e.Holder)) parked.Remove(e);
-            else if (!Waiting(e.Obj)) Free(e);
+            else if (!Waiting(e.Obj) && !KeptSpare(e.Obj)) Free(e);
         }
         parkedScan.Clear();
     }
+
+    /// <summary>The content node this view keeps for an object (checks), or null when it keeps none.</summary>
+    internal Node2D ContentOf(AsDisplayObject o) => o?.Tag is Entry e && entries.Contains(e) ? e.Content : null;
+
+    /// <summary>Whether a shape out of the display list is kept by its clip to place again, and that clip is in this view.</summary>
+    bool KeptSpare(AsDisplayObject o) =>
+        o is AsShape { SpareOf: { } mc, Parent: null } && mc.Tag is Entry me && byNode.TryGetValue(me.Holder, out var x) && x == me;
 
     /// <summary>Whether an object is on this view's stage under a deferred ancestor (<see cref="Defers"/>), which syncs its children only when shown.</summary>
     bool Waiting(AsDisplayObject o)
@@ -438,7 +448,8 @@ public partial class As3View : Node2D
     {
         if (into.GetChildCount() == want.Count && applied.IsApplied(into, want)) return;
         applied.Set(into, want);
-        var keep = new HashSet<Node>(want);
+        keep.Clear();
+        foreach (var n in want) keep.Add(n);
         bool changed = false;
         foreach (var n in want)
             if (n.GetParent() != into) { n.GetParent()?.RemoveChild(n); into.AddChild(n); changed = true; }
@@ -452,8 +463,11 @@ public partial class As3View : Node2D
             if (checking && !changed && into.GetChild(i) != want[i]) changed = true;
             into.MoveChild(want[i], i);
         }
+        keep.Clear();
         Checked(changed, "children", into);
     }
+
+    readonly HashSet<Node> keep = new();                      // Apply's wanted nodes (it does not nest)
 
     static void Reparent(Node2D n, Node2D into, List<Node> wanted)
     {
@@ -628,7 +642,7 @@ public partial class As3View : Node2D
             masks = all;
             Player.Stage.ClearMarks();
             SyncChildren(Player.Stage, this, null, null, null, true);
-            foreach (var e in parked) if (!Attached(e.Holder) && Waiting(e.Obj)) { e.Seen = gen; SeenBelow(e); }
+            foreach (var e in parked) if (!Attached(e.Holder) && (Waiting(e.Obj) || KeptSpare(e.Obj))) { e.Seen = gen; SeenBelow(e); }
             foreach (var e in entries) if (e.Seen != gen) Checked(true, "entry kept for an object not in the display list", e);
             Sweep();
             UpdateMasks();
