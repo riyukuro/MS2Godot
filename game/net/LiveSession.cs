@@ -5296,6 +5296,22 @@ public partial class LiveSession : Node
                     MoveShot($"move_{n}_room.png");
                     GD.Print($"live: move {n}: room {step[5..]} window {rh.DungeonRoomText()}");
                 }
+                else if (step == "dsearch" && tree.CurrentScene is Ui.HudScene dh)
+                {
+                    // "dsearch": the search dialog (0x4f1c) opened through its HUD route, its state logged and a shot, then left open
+                    sent = dh.DungeonSearchScripted();
+                    await Frames(90);
+                    MoveShot($"move_{n}_dsearch.png");
+                    GD.Print($"live: move {n}: dsearch {dh.DungeonSearchText()}");
+                }
+                else if (step == "dselect" && tree.CurrentScene is Ui.HudScene sh)
+                {
+                    // "dselect": the search dialog's setting button on page 1 (normal), so the room picker (0x4f22) opens; a shot of it
+                    sent = sh.DungeonSearchSelectScripted(1);
+                    await Frames(90);
+                    MoveShot($"move_{n}_dselect.png");
+                    GD.Print($"live: move {n}: dselect {sh.DungeonSearchSelectText()}");
+                }
                 else if (step == "finder" && tree.CurrentScene is Ui.HudScene fh)
                 {
                     // "finder": the dungeon finder opened through its HUD route, its state logged and a shot of it, then left open

@@ -203,6 +203,17 @@ public partial class HudScene
         : $"open load={dungeonSearchMovie?.Loaded} custom={dungeonSearchRooms.Custom.Count} random={dungeonSearchRooms.Random.Count} " +
           $"available={dungeonSearch.GetAvailableRooms().Count}";
 
+    /// <summary>Scripted runs: the search dialog's setting button on a page, so the room picker opens.</summary>
+    public bool DungeonSearchSelectScripted(int page)
+    {
+        if (!DungeonSearchOpen) return false;
+        dungeonSearch.OnClickSetting(page);
+        return DungeonSearchSelectOpen;
+    }
+
+    /// <summary>Scripted runs: the state of the room picker, for the log.</summary>
+    public string DungeonSearchSelectText() => !DungeonSearchSelectOpen ? "closed" : $"open load={dungeonSearchSelectMovie?.Loaded}";
+
     /// <summary>Scripted runs: the finder opened (or left open).</summary>
     public bool DungeonControlCenterScripted()
     {
