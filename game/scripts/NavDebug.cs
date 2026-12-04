@@ -32,7 +32,7 @@ public partial class NavDebug : Node3D
         n.loading = Task.Run(() =>
         {
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            var nav = FieldNavigation.Load(packs, assets, spec, flats, xblock, dir, cancel, LoadInputs(packs, spec));
+            var nav = FieldNavigation.Load(packs, assets, spec, flats, CacheName(packs, xblock), dir, cancel, LoadInputs(packs, spec));
             n.LoadMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
             return nav;
         }, cancel);
@@ -53,14 +53,24 @@ public partial class NavDebug : Node3D
     public static double BuildStart(PackSet packs, string nifXml, string dir)
     {
         var inputs = Inputs(packs.DataDir, nifXml);
-        // the name a live load asks for: the field table's casing of the xblock (a move names it from the table); the cache
-        // files keep the name's casing and the file system may tell cases apart, so a lower-case build was not found
-        var xblock = FieldData.FindByXBlock(packs, Field.StartField)?.XBlock ?? Field.StartField;
+        var xblock = CacheName(packs, Field.StartField);
         if (FieldNavigation.Current(xblock, dir, inputs)) return -1;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var built = FieldNavigation.Prepare(packs, AssetIndex.For(packs), Ms2Godot.ModelBuilder.SharedSpec(nifXml), new FlatLibrary(packs),
             xblock, dir, inputs);
         return built == true ? sw.Elapsed.TotalSeconds : -1;
+    }
+
+    /// <summary>
+    /// The name a field's navmesh is cached under: the field table's casing of the xblock (a live move names it from the
+    /// table, the start-field constant and a --field argument may be lower case). The cache files keep the name's casing and
+    /// the file system may tell cases apart, so every load and the setup build go through this one name; the given name when
+    /// the table lacks it or cannot be read.
+    /// </summary>
+    public static string CacheName(PackSet packs, string xblock)
+    {
+        try { return FieldData.FindByXBlock(packs, xblock)?.XBlock ?? xblock; }
+        catch (System.Exception) { return xblock; }
     }
 
     // the inputs of this session's loads: worked out once (the data folder and nif.xml stay for the session); null when
