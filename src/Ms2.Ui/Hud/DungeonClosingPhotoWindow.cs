@@ -30,7 +30,8 @@ public sealed class ClosingEntry
 /// even while the photo is closed (the ctor's flag 3): the open timer opens it when the field is still the one of the packet, the close timer
 /// (5 s, 8 s from five members, set by OnLoadComplete) closes it. vfunc_67 (@0x140e0e020, <see cref="AfterClose"/>) opens the reward
 /// window (0x4ef9) when the field is still the packet's.
-/// STILL-OPEN: the banner's Chroma SetState(9) and the pose of vfunc_25 (FUN_1418bc790(14, 85)) are not ported.
+/// The pose of vfunc_25 (FUN_1418bc790(14, 85)) is <see cref="PlayWinPose"/>. Not ported on purpose: the banner's
+/// ChromaSDK::GetChromaManager()->SetState(9) (:429), which lights the keyboard of Razer Chroma hardware and has no effect on the screen.
 /// </summary>
 public sealed class DungeonClosingPhotoWindow
 {
