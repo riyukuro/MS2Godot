@@ -83,7 +83,7 @@ public partial class LiveSession
             bool held = hud.ActionHeld(action);
             Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
             await frames(5);
-            GD.Print($"live: combat {step}: action {action} held before the press {idle}, while {key} is down {held}, after {hud.ActionHeld(action)}");
+            GD.Print($"live: combat {step}: action {action} held before the press {idle}, while {key} is down {held}, after {hud.ActionHeld(action)}; keys bound: {hud.ActionKeysText(action)}");
             check($"{step}: pressing {key} holds action {action}", !idle && held);
             return true;
         }

@@ -22,6 +22,10 @@ public partial class HudScene
     /// <summary>Whether a key the key table binds to the action is held, for the live run's scripted key press (the same read as any own key).</summary>
     public bool ActionHeld(long action) => CompactActionDown(action);
 
+    /// <summary>The key ids the key table binds to the action with the Godot key each maps to, for the live run's log.</summary>
+    public string ActionKeysText(long action) => hudModel?.Keys == null ? "no key table"
+        : string.Join(", ", hudModel.Keys.KeysOfAction(action).Select(id => $"0x{id:x} -> {GodotKeyOfId(id)?.ToString() ?? "none"}"));
+
     /// <summary>The physical key the key table binds to the zoom in (or out) action, for the live run's scripted key press; null when none is bound.</summary>
     public Key? ZoomKey(bool zoomIn)
     {
