@@ -124,7 +124,6 @@ public sealed partial class NpcGroundSpace : Node3D
         if (!space.IsValid) return null;
         ray.Query.From = from;
         ray.Query.To = to;
-        using var hit = PhysicsServer3D.SpaceGetDirectState(space).IntersectRay(ray.Query);
-        return hit.Count == 0 ? null : (Vector3)hit[PhysicsKeys.Position];
+        return RayQuery.CastPosition(PhysicsServer3D.SpaceGetDirectState(space), ray.Query);
     }
 }

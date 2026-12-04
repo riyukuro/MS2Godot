@@ -248,8 +248,7 @@ public sealed class NxController
         var q = Query(uint.MaxValue, false);
         q.Transform = new Transform3D(Basis.Identity, body.GlobalPosition) * shapeNode.Transform;
         var world = body.GetWorld3D();
-        using var found = (Godot.Collections.Array)world.DirectSpaceState.IntersectShape(q, 1);   // the underlying Array is tracked
-        return found.Count > 0 || TwoSidedSpace.Overlaps(world, shapeNode.Shape, q.Transform, uint.MaxValue);
+        return AnyShape(world, q) || TwoSidedSpace.Overlaps(world, shapeNode.Shape, q.Transform, uint.MaxValue);
     }
 
     /// <summary>The body's shape with the body at <paramref name="at"/> against every shape of a group in
@@ -259,9 +258,24 @@ public sealed class NxController
         var q = Query(groups, false);
         q.Transform = at * shapeNode.Transform;
         var world = body.GetWorld3D();
-        using var found = (Godot.Collections.Array)world.DirectSpaceState.IntersectShape(q, 1);   // the underlying Array is tracked
-        return found.Count > 0 || TwoSidedSpace.Overlaps(world, shapeNode.Shape, q.Transform, groups);
+        return AnyShape(world, q) || TwoSidedSpace.Overlaps(world, shapeNode.Shape, q.Transform, groups);
     }
+
+#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+    // the non-allocating queries (4.8, engine patch 0008 on 4.7.2): one result object per use, reused on the main thread
+    static readonly PhysicsIntersectShapeResult3D anyResult = new() { MaxIntersections = 1 };
+    static readonly PhysicsIntersectShapeResult3D overlapResult = new() { MaxIntersections = OverlapResults };
+    static readonly PhysicsCastMotionResult3D castResult = new();
+    static readonly PhysicsGetRestInfoResult3D restResult = new();
+
+    static bool AnyShape(World3D world, PhysicsShapeQueryParameters3D q) => world.DirectSpaceState.IntersectShapeInto(q, anyResult);
+#else
+    static bool AnyShape(World3D world, PhysicsShapeQueryParameters3D q)
+    {
+        using var found = (Godot.Collections.Array)world.DirectSpaceState.IntersectShape(q, 1);   // the underlying Array is tracked
+        return found.Count > 0;
+    }
+#endif
 
     internal static bool IsController(GodotObject o) =>
         o is CharacterBody3D || o is Node n && n.HasMeta(MoveConfig.ControllerMeta);
@@ -549,7 +563,7 @@ public sealed class NxController
     /// The controller keeps one skin off what it touches, so a move starts inside a shape after something moved into it,
     /// or after the body walked through a one-sided triangle's back face (the client's triangle sweeps cull back faces,
     /// so it is inside the triangle for a few moves).
-    /// It allocates its results (a float[] and a Dictionary); a start inside other controllers only does not come here
+    /// On stock 4.7.2 it allocates its results (a float[] and a Dictionary); a start inside other controllers only does not come here
     /// (<see cref="PastStartControllers"/>).
     /// STILL-OPEN, where the motion test differs from the shape query this controller used before: (1) on a one-sided mesh
     /// the motion test's first step pushes the shape out of a triangle it is behind, so a move that starts behind one is
@@ -569,27 +583,36 @@ public sealed class NxController
             float span = unsafeD - safe;
             q.Transform = new Transform3D(Basis.Identity, from + dir * safe) * local;
             q.Motion = dir * span;
+#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+            if (!space.CastMotionInto(q, castResult)) break;                   // false: no hit or a safe fraction of 1
+            hit = true;
+            unsafeD = safe + castResult.UnsafeFraction * span;
+            safe += castResult.SafeFraction * span;
+#else
             var r = space.CastMotion(q);                                        // perf-ok: start-overlap path only
             if (r.Length < 2 || r[0] >= 1f) break;
             hit = true;
             unsafeD = safe + r[1] * span;
             safe += r[0] * span;
+#endif
         }
         if (!hit) return EndInside(from, dir, length);
         float t = safe;
-        Godot.Collections.Dictionary info = null;
+        bool touched = false;
+        Vector3 normal = default, point = default;
+        Rid rid = default;
+        int shapeIdx = 0;
+        ulong id = 0;
         for (int it = 0; it < 4; it++)
         {
             q.Transform = new Transform3D(Basis.Identity, from + dir * t) * local;
             q.Motion = Vector3.Zero;
             q.Margin = Mathf.Max(unsafeD - t, 0) + 0.01f;
-            var ri = space.GetRestInfo(q);                                      // perf-ok: start-overlap path only
-            if (ri.Count == 0) { ri.Dispose(); break; }
-            info?.Dispose();
-            info = ri;
+            if (!RestInfo(space, q, ref normal, ref point, ref rid, ref shapeIdx, ref id)) break;
+            touched = true;
             if (shapeNode.Shape is not CapsuleShape3D cap) break;
-            var n0 = (Vector3)ri[PhysicsKeys.Normal];
-            var p0 = (Vector3)ri[PhysicsKeys.Point];
+            var n0 = normal;
+            var p0 = point;
             var centre = from + dir * t + local.Origin;
             var half = local.Basis.Y.Normalized() * (cap.Height / 2 - cap.Radius);
             float gap = Mathf.Min((centre + half - p0).Dot(n0), (centre - half - p0).Dot(n0)) - cap.Radius;
@@ -600,20 +623,33 @@ public sealed class NxController
             t = tn;
             if (done) break;
         }
-        if (info == null) return EndInside(from, dir, length);                 // a cast hit with nothing there: the GJK cast's
+        if (!touched) return EndInside(from, dir, length);                     // a cast hit with nothing there: the GJK cast's
                                                                                 // false hit on a large box
-        if (EndInside(from, dir, t) is { } entered)
-        {
-            info.Dispose();
-            return entered;
-        }
-        var normal = (Vector3)info[PhysicsKeys.Normal];
-        var point = (Vector3)info[PhysicsKeys.Point];
-        var rid = (Rid)info[PhysicsKeys.Rid];
-        int shapeIdx = (int)info[PhysicsKeys.Shape];
-        ulong id = (ulong)info[PhysicsKeys.ColliderId];
-        info.Dispose();
+        if (EndInside(from, dir, t) is { } entered) return entered;
         return Touched(t, normal, point, rid, shapeIdx, id, dir);
+    }
+
+    /// <summary>get_rest_info's contact, its fields copied out; false, with nothing changed, where the shape touches nothing.</summary>
+    static bool RestInfo(PhysicsDirectSpaceState3D space, PhysicsShapeQueryParameters3D q, ref Vector3 normal, ref Vector3 point,
+        ref Rid rid, ref int shapeIdx, ref ulong id)
+    {
+#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+        if (!space.GetRestInfoInto(q, restResult)) return false;
+        normal = restResult.Normal;
+        point = restResult.Point;
+        rid = restResult.ColliderRid;
+        shapeIdx = restResult.ColliderShape;
+        id = restResult.ColliderId;
+#else
+        using var info = space.GetRestInfo(q);                                  // perf-ok: start-overlap path only
+        if (info.Count == 0) return false;
+        normal = (Vector3)info[PhysicsKeys.Normal];
+        point = (Vector3)info[PhysicsKeys.Point];
+        rid = (Rid)info[PhysicsKeys.Rid];
+        shapeIdx = (int)info[PhysicsKeys.Shape];
+        id = (ulong)info[PhysicsKeys.ColliderId];
+#endif
+        return true;
     }
 
     /// <summary>
@@ -687,11 +723,21 @@ public sealed class NxController
     {
         var q = Query(body.CollisionMask, true);
         q.Transform = new Transform3D(Basis.Identity, at) * shapeNode.Transform;
-        // a new Array of Dictionaries per call: only on the start-overlap path (EndInside) and in InsideSolid when a probe
+        // on stock 4.7.2 a new Array of Dictionaries per call: only on the start-overlap path (EndInside) and in InsideSolid when a probe
         // contact is a one-sided triangle's back face, or the probe frees the shape without a contact. The probe's own
         // contacts (16, recovery as collision) are not this set: they miss shapes the query finds and add shapes only
         // within the margin, and EndSolid decided on them differs from this in a third of its calls inside a wall on a
         // 53,248-triangle mesh and a fifth of movement_sync's
+#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+        body.GetWorld3D().DirectSpaceState.IntersectShapeInto(q, overlapResult);
+        int n = overlapResult.GetIntersectionCount();
+        for (int i = 0; i < n; i++)
+        {
+            rids[i] = overlapResult.GetColliderRid(i);
+            shapes[i] = overlapResult.GetColliderShape(i);
+            if (ids != null) ids[i] = overlapResult.GetColliderId(i);
+        }
+#else
         var found = body.GetWorld3D().DirectSpaceState.IntersectShape(q, OverlapResults);   // perf-ok: see above
         using var tracked = (Godot.Collections.Array)found;                    // the underlying Array is tracked
         int n = System.Math.Min(found.Count, OverlapResults);
@@ -702,6 +748,7 @@ public sealed class NxController
             shapes[i] = (int)d[PhysicsKeys.Shape];
             if (ids != null) ids[i] = (ulong)d[PhysicsKeys.ColliderId];
         }
+#endif
         return n;
     }
 
@@ -759,15 +806,25 @@ public sealed class NxController
         var q = Query(body.CollisionMask, true);
         q.Shape = sweptBounds;                                                  // Query() puts the body's shape back
         q.Transform = new Transform3D(Basis.Identity, bounds.GetCenter());
+#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+        body.GetWorld3D().DirectSpaceState.IntersectShapeInto(q, overlapResult);
+        int n = overlapResult.GetIntersectionCount();
+#else
         var found = body.GetWorld3D().DirectSpaceState.IntersectShape(q, OverlapResults);   // perf-ok: once per EndInside
         using var tracked = (Godot.Collections.Array)found;                    // the underlying Array is tracked
         int n = found.Count;
+#endif
         if (n >= OverlapResults) return false;
         for (int i = 0; i < n; i++)
         {
+#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+            var rid = overlapResult.GetColliderRid(i);
+            int shapeIdx = overlapResult.GetColliderShape(i);
+#else
             using var d = found[i];
             var rid = (Rid)d[PhysicsKeys.Rid];
             int shapeIdx = (int)d[PhysicsKeys.Shape];
+#endif
             var shape = PhysicsServer3D.BodyGetShape(rid, shapeIdx);
             sweptRid[i] = rid;
             sweptShape[i] = shapeIdx;

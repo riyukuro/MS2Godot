@@ -240,12 +240,9 @@ public partial class MouseMove : Node
         var q = ray.Set(from, to, self);
         for (int i = 0; i < 16; i++)
         {
-            using var hit = space.IntersectRay(q);
-            if (hit.Count == 0) return null;
-            ulong id = (ulong)hit[PhysicsKeys.ColliderId];
-            if (!NxController.IsController(GodotObject.InstanceFromId(id)))
-                return new RayQuery.Hit((Vector3)hit[PhysicsKeys.Position], (Vector3)hit[PhysicsKeys.Normal], id, (int)hit[PhysicsKeys.Shape]);
-            ray.Ex.Add((Rid)hit[PhysicsKeys.Rid]);
+            if (!RayQuery.Cast(space, q, out var hit, out var rid)) return null;
+            if (!NxController.IsController(GodotObject.InstanceFromId(hit.ColliderId))) return hit;
+            ray.Ex.Add(rid);
             q.Exclude = ray.Ex;
         }
         return null;

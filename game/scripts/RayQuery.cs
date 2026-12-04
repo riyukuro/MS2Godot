@@ -51,18 +51,47 @@ sealed class RayQuery
         var q = Set(from, to, self);
         for (int i = 0; i < 16; i++)
         {
-            using var hit = space.IntersectRay(q);
-            if (hit.Count == 0) return null;
-            ulong id = (ulong)hit[PhysicsKeys.ColliderId];
-            if ((groups & (1u << ColliderGroups.Of(id))) != 0)
-                return new Hit((Vector3)hit[PhysicsKeys.Position], (Vector3)hit[PhysicsKeys.Normal], id, (int)hit[PhysicsKeys.Shape]);
-            Ex.Add((Rid)hit[PhysicsKeys.Rid]);
+            if (!Cast(space, q, out var hit, out var rid)) return null;
+            if ((groups & (1u << ColliderGroups.Of(hit.ColliderId))) != 0) return hit;
+            Ex.Add(rid);
             q.Exclude = Ex;
         }
         return null;
     }
 
     public readonly record struct Hit(Vector3 Position, Vector3 Normal, ulong ColliderId, int Shape);
+
+#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+    // the non-allocating query (4.8, engine patch 0008 on 4.7.2): one result object, main thread only
+    static readonly PhysicsIntersectRayResult3D result = new();
+#endif
+
+    /// <summary>One intersect_ray: the hit and the hit body's rid, or false. Main thread only.</summary>
+    public static bool Cast(PhysicsDirectSpaceState3D space, PhysicsRayQueryParameters3D q, out Hit hit, out Rid rid)
+    {
+#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+        if (!space.IntersectRayInto(q, result)) { hit = default; rid = default; return false; }
+        hit = new Hit(result.Position, result.Normal, result.ColliderId, result.ColliderShape);
+        rid = result.ColliderRid;
+#else
+        using var d = space.IntersectRay(q);
+        if (d.Count == 0) { hit = default; rid = default; return false; }
+        hit = new Hit((Vector3)d[PhysicsKeys.Position], (Vector3)d[PhysicsKeys.Normal], (ulong)d[PhysicsKeys.ColliderId], (int)d[PhysicsKeys.Shape]);
+        rid = (Rid)d[PhysicsKeys.Rid];
+#endif
+        return true;
+    }
+
+    /// <summary>One intersect_ray: the hit point, or null. Main thread only.</summary>
+    public static Vector3? CastPosition(PhysicsDirectSpaceState3D space, PhysicsRayQueryParameters3D q)
+    {
+#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+        return space.IntersectRayInto(q, result) ? result.Position : null;
+#else
+        using var d = space.IntersectRay(q);
+        return d.Count == 0 ? null : (Vector3)d[PhysicsKeys.Position];
+#endif
+    }
 }
 
 /// <summary>

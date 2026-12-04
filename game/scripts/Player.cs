@@ -1275,8 +1275,7 @@ public partial class Player : CharacterBody3D
     Vector3? TopPoint(Vector3 feet)
     {
         var from = feet + Forward * MoveConfig.LadderTopProbe + new Vector3(0, 500, 0);
-        using var hit = GetWorld3D().DirectSpaceState.IntersectRay(topRay.Set(from, from + new Vector3(0, -MoveConfig.UnlimitedRay, 0), GetRid()));
-        return hit.Count == 0 ? null : (Vector3)hit[PhysicsKeys.Position];
+        return RayQuery.CastPosition(GetWorld3D().DirectSpaceState, topRay.Set(from, from + new Vector3(0, -MoveConfig.UnlimitedRay, 0), GetRid()));
     }
 
     bool Overlaps(Vector3 feet)

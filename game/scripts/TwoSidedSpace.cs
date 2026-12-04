@@ -23,6 +23,9 @@ public sealed partial class TwoSidedSpace : Node3D
     readonly List<(Shape3D shape, Transform3D xform, int own)> ownShapes = new();
     readonly List<(Rid body, uint layer)> owns = new();
     readonly PhysicsShapeQueryParameters3D query = new();
+#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+    readonly PhysicsIntersectShapeResult3D result = new() { MaxIntersections = 1 };   // Overlaps: main thread only
+#endif
     // the bodies made at run time (AddBody: a placed cube), freed with the space
     readonly HashSet<Rid> live = new();
     Rid space;
@@ -153,12 +156,18 @@ public sealed partial class TwoSidedSpace : Node3D
     /// <paramref name="groups"/>, from either side.</summary>
     public static bool Overlaps(World3D world, Shape3D shape, Transform3D xform, uint groups)
     {
-        if (world == null || !world.HasMeta(Meta) || world.GetMeta(Meta).AsGodotObject() is not TwoSidedSpace s || !s.space.IsValid)
-            return false;
+        if (world == null || !world.HasMeta(Meta)) return false;
+        using var v = world.GetMeta(Meta);                                      // an object Variant: disposed, not left to the finalizer
+        if (v.AsGodotObject() is not TwoSidedSpace s || !s.space.IsValid) return false;
         s.query.Shape = shape;
         s.query.Transform = xform;
         s.query.CollisionMask = groups;
-        using var found = (Godot.Collections.Array)PhysicsServer3D.SpaceGetDirectState(s.space).IntersectShape(s.query, 1);   // the underlying Array is tracked
+        var state = PhysicsServer3D.SpaceGetDirectState(s.space);
+#if GODOT4_8_OR_GREATER || MS2_PHYSICS_INTO
+        return state.IntersectShapeInto(s.query, s.result);
+#else
+        using var found = (Godot.Collections.Array)state.IntersectShape(s.query, 1);   // the underlying Array is tracked
         return found.Count > 0;
+#endif
     }
 }
