@@ -1399,6 +1399,7 @@ public partial class LiveSession
         public void OnGuideTrigger(int triggerType, int rowId) => s.guide?.AddTrigger((Ms2.Ui.Guide.GuideTrigger)triggerType, rowId);
 
         public void StillOpen(string what) => GD.Print($"live: STILL-OPEN {what}; nothing sent");
+        public bool HoldOtherPcWeapon(int pcId, int weaponId) => s.remote != null && s.remote.HoldWeapon(pcId, weaponId);
 
         // ---- the telescope (CInteractTelescopeObject) ------------------------------------------------------------------------
 

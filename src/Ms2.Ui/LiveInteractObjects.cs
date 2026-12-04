@@ -116,6 +116,9 @@ public interface IInteractHost
     /// <summary>CGuideManager::AddTrigger(9, rowId, 0) (stateinteractdata.cpp:484).</summary>
     void OnGuideTrigger(int triggerType, int rowId);
     void StillOpen(string what);
+    /// <summary>SSG_INTERACT_WEAPON for another pc (scenestategame.cpp:6482-6490): FindPCById(pcId), then
+    /// PC::FUN_14165f1f0(weaponId, 1) on it. False when the field shows no such pc or the item cannot be made.</summary>
+    bool HoldOtherPcWeapon(int pcId, int weaponId) => false;
 
     // ---- the telescope (CInteractTelescopeObject, interactobject.cpp:955-1028) --------------------------------------------
 
@@ -581,8 +584,9 @@ public sealed class LiveInteractObjects : ICastingEventListener
                 break;
             case InteractObjectMessage.ModeWeapon:
                 // SSG_INTERACT_WEAPON (scenestategame.cpp:6482-6490): FindPCById(pcId), then PC::FUN_14165f1f0(weaponId, 1)
-                if (m.PcId == host.LocalObjectId && Held != null) Held.Hold(m.WeaponId, host.ItemExists(m.WeaponId));
-                else host.StillOpen($"InteractObject mode 15 (weapon {m.WeaponId} for pc {m.PcId}): another pc's held item is not shown");
+                // for any pc the field shows; an unknown pc takes nothing
+                if (m.PcId == host.LocalObjectId) Held?.Hold(m.WeaponId, host.ItemExists(m.WeaponId));
+                else host.HoldOtherPcWeapon(m.PcId, m.WeaponId);
                 break;
         }
     }

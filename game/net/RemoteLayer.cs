@@ -509,6 +509,12 @@ public sealed partial class RemoteLayer : Node3D
         return r.Held.ResponseCube(m, r.ObjectId, cubeHasWeapon, ItemExists?.Invoke(m.ItemId) ?? true);
     }
 
+    /// <summary>InteractObject mode 15 for another pc (scenestategame.cpp:6482-6490): FindPCById, then
+    /// PC::FUN_14165f1f0(weaponId, 1), which holds the item when it can be made (pc.cpp:3436-3447). False when no pc took it.
+    /// The held item's model follows through HeldItem.Changed (<see cref="Redress"/>).</summary>
+    public bool HoldWeapon(int objectId, int weaponId) =>
+        users.TryGetValue(objectId, out var r) && r.Held.Hold(weaponId, ItemExists?.Invoke(weaponId) ?? true);
+
     /// <summary>Another pc's craft mode and craft item id (-1 and 0 without a craft).</summary>
     public (int Mode, int ItemId) CraftOf(int objectId) =>
         users.TryGetValue(objectId, out var r) && r.Cube.Current is { } c ? (c.Mode, c.Item?.ItemId ?? 0) : (-1, 0);

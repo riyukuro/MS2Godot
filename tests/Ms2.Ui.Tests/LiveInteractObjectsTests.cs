@@ -126,6 +126,8 @@ public class LiveInteractObjectsTests
         public void OnGuideTrigger(int triggerType, int rowId) => GuideTriggers.Add((triggerType, rowId));
         public readonly List<string> Open = new();
         public void StillOpen(string what) => Open.Add(what);
+        public readonly List<(int PcId, int WeaponId)> OtherHolds = new();
+        public bool HoldOtherPcWeapon(int pcId, int weaponId) { OtherHolds.Add((pcId, weaponId)); return true; }
     }
 
     static FieldEntity XblockEntity(string id, int rowId, Vec3 pos)
@@ -985,6 +987,23 @@ public class HeldItemTests
         live.Apply(Weapon(host.LocalObjectId, 15000001));
         Assert.That(held.Held, Is.True);
         Assert.That(held.ItemId, Is.EqualTo(15000001));
+        Assert.That(host.Sent, Is.Empty);
+    }
+
+    [Test]
+    public void Mode15ForAnotherPcHoldsTheItemOnThatPc()
+    {
+        // SSG_INTERACT_WEAPON (scenestategame.cpp:6482-6490): FindPCById finds any pc the field shows, not only the local one
+        var host = new LiveInteractObjectsTests.Host();
+        var held = new HeldItem();
+        var live = LiveInteractObjectsTests.LeverOn(host, 0);
+        live.Held = held;
+        live.Apply(Weapon(999, 15000001));
+        Assert.That(host.OtherHolds, Is.EqualTo(new[] { (999, 15000001) }));
+        Assert.That(held.Held, Is.False, "the local pc holds nothing");
+        Assert.That(host.Open, Is.Empty);
+        live.Apply(Weapon(host.LocalObjectId, 15000001));
+        Assert.That(host.OtherHolds.Count, Is.EqualTo(1), "the local pc's hold is not another pc's");
         Assert.That(host.Sent, Is.Empty);
     }
 

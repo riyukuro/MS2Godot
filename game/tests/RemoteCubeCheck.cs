@@ -15,7 +15,8 @@ namespace Ms2Godot.Tests;
 ///   leaves it; a dead or missing pc takes nothing;
 /// - ResponseCube 0 and 1 set a pc's craft mode and item, only in the cube mode with a craft;
 /// - ResponseCube 0x11 for the pc holds the item when the cube has its weapon, 0x12 lets it go; an error or another id
-///   changes nothing.
+///   changes nothing;
+/// - InteractObject mode 15 holds the weapon on that pc when the item can be made; a missing pc takes nothing.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class RemoteCubeCheck : Node3D
@@ -77,6 +78,11 @@ public partial class RemoteCubeCheck : Node3D
             "0x12 did not let the item go");
         Check(layer.CubeStateOf(5).HeldItem == 30000001, "pc 7's answers touched pc 5");
         Check(!layer.ResponseCube(new ResponseCubeHeldItem(ResponseCubeHeldItem.ModeRelease, 0, 42), null), "a missing pc took 0x12");
+
+        // InteractObject mode 15 for another pc: FindPCById, then FUN_14165f1f0(weapon, 1), which needs an item it can make
+        Check(!layer.HoldWeapon(7, 999) && layer.CubeStateOf(7).HeldItem == 0, $"mode 15 with an unknown item gave {layer.CubeStateOf(7).HeldItem}");
+        Check(layer.HoldWeapon(7, 30000003) && layer.CubeStateOf(7).HeldItem == 30000003, $"mode 15 gave {layer.CubeStateOf(7).HeldItem}");
+        Check(!layer.HoldWeapon(42, 30000003), "a missing pc took mode 15");
 
         GD.Print($"remote cube: {(fails.Count == 0 ? "ok" : "FAIL " + string.Join("; ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
