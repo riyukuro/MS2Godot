@@ -286,13 +286,16 @@ public sealed class SkillMotion
 
     /// <summary>
     /// CArcMotionController::vfunc_2 (@0x141488520) at the state's entry: a 0.4 s quadratic bezier from the PC's place
-    /// to movedistance along the tilted forward, its control point halfway and 100 higher.
+    /// to movedistance along the tilted forward, its control point halfway and 100 higher. A nonzero record +0x74
+    /// (<see cref="CastMove.TargetDistance"/>: the auto target's distance on an own cast, the SkillUse / SkillSync speed on
+    /// another's) replaces movedistance as the end's distance (motioncontroller.cpp:227-228).
     /// </summary>
     void ArcStart(ISkillMotionOwner owner)
     {
         arcElapsed = 0f;
         arcStart = arcLast = owner.Position;
-        arcEnd = arcStart + TiltedForward() * Move.MoveDistance;
+        float dist = NearlyEqual(Move.TargetDistance, 0f) ? Move.MoveDistance : Move.TargetDistance;
+        arcEnd = arcStart + TiltedForward() * dist;
         arcCtrl = arcStart * 0.5f + arcEnd * 0.5f;
         arcCtrl.Z += 100f;
     }

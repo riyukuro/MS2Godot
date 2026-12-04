@@ -8,11 +8,12 @@ using Motion = Ms2.Net.Replay.SkillMotion;
 namespace Ms2.Net.Tests;
 
 /// <summary>
-/// The record's target distance (+0x74, set by the auto target) in the cast's motion controller: CSkillRecord::FUN_141759b60
-/// (skillrecord.cpp:281-283) takes it over the motion's keyMove / movedistance as the step's rate, and CMotionController::vfunc_5
-/// (motioncontroller.cpp:129-131) leaves the record's m_kStart for the rotation's forward when it is set, as with a
-/// movedistance; CArcMotionController::vfunc_2 (:181-215) reads the motion's movedistance only. So a linear or move motion with
-/// a target distance moves as one whose movedistance is that distance, and an arc does not change.
+/// The record's target distance (+0x74: the auto target's distance on an own cast, the SkillUse / SkillSync speed on another
+/// actor's) in the cast's motion controller: CSkillRecord::FUN_141759b60 (skillrecord.cpp:281-283) takes it over the motion's
+/// keyMove / movedistance as the step's rate, and CMotionController::vfunc_5 (motioncontroller.cpp:129-131) leaves the record's
+/// m_kStart for the rotation's forward when it is set, as with a movedistance; CArcMotionController::vfunc_2 (:227-228) takes it
+/// over movedistance as the arc end's distance. So a linear, move or arc motion with a target distance moves as one whose
+/// movedistance is that distance.
 /// </summary>
 [DataFixture]
 public class CastMoveTargetDistanceTests
@@ -60,10 +61,22 @@ public class CastMoveTargetDistanceTests
         Assert.That(Vector3.Distance(Run(Move(0, 300f, 0f, 0f, 0f)), Start * 300f), Is.LessThan(0.01f), "without one: keyMove along m_kStart");
     }
 
+    [Test]
+    public void TheTargetDistanceIsTheArcsLengthAlongTheTiltedFacing()
+    {
+        var moved = Run(Move(1, 0f, 200f, 0f, 450f));
+        float r = Rot * MathF.PI / 180f;
+        Assert.That(Vector3.Distance(moved, new Vector3(MathF.Sin(r), -MathF.Cos(r), 0) * 450f), Is.LessThan(0.01f),
+            "the arc ends the target distance along the rotation, not movedistance");
+        Assert.That(Vector3.Distance(Run(Move(1, 0f, 200f, 0f, 0f)), new Vector3(MathF.Sin(r), -MathF.Cos(r), 0) * 200f), Is.LessThan(0.01f),
+            "without one: movedistance");
+    }
+
     /// <summary>
     /// Whole list: every skill motion of the data whose movetype the controllers move (0 linear, 1 arc, 3 move input), cast with
-    /// a target distance: a linear or move one goes as the same motion with that movedistance (and that far), an arc as without
-    /// it. Counted per movetype, and the motions the proof skills have.
+    /// a target distance: each goes as the same motion with that movedistance, and that far. Counted per movetype, with those
+    /// of no keyMove and no movedistance (which move only with a target distance), and the motions the proof skills have.
+    /// Neither data set has an arc motion (<see cref="TheTargetDistanceIsTheArcsLengthAlongTheTiltedFacing"/> covers it).
     /// </summary>
     [DataCase("MS2_DATA")]
     [DataCase("MS2_GMS2_DATA")]
@@ -73,7 +86,7 @@ public class CastMoveTargetDistanceTests
         using var packs = new PackSet(DataSets.DirOf(env));
         var rows = new SkillTable(packs);
         const float D = 437.5f;
-        int linear = 0, arc = 0, input = 0, proof = 0;
+        int linear = 0, arc = 0, input = 0, proof = 0, linearStill = 0, arcStill = 0, inputStill = 0;
         var bad = new List<string>();
         foreach (int id in rows.Ids)
         foreach (var level in rows.Levels(id))
@@ -82,23 +95,21 @@ public class CastMoveTargetDistanceTests
                 var mo = level.Motions[i];
                 if (mo.MoveType is not (0 or 1 or 3)) continue;
                 var got = Run(Move(mo.MoveType, mo.KeyMove, mo.MoveDistance, mo.MoveAngle, D));
-                Vector3 want;
-                if (mo.MoveType == 1)
+                var want = Run(Move(mo.MoveType, mo.KeyMove, D, mo.MoveAngle, 0f));
+                bool still = mo.KeyMove == 0f && mo.MoveDistance == 0f;
+                switch (mo.MoveType)
                 {
-                    arc++;
-                    want = Run(Move(1, mo.KeyMove, mo.MoveDistance, mo.MoveAngle, 0f));
+                    case 0: linear++; if (still) linearStill++; break;
+                    case 1: arc++; if (still) arcStill++; break;
+                    default: input++; if (still) inputStill++; break;
                 }
-                else
-                {
-                    if (mo.MoveType == 0) linear++; else input++;
-                    want = Run(Move(mo.MoveType, mo.KeyMove, D, mo.MoveAngle, 0f));
-                    if (MathF.Abs(got.Length() - D) > 0.05f) bad.Add($"{id} level {level.Level} motion {i}: moved {got.Length():F2}, not {D}");
-                }
+                if (MathF.Abs(got.Length() - D) > 0.05f) bad.Add($"{id} level {level.Level} motion {i} movetype {mo.MoveType}: moved {got.Length():F2}, not {D}");
                 if (id is 10100101 or 10200171 or 10700200) proof++;
                 if (Vector3.Distance(got, want) > 0.05f)
                     bad.Add($"{id} level {level.Level} motion {i} movetype {mo.MoveType}: {got}, want {want}");
             }
-        TestContext.Out.WriteLine($"{env}: moving motions linear {linear}, arc {arc}, move input {input}; proof skills' {proof}; wrong {bad.Count}");
+        TestContext.Out.WriteLine($"{env}: moving motions linear {linear} ({linearStill} without keyMove or movedistance), arc {arc} ({arcStill}), "
+            + $"move input {input} ({inputStill}); proof skills' {proof}; wrong {bad.Count}");
         Assert.That(linear + input, Is.GreaterThan(0));
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(20)));
     }
