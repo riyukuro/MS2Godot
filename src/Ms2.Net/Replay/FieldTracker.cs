@@ -167,8 +167,8 @@ public sealed class FieldTracker {
                 // CSceneStateGame::OnFieldAddPet @0x141719a60 (scenestategame.cpp:9682-9710): a CPet, the npc of its skin id, made
                 // through OnObjectCreated into the npc map, so it is added as an npc of the skin's row.
                 // The owner part (:9712-9731: the own pet's RequestPetInventory mode 7 and hide reason 1, the summon sound) runs in
-                // the live session once the npc is made. STILL-OPEN: the name FUN_140b10c80 takes (:9709) on the name tag, which
-                // shows the skin row's name here.
+                // the live session once the npc is made. The name FUN_140b10c80 takes (:9709) is the pet's own: the live name tags use
+                // FieldAddPet.Name (Ms2.Ui.Items.PetActor.TagText); the npc made here is the skin's row without it.
                 var pet = FieldAddPet.Read(p.Reader(), Profile);
                 var n = pet.AsNpc();
                 lock (gate) {

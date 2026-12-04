@@ -111,13 +111,18 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
         foreach (var t in tags.Values) t.Node.Scale = new Vector2(u, u);
     }
 
-    /// <summary>An npc's tag (FieldAddNpc), hung from its model's Eff_UI dummy.</summary>
-    public void AddNpc(Node3D root, Node3D visual, NpcRow row)
+    /// <summary>An npc's tag (FieldAddNpc), hung from its model's Eff_UI dummy. A pet's name is the packet's, or the pet name table's
+    /// for its pet id when that is empty (CPet::FUN_140b10c80, <see cref="Ms2.Ui.Items.PetActor.TagText"/>); the pet's taming point
+    /// is 0 when it is made.</summary>
+    public void AddNpc(Node3D root, Node3D visual, NpcRow row, Ms2.Net.Packets.FieldAddPet pet = null)
     {
         Remove(root);
         if (movie == null || row == null || !row.Nametag || string.IsNullOrEmpty(row.Name)) return;
+        string name = row.Name;
+        if (pet != null && Ms2.Ui.Items.PetActor.TagText(pet.Name, tables.StringTableText(Ms2.Ui.Items.PetActor.PetNameTable, pet.NpcId), row.Nametag,
+                pet.OwnerId, false, tables.Common) is { } petName) name = petName;
         var color = NpcPresence.TagColor(constants, row, false);
-        var node = NpcPresence.BuildTag(movie, u, row.Name, row.Title, color);
+        var node = NpcPresence.BuildTag(movie, u, name, row.Title, color);
         if (node == null) return;
         var model = visual?.GetNodeOrNull<Node3D>("Model");
         Add(new Tag

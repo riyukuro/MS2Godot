@@ -8,7 +8,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>
 /// G22 — pet data (D28): GMS2 table/petproperty.xml pet 60000001 has npcID="60000001" slotNum="14" and one
-/// &lt;skill id="0" level="0"&gt;; PetDataTable keeps only code-&gt;type. KMS has no npcID (the code is the NPC id by
+/// &lt;skill id="0" level="0"&gt;; PetDataTable reads the whole row (PetTableTests). KMS has no npcID (the code is the NPC id by
 /// convention) and no skill, and its TypeOf is unchanged.
 /// </summary>
 [DataFixture]

@@ -87,6 +87,8 @@ public sealed partial class NpcLayer
         public float AniSpeed = 1f, TurnCap;      // the Run_ speed (the row's anispeed times ScaleRate) and rotationSpeed (the turn cap, degrees per second)
         public bool Placeholder, Dead;
         public bool QuestMasked;                  // m_nEB8: the field's quest mask table has a mask for the npc (CNpc init, :2106)
+        public bool OptionHidden;                 // CPet::vfunc_53 (:293-297): FUN_140b10150 held at the last once-a-second check (the pet options)
+        public double NextOptionCheck;            // CPet m_timer1030 (:291): the next check, in Now seconds
         public int HideReasons;                   // PCBase m_unk_c08: the hide reasons the npc root's visibility follows (bit 5: the quest mask)
         public NpcRow BossRow;                    // a boss's row (CNpcData::IsBoss), whose distances drive the field's boss music; null otherwise
         public string DeadAction;                 // m_strED0: the death sequence picked at spawn (CNpc init, :539)
@@ -139,6 +141,7 @@ public sealed partial class NpcLayer
         public bool Pet;
         /// <summary>The pet's owner pc (FieldAddPet's owner id).</summary>
         public int PetOwner;
+        public Ms2.Net.Packets.FieldAddPet PetAdd;   // the FieldAddPet this pet was made from (its name, for the tag)
         /// <summary>The pet's StateSummonRevive timer, and whether the state was entered (<see cref="PetReviveStep"/>).</summary>
         public readonly Ms2.Net.Replay.PetReviveState Revive = new();
         /// <summary>StateSummonRevive::vfunc_9's sequences, found on its first frame: Tired_A's id (-1: none) and the IDLE action's
@@ -457,7 +460,7 @@ public sealed partial class NpcLayer
         var model = ModelFor(row, kfm);
         var root = new Node3D { Name = $"Npc{n.ObjectId}" };
         float scaleAc = e.Pet?.ScaleAc(row.Scale) ?? row.Scale;
-        var i = new Inst { Root = root, Model = model, Kfm = kfm, NpcId = n.NpcId, Target = Placed(n.Position), TargetYaw = n.Rotation.Z, AniSpeed = row.AniSpeed * ScaleRate(1f, scaleAc), RowAniSpeed = row.AniSpeed, TurnCap = row.RotationSpeed, ScaleAc = scaleAc, Pet = e.Pet != null, PetOwner = e.Pet?.OwnerId ?? 0 };
+        var i = new Inst { Root = root, Model = model, Kfm = kfm, NpcId = n.NpcId, Target = Placed(n.Position), TargetYaw = n.Rotation.Z, AniSpeed = row.AniSpeed * ScaleRate(1f, scaleAc), RowAniSpeed = row.AniSpeed, TurnCap = row.RotationSpeed, ScaleAc = scaleAc, Pet = e.Pet != null, PetOwner = e.Pet?.OwnerId ?? 0, PetAdd = e.Pet };
         i.DeadAction = row.RandomDeadDefaultAction(crtRand);
         i.Level = n.Level == 0 ? row.Level : (ushort)n.Level;
         if (model != null)
@@ -490,7 +493,7 @@ public sealed partial class NpcLayer
         root.AddChild(i.Capsule);
         parent.AddChild(root);
         root.Position = i.Target;
-        Tags?.AddNpc(root, i.Placeholder ? null : i.Visual, row);
+        Tags?.AddNpc(root, i.Placeholder ? null : i.Visual, row, e.Pet);
         // CNpc init (:2106) keeps whether the field's quest mask table has the npc; CNpc::vfunc_10 (:542) runs the mask once
         i.QuestMasked = QuestMasks?.Invoke() is { } qm && qm.HasMask(n.NpcId);
         UpdateQuestVisibility(i);
@@ -659,7 +662,7 @@ public sealed partial class NpcLayer
             StopKeepEffect(i);
             i.KeepEffectId = SpawnKept(row.KeepEffect, i.Visual, row.IsBoss ? Ms2.Audio.SoundMusicEffectState.CasterBoss : Ms2.Audio.SoundMusicEffectState.CasterNpc);
         }
-        if (Tags != null) { Tags.AddNpc(i.Root, i.Visual, row); if (i.Dead) Tags.Died(i.Root); }
+        if (Tags != null) { Tags.AddNpc(i.Root, i.Visual, row, i.PetAdd); if (i.Dead) Tags.Died(i.Root); }
         var seq = (playing != null ? model.Kfm.ByName(playing) : null) ?? model.Kfm.ByName("Idle_A");
         if (seq != null) Play(i, seq.Id);
         return true;
@@ -2187,9 +2190,9 @@ public sealed partial class NpcLayer
     {
         readonly NpcLayer layer; readonly Inst i;
         public HideView(NpcLayer layer, Inst i) { this.layer = layer; this.i = i; }
-        public void SetShown(bool shown) => i.Root.Visible = shown;
-        public void SetTagHidden(bool hidden) => layer.Tags?.SetHidden(i.Root, hidden);
-        public void SetShadowVisible(bool visible) => FieldShadows.SetShadowVisible(i.Root, visible);
+        public void SetShown(bool shown) => i.Root.Visible = shown && !i.OptionHidden;
+        public void SetTagHidden(bool hidden) => layer.Tags?.SetHidden(i.Root, hidden || i.OptionHidden);
+        public void SetShadowVisible(bool visible) => FieldShadows.SetShadowVisible(i.Root, visible && !i.OptionHidden);
     }
 
     /// <summary>StateSpawn::vfunc_4 / vfunc_5 (statespawn.cpp:72-73, :88-89): SetShadowVisible(false) then AddHideReason(10);
@@ -2207,6 +2210,30 @@ public sealed partial class NpcLayer
         if (!inst.TryGetValue(id, out var i)) return false;
         SetHideReason(i, reason, on);
         return true;
+    }
+
+    /// <summary>The pet's owner id as the pet options see it: true when FUN_140b10150 holds for the pet (<see cref="Ms2.Ui.Items.PetActor.Hidden"/>),
+    /// its own hide reasons passed as <paramref name="hideReasons"/>. Set by the live session; null shows every pet.</summary>
+    public Func<int, bool, bool> PetOptionHides;
+
+    /// <summary>
+    /// CPet::vfunc_53 (unit_140b0f4c0_petactor.cpp:289-299), the 1000 ms timer m_timer1030: when the hidden flag differs from
+    /// FUN_140b10150, vfunc_23 sets it and the shadow follows (SetShadowVisible). The flag is the pet options' alone: the hide
+    /// reasons keep their own bits (FUN_140b10150 reads them through IsHidden), and the root shows only with none of them.
+    /// </summary>
+    void PetOptionStep(Inst i)
+    {
+        if (Now < i.NextOptionCheck) return;
+        i.NextOptionCheck = Now + 1.0;
+        bool hide = PetOptionHides?.Invoke(i.PetOwner, i.HideReasons != 0) ?? i.HideReasons != 0;
+        bool optionHide = hide && i.HideReasons == 0;
+        if (i.OptionHidden == optionHide) return;
+        i.OptionHidden = optionHide;
+        bool shown = i.HideReasons == 0 && !optionHide;
+        i.Root.Visible = shown;
+        Tags?.SetHidden(i.Root, !shown);
+        FieldShadows.SetShadowVisible(i.Root, shown);
+        if (LiveSession.LiveCheck) GD.Print($"live: pet {i.Talk.ObjectId} {(shown ? "shown" : "hidden")} by the pet options");
     }
 
     /// <summary>PCBase::IsHidden @0x14166cad0 (pcbase.cpp:1175): any hide reason (1, 5 or 10) is set on the object <paramref name="id"/>.</summary>
@@ -2761,7 +2788,7 @@ public sealed partial class NpcLayer
             if (i.EffectUi != null) PlaceEffectUi(i);
             if (i.State == 0x10) { CastLoopStep(i); SkillEnd(i); }
             else if (i.State == 0xd) HitStep(i, dt);
-            if (i.Pet) PetReviveStep(i, nowMs);
+            if (i.Pet) { PetReviveStep(i, nowMs); PetOptionStep(i); }
             if (i.Stun != null)
             {
                 if (i.State == 0x12) StunStep(i, i.Talk.ObjectId, dt);

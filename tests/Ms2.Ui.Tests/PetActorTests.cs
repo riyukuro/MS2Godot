@@ -1,0 +1,70 @@
+using Ms2.Ui.Items;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>CPet::FUN_140b10150 (the pet option hide, unit_140b0f4c0_petactor.cpp:390) and FUN_140b10c80 (the name, :595).</summary>
+public class PetActorTests
+{
+    [Test]
+    public void APetWithoutAnOwnerIsNeverHiddenByTheOptions()
+    {
+        for (int bits = 0; bits < 32; bits++)
+            Assert.That(PetActor.Hidden(false, (bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, (bits & 8) != 0, (bits & 16) != 0), Is.False, $"bits {bits}");
+    }
+
+    [Test]
+    public void HideMyPetHidesTheOwnPetsOnlyAndShowOnlyMyPetTheOthers()
+    {
+        Assert.That(PetActor.Hidden(true, true, true, false, false, false), Is.True);
+        Assert.That(PetActor.Hidden(true, false, true, false, false, false), Is.False);
+        Assert.That(PetActor.Hidden(true, false, false, true, false, false), Is.True);
+        Assert.That(PetActor.Hidden(true, true, false, true, false, false), Is.False);
+        Assert.That(PetActor.Hidden(true, true, false, false, false, false), Is.False);
+    }
+
+    [Test]
+    public void HideOtherPetHidesAnotherPcsPetAndNotTheOwn()
+    {
+        Assert.That(PetActor.Hidden(true, false, false, false, true, false), Is.True);
+        Assert.That(PetActor.Hidden(true, true, false, false, true, false), Is.False);
+    }
+
+    [Test]
+    public void AHideReasonHidesAPetWithAnOwnerWhateverTheOptions()
+    {
+        for (int bits = 0; bits < 16; bits++)
+            Assert.That(PetActor.Hidden(true, (bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, (bits & 8) != 0, true), Is.True, $"bits {bits}");
+    }
+
+    static string Common(string key) => key switch
+    {
+        "s_pet_tamingnpc_name" => "{0} {1}",
+        "s_pet_tamingnpc_default_perfix_name" => "wild",
+        "s_pet_tamingnpc_max_perfix_name" => "tame",
+        _ => "",
+    };
+
+    [Test]
+    public void TheTagTakesThePacketsNameThenTheTablesName()
+    {
+        Assert.That(PetActor.TagText("Rex", "Table", true, 7, false, Common), Is.EqualTo("Rex"));
+        Assert.That(PetActor.TagText("", "Table", true, 7, false, Common), Is.EqualTo("Table"));
+        Assert.That(PetActor.TagText(null, "Table", true, 7, false, Common), Is.EqualTo("Table"));
+    }
+
+    [Test]
+    public void NoNameOrARowWithoutANameTagLeavesTheRowsTag()
+    {
+        Assert.That(PetActor.TagText("", "", true, 7, false, Common), Is.Null);
+        Assert.That(PetActor.TagText(null, null, true, 7, false, Common), Is.Null);
+        Assert.That(PetActor.TagText("Rex", "Table", false, 7, false, Common), Is.Null);
+    }
+
+    [Test]
+    public void APetWithoutAnOwnerIsAWildOrTamedTamingNpc()
+    {
+        Assert.That(PetActor.TagText("Rex", "", true, 0, false, Common), Is.EqualTo("wild Rex"));
+        Assert.That(PetActor.TagText("Rex", "", true, 0, true, Common), Is.EqualTo("tame Rex"));
+    }
+}

@@ -220,7 +220,8 @@ public sealed class GameOption
         /// m_displayHideOtherPet check box, which the KMS movie lacks, and the GMS2 client's own Config/GameOption.xml saves
         /// DisplayHideOtherPet between DisplayHideMyPet and DisplayHideSmartPush. The KMS exe neither reads nor writes it
         /// (gameoptionstruct.cpp:1371-1430), so only a non-KR status saves it. INFERRED from that data (the GMS2 exe is
-        /// packed): off after a reset, like the other pet switches. STILL-OPEN: which pets the field hides with it.
+        /// packed): off after a reset, like the other pet switches. The field hides another pc's pets with it (Ms2.Ui.Items.PetActor.Hidden); that
+        /// meaning is INFERRED (the GMS2 exe's own pet hide function was not found), STILL-OPEN: confirm it against that exe.
         /// </summary>
         public bool DisplayHideOtherPet;
 

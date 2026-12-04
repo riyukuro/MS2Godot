@@ -72,19 +72,26 @@ public partial class LiveSession
             Send(new PetInventoryLoadRequest());
             if (player.HasHideReason(Player.HideReasonField)) remote?.SetNpcHideReason(pet.ObjectId, PetOwnerHideReason, true);
         }
-        if (PetOwnerAt(pet.OwnerId) is { } at && PetShown(pet.ObjectId, own)) PlayPetSummonSound(at);
+        if (PetOwnerAt(pet.OwnerId) is { } at && PetShown(pet.ObjectId, pet.OwnerId, own)) PlayPetSummonSound(at);
     }
 
     /// <summary>
     /// CPet::vfunc_127 @0x140b11460 (unit_140b0f4c0_petactor.cpp:706) for a pet with an owner: not while FUN_140b10150 holds
     /// (DisplayHideMyPet with the own pc's pet, ShowOnlyMyPet with another's, or any hide reason), nor ShowOnlyMyPet with another's.
     /// </summary>
-    bool PetShown(int petObjectId, bool ownerIsMine)
+    bool PetShown(int petObjectId, int ownerId, bool ownerIsMine) => !PetOptionHides(ownerId, remote?.NpcHidden(petObjectId) ?? false, ownerIsMine);
+
+    /// <summary>
+    /// CPet::FUN_140b10150 (<see cref="Ms2.Ui.Items.PetActor.Hidden"/>) with the game options: DisplayHideMyPet, DisplayShowOnlyMyPet and,
+    /// from the GMS2 option movie, DisplayHideOtherPet. The pet has an owner while GetOwnerPC finds the pc.
+    /// </summary>
+    internal bool PetOptionHides(int ownerId, bool hideReasons) => PetOptionHides(ownerId, hideReasons, ownerId != 0 && ownerId == selfObject);
+
+    bool PetOptionHides(int ownerId, bool hideReasons, bool ownerIsMine)
     {
         var status = GameOptions.Current?.StatusOption;
-        if (ownerIsMine && (status?.DisplayHideMyPet ?? false)) return false;
-        if (!ownerIsMine && (status?.DisplayShowOnlyMyPet ?? false)) return false;
-        return !(remote?.NpcHidden(petObjectId) ?? false);
+        return Ms2.Ui.Items.PetActor.Hidden(PetOwnerAt(ownerId) != null || ownerIsMine, ownerIsMine, status?.DisplayHideMyPet ?? false,
+            status?.DisplayShowOnlyMyPet ?? false, status?.DisplayHideOtherPet ?? false, hideReasons);
     }
 
     /// <summary>The owner pc's position (vfunc_18) in client coordinates; null when the pc is not here (GetOwnerPC 0).</summary>
@@ -145,7 +152,7 @@ public partial class LiveSession
         public void OpenCharge() => NotApplied.Print("pet: the meret purchase dialog (CUIService::FUN_141add1f0) is not ported");
 
         public bool OwnPetShown(int ownerObjectId) =>
-            Self(ownerObjectId) && s.Me.PetObjectId != 0 && (s.remote?.HasNpc(s.Me.PetObjectId) ?? false) && s.PetShown(s.Me.PetObjectId, true);
+            Self(ownerObjectId) && s.Me.PetObjectId != 0 && (s.remote?.HasNpc(s.Me.PetObjectId) ?? false) && s.PetShown(s.Me.PetObjectId, ownerObjectId, true);
 
         public void PlaySummonSound(int ownerObjectId)
         {
