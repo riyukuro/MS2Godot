@@ -48,6 +48,15 @@ public partial class HudScene
         observing.SetCameraTarget ??= SetObserveCameraTarget;
         observing.ClearCameraTarget ??= () => field?.ClearCameraTarget();
         observing.DamageEffectShown ??= ObserveDamageEffect;
+        observing.DialogOpen ??= () => observeMovie != null && observeDialog?.IsClosed == false;
+        observing.PvpObserverOpen ??= () => pvpObserverMovie != null && pvpObserver?.IsClosed == false;
+        observing.ResetTriggerCamera ??= () => (field ?? FindField(this))?.Triggers?.ResetCamera(0f);   // FUN_141863460(0)
+        observing.QueueTeamCamera ??= team =>
+        {
+            if ((field ?? FindField(this))?.Triggers is not { } t) return;
+            t.ClearCameraSteps();
+            t.QueueCameraStep(team, true);
+        };
     }
 
     /// <summary>The HUD leaves: off the session's events.</summary>

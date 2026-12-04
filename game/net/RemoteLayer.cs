@@ -143,6 +143,9 @@ public sealed partial class RemoteLayer : Node3D
     public event Action<int> PcLeft;
     /// <summary>A pc's ~PC ran (a replaced or leaving pc), with its name (vfunc_77): the observe dialog's check (pc.cpp:769-776).</summary>
     public event Action<string> PcDestroyed;
+    /// <summary>A pc with PvP points had an hp change (PC::vfunc_74, pc.cpp:1498-1507: HasPvPPoint, then the observer dialog's
+    /// SetFighterHp), by character id with the current and max hp.</summary>
+    public event Action<long, long, long> PvpPcHpChanged;
 
     /// <summary>The field is emptied (WorldService's unload, worldservice_1.cpp:10071-10072: the pc map's RemoveAll while the
     /// local player is still set; SetMyPC(0) runs only after, :10107): each pc still shown runs its ~PC, so a watched one
@@ -1340,7 +1343,11 @@ public sealed partial class RemoteLayer : Node3D
                 case UserStatEvent st:
                     // OnStat (vfunc_74 -> FUN_141992230): an hp change shows the member's bar
                     if (!users.TryGetValue(st.Stat.ObjectId, out var su)) break;
-                    if (st.Stat.TryGet(PcStat.Health, out long hpMax, out long hpCur)) { su.HpMax = hpMax; su.HpCur = hpCur; }
+                    if (st.Stat.TryGet(PcStat.Health, out long hpMax, out long hpCur))
+                    {
+                        su.HpMax = hpMax; su.HpCur = hpCur;
+                        if (su.Pvp.HasPoint) PvpPcHpChanged?.Invoke(su.CharacterId, hpCur, hpMax);
+                    }
                     foreach (var (id, v) in st.Stat.Values)
                         for (int k = 0; k < 3; k++) SetStat(su, k, id, v[k]);
                     EnsureBar(su)?.Stat(su.HpCur, su.HpMax);

@@ -261,6 +261,7 @@ public partial class HudScene : Node, IUiStageHost
         UnwatchQuestDispatch();
         MassiveEventUnwatch();
         TriggerTimerUnwatch();
+        PvpObserverUnwatch();
         RoomTimerUnwatch();
         EventFieldUnwatch();
         SidePopupUnwatch();
@@ -549,6 +550,7 @@ public partial class HudScene : Node, IUiStageHost
         SystemMenuFacts();
         MassiveEventPane();
         if (unwatchTriggerTimer == null) WatchTriggerTimer();
+        if (unwatchPvpObserver == null) WatchPvpObserver();
         if (unwatchRoomTimer == null) RoomTimerPane();
         if (unwatchEventField == null) EventFieldPane();
         if (unwatchSidePopup == null) SidePopupPane();
@@ -5303,6 +5305,7 @@ public partial class HudScene : Node, IUiStageHost
         CinematicTick();                                      // UICutSceneCinematic's pane (0x4e52)
         MassiveEventTick();                                   // UIMassiveEvent::vfunc_15: the step countdown
         TriggerTimerTick();                                   // UITriggerTimerDialog::vfunc_72
+        PvpObserverTick();                                    // UIPvPObserverDialog::vfunc_72
         RoomTimerTick();                                      // UITimerDialog::vfunc_72
         EventFieldTick();                                     // UIEnterEventFieldDialog::vfunc_72
         NpcDuelHpBarTick();                                   // UINpcDuelHPBarDialog::vfunc_72

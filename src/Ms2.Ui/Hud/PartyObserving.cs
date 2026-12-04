@@ -13,8 +13,9 @@ public sealed record ObservedPc(int ObjectId, string Name);
 /// the own revival (CSceneStateGame::OnRevival, scenestategame.cpp:7402) and the watched pc's ~PC (<see cref="PcDestroyed"/>).
 /// The own death, the watched member's death, a leave or kick, the party's disband and a dungeon's clear or fail call none
 /// of them, so the spectate goes on (a disband only clears the party's observed name, ClearParty partymanager.cpp:432).</para>
-/// <para>STILL-OPEN: the PvP pieces are not ported: UIPvPObserverDialog 0x4e96's trigger reset (FUN_141863460(0)) in both,
-/// and UIPvPGuildTeamDialog::ClearObservedPlayer at the stop. WorldService m_ae0 (FUN_141bdb5a0: 1 at the start, 0 at the stop)
+/// <para>With the PvP observer dialog (0x4e96) open, both reset the trigger camera (<see cref="ResetTriggerCamera"/>), and its
+/// center button watches a team's camera (<see cref="ObserveCenter"/>, MyPC FUN_14152a640).</para>
+/// <para>STILL-OPEN: UIPvPGuildTeamDialog (0x4ec4) is not ported, so its ClearObservedPlayer at the stop is not run. WorldService m_ae0 (FUN_141bdb5a0: 1 at the start, 0 at the stop, 2 for a team camera)
 /// picks the distance the actor updaters measure from (GameObject::vfunc_54, MS2ActorUpdater::FUN_1414a85d0); the port has
 /// no such distance step, so nothing reads it.</para>
 /// </summary>
@@ -45,14 +46,28 @@ public sealed class PartyObserving
     /// with the own hp).</summary>
     public Action<bool> DamageEffectShown;
 
+    /// <summary>UIPvPObserverDialog (0x4e96) is open (MyPCDialog then FUN_141924630).</summary>
+    public Func<bool> PvpObserverOpen;
+
+    /// <summary>The trigger service's FUN_141863460(0): the trigger camera back to the player at once.</summary>
+    public Action ResetTriggerCamera;
+
+    /// <summary>UIObserveDialog (0x4e8a) is open (FUN_141924630).</summary>
+    public Func<bool> DialogOpen;
+
+    /// <summary>The trigger service's ClearCameraSteps then QueueCameraStep(team, 1): the team's trigger camera.</summary>
+    public Action<int> QueueTeamCamera;
+
     /// <summary>m_pObserved: the watched pc, or null.</summary>
     public ObservedPc Observed { get; private set; }
 
-    /// <summary>StartObserving: a null target or no dialog does nothing; the camera to the target, the damage effect hidden,
+    /// <summary>StartObserving: a null target or no dialog does nothing; the trigger camera reset while the PvP observer is open,
+    /// the camera to the target, the damage effect hidden,
     /// the dialog opened, then (for a pc) its name to the dialog and the party, and the target kept.</summary>
     public void Start(ObservedPc target)
     {
         if (target == null) return;
+        if (PvpObserverOpen?.Invoke() == true) ResetTriggerCamera?.Invoke();
         SetCameraTarget?.Invoke(target, false);
         CameraHasTarget = true;
         DamageEffectShown?.Invoke(false);
@@ -63,7 +78,8 @@ public sealed class PartyObserving
     }
 
     /// <summary>StopObserving: the target dropped, the camera back on the own pc (snapped), the damage effect shown, the
-    /// dialog's name cleared and the dialog closed, the party's observed name cleared.</summary>
+    /// dialog's name cleared and the dialog closed, the trigger camera reset while the PvP observer is open, the party's
+    /// observed name cleared.</summary>
     public void Stop()
     {
         Observed = null;
@@ -72,7 +88,19 @@ public sealed class PartyObserving
         DamageEffectShown?.Invoke(true);
         Dialog.SetPlayerName("");
         CloseDialog?.Invoke();
+        if (PvpObserverOpen?.Invoke() == true) ResetTriggerCamera?.Invoke();
         Party?.ClearObservedMemberName();
+    }
+
+    /// <summary>MyPC FUN_14152a640 (mypc.cpp:3861-3876), the PvP observer's center button: StopObserving, the damage effect
+    /// hidden, the observe dialog opened when closed and set to the center camera, then the team's trigger camera.</summary>
+    public void ObserveCenter(int team)
+    {
+        Stop();
+        DamageEffectShown?.Invoke(false);
+        if (DialogOpen?.Invoke() != true) OpenDialog?.Invoke();
+        Dialog.SetCenterCamera(true);
+        QueueTeamCamera?.Invoke(team);
     }
 
     /// <summary>~PC of another pc (pc.cpp:769-776), run with a local player: when the observe dialog's kept name is not empty

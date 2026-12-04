@@ -35,6 +35,15 @@ public sealed partial class RemoteLayer
         return null;
     }
 
+    /// <summary>WorldService::FUN_141bd1530 over the other players, then MyPC::vfunc_122 (pc.cpp:3112): whether the field's player
+    /// with this character id is hostile to the local player; null when none is here.</summary>
+    public bool? HostileOfCharacter(long characterId)
+    {
+        foreach (var r in users.Values)
+            if (r.CharacterId == characterId) return PcHostileToOwn(r);
+        return null;
+    }
+
     /// <summary>WorldService::FUN_141bd1530 over the other players, then PC::FUN_1416612e0: the profile picture key of the field's
     /// player with this character id; null when none is here.</summary>
     public string PictureOfCharacter(long characterId)

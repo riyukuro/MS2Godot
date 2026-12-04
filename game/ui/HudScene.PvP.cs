@@ -111,7 +111,8 @@ public partial class HudScene
     /// <summary>
     /// OnPlayerKillNotice: the kill log opens when it is closed (any mode); mode 0 adds the kill (AddKill), mode 1 shows the
     /// StringId text as a system notice of type 4 with the log and plays System_KillSlayer (DAT_143ae7a10).
-    /// STILL-OPEN: mode 0's NotifyKillPlayer post to the PvP observer (uipvpobserverdialog is not ported).
+    /// STILL-OPEN: mode 0 also posts NotifyKillPlayer (scenestategame.cpp:807), whose only listener is the observer scene state
+    /// (StateObserver::FUN_140ac4dc0, stateobserver.cpp:414), not the PvP observer dialog; that scene state is not ported.
     /// </summary>
     void OnPlayerKillNotice(PlayerKillNotice n)
     {

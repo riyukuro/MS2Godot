@@ -133,7 +133,7 @@ public class TriggerObjectsTests
         var normal = Read(w => { Timer(w, 2); Side(w, 1, false); Side(w, 2, false); });
         Assert.That((normal.Match.First.CharacterId, normal.Match.Second.CharacterId, normal.Match.Second.Wins), Is.EqualTo((1L, 2L, (byte)2)));
         var duel = Read(w => { Timer(w, 5); Side(w, 1, true); Side(w, 2, true); w.WriteInt(77); });
-        Assert.That((duel.Match.First.Points, duel.Match.Last), Is.EqualTo((40, 77)));
+        Assert.That((duel.Match.First.Hp, duel.Match.First.MaxHp, duel.Match.First.Rating, duel.Match.CenterTeam), Is.EqualTo((5, 9, 40, 77)));
         Assert.That(Read(w => Timer(w, 3)).Duration, Is.EqualTo(60000));
         Assert.That(Read(w => Timer(w, 4)).Start, Is.EqualTo(100));
         Assert.That(Read(w => w.WriteByte(9)).Kind, Is.EqualTo(9), "an unknown kind reads nothing more");

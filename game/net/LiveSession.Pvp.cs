@@ -14,8 +14,8 @@ namespace Ms2Godot.Net;
 /// <see cref="Ms2.Ui.Hud.PvpFieldDialogs"/>). Read and handed to <see cref="PvpDialogMessageReceived"/>: 4 (the HUD's target guild box),
 /// 0x11 (the HUD's arena field box), 'r', 'u', the rank duel result and banners, and the team tables 0x6b-0x71; TeamPvp (0x9A) to
 /// <see cref="TeamPvpReceived"/>.</para>
-/// <para>STILL-OPEN: the team tables (Unk_PvpEntryBlock, 0x6b-0x71) 'f' also clears; the rank duel, team and guild battle dialogs
-/// the modes above open. The KMS fork sends none of these modes (the pvpmode live step drives them through this receive path).</para>
+/// <para>STILL-OPEN: the team tables (Unk_PvpEntryBlock, 0x6b-0x71) 'f' also clears; the team and guild battle dialogs the modes
+/// above open. The KMS fork sends none of these modes (the pvpmode live step drives them through this receive path).</para>
 /// </summary>
 public partial class LiveSession
 {
@@ -74,6 +74,18 @@ public partial class LiveSession
         string picture = Me.User != null && characterId == Me.User.CharacterId && selfObject >= 0 ? Me.User.Picture ?? ""
             : remote?.PictureOfCharacter(characterId);
         return picture == null ? null : ProfileImageService.Images.Path(characterId, picture, true);
+    }
+
+    /// <summary>WorldService::FUN_141bd1530(character id) for the observer dialog's fighters (UIPvPObserverDialog::FUN_141a91b40):
+    /// the PC's name (vfunc_77), job (GetSubJob), profile path and whether it is hostile to the local player (MyPC::vfunc_122,
+    /// false for the own PC); null when the character is not in the field.</summary>
+    public Ms2.Ui.Hud.ObserverFighter? PvpObserverFighter(long characterId)
+    {
+        if (OwnFieldCharacterId == characterId)
+            return new(Me.User.Name ?? "", Me.User.Job, FieldPcProfileUrl(characterId) ?? "", false);
+        if (remote?.NameOfCharacter(characterId) is not { } name) return null;
+        return new(name, remote.SubJobOfCharacter(characterId) ?? 0, FieldPcProfileUrl(characterId) ?? "",
+            remote.HostileOfCharacter(characterId) ?? false);
     }
 
     /// <summary>The PCBase state flag Pvp 0x13 holds on the local player (AddStateFlags(1)).</summary>

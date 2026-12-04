@@ -198,12 +198,44 @@ public partial class LiveSession
             }
             return true;
         }
-        // pvpmode:<arena|reg|match|cancel|wait|fieldres|guild|rankrow|lastrank|damage|boxes|duel|team>: the raw arena, ranking, rank duel and TeamPvp
-        // packets through the own receive path (the server sends none of them); arena opens the arena dialog 0x4ed1 (no client opener
-        // is known), boxes closes the shown boxes with no
+        // pvpmode:<arena|reg|match|cancel|wait|fieldres|guild|rankrow|lastrank|damage|boxes|duel|team|lobby|result|round|observer|observerclose>:
+        // the raw arena, ranking, rank duel and TeamPvp packets through the own receive path (the server sends none of them); arena
+        // opens the arena dialog 0x4ed1 (no client opener is known), boxes closes the shown boxes with no; lobby opens the rank duel
+        // dialog 0x4f04 (its opener is the system menu); observer and observerclose are the Trigger Dialog kind 5 that opens the
+        // observer dialog 0x4e96 with the own pc against another id, and the one with id 0 that closes it
         if (step.StartsWith("pvpmode:"))
         {
             string arg = step[8..];
+            if (arg is "lobby" or "observer" or "observerclose")
+            {
+                if (arg == "lobby")
+                {
+                    var lobby = hud.OpenRankDuelDialog();
+                    await until(() => lobby?.Host?.Entity != null, 300);
+                    await frames(30);
+                    GD.Print($"live: pvp {step}: rank duel dialog {(lobby?.Host?.Entity != null ? "loaded" : lobby != null ? "open" : "none")}, rating {PvpManager.RankDuel.Rating}");
+                    shot("pvpmode_lobby.png");
+                    check("the rank duel dialog 0x4f04 opens and loads its movie", hud.RankDuelDialog?.Host?.Entity != null);
+                    return true;
+                }
+                bool open = arg == "observer";
+                var d = new List<byte> { (byte)(game.Profile.IsGms2 ? 0xe : 0xf), 5 };      // GMS2 numbers the type one lower (TriggerObjects.ClientType)
+                I32(d, 0); I32(d, 60000); d.Add(0);
+                I64(d, open ? CharacterId : 0); I32(d, 900); I32(d, 1000); d.Add(1); I32(d, 1520);
+                I64(d, open ? 777 : 0); I32(d, 400); I32(d, 1000); d.Add(0); I32(d, 1480);
+                I32(d, 1);
+                bool handled = HandleLocal(new Ms2.Net.Wire.RawPacket(game.Profile.Number(Ms2.Net.Inbound.Trigger), d.ToArray()));
+                if (open) await until(() => hud.PvpObserver?.Host?.Entity != null, 300);
+                await frames(open ? 30 : 90);
+                var o = hud.PvpObserver;
+                GD.Print($"live: pvp {step}: handled {handled}, observer {(o?.Host?.Entity != null ? "loaded" : o != null ? "open" : "closed")}, " +
+                    $"names {o?.ShownNames}, buttons {o?.ShownCameraButtons}, time {o?.ShownTime}");
+                shot($"pvpmode_{arg}.png");
+                if (open) check("Trigger Dialog kind 5 opens the observer dialog 0x4e96 with the own name and no camera button on the own side",
+                    o?.Host?.Entity != null && o.ShownNames.L == (Me.User?.Name ?? "?") && o.Duel);
+                else check("Trigger Dialog kind 5 with id 0 closes the observer dialog", o == null);
+                return true;
+            }
             if (arg == "arena" || arg == "boxes")
             {
                 if (arg == "arena") hud.OpenArenaDialog();
@@ -231,6 +263,12 @@ public partial class LiveSession
                 case "lastrank": b.Add(0x68); I32(b, 1); break;
                 case "damage": b.Add(0x6a); I64(b, CharacterId); I32(b, 4200); break;
                 case "duel": b.Add(0x16); I32(b, 1); I32(b, 1500); I32(b, 1600); I32(b, 7); break;
+                case "result":
+                    b.Add(0x12); I64(b, CharacterId);
+                    Unicode(b, Me.User?.Name ?? "Me"); I64(b, CharacterId); I32(b, 1520); I32(b, 20); I32(b, 3); I32(b, 1);
+                    Unicode(b, "Rival"); I64(b, 777); I32(b, 1480); I32(b, -20); I32(b, 1); I32(b, 3);
+                    break;
+                case "round": b.Add(0x1b); I32(b, 3000); I32(b, 2); break;
                 case "team":
                     op = game.Profile.Number(Ms2.Net.Inbound.TeamPvp);
                     b.Add((byte)'s'); I32(b, 2); I32(b, 1234); I32(b, 0); I32(b, 1); I64(b, CharacterId); I64(b, 500); I32(b, 3); I64(b, 600); I32(b, 4);
@@ -271,6 +309,8 @@ public partial class LiveSession
                 case "damage": check("Pvp 0x6a updates the open dialogs' rows", rd?.MeRow != null && res != null); break;
                 case "duel": check("Pvp 0x16 sets the own rank duel rating", PvpManager.RankDuel.Rating == 1500); break;
                 case "team": check("TeamPvp 's' reaches the guild battle HUD", team is TeamPvpRound { Round: 2 }); break;
+                case "result": check("Pvp 0x12 opens the rank duel result dialog 0x4f05 with the winner", hud.RankDuelResultDialog?.Result is { WinnerId: var w } && w == CharacterId); break;
+                case "round": check("Pvp 0x1b shows the round intro 0x4f06", hud.EventIntroduce?.LastCall == "onRound"); break;
             }
             return true;
         }

@@ -1258,6 +1258,9 @@ public partial class LiveSession : Node
     public readonly Ms2.Ui.Hud.WorldTimer FieldTimer = new();
     /// <summary>Trigger 0xf kind 1 (triggerservice.cpp:531): the trigger timer dialog (0x4e95) opens or closes.</summary>
     public event Action<TriggerDialogCommand> TriggerTimerReceived;
+    /// <summary>Trigger Dialog kinds 2 and 5 (triggerservice.cpp:556-600), after the field timer is set: the PvP observer
+    /// dialog's (0x4e96) match, for the HUD.</summary>
+    public event Action<TriggerDialogCommand> PvpObserverReceived;
     public event Action<RoomTimerMessage> RoomTimerReceived;
     /// <summary>Trigger 0x13 (OnSidePopupTalk, triggerservice.cpp:683): a side popup talk for UISidePopupTalk (0x4f57).</summary>
     public event Action<TriggerSidePopup> SidePopupReceived;
@@ -1443,6 +1446,9 @@ public partial class LiveSession : Node
     public event Action<int> FieldPcLeft;
     /// <summary>Another pc's ~PC ran, by name (<see cref="RemoteLayer.PcDestroyed"/>).</summary>
     public event Action<string> FieldPcDestroyed;
+    /// <summary>A field pc with PvP points (own or other) had an hp change: PC::vfunc_74 (pc.cpp:1498-1507), by character id
+    /// with the current and max hp; the observer dialog's SetFighterHp.</summary>
+    public event Action<long, long, long> FieldPvpHpChanged;
     /// <summary>OnRevival of the own actor runs MyPC::StopObserving (scenestategame.cpp:7399-7402), after its vfunc_59(0x18).</summary>
     public event Action OwnRevivalStopsObserving;
     /// <summary>The remote layer's tomb tag pass (the own magics register their areas into it), null before the field is built.</summary>
@@ -2227,9 +2233,9 @@ public partial class LiveSession : Node
 
     /// <summary>
     /// The Trigger types whose dialogs are not ported, read whole (CTriggerService::FUN_141861840, triggerservice.cpp:366):
-    /// Dialog 0xf (the PvP observer 0x4e96, 0x4e99/0x4e9a, 0x4ed3; kind 1's timer 0x4e95 goes to the HUD), the side popup talk 0x13
+    /// Dialog 0xf (0x4e99/0x4e9a, 0x4ed3; kind 1's timer 0x4e95 and kinds 2/5's PvP observer 0x4e96 go to the HUD), the side popup talk 0x13
     /// (UISidePopupTalk 0x4f57, the HUD's when it listens), the set-visible list 0x14 (FindObjectByName, the object's state) and the npc duel bar
-    /// 0x15 (UINpcDuelHPBarDialog 0x4f62, the HUD's when it listens). STILL-OPEN: the PvP dialogs and 0x14; each is logged once per type and kind.
+    /// 0x15 (UINpcDuelHPBarDialog 0x4f62, the HUD's when it listens). STILL-OPEN: Dialog kinds 3/4 and 0x14; each is logged once per type and kind.
     /// </summary>
     bool ReadUiTrigger(byte[] body)
     {
@@ -2245,6 +2251,7 @@ public partial class LiveSession : Node
                     var d = TriggerObjects.ReadDialog(r);
                     if (d.Kind is >= TriggerDialogCommand.Timer and <= TriggerDialogCommand.PvpDuel) FieldTimer.Set(d.Start, d.Duration, d.AutoRemove);   // WorldService::FUN_141bc6f60, every kind 1-5
                     if (d.Kind == TriggerDialogCommand.Timer) TriggerTimerReceived?.Invoke(d);
+                    else if (d.Kind is TriggerDialogCommand.PvpObserver or TriggerDialogCommand.PvpDuel && PvpObserverReceived != null) PvpObserverReceived(d);
                     else TriggerNotApplied(type, d.Kind);
                     return true;
                 }
@@ -2337,6 +2344,7 @@ public partial class LiveSession : Node
         remote.PcShown += pc => FieldPcShown?.Invoke(pc);
         remote.PcLeft += id => FieldPcLeft?.Invoke(id);
         remote.PcDestroyed += name => FieldPcDestroyed?.Invoke(name);
+        remote.PvpPcHpChanged += (id, hp, max) => FieldPvpHpChanged?.Invoke(id, hp, max);
         var kinds = Kinds();
         var dropLayer = drops = new DropLayer(field, builder, entry.Enter.CharacterId, kinds.Known,
             id => kinds.ExtraOf(id) is { } x && x.HasFlag(ItemExtra.Pet), kinds.IconPath);
@@ -2534,7 +2542,12 @@ public partial class LiveSession : Node
     void ApplyStat(PlayerStat st)
     {
         var hud = StubHudData.Instance;
-        if (st.TryGet(PlayerStat.Health, out long hm, out long hc)) { hud.Player.HpMax = hm; hud.Player.HpCurrent = hc; }
+        if (st.TryGet(PlayerStat.Health, out long hm, out long hc))
+        {
+            hud.Player.HpMax = hm; hud.Player.HpCurrent = hc;
+            // PC::vfunc_74 on the own PC (MyPC has no override): HasPvPPoint, then the observer's SetFighterHp
+            if (OwnPvp.HasPoint && OwnFieldCharacterId is { } own) FieldPvpHpChanged?.Invoke(own, hc, hm);
+        }
         if (st.TryGet(PlayerStat.Spirit, out long sm, out long sc)) { hud.SpMax = (int)sm; hud.SpCurrent = (int)sc; }
         if (st.TryGet(PlayerStat.Stamina, out long em, out long ec)) { hud.EpMax = (int)em; hud.EpCurrent = (int)ec; }
         if (LogPackets) GD.Print($"live: Stat hp {hud.Player.HpCurrent}/{hud.Player.HpMax} sp {hud.SpCurrent}/{hud.SpMax} ep {hud.EpCurrent}/{hud.EpMax} ({st.Values.Count} attribute(s))");

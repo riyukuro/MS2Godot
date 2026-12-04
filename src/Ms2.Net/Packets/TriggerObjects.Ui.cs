@@ -51,13 +51,14 @@ public sealed record TriggerDialogCommand(byte Kind)
     public const byte Timer = 1, PvpObserver = 2, PvpDuel = 5;
 }
 
-/// <summary>One side of a PvP match block: the character id and the fields after it. Kind 5's block (FUN_140743f50) has one
-/// i32 more per side (<see cref="Points"/>) and one more after the second side (<see cref="TriggerPvpMatch.Last"/>).
-/// STILL-OPEN: what the two i32 and the u8 after the id mean; the upstream server writes hp, max hp and wins there.</summary>
-public readonly record struct TriggerPvpSide(long CharacterId, int Value1, int Value2, byte Wins, int Points);
+/// <summary>One side of a PvP match block (Unk_PvPObsInput, uipvpobserverdialog.h:41): the character id, its hp and max hp (the
+/// hp bar, SetFighterHp), its wins (common 0x89a and the win marks) and, in kind 5's block only (FUN_140743f50), its rank duel
+/// rating (s_rank_duel_ui_rating).</summary>
+public readonly record struct TriggerPvpSide(long CharacterId, int Hp, int MaxHp, byte Wins, int Rating);
 
-/// <summary>The match block of a Dialog kind 2 or 5; the observer dialog (0x4e96) closes when either id is 0.</summary>
-public sealed record TriggerPvpMatch(TriggerPvpSide First, TriggerPvpSide Second, int Last);
+/// <summary>The match block of a Dialog kind 2 or 5; the observer dialog (0x4e96) closes when either id is 0. Kind 5 adds the
+/// center camera's team after the second side (m_nCenter, uipvpobserverdialog.h:56: MyPC FUN_14152a640's team camera).</summary>
+public sealed record TriggerPvpMatch(TriggerPvpSide First, TriggerPvpSide Second, int CenterTeam);
 
 /// <summary>Trigger type 0x13 (OnSidePopupTalk @0x1418629b0, triggerservice.cpp:683-705): the UISidePopupTalk (0x4f57)
 /// parameters. Name, Icon, Sound and Script are narrow strings, Text a wide one (a server string key).</summary>
