@@ -50,6 +50,9 @@ public partial class PressRoutingCheck : Node
 
     public override void _Ready()
     {
+        // the setup samples the real cursor at the viewport's (0, 0): headless it is there, on a display it is wherever the
+        // pointer was left (a check run before this one moves it), so it is put there first
+        Input.WarpMouse(Vector2.Zero);
         game = new Game();
         AddChild(game);
         var assets = new UiAssets(PackSet.Shared(Settings.DataDir));
