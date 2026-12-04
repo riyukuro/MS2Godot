@@ -12,8 +12,7 @@ namespace Ms2.Ui.Hud;
 /// clear time, m_5c the total clears, m_60 the lifetime record, m_68 the 16-bit timed value (read as the u16 value then the i64 expire
 /// from the same ten bytes the wire reader splits as cooldown and current record), m_flags the flag byte (bit 0 the helper claim, bit 1 a
 /// season room).</para>
-/// STILL-OPEN: OnRates (GetRateA and GetRateB) has no packet number on either profile in the reader, so the rates are not kept; the used
-/// bonus count (m_usedBonusCount) is not serialised and has no setter in the client's code, so it is not kept either.
+/// STILL-OPEN: the used bonus count (m_usedBonusCount) is not serialised and has no setter in the client's code, so it is not kept.
 /// </summary>
 public sealed class DungeonRecordBook
 {
@@ -33,6 +32,24 @@ public sealed class DungeonRecordBook
     /// <summary>The boost state of OnBoostState (@0x140b220a0): m_90 (the end time) and m_98 (the owner).</summary>
     public long BoostA { get; private set; }
     public long BoostB { get; private set; }
+
+    /// <summary>GetRateA (@0x140b22620) and GetRateB (@0x140b22640): m_a0 and m_a4, the floats OnRates (@0x140b22100,
+    /// dungeonrecordcli.cpp:466) reads from the Gvg packet's kind 42 entry (networkservice.cpp:819). The ctor sets both to 1.0; Clear
+    /// keeps them.</summary>
+    public float RateA { get; private set; } = 1f;
+    public float RateB { get; private set; } = 1f;
+
+    /// <summary>OnRates: m_a0 then m_a4.</summary>
+    public void OnRates(float rateA, float rateB) { RateA = rateA; RateB = rateB; }
+
+    /// <summary>The boost the united weekly reward previews apply (uidungeoncategory.cpp:503-507, ApplyBoostRates uidungeonhelper.cpp:156):
+    /// with feature 0xb9 on and <see cref="IsBoostActive"/>, meso times GetRateB and exp times GetRateA. The client multiplies the
+    /// __int64 by the float in float and truncates the product back to __int64.</summary>
+    public (long Meso, long Exp) ApplyBoostRates(bool feature, long meso, long exp)
+    {
+        if (!feature || !IsBoostActive()) return (meso, exp);
+        return ((long)(meso * RateB), (long)(exp * RateA));
+    }
 
     /// <summary>GetRecordCount (@0x140b20b70).</summary>
     public int RecordCount => records.Count;

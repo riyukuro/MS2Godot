@@ -434,6 +434,20 @@ public sealed class UiHost
     /// <summary>ASDisplayObject::vfunc_3 / vfunc_4 (SetDisplayInfo visible).</summary>
     public void SetVisible(object target, bool visible) => Set(target, "visible", visible);
 
+    /// <summary>SetTextAutoSize (@0x140d013b0) and SetChildTextAutoSize (@0x140d01420): TextFieldEx.setTextAutoSize(field, "shrink"), the
+    /// text shrinks to fit the field (the int argument is the movie id, not a mode).</summary>
+    public void SetTextAutoSizeShrink(object field)
+    {
+        if (field is AsTextField t) { t.TextAutoSize = "shrink"; t.Version++; }
+    }
+
+    /// <summary>FUN_140d01340: TextFieldEx.setVerticalAlign(field, GetVerticalAlignName(align)) (astextfieldex.cpp:47: 0 none, 1 top,
+    /// 2 center, 3 bottom).</summary>
+    public void SetTextVerticalAlign(object field, int align)
+    {
+        if (field is AsTextField t) t.VerticalAlign = align switch { 1 => "top", 2 => "center", 3 => "bottom", _ => "none" };
+    }
+
     /// <summary>ASDisplayObject::vfunc_4 (asdisplayobject.cpp:96): Value::SetDisplayInfo sets the display object's own
     /// visible flag and runs no AS3 code, so a component's <c>visible</c> setter does not send its show / hide event.</summary>
     public void SetDisplayVisible(object target, bool visible)

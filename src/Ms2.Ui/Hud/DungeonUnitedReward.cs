@@ -37,8 +37,6 @@ public sealed class DungeonRewardEnv
 /// one "UIDungeonSearchUnitedRewardItem" clip per united weekly step of the room table (a slot for the step's first reward item, the
 /// count button, the reached marks), binds the gauge, the daily and weekly texts and the reset button; Refresh (@0x140e13c00) fills
 /// them from the weekly record (room 0x3ee).
-/// STILL-OPEN: the optional "rewardWeeklyTitle" text gets FUN_140d01340(title, 2, 2) after its autosize, which is not recovered (the
-/// autosize is set).
 /// </summary>
 public sealed class DungeonUnitedReward
 {
@@ -74,6 +72,8 @@ public sealed class DungeonUnitedReward
     public string WeeklyText { get; private set; }
     public string DailyText { get; private set; }
     public bool DailyVisible { get; private set; }
+    /// <summary>The weekly count text (m_rewardWeekly), for checks.</summary>
+    internal object WeeklyField => weekly;
     public double GaugeWidth { get; private set; }
     public bool ResetVisible { get; private set; }
 
@@ -118,8 +118,9 @@ public sealed class DungeonUnitedReward
             host.RT.NoteMissing("dungeon united reward: m_gauge, m_rewardWeekly, m_rewardDaily or m_unitedRewardResetButton");
             return false;
         }
-        host.Set(weekly, "autoSize", 2);
-        if (host.Child("rewardWeeklyTitle", root) is { } title) host.Set(title, "autoSize", 2);
+        // SetTextAutoSize(weekly, 2) and, for the optional title, the same then FUN_140d01340(title, 2, 2) (uidungeonhelper.cpp:209-213)
+        host.SetTextAutoSizeShrink(weekly);
+        if (host.Child("rewardWeeklyTitle", root) is { } title) { host.SetTextAutoSizeShrink(title); host.SetTextVerticalAlign(title, 2); }
         ApplyFeatureLayout();
         bound = true;
         return true;
@@ -224,9 +225,8 @@ public sealed class DungeonUnitedReward
                 s.Rank = result.Items[0].Rank;
                 SetSlotItem(s);
             }
-            // STILL-OPEN: ApplyBoostRates (uidungeonhelper.cpp:156) multiplies meso by GetRateB and exp by GetRateA (floats of OnRates, 1.0
-            // until set; no packet number in the reader), so the rates stay 1.0 here. The boost's end time and owner are not rates.
-            s.Meso = result.Meso; s.Exp = result.Exp;
+            // SetReward then ApplyBoostRates (uidungeonhelper.cpp:128, :156): the rates, not the boost's end time or owner
+            (s.Meso, s.Exp) = env.Records.ApplyBoostRates(Feature(ResetFeature), result.Meso, result.Exp);
             bool reached = (uint)weeklyCount >= s.Row.RewardCount;
             if (reached) gaugeX = s.Row.UiPosX;
             if (s.Point != null) host.SetVisible(s.Point, reached);

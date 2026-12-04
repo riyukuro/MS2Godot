@@ -178,7 +178,7 @@ public sealed class DungeonSearchController : UiController
         OnClick(find, "find", () => OnClickFind(n));
         OnClick(cancel, "cancel", SendPartyMode34);
         OnClick(setting, "setting", () => OnClickSetting(n));
-        if (Host.Child("m_title", clip) is { } title) Host.Set(title, "autoSize", "center");
+        if (Host.Child("m_title", clip) is { } title) Host.SetTextAutoSizeShrink(title);   // SetChildTextAutoSize(page, "m_title", 2)
         return true;
     }
 

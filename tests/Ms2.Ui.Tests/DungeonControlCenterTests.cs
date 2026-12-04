@@ -467,26 +467,43 @@ public class DungeonControlCenterTests
         Assert.That(withItem + withMeso + withExp, Is.GreaterThan(0), "the data gives the first step no reward at any level");
     }
 
-    // GetRateA/GetRateB are the floats OnRates sets (1.0 until then); the boost's end time and owner are not rates
+    // uidungeoncategory.cpp:503-507: with feature 0xb9 and an active boost meso times GetRateB and exp times GetRateA, the floats of the Gvg
+    // packet's kind 42 (OnRates); the boost's end time and owner are not rates
     [Test]
     [GameData]
-    public void AnActiveBoostDoesNotScaleThePreviewByTheBoostOwnerOrEndTime()
+    public void AnActiveBoostScalesThePreviewByTheDungeonRatesOnlyWithFeatureB9()
     {
         var t = Tables();
         var rooms = t.DungeonRooms;
         var step = rooms.FindUnitedWeeklyReward(rooms.GetUnitedWeeklyReward(0).RewardCount);
-        var want = new Ms2.Quest.QuestRewards.RewardResult();
+        const float rateA = 1.5f, rateB = 2.25f;
+        int scaled = 0;
         foreach (ushort level in new ushort[] { 30, 60, 90 })
+        foreach (bool feature in new[] { false, true })
+        foreach (long owner in new[] { 77L, 78L })
         {
-            Assert.That(t.RewardContents.GetReward(step.RewardId, level, want = new Ms2.Quest.QuestRewards.RewardResult()), Is.True);
+            var want = new Ms2.Quest.QuestRewards.RewardResult();
+            Assert.That(t.RewardContents.GetReward(step.RewardId, level, want), Is.True);
             var e = Make(c =>
             {
                 c.Records = new DungeonRecordBook { ServerTime = () => 1000, CharacterId = () => 77, Rooms = t.DungeonRooms };
-                c.Records.Apply(RoomDungeonReply.Read(new ByteReader(new byte[] { 0x16, 0xd0, 7, 0, 0, 0, 0, 0, 0, 0x4d, 0, 0, 0, 0, 0, 0, 0 }), ProtocolProfile.Kms2525));
-            }, level: level, features: f => f == 0xb9);
-            Assert.That(e.C.Records.IsBoostActive(), Is.True);
-            Assert.That(e.C.LastWeeklyReward["meso"], Is.EqualTo(NumberText.Group(want.Meso.ToString())), "meso at level " + level);
+                var boost = new byte[17];
+                boost[0] = 0x16;
+                BitConverter.GetBytes(2000L).CopyTo(boost, 1);
+                BitConverter.GetBytes(owner).CopyTo(boost, 9);
+                c.Records.Apply(RoomDungeonReply.Read(new ByteReader(boost), ProtocolProfile.Kms2525));
+                c.Records.OnRates(rateA, rateB);
+            }, level: level, features: f => feature && f == 0xb9);
+            bool active = owner == 77;
+            Assert.That(e.C.Records.IsBoostActive(), Is.EqualTo(active));
+            bool scale = feature && active;
+            long meso = scale ? (long)(want.Meso * rateB) : want.Meso, exp = scale ? (long)(want.Exp * rateA) : want.Exp;
+            string at = $"level {level} feature {feature} owner {owner}";
+            Assert.That(e.C.LastWeeklyReward["meso"], Is.EqualTo(NumberText.Group(meso.ToString())), "meso at " + at);
+            Assert.That(e.C.LastWeeklyReward["exp"], Is.EqualTo(Ms2.Quest.ClientFormat.Format(t.Common("s_number_string_exp") ?? "", NumberText.Group(exp.ToString()))), "exp at " + at);
+            if (scale && (want.Meso > 0 || want.Exp > 0)) scaled++;
         }
+        Assert.That(scaled, Is.GreaterThan(0), "the data gives the first step no meso or exp at any level");
     }
 
     [Test]

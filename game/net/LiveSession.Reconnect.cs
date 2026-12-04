@@ -119,10 +119,11 @@ public partial class LiveSession
         if (!string.IsNullOrEmpty(text)) Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(text, 0, null, "");
     }
 
-    /// <summary>CNetworkService::OnGvg (@0x14153a8f0, networkservice.cpp:811-832): ClientSession already applied kind 43 to the socket; the rest is
-    /// decoded for the live check log only.</summary>
+    /// <summary>CNetworkService::OnGvg (@0x14153a8f0, networkservice.cpp:811-832): ClientSession already applied kind 43 to the socket; kind 42
+    /// sets the dungeon record's rates (OnRates, :819); the rest is decoded for the live check log only.</summary>
     void OnGvg(Ms2.Net.Wire.RawPacket p)
     {
+        if (GvgOptions.FindDungeonRates(p.Reader()) is { } rates) DungeonRecords.OnRates(rates.RateA, rates.RateB);
         if (!LiveCheck) return;
         var entries = GvgOptions.ReadAll(p.Reader());
         GD.Print($"live: Gvg ({entries.Count} group(s): {string.Join(", ", entries.Select(e => e.Kind))})");

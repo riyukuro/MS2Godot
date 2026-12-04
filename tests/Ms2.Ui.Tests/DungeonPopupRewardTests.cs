@@ -126,6 +126,8 @@ public class DungeonPopupRewardTests
             Assert.That(Num(e, s.Clip, "y"), Is.EqualTo(0x66), "y of step " + i);
             Assert.That(Flag(e, e.Host.Child("m_bg", s.Clip), "visible"), Is.EqualTo(row.UiShowBg), "background of step " + i);
         }
+        // SetTextAutoSize(m_weekly, 2) (uidungeonhelper.cpp:209): TextFieldEx.setTextAutoSize(text, "shrink"); the 2 is the movie id
+        Assert.That(((AsTextField)reward.WeeklyField).TextAutoSize, Is.EqualTo("shrink"));
     }
 
     [Test]
@@ -227,24 +229,31 @@ public class DungeonPopupRewardTests
 
     [Test]
     [GameData]
-    public void AnActiveBoostDoesNotMultiplyMesoOrExpByTheBoostOwnerOrEndTime()
+    public void AnActiveBoostScalesMesoAndExpByTheDungeonRatesOnlyWithFeatureB9()
     {
-        // GetRateA/GetRateB are the floats OnRates sets (1.0 until then); BoostA/BoostB (end time, owner) are not rates.
+        // ApplyBoostRates (uidungeonhelper.cpp:156): with 0xb9 and an active boost meso times GetRateB and exp times GetRateA, the floats of
+        // the Gvg packet's kind 42 (OnRates); BoostA/BoostB (end time, owner) are not rates.
+        const float rateA = 1.5f, rateB = 2.25f;
+        int scaled = 0;
         foreach (var feature in new[] { false, true })
+        foreach (long owner in new[] { 77L, 78L })
         {
-            var plain = Make(features: f => feature && f == DungeonUnitedReward.ResetFeature);
-            var boosted = Make(features: f => feature && f == DungeonUnitedReward.ResetFeature);
-            boosted.Reward.Records.Apply(Wire(w => { w.Write((byte)0x16); w.Write(Now + 60); w.Write(77L); }));
-            Assert.That(boosted.Reward.Records.IsBoostActive(), Is.True);
-            boosted.C.OnRewardPacket(0x17);
-            for (int i = 0; i < plain.C.Reward.Steps.Count; i++)
+            var e = Make(features: f => feature && f == DungeonUnitedReward.ResetFeature);
+            e.Reward.Records.Apply(Wire(w => { w.Write((byte)0x16); w.Write(Now + 60); w.Write(owner); }));
+            e.Reward.Records.OnRates(rateA, rateB);
+            Assert.That(e.Reward.Records.IsBoostActive(), Is.EqualTo(owner == 77));
+            e.C.OnRewardPacket(0x17);
+            bool scale = feature && owner == 77;
+            for (int i = 0; i < e.C.Reward.Steps.Count; i++)
             {
-                var s = plain.C.Reward.Steps[i];
+                var s = e.C.Reward.Steps[i];
                 var rr = new QuestRewards.RewardResult();
-                plain.Model.Tables.RewardContents.GetReward(s.Row.RewardId, 60, rr);
-                Assert.That((boosted.C.Reward.Steps[i].Meso, boosted.C.Reward.Steps[i].Exp), Is.EqualTo((rr.Meso, rr.Exp)), $"feature={feature} step {i}");
-                Assert.That((s.Meso, s.Exp), Is.EqualTo((rr.Meso, rr.Exp)), $"plain feature={feature} step {i}");
+                e.Model.Tables.RewardContents.GetReward(s.Row.RewardId, 60, rr);
+                var want = scale ? ((long)(rr.Meso * rateB), (long)(rr.Exp * rateA)) : (rr.Meso, rr.Exp);
+                Assert.That((s.Meso, s.Exp), Is.EqualTo(want), $"feature={feature} owner={owner} step {i}");
+                if (scale && (rr.Meso > 0 || rr.Exp > 0)) scaled++;
             }
         }
+        Assert.That(scaled, Is.GreaterThan(0), "no united step gives meso or exp at level 60");
     }
 }

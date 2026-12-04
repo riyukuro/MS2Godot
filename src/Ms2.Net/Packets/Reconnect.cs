@@ -176,4 +176,27 @@ public static class GvgOptions {
         }
         return null;
     }
+
+    /// <summary>The rates of the last kind 42 entry (DungeonRecordManagerCli::OnRates, networkservice.cpp:819: each entry sets them, so the
+    /// last one stays), or null when the packet has none. The walk stops at an unknown kind with what it found before it.</summary>
+    public static GvgEntry.DungeonRates FindDungeonRates(ByteReader r) {
+        GvgEntry.DungeonRates found = null;
+        int count = r.ReadInt();
+        for (int i = 0; i < count; i++) {
+            switch (r.ReadInt()) {
+                case KindLaunchFlag: r.ReadByte(); break;
+                case KindContentShutdown: {
+                    int n = r.ReadUShort();
+                    for (int k = 0; k < n; k++) r.ReadUShort();
+                    break;
+                }
+                case KindSocketOptions: for (int k = 0; k < 4; k++) r.ReadInt(); break;
+                case KindGroupState: r.ReadShort(); r.ReadInt(); r.ReadInt(); break;
+                case KindDungeonRates: found = new GvgEntry.DungeonRates(r.ReadFloat(), r.ReadFloat()); break;
+                case KindReconnectionOptions: ReconnectionOptions.Read(r); break;
+                default: return found;
+            }
+        }
+        return found;
+    }
 }

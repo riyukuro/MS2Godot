@@ -99,7 +99,8 @@ public sealed class DungeonSearchSelectController : ModalDialogController
     /// OnLoadComplete (@0x140e26eb0): UIModalDialog's, the drag bar, BindCloseButton("m_closeButton"), then m_radioRecommend, m_customPage
     /// and m_okButton (the load ends without one) with the page's m_customList and m_listItem1..11. The OK handler (FUN_140e281f0), the
     /// radio's click (OnSelectAllClick), each row's data handler (FUN_140e28280) and its check box's select (FUN_140e288f0) and click
-    /// (FUN_140e28a40) handlers are set.
+    /// (FUN_140e28a40) handlers are set. OnRowTooltip (@0x140e286a0) is never bound: nothing in the client refers to it, so the rows have
+    /// no tooltip.
     /// </summary>
     public override void OnLoadComplete()
     {
@@ -125,8 +126,6 @@ public sealed class DungeonSearchSelectController : ModalDialogController
             Host.Invoke(check, "addEventListener", "select", onSelect, false, 0, false);
             Func<object[], object> onClick = _ => { Host.RT.Guard("dungeon search select click", () => OnCheckClick(row)); return null; };
             Host.Invoke(check, "addEventListener", "buttonClick", onClick, false, 0, false);
-            Host.Invoke(check, "setTooltipFunction", new AsPlainFunction(Host.RT, new NativeMethod("getTooltip", (_, _) => Host.ToAs(RowTooltip(row)))));
-            if (Host.RT.GetClass("scaleform.ms2.manager.TooltipManager") is { } tm) Host.Invoke(tm, "registerMouseEvent", check);
         }
 
         InitTitleAndRadio();
@@ -199,31 +198,18 @@ public sealed class DungeonSearchSelectController : ModalDialogController
         return DungeonRoomInfoPanel.Colored(DungeonRoomDialogController.RoomListText(Model.Tables, room, true), ok ? EnterableColor : BlockedColor);
     }
 
-    /// <summary>The row's tooltip (OnRowTooltip @0x140e286a0): the text tooltip (ASTooltip(1, 2), SetOnDelay(300), SetOffDelay(60000),
-    /// align 5) of GetRoomListText(room, true); none past m_rooms.</summary>
-    internal AsTooltip RowTooltip(int row)
-    {
-        if (row < 0 || row >= ItemCount) return null;
-        int index = roomOfRow[row];
-        if (index < 0 || index >= rooms.Count) return null;
-        var tip = AsTooltip.Text(DungeonRoomDialogController.RoomListText(Model.Tables, rooms[index], true));
-        tip?.SetTooltipAlign(5);
-        return tip;
-    }
-
     /// <summary>
-    /// The row's data handler (FUN_140e28280): the room at the renderer's list index; past m_rooms the row is hidden; with no local player,
-    /// a row or check box missing nothing else happens. Else the row shows, m_roomOfRow[row] takes the index, the check box takes HTML
-    /// text (<see cref="RowText"/>) and the state of its id in m_selected. Returns false where the row stays unchanged.
+    /// The row's data handler (FUN_140e28280): with a row or check box missing or no local player nothing happens; past m_rooms the row is
+    /// hidden. Else the row shows, m_roomOfRow[row] takes the index, the check box takes HTML text (<see cref="RowText"/>) and the state
+    /// of its id in m_selected. Returns false where the row stays unchanged.
     /// </summary>
     public bool ItemData(int row, int roomIndex)
     {
         if (row < 0 || row >= ItemCount || page == null) return false;
         var item = Host.Child("m_listItem" + (row + 1), page);
-        if (item == null) return false;
-        if (roomIndex < 0 || roomIndex >= rooms.Count) { Host.Set(item, "visible", false); return true; }
-        var check = Host.Child("m_checkBox", item);
+        var check = item == null ? null : Host.Child("m_checkBox", item);
         if (check == null || !HasLocalPlayer()) return false;
+        if (roomIndex < 0 || roomIndex >= rooms.Count) { Host.Set(item, "visible", false); return true; }
         var room = rooms[roomIndex];
         Host.Set(item, "visible", true);
         roomOfRow[row] = roomIndex;

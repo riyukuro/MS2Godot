@@ -152,6 +152,27 @@ public class ReconnectSessionTests {
     }
 
     /// <summary>
+    /// CNetworkService::OnGvg (networkservice.cpp:819): every kind 42 entry runs DungeonRecordManagerCli::OnRates (two floats, m_a0 then
+    /// m_a4), so the last one stays; the walk passes the other kinds and a packet without kind 42 gives none.
+    /// </summary>
+    [Test] public void GvgFindDungeonRatesTakesTheLastKind42EntryPastTheOtherKinds() {
+        byte[] raw = Body(w => {
+            w.WriteInt(5);
+            w.WriteInt(7); w.WriteShort(1); w.WriteShort(5);
+            w.WriteInt(42); w.WriteFloat(1.25f); w.WriteFloat(1.75f);
+            w.WriteInt(43);
+            for (int i = 0; i < ReconnectionOptions.Count; i++) w.WriteInt(0);
+            w.WriteInt(42); w.WriteFloat(1.5f); w.WriteFloat(2.0f);
+            w.WriteInt(34); w.WriteShort(3); w.WriteInt(4); w.WriteInt(5);
+        });
+        var rates = GvgOptions.FindDungeonRates(new ByteReader(raw));
+        Assert.That(rates, Is.Not.Null);
+        Assert.That((rates.RateA, rates.RateB), Is.EqualTo((1.5f, 2.0f)));
+        Assert.That(GvgOptions.FindDungeonRates(new ByteReader(Body(w => { w.WriteInt(1); w.WriteInt(1); w.WriteBool(true); }))), Is.Null);
+        Assert.That(GvgOptions.ReadAll(new ByteReader(raw)).OfType<GvgEntry.DungeonRates>().Count(), Is.EqualTo(2));
+    }
+
+    /// <summary>
     /// windowservice.cpp:558-578 (uMsg == 0x46b): when AttemptReconnect fails to connect, OnReconnectFailed(200) is called;
     /// when the scene left the game before 0x46b runs, OnReconnectFailed(0xcc) is called without connecting.
     /// </summary>

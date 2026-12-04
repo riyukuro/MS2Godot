@@ -185,6 +185,9 @@ public class DungeonSearchDialogTests
             Assert.That(e.Host.Child("m_subLabel" + i, panel), Is.Not.Null, "label " + i);
         }
         Assert.That(Visible(e, e.Host.Child("m_webGuideButton")), Is.False, "FUN_1419260d0 hides it");
+        // SetChildTextAutoSize(page, "m_title", 2): TextFieldEx.setTextAutoSize(title, "shrink"); the 2 is the movie id
+        for (int n = 1; n <= 2; n++)
+            Assert.That(((AsTextField)In(e, n, "m_title")).TextAutoSize, Is.EqualTo("shrink"), $"page {n} title");
     }
 
     [Test]

@@ -200,26 +200,13 @@ public class DungeonSearchSelectTests
 
     [Test]
     [GameData]
-    public void TheRowTooltipIsTheRoomsListTextAtAlign5AndNoneForAnEmptyRow()
-    {
-        var ids = GroupIds(1);
-        var (c, h, p) = Dialog(new Env(), 1);
-        var tip = c.RowTooltip(0);
-        Assert.That(tip, Is.Not.Null);
-        Assert.That(tip["tooltip"], Is.EqualTo("export_common_tooltip_tooltipText"));
-        Assert.That(tip["tooltipAlign"], Is.EqualTo(5));
-        Assert.That(tip["onDelay"], Is.EqualTo(300));
-        Assert.That(tip["offDelay"], Is.EqualTo(60000));
-        Assert.That(tip["text"], Is.EqualTo(DungeonRoomDialogController.RoomListText(tables, c.Rooms[0], true)));
-        if (ids.Count < DungeonSearchSelectController.ItemCount)
-            Assert.That(c.RowTooltip(DungeonSearchSelectController.ItemCount - 1), Is.Null);
-    }
-
-    [Test]
-    [GameData]
     public void WithoutALocalPlayerTheRowsStayUnfilled()
     {
         var (c, h, p) = Dialog(new Env { Player = false }, 1);
+        bool shown = Shown(h, 0);
         Assert.That(c.ItemData(0, 0), Is.False);
+        // FUN_140e28280 checks the local player before the m_rooms range, so a row past the list is not hidden either
+        Assert.That(c.ItemData(0, c.Rooms.Count), Is.False);
+        Assert.That(Shown(h, 0), Is.EqualTo(shown));
     }
 }
