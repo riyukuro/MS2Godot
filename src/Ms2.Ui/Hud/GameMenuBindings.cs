@@ -4,8 +4,9 @@ namespace Ms2.Ui.Hud;
 /// What the HUD does for each game menu entry (<see cref="GameMenuTable.Defs"/>): the entry's click is its m_onClick
 /// (<see cref="GameMenuDef.Action"/>) or, without one, CUIService::ToggleDialog(m_nUiId) (UIGameMenuDialog::vfunc_28
 /// @0x141936e30). An entry is bound when the HUD answers its action or its dialog id, and otherwise it is listed in
-/// <see cref="NotPorted"/> with the reason: a click on it does nothing and never falls back to another dialog. The HUD builds
-/// its dispatch from these ids and checks that it matches (<see cref="BoundUiIds"/>, <see cref="BoundActions"/>).
+/// <see cref="NotPorted"/> with the reason: a click on it does nothing and never falls back to another dialog. The lists name
+/// the ids HudScene.GameMenuToggle and the actions HudScene.GameMenuAction answer (<see cref="BoundUiIds"/>,
+/// <see cref="BoundActions"/>); GameMenuBindingsTests read those two methods and fail when the lists and the code differ.
 /// </summary>
 public static class GameMenuBindings
 {
@@ -18,6 +19,8 @@ public static class GameMenuBindings
         0x4f56, 0x4e7a, 0x4f80,
         // the arena (0x4f04): entry 19's action and the key row 400020 name it
         0x4f04,
+        // toggled for an entry's action: job change (0x4f6b, entry 54) and attend (0x4eb8, entry 38)
+        0x4f6b, 0x4eb8,
     };
 
     /// <summary>The m_onClick handlers the HUD answers.</summary>

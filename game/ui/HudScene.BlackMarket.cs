@@ -124,7 +124,7 @@ public partial class HudScene
             c.Unloaded += () => { blackMarketMovie?.Host.Unload(); blackMarketMovie?.QueueFree(); blackMarketMovie = null; };
             blackMarket = c;
         }
-        if (!blackMarket.CanOpen()) return;
+        if (!blackMarket.CanOpen() || GuideRefusesOpen(blackMarket.TypeName)) return;   // vfunc_73 ends in UIDialog::vfunc_73 (uiblackmarketdialog.cpp:166)
         var sw = System.Diagnostics.Stopwatch.StartNew();
         blackMarketMovie = new MovieDialog(assets, blackMarket, hudModel, ScreenMode.PixelSize(GetWindow()));
         GD.Print($"black market: load={blackMarketMovie.Loaded} in {sw.ElapsedMilliseconds} ms");

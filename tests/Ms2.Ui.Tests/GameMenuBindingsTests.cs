@@ -1,3 +1,6 @@
+using System.IO;
+using System.Reflection;
+using System.Text.RegularExpressions;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
 
@@ -92,5 +95,73 @@ public class GameMenuBindingsTests
         Assert.That(GameMenuBindings.DialogOf(Def(38), On), Is.EqualTo(0x4eb8));
         foreach (int id in new[] { 38, 48, 49 })
             Assert.That(GameMenuBindings.StateOf(Def(id)), Is.EqualTo(GameMenuBindings.State.Bound), $"entry {id}");
+    }
+
+    /// <summary>One method's body in a game source (Godot-bound code does not run in the test host, so its dispatch is read).</summary>
+    static string Body(string rel, string signature)
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+        {
+            var p = Path.Combine(d.FullName, rel);
+            if (!File.Exists(p)) continue;
+            string s = File.ReadAllText(p).Replace("\r\n", "\n");
+            int at = s.IndexOf(signature, StringComparison.Ordinal);
+            Assert.That(at, Is.GreaterThanOrEqualTo(0), $"{signature} in {rel}");
+            int end = s.IndexOf("\n    }\n", at, StringComparison.Ordinal);
+            return Regex.Replace(s[at..end], "//[^\n]*", "");
+        }
+        Assert.Fail("source not found above the test directory: " + rel);
+        return null;
+    }
+
+    /// <summary>A hex literal or a Type.Member constant of Ms2.Ui (the last two parts of a dotted name).</summary>
+    static int IdOf(string expr)
+    {
+        if (expr.StartsWith("0x")) return Convert.ToInt32(expr[2..], 16);
+        var parts = expr.Split('.');
+        string type = parts[^2], member = parts[^1];
+        var t = typeof(GameMenuBindings).Assembly.GetTypes().Single(x => x.Name == type && x.GetField(member) != null);
+        return Convert.ToInt32(t.GetField(member, BindingFlags.Public | BindingFlags.Static).GetValue(null));
+    }
+
+    static HashSet<int> IdsTested(string body)
+    {
+        var ids = new HashSet<int>();
+        const string operand = @"(0x[0-9a-fA-F]+|[A-Za-z_][\w.]*)";
+        foreach (Match m in Regex.Matches(body, @"\bid == " + operand)) ids.Add(IdOf(m.Groups[1].Value));
+        foreach (Match m in Regex.Matches(body, @"\bid is " + operand + @"((?: or " + operand + @")*)"))
+        {
+            ids.Add(IdOf(m.Groups[1].Value));
+            foreach (Match o in Regex.Matches(m.Groups[2].Value, " or " + operand)) ids.Add(IdOf(o.Groups[1].Value));
+        }
+        return ids;
+    }
+
+    /// <summary>The lists are the HUD's dispatch: every dialog id HudScene.GameMenuToggle answers is in <see cref="GameMenuBindings.BoundUiIds"/>
+    /// and back, the ids FieldShortcutKey answers before it are <see cref="GameMenuBindings.FieldKeyBound"/>, and every m_onClick
+    /// GameMenuAction answers is in <see cref="GameMenuBindings.BoundActions"/> and back.</summary>
+    [Test]
+    public void TheBindingListsMatchTheHudDispatch()
+    {
+        var toggled = IdsTested(Body("game/ui/HudScene.cs", "void GameMenuToggle(int id)"));
+        Assert.That(toggled.Select(i => $"0x{i:x}").Order(), Is.EqualTo(GameMenuBindings.BoundUiIds.Select(i => $"0x{i:x}").Order()),
+            "GameMenuToggle's ids against BoundUiIds");
+        var keyed = IdsTested(Body("game/ui/HudScene.FieldShortcuts.cs", "bool FieldShortcutKey(InputEventKey k)"));
+        Assert.That(keyed.Select(i => $"0x{i:x}").Order(), Is.EqualTo(GameMenuBindings.FieldKeyBound.Select(i => $"0x{i:x}").Order()),
+            "the ids FieldShortcutKey answers itself against FieldKeyBound");
+        var names = Regex.Matches(Body("game/ui/HudScene.cs", "void GameMenuAction(Ms2.Ui.Hud.GameMenuDef def)"), @"def\.Action == GameMenuActions\.(\w+)")
+            .Select(m => (string)typeof(GameMenuActions).GetField(m.Groups[1].Value).GetValue(null)).ToHashSet();
+        Assert.That(names.Order(), Is.EqualTo(GameMenuBindings.BoundActions.Order()), "GameMenuAction's handlers against BoundActions");
+    }
+
+    /// <summary>The black market and the rank duel lobby now open from a menu click and a key, so their openers ask the guide
+    /// first as every UIDialog::vfunc_73 does (uidialog.cpp:668; UIBlackMarketDialog::vfunc_73 ends in it, uiblackmarketdialog.cpp:166,
+    /// and UIRankPvPDialog has no own).</summary>
+    [Test]
+    public void TheBlackMarketAndRankDuelOpenersAskTheGuide()
+    {
+        Assert.That(Body("game/ui/HudScene.BlackMarket.cs", "void OpenBlackMarket()"), Does.Contain("GuideRefusesOpen(blackMarket.TypeName)"));
+        Assert.That(Body("game/ui/HudScene.PvP.cs", "public RankPvPDialogController OpenRankDuelDialog()"),
+            Does.Contain("GuideRefusesOpen(RankPvPDialogController.Name)"));
     }
 }

@@ -1,4 +1,3 @@
-
 namespace Ms2Godot.Ui;
 
 public partial class HudScene

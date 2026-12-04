@@ -62,11 +62,11 @@ public sealed class GameMenuItem
 /// </summary>
 public sealed class GameMenuTable
 {
-    /// <summary>RegisterDefs in its order; an entry whose feature is off is not registered. Id 51's dialog is 0x4f67 with
-    /// feature 251 on, else 0x4f87.</summary>
     /// <summary>Every CGameMenuDef RegisterDefs makes (gameeventmanagercli.cpp:486-692), in the order of its ids.</summary>
     public static IReadOnlyList<GameMenuDef> Defs => AllDefs;
 
+    /// <summary>RegisterDefs in its order; an entry whose feature is off is not registered. Id 51's dialog is 0x4f67 with
+    /// feature 251 on, else 0x4f87.</summary>
     static readonly GameMenuDef[] AllDefs =
     {
         new(1, "worldmap", "$s_gamemenu_btn_worldmap", "s_tooltip_gamemenu_worldmap", "", 400006, 0x4e42, 0),

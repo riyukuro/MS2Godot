@@ -206,6 +206,7 @@ public partial class HudScene
     {
         if (RankDuelDialog is { } open) return open;
         if (Net.LiveSession.Instance is not { } live) return null;
+        if (GuideRefusesOpen(RankPvPDialogController.Name)) return null;   // UIDialog::vfunc_73 (UIRankPvPDialog has no own)
         if (rankDuelMovie != null) { rankDuelMovie.Host.Unload(); rankDuelMovie.QueueFree(); rankDuelMovie = null; }
         var t = hudModel.Tables;
         var c = rankDuelDialog = new RankPvPDialogController(live.PvpManager)
