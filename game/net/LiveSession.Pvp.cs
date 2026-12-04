@@ -7,9 +7,14 @@ namespace Ms2Godot.Net;
 /// The Pvp packet's field part (CSceneStateGame::OnPvp @0x141732350, scenestategame.cpp:4986) and PlayerKillNotice
 /// (OnPlayerKillNotice @0x141733850, :4344, shown by the HUD).
 /// <para>Applied: 'd' (the PC's point, team and mode), 'e' (the own win / lose pose), 'f' (CPVPManager::Clear) and the
-/// field ranking 0x67-0x6a (<see cref="PvpRanking"/>, the 0x69 kill notice through the HUD).</para>
+/// field ranking 0x67-0x6a (<see cref="PvpRanking"/>, the 0x69 kill notice through the HUD). Read and held in
+/// <see cref="PvpManager"/>: 9, 10, 11 (the arena state and selection), 12 (the wait times) and the rank duel modes 0xe-0x17
+/// (state, own record, history). Read and handed to <see cref="PvpDialogMessageReceived"/> (the dialogs are separate lanes):
+/// 4, 0x11, 'r', 'u', the rank duel result and banners, and the team tables 0x6b-0x71; TeamPvp (0x9A) to
+/// <see cref="TeamPvpReceived"/>.</para>
 /// <para>STILL-OPEN: the ranking and result dialogs (0x4e9a, 0x4e9b) the ranking modes open and refresh; the team tables
-/// (Unk_PvpEntryBlock, 0x6b-0x71) 'f' also clears; the arena, rank duel, team and guild modes (unread).</para>
+/// (Unk_PvpEntryBlock, 0x6b-0x71) 'f' also clears; the arena, rank duel, team and guild dialogs and notices the modes
+/// above open; mode 4's guild notify (CGuildManager::SetTargetGuildAndNotify); the KMS fork sends none of these modes.</para>
 /// </summary>
 public partial class LiveSession
 {
@@ -27,6 +32,20 @@ public partial class LiveSession
     /// for FormatStringId; the HUD shows it as a system notice of type 4 and plays System_KillSlayer.</summary>
     public event System.Action<PvpKillNotice> PvpKillNoticeReceived;
 
+    /// <summary>The Pvp modes whose dialogs are not ported yet (4, 0x11, 'r', 'u', the rank duel result, release and banners, the
+    /// team tables 0x6b-0x71), after the manager took what it holds.</summary>
+    public event System.Action<PvpMessage> PvpDialogMessageReceived;
+
+    /// <summary>A TeamPvp packet (UIPvPGuildTeamDialog::vfunc_79, uipvpguildteamdialog.cpp:230).</summary>
+    public event System.Action<TeamPvpMessage> TeamPvpReceived;
+
+    /// <summary>The last guild a guild battle pointed at (Pvp 4: m_targetGuildId and m_targetGuildName), 0 and null before.</summary>
+    public (long Id, string Name) PvpTargetGuild { get; private set; }
+
+    Ms2.Ui.Skills.PvpManager pvpManager;
+    /// <summary>CPVPManager (pvpmanager.h:140): the arena state and selection, the wait times, the rank duel and the field ranking.</summary>
+    public Ms2.Ui.Skills.PvpManager PvpManager => pvpManager ??= new Ms2.Ui.Skills.PvpManager(PvpRanking);
+
     Ms2.Ui.Skills.PvpRankingList pvpRanking;
     /// <summary>CPVPManager's field ranking (Unk_PvpTimer): Pvp 0x67, 0x68 and 0x6a fill it, 'f' empties it.</summary>
     public Ms2.Ui.Skills.PvpRankingList PvpRanking => pvpRanking ??= new Ms2.Ui.Skills.PvpRankingList
@@ -34,6 +53,13 @@ public partial class LiveSession
         FieldPcName = id => Me.User != null && id == Me.User.CharacterId && selfObject >= 0 ? Me.User.Name : remote?.NameOfCharacter(id),
         OwnMode = () => Me.User != null && selfObject >= 0 ? Me.PvpMode : null,
     };
+
+    /// <summary>TeamPvp (RecvOp 0x9A): the round state and result of the guild battle HUD; the dialog is a separate lane.</summary>
+    void OnTeamPvp(TeamPvpMessage m)
+    {
+        if (LiveCheck) GD.Print($"live: team pvp {(char)m.Type} {m.GetType().Name}");
+        TeamPvpReceived?.Invoke(m);
+    }
 
     /// <summary>The live run's count of the Pvp 'e' poses entered, and the last result asked (0x68's rank).</summary>
     internal int PvpWinLosesEntered;
@@ -57,6 +83,29 @@ public partial class LiveSession
                 // (Unk_PvpEntryBlock, not ported); no PC's CPvPInfo, relation or name tag colour is touched (those follow 'd')
                 PvpRanking.Clear();
                 if (LiveCheck) GD.Print("live: pvp clear");
+                break;
+            case PvpArenaRegistered or PvpArenaCancelled or PvpArenaMatched or PvpWaitTimes:
+            {
+                int before = PvpManager.State;   // 9, 10, 11, 12 (scenestategame.cpp:5022-5062)
+                PvpManager.Apply(m);
+                if (LiveCheck) GD.Print($"live: pvp mode {m.Mode} state {before} -> {PvpManager.State}, selection {PvpManager.Selection}, wait times {PvpManager.WaitTimes.Count}");
+                break;
+            }
+            case PvpRankDuelRegistered or PvpRankDuelUnregistered or PvpRankDuelMatch or PvpRankDuelOwnRecord or PvpRankDuelRecords:
+                PvpManager.Apply(m);
+                if (LiveCheck) GD.Print($"live: pvp rank duel mode {m.Mode} state {PvpManager.RankDuel.State}, rating {PvpManager.RankDuel.Rating}, history {PvpManager.RankDuel.Records.Count}");
+                PvpDialogMessageReceived?.Invoke(m);
+                break;
+            case PvpTargetGuild g:
+                PvpTargetGuild = (g.GuildId, g.Name);
+                if (LiveCheck) GD.Print($"live: pvp target guild {g.GuildId} {g.Name}");
+                PvpDialogMessageReceived?.Invoke(m);
+                break;
+            case PvpArenaFieldResult or PvpGuildTeams or PvpGuildBattleResult or PvpRankDuelResult or PvpRankDuelRelease or PvpRankDuelObserve
+                or PvpRankDuelRound or PvpRankDuelBanner or PvpTeamReset or PvpTeamScores or PvpTeamMemberRecord or PvpTeamResult
+                or PvpTeamFlagGauge or PvpTeamNotice or PvpTeamFlagNotice:
+                if (LiveCheck) GD.Print($"live: pvp mode {m.Mode} {m.GetType().Name}");
+                PvpDialogMessageReceived?.Invoke(m);
                 break;
             case PvpRankRow row:
             {

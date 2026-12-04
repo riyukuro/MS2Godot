@@ -198,6 +198,44 @@ public partial class LiveSession
             }
             return true;
         }
+        if (step.StartsWith("pvpmode:"))      // pvpmode:<reg|match|cancel|wait|duel|team>: the raw arena / rank duel / TeamPvp packets through the own receive path
+        {
+            string arg = step[8..];
+            ushort pvp = game.Profile.Number(Ms2.Net.Inbound.Pvp);
+            var b = new List<byte>();
+            ushort op = pvp;
+            switch (arg)
+            {
+                case "reg": b.Add(9); I32(b, 3); break;
+                case "match": b.Add(11); I32(b, 3); break;
+                case "cancel": b.Add(10); break;
+                case "wait": b.Add(12); b.Add(3); I32(b, 1); I32(b, 90000); I32(b, 2); I32(b, 0); I32(b, 3); I32(b, 900000); break;
+                case "duel": b.Add(0x16); I32(b, 1); I32(b, 1500); I32(b, 1600); I32(b, 7); break;
+                case "team":
+                    op = game.Profile.Number(Ms2.Net.Inbound.TeamPvp);
+                    b.Add((byte)'s'); I32(b, 2); I32(b, 1234); I32(b, 0); I32(b, 1); I64(b, CharacterId); I64(b, 500); I32(b, 3); I64(b, 600); I32(b, 4);
+                    break;
+            }
+            int state = PvpManager.State, sel = PvpManager.Selection, rule = PvpManager.WaitTimes.Count;
+            int rating = PvpManager.RankDuel.Rating;
+            TeamPvpMessage team = null;
+            TeamPvpReceived += t => team = t;
+            bool sent = HandleLocal(new Ms2.Net.Wire.RawPacket(op, b.ToArray()));
+            await frames(10);
+            var labels = PvpManager.Labels(_ => true).Select(kv => $"{kv.Key}=0x{kv.Value.StringId:x}/{kv.Value.Minutes}").ToArray();
+            GD.Print($"live: pvp {step}: handled {sent}, arena state {state} -> {PvpManager.State}, selection {sel} -> {PvpManager.Selection}, " +
+                $"wait rows {rule} -> {PvpManager.WaitTimes.Count} [{string.Join(' ', labels)}], rank duel rating {rating} -> {PvpManager.RankDuel.Rating}, team pvp {team?.GetType().Name ?? "none"}");
+            switch (arg)
+            {
+                case "reg": check("Pvp 9 sets the arena state 1 and the selection", PvpManager.State == 1 && PvpManager.Selection == 3); break;
+                case "match": check("Pvp 11 sets the arena state 2 and the selection", PvpManager.State == 2 && PvpManager.Selection == 3); break;
+                case "cancel": check("Pvp 10 resets the arena state and the selection", PvpManager.State == 0 && PvpManager.Selection == 0); break;
+                case "wait": check("Pvp 12 fills the wait times, the dialog's arena 2 skipped", PvpManager.WaitTimes.Count == 3 && labels.Length == 2); break;
+                case "duel": check("Pvp 0x16 sets the own rank duel rating", PvpManager.RankDuel.Rating == 1500); break;
+                case "team": check("TeamPvp 's' reaches the guild battle HUD", team is TeamPvpRound { Round: 2 }); break;
+            }
+            return true;
+        }
         if (step.StartsWith("pkzone:"))      // pkzone:<in|out|?>: the pk zone flag the field's fade-in left (UISceneGamePlay's m_c8); ? only prints it
         {
             string arg = step[7..];
