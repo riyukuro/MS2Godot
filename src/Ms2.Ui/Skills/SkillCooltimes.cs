@@ -46,7 +46,7 @@ public sealed class SkillCooltimes
     /// skillslot.cpp:2734, scenestategame.cpp:7873): the quick slots refresh on the next flush.</summary>
     public event Action<int> SlotRefresh;
     /// <summary>The refresh flags those paths pass to FUN_1419f37f0: the gray state (1) and the recharge count (4).</summary>
-    public const int RefreshFlags = 5;
+    public const int RefreshFlags = Hud.MainPlayerInfoController.RefreshGray | Hud.MainPlayerInfoController.RefreshRecharge;
 
     public SkillCooltimes(Func<uint, SkillData> skills) { this.skills = skills; }
 
