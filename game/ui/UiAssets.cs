@@ -291,13 +291,19 @@ public sealed class UiAssets
     /// loads an icon when its cell becomes visible; many items have no icon in the data). A missing image is quiet, as
     /// <see cref="ImageFile"/>'s cache/branch is; a read error warns like it does there.
     /// </summary>
+    /// <summary>The locale folder of the data (g_strLocaleDir, <see cref="TablePath.Region"/>): "kr" or "na".</summary>
+    string ImageRegion => imageRegion ??= TablePath.Region(e => Packs.Exists("Xml", e));
+    string imageRegion;
+
     public Texture2D ImageFileUncached(string entry)
     {
         if (string.IsNullOrEmpty(entry)) return null;
         Texture2D tex = null;
         try
         {
-            var name = Packs.Exists("Resource/Image", entry) ? entry : Packs.FindByFileName("Resource/Image", System.IO.Path.GetFileName(entry));
+            // CPackFile::Read: the data's locale folder first (the GMS2 story book pages are only in "<book>/na/")
+            var name = TablePath.ResolveEntry(e => Packs.Exists("Resource/Image", e), entry, ImageRegion)
+                ?? Packs.FindByFileName("Resource/Image", System.IO.Path.GetFileName(entry));
             if (name != null)
             {
                 var bytes = Packs.Read("Resource/Image", name);

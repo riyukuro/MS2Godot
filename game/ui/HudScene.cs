@@ -298,6 +298,8 @@ public partial class HudScene : Node, IUiStageHost
         unwatchFame = null;
         unwatchDailyMission?.Invoke();
         unwatchDailyMission = null;
+        unwatchCartoonBook?.Invoke();
+        unwatchCartoonBook = null;
         unwatchWedding?.Invoke();
         unwatchWedding = null;
         unwatchMails?.Invoke();
@@ -532,6 +534,7 @@ public partial class HudScene : Node, IUiStageHost
         EventWidgets(uiRoot);
         LearningQuest();
         WatchDailyMission();
+        if (unwatchCartoonBook == null) WatchCartoonBook();
         WatchWedding();
         if (unwatchPrestige == null) WatchPrestige();
         if (unwatchCouple == null) WatchCouple();
@@ -2243,6 +2246,7 @@ public partial class HudScene : Node, IUiStageHost
             return;
         }
         if (ChatKeys(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }
+        if (CartoonKeys(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }   // the story book's page keys (HudScene.CartoonBook)
         if (DialogKeys(e))
         {
             if (partyDpsCastThrough) { partyDpsCastThrough = false; CastKeys(e); }   // Ctrl+Q also casts Q (HudScene.PartyDps)

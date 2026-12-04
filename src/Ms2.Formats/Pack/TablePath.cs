@@ -36,4 +36,23 @@ public static class TablePath
 
     /// <summary>The table's entry in the Xml archive, null when the data has none.</summary>
     public static string Resolve(PackSet packs, string file) => Resolve(e => packs.Exists("Xml", e), file);
+
+    /// <summary>CPackFile::GetLocalePath (@0x1406b2660, ms2filestring.cpp:605) for a file that is not a string file: the
+    /// locale folder put in front of the file name ("storybook/39000001/01.png" -> "storybook/39000001/na/01.png").</summary>
+    public static string LocaleEntry(string entry, string region)
+    {
+        entry = entry.Replace('\\', '/');
+        int slash = entry.LastIndexOf('/');
+        return entry[..(slash + 1)] + region + "/" + entry[(slash + 1)..];
+    }
+
+    /// <summary>CPackFile::Read (@0x1406b0e20, ms2filestring.cpp:350) of a file that is not a string file: the locale entry
+    /// (<see cref="LocaleEntry"/>) when the archive holds it, else the entry as given; null when it holds neither.</summary>
+    public static string ResolveEntry(Func<string, bool> exists, string entry, string region)
+    {
+        if (string.IsNullOrEmpty(entry)) return null;
+        string local = LocaleEntry(entry, region);
+        if (exists(local)) return local;
+        return exists(entry) ? entry : null;
+    }
 }

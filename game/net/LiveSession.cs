@@ -1274,6 +1274,8 @@ public partial class LiveSession : Node
     /// <summary>MoveEventField (UIWorldMapDialog::vfunc_79, uiworldmapdialog.cpp:413-420): the refusal of a world map portal move
     /// (mode 0 s_err_timeevent_move_field, 1 s_err_timeevent_same_continent), for the open world map.</summary>
     public event Action<byte> MoveEventFieldReceived;
+    /// <summary>StoryBook (UICartoonDialog::OnBookPacket, uicameraeditdialog.cpp:724): the book id of the story book to show.</summary>
+    public event Action<int> StoryBookReceived;
     public event Action<TriggerDuelHpBar> DuelHpBarReceived;      // Trigger type 0x15 (OnNpcDuelHpBar), the HUD's when it listens
     /// <summary>The minimap dialog's ping send (MinimapPing 0xB1).</summary>
     public void SendMinimapPing(Ms2.Net.Wire.IOutPacket packet)
@@ -3653,6 +3655,8 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.World)) { }   // CSceneStateGame::OnWorld (scenestategame.cpp:3883) reads no field: it sets WorldService m_2bc = 1 (worldservice_1.cpp:459), which no port code reads
             else if (game.Is(p, Inbound.Wedding))
                 OnWeddingPacket(p);   // WeddingManager::OnPacket (weddingmanager.cpp:198)
+            else if (game.Is(p, Inbound.StoryBook))
+                OnStoryBook(p);   // UICartoonDialog::OnBookPacket (uicameraeditdialog.cpp:724), the handler its ctor registers
             else if (game.Is(p, Inbound.BirthdayCard))
                 OnBirthdayCard(p);   // CSceneStateGame::OnBirthdayCard (scenestategame.cpp:6683)
             else if (game.Is(p, Inbound.WeddingBillboard))
