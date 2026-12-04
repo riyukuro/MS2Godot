@@ -28,9 +28,12 @@ public static class Rt
 {
     public static readonly object Undef = Undefined.Value;
     public static readonly object True = true, False = false;
-    static readonly object[] smallInts = Enumerable.Range(-128, 1280).Select(i => (object)i).ToArray();
+    // shared boxes for the ints the UI reads and writes every frame: counts, and places and sizes on stages up to 4K wide
+    // (a HUD element's x on a 1920 stage is past 1152); about 120 KB made once
+    const int SmallMin = -1024, SmallEnd = 4096;
+    static readonly object[] smallInts = Enumerable.Range(SmallMin, SmallEnd - SmallMin).Select(i => (object)i).ToArray();
 
-    public static object Box(int i) => i >= -128 && i < 1152 ? smallInts[i + 128] : i;
+    public static object Box(int i) => i >= SmallMin && i < SmallEnd ? smallInts[i - SmallMin] : i;
     public static object Box(bool b) => b ? True : False;
 
     static readonly string[] intStrings = new string[4096];

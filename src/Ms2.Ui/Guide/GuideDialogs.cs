@@ -122,8 +122,32 @@ public sealed class GuideObjectNode : GuideNode
     {
         if (obj is Ms2.Avm2.Flash.AsContainer c)
             foreach (var k in c.Children)
-                if (k.InstanceName == name) return new GuideObjectNode(host, k);
+                if (k.InstanceName == name) return Node(name, k);
         var m = host.Child(name, obj);
-        return m == null || Rt.IsNullish(m) ? null : new GuideObjectNode(host, m);
+        return m == null || Rt.IsNullish(m) ? null : Node(name, m);
+    }
+
+    // the child nodes handed out, by name: the arrows walk the same path every frame, and a name that still answers the
+    // same object gets the same node back (a node holds nothing but its host and object)
+    (string Name, GuideObjectNode Node)[] kids;
+    int kidCount;
+
+    GuideObjectNode Node(string name, object o)
+    {
+        for (int i = 0; i < kidCount; i++)
+            if (kids[i].Name == name)
+            {
+                if (!ReferenceEquals(kids[i].Node.obj, o)) kids[i].Node = new GuideObjectNode(host, o);
+                return kids[i].Node;
+            }
+        var n = new GuideObjectNode(host, o);
+        kids ??= new (string, GuideObjectNode)[2];
+        if (kidCount == kids.Length)
+        {
+            if (kidCount >= 16) return n;   // a node asked for many names keeps the first ones only
+            Array.Resize(ref kids, kidCount * 2);
+        }
+        kids[kidCount++] = (name, n);
+        return n;
     }
 }

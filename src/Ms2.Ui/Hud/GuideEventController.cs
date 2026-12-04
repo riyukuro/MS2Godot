@@ -743,8 +743,10 @@ public sealed class GuideEventController : UiController, IGuideEventPane
             var (x, y, _) = root.Position;
             GuideNode last = null;
             var cur = root;
-            foreach (var name in dialog.ChildPath)
+            var path = dialog.ChildPath;
+            for (int i = 0; i < path.Count; i++)   // by index: the list's enumerator would be boxed every frame
             {
+                var name = path[i];
                 cur = cur.Child(name);
                 if (cur == null || !cur.Visible) return null;
                 var p = cur.Position;
@@ -765,8 +767,10 @@ public sealed class GuideEventController : UiController, IGuideEventPane
             var (x, y, _) = root.Position;
             GuideNode last = null;
             var cur = root;
-            foreach (var name in dialog.ChildPath)
+            var path = dialog.ChildPath;
+            for (int i = 0; i < path.Count; i++)   // by index: the list's enumerator would be boxed every frame
             {
+                var name = path[i];
                 if (Pane.GameMenuChildPos?.Invoke(name, cur) is { } moved)
                 {
                     if (moved.Fail) return null;        // the movie's answer was no object (:920-921)

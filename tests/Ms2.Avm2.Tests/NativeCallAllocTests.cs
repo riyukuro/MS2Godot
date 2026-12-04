@@ -48,6 +48,25 @@ public class NativeCallAllocTests
         Assert.That(bytes, Is.EqualTo(0));
     }
 
+    /// <summary>
+    /// A getter's whole number answer up to 4095 is a shared box: a HUD element's place on a 1920 stage (an x of 1500 read
+    /// every frame) boxed a new int per read when the shared ones ended at 1151.
+    /// </summary>
+    [Test]
+    public void AStagePlaceGetterAllocatesNothing()
+    {
+        var (rt, p) = Probe();
+        var w = Name.Public("width");
+        p.width = 1500;
+        Assert.That(rt.GetProperty(p, w), Is.EqualTo(1500));
+        Assert.That(Rt.Num(1500), Is.SameAs(Rt.Num(1500.0)));
+        Assert.That(Rt.Num(-1000), Is.SameAs(Rt.Box(-1000)));
+        Assert.That(Rt.Num(4095), Is.SameAs(Rt.Box(4095)));
+        long bytes = Alloc.Least(() => { for (int i = 0; i < N; i++) rt.GetProperty(p, w); });
+        TestContext.WriteLine($"stage place getter: {bytes / (double)N:F1} B per get");
+        Assert.That(bytes, Is.EqualTo(0));
+    }
+
     [Test]
     public void SetterAllocatesNothing()
     {

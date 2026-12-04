@@ -950,6 +950,12 @@ public class GuideEventTests
         // own getChildObjectPos call and its answer object
         long perAsk = Alloc.Least(() => { for (int i = 0; i < 100; i++) c.ArrowPosition(170); }) / 100;
         TestContext.WriteLine($"bytes per arrow place: {perAsk}");
+        // the walk's own part: a name that answers the same object gives the same node back (in game, with the movie's
+        // code compiled, a new node per element and frame was 31 MB of the guide's garbage over a 20 min play)
+        var menuRoot = c.DialogOfName("GameMenuDialog").Root;
+        Assert.That(menuRoot.Child("m_menus"), Is.SameAs(menuRoot.Child("m_menus")), "the child node is kept");
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 100; i++) menuRoot.Child("m_menus"); }), Is.EqualTo(0),
+            "a repeated child lookup allocates nothing");
         Assert.That(perAsk, Is.LessThan(5000), "bytes per arrow place (7.5-7.7 KB with a closure and label per read)");
 
         // a moved entry whose movie answer is no object fails the whole lookup — no plain-walk fallback
