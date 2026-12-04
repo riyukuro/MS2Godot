@@ -63,6 +63,9 @@ public partial class RemoteNpcCastCheck : Node3D
     float Position(int obj) => npcs.HoldInfo(obj, out _, out _, out var v) && v?.GetNodeOrNull<AnimationPlayer>("Model/AnimationPlayer") is { } p
         ? (float)p.CurrentAnimationPosition : -1f;
 
+    string Playing(int obj) => npcs.HoldInfo(obj, out _, out _, out var v) && v?.GetNodeOrNull<AnimationPlayer>("Model/AnimationPlayer") is { } p
+        ? p.CurrentAnimation : null;
+
     async System.Threading.Tasks.Task Run(PackSet packs)
     {
         var table = new NpcTable(packs);
@@ -98,9 +101,13 @@ public partial class RemoteNpcCastCheck : Node3D
         // the same sequence again a while later: from its start
         // (the sequence's own position is waited for: its pose starts a load frame after the cast, in which the layer clock has
         // already run on, so a wait on the clock alone left the position at 0.28-0.31 s of the 0.333 s clip, at the check's edge)
+        // (and taken on the cast's own clip: once the one-shot ends, Play's queued Idle_A runs, and a sample of the idle would let
+        // the cast below start from 0 whatever the same-sequence rule does)
+        string castClip = Playing(obj);
         float t0 = npcs.Now;
-        while (Position(obj) <= 0.3f && npcs.Now - t0 < 3f) await Frame();
+        while (Position(obj) <= 0.3f && Playing(obj) == castClip && npcs.Now - t0 < 3f) await Frame();
         float before = Position(obj);
+        string beforeClip = Playing(obj);
         // a Stat packet's attack speed 250, sequence speed 0.8
         layer.Tracker.Events.Enqueue(new NpcAttackSpeedEvent(0, obj, 250));
         Cast(obj, 602, 1);
@@ -108,6 +115,7 @@ public partial class RemoteNpcCastCheck : Node3D
         s = npcs.AnimSpeed(obj);
         float after = Position(obj);
         Check(Mathf.Abs(s - 2f) < 1e-4f, $"attack speed 250, sequence speed 0.8 played at {s}, not 2");
+        Check(!string.IsNullOrEmpty(castClip) && beforeClip == castClip, $"the sample before the second cast was taken on {beforeClip}, not the cast's clip {castClip}");
         Check(before > 0.3f && after >= 0 && after < before - 0.2f, $"the same sequence cast again went on at {after:0.000} s (was {before:0.000} s), not from its start");
 
         // the same cast (uid and motion) once more: already recorded, so no state entry and no play; the sequence goes on
