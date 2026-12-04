@@ -54,19 +54,14 @@ public partial class HudScene
     /// <summary>
     /// UICartoonDialog::vfunc_13 (@0x1418df7e0) in the key walk: Page Up / Page Down pressed turn the pages and take the key;
     /// their release and Esc's go to the movie and on. Esc pressed is the dialog walk's (<see cref="DialogKeys"/>, the
-    /// controller's EscapeKey). The Godot keys become the Gamebryo codes the dialog checks.
+    /// controller's EscapeKey). The physical key is read through the HUD's one key table (<see cref="IdOfGodotKey"/>), so the
+    /// ids the dialog checks are the short keys the cast walk skips.
     /// </summary>
     bool CartoonKeys(InputEvent e)
     {
         if (!CartoonOpen || e is not InputEventKey { Echo: false } k || UiFocus.IsTyping) return false;
-        int key = k.Keycode switch
-        {
-            Key.Pageup => CartoonBook.PrevKey,
-            Key.Pagedown => CartoonBook.NextKey,
-            Key.Escape => CartoonBook.EscKey,
-            _ => 0,
-        };
-        if (key == 0) return false;
+        int key = IdOfGodotKey(k.PhysicalKeycode);
+        if (key is not (CartoonBook.PrevKey or CartoonBook.NextKey or CartoonBook.EscKey)) return false;
         if (!k.Pressed) { cartoon.KeyUp(key); return false; }
         return key != CartoonBook.EscKey && cartoon.KeyDown(key);
     }
