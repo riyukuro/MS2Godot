@@ -90,7 +90,8 @@ public partial class NpcTalkMotionCheck : Node3D
         // talk, with no idle sequence after it (StateTalkNpc has no end of sequence step, state.cpp:670-673)
         const int held = 2;
         int heldNpc = 0, heldTalk = -1;
-        foreach (int id in new[] { 11000907, 11000908, 11000920, 11001005, 11001160, 11001162 })
+        // (a body of the GMS2 set, then the one body of the KMS set: a scan of the whole table found these and no other)
+        foreach (int id in new[] { 11000907, 11000908, 11000920, 11001005, 11001160, 11001162, 11004697 })
         {
             if (table.Find(id) == null) continue;
             npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = held, NpcId = id }));
