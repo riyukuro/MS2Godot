@@ -143,6 +143,31 @@ public class TriggerTimerDialogTests
         Assert.That(k.Stopped, Is.Empty);
     }
 
+    /// <summary>A reopen loads a new movie (no tween: the close unloads at once) that shows no time yet. The time is the one the
+    /// old movie was given last, so only the reset of the shown time at the load (OnLoadInit @0x141b333f0) makes the first frame
+    /// set it: the new movie's clock jumps to "_busy" with 8 s left.</summary>
+    [Test]
+    [GameData]
+    public void AReopenedMovieGetsTheTimeOnItsFirstFrame()
+    {
+        var g = Load(1_000_000, 8_000, 1);
+        g.C.Update();
+        Assert.That(g.C.ShownTime, Is.EqualTo("0008"));
+        g.C.Close();
+        var (rt, p) = src.Open(g.C.Movie, r => r.Budget = 20_000_000);
+        p.StageW = 1920; p.StageH = 1080;
+        g.RT = rt;
+        g.H = new UiHost(p, g.C, new UiModel(tables));
+        Assert.That(g.H.Load(), Is.True, g.C.Movie + " reload: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 5; i++) p.Tick();
+        Assert.That(g.C.IsClosed, Is.False);
+        object popup = g.H.Get(g.H.Child("m_timer"), "parent");
+        Assert.That(Rt.ToNumber(g.H.Get(popup, "currentFrame")), Is.LessThan(10), "the new movie is not told the time yet");
+        g.C.Update();
+        Assert.That(Rt.ToNumber(g.H.Get(popup, "currentFrame")), Is.EqualTo(21), "the same 0008 reaches the new movie: the jump to _busy");
+        Assert.That(g.RT.Errors, Is.Empty);
+    }
+
     /// <summary>vfunc_72 runs each frame: within one second it sets no new time text, and allocates nothing.</summary>
     [Test]
     [GameData]
@@ -151,6 +176,8 @@ public class TriggerTimerDialogTests
         var g = Load(1_000_000, 30_000, 0);
         g.C.Update();
         Assert.That(g.C.ShownTime, Is.EqualTo("0030"));
+        g.Now += 1; g.C.Update();     // 29.999 s left: the text of the second the frames below stay in
+        Assert.That(g.C.ShownTime, Is.EqualTo("0029"));
         long least = long.MaxValue;
         for (int run = 0; run < 5; run++)
         {
@@ -159,8 +186,9 @@ public class TriggerTimerDialogTests
             least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
         }
         Assert.That(least, Is.EqualTo(0), "bytes allocated by 50 frames in one second");
-        g.Now += 750; g.C.Update();   // one second after the start
         Assert.That(g.C.ShownTime, Is.EqualTo("0029"));
+        g.Now += 1_000; g.C.Update();   // the next second: the text is set again
+        Assert.That(g.C.ShownTime, Is.EqualTo("0028"));
         Assert.That(g.RT.Errors, Is.Empty);
     }
 
