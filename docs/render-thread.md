@@ -221,6 +221,13 @@ another class and a method called with another argument count still get their ca
 | 0001-0006 | 0 | 175 ns | 1765 ns |
 | 0001-0007 | 0 | 68 ns | 1571 ns |
 
+These are single runs on a quiet machine. On a loaded machine the mean of one run moves by several times these
+numbers, so compare the best of several runs that alternate the templates: in three runs each, the best notification
+time was 71 ns with 0007 and 153 ns without, while `Object.call` of a native method stayed within the run spread
+(about 1400 to 1600 ns on both). The patch adds a read lock and a set lookup to calls the class does answer. A variant of the repro that also
+calls a method the class has on 2000 more nodes timed that path the same with and without the patch (best of three: 153
+and 150 ns).
+
 In the game (release export, sampled), the time the main thread spends in the engine-to-C# dispatch went from about
 7% to 6.5% on a dungeon boss with 10 copies, and stayed about 2.5% on Tria with 20 other players; the patch removes the
 managed miss calls (about 200 a frame on Tria, from nodes without `_Notification`). What is left are calls the classes
