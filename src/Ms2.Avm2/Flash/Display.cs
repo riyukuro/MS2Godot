@@ -535,12 +535,15 @@ public class AsSprite : AsContainer
     [As] public void stopTouchDrag(int id) { }
     protected override bool DefaultTabEnabled => buttonMode;
     protected override RectD OwnGraphicsBounds() => graphicsObj?.Bounds ?? RectD.None;
+    /// <summary>The script drawing by its filled paths, as Sprite::PointTestLocal tests it with HitTest_TestShape
+    /// (DrawingContext::DefPointTestLocal @0x1425ff270): the mouse walk, script masks, hit areas and
+    /// getObjectsUnderPoint (sfr_as3_18.cpp:1261) all test the shape, so a transparent corner of a drawn shape is not hit.</summary>
     public override bool HitsContent(double gx, double gy)
     {
-        if (graphicsObj != null && !graphicsObj.Bounds.IsEmpty)
+        if (graphicsObj is { HasDrawing: true })
         {
             var (lx, ly) = GlobalToLocal(gx, gy);
-            if (graphicsObj.Bounds.Contains(lx, ly)) return true;
+            if (graphicsObj.Drawing.PointTest(lx, ly, true)) return true;
         }
         return false;
     }
@@ -889,10 +892,14 @@ public class AsShape : AsDisplayObject
     /// view may keep the shape's nodes for that showing.</summary>
     public AsMovieClip SpareOf { get; internal set; }
     public override RectD LocalBounds() => base.LocalBounds().Union(graphicsObj?.Bounds ?? RectD.None);
+    /// <summary>ShapeObject::PointTestLocal (@0x14251cac0, sfr_as3_18.cpp:3442): the script drawing by its filled paths
+    /// first, then the definition (by its bounds here; a definition with fill outlines is tested by
+    /// Player.ContentHit).</summary>
     public override bool HitsContent(double gx, double gy)
     {
         var (lx, ly) = GlobalToLocal(gx, gy);
-        return LocalBounds().Contains(lx, ly);
+        if (graphicsObj is { HasDrawing: true } && graphicsObj.Drawing.PointTest(lx, ly, true)) return true;
+        return base.LocalBounds().Contains(lx, ly);
     }
 }
 

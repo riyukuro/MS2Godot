@@ -175,4 +175,61 @@ public class GraphicsPathTests
         Assert.That(p.HitTestShapes(50, 50), Is.False);
         Assert.That(g.Bounds, Is.EqualTo(RectD.None));
     }
+
+    static void Triangle(AsGraphics g)
+    {
+        g.beginFill(0x00ff00);
+        g.moveTo(0, 0); g.lineTo(100, 0); g.lineTo(0, 100); g.endFill();
+    }
+
+    /// <summary>The mouse walk (TopMost, MouseTarget) tests a script drawing by its fills, as Sprite::PointTestLocal
+    /// with HitTest_TestShape does: a click inside the drawn triangle's rectangle but outside the triangle goes to the
+    /// sprite below.</summary>
+    [Test]
+    public void AClickOnADrawnTrianglesCornerGoesBelow()
+    {
+        var (rt, p) = Empty();
+        var below = OnStage(rt, p);
+        below.graphics.beginFill(0x0000ff); below.graphics.drawRect(0, 0, 400, 400); below.graphics.endFill();
+        var tri = OnStage(rt, p, 100, 100);
+        Triangle(tri.graphics);
+        Assert.That(p.MouseTarget(120, 120), Is.SameAs(tri), "inside the triangle");
+        Assert.That(p.MouseTarget(190, 190), Is.SameAs(below), "in the triangle's rectangle, outside the triangle");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>A script Shape's drawing (ShapeObject::PointTestLocal, the drawing first): its transparent corner gives
+    /// no hit to its sprite, and getObjectsUnderPoint (sfr_as3_18.cpp:1261, the shape tested) leaves it out there.</summary>
+    [Test]
+    public void AScriptShapesTriangleHitsByItsFill()
+    {
+        var (rt, p) = Empty();
+        var below = OnStage(rt, p);
+        below.graphics.beginFill(0x0000ff); below.graphics.drawRect(0, 0, 400, 400); below.graphics.endFill();
+        var holder = OnStage(rt, p, 100, 100);
+        var sh = (AsShape)rt.GetClass("flash.display.Shape").Construct();
+        holder.addChild(sh);
+        Triangle(sh.graphics);
+        Assert.That(p.MouseTarget(120, 120), Is.SameAs(holder), "inside the triangle");
+        Assert.That(p.MouseTarget(190, 190), Is.SameAs(below), "outside the triangle");
+        Assert.That(p.ObjectsUnder(holder, 120, 120), Does.Contain(sh));
+        Assert.That(p.ObjectsUnder(holder, 190, 190), Does.Not.Contain(sh));
+    }
+
+    /// <summary>A script mask drawn as a triangle clips the hit by its shape (sfr_gfx_06d.cpp:318, PointTestLocal with
+    /// HitTest_TestShape), not by its rectangle.</summary>
+    [Test]
+    public void ATriangleMaskClipsTheHitByItsShape()
+    {
+        var (rt, p) = Empty();
+        var masked = OnStage(rt, p, 100, 100);
+        masked.graphics.beginFill(0xff0000); masked.graphics.drawRect(0, 0, 100, 100); masked.graphics.endFill();
+        // the mask off the display list, so only the masked sprite can take the hit
+        var m = (AsSprite)rt.GetClass("flash.display.Sprite").Construct();
+        m.x = 100; m.y = 100;
+        Triangle(m.graphics);
+        masked.mask = m;
+        Assert.That(p.MouseTarget(120, 120), Is.SameAs(masked), "inside the mask's triangle");
+        Assert.That(p.MouseTarget(190, 190), Is.Not.SameAs(masked), "in the mask's rectangle, outside its triangle");
+    }
 }
