@@ -33,14 +33,24 @@ public class TimeLimitEffectTests
 
     /// <summary>The two scene files hand the effect to the field's effect layer, no actor, and stop it by the handle; the old
     /// stand-in that only logged the name is gone.</summary>
-    [TestCase("ui/HudScene.RoomTimer.cs", "StopEffectOf = id =>")]
-    [TestCase("ui/HudScene.TriggerTimer.cs", "StopEffect = id =>")]
-    public void TheTimerDialogsPlayAndStopTheEffectInTheField(string file, string stopHook)
+    [TestCase("ui/HudScene.RoomTimer.cs", "PlayEffect = roomTimerEffect.Play", "StopEffectOf = roomTimerEffect.Stop")]
+    [TestCase("ui/HudScene.TriggerTimer.cs", "PlayEffect = triggerTimerEffect.Play", "StopEffect = triggerTimerEffect.Stop")]
+    public void TheTimerDialogsPlayAndStopTheEffectInTheField(string file, string playHook, string stopHook)
     {
         var text = File.ReadAllText(Path.Combine(GameDir(), file)).Replace("\r\n", "\n");
         Assert.That(text, Does.Not.Contain("no screen effect path"));
-        Assert.That(text, Does.Contain("PlayEffect = name => Net.LiveSession.Instance?.SpawnKeptEffectAt(name, System.Numerics.Vector3.Zero)"));
-        Assert.That(text, Does.Contain(stopHook + " Net.LiveSession.Instance?.StopKeptEffect(id)"));
+        Assert.That(text, Does.Contain(playHook));
+        Assert.That(text, Does.Contain(stopHook));
+    }
+
+    /// <summary>The stop reaches the field the effect was kept in only: each field's effect layer numbers its kept effects
+    /// from 1, so a handle of a field already left must not stop an effect of the new one.</summary>
+    [Test]
+    public void TheEffectStopsOnlyInTheFieldItWasKeptIn()
+    {
+        var text = File.ReadAllText(Path.Combine(GameDir(), "ui/HudScene.RoomTimer.cs")).Replace("\r\n", "\n");
+        Assert.That(text, Does.Contain("scope = live?.KeptEffectScope;\n            return live?.SpawnKeptEffectAt(name, System.Numerics.Vector3.Zero) ?? 0;"));
+        Assert.That(text, Does.Contain("if (live != null && ReferenceEquals(scope, live.KeptEffectScope)) live.StopKeptEffect(id);"));
     }
 
     static string GameDir()

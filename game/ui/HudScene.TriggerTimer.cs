@@ -16,6 +16,7 @@ public partial class HudScene
     TriggerTimerDialogController triggerTimer;     // its C++ side, kept between opens as the client's dialog object
     MovieDialog triggerTimerMovie;                 // the movie, from open until OnEndClose
     Action unwatchTriggerTimer;
+    readonly TimeLimitEffect triggerTimerEffect = new();
 
     void WatchTriggerTimer()
     {
@@ -38,8 +39,8 @@ public partial class HudScene
                 {
                     Timer = live.FieldTimer,
                     ServerTick = () => Net.LiveSession.Instance?.ServerTick ?? 0,
-                    PlayEffect = name => Net.LiveSession.Instance?.SpawnKeptEffectAt(name, System.Numerics.Vector3.Zero) ?? 0,
-                    StopEffect = id => Net.LiveSession.Instance?.StopKeptEffect(id),
+                    PlayEffect = triggerTimerEffect.Play,
+                    StopEffect = triggerTimerEffect.Stop,
                 };
             triggerTimer.Timer = live.FieldTimer;
             if (triggerTimerMovie == null)

@@ -20,6 +20,28 @@ public partial class HudScene
     TimerGaugeDialogController timerGauge; // its type 2 window, kept between opens
     MovieDialog timerGaugeMovie;
     Action unwatchRoomTimer;
+    readonly TimeLimitEffect roomTimerEffect = new();
+
+    /// <summary>A timer dialog's low-time effect: FUN_1411a49c0 with no owner, kind 0, kept as a field effect with no actor, and
+    /// FUN_1411a6060 of it only in the field it was kept in. Each field's effect layer numbers its kept effects from 1, so a
+    /// handle of a field already left would stop another effect of the new field (the glide and swim dash effects' rule).</summary>
+    sealed class TimeLimitEffect
+    {
+        object scope;
+
+        public int Play(string name)
+        {
+            var live = Net.LiveSession.Instance;
+            scope = live?.KeptEffectScope;
+            return live?.SpawnKeptEffectAt(name, System.Numerics.Vector3.Zero) ?? 0;
+        }
+
+        public void Stop(int id)
+        {
+            var live = Net.LiveSession.Instance;
+            if (live != null && ReferenceEquals(scope, live.KeptEffectScope)) live.StopKeptEffect(id);
+        }
+    }
 
     void RoomTimerPane()
     {
@@ -29,8 +51,8 @@ public partial class HudScene
             {
                 ServerTick = () => Net.LiveSession.Instance?.ServerTick ?? 0,
                 NowMs = () => (uint)Time.GetTicksMsec(),
-                PlayEffect = name => Net.LiveSession.Instance?.SpawnKeptEffectAt(name, System.Numerics.Vector3.Zero) ?? 0,
-                StopEffectOf = id => Net.LiveSession.Instance?.StopKeptEffect(id),
+                PlayEffect = roomTimerEffect.Play,
+                StopEffectOf = roomTimerEffect.Stop,
                 OpenRequested = OpenTimerDialog,
             };
             timerDialog.Unloaded += TimerDialogUnloaded;
