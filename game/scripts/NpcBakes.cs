@@ -240,19 +240,7 @@ public sealed class NpcBakes
         if (string.IsNullOrEmpty(kfmEntry) || md == null || kfm == null || mb == null) return null;
         if (owner != mb) { Drop(owner); owner = mb; }
         if (ready.TryGetValue(kfmEntry, out var done)) return done;
-        if (!work.TryGetValue(kfmEntry, out var t))
-        {
-            var seqs = kfm.Sequences.ToArray();
-            int idle = kfm.ByName("Idle_A")?.Id ?? -1;
-            work[kfmEntry] = t = Task.Run(async () =>
-            {
-                var r = Cached(kfmEntry, md) ?? await Bake(kfmEntry, md, seqs, idle, folder);
-                // the texture's image and the meshes' arrays (engine objects), here rather than on the main thread, while the
-                // engine is up: a read finishing after the quit leaves them to Finish
-                lock (EngineCalls.Gate) if (!EngineCalls.Closed) r?.Prepare();
-                return r;
-            });
-        }
+        if (!work.TryGetValue(kfmEntry, out var t)) work[kfmEntry] = t = Start(kfmEntry, md, kfm, folder);
         if (!t.IsCompleted && Blocking) t.Wait();
         if (!t.IsCompleted) return null;
         var b = t.IsCompletedSuccessfully ? t.Result : null;
@@ -278,6 +266,22 @@ public sealed class NpcBakes
         if (b != null && b.Refused != null) b = null;
         GD.Print($"npc bake: {kfmEntry}: {(b != null ? $"baked route, {b.TexWidth}x{b.TexHeight}" : "skeleton route, " + why)}");
         return ready[kfmEntry] = b;
+    }
+
+    /// <summary>Starts the model's read or bake on a worker thread. Its own method: a lambda's captures are made at the start
+    /// of the method that holds it, so inside <see cref="Get"/> every call (one a frame for each body waiting) allocated them.</summary>
+    Task<AnimBake> Start(string kfmEntry, ModelData md, KfmFile kfm, string folder)
+    {
+        var seqs = kfm.Sequences.ToArray();
+        int idle = kfm.ByName("Idle_A")?.Id ?? -1;
+        return Task.Run(async () =>
+        {
+            var r = Cached(kfmEntry, md) ?? await Bake(kfmEntry, md, seqs, idle, folder);
+            // the texture's image and the meshes' arrays (engine objects), here rather than on the main thread, while the
+            // engine is up: a read finishing after the quit leaves them to Finish
+            lock (EngineCalls.Gate) if (!EngineCalls.Closed) r?.Prepare();
+            return r;
+        });
     }
 
     ulong finishedAt = ulong.MaxValue;
