@@ -573,13 +573,55 @@ public sealed class AdditionalTable
     /// The GMS2 server names type 56 ReduceSpiritCost and charges max(0, (1 - rate) * sp - value) at the cast, the same sum of the
     /// option's value and rate that the client reads for 1003. In the data, every effect level with an &lt;InvokeEffect types="1003"&gt;
     /// in the KMS data is type 56 in its GMS2 file (25 of 25 pairs, the same skill ids, values and rates) and no other KMS type is
-    /// 56 there, so FromGms2 writes 56 as 1003. The other GMS2 types are kept: 1 holds both 1001 (rate rows) and 1002 (value rows)
-    /// in the pairing and 3 is an effect option (KMS 3 and 4), so they have no single KMS type.
-    /// STILL-OPEN (decided to leave): the GMS2 cooldown options (KMS 1001/1002, GMS2 1) are not read on the GMS2 data. One GMS2 type
-    /// holds both KMS types, the GMS2 exe that reads them is not decompiled, and the GMS2 server does not apply type 1: a client
-    /// cooldown cut would let a cast out before the server's own cooldown, which that server would refuse.
+    /// 56 there, so FromGms2 writes 56 as 1003. Type 3 is an effect option (KMS 3 and 4) and is kept.
     /// </summary>
     internal const string Gms2SpCostOptionType = "56";
+
+    /// <summary>
+    /// The GMS2 InvokeEffectProperty type of the KMS cooldown options 1001 (the rate, PC::FUN_1416628b0(0x3e9), pc.cpp:2173) and
+    /// 1002 (the flat cut, PC::FUN_1416628f0(0x3ea), :2176). The GMS2 server names type 1 ReduceCooldown. One GMS2 type holds both:
+    /// every KMS effect level with a 1002 option that has a GMS2 file holds type 1 there with the same value, rate and skill id, and
+    /// each GMS2 type 1 entry has either a rate or a value, never both. So <see cref="Gms2InvokeTypes"/> writes an entry with a rate
+    /// as 1001 and one with a value as 1002, each with only the part that type's reader takes. The GMS2 server neither applies
+    /// type 1 nor checks a cast against a cooldown, so the client's cut is the one the player sees.
+    /// </summary>
+    internal const string Gms2CooldownOptionType = "1";
+
+    /// <summary>
+    /// FromGms2's &lt;InvokeEffect&gt; types: <see cref="Gms2SpCostOptionType"/> as 1003, <see cref="Gms2CooldownOptionType"/> as
+    /// 1001 with its rate and 1002 with its value (both when the entry has both, 1002 with zeros when it has neither); the other
+    /// types are kept. The values and rates are rewritten in step with the types.
+    /// </summary>
+    internal static void Gms2InvokeTypes(XElement e)
+    {
+        string[] types = ((string)e.Attribute("types")).Split(',');
+        string[] values = ((string)e.Attribute("values") ?? "").Split(',');
+        string[] rates = ((string)e.Attribute("rates") ?? "").Split(',');
+        if (!types.Any(t => t.Trim() == Gms2CooldownOptionType))
+        {
+            e.SetAttributeValue("types", string.Join(",", types.Select(t => t.Trim() == Gms2SpCostOptionType ? "1003" : t.Trim())));
+            return;
+        }
+        var nt = new List<string>(); var nv = new List<string>(); var nr = new List<string>();
+        for (int i = 0; i < types.Length; i++)
+        {
+            string t = types[i].Trim();
+            string v = i < values.Length && values[i].Trim().Length > 0 ? values[i].Trim() : "0";
+            string r = i < rates.Length && rates[i].Trim().Length > 0 ? rates[i].Trim() : "0";
+            if (t != Gms2CooldownOptionType)
+            {
+                nt.Add(t == Gms2SpCostOptionType ? "1003" : t); nv.Add(v); nr.Add(r);
+                continue;
+            }
+            bool hasRate = double.TryParse(r, NumberStyles.Float, CultureInfo.InvariantCulture, out double rf) && rf != 0;
+            bool hasValue = double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out double vf) && vf != 0;
+            if (hasRate) { nt.Add("1001"); nv.Add("0"); nr.Add(r); }
+            if (hasValue || !hasRate) { nt.Add("1002"); nv.Add(v); nr.Add("0"); }
+        }
+        e.SetAttributeValue("types", string.Join(",", nt));
+        e.SetAttributeValue("values", string.Join(",", nv));
+        e.SetAttributeValue("rates", string.Join(",", nr));
+    }
 
     /// <summary>
     /// A GMS2 additionaleffect/&lt;id&gt;.xml root as the KMS &lt;additional&gt; row that <see cref="AdditionalData.Load"/> reads. The file
@@ -611,8 +653,7 @@ public sealed class AdditionalTable
                     e.SetAttributeValue("values", string.Join(",", values.Split(',').Select(v =>
                         double.TryParse(v.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double f) && f == Math.Floor(f)
                             ? ((long)f).ToString(CultureInfo.InvariantCulture) : v.Trim())));
-                if (n == "InvokeEffect" && (string)e.Attribute("types") is { Length: > 0 } types)
-                    e.SetAttributeValue("types", string.Join(",", types.Split(',').Select(t => t.Trim() == Gms2SpCostOptionType ? "1003" : t.Trim())));
+                if (n == "InvokeEffect" && (string)e.Attribute("types") is { Length: > 0 }) Gms2InvokeTypes(e);
                 lv.Add(e);
             }
             if (Gms2SpecialAbilities.FromLevel(l) is { } sa) lv.Add(sa);

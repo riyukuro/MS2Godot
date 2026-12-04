@@ -1,0 +1,74 @@
+using System.Xml.Linq;
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using Ms2.Ui.Skills;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// The skill cooldown options of the own buffs (&lt;InvokeEffect&gt; 1001, the rate PC::FUN_1416628b0(0x3e9) reads, and 1002, the
+/// flat cut PC::FUN_1416628f0(0x3ea) reads, pc.cpp:2173-2176) on both data sets: the GMS2 files hold both as type 1, which
+/// <see cref="AdditionalTable.FromGms2"/> writes as 1001 for a rate and 1002 for a value.
+/// </summary>
+[DataFixture]
+public class AdditionalCooldownOptionTests
+{
+    static AdditionalLevelData Gms2Level(string invoke) =>
+        AdditionalData.Load(AdditionalTable.FromGms2(8, XElement.Parse(
+            $"<ms2><level><BasicProperty level=\"1\"/><InvokeEffectProperty skillID=\"100\" {invoke}/></level></ms2>")), _ => true).GetLevel(1);
+
+    [Test]
+    public void TheGms2CooldownTypeIsTheRateOptionWithARateAndTheFlatOptionWithAValue()
+    {
+        var lv = Gms2Level("types=\"1,1,56,3\" values=\"4,0,10,2\" rates=\"0,0.5,0.1,0.2\"");
+        Assert.That((lv.InvokeTypes, lv.InvokeValues, lv.InvokeRates),
+            Is.EqualTo((new[] { 1002, 1001, 1003, 3 }, new[] { 4, 0, 10, 2 }, new[] { 0f, 0.5f, 0.1f, 0.2f })), "56 stays the sp cost");
+        var both = Gms2Level("types=\"1\" values=\"3\" rates=\"0.25\"");
+        Assert.That((both.InvokeTypes, both.InvokeValues, both.InvokeRates),
+            Is.EqualTo((new[] { 1001, 1002 }, new[] { 0, 3 }, new[] { 0.25f, 0f })), "each reader gets only its part");
+        var none = Gms2Level("types=\"1,5\" values=\"0\"");
+        Assert.That((none.InvokeTypes, none.InvokeValues, none.InvokeRates),
+            Is.EqualTo((new[] { 1002, 5 }, new[] { 0, 0 }, new[] { 0f, 0f })), "short lists read as zeros");
+
+        // the own buff list reads the mapped entries as the KMS options
+        var list = new AdditionalBuffList((id, _) => id == 7 ? lv : null);
+        list.Apply(new BuffPacket(BuffPacket.Add, 5, 11, 5, 0, new BuffState(0, 1000, 7, 1, 1, 1), 0));
+        Assert.That(list.SkillInvokeOption(0x3ea, 100, 0, out _), Is.EqualTo(4));
+        list.SkillInvokeOption(0x3e9, 100, 0, out float rate);
+        Assert.That(rate, Is.EqualTo(0.5f).Within(1e-6f));
+    }
+
+    /// <summary>
+    /// Every cooldown option of the data set is a rate (1001, no value) or a flat cut (1002, no rate), and no GMS2 type 1 is
+    /// left; effect 11100301 (both data sets) cuts skill 11100062 by 4 at every level.
+    /// </summary>
+    [Test, GameData]
+    public void EveryCooldownOptionIsARateOrAFlatCut()
+    {
+        var table = new GameTables(TestData.Packs(DataSets.Dir()), "en").Additional;
+        int rates = 0, flats = 0, levels = 0;
+        foreach (var a in table.LoadAll())
+            foreach (var lv in a.Levels)
+            {
+                if (lv.InvokeTypes == null) continue;
+                bool any = false;
+                for (int i = 0; i < lv.InvokeTypes.Length; i++)
+                {
+                    int t = lv.InvokeTypes[i];
+                    int v = lv.InvokeValues != null && i < lv.InvokeValues.Length ? lv.InvokeValues[i] : 0;
+                    float r = lv.InvokeRates != null && i < lv.InvokeRates.Length ? lv.InvokeRates[i] : 0f;
+                    if (DataSets.Name == "gms2") Assert.That(t, Is.Not.EqualTo(1), $"effect {a.Id} level {lv.Level}: a GMS2 type 1 is left");
+                    if (t == 1001) { rates++; any = true; Assert.That((v, r > 0f), Is.EqualTo((0, true)), $"effect {a.Id} level {lv.Level} rate"); }
+                    if (t == 1002) { flats++; any = true; Assert.That((v > 0, r), Is.EqualTo((true, 0f)), $"effect {a.Id} level {lv.Level} flat cut"); }
+                }
+                if (any) levels++;
+            }
+        TestContext.Progress.WriteLine($"cooldown options ({DataSets.Name}): {levels} levels, {rates} rates, {flats} flat cuts");
+        Assert.That(flats, Is.GreaterThan(0));
+        Assert.That(rates, Is.GreaterThan(0));
+        var row = table.GetLevel(11100301, 1);
+        Assert.That(row, Is.Not.Null);
+        Assert.That((row.InvokeSkillId, row.InvokeTypes, row.InvokeValues), Is.EqualTo((11100062u, new[] { 1002 }, new[] { 4 })));
+    }
+}
