@@ -3812,12 +3812,11 @@ public partial class LiveSession
                 if (charge)
                 {
                     int hold = int.Parse(c[1]), sent0 = live.CastsSent;
-                    // the slot refresh events of the cooldown table (an event the table may not have), counted through reflection
+                    // the slot refresh events of the cooldown table (SkillCooltimes.SlotRefresh), counted while the step runs
                     int refreshes = 0;
-                    var refreshEvent = typeof(Ms2.Ui.Skills.SkillCooltimes).GetEvent("SlotRefresh");
                     Action<int> onRefresh = _ => refreshes++;
-                    refreshEvent?.AddEventHandler(live.Cooltimes, onRefresh);
-                    GD.Print($"live: combat chargekey: slot refresh event {(refreshEvent != null ? "present" : "absent")}; before the press: {hud.CooldownScripted(sid)}");
+                    live.Cooltimes.SlotRefresh += onRefresh;
+                    GD.Print($"live: combat chargekey: before the press: {hud.CooldownScripted(sid)}");
                     Shot($"chargekey_{sid}_before.png");
                     Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = true });
                     for (int f = 0; f < hold; f++)
@@ -3835,7 +3834,7 @@ public partial class LiveSession
                         await frames(1);
                     }
                     GD.Print($"live: combat chargekey: casts sent {live.CastsSent - sent0}, slot refreshes {refreshes}, cooldown {hud.CooldownScripted(sid)}");
-                    refreshEvent?.RemoveEventHandler(live.Cooltimes, onRefresh);
+                    live.Cooltimes.SlotRefresh -= onRefresh;
                     Shot($"chargekey_{sid}_after.png");
                     await until(() => !hud.OwnSkillStateRunsScripted, 60 * 5); await frames(30);
                     continue;
