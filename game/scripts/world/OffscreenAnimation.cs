@@ -154,7 +154,11 @@ public sealed partial class OffscreenAnimation : Node
             var type = anim.TrackGetType(i);
             if (type is Godot.Animation.TrackType.Position3D or Godot.Animation.TrackType.Rotation3D
                 or Godot.Animation.TrackType.Scale3D or Godot.Animation.TrackType.BlendShape) continue;
-            if (type == Godot.Animation.TrackType.Value && anim.TrackGetPath(i).GetConcatenatedSubNames() == ModelBuilder.SeqAlphaProperty) continue;
+            if (type == Godot.Animation.TrackType.Value)
+            {
+                using var path = anim.TrackGetPath(i);      // a new tracked NodePath each call: let go here, not by the finalizer
+                if (path.GetConcatenatedSubNames() == ModelBuilder.SeqAlphaProperty) continue;
+            }
             return false;
         }
         return true;

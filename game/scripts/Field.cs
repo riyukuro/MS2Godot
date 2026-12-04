@@ -21,7 +21,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     public const string StartField = "02000001_tw_tria";
 
     /// <summary>The scene-tree group every field joins, so the HUD finds it without walking the tree.</summary>
-    public const string Group = "field";
+    public static readonly StringName Group = "field";   // one interned name: a string here made a new tracked StringName at each lookup
     public Field() { AddToGroup(Group); }
     public override void _EnterTree()
     {

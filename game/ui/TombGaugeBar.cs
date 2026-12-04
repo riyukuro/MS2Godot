@@ -59,7 +59,7 @@ public sealed partial class TombGaugeBar : CanvasLayer, IMovieLayer
     public TombGaugeBar() { }
 
     /// <summary>The bars, woken by a tomb's build (<see cref="TombBuilt"/>).</summary>
-    public const string Group = "tomb_gauge_bars";
+    public static readonly StringName Group = "tomb_gauge_bars";   // one interned name: a string here made a new tracked StringName at each lookup
 
     public override void _EnterTree() { AddToGroup(IMovieLayer.Group); AddToGroup(Group); }
 

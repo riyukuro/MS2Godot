@@ -10,7 +10,7 @@ namespace Ms2Godot.Ui;
 public interface IMovieLayer
 {
     /// <summary>The group the layers join while in the tree.</summary>
-    public const string Group = "ms2_movie_layers";
+    public static readonly StringName Group = "ms2_movie_layers";   // one interned name: a string here made a new tracked StringName at each lookup
 
     /// <summary>The window was resized: the new viewport scale (UiScale.For), for the built clips and the ones to come.</summary>
     void Resize(Vector2 window);

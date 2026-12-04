@@ -14,7 +14,7 @@ namespace Ms2Godot;
 public partial class Player : CharacterBody3D
 {
     /// <summary>The scene-tree group every player joins, so the HUD finds one without walking the tree.</summary>
-    public const string Group = "player";
+    public static readonly StringName Group = "player";   // one interned name: a string here made a new tracked StringName at each lookup
     public Player() { AddToGroup(Group); }
 
     public enum MoveState { Idle, Walk, Jump, Fall, Land, Swim, Ladder, Rope, Climb, Dash, Dead, Revival, Hit, Hold, FallDamage, TriggerEmotion, Emotion, EmotionIdle, CoupleEmotion, TriggerFollowNpc, SwimDash, Grab }

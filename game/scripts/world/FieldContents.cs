@@ -100,7 +100,7 @@ public partial class FieldContents : Node3D
     public FieldContents() { }      // Godot needs a parameterless constructor for the type
 
     /// <summary>The scene-tree group every field's contents node joins, so the HUD finds it without walking the tree.</summary>
-    public const string Group = "field_contents";
+    public static readonly StringName Group = "field_contents";   // one interned name: a string here made a new tracked StringName at each lookup
 
     /// <summary>The xblock to load: the pending sandbox move's target, or null.</summary>
     public static string PendingXBlock => Travel.Pending?.XBlock;

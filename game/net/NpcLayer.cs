@@ -963,7 +963,7 @@ public sealed partial class NpcLayer
     void PoseFreeAhead(Inst i)
     {
         if (i.PoseFreeAt > i.ChangedAt) return;   // all copied, and no clip has been added since
-        var lib = i.Player.GetAnimationLibrary("");
+        var lib = i.Player.GetAnimationLibrary(DefaultLibrary);
         foreach (var name in lib.GetAnimationList())
         {
             string n = name;
@@ -1063,7 +1063,7 @@ public sealed partial class NpcLayer
             i.FaceTex?.Release();
             i.Baked = bake.Apply(i.Visual);
             i.Baked.Bind(i.Skel);
-            var lib = p.GetAnimationLibrary("");
+            var lib = p.GetAnimationLibrary(DefaultLibrary);
             foreach (var name in lib.GetAnimationList())
             {
                 string n = name;
@@ -1079,12 +1079,45 @@ public sealed partial class NpcLayer
         }
     }
 
+    /// <summary>The players' one animation library, and each sequence's animation name on it ("s" and the sequence id) as text
+    /// and as its StringName, made once: a play hands the player the kept name rather than a new StringName a call (each new
+    /// one is a tracked object the finalizer frees after it outlived a collection).</summary>
+    static readonly StringName DefaultLibrary = "";
+    static readonly Dictionary<int, (string Text, StringName Key)> seqNames = new();
+    static readonly Dictionary<StringName, int> seqOfKey = new();
+
+    static (string Text, StringName Key) SeqName(int seqId)
+    {
+        if (!seqNames.TryGetValue(seqId, out var n))
+        {
+            string text = $"s{seqId}";
+            seqNames[seqId] = n = (text, new StringName(text));
+            seqOfKey[n.Key] = seqId;
+        }
+        return n;
+    }
+
+    /// <summary>The sequence id of an animation name on a player; a name made elsewhere is read from its text.</summary>
+    static bool SeqOf(StringName key, out int seq)
+    {
+        if (seqOfKey.TryGetValue(key, out seq)) return true;
+        string cur = key;
+        return !string.IsNullOrEmpty(cur) && cur[0] == 's' && int.TryParse(cur.AsSpan(1), out seq);
+    }
+
+    /// <summary>The player is on <paramref name="key"/>; the name it hands out is freed here rather than by the finalizer.</summary>
+    static bool OnAnimation(AnimationPlayer p, StringName key)
+    {
+        using var cur = p.CurrentAnimation;
+        return cur == key;
+    }
+
     static bool Mirror(Inst i, float fade, double now, bool hold)
     {
         var p = i.Player;
         if (i.Baked == null || p == null || !GodotObject.IsInstanceValid(p)) return false;
-        string cur = p.AssignedAnimation;
-        if (string.IsNullOrEmpty(cur) || cur[0] != 's' || !int.TryParse(cur.AsSpan(1), out int seq)) return false;
+        using var cur = p.AssignedAnimation;
+        if (!SeqOf(cur, out int seq)) return false;
         var anim = p.GetAnimation(cur);
         int loop = anim == null ? AnimBake.LoopHold : anim.LoopMode switch
         {
@@ -1147,16 +1180,16 @@ public sealed partial class NpcLayer
     {
         var a = Anim(i.Model, seqId, i.Baked != null);
         if (a == null) { SequencesMissing++; return; }
-        string name = $"s{seqId}";
+        var (name, key) = SeqName(seqId);
         if (force || i.Playing != name)
             i.SeqEnd = i.Model.Ends.TryGetValue(seqId, out var end)
                 ? Ms2.Net.Replay.SequenceEndClock.Start(Now, end.EndKey, end.Duration, end.Loops, Math.Max(speed, 0.01f))
                 : Ms2.Net.Replay.SequenceEndClock.None;
         Wake(i);
-        var lib = i.Player.GetAnimationLibrary("");
-        if (!lib.HasAnimation(name)) lib.AddAnimation(name, Clip(i, seqId, a));
-        bool again = force && i.Player.CurrentAnimation == name;
-        i.Player.Play(name, 0.12);
+        var lib = i.Player.GetAnimationLibrary(DefaultLibrary);
+        if (!lib.HasAnimation(key)) lib.AddAnimation(key, Clip(i, seqId, a));
+        bool again = force && OnAnimation(i.Player, key);
+        i.Player.Play(key, 0.12);
         if (again) i.Player.Seek(0, true);
         i.Player.SpeedScale = speed;
         SyncBaked(i, 0.12f);
@@ -1175,9 +1208,9 @@ public sealed partial class NpcLayer
                 var ia = Anim(i.Model, idle.Id, i.Baked != null);
                 if (ia != null)
                 {
-                    string iname = $"s{idle.Id}";
-                    if (!lib.HasAnimation(iname)) lib.AddAnimation(iname, Clip(i, idle.Id, ia));
-                    i.Player.Queue(iname);
+                    var ikey = SeqName(idle.Id).Key;
+                    if (!lib.HasAnimation(ikey)) lib.AddAnimation(ikey, Clip(i, idle.Id, ia));
+                    i.Player.Queue(ikey);
                     Widen(i, idle.Id, ia);   // the queued idle plays with no Play call of its own
                 }
             }
@@ -1901,12 +1934,12 @@ public sealed partial class NpcLayer
         var a = seq == null ? null : Anim(i.Model, seq.Id, i.Baked != null);
         if (a == null) { NoDeathSequence++; return; }
         Movement.ActionAnims.SetLoopMode(a, Godot.Animation.LoopModeEnum.None);   // the clip is shared: a same-value write clears every player's caches
-        string name = $"s{seq.Id}";
+        var (name, key) = SeqName(seq.Id);
         Wake(i);
-        var lib = i.Player.GetAnimationLibrary("");
+        var lib = i.Player.GetAnimationLibrary(DefaultLibrary);
         var clip = Clip(i, seq.Id, a);
-        if (!lib.HasAnimation(name)) lib.AddAnimation(name, clip);
-        i.Player.Play(name, 0.1);
+        if (!lib.HasAnimation(key)) lib.AddAnimation(key, clip);
+        i.Player.Play(key, 0.1);
         i.Player.SpeedScale = 1f;      // StateDeadNPC::vfunc_4 plays it at 1.0 (statedead.cpp:250), whatever the last block's speed
         SyncBaked(i, 0.1f);
         i.Playing = name; i.Sequence = seq.Id;
@@ -2461,7 +2494,8 @@ public sealed partial class NpcLayer
         float speed = i.CastLoop.Speed;   // m_fSpeed
         i.CastSpeed = speed;
         Wake(i);
-        if (i.Player.CurrentAnimation != i.Playing) i.Player.Play(i.Playing, 0);
+        var key = SeqName(i.Sequence).Key;
+        if (!OnAnimation(i.Player, key)) i.Player.Play(key, 0);
         i.Player.Seek(to, true);
         i.Player.SpeedScale = speed;
         SyncBaked(i, 0f);

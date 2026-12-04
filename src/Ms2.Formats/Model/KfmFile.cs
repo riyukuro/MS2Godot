@@ -28,8 +28,17 @@ public sealed class KfmFile
     /// <summary>NiKFMTool::GetTransition(src, dest): the row's own transition, or the default it names.</summary>
     public Transition GetTransition(int src, int dest) => transitions.TryGetValue((src, dest), out var t) ? t : DefaultNonSync;
 
-    public Sequence ById(int id) => Sequences.FirstOrDefault(s => s.Id == id);
-    public Sequence ByName(string name) => Sequences.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
+    public Sequence ById(int id)
+    {
+        foreach (var s in Sequences) if (s.Id == id) return s;
+        return null;
+    }
+    public Sequence ByName(string name)
+    {
+        foreach (var s in Sequences)        // a loop, not FirstOrDefault: a cast's play asks each time, and the lambda caught name
+            if (string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)) return s;
+        return null;
+    }
 
     public static KfmFile Load(byte[] d)
     {
