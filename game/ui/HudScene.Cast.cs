@@ -62,8 +62,9 @@ public partial class HudScene
     /// The key is read through Unk_PCMove::WasKeyPressed (@0x1416830b0, from MyPC::FUN_141526730), which gives nothing while
     /// Unk_PCMove::FUN_141683ef0 (@0x141683ef0) says no: it asks CInputKeyHandler::FUN_14116d7a0(0xf), so a focused text field
     /// of a movie (CUIService::IsTextFieldFocused) or the loading screen keeps the casts off (<see cref="Ms2.Ui.InputBlock"/>).
-    /// STILL-OPEN: the held item key (0x493e2) has no held item here; the skill expansion keys are not read; the item's own
-    /// request fields (the item uid on the skill request) are not carried.
+    /// The held item key (0x493e2) gives the held item's skill while m_n1050 is set (<see cref="CastHeldItemSkill"/>).
+    /// STILL-OPEN: the skill expansion keys are not read; the item's own request fields (the item uid on the skill request)
+    /// are not carried.
     /// </summary>
     bool CastKeys(InputEvent e)
     {
