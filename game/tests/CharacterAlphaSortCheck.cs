@@ -24,8 +24,10 @@ public partial class CharacterAlphaSortCheck : Node3D
     public override async void _Ready()
     {
         var fails = new List<string>();
+        if (Drawn) RenderingServer.FramePreDraw += CountPreDraw;
         try { await Run(fails); }
         catch (Exception e) { fails.Add(e.ToString()); }
+        if (Drawn) RenderingServer.FramePreDraw -= CountPreDraw;
         GD.Print($"char alpha sort: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails.Take(40)))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
@@ -111,14 +113,25 @@ public partial class CharacterAlphaSortCheck : Node3D
     /// nothing and the check calls it in its place.</summary>
     static readonly bool Drawn = DisplayServer.GetName() != "headless";
 
+    int preDraws;
+    void CountPreDraw() => preDraws++;
+
     /// <summary>Runs <paramref name="count"/> frames, each with exactly one <see cref="CharacterAlphaSort.Update"/>: on a display
-    /// the frame's own (FramePreDraw), waited for by the draw's end (FramePostDraw); headless, one call after the frame's
-    /// process. Calling it on a display as well made two updates a frame, and every read counted twice.</summary>
+    /// the frame's own (FramePreDraw), counted on the main thread and waited for by the next frame's process, which comes before
+    /// that frame's draw and before the animations advance; headless, one call after the frame's process. Calling it on a
+    /// display as well made two updates a frame, and every read counted twice. FramePostDraw is not used as the wait: with the
+    /// separate render thread it is sent from that thread and reaches the main thread a frame early or late, so one wait could
+    /// span zero or two updates.</summary>
     async System.Threading.Tasks.Task Frames(int count)
     {
+        if (Drawn)
+        {
+            int target = preDraws + count;
+            while (preDraws < target) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            return;
+        }
         for (int i = 0; i < count; i++)
         {
-            if (Drawn) { await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); continue; }
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             CharacterAlphaSort.Update();
         }
