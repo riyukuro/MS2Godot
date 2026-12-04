@@ -116,8 +116,9 @@ public sealed class NpcScriptTable
         public List<Script> Scripts = new();
         public Script Select => Scripts.FirstOrDefault(s => s.Kind == "select");
         public Script ById(int id) => Scripts.FirstOrDefault(s => s.Kind == "script" && s.Id == id);
-        /// <summary>FindNpcTalkByTag (@0x140856980, talkscript.cpp:372): the first of the npc's talks with the tag.</summary>
-        public Script ByTag(string tag) => Scripts.FirstOrDefault(s => s.Kind != "monologue" && s.Tag == tag);
+        /// <summary>FindNpcTalkByTag (@0x140856980, talkscript.cpp:372): the first of the npc's s_npcTalks with the tag. Only &lt;script&gt;
+        /// talks are in that list (<see cref="InNpcTalks"/>), so the &lt;select&gt; and &lt;job&gt; talks never match, not even the untagged tag "".</summary>
+        public Script ByTag(string tag) => Scripts.FirstOrDefault(s => InNpcTalks(s) && s.Tag == tag);
     }
 
     readonly Dictionary<int, Npc> npcs = new();

@@ -261,9 +261,9 @@ public sealed class AllianceQuestDialogController : UiController
             }
             quests.Add(d);
         }
-        // CompareQuestOrder (@0x140bfa2d0) under std::sort: a startable quest first; the same state by the repeat order
-        // (GetRepeatSortOrder: 0, 3, 2, others) then the rank. The exe's compare leaves the states 1 and 2 unordered against
-        // each other (not a strict weak order); here they keep their state order, stable on the table order.
+        // CompareQuestOrder (@0x140bfa2d0) under std::sort: state order 0 (startable, or accepted and not rewarded) before 1
+        // (no record, or rewarded); the same state by the repeat order (GetRepeatSortOrder: 0, 3, 2, others) then the rank (m_50).
+        // FUN_140bfa200 returns only 0 or 1, so the compare is a strict weak order; OrderBy keeps the table order on ties.
         return quests.OrderBy(d => StateOrder(d.Id)).ThenBy(d => RepeatOrder(d.Repeat)).ThenBy(d => d.Rank).ToList();
     }
 

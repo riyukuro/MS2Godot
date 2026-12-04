@@ -53,7 +53,7 @@ public partial class HudScene
             Rules = new Ms2.Quest.QuestRules(table, state),
             Fame = FameTextsNow(),
             NpcId = npc?.Id ?? 0,
-            NpcKind = npc?.NpcType ?? 0,
+            NpcKind = npc?.Kind ?? 0,     // CFameTable::GetAllianceByNpc compares CNpcData::GetKind (famegradedata.cpp:839), not GetNpcType
             NpcScripts = npc == null ? null : World.NpcTalk.Current?.ScriptTable?.Find(npc.Id),
             ScriptText = World.NpcTalk.Current?.ScriptTable is { } scripts ? scripts.ObjectText : null,
             NpcIllust = id => npc != null && id == npc.Id ? npc.Illust ?? "" : "",

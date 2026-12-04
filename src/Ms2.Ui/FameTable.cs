@@ -37,12 +37,13 @@ public sealed class FameTable
     public static readonly FameTable Empty = new(null, _ => true);
 
     /// <summary>
-    /// CFameTable::Load (@0x140359840): LoadFame (fame.xml), LoadFameLog (fameLog.xml), then LoadFameDef (fameDef.xml), each
+    /// CFameTable::Load (@0x140359840, famegradedata.cpp:477-490): LoadFame (fame.xml), LoadFameLog (fameLog.xml), LoadFameLimit
+    /// (fameLimit.xml), LoadPickMethod, then LoadFameDef (fameDef.xml); this overload reads no fameLimit. Each
     /// element tested by IsElementAvailable (<paramref name="available"/>).
     /// </summary>
     public FameTable(XDocument def, XDocument fame, XDocument log, Func<XElement, bool> available) : this(def, fame, log, null, available) { }
 
-    /// <summary>The same with fameLimit.xml (LoadFameLimit @0x140359e60, the first of CFameTable::Load's files).</summary>
+    /// <summary>The same with fameLimit.xml (LoadFameLimit @0x140359e60, the third of CFameTable::Load's files).</summary>
     public FameTable(XDocument def, XDocument fame, XDocument log, XDocument limit, Func<XElement, bool> available) : this(def, available)
     {
         // LoadFameLimit (@0x140359e60): each available <condition> that reads (CFameLimitData::Read @0x140358c10: an alliance,

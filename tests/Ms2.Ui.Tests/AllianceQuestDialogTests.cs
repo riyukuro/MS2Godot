@@ -329,12 +329,14 @@ public class AllianceQuestDialogTests
         var fame = r.Names.Fame;
         var scripts = new NpcScriptTable(r.Packs, new GameStrings(r.Packs, "en"), e => FeatureElements.IsAvailable(r.Packs, e));
         var kinds = fame.Defs.ToDictionary(d => d.OfficerNpcKind, d => d.Alliance);
-        var officers = NpcTable.For(r.Packs).Rows.Where(n => kinds.ContainsKey(n.NpcType)).ToList();
+        var officers = NpcTable.For(r.Packs).Rows.Where(n => kinds.ContainsKey(n.Kind)).ToList();
         Assert.That(officers, Is.Not.Empty, "the npc table has officers");
-        int select = 0, limitTalk = 0, seasonTalk = 0;
+        int select = 0, limitTalk = 0, seasonTalk = 0, checkedLines = 0;
+        // FindNpcTalkByTag walks s_npcTalks only (talkscript.cpp:372-383, :694-714): the <script> talks, never the <select> or <job>
+        NpcScriptTable.Script Talk(NpcScriptTable.Npc npc, string tag) => npc?.Scripts.FirstOrDefault(s => NpcScriptTable.InNpcTalks(s) && s.Tag == tag);
         foreach (var n in officers)
         {
-            int a = kinds[n.NpcType];
+            int a = kinds[n.Kind];
             var npc = scripts.Find(n.Id);
             if (npc?.Select != null) select++;
             if (npc?.ByTag("limitFameGrade") != null) limitTalk++;
@@ -353,13 +355,27 @@ public class AllianceQuestDialogTests
                 o.C.PlayVoice += voices.Add;
                 o.C.SetNpc();
                 Assert.That(o.Rt.Errors, Is.Empty, $"npc {n.Id}");
-                var line = (o.H.FindNamed("npcScript") as AsTextField)?.Text ?? "";
+                // the movie assigns the line as htmlText; Text is its plain form (a data line may hold <i> tags)
+                var field = o.H.FindNamed("npcScript") as AsTextField;
+                var line = field == null ? "" : field.IsHtml ? field.Html ?? "" : field.Text;
                 Assert.That(line, Does.Not.Contain("$script:"), $"npc {n.Id}: the balloon shows the script string, not its key");
                 if (npc?.Select is { Contents.Count: > 0 } sel && !string.IsNullOrEmpty(sel.Contents[0].Text) && points == null && level == 99)
                     Assert.That(line, Is.Not.Empty, $"npc {n.Id}: the select talk's line is shown");
+                // the talk FUN_140bf70f0 picks in this state (uialliancequestdialog.cpp:433-444); no season with a requirement sets nothing
+                var want = npc?.Select;
+                if (o.C.LimitText().Length != 0) want = Talk(npc, "limitFameGrade");
+                if (o.C.RequirementText().Length != 0)
+                {
+                    if (season == null) continue;
+                    want = Talk(npc, season.LimitNpcScriptTag);
+                }
+                string wantLine = want is { Contents.Count: > 0 } w && w.Contents[0].Text is { } t ? scripts.ObjectText(t) : "";
+                Assert.That(line, Is.EqualTo(wantLine), $"npc {n.Id} (points {(points == null ? "top" : "0")}, level {level}): the line of {want?.Kind} {want?.Id}");
+                checkedLines++;
             }
         }
-        TestContext.WriteLine($"{DataSets.Name}: {officers.Count} officer npcs, {select} with a select talk, {limitTalk} with limitFameGrade, {seasonTalk} with the season tag");
+        TestContext.WriteLine($"{DataSets.Name}: {officers.Count} officer npcs, {select} with a select talk, {limitTalk} with limitFameGrade, {seasonTalk} with the season tag, {checkedLines} lines checked");
+        Assert.That(checkedLines, Is.GreaterThan(0));
         r.Reset();
     }
 
