@@ -130,20 +130,31 @@ public sealed class UiModel
     /// The constant's key in the client's tables is not identified yet; 100 until it is.</summary>
     public int RestExpRatePercent = 100;
 
-    public event Action<StatusEvent> Changed;
+    Action<StatusEvent> changed;
+    /// <summary>The model whose local player this one shares (see the constructor); null = its own.</summary>
+    readonly UiModel localPlayerOf;
+
+    /// <summary>The status events (UIStatusEventDispatcher's listeners). A model made over another's local player also gets
+    /// that model's events: the client has one dispatcher, so a dialog that reads the local player (the minimap's riding
+    /// event, uiminimapentity.cpp:1695-1698) hears the same changes the HUD does. A listener removed here is removed there.</summary>
+    public event Action<StatusEvent> Changed
+    {
+        add { changed += value; if (localPlayerOf != null) localPlayerOf.Changed += value; }
+        remove { changed -= value; if (localPlayerOf != null) localPlayerOf.Changed -= value; }
+    }
 
     /// <param name="tables">The tables the movies read.</param>
     /// <param name="localPlayerOf">The model whose local player this one stands for (the client keeps one local player behind
-    /// WorldService::GetLocalPlayer, whichever dialog asks): the same player numbers and the same "a local player exists"
-    /// answer, read when this model is made. Null = a state of its own with no local player.</param>
+    /// WorldService::GetLocalPlayer, whichever dialog asks): the same player numbers, the same "a local player exists"
+    /// answer and that model's status events, all read live. Null = a state of its own with no local player.</param>
     public UiModel(GameTables tables, UiModel localPlayerOf = null)
     {
         Tables = tables ?? GameTables.Empty;
+        this.localPlayerOf = localPlayerOf;
         Player = localPlayerOf?.Player ?? new();
-        HasLocalPlayer = localPlayerOf?.HasLocalPlayer ?? false;
     }
 
-    public void Notify(StatusEvent e) => Changed?.Invoke(e);
+    public void Notify(StatusEvent e) => changed?.Invoke(e);
     public DateTime Now => ServerTime?.Invoke() ?? DateTime.Now;
     /// <summary>
     /// CFeatureManager::IsFeatureEnabled (featuremanager.cpp:845): 0 is off, 1 is on, any other id is its name's level
@@ -198,8 +209,14 @@ public sealed class UiModel
     public readonly Dictionary<string, Items.ItemInfoSlot> ItemSlots = new();
     /// <summary>The look-ups item slots need from tables not ported yet (<see cref="Items.ItemSlot.Sources"/>).</summary>
     public Items.ItemSlot.Sources ItemSlotSources;
-    /// <summary>WorldService::GetLocalPlayer is set: a field with the player's character.</summary>
-    public bool HasLocalPlayer;
+    /// <summary>WorldService::GetLocalPlayer is set: a field with the player's character. A model over another's local
+    /// player reads (and sets) that model's answer, as the client asks WorldService at each use.</summary>
+    public bool HasLocalPlayer
+    {
+        get => localPlayerOf?.HasLocalPlayer ?? hasLocalPlayer;
+        set { if (localPlayerOf != null) localPlayerOf.HasLocalPlayer = value; else hasLocalPlayer = value; }
+    }
+    bool hasLocalPlayer;
     /// <summary>WorldService::GetLocalPlayer as a record (the MyPC's equipment and gender): what an item tooltip with no
     /// owner (an item with no object id) reads for its set block. Null = no local player.</summary>
     public Func<Ms2.Net.Packets.PcInfo> LocalPlayer;

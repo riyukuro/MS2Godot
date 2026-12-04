@@ -373,7 +373,10 @@ public sealed partial class MinimapController : UiController
 
     /// <summary>UpdatePlayerVisibility @0x141a42a70 (uiminimapentity.cpp:2395-2408): visiblePlayers(false) while the own
     /// mount's hidePCInfo is set, else true; OnLoadComplete (:1126) and the riding status event (vfunc_oa0_20, :1695-1698).</summary>
-    void UpdatePlayerVisibility() => Host.Invoke(Host.Entity, "visiblePlayers", RidingUi.PcInfoShown(Pc.Riding ? Pc.Ridee : null));
+    void UpdatePlayerVisibility() => Host.Invoke(Host.Entity, "visiblePlayers", PlayersVisible = RidingUi.PcInfoShown(Pc.Riding ? Pc.Ridee : null));
+
+    /// <summary>The last visiblePlayers argument UpdatePlayerVisibility sent (for the tests).</summary>
+    public bool PlayersVisible { get; private set; } = true;
 
     public override void OnStatus(StatusEvent e)
     {
