@@ -55,6 +55,36 @@ public class TombstoneTests
     }
 
     [Test]
+    public void TheEndOfTheDamageSequenceGoesToIdleBeforeTheTimer()
+    {
+        // EndOfSequence (breakableobject.cpp:570-575) runs FUN_140adf6e0: 6 goes to 2 and the timer is reset
+        var t = Make();
+        t.Apply(2, 5, 100);
+        t.Played();
+        t.EndOfSequence(433);
+        Assert.That((t.State, t.Play, t.PlayForce), Is.EqualTo((Tombstone.Idle, Prefix + "Idle_A", true)));
+        t.Played();
+        t.Update(1100);
+        Assert.That((t.State, t.Play), Is.EqualTo((Tombstone.Idle, (string)null)));
+    }
+
+    [Test]
+    public void TheEndOfASequenceInTheOtherStates()
+    {
+        var t = Make();
+        t.EndOfSequence(0);                              // idle (the regen InitialSequence ending): nothing
+        Assert.That((t.State, t.Play, t.Finished), Is.EqualTo((Tombstone.Idle, (string)null, false)));
+        t.SetState(Tombstone.Regen, 0, 0);
+        t.Played();
+        t.EndOfSequence(10);
+        Assert.That((t.State, t.Play), Is.EqualTo((Tombstone.Idle, Prefix + "Idle_A")));
+        t.Apply(0, 0, 20);                               // the revive entry ending finishes a breaking tomb (m_n184)
+        t.Played();
+        t.EndOfSequence(30);
+        Assert.That(t.Finished, Is.True);
+    }
+
+    [Test]
     public void BreakHidesAndFinishes()
     {
         var t = Make();

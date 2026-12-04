@@ -63,6 +63,7 @@ public sealed partial class PlayerTombstone : Node3D
             var body = builder.Build(md, "Body");
             t.AddChild(body);
             t.player = body.GetNodeOrNull<AnimationPlayer>("Model/AnimationPlayer");
+            if (t.player != null) t.player.AnimationFinished += t.SequenceEnded;
             parent.AddChild(t);
             t.GlobalPosition = pc.GlobalPosition;
             t.Play(t.State.Initial, true);
@@ -106,6 +107,19 @@ public sealed partial class PlayerTombstone : Node3D
         player.Play(key);
     }
 
+    /// <summary>
+    /// EndOfSequence (breakableobject.cpp:570): a clamped (cycle 2) sequence ended. Godot reports only non-looping ends, as the
+    /// actor manager does for clamped sequences. A state change not yet played made the ended sequence stale: the client's
+    /// SetState replaced it at once, so it never ends there.
+    /// </summary>
+    void SequenceEnded(StringName name)
+    {
+        if (State.Play == null) State.EndOfSequence((long)Time.GetTicksMsec());
+    }
+
+    /// <summary>Whether the model still plays its sequence; false once a clamped one ended (held on its last frame).</summary>
+    public bool Playing => player != null && player.IsPlaying();
+
     /// <summary>The Tombstone packet's tomb part (<see cref="Tombstone.Apply"/>); returns the bar's stage for a hit.</summary>
     public int? Hit(int kind, int value) => PendingStage = State.Apply(kind, value, (long)Time.GetTicksMsec());
 
@@ -130,11 +144,8 @@ public sealed partial class PlayerTombstone : Node3D
     /// <summary>The bar's stage of the last hit, until the bar (TombGaugeBar) took it.</summary>
     public int? PendingStage;
 
-    /// <summary>
-    /// The sequence the model shows, for the checks: the playing one, or one that ended and holds its last frame (a clamped
-    /// sequence such as the damage entry ends long before SetState(6, 1000)'s timer moves the tomb on, and nothing else
-    /// replaces it: the tomb has no EndOfSequence callback, breakableobject.cpp:570).
-    /// </summary>
+    /// <summary>The sequence the model shows, for the checks: the playing one, or a clamped one that ended and holds its last
+    /// frame until the next SetState plays another.</summary>
     public string Current => player?.AssignedAnimation;
 
     /// <summary>The tomb bars look at the new tomb (TombGaugeBar.TombBuilt).</summary>

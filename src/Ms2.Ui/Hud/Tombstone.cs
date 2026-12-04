@@ -19,8 +19,14 @@ namespace Ms2.Ui.Hud;
 /// <item>The PC's frame (PC::vfunc_142, pc.cpp:4612): the tomb is dropped once finished, or while it is not breaking and
 /// the PC left StateDead (<see cref="KeepFor"/>).</item>
 /// </list>
-/// The animation service's EndOfSequence callback (FUN_140adf6e0 again) is registered only by vfunc_1, which the tomb
-/// path does not run, so only the timers move the states.
+/// The animation service's EndOfSequence callback (CBreakableObject::EndOfSequence, breakableobject.cpp:570-575) runs
+/// FUN_140adf6e0 too (<see cref="EndOfSequence"/>): vfunc_1 (breakableobject.cpp:244) registers it for every sequence of the
+/// tomb (FUN_140997ab0, animationcallbackmanager.cpp:345-346) once the world service adds the tomb entity and hands it to its
+/// PC (worldservice_1.cpp:10474, PC::FUN_14165c970, pc.cpp:2666). A clamped damage entry so moves the tomb back to idle when
+/// it ends, before SetState(6, 1000)'s timer.
+/// STILL-OPEN: vfunc_1 also runs SetState(5, 0) (a fresh regen pick, ended by EndOfSequence) when the PC died while seen
+/// (m_nFF4, set by PC::vfunc_137, cleared by FUN_14165d550), else SetState(2, 0); the port keeps the setup's idle state
+/// with the InitialSequence playing.
 /// </summary>
 public sealed class Tombstone
 {
@@ -129,6 +135,16 @@ public sealed class Tombstone
     public void Update(long nowMs)
     {
         if (timerEnd < 0 || nowMs < timerEnd) return;
+        StateEnd(nowMs);
+    }
+
+    /// <summary>EndOfSequence (breakableobject.cpp:570-575): a clamped sequence of the tomb reached its end; FUN_140adf6e0 like
+    /// the timer, which it resets.</summary>
+    public void EndOfSequence(long nowMs) => StateEnd(nowMs);
+
+    /// <summary>FUN_140adf6e0 (breakableobject.cpp:516-534): the state timer is reset; 6 and 5 go to 2, 3 finishes the tomb.</summary>
+    void StateEnd(long nowMs)
+    {
         timerEnd = -1;
         switch (State)
         {
