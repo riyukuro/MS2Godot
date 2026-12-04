@@ -10,7 +10,8 @@ namespace Ms2Godot.Ui;
 /// (FUN_14193d5e0, uigamemenudialog.cpp:2213) and the key action 400018 (keytable.cpp:806-808) toggle it while feature 0xf9 is on,
 /// else UIDungeonSearchDialog (0x4f1c). Its find component sends the Party match request and cancel, its tiles open the room window,
 /// its lobby buttons send RoomDungeon, its 0x53 and 0x1a handlers are fed from the party book and the session.
-/// STILL-OPEN: the search dialog 0x4f1c and the detail popup 0x4f85 are not in this HUD (the buttons log and open nothing).
+/// The weekly reward component's detail button toggles the popup UIDungeonPopupRewardDialog (0x4f85).
+/// STILL-OPEN: the search dialog 0x4f1c is not in this HUD (with feature 0xf9 off the entry logs and opens nothing).
 /// </summary>
 public partial class HudScene
 {
@@ -26,7 +27,11 @@ public partial class HudScene
         if (unwatchDungeonControlCenter != null) return;
         var live = Ms2Godot.Net.LiveSession.Instance;
         Action<PartyMessage> applied = msg => { if (DungeonControlCenterOpen) dungeonControlCenter.OnPartyApplied(msg); };
-        Action<int, int> roomPacket = (cmd, _) => { if (DungeonControlCenterOpen) dungeonControlCenter.OnRewardPacket(cmd); };
+        Action<int, int> roomPacket = (cmd, _) =>
+        {
+            if (DungeonControlCenterOpen) dungeonControlCenter.OnRewardPacket(cmd);
+            if (DungeonPopupRewardOpen) dungeonPopupReward.OnRewardPacket(cmd);
+        };
         var book = partyBook;
         if (book != null) book.Applied += applied;
         if (live != null) live.DungeonRoomPacket += roomPacket;
@@ -35,6 +40,7 @@ public partial class HudScene
             if (book != null) book.Applied -= applied;
             if (live != null) live.DungeonRoomPacket -= roomPacket;
             if (DungeonControlCenterOpen) dungeonControlCenter.Close();
+            if (DungeonPopupRewardOpen) dungeonPopupReward.Close();
         };
     }
 
@@ -80,7 +86,7 @@ public partial class HudScene
             PartySearchBlocked = () => live?.PartySearchBlocked == true,                        // DAT_143ab2878 == 2
             TogglePartySearch = TogglePartySearch,
             OpenSetting = OpenDungeonSearchSetting,
-            TogglePopupDetail = () => GD.Print("dungeon finder: dialog 0x4f85 is not in this HUD"),
+            TogglePopupDetail = ToggleDungeonPopupReward,
             OpenBookmarkRoomDialog = () => OpenDungeonRoom(d => { d.ResetGroup(); return true; }),
             OpenRoomDialog = id => OpenDungeonRoom(d => { d.OpenRoom(id); return true; }),
         };
@@ -112,6 +118,66 @@ public partial class HudScene
         ? "closed"
         : $"open load={dungeonControlCenterMovie?.Loaded} subTab={dungeonControlCenter.SubTab} bookmarks={dungeonControlCenter.Bookmarks.Count} " +
           $"recommended={dungeonControlCenter.GetRecommendedRooms().Count}";
+
+    DungeonPopupRewardController dungeonPopupReward;
+    MovieDialog dungeonPopupRewardMovie;
+
+    bool DungeonPopupRewardOpen => dungeonPopupReward != null && !dungeonPopupReward.IsClosed;
+
+    /// <summary>What the united reward panel of the popup and the search dialog reads: the record book, the player, the send, the chat.</summary>
+    DungeonRewardEnv NewDungeonRewardEnv()
+    {
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        return new DungeonRewardEnv
+        {
+            Records = live?.DungeonRecords ?? new DungeonRecordBook(),
+            LocalLevel = () => hudModel.HasLocalPlayer ? (ushort)hudModel.Player.Level : null,
+            ServerTime = () => live?.ServerTime ?? System.DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            Send = p =>
+            {
+                if (live != null) live.SendParty(p);
+                else GD.Print($"dungeon finder: offline, not sent: {p}");
+            },
+            ChatLine = (text, kind) => ChatLog.AddSystemLine(text, kind),
+        };
+    }
+
+    /// <summary>ToggleDialog(0x4f85): the detail popup of the weekly reward component.</summary>
+    void ToggleDungeonPopupReward()
+    {
+        if (DungeonPopupRewardOpen) { dungeonPopupReward.Close(); return; }
+        if (GuideRefusesOpen("DungeonPopupRewardDialog")) return;
+        if (dungeonPopupRewardMovie != null)
+        {
+            dungeonPopupRewardMovie.Host.Unload(); dungeonPopupRewardMovie.QueueFree(); dungeonPopupRewardMovie = null;
+        }
+        WatchDungeonControlCenter();
+        menuModel ??= NewModel();
+        var c = new DungeonPopupRewardController(NewDungeonRewardEnv());
+        var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
+        c.Unloaded += () =>
+        {
+            m.Host.Unload();
+            m.QueueFree();
+            if (dungeonPopupRewardMovie == m) dungeonPopupRewardMovie = null;
+        };
+        dungeonPopupReward = c; dungeonPopupRewardMovie = m;
+        GD.Print($"dungeon popup reward: load={m.Loaded}");
+        uiRoot.AddChild(m);
+    }
+
+    /// <summary>Scripted runs: the popup toggled; the state afterwards.</summary>
+    public bool DungeonPopupRewardScripted()
+    {
+        ToggleDungeonPopupReward();
+        return DungeonPopupRewardOpen;
+    }
+
+    /// <summary>Scripted runs: the state of the popup, for the log.</summary>
+    public string DungeonPopupRewardText() => !DungeonPopupRewardOpen
+        ? "closed"
+        : $"open load={dungeonPopupRewardMovie?.Loaded} steps={dungeonPopupReward.Reward?.Steps.Count} weekly=\"{dungeonPopupReward.Reward?.WeeklyText}\" " +
+          $"daily={dungeonPopupReward.Reward?.DailyVisible} gauge={dungeonPopupReward.Reward?.GaugeWidth}";
 
     DungeonSearchSettingController dungeonSearchSetting;
     MovieDialog dungeonSearchSettingMovie;

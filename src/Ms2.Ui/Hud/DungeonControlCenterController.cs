@@ -348,12 +348,10 @@ public sealed class DungeonControlCenterController : UiController
                 binder ??= new ItemSlotBinder(Model, "DungeonControlCenter");
                 data["binding"] = binder.BindNewItem((int)result.Items[0].ItemId, result.Items[0].Rank, (int)result.Items[0].Count);
             }
+            // STILL-OPEN: with feature 0xb9 and an active boost the client multiplies meso by GetRateB and exp by GetRateA (m_a4 and m_a0,
+            // floats the OnRates packet sets, 1.0 until then, dungeonrecordcli.cpp:468); the reader has no packet number for OnRates, so the
+            // rates stay 1.0 here. The boost's end time and owner (BoostA, BoostB) are not rates.
             long meso = result.Meso, exp = result.Exp;
-            if (Feature(0xb9) && Records.IsBoostActive())
-            {
-                meso *= Records.BoostB;             // GetRateB
-                exp *= Records.BoostA;              // GetRateA
-            }
             data["meso"] = NumberText.Group(meso.ToString(CultureInfo.InvariantCulture));
             data["exp"] = ClientFormat.Format(Common("s_number_string_exp"), NumberText.Group(exp.ToString(CultureInfo.InvariantCulture)));
         }

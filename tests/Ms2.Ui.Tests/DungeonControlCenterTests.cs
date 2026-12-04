@@ -3,6 +3,7 @@ using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
+using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui;
@@ -464,6 +465,28 @@ public class DungeonControlCenterTests
             if (want.Exp > 0) withExp++;
         }
         Assert.That(withItem + withMeso + withExp, Is.GreaterThan(0), "the data gives the first step no reward at any level");
+    }
+
+    // GetRateA/GetRateB are the floats OnRates sets (1.0 until then); the boost's end time and owner are not rates
+    [Test]
+    [GameData]
+    public void AnActiveBoostDoesNotScaleThePreviewByTheBoostOwnerOrEndTime()
+    {
+        var t = Tables();
+        var rooms = t.DungeonRooms;
+        var step = rooms.FindUnitedWeeklyReward(rooms.GetUnitedWeeklyReward(0).RewardCount);
+        var want = new Ms2.Quest.QuestRewards.RewardResult();
+        foreach (ushort level in new ushort[] { 30, 60, 90 })
+        {
+            Assert.That(t.RewardContents.GetReward(step.RewardId, level, want = new Ms2.Quest.QuestRewards.RewardResult()), Is.True);
+            var e = Make(c =>
+            {
+                c.Records = new DungeonRecordBook { ServerTime = () => 1000, CharacterId = () => 77, Rooms = t.DungeonRooms };
+                c.Records.Apply(RoomDungeonReply.Read(new ByteReader(new byte[] { 0x16, 0xd0, 7, 0, 0, 0, 0, 0, 0, 0x4d, 0, 0, 0, 0, 0, 0, 0 }), ProtocolProfile.Kms2525));
+            }, level: level, features: f => f == 0xb9);
+            Assert.That(e.C.Records.IsBoostActive(), Is.True);
+            Assert.That(e.C.LastWeeklyReward["meso"], Is.EqualTo(NumberText.Group(want.Meso.ToString())), "meso at level " + level);
+        }
     }
 
     [Test]

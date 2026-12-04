@@ -1,0 +1,250 @@
+using System.Globalization;
+using Ms2.Net.Wire;
+using Ms2.Formats.World;
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Net.Packets;
+using Ms2.Quest;
+using Ms2.Ui.Items;
+
+namespace Ms2.Ui.Hud;
+
+/// <summary>
+/// What the united weekly reward panel asks the rest of the client (the record manager, the local player, the send and the message
+/// boxes). One instance serves the detail popup (UIDungeonPopupRewardDialog) and the search dialog (UIDungeonSearchDialog), as the
+/// client's one <c>UIDungeonSearchUnitedReward</c> class serves both.
+/// </summary>
+public sealed class DungeonRewardEnv
+{
+    /// <summary>GetMyCharacter()->GetRecord() (the weekly record 0x3ee, the boost state, the server clock).</summary>
+    public DungeonRecordBook Records = new();
+    /// <summary>The local player's level (the reward table's level argument); null without a local player.</summary>
+    public Func<ushort?> LocalLevel = () => null;
+    /// <summary>The server clock; the record book's without one.</summary>
+    public Func<long> ServerTime;
+    /// <summary>FUN_140710590: the packet send.</summary>
+    public Action<IOutPacket> Send = _ => { };
+    /// <summary>The message boxes (ShowMessageBox).</summary>
+    public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
+    /// <summary>FUN_1412751b0(text, kind): a system chat line.</summary>
+    public Action<string, int> ChatLine = (_, _) => { };
+
+    public long Now() => ServerTime != null ? ServerTime() : Records.ServerTime();
+}
+
+/// <summary>
+/// UIDungeonSearchUnitedReward (uidungeonhelper.cpp): the united weekly reward panel of the dungeon finder. Init (@0x140e12e40) builds
+/// one "UIDungeonSearchUnitedRewardItem" clip per united weekly step of the room table (a slot for the step's first reward item, the
+/// count button, the reached marks), binds the gauge, the daily and weekly texts and the reset button; Refresh (@0x140e13c00) fills
+/// them from the weekly record (room 0x3ee).
+/// STILL-OPEN: the optional "rewardWeeklyTitle" text gets FUN_140d01340(title, 2, 2) after its autosize, which is not recovered (the
+/// autosize is set).
+/// </summary>
+public sealed class DungeonUnitedReward
+{
+    /// <summary>The weekly record's room id (GetRecord(0x3ee)).</summary>
+    public const uint WeeklyRecordRoom = DungeonControlCenterController.WeeklyRecordRoom;
+    /// <summary>The feature the reset button and the boost rates need.</summary>
+    public const int ResetFeature = 0xb9;
+
+    readonly UiHost host;
+    readonly UiModel model;
+    readonly DungeonRewardEnv env;
+    readonly List<Step> steps = new();
+    object gauge, daily, weekly, resetButton;
+    bool bound;
+
+    /// <summary>One step: the room table's row, its clip, its slot and what the slot shows (ASWeeklyRewardItemSlot).</summary>
+    public sealed class Step
+    {
+        public DungeonUnitedWeeklyReward Row;
+        public object Clip, Slot, Point, Check;
+        public int ItemId, Rank;
+        public long Meso, Exp;
+    }
+
+    public DungeonUnitedReward(UiHost host, UiModel model, DungeonRewardEnv env)
+    {
+        this.host = host; this.model = model; this.env = env;
+    }
+
+    /// <summary>The steps built by <see cref="Init"/>.</summary>
+    public IReadOnlyList<Step> Steps => steps;
+    /// <summary>The daily and weekly texts, the gauge width and the reset button state the last <see cref="Refresh"/> left.</summary>
+    public string WeeklyText { get; private set; }
+    public string DailyText { get; private set; }
+    public bool DailyVisible { get; private set; }
+    public double GaugeWidth { get; private set; }
+    public bool ResetVisible { get; private set; }
+
+    string Common(string key) => model.Tables.Common(key) ?? "";
+    bool Feature(int id) => model.IsFeatureEnabled(id);
+
+    /// <summary>
+    /// Init (@0x140e12e40) on the movie's "m_unitedReward" clip. False when a member is missing (the client throws SwfLoadError,
+    /// uidungeonhelper.cpp:0x73-0x76, and the dialog's load ends).
+    /// </summary>
+    public bool Init(object root)
+    {
+        if (root == null) return false;
+        var rooms = model.Tables.DungeonRooms;
+        var cls = host.RT.GetClass("UIDungeonSearchUnitedRewardItem");
+        for (int i = 0; i < rooms.UnitedWeeklyRewardCount; i++)
+        {
+            if (rooms.GetUnitedWeeklyReward(i) is not { } row) continue;
+            if (cls == null) { host.RT.NoteMissing("dungeon united reward: UIDungeonSearchUnitedRewardItem"); break; }
+            var clip = host.RT.Construct(cls, Array.Empty<object>());
+            host.Set(clip, "x", row.UiPosX + 0x58);
+            host.Set(clip, "y", 0x66);
+            var slot = host.Child("m_slot", clip);
+            if (slot == null) { host.RT.NoteMissing("dungeon united reward: m_slot"); return false; }     // ASWeeklyRewardItemSlot: null ends Init
+            var step = new Step { Row = row, Clip = clip, Slot = slot };
+            step.Check = host.Child("m_check", clip);
+            step.Point = host.Child("m_point", clip);
+            if (step.Check is AsDisplayObject check) check.HitTestDisabled = true;                       // SetChildHitTestDisable
+            if (host.Child("m_bg", clip) is { } bg) host.SetVisible(bg, row.UiShowBg);
+            if (host.Child("m_rewardCount", clip) is { } count)
+                host.Set(count, "label", ClientFormat.Format(Common("s_dungeonSearch_united_reward_count"), row.RewardCount));
+            host.Invoke(root, "addChild", clip);
+            HookSlot(step);
+            steps.Add(step);
+        }
+        gauge = host.Child("m_gauge", root);
+        weekly = host.Child("m_rewardWeekly", root);
+        daily = host.Child("m_rewardDaily", root);
+        resetButton = host.Child("m_unitedRewardResetButton", root);
+        if (gauge == null || weekly == null || daily == null || resetButton == null)
+        {
+            host.RT.NoteMissing("dungeon united reward: m_gauge, m_rewardWeekly, m_rewardDaily or m_unitedRewardResetButton");
+            return false;
+        }
+        host.Set(weekly, "autoSize", 2);
+        if (host.Child("rewardWeeklyTitle", root) is { } title) host.Set(title, "autoSize", 2);
+        ApplyFeatureLayout();
+        bound = true;
+        return true;
+    }
+
+    /// <summary>
+    /// FUN_140e142f0: with feature 0xb9 the daily and weekly texts move up 22 and the reset button shows, its click asking the
+    /// confirm box <see cref="ConfirmReset"/>. Without it the button stays as the movie has it (hidden).
+    /// </summary>
+    void ApplyFeatureLayout()
+    {
+        if (!Feature(ResetFeature)) return;
+        host.Set(daily, "y", Num(daily, "y") - 22);
+        host.Set(weekly, "y", Num(weekly, "y") - 22);
+        host.SetVisible(resetButton, true);
+        ResetVisible = true;
+        Func<object[], object> click = _ => { host.RT.Guard("dungeon united reward reset", ConfirmReset); return null; };
+        host.Invoke(resetButton, "addEventListener", "buttonClick", click, false, 0, false);
+    }
+
+    double Num(object target, string member) => host.Get(target, member) is { } v ? Rt.ToNumber(v) : 0;
+
+    /// <summary>FUN_140e14400 (:285-291): the confirm box; its yes (button 0) sends RoomDungeon 0x15.</summary>
+    public void ConfirmReset()
+    {
+        env.ShowBox(MessageBoxQueue.CreateWithCallback(Common("s_dungeonSearch_confirm_united_reward_reset"), 1, (button, _) =>
+        {
+            if (button == 0) env.Send(new RoomDungeonUnitedRewardResetRequest());
+            return true;
+        }));
+    }
+
+    /// <summary>The ASItemSlot ctor's tooltip hook on the step's slot (SetTooltipFunction, the tooltip manager's registerMouseEvent).</summary>
+    void HookSlot(Step s)
+    {
+        host.Invoke(s.Slot, "setTooltipFunction", new AsPlainFunction(host.RT, new NativeMethod("getTooltip", (_, _) => host.ToAs(Tooltip(s)))));
+        if (host.RT.GetClass("scaleform.ms2.manager.TooltipManager") is { } tm) host.Invoke(tm, "registerMouseEvent", s.Slot);
+    }
+
+    /// <summary>
+    /// ASWeeklyRewardItemSlot vfunc_25: nothing for item id 0; the item's tooltip (local player, 0x20) with the "itemDamage" text the
+    /// reward adds: the united reward line, then the meso and exp lines when they are above 0.
+    /// </summary>
+    internal AsTooltip Tooltip(Step s)
+    {
+        if (s.ItemId == 0) return null;
+        if (Item.Create(model.Tables.Items, s.ItemId, s.Rank) is not { } item) return null;
+        var tip = new ItemTooltip(model, 0x20) { Localize = k => host?.Player.Translate?.Invoke(k) ?? k };
+        if (!tip.Fill(item)) return null;
+        if (s.Meso > 0 || s.Exp > 0) tip.Data["itemDamage"] = RewardLine(s);
+        return tip.Data;
+    }
+
+    internal string RewardLine(Step s)
+    {
+        var text = new System.Text.StringBuilder(Common("s_dungeonSearch_united_reward_tooltip"));
+        if (s.Meso > 0)
+            text.Append('\n').Append(ClientFormat.Format(Common("s_dungeonSearch_united_reward_tooltip_meso"), Amount(s.Meso)));
+        if (s.Exp > 0)
+            text.Append('\n').Append(ClientFormat.Format(Common("s_dungeonSearch_united_reward_tooltip_exp"), Amount(s.Exp)));
+        return text.ToString();
+    }
+
+    static string Amount(long n) => NumberText.Group(n.ToString(CultureInfo.InvariantCulture));
+
+    /// <summary>
+    /// Refresh (@0x140e13c00): the local player is needed. The weekly record (room 0x3ee) gives the weekly count and its maximum; the
+    /// daily line shows while the weekly count is below the maximum; each step's slot shows the first reward item and the meso and
+    /// exp (ASWeeklyRewardItemSlot::SetReward, the boost rates on top with feature 0xb9); a step the weekly count reached shows its
+    /// point and check marks and moves the gauge to its position (width at least 1).
+    /// </summary>
+    public void Refresh()
+    {
+        if (!bound || env.LocalLevel() is not { } level) return;
+        var rooms = model.Tables.DungeonRooms;
+        var record = env.Records.GetRecord(WeeklyRecordRoom);
+        int weeklyCount = env.Records.BonusRewardCountNow(record);
+        int weeklyMax = env.Records.MaxCount(record);
+        WeeklyText = ClientFormat.Format(Common("s_dungeonSearch_reward_weekly"), (uint)weeklyCount, (uint)weeklyMax);
+        host.Set(weekly, "text", WeeklyText);
+        if (weeklyCount >= weeklyMax)
+        {
+            DailyVisible = false;
+        }
+        else
+        {
+            int dailyCount = DungeonRecordBook.ClearCount(record, env.Now());
+            uint dailyMax = rooms.GetRoom(WeeklyRecordRoom)?.SubRewardCount ?? 0;
+            DailyText = ClientFormat.Format(Common("s_dungeonSearch_reward_daily"), (uint)dailyCount, dailyMax);
+            host.Set(daily, "text", DailyText);
+            DailyVisible = true;
+        }
+        host.SetVisible(daily, DailyVisible);
+        int gaugeX = 0;
+        foreach (var s in steps)
+        {
+            var result = new QuestRewards.RewardResult();
+            model.Tables.RewardContents.GetReward(s.Row.RewardId, level, result);
+            if (result.Items.Count > 0)
+            {
+                s.ItemId = (int)result.Items[0].ItemId;
+                s.Rank = result.Items[0].Rank;
+                SetSlotItem(s);
+            }
+            // STILL-OPEN: ApplyBoostRates (uidungeonhelper.cpp:156) multiplies meso by GetRateB and exp by GetRateA (floats of OnRates, 1.0
+            // until set; no packet number in the reader), so the rates stay 1.0 here. The boost's end time and owner are not rates.
+            s.Meso = result.Meso; s.Exp = result.Exp;
+            bool reached = (uint)weeklyCount >= s.Row.RewardCount;
+            if (reached) gaugeX = s.Row.UiPosX;
+            if (s.Point != null) host.SetVisible(s.Point, reached);
+            if (s.Check != null) host.SetVisible(s.Check, reached);
+        }
+        GaugeWidth = Math.Max(1, gaugeX);
+        host.Set(gauge, "width", GaugeWidth);
+    }
+
+    /// <summary>ASItemSlot::SetItem then UpdateSlotData: the slot data of the item id at the rank (no count), "setSlotData".</summary>
+    void SetSlotItem(Step s)
+    {
+        var data = new List<(string, object)>();
+        if (!ItemSlot.BuildById(data, s.ItemId, s.Rank, 0, model, model.ItemSlotSources))
+        {
+            if (s.ItemId != 0) return;
+            data.Add(("itemID", 0u));
+        }
+        host.Invoke(s.Slot, "setSlotData", host.Obj(data.ToArray()));
+    }
+}

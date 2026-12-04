@@ -98,3 +98,10 @@ public sealed record PartyDungeonQuestFindRequest(byte ClubBuffType, int RoomId)
     public Outbound Op => Outbound.Party;
     public void Write(ByteWriter w) { w.WriteByte(0x20); w.WriteByte(ClubBuffType); w.WriteInt(1); w.WriteInt(RoomId); w.WriteBool(false); }
 }
+
+/// <summary>UIDungeonSearchUnitedReward's reset confirm, the yes of the box (FUN_140e14400, uidungeonhelper.cpp:291 @0x140e144b0, feature 0xb9
+/// only): RoomDungeon u8 0x15. The server answers with RoomDungeon 0x17 (reset done).</summary>
+public sealed record RoomDungeonUnitedRewardResetRequest : IOutPacket {
+    public Outbound Op => Outbound.RoomDungeon;
+    public void Write(ByteWriter w) => w.WriteByte(0x15);
+}
