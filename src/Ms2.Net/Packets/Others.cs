@@ -53,6 +53,9 @@ public sealed record StateFallDamage(int ObjectId, int Amount) {
 /// <summary>
 /// Inbound 0x3C (OnSkillUse): i64 cast uid, i32 serial, i32 actor object id, i32 skill id, i16 level, u8 motion,
 /// position (3 x i16), direction (vec3), rotation (vec3), speed (i16, tenths), bool effect, bool has extra (+ i32, string).
+/// The client reads the extra block only when feature 0xae (HoldAttack) is on (scenestategame.cpp:3312, kept at :3334). Both
+/// supported data sets turn it on (the KMS feature table at KR 39 and the GMS2 one at NA 41, each below its live level), and the
+/// server always writes the bool, so this reads it without a feature check.
 /// </summary>
 public sealed record SkillUse(long CastUid, int Serial, int ActorId, int SkillId, short Level, byte Motion, Vector3S Position,
     Vector3 Direction, Vector3 Rotation, float Speed, bool PetEffect, bool HasExtra, int Extra, string ExtraText) {
