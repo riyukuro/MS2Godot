@@ -2781,6 +2781,9 @@ public partial class HudScene : Node, IUiStageHost
             };
             WireTaxi(worldMapSide);
             WireWorldMapDungeons(worldMapSide);
+            // CFieldMetaTable's guaranteed spawns (LegionBattle) and GetServerTime for a boss's next spawn time
+            worldMapSide.SpawnGuarantee = npc => Ms2Godot.Net.LiveSession.Instance?.SpawnGuarantees.Find(npc);
+            worldMapSide.ServerUnixTime = () => Ms2Godot.Net.LiveSession.Instance?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             // CGameOption etc displayEpicQuest / displayWorldQuestV2 / displayRepeatQuest: the quest log's settings
             worldMapSide.QuestDisplayOptions = () => questLogSide is { } q ? (q.DisplayEpic, q.DisplayWorld, q.DisplayRepeat) : (true, true, true);
             worldMapSide.Unloaded += () => { worldMap?.Host.Unload(); worldMap?.QueueFree(); worldMap = null; };
@@ -2924,6 +2927,7 @@ public partial class HudScene : Node, IUiStageHost
                 Words = questTable.Words,
                 Npcs = World.FieldContents.Npcs(assets.Packs),
                 Meta = fieldMeta,
+                SpawnGuarantee = npc => Ms2Godot.Net.LiveSession.Instance?.SpawnGuarantees.Find(npc),   // LegionBattle's rows
             };
             gameDictionary.Owner = () =>
             {

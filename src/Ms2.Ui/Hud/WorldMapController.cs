@@ -41,6 +41,11 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     public Func<uint, bool> QuestRewarded = _ => false;
     /// <summary>DungeonRoomTable: false when the tile's dungeon room is closed today (MapTile::FUN_141b94b90).</summary>
     public Func<uint, bool> DungeonOpenToday = _ => true;
+    /// <summary>CFieldMetaTable FUN_1406fc620: a boss's guaranteed spawn time (the LegionBattle rows,
+    /// <see cref="SpawnNpcGuarantees"/>); null for none.</summary>
+    public Func<int, long?> SpawnGuarantee = _ => null;
+    /// <summary>GetServerTime, Unix seconds (the field details' same-day test).</summary>
+    public Func<long> ServerUnixTime = () => 0;
     /// <summary>
     /// SendRequestWorldmapMode0 / Mode1 (packet RequestWorldmap: mode, then the radio mode and the world / the world).
     /// Null = no server: the icon request is answered at once with no icons (<see cref="OnIconPacket"/>) and mode 1
@@ -1071,8 +1076,8 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     /// BuildFieldDetails (worldmapmanager.cpp:1248): the title (name and level), the dungeons behind the field's portalType 8
     /// portals (by group, then level: WorldMapDungeonLess :1440), the npcs of the field and its connected fields
     /// (FUN_1406fc2f0, those with a search entry; each name once) as monsters, elites, bosses and notable npcs, the
-    /// connected maps, the description and the cash taxi flag. The shadow gate (npc kind 0x55, CJobConditionTable) and a
-    /// boss's spawn guarantee time (the server's) are not ported.
+    /// connected maps, the description and the cash taxi flag; a class 4 boss with a guaranteed spawn adds its time. The
+    /// shadow gate (npc kind 0x55, CJobConditionTable) is not ported.
     /// </summary>
     public Dictionary<string, object> FieldDetails(uint id)
     {
@@ -1105,7 +1110,13 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
                     npcs.Add(new Dictionary<string, object> { ["text"] = name });
                 }
                 else if (row.Friendly == 0)
+                {
+                    // a class 4 boss with a guaranteed spawn: its clock on the server's day, else its month/day (worldmapmanager.cpp:1336-1359)
+                    if (row.Class == 4 && SpawnGuarantee(npc) is long when)
+                        name += " " + ClientFormat.Format(Common("s_spawnnpc_guarantee"),
+                                           SpawnNpcGuarantees.ClockOrDay(when, ServerUnixTime(), (m, d) => ClientFormat.Format(Common("s_common_month_day"), m, d)));
                     ByClass(row.Class, bosses, elites, monsters).Add(new Dictionary<string, object> { ["text"] = name });
+                }
             }
         }
         var indoors = new List<object>();
@@ -1131,7 +1142,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     /// (outdoor ones as maps, with the cash taxi icon where one may land; indoor ones as connected maps), in the dungeon
     /// room names behind the portalType 8 portals of fields with a tile, and in the npcs' search names (by m_npcFields'
     /// hash order, each name once; an npc counts in the first field it stands in, which must have a tile or an outdoor
-    /// field with one). The shadow gates and a boss's spawn guarantee time are not ported.
+    /// field with one); a class 4 boss with a guaranteed spawn adds its clock. The shadow gates are not ported.
     /// </summary>
     public Dictionary<string, object> NameSearch(string text)
     {
@@ -1188,6 +1199,9 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
                 {
                     if (!Has(name)) continue;
                     if (row.Class is 6 or 7 && Table.ParentField(field) == null) continue;
+                    // a class 4 boss with a guaranteed spawn: its clock (worldmapmanager.cpp:1096-1105)
+                    if (row.Class == 4 && SpawnGuarantee(npc) is long when)
+                        name += " " + ClientFormat.Format(Common("s_spawnnpc_guarantee"), SpawnNpcGuarantees.Clock(when));
                     ByClass(row.Class, bosses, elites, monsters).Add(new Dictionary<string, object> { ["text"] = name, ["id"] = (uint)field });
                 }
             }

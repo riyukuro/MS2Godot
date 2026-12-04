@@ -15,8 +15,8 @@ namespace Ms2.Ui.Hud;
 /// <remarks>
 /// STILL-OPEN: the search text goes through the platform's text filter (IClientPlatform vfunc_37, block list 0x4f0b,
 /// "m_inputSearch"); offline it passes (result 1), so the async answer (vfunc_80) and its message box 0x8b7 are not
-/// reached. A boss's spawn guarantee time (class 4: CFieldMetaTable::FUN_1406fc620 and s_spawnnpc_guarantee) is fed by
-/// the server and not ported, so the boss's maps have no time. The "npcdictionary" and "itemdictionary" text links
+/// reached. A class 4 boss's maps end with its guaranteed spawn clock (CFieldMetaTable::FUN_1406fc620 and
+/// s_spawnnpc_guarantee, uigamedictionarydialog.cpp:528-537) when the server sent one (<see cref="SpawnGuarantee"/>). The "npcdictionary" and "itemdictionary" text links
 /// (UIObject::vfunc_45, uiobject.cpp:149-168) call <see cref="OpenTabWithSearch"/> through the host's
 /// <see cref="UiModel.OpenDictionaryTabWithSearch"/>.
 /// </remarks>
@@ -45,6 +45,9 @@ public sealed class GameDictionaryController : UiController
     public FieldMeta Meta;
     /// <summary>FUN_1406fbb50 for an (npc, field) pair with a time window: the server time is inside it.</summary>
     public Func<int, int, bool> NpcFieldOpen = (_, _) => false;
+    /// <summary>CFieldMetaTable FUN_1406fc620: a boss's guaranteed spawn time (the LegionBattle rows,
+    /// <see cref="SpawnNpcGuarantees"/>); null for none.</summary>
+    public Func<int, long?> SpawnGuarantee = _ => null;
     /// <summary>WorldService::GetLocalPlayer as the item tooltip's owner (character id, name); null: no local player.</summary>
     public Func<(long Id, string Name)?> Owner = () => null;
 
@@ -243,14 +246,7 @@ public sealed class GameDictionaryController : UiController
                     ? ClientFormat.Format(t.Common("s_gamedictionary_monster_mini_info_invisible_level") ?? "", gradeName)
                     : ClientFormat.Format(t.Common("s_gamedictionary_monster_mini_info") ?? "", (ushort)npc.Level, gradeName);
                 string race = t.RaceName(npc.Race) ?? "";                                // string table 0x11
-                string maps = "";
-                if (e.FieldId != 0) maps = $"$map:{(uint)e.FieldId}$";
-                else
-                    foreach (uint f in NpcMapSearchFields(e.Id))
-                    {
-                        if (f == (uint)e.Id) continue;
-                        maps = maps.Length == 0 ? $"$map:{f}$" : maps + $", $map:{f}$";
-                    }
+                string maps = MonsterMaps(e, npc.Class, t);
                 string content = ClientFormat.Format(t.Common("s_gamedictionary_monster_content") ?? "", race,
                                                      maps.Length == 0 ? t.Common(0x573) : maps);
                 detail["content"] = Content(content);
@@ -271,6 +267,23 @@ public sealed class GameDictionaryController : UiController
             }
         }
         Host.Invoke(Host.Entity, "setDetailInfo", Host.ToAs(detail));
+    }
+
+    /// <summary>A monster's maps (uigamedictionarydialog.cpp:510-537): the entry's field, else its map search fields but the
+    /// entry's id, then for a class 4 boss with a guaranteed spawn (LegionBattle) " " and s_spawnnpc_guarantee of its clock.</summary>
+    internal string MonsterMaps(Entry e, int npcClass, GameTables t)
+    {
+        string maps = "";
+        if (e.FieldId != 0) maps = $"$map:{(uint)e.FieldId}$";
+        else
+            foreach (uint f in NpcMapSearchFields(e.Id))
+            {
+                if (f == (uint)e.Id) continue;
+                maps = maps.Length == 0 ? $"$map:{f}$" : maps + $", $map:{f}$";
+            }
+        if (npcClass == 4 && SpawnGuarantee(e.Id) is long when)
+            maps += " " + ClientFormat.Format(t.Common("s_spawnnpc_guarantee") ?? "", SpawnNpcGuarantees.Clock(when));
+        return maps;
     }
 
     /// <summary>The grade names by grade (aGradeNames, common string ids; the ninth is 0).</summary>

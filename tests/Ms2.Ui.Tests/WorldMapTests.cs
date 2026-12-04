@@ -276,6 +276,88 @@ public class WorldMapTests
         Assert.That(Texts(o, "indoor"), Is.Not.Empty);
     }
 
+    /// <summary>The field bosses the server schedules (the time-event rows; the two proof bosses are 23000013 Doondun and
+    /// 23000094 Armored Checky).</summary>
+    static readonly int[] ScheduledFieldBosses =
+    {
+        23000001, 23000009, 23000012, 23000013, 23000017, 23000018, 23000019, 23000020, 23000024, 23000026, 23000029,
+        23000034, 23000035, 23000045, 23000047, 23000054, 23000057, 23000094, 23000099,
+    };
+
+    [Test]
+    [GameData]
+    public void EveryFieldBossShowsItsGuaranteedSpawnTime()
+    {
+        // LegionBattle's rows (CFieldMetaTable::SetSpawnNpcGuarantee) put a class 4 boss's next spawn after its name in the
+        // map search (worldmapmanager.cpp:1096-1105), the field details (:1336-1359, the clock today, else the month/day)
+        // and the dictionary's monster maps (uigamedictionarydialog.cpp:528-537); a boss with no row has none
+        var (_, c, _) = Load();
+        var tables = NewModel().Tables;
+        var common = Common();
+        var zone = Ms2.Net.MsTime.Save();
+        try
+        {
+            Ms2.Net.MsTime.SetTimeZone(0, 0);
+            long now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+            long today = now + 65 * 60, tomorrow = now + 86400;
+            c.ServerUnixTime = () => now;
+            var bosses = meta.NpcFields.Keys.Where(n => npcs.Find(n) is { Friendly: 0, Class: 4 } && tables.NpcName(n).Length > 0)
+                                       .OrderBy(n => n).ToList();
+            Assert.That(bosses, Is.SupersetOf(ScheduledFieldBosses), "every scheduled field boss has npc data and a field");
+            string Suffix(string time) => " " + ClientFormat.Format(common("s_spawnnpc_guarantee"), time);
+            Assert.That(Suffix("11:05"), Does.Contain("11:05"));
+            var g = new SpawnNpcGuarantees();
+            int key = 1000;
+            foreach (int n in bosses) g.Set(key++, n, today);
+            var tomorrows = new SpawnNpcGuarantees();       // a field may show a same-named boss's row: every boss has one
+            foreach (int n in bosses) tomorrows.Set(n, n, tomorrow);
+            var dict = new GameDictionaryController { Npcs = npcs, Meta = meta };
+            int searched = 0, detailed = 0;
+            foreach (int n in bosses)
+            {
+                string name = tables.NpcName(n);
+                c.SpawnGuarantee = _ => null;
+                var before = Texts(c.NameSearch(name), "bossMonster");
+                var plainIds = ((IEnumerable<object>)c.NameSearch(name)["bossMonster"]).Cast<Dictionary<string, object>>().ToList();
+                c.SpawnGuarantee = g.Find;
+                var after = Texts(c.NameSearch(name), "bossMonster");
+                Assert.That(after.Select(t => t.Replace(Suffix("11:05"), "")), Is.EqualTo(before), $"{n}: only the time is added");
+                bool shown = before.Any(t => t.Contains(name));
+                if (ScheduledFieldBosses.Contains(n)) Assert.That(shown, Is.True, $"{n} {name} is found by the map search");
+                if (shown)
+                {
+                    searched++;
+                    Assert.That(after.Any(t => t.Contains(name) && t.EndsWith(Suffix("11:05"))), Is.True, $"{n}: the search shows the clock");
+                    // its field's details: the clock today, the month/day on another day
+                    uint field = (uint)plainIds.First(d => ((string)d["text"]).Contains(name))["id"];
+                    var details = c.FieldDetails(field);
+                    if (details != null && Texts(details, "bossMonster").Any(t => t.Contains(name)))
+                    {
+                        detailed++;
+                        Assert.That(Texts(details, "bossMonster").Any(t => t.Contains(name) && t.EndsWith(Suffix("11:05"))), Is.True, $"{n} field {field}");
+                        g.Set(key++, n, 0);   // a later key: the first row still wins
+                        c.SpawnGuarantee = tomorrows.Find;
+                        string day = ClientFormat.Format(common("s_common_month_day"), 12, 4);
+                        Assert.That(Texts(c.FieldDetails(field), "bossMonster").Any(t => t.Contains(name) && t.EndsWith(Suffix(day))), Is.True, $"{n}: tomorrow is a day");
+                        c.SpawnGuarantee = _ => null;
+                        Assert.That(Texts(c.FieldDetails(field), "bossMonster").Any(t => t.Contains("11:05") || t.Contains(Suffix(day))), Is.False, $"{n}: no row, no time");
+                    }
+                    else Assert.That(ScheduledFieldBosses.Contains(n), Is.False, $"{n} {name} is in its field's details");
+                }
+                // the dictionary's monster maps
+                var e = new GameDictionaryController.Entry(name, n, 2, 4, 0, 0);
+                dict.SpawnGuarantee = _ => null;
+                string plain = dict.MonsterMaps(e, 4, tables);
+                dict.SpawnGuarantee = g.Find;
+                Assert.That(dict.MonsterMaps(e, 4, tables), Is.EqualTo(plain + Suffix("11:05")), $"{n}: the dictionary shows the clock");
+                Assert.That(dict.MonsterMaps(e, 3, tables), Is.EqualTo(plain), "only class 4 shows a time");
+            }
+            TestContext.WriteLine($"class 4 bosses {bosses.Count}, in the map search {searched}, in their field's details {detailed}");
+            Assert.That(detailed, Is.GreaterThanOrEqualTo(ScheduledFieldBosses.Length));
+        }
+        finally { Ms2.Net.MsTime.Restore(zone); }
+    }
+
     [Test]
     [GameData]
     public void HenesysSearchFindsItsNotablePerson()

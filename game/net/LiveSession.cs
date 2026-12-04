@@ -1205,6 +1205,9 @@ public partial class LiveSession : Node
         SelfObject = () => selfObject,
     };
     Ms2.Ui.MentoringBook mentoring;
+    /// <summary>CFieldMetaTable's guaranteed npc spawns (m_guarantee), filled by LegionBattle (OnLegionBattle,
+    /// scenestategame.cpp:8480-8507); the world map and the game dictionary show a boss's next spawn time from it.</summary>
+    public readonly Ms2.Ui.Hud.SpawnNpcGuarantees SpawnGuarantees = new();
     /// <summary>CClubClientManager: the clubs and club invites from the Club packets (0xF6, OnClub @0x140b158c0); live only, and
     /// only while feature 0x56 (Club) is on. Its sends (Club 0x95) go out while the game connection is up.</summary>
     public Ms2.Ui.ClubBook Clubs => clubs ??= new Ms2.Ui.ClubBook { Send = SendParty, FeatureEnabled = ClubFeature };
@@ -3610,7 +3613,11 @@ public partial class LiveSession : Node
                 if (LiveCheck) GD.Print($"live: mentoring mode {m.Mode} (mentors {Mentoring.Mentors.Count}, mentees {Mentoring.Mentees.Count}, attend {Mentoring.AttendValue}, counts {Mentoring.CountA}/{Mentoring.CountB})");
             }
             else if (game.Is(p, Inbound.LegionBattle))
-                ReadNotApplied("LegionBattle", Ms2.Net.Packets.LegionBattle.Read(p.Reader()).Mode);   // CSceneStateGame::OnLegionBattle (scenestategame.cpp:8480): fills the field table's guaranteed NPC spawn times; that table is not ported
+            {
+                var lb = Ms2.Net.Packets.LegionBattle.Read(p.Reader());   // CSceneStateGame::OnLegionBattle (scenestategame.cpp:8480-8507)
+                SpawnGuarantees.Apply(lb);
+                if (LiveCheck) GD.Print($"live: legion battle mode {lb.Mode} rows {lb.Rows.Count} removed {lb.RemovedFieldId} (guarantees {SpawnGuarantees.Count})");
+            }
             else if (game.Is(p, Inbound.InGameRank))
                 ReadNotApplied("InGameRank", Ms2.Net.Packets.InGameRankAnswer.Read(p.Reader()).Mode);   // CGameRankingCli::OnPacket (gamerankingcli.cpp:350): sets the ranking answer lifetimes; the ranking client (boards, cache) is not ported
             else if (game.Is(p, Inbound.PremiumClub))
