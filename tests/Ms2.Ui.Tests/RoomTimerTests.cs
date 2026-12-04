@@ -116,7 +116,7 @@ public class RoomTimerTests
         public void Step(int ms) { Server += ms; Ms += (uint)ms; C.Update(); }
     }
 
-    static Rig Load(uint start, uint duration, int offset = 0)
+    static Rig Load(uint start, uint duration, int offset = 0, int ticks = 5)
     {
         var d = DataSets.Dir();
         if (packs == null)
@@ -139,8 +139,52 @@ public class RoomTimerTests
         g.RT = rt; g.P = p;
         g.H = new UiHost(p, g.C, new UiModel(tables));
         Assert.That(g.H.Load(), Is.True, g.C.Movie + " load: " + string.Join("; ", rt.Errors));
-        for (int i = 0; i < 5; i++) p.Tick();
+        for (int i = 0; i < ticks; i++) p.Tick();
         return g;
+    }
+
+    /// <summary>The clock (m_timer) as drawn: its alpha times its parents', whether it and every parent are visible, and its
+    /// bounds on the stage.</summary>
+    static (double Alpha, bool Visible, RectD Bounds) Drawn(Rig g)
+    {
+        var clock = (AsDisplayObject)g.H.Child("m_timer");
+        double a = 1;
+        bool visible = true;
+        for (var d = clock; d != null; d = d.Parent) { a *= d.Color.Am; visible &= d.IsVisible; }
+        return (a, visible, clock.GetBounds(null));
+    }
+
+    static void AssertClockDrawn(Rig g, string when)
+    {
+        var (a, visible, b) = Drawn(g);
+        Assert.That(a, Is.EqualTo(1).Within(1e-9), when + ": the clock's alpha (its own and its parents')");
+        Assert.That(visible, Is.True, when + ": visible");
+        Assert.That(b.IsEmpty, Is.False, when + ": it has bounds");
+        Assert.That(b.X >= 0 && b.Y >= 0 && b.X + b.W <= 1920 && b.Y + b.H <= 1080, Is.True, $"{when}: on the stage ({b.X}, {b.Y}, {b.W}, {b.H})");
+    }
+
+    /// <summary>
+    /// The room clock as the room opens it (20 min): the first time check runs before the movie's first frame, so the movie's
+    /// setTime jumps the popup from its first frame (m_timer placed at alpha 0) to "_normal"; the clock is drawn after the open,
+    /// at mid time and in the last 10 seconds ("_busy").
+    /// </summary>
+    [Test]
+    [GameData]
+    public void TheClockIsDrawnAfterTheOpenAtMidTimeAndInTheLastTenSeconds()
+    {
+        var g = Load(1_000_000, 1_200_000, ticks: 0);
+        g.Step(0);
+        Assert.That(g.C.ShownTime, Is.EqualTo("2000"));
+        void Frames(int n) { for (int i = 0; i < n; i++) { g.H.Player.Tick(); g.Step(33); } }
+        Frames(30);                                    // the open tween done
+        AssertClockDrawn(g, "after the open");
+        g.Step(600_000); Frames(10);
+        Assert.That(g.C.ShownTime, Does.StartWith("09"));
+        AssertClockDrawn(g, "at mid time");
+        g.Step(1_000_000 + 1_200_000 - 8_000 - 40 * 33 - g.Server); Frames(40);   // 8 s left after the frames
+        Assert.That(g.C.ShownTime, Does.StartWith("000"), "under 10 seconds");
+        AssertClockDrawn(g, "in the last 10 seconds");
+        Assert.That(g.RT.Errors, Is.Empty);
     }
 
     [Test]
