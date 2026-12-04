@@ -23,6 +23,34 @@ public static class PerSkillFile
             + xml.Substring(close + 1, end - close - 1) + "</skill></ms2>";
     }
 
+    /// <summary>
+    /// The document of <see cref="Wrap"/>'s text with one parse: the file read from <paramref name="open"/>, mapped in place
+    /// (<see cref="Ms2.Formats.World.SkillTable.ToSkillRows(System.Xml.Linq.XDocument)"/>) and its root moved under a new
+    /// &lt;ms2&gt; as &lt;skill id="..."&gt;, instead of parsed, written back as text, wrapped and parsed again. A file whose
+    /// streamed read or parse fails, or whose root is not a plain &lt;ms2&gt;, takes the text route (<paramref name="text"/>,
+    /// the whole entry) as before. A skilldata file (no per-skill id) is parsed as it is.
+    /// </summary>
+    public static System.Xml.Linq.XDocument Document(string entry, Func<TextReader> open, Func<string> text)
+    {
+        System.Xml.Linq.XDocument d;
+        try { using var r = open(); d = System.Xml.Linq.XDocument.Load(r); }
+        catch (Exception) { return System.Xml.Linq.XDocument.Parse(Wrap(entry, text())); }
+        string id = Id(entry);
+        if (id == null) return d;
+        var root = d.Root;
+        if (root.Name != "ms2") return System.Xml.Linq.XDocument.Parse(Wrap(entry, text()));
+        Ms2.Formats.World.SkillTable.ToSkillRows(d);
+        if (root.IsEmpty) { Unwrapped(""); return d; }
+        // the row takes its id from the file name, first; a root id attribute of its own is dropped
+        var attrs = root.Attributes().Where(a => a.Name != "id").ToList();
+        root.RemoveAttributes();
+        root.Add(new System.Xml.Linq.XAttribute("id", long.Parse(id, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture)));
+        root.Add(attrs);
+        root.Name = "skill";
+        root.Remove();
+        return new System.Xml.Linq.XDocument(new System.Xml.Linq.XElement("ms2", root));
+    }
+
     static readonly System.Text.RegularExpressions.Regex RootId = new(@"\sid\s*=\s*(""[^""]*""|'[^']*')");
     static int unwrapped;
     /// <summary>How many per-skill files Wrap could not wrap (they are left out of the tables); a test reads it.</summary>

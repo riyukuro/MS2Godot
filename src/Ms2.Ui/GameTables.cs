@@ -177,9 +177,11 @@ public sealed class GameTables
         var skillFiles = SkillFiles(packs);
         // the cast motions' table (Ms2.Formats SkillTable: motions, effects, moves) is filled from the same read, so the field
         // build's prefetch reads the files once for both and the first cast does not read them again on its frame
+        // and so is the attacks' damage table (SkillDamage): the per-skill GMS2 files cost about 2 s and 3 GB of garbage a read
         var motionRows = new Ms2.Formats.World.SkillTable(collect);
-        Skills = new Skills.SkillTables(r.Jobs, new Skills.SkillDataTable(() => skillFiles.Select(SkillXml), collect,
-            e => { if (int.TryParse((string)e.Attribute("id"), out int id)) motionRows.Add(id, e); },
+        Ms2.Ui.Skills.SkillDamageTable.Feed damageFeed = null;
+        Skills = new Skills.SkillTables(r.Jobs, new Skills.SkillDataTable(() => FeedDamage(skillFiles.Select(SkillXml), f => damageFeed = f), collect,
+            e => { damageFeed?.Add(e); if (int.TryParse((string)e.Attribute("id"), out int id)) motionRows.Add(id, e); },
             skillFiles.Count != 0 && Ms2.Ui.Skills.PerSkillFile.Id(skillFiles[0]) != null));
         Ms2.Formats.World.SkillTable.SetSource(packs, FedRows(Skills.Skills, motionRows));
         additionalCache = packs.DataDir is { } dataDir ? Ms2.Ui.Skills.AdditionalCache.Open(AdditionalCacheOf(dataDir)) : null;
@@ -1303,7 +1305,23 @@ public sealed class GameTables
     {
         return Ms2.Ui.Skills.PerSkillFile.Wrap(entry, Ms2.Formats.Text.PackXml.Text(packs.Read("Xml", entry)));
     }
-    XDocument SkillXml(string path) => Ms2.Ui.Skills.PerSkillFile.Id(path) == null ? Xml(path) : packs.Exists("Xml", path) ? XDocument.Parse(SkillText(path)) : null;
+    // streamed into the document (no text of the whole file); a file that does not read so goes the text route
+    XDocument SkillXml(string path) => packs.Exists("Xml", path)
+        ? Ms2.Ui.Skills.PerSkillFile.Document(path, () => Ms2.Formats.Text.PackXml.Reader(packs.OpenRead("Xml", path)), () => Ms2.Formats.Text.PackXml.Text(packs.Read("Xml", path)))
+        : null;
+    /// <summary>The skill table's documents, with <see cref="SkillDamage"/> fed from the same read (<paramref name="set"/> gives
+    /// the feed to the skill table's each while they are read): stored when every document was given.</summary>
+    IEnumerable<XDocument> FeedDamage(IEnumerable<XDocument> docs, Action<Ms2.Ui.Skills.SkillDamageTable.Feed> set)
+    {
+        var feed = SkillDamage.BeginFeed();
+        set(feed);
+        try
+        {
+            foreach (var d in docs) yield return d;
+            feed?.End();
+        }
+        finally { set(null); }
+    }
     TextReader SkillReader(string path) => Ms2.Ui.Skills.PerSkillFile.Id(path) == null ? XmlText(path) : packs.Exists("Xml", path) ? new StringReader(SkillText(path)) : null;
     Ms2.Ui.Skills.SkillDamageTable skillDamage;
     object skillDamageLock;
