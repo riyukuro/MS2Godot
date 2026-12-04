@@ -30,7 +30,7 @@ namespace Ms2Godot;
 /// <see cref="Dof"/> is on (the graphic option advancedEffect): the bloom sum (mode 7) or the HDR-off scene stays gamma in the
 /// colour buffer, the scene goes to quarter size and is blurred (8, 9), the depth buffer makes the blur mask (10) that is spread
 /// across and down (11), and the last pass (12, or 13 with the outline) mixes scene and blur by the mask and converts. Off, it
-/// runs no pass and holds no target.
+/// runs no pass, holds no target and compiles none of its passes.
 /// </summary>
 public partial class Ms2Bloom : CompositorEffect
 {
@@ -63,6 +63,10 @@ public partial class Ms2Bloom : CompositorEffect
         "12\n#define OUTLINE",
     };
     static readonly int Modes = ModeDefines.Length;
+    /// <summary>The first depth of field mode: 7 to 13 are compiled on the first frame that draws it (<see cref="DofReady"/>).</summary>
+    const int FirstDofMode = 7;
+    /// <summary>Render thread: 0 the depth of field's shaders not compiled yet, 1 compiled, -1 they failed (it stays off).</summary>
+    int dofShaders;
     readonly Rid[] shaders = new Rid[ModeDefines.Length], pipes = new Rid[ModeDefines.Length];
     Rid sampler, point, bright, blurH, blurV, black, outlineH, outlineV, dofA, dofB, dofMaskA, dofMaskB;
     Vector2I quarter, outlineSize, dofSize;
@@ -175,7 +179,10 @@ void main() {
 }
 #elif MODE == 10
 // Dof_DepthBlurMask: the client's depth texture holds z before the divide, (view depth - zn) * zf / (zf - zn); Godot's
-// depth is reversed (1 at the near plane, 0 where nothing was drawn, which the client's ps kills: the click's black stays)
+// depth is reversed (1 at the near plane, 0 where nothing was drawn, which the client's ps kills: the click's black stays).
+// The view depth from it: perspective n f / (raw (f - n) + n), orthogonal (linear) f - raw (f - n). The client's own
+// orthogonal z would be 0..1 and put every pixel inside gfNearZ (all blurred); its field camera is never orthogonal, so the
+// orthogonal view depth goes through the same conversion as the perspective one
 layout(set = 0, binding = 0) uniform sampler2D depth;
 layout(rgba8, set = 0, binding = 1) uniform restrict writeonly image2D dst;
 void main() {
@@ -185,8 +192,8 @@ void main() {
 	float m = 0.0;
 	if (raw > 0.0) {
 		float zr = pc.z_far - pc.z_near;
-		float d = pc.ortho > 0.5 ? 1.0 - raw
-			: (pc.z_near * pc.z_far / (raw * zr + pc.z_near) - pc.z_near) * pc.z_far / zr;
+		float vd = pc.ortho > 0.5 ? pc.z_far - raw * zr : pc.z_near * pc.z_far / (raw * zr + pc.z_near);
+		float d = (vd - pc.z_near) * pc.z_far / zr;
 		if (d <= pc.dof_near) m += (1.0 - d / pc.dof_near) * DOF_STRENGTH;
 		if (d >= pc.dof_far && d <= pc.dof_far + DOF_FADE) m += clamp((d - pc.dof_far) / DOF_FADE, 0.0, 1.0) * DOF_STRENGTH;
 		if (d >= pc.dof_far + DOF_FADE) m += DOF_STRENGTH;
@@ -296,24 +303,13 @@ void main() {
             return;
         }
         var dof = DofDefines();
-        for (int m = 0; m < Modes; m++)
-        {
-            var defines = $"#define MODE {ModeDefines[m]}\n" + dof;
-            var spirv = rd.ShaderCompileSpirVFromSource(new RDShaderSource
+        for (int m = 0; m < FirstDofMode; m++)
+            if (!Compile(m, dof))
             {
-                Language = RenderingDevice.ShaderLanguage.Glsl,
-                SourceCompute = "#version 450\n" + defines + Code,
-            });
-            if (!string.IsNullOrEmpty(spirv.CompileErrorCompute))
-            {
-                GD.PushError("bloom shader: " + spirv.CompileErrorCompute);
                 rd = null;
                 setup = -1;
                 return;
             }
-            shaders[m] = rd.ShaderCreateFromSpirV(spirv);
-            pipes[m] = rd.ComputePipelineCreate(shaders[m]);
-        }
         black = rd.TextureCreate(new RDTextureFormat { Format = RenderingDevice.DataFormat.R8G8B8A8Unorm, Width = 1, Height = 1, UsageBits = RenderingDevice.TextureUsageBits.SamplingBit | RenderingDevice.TextureUsageBits.CanUpdateBit }, new RDTextureView(), new Array<byte[]> { new byte[4] });
         sampler = rd.SamplerCreate(new RDSamplerState
         {
@@ -332,6 +328,55 @@ void main() {
             RepeatV = RenderingDevice.SamplerRepeatMode.ClampToEdge,
         });
         setup = 1;
+    }
+
+    /// <summary>Compiles one mode's pass; false (and the error logged) when the shader does not compile.</summary>
+    bool Compile(int m, string dof)
+    {
+        var spirv = rd.ShaderCompileSpirVFromSource(new RDShaderSource
+        {
+            Language = RenderingDevice.ShaderLanguage.Glsl,
+            SourceCompute = "#version 450\n" + $"#define MODE {ModeDefines[m]}\n" + dof + Code,
+        });
+        if (!string.IsNullOrEmpty(spirv.CompileErrorCompute))
+        {
+            GD.PushError("bloom shader: " + spirv.CompileErrorCompute);
+            return false;
+        }
+        shaders[m] = rd.ShaderCreateFromSpirV(spirv);
+        pipes[m] = rd.ComputePipelineCreate(shaders[m]);
+        return true;
+    }
+
+    /// <summary>The depth of field's passes (modes 7-13), compiled on the render thread the first frame that draws it, so
+    /// with advancedEffect off (the default) and in the gamma-only views no time goes to them. A failed compile leaves the
+    /// depth of field off; the bloom and the conversion keep running.</summary>
+    bool DofReady()
+    {
+        if (dofShaders == 0)
+        {
+            dofShaders = 1;
+            var dof = DofDefines();
+            for (int m = FirstDofMode; m < Modes; m++)
+                if (!Compile(m, dof))
+                {
+                    dofShaders = -1;
+                    break;
+                }
+        }
+        return dofShaders > 0;
+    }
+
+    /// <summary>The passes compiled so far (a check reads it once the effect has drawn).</summary>
+    public int CompiledPasses
+    {
+        get
+        {
+            int n = 0;
+            for (int m = 0; m < Modes; m++)
+                if (shaders[m].IsValid) n++;
+            return n;
+        }
     }
 
     Rid Target(Vector2I size) => rd.TextureCreate(new RDTextureFormat
@@ -478,7 +523,7 @@ void main() {
         if (sceneBuffers is not RenderSceneBuffersRD buffers) return;
         var size = buffers.GetInternalSize();
         var mask = size.X > 0 && size.Y > 0 ? OutlineMask(size) : default;
-        bool dof = Dof && size.X >= 4 && size.Y >= 4 && DofSetup(renderData);
+        bool dof = Dof && size.X >= 4 && size.Y >= 4 && DofReady() && DofSetup(renderData);
         if (!dof && dofA.IsValid) FreeDofTargets();
         if (ConvertOnly)
         {
@@ -530,12 +575,15 @@ void main() {
         using var scene = renderData.GetRenderSceneData();
         if (scene == null) return false;
         var proj = scene.GetCamProjection();
-        ortho = proj.IsOrthogonal() ? 1f : 0f;
-        // the scene data's projection is the one the frame drew with: reversed z in 0..1 (depth = c22 + c32 / view depth with
-        // c22 = n / (f - n), c32 = n f / (f - n)), which GetZNear / GetZFar (GL's -1..1) do not read; the planes from its z terms
+        bool orthogonal = proj.IsOrthogonal();
+        ortho = orthogonal ? 1f : 0f;
+        // the scene data's projection is the one the frame drew with: reversed z in 0..1, which GetZNear / GetZFar (GL's
+        // -1..1) do not read; the planes from its z terms. Perspective: depth = c32 / view depth - c22 with c22 = n / (f - n),
+        // c32 = n f / (f - n); orthogonal: depth = c32 - c22 view depth with c22 = 1 / (f - n), c32 = f / (f - n)
         float c22 = proj.Z.Z, c32 = proj.W.Z;
-        zNear = c32 / (1f + c22);
-        zFar = c22 != 0 ? c32 / c22 : 0;
+        if (c22 == 0) return false;
+        zNear = orthogonal ? (c32 - 1f) / c22 : c32 / (1f + c22);
+        zFar = c32 / c22;
         return zFar > zNear;
     }
 
