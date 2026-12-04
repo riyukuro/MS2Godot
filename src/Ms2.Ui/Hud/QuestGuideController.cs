@@ -67,6 +67,15 @@ public sealed class QuestGuideController : UiController
     /// <summary>FUN_141275260(id, 1, 1): the system notice of a common string id (AddQuestEntity's 0x5f1, the tracker is full).</summary>
     public Action<int> Notice;
 
+    /// <summary>CMyCharacter::GetStage (@0x140d9f4e0): the dungeon stage the character stands in, null outside one.</summary>
+    public Func<RoomStageDungeonCli> Stage = () => null;
+    /// <summary>CStringTable::FUN_141811980(0x3c, id): a mission's name (GetName of DungeonMissionData).</summary>
+    public Func<uint, string> MissionName = _ => "";
+    /// <summary>CStringTable::FUN_141811980(0x45, room id): the dungeon room's goal text.</summary>
+    public Func<uint, string> DungeonGoal = _ => "";
+    /// <summary>The common string of a key (the row texts of <see cref="DungeonMissionCli.Text"/>).</summary>
+    public Func<string, string> CommonText = _ => "";
+
     /// <summary>m_30: the movie is up.</summary>
     public bool Loaded => Host?.Entity != null;
 
@@ -146,13 +155,53 @@ public sealed class QuestGuideController : UiController
         Host.Invoke("buildAll", list);
     }
 
+    /// <summary>CFeatureManager's feature 0x71: the tracker's dungeon section (AddMission, uiquesteventlistener.cpp:764).</summary>
+    const int DungeonMissionFeature = 0x71;
+
     /// <summary>
-    /// AddMission (uiquesteventlistener.cpp:759): outside a dungeon stage, addMission(obj, "field") with FUN_141aaddb0's
-    /// conditions and the panel's toggle, when the field has missions.
+    /// AddMission (uiquesteventlistener.cpp:759): in a dungeon stage with feature 0x71, addMission(obj, "dungeon") with
+    /// <see cref="DungeonMissionObject"/> (nothing for a stage without a room or missions, nothing at all without the feature);
+    /// outside a stage, addMission(obj, "field") with FUN_141aaddb0's conditions and the panel's toggle, when the field has missions.
     /// </summary>
     void AddMission()
     {
-        if (MissionObject() is { } obj) Host.Invoke("addMission", obj, "field");
+        if (Stage() != null)
+        {
+            if (FeatureOn(DungeonMissionFeature) && DungeonMissionObject() is { } dungeon) Host.Invoke("addMission", dungeon, "dungeon");
+        }
+        else if (MissionObject() is { } obj) Host.Invoke("addMission", obj, "field");
+    }
+
+    /// <summary>
+    /// FillDungeonMissionEntity (@0x141aae150, uiquesteventlistener.cpp:1131): null without the movie, a stage, its room or any
+    /// mission; else "dungeonGoal" (string table 0x45 by the room id, only when it has text), "conditions" with one row per mission
+    /// (its <see cref="DungeonMissionCli.Text"/> through FUN_141aae4f0 @0x141aae4f0, "satisfied" false: the colour of the text says
+    /// it) and the panel's "toggle".
+    /// </summary>
+    AsObject DungeonMissionObject()
+    {
+        if (!Loaded || Stage() is not { Room: { } room } stage || stage.Missions.Count == 0) return null;
+        var conditions = new List<object>(stage.Missions.Count);
+        for (int i = 0; i < stage.Missions.Count; i++)
+        {
+            var m = stage.Missions[i];
+            conditions.Add(new Dictionary<string, object> { ["text"] = m.Text(MissionName(m.Id), CommonText), ["satisfied"] = false });
+        }
+        var goal = DungeonGoal(room.Id);
+        return string.IsNullOrEmpty(goal)
+            ? Host.Obj(("conditions", conditions), ("toggle", missionToggle ? 1 : 0))
+            : Host.Obj(("dungeonGoal", goal), ("conditions", conditions), ("toggle", missionToggle ? 1 : 0));
+    }
+
+    /// <summary>
+    /// FUN_141aab700 (@0x141aab700, uiquesteventlistener.cpp:683), the tracker's handler of the DungeonMission packet (RecvOp 0x100,
+    /// registered at OnLoadComplete, dropped by vfunc_26): a first byte of 1 (some missions updated) is UpdateDungeonMission
+    /// (@0x141aadbc0), updateMission with <see cref="DungeonMissionObject"/>; any other mode does nothing here. It runs after the
+    /// stage's own handler only when it was registered later.
+    /// </summary>
+    public void OnDungeonMissionPacket(Maple2.PacketLib.Tools.ByteReader r)
+    {
+        if (r.ReadByte() == 1 && DungeonMissionObject() is { } obj) Host.Invoke("updateMission", obj);
     }
 
     /// <summary>
@@ -163,6 +212,7 @@ public sealed class QuestGuideController : UiController
     /// </summary>
     void UpdateMission()
     {
+        if (Stage() != null) return;        // vfunc_o178_9 (:673): a dungeon stage has its own section
         if (Loaded && MissionObject() is { } obj) Host.Invoke("updateMission", obj);
     }
 

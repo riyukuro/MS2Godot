@@ -2408,6 +2408,10 @@ public partial class HudScene : Node, IUiStageHost
             JobGroup = () => Ms2Godot.Net.LiveSession.Instance?.Me.User?.JobCode,
             NpcFields = npc => QuestCommon.NpcFields(meta, log.State, npc),
             NearestMap = (current, maps) => QuestMapGraph.Shared(assets.Packs).Graph.NearestMap(current, maps),
+            Stage = () => Ms2Godot.Net.LiveSession.Instance?.Stage,
+            MissionName = id => hudModel.Tables.DungeonMissionName(id),
+            DungeonGoal = id => hudModel.Tables.DungeonGoal(id),
+            CommonText = key => hudModel.Tables.Common(key),
         };
         questGuideSide.Notice = id => SystemNotice(Ms2.Formats.Text.CommonStringIds.Key(id) ?? "");
         var guideGoto = QuestGoto(() => log.State);
@@ -2457,6 +2461,9 @@ public partial class HudScene : Node, IUiStageHost
         quests.TrackingChanged += tracking;
         quests.ResultReceived += result;
         quests.Reloaded += reloaded;
+        // OnLoadComplete's RegisterHandler(0x100) (uiquesteventlistener.cpp:410), dropped by vfunc_26 (:418)
+        Action<Maple2.PacketLib.Tools.ByteReader> missionHandler = c.OnDungeonMissionPacket;
+        live.DungeonMissionHandlers.Register(missionHandler);
         // NotifyChangeMyLevel (UIQuestGuideDialog::OnChangeMyLevel, uiquesteventlistener.cpp:692): the status change of the level
         Action<StatusEvent> level = e => { if (e == StatusEvent.Level) c.OnChangeMyLevel(); };
         hudModel.Changed += level;
@@ -2470,6 +2477,7 @@ public partial class HudScene : Node, IUiStageHost
             quests.TrackingChanged -= tracking;
             quests.ResultReceived -= result;
             quests.Reloaded -= reloaded;
+            live.DungeonMissionHandlers.Unregister(missionHandler);
         };
     }
 
