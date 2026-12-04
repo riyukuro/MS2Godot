@@ -122,7 +122,10 @@ public static class AtlasCache
         if (!sets.TryGetValue(packs, out var s) || !s.Ready || s.Store == null || CacheStore.Mode is "off" or "check") return null;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var px = new Pixels { Entry = entry, Buffers = ImageCache.Buffers.Take() };
-        var c = ImageCache.Read(s.Store, Piece(entry), KeyOf(entry, s.Config), px.Buffers, out px.Size, out px.ReadMs, out px.Diff);
+        (ImageBlob.Kind kind, int w, int h, ArraySegment<byte> bytes)? c;
+        // a damaged file's removal can throw past the read's own catch: the buffers still go back to the spares
+        try { c = ImageCache.Read(s.Store, Piece(entry), KeyOf(entry, s.Config), px.Buffers, out px.Size, out px.ReadMs, out px.Diff); }
+        catch { px.Release(); throw; }
         px.DecodeMs = sw.Elapsed.TotalMilliseconds - px.ReadMs;
         if (c is { } v) { px.Found = true; px.Kind = v.kind; px.W = v.w; px.H = v.h; px.Bytes = v.bytes; }
         else px.Release();

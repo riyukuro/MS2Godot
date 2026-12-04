@@ -87,7 +87,7 @@ public partial class MovieDialog : Node2D
     PerfLog.Steps openPerf;
     long openedAt;
 
-    // processed only while an open is being timed (MS2_PERF): no per-frame call otherwise
+    // processed only while an open is being timed (MS2_PERF) or its atlases read ahead wait (the first two frames): no per-frame call otherwise
     public override void _Ready() => SetProcess(openPerf != null || atlasReads != null);
 
     // the atlases the open reads ahead; the ones the first frame's sync (the view, a child, processes after this node) did
