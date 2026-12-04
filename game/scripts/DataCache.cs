@@ -128,12 +128,24 @@ public static class DataCache
         };
     }
 
-    /// <summary>The quest tables, from the cache when it holds this load (else parsed and cached); the outcome goes to the perf log.</summary>
+    static readonly Dictionary<string, QuestTable> questTables = new(System.StringComparer.Ordinal);
+
+    /// <summary>
+    /// The quest tables, from the cache when it holds this load (else parsed and cached); the outcome goes to the perf log.
+    /// One table per data folder and load settings for the process: the NPC dialogs and the HUD's dialogs ask with the same
+    /// settings and share it (the table is read-only once loaded), so entering a field reads it once, not once per asker.
+    /// </summary>
     public static QuestTable Quests(PackSet packs, QuestConfig c)
     {
-        var t = QuestTable.Load(packs, c.Languages, c.Locale, c.FeaturesOff, Store(packs.DataDir), out var outcome);
-        Log(outcome);
-        return t;
+        string key = packs.DataDir + "\n" + QuestTable.CacheConfig(c.Languages, c.Locale, c.FeaturesOff);
+        lock (questTables)
+        {
+            if (questTables.TryGetValue(key, out var had)) return had;
+            var t = QuestTable.Load(packs, c.Languages, c.Locale, c.FeaturesOff, Store(packs.DataDir), out var outcome);
+            Log(outcome);
+            questTables[key] = t;
+            return t;
+        }
     }
 
     /// <summary>The setup step (a worker thread): writes the files of the tables that are missing; the names of those built.</summary>

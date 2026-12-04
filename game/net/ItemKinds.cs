@@ -14,42 +14,28 @@ namespace Ms2Godot.Net;
 public sealed class ItemKinds
 {
     readonly PackSet packs;
-    readonly Dictionary<int, Dictionary<int, (int Type, bool Skin, bool Ucc, uint SlotMax, string SlotIcon)>> files = new();
     HashSet<int> customNotes;
-    /// <summary>The id prefixes without an itemdata/{prefix}.xml (GMS2 keeps one file per item): found when the prefix's rows were loaded.</summary>
-    readonly HashSet<int> noPrefixFile = new();
+    /// <summary>Whether each id prefix has an itemdata/{prefix}.xml (GMS2 keeps one file per item instead), asked once per prefix.</summary>
+    readonly Dictionary<int, bool> prefixFile = new();
     readonly Ms2.Ui.Items.ItemDataTable perItem;
-    public ItemKinds(PackSet packs) { this.packs = packs; perItem = new Ms2.Ui.Items.ItemDataTable(packs); }
+
+    /// <param name="items">The item data rows (CItemData::Load of the selected environment); the session passes the table the
+    /// windows read, so the itemdata files are parsed once for both. Null makes a table of its own.</param>
+    public ItemKinds(PackSet packs, Ms2.Ui.Items.ItemDataTable items = null) { this.packs = packs; perItem = items ?? new Ms2.Ui.Items.ItemDataTable(packs); }
 
     static XDocument Doc(PackSet p, string entry) => PackXml.Parse(p.Read("Xml", entry));
 
-    (int Type, bool Skin, bool Ucc, uint SlotMax, string SlotIcon)? Row(int id)
+    bool NoPrefixFile(int id)
     {
         int prefix = id / 100000;
-        if (!files.TryGetValue(prefix, out var rows))
-        {
-            rows = new();
-            string entry = $"itemdata/{prefix}.xml";
-            if (!packs.Exists("Xml", entry)) noPrefixFile.Add(prefix);
-            else
-                foreach (var e in Doc(packs, entry).Root.Elements("item"))
-                {
-                    if (!int.TryParse((string)e.Attribute("id"), out int i)) continue;
-                    // the client loads the element of the selected environment; an item without one has no data (an empty <item id/> row)
-                    if (Ms2.Ui.FeatureElements.SelectEnvironment(packs, e) is not { } env) continue;
-                    var prop = env.Element("property");
-                    int.TryParse((string)prop?.Attribute("type"), out int type);
-                    int.TryParse((string)prop?.Attribute("skinType"), out int skin);
-                    uint slotMax = uint.TryParse((string)prop?.Attribute("slotMax"), out uint sm) ? Math.Min(sm, 99999u) : 1;   // CItemProperty: default 1, capped at 99999
-                    rows[i] = (type, skin != 0, !string.IsNullOrEmpty((string)env.Element("ucc")?.Attribute("mesh")), slotMax, (string)prop?.Attribute("slotIcon") ?? "");
-                }
-            files[prefix] = rows;
-        }
-        if (rows.TryGetValue(id, out var r)) return r;
-        // the data keeps one file per item (GMS2 item/<a>/<bb>/<id>.xml): the same CItemData::Load rows, through the table's lazy index
-        if (rows.Count == 0 && perItem.Get(id) is { } d) return (d.Type, d.SkinType != 0, d.HasCubeTextureMesh, Math.Min(d.SlotMax, 99999u), d.SlotIcon);
-        return null;
+        if (!prefixFile.TryGetValue(prefix, out bool has)) prefixFile[prefix] = has = packs.Exists("Xml", $"itemdata/{prefix:000}.xml");
+        return !has;
     }
+
+    // the client loads the element of the selected environment; an item without one has no data (an empty <item id/> row).
+    // GMS2 (item/<a>/<bb>/<id>.xml) gives the same CItemData::Load rows through the table's lazy index.
+    (int Type, bool Skin, bool Ucc, uint SlotMax, string SlotIcon)? Row(int id) =>
+        perItem.Get(id) is { } d ? (d.Type, d.SkinType != 0, d.HasCubeTextureMesh, Math.Min(d.SlotMax, 99999u), d.SlotIcon) : null;
 
     bool CustomNote(int id)
     {
@@ -72,7 +58,7 @@ public sealed class ItemKinds
         if (r.Ucc || r.Type == 0x16) x |= ItemExtra.Ugc;
         if (r.Type == 7) x |= ItemExtra.Gem;
         // GMS2 keeps the flag in the item's own file (no itemdata/<n>.xml), KMS in musicscore.xml
-        if (r.Type == 0xc && (CustomNote(id) || (noPrefixFile.Contains(id / 100000) && perItem.Get(id) is { CustomNote: true }))) x |= ItemExtra.Music;
+        if (r.Type == 0xc && (CustomNote(id) || (NoPrefixFile(id) && perItem.Get(id) is { CustomNote: true }))) x |= ItemExtra.Music;
         if (r.Type == 0xb) x |= ItemExtra.Pet;
         return x;
     }
@@ -101,7 +87,7 @@ public sealed class ItemKinds
     public int TabOf(int id)
     {
         if (Row(id) is not { } r) return 7;
-        if (noPrefixFile.Contains(id / 100000) && perItem.Get(id)?.Gms2WireTab(pieceTabOn ??= Ms2.Ui.LobbyFeatures.IsEnabled(packs,
+        if (NoPrefixFile(id) && perItem.Get(id)?.Gms2WireTab(pieceTabOn ??= Ms2.Ui.LobbyFeatures.IsEnabled(packs,
                 Ms2.Ui.Items.ItemData.Gms2PieceTabFeature)) is int wire)
             return Gms2InventoryTab.FromWire(wire);
         switch (r.Type)

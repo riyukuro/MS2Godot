@@ -1853,7 +1853,7 @@ public partial class LiveSession : Node
     static Func<int, EquipSlot> ItemSlotTable() {
         ItemModelSlots slots = null;
         return id => {
-            try { return (slots ??= new ItemModelSlots(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir))).SlotOf(id); }
+            try { return (slots ??= new ItemModelSlots(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), SharedItemTable())).SlotOf(id); }
             catch (Exception e) { GD.Print($"live: item model table unavailable ({e.Message})"); return EquipSlot.Unknown; }
         };
     }
@@ -1869,9 +1869,14 @@ public partial class LiveSession : Node
     }
 
     static Ms2.Ui.Items.ItemDataTable itemData;
+    /// <summary>The item data table the windows read (GameTables.Items, built in the lobby): the packet readers' item kinds and
+    /// model slots and the session's own item lookups take their rows from it, so each itemdata file is parsed once per process,
+    /// not once per reader.</summary>
+    static Ms2.Ui.Items.ItemDataTable SharedItemTable() =>
+        Ms2.Ui.GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).Items;
     /// <summary>The worn layer of an item (ItemDataTable.WornLayer); null when the item data is missing.</summary>
     public static int? WornLayer(int itemId) {
-        try { return (itemData ??= new Ms2.Ui.Items.ItemDataTable(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir))).WornLayer(itemId); }
+        try { return (itemData ??= SharedItemTable()).WornLayer(itemId); }
         catch (Exception e) { GD.Print($"live: item data unavailable ({e.Message})"); return null; }
     }
 
@@ -1889,12 +1894,12 @@ public partial class LiveSession : Node
 
     /// <summary>FUN_14053f870: the item's data; null when unknown or the item data is missing.</summary>
     internal static Ms2.Ui.Items.ItemData ItemDataOf(int itemId) {
-        try { return (itemData ??= new Ms2.Ui.Items.ItemDataTable(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir))).Get(itemId); }
+        try { return (itemData ??= SharedItemTable()).Get(itemId); }
         catch (Exception e) { GD.Print($"live: item data unavailable ({e.Message})"); return null; }
     }
 
     static ItemKinds kinds;
-    static ItemKinds Kinds() => kinds ??= new ItemKinds(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir));
+    static ItemKinds Kinds() => kinds ??= new ItemKinds(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), SharedItemTable());
 
     static Ms2.Quest.QuestKinds.Background questKinds;
     static string questKindsDir;
