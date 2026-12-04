@@ -18,7 +18,7 @@ namespace Ms2Godot.Tests;
 /// (Page Up is Pageup, F11 and F12, Print Scrn, Pause, Home, End, Insert, Delete, the arrows, the keypad, either Ctrl, Shift
 /// and Alt, the Windows keys), and every id the table names with no keyboard label (a mouse button, a game pad button) or does
 /// not name maps to no key.</item>
-/// <item>The reverse map the hot key capture reads (HudScene.IdOfGodotKey) gives, for each of those keys, an id that maps back to it.</item>
+/// <item>The reverse map the hot key field reads (HudScene.IdOfGodotKey) gives, for each of those keys, an id that maps back to it.</item>
 /// <item>A key event's id (HudScene.IdOfKey, the hot key field and the cast walk): the left and right Ctrl, Shift, Alt and
 /// Windows keys (InputEventKey.Location) give their own ids, a key event with no side gives the left one.</item>
 /// <item>The default bindings: every keyboard id the default table binds to an action maps to a key.</item>
@@ -69,7 +69,7 @@ public partial class KeyMapCheck : Node
             if (want != null) named++;
             if (got != want) fails.Add($"id {id} (0x{id:x}) \"{label}\": maps to {got?.ToString() ?? "no key"}, the label means {want?.ToString() ?? "no key"}");
             if (want is { } k && Call<int>("IdOfGodotKey", k) is var back && Call<Key?>("GodotKeyOfId", back) != k)
-                fails.Add($"id {id} \"{label}\": the capture reads {k} as id {back}, which maps to {Call<Key?>("GodotKeyOfId", back)?.ToString() ?? "no key"}");
+                fails.Add($"id {id} \"{label}\": the reverse map reads {k} as id {back}, which maps to {Call<Key?>("GodotKeyOfId", back)?.ToString() ?? "no key"}");
         }
         // NiInputKeyboard's KEY_LCONTROL/KEY_RCONTROL, KEY_LSHIFT/KEY_RSHIFT, KEY_LMENU/KEY_RMENU, KEY_LWIN/KEY_RWIN
         foreach (var (key, left, right) in new[] { (Key.Ctrl, 0x1d, 0x6b), (Key.Shift, 0x2a, 0x36), (Key.Alt, 0x38, 0x76), (Key.Meta, 0x82, 0x83) })
