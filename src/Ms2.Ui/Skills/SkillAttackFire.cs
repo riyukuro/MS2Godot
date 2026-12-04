@@ -43,7 +43,8 @@ public static class SkillAttackFire
     /// StateSkill::FireAttacksAtPoint @0x1417f0f10 (stateskill.cpp:2272): from the current attack, every attack in a row whose
     /// point is set and equal to the first's fires (FireCurrentAttack, m_nAttack++). The count it fires; 0 without a point.
     /// The caller has already checked the text key against the current attack's point (StateSkill::TextKeyEvent,
-    /// stateskill.cpp:980). STILL-OPEN: the record's m_n9c stop and the loop flags m_b111 / m_bLoop are not kept.
+    /// stateskill.cpp:980). The record's m_n9c stop (:2276) is the caller's (<see cref="SkillCast.QueuedCharge"/>), and the loop
+    /// flags m_b111 / m_bLoop set before it (:981-985) are <see cref="SkillLoop.OnAttackPoint"/>'s.
     /// </summary>
     public static int AttacksAtPoint(CastRecord r, int attack)
     {
@@ -71,8 +72,9 @@ public static class SkillAttackFire
     /// returns before any record and the send goes without targets. <paramref name="pkMode"/> is the field's pk mode
     /// (PC::vfunc_122's hostility).
     /// The record keeps the attack as its m_nAttackIndex (FireCurrentAttack, stateskill.cpp:2264).
-    /// STILL-OPEN: the castTarget kind (FUN_1417e95a0's m_n60, 0 here) and the context's extra kind flags.
-    /// STILL-OPEN: class 10's direction (FUN_141489940: -UNIT_X through the record's full euler rotation), the magic models,
+    /// The castTarget kind (FUN_1417e95a0's m_n60) and the context's extra kind flags are 0 on this path, as here.
+    /// STILL-OPEN: class 10's direction (FUN_141489940: -UNIT_X through the record's full euler rotation; the FPS camera mode
+    /// CFPSCameraMode, camera.cpp:2039, is not ported), the magic models,
     /// SetTargetStartTicks and the record's attack ticks (m_mapC0) are not ported; the send is made whenever the caller is the
     /// own player (vfunc_108).
     /// </summary>

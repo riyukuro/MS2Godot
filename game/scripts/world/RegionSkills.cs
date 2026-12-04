@@ -18,7 +18,8 @@ namespace Ms2Godot.World;
 /// (GetLevelData @0x1407e90a0 is an exact level lookup), then AddRegionSkillObject (@0x141bc32d0);</item>
 /// <item>mode 1: RemoveRegionSkillObject (@0x141bc33d0, worldservice_1.cpp:4180-4189): Reset, then the effects fade out over
 /// RegionSkillFadeOutDuration;</item>
-/// <item>mode 2: StopLoopEffects (@0x1416f6e40), which has nothing to stop here (see <see cref="RegionSkillObject"/>).</item>
+/// <item>mode 2: StopLoopEffects (@0x1416f6e40, regionskillobject.cpp:294-298): the loop effect hidden by the last hit shows
+/// again (see <see cref="RegionSkillObject"/>).</item>
 /// </list>
 /// The world tick (@0x141bcb830, worldservice_1.cpp:9661-9665) runs UpdateEffects with the server tick. The node goes with the
 /// field (the field leave drops every object). Messages that came before the node (the session's log of the field) are

@@ -197,8 +197,10 @@ public sealed class StateHitData
 /// hit and vfunc_34 (@0x1416529f0, :968) for a dot, as far as the state they change to and the push go.
 /// The auto taxi cancel (CAutoFindTaxiStation::FUN_1409f1a00, pc.cpp:896) is the session's, before this
 /// (<see cref="AutoFindTaxiStation.CancelUnlessFound"/>).
-/// STILL-OPEN, not here: the buffs' hit invoke effects (PlayInvokeEffectsByEvent), the state's vfunc_6, the color boost, the hit sound, the death hand-off
-/// (FUN_141653740) and the DPS meter.
+/// Ported elsewhere: the buffs' hit invoke effects (PlayInvokeEffectsByEvent, the remote layer's PlayHitInvokeEffects), the
+/// color boost (AddColorBoost pc.cpp:954, the session's HitFlash), the hit sound and the event voice (FUN_141653740,
+/// pc.cpp:1173; the remote layer's combat sounds).
+/// STILL-OPEN, not here: the state's vfunc_6 (pc.cpp:952) and the DPS meter (CDPSMeterSystem, not ported).
 /// </summary>
 public static class HitReaction
 {
