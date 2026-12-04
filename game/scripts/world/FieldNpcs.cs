@@ -251,6 +251,11 @@ public sealed class FieldNpcs
     /// 264, 293-304); their later states come from world/FieldBreakables.</summary>
     public readonly Dictionary<FieldEntity, TriggerActor> BreakableActors = new();
 
+    /// <summary>The reaction props (an actor with the MS2Reaction mixin and reactionEnter set: the doors, curtains and dionaeas) the
+    /// enter pass runs over (<see cref="Ms2.Ui.ReactionDoors"/>), by entity, drawn from any archive; a trigger actor among them
+    /// is also in <see cref="TriggerActors"/>.</summary>
+    public readonly Dictionary<FieldEntity, TriggerActor> ReactionActors = new();
+
     /// <summary>The field's actor entities (client placed).</summary>
     public void PlaceActors(Node3D parent, FieldMap map)
     {
@@ -260,17 +265,19 @@ public sealed class FieldNpcs
             bool trigger = Ms2.Net.Packets.TriggerObjects.KindOf(e.HasMixin) == Ms2.Net.Packets.TriggerObjectKind.Actor;
             bool interact = !trigger && e.HasMixin("MS2InteractActor");
             bool breakable = !trigger && !interact && e.HasMixin("MS2Breakable");
+            bool reaction = !interact && !breakable && Ms2.Ui.ReactionDoors.Read(e) != null;
             bool visible = e.Bool("IsVisible", true) || breakable;
             if (!visible && !trigger && !interact) continue;
             var (archive, entry) = assets.Resolve(e.Get("KfmAsset"));
-            var m = archive == NpcArchive || ((trigger || interact || breakable) && archive != null) ? Model(archive, entry) : null;
+            var m = archive == NpcArchive || ((trigger || interact || breakable || reaction) && archive != null) ? Model(archive, entry) : null;
             if (m == null) { Missing++; continue; }
             var seq = e.Get("InitialSequence");
-            if (trigger || interact || breakable)
+            if (trigger || interact || breakable || reaction)
             {
                 var root = Place(parent, m.Value, e.Name ?? "Actor", e, (float)e.Scale, Array.Empty<string>());
                 var t = new TriggerActor(this, m.Value, e, root) { Visible = visible };
                 t.PlayAnimation(seq);
+                if (reaction) ReactionActors[e] = t;
                 if (trigger) TriggerActors.Add(t);
                 else if (interact) InteractActors[e] = t;
                 else BreakableActors[e] = t;

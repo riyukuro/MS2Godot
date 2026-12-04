@@ -335,8 +335,9 @@ public sealed class FieldTriggers
     /// BGM on plays atoi(soundEventID) (0xed530c5f) when it is above 0 and keeps it as the handle (:562-573); BGM off with a
     /// handle plays cue 0, back to the previous music, and clears it (:575-581; the soundEndXml it reads is not used);
     /// AMB turns the entity's ambient sound on or off when its soundEventID is not empty (:583-589).
-    /// STILL-OPEN: the Effect kind (:590-611, soundStartXml / soundEndXml through CEffectService with no target object);
-    /// no field's sound object has it.
+    /// Not ported, unreachable: the Effect kind (:590-611, soundStartXml / soundEndXml through CEffectService with no target
+    /// object). A census of every field's sound objects (KMS and GMS2 data) found none of that kind, and the only entity with a
+    /// soundEndXml is a BGM-kind one, whose off event never reads it.
     /// Not applied (false) when the field has no sound bound or the object's kind does nothing.
     /// </summary>
     bool ApplySound(TriggerObjectEvent ev)

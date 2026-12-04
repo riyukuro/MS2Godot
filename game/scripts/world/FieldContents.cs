@@ -29,6 +29,9 @@ public partial class FieldContents : Node3D
     /// <summary>The interact actors (MS2InteractActor) the field drew, by entity (world/FieldInteractDraws).</summary>
     public IReadOnlyDictionary<FieldEntity, FieldNpcs.TriggerActor> InteractActors { get; private set; } = new Dictionary<FieldEntity, FieldNpcs.TriggerActor>();
     public IReadOnlyDictionary<FieldEntity, FieldNpcs.TriggerActor> BreakableActors { get; private set; } = new Dictionary<FieldEntity, FieldNpcs.TriggerActor>();
+
+    /// <summary>The reaction props' (doors, curtains) drawn actors, by entity (FieldNpcs.ReactionActors).</summary>
+    public IReadOnlyDictionary<FieldEntity, FieldNpcs.TriggerActor> ReactionActors { get; private set; } = new Dictionary<FieldEntity, FieldNpcs.TriggerActor>();
     /// <summary>The field's actor maker and the node its actors are drawn under ("Characters"): the interact objects the server
     /// spawns (InteractObject mode 9) are made there (<see cref="FieldInteractDraws.SpawnWith"/>). Null before <c>Start</c>.</summary>
     public FieldNpcs Actors { get; private set; }
@@ -139,6 +142,7 @@ public partial class FieldContents : Node3D
         TriggerActors = fnpcs.TriggerActors;
         InteractActors = fnpcs.InteractActors;
         BreakableActors = fnpcs.BreakableActors;
+        ReactionActors = fnpcs.ReactionActors;
         Actors = fnpcs;
         ActorParent = people;
         if (offline && npcs)

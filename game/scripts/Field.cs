@@ -326,6 +326,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             foreach (var p in contents.Portals.All)
                 if (portalEffects.TryGetValue(p.Entity, out var fx)) World.FieldEffects.Show(fx, p.Visible);
         Breakables.BindActors(contents.BreakableActors);   // the breakable actors, at their markers' states
+        BindReactionDoors(map, contents.ReactionActors);   // the doors and curtains that open for a player in their box
         if (Net.LiveSession.Instance is { } lsInteract)   // the objects contents.Start attached, then each state change
         {
             Interacts.SpawnWith(contents.Actors, contents.ActorParent);   // the chests the server spawns (mode 9)
@@ -1593,9 +1594,31 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         }
     }
 
+    // the enter pass of the reaction props (WorldService update, worldservice_1.cpp:10684-10776): a door opens while a player is in its box
+    readonly Ms2.Ui.ReactionDoors reactionDoors = new();
+    readonly List<Vec3> reactionPlayers = new();
+
+    void BindReactionDoors(FieldMap map, IReadOnlyDictionary<FieldEntity, World.FieldNpcs.TriggerActor> actors)
+    {
+        reactionDoors.Clear();
+        reactionDoors.AttachField(map.Entities);
+        reactionDoors.Play = (d, seq) => { if (actors.TryGetValue(d.Entity, out var a)) a.PlayAnimation(seq); };
+    }
+
+    void StepReactionDoors()
+    {
+        if (reactionDoors.Doors.Count == 0) return;
+        reactionPlayers.Clear();
+        if (player != null) { var g = player.GlobalPosition; reactionPlayers.Add(new(g.X, -g.Z, g.Y)); }   // field space (z up)
+        if (Net.LiveSession.Instance is { } ls)
+            foreach (var pc in ls.ShownPcs) { var q = pc.Position(); reactionPlayers.Add(new(q.X, q.Y, q.Z)); }
+        reactionDoors.Step(Time.GetTicksMsec() / 1000.0, reactionPlayers);
+    }
+
     public override void _Process(double delta)
     {
         Ui.PerfLog.Frame("field");                 // MS2_PERF: frame time and draw calls also without the HUD
+        StepReactionDoors();
         if (devBreakables != null)
         {
             // offline (MS2_BREAKABLE_STATE) the markers run on the local clock, as the session's do on the server tick (RemoteLayer)
