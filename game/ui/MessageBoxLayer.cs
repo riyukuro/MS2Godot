@@ -147,8 +147,8 @@ public partial class MessageBoxLayer : CanvasLayer
 
     /// <summary>UIMessageBox::vfunc_13 @0x1419f7560 while a box is shown: Enter, Esc, the arrows and Tab go to the movie.
     /// The layer is under the root after the scene, so it sees the keys first. Enter is the main Return key only:
-    /// CInputKeyHandler::IsEnterPressed @0x14116d890 reads DIK 0x1c or action 0x49408 (no default key has it; the keypad's
-    /// Enter, DIK 0x9c, is unbound in DefaultKey.xml), and every dialog under the box reads DIK 0x1c too.</summary>
+    /// CInputKeyHandler::IsEnterPressed @0x14116d890 reads key id 0x1c or action 0x49408 (no default key has it; the keypad's
+    /// Enter, key id 0x6a, is unbound in DefaultKey.xml), and every dialog under the box reads id 0x1c too.</summary>
     public override void _Input(InputEvent e)
     {
         if (controller == null || controller.IsIdle) return;

@@ -149,7 +149,7 @@ public partial class TalkHudHideDriver : Node
     }
 
     static Key? GodotKeyOf(int dik) =>
-        typeof(HudScene).GetMethod("GodotKeyOfDik", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, new object[] { dik }) as Key?;
+        typeof(HudScene).GetMethod("GodotKeyOfId", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, new object[] { dik }) as Key?;
 
     async Task Tap(Key key)
     {

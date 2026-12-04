@@ -12,8 +12,8 @@ namespace Ms2Godot.Ui;
 /// </summary>
 public partial class HudScene
 {
-    /// <summary>The key that copies the text: DirectInput 0x58 (F12), which the default key table (DefaultKey.xml) binds to no action.</summary>
-    const int DebugInfoDik = 0x58;
+    /// <summary>The key that copies the text: key id 0x56 (F12, NiInputKeyboard KEY_F12), which the default key table (DefaultKey.xml) binds to no action.</summary>
+    const int DebugInfoKeyId = 0x56;
 
     /// <summary>The text copied, for checks; empty before the first copy.</summary>
     internal string LastDebugInfo { get; private set; } = "";
@@ -22,7 +22,7 @@ public partial class HudScene
     bool DebugInfoKey(InputEvent e)
     {
         if (e is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.F12 }) return false;
-        if (hudModel?.Keys is { } keys && keys.TryGetBinding(DebugInfoDik, out var bound) && bound.Type != 0) return false;
+        if (hudModel?.Keys is { } keys && keys.TryGetBinding(DebugInfoKeyId, out var bound) && bound.Type != 0) return false;
         CopyDebugInfo();
         return true;
     }

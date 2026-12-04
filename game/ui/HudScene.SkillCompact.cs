@@ -73,11 +73,11 @@ public partial class HudScene
         uiRoot.AddChild(m);
     }
 
-    /// <summary>The DirectInput code of a physical key (the first one <see cref="GodotKeyOfDik"/> maps to it), 0 for none.</summary>
-    static int DikOfGodotKey(Key key)
+    /// <summary>The client key id of a physical key (the first one <see cref="GodotKeyOfId"/> maps to it: the left one of a pair), 0 for none.</summary>
+    static int IdOfGodotKey(Key key)
     {
-        for (int dik = 1; dik < 0x100; dik++)
-            if (GodotKeyOfDik(dik) == key) return dik;
+        for (int id = 1; id < Ms2.Ui.KeyboardKeys.Count; id++)
+            if (GodotKeyOfId(id) == key) return id;
         return 0;
     }
 
@@ -85,7 +85,7 @@ public partial class HudScene
     bool SkillCompactKeys(InputEventKey k)
     {
         if (!SkillCompactOpen) return false;
-        if (skillCompact.CapturingKey) return skillCompact.OnKey(DikOfGodotKey(k.PhysicalKeycode));
+        if (skillCompact.CapturingKey) return skillCompact.OnKey(IdOfGodotKey(k.PhysicalKeycode));
         return false;
     }
 }

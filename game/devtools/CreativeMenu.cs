@@ -18,9 +18,9 @@ namespace Ms2Godot;
 /// Gating, like the debug endpoint: compiled only with MS2_DEVTOOLS, built only with env MS2_DEBUG=1
 /// (<see cref="DevEndpoint.EnvOn"/>), and opened only for a KMS live session and KMS2 data (the data's locale through
 /// <see cref="LobbyFeatures"/>); on GMS2 it logs one line and does not open.
-/// Key: Pause/Break. The client's key table gives a key only to an id 1..0xcf with a keyname row (CKeyTable::InitKeys,
-/// keytable.cpp:622-629; string/kr/keyname.xml has no id 197, DIK_PAUSE), table/default/defaultkey.xml binds no keyCode
-/// 197 (FUN_1414297e0, keytable.cpp:429), our own key map (HudScene.GodotKeyOfDik) has no 0xC5, and the navmesh debug's
+/// Key: Pause/Break, the client's key id 119 (NiInputKeyboard KEY_PAUSE; string/kr/keyname.xml names it, the key table's
+/// InitKeys, keytable.cpp:622-629, gives it a key) which table/default/defaultkey.xml binds to no action, so no HUD key
+/// shares it; the navmesh debug's
 /// F9 keeps its key.
 /// </summary>
 public partial class CreativeMenu : Control

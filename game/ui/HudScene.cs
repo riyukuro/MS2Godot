@@ -2087,7 +2087,7 @@ public partial class HudScene : Node, IUiStageHost
     }
 
     /// <summary>The invite dialog's vfunc_13: its Enter (UIDialog's Escape is the key walk's).
-    /// Only the main Return key (WasKeyPressed(0x1c), DIK_RETURN), not the keypad's (DIK 0x9c), as the chat windows.</summary>
+    /// Only the main Return key (WasKeyPressed(0x1c), DIK_RETURN), not the keypad's (key id 0x6a), as the chat windows.</summary>
     bool GroupInviteKeys(InputEventKey k)
     {
         if (!GroupInviteOpen) return false;
@@ -2203,10 +2203,10 @@ public partial class HudScene : Node, IUiStageHost
         if (e is not InputEventKey { Echo: false } k) return;
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
         foreach (int dik in hudModel.Keys.KeysOfAction(PickupAction))
-            if (GodotKeyOfDik(dik) is { } g && g == k.PhysicalKeycode) { live.PickupKeyHeld = k.Pressed; break; }
+            if (GodotKeyOfId(dik) is { } g && g == k.PhysicalKeycode) { live.PickupKeyHeld = k.Pressed; break; }
         // the attack key the same way, for the own mount's RunX (Ridee::UpdateRunEffects' IsActionKeyDown(0x49401))
         foreach (int dik in hudModel.Keys.KeysOfAction(AttackAction))
-            if (GodotKeyOfDik(dik) is { } g && g == k.PhysicalKeycode) { live.AttackKeyHeld = k.Pressed; return; }
+            if (GodotKeyOfId(dik) is { } g && g == k.PhysicalKeycode) { live.AttackKeyHeld = k.Pressed; return; }
     }
 
     const int AttackAction = 0x49401;
@@ -2295,7 +2295,7 @@ public partial class HudScene : Node, IUiStageHost
                 || (k.Keycode == Key.Up && onKey(MessengerController.DikUp, false))        // the input history (FUN_141a13c20)
                 || (k.Keycode == Key.Down && onKey(MessengerController.DikDown, false))
                 || (k.Keycode == Key.Tab && onKey(MessengerController.DikTab, false))       // the next target (FUN_141a14760)
-                || (DikOfGodotKey(k.PhysicalKeycode) is var dik and not 0 && onKey(dik, false)))   // the whisper action key
+                || (IdOfGodotKey(k.PhysicalKeycode) is var dik and not 0 && onKey(dik, false)))   // the whisper action key
                 return true;
         }
         if (!inputActive()) return null;
@@ -4287,34 +4287,34 @@ public partial class HudScene : Node, IUiStageHost
     static Ms2.Ui.Hud.AvatarRotateLimit avatarLimit;   // UIAvatarPC::vfunc_1's constants, read once
 
     /// <summary>
-    /// CKeyTable::IsActionKeyDown (keytable.cpp:1037): any key bound to the action is held. The bound keys are DirectInput codes
-    /// (<see cref="GodotKeyOfDik"/>). MS2InputService::IsKeyDownGated's combo-key and key-group test is not modelled. Like the
+    /// CKeyTable::IsActionKeyDown (keytable.cpp:1037): any key bound to the action is held. The bound keys are client key ids
+    /// (<see cref="GodotKeyOfId"/>). MS2InputService::IsKeyDownGated's combo-key and key-group test is not modelled. Like the
     /// client's it does not test the text-field mask (a caller that must yield goes through Unk_PCMove::FUN_141683ef0, here
     /// InputBlock.Active). No caller at present.
     /// </summary>
     bool ActionKeyDown(int action) =>
-        hudModel.Keys.KeysOfAction(action).Any(k => GodotKeyOfDik(k) is { } g && Input.IsPhysicalKeyPressed(g));
+        hudModel.Keys.KeysOfAction(action).Any(k => GodotKeyOfId(k) is { } g && Input.IsPhysicalKeyPressed(g));
 
-    /// <summary>The DirectInput keyboard codes (DIK_*, dinput.h) as Godot physical keys; null for a code not here.</summary>
     /// <summary>The keyboard's IsKeyDown(key, false, 0) for the guide: the client key's physical key is held, with no text
     /// field gate (the guide's Next and Input conditions test the focus themselves).</summary>
-    static bool GuideKeyDown(int dik) => dik != 0 && GodotKeyOfDik(dik) is { } g && Input.IsPhysicalKeyPressed(g);
+    static bool GuideKeyDown(int id) => id != 0 && GodotKeyOfId(id) is { } g && Input.IsPhysicalKeyPressed(g);
 
-    static Key? GodotKeyOfDik(int dik) => dik switch
+    /// <summary>
+    /// The Godot physical key of a client keyboard key id; null for an id that is no keyboard key (0, a mouse button, a game pad
+    /// button), for a key Godot has no physical code for, and for an id the table does not name. The ids are Gamebryo's
+    /// NiInputKeyboard::KeyCode, not DirectInput's (see <see cref="Ms2.Ui.KeyboardKeys"/>); built once from that table.
+    /// </summary>
+    static Key? GodotKeyOfId(int id) => (uint)id < (uint)GodotKeysById.Length ? GodotKeysById[id] : null;
+
+    static readonly Key?[] GodotKeysById = BuildGodotKeysById();
+
+    static Key?[] BuildGodotKeysById()
     {
-        0x01 => Key.Escape, >= 0x02 and <= 0x0a => Key.Key1 + (dik - 0x02), 0x0b => Key.Key0, 0x0c => Key.Minus, 0x0d => Key.Equal,
-        0x0e => Key.Backspace, 0x0f => Key.Tab, 0x10 => Key.Q, 0x11 => Key.W, 0x12 => Key.E, 0x13 => Key.R, 0x14 => Key.T,
-        0x15 => Key.Y, 0x16 => Key.U, 0x17 => Key.I, 0x18 => Key.O, 0x19 => Key.P, 0x1a => Key.Bracketleft, 0x1b => Key.Bracketright,
-        0x1c => Key.Enter, 0x1d => Key.Ctrl, 0x1e => Key.A, 0x1f => Key.S, 0x20 => Key.D, 0x21 => Key.F, 0x22 => Key.G, 0x23 => Key.H,
-        0x24 => Key.J, 0x25 => Key.K, 0x26 => Key.L, 0x27 => Key.Semicolon, 0x28 => Key.Apostrophe, 0x29 => Key.Quoteleft,
-        0x2a => Key.Shift, 0x2b => Key.Backslash, 0x2c => Key.Z, 0x2d => Key.X, 0x2e => Key.C, 0x2f => Key.V, 0x30 => Key.B,
-        0x31 => Key.N, 0x32 => Key.M, 0x33 => Key.Comma, 0x34 => Key.Period, 0x35 => Key.Slash, 0x36 => Key.Shift,
-        0x37 => Key.KpMultiply, 0x38 => Key.Alt, 0x39 => Key.Space, 0x3a => Key.Capslock,
-        >= 0x3b and <= 0x44 => Key.F1 + (dik - 0x3b), 0x57 => Key.F11, 0x58 => Key.F12,
-        0x9d => Key.Ctrl, 0xb8 => Key.Alt, 0xc8 => Key.Up, 0xd0 => Key.Down, 0xcb => Key.Left, 0xcd => Key.Right,
-        0xc7 => Key.Home, 0xcf => Key.End, 0xc9 => Key.Pageup, 0xd1 => Key.Pagedown, 0xd2 => Key.Insert, 0xd3 => Key.Delete,
-        _ => null,
-    };
+        var keys = new Key?[Ms2.Ui.KeyboardKeys.Count];
+        for (int id = 0; id < keys.Length; id++)
+            keys[id] = Ms2.Ui.KeyboardKeys.PhysicalKeyName(id) is { } name && Enum.TryParse<Key>(name, out var key) ? key : null;
+        return keys;
+    }
 
     // ---- inventory: uiinventorydialog run by its own ActionScript, UIInventoryDialog's C++ side as InventoryController --
 

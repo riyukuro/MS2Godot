@@ -24,7 +24,7 @@ public partial class HudScene
     {
         if (hudModel?.Keys == null) return null;
         foreach (int dik in hudModel.Keys.KeysOfAction(zoomIn ? CameraZoomInput.ZoomInAction : CameraZoomInput.ZoomOutAction))
-            if (GodotKeyOfDik(dik) is { } g) return g;
+            if (GodotKeyOfId(dik) is { } g) return g;
         return null;
     }
 }

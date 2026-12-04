@@ -1,0 +1,84 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Godot;
+using Ms2.Formats.Pack;
+using Ms2.Ui;
+using Ms2Godot.Ui;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// Headless check (res://tests/key_map.tscn) of the key map the HUD reads the key table through (HudScene.GodotKeyOfId), on the
+/// data of MS2_DATA (run it on the KMS and on the GMS2 data). The client's key ids are Gamebryo NiInputKeyboard codes, which are
+/// the DirectInput codes only up to the numpad; the key table names each of them (string keyname.xml).
+/// <list type="bullet">
+/// <item>Every id 1..0x90 the key table names with a keyboard key's label maps to the Godot physical key that label says
+/// (Page Up is Pageup, F11 and F12, Print Scrn, Pause, Home, End, Insert, Delete, the arrows, the keypad, either Ctrl, Shift
+/// and Alt, the Windows keys), and every id the table names with no keyboard label (a mouse button, a game pad button) or does
+/// not name maps to no key.</item>
+/// <item>The reverse map the hot key capture reads (HudScene.IdOfGodotKey) gives, for each of those keys, an id that maps back to it.</item>
+/// <item>The default bindings: every keyboard id the default table binds to an action maps to a key.</item>
+/// </list>
+/// Needs MS2_DATA (or local.cfg). Quits with 0 when all hold, else 1.
+/// </summary>
+public partial class KeyMapCheck : Node
+{
+    const BindingFlags Static = BindingFlags.Static | BindingFlags.NonPublic;
+    const int KeyboardIds = 0x91;
+
+    static readonly Dictionary<string, Key> ByLabel = new()
+    {
+        ["ESC"] = Key.Escape, ["Backspace"] = Key.Backspace, ["Tab"] = Key.Tab, ["Enter"] = Key.Enter, ["Ctrl"] = Key.Ctrl,
+        ["Shift"] = Key.Shift, ["Alt"] = Key.Alt, ["Space"] = Key.Space, ["Caps Lock"] = Key.Capslock, ["Scroll Lock"] = Key.Scrolllock,
+        ["-"] = Key.Minus, ["="] = Key.Equal, ["["] = Key.Bracketleft, ["]"] = Key.Bracketright, [";"] = Key.Semicolon,
+        ["'"] = Key.Apostrophe, ["`"] = Key.Quoteleft, ["\\"] = Key.Backslash, [","] = Key.Comma, ["."] = Key.Period, ["/"] = Key.Slash,
+        ["Num *"] = Key.KpMultiply, ["Num -"] = Key.KpSubtract, ["Num +"] = Key.KpAdd, ["Num ."] = Key.KpPeriod, ["Num /"] = Key.KpDivide,
+        ["Num Enter"] = Key.KpEnter, ["Print Scrn"] = Key.Print, ["Pause"] = Key.Pause, ["Home"] = Key.Home, ["End"] = Key.End,
+        ["Page Up"] = Key.Pageup, ["Page Dn"] = Key.Pagedown, ["Insert"] = Key.Insert, ["Delete"] = Key.Delete,
+        ["Up"] = Key.Up, ["Down"] = Key.Down, ["Left"] = Key.Left, ["Right"] = Key.Right, ["Window"] = Key.Meta,
+    };
+
+    static Key? KeyOfLabel(string label)
+    {
+        if (string.IsNullOrEmpty(label)) return null;
+        if (ByLabel.TryGetValue(label, out var key)) return key;
+        if (label.Length == 1 && char.IsAsciiLetter(label[0])) return Key.A + (char.ToUpperInvariant(label[0]) - 'A');
+        if (label.Length == 1 && char.IsAsciiDigit(label[0])) return Key.Key0 + (label[0] - '0');
+        if (label.Length == 5 && label.StartsWith("Num ") && char.IsAsciiDigit(label[4])) return Key.Kp0 + (label[4] - '0');
+        if (label.Length is 2 or 3 && label[0] == 'F' && int.TryParse(label.AsSpan(1), out int f) && f is >= 1 and <= 12) return Key.F1 + (f - 1);
+        return null;
+    }
+
+    static T Call<T>(string name, params object[] args) =>
+        (T)typeof(HudScene).GetMethod(name, Static)!.Invoke(null, args);
+
+    public override void _Ready()
+    {
+        var fails = new List<string>();
+        var table = new KeyTable(PackSet.Shared(Settings.DataDir), "en");
+        int named = 0, bound = 0;
+        for (int id = 0; id < 0xd2; id++)
+        {
+            string label = table.GetKeyName(id);
+            Key? want = id is > 0 and < KeyboardIds ? KeyOfLabel(label) : null;
+            Key? got = Call<Key?>("GodotKeyOfId", id);
+            if (want != null) named++;
+            if (got != want) fails.Add($"id {id} (0x{id:x}) \"{label}\": maps to {got?.ToString() ?? "no key"}, the label means {want?.ToString() ?? "no key"}");
+            if (want is { } k && Call<int>("IdOfGodotKey", k) is var back && Call<Key?>("GodotKeyOfId", back) != k)
+                fails.Add($"id {id} \"{label}\": the capture reads {k} as id {back}, which maps to {Call<Key?>("GodotKeyOfId", back)?.ToString() ?? "no key"}");
+        }
+        foreach (var b in table.SnapshotBindings())
+        {
+            if (b.Key <= 0 || b.Key >= KeyboardIds || b.Code == 0) continue;
+            bound++;
+            if (Call<Key?>("GodotKeyOfId", b.Key) == null) fails.Add($"default binding of id {b.Key} \"{table.GetKeyName(b.Key)}\" (action {b.Code}) maps to no key");
+        }
+        if (named < 100) fails.Add($"only {named} named keyboard ids swept");
+        if (bound < 30) fails.Add($"only {bound} default keyboard bindings swept");
+        GD.Print($"key map: {named} named ids, {bound} default bindings, {fails.Count} failures");
+        foreach (var f in fails) GD.Print("key map: FAIL " + f);
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+}

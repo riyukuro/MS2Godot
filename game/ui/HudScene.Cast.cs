@@ -70,9 +70,9 @@ public partial class HudScene
     bool CastKeys(InputEvent e)
     {
         if (e is not InputEventKey { Pressed: true, Echo: false } k || Ms2.Ui.InputBlock.OwnKeysBlocked || hudModel?.Keys == null) return false;
-        for (int dik = 1; dik < 0xd4; dik++)
+        for (int dik = 1; dik < Ms2.Ui.KeyboardKeys.Count; dik++)
         {
-            if (GodotKeyOfDik(dik) != k.PhysicalKeycode) continue;
+            if (GodotKeyOfId(dik) != k.PhysicalKeycode) continue;
             if (hudModel.Keys.IsShortKey(dik)) continue;   // a dialog's short key casts nothing (mypc.cpp:1799)
             if (CastKey(dik) is { } r) return r;
         }
@@ -1609,7 +1609,7 @@ public partial class HudScene
 
     /// <summary>IsKeyDown(m_nA4) (stateskill.cpp:701, :949): the cast's DIK key is down (<see cref="OwnKeyDown"/>); false
     /// for 0 (a clicked slot).</summary>
-    bool CastKeyDown(int dik) => dik != 0 && GodotKeyOfDik(dik) is { } g && OwnKeyDown(g);
+    bool CastKeyDown(int dik) => dik != 0 && GodotKeyOfId(dik) is { } g && OwnKeyDown(g);
 
     /// <summary>vfunc_8 :651-660: a keyboard key CKeyTable::FUN_14142c6c0 lists for the skill (<see cref="KeyTable.IsKeyOfSkill"/>)
     /// is down (IsKeyDown, <see cref="OwnKeyDown"/>).</summary>
@@ -1617,8 +1617,8 @@ public partial class HudScene
     {
         if (Ms2.Ui.InputBlock.OwnKeysBlocked || hudModel?.Keys is not { } keys) return false;
         var slots = hudModel.ServerKeys;
-        for (int dik = 1; dik < 0xd4; dik++)
-            if (keys.IsKeyOfSkill(dik, originId, slots) && GodotKeyOfDik(dik) is { } g && OwnKeyDown(g)) return true;
+        for (int dik = 1; dik < Ms2.Ui.KeyboardKeys.Count; dik++)
+            if (keys.IsKeyOfSkill(dik, originId, slots) && GodotKeyOfId(dik) is { } g && OwnKeyDown(g)) return true;
         return false;
     }
 

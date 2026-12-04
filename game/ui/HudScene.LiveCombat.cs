@@ -13,7 +13,7 @@ public partial class HudScene
     {
         if (levelUpGuide is { IsClosed: false }) levelUpGuide.Close();     // the level-up guide window opens over the field and hides the shots
         if (hudModel?.Keys is not { } keys) return false;
-        for (int dik = 1; dik < 0xd4; dik++)
+        for (int dik = 1; dik < Ms2.Ui.KeyboardKeys.Count; dik++)
             if (keys.IsKeyBoundToAction(dik, 0x49401)) return CastKey(dik) == true;
         return false;
     }
@@ -356,7 +356,7 @@ public partial class HudScene
     {
         if (hudModel?.Keys is not { } keys) return 0;
         var w = QuickSlotWorld();
-        for (int dik = 1; dik < 0xd4; dik++)
+        for (int dik = 1; dik < Ms2.Ui.KeyboardKeys.Count; dik++)
             if (keys.GetSkillIdByKey(dik, w.HasPc, static () => 0, null, hudModel.ServerKeys) == (int)skillId) return dik;
         return 0;
     }
@@ -369,10 +369,10 @@ public partial class HudScene
     /// (<see cref="CastKeys"/>, with its gate <see cref="Ms2.Ui.InputBlock.OwnKeysBlocked"/>): true when the key gave a skill.
     /// False for a key with no Godot key.</summary>
     public bool CastKeyPressScripted(int dik) =>
-        GodotKeyOfDik(dik) is { } g && CastKeys(new InputEventKey { Pressed = true, PhysicalKeycode = g });
+        GodotKeyOfId(dik) is { } g && CastKeys(new InputEventKey { Pressed = true, PhysicalKeycode = g });
 
     /// <summary>The Godot key a player presses for DIK key <paramref name="dik"/>; null for a key with none.</summary>
-    public Key? GodotKeyScripted(int dik) => GodotKeyOfDik(dik);
+    public Key? GodotKeyScripted(int dik) => GodotKeyOfId(dik);
 
     /// <summary>The own skill state's cast as the live log prints it: the skill, its motion, the continue loop's flags and charge
     /// tick, and whether the sequence's chain flag (m_b112) is up; "none" without a cast.</summary>

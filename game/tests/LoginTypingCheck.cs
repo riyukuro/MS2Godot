@@ -253,7 +253,7 @@ public partial class LoginTypingDriver : Node
             login.Controller.Connect += () => connects++;
             MessageBoxQueue.ShowMessageBox(Id, 0, null, "");
         }
-        // the keypad's Enter is not Return (DIK 0x9c; the box and the login dialog read DIK 0x1c): the box stays, no login
+        // the keypad's Enter is not Return (key id 0x6a; the box and the login dialog read id 0x1c): the box stays, no login
         if (frames == 220) Press(Key.KpEnter, '\r');
         if (frames == 230) keypadKeptBox = !MessageBoxQueue.IsIdle && connects == 0;
         if (frames == 235) Press(Key.Enter, '\r');
