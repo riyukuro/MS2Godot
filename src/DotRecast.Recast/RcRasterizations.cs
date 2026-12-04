@@ -44,64 +44,6 @@ namespace DotRecast.Recast
                 aMin.Z <= bMax.Z && aMax.Z >= bMin.Z;
         }
 
-        /// Allocates a new span in the heightfield.
-        /// Use a memory pool and free list to minimize actual allocations.
-        /// 
-        /// @param[in]	heightfield		The heightfield
-        /// @returns A pointer to the allocated or re-used span memory. 
-        private static RcSpan AllocSpan(RcHeightfield heightfield)
-        {
-            // If necessary, allocate new page and update the freelist.
-            if (heightfield.freelist == null || heightfield.freelist.next == null)
-            {
-                // Create new page.
-                // Allocate memory for the new pool.
-                RcSpanPool spanPool = new RcSpanPool();
-                if (spanPool == null)
-                {
-                    return null;
-                }
-
-                // Add the pool into the list of pools.
-                spanPool.next = heightfield.pools;
-                heightfield.pools = spanPool;
-
-                // Add new spans to the free list.
-                RcSpan freeList = heightfield.freelist;
-                int head = 0;
-                int it = RC_SPANS_PER_POOL;
-                do
-                {
-                    --it;
-                    spanPool.items[it].next = freeList;
-                    freeList = spanPool.items[it];
-                } while (it != head);
-
-                heightfield.freelist = spanPool.items[it];
-            }
-
-            // Pop item from the front of the free list.
-            RcSpan newSpan = heightfield.freelist;
-            heightfield.freelist = heightfield.freelist.next;
-            return newSpan;
-        }
-
-        /// Releases the memory used by the span back to the heightfield, so it can be re-used for new spans.
-        /// @param[in]	heightfield		The heightfield.
-        /// @param[in]	span	A pointer to the span to free
-        private static void FreeSpan(RcHeightfield heightfield, RcSpan span)
-        {
-            if (span == null)
-            {
-                return;
-            }
-
-            // Add the span to the front of the free list.
-            span.next = heightfield.freelist;
-            heightfield.freelist = span;
-        }
-
-
         /// Adds a span to the heightfield.  If the new span overlaps existing spans,
         /// it will merge the new span with the existing ones.
         ///
@@ -114,86 +56,87 @@ namespace DotRecast.Recast
         /// @param[in]	flagMergeThreshold	How close two spans maximum extents need to be to merge area type IDs
         public static void AddSpan(RcHeightfield heightfield, int x, int z, int min, int max, int areaID, int flagMergeThreshold)
         {
-            // Create the new span.
-            RcSpan newSpan = new RcSpan();
-            newSpan.smin = min;
-            newSpan.smax = max;
-            newSpan.area = areaID;
-            newSpan.next = null;
-
+            // Altered from the release: the spans are structs in the heightfield's arrays, linked by index (0 ends a
+            // column), and the spans merged into the new one go back on the free list, as in Recast.
             int columnIndex = x + z * heightfield.width;
+            int newMin = min;
+            int newMax = max;
+            int newArea = areaID;
 
-            // Empty cell, add the first span.
-            if (heightfield.spans[columnIndex] == null)
-            {
-                heightfield.spans[columnIndex] = newSpan;
-                return;
-            }
-
-            RcSpan previousSpan = null;
-            RcSpan currentSpan = heightfield.spans[columnIndex];
+            int previousSpan = 0;
+            int currentSpan = heightfield.spans[columnIndex];
 
             // Insert the new span, possibly merging it with existing spans.
-            while (currentSpan != null)
+            while (currentSpan != 0)
             {
-                if (currentSpan.smin > newSpan.smax)
+                ref RcSpan current = ref heightfield.Span(currentSpan);
+                if (current.smin > newMax)
                 {
                     // Current span is further than the new span, break.
                     break;
                 }
 
-                if (currentSpan.smax < newSpan.smin)
+                if (current.smax < newMin)
                 {
                     // Current span is completely before the new span.  Keep going.
                     previousSpan = currentSpan;
-                    currentSpan = currentSpan.next;
+                    currentSpan = current.next;
                 }
                 else
                 {
                     // The new span overlaps with an existing span.  Merge them.
-                    if (currentSpan.smin < newSpan.smin)
+                    if (current.smin < newMin)
                     {
-                        newSpan.smin = currentSpan.smin;
+                        newMin = current.smin;
                     }
 
-                    if (currentSpan.smax > newSpan.smax)
+                    if (current.smax > newMax)
                     {
-                        newSpan.smax = currentSpan.smax;
+                        newMax = current.smax;
                     }
 
                     // Merge flags.
-                    if (MathF.Abs(newSpan.smax - currentSpan.smax) <= flagMergeThreshold)
+                    if (MathF.Abs(newMax - current.smax) <= flagMergeThreshold)
                     {
                         // Higher area ID numbers indicate higher resolution priority.
-                        newSpan.area = Math.Max(newSpan.area, currentSpan.area);
+                        newArea = Math.Max(newArea, current.area);
                     }
 
                     // Remove the current span since it's now merged with newSpan.
                     // Keep going because there might be other overlapping spans that also need to be merged.
-                    RcSpan next = currentSpan.next;
-                    if (previousSpan != null)
+                    int next = current.next;
+                    if (previousSpan != 0)
                     {
-                        previousSpan.next = next;
+                        heightfield.Span(previousSpan).next = next;
                     }
                     else
                     {
                         heightfield.spans[columnIndex] = next;
                     }
 
+                    heightfield.FreeSpan(currentSpan);
                     currentSpan = next;
                 }
             }
 
+            // Create the new span (the chunks never move, so a ref stays valid when AllocSpan adds one).
+            int newSpan = heightfield.AllocSpan();
+            ref RcSpan span = ref heightfield.Span(newSpan);
+            span.smin = newMin;
+            span.smax = newMax;
+            span.area = newArea;
+
             // Insert new span after prev
-            if (previousSpan != null)
+            if (previousSpan != 0)
             {
-                newSpan.next = previousSpan.next;
-                previousSpan.next = newSpan;
+                ref RcSpan previous = ref heightfield.Span(previousSpan);
+                span.next = previous.next;
+                previous.next = newSpan;
             }
             else
             {
                 // This span should go before the others in the list
-                newSpan.next = heightfield.spans[columnIndex];
+                span.next = heightfield.spans[columnIndex];
                 heightfield.spans[columnIndex] = newSpan;
             }
         }

@@ -32,11 +32,18 @@ namespace DotRecast.Recast
         public RcVec3f bmax; //< The maximum bounds in world space. [(x, y, z)]
         public readonly float cs; //< The size of each cell. (On the xz-plane.)
         public readonly float ch; //< The height of each cell. (The minimum increment along the y-axis.)
-        public readonly RcSpan[] spans; //< Heightfield of spans (width*height).
+        // Altered from the release: spans are structs in chunks with a free list (Span, AllocSpan, FreeSpan), linked by index.
+        public readonly int[] spans; //< Heightfield of spans (width*height): each column's lowest span (an index for Span), 0 when empty.
 
-        // memory pool for rcSpan instances.
-        public RcSpanPool pools; //< Linked list of span pools.
-        public RcSpan freelist; //< The next free span.
+        // The spans, by index, in chunks of ChunkSize (altered from the release, which had one object per span and a
+        // pool of objects): index 0 is never used, so a 0 link ends a column. Freed spans go on a free list linked
+        // through RcSpan.next.
+        private const int ChunkBits = 16;
+        private const int ChunkSize = 1 << ChunkBits;
+        private RcSpan[][] chunks = new RcSpan[16][];
+        private int chunkCount;
+        private int used = 1;
+        private int freelist;
 
         /** Border size in cell units */
         public readonly int borderSize;
@@ -50,7 +57,40 @@ namespace DotRecast.Recast
             this.cs = cs;
             this.ch = ch;
             this.borderSize = borderSize;
-            spans = new RcSpan[width * height];
+            spans = new int[width * height];
+        }
+
+        /// The span at index (from spans or RcSpan.next).
+        public ref RcSpan Span(int index) => ref chunks[index >> ChunkBits][index & (ChunkSize - 1)];
+
+        /// A new span's index, from the free list or the next unused one.
+        public int AllocSpan()
+        {
+            if (freelist != 0)
+            {
+                int index = freelist;
+                freelist = Span(index).next;
+                return index;
+            }
+
+            if (used >> ChunkBits == chunkCount)
+            {
+                if (chunkCount == chunks.Length)
+                {
+                    System.Array.Resize(ref chunks, chunks.Length * 2);
+                }
+
+                chunks[chunkCount++] = new RcSpan[ChunkSize];
+            }
+
+            return used++;
+        }
+
+        /// Puts the span back for AllocSpan to use again.
+        public void FreeSpan(int index)
+        {
+            Span(index).next = freelist;
+            freelist = index;
         }
     }
 }

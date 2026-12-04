@@ -392,7 +392,8 @@ namespace DotRecast.Recast
             RcCompactHeightfield chf,
             int[] srcReg, int[] srcDist,
             List<RcLevelStackEntry> stack,
-            bool fillStack)
+            bool fillStack,
+            List<RcDirtyEntry> dirtyEntries)
         {
             int w = chf.width;
             int h = chf.height;
@@ -429,7 +430,7 @@ namespace DotRecast.Recast
                 }
             }
 
-            List<RcDirtyEntry> dirtyEntries = new List<RcDirtyEntry>();
+            // Altered from the release: the list comes from the caller, one for all the levels, not one per call.
             int iter = 0;
             while (stack.Count > 0)
             {
@@ -1628,10 +1629,7 @@ namespace DotRecast.Recast
             // Store the result out.
             for (int i = 0; i < chf.spanCount; ++i)
             {
-                chf.spans[i] = RcCompactSpanBuilder
-                    .NewBuilder(ref chf.spans[i])
-                    .WithReg(srcReg[i])
-                    .Build();
+                chf.spans[i].reg = srcReg[i];
             }
         }
 
@@ -1674,6 +1672,7 @@ namespace DotRecast.Recast
             }
 
             List<RcLevelStackEntry> stack = new List<RcLevelStackEntry>(256);
+            List<RcDirtyEntry> dirtyEntries = new List<RcDirtyEntry>();
 
             int[] srcReg = new int[chf.spanCount];
             int[] srcDist = new int[chf.spanCount];
@@ -1727,7 +1726,7 @@ namespace DotRecast.Recast
                 ctx.StartTimer(RcTimerLabel.RC_TIMER_BUILD_REGIONS_EXPAND);
 
                 // Expand current regions until no empty connected cells found.
-                ExpandRegions(expandIters, level, chf, srcReg, srcDist, lvlStacks[sId], false);
+                ExpandRegions(expandIters, level, chf, srcReg, srcDist, lvlStacks[sId], false, dirtyEntries);
 
                 ctx.StopTimer(RcTimerLabel.RC_TIMER_BUILD_REGIONS_EXPAND);
 
@@ -1753,7 +1752,7 @@ namespace DotRecast.Recast
             }
 
             // Expand current regions until no empty connected cells found.
-            ExpandRegions(expandIters * 8, 0, chf, srcReg, srcDist, stack, true);
+            ExpandRegions(expandIters * 8, 0, chf, srcReg, srcDist, stack, true, dirtyEntries);
 
             ctx.StopTimer(RcTimerLabel.RC_TIMER_BUILD_REGIONS_WATERSHED);
 
@@ -1774,10 +1773,7 @@ namespace DotRecast.Recast
             // Write the result out.
             for (int i = 0; i < chf.spanCount; ++i)
             {
-                chf.spans[i] = RcCompactSpanBuilder
-                    .NewBuilder(ref chf.spans[i])
-                    .WithReg(srcReg[i])
-                    .Build();
+                chf.spans[i].reg = srcReg[i];
             }
         }
 
@@ -1937,10 +1933,7 @@ namespace DotRecast.Recast
             // Store the result out.
             for (int i = 0; i < chf.spanCount; ++i)
             {
-                chf.spans[i] = RcCompactSpanBuilder
-                    .NewBuilder(ref chf.spans[i])
-                    .WithReg(srcReg[i])
-                    .Build();
+                chf.spans[i].reg = srcReg[i];
             }
 
             return true;

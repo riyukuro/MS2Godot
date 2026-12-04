@@ -26,6 +26,7 @@ namespace DotRecast.Recast
     
     using static RcRecast;
 
+    // Altered from the release: walks the struct spans by index.
     public static class RcFilters
     {
         /// Marks non-walkable spans as walkable if their maximum is within @p walkableClimb of the span below them.
@@ -56,17 +57,18 @@ namespace DotRecast.Recast
             {
                 for (int x = 0; x < xSize; ++x)
                 {
-                    RcSpan previousSpan = null;
+                    int previousSpan = 0;
                     bool previousWasWalkable = false;
                     int previousAreaID = RC_NULL_AREA;
 
                     // For each span in the column...
-                    for (RcSpan span = heightfield.spans[x + z * xSize]; span != null; previousSpan = span, span = span.next)
+                    for (int spanIndex = heightfield.spans[x + z * xSize]; spanIndex != 0; previousSpan = spanIndex, spanIndex = heightfield.Span(spanIndex).next)
                     {
+                        ref RcSpan span = ref heightfield.Span(spanIndex);
                         bool walkable = span.area != RC_NULL_AREA;
                         // If current span is not walkable, but there is walkable span just below it and the height difference
                         // is small enough for the agent to walk over, mark the current span as walkable too.
-                        if (!walkable && previousWasWalkable && span.smax - previousSpan.smax <= walkableClimb)
+                        if (!walkable && previousWasWalkable && span.smax - heightfield.Span(previousSpan).smax <= walkableClimb)
                         {
                             span.area = previousAreaID;
                         }
@@ -110,8 +112,9 @@ namespace DotRecast.Recast
             {
                 for (int x = 0; x < xSize; ++x)
                 {
-                    for (RcSpan span = heightfield.spans[x + z * xSize]; span != null; span = span.next)
+                    for (int spanIndex = heightfield.spans[x + z * xSize]; spanIndex != 0; spanIndex = heightfield.Span(spanIndex).next)
                     {
+                        ref RcSpan span = ref heightfield.Span(spanIndex);
                         // Skip non-walkable spans.
                         if (span.area == RC_NULL_AREA)
                         {
@@ -119,7 +122,7 @@ namespace DotRecast.Recast
                         }
 
                         int floor = (span.smax);
-                        int ceiling = span.next != null ? span.next.smin : RC_SPAN_MAX_HEIGHT;
+                        int ceiling = span.next != 0 ? heightfield.Span(span.next).smin : RC_SPAN_MAX_HEIGHT;
 
                         // The difference between this walkable area and the lowest neighbor walkable area.
                         // This is the difference between the current span and all neighbor spans that have
@@ -142,11 +145,11 @@ namespace DotRecast.Recast
                                 break;
                             }
 
-                            RcSpan neighborSpan = heightfield.spans[neighborX + neighborZ * xSize];
+                            int neighborSpan = heightfield.spans[neighborX + neighborZ * xSize];
 
                             // The most we can step down to the neighbor is the walkableClimb distance.
                             // Start with the area under the neighbor span                            
-                            int neighborCeiling = neighborSpan != null ? neighborSpan.smin : RC_SPAN_MAX_HEIGHT;
+                            int neighborCeiling = neighborSpan != 0 ? heightfield.Span(neighborSpan).smin : RC_SPAN_MAX_HEIGHT;
 
                             // Skip neightbour if the gap between the spans is too small.
                             if (Math.Min(ceiling, neighborCeiling) - floor >= walkableHeight)
@@ -156,10 +159,11 @@ namespace DotRecast.Recast
                             }
 
                             // For each span in the neighboring column...
-                            for (; neighborSpan != null; neighborSpan = neighborSpan.next)
+                            for (; neighborSpan != 0; neighborSpan = heightfield.Span(neighborSpan).next)
                             {
-                                int neighborFloor = neighborSpan.smax;
-                                neighborCeiling = neighborSpan.next != null ? neighborSpan.next.smin : RC_SPAN_MAX_HEIGHT;
+                                ref RcSpan neighbor = ref heightfield.Span(neighborSpan);
+                                int neighborFloor = neighbor.smax;
+                                neighborCeiling = neighbor.next != 0 ? heightfield.Span(neighbor.next).smin : RC_SPAN_MAX_HEIGHT;
 
                                 // Only consider neighboring areas that have enough overlap to be potentially traversable.
                                 if (Math.Min(ceiling, neighborCeiling) - Math.Max(floor, neighborFloor) < walkableHeight)
@@ -232,10 +236,11 @@ namespace DotRecast.Recast
             {
                 for (int x = 0; x < xSize; ++x)
                 {
-                    for (RcSpan span = heightfield.spans[x + z * xSize]; span != null; span = span.next)
+                    for (int spanIndex = heightfield.spans[x + z * xSize]; spanIndex != 0; spanIndex = heightfield.Span(spanIndex).next)
                     {
+                        ref RcSpan span = ref heightfield.Span(spanIndex);
                         int floor = (span.smax);
-                        int ceiling = span.next != null ? span.next.smin : RC_SPAN_MAX_HEIGHT;
+                        int ceiling = span.next != 0 ? heightfield.Span(span.next).smin : RC_SPAN_MAX_HEIGHT;
                         if ((ceiling - floor) < walkableHeight)
                         {
                             span.area = RC_NULL_AREA;

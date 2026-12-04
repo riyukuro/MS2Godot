@@ -21,7 +21,9 @@ freely, subject to the following restrictions:
 namespace DotRecast.Recast
 {
     /** Represents a span in a heightfield. */
-    public class RcSpan
+    /// A struct kept in the heightfield's span arrays (RcHeightfield.Span), linked by index: the release had one
+    /// object per span, tens of millions on a large field. Altered from the release.
+    public struct RcSpan
     {
         /** The lower limit of the span. [Limit: &lt; smax] */
         public int smin;
@@ -32,7 +34,7 @@ namespace DotRecast.Recast
         /** The area id assigned to the span. */
         public int area;
 
-        /** The next span higher up in column. */
-        public RcSpan next;
+        /** The index of the next span higher up in column (RcHeightfield.Span), or 0 at the top. */
+        public int next;
     }
 }

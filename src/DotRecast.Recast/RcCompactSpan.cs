@@ -21,26 +21,19 @@ freely, subject to the following restrictions:
 namespace DotRecast.Recast
 {
     /** Represents a span of unobstructed space within a compact heightfield. */
-    public readonly struct RcCompactSpan
+    /// Altered from the release: written in place (the release's readonly struct came from one builder object per span).
+    public struct RcCompactSpan
     {
         /** The lower extent of the span. (Measured from the heightfield's base.) */
-        public readonly int y;
+        public int y;
 
         /** The id of the region the span belongs to. (Or zero if not in a region.) */
-        public readonly int reg;
+        public int reg;
 
         /** Packed neighbor connection data. */
-        public readonly int con;
+        public int con;
 
         /** The height of the span. (Measured from #y.) */
-        public readonly int h;
-
-        public RcCompactSpan(RcCompactSpanBuilder span)
-        {
-            y = span.y;
-            reg = span.reg;
-            con = span.con;
-            h = span.h;
-        }
+        public int h;
     }
 }
