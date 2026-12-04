@@ -99,9 +99,11 @@ public partial class NpcModelPrepCheck : Node3D
         double ms = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         if (phase == 0)
         {
-            // under the loading screen: the frame's steps stay within the budget, one step (a body or a clip) over it at most
-            if (NpcLayer.PrepBuilt - built0 > 1 && ms > 10.0 + System.Math.Max(NpcLayer.PrepMaxStepMs, NpcLayer.PrepClipMaxMs))
-                fails.Add($"a covered frame built {NpcLayer.PrepBuilt - built0} bodies in {ms:0.0} ms");
+            // under the loading screen: the frame's steps stay within the budget, one step (a body or a clip) over it at most.
+            // The span measured is the prep's own (PrepFrameMs): the layer's frame around it (the workers' hand-over, the
+            // rest of the layer) has no budget and runs longer on a loaded machine, which is not the prep going over
+            if (NpcLayer.PrepBuilt - built0 > 1 && NpcLayer.PrepFrameMs > NpcLayer.PrepCoveredMs + System.Math.Max(NpcLayer.PrepMaxStepMs, NpcLayer.PrepClipMaxMs))
+                fails.Add($"a covered frame built {NpcLayer.PrepBuilt - built0} bodies in {NpcLayer.PrepFrameMs:0.0} ms ({ms:0.0} ms with the layer's frame)");
             if (layer.ModelsQueued > 0 || layer.ClipsQueued > 0) return;
             GD.Print($"npc model prep: {NpcLayer.PrepBuilt} bodies built and {NpcLayer.PrepClipsMade} clips made under the loading screen in {NpcLayer.PrepMs:0.0} ms (longest body {NpcLayer.PrepMaxStepMs:0.0} ms, clip {NpcLayer.PrepClipMaxMs:0.0} ms) over {frames} frames; workers read {NpcLayer.PrepReadOff} models with {NpcLayer.PrepClipsRead} clips and decoded {NpcLayer.PrepDecodedOff} textures; managed heap {System.GC.GetTotalMemory(false) / 1048576.0:0} MB");
             Check(NpcLayer.PrepBuilt == ids.Count - 2, $"{NpcLayer.PrepBuilt} bodies built under the loading screen, {ids.Count - 2} expected");

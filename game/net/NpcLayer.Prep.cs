@@ -44,7 +44,7 @@ public sealed partial class NpcLayer
     /// <summary>How many preps at the head of the list have their workers running ahead of their steps.</summary>
     const int PrepAhead = 4;
     /// <summary>The main thread time a covered frame gives the prep's body builds (at least one a frame).</summary>
-    const double PrepCoveredMs = 10.0;
+    public const double PrepCoveredMs = 10.0;
 
     readonly Queue<ModelPrep> prepQueue = new();
     readonly Dictionary<int, ModelPrep> prepByRow = new();
@@ -62,6 +62,9 @@ public sealed partial class NpcLayer
     public static int PrepClipsRead, PrepClipsMade;
     /// <summary>The prep's main thread time under the loading screen and its longest step.</summary>
     public static double PrepMs, PrepMaxStepMs, PrepClipMaxMs;
+    /// <summary>The last covered frame's prep time (its body and clip steps, not the rest of the layer's frame): at most
+    /// <see cref="PrepCoveredMs"/> plus one step.</summary>
+    public static double PrepFrameMs;
     /// <summary>Npc models read on the main thread (no prep had the row), and the textures a spawn decoded on the main thread.</summary>
     public static int MainThreadModelReads, SpawnDecodes;
 
@@ -314,6 +317,7 @@ public sealed partial class NpcLayer
             PrepMs += ms;
             PrepClipMaxMs = Math.Max(PrepClipMaxMs, ms);
         }
+        PrepFrameMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         if (prepLeft == 0 && clipWarm.Count == 0)
             GD.Print($"MS2Godot npc model prep: workers read {PrepReadOff} models with {PrepClipsRead} clips and decoded {PrepDecodedOff} textures; {PrepBuilt} bodies built and {PrepClipsMade} clips made under the loading screen in {PrepMs:0} ms (longest body {PrepMaxStepMs:0} ms, clip {PrepClipMaxMs:0.0} ms), {PrepTakenBySpawn} rows taken by a spawn first");
     }
