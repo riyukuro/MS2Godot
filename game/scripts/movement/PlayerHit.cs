@@ -35,6 +35,10 @@ public partial class Player : IHitBody, IPushBody
     MoveState prevState;
     Predicate<string> hasSequence;
     Func<int> hitDraw;
+    /// <summary>The rand() the HIT action's name is drawn with (PCActionList::RandomIndex); the checks set it to walk each name.</summary>
+    internal Func<int> HitDraw { set => hitDraw = value; }
+    /// <summary>StateHit m_strAnim: the body's key of the sequence the hit plays; empty when the body has none.</summary>
+    public string HitAnim => hitAnim;
 
     /// <summary>Client::Constants EscapeHitMethod* (constantsblocks.cpp:803-806), read once like StateHit::vfunc_8's
     /// statics (statehit.cpp:184-187); the field loads them from table/constants.xml.</summary>

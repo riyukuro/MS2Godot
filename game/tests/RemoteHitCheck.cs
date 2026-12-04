@@ -14,8 +14,9 @@ namespace Ms2Godot.Tests;
 /// - The push (CPushControl::vfunc_1 after the state's move) moves it the push's distance along its direction and turns it
 ///   against the move (PCBase::vfunc_106), then ends.
 /// - Past the hit's end time it is back in StateIdle on the ground.
-/// - A hit without a lift whose animation the body lacks plays the body's hit action, vfunc_123(0x35) (HIT, Damg_A), and
-///   stays in StateHit on the next frame.
+/// - A hit without a lift whose animation the body lacks plays the body's hit action, vfunc_123(0x35): the HIT name
+///   PCActionList::RandomIndex draws as rand() % count (actioncontainer.cpp:146), so each draw of the list plays its own
+///   name (Damg_A, Damg_B); it stays in StateHit on the next frame.
 /// - A dead PC takes no hit (PC::vfunc_124).
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -28,10 +29,11 @@ public partial class RemoteHitCheck : Node3D
     const float Dt = 1f / 60f;
     Vector3 start;
     float maxRise;
+    PackSet packs;
 
     public override void _Ready()
     {
-        var packs = PackSet.Shared(Settings.DataDir);
+        packs = PackSet.Shared(Settings.DataDir);
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         builder.TextureArchives = builder.TextureArchives.Prepend(ModelBuilder.ModelArchive).ToArray();
         var body = new StaticBody3D { CollisionLayer = 1, Position = new Vector3(0, -50, 0) };
@@ -84,11 +86,20 @@ public partial class RemoteHitCheck : Node3D
             case 150:
                 if (pc.States.Cur != RemotePcStates.StateIdle) fails.Add($"after the hit's end: state {pc.States.Cur}");
                 if (!pc.OnGround || Mathf.Abs(pc.Body.Position.Y - start.Y) > 2f) fails.Add($"after the hit's end: y {pc.Body.Position.Y:0.0}, on ground {pc.OnGround}");
-                pc.EnterHit(new StateHitData { SpeedRate = 1f, Duration = 0.5f, Animation = "NoSuchSequence" }, true);
-                string hitAction = pc.Anims.Name(ActionAnims.Act.Hit, pc.WeaponPrefix);
-                if (pc.States.Cur != RemotePcStates.StateHit || string.IsNullOrEmpty(hitAction) || pc.HitAnim != hitAction)
-                    fails.Add($"hit without a lift: state {pc.States.Cur}, anim '{pc.HitAnim}', not the hit action '{hitAction}'");
+            {
+                var names = HitPickCheck.HitNames(packs);
+                if (names.Length < 2) fails.Add($"the HIT action lists {names.Length} names");
+                for (int i = names.Length - 1; i >= 0; i--)
+                {
+                    int draw = i;
+                    pc.HitDraw = () => draw;
+                    pc.EnterHit(new StateHitData { SpeedRate = 1f, Duration = 0.5f, Animation = "NoSuchSequence" }, true);
+                    string hitAction = pc.Anims.Sequence(names[i], false);
+                    if (pc.States.Cur != RemotePcStates.StateHit || string.IsNullOrEmpty(hitAction) || pc.HitAnim != hitAction)
+                        fails.Add($"hit without a lift, draw {i}: state {pc.States.Cur}, anim '{pc.HitAnim}', not the hit action '{names[i]}'");
+                }
                 break;
+            }
             case 151:
                 if (pc.States.Cur != RemotePcStates.StateHit) fails.Add($"hit without a lift: state {pc.States.Cur} a frame later");
                 GD.Print($"remote hit: hit action '{pc.HitAnim}', state {pc.States.Cur} a frame later");

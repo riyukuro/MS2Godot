@@ -25,6 +25,8 @@ public sealed partial class RemotePc : IHitBody, IPushBody
     /// <summary>The draw of the hit action's name (PCActionList::RandomIndex's rand()).</summary>
     readonly Random hitRand = new();
     Func<int> hitDraw;
+    /// <summary>The rand() the HIT action's name is drawn with (PCActionList::RandomIndex); the checks set it to walk each name.</summary>
+    internal Func<int> HitDraw { set => hitDraw = value; }
 
     /// <summary>StateHit's fields (statehit.cpp:62-80), its end time and the sequence it picked.</summary>
     readonly StateHitTimeline hit = new();
