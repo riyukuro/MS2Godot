@@ -718,7 +718,7 @@ namespace Ms2.Avm2.Flash
         void EnterStage(AsDisplayObject o)
         {
             if (o is AsMovieClip mc && mc.CanAdvance) RegisterPlaying(mc);
-            o.Send("flash.events.Event", "addedToStage");
+            SendStage(o, "addedToStage");
             if (o is not AsContainer c || c.Children.Count == 0) return;
             // a listener may change the children: walk them as they were, from a rented copy (one per level)
             var (kids, n) = RentCopy(c.Children);
@@ -726,9 +726,9 @@ namespace Ms2.Avm2.Flash
             finally { ReturnCopy(kids, n); }
         }
 
-        static void Leave(AsDisplayObject x)
+        void Leave(AsDisplayObject x)
         {
-            x.Send("flash.events.Event", "removedFromStage");
+            SendStage(x, "removedFromStage");
             if (x is not AsContainer c || c.Children.Count == 0) return;
             var (kids, n) = RentCopy(c.Children);
             try { for (int i = 0; i < n; i++) Leave(kids[i]); }
@@ -746,7 +746,22 @@ namespace Ms2.Avm2.Flash
 
         internal void AddedToStage(AsDisplayObject o) => RT.Guard("addedToStage", null, (this, o), static s => s.Item1.EnterStage(s.o));
 
-        internal void RemovedFromStage(AsDisplayObject o) => RT.Guard("removedFromStage", null, o, Leave);
+        internal void RemovedFromStage(AsDisplayObject o) => RT.Guard("removedFromStage", null, (this, o), static s => s.Item1.Leave(s.o));
+
+        /// <summary>
+        /// addedToStage / removedFromStage to one display object, when a listener would hear it (AsEventDispatcher.Send's
+        /// test), with an Event from the same pool as the broadcasts. Every shipped listener of the two (CLIK's UIComponent,
+        /// Constraints and PopUpManager, the MS2 controls and managers, the same 30 handlers in both data sets' movies)
+        /// reads the event's type or target while it runs and keeps nothing; a handler that re-dispatches it gets a clone.
+        /// A listener that places children sends the children's events inside it, each off the pool on its own.
+        /// </summary>
+        void SendStage(AsDisplayObject o, string type)
+        {
+            if (!o.Reaches(type, false)) return;
+            var e = RentEvent(type);
+            try { o.Dispatch(e); }
+            finally { ReturnEvent(e); }
+        }
 
         // ---- frame loop --------------------------------------------------------------------------------------
 
@@ -778,23 +793,28 @@ namespace Ms2.Avm2.Flash
         /// </summary>
         void Dispatch(string type, AsEventDispatcher d)
         {
-            eventClass ??= RT.GetClass("flash.events.Event");
-            AsEvent e;
-            if (eventPool.TryPop(out e))
-            {
-                e.Rent(type);
-                // the traced runs see the constructor call a new event makes, so the traces stay the same
-                if (NativeMethod.Observer is { } see && eventClass.Ctor is NativeMethod ctor)
-                {
-                    var a = new object[] { type, Rt.False };
-                    see(ctor, e, a);
-                }
-            }
-            else e = (AsEvent)eventClass.Construct(type, Rt.False);   // only while the pool grows (one per nesting depth)
+            var e = RentEvent(type);
             e.Dispatched = true; e.Target = d; e.Phase = 2;
             try { d.Fire(e, false); }
-            finally { e.Target = null; e.CurrentTarget = null; e.Phase = 0; eventPool.Push(e); }
+            finally { ReturnEvent(e); }
         }
+
+        /// <summary>A plain Event of <paramref name="type"/> as one just constructed (type, false), off the pool.</summary>
+        AsEvent RentEvent(string type)
+        {
+            eventClass ??= RT.GetClass("flash.events.Event");
+            if (!eventPool.TryPop(out var e)) return (AsEvent)eventClass.Construct(type, Rt.False);   // only while the pool grows (one per nesting depth)
+            e.Rent(type);
+            // the traced runs see the constructor call a new event makes, so the traces stay the same
+            if (NativeMethod.Observer is { } see && eventClass.Ctor is NativeMethod ctor)
+            {
+                var a = new object[] { type, Rt.False };
+                see(ctor, e, a);
+            }
+            return e;
+        }
+
+        void ReturnEvent(AsEvent e) { e.Target = null; e.CurrentTarget = null; e.Phase = 0; eventPool.Push(e); }
 
         /// <summary>
         /// FrameCounter::QueueFrameActions (@0x14251ff60) and the action levels run right after (ExecuteActionQueue
