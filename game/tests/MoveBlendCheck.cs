@@ -165,7 +165,7 @@ public partial class MoveBlendCheck : Node
                 AddChild(text);
                 // the clips that build on this data: recover criticals (dummy1's copy, additive throughout) on frames 3, 12
                 // and 30, misses on a monster (exeff additive) on frames 3 and 8, a block on the player on frame 3. The
-                // monster critical needs dmg_mc_monstercri, which this data's uidamagetext does not have.
+                // monster critical's text (dmg_mc_monstercri) is in commondamagefont, not uidamagetext; damage_fonts checks it.
                 var poses = new (int Grade, bool Pc, string Name, int Frame, Vector2 At)[]
                 {
                     (5, true, "RecoverCritical", 3, new Vector2(200, 220)), (5, true, "RecoverCritical", 12, new Vector2(560, 220)),
