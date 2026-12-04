@@ -1323,7 +1323,7 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>UISystemText::vfunc_2 (via UIHeadUpDisplay): its movie loads; OnLoadComplete replays a parked line.</summary>
     void LoadSystemText()
     {
-        systemText = new MovieDialog(assets, SystemText, NewModel(), ScreenMode.PixelSize(GetWindow()));
+        systemText = new MovieDialog(assets, SystemText, NewModel(hudModel), ScreenMode.PixelSize(GetWindow()));   // $MyPCName reads the local player
         systemTextSlot.AddChild(systemText);
     }
 
