@@ -396,8 +396,10 @@ public partial class HudScene
     /// accepted press replacing it), started by <see cref="TryChainOwn"/> (FUN_1417ef4a0) now for a chain type, else at the
     /// combo keys or the sequence's end; any other press is dropped, so the running motion is not restarted by its own key.
     /// With no record polled the auto change goes instead (<see cref="OwnAutoPress"/>, :3009).
-    /// STILL-OPEN: the skill system's queued record for a record with m_nB0 (FUN_1417f0230, :3003) is not ported, nor the
-    /// auto change after a press this frame that the request refused; a record a motion other than the last would chain is kept
+    /// STILL-OPEN: a record attached to an actor (m_nB0) queues FUN_1417f0230 (:3003, :2908) instead: the hold attack
+    /// (Constants HoldAttackSkillID level 1, feature 0xae, buff key 0x49401 down, job group 0x46, an npc target 0x6200028)
+    /// carrying the same actor and node; own records carry no attached actor yet, so it cannot be reached. Nor is the auto
+    /// change after a press this frame that the request refused ported; a record a motion other than the last would chain is kept
     /// until the next motion starts (<see cref="OwnNextMotion"/>; the state's enter clears m_spNext).
     /// </summary>
     bool OwnPress(CastRecord r, bool log = true)
@@ -1896,7 +1898,9 @@ public partial class HudScene
                 return;
             }
             if (ownCast == null || player == null || (object)player.SkillSequence != ownSequence) return;
-            if (uid != 0 && uid != ownCast.CastId) return;
+            // mode 5 and OnSkillCancel compare PCBase::vfunc_103's uid (:3436, :3415): the kept record until it is done, so a
+            // cast in its last motion's end hold is not cancelled; mode 6 (uid 0 here) names the state alone
+            if (uid != 0 && (RunningOwnCast() is not { } running || running.CastId != uid)) return;
             GD.Print($"cast: skill {ownCast.Skill.Id} cancelled by the server");
             player.CancelSkillSequence();
             EndOwnState();
