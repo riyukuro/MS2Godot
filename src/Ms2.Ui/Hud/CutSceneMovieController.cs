@@ -14,6 +14,10 @@ namespace Ms2.Ui.Hud;
 /// The exit button's click (onExit) and Esc ask box 0x88c (<see cref="CutSceneMovie.AskExit"/>, <see cref="CutSceneMovie.AskExitOnEsc"/>);
 /// the box's OK runs Exit, shows m_exit and plays its "hide". The movie's sound is the swf's stream sound, played by the HUD (the
 /// volume is PlaySwf's, :411-413).
+/// The pane's other virtuals need no code of their own here: vfunc_26 (@0x14190f070, unload: RemoveTween @0x14190f350 calls the
+/// movie's removeTween, then m_pExit = NULL) ends with the pane, which drops the movie and the exit button reference together;
+/// vfunc_17 (@0x14190fbe0, size the video player to its size) is the usm layer's per-frame fit (HudScene.CutSceneVideo); vfunc_30
+/// (@0x14190f760, an error whose path is the playing one ends the pane through vfunc_53) is the host's load-failure close.
 /// STILL-OPEN: the start offset, the "cut_scene_stop" log.
 /// </summary>
 public sealed class CutSceneMovieController : UiController
