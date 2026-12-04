@@ -9,8 +9,8 @@ namespace Ms2.Formats.World;
 /// takes the &lt;ms2&gt; root, then each available DungeonMission row through DungeonMissionData::Create (@0x140314d60): a row without a type is
 /// dropped, the others are loaded and kept whatever their Load returned (Create does not look at it), and a row whose id is 0 is dropped.
 /// The rows go in with std::map::insert, so the first row of an id stays. A missing file or root gives no rows.
-/// STILL-OPEN: the per-type attributes (value1 and value2 of PlayTime, KillNpc, LastHitNpc, DamageBySkill and the others) are not read; the
-/// dungeon room panels read only the base fields kept here.
+/// The per-type attributes (value1 and value2 of PlayTime, KillNpc, LastHitNpc, DamageBySkill and the others) are read by the type's own
+/// Load (<see cref="DungeonMissionData.Create"/>); no client panel uses them, they are the rules the server scores a mission by.
 /// </summary>
 public sealed class DungeonMissionTable
 {
@@ -71,8 +71,91 @@ public sealed class DungeonMissionData
         XmlAttr.Short(e, "maxScore", ref d.MaxScore);
         XmlAttr.Short(e, "applyCount", ref d.ApplyCount);
         XmlAttr.Bool(e, "isPenaltyType", ref d.IsPenaltyType);
+        d.LoadValues(e);
         return d;
     }
+
+    // ---- the per-type values (dungeonmissiondata.cpp, each class's Load, m_value1 at +0x30 and m_value2 at +0x34 or +0x40) ----
+
+    /// <summary>PlayTime (@0x140314fd0): value1 and value2 as ints, 0 when missing.</summary>
+    public int PlayTime1, PlayTime2;
+    /// <summary>LimitUserCount (@0x140315110): value1, the user count, 1 when missing.</summary>
+    public uint LimitUserCount = 1;
+    /// <summary>KillNpc (@0x140315220): value1 the npc id set, value2 the kill count (1 when missing).</summary>
+    public SortedSet<uint> KillNpcIds = new();
+    public uint KillCount = 1;
+    /// <summary>DamageBySkill (@0x1403153c0): value1 the skill id set, value2 the skill level set.</summary>
+    public SortedSet<uint> DamageSkillIds = new();
+    public SortedSet<ushort> DamageSkillLevels = new();
+    /// <summary>UseSkill (@0x1403154e0): value1, the skill id, 0 when missing.</summary>
+    public uint UseSkillId;
+    /// <summary>GainBuff (@0x1403155f0): value1, the buff id set.</summary>
+    public SortedSet<uint> GainBuffIds = new();
+    /// <summary>LastHitNpc (@0x1403156f0): value1, the npc id set.</summary>
+    public SortedSet<uint> LastHitNpcIds = new();
+    /// <summary>UseInteractObject (@0x1403157f0): value1, 0 when missing.</summary>
+    public int UseInteractObject;
+    /// <summary>DamageToNpc (@0x140315900): value1 the total damage, <see cref="DamagePerApply"/> that over applyCount, value2 the npc id set.</summary>
+    public long DamageTotal, DamagePerApply;
+    public SortedSet<uint> DamageNpcIds = new();
+
+    /// <summary>
+    /// Each type's Load after the base one. Whether it returns false (KillNpc with a value2 of 0; the base checks) only logs, and
+    /// <see cref="Create"/>'s callers ignore it, so <see cref="LoadFailed"/> only records it. A type the client has no class for
+    /// (DeathCount and the others in the data) is the base class and reads nothing more.
+    /// </summary>
+    void LoadValues(XElement e)
+    {
+        switch (Type)
+        {
+            case "PlayTime":
+                XmlAttr.Int(e, "value1", ref PlayTime1);
+                XmlAttr.Int(e, "value2", ref PlayTime2);
+                break;
+            case "LimitUserCount":
+                XmlAttr.UInt(e, "value1", ref LimitUserCount);
+                break;
+            case "KillNpc":
+                Set(e, "value1", KillNpcIds);
+                XmlAttr.UInt(e, "value2", ref KillCount);
+                if (KillCount == 0) LoadFailed = true;      // "DataKillNpc mission value2 is 0"
+                break;
+            case "DamageBySkill":
+                Set(e, "value1", DamageSkillIds);
+                foreach (var t in XmlAttr.Tokens(XmlAttr.Str(e, "value2") ?? "")) DamageSkillLevels.Add(unchecked((ushort)XmlAttr.Atoi(t)));
+                break;
+            case "UseSkill":
+                XmlAttr.UInt(e, "value1", ref UseSkillId);
+                break;
+            case "GainBuff":
+                Set(e, "value1", GainBuffIds);
+                break;
+            case "LastHitNpc":
+                Set(e, "value1", LastHitNpcIds);
+                break;
+            case "UseInteractObject":
+                XmlAttr.Int(e, "value1", ref UseInteractObject);
+                break;
+            case "DamageToNpc":
+                XmlAttr.Long(e, "value1", ref DamageTotal);
+                Set(e, "value2", DamageNpcIds);
+                DamagePerApply = ApplyCount == 0 ? 0 : DamageTotal / ApplyCount;   // the client divides without a check: an applyCount of 0 faults
+                break;
+        }
+    }
+
+    /// <summary>A type's Load returned false (only logged by the client).</summary>
+    public bool LoadFailed;
+
+    static void Set(XElement e, string name, SortedSet<uint> set)
+    {
+        var l = new List<uint>();
+        XmlAttr.UIntList(e, name, l);
+        foreach (var v in l) set.Add(v);
+    }
+
+    /// <summary>DamageToNpc::IsTargetNpc (@0x140315990): any npc with no ids listed, else the listed ones.</summary>
+    public bool IsDamageTarget(uint npcId) => DamageNpcIds.Count == 0 || DamageNpcIds.Contains(npcId);
 
     static short Clamp(short v, short lo, short hi) => v < lo ? lo : v > hi ? hi : v;
 

@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
+using Ms2.Ui;
 using NUnit.Framework;
 
 namespace Ms2.Formats.Tests;
@@ -99,5 +100,88 @@ public class DungeonMissionTableTests
         var typeless = used.Where(id => missions.GetMission(id) is { Type: "" }).ToList();
         Assert.That(missing, Is.Empty, "mission ids a room names that the table lacks");
         Assert.That(typeless, Is.Empty, "mission rows without a type");
+    }
+
+    [Test]
+    public void EachTypeReadsItsOwnValuesWithTheClientDefaults()
+    {
+        var t = Make(
+            "<DungeonMission id='1' type='PlayTime' value1='420' value2='480'/><DungeonMission id='2' type='PlayTime'/>" +
+            "<DungeonMission id='3' type='LimitUserCount'/><DungeonMission id='4' type='LimitUserCount' value1='3'/>" +
+            "<DungeonMission id='5' type='KillNpc' value1='11,12,,11' value2='4'/><DungeonMission id='6' type='KillNpc' value1='7'/><DungeonMission id='7' type='KillNpc' value2='0'/>" +
+            "<DungeonMission id='8' type='DamageBySkill' value1='50100394,50100405' value2='5,7'/>" +
+            "<DungeonMission id='9' type='UseSkill' value1='55'/><DungeonMission id='10' type='GainBuff' value1='9,8'/>" +
+            "<DungeonMission id='11' type='LastHitNpc' value1='23401071,23402071'/><DungeonMission id='12' type='UseInteractObject' value1='3'/>" +
+            "<DungeonMission id='13' type='DamageToNpc' value1='1000' value2='5,6' applyCount='4'/><DungeonMission id='14' type='DamageToNpc' value1='900'/>" +
+            "<DungeonMission id='15' type='DeathCount' value1='9'/>");
+        Assert.That((t.GetMission(1).PlayTime1, t.GetMission(1).PlayTime2), Is.EqualTo((420, 480)));
+        Assert.That((t.GetMission(2).PlayTime1, t.GetMission(2).PlayTime2), Is.EqualTo((0, 0)));
+        Assert.That(t.GetMission(3).LimitUserCount, Is.EqualTo(1u), "no value1: one user");
+        Assert.That(t.GetMission(4).LimitUserCount, Is.EqualTo(3u));
+        Assert.That(t.GetMission(5).KillNpcIds, Is.EqualTo(new uint[] { 11, 12 }), "a set: no empty token, no repeat");
+        Assert.That(t.GetMission(5).KillCount, Is.EqualTo(4u));
+        Assert.That(t.GetMission(6).KillCount, Is.EqualTo(1u), "no value2: one kill");
+        Assert.That((t.GetMission(5).LoadFailed, t.GetMission(7).LoadFailed, t.GetMission(7).KillCount), Is.EqualTo((false, true, 0u)), "value2 0 is the log-only failure");
+        Assert.That(t.GetMission(7), Is.Not.Null, "the row is kept whatever Load returned");
+        Assert.That(t.GetMission(8).DamageSkillIds, Is.EqualTo(new uint[] { 50100394, 50100405 }));
+        Assert.That(t.GetMission(8).DamageSkillLevels, Is.EqualTo(new ushort[] { 5, 7 }));
+        Assert.That(t.GetMission(9).UseSkillId, Is.EqualTo(55u));
+        Assert.That(t.GetMission(10).GainBuffIds, Is.EqualTo(new uint[] { 8, 9 }));
+        Assert.That(t.GetMission(11).LastHitNpcIds, Is.EqualTo(new uint[] { 23401071, 23402071 }));
+        Assert.That(t.GetMission(12).UseInteractObject, Is.EqualTo(3));
+        var d = t.GetMission(13);
+        Assert.That((d.DamageTotal, d.DamagePerApply), Is.EqualTo((1000L, 250L)));
+        Assert.That((d.IsDamageTarget(5), d.IsDamageTarget(9), t.GetMission(14).IsDamageTarget(9)), Is.EqualTo((true, false, true)), "no ids: any npc");
+        var c = t.GetMission(15);      // no class for the type: the base class reads nothing more
+        Assert.That((c.PlayTime1, c.KillNpcIds.Count, c.UseInteractObject), Is.EqualTo((0, 0, 0)));
+    }
+
+    /// <summary>The whole list: every row of the data set, each type's values against the row's own attributes, and no attribute
+    /// the loader leaves unread (the client reads only the base ones, the type's value1 and value2, and the table's feature).</summary>
+    [Test]
+    [GameData]
+    public void EveryRowOfTheDataSetLoadsItsTypeValuesAndLeavesNoAttributeUnread()
+    {
+        var d = DataSets.Dir();
+        using var packs = new PackSet(d);
+        string entry = TablePath.Resolve(packs, "DungeonMission.xml");
+        Assert.That(entry, Is.Not.Null);
+        var root = Ms2.Formats.Text.PackXml.Parse(packs.Read("Xml", entry)).Root;
+        var t = new DungeonMissionTable(packs);
+        var known = new HashSet<string> { "id", "feature", "type", "maxScore", "applyCount", "isPenaltyType", "value1", "value2", "locale", "mission", "name", "notice" };
+        var seenTypes = new SortedDictionary<string, int>();
+        var unread = new SortedSet<string>();
+        foreach (var e in root.Elements("DungeonMission"))
+        {
+            if (!FeatureElements.IsAvailable(packs, e)) continue;
+            uint id = uint.Parse((string)e.Attribute("id"));
+            var m = t.GetMission(id);
+            Assert.That(m, Is.Not.Null, "row " + id);
+            if (m.Type != (string)e.Attribute("type")) continue;     // a later row of the same id: the first stays
+            seenTypes[m.Type] = seenTypes.GetValueOrDefault(m.Type) + 1;
+            foreach (var a in e.Attributes()) if (!known.Contains(a.Name.LocalName)) unread.Add(m.Type + "." + a.Name.LocalName);
+            string v1 = (string)e.Attribute("value1") ?? "", v2 = (string)e.Attribute("value2") ?? "";
+            // atoi of each token: the leading digits ("20622002.4" is 20622002)
+            static long N(string s) { var m = System.Text.RegularExpressions.Regex.Match(s.Trim(), @"^[+-]?\d+"); return m.Success ? long.Parse(m.Value) : 0; }
+            static SortedSet<uint> Ids(string s) => new(s.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => unchecked((uint)N(x))));
+            foreach (var raw in new[] { v1, v2 })
+                if (raw.Length > 0 && raw.Split(',', StringSplitOptions.RemoveEmptyEntries).Any(x => !System.Text.RegularExpressions.Regex.IsMatch(x.Trim(), @"^[+-]?\d+$")))
+                    TestContext.Out.WriteLine($"row {id} ({m.Type}): value \"{raw}\" is not a plain number list; the client reads each token's leading digits");
+            switch (m.Type)
+            {
+                case "PlayTime": Assert.That((m.PlayTime1, m.PlayTime2), Is.EqualTo(((int)N(v1), (int)N(v2))), "row " + id); break;
+                case "KillNpc": Assert.That(m.KillNpcIds, Is.EqualTo(Ids(v1)), "row " + id); Assert.That(m.KillCount, Is.EqualTo(v2 == "" ? 1u : unchecked((uint)N(v2))), "row " + id); break;
+                case "LastHitNpc": Assert.That(m.LastHitNpcIds, Is.EqualTo(Ids(v1)), "row " + id); break;
+                case "GainBuff": Assert.That(m.GainBuffIds, Is.EqualTo(Ids(v1)), "row " + id); break;
+                case "DamageBySkill": Assert.That(m.DamageSkillIds, Is.EqualTo(Ids(v1)), "row " + id); Assert.That(m.DamageSkillLevels.Select(x => (uint)x), Is.EqualTo(Ids(v2)), "row " + id); break;
+                case "UseSkill": Assert.That(m.UseSkillId, Is.EqualTo(unchecked((uint)N(v1))), "row " + id); break;
+                case "UseInteractObject": Assert.That(m.UseInteractObject, Is.EqualTo((int)N(v1)), "row " + id); break;
+                case "LimitUserCount": Assert.That(m.LimitUserCount, Is.EqualTo(v1 == "" ? 1u : unchecked((uint)N(v1))), "row " + id); break;
+                case "DamageToNpc": Assert.That(m.DamageTotal, Is.EqualTo(N(v1)), "row " + id); Assert.That(m.DamageNpcIds, Is.EqualTo(Ids(v2)), "row " + id); break;
+            }
+            Assert.That(m.LoadFailed, Is.False, "row " + id + " (type " + m.Type + ")");
+        }
+        TestContext.Out.WriteLine("rows by type: " + string.Join(", ", seenTypes.Select(kv => kv.Key + "=" + kv.Value)));
+        Assert.That(unread, Is.Empty, "attributes of rows the loader does not read");
     }
 }
