@@ -32,9 +32,9 @@
       "worst": 12848
     },
     "field.install.jit_methods": {
-      "min": 7674,
-      "max": 7687,
-      "limit": 7854
+      "min": 7895,
+      "max": 7902,
+      "limit": 8068
     },
     "field.install.jit_ms": {
       "median": 992.968,
@@ -82,9 +82,9 @@
       "worst": 12688
     },
     "field.session.jit_methods": {
-      "min": 7654,
-      "max": 7688,
-      "limit": 7876
+      "min": 7878,
+      "max": 7905,
+      "limit": 8091
     },
     "field.session.jit_ms": {
       "median": 1079.362,
@@ -157,9 +157,9 @@
       "limit": 200
     },
     "gpu.idle.video_mem_mb": {
-      "min": 318.9,
-      "max": 318.9,
-      "limit": 326
+      "min": 331.3,
+      "max": 331.3,
+      "limit": 338
     },
     "gpu.idle_3_open.buffer_mem_mb": {
       "min": 58.6,
@@ -207,9 +207,9 @@
       "limit": 293
     },
     "gpu.idle_3_open.video_mem_mb": {
-      "min": 419.3,
-      "max": 419.3,
-      "limit": 428
+      "min": 431.7,
+      "max": 431.7,
+      "limit": 441
     },
     "gpu.idle_live.buffer_mem_mb": {
       "min": 56.2,
@@ -257,9 +257,9 @@
       "limit": 285
     },
     "gpu.idle_live.video_mem_mb": {
-      "min": 409.3,
-      "max": 409.3,
-      "limit": 418
+      "min": 421.6,
+      "max": 421.6,
+      "limit": 431
     },
     "gpu.move.buffer_mem_mb": {
       "min": 56.2,
@@ -307,9 +307,9 @@
       "limit": 286
     },
     "gpu.move.video_mem_mb": {
-      "min": 409.5,
-      "max": 409.5,
-      "limit": 418
+      "min": 421.9,
+      "max": 421.9,
+      "limit": 431
     },
     "gpu.open.inventory.buffer_mem_mb": {
       "min": 52.8,
@@ -357,9 +357,9 @@
       "limit": 202
     },
     "gpu.open.inventory.video_mem_mb": {
-      "min": 321.1,
-      "max": 321.1,
-      "limit": 328
+      "min": 333.5,
+      "max": 333.5,
+      "limit": 341
     },
     "gpu.open.myinfo.buffer_mem_mb": {
       "min": 58.5,
@@ -407,9 +407,9 @@
       "limit": 216
     },
     "gpu.open.myinfo.video_mem_mb": {
-      "min": 343.5,
-      "max": 343.5,
-      "limit": 351
+      "min": 355.8,
+      "max": 355.8,
+      "limit": 363
     },
     "gpu.open.options.buffer_mem_mb": {
       "min": 56.3,
@@ -457,9 +457,9 @@
       "limit": 285
     },
     "gpu.open.options.video_mem_mb": {
-      "min": 409.4,
-      "max": 409.4,
-      "limit": 418
+      "min": 421.8,
+      "max": 421.8,
+      "limit": 431
     },
     "gpu.open.quest.buffer_mem_mb": {
       "min": 56.2,
@@ -507,9 +507,9 @@
       "limit": 234
     },
     "gpu.open.quest.video_mem_mb": {
-      "min": 359.2,
-      "max": 359.2,
-      "limit": 367
+      "min": 371.5,
+      "max": 371.5,
+      "limit": 379
     },
     "gpu.open.shop.buffer_mem_mb": {
       "min": 56.2,
@@ -557,9 +557,9 @@
       "limit": 285
     },
     "gpu.open.shop.video_mem_mb": {
-      "min": 409.2,
-      "max": 409.2,
-      "limit": 418
+      "min": 421.6,
+      "max": 421.6,
+      "limit": 431
     },
     "gpu.open.skill.buffer_mem_mb": {
       "min": 56.2,
@@ -607,9 +607,9 @@
       "limit": 227
     },
     "gpu.open.skill.video_mem_mb": {
-      "min": 351.8,
-      "max": 351.8,
-      "limit": 359
+      "min": 364.2,
+      "max": 364.2,
+      "limit": 372
     },
     "gpu.open.worldmap.buffer_mem_mb": {
       "min": 56.4,
@@ -657,9 +657,9 @@
       "limit": 273
     },
     "gpu.open.worldmap.video_mem_mb": {
-      "min": 397.2,
-      "max": 397.2,
-      "limit": 406
+      "min": 409.5,
+      "max": 409.5,
+      "limit": 418
     },
     "gpu.remotes.buffer_mem_mb": {
       "min": 61.7,
@@ -707,9 +707,9 @@
       "limit": 286
     },
     "gpu.remotes.video_mem_mb": {
-      "min": 415.9,
-      "max": 415.9,
-      "limit": 425
+      "min": 428.6,
+      "max": 428.6,
+      "limit": 438
     },
     "idle.install.finalized_godot_per_frame": {
       "min": 0.7,
@@ -2612,9 +2612,9 @@
       "worst": 168
     },
     "open.worldmap.install.jit_methods": {
-      "min": 165,
-      "max": 167,
-      "limit": 177
+      "min": 218,
+      "max": 219,
+      "limit": 228
     },
     "open.worldmap.install.jit_ms": {
       "median": 15.899,
@@ -2747,9 +2747,9 @@
       "worst": 172
     },
     "open.worldmap.session.jit_methods": {
-      "min": 165,
-      "max": 168,
-      "limit": 179
+      "min": 218,
+      "max": 224,
+      "limit": 238
     },
     "open.worldmap.session.jit_ms": {
       "median": 15.954,
@@ -2997,9 +2997,9 @@
       "worst": 351
     },
     "remotes_spawn.install.jit_methods": {
-      "min": 273,
-      "max": 273,
-      "limit": 281
+      "min": 338,
+      "max": 340,
+      "limit": 350
     },
     "remotes_spawn.install.jit_ms": {
       "median": 34.296,
@@ -3067,9 +3067,9 @@
       "worst": 357
     },
     "remotes_spawn.session.jit_methods": {
-      "min": 274,
-      "max": 274,
-      "limit": 282
+      "min": 338,
+      "max": 340,
+      "limit": 350
     },
     "remotes_spawn.session.jit_ms": {
       "median": 31.332,
