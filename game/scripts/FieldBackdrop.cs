@@ -48,6 +48,21 @@ public sealed class FieldBackdrop
         return Load(parent, env, packs, name, (fd?.VScroll ?? 1) != 0, (fd?.HScroll ?? 1) != 0, mapxblock);
     }
 
+    /// <summary>The picture of Image.m2d's <paramref name="entry"/> (a .png or .dds), read into a pooled buffer that goes back
+    /// once the engine has its copy (<see cref="PackSet.ReadRented"/>); null when the engine cannot load it.</summary>
+    internal static Image LoadImage(PackSet packs, string entry)
+    {
+        var bytes = packs.ReadRented(Archive, entry, out int length, out bool rented);
+        try
+        {
+            var img = new Image();
+            if (PackedBytes.LoadTexture(img, bytes.AsSpan(0, length)) == Error.Ok) return img;
+            img.Dispose();
+            return null;
+        }
+        finally { if (rented) PackSet.Return(bytes); }
+    }
+
     /// <summary>
     /// A background movie for one name (GFxMovieBackground(name, camera flag, pos flag), gfxmoviebackground.cpp:390): the
     /// picture <see cref="FieldBackground.ImageEntry"/> names, sized and moved by the two flags, on a canvas layer under parent
@@ -59,10 +74,8 @@ public sealed class FieldBackdrop
         string entry = FieldBackground.ImageEntry(name);
         if (entry == null) { GD.PushWarning($"backdrop {name}: not a picture name"); return null; }
         if (!packs.Exists(Archive, entry)) { GD.PushWarning($"backdrop {entry} not found"); return null; }
-        var img = new Image();
-        var bytes = packs.Read(Archive, entry);
-        var err = entry.EndsWith(".png", StringComparison.Ordinal) ? img.LoadPngFromBuffer(bytes) : img.LoadDdsFromBuffer(Ms2.Formats.Pixels.DdsPixels.ForGodotReader(bytes));
-        if (err != Error.Ok) return null;
+        var img = LoadImage(packs, entry);
+        if (img == null) return null;
         var layer = new CanvasLayer { Name = "Backdrop", Layer = Layer };
         var rect = new TextureRect
         {
