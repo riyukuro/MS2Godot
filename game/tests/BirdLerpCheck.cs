@@ -108,14 +108,56 @@ public partial class BirdLerpCheck : Node3D
             for (int k = 0; k < mine.Count; k++)
                 if (!mine[k].Finished && Root(mine[k]).DistanceTo(before[k] + new Vector3(follows[k], 0, 0)) > 0.5f)
                 { bad++; fails.Add($"{xml}: the root {Root(mine[k]) - before[k]} after two seconds, short of the player's step"); }
+            // a root that has reached its target has turned back to it too (a third of the way a frame) with its first
+            // scale: the same world as the root's placement without the bird
+            for (int k = 0; k < mine.Count; k++)
+            {
+                if (mine[k].Finished) continue;
+                var z = mine[k].GetNode<Node3D>("Z");
+                var flown = z.GlobalTransform;
+                var b = mine[k].Bird;
+                mine[k].Bird = null;
+                var placed = z.GlobalTransform;
+                mine[k].Bird = b;
+                if (!Near(flown.Basis, placed.Basis) || flown.Origin.DistanceTo(placed.Origin) > 0.5f)
+                { bad++; fails.Add($"{xml}: the root's world {flown} after two seconds, its placement {placed}"); }
+            }
             fx.FadeOut(h, 0);
             foreach (var i in mine) i.SetProcess(false);
         }
         GD.Print($"bird lerp: {xmls} xmls, {rows} bird parts, {made} made, {bad} bad, {rows - made} not made, {still} in the world (not following the player)");
         foreach (var n in notMade) GD.Print("bird lerp: not made " + n);
+        Delayed(fx, visual, home, seen);
         if (rows == 0) fails.Add("no effect xml has a bird part");
         if (notMade.Count > 0) fails.Add($"{rows - made} bird parts not made");
         Cost(fx, visual, home, seen);
+    }
+
+    /// <summary>A delayed root (no bird part in the data has a start delay, so one is restarted with one): the bird takes
+    /// its target when the part is made (nifeffectparam.cpp:746-750), so a player that steps 300 aside during the delay is
+    /// flown to from the old place, not reached at once.</summary>
+    void Delayed(RegionSkills fx, Node3D visual, Vector3 home, HashSet<EffectInstance> seen)
+    {
+        visual.GlobalPosition = home;
+        int h = fx.SpawnOn("ch/skill/heavygunner/eff_heavygunner_satellite_keep_01.xml", visual, Other);
+        var got = new List<EffectInstance>();
+        Collect(visual, seen, got); Collect(fx, seen, got);
+        var i = got.FirstOrDefault(e => e.Bird != null);
+        if (i == null) { fails.Add("delayed: no bird root"); return; }
+        i.Restart(0.1f);
+        StepAll(new List<EffectInstance> { i }, Frame);
+        var start = Root(i);
+        visual.GlobalPosition = home + new Vector3(Step, 0, 0);
+        StepAll(new List<EffectInstance> { i }, 0.1f);
+        StepAll(new List<EffectInstance> { i }, Frame);
+        var b = i.Bird;
+        float over = Mathf.Max(0, Step - b.MaxLength), speed = b.Velocity + b.Velocity * (over / b.MaxLength) * b.Rate;
+        var want = Step / speed <= Frame ? start + new Vector3(Step, 0, 0) : start + new Vector3(speed * Frame, 0, 0);
+        if (Root(i).DistanceTo(want) > 0.5f) fails.Add($"delayed: the root at {Root(i) - start} from where it was made, the bird flies it {want - start}");
+        else GD.Print($"bird lerp: a delayed root flies {Root(i) - start} from where it was made");
+        fx.FadeOut(h, 0);
+        foreach (var e in got) e.SetProcess(false);
+        visual.GlobalPosition = home;
     }
 
     /// <summary>The bird's cost: 20 bird roots of the Golden Eagle's keep effect on a player that circles 200 units out (so
@@ -167,6 +209,9 @@ public partial class BirdLerpCheck : Node3D
         if (withBytes > withoutBytes) fails.Add($"the bird allocates: {withBytes} B with it, {withoutBytes} B without, over 300 frames");
         if (finished > 0) fails.Add($"{finished} of the 20 looping effects ended during the cost run");
     }
+
+    static bool Near(Basis a, Basis b) =>
+        (a.X - b.X).Length() + (a.Y - b.Y).Length() + (a.Z - b.Z).Length() < 1e-3f * (1 + b.X.Length());
 
     static Vector3 Root(EffectInstance i) => i.GetNode<Node3D>("Z").GlobalPosition;
 

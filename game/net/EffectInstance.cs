@@ -1341,7 +1341,14 @@ void fragment() {
     void Tick(double delta)
     {
         if (Finished) return;
-        if (Delay > 0) { Delay -= (float)delta; if (shown) { z.Visible = false; shown = false; } return; }
+        if (Delay > 0)
+        {
+            // the bird takes its first target when the part is made, before its start delay (CNifEffect::vfunc_3 updates the
+            // root once, nifeffectparam.cpp:746-750), so a delayed root flies from where it was made
+            if (bird != null && inTree && !bird.Started) Follow(0);
+            Delay -= (float)delta; if (shown) { z.Visible = false; shown = false; }
+            return;
+        }
         if (!shown) { z.Visible = true; shown = true; }
         if (onGround) SnapToGround();
         // the bird after the snap here; the client moves the root before its snap (effectservice.cpp:967-983), but no part

@@ -31,14 +31,14 @@ public class EffectBirdLerpTests
     /// <summary>Every &lt;lerp&gt; in the effect xmls: on a nif part, of type bird, and the part's bird carries the xml's
     /// values (the reader's defaults where one is missing); one 1/60 s update after a target 300 away moves it by the client's
     /// speed (vfunc_2 @0x141625a40). Bad: a lerp of another type or part, a part without its bird, a value that differs, a
-    /// bird that lands on the target at once.</summary>
+    /// bird that lands on the target at once, a bird part on the ground.</summary>
     [GameData]
     [DataCase("MS2_DATA", 89, 34)]
     [DataCase("MS2_GMS2_DATA", 89, 34)]
     public void EveryLerpInTheEffectXmlsIsABirdOnANifPart(string variable, int expectParts, int expectXmls)
     {
         using var packs = new PackSet(DataSets.Dir());
-        int parts = 0, xmls = 0, bad = 0;
+        int parts = 0, xmls = 0, bad = 0, delayed = 0;
         var report = new List<string>();
         foreach (var entry in packs.List("Xml").Where(e => e.StartsWith("effect/", StringComparison.Ordinal) && e.EndsWith(".xml", StringComparison.Ordinal)).OrderBy(e => e, StringComparer.Ordinal))
         {
@@ -59,6 +59,10 @@ public class EffectBirdLerpTests
                 (float max, float min, float step, float vel) want = (F(l, "MaxLength", 500f), F(l, "MinLength", 1f), F(l, "Step", 0.01f), F(l, "Velocity", 300f));
                 if ((string)raw[i].Attribute("type") != "nif" || !string.Equals((string)l.Attribute("type"), "bird", StringComparison.OrdinalIgnoreCase) || b == null)
                 { bad++; report.Add($"{entry} part {i}: type {(string)raw[i].Attribute("type")} lerp {(string)l.Attribute("type")}, bird {(b == null ? "none" : "made")}"); continue; }
+                // EffectInstance steps the bird after its onGround snap, the client before it (effectservice.cpp:967-983): the
+                // same only while no bird part is on the ground
+                if (p.OnGround) { bad++; report.Add($"{entry} part {i}: a bird part on the ground"); continue; }
+                if (p.StartDelay > 0) delayed++;
                 if ((b.MaxLength, b.MinLength, b.Rate, b.Velocity) != want)
                 { bad++; report.Add($"{entry} part {i}: bird {(b.MaxLength, b.MinLength, b.Rate, b.Velocity)}, xml {want}"); continue; }
                 b.Update(1f / 60, Vector3.Zero, Quaternion.Identity);
@@ -69,7 +73,7 @@ public class EffectBirdLerpTests
                 { bad++; report.Add($"{entry} part {i}: flew {b.Translate.X} of 300, the client {expect}"); }
             }
         }
-        TestContext.Out.WriteLine($"{DataSets.Name}: {xmls} effect xmls with a lerp, {parts} lerp parts, {bad} bad");
+        TestContext.Out.WriteLine($"{DataSets.Name}: {xmls} effect xmls with a lerp, {parts} lerp parts, {delayed} with a start delay, {bad} bad");
         foreach (var r in report.Take(30)) TestContext.Out.WriteLine(r);
         Assert.That(bad, Is.Zero, string.Join("\n", report.Take(10)));
         Assert.That((parts, xmls), Is.EqualTo((expectParts, expectXmls)), "the bird parts the census found (one is the kfm effect object's)");
