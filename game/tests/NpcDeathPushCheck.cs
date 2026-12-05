@@ -137,6 +137,16 @@ public partial class NpcDeathPushCheck : Node3D
             Check(mob.DeadUpActions.Contains(statAnim), $"the record after the stat death plays {statAnim}, not an up action");
             for (int f = 0; f < 600 && npcs.PushBodies > 0; f++) { await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); npcs.Process(1 / 60f); }
             Check(npcs.PushBodies == 0, "the stat death's push box was not released");
+
+            // two killing records in the same frame: the second finds the npc dead (IsDead, :1890) and throws nothing more;
+            // the npc removed mid-throw takes its box with it
+            int twice = npcs.PushDeaths;
+            npcs.Add(new NpcAddedEvent(0, Dying(++obj, mob.Id, new Vector3(900, 0, 900))));
+            npcs.Hit(obj, NpcHitKind.Cast, -10, true, HitOwner.Pc, null, Push(pushLevel));
+            npcs.Hit(obj, NpcHitKind.Cast, -10, true, HitOwner.Pc, null, Push(pushLevel));
+            Check(npcs.PushDeaths == twice + 1 && npcs.PushBodies == 1, $"two killing records threw {npcs.PushDeaths - twice} bodies, {npcs.PushBodies} boxes");
+            npcs.Remove(obj, false);
+            Check(npcs.PushBodies == 0, "the npc removed mid-throw kept its box");
         }
 
         // the field pull: Pull mobs die at once by the push skill, then (once those rest) Pull more by a skill without a push:

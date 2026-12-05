@@ -2019,6 +2019,7 @@ public sealed partial class NpcLayer
     /// it each frame (<see cref="PushStep"/>). Then the dead action is picked again (<see cref="Ms2.Ui.Skills.NpcDeathPush.PickDeadAction"/>),
     /// which <see cref="Die"/> plays. A push both of whose values are nearly 0, or a field without a physics scene, ends
     /// before the box and the pick; the spawn pick stays.
+    /// The box's turn is the drawn one (vfunc_20, :1769), not the yaw it still turns to.
     /// The server is not told: the client sends no npc position, so loot, the corpse's hits and the next moves are the
     /// server's own point; only the drawn body and its corpse box (<see cref="HitCandidates"/>) are at the landing.
     /// </summary>
@@ -2028,7 +2029,7 @@ public sealed partial class NpcLayer
         var p = i.Root.Position;
         float? gravity = SceneGravity();
         var launch = Ms2.Ui.Skills.NpcDeathPush.Make(i.PushSkill, row.PushUp, row.PushBack, i.PushDirection, i.PushRight,
-            i.PushForward, new System.Numerics.Vector3(p.X, -p.Z, p.Y), i.TargetYaw,
+            i.PushForward, new System.Numerics.Vector3(p.X, -p.Z, p.Y), i.Placeholder ? i.TargetYaw : Mathf.RadToDeg(i.Visual.Rotation.Y),
             new System.Numerics.Vector3(row.CollisionWidth, row.CollisionDepth, row.CollisionHeight), gravity, crtRand);
         if (launch is not { } l) return;
         ReleasePushBody(i);
