@@ -14,7 +14,11 @@ public class CombatInfoPacketTests {
 
     [Test] public void TheOpcodesAreTheClientsOnBothProfiles() {
         Assert.That((ushort) Inbound.FindFields, Is.EqualTo(0x81));
+        Assert.That((ushort) Inbound.DpsStat, Is.EqualTo(0x86));
+        Assert.That((ushort) Outbound.DpsMode, Is.EqualTo(0x56));
         Assert.That(ProtocolProfile.Gms2.Number(Inbound.FindFields), Is.EqualTo(0x83));
+        Assert.That(ProtocolProfile.Gms2.Number(Inbound.DpsStat), Is.EqualTo(0x88));
+        Assert.That(ProtocolProfile.Gms2.Number(Outbound.DpsMode), Is.EqualTo(0x57));
     }
 
     /// <summary>FindFields: u32 count, then count u32 field ids.</summary>
@@ -23,6 +27,26 @@ public class CombatInfoPacketTests {
         Assert.That(FindFields.Read(r).FieldIds, Is.EqualTo(new[] { 2000062, 2000023, 63000001 }));
         Assert.That(r.Available, Is.EqualTo(0));
         Assert.That(FindFields.Read(new ByteReader(Of(w => w.WriteInt(0)))).FieldIds, Is.Empty);
+    }
+
+    /// <summary>DpsStat: mode 0 flag + type + value, mode 1 three values, mode 2 kind + value.</summary>
+    [Test] public void DpsStatReadsEachModesFields() {
+        var r = new ByteReader(Of(w => { w.WriteByte(0); w.WriteByte(1); w.WriteInt(7); w.WriteInt(1234); }));
+        Assert.That(DpsStat.Read(r), Is.EqualTo(new DpsStat(0, 1, 7, 1234, 0, 0)));
+        r = new ByteReader(Of(w => { w.WriteByte(1); w.WriteInt(5); w.WriteInt(6); w.WriteInt(7); }));
+        Assert.That(DpsStat.Read(r), Is.EqualTo(new DpsStat(1, 0, 0, 5, 6, 7)));
+        r = new ByteReader(Of(w => { w.WriteByte(2); w.WriteByte(1); w.WriteInt(99); }));
+        Assert.That(DpsStat.Read(r), Is.EqualTo(new DpsStat(2, 1, 0, 99, 0, 0)));
+        Assert.That(r.Available, Is.EqualTo(0));
+        Assert.That(new DpsStat(0, 0, 4, 1, 0, 0).Counted && new DpsStat(0, 0, 10, 1, 0, 0).Counted, Is.True);
+        Assert.That(new DpsStat(0, 0, 5, 1, 0, 0).Counted || new DpsStat(2, 2, 0, 1, 0, 0).Counted, Is.False);
+    }
+
+    /// <summary>The meter's open / close: u8 1 / 0.</summary>
+    [Test] public void DpsModeWritesTheOpenFlag() {
+        Assert.That(Bytes(new DpsModeRequest(true)), Is.EqualTo(new byte[] { 1 }));
+        Assert.That(Bytes(new DpsModeRequest(false)), Is.EqualTo(new byte[] { 0 }));
+        Assert.That(new DpsModeRequest(true).Op, Is.EqualTo(Outbound.DpsMode));
     }
 
 }

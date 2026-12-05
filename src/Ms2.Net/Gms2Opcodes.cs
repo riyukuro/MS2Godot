@@ -228,6 +228,7 @@ static class Gms2Opcodes {
         [Inbound.BirthdayCard] = 0x113,     // opcodes-kms2.tsv (confirmed)
         [Inbound.WeddingBillboard] = 0x12C, // upstream SendOp WeddingBillboard; the KMS2 0x12A + 2 (opcodes-kms2.tsv by-model, inside the confirmed +2 band 0x11C..0x12B)
         [Inbound.FindFields] = 0x83,        // upstream SendOp FindFields
+        [Inbound.DpsStat] = 0x88,           // upstream SendOp DpsStat
     };
     public static readonly Dictionary<Outbound, ushort> OutboundNumbers = new() {
         [Outbound.ResponseVersion] = 0x01,
@@ -355,5 +356,6 @@ static class Gms2Opcodes {
         [Outbound.BirthdayCard] = 0xA7,     // opcodes-kms2.tsv (confirmed)
         [Outbound.Wedding] = 0xBC,          // opcodes-kms2.tsv (confirmed, shift 2)
         [Outbound.WeddingBillboard] = 0xBD, // opcodes-kms2.tsv (confirmed)
+        [Outbound.DpsMode] = 0x57,          // upstream RecvOp DpsMode
     };
 }
