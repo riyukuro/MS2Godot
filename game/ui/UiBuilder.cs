@@ -645,7 +645,7 @@ public partial class TextNode : Node2D
     public bool SameAsWholeParse()
     {
         if (htmlParser == null || htmlParsed == null) return false;
-        var whole = new Ms2.Avm2.Flash.HtmlText.Parser(htmlMultiline, '\n', true, false, htmlParsed.Length);
+        var whole = new Ms2.Avm2.Flash.HtmlText.Parser(htmlMultiline, '\n', true, false, Ms2.Avm2.Flash.HtmlText.TextCapacity(htmlParsed));
         whole.Feed(htmlParsed);
         if (whole.Text(EndBreak(whole, htmlParsed)) != LabelText || whole.Count != runCount) return false;
         for (int i = 0; i < whole.Count; i++)

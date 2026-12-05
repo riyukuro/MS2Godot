@@ -51,19 +51,40 @@ public class HtmlTextCapacityTests
     }
     const long CapBytes = 48 * 1024;
 
-    [TestCase("plain text")]
-    [TestCase("<b>bold</b> &amp; <i>it</i>")]
-    [TestCase("<p>a</p><p>b</p><li>c</li><li>d</li><br><br><br>")]
-    [TestCase("a < b and c")]
-    [TestCase("tail <font color='#ff0000'")]
-    public void TextAndFormatsMatchAnHtmlSizedParser(string html)
+    static readonly string[] Shapes =
     {
-        var a = new HtmlText.Parser(true, '\r', false, true, HtmlText.TextCapacity(html));
+        "plain text",
+        "<b>bold</b> &amp; <i>it</i>",
+        "<p>a</p><p>b</p><li>c</li><li>d</li><br><br><br>",
+        "a < b and c",
+        "tail <font color='#ff0000'",
+        "&lt;&gt;&quot;&#65;&#x42;&nbsp;&amp",                                                     // entities, one unended
+        "<font color='#ff0000'><font size='14'>in<font color='#00ff00'>ner</font></font>out",       // nested, one left open
+        "<p align='center'><p>inner p</p></p><textformat leading='2'><li>x</li></textformat>",
+        "a<b>c</b>\\nd<tab>e<img src='x' width='4' height='4'>f<sbr>",                             // a literal \n, TAB, IMG, SBR
+        "\ud83d\ude00 pair <u>\ud83d\ude00</u>",                                                // surrogate pairs
+        "<![CDATA[x]]> <!-- note --> <unknown attr='>'>t</unknown>",
+        "</font></p>closing only<a<b>",
+        "",
+    };
+
+    // the three ways the parser is built: AsTextField.SetHtml, TextNode.SetHtml and HtmlText.Parse
+    static readonly (char NewLine, bool Literal, bool PerChar)[] Modes = { ('\r', false, true), ('\n', true, false), ('\n', false, false) };
+
+    [Test]
+    public void TextAndFormatsMatchAnHtmlSizedParser([ValueSource(nameof(Shapes))] string html, [Values(0, 1, 2)] int mode, [Values(true, false)] bool multiline)
+    {
+        var (nl, literal, perChar) = Modes[mode];
+        int capacity = HtmlText.TextCapacity(html);
+        var a = new HtmlText.Parser(multiline, nl, literal, perChar, capacity);
         a.Feed(html);
-        var b = new HtmlText.Parser(true, '\r', false, true, html.Length);
+        var b = new HtmlText.Parser(multiline, nl, literal, perChar, html.Length);
         b.Feed(html);
         Assert.That(a.Text(0), Is.EqualTo(b.Text(0)));
         Assert.That(a.Formats.AsSpan(0, a.Count).ToArray(), Is.EqualTo(b.Formats.AsSpan(0, b.Count).ToArray()));
+        // the capacity is a bound on what one feed adds: the buffers never grow while it is parsed
+        Assert.That(a.Length, Is.LessThanOrEqualTo(capacity));
+        Assert.That(a.Formats.Length, Is.EqualTo(Math.Max(16, capacity)), "formats grew");
     }
 
     [Test]
