@@ -156,7 +156,10 @@ public partial class LiveSession
         }
         // The attack steps' weapon: a character that wears none (a level outside the auto-equip's 5-49, a created character of another
         // server's data) hits for 1, so the kill takes a score of presses. MS2_LIVE_COMBAT_WEAPON when set, else the first weapon of
-        // the job's start items (table/job.xml, both data shapes); one that is worn already is left alone.
+        // the job's start items (table/job.xml, both data shapes); one that is worn already is left alone. Worn = an item in the RH
+        // slot: every job's weapon goes there (RH and two-handed BH, a dual-wield OH fills RH first; TCreateCharInfo::FUN_14107b720,
+        // CEquipment::FUN_1411e6140), whatever its item class, so the client's other weapon classes (itemdata.cpp:860/893) count too.
+        // The start pick: each job's start weapon is of class 13 (one-handed) or 15 (two-handed) on both data sets.
         bool IsWeaponId(int id) => id / 1000000 is 13 or 15;
         async Task EquipWeaponItem(int weapon)
         {
@@ -178,7 +181,7 @@ public partial class LiveSession
         }
         async Task EnsureCombatWeapon()
         {
-            if (live.Me.Equips?.Any(e => IsWeaponId(e.Id)) == true) return;
+            if (live.Me.Equips?.Any(e => e.Slot == Ms2.Net.Packets.EquipSlot.RH) == true) return;
             int weapon = int.Parse(Env("MS2_LIVE_COMBAT_WEAPON", "0"));
             if (weapon <= 0) weapon = Ms2.Ui.Items.WeaponStance.StartItemIds(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), live.Me.User?.JobCode ?? 0).FirstOrDefault(IsWeaponId);
             if (weapon <= 0) { GD.Print($"live: combat: no weapon worn and none known for job {live.Me.User?.JobCode}; the hits are bare-handed"); return; }
@@ -191,12 +194,18 @@ public partial class LiveSession
         var hitCount = new System.Collections.Generic.Dictionary<FieldNpcs.Placed, int>();
         Action<Ms2.Ui.Hud.DamageNumber, FieldNpcs.Placed, Ui.DamageTarget> onDamageNumbered = (n, npc, pc) => { if (npc != null) { numbers++; hitCount[npc] = hitCount.GetValueOrDefault(npc) + 1; } };
         live.DamageNumbered += onDamageNumbered;
-        Action<FieldNpcs.Placed, long> onNpcExpShown = (npc, exp) => kills++;
+        var expShownIds = new System.Collections.Generic.HashSet<int>();     // object ids whose exp gain showed over them
+        Action<FieldNpcs.Placed, long> onNpcExpShown = (npc, exp) => { kills++; if (npc != null) expShownIds.Add(npc.ObjectId); };
         live.NpcExpShown += onNpcExpShown;
         // an ExpUp without an npc id (the Maple2 server sends none for a kill) shows over the own PC (scenestategame.cpp:4145-4152): the
-        // gain comes as ExpGained, never as NpcExpShown; the kill checks count it as the kill's exp line
-        int ownExps = 0;
-        Action<long, int> onExpGained = (gain, type) => ownExps++;
+        // gain comes as ExpGained, never as NpcExpShown. The attack step counts one as its kill's exp line only while its spawned mob
+        // (killTarget) has a damage number on it, and never a quest exp type (0xc1f-0xc22, scenestategame.cpp:4153-4158)
+        int ownKillExps = 0;
+        FieldNpcs.Placed killTarget = null;
+        Action<long, int> onExpGained = (gain, type) =>
+        {
+            if (killTarget != null && hitCount.GetValueOrDefault(killTarget) > 0 && type is not (>= 0xc1f and <= 0xc22)) ownKillExps++;
+        };
         live.ExpGained += onExpGained;
         FieldNpcs.Placed lastNpc = null;
         FieldNpcs.Placed clickNpc = null;         // mclick:hold and mclick:npc's npc
@@ -5532,22 +5541,37 @@ public partial class LiveSession
                     Check("the mob is in the field", npcs > added);
                     LogWornKfms(live, "attack spawned");
                     Shot("attack_spawned.png");
-                    int presses = 0, deadBefore = kills, ownBefore = ownExps;
-                    // the spawned mob's death: its exp over it (NpcExpShown), its exp over the own PC (an ExpUp without npc id) or its death
-                    // sequence (NpcDead); the press loop stops at the first
-                    int Died() => Math.Max(Math.Max(kills - deadBefore, ownExps - ownBefore), serverNpcs.Skip(added).Count(n => live.NpcDead(n.ObjectId)));
-                    for (; presses < 30 && Died() < npcs - added; presses++)
+                    // the spawned mob: the first npc of the mob's id the server added after the spawn command (another npc the field adds
+                    // meanwhile, a respawn, is not it)
+                    var target = serverNpcs.Skip(added).FirstOrDefault(n => n.Row?.Id == mob);
+                    killTarget = target;
+                    if (target == null) GD.Print($"live: combat attack: no npc {mob} among the {npcs - added} npc(s) added after the spawn: {string.Join(' ', serverNpcs.Skip(added).Select(n => n.Row?.Id ?? 0))}");
+                    int presses = 0, ownBefore = ownKillExps;
+                    // its death, once a damage number landed on it: its exp over it (NpcExpShown), an own exp line while it was hit (an
+                    // ExpUp without npc id), its death sequence (NpcDead) or its removal by the server. Latched: NpcDead reads false again
+                    // once the server removed the corpse. The press loop stops at the first
+                    bool died = false, expOver = false, ownExp = false, deadSeen = false, removed = false;
+                    bool Died()
+                    {
+                        if (died || target == null || hitCount.GetValueOrDefault(target) == 0) return died;
+                        expOver |= expShownIds.Contains(target.ObjectId); ownExp |= ownKillExps > ownBefore;
+                        deadSeen |= live.NpcDead(target.ObjectId); removed |= goneNpcs.Contains(target.ObjectId);
+                        return died = expOver || ownExp || deadSeen || removed;
+                    }
+                    for (; presses < 30 && target != null && !Died(); presses++)
                     {
                         // the mob walks after a hit that does not kill it (level 1): the pc turns to it before every press
-                        if (presses > 0 && lastNpc?.Root != null && GodotObject.IsInstanceValid(lastNpc.Root)) { hud.FaceScripted(lastNpc.Position); await frames(10); }
+                        if (presses > 0 && Alive(target)) { hud.FaceScripted(target.Position); await frames(10); }
                         bool cast = hud.AttackScripted();
                         if (presses == 0) { Check("the attack key gave a cast request", cast); await frames(30); LogWornKfms(live, "attack cast"); Shot("attack_cast.png"); }
                         await frames(20); if (presses < 3) Shot($"attack_press{presses}.png"); await frames(40);
                         if (presses == 1) Shot("attack_hit.png");
                     }
                     await frames(120);
+                    killTarget = null;
                     Check($"damage numbers came back ({numbers})", numbers > 0);
-                    Check($"the kill reached the client ({kills - deadBefore} npc exp line(s), {ownExps - ownBefore} own exp line(s), {serverNpcs.Skip(added).Count(n => live.NpcDead(n.ObjectId))} dead, {presses} press(es))", Died() > 0);
+                    Died();
+                    Check($"the kill reached the client (mob {target?.ObjectId}: {(target == null ? 0 : hitCount.GetValueOrDefault(target))} number(s) on it, exp over it {expOver}, own exp line {ownExp}, dead {deadSeen}, removed {removed}, {presses} press(es))", died);
                     Shot("attack_end.png");
                     break;
                 }
