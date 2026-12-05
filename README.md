@@ -64,6 +64,11 @@ MS2Godot reads a client you own. It does not ship game data.
 The client picks the protocol from the version in the server's hello: 2525 is KMS2, 12 is GMS2. Any other version is
 refused. The client data and the server must match.
 
+## Download
+
+Test builds for Linux and Windows are on [Releases](https://github.com/riyukuro/MS2Godot/releases) as pre-releases
+named `client-<commit>`. They need your own KMS2 or GMS2 game install. See [docs/client-builds.md](docs/client-builds.md).
+
 ## Build and run
 
 You need:

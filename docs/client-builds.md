@@ -1,0 +1,75 @@
+# Client test builds
+
+Test builds of the client for Linux and Windows are GitHub pre-releases named `client-<short commit>`. They are made
+by `.github/workflows/client.yml`. Releases are never marked Latest: the engine release (`engine/release.txt`) keeps
+the Latest mark. Only the newest 5 are kept.
+
+Each release holds one archive per platform and `SHA256SUMS.txt`:
+
+- `MS2Godot-<commit>-linux-x86_64.tar.xz`
+- `MS2Godot-<commit>-windows-x86_64.zip`
+
+The archives hold no game files. You need your own KMS2 or GMS2 client: on the first run the setup screen asks for its
+`Data` folder and for niftools `nif.xml` (it can download it). Both paths are saved in `user://settings.cfg`. The
+environment variables `MS2_DATA` and `MS2_NIFXML` override them.
+
+The builds run on the Satori GC ([satori-gc.md](satori-gc.md)). The GC is chosen when a build is made. There is no
+switch to the stock GC at run time, and no stock-GC build is published. Build from source with `MS2_GC=stock` to
+get one.
+
+## When builds are made
+
+- After CI passes on a push to `main`, the workflow exports both platforms, checks them and publishes the release.
+- By hand: Actions > Client > Run workflow. `publish` is off by default. The archives then stay workflow artifacts
+  (`client-linux`, `client-windows`, 14 days) and nothing goes public. With `publish` on, a run from `main` publishes.
+
+One build runs at a time. A newer push replaces an older one that is still waiting; a running build finishes.
+
+## How a build is made
+
+1. `engine/fetch.sh <dir> <linux|windows>` downloads the editor and the release template from the engine release and
+   checks them against the hashes in `engine/release.txt`. The engine is never rebuilt here.
+2. `engine/satori/fetch.sh` gets the Satori files, with the same rules as `ci.yml`. If a file differs from its pin,
+   the job fails. If the release cannot be downloaded, the job warns and builds with the stock GC; the README in
+   the archive and the release notes then say so.
+3. `tools/release/export.sh <platform> <engine dir> <out dir>` imports the project and exports the release build.
+   Each platform exports on its own system. The export ships the ReadyToRun compiler of the machine that exports
+   (`crossgen2/`), and the game uses it to compile the per-install UI code. A Windows build exported on Linux would
+   ship the Linux compiler and could not run that step.
+4. `tools/release/package.py <platform> <export dir> <dist dir> <short commit>` makes the archive. It adds
+   `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt` and a `README.txt`.
+5. `tools/release/package-check.py` checks the export folder and the archive (below). If the check fails, nothing
+   is published.
+6. `tools/release/publish.sh <dist dir>` creates the pre-release and writes the notes, which list the commits since
+   the previous client pre-release. It puts the Latest mark back on the engine release if GitHub moved it, and
+   deletes client pre-releases older than the newest 5, with their tags. It never changes `engine-*` or `satori-*`
+   releases. With `DRY_RUN=1` it writes the notes and prints the `gh` commands that would change anything.
+
+The same steps run locally on Linux:
+
+```
+engine/fetch.sh ../engine linux
+engine/satori/fetch.sh ../satori linux-x64
+MS2_SATORI_DIR=../satori tools/release/export.sh linux ../engine ../export
+python3 tools/release/package.py linux ../export ../dist "$(git rev-parse --short=9 HEAD)"
+python3 tools/release/package-check.py --platform linux --repo . ../export
+python3 tools/release/package-check.py --platform linux --package --repo . ../dist/MS2Godot-*
+```
+
+## The package check
+
+`tools/release/package-check.py` takes an export folder, a `.zip` or a tar archive. It fails on anything that is not
+on its allow-list, so a new kind of file fails the check until someone has looked at it and added it. It also fails
+on anything that comes from the game data:
+
+- by extension: `.m2d`, `.m2h`, textures, models, UI movies, videos, fonts, game scripts and tables
+- by name: `Xml.*`, `Resource.*`, the generated UI code (`Ms2.UiCode*`, `*.ms2gen.cs`, `generated/` folders)
+- by content: files that start like an m2d pack, a NIF model, a DDS texture, a UI movie, a video, a font or an XML
+  file, whatever their name
+
+It reads the file list of `MS2Godot.pck` too. With `--repo .`, every entry outside `.godot/` must be a file tracked
+in `game/`. Script entries must not be generated code. Programs and libraries must have the right format for the
+platform (PE or ELF). With `--package`, the licence files must be there.
+
+To ship a new kind of file, add it to the allow-list in `package-check.py`, with a test in
+`tools/release/test_package_check.py`, in the same commit. CI runs those tests.

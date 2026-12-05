@@ -1,0 +1,158 @@
+# Builds the client for Linux and Windows and publishes them as a GitHub pre-release (docs/client-builds.md).
+#
+# Runs after CI passed on a push to main, and by hand (Actions > Client > Run workflow), where "publish" is off by
+# default: the archives then stay workflow artifacts (14 days) to be checked before anything goes public.
+#
+# Each platform exports on its own system: a Windows export made on Linux would ship the Linux ReadyToRun compiler,
+# and the Windows build could not compile its per-install UI code. The editor and the release template come from the
+# engine release in engine/release.txt, checked against the hashes there; the engine is never rebuilt here. The Satori
+# GC files follow the rules of ci.yml. tools/release/package-check.py checks every archive against the list of what we
+# ship, and a failed check stops the release. The release is client-<short sha>: a pre-release, never Latest, and only
+# the newest 5 are kept (tools/release/publish.sh).
+name: Client
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the pre-release (off: the archives stay workflow artifacts)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# one client build at a time; a newer push replaces a waiting older one, a running one finishes
+concurrency:
+  group: client-release
+  cancel-in-progress: false
+
+env:
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  export:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-24.04
+          - platform: windows
+            os: windows-2025
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Tools
+        # Git Bash on the Windows runner has no unzip: engine/fetch.sh falls back to 7-Zip, engine/satori/fetch.sh
+        # gets an unzip that runs 7-Zip
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          if ! command -v unzip > /dev/null; then
+            cat > "$RUNNER_TEMP/bin/unzip" <<'EOF'
+          #!/bin/bash
+          # unzip [-q] [-o] <zip> -d <dir>, with 7-Zip
+          zip= dir=
+          while [ $# -gt 0 ]; do case "$1" in -q|-o) ;; -d) dir=$2; shift ;; *) zip=$1 ;; esac; shift; done
+          exec 7z x -y -bd -o"$dir" "$zip" > /dev/null
+          EOF
+            chmod +x "$RUNNER_TEMP/bin/unzip"
+            echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          fi
+          python --version
+          dotnet --list-sdks
+      - name: Engine
+        run: engine/fetch.sh "$RUNNER_TEMP/engine" ${{ matrix.platform }}
+      # as in ci.yml: a release file that differs from its pin in engine/satori/satori.props fails the job; a release
+      # that cannot be downloaded at all gives a warning and the stock GC, which the package and the notes then name
+      - name: Satori runtime files
+        id: satori
+        run: |
+          rid=${{ matrix.platform == 'windows' && 'win-x64' || 'linux-x64' }}
+          rc=0
+          engine/satori/fetch.sh "$RUNNER_TEMP/satori" "$rid" || rc=$?
+          if [ "$rc" = 0 ]; then
+            echo "gc=satori" >> "$GITHUB_OUTPUT"
+            echo "dir=$RUNNER_TEMP/satori" >> "$GITHUB_OUTPUT"
+          elif [ "$rc" = 3 ]; then
+            echo "::error title=Satori GC::The Satori release files differ from engine/satori/satori.props."
+            exit 1
+          else
+            echo "::warning title=Satori GC::The pinned Satori files could not be downloaded: the build uses the stock GC."
+            echo "gc=stock" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Export
+        env:
+          MS2_GC: ${{ steps.satori.outputs.gc }}
+          MS2_SATORI_DIR: ${{ steps.satori.outputs.dir }}
+        run: tools/release/export.sh ${{ matrix.platform }} "$RUNNER_TEMP/engine" "$RUNNER_TEMP/export" "$RUNNER_TEMP/export-logs"
+      - name: Package
+        env:
+          MS2_GC: ${{ steps.satori.outputs.gc }}
+        run: |
+          python -I tools/release/package.py ${{ matrix.platform }} "$RUNNER_TEMP/export" dist "${SHA:0:9}"
+          echo "${{ steps.satori.outputs.gc }}" > "dist/gc-${{ matrix.platform }}.txt"
+      - name: Package check
+        run: |
+          python -I tools/release/package-check.py --platform ${{ matrix.platform }} --repo . "$RUNNER_TEMP/export"
+          python -I tools/release/package-check.py --platform ${{ matrix.platform }} --package --repo . dist/MS2Godot-*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: client-${{ matrix.platform }}
+          path: dist/
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+      - name: Upload export logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-${{ matrix.platform }}-logs
+          path: ${{ runner.temp }}/export-logs/
+          retention-days: 7
+
+  release:
+    needs: export
+    # after CI on main, or by hand with "publish" from main
+    if: >-
+      github.event_name == 'workflow_run' ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: client-*
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        run: tools/release/publish.sh dist
