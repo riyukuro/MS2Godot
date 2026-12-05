@@ -53,6 +53,18 @@ public sealed class RemoteTagMagics
 
     readonly Dictionary<int, Owner> owners = new();
     HitEffectThrottle hitEffects;
+    SkillMagicGuides guides;
+
+    /// <summary>The field's skill guides every owner's magic control magics follow (<see cref="OwnTagMagics.Guides"/>).</summary>
+    public SkillMagicGuides Guides
+    {
+        get => guides;
+        set
+        {
+            guides = value;
+            foreach (var o in owners.Values) o.Magics.Guides = value;
+        }
+    }
     Func<int, string, Vector3> nodePosition;
 
     /// <summary>The owner's vf36_GetNodePosition (owner id, node name; client space), which a path segment magic's start
@@ -154,6 +166,7 @@ public sealed class RemoteTagMagics
             owners[ownerId] = o = new Owner();
             if (hitEffects != null) o.Magics.HitEffects = hitEffects;
             o.Magics.NodePosition = NodeOf(ownerId);
+            o.Magics.Guides = guides;
         }
         return o;
     }
@@ -202,6 +215,24 @@ public sealed class RemoteTagMagics
         var start = new Vector3(d.Position.X, d.Position.Y, d.Position.Z);
         return o.Magics.AddRemote(skill, attack, d.CastUid, d.AttackPoint, start, d.MagicDirection, d.Projectiles, d.FromServer, nowMs,
             paths, d.OwnerId, rayCast, objects, cast?.Models);
+    }
+
+    /// <summary>
+    /// The skill guide create of <paramref name="ownerId"/>, a player other than the local one (CSkillMagicControlGuide::vfunc_127,
+    /// <see cref="OwnTagMagics.AddGuide"/>): one magic per tag of <paramref name="magic"/> at the guide's point
+    /// <paramref name="at"/>, started at <paramref name="nowMs"/>, joining no record. Returns the number made.
+    /// </summary>
+    public int OnGuideCreate(int ownerId, SkillData skill, GuideMagic magic, Vector3 at, Vector3 dir, MagicPathTable paths,
+        int nowMs, MagicRayCast rayCast, ReadOnlySpan<HitCandidate> objects) =>
+        skill == null || magic == null ? 0 : Get(ownerId).Magics.AddGuide(skill, magic, at, dir, nowMs, paths, ownerId, rayCast, objects);
+
+    /// <summary>The skill guide remove's RemoveCasterModels(<paramref name="tagId"/>, 1, 1) on every owner's magics (the
+    /// service's models of that cast, <see cref="OwnTagMagics.RemoveCaster"/>). Returns the number marked.</summary>
+    public int RemoveCaster(long tagId)
+    {
+        int n = 0;
+        foreach (var o in owners.Values) n += o.Magics.RemoveCaster(tagId);
+        return n;
     }
 
     /// <summary>FUN_1417ecce0 for an owner other than the local player (stateskill.cpp:1316): the state record's tick of the

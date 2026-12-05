@@ -88,10 +88,12 @@ public readonly record struct MagicRaySegment(int Key, int Slot, string File, Ve
 /// When the own skill state ends, <see cref="CancelCaster"/> drops the cast's delay-0 magics that have not fired.
 /// Piercing arrows (bounceType 3 and 4) keep flying through their hits, forget them each piercing interval and send its
 /// splash (<see cref="SkillSplashRequest"/>); bounceType 4 then flies back to the owner (state 5) and ends there.
-/// STILL-OPEN: the magic control flight (FUN_141464490 is m_n538, the skill's magicControl enable; with it FUN_14145ec50 runs
-/// FUN_1414607e0, which follows the cast's CSkillMagicControlGuide, and FUN_141463fb0 ends the magic 1 s after the guide is
-/// gone): reachable in the client; the port makes no arrow magic for a skill with magicControl enable, but a record that is
-/// not an arrow one of a skill with enable 1 is made and flies to its target as with enable 0; the bounce-off's effect for
+/// A magic of a skill with magicControl enable (FUN_141464490, m_n538 not 0, <see cref="Magic.Control"/>) flies by
+/// FUN_1414607e0 instead (<see cref="FollowGuide"/>): it sits on the cast's skill guide (<see cref="Guides"/>, the one
+/// registered for its cast id) and faces the guide's forward, and the end check ends it once the guide is gone 1 s after
+/// its state tick; the guide's remove drops the cast's magics at once with their end effects (<see cref="RemoveCaster"/>).
+/// STILL-OPEN: a record that is not an arrow one of a skill with enable 1 is made and flies to its target as with enable 0
+/// (no data row has one: the one skill with the block, 10600211, fires arrows); the bounce-off's effect for
 /// an owner other than the local player; the links of a record other than an arrow one,
 /// CFunctionCubeService::SetTagArea and MyPC::FUN_14152e0c0 after a fill are not
 /// ported.
@@ -126,6 +128,9 @@ public sealed class OwnTagMagics
         // (m_spVal), the target record's hit index (m_n84), the owner's object id (the random seeds) and the invincible kind of
         // the last fill's hits (m_n528)
         public bool Arrow;
+        // the skill's magicControl enable is not 0 (FUN_141464490, m_n538): the flight follows the cast's skill guide; and the
+        // guide's remove took the model out of the service (RemoveCasterModels(tag, 1, 1)), its end run at the next tick
+        public bool Control, Removed;
         public MagicPathMove Row;
         public int State, StateTick, LastTick, HoldUntil;
         public Vector3 Current, Last, Target, Predicted, Dir, DefaultDir, AxisX, AxisY, AxisZ;
@@ -167,6 +172,9 @@ public sealed class OwnTagMagics
     /// <summary>The hit effect throttle's state of the objects (FUN_14146c990), the field's one when the caller shares it
     /// (every FUN_14146c990 caller reads the object's state); its own instance by default.</summary>
     public HitEffectThrottle HitEffects { get; set; } = new();
+
+    /// <summary>The field's skill guides (WorldService's ref objects) a magic control magic follows; null finds none.</summary>
+    public SkillMagicGuides Guides { get; set; }
 
     /// <summary>The magics that may still fill or register.</summary>
     public int Count => live.Count;
@@ -254,7 +262,7 @@ public sealed class OwnTagMagics
         if (attack == null || tags == null || paths == null) return 0;
         int control = skill?.MagicControlEnable ?? 0;
         bool arrow = attack.ArrowRecord;
-        if (control == 2 || (arrow && control != 0)) return 0;
+        if (!arrow && control == 2) return 0;
         // STILL-OPEN: FUN_1417ecce0's direction for a PC whose FUN_141489940 is 10 (stateskill.cpp:1335-1342: -x turned by the
         // record's euler rotation) is not ported; the record's z rotation's forward is used.
         var dir = Vector3.Zero;
@@ -267,6 +275,7 @@ public sealed class OwnTagMagics
             if (d == null) continue;
             var m = Make(attack, d, r, t.Serial, t.TargetId, t.Hit, startMs, dir, nodePosition, onHit, id);
             InitArrow(m, d, dir, ownerId, ownerPosition, rayCast, startMs, objects, arrow);
+            m.Control = control != 0;
             live.Add(m);
             n++;
             if (!arrow) continue;
@@ -280,6 +289,7 @@ public sealed class OwnTagMagics
                 var lm = Make(attack, ld, r, link.Serial, link.TargetId, link.Hit, 0, dir, nodePosition, onHit, id);
                 lm.Waiting = true;
                 InitArrow(lm, ld, dir, ownerId, ownerPosition, rayCast, startMs, objects);
+                lm.Control = control != 0;
                 live.Add(lm);
                 prev.Linked = lm;
                 prev = lm;
@@ -299,8 +309,8 @@ public sealed class OwnTagMagics
     /// else it waits (start tick 0) for SetTargetStartTicks (<see cref="SetStart"/>); a link waits for the end of the one
     /// before it, as an own link does. With the owner's record for the cast (spCast), each root's model joins its list:
     /// <paramref name="pending"/> gets (the attack index, the magic), the magic null when the root has none.
-    /// Every record with a path row makes a magic, as <see cref="Add"/>: an arrow record (attackMethodType 1) of a skill
-    /// without magic control, any other of a skill whose magic control enable is not 2. For an owner other than the local
+    /// Every record with a path row makes a magic, as <see cref="Add"/>: an arrow record (attackMethodType 1), any other of a
+    /// skill whose magic control enable is not 2. For an owner other than the local
     /// player the fill and the registration do nothing (no send, no area), but the magic flies, shows its scene effect and
     /// path segments and ends, its end effects (FUN_14145f570's effectRemain) played. Returns the number kept.
     /// </summary>
@@ -310,7 +320,7 @@ public sealed class OwnTagMagics
     {
         if (tags == null) return 0;
         int control = skill?.MagicControlEnable ?? 0;
-        bool arrow = attack != null && paths != null && attack.ArrowRecord && control == 0;
+        bool arrow = attack != null && paths != null && attack.ArrowRecord;
         bool tag = attack != null && paths != null && !attack.ArrowRecord && control != 2;
         int n = 0;
         foreach (var t in tags)
@@ -322,6 +332,7 @@ public sealed class OwnTagMagics
                 m = Make(attack, d, castId, 0, attackIndex, start, t.Serial, t.TargetId, t.Hit, server ? nowMs : 0, dir, null, null, default);
                 m.Waiting = !server;
                 InitArrow(m, d, dir, ownerId, start, rayCast, nowMs, objects, arrow);
+                m.Control = control != 0;
                 live.Add(m);
                 n++;
                 if (!arrow) { pending?.Add((attackIndex, m)); continue; }
@@ -333,6 +344,7 @@ public sealed class OwnTagMagics
                     var lm = Make(attack, ld, castId, 0, attackIndex, start, link.Serial, link.TargetId, link.Hit, 0, dir, null, null, default);
                     lm.Waiting = true;
                     InitArrow(lm, ld, dir, ownerId, start, rayCast, nowMs, objects);
+                    lm.Control = control != 0;
                     live.Add(lm);
                     prev.Linked = lm;
                     prev = lm;
@@ -340,6 +352,62 @@ public sealed class OwnTagMagics
                 }
             }
             pending?.Add((attackIndex, m));
+        }
+        return n;
+    }
+
+    /// <summary>
+    /// CSkillMagicControlGuide::vfunc_127 (@0x1410a60e0, cubecraft_1.cpp:1328-1352) for a guide that is not the local
+    /// player's: a CMagicModel::Init(tag, 0, guide point, 1, 1, 0) per tag of the create's magic block <paramref name="magic"/>,
+    /// each a SkillTargetRecord::Init (skillrecord.cpp:68) of the block's tag id, the tag's sub tag, no target, the block's
+    /// skill and level, its source level as the motion and source index as the attack, the create's direction
+    /// <paramref name="dir"/> and the tag's byte as the hit index (the row pick); a tag whose skill or level is not in the
+    /// table makes none (Init fails). Each starts at <paramref name="nowMs"/> (bServer, the create's server clock time) from
+    /// <paramref name="at"/> (the guide's point) and then follows the guide (<see cref="FollowGuide"/>). Made as
+    /// <see cref="AddRemote"/>'s: an arrow record, or another of a skill whose magic control enable is not 2. Returns the
+    /// number made.
+    /// </summary>
+    internal int AddGuide(SkillData skill, GuideMagic magic, Vector3 at, Vector3 dir, int nowMs, MagicPathTable paths, int ownerId,
+        MagicRayCast rayCast, ReadOnlySpan<HitCandidate> objects)
+    {
+        if (skill == null || magic?.Tags == null || paths == null) return 0;
+        var motions = skill.GetLevelData(magic.Level)?.Motions;
+        if (motions == null || magic.SrcLevel >= motions.Count) return 0;
+        var attacks = motions[magic.SrcLevel].Attacks;
+        if (magic.SrcIndex >= attacks.Count) return 0;
+        var attack = attacks[magic.SrcIndex];
+        int control = skill.MagicControlEnable;
+        if (!attack.ArrowRecord && control == 2) return 0;
+        int n = 0;
+        foreach (var (tag, hit) in magic.Tags)
+        {
+            var d = paths.Get(attack.MagicPathId, hit);
+            if (d == null) continue;
+            var m = Make(attack, d, magic.TagId, 0, magic.SrcIndex, at, tag, 0, hit, nowMs, dir, null, null, default);
+            InitArrow(m, d, dir, ownerId, at, rayCast, nowMs, objects, attack.ArrowRecord);
+            m.Control = control != 0;
+            live.Add(m);
+            n++;
+        }
+        return n;
+    }
+
+    /// <summary>
+    /// CMagicService::RemoveCasterModels(<paramref name="tagId"/>, 1, 1) @0x14146c6c0 (magicdata.cpp:2950) from the skill guide's
+    /// remove (CSkillMagicControlGuide::vfunc_128, cubecraft_1.cpp:1366): every magic of the cast, whatever its state (one
+    /// already in its destroy state too), runs its end (CMagicModel::RunEndEffects, FUN_14145f570: its end effects, the
+    /// splash) and goes with no destroy state; the magics
+    /// are marked here and the next <see cref="Tick"/> runs their ends, where the owner and the end effect list are at hand.
+    /// Returns the number marked.
+    /// </summary>
+    public int RemoveCaster(long tagId)
+    {
+        int n = 0;
+        foreach (var m in live)
+        {
+            if (m.CastId != tagId || m.Removed) continue;
+            m.Removed = true;
+            n++;
         }
         return n;
     }
@@ -686,6 +754,18 @@ public sealed class OwnTagMagics
         for (int i = 0; i < live.Count;)
         {
             var m = live[i];
+            if (m.Removed)
+            {
+                // RemoveCasterModels(tag, 1, 1): RunEndEffects then the model goes; its links are the same cast's, so they go
+                // too, none started by this end
+                if (m.Linked != null) m.Linked.Abandoned = true;
+                End(m, owner, splashes, endEffects, lifeEnd: false, nowMs, objects);
+                m.State = 4;
+                m.SceneEffect = false;
+                if (m.RaySlots != null) StopRays(m, 0);
+                live.RemoveAt(i);
+                continue;
+            }
             if (m.Arrow)
             {
                 if (TickArrow(m, nowMs, owner, objects, pass, sends, splashes, endEffects, hitSounds, rand, rayCast, pkMode, ref registered)) live.RemoveAt(i);
@@ -1026,7 +1106,8 @@ public sealed class OwnTagMagics
                 End(m, owner, splashes, endEffects, lifeEnd: true, nowMs, objects);
                 return Ended(m, nowMs);
             }
-            Fly(m, nowMs, objects, rayCast);
+            if (m.Control) FollowGuide(m);
+            else Fly(m, nowMs, objects, rayCast);
             if (!m.Filled)
             {
                 var req = ArrowFill(m, nowMs, owner, objects, splashes, endEffects, hitSounds, rand, pkMode);
@@ -1037,6 +1118,14 @@ public sealed class OwnTagMagics
             if (pass != null && m.HasArea && owner.LocalPlayer && (a.Arrow.IsNonTargetOne || a.BrokenOffence != 0)
                 && pass.Register(m.Tag, new SkillHitShape { Shape = 1, Box = m.Area }))
                 registered++;
+            // FUN_141463fb0 (magicdata.cpp:2224-2230): a magic control magic whose guide is gone ends 1 s after its state tick
+            // (state 3, FUN_14145f570; the state tick kept, so its destroy state counts from there), then the tests below
+            if (m.Control && m.State != 3 && (Guides == null || !Guides.Find(m.CastId, out _, out _))
+                && (uint)(m.StateTick + 1000) < (uint)nowMs)
+            {
+                m.State = 3;
+                End(m, owner, splashes, endEffects, lifeEnd: false, nowMs, objects);
+            }
             if (m.Remain <= 0f)
             {
                 // FUN_141463fb0: moveEndHoldDuration once, then bounceType 4 turns back unless it bounced off (state 5, the
@@ -1058,6 +1147,22 @@ public sealed class OwnTagMagics
         }
         m.LastTick = nowMs;
         return false;
+    }
+
+    /// <summary>
+    /// FUN_14145ec50 for a magic control magic (m_n538 not 0, magicdata.cpp:950-955): nothing when vel is nearly 0, else
+    /// CMagic::FUN_1414607e0 @0x1414607e0 (magicdata.cpp:1565): with the guide registered for the cast id (FindRefObject of
+    /// m_nTagId) the magic's point becomes the guide's (SetPosition) and its direction the guide's forward (SetDirection:
+    /// the direction, then UpdateLookAtRotation(0), <see cref="LookAt"/>); with none it stays. The remaining time is not
+    /// touched, so only the guide's end (<see cref="TickArrow"/>), the lifeTime or a remove ends it.
+    /// </summary>
+    void FollowGuide(Magic m)
+    {
+        if (NearlyEqual(m.Velocity, 0f)) return;
+        if (Guides == null || !Guides.Find(m.CastId, out var p, out var forward)) return;
+        SetPosition(m, p);
+        m.Dir = forward;
+        LookAt(m.Row.LookAtType, m.Dir, m.Current, m.Last, m.DefaultDir, out m.SceneX, out m.SceneY, out m.SceneZ);
     }
 
     /// <summary>FUN_14028d280: milliseconds to seconds.</summary>

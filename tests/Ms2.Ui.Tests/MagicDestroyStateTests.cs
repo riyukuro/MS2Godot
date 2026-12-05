@@ -98,7 +98,7 @@ public class MagicDestroyStateTests
             var d = paths.Get(a.MagicPathId, 0);
             if (d == null || MagicPathTable.Ms(d.DestroyTime) <= 10) continue;
             int control = skill.MagicControlEnable;
-            if (control == 2 || (a.ArrowRecord && control != 0)) { skipped++; continue; }
+            if (!a.ArrowRecord && control == 2) { skipped++; continue; }
             var m = new OwnTagMagics();
             var tags = new List<SkillDamageTarget> { new(7, Target, 0, Array.Empty<SkillDamageLink>()) };
             if (m.Add(skill, a, new CastRecord { CastId = 5 }, tags, T, paths, _ => Vector3.Zero, ownerId: 42, objects: objects) != 1)

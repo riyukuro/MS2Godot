@@ -84,7 +84,7 @@ public class NpcMagicSweepTests
         string zero = a.MagicPathId == 0 ? " (magicPathID 0: built-in row, no mode 0 is sent)" : "";
         if (paths.Get(a.MagicPathId, 0) == null) return "no chain: magicPathID without a magicpath row";
         int control = skill.MagicControlEnable;
-        if (a.ArrowRecord) return control == 0 ? "chain: arrow" + zero : "no chain: arrow record with magicControl" + zero;
+        if (a.ArrowRecord) return "chain: arrow" + zero;
         if (a.RaySegments) return control != 2 ? "chain: path segments" + zero : "no chain: path segments with magicControl 2" + zero;
         return control != 2 ? "chain: region" + zero : "no chain: region with magicControl 2" + zero;
     }

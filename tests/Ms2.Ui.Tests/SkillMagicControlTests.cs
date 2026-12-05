@@ -1,0 +1,234 @@
+using System.Numerics;
+using Ms2.Formats.Pack;
+using Ms2.Net.Packets;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Skills;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// The magic control skills (skill.xml basic &lt;magicControl enable&gt;, Unk_SkillBlock150::Load, skillleveldata.cpp:653-662):
+/// the server's guide object of type 2 (CSkillMagicControlGuide, cubecraft_1.cpp:1278-1460) is the point their arrow magics
+/// follow (CMagic::FUN_14145ec50 / FUN_1414607e0), the local player steers it (StateSkillMagicControl::vfunc_3,
+/// stateskillmagiccontrol.cpp:83-100) within the row's maxDistance at its moveSpeed, and the magic ends a second after the
+/// guide is gone (FUN_141463fb0) or at once on the guide's remove (RemoveCasterModels(tag, 1, 1)). Client space: z up.
+/// </summary>
+[DataFixture]
+public class SkillMagicControlTests
+{
+    const int T = 1000;
+    const uint IonCannon = 10600211;
+    const long Tag = 0x5501;
+    const int Me = 42;
+    static readonly Vector3 At = new(100, 200, 30);
+    static readonly Vector3 Facing = new(0, 1, 0);
+
+    static readonly HitCandidate[] Objects =
+    {
+        new() { Id = Me, Position = Vector3.Zero, Body = SkillHit.PlayerBody(Vector3.Zero, 0), IsOwner = true, Kind = HitKind.Pc, Team = 1, Hp = 1 },
+    };
+
+    static readonly MagicOwner Owner = new(Vector3.Zero, 0, true, false, false);
+
+    static readonly PerDataSet<GameTables> tablesBySet = new();
+    static GameTables Tables(string env) => tablesBySet.Value ??= GameTables.Shared(PackSet.Shared(DataSets.DirOf(env)), "en");
+
+    static void Tick(OwnTagMagics m, int now, List<MagicEndEffect> fx = null) =>
+        m.Tick(now, 0, Owner, Objects, null, null, null, () => 0, null, endEffects: fx);
+
+    /// <summary>The ion cannon's first level's magic control attack (motion, attack) and the guide magic block the server's
+    /// create carries for it: tag id, skill, level, motion as the source level, attack as the source index, one tag of hit 0.</summary>
+    static (SkillData Skill, GuideMagic Magic, SkillAttackData Attack) Cannon(string env)
+    {
+        var skill = Tables(env).Skills.GetSkillData(IonCannon);
+        Assert.That(skill, Is.Not.Null, "skill 10600211 is in both data sets");
+        var level = skill.Levels.First();
+        for (int mo = 0; mo < level.Motions.Count; mo++)
+            for (int k = 0; k < level.Motions[mo].Attacks.Count; k++)
+                if (level.Motions[mo].Attacks[k].MagicPathId != 0)
+                    return (skill, new GuideMagic(Tag, (int)skill.Id, (short)level.Level, (byte)mo, (byte)k, new List<(long, byte)> { (0x7701, 0) }),
+                        level.Motions[mo].Attacks[k]);
+        Assert.Fail("no attack with a magic path");
+        return default;
+    }
+
+    /// <summary>A guide of the local player at <see cref="At"/> and its magic made from a cast whose id is the guide's tag.</summary>
+    static (SkillMagicGuides Guides, SkillMagicGuide Guide, OwnTagMagics Magics) Steered(string env)
+    {
+        var (skill, magic, attack) = Cannon(env);
+        var guides = new SkillMagicGuides();
+        var g = guides.Create(7, Me, true, At, Facing, magic, skill, out _);
+        var m = new OwnTagMagics { Guides = guides };
+        var tags = new List<SkillDamageTarget> { new(0x7701, 0, 0, Array.Empty<SkillDamageLink>()) };
+        Assert.That(m.Add(skill, attack, new CastRecord { CastId = Tag, Position = At }, tags, T, Tables(env).MagicPaths,
+            _ => Vector3.Zero, ownerId: Me, objects: Objects), Is.EqualTo(1), "the magic control arrow is made");
+        return (guides, g, m);
+    }
+
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    [GameData]
+    public void TheIonCannonReadsItsMagicControlRow(string env)
+    {
+        // KMS: enable 2, moveSpeed 450, duration 5, no maxDistance; GMS2: enable 1, moveSpeed 450, duration 10, maxDistance 1200
+        var (skill, _, attack) = Cannon(env);
+        bool kms = env == "MS2_DATA";
+        Assert.That((skill.MagicControlEnable, skill.MagicControlMoveSpeed, skill.MagicControlDuration, skill.MagicControlMaxDistance),
+            Is.EqualTo(kms ? (2, 450f, 5f, 0f) : (1, 450f, 10f, 1200f)));
+        Assert.That(attack.ArrowRecord, Is.True, "an arrow record: its magic is made whatever the enable");
+    }
+
+    /// <summary>Whole list: every attack with a magic path row of every skill with a magicControl enable is made (an arrow
+    /// record whatever the enable, any other with enable 1), none of the others of enable 2.</summary>
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    [GameData]
+    public void EveryMagicControlAttackIsMadeByItsRecord(string env)
+    {
+        var tables = Tables(env);
+        var paths = tables.MagicPaths;
+        int skills = 0, arrows = 0, others = 0;
+        var bad = new List<string>();
+        var ids = new List<uint>();
+        foreach (var skill in tables.Skills.Skills.Values)
+        {
+            if (skill.MagicControlEnable == 0) continue;
+            skills++;
+            ids.Add(skill.Id);
+            foreach (var level in skill.Levels)
+            foreach (var motion in level.Motions)
+            foreach (var a in motion.Attacks)
+            {
+                if (paths.Get(a.MagicPathId, 0) == null || a.MagicPathId == 0) continue;
+                var m = new OwnTagMagics();
+                int made = m.Add(skill, a, new CastRecord { CastId = Tag }, new List<SkillDamageTarget> { new(1, 0, 0, Array.Empty<SkillDamageLink>()) },
+                    T, paths, _ => Vector3.Zero, ownerId: Me, objects: Objects);
+                int want = a.ArrowRecord || skill.MagicControlEnable != 2 ? 1 : 0;
+                if (a.ArrowRecord) arrows++; else others++;
+                if (made != want) bad.Add($"{skill.Id} L{level.Level} path {a.MagicPathId} arrow {a.ArrowRecord} enable {skill.MagicControlEnable}: made {made}");
+            }
+        }
+        TestContext.Out.WriteLine($"{env}: magic control skills {skills} [{string.Join(", ", ids)}], arrow attacks {arrows}, others {others}");
+        Assert.That(ids, Does.Contain(IonCannon));
+        Assert.That(arrows, Is.GreaterThan(0));
+        Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(20)));
+    }
+
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    [GameData]
+    public void TheMagicFollowsTheSteeredGuideWithinMaxDistance(string env)
+    {
+        var (_, g, m) = Steered(env);
+        Tick(m, T);
+        var east = new Vector3(1, 0, 0);
+        int t = T;
+        // 3 s east at 450 a second (1350): GMS2 stops short of 1200, KMS (maxDistance 0) never moves (vfunc_125 returns)
+        for (int i = 0; i < 180; i++)
+        {
+            t += 16;
+            g.Step(east, east, 0.016f);
+            Tick(m, t);
+        }
+        float moved = Vector3.Distance(g.Position, At);
+        if (env == "MS2_DATA") Assert.That(moved, Is.Zero, "no maxDistance: the guide stays at its create point");
+        else
+        {
+            Assert.That(moved, Is.LessThan(1200f).And.GreaterThan(1190f), "stops before the planar maxDistance");
+            Assert.That(g.Position.Z, Is.EqualTo(At.Z), "the origin's height");
+            Assert.That(g.Forward, Is.EqualTo(east), "faces the move");
+        }
+        Assert.That(m.Count, Is.EqualTo(1), "the magic stays while its guide does");
+        Assert.That(Vector3.Distance(m.Flight(0).Current, g.Position), Is.LessThan(1e-3f), $"on the guide: {m.Flight(0).Current} vs {g.Position}");
+    }
+
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    [GameData]
+    public void TheMagicEndsASecondAfterItsGuideIsGone(string env)
+    {
+        var (guides, _, m) = Steered(env);
+        int t;
+        for (t = T; t <= T + 3000; t += 16) Tick(m, t);
+        Assert.That(m.Flight(0).State, Is.Not.EqualTo(3), "flying while the guide is there");
+        guides.Clear();
+        Tick(m, t);
+        Assert.That(m.Count == 0 || m.Flight(0).State >= 3, Is.True, "its state tick is more than a second old: it ends at the next tick");
+    }
+
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    [GameData]
+    public void TheGuidesRemoveEndsItsMagicsAtOnce(string env)
+    {
+        var (guides, g, m) = Steered(env);
+        Tick(m, T);
+        Tick(m, T + 100);
+        Assert.That(guides.Remove(g.GuideId, Me), Is.SameAs(g));
+        Assert.That(m.RemoveCaster(Tag), Is.EqualTo(1));
+        var fx = new List<MagicEndEffect>();
+        Tick(m, T + 116, fx);
+        Assert.That(m.Count, Is.Zero, "RemoveCasterModels(tag, 1, 1): gone with no destroy state");
+    }
+
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    [GameData]
+    public void AnotherPlayersGuideMakesItsMagicsAtTheGuide(string env)
+    {
+        var (skill, magic, _) = Cannon(env);
+        var guides = new SkillMagicGuides();
+        var g = guides.Create(9, 77, false, At, Facing, magic, skill, out _);
+        var r = new RemoteTagMagics { Guides = guides };
+        Assert.That(r.OnGuideCreate(77, skill, magic, At, Facing, Tables(env).MagicPaths, T, null, Objects), Is.EqualTo(1),
+            "vfunc_127: a CMagicModel per tag of a guide that is not the local player's");
+        Assert.That(g.Step(new Vector3(1, 0, 0), default, 1f), Is.False, "another player's guide moves by its sync only");
+        g.Position = At + new Vector3(300, 0, 0);
+        Assert.That(r.RemoveCaster(Tag), Is.EqualTo(1));
+    }
+
+    /// <summary>A steered frame (the guide's step by the move input and the magic's tick on it) allocates nothing: the least of
+    /// 5 windows of 60 frames, past the first ticks' one-off allocations.</summary>
+    [DataCase("MS2_GMS2_DATA")]
+    [GameData]
+    public void SteeringAllocatesNothingPerFrame(string env)
+    {
+        var (guides, g, m) = Steered(env);
+        var east = new Vector3(1, 0, 0);
+        var north = new Vector3(0, 1, 0);
+        int t = T;
+        for (int i = 0; i < 30; i++) { t += 16; g.Step(i % 2 == 0 ? east : north, east, 0.016f); Tick(m, t); }
+        long least = long.MaxValue;
+        for (int w = 0; w < 5; w++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 60; i++)
+            {
+                t += 16;
+                g.Step(i % 2 == 0 ? east : north, east, 0.016f);
+                guides.OwnCurrent();
+                Tick(m, t);
+            }
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        Assert.That(m.Count, Is.EqualTo(1), "still steering");
+        Assert.That(least, Is.EqualTo(0), "the least of 5 windows of 60 frames");
+    }
+
+    [Test]
+    public void TheGuideSlotHoldsTheOwnersNewestGuide()
+    {
+        var skill = new SkillData { MagicControlEnable = 1, MagicControlMoveSpeed = 450, MagicControlMaxDistance = 1200 };
+        var guides = new SkillMagicGuides();
+        var magic = new GuideMagic(Tag, 1, 1, 0, 0, new List<(long, byte)>());
+        var a = guides.Create(1, Me, true, At, Facing, magic, skill, out var none);
+        Assert.That(none, Is.Null);
+        var b = guides.Create(2, Me, true, At, Facing, magic with { TagId = Tag + 1 }, skill, out var released);
+        Assert.That((released, a.Released, guides.Current(Me)), Is.EqualTo((a, true, b)), "vfunc_127 releases the old guide");
+        Assert.That(guides.ReleaseCast(Tag), Is.Null, "the end of another cast leaves the guide");
+        Assert.That(guides.ReleaseCast(Tag + 1), Is.SameAs(b), "StateSkill::vfunc_5: the cast whose id is the guide's tag");
+        Assert.That(b.MoveSpeed, Is.Zero, "released: GetMoveSpeed 0");
+        Assert.That(guides.Find(Tag + 1, out var p, out _) && p == At, Is.True, "still registered after the release");
+    }
+}

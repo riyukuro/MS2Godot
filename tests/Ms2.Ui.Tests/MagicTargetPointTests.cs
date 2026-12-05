@@ -122,7 +122,7 @@ public class MagicTargetPointTests
             attacks++;
             if (a.CubeMagicPathId != 0) cube++;
             int control = skill.MagicControlEnable;
-            if (control == 2 || (a.ArrowRecord && control != 0)) { skipped++; continue; }
+            if (!a.ArrowRecord && control == 2) { skipped++; continue; }
             for (int hit = 0; hit < 64; hit++)
             {
                 var d = paths.Get(a.MagicPathId, hit);

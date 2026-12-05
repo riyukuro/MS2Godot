@@ -5,7 +5,9 @@ using Ms2.Net.Wire;
 namespace Ms2.Net.Packets;
 
 /// <summary>The skill magic guide's tags (CSceneStateGame::OnGuideObject type 2, scenestategame.cpp:12288-12313): i64 tag id,
-/// i32 skill, i16 level, u8 source level, u8 source index, then u8 count of (i64 sub tag, u8).</summary>
+/// i32 skill, i16 level, u8 source level, u8 source index, then u8 count of (i64 sub tag, u8). Each tag is a
+/// SkillTargetRecord::Init (skillrecord.cpp:68) whose motion is the source level, attack the source index and hit index (the
+/// path row pick) the tag's byte.</summary>
 public sealed record GuideMagic(long TagId, int SkillId, short Level, byte SrcLevel, byte SrcIndex, IReadOnlyList<(long Tag, byte Value)> Tags);
 
 /// <summary>

@@ -604,16 +604,21 @@ public sealed class SkillData
     /// which a cast reads).</summary>
     public SkillAutoTargeting AutoTarget = SkillAutoTargeting.None;
     /// <summary>&lt;basic&gt;&lt;magicControl enable&gt; (Unk_SkillBlock150::Load @0x140803860, skillleveldata.cpp:653, read as a number):
-    /// a magic of a skill with 2 makes no region fill (CMagic::FUN_141461bd0 reads it as m_n538).
-    /// The same block's moveSpeed (FromPercent), duration and maxDistance (:659-662) are not read here. In the client only
-    /// CSkillMagicControlGuide reads moveSpeed and maxDistance (FUN_1410a5ea0, cubecraft_1.cpp:1320-1321; StateSkillMagicControl moves
-    /// the guide at that speed up to that distance, stateskillmagiccontrol.cpp:95-100). That guide is made only by the server's
-    /// guide create of type 2 (scenestategame.cpp:12286-12312), and duration is read only by the row compare
-    /// (skilloverlapcompare.cpp:775). In both data sets one skill has the block, 10600211 (KMS: enable 2, moveSpeed 450, duration 5,
-    /// no maxDistance; GMS2: enable 1, moveSpeed 450, duration 10, maxDistance 1200 in each of its 13 levels).
-    /// STILL-OPEN: the skill guide (guide create type 2) and StateSkillMagicControl (state 0x41) are not ported: GuideObjectMessage reads
-    /// the type 2 create, but the port makes only the construction guide, and the server sends no skill guide.</summary>
+    /// a magic of a skill with 2 makes no region fill (CMagic::FUN_141461bd0 reads it as m_n538), and any value makes a cast's
+    /// magics follow the cast's skill guide (CMagic::FUN_1414607e0, <see cref="Ms2.Ui.Hud.OwnTagMagics"/>). In both data sets one
+    /// skill has the block, 10600211 (KMS: enable 2, moveSpeed 450, duration 5, no maxDistance; GMS2: enable 1, moveSpeed 450,
+    /// duration 10, maxDistance 1200 in each of its 13 levels).</summary>
     public int MagicControlEnable;
+    /// <summary>The block's moveSpeed (FromPercent, :659-660: 4.5 physics metres a second for 450) in field units a second, the
+    /// skill guide's speed (CSkillMagicControlGuide m_fDc8, FUN_1410a5ea0, cubecraft_1.cpp:1320; StateSkillMagicControl::vfunc_3,
+    /// stateskillmagiccontrol.cpp:95-100, moves it that far a second).</summary>
+    public float MagicControlMoveSpeed;
+    /// <summary>The block's maxDistance (:662), the guide's range from its create point (m_fDcc, cubecraft_1.cpp:1321); 0 (no
+    /// attribute) keeps the guide in place (vfunc_125 returns at once).</summary>
+    public float MagicControlMaxDistance;
+    /// <summary>The block's duration in seconds (:661). The client reads it only in the row compare (skilloverlapcompare.cpp:775):
+    /// the server ends the guide (the guide remove).</summary>
+    public float MagicControlDuration;
     readonly Dictionary<ushort, SkillLevelData> levels = new();
 
     /// <summary>
@@ -739,7 +744,13 @@ public sealed class SkillData
             s.UseDefaultSkillId = Xml.UInt(state, "useDefaultSkillID");
         }
         s.AutoTarget = SkillAutoTargeting.Load(basic) ?? SkillAutoTargeting.None;
-        if (basic.Element("magicControl") is { } mc) s.MagicControlEnable = Xml.Int(mc, "enable");
+        if (basic.Element("magicControl") is { } mc)
+        {
+            s.MagicControlEnable = Xml.Int(mc, "enable");
+            s.MagicControlMoveSpeed = Xml.Float(mc, "moveSpeed");
+            s.MagicControlDuration = Xml.Float(mc, "duration");
+            s.MagicControlMaxDistance = Xml.Float(mc, "maxDistance");
+        }
         s.Change = SkillChange.Load(basic);
         var levelRows = collect(e, "level", "value");
         if ((basic.Element("condition") ?? Gms2Condition(levelRows, gms2Row)) is { } cond)
