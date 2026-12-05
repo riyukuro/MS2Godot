@@ -53,6 +53,10 @@ public interface IRemotePc : ISkillMotionOwner
     /// <paramref name="setNameFirst"/>: the fall state's name, the worn set's name + the action's name tried before the weapon
     /// prefix (StateFall::vfunc_4, statefall.cpp:93-130).</summary>
     bool PlayAction(int action, float rate, bool restart, bool setNameFirst = false);
+    /// <summary>The sequence playing is the worn set's name + the action's name, which a set-name-first
+    /// <see cref="PlayAction"/> found: FUN_14166de90 (pcbase.cpp:3515-3534) matches only the action's own names with the
+    /// weapon prefix (FUN_141679270), so its end is not the action's end.</summary>
+    bool PlayingSetSequence => false;
     /// <summary>PC::vfunc_115 through StateWalk::vfunc_10 (statewalk.cpp:387-390): the gait rate of
     /// <paramref name="speed"/> and whether it is the run (m_n48).</summary>
     float Gait(float speed, float run, float walk, out bool isRun);
@@ -190,7 +194,7 @@ public struct HoldTarget
 /// and, per frame, Update (statemanager.cpp:220-276) running the current state's vfunc_3 (move) and vfunc_9 (animation
 /// and the transitions the PC takes by itself: a fall, a landing, the end of the landing). The input states' vfunc_8
 /// runs for MyPC only (mypc.cpp:2966), so a remote PC changes state by its records and by its own vfunc_9 tests.
-/// Ported states: StateIdle (1), StateWalk (2), StateLand (4), StateFall (5), StateJump (6), StateSwim (0x1b), and StateSkill
+/// Ported states: StateIdle (1), StateWalk (2), StateLand (4), StateFall (5), StateJump (6), StateSwim (0x1b), StateFallDamage (0x1f), and StateSkill
 /// (0x10) as far as the queue and the next state go (<see cref="Cast"/>, <see cref="CastSequenceEnded"/>, <see cref="EndSkill"/>), StateHold (0x20, on
 /// the held actor's node: <see cref="Hold"/>), StateGrabTarget (0x2b, on the grabber's node: <see cref="Release"/>), and
 /// StateEmotion (0xb) and StateEmotionIdle (0xf) on <see cref="Emotion"/>.
@@ -209,7 +213,8 @@ public sealed class RemotePcStates
 {
     public const int StateNone = 0, StateIdle = 1, StateWalk = 2, StateLand = 4, StateFall = 5, StateJump = 6,
         StateSkill = 0x10, StateHold = 0x20, StateRide = 0x21, StateSwim = 0x1b, StateDead = 0xc, StateHit = 0xd,
-        StateStun = 0x12, StateEmotion = 0xb, StateEmotionIdle = 0xf, StateCoupleEmotion = 0x3a, StateGrabTarget = 0x2b;
+        StateStun = 0x12, StateEmotion = 0xb, StateEmotionIdle = 0xf, StateCoupleEmotion = 0x3a, StateGrabTarget = 0x2b,
+        StateFallDamage = 0x1f;
 
     /// <summary>The last StateCoupleEmotion record's emotion (m_n64) and its raw StateSyncObjectCoupleEmotion fields
     /// (Ms2.Ui's CoupleEmotionState.ReadTail reads them); kept until the next such record.</summary>
@@ -237,7 +242,7 @@ public sealed class RemotePcStates
     // action ids (ActionType, actioncontainer.cpp) the ported states play through vfunc_123
     public const int ActIdle = 0, ActBattleIdle = 1, ActJumpDown = 2, ActJumpLand = 3, ActJumpUp = 4, ActJumpFall = 5,
         ActRun = 0x1c, ActWalk = 0x1d, ActRunX = 0x1f, ActTalkIdle = 0x2e, ActSpecialJumpUp = 0x2a, ActSpecialJumpDown = 0x2b,
-        ActWaterIdle = 0x30, ActWaterSwim = 0x31, ActHoldIdle = 0x3e, ActStun = 0x28,
+        ActWaterIdle = 0x30, ActWaterSwim = 0x31, ActHoldIdle = 0x3e, ActStun = 0x28, ActFallDamage = 0x3f,
         ActUgcCraftIdle = 0x36, ActCraftIdle = 0x37, ActCraftRun = 0x38, ActCraftWalk = 0x39, ActCraftJumpUp = 0x3a,
         ActCraftJumpDown = 0x3b, ActCraftJumpLand = 0x3c;
 
@@ -1473,6 +1478,13 @@ public sealed class RemotePcStates
                 if (pc.OnWater && pc.OnGround) { ChangeState(StateLand); return; }
                 pc.PlayAction(ActJumpFall, pc.AnimSpeed, false, setNameFirst: true);
                 break;
+            case StateFallDamage:
+                // StateFallDamage::vfunc_4 (@0x1417c7c90, statefalldamage.cpp:51-70): State::vfunc_4 resets m_f938 = 1f, then
+                // FALL_DAMAGE (vfunc_123(0x3f)), the worn set's name + it first, once at FUN_1416713c0(). Another PC enters
+                // it only by its records: OnStateFallDamage (scenestategame.cpp:5815-5842) acts on the own PC alone.
+                pc.AnimSpeed = 1f;
+                pc.PlayAction(ActFallDamage, pc.AnimSpeed, false, setNameFirst: true);
+                break;
             case StateJump:
                 pc.AnimSpeed = 1f;                            // State::vfunc_4 -> State::vfunc_10
                 JumpEnter();
@@ -1600,7 +1612,9 @@ public sealed class RemotePcStates
             case StateIdle:
             case StateLand:
             case StateDead:
-                // StateIdle::vfunc_3 / StateLand::vfunc_3 / StateDead::vfunc_3: vfunc_68 with a zero move
+            case StateFallDamage:
+                // StateIdle::vfunc_3 / StateLand::vfunc_3 / StateDead::vfunc_3 / StateFallDamage::vfunc_3 (@0x1417c7fb0,
+                // statefalldamage.cpp:82-87): vfunc_68 with a zero move
                 MoveBy(Vector3.Zero, dt);
                 break;
             case StateEmotion:
@@ -1874,6 +1888,9 @@ public sealed class RemotePcStates
     public void SequenceEnded(int action)
     {
         if (Cur == StateLand && action is ActJumpLand or ActCraftJumpLand) ChangeState(StateIdle);   // stateland.cpp:165-186
+        // StateFallDamage::EndOfSequence (@0x1417c8150, statefalldamage.cpp:105-110): FALL_DAMAGE's end goes to StateIdle; the
+        // set's own sequence is not one of the action's names (FUN_14166de90), so the PC stays until a record moves it
+        if (Cur == StateFallDamage && action == ActFallDamage && !pc.PlayingSetSequence) ChangeState(StateIdle);
     }
 
     /// <summary>

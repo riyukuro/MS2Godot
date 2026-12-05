@@ -497,7 +497,8 @@ public sealed partial class RemotePc : IRemotePc
     public string WeaponPrefix { get; private set; } = "";
 
     /// <summary>The worn equipment's set name (CEquipment::GetSetName, @0x1411eabd0, equipment.cpp:2074), "" with none.
-    /// The fall state reads it by itself (StateFall::vfunc_4, statefall.cpp:93-130), see <see cref="PlayAction"/>.</summary>
+    /// The fall states read it by themselves (StateFall::vfunc_4, statefall.cpp:93-130; StateFallDamage::vfunc_4,
+    /// statefalldamage.cpp:51-70), see <see cref="PlayAction"/>.</summary>
     public string SetName { get; private set; } = "";
 
     /// <summary>The prefix (vfunc_60's result) or the set name changed (weapons drawn or sheathed, a set put on or taken off):
@@ -563,11 +564,16 @@ public sealed partial class RemotePc : IRemotePc
 
     /// <summary><paramref name="setNameFirst"/>: the fall state's name rule, the set name + the action's name before the weapon
     /// prefix (<see cref="ActionAnims.NameWithSet"/>); it is kept with the action for the replay when the prefix changes.</summary>
+    /// <summary>The playing action's sequence is the worn set's (<see cref="RemotePcStates.SequenceEnded"/>); kept with
+    /// the action, a sequence played outside the action table does not end it.</summary>
+    public bool PlayingSetSequence { get; private set; }
+
     public bool PlayAction(int action, float rate, bool restart, bool setNameFirst = false)
     {
         var name = ActionKey(action, setNameFirst);
         if (name == null) return false;
         currentSetFirst = setNameFirst;
+        PlayingSetSequence = setNameFirst && name != ActionKey(action);
         if (name == currentName && !restart && Anim.IsPlaying()) { Anim.SpeedScale = rate; currentAct = action; return true; }
         Anim.Play(name, Blend(name));
         Anim.SpeedScale = rate;

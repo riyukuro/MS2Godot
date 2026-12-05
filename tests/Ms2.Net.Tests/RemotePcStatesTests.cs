@@ -72,6 +72,7 @@ public class RemotePcStatesTests {
         public Func<int> StateNow;
         public bool IsAction(int action) => Current == action;
         public bool HasAction(int action) => true;
+        public bool PlayingSetSequence { get; set; }
         public bool PlayAction(int action, float rate, bool restart, bool setNameFirst = false) { PlayLog.Add((action, rate, restart)); PlayedIn.Add((action, StateNow?.Invoke() ?? -1, setNameFirst)); if (setNameFirst) SetFirstPlayed.Add(action); if (Current != action || restart) Played.Add(action); Current = action; return true; }
         public float Gait(float speed, float run, float walk, out bool isRun) { isRun = speed > walk; return (speed == run ? 1f : speed / run) * ScaleAnimRate; }
         public float WalkSpeed => 120f;
@@ -579,11 +580,11 @@ public class RemotePcStatesTests {
         Assert.That(b.SetFirstPlayed.Count, Is.EqualTo(b.PlayLog.Count), "every fall play asks the set name first");
     }
 
-    [Test] public void OnlyTheFallStateAsksForTheSetNameFirst() {
+    [Test] public void OnlyTheFallStatesAskForTheSetNameFirst() {
         // PC::GetSetName's only readers are vfunc_60/61/62 (pc.cpp:1743-1768), StateFall::vfunc_4 (statefall.cpp:117) and
         // StateFallDamage::vfunc_4 (statefalldamage.cpp:59): every other state (idle, walk, jump and its fall loop, skill,
         // emotion...) plays the weapon prefix + name. Each state id on the ground and in the air, then one second of updates.
-        int fallSetFirst = 0;
+        int fallSetFirst = 0, fallDamageSetFirst = 0;
         for (int state = 0; state < 0x48; state++)
             foreach (float z in new[] { 0f, 200f })
             {
@@ -598,12 +599,74 @@ public class RemotePcStatesTests {
                 Run(sm, 1f);
                 foreach (var (action, at, _) in b.PlayedIn.Where(p => p.setFirst))
                 {
-                    Assert.That((action, at), Is.EqualTo((RemotePcStates.ActJumpFall, RemotePcStates.StateFall)),
+                    Assert.That((action, at), Is.AnyOf((RemotePcStates.ActJumpFall, RemotePcStates.StateFall),
+                            (RemotePcStates.ActFallDamage, RemotePcStates.StateFallDamage)),
                         $"state 0x{state:x} at z {z}: a set-first play of action {action} in state 0x{at:x}");
-                    fallSetFirst++;
+                    if (at == RemotePcStates.StateFall) fallSetFirst++; else fallDamageSetFirst++;
                 }
             }
         Assert.That(fallSetFirst, Is.GreaterThan(0), "the fall state was reached");
+        Assert.That(fallDamageSetFirst, Is.GreaterThan(0), "the fall damage state was reached");
+    }
+
+    [Test] public void AnotherPlayersFallDamageRecordPlaysFallDamageSetNameFirst() {
+        // OnStateFallDamage (scenestategame.cpp:5815-5842) acts on the own PC only, so another PC enters StateFallDamage
+        // (0x1f, registered for every PC, pc.cpp:695) by its record. vfunc_4 (@0x1417c7c90, statefalldamage.cpp:51-70):
+        // m_f938 = 1, FALL_DAMAGE (0x3f) with the set name + it first, once.
+        var b = new Body();
+        var sm = new RemotePcStates(b);
+        b.StateNow = () => sm.Cur;
+        sm.Spawn(); Run(sm, 0.1f);
+        sm.SequenceEnded(RemotePcStates.ActJumpLand);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateIdle));
+        b.PlayedIn.Clear(); b.PlayLog.Clear();
+        b.AnimSpeed = 0.5f;
+        sm.Push(Rec(RemotePcStates.StateFallDamage, 0, Vector3.Zero, Vector2.Zero, 0f)); Run(sm, 0.5f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateFallDamage));
+        Assert.That(b.PlayedIn, Is.EqualTo(new[] { (RemotePcStates.ActFallDamage, RemotePcStates.StateFallDamage, true) }),
+            "FALL_DAMAGE once, the set name first");
+        Assert.That(b.PlayLog[0].rate, Is.EqualTo(1f), "State::vfunc_4 resets m_f938");
+        Assert.That(b.PlayLog[0].restart, Is.False);
+        // a second record in the same state enters nothing again
+        sm.Push(Rec(RemotePcStates.StateFallDamage, 0, Vector3.Zero, Vector2.Zero, 0.1f)); Run(sm, 0.1f);
+        Assert.That(b.PlayLog, Has.Count.EqualTo(1));
+    }
+
+    [Test] public void FallDamageMovesByGravityAlone() {
+        // StateFallDamage::vfunc_3 (@0x1417c7fb0, statefalldamage.cpp:82-87): vfunc_68 with a zero move each frame, which
+        // drops the horizontal velocity (PCBase::vfunc_68 keeps it in walk, fall and jump only)
+        var b = new Body();
+        var sm = new RemotePcStates(b);
+        sm.Spawn(); Run(sm, 0.1f);
+        sm.SequenceEnded(RemotePcStates.ActJumpLand);
+        b.Position = new Vector3(0, 0, 200);
+        b.Moves.Clear(); b.MoveFlags.Clear();
+        sm.ChangeState(RemotePcStates.StateFallDamage);
+        Run(sm, 0.25f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateFallDamage), "vfunc_9 has no landing test");
+        Assert.That(b.Moves, Is.Not.Empty, "a move each frame");
+        Assert.That(b.Moves.Select(m => m.move), Is.All.EqualTo(Vector3.Zero));
+        Assert.That(b.MoveFlags.Select(m => m.keepDrift), Is.All.False);
+        Assert.That(b.Position.Z, Is.LessThan(200f), "gravity pulls it down");
+    }
+
+    [Test] public void FallDamageEndsIntoIdleUnlessTheSetsSequencePlayed() {
+        // StateFallDamage::EndOfSequence (@0x1417c8150, statefalldamage.cpp:105-110) goes to StateIdle when FUN_14166de90
+        // (pcbase.cpp:3515-3534) finds the ended sequence among FALL_DAMAGE's names with the weapon prefix; the worn set's
+        // own sequence is not one of them, so then the PC stays until a record moves it
+        foreach (bool setSeq in new[] { false, true })
+        {
+            var b = new Body();
+            var sm = new RemotePcStates(b);
+            sm.Spawn(); Run(sm, 0.1f);
+            sm.SequenceEnded(RemotePcStates.ActJumpLand);
+            sm.ChangeState(RemotePcStates.StateFallDamage);
+            b.PlayingSetSequence = setSeq;
+            sm.SequenceEnded(RemotePcStates.ActJumpLand);
+            Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateFallDamage), "another action's end");
+            sm.SequenceEnded(RemotePcStates.ActFallDamage);
+            Assert.That(sm.Cur, Is.EqualTo(setSeq ? RemotePcStates.StateFallDamage : RemotePcStates.StateIdle), $"set sequence {setSeq}");
+        }
     }
 
     [Test] public void TheJumpsFallLoopPlaysThePlainName() {
