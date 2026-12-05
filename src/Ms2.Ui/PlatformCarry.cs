@@ -32,9 +32,12 @@ public sealed class PlatformCarry
 
     /// <summary>
     /// PCBase::FUN_14166ebf0 (@0x14166ebf0, pcbase.cpp:3656-3669), which StateHold::vfunc_3 runs for the own pc on a ridee's
-    /// seat (stateholddata.cpp:228-229): the ridee's marker becomes this body's, with the marker's position now (FindEntity
-    /// and its Position property), so the first frame off the seat carries only the marker's move from then on. A ridee
-    /// on no marker, or on one no longer found, leaves this carry as it is.
+    /// seat (stateholddata.cpp:228-229): the ridee's marker becomes this body's, with the marker's position now (its Position
+    /// property), so the first frame off the seat carries only the marker's move from then on. A ridee on no marker, or on
+    /// one no longer found, leaves this carry as it is.
+    /// Deviation: the client's FindEntity looks up this pc's own m_unk_ae0 (:3664), not the ridee's, and reads that entity's
+    /// Position: with no own marker it copies nothing, and with another marker the first frame off the seat moves by the
+    /// gap between the two markers. Both are the same marker in the usual case; here the ridee's own marker is read.
     /// </summary>
     public void CopyFrom(PlatformCarry other, BreakableObjects markers)
     {
