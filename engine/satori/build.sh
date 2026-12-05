@@ -11,7 +11,8 @@
 #   windows  build win-x64 (run on Windows from Git Bash, with Visual Studio 2022 and the C++ workload)
 #   install  copy the built files to <work dir>/out/<rid>, write SHA256SUMS, and check them against satori.props
 #   package  the release files engine/satori/fetch.sh and CI download, from <work dir>/out (both rids, every file
-#            matching its pin): <work dir>/release/satori-<version>-linux-x64.tar.gz, ...-win-x64.zip and SHA256SUMS,
+#            matching its pin) and the runtime's LICENSE.TXT and THIRD-PARTY-NOTICES.TXT from the source:
+#            <work dir>/release/satori-<version>-linux-x64.tar.gz, ...-win-x64.zip and SHA256SUMS,
 #            for the release tagged satori-<version>. The archives are byte-for-byte the same on every run.
 #
 # Environment:
@@ -193,16 +194,21 @@ package_step() {
                 { echo "build.sh: package: $rid/$name is missing or differs from satori.props" >&2; exit 1; }
         done < <(sed -n "s:.*Include=\"\([^\"]*\)\" Rid=\"$rid\" Sha256=\"\([0-9a-f]*\)\".*:\1 \2:p" "$here/satori.props")
     done
+    # the runtime's license and third-party notices go with its binaries (MIT: the notice comes with every copy)
+    for name in LICENSE.TXT THIRD-PARTY-NOTICES.TXT; do
+        [ -f "$src/$name" ] || { echo "build.sh: package: $src/$name is missing (run the source step)" >&2; exit 1; }
+    done
     mkdir -p "$work/release"
-    # only the pinned files, sorted, with a fixed date, owner and mode: the same bytes on every run
-    python3 -I - "$here/satori.props" "$work/out" "$work/release" "$version" <<'PY'
+    # the pinned files and the notices, sorted, with a fixed date, owner and mode: the same bytes on every run
+    python3 -I - "$here/satori.props" "$work/out" "$work/release" "$version" "$src" <<'PY'
 import gzip, hashlib, io, re, sys, tarfile, zipfile
-props, out, rel, version = sys.argv[1:]
+props, out, rel, version, src = sys.argv[1:]
 pins = re.findall(r'Include="([^"]+)" Rid="([^"]+)" Sha256="([0-9a-f]+)"', open(props).read())
+notices = {n: open(f"{src}/{n}", "rb").read() for n in ("LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT")}
 sums = []
 for rid in ("linux-x64", "win-x64"):
-    names = sorted(n for n, r, _ in pins if r == rid)
-    blobs = {n: open(f"{out}/{rid}/{n}", "rb").read() for n in names}
+    names = sorted([n for n, r, _ in pins if r == rid] + list(notices))
+    blobs = {n: notices[n] if n in notices else open(f"{out}/{rid}/{n}", "rb").read() for n in names}
     sums += [(hashlib.sha256(blobs[n]).hexdigest(), f"{rid}/{n}") for n in names]
     if rid.startswith("win-"):
         with zipfile.ZipFile(f"{rel}/satori-{version}-{rid}.zip", "w") as z:
@@ -215,7 +221,7 @@ for rid in ("linux-x64", "win-x64"):
         with tarfile.open(fileobj=raw, mode="w", format=tarfile.USTAR_FORMAT) as t:
             for n in names:
                 i = tarfile.TarInfo(f"{rid}/{n}")
-                i.size, i.mtime, i.mode, i.uid, i.gid, i.uname, i.gname = len(blobs[n]), 1767225600, 0o755, 0, 0, "", ""
+                i.size, i.mtime, i.mode, i.uid, i.gid, i.uname, i.gname = len(blobs[n]), 1767225600, 0o644 if n in notices else 0o755, 0, 0, "", ""
                 t.addfile(i, io.BytesIO(blobs[n]))
         with open(f"{rel}/satori-{version}-{rid}.tar.gz", "wb") as f:
             with gzip.GzipFile(fileobj=f, mode="wb", mtime=0, filename="") as g:

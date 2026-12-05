@@ -66,25 +66,30 @@ default mode instead. The GC recorder header names the mode (`latency LowLatency
 Low latency mode leaves the heap's free gaps where they are, so a long play holds more and more memory: 2 GB more in the
 last hour of a run. In that mode every field load ends with one blocking collection that moves objects (large ones
 too) while the loading screen still covers the field (`gc: compacted under the loading screen of <field> in <ms> ms: ...`
-in the log). It takes 120 to 260 ms (median 130) and stops every thread, but no frame of play is drawn then.
+in the log). It takes 120 to 260 ms (median 130) and stops every thread, but no frame of play is drawn then; the
+loading screen stays up that much longer on every field load.
 `MS2_GC_COMPACT_ON_LOAD=0` turns it off, and the game then keeps Satori's default mode too: low latency mode without the
 compaction is the one that grows.
 
-The numbers come from 60 to 100-minute scripted runs (the combat route above twice: warps, menus, waves of monsters),
-two at a time side by side. Pauses count only time outside the loading screen; frame time is the median over the run.
+The numbers come from scripted runs of 58 to 78 minutes of play on KMS data and 70 to 102 on GMS2 data (the combat
+route above twice: warps, menus, waves of monsters), two at a time side by side. Pauses count only time outside the
+loading screen; frame time is the median over the run. Host load is the median load average of the machine during the
+run: other work ran beside them, and a loaded machine makes the same collection pause longer (the threads take longer
+to stop), so compare rows of similar load. The second GMS2 default-mode row was meant as the default mode with the
+compaction, but the compaction only runs in low latency mode, so it is a second sample of the default mode.
 
-| data | run | pauses >= 16 ms | pause total ms/min | longest ms | RSS median / max MB | RSS last hour MB | frame ms |
-|---|---|---|---|---|---|---|---|
-| GMS2 | stock | 95 | 67.8 | 277 | 4896 / 5640 | +1044 | 26.8 |
-| GMS2 | Satori, default mode | 7 | 9.8 | 181 | 5626 / 7345 | +520 | 22.8 |
-| GMS2 | Satori, default mode | 8 | 10.8 | 243 | 5567 / 7190 | +1604 | 23.3 |
-| GMS2 | Satori, low latency, no compaction | 6 | 6.9 | 20 | 6621 / 7811 | +2042 | 22.1 |
-| GMS2 | Satori, low latency, compaction on load | 6 | 7.3 | 31 | 5014 / 5705 | +731 | 22.9 |
-| GMS2 | Satori, low latency, compaction on load (Godot 4.8) | 5 | 11.3 | 102 | 5783 / 6150 | -258 | 25.0 |
-| KMS | stock | 96 | 92.0 | 139 | 4821 / 5700 | +2420 | 22.4 |
-| KMS | Satori, default mode | 6 | 12.8 | 170 | 5390 / 7225 | +2444 | 21.3 |
-| KMS | Satori, low latency, no compaction | 23 | 17.4 | 295 | 7291 / 9144 | +1916 | 27.8 |
-| KMS | Satori, low latency, compaction on load (Godot 4.8) | 7 | 12.6 | 142 | 5448 / 6070 | 0 | 22.4 |
+| data | run | pauses >= 16 ms | pause total ms/min | longest ms | RSS median / max MB | RSS last hour MB | frame ms | host load |
+|---|---|---|---|---|---|---|---|---|
+| GMS2 | stock | 95 | 67.8 | 277 | 4896 / 5640 | +1044 | 26.8 | 20 |
+| GMS2 | Satori, default mode | 7 | 9.8 | 181 | 5626 / 7345 | +520 | 22.8 | 10 |
+| GMS2 | Satori, default mode | 8 | 10.8 | 243 | 5567 / 7190 | +1604 | 23.3 | 3 |
+| GMS2 | Satori, low latency, no compaction | 6 | 6.9 | 20 | 6621 / 7811 | +2042 | 22.1 | 3 |
+| GMS2 | Satori, low latency, compaction on load | 6 | 7.3 | 31 | 5014 / 5705 | +731 | 22.9 | 6 |
+| GMS2 | Satori, low latency, compaction on load (Godot 4.8) | 5 | 11.3 | 102 | 5783 / 6150 | -258 | 25.0 | 13 |
+| KMS | stock | 96 | 92.0 | 139 | 4821 / 5700 | +2420 | 22.4 | 6 |
+| KMS | Satori, default mode | 6 | 12.8 | 170 | 5390 / 7225 | +2444 | 21.3 | 10 |
+| KMS | Satori, low latency, no compaction | 23 | 17.4 | 295 | 7291 / 9144 | +1916 | 27.8 | 20 |
+| KMS | Satori, low latency, compaction on load (Godot 4.8) | 7 | 12.6 | 142 | 5448 / 6070 | 0 | 22.4 | 13 |
 
 Every run grows, the stock one too: the game itself holds more memory over the play, whatever the GC. Low latency mode
 without the compaction held the most on both data and never levelled off, and on KMS data one of its full collections
@@ -118,7 +123,9 @@ DBI), so the export ships the ones built with the Satori runtime. A dump of an e
 may trace) or a crash dump (`DOTNET_DbgEnableMiniDump=1`), then `dotnet-dump analyze <dump>`, with
 `setclrpath <export folder>/data_MS2Godot_<platform>_x86_64` (where the export keeps the runtime) if the tool does not
 find the DAC on its own. A local build reports the runtime version 42.42.42.42424, so a debugger that looks the DAC up
-by version (`mscordaccore_amd64_amd64_<version>.dll`) needs the folder given the same way. A Godot export copies
+by version (`mscordaccore_amd64_amd64_<version>.dll`) needs the folder given the same way. The Windows runtime pack
+also carries the stock DAC under that versioned name; a Satori export leaves it out, so no debugger picks the stock DAC
+for the Satori runtime. A Godot export copies
 `createdump` without its executable bit: `chmod +x` it first.
 
 Threads, stacks and modules read as on the stock GC (`clrthreads`, `clrstack -all`, `clrmodules`, `dumpdomain`). The
@@ -139,16 +146,18 @@ The files are not in the repository. Download them with `engine/satori/fetch.sh`
 `engine/satori/fetch.sh <dir> [rid...]` downloads the release `satori-<version>` (version from `satori.props`): one
 archive per rid (`satori-<version>-linux-x64.tar.gz`, `satori-<version>-win-x64.zip`) and `SHA256SUMS`. Every file must
 match its pin in `satori.props`, both as listed in `SHA256SUMS` and as unpacked; only the pinned files are kept, in
-`<dir>/<rid>/`. Point the export at them with `MS2_SATORI_DIR=<dir>`, or fetch into
+`<dir>/<rid>/`. It exits with 0 when every file matches, 3 when a file differs or is missing, and 1 when the release
+cannot be downloaded. Point the export at them with `MS2_SATORI_DIR=<dir>`, or fetch into
 `<local app data>/MS2Godot/satori/<version>` where the export looks by default.
 
 ## CI
 
 The CI workflow (`.github/workflows/ci.yml`) fetches the release files with `fetch.sh` and publishes the .NET part of
 the Linux and Windows exports with them (the `dotnet publish` a Godot export runs, on the runtime `Ms2SatoriRuntime`
-names). When the release cannot be downloaded or a file differs from its pin, the job prints the warning
-`Satori GC: The pinned Satori files could not be fetched ...` and publishes with `MS2_GC=stock`; the publish log names
-the GC either way.
+names). A release file that differs from its pin (or is missing from a release that has `SHA256SUMS`)
+fails the job: `fetch.sh` exits with 3 for that. Only when the release cannot be downloaded at all does the job print
+the warning `Satori GC: The pinned Satori files could not be downloaded ...` and publish with `MS2_GC=stock`. The
+publish log names the GC either way, and the job checks that it names the one it asked for.
 
 Outside CI there is no fallback: an export without the Satori files and without `MS2_GC` stops with the missing-files
 message. A release build that silently shipped the stock GC would bring back the pauses above with nothing in the log
@@ -172,7 +181,9 @@ to show it.
   `SATORI_INSTALL_DIR=<local app data>/MS2Godot/satori/<version>` also installs them for the export.
 - **package.** Makes the release files `fetch.sh` and CI download from `<work dir>/out/` (both rids, every file matching
   its pin): `<work dir>/release/satori-<version>-linux-x64.tar.gz`, `satori-<version>-win-x64.zip` and `SHA256SUMS`.
-  The archives hold `<rid>/<file>` with a fixed date, owner and mode, so they are the same bytes on every run. They are
+  The archives hold `<rid>/<file>` with a fixed date, owner and mode, so they are the same bytes on every run, and
+  next to the binaries the runtime's `LICENSE.TXT` and `THIRD-PARTY-NOTICES.TXT` from the source (MIT: the notice
+  goes with every copy). They are
   published as the assets of the release tagged `satori-<version>`.
 
 The build is the runtime's own subset build: `-subset clr.runtime+clr.jit+clr.corelib+clr.nativecorelib -c Release`.

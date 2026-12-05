@@ -114,19 +114,20 @@ public static class UiCode
     static bool? compactsUnderCover;
 
     /// <summary>The collection of <see cref="CompactsUnderCover"/>, run by the field load under its loading screen; prints its
-    /// time and the heap, fragmentation and resident memory before and after.</summary>
+    /// time, the managed memory and resident memory before and after, and the heap and committed memory after. (The
+    /// memory info of the collection before this one says nothing about now, and Satori reports no fragmentation.)</summary>
     public static void CompactUnderCover(string field)
     {
         if (!CompactsUnderCover) return;
-        var before = System.GC.GetGCMemoryInfo();
+        long heldBefore = System.GC.GetTotalMemory(false);
         long rssBefore = System.Environment.WorkingSet;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
         System.GC.Collect(2, System.GCCollectionMode.Forced, blocking: true, compacting: true);
         double ms = sw.Elapsed.TotalMilliseconds;
         var after = System.GC.GetGCMemoryInfo();
-        GD.Print($"gc: compacted under the loading screen of {field} in {ms:0.0} ms: heap {before.HeapSizeBytes >> 20} -> {after.HeapSizeBytes >> 20} MB, "
-            + $"fragmented {before.FragmentedBytes >> 20} -> {after.FragmentedBytes >> 20} MB, committed {before.TotalCommittedBytes >> 20} -> {after.TotalCommittedBytes >> 20} MB, "
+        GD.Print($"gc: compacted under the loading screen of {field} in {ms:0.0} ms: managed {heldBefore >> 20} -> {System.GC.GetTotalMemory(false) >> 20} MB, "
+            + $"heap {after.HeapSizeBytes >> 20} MB, committed {after.TotalCommittedBytes >> 20} MB, "
             + $"rss {rssBefore >> 20} -> {System.Environment.WorkingSet >> 20} MB, compacted {after.Compacted}");
     }
 

@@ -24,16 +24,22 @@ jobs:
       - name: Test (tests that need game data skip)
         run: dotnet test MS2Godot.sln --configuration Release --no-build
       # The exports run on the Satori GC (docs/satori-gc.md): its pinned runtime files come from the release
-      # satori-<version>, each checked against its hash in engine/satori/satori.props. When they cannot be fetched or do
-      # not match, the publish below takes the stock GC and says so.
+      # satori-<version>, each checked against its hash in engine/satori/satori.props. A release file that differs from
+      # its pin fails the job; a release that cannot be downloaded at all gives a warning and the publish below takes
+      # the stock GC and says so.
       - name: Satori runtime files
         id: satori
         run: |
-          if engine/satori/fetch.sh "$RUNNER_TEMP/satori"; then
+          rc=0
+          engine/satori/fetch.sh "$RUNNER_TEMP/satori" || rc=$?
+          if [ "$rc" = 0 ]; then
             echo "gc=satori" >> "$GITHUB_OUTPUT"
             echo "dir=$RUNNER_TEMP/satori" >> "$GITHUB_OUTPUT"
+          elif [ "$rc" = 3 ]; then
+            echo "::error title=Satori GC::The Satori release files differ from engine/satori/satori.props."
+            exit 1
           else
-            echo "::warning title=Satori GC::The pinned Satori files could not be fetched or differ from engine/satori/satori.props: the publish uses the stock GC."
+            echo "::warning title=Satori GC::The pinned Satori files could not be downloaded: the publish uses the stock GC."
             echo "gc=stock" >> "$GITHUB_OUTPUT"
           fi
       # the .NET part of the Linux and Windows exports (what the Godot export runs), on the runtime the Satori build
@@ -50,5 +56,6 @@ jobs:
             dotnet publish game/MS2Godot.csproj -c ExportRelease -r "$rid" --self-contained true \
               -p:GodotTargetPlatform=${target#*:} -p:RuntimeFrameworkVersion="$runtime" \
               -o "$RUNNER_TEMP/publish-$rid" | tee "$RUNNER_TEMP/publish-$rid.log"
-            grep -q "GC: " "$RUNNER_TEMP/publish-$rid.log" || { echo "::error::$rid: the publish named no GC"; exit 1; }
+            case "$MS2_GC" in satori) want="GC: Satori " ;; *) want="GC: stock " ;; esac
+            grep -q "$want" "$RUNNER_TEMP/publish-$rid.log" || { echo "::error::$rid: the publish did not name the GC $MS2_GC"; exit 1; }
           done

@@ -324,7 +324,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             long waitFrom = sw.ElapsedMilliseconds;
             while (!nav.Loaded) await NextFrame();
             GD.Print($"MS2Godot navmesh {fieldName}: loaded in {nav.LoadMs:0} ms, the loading screen waited {sw.ElapsedMilliseconds - waitFrom} ms for it");
-            UiCode.CompactUnderCover(fieldName);   // the last step under the loading screen: the field starts from a compact heap
+            UiCode.CompactUnderCover(fieldName);   // the build's last step, under the loading screen (its settle frames follow, still covered)
         }
         // From here to the end of the load, one frame: FieldContents.Start adopts the loading screen into the field, so no
         // frame is drawn between it and Loaded. The field is enabled again first, as it was throughout the one-frame build:

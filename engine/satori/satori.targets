@@ -76,6 +76,10 @@
     <Warning Condition="'@(_Ms2SatoriOther)' != ''"
              Text="Satori files differ from the build pinned in engine/satori/satori.props (MS2_SATORI_UNPINNED): @(_Ms2SatoriOther->'%(Filename)%(Extension)')" />
     <ItemGroup Condition="'$(_Ms2GcUsed)' == 'satori'">
+      <!-- win-x64: the runtime pack also ships its stock DAC under the versioned name debuggers look up
+           (mscordaccore_amd64_amd64_<runtime file version>.dll); it is not the Satori runtime's DAC, so it stays out -->
+      <_Ms2StockVersionedDac Include="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(Filename)').StartsWith('mscordaccore_'))" />
+      <ResolvedFileToPublish Remove="@(_Ms2StockVersionedDac)" />
       <ResolvedFileToPublish Remove="@(_Ms2StockGc)" />
       <!-- copied every time, as the stock side: a newer stock file in the folder would make PreserveNewest skip it -->
       <ResolvedFileToPublish Include="@(_Ms2SatoriFiles)">

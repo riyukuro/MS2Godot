@@ -6,8 +6,10 @@
 # The release satori-<Ms2SatoriVersion> holds one archive per rid (satori-<version>-linux-x64.tar.gz,
 # satori-<version>-win-x64.zip) and SHA256SUMS, all made by `engine/satori/build.sh <work dir> package`. Every file is
 # checked against its SHA-256 pinned in satori.props, both in SHA256SUMS and as extracted, and only the pinned files
-# are kept: they land in <dir>/<rid>, the layout the export reads (MS2_SATORI_DIR=<dir>). The exit code is 0 only when
-# every rid asked for is complete and matches the pins; a failed rid leaves <dir>/<rid> as it was.
+# are kept: they land in <dir>/<rid>, the layout the export reads (MS2_SATORI_DIR=<dir>). A failed rid leaves <dir>/<rid>
+# as it was. Exit code: 0 when every rid asked for is complete and matches the pins; 3 when a downloaded file does not
+# match or is missing from the release (a hash, a listing, an archive that is not there or does not unpack: the release
+# differs from satori.props); 1 when the release cannot be downloaded at all (no SHA256SUMS).
 #
 # Environment:
 #   MS2_SATORI_RELEASE_URL  the folder the release files are downloaded from (default: the project's GitHub release)
@@ -32,19 +34,22 @@ pins() { # rid: "name sha256" per pinned file
 }
 
 get SHA256SUMS || { echo "fetch.sh: no SHA256SUMS at $url" >&2; exit 1; }
-failed=0
+failed=0 differs=0
 for rid in "${rids[@]}"; do
     case "$rid" in
         win-*) archive=satori-$version-$rid.zip ;;
         *) archive=satori-$version-$rid.tar.gz ;;
     esac
     [ -n "$(pins "$rid")" ] || { echo "fetch.sh: satori.props pins nothing for $rid" >&2; failed=1; continue; }
-    get "$archive" || { echo "fetch.sh: cannot download $url/$archive" >&2; failed=1; continue; }
+    # the release is there (SHA256SUMS came) but not this archive: the release differs from satori.props
+    get "$archive" || { echo "fetch.sh: cannot download $url/$archive" >&2; differs=1; continue; }
     mkdir "$dl/$rid.x"
+    unpacked=1
     case "$archive" in
-        *.zip) unzip -q "$dl/$archive" -d "$dl/$rid.x" ;;
-        *) tar -xzf "$dl/$archive" -C "$dl/$rid.x" --no-same-owner --no-same-permissions ;;
+        *.zip) unzip -q "$dl/$archive" -d "$dl/$rid.x" || unpacked=0 ;;
+        *) tar -xzf "$dl/$archive" -C "$dl/$rid.x" --no-same-owner --no-same-permissions || unpacked=0 ;;
     esac
+    [ "$unpacked" = 1 ] || { echo "fetch.sh: $archive does not unpack" >&2; differs=1; continue; }
     ok=1
     while read -r name pin; do
         listed=$(awk -v p="$rid/$name" '$2 == p { print $1 }' "$dl/SHA256SUMS")
@@ -54,9 +59,10 @@ for rid in "${rids[@]}"; do
             ok=0
         fi
     done < <(pins "$rid")
-    [ "$ok" = 1 ] || { failed=1; continue; }
+    [ "$ok" = 1 ] || { differs=1; continue; }
     mkdir -p "$dest/$rid"
     while read -r name _; do cp "$dl/$rid.x/$rid/$name" "$dest/$rid/$name"; done < <(pins "$rid")
     echo "fetch.sh: $rid: Satori $version, $(pins "$rid" | wc -l) files match satori.props"
 done
+[ "$differs" = 0 ] || exit 3
 exit "$failed"
