@@ -1875,6 +1875,8 @@ public sealed partial class NpcLayer
     public float AnimSpeed(int id) => inst.TryGetValue(id, out var i) && i.Player != null ? (float)i.Player.SpeedScale : 0;
 
     public bool IsDead(int id) => inst.TryGetValue(id, out var i) && i.Dead;
+    /// <summary>The npc's emotion is battle (<see cref="Stance"/>, PCBase m_unk_160 that vfunc_65 returns).</summary>
+    public bool InBattle(int id) => inst.TryGetValue(id, out var i) && i.Battle;
 
     /// <summary>
     /// PCBase::vfunc_52 for a CNpc (pcbase.cpp:1064-1081): the buff list's scale multiplier <paramref name="a8"/> (m_fScaleA8) is the

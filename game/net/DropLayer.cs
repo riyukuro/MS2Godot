@@ -24,6 +24,7 @@ public sealed partial class DropLayer : Node3D
         public FieldAddItem Packet;
         public uint LastRequest;     // CDropItem m_nTick (FUN_141191030)
         public int PickerId;         // CDropItem m_n188
+        public int PetTarget;        // CDropItem m_n278 (FUN_141191330): the own pet that asked for it, the fly-to target before the picker
         public uint FadeUntil;       // CDropItem m_nFadeTime
         public bool Held;            // state 6 kept until FadeUntil (vfunc_53, dropitem.cpp:1137-1150): not launched yet
         public bool Hidden;          // vfunc_23(1) until FadeUntil
@@ -56,6 +57,9 @@ public sealed partial class DropLayer : Node3D
     readonly List<Drop> planned = new();
     readonly List<int> mesoIds = new();
     uint globalUntil;                 // s_kPickTimer: the 10 ms it starts with, 150 ms after each pickup
+    readonly List<PickupCandidate> petDrops = new();
+    readonly List<Drop> petPlanned = new();
+    uint petPickAt;                   // the own pet's m_tm1068 (Check(100))
     bool keyWasDown;
 
     /// <summary>The local player's position in client coordinates; null without one.</summary>
@@ -94,6 +98,15 @@ public sealed partial class DropLayer : Node3D
     public Func<int, int> ItemType = _ => 0;
     /// <summary>The local player's level (vfunc_78), null without a local player.</summary>
     public Func<int?> Level = () => null;
+    /// <summary>
+    /// The local player's summoned pet (GetOwner() is MyPC) as its item pick reads it: object id, client-space position, whether its
+    /// emotion is battle (vfunc_65) and whether it has its pet row (m_spRow); null without one.
+    /// </summary>
+    public Func<(int Id, System.Numerics.Vector3 Position, bool Battle, bool HasRow)?> OwnPet = () => null;
+    /// <summary>CPetManager m_info.flags, the own pet's loot flags; null before the server sent them (all off: special ids only).</summary>
+    public Func<PetLoot?> OwnPetLoot = () => null;
+    /// <summary>The own pet asked for a drop (CPet::FUN_140b10400), before the request itself.</summary>
+    public Action<FieldAddItem, int> PetRequested;
     /// <summary>Auto loot asked for a drop (mypc.cpp:4732-4733), before the request itself.</summary>
     public Action<FieldAddItem> AutoRequested;
     public int Count => drops.Count;
@@ -227,7 +240,9 @@ public sealed partial class DropLayer : Node3D
         if (d.Motion.State != DropMotion.Rest) return;
         d.PickerId = p.PickerId;
         globalUntil = Clock() + DropPickup.AfterPickupMs;
-        d.Motion.PickedUp(at ?? d.Motion.Position, (uint)Random.Shared.NextInt64(0, uint.MaxValue));
+        // SetState(2) flies to FindObjectById(m_n278), else to the picker m_n188 (dropitem.cpp:650-652)
+        var goal = (d.PetTarget != 0 ? ActorPosition(d.PetTarget) : null) ?? at;
+        d.Motion.PickedUp(goal ?? d.Motion.Position, (uint)Random.Shared.NextInt64(0, uint.MaxValue));
         d.Effects.Stop();   // SetState(2)
     }
 
@@ -332,8 +347,9 @@ public sealed partial class DropLayer : Node3D
                 if (DropPickup.StillHidden(Clock(), d.FadeUntil)) { if (d.Held) continue; }
                 else { d.Hidden = false; d.Root.Visible = true; if (d.Held) { d.Held = false; LaunchDrop(d); } }
             }
-            System.Numerics.Vector3? picker = d.PickerId != 0 && d.Motion.State is DropMotion.FlyToPicker or DropMotion.Hover or DropMotion.Sink
-                ? ActorPosition(d.PickerId) : null;
+            // vfunc_53 (dropitem.cpp:1158-1160): the target is FindObjectById(m_n278), else the picker m_n188
+            System.Numerics.Vector3? picker = d.Motion.State is DropMotion.FlyToPicker or DropMotion.Hover or DropMotion.Sink
+                ? (d.PetTarget != 0 ? ActorPosition(d.PetTarget) : null) ?? (d.PickerId != 0 ? ActorPosition(d.PickerId) : null) : null;
             int was = d.Motion.State;
             d.Motion.Advance(dt, picker);
             if (was != DropMotion.Hover && d.Motion.State == DropMotion.Hover && d.PickerId != 0) Reached?.Invoke(d.Packet, d.PickerId, d.Meso);
@@ -347,6 +363,7 @@ public sealed partial class DropLayer : Node3D
         }
         bool down = GetKeyDown();
         if (drops.Count > 0) PickupFrame(down, down && !keyWasDown);
+        if (drops.Count > 0) PetPickupFrame();
         keyWasDown = down;
         if (fading.Count > 0) Fade(dt);
         if (gone.Count == 0) return;
@@ -426,10 +443,48 @@ public sealed partial class DropLayer : Node3D
     }
 
     /// <summary>
-    /// CDropItem::FUN_141190900 (dropitem.cpp:950): the request; when the bag cannot take it, notice 0x43, the warning sound and the
-    /// drop hopping back first. STILL-OPEN: the blocked action 0x13's notice (the block manager is not ported).
+    /// CPet::FUN_140b10400 (unit_140b0f4c0_petactor.cpp:454) from the own pet's frame (CPet::vfunc_53, :302): with its row, every
+    /// 100 ms (m_tm1068), while its emotion is battle, the drop WorldService::FUN_141bd1a50 chooses (<see cref="PetPick.Nearest"/>, by the
+    /// loot flags <see cref="PetLoot.Takes"/>) gets the pet as its fly-to target (FUN_141191330) and is requested with the pet as picker.
+    /// STILL-OPEN: StateSummonItemPick (statesummon.cpp:893, the pet's state 0x32) asks the same way and is not ported.
     /// </summary>
-    void Request(Drop d, uint now)
+    void PetPickupFrame()
+    {
+        if (OwnPet() is not { } pet || !pet.HasRow || SelfObjectId() == 0) return;
+        uint now = Clock();
+        if (now - petPickAt < PetPick.IntervalMs) return;   // m_tm1068.Check(100)
+        petPickAt = now;
+        if (!PetPick.Allowed(true, pet.HasRow, pet.Battle)) return;   // vfunc_65
+        var loot = OwnPetLoot() ?? default;
+        int self = SelfObjectId();
+        petDrops.Clear(); petPlanned.Clear();
+        foreach (var d in drops.Values)
+        {
+            var p = d.Packet;
+            petDrops.Add(new PickupCandidate
+            {
+                ObjectId = p.ObjectId, State = d.Motion.State, LastRequest = d.LastRequest, FadeUntil = d.FadeUntil,
+                Distance = (pet.Position - d.Motion.Position).Length(), Owner = p.IsPickupAllowed(ownCharacterId),
+                Requested = d.Requested, FromSelf = p.SourceObjectId == self, OtherDrop = p.DropKind == 0x3ed,
+                Drift = (d.Motion.Position - d.Motion.Origin).Length(), Range = d.Set.MaxLength,
+                PetTakes = loot.Takes(p.ItemId, d.Type, p.Rarity),
+            });
+            petPlanned.Add(d);
+        }
+        int i = PetPick.Nearest(petDrops, now, globalUntil, constants.MaxLength, loot.OtherDrops);
+        if (i < 0) return;
+        var drop = petPlanned[i];
+        drop.PetTarget = pet.Id;   // FUN_141191330
+        PetRequested?.Invoke(drop.Packet, pet.Id);
+        Request(drop, now, pet.Id);
+    }
+
+    /// <summary>
+    /// CDropItem::FUN_141190900 (dropitem.cpp:950): the request with the picker (0 for the player, the pet's object id for its pick);
+    /// when the bag cannot take it, notice 0x43, the warning sound and the drop hopping back first.
+    /// STILL-OPEN: the blocked action 0x13's notice (the block manager is not ported).
+    /// </summary>
+    void Request(Drop d, uint now, int picker = 0)
     {
         if (DropPickup.KeepsOnRemove(d.PickerId, d.Motion.State)) return;   // FUN_1411900d0: being picked up
         d.LastRequest = now;
@@ -441,6 +496,6 @@ public sealed partial class DropLayer : Node3D
             SystemSound?.Invoke(DropPickup.BagFullSound);
             d.Motion.PickFailed();
         }
-        Send(new RequestItemPickup(d.Packet.ObjectId, 0));
+        Send(new RequestItemPickup(d.Packet.ObjectId, picker));
     }
 }

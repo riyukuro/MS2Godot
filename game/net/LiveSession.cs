@@ -1087,6 +1087,8 @@ public partial class LiveSession : Node
     public event Action<string, bool> DropSystemSound;
     /// <summary>Auto loot asked for a drop (its object id).</summary>
     public event Action<int> DropAutoRequest;
+    /// <summary>The own pet asked for a drop (the drop's and the pet's object ids).</summary>
+    public event Action<int, int> DropPetRequest;
     /// <summary>The server refused a pickup: the drop's object id and the answer's mode.</summary>
     public event Action<int, int> DropRefused;
     /// <summary>The field's drop of the object id: where it is, its state and its effects (<see cref="DropLayer.Shown"/>).</summary>
@@ -2408,7 +2410,15 @@ public partial class LiveSession : Node
         dropLayer.GetKeyDown = () => PickupKeyHeld && !Ms2.Ui.InputBlock.OwnKeysBlocked;
         dropLayer.PickupBlocked = () => !DropPickup.PickupAllowed(Me.Dead, player != null && IsInstanceValid(player) && player.Mount is { } ride && ride.Data.DisablePickUp);
         dropLayer.PlayerPosition = () => ClientPositionOf(player);
-        dropLayer.ActorPosition = id => id == selfObject ? ClientPositionOf(player) : remote?.PositionOf(id);
+        // FindObjectById: a player, or a pet or npc (the own pet's pick makes it the drop's fly-to target, dropitem.cpp:650)
+        dropLayer.ActorPosition = id => id == selfObject ? ClientPositionOf(player) : remote?.PositionOf(id) ?? remote?.NpcPositionOf(id);
+        dropLayer.OwnPet = OwnPetForPick;
+        dropLayer.OwnPetLoot = () => Pets.Loot;
+        dropLayer.PetRequested = (d, pet) =>
+        {
+            if (LogPackets) GD.Print($"live: drop pet request {d.ObjectId} item {d.ItemId} pet {pet}");
+            DropPetRequest?.Invoke(d.ObjectId, pet);
+        };
         dropLayer.TabOf = id => Inventory?.TabOfItem(id) ?? 7;
         dropLayer.HasEmptyCell = tab => Inventory?.HasEmptyCell(tab) ?? true;
         dropLayer.CanStack = DropCanStack;

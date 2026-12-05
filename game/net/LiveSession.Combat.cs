@@ -6353,6 +6353,52 @@ public partial class LiveSession
                     Check($"the drop stays and the bag is unchanged ({bag0} -> {BagSum(live)})", live.DropShown(drop.ObjectId) != null && BagSum(live) == bag0);
                     break;
                 }
+                case "petloot":
+                {
+                    // petloot:<npc id>: with the own pet summoned (a petuse step before) and auto loot off, the mob is killed up to
+                    // MS2_LIVE_LOOT_KILLS times until it drops; the player stands and the pickup key stays up, so only the pet's pick
+                    // (CPet::FUN_140b10400, every 100 ms while the pet's emotion is battle) can ask for the drops. Logged: the pet's
+                    // battle state and loot flags, each pet request and what the bag got.
+                    int mob = int.Parse(step[8..]), most = int.Parse(Env("MS2_LIVE_LOOT_KILLS", "8"));
+                    var options = GameOptions.AutoLoot;
+                    var saved = options.Clone();
+                    options.CopyFrom(new Ms2.Formats.Options.GameOption.AutoLoot { Pet = false });
+                    live.PickupKeyHeld = false;
+                    var made = new System.Collections.Generic.List<Ms2.Net.Packets.FieldAddItem>();
+                    var petAsks = new System.Collections.Generic.List<(int Drop, int Pet, uint At)>();
+                    void Made(Ms2.Net.Packets.FieldAddItem d, bool shown) { if (shown) made.Add(d); }
+                    void PetAsk(int d, int pet) => petAsks.Add((d, pet, (uint)Time.GetTicksMsec()));
+                    live.DropAdded += Made; live.DropPetRequest += PetAsk;
+                    long bag0 = BagSum(live);
+                    for (int kill = 0; kill < most && made.Count == 0; kill++)
+                    {
+                        int added = npcs;
+                        hud.SubmitChatLine("/npc " + mob);
+                        await until(() => npcs > added, 60 * 15); await frames(60);
+                        var target = lastNpc;
+                        if (target == null || npcs == added) { Check("the mob is in the field", false); break; }
+                        int deadBefore = kills, press = 0;
+                        bool Gone() => kills > deadBefore || !GodotObject.IsInstanceValid(target.Root) || live.NpcDead(target.ObjectId);
+                        int presses = int.Parse(Env("MS2_LIVE_COMBAT_PRESSES", "30"));
+                        for (; press < presses && !Gone(); press++) { hud.FaceScripted(target.Position); await frames(20); hud.AttackScripted(); await frames(60); }
+                        if (!Gone()) { hud.SubmitChatLine("/kill near --distance 600"); await until(Gone, 60 * 5); }
+                        await until(() => made.Count > 0, 60 * 6);
+                        GD.Print($"live: combat petloot kill {kill}: npc {target.ObjectId} dead {Gone()} after {press} press(es), drops {made.Count}");
+                    }
+                    await until(() => petAsks.Count > 0 && made.All(d => live.DropShown(d.ObjectId) == null), 60 * 10);
+                    await frames(60 * 2);
+                    live.DropAdded -= Made; live.DropPetRequest -= PetAsk;
+                    options.CopyFrom(saved);
+                    var pet = live.OwnPetForPick();
+                    GD.Print($"live: combat petloot: pet {pet?.Id ?? 0} battle {pet?.Battle} row {pet?.HasRow} loot {(live.Pets.Loot is { } l ? l.ToString() : "none")}; "
+                        + $"drops {string.Join(" ", made.Select(d => $"{d.ObjectId}:{d.ItemId}/r{d.Rarity}/kind 0x{d.DropKind:x}{(live.DropShown(d.ObjectId) == null ? " gone" : " stays")}"))}; "
+                        + $"pet requests {string.Join(" ", petAsks.Select(a => $"{a.Drop}@{a.At - (petAsks.Count > 0 ? petAsks[0].At : 0)}"))}; bag {bag0} -> {BagSum(live)}");
+                    Shot("petloot_after.png");
+                    Check("the own pet is summoned", pet != null);
+                    Check("a kill dropped something", made.Count > 0);
+                    Check($"the pet asked for a drop ({petAsks.Count} request(s))", petAsks.Count > 0);
+                    break;
+                }
                 case "watchdrops":
                 {
                     // MS2_LIVE_WATCH_SECONDS of the field's drops (another player's kill): each add made or not, the pickup key held

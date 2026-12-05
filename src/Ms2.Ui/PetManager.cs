@@ -38,8 +38,9 @@ public interface IPetResponseHost
 
 /// <summary>
 /// CPetManager's summon part (petmanager.cpp:715-1160): m_nSummonUid, m_nAuto and OnResponsePet for the summon modes.
-/// <para>The modes it applies: 0 OnPetSummoned, 1 OnPetUnsummoned, 2 OnPetSummonSound, 0xf OnPetAutoChanged, 0x13 OnPetError.
-/// The rest are read and left: 4 rename, 5 potion options, 6 loot flags, 7 / 8 the counts, 9 the pet window's info, 10 / 0xb
+/// <para>The modes it applies: 0 OnPetSummoned, 1 OnPetUnsummoned, 2 OnPetSummonSound, 0xf OnPetAutoChanged, 0x13 OnPetError, and
+/// the own pet's loot flags of 6 OnPetFlagsUpdate and 9 OnPetInfo (<see cref="Loot"/>).
+/// The rest are read and left: 4 rename, 5 potion options, 7 / 8 the counts, the rest of 9 (the pet window's info), 10 / 0xb
 /// experience and level, 0xc fusion, 0x10 another pc's pet info (the inspect window), 0x11 / 0x12 evolve, 0x14 the trap skill,
 /// 0x15 the pet item rewrite; their windows (the pet window, inventory, potion slot, taming, evolve, rename) are not ported.</para>
 /// </summary>
@@ -49,6 +50,11 @@ public sealed class PetManager
     public long SummonUid { get; private set; }
     /// <summary>m_nAuto: the pet's attack mode, 1 at construction (CPetManager::CPetManager @0x140c894b0, petmanager.cpp:715).</summary>
     public int Auto { get; private set; } = 1;
+    /// <summary>
+    /// m_info.flags: the local player's pet loot flags, which the pet's item pick reads (FUN_14072fa70); null before the first info or
+    /// flags update. Unsummoning keeps them, as the client does.
+    /// </summary>
+    public Ms2.Formats.World.PetLoot? Loot { get; private set; }
 
     /// <summary>The common string ids the handlers show.</summary>
     public const int UnsummonedNotice = 0xc0c, ErrorDefaultNotice = 0x979;
@@ -75,8 +81,23 @@ public sealed class PetManager
             case PetResponseKind.SummonSound: OnPetSummonSound(r, h); break;
             case PetResponseKind.AutoChanged: Auto = r.Flag != 0 ? 1 : 0; break;    // OnPetAutoChanged @0x140c8b070: m_nAuto = ReadBool
             case PetResponseKind.Error: OnPetError(r.Value, h); break;
+            case PetResponseKind.FlagsUpdate: case PetResponseKind.Info: OnPetFlags(r, h); break;
         }
     }
+
+    /// <summary>
+    /// OnPetFlagsUpdate @0x140c8a390 (petmanager.cpp:894-901) and OnPetInfo @0x140c89980 (:768, m_info.FUN_1401ffd00): the pc must be
+    /// found, and only the local player's flags are stored (ReadPetFlags into m_info.flags).
+    /// </summary>
+    void OnPetFlags(PetResponse r, IPetResponseHost h)
+    {
+        if (r.Flags is not { } f || !h.PcExists(r.OwnerId) || !h.IsLocalPc(r.OwnerId)) return;
+        Loot = LootOf(f);
+    }
+
+    /// <summary>ReadPetFlags' block (@0x1401ff930) as the pick's filter reads it: F0..F6 at +0..+0x18, F7 at +0x20, the i32 at +0x24, the last byte at +0x1c.</summary>
+    public static Ms2.Formats.World.PetLoot LootOf(PetFlags f) => new(f.F0 != 0, f.F1 != 0, f.F2 != 0, f.F3 != 0, f.F4 != 0, f.F5 != 0,
+        f.F6 != 0, f.F7 != 0, f.Amount, f.Last != 0);
 
     /// <summary>
     /// OnPetSummoned @0x140c89b20 (petmanager.cpp:791-815): the owner (FindPCById) or nothing; ReadPetItem, FUN_141676a50(its

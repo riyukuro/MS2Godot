@@ -32,6 +32,25 @@ public partial class LiveSession
     /// <summary>The own pc's last made pet: its object id and CPet m_nPetId (SetPetId, scenestategame.cpp:9697).</summary>
     (int ObjectId, int PetId) ownFieldPet;
 
+    (int PetId, bool Row) ownPetRow = (-1, false);
+
+    /// <summary>
+    /// The own summoned pet as its item pick (CPet::FUN_140b10400) reads it: the m_unk_b70 object made here, its client-space position,
+    /// its emotion (vfunc_65, the sync's emotion bit) and whether CPetDataTable has its row (m_spRow); null without the object.
+    /// </summary>
+    (int Id, System.Numerics.Vector3 Position, bool Battle, bool HasRow)? OwnPetForPick()
+    {
+        int id = Me.PetObjectId;
+        if (id == 0 || ownFieldPet.ObjectId != id || remote?.NpcPositionOf(id) is not { } at) return null;
+        if (ownPetRow.PetId != ownFieldPet.PetId)
+        {
+            bool row = false;
+            try { row = CaptionTables().Pets.TypeOf((uint)ownFieldPet.PetId) != null; } catch { }
+            ownPetRow = (ownFieldPet.PetId, row);
+        }
+        return (id, at, remote.NpcInBattle(id), ownPetRow.Row);
+    }
+
     /// <summary>WorldService::FindPetByKind (worldservice_1.cpp:6555) with the own object id: the own pet is in the field.
     /// STILL-OPEN: the client also skips a pet whose FUN_140f4a450 value is above its FUN_140b11020 one (a range).</summary>
     public bool OwnPetInField => Me.PetObjectId != 0 && (remote?.HasNpc(Me.PetObjectId) ?? false);

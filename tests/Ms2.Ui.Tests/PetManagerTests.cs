@@ -162,4 +162,24 @@ public class PetManagerTests
         Assert.That(h.Log, Is.Empty);
         Assert.That(m.SummonUid, Is.EqualTo(0));
     }
+
+    static PetResponse Flags(PetResponseKind kind, int owner, PetFlags f) =>
+        new(kind, 0, owner, 0, 0, 0, 0, null, Array.Empty<PetOption>(), f, Array.Empty<KeyValuePair<int, ushort>>(), null);
+
+    [Test]
+    public void OnlyTheLocalPcsFlagsAreStoredFromTheFlagsUpdateAndTheInfo()
+    {
+        var h = new Host();
+        var m = new PetManager();
+        Assert.That(m.Loot, Is.Null);
+        m.OnResponsePet(Flags(PetResponseKind.FlagsUpdate, Other, new PetFlags(1, 1, 1, 1, 1, 1, 1, 1, 0, 1)), h);
+        m.OnResponsePet(Flags(PetResponseKind.FlagsUpdate, Absent, new PetFlags(1, 1, 1, 1, 1, 1, 1, 1, 0, 1)), h);
+        Assert.That(m.Loot, Is.Null, "another pc's or a missing pc's flags are left");
+        m.OnResponsePet(Flags(PetResponseKind.FlagsUpdate, Me, new PetFlags(1, 0, 1, 0, 1, 0, 1, 0, 4, 1)), h);
+        Assert.That(m.Loot, Is.EqualTo(new Ms2.Formats.World.PetLoot(true, false, true, false, true, false, true, false, 4, true)));
+        m.OnResponsePet(Flags(PetResponseKind.Info, Me, new PetFlags(0, 1, 0, 1, 0, 1, 0, 1, 2, 0)), h);
+        Assert.That(m.Loot, Is.EqualTo(new Ms2.Formats.World.PetLoot(false, true, false, true, false, true, false, true, 2, false)), "OnPetInfo reads them too");
+        m.OnResponsePet(R(PetResponseKind.Unsummoned), h);
+        Assert.That(m.Loot, Is.Not.Null, "unsummoning keeps m_info");
+    }
 }

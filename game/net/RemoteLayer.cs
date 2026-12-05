@@ -182,6 +182,10 @@ public sealed partial class RemoteLayer : Node3D
     public bool SetNpcHideReason(int objectId, int reason, bool on) => npcs.SetHideReason(objectId, reason, on);
     /// <summary>PCBase::IsHidden of a field npc or pet.</summary>
     public bool NpcHidden(int objectId) => npcs.IsHidden(objectId);
+    /// <summary>A field npc's or pet's position in client space (vfunc_18), dead or not; null when it is not here.</summary>
+    public System.Numerics.Vector3? NpcPositionOf(int objectId) => npcs.ClientPosition(objectId);
+    /// <summary>A field npc's or pet's emotion is battle (PCBase m_unk_160, vfunc_65), as the sync's emotion bit set it.</summary>
+    public bool NpcInBattle(int objectId) => npcs.InBattle(objectId);
     /// <summary>A shown player's position in the client's z-up coordinates (WorldService::FindPCById then vfunc_18); null when it is not here.</summary>
     public System.Numerics.Vector3? PositionOf(int objectId) =>
         users.TryGetValue(objectId, out var r) && r.Root != null && GodotObject.IsInstanceValid(r.Root) && r.Root.IsInsideTree()

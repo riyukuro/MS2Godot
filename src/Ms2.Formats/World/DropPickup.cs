@@ -133,6 +133,82 @@ public struct PickupCandidate
     public bool AutoTakes;
     /// <summary>The drop's own item range, m_f21c (FUN_141190320): DropSPEPBallMaxLength for an SP or EP orb; 0 takes the frame's.</summary>
     public float Range;
+    /// <summary>The drop's kind is 0x3ed (GetDropKind), a drop of another actor's death or the like.</summary>
+    public bool OtherDrop;
+    /// <summary>How far the resting drop is from where it was placed (m_posOrigin), for the pet pick's widened range.</summary>
+    public float Drift;
+    /// <summary>The pet's loot flags take the item (<see cref="PetLoot.Takes"/>).</summary>
+    public bool PetTakes;
+}
+
+/// <summary>
+/// The summoned pet's loot flags, CPetManager's info table as ReadPetFlags (@0x1401ff930) fills it from the pet packet's info (mode 9)
+/// and flags update (mode 6): the wire's bytes F0..F7 at +0..+0x18 and +0x20, the i32 equip rarity at +0x24, the pet item byte at +0x1c.
+/// </summary>
+public readonly record struct PetLoot(bool Meso, bool Merat, bool Other, bool Token, bool Equip, bool Consume, bool GemStone,
+    bool OtherDrops, int EquipRarity, bool PetItem)
+{
+    /// <summary>
+    /// FUN_14072fa70 (unit_14072f7f0_petsummonstate.cpp:79): whether the pet picks an item up. <paramref name="type"/> is the item's
+    /// property type (CItemData::GetType), <paramref name="known"/> false when the item has no data (FUN_14053f870 null).
+    /// </summary>
+    public bool Takes(int itemId, int type, int rarity, bool known = true)
+    {
+        if (DropPickup.IsSpecialId(itemId)) return true;         // FUN_14053f900
+        if (!known) return false;
+        switch (type)
+        {
+            case 0xb: return PetItem;                             // m_1c
+            case 0xd: case 0xe: return GemStone;                  // m_18
+            case 4:
+                if (DropPickup.IsMesoId(itemId)) return Meso;     // FUN_14053f8c0, m_0
+                if (DropPickup.IsMeratId(itemId)) return Merat;   // FUN_14053f940, m_4
+                if (DropPickup.IsTokenId(itemId)) return Token;   // FUN_14053f990, m_c
+                return Other;                                     // m_8
+            case 1: return EquipRarity <= rarity && Equip;        // m_24 > rarity: no; else m_10
+            case 2: return Consume;                               // m_14
+        }
+        return Other;                                             // m_8
+    }
+}
+
+/// <summary>
+/// The summoned pet's item pick, CPet::FUN_140b10400 (unit_140b0f4c0_petactor.cpp:454), called from every frame of CPet::vfunc_53 (:302):
+/// for the local player's pet with a row, every 100 ms while the pet's emotion is battle (vfunc_65), the drop
+/// WorldService::FUN_141bd1a50 chooses becomes the drop's fly-to target (FUN_141191330, m_n278) and is requested with the pet as picker
+/// (FUN_141190900).
+/// </summary>
+public static class PetPick
+{
+    /// <summary>The pet's m_tm1068.Check(100): one pick every 100 ms.</summary>
+    public const uint IntervalMs = 100;
+
+    /// <summary>Whether the pet picks this frame: the owner is the local player, the pet has its row, the pet is in battle.</summary>
+    public static bool Allowed(bool ownerIsLocal, bool hasRow, bool battle) => ownerIsLocal && hasRow && battle;
+
+    /// <summary>
+    /// WorldService::FUN_141bd1a50 (worldservice_1.cpp:6321): over the drops with an item, skipping one already requested (FUN_141533e40),
+    /// and for a 0x3ed drop one from the player or any while the pet's "dropped" flag (m_d0) is off, the nearest to the pet that passes
+    /// FUN_141190120(pet position, 1, 0) (<see cref="DropPickup.Eligible"/> at the pet's distance, the range widened by the drop's drift,
+    /// <see cref="DropPickup.WidenedRange"/>) and the loot flags (<see cref="PickupCandidate.PetTakes"/>); -1 when none.
+    /// <paramref name="maxLength"/> is m_f21c for a candidate without its own range.
+    /// </summary>
+    public static int Nearest(IReadOnlyList<PickupCandidate> drops, uint nowMs, uint globalUntilMs, float maxLength, bool otherDrops)
+    {
+        int best = -1;
+        float bestDist = float.MaxValue;
+        for (int i = 0; i < drops.Count; i++)
+        {
+            var c = drops[i];
+            if (c.Requested) continue;
+            if (c.OtherDrop && (c.FromSelf || !otherDrops)) continue;
+            float range = DropPickup.WidenedRange(c.Drift, c.Range > 0 ? c.Range : maxLength);
+            if (!DropPickup.Eligible(c.State, nowMs, globalUntilMs, c.LastRequest, c.FadeUntil, c.Distance, range, c.Owner)) continue;
+            if (!c.PetTakes) continue;
+            if (c.Distance < bestDist) { bestDist = c.Distance; best = i; }
+        }
+        return best;
+    }
 }
 
 /// <summary>
