@@ -687,7 +687,7 @@ public sealed class GameTables
     /// <summary>Constants DungeonRewardFailEmotions: the emotion skills the result window's avatar picks one of at random after a
     /// loss (UIDungeonRewardDialog::vfunc_25 @0x140e21dc0); empty when the constant is missing (no emotion).</summary>
     public IReadOnlyList<int> DungeonRewardFailEmotions { get; private set; } = Array.Empty<int>();
-    /// <summary>Constants LapenShardOpenQuestID (+0xa040): the two quests that open the lapenshard window, the newbie one first
+    /// <summary>Constants LapenShardOpenQuestID (+0xa040): the quests that open the lapenshard window (KMS: two, the epic one first; GMS2: the epic one alone)
     /// (UILapenshardSystemDialog::vfunc_73 @0x140c62000 wants exactly two); empty when the constant is missing.</summary>
     public IReadOnlyList<int> LapenShardOpenQuestID { get; private set; } = Array.Empty<int>();
 

@@ -3,7 +3,7 @@ namespace Ms2.Ui.Hud;
 /// <summary>
 /// The opening condition of the lapenshard window, UILapenshardSystemDialog::vfunc_73 (@0x140c62000,
 /// uilapenshardsystemdialog.cpp:2060). Behind the base dialog's condition and the content shutdown flag 0x5b (notice 0x2f7), the
-/// constant LapenShardOpenQuestID must hold exactly two quest ids (the newbie quest, then the epic quest); the window opens when
+/// constant LapenShardOpenQuestID must hold exactly two quest ids (the client names them nNewbie then nQuest; in the data the first is the epic quest 20002391); the window opens when
 /// the input handler is in debug mode or either quest is rewarded. Otherwise it refuses with a system notice naming a quest:
 /// s_lapenshard_open_newbie_quest_message with the second quest's name for job group 1, s_lapenshard_open_quest_message with
 /// the first quest's name for any other job group.
