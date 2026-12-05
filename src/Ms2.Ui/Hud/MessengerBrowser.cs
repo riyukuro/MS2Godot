@@ -181,6 +181,11 @@ public sealed class PanelSetting
 /// </summary>
 public sealed class MessengerBrowser
 {
+    /// <summary>The movie the browser's entity loads (UIMessengerBrowser, GetTypeName "MessengerBrowser" @0x141a21a50). It draws
+    /// nothing of its own: the chat windows show the log. The class has no callback handler (no vfunc_28), so the movie's calls
+    /// are not taken here. STILL-OPEN: the entity's movie itself is not loaded (the log lives in this class).</summary>
+    public const string Movie = "uimessengerbrowser";
+
     /// <summary>The ctor's (@0x141a20f90, :2690) m_18c, m_190 and m_198: the log's size, and the lines past which (shown
     /// plus pending) or at which (pending) the windows redraw their tab instead of appending.</summary>
     public const int MaxLogs = 500, RedrawTotal = 600, RedrawPending = 10;
