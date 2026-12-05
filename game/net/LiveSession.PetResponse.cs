@@ -29,10 +29,11 @@ public partial class LiveSession
     /// <summary>UIGameMenuDialog::OnPetAttack's CPetManager::SendRequestPet (uigamemenudialog.cpp:2441-2447): the new m_nAuto.</summary>
     public int TogglePetAuto() => Pets.ToggleAuto(Send);
 
-    /// <summary>UIItemGetOptionDialog::ApplyOptions mode 0 (uiitemgetoptiondialog.cpp:383-385): RequestPet 6 with the flags. The stored
-    /// flags change when the server answers with its flags update (OnPetFlagsUpdate), not here.</summary>
+    /// <summary>Live run counters: RequestPet 6 sends, and the own pet's frames in the item pick state.</summary>
     internal long PetFlagsSent, PetItemPickFrames;
 
+    /// <summary>UIItemGetOptionDialog::ApplyOptions mode 0 (uiitemgetoptiondialog.cpp:382-385): RequestPet 6 with the flags. The stored
+    /// flags change when the server answers with its flags update (OnPetFlagsUpdate), not here.</summary>
     public void SendPetFlags(PetFlags flags)
     {
         PetFlagsSent++;
