@@ -57,6 +57,11 @@ public partial class PetReviveCheck : Node3D
         int hitPet = npcs.PetTombHit(Owner);
         Check(hitPet == PetObj, $"the tomb hit found pet {hitPet}, not {PetObj}");
         Check(npcs.PetTombHit(Owner + 1) == 0, "the tomb hit found a pet for a pc without one");
+        // CPet::vfunc_116: the pet's team is 1 whatever its skin row's friendly, in the hit candidates too
+        Check(npcs.TeamOf(PetObj) == Ms2.Ui.Items.PetActor.Team, $"the pet's team is {npcs.TeamOf(PetObj)}, not 1");
+        var cands = new System.Collections.Generic.List<Ms2.Ui.Skills.HitCandidate>();
+        npcs.HitCandidates(cands);
+        Check(cands.Exists(c => c.Id == PetObj && c.Team == Ms2.Ui.Items.PetActor.Team && c.Kind == Ms2.Ui.Skills.HitKind.Pet && c.PetOwned), "the pet is not an owned pet hit candidate of team 1");
         Block(PetReviveState.StateId);
         npcs.Process(0.016f);
         Run(3.2f);

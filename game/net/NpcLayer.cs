@@ -1263,7 +1263,7 @@ public sealed partial class NpcLayer
     /// The live npcs' body boxes for an own attack's area pick, in client space (z up): CNpc::BuildCollision
     /// (unit_14108e1e0_npcactorandvibrate.cpp:1648) gives a box only to an npc whose collision shape is "box".
     /// Dead npcs stay in (hp 0, the corpse's hitAble) for <see cref="Ms2.Ui.Skills.SkillHit.FilterTarget"/>: team is the row's
-    /// friendly (CNpc::vfunc_116), the class its npc class.
+    /// friendly (CNpc::vfunc_116; a pet's is always 1, CPet::vfunc_116), the class its npc class.
     /// Hidden is FilterTarget's untargetable test (basecollision.cpp:797-805): the npc's buff list hides it
     /// (AdditionalCliList::IsHidden, additionalcli_2.cpp:536, <see cref="BuffHidden"/>) or it has the hide reason 6 or 7.
     /// Dead is PCBase::IsDead (CNpc::vfunc_125 sets it at the death), which the auto target keeps apart.
@@ -1293,7 +1293,7 @@ public sealed partial class NpcLayer
                 PartsPosed = parts >= 0, PartBoxes = parts > 0 ? i.PartBoxes.AsMemory(0, parts) : default,
                 Id = id, Position = p,
                 Body = corpse ? corpseBox : Ms2.Ui.Skills.SkillHit.NpcBody(row.CollisionWidth, row.CollisionDepth, row.CollisionHeight, p, i.TargetYaw),
-                Kind = Ms2.Ui.Skills.HitKind.Npc, Team = row.Friendly, Hp = i.Dead ? 0 : i.HpCur, HpMax = i.HpMax, NpcClass = row.Class,
+                Kind = i.Pet ? Ms2.Ui.Skills.HitKind.Pet : Ms2.Ui.Skills.HitKind.Npc, PetOwned = i.Pet && i.PetOwner != 0, Team = Ms2.Ui.Items.PetActor.TeamOf(i.Pet, row.Friendly), Hp = i.Dead ? 0 : i.HpCur, HpMax = i.HpMax, NpcClass = row.Class,
                 CorpseHit = corpse, Dead = i.Dead, DefenceMaterial = row.DefenceMaterial, Boss = row.IsBoss, FixedBig = row.FixedBigMonster,
                 CollisionOffset = new System.Numerics.Vector3(row.CollisionWidthOffset, row.CollisionDepthOffset, row.CollisionHeightOffset),
                 BoundOffset = i.RideOwner != 0 && ActorPosOf(i.RideOwner) is { } owner ? owner - p : null,
@@ -1387,8 +1387,9 @@ public sealed partial class NpcLayer
         return true;
     }
 
-    /// <summary>CNpc::vfunc_116 of the npc of the object id: its row's friendly (0 without a row or for an unknown id).</summary>
-    public int TeamOf(int id) => inst.TryGetValue(id, out var i) ? (i.Talk?.Row ?? i.Model?.Row)?.Friendly ?? 0 : 0;
+    /// <summary>vfunc_116 of the npc of the object id: CNpc's is its row's friendly (0 without a row or for an unknown id), CPet's
+    /// always 1 (<see cref="Ms2.Ui.Items.PetActor.TeamOf"/>).</summary>
+    public int TeamOf(int id) => inst.TryGetValue(id, out var i) ? Ms2.Ui.Items.PetActor.TeamOf(i.Pet, (i.Talk?.Row ?? i.Model?.Row)?.Friendly ?? 0) : 0;
 
     static readonly NodePath HoldSkeletonPath = "Model/" + ModelBuilder.SkeletonName;
 

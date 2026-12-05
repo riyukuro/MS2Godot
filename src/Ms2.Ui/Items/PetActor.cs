@@ -51,6 +51,14 @@ public static class PetActor
     /// </summary>
     public static bool TombSoundPlays(bool petFlag, int petObjectId, bool shown, bool ownerHere) => petFlag && petObjectId != 0 && shown && ownerHere;
 
+    /// <summary>CPet::vfunc_116 (@0x140b0f9b0, unit_140b0f4c0_petactor.cpp:256): a pet's team is always 1, the friendly team, where
+    /// a plain npc's (CNpc::vfunc_116) is its row's friendly; so no attack's target filter takes a pet for an enemy, whatever its
+    /// skin npc row says.</summary>
+    public const int Team = 1;
+
+    /// <summary>The team vfunc_116 gives: <see cref="Team"/> for a pet, else the npc row's friendly.</summary>
+    public static int TeamOf(bool pet, int rowFriendly) => pet ? Team : rowFriendly;
+
     /// <summary>
     /// CPet::FUN_140b10c80 @0x140b10c80 (:595), called with the packet's name by OnFieldAddPet (scenestategame.cpp:9709): an empty
     /// name becomes the pet name table's text of the pet id (<paramref name="tableName"/>); a name then (and an npc row with a name

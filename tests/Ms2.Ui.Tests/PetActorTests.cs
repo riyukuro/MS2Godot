@@ -18,6 +18,17 @@ public class PetActorTests
     }
 
     [Test]
+    public void APetIsAlwaysOnTheFriendlyTeamWhateverItsSkinRow()
+    {
+        // CPet::vfunc_116 returns 1; a plain npc keeps its row's friendly (0 a monster, 2 a talk npc)
+        Assert.That(PetActor.Team, Is.EqualTo(1));
+        Assert.That(PetActor.TeamOf(true, 0), Is.EqualTo(1));
+        Assert.That(PetActor.TeamOf(true, 2), Is.EqualTo(1));
+        Assert.That(PetActor.TeamOf(false, 0), Is.EqualTo(0));
+        Assert.That(PetActor.TeamOf(false, 2), Is.EqualTo(2));
+    }
+
+    [Test]
     public void APetWithoutAnOwnerIsNeverHiddenByTheOptions()
     {
         for (int bits = 0; bits < 16; bits++)
