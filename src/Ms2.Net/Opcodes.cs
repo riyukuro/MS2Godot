@@ -239,6 +239,11 @@ public enum Inbound : ushort {
     DpsStat = 0x86,             // RecvOp DpsStat: CSceneStateGame::OnDpsStat @0x141731730 (scenestategame.cpp:4289); GMS2 0x88
     MyInfo = 0xAE,              // RecvOp MyInfo: CSceneStateGame::OnMyInfo @0x14171b380 (scenestategame.cpp:4195); GMS2 0xB0
     PotentialAbility = 0xBE,    // RecvOp PotentialAbility: FUN_141734930 @0x141734930 (scenestategame.cpp:3889), an empty body; GMS2 0xC0
+    ItemSkinPutOn = 0x27,       // RecvOp ItemSkinPutOn (commonfiles/opcodes.h): CSceneStateGame::OnItemSkinPutOn @0x141716d10 (scenestategame.cpp:3167); GMS2 0x27
+    ItemSkinPutOff = 0x28,      // RecvOp ItemSkinPutOff (commonfiles/opcodes.h): CSceneStateGame::OnItemSkinPutOff @0x141717000 (scenestategame.cpp:3196); GMS2 0x28
+    Gamble = 0x9C,              // RecvOp Gamble (commonfiles/opcodes.h): UIGambleDialog result packet; GMS2 0x9E
+    Wardrobe = 0x123,           // RecvOp Wardrobe (commonfiles/opcodes.h): UIClosetDialog::OnPacket (uiclosetdialog.cpp); GMS2 0x125
+    TermTag = 0x137,            // RecvOp TermTag (commonfiles/opcodes.h): TermTagManagerCli::OnPacket (scenestategame.cpp:1765); no GMS2 row upstream
 }
 
 public enum Outbound : ushort {
@@ -376,4 +381,11 @@ public enum Outbound : ushort {
     WeddingBillboard = 0xBB, // SendOp::WeddingBillboard: UIWeddingBillboardDialog::OnLoadComplete and the refresh button (uiweddingbillboarddialog.cpp); GMS2 0xBD
     MyInfo = 0x3D,              // SendOp MyInfo: UIPCInfoDialog::OnMessage @0x14132e4d0 (uipcinfodialog.cpp:653), the motto; GMS2 0x3E
     DpsMode = 0x56,             // SendOp DpsMode: UIDPSDialog vfunc_65 @0x141928da0 / vfunc_67 @0x141928e80 (uidpsdialog.cpp); GMS2 0x57
+    RequestItemCreate = 0x15, // SendOp::RequestItemCreate (commonfiles/opcodes.h): UIItemCreateDialog::SendRequestItemCreate @0x1419b5370 (uiitemcreatedialog.cpp:473); GMS2 0x15
+    Gamble = 0x60,          // SendOp::Gamble (commonfiles/opcodes.h): UITalkCinematic StartGambleDialog (uitalkcinematic.cpp:1148); GMS2 0x61
+    Insignia = 0x6B,        // SendOp::Insignia (commonfiles/opcodes.h): MyPC::SendNametag @0x14152fc20 (mypc.cpp:4326), UINameTagSymbolSettingDialog::onOk; GMS2 0x6C
+    ItemCompare = 0x8F,     // SendOp::ItemCompare (commonfiles/opcodes.h): UIItemCreateDialog::SendRequestItemCompare @0x1419b53d0; no GMS2 row upstream
+    NameChange = 0x98,      // SendOp::NameChange (commonfiles/opcodes.h): item rename, uiinventorydialog.cpp:1396, invenslot.cpp:575; GMS2 0x99
+    ItemRepeat = 0x9A,      // SendOp::ItemRepeat (commonfiles/opcodes.h): UIItemCreateDialog::SendRequestItemRepeat @0x1419b54a0; GMS2 0x9B
+    Wardrobe = 0xB4,        // SendOp::Wardrobe (commonfiles/opcodes.h): UIClosetDialog (uiclosetdialog.cpp); GMS2 0xB6
 }

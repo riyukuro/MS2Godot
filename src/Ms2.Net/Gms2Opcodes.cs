@@ -4,7 +4,7 @@ namespace Ms2.Net;
 /// The GMS2 opcode numbers (client version 12), keyed by the same Inbound / Outbound members the KMS2 profile uses. Source: the
 /// Maple2 upstream server's SendOp table (server to client, our Inbound) and RecvOp table (client to server, our Outbound),
 /// Maple2.Server.Core/Constants. A member upstream has no row for stays unmapped, so the profile throws KeyNotFoundException for it
-/// exactly as for any unknown op: Inbound.DataPatch, Inbound.UserChatItemLink, Inbound.UserSkinColor, Inbound.AdventurerBar, Inbound.NpcSkillSpread and Outbound.PersonalInfoAgreement.
+/// exactly as for any unknown op: Inbound.DataPatch, Inbound.UserChatItemLink, Inbound.UserSkinColor, Inbound.AdventurerBar, Inbound.NpcSkillSpread, Inbound.TermTag, Outbound.PersonalInfoAgreement and Outbound.ItemCompare.
 /// </summary>
 static class Gms2Opcodes {
     public static readonly Dictionary<Inbound, ushort> InboundNumbers = new() {
@@ -42,6 +42,10 @@ static class Gms2Opcodes {
         [Inbound.FieldProperty] = 0xCC,
         [Inbound.WorldShareInfo] = 0xB2,
         [Inbound.Insignia] = 0xB3,
+        [Inbound.ItemSkinPutOn] = 0x27,
+        [Inbound.ItemSkinPutOff] = 0x28,
+        [Inbound.Gamble] = 0x9E,
+        [Inbound.Wardrobe] = 0x125,
         [Inbound.FollowNpc] = 0x72,
         [Inbound.NpcRide] = 0xE9,        // INFERRED: upstream SendOp has no row; the opcode name map's by-model pairing (KMS2 0xE7 -> 0xE9), the free number between BypassKey 0xE8 and NpcNotice 0xEA; no recording carries it
         [Inbound.NpcNotice] = 0xEA,
@@ -239,6 +243,12 @@ static class Gms2Opcodes {
         [Inbound.PotentialAbility] = 0xC0,  // upstream SendOp PotentialAbility
     };
     public static readonly Dictionary<Outbound, ushort> OutboundNumbers = new() {
+        [Outbound.RequestItemCreate] = 0x15,
+        [Outbound.Gamble] = 0x61,
+        [Outbound.Insignia] = 0x6C,
+        [Outbound.NameChange] = 0x99,
+        [Outbound.ItemRepeat] = 0x9B,
+        [Outbound.Wardrobe] = 0xB6,
         [Outbound.ResponseVersion] = 0x01,
         [Outbound.Patch] = 0x02,
         [Outbound.RequestPet] = 0x79,         // upstream RecvOp RequestPet
