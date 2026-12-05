@@ -334,9 +334,8 @@ public sealed class PackSet : IDisposable
 
     // Encryption.Xor (0xff000000) contains the Aes bits (0xee000000), so the reader's decrypt takes such entries for
     // AES and returns garbage (the movie archive, Resource/Movie, stores its .usm files this way). They are read here
-    // with the package's XOR routine, which it does not expose.
+    // with the package's XOR (CryptoManager.EncryptXor, which it does not expose), done in place by Xor below.
     const uint XorFlag = 0xff000000, ZlibFlag = 9;
-    static MethodInfo encryptXor;
 
     static byte[] ReadXor(Archive a, PackIndex.Entry e)
     {
@@ -347,10 +346,7 @@ public sealed class PackSet : IDisposable
             fs.Position = (long)h.Offset;
             fs.ReadExactly(buf);
         }
-        encryptXor ??= typeof(M2dReader).Assembly.GetType("Maple2.File.IO.Crypto.CryptoManager")
-            ?.GetMethod("EncryptXor", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static)
-            ?? throw new NotSupportedException("the m2d package has no XOR routine");
-        buf = (byte[])encryptXor.Invoke(null, new object[] { h.Version, buf, (uint)h.EncodedFileSize, (uint)h.CompressedFileSize });
+        Xor(h.Version, buf);
         if (((uint)h.BufferFlag & ZlibFlag) == ZlibFlag)
         {
             using var z = new ZLibStream(new MemoryStream(buf), CompressionMode.Decompress);
@@ -359,6 +355,26 @@ public sealed class PackSet : IDisposable
             buf = ms.ToArray();
         }
         return buf;
+    }
+
+    /// <summary>CryptoManager.EncryptXor (Maple2.File.IO) in place: the whole 4-byte words XORed with the version's 2048-byte key
+    /// over and over (a little-endian word XOR is the bytes' XOR), then the last 0-3 bytes with the key's first bytes. The package
+    /// makes a 4-byte array per word (BitConverter.GetBytes): about 8 times a movie's size in garbage, 190 MB for a 24 MB guide video.</summary>
+    internal static void Xor(PackVersion version, Span<byte> data)
+    {
+        CipherKeys.GetXorKey(version, out byte[] key);
+        int words = data.Length & ~3;
+        for (int at = 0; at < words; at += key.Length)
+        {
+            var d = data[at..Math.Min(words, at + key.Length)];
+            ReadOnlySpan<byte> k = key.AsSpan(0, d.Length);
+            int i = 0;
+            if (Vector.IsHardwareAccelerated)
+                for (; i <= d.Length - Vector<byte>.Count; i += Vector<byte>.Count)
+                    (new Vector<byte>(d[i..]) ^ new Vector<byte>(k[i..])).CopyTo(d[i..]);
+            for (; i < d.Length; i++) d[i] ^= k[i];
+        }
+        for (int i = words; i < data.Length; i++) data[i] ^= key[i - words];
     }
 
     /// <summary>Finds an entry by file name alone (texture references carry no folder). Returns null if absent.</summary>

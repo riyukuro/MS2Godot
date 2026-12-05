@@ -56,7 +56,54 @@ public sealed class UsmFile
     public static UsmFile Read(byte[] data)
     {
         var usm = new UsmFile();
-        var builders = new Dictionary<(uint, int), (Stream S, MemoryStream Ms)>();
+        // each stream's payloads go into one array of their joined size, counted first (no growing buffer: a growing
+        // MemoryStream copied a movie's video data about twice over and handed out a buffer longer than the stream)
+        var sizes = new Dictionary<(uint, int), int>();
+        Chunks(data, (sig, channel, type, start, length) =>
+        {
+            if ((sig == SigVideo || sig == SigAudio) && type == ChunkType.Data) sizes[(sig, channel)] = sizes.GetValueOrDefault((sig, channel)) + length;
+        });
+        var builders = new Dictionary<(uint, int), Stream>();
+        Chunks(data, (sig, channel, type, start, length) =>
+        {
+            if (sig == SigCrid)
+            {
+                if (type == ChunkType.Header && usm.Directory == null) usm.Directory = TryTable(data.AsSpan(start, length));
+                return;
+            }
+            if (sig == SigSubtitle)
+            {
+                if (type == ChunkType.Data && TryCue(data.AsSpan(start, length)) is { } cue) usm.Subtitles.Add(cue);
+                return;
+            }
+            if (sig != SigVideo && sig != SigAudio) { usm.UnknownChunks++; return; }
+
+            if (!builders.TryGetValue((sig, channel), out var s))
+            {
+                s = new Stream { Signature = sig, Channel = channel };
+                int size = sizes.GetValueOrDefault((sig, channel));
+                if (size > 0) s.Data = new byte[size];
+                builders[(sig, channel)] = s;
+                (sig == SigVideo ? usm.Video : usm.Audio).Add(s);
+            }
+            switch (type)
+            {
+                case ChunkType.Header:
+                    s.Header ??= TryTable(data.AsSpan(start, length));
+                    break;
+                case ChunkType.Data:
+                    data.AsSpan(start, length).CopyTo(s.Data.AsSpan(s.Length));
+                    s.Length += length;
+                    s.DataChunks++;
+                    break;
+            }
+        });
+        return usm;
+    }
+
+    /// <summary>Every whole chunk in file order: signature, channel, type and its payload's place.</summary>
+    static void Chunks(byte[] data, Action<uint, int, ChunkType, int, int> chunk)
+    {
         int i = 0;
         while (i + 32 <= data.Length)
         {
@@ -70,42 +117,8 @@ public sealed class UsmFile
             int start = i + 8 + payloadOffset, length = size - payloadOffset - padding;
             i += 8 + size;
             if (length < 0 || start + length > data.Length) continue;
-
-            if (sig == SigCrid)
-            {
-                if (type == ChunkType.Header && usm.Directory == null) usm.Directory = TryTable(data.AsSpan(start, length));
-                continue;
-            }
-            if (sig == SigSubtitle)
-            {
-                if (type == ChunkType.Data && TryCue(data.AsSpan(start, length)) is { } cue) usm.Subtitles.Add(cue);
-                continue;
-            }
-            if (sig != SigVideo && sig != SigAudio) { usm.UnknownChunks++; continue; }
-
-            if (!builders.TryGetValue((sig, channel), out var b))
-            {
-                b = (new Stream { Signature = sig, Channel = channel }, new MemoryStream());
-                builders[(sig, channel)] = b;
-                (sig == SigVideo ? usm.Video : usm.Audio).Add(b.S);
-            }
-            switch (type)
-            {
-                case ChunkType.Header:
-                    b.S.Header ??= TryTable(data.AsSpan(start, length));
-                    break;
-                case ChunkType.Data:
-                    b.Ms.Write(data, start, length);
-                    b.S.DataChunks++;
-                    break;
-            }
+            chunk(sig, channel, type, start, length);
         }
-        foreach (var (s, ms) in builders.Values)
-        {
-            s.Data = ms.GetBuffer();
-            s.Length = (int)ms.Length;
-        }
-        return usm;
     }
 
     /// <summary>The text of the channel's cue at a time (seconds), "" when none shows. The client's player keeps one cue: it shows

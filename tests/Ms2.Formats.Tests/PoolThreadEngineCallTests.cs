@@ -47,6 +47,10 @@ public class PoolThreadEngineCallTests
             "(the CacheStore read and the ImageBlob LZ4 decode into ImageCache.Buffers, no engine; the store and its config are made " +
             "on the main thread by ReadsCache first), the queue and states under readGate; the entries are found on the main thread, " +
             "and the images and textures are made there (UiAssets.Atlas)"),
+        new("video/VideoPlayerNode.cs", "Task.Run(() => UsmVideo.Open(packs.Read(archive, entry)))", null,
+            "a movie's file read: the archive read and XOR (PackSet) and the usm demux and decoder setup (Ms2.Video, no engine); " +
+            "the entry is found on the main thread, a failure is a faulted task the main thread reports, and the playback, " +
+            "textures and sound are made there (StartLoaded)"),
         new("ui/HudScene.CutSceneSwf.cs", "cutSceneSwfSoundReady.Enqueue(() => FinishCutSceneSwfSound(", null,
             "the swf cut scene's stream sound: SwfMovie parse and the PCM decode (no engine); the player is built on the main thread"),
         new("net/LiveSession.cs", "live: send {pk.GetType().Name} failed", null,

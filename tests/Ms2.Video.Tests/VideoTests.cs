@@ -156,6 +156,7 @@ public class VideoTests
         Assert.That(s.Header?.Name, Is.EqualTo("VIDEO_HDRINFO"));
         Assert.That(s.DataChunks, Is.EqualTo((1000 + 36) / 37));
         Assert.That(s.Data.AsSpan(0, s.Length).ToArray(), Is.EqualTo(video), "payloads without their padding");
+        Assert.That(s.Data, Has.Length.EqualTo(s.Length), "one array of the joined size, no spare room");
     }
 
     [Test]

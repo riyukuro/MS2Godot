@@ -16,6 +16,10 @@ namespace Ms2Godot;
 /// that is topped up a tenth of a second at a time, so the 32 MB of PCM of a 190 s movie are never in memory
 /// (resident: the usm file's own ADX bytes, which the demuxed movie holds anyway, and the generator's one second); the player
 /// starts with the picture and loops with it.
+/// The movie's file is read, unXORed and demuxed on a worker (<see cref="Play(PackSet, string, bool)"/>): the CRI player the client
+/// uses streams the file from its own reader thread rather than load it in the frame that starts it; the picture and sound start
+/// from the beginning in the frame after the read is done (a movie of the learning quest dialog, opened by the quest reload of a job
+/// change, took 150-200 ms of that frame on the main thread when it was read there).
 /// STILL-OPEN: the sound is not on <see cref="SoundBuses.Movie"/> (its gain is the volume alone); the movie's second audio
 /// track (VideoPlayer::SubAudio); pause and seek (the sound does not follow them).
 /// </summary>
@@ -27,6 +31,8 @@ public partial class VideoPlayerNode : Node2D
     static Shader shader;
 
     VideoPlayback playback;
+    Task<UsmVideo> loading;
+    bool loadingLoop;
     ImageTexture yTex, cbTex, crTex;
     ShaderMaterial material;
     double clock;
@@ -61,7 +67,14 @@ public partial class VideoPlayerNode : Node2D
     /// <summary>Drawn size in local units.</summary>
     public Vector2 Size { get => size; set { size = value; QueueRedraw(); } }
     public UsmVideo Video => playback?.Video;
-    public bool Playing => playback != null && !playback.Finished;
+    /// <summary>A movie is playing, or its file is still being read to play.</summary>
+    public bool Playing => loading != null || playback != null && !playback.Finished;
+    /// <summary>The movie's file is still being read (<see cref="Video"/> is null until it is).</summary>
+    public bool Loading => loading != null;
+    /// <summary>Main-thread cost of the last <see cref="Play(PackSet, string, bool)"/> call and of starting its movie once read
+    /// (milliseconds, bytes allocated), for the checks.</summary>
+    public static double LastStartMs { get; private set; }
+    public static long LastStartBytes { get; private set; }
     /// <summary>Seconds since the movie started (keeps counting across loops).</summary>
     public double Time => clock;
     /// <summary>The subtitle text now (a key of the usm subtitle table) on the movie's first subtitle channel, "" between cues and for a movie
@@ -75,32 +88,66 @@ public partial class VideoPlayerNode : Node2D
     /// <summary>Reads and demuxes a movie by file name (e.g. "jobPreview_80.usm") from the movie archives; null if absent.</summary>
     public static UsmVideo Load(PackSet packs, string movie)
     {
-        if (packs == null || string.IsNullOrEmpty(movie)) return null;
+        var (archive, entry) = Find(packs, movie);
+        return entry == null ? null : UsmVideo.Open(packs.Read(archive, entry));
+    }
+
+    /// <summary>The movie's archive and entry (an index lookup, no read), or nulls if absent.</summary>
+    static (string Archive, string Entry) Find(PackSet packs, string movie)
+    {
+        if (packs == null || string.IsNullOrEmpty(movie)) return (null, null);
         foreach (var archive in Archives)
         {
             string entry;
             try { entry = packs.FindByFileName(archive, movie); }
             catch (FileNotFoundException) { continue; }
-            if (entry != null) return UsmVideo.Open(packs.Read(archive, entry));
+            if (entry != null) return (archive, entry);
         }
-        return null;
+        return (null, null);
     }
 
-    /// <summary>VideoPlayer.play(url): loads the movie and starts it from the beginning. False if it cannot be read.</summary>
+    /// <summary>VideoPlayer.play(url): starts the movie from the beginning once its file is read on a worker. False if the
+    /// movie archives have no such file; a file that then cannot be read or played stops the player with a warning.</summary>
     public bool Play(PackSet packs, string movie, bool loop)
     {
-        if (playback != null && MovieName == movie && Playing) return true;
-        UsmVideo v;
-        try { v = Load(packs, movie); }
+        if (MovieName == movie && Playing) return true;
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), a0 = GC.GetAllocatedBytesForCurrentThread();
+        Stop();
+        MovieName = movie;
+        string archive, entry;
+        try { (archive, entry) = Find(packs, movie); }
         catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException)
         {
             GD.PushWarning($"movie {movie}: {e.Message}");
-            v = null;
+            (archive, entry) = (null, null);
         }
-        MovieName = movie;
-        if (v == null) { Stop(); GD.PushWarning($"movie {movie}: not found or not playable"); return false; }
-        Play(v, loop);
+        if (entry == null) { GD.PushWarning($"movie {movie}: not found or not playable"); return false; }
+        loadingLoop = loop;
+        loading = Task.Run(() => UsmVideo.Open(packs.Read(archive, entry)));
+        LastStartMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        LastStartBytes = GC.GetAllocatedBytesForCurrentThread() - a0;
         return true;
+    }
+
+    /// <summary>The read is done: its movie starts (from the beginning), or the player stops when it failed.</summary>
+    void StartLoaded()
+    {
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), a0 = GC.GetAllocatedBytesForCurrentThread();
+        var task = loading;
+        loading = null;
+        UsmVideo v = null;
+        if (task.IsCompletedSuccessfully) v = task.Result;
+        else if (task.Exception?.GetBaseException() is { } e) GD.PushWarning($"movie {MovieName}: {e.GetType().Name}: {e.Message}");
+        if (v == null)
+        {
+            // as a movie that ended: its owner stops (a cut scene's pane ends, as when Play found no file)
+            Stop(); GD.PushWarning($"movie {MovieName}: not found or not playable");
+            finishedRaised = true; Finished?.Invoke();
+            return;
+        }
+        Play(v, loadingLoop);
+        LastStartMs += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        LastStartBytes += GC.GetAllocatedBytesForCurrentThread() - a0;
     }
 
     /// <summary>Starts an opened movie.</summary>
@@ -192,6 +239,7 @@ public partial class VideoPlayerNode : Node2D
     /// <summary>VideoPlayer.stop: ends playback and clears the picture.</summary>
     public void Stop()
     {
+        loading = null;     // a read still running is let go: its movie is not started
         StopSound();
         playback?.Dispose();
         playback = null;
@@ -202,6 +250,12 @@ public partial class VideoPlayerNode : Node2D
     /// <summary>Scripted runs: wait for the first frame and show it now.</summary>
     public bool ShowFirstFrame(int timeoutMs = 2000)
     {
+        if (loading != null)
+        {
+            try { if (!loading.Wait(timeoutMs)) return false; }
+            catch (AggregateException) { }      // the read failed: StartLoaded stops the player
+            StartLoaded();
+        }
         if (playback == null || !playback.WaitFirstFrame(timeoutMs)) return false;
         if (playback.Update(clock) is { } f) Upload(f);
         return picW > 0;
@@ -209,6 +263,11 @@ public partial class VideoPlayerNode : Node2D
 
     public override void _Process(double delta)
     {
+        if (loading != null)
+        {
+            if (!loading.IsCompleted) return;
+            StartLoaded();      // and its first frame now, as for a movie started by this frame's Play
+        }
         if (playback == null) return;
         clock += delta;
         FeedSound();

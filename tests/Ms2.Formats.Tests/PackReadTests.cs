@@ -32,6 +32,43 @@ public class PackReadTests
         Assert.That(checkedEntries, Is.GreaterThan(0));
     }
 
+    /// <summary>The in-place XOR of the movie archive's entries gives the package's own routine's bytes (CryptoManager.EncryptXor,
+    /// private), for every pack version with an XOR key, at lengths around the 2048-byte key and with 0-3 tail bytes.</summary>
+    [Test]
+    public void TheInPlaceXorMatchesThePackagesRoutine()
+    {
+        var encryptXor = typeof(M2dReader).Assembly.GetType("Maple2.File.IO.Crypto.CryptoManager")!
+            .GetMethod("EncryptXor", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var rnd = new Random(11);
+        int versions = 0;
+        foreach (var version in Enum.GetValues<Maple2.File.IO.Crypto.Common.PackVersion>())
+        {
+            try { Maple2.File.IO.Crypto.Keys.CipherKeys.GetXorKey(version, out var key); if (key == null) continue; }
+            catch (Exception) { continue; }
+            versions++;
+            foreach (int length in new[] { 0, 1, 3, 4, 5, 2047, 2048, 2049, 2051, 4096, 10_003 })
+            {
+                var data = new byte[length];
+                rnd.NextBytes(data);
+                var expected = (byte[])encryptXor.Invoke(null, new object[] { version, data.Clone(), (uint)length, (uint)length })!;
+                PackSet.Xor(version, data);
+                Assert.That(data, Is.EqualTo(expected), $"{version}, {length} bytes");
+            }
+        }
+        Assert.That(versions, Is.GreaterThan(0));
+    }
+
+    /// <summary>A movie archive entry (XOR) reads to a whole .usm: its first chunk is the CRID directory.</summary>
+    [Test]
+    [GameData]
+    public void AMovieEntryReadsToAUsmFile()
+    {
+        var packs = new PackSet(DataSets.Dir());
+        string entry = packs.List("Resource/Movie/Common").First(n => n.EndsWith(".usm", StringComparison.OrdinalIgnoreCase));
+        var usm = packs.Read("Resource/Movie/Common", entry);
+        Assert.That(System.Text.Encoding.ASCII.GetString(usm, 0, 4), Is.EqualTo("CRID"), entry);
+    }
+
     /// <summary>OpenRead's inflate is held to the entry's size, as Read's exact-size buffer and its one-byte overrun read are.</summary>
     [Test]
     public void TheStreamedInflateChecksTheEntrySize()
