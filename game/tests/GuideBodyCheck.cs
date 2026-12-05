@@ -12,7 +12,7 @@ namespace Ms2Godot.Tests;
 /// PCBase::vfunc_10, pcbase.cpp:905-925) under StateSkillMagicControl::vfunc_3's steps (stateskillmagiccontrol.cpp:83-100):
 /// a wall stops it (the capsule's side at the wall), a 20 high step that the controller climbs leaves the create height
 /// and the step goes back, flat ground keeps it steering at its speed, a pc's and an npc's body do not stop it (groups 2
-/// and 4 are not in its 0x389), and its maxDistance holds. No game data. 0 B per step. Quits with 0 when all hold, else 1.
+/// and 4 are not in its 0x389), and its maxDistance holds; a freed body keeps its last feet. No game data. 0 B per step. Quits with 0 when all hold, else 1.
 /// Run from game/: godot-mono --headless --path . res://tests/guide_body.tscn
 /// </summary>
 public partial class GuideBodyCheck : Node3D
@@ -25,6 +25,8 @@ public partial class GuideBodyCheck : Node3D
     readonly SkillMagicGuides guides = new();
     readonly List<string> fails = new();
     int frame, guideId;
+    GuideBody stale;   // a body freed under a guide still steering (the field gone first)
+    static readonly System.Numerics.Vector3 StaleAt = new(300, -800, 0);
     void Check(bool ok, string what) { if (!ok) fails.Add(what); }
 
     public override void _Ready()
@@ -67,6 +69,9 @@ public partial class GuideBodyCheck : Node3D
             int left = 0;
             foreach (var n in GetChildren()) if (n.Name.ToString().StartsWith("MagicGuideBody")) left++;
             Check(left == 0, $"the field's end frees every guide body ({left} left)");
+            var moved = stale.Move(new System.Numerics.Vector3(10, 0, 0));
+            Check(!stale.Alive && moved == StaleAt && stale.Feet == StaleAt,
+                $"a freed body stays at its last feet {StaleAt}: alive {stale.Alive}, move {moved}, feet {stale.Feet}");
             GD.Print($"guide body check: {(fails.Count == 0 ? "OK" : "FAIL\n  " + string.Join("\n  ", fails))}");
             GetTree().Quit(fails.Count == 0 ? 0 : 1);
         }
@@ -117,6 +122,9 @@ public partial class GuideBodyCheck : Node3D
         }
         Check(least == 0, $"steps allocate nothing: least of 5 windows of 30 steps {least} B");
 
+        stale = GuideBody.Create(this, null, BoundsMin, BoundsMax, System.Numerics.Vector3.Zero);
+        stale.Place(StaleAt);
+        stale.Dispose();
         guides.Clear();
     }
 }
