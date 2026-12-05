@@ -4,7 +4,8 @@
 # release build against the first template, then runs it headless with each template binary in turn (the export's
 # data folder holds the assemblies and the .NET runtime, so only the executable is swapped). Prints each template's
 # CALLS line: wrong answers (must be 0) and the mean ns per notification sent to a C# node without _Notification and
-# per Object.call of a native method on it. Exits non-zero when any template fails.
+# per Object.call of a native method on it, and per notification sent to a plain Node (bare_ns, the floor). Exits
+# non-zero when any template fails.
 set -u
 [ $# -ge 3 ] || { echo "usage: run.sh <editor> <out dir> <template> [template ...]" >&2; exit 2; }
 editor=$1 out=$2; shift 2

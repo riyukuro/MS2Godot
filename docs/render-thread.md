@@ -195,37 +195,32 @@ errors. In the game, `res://tests/bone_unbind.tscn` (run in an export with `MS2_
 
 ### 6. Engine calls into C# scripts ask the managed side for methods the class does not have (fixed upstream in 4.8)
 
-This one is a cost, not a crash, and on 4.7.2 only: 4.8 answers these calls in the engine, so patch 0007 is gone. The
-engine sends every notification to every C# instance and calls virtuals such as `_process` by name.
-`CSharpInstance::callp` and `_call_notification` always cross into managed code (`CSharpInstanceBridge.Call`), where the
-generated `InvokeGodotClassMethod` of the class and of each of its bases compare the name with every method they have
-before answering "no such method". A class without `_Notification` pays that walk for every notification it gets. The
-patch makes each `CSharpScript` remember the (name, argument count) calls its class answered with "no such method", and
-whether it has no `_notification`, and answers those calls without a managed call. The set is dropped when the script's
-class info is updated (a reload) and when the script is cleared. Calls the class does answer, and calls that throw,
-still go to the managed side every time.
+This one is a cost, not a crash. The engine sends every notification to every C# instance and calls virtuals such as
+`_process` by name. In 4.7, `CSharpInstance::callp` and `_call_notification` always crossed into managed code
+(`CSharpInstanceBridge.Call`), where the generated `InvokeGodotClassMethod` of the class and of each of its bases
+compared the name with every method they had before answering "no such method". A class without `_Notification` paid
+that walk for every notification it got. On 4.7.2 a patch made each `CSharpScript` remember the (name, argument count)
+calls its class answered with "no such method" and answer them without a managed call.
+
+4.8 does this itself: the source generators register a method trampoline per (name, argument count) for each script
+class, and `CSharpInstance::_callp` looks the call up in the script's trampoline table and answers a miss with
+"invalid method" in the engine; only scripts built by older generators fall back to the managed walk. The patch is gone.
 
 Repro: `engine/repro/calls/run.sh <editor> <out dir> <release template>...` exports the project once and runs it on
 each template. 2000 C# nodes without `_Notification` get a notification each frame and an `Object.call` of a native
 method; other classes check that a class with `_Notification`, a class that inherits it, a method with the same name on
-another class and a method called with another argument count still get their calls. Over 240 frames:
+another class and a method called with another argument count still get their calls. Three runs each, alternating the
+templates, over 240 frames (2000 plain `Node`s get the same notification, the floor of a notification that never
+reaches a script):
 
-| Release template | Wrong answers | Notification to a node without `_Notification` | `Object.call` of a native method |
-|---|---|---|---|
-| 0001-0006 | 0 | 175 ns | 1765 ns |
-| 0001-0007 | 0 | 68 ns | 1571 ns |
+| Release template | Wrong answers | Notification to a node without `_Notification` | Same to a plain `Node` | `Object.call` of a native method |
+|---|---|---|---|---|
+| 4.7.2, no patch | 0 | 167-170 ns | 20-22 ns | 1665-1861 ns |
+| 4.8-rc2 | 0 | 82-94 ns | 17-18 ns | 1560-1674 ns |
 
-These are single runs on a quiet machine. On a loaded machine the mean of one run moves by several times these
-numbers, so compare the best of several runs that alternate the templates: in three runs each, the best notification
-time was 71 ns with 0007 and 153 ns without, while `Object.call` of a native method stayed within the run spread
-(about 1400 to 1600 ns on both). The patch adds a read lock and a set lookup to calls the class does answer. A variant of the repro that also
-calls a method the class has on 2000 more nodes timed that path the same with and without the patch (best of three: 153
-and 150 ns).
-
-In the game (release export, sampled), the time the main thread spends in the engine-to-C# dispatch went from about
-7% to 6.5% on a dungeon boss with 10 copies, and stayed about 2.5% on Tria with 20 other players; the patch removes the
-managed miss calls (about 200 a frame on Tria, from nodes without `_Notification`). What is left are calls the classes
-answer, which walk the generated chain up to the method.
+On 4.7.2 the patch measured 68-71 ns for the same notification on a quieter machine, against 153-175 ns without it.
+What is left on 4.8 is the trampoline lookup and the script instance's own bookkeeping; calls the class does answer go
+through the generated trampoline instead of the name walk.
 
 ### 7. Physics queries return a new Dictionary or Array per call (new queries in 4.8)
 
