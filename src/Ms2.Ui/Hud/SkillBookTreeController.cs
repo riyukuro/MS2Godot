@@ -11,10 +11,12 @@ namespace Ms2.Ui.Hud;
 /// draws the window, the tab bar, the tree (setSkill places a skillbooktree_dialog_skill per skill) and the buttons; this
 /// gives it the saved tabs, each skill's state and level text, the slot bindings ("skillTreeSlot.N"), the remaining points
 /// and the tooltips, through the client's own skill point preview (<see cref="SkillPointSimulator"/>).
-/// <para>The +/- buttons change only the preview, as in the client (SkillPointUp / SkillPointDown, :1355). Everything that
-/// sends a request (apply and reset are sent; auto distribute, a tab add / rename / switch to the used tab, the sub job switch, the
-/// lapenshard button) is raised as <see cref="Button"/> and left unsent; the shortcut key registration goes to <see cref="RegisterShortcut"/>. The close-time
-/// JobSystemCli::RequestReset (vfunc_67 :505) is not sent either.</para>
+/// <para>The +/- buttons change only the preview, as in the client (SkillPointUp / SkillPointDown, :1355). Apply, reset, the
+/// auto distribute (its preset window, then <see cref="ApplyDistribute"/>), a tab add (SkillBookTreeAddPaid), rename (SkillBookTreeRename) and switch to the used tab (SkillBookTreeSave,
+/// then Job mode 0xb) send the client's requests; the sub job switch is local, as in the client (onChangeSubJob :2272); the
+/// close sends JobSystemCli::RequestReset (Job mode 8, vfunc_67 :505) once per open. The shortcut key registration goes to
+/// <see cref="RegisterShortcut"/>. STILL-OPEN: the lapenshard button (ToggleDialog(0x4f6d), UILapenshardSystemDialog) is raised as
+/// <see cref="Button"/> only.</para>
 /// </summary>
 public sealed class SkillBookTreeController : UiController, IDragSlotOwner
 {
