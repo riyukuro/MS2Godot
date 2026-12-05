@@ -1650,10 +1650,7 @@ public partial class HudScene
     /// <see cref="SkillCast.Aim"/>, with the position now) and turns the owner to the record's rotation (SetTargetYaw /
     /// vfunc_21, :893-894).
     /// The record's loop effect (m_n88) was stopped at the key (<see cref="OwnKeys"/>).
-    /// STILL-OPEN: the camera mode 10 yaw (FUN_1417f4ea0, :885-889) and the effect object seek (:940): PC::FUN_141663be0
-    /// (pc.cpp:2373) seeks each of the PC's effect objects (m_set1210, CEffectObject: an effect part with effectObjectKfmName,
-    /// nifeffectparam.cpp:685-693) to its kfm's sequence of that name at the key (CEffectObject::FUN_140a539d0,
-    /// effectobject.cpp:140); the effect objects are not ported, so nothing is seeked.
+    /// STILL-OPEN: the camera mode 10 yaw (FUN_1417f4ea0, :885-889).
     /// </summary>
     void OwnLoopEnd(Player me, uint now)
     {
@@ -1696,21 +1693,22 @@ public partial class HudScene
 
     /// <summary>
     /// The next round's start (loopend :930-942, FUN_1417f11d0 :1596-1607): the loop sequence again at loopstart plus the charge
-    /// tick. The forced restart reactivates the sequence, so the next frame reads the keys from 0 up to the new time
+    /// tick, and the PC's effect objects at their loopstart (PC::FUN_141663be0, :940, :1605). The forced restart reactivates
+    /// the sequence, so the next frame reads the keys from 0 up to the new time
     /// (<see cref="Ms2.Net.Replay.SkillMotion.Restarted"/>): the loopstart key comes again then (its m_fChargeTime = 0 lets the
     /// hold check run for the next round), with the earlier combo keys and the current attack's point if it lies there.
     /// FUN_1417f1a90 (move0 / move2) runs in the body's seek (Player.SeekSkillSequence).
     /// The combo ticks: the restart's Update activates the sequence again, and AnimActivated (:767-769) counts them from the
     /// m_nStartTick of the round before (the state's enter for the second round) at the loopend's speed (m_fSpeed, :907); only
     /// then does m_nStartTick take the restart's tick (:941, :1607) for the next round's.
-    /// STILL-OPEN: both restarts end with PC::FUN_141663be0 at loopstart (:940, :1605), the effect object seek of
-    /// <see cref="OwnLoopEnd"/>; the effect objects are not ported, so nothing is seeked.
     /// </summary>
     void SeekOwnLoop(Player me)
     {
         ActivateOwnComboTicks(me, ownLoop.Speed, true);
         double t = ownLoop.LoopStart + ownLoop.ChargeTick * 0.001;
         me.SeekSkillSequence(t, true);
+        // the PC's effect objects play the sequence again from its loopstart (PC::FUN_141663be0, :938-939, :1606)
+        me.SeekEffectObjects(ownLoop.Speed);
         ownKeyPos = Ms2.Net.Replay.SkillMotion.KeysFromStart;
         ownPointTime = OwnPointTime(me);
     }

@@ -326,6 +326,22 @@ public sealed class RemotePcStates
     public Action SkillEntered;
     /// <summary>StateSkill::vfunc_5 (stateskill.cpp:512-535): called as the skill state is left, before its exit runs.</summary>
     public Action SkillExited;
+    /// <summary>PC::FUN_141663d00(m_ptRot) (pc.cpp:2389-2403) from StateSkill::vfunc_4 (stateskill.cpp:449-450): the PC's
+    /// effect objects take the record's rotation z (degrees).</summary>
+    public Action<float> EffectObjectTurn;
+    /// <summary>PC::FUN_141663be0(sequence name, m_fSpeed, "loopstart") (pc.cpp:2373-2387): the PC's effect objects play
+    /// the cast's sequence at the speed from its loop start, after the loop seeks of the "loopend" key
+    /// (stateskill.cpp:937-939) and of the charge sync (:1452-1453).</summary>
+    public Action<float> EffectObjectSeek;
+    /// <summary>Whether the PC is in StateSkill (0x10), with StateSkill::GetSpeed (the record's m_fSpeed) and the skill's
+    /// stateAttr moveType, which the PC's effect objects read (CEffectObject::vfunc_53, vfunc_21).</summary>
+    public bool InSkillState(out float speed, out int moveType)
+    {
+        bool on = Cur == StateSkill;
+        speed = on ? castSpeed : 1f;
+        moveType = on ? skillMotion.Move.SkillMoveType : 0;
+        return on;
+    }
     /// <summary>AdditionalCliList::IsStunned (@0x1409709d0) of the PC's buffs: the stun its list keeps (the layer's
     /// AdditionalBuffList.UpdateStun each frame); false by default.</summary>
     public Func<bool> Stunned = static () => false;
@@ -788,10 +804,7 @@ public sealed class RemotePcStates
     /// targets and hits are MyPC's: vfunc_108 is 0 for another PC), SetTargetStartTicks and StopCastingBar, which
     /// <see cref="AttackFired"/> carries; its FUN_1417f2cb0 (:2523-2557) draws the attack's range only with the debug
     /// flags DAT_143ae95e0 / e1 on, so it is left out.
-    /// STILL-OPEN: the effect object seek at a next round (:940): PC::FUN_141663be0 (pc.cpp:2373) seeks each of the PC's effect
-    /// objects (m_set1210, CEffectObject: an effect part with effectObjectKfmName, nifeffectparam.cpp:685-693) to its kfm's
-    /// sequence of that name at the key (CEffectObject::FUN_140a539d0, effectobject.cpp:140); the effect objects are not ported,
-    /// so nothing is seeked.
+    /// The loop's seek then takes the PC's effect objects with it (PC::FUN_141663be0, :937-939, <see cref="EffectObjectSeek"/>).
     /// </summary>
     public void CastTextKey(string key, float time)
     {
@@ -827,6 +840,7 @@ public sealed class RemotePcStates
                 if (loopMs - 5u < tick) tick = loopMs - 5u;
                 // m_n9c == 0: SetTargetAnimation(m_nLoopSequenceId, m_fSpeed, true), SetOffset(m_fLoopStart + tick * 0.001f)
                 pc.SeekCast(castLoopStart + tick * 0.001f);
+                EffectObjectSeek?.Invoke(castSpeed);
                 skillMotion.ArmMovePhases(pc);
             }
         }
@@ -876,11 +890,8 @@ public sealed class RemotePcStates
     /// (@0x1417ec630, stateskill.cpp:1419-1488) with the packet's two flags: <paramref name="charge"/> is m_bCharging;
     /// charging after a "loopend" (m_fChargeTime != 0) turns the PC to the rotation and plays the sequence again from the
     /// loop start; not charging, <paramref name="start"/> outside the loop plays it from its "charging_attack" key and
-    /// ends the loop (m_bLoop, m_nRepeat = 0, m_fLoopStart at that key).
-    /// STILL-OPEN: the effect object seek of a charge after "loopend" (:1455): PC::FUN_141663be0 (pc.cpp:2373) seeks each of the
-    /// PC's effect objects (m_set1210, CEffectObject: an effect part with effectObjectKfmName, nifeffectparam.cpp:685-693) to its
-    /// kfm's sequence of that name at the key (CEffectObject::FUN_140a539d0, effectobject.cpp:140); the effect objects are not
-    /// ported, so nothing is seeked.
+    /// ends the loop (m_bLoop, m_nRepeat = 0, m_fLoopStart at that key). The charge's seek takes the PC's effect objects
+    /// with it (PC::FUN_141663be0, :1452-1453, <see cref="EffectObjectSeek"/>).
     /// </summary>
     public void SkillSync(float rotZ, Vector2 move, bool charge, bool start)
     {
@@ -898,6 +909,7 @@ public sealed class RemotePcStates
             castCharging = false;
             castInLoop = true;   // :1445
             pc.SeekCast(castLoopStart);
+            EffectObjectSeek?.Invoke(castSpeed);
             skillMotion.ArmMovePhases(pc);
         }
         else if (!castLoop && start)
@@ -1430,6 +1442,7 @@ public sealed class RemotePcStates
                 pc.Position = castPos;
                 TargetYaw = castRotZ;
                 pc.RotationZ = castRotZ;
+                EffectObjectTurn?.Invoke(castRotZ);   // FUN_141663d00(m_ptRot) (:449-450)
                 // vfunc_4 (stateskill.cpp:457-480): the move phases armed, the controller by the motion's movetype
                 skillMotion.Enter(pc, castHoldId != 0);
                 break;

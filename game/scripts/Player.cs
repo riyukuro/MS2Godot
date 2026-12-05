@@ -1501,7 +1501,9 @@ public partial class Player : CharacterBody3D
         string played = Anims.Kf.TryGetValue(key, out var kf) && !string.IsNullOrEmpty(kf.Name) ? kf.Name : key;
         bodyHas ??= n => Anims.Sequence(n, false) != null;
         string prefix = WeaponPrefix;
-        Net.EquipApplier.FollowKfms(Anim.GetParent(), followWeaponSequence, prefix, Ms2.Ui.SequenceResolve.Request(played, prefix, bodyHas), speed);
+        // the animation manager's m_78, which the PC's effect objects play (CEffectObject::vfunc_53)
+        AskedSequence = Ms2.Ui.SequenceResolve.Request(played, prefix, bodyHas);
+        Net.EquipApplier.FollowKfms(Anim.GetParent(), followWeaponSequence, prefix, AskedSequence, speed);
     }
 
     /// <summary>The end of a BLEND: the held destination starts from its first frame at its rate.</summary>

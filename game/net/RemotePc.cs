@@ -75,10 +75,12 @@ public sealed partial class RemotePc : IRemotePc
     {
         Body = body; Visual = visual; Anim = anim; Anims = anims; Mount = mount; this.gravity = gravity;
         if (mount == null) body.SetMeta(EffectAttach.PcMeta, true);    // a PC owner for the effects on it (a mount is a Ridee)
+        if (mount == null) EffectObjectOwners.Register(body, this);     // and of the effect objects its effects make
         var collision = body.GetNode<CollisionShape3D>("Collision");
         nx = new NxController(body, collision, faces) { ShapeHit = NoteHit };
         States = new RemotePcStates(this, (int)body.GetInstanceId(), mount != null);
         States.ShadowVisible = shown => FieldShadows.SetShadowVisible(body, shown);
+        WireEffectObjects();
         anim.AnimationFinished += OnAnimationFinished;
         WireHit();
     }
@@ -593,10 +595,13 @@ public sealed partial class RemotePc : IRemotePc
     /// </summary>
     void FollowEquipment(string key, float speed, string weaponSequence)
     {
-        if (Anims == null || Mount != null) return;      // a mount body wears no equipment
+        if (Anims == null) return;
         string played = Anims.Kf.TryGetValue(key, out var kf) && !string.IsNullOrEmpty(kf.Name) ? kf.Name : key;
         bodyHas ??= n => Anims.Sequence(n, false) != null;
-        EquipApplier.FollowKfms(Anim.GetParent(), weaponSequence, WeaponPrefix, Ms2.Ui.SequenceResolve.Request(played, WeaponPrefix, bodyHas), speed);
+        // the animation manager's m_78, which the PC's effect objects play (CEffectObject::vfunc_53)
+        AskedSequence = Ms2.Ui.SequenceResolve.Request(played, WeaponPrefix, bodyHas);
+        if (Mount != null) return;      // a mount body wears no equipment
+        EquipApplier.FollowKfms(Anim.GetParent(), weaponSequence, WeaponPrefix, AskedSequence, speed);
     }
 
     /// <summary>

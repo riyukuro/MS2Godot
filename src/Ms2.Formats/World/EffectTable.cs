@@ -42,9 +42,14 @@ public sealed class EffectPart
     /// <summary>ignoreOptimize (CEffectParam::m_bIgnoreOptimize): the part is made for an owner the optimizer hides too.</summary>
     public bool IgnoreOptimize;
     /// <summary>effectObjectKfmName (CNifEffectParam::m_strEffectObjectKfm, nifeffectparam.cpp:373): the kfm actor a nif part makes as an
-    /// effect object on the target's actor beside its nif (CNifEffect::vfunc_4, nifeffectparam.cpp:685-691); empty for no object.
-    /// STILL-OPEN: read only; no effect object is made from it yet (one part in both data sets, Vision Torrent's keep).</summary>
+    /// effect object on the target's actor beside its nif (CNifEffect::vfunc_3, nifeffectparam.cpp:685-691); empty for no object.
+    /// <see cref="EffectObject"/> is that object (one part in both data sets, Vision Torrent's keep).</summary>
     public string EffectObjectKfm = "";
+    /// <summary>A nif part's &lt;lerp&gt; (CNifEffectParam::vfunc_1, nifeffectparam.cpp:415-422): type ("bird" makes a
+    /// <see cref="BirdMovement"/> for the root, :693-701, else none), MaxLength, MinLength, Step and Velocity, with the
+    /// param's defaults (nifeffectparam.h:88-92) when absent.</summary>
+    public string LerpType = "";
+    public float LerpMaxLength = 500f, LerpMinLength = 1f, LerpStep = 0.01f, LerpVelocity = 300f;
     /// <summary>offSkip (CEffectParam::vfunc_1, effectservice.cpp:649-662, m_bOffSkip +0x31): CreateEffect @0x14119eae0
     /// (effectservice.cpp:318-345), CNifEffect::vfunc_3 (nifeffectparam.cpp:763) and EffectSkipMgr::ShouldSkipByView make no
     /// view test for the part.</summary>
@@ -265,7 +270,18 @@ public sealed class EffectTable
             p.OnlyCasterMyPC = B((string)e.Attribute("onlyCasterMyPC"), false);
             p.OnlyTargetMyPC = B((string)e.Attribute("onlyTargetMyPC"), false);
             p.IgnoreOptimize = B((string)e.Attribute("ignoreOptimize"), false);
-            if (string.Equals(p.Type, "nif", StringComparison.OrdinalIgnoreCase)) p.EffectObjectKfm = ((string)e.Attribute("effectObjectKfmName") ?? "").Trim();
+            if (string.Equals(p.Type, "nif", StringComparison.OrdinalIgnoreCase))
+            {
+                p.EffectObjectKfm = ((string)e.Attribute("effectObjectKfmName") ?? "").Trim();
+                if (e.Element("lerp") is { } le)
+                {
+                    p.LerpType = ((string)le.Attribute("type") ?? "").Trim();
+                    p.LerpMaxLength = F((string)le.Attribute("MaxLength"), 500f);
+                    p.LerpMinLength = F((string)le.Attribute("MinLength"), 1f);
+                    p.LerpStep = F((string)le.Attribute("Step"), 0.01f);
+                    p.LerpVelocity = F((string)le.Attribute("Velocity"), 300f);
+                }
+            }
             p.OffSkip = B((string)e.Attribute("offSkip"), false);
             p.LodSkipLevel = I((string)e.Attribute("lodSkipLevel"), 0);
             if (string.Equals(p.Type, "soundEvent", StringComparison.Ordinal)) p.ForceHearDistance = F((string)e.Attribute("forceHearDistance"), 0f);

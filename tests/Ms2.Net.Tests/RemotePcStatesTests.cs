@@ -1285,6 +1285,50 @@ public class RemotePcStatesTests {
         Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateIdle));
     }
 
+    [Test] public void TheEffectObjectsTurnWithTheCastAndSeekWithTheLoop() {
+        // StateSkill::vfunc_4 turns the PC's effect objects to the cast's rotation (FUN_141663d00, stateskill.cpp:449-450);
+        // a loop played again from its start seeks them to "loopstart" at the skill's speed (FUN_141663be0, :930-939), and so
+        // does a charge's restart (:1425-1455)
+        var b = new Body();
+        var sm = new RemotePcStates(b);
+        var turns = new List<float>();
+        var seeks = new List<float>();
+        sm.EffectObjectTurn = r => turns.Add(r);
+        sm.EffectObjectSeek = s => seeks.Add(s);
+        sm.Spawn(); Run(sm, 0.5f);
+        Assert.That(sm.InSkillState(out _, out _), Is.False);
+        sm.Cast(10200001, false, Vector3.Zero, 30f, loopCount: 2);
+        Assert.That(turns, Is.EqualTo(new[] { 30f }));
+        Assert.That(sm.InSkillState(out float speed, out _), Is.True);
+        sm.CastTextKey("loopstart", 0.25f);
+        Run(sm, 0.6f);
+        Assert.That(seeks, Is.Empty);
+        sm.CastTextKey("loopend", 0.75f);
+        Assert.That((b.Seeks.Count, seeks.Count), Is.EqualTo((1, 1)));
+        Assert.That(seeks[0], Is.EqualTo(speed));
+        sm.CastTextKey("loopstart", 0.25f);
+        Run(sm, 0.5f);
+        sm.CastTextKey("loopend", 0.75f);
+        sm.CastTextKey("loopend", 0.75f);
+        Assert.That(seeks, Has.Count.EqualTo(b.Seeks.Count), "a seek of the PC's loop is a seek of its effect objects");
+
+        var c = new Body();
+        var sc = new RemotePcStates(c);
+        var cs = new List<float>();
+        sc.EffectObjectSeek = s => cs.Add(s);
+        sc.Spawn(); Run(sc, 0.5f);
+        sc.Cast(10200001, false, Vector3.Zero, 0f);
+        sc.CastTextKey("loopstart", 0.4f);
+        sc.SkillSync(0f, Vector2.Zero, true, false);
+        sc.CastSequenceEnded();
+        sc.CastTextKey("loopend", 0.8f);
+        sc.CastTextKey("loopstart", 0.4f);
+        sc.CastTextKey("loopend", 0.8f);
+        Assert.That(cs, Has.Count.EqualTo(1));
+        sc.SkillSync(60f, Vector2.Zero, true, false);
+        Assert.That((c.Seeks.Count, cs.Count), Is.EqualTo((2, 2)), "the charge's restart seeks them too");
+    }
+
     [Test] public void SyncChargeRestartsTheLoopAfterItsEndAndHoldsTheSequenceEnd() {
         // FUN_1417ec630(true, ..): m_bCharging; after a "loopend" (m_fChargeTime set) the PC turns to the record rotation
         // and the sequence plays again from the loop start; before it, the charge makes "loopend" repeat and EndOfSequence wait

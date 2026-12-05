@@ -139,6 +139,8 @@ public partial class Player : ISkillMotionOwner
         // takes the record's rotation at once, its target yaw and its facing (SetTargetYaw, vfunc_21; camera mode 10's aim
         // is not ported), not at the turn rate
         FaceRotZ(rotZ);
+        // and its effect objects take the rotation with no test (PC::FUN_141663d00, stateskill.cpp:449-450)
+        Ms2.Formats.World.EffectObjectWorld.Shared.Turn(this, Ms2.Formats.World.EffectObjectWorld.Yaw(rotZ));
         skillMotion.Record(move, speed, rotZ);
         skillMotion.Enter(this, false);
         return true;

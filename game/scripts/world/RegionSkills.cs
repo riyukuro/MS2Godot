@@ -62,6 +62,8 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
     public readonly RegionSkillObjects Objects = new();
     int nextHandle = 1, seed;
     public int Spawned;
+    /// <summary>The effect objects made (<see cref="EffectObjectNode"/>), counted in <see cref="Spawned"/> too.</summary>
+    public int ObjectsSpawned;
 
     public RegionSkills(PackSet packs, ModelBuilder builder)
     {
@@ -547,7 +549,11 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
                 Spawned++;
                 continue;
             }
-            if (part.Type != "nif" || string.IsNullOrEmpty(part.FilePath) || Scene(part.FilePath) is not { } sc) continue;
+            // a kfm actor on the part's root (CNifEffect::vfunc_3, nifeffectparam.cpp:685-691); with no nif file of its own
+            // the part loads none (:703)
+            bool effectObject = part.Type == "nif" && string.IsNullOrEmpty(part.FilePath) && !string.IsNullOrEmpty(part.EffectObjectKfm);
+            EffectScene sc = null;
+            if (!effectObject && (part.Type != "nif" || string.IsNullOrEmpty(part.FilePath) || (sc = Scene(part.FilePath)) == null)) continue;
             // lodSkipLevel above the effect step: the part is not made (CNifEffect::vfunc_3, nifeffectparam.cpp:768-771)
             if (Ms2.Formats.World.EffectLod.PartSkipped(part.LodSkipLevel, Ms2.Formats.World.EffectLod.Step)) continue;
             var local = new Xform(new Vec3(part.Translate[0], part.Translate[1], part.Translate[2]),
@@ -557,6 +563,35 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
             // client makes no part
             EffectAttach.Hung hung = default;
             if (actor != null && part.AttachKind != 0 && !EffectAttach.Hang(part, actor, out hung)) continue;
+            if (effectObject)
+            {
+                if (EffectObjectModel.Get(packs, builder, part.EffectObjectKfm) is not { } model) continue;
+                // Init's owner: the target actor's PC (FindPCById), none for an npc or a place
+                var eo = new EffectObjectNode(packs, builder, model, part, actor != null ? EffectObjectOwners.Of(actor) : null, part.Loop ? -1f : part.Duration)
+                    { Name = "RegionSkillObject_" + seed++ };
+                if (actor != null && part.AttachKind == 0)
+                {
+                    eo.FileSpace = ModelBuilder.ToGodot(at.Compose(local));
+                    eo.Transform = GlobalTransform.AffineInverse() * CombatLayer.ActorPlace(part, actor);
+                    AddChild(eo);
+                }
+                else if (actor != null)
+                {
+                    eo.FileSpace = hung.OwnTransform ? ModelBuilder.ToGodot(at.Compose(local)) : Transform3D.Identity;
+                    eo.Transform = hung.Place;
+                    hung.Host.AddChild(eo);
+                }
+                else
+                {
+                    eo.FileSpace = ModelBuilder.ToGodot(at.Compose(local));
+                    AddChild(eo);
+                }
+                if (keep) nodes.Add(eo);
+                if (keep && part.Loop) looping.Add(handle);
+                Spawned++;
+                ObjectsSpawned++;
+                continue;
+            }
             var fx = new EffectInstance(sc, builder, duration, seed++, part.UseLighting, true, part.Duration <= 0) { Name = "RegionSkill_" + seed, Delay = part.StartDelay };
             if (actor != null && part.AttachKind == 0)
             {
