@@ -100,5 +100,15 @@ public class GraphicsCallerTests
         Assert.That(rt.Errors, Is.Empty, string.Join("; ", rt.Errors));
         Assert.That(p.HitTestShapes(p.Stage.stageWidth / 2, p.Stage.stageHeight / 2), Is.True);
         Assert.That(p.HitTestShapes(5, 5), Is.True);
+        // the click itself (the mouse walk, Sprite::PointTestLocal with the shape flag) goes to the blocker, which draws
+        // nothing visible: no stroke (lineStyle alpha 0) and an alpha 0 fill
+        foreach (var (x, y) in new[] { (5.0, 5.0), (p.Stage.stageWidth / 2.0, p.Stage.stageHeight / 2.0), (p.Stage.stageWidth - 5.0, p.Stage.stageHeight - 5.0) })
+        {
+            var hit = p.MouseTarget(x, y);
+            Assert.That(hit, Is.InstanceOf<AsSprite>().And.Not.SameAs(dialog), $"the click at {x},{y}");
+            var g = ((AsSprite)hit).GraphicsOrNull;
+            Assert.That(g, Is.Not.Null, "the blocker's drawing");
+            Assert.That(g.Drawing.Mesh().Parts, Has.All.Matches<Ms2.Avm2.Flash.DrawingMesh.Part>(q => (q.Argb >> 24) == 0), "nothing visible drawn");
+        }
     }
 }
