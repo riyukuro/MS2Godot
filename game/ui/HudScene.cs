@@ -3262,13 +3262,16 @@ public partial class HudScene : Node, IUiStageHost
     }
 
     /// <summary>UILapenshardSystemDialog::vfunc_73 (@0x140c62000): the window opens once the constant's newbie or epic quest is
-    /// rewarded; otherwise the system notice names the quest (<see cref="Ms2.Ui.Hud.LapenshardOpenGate"/>).</summary>
+    /// rewarded (GMS2: its one quest); otherwise the system notice names the quest (<see cref="Ms2.Ui.Hud.LapenshardOpenGate"/>).</summary>
     bool LapenshardRefusesOpen(Ms2Godot.Net.LiveSession live)
     {
+        // STILL-OPEN: the session does not keep the OnGvg content shutdown list (kind 7), so no content reads as shut down here.
         var v = Ms2.Ui.Hud.LapenshardOpenGate.Check(hudModel.Tables.LapenShardOpenQuestID, id => live?.Quests.Get(id)?.State == 2,
             hudModel.Player.JobGroup, Ms2.Ui.InputKeyHandler.DebugMode);
         if (v.Open) return false;
-        if (v.NoticeKey != null)
+        if (v.NoticeId != 0)
+            SystemNoticeText(Ms2.Ui.Hud.MessageBoxData.Common(v.NoticeId));
+        else if (v.NoticeKey != null)
             SystemNoticeText(Ms2.Quest.ClientFormat.Format(hudModel.Tables.Common(v.NoticeKey), SessionQuestTable().QuestName(v.QuestId)));
         return true;
     }

@@ -37,16 +37,36 @@ public class LapenshardOpenGateTests
         }
     }
 
-    /// <summary>The GMS2 shape, one quest: that quest decides for every group.</summary>
+    /// <summary>The GMS2 shape, one quest (GMS2_64 @0x140688ef0): that quest decides for every job group and the refusal is always
+    /// the plain notice (the GMS2 exe has no newbie string); 0 or debug mode opens.</summary>
     [Test]
     public void OneQuestInTheConstantGatesOnThatQuest()
     {
-        var refused = LapenshardOpenGate.Check(new[] { 20002391 }, _ => false, 1, false);
-        Assert.That((refused.Open, refused.NoticeKey, refused.QuestId), Is.EqualTo((false, LapenshardOpenGate.NewbieNoticeKey, 20002391)));
+        foreach (int group in new[] { 1, 10 })
+        {
+            var refused = LapenshardOpenGate.Check(new[] { 20002391 }, _ => false, group, false);
+            Assert.That((refused.Open, refused.NoticeKey, refused.QuestId), Is.EqualTo((false, LapenshardOpenGate.NoticeKey, 20002391)), group.ToString());
+        }
         Assert.That(LapenshardOpenGate.Check(new[] { 20002391 }, id => id == 20002391, 10, false).Open, Is.True);
+        Assert.That(LapenshardOpenGate.Check(new[] { 20002391 }, _ => false, 10, true).Open, Is.True);
+        Assert.That(LapenshardOpenGate.Check(new[] { 0 }, _ => false, 10, false).Open, Is.True);
     }
 
-    /// <summary>The constant names the epic quest 20002391 (KMS: after it the newbie quest too; GMS2: alone), and both notices are strings of the data.</summary>
+    /// <summary>A shut down content refuses with its notice: KMS before the quests (0x5b, 0x2f7), GMS2 only once the quest passes
+    /// (0x5d, 0x30a).</summary>
+    [Test]
+    public void AShutDownContentRefusesWithItsNotice()
+    {
+        var kms = LapenshardOpenGate.Check(Quests, _ => true, 10, true, c => c == LapenshardOpenGate.ShutdownContent);
+        Assert.That((kms.Open, kms.NoticeId, kms.NoticeKey), Is.EqualTo((false, 0x2f7, (string)null)));
+        Assert.That(LapenshardOpenGate.Check(Quests, _ => true, 10, false, c => c == LapenshardOpenGate.Gms2ShutdownContent).Open, Is.True);
+        var gms = LapenshardOpenGate.Check(new[] { 20002391 }, _ => true, 10, false, c => c == LapenshardOpenGate.Gms2ShutdownContent);
+        Assert.That((gms.Open, gms.NoticeId), Is.EqualTo((false, 0x30a)));
+        var gmsQuest = LapenshardOpenGate.Check(new[] { 20002391 }, _ => false, 10, false, _ => true);
+        Assert.That((gmsQuest.NoticeKey, gmsQuest.NoticeId), Is.EqualTo((LapenshardOpenGate.NoticeKey, 0)));
+    }
+
+    /// <summary>The constant names the epic quest 20002391 (KMS: after it the newbie quest too; GMS2: alone), and the notices it can show are strings of the data.</summary>
     [Test, GameData]
     public void TheDataNamesTheEpicQuestAndTheNoticesExist()
     {
@@ -55,6 +75,6 @@ public class LapenshardOpenGateTests
         Assert.That(q, Has.Count.InRange(1, 2), "LAPEN " + string.Join(",", q) + " in " + DataSets.Dir());
         Assert.That(q, Does.Contain(20002391), "LAPEN " + string.Join(",", q) + " in " + DataSets.Dir());
         Assert.That(tables.Common(LapenshardOpenGate.NoticeKey), Is.Not.Empty);
-        Assert.That(tables.Common(LapenshardOpenGate.NewbieNoticeKey), Is.Not.Empty);
+        if (q.Count == 2) Assert.That(tables.Common(LapenshardOpenGate.NewbieNoticeKey), Is.Not.Empty);   // the one-quest rule never shows it
     }
 }
