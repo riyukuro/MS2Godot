@@ -13,11 +13,34 @@ public class AsDisplayObject : AsEventDispatcher
     JsonObject symbol;
     SymbolScope scope;
     int depth = int.MinValue;
-    int? clipDepth;
-    AsDisplayObject maskObject;
-    object scriptFilters;
-    JsonArray placeFilters;
     string blend = "normal";
+
+    /// <summary>
+    /// The state few display objects ever have (a clip depth, a script mask, filters, a scroll rect, a scale-9 grid set by
+    /// script, 3D, topmost, the accessibility and soft keyboard members), kept out of the object until a value other than
+    /// the default is set: most objects a movie builds are timeline shapes, clips and text fields that never use any of it.
+    /// </summary>
+    protected sealed class RareState
+    {
+        public int? ClipDepth;
+        public AsDisplayObject MaskObject, MaskOwner;
+        public object ScriptFilters, OpaqueBackground, FocusRect;
+        public JsonArray PlaceFilters;
+        public RectD? ScrollRect;
+        public int TopmostLevel;
+        public double[,] Held3x3;
+        public bool Is3D, Scale9Set, NeedsSoftKeyboard;
+        public double Z, ScaleZ = 1, RotX, RotY, RotZ;
+        public RectD Scale9Own;
+        public AsObject AccessibilityProperties, AccessibilityImplementation, ContextMenu, SoftKeyboardArea;
+        public bool? TabEnabledSet;
+        public int TabIndex = -1;
+    }
+    RareState rare;
+    /// <summary>The rare state, made on the first set of a non-default value.</summary>
+    protected RareState Rare => rare ??= new RareState();
+    /// <summary>The rare state when any was set, else null (reads take the default then).</summary>
+    protected RareState RareOrNull => rare;
 
     // The state the renderer reads is set through these properties, which mark the object when the value changes
     // (see MarkChanged). A matrix, symbol or blend change also changes what the descendants are drawn through (their
@@ -32,20 +55,20 @@ public class AsDisplayObject : AsEventDispatcher
     public JsonObject Placement;
     /// <summary>The depth; the parent's clip masks reach by depth, so the parent is marked too.</summary>
     public int Depth { get => depth; set { if (depth != value) { depth = value; MarkChanged(); Parent?.MarkChanged(); } } }
-    public int? ClipDepth { get => clipDepth; set { if (clipDepth != value) { clipDepth = value; MarkChanged(); Parent?.MarkChanged(); } } }
+    public int? ClipDepth { get => rare?.ClipDepth; set { if (ClipDepth != value) { Rare.ClipDepth = value; MarkChanged(); Parent?.MarkChanged(); } } }
     public bool MatrixLocked, ColorLocked;
     /// <summary>The script mask; the old and the new mask object are marked as well (a mask object is not drawn).</summary>
     public AsDisplayObject MaskObject
     {
-        get => maskObject;
-        set { if (maskObject == value) return; maskObject?.MarkChanged(); maskObject = value; value?.MarkChanged(); MarkChanged(true); }
+        get => rare?.MaskObject;
+        set { var old = MaskObject; if (old == value) return; old?.MarkChanged(); Rare.MaskObject = value; value?.MarkChanged(); MarkChanged(true); }
     }
     /// <summary>The display object this one is the script mask of (DisplayObject::IsUsedAsMask).</summary>
-    public AsDisplayObject MaskOwner;
-    public RectD? ScrollRect;
-    public object Filters { get => scriptFilters; set { if (scriptFilters != value) { scriptFilters = value; MarkChanged(); } } }
+    public AsDisplayObject MaskOwner { get => rare?.MaskOwner; set { if (value != null || rare != null) Rare.MaskOwner = value; } }
+    public RectD? ScrollRect { get => rare?.ScrollRect; set { if (value != null || rare != null) Rare.ScrollRect = value; } }
+    public object Filters { get => rare?.ScriptFilters; set { if (Filters != value) { Rare.ScriptFilters = value; MarkChanged(); } } }
     /// <summary>The filters of the timeline placement that made the object (PlaceObject3's filter list), for the renderer.</summary>
-    public JsonArray PlaceFilters { get => placeFilters; set { if (placeFilters != value) { placeFilters = value; MarkChanged(); } } }
+    public JsonArray PlaceFilters { get => rare?.PlaceFilters; set { if (PlaceFilters != value) { Rare.PlaceFilters = value; MarkChanged(); } } }
     public string Blend { get => blend; set { if (blend != value) { blend = value; MarkChanged(true); } } }
 
     static bool Same(Mat a, Mat b) => a.A == b.A && a.B == b.B && a.C == b.C && a.D == b.D && a.Tx == b.Tx && a.Ty == b.Ty;
@@ -114,7 +137,7 @@ public class AsDisplayObject : AsEventDispatcher
     public bool ExecutionAborted;
     /// <summary>Free slot for the renderer (its node for this object).</summary>
     public object Tag;
-    public int TopmostLevel;
+    public int TopmostLevel { get => rare?.TopmostLevel ?? 0; set { if (value != 0 || rare != null) Rare.TopmostLevel = value; } }
 
     [AsCtor] void Ctor(object[] a) { }
 
@@ -151,11 +174,10 @@ public class AsDisplayObject : AsEventDispatcher
     // The 3x3 of the last matrix3D set, kept until a rotation, scale or z setter runs: those call UpdateTransform3D
     // (sfr_gfx_06.cpp:1903-1920), which rebuilds M34 from the properties and so replaces it. Is3D is the node flag
     // SetMatrix3D sets and Clear3D clears.
-    internal double[,] Held3x3;
-    internal bool Is3D;
-    double zv, scaleZv = 1, rotXv, rotYv;
+    internal double[,] Held3x3 { get => rare?.Held3x3; set { if (value != null || rare != null) Rare.Held3x3 = value; } }
+    internal bool Is3D { get => rare?.Is3D ?? false; set { if (value || rare != null) Rare.Is3D = value; } }
     // The four setters below make the node 3D even at the default value: UpdateTransform3D runs unconditionally (sfr_gfx_06.cpp:1220-1233).
-    [As] public double z { get => zv; set { zv = value; Held3x3 = null; Is3D = true; } }
+    [As] public double z { get => rare?.Z ?? 0; set { var r = Rare; r.Z = value; r.Held3x3 = null; r.Is3D = true; } }
     [As] public double scaleX
     {
         get { var s = Math.Sqrt(Matrix.A * Matrix.A + Matrix.B * Matrix.B); return Matrix.A * Matrix.D - Matrix.B * Matrix.C < 0 && Matrix.A < 0 ? -s : s; }
@@ -166,7 +188,7 @@ public class AsDisplayObject : AsEventDispatcher
         get => Math.Sqrt(Matrix.C * Matrix.C + Matrix.D * Matrix.D);
         set { if (double.IsNaN(value)) return; double cur = Math.Sqrt(Matrix.C * Matrix.C + Matrix.D * Matrix.D); double rot = cur == 0 ? 0 : Math.Atan2(-Matrix.C, Matrix.D); var m = Matrix; m.C = -value * Math.Sin(rot); m.D = value * Math.Cos(rot); Matrix = m; Held3x3 = null; ScriptMoved(); ScaledOrRotated(); }
     }
-    [As] public double scaleZ { get => scaleZv; set { scaleZv = value; Held3x3 = null; Is3D = true; } }
+    [As] public double scaleZ { get => rare?.ScaleZ ?? 1; set { var r = Rare; r.ScaleZ = value; r.Held3x3 = null; r.Is3D = true; } }
     [As] public double rotation
     {
         get => Math.Atan2(Matrix.B, Matrix.A) * 180 / Math.PI;
@@ -177,9 +199,9 @@ public class AsDisplayObject : AsEventDispatcher
             var m = Matrix; m.A = sx * Math.Cos(r); m.B = sx * Math.Sin(r); m.C = -sy * Math.Sin(r); m.D = sy * Math.Cos(r); Matrix = m; Held3x3 = null; ScriptMoved(); ScaledOrRotated();
         }
     }
-    [As] public double rotationX { get => rotXv; set { rotXv = value; Held3x3 = null; Is3D = true; } }
-    [As] public double rotationY { get => rotYv; set { rotYv = value; Held3x3 = null; Is3D = true; } }
-    [As] public double rotationZ { get; set; }
+    [As] public double rotationX { get => rare?.RotX ?? 0; set { var r = Rare; r.RotX = value; r.Held3x3 = null; r.Is3D = true; } }
+    [As] public double rotationY { get => rare?.RotY ?? 0; set { var r = Rare; r.RotY = value; r.Held3x3 = null; r.Is3D = true; } }
+    [As] public double rotationZ { get => rare?.RotZ ?? 0; set { if (value != 0 || rare != null) Rare.RotZ = value; } }
     [As] public double alpha { get => Color.Am; set { Color = Color with { Am = double.IsNaN(value) ? 0 : value }; ScriptColored(); } }
     /// <summary>
     /// DisplayObject::visibleSet -> Sprite::SetVisible -> SetVisibleFlag (sfr_as3_07.cpp:5333, sfr_gfx_05b.cpp:1065): unlike
@@ -188,7 +210,7 @@ public class AsDisplayObject : AsEventDispatcher
     [As] public bool visible { get => IsVisible; set => IsVisible = value; }
     [As] public string blendMode { get => Blend; set => Blend = value ?? "normal"; }
     [As] public bool cacheAsBitmap { get => CacheAsBitmapFlag; set => CacheAsBitmapFlag = value; }
-    [As] public object opaqueBackground { get; set; }
+    [As] public object opaqueBackground { get => rare?.OpaqueBackground; set { if (value != null || rare != null) Rare.OpaqueBackground = value; } }
     [As] public object filters
     {
         get => Filters as AsArray ?? new AsArray(RT);
@@ -209,7 +231,6 @@ public class AsDisplayObject : AsEventDispatcher
         get => ScrollRect is { } r ? AsRectangle.New(RT, r) : null;
         set => ScrollRect = value == null ? null : value.R;
     }
-    RectD scale9Own; bool scale9Set;
     /// <summary>DisplayObject::scale9GridGet (sfr_as3_07.cpp:1617): a new Rectangle of the node's grid, null without one. A
     /// symbol's DefineScale9Grid is that grid from the start, until a setter replaces it (scale9GridSet, sfr_as3_07.cpp:1833).</summary>
     [As] public AsRectangle scale9Grid
@@ -217,11 +238,11 @@ public class AsDisplayObject : AsEventDispatcher
         get
         {
             // a new Rectangle per get, null for an empty grid (sfr_as3_07.cpp:1617-1630)
-            var g = scale9Set ? scale9Own : Symbol?["scale9"] is JsonObject o ? SymbolScope.Rect(o) : default;
+            var g = rare is { Scale9Set: true } r ? r.Scale9Own : Symbol?["scale9"] is JsonObject o ? SymbolScope.Rect(o) : default;
             return g.W <= 0 || g.H <= 0 ? null : AsRectangle.New(RT, g);
         }
         // scale9GridSet copies the rectangle (sfr_as3_07.cpp:1833-1848); null clears
-        set { scale9Own = value == null ? default : value.R; scale9Set = true; }
+        set { var r = Rare; r.Scale9Own = value == null ? default : value.R; r.Scale9Set = true; }
     }
     [As] public AsTransform transform
     {
@@ -229,7 +250,7 @@ public class AsDisplayObject : AsEventDispatcher
         set { if (value?.Owner != null) { Matrix = value.Owner.Matrix; Color = value.Owner.Color; ScriptMoved(); ScriptColored(); } }
     }
     [As] public AsObject loaderInfo => P?.LoaderInfoFor(this);
-    [As] public AsObject accessibilityProperties { get; set; }
+    [As] public AsObject accessibilityProperties { get => rare?.AccessibilityProperties; set { if (value != null || rare != null) Rare.AccessibilityProperties = value; } }
 
     // ---- geometry -----------------------------------------------------------------------------------------
 
@@ -356,15 +377,15 @@ public class AsInteractiveObject : AsDisplayObject
 {
     [As] public bool mouseEnabled { get; set; } = true;
     [As] public bool doubleClickEnabled { get; set; }
-    public bool? TabEnabledSet;
+    public bool? TabEnabledSet { get => RareOrNull?.TabEnabledSet; set { if (value != null || RareOrNull != null) Rare.TabEnabledSet = value; } }
     [As] public bool tabEnabled { get => TabEnabledSet ?? DefaultTabEnabled; set => TabEnabledSet = value; }
     protected virtual bool DefaultTabEnabled => false;
-    [As] public int tabIndex { get; set; } = -1;
-    [As] public object focusRect { get; set; }
-    [As] public AsObject contextMenu { get; set; }
-    [As] public AsObject accessibilityImplementation { get; set; }
-    [As] public bool needsSoftKeyboard { get; set; }
-    [As] public AsObject softKeyboardInputAreaOfInterest { get; set; }
+    [As] public int tabIndex { get => RareOrNull?.TabIndex ?? -1; set { if (value != -1 || RareOrNull != null) Rare.TabIndex = value; } }
+    [As] public object focusRect { get => RareOrNull?.FocusRect; set { if (value != null || RareOrNull != null) Rare.FocusRect = value; } }
+    [As] public AsObject contextMenu { get => RareOrNull?.ContextMenu; set { if (value != null || RareOrNull != null) Rare.ContextMenu = value; } }
+    [As] public AsObject accessibilityImplementation { get => RareOrNull?.AccessibilityImplementation; set { if (value != null || RareOrNull != null) Rare.AccessibilityImplementation = value; } }
+    [As] public bool needsSoftKeyboard { get => RareOrNull?.NeedsSoftKeyboard ?? false; set { if (value || RareOrNull != null) Rare.NeedsSoftKeyboard = value; } }
+    [As] public AsObject softKeyboardInputAreaOfInterest { get => RareOrNull?.SoftKeyboardArea; set { if (value != null || RareOrNull != null) Rare.SoftKeyboardArea = value; } }
     [As] public bool requestSoftKeyboard() => false;
 }
 

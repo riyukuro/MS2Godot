@@ -1,0 +1,70 @@
+using System.Reflection;
+using System.Text.Json.Nodes;
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using NUnit.Framework;
+
+namespace Ms2.Avm2.Tests;
+
+/// <summary>
+/// The display object state few objects use (clip depth, script mask, filters, scroll rect, 3D, topmost, tab and
+/// accessibility members) reads its Flash default until set, keeps what is set, and is not made for an object that only
+/// ever has the defaults written: a timeline shape, clip or text field stays at its small size.
+/// </summary>
+public class DisplayRareStateTests
+{
+    static Runtime Started()
+    {
+        var rt = new Runtime();
+        var layout = new JsonObject
+        {
+            ["movie"] = "t", ["stage"] = new JsonObject { ["width"] = 800, ["height"] = 600 },
+            ["symbols"] = new JsonObject(), ["root"] = new JsonObject { ["frames"] = 1 },
+        };
+        var p = new Player(rt, layout);
+        Runtime.Current = rt;
+        Assert.That(p.Start(), Is.True);
+        return rt;
+    }
+
+    static readonly FieldInfo RareField = typeof(AsDisplayObject).GetField("rare", BindingFlags.Instance | BindingFlags.NonPublic);
+    static bool HasRare(AsDisplayObject o) => RareField.GetValue(o) != null;
+
+    [Test]
+    public void DefaultsReadAndDefaultWritesMakeNothing()
+    {
+        var rt = Started();
+        var s = (AsSprite)rt.GetClass("flash.display.Sprite").Construct();
+        Assert.That((s.ClipDepth, s.MaskObject, s.MaskOwner, s.ScrollRect, s.Filters, s.PlaceFilters, s.TopmostLevel), Is.EqualTo(((int?)null, (AsDisplayObject)null, (AsDisplayObject)null, (RectD?)null, (object)null, (JsonArray)null, 0)));
+        Assert.That((s.z, s.scaleZ, s.rotationX, s.rotationY, s.rotationZ), Is.EqualTo((0.0, 1.0, 0.0, 0.0, 0.0)));
+        Assert.That((s.tabIndex, s.TabEnabledSet, s.needsSoftKeyboard, s.focusRect, s.contextMenu), Is.EqualTo((-1, (bool?)null, false, (object)null, (AsObject)null)));
+        Assert.That(s.scale9Grid, Is.Null);
+        Assert.That(s.scrollRect, Is.Null);
+        s.ClipDepth = null; s.MaskObject = null; s.MaskOwner = null; s.ScrollRect = null; s.Filters = null; s.PlaceFilters = null;
+        s.TopmostLevel = 0; s.Held3x3 = null; s.Is3D = false; s.rotationZ = 0; s.opaqueBackground = null; s.accessibilityProperties = null;
+        s.tabIndex = -1; s.TabEnabledSet = null; s.needsSoftKeyboard = false; s.focusRect = null; s.contextMenu = null;
+        s.scaleX = 2; s.rotation = 30; s.mask = null; s.scrollRect = null;
+        Assert.That(HasRare(s), Is.False);
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    [Test]
+    public void SetValuesAreKept()
+    {
+        var rt = Started();
+        var s = (AsSprite)rt.GetClass("flash.display.Sprite").Construct();
+        var m = (AsShape)rt.GetClass("flash.display.Shape").Construct();
+        s.mask = m;
+        Assert.That((s.MaskObject, m.MaskOwner, s.mask), Is.EqualTo((m, (AsDisplayObject)s, m)));
+        s.ClipDepth = 4; s.TopmostLevel = 1; s.tabIndex = 3; s.TabEnabledSet = true;
+        s.ScrollRect = new RectD(1, 2, 3, 4);
+        s.scaleZ = 2; s.rotationX = 10;
+        Assert.That((s.ClipDepth, s.TopmostLevel, s.tabIndex, s.tabEnabled, s.ScrollRect), Is.EqualTo(((int?)4, 1, 3, true, (RectD?)new RectD(1, 2, 3, 4))));
+        Assert.That((s.scaleZ, s.rotationX, s.z, s.Is3D), Is.EqualTo((2.0, 10.0, 0.0, true)));
+        s.mask = null;
+        Assert.That((s.MaskObject, m.MaskOwner), Is.EqualTo(((AsDisplayObject)null, (AsDisplayObject)null)));
+        var other = (AsSprite)rt.GetClass("flash.display.Sprite").Construct();
+        Assert.That((other.ClipDepth, other.tabIndex, other.scaleZ, other.Is3D), Is.EqualTo(((int?)null, -1, 1.0, false)), "each object has its own");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+}

@@ -283,7 +283,7 @@ namespace Ms2.Avm2.Flash
             // instance stays where it was placed (the rest of its constructor does not run)
             // a movie a Loader loads gets SetFOV(55) before its constructor runs (sfr_as3_18.cpp:8135, 8494)
             if (setFov) AsTransform.InitFov(o as AsDisplayObject);
-            if (cls.Ctor != null) RT.Guard("construct " + cls.Name, () => cls.Ctor.Invoke(o, Array.Empty<object>()));
+            if (cls.Ctor != null) RT.Guard("construct", cls.Name, (cls.Ctor, o), static s => s.Ctor.Invoke(s.o, Array.Empty<object>()));
             RT.AfterConstruct(o);
             return o;
         }
