@@ -1703,6 +1703,8 @@ public partial class HudScene
     /// The combo ticks: the restart's Update activates the sequence again, and AnimActivated (:767-769) counts them from the
     /// m_nStartTick of the round before (the state's enter for the second round) at the loopend's speed (m_fSpeed, :907); only
     /// then does m_nStartTick take the restart's tick (:941, :1607) for the next round's.
+    /// STILL-OPEN: both restarts end with PC::FUN_141663be0 at loopstart (:940, :1605), the effect object seek of
+    /// <see cref="OwnLoopEnd"/>; the effect objects are not ported, so nothing is seeked.
     /// </summary>
     void SeekOwnLoop(Player me)
     {
