@@ -326,6 +326,39 @@ public class SkillHitTests
     }
 
     [Test]
+    public void ACorpseBoxIsLiftedByThePlayingSequencesHeightAndNotPlacedWithoutARotationList()
+    {
+        // CNpc::vfunc_50 (:2183-2208): vfunc_3(pos + (0, 0, m_unk_108), rot + (0, 0, nRot)); nCount 0 returns first
+        var row = new Ms2.Formats.World.NpcRow { CorpseHitAble = true, CorpseWidth = 500, CorpseDepth = 470, CorpseHeight = 150, CorpseAdded = 115, CorpseRotation = new[] { 345, 10 } };
+        var pos = new Vector3(10, 20, 30);
+        var flat = SkillHit.CorpsePlaced(row, "Dead_A", pos, 0, 0);
+        var lifted = SkillHit.CorpsePlaced(row, "Dead_A", pos, 0, 40);
+        Assert.That(flat.HasValue && lifted.HasValue, "a row with a rotation list places its box");
+        Assert.That(lifted.Value.Center - flat.Value.Center, Is.EqualTo(new Vector3(0, 0, 40)), "lifted by the height on z only");
+        Assert.That((lifted.Value.MinZ, lifted.Value.MaxZ), Is.EqualTo((70f, 220f)));
+        Assert.That(Vector3.Distance(SkillHit.CorpsePlaced(row, "Dead_B", pos, 0, 0)!.Value.Center,
+            SkillHit.CorpseBody(500, 470, 150, 115, pos, 10).Center), Is.LessThan(1e-3f), "Dead_B turns by the second entry");
+        // a synthetic row with <corpse hitAble> and an empty rotation list: no box for any death sequence or lift
+        var bare = new Ms2.Formats.World.NpcRow { CorpseHitAble = true, CorpseWidth = 500, CorpseDepth = 470, CorpseHeight = 150, CorpseAdded = 115 };
+        Assert.That(new[] { "Dead_A", "Dead_B", "Dead_C", null }.Select(a => SkillHit.CorpsePlaced(bare, a, pos, 90, 40).HasValue),
+            Is.All.False, "an empty rotation list places nothing");
+    }
+
+    [Test]
+    public void ASequencesHeightFromGroundIsItsFirstNonZeroHeightKey()
+    {
+        // AddItemText (animationcallbackmanager.cpp:275-309): while the height is 0, a text starting "HeightFromGround_" sets
+        // it to atof of the rest; "start" and "end" are skipped, the keys are walked in key order (not time order)
+        (double, string)[] K(params string[] t) => t.Select((x, n) => (n * 0.1, x)).ToArray();
+        Assert.That(SkillHit.HeightFromGround(K("start", "HeightFromGround_0", "HeightFromGround_35.5", "HeightFromGround_80", "end")), Is.EqualTo(35.5f));
+        Assert.That(SkillHit.HeightFromGround(new[] { (0.9, "HeightFromGround_-12"), (0.1, "HeightFromGround_50") }), Is.EqualTo(-12f), "key order, not time order");
+        Assert.That(SkillHit.HeightFromGround(K("HeightFromGround_ 20cm")), Is.EqualTo(20f), "atof: leading space, the number prefix");
+        Assert.That(SkillHit.HeightFromGround(K("HeightFromGround_1e2")), Is.EqualTo(100f));
+        Assert.That(SkillHit.HeightFromGround(K("heightfromground_30", "xHeightFromGround_30", "HeightFromGround_abc", "Attack")), Is.EqualTo(0f), "case and prefix match, no number: 0");
+        Assert.That(SkillHit.HeightFromGround(null), Is.EqualTo(0f));
+    }
+
+    [Test]
     public void ACorpseHitPlaysTheDamageSequenceOfItsDeathSequence()
     {
         // StateDeadNPC::vfunc_6 (statedead.cpp:273-283)

@@ -39,6 +39,9 @@ public sealed partial class NpcLayer
         public readonly Dictionary<int, List<(double time, string text)>> Keys = new();
         /// <summary>Each loaded sequence's "loopstart" and "loopend" text keys (StateSkill's loop, below 0 none), by sequence id.</summary>
         public readonly Dictionary<int, (float Start, float End)> LoopKeys = new();
+        /// <summary>Each loaded sequence's height off the ground (its "HeightFromGround_" text key, GameObject m_unk_108,
+        /// <see cref="Ms2.Ui.Skills.SkillHit.HeightFromGround"/>), by sequence id; a sequence without one is not kept.</summary>
+        public readonly Dictionary<int, float> Lift = new();
         /// <summary>The kfm's Damg_C sequence id (the hit state's get-up), -1 for none, -2 until looked up.</summary>
         public int GetUpId = -2;
         /// <summary>The clips a worker read for the model (<see cref="ClipData"/>, null for a sequence whose kf is not in the
@@ -376,6 +379,7 @@ public sealed partial class NpcLayer
         public (double EndKey, double Duration, bool Loops) Ends;
         public List<(double time, string text)> Keys;
         public (float Start, float End) LoopKeys;
+        public float Lift;
         public Godot.Animation.LoopModeEnum Loop;
         public bool HoldsLast;
     }
@@ -413,6 +417,8 @@ public sealed partial class NpcLayer
         // StateSkill's loop keys, from the same joined keys: most looping npc cast motions keep theirs in the companion xml
         c.LoopKeys = (Ms2.Ui.Skills.NpcCastLoop.KeyTime(keys, Ms2.Ui.Skills.NpcCastLoop.LoopStartKey),
             Ms2.Ui.Skills.NpcCastLoop.KeyTime(keys, Ms2.Ui.Skills.NpcCastLoop.LoopEndKey));
+        // the sequence's height off the ground (AnimationCallbackManager's item text, in the same key order)
+        c.Lift = Ms2.Ui.Skills.SkillHit.HeightFromGround(keys);
         string n = seq.Name;
         bool loops = n.StartsWith("Idle", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Walk", StringComparison.OrdinalIgnoreCase)
                   || n.StartsWith("Run", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Bore", StringComparison.OrdinalIgnoreCase) == false && n.Contains("Idle", StringComparison.OrdinalIgnoreCase);
@@ -444,6 +450,7 @@ public sealed partial class NpcLayer
         m.Ends[seqId] = c.Ends;
         m.Keys[seqId] = c.Keys;
         m.LoopKeys[seqId] = c.LoopKeys;
+        if (c.Lift != 0) m.Lift[seqId] = c.Lift;
         a.LoopMode = c.Loop;
         if (c.HoldsLast) m.HoldsLast.Add(seqId);
         return a;
@@ -1278,11 +1285,13 @@ public sealed partial class NpcLayer
             var p = new System.Numerics.Vector3(g.X, -g.Z, g.Y);
             int parts = PoseParts(i, row.NodeCollisions);
             bool corpse = i.Dead && row.CorpseHitAble && i.State == 0xc;
+            Ms2.Ui.Skills.HitBox corpseBox = default;
+            if (corpse && !CorpseBox(row, i, p, out corpseBox)) continue;   // vfunc_50 places no corpse box: nothing to hit
             into.Add(new Ms2.Ui.Skills.HitCandidate
             {
                 PartsPosed = parts >= 0, PartBoxes = parts > 0 ? i.PartBoxes.AsMemory(0, parts) : default,
                 Id = id, Position = p,
-                Body = corpse ? CorpseBox(row, i, p) : Ms2.Ui.Skills.SkillHit.NpcBody(row.CollisionWidth, row.CollisionDepth, row.CollisionHeight, p, i.TargetYaw),
+                Body = corpse ? corpseBox : Ms2.Ui.Skills.SkillHit.NpcBody(row.CollisionWidth, row.CollisionDepth, row.CollisionHeight, p, i.TargetYaw),
                 Kind = Ms2.Ui.Skills.HitKind.Npc, Team = row.Friendly, Hp = i.Dead ? 0 : i.HpCur, HpMax = i.HpMax, NpcClass = row.Class,
                 CorpseHit = corpse, Dead = i.Dead, DefenceMaterial = row.DefenceMaterial, Boss = row.IsBoss, FixedBig = row.FixedBigMonster,
                 CollisionOffset = new System.Numerics.Vector3(row.CollisionWidthOffset, row.CollisionDepthOffset, row.CollisionHeightOffset),
@@ -1295,13 +1304,18 @@ public sealed partial class NpcLayer
 
     /// <summary>
     /// The box a hittable corpse is hit by (CNpc::vfunc_125 :2136-2143 puts it in place of the body box; CNpc::vfunc_50
-    /// :2180-2197 poses it at the npc's place, the facing turned by the corpse rotation of the dead state's sequence,
-    /// <see cref="Ms2.Ui.Skills.SkillHit.CorpseRotation"/>). With an empty rotation list the client leaves the new box where
-    /// it was made; here it stands at the npc's own facing.
+    /// :2183-2208 poses it at the npc's place lifted by the playing sequence's height off the ground, pos + (0, 0, m_unk_108),
+    /// the facing turned by the corpse rotation of the dead state's sequence, <see cref="Ms2.Ui.Skills.SkillHit.CorpseRotation"/>).
+    /// False when the rotation list is empty: vfunc_50 returns before placing it, so the new box is not at the npc and
+    /// nothing hits the corpse here (its body box was already replaced by vfunc_125).
     /// </summary>
-    static Ms2.Ui.Skills.HitBox CorpseBox(NpcRow row, Inst i, System.Numerics.Vector3 p) =>
-        Ms2.Ui.Skills.SkillHit.CorpseBody(row.CorpseWidth, row.CorpseDepth, row.CorpseHeight, row.CorpseAdded, p,
-            i.TargetYaw + (Ms2.Ui.Skills.SkillHit.CorpseRotation(row.CorpseRotation, i.DeadAnim) ?? 0));
+    static bool CorpseBox(NpcRow row, Inst i, System.Numerics.Vector3 p, out Ms2.Ui.Skills.HitBox box)
+    {
+        float lift = i.Model != null && i.Model.Lift.TryGetValue(i.Sequence, out var l) ? l : 0;
+        var placed = Ms2.Ui.Skills.SkillHit.CorpsePlaced(row, i.DeadAnim, p, i.TargetYaw, lift);
+        box = placed.GetValueOrDefault();
+        return placed.HasValue;
+    }
 
     /// <summary>The npc's buff list hides it (AdditionalCliList::IsHidden, its motion's hide); the remote layer keeps the npc lists.</summary>
     public Func<int, bool> BuffHidden = _ => false;

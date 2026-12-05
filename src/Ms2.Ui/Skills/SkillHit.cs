@@ -975,10 +975,21 @@ public static class SkillHit
     /// The corpse box of a dead npc whose &lt;corpse hitAble&gt; is set (CNpc::vfunc_125 @0x141091210,
     /// unit_14108e1e0_npcactorandvibrate.cpp:2136-2143, FUN_141670fd0): size (width, depth, height), the depth not halved
     /// as the body box's is, add (0, added, 0); posed at the npc's place, its facing turned by the corpse rotation of the
-    /// death sequence (CNpc::vfunc_50 @0x141095bd0, :2180-2197, <see cref="CorpseRotation"/>).
+    /// death sequence (CNpc::vfunc_50 @0x141095bd0, :2183-2208, <see cref="CorpseRotation"/>), lifted by the playing
+    /// sequence's height off the ground (pos + (0, 0, m_unk_108), <see cref="HeightFromGround"/>).
     /// </summary>
-    public static HitBox CorpseBody(float width, float depth, float height, float added, Vector3 pos, float rotZDegrees) =>
-        HitBox.Pose(new Vector3(width, depth, height), new Vector3(0, added, 0), pos, new Vector3(0, 0, rotZDegrees));
+    public static HitBox CorpseBody(float width, float depth, float height, float added, Vector3 pos, float rotZDegrees, float lift = 0) =>
+        HitBox.Pose(new Vector3(width, depth, height), new Vector3(0, added, 0), pos + new Vector3(0, 0, lift), new Vector3(0, 0, rotZDegrees));
+
+    /// <summary>
+    /// CNpc::vfunc_50's corpse box placement (@0x141095bd0, :2183-2208): the row's corpse box (<see cref="CorpseBody"/>) at
+    /// pos + (0, 0, lift), the facing turned by the death sequence's rotation entry; null when the row's rotation list is
+    /// empty (vfunc_50 returns before placing it, and its body box was already replaced, so nothing hits the corpse).
+    /// </summary>
+    public static HitBox? CorpsePlaced(Ms2.Formats.World.NpcRow row, string deadSequence, Vector3 pos, float yawDegrees, float lift) =>
+        CorpseRotation(row.CorpseRotation, deadSequence) is { } rot
+            ? CorpseBody(row.CorpseWidth, row.CorpseDepth, row.CorpseHeight, row.CorpseAdded, pos, yawDegrees + rot, lift)
+            : null;
 
     /// <summary>
     /// CNpc::vfunc_50's corpse turn (@0x141095bd0, :2180-2197): the entry of &lt;corpse rotation&gt; for the dead state's sequence,
@@ -991,6 +1002,46 @@ public static class SkillHit
         if (n == 0) return null;
         int idx = deadSequence switch { "Dead_B" => 1, "Dead_C" => 2, _ => 0 };
         return rotation[Math.Min(idx, n - 1)];
+    }
+
+    /// <summary>
+    /// A sequence's lift off the ground (GameObject m_unk_108 @+0x108, set by vfunc_43 from AnimationManager's play,
+    /// animationmanager.cpp:267-268, Unk_AnimTable::GetHeightFromGround): its text keys other than "start" and "end" in
+    /// key order (animationcallbackmanager.cpp:155-160), the first "HeightFromGround_&lt;n&gt;" whose atof is not 0 while the
+    /// height is still 0 (AddItemText :275-309); 0 when it has none. CNpc::vfunc_50 lifts the corpse box by it.
+    /// </summary>
+    public static float HeightFromGround(IReadOnlyList<(double time, string text)> keys)
+    {
+        const string Prefix = "HeightFromGround_";
+        if (keys == null) return 0;
+        foreach (var (_, text) in keys)
+        {
+            if (text == null || !text.StartsWith(Prefix, StringComparison.Ordinal)) continue;
+            float h = Atof(text.AsSpan(Prefix.Length));
+            if (Math.Abs(h) > 1e-6f) return h;   // IsNearlyEqual(m_fHeight, 0) holds until one sets it
+        }
+        return 0;
+    }
+
+    /// <summary>C atof: leading white space, then the longest number prefix (sign, digits, point, exponent); 0 for none.</summary>
+    static float Atof(ReadOnlySpan<char> s)
+    {
+        int i = 0, n = s.Length;
+        while (i < n && char.IsWhiteSpace(s[i])) i++;
+        int start = i;
+        if (i < n && (s[i] == '+' || s[i] == '-')) i++;
+        int digits = 0;
+        while (i < n && char.IsAsciiDigit(s[i])) { i++; digits++; }
+        if (i < n && s[i] == '.') { i++; while (i < n && char.IsAsciiDigit(s[i])) { i++; digits++; } }
+        if (digits == 0) return 0;
+        int end = i;
+        if (i < n && (s[i] == 'e' || s[i] == 'E'))
+        {
+            int j = i + 1;
+            if (j < n && (s[j] == '+' || s[j] == '-')) j++;
+            if (j < n && char.IsAsciiDigit(s[j])) { while (j < n && char.IsAsciiDigit(s[j])) j++; end = j; }
+        }
+        return double.TryParse(s[start..end], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? (float)v : 0;
     }
 
     /// <summary>StateDeadNPC::vfunc_6 (@0x1417c2fa0, statedead.cpp:273-283): the corpse's damage sequence for the dead state's
