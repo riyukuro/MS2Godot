@@ -39,8 +39,13 @@ public class AsObject
     public AsObject ProtoParent;
     public bool IsPrototypeObject;           // the class's instance traits, or own traits (class objects, activations, scripts)
     public object[] Slots;
-    Dictionary<string, object> dyn;
-    List<string> dynOrder;
+    // dynamic properties in the order they were added: key and value arrays read in order (most objects have a few, and
+    // a Dictionary plus an order List per object was 5 allocations), with a key index past DynIndexMin keys
+    string[] dynKeys;
+    object[] dynVals;
+    int dynN;
+    Dictionary<string, int> dynIndex;
+    const int DynIndexMin = 8;
     int dynVersion;                          // bumped when a dynamic key is added or deleted (for-in key lists)
     // the method closures made of this object, kept so one method gives the same closure each time: an AsMethodClosure[]
     // read in order (most objects make one to a few, and a Dictionary per object was 3 arrays), a Dictionary past ClosureListMax
@@ -61,21 +66,60 @@ public class AsObject
 
     // ---- dynamic properties ---------------------------------------------------------------------------------
 
-    public bool HasDynamic(string k) => dyn != null && dyn.ContainsKey(k);
-    public IEnumerable<string> DynamicKeys => dynOrder ?? (IEnumerable<string>)Array.Empty<string>();
-    public object GetDynamic(string k) => dyn != null && dyn.TryGetValue(k, out var v) ? v : Rt.Undef;
+    int DynFind(string k)
+    {
+        if (k == null) return -1;
+        if (dynIndex != null) return dynIndex.TryGetValue(k, out var i) ? i : -1;
+        for (int i = 0; i < dynN; i++)
+            if (string.Equals(dynKeys[i], k)) return i;
+        return -1;
+    }
+
+    public bool HasDynamic(string k) => DynFind(k) >= 0;
+    public IEnumerable<string> DynamicKeys => dynN == 0 ? Array.Empty<string>() : new ArraySegment<string>(dynKeys, 0, dynN);
+    public object GetDynamic(string k) { int i = DynFind(k); return i >= 0 ? dynVals[i] : Rt.Undef; }
+
+    /// <summary>Room for <paramref name="n"/> more dynamic properties (an object literal knows its count).</summary>
+    public void ReserveDynamic(int n)
+    {
+        if (n <= 0 || dynN + n <= (dynKeys?.Length ?? 0)) return;
+        Array.Resize(ref dynKeys, dynN + n);
+        Array.Resize(ref dynVals, dynN + n);
+    }
 
     public void SetDynamic(string k, object v)
     {
-        dyn ??= new(); dynOrder ??= new();
-        if (!dyn.ContainsKey(k)) { dynOrder.Add(k); dynVersion++; }
-        dyn[k] = v;
+        ArgumentNullException.ThrowIfNull(k);
+        int i = DynFind(k);
+        if (i >= 0) { dynVals[i] = v; return; }
+        if (dynKeys == null) { dynKeys = new string[4]; dynVals = new object[4]; }
+        else if (dynN == dynKeys.Length) { Array.Resize(ref dynKeys, dynN * 2); Array.Resize(ref dynVals, dynN * 2); }
+        dynKeys[dynN] = k;
+        dynVals[dynN] = v;
+        if (dynIndex != null) dynIndex[k] = dynN;
+        else if (dynN + 1 > DynIndexMin)
+        {
+            dynIndex = new Dictionary<string, int>(dynN * 2);
+            for (int j = 0; j <= dynN; j++) dynIndex[dynKeys[j]] = j;
+        }
+        dynN++;
+        dynVersion++;
     }
 
     public bool DeleteDynamic(string k)
     {
-        if (dyn == null || !dyn.Remove(k)) return false;
-        dynOrder.Remove(k);
+        int i = DynFind(k);
+        if (i < 0) return false;
+        dynN--;
+        Array.Copy(dynKeys, i + 1, dynKeys, i, dynN - i);
+        Array.Copy(dynVals, i + 1, dynVals, i, dynN - i);
+        dynKeys[dynN] = null;
+        dynVals[dynN] = null;
+        if (dynIndex != null)
+        {
+            dynIndex.Remove(k);
+            for (int j = i; j < dynN; j++) dynIndex[dynKeys[j]] = j;
+        }
         dynVersion++;
         return true;
     }
@@ -129,8 +173,8 @@ public class AsObject
         return l;
     }
 
-    protected int DynCount => dynOrder?.Count ?? 0;
-    protected void AddDynamicKeys(List<object> l) { if (dynOrder != null) foreach (var k in dynOrder) l.Add(k); }
+    protected int DynCount => dynN;
+    protected void AddDynamicKeys(List<object> l) { for (int i = 0; i < dynN; i++) l.Add(dynKeys[i]); }
 
     /// <summary>A count that changes whenever <see cref="EnumKeys"/> would give other keys (the runtime keeps a key list
     /// while it is unchanged, see <see cref="Runtime.EnumKeysOf"/>).</summary>

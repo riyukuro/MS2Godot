@@ -67,4 +67,27 @@ public class DisplayRareStateTests
         Assert.That((other.ClipDepth, other.tabIndex, other.scaleZ, other.Is3D), Is.EqualTo(((int?)null, -1, 1.0, false)), "each object has its own");
         Assert.That(rt.Errors, Is.Empty);
     }
+
+    [Test]
+    public void TimelineFiltersStayOffTheSideObject()
+    {
+        var rt = Started();
+        var s = (AsSprite)rt.GetClass("flash.display.Sprite").Construct();
+        var fl = new JsonArray();
+        s.PlaceFilters = fl;
+        Assert.That((s.PlaceFilters, HasRare(s)), Is.EqualTo((fl, false)));
+    }
+
+    [Test]
+    public void CurrentLabelsIsANewArrayPerReadInTimelineOrder()
+    {
+        var rt = Started();
+        var mc = (AsMovieClip)rt.GetClass("flash.display.MovieClip").Construct();
+        Assert.That(mc.currentLabels.Items, Is.Empty);
+        mc.TL = new Timeline { Frames = 9, Labels = { (0, "idle"), (4, "over"), (8, "out") } };
+        var a = mc.currentLabels;
+        Assert.That(a.Items.Select(o => (((AsFrameLabel)o).name, ((AsFrameLabel)o).frame)), Is.EqualTo(new[] { ("idle", 1), ("over", 5), ("out", 9) }));
+        a.Items.Clear();
+        Assert.That(mc.currentLabels.Items, Has.Count.EqualTo(3));
+    }
 }

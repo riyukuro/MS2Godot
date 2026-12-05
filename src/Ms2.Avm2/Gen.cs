@@ -162,6 +162,7 @@ public static partial class Gen
     public static object NewObject(Runtime rt, object[] kv)
     {
         var o = new AsObject(rt.ObjectClass);
+        o.ReserveDynamic(kv.Length / 2);
         for (int i = 0; i < kv.Length / 2; i++) o.SetDynamic(Rt.ToString(kv[2 * i]), kv[2 * i + 1]);
         return o;
     }

@@ -610,7 +610,20 @@ public class AsMovieClip : AsSprite
     [As] public int framesLoaded => totalFrames;
     [As] public string currentLabel { get { string l = null; if (TL != null) foreach (var (f, n) in TL.Labels) if (f <= Frame) l = n; return l; } }
     [As] public string currentFrameLabel { get { if (TL != null) foreach (var (f, n) in TL.Labels) if (f == Frame) return n; return null; } }
-    [As] public AsArray currentLabels => new(RT, (TL?.Labels ?? new()).Select(l => (object)AsFrameLabel.New(RT, l.Name, l.Frame + 1)));
+    /// <summary>A new array per read (AS code may change it), filled without an iterator or regrowth.</summary>
+    [As] public AsArray currentLabels
+    {
+        get
+        {
+            var a = new AsArray(RT);
+            if (TL?.Labels is { Count: > 0 } ls)
+            {
+                a.Items.Capacity = ls.Count;
+                foreach (var (frame, name) in ls) a.Items.Add(AsFrameLabel.New(RT, name, frame + 1));
+            }
+            return a;
+        }
+    }
     [As] public AsObject currentScene => AsScene.New(RT, "Scene 1", currentLabels, totalFrames);
     [As] public AsArray scenes => new(RT, new object[] { currentScene });
     [As] public bool enabled { get; set; } = true;
