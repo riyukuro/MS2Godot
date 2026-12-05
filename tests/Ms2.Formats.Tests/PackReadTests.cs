@@ -212,6 +212,43 @@ public class PackReadTests
         Assert.That(checkedEntries, Is.GreaterThan(0));
     }
 
+    /// <summary>A rented read (a texture upload's bytes) holds the entry's bytes as Read gives them, for stored and
+    /// zlib entries alike, and read again it makes no array the size of the entry (the buffer comes from the read pool
+    /// and goes back after the upload).</summary>
+    [Test]
+    [GameData]
+    public void ARentedReadMatchesReadWithoutANewArray()
+    {
+        var data = DataSets.Dir();
+        var packs = new PackSet(data);
+        var rnd = new Random(5);
+        int rentedCount = 0;
+        foreach (var archive in new[] { "Resource/Model/Textures", "Resource/Image", "Xml" })
+        {
+            var path = Path.Combine(data, archive + ".m2d");
+            if (!File.Exists(path)) continue;
+            using var reader = new M2dReader(path);
+            foreach (var entry in reader.Files.Where(f => f.FileHeader.FileSize is > 64 * 1024 and < 4 << 20).OrderBy(_ => rnd.Next()).Take(20))
+            {
+                var name = entry.Name.Replace('\\', '/');
+                var expected = packs.Read(archive, name);
+                var first = packs.ReadRented(archive, name, out _, out bool firstRented);   // fills the pool's bucket for this size
+                if (firstRented) PackSet.Return(first);
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                var got = packs.ReadRented(archive, name, out int length, out bool rented);
+                long made = GC.GetAllocatedBytesForCurrentThread() - before;
+                Assert.That(got.AsSpan(0, length).SequenceEqual(expected), Is.True, $"{archive}: {name}");
+                if (rented)
+                {
+                    rentedCount++;
+                    PackSet.Return(got);
+                    Assert.That(made, Is.LessThan(32 * 1024), $"{archive}: {name} rented read of {length} bytes");
+                }
+            }
+        }
+        Assert.That(rentedCount, Is.GreaterThan(0));
+    }
+
     /// <summary>The read buffers stay bounded: reads on every core at once (a field load) leave at most the read pool's
     /// arrays held (4 of each size up to 4 MB, under 32 MB), where the shared pool kept an array per core and size (~95 MB
     /// after this burst on a 32-core box) until gen2 collections trimmed them.</summary>

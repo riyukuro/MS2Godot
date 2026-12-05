@@ -7,10 +7,15 @@ namespace Ms2.Formats.Pixels;
 public static class DdsPixels
 {
     /// <summary>The file is a DDS file whose pixels are block-compressed (a fourCC format: Godot's own DDS reader takes it).</summary>
-    public static bool IsBlockCompressed(byte[] d) =>
-        IsDds(d) && (BitConverter.ToUInt32(d, 80) & 4) != 0 && BitConverter.ToUInt32(d, 84) != 0;
+    public static bool IsBlockCompressed(byte[] d) => d != null && IsBlockCompressed(d.AsSpan());
 
-    static bool IsDds(byte[] d) => d != null && d.Length >= 128 && d[0] == 'D' && d[1] == 'D' && d[2] == 'S';
+    /// <summary><see cref="IsBlockCompressed(byte[])"/> of a file's bytes in a span (a reused read buffer).</summary>
+    public static bool IsBlockCompressed(ReadOnlySpan<byte> d) =>
+        IsDds(d) && (U32(d, 80) & 4) != 0 && U32(d, 84) != 0;
+
+    static bool IsDds(ReadOnlySpan<byte> d) => d.Length >= 128 && d[0] == 'D' && d[1] == 'D' && d[2] == 'S';
+
+    static uint U32(ReadOnlySpan<byte> d, int at) => System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(d[at..]);
 
     /// <summary>The header's dwFlags bit that says dwPitchOrLinearSize holds the top level's byte size (DDSD_LINEARSIZE).</summary>
     public const uint LinearSizeFlag = 0x80000;
@@ -20,8 +25,11 @@ public static class DdsPixels
     /// dwPitchOrLinearSize (offset 20). The client's own DDS reader takes the file as it is; Godot's refuses it
     /// ("no linear size will given for the top-level image, but a non-zero linear size value is present").
     /// </summary>
-    public static bool HasUnflaggedLinearSize(byte[] d) =>
-        IsBlockCompressed(d) && (BitConverter.ToUInt32(d, 8) & LinearSizeFlag) == 0 && BitConverter.ToUInt32(d, 20) != 0;
+    public static bool HasUnflaggedLinearSize(byte[] d) => d != null && HasUnflaggedLinearSize(d.AsSpan());
+
+    /// <summary><see cref="HasUnflaggedLinearSize(byte[])"/> of a file's bytes in a span.</summary>
+    public static bool HasUnflaggedLinearSize(ReadOnlySpan<byte> d) =>
+        IsBlockCompressed(d) && (U32(d, 8) & LinearSizeFlag) == 0 && U32(d, 20) != 0;
 
     /// <summary>
     /// The file as Godot's DDS reader takes it: a copy with dwPitchOrLinearSize zeroed when
@@ -34,6 +42,13 @@ public static class DdsPixels
         var c = (byte[])d.Clone();
         BitConverter.TryWriteBytes(c.AsSpan(20), 0u);
         return c;
+    }
+
+    /// <summary><see cref="ForGodotReader"/> in place, for bytes the caller owns (a read buffer it hands over and drops):
+    /// dwPitchOrLinearSize zeroed when <see cref="HasUnflaggedLinearSize(ReadOnlySpan{byte})"/>, else nothing changes.</summary>
+    public static void FixForGodotReader(Span<byte> d)
+    {
+        if (HasUnflaggedLinearSize(d)) BitConverter.TryWriteBytes(d[20..], 0u);
     }
 
     /// <summary>One channel mask: its shift and bit width, measured once per file instead of once per pixel.</summary>

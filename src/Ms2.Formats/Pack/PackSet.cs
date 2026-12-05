@@ -114,6 +114,67 @@ public sealed class PackSet : IDisposable
         return ReadPlain(a, e);
     }
 
+    /// <summary>The entry's bytes as <see cref="Read"/> gives them, for a reader done with them before it lets go: the first
+    /// <paramref name="length"/> bytes of the array. With <paramref name="rented"/> the array is one of <see cref="Buffers"/>
+    /// (an entry up to 4 MB, read the platform-AES way), handed back through <see cref="Return"/> and not used after; the
+    /// caller may change the bytes. Without it the array is the caller's, as from <see cref="Read"/>.</summary>
+    public byte[] ReadRented(string archive, string entry, out int length, out bool rented)
+    {
+        var a = Get(archive);
+        if (!a.ByName.TryGetValue(entry.Replace('\\', '/'), out var e))
+            throw new FileNotFoundException($"{entry} not in {archive}");
+        rented = false;
+        if (((uint)e.BufferFlag & XorFlag) != XorFlag && e.FileSize > 0 && e.FileSize <= MaxRented && RentPlain(a, e) is { } got)
+        {
+            length = (int)e.FileSize;
+            rented = true;
+            return got;
+        }
+        var b = Read(archive, entry);
+        length = b.Length;
+        return b;
+    }
+
+    /// <summary>Hands back an array <see cref="ReadRented"/> gave with its rented flag set.</summary>
+    public static void Return(byte[] rented) => Buffers.Return(rented);
+
+    const ulong MaxRented = 4 << 20;
+
+    /// <summary><see cref="ReadPlain"/> into an array of <see cref="Buffers"/> (exactly the entry's size at its start), or null
+    /// where the platform-AES route did not read it (the caller reads it the usual way then).</summary>
+    byte[] RentPlain(Archive a, PackIndex.Entry e)
+    {
+        int size = (int)e.FileSize;
+        byte[] plain = null, output = null;
+        bool pooled = false;
+        try
+        {
+            plain = Decrypted(a, e, out int length, out pooled);
+            if (plain == null || !pooled) return null;
+            if (((uint)e.BufferFlag & ZlibFlag) != ZlibFlag)
+            {
+                if (length != size) return null;
+                var r = plain; plain = null;
+                return r;
+            }
+            output = Buffers.Rent(size);
+            using (var z = new ZLibStream(new MemoryStream(plain, 0, length, false), CompressionMode.Decompress))
+            {
+                z.ReadExactly(output.AsSpan(0, size));
+                Span<byte> more = stackalloc byte[1];
+                if (z.Read(more) != 0) return null;
+            }
+            var o = output; output = null;
+            return o;
+        }
+        catch (Exception) { return null; }
+        finally
+        {
+            if (pooled && plain != null) Buffers.Return(plain);
+            if (output != null) Buffers.Return(output);
+        }
+    }
+
     /// <summary>The entry's bytes as <see cref="Read"/> gives them, as a stream that inflates them as it is read (no array of
     /// the whole entry). A stream whose inflated length is not the entry's size throws <see cref="InvalidDataException"/>
     /// at its end, where <see cref="Read"/> would fall back to the package's reader.</summary>

@@ -91,6 +91,16 @@ public class DdsGodotHeaderTests
                     if (!arg.StartsWith("Ms2.Formats.Pixels.DdsPixels.ForGodotReader(") && !arg.StartsWith("DdsPixels.ForGodotReader("))
                         bare.Add($"{Path.GetRelativePath(game, path)}:{i + 1}");
                 }
+            // the load of a span (a reused read buffer) goes through the engine call by name: only PackedBytes.LoadTexture
+            // makes it, after the in-place fix (DdsPixels.FixForGodotReader)
+            bool helper = Path.GetFileName(path) == "PackedBytes.cs";
+            for (int i = 0; i < lines.Length; i++)
+                if (lines[i].Contains("MethodName.LoadDdsFromBuffer", StringComparison.Ordinal))
+                {
+                    loads++;
+                    if (!helper || !File.ReadAllText(path).Contains("DdsPixels.FixForGodotReader(bytes)", StringComparison.Ordinal))
+                        bare.Add($"{Path.GetRelativePath(game, path)}:{i + 1}");
+                }
         }
         Assert.That(loads, Is.GreaterThan(0), "no DDS load found: the scan lost its call");
         Assert.That(bare, Is.Empty);

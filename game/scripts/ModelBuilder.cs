@@ -1556,28 +1556,30 @@ public sealed class ModelBuilder
     /// Image built under <see cref="EngineCalls.Gate"/> while the quit has not closed it (null then, or when it fails).</summary>
     internal Image DecodeOffThread(string archive, string entry)
     {
-        var bytes = packs.Read(archive, entry);
-        lock (EngineCalls.Gate) return EngineCalls.Closed ? null : Decode(bytes, entry);
+        var bytes = packs.ReadRented(archive, entry, out int length, out bool rented);
+        try { lock (EngineCalls.Gate) return EngineCalls.Closed ? null : Decode(bytes.AsSpan(0, length), entry); }
+        finally { if (rented) PackSet.Return(bytes); }
     }
 
-    Image Decode(string archive, string entry) => Decode(packs.Read(archive, entry), entry);
+    Image Decode(string archive, string entry)
+    {
+        var bytes = packs.ReadRented(archive, entry, out int length, out bool rented);
+        try { return Decode(bytes.AsSpan(0, length), entry); }
+        finally { if (rented) PackSet.Return(bytes); }
+    }
 
-    static Image Decode(byte[] bytes, string entry)
+    /// <summary>The texture file's pixels; the bytes are a read buffer the caller drops after (the DDS header fix is made in it).</summary>
+    static Image Decode(Span<byte> bytes, string entry)
     {
         var img = new Image();
         // a header Godot's reader refuses yet the client's takes (an unflagged linear size: textures/effect/none002.dds)
-        // goes over with that field cleared
-        var err = IsPng(bytes) ? img.LoadPngFromBuffer(bytes) : img.LoadDdsFromBuffer(Ms2.Formats.Pixels.DdsPixels.ForGodotReader(bytes));
+        // goes over with that field cleared (PackedBytes.LoadTexture)
+        var err = PackedBytes.LoadTexture(img, bytes);
         if (err == Error.Ok) return img;
         EngineCalls.Warn($"texture {entry}: {err}");
         img.Dispose();
         return null;
     }
-
-    /// <summary>The PNG signature (89 50 4E 47 0D 0A 1A 0A) at the start of <paramref name="b"/>.</summary>
-    static bool IsPng(byte[] b) =>
-        b is { Length: >= 8 } && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47 && b[4] == 0x0D && b[5] == 0x0A
-        && b[6] == 0x1A && b[7] == 0x0A;
 
     /// <summary>The node name <see cref="Build"/> gives mesh <paramref name="m"/>'s MeshInstance3D: its nif name with each
     /// character a node name cannot hold (. : @ / " %, the exporter's "Editable Poly@#3") made '_', as the engine's own

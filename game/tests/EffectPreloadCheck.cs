@@ -202,6 +202,31 @@ public partial class EffectPreloadCheck : Node
         Check(pre.ParsedInStep == 0 && pre.DecodedInStep == 0, $"the steps parsed {pre.ParsedInStep} scenes and decoded {pre.DecodedInStep} textures themselves");
         Check(QueuedAll() == 0, $"{QueuedAll()} files counted queued after the list was worked through");
 
+        // a worker's texture decode (ModelBuilder.DecodeOffThread, each field's effects and npcs) reads the file into a reused
+        // buffer and hands the engine a span of it: the same texture decoded again allocates no array of the file (a texture
+        // over 1 MB was a new large-object array per decode, and that heap is never compacted)
+        var texArchive = mb.TextureArchives[0];
+        string big = null;
+        int scanned = 0;
+        foreach (var e in packs.List(texArchive).Where(e => e.EndsWith(".dds", StringComparison.OrdinalIgnoreCase))
+                     .OrderBy(e => e, StringComparer.Ordinal))
+        {
+            scanned++;
+            int size = packs.Read(texArchive, e).Length;
+            if (size >= 1 << 20 && size <= 4 << 20) { big = e; break; }
+        }
+        Check(big != null, $"no texture of 1-4 MB in {texArchive} ({scanned} read)");
+        if (big != null)
+        {
+            using (var first = mb.DecodeOffThread(texArchive, big)) Check(first != null, $"{big} not decoded");
+            long a0 = GC.GetAllocatedBytesForCurrentThread();
+            using var again = mb.DecodeOffThread(texArchive, big);
+            long took = GC.GetAllocatedBytesForCurrentThread() - a0;
+            GD.Print($"effect preload: {big} ({scanned} read to find it) decoded again allocated {took / 1024} KB, {again?.GetWidth()}x{again?.GetHeight()} {again?.GetFormat()}");
+            Check(again != null && !again.IsEmpty(), $"{big} decoded again is empty");
+            Check(took < 256 << 10, $"{big} decoded again allocated {took / 1024} KB (a new array of the file)");
+        }
+
         // only a preload in the tree counts its files: one given files out of the tree counts none (no count is left
         // behind if it is freed there), counts them once added, and no longer once it leaves the tree or is freed
         dynamic gone = Activator.CreateInstance(PreloadType, packs, new ModelBuilder(spec, packs), lease);
