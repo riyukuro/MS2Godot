@@ -26,8 +26,10 @@
     cache), and so for the framework files, the host libraries and the CoreLib the ReadyToRun step compiles against.
     Set here, before the SDK's targets read it, and only for a self-contained publish of a pinned rid that keeps
     Satori: builds for the editor, framework-dependent builds, the tests and the stock GC keep the SDK's own runtime.
+    PublishSelfContained becomes SelfContained only in the SDK's targets, after this file, so it is read here too.
   -->
-  <PropertyGroup Condition="'$(RuntimeFrameworkVersion)' == '' And '$(SelfContained)' == 'true' And '$(RuntimeIdentifier)' != ''
+  <PropertyGroup Condition="'$(RuntimeFrameworkVersion)' == '' And '$(RuntimeIdentifier)' != ''
+                            And ('$(SelfContained)' == 'true' Or ('$(PublishSelfContained)' == 'true' And '$(_IsPublishing)' == 'true'))
                             And '$(Ms2Gc)' != 'stock' And $([System.String]::Copy(';$(Ms2SatoriRids);').Contains(';$(RuntimeIdentifier);'))">
     <RuntimeFrameworkVersion>$(Ms2SatoriRuntime)</RuntimeFrameworkVersion>
   </PropertyGroup>
