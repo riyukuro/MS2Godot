@@ -461,4 +461,51 @@ public class LapenshardItemBagTests
         Assert.That(Rt.ToInt32(h.Get(h.Get(shown, "dataProvider"), "length")), Is.EqualTo(1), "the shown bag lists the shard");
         Assert.That(h.Get(shown, "bagId"), Is.EqualTo(LapenshardEquipTabPage.ItemBag));
     }
+
+    // LapenshardSlot::vfunc_0 / vfunc_22 (lapenshardslot.cpp:250, 316): the filled tooltip's right-click hint, by slot.
+    [Test]
+    [GameData]
+    public void TheSlotTooltipsCarryTheRightClickHintOfTheirSlot()
+    {
+        var r = Load(t => new[] { (1, Pick(t, 1).Id), (3, Pick(t, 2).Id) }, t => new[] { Make(t, Pick(t, 4).Id, 61) });
+        var t = r.Model.Tables;
+        string equip = t.Common("s_msg_rclick_puton_equip"), qslot = t.Common("s_msg_rclick_puton_qslot");
+        Assert.That(equip, Is.Not.Empty);
+        Assert.That(qslot, Is.Not.Empty.And.Not.EqualTo(equip));
+        Assert.That(r.C.GetSlotTooltip("LapenshardItemSlotBag.0")["enablePuton"], Is.EqualTo(equip), "bag slot");
+        Assert.That(r.C.GetSlotTooltip("LapenshardEquipSlotBag.0")["enablePuton"], Is.EqualTo(qslot), "red equip slot");
+        Assert.That(r.C.GetSlotTooltip("LapenshardEquipSlotBag.2")["enablePuton"], Is.EqualTo(""), "blue equip slot");
+        Assert.That(r.C.GetSlotTooltip("LapenshardEquipSlotBag.1").ContainsKey("enablePuton"), Is.False, "an empty slot fills nothing");
+    }
+
+    // vfunc_20/21 play the slot item's material sound (bag or worn); vfunc_18 and vfunc_14 end with PlayItemSoundByUid, which
+    // finds the bag item and not the equip slot's made item (uid 0).
+    [Test]
+    [GameData]
+    public void TheDragAndTheSendsPlayTheItemsMaterialSound()
+    {
+        var r = Load(t => new[] { (1, Pick(t, 1).Id) }, t => new[] { Make(t, Pick(t, 2).Id, 71) });
+        var heard = new List<int>();
+        r.C.ItemSound += it => heard.Add(it.ItemId);
+        int worn = Pick(r.Model.Tables, 1).Id, bag = r.Bag[0].ItemId;
+        r.C.RegisterShortcut = _ => { };
+        r.Model.Player.Lapenshards.Apply(new LapenshardMessage.Equipped(1, worn));
+        r.C.SlotDragStarted("LapenshardItemSlotBag.0");
+        r.C.SlotDroppedOn("LapenshardEquipSlotBag.0", "LapenshardItemSlotBag.0", r.C);   // red slot: refused, no sound
+        r.C.SlotDroppedOn("LapenshardEquipSlotBag.2", "LapenshardItemSlotBag.0", r.C);   // blue slot: sent
+        r.C.SlotDragDone("LapenshardItemSlotBag.0");
+        Assert.That(heard, Is.EqualTo(new[] { bag, bag, bag }));
+        heard.Clear();
+        Assert.That(r.C.OnCallback("notifySlotUse", new object[] { "LapenshardItemSlotBag.0", 1 }), Is.True);
+        Assert.That(heard, Is.EqualTo(new[] { bag }), "bag right click");
+        heard.Clear();
+        Assert.That(r.C.OnCallback("notifySlotUse", new object[] { "LapenshardEquipSlotBag.0", 1 }), Is.True);
+        Assert.That(heard, Is.Empty, "the equip slot's right click finds no item by uid");
+        r.C.SlotDragStarted("LapenshardEquipSlotBag.0");
+        r.C.SlotDragDone("LapenshardEquipSlotBag.0");
+        r.C.SlotDragStarted("LapenshardEquipSlotBag.3");                                // empty slot
+        Assert.That(heard, Is.EqualTo(new[] { worn, worn }));
+        Assert.That(r.Sent, Has.Count.EqualTo(2));
+        Assert.That(r.Codes, Is.EqualTo(new[] { 0xd3 }));
+    }
 }

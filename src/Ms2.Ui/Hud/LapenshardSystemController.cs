@@ -95,6 +95,12 @@ public sealed class LapenshardSystemController : ModalDialogController, IDragSlo
     /// RegisterShortcut route (<see cref="MainPlayerInfoController.AddSkillFromBook"/>). Unset: nothing is put on.</summary>
     public Action<int> RegisterShortcut;
 
+    /// <summary>The item's material sound (ms2sound/sound/item, ItemData GetMaterialSoundName): LapenshardSlot's drag start and
+    /// drag done (vfunc_20/21) and PlayItemSoundByUid after a send (vfunc_14, vfunc_18).</summary>
+    public event Action<Item> ItemSound;
+
+    internal void PlayItemSound(Item item) { if (item != null) ItemSound?.Invoke(item); }
+
     /// <summary>Whether the lapenshard table has a row for the id (EquipLapenshard ignores an id without one).</summary>
     bool HasTableRow(int itemId) => Model.Tables.Lapenshards.Mask(itemId) != null;
 

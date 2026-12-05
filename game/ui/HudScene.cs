@@ -3296,6 +3296,7 @@ public partial class HudScene : Node, IUiStageHost
         c.NoticeText += SystemNoticeText;
         c.NoticeCode += id => Ms2.Ui.Hud.MessageBoxQueue.ShowCommon(id, 0, null, "");   // FUN_140d73bc0(id, 0, 0, "")
         c.RegisterShortcut = skill => playerInfo?.AddSkillFromBook(skill);   // an equip slot's right click: FUN_14092fac0 on the page
+        c.ItemSound += item => PlayItemSound(item?.Data);                    // LapenshardSlot's drag and send sounds
         Action<Ms2.Net.Packets.LapenshardMessage> onMsg = c.OnPacket;
         Action<Ms2.Net.Packets.EquipItem, bool> onItem = (it, moved) => c.OnItemEvent(it.Id, moved);   // vfunc_65 FUN_1419cae20
         if (live != null) { live.LapenshardReceived += onMsg; live.Items.Removed += onItem; }

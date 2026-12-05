@@ -10,8 +10,7 @@ namespace Ms2.Ui.Hud;
 /// setData{bindID "<bag>.<slot-1>", slotIndex, isEquip}; SetEquipEffect (@0x140c5d9c0) lights m_equipEffect of the slots
 /// whose kind is the selected one. OnUnmountEquipSlot (UILapenshardEquipTab::vfunc_6 @0x140c5e140) takes the worn lapenshard
 /// off (mode 2) behind the use check FUN_140c62520. Inbound modes 0 to 2 rebuild the panel (events 2, 0, 1).
-/// <para>STILL-OPEN: the slot tooltip's title strings (0x751, 0x75a); PlayItemSoundByUid after a send and the drag sounds
-/// (LapenshardSlot vfunc_20/21, the item's material sound); the bag's refresh on inventory changes (the item events listener).</para>
+/// <para>STILL-OPEN: the bag's refresh on inventory changes (the item events listener).</para>
 /// </summary>
 public sealed class LapenshardEquipTabPage : LapenshardTabPage
 {
@@ -213,8 +212,24 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
         else if (ParseSlot(name, out int i)) item = WornItem(i);
         else return null;
         var tip = new ItemTooltip(Owner.Model, TooltipFlags) { Localize = k => host?.Player.Translate?.Invoke(k) ?? k };
-        return item != null && tip.Fill(item) ? tip.Data : new AsTooltip();
+        if (item == null || !tip.Fill(item)) return new AsTooltip();
+        tip.SetEnablePuton(PutonHint(name));
+        return tip.Data;
     }
+
+    /// <summary>LapenshardSlot::vfunc_22 (@0x140a6f570), the filled tooltip's SetEnablePuton: a bag slot GetStringCommon(0x751)
+    /// s_msg_rclick_puton_equip; an equip slot whose FUN_140a6f880 is 1 (red) GetStringCommon(0x75a) s_msg_rclick_puton_qslot,
+    /// any other equip slot an empty string. By key: the GMS2 table numbers its common strings differently.</summary>
+    string PutonHint(string name)
+    {
+        if (ParseSlot(name, out int i))
+            return TargetKind(i + 1) == 1 ? Owner.Model.Tables.Common("s_msg_rclick_puton_qslot") ?? "" : "";
+        return Owner.Model.Tables.Common("s_msg_rclick_puton_equip") ?? "";
+    }
+
+    /// <summary>vfunc_25: the bag slot's item, or the worn slot's item made from its id (null for an empty slot).</summary>
+    Item SlotItem(string name) =>
+        ParseItemSlot(name, out int bi) ? ItemAtBag(bi) : ParseSlot(name, out int i) ? WornItem(i) : null;
 
     // ---- drag, drop and right-click (LapenshardSlot) ----------------------------------------------------------------------
 
@@ -222,14 +237,21 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
 
     public override void RefreshSlot(string name) { if (host != null && IsDragSlot(name)) host.Push(name); }
 
-    /// <summary>LapenshardSlot::vfunc_20: a bag slot with a kind lights the equip slots of that kind (SelectSlot).</summary>
+    /// <summary>LapenshardSlot::vfunc_20 (@0x140a6f1b0): the slot's item (bag or worn) plays its material sound, then a bag slot
+    /// with a kind lights the equip slots of that kind (SelectSlot).</summary>
     public override void SlotDragStarted(string name)
     {
+        Owner.PlayItemSound(SlotItem(name));
         if (ParseItemSlot(name, out int i) && ItemAtBag(i) is { } it && KindOf(it) is var kind and not 0) Owner.SelectSlot(kind);
     }
 
-    /// <summary>LapenshardSlot::vfunc_21: the highlight goes off.</summary>
-    public override void SlotDragDone(string name) { if (IsDragSlot(name)) Owner.ReleaseSlot(); }
+    /// <summary>LapenshardSlot::vfunc_21 (@0x140a6f390): the slot's item plays its material sound again, the highlight goes off.</summary>
+    public override void SlotDragDone(string name)
+    {
+        if (!IsDragSlot(name)) return;
+        Owner.PlayItemSound(SlotItem(name));
+        Owner.ReleaseSlot();
+    }
 
     /// <summary>GetEquipMask of the item (0 for an id without a row).</summary>
     /// <summary>FUN_140a6f880 of the target slot: the worn item's EquipMask when the slot holds one (a mask can have several bits),
@@ -265,6 +287,7 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
             if (!item.Data.IsLevelAllowed(Owner.Model.Player.Level)) return;
             if (SameGroupRefused(item.ItemId, slot)) return;
             Owner.SendLapenshard(slot, item.Uid);
+            Owner.PlayItemSound(item);                                  // PlayItemSoundByUid, also when the use check refused the send
         }
         finally { Owner?.ReleaseSlot(); }
     }
@@ -280,12 +303,14 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
         if (slot == 0) return true;
         if (SameGroupRefused(item.ItemId, slot)) return true;
         Owner.SendLapenshard(slot, item.Uid);
+        Owner.PlayItemSound(item);                                      // PlayItemSoundByUid of the bag item
         return true;
     }
 
     /// <summary>vfunc_14's equip slot branch (:195-206): the worn item (vfunc_25, made from GetLapenshardItemId; none or no item row
     /// is 0), FUN_140a6f880 (its EquipMask) must be 1 (red) else s_msg_shortcutkey_invalid_lapenshard, the id must be in the
-    /// equipped table (MyPC::FUN_14152f860) else 0, then FUN_14092fac0 with the item's skill id alone on the key table's page.</summary>
+    /// equipped table (MyPC::FUN_14152f860) else 0, then FUN_14092fac0 with the item's skill id alone on the key table's page. The
+    /// closing PlayItemSoundByUid finds nothing: the made item's uid is 0 (Unk_Inventory::FindItemByUid, inventory.cpp:561).</summary>
     bool RightClickEquipSlot(int slot)
     {
         int itemId = Owner.WornItemId(slot);
