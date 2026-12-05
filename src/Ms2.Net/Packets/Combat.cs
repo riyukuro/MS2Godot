@@ -79,6 +79,18 @@ public sealed class SkillDamage {
         return list;
     }
 
+    /// <summary>One hit of a cast (mode 1), region (5) or splash (6) record: the flag, then the i64 amount the client adds to the
+    /// record's total (CDamageRecord::AddDamage skillrecord.cpp:554, raw). The client takes a total below 0 as health taken: the
+    /// death push (vfunc_33 / vfunc_35), the vibrate, the damage effect, the hit reaction and the PC's hit feedback and sound.
+    /// The retail GMS2 server sends it below 0 too, but a server may send the health taken as a positive amount; on the GMS2
+    /// profile a positive amount is read as the same health taken (negated), so a hit stays a hit. These modes carry no heal
+    /// (a heal is mode 4, its own layout); a dot's (mode 3) sign is kept as sent. KMS keeps the amount exactly as sent.</summary>
+    static Hit ReadHit(ByteReader r, bool gms) {
+        byte flag = r.ReadByte();
+        long amount = r.ReadLong();
+        return new Hit(flag, gms && amount > 0 ? -amount : amount);
+    }
+
     /// <summary>GMS2 (upstream SkillDamagePacket): mode 0 has an i32 server tick after the bool, mode 3 ends in an i32 or an i64 hp amount, see below.
     /// Mode 3 on GMS2 reads the damage at the width the packet carries (the client reads an i64, scenestategame.cpp:5663): 8 bytes left
     /// after the flag -> i64, otherwise i32 widened to long (any other size keeps the leftover warning). Recorded GMS2 servers send i32;
@@ -112,7 +124,7 @@ public sealed class SkillDamage {
                 int n = r.ReadByte();
                 for (int i = 0; i < n; i++) {
                     int id = r.ReadInt(); var hits = new Hit[r.ReadByte()];
-                    for (int j = 0; j < hits.Length; j++) hits[j] = new Hit(r.ReadByte(), r.ReadLong());
+                    for (int j = 0; j < hits.Length; j++) hits[j] = ReadHit(r, gms);
                     d.Targets.Add(new HitTarget(id, hits, d.Position, default));
                 }
                 break;
@@ -131,7 +143,7 @@ public sealed class SkillDamage {
                 int n = r.ReadByte();
                 for (int i = 0; i < n; i++) {
                     int id = r.ReadInt(); var hits = new Hit[r.ReadByte()]; var o = r.ReadVec3S(); var dir = r.ReadVec3();
-                    for (int j = 0; j < hits.Length; j++) hits[j] = new Hit(r.ReadByte(), r.ReadLong());
+                    for (int j = 0; j < hits.Length; j++) hits[j] = ReadHit(r, gms);
                     d.Targets.Add(new HitTarget(id, hits, o, dir));
                 }
                 break;
@@ -143,7 +155,7 @@ public sealed class SkillDamage {
                     // OnSplashDamage (scenestategame.cpp:5730) reads 3 shorts and then 3 floats, and CSplashDamageRecord::Init
                     // (skillrecord.cpp:677) takes them as m_ptPos and m_ptDir, in the same order as mode 5
                     int id = r.ReadInt(); var hits = new Hit[r.ReadByte()]; var pos = r.ReadVec3S(); var dir = r.ReadVec3();
-                    for (int j = 0; j < hits.Length; j++) hits[j] = new Hit(r.ReadByte(), r.ReadLong());
+                    for (int j = 0; j < hits.Length; j++) hits[j] = ReadHit(r, gms);
                     d.Targets.Add(new HitTarget(id, hits, pos, dir));
                 }
                 break;

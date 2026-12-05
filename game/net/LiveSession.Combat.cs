@@ -5598,6 +5598,24 @@ public partial class LiveSession
                     Check($"the kill reached the client ({press} press(es))", killed());
                     break;
                 }
+                case "mobhit":      // the own player hit by a mob: a mob (MS2_LIVE_COMBAT_MOB) spawned, then made to cast its skill MS2_LIVE_MOB_SKILL at the own player (the server's mob-attack GM command) every 2 s, up to 20 times, until a record enters the own player's hit state; the reaction lines come from ReactToHits ("live: mode N hit on the own player")
+                {
+                    int mob = int.Parse(Env("MS2_LIVE_COMBAT_MOB", "0")), added = npcs;
+                    hud.SubmitChatLine("/npc " + mob);
+                    await until(() => npcs > added, 60 * 5); await frames(120);
+                    Check("the mob is in the field", npcs > added && lastNpc != null);
+                    string mobSkill = Env("MS2_LIVE_MOB_SKILL", "40000001");
+                    int hitsBefore = live.LiveOwnHits, statesBefore = live.LiveOwnHitStates, casts = 0;
+                    for (; casts < 20 && live.LiveOwnHitStates == statesBefore; casts++)
+                    {
+                        hud.SubmitChatLine("/mob-attack " + mobSkill);
+                        await until(() => live.LiveOwnHitStates > statesBefore, 120);
+                    }
+                    await frames(10); Shot("mobhit.png");
+                    GD.Print($"live: combat mobhit: {live.LiveOwnHits - hitsBefore} record(s) on the own player, {live.LiveOwnHitStates - statesBefore} hit state(s), {casts} cast(s)");
+                    Check("a mob's hit entered the own player's hit state", live.LiveOwnHitStates > statesBefore);
+                    break;
+                }
                 case "aimattack":      // attack, the player turned to the mob before each press; hits (damage numbers) per press
                 {
                     int mob = int.Parse(Env("MS2_LIVE_COMBAT_MOB", "0")), added = npcs;

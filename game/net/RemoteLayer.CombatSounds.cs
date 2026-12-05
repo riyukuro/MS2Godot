@@ -17,9 +17,9 @@ public partial class RemoteLayer
     /// A dot's buff is the target's list entry of the packet's buff id (CDotDamageRecord m_nEffectLevel, FUN_14096fc80).
     /// The own PC's is looked up in packet order (<see cref="QueuedBuffRemovals"/>): a remove read after the record does not hide it.
     /// STILL-OPEN: a server that writes the dot's tick count there, not the buff's key, finds another entry or none.
-    /// STILL-OPEN: a cast's or splash's hit sound needs its total below 0 (the client's sign for health taken, PC::vfunc_33
-    /// pc.cpp:923 GetTotalDamage() &lt; 0, CDamageRecord::AddDamage skillrecord.cpp:554 storing the raw amounts); the server
-    /// writes those amounts positive (a dot's negative), so on it only dots play a PC's hit sound.
+    /// A cast's or splash's hit sound needs its total below 0 (the client's sign for health taken, PC::vfunc_33
+    /// pc.cpp:923 GetTotalDamage() &lt; 0, CDamageRecord::AddDamage skillrecord.cpp:554 storing the raw amounts); a server that
+    /// writes those amounts positive is read as health taken on the GMS2 profile (SkillDamage.Read), so its hits play it too.
     /// STILL-OPEN: the dead flag is the one the dead user / user state packets set, and the server sends the killing record
     /// before its DeadUser, so the killing record finds the PC alive and plays no death voice.
     /// </summary>

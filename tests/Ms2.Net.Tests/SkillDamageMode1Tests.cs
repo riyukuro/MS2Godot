@@ -34,6 +34,32 @@ public class SkillDamageMode1Tests {
         Assert.That(r.Available, Is.EqualTo(0));
     }
 
+    static SkillDamage ReadCast(ProtocolProfile profile, params long[] amounts) {
+        var w = new ByteWriter();
+        w.WriteByte(1); w.WriteLong(6); w.WriteLong(8); w.WriteInt(13135); w.WriteInt(10200001); w.WriteShort(1);
+        w.WriteByte(0); w.WriteByte(0);
+        w.WriteShort(0); w.WriteShort(0); w.WriteShort(0); w.WriteShort(0); w.WriteShort(0); w.WriteShort(0);
+        w.WriteByte(1); w.WriteInt(42); w.WriteByte((byte) amounts.Length);
+        foreach (long a in amounts) { w.WriteByte(a == 0 ? (byte) 2 : (byte) 0); w.WriteLong(a); }
+        var r = new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray());
+        var d = SkillDamage.Read(r, profile);
+        Assert.That(r.Available, Is.EqualTo(0));
+        return d;
+    }
+
+    /// <summary>The client takes a cast's total below 0 as health taken (CNpc::vfunc_33 / PC::vfunc_33). The retail GMS2
+    /// packet above sends it below 0 (-10); a server that sends it positive reads as the same health taken on the GMS2 profile.
+    /// KMS keeps every amount as sent.</summary>
+    [Test] public void Gms2PositiveHitAmountsReadAsHealthTaken() {
+        var g = SkillDamage.Read(new ByteReader(Gms2), ProtocolProfile.Gms2);
+        Assert.That(g.Targets[0].Hits.Select(h => h.Damage), Is.EqualTo(new[] { -10L }), "the recorded GMS2 sign is kept");
+        g = ReadCast(ProtocolProfile.Gms2, 386, 0, -5, long.MaxValue);
+        Assert.That(g.Targets[0].Hits.Select(h => h.Damage), Is.EqualTo(new[] { -386L, 0L, -5L, -long.MaxValue }));
+        Assert.That(g.Targets[0].Hits.Select(h => h.Flag), Is.EqualTo(new byte[] { 0, 2, 0, 0 }), "the flags as sent");
+        var k = ReadCast(ProtocolProfile.Kms2525, 386, 0, -5);
+        Assert.That(k.Targets[0].Hits.Select(h => h.Damage), Is.EqualTo(new[] { 386L, 0L, -5L }), "KMS as sent");
+    }
+
     [Test] public void KmsMode1ReadsTheCastAndItsTarget() {
         var r = new ByteReader(Kms);
         var d = SkillDamage.Read(r);

@@ -1,4 +1,6 @@
 using System.Numerics;
+using Maple2.PacketLib.Tools;
+using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Ui.Skills;
 using NUnit.Framework;
@@ -224,6 +226,48 @@ public class RegionSplashHitTests
         body = new Body { FieldPosition = new Vector3(100, 0, 0) };
         Assert.That(React(Mode5(Target(default, Vector3.Zero, damage: 0)), body, field, data), Is.EqualTo(HitReaction.Change.None));
         Assert.That(body.Push.Running, Is.False);
+    }
+
+    /// <summary>A region (mode 5) or splash (mode 6) record as a server writes it: one target with one hit of
+    /// <paramref name="amount"/>.</summary>
+    static SkillDamage ReadRecord(byte mode, long amount, ProtocolProfile profile)
+    {
+        var w = new ByteWriter();
+        w.WriteByte(mode);
+        if (mode == 5) { w.WriteLong(1); w.WriteInt(77); w.WriteInt(Region); w.WriteByte(2); }
+        else { w.WriteLong(1); w.WriteInt(SplashSkill); w.WriteShort(1); }
+        w.WriteByte(1);
+        w.WriteInt(Self); w.WriteByte(1);
+        w.WriteShort(0); w.WriteShort(-200); w.WriteShort(0);
+        w.WriteFloat(1); w.WriteFloat(0); w.WriteFloat(0);
+        w.WriteByte(0); w.WriteLong(amount);
+        var r = new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray());
+        var d = SkillDamage.Read(r, profile);
+        Assert.That(r.Available, Is.Zero);
+        return d;
+    }
+
+    [Test]
+    public void Gms2PositiveRegionAndSplashAmountsAreHits()
+    {
+        // vfunc_35 enters StateHit only for a total below 0 (pc.cpp:1010); the retail GMS2 server sends the hp taken below 0,
+        // a server may send it positive: on the GMS2 profile both read as a hit, on KMS a positive total stays as sent
+        foreach (byte mode in new byte[] { 5, 6 })
+        {
+            var field = new Field { Damage = Attack(1, up: 3050f, hitImmuneBreak: 1) };
+            var d = ReadRecord(mode, 25, ProtocolProfile.Gms2);
+            Assert.That(OwnHitRecords.Total(d.Targets[0]), Is.EqualTo(-25), $"mode {mode}: the GMS2 total");
+            var body = new Body { FieldPosition = new Vector3(100, 0, 0) };
+            Assert.That(React(d, body, field, new StateHitData()), Is.EqualTo(HitReaction.Change.Hit), $"mode {mode} on GMS2");
+            Assert.That(body.Push.Running, Is.True);
+            d = ReadRecord(mode, -25, ProtocolProfile.Gms2);
+            Assert.That(OwnHitRecords.Total(d.Targets[0]), Is.EqualTo(-25), $"mode {mode}: a GMS2 amount below 0 is kept");
+            d = ReadRecord(mode, 25, ProtocolProfile.Kms2525);
+            Assert.That(OwnHitRecords.Total(d.Targets[0]), Is.EqualTo(25), $"mode {mode}: the KMS total as sent");
+            body = new Body { FieldPosition = new Vector3(100, 0, 0) };
+            Assert.That(React(d, body, field, new StateHitData()), Is.EqualTo(HitReaction.Change.None), $"mode {mode} on KMS");
+            Assert.That((body.Push.Running, body.Push.Lift), Is.EqualTo((true, true)), "KMS: the push of a positive total, no StateHit");
+        }
     }
 
     [Test]

@@ -32,6 +32,9 @@ public partial class LiveSession : IOwnHitField
         return hitMapType;
     }
 
+    /// <summary>Live check only: the records that reached the own PC's hit reaction, and those that entered StateHit.</summary>
+    public int LiveOwnHits, LiveOwnHitStates;
+
     /// <summary>
     /// OnSkillDamage's records on the own PC (<see cref="OwnHitRecords"/>): each record goes to the magic service and on to
     /// the PC's hit reaction: PC::vfunc_33 for a skill hit (mode 1), vfunc_35 for a region (mode 5) or splash (mode 6) hit.
@@ -58,8 +61,12 @@ public partial class LiveSession : IOwnHitField
             bool flashes = PcHitFeedback.Flashes(record.Attack, total, player.ClientStateId, ground);   // the state before the change
             var change = OwnHitRecords.React(record, total, player, this, armor, Invincible.Active, ground, OwnPushResistLevel(),
                 ownHitData, out string grabNode);
-            if (LiveCheck && (d.Mode != 1 || change == HitReaction.Change.Grab))
-                Godot.GD.Print($"live: mode {d.Mode} hit on the own player: {change}, push {player.Push.Running}, up {ownHitData.UpDistance}, grab {record.OwnerId} {grabNode}");
+            if (LiveCheck)
+            {
+                LiveOwnHits++;
+                if (change == HitReaction.Change.Hit) LiveOwnHitStates++;
+                Godot.GD.Print($"live: mode {d.Mode} hit on the own player: {change}, total {total}, flash {flashes}, push {player.Push.Running}, up {ownHitData.UpDistance}, grab {record.OwnerId} {grabNode}");
+            }
             if (change != HitReaction.Change.None) LeaveCallsByHit();   // vfunc_59 runs the left state's vfunc_5 before the new one
             if (change == HitReaction.Change.Hit) player.EnterHit(ownHitData, ownHitData.Duration > 0f);   // vfunc_59(0xd, data, 0, duration > 0), pc.cpp:943
             else if (change == HitReaction.Change.Idle) player.ReactIdle();
