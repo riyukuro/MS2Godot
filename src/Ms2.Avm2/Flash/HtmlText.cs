@@ -83,11 +83,30 @@ public static class HtmlText
         bool perChar = false)
     {
         html ??= "";
-        var p = new Parser(multiline, newLine, literalNewLines, perChar, html.Length);
+        var p = new Parser(multiline, newLine, literalNewLines, perChar, TextCapacity(html));
         p.Feed(html);
         var formats = new HtmlFormat[p.Count];
         Array.Copy(p.Formats, formats, p.Count);
         return (p.Text(0), formats);
+    }
+
+    /// <summary>
+    /// What a parser's buffers are sized to for <paramref name="html"/>: its chars outside tags and one per tag (a BR, P, LI or IMG adds
+    /// one), not the whole html's length. The text and its formats are what is kept of an html (the formats are one per char of the text),
+    /// and a tooltip's html is mostly FONT markup: sized by the html, each field's formats were several times the text (GitHub issue #12).
+    /// The buffers still grow when the text is longer.
+    /// </summary>
+    public static int TextCapacity(string html)
+    {
+        int n = 0, tag = -1;
+        for (int i = 0; i < html.Length; i++)
+        {
+            char c = html[i];
+            if (tag >= 0) { if (c == '>') { tag = -1; n++; } }
+            else if (c == '<') tag = i;
+            else n++;
+        }
+        return tag >= 0 ? n + html.Length - tag : n;    // a '<' with no '>' is text
     }
 
     /// <summary>

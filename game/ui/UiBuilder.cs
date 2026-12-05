@@ -520,13 +520,8 @@ public partial class TextNode : Node2D
             var tl = new TextLine();
             tl.AddString(Substring(a, b), Label.LabelSettings.Font, ShapeSize(size));
             double run = 0;
-            var glyphs = TextServerManager.GetPrimaryInterface().ShapedTextGetGlyphs(tl.GetRid());
-            using (var glyphsOwner = (Godot.Collections.Array)glyphs)
-                foreach (Godot.Collections.Dictionary g in glyphs)
-                {
-                    using var _ = g;
-                    run += (float)g[GlyphKeys.Advance] * (int)g[GlyphKeys.Repeat];
-                }
+            foreach (ref readonly var g in ShapedGlyphs.Read(TextServerManager.GetPrimaryInterface(), tl.GetRid()))
+                run += g.Advance * g.Repeat;
             tl.Dispose();
             sum += run * (LabelSize(size) / ShapeSize(size));
         }
@@ -619,7 +614,7 @@ public partial class TextNode : Node2D
             add = html.Substring(htmlParsed.Length);
         else
         {
-            p = htmlParser = new Ms2.Avm2.Flash.HtmlText.Parser(multiline, '\n', true, false, html.Length);
+            p = htmlParser = new Ms2.Avm2.Flash.HtmlText.Parser(multiline, '\n', true, false, Ms2.Avm2.Flash.HtmlText.TextCapacity(html));
             htmlMultiline = multiline;
             runStyles = null; runCount = 0; HasSizedRuns = false; images = null;
             add = html;

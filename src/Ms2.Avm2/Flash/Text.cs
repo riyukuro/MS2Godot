@@ -570,7 +570,7 @@ public class AsTextField : AsInteractiveObject
         Html = html ?? "";
         IsHtml = true;
         var src = translate ? Tr(Html) : Html;
-        var parser = new HtmlText.Parser(multiline, '\r', false, true, src.Length);
+        var parser = new HtmlText.Parser(multiline, '\r', false, true, HtmlText.TextCapacity(src));
         parser.Feed(src);
         bool endBreak = parser.Length > 0 && parser.At(parser.Length - 1) == '\r' && EndsParagraph(Html);
         string s = parser.Text(endBreak ? 1 : 0);

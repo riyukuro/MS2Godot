@@ -4,6 +4,8 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Ms2Godot</RootNamespace>
+    <!-- ui/ShapedGlyphs.cs reads the engine's glyph arrays in place (no managed wrapper per glyph) -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <!-- The in-game debug endpoint (game/devtools, src/Ms2.Devtools) exists only where MS2_DEVTOOLS is defined: every
        configuration except the release export. Its files are wrapped in #if MS2_DEVTOOLS, so a release assembly has none of it. -->
