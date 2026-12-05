@@ -13,7 +13,7 @@ public static class GameMenuBindings
     /// <summary>The dialog ids the HUD toggles for entries without an m_onClick (and for the key rows that name them).</summary>
     public static readonly IReadOnlySet<int> BoundUiIds = new HashSet<int>
     {
-        0x4e42, 0x4e49, 0x4e4d, 0x4e4f, 0x4efa, 0x4e21, 0x2711, 0x4e2d, 0x4f2d, 0x4e3e, 0x4e73, 0x4e97, 0x4f0c, 0x4f1e, 0x4eda,
+        0x4e42, 0x4e49, 0x4e4d, 0x4e4f, 0x4f25, 0x4efa, 0x4e21, 0x2711, 0x4e2d, 0x4f2d, 0x4e3e, 0x4e73, 0x4e97, 0x4f0c, 0x4f1e, 0x4eda,
         0x4ef6, 0x4f0b, 0x4f53, 0x4f67, 0x4f6d, 0x4f8c,
         // not an entry's id: the quest button (0x4f56), the dynamic action and chat emoticon windows
         0x4f56, 0x4e7a, 0x4f80,
@@ -46,7 +46,6 @@ public static class GameMenuBindings
         [30] = "beauty_hair: the goto-beauty-map box and its SendBeauty answer (FUN_14193e2e0) are not ported",
         [31] = "beauty_item: the goto-beauty-map box and its SendBeauty answer (FUN_14193e2e0) are not ported",
         [32] = "beauty_skin: the goto-beauty-map box and its SendBeauty answer (FUN_14193e2e0) are not ported",
-        [33] = "club: dialog 0x4f25 is not ported",
         [34] = "epic_restart: the epic restart event table and its SendQuest answer (FUN_14193c000) are not ported",
         [35] = "levelup_package: dialog 0x4f2f is not ported",
         [36] = "maver (adventurebar): the web browser 0x4e6a opens from a url, the entry's url source is not ported",

@@ -4021,6 +4021,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == 0x4e49) ToggleMail();
         else if (id == 0x4e4d) ToggleCommunity();
         else if (id == GuildDialogController.UiId) ToggleGuild();
+        else if (id == ClubDialogController.UiId) ToggleClub();
         else if (id == PartySearchDialogController.UiId) TogglePartySearch();   // entry 25 "partysearch"
         else if (id == 0x4e73) ToggleAchieve();
         else if (id == 0x4f2d) ToggleSkillBook();

@@ -356,6 +356,28 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     }
 
     /// <summary>
+    /// PopUpMenuFromClubMember (@0x141a80210, uipartydialog.cpp:2280), the club dialog's member right click at the movie position
+    /// (x, y), the info (mode 3, <see cref="GuildMemberFlags"/>, type 1, ""): the member's level, character id, profile picture,
+    /// name, online when its offline flag is 0, the trophy sum, job code and job, then Open, kind 1 for the own character and 2
+    /// for another. The menu type 0xe (m_110) and the account only feed CUserReportData, which this menu does not send.
+    /// </summary>
+    public void OpenForClubMember(float x, float y, Ms2.Net.Packets.ClubMember m)
+    {
+        ClosePopup();
+        var info = m.Info;
+        if (string.IsNullOrEmpty(info.Name)) return;                    // "UIPopUpMenu::PopUpMenuFromClubMember Empty Menu"
+        ApplyMenuInfo(PartySlotMode, PartySlotType, "");
+        var t = new PopupMenuTarget
+        {
+            X = x, Y = y, Name = info.Name, CharacterId = info.CharacterId, Level = (ushort)info.Level,
+            Image = ProfileImagePath(info.CharacterId, info.Picture), Alive = true, Online = !m.IsOffline,
+            Trophy = info.Trophy.Combat + info.Trophy.Adventure + info.Trophy.Life, JobGroup = info.JobCode, JobCode = info.Job,
+        };
+        int kind = info.CharacterId != 0 && info.CharacterId == SelfCharacterId ? 1 : 2;
+        if (!Open(t, GuildMemberFlags, kind)) ResetState();
+    }
+
+    /// <summary>
     /// FUN_141a8ab90 (uipartydialog.cpp:3760) for a PC picked in the field, then PopUpMenu (:1973): nothing when the menu is
     /// already open in mode 1 on that PC (<paramref name="entityKey"/>, GetEntityIDValue); else the open menu closes, and
     /// with the target's kind (GetTargetKind: 1 the own PC or the own mount, 2 another PC) and a name the target is

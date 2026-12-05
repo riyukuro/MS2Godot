@@ -84,7 +84,7 @@ public partial class HudScene
     Action unwatchClubs;
 
     /// <summary>CClubClientManager's UI calls (clubcli.cpp): the system notices, the chat lines (FUN_1412751b0) and the two answer
-    /// boxes (a 20 s yes / no box that sends Club mode 3 or 8). UIClubDialog's RefreshData is not ported. Subscribed once per scene.</summary>
+    /// boxes (a 20 s yes / no box that sends Club mode 3 or 8). UIClubDialog's RefreshData is the book's Refresh event. Subscribed once per scene.</summary>
     void WatchClubs(Ms2Godot.Net.LiveSession live)
     {
         if (clubsWatched) return;
@@ -102,10 +102,12 @@ public partial class HudScene
             box.Modaless = true;
             MessageBoxQueue.Show(box);
         }
+        Action refresh = () => { if (ClubOpen) club.RefreshData(); };
+        book.Refresh += refresh;
         book.Notice += Notice;
         book.ChatLine += Chat;
         book.Box += Box;
-        unwatchClubs = () => { book.Notice -= Notice; book.ChatLine -= Chat; book.Box -= Box; clubsWatched = false; };
+        unwatchClubs = () => { book.Refresh -= refresh; book.Notice -= Notice; book.ChatLine -= Chat; book.Box -= Box; clubsWatched = false; };
     }
 
     void WatchParty()

@@ -65,6 +65,7 @@ public sealed class ClubMember {
     public int StagedMark;          // m_cc: FUN_140b12ad0 zeroes it when the club is established; the client never sets it from the wire (its meaning is STILL-OPEN)
 
     public bool IsOnline => Offline == 0;
+    public bool IsOffline => Offline != 0;
 
     /// <summary>Read (@0x14020eba0).</summary>
     public static ClubMember Read(ByteReader r) {

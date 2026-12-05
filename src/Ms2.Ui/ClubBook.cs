@@ -7,8 +7,8 @@ namespace Ms2.Ui;
 /// <summary>
 /// The clubs the character belongs to or is invited to, CClubClientManager (client/ms2/clubcli.cpp) with what
 /// CClubClientManager::OnClub (@0x140b158c0) and the CClubCli handlers do on each Club packet (0xF6). The clubs are kept by id and
-/// the invites by invite id. The client's UI calls come out as events; UIClubDialog (item 6 of the social report) is not ported, so
-/// <see cref="Refresh"/> is what its RefreshData would hear.
+/// the invites by invite id. The client's UI calls come out as events; UIClubDialog (ClubDialogController) hears
+/// <see cref="Refresh"/> as its RefreshData.
 /// </summary>
 public sealed class ClubBook
 {
