@@ -3124,8 +3124,9 @@ public partial class LiveSession
                 int effects0 = live.JobChangeEffects;
                 ulong sentAt = Time.GetTicksMsec();
                 GD.Print($"live: combat {step}: {(hud.SubmitChatLine("/player job " + step[7..] + " awakening") ? "sent" : "no chat window")}");
-                // the server answers a GM job change after its own quest and achievement work: the Job packet came 8 to 14 s
-                // after the command in the runs seen, past the 10 s this wait had (the window was then up a few seconds after the check gave up)
+                // the server sends the Job answer after its own quest and achievement packets, about 8 s after the command in the
+                // runs seen, and the frames that handle them all (quest list, achievements, the effect) took about 8 s more; this
+                // wait is wall-clock time, so the 10 s it had ran out before the window came up (it showed and hid later)
                 await until(() => hud.ChangeJobEffectUp, 60 * 45);
                 bool up = hud.ChangeJobEffectUp;
                 GD.Print($"live: combat {step}: window up {up} {Time.GetTicksMsec() - sentAt} ms after the command");

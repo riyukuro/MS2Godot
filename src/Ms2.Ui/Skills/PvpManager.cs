@@ -121,7 +121,8 @@ public sealed class PvpRankDuel
     public int League { get; private set; }
     /// <summary>The rating GetGradeOfRating takes (m_value20); 1000 until Pvp 0x16 (Reset @0x140dbf090, pvprankduelcomponent.cpp:426).</summary>
     public int Rating { get; private set; } = DefaultRating;
-    /// <summary>The best rating (m_value24, UIRankPvPDialog::UpdateOwnRecord's m_seasonBestRating; the client names it season best, the fork sends the all-time best and a new season keeps it); 1000 until Pvp 0x16 (Reset).</summary>
+    /// <summary>The best rating (m_value24, UIRankPvPDialog::UpdateOwnRecord's m_seasonBestRating; the client names it season best, the fork sends the all-time best, kept across seasons,
+    /// and 0 before the first result); 1000 until Pvp 0x16 (Reset).</summary>
     public int BestRating { get; private set; } = DefaultRating;
     /// <summary>The reward gauge value (m_value28), shown against WeeklyRewardMax as "{0} / {1}" (UpdateOwnRecord).</summary>
     public int Gauge { get; private set; }

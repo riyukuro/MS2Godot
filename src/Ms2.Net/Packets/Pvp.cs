@@ -152,8 +152,8 @@ public sealed record PvpRankDuelResult(long WinnerId, PvpDuelSide Left, PvpDuelS
 /// <summary>Pvp 0x13: true removes the local player's state flag 1, false moves the player to the origin (efd::Point3::ZERO) and adds it.</summary>
 public sealed record PvpRankDuelRelease(bool Release) : PvpMessage(0x13);
 
-/// <summary>Pvp 0x16: the own rank duel record: league, rating (GetGradeOfRating's input), the all-time best rating (the fork keeps the best across seasons) and the reward
-/// gauge value (UIRankPvPDialog::UpdateOwnRecord, uirankpvpdialog.cpp:315: m_value24 and m_value28).</summary>
+/// <summary>Pvp 0x16: the own rank duel record: league, rating (GetGradeOfRating's input), the all-time best rating (the fork keeps the best across
+/// seasons and sends 0 before the first result) and the reward gauge value (UIRankPvPDialog::UpdateOwnRecord, uirankpvpdialog.cpp:315: m_value24 and m_value28).</summary>
 public sealed record PvpRankDuelOwnRecord(int League, int Rating, int BestRating, int Gauge) : PvpMessage(0x16);
 
 /// <summary>A rank duel statistic row (RankDuelStatisticalData: the job group key, its wins and its losses; UpdateHistoryRows).</summary>
