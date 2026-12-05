@@ -30,10 +30,11 @@ public sealed partial class LiveSession
     /// <summary>
     /// CSceneStateGame::OnGuideObject (scenestategame.cpp:12256-12366) for type 2. Create (mode 0): the owner pc found by its
     /// character id, else dropped (:12268); CSkillMagicControlGuide::vfunc_127 releases the owner's current guide, puts the new one
-    /// in its slot, and for the local player turns the camera to it (MyPC::FocusConstructionGuideCamera), for another player
-    /// makes a magic model per tag at the guide (<see cref="RemoteLayer.OnMagicGuideCreate"/>). Remove (mode 1, vfunc_128):
+    /// in its slot, and for another player makes a magic model per tag at the guide (<see cref="RemoteLayer.OnMagicGuideCreate"/>).
+    /// The camera stays on the local player: vfunc_127 and ReleaseGuide move it (FocusConstructionGuideCamera, FUN_14152a700)
+    /// only with m_bControl (+0xdc4, cubecraft_1.cpp:1347, :1387), which the constructor clears and nothing in the client sets. Remove (mode 1, vfunc_128):
     /// ReleaseGuide when it is the owner's current guide, then RemoveCasterModels(tag, 1, 1). Sync (mode 2): another player's
-    /// guide takes the last record's point and facing. Release (mode 3): ReleaseGuide, the camera back on the local player.
+    /// guide takes the last record's point and facing. Release (mode 3): ReleaseGuide.
     /// Returns whether the packet was a skill magic guide's (handled here).
     /// </summary>
     bool OnMagicGuideObject(GuideObjectMessage m)
@@ -50,11 +51,7 @@ public sealed partial class LiveSession
                 var at = new System.Numerics.Vector3(c.Position.X, c.Position.Y, c.Position.Z);
                 var dir = new System.Numerics.Vector3(c.Direction.X, c.Direction.Y, c.Direction.Z);
                 var g = guides.Create(c.GuideId, c.OwnerUid, local, at, dir, c.Magic, skill, out var released);
-                if (local)
-                {
-                    guideSentId = 0;
-                    FocusMagicGuideCamera(g);
-                }
+                if (local) guideSentId = 0;
                 else remote.OnMagicGuideCreate(c.OwnerUid, skill, c.Magic, at, dir, CaptionTables().MagicPaths);
                 if (LiveCheck) GD.Print($"live: magic guide create {c.GuideId} tag {c.Magic.TagId} skill {c.Magic.SkillId} {(local ? "own" : "other")} at ({at.X:F0},{at.Y:F0},{at.Z:F0}) speed {g.Speed} range {g.MaxDistance}{(released != null ? $", released {released.GuideId}" : "")}");
                 return true;
@@ -63,9 +60,7 @@ public sealed partial class LiveSession
             {
                 var g = guides?.Get(rm.GuideId, rm.OwnerUid);
                 if (g == null) return false;   // not a skill guide: the construction guide's remove
-                bool current = guides.Current(rm.OwnerUid) == g;
                 guides.Remove(rm.GuideId, rm.OwnerUid);
-                if (g.Local && current) UnfocusMagicGuideCamera();
                 int ended = g.Local ? 0 : remote.RemoveMagicCaster(g.TagId);
                 if (g.Local) MagicCasterRemoved?.Invoke(g.TagId);
                 if (LiveCheck) GD.Print($"live: magic guide remove {rm.GuideId} tag {g.TagId} {(g.Local ? "own" : $"other, {ended} magic(s) ended")}");
@@ -88,7 +83,6 @@ public sealed partial class LiveSession
             {
                 var g = guides?.Release(rl.GuideId, rl.OwnerUid);
                 if (g == null) return guides?.Get(rl.GuideId, rl.OwnerUid) != null;
-                if (g.Local) UnfocusMagicGuideCamera();
                 if (LiveCheck) GD.Print($"live: magic guide release {rl.GuideId} tag {g.TagId} {(g.Local ? "own" : "other")}");
                 return true;
             }
@@ -97,32 +91,18 @@ public sealed partial class LiveSession
     }
 
     /// <summary>StateSkill::vfunc_5 (stateskill.cpp:556-561): the end of the own cast <paramref name="castId"/> releases the own
-    /// guide whose tag is that cast id, and the camera goes back to the local player.</summary>
+    /// guide whose tag is that cast id.</summary>
     public void ReleaseOwnMagicGuide(long castId)
     {
         var g = MagicGuides?.ReleaseCast(castId);
         if (g == null) return;
-        UnfocusMagicGuideCamera();
         if (LiveCheck) GD.Print($"live: magic guide {g.GuideId} released by the end of cast {castId}");
     }
-
-    /// <summary>MyPC::FocusConstructionGuideCamera: CameraMgr::SetTarget(the guide, 0), the eye eased over to it. The target reads
-    /// the guide each frame (game axes to Godot's), so a removed guide leaves the camera where it is.</summary>
-    void FocusMagicGuideCamera(SkillMagicGuide g)
-    {
-        triggerFieldOf(this)?.SetCameraTarget(new Field.OtherCameraTarget(
-            () => MagicGuides?.Get(g.GuideId, g.OwnerUid) == g ? new Vector3(g.Position.X, g.Position.Z, -g.Position.Y) : null,
-            () => MagicGuides?.Get(g.GuideId, g.OwnerUid) == g ? Mathf.RadToDeg(MathF.Atan2(g.Forward.X, -g.Forward.Y)) : null,
-            _ => { }, _ => { }), false);
-    }
-
-    /// <summary>ReleaseGuide of the local player's guide: CameraMgr::SetTarget(the local player, 1).</summary>
-    void UnfocusMagicGuideCamera() => triggerFieldOf(this)?.SetCameraTarget(null, true);
 
     /// <summary>
     /// One frame of the local player's guide: StateSkillMagicControl::vfunc_3 (stateskillmagiccontrol.cpp:83-100) steps it by the
     /// move input (<see cref="SkillMagicGuide.Step"/>), and StatePcGuideObjectController::vfunc_0 (state.cpp:510-526) sends its
-    /// record (state 0x41, its point, facing, move input and camera) at most each 100 ms while it changes. No allocation but
+    /// record (state 0x41, its point, facing, move input and camera mode) at most each 100 ms while it changes. No allocation but
     /// the send's.
     /// </summary>
     void TickMagicGuide(double delta)
@@ -150,13 +130,12 @@ public sealed partial class LiveSession
         r.Rotation = r.Rotation2 = yaw;
         r.Animation = Ms2.Net.Replay.SyncRecord.PackMove(moveInput.X, moveInput.Y, out float f1, out float f2);
         r.Float1 = f1; r.Float2 = f2;
-        var cam = player.CameraEuler;
-        r.Speed = new Vector3S((short)cam.X, (short)cam.Y, (short)cam.Z);
+        r.Speed = default;   // m_pos48 = NiPoint3::ZERO (CGuideObject::vfunc_126, cubecraft_1.cpp:438), not the pc's camera
         r.Unknown1 = (byte)(player.CameraModeType?.Invoke() ?? 2);
         r.Unknown3 = 0;
         var records = guideSyncOut.Records;
         records.Clear();
-        records.Add((r, game.Session.ElapsedMs));
+        records.Add((r, game.Session.ServerTick));   // m_nAC = GetServerTick (cubecraft_1.cpp:442), as the pc's own records
         Send(guideSyncOut);
         if (LogPackets) GD.Print($"live: GuideObjectSync sent, guide {g.GuideId} pos ({r.Position.X},{r.Position.Y},{r.Position.Z}) move 0x{r.Animation:x2}");
     }
