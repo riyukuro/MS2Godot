@@ -182,4 +182,6 @@
   <Target Name="PublishCrossgen2" AfterTargets="Publish" DependsOnTargets="_PrecompileInputs">
     <Copy SourceFiles="@(_Crossgen2Files)" DestinationFolder="$(PublishDir)crossgen2" SkipUnchangedFiles="true" Condition="'@(_Crossgen2Files)' != ''" />
   </Target>
+  <!-- exports run on the Satori GC unless MS2_GC=stock (docs/satori-gc.md) -->
+  <Import Project="../engine/satori/satori.targets" />
 </Project>

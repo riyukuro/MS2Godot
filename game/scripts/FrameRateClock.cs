@@ -13,6 +13,7 @@ public partial class FrameRateClock : Node
 {
     public override void _Ready()
     {
+        UiCode.ApplyGcLatency();                                        // first, before the game allocates much
         ProcessMode = ProcessModeEnum.Always;
         ProcessPriority = int.MinValue;
         if (StallRecorder.Enabled) AddChild(new StallRecorder());     // diagnostic, off unless MS2_STALL is set

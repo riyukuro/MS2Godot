@@ -81,8 +81,23 @@ public static class UiCode
         int n = GeneratedCode.LoadAssembly(image ?? dll);
         // render thread: the thread model in use (docs/render-thread.md); on the main thread, safe draws here, separate does not
         string renderThread = RenderingServer.IsOnRenderThread() ? "safe" : "separate";
-        GD.Print($"UI code: {n} blocks from {image ?? dll}; libraries: {Precompiled.Describe(OS.IsStdOutVerbose() || Ms2Godot.Ui.PerfLog.On)}; render thread: {renderThread}");
+        GD.Print($"UI code: {n} blocks from {image ?? dll}; libraries: {Precompiled.Describe(OS.IsStdOutVerbose() || Ms2Godot.Ui.PerfLog.On)}; render thread: {renderThread}; gc: {GcName}");
         return loaded = true;
+    }
+
+    /// <summary>The garbage collector the runtime runs (docs/satori-gc.md): "satori" when the export carries the Satori
+    /// runtime files, which add the SatoriGC entry to the GC's configuration (SatoriGC::EnumerateConfigurationValues),
+    /// else "stock".</summary>
+    public static string GcName => System.GC.GetConfigurationVariables().ContainsKey("SatoriGC") ? "satori" : "stock";
+
+    /// <summary>Puts Satori into its low latency mode at start-up (docs/satori-gc.md): its full collections then do not
+    /// move objects, which stops every thread for a time that grows with the heap (310 and 375 ms in two combat runs), and
+    /// move a few sparse regions at a time instead. <c>MS2_GC_LATENCY=interactive</c> keeps the runtime's default mode.
+    /// The stock GC keeps its default.</summary>
+    public static void ApplyGcLatency()
+    {
+        if (GcName != "satori" || System.Environment.GetEnvironmentVariable("MS2_GC_LATENCY") == "interactive") return;
+        System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
     }
 
     /// <summary>Builds the assembly (a worker thread), then removes the per-install files no client on file is for.</summary>

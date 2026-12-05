@@ -10,7 +10,7 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Headless check (res://tests/gc_recorder_finalize.tscn, run with MS2_GCLOG=&lt;tsv&gt;) that the GC recorder counts finalized
 /// objects instead of writing a row for each: <see cref="Count"/> objects of one finalizable type are dropped and collected,
-/// the next collection's row counts them and names their type first, the file holds no per-object row, and the process
+/// the next collections' rows count them and name their type first, the file holds no per-object row, and the process
 /// allocates under <see cref="Bound"/> bytes for each (the row per object was a joined string and its boxed numbers on top of
 /// the runtime's own event). Quits with 0 when all hold, else 1.
 /// </summary>
@@ -74,10 +74,13 @@ public partial class GcRecorderFinalizeCheck : Node
                 string name = typeof(Dropped).ToString();
                 var rows = lines.Where(l => l.StartsWith("gc\t")).Select(l => l.Split('\t')).Where(r => r.Length > top).ToArray();
                 long counted = rows.Sum(r => long.Parse(r[fin]));
-                var named = rows.FirstOrDefault(r => r[top].StartsWith(name + "="));
-                GD.Print($"gc recorder finalize: {counted} counted over {rows.Length} rows, first type of the row: {(named == null ? "-" : named[top].Split(';')[0])}");
+                // The stock GC brings all the finalize events before one collection; Satori spreads them over the next few,
+                // so the rows that name the type first add up to the count.
+                var named = rows.Where(r => r[top].StartsWith(name + "=")).ToArray();
+                long namedSum = named.Sum(r => long.Parse(r[top].Split(';')[0].Split('=')[1]));
+                GD.Print($"gc recorder finalize: {counted} counted over {rows.Length} rows, {name} first in {named.Length} of them with {namedSum}");
                 if (counted < Count) fails.Add($"{counted} finalized counted, want at least {Count}");
-                if (named == null || long.Parse(named[top].Split(';')[0].Split('=')[1]) < Count) fails.Add($"no row names {name} first with {Count}");
+                if (namedSum < Count) fails.Add($"the rows that name {name} first count {namedSum}, want at least {Count}");
             }
             int perObject = lines.Count(l => l.StartsWith("ph\t") && l.Split('\t')[2] == "29");
             if (perObject > 0) fails.Add($"{perObject} rows for single finalized objects");

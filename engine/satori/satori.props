@@ -1,0 +1,18 @@
+<Project>
+  <!--
+    The Satori build the exports ship (docs/satori-gc.md): its version, the three runtime files per rid and their
+    SHA-256 as built by engine/satori/build.sh from the pinned commits. The export stops when a pinned file is missing
+    and warns when one differs from its hash. One item per line: build.sh reads these lines.
+  -->
+  <PropertyGroup>
+    <Ms2SatoriVersion>10.0.14-ms1</Ms2SatoriVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Ms2SatoriFile Include="libcoreclr.so" Rid="linux-x64" Sha256="52cf7d2e6bae83ca2c77ea9fc13c5ebbb1035eb78d7b920d543634c4c67e21c1" />
+    <Ms2SatoriFile Include="libclrjit.so" Rid="linux-x64" Sha256="8f9d72bad423a189614429815814d21e3ce561c47c0279c4fb2c4b0c04581251" />
+    <Ms2SatoriFile Include="System.Private.CoreLib.dll" Rid="linux-x64" Sha256="a1cf0b1b1e965be62f9672de5cb230d28db1a25b63b6bad45d8a876d22718ffa" />
+    <Ms2SatoriFile Include="coreclr.dll" Rid="win-x64" Sha256="62d7f288be0b2b75d21e92c1428731bc052908258743aba7dd55b273853feb8c" />
+    <Ms2SatoriFile Include="clrjit.dll" Rid="win-x64" Sha256="93358ec47f6fb7bf5052339a391ff00cb90b0cc6d22588e85a419139d404935a" />
+    <Ms2SatoriFile Include="System.Private.CoreLib.dll" Rid="win-x64" Sha256="2633406de313cf85eb7158b237fc3d110c47104059c4d53d7a21b9bd34626a8f" />
+  </ItemGroup>
+</Project>

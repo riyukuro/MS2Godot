@@ -1,0 +1,103 @@
+# Satori GC
+
+The exported game runs on [Satori](https://github.com/VSadov/Satori), an experimental garbage collector for .NET, in
+place of the stock .NET GC. The export swaps three runtime files; the game code and the .NET version (10.0.14)
+stay the same. `MS2_GC=stock` exports with the stock runtime instead.
+
+## Why
+
+The stock GC stops every thread for its blocking collections and for the final mark of a background collection. The
+numbers come from 40-minute scripted combat runs (warps, menus, waves of monsters), two at a time side by side with the
+same steps: the stock export against a Satori export. Each pair ran once with Satori's default mode and once with its
+low latency mode, which the game uses (below):
+
+| data | run | pauses >= 16 ms | pause total ms/min | longest ms | RSS median / max MB | CPU s/min |
+|---|---|---|---|---|---|---|
+| GMS2 | stock | 79 | 101.8 | 204 | 4972 / 5033 | 59.4 |
+| GMS2 | Satori, default mode | 15 | 23.8 | 310 | 4659 / 5684 | 59.4 |
+| GMS2 | stock | 81 | 97.5 | 90 | 4920 / 4970 | 62.5 |
+| GMS2 | Satori, low latency | 8 | 13.2 | 88 | 6291 / 6779 | 62.4 |
+| KMS | stock | 76 | 87.3 | 100 | 5465 / 6902 | 61.0 |
+| KMS | Satori, default mode | 8 | 28.8 | 375 | 5235 / 6627 | 60.8 |
+| KMS | stock | 60 | 78.2 | 81 | 4476 / 5063 | 61.3 |
+| KMS | Satori, low latency | 5 | 8.1 | 28 | 5686 / 6817 | 61.8 |
+
+Satori collects generation 0 per thread: such a collection pauses only the thread that allocates. Its other
+collections run beside the game, apart from short stops. In its default mode a full collection can also move objects
+to undo fragmentation, and that stops every thread for a time that grows with the heap: the 310 and 375 ms pauses
+above, both in the largest monster wave. Low latency mode does not move objects in full collections; it moves a few
+sparse regions at a time within a 4 ms budget. That removed the long pauses. The cost is memory: the fragmented heap
+held up to 1.8 GB more on GMS2 data. On KMS data it stayed within the spread of the stock runs. CPU use was the same.
+
+Satori is one developer's project. Microsoft does not ship or support it. That is why the stock runtime stays one
+switch away.
+
+## Switching
+
+`Ms2Gc` picks the GC of a self-contained publish, which is what a Godot export runs:
+
+- `satori` (the default): the publish gets the Satori files.
+- `stock`: the publish keeps the runtime files of the .NET SDK.
+
+Set it as the `MS2_GC` environment variable of the export command, or as an MSBuild property (`-p:Ms2Gc=stock`) of a
+`dotnet publish`:
+
+```
+MS2_GC=stock godot-mono --path game --headless --export-release Linux ../build/linux/MS2Godot.x86_64
+```
+
+The publish names the GC (`GC: Satori 10.0.14-ms1 (linux-x64, from ...)` or `GC: stock .NET runtime (...)`). A Godot
+export does not print it; it is in the MSBuild log of the export, below the Godot user data folder in
+`mono/build_logs/<project hash>_ExportRelease/msbuild_log.txt`. The game names the GC it runs at the end of its boot
+line: `UI code: ...; render thread: separate; gc: satori`. The GC recorder (`MS2_GCLOG`) writes it into its header too.
+
+The game puts Satori into its low latency mode when it starts (`GCSettings.LatencyMode = SustainedLowLatency`;
+Satori treats both low latency modes the same). `MS2_GC_LATENCY=interactive` in the game's environment keeps Satori's
+default mode instead. The GC recorder header names the mode (`latency LowLatency`).
+
+A run from the editor or `dotnet build` uses the shared .NET runtime and so the stock GC. Only exports change. To run
+the test scenes (`tools/scenes/run-all.sh`) on Satori, copy the .NET folder's `dotnet`, `host/` and
+`shared/Microsoft.NETCore.App/` to a new folder, put the three Satori files into its `Microsoft.NETCore.App/10.0.14/`,
+and point `DOTNET_ROOT` at it. The runtime then reports its version as `10.0.14-dev` (a local build of the runtime).
+
+## Where the files come from
+
+`engine/satori/satori.targets` (imported by `game/MS2Godot.csproj`) replaces the three stock files in the publish list:
+
+| rid | files |
+|---|---|
+| linux-x64 | `libcoreclr.so`, `libclrjit.so`, `System.Private.CoreLib.dll` |
+| win-x64 | `coreclr.dll`, `clrjit.dll`, `System.Private.CoreLib.dll` |
+
+It takes them from `<local app data>/MS2Godot/satori/<version>/<rid>/` (`~/.local/share/...` on Linux,
+`%LOCALAPPDATA%\...` on Windows), or from `MS2_SATORI_DIR/<rid>/`. A missing file stops the export with a message that
+names the build script and `MS2_GC=stock`. `engine/satori/satori.props` pins the version and each file's SHA-256; a file
+that differs from the pin gives a warning (a rebuild on another machine does not give the same bytes).
+
+The files are not in the repository. Build them with `engine/satori/build.sh` (below).
+
+## Building
+
+`engine/satori/build.sh <work dir> [source|linux|windows|install]` builds the pinned source:
+
+- **Source.** VSadov/Satori, branch `10.0-based`, commit `8404655e4` (Satori on runtime 10.0.12), merged with
+  dotnet/runtime tag `v10.0.14` (commit `6aa72daa2`, the runtime of the .NET 10.0.14 release). The merge has no
+  conflicts. The script makes the merge commit with a fixed author and date and checks its tree (`87569a992`) and its
+  id (`579afece5`), so the source is the same on every machine. The build passes `PatchVersion=14`, as the 10.0.14 release build did.
+- **linux-x64.** Built in the .NET cross build image (`dotnet-buildtools/prereqs:azurelinux-3.0-net10.0-cross-amd64`),
+  as the official Linux runtime is. The files then need glibc 2.27, like the stock runtime. `SATORI_DOCKER_ARGS` passes
+  options to `docker run` (memory and CPU limits). `SATORI_NATIVE=1` builds on the machine itself instead.
+- **win-x64.** Built on Windows: Git for Windows (Git Bash), Python 3, Visual Studio 2022 with the C++ workload and
+  its CMake tools, long paths on. `build.sh <work dir> source`, then `build.sh <work dir> windows`. A build on an x64
+  Windows host also builds the subset `clr.alljits`: crossgen2 needs one of those JITs to precompile CoreLib.
+- **install.** Copies the files to `<work dir>/out/<rid>/`, writes `SHA256SUMS` and compares them with `satori.props`;
+  `SATORI_INSTALL_DIR=<local app data>/MS2Godot/satori/<version>` also installs them for the export.
+
+The build is the runtime's own subset build: `-subset clr.runtime+clr.jit+clr.corelib+clr.nativecorelib -c Release`.
+The source with its build output takes about 6 GB.
+
+## Updating
+
+A new Satori commit or a new .NET servicing release needs new pins in `build.sh`, a new `Ms2SatoriVersion`
+(`10.0.<patch>-msN`) and new hashes in `satori.props`. The .NET version of the SDK that exports and the runtime version
+of the Satori build must be the same: the ReadyToRun code in the export is compiled against the SDK's runtime.

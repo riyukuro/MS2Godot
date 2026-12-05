@@ -101,7 +101,7 @@ public sealed class GcRecorder : EventListener
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".");
         writer = new StreamWriter(path, false, new UTF8Encoding(false)) { AutoFlush = true };
         writer.WriteLine("# gc recorder: " + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription
-            + $", server {System.Runtime.GCSettings.IsServerGC}, latency {System.Runtime.GCSettings.LatencyMode}"
+            + $", gc {UiCode.GcName}, server {System.Runtime.GCSettings.IsServerGC}, latency {System.Runtime.GCSettings.LatencyMode}"
             + $", concurrent {Ctx("System.GC.Concurrent")}, conserve {Ctx("System.GC.ConserveMemory")}, gen0size {System.Environment.GetEnvironmentVariable("DOTNET_GCgen0size") ?? "-"}"
             + $", heap limit {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1048576} MiB, cpus {System.Environment.ProcessorCount}");
         writer.WriteLine(string.Join('\t', "kind", "mono_ns", "index", "gen", "type", "reason", "pause_ms", "suspend_ms", "pauses", "step", "covered",
