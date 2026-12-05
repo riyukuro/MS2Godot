@@ -177,8 +177,26 @@ public sealed class ItemPreviewController : UiController
     void LoadRenderTarget() { if (Host?.Entity != null) Host.Invoke(Host.Entity, "loadRenderTarget"); }
     void UnloadRenderTarget() { if (Host?.Entity != null) Host.Invoke(Host.Entity, "unloadRenderTarget"); }
 
-    /// <summary>vfunc_28: the movie's avatar events go to the preview (ItemPreviewMgr::HandleAvatarEvent).</summary>
-    public override bool OnCallback(string name, object[] args) => AvatarEvent(name, args);
+    /// <summary>vfunc_28 (@0x1412d5c40): UIDialog::vfunc_28 first (onclosedialog), then the movie's avatar events go to the preview's
+    /// avatar (ItemPreviewMgr::HandleAvatarEvent @0x140d409e0 -> ItemPreview::OnAvatarEvent @0x140d3d580 -> UIAvatarBase::vfunc_27
+    /// @0x1418b9390: OnAvatarMouseDown, OnAvatarMouseWheel, OnAvatarMouseMove; UIAvatarPC::vfunc_27 @0x1418bac20: OnAvatarSkinColor,
+    /// OnAvatarClickPose). The client answers no other callback; the host's avatar takes these five.</summary>
+    public override bool OnCallback(string name, object[] args)
+    {
+        switch (name.ToLowerInvariant())
+        {
+            case "onclosedialog":
+                return base.OnCallback(name, args);
+            case "onavatarmousedown":
+            case "onavatarmousewheel":
+            case "onavatarmousemove":
+            case "onavatarskincolor":
+            case "onavatarclickpose":
+                return AvatarEvent(name, args);
+            default:
+                return base.OnCallback(name, args);
+        }
+    }
 
     /// <summary>vfunc_26 / vfunc_67: the render target released, the preview cleared.</summary>
     public override void Close()

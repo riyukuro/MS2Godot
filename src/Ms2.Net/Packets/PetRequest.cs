@@ -95,3 +95,19 @@ public sealed record PetInventoryLoadRequest : IOutPacket
 
     public void Write(ByteWriter w) => w.WriteByte(Mode);
 }
+
+/// <summary>Outbound RequestPet u8 5 + the pet auto-use options (Unk_PetOptions::Write: u8 count, then per option i32 type, f32 value,
+/// i32 enabled item id). UIItemAutoUseOptionDialog::OnClickOk (uiitemautouseoptiondialog.cpp) sends it once every row is valid.</summary>
+public sealed record PetOptionsRequest(IReadOnlyList<PetOption> Options) : IOutPacket
+{
+    public const byte Mode = 5;
+
+    public Outbound Op => Outbound.RequestPet;
+
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        w.WriteByte((byte) Options.Count);
+        foreach (var o in Options) { w.WriteInt(o.Type); w.WriteFloat(o.Value); w.WriteInt(o.Enabled); }
+    }
+}

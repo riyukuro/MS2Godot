@@ -1,0 +1,60 @@
+using Ms2.Ui.Items;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+
+namespace Ms2.Ui.Hud;
+
+/// <summary>
+/// The item rename box. FUN_141405440 @0x141405440 (invenslot.cpp:579) opens a type 10 box of common string 0xcd2 whose answer is
+/// UIInventoryDialog::FUN_14199b4e0 (uiinventorydialog.cpp:1396-1436); the answer sends NameChange (i64 item uid, the new name).
+/// STILL-OPEN: the caller. BlueprintImport @0x140d1f6d0 opens it for a blueprint with ugc uid 0 when CItemUgc::FUN_1406321d0 holds
+/// (unit_140d1ae30_itemfunctiondispatch.cpp:993); that predicate is not recovered yet, so no item path reaches
+/// <see cref="OpenItemRename"/> and a blueprint with ugc uid 0 stays with <see cref="OwnUseFunctions"/>.
+/// </summary>
+public sealed partial class InventoryController
+{
+    /// <summary>Sends NameChange (the client's SendOp NameChange).</summary>
+    public Action<IOutPacket> SendItemRename;
+    /// <summary>CBanTextChecker::FUN_140225630(name, message): its message, null when the name passes.</summary>
+    public Func<string, string> ItemNameError = _ => null;
+
+    public const int ItemRenameTextId = 0xcd2, ItemRenameSameId = 0xe7, ItemRenameMaxLength = 0xc, ItemRenameNameLimit = 0x20;
+
+    /// <summary>FUN_141405440: the rename box of the item, shown at once.</summary>
+    public void OpenItemRename(Item item)
+    {
+        if (item == null || Model == null) return;
+        var box = MessageBoxQueue.Create(10, Model.Tables.Common(ItemRenameTextId) ?? "", null, "");
+        box.Append(item.Uid);
+        box.AddStringArg(ItemName(item));
+        box.SetInput(2, "", ItemRenameMaxLength, 0, 0);
+        box.Callback = OnItemRename;
+        ShowBox(box);
+    }
+
+    /// <summary>
+    /// FUN_14199b4e0 (uiinventorydialog.cpp:1396-1436): any button but 0 closes. The typed text with ',' trimmed; empty or 0x20 characters
+    /// and over: the box stays. A name the check refuses: its message under the input, the box stays. A name unlike the old one is sent
+    /// and the box closes; the same name shows common string 0xe7 and the box stays.
+    /// </summary>
+    bool OnItemRename(int button, MessageBoxData box)
+    {
+        if (button != 0) return true;
+        long uid = box.ArgLong(0, 0);
+        string old = box.ArgString(1, "");
+        string name = (box.ClickedTag ?? "").Trim(',');
+        if (name.Length == 0 || name.Length >= ItemRenameNameLimit) return false;
+        if (ItemNameError(name) is { } error)
+        {
+            UpdateBoxError?.Invoke(error);
+            return false;
+        }
+        if (old == name)
+        {
+            UpdateBoxError?.Invoke(Model.Tables.Common(ItemRenameSameId) ?? "");
+            return false;
+        }
+        SendItemRename?.Invoke(new ItemNameChangeRequest(uid, name));
+        return true;
+    }
+}

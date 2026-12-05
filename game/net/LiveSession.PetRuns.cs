@@ -48,6 +48,22 @@ public partial class LiveSession
             check($"pet item {id}: {expect}", Done());
             return true;
         }
+        if (step.StartsWith("petautouse:"))    // petautouse:<row>:<threshold row>: the auto-use dialog with the row's dropdown set, OK; RequestPet 5 is sent and the options update comes back
+        {
+            var parts = step[11..].Split(':');
+            int row = int.Parse(parts[0]), sel = int.Parse(parts[1]);
+            var before = Pets.Options;
+            check("the auto use dialog opens", hud.OpenItemAutoUseScripted());
+            await frames(60);
+            shot("petautouse_open.png");
+            long sentBefore = PetOptionsSent;
+            check("OK sends the rows", hud.ApplyItemAutoUseScripted(row, sel));
+            await until(() => PetOptionsSent > sentBefore, 60 * 5);
+            await frames(60);
+            GD.Print($"live: pet auto use row {row} -> {sel}: sent {PetOptionsSent - sentBefore}, options {before.Count} -> {Pets.Options.Count}");
+            check("RequestPet 5 was sent once", PetOptionsSent - sentBefore == 1);
+            return true;
+        }
         if (step.StartsWith("petoption:"))     // petoption:<boxes>: the item get option dialog in the pet mode with only those boxes on (slash separated: equip, consume, etc, gemstone, meso, merat, token, other, pet; none for no box), OK
         {
             var before = Pets.Loot;

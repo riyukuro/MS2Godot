@@ -121,6 +121,21 @@ public class ItemPreviewTests
         Assert.That(r.C.Source, Is.Null);
     }
 
+    [Test]
+    public void OnlyTheAvatarEventsTheClientAnswersReachTheHostAndAnyCaseWorks()
+    {
+        var c = new ItemPreviewController();
+        var seen = new List<string>();
+        c.AvatarEvent = (n, _) => { seen.Add(n); return true; };
+        foreach (var n in new[] { "OnAvatarMouseDown", "onavatarmousewheel", "OnAvatarMouseMove", "OnAvatarSkinColor", "OnAvatarClickPose" })
+            Assert.That(c.OnCallback(n, new object[] { 1 }), Is.True, n);
+        Assert.That(seen, Has.Count.EqualTo(5));
+        // OnAvatarMouseUp and OnUnEquip: the client's dialog does not answer them.
+        Assert.That(c.OnCallback("OnAvatarMouseUp", new object[0]), Is.False);
+        Assert.That(c.OnCallback("OnUnEquip", new object[0]), Is.False);
+        Assert.That(seen, Has.Count.EqualTo(5));
+    }
+
     [GameData]
     [Test]
     public void TheEquipSlotShowsTheItemWithItsUidAndTheItemTooltip()

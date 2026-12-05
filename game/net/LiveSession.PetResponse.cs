@@ -1,3 +1,4 @@
+using Ms2.Net.Wire;
 using Godot;
 using Ms2.Formats.Options;
 using Ms2.Net.Packets;
@@ -39,6 +40,17 @@ public partial class LiveSession
         PetFlagsSent++;
         if (LiveCheck) GD.Print($"live: pet flags sent {flags}");
         Send(new PetFlagsRequest(flags));
+    }
+
+    /// <summary>UIItemAutoUseOptionDialog::OnClickOk (uiitemautouseoptiondialog.cpp:555-562): RequestPet 5 with the rows. The stored options
+    /// change when the server answers with its options update (ResponsePet 5), not here.</summary>
+    public int PetOptionsSent;
+
+    public void SendPetOptions(IOutPacket packet)
+    {
+        PetOptionsSent++;
+        if (LiveCheck) GD.Print($"live: pet options sent {packet}");
+        Send(packet);
     }
 
     /// <summary>StateSummonItemPick::vfunc_3 for a pet frame (<see cref="NpcLayer.PetItemPickFrame"/>): only the local player's pet asks

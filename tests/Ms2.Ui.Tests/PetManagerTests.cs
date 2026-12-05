@@ -182,4 +182,22 @@ public class PetManagerTests
         m.OnResponsePet(R(PetResponseKind.Unsummoned), h);
         Assert.That(m.Loot, Is.Not.Null, "unsummoning keeps m_info");
     }
+
+    static PetResponse OptionsOf(PetResponseKind kind, int owner, params PetOption[] options) =>
+        new(kind, 0, owner, 0, 0, 0, 0, null, options, null, Array.Empty<KeyValuePair<int, ushort>>(), null);
+
+    [Test]
+    public void OnlyTheLocalPcsAutoUseOptionsAreStoredFromTheOptionsUpdateAndTheInfo()
+    {
+        var h = new Host();
+        var m = new PetManager();
+        Assert.That(m.Options, Is.Empty);
+        m.OnResponsePet(OptionsOf(PetResponseKind.OptionsUpdate, Other, new PetOption(1, 10f, 5)), h);
+        m.OnResponsePet(OptionsOf(PetResponseKind.OptionsUpdate, Absent, new PetOption(1, 10f, 5)), h);
+        Assert.That(m.Options, Is.Empty, "another pc's or a missing pc's options are left");
+        m.OnResponsePet(OptionsOf(PetResponseKind.OptionsUpdate, Me, new PetOption(2, 20f, 6), new PetOption(9, 0f, 0)), h);
+        Assert.That(m.Options, Is.EqualTo(new[] { new PetOption(2, 20f, 6), new PetOption(9, 0f, 0) }));
+        m.OnResponsePet(OptionsOf(PetResponseKind.Info, Me, new PetOption(3, 30f, 7)), h);
+        Assert.That(m.Options, Is.EqualTo(new[] { new PetOption(3, 30f, 7) }), "OnPetInfo reads them too");
+    }
 }

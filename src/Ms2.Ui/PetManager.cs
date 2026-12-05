@@ -82,6 +82,7 @@ public sealed class PetManager
             case PetResponseKind.AutoChanged: Auto = r.Flag != 0 ? 1 : 0; break;    // OnPetAutoChanged @0x140c8b070: m_nAuto = ReadBool
             case PetResponseKind.Error: OnPetError(r.Value, h); break;
             case PetResponseKind.FlagsUpdate: case PetResponseKind.Info: OnPetFlags(r, h); break;
+            case PetResponseKind.OptionsUpdate: OnPetOptions(r, h); break;
         }
     }
 
@@ -91,8 +92,19 @@ public sealed class PetManager
     /// </summary>
     void OnPetFlags(PetResponse r, IPetResponseHost h)
     {
+        if (r.Kind == PetResponseKind.Info && h.PcExists(r.OwnerId) && h.IsLocalPc(r.OwnerId)) Options = r.Options;
         if (r.Flags is not { } f || !h.PcExists(r.OwnerId) || !h.IsLocalPc(r.OwnerId)) return;
         Loot = LootOf(f);
+    }
+
+    /// <summary>The own pet's auto-use options (m_info.options, Unk_PetOptions): set by OnPetInfo and OnPetOptionsUpdate for the local
+    /// player's pc; the auto-use option dialog shows them and RequestPet 5 changes them.</summary>
+    public IReadOnlyList<PetOption> Options { get; private set; } = Array.Empty<PetOption>();
+
+    /// <summary>OnPetOptionsUpdate (ResponsePet 5, petmanager.cpp): the pc must be found; only the local player's options are stored.</summary>
+    void OnPetOptions(PetResponse r, IPetResponseHost h)
+    {
+        if (h.PcExists(r.OwnerId) && h.IsLocalPc(r.OwnerId)) Options = r.Options;
     }
 
     /// <summary>ReadPetFlags' block (@0x1401ff930) as the pick's filter reads it: F0..F6 at +0..+0x18, F7 at +0x20, the i32 at +0x24, the last byte at +0x1c.</summary>

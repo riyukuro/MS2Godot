@@ -2755,6 +2755,40 @@ public partial class InventoryTests
         Assert.That(sent, Is.EqualTo(new[] { (50L, "Pal") }), "yes: the use with the name");
     }
 
+    [Test]
+    [GameData]
+    public void TheItemRenameBoxSendsNameChangeOnlyForANewValidName()
+    {
+        // FUN_141405440 @0x141405440 (invenslot.cpp:579) and UIInventoryDialog::FUN_14199b4e0 (uiinventorydialog.cpp:1396-1436)
+        int id = FirstItemOf("OpenCoupleEffectBox");
+        var (c, model, item, _, boxes, _) = UseSetup("OpenCoupleEffectBox", id);
+        var errors = new List<string>(); c.UpdateBoxError = errors.Add;
+        var wire = new List<Ms2.Net.Wire.IOutPacket>(); c.SendItemRename = wire.Add;
+        c.ItemNameError = n => n == "bad" ? "refused" : null;
+        c.OpenItemRename(item);
+        var box = boxes.Single();
+        Assert.That((box.Type, box.Msg, box.InputType, box.InputMaxChars, box.ArgLong(0, 0), box.HasCallback),
+            Is.EqualTo((10, model.Tables.Common(InventoryController.ItemRenameTextId), 2, 12, 50L, true)));
+        string old = box.ArgString(1, "");
+        box.ClickedTag = "";
+        Assert.That(box.InvokeCallback(1, null), Is.True, "not OK closes");
+        Assert.That(box.InvokeCallback(0, null), Is.False, "no name: the box stays, no message");
+        box.ClickedTag = new string('a', 0x20);
+        Assert.That(box.InvokeCallback(0, null), Is.False, "0x20 characters: the box stays");
+        Assert.That((errors.Count, wire.Count), Is.EqualTo((0, 0)));
+        box.ClickedTag = "bad,";
+        Assert.That(box.InvokeCallback(0, null), Is.False);
+        Assert.That(errors.Single(), Is.EqualTo("refused"));
+        box.ClickedTag = "," + old + ",";
+        Assert.That(box.InvokeCallback(0, null), Is.False, "the old name");
+        Assert.That(errors[1], Is.EqualTo(model.Tables.Common(InventoryController.ItemRenameSameId)));
+        Assert.That(wire, Is.Empty);
+        box.ClickedTag = "Spear,";
+        Assert.That(box.InvokeCallback(0, null), Is.True);
+        var sent = (Ms2.Net.Packets.ItemNameChangeRequest) wire.Single();
+        Assert.That((sent.ItemUid, sent.Name), Is.EqualTo((50L, "Spear")));
+    }
+
     /// <summary>The Lullu key lookups: Unk_Inventory::FUN_140a5f7b0 counts every bag item of the tag (inventory.cpp:835),
     /// FindItemByTag finds one (:630); an item of another tag or none adds nothing.</summary>
     [Test]
