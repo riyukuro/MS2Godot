@@ -84,6 +84,36 @@ public sealed record AchieveData(int Id, int Type, int Category, int FirstGrade,
     public static Dictionary<int, AchieveData> LoadAll(PackSet packs) => LoadAll(packs, null);
 
     /// <summary>
+    /// <see cref="LoadAll(PackSet, List{AchieveData})"/> started on a pool thread, for the game's main thread. The read parses
+    /// every trophy file (about 1900 trophies, 40-220 ms); done at the first Achieve packet it was a long frame of the field
+    /// enter. Started when the game server is entered, it runs behind the loading screen; a <see cref="Result"/> before its end
+    /// waits for the rest of it. The records are not changed after the read, so one read serves every session on its data.
+    /// </summary>
+    public sealed class Background
+    {
+        readonly Task<(Dictionary<int, AchieveData> Table, List<AchieveData> Order, double Ms)> read;
+
+        /// <param name="packs">the game's packs (taken on the caller's thread; it may throw, and <see cref="Result"/> then
+        /// throws that).</param>
+        public Background(Func<PackSet> packs)
+        {
+            read = Task.Run(() =>
+            {
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                var order = new List<AchieveData>();
+                var table = LoadAll(packs(), order);
+                return (table, order, System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+            });
+        }
+
+        /// <summary>The read has ended (<see cref="Result"/> will not wait).</summary>
+        public bool Done => read.IsCompleted;
+
+        /// <summary>The records by id, in load order, and the read's own time; waits for the read, and throws what it threw.</summary>
+        public (Dictionary<int, AchieveData> Table, List<AchieveData> Order, double Ms) Result => read.GetAwaiter().GetResult();
+    }
+
+    /// <summary>
     /// LoadAll (@0x14015c050): Load (@0x14015c270) of each Xml achieve/*.xml file. A file's &lt;achieves&gt; elements are
     /// FUN_14028faa0's (one per id, by locale and feature; so CAchieveData::IsAvailable @0x14015bd60, the same feature and
     /// locale test, holds for every loaded record); one of type 0 is skipped, and a grade condition

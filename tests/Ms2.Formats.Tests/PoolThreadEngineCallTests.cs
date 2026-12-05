@@ -53,6 +53,8 @@ public class PoolThreadEngineCallTests
             "textures and sound are made there (StartLoaded)"),
         new("video/VideoPlayerNode.cs", ".ContinueWith(static t => _ = t.Exception", null,
             "reads the exception of a movie read the player let go (Stop while it ran), nothing else"),
+        new("ui/HudScene.Achieve.cs", "AchieveTexts.Load(packs, config.Languages", null,
+            "ReadAchieveTextsAhead, CAchieveUIData's read: the shared quest tables (DataCache.Quests, under its lock; its log goes through EngineCalls) and AchieveTexts.Load are Ms2.Quest/Ms2.Ui (no engine); the settings are read on the main thread before the task starts"),
         new("ui/HudScene.CutSceneSwf.cs", "cutSceneSwfSoundReady.Enqueue(() => FinishCutSceneSwfSound(", null,
             "the swf cut scene's stream sound: SwfMovie parse and the PCM decode (no engine); the player is built on the main thread"),
         new("net/LiveSession.cs", "live: send {pk.GetType().Name} failed", null,

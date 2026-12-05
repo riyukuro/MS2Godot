@@ -19,6 +19,7 @@ public partial class HudScene
     MovieDialog achieveMovie;           // the movie, from open until OnEndClose
     static AchieveBook offlineAchieves;
     static AchieveTexts achieveTexts;   // CAchieveUIData, read once
+    static System.Threading.Tasks.Task<AchieveTexts> achieveTextsRead;   // its read on a pool thread (ReadAchieveTextsAhead)
     static AchieveCategoryTable achieveCategories;      // s_aCategory, read once
     GameMenuController gameMenu;        // the game menu's C++ side of this layout, for its notify counts
     bool achievesWatched;
@@ -68,6 +69,7 @@ public partial class HudScene
         live.CollectionChanged += Collection;
         var notices = AchieveNoticesFor(live.Achieves);
         live.Achieves.Notices = notices;
+        ReadAchieveTextsAhead();
         unwatchAchieves = () =>
         {
             live.AchievesChanged -= Changed; live.CollectionChanged -= Collection; achievesWatched = false;
@@ -130,10 +132,34 @@ public partial class HudScene
         return false;
     }
 
+    /// <summary>
+    /// CAchieveUIData's read (<see cref="AchieveTexts.Load"/>, with the session's quest tables for its words) started on a
+    /// pool thread at the HUD's load of a live session, so the first trophy notice (a progress line after a field entry)
+    /// takes the texts read instead of reading two XML files and replacing their words in its frame. The quest tables are
+    /// the shared ones (<see cref="DataCache.Quests"/> holds one per data folder and settings under its lock, read-only once
+    /// loaded); the settings are read here on the main thread.
+    /// </summary>
+    void ReadAchieveTextsAhead()
+    {
+        if (achieveTexts != null || achieveTextsRead != null || assets?.Packs is not { } packs) return;
+        var config = SessionQuestConfig();
+        achieveTextsRead = System.Threading.Tasks.Task.Run(() =>
+        {
+            var words = DataCache.Quests(packs, config).Words;
+            return AchieveTexts.Load(packs, config.Languages, words.ReplaceObjectWords, words.ReplaceBoldWords);
+        });
+    }
+
     /// <summary>CAchieveUIData for <paramref name="book"/>: read once, then pointed at the book and the HUD model's tables
     /// (the trophy window's texts, also GetRequireAchieveText for an install item's guide line).</summary>
     AchieveTexts AchieveTextsFor(AchieveBook book)
     {
+        if (achieveTexts == null && achieveTextsRead is { } read)
+        {
+            achieveTextsRead = null;
+            try { achieveTexts = read.GetAwaiter().GetResult(); }
+            catch (Exception e) { GD.PushWarning($"achieve texts: the read ahead failed ({e.Message}), read here"); }
+        }
         if (achieveTexts == null)
         {
             var words = SessionQuestTable().Words;   // the quest log's tables

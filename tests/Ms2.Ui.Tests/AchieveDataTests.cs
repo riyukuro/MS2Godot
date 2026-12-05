@@ -467,4 +467,34 @@ public class AchieveDataTests
         for (int i = 0; i < 5; i++) p2.Tick();
         Assert.That(rt2.Errors, Is.Empty);
     }
+
+    /// <summary>The read on a pool thread the game starts at the game server's entry gives the trophies and their load order
+    /// the main thread's read gives.</summary>
+    [Test, GameData]
+    public void BackgroundReadIsTheLoad()
+    {
+        Model();
+        var order = new List<AchieveData>();
+        var table = AchieveData.LoadAll(packs, order);
+        var bg = new AchieveData.Background(() => packs);
+        var (bgTable, bgOrder, ms) = bg.Result;
+        Assert.That(bg.Done, Is.True);
+        Assert.That(ms, Is.GreaterThan(0));
+        Assert.That(bgTable.Count, Is.EqualTo(table.Count).And.GreaterThan(0));
+        Assert.That(bgOrder.Select(a => a.Id), Is.EqualTo(order.Select(a => a.Id)));
+        foreach (var (id, a) in table)
+        {
+            var b = bgTable[id];
+            Assert.That((b.Type, b.Category, b.FirstGrade), Is.EqualTo((a.Type, a.Category, a.FirstGrade)), $"trophy {id}");
+            Assert.That(b.GradeConditions, Is.EquivalentTo(a.GradeConditions), $"trophy {id} grades");
+        }
+    }
+
+    /// <summary>A packs getter that throws: the read's <see cref="AchieveData.Background.Result"/> throws it.</summary>
+    [Test]
+    public void BackgroundReadThrowsWhatThePacksThrow()
+    {
+        var bg = new AchieveData.Background(() => throw new System.IO.DirectoryNotFoundException("no data"));
+        Assert.Throws<System.IO.DirectoryNotFoundException>(() => _ = bg.Result);
+    }
 }

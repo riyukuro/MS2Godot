@@ -2612,9 +2612,11 @@ public partial class HudScene : Node, IUiStageHost
     /// achievements, mail, fame, mastery, the fishing book, the side popups): from the per-install cache
     /// (<see cref="DataCache.Quests"/>), so the first of them to open does not parse the quest XML.
     /// </summary>
-    QuestTable SessionQuestTable() =>
-        questTable ??= DataCache.Quests(assets.Packs, new DataCache.QuestConfig
-        { Languages = new GameStrings(assets.Packs, assets.Language).Languages, Locale = data.Locale, FeaturesOff = data.FeaturesOff });
+    QuestTable SessionQuestTable() => questTable ??= DataCache.Quests(assets.Packs, SessionQuestConfig());
+
+    /// <summary>The load settings of <see cref="SessionQuestTable"/> (read on the main thread: the strings' languages).</summary>
+    DataCache.QuestConfig SessionQuestConfig() => new()
+    { Languages = new GameStrings(assets.Packs, assets.Language).Languages, Locale = data.Locale, FeaturesOff = data.FeaturesOff };
     static Dictionary<int, (int Continent, int Region)> fieldCodes;
 
     /// <summary>

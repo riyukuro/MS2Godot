@@ -1117,7 +1117,7 @@ public partial class LiveSession : Node
     /// FieldAddUser's block and each own stat packet); the bound player moves by them.</summary>
     public readonly Ms2.Net.Replay.OwnMoveSpeed OwnMoveSpeed = new();
     /// <summary>CAchieveManager: the local player's trophies and their tally from the Achieve packets (0x5E); live only.
-    /// The trophy data (Xml achieve/*.xml) is read at the first packet.</summary>
+    /// The trophy data (Xml achieve/*.xml) is read on a pool thread from the game server entry (<see cref="TrophyData"/>).</summary>
     public Ms2.Ui.AchieveBook Achieves => achieves ??= AchieveBook();
     Ms2.Ui.AchieveBook achieves;
     /// <summary>DAT_143ab30e0: the UserEnv mode 3 collection grades by id (the trophy rows' reqCondition marks).</summary>
@@ -1325,15 +1325,33 @@ public partial class LiveSession : Node
             if (a.Add?.User is { } u && u.CharacterId != CharacterId) yield return u;
     }
 
-    /// <summary>The trophy data with its load order (GetListFromTable walks it).</summary>
+    static Ms2.Ui.AchieveData.Background trophyData;
+    static string trophyDataDir;
+
+    /// <summary>The trophy data read (Xml achieve/*.xml), once per data folder on a pool thread, started here (entering the
+    /// game server, behind the loading screen; the first Achieve packet comes with the field enter).</summary>
+    static Ms2.Ui.AchieveData.Background TrophyData()
+    {
+        string dir = Settings.DataDir;
+        if (trophyData != null && trophyDataDir == dir) return trophyData;
+        trophyDataDir = dir;
+        // the session's pack set is taken here: PackSet.Shared on the pool thread could replace a newer data folder's set
+        Ms2.Formats.Pack.PackSet packs = null;
+        Exception missing = null;
+        try { packs = Ms2.Formats.Pack.PackSet.Shared(dir); } catch (Exception e) { missing = e; }
+        return trophyData = new Ms2.Ui.AchieveData.Background(() => packs ?? throw missing);
+    }
+
+    /// <summary>The trophy data with its load order (GetListFromTable walks it), from <see cref="TrophyData"/>.</summary>
     static Ms2.Ui.AchieveBook AchieveBook()
     {
         var t0 = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            var order = new List<Ms2.Ui.AchieveData>();
-            var t = Ms2.Ui.AchieveData.LoadAll(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), order);
-            GD.Print($"live: trophy data {t.Count} trophies in {t0.ElapsedMilliseconds} ms");
+            var data = TrophyData();
+            bool done = data.Done;
+            var (t, order, ms) = data.Result;
+            GD.Print($"live: trophy data {t.Count} trophies, read in {ms:0} ms on a pool thread{(done ? "" : $", waited {t0.ElapsedMilliseconds} ms")}");
             return new Ms2.Ui.AchieveBook(t, order);
         }
         catch (Exception e) { GD.Print($"live: trophy data unavailable ({e.Message})"); return new Ms2.Ui.AchieveBook(new Dictionary<int, Ms2.Ui.AchieveData>()); }
@@ -2026,6 +2044,7 @@ public partial class LiveSession : Node
             NoteGameEndpoint(GameClient.HostOf(go.Address, host), go.Port);
             AttachGameReconnect(game);
             Quests.QuestInfo = QuestTable();
+            TrophyData();
             WireQuestRecount();
             ItemReader.SlotOf ??= ItemSlotTable();
             ItemReader.ExtraOf ??= id => { try { return Kinds().ExtraOf(id); } catch (Exception e) { GD.Print($"live: item kinds unavailable ({e.Message})"); return null; } };
