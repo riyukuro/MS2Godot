@@ -108,6 +108,7 @@ public sealed class SkillTable
     readonly HashSet<int> charging = new();
     readonly HashSet<int> notKeepEffect = new();
     readonly HashSet<int> immediateActive = new();
+    readonly HashSet<int> notBattle = new();
     readonly Dictionary<int, SkillStateMove> stateMoves = new();
     public int Count => skills.Count;
 
@@ -272,6 +273,8 @@ public sealed class SkillTable
         else stateMoves.Remove(id);
         if (stateAttr != null && Flag(stateAttr, "notKeepEffect")) notKeepEffect.Add(id);
         else notKeepEffect.Remove(id);
+        if (stateAttr != null && !Query(stateAttr, "battle", true)) notBattle.Add(id);
+        else notBattle.Remove(id);
         if (Int(basic?.Element("kinds"), "immediateActive") != 0) immediateActive.Add(id);
         else immediateActive.Remove(id);
         var levels = new List<SkillLevelRow>();
@@ -354,6 +357,9 @@ public sealed class SkillTable
     /// <summary>SkillData m_bNotKeepEffect (basic/stateAttr "notKeepEffect", skilloverlapcompare.cpp:861): the cast's kept
     /// effects stop at once when its skill state ends (StateSkill::vfunc_5 :518, vfunc_7 :580).</summary>
     public bool NotKeepEffect(int skillId) => notKeepEffect.Contains(skillId);
+    /// <summary>SkillData m_bBattle (basic/stateAttr "battle", skilloverlapcompare.cpp:855; true by default, :672): StateSkill's
+    /// entry sets the caster's battle emotion (stateskill.cpp:431-432). True for a skill the table lacks, as the default.</summary>
+    public bool Battle(int skillId) => !notBattle.Contains(skillId);
 
     /// <summary>SkillData m_eImmediateActive (basic/kinds "immediateActive", XmlValue) is not 0: StateSkill::FUN_1417f0940 plays the
     /// motion's sequence forced from its start (stateskill.cpp:2244-2245).</summary>

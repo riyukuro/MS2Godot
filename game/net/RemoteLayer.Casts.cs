@@ -145,7 +145,7 @@ public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
                 // an npc's cast never moves it (the server's npc control does)
                 npcMagics.BeginCast(actorId, castUid, motionIndex);
                 if (npcs.BeginCast(actorId, castUid, motionIndex, motionIndex + 1 >= skillMotions.MotionCount(skillId, level), motion, anim, rotZ,
-                        skillMotions.ChargingSkill(skillId, level)))
+                        skillMotions.ChargingSkill(skillId, level), skillMotions.Battle(skillId)))
                     NpcSkillEntered(actorId, n.root, kind, skillMotions.NotKeepEffect(skillId), EffectsOf(motion), motion.TagEffects,
                         anim != null, kind != Ms2.Audio.SoundMusicEffectState.CasterBoss && NpcCastSuperArmor(skillId) != 0);
             }

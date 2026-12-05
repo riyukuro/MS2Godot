@@ -114,7 +114,7 @@ public sealed partial class NpcLayer
         public List<MeshInstance3D> FadeMeshes;   // the body's marked meshes the fade sets, collected at its start
         public double RemovedAt;                  // the layer time OnFieldRemoveNpc took it out of the field
         public int RemovedId;                     // the object id it had in the field
-        public bool Battle;                       // PCBase m_unk_160 (vfunc_65): the battle emotion, from the stance events
+        public bool Battle;                       // PCBase m_unk_160 (vfunc_65): the battle emotion (SetEmotion)
         public ShaderMaterial HpMat;                 // a replay's stand-in quad
         public Node3D HpBarNode;                     // that quad's node (CombatLayer.HpBar), kept so a buff scale moves it without a lookup
         public World.NpcHpBar Bar;                  // a live field's movie bar
@@ -1759,16 +1759,33 @@ public sealed partial class NpcLayer
     /// <summary>The npc's body offset from its root by the shake (zero when none runs); null when there is no npc of the id.</summary>
     public Godot.Vector3? ShakeOf(int id) => inst.TryGetValue(id, out var i) && i.Visual != null ? i.Visual.Position - i.VisualBase : null;
 
-    /// <summary>CNpc::vfunc_66 (@0x1410935b0): the emotion changed to battle, so a living npc's bar is made active with
-    /// its current stat pair (UpdateHpBar = FUN_141992180); a living-out change does nothing to it.
-    /// STILL-OPEN: the client also sets the npc's emotion from its states (StateSkill SetEmotion(1) for a battle skill,
-    /// stateskill.cpp:432; the idle states 0, stateidle.cpp:388), which this follows only through the sync bit.</summary>
+    /// <summary>The stance event of a sync block's emotion bit (<see cref="SetEmotion"/>); nothing for an npc not here.</summary>
     public void Stance(int id, bool battle)
     {
-        if (inst.TryGetValue(id, out var s)) { s.Battle = battle; SyncTargetBar(id, s); }
-        if (!battle || !inst.TryGetValue(id, out var i) || i.Dead || i.Bar == null) return;
+        if (inst.TryGetValue(id, out var i)) SetEmotion(id, i, battle);
+    }
+
+    /// <summary>
+    /// PCBase::SetEmotion (@0x14166ce70, pcbase.cpp:1268-1274): a value that is m_unk_160 already changes nothing; otherwise it is
+    /// kept and CNpc::vfunc_66 (@0x1410935b0) runs: the emotion changed to battle, so a living npc's bar is made active with
+    /// its current stat pair (UpdateHpBar = FUN_141992180); a living-out change does nothing to it. The target bar reads the
+    /// kept value (m_delayHide, <see cref="SyncTargetBar"/>).
+    /// An npc's emotion comes from two places: every sync block's emotion bit (CNpc::ApplySyncBlock :960, <see cref="Move"/>)
+    /// and StateSkill's entry for a skill whose stateAttr battle is set (stateskill.cpp:431-432, <see cref="BeginCast"/>). The
+    /// idle states' SetEmotion(0) (stateidle.cpp:386-410) is in StateIdle modes 0xa, 0xb and 0x16 only (a fitting doll's,
+    /// the 0x3d sequence's and the music start's), which no npc state enters.
+    /// </summary>
+    void SetEmotion(int id, Inst i, bool battle)
+    {
+        if (i.Battle == battle) return;
+        i.Battle = battle;
+        SyncTargetBar(id, i);
+        if (!battle || i.Dead || i.Bar == null) return;
         i.Bar.Activate(i.HpCur, i.HpMax);
     }
+
+    /// <summary>The npc's battle emotion (vfunc_65), null when there is no npc of the id.</summary>
+    public bool? EmotionOf(int id) => inst.TryGetValue(id, out var i) ? i.Battle : null;
 
     /// <summary>An hp update (OnStat, FUN_141992230): the bar is filled, never activated; at 0 the death sequence plays
     /// and the body stays until it is removed.</summary>
@@ -2156,6 +2173,7 @@ public sealed partial class NpcLayer
         i.Moves++;
         i.AnimKey = b.Sequence;                     // CNpc::ApplySyncBlock (:899): m_nDE8, read whatever the state
         SetOwnerEffectActor(i, b.OwnerActor);       // :959, the block's owner actor (0 for a non-boss block)
+        SetEmotion(b.ObjectId, i, b.Emotion);       // :960, the block's emotion bit, whatever the state
         bool hitHeld = i.State == 0xd;              // GetCurStateId() before the block's own state is entered (:962)
         bool fresh = b.Serial != i.Serial;
         byte before = i.State;
@@ -2617,14 +2635,17 @@ public sealed partial class NpcLayer
     /// A rotation of exactly zero snaps to the current target yaw (the latest sync block's) instead: some servers leave the npc
     /// cast rotation unset. In the retail recordings a zero cast whose previous sync yaw was more than 1 degree off 0 is 1 of
     /// 9873 npc casts (KMS2) and 24 of 60587 (GMS2), so a zero there means "unset", not a turn to yaw 0.
+    /// <paramref name="battle"/> is the skill's stateAttr battle (SkillData m_bBattle, <see cref="Ms2.Formats.World.SkillTable.Battle"/>):
+    /// the entry sets the npc's battle emotion (<see cref="SetEmotion"/>).
     /// </summary>
     public bool BeginCast(int id, long castUid, int motionIndex, bool last, Ms2.Formats.World.SkillMotion motion, string anim,
-        float? rotZ = null, bool chargingSkill = false)
+        float? rotZ = null, bool chargingSkill = false, bool battle = false)
     {
         if (!inst.TryGetValue(id, out var i) || i.Dead || motion == null || string.IsNullOrEmpty(motion.SequenceName)) return false;
         if (HasCast(i, castUid, motionIndex)) return false;
         i.Cast = motion; i.CastUid = castUid; i.CastMotion = motionIndex; i.CastSeq = anim != null ? i.Sequence : -1; i.CastLast = last; i.CastEnded = -1;
         i.State = 0x10;
+        if (battle) SetEmotion(id, i, true);   // StateSkill::vfunc_4 (stateskill.cpp:431-432): the skill's stateAttr battle
         // the motion's repeats and the cast sequence's loop keys from where it plays now
         // and its text keys through TextKeyEvent for the motion's tag, loop and loop keep effects and its attacks (CastKeySink)
         Wake(i);

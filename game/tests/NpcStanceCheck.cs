@@ -15,6 +15,9 @@ namespace Ms2Godot.Tests;
 /// - a stance of any other class (1, 2) does not set m_delayHide, a stance for an npc not here changes nothing, and a dead
 ///   npc's stance leaves its head bar;
 /// - a sync block with owner actor 0 releases a kept owner effect (CNpc::SetOwnerEffectActor with no actor: ReleaseOwnerEffect).
+/// - the emotion (PCBase::SetEmotion): a sync block's emotion bit sets and clears it with no stance event (ApplySyncBlock :960),
+///   and a cast of a battle skill sets it (StateSkill stateskill.cpp:431-432) with its m_delayHide and head bar, while a cast
+///   of a skill with stateAttr battle off leaves it; the next block's bit sets it again.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class NpcStanceCheck : Node3D
@@ -78,6 +81,25 @@ public partial class NpcStanceCheck : Node3D
         Check(stopped.SequenceEqual(new[] { 101 }) && npcs.OwnerEffectOf(1) is { Actor: 0, Kept: 0 }, $"owner 0 did not release the marker: stopped {string.Join(",", stopped)}, {npcs.OwnerEffectOf(1)}");
         Sync(1, 0);
         Check(stopped.Count == 1 && kept.Count == 1, "owner 0 again changed the effect");
+        // the emotion from the blocks and from a battle skill's cast
+        void Block(int obj, byte flags, ushort serial = 0) =>
+            npcs.Move(new NpcMovedEvent(0, new NpcSync { ObjectId = obj, Flags = flags, Sequence = -1, Serial = serial }));
+        npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = 4, NpcId = boss }));
+        Block(4, 2);
+        Check(npcs.EmotionOf(4) == true && target.Tracked(4)?.DelayHide == true && npcs.HeadBarActive(4) == true,
+            $"a block's emotion bit did not set the battle emotion: {npcs.EmotionOf(4)}, delay hide {target.Tracked(4)?.DelayHide}, bar {npcs.HeadBarActive(4)}");
+        Block(4, 0);
+        Check(npcs.EmotionOf(4) == false && target.Tracked(4)?.DelayHide == false, $"a block without the bit did not clear it: {npcs.EmotionOf(4)}");
+        var motion = new Ms2.Formats.World.SkillMotion { SequenceName = "Attack_01_A" };
+        npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = 5, NpcId = boss }));
+        Check(npcs.BeginCast(5, 7001, 0, true, motion, null, battle: false), "the non-battle cast did not enter the skill state");
+        Check(npcs.EmotionOf(5) == false && npcs.HeadBarActive(5) == false, $"a non-battle cast set the emotion: {npcs.EmotionOf(5)}, bar {npcs.HeadBarActive(5)}");
+        Check(npcs.BeginCast(5, 7002, 0, true, motion, null, battle: true), "the battle cast did not enter the skill state");
+        Check(npcs.EmotionOf(5) == true && target.Tracked(5)?.DelayHide == true && npcs.HeadBarActive(5) == true,
+            $"a battle cast did not set the emotion: {npcs.EmotionOf(5)}, delay hide {target.Tracked(5)?.DelayHide}, bar {npcs.HeadBarActive(5)}");
+        Block(5, 0, 1);
+        Check(npcs.EmotionOf(5) == false, "the block after the cast did not clear the emotion");
+        Check(npcs.BeginCast(5, 7003, 0, true, motion, null, battle: true) && npcs.EmotionOf(5) == true, "a second battle cast did not set it again");
         GD.Print($"npc stance: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
