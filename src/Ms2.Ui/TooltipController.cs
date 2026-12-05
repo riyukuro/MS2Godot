@@ -70,6 +70,8 @@ public sealed class TooltipController : UiController, ITooltipMovie
     void CreateTooltip(object id, object data, object rect)
     {
         if (Find(id) < 0) open.Add(id);
+        // the root makes the class data.tooltip names (getDefinitionByName); it takes the client's private method names first
+        if (Host.Get(data, "tooltip") is string cls && cls.Length > 0 && Host.Player.RT.GetClass(cls) is { } c) ScaleformPrivateNames.Share(c);
         Host.Invoke(root, "createTooltip", id, data, rect);
     }
 
