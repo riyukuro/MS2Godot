@@ -5484,7 +5484,8 @@ public partial class LiveSession
                 continue;
             }
             switch (step.StartsWith("lift:") ? "lift" : step.StartsWith("mobloot:") || step.StartsWith("mobmeso:") ? "mobloot"
-                : step.StartsWith("bagfull:") ? "bagfull" : step.StartsWith("orbpick:") ? "orbpick" : step.StartsWith("unequip:") ? "unequip" : step.StartsWith("autoloot:") || step.StartsWith("autofull:") ? "autoloot" : step)
+                : step.StartsWith("bagfull:") ? "bagfull" : step.StartsWith("orbpick:") ? "orbpick" : step.StartsWith("unequip:") ? "unequip" : step.StartsWith("autoloot:") || step.StartsWith("autofull:") ? "autoloot"
+                : step.StartsWith("petloot:") ? "petloot" : step)
             {
                 case "attack":
                 {
@@ -6385,12 +6386,17 @@ public partial class LiveSession
                         await until(() => made.Count > 0, 60 * 6);
                         GD.Print($"live: combat petloot kill {kill}: npc {target.ObjectId} dead {Gone()} after {press} press(es), drops {made.Count}");
                     }
-                    await until(() => petAsks.Count > 0 && made.All(d => live.DropShown(d.ObjectId) == null), 60 * 10);
+                    int battleFrames = 0, petFrames = 0;
+                    await until(() =>
+                    {
+                        if (live.OwnPetForPick() is { } p) { petFrames++; if (p.Battle) battleFrames++; }
+                        return petAsks.Count > 0 && made.All(d => live.DropShown(d.ObjectId) == null);
+                    }, 60 * 10);
                     await frames(60 * 2);
                     live.DropAdded -= Made; live.DropPetRequest -= PetAsk;
                     options.CopyFrom(saved);
                     var pet = live.OwnPetForPick();
-                    GD.Print($"live: combat petloot: pet {pet?.Id ?? 0} battle {pet?.Battle} row {pet?.HasRow} loot {(live.Pets.Loot is { } l ? l.ToString() : "none")}; "
+                    GD.Print($"live: combat petloot: pet {pet?.Id ?? 0} battle {pet?.Battle} ({battleFrames}/{petFrames} frames while waiting) row {pet?.HasRow} loot {(live.Pets.Loot is { } l ? l.ToString() : "none")}; "
                         + $"drops {string.Join(" ", made.Select(d => $"{d.ObjectId}:{d.ItemId}/r{d.Rarity}/kind 0x{d.DropKind:x}{(live.DropShown(d.ObjectId) == null ? " gone" : " stays")}"))}; "
                         + $"pet requests {string.Join(" ", petAsks.Select(a => $"{a.Drop}@{a.At - (petAsks.Count > 0 ? petAsks[0].At : 0)}"))}; bag {bag0} -> {BagSum(live)}");
                     Shot("petloot_after.png");
