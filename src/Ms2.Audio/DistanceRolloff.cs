@@ -554,10 +554,12 @@ public static class Player3DOutput
 
     /// <summary>A stereo clip's channel correlation and left power share (<see cref="StereoChannels"/>); <see
     /// cref="StereoChannels.Mono"/> for a mono one. Taken once as the clip is decoded, in one pass.</summary>
-    public static StereoChannels Channels(Pcm16 pcm)
+    public static StereoChannels Channels(Pcm16 pcm) => pcm == null ? StereoChannels.Mono : Channels(pcm.Samples, pcm.Channels);
+
+    /// <summary><see cref="Channels(Pcm16)"/> of the interleaved <paramref name="x"/> with <paramref name="channels"/> channels.</summary>
+    public static StereoChannels Channels(ReadOnlySpan<short> x, int channels)
     {
-        if (pcm == null || pcm.Channels != 2) return StereoChannels.Mono;
-        var x = pcm.Samples;
+        if (channels != 2) return StereoChannels.Mono;
         double lr = 0, ll = 0, rr = 0;
         for (int i = 0; i + 1 < x.Length; i += 2)
         {

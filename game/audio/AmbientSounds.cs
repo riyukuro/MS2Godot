@@ -17,7 +17,11 @@ namespace Ms2Godot;
 public partial class AmbientSounds : Node3D
 {
     readonly SoundLibrary library;
-    readonly Dictionary<string, Task<(Pcm16 Pcm, StereoChannels Stereo)>> decoded = new();
+    /// <summary>Each loop's decode, by its wave and fade-in, once per field; its emitters share one stream (<see cref="streams"/>).</summary>
+    readonly Dictionary<(string Wave, int FadeIn), Task<EventLoopPcm>> decoded = new();
+    /// <summary>The loops' streams, made on the main thread from the first decode that comes back (the engine copies the
+    /// bytes, and the decode's buffer goes back for the next one).</summary>
+    readonly Dictionary<(string Wave, int FadeIn), AudioStreamWav> streams = new();
     public int Count { get; private set; }
 
     /// <summary>The ambient players of every field now in the tree (made, not yet freed with their field).</summary>
@@ -167,14 +171,14 @@ public partial class AmbientSounds : Node3D
         Count++;
         Live++;
         Log.Add($"{e.Name} at {pos} -> {id} = {clip.Name} vol {clip.Volume:F2} range {min}..{max}");
-        var key = clip.Name;
+        var key = (clip.Name, clip.Event?.FadeIn ?? 0);
         if (!decoded.TryGetValue(key, out var task)) decoded[key] = task = Task.Run(() =>
         {
-            var pcm = SafeDecode.Decode(clip, out var failure);
+            var pcm = SafeDecode.Try(clip, () => EventLoopPcm.Decode(clip.Mp3, key.Item2), out var failure);
             if (failure != null) EngineCalls.Warn(failure);
-            return pcm == null ? default : (pcm, Player3DOutput.Channels(pcm));
+            return pcm;
         });
-        task.ContinueWith(t => { if (t.IsFaulted || t.Result.Pcm == null) return; var (pcm, stereo) = t.Result; var data = EventFadeIn.Bytes(pcm, clip.Event?.FadeIn ?? 0, true, out int begin, out int end); started.Enqueue(() => Start(sound, pcm, stereo, data, begin, end)); });
+        task.ContinueWith(t => { if (t.IsFaulted || t.Result == null) return; var pcm = t.Result; started.Enqueue(() => Start(sound, key, pcm)); });
     }
 
     /// <summary>The clips decoded on the pool threads, started on the main thread (<see cref="_Process"/>): a pool thread makes
@@ -211,21 +215,28 @@ public partial class AmbientSounds : Node3D
     /// <summary>A curve sound past its silent distance: not played until the listener comes back.</summary>
     bool Past(Sound s) => s.Clip.Rolloff != null && gains.IsPast(s.Index);
 
-    /// <summary>The decoded loop played: <paramref name="data"/> with the event's fade-in on its first pass, looping over
-    /// [<paramref name="loopBegin"/>, <paramref name="loopEnd"/>) frames (<see cref="EventFadeIn"/>). A stereo clip's curve
-    /// volume and panning strength are set again for its channels (<paramref name="stereo"/>, Player3DOutput).</summary>
-    void Start(Sound s, Pcm16 pcm, StereoChannels stereo, byte[] data, int loopBegin, int loopEnd)
+    /// <summary>The decoded loop played: <paramref name="pcm"/>'s bytes with the event's fade-in on its first pass, looping
+    /// over its loop range (<see cref="EventFadeIn"/>), in the one stream of its <paramref name="key"/>. A stereo clip's
+    /// curve volume and panning strength are set again for its channels (Player3DOutput).</summary>
+    void Start(Sound s, (string, int) key, EventLoopPcm pcm)
     {
         var p = s.Player;
         if (!GodotObject.IsInstanceValid(p) || !p.IsInsideTree()) return;   // the field changed or quit while the clip decoded
-        s.Stereo = stereo;
-        (s.LoopBegin, s.LoopEnd, s.Rate, s.StartedAt) = (loopBegin, loopEnd, pcm.Rate, clock);
-        if (s.Clip.Rolloff != null && !float.IsNaN(stereo.Correlation) && gains.Has(s.Index)) { gains.SetStereo(s.Index, stereo.Correlation, stereo.LeftShare); Place(s); }
-        p.Stream = new AudioStreamWav
+        if (!streams.TryGetValue(key, out var wav))
         {
-            Format = AudioStreamWav.FormatEnum.Format16Bits, Stereo = pcm.Channels == 2, MixRate = pcm.Rate, Data = data,
-            LoopMode = AudioStreamWav.LoopModeEnum.Forward, LoopBegin = loopBegin, LoopEnd = loopEnd,
-        };
+            streams[key] = wav = new AudioStreamWav
+            {
+                Format = AudioStreamWav.FormatEnum.Format16Bits, Stereo = pcm.Channels == 2, MixRate = pcm.Rate,
+                LoopMode = AudioStreamWav.LoopModeEnum.Forward, LoopBegin = pcm.LoopBegin, LoopEnd = pcm.LoopEnd,
+            };
+            WavData.Set(wav, pcm.Bytes);
+            pcm.Release();   // the stream holds its own copy; the loop's other emitters take the stream
+        }
+        var stereo = pcm.Stereo;
+        s.Stereo = stereo;
+        (s.LoopBegin, s.LoopEnd, s.Rate, s.StartedAt) = (pcm.LoopBegin, pcm.LoopEnd, pcm.Rate, clock);
+        if (s.Clip.Rolloff != null && !float.IsNaN(stereo.Correlation) && gains.Has(s.Index)) { gains.SetStereo(s.Index, stereo.Correlation, stereo.LeftShare); Place(s); }
+        p.Stream = wav;
         if (s.On && !Past(s)) p.Play();
     }
 }

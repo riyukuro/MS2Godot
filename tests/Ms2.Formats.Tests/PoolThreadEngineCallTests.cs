@@ -27,10 +27,10 @@ public class PoolThreadEngineCallTests
             "Predecode, an effect event's clip read ahead: the bank read, MpegDecoder, the fade-in bytes (EventFadeIn) and the " +
             "channel correlation (Player3DOutput.Channels) are Ms2.Audio (no engine); the warning goes through EngineCalls, and " +
             "the stream is built on the main thread (its own queue, drained in _Process)"),
-        new("audio/AmbientSounds.cs", "SafeDecode.Decode(clip, out var failure)", null,
-            "MpegDecoder and the channel correlation and power share (Player3DOutput.Channels, Ms2.Audio: no engine); the warning goes through EngineCalls"),
-        new("audio/AmbientSounds.cs", "started.Enqueue(() => Start(sound, pcm, stereo, data, begin, end))", null,
-            "bytes only (EventFadeIn.Bytes, Ms2.Audio: no engine); the stream is built on the main thread"),
+        new("audio/AmbientSounds.cs", "SafeDecode.Try(clip, () => EventLoopPcm.Decode(clip.Mp3, key.Item2), out var failure)", null,
+            "MpegFrameRun into a kept buffer, the channel correlation and power share and the fade-in (EventLoopPcm, Ms2.Audio: no engine); the warning goes through EngineCalls"),
+        new("audio/AmbientSounds.cs", "started.Enqueue(() => Start(sound, key, pcm))", null,
+            "bytes only (EventLoopPcm, Ms2.Audio: no engine); the stream is built and the buffer returned on the main thread"),
         new("scripts/SetupScreen.cs", "UiCode.Build(data, progress)", null,
             "the setup build: UiGenerator, crossgen2, src tables; the folders are read on the main thread first (UiCode.RootPath, " +
             "Precompiled.AssemblyDirs) and its log lines go through EngineCalls (DataCache, UiCode, Precompiled.Compile too)"),

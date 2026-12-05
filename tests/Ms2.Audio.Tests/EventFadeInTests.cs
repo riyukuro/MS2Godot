@@ -109,6 +109,61 @@ public class EventFadeInTests
         Assert.That(checkedCount, Is.EqualTo(3));
     }
 
+    /// <summary>The fade baked in place (the ambient loops' decode, <see cref="EventLoopPcm"/>) is <see cref="EventFadeIn.Bytes"/>,
+    /// byte for byte with the same loop range: one-shots and loops, mono and stereo, a fade-in longer than the sound, none.</summary>
+    [TestCase(1, 600, 5, true)]
+    [TestCase(2, 600, 5, true)]
+    [TestCase(2, 600, 20, true)]   // 960 frames: longer than the sound
+    [TestCase(1, 600, 20, false)]
+    [TestCase(2, 6000, 5, false)]
+    [TestCase(2, 600, 0, true)]
+    public void BakedInPlaceIsTheFadedBytes(int ch, int frames, int fadeInMs, bool loops)
+    {
+        var pcm = new Pcm16 { Rate = 48000, Channels = ch, Samples = Enumerable.Range(0, frames * ch).Select(i => (short)((i * 7919) % 30000 - 15000)).ToArray() };
+        var want = EventFadeIn.Bytes(pcm, fadeInMs, loops, out int wantBegin, out int wantEnd);
+        var b = new byte[(frames + EventFadeIn.Frames(fadeInMs, 48000)) * ch * 2 + 64];
+        pcm.ToBytes().CopyTo(b, 0);
+        int length = EventFadeIn.BakeInPlace(b, frames, ch, 48000, fadeInMs, loops, out int begin, out int end);
+        Assert.That((begin, end, length), Is.EqualTo((wantBegin, wantEnd, want.Length)));
+        Assert.That(b.AsSpan(0, length).SequenceEqual(want), Is.True);
+    }
+
+    /// <summary>
+    /// The field's ambient loops are decoded on every field load. The decode (<see cref="EventLoopPcm"/>) gives the loop's
+    /// faded bytes, loop range and channels as the decoder's PCM through <see cref="EventFadeIn.Bytes"/> did, and a loop
+    /// decoded again (the same loop in the next field) makes no new PCM array: the decoder's PCM and the faded copy of it
+    /// were each an array of the whole sound before, on the large object heap.
+    /// </summary>
+    [Test, GameData]
+    public void AnAmbientLoopDecodedAgainMakesNoNewPcmBuffer()
+    {
+        var lib = new SoundLibrary(Path.Combine(PanLevelTests.DataDir(DataSets.Var), "Sound"));
+        // the longest looping ambient sound with a fade-in, by its bank's length
+        var (ev, clip) = PanLevelTests.Fev(DataSets.Var).AllEvents
+            .Where(e => e.FadeIn > 0 && e.Loops && e.Group.Contains("/AMB", StringComparison.Ordinal))
+            .SelectMany(e => (lib.ResolveEventClips(e.FullPath) ?? []).Where(c => c != null).Select(c => (e, c)))
+            .Where(x => x.c.Loops)
+            .MaxBy(x => x.c.Seconds * x.c.Frequency * x.c.Channels);
+        var mp3 = clip.Mp3;
+        var pcm = MpegDecoder.Decode(mp3);
+        var want = EventFadeIn.Bytes(pcm, ev.FadeIn, true, out int wantBegin, out int wantEnd);
+        var stereo = Player3DOutput.Channels(pcm);
+        long second = 0;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            var got = EventLoopPcm.Decode(mp3, ev.FadeIn);
+            Assert.That((got.Rate, got.Channels, got.LoopBegin, got.LoopEnd), Is.EqualTo((pcm.Rate, pcm.Channels, wantBegin, wantEnd)));
+            Assert.That(got.Bytes.SequenceEqual(want), Is.True, "the faded bytes");
+            Assert.That(got.Stereo, Is.EqualTo(stereo));
+            got.Release();
+            if (pass == 1) second = GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+        TestContext.Out.WriteLine($"{ev.FullPath} = {clip.Name}: fade {ev.FadeIn} ms, {want.Length / 1024} KB of PCM; second decode allocated {second / 1024} KB");
+        Assert.That(want.Length, Is.GreaterThan(1 << 20), "a loop long enough to tell");
+        Assert.That(second, Is.LessThan(256 << 10), "an ambient loop decoded again makes no new PCM array");
+    }
+
     static double Power(byte[] d, int ch, int frames)
     {
         double s = 0;

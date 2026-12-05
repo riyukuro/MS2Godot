@@ -1,0 +1,71 @@
+using System.Runtime.InteropServices;
+
+namespace Ms2.Audio;
+
+/// <summary>
+/// A looping event's sound as its stream's data: decoded into a kept buffer with the event's fade-in baked in place
+/// (<see cref="EventFadeIn.BakeInPlace"/>: <see cref="EventFadeIn.Bytes"/>'s bytes and loop range, with neither the PCM
+/// array nor the faded copy of it). The field's ambient loops are decoded again on every field load, and each was those
+/// two arrays of its whole PCM (8 MB each for a long loop) on the large object heap, which the GC never compacts.
+/// <see cref="Release"/> gives the buffer back once the engine has copied the bytes.
+/// </summary>
+public sealed class EventLoopPcm
+{
+    /// <summary>The kept buffers: a field's loops are decoded at once, and the longest are over 20 MB (AMB_AbandonedForest_01).</summary>
+    static readonly KeptBuffers Buffers = new(3);
+
+    byte[] buffer;
+    public int Length, Rate, Channels, LoopBegin, LoopEnd;
+    /// <summary>The sound's channels before the fade (<see cref="Player3DOutput.Channels(Pcm16)"/>).</summary>
+    public StereoChannels Stereo;
+
+    /// <summary>The stream's 16-bit little-endian bytes; empty once released.</summary>
+    public ReadOnlySpan<byte> Bytes => buffer == null ? default : buffer.AsSpan(0, Length);
+
+    /// <summary>The looping sound of <paramref name="mpeg"/> with a fade-in of <paramref name="fadeInMs"/>: the bytes and
+    /// loop range of <see cref="EventFadeIn.Bytes"/> of <see cref="MpegDecoder.Decode(byte[])"/>'s PCM; null without a payload.</summary>
+    public static EventLoopPcm Decode(byte[] mpeg, int fadeInMs)
+    {
+        if (mpeg == null) return null;
+        var r = new EventLoopPcm();
+        int frames;
+        var run = MpegFrameRun.Open(mpeg);
+        if (run != null)
+        {
+            (r.Rate, r.Channels) = (run.Rate, run.Channels);
+            r.buffer = Buffers.Rent(checked((run.SampleCount + EventFadeIn.Frames(fadeInMs, run.Rate) * run.Channels) * 2));
+            try
+            {
+                run.DecodeInto(r.buffer);
+                run.DecodeHead(int.MaxValue);
+            }
+            catch
+            {
+                r.Release();
+                throw;
+            }
+            frames = run.Written / run.Channels;
+        }
+        else
+        {
+            // not a bank payload's frame run: the stream decoder's PCM, copied in
+            var pcm = MpegDecoder.Decode(mpeg);
+            (r.Rate, r.Channels) = (pcm.Rate, pcm.Channels);
+            frames = pcm.Frames;
+            r.buffer = Buffers.Rent(checked((frames + EventFadeIn.Frames(fadeInMs, pcm.Rate)) * pcm.Channels * 2));
+            MemoryMarshal.AsBytes(pcm.Samples.AsSpan(0, frames * pcm.Channels)).CopyTo(r.buffer);
+        }
+        r.Stereo = Player3DOutput.Channels(MemoryMarshal.Cast<byte, short>(r.buffer.AsSpan(0, frames * r.Channels * 2)), r.Channels);
+        r.Length = EventFadeIn.BakeInPlace(r.buffer, frames, r.Channels, r.Rate, fadeInMs, true, out r.LoopBegin, out r.LoopEnd);
+        return r;
+    }
+
+    /// <summary>Gives the buffer back for the next decode; <see cref="Bytes"/> is empty after.</summary>
+    public void Release()
+    {
+        var b = buffer;
+        buffer = null;
+        Length = 0;
+        if (b != null) Buffers.Return(b);
+    }
+}

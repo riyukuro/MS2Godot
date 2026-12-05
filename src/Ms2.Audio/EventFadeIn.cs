@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Ms2.Audio;
 
 /// <summary>
@@ -69,5 +71,36 @@ public static class EventFadeIn
         }
         if (loops) { loopBegin = n; loopEnd = n + frames; }
         return b;
+    }
+
+    /// <summary>
+    /// <see cref="Bytes"/> made in place, with no array of its own: <paramref name="b"/> holds the sound's
+    /// <paramref name="frames"/> frames of 16-bit little-endian PCM (<paramref name="channels"/> channels at
+    /// <paramref name="rate"/>) at its start, and room for the fade-in's <see cref="Frames"/> more when it
+    /// <paramref name="loops"/>. Its first returned bytes are then <see cref="Bytes"/>'s bytes, with the same loop range.
+    /// </summary>
+    public static int BakeInPlace(Span<byte> b, int frames, int channels, int rate, int fadeInMs, bool loops, out int loopBegin, out int loopEnd)
+    {
+        int n = Frames(fadeInMs, rate), frameBytes = channels * 2;
+        loopBegin = 0;
+        loopEnd = frames;
+        if (n <= 0 || frames == 0) return frames * frameBytes;
+        int total = loops ? n + frames : frames;
+        // a loop's frame i is the sound's frame i % frames: the sound goes on with its own start, n more frames, copied
+        // from what is already there one sound length back
+        for (int at = frames; at < total;)
+        {
+            int run = Math.Min(frames, total - at);
+            b.Slice((at - frames) * frameBytes, run * frameBytes).CopyTo(b.Slice(at * frameBytes));
+            at += run;
+        }
+        var s = MemoryMarshal.Cast<byte, short>(b);
+        for (int i = 0, o = 0; i < Math.Min(n, total); i++)
+        {
+            float g = Gain(i, n);
+            for (int c = 0; c < channels; c++, o++) s[o] = (short)(int)MathF.Round(s[o] * g);
+        }
+        if (loops) { loopBegin = n; loopEnd = n + frames; }
+        return total * frameBytes;
     }
 }
