@@ -151,6 +151,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchItemMerge();
         WatchItemRemake();
         WatchItemRemakeScroll();
+        WatchItemSocketScroll();
         // the portal and interact actions' notices & casting bar, the channel notices
         if (Ms2Godot.Net.LiveSession.Instance is { } livePortals)
         {
@@ -357,6 +358,8 @@ public partial class HudScene : Node, IUiStageHost
         unwatchItemRemake = null;
         unwatchItemRemakeScroll?.Invoke();
         unwatchItemRemakeScroll = null;
+        unwatchItemSocketScroll?.Invoke();
+        unwatchItemSocketScroll = null;
         unwatchPrestige?.Invoke();
         unwatchPrestige = null;
         unwatchCouple?.Invoke();
@@ -4686,7 +4689,7 @@ public partial class HudScene : Node, IUiStageHost
         c.OpenPetBox = OpenPetBoxDialog;
         c.OpenPetTraining = OpenPetTraining;
         // CUIService::IsDialogOpen of the ported item use dialogs
-        c.IsDialogOpen = id => id == ItemGachaBoxDialogController.UiId ? GachaBoxOpen : id == EnchantScrollDialogController.UiId ? EnchantScrollOpen : id == ItemLulluBoxDialogController.UiId ? LulluBoxOpen : id == PetExtractionScrollDialogController.UiId ? PetExtractionOpen : id == ItemPetBoxDialogController.UiId ? PetBoxOpen : id == ItemPetTrainingDialogController.UiId ? PetTrainingOpen : id == PetSystemDialogController.UiId ? PetSystemOpen : id == OtherPetSystemDialogController.UiId && OtherPetOpen;
+        c.IsDialogOpen = id => id == ItemGachaBoxDialogController.UiId ? GachaBoxOpen : id == EnchantScrollDialogController.UiId ? EnchantScrollOpen : id == ItemLulluBoxDialogController.UiId ? LulluBoxOpen : id == PetExtractionScrollDialogController.UiId ? PetExtractionOpen : id == ItemPetBoxDialogController.UiId ? PetBoxOpen : id == ItemPetTrainingDialogController.UiId ? PetTrainingOpen : id == PetSystemDialogController.UiId ? PetSystemOpen : id == OtherPetSystemDialogController.UiId ? OtherPetOpen : id == ItemSocketScrollDialogController.UiId && ItemSocketScrollOpen;
         // OpenDungeonItemBox (@0x140d24e70): DungeonRoomTable::GetRoom, then the record of the room's reward room
         c.DungeonRewardCount = roomId =>
         {

@@ -562,7 +562,18 @@ public static class ItemReader {
         // the binding is only assigned when present (vfunc_2 keeps an earlier one otherwise)
         if (r.ReadBool()) { t.HasBinding = true; t.BindingId = r.ReadLong(); t.BindingName = r.ReadUnicodeString(); }
 
-        var so = it.Socket = new ItemSocket();
+        it.Socket = ReadSocket(r);
+
+        // the couple's name and flag are only read for a partner (an earlier name stays otherwise)
+        if ((it.CoupleId = r.ReadLong()) != 0) { it.CoupleName = r.ReadUnicodeString(); it.CoupleFlag = r.ReadBool(); }
+        it.BindingId = r.ReadLong(); it.BindingName = r.ReadUnicodeString();
+    }
+
+    /// <summary>CItemSocket::ReadFromStream (itemsocket.cpp:314): u8 the most slots, u8 the open slots, then each a bool
+    /// (a gem sits there) and the gem (TSocketGemStoneInfo: i32 id, bool bound + i64 character + its name, bool locked + u8
+    /// state + i64 expiry); an open slot without a gem is null.</summary>
+    public static ItemSocket ReadSocket(ByteReader r) {
+        var so = new ItemSocket();
         so.MaxSlot = r.ReadByte();
         int count = r.ReadByte();
         for (int i = 0; i < count; i++) {
@@ -572,10 +583,7 @@ public static class ItemReader {
             if (g.HasLock = r.ReadBool()) { g.LockState = r.ReadByte(); g.LockExpireTime = r.ReadLong(); }
             so.Gems.Add(g);
         }
-
-        // the couple's name and flag are only read for a partner (an earlier name stays otherwise)
-        if ((it.CoupleId = r.ReadLong()) != 0) { it.CoupleName = r.ReadUnicodeString(); it.CoupleFlag = r.ReadBool(); }
-        it.BindingId = r.ReadLong(); it.BindingName = r.ReadUnicodeString();
+        return so;
     }
 
     /// <summary>Upstream Item.WriteTo after the appearance, GMS2: ItemStats (u8, then 9 sets of u16 count + (u16 id, BasicOption: i32 Value + f32 Rate),

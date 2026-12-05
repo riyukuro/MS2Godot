@@ -1373,6 +1373,35 @@ public sealed partial class GameTables
         }
         return remakeScrolls.TryGetValue(id, out var r) ? r : null;
     }
+    Dictionary<int, Ms2.Ui.Items.ItemSocketScrollData> socketScrolls;
+    /// <summary>CItemSocketScrollTable::GetData (itemsocketscrolldata.cpp): Load (@0x140624cc0, :136) reads
+    /// Table/itemSocketScroll.xml's &lt;scroll&gt; rows that IsElementAvailable keeps (the locale and the feature), id not 0, with
+    /// CItemSocketScrollData::Read (@0x140624810): type (XmlValue, the number), minLv and maxLv as unsigned shorts, the slot and
+    /// rank lists split at ',' (XmlTokenList), tradableCountDeduction (XmlGetAttr's bool, QueryBoolAttribute: "true", "yes" or
+    /// "1"); the last row of an id kept (SetAt); null for no row. Read on first use.</summary>
+    public Ms2.Ui.Items.ItemSocketScrollData SocketScroll(int id)
+    {
+        if (socketScrolls == null)
+        {
+            // built whole, then published by one write: a thread that finds the field set reads every row (GameTables.Shared)
+            var built = new Dictionary<int, Ms2.Ui.Items.ItemSocketScrollData>();
+            if (TableXml("itemsocketscroll.xml")?.Root is { Name.LocalName: "ms2" } root)
+                foreach (var e in root.Elements("scroll"))
+                {
+                    if (!FeatureElements.IsAvailable(packs, e)) continue;
+                    int key = Ms2.Ui.Items.ItemData.Atoi((string)e.Attribute("id") ?? "");
+                    if (key == 0) continue;
+                    static uint[] List(string s) => (s ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+                        .Select(t => (uint)Ms2.Ui.Items.ItemData.Atoi(t)).ToArray();
+                    int Num(string name) => Ms2.Ui.Items.ItemData.Atoi((string)e.Attribute(name) ?? "");
+                    bool deduction = ((string)e.Attribute("tradableCountDeduction"))?.ToLowerInvariant() is "true" or "yes" or "1";
+                    built[key] = new Ms2.Ui.Items.ItemSocketScrollData(Num("type"), (ushort)Num("minLv"), (ushort)Num("maxLv"),
+                        List((string)e.Attribute("slot")), List((string)e.Attribute("rank")), deduction);
+                }
+            socketScrolls = built;
+        }
+        return socketScrolls.TryGetValue(id, out var r) ? r : null;
+    }
     Dictionary<int, (int SalaryType, int Salary)> maidInfos;
     /// <summary>CMaidInfoTable::Find (maid.cpp:447): Load (:420) reads Table/MaidProperty.xml's &lt;Property&gt; rows by MaidID,
     /// each with its salary from CPriceTable::GetSalary (pricetable.cpp:66; LoadSalary :143 reads Table/MaidSalary.xml's

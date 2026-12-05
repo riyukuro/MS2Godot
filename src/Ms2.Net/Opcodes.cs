@@ -99,6 +99,12 @@ public enum Inbound : ushort {
     ChangeAttributes = 0xC8,   // RecvOp::ChangeAttributes (commonfiles/opcodes.h:207): UIItemRemakeOptionDialog::vfunc_79 (@0x14129daa0)
     ChangeAttributesScroll = 0xC9,   // RecvOp::ChangeAttributesScroll (commonfiles/opcodes.h:208): UIItemRemakeScrollDialog::FUN_140f59230 (@0x140f59230)
     ItemLock = 0xDB,   // RecvOp::ItemLock: CItemLockManager::OnItemLockPacket (scenestategame.cpp:3724)
+    ItemSocketSystem = 0xDE,   // RecvOp::ItemSocketSystem (commonfiles/opcodes.h): UIItemSocketSystemDialog (uiitemsocketsystemdialog.cpp)
+    ItemSocketScroll = 0xE3,   // RecvOp::ItemSocketScroll (commonfiles/opcodes.h): UIItemSocketScrollDialog::OnItemSocketScrollPacket (@0x140f64a20)
+    ItemRepackage = 0xE4,      // RecvOp::ItemRepackage (commonfiles/opcodes.h): UIItemRepackingScrollDialog (uiitemrepackingscrolldialog.cpp)
+    ItemExchange = 0x102,      // RecvOp::ItemExchange (commonfiles/opcodes.h): UIItemExchangeScrollDialog (uiitemexchangescrolldialog.cpp)
+    TransferEnchant = 0x104,   // RecvOp::TransferEnchant (commonfiles/opcodes.h): UIItemEnchantTransformDialog (uiitemenchanttransformdialog.cpp)
+    LimitBreak = 0x12E,        // RecvOp::LimitBreak (commonfiles/opcodes.h): UIUnlimitedEnchantDialog (uiunlimitedenchantdialog.cpp)
     HomeBank = 0xDC,   // RecvOp::HomeBank (commonfiles/opcodes.h:225): CSceneStateGame::OnHomeBank (scenestategame.cpp:6547)
     HomeDoctor = 0xDD, // RecvOp::HomeDoctor (commonfiles/opcodes.h:226): CSceneStateGame::OnHomeDoctor (scenestategame.cpp:6566)
     StorageInventory = 0x22,   // RecvOp::StorageInventory (commonfiles/opcodes.h:42): CStore::Dispatch (store.cpp, 0x140de3480)
@@ -278,6 +284,13 @@ public enum Outbound : ushort {
     RequestItemInventory = 0x17,
     RequestItemEnchant = 0x5E,   // SendOp::RequestItemEnchant (opcodes.h:399): UIItemEnchantDialog (uiitemenchantdialog.cpp)
     RequestItemLock = 0x87,   // SendOp::RequestItemLock: CItemLockManager (unnamed/unit_1406125d0_itemlockmanager.cpp)
+    TransferEnchant = 0x77,        // SendOp::TransferEnchant (commonfiles/opcodes.h): UIItemEnchantTransformDialog
+    ItemSocketSystem = 0x88,       // SendOp::ItemSocketSystem (commonfiles/opcodes.h): UIItemSocketSystemDialog and UIGemSettingDialog
+    ItemSocketScroll = 0x8B,       // SendOp::ItemSocketScroll (commonfiles/opcodes.h): UIItemSocketScrollDialog::SendItemSocketScroll (@0x140f670e0)
+    ItemRepack = 0x8C,             // SendOp::ItemRepack (commonfiles/opcodes.h): UIItemRepackingScrollDialog
+    ItemExchangeScroll = 0x9B,     // SendOp::ItemExchangeScroll (commonfiles/opcodes.h): UIItemExchangeScrollDialog
+    ItemExtractionScroll = 0xA0,   // SendOp::ItemExtractionScroll (commonfiles/opcodes.h): UIItemExtractionScrollDialog
+    LimitBreak = 0xBC,             // SendOp::LimitBreak (commonfiles/opcodes.h): UIUnlimitedEnchantDialog
     RequestItemStorage = 0x18,   // SendOp::RequestItemStorage (commonfiles/opcodes.h): CStore::Request*, FUN_140de2dc0, FUN_140de31f0, StoreSlot::vfunc_18
     RequestItemUse = 0x19,
     RequestItemBox = 0x1A,      // SendOp::RequestItemBox (commonfiles/opcodes.h:332): UIItemMultiOpenBoxDialog::vfunc_15 (@0x140c3f8a0)

@@ -106,6 +106,12 @@ static class Gms2Opcodes {
         [Inbound.ChangeAttributes] = 0xCA,
         [Inbound.ChangeAttributesScroll] = 0xCB,   // the scroll window's listener registers 0xcb (ctor 0x14085de63, dtor drops it 0x14085df1b)
         [Inbound.ItemLock] = 0xDD,
+        [Inbound.ItemSocketSystem] = 0xE0,   // the upstream server's SendOp table (KMS + 2 in this range)
+        [Inbound.ItemSocketScroll] = 0xE5,
+        [Inbound.ItemRepackage] = 0xE6,
+        [Inbound.ItemExchange] = 0x104,
+        [Inbound.TransferEnchant] = 0x106,
+        [Inbound.LimitBreak] = 0x130,
         [Inbound.HomeBank] = 0xDE,
         [Inbound.HomeDoctor] = 0xDF,
         [Inbound.StorageInventory] = 0x22,
@@ -290,6 +296,13 @@ static class Gms2Opcodes {
         [Outbound.RequestItemInventory] = 0x17,
         [Outbound.RequestItemEnchant] = 0x5F,
         [Outbound.RequestItemLock] = 0x88,
+        [Outbound.TransferEnchant] = 0x78,   // the upstream server's RecvOp table (KMS + 1 in this range)
+        [Outbound.ItemSocketSystem] = 0x89,
+        [Outbound.ItemSocketScroll] = 0x8C,
+        [Outbound.ItemRepack] = 0x8D,
+        [Outbound.ItemExchangeScroll] = 0x9C,
+        [Outbound.ItemExtractionScroll] = 0xA1,
+        [Outbound.LimitBreak] = 0xBE,
         [Outbound.RequestItemStorage] = 0x18,
         [Outbound.RequestItemUse] = 0x19,
         [Outbound.RequestItemBox] = 0x1A,
