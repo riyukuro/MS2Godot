@@ -240,7 +240,7 @@ public static class HtmlText
                 case "IMG":
                 {
                     // HTML_IMG: the image char's format is the default text format with the image desc
-                    Add(' ', new HtmlFormat { Image = Image(rest[n..]), Url = current.Url }, para);
+                    Add(' ', new HtmlFormat { Image = Image(rest.AsSpan(n)), Url = current.Url }, para);
                     last = current;
                     return;
                 }
@@ -252,16 +252,16 @@ public static class HtmlText
                 case "I": current = current with { Italic = true }; break;
                 case "U": current = current with { Underline = true }; break;
                 case "A":
-                    if (Attribute(rest[n..], "href") is { } href) current = current with { Url = href.Length > 0 ? href : null };
+                    if (Attribute(rest.AsSpan(n), "href") is { } href) current = current with { Url = href.Length > 0 ? href : null };
                     break;
                 case "FONT":
-                    if (Attribute(rest[n..], "color") is { } hex && ParseHex(hex) is uint col) current = current with { Color = col };
-                    if (Attribute(rest[n..], "size") is { } sz && int.TryParse(sz.Trim(), out int size) && size >= 0) current = current with { Size = size };
+                    if (Attribute(rest.AsSpan(n), "color") is { } hex && ParseHex(hex) is uint col) current = current with { Color = col };
+                    if (Attribute(rest.AsSpan(n), "size") is { } sz && int.TryParse(sz.Trim(), out int size) && size >= 0) current = current with { Size = size };
                     break;
                 case "P":
                     if (openP > 0) NewLine();                               // a P inside an open P starts a paragraph
                     openP++;
-                    if ((Attribute(rest[n..], "align") ?? "").Trim().ToLowerInvariant() is var al && al is "left" or "right" or "center" or "justify")
+                    if ((Attribute(rest.AsSpan(n), "align") ?? "").Trim().ToLowerInvariant() is var al && al is "left" or "right" or "center" or "justify")
                         para = para with { Align = al };
                     SetPara(para);                                          // an empty paragraph takes the P's format (:1269)
                     break;
@@ -271,7 +271,7 @@ public static class HtmlText
                     break;
                 case "TEXTFORMAT":
                 {
-                    var attrs = rest[n..];
+                    var attrs = rest.AsSpan(n);
                     if (ParseInt(Attribute(attrs, "indent")) is int indent) para = para with { Indent = indent };
                     if (ParseInt(Attribute(attrs, "blockindent")) is int bi and >= 0) para = para with { BlockIndent = bi };
                     if (ParseInt(Attribute(attrs, "leading")) is int ld) para = para with { Leading = ld };
@@ -419,7 +419,7 @@ public static class HtmlText
     }
 
     /// <summary>The IMG attributes (ParseHtml's HTML_SRC ... HTML_HSPACE cases; a value ParseInt rejects is skipped).</summary>
-    static HtmlImage Image(string attrs)
+    static HtmlImage Image(ReadOnlySpan<char> attrs)
     {
         var align = (Attribute(attrs, "align") ?? "").Trim().ToUpperInvariant() switch
         {
@@ -459,23 +459,38 @@ public static class HtmlText
         return stops.ToArray();
     }
 
-    // one Regex per attribute name, made once: Regex.Match(string, pattern) rebuilt the pattern string per call and its
-    // shared cache (15 entries) is smaller than the attribute names here
-    static readonly Dictionary<string, Regex> AttributeRegex = new[]
+    /// <summary>
+    /// The value of the first <paramref name="name"/>=value in a tag's attributes, null when none: the name (any case, not
+    /// inside a longer word), white space, '=', white space, then a "quoted" or 'quoted' value, else the run of chars up to
+    /// white space, '>' or '/' (an unclosed quote is part of that run). A scan, not a Regex: matching and its groups made
+    /// 11 MB of a 26 s tooltip hover sweep.
+    /// </summary>
+    internal static string Attribute(ReadOnlySpan<char> attrs, string name)
     {
-        "href", "color", "size", "align", "indent", "blockindent", "leading", "leftmargin", "rightmargin", "tabstops",
-        "width", "height", "src", "id", "vspace", "hspace",
-    }.ToDictionary(n => n, AttributePattern);
-
-    static Regex AttributePattern(string name) =>
-        new("\\b" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>/]+))", RegexOptions.IgnoreCase);
-
-    static string Attribute(string attrs, string name)
-    {
-        var m = (AttributeRegex.TryGetValue(name, out var r) ? r : AttributePattern(name)).Match(attrs);
-        if (!m.Success) return null;
-        return m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value;
+        for (int at = 0; at <= attrs.Length - name.Length; at++)
+        {
+            int found = attrs[at..].IndexOf(name, StringComparison.OrdinalIgnoreCase);
+            if (found < 0) return null;
+            at += found;
+            if (at > 0 && WordChar(attrs[at - 1])) continue;
+            int i = at + name.Length;
+            while (i < attrs.Length && char.IsWhiteSpace(attrs[i])) i++;
+            if (i >= attrs.Length || attrs[i] != '=') continue;
+            i++;
+            while (i < attrs.Length && char.IsWhiteSpace(attrs[i])) i++;
+            if (i >= attrs.Length) continue;
+            if (attrs[i] is '"' or '\'' && attrs[(i + 1)..].IndexOf(attrs[i]) is int close and >= 0)
+                return attrs.Slice(i + 1, close).ToString();
+            int j = i;
+            while (j < attrs.Length && !char.IsWhiteSpace(attrs[j]) && attrs[j] != '>' && attrs[j] != '/') j++;
+            if (j > i) return attrs[i..j].ToString();
+        }
+        return null;
     }
+
+    // a char of a word for a Regex word boundary (\w and the two joiners)
+    static bool WordChar(char c) => char.IsLetterOrDigit(c) || c is '_' or '\u200c' or '\u200d'
+        || char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.ConnectorPunctuation;
 
     /// <summary>
     /// COLOR="#..." (ParseHtml's HTML_COLOR case, sfr_render_05i.cpp:1300): after a '#', SGMLParser::ParseHexInt
@@ -491,7 +506,7 @@ public static class HtmlText
         foreach (char c in hex.AsSpan(1))
         {
             if (!Uri.IsHexDigit(c)) return null;
-            v = (v << 4) | (uint)Convert.ToInt32(c.ToString(), 16);
+            v = (v << 4) | (uint)(c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10);
         }
         return v & 0xFFFFFF;
     }

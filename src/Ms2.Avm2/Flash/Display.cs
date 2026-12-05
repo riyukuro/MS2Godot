@@ -647,22 +647,34 @@ public class AsMovieClip : AsSprite
 public sealed class Timeline
 {
     public int Frames;
+    /// <summary>Read once per layout timeline and shared by every clip of it: never changed.</summary>
     public List<(int Frame, string Name)> Labels = new();
+    /// <summary>Read once per layout timeline and shared by every clip of it: never changed.</summary>
     public List<JsonObject> Placements = new();
     public SymbolScope Scope;
 
     public static Timeline From(JsonObject tl, SymbolScope scope)
     {
-        var t = new Timeline { Scope = scope, Frames = J.I(tl?["frames"]) ?? 1 };
-        if (tl?["labels"] is JsonArray la) foreach (var l in la) t.Labels.Add((J.Iv(l["frame"]), (string)l["name"]));
-        if (tl?["children"] is JsonArray ch) foreach (var c in ch) t.Placements.Add((JsonObject)c);
-        t.Tracks = tl == null ? Array.Empty<Track>() : TrackCache.GetValue(tl, Compile);
-        return t;
+        if (tl == null) return new Timeline { Scope = scope, Frames = 1 };
+        var r = ReadCache.GetValue(tl, Read);
+        return new Timeline { Scope = scope, Frames = r.Frames, Labels = r.Labels, Placements = r.Placements, Tracks = r.Tracks };
+    }
+
+    // each clip of a symbol used to copy the labels and placements into new lists (7 MB of a 26 s tooltip hover sweep)
+    sealed record Parts(int Frames, List<(int Frame, string Name)> Labels, List<JsonObject> Placements, Track[] Tracks);
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<JsonObject, Parts> ReadCache = new();
+
+    static Parts Read(JsonObject tl)
+    {
+        var labels = new List<(int Frame, string Name)>();
+        var placements = new List<JsonObject>();
+        if (tl["labels"] is JsonArray la) foreach (var l in la) labels.Add((J.Iv(l["frame"]), (string)l["name"]));
+        if (tl["children"] is JsonArray ch) foreach (var c in ch) placements.Add((JsonObject)c);
+        return new Parts(J.I(tl["frames"]) ?? 1, labels, placements, Compile(tl));
     }
 
     /// <summary>Per placement (in <see cref="Placements"/> order): its frame span and its moves, read once per layout timeline.</summary>
     public Track[] Tracks = Array.Empty<Track>();
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<JsonObject, Track[]> TrackCache = new();
 
     static Track[] Compile(JsonObject tl)
     {
