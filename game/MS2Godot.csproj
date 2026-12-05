@@ -43,6 +43,9 @@
     <ProjectReference Include="../src/Ms2.Ui/Ms2.Ui.csproj" />
     <ProjectReference Include="../src/Ms2.UiGen/Ms2.UiGen.csproj" />
   </ItemGroup>
+  <!-- exports run on the Satori GC unless MS2_GC=stock (docs/satori-gc.md); imported before the compiler's folder below,
+       which follows the runtime pack a Satori publish pins (RuntimeFrameworkVersion) -->
+  <Import Project="../engine/satori/satori.targets" />
   <!--
     The libraries' machine code ahead of time (ReadyToRun), so a first call does not wait for the JIT: Godot loads the
     assemblies from memory, where the runtime ignores precompiled code, so scripts/Precompiled.cs loads these images from
@@ -58,7 +61,10 @@
     <Crossgen2Arch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</Crossgen2Arch>
     <!-- the package's portable id (a distribution's SDK can name its own, such as arch-x64) -->
     <Crossgen2Rid>$(Crossgen2Os.Replace('windows', 'win'))-$(Crossgen2Arch)</Crossgen2Rid>
-    <Crossgen2Dir>$(NuGetPackageRoot)microsoft.netcore.app.crossgen2.$(Crossgen2Rid)/$(BundledNETCoreAppPackageVersion)/tools/</Crossgen2Dir>
+    <!-- the version the SDK restores: the runtime a publish pins (RuntimeFrameworkVersion, satori.targets), else the
+         SDK's own; the export ships this compiler, so it is the one of the runtime it ships -->
+    <Crossgen2Version>$([MSBuild]::ValueOrDefault('$(RuntimeFrameworkVersion)', '$(BundledNETCoreAppPackageVersion)'))</Crossgen2Version>
+    <Crossgen2Dir>$(NuGetPackageRoot)microsoft.netcore.app.crossgen2.$(Crossgen2Rid)/$(Crossgen2Version)/tools/</Crossgen2Dir>
     <Crossgen2Exe>$(Crossgen2Dir)crossgen2</Crossgen2Exe>
     <Crossgen2Exe Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(Crossgen2Dir)crossgen2.exe</Crossgen2Exe>
   </PropertyGroup>
@@ -73,7 +79,7 @@
   </PropertyGroup>
   <!-- the compiler package: with PublishReadyToRun the SDK downloads it itself (the same version; a second item is NU1505) -->
   <ItemGroup Condition="'$(Ms2Precompile)' == 'true' And '$(PublishReadyToRun)' != 'true'">
-    <PackageDownload Include="Microsoft.NETCore.App.Crossgen2.$(Crossgen2Rid)" Version="[$(BundledNETCoreAppPackageVersion)]" />
+    <PackageDownload Include="Microsoft.NETCore.App.Crossgen2.$(Crossgen2Rid)" Version="[$(Crossgen2Version)]" />
   </ItemGroup>
   <Target Name="PrecompileLibraries" AfterTargets="Build" DependsOnTargets="_SyncByMvid;_PrecompileInputs" Condition="'$(Ms2Precompile)' == 'true'"
           Inputs="@(_Precompile)" Outputs="@(_Precompile->'$(OutDir)r2r/%(Filename).dll')">
@@ -179,6 +185,4 @@
   <Target Name="PublishCrossgen2" AfterTargets="Publish" DependsOnTargets="_PrecompileInputs">
     <Copy SourceFiles="@(_Crossgen2Files)" DestinationFolder="$(PublishDir)crossgen2" SkipUnchangedFiles="true" Condition="'@(_Crossgen2Files)' != ''" />
   </Target>
-  <!-- exports run on the Satori GC unless MS2_GC=stock (docs/satori-gc.md) -->
-  <Import Project="../engine/satori/satori.targets" />
 </Project>

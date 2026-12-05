@@ -9,6 +9,9 @@
     <Ms2SatoriVersion>10.0.14-ms2</Ms2SatoriVersion>
     <!-- the .NET runtime the Satori build is merged with: the publish's runtime pack must be the same version -->
     <Ms2SatoriRuntime>10.0.14</Ms2SatoriRuntime>
+    <!-- the rids with a pinned build (the Ms2SatoriFile items below): their Satori publish pins the runtime pack to
+         Ms2SatoriRuntime (satori.targets) -->
+    <Ms2SatoriRids>linux-x64;win-x64</Ms2SatoriRids>
   </PropertyGroup>
   <ItemGroup>
     <Ms2SatoriFile Include="libcoreclr.so" Rid="linux-x64" Sha256="52cf7d2e6bae83ca2c77ea9fc13c5ebbb1035eb78d7b920d543634c4c67e21c1" />

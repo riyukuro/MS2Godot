@@ -42,6 +42,11 @@ switch away.
 Satori is for the desktop exports only. Mobile exports (and macOS, which has no pinned build) take the stock runtime:
 they need no setting, and `MS2_GC=satori` on such a rid stops the export.
 
+A Satori export pins the .NET runtime pack, and the ReadyToRun compiler with it, to the release the Satori build was
+merged with (10.0.14, `Ms2SatoriRuntime` in `satori.props`), so it works with any .NET 10 SDK: a newer SDK downloads
+that runtime pack from NuGet instead of using its own newer runtime. Stock exports keep the newest runtime the SDK
+knows, and builds for the editor and the tests run on the installed runtime as before.
+
 A stock publish into a folder that holds an earlier Satori publish puts the stock files back (and the other way round):
 the swapped files are copied on every publish.
 
@@ -192,6 +197,6 @@ The source with its build output takes about 6 GB.
 ## Updating
 
 A new Satori commit, a new .NET servicing release or a new build image needs new pins in `build.sh`, a new `Ms2SatoriVersion`
-(`10.0.<patch>-msN`), new hashes in `satori.props` and a new release `satori-<version>` (the `package` step). The .NET version of the SDK that exports and the runtime version
-of the Satori build must be the same: the ReadyToRun code in the export is compiled against the SDK's runtime.
-`Ms2SatoriRuntime` in `satori.props` names that version, and a Satori export with another runtime pack stops.
+(`10.0.<patch>-msN`), new hashes in `satori.props` and a new release `satori-<version>` (the `package` step). `Ms2SatoriRuntime` in `satori.props` names the
+.NET release the Satori build replaces files of: a Satori export takes that release's runtime pack (and compiles its
+ReadyToRun code against that pack's CoreLib), and a Satori export with another runtime pack stops.

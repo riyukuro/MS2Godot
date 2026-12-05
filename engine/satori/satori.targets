@@ -18,6 +18,19 @@
          local rebuild of the pinned source through with a warning (native builds differ in bytes across toolchains) -->
     <Ms2SatoriUnpinned Condition="'$(Ms2SatoriUnpinned)' == ''">$(MS2_SATORI_UNPINNED)</Ms2SatoriUnpinned>
   </PropertyGroup>
+  <!--
+    The Satori files replace part of one .NET servicing release (Ms2SatoriRuntime), so a Satori publish takes that
+    release's runtime pack whatever SDK runs it: a self-contained publish otherwise takes the runtime pack of the newest
+    runtime the SDK knows (a newer SDK, a newer pack), and the check below stops it. RuntimeFrameworkVersion is what the
+    SDK reads for the runtime pack (Microsoft.NETCore.App.Runtime.<rid>, restored from NuGet when it is not in the
+    cache), and so for the framework files, the host libraries and the CoreLib the ReadyToRun step compiles against.
+    Set here, before the SDK's targets read it, and only for a self-contained publish of a pinned rid that keeps
+    Satori: builds for the editor, framework-dependent builds, the tests and the stock GC keep the SDK's own runtime.
+  -->
+  <PropertyGroup Condition="'$(RuntimeFrameworkVersion)' == '' And '$(SelfContained)' == 'true' And '$(RuntimeIdentifier)' != ''
+                            And '$(Ms2Gc)' != 'stock' And $([System.String]::Copy(';$(Ms2SatoriRids);').Contains(';$(RuntimeIdentifier);'))">
+    <RuntimeFrameworkVersion>$(Ms2SatoriRuntime)</RuntimeFrameworkVersion>
+  </PropertyGroup>
   <!-- after the ReadyToRun step: the app assemblies are precompiled against the stock CoreLib, as with any runtime
        servicing update -->
   <Target Name="Ms2SatoriRuntime" AfterTargets="ComputeFilesToPublish"
@@ -63,7 +76,7 @@
     </ItemGroup>
     <!-- the Satori CoreLib next to the other framework assemblies of another servicing release is an untested mix -->
     <Error Condition="'@(_Ms2StockOtherRuntime)' != ''"
-           Text="The publish takes .NET runtime @(_Ms2StockOtherRuntime->'%(NuGetPackageVersion)'->Distinct()), the Satori build is for $(Ms2SatoriRuntime) (engine/satori/satori.props): export with the .NET SDK that bundles runtime $(Ms2SatoriRuntime), or with MS2_GC=stock (docs/satori-gc.md)" />
+           Text="The publish takes .NET runtime @(_Ms2StockOtherRuntime->'%(NuGetPackageVersion)'->Distinct()), the Satori build is for $(Ms2SatoriRuntime) (engine/satori/satori.props): a Satori publish pins RuntimeFrameworkVersion to it unless the build sets its own: drop that setting, or export with MS2_GC=stock (docs/satori-gc.md)" />
     <GetFileHash Files="@(_Ms2SatoriFiles)" Algorithm="SHA256" Condition="'$(_Ms2GcUsed)' == 'satori'">
       <Output TaskParameter="Items" ItemName="_Ms2SatoriHashed" />
     </GetFileHash>
