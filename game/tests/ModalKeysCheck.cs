@@ -9,7 +9,8 @@ namespace Ms2Godot.Tests;
 /// the dialog toggles (UIModalDialog::vfunc_8 @0x141a55380 -> vfunc_47 @0x141a556d0, uimodaldialog.cpp:34/84; the pc's state flag 0x20
 /// and CKeyTable::SetMode(0), uicommon.cpp:1540-1682). It drives real key events through the window's input path
 /// (Input.ParseInputEvent), the same one a pressed key takes, and reads what the game does with them. It opens the HUD offline,
-/// holds Up as the baseline (the own player walks), then opens the auto-loot options (a UIModalDialog, type 0x4e6c) and presses
+/// holds Up as the baseline (the own player walks until it has covered WalkGoal, so the walk is bound by distance, not by frames: a
+/// fixed frame count walked a fast-loading run into the wall and left the walk after the close no room), then opens the auto-loot options (a UIModalDialog, type 0x4e6c) and presses
 /// Up, C (jump), X (attack), Space, 1 (quick slot) and I (inventory): the player must stay, take no stance and no dialog may open.
 /// A key pressed and released with the dialog up must not move the player after it closes (no stuck move), and a key pressed with it up
 /// works after it closes. Quits with 0 when all of that holds, else 1.
@@ -29,6 +30,11 @@ public partial class ModalKeysDriver : Node
 {
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     static readonly Key[] Held = { Key.Up, Key.C, Key.X, Key.Space, Key.Key1, Key.I };
+    /// <summary>The distance a held Up walks in the baseline and after the close. Far above the 0.5 that tells a walk from a stand,
+    /// far below the free room the spawn spot has (~500), so neither walk reaches the blocker whatever the frame time.</summary>
+    const float WalkGoal = 40f;
+    /// <summary>Frames a walk may take to cover WalkGoal (a loaded machine runs slow frames).</summary>
+    const int WalkFrames = 600;
     HudScene hud;
     Player me;
     Vector3 start;
@@ -71,9 +77,9 @@ public partial class ModalKeysDriver : Node
             }
             case 1:
             {
-                if (++wait < 30) return;
+                if (Moved() < WalkGoal && ++wait < WalkFrames) return;
                 Key_(Key.Up, false);
-                if (Moved() < 0.5f) { Finish(false, $"baseline: held Up moved the player {Moved():F2}, the check has no walk to compare"); return; }
+                if (Moved() < WalkGoal) { Finish(false, $"baseline: held Up moved the player {Moved():F2} in {wait} frames, the check has no walk to compare"); return; }
                 note = $"baseline Up moved {Moved():F1}";
                 wait = 0; stage = 2;
                 return;
@@ -131,10 +137,10 @@ public partial class ModalKeysDriver : Node
             }
             default:
             {
-                if (++wait < 30) return;
+                if (Moved() < WalkGoal && ++wait < WalkFrames) return;
                 Key_(Key.Up, false);
                 bool inv = Shown(Get(hud, "inventory"));
-                bool ok = Moved() > 0.5f && inv;
+                bool ok = Moved() >= WalkGoal && inv;
                 Finish(ok, note + $"; closed, Up moved {Moved():F1}, I: inventory {(inv ? "opened" : "closed")}");
                 return;
             }
