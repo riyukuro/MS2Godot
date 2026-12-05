@@ -231,14 +231,18 @@ public class GameOptionTests
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
     }
 
-    /// <summary>A character file without displayLearningQuestV2 starts on only for a character created before 2017-06-29 (FUN_14125c970).</summary>
+    /// <summary>A character file without displayLearningQuestV2 starts on only for a character created before 2017-06-29 (FUN_14125c970),
+    /// that date's midnight in the server's zone (CMsTime local: the UTC fields plus CalcZoneOffset).</summary>
     [Test]
     public void TheLearningQuestSwitchOfAFileWithoutItFollowsTheCreationDate()
     {
         long Day(int y, int m, int d) => new DateTimeOffset(y, m, d, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
-        Assert.That(GameOption.CharacterFlag.LearningQuestDefault(Day(2016, 3, 1)), Is.True);
-        Assert.That(GameOption.CharacterFlag.LearningQuestDefault(Day(2017, 6, 28)), Is.True);
-        Assert.That(GameOption.CharacterFlag.LearningQuestDefault(Day(2017, 6, 29)), Is.False);
-        Assert.That(GameOption.CharacterFlag.LearningQuestDefault(Day(2026, 12, 5)), Is.False);
+        Assert.That(GameOption.CharacterFlag.LearningQuestDefault(Day(2016, 3, 1), 0), Is.True);
+        Assert.That(GameOption.CharacterFlag.LearningQuestDefault(Day(2017, 6, 29) - 1, 0), Is.True);
+        Assert.That(GameOption.CharacterFlag.LearningQuestDefault(Day(2017, 6, 29), 0), Is.False);
+        Assert.That(GameOption.CharacterFlag.LearningQuestDefault(Day(2026, 12, 5), 0), Is.False);
+        // a zone of UTC+9 (offset -32400): its midnight is 15:00 UTC the day before
+        Assert.That(GameOption.CharacterFlag.LearningQuestDefault(Day(2017, 6, 28) + 15 * 3600 - 1, -32400), Is.True);
+        Assert.That(GameOption.CharacterFlag.LearningQuestDefault(Day(2017, 6, 28) + 15 * 3600, -32400), Is.False);
     }
 }

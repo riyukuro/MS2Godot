@@ -150,11 +150,12 @@ public static class GameOptions
         autoLoot.Load(characterDoc, RegionCn(), FeatureById(0x2e), FeatureById(0x8c));
         etc = new GameOption.Etc();             // FUN_141261780, then LoadGameOptionEtc (gameoption.cpp:1806)
         etc.Load(characterDoc);
-        // FUN_14125c970: a file without the switch gets it from the character's creation time (on only before 2017-06-29),
+        // FUN_14125c970: a file without the switch gets it from the character's creation time (on only before 2017-06-29 in the server's zone),
         // written back at once.
         if (!learningQuest.Load(characterDoc) && f != null)
         {
-            learningQuest.Value = GameOption.CharacterFlag.LearningQuestDefault(Ms2Godot.Flow.Session.Chosen?.User?.CreationTime ?? long.MaxValue);
+            learningQuest.Value = GameOption.CharacterFlag.LearningQuestDefault(Ms2Godot.Flow.Session.Chosen?.User?.CreationTime ?? long.MaxValue,
+                Ms2.Net.MsTime.CalcZoneOffset);
             learningQuest.Save(characterDoc);
             WriteCharacterFile();
         }
