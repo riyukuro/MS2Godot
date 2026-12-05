@@ -40,6 +40,8 @@ public sealed partial class PlayerTombstone : Node3D
     ModelData md;
     string archive, folder;
     readonly List<int> effectIds = new();
+    /// <summary>The gems whose missing model was warned about: once per gem, not per death.</summary>
+    static readonly HashSet<int> MissingGemWarned = new();
     object effectScope;
 
     /// <summary>The tomb for the PC body <paramref name="pc"/> (its feet position) under <paramref name="parent"/>, or null when the
@@ -65,7 +67,7 @@ public sealed partial class PlayerTombstone : Node3D
                 {
                     // the urn names no asset, or a kfm whose nif is not next to it (both only in the GMS2 data:
                     // TombGemSweepTests); the plain tomb is the port's stand-in
-                    GD.PushWarning($"tombstone: gem {gem.Id} model '{attr.Kfm}' not in the data, plain tomb");
+                    if (MissingGemWarned.Add(gem.Id)) GD.PushWarning($"tombstone: gem {gem.Id} model '{attr.Kfm}' not in the data, plain tomb");
                     gem = null;
                     attr = null;
                 }
@@ -110,10 +112,6 @@ public sealed partial class PlayerTombstone : Node3D
         catch (Exception ex) { GD.PushWarning($"tombstone: {ex.Message}"); return null; }
     }
 
-    /// <summary>
-    /// The gem row's kfm (pc.cpp:4070-4075): "urn:gamebryo-animation:" and its file name without folder and extension
-    /// (<see cref="Ms2.Ui.TombGems.KfmName"/>), an asset found by name, as the mounts' urns (<see cref="Mount.FindModel"/>).
-    /// </summary>
     /// <summary>The kfm, its folder and its nif (null when the nif is not next to the kfm).</summary>
     static (KfmFile Kfm, string Folder, string Nif) Model(PackSet packs, string archive, string entry)
     {
@@ -123,6 +121,10 @@ public sealed partial class PlayerTombstone : Node3D
         return (kfm, folder, packs.Exists(archive, nif) ? nif : null);
     }
 
+    /// <summary>
+    /// The gem row's kfm (pc.cpp:4070-4075): "urn:gamebryo-animation:" and its file name without folder and extension
+    /// (<see cref="Ms2.Ui.TombGems.KfmName"/>), an asset found by name, as the mounts' urns (<see cref="Mount.FindModel"/>).
+    /// </summary>
     internal static (string Archive, string Entry) GemKfm(PackSet packs, string kfm)
     {
         string name = Ms2.Ui.TombGems.KfmName(kfm);
@@ -140,7 +142,7 @@ public sealed partial class PlayerTombstone : Node3D
         {
             int id = session?.SpawnKeptEffect(fx[i], this, Ms2.Audio.SoundMusicEffectState.CasterMyPc) ?? 0;
             if (id != 0) { effectIds.Add(id); effectScope = session.KeptEffectScope; }
-            GD.Print($"tomb: effect {fx[i]} id {id}");
+            if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"tomb: effect {fx[i]} id {id}");
         }
         State.EffectsTaken();
     }

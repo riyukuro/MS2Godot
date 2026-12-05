@@ -24,11 +24,11 @@ public partial class LiveSession
             catch (System.Exception e) { GD.Print($"live: feature table unavailable ({e.Message})"); gemTombFeature = false; }
         }
         if (gemTombFeature != true) return null;
-        int id = World.NpcEmoticons.Live?.WornGemId(objectId, TombGems.GemType) ?? 0;
+        int id = World.NpcEmoticons.Live?.WornGemIdSynced(objectId, TombGems.GemType) ?? 0;
         if (id == 0) return null;
         tombGems ??= TombGems.Load(packs);
         var worn = new TombGems.Worn(id, tombGems.Find(id));
-        GD.Print($"live: tomb gem {id} of {objectId} row {worn.Data != null}");
+        if (LiveCheck) GD.Print($"live: tomb gem {id} of {objectId} row {worn.Data != null}");
         return worn;
     }
 }

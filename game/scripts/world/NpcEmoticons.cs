@@ -610,6 +610,14 @@ public sealed partial class NpcEmoticons : CanvasLayer
     /// PC (an npc caster).</summary>
     public int WornGemId(int objectId, int type) => pcs.TryGetValue(objectId, out var x) ? x.Gems.WornGemId(type) : 0;
 
+    /// <summary><see cref="WornGemId"/> for a PC that may have come in since the last frame's sync (a PC that spawns already
+    /// dead builds its tomb before the balloons' tick saw it): the field's PCs synced first when it is not known yet.</summary>
+    public int WornGemIdSynced(int objectId, int type)
+    {
+        if (!pcs.ContainsKey(objectId)) SyncPcs();
+        return WornGemId(objectId, type);
+    }
+
     /// <summary>PC::vfunc_66(n) (pc.cpp:1236-1259): the emotion 1 (<see cref="Ms2.Ui.Hud.DamageFonts.StanceLoadsFont"/>) with a
     /// usable type 2 gem loads its font.</summary>
     void OnBattleStance(int objectId, int emotion)
