@@ -1577,24 +1577,8 @@ public partial class FieldText : Node2D
         {
             node?.QueueFree();
             node = null;
-            var def = (JsonObject)tf.Symbol["text"].DeepClone();
-            if (f?.font is string font) def["fontClass"] = font;
-            if (f?.size is { } size && !Rt.IsNullish(size)) def["size"] = Rt.ToNumber(size);
-            if (f?.color is { } c && !Rt.IsNullish(c)) def["color"] = $"#{Rt.ToUint32(c) & 0xffffff:x6}";
-            if (f?.align is string align) def["align"] = align;
-            if (f?.leading is { } l && !Rt.IsNullish(l)) def["leading"] = Rt.ToNumber(l);
-            def["wordWrap"] = tf.wordWrap;
-            def["multiline"] = tf.multiline;
-            def["initial"] = "";
-            def["readable"] = tf.antiAliasType == "advanced" ? true : null;
-            def["readOnly"] = tf.type != "input";
-            def["autoSize"] = tf.autoSizeMode != "none";
-            var sym = new JsonObject
-            {
-                ["bounds"] = new JsonObject { ["x"] = box.X, ["y"] = box.Y, ["w"] = box.W, ["h"] = box.H },
-                ["text"] = def,
-            };
-            node = new TextNode(scope, sym, sx, sy) { PlacedInField = true };
+            var def = Def(tf, key);
+            node = new TextNode(scope, def, new Rect2((float)box.X, (float)box.Y, (float)box.W, (float)box.H), null, sx, sy) { PlacedInField = true };
             AddChild(node);
             if (Filters() is { } filters) node.ApplyFilters(filters, sy);
             built = key; hasBuilt = true; builtBox = box;
@@ -1643,6 +1627,47 @@ public partial class FieldText : Node2D
 
     int shownLine;
     bool shownAtEnd;
+
+    /// <summary>What a field's text definition is made from besides the layout's own definition.</summary>
+    readonly record struct DefKey(object Font, object Size, object Color, object Align, object Leading, bool WordWrap, bool Multiline,
+        bool Readable, bool ReadOnly, bool AutoSize);
+
+    // the text definitions made from each layout definition, by format. A hover builds a new tooltip and every field of it
+    // again with the same formats; cloning and filling the definition per field was 24 MB of a 26 s hover sweep. The node
+    // only reads its definition, so fields of one look share one. A layout definition keeps a bounded few.
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<JsonNode, Dictionary<DefKey, JsonObject>> defs = new();
+    const int DefsPerSymbol = 32;
+
+    /// <summary>How many text definitions were made (tests).</summary>
+    public static int DefsMade;
+
+    /// <summary>Forgets every text definition made (tests).</summary>
+    public static void ClearDefs() => defs.Clear();
+
+    static JsonObject Def(AsTextField tf, Look look)
+    {
+        var src = tf.Symbol["text"];
+        var key = new DefKey(look.Font, look.Size, look.Color, look.Align, look.Leading, look.WordWrap, look.Multiline,
+            tf.antiAliasType == "advanced", tf.type != "input", tf.autoSizeMode != "none");
+        var made = defs.GetOrCreateValue(src);
+        if (made.TryGetValue(key, out var def)) return def;
+        DefsMade++;
+        def = (JsonObject)src.DeepClone();
+        if (key.Font is string font) def["fontClass"] = font;
+        if (key.Size is { } size) def["size"] = Rt.ToNumber(size);
+        if (key.Color is { } c) def["color"] = $"#{Rt.ToUint32(c) & 0xffffff:x6}";
+        if (key.Align is string align) def["align"] = align;
+        if (key.Leading is { } l) def["leading"] = Rt.ToNumber(l);
+        def["wordWrap"] = key.WordWrap;
+        def["multiline"] = key.Multiline;
+        def["initial"] = "";
+        def["readable"] = key.Readable ? true : null;
+        def["readOnly"] = key.ReadOnly;
+        def["autoSize"] = key.AutoSize;
+        if (made.Count >= DefsPerSymbol) made.Clear();
+        made[key] = def;
+        return def;
+    }
 
     // the filters part of the look: the layout string of Filters(), made again only when the filters differ from the
     // ones it was made for (each sync of the field asks it, and the string was 28 MB of a 20 min play). The placement's

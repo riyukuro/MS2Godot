@@ -240,12 +240,17 @@ public partial class TextNode : Node2D
     public JsonNode Def;
 
     public TextNode(UiScope scope, JsonObject sym, double sx, double sy, NineCtx nine = null)
+        : this(scope, sym["text"], UiBuilder.Rc(sym["bounds"]), (string)sym["kind"], sx, sy, nine) { }
+
+    /// <summary>A field drawn from a text definition (<see cref="Def"/>, only read) in a box; kind is the symbol's
+    /// ("staticText" is never clipped).</summary>
+    public TextNode(UiScope scope, JsonNode def, Rect2 bounds, string kind, double sx, double sy, NineCtx nine = null)
     {
-        Def = sym["text"];
+        Def = def;
         ExportedImage = src => scope.Assets.ExportedImage(scope.MovieKey, scope.RootKey, src);
         LoadedImage = scope.Assets.EmoticonImage;
         Readable = (bool?)Def["readable"] == true;
-        Bounds = UiBuilder.Rc(sym["bounds"]);
+        Bounds = bounds;
         if (nine != null) Bounds = nine.Map(Bounds);
         lineRatios = scope.Assets.LineRatios((string)Def["fontClass"]);
         AscentRatio = scope.Assets.AscentRatio((string)Def["fontClass"]);
@@ -281,7 +286,7 @@ public partial class TextNode : Node2D
         Label.PivotOffset = Vector2.Zero;
         ApplyLineAdvance();
         // a timeline field's static text is never clipped; an auto-sized field grows to its text (TextClip)
-        Clips = (string)sym["kind"] != "staticText" && (bool?)Def["autoSize"] != true;
+        Clips = kind != "staticText" && (bool?)Def["autoSize"] != true;
         ReadOnly = (bool?)Def["readOnly"] != false;
         AddChild(clip);
         clip.Inner.AddChild(snap);
@@ -610,7 +615,20 @@ public partial class TextNode : Node2D
         // parsed whole, as FlashHtml.Parse does
         var p = htmlParser;
         string add = null;
-        if (p != null && p.Continuable && multiline == htmlMultiline && html.Length >= htmlParsed.Length && html.StartsWith(htmlParsed, StringComparison.Ordinal))
+        float fieldSize = FieldSize;
+        bool continues = p != null && p.Continuable && multiline == htmlMultiline && html.Length >= htmlParsed.Length && html.StartsWith(htmlParsed, StringComparison.Ordinal);
+        if (!continues && Parsed.Find(html, multiline, fieldSize) is { } done)
+        {
+            // the same html was parsed before for a field of this size: its text and runs are taken as they were. Nothing
+            // goes on from it (no parser kept): an html that goes on from this one is parsed whole.
+            htmlParser = null; htmlParsed = html; htmlMultiline = multiline;
+            runStyles = done.Runs; runCount = done.Count; HasSizedRuns = done.Sized; images = null;
+            labelText = done.Text;
+            SyncWindow();
+            Label.QueueRedraw();
+            return;
+        }
+        if (continues)
             add = html.Substring(htmlParsed.Length);
         else
         {
@@ -622,7 +640,6 @@ public partial class TextNode : Node2D
         htmlParsed = html;
         int from = p.Count;
         p.Feed(add);
-        float fieldSize = FieldSize;
         for (int i = from; i < p.Count; i++)
         {
             var f = p.Formats[i];
@@ -636,8 +653,49 @@ public partial class TextNode : Node2D
         runCount = p.Count;
         // the line break the last P's end makes is not a line of its own (AsTextField.SetHtml: not in the field's text, so not in numLines)
         labelText = p.Text(EndBreak(p, html));
+        // a whole parse without images is kept for the next field given the same html (an image's box is the node's own)
+        if (!continues && images == null) { HtmlParses++; Parsed.Keep(html, multiline, fieldSize, new(labelText, runStyles, runCount, HasSizedRuns)); }
         SyncWindow();
         Label.QueueRedraw();
+    }
+
+    /// <summary>How many htmls without images were parsed whole (tests).</summary>
+    public static int HtmlParses;
+
+    /// <summary>An html's text and run styles as a whole parse left them; the runs are only read below <see cref="Count"/>
+    /// (a node that goes on from its own parse writes past it).</summary>
+    public sealed record ParsedHtml(string Text, GlyphStyle[] Runs, int Count, bool Sized);
+
+    /// <summary>
+    /// The htmls parsed whole, by html, multiline flag and field size. A hover builds a new tooltip and sets every field's
+    /// html again; mostly the same htmls as the last hovers (the labels, and the item hovered again). Parsing them again was
+    /// 22 MB of a 26 s hover sweep. What a parse makes depends only on these three. Bounded: past its budget of chars it
+    /// starts empty again.
+    /// </summary>
+    public static class Parsed
+    {
+        const int Budget = 1 << 18;
+        static readonly Dictionary<(string Html, bool Multiline, float Size), ParsedHtml> kept = new();
+        static int chars;
+
+        public static ParsedHtml Find(string html, bool multiline, float size)
+        {
+            lock (kept) return kept.TryGetValue((html, multiline, size), out var p) ? p : null;
+        }
+
+        public static void Keep(string html, bool multiline, float size, ParsedHtml parsed)
+        {
+            int n = html.Length + parsed.Text.Length + parsed.Count;
+            if (n > Budget / 8) return;
+            lock (kept)
+            {
+                if (chars + n > Budget) { kept.Clear(); chars = 0; }
+                if (kept.TryAdd((html, multiline, size), parsed)) chars += n;
+            }
+        }
+
+        /// <summary>Forgets every parse (tests).</summary>
+        public static void Clear() { lock (kept) { kept.Clear(); chars = 0; } }
     }
 
     /// <summary>True when the text and the run styles kept from the pieces fed in equal those of the html parsed whole (a check for the
