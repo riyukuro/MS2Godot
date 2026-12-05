@@ -1302,7 +1302,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     }
 
     /// <summary>The shown camera is the placed one, not on its way to it: the follow ease (vfunc_39's loose and its 3 s blend) has
-    /// ended, so a screen point of a world anchor no longer moves while the player stands still.</summary>
+    /// ended, so a screen point of a world anchor no longer moves while the player stands still. False while a trigger camera
+    /// places the camera (the follow view is not the shown one then).</summary>
     public bool CameraAtPlacedView { get; private set; }
 
     bool eulerLogged;
@@ -1724,6 +1725,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
                 camera.GlobalTransform = s.Transform();
                 camera.Fov = s.Fov;
                 triggerCameraShown = true;
+                CameraAtPlacedView = false;   // the follow view is not shown; Show sets it again when the follow mode places the camera
                 if (TriggerCamera.Boss is { } boss)
                 {
                     // the boss mode is a CTargetCameraMode: CameraMgr::Update's fog bias is its m_50 (camera.cpp:828-829), the
