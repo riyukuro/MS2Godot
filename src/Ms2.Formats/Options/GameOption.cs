@@ -440,6 +440,10 @@ public sealed class GameOption
         public CharacterFlag(string section, string key) { this.section = section; this.key = key; }
         public static CharacterFlag MouseControl() => new("interface", "EnableMouseControl");
         public static CharacterFlag LearningQuest() => new("status", "displayLearningQuestV2");
+        /// <summary>FUN_14125c970 (gameoptionstruct.cpp:1545-1556), a character file without the switch: it starts on (the
+        /// learning quest window does not open by itself) for a character created before 2017-06-29 and off for a newer one;
+        /// <paramref name="creationUnixSeconds"/> is the character's creation time.</summary>
+        public static bool LearningQuestDefault(long creationUnixSeconds) => creationUnixSeconds < 1498694400;   // 2017-06-29 00:00 UTC
         /// <summary>True when the attribute was there (the client's readers return 1 then).</summary>
         public bool Load(XDocument d) => Xml.ReadBool(d, section, key, ref Value);
         public void Save(XDocument d) => Xml.WriteBool(d, section, key, Value);

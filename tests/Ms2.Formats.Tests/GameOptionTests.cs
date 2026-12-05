@@ -230,4 +230,15 @@ public class GameOptionTests
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
     }
+
+    /// <summary>A character file without displayLearningQuestV2 starts on only for a character created before 2017-06-29 (FUN_14125c970).</summary>
+    [Test]
+    public void TheLearningQuestSwitchOfAFileWithoutItFollowsTheCreationDate()
+    {
+        long Day(int y, int m, int d) => new DateTimeOffset(y, m, d, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        Assert.That(GameOption.CharacterFlag.LearningQuestDefault(Day(2016, 3, 1)), Is.True);
+        Assert.That(GameOption.CharacterFlag.LearningQuestDefault(Day(2017, 6, 28)), Is.True);
+        Assert.That(GameOption.CharacterFlag.LearningQuestDefault(Day(2017, 6, 29)), Is.False);
+        Assert.That(GameOption.CharacterFlag.LearningQuestDefault(Day(2026, 12, 5)), Is.False);
+    }
 }
