@@ -1,11 +1,12 @@
 <Project>
   <!--
-    The Satori build the exports ship (docs/satori-gc.md): its version, the three runtime files per rid and their
-    SHA-256 as built by engine/satori/build.sh from the pinned commits. The export stops when a pinned file is missing
-    or differs from its hash (MS2_SATORI_UNPINNED=1: a warning instead, for a local rebuild). One item per line: build.sh reads these lines.
+    The Satori build the exports ship (docs/satori-gc.md): its version, the five runtime files per rid (runtime, JIT,
+    CoreLib, and the debugger's DAC and DBI) and their SHA-256 as built by engine/satori/build.sh from the pinned commits.
+    The export stops when a pinned file is missing or differs from its hash (MS2_SATORI_UNPINNED=1: a warning instead,
+    for a local rebuild). One item per line: build.sh and fetch.sh read these lines.
   -->
   <PropertyGroup>
-    <Ms2SatoriVersion>10.0.14-ms1</Ms2SatoriVersion>
+    <Ms2SatoriVersion>10.0.14-ms2</Ms2SatoriVersion>
     <!-- the .NET runtime the Satori build is merged with: the publish's runtime pack must be the same version -->
     <Ms2SatoriRuntime>10.0.14</Ms2SatoriRuntime>
   </PropertyGroup>
@@ -13,8 +14,12 @@
     <Ms2SatoriFile Include="libcoreclr.so" Rid="linux-x64" Sha256="52cf7d2e6bae83ca2c77ea9fc13c5ebbb1035eb78d7b920d543634c4c67e21c1" />
     <Ms2SatoriFile Include="libclrjit.so" Rid="linux-x64" Sha256="8f9d72bad423a189614429815814d21e3ce561c47c0279c4fb2c4b0c04581251" />
     <Ms2SatoriFile Include="System.Private.CoreLib.dll" Rid="linux-x64" Sha256="a1cf0b1b1e965be62f9672de5cb230d28db1a25b63b6bad45d8a876d22718ffa" />
-    <Ms2SatoriFile Include="coreclr.dll" Rid="win-x64" Sha256="62d7f288be0b2b75d21e92c1428731bc052908258743aba7dd55b273853feb8c" />
-    <Ms2SatoriFile Include="clrjit.dll" Rid="win-x64" Sha256="93358ec47f6fb7bf5052339a391ff00cb90b0cc6d22588e85a419139d404935a" />
+    <Ms2SatoriFile Include="libmscordaccore.so" Rid="linux-x64" Sha256="cc60c11846d1a4184e2acb2b888fa49e37c39bd6dbb86582da42509db75484d4" />
+    <Ms2SatoriFile Include="libmscordbi.so" Rid="linux-x64" Sha256="9e8b7926d2f646a979895583539c9bb4540aa40f133057f2bdc03ecfcb8b563c" />
+    <Ms2SatoriFile Include="coreclr.dll" Rid="win-x64" Sha256="1b90c56cce508dc31ce2f3ace91354eb792643dbcb7b31cae17462c440d577c3" />
+    <Ms2SatoriFile Include="clrjit.dll" Rid="win-x64" Sha256="7734d0db5d0f4c5fc324589fa371e4358e47152b4614b50a7963a97563eb309d" />
     <Ms2SatoriFile Include="System.Private.CoreLib.dll" Rid="win-x64" Sha256="2633406de313cf85eb7158b237fc3d110c47104059c4d53d7a21b9bd34626a8f" />
+    <Ms2SatoriFile Include="mscordaccore.dll" Rid="win-x64" Sha256="fb6cc6012d2cfea14b1956fae70080fc1eec4c17fba0ad41d547be2b514e25af" />
+    <Ms2SatoriFile Include="mscordbi.dll" Rid="win-x64" Sha256="0b554d02b02551cb2065c34c7926431090ebeb11a161af731a2e3ef30269ff66" />
   </ItemGroup>
 </Project>

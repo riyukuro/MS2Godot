@@ -1,7 +1,8 @@
 <Project>
   <!--
     The exports run on the Satori GC (docs/satori-gc.md): a self-contained publish (what the Godot export runs) gets the
-    three Satori runtime files in place of the stock ones. Ms2Gc picks the GC: satori (the default on the rids pinned
+    Satori runtime files in place of the stock ones (runtime, JIT, CoreLib, and the debugger's data access and debugging
+    libraries, which read the runtime's own data structures and so must come from the same build). Ms2Gc picks the GC: satori (the default on the rids pinned
     in satori.props, linux-x64 and win-x64) or stock (the default on every other rid). It is a build property
     (-p:Ms2Gc=stock) or the MS2_GC environment variable, which is how a Godot export gets it (MS2_GC=stock in the
     environment of the export command).
@@ -39,7 +40,9 @@
       <_Ms2StockGc Include="@(ResolvedFileToPublish)" Condition="
           '%(Filename)%(Extension)' == 'libcoreclr.so' Or '%(Filename)%(Extension)' == 'libclrjit.so' Or
           '%(Filename)%(Extension)' == 'coreclr.dll' Or '%(Filename)%(Extension)' == 'clrjit.dll' Or
-          '%(Filename)%(Extension)' == 'System.Private.CoreLib.dll'" />
+          '%(Filename)%(Extension)' == 'System.Private.CoreLib.dll' Or
+          '%(Filename)%(Extension)' == 'libmscordaccore.so' Or '%(Filename)%(Extension)' == 'libmscordbi.so' Or
+          '%(Filename)%(Extension)' == 'mscordaccore.dll' Or '%(Filename)%(Extension)' == 'mscordbi.dll'" />
     </ItemGroup>
     <Message Importance="high" Condition="'$(_Ms2GcUsed)' == 'stock'" Text="GC: stock .NET runtime ($(RuntimeIdentifier))" />
     <ItemGroup Condition="'$(_Ms2GcUsed)' == 'stock'">

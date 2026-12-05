@@ -1,15 +1,18 @@
 #!/bin/bash
-# Builds the Satori GC runtime files the exports ship (docs/satori-gc.md): libcoreclr, libclrjit and
-# System.Private.CoreLib.dll for linux-x64 (coreclr.dll, clrjit.dll and CoreLib for win-x64), from the Satori 10.0 branch
-# merged with the .NET runtime servicing tag the project uses. The merge commit is made here with a fixed author and
-# date, so the same pins give the same commit and the same tree on every machine.
+# Builds the Satori GC runtime files the exports ship (docs/satori-gc.md): libcoreclr, libclrjit,
+# System.Private.CoreLib.dll, libmscordaccore and libmscordbi for linux-x64 (the .dll ones for win-x64), from the
+# Satori 10.0 branch merged with the .NET runtime servicing tag the project uses. The merge commit is made here with a
+# fixed author and date, so the same pins give the same commit and the same tree on every machine.
 #
-#   engine/satori/build.sh <work dir> [source|linux|windows|install]   (default: source, linux, install)
+#   engine/satori/build.sh <work dir> [source|linux|windows|install|package]   (default: source, linux, install)
 #
 #   source   fetch both pinned commits into <work dir>/runtime and check out the merge
 #   linux    build linux-x64 in the .NET cross build image (needs docker; the result needs glibc 2.27, as stock .NET 10)
 #   windows  build win-x64 (run on Windows from Git Bash, with Visual Studio 2022 and the C++ workload)
 #   install  copy the built files to <work dir>/out/<rid>, write SHA256SUMS, and check them against satori.props
+#   package  the release files engine/satori/fetch.sh and CI download, from <work dir>/out (both rids, every file
+#            matching its pin): <work dir>/release/satori-<version>-linux-x64.tar.gz, ...-win-x64.zip and SHA256SUMS,
+#            for the release tagged satori-<version>. The archives are byte-for-byte the same on every run.
 #
 # Environment:
 #   SATORI_INSTALL_DIR  also copy the files to $SATORI_INSTALL_DIR/<rid> (the export picks them up from
@@ -23,7 +26,7 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-work=${1:?usage: engine/satori/build.sh <work dir> [source|linux|windows|install]}
+work=${1:?usage: engine/satori/build.sh <work dir> [source|linux|windows|install|package]}
 step=${2:-}
 
 satori_repo=https://github.com/VSadov/Satori.git
@@ -137,14 +140,18 @@ windows_step() {
     cmd //c build.cmd -subset "$subset+clr.alljits" -c Release -arch x64 "/p:PatchVersion=$patch_version" /p:NuGetAudit=false
 }
 
-# The three files per rid: native runtime, JIT, and CoreLib as precompiled by clr.nativecorelib (below artifacts/bin;
-# IL/ holds the IL-only CoreLib, which would run every CoreLib method through the JIT).
+# The files per rid: native runtime, JIT, CoreLib as precompiled by clr.nativecorelib (below artifacts/bin; IL/ holds
+# the IL-only CoreLib, which would run every CoreLib method through the JIT), and the data access (DAC) and debugging
+# (DBI) libraries that dotnet-dump, createdump and debuggers load to read the runtime's structures: those must come
+# from the same build as the runtime (clr.runtime builds them).
 files_of() {
     case "$1" in
         linux-x64) echo coreclr/linux.x64.Release/libcoreclr.so coreclr/linux.x64.Release/libclrjit.so \
-            coreclr/linux.x64.Release/System.Private.CoreLib.dll ;;
+            coreclr/linux.x64.Release/System.Private.CoreLib.dll \
+            coreclr/linux.x64.Release/libmscordaccore.so coreclr/linux.x64.Release/libmscordbi.so ;;
         win-x64) echo coreclr/windows.x64.Release/coreclr.dll coreclr/windows.x64.Release/clrjit.dll \
-            coreclr/windows.x64.Release/System.Private.CoreLib.dll ;;
+            coreclr/windows.x64.Release/System.Private.CoreLib.dll \
+            coreclr/windows.x64.Release/mscordaccore.dll coreclr/windows.x64.Release/mscordbi.dll ;;
     esac
 }
 
@@ -177,11 +184,56 @@ install_step() {
     echo "version $version"
 }
 
+package_step() {
+    local rid name pin
+    cd "$work/out"
+    for rid in linux-x64 win-x64; do
+        while read -r name pin; do
+            [ -f "$rid/$name" ] && [ "$(sha256sum "$rid/$name" | cut -d' ' -f1)" = "$pin" ] ||
+                { echo "build.sh: package: $rid/$name is missing or differs from satori.props" >&2; exit 1; }
+        done < <(sed -n "s:.*Include=\"\([^\"]*\)\" Rid=\"$rid\" Sha256=\"\([0-9a-f]*\)\".*:\1 \2:p" "$here/satori.props")
+    done
+    mkdir -p "$work/release"
+    # only the pinned files, sorted, with a fixed date, owner and mode: the same bytes on every run
+    python3 -I - "$here/satori.props" "$work/out" "$work/release" "$version" <<'PY'
+import gzip, hashlib, io, re, sys, tarfile, zipfile
+props, out, rel, version = sys.argv[1:]
+pins = re.findall(r'Include="([^"]+)" Rid="([^"]+)" Sha256="([0-9a-f]+)"', open(props).read())
+sums = []
+for rid in ("linux-x64", "win-x64"):
+    names = sorted(n for n, r, _ in pins if r == rid)
+    blobs = {n: open(f"{out}/{rid}/{n}", "rb").read() for n in names}
+    sums += [(hashlib.sha256(blobs[n]).hexdigest(), f"{rid}/{n}") for n in names]
+    if rid.startswith("win-"):
+        with zipfile.ZipFile(f"{rel}/satori-{version}-{rid}.zip", "w") as z:
+            for n in names:
+                i = zipfile.ZipInfo(f"{rid}/{n}", (2026, 1, 1, 0, 0, 0))
+                i.compress_type, i.external_attr = zipfile.ZIP_DEFLATED, 0o644 << 16
+                z.writestr(i, blobs[n], compresslevel=9)
+    else:
+        raw = io.BytesIO()
+        with tarfile.open(fileobj=raw, mode="w", format=tarfile.USTAR_FORMAT) as t:
+            for n in names:
+                i = tarfile.TarInfo(f"{rid}/{n}")
+                i.size, i.mtime, i.mode, i.uid, i.gid, i.uname, i.gname = len(blobs[n]), 1767225600, 0o755, 0, 0, "", ""
+                t.addfile(i, io.BytesIO(blobs[n]))
+        with open(f"{rel}/satori-{version}-{rid}.tar.gz", "wb") as f:
+            with gzip.GzipFile(fileobj=f, mode="wb", mtime=0, filename="") as g:
+                g.write(raw.getvalue())
+with open(f"{rel}/SHA256SUMS", "w", newline="\n") as f:
+    f.writelines(f"{h}  {p}\n" for h, p in sums)
+PY
+    cd "$work/release"
+    ls -l
+    echo "release tag satori-$version: upload the files above"
+}
+
 case "$step" in
     '') source_step; linux_step; install_step ;;
     source) source_step ;;
     linux) linux_step ;;
     windows) windows_step ;;
     install) install_step ;;
+    package) package_step ;;
     *) echo "build.sh: unknown step $step" >&2; exit 2 ;;
 esac

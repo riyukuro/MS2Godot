@@ -1,7 +1,7 @@
 # Satori GC
 
 The exported game runs on [Satori](https://github.com/VSadov/Satori), an experimental garbage collector for .NET, in
-place of the stock .NET GC. The export swaps three runtime files; the game code and the .NET version (10.0.14)
+place of the stock .NET GC. The export swaps five runtime files; the game code and the .NET version (10.0.14)
 stay the same. `MS2_GC=stock` exports with the stock runtime instead.
 
 ## Why
@@ -43,7 +43,7 @@ Satori is for the desktop exports only. Mobile exports (and macOS, which has no 
 they need no setting, and `MS2_GC=satori` on such a rid stops the export.
 
 A stock publish into a folder that holds an earlier Satori publish puts the stock files back (and the other way round):
-the three files are copied on every publish.
+the swapped files are copied on every publish.
 
 Set it as the `MS2_GC` environment variable of the export command, or as an MSBuild property (`-p:Ms2Gc=stock`) of a
 `dotnet publish`:
@@ -52,7 +52,7 @@ Set it as the `MS2_GC` environment variable of the export command, or as an MSBu
 MS2_GC=stock godot-mono --path game --headless --export-release Linux ../build/linux/MS2Godot.x86_64
 ```
 
-The publish names the GC (`GC: Satori 10.0.14-ms1 (linux-x64, from ...)` or `GC: stock .NET runtime (...)`). A Godot
+The publish names the GC (`GC: Satori 10.0.14-ms2 (linux-x64, from ...)` or `GC: stock .NET runtime (...)`). A Godot
 export does not print it; it is in the MSBuild log of the export, below the Godot user data folder in
 `mono/build_logs/<project hash>_ExportRelease/msbuild_log.txt`. The game names the GC it runs at the end of its boot
 line: `UI code: ...; render thread: separate; gc: satori`. The GC recorder (`MS2_GCLOG`) writes it into its header too.
@@ -63,37 +63,64 @@ default mode instead. The GC recorder header names the mode (`latency LowLatency
 
 A run from the editor or `dotnet build` uses the shared .NET runtime and so the stock GC. Only exports change. To run
 the test scenes (`tools/scenes/run-all.sh`) on Satori, copy the .NET folder's `dotnet`, `host/` and
-`shared/Microsoft.NETCore.App/` to a new folder, put the three Satori files into its `Microsoft.NETCore.App/10.0.14/`,
+`shared/Microsoft.NETCore.App/` to a new folder, put the Satori files into its `Microsoft.NETCore.App/10.0.14/`,
 and point `DOTNET_ROOT` at it. The runtime then reports its version as `10.0.14-dev` (a local build of the runtime).
 
 ## Where the files come from
 
-`engine/satori/satori.targets` (imported by `game/MS2Godot.csproj`) replaces the three stock files in the publish list:
+`engine/satori/satori.targets` (imported by `game/MS2Godot.csproj`) replaces five stock files in the publish list:
 
-| rid | files |
-|---|---|
-| linux-x64 | `libcoreclr.so`, `libclrjit.so`, `System.Private.CoreLib.dll` |
-| win-x64 | `coreclr.dll`, `clrjit.dll`, `System.Private.CoreLib.dll` |
+| rid | runtime, JIT, CoreLib | data access (DAC), debugging (DBI) |
+|---|---|---|
+| linux-x64 | `libcoreclr.so`, `libclrjit.so`, `System.Private.CoreLib.dll` | `libmscordaccore.so`, `libmscordbi.so` |
+| win-x64 | `coreclr.dll`, `clrjit.dll`, `System.Private.CoreLib.dll` | `mscordaccore.dll`, `mscordbi.dll` |
 
-It takes them from `<local app data>/MS2Godot/satori/<version>/<rid>/` (`~/.local/share/...` on Linux,
-`%LOCALAPPDATA%\...` on Windows), or from `MS2_SATORI_DIR/<rid>/`. A missing file stops the export with a message that
+The DAC and DBI read the runtime's own data structures (the heap, threads, stacks) for `createdump`, `dotnet-dump` and
+debuggers. They must come from the same build as the runtime (`coreclr.dll` records the build stamps of its DAC and
+DBI), so the export ships the ones built with the Satori runtime. A dump of an export opens with them:
+`dotnet-dump collect -p <pid>` (the runtime starts `createdump` itself, which also works where only a parent process
+may trace) or a crash dump (`DOTNET_DbgEnableMiniDump=1`), then `dotnet-dump analyze <dump>`, with
+`setclrpath <export folder>/data_MS2Godot_<platform>_x86_64` (where the export keeps the runtime) if the tool does not
+find the DAC on its own. A local build reports the runtime version 42.42.42.42424, so a debugger that looks the DAC up
+by version (`mscordaccore_amd64_amd64_<version>.dll`) needs the folder given the same way. A Godot export copies
+`createdump` without its executable bit: `chmod +x` it first.
+
+Threads, stacks and modules read as on the stock GC (`clrthreads`, `clrstack -all`, `clrmodules`, `dumpdomain`). The
+GC heap does not: Satori gives the DAC no heap data (`GetGCHeapData` reads a pointer Satori leaves unset, a
+`TODO: Satori` in its source), so `eeheap` and `dumpheap` stop the tool and `gcroot` fails. For a heap investigation,
+export with `MS2_GC=stock`.
+
+The export takes the Satori files from `<local app data>/MS2Godot/satori/<version>/<rid>/` (`~/.local/share/...` on
+Linux, `%LOCALAPPDATA%\...` on Windows), or from `MS2_SATORI_DIR/<rid>/`. A missing file stops the export with a message that
 names the build script, `MS2_GC=stock` and this page. `engine/satori/satori.props` pins the version and each file's
 SHA-256; a file that differs from the pin also stops the export. A rebuild of the pinned source on another machine does
 not give the same bytes: `MS2_SATORI_UNPINNED=1` (or `-p:Ms2SatoriUnpinned=true`) lets such files through with a
 warning, for local builds only.
 
-The files are not in the repository. Build them with `engine/satori/build.sh` (below).
+The files are not in the repository. Download them with `engine/satori/fetch.sh` or build them with
+`engine/satori/build.sh` (both below).
+
+`engine/satori/fetch.sh <dir> [rid...]` downloads the release `satori-<version>` (version from `satori.props`): one
+archive per rid (`satori-<version>-linux-x64.tar.gz`, `satori-<version>-win-x64.zip`) and `SHA256SUMS`. Every file must
+match its pin in `satori.props`, both as listed in `SHA256SUMS` and as unpacked; only the pinned files are kept, in
+`<dir>/<rid>/`. Point the export at them with `MS2_SATORI_DIR=<dir>`, or fetch into
+`<local app data>/MS2Godot/satori/<version>` where the export looks by default.
 
 ## CI
 
-The CI workflows export with the stock runtime (`MS2_GC=stock` in their environment) until the pinned Satori files are
-published somewhere CI can fetch and check them. An export without the Satori files and without `MS2_GC` stops with
-the missing-files message instead of falling back to stock: a release build that silently ships the stock GC would
-bring back the pauses above with nothing in the log to show it.
+The CI workflow (`.github/workflows/ci.yml`) fetches the release files with `fetch.sh` and publishes the .NET part of
+the Linux and Windows exports with them (the `dotnet publish` a Godot export runs, on the runtime `Ms2SatoriRuntime`
+names). When the release cannot be downloaded or a file differs from its pin, the job prints the warning
+`Satori GC: The pinned Satori files could not be fetched ...` and publishes with `MS2_GC=stock`; the publish log names
+the GC either way.
+
+Outside CI there is no fallback: an export without the Satori files and without `MS2_GC` stops with the missing-files
+message. A release build that silently shipped the stock GC would bring back the pauses above with nothing in the log
+to show it.
 
 ## Building
 
-`engine/satori/build.sh <work dir> [source|linux|windows|install]` builds the pinned source:
+`engine/satori/build.sh <work dir> [source|linux|windows|install|package]` builds the pinned source:
 
 - **Source.** VSadov/Satori, branch `10.0-based`, commit `8404655e4` (Satori on runtime 10.0.12), merged with
   dotnet/runtime tag `v10.0.14` (commit `6aa72daa2`, the runtime of the .NET 10.0.14 release). The merge has no
@@ -107,6 +134,10 @@ bring back the pauses above with nothing in the log to show it.
   Windows host also builds the subset `clr.alljits`: crossgen2 needs one of those JITs to precompile CoreLib.
 - **install.** Copies the files to `<work dir>/out/<rid>/`, writes `SHA256SUMS` and compares them with `satori.props`;
   `SATORI_INSTALL_DIR=<local app data>/MS2Godot/satori/<version>` also installs them for the export.
+- **package.** Makes the release files `fetch.sh` and CI download from `<work dir>/out/` (both rids, every file matching
+  its pin): `<work dir>/release/satori-<version>-linux-x64.tar.gz`, `satori-<version>-win-x64.zip` and `SHA256SUMS`.
+  The archives hold `<rid>/<file>` with a fixed date, owner and mode, so they are the same bytes on every run. They are
+  published as the assets of the release tagged `satori-<version>`.
 
 The build is the runtime's own subset build: `-subset clr.runtime+clr.jit+clr.corelib+clr.nativecorelib -c Release`.
 The source with its build output takes about 6 GB.
@@ -114,6 +145,6 @@ The source with its build output takes about 6 GB.
 ## Updating
 
 A new Satori commit, a new .NET servicing release or a new build image needs new pins in `build.sh`, a new `Ms2SatoriVersion`
-(`10.0.<patch>-msN`) and new hashes in `satori.props`. The .NET version of the SDK that exports and the runtime version
+(`10.0.<patch>-msN`), new hashes in `satori.props` and a new release `satori-<version>` (the `package` step). The .NET version of the SDK that exports and the runtime version
 of the Satori build must be the same: the ReadyToRun code in the export is compiled against the SDK's runtime.
 `Ms2SatoriRuntime` in `satori.props` names that version, and a Satori export with another runtime pack stops.
