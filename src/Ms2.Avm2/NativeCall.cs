@@ -27,6 +27,18 @@ abstract class NativeCall
     /// <summary>The member's parameter names (for a coercion's TypeError).</summary>
     protected string[] names;
 
+    /// <summary>The value of each parameter an AS3 call leaves out: its default, else undefined for an object parameter and
+    /// null or zero for the rest (what <see cref="Runtime"/>'s reflected call fills in). Read once per process.</summary>
+    internal object[] Defaults;
+
+    /// <summary>Argument <paramref name="i"/> as <see cref="Runtime.From{T}"/> coerces it, or the parameter's default when
+    /// the call left it out (unboxed, no allocation).</summary>
+    protected T Opt<T>(Runtime rt, object[] a, int i) => i < a.Length ? rt.From<T>(a[i], names[i]) : Defaults[i] is T t ? t : default;
+
+    /// <summary>The value an AS3 call gives a parameter it leaves out.</summary>
+    internal static object Missing(ParameterInfo p) =>
+        p.HasDefaultValue ? p.DefaultValue : p.ParameterType == typeof(object) ? Rt.Undef : p.ParameterType.IsValueType ? Activator.CreateInstance(p.ParameterType) : null;
+
     /// <summary>Calls a typed member with AS3 values: each argument is coerced to its parameter's type as
     /// <see cref="Runtime.FromAs"/> does, and the result converted as <see cref="Runtime.ToAs"/> does (Rt.Undef for void),
     /// without an argument array or a box per coerced value. <paramref name="a"/> holds at least one value per parameter
@@ -119,6 +131,7 @@ abstract class NativeCall
         c ??= new Reflected();
         c.method = mi;
         c.names = Array.ConvertAll(ps, p => p.Name);
+        c.Defaults = Array.ConvertAll(ps, Missing);
         return c;
     }
 
@@ -225,7 +238,7 @@ abstract class NativeCall
         Func<TS, T1, TR> f;
         protected override void Bind(MethodInfo mi) => f = mi?.CreateDelegate<Func<TS, T1, TR>>();
         public override object Call(object self, object[] a) => Arg(a[0], out T1 x) ? f((TS)self, x) : Slow(self, a);
-        public override object CallAs(Runtime rt, object self, object[] a) => CallAs1(rt, self, a[0]);
+        public override object CallAs(Runtime rt, object self, object[] a) => CallAs1(rt, self, a.Length > 0 ? a[0] : Defaults[0]);
         public override object CallAs1(Runtime rt, object self, object x) => Ret(f((TS)self, rt.From<T1>(x, names[0])));
     }
 
@@ -238,7 +251,7 @@ abstract class NativeCall
             if (!Arg(a[0], out T1 x)) return Slow(self, a);
             f((TS)self, x); return null;
         }
-        public override object CallAs(Runtime rt, object self, object[] a) => CallAs1(rt, self, a[0]);
+        public override object CallAs(Runtime rt, object self, object[] a) => CallAs1(rt, self, a.Length > 0 ? a[0] : Defaults[0]);
         public override object CallAs1(Runtime rt, object self, object x) { f((TS)self, rt.From<T1>(x, names[0])); return Rt.Undef; }
     }
 
@@ -249,7 +262,7 @@ abstract class NativeCall
         public override object Call(object self, object[] a) =>
             Arg(a[0], out T1 x) && Arg(a[1], out T2 y) ? f((TS)self, x, y) : Slow(self, a);
         public override object CallAs(Runtime rt, object self, object[] a) =>
-            Ret(f((TS)self, rt.From<T1>(a[0], names[0]), rt.From<T2>(a[1], names[1])));
+            Ret(f((TS)self, Opt<T1>(rt, a, 0), Opt<T2>(rt, a, 1)));
     }
 
     sealed class I2V<TS, T1, T2> : NativeCall where TS : class
@@ -263,7 +276,7 @@ abstract class NativeCall
         }
         public override object CallAs(Runtime rt, object self, object[] a)
         {
-            f((TS)self, rt.From<T1>(a[0], names[0]), rt.From<T2>(a[1], names[1])); return Rt.Undef;
+            f((TS)self, Opt<T1>(rt, a, 0), Opt<T2>(rt, a, 1)); return Rt.Undef;
         }
     }
 
@@ -274,7 +287,7 @@ abstract class NativeCall
         public override object Call(object self, object[] a) =>
             Arg(a[0], out T1 x) && Arg(a[1], out T2 y) && Arg(a[2], out T3 z) ? f((TS)self, x, y, z) : Slow(self, a);
         public override object CallAs(Runtime rt, object self, object[] a) =>
-            Ret(f((TS)self, rt.From<T1>(a[0], names[0]), rt.From<T2>(a[1], names[1]), rt.From<T3>(a[2], names[2])));
+            Ret(f((TS)self, Opt<T1>(rt, a, 0), Opt<T2>(rt, a, 1), Opt<T3>(rt, a, 2)));
     }
 
     sealed class I3V<TS, T1, T2, T3> : NativeCall where TS : class
@@ -288,7 +301,7 @@ abstract class NativeCall
         }
         public override object CallAs(Runtime rt, object self, object[] a)
         {
-            f((TS)self, rt.From<T1>(a[0], names[0]), rt.From<T2>(a[1], names[1]), rt.From<T3>(a[2], names[2])); return Rt.Undef;
+            f((TS)self, Opt<T1>(rt, a, 0), Opt<T2>(rt, a, 1), Opt<T3>(rt, a, 2)); return Rt.Undef;
         }
     }
 
@@ -315,7 +328,7 @@ abstract class NativeCall
         Func<T1, TR> f;
         protected override void Bind(MethodInfo mi) => f = mi?.CreateDelegate<Func<T1, TR>>();
         public override object Call(object self, object[] a) => Arg(a[0], out T1 x) ? f(x) : Slow(self, a);
-        public override object CallAs(Runtime rt, object self, object[] a) => CallAs1(rt, self, a[0]);
+        public override object CallAs(Runtime rt, object self, object[] a) => CallAs1(rt, self, a.Length > 0 ? a[0] : Defaults[0]);
         public override object CallAs1(Runtime rt, object self, object x) => Ret(f(rt.From<T1>(x, names[0])));
     }
 
@@ -328,7 +341,7 @@ abstract class NativeCall
             if (!Arg(a[0], out T1 x)) return Slow(self, a);
             f(x); return null;
         }
-        public override object CallAs(Runtime rt, object self, object[] a) => CallAs1(rt, self, a[0]);
+        public override object CallAs(Runtime rt, object self, object[] a) => CallAs1(rt, self, a.Length > 0 ? a[0] : Defaults[0]);
         public override object CallAs1(Runtime rt, object self, object x) { f(rt.From<T1>(x, names[0])); return Rt.Undef; }
     }
 
@@ -337,7 +350,7 @@ abstract class NativeCall
         Func<T1, T2, TR> f;
         protected override void Bind(MethodInfo mi) => f = mi?.CreateDelegate<Func<T1, T2, TR>>();
         public override object Call(object self, object[] a) => Arg(a[0], out T1 x) && Arg(a[1], out T2 y) ? f(x, y) : Slow(self, a);
-        public override object CallAs(Runtime rt, object self, object[] a) => Ret(f(rt.From<T1>(a[0], names[0]), rt.From<T2>(a[1], names[1])));
+        public override object CallAs(Runtime rt, object self, object[] a) => Ret(f(Opt<T1>(rt, a, 0), Opt<T2>(rt, a, 1)));
     }
 
     sealed class S2V<T1, T2> : NativeCall
@@ -351,7 +364,7 @@ abstract class NativeCall
         }
         public override object CallAs(Runtime rt, object self, object[] a)
         {
-            f(rt.From<T1>(a[0], names[0]), rt.From<T2>(a[1], names[1])); return Rt.Undef;
+            f(Opt<T1>(rt, a, 0), Opt<T2>(rt, a, 1)); return Rt.Undef;
         }
     }
 }

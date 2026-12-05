@@ -162,10 +162,12 @@ public sealed partial class Runtime
         public readonly MethodInfo Method;
         public readonly ParameterInfo[] Params;   // shared: read only
         public readonly bool Rest, Direct;
+        public readonly object[] Missing;          // a left-out argument's value (reading DefaultValue boxes it on every read)
         public Signature(MethodInfo mi)
         {
             Method = mi;
             var ps = Params = mi.GetParameters();
+            Missing = Array.ConvertAll(ps, NativeCall.Missing);
             Rest = ps.Length > 0 && ps[^1].ParameterType == typeof(object[]) && ps[^1].GetCustomAttribute<ParamArrayAttribute>() != null;
             // the typed call (NativeCall.CallAs): every parameter a type FromAs coerces without a box of its own
             Direct = !Rest && ps.Length <= 3 && Array.TrueForAll(ps, p => Runtime.Direct(p.ParameterType));
@@ -186,14 +188,14 @@ public sealed partial class Runtime
         {
             if (!isStatic) CheckSelf(t, self, cls);
             native ??= NativeCall.Of(mi);
-            if (direct && a.Length >= ps.Length && native.Typed) return native.CallAs(this, self, a);
+            if (direct && native.Typed) return native.CallAs(this, self, a);
             var call = ps.Length == 0 ? Array.Empty<object>() : new object[ps.Length];
             for (int i = 0; i < ps.Length; i++)
             {
                 if (rest && i == ps.Length - 1) { call[i] = a.Length > i ? a[i..] : Array.Empty<object>(); break; }
                 var pt = ps[i].ParameterType;
                 if (i < a.Length) call[i] = FromAs(a[i], pt, ps[i].Name);
-                else call[i] = ps[i].HasDefaultValue ? ps[i].DefaultValue : pt == typeof(object) ? Rt.Undef : pt.IsValueType ? Activator.CreateInstance(pt) : null;
+                else call[i] = sig.Missing[i];
             }
             // the member's exception comes out as itself (NativeCall unwraps the reflection path's)
             var r = native.Call(self, call);
@@ -234,9 +236,9 @@ public sealed partial class Runtime
         if (pt == typeof(object)) return v;
         if (pt == typeof(string)) return Rt.IsNullish(v) ? null : Rt.ToString(v);
         if (pt == typeof(double)) return Rt.ToNumber(v);
-        if (pt == typeof(int)) return Rt.ToInt32(v);
+        if (pt == typeof(int)) return Rt.Box(Rt.ToInt32(v));
         if (pt == typeof(uint)) return Rt.ToUint32(v);
-        if (pt == typeof(bool)) return Rt.ToBoolean(v);
+        if (pt == typeof(bool)) return Rt.Box(Rt.ToBoolean(v));
         if (pt == typeof(float)) return (float)Rt.ToNumber(v);
         if (Rt.IsNullish(v)) return null;
         if (pt.IsInstanceOfType(v)) return v;

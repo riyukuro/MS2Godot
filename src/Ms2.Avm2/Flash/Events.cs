@@ -3,9 +3,8 @@ namespace Ms2.Avm2.Flash;
 [AsClass("flash.events.EventDispatcher")]
 public class AsEventDispatcher : AsObject
 {
-    sealed class Listener { public AsFunction F; public int Priority; public long Order; }
+    sealed class Listener { public AsFunction F; public int Priority; }
     Dictionary<string, List<Listener>> bubble, capture;
-    static long order;
     AsObject target;
 
     [AsCtor] void Ctor(object[] a) { target = a.Length > 0 ? a[0] as AsObject : null; }
@@ -20,9 +19,14 @@ public class AsEventDispatcher : AsObject
         if (type == null || listener == null) return;
         var map = useCapture ? (capture ??= new()) : (bubble ??= new());
         if (!map.TryGetValue(type, out var l)) map[type] = l = new();
-        if (l.Any(x => Rt.StrictEquals(x.F, listener))) return;
-        l.Add(new Listener { F = listener, Priority = priority, Order = order++ });
-        l.Sort((x, y) => x.Priority != y.Priority ? y.Priority.CompareTo(x.Priority) : x.Order.CompareTo(y.Order));
+        // higher priority first, then in the order added: the new one goes after every listener of its priority or above
+        int at = l.Count;
+        for (int i = l.Count - 1; i >= 0; i--)
+        {
+            if (Rt.StrictEquals(l[i].F, listener)) return;
+            if (l[i].Priority < priority) at = i;
+        }
+        l.Insert(at, new Listener { F = listener, Priority = priority });
         if (BroadcastTypes.Contains(type)) RT.Player?.Broadcast(type, this, true);
     }
 

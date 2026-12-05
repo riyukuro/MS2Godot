@@ -31,7 +31,9 @@ public struct Mat
     }
 }
 
-public struct RectD
+/// <summary>Equality is per field as double.Equals compares (NaN equals NaN, 0 equals -0), what the default ValueType.Equals
+/// does through reflection, boxing every field, for a struct holding doubles.</summary>
+public struct RectD : IEquatable<RectD>
 {
     public double X, Y, W, H;
     bool valid;
@@ -48,6 +50,9 @@ public struct RectD
         return new RectD(x0, y0, x1 - x0, y1 - y0);
     }
     public override string ToString() => IsEmpty ? "(empty)" : $"({X:0.#},{Y:0.#} {W:0.#}x{H:0.#})";
+    public bool Equals(RectD o) => valid == o.valid && X.Equals(o.X) && Y.Equals(o.Y) && W.Equals(o.W) && H.Equals(o.H);
+    public override bool Equals(object o) => o is RectD r && Equals(r);
+    public override int GetHashCode() => HashCode.Combine(X, Y, W, H, valid);
 }
 
 [AsClass("flash.geom.Point")]

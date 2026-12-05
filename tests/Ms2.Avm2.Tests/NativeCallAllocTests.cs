@@ -15,6 +15,7 @@ public class NativeAllocProbe : AsEventDispatcher
     [As] public int count { get; set; }
     [As] public string label { get; set; } = "x";
     [As] public double scaled(double a, int b) => a * b;
+    [As] public int plus(int a, int b = 3, bool twice = false) => twice ? 2 * (a + b) : a + b;
     [As] public void heard(object e) => Heard++;
     [As] public NativeAllocProbe other { get; set; }
 }
@@ -93,6 +94,19 @@ public class NativeCallAllocTests
         long bytes = Alloc.Least(() => { for (int i = 0; i < N; i++) rt.CallProperty(p, m, args); });
         TestContext.WriteLine($"method: {bytes / (double)N:F1} B per call");
         Assert.That(bytes, Is.EqualTo(0), "3 is a small int: its box is shared");
+    }
+
+    [Test]
+    public void CallThatLeavesOutDefaultedArgumentsAllocatesNothing()
+    {
+        var (rt, p) = Probe();
+        var m = Name.Public("plus");
+        var one = new object[] { Rt.Box(1) };
+        Assert.That(rt.CallProperty(p, m, one), Is.EqualTo(4), "b takes its default 3");
+        Assert.That(rt.CallProperty(p, m, new object[] { Rt.Box(1), Rt.Box(2), true }), Is.EqualTo(6));
+        long bytes = Alloc.Least(() => { for (int i = 0; i < N; i++) rt.CallProperty(p, m, one); });
+        TestContext.WriteLine($"defaulted: {bytes / (double)N:F1} B per call");
+        Assert.That(bytes, Is.EqualTo(0), "the left-out arguments come from the defaults read once, not a new argument array");
     }
 
     [Test]

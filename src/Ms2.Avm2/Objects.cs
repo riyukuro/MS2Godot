@@ -42,7 +42,10 @@ public class AsObject
     Dictionary<string, object> dyn;
     List<string> dynOrder;
     int dynVersion;                          // bumped when a dynamic key is added or deleted (for-in key lists)
-    Dictionary<MethodImpl, AsMethodClosure> closures;
+    // the method closures made of this object, kept so one method gives the same closure each time: an AsMethodClosure[]
+    // read in order (most objects make one to a few, and a Dictionary per object was 3 arrays), a Dictionary past ClosureListMax
+    object closures;
+    const int ClosureListMax = 8;
 
     public AsObject() { }
     public AsObject(AsClass cls) { Init(cls); }
@@ -94,9 +97,28 @@ public class AsObject
 
     public AsMethodClosure Closure(MethodImpl m)
     {
-        closures ??= new();
-        if (!closures.TryGetValue(m, out var c)) closures[m] = c = new AsMethodClosure(Class?.Runtime, this, m);
-        return c;
+        if (closures is Dictionary<MethodImpl, AsMethodClosure> d)
+        {
+            if (!d.TryGetValue(m, out var c)) d[m] = c = new AsMethodClosure(Class?.Runtime, this, m);
+            return c;
+        }
+        var l = (AsMethodClosure[])closures;
+        int n = 0;
+        if (l != null)
+            for (; n < l.Length && l[n] != null; n++)
+                if (l[n].Method == m) return l[n];
+        var made = new AsMethodClosure(Class?.Runtime, this, m);
+        if (n == ClosureListMax)
+        {
+            var big = new Dictionary<MethodImpl, AsMethodClosure>(ClosureListMax * 2);
+            foreach (var c in l) big[c.Method] = c;
+            big[m] = made;
+            closures = big;
+            return made;
+        }
+        if (l == null || n == l.Length) { Array.Resize(ref l, l == null ? 2 : Math.Min(l.Length * 2, ClosureListMax)); closures = l; }
+        l[n] = made;
+        return made;
     }
 
     /// <summary>for-in / for-each enumeration: the dynamic properties (arrays and dictionaries add their keys).</summary>
