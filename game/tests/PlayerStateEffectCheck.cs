@@ -109,5 +109,52 @@ public partial class PlayerStateEffectCheck : Node3D
         }
         Expect(kept > 0, "no state effect kept");
         GD.Print($"player state effect: {emotions} emotions with rows ({noRow} without a skill row, {notEmotion / 2} not main type 0xe), {kept} effects kept, {fails.Count} bad");
+        ExitPaths(table, skills);
+    }
+
+    /// <summary>
+    /// Every way out of the two emotion states (a move, a jump, a skill's idle, a hit, death, a swim, a ladder, the couple and
+    /// trigger emotions, StateEmotion entered again with bForce, ...): Enter runs the old state's exit (State::vfunc_5, whose
+    /// FUN_1417b9310 stops the kept ids, state.cpp:614-619), so no kept effect outlives the state, whatever the next one is.
+    /// </summary>
+    void ExitPaths(StateEffectPcTable table, Ms2.Ui.Skills.SkillDataTable skills)
+    {
+        int paths = 0, before = fails.Count;
+        foreach (int id in table.Rows.Select(r => r.EmotionSkillId).Distinct())
+        {
+            var row = skills.GetSkillData((uint)id);
+            if (row == null || row.MainType != EmotionCast.MainTypeEmotion) continue;
+            foreach (int g in new[] { 0, 1 })
+            {
+                pc.Gender = g;
+                foreach (bool idle in new[] { false, true })
+                    foreach (Player.MoveState s in System.Enum.GetValues<Player.MoveState>())
+                    {
+                        if (s == Player.MoveState.EmotionIdle && idle) continue;   // entered only from StateEmotion's end
+                        string at = $"emotion {id} gender {g}: {(idle ? "StateEmotionIdle" : "StateEmotion")} -> {s}";
+                        try
+                        {
+                            enter.Invoke(pc, new object[] { Player.MoveState.Idle });
+                            pc.EnterEmotion(row);
+                            if (idle) enterIdle.Invoke(pc, null);
+                            var ids = pc.StateEffects.Ids.ToList();
+                            if (ids.Count == 0) continue;   // this gender and state keep nothing
+                            stopped.Clear();
+                            if (s == Player.MoveState.Emotion) pc.EnterEmotion(row);
+                            else if (s == Player.MoveState.EmotionIdle) enterIdle.Invoke(pc, null);
+                            else enter.Invoke(pc, new object[] { s });
+                            paths++;
+                            var left = pc.StateEffects.Ids.ToList();
+                            bool again = s is Player.MoveState.Emotion or Player.MoveState.EmotionIdle;
+                            Expect(stopped.SequenceEqual(ids) && (again || left.Count == 0),
+                                $"{at}: stopped [{string.Join(", ", stopped)}] of [{string.Join(", ", ids)}], kept [{string.Join(", ", left)}]");
+                        }
+                        catch (System.Exception e) { fails.Add($"{at}: {e.InnerException ?? e}"); }
+                    }
+            }
+        }
+        enter.Invoke(pc, new object[] { Player.MoveState.Idle });
+        Expect(paths > 0, "no exit path tested");
+        GD.Print($"player state effect: {paths} exit paths out of the emotion states, {fails.Count - before} bad");
     }
 }
