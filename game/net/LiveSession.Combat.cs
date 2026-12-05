@@ -3122,9 +3122,13 @@ public partial class LiveSession
             if (step.StartsWith("awaken:"))      // awaken:<job code name>: the GM job change (Job mode 2), the effect on the PC and UIChangeJobEffect
             {
                 int effects0 = live.JobChangeEffects;
+                ulong sentAt = Time.GetTicksMsec();
                 GD.Print($"live: combat {step}: {(hud.SubmitChatLine("/player job " + step[7..] + " awakening") ? "sent" : "no chat window")}");
-                await until(() => hud.ChangeJobEffectUp, 60 * 10);
+                // the server answers a GM job change after its own quest and achievement work: the Job packet came 8 to 14 s
+                // after the command in the runs seen, past the 10 s this wait had (the window was then up a few seconds after the check gave up)
+                await until(() => hud.ChangeJobEffectUp, 60 * 45);
                 bool up = hud.ChangeJobEffectUp;
+                GD.Print($"live: combat {step}: window up {up} {Time.GetTicksMsec() - sentAt} ms after the command");
                 await frames(60); Shot("jobchange-effect.png");
                 await until(() => !hud.ChangeJobEffectUp, 60 * 20);
                 GD.Print($"live: combat {step}: pc effects {live.JobChangeEffects - effects0}, window up {up}, hidden {!hud.ChangeJobEffectUp}");
