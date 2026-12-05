@@ -2073,7 +2073,9 @@ public partial class HudScene : Node, IUiStageHost
                 live.Items.ErrorReceived += onError;
                 live.Items.ExpandCompleted += onExpandDone;
                 live.Items.ExtraSlotsSet += onExtraSlots;
-                Func<int?> selectedTab = () => InventoryTab;   // mode 3's dialog tab (scenestategame.cpp:2919)
+                // mode 3's dialog tab (scenestategame.cpp:2919): Unk_BreakDialog finds the dialog with no vfunc_55 check, and a
+                // closed dialog stays (UIDialog::vfunc_67 only marks it closed), so a closed inventory answers its last tab
+                Func<int?> selectedTab = () => inventory?.View?.Tab;
                 live.Items.SelectedTab = selectedTab;
                 unwatchNewItems = () =>
                 {
