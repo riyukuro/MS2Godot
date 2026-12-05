@@ -16,7 +16,8 @@ public partial class CreateJobTabsCheck : Node
     {
         GetTree().Root.Size = new Vector2I(1280, 720);   // a headless window is 64x64; the click needs the real layout
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new CreateJobTabsDriver());
-        Ui.Create.CharacterCreateScene.Enter(GetTree());
+        // the scene change waits for the frame's end: the root is still adding this scene
+        Callable.From(() => Ui.Create.CharacterCreateScene.Enter(GetTree())).CallDeferred();
     }
 }
 
