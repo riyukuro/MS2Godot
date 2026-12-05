@@ -65,7 +65,7 @@ public partial class LiveSession : IOwnHitField
             {
                 LiveOwnHits++;
                 if (change == HitReaction.Change.Hit) LiveOwnHitStates++;
-                Godot.GD.Print($"live: mode {d.Mode} hit on the own player: {change}, total {total}, flash {flashes}, push {player.Push.Running}, up {ownHitData.UpDistance}, grab {record.OwnerId} {grabNode}");
+                Godot.GD.Print($"live: mode {d.Mode} hit on the own player: {change}, total {total}, flash {flashes}, push {player.Push.Running}, up {ownHitData.UpDistance}, grab {record.OwnerId} {grabNode}, kind {record.Attack.GetPush(ground)}, armor {armor}, invincible {Invincible.Active}, state 0x{player.ClientStateId:x}, map type {mapType}, skill {d.SkillId}/{d.Level} {d.Motion}/{d.AttackPoint}");
             }
             if (change != HitReaction.Change.None) LeaveCallsByHit();   // vfunc_59 runs the left state's vfunc_5 before the new one
             if (change == HitReaction.Change.Hit) player.EnterHit(ownHitData, ownHitData.Duration > 0f);   // vfunc_59(0xd, data, 0, duration > 0), pc.cpp:943

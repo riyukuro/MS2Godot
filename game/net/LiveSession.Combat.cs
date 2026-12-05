@@ -5598,13 +5598,13 @@ public partial class LiveSession
                     Check($"the kill reached the client ({press} press(es))", killed());
                     break;
                 }
-                case "mobhit":      // the own player hit by a mob: a mob (MS2_LIVE_COMBAT_MOB) spawned, then made to cast its skill MS2_LIVE_MOB_SKILL at the own player (the server's mob-attack GM command) every 2 s, up to 20 times, until a record enters the own player's hit state; the reaction lines come from ReactToHits ("live: mode N hit on the own player")
+                case "mobhit":      // the own player hit by a mob: a mob (MS2_LIVE_MOB_HIT, default 21001015 whose own skill 40000012 pushes; a hit of no push and no hitImmuneBreak keeps the state) spawned, then made to cast MS2_LIVE_MOB_SKILL (default 40000012) at the own player (the server's mob-attack GM command) every 2 s, up to 20 times, until a record enters the own player's hit state; the reaction lines come from ReactToHits ("live: mode N hit on the own player")
                 {
-                    int mob = int.Parse(Env("MS2_LIVE_COMBAT_MOB", "0")), added = npcs;
+                    int mob = int.Parse(Env("MS2_LIVE_MOB_HIT", "21001015")), added = npcs;
                     hud.SubmitChatLine("/npc " + mob);
                     await until(() => npcs > added, 60 * 5); await frames(120);
                     Check("the mob is in the field", npcs > added && lastNpc != null);
-                    string mobSkill = Env("MS2_LIVE_MOB_SKILL", "40000001");
+                    string mobSkill = Env("MS2_LIVE_MOB_SKILL", "40000012");
                     int hitsBefore = live.LiveOwnHits, statesBefore = live.LiveOwnHitStates, casts = 0;
                     for (; casts < 20 && live.LiveOwnHitStates == statesBefore; casts++)
                     {
