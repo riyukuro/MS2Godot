@@ -35,7 +35,7 @@ public sealed partial class DropLayer : Node3D
         public float Faded;          // seconds into the removal fade (vfunc_40(1, 0, 0, 0.5))
         public List<GeometryInstance3D> Meshes;   // the drop's meshes the fade sets
         public bool Requested;       // m_n294 (FUN_141192840): set by each pickup request, cleared by a mode 1 refusal
-        public int Type;             // the item's property type (CItemData::GetType), for the auto loot options
+        public int Type;             // the item's property type (CItemData::GetType), for the auto loot options and the pet's loot flags (a meso id is type 4: the pet's meso flag)
         public DropConstants Set;    // m_f218..m_f230: the item constants, or the SP and EP orbs' (LoadSpepBallConstants)
     }
 
@@ -163,7 +163,7 @@ public sealed partial class DropLayer : Node3D
         uint fade = DropPickup.FadeUntil(Clock(), d.DropKind, pet, d.PetTrap, constants.PetTrapVisibleDelayMs);
         var drop = new Drop { Root = root, Motion = motion, Packet = d, FadeUntil = fade, Held = fade != 0 && !pet, Hidden = fade != 0,
             Style = look.Style, Effects = new DropEffects(Effects(), PlaySound), Meso = d.Amount,
-            Type = d.IsMeso ? 0 : ItemType(d.ItemId), Set = k, Owner = OwnerNpc(d.SourceObjectId) };
+            Type = ItemType(d.ItemId), Set = k, Owner = OwnerNpc(d.SourceObjectId) };
         root.Visible = !drop.Hidden;
         if (drop.Held) root.Position = G(DropMotion.Created70(d.Position));
         else LaunchDrop(drop);
@@ -363,7 +363,7 @@ public sealed partial class DropLayer : Node3D
         }
         bool down = GetKeyDown();
         if (drops.Count > 0) PickupFrame(down, down && !keyWasDown);
-        if (drops.Count > 0) PetPickupFrame();
+        PetPickupFrame();
         keyWasDown = down;
         if (fading.Count > 0) Fade(dt);
         if (gone.Count == 0) return;
@@ -450,10 +450,12 @@ public sealed partial class DropLayer : Node3D
     /// </summary>
     void PetPickupFrame()
     {
-        if (OwnPet() is not { } pet || !pet.HasRow || SelfObjectId() == 0) return;
+        // m_tm1068.Check(100) runs every frame of the pet, drops or not; the owner and row checks before it only decide whether
+        // the pet reaches it at all, so the timer runs here and the delegates are asked only when it fires with drops around.
         uint now = Clock();
-        if (now - petPickAt < PetPick.IntervalMs) return;   // m_tm1068.Check(100)
+        if (now - petPickAt < PetPick.IntervalMs) return;
         petPickAt = now;
+        if (drops.Count == 0 || OwnPet() is not { } pet || !pet.HasRow || SelfObjectId() == 0) return;
         if (!PetPick.Allowed(true, pet.HasRow, pet.Battle)) return;   // vfunc_65
         var loot = OwnPetLoot() ?? default;
         int self = SelfObjectId();

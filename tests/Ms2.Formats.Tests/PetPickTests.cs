@@ -14,18 +14,26 @@ public class PetPickTests {
             (None with { Meso = true }, Meso, 4, "a meso (type 4) reads m_0"),
             (None with { Merat = true }, Merat, 4, "a merat (type 4) reads m_4"),
             (None with { Token = true }, Token, 4, "a token (type 4) reads m_c"),
-            (None with { Other = true }, 30000001, 4, "another type 4 item reads m_8"),
+            (None with { Etc = true }, 30000001, 4, "another type 4 item reads m_8"),
             (None with { PetItem = true }, 50000001, 0xb, "a pet item reads m_1c"),
             (None with { GemStone = true }, 40000001, 0xd, "a gemstone (type 0xd) reads m_18"),
             (None with { GemStone = true }, 40000002, 0xe, "a gemstone (type 0xe) reads m_18"),
             (None with { Equip = true }, 11000001, 1, "an equip reads m_10"),
             (None with { Consume = true }, 20000001, 2, "a consumable reads m_14"),
-            (None with { Other = true }, 30000002, 9, "any other type reads m_8"),
+            (None with { Etc = true }, 30000002, 9, "any other type reads m_8"),
         };
         foreach (var r in rows) {
             Assert.That(r.On.Takes(r.Item, r.Type, 3), Is.True, r.Why);
             Assert.That(None.Takes(r.Item, r.Type, 3), Is.False, r.Why + ", flag off");
         }
+    }
+
+    [Test] public void AMesoIdReadsTheMesoFlagOnlyByItsType4() {
+        // FUN_14072fa70 reaches FUN_14053f8c0 (the meso id) only in case 4, so the drop must carry the meso item's real type
+        var meso = None with { Meso = true };
+        Assert.That(meso.Takes(Meso, 4, 0), Is.True, "type 4: m_0");
+        Assert.That(meso.Takes(Meso, 0, 0), Is.False, "any other type falls to m_8");
+        Assert.That((None with { Etc = true }).Takes(Meso, 4, 0), Is.False, "the etc flag does not take a meso");
     }
 
     [Test] public void AnEquipBelowTheRarityIsLeft() {
@@ -36,7 +44,7 @@ public class PetPickTests {
 
     [Test] public void ASpecialIdIsAlwaysTakenAndAnUnknownItemNever() {
         Assert.That(None.Takes(Special, 0, 0, known: false), Is.True, "FUN_14053f900 first");
-        Assert.That((None with { Other = true }).Takes(30000001, 4, 0, known: false), Is.False, "no item data");
+        Assert.That((None with { Etc = true }).Takes(30000001, 4, 0, known: false), Is.False, "no item data");
     }
 
     [Test] public void ThePetPicksOnlyForTheLocalPlayerWithARowInBattle() {

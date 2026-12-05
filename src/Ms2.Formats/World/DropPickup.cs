@@ -144,8 +144,10 @@ public struct PickupCandidate
 /// <summary>
 /// The summoned pet's loot flags, CPetManager's info table as ReadPetFlags (@0x1401ff930) fills it from the pet packet's info (mode 9)
 /// and flags update (mode 6): the wire's bytes F0..F7 at +0..+0x18 and +0x20, the i32 equip rarity at +0x24, the pet item byte at +0x1c.
+/// The item get option dialog's names (uiitemgetoptiondialog.cpp Unk_GoAutoCfg): meso, merat, etc, token, equip, consume, gemstone, pet,
+/// other (<see cref="OtherDrops"/>, another player's drops) and grade (<see cref="EquipRarity"/>).
 /// </summary>
-public readonly record struct PetLoot(bool Meso, bool Merat, bool Other, bool Token, bool Equip, bool Consume, bool GemStone,
+public readonly record struct PetLoot(bool Meso, bool Merat, bool Etc, bool Token, bool Equip, bool Consume, bool GemStone,
     bool OtherDrops, int EquipRarity, bool PetItem)
 {
     /// <summary>
@@ -164,11 +166,11 @@ public readonly record struct PetLoot(bool Meso, bool Merat, bool Other, bool To
                 if (DropPickup.IsMesoId(itemId)) return Meso;     // FUN_14053f8c0, m_0
                 if (DropPickup.IsMeratId(itemId)) return Merat;   // FUN_14053f940, m_4
                 if (DropPickup.IsTokenId(itemId)) return Token;   // FUN_14053f990, m_c
-                return Other;                                     // m_8
+                return Etc;                                     // m_8
             case 1: return EquipRarity <= rarity && Equip;        // m_24 > rarity: no; else m_10
             case 2: return Consume;                               // m_14
         }
-        return Other;                                             // m_8
+        return Etc;                                             // m_8
     }
 }
 
