@@ -87,8 +87,8 @@ public partial class MovieStartCostCheck : Node
             Check(ok && player.Playing, "Play returned false or does not play");
             Check(ms <= PlayMs, $"Play took {ms:F1} ms on the main thread (bound {PlayMs} ms)");
             Check(bytes <= PlayBytes, $"Play allocated {bytes / 1024} KB on the main thread (bound {PlayBytes >> 10} KB)");
-            var started = player.Video;
-            Check(player.Play(packs, url, true) && player.Video == started, "playing the same movie again restarted it");
+            var reading = player.LoadingTask;
+            Check(reading != null && player.Play(packs, url, true) && player.LoadingTask == reading, "playing the same movie again restarted its read");
             stage = 1; frame = 0;
             now = System.Diagnostics.Stopwatch.GetTimestamp(); alloc = System.GC.GetAllocatedBytesForCurrentThread();
         }

@@ -51,6 +51,8 @@ public class PoolThreadEngineCallTests
             "a movie's file read: the archive read and XOR (PackSet) and the usm demux and decoder setup (Ms2.Video, no engine); " +
             "the entry is found on the main thread, a failure is a faulted task the main thread reports, and the playback, " +
             "textures and sound are made there (StartLoaded)"),
+        new("video/VideoPlayerNode.cs", ".ContinueWith(static t => _ = t.Exception", null,
+            "reads the exception of a movie read the player let go (Stop while it ran), nothing else"),
         new("ui/HudScene.CutSceneSwf.cs", "cutSceneSwfSoundReady.Enqueue(() => FinishCutSceneSwfSound(", null,
             "the swf cut scene's stream sound: SwfMovie parse and the PCM decode (no engine); the player is built on the main thread"),
         new("net/LiveSession.cs", "live: send {pk.GetType().Name} failed", null,

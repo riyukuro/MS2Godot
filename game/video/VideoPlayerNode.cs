@@ -71,10 +71,8 @@ public partial class VideoPlayerNode : Node2D
     public bool Playing => loading != null || playback != null && !playback.Finished;
     /// <summary>The movie's file is still being read (<see cref="Video"/> is null until it is).</summary>
     public bool Loading => loading != null;
-    /// <summary>Main-thread cost of the last <see cref="Play(PackSet, string, bool)"/> call and of starting its movie once read
-    /// (milliseconds, bytes allocated), for the checks.</summary>
-    public static double LastStartMs { get; private set; }
-    public static long LastStartBytes { get; private set; }
+    /// <summary>The running read of the movie's file, null when none (checks: a second Play of the same movie keeps it).</summary>
+    internal Task<UsmVideo> LoadingTask => loading;
     /// <summary>Seconds since the movie started (keeps counting across loops).</summary>
     public double Time => clock;
     /// <summary>The subtitle text now (a key of the usm subtitle table) on the movie's first subtitle channel, "" between cues and for a movie
@@ -111,7 +109,6 @@ public partial class VideoPlayerNode : Node2D
     public bool Play(PackSet packs, string movie, bool loop)
     {
         if (MovieName == movie && Playing) return true;
-        long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), a0 = GC.GetAllocatedBytesForCurrentThread();
         Stop();
         MovieName = movie;
         string archive, entry;
@@ -124,15 +121,12 @@ public partial class VideoPlayerNode : Node2D
         if (entry == null) { GD.PushWarning($"movie {movie}: not found or not playable"); return false; }
         loadingLoop = loop;
         loading = Task.Run(() => UsmVideo.Open(packs.Read(archive, entry)));
-        LastStartMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
-        LastStartBytes = GC.GetAllocatedBytesForCurrentThread() - a0;
         return true;
     }
 
     /// <summary>The read is done: its movie starts (from the beginning), or the player stops when it failed.</summary>
     void StartLoaded()
     {
-        long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), a0 = GC.GetAllocatedBytesForCurrentThread();
         var task = loading;
         loading = null;
         UsmVideo v = null;
@@ -146,8 +140,6 @@ public partial class VideoPlayerNode : Node2D
             return;
         }
         Play(v, loadingLoop);
-        LastStartMs += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
-        LastStartBytes += GC.GetAllocatedBytesForCurrentThread() - a0;
     }
 
     /// <summary>Starts an opened movie.</summary>
@@ -239,7 +231,11 @@ public partial class VideoPlayerNode : Node2D
     /// <summary>VideoPlayer.stop: ends playback and clears the picture.</summary>
     public void Stop()
     {
-        loading = null;     // a read still running is let go: its movie is not started
+        // a read still running is let go: its movie is not started, and a failure it ends with is read (not left to
+        // TaskScheduler.UnobservedTaskException when the task is collected)
+        loading?.ContinueWith(static t => _ = t.Exception, CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        loading = null;
         StopSound();
         playback?.Dispose();
         playback = null;
