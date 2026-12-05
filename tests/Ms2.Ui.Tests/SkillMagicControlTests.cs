@@ -216,6 +216,38 @@ public class SkillMagicControlTests
         Assert.That(least, Is.EqualTo(0), "the least of 5 windows of 60 frames");
     }
 
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    [GameData]
+    public void OnlyAnEnableOneGuideMagicHitsAndSplashes(string env)
+    {
+        // FUN_141461bd0 (magicdata.cpp:2063-2067) returns for magicControl enable 2 before any fill: the KMS ion cannon's magic
+        // sits on its guide over a mob and sends nothing (no hit, so no piercing splash; explosionByDestroy 0, so no end
+        // splash either); the GMS2 row (enable 1, bounceType 3, piercingAttackInterval 500) hits and splashes at the guide
+        var (_, g, m) = Steered(env);
+        var objects = new[]
+        {
+            Objects[0],
+            new HitCandidate { Id = 900, Position = At, Body = SkillHit.PlayerBody(At, 0), Kind = HitKind.Npc, Team = 0, Hp = 100 },
+        };
+        var sends = new List<SkillHitRequest>();
+        var splashes = new List<SkillSplashRequest>();
+        for (int t = T; t <= T + 2200; t += 16)
+            m.Tick(t, 0, Owner, objects, null, null, sends, () => 0, null, splashes: splashes);
+        TestContext.Out.WriteLine($"{env}: enable {Tables(env).Skills.GetSkillData(IonCannon).MagicControlEnable}, hits sent {sends.Count}, splashes {splashes.Count}");
+        if (env == "MS2_DATA")
+        {
+            Assert.That(sends, Is.Empty, "enable 2: no hit");
+            Assert.That(splashes, Is.Empty, "enable 2: no splash");
+        }
+        else
+        {
+            Assert.That(sends, Is.Not.Empty, "enable 1: the arrow fill hits the mob at the guide");
+            Assert.That(splashes, Has.Count.GreaterThanOrEqualTo(3), "a splash each 500 ms piercing interval");
+            Assert.That(splashes.All(sp => sp.CastId == Tag && Vector3.Distance(sp.Position, g.Position) < 1e-3f), Is.True, "at the guide");
+        }
+    }
+
     [Test]
     public void TheGuideSlotHoldsTheOwnersNewestGuide()
     {

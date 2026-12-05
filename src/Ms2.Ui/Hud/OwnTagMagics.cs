@@ -77,7 +77,7 @@ public readonly record struct MagicRaySegment(int Key, int Slot, string File, Ve
 /// hits (<see cref="Fill"/>), for every attack (brokenOffence or not). The registration (FUN_141462490, magicdata.cpp:1594) runs once (m_n1D0) for a local owner and an attack with brokenOffence
 /// (or the flag at +0x100, which registers nothing without brokenOffence) and hands the area to WorldService::FUN_141bc3470,
 /// which drops a missing area.</item>
-/// <item>A skill whose magicControl enable is 2 (m_n538) makes no region fill, so it registers nothing.</item>
+/// <item>A skill whose magicControl enable is 2 (m_n538) makes no fill at all (FUN_141461bd0 returns: no region fill, no arrow fill), so its magics send no hit and register nothing.</item>
 /// </list>
 /// Its end (CMagic::FUN_14145f570) plays the end effects and sends the cube splash, as an arrow's end does.
 /// An attackMethodType 1 magic (an arrow record) flies instead (<see cref="TickArrow"/>): it does nothing before start + delay,
@@ -128,9 +128,12 @@ public sealed class OwnTagMagics
         // (m_spVal), the target record's hit index (m_n84), the owner's object id (the random seeds) and the invincible kind of
         // the last fill's hits (m_n528)
         public bool Arrow;
-        // the skill's magicControl enable is not 0 (FUN_141464490, m_n538): the flight follows the cast's skill guide; and the
-        // guide's remove took the model out of the service (RemoveCasterModels(tag, 1, 1)), its end run at the next tick
-        public bool Control, Removed;
+        // the skill's magicControl enable (m_n538): not 0, the flight follows the cast's skill guide (FUN_141464490); 2, no
+        // fill at all (FUN_141461bd0 returns, magicdata.cpp:2067); and the guide's remove took the model out of the service
+        // (RemoveCasterModels(tag, 1, 1)), its end run at the next tick
+        public byte ControlEnable;
+        public bool Removed;
+        public bool Control => ControlEnable != 0;
         public MagicPathMove Row;
         public int State, StateTick, LastTick, HoldUntil;
         public Vector3 Current, Last, Target, Predicted, Dir, DefaultDir, AxisX, AxisY, AxisZ;
@@ -275,7 +278,7 @@ public sealed class OwnTagMagics
             if (d == null) continue;
             var m = Make(attack, d, r, t.Serial, t.TargetId, t.Hit, startMs, dir, nodePosition, onHit, id);
             InitArrow(m, d, dir, ownerId, ownerPosition, rayCast, startMs, objects, arrow);
-            m.Control = control != 0;
+            m.ControlEnable = (byte)control;
             live.Add(m);
             n++;
             if (!arrow) continue;
@@ -289,7 +292,7 @@ public sealed class OwnTagMagics
                 var lm = Make(attack, ld, r, link.Serial, link.TargetId, link.Hit, 0, dir, nodePosition, onHit, id);
                 lm.Waiting = true;
                 InitArrow(lm, ld, dir, ownerId, ownerPosition, rayCast, startMs, objects);
-                lm.Control = control != 0;
+                lm.ControlEnable = (byte)control;
                 live.Add(lm);
                 prev.Linked = lm;
                 prev = lm;
@@ -332,7 +335,7 @@ public sealed class OwnTagMagics
                 m = Make(attack, d, castId, 0, attackIndex, start, t.Serial, t.TargetId, t.Hit, server ? nowMs : 0, dir, null, null, default);
                 m.Waiting = !server;
                 InitArrow(m, d, dir, ownerId, start, rayCast, nowMs, objects, arrow);
-                m.Control = control != 0;
+                m.ControlEnable = (byte)control;
                 live.Add(m);
                 n++;
                 if (!arrow) { pending?.Add((attackIndex, m)); continue; }
@@ -344,7 +347,7 @@ public sealed class OwnTagMagics
                     var lm = Make(attack, ld, castId, 0, attackIndex, start, link.Serial, link.TargetId, link.Hit, 0, dir, null, null, default);
                     lm.Waiting = true;
                     InitArrow(lm, ld, dir, ownerId, start, rayCast, nowMs, objects);
-                    lm.Control = control != 0;
+                    lm.ControlEnable = (byte)control;
                     live.Add(lm);
                     prev.Linked = lm;
                     prev = lm;
@@ -385,7 +388,7 @@ public sealed class OwnTagMagics
             if (d == null) continue;
             var m = Make(attack, d, magic.TagId, 0, magic.SrcIndex, at, tag, 0, hit, nowMs, dir, null, null, default);
             InitArrow(m, d, dir, ownerId, at, rayCast, nowMs, objects, attack.ArrowRecord);
-            m.Control = control != 0;
+            m.ControlEnable = (byte)control;
             live.Add(m);
             n++;
         }
@@ -1108,7 +1111,9 @@ public sealed class OwnTagMagics
             }
             if (m.Control) FollowGuide(m);
             else Fly(m, nowMs, objects, rayCast);
-            if (!m.Filled)
+            // FUN_141461bd0 (magicdata.cpp:2063-2067): no fill for magicControl enable 2, so such a magic sends no hit and,
+            // with no fill, no piercing splash; its damage is the server's
+            if (!m.Filled && m.ControlEnable != 2)
             {
                 var req = ArrowFill(m, nowMs, owner, objects, splashes, endEffects, hitSounds, rand, pkMode);
                 if (req != null) sends?.Add(req);
