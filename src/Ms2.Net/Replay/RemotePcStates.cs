@@ -123,7 +123,9 @@ public interface IRemotePc : ISkillMotionOwner
 /// (stateskill.cpp:2862-2874) leaves out of both of its controller moves (vfunc_68's nFlags).
 /// <see cref="TargetDistance"/> is the record's +0x74 (m_fCooldown / m_fSpeedScale): on the own cast the auto target's distance,
 /// which the SkillUse request carries; on another actor's the inbound SkillUse speed (a short / 10, scenestategame.cpp:3339) or
-/// SkillSync speed (a float, :3391) that the server sends back.
+/// SkillSync speed (a float, :3391) that the server sends back. An npc's record carries it as well, but its controller step
+/// goes to CNpc::vfunc_68 (@0x141092d20, unit_14108e1e0_npcactorandvibrate.cpp:1050-1053), which moves nothing, so npc casts
+/// build no CastMove.
 /// </summary>
 public readonly record struct CastMove(int MotionMoveType, float KeyMove, float MoveDistance, float MoveAngle,
     int SkillMoveType, bool MovingInMovekey, bool MagicControl, Vector3 Direction, uint IgnoreCollisionGroups = 0,

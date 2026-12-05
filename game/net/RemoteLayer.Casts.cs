@@ -19,7 +19,8 @@ public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
     /// <summary>
     /// OnSkillUse @0x141717b40 (scenestategame.cpp:3297): the actor's new record of the uid and motion (CSkillRecord::Init,
     /// FUN_141673b40 -> StateSkill::PlayCastStartEffect plays its motion). The packet's speed (a short / 10, :3339) goes to the
-    /// record's +0x74, the motion controller's rate and arc distance override (<see cref="CastMove.TargetDistance"/>: <see cref="PlayCast"/>).
+    /// record's +0x74, the motion controller's rate and arc distance override (<see cref="CastMove.TargetDistance"/>: <see cref="PlayCast"/>);
+    /// only a PC's cast moves by it, an npc's controller move goes to CNpc::vfunc_68, which does nothing.
     /// The record's extra (an actor id and its node) is StateSkill's m_nB0 / m_strB8: the cast's end holds that actor
     /// (StateHold, 0x20) instead of going to StateIdle.
     /// With the actor found, CEffectService::SetTick(serial) (:3340) before the cast plays: the seed of its random parts' pick
@@ -138,7 +139,10 @@ public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
                 string anim = npcs.PlayCastSequence(actorId, motion, skillMotions.ImmediateActive(skillId));
                 if (FxTrace) GD.Print($"fx: npc cast {actorId} skill {skillId} motion {motionIndex} {motion.SequenceName} -> {anim ?? "no anim"}, effect {motion.MotionEffect} at {Time.GetTicksMsec()}");
                 // FUN_141673ce0 then vfunc_59(0x10): the record (its magics' too, FUN_141673bf0 finds it for a mode 0 of
-                // the npc) and the skill state the force zones read
+                // the npc) and the skill state the force zones read. No CastMove: the npc's StateSkill runs the motion
+                // controller with the record's +0x74 too, but FUN_1417edc20 (stateskill.cpp:2844-2876) hands its step to
+                // CNpc::vfunc_68 (@0x141092d20, unit_14108e1e0_npcactorandvibrate.cpp:1050-1053), which returns at once:
+                // an npc's cast never moves it (the server's npc control does)
                 npcMagics.BeginCast(actorId, castUid, motionIndex);
                 if (npcs.BeginCast(actorId, castUid, motionIndex, motionIndex + 1 >= skillMotions.MotionCount(skillId, level), motion, anim, rotZ,
                         skillMotions.ChargingSkill(skillId, level)))
