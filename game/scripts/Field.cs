@@ -1294,9 +1294,14 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         var ideal = Transform3D.Identity.LookingAt(look - e, up);
         ideal.Origin = e;
         var shown = EaseCamera(ideal, dt);
+        CameraAtPlacedView = shown == ideal;
         camera.GlobalTransform = shown;
         return NearPlaneBlocked(shown, look);
     }
+
+    /// <summary>The shown camera is the placed one, not on its way to it: the follow ease (vfunc_39's loose and its 3 s blend) has
+    /// ended, so a screen point of a world anchor no longer moves while the player stands still.</summary>
+    public bool CameraAtPlacedView { get; private set; }
 
     bool eulerLogged;
     int zoomInput;
