@@ -88,10 +88,18 @@ public sealed class CutSceneCinematic
     public Func<string, int> PlayVoice = _ => 0;
     /// <summary>CEffectService::FUN_1411a6060 on the talk's voice id: the talk's end and ClearTalks stop it.</summary>
     public Action<int> StopVoice = _ => { };
-    /// <summary>The npc's name (FUN_141908750: npc id to its name).</summary>
+    /// <summary>The talk's speaker of an npc id (FUN_141908750's FUN_1401aa6a0); <see cref="SpeakFrom"/> sets it.</summary>
     public Func<int, string> NpcName = _ => "";
-    /// <summary>The talk's illustration path: the packet's name as a path (the client's wide form of it).</summary>
+    /// <summary>The talk's illustration path of the packet's name (FUN_140cc2c70, the client's wide form of it); <see cref="SpeakFrom"/> sets it.</summary>
     public Func<string, string> IllustPath = s => s;
+    /// <summary>UICutSceneCinematic::Update's talk (uicutscenecinematic.cpp:413): the speaker is FUN_1401aa6a0 (the npc's title and
+    /// name, <see cref="GameTables.NpcNameWithTitle"/>) and the portrait FUN_140cc2c70 (<see cref="TalkIllustPath"/> over the
+    /// CommonResource ILLUST_PATH), no existence check.</summary>
+    public void SpeakFrom(GameTables t)
+    {
+        NpcName = t.NpcNameWithTitle;
+        IllustPath = name => TalkIllustPath(t.CommonResource("ILLUST_PATH"), name);
+    }
     /// <summary>FUN_140cc2c70 (@0x140cc2c70, commonresource.cpp:58): the full path of an illustration, the CommonResource ILLUST_PATH
     /// + name + ".dds"; "" for no name. The cinematic's talk passes it on without looking for the file (uicutscenecinematic.cpp:413).</summary>
     public static string TalkIllustPath(string illustPath, string name) => string.IsNullOrEmpty(name) ? "" : illustPath + name + ".dds";
