@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# exports take the stock .NET runtime until the pinned Satori files are published for CI (docs/satori-gc.md)
+env:
+  MS2_GC: stock
+
 jobs:
   build:
     runs-on: ubuntu-latest

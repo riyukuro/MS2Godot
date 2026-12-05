@@ -36,8 +36,14 @@ switch away.
 
 `Ms2Gc` picks the GC of a self-contained publish, which is what a Godot export runs:
 
-- `satori` (the default): the publish gets the Satori files.
-- `stock`: the publish keeps the runtime files of the .NET SDK.
+- `satori` (the default on linux-x64 and win-x64, the rids `satori.props` pins): the publish gets the Satori files.
+- `stock` (the default on every other rid): the publish keeps the runtime files of the .NET SDK.
+
+Satori is for the desktop exports only. Mobile exports (and macOS, which has no pinned build) take the stock runtime:
+they need no setting, and `MS2_GC=satori` on such a rid stops the export.
+
+A stock publish into a folder that holds an earlier Satori publish puts the stock files back (and the other way round):
+the three files are copied on every publish.
 
 Set it as the `MS2_GC` environment variable of the export command, or as an MSBuild property (`-p:Ms2Gc=stock`) of a
 `dotnet publish`:
@@ -71,10 +77,19 @@ and point `DOTNET_ROOT` at it. The runtime then reports its version as `10.0.14-
 
 It takes them from `<local app data>/MS2Godot/satori/<version>/<rid>/` (`~/.local/share/...` on Linux,
 `%LOCALAPPDATA%\...` on Windows), or from `MS2_SATORI_DIR/<rid>/`. A missing file stops the export with a message that
-names the build script and `MS2_GC=stock`. `engine/satori/satori.props` pins the version and each file's SHA-256; a file
-that differs from the pin gives a warning (a rebuild on another machine does not give the same bytes).
+names the build script, `MS2_GC=stock` and this page. `engine/satori/satori.props` pins the version and each file's
+SHA-256; a file that differs from the pin also stops the export. A rebuild of the pinned source on another machine does
+not give the same bytes: `MS2_SATORI_UNPINNED=1` (or `-p:Ms2SatoriUnpinned=true`) lets such files through with a
+warning, for local builds only.
 
 The files are not in the repository. Build them with `engine/satori/build.sh` (below).
+
+## CI
+
+The CI workflows export with the stock runtime (`MS2_GC=stock` in their environment) until the pinned Satori files are
+published somewhere CI can fetch and check them. An export without the Satori files and without `MS2_GC` stops with
+the missing-files message instead of falling back to stock: a release build that silently ships the stock GC would
+bring back the pauses above with nothing in the log to show it.
 
 ## Building
 
@@ -84,8 +99,8 @@ The files are not in the repository. Build them with `engine/satori/build.sh` (b
   dotnet/runtime tag `v10.0.14` (commit `6aa72daa2`, the runtime of the .NET 10.0.14 release). The merge has no
   conflicts. The script makes the merge commit with a fixed author and date and checks its tree (`87569a992`) and its
   id (`579afece5`), so the source is the same on every machine. The build passes `PatchVersion=14`, as the 10.0.14 release build did.
-- **linux-x64.** Built in the .NET cross build image (`dotnet-buildtools/prereqs:azurelinux-3.0-net10.0-cross-amd64`),
-  as the official Linux runtime is. The files then need glibc 2.27, like the stock runtime. `SATORI_DOCKER_ARGS` passes
+- **linux-x64.** Built in the .NET cross build image (`dotnet-buildtools/prereqs:azurelinux-3.0-net10.0-cross-amd64`,
+  pinned by digest in `build.sh`), as the official Linux runtime is. The files then need glibc 2.27, like the stock runtime. `SATORI_DOCKER_ARGS` passes
   options to `docker run` (memory and CPU limits). `SATORI_NATIVE=1` builds on the machine itself instead.
 - **win-x64.** Built on Windows: Git for Windows (Git Bash), Python 3, Visual Studio 2022 with the C++ workload and
   its CMake tools, long paths on. `build.sh <work dir> source`, then `build.sh <work dir> windows`. A build on an x64
@@ -98,6 +113,6 @@ The source with its build output takes about 6 GB.
 
 ## Updating
 
-A new Satori commit or a new .NET servicing release needs new pins in `build.sh`, a new `Ms2SatoriVersion`
+A new Satori commit, a new .NET servicing release or a new build image needs new pins in `build.sh`, a new `Ms2SatoriVersion`
 (`10.0.<patch>-msN`) and new hashes in `satori.props`. The .NET version of the SDK that exports and the runtime version
 of the Satori build must be the same: the ReadyToRun code in the export is compiled against the SDK's runtime.

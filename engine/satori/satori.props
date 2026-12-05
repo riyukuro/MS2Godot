@@ -2,7 +2,7 @@
   <!--
     The Satori build the exports ship (docs/satori-gc.md): its version, the three runtime files per rid and their
     SHA-256 as built by engine/satori/build.sh from the pinned commits. The export stops when a pinned file is missing
-    and warns when one differs from its hash. One item per line: build.sh reads these lines.
+    or differs from its hash (MS2_SATORI_UNPINNED=1: a warning instead, for a local rebuild). One item per line: build.sh reads these lines.
   -->
   <PropertyGroup>
     <Ms2SatoriVersion>10.0.14-ms1</Ms2SatoriVersion>

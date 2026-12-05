@@ -33,7 +33,8 @@ runtime_commit=6aa72daa24f66c01c3d7b6a32519e9d21396deec     # tag v10.0.14 (ship
 merge_tree=87569a992e1cc08020b3cd6bd9cff151d90d0e9f
 merge_commit=579afece5463d75d0e17804c61246f7ace2c9c1d       # made below from the two pins and a fixed date
 patch_version=14                                            # the runtime repo's Versions.props still says 13
-cross_image=mcr.microsoft.com/dotnet-buildtools/prereqs:azurelinux-3.0-net10.0-cross-amd64
+# the tag moves; the digest is the image the pinned hashes in satori.props were built with
+cross_image=mcr.microsoft.com/dotnet-buildtools/prereqs:azurelinux-3.0-net10.0-cross-amd64@sha256:c919cc2b6229e52951407e404c7e371473ae0f99214641b0e9312c950dadf4d6
 subset=clr.runtime+clr.jit+clr.corelib+clr.nativecorelib
 version=$(sed -n 's:.*<Ms2SatoriVersion>\(.*\)</Ms2SatoriVersion>.*:\1:p' "$here/satori.props")
 
@@ -165,8 +166,8 @@ install_step() {
     cd "$work/out"
     find . -type f ! -name SHA256SUMS | sed 's:^\./::' | LC_ALL=C sort | xargs sha256sum > SHA256SUMS
     cat SHA256SUMS
-    # satori.props pins one hash per file; a file built here that differs is reported, not fatal (the
-    # native builds are not bit-for-bit reproducible across toolchains).
+    # satori.props pins one hash per file; a file built here that differs is reported here, and the export then stops
+    # unless MS2_SATORI_UNPINNED=1 (the native builds are not bit-for-bit reproducible across toolchains).
     while read -r sum path; do
         pinned=$(sed -n "s:.*Include=\"$(basename "$path")\" Rid=\"$(dirname "$path")\" Sha256=\"\([0-9a-f]*\)\".*:\1:p" \
             "$here/satori.props")

@@ -88,7 +88,8 @@ public static class UiCode
     /// <summary>The garbage collector the runtime runs (docs/satori-gc.md): "satori" when the export carries the Satori
     /// runtime files, which add the SatoriGC entry to the GC's configuration (SatoriGC::EnumerateConfigurationValues),
     /// else "stock".</summary>
-    public static string GcName => System.GC.GetConfigurationVariables().ContainsKey("SatoriGC") ? "satori" : "stock";
+    public static string GcName => gcName ??= System.GC.GetConfigurationVariables().ContainsKey("SatoriGC") ? "satori" : "stock";
+    static string gcName;
 
     /// <summary>Puts Satori into its low latency mode at start-up (docs/satori-gc.md): its full collections then do not
     /// move objects, which stops every thread for a time that grows with the heap (310 and 375 ms in two combat runs), and

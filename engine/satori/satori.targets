@@ -1,57 +1,80 @@
 <Project>
   <!--
     The exports run on the Satori GC (docs/satori-gc.md): a self-contained publish (what the Godot export runs) gets the
-    three Satori runtime files in place of the stock ones. Ms2Gc picks the GC: satori (default) or stock. It is a build
-    property (-p:Ms2Gc=stock) or the MS2_GC environment variable, which is how a Godot export gets it (MS2_GC=stock
-    in the environment of the export command).
+    three Satori runtime files in place of the stock ones. Ms2Gc picks the GC: satori (the default on the rids pinned
+    in satori.props, linux-x64 and win-x64) or stock (the default on every other rid). It is a build property
+    (-p:Ms2Gc=stock) or the MS2_GC environment variable, which is how a Godot export gets it (MS2_GC=stock in the
+    environment of the export command).
     The Satori files come from engine/satori/build.sh, installed below Ms2SatoriDir/<rid> (MS2_SATORI_DIR, else
     <local app data>/MS2Godot/satori/<Ms2SatoriVersion>: ~/.local/share/... on Linux, %LOCALAPPDATA%\... on Windows).
   -->
   <Import Project="satori.props" />
   <PropertyGroup>
     <Ms2Gc Condition="'$(Ms2Gc)' == ''">$(MS2_GC)</Ms2Gc>
-    <Ms2Gc Condition="'$(Ms2Gc)' == ''">satori</Ms2Gc>
     <Ms2SatoriDir Condition="'$(Ms2SatoriDir)' == ''">$(MS2_SATORI_DIR)</Ms2SatoriDir>
     <Ms2SatoriDir Condition="'$(Ms2SatoriDir)' == ''">$([System.Environment]::GetFolderPath(SpecialFolder.LocalApplicationData))/MS2Godot/satori/$(Ms2SatoriVersion)</Ms2SatoriDir>
+    <!-- a file that differs from its pinned hash stops the export; Ms2SatoriUnpinned=true (MS2_SATORI_UNPINNED=1) lets a
+         local rebuild of the pinned source through with a warning (native builds differ in bytes across toolchains) -->
+    <Ms2SatoriUnpinned Condition="'$(Ms2SatoriUnpinned)' == ''">$(MS2_SATORI_UNPINNED)</Ms2SatoriUnpinned>
   </PropertyGroup>
   <!-- after the ReadyToRun step: the app assemblies are precompiled against the stock CoreLib, as with any runtime
        servicing update -->
   <Target Name="Ms2SatoriRuntime" AfterTargets="ComputeFilesToPublish"
           Condition="'$(RuntimeIdentifier)' != '' And '$(SelfContained)' == 'true'">
-    <Error Condition="'$(Ms2Gc)' != 'satori' And '$(Ms2Gc)' != 'stock'" Text="Ms2Gc is '$(Ms2Gc)': use satori or stock" />
     <ItemGroup>
       <_Ms2SatoriPin Include="@(Ms2SatoriFile)" Condition="'%(Rid)' == '$(RuntimeIdentifier)'" />
-      <_Ms2StockGc Include="@(ResolvedFileToPublish)" Condition="'$(Ms2Gc)' == 'satori' And
-          ('%(Filename)%(Extension)' == 'libcoreclr.so' Or '%(Filename)%(Extension)' == 'libclrjit.so' Or
-           '%(Filename)%(Extension)' == 'coreclr.dll' Or '%(Filename)%(Extension)' == 'clrjit.dll' Or
-           '%(Filename)%(Extension)' == 'System.Private.CoreLib.dll')" />
     </ItemGroup>
-    <Message Importance="high" Condition="'$(Ms2Gc)' == 'stock'" Text="GC: stock .NET runtime ($(RuntimeIdentifier))" />
-    <Error Condition="'$(Ms2Gc)' == 'satori' And '@(_Ms2SatoriPin)' == ''"
-           Text="No Satori build is pinned for $(RuntimeIdentifier) (engine/satori/satori.props): export with MS2_GC=stock" />
-    <ItemGroup Condition="'$(Ms2Gc)' == 'satori'">
+    <!-- Satori is for the desktop rids pinned in satori.props; any other rid (mobile, macOS) takes the stock runtime
+         unless Ms2Gc names satori -->
+    <PropertyGroup>
+      <_Ms2GcUsed>$(Ms2Gc)</_Ms2GcUsed>
+      <_Ms2GcUsed Condition="'$(_Ms2GcUsed)' == '' And '@(_Ms2SatoriPin)' != ''">satori</_Ms2GcUsed>
+      <_Ms2GcUsed Condition="'$(_Ms2GcUsed)' == ''">stock</_Ms2GcUsed>
+    </PropertyGroup>
+    <Error Condition="'$(_Ms2GcUsed)' != 'satori' And '$(_Ms2GcUsed)' != 'stock'" Text="Ms2Gc is '$(_Ms2GcUsed)': use satori or stock" />
+    <Error Condition="'$(_Ms2GcUsed)' == 'satori' And '@(_Ms2SatoriPin)' == ''"
+           Text="No Satori build is pinned for $(RuntimeIdentifier) (engine/satori/satori.props): export with MS2_GC=stock (docs/satori-gc.md)" />
+    <ItemGroup>
+      <!-- the stock files the swap replaces; also the files a stock publish must put back over an earlier Satori publish -->
+      <_Ms2StockGc Include="@(ResolvedFileToPublish)" Condition="
+          '%(Filename)%(Extension)' == 'libcoreclr.so' Or '%(Filename)%(Extension)' == 'libclrjit.so' Or
+          '%(Filename)%(Extension)' == 'coreclr.dll' Or '%(Filename)%(Extension)' == 'clrjit.dll' Or
+          '%(Filename)%(Extension)' == 'System.Private.CoreLib.dll'" />
+    </ItemGroup>
+    <Message Importance="high" Condition="'$(_Ms2GcUsed)' == 'stock'" Text="GC: stock .NET runtime ($(RuntimeIdentifier))" />
+    <ItemGroup Condition="'$(_Ms2GcUsed)' == 'stock'">
+      <!-- copied every time: PreserveNewest skips a stock file when the publish folder holds a newer Satori file -->
+      <ResolvedFileToPublish Remove="@(_Ms2StockGc)" />
+      <ResolvedFileToPublish Include="@(_Ms2StockGc)" CopyToPublishDirectory="Always" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(_Ms2GcUsed)' == 'satori'">
       <_Ms2SatoriFiles Include="@(_Ms2SatoriPin->'$(Ms2SatoriDir)/$(RuntimeIdentifier)/%(Identity)')" />
       <_Ms2SatoriMissing Include="@(_Ms2SatoriFiles)" Condition="!Exists('%(FullPath)')" />
     </ItemGroup>
     <Error Condition="'@(_Ms2SatoriMissing)' != ''"
-           Text="Satori runtime files missing: @(_Ms2SatoriMissing). Build them with engine/satori/build.sh (SATORI_INSTALL_DIR=$(Ms2SatoriDir)), or export with MS2_GC=stock" />
-    <Error Condition="'$(Ms2Gc)' == 'satori' And '@(_Ms2StockGc->Count())' != '@(_Ms2SatoriPin->Count())'"
+           Text="Satori runtime files missing: @(_Ms2SatoriMissing). Build them with engine/satori/build.sh (SATORI_INSTALL_DIR=$(Ms2SatoriDir)), or export with MS2_GC=stock (docs/satori-gc.md)" />
+    <Error Condition="'$(_Ms2GcUsed)' == 'satori' And '@(_Ms2StockGc->Count())' != '@(_Ms2SatoriPin->Count())'"
            Text="Expected @(_Ms2SatoriPin->Count()) stock runtime files to replace in the publish, found @(_Ms2StockGc->Count()): @(_Ms2StockGc->'%(Filename)%(Extension)')" />
-    <GetFileHash Files="@(_Ms2SatoriFiles)" Algorithm="SHA256" Condition="'$(Ms2Gc)' == 'satori'">
+    <GetFileHash Files="@(_Ms2SatoriFiles)" Algorithm="SHA256" Condition="'$(_Ms2GcUsed)' == 'satori'">
       <Output TaskParameter="Items" ItemName="_Ms2SatoriHashed" />
     </GetFileHash>
-    <ItemGroup Condition="'$(Ms2Gc)' == 'satori'">
+    <ItemGroup Condition="'$(_Ms2GcUsed)' == 'satori'">
       <!-- MSBuild compares strings without case: the task's upper-case hex against the pinned lower case -->
       <_Ms2SatoriOther Include="@(_Ms2SatoriHashed)" Condition="'%(FileHash)' != '%(Sha256)'" />
+    </ItemGroup>
+    <Error Condition="'@(_Ms2SatoriOther)' != '' And '$(Ms2SatoriUnpinned)' != 'true' And '$(Ms2SatoriUnpinned)' != '1'"
+           Text="Satori files differ from the build pinned in engine/satori/satori.props: @(_Ms2SatoriOther->'%(FullPath)'). Install the pinned files, or set MS2_SATORI_UNPINNED=1 for a local rebuild (docs/satori-gc.md)" />
+    <Warning Condition="'@(_Ms2SatoriOther)' != ''"
+             Text="Satori files differ from the build pinned in engine/satori/satori.props (MS2_SATORI_UNPINNED): @(_Ms2SatoriOther->'%(Filename)%(Extension)')" />
+    <ItemGroup Condition="'$(_Ms2GcUsed)' == 'satori'">
       <ResolvedFileToPublish Remove="@(_Ms2StockGc)" />
+      <!-- copied every time, as the stock side: a newer stock file in the folder would make PreserveNewest skip it -->
       <ResolvedFileToPublish Include="@(_Ms2SatoriFiles)">
         <RelativePath>%(Filename)%(Extension)</RelativePath>
-        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        <CopyToPublishDirectory>Always</CopyToPublishDirectory>
       </ResolvedFileToPublish>
     </ItemGroup>
-    <Warning Condition="'@(_Ms2SatoriOther)' != ''"
-             Text="Satori files differ from the build pinned in engine/satori/satori.props: @(_Ms2SatoriOther->'%(Filename)%(Extension)')" />
-    <Message Importance="high" Condition="'$(Ms2Gc)' == 'satori'"
+    <Message Importance="high" Condition="'$(_Ms2GcUsed)' == 'satori'"
              Text="GC: Satori $(Ms2SatoriVersion) ($(RuntimeIdentifier), from $(Ms2SatoriDir))" />
   </Target>
 </Project>
