@@ -126,6 +126,7 @@ public class MountCastSweepTests
         rider.Spawn(); sm.Spawn();
         rider.RideOn(sm, 100, 100);
         sm.ChangeState(RemotePcStates.StateIdle);
+        pc.Out.Clear();   // the mount's spawn fall (StateFall asks for the set name first) is not part of the cast
         string left = null;
         void CheckRider(string at) { if (left == null && rider.Cur != RemotePcStates.StateRide) left = $"{at}: state {rider.Cur}"; }
         int count = rows.MotionCount(skillId, level.Level);
