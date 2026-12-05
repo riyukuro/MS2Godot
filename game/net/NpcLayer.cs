@@ -234,9 +234,9 @@ public sealed partial class NpcLayer
     /// (FUN_141094e20 > 0) ended; MyPC::FUN_1415294f0 (mypc.cpp:2858) sets the npc's exp and FlushDamageText (@0x141093910)
     /// shows it on the npc (FUN_141912a80 type 0) and zeroes it. The npc and its exp.
     /// The exp orb (CGetExp::AddEffect) follows from this callback (ExpOrbLayer). CDPSMeterSystem::AddExp is not
-    /// ported: it returns unless recording (dpsmetersystem.cpp:1216), and only the developer DPS dialog starts a recording
-    /// (UIDPSDialog, uidpsdialog.cpp:146), whose movie ships only in the developer GfxDebug archive, not in the retail KMS2
-    /// or GMS2 data.
+    /// ported: it returns unless the meter runs (IsRecording, dpsmetersystem.cpp:1216), and only the developer DPS dialog
+    /// starts it (StartRecord, UIDPSDialog, uidpsdialog.cpp:146), whose movie ships only in the developer GfxDebug archive,
+    /// not in the retail KMS2 or GMS2 data.
     /// </summary>
     public Action<World.FieldNpcs.Placed, long> ExpShown;
 
@@ -1610,10 +1610,10 @@ public sealed partial class NpcLayer
     ///   (MakeDeadPhysXActor, :1892, :1987) before the death. A dot (vfunc_34) never throws it.
     /// - vfunc_113 (CNpc @0x141090820 -> PCBase::vfunc_113, pcbase.cpp:2733) is CBattleRecordManager::RecordDamage, fed per
     ///   packet by BattleRecordManager.Record in LiveSession; nothing more here.
-    /// - The dps meter (CDPSMeterSystem::OnDamage) is not ported: it returns unless recording, and only the developer DPS
-    ///   dialog starts a recording (UIDPSDialog, uidpsdialog.cpp:146; opened by a debug hotkey, UISceneGamePlay::
-    ///   HandleDebugHotkeys, uiscenegame.cpp:1262), whose movie ships only in the developer GfxDebug archive, not in the
-    ///   retail KMS2 or GMS2 data; the GMS2 x64 client has neither class.
+    /// - The dps meter (CDPSMeterSystem::OnDamage) is not ported: it returns unless the meter runs (IsRecording), and only
+    ///   the developer DPS dialog starts it (StartRecord, UIDPSDialog, uidpsdialog.cpp:146; opened by a debug hotkey,
+    ///   UISceneGamePlay::HandleDebugHotkeys, uiscenegame.cpp:1262), whose movie ships only in the developer GfxDebug
+    ///   archive, not in the retail KMS2 or GMS2 data; the GMS2 x64 client has neither class.
     /// </summary>
     public bool Hit(int id, NpcHitKind kind, long totalDamage, bool byLocalPlayer, Ms2.Ui.Skills.HitOwner owner,
         Ms2.Ui.Skills.SkillAttackDamage attack, in Ms2.Ui.Skills.NpcHitPush push = default, bool ownerBoss = false)

@@ -201,8 +201,8 @@ public sealed class StateHitData
 /// color boost (AddColorBoost pc.cpp:954, the session's HitFlash), the hit sound and the event voice (FUN_141653740,
 /// pc.cpp:1173; the remote layer's combat sounds).
 /// STILL-OPEN, not here: the state's vfunc_6 (pc.cpp:952). The DPS meter (CDPSMeterSystem) is not ported: only the
-/// developer DPS dialog starts a recording (UIDPSDialog, uidpsdialog.cpp:146), whose movie is absent from the retail KMS2
-/// and GMS2 data.
+/// developer DPS dialog starts the meter (StartRecord, UIDPSDialog, uidpsdialog.cpp:146), whose movie is absent from the
+/// retail KMS2 and GMS2 data.
 /// </summary>
 public static class HitReaction
 {
