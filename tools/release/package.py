@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Makes the release archive of one client export.
+
+    python3 tools/release/package.py <linux|windows> <export dir> <out dir> <short sha>
+
+The archive is <out dir>/MS2Godot-<short sha>-<platform>-x86_64.tar.xz (Linux, keeps the executable bits) or .zip
+(Windows). It holds a single folder of the same name: the export (tools/release/export.sh), LICENSE.txt,
+THIRD-PARTY-NOTICES.txt and README.txt (which names the GC: Satori, or stock when MS2_GC=stock). Prints the archive
+path. tools/release/package-check.py checks the result.
+"""
+import io
+import os
+import sys
+import tarfile
+import zipfile
+
+# the GC the export ran with (MS2_GC, as for tools/release/export.sh)
+GC_SATORI = """This build runs on the Satori garbage collector. The GC is chosen when the build is made, so the build cannot switch
+to the stock .NET GC. No stock-GC build is published; to get one, build the client from source with MS2_GC=stock
+(docs/satori-gc.md)."""
+GC_STOCK = """This build runs on the stock .NET garbage collector: the Satori GC files could not be fetched when it was made
+(docs/satori-gc.md)."""
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+
+
+def main():
+    if len(sys.argv) != 5 or sys.argv[1] not in ("linux", "windows"):
+        print(__doc__, file=sys.stderr)
+        return 2
+    platform, export, out, sha = sys.argv[1:]
+    name = f"MS2Godot-{sha}-{platform}-x86_64"
+    exe = "MS2Godot.exe" if platform == "windows" else "MS2Godot.x86_64"
+    if not os.path.isfile(os.path.join(export, exe)):
+        print(f"package.py: {export}: no {exe}", file=sys.stderr)
+        return 1
+    with open(os.path.join(HERE, "package-readme.txt"), encoding="utf-8") as f:
+        readme = f.read().replace("@SHA@", sha).replace("@PLATFORM@", platform.capitalize()).replace("@EXE@", exe)
+    readme = readme.replace("@GC@", GC_STOCK if os.environ.get("MS2_GC") == "stock" else GC_SATORI)
+    texts = {"LICENSE.txt": open(os.path.join(REPO, "LICENSE"), "rb").read(),
+             "THIRD-PARTY-NOTICES.txt": open(os.path.join(HERE, "THIRD-PARTY-NOTICES.txt"), "rb").read(),
+             "README.txt": readme.encode("utf-8")}
+    if platform == "windows":  # the Windows text files read best with CRLF line ends
+        texts = {k: v.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n") for k, v in texts.items()}
+    files = []
+    for d, dirs, fs in os.walk(export):
+        dirs.sort()
+        for f in sorted(fs):
+            full = os.path.join(d, f)
+            files.append((full, os.path.relpath(full, export).replace(os.sep, "/")))
+    os.makedirs(out, exist_ok=True)
+    if platform == "windows":
+        path = os.path.join(out, name + ".zip")
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+            for full, rel in files:
+                z.write(full, f"{name}/{rel}")
+            for k, v in texts.items():
+                z.writestr(f"{name}/{k}", v)
+    else:
+        path = os.path.join(out, name + ".tar.xz")
+        with tarfile.open(path, "w:xz") as t:
+            for full, rel in files:
+                with open(full, "rb") as f:
+                    program = f.read(4) == b"\x7fELF" and not rel.endswith(".so")
+                ti = t.gettarinfo(full, f"{name}/{rel}")
+                ti.uid = ti.gid = 0
+                ti.uname = ti.gname = ""
+                # Godot's export copies the .NET folder without the executable bits; the programs in it (createdump,
+                # crossgen2) get them back here, so a read-only install can still run the per-install compile
+                ti.mode = 0o755 if program else 0o644
+                with open(full, "rb") as f:
+                    t.addfile(ti, f)
+            for k, v in texts.items():
+                ti = tarfile.TarInfo(f"{name}/{k}")
+                ti.size, ti.mode = len(v), 0o644
+                t.addfile(ti, io.BytesIO(v))
+    print(path)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

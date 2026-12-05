@@ -1,0 +1,19 @@
+MS2Godot @SHA@ (@PLATFORM@ x86_64), a test build of the MS2Godot client.
+Source: https://github.com/riyukuro/MS2Godot/tree/@SHA@
+
+It needs your own KMS2 or GMS2 game install: the build holds no game files.
+
+Start @EXE@. On the first run a setup screen asks for the client's Data folder (the folder that holds Xml.m2d)
+and for niftools nif.xml, which the screen can download. It saves both paths to user://settings.cfg in Godot's user
+folder for MS2Godot. The environment variables MS2_DATA (the Data folder) and MS2_NIFXML (the nif.xml file) override
+the saved paths.
+
+On first use the game builds its UI code from your client's files. It compiles that code with the crossgen2 compiler
+in the data_MS2Godot_* folder. Keep that folder next to the executable.
+
+KMS2 data plays on the riyukuro/Maple2 kms2525 server fork, GMS2 data on upstream Maple2.
+The game opens on a launcher: add a server as host:port, then connect.
+
+@GC@
+
+Licences: LICENSE.txt (MS2Godot, AGPL-3.0) and THIRD-PARTY-NOTICES.txt.

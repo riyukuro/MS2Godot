@@ -1,0 +1,7 @@
+# The engine release main builds and exports with: the GitHub release made by .github/workflows/engine.yml from
+# engine/build.sh, and the SHA-256 of each archive in it. engine/fetch.sh downloads and checks these; the client
+# workflow (.github/workflows/client.yml) exports with them. A new engine release changes these lines.
+# Fields: tag <release tag> | <platform> <archive> <sha256>
+tag engine-4.8-rc2-ms1
+linux godot-4.8-rc2-ms2-linux-x86_64.tar.xz b1d6f123a194f2b0a4cb1b906d739b830a840f5f5a3fd0d4fec2edd4c591b735
+windows godot-4.8-rc2-ms2-windows-x86_64.zip 84d3a76bcb31b2583495cc01ff1500fb06c09d849b63bac7125b19b8b538814e

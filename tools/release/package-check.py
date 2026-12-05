@@ -1,0 +1,344 @@
+#!/usr/bin/env python3
+"""Checks that a client build holds only what we ship, and nothing of the game.
+
+    python3 -I tools/release/package-check.py --platform linux|windows [--package] [--repo DIR] PATH...
+
+PATH is an export folder (tools/release/export.sh), a package folder or a package archive (.tar.xz, .tar.gz, .zip).
+An archive whose entries all sit in one top folder is read from inside that folder.
+
+Every file must match the allow-list below; anything else fails until it is reviewed and added here. The Godot pack
+(MS2Godot.pck) is read too, entry by entry, against its own allow-list. On top of the lists, and whatever a list
+allows:
+  - no game file: no file named or shaped like one of the client's packs (.m2d/.m2h), its Xml or Resource contents
+    (xml, models, textures, sounds, movies, Flash movies, fonts) or its scripts;
+  - no generated UI code (tools/hooks/check-generated.sh: a generated/ folder, *.ms2gen.cs, the "// <ms2-generated>"
+    marker) and no compiled UI code (Ms2.UiCode.dll), which is made from the player's own Flash movies;
+  - executables and libraries are what they say: PE images on Windows, ELF on Linux (a game file renamed to .dll fails),
+    and the per-install UI code compiler (crossgen2/) is the one for the platform of the package;
+  - with --repo, every pack entry that is a project file comes from a file tracked in that repository's game/ folder.
+--package also asks for the licence files the release archive carries. Exit code 0 when every path passes, 1 when one
+does not (each finding is printed), 2 on a usage error.
+"""
+import argparse
+import fnmatch
+import io
+import json
+import os
+import struct
+import subprocess
+import sys
+import tarfile
+import zipfile
+
+# --- what we ship -----------------------------------------------------------------------------------------------------
+# package root: the export's executables and pack, the licence files, and the .NET folder the export makes
+ROOT = {
+    "linux": ["MS2Godot.x86_64", "MS2Godot.pck"],
+    "windows": ["MS2Godot.exe", "MS2Godot.console.exe", "MS2Godot.pck",
+                # the Direct3D 12 runtime (Agility SDK) the Windows template ships beside it
+                "D3D12Core.dll", "d3d12SDKLayers.dll"],
+}
+LICENCES = ["LICENSE.txt", "THIRD-PARTY-NOTICES.txt", "README.txt"]
+DATA_DIR = {"linux": "data_MS2Godot_linuxbsd_x86_64", "windows": "data_MS2Godot_windows_x86_64"}
+
+# the .NET folder: the runtime (framework assemblies and native libraries), our assemblies and their packages
+OURS = ["MS2Godot.dll", "MS2Godot.deps.json", "MS2Godot.runtimeconfig.json", "GodotSharp.dll",
+        "Ms2.Formats.dll", "Ms2.Swf.dll", "Ms2.Net.dll", "Ms2.Audio.dll", "Ms2.Video.dll", "Ms2.Navigation.dll",
+        "Ms2.Quest.dll", "Ms2.Avm2.dll", "Ms2.Ui.dll", "Ms2.UiGen.dll"]
+# NuGet packages our assemblies use (their licences are in THIRD-PARTY-NOTICES.txt); Microsoft.CodeAnalysis (Roslyn)
+# falls under FRAMEWORK below
+PACKAGES = ["Maple2.File.Parser.dll", "Maple2.File.IO.dll", "Maple2.File.Flat.dll", "Maple2.PacketLib.dll",
+            "K4os.Compression.LZ4.dll", "NLayer.dll", "DotRecast.Core.dll", "DotRecast.Detour.dll",
+            "DotRecast.Recast.dll"]
+# Roslyn's translated messages, one folder per language
+CULTURES = ["cs", "de", "es", "fr", "it", "ja", "ko", "pl", "pt-BR", "ru", "tr", "zh-Hans", "zh-Hant"]
+SATELLITE = ["Microsoft.CodeAnalysis.resources.dll", "Microsoft.CodeAnalysis.CSharp.resources.dll"]
+FRAMEWORK = ["System.*.dll", "System.dll", "Microsoft.*.dll", "mscorlib.dll", "netstandard.dll", "WindowsBase.dll"]
+NATIVE = {
+    "linux": ["libcoreclr.so", "libclrjit.so", "libclrgc.so", "libclrgcexp.so", "libhostfxr.so", "libhostpolicy.so",
+              "libmscordaccore.so", "libmscordbi.so", "libSystem.*.so", "libcoreclrtraceptprovider.so",
+              "libMicrosoft.*.so", "createdump"],
+    "windows": ["coreclr.dll", "clrjit.dll", "clrgc.dll", "clrgcexp.dll", "hostfxr.dll", "hostpolicy.dll",
+                "mscordaccore.dll", "mscordaccore_amd64_amd64_*.dll", "mscordbi.dll", "mscorrc.dll", "clretwrc.dll",
+                "msquic.dll", "Microsoft.DiaSymReader.Native.amd64.dll",
+                "System.IO.Compression.Native.dll", "createdump.exe", "api-ms-win-*.dll", "ucrtbase.dll"],
+}
+# the ReadyToRun compiler (crossgen2/, game/MS2Godot.csproj) that compiles the per-install UI code on the player's machine
+CROSSGEN2 = {
+    "linux": ["crossgen2", "crossgen2.dll", "crossgen2.deps.json", "crossgen2.runtimeconfig.json", "ILCompiler.*.dll",
+              "System.*.dll", "Microsoft.*.dll", "lib*.so"],
+    "windows": ["crossgen2.exe", "crossgen2.dll", "crossgen2.deps.json", "crossgen2.runtimeconfig.json",
+                "ILCompiler.*.dll", "System.*.dll", "Microsoft.*.dll", "*.dll"],
+}
+# the Godot pack: the project's scenes, scripts (their paths only: dotnet/include_scripts_content=false), shaders and
+# settings, and the files Godot writes for them
+PCK = ["project.binary", ".godot/global_script_class_cache.cfg", ".godot/uid_cache.bin",
+       ".godot/exported/*/export-*.scn", ".godot/exported/*/export-*.res",
+       "*.tscn.remap", "*.tres.remap", "*.cs", "*.uid", "*.gdshader", "*.gdshaderinc", "*.gdshader.remap",
+       "*.gdshaderinc.remap", "*.tres", "*.res", "*.scn", "icon.svg", "default_bus_layout.tres"]
+
+# --- what never ships -------------------------------------------------------------------------------------------------
+GAME_EXT = {
+    # packs and their contents (Xml.m2d, Resource/*.m2d)
+    ".m2d", ".m2h", ".xml", ".nif", ".kf", ".kfm", ".nifcache", ".dds", ".tga", ".png", ".jpg", ".jpeg", ".bmp",
+    ".tif", ".tiff", ".flat", ".emergent", ".swf", ".gfx", ".usm", ".ogg", ".wav", ".mp3", ".wem", ".bnk", ".fsb",
+    ".fev", ".lua", ".luac", ".ttf", ".otf", ".ttc", ".fon", ".fnt", ".csv", ".ini", ".dat",
+    # generated UI code and anything derived from the movies
+    ".ms2gen.cs", ".abc", ".as",
+}
+GAME_NAMES = ["Ms2.UiCode*", "*.ms2gen.cs", "Xml.*", "Gfx.*", "Resource.*"]
+# file heads of game files: pack headers, NIF, DDS, Flash/Scaleform movies, CRI movies, fonts, Lua bytecode
+GAME_MAGIC = [b"MS2F", b"NS2F", b"OS2F", b"PS2F", b"Gamebryo File Format", b"DDS ", b"FWS", b"CWS", b"ZWS",
+              b"GFX", b"CFX", b"CRID", b"OTTO", b"ttcf", b"\x1bLua", b"<?xml"]
+GENERATED_MARK = b"// <ms2-generated>"
+PE, ELF = b"MZ", b"\x7fELF"
+
+
+class Entry:
+    def __init__(self, path, size, read):
+        self.path, self.size, self._read = path, size, read
+
+    def head(self, n=64):
+        return self._read(n)
+
+    def data(self):
+        return self._read(None)
+
+
+def entries(path):
+    """(relative path, Entry) for every file of an export folder or archive."""
+    if os.path.isdir(path):
+        out = []
+        for d, dirs, files in os.walk(path):
+            dirs.sort()
+            for f in sorted(files):
+                full = os.path.join(d, f)
+                rel = os.path.relpath(full, path).replace(os.sep, "/")
+
+                def rd(n, full=full):
+                    with open(full, "rb") as fh:
+                        return fh.read() if n is None else fh.read(n)
+                out.append(Entry(rel, os.path.getsize(full), rd))
+        return out
+    if zipfile.is_zipfile(path):
+        z = zipfile.ZipFile(path)
+        out = []
+        for i in z.infolist():
+            if i.is_dir():
+                continue
+
+            def rd(n, i=i):
+                with z.open(i) as fh:
+                    return fh.read() if n is None else fh.read(n)
+            out.append(Entry(i.filename, i.file_size, rd))
+        return strip_top(out)
+    if tarfile.is_tarfile(path):
+        t = tarfile.open(path)
+        out = []
+        for m in t.getmembers():
+            if m.isdir():
+                continue
+            if not m.isfile():
+                out.append(Entry(m.name, 0, lambda n: b""))
+                out[-1].link = True
+                continue
+
+            def rd(n, m=m):
+                fh = t.extractfile(m)
+                return fh.read() if n is None else fh.read(n)
+            out.append(Entry(m.name, m.size, rd))
+        return strip_top(out)
+    raise SystemExit(f"package-check: {path}: not a folder, zip or tar archive")
+
+
+def strip_top(es):
+    for e in es:
+        e.path = e.path.lstrip("./") if e.path.startswith("./") else e.path
+    tops = {e.path.split("/", 1)[0] for e in es}
+    if len(tops) == 1 and all("/" in e.path for e in es):
+        for e in es:
+            e.path = e.path.split("/", 1)[1]
+    return es
+
+
+def pck_entries(data):
+    """(path, offset, size) of each file in a Godot pack (format 2 or 3)."""
+    if data[:4] != b"GDPC":
+        raise ValueError("not a Godot pack (no GDPC header)")
+    # core/io/file_access_pack.cpp: magic, format, engine major/minor/patch, flags, file base, then (format 3 and 4)
+    # the directory offset, or (format 2) 16 reserved words and the directory
+    version, _, _, _, flags = struct.unpack_from("<5I", data, 4)
+    if version not in (2, 3, 4):
+        raise ValueError(f"pack format {version} is not read here")
+    if flags & 1:
+        raise ValueError("the pack directory is encrypted")
+    if flags & 4:
+        raise ValueError("a sparse pack (its files lie outside it)")
+    file_base, = struct.unpack_from("<Q", data, 24)
+    if version >= 3:
+        p, = struct.unpack_from("<Q", data, 32)
+    else:
+        p = 32 + 16 * 4
+    count, = struct.unpack_from("<I", data, p)
+    p += 4
+    out = []
+    for _ in range(count):
+        n, = struct.unpack_from("<I", data, p)
+        p += 4
+        name = data[p:p + n].rstrip(b"\0").decode("utf-8")
+        p += n
+        off, size = struct.unpack_from("<QQ", data, p)
+        fflags, = struct.unpack_from("<I", data, p + 32)
+        p += 16 + 16 + 4  # offset, size, md5, flags
+        if fflags & 1:
+            raise ValueError(f"{name}: encrypted, cannot be checked")
+        if fflags & 4:
+            raise ValueError(f"{name}: a delta of a file outside the pack")
+        if fflags & 2:
+            continue  # removes a file of an earlier pack
+        if off + size > len(data) - file_base:
+            raise ValueError(f"{name}: lies past the end of the pack")
+        if name.startswith("res://"):
+            name = name[6:]
+        out.append((name, file_base + off, size))
+    return out
+
+
+def match(name, pats):
+    return any(fnmatch.fnmatchcase(name, p) for p in pats)
+
+
+def game_like(path, head):
+    """Why a file looks like a game file or generated UI code, else None."""
+    low = path.lower()
+    base = low.rsplit("/", 1)[-1]
+    parts = path.split("/")
+    if "generated" in parts[:-1]:
+        return "in a generated/ folder (generated UI code)"
+    for ext in GAME_EXT:
+        if low.endswith(ext):
+            return f"a {ext} file (game data or derived from it)"
+    if match(path.rsplit("/", 1)[-1], GAME_NAMES) or match(base, [n.lower() for n in GAME_NAMES]):
+        return "named like a game pack or the compiled UI code"
+    if head.startswith(GENERATED_MARK):
+        return "generated UI code (the // <ms2-generated> marker)"
+    for m in GAME_MAGIC:
+        if head.startswith(m):
+            return f"starts like a game file ({m[:8]!r})"
+    if truetype(head):
+        return "a TrueType font"
+    return None
+
+
+def truetype(head):
+    """A TrueType table directory: version 1.0, a table count and the search range that goes with it."""
+    if len(head) < 12 or head[:4] != b"\x00\x01\x00\x00":
+        return False
+    tables, search = struct.unpack_from(">HH", head, 4)
+    return 1 <= tables <= 64 and search == 16 * (1 << (tables.bit_length() - 1))
+
+
+def check(path, platform, package, tracked):
+    bad = []
+    es = entries(path)
+    data_dir = DATA_DIR[platform]
+    binary = PE if platform == "windows" else ELF
+    seen = set()
+    for e in es:
+        if getattr(e, "link", False):
+            bad.append(f"{e.path}: a link or special file")
+            continue
+        seen.add(e.path)
+        head = e.head(64)
+        why = game_like(e.path, head)
+        if why:
+            bad.append(f"{e.path}: {why}")
+            continue
+        parts = e.path.split("/")
+        name = parts[-1]
+        if len(parts) == 1:
+            ok = name in ROOT[platform] or (package and name in LICENCES)
+        elif parts[0] == data_dir and len(parts) == 2:
+            ok = match(name, OURS + PACKAGES + FRAMEWORK + NATIVE[platform])
+        elif parts[0] == data_dir and len(parts) == 3 and parts[1] == "crossgen2":
+            ok = match(name, CROSSGEN2[platform])
+        elif parts[0] == data_dir and len(parts) == 3 and parts[1] in CULTURES:
+            ok = name in SATELLITE
+        else:
+            ok = False
+        if not ok:
+            bad.append(f"{e.path}: not on the allow-list (tools/release/package-check.py)")
+            continue
+        low = name.lower()
+        if low.endswith((".dll", ".exe")) and not head.startswith(PE):
+            bad.append(f"{e.path}: not a PE image")
+        elif (low.endswith(".so") or name in ("MS2Godot.x86_64", "createdump", "crossgen2")) and not head.startswith(ELF):
+            bad.append(f"{e.path}: not an ELF image")
+        elif low.endswith(".json"):
+            try:
+                json.loads(e.data())
+            except ValueError:
+                bad.append(f"{e.path}: not JSON")
+        if name == "MS2Godot.pck":
+            bad += check_pck(e, tracked)
+    exe = "MS2Godot.exe" if platform == "windows" else "MS2Godot.x86_64"
+    compiler = f"{data_dir}/crossgen2/" + ("crossgen2.exe" if platform == "windows" else "crossgen2")
+    need = [exe, "MS2Godot.pck", f"{data_dir}/MS2Godot.dll", f"{data_dir}/GodotSharp.dll", compiler]
+    if package:
+        need += LICENCES
+    bad += [f"{n}: missing" for n in need if n not in seen]
+    # the compiler must run where the package runs: a Windows export made on Linux ships the Linux compiler
+    other = f"{data_dir}/crossgen2/" + ("crossgen2" if platform == "windows" else "crossgen2.exe")
+    if other in seen:
+        bad.append(f"{other}: the per-install UI code compiler of the other platform")
+    return bad, len(es)
+
+
+def check_pck(e, tracked):
+    data = e.data()
+    try:
+        files = pck_entries(data)
+    except (ValueError, struct.error) as x:
+        return [f"{e.path}: {x}"]
+    bad = []
+    for name, off, size in files:
+        head = data[off:off + min(size, 64)]
+        where = f"{e.path}:{name}"
+        why = game_like(name, head)
+        if why:
+            bad.append(f"{where}: {why}")
+        elif not match(name, PCK):
+            bad.append(f"{where}: not on the pack allow-list (tools/release/package-check.py)")
+        elif name.endswith(".cs") and GENERATED_MARK in data[off:off + size]:
+            bad.append(f"{where}: generated UI code")
+        elif tracked is not None and not name.startswith(".godot/") and name != "project.binary":
+            src = name[:-len(".remap")] if name.endswith(".remap") else name
+            if src not in tracked:
+                bad.append(f"{where}: not a file tracked in game/")
+    print(f"  {e.path}: {len(files)} entries")
+    return bad
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--platform", required=True, choices=["linux", "windows"])
+    ap.add_argument("--package", action="store_true", help="a release package: the licence files must be there")
+    ap.add_argument("--repo", help="the repository the build was made from: pack entries must be tracked in its game/")
+    ap.add_argument("paths", nargs="+")
+    a = ap.parse_args()
+    tracked = None
+    if a.repo:
+        ls = subprocess.run(["git", "-C", a.repo, "ls-files", "-z", "--", "game"], capture_output=True, check=True)
+        tracked = {p[len("game/"):] for p in ls.stdout.decode("utf-8").split("\0") if p}
+    rc = 0
+    for p in a.paths:
+        bad, n = check(p, a.platform, a.package, tracked)
+        for b in bad:
+            print(f"FAIL {p}: {b}")
+        print(f"package-check: {p}: {n} files, {'FAIL ' + str(len(bad)) if bad else 'OK'}")
+        rc |= 1 if bad else 0
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

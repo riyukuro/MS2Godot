@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Tests of tools/release/package-check.py on small fake exports: python3 tools/release/test_package_check.py"""
+import importlib.util
+import io
+import os
+import struct
+import sys
+import tarfile
+import tempfile
+import unittest
+import zipfile
+from contextlib import redirect_stdout
+
+sys.dont_write_bytecode = True
+_spec = importlib.util.spec_from_file_location("package_check", os.path.join(os.path.dirname(__file__), "package-check.py"))
+pc = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(pc)
+
+PE = b"MZ" + b"\0" * 62
+ELF = b"\x7fELF" + b"\0" * 60
+
+
+def pck(files, version=3):
+    """A Godot pack (format 3 or 4) holding {path: bytes}."""
+    names = list(files)
+    blob, offs = b"", []
+    for n in names:
+        offs.append(len(blob))
+        blob += files[n]
+    header_len = 4 + 4 * 5 + 8 + 8 + 16 * 4
+    d = struct.pack("<I", len(names))
+    for n, o in zip(names, offs):
+        p = ("res://" + n).encode()
+        p += b"\0" * (-len(p) % 4)
+        d += struct.pack("<I", len(p)) + p + struct.pack("<QQ", o, len(files[n])) + b"\0" * 16 + struct.pack("<I", 0)
+    file_base = header_len
+    dir_offset = header_len + len(blob)
+    head = b"GDPC" + struct.pack("<5I", version, 4, 8, 0, 2) + struct.pack("<QQ", file_base, dir_offset) + b"\0" * 64
+    return head + blob + d
+
+
+GOOD_PCK = {"project.binary": b"ECFG\0\0\0\0", "scripts/Main.cs": b"\n", "scenes/main.tscn.remap": b"[remap]\n",
+            ".godot/exported/1/export-0-main.scn": b"RSCC\0\0\0\0"}
+
+
+def export(root, platform="linux", extra=None, pck_files=None, package=False):
+    """Writes a minimal export of <platform> under root, plus {relative path: bytes} of extra."""
+    d = pc.DATA_DIR[platform]
+    files = {f"{d}/MS2Godot.dll": PE, f"{d}/GodotSharp.dll": PE, f"{d}/System.Private.CoreLib.dll": PE,
+             f"{d}/MS2Godot.deps.json": b"{}", "MS2Godot.pck": pck(pck_files or GOOD_PCK)}
+    if platform == "linux":
+        files.update({"MS2Godot.x86_64": ELF, f"{d}/libcoreclr.so": ELF, f"{d}/crossgen2/crossgen2": ELF,
+                      f"{d}/crossgen2/libjitinterface_x64.so": ELF})
+    else:
+        files.update({"MS2Godot.exe": PE, "MS2Godot.console.exe": PE, f"{d}/coreclr.dll": PE,
+                      f"{d}/crossgen2/crossgen2.exe": PE, f"{d}/crossgen2/jitinterface_x64.dll": PE})
+    if package:
+        files.update({n: b"text\n" for n in pc.LICENCES})
+    files.update(extra or {})
+    for rel, data in files.items():
+        full = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "wb") as f:
+            f.write(data)
+    return root
+
+
+class PackageCheckTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="package-check-")
+        self.root = self.tmp.name
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_check(self, path, platform="linux", package=False, tracked=None):
+        with redirect_stdout(io.StringIO()):
+            bad, _ = pc.check(path, platform, package, tracked)
+        return bad
+
+    def assert_fails(self, bad, text):
+        self.assertTrue(any(text in b for b in bad), f"no finding with {text!r} in {bad}")
+
+    def test_clean_exports_pass(self):
+        for platform in ("linux", "windows"):
+            self.assertEqual([], self.run_check(export(os.path.join(self.root, platform), platform), platform))
+
+    def test_game_pack_fails(self):
+        bad = self.run_check(export(self.root, extra={"Xml.m2d": b"MS2F" + b"\0" * 60}))
+        self.assert_fails(bad, "Xml.m2d: a .m2d file")
+
+    def test_game_file_renamed_to_an_allowed_name_fails(self):
+        d = pc.DATA_DIR["linux"]
+        bad = self.run_check(export(self.root, extra={f"{d}/NLayer.dll": b"MS2F" + b"\0" * 60}))
+        self.assert_fails(bad, "starts like a game file")
+
+    def test_unknown_file_fails(self):
+        d = pc.DATA_DIR["linux"]
+        bad = self.run_check(export(self.root, extra={f"{d}/Extra.dll": PE, "notes.md": b"x"}))
+        self.assert_fails(bad, "Extra.dll: not on the allow-list")
+        self.assert_fails(bad, "notes.md: not on the allow-list")
+
+    def test_compiled_ui_code_fails(self):
+        d = pc.DATA_DIR["windows"]
+        bad = self.run_check(export(self.root, "windows", extra={f"{d}/Ms2.UiCode.dll": PE}), "windows")
+        self.assert_fails(bad, "Ms2.UiCode.dll: named like")
+
+    def test_pack_with_game_texture_fails(self):
+        bad = self.run_check(export(self.root, pck_files={**GOOD_PCK, "ui/skin.dds": b"DDS " + b"\0" * 60}))
+        self.assert_fails(bad, "ui/skin.dds")
+
+    def test_pack_with_game_file_under_an_allowed_name_fails(self):
+        bad = self.run_check(export(self.root, pck_files={**GOOD_PCK, "ui/look.tres": b"CWS\x0a" + b"\0" * 60}))
+        self.assert_fails(bad, "ui/look.tres: starts like a game file")
+
+    def test_pack_with_generated_code_fails(self):
+        files = {**GOOD_PCK, "generated/Ui.cs": b"class A {}", "ui/Dialog.cs": b"// <ms2-generated>\nclass B {}"}
+        bad = self.run_check(export(self.root, pck_files=files))
+        self.assert_fails(bad, "generated/Ui.cs: in a generated/ folder")
+        self.assert_fails(bad, "ui/Dialog.cs: generated UI code")
+
+    def test_pack_entries_must_be_tracked(self):
+        tracked = {"scripts/Main.cs"}
+        bad = self.run_check(export(self.root), tracked=tracked)
+        self.assert_fails(bad, "scenes/main.tscn.remap: not a file tracked in game/")
+        self.assertEqual([], self.run_check(export(os.path.join(self.root, "b")),
+                                            tracked=tracked | {"scenes/main.tscn"}))
+
+    def test_font_under_another_name_fails(self):
+        font = b"\x00\x01\x00\x00" + struct.pack(">HHHH", 12, 128, 3, 64) + b"\0" * 52
+        bad = self.run_check(export(self.root, pck_files={**GOOD_PCK, "ui/font.res": font}))
+        self.assert_fails(bad, "ui/font.res: a TrueType font")
+        self.assertEqual([], self.run_check(export(os.path.join(self.root, "b"), pck_files={
+            **GOOD_PCK, ".godot/uid_cache.bin": b"\x00\x01\x00\x00\x00\x00\x00\x00" + b"\1" * 56})))
+
+    def test_pack_format_4_is_read(self):
+        bad = self.run_check(export(self.root, extra={"MS2Godot.pck": pck({**GOOD_PCK, "a.ogg": b"OggS"}, 4)}))
+        self.assert_fails(bad, "a.ogg")
+
+    def test_windows_package_with_linux_compiler_fails(self):
+        d = pc.DATA_DIR["windows"]
+        root = export(self.root, "windows")
+        os.remove(os.path.join(root, d, "crossgen2", "crossgen2.exe"))
+        with open(os.path.join(root, d, "crossgen2", "crossgen2"), "wb") as f:
+            f.write(ELF)
+        bad = self.run_check(root, "windows")
+        self.assert_fails(bad, "crossgen2/crossgen2.exe: missing")
+        self.assert_fails(bad, "the per-install UI code compiler of the other platform")
+
+    def test_wrong_binary_format_fails(self):
+        d = pc.DATA_DIR["windows"]
+        bad = self.run_check(export(self.root, "windows", extra={f"{d}/coreclr.dll": ELF}), "windows")
+        self.assert_fails(bad, "coreclr.dll: not a PE image")
+
+    def test_package_needs_licences(self):
+        bad = self.run_check(export(self.root), package=True)
+        self.assert_fails(bad, "LICENSE.txt: missing")
+
+    def test_archives(self):
+        src = export(os.path.join(self.root, "src"), "linux", package=True)
+        tar = os.path.join(self.root, "p.tar.xz")
+        with tarfile.open(tar, "w:xz") as t:
+            t.add(src, "MS2Godot-x-linux-x86_64")
+        self.assertEqual([], self.run_check(tar, package=True))
+        winsrc = export(os.path.join(self.root, "win"), "windows", package=True, extra={"Data/Xml.m2h": b"x"})
+        zp = os.path.join(self.root, "p.zip")
+        with zipfile.ZipFile(zp, "w") as z:
+            for d, _, fs in os.walk(winsrc):
+                for f in fs:
+                    full = os.path.join(d, f)
+                    z.write(full, "MS2Godot-x-windows-x86_64/" + os.path.relpath(full, winsrc).replace(os.sep, "/"))
+        self.assert_fails(self.run_check(zp, "windows", package=True), "Data/Xml.m2h")
+
+
+if __name__ == "__main__":
+    unittest.main()
