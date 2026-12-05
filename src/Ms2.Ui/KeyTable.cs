@@ -433,6 +433,19 @@ public sealed class KeyTable : IKeyTable
         return GetKeySkillId(key, slots, null, false) == skillId;
     }
 
+    /// <summary>
+    /// CKeyTable::IsSkillKeyPressed @0x14142c300 / IsSkillKeyDown @0x14142c0c0 (keytable.cpp:1010-1074) for one key: its entry is
+    /// valid; a quick slot action key then counts when the current page has a quick slot of the skill with no item
+    /// (FindQuickSlotBySkillAndItemUid(skill, 0): any slot of the page, not the key's own, and never an item's slot), any other
+    /// key when its slot is the skill. Lookups only, no allocation.
+    /// </summary>
+    public bool IsSkillKey(int key, int skillId, ServerKeyTable slots)
+    {
+        if (!byId.TryGetValue(key, out var k) || !IsKeyEntryValid(k, slots)) return false;
+        if (IsQuickSlotAction(k.Code)) return slots != null && slots.FindQuickSlotBySkillAndItemUid(skillId, 0) >= 0;
+        return k.Slot == skillId;
+    }
+
     /// <summary>IsKeyEntryValid @0x14142cf60 (keytable.cpp:1292-1314): a type and a code, a quick slot action's slot not empty
     /// on the current page, a type 1 key's slot not 0.</summary>
     bool IsKeyEntryValid(Key k, ServerKeyTable slots)

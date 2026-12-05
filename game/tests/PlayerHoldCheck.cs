@@ -190,6 +190,8 @@ public partial class PlayerHoldCheck : Node3D
         Expect(pc.GlideStartZ == 450f, $"start z on the box: {pc.GlideStartZ} at y {pc.GlobalPosition.Y}, {pc.State}");
         bool boxGlide = pc.StartGlide(1, 1, new Ms2.Ui.Skills.GlideData { Id = 1, HeightLimit = 400 });
         Expect(boxGlide && pc.Glide.StartZ == 450f, $"glide from the box: started {boxGlide}, start z {pc.Glide.StartZ}");
+        Expect(pc.GlideFallback() && pc.State == Player.MoveState.Fall, $"the key exit: {pc.State}");
+        Expect(!pc.GlideFallback(), "a second key exit after the glide ended");
         pc.GlobalPosition = new Vector3(0, 5, 0);
         Steps(30);
         Expect(pc.GlideStartZ == 450f, $"start z kept off the box: {pc.GlideStartZ}");

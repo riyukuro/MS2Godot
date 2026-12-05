@@ -9,10 +9,11 @@ namespace Ms2Godot;
 /// StateGlide (state 0x1e, stateglide.cpp, a StateMoveSkill in mode 1 with fallback StateFall 5): the own pc's glide, which
 /// StateSkill::UseStateSkill (stateskill.cpp:2023-2052) enters with a StateGlideData {skill, level, the item's glide id} when
 /// a glide item's skill is cast. <see cref="StartGlide"/> is that entry; the move is <see cref="GlideMotion"/>.
-/// STILL-OPEN: StateMoveSkill::vfunc_8's mode 1 exit on the skill key's press (vfunc_37, CKeyTable::IsSkillKeyPressed,
-/// statemanager.cpp:756-764) has no key-press hook here; the same press reaches UseStateSkill's toggle
-/// (<see cref="GlideToggles"/>), which ends the glide the same way. The start height (PCBase m_unk_af4, the cell of the
-/// entity stood on last, pcbase.cpp:1801) is not tracked, so the row's heightLimit is not tested (the bounds top is).
+/// StateMoveSkill::vfunc_8's mode 1 exit on the skill key's press (vfunc_37) is the HUD's GlideKeyExit, ahead of the key
+/// poll. The start height is the cell of the entity stood on last (<see cref="GlideStartZ"/>).
+/// STILL-OPEN: m_unk_af4's other writers: the field enter's int (scenestategame.cpp:11288), a ride's end copying the
+/// ridee's (pcbase.cpp:3361) and a state request's m_nA0 (statemanager.cpp:623); the pc stands on an entity after any of
+/// them before it can glide, which sets it again.
 /// vfunc_47(false / true) (the owner's flag the enter clears and the exit sets), the hit report's FUN_140cfaf30 and the
 /// sequence rate FUN_1416713c0 are not ported (the sequences play at rate 1).
 /// </summary>
@@ -53,11 +54,20 @@ public partial class Player
 
     /// <summary>
     /// UseStateSkill's 0x1e toggle (stateskill.cpp:2028-2037): in the glide (mode 1) of the same skill with the item's glide id,
-    /// StateMoveSkill::FUN_1417df370 enters the fallback StateFall and nothing is sent. True when it did.
+    /// StateMoveSkill::FUN_1417df370 enters the fallback StateFall and nothing is sent. True when it did. GetMode() == 1 is
+    /// <see cref="IsGliding"/>: StateGlide's constructor sets m_nMode 1 (stateglide.cpp:95) and nothing else writes it.
     /// </summary>
     public bool GlideToggles(int skill, int glideId)
     {
         if (!IsGliding || glideSkill != skill || glideRow.Id != glideId) return false;
+        return GlideFallback();
+    }
+
+    /// <summary>StateMoveSkill::FUN_1417df370 (@0x1417df370) in the glide: vfunc_59(m_nFallbackState 5, 0, sub 0, 0), StateFall.
+    /// True when the glide ran.</summary>
+    public bool GlideFallback()
+    {
+        if (!IsGliding) return false;
         Enter(MoveState.Fall);
         return true;
     }

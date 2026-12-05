@@ -109,6 +109,32 @@ public class KeySkillTests
         Assert.That(Alloc.Least(Window), Is.LessThan(512));
     }
 
+    [Test] public void ASkillKeyIsAnyQuickSlotKeyWhileAnItemlessSlotHoldsTheSkill()
+    {
+        // CKeyTable::IsSkillKeyPressed / IsSkillKeyDown (keytable.cpp:1010-1074): a quick slot key asks
+        // FindQuickSlotBySkillAndItemUid(skill, 0) of the page, not its own slot; another key its slot
+        const int Glide = 10500001;
+        var t = Keys(new KeyBinding(Key1, 1, Slot0, 0, 0), new KeyBinding(Key2, 1, Slot1, 0, 0), new KeyBinding(KeyQ, 1, 0x49401, 0, 0),
+                     new KeyBinding(KeyE, 3, 0x49401, 10200001, 0), new KeyBinding(KeyR, 0, 0x49401, 10200001, 0));
+        var s = new ServerKeyTable();
+        s.Apply(new ByteReader(ServerKeyTable.Write(0, true, null, 0, null)));
+        s.Apply(new ByteReader(ServerKeyTable.Write(7, false, null, 0, new IReadOnlyList<(int, QuickSlotEntry)>[]
+        {
+            new[] { (0, new QuickSlotEntry(10200001, 0, 0)), (1, new QuickSlotEntry(Glide, 20300001, 55)) },
+        })));
+        Assert.That(t.IsSkillKey(Key1, 10200001, s), Is.True);
+        Assert.That(t.IsSkillKey(Key2, 10200001, s), Is.True, "another quick slot's key: the page has the skill without an item");
+        Assert.That(t.IsSkillKey(Key1, Glide, s), Is.False, "an item's slot never counts (item uid 0 asked)");
+        Assert.That(t.IsSkillKey(Key2, Glide, s), Is.False, "not even its own key");
+        Assert.That(t.IsSkillKey(KeyE, 10200001, s), Is.True, "another type: the slot");
+        Assert.That(t.IsSkillKey(KeyE, Glide, s), Is.False);
+        Assert.That(t.IsSkillKey(KeyQ, 0, s), Is.False, "a type 1 key with slot 0 is not a valid entry");
+        Assert.That(t.IsSkillKey(KeyR, 10200001, s), Is.False, "type 0");
+        Assert.That(t.IsSkillKey(KeyZ, 10200001, s), Is.False, "an unbound key");
+        Assert.That(t.IsSkillKey(Key1, 10200001, null), Is.False, "no quick slot pages");
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 1000; i++) t.IsSkillKey(Key2, 10200001, s); }), Is.LessThan(512));
+    }
+
     [Test] public void TheAttackKeyNeedsABindingTypeAndComesFirst()
     {
         var t = Keys(new KeyBinding(KeyZ, 1, 0x49401, 0, 0), new KeyBinding(KeyX, 0, 0x49401, 9, 0));

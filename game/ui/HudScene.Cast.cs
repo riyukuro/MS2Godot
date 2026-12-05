@@ -773,6 +773,23 @@ public partial class HudScene
         return HoldAttackRecord(holdId, holdNode) is { } r && UseOwnRecord(player, r);
     }
 
+    /// <summary>
+    /// StateMoveSkill::vfunc_8 (@0x1417df2d0, statemanager.cpp:696-716) in mode 1, the glide's: vfunc_37 (@0x1417df4e0, :756-764)
+    /// with no text field focused asks CKeyTable::IsSkillKeyPressed of the glide's skill (<see cref="Ms2.Ui.KeyTable.IsSkillKey"/>),
+    /// and a press leaves for the fallback state (FUN_1417df370) before State::vfunc_8's key poll, so the key casts nothing
+    /// that frame. True when the press ended the glide.
+    /// </summary>
+    bool GlideKeyExit(InputEvent e)
+    {
+        if (player is not { IsGliding: true } p || Ms2.Ui.InputBlock.OwnKeysBlocked || hudModel?.Keys is not { } keys) return false;
+        if (e is not InputEventKey { Pressed: true, Echo: false } k) return false;
+        var slots = hudModel.ServerKeys;
+        int skill = p.GlideSkill;
+        for (int dik = 1; dik < Ms2.Ui.KeyboardKeys.Count; dik++)
+            if (EventIsKey(k, dik) && keys.IsSkillKey(dik, skill, slots)) return p.GlideFallback();
+        return false;
+    }
+
     bool IsActionKeyEvent(InputEventKey k, int action)
     {
         foreach (int dik in hudModel.Keys.KeysOfAction(action))
