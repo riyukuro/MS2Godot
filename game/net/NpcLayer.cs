@@ -92,6 +92,9 @@ public sealed partial class NpcLayer
         public int HideReasons;                   // PCBase m_unk_c08: the hide reasons the npc root's visibility follows (bit 5: the quest mask)
         public NpcRow BossRow;                    // a boss's row (CNpcData::IsBoss), whose distances drive the field's boss music; null otherwise
         public string DeadAction;                 // m_strED0: the death sequence picked at spawn (CNpc init, :539)
+        public string DeadAnim;                   // StateDeadNPC m_strAnim: the death sequence the dead state plays
+        public bool DeadFinished;                 // StateDeadNPC m_bFinished: the death sequence reached its end
+        public int CorpseEffectId;                // StateDeadNPC m_nEffect: the row's corpseEffect kept in the dead state
         public long Exp;                          // m_nE60: the exp the own PC got for this npc, shown when its death sequence ends
         public float Height = 150;                // the top of the body over the root: HeightBase over the buff's scale ratio
         public float HeightBase = 150;            // the row's capsule height over the model scale, before the buff
@@ -452,7 +455,7 @@ public sealed partial class NpcLayer
         // OnFieldAddNpc for a present object id: WorldService::OnObjectCreated only SetAt's the id maps over the old
         // object (@0x141718cf0); here the old npc is freed, so its id is dropped first like OnFieldRemoveNpc's
         // NotifyRemoveNpc, or a marker keyed by it outlives the npc
-        if (inst.TryGetValue(n.ObjectId, out var old)) { inst.Remove(n.ObjectId); ReleaseOwnerEffect(old); StopKeepEffect(old); ReleaseTerrainBox(old); BossGone(n.ObjectId, old); TargetBar?.Invoke()?.Untrack(n.ObjectId); Removed?.Invoke(n.ObjectId); Tags?.Remove(old.Root); Bars?.Remove(old.Root); old.Root.QueueFree(); }
+        if (inst.TryGetValue(n.ObjectId, out var old)) { inst.Remove(n.ObjectId); ReleaseOwnerEffect(old); StopKeepEffect(old); StopCorpseEffect(old); ReleaseTerrainBox(old); BossGone(n.ObjectId, old); TargetBar?.Invoke()?.Untrack(n.ObjectId); Removed?.Invoke(n.ObjectId); Tags?.Remove(old.Root); Bars?.Remove(old.Root); old.Root.QueueFree(); }
         var row = table.Find(n.NpcId);
         if (LiveSession.LiveCheck) Godot.GD.Print($"live: npc add object {n.ObjectId} npc {n.NpcId} row {(row == null ? "no" : "yes")}");
         if (row == null) { NoRow++; return; }
@@ -663,6 +666,7 @@ public sealed partial class NpcLayer
             StopKeepEffect(i);
             i.KeepEffectId = SpawnKept(row.KeepEffect, i.Visual, row.IsBoss ? Ms2.Audio.SoundMusicEffectState.CasterBoss : Ms2.Audio.SoundMusicEffectState.CasterNpc);
         }
+        if (i.CorpseEffectId != 0 && row != null) { StopCorpseEffect(i); StartCorpseEffect(i, row); }   // the same for the corpse effect
         if (Tags != null) { Tags.AddNpc(i.Root, i.Visual, row, i.PetAdd); if (i.Dead) Tags.Died(i.Root); }
         var seq = (playing != null ? model.Kfm.ByName(playing) : null) ?? model.Kfm.ByName("Idle_A");
         if (seq != null) Play(i, seq.Id);
@@ -747,6 +751,7 @@ public sealed partial class NpcLayer
             ReleaseTerrainBox(l);
             ReleaseOwnerEffect(l);                  // CNpc::~CNpc (:519-521), with the body gone
             StopKeepEffect(l);                      // CNpc::~CNpc (:518-519): m_nE54
+            StopCorpseEffect(l);                    // ~StateDeadNPC with the npc's states: m_nEffect
             if (GodotObject.IsInstanceValid(l.Root)) l.Root.QueueFree();
             break;
         }
@@ -1190,8 +1195,10 @@ public sealed partial class NpcLayer
     /// <summary>CAnimationManager::PlayAnimation (animationmanager.cpp:238-290): <paramref name="force"/> (bForce) plays the sequence
     /// from its start even when it is the one playing; without it a Play of the playing sequence goes on where it is. A start
     /// times the sequence's "end" key from now by its kf's own cycle (<see cref="Inst.SeqEnd"/>), whatever state played it:
-    /// the key's EndOfSequence goes to the running state (CStateManager::OnEndOfSequence, statemanager.cpp:510-514).</summary>
-    void Play(Inst i, int seqId, float speed = 1f, bool force = false)
+    /// the key's EndOfSequence goes to the running state (CStateManager::OnEndOfSequence, statemanager.cpp:510-514).
+    /// With <paramref name="hold"/> a sequence that does not loop holds its last frame (no Idle_A queued after it), as the dead
+    /// state's sequences do.</summary>
+    void Play(Inst i, int seqId, float speed = 1f, bool force = false, bool hold = false)
     {
         var a = Anim(i.Model, seqId, i.Baked != null);
         if (a == null) { SequencesMissing++; return; }
@@ -1217,7 +1224,7 @@ public sealed partial class NpcLayer
         if (a.LoopMode == Godot.Animation.LoopModeEnum.None)
         {
             i.PlayEnds = Now + Math.Max(i.Player.CurrentAnimationLength - i.Player.CurrentAnimationPosition, 0) / Math.Max(speed, 0.01f);
-            var idle = i.Model.HoldsLast.Contains(seqId) ? null : i.Model.Kfm.ByName("Idle_A");
+            var idle = hold || i.Model.HoldsLast.Contains(seqId) ? null : i.Model.Kfm.ByName("Idle_A");
             if (idle != null && idle.Id != seqId)
             {
                 var ia = Anim(i.Model, idle.Id, i.Baked != null);
@@ -1255,8 +1262,10 @@ public sealed partial class NpcLayer
     /// skeleton they are posed at their nodes (CNpc::vfunc_50 @0x141095bd0, <see cref="Ms2.Ui.Skills.SkillHit.NodeBox"/>) and
     /// the pick tests them instead of the body box (<see cref="Ms2.Ui.Skills.HitCandidate.PartsPosed"/>).
     /// STILL-OPEN: on a placeholder or a model without a skeleton the parts cannot be posed and the body box stands for them;
-    /// the server boxes (m_arrE88, a magic's all-anchors pick), the ground point (PCBase::FUN_141678710, zero here so a magic
-    /// takes the position) and the corpse's dead state 0xc (Dead stands for it).
+    /// the server boxes (m_arrE88, a magic's all-anchors pick) and the ground point (PCBase::FUN_141678710, zero here so a magic
+    /// takes the position).
+    /// A dead npc in its dead state 0xc whose row has &lt;corpse hitAble&gt; (FUN_1410930a0) is hit by its corpse box
+    /// (<see cref="CorpseBox"/>) in place of its body box.
     /// </summary>
     public void HitCandidates(List<Ms2.Ui.Skills.HitCandidate> into)
     {
@@ -1267,13 +1276,14 @@ public sealed partial class NpcLayer
             var g = i.Root.GlobalPosition;
             var p = new System.Numerics.Vector3(g.X, -g.Z, g.Y);
             int parts = PoseParts(i, row.NodeCollisions);
+            bool corpse = i.Dead && row.CorpseHitAble && i.State == 0xc;
             into.Add(new Ms2.Ui.Skills.HitCandidate
             {
                 PartsPosed = parts >= 0, PartBoxes = parts > 0 ? i.PartBoxes.AsMemory(0, parts) : default,
                 Id = id, Position = p,
-                Body = Ms2.Ui.Skills.SkillHit.NpcBody(row.CollisionWidth, row.CollisionDepth, row.CollisionHeight, p, i.TargetYaw),
+                Body = corpse ? CorpseBox(row, i, p) : Ms2.Ui.Skills.SkillHit.NpcBody(row.CollisionWidth, row.CollisionDepth, row.CollisionHeight, p, i.TargetYaw),
                 Kind = Ms2.Ui.Skills.HitKind.Npc, Team = row.Friendly, Hp = i.Dead ? 0 : i.HpCur, HpMax = i.HpMax, NpcClass = row.Class,
-                CorpseHit = i.Dead && row.CorpseHitAble, Dead = i.Dead, DefenceMaterial = row.DefenceMaterial, Boss = row.IsBoss, FixedBig = row.FixedBigMonster,
+                CorpseHit = corpse, Dead = i.Dead, DefenceMaterial = row.DefenceMaterial, Boss = row.IsBoss, FixedBig = row.FixedBigMonster,
                 CollisionOffset = new System.Numerics.Vector3(row.CollisionWidthOffset, row.CollisionDepthOffset, row.CollisionHeightOffset),
                 BoundOffset = i.RideOwner != 0 && ActorPosOf(i.RideOwner) is { } owner ? owner - p : null,
                 Parts = row.NodeCollisions.Length != 0,
@@ -1281,6 +1291,16 @@ public sealed partial class NpcLayer
             });
         }
     }
+
+    /// <summary>
+    /// The box a hittable corpse is hit by (CNpc::vfunc_125 :2136-2143 puts it in place of the body box; CNpc::vfunc_50
+    /// :2180-2197 poses it at the npc's place, the facing turned by the corpse rotation of the dead state's sequence,
+    /// <see cref="Ms2.Ui.Skills.SkillHit.CorpseRotation"/>). With an empty rotation list the client leaves the new box where
+    /// it was made; here it stands at the npc's own facing.
+    /// </summary>
+    static Ms2.Ui.Skills.HitBox CorpseBox(NpcRow row, Inst i, System.Numerics.Vector3 p) =>
+        Ms2.Ui.Skills.SkillHit.CorpseBody(row.CorpseWidth, row.CorpseDepth, row.CorpseHeight, row.CorpseAdded, p,
+            i.TargetYaw + (Ms2.Ui.Skills.SkillHit.CorpseRotation(row.CorpseRotation, i.DeadAnim) ?? 0));
 
     /// <summary>The npc's buff list hides it (AdditionalCliList::IsHidden, its motion's hide); the remote layer keeps the npc lists.</summary>
     public Func<int, bool> BuffHidden = _ => false;
@@ -1331,9 +1351,10 @@ public sealed partial class NpcLayer
 
     /// <summary>The npc's object kind for its effects (CNpc::vfunc_58): 6 for a boss, else 5; a pet's CPet::vfunc_58, 2 when
     /// its owner is the local player (<see cref="SelfObjectId"/>), else 4; 0 for no such npc.</summary>
-    public int CasterKind(int id) =>
-        !inst.TryGetValue(id, out var i) ? 0
-        : i.Pet ? Ms2.Audio.SoundMusicEffectState.CasterKindForPet(i.PetOwner != 0 && i.PetOwner == SelfObjectId())
+    public int CasterKind(int id) => !inst.TryGetValue(id, out var i) ? 0 : CasterKind(i);
+
+    int CasterKind(Inst i) =>
+        i.Pet ? Ms2.Audio.SoundMusicEffectState.CasterKindForPet(i.PetOwner != 0 && i.PetOwner == SelfObjectId())
         : table.Find(i.NpcId)?.IsBoss == true ? Ms2.Audio.SoundMusicEffectState.CasterBoss : Ms2.Audio.SoundMusicEffectState.CasterNpc;
 
     /// <summary>The local player's object id (a pet's owner test), 0 without one.</summary>
@@ -1558,7 +1579,7 @@ public sealed partial class NpcLayer
         var row = table.Find(i.NpcId);
         bool cast = kind == NpcHitKind.Cast;
         if (row != null && row.IsBoss && owner == Ms2.Ui.Skills.HitOwner.Pc) BossTargeted?.Invoke(id);   // vfunc_33/34/35 (:1853, :1919, :1971)
-        if (kind != NpcHitKind.Dot && totalDamage < 0) PlayNpcEffect(i, row, row?.DamageEffect);
+        if (kind != NpcHitKind.Dot && totalDamage < 0) { PlayNpcEffect(i, row, row?.DamageEffect); CorpseHitSequence(i, row); }
         if (cast && row != null && totalDamage < 0 && byLocalPlayer) i.Boost.Add(Now, row.DamagedColorScale, DamagedBoostDuration, DamagedBoostAccumRatio);
         if (cast && row != null && totalDamage < 0 && byLocalPlayer && row.IsBoss) bossHits.Add(id);   // MyPC::FUN_14152e240 (:1871)
         bool armed = cast && row != null
@@ -1569,6 +1590,29 @@ public sealed partial class NpcLayer
         if (i.HpCur == 0) PlayBossDeathVoice(id, i, row, owner, byLocalPlayer);
         return armed;
     }
+
+    /// <summary>
+    /// The current state's vfunc_6 on a cast's or a splash's hit below 0 (CNpc::vfunc_33 :1859, vfunc_35 :1977) when the state
+    /// is the dead one: StateDeadNPC::vfunc_6 (@0x1417c2fa0, statedead.cpp:261-288). Once the death sequence has ended
+    /// (m_bFinished), a corpse whose row has &lt;corpse hitAble&gt; plays Dead_Damg_A after Dead_A or Dead_Idle_A, Dead_Damg_B
+    /// after Dead_B, from its start at 1 (PlayAnimation(kAnim, 1.0, true, false)); any other death sequence plays nothing.
+    /// The sequence holds its last frame as the death sequence does.
+    /// </summary>
+    void CorpseHitSequence(Inst i, NpcRow row)
+    {
+        if (!i.Dead || i.State != 0xc || !i.DeadFinished || row == null || !row.CorpseHitAble || i.Model == null) return;
+        var name = Ms2.Ui.Skills.SkillHit.CorpseHitSequence(i.DeadAnim);
+        if (name == null) return;
+        var seq = i.Model.Kfm.ByName(name);
+        var a = Anim(i.Model, seq.Id, i.Baked != null);
+        if (a == null) { SequencesMissing++; return; }
+        Movement.ActionAnims.SetLoopMode(a, Godot.Animation.LoopModeEnum.None);   // as the death sequence's clip in Die
+        Play(i, seq.Id, 1f, force: true, hold: true);
+        CorpseHits++;
+    }
+
+    /// <summary>The corpse damage sequences played (<see cref="CorpseHitSequence"/>), for the checks.</summary>
+    public int CorpseHits { get; private set; }
 
     /// <summary>
     /// CNpc::FUN_141098fb0 (@0x141098fb0, :2006): a non-empty effect of the row (deadEffect for 0, damageEffect for 1) goes to
@@ -1876,6 +1920,36 @@ public sealed partial class NpcLayer
         i.KeepEffectId = 0;
     }
 
+    /// <summary>
+    /// StateDeadNPC::vfunc_4 (@0x1417c2c30, statedead.cpp): a non-empty &lt;corpse corpseEffect&gt; is kept on the npc
+    /// (FUN_1411a49c0, SetActor, the npc's object kind) as m_nEffect; the state's exit and its destructor stop it
+    /// (<see cref="StopCorpseEffect"/>). No row of either data set names one.
+    /// </summary>
+    void StartCorpseEffect(Inst i, NpcRow row)
+    {
+        if (string.IsNullOrEmpty(row.CorpseEffect) || i.CorpseEffectId != 0) return;
+        var actor = EffectActor(i);
+        if (actor != null) i.CorpseEffectId = SpawnKept(row.CorpseEffect, actor, CasterKind(i));
+    }
+
+    /// <summary>StateDeadNPC::vfunc_5 and its destructor (statedead.cpp): m_nEffect stops (FUN_1411a6060).</summary>
+    void StopCorpseEffect(Inst i)
+    {
+        if (i.CorpseEffectId != 0) StopKept(i.CorpseEffectId);
+        i.CorpseEffectId = 0;
+    }
+
+    /// <summary>The dead state's sequence (StateDeadNPC m_strAnim) and whether it has ended (m_bFinished); null for a living
+    /// npc or none of the id (for the checks).</summary>
+    public (string Anim, bool Finished)? DeadStateOf(int id) =>
+        inst.TryGetValue(id, out var i) && i.Dead ? (i.DeadAnim, i.DeadFinished) : null;
+
+    /// <summary>The npc's model has the named sequence (for the checks).</summary>
+    public bool HasSequence(int id, string name) => inst.TryGetValue(id, out var i) && i.Model?.Kfm.ByName(name) != null;
+
+    /// <summary>The npc's corpse effect id (StateDeadNPC m_nEffect), 0 when none is kept (for the checks).</summary>
+    public int CorpseEffectOf(int id) => inst.TryGetValue(id, out var i) ? i.CorpseEffectId : 0;
+
     /// <summary>The npc's keep effect id (m_nE54), 0 when none is kept (for the checks).</summary>
     public int KeepEffectOf(int id) => inst.TryGetValue(id, out var i) ? i.KeepEffectId : 0;
     /// <summary>The NoticeMessage object kind AttachOwnerEffect passes (m_nObject = 6, the boss npc's kind).</summary>
@@ -1993,7 +2067,10 @@ public sealed partial class NpcLayer
     /// With <paramref name="show"/> the npc's dead effect plays before the sound (FUN_141098fb0(0), :2134; <see cref="PlayNpcEffect"/>).
     /// A boss leaves the field's boss music tracker (:2150, RemoveCombatBgmTracker).
     /// The npc's controller goes to group 5 (StateDeadNPC::vfunc_4, statedead.cpp:248), out of the PC's sweep.
-    /// STILL-OPEN: FUN_141099ab0, the corpse box (m_corpse) and the corpse effect are not ported.
+    /// FUN_141099ab0 releases the terrain box (<see cref="ReleaseTerrainBox"/>). A row with &lt;corpse hitAble&gt; is hit by its
+    /// corpse box from here on (:2136-2143, <see cref="HitCandidates"/>), and its corpseEffect is kept on the npc while it is
+    /// dead (<see cref="StartCorpseEffect"/>). The end of the death sequence sets m_bFinished (StateDeadNPC::EndOfSequence), after
+    /// which a hit plays the corpse's damage sequence (<see cref="CorpseHitSequence"/>).
     /// </summary>
     public void Die(int id, bool show)
     {
@@ -2011,8 +2088,11 @@ public sealed partial class NpcLayer
         if (i.HpMat != null) { i.HpBarNode?.QueueFree(); i.HpMat = null; i.HpBarNode = null; }
         if (i.Capsule != null) World.NpcPresence.SetGroup(i.Capsule, World.NpcPresence.DeadGroup);
         ReleaseTerrainBox(i);                       // CNpc::vfunc_125 (:2126): FUN_141099ab0
+        i.DeadAnim = row?.DeadSequence(show, i.DeadAction);   // StateDeadNPC::vfunc_4: m_strAnim
+        i.DeadFinished = false;
+        if (row != null) StartCorpseEffect(i, row);
         if (i.Model == null) return;
-        var seq = row == null ? null : i.Model.Kfm.ByName(row.DeadSequence(show, i.DeadAction));
+        var seq = row == null ? null : i.Model.Kfm.ByName(i.DeadAnim);
         var a = seq == null ? null : Anim(i.Model, seq.Id, i.Baked != null);
         if (a == null) { NoDeathSequence++; return; }
         Movement.ActionAnims.SetLoopMode(a, Godot.Animation.LoopModeEnum.None);   // the clip is shared: a same-value write clears every player's caches
@@ -2031,6 +2111,7 @@ public sealed partial class NpcLayer
         {
             if (ended != name) return;
             player.AnimationFinished -= Ended;
+            i.DeadFinished = true;
             if (i.Exp <= 0) return;
             long exp = i.Exp;
             i.Exp = 0;

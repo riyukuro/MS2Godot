@@ -305,6 +305,34 @@ public class SkillHitTests
         Assert.That(turned.Center, Is.EqualTo(new Vector3(85, 20, -20)), "the offset turns with the node");
     }
 
+    [Test]
+    public void ACorpseBoxRunsFromMinusAddedToItsDepthAndTurnsByTheRotationOfItsDeathSequence()
+    {
+        // CNpc::vfunc_125 (:2136-2143): FUN_141670fd0(size(width, depth, height), offset(0, added, 0)), the same box maker as the
+        // body box's (BuildCollision :1650: depth / 2 with offset depth / 2), so the box runs from -added to depth on its y
+        // (front -y); vfunc_50 (:2180-2197) poses it at the npc turned by the rotation entry
+        var box = SkillHit.CorpseBody(500, 470, 150, 115, new Vector3(10, 20, 30), 0);
+        Assert.That((box.Center, box.Extents), Is.EqualTo((new Vector3(10, -157.5f, 105), new Vector3(250, 292.5f, 75))));
+        var turned = SkillHit.CorpseBody(500, 470, 150, 115, new Vector3(10, 20, 30), 180);
+        Assert.That(Vector3.Distance(turned.Center, new Vector3(10, 197.5f, 105)), Is.LessThan(1e-3f), $"turned {turned.Center}");
+        var body = SkillHit.NpcBody(500, 470, 150, new Vector3(10, 20, 30), 0);
+        Assert.That((body.Center.Y, body.Extents.Y), Is.EqualTo((20f, 235f)), "the body box is centred on the npc");
+        // the rotation entry: Dead_A 0, Dead_B 1, Dead_C 2, any other 0, clamped to the last; none placed for an empty list
+        int[] rot = { 345, 10, 20 };
+        Assert.That(new[] { "Dead_A", "Dead_B", "Dead_C", "Dead_Idle_A", null }.Select(a => SkillHit.CorpseRotation(rot, a)),
+            Is.EqualTo(new int?[] { 345, 10, 20, 345, 345 }));
+        Assert.That(SkillHit.CorpseRotation(new[] { 345 }, "Dead_C"), Is.EqualTo(345), "clamped to the only entry");
+        Assert.That(SkillHit.CorpseRotation(System.Array.Empty<int>(), "Dead_A"), Is.Null, "an empty list places nothing");
+    }
+
+    [Test]
+    public void ACorpseHitPlaysTheDamageSequenceOfItsDeathSequence()
+    {
+        // StateDeadNPC::vfunc_6 (statedead.cpp:273-283)
+        Assert.That(new[] { "Dead_A", "Dead_Idle_A", "Dead_B", "Dead_C", "Dead_Idle_B", null }.Select(SkillHit.CorpseHitSequence),
+            Is.EqualTo(new[] { "Dead_Damg_A", "Dead_Damg_A", "Dead_Damg_B", null, null, null }));
+    }
+
     static HitCandidate NodeNpc(int id, float x, float y, params Vector3[] parts) => new()
     {
         Id = id, Position = new Vector3(x, y, 0), Body = SkillHit.NpcBody(50, 50, 100, new Vector3(x, y, 0), 0), Kind = HitKind.Npc,

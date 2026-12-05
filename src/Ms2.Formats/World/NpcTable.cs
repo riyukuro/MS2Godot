@@ -65,6 +65,19 @@ public sealed class NpcRow
     /// attack still hits (FilterTarget through FUN_1410930a0).
     /// </summary>
     public bool CorpseHitAble;
+    /// <summary>&lt;corpse width height depth&gt; (npcdata.cpp:1712-1714, floats): the corpse box's size, which CNpc::vfunc_125
+    /// (@0x141091210, unit_14108e1e0_npcactorandvibrate.cpp:2136-2143) puts in place of the body box of a corpse that can be hit.</summary>
+    public float CorpseWidth, CorpseHeight, CorpseDepth;
+    /// <summary>&lt;corpse added&gt; (npcdata.cpp:1715): the corpse box's offset along the npc's facing.</summary>
+    public float CorpseAdded;
+    /// <summary>&lt;corpse offsetNametag&gt; (npcdata.cpp:1716): the name tag's height offset over a hittable corpse (m_f16c).</summary>
+    public float CorpseOffsetNametag;
+    /// <summary>&lt;corpse rotation&gt; (XmlTokenList, npcdata.cpp:1718): degrees added to the npc's facing for the corpse box,
+    /// one per death sequence Dead_A, Dead_B, Dead_C (CNpc::vfunc_50 @0x141095bd0, :2180-2197).</summary>
+    public int[] CorpseRotation = Array.Empty<int>();
+    /// <summary>&lt;corpse corpseEffect&gt; (npcdata.cpp:1719): kept on the npc while it is in its dead state (StateDeadNPC::vfunc_4,
+    /// statedead.cpp).</summary>
+    public string CorpseEffect;
     /// <summary>The environment's "attackDamage" (NpcDataCli::LoadXml, npcdatacli.cpp:182, m_bAttackDamage; false when absent): a
     /// friendly npc with it has its damage numbers shown whatever the battle options say (UIDamageText::FUN_141913bd0,
     /// uidamagetext.cpp:649-660).</summary>
@@ -333,7 +346,7 @@ public sealed class NpcTable
         LoadNames(new GameStrings(packs, language ?? "en"));
     }
 
-    /// <summary>A comma list of skill ids (XmlTokenList); the tokens that are not numbers are left out.</summary>
+    /// <summary>A comma list of ints (XmlTokenList): skill ids, levels, buff codes, corpse rotations; the tokens that are not numbers are left out.</summary>
     static int[] SkillIdList(string ids)
     {
         if (string.IsNullOrWhiteSpace(ids)) return Array.Empty<int>();
@@ -416,6 +429,13 @@ public sealed class NpcTable
                 .Select(c => new NpcNodeCollision((string)c.Attribute("targetNode") ?? "", Vec(c, "volume"), Vec(c, "offset"))).ToArray()
                 ?? Array.Empty<NpcNodeCollision>(),
             CorpseHitAble = Int(env.Element("corpse"), "hitAble") != 0,
+            CorpseWidth = Flt(env.Element("corpse"), "width", 0),
+            CorpseHeight = Flt(env.Element("corpse"), "height", 0),
+            CorpseDepth = Flt(env.Element("corpse"), "depth", 0),
+            CorpseAdded = Flt(env.Element("corpse"), "added", 0),
+            CorpseOffsetNametag = Flt(env.Element("corpse"), "offsetNametag", 0),
+            CorpseRotation = SkillIdList((string)env.Element("corpse")?.Attribute("rotation")),
+            CorpseEffect = (string)env.Element("corpse")?.Attribute("corpseEffect"),
             AttackDamage = Int(env, "attackDamage") != 0,
             DefenceMaterial = Int(env, "defenceMaterial"),
             Nametag = Int(env, "nametag") != 0,

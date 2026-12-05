@@ -31,6 +31,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
         public Node3D Root; public Func<Vector3> Anchor; public MovieClipNode Node; public float Offset;
         public float Extra;                           // a pc's m_f170 (the emotion states' offsetNameTag)
         public NpcRow Row; public bool Dead;          // npcs
+        public Node3D Model; public string Dummy;     // npcs: the model the tag hangs from and its dummy (UINameTag::Entity m_28)
         public bool Hidden;                           // the actor's hidden flag (m_unk_b0, its hide reasons)
         public bool BuffHidden;                       // its buff list's IsHidden (FUN_141674bc0)
         public long CharacterId; public bool Self;    // players
@@ -127,8 +128,8 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
         var model = visual?.GetNodeOrNull<Node3D>("Model");
         Add(new Tag
         {
-            Root = root, Node = node, Offset = npcOffset, Row = row, Color = color,
-            Anchor = () => DummyAnchor.Point(row.EffectDummies, "Eff_UI", model, "Scene Root") ?? root.GlobalPosition,
+            Root = root, Node = node, Offset = npcOffset, Row = row, Color = color, Model = model, Dummy = UiDummy,
+            Anchor = () => DummyAnchor.Point(row.EffectDummies, UiDummy, model, "Scene Root") ?? root.GlobalPosition,
         });
     }
 
@@ -146,11 +147,23 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
         if (root != null && tags.TryGetValue(root, out var t)) t.BuffHidden = hidden;
     }
 
-    /// <summary>A hostile npc died: its tag turns NameTagColorDead (the tag stays with the body).</summary>
+    const string UiDummy = "Eff_UI", BodyDummy = "Eff_Body";
+
+    /// <summary>A hostile npc died: its tag turns NameTagColorDead (the tag stays with the body). A row with &lt;corpse hitAble&gt;
+    /// moves its tag (CNpc::vfunc_125, unit_14108e1e0_npcactorandvibrate.cpp:2144-2147): the offset becomes the corpse's
+    /// offsetNametag (m_f16c, in place of OffsetNpcNametag) and the tag hangs from the model's Eff_Body
+    /// (UINameTag::Entity::FUN_141a5e540, uinametag.cpp: m_28 and its node m_20).</summary>
     public void Died(Node3D root)
     {
         if (!tags.TryGetValue(root, out var t) || t.Row == null || t.Dead) return;
         t.Dead = true;
+        if (t.Row.CorpseHitAble)
+        {
+            var row = t.Row; var model = t.Model;
+            t.Offset = row.CorpseOffsetNametag;
+            t.Dummy = BodyDummy;
+            t.Anchor = () => DummyAnchor.Point(row.EffectDummies, BodyDummy, model, "Scene Root") ?? root.GlobalPosition;
+        }
         t.Color = NpcPresence.TagColor(constants, t.Row, true);
         NpcPresence.Recolor(t.Node, t.Color);
     }
@@ -303,6 +316,10 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
     /// <summary>A scripted live run's line: the tag's emotion offset (m_f170) and its last screen point.</summary>
     public string WatchLine(Node3D root) =>
         root != null && tags.TryGetValue(root, out var t) ? $"extra {t.Extra} at {t.Node?.Position.ToString() ?? "-"} shown {t.Node?.Visible}" : "none";
+
+    /// <summary>An npc tag's offset and the dummy it hangs from; null when the actor has no tag (for the checks).</summary>
+    public (float Offset, string Dummy)? NpcPlaceOf(Node3D root) =>
+        root != null && tags.TryGetValue(root, out var t) && t.Row != null ? (t.Offset, t.Dummy) : null;
 
     /// <summary>The actor left the field: its tag goes with it.</summary>
     public void Remove(Node3D root)

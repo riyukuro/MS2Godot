@@ -26,11 +26,14 @@ namespace Ms2Godot.Tests;
 /// - The hit sound (vfunc_33 :1874-1880, vfunc_35 :1979-1982): a cast's hit below 0 not by the own player and a splash's below
 ///   0 play the attack's material on the row's defence material at the relation's volume; the own cast, a cast of 0, a dot
 ///   and an attack whose material cannot be told play none.
+/// - The corpse: a box row with &lt;corpse hitAble&gt; is hit by its corpse box once dead, turned by the rotation entry of its
+///   death sequence; its corpseEffect is kept on the body while dead and stopped when it leaves; once the death sequence has
+///   ended a cast's or a splash's hit below 0 plays Dead_Damg_A/B, a hit before that, a dot's or one of 0 none.
 /// RemoteLayer's PlayCast returns for a dead npc on this flag. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class NpcDeadCheck : Node3D
 {
-    public override void _Ready()
+    public override async void _Ready()
     {
         var packs = PackSet.Shared(Settings.DataDir);
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
@@ -153,7 +156,74 @@ public partial class NpcDeadCheck : Node3D
                     && Mathf.IsEqualApprox(sounds[2].vol, noneVol),
                 $"hit sounds [{string.Join(", ", sounds)}], not an npc owner's cast (relation 5) and a boss owner's (6) at {npcVol} and an ownerless splash (0) at {noneVol}");
         }
-        GD.Print($"npc dead: npc {npcId}, deaths {npcs.Deaths}, {(fails.Count == 0 ? "ok" : "FAIL " + string.Join("; ", fails))}");
+        // the corpse (CNpc::vfunc_125 :2136-2143, vfunc_50 :2180-2197, StateDeadNPC vfunc_4/5/6): the first box row with a
+        // hittable corpse, a corpse rotation list and a model whose death sequence has a corpse damage sequence
+        var candidates = new System.Collections.Generic.List<HitCandidate>();
+        HitCandidate? CandidateOf(int id) { candidates.Clear(); npcs.HitCandidates(candidates); foreach (var c in candidates) if (c.Id == id) return c; return null; }
+        var spawnedKept = new System.Collections.Generic.List<(string fx, Node3D actor)>();
+        var stoppedKept = new System.Collections.Generic.List<int>();
+        npcs.SpawnKept = (fx, actor, kind) => { spawnedKept.Add((fx, actor)); return 77; };
+        npcs.StopKept = stoppedKept.Add;
+        var tags = new LiveNameTags(packs);
+        AddChild(tags);
+        npcs.Tags = tags;
+        Ms2.Formats.World.NpcRow corpseRow = null;
+        string corpseTag = "none";
+        int corpseObj = 0, tried = 0;
+        foreach (var r in table.Rows.Where(r => r.CorpseHitAble && r.CollisionShape == "box" && r.CorpseWidth > 0 && r.CorpseRotation.Length > 0).OrderBy(r => r.Id).Take(12))
+        {
+            int obj = 60 + tried++;
+            var add = new FieldAddNpc { ObjectId = obj, NpcId = r.Id }; add.Stats[0].Health = 100; add.Stats[2].Health = 100;
+            npcs.Add(new NpcAddedEvent(0, add));
+            var alive = CandidateOf(obj);
+            if (alive is not { } a0) { npcs.Remove(obj, false); continue; }
+            // alive: the body box (CorpseHit off)
+            var pose0 = npcs.PoseOf(obj);
+            var bodyBox = SkillHit.NpcBody(r.CollisionWidth, r.CollisionDepth, r.CollisionHeight, a0.Position, pose0?.RotZ ?? 0);
+            if (string.IsNullOrEmpty(r.CorpseEffect)) r.CorpseEffect = "Eff_check_corpse.xml";   // no row of the data names one
+            spawnedKept.Clear(); stoppedKept.Clear();
+            npcs.Remove(obj, true);
+            var st = npcs.DeadStateOf(obj);
+            string damg = SkillHit.CorpseHitSequence(st?.Anim);
+            if (damg == null || !npcs.HasSequence(obj, damg) || !npcs.HasSequence(obj, st.Value.Anim)) { npcs.Remove(obj, false); continue; }
+            corpseRow = r; corpseObj = obj;
+            Check(!a0.CorpseHit && a0.Body.Center == bodyBox.Center, $"corpse row {r.Id} alive: not hit by its body box");
+            // dead: the corpse box, at the npc's facing turned by the rotation entry of its death sequence
+            var dead = CandidateOf(obj);
+            var pose = npcs.PoseOf(obj);
+            int rot = SkillHit.CorpseRotation(r.CorpseRotation, st.Value.Anim) ?? 0;
+            var want = SkillHit.CorpseBody(r.CorpseWidth, r.CorpseDepth, r.CorpseHeight, r.CorpseAdded, dead?.Position ?? default, (pose?.RotZ ?? 0) + rot);
+            Check(dead is { CorpseHit: true } d && (d.Body.Center - want.Center).Length() < 1e-3f && (d.Body.Extents - want.Extents).Length() < 1e-3f
+                    && (d.Body.AxisX - want.AxisX).Length() < 1e-4f,
+                $"corpse row {r.Id} dead ({st.Value.Anim}, rotation {rot}): box {dead?.Body.Center}/{dead?.Body.Extents}/{dead?.Body.AxisX}, not the corpse box {want.Center}/{want.Extents}/{want.AxisX}");
+            // the name tag: the corpse's offsetNametag, hung from Eff_Body (a row without a tag has none)
+            var place = npcs.RootOf(obj) is { } root ? tags.NpcPlaceOf(root) : null;
+            corpseTag = place?.ToString() ?? "none";
+            Check(!r.Nametag || string.IsNullOrEmpty(r.Name) || place == (r.CorpseOffsetNametag, "Eff_Body"),
+                $"corpse row {r.Id} dead: tag at {place}, not ({r.CorpseOffsetNametag}, Eff_Body)");
+            // the corpse effect kept on the body while dead, stopped when the npc leaves
+            Check(spawnedKept.Count == 1 && spawnedKept[0].fx == r.CorpseEffect && spawnedKept[0].actor != null && npcs.CorpseEffectOf(obj) == 77,
+                $"corpse effect not kept on the dead npc ({spawnedKept.Count}, id {npcs.CorpseEffectOf(obj)})");
+            // a hit before the death sequence ends plays nothing; after it, a cast's and a splash's below 0 play the damage
+            // sequence, a dot's and one of 0 none
+            int hits0 = npcs.CorpseHits;
+            npcs.Hit(obj, NpcHitKind.Cast, -10, true, HitOwner.Pc, null);
+            Check(npcs.CorpseHits == hits0, "a hit before the death sequence ended played the corpse damage sequence");
+            for (int f = 0; f < 600 && npcs.DeadStateOf(obj) is { Finished: false }; f++)
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            Check(npcs.DeadStateOf(obj) is { Finished: true }, $"the death sequence {st.Value.Anim} did not end");
+            npcs.Hit(obj, NpcHitKind.Dot, -10, true, HitOwner.Pc, null);
+            npcs.Hit(obj, NpcHitKind.Cast, 0, true, HitOwner.Pc, null);
+            npcs.Hit(obj, NpcHitKind.Cast, -10, true, HitOwner.Pc, null);
+            npcs.Hit(obj, NpcHitKind.Splash, -10, false, HitOwner.Pc, null);
+            Check(npcs.CorpseHits == hits0 + 2, $"corpse damage sequences {npcs.CorpseHits - hits0} ({damg}) from a dot, a cast of 0, a cast and a splash, not 2");
+            npcs.Remove(obj, false);   // ~CNpc runs with the body's release, after its stay (Leave)
+            for (int f = 0; f < 600 && stoppedKept.Count == 0; f++) { npcs.Process(1 / 60f); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+            Check(stoppedKept.Count == 1 && stoppedKept[0] == 77, $"the corpse effect was not stopped when the npc left ({stoppedKept.Count})");
+            break;
+        }
+        Check(corpseRow != null, "no corpse row with a corpse damage sequence on its model");
+        GD.Print($"npc dead: npc {npcId}, deaths {npcs.Deaths}, corpse row {corpseRow?.Id} (tag {corpseTag}), {(fails.Count == 0 ? "ok" : "FAIL " + string.Join("; ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
 
         float? BodyBoost(int id)

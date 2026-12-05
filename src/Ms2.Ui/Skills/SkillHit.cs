@@ -972,6 +972,37 @@ public static class SkillHit
         HitBox.Pose(new Vector3(width, depth / 2f, height), new Vector3(0, depth / 2f, 0), pos, new Vector3(0, 0, rotZDegrees));
 
     /// <summary>
+    /// The corpse box of a dead npc whose &lt;corpse hitAble&gt; is set (CNpc::vfunc_125 @0x141091210,
+    /// unit_14108e1e0_npcactorandvibrate.cpp:2136-2143, FUN_141670fd0): size (width, depth, height), the depth not halved
+    /// as the body box's is, add (0, added, 0); posed at the npc's place, its facing turned by the corpse rotation of the
+    /// death sequence (CNpc::vfunc_50 @0x141095bd0, :2180-2197, <see cref="CorpseRotation"/>).
+    /// </summary>
+    public static HitBox CorpseBody(float width, float depth, float height, float added, Vector3 pos, float rotZDegrees) =>
+        HitBox.Pose(new Vector3(width, depth, height), new Vector3(0, added, 0), pos, new Vector3(0, 0, rotZDegrees));
+
+    /// <summary>
+    /// CNpc::vfunc_50's corpse turn (@0x141095bd0, :2180-2197): the entry of &lt;corpse rotation&gt; for the dead state's sequence,
+    /// 0 for Dead_A, 1 for Dead_B, 2 for Dead_C and 0 for any other, clamped to the last entry; null when the list is empty
+    /// (the corpse box is then not placed).
+    /// </summary>
+    public static int? CorpseRotation(int[] rotation, string deadSequence)
+    {
+        int n = rotation?.Length ?? 0;
+        if (n == 0) return null;
+        int idx = deadSequence switch { "Dead_B" => 1, "Dead_C" => 2, _ => 0 };
+        return rotation[Math.Min(idx, n - 1)];
+    }
+
+    /// <summary>StateDeadNPC::vfunc_6 (@0x1417c2fa0, statedead.cpp:273-283): the corpse's damage sequence for the dead state's
+    /// sequence, Dead_Damg_A after Dead_A or Dead_Idle_A, Dead_Damg_B after Dead_B, null after any other.</summary>
+    public static string CorpseHitSequence(string deadSequence) => deadSequence switch
+    {
+        "Dead_A" or "Dead_Idle_A" => "Dead_Damg_A",
+        "Dead_B" => "Dead_Damg_B",
+        _ => null,
+    };
+
+    /// <summary>
     /// A &lt;nodeCollisions&gt; row's box (CNpc::BuildCollision, unit_14108e1e0_npcactorandvibrate.cpp:1659-1671): size
     /// (vx, vy / 2, vz), add (0, vy / 2, 0), m_ptDir the row's offset, posed at its node's world place and rotation given as
     /// the columns <paramref name="ax"/>, <paramref name="ay"/>, <paramref name="az"/> (CNpc::vfunc_50 @0x141095bd0, :2161-2172,
