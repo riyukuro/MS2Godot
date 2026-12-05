@@ -1186,7 +1186,10 @@ public sealed class GameTables
     /// <summary>CStringTable::FUN_141811980(0x27, id): string table 39 "nametagSymbolTitle", a name tag symbol's name; ""
     /// when unknown.</summary>
     public string NametagSymbolTitle(int id) => Lazy(ref nametagSymbolTitles, "nametagsymboltitle", "name").TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var n) ? n ?? "" : "";
-    Dictionary<string, string> nametagSymbolTitles;
+    Dictionary<string, string> nametagSymbolTitles, nametagSymbolDescs;
+    /// <summary>CStringTable::FUN_141811980(0x28, id): string table 40 "nametagSymbolDesc", how a name tag symbol is unlocked; ""
+    /// when unknown.</summary>
+    public string NametagSymbolDesc(int id) => Lazy(ref nametagSymbolDescs, "nametagsymboldesc", "name").TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var n) ? n ?? "" : "";
 
     /// <summary>CStringTable::FUN_141811980(2, id): the npc name (string table 2, npcname.xml), "" when unknown.</summary>
     public string NpcName(int id) => (npcNames ??= SharedOrEmpty("npcname")).TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var n) ? n ?? "" : "";

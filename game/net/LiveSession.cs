@@ -1597,6 +1597,7 @@ public partial class LiveSession : Node
         exitCts.Cancel();
         StopGuide();
         Ms2.Ui.FieldMoveCover.Lower();        // no field move outlives the session
+        Ms2.Net.Packets.TermTagStore.Instance.Clear();   // CSceneStateMulti::OnLeave (scenestatemulti.cpp:370)
         StopCombatEffects();                  // nor a time scale change
         ResetReconnect();
         game?.Dispose(); login?.Dispose();
@@ -2896,6 +2897,7 @@ public partial class LiveSession : Node
         if (game == null) return;   // a GameToGame let the connection go: the next server's comes with the migration
         TickMagicGuide(delta);   // StateSkillMagicControl / StatePcGuideObjectController (LiveSession.MagicGuide.cs)
         guide?.OwnPcTick();   // MyPC::vfunc_53 (mypc.cpp:2976): only once the own pc is in the entered field
+        TickNametag();        // MyPC::SendNametag, the end of MyPC::vfunc_53 (mypc.cpp:3007)
         LogGuideStatus();
         TickTaxi(delta);
         TickAutoFind(delta);   // the OnceCallbackTimer and FUN_1409f1cb0 (LiveSession.AutoFind.cs)
@@ -3413,6 +3415,12 @@ public partial class LiveSession : Node
                 var n = Ms2.Net.Packets.NpcRide.Read(p.Reader());   // CSceneStateGame::OnNpcRide (scenestategame.cpp:4871-4877)
                 bool found = remote != null && IsInstanceValid(remote) && remote.NpcRide(n);
                 if (LiveCheck) GD.Print($"live: npc ride {n.ObjectId} mode {n.Mode}{(n.Mode == 0 ? $" damage {n.AccumulatedDamage}" : n.Mode == 1 ? $" owner {n.Owner}" : "")}{(found ? "" : " (no npc)")}");
+            }
+            else if (game.Is(p, Inbound.TermTag))
+            {
+                var t = Ms2.Net.Packets.TermTagMessage.Read(p.Reader());   // TermTagManagerCli::OnPacket (@0x140ad5f00)
+                Ms2.Net.Packets.TermTagStore.Instance.Apply(t);
+                if (LiveCheck) GD.Print($"live: term tag mode {t.Mode}: {t.Finished.Count} finished, {t.Running.Count} running (now {Ms2.Net.Packets.TermTagStore.Instance.RunningCount} running)");
             }
             else if (game.Is(p, Inbound.Insignia))
             {

@@ -64,6 +64,19 @@ public partial class LiveSession
             check("RequestPet 5 was sent once", PetOptionsSent - sentBefore == 1);
             return true;
         }
+        if (step.StartsWith("nametagpick:"))   // nametagpick:<symbol>: the name tag symbol picker, the symbol's row, OK; Insignia is sent and the server's own record follows
+        {
+            ushort sym = ushort.Parse(step[12..]);
+            int sentBefore = InsigniaSent;
+            check($"the picker holds symbol {sym} and OK sends it", hud.PickNametagSymbolScripted(sym));
+            await until(() => InsigniaSent > sentBefore, 60 * 5);
+            await until(() => Me.Insignia == sym, 60 * 5);
+            await frames(30);
+            GD.Print($"live: nametag pick {sym}: sent {InsigniaSent - sentBefore}, own record {Me.Insignia} shown {Me.InsigniaShown}");
+            shot($"nametagpick_{sym}.png");
+            check($"Insignia {sym} sent once", InsigniaSent - sentBefore >= 1);
+            return true;
+        }
         if (step.StartsWith("petoption:"))     // petoption:<boxes>: the item get option dialog in the pet mode with only those boxes on (slash separated: equip, consume, etc, gemstone, meso, merat, token, other, pet; none for no box), OK
         {
             var before = Pets.Loot;

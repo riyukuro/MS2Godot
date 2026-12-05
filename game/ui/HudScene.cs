@@ -4122,7 +4122,11 @@ public partial class HudScene : Node, IUiStageHost
             .CheckTodayMemo(memo, out var refused) == 0 ? null : refused ?? "";
         c.SystemNotice += SystemNotice;
         c.ItemSound += item => PlayItemSound(item?.Data);
-        c.ToggleDialog += id => GD.Print($"character: dialog 0x{id:x} is not in this HUD");
+        c.ToggleDialog += id =>
+        {
+            if (id == NametagSymbolSettingController.UiId) ToggleNametagSymbol();
+            else GD.Print($"character: dialog 0x{id:x} is not in this HUD");
+        };
         c.OpenDialog += id => GD.Print($"character: dialog 0x{id:x} is not in this HUD");
         c.Button += name =>
         {

@@ -15,8 +15,8 @@ public sealed class NametagSymbols
     /// name is None.</summary>
     public enum Condition { None, Level, Enchant, Title, TrophyPoint, Vip, TencentVip, Tgp, Gm, ReturnUser, Birthday, AdventureLevel, Burning, SurvivalLevel }
 
-    /// <summary>CNametagSymbolData: id, icon, conditionType and code (the other attributes are not read here).</summary>
-    public sealed record Symbol(ushort Id, string Icon, Condition Condition, uint Code);
+    /// <summary>CNametagSymbolData: id, icon, conditionType, code, hideSymbol, buffID and buffLv (pushSymbol is not read here).</summary>
+    public sealed record Symbol(ushort Id, string Icon, Condition Condition, uint Code, int HideSymbol = 0, uint BuffId = 0, ushort BuffLv = 0);
 
     /// <summary>
     /// The local player's state CheckCondition reads. The conditions whose state is not ported (enchant, vip, tencentvip, tgp,
@@ -27,6 +27,10 @@ public sealed class NametagSymbols
     public sealed record Player(int Level, int AdventureLevel, int GmGrade, IReadOnlyCollection<uint> Titles, uint TrophySum);
 
     readonly Dictionary<ushort, Symbol> symbols = new();
+    readonly List<ushort> ids = new();
+
+    /// <summary>m_arrIds: the ids in the order the file lists them (Load @0x1406c54d0 adds one per element).</summary>
+    public IReadOnlyList<ushort> Ids => ids;
 
     public static readonly NametagSymbols Empty = new();
     NametagSymbols() { }
@@ -41,8 +45,9 @@ public sealed class NametagSymbols
         foreach (var e in FeatureElements.Collect(packs, root, "symbol", "id"))
         {
             var s = new Symbol((ushort)Atoi(e, "id"), (string)e.Attribute("icon") ?? "", ParseCondition((string)e.Attribute("conditionType")),
-                (uint)Atoi(e, "code"));
+                (uint)Atoi(e, "code"), (int)Atoi(e, "hideSymbol"), (uint)Atoi(e, "buffID"), (ushort)Atoi(e, "buffLv"));
             symbols[s.Id] = s;                                               // m_map.SetAt
+            ids.Add(s.Id);                                                   // m_arrIds.Add
         }
     }
 
@@ -66,6 +71,16 @@ public sealed class NametagSymbols
         "survivallevel" => Condition.SurvivalLevel,
         _ => Condition.None,
     };
+
+    /// <summary>True for the conditions <see cref="CheckCondition"/> evaluates (the others are always "not met" here).</summary>
+    public static bool IsEvaluated(Condition c) => c is Condition.Level or Condition.TrophyPoint or Condition.Title or Condition.Gm or Condition.AdventureLevel;
+
+    /// <summary>Exists (@0x1406c5a70): the table has the id.</summary>
+    public bool Exists(ushort id) => symbols.ContainsKey(id);
+
+    /// <summary>IsShown (@0x1406c5c80), which the symbol dialog reads as "skip this row": the symbol is flagged hideSymbol and the
+    /// local player does not meet its condition yet.</summary>
+    public bool IsHiddenFor(ushort id, Player p) => Get(id) is { HideSymbol: not 0 } && CheckCondition(id, p) == 0;
 
     /// <summary>GetData (@0x1406c58c0): the symbol, null without one.</summary>
     public Symbol Get(ushort id) => symbols.TryGetValue(id, out var s) ? s : null;

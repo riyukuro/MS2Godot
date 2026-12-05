@@ -785,8 +785,7 @@ public sealed partial class ItemTooltip
     /// ASTooltip::FUN_1409d6a40 (astooltip.cpp:3070): a use period (the data's minutes, a PC cafe item's
     /// PCBangItemDefaultPeriod, or <paramref name="minutes"/>) as "{days}{ hours}{ minutes}" in s_item_end_time_tooltip
     /// (the PC cafe and maid variants); else the data's end date (s_item_end_time_tooltip_expiration), its weekly or
-    /// monthly expiry (at least 1). An end set by a term tag (TermTagManagerCli::GetEndTime) is not ported; the member is
-    /// left out there.
+    /// monthly expiry (at least 1), else the end of the item's term tag (TermTagManagerCli::GetEndTime, 0 when unknown).
     /// </summary>
     void SetDataPeriod(ItemData d, long minutes)
     {
@@ -825,6 +824,12 @@ public sealed partial class ItemTooltip
             Data["itemUsePeriod"] = CommonF("s_item_end_time_tooltip_expirationtype_weekly", Math.Max(d.NumberOfWeeksMonths, 1u));
         else if (d.ExpirationType == 2)
             Data["itemUsePeriod"] = CommonF("s_item_end_time_tooltip_expirationtype_monthly", Math.Max(d.NumberOfWeeksMonths, 1u));
+        else if (d.TermTag.Length != 0)
+        {
+            var t = Ms2.Net.MsTime.LocalTm(Ms2.Net.Packets.TermTagStore.Instance.GetEndTime(d.TermTag));   // TermTagManagerCli::GetEndTime
+            Data["itemUsePeriod"] = CommonF("s_item_end_time_tooltip_expiration",                  // 0xbf
+                CommonF("s_item_end_time", t.Year, t.Month, t.Day, t.Hour, t.Minute));            // 0xb8
+        }
     }
 
     static string Join(string text, string line) => text.Length == 0 ? line : text + "\n" + line;
