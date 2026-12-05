@@ -92,6 +92,9 @@ public sealed class CutSceneCinematic
     public Func<int, string> NpcName = _ => "";
     /// <summary>The talk's illustration path: the packet's name as a path (the client's wide form of it).</summary>
     public Func<string, string> IllustPath = s => s;
+    /// <summary>FUN_140cc2c70 (@0x140cc2c70, commonresource.cpp:58): the full path of an illustration, the CommonResource ILLUST_PATH
+    /// + name + ".dds"; "" for no name. The cinematic's talk passes it on without looking for the file (uicutscenecinematic.cpp:413).</summary>
+    public static string TalkIllustPath(string illustPath, string name) => string.IsNullOrEmpty(name) ? "" : illustPath + name + ".dds";
     /// <summary>The local player's name, or null when there is no local player (a talk of npc 0 is then not shown).</summary>
     public Func<string> PlayerName = () => null;
     /// <summary>The trigger the skip sends (UICutSceneCinematic::SendTrigger @0x141909230); called only for skip state 1 or 2.</summary>

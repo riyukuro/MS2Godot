@@ -84,7 +84,10 @@ public partial class HudScene
         cine.PlayVoice = key => VoiceSelf() is { } me ? Ms2Godot.FieldAudio.Instance?.PlayTriggerVoice(key, me.Gender, me.JobGroup) ?? 0 : 0;
         cine.StopVoice = play => Ms2Godot.FieldAudio.Instance?.StopTriggerVoice(play);
         cine.SoundLength = key => VoiceSelf() is { } me ? Ms2Godot.FieldAudio.Instance?.TriggerVoiceLength(key, me.Gender, me.JobGroup) ?? 0 : 0;
-        cine.NpcName = id => t.NpcName(id);
+        // UICutSceneCinematic::Update's talk (uicutscenecinematic.cpp:413): the speaker is FUN_1401aa6a0 (the npc's title and name) and the
+        // portrait FUN_140cc2c70 (CommonResource ILLUST_PATH + name + ".dds", "" without a name), no existence check
+        cine.NpcName = t.NpcNameWithTitle;
+        cine.IllustPath = name => CutSceneCinematic.TalkIllustPath(t.CommonResource("ILLUST_PATH"), name);
         cine.PlayerName = () => hudModel.HasLocalPlayer ? hudModel.Player.Name : null;
         cine.SendTrigger = live.SendCinematicSkipTrigger;
         cine.ShowSkipBox = (key, answer) =>
