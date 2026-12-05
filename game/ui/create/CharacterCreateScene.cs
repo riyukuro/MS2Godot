@@ -85,6 +85,8 @@ public partial class CharacterCreateScene : LobbyFieldScene
     /// <summary>Scripted runs: the job page's back button (CharacterCreateSelectDialog.onClickPrev), as a click on it.</summary>
     public static void ClickPrevScripted() { if (page == Page.Select && current?.selectDialog?.Host is { } h) h.Invoke(h.Entity, "onClickPrev", (object)null); }
     public static bool OnCreatePage => current != null && page == Page.Create && current.create?.State == 1;
+    /// <summary>Scripted runs: the job the look page creates (SelectCreateJob's job; 0 when the look page is not up).</summary>
+    public static int CreateJobScripted => current != null && page == Page.Create ? job : 0;
     /// <summary>
     /// The server refused the request (UICharacterCreateDialog::OnCreateCharacterAnswer, uicameraeditdialog.cpp:1608):
     /// failCreate and state 1 (the page takes input again). The text of a name refusal goes under the open name box's input

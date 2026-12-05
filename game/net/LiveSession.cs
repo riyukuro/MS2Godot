@@ -4220,20 +4220,25 @@ public partial class LiveSession : Node
             UiBridge.Raise(UICharacterListDialogContract.Movie, UICharacterListDialogContract.ToHost.OnCreatePC);
             await Until(() => flow.Current == GameFlow.State.Create && tree.CurrentScene?.SceneFilePath == GameFlow.CreateScene, 600); await Frames(120);
             int before = Session.List().Count;
-            // MS2_LIVE_CREATE_JOB=<job code>: that job's tab first (the page opens on a random job)
+            // MS2_LIVE_CREATE_JOB=<job code>: GameFlow opens the page on that job already (KeepJob); the tab is clicked only
+            // when the page shows another job, and a page that still shows another job after the clicks stops the run
             if (int.TryParse(System.Environment.GetEnvironmentVariable("MS2_LIVE_CREATE_JOB"), out int createJob))
             {
-                // a click that lands while the page is still fading in or covered is lost: read the shown job back and click again
-                for (int tries = 1; tries <= 6; tries++)
+                int shown = Ms2Godot.Ui.Create.CharacterCreateScene.ShownJobScripted;
+                for (int tries = 1; tries <= 6 && shown != createJob; tries++)
                 {
-                    GD.Print($"live: create job {createJob} tab (try {tries}): {(Ms2Godot.Ui.Create.CharacterCreateScene.PickJobTabScripted(createJob) ? "clicked" : "none")}");
+                    GD.Print($"live: create page shows job {shown}, job {createJob} tab (try {tries}): {(Ms2Godot.Ui.Create.CharacterCreateScene.PickJobTabScripted(createJob) ? "clicked" : "none")}");
                     await Frames(60);
-                    if (Ms2Godot.Ui.Create.CharacterCreateScene.ShownJobScripted == createJob) break;
-                    GD.PushWarning($"live: create job page shows job {Ms2Godot.Ui.Create.CharacterCreateScene.ShownJobScripted}, not {createJob}");
+                    shown = Ms2Godot.Ui.Create.CharacterCreateScene.ShownJobScripted;
                 }
+                if (shown != createJob) { GD.PushWarning($"live: create page shows job {shown}, not {createJob}"); tree.Quit(1); return; }
+                GD.Print($"live: create page shows job {createJob}");
             }
             Ms2Godot.Ui.Create.CharacterCreateScene.PickJobScripted();
             await Frames(10); await Until(() => Ms2Godot.Ui.Create.CharacterCreateScene.OnCreatePage, 600); await Frames(60);
+            // the Create button sends the tab bar's selected job (onClickCreate), not the shown one: the look page has to be on it too
+            if (createJob != 0 && Ms2Godot.Ui.Create.CharacterCreateScene.CreateJobScripted != createJob)
+            { GD.PushWarning($"live: create look page is on job {Ms2Godot.Ui.Create.CharacterCreateScene.CreateJobScripted}, not {createJob}"); tree.Quit(1); return; }
             if (!string.IsNullOrEmpty(turnShots)) await TurnDrag(turnShots, "create_");
             Ms2Godot.Ui.Create.CharacterCreateScene.ConfirmScripted(newName);
             await Until(() => flow.Current == GameFlow.State.Lobby && Session.List().Count > before, 600); await Frames(60);
