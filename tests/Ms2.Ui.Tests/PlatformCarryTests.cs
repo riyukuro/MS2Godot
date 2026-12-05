@@ -50,6 +50,29 @@ public class PlatformCarryTests
     }
 
     [Test]
+    public void ARideeSeatCopiesTheRideesMarkerWithItsPositionNow()
+    {
+        // FUN_14166ebf0: the own pc on a ridee's seat takes the ridee's marker; the next step carries only the move after it
+        var (b, _) = OnePlatform();
+        var ridee = new PlatformCarry();
+        var pc = new PlatformCarry();
+        b.Update(1200, 1200);
+        ridee.Step(b, "p", out _);
+        b.Update(1500, 1500);                       // the marker went up 45 since the ridee's step (rising 150 per s)
+        pc.CopyFrom(ridee, b);
+        b.Update(1600, 1600);
+        Assert.That(pc.Step(b, "p", out var d), Is.True);
+        Assert.That(d, Is.EqualTo(new Vec3(0, 0, 15)), "only the move since the copy");
+
+        var off = new PlatformCarry();
+        off.Step(b, "p", out _);
+        off.CopyFrom(new PlatformCarry(), b);       // a ridee on no marker leaves the carry as it was
+        b.Update(1700, 1700);
+        Assert.That(off.Step(b, "p", out var kept), Is.True);
+        Assert.That(kept, Is.EqualTo(new Vec3(0, 0, 15)));
+    }
+
+    [Test]
     public void LeavingTheMarkerOrStandingOnAnotherStartsOver()
     {
         var b = new BreakableObjects();

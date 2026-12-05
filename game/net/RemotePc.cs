@@ -64,6 +64,8 @@ public sealed partial class RemotePc : IRemotePc
     int hitGroup = -1; ulong hitOwner; int hitSub = -1;
     string hitBreakable;                   // that owner's breakable marker (FindMarkerByEntity), null: none
     readonly Ms2.Ui.PlatformCarry carry = new();
+    /// <summary>This body's marker carry (PCBase m_unk_ae0 / m_posAE8), which the own pc on its seat copies (FUN_14166ebf0).</summary>
+    public Ms2.Ui.PlatformCarry Carry => carry;
     /// <summary>The session's breakable markers, for the platform carry (a PC's and a ridee's: Ridee is a PCBase, ridee.h:39); null: none.</summary>
     public Ms2.Ui.BreakableObjects Platforms;
     // the sequence the states asked for

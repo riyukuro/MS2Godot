@@ -198,4 +198,18 @@ public partial class LiveSession
 
     /// <summary>The own mount's row, null when the own pc does not ride (MyPC::IsRiding / GetRidee()->GetData()).</summary>
     public Ms2.Ui.RideeRow OwnRidee => player != null && IsInstanceValid(player) ? player.Mount?.Data?.UiRow : null;
+
+    /// <summary>
+    /// StateHold::FUN_1417ccd50 for the own pc on another player's mount seat: CameraMgr::SetTarget(the ridee, 1). The ridee
+    /// is the owner's mount body (GetRidee); its place, rotation z, turn and FUN_1416781a0 are read through the owner's id each
+    /// frame, so a ridee gone leaves the camera where it is until the target is the own pc again.
+    /// </summary>
+    void HoldCameraOnRidee(int ownerId)
+    {
+        triggerFieldOf(this)?.SetCameraTarget(new Field.OtherCameraTarget(
+            () => remote?.RideeOf(ownerId) is { } r && IsInstanceValid(r.Body) && r.Body.IsInsideTree() ? r.Body.GlobalPosition : null,
+            () => remote?.RideeOf(ownerId)?.RotationZ,
+            z => remote?.RideeOf(ownerId)?.States.SetRotationAndTargetYaw(z),
+            mode => remote?.RideeOf(ownerId)?.States.SetCameraMode(mode)), true);
+    }
 }

@@ -30,6 +30,21 @@ public sealed class PlatformCarry
         return pushed;
     }
 
+    /// <summary>
+    /// PCBase::FUN_14166ebf0 (@0x14166ebf0, pcbase.cpp:3656-3669), which StateHold::vfunc_3 runs for the own pc on a ridee's
+    /// seat (stateholddata.cpp:228-229): the ridee's marker becomes this body's, with the marker's position now (FindEntity
+    /// and its Position property), so the first frame off the seat carries only the marker's move from then on. A ridee
+    /// on no marker, or on one no longer found, leaves this carry as it is.
+    /// </summary>
+    public void CopyFrom(PlatformCarry other, BreakableObjects markers)
+    {
+        if (other?.id == null) return;
+        var marker = markers?.Find(other.id);
+        if (marker == null) return;
+        id = other.id;
+        last = marker.Position;
+    }
+
     /// <summary>:1806: an upward change (z &gt; 0) is set at once; any other joins the controller's move.</summary>
     public static bool SetsAtOnce(Vec3 change) => change.Z > 0;
 }

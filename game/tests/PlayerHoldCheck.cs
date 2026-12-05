@@ -13,6 +13,8 @@ namespace Ms2Godot.Tests;
 /// seat, with a held actor given by <see cref="Player.HoldLookup"/>:
 /// - ResponseRide mode 3 (HoldOn): the pc enters the hold, stands on the seat's position (feet, MS2 axes to Godot) with the
 ///   seat's Z rotation, and the move keys do not move it;
+/// - the hold turns the shadow off and leaving it on again (vfunc_31); a hold on a pc with a ridee moves the camera to the
+///   ridee (FUN_1417ccd50) and leaving it, or modes 4 / 5 for that owner, moves it back (only once);
 /// - the sync records in the hold carry state 0x20, skill 20000031 level 1 (Flag1, Flag3), the owner and node (Flag6) and the
 ///   ridee's feet z;
 /// - the jump key does not leave the hold while the owner rides (MyPC::FUN_141527960);
@@ -30,7 +32,8 @@ public partial class PlayerHoldCheck : Node3D
     readonly List<StateSync> sent = new();
     Player pc;
     MethodInfo step;
-    int frames, leaves;
+    int frames, leaves, cameraOnRidee, cameraOwn;
+    BlobShadow shadow;
     HoldTarget target;
     const int Owner = 7001;
     const string Node = "Bip01 Spine";
@@ -57,6 +60,11 @@ public partial class PlayerHoldCheck : Node3D
         pc.StateSyncOut += list => { foreach (var (r, _) in list) sent.Add(r); };
         pc.HoldLookup = (id, node) => id == Owner && node == Node ? target : default;
         pc.HoldLeft += () => leaves++;
+        pc.HoldCameraOnRidee += id => { if (id == Owner) cameraOnRidee++; };
+        pc.HoldCameraOwn += () => cameraOwn++;
+        shadow = new BlobShadow { Name = FieldShadows.ShadowNode };   // a bare shadow node: only its Enabled flag is read
+        pc.AddChild(shadow);
+        shadow.SetProcess(false);
         pc.GlobalPosition = new Vector3(0, 5, 0);
         step = typeof(Player).GetMethod("Step", BindingFlags.Instance | BindingFlags.NonPublic);
     }
@@ -96,6 +104,8 @@ public partial class PlayerHoldCheck : Node3D
         var want = new Vector3(100f, 70f, -200f);
         Expect(pc.State == Player.MoveState.Hold && pc.HoldTargetId == Owner, $"hold: state {pc.State}, target {pc.HoldTargetId}");
         Expect(pc.StateTakesHits, "a held pc takes hits (StateHold m_n14 1)");
+        Expect(!shadow.Enabled, "the shadow stays on in the hold");   // vfunc_31(false)
+        Expect(cameraOnRidee == 1 && cameraOwn == 0, $"hold on a pc with a ridee: camera on the ridee {cameraOnRidee}, own {cameraOwn}");
         Expect(pc.GlobalPosition.DistanceTo(want) < 0.01f, $"seat: at {pc.GlobalPosition}, want {want}");
         Expect(Mathf.Abs(Mathf.Wrap(pc.Visual.RotationDegrees.Y - yaw, -180f, 180f)) < 0.5f, $"seat rotation {pc.Visual.RotationDegrees.Y:0.#}, want {yaw:0.#}");
         float seatYaw = pc.Visual.RotationDegrees.Y;
@@ -118,6 +128,8 @@ public partial class PlayerHoldCheck : Node3D
         Steps(1);
         Expect(pc.State != Player.MoveState.Hold && pc.HoldTargetId == 0, $"lost seat: state {pc.State}");
         Expect(leaves == 1, $"lost seat: {leaves} mode 4 leaves, want 1");
+        Expect(shadow.Enabled, "the shadow stays off after the hold");   // vfunc_31(true)
+        Expect(cameraOwn == 1, $"lost seat: camera back on the own pc {cameraOwn} times, want 1");
         Steps(90);
         GD.Print($"player hold: seat at {at} yaw {seatYaw:0.#} (want {yaw:0.#}), exit yaw {pc.Visual.RotationDegrees.Y:0.#}, {holds.Count} hold records, after the seat {pc.State}");
     }
@@ -127,7 +139,11 @@ public partial class PlayerHoldCheck : Node3D
         float entry = pc.Visual.RotationDegrees.Y;
         target = new HoldTarget { Kind = HoldKind.Pc, HasNode = true, HasRidee = true, HasSeat = false };
         pc.HoldOn(Owner, Node);
+        Expect(cameraOnRidee == 2, $"second hold: camera on the ridee {cameraOnRidee} times, want 2");
+        pc.HoldCameraBack(Owner + 1);                         // modes 4 / 5 for another owner change nothing
+        Expect(cameraOwn == 1, $"modes 4 / 5 for another owner: camera back {cameraOwn} times, want 1");
         pc.HoldCameraBack(Owner);
+        Expect(cameraOwn == 2, $"modes 4 / 5: camera back {cameraOwn} times, want 2");
         target.HasRidee = false;
         Steps(5);
         Expect(pc.State == Player.MoveState.Hold, $"seatless hold: {pc.State}");
@@ -136,6 +152,7 @@ public partial class PlayerHoldCheck : Node3D
         pc.JumpHeld = false;
         Expect(pc.State != Player.MoveState.Hold, $"jump in a hold without a ridee: {pc.State}");
         Expect(leaves == 1, $"leave after modes 4 / 5: {leaves} mode 4 leaves, want 1");
+        Expect(cameraOwn == 2, $"leave after modes 4 / 5: camera back {cameraOwn} times, want 2");
         Expect(Mathf.Abs(Mathf.Wrap(pc.Visual.RotationDegrees.Y - entry, -180f, 180f)) < 0.5f, $"exit direction {pc.Visual.RotationDegrees.Y:0.#}, entry {entry:0.#}");
         Steps(90);
 
