@@ -247,4 +247,99 @@ public class SkillMagicControlTests
         Assert.That(guides.ReleaseCast(control, Tag), Is.SameAs(g), "the exit of the cast whose id is the guide's tag");
         Assert.That(g.Released, Is.True);
     }
+
+    /// <summary>A controller that stops at a wall line x = <see cref="WallX"/> less the radius, or lifts its feet by
+    /// <see cref="Lift"/> each move (a step or a slope): what the field's sweep hands back. No allocation per move.</summary>
+    sealed class FakeMover : IGuideMover
+    {
+        public Vector3 Feet;
+        public float WallX = float.MaxValue, Lift;
+        public int Places, Disposes;
+        public Vector3 Move(Vector3 step)
+        {
+            var next = Feet + step;
+            if (next.X > WallX - 25f) next.X = MathF.Max(Feet.X, WallX - 25f);
+            next.Z += Lift;
+            return Feet = next;
+        }
+        public void Place(Vector3 feet) { Feet = feet; Places++; }
+        public void Dispose() => Disposes++;
+    }
+
+    static readonly SkillData Steerable = new() { MagicControlEnable = 1, MagicControlMoveSpeed = 450, MagicControlMaxDistance = 1200 };
+
+    static (SkillMagicGuides Guides, SkillMagicGuide Guide, FakeMover Mover) Moved()
+    {
+        var guides = new SkillMagicGuides();
+        var g = guides.Create(1, Me, true, At, Facing, new GuideMagic(Tag, 1, 1, 0, 0, new List<(long, byte)>()), Steerable, out _);
+        var mover = new FakeMover { Feet = At };
+        g.Mover = mover;
+        return (guides, g, mover);
+    }
+
+    [Test]
+    public void AWallStopsTheGuide()
+    {
+        // StateSkillMagicControl::vfunc_3 (stateskillmagiccontrol.cpp:94): the step is the controller's move
+        // (PCBase::vfunc_68), so the guide ends where the sweep ends, not on the plane
+        var (_, g, mover) = Moved();
+        mover.WallX = At.X + 100f;
+        var east = new Vector3(1, 0, 0);
+        for (int i = 0; i < 60; i++) g.Step(east, east, 0.016f);
+        Assert.That(g.Position.X, Is.EqualTo(At.X + 75f).Within(1e-3f), "the capsule's side stays at the wall");
+        Assert.That(g.Position.Z, Is.EqualTo(At.Z), "same height");
+        Assert.That(g.Step(east, east, 0.016f), Is.False, "against the wall the step moves nothing");
+        Assert.That(g.Step(new Vector3(0, 1, 0), east, 0.016f), Is.True, "along the wall it still steers");
+    }
+
+    [Test]
+    public void AStepUpOrDownRevertsTheGuide()
+    {
+        // stateskillmagiccontrol.cpp:96-99: a move that leaves the create height goes back to the old point (vfunc_19)
+        var (_, g, mover) = Moved();
+        var east = new Vector3(1, 0, 0);
+        Assert.That(g.Step(east, east, 0.016f), Is.True, "flat ground steers");
+        var flat = g.Position;
+        mover.Lift = 20f;
+        Assert.That(g.Step(east, east, 0.016f), Is.False, "a step up");
+        Assert.That((g.Position, mover.Feet, mover.Places), Is.EqualTo((flat, flat, 1)), "back to the old point, body included");
+        mover.Lift = -20f;
+        Assert.That(g.Step(east, east, 0.016f), Is.False, "a drop");
+        Assert.That(g.Position, Is.EqualTo(flat));
+        mover.Lift = 0.5f * SkillMagicGuide.HeightSlack;
+        Assert.That(g.Step(east, east, 0.016f), Is.True, "a sweep's skin is not a height change");
+    }
+
+    [Test]
+    public void TheGuidesRemoveFreesItsBody()
+    {
+        // PCBase::vfunc_10's controller lives with the guide: its remove, a same-id create and the field's end free it
+        var (guides, g, mover) = Moved();
+        guides.Remove(g.GuideId, Me);
+        Assert.That((mover.Disposes, g.Mover), Is.EqualTo((1, (IGuideMover)null)), "remove");
+        var (guides2, g2, mover2) = Moved();
+        guides2.Create(g2.GuideId, Me, true, At, Facing, new GuideMagic(Tag, 1, 1, 0, 0, new List<(long, byte)>()), Steerable, out _);
+        Assert.That(mover2.Disposes, Is.EqualTo(1), "a create of the same id");
+        var (guides3, _, mover3) = Moved();
+        guides3.Clear();
+        Assert.That(mover3.Disposes, Is.EqualTo(1), "the field's end");
+    }
+
+    [Test]
+    public void SteeringThroughTheBodyAllocatesNothing()
+    {
+        var (_, g, mover) = Moved();
+        mover.WallX = At.X + 300f;
+        var east = new Vector3(1, 0, 0);
+        var north = new Vector3(0, 1, 0);
+        for (int i = 0; i < 30; i++) g.Step(i % 2 == 0 ? east : north, east, 0.016f);
+        long least = long.MaxValue;
+        for (int w = 0; w < 5; w++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 60; i++) g.Step(i % 2 == 0 ? east : north, east, 0.016f);
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        Assert.That(least, Is.EqualTo(0), "the least of 5 windows of 60 frames");
+    }
 }

@@ -34,15 +34,29 @@ public sealed class SkillMagicGuide
     /// <summary>GetMoveSpeed (@0x1410a6790): 0 once released.</summary>
     public float MoveSpeed => Released ? 0f : Speed;
 
+    /// <summary>The guide's own body (PCBase m_unk_150, the controller PCBase::vfunc_10 makes), which
+    /// <see cref="Step"/> sweeps; null for none (another player's guide, or no field).</summary>
+    public IGuideMover Mover;
+
+    /// <summary>
+    /// Ours: how far the stepped height may be from the origin's before the step goes back. The client compares exactly
+    /// (Origin.z != the new z, stateskillmagiccontrol.cpp:96), but the origin is the create's point, which the server
+    /// gives in whole units and does not settle on the ground, and the port's sweeps land within a skin (1 unit) of the
+    /// client's analytic stop; so a step that lands up to one skin off the origin's height goes on, and a step onto a
+    /// ledge or down a drop the controller follows (its 30 unit step offset) goes back.
+    /// </summary>
+    public const float HeightSlack = 1f;
+
     /// <summary>
     /// CSkillMagicControlGuide::vfunc_125 (@0x1410a64d0) and StateSkillMagicControl (state 0x41, stateskillmagiccontrol.cpp):
-    /// nothing with maxDistance 0 or once released; else, for the local guide, vfunc_3 steps the unit world direction
-    /// <paramref name="worldDir"/> (CalcMoveDirectionNoYaw of the move input) times GetMoveSpeed times <paramref name="dt"/>
-    /// seconds and goes back to the old point when the planar distance from the origin reaches maxDistance or the height
-    /// differs from the origin's; vfunc_8 faces the move direction. <paramref name="moveInput"/> is the camera-relative input
-    /// the guide's record carries. Returns whether the point moved.
-    /// STILL-OPEN: the step is the guide controller's (vfunc_68 sweeps it through the physics scene); the port moves it on the
-    /// origin's plane with no wall sweep.
+    /// nothing with maxDistance 0 or once released; else, for the local guide, vfunc_3 (@0x140ac0380, :85-100) steps the
+    /// unit world direction <paramref name="worldDir"/> (CalcMoveDirectionNoYaw of the move input) times GetMoveSpeed times
+    /// <paramref name="dt"/> seconds through the guide's controller (vfunc_68(kStep, t, 0, 0, 1): no gravity, a wall stops
+    /// or slides it, <see cref="IGuideMover.Move"/>) and goes back to the old point (vfunc_19) when the planar distance from
+    /// the origin reaches maxDistance or the height left the origin's (<see cref="HeightSlack"/>); vfunc_8 faces the move
+    /// direction. <paramref name="moveInput"/> is the camera-relative input the guide's record carries. Returns whether the
+    /// point moved. A guide without a <see cref="Mover"/> steps on the origin's plane (a test's guide; the client's
+    /// vfunc_68 does nothing without a controller).
     /// </summary>
     public bool Step(Vector3 worldDir, Vector3 moveInput, float dt)
     {
@@ -52,13 +66,33 @@ public sealed class SkillMagicGuide
         var dir = Vector3.Normalize(new Vector3(worldDir.X, worldDir.Y, 0f));
         Forward = dir;
         var old = Position;
-        var next = old + dir * (MoveSpeed * dt);
-        next.Z = old.Z;
+        var step = dir * (MoveSpeed * dt);
+        Vector3 next;
+        if (Mover != null) next = Mover.Move(step);
+        else { next = old + step; next.Z = old.Z; }
         Position = next;
         float dx = Origin.X - next.X, dy = Origin.Y - next.Y;
-        if (MathF.Sqrt(dx * dx + dy * dy) >= MaxDistance || Origin.Z != next.Z) Position = old;
+        if (MathF.Sqrt(dx * dx + dy * dy) >= MaxDistance || MathF.Abs(Origin.Z - next.Z) > HeightSlack)
+        {
+            Position = old;
+            Mover?.Place(old);
+        }
         return Position != old;
     }
+}
+
+/// <summary>
+/// A skill magic guide's body (PCBase::vfunc_10 @0x14166b550: GameObjectController::CreateController with m_unk_620's
+/// radius 25 and height 105, then SetGroups(0x389)): moved by the guide's steps and put back by their revert. Game axes.
+/// No allocation per call.
+/// </summary>
+public interface IGuideMover : IDisposable
+{
+    /// <summary>PCBase::vfunc_68 (@0x14166e100, pcbase.cpp:1760-1872) with bNoVelocity: the controller's move by
+    /// <paramref name="step"/>, then the world box's slide; returns the feet point it ends at.</summary>
+    Vector3 Move(Vector3 step);
+    /// <summary>PCBase::vfunc_19 (@0x14166bb10): the body at <paramref name="feet"/> with no sweep.</summary>
+    void Place(Vector3 feet);
 }
 
 /// <summary>
@@ -83,7 +117,7 @@ public sealed class SkillMagicGuides
         SkillData skill, out SkillMagicGuide released)
     {
         for (int i = live.Count - 1; i >= 0; i--)
-            if (live[i].GuideId == guideId) live.RemoveAt(i);
+            if (live[i].GuideId == guideId) { live[i].Mover?.Dispose(); live.RemoveAt(i); }
         released = Current(ownerUid);
         if (released != null) released.Released = true;
         var flat = new Vector3(direction.X, direction.Y, 0f);
@@ -156,6 +190,8 @@ public sealed class SkillMagicGuides
         if (g == null) return null;
         g.Released = true;
         live.Remove(g);
+        g.Mover?.Dispose();   // the object's controller goes with it (PCBase's release)
+        g.Mover = null;
         return g;
     }
 
@@ -183,6 +219,10 @@ public sealed class SkillMagicGuides
     /// No check of the state that follows: the exit releases even when the next motion goes on. Returns it, null for none.</summary>
     public SkillMagicGuide ReleaseCast(SkillData skill, long castId) => skill is { MagicControlEnable: not 0 } ? ReleaseCast(castId) : null;
 
-    /// <summary>The field's end: the world's objects go with it.</summary>
-    public void Clear() => live.Clear();
+    /// <summary>The field's end: the world's objects go with it, their bodies too.</summary>
+    public void Clear()
+    {
+        foreach (var g in live) { g.Mover?.Dispose(); g.Mover = null; }
+        live.Clear();
+    }
 }

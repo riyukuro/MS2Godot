@@ -52,6 +52,11 @@ public sealed partial class LiveSession
                 var at = new System.Numerics.Vector3(c.Position.X, c.Position.Y, c.Position.Z);
                 var dir = new System.Numerics.Vector3(c.Direction.X, c.Direction.Y, c.Direction.Z);
                 var g = guides.Create(c.GuideId, c.OwnerUid, local, at, dir, c.Magic, skill, out var released);
+                // PCBase::vfunc_10 (pcbase.cpp:905-925): the guide's own controller at the create point, which its steps sweep
+                // (Movement.GuideBody). Only the own guide that can move gets one here: another player's guide takes the
+                // syncs' points (no sweep), and one with maxDistance 0 never steps (vfunc_125 returns).
+                if (local && g.MaxDistance != 0f && player.GetParent() is Field field)
+                    g.Mover = Movement.GuideBody.Create(field, field.FaceGrids, player.BoundsMin, player.BoundsMax, at);
                 if (local) guideSentId = 0;
                 else remote.OnMagicGuideCreate(c.OwnerUid, skill, c.Magic, at, dir, CaptionTables().MagicPaths);
                 if (LiveCheck) GD.Print($"live: magic guide create {c.GuideId} tag {c.Magic.TagId} skill {c.Magic.SkillId} {(local ? "own" : "other")} at ({at.X:F0},{at.Y:F0},{at.Z:F0}) speed {g.Speed} range {g.MaxDistance}{(released != null ? $", released {released.GuideId}" : "")}");
@@ -104,7 +109,7 @@ public sealed partial class LiveSession
 
     /// <summary>
     /// One frame of the local player's guide: StateSkillMagicControl::vfunc_3 (stateskillmagiccontrol.cpp:83-100) steps it by the
-    /// move input (<see cref="SkillMagicGuide.Step"/>), and StatePcGuideObjectController::vfunc_0 (state.cpp:510-526) sends its
+    /// move input through its own controller (<see cref="SkillMagicGuide.Step"/>, <see cref="Movement.GuideBody"/>), and StatePcGuideObjectController::vfunc_0 (state.cpp:510-526) sends its
     /// record (state 0x41, its point, facing, move input and camera mode) at most each 100 ms while it changes. No allocation but
     /// the send's.
     /// </summary>
