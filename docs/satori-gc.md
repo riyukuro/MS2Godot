@@ -70,7 +70,7 @@ in the log). It takes 120 to 260 ms (median 130) and stops every thread, but no 
 `MS2_GC_COMPACT_ON_LOAD=0` turns it off, and the game then keeps Satori's default mode too: low latency mode without the
 compaction is the one that grows.
 
-The numbers come from 70 to 100-minute scripted runs (the combat route above twice: warps, menus, waves of monsters),
+The numbers come from 60 to 100-minute scripted runs (the combat route above twice: warps, menus, waves of monsters),
 two at a time side by side. Pauses count only time outside the loading screen; frame time is the median over the run.
 
 | data | run | pauses >= 16 ms | pause total ms/min | longest ms | RSS median / max MB | RSS last hour MB | frame ms |
@@ -80,15 +80,22 @@ two at a time side by side. Pauses count only time outside the loading screen; f
 | GMS2 | Satori, default mode | 8 | 10.8 | 243 | 5567 / 7190 | +1604 | 23.3 |
 | GMS2 | Satori, low latency, no compaction | 6 | 6.9 | 20 | 6621 / 7811 | +2042 | 22.1 |
 | GMS2 | Satori, low latency, compaction on load | 6 | 7.3 | 31 | 5014 / 5705 | +731 | 22.9 |
+| GMS2 | Satori, low latency, compaction on load (Godot 4.8) | 5 | 11.3 | 102 | 5783 / 6150 | -258 | 25.0 |
 | KMS | stock | 96 | 92.0 | 139 | 4821 / 5700 | +2420 | 22.4 |
 | KMS | Satori, default mode | 6 | 12.8 | 170 | 5390 / 7225 | +2444 | 21.3 |
 | KMS | Satori, low latency, no compaction | 23 | 17.4 | 295 | 7291 / 9144 | +1916 | 27.8 |
+| KMS | Satori, low latency, compaction on load (Godot 4.8) | 7 | 12.6 | 142 | 5448 / 6070 | 0 | 22.4 |
 
 Every run grows, the stock one too: the game itself holds more memory over the play, whatever the GC. Low latency mode
 without the compaction held the most on both data and never levelled off, and on KMS data one of its full collections
 still stopped the game for 295 ms during a warp. Satori's default mode moves objects in full collections during play:
 its longest pauses (170 to 243 ms) are those. With the compaction on load, low latency mode kept its short pauses and a
 heap the size of the stock one.
+
+The two runs marked Godot 4.8 ran on the engine the game moved to afterwards, side by side with each other. Their memory
+stopped growing: the last hour held the same or less. Their longest pauses were full collections that Satori starts on
+its own during play (about 100 ms on GMS2 data) and, on KMS data, a 142 ms wait for the threads to stop while the
+machine was loaded; the compaction took 84 to 710 ms per load (median 143 on GMS2 data, 111 on KMS).
 
 A run from the editor or `dotnet build` uses the shared .NET runtime and so the stock GC. Only exports change. To run
 the test scenes (`tools/scenes/run-all.sh`) on Satori, copy the .NET folder's `dotnet`, `host/` and
