@@ -9,9 +9,10 @@ Each release holds one archive per platform and `SHA256SUMS.txt`:
 - `MS2Godot-<commit>-linux-x86_64.tar.xz`
 - `MS2Godot-<commit>-windows-x86_64.zip`
 
-The archives hold no game files. You need your own KMS2 or GMS2 client: on the first run the setup screen asks for its
-`Data` folder and for niftools `nif.xml` (it can download it). Both paths are saved in `user://settings.cfg`. The
-environment variables `MS2_DATA` and `MS2_NIFXML` override them.
+The archives hold no game files. You need your own KMS2 or GMS2 client: on the first run the setup screen asks for
+its `Data` folder and for niftools `nif.xml` (it can download it). Both paths are saved in `settings.cfg` in the
+game's user folder (`~/.local/share/godot/app_userdata/MS2Godot` on Linux, `%APPDATA%\Godot\app_userdata\MS2Godot`
+on Windows). The environment variables `MS2_DATA` and `MS2_NIFXML` override them.
 
 The builds run on the Satori GC ([satori-gc.md](satori-gc.md)). The GC is chosen when a build is made. There is no
 switch to the stock GC at run time, and no stock-GC build is published. Build from source with `MS2_GC=stock` to
@@ -19,9 +20,13 @@ get one.
 
 ## When builds are made
 
-- After CI passes on a push to `main`, the workflow exports both platforms, checks them and publishes the release.
 - By hand: Actions > Client > Run workflow. `publish` is off by default. The archives then stay workflow artifacts
   (`client-linux`, `client-windows`, 14 days) and nothing goes public. With `publish` on, a run from `main` publishes.
+- After CI passes on a push to `main`, only while the repository variable `CLIENT_AUTO_PUBLISH` is `true`
+  (Settings > Secrets and variables > Actions > Variables): the workflow then exports both platforms, checks them and
+  publishes the release. The variable is not set at first, so a CI run starts no build; set it once the hand-made
+  builds have been checked, and delete it (or set any other value) to stop the automatic releases. Pull requests and
+  forks never start a build.
 
 One build runs at a time. A newer push replaces an older one that is still waiting; a running build finishes.
 

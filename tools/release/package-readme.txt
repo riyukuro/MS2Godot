@@ -3,10 +3,10 @@ Source: https://github.com/riyukuro/MS2Godot/tree/@SHA@
 
 It needs your own KMS2 or GMS2 game install: the build holds no game files.
 
-Start @EXE@. On the first run a setup screen asks for the client's Data folder (the folder that holds Xml.m2d)
-and for niftools nif.xml, which the screen can download. It saves both paths to user://settings.cfg in Godot's user
-folder for MS2Godot. The environment variables MS2_DATA (the Data folder) and MS2_NIFXML (the nif.xml file) override
-the saved paths.
+Start @EXE@. On the first run a setup screen asks for the client's Data folder (the folder that holds Xml.m2d) and
+for niftools nif.xml, which the screen can download. It saves both paths to settings.cfg in the game's user folder
+(~/.local/share/godot/app_userdata/MS2Godot on Linux, %APPDATA%\Godot\app_userdata\MS2Godot on Windows). The
+environment variables MS2_DATA (the Data folder) and MS2_NIFXML (the nif.xml file) override the saved paths.
 
 On first use the game builds its UI code from your client's files. It compiles that code with the crossgen2 compiler
 in the data_MS2Godot_* folder. Keep that folder next to the executable.

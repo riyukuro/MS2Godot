@@ -1,7 +1,9 @@
 # Builds the client for Linux and Windows and publishes them as a GitHub pre-release (docs/client-builds.md).
 #
-# Runs after CI passed on a push to main, and by hand (Actions > Client > Run workflow), where "publish" is off by
-# default: the archives then stay workflow artifacts (14 days) to be checked before anything goes public.
+# Runs by hand (Actions > Client > Run workflow), where "publish" is off by default: the archives then stay workflow
+# artifacts (14 days) to be checked before anything goes public. After CI passed on a push to main it builds and
+# publishes on its own only while the repository variable CLIENT_AUTO_PUBLISH is "true" (Settings > Secrets and
+# variables > Actions > Variables); unset, a CI run starts nothing here.
 #
 # Each platform exports on its own system: a Windows export made on Linux would ship the Linux ReadyToRun compiler,
 # and the Windows build could not compile its per-install UI code. The editor and the release template come from the
@@ -36,9 +38,14 @@ env:
 
 jobs:
   export:
+    # a CI run counts only when it passed on a push to main of this repository (never a pull request or a fork)
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+      (vars.CLIENT_AUTO_PUBLISH == 'true' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     strategy:
       fail-fast: true
       matrix:
@@ -53,9 +60,15 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: LF line ends
+        # the Windows runner checks text files out with CRLF (core.autocrlf), and Git Bash stops on a script with CRLF
+        # line ends ($'\r': command not found)
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.SHA }}
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -134,9 +147,10 @@ jobs:
 
   release:
     needs: export
-    # after CI on main, or by hand with "publish" from main
+    # after CI on main while CLIENT_AUTO_PUBLISH is "true", or by hand with "publish" from main
     if: >-
-      github.event_name == 'workflow_run' ||
+      (github.event_name == 'workflow_run' && vars.CLIENT_AUTO_PUBLISH == 'true' &&
+       github.event.workflow_run.conclusion == 'success') ||
       (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -149,6 +163,7 @@ jobs:
         with:
           ref: ${{ env.SHA }}
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           pattern: client-*
