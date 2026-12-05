@@ -189,7 +189,7 @@ public partial class NpcDeadCheck : Node3D
             {
                 // a model without the corpse damage sequence: a hit after the death sequence plays nothing (PlayAnimation
                 // of a sequence the model lacks) and does not throw
-                for (int f = 0; f < 600 && npcs.DeadStateOf(obj) is { Finished: false }; f++)
+                for (ulong until = Time.GetTicksMsec() + 20000; Time.GetTicksMsec() < until && npcs.DeadStateOf(obj) is { Finished: false };)
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 int lackHits = npcs.CorpseHits;
                 try { npcs.Hit(obj, NpcHitKind.Cast, -10, true, HitOwner.Pc, null); }
@@ -219,9 +219,11 @@ public partial class NpcDeadCheck : Node3D
             // a hit before the death sequence ends plays nothing; after it, a cast's and a splash's below 0 play the damage
             // sequence, a dot's and one of 0 none
             int hits0 = npcs.CorpseHits;
+            // the death sequence ends on the body's AnimationPlayer clock, real time: the waits below are 20 s of it, not a frame
+            // count (an uncapped headless run passes 600 frames in a fraction of the sequence)
             npcs.Hit(obj, NpcHitKind.Cast, -10, true, HitOwner.Pc, null);
             Check(npcs.CorpseHits == hits0, "a hit before the death sequence ended played the corpse damage sequence");
-            for (int f = 0; f < 600 && npcs.DeadStateOf(obj) is { Finished: false }; f++)
+            for (ulong until = Time.GetTicksMsec() + 20000; Time.GetTicksMsec() < until && npcs.DeadStateOf(obj) is { Finished: false };)
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             Check(npcs.DeadStateOf(obj) is { Finished: true }, $"the death sequence {st.Value.Anim} did not end");
             npcs.Hit(obj, NpcHitKind.Dot, -10, true, HitOwner.Pc, null);
