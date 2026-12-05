@@ -22,6 +22,8 @@ namespace Ms2Godot.Tests;
 /// - the player's seek (PC::FUN_141663be0, the skill state's loop restart) lands the actor's sequence on the key, its
 ///   length when it has none; the cast's turn (FUN_141663d00) gives the object the player's rotation;
 /// - the effect's stop frees the actor, takes the id out of the world and the player's set; the seek then reaches nothing;
+/// - the caster leaving view and the field change free it the same way; another data set loads its own model; a part
+///   with a nif file and a kfm makes both;
 /// - the own player is the owner of the effect objects on its visual.
 /// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when all hold, else 1.
 /// </summary>
@@ -134,12 +136,73 @@ public partial class EffectObjectCheck : Node3D
         Check(pc.EffectObjects.Count == 0, "the other player's set still holds the object");
         Check(world.Seek(pc, seq, 1f, "loopstart") == 0, "the seek reached a freed object");
 
+        // a model is per data set (pack caches hold per-pack-set values): another pack set loads its own
+        var otherPacks = new PackSet(Settings.DataDir);
+        var otherModel = EffectObjectModel.Get(otherPacks, new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), otherPacks), Kfm);
+        Check(otherModel != null && otherModel != model && EffectObjectModel.Get(packs, builder, Kfm) == model,
+            "another data set got the first data set's effect object model");
+
+        // a part with a nif file and a kfm makes both (vfunc_3 makes the object, then loads the part's nif)
+        var both = (EffectPart)typeof(object).GetMethod("MemberwiseClone", Private).Invoke(parts.Find(p => p.EffectObjectKfm.Length > 0), null);
+        both.FilePath = parts.Find(p => p.Type == "nif" && !string.IsNullOrEmpty(p.FilePath))?.FilePath;
+        const string Both = "test/effect_object_both.xml";
+        var cache = (Dictionary<string, List<EffectPart>>)typeof(EffectTable).GetField("cache", Private).GetValue(EffectTable.For(packs));
+        lock (cache) cache[Both] = [both];
+        int objects0 = fx.ObjectsSpawned;
+        int hb = fx.SpawnOn(Both, visual, Other);
+        var kept = (System.Collections.IDictionary)typeof(RegionSkills).GetField("kept", Private).GetValue(fx);
+        var bothNodes = hb != 0 && kept.Contains(hb) ? (List<Node3D>)kept[hb] : null;
+        Check(both.FilePath != null && fx.ObjectsSpawned == objects0 + 1 && bothNodes != null && bothNodes.Count == 2
+            && bothNodes.Exists(n => n is EffectObjectNode) && bothNodes.Exists(n => n is EffectInstance),
+            $"a part with a nif and a kfm made {fx.ObjectsSpawned - objects0} objects and {bothNodes?.Count ?? 0} nodes");
+        fx.FadeOut(hb, 0);
+        lock (cache) cache.Remove(Both);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+        // the caster leaving view (~PC with its visual) frees the object and empties the world of it
+        var leaving = await Made(fx.SpawnOn(Vision, visual, Other), visual, delay);
+        layer.Tracker.Events.Enqueue(new UserRemovedEvent(0, 5));
+        layer._Process(0);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        Check(leaving.obj != null && !IsInstanceValid(leaving.node) && leaving.obj.Freed && world.Count == before && pc.EffectObjects.Count == 0,
+            $"the object outlived its caster leaving view (world holds {world.Count - before})");
+
+        // the field change (the field's nodes freed with it) frees the object of a player still in view
+        layer.Tracker.Events.Enqueue(new UserAddedEvent(0, new FieldAddUser { ObjectId = 6, User = new UserBlock { Name = "r6", CharacterId = 106, Gender = 1, JobCode = 110 } }, false));
+        layer._Process(0);
+        var r6 = users.Contains(6) ? users[6] : null;
+        var visual6 = r6 != null ? (Node3D)r6.GetType().GetField("Visual").GetValue(r6) : null;
+        var pc6 = r6 != null ? (RemotePc)r6.GetType().GetField("Pc").GetValue(r6) : null;
+        Check(visual6 != null && pc6 != null, "no second other player");
+        if (visual6 != null && pc6 != null)
+        {
+            var staying = await Made(fx.SpawnOn(Vision, visual6, Other), visual6, delay);
+            Check(staying.obj != null && pc6.EffectObjects.Contains(staying.obj.Id), "the second player's object was not made");
+            field.QueueFree();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            Check(staying.obj != null && !IsInstanceValid(staying.node) && staying.obj.Freed && world.Count == before && pc6.EffectObjects.Count == 0,
+                $"the object outlived the field (world holds {world.Count - before})");
+        }
+
         // the own player owns the effect objects on its visual
         var own = new Player();
         var ownVisual = new Node3D { Name = "Visual" };
         own.AddChild(ownVisual);
         Check(EffectObjectOwners.Of(ownVisual) == own, "the own player's visual has no effect object owner");
         own.Free();
+    }
+
+    /// <summary>The object of a kept effect on <paramref name="visual"/>, after its start delay and a frame.</summary>
+    async Task<(EffectObjectNode node, EffectObject obj)> Made(int handle, Node3D visual, float delay)
+    {
+        var node = handle != 0 ? Find(visual) : null;
+        if (node == null) return (null, null);
+        for (float t = 0; t <= delay + 0.05f; t += 0.05f) node.Step(0.05f);
+        node.Step(0.016f);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        return (node, node.Object);
     }
 
     static EffectObjectNode Find(Node n)

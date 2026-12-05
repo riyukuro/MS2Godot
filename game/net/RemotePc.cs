@@ -595,12 +595,12 @@ public sealed partial class RemotePc : IRemotePc
     /// </summary>
     void FollowEquipment(string key, float speed, string weaponSequence)
     {
-        if (Anims == null) return;
+        // a mount body wears no equipment and owns no effect objects (only a PC body is registered as their owner)
+        if (Anims == null || Mount != null) return;
         string played = Anims.Kf.TryGetValue(key, out var kf) && !string.IsNullOrEmpty(kf.Name) ? kf.Name : key;
         bodyHas ??= n => Anims.Sequence(n, false) != null;
         // the animation manager's m_78, which the PC's effect objects play (CEffectObject::vfunc_53)
         AskedSequence = Ms2.Ui.SequenceResolve.Request(played, WeaponPrefix, bodyHas);
-        if (Mount != null) return;      // a mount body wears no equipment
         EquipApplier.FollowKfms(Anim.GetParent(), weaponSequence, WeaponPrefix, AskedSequence, speed);
     }
 

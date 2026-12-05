@@ -549,11 +549,12 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
                 Spawned++;
                 continue;
             }
-            // a kfm actor on the part's root (CNifEffect::vfunc_3, nifeffectparam.cpp:685-691); with no nif file of its own
-            // the part loads none (:703)
-            bool effectObject = part.Type == "nif" && string.IsNullOrEmpty(part.FilePath) && !string.IsNullOrEmpty(part.EffectObjectKfm);
-            EffectScene sc = null;
-            if (!effectObject && (part.Type != "nif" || string.IsNullOrEmpty(part.FilePath) || (sc = Scene(part.FilePath)) == null)) continue;
+            // a kfm actor on the part's root (CNifEffect::vfunc_3, nifeffectparam.cpp:685-691), made beside the part's own nif:
+            // with no nif file the part loads none (:703), with one it loads that too (no part in the data has both)
+            bool effectObject = part.Type == "nif" && !string.IsNullOrEmpty(part.EffectObjectKfm);
+            if (part.Type != "nif") continue;
+            EffectScene sc = string.IsNullOrEmpty(part.FilePath) ? null : Scene(part.FilePath);
+            if (!effectObject && sc == null) continue;
             // lodSkipLevel above the effect step: the part is not made (CNifEffect::vfunc_3, nifeffectparam.cpp:768-771)
             if (Ms2.Formats.World.EffectLod.PartSkipped(part.LodSkipLevel, Ms2.Formats.World.EffectLod.Step)) continue;
             var local = new Xform(new Vec3(part.Translate[0], part.Translate[1], part.Translate[2]),
@@ -563,9 +564,10 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
             // client makes no part
             EffectAttach.Hung hung = default;
             if (actor != null && part.AttachKind != 0 && !EffectAttach.Hang(part, actor, out hung)) continue;
-            if (effectObject)
+            var model = effectObject ? EffectObjectModel.Get(packs, builder, part.EffectObjectKfm) : null;
+            if (model == null && sc == null) continue;
+            if (model != null)
             {
-                if (EffectObjectModel.Get(packs, builder, part.EffectObjectKfm) is not { } model) continue;
                 // Init's owner: the target actor's PC (FindPCById), none for an npc or a place
                 var eo = new EffectObjectNode(packs, builder, model, part, actor != null ? EffectObjectOwners.Of(actor) : null, part.Loop ? -1f : part.Duration)
                     { Name = "RegionSkillObject_" + seed++ };
@@ -588,10 +590,14 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
                 }
                 if (keep) nodes.Add(eo);
                 if (keep && part.Loop) looping.Add(handle);
-                Spawned++;
                 ObjectsSpawned++;
-                continue;
+                if (sc == null) { Spawned++; continue; }
             }
+            // STILL-OPEN: a part's <lerp type="bird"> moves its effect root (CNifEffect::vfunc_3 sets a CBirdMovement on it,
+            // nifeffectparam.cpp:693-701; EffectNode::UpdateWorldData steps it, effectservice.cpp:967-970). Only the effect
+            // object follows the bird here (EffectObject.Bird); a plain nif part's root stays where it is placed (88 such parts
+            // in 33 effect xmls, the same in every data set): flying such a root needs a per-frame world step on EffectInstance
+            // and a look check of each part against the client, not part of the effect object port.
             var fx = new EffectInstance(sc, builder, duration, seed++, part.UseLighting, true, part.Duration <= 0) { Name = "RegionSkill_" + seed, Delay = part.StartDelay };
             if (actor != null && part.AttachKind == 0)
             {

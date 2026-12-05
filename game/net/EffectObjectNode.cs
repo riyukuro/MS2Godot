@@ -37,7 +37,8 @@ public static class EffectObjectOwners
 public sealed class EffectObjectModel
 {
     public const string NpcArchive = "Resource/Model/Npc", EffectArchive = "Resource/Model/Effect";
-    static readonly Dictionary<string, EffectObjectModel> models = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The models of each data set (pack caches hold per-pack-set values), by kfm name.</summary>
+    static readonly PackCache<Dictionary<string, EffectObjectModel>> models = new();
 
     public KfmFile Kfm { get; private init; }
     public ModelData Data { get; private init; }
@@ -53,15 +54,16 @@ public sealed class EffectObjectModel
         public StringName Name;
     }
 
-    /// <summary>The model of <paramref name="kfmName"/>, loaded the first time it is asked for.</summary>
+    /// <summary>The model of <paramref name="kfmName"/>, loaded the first time its data set asks for it.</summary>
     public static EffectObjectModel Get(PackSet packs, ModelBuilder mb, string kfmName)
     {
         if (string.IsNullOrEmpty(kfmName) || packs == null || mb == null) return null;
-        if (models.TryGetValue(kfmName, out var m)) return m;
+        var set = models.GetValue(packs, static _ => new Dictionary<string, EffectObjectModel>(StringComparer.OrdinalIgnoreCase));
+        if (set.TryGetValue(kfmName, out var m)) return m;
         m = null;
         try { m = Load(packs, mb, kfmName); }
         catch (Exception ex) { GD.PushWarning($"effect object kfm {kfmName}: {ex.Message}"); }
-        return models[kfmName] = m;
+        return set[kfmName] = m;
     }
 
     static EffectObjectModel Load(PackSet packs, ModelBuilder mb, string kfmName)

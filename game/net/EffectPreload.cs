@@ -289,9 +289,9 @@ public sealed partial class EffectPreload : Node
         }
     }
 
-    /// <summary>The kfm of an effect object part (a nif part with no file and an effectObjectKfmName), else null.</summary>
+    /// <summary>The kfm of an effect object part (a nif part with an effectObjectKfmName), else null.</summary>
     static string EffectObjectKfm(EffectPart part) =>
-        part.Type == "nif" && string.IsNullOrEmpty(part.FilePath) && !string.IsNullOrEmpty(part.EffectObjectKfm) ? part.EffectObjectKfm : null;
+        part.Type == "nif" && !string.IsNullOrEmpty(part.EffectObjectKfm) ? part.EffectObjectKfm : null;
 
     /// <summary>The effect object models a step loaded (<see cref="EffectObjectModel"/>), each once.</summary>
     readonly HashSet<string> objectModels = new(StringComparer.OrdinalIgnoreCase);
@@ -400,14 +400,14 @@ public sealed partial class EffectPreload : Node
         while (parts != null && f.Part < parts.Count)
         {
             var part = parts[f.Part++];
-            if (EffectObjectKfm(part) is { } kfm)
+            // an effect object part: its kfm model, every sequence and the meshes, so the cast builds none; a part with a nif
+            // file of its own comes again on the next step for that
+            if (EffectObjectKfm(part) is { } kfm && objectModels.Add(kfm) && EffectObjectModel.Get(packs, mb, kfm) is { } model)
             {
-                // an effect object part: its kfm model, every sequence and the meshes, so the cast builds none
-                if (!objectModels.Add(kfm)) continue;
-                if (EffectObjectModel.Get(packs, mb, kfm) is not { } model) continue;
                 model.BuildAll(packs, mb);
                 mb.Build(model.Data, "EffectObjectWarm", model.Meshes).Free();
                 ObjectModels++;
+                if (NifEntry(part) != null) f.Part--;
                 break;                                 // one model a step
             }
             if (NifEntry(part) is not { } entry) continue;
