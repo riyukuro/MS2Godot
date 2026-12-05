@@ -1367,7 +1367,10 @@ public sealed partial class RemoteLayer : Node3D
                     if (!users.TryGetValue(mv.ObjectId, out var r)) break;
                     var to = mv.Ride ? r.Ridee : r.Pc;
                     if (to == null) break;
-                    to.States.Push(SyncRecord.From(mv.Record, Tracker.Profile));
+                    var rec = SyncRecord.From(mv.Record, Tracker.Profile);
+                    to.States.Push(rec);
+                    if (rec.State == RemotePcStates.StateFallDamage && LiveSession.LiveCheck)
+                        GD.Print($"live: other player {r.Name} fall damage state at {mv.Position}");
                     if (++movedSeen <= 3 || movedSeen % 100 == 0) if (LiveSession.LiveCheck)
                         GD.Print($"live: other player {r.Name} moved #{movedSeen} to {mv.Position} yaw {mv.YawDegrees}, state {to.States.Cur}, {to.States.Snaps} snap(s) (last {to.States.LastSnap:0})");
                     break;
