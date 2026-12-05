@@ -53,8 +53,10 @@ public partial class PetReviveCheck : Node3D
         Run(4f);
         Check(sends == 1, $"{sends} sends after a 0x30 block in the state, not 1");
 
-        // the tomb hit and the next control in one frame
-        npcs.PetTombHit(Owner);
+        // the tomb hit and the next control in one frame; the hit names the pc's pet (its tomb sound), another pc has none
+        int hitPet = npcs.PetTombHit(Owner);
+        Check(hitPet == PetObj, $"the tomb hit found pet {hitPet}, not {PetObj}");
+        Check(npcs.PetTombHit(Owner + 1) == 0, "the tomb hit found a pet for a pc without one");
         Block(PetReviveState.StateId);
         npcs.Process(0.016f);
         Run(3.2f);

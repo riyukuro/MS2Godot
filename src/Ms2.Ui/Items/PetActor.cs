@@ -41,6 +41,16 @@ public static class PetActor
     /// </summary>
     public static bool Shown(bool optionHidden, bool ownerIsMine, bool showOnlyMyPet) => !optionHidden && (ownerIsMine || !showOnlyMyPet);
 
+    /// <summary>DAT_143ae7998 "02100201" (scenestategame.cpp:1200) in the system sound group: OnTombstone's pet sound.</summary>
+    public const string TombSound = "ms2sound/sound/system/02100201";
+
+    /// <summary>
+    /// OnTombstone's pet part (@0x1417215a0, scenestategame.cpp:9655-9675): with the pet flag, once the pc's pet (PC::FUN_141676a10)
+    /// is found (<paramref name="petObjectId"/> not 0) and put in state 1, the system sound <see cref="TombSound"/> plays at the
+    /// owner's position (FUN_1411a5110 kind 1) while the pet is shown (vfunc_127, <see cref="Shown"/>) and GetOwnerPC finds the pc.
+    /// </summary>
+    public static bool TombSoundPlays(bool petFlag, int petObjectId, bool shown, bool ownerHere) => petFlag && petObjectId != 0 && shown && ownerHere;
+
     /// <summary>
     /// CPet::FUN_140b10c80 @0x140b10c80 (:595), called with the packet's name by OnFieldAddPet (scenestategame.cpp:9709): an empty
     /// name becomes the pet name table's text of the pet id (<paramref name="tableName"/>); a name then (and an npc row with a name

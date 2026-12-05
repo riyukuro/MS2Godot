@@ -129,6 +129,22 @@ public partial class LiveSession
             player != null && IsInstanceValid(player) ? player.GlobalPosition : null);
     }
 
+    /// <summary>
+    /// OnTombstone's pet sound (scenestategame.cpp:9660-9675, <see cref="Ms2.Ui.Items.PetActor.TombSoundPlays"/>):
+    /// FUN_1411a5110("ms2sound/sound/system", DAT_143ae7998, "", 1, the owner's position, 1.0, 0).
+    /// </summary>
+    void PetTombSound(int ownerId, int petObjectId)
+    {
+        bool own = ownerId != 0 && ownerId == selfObject;
+        var at = PetOwnerAt(ownerId);
+        bool shown = petObjectId != 0 && PetShown(petObjectId, ownerId, own);
+        if (LiveCheck) GD.Print($"live: pet tomb hit owner {ownerId} pet {petObjectId} shown {shown} owner here {at != null}");
+        if (!Ms2.Ui.Items.PetActor.TombSoundPlays(true, petObjectId, shown, at != null)) return;
+        if (LiveCheck) GD.Print($"live: pet tomb sound at {at.Value}");
+        FieldAudio.Instance?.PlaySoundEvent(Ms2.Ui.Items.PetActor.TombSound, 1, new Vector3(at.Value.X, at.Value.Z, -at.Value.Y),
+            player != null && IsInstanceValid(player) ? player.GlobalPosition : null);
+    }
+
     sealed class PetResponseHost : IPetResponseHost
     {
         readonly LiveSession s;

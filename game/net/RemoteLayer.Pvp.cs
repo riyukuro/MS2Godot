@@ -82,11 +82,9 @@ public sealed partial class RemoteLayer
     bool PcHostileToOwn(int objectId) => users.TryGetValue(objectId, out var r) && PcHostileToOwn(r);
 
     /// <summary>OnTombstone's pet part (scenestategame.cpp:9649-9659): FindPCById finds the pc (the own one or another player here),
-    /// then its pet leaves StateSummonRevive (<see cref="NpcLayer.PetTombHit"/>).</summary>
-    public void PetTombHit(int pcObjectId)
-    {
-        if (pcObjectId != 0 && (pcObjectId == Tracker.SelfObjectId || users.ContainsKey(pcObjectId))) npcs.PetTombHit(pcObjectId);
-    }
+    /// then its pet leaves StateSummonRevive (<see cref="NpcLayer.PetTombHit"/>). Returns the pet's object id, 0 without one.</summary>
+    public int PetTombHit(int pcObjectId) =>
+        pcObjectId != 0 && (pcObjectId == Tracker.SelfObjectId || users.ContainsKey(pcObjectId)) ? npcs.PetTombHit(pcObjectId) : 0;
 
     /// <summary>The same for a player not yet in the table (its spawn, PC::vfunc_10).</summary>
     bool PcHostileToOwn(Remote r)

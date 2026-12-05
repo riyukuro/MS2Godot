@@ -1432,8 +1432,7 @@ public sealed partial class RemoteLayer : Node3D
                 case UserTombstoneEvent tb:
                     // OnTombstone (scenestategame.cpp:9644) -> PC::FUN_14165d300 (pc.cpp:3464): the tomb's hit or break
                     // and its bar's stage, after FUN_140ade030's hit sound (relation 3: not the local player, so no event voice).
-                    // STILL-OPEN: the pet part of OnTombstone (the pet's vfunc_59(1, 0, 0x11, 0) and the system sound 02100201
-                    // while CPet::vfunc_127 holds): the field's pets have no object here, and vfunc_127 is not recovered.
+                    // The pet part (state 1 and the system sound 02100201) runs in LiveSession (NpcLayer.PetTombHit, PetTombSound).
                     if (users.TryGetValue(tb.ObjectId, out var tu)) tu.Death.Hit(tb.Kind, tb.Value, tb.Hitter, World.FieldContents.Constants(packs), ViewerPosition, HitSoundRand);
                     break;
                 case RegionSkillRemovedEvent regionGone: RegionSkillRemoved?.Invoke(regionGone.RegionId); break;

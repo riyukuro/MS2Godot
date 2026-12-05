@@ -3499,8 +3499,9 @@ public partial class LiveSession : Node
                     Tomb.Hit(t.Kind, t.Value);
                     if (t.Kind == 0) Me.TombBroken();      // FUN_14165d550's last step (pc.cpp:3506)
                 }
-                // OnTombstone's bPet (scenestategame.cpp:9655-9659): the pc's pet goes to state 1, out of StateSummonRevive
-                if (t.Pet) remote?.PetTombHit(t.ObjectId);
+                // OnTombstone's bPet (scenestategame.cpp:9655-9675): the pc's pet goes to state 1, out of StateSummonRevive, then
+                // while it is shown (vfunc_127) the system sound at its owner
+                if (t.Pet) PetTombSound(t.ObjectId, remote?.PetTombHit(t.ObjectId) ?? 0);
             }
             else if (game.Is(p, Inbound.ResponseRide)) OnResponseRide(ResponseRide.Read(p.Reader(), selfObject, game.Profile));   // OnResponseRide (:12026)
             else if (game.Is(p, Inbound.RevivalCount))

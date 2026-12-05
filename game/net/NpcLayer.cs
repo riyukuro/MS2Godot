@@ -2851,14 +2851,21 @@ public sealed partial class NpcLayer
     /// <summary>
     /// OnTombstone's pet part (@0x1417215a0, scenestategame.cpp:9655-9659): a Tombstone packet with the pet flag puts the pc's pet
     /// (PC::FUN_141676a10) in state 1 with sub 0x11 (vfunc_59(1, 0, 0x11, 0)), which leaves StateSummonRevive (its vfunc_5 resets
-    /// the timer): only a new 0x30 sync block enters it again and sends again (<see cref="PetReviveStep"/>).
-    /// STILL-OPEN: the idle sub 0x11's motion and the system sound played while CPet::vfunc_127 holds (not recovered).
+    /// the timer): only a new 0x30 sync block enters it again and sends again (<see cref="PetReviveStep"/>). Returns the pet's object
+    /// id (0: the pc has no pet here), for the pet's tomb sound (<see cref="Ms2.Ui.Items.PetActor.TombSoundPlays"/>).
+    /// STILL-OPEN: the idle sub 0x11's motion.
     /// </summary>
-    public void PetTombHit(int ownerObjectId)
+    public int PetTombHit(int ownerObjectId)
     {
-        if (ownerObjectId == 0) return;
+        if (ownerObjectId == 0) return 0;
+        int found = 0;
         foreach (var i in inst.Values)
-            if (i.Pet && i.PetOwner == ownerObjectId && !i.Dead) i.State = 1;   // leaves StateSummonRevive in the call (Inst.State)
+            if (i.Pet && i.PetOwner == ownerObjectId && !i.Dead)
+            {
+                i.State = 1;   // leaves StateSummonRevive in the call (Inst.State)
+                found = i.Talk.ObjectId;
+            }
+        return found;
     }
 
     public void Process(float dt)
