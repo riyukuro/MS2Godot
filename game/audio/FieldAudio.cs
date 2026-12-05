@@ -1544,6 +1544,68 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         return clip == null ? 0 : PlayClipVoice(clip, position, delay, volume, follow, keep: true, rate);
     }
 
+    /// <summary>The event clips <see cref="Predecode"/> has on the pool threads, by their <see cref="decoded"/> key.</summary>
+    readonly HashSet<(string, int, bool)> predecoding = new();
+    /// <summary>Event clips <see cref="Predecode"/> decoded on the pool threads and kept for their first play.</summary>
+    public int SoundsPredecoded;
+
+    /// <summary>
+    /// The soundEvent parts' sounds of the effect files <paramref name="xmls"/> as the own PC of job code
+    /// <paramref name="jobCode"/> plays them (<see cref="PlayEffectSound"/>'s event), decoded ahead on the pool threads
+    /// (<see cref="Predecode"/>): an effect the own PC plays without a skill (a level-up, the job change) otherwise reads and
+    /// decodes its sound in the frame its packet comes.
+    /// </summary>
+    public void PredecodeEffectSounds(Ms2.Formats.World.EffectTable table, IEnumerable<string> xmls, int jobCode)
+    {
+        if (table == null || library == null) return;
+        foreach (var xml in xmls)
+        {
+            if (string.IsNullOrEmpty(xml) || table.Get(xml) is not { } parts) continue;
+            foreach (var part in parts)
+            {
+                if (part.Type != "soundEvent" || part.SoundEvent == null) continue;
+                string ev = part.SoundEventFor(jobCode, GameOptions.SoundFlag.DisableJobSound);
+                if (!string.IsNullOrEmpty(ev)) Predecode(part.SoundGroup == null ? ev : part.SoundGroup + "/" + ev);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every clip the event <paramref name="path"/> can pick (<see cref="SoundLibrary.ResolveEventClips"/>), its bank payload
+    /// read and decoded on a pool thread and its fade-in baked there, then its stream built on the main thread
+    /// (<see cref="_Process"/>) into <see cref="decoded"/>, where <see cref="PlayClipVoice"/> finds it: the same wave the
+    /// play would decode itself. A play that comes first decodes the clip itself, as before.
+    /// </summary>
+    public void Predecode(string path)
+    {
+        var clips = library?.ResolveEventClips(path);
+        if (clips == null) return;
+        foreach (var clip in clips)
+        {
+            if (clip == null) continue;
+            var key = (clip.Name, clip.Event?.FadeIn ?? 0, clip.Loops);
+            if (decoded.ContainsKey(key) || !predecoding.Add(key)) continue;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                var pcm = SafeDecode.Decode(clip, out var failure);
+                if (failure != null) EngineCalls.Warn(failure);
+                if (pcm == null) { decodedSegments.Enqueue(() => predecoding.Remove(key)); return; }
+                var data = EventFadeIn.Bytes(pcm, clip.Event?.FadeIn ?? 0, clip.Loops, out int begin, out int end);
+                var stereo = Player3DOutput.Channels(pcm);
+                decodedSegments.Enqueue(() =>
+                {
+                    predecoding.Remove(key);
+                    if (decoded.ContainsKey(key)) return;
+                    var wav = Stream(pcm, data, clip.Loops);
+                    wav.LoopBegin = begin;
+                    wav.LoopEnd = end;
+                    decoded[key] = (wav, stereo);
+                    SoundsPredecoded++;
+                });
+            });
+        }
+    }
+
     /// <summary><see cref="PlayEventVoice"/> of an event clip already resolved. With <paramref name="keep"/> the decoded wave is kept
     /// for the next play of that clip; without it (a voice line) it is decoded for this play only. <paramref name="rate"/> is the
     /// event's pitch as a playback-rate factor (<see cref="PitchSoundTable.Factor"/>): the wave plays that much faster and so

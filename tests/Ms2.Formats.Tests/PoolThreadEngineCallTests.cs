@@ -23,6 +23,10 @@ public class PoolThreadEngineCallTests
             "DecodeSegment, every music segment's decode (the cue's, the next one's, an outgoing voice's): MpegFrameRun, SafeDecode " +
             "and ToBytes are Ms2.Audio (no engine); the warnings, the stream build and the rest's data, loop end and loop mode " +
             "set on that stream run under poolGate while poolClosed is unset (_ExitTree sets it); the rest goes to the main thread"),
+        new("audio/FieldAudio.cs", "SoundsPredecoded++", null,
+            "Predecode, an effect event's clip read ahead: the bank read, MpegDecoder, the fade-in bytes (EventFadeIn) and the " +
+            "channel correlation (Player3DOutput.Channels) are Ms2.Audio (no engine); the warning goes through EngineCalls, and " +
+            "the stream is built on the main thread (the music's queue, drained in _Process)"),
         new("audio/AmbientSounds.cs", "SafeDecode.Decode(clip, out var failure)", null,
             "MpegDecoder and the channel correlation and power share (Player3DOutput.Channels, Ms2.Audio: no engine); the warning goes through EngineCalls"),
         new("audio/AmbientSounds.cs", "started.Enqueue(() => Start(sound, pcm, stereo, data, begin, end))", null,

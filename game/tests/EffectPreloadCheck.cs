@@ -132,10 +132,11 @@ public partial class EffectPreloadCheck : Node
         var table = EffectTable.For(packs);
         var npcTable = World.FieldContents.Npcs(packs);
         var mine = EffectPreloadFiles(skills, skill, 1).ToList();
-        // the own PC's level-up effects (OnLevelUp, OnPrestige kind 2: CommonResource paths), which play without a skill
+        // the own PC's level-up and job change effects (OnLevelUp, OnPrestige kind 2, the Job packet mode 2: CommonResource
+        // paths), which play without a skill
         var tables = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage);
-        var common = new[] { "EFFECT_LEVEL_UP", "EFFECT_ADVENTURE_LEVEL_UP" }.Select(tables.CommonResource).ToList();
-        Check(common.All(x => !string.IsNullOrEmpty(x) && table.Get(x) is { Count: > 0 }), $"a level-up effect names no effect file: {string.Join(", ", common)}");
+        var common = EffectPreload.OwnCommonEffectKeys.Select(tables.CommonResource).ToList();
+        Check(common.All(x => !string.IsNullOrEmpty(x) && table.Get(x) is { Count: > 0 }), $"an own common effect names no effect file: {string.Join(", ", common)}");
         mine = mine.Union(common, StringComparer.OrdinalIgnoreCase).ToList();
         var own = new List<string>();
         var theirs = new List<string>();

@@ -1036,7 +1036,7 @@ public partial class LiveSession : Node
     public event Action AdventurerBarChanged;
 
     /// <summary>The commonResource.xml keys of CommonResource +0x328 and +0x5b0 (commonresource.h).</summary>
-    public const string LevelUpEffectKey = "EFFECT_LEVEL_UP", AdventureLevelUpEffectKey = "EFFECT_ADVENTURE_LEVEL_UP";
+    public const string LevelUpEffectKey = "EFFECT_LEVEL_UP", AdventureLevelUpEffectKey = "EFFECT_ADVENTURE_LEVEL_UP", JobChangeEffectKey = "changeJobs";
 
     /// <summary>
     /// The effect query of OnLevelUp (scenestategame.cpp:9520-9540) and OnPrestige kind 2 (:8838-8849): a CommonResource

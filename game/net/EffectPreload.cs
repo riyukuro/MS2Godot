@@ -193,8 +193,10 @@ public sealed partial class EffectPreload : Node
     }
 
     /// <summary>The commonResource.xml keys of the effects the own PC plays without a skill: OnLevelUp's and OnPrestige kind
-    /// 2's (<see cref="LiveSession.LevelUpEffectKey"/>, <see cref="LiveSession.AdventureLevelUpEffectKey"/>).</summary>
-    public static readonly string[] OwnCommonEffectKeys = { LiveSession.LevelUpEffectKey, LiveSession.AdventureLevelUpEffectKey };
+    /// 2's (<see cref="LiveSession.LevelUpEffectKey"/>, <see cref="LiveSession.AdventureLevelUpEffectKey"/>) and the Job
+    /// packet mode 2's (<see cref="LiveSession.JobChangeEffectKey"/>, which otherwise reads and builds EFF_ChangeJobs.xml in
+    /// the frame the job changes).</summary>
+    public static readonly string[] OwnCommonEffectKeys = { LiveSession.LevelUpEffectKey, LiveSession.AdventureLevelUpEffectKey, LiveSession.JobChangeEffectKey };
 
     /// <summary>The own PC's common effects (<see cref="OwnCommonEffectKeys"/>, their paths from
     /// <paramref name="commonResource"/>), as the own PC's: a level-up plays the effect in the frame its packet comes, which

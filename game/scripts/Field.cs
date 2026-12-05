@@ -438,6 +438,13 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Built?.Invoke(this, builder);
         Audio = FieldAudio.Start(this, data, packs, fieldName, map, player, player?.Anim);   // sound: game/audio
         if (Audio != null) Triggers.Bind(Audio);   // the sound trigger objects' music and ambient sounds
+        // the own PC's common effects' sounds (level-up, job change), decoded ahead as their scenes are (EffectPreload.AddOwnCommon)
+        if (Audio != null && Net.LiveSession.Instance is { } own && packs != null)
+        {
+            var common = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage);
+            Audio.PredecodeEffectSounds(Ms2.Formats.World.EffectTable.For(packs),
+                System.Linq.Enumerable.Select(Net.EffectPreload.OwnCommonEffectKeys, common.CommonResource), own.Me.User?.JobCode ?? 0);
+        }
         // feature 0x60 is FeatureTable.Names[0x5f], "MusicConcert" (CFieldData::FUN_1403756f0)
         if (Audio != null && packs != null)
             Audio.InMusicConcert = EffectPart.IsMusicConcert(hdrFieldId(fieldName), Ms2.Ui.LobbyFeatures.IsEnabledByName(packs, Ms2.Ui.FeatureTable.Names[0x60 - 1]));

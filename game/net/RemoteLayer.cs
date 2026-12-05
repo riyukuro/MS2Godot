@@ -1288,7 +1288,7 @@ public sealed partial class RemoteLayer : Node3D
         if (!self && !users.ContainsKey(objectId)) return false;
         var actor = NodeOf(objectId);
         if (actor == null) return false;
-        string fx = Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).CommonResource("changeJobs");
+        string fx = Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).CommonResource(LiveSession.JobChangeEffectKey);
         combat.PlayEffectOn(fx, actor, self ? Ms2.Audio.SoundMusicEffectState.CasterMyPc : Ms2.Audio.SoundMusicEffectState.CasterOtherPc);
         return true;
     }
