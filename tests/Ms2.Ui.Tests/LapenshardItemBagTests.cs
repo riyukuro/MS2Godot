@@ -62,10 +62,10 @@ public class LapenshardItemBagTests
     {
         public UiHost Host; public LapenshardSystemController C; public LapenshardEquipTabPage Page;
         public List<IOutPacket> Sent = new(); public List<string> Boxes = new(); public List<string> Notices = new(); public List<int> Codes = new();
-        public List<Item> Bag = new(); public UiModel Model;
+        public List<Item> Bag = new(); public UiModel Model; public Action Tick;
     }
 
-    static Rig Load(Func<GameTables, (int, int)[]> worn, Func<GameTables, IEnumerable<Item>> inventory, bool battle = false, Func<Item, bool> canUse = null, Func<GameTables, Func<Item, bool>> canUseFor = null)
+    static Rig Load(Func<GameTables, (int, int)[]> worn, Func<GameTables, IEnumerable<Item>> inventory, bool battle = false, Func<Item, bool> canUse = null, Func<GameTables, Func<Item, bool>> canUseFor = null, bool withUpgrade = false)
     {
         var tables = new GameTables(Packs(), "en");
         var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f), HasLocalPlayer = true };
@@ -86,9 +86,10 @@ public class LapenshardItemBagTests
         r.C = c;
         r.Page = new LapenshardEquipTabPage();
         c.AddTab(r.Page);
+        if (withUpgrade) c.AddTab(new LapenshardUpgradeTabPage { CountItems = (_, _) => 0, CountByTag = _ => 0 });
         var (rt, p) = src.Open(c.Movie, x => x.Budget = 40_000_000);
         p.StageW = 1280; p.StageH = 720;
-        r.Host = new UiHost(p, c, model);
+        r.Host = new UiHost(p, c, model); r.Tick = () => { for (int i = 0; i < 30; i++) p.Tick(); };
         Assert.That(r.Host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
         for (int i = 0; i < 30; i++) p.Tick();
         return r;
@@ -389,5 +390,29 @@ public class LapenshardItemBagTests
         Assert.That(r.Page.BagItems.Select(i => i.Uid), Is.EqualTo(new long[] { 12 }));
         Assert.That(r.Page.GetBagSlotBindings(LapenshardEquipTabPage.ItemBag), Is.EqualTo(new[] { "LapenshardItemSlotBag.0" }));
         Assert.That(r.Sent, Is.Empty);
+    }
+
+    /// <summary>LapenshardItemSlotBagPanel::vfunc_3 (@0x140c5d2f0, uilapenshardsystemdialog.cpp:367) finds m_itemBag in the page's
+    /// current movie on every build: after the other tab and back, the page's movie is a new one, and an unequip (event 1) fills
+    /// that one's bag, not the bag of the page shown first.</summary>
+    [Test]
+    [GameData]
+    public void AfterTheOtherTabAndBackTheUnequipFillsTheShownBag()
+    {
+        var r = Load(_ => Array.Empty<(int, int)>(), _ => Array.Empty<Item>(), withUpgrade: true);
+        var h = r.Host;
+        object ShownBag() => h.Child("m_itemBag", h.Child("m_equipPage", h.Child("m_body")));
+        var first = ShownBag();
+        Assert.That(first, Is.Not.Null, "m_body.m_equipPage.m_itemBag");
+        h.Set(h.Child("m_buttonBar"), "selectedIndex", 1); r.Tick();
+        h.Set(h.Child("m_buttonBar"), "selectedIndex", 0); r.Tick();
+        Assert.That(r.C.Page, Is.SameAs(r.Page));
+        var shown = ShownBag();
+        Assert.That(shown, Is.Not.Null.And.Not.SameAs(first), "the equip page's movie is made again");
+        r.Bag.Add(Make(r.Model.Tables, Pick(r.Model.Tables, 1).Id, 11));
+        r.C.OnPacket(new LapenshardMessage.Unequipped(1));
+        r.Tick();
+        Assert.That(Rt.ToInt32(h.Get(h.Get(shown, "dataProvider"), "length")), Is.EqualTo(1), "the shown bag lists the shard");
+        Assert.That(h.Get(shown, "bagId"), Is.EqualTo(LapenshardEquipTabPage.ItemBag));
     }
 }

@@ -42,7 +42,6 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
     /// <summary>The bag's item list (FUN_140c60920 with bCheckUse, bWithBound, no worn, no table filter, kind 0).</summary>
     readonly List<Item> bagItems = new();
     public IReadOnlyList<Item> BagItems => bagItems;
-    object itemBagChild;
 
     public static string ItemSlotName(int index) => $"{ItemBag}.{index}";
 
@@ -69,15 +68,17 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
         }
     }
 
-    /// <summary>The item bag panel's vfunc_3: the list, the tile list's bagId and its slots.</summary>
+    /// <summary>The item bag panel's vfunc_3 (@0x140c5d2f0): m_itemBag of the page's current movie, looked up on every build
+    /// (uilapenshardsystemdialog.cpp:367; the page's movie is made again after the other tab), then the list, the tile list's
+    /// bagId and its slots.</summary>
     void BuildItemBag()
     {
-        itemBagChild ??= host?.Get(root, "m_itemBag");
-        if (itemBagChild == null) return;
+        var itemBag = host?.Get(root, "m_itemBag");
+        if (itemBag == null) return;
         CollectBagItems();
-        host.Invoke(itemBagChild, "resetRenderer");
-        host.Set(itemBagChild, "selectedIndex", -1);
-        host.Set(itemBagChild, "bagId", ItemBag);
+        host.Invoke(itemBag, "resetRenderer");
+        host.Set(itemBag, "selectedIndex", -1);
+        host.Set(itemBag, "bagId", ItemBag);
         for (int i = 0; i < bagItems.Count; i++) host.Push(ItemSlotName(i));
     }
 
@@ -98,7 +99,7 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
 
     public override void Leave() { }
 
-    public override void Destroy() { root = null; host = null; itemBagChild = null; bagItems.Clear(); }
+    public override void Destroy() { root = null; host = null; bagItems.Clear(); }
 
     /// <summary>LapenshardEquipSlotPanel::vfunc_3: a local player, then setData on every slot.</summary>
     void Build()
