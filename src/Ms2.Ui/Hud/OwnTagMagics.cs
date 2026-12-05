@@ -1013,8 +1013,9 @@ public sealed class OwnTagMagics
     /// controlEndOffsetValue's z with a control value set), then measured from the current point (GetDistance, 3D); the
     /// nearest wins, the first of equals. The own magics take m_n534 as 0, so the parts are vfunc_27's (m_arrE68, the posed
     /// <see cref="HitCandidate.PartBoxes"/>), not vfunc_28's. No parts is the caller's position plus extent.
-    /// STILL-OPEN: an npc with &lt;nodeCollisions&gt; rows whose parts are not posed (no model yet, <see cref="HitCandidate.PartsPosed"/>
-    /// false) keeps unposed boxes in the client; its body box centre stands in for them here.
+    /// STILL-OPEN: the client keeps an unposed box for a &lt;nodeCollisions&gt; row it cannot pose. Here an npc whose parts are
+    /// not posed (no model yet, <see cref="HitCandidate.PartsPosed"/> false) or whose model has none of the rows' nodes (posed,
+    /// no part box) takes its body box centre, and a row whose node the model lacks is left out of the nearest search.
     /// </summary>
     static Vector3 PartPoint(Magic m, in HitCandidate o)
     {

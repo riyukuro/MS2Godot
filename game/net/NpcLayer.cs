@@ -1611,8 +1611,9 @@ public sealed partial class NpcLayer
     /// - vfunc_113 (CNpc @0x141090820 -> PCBase::vfunc_113, pcbase.cpp:2733) is CBattleRecordManager::RecordDamage, fed per
     ///   packet by BattleRecordManager.Record in LiveSession; nothing more here.
     /// - The dps meter (CDPSMeterSystem::OnDamage) is not ported: it returns unless recording, and only the developer DPS
-    ///   dialog starts a recording (UIDPSDialog, uidpsdialog.cpp:146), whose movie ships only in the developer GfxDebug
-    ///   archive, not in the retail KMS2 or GMS2 data.
+    ///   dialog starts a recording (UIDPSDialog, uidpsdialog.cpp:146; opened by a debug hotkey, UISceneGamePlay::
+    ///   HandleDebugHotkeys, uiscenegame.cpp:1262), whose movie ships only in the developer GfxDebug archive, not in the
+    ///   retail KMS2 or GMS2 data; the GMS2 x64 client has neither class.
     /// </summary>
     public bool Hit(int id, NpcHitKind kind, long totalDamage, bool byLocalPlayer, Ms2.Ui.Skills.HitOwner owner,
         Ms2.Ui.Skills.SkillAttackDamage attack, in Ms2.Ui.Skills.NpcHitPush push = default, bool ownerBoss = false)
