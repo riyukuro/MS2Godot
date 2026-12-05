@@ -1573,16 +1573,23 @@ public sealed partial class NpcLayer
     /// <summary>
     /// CNpc::FUN_141098fb0 (@0x141098fb0, :2006): a non-empty effect of the row (deadEffect for 0, damageEffect for 1) goes to
     /// InsertEffect with the npc as its actor and object kind 6 for a boss, else 5 (which only the soundMusic parts test).
-    /// Played once at the npc's place and facing through the combat layer.
+    /// The target has no transform of its own (SetActor only), so the parts are placed on the npc's body by their attach type:
+    /// the data's one deadEffect (BG/Common/Eff_Monster_Death.xml, 105 KMS rows and 136 GMS2 rows) hangs its three nifs on
+    /// the model's "Scene Root" (type 1) and follows the body as it falls, as the npc's createEffect does
+    /// (<see cref="InsertOn"/>, <see cref="StartRowEffects"/>). No row of either data set has a damageEffect.
     /// The dead kind's stop of the npc's kept effect (m_nE54, FUN_1411a6060) is <see cref="StopKeepEffect"/>, at the caller.
-    /// STILL-OPEN: the effect is not attached to the actor (it stays where it started).
     /// </summary>
     void PlayNpcEffect(Inst i, NpcRow row, string effect)
     {
-        if (string.IsNullOrEmpty(effect) || i.Root == null) return;
+        if (string.IsNullOrEmpty(effect)) return;
+        var actor = EffectActor(i);
+        if (actor == null) return;
         EffectPlayed?.Invoke(i.NpcId, effect);
-        Combat?.PlayEffect(effect, i.Root.GlobalPosition, i.Visual?.Rotation.Y ?? 0, row.IsBoss ? Ms2.Audio.SoundMusicEffectState.CasterBoss : Ms2.Audio.SoundMusicEffectState.CasterNpc);
+        InsertOn(effect, actor, row.IsBoss ? Ms2.Audio.SoundMusicEffectState.CasterBoss : Ms2.Audio.SoundMusicEffectState.CasterNpc);
     }
+
+    /// <summary>The node an effect with the npc as its actor (SetActor) hangs on: its body, else its root.</summary>
+    static Node3D EffectActor(Inst i) => i.Visual != null && GodotObject.IsInstanceValid(i.Visual) ? i.Visual : i.Root;
 
     /// <summary>
     /// The hit sound of a record on the npc: CEffectService::PlayHitSound(GetAttackMaterial(), m_nDefenceMaterial, the owner's
@@ -1848,7 +1855,7 @@ public sealed partial class NpcLayer
     /// </summary>
     void StartRowEffects(Inst i, NpcRow row)
     {
-        var actor = i.Visual != null && GodotObject.IsInstanceValid(i.Visual) ? i.Visual : i.Root;
+        var actor = EffectActor(i);
         if (actor == null) return;
         int kind = row.IsBoss ? Ms2.Audio.SoundMusicEffectState.CasterBoss : Ms2.Audio.SoundMusicEffectState.CasterNpc;
         if (!string.IsNullOrEmpty(row.KeepEffect)) i.KeepEffectId = SpawnKept(row.KeepEffect, actor, kind);

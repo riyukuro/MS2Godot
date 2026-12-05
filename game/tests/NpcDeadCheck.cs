@@ -22,7 +22,7 @@ namespace Ms2Godot.Tests;
 ///   1 + the npc's damagedColorScale to the color_boost of its body's character materials, and 1 once the boost has run out;
 ///   another's hit adds none.
 /// - FUN_141098fb0: a cast's or a splash's hit below 0 plays the row's damageEffect, a dot's or one of 0 none; a death with
-///   its sound plays the deadEffect, the add packet's dead flag none.
+///   its sound plays the deadEffect, the add packet's dead flag none; the effect is inserted with the npc's body as its actor.
 /// - The hit sound (vfunc_33 :1874-1880, vfunc_35 :1979-1982): a cast's hit below 0 not by the own player and a splash's below
 ///   0 play the attack's material on the row's defence material at the relation's volume; the own cast, a cast of 0, a dot
 ///   and an attack whose material cannot be told play none.
@@ -112,9 +112,18 @@ public partial class NpcDeadCheck : Node3D
             played.Clear();
             npcs.Add(new NpcAddedEvent(0, Of(31, deadRow.Id, true)));
             Check(played.Count == 0, "the add packet's dead flag played the dead effect");
+            var inserted = new System.Collections.Generic.List<(string fx, Node3D actor, int kind)>();
+            npcs.InsertOn = (fx, actor, kind) => inserted.Add((fx, actor, kind));
             npcs.Add(new NpcAddedEvent(0, Of(32, deadRow.Id, false)));
+            inserted.Clear();
             npcs.Remove(32, true);
             Check(played.Count == 1 && played[0] == (deadRow.Id, deadRow.DeadEffect), $"dead effects {played.Count} from FieldDeadNpc, not its row's one");
+            // FUN_141098fb0 sets the npc as the effect's actor (SetActor, no transform): the effect goes on its body
+            npcs.HoldInfo(32, out _, out _, out var body32);
+            int kind32 = deadRow.IsBoss ? Ms2.Audio.SoundMusicEffectState.CasterBoss : Ms2.Audio.SoundMusicEffectState.CasterNpc;
+            Check(inserted.Count == 1 && inserted[0].fx == deadRow.DeadEffect && inserted[0].actor != null
+                    && inserted[0].actor == (body32 ?? npcs.RootOf(32)) && inserted[0].kind == kind32,
+                $"dead effect not inserted on the npc's body ({inserted.Count}: {string.Join(", ", inserted.Select(x => x.fx + " on " + x.actor?.Name))})");
         }
         // the hit sound (vfunc_33 :1874-1880, vfunc_35 :1979-1982): a cast's below 0 not by the own player, a splash's below 0
         // by anyone; the attack's material by the owner (1 for none, an npc's attack's, nothing when it cannot be told), the
