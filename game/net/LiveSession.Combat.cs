@@ -162,6 +162,11 @@ public partial class LiveSession
         live.DamageNumbered += onDamageNumbered;
         Action<FieldNpcs.Placed, long> onNpcExpShown = (npc, exp) => kills++;
         live.NpcExpShown += onNpcExpShown;
+        // an ExpUp without an npc id (the Maple2 server sends none for a kill) shows over the own PC (scenestategame.cpp:4145-4152): the
+        // gain comes as ExpGained, never as NpcExpShown; the kill checks count it as the kill's exp line
+        int ownExps = 0;
+        Action<long, int> onExpGained = (gain, type) => ownExps++;
+        live.ExpGained += onExpGained;
         FieldNpcs.Placed lastNpc = null;
         FieldNpcs.Placed clickNpc = null;         // mclick:hold and mclick:npc's npc
         FieldNpcs.Placed talkAgainNpc = null;     // talkagain's npc, mclick:npc's
@@ -5495,8 +5500,11 @@ public partial class LiveSession
                     Check("the mob is in the field", npcs > added);
                     LogWornKfms(live, "attack spawned");
                     Shot("attack_spawned.png");
-                    int presses = 0, deadBefore = kills;
-                    for (; presses < 30 && kills - deadBefore < npcs - added; presses++)
+                    int presses = 0, deadBefore = kills, ownBefore = ownExps;
+                    // the spawned mob's death: its exp over it (NpcExpShown), its exp over the own PC (an ExpUp without npc id) or its death
+                    // sequence (NpcDead); the press loop stops at the first
+                    int Died() => Math.Max(Math.Max(kills - deadBefore, ownExps - ownBefore), serverNpcs.Skip(added).Count(n => live.NpcDead(n.ObjectId)));
+                    for (; presses < 30 && Died() < npcs - added; presses++)
                     {
                         // the mob walks after a hit that does not kill it (level 1): the pc turns to it before every press
                         if (presses > 0 && lastNpc?.Root != null && GodotObject.IsInstanceValid(lastNpc.Root)) { hud.FaceScripted(lastNpc.Position); await frames(10); }
@@ -5507,7 +5515,7 @@ public partial class LiveSession
                     }
                     await frames(120);
                     Check($"damage numbers came back ({numbers})", numbers > 0);
-                    Check($"the kill reached the client ({kills} exp line(s), {presses} press(es))", kills > deadBefore);
+                    Check($"the kill reached the client ({kills - deadBefore} npc exp line(s), {ownExps - ownBefore} own exp line(s), {serverNpcs.Skip(added).Count(n => live.NpcDead(n.ObjectId))} dead, {presses} press(es))", Died() > 0);
                     Shot("attack_end.png");
                     break;
                 }
@@ -6470,6 +6478,7 @@ public partial class LiveSession
         {
             live.DamageNumbered -= onDamageNumbered;
             live.NpcExpShown -= onNpcExpShown;
+            live.ExpGained -= onExpGained;
             live.NpcAdded -= onNpcAdded;
             live.NpcRemoved -= onNpcRemoved;
             live.Quests.ProgressUpdated -= onQuestProgress;
