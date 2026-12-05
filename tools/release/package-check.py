@@ -15,6 +15,9 @@ allows:
     marker) and no compiled UI code (Ms2.UiCode.dll), which is made from the player's own Flash movies;
   - executables and libraries are what they say: PE images on Windows, ELF on Linux (a game file renamed to .dll fails),
     and the per-install UI code compiler (crossgen2/) is the one for the platform of the package;
+  - every assembly and native library of the .NET folder is one the publish named in MS2Godot.deps.json, so the
+    System.*/Microsoft.* name patterns cannot let in a file the build did not make;
+  - archive entries are plain files with relative paths (no links, no absolute or ../ paths);
   - with --repo, every pack entry that is a project file comes from a file tracked in that repository's game/ folder.
 --package also asks for the licence files the release archive carries. Exit code 0 when every path passes, 1 when one
 does not (each finding is printed), 2 on a usage error.
@@ -63,12 +66,12 @@ NATIVE = {
                 "msquic.dll", "Microsoft.DiaSymReader.Native.amd64.dll",
                 "System.IO.Compression.Native.dll", "createdump.exe", "api-ms-win-*.dll", "ucrtbase.dll"],
 }
-# the ReadyToRun compiler (crossgen2/, game/MS2Godot.csproj) that compiles the per-install UI code on the player's machine
+# the ReadyToRun compiler (crossgen2/, game/MS2Godot.csproj) that compiles the per-install UI code on the player's machine:
+# the tools/ folder of the Microsoft.NETCore.App.Crossgen2.<rid> package (10.0: a single-file compiler, its JIT
+# interface and one JIT per target)
 CROSSGEN2 = {
-    "linux": ["crossgen2", "crossgen2.dll", "crossgen2.deps.json", "crossgen2.runtimeconfig.json", "ILCompiler.*.dll",
-              "System.*.dll", "Microsoft.*.dll", "lib*.so"],
-    "windows": ["crossgen2.exe", "crossgen2.dll", "crossgen2.deps.json", "crossgen2.runtimeconfig.json",
-                "ILCompiler.*.dll", "System.*.dll", "Microsoft.*.dll", "*.dll"],
+    "linux": ["crossgen2", "libjitinterface_x64.so", "libclrjit_*_x64.so"],
+    "windows": ["crossgen2.exe", "jitinterface_x64.dll", "clrjit_*_x64.dll", "Microsoft.DiaSymReader.Native.amd64.dll"],
 }
 # the Godot pack: the project's scenes, scripts (their paths only: dotnet/include_scripts_content=false), shaders and
 # settings, and the files Godot writes for them
@@ -131,6 +134,9 @@ def entries(path):
                 with z.open(i) as fh:
                     return fh.read() if n is None else fh.read(n)
             out.append(Entry(i.filename, i.file_size, rd))
+            mode = i.external_attr >> 16
+            if i.create_system == 3 and mode & 0o170000 not in (0, 0o100000):
+                out[-1].link = True  # a Unix symlink or special file stored in the zip
         return strip_top(out)
     if tarfile.is_tarfile(path):
         t = tarfile.open(path)
@@ -153,7 +159,11 @@ def entries(path):
 
 def strip_top(es):
     for e in es:
-        e.path = e.path.lstrip("./") if e.path.startswith("./") else e.path
+        while e.path.startswith("./"):
+            e.path = e.path[2:]
+        name = e.path.replace("\\", "/")
+        if name.startswith("/") or (len(name) > 1 and name[1] == ":") or ".." in name.split("/"):
+            e.unsafe = True  # would unpack outside the package folder
     tops = {e.path.split("/", 1)[0] for e in es}
     if len(tops) == 1 and all("/" in e.path for e in es):
         for e in es:
@@ -244,7 +254,11 @@ def check(path, platform, package, tracked):
     data_dir = DATA_DIR[platform]
     binary = PE if platform == "windows" else ELF
     seen = set()
+    dotnet, deps = [], None
     for e in es:
+        if getattr(e, "unsafe", False):
+            bad.append(f"{e.path}: an absolute or ../ path")
+            continue
         if getattr(e, "link", False):
             bad.append(f"{e.path}: a link or special file")
             continue
@@ -269,6 +283,10 @@ def check(path, platform, package, tracked):
         if not ok:
             bad.append(f"{e.path}: not on the allow-list (tools/release/package-check.py)")
             continue
+        if parts[0] == data_dir and parts[1] != "crossgen2" and not name.endswith(".json"):
+            dotnet.append(e.path)
+        elif e.path == f"{data_dir}/MS2Godot.deps.json":
+            deps = e
         low = name.lower()
         if low.endswith((".dll", ".exe")) and not head.startswith(PE):
             bad.append(f"{e.path}: not a PE image")
@@ -283,7 +301,15 @@ def check(path, platform, package, tracked):
             bad += check_pck(e, tracked)
     exe = "MS2Godot.exe" if platform == "windows" else "MS2Godot.x86_64"
     compiler = f"{data_dir}/crossgen2/" + ("crossgen2.exe" if platform == "windows" else "crossgen2")
-    need = [exe, "MS2Godot.pck", f"{data_dir}/MS2Godot.dll", f"{data_dir}/GodotSharp.dll", compiler]
+    if deps is not None:
+        named = deps_assets(deps)
+        if named is None:
+            bad.append(f"{deps.path}: no targets with the files of the publish")
+        else:
+            bad += [f"{p}: not named in MS2Godot.deps.json (not made by the publish)" for p in dotnet
+                    if p[len(data_dir) + 1:] not in named]
+    need = [exe, "MS2Godot.pck", f"{data_dir}/MS2Godot.dll", f"{data_dir}/MS2Godot.deps.json",
+            f"{data_dir}/GodotSharp.dll", compiler]
     if package:
         need += LICENCES
     bad += [f"{n}: missing" for n in need if n not in seen]
@@ -292,6 +318,22 @@ def check(path, platform, package, tracked):
     if other in seen:
         bad.append(f"{other}: the per-install UI code compiler of the other platform")
     return bad, len(es)
+
+
+def deps_assets(e):
+    """The files MS2Godot.deps.json names: runtime and native file names, and <culture>/<name> of the satellites."""
+    try:
+        d = json.loads(e.data())
+        out = set()
+        for target in d["targets"].values():
+            for lib in target.values():
+                for kind in ("runtime", "native"):
+                    out.update(p.rsplit("/", 1)[-1] for p in lib.get(kind, {}))
+                for p, v in lib.get("resources", {}).items():
+                    out.add(f"{v['locale']}/{p.rsplit('/', 1)[-1]}")
+        return out
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
 
 
 def check_pck(e, tracked):

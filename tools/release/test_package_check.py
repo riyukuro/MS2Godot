@@ -2,6 +2,7 @@
 """Tests of tools/release/package-check.py on small fake exports: python3 tools/release/test_package_check.py"""
 import importlib.util
 import io
+import json
 import os
 import struct
 import sys
@@ -43,8 +44,22 @@ GOOD_PCK = {"project.binary": b"ECFG\0\0\0\0", "scripts/Main.cs": b"\n", "scenes
             ".godot/exported/1/export-0-main.scn": b"RSCC\0\0\0\0"}
 
 
+def deps(names):
+    """An MS2Godot.deps.json naming the given .NET folder files (<culture>/<name> for satellites)."""
+    lib = {"runtime": {}, "native": {}, "resources": {}}
+    for n in names:
+        if "/" in n:
+            lib["resources"][f"lib/net10.0/{n}"] = {"locale": n.split("/")[0]}
+        elif n.endswith(".dll"):
+            lib["runtime"][f"lib/net10.0/{n}"] = {}
+        else:
+            lib["native"][f"runtimes/any/native/{n}"] = {}
+    return json.dumps({"targets": {".NETCoreApp,Version=v10.0/any": {"MS2Godot/1.0.0": lib}}}).encode()
+
+
 def export(root, platform="linux", extra=None, pck_files=None, package=False):
-    """Writes a minimal export of <platform> under root, plus {relative path: bytes} of extra."""
+    """Writes a minimal export of <platform> under root, plus {relative path: bytes} of extra. The deps.json names the
+    .NET folder files of the base export, not those of extra."""
     d = pc.DATA_DIR[platform]
     files = {f"{d}/MS2Godot.dll": PE, f"{d}/GodotSharp.dll": PE, f"{d}/System.Private.CoreLib.dll": PE,
              f"{d}/MS2Godot.deps.json": b"{}", "MS2Godot.pck": pck(pck_files or GOOD_PCK)}
@@ -54,6 +69,9 @@ def export(root, platform="linux", extra=None, pck_files=None, package=False):
     else:
         files.update({"MS2Godot.exe": PE, "MS2Godot.console.exe": PE, f"{d}/coreclr.dll": PE,
                       f"{d}/crossgen2/crossgen2.exe": PE, f"{d}/crossgen2/jitinterface_x64.dll": PE})
+    files[f"{d}/cs/Microsoft.CodeAnalysis.resources.dll"] = PE
+    files[f"{d}/MS2Godot.deps.json"] = deps(
+        [p[len(d) + 1:] for p in files if p.startswith(d + "/") and "/crossgen2/" not in p and not p.endswith(".json")])
     if package:
         files.update({n: b"text\n" for n in pc.LICENCES})
     files.update(extra or {})
@@ -151,6 +169,46 @@ class PackageCheckTest(unittest.TestCase):
         d = pc.DATA_DIR["windows"]
         bad = self.run_check(export(self.root, "windows", extra={f"{d}/coreclr.dll": ELF}), "windows")
         self.assert_fails(bad, "coreclr.dll: not a PE image")
+
+    def test_framework_name_not_in_deps_fails(self):
+        d = pc.DATA_DIR["linux"]
+        bad = self.run_check(export(self.root, extra={f"{d}/System.Extra.dll": PE, f"{d}/ko/Microsoft.CodeAnalysis.resources.dll": PE}))
+        self.assert_fails(bad, "System.Extra.dll: not named in MS2Godot.deps.json")
+        self.assert_fails(bad, "ko/Microsoft.CodeAnalysis.resources.dll: not named in MS2Godot.deps.json")
+        bad = self.run_check(export(os.path.join(self.root, "b"), extra={f"{d}/MS2Godot.deps.json": b"{}"}))
+        self.assert_fails(bad, "MS2Godot.deps.json: no targets")
+        root = export(os.path.join(self.root, "c"))
+        os.remove(os.path.join(root, d, "MS2Godot.deps.json"))
+        self.assert_fails(self.run_check(root), "MS2Godot.deps.json: missing")
+
+    def test_compiler_folder_holds_only_the_compiler(self):
+        for platform, extra in (("windows", "Other.dll"), ("linux", "libother.so"), ("linux", "System.Extra.dll")):
+            d = pc.DATA_DIR[platform]
+            blob = PE if platform == "windows" or extra.endswith(".dll") else ELF
+            bad = self.run_check(export(os.path.join(self.root, platform + extra), platform,
+                                        extra={f"{d}/crossgen2/{extra}": blob}), platform)
+            self.assert_fails(bad, f"crossgen2/{extra}: not on the allow-list")
+
+    def test_archive_links_and_outside_paths_fail(self):
+        tar = os.path.join(self.root, "p.tar")
+        with tarfile.open(tar, "w") as t:
+            for name in ("x/MS2Godot.pck", "x/../evil.so"):
+                ti = tarfile.TarInfo(name)
+                ti.size = 4
+                t.addfile(ti, io.BytesIO(ELF[:4]))
+            ti = tarfile.TarInfo("x/MS2Godot.x86_64")
+            ti.type, ti.linkname = tarfile.SYMTYPE, "/usr/bin/sh"
+            t.addfile(ti)
+        bad = self.run_check(tar)
+        self.assert_fails(bad, "../evil.so: an absolute or ../ path")
+        self.assert_fails(bad, "MS2Godot.x86_64: a link or special file")
+        zp = os.path.join(self.root, "p.zip")
+        with zipfile.ZipFile(zp, "w") as z:
+            i = zipfile.ZipInfo("x/MS2Godot.exe")
+            i.create_system, i.external_attr = 3, (0o120777 << 16)
+            z.writestr(i, "C:/Windows/notepad.exe")
+            z.writestr("x/MS2Godot.pck", b"GDPC")
+        self.assert_fails(self.run_check(zp, "windows"), "MS2Godot.exe: a link or special file")
 
     def test_package_needs_licences(self):
         bad = self.run_check(export(self.root), package=True)
