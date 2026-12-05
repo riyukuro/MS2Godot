@@ -1609,6 +1609,7 @@ public sealed partial class NpcLayer
         var name = Ms2.Ui.Skills.SkillHit.CorpseHitSequence(i.DeadAnim);
         if (name == null) return;
         var seq = i.Model.Kfm.ByName(name);
+        if (seq == null) return;   // PlayAnimation of a sequence the model lacks plays nothing
         var a = Anim(i.Model, seq.Id, i.Baked != null);
         if (a == null) { SequencesMissing++; return; }
         Movement.ActionAnims.SetLoopMode(a, Godot.Animation.LoopModeEnum.None);   // as the death sequence's clip in Die

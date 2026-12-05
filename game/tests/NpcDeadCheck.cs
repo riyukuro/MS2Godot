@@ -169,7 +169,7 @@ public partial class NpcDeadCheck : Node3D
         npcs.Tags = tags;
         Ms2.Formats.World.NpcRow corpseRow = null;
         string corpseTag = "none";
-        int corpseObj = 0, tried = 0;
+        int corpseObj = 0, tried = 0, lacking = 0;
         foreach (var r in table.Rows.Where(r => r.CorpseHitAble && r.CollisionShape == "box" && r.CorpseWidth > 0 && r.CorpseRotation.Length > 0).OrderBy(r => r.Id).Take(12))
         {
             int obj = 60 + tried++;
@@ -185,6 +185,18 @@ public partial class NpcDeadCheck : Node3D
             npcs.Remove(obj, true);
             var st = npcs.DeadStateOf(obj);
             string damg = SkillHit.CorpseHitSequence(st?.Anim);
+            if (damg != null && !npcs.HasSequence(obj, damg) && npcs.HasSequence(obj, st.Value.Anim))
+            {
+                // a model without the corpse damage sequence: a hit after the death sequence plays nothing (PlayAnimation
+                // of a sequence the model lacks) and does not throw
+                for (int f = 0; f < 600 && npcs.DeadStateOf(obj) is { Finished: false }; f++)
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                int lackHits = npcs.CorpseHits;
+                try { npcs.Hit(obj, NpcHitKind.Cast, -10, true, HitOwner.Pc, null); }
+                catch (System.Exception e) { Check(false, $"corpse row {r.Id} without {damg}: a hit threw {e.GetType().Name}"); }
+                Check(npcs.CorpseHits == lackHits, $"corpse row {r.Id} without {damg}: a hit counted a damage sequence");
+                lacking++;
+            }
             if (damg == null || !npcs.HasSequence(obj, damg) || !npcs.HasSequence(obj, st.Value.Anim)) { npcs.Remove(obj, false); continue; }
             corpseRow = r; corpseObj = obj;
             Check(!a0.CorpseHit && a0.Body.Center == bodyBox.Center, $"corpse row {r.Id} alive: not hit by its body box");
@@ -223,7 +235,7 @@ public partial class NpcDeadCheck : Node3D
             break;
         }
         Check(corpseRow != null, "no corpse row with a corpse damage sequence on its model");
-        GD.Print($"npc dead: npc {npcId}, deaths {npcs.Deaths}, corpse row {corpseRow?.Id} (tag {corpseTag}), {(fails.Count == 0 ? "ok" : "FAIL " + string.Join("; ", fails))}");
+        GD.Print($"npc dead: npc {npcId}, deaths {npcs.Deaths}, corpse row {corpseRow?.Id} (tag {corpseTag}), rows without the damage sequence hit {lacking}, {(fails.Count == 0 ? "ok" : "FAIL " + string.Join("; ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
 
         float? BodyBoost(int id)
