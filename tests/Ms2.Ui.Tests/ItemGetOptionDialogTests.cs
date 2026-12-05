@@ -89,21 +89,39 @@ public class ItemGetOptionDialogTests
 
     [Test]
     [GameData]
-    public void PetModeLoadsThePetFlagsAndRaisesItsSend()
+    public void PetModeLoadsThePetFlagsAndSendsThemOnOk()
     {
-        // mode 0: LoadOptions reads the pet manager's info flags; OK -> RequestPet 6 (raised)
+        // mode 0: LoadOptions reads the pet manager's info flags; OK -> RequestPet 6 with the dialog's flags
         Packs();
         var saved = new GameOption.AutoLoot { Equip = true };
         var flags = new Ms2.Formats.World.PetLoot(Meso: true, Merat: true, Etc: false, Token: true, Equip: false, Consume: true,
             GemStone: true, OtherDrops: true, EquipRarity: 4, PetItem: false);
         var c = new ItemGetOptionDialogController { Mode = 0, Saved = () => saved, PetFlags = () => flags };
-        var raised = new List<string>(); c.Button += raised.Add;
+        var sent = new List<Ms2.Net.Packets.PetFlags>(); c.SendPetFlags = sent.Add;
         c.LoadOptions();
         var o = c.Options;
         Assert.That((o.Meso, o.Merat, o.Etc, o.Token, o.Equip, o.Consume, o.GemStone, o.Other, o.EquipGrade, o.Pet),
             Is.EqualTo((true, true, false, true, false, true, true, true, 4, false)), "every flag from the pet's info, not the saved options");
         c.ApplyOptions();
-        Assert.That((raised.Single(), saved.Equip), Is.EqualTo(("RequestPet6", true)));
+        Assert.That(saved.Equip, Is.True, "mode 0 leaves the character's options alone");
+        Assert.That(sent.Single(), Is.EqualTo(new Ms2.Net.Packets.PetFlags(1, 1, 0, 1, 0, 1, 1, 1, 4, 0)), "meso, merat, etc, token, equip, consume, gemstone, other, grade, pet");
+        c.Options.Etc = true; c.Options.Pet = true; c.Options.Other = false; c.Options.EquipGrade = 6;
+        c.ApplyOptions();
+        Assert.That(sent.Last(), Is.EqualTo(new Ms2.Net.Packets.PetFlags(1, 1, 1, 1, 0, 1, 1, 0, 6, 1)), "the edited options go out");
+    }
+
+    [Test]
+    public void PetModeSendsTheConstructorValueForAFlagTheClientSkips()
+    {
+        // ApplyOptions leaves merat (CN), gemstone (no 0x2e) and the pet item (no 0x8c) at Unk_PetFlags' 1; the mode-1 dialog never sends
+        var off = new ItemGetOptionDialogController { Mode = 0, RegionCn = () => true, Feature = id => id != 0x2e && id != 0x8c };
+        off.LoadOptions();
+        var sent = new List<Ms2.Net.Packets.PetFlags>(); off.SendPetFlags = sent.Add;
+        off.ApplyOptions();
+        Assert.That(sent.Single(), Is.EqualTo(new Ms2.Net.Packets.PetFlags(0, 1, 0, 0, 0, 0, 1, 0, 0, 1)));
+        var one = new ItemGetOptionDialogController { Mode = 1, Saved = () => new GameOption.AutoLoot() };
+        one.SendPetFlags = sent.Add; one.LoadOptions(); one.ApplyOptions();
+        Assert.That(sent, Has.Count.EqualTo(1), "mode 1 sends nothing");
     }
 
     [Test]

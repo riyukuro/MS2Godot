@@ -66,6 +66,25 @@ public sealed record PetAttackRequest(bool Auto) : IOutPacket
     }
 }
 
+/// <summary>Outbound RequestPet u8 6 + the pet flags: the pet loot options. UIItemGetOptionDialog::ApplyOptions @0x1419dabc0
+/// (uiitemgetoptiondialog.cpp:359-384, mode 0) writes mode 6, then WritePetFlags @0x1401ff810 (<see cref="PetFlags"/>'s wire order:
+/// seven u8, the other-drops u8, the i32 equip rarity, the pet item u8).</summary>
+public sealed record PetFlagsRequest(PetFlags Flags) : IOutPacket
+{
+    public const byte Mode = 6;
+
+    public Outbound Op => Outbound.RequestPet;
+
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        w.WriteByte(Flags.F0); w.WriteByte(Flags.F1); w.WriteByte(Flags.F2); w.WriteByte(Flags.F3);
+        w.WriteByte(Flags.F4); w.WriteByte(Flags.F5); w.WriteByte(Flags.F6); w.WriteByte(Flags.F7);
+        w.WriteInt(Flags.Amount);
+        w.WriteByte(Flags.Last);
+    }
+}
+
 /// <summary>Outbound RequestPetInventory u8 7: the summoned pet's bag load. CPetInventory::SendRequestPetInventoryMode7 @0x140c88100
 /// (petmanager.cpp:481-486), sent by OnFieldAddPet when the pet's owner is the local pc (scenestategame.cpp:9713-9731).</summary>
 public sealed record PetInventoryLoadRequest : IOutPacket

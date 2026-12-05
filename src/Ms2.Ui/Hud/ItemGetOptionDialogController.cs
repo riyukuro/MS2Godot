@@ -7,8 +7,7 @@ namespace Ms2.Ui.Hud;
 /// UIItemGetOptionDialog (client/ms2/uiitemgetoptiondialog.cpp; UI id 0x4e6c, a UIModalDialog), for its movie
 /// uiitemgetoptiondialog: the auto-loot options. <see cref="Mode"/> 1, which the inventory's onClickItemOption sets
 /// (uiinventorydialog.cpp:860), works on the character options' autoLooting block; mode 0 (the pet's) on the summoned pet's
-/// flags (<see cref="PetFlags"/>), sent back as RequestPet mode 6 (STILL-OPEN: that send is not ported, mode 0's OK is raised as
-/// <see cref="Button"/>).
+/// flags (<see cref="PetFlags"/>), sent back as RequestPet mode 6 (<see cref="SendPetFlags"/>).
 /// </summary>
 public sealed class ItemGetOptionDialogController : ModalDialogController
 {
@@ -36,8 +35,8 @@ public sealed class ItemGetOptionDialogController : ModalDialogController
     public Func<bool> RegionCn = () => false;
     /// <summary>The pet manager's info flags (FUN_140c8b450(GetPetManager())), null before the pet's info arrives.</summary>
     public Func<Ms2.Formats.World.PetLoot?> PetFlags = () => null;
-    /// <summary>What the port does not do (mode 0's RequestPet send), raised by name.</summary>
-    public event Action<string> Button;
+    /// <summary>Sends RequestPet 6 with the flags (<see cref="Ms2.Net.Packets.PetFlagsRequest"/>).</summary>
+    public Action<Ms2.Net.Packets.PetFlags> SendPetFlags = _ => { };
 
     static readonly string[] Boxes = { "m_equip", "m_consume", "m_etc", "m_meso", "m_merat", "m_token", "m_other", "m_gemstone", "m_pet" };
 
@@ -119,7 +118,7 @@ public sealed class ItemGetOptionDialogController : ModalDialogController
     }
 
     /// <summary>ApplyOptions (@0x1419dabc0): mode 1 copies the options into the character's (FUN_141261310) and saves the
-    /// character settings; mode 0 sends RequestPet 6 with the flags (raised: not ported).</summary>
+    /// character settings; mode 0 sends RequestPet 6 with the flags (<see cref="PetFlagsOf"/>).</summary>
     public void ApplyOptions()
     {
         if (Mode != 0)
@@ -127,7 +126,21 @@ public sealed class ItemGetOptionDialogController : ModalDialogController
             if (Saved() is { } s) Copy(Options, s);
             SaveCharacterSettings();
         }
-        else Button?.Invoke("RequestPet6");
+        else SendPetFlags(PetFlagsOf());
+    }
+
+    /// <summary>
+    /// The Unk_PetFlags ApplyOptions fills (uiitemgetoptiondialog.cpp:361-381; the ctor @0x1401ff780 leaves meso..pet at 1, other at 0
+    /// and the grade at 1): merat is written outside the CN region, gemstone with feature 0x2e, the pet item with feature 0x8c; a
+    /// field left out keeps its constructor value. Wire order as <see cref="Ms2.Net.Packets.PetFlags"/>.
+    /// </summary>
+    public Ms2.Net.Packets.PetFlags PetFlagsOf()
+    {
+        var o = Options;
+        byte B(bool v) => (byte)(v ? 1 : 0);
+        return new Ms2.Net.Packets.PetFlags(
+            B(o.Meso), RegionCn() ? (byte)1 : B(o.Merat), B(o.Etc), B(o.Token), B(o.Equip), B(o.Consume),
+            Feature(0x2e) ? B(o.GemStone) : (byte)1, B(o.Other), o.EquipGrade, Feature(0x8c) ? B(o.Pet) : (byte)1);
     }
 
     /// <summary>FUN_141261310: every option copied.</summary>

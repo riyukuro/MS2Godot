@@ -32,6 +32,14 @@ public class PetReviveTests
     }
 
     [Test]
+    public void ThePetFlagsRequestIsModeSixThenWritePetFlagsInWireOrder()
+    {
+        var p = new PetFlagsRequest(new PetFlags(1, 0, 1, 0, 1, 1, 0, 1, 0x01020304, 1));
+        Assert.That(p.Op, Is.EqualTo(Outbound.RequestPet));
+        Assert.That(Bytes(p), Is.EqualTo(new byte[] { 6, 1, 0, 1, 0, 1, 1, 0, 1, 4, 3, 2, 1, 1 }), "mode, eight u8, the i32 rarity, the pet item u8 (WritePetFlags @0x1401ff810)");
+    }
+
+    [Test]
     public void TheTimerRunsOutThreeSecondsAfterTheEntryAndSendsOnlyForADeadOwnerWhoseRevivalIsOpen()
     {
         var s = new PetReviveState();

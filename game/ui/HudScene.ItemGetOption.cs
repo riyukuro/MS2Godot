@@ -6,7 +6,7 @@ namespace Ms2Godot.Ui;
 /// <summary>
 /// UIItemGetOptionDialog (0x4e6c), the auto-loot options, with its C++ side as <see cref="ItemGetOptionDialogController"/>:
 /// the inventory's onClickItemOption opens it in mode 1 on the character options' autoLooting block
-/// (<see cref="Ms2Godot.GameOptions.AutoLoot"/>); mode 0, the pet's, loads the pet manager's flags. STILL-OPEN: mode 0's RequestPet 6 send.
+/// (<see cref="Ms2Godot.GameOptions.AutoLoot"/>); mode 0, the pet's, loads the pet manager's flags.
 /// </summary>
 public partial class HudScene
 {
@@ -28,8 +28,8 @@ public partial class HudScene
             Feature = hudModel.IsFeatureEnabled,
             RegionCn = Ms2Godot.GameOptions.RegionCn,
             PetFlags = () => Ms2Godot.Net.LiveSession.Instance?.Pets.Loot,
+            SendPetFlags = f => Ms2Godot.Net.LiveSession.Instance?.SendPetFlags(f),
         };
-        c.Button += name => GD.Print($"item get option: {name} is not ported");
         c.Unloaded += () =>
         {
             itemGetOptionMovie?.Host.Unload(); itemGetOptionMovie?.QueueFree(); itemGetOptionMovie = null;
