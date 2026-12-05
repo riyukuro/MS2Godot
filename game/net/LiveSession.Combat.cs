@@ -154,6 +154,37 @@ public partial class LiveSession
             }
             return false;
         }
+        // The attack steps' weapon: a character that wears none (a level outside the auto-equip's 5-49, a created character of another
+        // server's data) hits for 1, so the kill takes a score of presses. MS2_LIVE_COMBAT_WEAPON when set, else the first weapon of
+        // the job's start items (table/job.xml, both data shapes); one that is worn already is left alone.
+        bool IsWeaponId(int id) => id / 1000000 is 13 or 15;
+        async Task EquipWeaponItem(int weapon)
+        {
+            GD.Print($"live: combat weapon item: {(hud.SubmitChatLine($"/item {weapon}") ? "sent" : "no chat window")}");
+            bool worn() => live.Me.Equips?.Any(e => e.Id == weapon) == true;
+            await until(() => worn() || live.Items.All.Any(e => e.Id == weapon), 60 * 10); await frames(60);
+            if (worn()) GD.Print("live: combat equip: the weapon was worn already (put on when it was given)");     // the server can wear a given item at once
+            else
+            {
+                Check("the weapon is in the bag", live.Items.All.Any(e => e.Id == weapon));
+                GD.Print($"live: combat equip: {(hud.EquipScripted(weapon) || EquipDirect(weapon, false) ? "sent" : "not sent")}");
+                await frames(30);
+                if (hud.ShownBoxScripted() is { Extra: Ms2.Ui.Hud.InventoryController.BindOnEquipBox } bind)      // a bind-on-equip item asks first (inventory.cpp:1245)
+                    GD.Print($"live: combat equip bind box \"{bind.Msg}\" yes: {(hud.BagBoxAnswerScripted(bind, 0, bind.Extra) ? "answered" : "no box")}");
+            }
+            await until(worn, 60 * 10); await frames(60);
+            Check("the weapon is worn", worn());
+            Shot("equipped.png");
+        }
+        async Task EnsureCombatWeapon()
+        {
+            if (live.Me.Equips?.Any(e => IsWeaponId(e.Id)) == true) return;
+            int weapon = int.Parse(Env("MS2_LIVE_COMBAT_WEAPON", "0"));
+            if (weapon <= 0) weapon = Ms2.Ui.Items.WeaponStance.StartItemIds(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), live.Me.User?.JobCode ?? 0).FirstOrDefault(IsWeaponId);
+            if (weapon <= 0) { GD.Print($"live: combat: no weapon worn and none known for job {live.Me.User?.JobCode}; the hits are bare-handed"); return; }
+            GD.Print($"live: combat: no weapon worn, equipping {weapon}");
+            await EquipWeaponItem(weapon);
+        }
         int aimMobs = 0, aimKills = 0, numbers = 0, kills = 0, npcs = 0, storeItem = int.Parse(Env("MS2_LIVE_STORE_ITEM", "0").Split(';')[0]);
         long mesoDelta = 0, lockUid = 0;
         int lockId = 0;
@@ -5494,6 +5525,7 @@ public partial class LiveSession
             {
                 case "attack":
                 {
+                    await EnsureCombatWeapon();
                     int mob = int.Parse(Env("MS2_LIVE_COMBAT_MOB", "0")), added = npcs;
                     GD.Print($"live: combat spawn: {(hud.SubmitChatLine("/npc " + mob) ? "sent" : "no chat window")}");
                     await until(() => npcs > added, 60 * 5); await frames(120);
@@ -5638,25 +5670,8 @@ public partial class LiveSession
                     break;
                 }
                 case "equip":
-                {
-                    int weapon = int.Parse(Env("MS2_LIVE_COMBAT_WEAPON", "0"));
-                    GD.Print($"live: combat weapon item: {(hud.SubmitChatLine($"/item {weapon}") ? "sent" : "no chat window")}");
-                    bool worn() => live.Me.Equips?.Any(e => e.Id == weapon) == true;
-                    await until(() => worn() || live.Items.All.Any(e => e.Id == weapon), 60 * 10); await frames(60);
-                    if (worn()) GD.Print("live: combat equip: the weapon was worn already (put on when it was given)");     // the server can wear a given item at once
-                    else
-                    {
-                        Check("the weapon is in the bag", live.Items.All.Any(e => e.Id == weapon));
-                        GD.Print($"live: combat equip: {(hud.EquipScripted(weapon) || EquipDirect(weapon, false) ? "sent" : "not sent")}");
-                        await frames(30);
-                        if (hud.ShownBoxScripted() is { Extra: Ms2.Ui.Hud.InventoryController.BindOnEquipBox } bind)      // a bind-on-equip item asks first (inventory.cpp:1245)
-                            GD.Print($"live: combat equip bind box \"{bind.Msg}\" yes: {(hud.BagBoxAnswerScripted(bind, 0, bind.Extra) ? "answered" : "no box")}");
-                    }
-                    await until(worn, 60 * 10); await frames(60);
-                    Check("the weapon is worn", worn());
-                    Shot("equipped.png");
+                    await EquipWeaponItem(int.Parse(Env("MS2_LIVE_COMBAT_WEAPON", "0")));
                     break;
-                }
                 case "equip2":     // a second copy of the weapon item, put on by the same equip action (the other hand)
                 {
                     int weapon = int.Parse(Env("MS2_LIVE_COMBAT_WEAPON", "0"));
