@@ -40,9 +40,8 @@ public partial class HudScene
     readonly Dictionary<int, World.FieldNpcs.Placed> questNavigationNpcs = new();
     // the field's interact objects by name: their row id and position, read once at open (the entities do not move)
     readonly Dictionary<string, (int RowId, Vec3 Position)> questNavigationProps = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<int, World.FieldPortals.Portal> questNavigationPortalById = new();
-    readonly List<TracePortal> questNavigationPortals = new();
-    readonly List<World.FieldPortals.Portal> questNavigationPortalSources = new();     // questNavigationPortals' portals, same order
+    // the trace's portals: live the server's registered portals with their CPortal shown flag, offline the field's own
+    readonly QuestNavigationPortals questNavigationPortals = new();
     MovieDialog questNavigationMovie;
 
     void QuestNavigationSlot(Control ui) =>
@@ -66,7 +65,7 @@ public partial class HudScene
             NearestNpc = QuestNavigationNearestNpc,
             NearestInteract = QuestNavigationNearestInteract,
             NearestLiftable = QuestNavigationNearestLiftable,
-            Portals = () => questNavigationPortals,
+            Portals = () => questNavigationPortals.Trace,
             CanShowBeam = QuestBeamAllowed,
             LoadTracked = () => questNavigationTracked,
             SaveTracked = id => questNavigationTracked = id,
@@ -83,8 +82,8 @@ public partial class HudScene
             NpcAnchor = id => questNavigationNpcs.TryGetValue(id, out var n) ? NpcAnchorOf(n) : null,
             PropActive = name => questNavigationProps.ContainsKey(name) ? true : null,
             PropPosition = name => questNavigationProps.TryGetValue(name, out var e) ? new QuestNavigationController.Point((float)e.Position.X, (float)e.Position.Y, (float)e.Position.Z) : null,
-            PortalPosition = id => questNavigationPortalById.TryGetValue(id, out var p) ? new QuestNavigationController.Point((float)p.Position.X, (float)p.Position.Y, (float)p.Position.Z) : null,
-            PortalShown = id => questNavigationPortalById.TryGetValue(id, out var p) && p.Visible,
+            PortalPosition = id => questNavigationPortals.PositionOf(id) is { } p ? new QuestNavigationController.Point((float)p.X, (float)p.Y, (float)p.Z) : null,
+            PortalShown = questNavigationPortals.ShownOf,
             Project = ProjectQuestNavigation,
             NpcNametagOffset = World.FieldContents.Constants(assets.Packs).Float("OffsetNpcNametag", 5),
         };
@@ -113,16 +112,19 @@ public partial class HudScene
         // OnAddLiftable: a marker for every lift bound to its field entity (NotifyAddLiftable at BindEntity); those attached
         // before this open now, the later ones as they bind; the lift state and position for the markers
         Action unwatchLifts = live != null ? c.WatchLifts(live.Liftables) : null;
-        foreach (var p in fc.Portals.All)
-        {
-            questNavigationPortalById[p.Id] = p;
-            if (p.TargetField != 0)
+        // OnAddPortal: live the portals the server registered (their shown flag is the packet's, then the quest mask with the
+        // player's quests: a hidden xblock portal that the tracked quest's mask opens is on the trace), each later register
+        // as it comes; offline the field's own portals
+        Action unwatchPortals = null;
+        if (live?.Portals is { } lps && lps.FieldId == fc.FieldId)
+            unwatchPortals = questNavigationPortals.Watch(lps, id => c.AddPortal(id));
+        else
+            foreach (var p in fc.Portals.All)
             {
-                questNavigationPortals.Add(new TracePortal(p.TargetField, p.Position.X, p.Position.Y, p.Position.Z, p.Visible));
-                questNavigationPortalSources.Add(p);
+                var portal = p;
+                questNavigationPortals.Add(p.Id, p.TargetField, () => portal.Position, () => portal.Visible);
+                c.AddPortal(p.Id);
             }
-            c.AddPortal(p.Id);
-        }
         // NotifyCompleteMyPC: the player's marker, the beam and the context
         c.CompleteMyPc();
         nav.OnCompleteMyPc();
@@ -160,6 +162,7 @@ public partial class HudScene
                 live.NpcAdded -= onNpcAdded;
                 live.NpcRemoved -= onNpcRemoved;
                 unwatchLifts?.Invoke();
+                unwatchPortals?.Invoke();
             };
         }
     }
@@ -168,10 +171,8 @@ public partial class HudScene
     void QuestNavigationTick()
     {
         if (questNavigator == null) return;
-        // IsShown each frame: a portal the server shows or hides after the field is up
-        for (int k = 0; k < questNavigationPortals.Count; k++)
-            if (questNavigationPortals[k].Shown != questNavigationPortalSources[k].Visible)
-                questNavigationPortals[k] = questNavigationPortals[k] with { Shown = questNavigationPortalSources[k].Visible };
+        // IsShown each frame: a portal the server or a quest mask shows or hides after the field is up
+        questNavigationPortals.Sync();
         questNavigator.Frame();
         questNavigation.Tick(questNavigator.Result, questNavigator.Context);
     }
@@ -196,9 +197,7 @@ public partial class HudScene
         CloseQuestNavigation();
         questNavigationNpcs.Clear();
         questNavigationProps.Clear();
-        questNavigationPortalById.Clear();
         questNavigationPortals.Clear();
-        questNavigationPortalSources.Clear();
         questNavigationOpened = false;
     }
 
@@ -209,7 +208,7 @@ public partial class HudScene
         {
             int freed = 0;
             foreach (var n in questNavigationNpcs.Values) if (n.Root == null || !IsInstanceValid(n.Root) || n.Root.IsQueuedForDeletion()) freed++;
-            return (questNavigationOpened, questNavigationMovie, questNavigationPortalById.Count, freed);
+            return (questNavigationOpened, questNavigationMovie, questNavigationPortals.Count, freed);
         }
     }
 
