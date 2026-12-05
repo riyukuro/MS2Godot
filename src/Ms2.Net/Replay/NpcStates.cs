@@ -32,10 +32,14 @@ public static class NpcStates
     public static bool BlockPlays(byte state, bool stunned) => !stunned && state != 0x11;
 
     /// <summary>
-    /// <see cref="BlockEnters(byte, bool)"/> for a pet (CPet, unit_140b0f4c0_petactor.cpp:225): CPet's constructor adds
-    /// StateSummonRevive (0x30) to the npc's states. The stunned test is the same (ApplySyncBlock :1025). STILL-OPEN: its
-    /// StateSummonExpire (0x31) and StateSummonItemPick (0x32) are not ported, so a block of those two is not entered.
+    /// <see cref="BlockEnters(byte, bool)"/> for a pet (CPet, unit_140b0f4c0_petactor.cpp:225-227): CPet's constructor adds
+    /// StateSummonRevive (0x30) and StateSummonItemPick (0x32, <see cref="PetItemPickState"/>) to the npc's states. The stunned test is
+    /// the same (ApplySyncBlock :1025). STILL-OPEN: its StateSummonExpire (0x31) is not ported, so a block of that one is not entered.
     /// </summary>
     public static bool BlockEntersPet(byte state, bool stunned) =>
-        state == PetReviveState.StateId ? !stunned : BlockEnters(state, stunned);
+        state is PetReviveState.StateId or PetItemPickState ? !stunned : BlockEnters(state, stunned);
+
+    /// <summary>StateSummonItemPick's id (StateSummonItemPick::vfunc_1 @0x1417fa120, statesummon.cpp:893): the pet asks for the drop it
+    /// chooses on every frame it is in this state (vfunc_3 @0x1417f9a60).</summary>
+    public const byte PetItemPickState = 0x32;
 }

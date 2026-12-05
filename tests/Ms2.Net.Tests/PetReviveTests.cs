@@ -26,7 +26,7 @@ public class PetReviveTests
         Assert.That(NpcStates.BlockEntersPet(0x30, false), Is.True);
         Assert.That(NpcStates.BlockEntersPet(0x30, true), Is.False, "a stunned pet takes no state change but the four branches'");
         for (int s = 0; s < 256; s++)
-            if (s != 0x30)
+            if (s != 0x30 && s != 0x32)
                 foreach (bool stunned in new[] { false, true })
                     Assert.That(NpcStates.BlockEntersPet((byte)s, stunned), Is.EqualTo(NpcStates.BlockEnters((byte)s, stunned)), $"state 0x{s:x}");
     }
@@ -37,6 +37,16 @@ public class PetReviveTests
         var p = new PetFlagsRequest(new PetFlags(1, 0, 1, 0, 1, 1, 0, 1, 0x01020304, 1));
         Assert.That(p.Op, Is.EqualTo(Outbound.RequestPet));
         Assert.That(Bytes(p), Is.EqualTo(new byte[] { 6, 1, 0, 1, 0, 1, 1, 0, 1, 4, 3, 2, 1, 1 }), "mode, eight u8, the i32 rarity, the pet item u8 (WritePetFlags @0x1401ff810)");
+    }
+
+    [Test]
+    public void OnlyAPetEntersTheItemPickState()
+    {
+        Assert.That(NpcStates.PetItemPickState, Is.EqualTo(0x32));
+        Assert.That(NpcStates.BlockEnters(0x32), Is.False, "a plain npc has no StateSummonItemPick");
+        Assert.That(NpcStates.BlockEntersPet(0x32, false), Is.True);
+        Assert.That(NpcStates.BlockEntersPet(0x32, true), Is.False, "a stunned pet takes no state change but the four branches'");
+        Assert.That(NpcStates.BlockEntersPet(0x31, false), Is.False, "StateSummonExpire is not ported");
     }
 
     [Test]

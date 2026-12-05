@@ -2811,6 +2811,11 @@ public sealed partial class NpcLayer
     public Func<int, (bool Dead, bool Blocked)> PetOwnerState = _ => (false, false);
     /// <summary>Sends the Revival mode 3 packet for a pet object id (<see cref="Ms2.Net.Packets.PetRevivalRequest"/>).</summary>
     public Action<int> PetReviveSend = _ => { };
+    /// <summary>
+    /// A pet's frame in StateSummonItemPick (0x32): StateSummonItemPick::vfunc_3 (statesummon.cpp:893-912) asks for a drop; the callee
+    /// tests that the pet is the local player's. Called with the pet's object id and its owner's.
+    /// </summary>
+    public Action<int, int> PetItemPickFrame = (_, _) => { };
 
     /// <summary>
     /// A pet in StateSummonRevive (0x30), once a frame: the state's enter and exit around its timer (vfunc_4, vfunc_5), its update
@@ -2939,7 +2944,11 @@ public sealed partial class NpcLayer
             if (i.EffectUi != null) PlaceEffectUi(i);
             if (i.State == 0x10) { CastLoopStep(i); SkillEnd(i); }
             else if (i.State == 0xd) HitStep(i, dt);
-            if (i.Pet) { PetReviveStep(i, nowMs); PetOptionStep(i); }
+            if (i.Pet)
+            {
+                PetReviveStep(i, nowMs); PetOptionStep(i);
+                if (i.State == Ms2.Net.Replay.NpcStates.PetItemPickState && !i.Dead) PetItemPickFrame(i.Talk.ObjectId, i.PetOwner);
+            }
             if (i.Stun != null)
             {
                 if (i.State == 0x12) StunStep(i, i.Talk.ObjectId, dt);

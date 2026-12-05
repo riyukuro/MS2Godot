@@ -88,6 +88,22 @@ public partial class PetReviveCheck : Node3D
         Run(8f);
         Check(sends == 4 && npcs.StateOf(PetObj) == 1, $"{sends} sends, state {npcs.StateOf(PetObj)} after a hit with no control");
 
+        // StateSummonItemPick (0x32): its vfunc_3 runs each frame the pet is in the state, with the pet and its owner, and stops on leaving
+        int pickFrames = 0, pickOwner = 0;
+        npcs.PetItemPickFrame = (pet, owner) => { if (pet == PetObj) { pickFrames++; pickOwner = owner; } };
+        npcs.Process(0.016f);
+        Check(pickFrames == 0, $"{pickFrames} pick frames outside the state");
+        Block(NpcStates.PetItemPickState);
+        npcs.Process(0.016f);
+        Check(npcs.StateOf(PetObj) == NpcStates.PetItemPickState, $"the 0x32 block left the pet in state {npcs.StateOf(PetObj)}");
+        Run(0.5f);
+        Check(pickFrames >= 5 && pickOwner == Owner, $"{pickFrames} pick frames for owner {pickOwner} in 0.5 s");
+        Block(1);
+        npcs.Process(0.016f);
+        int after = pickFrames;
+        Run(0.5f);
+        Check(pickFrames == after, $"{pickFrames - after} pick frames after leaving the state");
+
         GD.Print($"pet revive: npc {npcId}, {sends} sends, {(fails.Count == 0 ? "ok" : "FAIL " + string.Join("; ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }

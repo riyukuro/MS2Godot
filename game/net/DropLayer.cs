@@ -444,9 +444,7 @@ public sealed partial class DropLayer : Node3D
 
     /// <summary>
     /// CPet::FUN_140b10400 (unit_140b0f4c0_petactor.cpp:454) from the own pet's frame (CPet::vfunc_53, :302): with its row, every
-    /// 100 ms (m_tm1068), while its emotion is battle, the drop WorldService::FUN_141bd1a50 chooses (<see cref="PetPick.Nearest"/>, by the
-    /// loot flags <see cref="PetLoot.Takes"/>) gets the pet as its fly-to target (FUN_141191330) and is requested with the pet as picker.
-    /// STILL-OPEN: StateSummonItemPick (statesummon.cpp:893, the pet's state 0x32) asks the same way and is not ported.
+    /// 100 ms (m_tm1068), while its emotion is battle, the pet asks for a drop (<see cref="PetAsk"/>).
     /// </summary>
     void PetPickupFrame()
     {
@@ -457,6 +455,27 @@ public sealed partial class DropLayer : Node3D
         petPickAt = now;
         if (drops.Count == 0 || OwnPet() is not { } pet || !pet.HasRow || SelfObjectId() == 0) return;
         if (!PetPick.Allowed(true, pet.HasRow, pet.Battle)) return;   // vfunc_65
+        PetAsk(pet, now);
+    }
+
+    /// <summary>
+    /// StateSummonItemPick::vfunc_3 @0x1417f9a60 (statesummon.cpp:893-912), on each frame the local player's pet <paramref name="petObjectId"/>
+    /// is in state 0x32: the same ask as <see cref="PetPickupFrame"/>, without its 100 ms timer, its row test and its battle test (the
+    /// state tests only that the pet's owner is the local player, State::GetPetOwner @0x1417b83d0). The drop it asks for is stamped
+    /// requested, so the next frame chooses another.
+    /// </summary>
+    public void PetStatePickup(int petObjectId)
+    {
+        if (drops.Count == 0 || OwnPet() is not { } pet || pet.Id != petObjectId || SelfObjectId() == 0) return;
+        PetAsk(pet, Clock());
+    }
+
+    /// <summary>
+    /// The drop WorldService::FUN_141bd1a50 chooses (<see cref="PetPick.Nearest"/>, by the loot flags <see cref="PetLoot.Takes"/>) gets
+    /// the pet as its fly-to target (FUN_141191330) and is requested with the pet as picker (FUN_141190900).
+    /// </summary>
+    void PetAsk((int Id, System.Numerics.Vector3 Position, bool Battle, bool HasRow) pet, uint now)
+    {
         var loot = OwnPetLoot() ?? default;
         int self = SelfObjectId();
         petDrops.Clear(); petPlanned.Clear();

@@ -37,6 +37,14 @@ public partial class LiveSession
         Send(new PetFlagsRequest(flags));
     }
 
+    /// <summary>StateSummonItemPick::vfunc_3 for a pet frame (<see cref="NpcLayer.PetItemPickFrame"/>): only the local player's pet asks
+    /// (State::GetPetOwner casts the pet's owner to MyPC, state.cpp:803).</summary>
+    internal void PetItemPickFrame(int petObjectId, int ownerObjectId)
+    {
+        if (ownerObjectId == 0 || ownerObjectId != selfObject) return;
+        drops?.PetStatePickup(petObjectId);
+    }
+
     /// <summary>The own pc's last made pet: its object id and CPet m_nPetId (SetPetId, scenestategame.cpp:9697).</summary>
     (int ObjectId, int PetId) ownFieldPet;
 
