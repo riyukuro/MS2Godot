@@ -779,6 +779,9 @@ public sealed class OwnTagMagics
                     hitSounds, ref registered)) live.RemoveAt(i);
             else i++;
         }
+        // the fills' candidates hold the objects' buff lists, which reach the field's layers; these magics outlive a field
+        // change, so the last fill's candidates would keep the old field alive until the next fill
+        queried.Clear();
         return registered;
     }
 

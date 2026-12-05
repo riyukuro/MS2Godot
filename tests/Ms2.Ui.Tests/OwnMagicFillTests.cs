@@ -294,4 +294,28 @@ public class OwnMagicFillTests
         Assert.That(paths.Get(1, 0), Is.EqualTo(new MagicPathMove(0, 0, 0, 0, FireOffset: new Vector3(1, 2, 3), DirRotZ: 45)));
         Assert.That(paths.Get(1, 1), Is.EqualTo(new MagicPathMove(0, 0, 0, 0, Rotation: 0)), "two floats are not a point");
     }
+
+    [Test]
+    public void AFillKeepsNoCandidateAfterItsTick()
+    {
+        // the candidates carry the objects' buff lists, which reach the field's layers: the magics outlive a field change, so
+        // a kept candidate held the old field's whole graph until the next fill
+        var (m, buffs) = FillWithBuffs();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.That(buffs.IsAlive, Is.False, "the tick's candidates are let go");
+        GC.KeepAlive(m);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static (OwnTagMagics, WeakReference) FillWithBuffs()
+    {
+        var r = Record("<attack point=\"Hit_01\" targetCount=\"5\" brokenOffence=\"1\">" + Box + "<arrow nonTarget=\"1\"/></attack>");
+        var mob = Mob(9, 0, -100);
+        mob.Buffs = new AdditionalBuffList((_, _) => null);
+        var m = new OwnTagMagics();
+        Assert.That(Run(r, Tags(9), new[] { Me(), mob }, m: m), Has.Count.EqualTo(1), "the fill found the mob");
+        return (m, new WeakReference(mob.Buffs));
+    }
 }
