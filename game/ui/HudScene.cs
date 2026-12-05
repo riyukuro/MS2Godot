@@ -1302,7 +1302,10 @@ public partial class HudScene : Node, IUiStageHost
                 Ms2.Ui.Hud.MessageBoxQueue.Show(box);
             };
             live.CharNameChecked += onCharName;
-            unwatchGemErrors = () => { live.GemEquipError -= onGemError; live.CharNameChecked -= onCharName; };
+            // the own magic guide's remove (OnGuideObject mode 1): RemoveCasterModels(tag, 1, 1) on the own magics
+            Action<long> onCasterRemoved = tag => ownTagMagics.RemoveCaster(tag);
+            live.MagicCasterRemoved += onCasterRemoved;
+            unwatchGemErrors = () => { live.GemEquipError -= onGemError; live.CharNameChecked -= onCharName; live.MagicCasterRemoved -= onCasterRemoved; };
             Notices = NewNotices(live);
             Action<Ms2.Net.Packets.NoticeMessage> onNotice = Notices.OnNotice;
             live.Notice += onNotice;

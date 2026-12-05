@@ -12,7 +12,10 @@ namespace Ms2Godot.Net;
 // ticked once per frame over the field's objects, their end effects played in the field.
 public sealed partial class RemoteLayer
 {
-    readonly RemoteTagMagics remoteMagics = new();
+    readonly RemoteTagMagics remoteMagics = new() { Guides = new SkillMagicGuides() };
+    /// <summary>The field's skill magic guides (CSkillMagicControlGuide, WorldService's ref objects): the field's, so a new
+    /// field starts with none. Every player's magic control magics follow them.</summary>
+    public SkillMagicGuides MagicGuides => remoteMagics.Guides;
     readonly List<HitCandidate> magicObjects = new();
     readonly List<MagicEndEffect> magicEndEffects = new();
     // CMagic::FUN_141464d00's RayCastFromPoint mask (magicdata.cpp:1786): groups 0 and 9
@@ -333,6 +336,35 @@ public sealed partial class RemoteLayer
         MagicsMade += remoteMagics.OnDamage(d, skill, attack, tables.MagicPaths, (int)Time.GetTicksMsec(),
             remoteMagicRayCast ??= RemoteMagicRayCast, OwnerObjects(d.OwnerId));
     }
+
+    /// <summary>
+    /// The skill guide create (OnGuideObject mode 0, type 2) of another player, found by its character id
+    /// (WorldService::FUN_141bd1530): CSkillMagicControlGuide::vfunc_127's magic models at the guide's point
+    /// (<see cref="RemoteTagMagics.OnGuideCreate"/>). False when the owner is not on the field (the packet is dropped, :12268).
+    /// </summary>
+    public bool OnMagicGuideCreate(long characterId, SkillData skill, GuideMagic magic, System.Numerics.Vector3 at,
+        System.Numerics.Vector3 dir, MagicPathTable paths)
+    {
+        int ownerId = 0;
+        foreach (var (id, r) in users)
+            if (r.CharacterId == characterId) { ownerId = id; break; }
+        if (ownerId == 0) return false;
+        FillMagicObjects();
+        MagicsMade += remoteMagics.OnGuideCreate(ownerId, skill, magic, at, dir, paths, (int)Time.GetTicksMsec(),
+            remoteMagicRayCast ??= RemoteMagicRayCast, OwnerObjects(ownerId));
+        return true;
+    }
+
+    /// <summary>Whether a player of that character id other than the local one is on the field.</summary>
+    public bool HasCharacter(long characterId)
+    {
+        foreach (var r in users.Values)
+            if (r.CharacterId == characterId) return true;
+        return false;
+    }
+
+    /// <summary>The skill guide remove's RemoveCasterModels(tag, 1, 1) on the other players' magics.</summary>
+    public int RemoveMagicCaster(long tagId) => remoteMagics.RemoveCaster(tagId);
 
     /// <summary>One frame of every other player's magics (CMagic::FUN_14145de80 for an owner other than MyPC: no send, no
     /// registration, no hit sound), posed from the owner now; the end effects play in the field as another's

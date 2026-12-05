@@ -897,10 +897,14 @@ public partial class HudScene
     }
 
     /// <summary>StateSkill's exits vfunc_5 and vfunc_7 (stateskill.cpp:520, :582): CMagicService::RemoveCasterModels(m_nCastId, 0, 0),
-    /// the running cast's delay-0 magics that have not fired are dropped (<see cref="OwnTagMagics.CancelCaster"/>).</summary>
-    void CancelOwnMagics()
+    /// the running cast's delay-0 magics that have not fired are dropped (<see cref="OwnTagMagics.CancelCaster"/>). vfunc_5
+    /// (:556-561) also releases the own magic control guide whose tag is the cast id (<see cref="Net.LiveSession.ReleaseOwnMagicGuide"/>),
+    /// unless the state goes on with the same cast's next motion (<paramref name="next"/>).</summary>
+    void CancelOwnMagics(CastRecord next = null)
     {
-        if (ownCast != null) ownTagMagics.CancelCaster(ownCast.CastId, (int)Time.GetTicksMsec());
+        if (ownCast == null) return;
+        ownTagMagics.CancelCaster(ownCast.CastId, (int)Time.GetTicksMsec());
+        if (ownCast != next && ownCast.Skill is { MagicControlEnable: not 0 }) Net.LiveSession.Instance?.ReleaseOwnMagicGuide(ownCast.CastId);
     }
 
     FrameOnce ownEndStepFrame;                     // the end step runs once a frame (StateSkill::vfunc_8)
@@ -1234,7 +1238,7 @@ public partial class HudScene
     void StartOwnAttacks(Player me, CastRecord r)
     {
         LeaveOwnHeldItem(ownCast);                 // the running skill state's exit
-        CancelOwnMagics();
+        CancelOwnMagics(r);
         EndOwnTagEffects();
         StopOwnPause();                            // the motion's start (FUN_1417f0940 :2225)
         ownCastingBar.Stop(OwnCastingBar, false);  // vfunc_5's StopCastingBar (stateskill.cpp:570)
@@ -1911,6 +1915,7 @@ public partial class HudScene
         var live = Net.LiveSession.Instance;
         if (player == null || live == null) { ownTagMagics.Clear(); return; }
         ownTagMagics.HitEffects = live.HitEffects;
+        ownTagMagics.Guides = live.MagicGuides;   // FindRefObject: the field's magic guides the magic control arrows follow
         int now = (int)Time.GetTicksMsec();
         int lead = OwnTagMagics.Lead(live.GameSession?.Latency);
         if (!ownTagMagics.AnyDue(now, lead)) return;

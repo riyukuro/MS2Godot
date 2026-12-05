@@ -314,6 +314,17 @@ public partial class Player : CharacterBody3D
 
     Vector3 Forward => new(Mathf.Sin(Mathf.DegToRad(yawDeg)), 0, Mathf.Cos(Mathf.DegToRad(yawDeg)));
 
+    /// <summary>The move input the skill state holds this frame (zero outside a skill or while dead): what a magic control
+    /// guide steers by (StateSkillMagicControl::vfunc_3 reads the move buffer while the pc's skill state keeps the body).</summary>
+    public Vector2 SkillSteer { get; private set; }
+
+    /// <summary>CalcMoveDirectionNoYaw of <paramref name="input"/> in the game's axes (x, y ground, z up), unit length or zero.</summary>
+    public System.Numerics.Vector3 SteerDirection(Vector2 input)
+    {
+        var d = WorldDir(input);
+        return new System.Numerics.Vector3(d.X, -d.Z, 0f);
+    }
+
     /// <summary>PCBase::CalcMoveDirection: input y along the camera's flat forward, x along its side, unit length.</summary>
     Vector3 WorldDir(Vector2 input)
     {
@@ -397,6 +408,7 @@ public partial class Player : CharacterBody3D
         bool confused = Ms2.Ui.ConfusionMove.Own();
         var skillInput = skill && !DeathHoldsMove ? (Input2 != Vector2.Zero ? Input2 : MouseInput) : Vector2.Zero;
         if (confused) skillInput = -skillInput;
+        SkillSteer = skillInput;
         ReadSwingInput(skill && !DeathHoldsMove, skillInput, JumpHeld);   // the swing cancel's input, before the skill holds it
         if (skill) { input2 = Vector2.Zero; MouseInput = Vector2.Zero; JumpHeld = false; }   // the skill state (PlayerSkill)
         if (DeathHoldsMove) { Input2 = Vector2.Zero; MouseInput = Vector2.Zero; JumpHeld = false; }    // StateDead / StateRevival (PlayerDeath)
