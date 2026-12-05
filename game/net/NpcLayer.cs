@@ -835,8 +835,9 @@ public sealed partial class NpcLayer
     /// <summary>WorldService::OnActorAdded (@0x141bbfb50): an npc was added, with its object id (FieldEffectNifs.ActorAdded).</summary>
     public Action<int> ActorAdded;
     /// <summary>CBossTargetCamera::FUN_140a38550 (m_108 = id): a boss npc was added (CNpc::vfunc_10, unit_14108e1e0 :529-533) or
-    /// hit by a cast, dot or splash whose owner is a pc, any player (vfunc_33/34/35, :1853, :1919, :1971: IsBoss and
-    /// FUN_141bd19d0(owner) == 1); the field's boss camera, when it runs, looks at it.</summary>
+    /// hit by a cast, dot or splash of the own player (vfunc_33/34/35, :1853, :1919, :1971: IsBoss and
+    /// FUN_141bd19d0(owner) == 1, the owner's object kind, which is 1 for MyPC only); the field's boss camera, when it runs,
+    /// looks at it.</summary>
     public Action<int> BossTargeted;
 
     /// <summary>The Model pack an effect nif's path names: "Model/" + the path (JoinPath("Model", name)), its first folder the pack.</summary>
@@ -1583,7 +1584,7 @@ public sealed partial class NpcLayer
         if (!inst.TryGetValue(id, out var i)) return false;
         var row = table.Find(i.NpcId);
         bool cast = kind == NpcHitKind.Cast;
-        if (row != null && row.IsBoss && owner == Ms2.Ui.Skills.HitOwner.Pc) BossTargeted?.Invoke(id);   // vfunc_33/34/35 (:1853, :1919, :1971)
+        if (row != null && row.IsBoss && owner == Ms2.Ui.Skills.HitOwner.Pc && byLocalPlayer) BossTargeted?.Invoke(id);   // vfunc_33/34/35 (:1853, :1919, :1971): nOwnerRel 1, MyPC's hit only
         if (kind != NpcHitKind.Dot && totalDamage < 0) { PlayNpcEffect(i, row, row?.DamageEffect); CorpseHitSequence(i, row); }
         if (cast && row != null && totalDamage < 0 && byLocalPlayer) i.Boost.Add(Now, row.DamagedColorScale, DamagedBoostDuration, DamagedBoostAccumRatio);
         if (cast && row != null && totalDamage < 0 && byLocalPlayer && row.IsBoss) bossHits.Add(id);   // MyPC::FUN_14152e240 (:1871)

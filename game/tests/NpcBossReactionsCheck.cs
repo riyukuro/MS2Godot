@@ -15,7 +15,8 @@ namespace Ms2Godot.Tests;
 /// (23000101) and Blue Rook (23000400) with their models, through NpcLayer as the live field feeds it.
 /// - The battle emotion (PCBase::SetEmotion): a sync block's emotion bit sets it with the head bar (ApplySyncBlock :960), a
 ///   battle skill's cast sets it (stateskill.cpp:431-432), a block without the bit clears it. A boss has no head bar.
-/// - A PC's hit on a boss calls the boss camera (BossTargeted, CNpc::vfunc_33/35).
+/// - The own player's hit on a boss calls the boss camera (BossTargeted, CNpc::vfunc_33/35: owner kind 1, MyPC); another
+///   player's hit and an npc's do not.
 /// - The killing record's dead effect (FUN_141098fb0) goes on the boss's body when its row has one.
 /// - Bench: 600 frames of both bosses with a sync block each per frame allocate nothing more than the frames alone, a block
 ///   that changes the emotion and a hit allocate nothing; the time per block, per emotion change and per hit is printed.
@@ -63,9 +64,11 @@ public partial class NpcBossReactionsCheck : Node3D
             Check(npcs.BeginCast(obj, 9000 + obj, 0, true, motion, null, battle: true) && npcs.EmotionOf(obj) == true, $"{id}: a battle cast did not set the emotion");
             targeted.Clear();
             npcs.Hit(obj, NpcHitKind.Cast, -10, true, HitOwner.Pc, SkillAttackDamage.None);
-            npcs.Hit(obj, NpcHitKind.Splash, -10, false, HitOwner.Pc, SkillAttackDamage.None);
+            npcs.Hit(obj, NpcHitKind.Splash, -10, true, HitOwner.Pc, SkillAttackDamage.None);
             npcs.Hit(obj, NpcHitKind.Cast, -10, false, HitOwner.Npc, SkillAttackDamage.None);
-            Check(targeted.Count == 2 && targeted.TrueForAll(t => t == obj), $"{id}: boss camera calls {targeted.Count} from a PC's cast, a PC's splash and an npc's cast, not 2");
+            npcs.Hit(obj, NpcHitKind.Cast, -10, false, HitOwner.Pc, SkillAttackDamage.None);
+            npcs.Hit(obj, NpcHitKind.Splash, -10, false, HitOwner.Pc, SkillAttackDamage.None);
+            Check(targeted.Count == 2 && targeted.TrueForAll(t => t == obj), $"{id}: boss camera calls {targeted.Count} from the own player's cast and splash, an npc's cast and another player's cast and splash, not 2");
         }
 
         // bench: the frames alone, then the frames with a block per boss per frame (the emotion unchanged, the live case
