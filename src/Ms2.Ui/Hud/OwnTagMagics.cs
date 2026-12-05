@@ -1008,20 +1008,37 @@ public sealed class OwnTagMagics
     }
 
     /// <summary>
-    /// CMagic::FUN_141467100 @0x141467100 (magicdata.cpp:2420) on a target with collision parts: its part centre nearest the
-    /// current point, its z at most the start's z plus the attack range's height and add z (and controlEndOffsetValue's z with
-    /// a control value set).
-    /// STILL-OPEN: the object's body box centre stands in for its nearest collision part (the npc's &lt;nodeCollisions&gt; boxes).
+    /// CMagic::FUN_141467100 @0x141467100 (magicdata.cpp:2420-2452) on a target with collision parts: each part's posed centre
+    /// (m_kPose.GetCenter), its z first capped at the start's z plus the attack range's height and add z (and
+    /// controlEndOffsetValue's z with a control value set), then measured from the current point (GetDistance, 3D); the
+    /// nearest wins, the first of equals. The own magics take m_n534 as 0, so the parts are vfunc_27's (m_arrE68, the posed
+    /// <see cref="HitCandidate.PartBoxes"/>), not vfunc_28's. No parts is the caller's position plus extent.
+    /// STILL-OPEN: an npc with &lt;nodeCollisions&gt; rows whose parts are not posed (no model yet, <see cref="HitCandidate.PartsPosed"/>
+    /// false) keeps unposed boxes in the client; its body box centre stands in for them here.
     /// </summary>
     static Vector3 PartPoint(Magic m, in HitCandidate o)
     {
-        var p = o.Body.Center;
         var d = m.Row;
         var range = m.Attack.Range;
         float cap = m.StartPoint.Z + range.Height + range.Add.Z;
         if (d.Control0 != Vector3.Zero || d.Control1 != Vector3.Zero || d.ControlEnd != Vector3.Zero) cap += d.ControlEnd.Z;
-        if (p.Z > cap) p.Z = cap;
-        return p;
+        var parts = o.PartsPosed ? o.PartBoxes.Span : default;
+        if (parts.IsEmpty)
+        {
+            var p = o.Body.Center;
+            if (p.Z > cap) p.Z = cap;
+            return p;
+        }
+        float nearest = float.MaxValue;
+        var best = Vector3.Zero;
+        for (int i = 0; i < parts.Length; i++)
+        {
+            var c = parts[i].Center;
+            if (c.Z > cap) c.Z = cap;
+            float dist = Vector3.Distance(m.Current, c);
+            if (nearest > dist) { nearest = dist; best = c; }
+        }
+        return best;
     }
 
     /// <summary>

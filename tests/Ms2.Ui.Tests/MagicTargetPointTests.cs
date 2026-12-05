@@ -88,12 +88,39 @@ public class MagicTargetPointTests
     [Test]
     public void ATargetWithPartsIsFollowedAtItsPartCappedInHeight()
     {
-        // FUN_141467100: the part's z at most the start's z plus the range's height and add z (the body centre stands in)
+        // FUN_141467100: the part's z at most the start's z plus the range's height and add z (parts not posed: the body centre stands in)
         var mob = Mob(parts: true, ground: GroundAt);
         var c = mob.Body.Center;
         var want = new Vector3(c.X, c.Y, MathF.Min(c.Z, 100f));
         foreach (int cube in new[] { 0, 3 })
             Assert.That(Vector3.Distance(Aim(Attack(cube), Paths("traceTargetOffsetPos=\"1\""), mob), want), Is.LessThan(1e-3f));
+    }
+
+    [Test]
+    public void APosedTargetIsFollowedAtItsNearestPartWithZCappedBeforeMeasuring()
+    {
+        // FUN_141467100 (magicdata.cpp:2433-2449): each posed part centre, z capped first (here at 0 + 100), measured from
+        // m_ptCurrent; the nearest wins. The high part is the nearest only once capped (900 -> 100); the body centre is none.
+        var high = new Vector3(100, -80, 900);
+        var parts = new[]
+        {
+            new HitBox { Center = At + new Vector3(0, 0, 30) },
+            new HitBox { Center = high },
+            new HitBox { Center = new Vector3(-600, 400, 10) },
+        };
+        var mob = Mob(parts: true, ground: GroundAt);
+        mob.PartsPosed = true;
+        mob.PartBoxes = parts;
+        var want = new Vector3(high.X, high.Y, 100f);
+        foreach (int cube in new[] { 0, 3 })
+        {
+            var p = Aim(Attack(cube), Paths("traceTargetOffsetPos=\"1\""), mob);
+            Assert.That(Vector3.Distance(p, want), Is.LessThan(1e-3f), $"cube {cube}: {p} vs {want}");
+        }
+        // parts listed but not posed: the body centre stands in (STILL-OPEN in PartPoint)
+        mob.PartsPosed = false;
+        var c = mob.Body.Center;
+        Assert.That(Vector3.Distance(Aim(Attack(0), Paths(""), mob), new Vector3(c.X, c.Y, MathF.Min(c.Z, 100f))), Is.LessThan(1e-3f));
     }
 
     /// <summary>
