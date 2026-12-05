@@ -111,6 +111,16 @@ public partial class LiveSession
             if (OneTimeEffectLog[i].Id == m.Id) OneTimeEffectLog.RemoveAt(i);
     }
 
+    /// <summary>The field's region skill log keeps what a RegionSkills node made now has to replay: a remove leaves no region
+    /// skill object of its id, so it drops the id's logged add and loop stops and is not kept itself (else a long fight in one
+    /// field grows the log by every region skill cast in it).</summary>
+    void LogRegionSkill(Ms2.Net.Packets.RegionSkillMessage m)
+    {
+        if (m is not Ms2.Net.Packets.RegionSkillMessage.Remove) { RegionSkillLog.Add(m); return; }
+        for (int i = RegionSkillLog.Count - 1; i >= 0; i--)
+            if (RegionSkillLog[i].Id == m.Id) RegionSkillLog.RemoveAt(i);
+    }
+
     /// <summary>The world tick's time scale ramp (worldservice_1.cpp:9883), each frame whether or not a game link is up, so a
     /// ramp the game started still ends after the link went.</summary>
     void TickTimeScale()

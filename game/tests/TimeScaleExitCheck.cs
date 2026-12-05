@@ -17,6 +17,7 @@ namespace Ms2Godot.Tests;
 ///   frame's start), so 1 -> 0 gives no 16 s spike, and the next frame divides by the new one;
 /// - a HUD tween (NativeUi.EaseOut, the NWindow open and close) runs on the real clock under scale 0;
 /// - a one-time effect's remove drops the logged adds of its id and is not logged itself.
+/// - a region skill's remove drops the logged add and loop stop of its id and is not logged itself.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class TimeScaleExitCheck : Node
@@ -62,6 +63,11 @@ public partial class TimeScaleExitCheck : Node
         foreach (var m in new[] { new OneTimeEffect(1, true, "a"), new OneTimeEffect(2, true, "b"), new OneTimeEffect(1, true, "c"), new OneTimeEffect(1, false, "") })
             log.Invoke(ls, new object[] { m });
         Check(ls.OneTimeEffectLog.Count == 1 && ls.OneTimeEffectLog[0].Id == 2, $"one-time log {ls.OneTimeEffectLog.Count} after a remove of id 1");
+        var logRegion = typeof(LiveSession).GetMethod("LogRegionSkill", Private);
+        RegionSkillMessage Region(int id) => new RegionSkillMessage.Add(id, 1, 0, System.Array.Empty<System.Numerics.Vector3>(), 10000, 1, 0, 0);
+        foreach (var m in new RegionSkillMessage[] { Region(1), Region(2), new RegionSkillMessage.StopLoop(1), new RegionSkillMessage.Remove(1) })
+            logRegion.Invoke(ls, new object[] { m });
+        Check(ls.RegionSkillLog.Count == 1 && ls.RegionSkillLog[0].Id == 2, $"region skill log {ls.RegionSkillLog.Count} after a remove of id 1");
 
         Slow(5000);
         RemoveChild(ls);
