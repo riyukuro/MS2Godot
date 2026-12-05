@@ -41,8 +41,9 @@ abstract class NativeCall
 
     /// <summary>Calls a typed member with AS3 values: each argument is coerced to its parameter's type as
     /// <see cref="Runtime.FromAs"/> does, and the result converted as <see cref="Runtime.ToAs"/> does (Rt.Undef for void),
-    /// without an argument array or a box per coerced value. <paramref name="a"/> holds at least one value per parameter
-    /// (extra ones are ignored). Only for a <see cref="Typed"/> call whose parameters <see cref="Runtime.Direct"/> takes.</summary>
+    /// without an argument array or a box per coerced value. <paramref name="a"/> may hold fewer values than there are
+    /// parameters (a missing one takes the parameter's default, as <see cref="Defaults"/> gives it) or more (extra ones are ignored).
+    /// Only for a <see cref="Typed"/> call whose parameters <see cref="Runtime.Direct"/> takes.</summary>
     public virtual object CallAs(Runtime rt, object self, object[] a) => throw new NotSupportedException(method?.Name);
 
     /// <summary><see cref="CallAs"/> for a member of 0 or 1 parameters called with one value (a setter, a listener).</summary>

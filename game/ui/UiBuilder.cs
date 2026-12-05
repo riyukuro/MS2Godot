@@ -685,7 +685,8 @@ public partial class TextNode : Node2D
 
         public static void Keep(string html, bool multiline, float size, ParsedHtml parsed)
         {
-            int n = html.Length + parsed.Text.Length + parsed.Count;
+            // a style run (about 32 bytes) counts as 16 chars, and the whole run array kept, not only the runs used
+            int n = html.Length + parsed.Text.Length + (parsed.Runs?.Length ?? 0) * 16;
             if (n > Budget / 8) return;
             lock (kept)
             {

@@ -32,6 +32,23 @@ public class DynamicPropertyTests
         for (int i = 1; i < n; i++) Assert.That(o.GetDynamic("k" + i), Is.EqualTo(i == 1 ? "one" : i), "k" + i);
     }
 
+    /// <summary>AS3 o[null] names the property "null" (the key goes through ToString), on reads, writes, in and delete,
+    /// as AVM2 does; a null key never reaches the dynamic table as null.</summary>
+    [Test]
+    public void NullKeyIsThePropertyNamedNull()
+    {
+        var rt = new Runtime();
+        var o = new AsObject();
+        var name = Gen.LName(Name.Public(""), null);
+        rt.SetProperty(o, name, 5, Gen.LKey(null), Gen.LHas(null));
+        Assert.That(o.GetDynamic("null"), Is.EqualTo(5));
+        Assert.That(rt.GetProperty(o, Gen.LName(Name.Public(""), null), Gen.LKey(null), Gen.LHas(null)), Is.EqualTo(5));
+        Assert.That(rt.HasProperty(o, name, Gen.LKey(null), Gen.LHas(null)), Is.True);
+        Assert.That(o.DynamicKeys, Is.EqualTo(new[] { "null" }));
+        Assert.That(rt.DeleteProperty(o, name, Gen.LKey(null), Gen.LHas(null)), Is.True);
+        Assert.That(o.HasDynamic("null"), Is.False);
+    }
+
     [Test]
     public void DeleteAndAddChangeTheEnumVersionButOverwritesDoNot()
     {
