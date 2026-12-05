@@ -49,8 +49,8 @@ public abstract class LapenshardTabPage
 /// m_buttonBar with a row {tabIndex, label, frame} per page, selects tab 0 and hides m_webGuideButton; the movie's
 /// onChangeTab then calls OnLeaveTab and OnChangeTab(tabIndex, body root), which switch the current page
 /// (ShowTabPage @0x140c627a0). vfunc_28 (@0x140c61be0) tries the current page's callbacks before its own.
-/// <para>STILL-OPEN: the pages (equip, upgrade) are added by later slices; the item events listener
-/// (FUN_1419cae20) and vfunc_3's inventory notification; the tab menu (OnTabMenu) has no client handler.</para>
+/// <para>The pages are LapenshardEquipTabPage and LapenshardUpgradeTabPage; the item events listener is <see cref="OnItemEvent"/>.
+/// STILL-OPEN: the tab menu (OnTabMenu) has no client handler.</para>
 /// </summary>
 public sealed class LapenshardSystemController : ModalDialogController, IDragSlotOwner
 {
@@ -244,6 +244,16 @@ public sealed class LapenshardSystemController : ModalDialogController, IDragSlo
         if (t == null) return;
         page = t;
         page.Show(Host, root);
+    }
+
+    /// <summary>vfunc_3 (@0x140c61f60, uilapenshardsystemdialog.cpp:803), the item events listener the window holds while it is open
+    /// (registered in vfunc_65 :2109, dropped in vfunc_67 :706): an item that is a lapenshard (CItem::IsLapenshard, its data's
+    /// type; an id without data is not) makes the page rebuild, event 2. The page's vfunc_10 that follows is empty on both tabs
+    /// (:660, :1809).</summary>
+    public void OnItemEvent(int itemId, bool moved)
+    {
+        if (Model?.Tables.Items.Get(itemId) is not { IsLapenshard: true }) return;
+        NotifyPage(2);
     }
 
     /// <summary>NotifyPage (@0x140c623c0): the page gets the event while the window is not closing (vfunc_55 false).</summary>

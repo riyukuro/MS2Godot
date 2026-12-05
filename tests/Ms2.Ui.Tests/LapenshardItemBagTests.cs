@@ -362,4 +362,32 @@ public class LapenshardItemBagTests
         Assert.That(r.Notices, Is.Empty);
         Assert.That(r.Codes, Is.Empty);
     }
+
+    /// <summary>The window's item events listener (vfunc_3 @0x140c61f60): a lapenshard that left the inventory makes the page
+    /// rebuild (event 2), so the bag drops it; an item that is not a lapenshard, or an id without data, rebuilds nothing.</summary>
+    [Test]
+    [GameData]
+    public void ALapenshardThatLeftTheInventoryRebuildsTheBag()
+    {
+        var r = Load(_ => Array.Empty<(int, int)>(), t =>
+        {
+            var a = Pick(t, 1); var b = Pick(t, 2);
+            return new[] { Make(t, a.Id, 11), Make(t, b.Id, 12) };
+        });
+        Assert.That(r.Page.BagItems.Select(i => i.Uid), Is.EqualTo(new long[] { 11, 12 }));
+        var gone = r.Bag[0];
+        r.Bag.RemoveAt(0);
+        var t = r.Model.Tables;
+        int material = t.Lapenshards.ItemIds().OrderBy(i => i)
+            .SelectMany(i => t.Lapenshards.Get(i)?.Ingredients ?? Array.Empty<MasteryRecipeTable.Ingredient>())
+            .Select(g => g.ItemId).FirstOrDefault(id => id != 0 && t.Items.Get(id) is { IsLapenshard: false });
+        Assert.That(material, Is.Not.Zero, "an upgrade ingredient with item data that is not a lapenshard");
+        r.C.OnItemEvent(material, false);
+        r.C.OnItemEvent(0, false);
+        Assert.That(r.Page.BagItems.Select(i => i.Uid), Is.EqualTo(new long[] { 11, 12 }), "other items rebuild nothing");
+        r.C.OnItemEvent(gone.ItemId, false);
+        Assert.That(r.Page.BagItems.Select(i => i.Uid), Is.EqualTo(new long[] { 12 }));
+        Assert.That(r.Page.GetBagSlotBindings(LapenshardEquipTabPage.ItemBag), Is.EqualTo(new[] { "LapenshardItemSlotBag.0" }));
+        Assert.That(r.Sent, Is.Empty);
+    }
 }

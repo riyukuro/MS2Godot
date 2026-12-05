@@ -273,4 +273,25 @@ public class LapenshardUpgradeTabTests
         x.Battle = true;
         Assert.That(x.Page.OnCallback("OnAction", new object[] { 1u }), Is.True, "the use check refuses, the callback is handled");
     }
+
+    /// <summary>The window's item events listener (vfunc_3 @0x140c61f60) on the upgrade page: a lapenshard that left the inventory is
+    /// event 2, which drops a selected source and its ingredients (vfunc_2 @0x140c68260); another item leaves them.</summary>
+    [Test]
+    [GameData]
+    public void ALapenshardThatLeftTheInventoryDropsTheSelectedSource()
+    {
+        var r = Load();
+        r.C.ShowTabPage(1, new object());
+        Assert.That(r.C.Page, Is.SameAs(r.Page));
+        var s = Source(r.Tables);
+        r.Page.SendMode3(s);
+        r.Page.ChangeIngredientCount(1, 2);
+        int total = r.Page.IngredientTotal;
+        r.Events.Clear();
+        r.C.OnItemEvent(0, false);
+        Assert.That((r.Page.State, r.Page.Source, r.Page.IngredientTotal, r.Events.Count), Is.EqualTo((1, s, total, 0)));
+        r.C.OnItemEvent(s.ItemId, false);
+        Assert.That((r.Page.State, r.Page.Source, r.Page.IngredientTotal), Is.EqualTo((0, (Item)null, 0)));
+        Assert.That(r.Events, Does.Contain(2));      // the ingredient bag rebuild raises its own 0xd inside it
+    }
 }

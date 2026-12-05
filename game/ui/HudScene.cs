@@ -3249,7 +3249,7 @@ public partial class HudScene : Node, IUiStageHost
     }
 
     /// <summary>Opens the lapenshard window with its equip page when the feature (0xd3) allows; the worn table is the player state's
-    /// and the session's lapenshard packets reach the page while it is open. STILL-OPEN: the upgrade page's sale rate feed; the bag is built when the page opens or a lapenshard packet arrives, not on inventory changes (the item events listener).</summary>
+    /// and the session's lapenshard packets reach the page while it is open. An item that leaves the bag reaches the window's item events listener while it is open. STILL-OPEN: the upgrade page's sale rate feed.</summary>
     void OpenLapenshard()
     {
         if (GuideRefusesOpen("LapenshardSystemDialog")) return;
@@ -3285,10 +3285,11 @@ public partial class HudScene : Node, IUiStageHost
         c.NoticeText += SystemNoticeText;
         c.NoticeCode += id => Ms2.Ui.Hud.MessageBoxQueue.ShowCommon(id, 0, null, "");   // FUN_140d73bc0(id, 0, 0, "")
         Action<Ms2.Net.Packets.LapenshardMessage> onMsg = c.OnPacket;
-        if (live != null) live.LapenshardReceived += onMsg;
+        Action<Ms2.Net.Packets.EquipItem, bool> onItem = (it, moved) => c.OnItemEvent(it.Id, moved);   // vfunc_65 FUN_1419cae20
+        if (live != null) { live.LapenshardReceived += onMsg; live.Items.Removed += onItem; }
         c.Unloaded += () =>
         {
-            if (live != null) live.LapenshardReceived -= onMsg;
+            if (live != null) { live.LapenshardReceived -= onMsg; live.Items.Removed -= onItem; }   // vfunc_67 FUN_1419caeb0
             lapenshardMovie?.Host.Unload();
             lapenshardMovie?.QueueFree();
             lapenshardMovie = null;

@@ -15,8 +15,8 @@ namespace Ms2.Ui.Hud;
 /// auto distribute (its preset window, then <see cref="ApplyDistribute"/>), a tab add (SkillBookTreeAddPaid), rename (SkillBookTreeRename) and switch to the used tab (SkillBookTreeSave,
 /// then Job mode 0xb) send the client's requests; the sub job switch is local, as in the client (onChangeSubJob :2272); the
 /// close sends JobSystemCli::RequestReset (Job mode 8, vfunc_67 :505) once per open. The shortcut key registration goes to
-/// <see cref="RegisterShortcut"/>. STILL-OPEN: the lapenshard button (ToggleDialog(0x4f6d), UILapenshardSystemDialog) is raised as
-/// <see cref="Button"/> only.</para>
+/// <see cref="RegisterShortcut"/>. The lapenshard button (ToggleDialog(0x4f6d), UILapenshardSystemDialog) is raised as
+/// <see cref="Button"/> and the host toggles the window.</para>
 /// </summary>
 public sealed class SkillBookTreeController : UiController, IDragSlotOwner
 {
@@ -751,7 +751,7 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
                 // onChangeSubJob and onLapenshardBtn only; any other method ends at "return 0".
                 return false;
             case "onLapenshardBtn":
-                // ToggleDialog(0x4f6d) (:2301). STILL-OPEN: the lapenshard dialog is not ported, so the host only logs the press.
+                // ToggleDialog(0x4f6d) (:2301): the host toggles the lapenshard window.
                 Button?.Invoke(name);
                 return true;
         }
