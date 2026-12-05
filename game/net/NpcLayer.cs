@@ -233,7 +233,10 @@ public sealed partial class NpcLayer
     /// StateDeadNPC::EndOfSequence (@0x1417c3140, statedead.cpp:291): the death sequence of an npc that holds exp
     /// (FUN_141094e20 > 0) ended; MyPC::FUN_1415294f0 (mypc.cpp:2858) sets the npc's exp and FlushDamageText (@0x141093910)
     /// shows it on the npc (FUN_141912a80 type 0) and zeroes it. The npc and its exp.
-    /// The exp orb (CGetExp::AddEffect) follows from this callback (ExpOrbLayer). STILL-OPEN: CDPSMeterSystem::AddExp is not ported.
+    /// The exp orb (CGetExp::AddEffect) follows from this callback (ExpOrbLayer). CDPSMeterSystem::AddExp is not
+    /// ported: it returns unless recording (dpsmetersystem.cpp:1216), and only the developer DPS dialog starts a recording
+    /// (UIDPSDialog, uidpsdialog.cpp:146), whose movie ships only in the developer GfxDebug archive, not in the retail KMS2
+    /// or GMS2 data.
     /// </summary>
     public Action<World.FieldNpcs.Placed, long> ExpShown;
 
@@ -1605,7 +1608,11 @@ public sealed partial class NpcLayer
     /// - The death push (<see cref="DeathPush"/>): a cast's or a splash's record below 0 keeps its skill row and attack direction
     ///   (:1873-1874, :1983-1984), every cast keeps its hit basis (:1882-1890), and the killing cast or splash throws the body
     ///   (MakeDeadPhysXActor, :1892, :1987) before the death. A dot (vfunc_34) never throws it.
-    /// STILL-OPEN: the dps meter (CDPSMeterSystem::OnDamage) and vfunc_113.
+    /// - vfunc_113 (CNpc @0x141090820 -> PCBase::vfunc_113, pcbase.cpp:2733) is CBattleRecordManager::RecordDamage, fed per
+    ///   packet by BattleRecordManager.Record in LiveSession; nothing more here.
+    /// - The dps meter (CDPSMeterSystem::OnDamage) is not ported: it returns unless recording, and only the developer DPS
+    ///   dialog starts a recording (UIDPSDialog, uidpsdialog.cpp:146), whose movie ships only in the developer GfxDebug
+    ///   archive, not in the retail KMS2 or GMS2 data.
     /// </summary>
     public bool Hit(int id, NpcHitKind kind, long totalDamage, bool byLocalPlayer, Ms2.Ui.Skills.HitOwner owner,
         Ms2.Ui.Skills.SkillAttackDamage attack, in Ms2.Ui.Skills.NpcHitPush push = default, bool ownerBoss = false)
