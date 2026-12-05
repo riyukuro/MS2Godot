@@ -2467,7 +2467,12 @@ public partial class LiveSession : Node
         recallCast?.Cancel();
         DropCashCall();
         DropHomeCall();
-        if (player != null && IsInstanceValid(player)) { player.SwimEffectsFree(); player.Live = false; player.DeadFlag = false; }
+        if (player != null && IsInstanceValid(player))
+        {
+            player.SwimEffectsFree();
+            player.StateEffects.StopAll();   // ~State (@0x1417b7dc0, state.cpp:574-577): FUN_1417b9310, the kept state effects stop
+            player.Live = false; player.DeadFlag = false;
+        }
         player = null;
         selfObject = -1;
         Home.Clear();   // ~MyPC: m_sp1618 = 0 (mypc.cpp:897)
