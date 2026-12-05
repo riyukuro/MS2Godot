@@ -4,4 +4,4 @@ config_version=5
 
 run/main_scene="res://main.tscn"
 run/flush_stdout_on_print=true
-config/features=PackedStringArray("4.7")
+config/features=PackedStringArray("4.8")

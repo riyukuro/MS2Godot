@@ -68,7 +68,8 @@ refused. The client data and the server must match.
 
 You need:
 
-- [Godot 4.7 .NET edition](https://godotengine.org/download) (the ".NET" download, not the standard one).
+- [Godot 4.8-rc2 .NET edition](https://godotengine.org/download/archive/4.8-rc2/) (the ".NET" download, not the standard
+  one; the game builds against its C# packages, `Godot.NET.Sdk` 4.8.0-rc.2).
 - The .NET SDK 10 (the game project) and .NET SDK 8 (the libraries and tests also target net8.0).
 - Your own MapleStory 2 client: the `Data` folder that holds `Xml.m2d` and `Resource/Model/*.m2d`.
 - niftools `nif.xml` ([nifxml](https://github.com/niftools/nifxml), GPL-3.0). It is a git submodule at `external/nifxml`.

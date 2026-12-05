@@ -1,5 +1,5 @@
 extends Node
-# The non-allocating space state queries (*_into with a reused result object, Godot 4.8 / engine patch 0008) against
+# The non-allocating space state queries (*_into with a reused result object, Godot 4.8) against
 # the Dictionary/Array forms on the same random scene: every field each form returns must be the same. 3D and 2D.
 # Then the time per call of both forms. Prints INTO3D / INTO2D / TIME lines; exits 1 on any difference or when the
 # engine lacks the *_into methods. The engine has no test for these; this is the equivalence check.

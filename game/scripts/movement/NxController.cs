@@ -262,7 +262,7 @@ public sealed class NxController
     }
 
 #if GODOT4_8_OR_GREATER
-    // the non-allocating queries (4.8, engine patch 0008 on 4.7.2): one result object per kind of query, shared by every
+    // the non-allocating queries (Godot 4.8): one result object per kind of query, shared by every
     // controller and call site (overlapResult by Overlapping and SweptBisect); main thread only, and each caller reads it
     // out before its next query
     static readonly PhysicsIntersectShapeResult3D anyResult = new() { MaxIntersections = 1 };
