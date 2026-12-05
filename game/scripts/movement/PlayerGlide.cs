@@ -44,6 +44,10 @@ public partial class Player
     public int GlideSkill => IsGliding ? glideSkill : 0;
     public int GlideRowId => glideRow?.Id ?? 0;
     public short GlideLevel => IsGliding ? glideLevel : (short)0;
+    /// <summary>StateGlide::vfunc_4's m_fStartZ (stateglide.cpp:118-120): FUN_1408a15b0(FUN_1408a0400(PCBase::FUN_1416782e0())),
+    /// the z of PCBase m_unk_af4's cell, each byte a signed cell times 150; -150 before any entity was stood on (0x7fffffff's
+    /// z byte is -1).</summary>
+    public float GlideStartZ => Ms2.Ui.CubeCell.Unpack(standCell).Z * Ms2.Ui.CubeCell.Size;
     /// <summary>The glide's clock and flags, for the checks.</summary>
     public GlideMotion Glide => glide;
 
@@ -78,7 +82,7 @@ public partial class Player
         // StateMoveSkill::vfunc_4's m_tick.Init (statemanager.cpp:670-676) and the glide's reset (:117-129)
         moveCheck.Init();
         var p = GlobalPosition;
-        if (glide.Start(row, float.NaN, fromGlide, p.Y, BoundsMax.Z)) GlideHeightNotice?.Invoke();
+        if (glide.Start(row, GlideStartZ, fromGlide, p.Y, BoundsMax.Z)) GlideHeightNotice?.Invoke();
         StopJump();
         // MyPC: CheckCapsuleOverlap at the feet (stateglide.cpp:134-139), else SendRequestCube and CPushControl::Reset
         if (Overlaps(p)) { Enter(MoveState.Idle); return false; }

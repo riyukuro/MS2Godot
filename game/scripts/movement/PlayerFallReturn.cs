@@ -180,6 +180,7 @@ public partial class Player
         hitGroup = -1;
         hitFallReturn = -1;
         hitOwner = 0;
+        hitCell = ShapeTag.NoCell;
         ground.Entity = null;
     }
 

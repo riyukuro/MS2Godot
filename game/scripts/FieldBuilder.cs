@@ -204,6 +204,13 @@ public sealed class FieldBuilder
     /// <summary>A field breakable object (CBreakableObject, the MS2Breakable mixin).</summary>
     public static bool IsBreakable(FieldEntity e) => e.HasMixin("MS2Breakable");
 
+    /// <summary>The cell key of the entity's Position property, for its shapes' tags (<see cref="ShapeTag.Cell"/>).</summary>
+    public static int CellOf(FieldEntity e)
+    {
+        var p = e.Position;
+        return ShapeTag.CellOf(p.X, p.Y, p.Z);
+    }
+
     /// <summary>
     /// The instances (drawn and shadow-only) of every registered vibrate object (Ms2.Ui.FieldVibrates.Registers), for
     /// world/FieldVibrateDraws: a vibrator moves them (its shake and its return's drop), and fades and shows them.
@@ -747,7 +754,7 @@ public sealed class FieldBuilder
                         // ecrPhysX::PropService keeps it as the entity's prop (:237-238) like any other, so a touched
                         // whitebox is the hit report's entity
                         var whitebox = BoxOf(new Vector3((float)d.X, (float)d.Y, (float)d.Z));
-                        bodies.Add(Chunk(e.Position, (int)e.Number("PropCollisionGroup")), whitebox, xf, new ShapeTag(e.Get("MapAttribute") ?? ""));
+                        bodies.Add(Chunk(e.Position, (int)e.Number("PropCollisionGroup")), whitebox, xf, new ShapeTag(e.Get("MapAttribute") ?? "", Cell: CellOf(e)));
                         npcGround.Add(whitebox, xf);
                         Whiteboxes++;
                     }
@@ -844,7 +851,7 @@ public sealed class FieldBuilder
                 bool fallReturn = e.HasMixin("MS2CubeProp") && e.Bool("IsFallReturn") && (group == 9 || group == 8);
                 var material = e.Get("MapAttribute");
                 string breakableId = IsBreakable(e) ? e.Raw?.Id?.ToLowerInvariant() : null;
-                var tag = new ShapeTag(material ?? "", ShapeTag.NoKind, fallReturn ? entityIndex : -1, breakableId);
+                var tag = new ShapeTag(material ?? "", ShapeTag.NoKind, fallReturn ? entityIndex : -1, breakableId, CellOf(e));
                 // PropService::HandleSceneGraphAddedMessage (PropService.cpp:460-465, exe 0x142062560) returns before
                 // AddPhysXPropToPropData for an entity whose GeneratePhysX (0x38141815) is set, whatever its model: such an
                 // entity gets no NIF PhysX prop, and its only collision is the generated box below
@@ -1132,7 +1139,7 @@ public sealed class FieldBuilder
         var tc = new TriggerCollider { Group = group, Overlap = twoSided };
         tc.Body = bodies.Create(0, 0, group);
         var xf = ModelBuilder.ToGodot(e.Transform);
-        var tag = new ShapeTag(e.Get("MapAttribute") ?? "");
+        var tag = new ShapeTag(e.Get("MapAttribute") ?? "", Cell: CellOf(e));
         for (int i = 0; i < me.Collision.Count; i++)
         {
             bodies.Add(tc.Body, me.Collision[i], xf, tag);

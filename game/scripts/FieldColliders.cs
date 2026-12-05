@@ -8,11 +8,18 @@ namespace Ms2Godot;
 /// CollisionShape3D node: <see cref="Ground"/> the entity's MapAttribute ("" when it has none, null for a shape with no entity,
 /// FieldBuilder.GroundMeta), <see cref="Kind"/> the entity's own PropCollisionGroup where it differs from its body's
 /// (a GeneratePhysX box, FieldBuilder.KindMeta; <see cref="NoKind"/> otherwise), <see cref="FallReturn"/> the fall-return cube's
-/// entity index (FieldBuilder.FallReturnMeta, -1) and <see cref="Breakable"/> the breakable's id (FieldBuilder.BreakableMeta).
+/// entity index (FieldBuilder.FallReturnMeta, -1), <see cref="Breakable"/> the breakable's id (FieldBuilder.BreakableMeta) and
+/// <see cref="Cell"/> the cell key of the entity's Position property (FUN_1408a13d0, what PCBase::vfunc_68 keeps of the hit
+/// report's entity as m_unk_af4, pcbase.cpp:1800-1801; <see cref="NoCell"/> for a shape with no entity).
 /// </summary>
-public readonly record struct ShapeTag(string Ground, int Kind = ShapeTag.NoKind, int FallReturn = -1, string Breakable = null)
+public readonly record struct ShapeTag(string Ground, int Kind = ShapeTag.NoKind, int FallReturn = -1, string Breakable = null, int Cell = ShapeTag.NoCell)
 {
     public const int NoKind = int.MinValue;
+    /// <summary>PCBase m_unk_af4's first value (pcbase.cpp:789), never a key FUN_1408a13d0 makes (it packs three bytes).</summary>
+    public const int NoCell = 0x7fffffff;
+
+    /// <summary>FUN_1408a13d0 of an entity's Position (field units; the client's efd::Point3 is float).</summary>
+    public static int CellOf(double x, double y, double z) => Ms2.Ui.CubeCell.Key(new System.Numerics.Vector3((float)x, (float)y, (float)z));
 }
 
 /// <summary>

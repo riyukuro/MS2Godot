@@ -233,7 +233,7 @@ public sealed partial class FieldCubes : Node
         if (me != null) p.Node = Draw(e, me, xf);
         p.Shown = cells.DrawsPlacedAt(key);
 
-        var tag = new ShapeTag(e.Get("MapAttribute") ?? "", p.Group);
+        var tag = new ShapeTag(e.Get("MapAttribute") ?? "", p.Group, Cell: FieldBuilder.CellOf(e));
         var bodies = fb.Bodies;
         if (generate)
         {
@@ -352,7 +352,7 @@ public sealed partial class FieldCubes : Node
         var (centre, dim, rotZ) = FieldCollision.GeneratedBox(e);
         var at = new Transform3D(new Basis(Vector3.Back, Mathf.DegToRad((float)rotZ)), new Vector3((float)centre.X, (float)centre.Y, (float)centre.Z));
         var body = fb.Bodies.Create(GroupLayer(BoxGroup), 0, BoxGroup);
-        fb.Bodies.Add(body, fb.BoxOf(new Vector3((float)dim.X, (float)dim.Y, (float)dim.Z)), at, new ShapeTag(e.Get("MapAttribute") ?? "", BoxGroup));
+        fb.Bodies.Add(body, fb.BoxOf(new Vector3((float)dim.X, (float)dim.Y, (float)dim.Z)), at, new ShapeTag(e.Get("MapAttribute") ?? "", BoxGroup, Cell: FieldBuilder.CellOf(e)));
         rebuilt[key] = body;
     }
 

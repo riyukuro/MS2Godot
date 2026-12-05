@@ -160,6 +160,8 @@ public partial class Player : CharacterBody3D
     ulong hitOwner;                       // the last touched shape's owner (ColliderTags.Owner; its entity's tag is read once)
     int hitSub = -1;                      // with the shape index for a field body's shape
     string hitBreakable;                  // that owner's breakable marker (FindMarkerByEntity on the report's entity), null: none
+    int hitCell = ShapeTag.NoCell;        // the cell key of the report's entity's Position, NoCell: no entity
+    int standCell = ShapeTag.NoCell;      // PCBase m_unk_af4: the last entity's cell, kept while the report has none
     readonly Ms2.Ui.PlatformCarry carry = new();   // PCBase m_unk_ae0 / m_posAE8: the marker stood by last frame and its position then
     /// <summary>The field's breakable markers (the session's, or the offline dev ones), for the platform carry.</summary>
     public Ms2.Ui.BreakableObjects Platforms;
@@ -774,6 +776,7 @@ public partial class Player : CharacterBody3D
         hitGroup = ColliderTags.EntityGroup(collider, tag);
         hitFallReturn = tag.FallReturn;
         hitBreakable = tag.Breakable;
+        hitCell = tag.Ground != null ? tag.Cell : ShapeTag.NoCell;
         ground.Entity = tag.Ground;
     }
 
@@ -932,6 +935,9 @@ public partial class Player : CharacterBody3D
     /// </summary>
     Vector3 Carry(ref bool pushed)
     {
+        // m_unk_af4 = FUN_1408a13d0(the entity's Position), :1801; a marker's Position is where it is now
+        if (hitBreakable != null && Platforms?.Find(hitBreakable) is { } marker) standCell = ShapeTag.CellOf(marker.Position.X, marker.Position.Y, marker.Position.Z);
+        else if (hitCell != ShapeTag.NoCell) standCell = hitCell;
         if (carry.Step(Platforms, hitBreakable, out var d)) pushed = true;
         var g = new Vector3((float)d.X, (float)d.Z, (float)-d.Y);   // field (x, y, z) to Godot (x, z, -y)
         if (!Ms2.Ui.PlatformCarry.SetsAtOnce(d)) return g;

@@ -23,6 +23,8 @@ namespace Ms2Godot.Tests;
 ///   actor has no ridee, the entry direction back;
 /// - the server's refusal (OnSkillUseFailed mode 6) of the hold, and of a glide, ends that state to StateIdle; a refusal
 ///   naming another state, or one after the state ended, changes nothing.
+/// - the glide's start height is the cell z of the entity stood on last (-150 before any), kept off it; the skill key's exit
+///   (GlideFallback) falls once.
 /// - the hold attack (feature 0xae): a cast attached to the held npc and node leaves the hold, is sub state 0x3b, stands on
 ///   the node each frame as the npc moves (StateSkill::FUN_1417efbe0) and carries the npc and node in its sync records
 ///   (Flag6, vfunc_26); the node lost ends the cast for StateJump sub 0x22; the end's way back (HoldOn) holds again with no
@@ -69,6 +71,12 @@ public partial class PlayerHoldCheck : Node3D
         shadow = new BlobShadow { Name = FieldShadows.ShadowNode };   // a bare shadow node: only its Enabled flag is read
         pc.AddChild(shadow);
         shadow.SetProcess(false);
+        // a field body box whose entity stands at field (1000, 0, 450), cell z 3: its top is the glide's start check's floor
+        var bodies = new FieldBodies();
+        AddChild(bodies);
+        var box = bodies.Create(1u, 0, 0);
+        bodies.Add(box, new BoxShape3D { Size = new Vector3(200, 100, 200) }, new Transform3D(Basis.Identity, new Vector3(1000, 440, 0)),
+            new ShapeTag("", Cell: ShapeTag.CellOf(1000, 0, 450)));
         pc.GlobalPosition = new Vector3(0, 5, 0);
         step = typeof(Player).GetMethod("Step", BindingFlags.Instance | BindingFlags.NonPublic);
     }
@@ -169,6 +177,22 @@ public partial class PlayerHoldCheck : Node3D
         Expect(pc.CancelRefusedState(0x20) && pc.ClientStateId == 1, $"the refusal of the hold: state {pc.ClientStateId:x}");
         Expect(!pc.CancelRefusedState(0x20), "a second refusal after the hold ended");
         Steps(30);
+
+        // the glide's start height (m_fStartZ): -150 while no entity was stood on (the plain floor has none), then the cell z of
+        // the box's entity, kept off it; the skill key's exit (FUN_1417df370) falls once
+        Expect(pc.GlideStartZ == -150f, $"start z before any entity: {pc.GlideStartZ}");
+        // a hold on a node over the box, let go: the jump lands on the box (a warp alone keeps the last move's flags)
+        target = new HoldTarget { Kind = HoldKind.Npc, NpcId = 23000001, HasNode = true, NodePosition = new System.Numerics.Vector3(1000f, 0f, 600f) };
+        pc.HoldOn(Owner, Node);
+        Steps(2);
+        pc.HoldLetGo();
+        Steps(90);
+        Expect(pc.GlideStartZ == 450f, $"start z on the box: {pc.GlideStartZ} at y {pc.GlobalPosition.Y}, {pc.State}");
+        bool boxGlide = pc.StartGlide(1, 1, new Ms2.Ui.Skills.GlideData { Id = 1, HeightLimit = 400 });
+        Expect(boxGlide && pc.Glide.StartZ == 450f, $"glide from the box: started {boxGlide}, start z {pc.Glide.StartZ}");
+        pc.GlobalPosition = new Vector3(0, 5, 0);
+        Steps(30);
+        Expect(pc.GlideStartZ == 450f, $"start z kept off the box: {pc.GlideStartZ}");
 
         // the same refusal of a glide (state 0x1e): StateGlide::vfunc_7(1) (stateglide.cpp:210-213), vfunc_59(1): StateIdle
         pc.GlobalPosition = new Vector3(0, 5, 0);
