@@ -126,6 +126,12 @@ public sealed class NpcRow
     /// by CString::Tokenize (achievedata.cpp:501), which skips empty tokens and trims nothing.
     /// </summary>
     public string[] DeadDefaultActions = Array.Empty<string>(), DeadUpActions = Array.Empty<string>();
+    /// <summary>
+    /// The environment's &lt;push back up knockback&gt; (CNpcData::LoadXml m_push, npcdata.cpp:1662-1667; Unk_NpcPush, all 0 when absent,
+    /// npcdata.cpp:386): the scales CNpc::MakeDeadPhysXActor (unit_14108e1e0_npcactorandvibrate.cpp:1713-1714) puts on the killing
+    /// skill's push. The knockback scale has no reader in the death push.
+    /// </summary>
+    public float PushBack, PushUp, PushKnockback;
     public bool Nametag;                         // environment nametag: the npc shows a name tag
     public int Kind;                             // environment kind: function npcs (shop, storage, ...) are not 0
 
@@ -207,11 +213,17 @@ public sealed class NpcRow
         DeadDefaultActions.Length == 0 ? "Dead_A" : DeadDefaultActions[rand() % DeadDefaultActions.Length];
 
     /// <summary>
+    /// Unk_NpcDead::GetRandomUpAction (@0x1406c9680, npcdata.cpp:452): "" when the list is empty, else list[rand() % count];
+    /// <paramref name="rand"/> is drawn only for a non-empty list.
+    /// </summary>
+    public string RandomDeadUpAction(Func<int> rand) =>
+        DeadUpActions.Length == 0 ? "" : DeadUpActions[rand() % DeadUpActions.Length];
+
+    /// <summary>
     /// The sequence StateDeadNPC::vfunc_4 (statedead.cpp:224) plays: the boss flag of StateDeadNPCData, which CNpc::vfunc_125
     /// (@0x141091210) sets for a boss that dies without <paramref name="show"/>, plays "Dead_Idle_A"; otherwise
-    /// CNpc::vfunc_123(0x34) (:760), the action <paramref name="picked"/> at spawn (m_strED0, :539).
-    /// STILL-OPEN: MakeDeadPhysXActor (:1693-1788) repicks m_strED0 (the up action when pushed up) only for a hit that pushes
-    /// the body; the push is not ported, so the spawn pick stays.
+    /// CNpc::vfunc_123(0x34) (:760), the action <paramref name="picked"/> (m_strED0): the spawn pick (:539), or the one
+    /// MakeDeadPhysXActor (:1777-1786) picks again for a killing hit that pushes the body (NpcDeathPush.PickDeadAction).
     /// </summary>
     public string DeadSequence(bool show, string picked) => !show && IsBoss ? "Dead_Idle_A" : picked;
 
@@ -491,6 +503,12 @@ public sealed class NpcTable
         {
             row.DeadDefaultActions = ((string)dead.Attribute("defaultaction") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
             row.DeadUpActions = ((string)dead.Attribute("upaction") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+        }
+        if (env.Element("push") is { } push)
+        {
+            row.PushBack = Flt(push, "back", 0);
+            row.PushUp = Flt(push, "up", 0);
+            row.PushKnockback = Flt(push, "knockback", 0);
         }
         var normal = env.Element("normal");
         row.IdleActions = ((string)normal?.Attribute("action") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

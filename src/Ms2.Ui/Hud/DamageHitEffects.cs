@@ -191,25 +191,28 @@ public static class DamageHitEffects
         float height = MathF.Min(target.Extent.Z, owner.Extent.Z);
         height *= 1f + (-1f + 2f * rand() / 32767f) * 0.2f;
         pos = target.Position + new Vector3(0, 0, height);
+        dir = AimDirection(target, hasOwner, owner, direction, moveDistance, dir);
+    }
+
+    /// <summary>
+    /// The direction part of <see cref="Aim"/> (no draws): the record's direction after FUN_14145e1a0 from the packet's
+    /// <paramref name="packetDir"/>. Without the owner it stays; a fixed big monster takes the owner's forward, unit; else by
+    /// the attack's direction as Aim says. CNpc::vfunc_33 builds the npc's hit basis from it (<see cref="NpcDeathPush.Basis"/>).
+    /// </summary>
+    public static Vector3 AimDirection(in DamageHitObject target, bool hasOwner, in DamageHitObject owner, int direction,
+        float moveDistance, Vector3 packetDir)
+    {
+        if (!hasOwner) return packetDir;
         SkillHit.Axes(owner.RotZ, out var forward, out _);
-        switch (direction)
+        if (target.FixedBig) return SkillHit.Unitize(forward);
+        return direction switch
         {
-            case 3:
-                dir = SkillHit.Unitize(moveDistance != 0f ? dir : forward);
-                break;
-            case 4:
-                dir = SkillHit.Unitize(moveDistance != 0f ? -dir : -forward);
-                break;
-            case 2:
-                dir = -UnitCross(target.Position - owner.Position, Vector3.UnitZ);
-                break;
-            case 1:
-                dir = UnitCross(target.Position - owner.Position, Vector3.UnitZ);
-                break;
-            default:
-                dir = SkillHit.Unitize(forward);
-                break;
-        }
+            3 => SkillHit.Unitize(moveDistance != 0f ? packetDir : forward),
+            4 => SkillHit.Unitize(moveDistance != 0f ? -packetDir : -forward),
+            2 => -UnitCross(target.Position - owner.Position, Vector3.UnitZ),
+            1 => UnitCross(target.Position - owner.Position, Vector3.UnitZ),
+            _ => SkillHit.Unitize(forward),
+        };
     }
 
     /// <summary>

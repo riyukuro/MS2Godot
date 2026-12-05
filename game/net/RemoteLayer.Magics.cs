@@ -420,7 +420,7 @@ public sealed partial class RemoteLayer
     /// FUN_14171cdf0's hit effects (<see cref="DamageHitEffects.Records"/>) over the field's objects now: the effectHit at its
     /// transform, the effectRemain on the target (SetActor: it follows the target and goes with its node).
     /// </summary>
-    void OnDamageHitEffects(SkillDamage d)
+    void OnDamageHitEffects(SkillDamage d, bool filled = false)
     {
         damageHitPoints.Clear();
         if (d.Mode is 5 or 6)
@@ -435,7 +435,7 @@ public sealed partial class RemoteLayer
         var motions = tables.Skills.GetSkillData((uint)d.SkillId)?.GetLevelData(d.Level)?.Motions;
         var motion = motions != null && d.Motion < motions.Count ? motions[d.Motion] : null;
         var data = motion != null && d.AttackPoint < motion.Attacks.Count ? motion.Attacks[d.AttackPoint] : null;
-        FillMagicObjects();
+        if (!filled) FillMagicObjects();   // HitPushOf filled them for this packet (positions and facings unchanged since)
         damageHitEffects.Clear();
         DamageHitEffects.Records(d, attack, data?.ArrowRecord ?? false, data?.Direction ?? 3, motion?.MoveDistance ?? 0f, findHitObject ??= FindHitObject,
             hitEffects, (uint)Time.GetTicksMsec(), magicRand, damageHitEffects, MagicSight(), damageHitPoints);
@@ -504,6 +504,41 @@ public sealed partial class RemoteLayer
             PlayDamageHitEffect(fx);
         }
         damageHitEffects.Clear();
+    }
+
+    /// <summary>
+    /// What one record gives an npc target's death push (CNpc::vfunc_33 :1873-1890 for a cast, vfunc_35 :1983-1984 for a
+    /// splash): the record's skill level's push (the skill and level of the packet, of the region skill object for mode 5;
+    /// no row when the table lacks them), the attack's direction (motion 0 for modes 5 and 6, attack 0 for mode 6), and for
+    /// a cast the record's direction after FUN_14145e1a0 (<see cref="DamageHitEffects.AimDirection"/>; an arrow record keeps
+    /// the packet's). <paramref name="filled"/> says <see cref="magicObjects"/> is filled for this packet already.
+    /// </summary>
+    Ms2.Ui.Skills.NpcHitPush HitPushOf(SkillDamage d, int targetId, ref bool filled)
+    {
+        int skill = d.SkillId, level = d.Level, motion = d.Motion, attack = d.AttackPoint;
+        if (d.Mode == 5)
+        {
+            if (RegionSkillOf?.Invoke(d.RegionId) is not { } region) return default;
+            (skill, level, motion) = (region.Skill, region.Level, 0);
+        }
+        else if (d.Mode == 6) (motion, attack) = (0, 0);
+        var lv = SkillRows.GetSkillData((uint)skill)?.GetLevelData(level);
+        if (lv == null) return default;
+        var m = (uint)motion < (uint)lv.Motions.Count ? lv.Motions[motion] : null;
+        var a = m != null && (uint)attack < (uint)m.Attacks.Count ? m.Attacks[attack] : null;
+        var hit = System.Numerics.Vector3.Zero;
+        if (d.Mode == 1)
+        {
+            hit = d.DirectionShort.ToVector3();
+            if (a?.ArrowRecord != true)
+            {
+                if (!filled) { FillMagicObjects(); filled = true; }
+                if (FindHitObject(targetId, out var target))
+                    hit = DamageHitEffects.AimDirection(target, FindHitObject(d.OwnerId, out var owner), owner, a?.Direction ?? 3,
+                        m?.MoveDistance ?? 0f, hit);
+            }
+        }
+        return new Ms2.Ui.Skills.NpcHitPush(lv.Push, a?.Direction, hit);
     }
 
     /// <summary>WorldService::FindObjectById over <see cref="magicObjects"/>: the position, the facing (the local player's or

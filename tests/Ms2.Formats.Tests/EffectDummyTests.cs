@@ -188,6 +188,19 @@ public class EffectDummyTests
         int draws = 0;
         Assert.That((plain.RandomDeadDefaultAction(() => ++draws), draws), Is.EqualTo(("Dead_A", 0)), "no draw for an empty list");
         Assert.That(NpcTable.ParseRow(XElement.Parse("<npc id='7'><environment /></npc>"), DefaultRows()).DeadDefaultActions, Is.Empty);
+        Assert.That((row.RandomDeadUpAction(() => 3), plain.RandomDeadUpAction(() => ++draws), draws), Is.EqualTo(("Dead_Up_A", "", 0)),
+            "an up pick, no draw for an empty list");
+    }
+
+    /// <summary>The environment's &lt;push back up knockback&gt; (npcdata.cpp:1662-1667), all 0 without the block.</summary>
+    [Test]
+    public void NpcRowReadsThePushScales()
+    {
+        var row = NpcTable.ParseRow(XElement.Parse("<npc id='5'><environment><push back='1.5' up='0.75' knockback='2' /></environment></npc>"),
+            DefaultRows());
+        Assert.That((row.PushBack, row.PushUp, row.PushKnockback), Is.EqualTo((1.5f, 0.75f, 2f)));
+        var plain = NpcTable.ParseRow(XElement.Parse("<npc id='6'><environment /></npc>"), DefaultRows());
+        Assert.That((plain.PushBack, plain.PushUp, plain.PushKnockback), Is.EqualTo((0f, 0f, 0f)));
     }
 
     /// <summary>The target frame's row fields: level (1 when absent), class (1 when absent), race, the hidden level tag and the stat hp.</summary>

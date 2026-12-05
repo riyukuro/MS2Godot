@@ -45,6 +45,12 @@ public sealed class SkillLevelData
     /// as <see cref="Combo"/>. INFERRED for GMS2 likewise. The GMS2 block's changeSkillLevel names the swapped-in skill's level
     /// (<see cref="SkillChange.ChangeLevelAt"/>).</summary>
     public SkillChange Change { get => change ?? Skill?.Change ?? EmptyChange; set => change = value; }
+    SkillPush? push;
+    /// <summary>The push block a kill by this level reads (CNpc::MakeDeadPhysXActor reads the record's level's skill m_block170,
+    /// unit_14108e1e0_npcactorandvibrate.cpp:1712-1713): the skill's &lt;basic&gt; one on a KMS row (<see cref="SkillData.Push"/>),
+    /// the level's own on a GMS2 row, as <see cref="Combo"/>. INFERRED for GMS2 likewise: in the GMS2 data the &lt;push&gt; is in
+    /// each &lt;level&gt; and 9 skills' levels differ.</summary>
+    public SkillPush Push { get => push ?? Skill?.Push ?? default; set => push = value; }
     static readonly SkillChange EmptyChange = new();
     SkillAutoTargeting autoTarget;
     /// <summary>The autoTargeting block a cast of this level reads (Unk_SkillBlock160, the KMS client's from &lt;basic&gt;,
@@ -508,6 +514,18 @@ public sealed class SkillChange
     }
 }
 
+/// <summary>
+/// A skill's &lt;push up back&gt; (Unk_SkillBlock170, skilloverlapcompare.h:164; m_fUp, m_fBack, 0 when absent): percents
+/// CNpc::MakeDeadPhysXActor (FromPercent) times the killed npc's own push scales into the dead body's throw height and
+/// distance (<see cref="NpcDeathPush"/>).
+/// </summary>
+public readonly record struct SkillPush(float Up, float Back)
+{
+    /// <summary>LoadPush: the &lt;push&gt; under <paramref name="parent"/>, null when there is none.</summary>
+    public static SkillPush? Load(XElement parent) => parent?.Element("push") is not { } p ? null
+        : new SkillPush(Xml.Float(p, "up"), Xml.Float(p, "back"));
+}
+
 /// <summary>One &lt;skill&gt; of skilldata/*.xml (SkillData::Load @0x1407e9130, commonfiles/skilloverlapcompare.cpp:814): the basic
 /// block's parts the skill window and its tooltip read, and the levels.</summary>
 public sealed class SkillData
@@ -597,6 +615,10 @@ public sealed class SkillData
     /// <see cref="SkillCombo.None"/> on a GMS2 row, whose blocks are per level (<see cref="SkillLevelData.Combo"/>, which a
     /// cast reads).</summary>
     public SkillCombo Combo = SkillCombo.None;
+    /// <summary>The &lt;basic&gt;&lt;push up back&gt; block (Unk_SkillBlock170::LoadPush @0x140802d50, skillleveldata.cpp:452, loaded from
+    /// &lt;basic&gt;, skilloverlapcompare.cpp:878; 0 when absent); zero on a GMS2 row, whose blocks are per level
+    /// (<see cref="SkillLevelData.Push"/>).</summary>
+    public SkillPush Push;
     public uint AutoTargetingType, UseDefaultSkillId;
     public bool KeyIsDown, UseDefaultSkill;
     /// <summary>The &lt;basic&gt;&lt;autoTargeting&gt; block (Unk_SkillBlock160::Load, loaded from &lt;basic&gt;, :877);
@@ -728,6 +750,7 @@ public sealed class SkillData
                     || Xml.Int(kinds, "emotionType") is 1 or 2 && !string.IsNullOrEmpty((string)kinds.Attribute("emotion"));
         }
         s.Combo = SkillCombo.Load(basic) ?? SkillCombo.None;
+        s.Push = SkillPush.Load(basic) ?? default;
         if (basic.Element("stateAttr") is { } state)
         {
             s.SuperArmor = Xml.UInt(state, "superArmor");
@@ -809,6 +832,8 @@ public sealed class SkillData
                 lv.Combo = SkillCombo.Load(comboFrom);
             if (Ms2.Formats.World.SkillTable.BlockParent(e, l, "changeSkill") is { } changeFrom && changeFrom != basic)
                 lv.Change = SkillChange.Load(changeFrom);
+            if (Ms2.Formats.World.SkillTable.BlockParent(e, l, "push") is { } pushFrom && pushFrom != basic)
+                lv.Push = SkillPush.Load(pushFrom) ?? default;
             if (Ms2.Formats.World.SkillTable.BlockParent(e, l, "autoTargeting") is { } targetFrom && targetFrom != basic)
                 lv.AutoTarget = SkillAutoTargeting.Load(targetFrom);
             if (s.OriginIdRaw == 0 && s.Gms2OriginSkill == 0)

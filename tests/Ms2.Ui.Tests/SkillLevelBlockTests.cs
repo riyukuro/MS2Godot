@@ -45,6 +45,22 @@ public class SkillLevelBlockTests
         Assert.That(s.OriginId, Is.EqualTo(4u), "comboOriginSkill stands for the root originID");
     }
 
+    /// <summary>The push block (Unk_SkillBlock170::LoadPush): from &lt;basic&gt; on a KMS row for every level, the level's own on a
+    /// GMS2 row; none is 0 (CNpc::MakeDeadPhysXActor then ends before the body).</summary>
+    [Test]
+    public void TheKillsPushComesFromBasicOnKmsAndFromTheLevelOnGms2()
+    {
+        var kms = SkillData.Load(XElement.Parse("<skill id='8'><basic><push up='50' back='300' /></basic><level value='1' />"
+            + "<level value='2'><push up='1' back='1' /></level></skill>"), Levels);
+        Assert.That((kms.GetLevelData(1).Push, kms.GetLevelData(2).Push), Is.EqualTo((new SkillPush(50, 300), new SkillPush(50, 300))));
+        var gms2 = SkillData.Load(XElement.Parse("<skill id='5'><basic /><level value='1'><push up='0' back='200' /></level>"
+            + "<level value='2'><push up='20' back='400' /></level><level value='3' /></skill>"), Levels, gms2Row: true);
+        Assert.That(gms2.Push, Is.EqualTo(default(SkillPush)));
+        Assert.That((gms2.GetLevelData(1).Push, gms2.GetLevelData(2).Push, gms2.GetLevelData(3).Push),
+            Is.EqualTo((new SkillPush(0, 200), new SkillPush(20, 400), default(SkillPush))));
+        Assert.That(new SkillLevelData().Push, Is.EqualTo(default(SkillPush)));
+    }
+
     [Test]
     public void AKmsRowsLevelsShareItsBasicBlocks()
     {
@@ -195,7 +211,7 @@ public class SkillLevelBlockTests
             foreach (var e in doc.Root!.Elements("skill")) elements[(uint)Xml.Atoi((string)e.Attribute("id"))] = e;   // a later row replaces
         }
         int skills = 0, levels = 0, basicCombo = 0, levelCombo = 0, basicChange = 0, levelChange = 0, readBefore = 0, readAfter = 0,
-            changeBefore = 0, changeAfter = 0, origins = 0, targeted = 0;
+            changeBefore = 0, changeAfter = 0, origins = 0, targeted = 0, pushed = 0;
         var bad = new List<string>();
         foreach (var (id, e) in elements)
         {
@@ -238,6 +254,11 @@ public class SkillLevelBlockTests
                 var gotTarget = (lv.AutoTarget.MaxDegree, lv.AutoTarget.MaxDistance, lv.AutoTarget.MaxHeight, lv.AutoTarget.UseMove);
                 if (wantTarget != gotTarget) bad.Add($"{id} level {lv.Level} autoTargeting: file {wantTarget}, read {gotTarget}");
                 if (targetFile.Parent != null) targeted++;
+                // the push block a kill reads (CNpc::MakeDeadPhysXActor, the record's level's m_block170)
+                var pushFile = Ms2.Formats.World.SkillTable.BlockParent(e, l, "push")?.Element("push");
+                var wantPush = pushFile == null ? default : new SkillPush(Xml.Float(pushFile, "up"), Xml.Float(pushFile, "back"));
+                if (wantPush != lv.Push) bad.Add($"{id} level {lv.Level} push: file {wantPush}, read {lv.Push}");
+                if (pushFile != null) pushed++;
                 if (rows.Levels((int)id).Any(r => r.Level == lv.Level && r.Motions.Count != 0) && rows.ChargingSkill((int)id, lv.Level) != lv.Combo.ChargingSkill)
                     bad.Add($"{id} level {lv.Level}: the cast rows' chargingSkill {rows.ChargingSkill((int)id, lv.Level)}, the level's {lv.Combo.ChargingSkill}");
             }
@@ -249,12 +270,13 @@ public class SkillLevelBlockTests
         TestContext.Progress.WriteLine($"{env}: {skills} skills, {levels} levels; a busy combo block: basic {basicCombo}, level {levelCombo}; "
             + $"read per skill (before) {readBefore}, by some level (now) {readAfter}; a changeSkill list: basic {basicChange}, level {levelChange}; "
             + $"read per skill (before) {changeBefore}, by some level (now) {changeAfter}; an origin from the levels {origins}; "
-            + $"levels with an autoTargeting block {targeted}");
+            + $"levels with an autoTargeting block {targeted}, with a push block {pushed}");
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(20)));
         Assert.That(readAfter, Is.EqualTo(basicCombo + levelCombo), "every busy block is read");
         Assert.That(changeAfter, Is.EqualTo(basicChange + levelChange));
         Assert.That(readAfter, Is.GreaterThan(100));
         Assert.That(targeted, Is.GreaterThan(1000), "the autoTargeting blocks are read (basic on KMS, per level on GMS2)");
+        Assert.That(pushed, Is.GreaterThan(500), "the push blocks are read (basic on KMS, per level on GMS2)");
     }
 
     static bool Busy(XElement c) => Xml.UInt(c, "inputSkill") != 0 || Xml.UInt(c, "outputSkill") != 0 || Xml.Bool(c, "comboSkill")

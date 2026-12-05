@@ -618,6 +618,8 @@ public sealed partial class RemoteLayer : Node3D
             FindPc = id => id == 0 ? null : id == Tracker.SelfObjectId ? LiveSession.Instance?.OwnPlayer?.Visual
                 : users.TryGetValue(id, out var r) ? r.Visual : null,
             SpawnKept = (fx, pc, kind) => SpawnKeptEffect(fx, pc, kind),
+            // CNpc::MakeDeadPhysXActor's scene gravity (m_pScene->getGravity); no physics scene, no body
+            SceneGravity = () => field.Vibrates?.Gravity,
             StopKept = StopKeptEffect,
             InsertOn = (fx, actor, kind) => ReleaseKeptEffect(SpawnKeptEffect(fx, actor, kind)),
             RideNodeOf = RideNodeOf,
@@ -1444,6 +1446,7 @@ public sealed partial class RemoteLayer : Node3D
                     // A dot (mode 3, OnDotDamageRecord pcbase.cpp:3958) has no such gate. STILL-OPEN: modes 5 and 6
                     // (OnSplashDamageRecord :3970 tests its region attack's HasDamage, not read here)
                     bool byLocal = dmg.Damage.OwnerId == Tracker.SelfObjectId;
+                    bool objectsFilled = false;   // magicObjects filled for this packet (HitPushOf, OnDamageHitEffects)
                     // what the owner id finds (WorldService::FUN_141bd1200): the hit sound's attack material and relation.
                     // STILL-OPEN: a field object that is neither a PC nor an npc (GetAttackMaterial takes its attack's
                     // material, its own object kind) counts as nothing here
@@ -1476,8 +1479,11 @@ public sealed partial class RemoteLayer : Node3D
                                 && npcs.KillTarget(t.TargetId, out long killMax, out long killCur, out bool killDead, out int killLevel))
                                 killCount.OnHitRecord(dmg.Damage.OwnerId, Tracker.SelfObjectId, true, killMax, killCur, killDead,
                                     OwnLevel?.Invoke() ?? 0, killLevel);
+                            // the death push's record inputs (CNpc::vfunc_33 / vfunc_35); a dot (vfunc_34) has none
+                            var push = kind != NpcHitKind.Dot && npcs.Contains(t.TargetId)
+                                ? HitPushOf(dmg.Damage, t.TargetId, ref objectsFilled) : default;
                             npcs.Hit(t.TargetId, kind, Ms2.Ui.Skills.NpcVibrate.TotalDamage(t.Hits), byLocal, owner,
-                                Ms2.Ui.Skills.NpcHitSound.RecordAttack(dmg.Damage, RegionSkillOf, attackOf), ownerBoss);
+                                Ms2.Ui.Skills.NpcHitSound.RecordAttack(dmg.Damage, RegionSkillOf, attackOf), push, ownerBoss);
                             // vfunc_112 of the target: the target HP bar (PCBase / CNpc / MyPC, UpperHpBarController.Damaged)
                             TargetBar()?.Damaged(t.TargetId, dmg.Damage.OwnerId, Tracker.SelfObjectId);
                             // PCBase::vfunc_112 goes through vfunc_80: a local hit makes the member's bar, then shows it
@@ -1496,7 +1502,7 @@ public sealed partial class RemoteLayer : Node3D
                     // mode 4 plays the owner's buff's invoke effect before its numbers (FUN_14171d820, scenestategame.cpp:5697)
                     Ms2.Ui.Hud.DamageNumbers.InvokeBuff(dmg.Damage, isObject ??= Tracker.HasObject, buffsOf ??= BuffsOf);
                     // the hit effects aim first: a tag 0x11 npc's aimed point is its record's number point (FUN_14171cdf0)
-                    OnDamageHitEffects(dmg.Damage);
+                    OnDamageHitEffects(dmg.Damage, objectsFilled && dmg.Damage.Mode == 1);
                     if (Numbered != null) ShowNumbers(dmg.Damage);
                     PlayTamingMisses(dmg.Damage);
                     OnRemoteMagics(dmg.Damage);

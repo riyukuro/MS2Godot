@@ -94,8 +94,18 @@ public sealed partial class NpcLayer
         public double NextOptionCheck;            // CPet m_timer1030 (:291): the next check, in Now seconds
         public int HideReasons;                   // PCBase m_unk_c08: the hide reasons the npc root's visibility follows (bit 5: the quest mask)
         public NpcRow BossRow;                    // a boss's row (CNpcData::IsBoss), whose distances drive the field's boss music; null otherwise
-        public string DeadAction;                 // m_strED0: the death sequence picked at spawn (CNpc init, :539)
+        public string DeadAction;                 // m_strED0: the death sequence picked at spawn (CNpc init, :539), or again by the death push
+        public Ms2.Ui.Skills.SkillPush? PushSkill;   // m_spSkillRow: the last cast's or splash's record below 0 (its level's push), null for none
+        public int PushDirection = 3;             // m_nD80: that record's attack direction (3 in the CNpc ctor)
+        public System.Numerics.Vector3 PushRight = System.Numerics.Vector3.UnitX, PushForward = System.Numerics.Vector3.UnitY;   // m_unkD88: the last cast's hit basis
+        public Rid PushBody;                      // m_pD60: the death push's box while it flies (NpcDeathPush), released once it rests
+        public bool Pushed;                       // m_pD60 set: the body follows its push box, not the moves, until it goes
+        public float PushHalfHeight;              // half the collision height: the box centre is that far over the npc's point
+        public long PushMade, PushSlowSince = -1; // the throw's time and the time it went slow (ms, NowMs)
+        public float PushGravity;                 // the field's gravity down at the throw (units/s²)
+        public PhysicsDirectBodyState3D PushState;   // the push box's direct state, read each frame it flies
         public string DeadAnim;                   // StateDeadNPC m_strAnim: the death sequence the dead state plays
+        public AnimationMixer.AnimationFinishedEventHandler DeadEnded;   // the dead sequence's end handler while it plays
         public bool LiftDropped;                  // the dead state played a sequence the model lacks: m_unk_108 went to 0
         public bool DeadFinished;                 // StateDeadNPC m_bFinished: the death sequence reached its end
         public int CorpseEffectId;                // StateDeadNPC m_nEffect: the row's corpseEffect kept in the dead state
@@ -463,7 +473,7 @@ public sealed partial class NpcLayer
         // OnFieldAddNpc for a present object id: WorldService::OnObjectCreated only SetAt's the id maps over the old
         // object (@0x141718cf0); here the old npc is freed, so its id is dropped first like OnFieldRemoveNpc's
         // NotifyRemoveNpc, or a marker keyed by it outlives the npc
-        if (inst.TryGetValue(n.ObjectId, out var old)) { inst.Remove(n.ObjectId); ReleaseOwnerEffect(old); StopKeepEffect(old); StopCorpseEffect(old); ReleaseTerrainBox(old); BossGone(n.ObjectId, old); TargetBar?.Invoke()?.Untrack(n.ObjectId); Removed?.Invoke(n.ObjectId); Tags?.Remove(old.Root); Bars?.Remove(old.Root); old.Root.QueueFree(); }
+        if (inst.TryGetValue(n.ObjectId, out var old)) { inst.Remove(n.ObjectId); ReleasePushBody(old); ReleaseOwnerEffect(old); StopKeepEffect(old); StopCorpseEffect(old); ReleaseTerrainBox(old); BossGone(n.ObjectId, old); TargetBar?.Invoke()?.Untrack(n.ObjectId); Removed?.Invoke(n.ObjectId); Tags?.Remove(old.Root); Bars?.Remove(old.Root); old.Root.QueueFree(); }
         var row = table.Find(n.NpcId);
         if (LiveSession.LiveCheck) Godot.GD.Print($"live: npc add object {n.ObjectId} npc {n.NpcId} row {(row == null ? "no" : "yes")}");
         if (row == null) { NoRow++; return; }
@@ -707,6 +717,9 @@ public sealed partial class NpcLayer
     {
         if (dead) { Die(id, true); return; }
         if (!inst.Remove(id, out var i)) return;
+        // the client keeps the push box until the timed release (vfunc_14, :616) but the removed body is no longer moved here:
+        // it stays where it is
+        ReleasePushBody(i);
         // CNpc::~CNpc's effect stops (ReleaseOwnerEffect, m_nE54: unit_14108e1e0_npcactorandvibrate.cpp:516-521) wait for the
         // end of the stay (Leave): the world's timed list holds the body, so the destructor runs when it lets go of it.
         // CNpc::vfunc_14 (RemoveCombatBgmTracker, the terrain box) waits too: WorldService::FUN_141bbb7f0 runs it at once only for a
@@ -1589,13 +1602,13 @@ public sealed partial class NpcLayer
     /// - The buffs' invoke effects of a cast's or a splash's record (PlayInvokeEffectsByEvent(1) unless the attack's
     ///   invokeEffectDisable, 0x141098aa1 in vfunc_35) play in the remote layer (RemoteLayer.PlayHitInvokeEffects); the boss
     ///   camera is <see cref="BossTargeted"/> above.
-    /// STILL-OPEN: the death push is not ported: the knockback record, the hit basis (m_unkD88 from vfunc_33's kHit) and
-    /// MakeDeadPhysXActor (@0x141096f00, :1695-1789: skill &lt;push up back&gt; times the npc's push, NPCRandomDeadPushRate,
-    /// a dynamic box flying against the terrain whose pose places the npc each frame, FUN_141097a30, and the up-action
-    /// dead sequence); nor are the dps meter and vfunc_113.
+    /// - The death push (<see cref="DeathPush"/>): a cast's or a splash's record below 0 keeps its skill row and attack direction
+    ///   (:1873-1874, :1983-1984), every cast keeps its hit basis (:1882-1890), and the killing cast or splash throws the body
+    ///   (MakeDeadPhysXActor, :1892, :1987) before the death. A dot (vfunc_34) never throws it.
+    /// STILL-OPEN: the dps meter (CDPSMeterSystem::OnDamage) and vfunc_113.
     /// </summary>
     public bool Hit(int id, NpcHitKind kind, long totalDamage, bool byLocalPlayer, Ms2.Ui.Skills.HitOwner owner,
-        Ms2.Ui.Skills.SkillAttackDamage attack, bool ownerBoss = false)
+        Ms2.Ui.Skills.SkillAttackDamage attack, in Ms2.Ui.Skills.NpcHitPush push = default, bool ownerBoss = false)
     {
         if (!inst.TryGetValue(id, out var i)) return false;
         var row = table.Find(i.NpcId);
@@ -1607,7 +1620,30 @@ public sealed partial class NpcLayer
         bool armed = cast && row != null
             && i.Vibrate.OnHit(Now, totalDamage, byLocalPlayer, row.DamagedVibrateDuration, row.DamagedVibrateAmp, attack);
         if (row != null && totalDamage < 0 && (kind == NpcHitKind.Splash || (cast && !byLocalPlayer))) PlayHitSound(i, row, byLocalPlayer, owner, attack, ownerBoss);
-        if (!i.Dead && i.HpCur == 0) Die(id, true);
+        if (kind != NpcHitKind.Dot && totalDamage < 0)
+        {
+            i.PushSkill = push.Skill;
+            if (push.Direction is { } direction) i.PushDirection = direction;
+        }
+        if (cast) Ms2.Ui.Skills.NpcDeathPush.Basis(push.Hit, out i.PushRight, out i.PushForward);
+        if (!i.Dead && i.HpCur == 0)
+        {
+            if (kind != NpcHitKind.Dot) DeathPush(i, row);
+            Die(id, true);
+        }
+        else if (i.StatDeath && kind != NpcHitKind.Dot && i.HpCur == 0 && !i.Pushed)
+        {
+            // the hp stat came first and the npc died on it (SetHp); the client dies on this record, so its push throws
+            // the body now and the dead action it picks plays from here
+            string before = i.DeadAction;
+            DeathPush(i, row);
+            if (i.DeadAction != before)
+            {
+                i.DeadAnim = row?.DeadSequence(true, i.DeadAction);
+                i.DeadFinished = false;
+                PlayDeadSequence(i, row);
+            }
+        }
         i.StatDeath = false;                       // the client's death block ran on this record
         if (i.HpCur == 0) PlayBossDeathVoice(id, i, row, owner, byLocalPlayer);
         return armed;
@@ -1827,7 +1863,7 @@ public sealed partial class NpcLayer
         // STILL-OPEN: the client's OnStat only fills the bar; its npc dies on FieldDeadNpc, the add packet's flag (Die)
         // or a hit record that finds the hp stat at 0 (Hit). Here a hit runs when its packet comes in, not when the cast's
         // magic model lands it, so a stat packet after the damage packet would leave the npc standing: the hp 0 death
-        // stays here until the hit runs on the cast's landing.
+        // stays here, and the record after it throws the body and picks the dead action as the client's death block does (Hit).
         if (cur <= 0 && !i.Dead) { Die(id, true); i.StatDeath = true; }
     }
 
@@ -1956,6 +1992,146 @@ public sealed partial class NpcLayer
     {
         if (i.TerrainBox != null && GodotObject.IsInstanceValid(i.TerrainBox)) { i.TerrainBox.GetParent()?.RemoveChild(i.TerrainBox); i.TerrainBox.QueueFree(); }
         i.TerrainBox = null;
+    }
+
+    /// <summary>The field's physics scene gravity in units/s² (z, below 0), null when the field has no physics scene
+    /// (CPhysXHelper::GetNxScene null, <see cref="Field.Vibrates"/>).</summary>
+    public Func<float?> SceneGravity = () => null;
+
+    /// <summary>The death pushes thrown (with a body or not), the push bodies alive now, and the throws past
+    /// <see cref="Ms2.Ui.Skills.NpcDeathPush.MaxBodies"/> that made no body; for the checks.</summary>
+    public int PushDeaths, PushBodies, PushBodiesCapped;
+
+    /// <summary>The push box's collision group: FUN_141097b40(6) (:1777) moves its shape to group 6. Its mask is the ground's
+    /// (the groups the down rays hit), so the boxes do not hit each other or the npcs and pcs. STILL-OPEN: the client's pair
+    /// table for group 6 and its 8 groups' masks (s_aDeadGroupMask, :217) are not read.</summary>
+    const uint PushLayer = 1u << 6;
+
+    static readonly Func<Model, string, bool> ModelHasSequence = static (m, name) => m != null && m.Kfm.ByName(name) != null;
+    /// <summary>One box shape per collision size, shared by the push bodies (read-only once made), freed with the layer.</summary>
+    readonly Dictionary<Godot.Vector3, Rid> pushShapes = new();
+
+    /// <summary>
+    /// CNpc::MakeDeadPhysXActor (@0x141096f00, :1695-1789) for the killing cast or splash (<see cref="Hit"/>): the launch
+    /// (<see cref="Ms2.Ui.Skills.NpcDeathPush.Make"/>) from the kept skill row, attack direction and hit basis, the npc's
+    /// point, rotation z and collision box, under the field's gravity. A rigid box goes into the field's physics space with its
+    /// turn locked (NX_BF_FROZEN_ROT), no damping, the ground's friction and bounce (as the field's debris); the npc follows
+    /// it each frame (<see cref="PushStep"/>). Then the dead action is picked again (<see cref="Ms2.Ui.Skills.NpcDeathPush.PickDeadAction"/>),
+    /// which <see cref="Die"/> plays. A push both of whose values are nearly 0, or a field without a physics scene, ends
+    /// before the box and the pick; the spawn pick stays.
+    /// The server is not told: the client sends no npc position, so loot, the corpse's hits and the next moves are the
+    /// server's own point; only the drawn body and its corpse box (<see cref="HitCandidates"/>) are at the landing.
+    /// </summary>
+    void DeathPush(Inst i, NpcRow row)
+    {
+        if (row == null) return;
+        var p = i.Root.Position;
+        float? gravity = SceneGravity();
+        var launch = Ms2.Ui.Skills.NpcDeathPush.Make(i.PushSkill, row.PushUp, row.PushBack, i.PushDirection, i.PushRight,
+            i.PushForward, new System.Numerics.Vector3(p.X, -p.Z, p.Y), i.TargetYaw,
+            new System.Numerics.Vector3(row.CollisionWidth, row.CollisionDepth, row.CollisionHeight), gravity, crtRand);
+        if (launch is not { } l) return;
+        ReleasePushBody(i);
+        PushDeaths++;
+        if (l.HasBody && gravity is { } g)
+        {
+            if (PushBodies < Ms2.Ui.Skills.NpcDeathPush.MaxBodies) MakePushBody(i, l, g);
+            else PushBodiesCapped++;
+        }
+        i.DeadAction = Ms2.Ui.Skills.NpcDeathPush.PickDeadAction(row, l.PushUp, i.Model, ModelHasSequence, crtRand);
+        if (LiveSession.LiveCheck)
+            GD.Print($"live: npc {i.Talk?.ObjectId ?? 0} death push up {l.PushUp:0.###} velocity {l.Velocity.X:0},{l.Velocity.Y:0},{l.Velocity.Z:0} body {i.PushBody.IsValid} action {i.DeadAction} skill push {i.PushSkill} npc ({row.PushUp}, {row.PushBack}) direction {i.PushDirection}");
+    }
+
+    void MakePushBody(Inst i, in Ms2.Ui.Skills.NpcPushLaunch l, float gravity)
+    {
+        if (!parent.IsInsideTree()) return;
+        var space = parent.GetWorld3D().Space;
+        var half = new Godot.Vector3(l.HalfExtents.X, l.HalfExtents.Z, l.HalfExtents.Y);
+        if (!pushShapes.TryGetValue(half, out var shape))
+        {
+            shape = PhysicsServer3D.BoxShapeCreate();
+            using (var data = Variant.From(half)) PhysicsServer3D.ShapeSetData(shape, data);
+            pushShapes[half] = shape;
+        }
+        var body = PhysicsServer3D.BodyCreate();
+        PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Rigid);
+        PhysicsServer3D.BodyAddShape(body, shape);
+        PhysicsServer3D.BodySetCollisionLayer(body, PushLayer);
+        PhysicsServer3D.BodySetCollisionMask(body, Movement.MoveConfig.DownRayGroups);
+        PhysicsServer3D.BodySetAxisLock(body, PhysicsServer3D.BodyAxis.AngularX, true);
+        PhysicsServer3D.BodySetAxisLock(body, PhysicsServer3D.BodyAxis.AngularY, true);
+        PhysicsServer3D.BodySetAxisLock(body, PhysicsServer3D.BodyAxis.AngularZ, true);
+        PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.Friction, 0.15f);
+        PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.Bounce, 0.25f);
+        PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.LinearDampMode, (int)PhysicsServer3D.BodyDampMode.Replace);
+        PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.AngularDampMode, (int)PhysicsServer3D.BodyDampMode.Replace);
+        PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.LinearDamp, 0f);
+        PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.AngularDamp, 0f);
+        float spaceGravity;
+        using (var sg = PhysicsServer3D.AreaGetParam(space, PhysicsServer3D.AreaParameter.Gravity)) spaceGravity = sg.AsSingle();
+        if (spaceGravity > 0) PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.GravityScale, -gravity / spaceGravity);
+        var c = l.Centre;
+        using (var start = Variant.From(new Transform3D(new Basis(Godot.Vector3.Up, l.TurnZ), new Godot.Vector3(c.X, c.Z, -c.Y))))
+            PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.Transform, start);
+        using (var velocity = Variant.From(new Godot.Vector3(l.Velocity.X, l.Velocity.Z, -l.Velocity.Y)))
+            PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.LinearVelocity, velocity);
+        PhysicsServer3D.BodySetSpace(body, space);
+        i.PushBody = body;
+        i.Pushed = true;
+        i.PushHalfHeight = l.HalfExtents.Z;
+        i.PushMade = NowMs;
+        i.PushSlowSince = -1;
+        i.PushGravity = -gravity;
+        i.PushState = null;
+        PushBodies++;
+    }
+
+    /// <summary>
+    /// FUN_141097a30 (@0x141097a30, :1807) each frame while the box flies: the npc's point is the box centre less half the
+    /// collision height (the box keeps its turn). The box goes once it rests (<see cref="Ms2.Ui.Skills.NpcDeathPush.Landed"/>);
+    /// the npc stays at the last point and the moves do not place it again (<see cref="Inst.Pushed"/>).
+    /// </summary>
+    Godot.Vector3 PushStep(Inst i, long nowMs, float dt)
+    {
+        // the body's direct state reads the transform without a Variant (BodyGetState's Transform3D Variant is a managed
+        // disposer per call: 147 B per body per frame)
+        if (i.PushState == null || !GodotObject.IsInstanceValid(i.PushState)) i.PushState = PhysicsServer3D.BodyGetDirectState(i.PushBody);
+        if (i.PushState == null) { ReleasePushBody(i); return i.Root.Position; }
+        var at = i.PushState.Transform.Origin;
+        at.Y -= i.PushHalfHeight;
+        // the speed is the frame's move, not the body's velocity: a box resting in the field's cm-scale space under its gravity
+        // (40 m/s²) bobs about g dt² each step (±0.9 units, ±53 units/s) and reads a contact velocity of g dt; a vertical move
+        // within 2 g dt² is that bob, not a flight
+        var moved = dt > 0f ? (at - i.Root.Position) / dt : Godot.Vector3.Zero;
+        if (Mathf.Abs(moved.Y) <= 2f * i.PushGravity * dt) moved.Y = 0f;
+        if (Ms2.Ui.Skills.NpcDeathPush.Landed(new System.Numerics.Vector3(moved.X, -moved.Z, moved.Y), nowMs, i.PushMade, ref i.PushSlowSince))
+        {
+            ReleasePushBody(i);
+            if (LiveSession.LiveCheck)
+                GD.Print($"live: npc {i.Talk?.ObjectId ?? 0} death push landed at {at.X:0},{at.Y:0},{at.Z:0} after {nowMs - i.PushMade} ms, "
+                    + $"{at.DistanceTo(i.Target):0} from the server's point {i.Target.X:0},{i.Target.Y:0},{i.Target.Z:0}");
+        }
+        return at;
+    }
+
+    /// <summary>CNpc::ReleaseDeadPhysXActor (@0x1410979a0, :1792): the push box goes (its shared shape stays).</summary>
+    void ReleasePushBody(Inst i)
+    {
+        if (!i.PushBody.IsValid) return;
+        i.PushState = null;                      // the body's own state object: freed with the body, its wrapper with it
+        PhysicsServer3D.FreeRid(i.PushBody);
+        i.PushBody = default;
+        PushBodies--;
+    }
+
+    /// <summary>The layer leaves the tree: every push box and the shared shapes go.</summary>
+    public void DropPushBodies()
+    {
+        foreach (var i in inst.Values) ReleasePushBody(i);
+        for (int k = 0; k < leaving.Count; k++) ReleasePushBody(leaving[k]);
+        foreach (var shape in pushShapes.Values) PhysicsServer3D.FreeRid(shape);
+        pushShapes.Clear();
     }
 
     /// <summary>CEffectService::FUN_1411a6060 on m_nE54 (:518-519, :2020-2023): the npc's keep effect stops at once.</summary>
@@ -2136,7 +2312,17 @@ public sealed partial class NpcLayer
         i.DeadAnim = row?.DeadSequence(show, i.DeadAction);   // StateDeadNPC::vfunc_4: m_strAnim
         i.DeadFinished = false;
         if (row != null) StartCorpseEffect(i, row);
+        PlayDeadSequence(i, row);
+    }
+
+    /// <summary>
+    /// StateDeadNPC::vfunc_4's sequence: <see cref="Inst.DeadAnim"/> on the model once, at speed 1, and the exp number at its
+    /// end (m_bFinished). Played again when a death by the hp stat is thrown by the record that follows (<see cref="Hit"/>).
+    /// </summary>
+    void PlayDeadSequence(Inst i, NpcRow row)
+    {
         if (i.Model == null) return;
+        if (i.DeadEnded != null) { i.Player.AnimationFinished -= i.DeadEnded; i.DeadEnded = null; }
         var seq = row == null ? null : i.Model.Kfm.ByName(i.DeadAnim);
         var a = seq == null ? null : Anim(i.Model, seq.Id, i.Baked != null);
         i.LiftDropped = a == null;   // its PlayAnimation sets the death sequence's height, 0 (as here) for one the model lacks
@@ -2157,12 +2343,14 @@ public sealed partial class NpcLayer
         {
             if (ended != name) return;
             player.AnimationFinished -= Ended;
+            i.DeadEnded = null;
             i.DeadFinished = true;
             if (i.Exp <= 0) return;
             long exp = i.Exp;
             i.Exp = 0;
             ExpShown?.Invoke(i.Talk, exp);
         }
+        i.DeadEnded = Ended;
         player.AnimationFinished += Ended;
     }
 
@@ -2910,7 +3098,12 @@ public sealed partial class NpcLayer
             var pos = i.Root.Position;
             if (i.Lifted != 0f && pos != i.LiftedAt) i.Lifted = 0f;   // moved by something else (a ride, a pull): on its line again
             Godot.Vector3 next;
-            if (i.Eases)
+            if (i.Pushed)                                     // CNpc::vfunc_53 (:2360-2373): no move of its own, the push box places it
+            {
+                next = i.PushBody.IsValid ? PushStep(i, nowMs, dt) : pos;
+                i.Lifted = 0f;
+            }
+            else if (i.Eases)
             {
                 var d = i.Target - pos;
                 next = d.Length() > 600 ? i.Target : pos + d * Mathf.Min(1f, dt * 10f);

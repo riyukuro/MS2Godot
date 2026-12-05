@@ -16,6 +16,8 @@ public partial class LiveSession
     /// attack: a mob spawned by the GM chat command (MS2_LIVE_COMBAT_MOB, an npc id) beside the player, the attack key pressed
     /// once a second until the mob dies (at most 30 presses); checks: the cast was sent, damage numbers came back, the mob's
     /// exp line (its death) came back.
+    /// deathpush: attack, each press followed by a strip of shots, for the throw a killing hit gives the body (NpcLayer prints the
+    /// throw and the landing).
     /// death: mobs spawned (MS2_LIVE_COMBAT_MOB, MS2_LIVE_COMBAT_MOBS of them) until the own character dies (at most 90 s);
     /// checks: the dead flag, the tombstone, the revival dialog (or the auto-revive countdown).
     /// revive: after death, the revival dialog's free button (onRevival 1); checks: the dead flag clears.
@@ -5573,6 +5575,27 @@ public partial class LiveSession
                     Died();
                     Check($"the kill reached the client (mob {target?.ObjectId}: {(target == null ? 0 : hitCount.GetValueOrDefault(target))} number(s) on it, exp over it {expOver}, own exp line {ownExp}, dead {deadSeen}, removed {removed}, {presses} press(es))", died);
                     Shot("attack_end.png");
+                    break;
+                }
+                case "deathpush":      // the death push seen: a mob (MS2_LIVE_COMBAT_MOB) spawned and attacked (the skill MS2_LIVE_COMBAT_SKILL when set, else the attack key), each press followed by a strip of 16 shots 5 frames apart (deathpush_p<press>_f<frame>.png) until its kill came back; the throw and landing lines come from NpcLayer ("live: npc ... death push")
+                {
+                    int mob = int.Parse(Env("MS2_LIVE_COMBAT_MOB", "0")), added = npcs;
+                    hud.SubmitChatLine("/npc " + mob);
+                    await until(() => npcs > added, 60 * 5); await frames(120);
+                    Check("the mob is in the field", npcs > added && lastNpc != null);
+                    uint pushSkill = uint.Parse(Env("MS2_LIVE_COMBAT_SKILL", "0"));
+                    var target = lastNpc;
+                    int deadBefore = kills, press = 0;
+                    bool killed() => kills > deadBefore || !Alive(target);     // the exp number over the npc, or the npc gone (a server that shows no exp there)
+                    for (; press < 20 && !killed(); press++)
+                    {
+                        if (Alive(target)) { hud.FaceScripted(target.Position); await frames(10); }
+                        bool sent = pushSkill != 0 ? hud.CastSkillScripted(pushSkill) : hud.AttackScripted();
+                        if (!sent) GD.Print($"live: combat deathpush: press {press} refused");
+                        for (int f = 0; f < 80; f += 5) { await frames(5); Shot($"deathpush_p{press}_f{f + 5:00}.png"); }
+                        await frames(40);
+                    }
+                    Check($"the kill reached the client ({press} press(es))", killed());
                     break;
                 }
                 case "aimattack":      // attack, the player turned to the mob before each press; hits (damage numbers) per press
