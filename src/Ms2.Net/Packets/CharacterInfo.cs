@@ -374,6 +374,19 @@ public sealed class MyCharacter {
     }
 
     /// <summary>
+    /// The own Job packet's job (CSceneStateGame::OnJob, scenestategame.cpp:7449): the packet's skill book goes into the PC's job
+    /// system (vfunc_7), which PC::GetJobGroupId / PC::GetSubJob (pc.cpp:1269-1277) read from then on, and the local player's
+    /// NotifyStatusChanged(4) (:7463 / :7485 / :7506) redraws the job at once; <see cref="Changed"/> does that here when either
+    /// changed. The caller gives the job system's group and sub job (Ms2.Ui PlayerStateLive.ApplyJob). Nothing before the own
+    /// user block.
+    /// </summary>
+    public void ApplyJob(int jobGroup, int subJob) {
+        if (User == null || (User.JobCode == jobGroup && User.Job == subJob)) return;
+        User.JobCode = jobGroup; User.Job = subJob;
+        Changed?.Invoke();
+    }
+
+    /// <summary>
     /// A guild packet's name over a player's head (PC::vfunc_129, pc.cpp:1511): CGuildManager's FUN_1413c7700 / FUN_1413c7810
     /// (guildmanager.cpp:3108 / :3121) find the PC by name among all the field's PCs (WorldService::FUN_141bd1420, the own one
     /// included) and OnPacketGuildRenamed (:2211) takes the local player. True when the name is the own character's; the

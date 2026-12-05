@@ -58,3 +58,49 @@ public class PlayerStateLiveTests
         Assert.That(p.Apply(me), Is.EqualTo(new[] { StatusEvent.Meso }));
     }
 }
+
+/// <summary>The own Job packet's job on the HUD player (<see cref="PlayerStateLive.ApplyJob"/>, CSceneStateGame::OnJob).</summary>
+[DataFixture]
+public class PlayerStateLiveJobTests
+{
+    /// <summary>Every job group of the data's job table, at both ranks: after a job change the HUD player has the job system's
+    /// group and sub job (JobSystem::GetJobGroupID / GetSubJob) and the change sends status event 4 (Job) once.</summary>
+    [Test, GameData]
+    public void AJobChangeShowsTheNewJobOnTheHudAtOnce()
+    {
+        var jobs = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en").Skills.Jobs;
+        var groups = Enumerable.Range(0, 200).Where(g => jobs.GetJobData(g) is { SubJob1: > 0 }).ToList();
+        Assert.That(groups.Count, Is.GreaterThanOrEqualTo(10), "the job table's groups");
+        int checkedRows = 0;
+        foreach (int g in groups)
+            for (int rank = 1; rank <= 2; rank++)
+            {
+                int sub = jobs.GetJobData(g).GetSubJob(rank);
+                if (sub == 0) continue;
+                var me = new MyCharacter { User = new UserBlock { Name = "Gdcap", Level = 60, JobCode = 40, Job = 400 } };
+                var p = new PlayerState();
+                p.Apply(me);
+                int raised = 0;
+                me.Changed += () => raised++;
+                me.ApplyJob(new SkillBook { JobGroup = g, Rank = rank }, jobs);
+                var changed = p.Apply(me);
+                Assert.That((p.JobGroup, p.SubJob), Is.EqualTo((g, sub)), $"group {g} rank {rank}");
+                if (g == 40 && sub == 400)
+                    Assert.That((raised, changed.Count), Is.EqualTo((0, 0)), "the same job sends nothing");
+                else
+                    Assert.That((raised, changed), Is.EqualTo((1, new[] { StatusEvent.Job })), $"group {g} rank {rank}");
+                checkedRows++;
+            }
+        Assert.That(checkedRows, Is.GreaterThan(groups.Count), "both ranks of the groups that have two");
+    }
+
+    /// <summary>A group the table has no row for gives job group and sub job 0, as JobSystem's getters do without job data.</summary>
+    [Test, GameData]
+    public void AGroupWithoutAJobRowGivesNoJob()
+    {
+        var jobs = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en").Skills.Jobs;
+        var me = new MyCharacter { User = new UserBlock { Name = "Gdcap", JobCode = 40, Job = 400 } };
+        me.ApplyJob(new SkillBook { JobGroup = 9999, Rank = 1 }, jobs);
+        Assert.That((me.User.JobCode, me.User.Job), Is.EqualTo((0, 0)));
+    }
+}

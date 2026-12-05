@@ -256,7 +256,7 @@ public partial class LiveSession
         public override long? UgcMapExpire => s.Home.Info is { } info ? info.HomeId : null;
         public override int FieldId => s.FieldId ?? 0;
         public override int JobGroup => s.Me.User?.JobCode ?? 0;
-        /// <summary>STILL-OPEN: the client's sub job is PC m_spJobFB8 (pc.cpp:1275); the user block's job, which the Job packet does not refresh here.</summary>
+        /// <summary>PC::GetSubJob (pc.cpp:1275, the job system m_spJobFB8): the user block's job, which the own Job packets write.</summary>
         public override int SubJob => s.Me.User?.Job ?? 0;
         public override int Level => s.Me.User?.Level ?? 0;
         /// <summary>MyPC::GetCurStateId (CStateCondition): the client's state id as <see cref="OwnCurStateId"/> gives it, 1 while

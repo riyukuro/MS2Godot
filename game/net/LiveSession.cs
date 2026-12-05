@@ -3532,7 +3532,14 @@ public partial class LiveSession : Node
             {
                 var j = JobPacket.Read(p.Reader(), game.Profile);   // CSceneStateGame::OnJob (scenestategame.cpp:7449); no ExpectEnd: the client ignores trailing bytes
                 bool selfJob = j.ObjectId == selfObject;   // FindPCById: a PC not in the field yet drops the packet, as here
-                if (selfJob && j.Book != null) { SkillBook = j.Book; triggerFieldOf(this)?.EffectPreloader?.AddBook(SkillBook); SkillBookChanged?.Invoke(j.Mode); }
+                if (selfJob && j.Book != null)
+                {
+                    SkillBook = j.Book;
+                    // PC::GetJobGroupId / GetSubJob read the job system the book just went into (pc.cpp:1269-1277); the
+                    // NotifyStatusChanged(4) of modes 0/2/7 (:7463/:7485/:7506) is the HUD's redraw through Me.Changed
+                    Ms2.Ui.PlayerStateLive.ApplyJob(Me, j.Book, CaptionTables().Skills.Jobs);
+                    triggerFieldOf(this)?.EffectPreloader?.AddBook(SkillBook); SkillBookChanged?.Invoke(j.Mode);
+                }
                 if (selfJob && j.Mode == 2) MarkQuestAvailableDirty();   // NotifyChangeMyJob (scenestategame.cpp:7486): CQuestManager FUN_1416ca760
                 if (selfJob && j.Mode is 0 or 2 or 7) guide?.OnJobChanged(Me.User?.Job ?? 0);   // NotifyStatusChanged(4) with the sub job (scenestategame.cpp:7463/7485/7506)
                 if (selfJob && j.Mode == 3) ShowJobError(j.Error, j.ErrorValue);

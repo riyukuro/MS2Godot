@@ -23,6 +23,18 @@ public static class PlayerStateLive
 {
     const int Health = 4, Spirit = 7, Stamina = 10;
 
+    /// <summary>The own Job packet's skill book as the job system reads it (CSceneStateGame::OnJob, scenestategame.cpp:7449,
+    /// JobSystemCli vfunc_7), written to the own character: JobSystem::GetJobGroupID @0x140639340 (jobsystem.cpp:319) is the job
+    /// row's group and JobSystem::GetSubJob @0x1406393f0 (:327) the row's sub job of the book's rank (JobData::GetSubJob
+    /// @0x140643e60), both 0 when the table has no row for the book's group. PC::GetJobGroupId / GetSubJob (pc.cpp:1269-1277)
+    /// return these, so the HUD's job (status event 4) and every reader of the user block's job follow.</summary>
+    public static void ApplyJob(this MyCharacter me, SkillBook book, Skills.JobTable jobs)
+    {
+        if (me == null || book == null) return;
+        var row = jobs?.GetJobData(book.JobGroup);
+        me.ApplyJob(row?.JobGroupId ?? 0, row?.GetSubJob(book.Rank) ?? 0);
+    }
+
     /// <summary>Copies <paramref name="me"/> into <paramref name="p"/>; returns the status events whose values changed (the
     /// events the client's handlers send, UIStatusEventDispatcher::NotifyStatusChanged). Before the own FieldAddUser the
     /// user block is <paramref name="chosen"/>, the character list entry the session entered with (the client's PC is built
