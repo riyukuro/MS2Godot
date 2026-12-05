@@ -89,16 +89,33 @@ public class ItemGetOptionDialogTests
 
     [Test]
     [GameData]
-    public void PetModeLoadsTheDefaultsAndRaisesItsSend()
+    public void PetModeLoadsThePetFlagsAndRaisesItsSend()
     {
-        // mode 0: the pet info's flags (not in the port: the defaults), OK -> RequestPet 6 (raised)
+        // mode 0: LoadOptions reads the pet manager's info flags; OK -> RequestPet 6 (raised)
         Packs();
         var saved = new GameOption.AutoLoot { Equip = true };
-        var c = new ItemGetOptionDialogController { Mode = 0, Saved = () => saved };
+        var flags = new Ms2.Formats.World.PetLoot(Meso: true, Merat: true, Etc: false, Token: true, Equip: false, Consume: true,
+            GemStone: true, OtherDrops: true, EquipRarity: 4, PetItem: false);
+        var c = new ItemGetOptionDialogController { Mode = 0, Saved = () => saved, PetFlags = () => flags };
         var raised = new List<string>(); c.Button += raised.Add;
         c.LoadOptions();
-        Assert.That((c.Options.Equip, c.Options.Pet, c.Options.EquipGrade), Is.EqualTo((false, true, 1)));
+        var o = c.Options;
+        Assert.That((o.Meso, o.Merat, o.Etc, o.Token, o.Equip, o.Consume, o.GemStone, o.Other, o.EquipGrade, o.Pet),
+            Is.EqualTo((true, true, false, true, false, true, true, true, 4, false)), "every flag from the pet's info, not the saved options");
         c.ApplyOptions();
         Assert.That((raised.Single(), saved.Equip), Is.EqualTo(("RequestPet6", true)));
+    }
+
+    [Test]
+    public void PetModeKeepsTheDefaultsWhereTheClientSkipsAFlag()
+    {
+        // merat not read in the CN region, gemstone without feature 0x2e, pet without 0x8c; no info yet reads the zeroed table
+        var on = new Ms2.Formats.World.PetLoot(true, true, true, true, true, true, true, true, 3, false);
+        var c = new ItemGetOptionDialogController { Mode = 0, PetFlags = () => on, RegionCn = () => true, Feature = id => id != 0x2e && id != 0x8c };
+        c.LoadOptions();
+        Assert.That((c.Options.Merat, c.Options.GemStone, c.Options.Pet, c.Options.Meso), Is.EqualTo((false, false, true, true)));
+        var none = new ItemGetOptionDialogController { Mode = 0 };
+        none.LoadOptions();
+        Assert.That((none.Options.Meso, none.Options.Equip, none.Options.Pet, none.Options.EquipGrade), Is.EqualTo((false, false, false, 0)));
     }
 }

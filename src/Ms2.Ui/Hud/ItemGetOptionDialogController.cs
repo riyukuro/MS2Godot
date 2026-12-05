@@ -7,8 +7,8 @@ namespace Ms2.Ui.Hud;
 /// UIItemGetOptionDialog (client/ms2/uiitemgetoptiondialog.cpp; UI id 0x4e6c, a UIModalDialog), for its movie
 /// uiitemgetoptiondialog: the auto-loot options. <see cref="Mode"/> 1, which the inventory's onClickItemOption sets
 /// (uiinventorydialog.cpp:860), works on the character options' autoLooting block; mode 0 (the pet's) on the summoned pet's
-/// flags, sent back as RequestPet mode 6 (STILL-OPEN: the port has no pet info, so mode 0 loads the defaults and its OK is
-/// raised as <see cref="Button"/>).
+/// flags (<see cref="PetFlags"/>), sent back as RequestPet mode 6 (STILL-OPEN: that send is not ported, mode 0's OK is raised as
+/// <see cref="Button"/>).
 /// </summary>
 public sealed class ItemGetOptionDialogController : ModalDialogController
 {
@@ -34,6 +34,8 @@ public sealed class ItemGetOptionDialogController : ModalDialogController
     public Func<int, bool> Feature = _ => true;
     /// <summary>CFeatureManager::IsRegionCN.</summary>
     public Func<bool> RegionCn = () => false;
+    /// <summary>The pet manager's info flags (FUN_140c8b450(GetPetManager())), null before the pet's info arrives.</summary>
+    public Func<Ms2.Formats.World.PetLoot?> PetFlags = () => null;
     /// <summary>What the port does not do (mode 0's RequestPet send), raised by name.</summary>
     public event Action<string> Button;
 
@@ -101,11 +103,19 @@ public sealed class ItemGetOptionDialogController : ModalDialogController
     static bool? Arg(object[] args) => args is { Length: > 0 } ? Rt.ToBoolean(args[0]) : null;
 
     /// <summary>LoadOptions (@0x1419da8f0): mode 1 the reset options (FUN_141260ed0) read from the character file
-    /// (LoadGameOptionAutoLooting), here a copy of the saved ones; mode 0 the pet info's flags (STILL-OPEN: the defaults).</summary>
+    /// (LoadGameOptionAutoLooting), here a copy of the saved ones; mode 0 the pet info's flags over the new dialog's options: merat
+    /// not in the CN region, gemstone with feature 0x2e, pet with feature 0x8c (the other options keep their defaults).</summary>
     public void LoadOptions()
     {
         Options = new GameOption.AutoLoot();
-        if (Mode != 0 && Saved() is { } s) Copy(s, Options);
+        if (Mode != 0) { if (Saved() is { } s) Copy(s, Options); return; }
+        var f = PetFlags() ?? default;   // the info table is zeroed before the pet's info arrives
+        var o = Options;
+        o.Meso = f.Meso;
+        if (!RegionCn()) o.Merat = f.Merat;
+        o.Etc = f.Etc; o.Token = f.Token; o.Equip = f.Equip; o.Consume = f.Consume; o.Other = f.OtherDrops; o.EquipGrade = f.EquipRarity;
+        if (Feature(0x2e)) o.GemStone = f.GemStone;
+        if (Feature(0x8c)) o.Pet = f.PetItem;
     }
 
     /// <summary>ApplyOptions (@0x1419dabc0): mode 1 copies the options into the character's (FUN_141261310) and saves the
