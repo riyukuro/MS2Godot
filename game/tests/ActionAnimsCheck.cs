@@ -10,7 +10,8 @@ namespace Ms2Godot.Tests;
 /// byte-order mark, which stopped a field load ("Data at the root level is invalid") for a female character. Each body must
 /// give an idle, a run and a hit sequence (HIT, action 53: PC::vfunc_123(0x35), the plain hit). The remote layer loads one
 /// ActionAnims per body on its first PC and shares it: with that PC's body freed, a second body on the shared library still
-/// resolves a sequence not asked for before (a walk) without touching the freed AnimationPlayer. Prints "action anims: ok",
+/// resolves a sequence not asked for before (a walk) without touching the freed AnimationPlayer. A second load of a body (a
+/// respawn) reads none of its files again: it allocates under 1 MB. Prints "action anims: ok",
 /// quits 0, or 1.
 /// </summary>
 public partial class ActionAnimsCheck : Node
@@ -32,6 +33,15 @@ public partial class ActionAnimsCheck : Node
                 foreach (var act in new[] { ActionAnims.Act.Idle, ActionAnims.Act.Run, ActionAnims.Act.Hit })
                     if (aa.Name(act) == null) fails.Add($"{dir}: no sequence for {act}");
                 GD.Print($"action anims: {dir} idle '{aa.Name(ActionAnims.Act.Idle)}' run '{aa.Name(ActionAnims.Act.Run)}' hit '{aa.Name(ActionAnims.Act.Hit)}'");
+                // a respawn (each field load) loads the body again on the same player: the KFM, the companion xml and the
+                // action table are read once per pack set, so the second load allocates no large array (KMS2 female.kfm 35 MB)
+                long before = System.GC.GetAllocatedBytesForCurrentThread();
+                var again = ActionAnims.Load(packs, builder, md, anim, dir);
+                long reload = System.GC.GetAllocatedBytesForCurrentThread() - before;
+                GD.Print($"action anims: {dir} second load {reload / 1024} KB");
+                if (reload > 1 << 20) fails.Add($"{dir}: a second load allocated {reload / 1024} KB (the body's files read again)");
+                if (again.Name(ActionAnims.Act.Idle) != aa.Name(ActionAnims.Act.Idle) || again.DefaultTransition != aa.DefaultTransition)
+                    fails.Add($"{dir}: the second load differs from the first");
                 // the remote layer's sharing: a second body on the first one's library, the first body gone
                 var lib = anim.GetAnimationLibrary("");
                 var second = builder.Build(md, dir == "male" ? "Male" : "Female");

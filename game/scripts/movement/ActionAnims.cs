@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Godot;
 using Ms2.Formats.Model;
@@ -182,10 +183,67 @@ public sealed class ActionAnims
     // the body's actor file (female/female.kfm, male/male.kfm: the KFM whose model is the f_body / m_body we load) and its
     // sequence ids by the lower-case kf name, which is the AnimationPlayer key
     KfmFile kfm;
-    readonly Dictionary<string, int> seqIds = new(StringComparer.OrdinalIgnoreCase);
+    Dictionary<string, int> seqIds;
     // companion <bodyDir>/<bodyDir>.xml text keys (NiTextKeyExtraData::LoadBinary, NiTextKeyExtraData.cpp:59-75;
     // FUN_1414a90c0 @0x1414a90c0, ms2animationservice.cpp:349-422; installed at ms2memfile.cpp:333)
-    readonly Dictionary<string, List<(double time, string text)>> xmlKeys = new(StringComparer.OrdinalIgnoreCase);
+    Dictionary<string, List<(double time, string text)>> xmlKeys;
+
+    /// <summary>A body's KFM, its sequence ids and its companion xml keys: static data, read and parsed once per pack set and
+    /// body and shared, read only, by every load of the body (the KMS2 female.kfm is a 35 MB entry; reading it on each field
+    /// load put a large-object array on the GC heap every time).</summary>
+    sealed record BodyData(KfmFile Kfm, Dictionary<string, int> SeqIds, Dictionary<string, List<(double time, string text)>> XmlKeys);
+
+    /// <summary>Per pack set: the bodies read so far, and table/pcactiondata.xml's group 0 (type to names), read once.</summary>
+    sealed class PackData
+    {
+        public readonly Dictionary<string, BodyData> Bodies = new(StringComparer.Ordinal);
+        public Dictionary<string, string[]> Table;
+    }
+
+    static readonly ConditionalWeakTable<PackSet, PackData> perPacks = new();
+
+    static BodyData ReadBody(PackSet packs, string bodyDir)
+    {
+        var pd = perPacks.GetValue(packs, _ => new PackData());
+        lock (pd)
+        {
+            if (pd.Bodies.TryGetValue(bodyDir, out var b)) return b;
+            KfmFile kfm = null;
+            var ids = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var keys = new Dictionary<string, List<(double time, string text)>>(StringComparer.OrdinalIgnoreCase);
+            string kfmEntry = $"{bodyDir}/{bodyDir}.kfm";
+            if (packs.Exists(ModelBuilder.ModelArchive, kfmEntry))
+            {
+                kfm = KfmFile.Load(packs.Read(ModelBuilder.ModelArchive, kfmEntry));
+                foreach (var sq in kfm.Sequences)
+                    ids.TryAdd(Path.GetFileNameWithoutExtension(sq.KfPath.Replace('\\', '/')), sq.Id);
+            }
+            string xmlEntry = $"{bodyDir}/{bodyDir}.xml";
+            if (packs.Exists(ModelBuilder.ModelArchive, xmlEntry))
+            {
+                // FirstChild of each kf name (KfCompanionKeys.Parse, ms2animationservice.cpp:395); looked up by the
+                // library's lower-case keys, so a later name differing only by case adds nothing
+                foreach (var (name, list) in KfCompanionKeys.Parse(PackXml.Parse(packs.Read(ModelBuilder.ModelArchive, xmlEntry))))
+                    keys.TryAdd(name, list);
+            }
+            return pd.Bodies[bodyDir] = new BodyData(kfm, ids, keys);
+        }
+    }
+
+    static Dictionary<string, string[]> ActionTable(PackSet packs)
+    {
+        var pd = perPacks.GetValue(packs, _ => new PackData());
+        lock (pd)
+        {
+            if (pd.Table != null) return pd.Table;
+            var table = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+            var x = PackXml.Parse(packs.Read("Xml", "table/pcactiondata.xml"));
+            var group = x.Root?.Elements("group").FirstOrDefault(g => (string)g.Attribute("groupID") == "0");
+            foreach (var v in group?.Elements("v") ?? Enumerable.Empty<XElement>())
+                table[(string)v.Attribute("type")] = Array.ConvertAll(((string)v.Attribute("names") ?? "").Split(','), n => n.Trim());
+            return pd.Table = table;
+        }
+    }
 
     void AppendXmlKeys(string key, KfAnimation kf)
     {
@@ -223,11 +281,7 @@ public sealed class ActionAnims
     public static ActionAnims Load(PackSet packs, ModelBuilder builder, ModelData md, AnimationPlayer player, string bodyDir)
     {
         var aa = Body(packs, builder, md, player, bodyDir);
-        var table = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
-        var x = PackXml.Parse(packs.Read("Xml", "table/pcactiondata.xml"));
-        var group = x.Root?.Elements("group").FirstOrDefault(g => (string)g.Attribute("groupID") == "0");
-        foreach (var v in group?.Elements("v") ?? Enumerable.Empty<XElement>())
-            table[(string)v.Attribute("type")] = Array.ConvertAll(((string)v.Attribute("names") ?? "").Split(','), n => n.Trim());
+        var table = ActionTable(packs);
 
         var lib = aa.lib;
         foreach (Act a in Enum.GetValues<Act>())
@@ -258,23 +312,8 @@ public sealed class ActionAnims
     /// loaded on first use (<see cref="Sequence"/>). The skill preview's avatar plays only its emotion's sequences.</summary>
     public static ActionAnims Body(PackSet packs, ModelBuilder builder, ModelData md, AnimationPlayer player, string bodyDir)
     {
-        var aa = new ActionAnims { builder = builder, md = md, lib = player?.GetAnimationLibrary(""), bodyDir = bodyDir };
-        string kfmEntry = $"{bodyDir}/{bodyDir}.kfm";
-        if (packs.Exists(ModelBuilder.ModelArchive, kfmEntry))
-        {
-            aa.kfm = KfmFile.Load(packs.Read(ModelBuilder.ModelArchive, kfmEntry));
-            foreach (var sq in aa.kfm.Sequences)
-                aa.seqIds.TryAdd(Path.GetFileNameWithoutExtension(sq.KfPath.Replace('\\', '/')), sq.Id);
-        }
-        string xmlEntry = $"{bodyDir}/{bodyDir}.xml";
-        if (packs.Exists(ModelBuilder.ModelArchive, xmlEntry))
-        {
-            // FirstChild of each kf name (KfCompanionKeys.Parse, ms2animationservice.cpp:395); looked up by the
-            // library's lower-case keys, so a later name differing only by case adds nothing
-            foreach (var (name, list) in KfCompanionKeys.Parse(PackXml.Parse(packs.Read(ModelBuilder.ModelArchive, xmlEntry))))
-                aa.xmlKeys.TryAdd(name, list);
-        }
-        return aa;
+        var b = ReadBody(packs, bodyDir);
+        return new ActionAnims { builder = builder, md = md, lib = player?.GetAnimationLibrary(""), bodyDir = bodyDir, kfm = b.Kfm, seqIds = b.SeqIds, xmlKeys = b.XmlKeys };
     }
 
     ModelBuilder builder;
