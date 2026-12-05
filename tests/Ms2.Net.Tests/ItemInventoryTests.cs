@@ -86,7 +86,7 @@ public class ItemInventoryTests {
     }
 
     // The item event hub's vfunc_2 (@0x1419cafe0) with false, after the item left: a Remove (scenestategame.cpp:2893) and each item a
-    // smaller SetExtraSlots drops (inventory.cpp:453); an unknown uid, a move and an amount raise nothing.
+    // smaller SetExtraSlots drops (inventory.cpp:453); an unknown uid, a move without the inventory dialog and an amount raise nothing.
     [Test] public void RemoveAndShrinkRaiseTheLeftItemAfterItLeft() {
         var book = new ItemBook { TabOf = id => id / 10000000, BaseSlots = tab => 4 };
         var seen = new List<(long, bool, bool)>();
@@ -102,6 +102,39 @@ public class ItemInventoryTests {
         seen.Clear();
         book.Apply(Read(book, w => { w.WriteByte(12); w.WriteByte(2); w.WriteInt(2); }));        // capacity 6: slots 8 and 9 go
         Assert.That(seen.OrderBy(x => x.Item1), Is.EqualTo(new[] { (12L, false, false), (13L, false, false) }));
+    }
+
+    // Mode 3 (scenestategame.cpp:2913-2927): an entry with uid 0 raises vfunc_2(item, true) for the item at that slot of the inventory
+    // dialog's selected tab (GetItemAt, categories 0-14), before the other entry's item takes its slot; the item stays in the bag.
+    // The second entry's lookup no longer sees the item the first entry took out; another tab, a closed dialog or an empty slot
+    // raise nothing.
+    [Test] public void AMoveToAnEmptySlotRaisesTheMovedItemFromTheDialogTab() {
+        int? tab = null;
+        var book = new ItemBook { TabOf = id => id / 10000000, BaseSlots = tab => 8, SelectedTab = () => tab };
+        var seen = new List<(long, bool, short)>();
+        book.Removed += (it, moved) => seen.Add((it.Uid, moved, it.InventorySlot));
+        book.Apply(Read(book, w => { w.WriteByte(6); w.WriteShort(3); Item(w, 20000001, 11, 1, 1); Item(w, 20000002, 12, 2, 1); Item(w, 30000001, 13, 1, 1); }));
+        void Move(long uidA, short slotA, long uidB, short slotB) =>
+            book.Apply(Read(book, w => { w.WriteByte(3); w.WriteLong(uidA); w.WriteShort(slotA); w.WriteLong(uidB); w.WriteShort(slotB); }));
+        Move(0, 1, 11, 5);                                  // the dialog is closed
+        Assert.That(seen, Is.Empty);
+        tab = 2;
+        Move(0, 5, 11, 1);                                  // item 11 back from 5 to 1
+        Assert.That(seen, Is.EqualTo(new[] { (11L, true, (short) 5) }));
+        Assert.That(book.Get(11).InventorySlot, Is.EqualTo(1));
+        seen.Clear();
+        Move(11, 3, 0, 1);                                  // second entry: slot 1 held item 11, already taken out
+        Assert.That(seen, Is.Empty);
+        Move(12, 4, 0, 2);                                  // slot 2 (item 12) was moved to 4 by the first entry
+        Assert.That(seen, Is.Empty);
+        Move(0, 4, 13, 6);                                  // tab 2's slot 4 holds item 12, raised; item 13 is tab 3
+        Assert.That(seen, Is.EqualTo(new[] { (12L, true, (short) 4) }));
+        seen.Clear();
+        tab = 3; Move(0, 7, 11, 2);                         // an empty slot of the tab
+        Assert.That(seen, Is.Empty);
+        tab = 15; book.Apply(Read(book, w => { w.WriteByte(6); w.WriteShort(1); Item(w, 150000001, 14, 3, 1); }));
+        Move(0, 3, 0, 0);                                   // the survival tab is no client category
+        Assert.That(seen, Is.Empty);
     }
 
     // CItem::FUN_140523c40 (item.cpp:2759) fails for an item without data: no body is read and nothing is added.

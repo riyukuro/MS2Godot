@@ -201,11 +201,21 @@ public sealed class ItemBook {
         }
         return false;
     }
+    /// <summary>Mode 3's uid 0 entry: Unk_Inventory::GetItemAt(tab, slot) (inventory.cpp:929, categories 0-14 only) of the dialog's
+    /// tab; <paramref name="gone"/> is the item the first entry took out of the bag (RemoveItem) before this lookup.</summary>
+    void RaiseMovedFrom(short slot, EquipItem gone) {
+        if (Removed == null || TabOf == null || SelectedTab?.Invoke() is not int tab || (uint) tab >= SurvivalTab) return;
+        foreach (var i in items.Values)
+            if (i != gone && i.InventorySlot == slot && TabOf(i.Id) == tab) { Removed(i, true); return; }
+    }
     /// <summary>The negation of CItem::FUN_140528980: an expiry time that has passed.</summary>
     static bool Expired(EquipItem it, long now) => it.ExpiryTime > 0 && it.ExpiryTime <= now;
     public IReadOnlyDictionary<int, int> ExtraSlots => extra;
     readonly Dictionary<int, int> extra = new();
     public Func<int, int> TabOf { get; set; }
+    /// <summary>Unk_BreakDialog&lt;UIInventoryDialog&gt;(0x4e2d) then GetSelectedTab (m_194, uiinventorydialog.cpp:1094): the inventory
+    /// dialog's tab, null without the dialog. Mode 3 reads it for an entry with uid 0.</summary>
+    public Func<int?> SelectedTab { get; set; }
     /// <summary>The item's max stack (CItemData property slotMax, CItem::GetSlotMax). Without it an Amount is stored as sent.</summary>
     public Func<int, uint> MaxStackOf { get; set; }
     /// <summary>The base slot count of a tab (FUN_140a66510). Without it the slot range and the shrink of SetExtraSlots are not enforced.</summary>
@@ -230,8 +240,8 @@ public sealed class ItemBook {
     public event Action<EquipItem> Added;
     /// <summary>The item event hub's vfunc_2 (@0x1419cafe0, UIItemEventListener vfunc_3) for an item that left the bag, raised after it
     /// left: mode 1 Remove (scenestategame.cpp:2893) and each item a smaller SetExtraSlots drops (inventory.cpp:453), both with false.
-    /// STILL-OPEN: mode 3 (:2926) raises it with true for the item at an empty source slot of the open inventory dialog's selected
-    /// tab; the bag does not know that tab, so a move raises nothing here.</summary>
+    /// Mode 3 (:2913-2927) raises it with true, inside the move, for each entry with uid 0: the item at that slot of the inventory
+    /// dialog's selected tab (<see cref="SelectedTab"/>), which is the moved item before it takes its new slot.</summary>
     public event Action<EquipItem, bool> Removed;
     /// <summary>Mode 0xa: the expand done (OnItemInventory's FUN_140d73bc0(0x2a2), <see cref="ItemInventoryAnswer.ExpandDone"/>).</summary>
     public event Action ExpandCompleted;
@@ -246,10 +256,12 @@ public sealed class ItemBook {
             case ItemMessage.Remove x: if (items.Remove(x.Uid, out var gone)) { Changed?.Invoke(x.Uid); Removed?.Invoke(gone, false); } break;
             case ItemMessage.Amount x: if (items.TryGetValue(x.Uid, out var a)) { a.Amount = Clamp(a.Id, x.Count); Changed?.Invoke(x.Uid); } break;
             case ItemMessage.Move x: {
-                // both items leave the bag, take their new slot and come back; an uid of 0 is an empty slot
-                var a1 = x.UidA != 0 ? Get(x.UidA) : null; var b1 = x.UidB != 0 ? Get(x.UidB) : null;
-                if (a1 != null) a1.InventorySlot = x.SlotA;
-                if (b1 != null) b1.InventorySlot = x.SlotB;
+                // scenestategame.cpp:2913-2935: entry by entry, an uid of 0 raises Removed(true) for the item at that slot of the
+                // inventory dialog's tab, else the item leaves the bag and takes its new slot; then both come back
+                var a1 = x.UidA != 0 ? Get(x.UidA) : null;
+                if (x.UidA == 0) RaiseMovedFrom(x.SlotA, null); else if (a1 != null) a1.InventorySlot = x.SlotA;
+                var b1 = x.UidB != 0 ? Get(x.UidB) : null;
+                if (x.UidB == 0) RaiseMovedFrom(x.SlotB, a1); else if (b1 != null) b1.InventorySlot = x.SlotB;
                 Changed?.Invoke(0); break;
             }
             case ItemMessage.Update x: if (x.Item != null) { items[x.Item.Uid] = x.Item; Changed?.Invoke(x.Uid); } break;

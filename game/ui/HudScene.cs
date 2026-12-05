@@ -2073,6 +2073,8 @@ public partial class HudScene : Node, IUiStageHost
                 live.Items.ErrorReceived += onError;
                 live.Items.ExpandCompleted += onExpandDone;
                 live.Items.ExtraSlotsSet += onExtraSlots;
+                Func<int?> selectedTab = () => InventoryTab;   // mode 3's dialog tab (scenestategame.cpp:2919)
+                live.Items.SelectedTab = selectedTab;
                 unwatchNewItems = () =>
                 {
                     unwatchAutoEquip();
@@ -2080,6 +2082,7 @@ public partial class HudScene : Node, IUiStageHost
                     live.Items.ErrorReceived -= onError;
                     live.Items.ExpandCompleted -= onExpandDone;
                     live.Items.ExtraSlotsSet -= onExtraSlots;
+                    if (live.Items.SelectedTab == selectedTab) live.Items.SelectedTab = null;
                 };
             }
         }
