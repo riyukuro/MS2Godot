@@ -102,6 +102,7 @@ public sealed partial class RemoteLayer : Node3D
     readonly LiveHpBars bars;
     readonly LiveBuffBalloons balloons;
     readonly LiveShieldBars shields;
+    readonly LiveTamingBars tamings;
     readonly PackSet packs;
     readonly Dictionary<int, Remote> users = new();
     /// <summary>Per gender: the body model, its action sequences and the animation library they are in, shared by the PCs
@@ -685,6 +686,15 @@ public sealed partial class RemoteLayer : Node3D
             SelfObjectId = () => Tracker.SelfObjectId,
             Viewer = () => LiveSession.Instance?.OwnPlayer,
             InParty = id => LiveSession.Instance?.Party is { PartyId: not 0 } p && p.Find(id) != null,
+        });
+        // UITamingBar (0x4f3b): the taming gauge of a field pet the local player tames (CPet::SetKind, SyncPetTamingPoint)
+        field.AddChild(tamings = new LiveTamingBars(packs)
+        {
+            Resolve = TamingTarget,
+            SelfObjectId = () => Tracker.SelfObjectId,
+            Viewer = () => LiveSession.Instance?.OwnPlayer,
+            MaxNotice = TamingMaxNotice,
+            Retag = npcs.RetagPet,
         });
         // GameObjectController::GetGravity: the field's scene gravity, as the field gives the local player
         // STILL-OPEN: a field without the local player (none in a live field) falls back to the default scene gravity
@@ -1546,8 +1556,10 @@ public sealed partial class RemoteLayer : Node3D
                         new Vec3(na.Npc.Position.X, na.Npc.Position.Y, na.Npc.Position.Z));
                     if (na.Pet != null && npcs.Placed(na.Npc.ObjectId) != null) PetAdded?.Invoke(na.Pet);   // OnFieldAddPet after OnObjectCreated (scenestategame.cpp:9710-9731)
                     break;
+                case PetTamingEvent pt: tamings?.Sync(pt.PetId, pt.Kind, pt.Point); break;
                 case NpcRemovedEvent nr:
                     npcs.Remove(nr.ObjectId, nr.Dead);
+                    if (!nr.Dead) tamings?.Remove(nr.ObjectId);    // CPet's teardown: RemoveTamingBarEntity
                     // FieldDeadNpc keeps the corpse's buffs and their keep effects (CNpc::vfunc_125 leaves the AdditionalCliList)
                     if (!nr.Dead) DropNpcBuffs(nr.ObjectId);
                     // the corpse stays an object (and keeps its throttle) until a later FieldRemoveNpc removes the body, or the field goes

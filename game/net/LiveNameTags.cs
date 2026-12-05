@@ -114,14 +114,15 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
 
     /// <summary>An npc's tag (FieldAddNpc), hung from its model's Eff_UI dummy. A pet's name is the packet's, or the pet name table's
     /// for its pet id when that is empty (CPet::FUN_140b10c80, <see cref="Ms2.Ui.Items.PetActor.TagText"/>); the pet's taming point
-    /// is 0 when it is made.</summary>
-    public void AddNpc(Node3D root, Node3D visual, NpcRow row, Ms2.Net.Packets.FieldAddPet pet = null)
+    /// is 0 when it is made, and CPet::SetTamingPoint (@0x140b10a10) builds the tag again with <paramref name="tamingPointMax"/>
+    /// when the point reaches or leaves TamingPetMaxPoint.</summary>
+    public void AddNpc(Node3D root, Node3D visual, NpcRow row, Ms2.Net.Packets.FieldAddPet pet = null, bool tamingPointMax = false)
     {
         Remove(root);
         if (movie == null || row == null || !row.Nametag || string.IsNullOrEmpty(row.Name)) return;
         string name = row.Name;
         if (pet != null && Ms2.Ui.Items.PetActor.TagText(pet.Name, tables.StringTableText(Ms2.Ui.Items.PetActor.PetNameTable, pet.NpcId), row.Nametag,
-                pet.OwnerId, false, tables.Common) is { } petName) name = petName;
+                pet.OwnerId, tamingPointMax, tables.Common) is { } petName) name = petName;
         var color = NpcPresence.TagColor(constants, row, false);
         var node = NpcPresence.BuildTag(movie, u, name, row.Title, color);
         if (node == null) return;

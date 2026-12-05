@@ -283,6 +283,27 @@ public class FieldTrackerTests {
         Assert.That(t.NpcSnapshot().Single().Moves, Is.EqualTo(1));
     }
 
+    /// <summary>OnSyncPetTamingPoint (scenestategame.cpp:4068, @0x14171a5f0): i32 pet id, i32 tamer, i32 point read unsigned;
+    /// FindPetById, so only a field pet's id gives the tamer and point (both servers write the same 12 bytes).</summary>
+    [Test]
+    public void SyncPetTamingPointGoesToAFieldPetOnly() {
+        var t = new FieldTracker { NpcLayoutOf = _ => default };
+        AddNpc(t, 5);
+        t.Inbound(Packet(Inbound.FieldAddPet, AddPet(600, 61100010, 61100020, 1f, 0, 0)));
+        void Sync(int id, int kind, int point) {
+            var w = new ByteWriter(); w.WriteInt(id); w.WriteInt(kind); w.WriteInt(point);
+            t.Inbound(Packet(Inbound.SyncPetTamingPoint, Bytes(w)));
+        }
+        Sync(5, 77, 300);
+        Assert.That(t.Events.OfType<PetTamingEvent>(), Is.Empty, "a plain npc is no pet: FindPetById finds nothing");
+        Sync(600, 77, 300);
+        Sync(600, 77, -1);
+        Assert.That(t.Events.OfType<PetTamingEvent>(), Is.EqualTo(new[] {
+            new PetTamingEvent(0, 600, 77, 300), new PetTamingEvent(0, 600, 77, 4294967295L) }), "the point is read unsigned");
+        var r = new ByteReader(new byte[] { 1, 0, 0, 0, 2, 0, 0, 0, 0x10, 0x27, 0, 0, 9 });
+        Assert.Throws<PacketLayoutException>(() => Ms2.Net.Packets.SyncPetTamingPoint.Read(r), "the whole body: a trailing byte is an error");
+    }
+
     /// <summary>OnFieldRemovePet (scenestategame.cpp:9614-9620): FindPetById, so only a pet's id removes an object.</summary>
     [Test]
     public void FieldRemovePetRemovesOnlyAPet() {

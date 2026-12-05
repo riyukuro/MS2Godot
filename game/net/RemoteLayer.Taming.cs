@@ -26,4 +26,21 @@ public sealed partial class RemoteLayer
             if (NodeOf(id) is { } node)
                 combat.PlayEffectOn(tamingMissEffect, node, Ms2.Ui.Hud.DamageNumbers.TamingMissKind);
     }
+
+    /// <summary>The taming layer's pet of an object id (FindPetById): a field pet of the npc layer, with its CPet height
+    /// (FUN_141670390: OffsetNpcHpbar and its bar's m_f174) and its FieldAddPet taming rank (CPet::SetGrade).</summary>
+    LiveTamingBars.Target? TamingTarget(int objectId)
+    {
+        if (npcs.PetAddOf(objectId) is not { } pet || npcs.RootOf(objectId) is not { } root) return null;
+        var anchor = npcs.AnchorOf(objectId);
+        return new(root, anchor, () => npcs.IsDead(objectId), () => bars.NpcHpBarHeight(root), pet.TamingRank);
+    }
+
+    /// <summary>CPet::SetTamingPoint (@0x140b10a10): ShowSystemNotice(GetStringCommonByKey(s_pet_msg_taming_max_point), 1, 1)
+    /// for the local tamer.</summary>
+    static void TamingMaxNotice()
+    {
+        string text = Ms2.Ui.Hud.MessageBoxData.CommonByKey("s_pet_msg_taming_max_point");
+        if (!string.IsNullOrEmpty(text)) LiveSession.Instance?.SystemNoticeSink?.Invoke(text);
+    }
 }

@@ -21,6 +21,9 @@ public sealed record NpcAddedEvent(double Time, FieldAddNpc Npc) : ReplayEvent(T
     public FieldAddPet Pet { get; init; }
 }
 public sealed record NpcRemovedEvent(double Time, int ObjectId, bool Dead) : ReplayEvent(Time);
+/// <summary>SyncPetTamingPoint (CSceneStateGame::OnSyncPetTamingPoint @0x14171a5f0): a field pet's tamer (CPet::SetKind) and
+/// taming point (CPet::SetTamingPoint), only for a pet the field has (FindPetById).</summary>
+public sealed record PetTamingEvent(double Time, int PetId, int Kind, long Point) : ReplayEvent(Time);
 /// <summary>One npc sync block (position, rotation, animation sequence id, state).</summary>
 public sealed record NpcMovedEvent(double Time, NpcSync Sync) : ReplayEvent(Time);
 
@@ -185,6 +188,15 @@ public sealed class FieldTracker {
                 bool pet;
                 lock (gate) { pet = petOwners.Remove(id); if (pet) npcs.Remove(id); }
                 if (pet) Events.Enqueue(new NpcRemovedEvent(Time, id, false));
+                break;
+            }
+            case Ms2.Net.Inbound.SyncPetTamingPoint: {
+                // OnSyncPetTamingPoint @0x14171a5f0 (scenestategame.cpp:4068): FindPetById, nothing without a pet of the id; else
+                // SetKind(tamer), then SetTamingPoint(point)
+                var t = SyncPetTamingPoint.Read(p.Reader());
+                bool pet;
+                lock (gate) pet = petOwners.ContainsKey(t.PetId);
+                if (pet) Events.Enqueue(new PetTamingEvent(Time, t.PetId, t.Kind, t.Point));
                 break;
             }
             case Ms2.Net.Inbound.NpcControl: {

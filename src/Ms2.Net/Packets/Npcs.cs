@@ -127,6 +127,20 @@ public sealed record FieldAddPet(int ObjectId, int SkinId, int NpcId, System.Num
     public static FieldAddPet Read(ByteReader r, ProtocolProfile profile) => Read(r);
 }
 
+/// <summary>
+/// Inbound SyncPetTamingPoint (KMS 0x5C, GMS2 0x5D), the whole of CSceneStateGame::OnSyncPetTamingPoint @0x14171a5f0
+/// (scenestategame.cpp:4068), the same on both: i32 pet object id (FindPetById), i32 tamer's object id (CPet::SetKind),
+/// i32 taming point read unsigned (CPet::SetTamingPoint).
+/// </summary>
+public sealed record SyncPetTamingPoint(int PetId, int Kind, long Point) {
+    public static SyncPetTamingPoint Read(ByteReader r) {
+        int pet = r.ReadInt(), kind = r.ReadInt();
+        long point = (uint)r.ReadInt();
+        r.ExpectEnd("SyncPetTamingPoint");
+        return new(pet, kind, point);
+    }
+}
+
 /// <summary>Inbound FieldRemovePet (RecvOp 0x5b): CSceneStateGame::OnFieldRemovePet reads the i32 object id first.</summary>
 public sealed record PetObjectId(int ObjectId) {
     public static PetObjectId Read(ByteReader r) => new(r.ReadInt());

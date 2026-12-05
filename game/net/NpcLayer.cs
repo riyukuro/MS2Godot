@@ -159,6 +159,7 @@ public sealed partial class NpcLayer
         /// <summary>The pet's owner pc (FieldAddPet's owner id).</summary>
         public int PetOwner;
         public Ms2.Net.Packets.FieldAddPet PetAdd;   // the FieldAddPet this pet was made from (its name, for the tag)
+        public bool TamingMax;                       // CPet IsTamingPointMax: the tag carries the tamed prefix
         /// <summary>The pet's StateSummonRevive timer, and whether the state was entered (<see cref="PetReviveStep"/>).</summary>
         public readonly Ms2.Net.Replay.PetReviveState Revive = new();
         /// <summary>StateSummonRevive::vfunc_9's sequences, found on its first frame: Tired_A's id (-1: none) and the IDLE action's
@@ -688,7 +689,7 @@ public sealed partial class NpcLayer
             i.KeepEffectId = SpawnKept(row.KeepEffect, i.Visual, row.IsBoss ? Ms2.Audio.SoundMusicEffectState.CasterBoss : Ms2.Audio.SoundMusicEffectState.CasterNpc);
         }
         if (i.CorpseEffectId != 0 && row != null) { StopCorpseEffect(i); StartCorpseEffect(i, row); }   // the same for the corpse effect
-        if (Tags != null) { Tags.AddNpc(i.Root, i.Visual, row, i.PetAdd); if (i.Dead) Tags.Died(i.Root); }
+        if (Tags != null) { Tags.AddNpc(i.Root, i.Visual, row, i.PetAdd, i.TamingMax); if (i.Dead) Tags.Died(i.Root); }
         var seq = (playing != null ? model.Kfm.ByName(playing) : null) ?? model.Kfm.ByName("Idle_A");
         if (seq != null) Play(i, seq.Id);
         return true;
@@ -1730,6 +1731,20 @@ public sealed partial class NpcLayer
 
     /// <summary>The npc's row, null for no such npc or an id the table lacks.</summary>
     public NpcRow RowOf(int id) => inst.TryGetValue(id, out var i) ? table.Find(i.NpcId) : null;
+
+    /// <summary>CPet::SetTamingPoint (@0x140b10a10) reaching or leaving TamingPetMaxPoint: FUN_140b10c80 builds the pet's tag
+    /// again, with the tamed prefix while the point is at the maximum. Nothing for an id that is not a pet here.</summary>
+    public void RetagPet(int id, bool tamingMax)
+    {
+        if (!inst.TryGetValue(id, out var i) || i.PetAdd == null || i.Root == null || !GodotObject.IsInstanceValid(i.Root)) return;
+        i.TamingMax = tamingMax;
+        if (Tags == null) return;
+        Tags.AddNpc(i.Root, i.Placeholder ? null : i.Visual, table.Find(i.NpcId), i.PetAdd, tamingMax);
+        if (i.Dead) Tags.Died(i.Root);
+    }
+
+    /// <summary>The FieldAddPet an id's pet was made from; null for none.</summary>
+    public Ms2.Net.Packets.FieldAddPet PetAddOf(int id) => inst.TryGetValue(id, out var i) ? i.PetAdd : null;
 
     /// <summary>WorldService::FindPetById(id)->GetOwnerId: the owner of a pet of the field, 0 for a wild pet (no owner), -1 for
     /// an id that is no pet (FindPetById null).</summary>

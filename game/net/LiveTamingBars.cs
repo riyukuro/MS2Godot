@@ -1,0 +1,197 @@
+using Godot;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+using Ms2Godot.Ui;
+using Ms2Godot.World;
+
+namespace Ms2Godot.Net;
+
+/// <summary>
+/// The live field's UITamingBar (the uitamingbar movie, ui id 0x4f3b): the taming gauge over a field pet the local player is
+/// taming, run by <see cref="TamingBarController"/>. SyncPetTamingPoint (CSceneStateGame::OnSyncPetTamingPoint @0x14171a5f0)
+/// comes to <see cref="Sync"/>: CPet::SetKind then CPet::SetTamingPoint.
+/// <list type="bullet">
+/// <item>Layer: the HP bar's depth, as the other head-up entities.</item>
+/// <item>Offset (vfunc_9 @0x140e97c50): CPet's FUN_141670390 (OffsetNpcHpbar and the bar's m_f174) plus 5.</item>
+/// <item>Distance (Entity m_54): HpBarDistance, against the pet's distance to the local player.</item>
+/// <item>Grade (CPet::SetGrade): calc_TamingPetRank of FieldAddPet's taming rank, the bar's rank frame.</item>
+/// <item>Teardown (CPet's teardown, RemoveTamingBarEntity): a pet whose node is gone releases its bar to the pool.</item>
+/// </list>
+/// STILL-OPEN: CPet::vfunc_129's optimizer test (FUN_1409f7ea0 / FUN_14123dbd0) is not ported (never gated by it).
+/// </summary>
+public sealed partial class LiveTamingBars : CanvasLayer, IMovieLayer
+{
+    /// <summary>What the field gives for a pet's object id: its node, its Eff_UI anchor, its IsDead, its FUN_141670390 and its
+    /// FieldAddPet taming rank.</summary>
+    public readonly record struct Target(Node3D Root, Func<Vector3> Anchor, Func<bool> Dead, Func<float> Height, int TamingRank);
+
+    sealed class Tracked
+    {
+        public TamingBarController.Actor Actor; public Node3D Root; public Func<Vector3> Anchor; public Func<bool> Dead;
+        public Func<float> Height;
+    }
+
+    readonly TamingBarController controller;
+    readonly MovieDialog movie;
+    readonly Dictionary<int, Tracked> actors = new();
+    readonly Dictionary<TamingBarController.Actor, Tracked> byActor = new();
+    readonly List<int> gone = new();
+    readonly Func<TamingBarController.Actor, (float, float, float)?> project;
+    Camera3D camera;
+    Field field;
+    float u = 1;
+    bool layer;
+
+    /// <summary>The field's pet of an object id; null when there is none.</summary>
+    public Func<int, Target?> Resolve;
+    /// <summary>The local player's object id.</summary>
+    public Func<int> SelfObjectId = () => 0;
+    /// <summary>The local player: the distance is measured from it.</summary>
+    public Func<Node3D> Viewer;
+    /// <summary>ShowSystemNotice(s_pet_msg_taming_max_point, 1, 1): the pet the local player tames is tamed.</summary>
+    public Action MaxNotice;
+    /// <summary>FUN_140b10c80: the pet's tag built again, with the tamed prefix while the point is at the maximum.</summary>
+    public Action<int, bool> Retag;
+
+    /// <summary>The live field's layer, while it is in the tree.</summary>
+    public static LiveTamingBars Live { get; private set; }
+    /// <summary>The controller (null when the movie did not load).</summary>
+    public TamingBarController Controller => controller;
+
+    public LiveTamingBars(Ms2.Formats.Pack.PackSet packs)
+    {
+        Name = "LiveTamingBars";
+        Layer = 5;                       // with the name tags and the HP bars
+        Offset = UiScale.MovieOrigin;
+        MovieLayerHost.Bind(this, CommonDepth.HpBar);
+        var constants = FieldContents.Constants(packs);
+        project = Project;
+        var c = new TamingBarController
+        {
+            VisibleDistance = constants.Float("HpBarDistance", 400),
+            MaxPoint = constants.Int("TamingPetMaxPoint", 10000),
+            IsUpperTarget = id => id != 0 && id == SelfObjectId(),
+            SelfObjectId = () => SelfObjectId(),
+        };
+        try
+        {
+            var tables = GameTables.Shared(packs, GameOptions.StringLanguage);
+            movie = new MovieDialog(FieldContents.Ui(packs), c, new UiModel(tables), new Vector2(1280, 720));
+            AddChild(movie);
+            controller = c;
+        }
+        catch (Exception e) { GD.PushWarning("taming bar movie: " + e.Message); movie = null; }
+    }
+
+    public LiveTamingBars() { }
+
+    public override void _EnterTree()
+    {
+        Live = this;
+        AddToGroup(IMovieLayer.Group);
+        Resize(GetViewport().GetVisibleRect().Size);
+    }
+
+    public override void _ExitTree()
+    {
+        if (Live == this) Live = null;
+    }
+
+    /// <summary><see cref="IMovieLayer"/>: the movie laid out for the new window.</summary>
+    public void Resize(Vector2 window)
+    {
+        u = UiScale.For(window);
+        movie?.Relayout(window);
+    }
+
+    /// <summary>OnSyncPetTamingPoint (scenestategame.cpp:4068): FindPetById, then SetKind(kind) and SetTamingPoint(point); the
+    /// max-point notice and the tag rename go to the field.</summary>
+    public void Sync(int petId, int kind, long point)
+    {
+        if (controller == null) return;
+        var t = Track(petId);
+        if (t == null) return;
+        controller.SetKind(t.Actor, kind);
+        var r = controller.SetTamingPoint(t.Actor, point);
+        if (r.MaxNotice) MaxNotice?.Invoke();
+        if (r.Rename) Retag?.Invoke(petId, point == controller.MaxPoint);
+    }
+
+    /// <summary>The pet left the field: its bar goes back to the pool.</summary>
+    public void Remove(int petId)
+    {
+        if (controller != null) Drop(petId);
+    }
+
+    Tracked Track(int objectId)
+    {
+        if (Resolve?.Invoke(objectId) is not { } target || target.Root == null || !IsInstanceValid(target.Root)) return null;
+        if (actors.TryGetValue(objectId, out var t))
+        {
+            if (t.Root == target.Root) return t;
+            Drop(objectId);
+        }
+        t = new Tracked
+        {
+            Actor = new TamingBarController.Actor
+            {
+                ObjectId = objectId, GradeFx = TamingBarController.CalcTamingPetRank(target.TamingRank),
+                Dead = target.Dead?.Invoke() ?? false,
+            },
+            Root = target.Root, Anchor = target.Anchor, Dead = target.Dead, Height = target.Height,
+        };
+        actors[objectId] = t;
+        byActor[t.Actor] = t;
+        return t;
+    }
+
+    void Drop(int objectId)
+    {
+        if (!actors.Remove(objectId, out var t)) return;
+        byActor.Remove(t.Actor);
+        controller.Remove(t.Actor);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (controller == null || actors.Count == 0) return;
+        foreach (var (id, t) in actors)
+            if (!IsInstanceValid(t.Root)) gone.Add(id);
+        if (gone.Count > 0) { foreach (var id in gone) Drop(id); gone.Clear(); }
+        if (actors.Count == 0) return;
+        camera ??= GetViewport().GetCamera3D();
+        if (camera == null) return;
+        field ??= GetTree().GetFirstNodeInGroup(Field.Group) as Field;
+        // UIHudEntity::vfunc_15 skips an inactive entity (m_4c 0) before any actor read
+        bool any = false;
+        Vector3 eye = default;
+        foreach (var (id, t) in actors)
+        {
+            if (!controller.Entities.TryGetValue(id, out var e) || !e.Active) continue;
+            if (!any)
+            {
+                any = true;
+                var viewer = Viewer?.Invoke();
+                eye = viewer != null && IsInstanceValid(viewer) ? viewer.GlobalPosition : camera.GlobalPosition;
+            }
+            t.Actor.Distance = eye.DistanceTo(t.Root.GlobalPosition);
+            t.Actor.Dead = t.Dead?.Invoke() ?? false;
+            t.Actor.Offset = t.Height?.Invoke() ?? 0;
+        }
+        if (!any) return;
+        layer = MovieLayerHost.Layers.IsVisible(CommonDepth.HpBar);
+        controller.Process(project);
+    }
+
+    /// <summary>UIHudEntity's projection of the pet's vfunc_10 anchor ("Eff_UI"), in whole twips at the movie scale, and
+    /// FUN_1412762d0's camera-pitch shift there.</summary>
+    (float, float, float)? Project(TamingBarController.Actor a)
+    {
+        if (!layer || !byActor.TryGetValue(a, out var t) || !IsInstanceValid(t.Root)) return null;
+        var anchor = t.Anchor?.Invoke() ?? t.Root.GlobalPosition;
+        if (camera.IsPositionBehind(anchor)) return null;
+        var p = camera.UnprojectPosition(anchor);
+        float shift = field == null ? 0 : PlayerNameTag.PitchShift(field, anchor);
+        return ((float)(Math.Floor(p.X / u * 20.0) / 20.0), (float)(Math.Floor(p.Y / u * 20.0) / 20.0), shift);
+    }
+}
