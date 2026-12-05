@@ -229,6 +229,7 @@ static class Gms2Opcodes {
         [Inbound.WeddingBillboard] = 0x12C, // upstream SendOp WeddingBillboard; the KMS2 0x12A + 2 (opcodes-kms2.tsv by-model, inside the confirmed +2 band 0x11C..0x12B)
         [Inbound.FindFields] = 0x83,        // upstream SendOp FindFields
         [Inbound.DpsStat] = 0x88,           // upstream SendOp DpsStat
+        [Inbound.PotentialAbility] = 0xC0,  // upstream SendOp PotentialAbility
     };
     public static readonly Dictionary<Outbound, ushort> OutboundNumbers = new() {
         [Outbound.ResponseVersion] = 0x01,

@@ -15,9 +15,11 @@ public class CombatInfoPacketTests {
     [Test] public void TheOpcodesAreTheClientsOnBothProfiles() {
         Assert.That((ushort) Inbound.FindFields, Is.EqualTo(0x81));
         Assert.That((ushort) Inbound.DpsStat, Is.EqualTo(0x86));
+        Assert.That((ushort) Inbound.PotentialAbility, Is.EqualTo(0xBE));
         Assert.That((ushort) Outbound.DpsMode, Is.EqualTo(0x56));
         Assert.That(ProtocolProfile.Gms2.Number(Inbound.FindFields), Is.EqualTo(0x83));
         Assert.That(ProtocolProfile.Gms2.Number(Inbound.DpsStat), Is.EqualTo(0x88));
+        Assert.That(ProtocolProfile.Gms2.Number(Inbound.PotentialAbility), Is.EqualTo(0xC0));
         Assert.That(ProtocolProfile.Gms2.Number(Outbound.DpsMode), Is.EqualTo(0x57));
     }
 

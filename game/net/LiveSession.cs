@@ -2981,6 +2981,7 @@ public partial class LiveSession : Node
                 if (LiveCheck) GD.Print($"live: find fields {string.Join(",", f.FieldIds)}");
             }
             else if (game.Is(p, Inbound.DpsStat)) { }   // CSceneStateGame::OnDpsStat (scenestategame.cpp:4289) returns unless CDPSMeterSystem records; only UIDPSDialog starts it (dpsmetersystem.cpp:835), a developer dialog whose movie retail data does not carry, so nothing records here
+            else if (game.Is(p, Inbound.PotentialAbility)) { }   // FUN_141734930 (scenestategame.cpp:3889) has an empty body: the client does nothing with it
             else if (game.Is(p, Inbound.ItemDrop)) { }   // CSceneStateGame::FUN_141717560 (scenestategame.cpp:3262) has an empty body: the client does nothing with it
             else if (game.Is(p, Inbound.ItemUpdate))
             {

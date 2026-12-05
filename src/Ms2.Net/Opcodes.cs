@@ -231,6 +231,7 @@ public enum Inbound : ushort {
     WeddingBillboard = 0x12A,   // RecvOp WeddingBillboard: UIWeddingBillboardDialog's raw handler FUN_140fc3300 (uiweddingbillboarddialog.cpp); GMS2 value not verified
     FindFields = 0x81,          // RecvOp FindFields: CSceneStateGame::OnFindFields @0x141731610 (scenestategame.cpp:6497); GMS2 0x83
     DpsStat = 0x86,             // RecvOp DpsStat: CSceneStateGame::OnDpsStat @0x141731730 (scenestategame.cpp:4289); GMS2 0x88
+    PotentialAbility = 0xBE,    // RecvOp PotentialAbility: FUN_141734930 @0x141734930 (scenestategame.cpp:3889), an empty body; GMS2 0xC0
 }
 
 public enum Outbound : ushort {
