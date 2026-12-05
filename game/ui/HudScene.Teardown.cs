@@ -20,6 +20,8 @@ public partial class HudScene
         if (live != null) UnbindTalkDialogs(live);
         unwatchMastery?.Invoke();
         unwatchMastery = null;
+        unwatchLapenshard?.Invoke();
+        unwatchLapenshard = null;
         unwatchOwnSkill?.Invoke();
         unwatchOwnSkill = null;
         unwatchStorage?.Invoke();

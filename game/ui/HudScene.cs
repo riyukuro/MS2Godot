@@ -3184,6 +3184,9 @@ public partial class HudScene : Node, IUiStageHost
 
     MovieDialog lapenshardMovie;
     Ms2.Ui.Hud.LapenshardSystemController lapenshard;
+    /// <summary>Drops the open window's session handlers (its packets and the item events listener, vfunc_67 FUN_1419caeb0); run by
+    /// its close, a reopen and the HUD's leave (<see cref="UnwatchSessionLeftovers"/>), where the movie goes without its Unloaded.</summary>
+    Action unwatchLapenshard;
 
     /// <summary>CUIService::ToggleDialog(0x4f6d): the skill book's lapenshard button and the game menu entry.</summary>
     void ToggleLapenshard()
@@ -3253,7 +3256,7 @@ public partial class HudScene : Node, IUiStageHost
     void OpenLapenshard()
     {
         if (GuideRefusesOpen("LapenshardSystemDialog")) return;
-        if (lapenshardMovie != null) { lapenshardMovie.Host.Unload(); lapenshardMovie.QueueFree(); lapenshardMovie = null; }
+        if (lapenshardMovie != null) { unwatchLapenshard?.Invoke(); unwatchLapenshard = null; lapenshardMovie.Host.Unload(); lapenshardMovie.QueueFree(); lapenshardMovie = null; }
         var live = Ms2Godot.Net.LiveSession.Instance;
         var c = new Ms2.Ui.Hud.LapenshardSystemController();
         if (!hudModel.IsFeatureEnabled(Ms2.Ui.Hud.LapenshardSystemController.FeatureId)) return;
@@ -3287,9 +3290,12 @@ public partial class HudScene : Node, IUiStageHost
         Action<Ms2.Net.Packets.LapenshardMessage> onMsg = c.OnPacket;
         Action<Ms2.Net.Packets.EquipItem, bool> onItem = (it, moved) => c.OnItemEvent(it.Id, moved);   // vfunc_65 FUN_1419cae20
         if (live != null) { live.LapenshardReceived += onMsg; live.Items.Removed += onItem; }
+        Action unwatch = () => { if (live != null) { live.LapenshardReceived -= onMsg; live.Items.Removed -= onItem; } };   // vfunc_67 FUN_1419caeb0
+        unwatchLapenshard = unwatch;
         c.Unloaded += () =>
         {
-            if (live != null) { live.LapenshardReceived -= onMsg; live.Items.Removed -= onItem; }   // vfunc_67 FUN_1419caeb0
+            unwatch();
+            if (unwatchLapenshard == unwatch) unwatchLapenshard = null;
             lapenshardMovie?.Host.Unload();
             lapenshardMovie?.QueueFree();
             lapenshardMovie = null;
