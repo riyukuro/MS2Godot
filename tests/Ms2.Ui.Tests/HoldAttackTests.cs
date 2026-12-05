@@ -58,4 +58,15 @@ public class HoldAttackTests
         Assert.That(HoldAttack.Place(true, true, true), Is.EqualTo(HoldAttack.Placement.Fall), "the npc dead");
         Assert.That(HoldAttack.Place(false, true, false), Is.EqualTo(HoldAttack.Placement.Fall), "not a CNpc");
     }
+
+    [Test]
+    public void TheKeyPollStillRunsDuringAnAttachedCast()
+    {
+        // StateSkill::vfunc_8 polls the keys (FUN_1417eeb10(false)) before the chain (FUN_1417eeb10(true)) for every record:
+        // another skill key during the hold attack becomes the next cast unless the queued hold attack overwrites it this frame
+        Assert.That(HoldAttack.KeyPollRuns(false, false), Is.True, "nothing queued, the attack key up");
+        Assert.That(HoldAttack.KeyPollRuns(false, true), Is.True, "nothing queued yet, the attack key held");
+        Assert.That(HoldAttack.KeyPollRuns(true, false), Is.True, "a hold attack queued, the attack key let go");
+        Assert.That(HoldAttack.KeyPollRuns(true, true), Is.False, "a hold attack queued and the chain still gives one");
+    }
 }

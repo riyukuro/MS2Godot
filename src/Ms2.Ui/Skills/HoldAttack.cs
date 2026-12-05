@@ -34,6 +34,17 @@ public static class HoldAttack
     public static bool ChainAllowed(bool feature, bool attackDown, int jobGroup, bool running, bool found, bool isNpc) =>
         feature && attackDown && jobGroup == SkillCast.HoldAttackJobGroup && running && found && isNpc;
 
+    /// <summary>
+    /// StateSkill::vfunc_8 (stateskill.cpp:633-641) runs FUN_1417eeb10(false) and then FUN_1417eeb10(true) each frame
+    /// (:2996-3016): the first asks the key poll (MyPC::vfunc_104) for every record, attached or not, and only the second asks
+    /// FUN_1417f0230 in its place for an attached one. HoldAttackSkillID is a keyIsDown skill (both data sets), so
+    /// FUN_1417eed70 lets the chain's record follow the running one and it overwrites the key poll's m_spNext. False only when
+    /// that overwrite is certain this frame: a hold attack is queued already (<paramref name="holdAttackQueued"/>) and the chain
+    /// still gives one (<paramref name="chainOpen"/>); else the key poll runs, so another skill key pressed during the attack
+    /// becomes the next cast as in the client.
+    /// </summary>
+    public static bool KeyPollRuns(bool holdAttackQueued, bool chainOpen) => !(holdAttackQueued && chainOpen);
+
     /// <summary>The record's m_nB0 / m_strB8 (stateholddata.cpp:441-442, stateskill.cpp:2153-2154).</summary>
     public static CastRecord Attach(CastRecord r, int targetId, string node)
     {

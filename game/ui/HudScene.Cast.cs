@@ -383,9 +383,9 @@ public partial class HudScene
     {
         if (OwnSkillStateRuns())
         {
-            // a record attached to an actor polls FUN_1417f0230 in place of vfunc_104 (stateskill.cpp:2907, :3003): no key's
-            // record goes in the attached state (PollHoldAttack)
-            if (ownCast is { Attached: true }) return;
+            // an attached record still runs the key poll (FUN_1417eeb10(false), stateskill.cpp:640) before the chain's
+            // FUN_1417f0230 (:641, :3003); a press is not asked when the queued hold attack overwrites it this frame
+            if (ownCast is { Attached: true } attached && !HoldAttack.KeyPollRuns(ownNext is { Attached: true }, HoldAttackChainOpen(attached))) return;
             if (ownEnded) ownNext = r;
             else OwnPress(r, log);
             return;
@@ -399,7 +399,8 @@ public partial class HudScene
     /// accepted press replacing it), started by <see cref="TryChainOwn"/> (FUN_1417ef4a0) now for a chain type, else at the
     /// combo keys or the sequence's end; any other press is dropped, so the running motion is not restarted by its own key.
     /// With no record polled the auto change goes instead (<see cref="OwnAutoPress"/>, :3009).
-    /// A record attached to an actor (m_nB0) polls FUN_1417f0230 (:3003) instead (<see cref="PollHoldAttack"/>).
+    /// A record attached to an actor (m_nB0) also polls FUN_1417f0230 (:3003) after the keys, its record over theirs
+    /// (<see cref="PollHoldAttack"/>, <see cref="HoldAttack.KeyPollRuns"/>).
     /// STILL-OPEN: the auto change after a press this frame that the request refused is not ported; a record a motion other
     /// than the last would chain is kept until the next motion starts (<see cref="OwnNextMotion"/>; the state's enter clears
     /// m_spNext).
@@ -437,7 +438,21 @@ public partial class HudScene
     /// </summary>
     void PollOwnPress()
     {
-        if (ownCast is { Attached: true } attached) { PollHoldAttack(attached); return; }
+        if (ownCast is { Attached: true } attached)
+        {
+            // FUN_1417eeb10(false) then FUN_1417eeb10(true) (stateskill.cpp:640-641): the key poll, then the chain's record
+            // over it (HoldAttack.KeyPollRuns)
+            bool chainOpen = HoldAttackChainOpen(attached);
+            if (HoldAttack.KeyPollRuns(ownNext is { Attached: true }, chainOpen)) PollOwnKeys();
+            if ((object)ownCast == attached && OwnSkillStateRuns()) PollHoldAttack(attached, chainOpen);
+            return;
+        }
+        PollOwnKeys();
+    }
+
+    /// <summary>FUN_1417eeb10(false)'s key poll (MyPC::vfunc_104) of <see cref="PollOwnPress"/>.</summary>
+    void PollOwnKeys()
+    {
         if (framePressFrame != Engine.GetProcessFrames())
         {
             // mypc.cpp:1682: the compact pick first; with one the key pick is not asked
@@ -822,17 +837,18 @@ public partial class HudScene
 
     /// <summary>
     /// StateSkill::FUN_1417eeb10 (stateskill.cpp:2996-3016) with bChain for a record attached to an actor: FUN_1417f0230
-    /// (<see cref="HoldAttackNext"/>) in place of the key poll, the auto change (<see cref="OwnAutoPress"/>) without a record,
+    /// (<see cref="HoldAttackNext"/>) after the key poll's FUN_1417eeb10(false) (<see cref="PollOwnKeys"/>), the auto change (<see cref="OwnAutoPress"/>) without a record,
     /// then FUN_1417eed70 (<see cref="OwnPress"/>). The client makes a record each frame the key is held; here a queued hold
     /// attack is not made again, and a record refused (or not made) in the same state and window is not asked again until the
-    /// window changes, so a held key costs 0 B/frame (the outcome is the same).
+    /// window changes, so a held key costs 0 B/frame (the outcome is the same). <paramref name="chainOpen"/> is
+    /// <see cref="HoldAttackChainOpen"/> this frame.
     /// </summary>
-    void PollHoldAttack(CastRecord running)
+    void PollHoldAttack(CastRecord running, bool chainOpen)
     {
         if (ownNext is { Attached: true }) return;
         var w = OwnPressWindow();
         if ((object)holdRefusedIn == running && holdRefusedWindow.Same(w)) { if (holdRefusedNoRecord) OwnAutoPress(); return; }
-        if (!HoldAttackChainOpen(running)) { OwnAutoPress(); return; }
+        if (!chainOpen) { OwnAutoPress(); return; }
         var r = HoldAttackRecord(running.AttachId, running.AttachNode);
         if (r == null) { RefuseHoldAttack(running, w, true); OwnAutoPress(); return; }
         if (!OwnPress(r, false)) RefuseHoldAttack(running, w, false);

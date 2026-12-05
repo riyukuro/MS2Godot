@@ -47,6 +47,8 @@ public class HoldAttackDataTests
             byFriendly[row.Friendly] = byFriendly.GetValueOrDefault(row.Friendly) + 1;
             if (row.Friendly == 0) hostile.Add(row.Id);
         }
+        var skill = tables.Skills.GetSkillData((uint)skillId);
+        TestContext.WriteLine($"{DataSets.Name}: HoldAttackSkillID keyIsDown {skill?.KeyIsDown} immediateActive {skill?.ImmediateActive}");
         var glides = GlideDataTable.Load(packs);
         TestContext.WriteLine($"{DataSets.Name}: feature HoldAttack level {featureLevel} on {feature}; HoldAttackSkillID {skillId} "
             + $"({(constants.String("HoldAttackSkillID") == null ? "default" : "table")}), level 1 {(level == null ? "missing" : "present")}, motions [{motions}]");
@@ -70,6 +72,7 @@ public class HoldAttackDataTests
         Assert.That(skillId, Is.EqualTo(SkillCast.HoldAttackSkillDefault));
         Assert.That(tables.HoldAttackSkillId, Is.EqualTo(skillId), "GameTables reads Constants HoldAttackSkillID");
         Assert.That(level, Is.Not.Null, "HoldAttackSkillID level 1");
+        Assert.That(skill.KeyIsDown, Is.True, "keyIsDown: FUN_1417eed70 lets the chain's record follow its own skill (HoldAttack.KeyPollRuns)");
         Assert.That(level.Motions.Select(m => m.SequenceName), Does.Contain("Thief_Hold_Attack_01_A"));
         Assert.That(feature, Is.True, "feature HoldAttack on (KMS level 39, GMS2 41)");
         Assert.That(holdable.Count(p => p.Value), Is.GreaterThan(0), "npc models with Hold_Point nodes");
