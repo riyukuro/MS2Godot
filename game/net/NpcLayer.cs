@@ -96,6 +96,7 @@ public sealed partial class NpcLayer
         public NpcRow BossRow;                    // a boss's row (CNpcData::IsBoss), whose distances drive the field's boss music; null otherwise
         public string DeadAction;                 // m_strED0: the death sequence picked at spawn (CNpc init, :539)
         public string DeadAnim;                   // StateDeadNPC m_strAnim: the death sequence the dead state plays
+        public bool LiftDropped;                  // the dead state played a sequence the model lacks: m_unk_108 went to 0
         public bool DeadFinished;                 // StateDeadNPC m_bFinished: the death sequence reached its end
         public int CorpseEffectId;                // StateDeadNPC m_nEffect: the row's corpseEffect kept in the dead state
         public long Exp;                          // m_nE60: the exp the own PC got for this npc, shown when its death sequence ends
@@ -1311,7 +1312,7 @@ public sealed partial class NpcLayer
     /// </summary>
     static bool CorpseBox(NpcRow row, Inst i, System.Numerics.Vector3 p, out Ms2.Ui.Skills.HitBox box)
     {
-        float lift = i.Model != null && i.Model.Lift.TryGetValue(i.Sequence, out var l) ? l : 0;
+        float lift = !i.LiftDropped && i.Model != null && i.Model.Lift.TryGetValue(i.Sequence, out var l) ? l : 0;
         var placed = Ms2.Ui.Skills.SkillHit.CorpsePlaced(row, i.DeadAnim, p, i.TargetYaw, lift);
         box = placed.GetValueOrDefault();
         return placed.HasValue;
@@ -1624,11 +1625,14 @@ public sealed partial class NpcLayer
         var name = Ms2.Ui.Skills.SkillHit.CorpseHitSequence(i.DeadAnim);
         if (name == null) return;
         var seq = i.Model.Kfm.ByName(name);
-        if (seq == null) return;   // PlayAnimation of a sequence the model lacks plays nothing
+        // PlayAnimation of a sequence the model lacks plays nothing, but it has set the height off the ground for that name
+        // first (animationmanager.cpp:267-271: GetHeightFromGround of a name with no item is 0)
+        if (seq == null) { i.LiftDropped = true; return; }
         var a = Anim(i.Model, seq.Id, i.Baked != null);
-        if (a == null) { SequencesMissing++; return; }
+        if (a == null) { SequencesMissing++; i.LiftDropped = true; return; }
         Movement.ActionAnims.SetLoopMode(a, Godot.Animation.LoopModeEnum.None);   // as the death sequence's clip in Die
         Play(i, seq.Id, 1f, force: true, hold: true);
+        i.LiftDropped = false;
         CorpseHits++;
     }
 
@@ -2132,6 +2136,7 @@ public sealed partial class NpcLayer
         if (i.Model == null) return;
         var seq = row == null ? null : i.Model.Kfm.ByName(i.DeadAnim);
         var a = seq == null ? null : Anim(i.Model, seq.Id, i.Baked != null);
+        i.LiftDropped = a == null;   // its PlayAnimation sets the death sequence's height, 0 (as here) for one the model lacks
         if (a == null) { NoDeathSequence++; return; }
         Movement.ActionAnims.SetLoopMode(a, Godot.Animation.LoopModeEnum.None);   // the clip is shared: a same-value write clears every player's caches
         var (name, key) = SeqName(seq.Id);
