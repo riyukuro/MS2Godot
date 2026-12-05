@@ -116,3 +116,4 @@ The source with its build output takes about 6 GB.
 A new Satori commit, a new .NET servicing release or a new build image needs new pins in `build.sh`, a new `Ms2SatoriVersion`
 (`10.0.<patch>-msN`) and new hashes in `satori.props`. The .NET version of the SDK that exports and the runtime version
 of the Satori build must be the same: the ReadyToRun code in the export is compiled against the SDK's runtime.
+`Ms2SatoriRuntime` in `satori.props` names that version, and a Satori export with another runtime pack stops.

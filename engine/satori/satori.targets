@@ -55,6 +55,12 @@
            Text="Satori runtime files missing: @(_Ms2SatoriMissing). Build them with engine/satori/build.sh (SATORI_INSTALL_DIR=$(Ms2SatoriDir)), or export with MS2_GC=stock (docs/satori-gc.md)" />
     <Error Condition="'$(_Ms2GcUsed)' == 'satori' And '@(_Ms2StockGc->Count())' != '@(_Ms2SatoriPin->Count())'"
            Text="Expected @(_Ms2SatoriPin->Count()) stock runtime files to replace in the publish, found @(_Ms2StockGc->Count()): @(_Ms2StockGc->'%(Filename)%(Extension)')" />
+    <ItemGroup Condition="'$(_Ms2GcUsed)' == 'satori'">
+      <_Ms2StockOtherRuntime Include="@(_Ms2StockGc)" Condition="'%(NuGetPackageVersion)' != '$(Ms2SatoriRuntime)'" />
+    </ItemGroup>
+    <!-- the Satori CoreLib next to the other framework assemblies of another servicing release is an untested mix -->
+    <Error Condition="'@(_Ms2StockOtherRuntime)' != ''"
+           Text="The publish takes .NET runtime @(_Ms2StockOtherRuntime->'%(NuGetPackageVersion)'->Distinct()), the Satori build is for $(Ms2SatoriRuntime) (engine/satori/satori.props): export with the .NET SDK that bundles runtime $(Ms2SatoriRuntime), or with MS2_GC=stock (docs/satori-gc.md)" />
     <GetFileHash Files="@(_Ms2SatoriFiles)" Algorithm="SHA256" Condition="'$(_Ms2GcUsed)' == 'satori'">
       <Output TaskParameter="Items" ItemName="_Ms2SatoriHashed" />
     </GetFileHash>
