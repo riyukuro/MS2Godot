@@ -1569,8 +1569,13 @@ public sealed partial class NpcLayer
     /// - A boss the own player's cast took health from goes in MyPC's set (FUN_14152e240, :1871), and the killing record
     ///   plays the boss's kill voice (:1889-1902, <see cref="PlayBossDeathVoice"/>); a dot's hit sound (vfunc_34, :1927-1935)
     ///   is RemoteLayer's (PlayRecordSounds).
-    /// STILL-OPEN: the rest of the three (PlayInvokeEffectsByEvent(1), the boss camera, the knockback record, the hit basis,
-    /// the cast's MakeDeadPhysXActor, the dps meter and vfunc_113) is not ported here.
+    /// - The buffs' invoke effects of a cast's or a splash's record (PlayInvokeEffectsByEvent(1) unless the attack's
+    ///   invokeEffectDisable, 0x141098aa1 in vfunc_35) play in the remote layer (RemoteLayer.PlayHitInvokeEffects); the boss
+    ///   camera is <see cref="BossTargeted"/> above.
+    /// STILL-OPEN: the death push is not ported: the knockback record, the hit basis (m_unkD88 from vfunc_33's kHit) and
+    /// MakeDeadPhysXActor (@0x141096f00, :1695-1789: skill &lt;push up back&gt; times the npc's push, NPCRandomDeadPushRate,
+    /// a dynamic box flying against the terrain whose pose places the npc each frame, FUN_141097a30, and the up-action
+    /// dead sequence); nor are the dps meter and vfunc_113.
     /// </summary>
     public bool Hit(int id, NpcHitKind kind, long totalDamage, bool byLocalPlayer, Ms2.Ui.Skills.HitOwner owner,
         Ms2.Ui.Skills.SkillAttackDamage attack, bool ownerBoss = false)

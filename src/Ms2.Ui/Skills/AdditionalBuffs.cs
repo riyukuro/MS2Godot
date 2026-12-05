@@ -1194,9 +1194,18 @@ public sealed class AdditionalBuffList
         if (lv.IsKeepCondition99) StopEffects(b, b.CasterId);
     }
 
+    /// <summary>
+    /// The invoke event a damage record of <paramref name="mode"/> plays on its target's list, -1 for none: a dot tick (mode 3)
+    /// plays 0 whatever its attack (PC::vfunc_34 pc.cpp:990, CNpc::vfunc_34 @0x141098390); a cast's hit (mode 1, PC::vfunc_33
+    /// pc.cpp:891, CNpc::vfunc_33 @0x141097c40) and a splash's (modes 5 and 6, PC::vfunc_35 pc.cpp:1016, CNpc::vfunc_35
+    /// @0x141098940, the call at 0x141098aa1) play 1 when the record's attack is found with invokeEffectDisable 0. The npc's
+    /// splash plays it as the PC's does.
+    /// </summary>
+    public static int HitInvokeEvent(int mode, SkillAttackDamage attack) =>
+        mode == 3 ? 0 : mode is 1 or 5 or 6 && attack is { InvokeEffectDisable: 0 } ? 1 : -1;
+
     /// <summary>PlayInvokeEffectsByEvent @0x14096fb20: the invoke effect of each enabled effect whose level's invoke event is
-    /// <paramref name="invokeEvent"/> (1 a hit, PC::vfunc_33 / vfunc_35 and CNpc::vfunc_33 when the attack's invokeEffectDisable
-    /// is 0; 0 a dot tick, PC::vfunc_34 and CNpc::vfunc_34).</summary>
+    /// <paramref name="invokeEvent"/> (<see cref="HitInvokeEvent"/>).</summary>
     public void PlayInvokeEffectsByEvent(int invokeEvent)
     {
         if (Effects == null) return;
