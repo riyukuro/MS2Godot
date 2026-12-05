@@ -4,11 +4,12 @@ using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
 
-/// <summary>Movie calls the client's dialog drops. The closing photo, dark stream score and individual PvP movies hold an avatar view
-/// (scaleform.ms2.entity.AvatarController) whose OnAvatar* calls, and in the last two a shop basket's calls, reach only the dialog's
+/// <summary>Movie calls the client's dialog drops. The closing photo's avatar views (scaleform.ms2.entity.AvatarController) raise OnAvatar*;
+/// the dark stream score and individual PvP movies link the same class, MarketBasketItemRenderer (the basket calls) and AutoCompleteTextInput
+/// (OnSelected) through scaleform.ms2.utils.IncludeFiles without placing any of them. Every such call reaches only the dialog's
 /// vfunc_28: UIDungeonClosingPhotoDialog::vfunc_28 (@0x140e0e960, uidungeonclosingphotodialog.cpp:336) takes onAddFriend after
 /// UIDialog::vfunc_28 (@0x141925a50) and never forwards to the entry's UIAvatarPC::vfunc_27; UIDarkStreamScoreDialog and
-/// UIIndividualPvPDialog have no vfunc_28 (vftable slot 28 is UIDialog::vfunc_28). So none of them may be taken here.</summary>
+/// UIIndividualPvPDialog (and UIScoreDialog between the first and UIDialog) have no vfunc_28 (vftable slot 28 is UIDialog::vfunc_28). So none of them may be taken here.</summary>
 public class DroppedAvatarCallbackTests
 {
     static readonly string[] AvatarCalls =

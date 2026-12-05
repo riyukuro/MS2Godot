@@ -4,8 +4,10 @@ namespace Ms2.Ui.Hud;
 /// UIDarkStreamScoreDialog (client/ms2/uidarkstreamscoredialog.cpp, "DarkStreamScoreDialog", UI id 0x4ee4, movie
 /// uidarkstreamscoredialog): the points the field game score board's modes 2 and 3 show (<see cref="FieldGameScoreBoard"/>).
 /// The ctor (@0x140f35340) sets the score 0, offset 0, align 1, the tween on and SetFlag(1, 1) (<see cref="NotClosable"/>).
-/// No movie call is taken: the class has no vfunc_28 (vftable slot 28 is UIDialog::vfunc_28 @0x141925a50), so the movie's OnAvatar* (avatar view),
-/// onClickBuyBasketItem, onClickRemoveBasketItem and onSelected calls are dropped by the client too.
+/// No movie call of its own is taken: neither the class nor its base UIScoreDialog has a vfunc_28 (vftable slot 28 is UIDialog::vfunc_28
+/// @0x141925a50). The movie links scaleform.ms2.utils.IncludeFiles, so its library classes AvatarController (OnAvatar*),
+/// MarketBasketItemRenderer (onClickBuyBasketItem, onClickRemoveBasketItem) and AutoCompleteTextInput (OnSelected) list those calls,
+/// but the movie places no avatar view, basket or text input, and the client would drop the calls anyway; they are not taken here.
 /// </summary>
 public sealed class DarkStreamScoreDialogController : UiController, IScoreBoardDialog
 {

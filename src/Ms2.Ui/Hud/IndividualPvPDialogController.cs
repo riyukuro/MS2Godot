@@ -14,8 +14,9 @@ namespace Ms2.Ui.Hud;
 /// items; the register (Pvp 9), unregister (Pvp 10) and join (Pvp 0x0b) buttons follow the PvP manager's state. Arena 2 is disabled
 /// ("under renovation"). STILL-OPEN: no client code path that opens 0x4ed1 was found (no ToggleDialog/OpenDialog of the id in the
 /// recovered units); the dialog opens from tests and the live pvpmode step. The buttons are bound handlers; the class has no vfunc_28 (vftable
-/// slot 28 is UIDialog::vfunc_28 @0x141925a50), so the movie's OnAvatar* (avatar view), onClickBuyBasketItem, onClickRemoveBasketItem and
-/// onSelected calls are dropped by the client and not taken here.
+/// slot 28 is UIDialog::vfunc_28 @0x141925a50). The movie links scaleform.ms2.utils.IncludeFiles, so its library classes AvatarController
+/// (OnAvatar*), MarketBasketItemRenderer (onClickBuyBasketItem, onClickRemoveBasketItem) and AutoCompleteTextInput (OnSelected) list those
+/// calls, but the movie places no avatar view, basket or text input, and the client would drop the calls anyway; they are not taken here.
 /// </summary>
 public sealed class IndividualPvPDialogController : UiController
 {
