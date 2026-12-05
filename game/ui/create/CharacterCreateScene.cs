@@ -77,6 +77,11 @@ public partial class CharacterCreateScene : LobbyFieldScene
         current.ClickTab(i);
         return true;
     }
+    /// <summary>Scripted runs: the job codes of the page's enabled tabs, in tab order (empty when the job page is not up).</summary>
+    public static int[] EnabledJobCodesScripted() =>
+        current?.select == null || page != Page.Select ? Array.Empty<int>() : current.select.Jobs.Where(j => j.Enabled).Select(j => j.JobCode).ToArray();
+    /// <summary>Scripted runs: the job the job page shows now (0 when the page is not up).</summary>
+    public static int ShownJobScripted => current?.select != null && page == Page.Select ? current.select.ShownJob : 0;
     /// <summary>Scripted runs: the job page's back button (CharacterCreateSelectDialog.onClickPrev), as a click on it.</summary>
     public static void ClickPrevScripted() { if (page == Page.Select && current?.selectDialog?.Host is { } h) h.Invoke(h.Entity, "onClickPrev", (object)null); }
     public static bool OnCreatePage => current != null && page == Page.Create && current.create?.State == 1;

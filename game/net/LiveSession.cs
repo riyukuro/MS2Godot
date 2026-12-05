@@ -4223,8 +4223,14 @@ public partial class LiveSession : Node
             // MS2_LIVE_CREATE_JOB=<job code>: that job's tab first (the page opens on a random job)
             if (int.TryParse(System.Environment.GetEnvironmentVariable("MS2_LIVE_CREATE_JOB"), out int createJob))
             {
-                GD.Print($"live: create job {createJob} tab: {(Ms2Godot.Ui.Create.CharacterCreateScene.PickJobTabScripted(createJob) ? "clicked" : "none")}");
-                await Frames(90);
+                // a click that lands while the page is still fading in or covered is lost: read the shown job back and click again
+                for (int tries = 1; tries <= 6; tries++)
+                {
+                    GD.Print($"live: create job {createJob} tab (try {tries}): {(Ms2Godot.Ui.Create.CharacterCreateScene.PickJobTabScripted(createJob) ? "clicked" : "none")}");
+                    await Frames(60);
+                    if (Ms2Godot.Ui.Create.CharacterCreateScene.ShownJobScripted == createJob) break;
+                    GD.PushWarning($"live: create job page shows job {Ms2Godot.Ui.Create.CharacterCreateScene.ShownJobScripted}, not {createJob}");
+                }
             }
             Ms2Godot.Ui.Create.CharacterCreateScene.PickJobScripted();
             await Frames(10); await Until(() => Ms2Godot.Ui.Create.CharacterCreateScene.OnCreatePage, 600); await Frames(60);
