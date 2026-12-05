@@ -228,6 +228,11 @@ public sealed class ItemBook {
     /// here put off is raised only by the equip packet. Its listener (the highlight menu's vfunc_22) sets the gem bit only while
     /// the socket bit is set, and while that is set the menu checks every tick anyway, so nothing shown differs.</summary>
     public event Action<EquipItem> Added;
+    /// <summary>The item event hub's vfunc_2 (@0x1419cafe0, UIItemEventListener vfunc_3) for an item that left the bag, raised after it
+    /// left: mode 1 Remove (scenestategame.cpp:2893) and each item a smaller SetExtraSlots drops (inventory.cpp:453), both with false.
+    /// STILL-OPEN: mode 3 (:2926) raises it with true for the item at an empty source slot of the open inventory dialog's selected
+    /// tab; the bag does not know that tab, so a move raises nothing here.</summary>
+    public event Action<EquipItem, bool> Removed;
     /// <summary>Mode 0xa: the expand done (OnItemInventory's FUN_140d73bc0(0x2a2), <see cref="ItemInventoryAnswer.ExpandDone"/>).</summary>
     public event Action ExpandCompleted;
     /// <summary>Mode 0xc after SetExtraSlots, with the client tab: the open inventory dialog plays its expand effect.</summary>
@@ -238,7 +243,7 @@ public sealed class ItemBook {
             case ItemMessage.Add x: if (x.Item != null) { bool added = TryAdd(x.Item) == 0; if (added) Changed?.Invoke(x.Item.Uid); Added?.Invoke(x.Item); } break;
             case ItemMessage.Load x: foreach (var i in x.Items) { TryAdd(i); Added?.Invoke(i); } Changed?.Invoke(0); break;
             case ItemMessage.LoadTab x: foreach (var i in x.Items) { TryAdd(i); Added?.Invoke(i); } Changed?.Invoke(0); break;
-            case ItemMessage.Remove x: if (items.Remove(x.Uid)) Changed?.Invoke(x.Uid); break;
+            case ItemMessage.Remove x: if (items.Remove(x.Uid, out var gone)) { Changed?.Invoke(x.Uid); Removed?.Invoke(gone, false); } break;
             case ItemMessage.Amount x: if (items.TryGetValue(x.Uid, out var a)) { a.Amount = Clamp(a.Id, x.Count); Changed?.Invoke(x.Uid); } break;
             case ItemMessage.Move x: {
                 // both items leave the bag, take their new slot and come back; an uid of 0 is an empty slot
@@ -278,12 +283,17 @@ public sealed class ItemBook {
         return 0;
     }
 
-    /// <summary>Unk_Inventory::SetExtraSlots (0x140a5cb80): tabs outside the categories are ignored; a smaller capacity removes the items past it.</summary>
+    /// <summary>Unk_Inventory::SetExtraSlots (0x140a5cb80): tabs outside the categories are ignored; a smaller capacity removes the items
+    /// past it, and each removed item is raised as <see cref="Removed"/> once the new count is set.</summary>
     void SetExtraSlots(int tab, int count) {
         if (tab < 0 || tab >= Tabs) return;
         if (BaseSlots != null && TabOf != null) {
             int cap = BaseSlots(tab) + count;
-            foreach (var i in items.Values.Where(i => TabOf(i.Id) == tab && (uint) i.InventorySlot >= (uint) cap).ToList()) items.Remove(i.Uid);
+            var gone = items.Values.Where(i => TabOf(i.Id) == tab && (uint) i.InventorySlot >= (uint) cap).ToList();
+            foreach (var i in gone) items.Remove(i.Uid);
+            extra[tab] = count;
+            foreach (var i in gone) Removed?.Invoke(i, false);     // after the slots are set (inventory.cpp:453)
+            return;
         }
         extra[tab] = count;
     }

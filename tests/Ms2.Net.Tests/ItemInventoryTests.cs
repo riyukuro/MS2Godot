@@ -85,6 +85,25 @@ public class ItemInventoryTests {
         Assert.That(book.Get(12), Is.Null); Assert.That(book.Get(11), Is.Not.Null); Assert.That(book.ExtraSlots[2], Is.EqualTo(2));
     }
 
+    // The item event hub's vfunc_2 (@0x1419cafe0) with false, after the item left: a Remove (scenestategame.cpp:2893) and each item a
+    // smaller SetExtraSlots drops (inventory.cpp:453); an unknown uid, a move and an amount raise nothing.
+    [Test] public void RemoveAndShrinkRaiseTheLeftItemAfterItLeft() {
+        var book = new ItemBook { TabOf = id => id / 10000000, BaseSlots = tab => 4 };
+        var seen = new List<(long, bool, bool)>();
+        book.Removed += (it, moved) => seen.Add((it.Uid, moved, book.Get(it.Uid) != null));
+        book.Apply(Read(book, w => { w.WriteByte(12); w.WriteByte(2); w.WriteInt(6); }));
+        book.Apply(Read(book, w => { w.WriteByte(6); w.WriteShort(3); Item(w, 20000001, 11, 1, 1); Item(w, 20000002, 12, 8, 1); Item(w, 20000003, 13, 9, 1); }));
+        book.Apply(Read(book, w => { w.WriteByte(2); w.WriteLong(11); w.WriteInt(3); }));
+        book.Apply(Read(book, w => { w.WriteByte(3); w.WriteLong(11); w.WriteShort(2); w.WriteLong(0); w.WriteShort(1); }));
+        book.Apply(Read(book, w => { w.WriteByte(1); w.WriteLong(99); }));
+        Assert.That(seen, Is.Empty);
+        book.Apply(Read(book, w => { w.WriteByte(1); w.WriteLong(11); }));
+        Assert.That(seen, Is.EqualTo(new[] { (11L, false, false) }));
+        seen.Clear();
+        book.Apply(Read(book, w => { w.WriteByte(12); w.WriteByte(2); w.WriteInt(2); }));        // capacity 6: slots 8 and 9 go
+        Assert.That(seen.OrderBy(x => x.Item1), Is.EqualTo(new[] { (12L, false, false), (13L, false, false) }));
+    }
+
     // CItem::FUN_140523c40 (item.cpp:2759) fails for an item without data: no body is read and nothing is added.
     [Test] public void UnknownItemIdReadsNoBodyAndIsNotAdded() {
         ItemReader.Known = id => id != 20000002;
