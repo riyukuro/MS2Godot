@@ -167,7 +167,12 @@ public sealed partial class EffectObjectNode : Node3D, IEffectObjectClips
 
     public override void _Process(double delta) => Step((float)delta);
 
-    /// <summary>One frame: the delay, then the object made, then the part's life, then the object placed and played.</summary>
+    /// <summary>One frame: the delay, then the object made, then the part's life, then the object placed and played.
+    /// STILL-OPEN: the client makes the object at spawn, before the part's start delay (CreateEffect calls vfunc_3,
+    /// effectservice.cpp:335; the object is made in nifeffectparam.cpp:685-691), and places it every tick
+    /// (nifeffectparam.cpp:845-852) at the root's world translate, while the root is attached and updated only at the start
+    /// (vfunc_4, :874-880). Where the object stands during a delay is therefore unread, so it is made at the start here.
+    /// No data part has a delay (the one effect object part in every data set has 0).</summary>
     public void Step(float dt)
     {
         if (delay > 0) { delay -= dt; return; }
