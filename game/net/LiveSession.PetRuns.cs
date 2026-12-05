@@ -48,6 +48,22 @@ public partial class LiveSession
             check($"pet item {id}: {expect}", Done());
             return true;
         }
+        if (step.StartsWith("petoption:"))     // petoption:<boxes>: the item get option dialog in the pet mode with only those boxes on (slash separated: equip, consume, etc, gemstone, meso, merat, token, other, pet; none for no box), OK
+        {
+            var before = Pets.Loot;
+            hud.OpenInventoryScripted();
+            await frames(10);
+            check("the pet option dialog opens", hud.OpenPetOptionScripted());
+            await frames(60);
+            shot("petoption_open.png");
+            long sentBefore = PetFlagsSent;
+            check("OK applies the boxes", hud.ApplyPetOptionScripted(step[10..]));
+            await until(() => PetFlagsSent > sentBefore && Pets.Loot is { } l && !Equals(l, before), 60 * 5);
+            await frames(30);
+            GD.Print($"live: pet option {step[10..]}: sent {PetFlagsSent - sentBefore}, loot {before} -> {Pets.Loot}");
+            check("RequestPet 6 was sent once", PetFlagsSent - sentBefore == 1);
+            return true;
+        }
         if (step == "petesc" || step.StartsWith("petesc:"))   // petesc[:n]: Escape pressed n times (2 by default: a guide
         {                                                       // window the field entry opened closed)
             int presses = step.Length > 7 && int.TryParse(step.AsSpan(7), out int n) ? n : 2;

@@ -39,4 +39,18 @@ public partial class HudScene
         if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"item get option: mode {mode} load={itemGetOptionMovie.Loaded}");
         uiRoot.AddChild(itemGetOptionMovie);
     }
+
+    /// <summary>The live run's pet option step: opens the dialog in mode 0 (the bag's pet info button), true when it is open.</summary>
+    internal bool OpenPetOptionScripted() { OpenItemGetOption(0); return ItemGetOptionOpen; }
+
+    /// <summary>The live run's pet option step: the check boxes named in <paramref name="on"/> (slash separated: equip, consume, etc,
+    /// gemstone, meso, merat, token, other, pet) on and the rest off through the dialog's own callbacks, then OK.</summary>
+    internal bool ApplyPetOptionScripted(string on)
+    {
+        if (!ItemGetOptionOpen) return false;
+        var names = new System.Collections.Generic.HashSet<string>(on.Split('/', System.StringSplitOptions.RemoveEmptyEntries));
+        foreach (var n in new[] { "equip", "consume", "etc", "gemstone", "meso", "merat", "token", "other", "pet" })
+            itemGetOption.OnCallback("oncheck" + n, new object[] { names.Contains(n) });
+        return itemGetOption.OnCallback("onclickok", System.Array.Empty<object>());
+    }
 }

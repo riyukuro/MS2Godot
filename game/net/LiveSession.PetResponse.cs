@@ -31,8 +31,11 @@ public partial class LiveSession
 
     /// <summary>UIItemGetOptionDialog::ApplyOptions mode 0 (uiitemgetoptiondialog.cpp:383-385): RequestPet 6 with the flags. The stored
     /// flags change when the server answers with its flags update (OnPetFlagsUpdate), not here.</summary>
+    internal long PetFlagsSent, PetItemPickFrames;
+
     public void SendPetFlags(PetFlags flags)
     {
+        PetFlagsSent++;
         if (LiveCheck) GD.Print($"live: pet flags sent {flags}");
         Send(new PetFlagsRequest(flags));
     }
@@ -42,6 +45,7 @@ public partial class LiveSession
     internal void PetItemPickFrame(int petObjectId, int ownerObjectId)
     {
         if (ownerObjectId == 0 || ownerObjectId != selfObject) return;
+        if (LiveCheck && PetItemPickFrames++ % 60 == 0) GD.Print($"live: pet {petObjectId} in the item pick state, frame {PetItemPickFrames}");
         drops?.PetStatePickup(petObjectId);
     }
 
