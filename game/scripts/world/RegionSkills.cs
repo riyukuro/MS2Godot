@@ -593,11 +593,6 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
                 ObjectsSpawned++;
                 if (sc == null) { Spawned++; continue; }
             }
-            // STILL-OPEN: a part's <lerp type="bird"> moves its effect root (CNifEffect::vfunc_3 sets a CBirdMovement on it,
-            // nifeffectparam.cpp:693-701; EffectNode::UpdateWorldData steps it, effectservice.cpp:967-970). Only the effect
-            // object follows the bird here (EffectObject.Bird); a plain nif part's root stays where it is placed (88 such parts
-            // in 33 effect xmls, the same in every data set): flying such a root needs a per-frame world step on EffectInstance
-            // and a look check of each part against the client, not part of the effect object port.
             var fx = new EffectInstance(sc, builder, duration, seed++, part.UseLighting, true, part.Duration <= 0) { Name = "RegionSkill_" + seed, Delay = part.StartDelay };
             fx.Bird = Ms2.Formats.World.BirdMovement.For(part);   // the part's lerp (nifeffectparam.cpp:693-702)
             if (actor != null && part.AttachKind == 0)
