@@ -178,6 +178,11 @@ public sealed class SkillMagicGuides
         return g;
     }
 
+    /// <summary>StateSkill::vfunc_5 (stateskill.cpp:556-561), run on every exit of a skill state with a record: a skill with
+    /// magicControl enable != 0 releases the own current guide whose tag id is its cast id (<see cref="ReleaseCast(long)"/>).
+    /// No check of the state that follows: the exit releases even when the next motion goes on. Returns it, null for none.</summary>
+    public SkillMagicGuide ReleaseCast(SkillData skill, long castId) => skill is { MagicControlEnable: not 0 } ? ReleaseCast(castId) : null;
+
     /// <summary>The field's end: the world's objects go with it.</summary>
     public void Clear() => live.Clear();
 }

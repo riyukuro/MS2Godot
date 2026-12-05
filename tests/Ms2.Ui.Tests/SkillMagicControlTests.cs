@@ -231,4 +231,20 @@ public class SkillMagicControlTests
         Assert.That(b.MoveSpeed, Is.Zero, "released: GetMoveSpeed 0");
         Assert.That(guides.Find(Tag + 1, out var p, out _) && p == At, Is.True, "still registered after the release");
     }
+
+    [Test]
+    public void EveryExitOfAMagicControlCastReleasesItsGuide()
+    {
+        // StateSkill::vfunc_5 (stateskill.cpp:556-561): the skill's enable and the guide's tag decide, not the next state
+        var control = new SkillData { MagicControlEnable = 2, MagicControlMoveSpeed = 450, MagicControlMaxDistance = 1200 };
+        var plain = new SkillData();
+        var guides = new SkillMagicGuides();
+        var g = guides.Create(1, Me, true, At, Facing, new GuideMagic(Tag, 1, 1, 0, 0, new List<(long, byte)>()), control, out _);
+        Assert.That(guides.ReleaseCast(plain, Tag), Is.Null, "a skill without magicControl releases nothing");
+        Assert.That(guides.ReleaseCast((SkillData)null, Tag), Is.Null, "no skill row");
+        Assert.That(g.Released, Is.False);
+        Assert.That(guides.ReleaseCast(control, Tag + 1), Is.Null, "another cast id");
+        Assert.That(guides.ReleaseCast(control, Tag), Is.SameAs(g), "the exit of the cast whose id is the guide's tag");
+        Assert.That(g.Released, Is.True);
+    }
 }

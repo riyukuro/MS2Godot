@@ -898,13 +898,13 @@ public partial class HudScene
 
     /// <summary>StateSkill's exits vfunc_5 and vfunc_7 (stateskill.cpp:520, :582): CMagicService::RemoveCasterModels(m_nCastId, 0, 0),
     /// the running cast's delay-0 magics that have not fired are dropped (<see cref="OwnTagMagics.CancelCaster"/>). vfunc_5
-    /// (:556-561) also releases the own magic control guide whose tag is the cast id (<see cref="Net.LiveSession.ReleaseOwnMagicGuide"/>),
-    /// unless the state goes on with the same cast's next motion (<paramref name="next"/>).</summary>
-    void CancelOwnMagics(CastRecord next = null)
+    /// (:556-561) also releases, on every exit with a record, the own magic control guide whose tag is the cast id
+    /// (<see cref="Net.LiveSession.ReleaseOwnMagicGuide"/>).</summary>
+    void CancelOwnMagics()
     {
         if (ownCast == null) return;
         ownTagMagics.CancelCaster(ownCast.CastId, (int)Time.GetTicksMsec());
-        if (ownCast != next && ownCast.Skill is { MagicControlEnable: not 0 }) Net.LiveSession.Instance?.ReleaseOwnMagicGuide(ownCast.CastId);
+        Net.LiveSession.Instance?.ReleaseOwnMagicGuide(ownCast.Skill, ownCast.CastId);
     }
 
     FrameOnce ownEndStepFrame;                     // the end step runs once a frame (StateSkill::vfunc_8)
@@ -1238,7 +1238,7 @@ public partial class HudScene
     void StartOwnAttacks(Player me, CastRecord r)
     {
         LeaveOwnHeldItem(ownCast);                 // the running skill state's exit
-        CancelOwnMagics(r);
+        CancelOwnMagics();
         EndOwnTagEffects();
         StopOwnPause();                            // the motion's start (FUN_1417f0940 :2225)
         ownCastingBar.Stop(OwnCastingBar, false);  // vfunc_5's StopCastingBar (stateskill.cpp:570)

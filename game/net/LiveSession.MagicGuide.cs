@@ -93,11 +93,11 @@ public sealed partial class LiveSession
         return false;
     }
 
-    /// <summary>StateSkill::vfunc_5 (stateskill.cpp:556-561): the end of the own cast <paramref name="castId"/> releases the own
-    /// guide whose tag is that cast id.</summary>
-    public void ReleaseOwnMagicGuide(long castId)
+    /// <summary>StateSkill::vfunc_5 (stateskill.cpp:556-561): the end of the own cast <paramref name="castId"/> of a magic control
+    /// skill releases the own guide whose tag is that cast id (<see cref="SkillMagicGuides.ReleaseCast(SkillData, long)"/>).</summary>
+    public void ReleaseOwnMagicGuide(SkillData skill, long castId)
     {
-        var g = MagicGuides?.ReleaseCast(castId);
+        var g = MagicGuides?.ReleaseCast(skill, castId);
         if (g == null) return;
         if (LiveCheck) GD.Print($"live: magic guide {g.GuideId} released by the end of cast {castId}");
     }
