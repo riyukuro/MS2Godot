@@ -93,12 +93,41 @@ public static class UiCode
 
     /// <summary>Puts Satori into its low latency mode at start-up (docs/satori-gc.md): its full collections then do not
     /// move objects, which stops every thread for a time that grows with the heap (310 and 375 ms in two combat runs), and
-    /// move a few sparse regions at a time instead. <c>MS2_GC_LATENCY=interactive</c> keeps the runtime's default mode.
-    /// The stock GC keeps its default.</summary>
+    /// move a few sparse regions at a time instead. The heap's free gaps then add up (2 GB in an hour) until a field load
+    /// compacts it (<see cref="CompactUnderCover"/>), so without that compaction (<c>MS2_GC_COMPACT_ON_LOAD=0</c>) the game
+    /// keeps the runtime's default mode, as it does with <c>MS2_GC_LATENCY=interactive</c>. The stock GC keeps its default.</summary>
     public static void ApplyGcLatency()
     {
-        if (GcName != "satori" || System.Environment.GetEnvironmentVariable("MS2_GC_LATENCY") == "interactive") return;
+        if (GcName != "satori" || System.Environment.GetEnvironmentVariable("MS2_GC_LATENCY") == "interactive"
+            || System.Environment.GetEnvironmentVariable("MS2_GC_COMPACT_ON_LOAD") == "0") return;
         System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
+    }
+
+    /// <summary>Satori in its low latency mode moves no objects in its full collections, so the heap's free gaps add up over
+    /// the play (docs/satori-gc.md). A field load ends with one blocking collection that moves objects, large ones too, while
+    /// the loading screen still covers the field: the next field starts from a compact heap and its pauses fall where no frame
+    /// of play is drawn. Off in Satori's default mode (its full collections compact on their own) and on the stock GC;
+    /// <c>MS2_GC_COMPACT_ON_LOAD=0</c> turns it off.</summary>
+    public static bool CompactsUnderCover => compactsUnderCover ??= GcName == "satori"
+        && System.Runtime.GCSettings.LatencyMode is System.Runtime.GCLatencyMode.SustainedLowLatency or System.Runtime.GCLatencyMode.LowLatency
+        && System.Environment.GetEnvironmentVariable("MS2_GC_COMPACT_ON_LOAD") != "0";
+    static bool? compactsUnderCover;
+
+    /// <summary>The collection of <see cref="CompactsUnderCover"/>, run by the field load under its loading screen; prints its
+    /// time and the heap, fragmentation and resident memory before and after.</summary>
+    public static void CompactUnderCover(string field)
+    {
+        if (!CompactsUnderCover) return;
+        var before = System.GC.GetGCMemoryInfo();
+        long rssBefore = System.Environment.WorkingSet;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+        System.GC.Collect(2, System.GCCollectionMode.Forced, blocking: true, compacting: true);
+        double ms = sw.Elapsed.TotalMilliseconds;
+        var after = System.GC.GetGCMemoryInfo();
+        GD.Print($"gc: compacted under the loading screen of {field} in {ms:0.0} ms: heap {before.HeapSizeBytes >> 20} -> {after.HeapSizeBytes >> 20} MB, "
+            + $"fragmented {before.FragmentedBytes >> 20} -> {after.FragmentedBytes >> 20} MB, committed {before.TotalCommittedBytes >> 20} -> {after.TotalCommittedBytes >> 20} MB, "
+            + $"rss {rssBefore >> 20} -> {System.Environment.WorkingSet >> 20} MB, compacted {after.Compacted}");
     }
 
     /// <summary>Builds the assembly (a worker thread), then removes the per-install files no client on file is for.</summary>
