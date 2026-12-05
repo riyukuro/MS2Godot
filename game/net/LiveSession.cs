@@ -1432,6 +1432,8 @@ public partial class LiveSession : Node
     public bool SendMeretMarketBuy(MeretMarketBuy buy) { if (game == null) return false; Send(new MeretMarketBuyRequest(buy)); return true; }
     /// <summary>An item merge packet (0x74, CSceneStateGame::OnItemFusion); the item body of modes 5/6 is left in the reader.</summary>
     public event Action<ItemMergePacket, Maple2.PacketLib.Tools.ByteReader> ItemMergeReceived;
+    /// <summary>PetSkinBadge: the pet extraction answer (UIPetExtractionScrollDialog::vfunc_79 @0x140e712e0).</summary>
+    public event Action<Ms2.Net.Packets.PetSkinBadge> PetSkinBadgeReceived;
     /// <summary>An item dismantle packet (0x96, CItemBreakManager::OnItemDismantlePacket).</summary>
     public event Action<ItemDismantlePacket> ItemDismantleReceived;
     /// <summary>A Change Attributes packet (UIItemRemakeOptionDialog::vfunc_79); the item body of kinds 1, 2 and 6 is left in the
@@ -3246,6 +3248,12 @@ public partial class LiveSession : Node
                 var im = ItemMergePacket.Read(mr);   // CSceneStateGame::OnItemFusion (scenestategame.cpp:5906)
                 GD.Print($"live: item merge mode {im.Mode}");
                 ItemMergeReceived?.Invoke(im, mr);
+            }
+            else if (game.Is(p, Inbound.PetSkinBadge))
+            {
+                var pb = Ms2.Net.Packets.PetSkinBadge.Read(p.Reader());   // UIPetExtractionScrollDialog::vfunc_79 (@0x140e712e0)
+                GD.Print($"live: pet skin badge result {pb.Result}");
+                PetSkinBadgeReceived?.Invoke(pb);
             }
             else if (game.Is(p, Inbound.ChangeAttributes))
             {

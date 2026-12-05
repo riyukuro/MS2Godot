@@ -86,6 +86,10 @@ public sealed partial class InventoryController
             case "OpenItemBoxLullu":    // @0x140d22390; OpenItemBoxLulluSimple has the same handler
             case "OpenItemBoxLulluSimple":
                 return OpenLulluBox == null ? null : ItemUseDialog(item, LulluBoxDialogId, OpenLulluBox);
+            case "PetExtraction":       // @0x140d21a10: only with GemPetSkin (0x6c); 1 either way
+                if (OpenPetExtraction == null) return null;
+                return !Model.IsFeatureEnabled(PetExtractionScrollDialogController.FeatureId)
+                    || ItemUseDialog(item, PetExtractionScrollDialogController.UiId, OpenPetExtraction);
             default:
                 return null;
         }
@@ -101,6 +105,8 @@ public sealed partial class InventoryController
     public Action<Item> OpenGachaBox;
     /// <summary>The Lullu box dialog's SetBoxItemId(item id) and open. Null: the Lullu boxes are raised as unported.</summary>
     public Action<Item> OpenLulluBox;
+    /// <summary>The pet extraction dialog's SetScrollUid(item uid) and open. Null: PetExtraction is raised as unported.</summary>
+    public Action<Item> OpenPetExtraction;
     /// <summary>OpenDungeonItemBox's record of a room id (DungeonRoomTable::GetRoom, then the local player's
     /// DungeonRecordCli of the room's GetRewardRoomID): its GetBonusRewardCountNow and GetMaxCount; null for no room. Null:
     /// the dungeon box is raised as unported.</summary>

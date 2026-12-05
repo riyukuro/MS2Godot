@@ -4670,8 +4670,9 @@ public partial class HudScene : Node, IUiStageHost
         c.OpenSelectBox = OpenSelectItemBox;
         c.OpenGachaBox = OpenGachaBoxDialog;
         c.OpenLulluBox = OpenLulluBoxDialog;
+        c.OpenPetExtraction = OpenPetExtraction;
         // CUIService::IsDialogOpen of the ported item use dialogs
-        c.IsDialogOpen = id => id == ItemGachaBoxDialogController.UiId ? GachaBoxOpen : id == EnchantScrollDialogController.UiId ? EnchantScrollOpen : id == ItemLulluBoxDialogController.UiId && LulluBoxOpen;
+        c.IsDialogOpen = id => id == ItemGachaBoxDialogController.UiId ? GachaBoxOpen : id == EnchantScrollDialogController.UiId ? EnchantScrollOpen : id == ItemLulluBoxDialogController.UiId ? LulluBoxOpen : id == PetExtractionScrollDialogController.UiId && PetExtractionOpen;
         // OpenDungeonItemBox (@0x140d24e70): DungeonRoomTable::GetRoom, then the record of the room's reward room
         c.DungeonRewardCount = roomId =>
         {

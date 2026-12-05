@@ -2914,6 +2914,53 @@ public partial class InventoryTests
         if (kinds.TryGetValue("TreasureMap", out var map)) Assert.That(map[4], Is.EqualTo(map[0]), "TreasureMap: 1, nothing done");
     }
 
+    /// <summary>
+    /// Whole list: every PetExtraction scroll of the data set (needs MS2_DATA) used from the bag runs PetExtraction (@0x140d21a10):
+    /// without GemPetSkin (feature 0x6c) nothing; with it SetScrollUid and the open of 0x4f4a, nothing when it is already open;
+    /// nothing is sent and nothing raised.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void EveryPetExtractionScrollOpensItsDialog()
+    {
+        Packs();
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        var book = new ItemBook { TabOf = i => i / 10000000, BaseSlots = _ => 48 };
+        var (_, c, _) = Load(model, book);
+        var sent = new List<(long, string)>(); c.View.RequestUse = (u, a) => sent.Add((u, a));
+        var boxes = new List<MessageBoxData>(); c.ShowBox = boxes.Add;
+        var raised = new List<string>(); c.Button += raised.Add;
+        var opened = new List<long>();
+        bool open = false;
+        c.OpenPetExtraction = i => opened.Add(i.Uid);
+        c.IsDialogOpen = id => id == PetExtractionScrollDialogController.UiId && open;
+        int n = 0;
+        foreach (int id in ItemFunctionSweepTests.ItemIds(packs))
+        {
+            if (model.Tables.Items.Get(id) is not { HasFunction: true, FunctionName: "PetExtraction" }) continue;
+            long uid = 1000 + n++;
+            book.Apply(new ItemMessage.Reset(id / 10000000));
+            book.Apply(new ItemMessage.LoadTab(id / 10000000, new[] { new EquipItem { Id = id, Uid = uid, InventorySlot = 0, Amount = 1, Rarity = 1 } }));
+            var item = c.FindItem(uid);
+            model.FeatureEnabledByName = _ => false;
+            open = false;
+            c.UseItem(item, true);
+            Assert.That(opened, Is.Empty, $"{id}: no GemPetSkin, no dialog");
+            model.FeatureEnabledByName = f => f == FeatureTable.Names[PetExtractionScrollDialogController.FeatureId - 1];
+            open = true;
+            c.UseItem(item, true);
+            Assert.That(opened, Is.Empty, $"{id}: already open");
+            open = false;
+            c.UseItem(item, true);
+            Assert.That(opened, Is.EqualTo(new[] { uid }), $"{id}: SetScrollUid and the open");
+            opened.Clear();
+        }
+        TestContext.Out.WriteLine($"PetExtraction scrolls: {n}");
+        Assert.That(n, Is.GreaterThan(0), "the data has PetExtraction scrolls");
+        Assert.That((sent.Count, boxes.Count, raised.Count), Is.EqualTo((0, 0, 0)));
+    }
+
     /// <summary>A potion in the bag shows its skill's cooldown: the slot is built with the time left (ASSlot::FUN_1409c3860 ->
     /// FUN_1409c2af0, asitemslot.cpp:1032) and the cooldown events reach its movie (InvenSlot::vfunc_23 / 24, invenslot.cpp:1664),
     /// which call the slot's onCooldownStart(remain, total) / onCooldownEnd.</summary>
