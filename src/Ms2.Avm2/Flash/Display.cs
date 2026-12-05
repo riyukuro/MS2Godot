@@ -14,9 +14,10 @@ public class AsDisplayObject : AsEventDispatcher
     SymbolScope scope;
     int depth = int.MinValue;
     string blend = "normal";
+    JsonArray placeFilters;
 
     /// <summary>
-    /// The state few display objects ever have (a clip depth, a script mask, filters, a scroll rect, a scale-9 grid set by
+    /// The state few display objects ever have (a clip depth, a script mask, script filters, a scroll rect, a scale-9 grid set by
     /// script, 3D, topmost, the accessibility and soft keyboard members), kept out of the object until a value other than
     /// the default is set: most objects a movie builds are timeline shapes, clips and text fields that never use any of it.
     /// </summary>
@@ -25,7 +26,6 @@ public class AsDisplayObject : AsEventDispatcher
         public int? ClipDepth;
         public AsDisplayObject MaskObject, MaskOwner;
         public object ScriptFilters, OpaqueBackground, FocusRect;
-        public JsonArray PlaceFilters;
         public RectD? ScrollRect;
         public int TopmostLevel;
         public double[,] Held3x3;
@@ -68,7 +68,7 @@ public class AsDisplayObject : AsEventDispatcher
     public RectD? ScrollRect { get => rare?.ScrollRect; set { if (value != null || rare != null) Rare.ScrollRect = value; } }
     public object Filters { get => rare?.ScriptFilters; set { if (Filters != value) { Rare.ScriptFilters = value; MarkChanged(); } } }
     /// <summary>The filters of the timeline placement that made the object (PlaceObject3's filter list), for the renderer.</summary>
-    public JsonArray PlaceFilters { get => rare?.PlaceFilters; set { if (PlaceFilters != value) { Rare.PlaceFilters = value; MarkChanged(); } } }
+    public JsonArray PlaceFilters { get => placeFilters; set { if (placeFilters != value) { placeFilters = value; MarkChanged(); } } }
     public string Blend { get => blend; set { if (blend != value) { blend = value; MarkChanged(true); } } }
 
     static bool Same(Mat a, Mat b) => a.A == b.A && a.B == b.B && a.C == b.C && a.D == b.D && a.Tx == b.Tx && a.Ty == b.Ty;
