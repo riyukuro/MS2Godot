@@ -9,8 +9,8 @@ namespace Ms2Godot;
 /// enters (PCBase::FUN_14166ed70, <see cref="EmotionCast"/>): the skill's paramStr names the emotion of the face item's group
 /// (m_spD10, <see cref="Ms2.Ui.FaceEmotion.Group"/>); the face plays it, the name tag and the HP bar move by its offsetNameTag
 /// and the body plays its animations (PCBase::GetEmotionAnimation): anim once, then idleAnim with the bore animations.
-/// STILL-OPEN: the state effects (State::FUN_1417b92a0, StateEffectMgr::GetEffects, state.cpp:933-938); vfunc_63 (the state
-/// flags) before StateEmotionIdle's input; a mounted pc (PCBase::vfunc_59 hands the change to the ridee, pcbase.cpp:1106-1108,
+/// Both states keep their state effects (State::FUN_1417b92a0, <see cref="StateEffects"/>): a chair emotion's chair.
+/// STILL-OPEN: vfunc_63 (the state flags) before StateEmotionIdle's input; a mounted pc (PCBase::vfunc_59 hands the change to the ridee, pcbase.cpp:1106-1108,
 /// which is not ported, so nothing is entered); the up key's ride off in StateEmotionIdle (RideOffActionTakeLR, :730-754);
 /// the crawl key (0x493e5, state 3), which the port does not bind.
 /// </summary>
@@ -29,6 +29,10 @@ public partial class Player
     /// <summary>The client's s_random draw (FUN_140767ff0), for the bore pick.</summary>
     public Func<uint> EmotionRandom = () => (uint)Random.Shared.Next();
 
+    /// <summary>The emotion states' kept effects (State m_ids): StateEmotion keeps them after the face, StateEmotionIdle
+    /// after its idleAnim, both stop them on their exit (FUN_1417b9310 of State::vfunc_5).</summary>
+    public readonly Ms2.Ui.PcStateEffects StateEffects = new();
+
     /// <summary>m_f170 / m_f174 (PCBase::FUN_141670330 / FUN_141670360): added to OffsetPcNametag (vfunc_89) and OffsetPcHpbar
     /// (FUN_141670390); the emotion states set them to the row's offsetNameTag and back to 0 on their exit.</summary>
     public float NameTagOffset { get; private set; }
@@ -45,8 +49,8 @@ public partial class Player
     /// vfunc_59(0xb, StateEmotionData(id), 0, 1) from FUN_14166ed70: refused while dead (PC::vfunc_124); entered again when
     /// already in 0xb (bForce), which runs the exit first. Then StateEmotion::vfunc_4 @0x1417c3990 (:208-241): SendRequestCube
     /// with a held item; a row that is no main type 0xe keeps the state with nothing played (vfunc_3 then leaves for
-    /// StateIdle); else m_strAnim = paramStr, the name tag offsets, the face (FUN_14166ef10(anim, 1, 0, false)) and the
-    /// emotion's anim (kind 0) played from its start.
+    /// StateIdle); else m_strAnim = paramStr, the name tag offsets, the face (FUN_14166ef10(anim, 1, 0, false)), the state
+    /// effects (State::FUN_1417b92a0, stateemotionidle.cpp:233) and the emotion's anim (kind 0) played from its start.
     /// </summary>
     public void EnterEmotion(SkillData row)
     {
@@ -62,6 +66,7 @@ public partial class Player
         emotionAnim = row.ParamStr;
         NameTagOffset = row.OffsetNameTag; HpBarOffset = row.OffsetHpBar;
         FaceEmotion?.Play(emotionAnim, false, FaceMs);
+        StateEffects.Start(EmotionCast.StateEmotion, Gender, (int)row.Id);
         emotionLoop = EmotionAnimation(0);
         if (emotionLoop != null) PlayEmotion(emotionLoop, true);
         if (Ms2Godot.Net.LiveSession.LiveCheck)
@@ -74,7 +79,8 @@ public partial class Player
 
     /// <summary>
     /// StateEmotionIdle::vfunc_4 @0x1417c5d10 (:657-688), from StateEmotion's EndOfSequence: the timer reset, m_n10 = 0x6f, a
-    /// row that is no main type 0xe goes to StateIdle; else the face, the name tag offsets and the idleAnim played from its start.
+    /// row that is no main type 0xe goes to StateIdle; else the face, the name tag offsets and the idleAnim played from its start,
+    /// then the state effects (State::FUN_1417b92a0, :686).
     /// </summary>
     void EnterEmotionIdle()
     {
@@ -88,6 +94,7 @@ public partial class Player
         FaceEmotion?.Play(emotionAnim, false, FaceMs);
         NameTagOffset = row.OffsetNameTag; HpBarOffset = row.OffsetHpBar;
         if (EmotionAnimation(1) is { } idle) PlayEmotion(idle, true);
+        StateEffects.Start(EmotionCast.StateEmotionIdle, Gender, (int)row.Id);
     }
 
     /// <summary>PCBase::PlayAnimation(name, 1, bForce, false): the body's sequence of that name with the kf's own cycle;
@@ -165,9 +172,11 @@ public partial class Player
 
     /// <summary>StateEmotion::vfunc_5 @0x1417c3cb0 (:244-252): m_n10 0, the name tag offsets 0 and, unless the next state is
     /// StateEmotionIdle, the face rests (FUN_14166f8f0(0, 1)). StateEmotionIdle::vfunc_5 @0x1417c61a0 (:709-717): the data
-    /// and anim cleared, the face rests, the offsets 0.</summary>
+    /// and anim cleared, the face rests, the offsets 0. Both run State::vfunc_5 first, whose FUN_1417b9310 stops the kept
+    /// state effects (state.cpp:614-619).</summary>
     void EmotionExit(MoveState old, MoveState next)
     {
+        StateEffects.StopAll();
         if (Ms2Godot.Net.LiveSession.LiveCheck)
             GD.Print($"emotion: exit {old} -> {next} at {gameTime:0.00}, learned {(emotionRow == null || EmotionLearned == null ? "-" : EmotionLearned((int)emotionRow.Id).ToString())} anim {emotionLoop ?? "none"} left {emotionLeft:0.00}");
         NameTagOffset = HpBarOffset = 0;

@@ -990,6 +990,8 @@ public sealed partial class RemoteLayer : Node3D
     Ms2.Formats.World.EmotionTable emotionTable;
     /// <summary>StateEffectMgr's table (Table/StateEffectPC.xml), read at the first state that asks for it.</summary>
     Ms2.Ui.StateEffectPcTable stateEffects;
+    /// <summary>StateEffectMgr's one table, shared by the other PCs' states and the own PC's.</summary>
+    public Ms2.Ui.StateEffectPcTable StateEffects => packs == null ? null : stateEffects ??= Ms2.Ui.StateEffectPcTable.Load(packs);
     readonly int[] defaultFace = { -1, -1 };
 
     /// <summary>PC::vfunc_69 (pc.cpp:3094-3108) and CEmotionManager::GetGroup: the worn face item when its model has parts,
@@ -1161,8 +1163,7 @@ public sealed partial class RemoteLayer : Node3D
         // emotion, each kept on the PC (FUN_1411a49c0, SetActor) with its object kind 3 and no sight test
         pc.States.StateEffects = (type, emotion, ids) =>
         {
-            stateEffects ??= Ms2.Ui.StateEffectPcTable.Load(packs);
-            foreach (var fx in stateEffects.Effects(type, r.Gender, emotion))
+            foreach (var fx in StateEffects.Effects(type, r.Gender, emotion))
             {
                 int h = SpawnKeptEffect(fx, visual, Ms2.Audio.SoundMusicEffectState.CasterOtherPc);
                 if (LiveSession.LiveCheck) GD.Print($"live: other player {r.Name} state {type:x} effect {fx} -> {(h != 0 ? h.ToString() : "none")}");

@@ -2754,6 +2754,16 @@ public partial class LiveSession : Node
         player.EmotionLearned = id => Emotions.IsLearned(id, 1, ServerTime);
         player.BoreWaitingTickMs = Constants()?.Int("BoreWaitingTick", 20000) ?? 20000;
         player.EmotionBoreChance = Constants()?.Int("EmotionBoreAnimProbability", 100) ?? 100;
+        // their state effects (StateEffectMgr::GetEffects): kept on the own PC (FUN_1411a49c0, SetActor) in this field's layer
+        player.StateEffects.Table = () => remote?.StateEffects;
+        player.StateEffects.Spawn = fx =>
+        {
+            int h = player.Visual != null ? SpawnKeptEffect(fx, player.Visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc) : 0;
+            if (LiveCheck) GD.Print($"live: own state effect {fx} -> {(h != 0 ? h.ToString() : "none")}");
+            return h;
+        };
+        player.StateEffects.Stop = StopKeptEffect;
+        player.StateEffects.Scope = () => KeptEffectScope;
         player.MoveStateEntered += BodyStateEntered;     // ChangeState: the body's own state replaces the server's
         player.HoldLookup = (id, node) => remote?.FindHoldTarget(selfObject, id, node) ?? default;
         player.GrabLookup = (id, node) => remote?.FindGrabTarget(id, node) ?? default;
