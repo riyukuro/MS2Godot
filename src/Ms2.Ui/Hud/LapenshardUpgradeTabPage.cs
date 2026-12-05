@@ -14,8 +14,9 @@ namespace Ms2.Ui.Hud;
 /// <para>Sends (outbound 0xAD): <see cref="SendMode3"/> @0x140c68bd0 (preview request), <see cref="SendMode4"/> @0x140c68aa0
 /// (the ingredient total), <see cref="SendMode5"/> @0x140c69030 (the upgrade, behind <see cref="CanRequestUpgrade"/> @0x140c691f0).
 /// Inbound 0x11B kinds 4, 5, 6 (vfunc_9 @0x140c68870): 5 falls through into 6, as the client's switch has no break.</para>
-/// <para>STILL-OPEN: OnFillIngredientDebug (debug key mode only: mode 6 with the item id and the sale rate); the sale rate
-/// feed (CGameRule::GetLapenshardUpgradeSaleRate, set by event sale packets) is the host's <see cref="SaleRate"/>; the panels and
+/// <para>The sale rate (CGameRule::GetLapenshardUpgradeSaleRate, set by the game event list's sale events) is the host's
+/// <see cref="SaleRate"/>.</para>
+/// <para>STILL-OPEN: OnFillIngredientDebug (debug key mode only: mode 6 with the item id and the sale rate); the panels and
 /// their movie bindings (the next slice); the inventory counts the ingredient check reads come from the host.</para>
 /// </summary>
 public sealed partial class LapenshardUpgradeTabPage : LapenshardTabPage

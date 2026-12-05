@@ -252,6 +252,23 @@ public class GameEventPacketTests
     }
 
     [Test]
+    public void LapenshardUpgradeSaleEventsKeepTheirIdAndRate()
+    {
+        // GameEventSaleLapenshardUpgradeRGB is read as GameEventSale (gameevent.cpp:1952): id, then ReadInt m_d0; the
+        // entries around it are still read
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(3); w.WriteInt(3);
+            w.WriteUnicodeString("SaleGemStoneUpgrade"); w.WriteInt(70); w.WriteInt(1000);
+            w.WriteUnicodeString("SaleLapenshardUpgradeRGB"); w.WriteInt(71); w.WriteInt(3000);
+            w.WriteUnicodeString("MasteryReduce"); w.WriteInt(50); w.WriteInt(20000);
+        }));
+        Assert.That(m.Truncated, Is.False);
+        Assert.That(m.LapenshardUpgradeSaleEvents, Is.EqualTo(new[] { new LapenshardUpgradeSaleEvent(71, 3000) }));
+        Assert.That(m.MasteryReduceEvents, Is.EqualTo(new[] { new MasteryReduceEvent(50, 20000) }));
+    }
+
+    [Test]
     public void EventFieldPopupEventsKeepTheirIdAndField()
     {
         // GameEventEventFieldPopup::vfunc_4 (gameevent.cpp:1529): id, then ReadInt m_d0 (the field)

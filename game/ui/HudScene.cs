@@ -3258,7 +3258,8 @@ public partial class HudScene : Node, IUiStageHost
     }
 
     /// <summary>Opens the lapenshard window with its equip page when the feature (0xd3) allows; the worn table is the player state's
-    /// and the session's lapenshard packets reach the page while it is open. An item that leaves the bag reaches the window's item events listener while it is open. STILL-OPEN: the upgrade page's sale rate feed.</summary>
+    /// and the session's lapenshard packets reach the page while it is open. An item that leaves the bag reaches the window's item events listener while it is open. The upgrade page's sale rate is the
+    /// session's game event rule (CGameRule::GetLapenshardUpgradeSaleRate).</summary>
     void OpenLapenshard()
     {
         if (GuideRefusesOpen("LapenshardSystemDialog")) return;
@@ -3272,7 +3273,8 @@ public partial class HudScene : Node, IUiStageHost
             Mesos = () => hudModel.HasLocalPlayer ? hudModel.Player.Mesos : 0,   // DAT_143ab2898
             CountItems = (id, rank) => live?.Items.CountOf(id, rank) ?? 0,
             CountByTag = Ms2.Ui.Hud.LapenshardUpgradeTabPage.TagCounter(() => live?.Items.All, hudModel.Tables.Items, itemUse.Error),
-        };   // STILL-OPEN: SaleRate (CGameRule::GetLapenshardUpgradeSaleRate, set by event sale packets) stays 0
+            SaleRate = () => live?.LapenshardUpgradeSales.Rate ?? 0,
+        };
         upgrade.SystemNoticeId += id => Ms2.Ui.Hud.MessageBoxQueue.ShowCommon(id, 0, null, "");
         c.AddTab(upgrade);
         c.InBattle = () => live?.SelfInBattle ?? false;

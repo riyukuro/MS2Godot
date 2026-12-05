@@ -46,6 +46,10 @@ public sealed record StampEventEvent(int Id, string Tag, int Key, IReadOnlyList<
 /// OnStart (:3594) sets on CGameEventValueMasteryReduce (SetRate); vfunc_6 (:3598) sets it to 0.</summary>
 public sealed record MasteryReduceEvent(int Id, int Rate);
 
+/// <summary>One GameEventSaleLapenshardUpgradeRGB (commonfiles/gameevent.cpp:6906-6926): the event id and the rate m_d0 read as
+/// GameEventSale (vfunc_4 :1952); OnStart (:6921) sets it on CGameRule::SetLapenshardUpgradeSaleRate, vfunc_6 (:6925) removes it.</summary>
+public sealed record LapenshardUpgradeSaleEvent(int Id, int Rate);
+
 /// <summary>One GameEventEventFieldPopup (commonfiles/gameevent.cpp:1498-1540): the event id and the field m_d0 (vfunc_4 :1529) whose
 /// entry button GameEventEventFieldPopupCli::OnStart (@0x140ce2c50) opens; vfunc_6 (@0x140ce2cd0) clears it.</summary>
 public sealed record EventFieldPopupEvent(int Id, int FieldId);
@@ -147,6 +151,9 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
     /// <summary>The MasteryReduce events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<MasteryReduceEvent> MasteryReduceEvents { get; init; } = Array.Empty<MasteryReduceEvent>();
 
+    /// <summary>The SaleLapenshardUpgradeRGB events of a kind 0, 1 or 3 message, in packet order.</summary>
+    public IReadOnlyList<LapenshardUpgradeSaleEvent> LapenshardUpgradeSaleEvents { get; init; } = Array.Empty<LapenshardUpgradeSaleEvent>();
+
     /// <summary>The EventFieldPopup events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<EventFieldPopupEvent> EventFieldPopupEvents { get; init; } = Array.Empty<EventFieldPopupEvent>();
 
@@ -184,6 +191,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
         var questRewards = new List<QuestAdditionalRewardEvent>();
         var stampEvents = new List<StampEventEvent>();
         var eventFields = new List<EventFieldPopupEvent>();
+        var lapenshardSales = new List<LapenshardUpgradeSaleEvent>();
         bool truncated = false;
         switch (kind)
         {
@@ -195,7 +203,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 for (int i = 0; i < n; i++)
                 {
                     string name = r.ReadUnicodeString();
-                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields))
+                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields, lapenshardSales))
                     {
                         truncated = true;     // Create failed (:144-147): the client returns here
                         break;
@@ -215,7 +223,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             ReactorEvents = reactors, MesoRevivalEvents = mesoRevivals, MasteryReduceEvents = masteryReduces,
             DungeonExtraRewardEvents = extraRewards, AttendGiftEvents = attendGifts, DungeonRoomEvents = dungeonRoom, ShutdownItemEvents = shutdownItems,
             QuestAdditionalRewardEvents = questRewards, StampEvents = stampEvents,
-            EventFieldPopupEvents = eventFields };
+            EventFieldPopupEvents = eventFields, LapenshardUpgradeSaleEvents = lapenshardSales };
     }
 
     /// <summary>
@@ -231,7 +239,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                                   List<MasteryReduceEvent> masteryReduces = null, List<DungeonExtraRewardEvent> extraRewards = null,
                                   List<AttendGiftEvent> attendGifts = null, List<object> dungeonRoom = null,
                                   List<ShutdownItemEvent> shutdownItems = null, List<QuestAdditionalRewardEvent> questRewards = null, List<StampEventEvent> stampEvents = null,
-                                  List<EventFieldPopupEvent> eventFields = null)
+                                  List<EventFieldPopupEvent> eventFields = null, List<LapenshardUpgradeSaleEvent> lapenshardSales = null)
     {
         switch (name)
         {
@@ -307,7 +315,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             // PetBattleExp (:4103), PetComposeSale (:4149), StarShop (:4997),
             // AdventureLevelBonusExpRate (:5876), SalePetCrystal (:6621), ArcadeOpen (:6692, ArcadeOpenContext::Read)
             case "LobbyMap": case "CharacterCountRestricted": case "ItemBuff": case "SaleEnchant": case "UGCMapSaleCoupon":
-            case "SaleGemStoneUpgrade": case "SaleLapenshardUpgradeRGB":
+            case "SaleGemStoneUpgrade":
             case "SaleUGCDesign": case "GuildSkillSale": case "GuildPersonalSkillSale": case "GuildExp": case "GuildFund":
             case "GuildCoin": case "UGCMapContractSale": case "UGCMapExtensionSale":
             case "PetBattleExp": case "PetComposeSale": case "StarShop":
@@ -353,6 +361,12 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             {
                 int id = r.ReadInt();
                 eventFields?.Add(new EventFieldPopupEvent(id, r.ReadInt()));
+                return true;
+            }
+            case "SaleLapenshardUpgradeRGB":    // read as GameEventSale (:1952): id, I
+            {
+                int id = r.ReadInt();
+                lapenshardSales?.Add(new LapenshardUpgradeSaleEvent(id, r.ReadInt()));
                 return true;
             }
             case "MasteryReduce":       // :3610-3614: id, I

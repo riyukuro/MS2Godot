@@ -114,6 +114,9 @@ public partial class LiveSession
     /// <summary>The game event list's MasteryReduce rate (CGameEventValueManager MasteryReduce), the gathering cast's time and
     /// caption; kept across fields, cleared with a new game scene.</summary>
     public readonly Ms2.Ui.MasteryReduceRule MasteryReduce = new();
+    /// <summary>The game event list's lapenshard upgrade sale rates (GameEventSaleLapenshardUpgradeRGB into CGameRule m_f38), the
+    /// upgrade page's sale rate; kept across fields, cleared with a new game scene.</summary>
+    public readonly Ms2.Ui.LapenshardUpgradeSaleRule LapenshardUpgradeSales = new();
     /// <summary>The game event list's EventFieldPopup events and CUIService's event field (the enter event field button); kept
     /// across fields, cleared with a new game scene.</summary>
     public readonly Ms2.Ui.EventFieldPopups EventFieldPopups = new();
@@ -871,6 +874,7 @@ public partial class LiveSession
         BeautySales.Apply(m);
         MesoRevivals.Apply(m);
         MasteryReduce.Apply(m);
+        LapenshardUpgradeSales.Apply(m);
         EventFieldPopups.Apply(m);
         ShutdownItems.Apply(m);
         QuestRewards.Apply(m);
