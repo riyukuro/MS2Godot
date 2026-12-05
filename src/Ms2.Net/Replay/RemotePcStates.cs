@@ -54,8 +54,9 @@ public interface IRemotePc : ISkillMotionOwner
     /// prefix (StateFall::vfunc_4, statefall.cpp:93-130).</summary>
     bool PlayAction(int action, float rate, bool restart, bool setNameFirst = false);
     /// <summary>The sequence playing is the worn set's name + the action's name, which a set-name-first
-    /// <see cref="PlayAction"/> found: FUN_14166de90 (pcbase.cpp:3515-3534) matches only the action's own names with the
-    /// weapon prefix (FUN_141679270), so its end is not the action's end.</summary>
+    /// <see cref="PlayAction"/> found, and not the action's name under vfunc_60's prefix: FUN_14166de90
+    /// (pcbase.cpp:3515-3534) matches only the action's names with that prefix (FUN_141679270; the weapon prefix while the
+    /// weapons are held, else the set name), so then its end is not the action's end.</summary>
     bool PlayingSetSequence => false;
     /// <summary>PC::vfunc_115 through StateWalk::vfunc_10 (statewalk.cpp:387-390): the gait rate of
     /// <paramref name="speed"/> and whether it is the run (m_n48).</summary>
@@ -1890,8 +1891,9 @@ public sealed class RemotePcStates
     public void SequenceEnded(int action)
     {
         if (Cur == StateLand && action is ActJumpLand or ActCraftJumpLand) ChangeState(StateIdle);   // stateland.cpp:165-186
-        // StateFallDamage::EndOfSequence (@0x1417c8150, statefalldamage.cpp:105-110): FALL_DAMAGE's end goes to StateIdle; the
-        // set's own sequence is not one of the action's names (FUN_14166de90), so the PC stays until a record moves it
+        // StateFallDamage::EndOfSequence (@0x1417c8150, statefalldamage.cpp:105-110): FALL_DAMAGE's end goes to StateIdle; a
+        // set sequence played with the weapons held is not one of the action's names under vfunc_60's prefix
+        // (FUN_14166de90), so then the PC stays until a record moves it
         if (Cur == StateFallDamage && action == ActFallDamage && !pc.PlayingSetSequence) ChangeState(StateIdle);
     }
 

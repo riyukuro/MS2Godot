@@ -562,12 +562,14 @@ public sealed partial class RemotePc : IRemotePc
     }
     bool seeked;
 
-    /// <summary><paramref name="setNameFirst"/>: the fall state's name rule, the set name + the action's name before the weapon
-    /// prefix (<see cref="ActionAnims.NameWithSet"/>); it is kept with the action for the replay when the prefix changes.</summary>
-    /// <summary>The playing action's sequence is the worn set's (<see cref="RemotePcStates.SequenceEnded"/>); kept with
-    /// the action, a sequence played outside the action table does not end it.</summary>
+    /// <summary>The playing action's sequence is the one a set-name-first play found and not the action's name under
+    /// vfunc_60's prefix (the weapon prefix, else the set name), so FUN_14166de90 does not match its end
+    /// (<see cref="RemotePcStates.SequenceEnded"/>). Kept with the action: a sequence played outside the action table
+    /// never reaches SequenceEnded.</summary>
     public bool PlayingSetSequence { get; private set; }
 
+    /// <summary><paramref name="setNameFirst"/>: the fall state's name rule, the set name + the action's name before the weapon
+    /// prefix (<see cref="ActionAnims.NameWithSet"/>); it is kept with the action for the replay when the prefix changes.</summary>
     public bool PlayAction(int action, float rate, bool restart, bool setNameFirst = false)
     {
         var name = ActionKey(action, setNameFirst);

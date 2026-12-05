@@ -39,7 +39,10 @@ public partial class Player
     /// (@0x1417c8150, :105-110) goes to StateIdle when the FALL_DAMAGE sequence ends; vfunc_8 (@0x1417c8030, :90-101) faces
     /// the pressed move and with a held move (FUN_1416749c0) goes to StateWalk. The facing (vfunc_22, :95) is Step's shared
     /// line after the state switch, which turns toward the pressed move each frame in this state too. A body without the
-    /// sequence stays until a move. vfunc_63 is 0 while the PC holds state flags (statefalldamage.cpp:93): then no walk; FUN_1417b9460 (the next
+    /// sequence stays until a move. Deviation: EndOfSequence's FUN_14166de90 (pcbase.cpp:3515-3534) matches only FALL_DAMAGE
+    /// under vfunc_60's prefix, so with the weapons held a set's own sequence ends without leaving the state and the client
+    /// keeps the last pose until a move; here its end goes to StateIdle too (another player's copy keeps the client's rule,
+    /// RemotePcStates.SequenceEnded, because its records move it). vfunc_63 is 0 while the PC holds state flags (statefalldamage.cpp:93): then no walk; FUN_1417b9460 (the next
     /// queued skill) is the base cast poll, which the HUD's own cast covers.
     /// </summary>
     void FallDamageUpdate(bool hasInput)
