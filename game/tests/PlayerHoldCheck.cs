@@ -28,7 +28,7 @@ namespace Ms2Godot.Tests;
 /// - the hold attack (feature 0xae): a cast attached to the held npc and node leaves the hold, is sub state 0x3b, stands on
 ///   the node each frame as the npc moves (StateSkill::FUN_1417efbe0) and carries the npc and node in its sync records
 ///   (Flag6, vfunc_26); the node lost ends the cast for StateJump sub 0x22; the end's way back (HoldOn) holds again with no
-///   attach left over.
+///   attach left over; a refused attached cast (mode 5) leaves the node for idle on the floor below with no attach and no 0x3b record after it.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class PlayerHoldCheck : Node3D
@@ -245,6 +245,27 @@ public partial class PlayerHoldCheck : Node3D
         Steps(2);
         Expect(pc.State == Player.MoveState.Hold && pc.HoldTargetId == Owner && pc.HoldNode == Node && pc.SkillAttachId == 0,
             $"back to the hold: state {pc.State}, target {pc.HoldTargetId}, attach {pc.SkillAttachId}");
+
+        // the server refuses the attached cast (OnSkillUseFailed mode 5 / OnSkillCancel: StateSkill::vfunc_7(1), vfunc_59(1),
+        // the HUD's CancelSkillSequence + EndOwnState): the pc leaves the node for idle, not the hold, with no attach left,
+        // sends no more 0x3b records and falls to the floor under the node
+        Expect(pc.PlaySkillSequence(HoldAttackSequence, 1, default, pc.FacingRotZ, null, "", Owner, Node), "refused attached cast did not play");
+        Steps(5);
+        pc.CancelSkillSequence();
+        sent.Clear();
+        Steps(1);
+        Expect(pc.ClientStateId != 0x10 && pc.State != Player.MoveState.Hold && pc.SkillAttachId == 0 && pc.SkillSequence == null,
+            $"refused attached cast: state {pc.State}, client state {pc.ClientStateId:x}, attach {pc.SkillAttachId}");
+        Steps(120);
+        var landed = pc.GlobalPosition;
+        Expect(landed.IsFinite() && landed.Y > -1f && landed.Y < 5f && pc.State is not (Player.MoveState.Jump or Player.MoveState.Fall or Player.MoveState.Hold),
+            $"refused attached cast: at {landed}, state {pc.State}, want on the floor under the node");
+        // the first packet still carries the cast's records made before the cancel; none after the first other state
+        int after = sent.FindIndex(r => r.State != 0x10);
+        Expect(after >= 0 && !sent.GetRange(after, sent.Count - after).Exists(r => r.State == 0x10 || r.SubState == 0x3b || r.Flags.HasFlag(StateSync.Flag.Flag6)),
+            $"refused attached cast: records after the refusal {string.Join(",", sent.ConvertAll(r => $"{r.State:x}/{r.SubState:x}"))}");
+        pc.HoldOn(Owner, Node);
+        Steps(2);
 
         // the node lost under an attached cast: StateJump sub 0x22 (FUN_1417efbe0's vfunc_59(6, 0, 0x22, 0))
         Expect(pc.PlaySkillSequence(HoldAttackSequence, 1, default, pc.FacingRotZ, null, "", Owner, Node), "second attached cast did not play");
