@@ -1350,6 +1350,9 @@ public sealed partial class NpcLayer
         return true;
     }
 
+    /// <summary>CNpc::vfunc_116 of the npc of the object id: its row's friendly (0 without a row or for an unknown id).</summary>
+    public int TeamOf(int id) => inst.TryGetValue(id, out var i) ? (i.Talk?.Row ?? i.Model?.Row)?.Friendly ?? 0 : 0;
+
     static readonly NodePath HoldSkeletonPath = "Model/" + ModelBuilder.SkeletonName;
 
     /// <summary>
@@ -2618,7 +2621,8 @@ public sealed partial class NpcLayer
     /// A repeat left (the motion's loopCount, 0x14 more for a charging skill; <see cref="CastLoopStep"/>) holds the sequence's end:
     /// a motion whose sequence lacks the loop keys never uses them, and the state holds until another state's entry, as the
     /// client's does.
-    /// STILL-OPEN: FUN_1417f0070's StateHold (0x20) for the record's extra (m_nB0) is not followed.
+    /// FUN_1417f0070's way back to StateHold (0x20) needs a record attached to an actor (m_nB0), which only the own pc's hold
+    /// attack makes (StateHold::FUN_1417cce10, StateSkill::FUN_1417f0230); an npc's record has none, so it never applies here.
     /// </summary>
     void SkillEnd(Inst i)
     {

@@ -585,8 +585,10 @@ public partial class Player : CharacterBody3D
         prevRawInput = rawInput;
         skillHeldLastFrame = skill;
 
+        // a cast attached to an actor (a hold attack) stands on the actor's node instead of moving (StateSkill::FUN_1417efbe0)
+        if (skill && SkillAttachPlace()) wallHit = false;
         // the couple state places the body itself (SyncWithPartner) and stands still otherwise; the follow npc state stands where its npc is
-        if (State is not (MoveState.Ladder or MoveState.Rope or MoveState.Climb or MoveState.Revival or MoveState.Hold or MoveState.TriggerEmotion or MoveState.CoupleEmotion
+        else if (State is not (MoveState.Ladder or MoveState.Rope or MoveState.Climb or MoveState.Revival or MoveState.Hold or MoveState.TriggerEmotion or MoveState.CoupleEmotion
                           or MoveState.TriggerFollowNpc or MoveState.Grab))
         {
             if (hasInput && State != MoveState.Dash) targetYawDeg = Mathf.RadToDeg(Mathf.Atan2(dir.X, dir.Z));

@@ -442,6 +442,12 @@ public class SkillCastTests
         var expect = new SkillCastRequest(77, 6000, 100, 1, 0, new Vector3(1, 2, 3), new Vector3(0, 1, 0), new Vector3(0, 0, 90),
             0f, 1234, false, 0, 0x389eb5b7c85, false);
         Assert.That(p, Is.EqualTo(expect));
+        // the hold attack's record sends its attach (FUN_1417ebc00: m_bAttached = m_nB0 != 0, then m_nB0 and m_strB8)
+        r.AttachId = 4321;
+        r.AttachNode = "Hold_Point00";
+        Assert.That(SkillCast.Send(r, 6000, 1234, holdAttackFeature: true), Is.EqualTo(expect with { HoldAttackFeature = true, AttachId = 4321, AttachNode = "Hold_Point00" }));
+        r.AttachId = 0;
+        r.AttachNode = "";
 
         c.Jumping = c.Rising = true;
         Assert.That(SkillCast.Request(w, c, Req(100), _ => 100).Record.Skill.Id, Is.EqualTo(101u), "jumping up: the jump skill");

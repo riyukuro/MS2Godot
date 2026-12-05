@@ -49,8 +49,37 @@ public partial class Player : ISkillMotionOwner
 
     /// <summary>The skill state's sub id (its m_n10, PCBase::FUN_14166cc80): StateSkill::vfunc_4 (stateskill.cpp:491-497)
     /// sets 0x3b for a cast attached to an actor (the record's m_nB0), else 0x3c when the skill's magic control is enabled,
-    /// else 0. The own casts here are never attached (the attach id is not ported), so 0x3b does not come yet.</summary>
-    public int SkillSubState => SkillSequencePlaying() && skillMotion.NoMove ? 0x3c : 0;
+    /// else 0. The attach is the record's (<see cref="Ms2.Ui.Skills.CastRecord.AttachId"/>, a hold attack), passed to
+    /// <see cref="PlaySkillSequence"/>.</summary>
+    public int SkillSubState => !SkillSequencePlaying() ? 0 : skillAttachId != 0 ? 0x3b : skillMotion.NoMove ? 0x3c : 0;
+
+    int skillAttachId;                     // the running record's m_nB0 / m_strB8: the actor and node the cast is attached to
+    string skillAttachNode = "";
+
+    /// <summary>The actor the running own cast is attached to (its record's m_nB0), 0 for none or with no sequence playing.</summary>
+    public int SkillAttachId => SkillSequencePlaying() ? skillAttachId : 0;
+
+    /// <summary>
+    /// StateSkill::FUN_1417efbe0 (@0x1417efbe0, stateskill.cpp:3189-3215) from vfunc_3 for a cast attached to an actor: the
+    /// body takes the node's world position and, when its Euler angles are unique, its Z rotation, in place of the cast's
+    /// move (FUN_1417edc20 is skipped); a lost node, a gone, dead or non-npc actor leaves for StateJump sub 0x22
+    /// (vfunc_59(6, 0, 0x22, 0)), the skill state's exit cancelling the sequence. False (the cast moves as usual) for a cast
+    /// not attached. The feature 0xae test is the attach's own: no record is attached with it off.
+    /// </summary>
+    bool SkillAttachPlace()
+    {
+        if (skillAttachId == 0) return false;
+        var t = HoldLookup?.Invoke(skillAttachId, skillAttachNode) ?? default;
+        kVel = Vector3.Zero;
+        if (Ms2.Ui.Skills.HoldAttack.Place(t.Kind == Ms2.Net.Replay.HoldKind.Npc, t.HasNode, t.Dead) == Ms2.Ui.Skills.HoldAttack.Placement.Fall)
+        {
+            CancelSkillSequence();
+            StartJump(Vector3.Zero, false, 0x22);
+            return true;
+        }
+        HoldPlace(t.NodePosition, Ms2.Net.Replay.RemotePcStates.EulerZ(t.NodeRow0, out float z) ? z * -57.2957764f : yawDeg);
+        return true;
+    }
 
     /// <summary>
     /// The own cast's motion (StateSkill plays the record's motion sequence at its sequenceSpeed): the body's &lt;name&gt;.kf, the
@@ -67,8 +96,10 @@ public partial class Player : ISkillMotionOwner
     /// (<see cref="CastSuperArmor"/>); null for none.</param>
     /// <param name="weaponSequence">The motion's weaponSequenceName (SkillMotion.WeaponSequenceName), the first name the worn kfm
     /// models try (<see cref="FollowEquipment"/>).</param>
+    /// <param name="attachId">The record's attached actor (m_nB0, a hold attack: <see cref="Ms2.Ui.Skills.HoldAttack"/>), 0 for
+    /// none; <paramref name="attachNode"/> its node (m_strB8).</param>
     public bool PlaySkillSequence(string sequenceName, float speed, CastMove move, float rotZ, Ms2.Ui.Skills.SkillData skill = null,
-        string weaponSequence = "")
+        string weaponSequence = "", int attachId = 0, string attachNode = null)
     {
         var key = Mount != null ? Mount.SequenceKey(sequenceName, false) : Anims?.Sequence(sequenceName, false);
         if (key == null || CastAnim == null) return false;
@@ -87,6 +118,9 @@ public partial class Player : ISkillMotionOwner
         // a sequence started in StateHit (the server's own cast, a bag item's skill) leaves it: vfunc_59(0x10) runs
         // StateHit::vfunc_5 (statehit.cpp:135-145), which ends the lift, and the hit's frame no longer runs under the cast
         else if (State == MoveState.Hit) Enter(MoveState.Idle);
+        // the hold attack's cast (StateHold::FUN_1417cce10 → vfunc_102 → vfunc_59(0x10)) leaves the hold with StateHold::vfunc_5
+        // (stateholddata.cpp:188-201: the entry direction back, no mode 4 on an npc); its end goes back (FUN_1417f0070)
+        else if (State == MoveState.Hold) Enter(MoveState.Idle);
         if (Mount != null) Mount.PlayCast(key, speed);
         else
         {
@@ -95,6 +129,8 @@ public partial class Player : ISkillMotionOwner
             followWeaponSequence = "";
         }
         skillSequence = key;
+        skillAttachId = attachId;
+        skillAttachNode = attachNode ?? "";
         castSkill = skill;
         skillSpeed = speed;
         skillHeld = false;
@@ -319,10 +355,11 @@ public partial class Player : ISkillMotionOwner
         }
         skillSequence = null;
         skillHeld = false;
+        skillAttachId = 0;
         return false;
     }
     /// <summary>The own cast's sequence is cancelled (State::vfunc_7(1)): the movement animations take the body back.</summary>
-    public void CancelSkillSequence() { skillSequence = null; skillHeld = false; }
+    public void CancelSkillSequence() { skillSequence = null; skillHeld = false; skillAttachId = 0; }
 
     /// <summary>Client::Constants CancelSwing_KeyIsDown (constantsblocks.cpp:859, defined 0; 1 in the KMS and the GMS2
     /// table/constants.xml): the swing cancel keeps the held move direction, else only a pressed one.</summary>

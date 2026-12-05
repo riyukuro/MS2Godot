@@ -323,5 +323,13 @@ public class SkillAttackFireTests
 
         var noSeq = Level("<motion/><motion/>");
         Assert.That(SkillCast.NextMotion(noSeq, Vector3.Zero, 0).HasSequence, Is.False, "m_bAD from the level");
+        Assert.That(n.Attached, Is.False);
+
+        // FUN_1417ee120 :2980-2982: the next motion's record copies the attach (m_nB0 / m_strB8)
+        var held = Level("<motion sequenceName=\"A\"/><motion sequenceName=\"B\"/>");
+        held.AttachId = 4321;
+        held.AttachNode = "Hold_Point00";
+        var hn = SkillCast.NextMotion(held, Vector3.Zero, 0);
+        Assert.That((hn.AttachId, hn.AttachNode), Is.EqualTo((4321, "Hold_Point00")));
     }
 }

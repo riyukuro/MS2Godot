@@ -100,6 +100,7 @@ public sealed class GameTables
         AdventureLevelStartLevel = (int)k.Float("AdventureLevelStartLevel", AdventureLevelStartLevel);
         QuestRewardSaIgnoreLevel = k.Int("QuestRewardSAIgnoreLevel", QuestRewardSaIgnoreLevel);
         BossNotifyAbsLevel = k.Int("BossNotifyAbsLevel", BossNotifyAbsLevel);
+        HoldAttackSkillId = k.Int("HoldAttackSkillID", HoldAttackSkillId);
         WorldmapBossTooltipCount = k.Int("WorldmapBossTooltipCount", WorldmapBossTooltipCount);
         BeautyStyleExpandSlotPrice = (long)k.Float("BeautyStyleExpandSlotPrice", BeautyStyleExpandSlotPrice);
         BeautyStyleExpandSlotCount1time = (int)k.Float("BeautyStyleExpandSlotCount1time", BeautyStyleExpandSlotCount1time);
@@ -592,6 +593,9 @@ public sealed class GameTables
     /// <summary>Client::Constants BossNotifyAbsLevel (+0xcf88, default 5: constantsblocks.cpp:1491): the level gap within which a
     /// field boss under level 50 is announced (the boss notice's option check, FUN_14125c5d0).</summary>
     public int BossNotifyAbsLevel = 5;
+    /// <summary>Client::Constants HoldAttackSkillID (+0x9a94, default 10700252: constantsblocks.cpp:1182): the skill the attack
+    /// key casts from a hold on an npc (StateHold::FUN_1417cce10) and chains while held (StateSkill::FUN_1417f0230).</summary>
+    public int HoldAttackSkillId = Ms2.Ui.Skills.SkillCast.HoldAttackSkillDefault;
     /// <summary>Client::Constants WorldmapBossTooltipCount (default 9: constantsblocks.cpp:1490): the channels a world map boss
     /// tooltip lists (GetBossIconTooltip).</summary>
     public int WorldmapBossTooltipCount = 9;

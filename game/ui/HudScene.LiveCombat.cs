@@ -18,6 +18,16 @@ public partial class HudScene
         return false;
     }
 
+    /// <summary>The Godot physical key of the first keyboard key bound to the attack action (0x49401), for a press sent through
+    /// the input path (Input.ParseInputEvent) as a player's; null when none is bound.</summary>
+    public Key? AttackKeyScripted()
+    {
+        if (hudModel?.Keys is not { } keys) return null;
+        for (int dik = 1; dik < Ms2.Ui.KeyboardKeys.Count; dik++)
+            if (keys.IsKeyBoundToAction(dik, 0x49401) && GodotKeyOfId(dik) is { } k) return k;
+        return null;
+    }
+
     /// <summary>Whether the revival dialog or the auto-revive countdown is open (the own death's dialogs).</summary>
     public bool RevivalUiUp() => RevivalOpen || (autoRevive is { IsClosed: false });
 

@@ -148,6 +148,9 @@ public struct HoldTarget
     public int NpcId;
     /// <summary>IsDead.</summary>
     public bool Dead;
+    /// <summary>The actor's vfunc_116 (its team): an npc's row friendly (CNpc::vfunc_116), which the hold attack's
+    /// PCBase::vfunc_122 compares with the own PC's (StateHold::FUN_1417cce10). 0 for other kinds.</summary>
+    public int Team;
     /// <summary>AdditionalCliList::FUN_1409709b0 of the actor's buffs (m_motion.m_nStun, additionalcli_2.cpp:543): read by
     /// <see cref="IRemotePc.FindGrabTarget"/> only.</summary>
     public bool Stunned;

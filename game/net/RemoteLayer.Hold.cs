@@ -71,7 +71,7 @@ public sealed partial class RemoteLayer
                 rideeSpeed = 1f;   // the own mount's sequences play at 1 (Mount.Play)
             }
         }
-        else if (npcs.HoldInfo(id, out int npcId, out bool dead, out visual)) { t.Kind = HoldKind.Npc; t.NpcId = npcId; t.Dead = dead; }
+        else if (npcs.HoldInfo(id, out int npcId, out bool dead, out visual)) { t.Kind = HoldKind.Npc; t.NpcId = npcId; t.Dead = dead; t.Team = npcs.TeamOf(id); }
         else return t;
         RideSeat model = null;
         if (mount != null)

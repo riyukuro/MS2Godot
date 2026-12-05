@@ -1659,6 +1659,92 @@ public partial class LiveSession
                 Check($"{step}: the tooltip is back after the gathering", tip.ShownAction == 4 || live.ActionKeyCode(tfc.CurrentAction) != 4);
                 continue;
             }
+            if (step.StartsWith("holdattack:"))      // holdattack:<npc id>:<frames>: spawns the npc, holds on to it by the action key (as hold:), then the attack key held down for that many frames through the input path (a player's press), the own state, skill and target each 10 frames with shots, released, and the state 2 s later
+            {
+                var hap = step[11..].Split(':');
+                int nid = int.Parse(hap[0]);
+                int held = hap.Length > 1 ? int.Parse(hap[1]) : 120;
+                var hfc = flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) as FieldContents;
+                if (hfc == null || !GodotObject.IsInstanceValid(live.player)) { Check($"{step}: the field", false); continue; }
+                int added = npcs;
+                hud.SubmitChatLine("/npc " + nid);
+                await until(() => npcs > added && lastNpc?.Row?.Id == nid, 60 * 5);
+                var hn = lastNpc;
+                bool spawned = hn?.Row?.Id == nid && hn.ObjectId != 0;
+                if (spawned) await until(() => live.NpcHoldable(hn.ObjectId), 60 * 10);
+                Check($"{step}: the npc spawned with hold nodes", spawned && live.NpcHoldable(hn.ObjectId));
+                if (!spawned) continue;
+                foreach (var side in new[] { new Vector3(1, 0, 0), new Vector3(-1, 0, 0), new Vector3(0, 0, 1), new Vector3(0, 0, -1) })
+                {
+                    live.player.GlobalPosition = hn.Position + side * 120 + new Vector3(0, 20, 0);
+                    live.player.Velocity = Vector3.Zero;
+                    live.player.Face(-side);
+                    await frames(30);
+                    if (hfc.CurrentAction == Ms2.Ui.ActionKeyTarget.Hold) break;
+                }
+                if (hfc.CurrentAction != Ms2.Ui.ActionKeyTarget.Hold) { Check($"{step}: the hold is the current action", false); continue; }
+                hfc.ActivateCurrentAction();
+                await until(() => live.player.State == Player.MoveState.Hold, 60 * 3);
+                await frames(30);
+                var me = live.player;
+                Check($"{step}: held on (state {me.State}, target {me.HoldTargetId}, job {live.Me.User?.JobCode})", me.State == Player.MoveState.Hold && me.HoldTargetId == hn.ObjectId);
+                Shot($"holdattack_{nid}_0.png");
+                if (hud.AttackKeyScripted() is not { } ak) { Check($"{step}: a key is bound to the attack", false); continue; }
+                void Line(string at) => GD.Print($"live: combat {step}: {at}: state {me.State} ({me.ClientStateId:x}) skill {me.SkillSequence} hold target {me.HoldTargetId}, "
+                    + $"{me.GlobalPosition.DistanceTo(hn.Position):0} from the npc, npc hp {live.NpcHp(hn.ObjectId)?.Hp}");
+                Input.ParseInputEvent(new InputEventKey { Keycode = ak, PhysicalKeycode = ak, Pressed = true });
+                for (int f = 1; f <= held; f++)
+                {
+                    await frames(1);
+                    if (f % 10 == 0) Line($"frame {f}");
+                    if (f is 8 or 30 or 60 or 100) Shot($"holdattack_{nid}_f{f}.png");
+                }
+                Input.ParseInputEvent(new InputEventKey { Keycode = ak, PhysicalKeycode = ak, Pressed = false });
+                await frames(120);
+                Line("2 s after the release");
+                Shot($"holdattack_{nid}_end.png");
+                if (me.State == Player.MoveState.Hold) { hfc.ActivateCurrentAction(); await frames(60); }
+                continue;
+            }
+            if (step.StartsWith("glideitem:"))      // glideitem:<item id>:<frames>: the item given when missing, the pc lifted 600 over where it stands, the item used from the bag (a box asked answered yes), the glide's state, height and start z each 15 frames with shots, then the item used again (the toggle) and the state after
+            {
+                var gp = step[10..].Split(':');
+                int gid = int.Parse(gp[0]);
+                int gfr = gp.Length > 1 ? int.Parse(gp[1]) : 180;
+                var me = live.player;
+                if (!GodotObject.IsInstanceValid(me)) { Check($"{step}: the player", false); continue; }
+                if (!live.Items.All.Any(e => e.Id == gid)) { hud.SubmitChatLine($"/item {gid}"); await until(() => live.Items.All.Any(e => e.Id == gid), 60 * 5); await frames(30); }
+                Check($"{step}: item {gid} in the bag", live.Items.All.Any(e => e.Id == gid));
+                async System.Threading.Tasks.Task<long> Use()
+                {
+                    long uid = 0;
+                    for (int t = 0; t < 20 && (uid = hud.UseItemScripted(gid)) < 0; t++) await frames(10);
+                    await frames(10);
+                    if (hud.ShownBoxScripted() is { } box) { GD.Print($"live: combat {step}: box \"{box.Msg}\""); hud.BagBoxAnswerScripted(box, 0, box.Extra); }
+                    GD.Print($"live: combat {step}: used {uid} ({hud.UseItemWhy})");
+                    return uid;
+                }
+                float groundY = me.GlobalPosition.Y;
+                Shot($"glide_{gid}_0.png");
+                me.GlobalPosition += new Vector3(0, 600, 0);
+                me.Velocity = Vector3.Zero;
+                await frames(6);
+                await Use();
+                await until(() => me.IsGliding, 60 * 2);
+                Check($"{step}: the glide runs (state {me.State}, start z {me.Glide.StartZ}, {me.GlobalPosition.Y - groundY:0} over the ground)", me.IsGliding);
+                for (int f = 1; f <= gfr && me.IsGliding; f++)
+                {
+                    await frames(1);
+                    if (f % 15 == 0) GD.Print($"live: combat {step}: frame {f}: state {me.State} z {me.GlobalPosition.Y:0} ({me.GlobalPosition.Y - groundY:0} over the start ground), start z {me.Glide.StartZ}, too high {me.Glide.TooHigh}");
+                    if (f is 10 or 60 or 150) Shot($"glide_{gid}_f{f}.png");
+                }
+                if (me.IsGliding) await Use();
+                await frames(30);
+                GD.Print($"live: combat {step}: after the second use: state {me.State}, gliding {me.IsGliding}");
+                Shot($"glide_{gid}_end.png");
+                await frames(120);
+                continue;
+            }
             if (step.StartsWith("hold:"))      // hold:<npc id>[:<s>[:<skill id>]]: spawns the npc, checks it has hold nodes (PCBase::vfunc_117), puts the own pc beside it until the action key's current action is the hold (6) with its caption, then the key holds on (StateHold 0x20 on that npc, the let-go caption) and the key again lets go; with <s> the hold is kept that long first (the own state, target and distance each half second, a shot each 2 s), and with a skill id the npc is made to cast it (the server's mob-attack GM command) a second in
             {
                 var holdParts = step[5..].Split(':');

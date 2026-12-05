@@ -55,6 +55,14 @@ public sealed class CastRecord
     /// <summary>m_bEnd: CSkillRecord::FUN_141759fe0, set when the skill state left with the record not yet
     /// <see cref="Done"/> (StateSkill::vfunc_5, stateskill.cpp:515-516).</summary>
     public bool Ended;
+    /// <summary>m_nB0 / m_strB8: the actor and its node a hold attack is cast on (set by StateHoldData::FUN_1417cce10,
+    /// stateholddata.cpp:441-442, and StateSkill::FUN_1417f0230, stateskill.cpp:2153-2154; copied to the next motion's record,
+    /// :2980-2982). 0 / empty for every other cast.</summary>
+    public int AttachId;
+    public string AttachNode = "";
+    /// <summary>Whether the record is attached to an actor (m_nB0 != 0: StateSkill::vfunc_4's sub state 0x3b,
+    /// stateskill.cpp:491).</summary>
+    public bool Attached => AttachId != 0;
 
     /// <summary>CSkillRecord::FUN_141759e40 @0x141759e40 (skillrecord.cpp:315-323): <see cref="Ended"/>, or the motion plus
     /// <see cref="MotionDone"/> at or past the level's motion count.</summary>
@@ -163,6 +171,14 @@ public sealed class CastWorld
 /// FUN_141769b70, then CastGate.Why (FUN_14176a380).</summary>
 public static class SkillCast
 {
+    /// <summary>Constants HoldAttackSkillID's default (unit_1402ab440_constantsblocks.cpp:1182): the skill StateHoldData's
+    /// m_nHoldSkill names, cast at level 1 by the hold attack (FUN_1417cce10, StateSkill::FUN_1417f0230).</summary>
+    public const int HoldAttackSkillDefault = 10700252;
+    /// <summary>The attack action key (0x49401) the hold attack polls.</summary>
+    public const int HoldAttackKey = 0x49401;
+    /// <summary>The job group (GetJobGroupId) the hold attack needs: 0x46, the thief.</summary>
+    public const int HoldAttackJobGroup = 0x46;
+
     /// <summary>
     /// StateSkill::GetMotionSpeedScale @0x1417ec0d0 (stateskill.cpp:1241): the record's motion's sequence speed through the
     /// owner's vfunc_98 (CLua::CalcPcAsiR of its current attack speed <paramref name="attackSpeed"/>, stat 0xd, pcbase.cpp:2278),
@@ -479,8 +495,8 @@ public static class SkillCast
     /// no item, b3a clear) with the record's cast id, its motion + 1, the owner's position now <paramref name="position"/>, the
     /// record's direction and rotation z, through CSkillRecord::Init (no CreateSkillRecord: no checks, no output skill, no aim),
     /// m_bAD from the level's HasSequenceName. Null in the last motion (or past it).
-    /// STILL-OPEN: the record's m_nB0 / m_strB8 copy (:2974-2978) has no field in this port; the request ctor's
-    /// GenerateUniqueId call (the id is replaced by the record's cast id) is not made.
+    /// The record's attach (m_nB0 / m_strB8, a hold attack) is copied when set (:2980-2982).
+    /// The request ctor's GenerateUniqueId call is not made: its id is replaced by the record's cast id.
     /// </summary>
     public static CastRecord NextMotion(CastRecord r, Vector3 position, int tick)
     {
@@ -489,7 +505,7 @@ public static class SkillCast
         {
             Skill = r.Skill, Level = r.Level, Tick = tick, SendTick = tick, CastId = r.CastId, Motion = (byte)(r.Motion + 1),
             Position = position, Direction = r.Direction, Rotation = new Vector3(0, 0, r.Rotation.Z),
-            HasSequence = r.Level.HasSequenceName,
+            HasSequence = r.Level.HasSequenceName, AttachId = r.AttachId, AttachNode = r.AttachNode,
         };
     }
 
@@ -863,14 +879,14 @@ public static class SkillCast
         _ => new(r.CastId, r.Tick, (int)r.Skill.Id, (short)r.Level.Level, r.Skill.ActionKind, elapsed, r.ItemUid),
     };
 
-    /// <summary>The mode 0 send of a record (StateSkill::FUN_1417ebc00, stateskill.cpp:2079): a fresh tick, the elapsed time.
-    /// STILL-OPEN: the attached target (m_nB0 / m_strB8, feature 174) is never set here.</summary>
+    /// <summary>The mode 0 send of a record (StateSkill::FUN_1417ebc00, stateskill.cpp:2079): a fresh tick, the elapsed time,
+    /// and the record's attach (m_nB0 / m_strB8, feature 174's hold attack; <see cref="CastRecord.AttachId"/>).</summary>
     public static SkillCastRequest Send(CastRecord r, int serverTick, int elapsed, bool holdAttackFeature)
     {
         r.Tick = serverTick;
         r.SendTick = serverTick;
         return new SkillCastRequest(r.CastId, serverTick, (int)r.Skill.Id, (short)r.Level.Level, r.Motion, r.Position, r.Direction,
-            r.Rotation, r.TargetDistance, elapsed, r.Flag, r.ItemUid, (long)r.CooldownKey, holdAttackFeature);
+            r.Rotation, r.TargetDistance, elapsed, r.Flag, r.ItemUid, (long)r.CooldownKey, holdAttackFeature, r.AttachId, r.AttachNode ?? "");
     }
 
     /// <summary>CSkillRecord::SendSkill @0x14175a430 (skillrecord.cpp:441): a continue round's mode 3, the send tick taken

@@ -23,6 +23,10 @@ namespace Ms2Godot.Tests;
 ///   actor has no ridee, the entry direction back;
 /// - the server's refusal (OnSkillUseFailed mode 6) of the hold, and of a glide, ends that state to StateIdle; a refusal
 ///   naming another state, or one after the state ended, changes nothing.
+/// - the hold attack (feature 0xae): a cast attached to the held npc and node leaves the hold, is sub state 0x3b, stands on
+///   the node each frame as the npc moves (StateSkill::FUN_1417efbe0) and carries the npc and node in its sync records
+///   (Flag6, vfunc_26); the node lost ends the cast for StateJump sub 0x22; the end's way back (HoldOn) holds again with no
+///   attach left over.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class PlayerHoldCheck : Node3D
@@ -79,7 +83,7 @@ public partial class PlayerHoldCheck : Node3D
     public override void _Process(double delta)
     {
         if (++frames != 5) return;
-        try { Seat(); Plain(); }
+        try { Seat(); Plain(); Attached(); }
         catch (System.Exception e) { fails.Add($"{e.InnerException ?? e}"); }
         SetProcess(false);
         GD.Print($"player hold: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
@@ -174,5 +178,57 @@ public partial class PlayerHoldCheck : Node3D
         Expect(pc.CancelRefusedState(0x1e) && pc.ClientStateId == 1 && !pc.IsGliding, $"the refusal of the glide: state {pc.ClientStateId:x}");
         Expect(!pc.CancelRefusedState(0x1e), "a second refusal after the glide ended");
         Steps(30);
+    }
+
+    const string HoldAttackSequence = "Thief_Hold_Attack_01_A";
+
+    void Attached()
+    {
+        pc.GlobalPosition = new Vector3(0, 5, 0);
+        Steps(30);
+        target = new HoldTarget
+        {
+            Kind = HoldKind.Npc, NpcId = 23000001, HasNode = true,
+            NodePosition = new System.Numerics.Vector3(300f, 400f, 90f), NodeRow0 = new System.Numerics.Vector3(0f, 1f, 0f),
+        };
+        float yaw = RemotePcStates.EulerZ(target.NodeRow0, out float z) ? z * -57.2957764f : 0f;
+        pc.HoldOn(Owner, Node);
+        Steps(5);
+        Expect(pc.State == Player.MoveState.Hold, $"npc hold: {pc.State}");
+        int camerasBefore = cameraOnRidee;
+        sent.Clear();
+        bool played = pc.PlaySkillSequence(HoldAttackSequence, 1, default, pc.FacingRotZ, null, "", Owner, Node);
+        Expect(played, $"{HoldAttackSequence} did not play");
+        if (!played) return;
+        Expect(pc.State != Player.MoveState.Hold && pc.ClientStateId == 0x10, $"attached cast: state {pc.State}, client state {pc.ClientStateId:x}");
+        Expect(pc.SkillSubState == 0x3b && pc.SkillAttachId == Owner, $"attached cast: sub {pc.SkillSubState:x}, attach {pc.SkillAttachId}");
+        target.NodePosition = new System.Numerics.Vector3(320f, 380f, 95f);    // the npc moves under the cast
+        Steps(10);
+        var want = new Vector3(320f, 95f, -380f);
+        Expect(pc.GlobalPosition.DistanceTo(want) < 0.01f, $"attached cast: at {pc.GlobalPosition}, want {want}");
+        Expect(Mathf.Abs(Mathf.Wrap(pc.Visual.RotationDegrees.Y - yaw, -180f, 180f)) < 0.5f, $"attached cast rotation {pc.Visual.RotationDegrees.Y:0.#}, want {yaw:0.#}");
+        var casts = sent.FindAll(r => r.State == 0x10);
+        Expect(casts.Count > 0, $"attached cast sync states: {string.Join(",", sent.ConvertAll(r => r.State))}");
+        foreach (var r in casts)
+            if (r.SubState != 0x3b || !r.Flags.HasFlag(StateSync.Flag.Flag6) || r.Flag6Value != Owner || r.Flag6Text != Node)
+            { fails.Add($"attached cast record: sub {r.SubState:x} flags {r.Flags} target {r.Flag6Value} '{r.Flag6Text}'"); break; }
+
+        // the end's way back (FUN_1417f0070, the HUD's EndOwnStateBack): the hold again on the npc and node
+        pc.CancelSkillSequence();
+        pc.HoldOn(Owner, Node);
+        Steps(2);
+        Expect(pc.State == Player.MoveState.Hold && pc.HoldTargetId == Owner && pc.HoldNode == Node && pc.SkillAttachId == 0,
+            $"back to the hold: state {pc.State}, target {pc.HoldTargetId}, attach {pc.SkillAttachId}");
+
+        // the node lost under an attached cast: StateJump sub 0x22 (FUN_1417efbe0's vfunc_59(6, 0, 0x22, 0))
+        Expect(pc.PlaySkillSequence(HoldAttackSequence, 1, default, pc.FacingRotZ, null, "", Owner, Node), "second attached cast did not play");
+        Steps(2);
+        target.HasNode = false;
+        Steps(1);
+        Expect(pc.SkillSequence == null && pc.SkillAttachId == 0 && pc.State is Player.MoveState.Jump or Player.MoveState.Fall,
+            $"lost node under the cast: sequence {pc.SkillSequence}, attach {pc.SkillAttachId}, state {pc.State}");
+        Expect(cameraOnRidee == camerasBefore, "a hold on an npc moved the camera");
+        Steps(90);
+        GD.Print($"player hold: attached cast at {want} yaw {yaw:0.#}, {casts.Count} 0x3b records");
     }
 }

@@ -255,6 +255,9 @@ public partial class Player
             // State::vfunc_26 after the fields above (mypc.cpp:2333-2334): StateHoldData::vfunc_1 (stateholddata.cpp:113-127)
             // adds the target and node, and with the held PC's ridee its feet z replaces the position's
             rec.HoldId = 0; rec.HoldNode = null;
+            // StateSkill::vfunc_26 (stateskill.cpp:1078-1090): in the 0x3b sub state (a cast attached to an actor) the record
+            // carries the record's m_nB0 / m_strB8 as m_n90 / m_str98, the hold's fields
+            if (skillNow && rec.Sub == 0x3b) { rec.HoldId = skillAttachId; rec.HoldNode = skillAttachNode; }
             rec.GrabId = 0; rec.GrabNode = null;
             // StateGlideData::vfunc_1 (state.cpp:2082-2086, after StateSkillData::vfunc_1 :2058-2063): the skill, glide id, level
             rec.GlideSkill = 0; rec.GlideId = 0; rec.GlideLevel = 0;
@@ -262,7 +265,7 @@ public partial class Player
             // StateDataGrabTarget::vfunc_1 (statedatagrabtarget.cpp:54-59): m_n64 the grabber, m_str70 its node
             if (!skillNow && State == MoveState.Grab) { rec.GrabId = grabTargetId; rec.GrabNode = grabNode; }
             // StateSkill takes no state data (PlayCastStartEffect's vfunc_59(0x10, NULL, 0, 1), State::vfunc_4 / vfunc_26,
-            // state.cpp:600-602, 760-764): no skill id or level in its records; the 0x3b state's held actor is not ported
+            // state.cpp:600-602, 760-764): no skill id or level in its records; the 0x3b state's attached actor is above
             rec.Emotion = skillNow ? 0 : EmotionId;   // StateEmotionData::vfunc_1 (stateemotionidle.cpp:181-185), StateEmotionIdleData's the same (:631-635)
             // StateCoupleEmotionData::vfunc_1 (statecoupleemotion.cpp:174-186): m_n64 the emotion, and the couple fields
             rec.CoupleTail = null;
@@ -391,6 +394,11 @@ public partial class Player
             rec.Flags = Ms2.Net.Packets.StateSync.Flag.Flag1 | Ms2.Net.Packets.StateSync.Flag.Flag3;
             rec.Flag1Value = HoldSkillId; rec.Flag3Value = 1;
             if (q.HoldId != 0) { rec.Flags |= Ms2.Net.Packets.StateSync.Flag.Flag6; rec.Flag6Value = q.HoldId; rec.Flag6Text = q.HoldNode ?? ""; }
+        }
+        // StateSkill::vfunc_26 for sub state 0x3b (stateskill.cpp:1080-1090, feature 0xae): m_n90 / m_str98 the attached actor and node
+        if (q.Skill && q.Sub == 0x3b && q.HoldId != 0)
+        {
+            rec.Flags |= Ms2.Net.Packets.StateSync.Flag.Flag6; rec.Flag6Value = q.HoldId; rec.Flag6Text = q.HoldNode ?? "";
         }
         if (!q.Skill && q.State == MoveState.Grab)
         {

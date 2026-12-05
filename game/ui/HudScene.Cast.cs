@@ -383,6 +383,9 @@ public partial class HudScene
     {
         if (OwnSkillStateRuns())
         {
+            // a record attached to an actor polls FUN_1417f0230 in place of vfunc_104 (stateskill.cpp:2907, :3003): no key's
+            // record goes in the attached state (PollHoldAttack)
+            if (ownCast is { Attached: true }) return;
             if (ownEnded) ownNext = r;
             else OwnPress(r, log);
             return;
@@ -396,11 +399,10 @@ public partial class HudScene
     /// accepted press replacing it), started by <see cref="TryChainOwn"/> (FUN_1417ef4a0) now for a chain type, else at the
     /// combo keys or the sequence's end; any other press is dropped, so the running motion is not restarted by its own key.
     /// With no record polled the auto change goes instead (<see cref="OwnAutoPress"/>, :3009).
-    /// STILL-OPEN: a record attached to an actor (m_nB0) queues FUN_1417f0230 (:3003, :2908) instead: the hold attack
-    /// (Constants HoldAttackSkillID level 1, feature 0xae, buff key 0x49401 down, job group 0x46, an npc target 0x6200028)
-    /// carrying the same actor and node; own records carry no attached actor yet, so it cannot be reached. Nor is the auto
-    /// change after a press this frame that the request refused ported; a record a motion other than the last would chain is kept
-    /// until the next motion starts (<see cref="OwnNextMotion"/>; the state's enter clears m_spNext).
+    /// A record attached to an actor (m_nB0) polls FUN_1417f0230 (:3003) instead (<see cref="PollHoldAttack"/>).
+    /// STILL-OPEN: the auto change after a press this frame that the request refused is not ported; a record a motion other
+    /// than the last would chain is kept until the next motion starts (<see cref="OwnNextMotion"/>; the state's enter clears
+    /// m_spNext).
     /// </summary>
     bool OwnPress(CastRecord r, bool log = true)
     {
@@ -435,6 +437,7 @@ public partial class HudScene
     /// </summary>
     void PollOwnPress()
     {
+        if (ownCast is { Attached: true } attached) { PollHoldAttack(attached); return; }
         if (framePressFrame != Engine.GetProcessFrames())
         {
             // mypc.cpp:1682: the compact pick first; with one the key pick is not asked
@@ -578,7 +581,7 @@ public partial class HudScene
         ownEnded = true;
         ownEndMs = Time.GetTicksMsec();
         if (OwnEndStep()) return true;
-        EndOwnState();
+        EndOwnStateBack();
         return false;
     }
 
@@ -599,7 +602,7 @@ public partial class HudScene
         if (running == null) { ownNext = null; return false; }
         running.MotionDone = true;                 // :2895 FUN_141759fc0
         if (!SkillFollow.IsLastMotion(running)) return OwnNextMotion(running);
-        var next = ownNext ?? OwnEndPoll();
+        var next = ownNext ?? (running.Attached ? HoldAttackNext(running) : OwnEndPoll());   // :2906-2909
         ownNext = null;
         if (next == null && OwnAutoChange(2) is { } auto && SkillFollow.AutoCastsAtEnd(running, auto)) next = auto;
         if (next == null) return false;
@@ -735,8 +738,106 @@ public partial class HudScene
         if (OwnSwingCancel()) return;
         if (!ownEndStepFrame.Take(Engine.GetProcessFrames())) return;   // the sequence's end ran this frame's step
         var running = ownCast;
-        if (Time.GetTicksMsec() - ownEndMs > 5000 || (!OwnEndStep() && ownCast == running)) { player.CancelSkillSequence(); EndOwnState(); }
+        if (Time.GetTicksMsec() - ownEndMs > 5000 || (!OwnEndStep() && ownCast == running)) { player.CancelSkillSequence(); EndOwnStateBack(); }
     }
+
+    /// <summary>
+    /// StateSkill::FUN_1417f0070 (@0x1417f0070, stateskill.cpp:2811-2822), the skill state's end to the next state: a record
+    /// attached to an actor goes back to StateHold on its actor and node (vfunc_59(0x20) with StateHoldData{m_nB0, m_strB8}),
+    /// any other to idle. The skill state's exit runs first (<see cref="EndOwnState"/>, vfunc_5).
+    /// </summary>
+    void EndOwnStateBack()
+    {
+        bool hold = HoldAttack.BackToHold(ownCast, out int id, out string node);
+        EndOwnState();
+        if (hold) player?.HoldOn(id, node);
+    }
+
+    /// <summary>
+    /// StateHold::FUN_1417cce10 (@0x1417cce10, stateholddata.cpp:417-446), the last step of StateHold::vfunc_8 for the attack
+    /// key's press: the hold's own vfunc_8 ran State::vfunc_8's key poll first (StateMoveSkill::vfunc_8 mode 1), so a key that
+    /// cast from the hold already went (<see cref="CastKeys"/>), and this reads the hold the press came in
+    /// (<paramref name="holdId"/>, <paramref name="holdNode"/>). With <see cref="HoldAttack.StartAllowed"/> the Constants
+    /// HoldAttackSkillID level 1 record (Unk_InventorySkillRequest, CreateSkillRecord) attached to the held actor and node goes
+    /// to MyPC::vfunc_102 (<see cref="UseOwnRecord"/>). True when it went.
+    /// </summary>
+    bool HoldAttackPress(InputEvent e, int holdId, string holdNode)
+    {
+        if (holdId == 0 || player == null || hudModel?.Keys == null || Ms2.Ui.InputBlock.OwnKeysBlocked) return false;
+        if (e is not InputEventKey { Pressed: true, Echo: false } k || !IsActionKeyEvent(k, AttackAction)) return false;
+        var live = Net.LiveSession.Instance;
+        var t = player.HoldLookup?.Invoke(holdId, holdNode) ?? default;
+        if (!HoldAttack.StartAllowed(hudModel.IsFeatureEnabled(HoldAttack.Feature), true, live?.Me.User?.JobCode ?? 0,
+                t.Kind != Ms2.Net.Replay.HoldKind.None, live?.OwnPvp.PcTeam ?? 1, t.Team, t.Kind == Ms2.Net.Replay.HoldKind.Npc))
+            return false;
+        return HoldAttackRecord(holdId, holdNode) is { } r && UseOwnRecord(player, r);
+    }
+
+    bool IsActionKeyEvent(InputEventKey k, int action)
+    {
+        foreach (int dik in hudModel.Keys.KeysOfAction(action))
+            if (EventIsKey(k, dik)) return true;
+        return false;
+    }
+
+    /// <summary>The hold attack's record (stateholddata.cpp:434-442, stateskill.cpp:2146-2154): Constants HoldAttackSkillID at
+    /// level 1 with its row's sequence flag, attached to the actor and node (m_nB0 / m_strB8); null when the skill has no
+    /// level 1 or the record is refused.</summary>
+    CastRecord HoldAttackRecord(int targetId, string node)
+    {
+        uint id = (uint)hudModel.Tables.HoldAttackSkillId;
+        var w = QuickSlotWorld();
+        if (w.Tables.Skills.GetSkillLevelData(id, 1) is not { } row) return null;
+        var req = OwnCastRequest(player, id, 1, 0);
+        req.HasSequence = row.HasSequenceName;
+        FillCastWorld(w, player, false);
+        return HoldAttack.Attach(SkillCast.CreateRecord(w, castWorld, req).Record, targetId, node);
+    }
+
+    /// <summary>StateSkill::FUN_1417f0230 (@0x1417f0230, stateskill.cpp:2129-2156) for a running record attached to an actor:
+    /// with <see cref="HoldAttack.ChainAllowed"/> (the attack key held) the next hold attack record on the same actor and node,
+    /// else null.</summary>
+    CastRecord HoldAttackNext(CastRecord running)
+    {
+        if (running == null || player == null || !HoldAttackChainOpen(running)) return null;
+        return HoldAttackRecord(running.AttachId, running.AttachNode);
+    }
+
+    /// <summary>
+    /// StateSkill::FUN_1417eeb10 (stateskill.cpp:2996-3016) with bChain for a record attached to an actor: FUN_1417f0230
+    /// (<see cref="HoldAttackNext"/>) in place of the key poll, the auto change (<see cref="OwnAutoPress"/>) without a record,
+    /// then FUN_1417eed70 (<see cref="OwnPress"/>). The client makes a record each frame the key is held; here a queued hold
+    /// attack is not made again, and a record refused (or not made) in the same state and window is not asked again until the
+    /// window changes, so a held key costs 0 B/frame (the outcome is the same).
+    /// </summary>
+    void PollHoldAttack(CastRecord running)
+    {
+        if (ownNext is { Attached: true }) return;
+        var w = OwnPressWindow();
+        if ((object)holdRefusedIn == running && holdRefusedWindow.Same(w)) { if (holdRefusedNoRecord) OwnAutoPress(); return; }
+        if (!HoldAttackChainOpen(running)) { OwnAutoPress(); return; }
+        var r = HoldAttackRecord(running.AttachId, running.AttachNode);
+        if (r == null) { RefuseHoldAttack(running, w, true); OwnAutoPress(); return; }
+        if (!OwnPress(r, false)) RefuseHoldAttack(running, w, false);
+    }
+
+    /// <summary><see cref="HoldAttackNext"/>'s test without the record.</summary>
+    bool HoldAttackChainOpen(CastRecord running)
+    {
+        var live = Net.LiveSession.Instance;
+        var t = player.HoldLookup?.Invoke(running.AttachId, running.AttachNode) ?? default;
+        return HoldAttack.ChainAllowed(hudModel.IsFeatureEnabled(HoldAttack.Feature), live?.AttackKeyHeld ?? false, live?.Me.User?.JobCode ?? 0,
+            true, t.Kind != Ms2.Net.Replay.HoldKind.None, t.Kind == Ms2.Net.Replay.HoldKind.Npc);
+    }
+
+    void RefuseHoldAttack(CastRecord running, in SkillFollow.Window w, bool noRecord)
+    {
+        holdRefusedIn = running; holdRefusedWindow = w; holdRefusedNoRecord = noRecord;
+    }
+
+    CastRecord holdRefusedIn;                       // the attached state and window a hold attack record was refused in
+    SkillFollow.Window holdRefusedWindow;
+    bool holdRefusedNoRecord;
 
     /// <summary>The own skill state's exit to another state (vfunc_5, stateskill.cpp:515-565): its magics and tag effects end
     /// and the charge tick is cleared (<see cref="SkillLoop.LeaveSkillState"/>).</summary>
@@ -1013,7 +1114,8 @@ public partial class HudScene
             // :1213-1216: a level with a sequence enters the skill state (vfunc_59(0x10), which also ends a taxi call in 0x65); the cooldown counts the old state's time off
             live?.TaxiSkillCast(true);
             if (motion != null && !string.IsNullOrEmpty(motion.SequenceName) && me.PlaySkillSequence(motion.SequenceName, SkillCast.MotionSpeedScale(r, OwnAttackSpeed()),
-                    OwnCastMove((int)r.Skill.Id, r.Level.Level, r.Motion, r.Direction, r.TargetDistance), r.Rotation.Z, r.Skill, motion.WeaponSequenceName))
+                    OwnCastMove((int)r.Skill.Id, r.Level.Level, r.Motion, r.Direction, r.TargetDistance), r.Rotation.Z, r.Skill, motion.WeaponSequenceName,
+                    r.AttachId, r.AttachNode))
                 StartOwnAttacks(me, r);
             delay = elapsed;
         }
@@ -1974,7 +2076,7 @@ public partial class HudScene
         {
             played = player.PlaySkillSequence(motion.SequenceName, SkillCast.MotionSpeedScale(r, OwnAttackSpeed()),
                 OwnCastMove((int)r.Skill.Id, r.Level.Level, r.Motion, r.Direction, r.TargetDistance), r.Rotation.Z, r.Skill,
-                motion.WeaponSequenceName);
+                motion.WeaponSequenceName, r.AttachId, r.AttachNode);
             // AnimActivated's offset (stateskill.cpp:771): the charge tick of a skill state this one follows, none otherwise
             if (!running) ownLoop.LeaveSkillState();
             if (played) StartOwnAttacks(player, r);

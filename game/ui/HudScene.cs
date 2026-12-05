@@ -2288,7 +2288,12 @@ public partial class HudScene : Node, IUiStageHost
             if (IsInstanceValid(vp)) vp.SetInputAsHandled();
             return;
         }
-        if (CastKeys(e) && IsInstanceValid(vp)) vp.SetInputAsHandled();   // the attack and quick slot keys (HudScene.Cast)
+        // StateHold::vfunc_8 polls the keys (State::vfunc_8) before its hold attack (FUN_1417cce10) on the hold it ran in
+        int holdId = player?.HoldTargetId ?? 0;
+        string holdNode = holdId != 0 ? player.HoldNode : null;
+        bool cast = CastKeys(e);
+        if (HoldAttackPress(e, holdId, holdNode)) cast = true;
+        if (cast && IsInstanceValid(vp)) vp.SetInputAsHandled();   // the attack and quick slot keys (HudScene.Cast)
     }
 
     /// <summary>
