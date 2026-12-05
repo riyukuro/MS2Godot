@@ -2,8 +2,8 @@ namespace Ms2.Audio;
 
 /// <summary>
 /// The PCM buffers a decode fills and hands on as a span (the engine copies the bytes into its own stream), kept for the
-/// next decode instead of a new array each time: a music segment's PCM is 10-30 MB, a large-object array that the GC
-/// never compacts away. At most <see cref="Kept"/> buffers are kept (two decodes at once: the cue's and the next
+/// next decode instead of a new array each time: a music segment's PCM is 10-30 MB, a large-object array that the
+/// stock GC never compacts away. At most <see cref="Kept"/> buffers are kept (two decodes at once: the cue's and the next
 /// segment's); a buffer is sized up to whole MiB so segments of a similar length reuse it.
 /// </summary>
 public static class PcmScratch

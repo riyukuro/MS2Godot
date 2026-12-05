@@ -204,7 +204,7 @@ public partial class EffectPreloadCheck : Node
 
         // a worker's texture decode (ModelBuilder.DecodeOffThread, each field's effects and npcs) reads the file into a reused
         // buffer and hands the engine a span of it: the same texture decoded again allocates no array of the file (a texture
-        // over 1 MB was a new large-object array per decode, and that heap is never compacted)
+        // over 1 MB was a new large-object array per decode, and the stock GC never compacts that heap)
         var texArchive = mb.TextureArchives[0];
         string big = null;
         int scanned = 0;

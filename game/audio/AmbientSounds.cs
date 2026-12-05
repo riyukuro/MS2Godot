@@ -178,7 +178,13 @@ public partial class AmbientSounds : Node3D
             if (failure != null) EngineCalls.Warn(failure);
             return pcm;
         });
-        task.ContinueWith(t => { if (t.IsFaulted || t.Result == null) return; var pcm = t.Result; started.Enqueue(() => Start(sound, key, pcm)); });
+        task.ContinueWith(t =>
+        {
+            if (t.IsFaulted || t.Result == null) return;
+            var pcm = t.Result;
+            if (closed) { pcm.Release(); return; }   // the field left while it decoded: no start will take its bytes
+            started.Enqueue(() => Start(sound, key, pcm));
+        });
     }
 
     /// <summary>The clips decoded on the pool threads, started on the main thread (<see cref="_Process"/>): a pool thread makes
@@ -191,7 +197,16 @@ public partial class AmbientSounds : Node3D
     {
         Live -= Count;
         Count = 0;
+        // a loop no emitter started (its players left, or its start was still queued) gives its buffer back to the shelf
+        // instead of to the GC; a decode still running gives it back when it ends (closed)
+        closed = true;
+        foreach (var task in decoded.Values)
+            if (task.IsCompletedSuccessfully) task.Result?.Release();
+        decoded.Clear();
     }
+
+    /// <summary>Set when the node left with its field: a decode that ends after it gives its buffer straight back.</summary>
+    volatile bool closed;
 
     /// <summary>The real seconds this node has processed, for where a loop's event is (<see cref="Sound.StartedAt"/>): FMOD's
     /// channel runs on the mixer's time, which the game's time scale does not reach (<see cref="GameClock.Real"/>).</summary>

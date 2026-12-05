@@ -36,7 +36,7 @@ public class MpegFrameRunTests
     /// The field music's decode: head and rest into a kept buffer (<see cref="PcmScratch"/>), read as a span, give the
     /// one-step decode's bytes; a segment decoded again (the same cue in the next field) takes the kept buffer and makes
     /// no new PCM array. Each decode made a new array of the segment's whole PCM before (about 25 MB for segment 289, a
-    /// large-object array the GC never compacts away).
+    /// large-object array the stock GC never compacts away).
     /// </summary>
     [Test]
     [GameData]

@@ -6,7 +6,8 @@ namespace Ms2.Audio;
 /// A looping event's sound as its stream's data: decoded into a kept buffer with the event's fade-in baked in place
 /// (<see cref="EventFadeIn.BakeInPlace"/>: <see cref="EventFadeIn.Bytes"/>'s bytes and loop range, with neither the PCM
 /// array nor the faded copy of it). The field's ambient loops are decoded again on every field load, and each was those
-/// two arrays of its whole PCM (8 MB each for a long loop) on the large object heap, which the GC never compacts.
+/// two arrays of its whole PCM (8 MB each for a long loop) on the large object heap, which the stock GC never compacts
+/// (Satori's low latency mode only under the loading screen).
 /// <see cref="Release"/> gives the buffer back once the engine has copied the bytes.
 /// </summary>
 public sealed class EventLoopPcm
@@ -60,11 +61,11 @@ public sealed class EventLoopPcm
         return r;
     }
 
-    /// <summary>Gives the buffer back for the next decode; <see cref="Bytes"/> is empty after.</summary>
+    /// <summary>Gives the buffer back for the next decode; <see cref="Bytes"/> is empty after. Safe to call again and from
+    /// two threads at once: the buffer goes back once.</summary>
     public void Release()
     {
-        var b = buffer;
-        buffer = null;
+        var b = Interlocked.Exchange(ref buffer, null);
         Length = 0;
         if (b != null) Buffers.Return(b);
     }

@@ -30,7 +30,8 @@ public class PoolThreadEngineCallTests
         new("audio/AmbientSounds.cs", "SafeDecode.Try(clip, () => EventLoopPcm.Decode(clip.Mp3, key.Item2), out var failure)", null,
             "MpegFrameRun into a kept buffer, the channel correlation and power share and the fade-in (EventLoopPcm, Ms2.Audio: no engine); the warning goes through EngineCalls"),
         new("audio/AmbientSounds.cs", "started.Enqueue(() => Start(sound, key, pcm))", null,
-            "bytes only (EventLoopPcm, Ms2.Audio: no engine); the stream is built and the buffer returned on the main thread"),
+            "bytes only (EventLoopPcm, Ms2.Audio: no engine); the stream is built and the buffer returned on the main thread, or " +
+            "returned here (EventLoopPcm.Release, no engine) when the field left while it decoded"),
         new("scripts/SetupScreen.cs", "UiCode.Build(data, progress)", null,
             "the setup build: UiGenerator, crossgen2, src tables; the folders are read on the main thread first (UiCode.RootPath, " +
             "Precompiled.AssemblyDirs) and its log lines go through EngineCalls (DataCache, UiCode, Precompiled.Compile too)"),
