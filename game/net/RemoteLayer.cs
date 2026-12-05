@@ -1220,7 +1220,8 @@ public sealed partial class RemoteLayer : Node3D
             if (inPlace) anim = Ms2Godot.World.FieldContents.Constants(packs).Int("ShadowWorldAutoReviveDeadAction", 1);
         }
         catch (Exception ex) { GD.PushWarning($"remote death state: {ex.Message}"); }
-        r.Death.Enter(this, packs, builder, r.Pc, r.Anchor, inPlace, anim, () => PcHostileToOwn(r));
+        r.Death.Enter(this, packs, builder, r.Pc, r.Anchor, inPlace, anim, () => PcHostileToOwn(r),
+            inPlace ? null : LiveSession.Instance?.TombGemOf(r.ObjectId));
     }
 
     /// <summary>

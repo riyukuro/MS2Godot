@@ -38,15 +38,17 @@ public sealed class RemoteDeath
     /// StateDead::vfunc_4's PC part (statedead.cpp:107-146; the own-player block FUN_1417b84b0 is MyPC only): the body
     /// (<see cref="RemotePc.EnterDead"/>); the normal death builds the tomb under <paramref name="parent"/>
     /// (PC::FUN_14165cac0: MS2TombStoneDark while the revival is blocked) and shows the bar, made on the first death with
-    /// <paramref name="anchor"/> (the PC's Eff_UI point); <paramref name="hostile"/> is the local player's PC::vfunc_122 on this PC.
+    /// <paramref name="anchor"/> (the PC's Eff_UI point); <paramref name="hostile"/> is the local player's PC::vfunc_122 on this PC;
+    /// <paramref name="gem"/> its worn tomb gem (the tomb's skin, pc.cpp:4058-4078).
     /// </summary>
-    public void Enter(Node3D parent, PackSet packs, ModelBuilder builder, RemotePc pc, Func<Vector3> anchor, bool inPlace, int reviveAnim, Func<bool> hostile = null)
+    public void Enter(Node3D parent, PackSet packs, ModelBuilder builder, RemotePc pc, Func<Vector3> anchor, bool inPlace, int reviveAnim, Func<bool> hostile = null,
+        Ms2.Ui.TombGems.Worn gem = null)
     {
         pc.EnterDead(inPlace, reviveAnim);
         if (inPlace) return;
         if (Tomb != null && GodotObject.IsInstanceValid(Tomb)) Tomb.QueueFree();
         Tomb = PlayerTombstone.Build(parent, packs, builder, pc.Body, () => pc.States.Cur == Ms2.Net.Replay.RemotePcStates.StateDead, RevivalBlocked,
-            SeenDying);
+            SeenDying, gem);
         if (Bar != null) return;
         Bar = new Ui.TombGaugeBar(World.FieldContents.Ui(packs), World.FieldContents.Constants(packs), () => anchor(),
             parent.GetViewport().GetVisibleRect().Size)

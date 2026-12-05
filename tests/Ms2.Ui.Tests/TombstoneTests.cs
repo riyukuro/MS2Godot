@@ -172,4 +172,110 @@ public class TombstoneTests
         Assert.That((Tombstone.HitVolume(1, c), Tombstone.HitVolume(2, c), Tombstone.HitVolume(3, c), Tombstone.HitVolume(0, c)), Is.EqualTo((0.8f, 0.8f, 0.3f, 0.3f)));
         Assert.That((Tombstone.HitVolume(1, null), Tombstone.HitVolume(3, null)), Is.EqualTo((0.1f, 0.1f)));
     }
+
+    static readonly TombGems.Attr Coffin = new("tomb_coffin_A01.kfm", "CH/Tomb/Eff_Tomb_coffin_A01_regen.xml",
+        "CH/Tomb/Eff_Tomb_coffin_A01_idle.xml", "CH/Tomb/Eff_Tomb_coffin_A01_dmg.xml", "CH/Tomb/Eff_Tomb_coffin_A01_revive.xml");
+
+    static List<string> Take(Tombstone t)
+    {
+        var list = t.Effects.ToList();
+        t.EffectsTaken();
+        return list;
+    }
+
+    [Test]
+    public void GemTombTakesTheGemSequencesAndTheFlatsReviveList()
+    {
+        // FUN_140adf370 with spTomb (breakableobject.cpp:485-490), then FUN_140adf9d0's revive list (:607-611); FUN_140ae0c20 not run
+        var t = Tombstone.ForGem(Prefix + "Idle_A", "Dead_A", Coffin, n => n - 1);
+        Assert.That(t.Initial, Is.EqualTo(Prefix + "Idle_A"));
+        Assert.That(t.IdleSequence, Is.EqualTo("Idle_A"));
+        t.Added(true, 0);
+        Assert.That((t.Play, t.PlayForce), Is.EqualTo(("Regen_A", true)));
+        t.Played();
+        t.SetState(Tombstone.Hit, 1000, 0);
+        Assert.That(t.Play, Is.EqualTo("Damg_A"));
+        t.SetState(Tombstone.Break, 1000, 0);
+        Assert.That((t.Play, t.PlayForce), Is.EqualTo(("Dead_A", false)));     // not "Revive_A"
+        t.SetState(Tombstone.Idle, 0, 0);
+        Assert.That(t.Play, Is.EqualTo("Idle_A"));
+    }
+
+    [Test]
+    public void GemTombStartsItsEffectsOnStateChangesOnly()
+    {
+        var t = Tombstone.ForGem(Prefix + "Idle_A", "Dead_A", Coffin, n => n - 1);
+        Assert.That(t.Effects, Is.Empty);
+        // vfunc_1 (breakableobject.cpp:252-257): the idle effect, then SetState(5): the regen effect (:278-286)
+        t.Added(true, 0);
+        Assert.That(Take(t), Is.EqualTo(new[] { Coffin.IdleEffect, Coffin.RegenEffect }));
+        t.Update(10_000);
+        Assert.That(t.Effects, Is.Empty);
+        t.EndOfSequence(10_000);      // 5 -> 2: the idle state starts no effect (:294-304)
+        Assert.That(t.State, Is.EqualTo(Tombstone.Idle));
+        Assert.That(t.Effects, Is.Empty);
+        t.Apply(1, 3, 20_000);        // 6: the damage effect (:306-317)
+        Assert.That(Take(t), Is.EqualTo(new[] { Coffin.DmgEffect }));
+        t.Update(21_000);
+        Assert.That(t.Effects, Is.Empty);
+        t.Apply(0, 0, 30_000);        // 3: the dead effect, the row's reviveEffect (:318-329, FUN_140adf370 :496)
+        Assert.That(Take(t), Is.EqualTo(new[] { Coffin.ReviveEffect }));
+        t.SetState(Tombstone.Hidden, 0, 31_000);
+        Assert.That(t.Effects, Is.Empty);
+    }
+
+    [Test]
+    public void SeenAliveGemTombStartsOnlyTheIdleEffect()
+    {
+        var t = Tombstone.ForGem(Prefix + "Idle_A", "Dead_A", Coffin);
+        t.Added(false, 0);
+        Assert.That(Take(t), Is.EqualTo(new[] { Coffin.IdleEffect }));
+        Assert.That((t.Play, t.PlayForce), Is.EqualTo(("Idle_A", true)));
+    }
+
+    [Test]
+    public void DarkAttributesAreTheRevivalBlockedOnes()
+    {
+        var dark = Coffin with { IdleEffect = "CH/Tomb/Eff_Tomb_coffin_A01_dark_idle.xml" };
+        var gem = new TombGems.Gem(70500001, default, Coffin, dark);
+        Assert.That(gem.For(false), Is.SameAs(Coffin));
+        Assert.That(gem.For(true), Is.SameAs(dark));
+    }
+
+    [Test]
+    public void GemWithoutRowHasTheGemSequencesButNoEffects()
+    {
+        // FUN_140adf370: spTomb set, GetData() null: the sequence names only; m_bTombEffects keeps reactionEffectXml out
+        var t = Tombstone.ForGem(Prefix + "Idle_A", "Dead_A", null);
+        t.Added(true, 0);
+        Assert.That(t.Play, Is.EqualTo("Regen_A"));
+        t.Apply(1, 1, 0);
+        t.Apply(0, 0, 0);
+        Assert.That(t.Effects, Is.Empty);
+    }
+
+    [Test]
+    public void PlainTombStartsOnlyTheFlatsReactionEffect()
+    {
+        // FUN_140adf9d0 (breakableobject.cpp:612-618): without the gem's effects the dead effect is reactionEffectXml when set
+        var plain = Make();
+        plain.Added(true, 0);
+        plain.Apply(1, 1, 0);
+        plain.Apply(0, 0, 0);
+        Assert.That(plain.Effects, Is.Empty);
+        var withXml = new Tombstone(Prefix + "Regen_A", Prefix + "Damg_A", Prefix + "Idle_A", "Dead_A", n => n - 1, "x.xml");
+        withXml.Added(true, 0);
+        Assert.That(withXml.Effects, Is.Empty);
+        withXml.Apply(0, 0, 0);
+        Assert.That(Take(withXml), Is.EqualTo(new[] { "x.xml" }));
+    }
+
+    [TestCase("tomb_coffin_A01.kfm", "tomb_coffin_A01")]
+    [TestCase("tomb_coffin_A01.kf", "tomb_coffin_A01")]
+    [TestCase("ch/tomb/tomb_coffin_A01/tomb_coffin_A01.kfm", "tomb_coffin_A01")]
+    [TestCase("ch\\tomb\\x.kfm", "x")]
+    [TestCase("noext", "noext")]
+    [TestCase("", "")]
+    public void KfmNameIsTheFileNameWithoutExtension(string kfm, string name) =>
+        Assert.That(TombGems.KfmName(kfm), Is.EqualTo(name));
 }

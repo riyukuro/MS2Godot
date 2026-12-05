@@ -17,9 +17,13 @@ namespace Ms2Godot.Movement;
 /// (restarted) or not. The kf's own cycle type sets the loop (0 loop, 1 back and forth, 2 clamp).
 /// Each frame is PC::vfunc_142 (pc.cpp:4612): the tomb follows the player's position and runs the state timer; it is freed
 /// once finished, or while not breaking and the player left StateDead.
+/// A worn tomb gem (feature 0x67, gem type 5; <see cref="Ms2.Ui.TombGems"/>, pc.cpp:4058-4078) with a row puts the row's
+/// kfm (the dark one for the dark tomb) and rotation in place of the flat's KfmAsset and the zero rotation, and the tomb
+/// takes the gem's sequences and effects (<see cref="Tombstone.ForGem"/>). The effects the states start
+/// (<see cref="Tombstone.Effects"/>) are kept on this node (FUN_140ae0a90, breakableobject.cpp:797-809: the entity's root
+/// node, object kind 1) and stopped at once when the tomb goes (the destructor, breakableobject.cpp:146-188).
 /// STILL-OPEN: the position snap (CubeMapInformationService::FUN_1410b9150: a ray down 750 onto a cube whose field70 is set
-/// takes that cube's x,y) is not done, field70 is not known; the tomb gem's kfm and rotation (feature 0x67, gem slot 5) are
-/// not read.
+/// takes that cube's x,y) is not done, field70 is not known.
 /// </summary>
 public sealed partial class PlayerTombstone : Node3D
 {
@@ -35,31 +39,53 @@ public sealed partial class PlayerTombstone : Node3D
     KfmFile kfm;
     ModelData md;
     string archive, folder;
+    readonly List<int> effectIds = new();
+    object effectScope;
 
     /// <summary>The tomb for the PC body <paramref name="pc"/> (its feet position) under <paramref name="parent"/>, or null when the
     /// flat or its model is missing. <paramref name="inDeath"/> tells whether the PC is in StateDead (GetCurStateId() == 0xc);
     /// <paramref name="seenDying"/> is the PC's m_nFF4, read by the entity add (PC::FUN_14165c970, pc.cpp:2666).
+    /// <paramref name="gem"/> is the PC's worn tomb gem (null: none, or the feature off).
     /// STILL-OPEN: the client reads m_nFF4 when the world service adds the entity, a later tick; it is read here at the build.</summary>
     public static PlayerTombstone Build(Node3D parent, PackSet packs, ModelBuilder builder, Node3D pc, Func<bool> inDeath, bool revivalBlocked,
-        bool seenDying)
+        bool seenDying, Ms2.Ui.TombGems.Worn gem = null)
     {
         try
         {
             var flat = new FlatLibrary(packs).Get(revivalBlocked ? FlatDark : Flat);
             if (flat == null || !flat.Props.TryGetValue("KfmAsset", out var llid)) return null;
-            var (archive, entry) = AssetIndex.For(packs).Resolve(llid);
-            if (archive == null || entry == null || !packs.Exists(archive, entry)) return null;
-            var kfm = KfmFile.Load(packs.Read(archive, entry));
-            string folder = entry[..entry.LastIndexOf('/')];
-            string nif = $"{folder}/{Path.GetFileName(kfm.Nif.Replace('\\', '/')).ToLowerInvariant()}";
-            if (!packs.Exists(archive, nif)) return null;
+            var attr = gem?.Data?.For(revivalBlocked);
+            string archive = null, entry = null, folder = null, nif = null;
+            KfmFile kfm = null;
+            if (attr != null)
+            {
+                (archive, entry) = GemKfm(packs, attr.Kfm);
+                if (archive != null) (kfm, folder, nif) = Model(packs, archive, entry);
+                if (nif == null)
+                {
+                    // the urn names no asset, or a kfm whose nif is not next to it (both only in the GMS2 data:
+                    // TombGemSweepTests); the plain tomb is the port's stand-in
+                    GD.PushWarning($"tombstone: gem {gem.Id} model '{attr.Kfm}' not in the data, plain tomb");
+                    gem = null;
+                    attr = null;
+                }
+            }
+            if (attr == null)
+            {
+                (archive, entry) = AssetIndex.For(packs).Resolve(llid);
+                if (archive == null || entry == null || !packs.Exists(archive, entry)) return null;
+                (kfm, folder, nif) = Model(packs, archive, entry);
+                if (nif == null) return null;
+            }
             if (!builder.TextureArchives.Contains(archive)) builder.TextureArchives = builder.TextureArchives.Append(archive).ToArray();
             var md = builder.LoadModel(archive, nif);
             string P(string k) => flat.Props.TryGetValue(k, out var v) ? v : null;
             var t = new PlayerTombstone
             {
                 Name = "Tombstone", pc = pc, inDeath = inDeath, packs = packs, builder = builder, kfm = kfm, md = md, archive = archive, folder = folder,
-                State = new Tombstone(P("SpawnAnimation"), P("HitAnimation"), P("InitialSequence"), P("reactionSequenceName")),
+                State = gem != null
+                    ? Tombstone.ForGem(P("InitialSequence"), P("reactionSequenceName"), attr)
+                    : new Tombstone(P("SpawnAnimation"), P("HitAnimation"), P("InitialSequence"), P("reactionSequenceName"), reactionEffect: P("reactionEffectXml")),
             };
             // FUN_140adf9d0 (breakableobject.cpp:584): the box and the flags a tag area reads (TombTagPass)
             t.State.Breakable(P("Enabled") == "True", Tombstone.ParseVector(P("ShapeDimensions")), P("reactionArrow") == "True",
@@ -68,16 +94,66 @@ public sealed partial class PlayerTombstone : Node3D
             t.AddChild(body);
             t.player = body.GetNodeOrNull<AnimationPlayer>("Model/AnimationPlayer");
             if (t.player != null) t.player.AnimationFinished += t.SequenceEnded;
+            // EntityWorldManager::FUN_1411ce7c0's rotation: the gem row's (pc.cpp:4069), else zero
+            if (gem?.Data is { } row && row.Rotation != System.Numerics.Vector3.Zero)
+                t.Basis = Ms2Godot.Net.ReactorLayer.Placement(System.Numerics.Vector3.Zero, row.Rotation).Basis;
             parent.AddChild(t);
             t.GlobalPosition = pc.GlobalPosition;
             t.Play(t.State.Initial, true);
-            // the entity add (worldservice_1.cpp:10474 -> PC::FUN_14165c970 -> vfunc_1, breakableobject.cpp:265)
+            // the entity add (worldservice_1.cpp:10474 -> PC::FUN_14165c970 -> vfunc_1, breakableobject.cpp:244-266)
             t.State.Added(seenDying, (long)Time.GetTicksMsec());
             t.Play(t.State.Play, t.State.PlayForce);
             t.State.Played();
+            t.StartEffects();
             return t;
         }
         catch (Exception ex) { GD.PushWarning($"tombstone: {ex.Message}"); return null; }
+    }
+
+    /// <summary>
+    /// The gem row's kfm (pc.cpp:4070-4075): "urn:gamebryo-animation:" and its file name without folder and extension
+    /// (<see cref="Ms2.Ui.TombGems.KfmName"/>), an asset found by name, as the mounts' urns (<see cref="Mount.FindModel"/>).
+    /// </summary>
+    /// <summary>The kfm, its folder and its nif (null when the nif is not next to the kfm).</summary>
+    static (KfmFile Kfm, string Folder, string Nif) Model(PackSet packs, string archive, string entry)
+    {
+        var kfm = KfmFile.Load(packs.Read(archive, entry));
+        string folder = entry[..entry.LastIndexOf('/')];
+        string nif = $"{folder}/{Path.GetFileName(kfm.Nif.Replace('\\', '/')).ToLowerInvariant()}";
+        return (kfm, folder, packs.Exists(archive, nif) ? nif : null);
+    }
+
+    internal static (string Archive, string Entry) GemKfm(PackSet packs, string kfm)
+    {
+        string name = Ms2.Ui.TombGems.KfmName(kfm);
+        return name.Length == 0 ? (null, null) : Mount.FindModel(packs, name.ToLowerInvariant() + ".kfm");
+    }
+
+    /// <summary>FUN_140ae0a90 (breakableobject.cpp:797-809) for each effect the states started: kept on this node with
+    /// object kind 1 (the fixed m_nKind), the ids kept (m_aEffects).</summary>
+    void StartEffects()
+    {
+        var fx = State.Effects;
+        if (fx.Count == 0) return;
+        var session = Ms2Godot.Net.LiveSession.Instance;
+        for (int i = 0; i < fx.Count; i++)
+        {
+            int id = session?.SpawnKeptEffect(fx[i], this, Ms2.Audio.SoundMusicEffectState.CasterMyPc) ?? 0;
+            if (id != 0) { effectIds.Add(id); effectScope = session.KeptEffectScope; }
+            GD.Print($"tomb: effect {fx[i]} id {id}");
+        }
+        State.EffectsTaken();
+    }
+
+    /// <summary>The destructor (breakableobject.cpp:146-188): every kept effect stopped at once (FUN_1411a6060), while the
+    /// field that holds them is still the session's.</summary>
+    public override void _ExitTree()
+    {
+        if (effectIds.Count == 0) return;
+        var session = Ms2Godot.Net.LiveSession.Instance;
+        if (session != null && ReferenceEquals(effectScope, session.KeptEffectScope))
+            foreach (int id in effectIds) session.StopKeptEffect(id);
+        effectIds.Clear();
     }
 
     /// <summary>The kfm sequence as an animation, its loop from the kf's cycle type; null when the kfm has no such name.</summary>
@@ -167,6 +243,7 @@ public sealed partial class PlayerTombstone : Node3D
         GlobalPosition = pc.GlobalPosition;
         State.Update((long)Time.GetTicksMsec());
         if (State.Play != null) { Play(State.Play, State.PlayForce); State.Played(); }
+        if (State.Effects.Count > 0) StartEffects();
         if (Visible != State.Visible) Visible = State.Visible;
     }
 }

@@ -7,13 +7,14 @@ namespace Ms2.Ui.Hud;
 /// <item>Setup (FUN_140adf370 without the tomb gem, then FUN_140ae0c20 and FUN_140adf9d0): the regen list from
 /// SpawnAnimation, the damage list from HitAnimation, the revive list from reactionSequenceName (each split on ","), the
 /// idle from InitialSequence; the entity's InitialSequence becomes a random regen entry (<see cref="Initial"/>), which is
-/// what the actor plays when it is made. The state is the ctor's 2 (idle) without a timer until the entity add.</item>
+/// what the actor plays when it is made. The state is the ctor's 2 (idle) without a timer until the entity add. With a
+/// worn tomb gem the sequences and effects are the gem's (<see cref="ForGem"/>).</item>
 /// <item>The entity add (worldservice_1.cpp:10474, PC::FUN_14165c970, pc.cpp:2666-2674): vfunc_1 (breakableobject.cpp:244)
 /// ends with SetState(5, 0) when the PC was seen dying (m_nFF4: set by PC::vfunc_137, pc.cpp:4597, cleared by the break
 /// FUN_14165d550, pc.cpp:3506), else SetState(2, 0) (<see cref="Added"/>).</item>
 /// <item>SetState (@0x140ade420): the state timer is reset and started for a delay above 0; 5 plays a random regen entry,
 /// 2 the idle, 6 a random damage entry, 3 a random revive entry (a name the model lacks plays nothing: PlayAnimation
-/// finds no sequence id). 4 hides it.</item>
+/// finds no sequence id). 4 hides it. 5, 6 and 3 also start the regen, damage and dead effect (<see cref="Effects"/>).</item>
 /// <item>Update (@0x140adeaf0): an expired state timer runs FUN_140adf6e0: 6 and 5 go to 2, 3 marks the tomb finished
 /// (m_n184, read by FUN_140adf350).</item>
 /// <item>The packet (FUN_14165d300): kind 0 breaks it (FUN_14165d550(1): SetState(3, 1000), the entity's IsVisible
@@ -34,6 +35,7 @@ public sealed class Tombstone
 
     readonly string[] regen, damage, revive;
     readonly string idle;
+    readonly string idleEffect = "", regenEffect = "", damageEffect = "", deadEffect = "";
     readonly Func<int, int> pick;
     long timerEnd = -1;
 
@@ -102,12 +104,59 @@ public sealed class Tombstone
     /// <param name="initial">InitialSequence (0x3ff293c8).</param>
     /// <param name="reaction">reactionSequenceName (0xc9385319).</param>
     /// <param name="pick">rand() % n: an index below n.</param>
-    public Tombstone(string spawn, string hit, string initial, string reaction, Func<int, int> pick = null)
+    /// <param name="reactionEffect">reactionEffectXml (0xf509dc4a): the dead effect when not empty (FUN_140adf9d0,
+    /// breakableobject.cpp:612-618, for a tomb without the gem's effects).</param>
+    public Tombstone(string spawn, string hit, string initial, string reaction, Func<int, int> pick = null, string reactionEffect = null)
     {
         this.pick = pick ?? (n => Random.Shared.Next(n));
         regen = Split(spawn); damage = Split(hit); revive = Split(reaction);
         idle = initial ?? "";
         Initial = regen.Length > 0 ? regen[this.pick(regen.Length)] : idle;   // FUN_140ae0c20 (breakableobject.cpp:834-839)
+        if (!string.IsNullOrEmpty(reactionEffect)) deadEffect = reactionEffect;
+    }
+
+    Tombstone(string initial, string reaction, TombGems.Attr attr, Func<int, int> pick)
+    {
+        this.pick = pick ?? (n => Random.Shared.Next(n));
+        idle = "Idle_A";
+        regen = new[] { "Regen_A" };
+        damage = new[] { "Damg_A" };
+        revive = Split(reaction);    // FUN_140adf9d0 (breakableobject.cpp:607-611) replaces the gem's "Revive_A"
+        Initial = initial ?? "";
+        if (attr != null)
+        {
+            idleEffect = attr.IdleEffect ?? ""; regenEffect = attr.RegenEffect ?? ""; damageEffect = attr.DmgEffect ?? "";
+            deadEffect = attr.ReviveEffect ?? "";
+        }
+    }
+
+    /// <summary>
+    /// FUN_140adf370 with a worn tomb gem (breakableobject.cpp:470-510), then FUN_140adf9d0: the idle "Idle_A", the regen
+    /// list "Regen_A", the damage list "Damg_A"; the gem's "Revive_A" is replaced by the flat's reactionSequenceName
+    /// (<paramref name="reaction"/>, FUN_140adf9d0, breakableobject.cpp:607-611), which the gem kfms lack. FUN_140ae0c20 is
+    /// not run, so the entity's InitialSequence stays the flat's (<paramref name="initial"/>). With the gem's row
+    /// (<paramref name="attr"/>, the dark attributes for the dark tomb) the idle, regen, damage and dead (its reviveEffect)
+    /// effects are the row's; without one there are none, and the flat's reactionEffectXml is not read either (m_bTombEffects).
+    /// </summary>
+    public static Tombstone ForGem(string initial, string reaction, TombGems.Attr attr, Func<int, int> pick = null) =>
+        new(initial, reaction, attr, pick);
+
+    readonly List<string> effects = new(2);
+
+    /// <summary>
+    /// The effects FUN_140ae0a90 (breakableobject.cpp:797-809) started since the model last took them, in order: the idle
+    /// effect at the entity add (vfunc_1, breakableobject.cpp:252-257), the regen effect at SetState(5), the damage effect at
+    /// 6, the dead effect at 3. An empty name starts nothing. Filled only by state changes; read and cleared by the model
+    /// (<see cref="EffectsTaken"/>).
+    /// </summary>
+    public IReadOnlyList<string> Effects => effects;
+
+    /// <summary>The model started <see cref="Effects"/>.</summary>
+    public void EffectsTaken() => effects.Clear();
+
+    void Effect(string name)
+    {
+        if (!string.IsNullOrEmpty(name)) effects.Add(name);
     }
 
     static string[] Split(string s) => string.IsNullOrEmpty(s) ? Array.Empty<string>() : s.Split(',', StringSplitOptions.RemoveEmptyEntries);
@@ -119,6 +168,7 @@ public sealed class Tombstone
     {
         State = state;
         timerEnd = delayMs > 0 ? nowMs + delayMs : -1;
+        Effect(state switch { Regen => regenEffect, Hit => damageEffect, Break => deadEffect, _ => null });
         (Play, PlayForce) = state switch
         {
             Regen => (Any(regen), true),
@@ -135,7 +185,11 @@ public sealed class Tombstone
     /// PC seen dying (<paramref name="seenDying"/>, m_nFF4): a fresh regen pick, forced, which EndOfSequence ends; else
     /// SetState(2, 0): the idle, forced. Neither starts the timer.
     /// </summary>
-    public void Added(bool seenDying, long nowMs) => SetState(seenDying ? Regen : Idle, 0, nowMs);
+    public void Added(bool seenDying, long nowMs)
+    {
+        Effect(idleEffect);     // vfunc_1 (breakableobject.cpp:252-257): a tomb's idle effect, before SetState
+        SetState(seenDying ? Regen : Idle, 0, nowMs);
+    }
 
     /// <summary>The model took <see cref="Play"/>.</summary>
     public void Played() => Play = null;

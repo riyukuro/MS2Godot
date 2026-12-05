@@ -112,7 +112,7 @@ public partial class LiveSession : Node
             if (Tomb != null && IsInstanceValid(Tomb)) Tomb.QueueFree();
             var body = player;
             Tomb = Movement.PlayerTombstone.Build(triggerField, triggerField.Packs, fieldBuilder, body,
-                () => body.State == Player.MoveState.Dead, OwnRevivalBlocked, Me.SeenDying);
+                () => body.State == Player.MoveState.Dead, OwnRevivalBlocked, Me.SeenDying, TombGemOf(selfObject));
         }
     }
     /// <summary>StateDead's kept revive-in-place effect (m_nEffect, statedead.cpp:155-160) and the layer it is of.</summary>

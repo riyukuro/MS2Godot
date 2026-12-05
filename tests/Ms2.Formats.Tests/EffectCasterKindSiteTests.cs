@@ -123,6 +123,8 @@ public class EffectCasterKindSiteTests
             "1: FUN_140ade030(1, 1) for the local player's tag hit on a tomb or marker (breakableobject.cpp:233, worldservice_1.cpp:9367)"),
         new("scripts/movement/PlayerTombstone.cs", "FieldAudio.Instance?.PlayHitSound(hitter, State.HitSound, relation,", "relation",
             "Tombstone.PacketSounds' relation, FUN_140ade030's for the Tombstone packet (pc.cpp:3464, breakableobject.cpp:233)"),
+        new("scripts/movement/PlayerTombstone.cs", "SpawnKeptEffect(fx[i], this, Ms2.Audio.SoundMusicEffectState.CasterMyPc)", "CasterMyPc",
+            "1: FUN_140ae0a90's fixed m_nKind 1 for every tomb's gem effect, the own and the other players' (breakableobject.cpp:797-809)"),
         // system (0)
         new("scripts/world/RegionSkills.cs", "invincibleHandle = SpawnOn(fx,", "CasterSystem", "0: the invincible effect (pc.cpp:3419)"),
         new("net/RemoteInvincible.cs", "fx.SpawnOn(effect, actor,", "CasterSystem", "0: the invincible effect (pc.cpp:3419)"),
