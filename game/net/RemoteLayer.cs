@@ -1369,6 +1369,7 @@ public sealed partial class RemoteLayer : Node3D
                     if (users.Remove(rem.ObjectId, out var gone))
                     {
                         gone.Invincible.End(null, RegionFx);   // ~PC, pc.cpp:764-768
+                        if (gone.Pvp.HasPoint) PvpPcLeft?.Invoke(gone.CharacterId);   // ~PC, pc.cpp:759-761
                         gone.Buffs?.ClearAll();                  // ~AdditionalCliList: the keep effects removed
                         remoteMagics.Remove(rem.ObjectId);
                         hitEffects.Remove(rem.ObjectId);

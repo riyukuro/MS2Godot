@@ -34,25 +34,37 @@ public partial class HudScene
     {
         if ((uint)c.Duration > 0)
         {
-            if (triggerTimer == null)
-                triggerTimer = new TriggerTimerDialogController
-                {
-                    Timer = live.FieldTimer,
-                    ServerTick = () => Net.LiveSession.Instance?.ServerTick ?? 0,
-                    PlayEffect = triggerTimerEffect.Play,
-                    StopEffect = triggerTimerEffect.Stop,
-                };
-            triggerTimer.Timer = live.FieldTimer;
-            if (triggerTimerMovie == null)
-            {
-                triggerTimer.Unloaded += TriggerTimerUnloaded;
-                triggerTimerMovie = new MovieDialog(assets, triggerTimer, hudModel, ScreenMode.PixelSize(GetWindow()));
-                uiRoot.AddChild(triggerTimerMovie);
-            }
+            OpenTriggerTimer(live);
             triggerTimer.SetOffsetY(c.OffsetY);
             triggerTimer.SetAlign(c.Align == "TR" ? TriggerTimerDialogController.AlignTopRight : TriggerTimerDialogController.AlignCenter);
         }
-        else if (triggerTimer is { IsClosed: false } && triggerTimerMovie != null) triggerTimer.Close();
+        else CloseTriggerTimer();
+    }
+
+    /// <summary>CloseDialog(0x4e95): an open timer closes.</summary>
+    void CloseTriggerTimer()
+    {
+        if (triggerTimer is { IsClosed: false } && triggerTimerMovie != null) triggerTimer.Close();
+    }
+
+    /// <summary>OpenDialog(0x4e95): the timer's object made once, its movie loaded when it is not (an open timer stays as it is).</summary>
+    void OpenTriggerTimer(Net.LiveSession live)
+    {
+        if (triggerTimer == null)
+            triggerTimer = new TriggerTimerDialogController
+            {
+                Timer = live.FieldTimer,
+                ServerTick = () => Net.LiveSession.Instance?.ServerTick ?? 0,
+                PlayEffect = triggerTimerEffect.Play,
+                StopEffect = triggerTimerEffect.Stop,
+            };
+        triggerTimer.Timer = live.FieldTimer;
+        if (triggerTimerMovie == null)
+        {
+            triggerTimer.Unloaded += TriggerTimerUnloaded;
+            triggerTimerMovie = new MovieDialog(assets, triggerTimer, hudModel, ScreenMode.PixelSize(GetWindow()));
+            uiRoot.AddChild(triggerTimerMovie);
+        }
     }
 
     void TriggerTimerUnloaded()

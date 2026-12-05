@@ -48,7 +48,7 @@ public sealed record TriggerDialogCommand(byte Kind)
 
     /// <summary>Kind 1 the timer dialog (0x4e95); 2 and 5 the PvP observer dialog (0x4e96) with a normal or a duel match; 3
     /// opens or closes 0x4e99 and 0x4e9a; 4 opens 0x4e95 and 0x4ed3.</summary>
-    public const byte Timer = 1, PvpObserver = 2, PvpDuel = 5;
+    public const byte Timer = 1, PvpObserver = 2, PvpTeam = 4, PvpDuel = 5;
 }
 
 /// <summary>One side of a PvP match block (Unk_PvPObsInput, uipvpobserverdialog.h:41): the character id, its hp and max hp (the

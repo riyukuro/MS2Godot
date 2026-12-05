@@ -8,7 +8,7 @@ namespace Ms2.Ui.Skills;
 /// <summary>
 /// CPVPManager (pvpmanager.h:140-167, pvpmanager.cpp:85-122): the PvP manager singleton. It holds the individual arena state
 /// (m_nState +0x100: 0 idle, 1 registered, 2 matched; m_nSelection +0x104 the arena of the last SetPvPState), and owns the field
-/// ranking (Unk_PvpTimer, <see cref="PvpRankingList"/>), the team tables (Unk_PvpEntryBlock, not ported) and the rank duel component
+/// ranking (Unk_PvpTimer, <see cref="PvpRankingList"/>), the team tables (Unk_PvpEntryBlock, <see cref="PvpTeamTables"/>) and the rank duel component
 /// (<see cref="PvpRankDuel"/>). Clear (@0x141280c60) empties the ranking and the team tables only: the state, the selection and the rank
 /// duel stay. The game rule's wait-time map (CGameRule m_218, Pvp 12) is kept here for the arena dialog's labels.
 /// </summary>
@@ -55,8 +55,15 @@ public sealed class PvpManager
         send(new PvpRequest(0x0b));
     }
 
-    /// <summary>Clear (@0x141280c60): the ranking (Unk_PvpTimer::Clear); the team tables are not ported.</summary>
-    public void Clear() => Ranking.Clear();
+    /// <summary>Unk_PvpEntryBlock (m_entries): the team PvP member tables Pvp 0x6c and 0x6d fill.</summary>
+    public PvpTeamTables Teams { get; } = new();
+
+    /// <summary>Clear (@0x141280c60): the ranking (Unk_PvpTimer::Clear) and the team tables (Unk_PvpEntryBlock::Clear).</summary>
+    public void Clear()
+    {
+        Ranking.Clear();
+        Teams.Clear();
+    }
 
     /// <summary>OnPvp's modes 9, 10, 11 and 12 (scenestategame.cpp:5022-5062): returns the previous state for mode 10 (its notice shows
     /// only when it was 1), else the new state.</summary>

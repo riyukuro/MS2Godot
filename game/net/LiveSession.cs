@@ -1305,6 +1305,9 @@ public partial class LiveSession : Node
     /// <summary>Trigger Dialog kinds 2 and 5 (triggerservice.cpp:556-600), after the field timer is set: the PvP observer
     /// dialog's (0x4e96) match, for the HUD.</summary>
     public event Action<TriggerDialogCommand> PvpObserverReceived;
+    /// <summary>Trigger Dialog kind 4 (CTriggerService::FUN_141862110, triggerservice.cpp:620-629), after the field timer was set: a
+    /// duration above 0 opens the trigger timer 0x4e95 and the team PvP score dialog 0x4ed3.</summary>
+    public event Action<TriggerDialogCommand> PvpTeamTimerReceived;
     public event Action<RoomTimerMessage> RoomTimerReceived;
     /// <summary>Trigger 0x13 (OnSidePopupTalk, triggerservice.cpp:683): a side popup talk for UISidePopupTalk (0x4f57).</summary>
     public event Action<TriggerSidePopup> SidePopupReceived;
@@ -2347,7 +2350,7 @@ public partial class LiveSession : Node
     /// The Trigger types whose dialogs are not ported, read whole (CTriggerService::FUN_141861840, triggerservice.cpp:366):
     /// Dialog 0xf (0x4e99/0x4e9a, 0x4ed3; kind 1's timer 0x4e95 and kinds 2/5's PvP observer 0x4e96 go to the HUD), the side popup talk 0x13
     /// (UISidePopupTalk 0x4f57, the HUD's when it listens), the set-visible list 0x14 (FindObjectByName, the object's state) and the npc duel bar
-    /// 0x15 (UINpcDuelHPBarDialog 0x4f62, the HUD's when it listens). STILL-OPEN: Dialog kinds 3/4 and 0x14; each is logged once per type and kind.
+    /// 0x15 (UINpcDuelHPBarDialog 0x4f62, the HUD's when it listens). Kind 4 opens the timer and the team PvP score dialog 0x4ed3 (the HUD's when it listens). STILL-OPEN: Dialog kind 3 and 0x14; each is logged once per type and kind.
     /// </summary>
     bool ReadUiTrigger(byte[] body)
     {
@@ -2364,6 +2367,7 @@ public partial class LiveSession : Node
                     if (d.Kind is >= TriggerDialogCommand.Timer and <= TriggerDialogCommand.PvpDuel) FieldTimer.Set(d.Start, d.Duration, d.AutoRemove);   // WorldService::FUN_141bc6f60, every kind 1-5
                     if (d.Kind == TriggerDialogCommand.Timer) TriggerTimerReceived?.Invoke(d);
                     else if (d.Kind is TriggerDialogCommand.PvpObserver or TriggerDialogCommand.PvpDuel && PvpObserverReceived != null) PvpObserverReceived(d);
+                    else if (d.Kind == TriggerDialogCommand.PvpTeam && PvpTeamTimerReceived != null) PvpTeamTimerReceived(d);
                     else TriggerNotApplied(type, d.Kind);
                     return true;
                 }
@@ -2447,6 +2451,7 @@ public partial class LiveSession : Node
         remote.UseEffectNifs(EffectNifs);
         remote.RegionSkillOf = id => regionSkills.TryGetValue(id, out var s) ? s : null;
         remote.RegionSkillRemoved = id => regionSkills.Remove(id);
+        remote.PvpPcLeft = id => PvpManager.Teams.MarkOffline(id);
         remote.Viewer = () => player != null && IsInstanceValid(player) ? player.GlobalPosition : null;
         remote.BattleStanceChanged = (id, on) => BattleStanceChanged?.Invoke(id, on);
         remote.TargetBarOf = () => TargetBar;

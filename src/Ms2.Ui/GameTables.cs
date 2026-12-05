@@ -112,6 +112,7 @@ public sealed class GameTables
         PvpFfaRewardItem = k.Int("PvpFFARewardItem", PvpFfaRewardItem);
         PvpFfaAdditionRewardRate = k.Int("PvpFFAAdditionRewardRate", PvpFfaAdditionRewardRate);
         PvpOnePunchRewardItem = k.Int("PvpOnePunchRewardItem", PvpOnePunchRewardItem);
+        PvpBtiRewardItem = k.Int("pvpBtiRewardItem", PvpBtiRewardItem);
         for (int i = 0; i < PvpFfaRewardCounts.Length; i++)
         {
             string n = (i + 1).ToString(CultureInfo.InvariantCulture);
@@ -628,6 +629,9 @@ public sealed class GameTables
     /// unit_1402ab440_constantsblocks.cpp:954-955, :1242): the field PvP reward item of the free for all (mode 2) and one punch
     /// (mode 5) modes (CPvPInfo::GetRewardItemId, pvpinfo.cpp:139) and the extra count per kill of the free for all.</summary>
     public int PvpFfaRewardItem, PvpFfaAdditionRewardRate, PvpOnePunchRewardItem;
+    /// <summary>ClientConstants pvpBtiRewardItem (+0x4f70, Define default 90000006, constantsblocks.cpp:961): the team PvP result's
+    /// reward item (UIPvPTeamResultDialog::FUN_1413457f0).</summary>
+    public int PvpBtiRewardItem = 90000006;
     /// <summary>ClientConstants PvpFFAReward{1..10}Count and PvpOnePunchReward{1..10}Count (default 0, constantsblocks.cpp:956-959,
     /// :1243-1246): the reward count of ranks 1 to 10 (the result dialog's rewardCount).</summary>
     public readonly int[] PvpFfaRewardCounts = new int[10], PvpOnePunchRewardCounts = new int[10];

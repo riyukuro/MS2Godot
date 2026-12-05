@@ -254,6 +254,7 @@ public partial class HudScene : Node, IUiStageHost
         unwatchDamage?.Invoke();
         unwatchDamage = null;
         UnwatchPvp();
+        UnwatchPvpTeam();
         unwatchMinimapPing?.Invoke();
         unwatchMinimapPing = null;
         unwatchMinimapTriggers?.Invoke();
@@ -509,6 +510,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchDamageNumbers();
         WatchMinimapPings();
         WatchPvp();
+        WatchPvpTeam();
         WireObserving();                                   // OnRevival's StopObserving runs on every own revival
 
         HudModel();
@@ -5407,6 +5409,7 @@ public partial class HudScene : Node, IUiStageHost
         CinematicTick();                                      // UICutSceneCinematic's pane (0x4e52)
         MassiveEventTick();                                   // UIMassiveEvent::vfunc_15: the step countdown
         TriggerTimerTick();                                   // UITriggerTimerDialog::vfunc_72
+        TeamFlagGaugeTick();                                  // UIPvPTeamFlagGagueDialog::vfunc_72
         PvpObserverTick();                                    // UIPvPObserverDialog::vfunc_72
         RoomTimerTick();                                      // UITimerDialog::vfunc_72
         EventFieldTick();                                     // UIEnterEventFieldDialog::vfunc_72

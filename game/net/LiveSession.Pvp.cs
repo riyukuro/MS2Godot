@@ -14,8 +14,8 @@ namespace Ms2Godot.Net;
 /// <see cref="Ms2.Ui.Hud.PvpFieldDialogs"/>). Read and handed to <see cref="PvpDialogMessageReceived"/>: 4 (the HUD's target guild box),
 /// 0x11 (the HUD's arena field box), 'r', 'u', the rank duel result and banners, and the team tables 0x6b-0x71; TeamPvp (0x9A) to
 /// <see cref="TeamPvpReceived"/>.</para>
-/// <para>STILL-OPEN: the team tables (Unk_PvpEntryBlock, 0x6b-0x71) 'f' also clears; the team and guild battle dialogs the modes
-/// above open. The KMS fork sends the rank duel own record and history (modes 0x16 and 0x17) at login, which the
+/// <para>The team tables (<see cref="Ms2.Ui.Skills.PvpTeamTables"/>) take 0x6c and 0x6d before the HUD's team dialogs; 'f' clears
+/// them with the ranking. The KMS fork sends the rank duel own record and history (modes 0x16 and 0x17) at login, which the
 /// game menu's arena entry then shows in the lobby; the other modes come only from the pvpmode live step, which drives them through this receive path.</para>
 /// </summary>
 public partial class LiveSession
@@ -34,8 +34,8 @@ public partial class LiveSession
     /// for FormatStringId; the HUD shows it as a system notice of type 4 and plays System_KillSlayer.</summary>
     public event System.Action<PvpKillNotice> PvpKillNoticeReceived;
 
-    /// <summary>The Pvp modes the manager does not end with: 4 and 0x11 (the HUD's boxes), and those whose dialogs are not ported yet
-    /// ('r', 'u', the rank duel result, release and banners, the team tables 0x6b-0x71), after the manager took what it holds.</summary>
+    /// <summary>The Pvp modes the manager does not end with: 4 and 0x11 (the HUD's boxes), the rank duel modes, the guild battle
+    /// 'r' / 'u' and the team modes 0x6b-0x71 (0x6c / 0x6d after the team tables took them), for the HUD's dialogs.</summary>
     public event System.Action<PvpMessage> PvpDialogMessageReceived;
 
     /// <summary>Pvp 9, 10, 11 and 12 after <see cref="PvpManager"/> took them, with the arena state before (mode 10's line shows only
@@ -53,7 +53,15 @@ public partial class LiveSession
 
     Ms2.Ui.Skills.PvpManager pvpManager;
     /// <summary>CPVPManager (pvpmanager.h:140): the arena state and selection, the wait times, the rank duel and the field ranking.</summary>
-    public Ms2.Ui.Skills.PvpManager PvpManager => pvpManager ??= new Ms2.Ui.Skills.PvpManager(PvpRanking);
+    public Ms2.Ui.Skills.PvpManager PvpManager => pvpManager ??= NewPvpManager();
+
+    Ms2.Ui.Skills.PvpManager NewPvpManager()
+    {
+        var m = new Ms2.Ui.Skills.PvpManager(PvpRanking);
+        // AddOrUpdateEntry's FUN_141bd1530: the own PC or another field player, its name, sub job and PvP point
+        m.Teams.FieldPc = id => OwnFieldCharacterId == id ? (Me.User.Name ?? "", Me.User.Job, Me.PvpPoint) : remote?.PvpRowOfCharacter(id);
+        return m;
+    }
 
     Ms2.Ui.Skills.PvpRankingList pvpRanking;
     /// <summary>CPVPManager's field ranking (Unk_PvpTimer): Pvp 0x67, 0x68 and 0x6a fill it, 'f' empties it.</summary>
@@ -126,8 +134,8 @@ public partial class LiveSession
                 break;
             case PvpClear:
                 // 'f': CPVPManager::Clear (@0x141280c60): the ranking (Unk_PvpTimer::Clear) and the team tables
-                // (Unk_PvpEntryBlock, not ported); no PC's CPvPInfo, relation or name tag colour is touched (those follow 'd')
-                PvpRanking.Clear();
+                // (Unk_PvpEntryBlock::Clear); no PC's CPvPInfo, relation or name tag colour is touched (those follow 'd')
+                PvpManager.Clear();
                 if (LiveCheck) GD.Print("live: pvp clear");
                 break;
             case PvpArenaRegistered or PvpArenaCancelled or PvpArenaMatched or PvpWaitTimes:
@@ -156,8 +164,18 @@ public partial class LiveSession
                 if (release.Release) player.RemoveStateFlags(RankDuelStateFlag);
                 else { player.GlobalPosition = FieldBuilder.ToGodotPoint(default); player.AddStateFlags(RankDuelStateFlag); }
                 break;
+            case PvpTeamScores or PvpTeamMemberRecord:
+            {
+                // Unk_PvpEntryBlock::OnMessage 0x6c / 0x6d (unit_14101b7f0_pvpteammembertables.cpp:79-110): the tables first, then
+                // the dialogs; a 0x6d whose PC is not in the field ends there
+                bool changed = PvpManager.Teams.Apply(m);
+                var (red, blue) = PvpManager.Teams.Scores;
+                if (LiveCheck) GD.Print($"live: pvp team mode {m.Mode} {(changed ? "applied" : "no field pc")}, scores {red}:{blue}, rows {PvpManager.Teams.Rows(Ms2.Ui.Skills.PvpTeamTables.RedTeam).Count}+{PvpManager.Teams.Rows(Ms2.Ui.Skills.PvpTeamTables.BlueTeam).Count}");
+                if (changed) PvpDialogMessageReceived?.Invoke(m);
+                break;
+            }
             case PvpArenaFieldResult or PvpGuildTeams or PvpGuildBattleResult or PvpRankDuelResult or PvpRankDuelObserve
-                or PvpRankDuelRound or PvpRankDuelBanner or PvpTeamReset or PvpTeamScores or PvpTeamMemberRecord or PvpTeamResult
+                or PvpRankDuelRound or PvpRankDuelBanner or PvpTeamReset or PvpTeamResult
                 or PvpTeamFlagGauge or PvpTeamNotice or PvpTeamFlagNotice:
                 if (LiveCheck) GD.Print($"live: pvp mode {m.Mode} {m.GetType().Name}");
                 PvpDialogMessageReceived?.Invoke(m);
