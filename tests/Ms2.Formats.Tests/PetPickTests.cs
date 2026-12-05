@@ -5,7 +5,7 @@ namespace Ms2.Formats.Tests;
 
 /// <summary>The summoned pet's item pick: the loot flag filter FUN_14072fa70 and the nearest-drop choice WorldService::FUN_141bd1a50.</summary>
 public class PetPickTests {
-    const int Meso = 0x55d4a81, Merat = 0x55d4a84, Token = 90000001, Special = 0x55d4a89;
+    const int Meso = 0x55d4a81, Merat = 0x55d4a84, Token = 90000006, Special = 0x55d4a89;   // 90000001-90000004 are the meso and merat ids
     static readonly PetLoot None = default;
 
     [Test] public void EachItemKindReadsItsOwnFlag() {
