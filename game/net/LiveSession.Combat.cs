@@ -6360,7 +6360,9 @@ public partial class LiveSession
                     // MS2_LIVE_LOOT_KILLS times until it drops; the player stands and the pickup key stays up, so only the pet's pick
                     // (CPet::FUN_140b10400, every 100 ms while the pet's emotion is battle) can ask for the drops. Logged: the pet's
                     // battle state and loot flags, each pet request and what the bag got.
-                    int mob = int.Parse(step[8..]), most = int.Parse(Env("MS2_LIVE_LOOT_KILLS", "8"));
+                    // petloot:item:<item id> drops that item at the player (the GM item command's drop) instead of a kill.
+                    int dropItem = step.StartsWith("petloot:item:") ? int.Parse(step[13..]) : 0;
+                    int mob = dropItem != 0 ? 0 : int.Parse(step[8..]), most = int.Parse(Env("MS2_LIVE_LOOT_KILLS", "8"));
                     var options = GameOptions.AutoLoot;
                     var saved = options.Clone();
                     options.CopyFrom(new Ms2.Formats.Options.GameOption.AutoLoot { Pet = false });
@@ -6371,7 +6373,13 @@ public partial class LiveSession
                     void PetAsk(int d, int pet) => petAsks.Add((d, pet, (uint)Time.GetTicksMsec()));
                     live.DropAdded += Made; live.DropPetRequest += PetAsk;
                     long bag0 = BagSum(live);
-                    for (int kill = 0; kill < most && made.Count == 0; kill++)
+                    if (dropItem != 0)
+                    {
+                        hud.SubmitChatLine($"/item {dropItem} --drop");
+                        await until(() => made.Count > 0, 60 * 10);
+                        GD.Print($"live: combat petloot drop: item {dropItem}, drops {made.Count}");
+                    }
+                    for (int kill = 0; dropItem == 0 && kill < most && made.Count == 0; kill++)
                     {
                         int added = npcs;
                         hud.SubmitChatLine("/npc " + mob);
