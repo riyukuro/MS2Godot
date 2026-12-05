@@ -297,17 +297,22 @@ public partial class LiveSession
                 if (rm.OwnerUid != CharacterId) return;
                 var removal = CubeCraft.RemoveGuide(rm.GuideId, true, Me.Dead);
                 GD.Print($"live: GuideObject remove {rm.GuideId}: {removal}");
-                if (removal == Ms2.Ui.CubeCraftState.GuideRemoval.SendCraftModeOff)
-                {
-                    SendCraftModeOff();
-                    string text = MessageBoxData.Common(Ms2.Ui.CubeCraftState.GuideEndedText);
-                    if (!string.IsNullOrEmpty(text)) SystemNoticeSink?.Invoke(text);
-                }
+                if (removal == Ms2.Ui.CubeCraftState.GuideRemoval.SendCraftModeOff) EndCraftForRemovedGuide();
                 break;
             case GuideObjectMessage.Sync sy:
                 if (CubeCraft.ApplyGuideSync(sy.GuideId, sy.Records) && LiveCheck) GD.Print($"live: GuideObject sync {sy.GuideId}");
                 break;
         }
+    }
+
+    /// <summary>OnGuideObject mode 1's end for a removed guide of the local pc with an active craft, any guide type
+    /// (scenestategame.cpp:12334-12338, <see cref="Ms2.Ui.CubeCraftState.GuideRemovedEndsCraft"/>): MyPC::SendCraftModeOff and
+    /// common text 0xbb2.</summary>
+    void EndCraftForRemovedGuide()
+    {
+        SendCraftModeOff();
+        string text = MessageBoxData.Common(Ms2.Ui.CubeCraftState.GuideEndedText);
+        if (!string.IsNullOrEmpty(text)) SystemNoticeSink?.Invoke(text);
     }
 
     /// <summary>CSceneStateGame::OnResponseCube (scenestategame.cpp:9876), the held-item modes (<see cref="HeldItem.ResponseCube"/>)

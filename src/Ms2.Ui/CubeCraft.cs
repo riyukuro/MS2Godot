@@ -343,8 +343,13 @@ public sealed class CubeCraftState
     {
         if (Guide == null || Guide.Id != guideId) return GuideRemoval.None;
         Guide = null;
-        return ownerIsLocal && Active(dead) != null ? GuideRemoval.SendCraftModeOff : GuideRemoval.Removed;
+        return GuideRemovedEndsCraft(ownerIsLocal, dead) ? GuideRemoval.SendCraftModeOff : GuideRemoval.Removed;
     }
+
+    /// <summary>OnGuideObject mode 1's end (scenestategame.cpp:12334-12338), run after the remove of a guide of any type (the
+    /// construction guide, the skill magic guide): when the owner is the local MyPC and it has an active craft
+    /// (GetActiveCubeCraft), the caller sends CraftModeOff and shows the <see cref="GuideEndedText"/> notice.</summary>
+    public bool GuideRemovedEndsCraft(bool ownerIsLocal, bool dead) => ownerIsLocal && Active(dead) != null;
 
     /// <summary>OnGuideObject mode 2 (scenestategame.cpp:12341-12350, CGuideObject::vfunc_129 @0x1410a1830): the guide's state
     /// records (StateFloat, state 0x24). Each record's point becomes the guide's point. STILL-OPEN: the record's rotation, and

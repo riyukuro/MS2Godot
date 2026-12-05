@@ -33,7 +33,8 @@ public sealed partial class LiveSession
     /// in its slot, and for another player makes a magic model per tag at the guide (<see cref="RemoteLayer.OnMagicGuideCreate"/>).
     /// The camera stays on the local player: vfunc_127 and ReleaseGuide move it (FocusConstructionGuideCamera, FUN_14152a700)
     /// only with m_bControl (+0xdc4, cubecraft_1.cpp:1347, :1387), which the constructor clears and nothing in the client sets. Remove (mode 1, vfunc_128):
-    /// ReleaseGuide when it is the owner's current guide, then RemoveCasterModels(tag, 1, 1). Sync (mode 2): another player's
+    /// ReleaseGuide when it is the owner's current guide, then RemoveCasterModels(tag, 1, 1); then, as for every guide type, the own
+    /// pc's active cube craft ends (SendCraftModeOff + text 0xbb2, :12334-12338). Sync (mode 2): another player's
     /// guide takes the last record's point and facing. Release (mode 3): ReleaseGuide.
     /// Returns whether the packet was a skill magic guide's (handled here).
     /// </summary>
@@ -63,6 +64,8 @@ public sealed partial class LiveSession
                 guides.Remove(rm.GuideId, rm.OwnerUid);
                 int ended = g.Local ? 0 : remote.RemoveMagicCaster(g.TagId);
                 if (g.Local) MagicCasterRemoved?.Invoke(g.TagId);
+                // the mode's end runs for every guide type: the own pc's active craft ends (scenestategame.cpp:12334-12338)
+                if (CubeCraft.GuideRemovedEndsCraft(g.Local, Me.Dead)) EndCraftForRemovedGuide();
                 if (LiveCheck) GD.Print($"live: magic guide remove {rm.GuideId} tag {g.TagId} {(g.Local ? "own" : $"other, {ended} magic(s) ended")}");
                 return true;
             }

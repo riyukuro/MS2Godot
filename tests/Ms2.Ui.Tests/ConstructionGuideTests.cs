@@ -168,6 +168,21 @@ public class ConstructionGuideTests
     }
 
     [Test]
+    public void TheRemoveOfAnyGuideOfTheLocalPcEndsItsActiveCraft()
+    {
+        // OnGuideObject mode 1's end runs for every guide type (scenestategame.cpp:12334-12338): a skill magic guide's
+        // remove, with no construction guide at all, still ends the local builder's craft
+        var c = Building(new Owner());
+        Assert.That(c.Guide, Is.Null);
+        Assert.That(c.GuideRemovedEndsCraft(ownerIsLocal: true, dead: false), Is.True);
+        Assert.That(c.GuideRemovedEndsCraft(ownerIsLocal: false, dead: false), Is.False);
+        Assert.That(c.GuideRemovedEndsCraft(ownerIsLocal: true, dead: true), Is.False);
+        var idle = new CubeCraftState { Owner = new Owner() };
+        idle.NewPc();
+        Assert.That(idle.GuideRemovedEndsCraft(ownerIsLocal: true, dead: false), Is.False);
+    }
+
+    [Test]
     public void TheRemoveOfAnUnknownGuideIsDropped()
     {
         var c = Building(new Owner());
