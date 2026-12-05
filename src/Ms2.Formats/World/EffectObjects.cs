@@ -30,6 +30,13 @@ public sealed class BirdMovement
             ? new BirdMovement { MaxLength = part.LerpMaxLength, MinLength = part.LerpMinLength, Rate = part.LerpStep, Velocity = part.LerpVelocity }
             : null;
 
+    /// <summary>The next <see cref="Update"/> takes its target again, as a new movement's first call does (FUN_1416263a0):
+    /// a finished effect played again gets a fresh start.</summary>
+    public void Reset() => initialized = false;
+
+    /// <summary>Whether the first <see cref="Update"/> has taken its target.</summary>
+    public bool Started => initialized;
+
     /// <summary>vfunc_2 @0x141625a40 (orbmovement.cpp:132-224): the first call takes the target (FUN_1416263a0); then the
     /// translate flies toward the target's at the velocity (faster by rate times the share past the max length) and the
     /// rotation turns a third of the way each call toward a basis whose up is away from the flight (its z flattened to 0.3,

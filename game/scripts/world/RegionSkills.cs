@@ -599,6 +599,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
             // in 33 effect xmls, the same in every data set): flying such a root needs a per-frame world step on EffectInstance
             // and a look check of each part against the client, not part of the effect object port.
             var fx = new EffectInstance(sc, builder, duration, seed++, part.UseLighting, true, part.Duration <= 0) { Name = "RegionSkill_" + seed, Delay = part.StartDelay };
+            fx.Bird = Ms2.Formats.World.BirdMovement.For(part);   // the part's lerp (nifeffectparam.cpp:693-702)
             if (actor != null && part.AttachKind == 0)
             {
                 // AttachToOwnerNode (nifeffectparam.cpp:1044): in the world at the actor's node, not following it

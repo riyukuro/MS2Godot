@@ -63,6 +63,7 @@ public partial class GroundEffects : Node3D
             // and on each step; a kept effect played again for a part without it stops snapping
             if (part.OnGround) fx.PlaceOnGround(fx.Transform, this);
             else if (reuse) fx.SetOnGround(false, default);
+            fx.Bird = Ms2.Formats.World.BirdMovement.For(part);   // the part's lerp (nifeffectparam.cpp:693-702); a reused one takes the new part's
             if (reuse) fx.Restart(part.StartDelay);
             else { fx.Delay = part.StartDelay; fx.Release = bin.Release; Built++; }
             AddChild(fx);

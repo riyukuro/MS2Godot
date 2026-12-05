@@ -122,7 +122,44 @@ public sealed partial class EffectInstance : Node3D
     /// <summary>Placement in file space (Z up): translate, rotate, scale from the effect xml.</summary>
     public Transform3D FileSpace
     {
-        set { var zt = new Transform3D(new Basis(Vector3.Right, -Mathf.Pi / 2), Vector3.Zero) * value; z.Transform = zt; rootAt = zt.Origin; }
+        set { var zt = ZUpT * value; z.Transform = zLocal = zt; rootAt = zt.Origin; }
+    }
+    static readonly Transform3D ZUpT = new(new Basis(Vector3.Right, -Mathf.Pi / 2), Vector3.Zero), YUpT = ZUpT.AffineInverse();
+    Transform3D zLocal = ZUpT;           // z's placement in this node as FileSpace set it (the root's local transform)
+
+    /// <summary>
+    /// The root's movement (EffectNode::m_spMovement): the part's &lt;lerp type="bird"&gt; (CNifEffect::vfunc_3,
+    /// nifeffectparam.cpp:693-702 sets it on the root of every nif part), null for none. Each step
+    /// (EffectNode::UpdateWorldData @0x1411a3720, effectservice.cpp:967-970) the root's world transform, parent times local,
+    /// goes through <see cref="BirdMovement.Update"/> and its result is the root's world: the root trails its node and turns
+    /// toward its flight. Its scale stays the first world's (UpdateMovement keeps m_kTransform's scale). The step then runs
+    /// after the hosts that move (<see cref="OnGroundPriority"/>). Set <see cref="Ms2.Formats.World.BirdMovement.For"/> of the
+    /// part; null for a part without it.
+    /// </summary>
+    public Ms2.Formats.World.BirdMovement Bird
+    {
+        get => bird;
+        set
+        {
+            bird = value; bird?.Reset();
+            if (value == null) z.Transform = zLocal;
+            ProcessPriority = onGround || bird != null ? OnGroundPriority : 0;
+        }
+    }
+    Ms2.Formats.World.BirdMovement bird;
+    Basis birdScale = Basis.Identity;    // the first world basis with its rotation taken out (kept as UpdateMovement keeps the scale)
+
+    /// <summary>The bird's step (<see cref="Bird"/>): the root's world from this node's world and its local placement, moved,
+    /// and set as z's world. In client space: Godot's world is ZUp times the client's (EffectObjectNode.Step).</summary>
+    void Follow(float dt)
+    {
+        var w = YUpT * GlobalTransform * zLocal;
+        var q = w.Basis.GetRotationQuaternion();
+        bool first = !bird.Started;
+        bird.Update(dt, new System.Numerics.Vector3(w.Origin.X, w.Origin.Y, w.Origin.Z), new System.Numerics.Quaternion(q.X, q.Y, q.Z, q.W));
+        if (first) birdScale = new Basis(q).Inverse() * w.Basis;
+        var p = bird.Translate; var r = bird.Rotate;
+        z.GlobalTransform = ZUpT * new Transform3D(new Basis(new Quaternion(r.X, r.Y, r.Z, r.W)) * birdScale, new Vector3(p.X, p.Y, p.Z));
     }
     Vector3 rootAt;                      // the effect root's point in this node's frame (z's origin), kept for the onGround snap
 
@@ -140,7 +177,7 @@ public sealed partial class EffectInstance : Node3D
     public void SetOnGround(bool on, Transform3D place)
     {
         onGround = on; groundPlace = place; groundSet = false;
-        ProcessPriority = on ? OnGroundPriority : 0;
+        ProcessPriority = on || bird != null ? OnGroundPriority : 0;
     }
 
     /// <summary><see cref="SetOnGround"/> on, and the snap at the start (for the view test and the first frame) under
@@ -960,6 +997,7 @@ void fragment() {
     {
         if (lodCulled != null) { Array.Clear(lodCulled); lodLevel = 0; ApplyLod(); }   // a new CNifEffect: the walk runs afresh
         t = 0; Finished = false; Delay = delay; ParticlesEmitted = 0; haveZg = false;
+        bird?.Reset();
         worldX = new Vector3(1, 0, 0); worldZ = new Vector3(0, 0, 1);
         if (!shown) { z.Visible = true; shown = true; }
         foreach (var ms in meshes) ms.Placed = false;
@@ -1306,6 +1344,9 @@ void fragment() {
         if (Delay > 0) { Delay -= (float)delta; if (shown) { z.Visible = false; shown = false; } return; }
         if (!shown) { z.Visible = true; shown = true; }
         if (onGround) SnapToGround();
+        // the bird after the snap here; the client moves the root before its snap (effectservice.cpp:967-983), but no part
+        // has both (every bird part in the effect xmls is off the ground)
+        if (bird != null && inTree) Follow((float)delta);
         Advance((float)delta);
     }
 
