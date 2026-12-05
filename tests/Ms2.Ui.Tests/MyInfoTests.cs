@@ -1953,4 +1953,42 @@ public class MyInfoTests
         c.Close();
         Assert.That(c.Avatar, Is.Null);
     }
+
+    [Test]
+    [GameData]
+    public void TheMottoButtonOpensTheInputBoxAndSendsTheCheckedMotto()
+    {
+        // onChangeTodayMemo (uimyinfodialog.cpp:381): the type 5 box of common message 0x301 with the own motto, 0x14 chars;
+        // the yes answer with the "changeTodayMemo,<text>" tag goes through the ban text check (0xd8), then SendOp::MyInfo
+        Packs();
+        var probe = new StatPointProbe();
+        string refuse = null;
+        var (_, c, me, errors) = Load(c =>
+        {
+            probe.Hook(c);
+            c.OwnMotto = () => "old motto";
+            c.CheckMotto = _ => refuse;
+        });
+        Assert.That(errors, Is.Empty);
+        Assert.That(c.OnCallback("onChangeTodayMemo", new object[0]), Is.True);
+        var box = probe.Boxes.Single();
+        Assert.That((box.Type, box.Msg), Is.EqualTo((5, MessageBoxData.Common(0x301))));
+        Assert.That((box.InputDefault, box.InputMaxChars), Is.EqualTo(("old motto", MyInfoController.TodayMemoMaxLength)));
+        Assert.That(box.Listener, Is.SameAs(c));
+        Assert.That(probe.Sent, Is.Empty, "the box sends nothing by itself");
+
+        c.OnMessageBox(null, 1, "changeTodayMemo,hello");              // no
+        c.OnMessageBox(null, 0, "otherTag,hello");                      // another box's tag
+        c.OnMessageBox(null, 0, "changeTodayMemo,a,b");                 // not two parts
+        Assert.That(probe.Sent, Is.Empty);
+
+        refuse = "refused";
+        c.OnMessageBox(null, 0, "changeTodayMemo,bad");
+        Assert.That(probe.Sent, Is.Empty);
+        Assert.That((probe.Boxes.Last().Type, probe.Boxes.Last().Msg), Is.EqualTo((0, "refused")));
+
+        refuse = null;
+        c.OnMessageBox(null, 0, "changeTodayMemo,hello");
+        Assert.That(probe.Sent, Is.EqualTo(new[] { new MyInfoMottoRequest("hello") }));
+    }
 }

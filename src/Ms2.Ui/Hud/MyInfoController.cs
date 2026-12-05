@@ -24,8 +24,9 @@ public interface IEquipSlotOwner : IDragSlotOwner
 /// (GetTypeName "MyInfoDialog", @0x14132c030). It shows a <see cref="PcInfo"/> (the dialog's m_spInfo, which vfunc_65 builds
 /// at open from MyPC::vfunc_125): the tabs, the profile (job, level, name, title list, address, architect score, guild,
 /// prestige level, wedding mark, motto, profile image), the stat rows and the attribute points.
-/// <para>Nothing here sends a packet. The motto change, title change, attribute add and reset, profile upload and screenshot
-/// are raised as <see cref="Button"/>; the dialogs the buttons open as <see cref="ToggleDialog"/> / <see cref="OpenDialog"/>.</para>
+/// <para>The motto change opens its input box here and sends MyInfo (<see cref="ChangeTodayMemo"/>, <see cref="OnMessageBox"/>);
+/// the attribute points go through <see cref="Send"/>. The title change, profile upload and screenshot are raised as
+/// <see cref="Button"/>; the dialogs the buttons open as <see cref="ToggleDialog"/> / <see cref="OpenDialog"/>.</para>
 /// <para>The parts whose data or code is not ported take it from a source that may be null; a null source leaves the
 /// member unset (or the row's value and detail empty): the Lua scores and crit rate, the equipment abilities, the item
 /// level, the shield, the achievement tally and the profile image path.</para>
@@ -38,7 +39,7 @@ public interface IGemSlotOwner
     bool GemSlotDroppedOnBag(string source, Item mine);
 }
 
-public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOwner
+public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOwner, IMessageBoxListener
 {
     public override string Movie => "uimyinfodialog";
     protected override string EntityMethod => "setTodayMemo";
@@ -1179,6 +1180,63 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
     /// <summary>GetServerTime (seconds).</summary>
     public Func<long> ServerTime;
 
+    // ---- the motto ---------------------------------------------------------------------------------------------------
+
+    /// <summary>The motto box's tag (OnChangeTodayMemo's CreateMessageBox, uimyinfodialog.cpp:696).</summary>
+    public const string TodayMemoTag = "changeTodayMemo";
+    /// <summary>SetInput's character limit for the motto (0x14).</summary>
+    public const int TodayMemoMaxLength = 0x14;
+    /// <summary>The local player's motto (PC::GetName of MyPC: m_strName1030, the motto); null takes the record's.</summary>
+    public Func<string> OwnMotto;
+    /// <summary>CBanTextChecker::FUN_1402260c0 (CheckTypes(0xd8, true), commonstringtable.cpp:952): null when the motto passes,
+    /// else the message. The client skips the check without a checker; so does a null here.</summary>
+    public Func<string, string> CheckMotto;
+    /// <summary>The last motto sent, for checks.</summary>
+    public string SentMotto { get; private set; }
+
+    /// <summary>
+    /// OnChangeTodayMemo (@0x141a5a750, uimyinfodialog.cpp:691): with a local player, a type 5 box of common string 0x301
+    /// tagged <see cref="TodayMemoTag"/> with this as its listener, SetInput(0, the own motto, 0x14, 0, 0), queued
+    /// (FUN_140d73c60).
+    /// </summary>
+    public void ChangeTodayMemo()
+    {
+        if (Model == null || !Model.HasLocalPlayer) return;
+        var box = MessageBoxQueue.Create(5, MessageBoxData.Common(0x301), this, TodayMemoTag);
+        box.SetInput(0, OwnMotto?.Invoke() ?? info?.Motto ?? "", TodayMemoMaxLength, 0, 0);
+        ShowBox(box);
+    }
+
+    /// <summary>
+    /// UIPCInfoDialog::OnMessage (@0x14132e4d0, uipcinfodialog.cpp:628): a box's answer closes the box (FUN_14151f200); a yes
+    /// whose tag splits on "," into exactly two parts (FUN_14028cb70) with <see cref="TodayMemoTag"/> first takes the second
+    /// as the motto. A motto the checker refuses shows its message in a plain box; else MyInfo u8 0 with the motto is sent.
+    /// </summary>
+    public bool OnMessageBox(MessageBoxController sender, int button, string tag)
+    {
+        MessageBoxQueue.Next();
+        if (button != 0) return true;
+        var parts = (tag ?? "").Split(',');
+        if (parts.Length != 2 || parts[0] != TodayMemoTag) return true;
+        string memo = parts[1];
+        if (CheckMotto?.Invoke(memo) is { } refused)
+        {
+            ShowBox(MessageBoxQueue.Create(0, refused, this, ""));
+            return true;
+        }
+        SentMotto = memo;
+        Send?.Invoke(new MyInfoMottoRequest(memo));
+        return true;
+    }
+
+    /// <summary>vfunc_99 (UIMyInfoDialog @0x141a5b690 -> UIPCInfoDialog @0x141333bb0, uipcinfodialog.cpp:1289), from OnMyInfo's
+    /// result 0: setTodayMemo(motto, the record's local flag) while the record is set; the record itself is not changed.</summary>
+    public void TodayMemoChanged(string memo)
+    {
+        if (info == null || Host?.Entity == null) return;
+        Host.Invoke(Host.Entity, "setTodayMemo", PlayerText.Escape(memo ?? ""), info.IsLocal);
+    }
+
     // ---- vfunc_28: the movie's calls -------------------------------------------------------------------------------
 
     /// <summary>
@@ -1220,8 +1278,8 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
                 if (args.Length > 0) SendHeldPoints(Arg(0) - 1);
                 break;
             case "onchangeprofile":                                                 // CUgcManager::OpenProfileUpload
-            case "onchangetodaymemo":                                               // the input box, then SendOp::MyInfo
                 Button?.Invoke(name); return true;
+            case "onchangetodaymemo": ChangeTodayMemo(); return true;               // (uimyinfodialog.cpp:381)
             case "onconfig": OpenDialog?.Invoke(0x4e75); Button?.Invoke(name); return false;
             case "ontitlechange":                                                   // SendOp::RequestUserEnv mode 1
             case "onscreenshot":

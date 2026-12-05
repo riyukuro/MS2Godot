@@ -196,6 +196,16 @@ public sealed partial class RemoteLayer : Node3D
     public Vector3? RootPositionOf(int objectId) =>
         users.TryGetValue(objectId, out var r) && r.Root != null && GodotObject.IsInstanceValid(r.Root) && r.Root.IsInsideTree() ? r.Root.GlobalPosition : null;
 
+    /// <summary>PC::SetName (pc.cpp:1997) of another player found by its object id: the motto (m_strName1030), as OnMyInfo sets
+    /// it (scenestategame.cpp:4222). The shown record is made again at its next use. False when the player is not here.</summary>
+    public bool SetMotto(int objectId, string motto)
+    {
+        if (!users.TryGetValue(objectId, out var r)) return false;
+        r.Motto = motto ?? "";
+        r.Shown = null;
+        return true;
+    }
+
     /// <summary>vfunc_20().z of a shown player in degrees; null when it is not here.</summary>
     public float? UserRotZ(int objectId) => users.TryGetValue(objectId, out var r) && r.Pc != null ? r.Pc.RotationZ : null;
 

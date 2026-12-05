@@ -15,11 +15,15 @@ public class CombatInfoPacketTests {
     [Test] public void TheOpcodesAreTheClientsOnBothProfiles() {
         Assert.That((ushort) Inbound.FindFields, Is.EqualTo(0x81));
         Assert.That((ushort) Inbound.DpsStat, Is.EqualTo(0x86));
+        Assert.That((ushort) Inbound.MyInfo, Is.EqualTo(0xAE));
         Assert.That((ushort) Inbound.PotentialAbility, Is.EqualTo(0xBE));
+        Assert.That((ushort) Outbound.MyInfo, Is.EqualTo(0x3D));
         Assert.That((ushort) Outbound.DpsMode, Is.EqualTo(0x56));
         Assert.That(ProtocolProfile.Gms2.Number(Inbound.FindFields), Is.EqualTo(0x83));
         Assert.That(ProtocolProfile.Gms2.Number(Inbound.DpsStat), Is.EqualTo(0x88));
+        Assert.That(ProtocolProfile.Gms2.Number(Inbound.MyInfo), Is.EqualTo(0xB0));
         Assert.That(ProtocolProfile.Gms2.Number(Inbound.PotentialAbility), Is.EqualTo(0xC0));
+        Assert.That(ProtocolProfile.Gms2.Number(Outbound.MyInfo), Is.EqualTo(0x3E));
         Assert.That(ProtocolProfile.Gms2.Number(Outbound.DpsMode), Is.EqualTo(0x57));
     }
 
@@ -51,4 +55,19 @@ public class CombatInfoPacketTests {
         Assert.That(new DpsModeRequest(true).Op, Is.EqualTo(Outbound.DpsMode));
     }
 
+    /// <summary>MyInfo: i32 object id, motto; only for the own object the result and message follow.</summary>
+    [Test] public void MyInfoReadsTheResultOnlyForTheOwnObject() {
+        var other = new ByteReader(Of(w => { w.WriteInt(55); w.WriteUnicodeString("hi"); }));
+        Assert.That(MyInfoNotice.Read(other, 10), Is.EqualTo(new MyInfoNotice(55, "hi", false, 0, "")));
+        Assert.That(other.Available, Is.EqualTo(0));
+        var own = new ByteReader(Of(w => { w.WriteInt(10); w.WriteUnicodeString("me"); w.WriteInt(1); w.WriteUnicodeString("no"); }));
+        Assert.That(MyInfoNotice.Read(own, 10), Is.EqualTo(new MyInfoNotice(10, "me", true, 1, "no")));
+        Assert.That(own.Available, Is.EqualTo(0));
+    }
+
+    /// <summary>The motto send: u8 0, the motto.</summary>
+    [Test] public void MyInfoMottoWritesModeZeroAndTheMotto() {
+        Assert.That(Bytes(new MyInfoMottoRequest("hello")), Is.EqualTo(Of(w => { w.WriteByte(0); w.WriteUnicodeString("hello"); })));
+        Assert.That(new MyInfoMottoRequest("x").Op, Is.EqualTo(Outbound.MyInfo));
+    }
 }

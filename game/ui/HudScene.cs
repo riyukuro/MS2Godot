@@ -4042,6 +4042,7 @@ public partial class HudScene : Node, IUiStageHost
 
     MovieDialog myInfoMovie;                    // from open until OnEndClose
     Ms2.Ui.Hud.MyInfoController myInfo;
+    Ms2.Formats.Text.BanTextChecker mottoChecker;   // CommonString::GetChecker for the motto box
     Ms2.Net.Packets.MyCharacter offlineMe;
     /// <summary>The offline own character: the HUD fixture's record, wearing what the field shows (the starter look, as the
     /// worn model's items) so the equipment window's icons match the model.</summary>
@@ -4097,7 +4098,10 @@ public partial class HudScene : Node, IUiStageHost
             FieldKnown = () => live?.FieldDataKnown ?? false,
             FieldLimitsStatPoints = () => live?.FieldHasLimitContent(0x10) ?? false,    // uimyinfodialog.cpp:896
         };
-        if (live != null) c.Send = live.SendAttributePoint;
+        if (live != null) c.Send = live.SendAttributePoint;   // the stat points and the motto (MyInfo)
+        c.OwnMotto = () => me.User?.Motto ?? "";
+        c.CheckMotto = memo => (mottoChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language))
+            .CheckTodayMemo(memo, out var refused) == 0 ? null : refused ?? "";
         c.SystemNotice += SystemNotice;
         c.ItemSound += item => PlayItemSound(item?.Data);
         c.ToggleDialog += id => GD.Print($"character: dialog 0x{id:x} is not in this HUD");
@@ -4114,12 +4118,12 @@ public partial class HudScene : Node, IUiStageHost
         void EquipChanged() => c.MarkDirty((long)Time.GetTicksMsec());
         void OtherStatsChanged() => c.OtherStatsChanged((long)Time.GetTicksMsec());
         me.Changed += Changed; me.StatPoints.Changed += Changed; me.EquipChanged += EquipChanged; me.OtherStatsChanged += OtherStatsChanged;
-        if (live != null) live.AchievesChanged += Changed;
+        if (live != null) { live.AchievesChanged += Changed; live.OwnMottoChanged += c.TodayMemoChanged; }
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
             me.Changed -= Changed; me.StatPoints.Changed -= Changed; me.EquipChanged -= EquipChanged; me.OtherStatsChanged -= OtherStatsChanged;
-            if (live != null) live.AchievesChanged -= Changed;
+            if (live != null) { live.AchievesChanged -= Changed; live.OwnMottoChanged -= c.TodayMemoChanged; }
             m.Host.Unload();
             m.QueueFree();
             if (myInfoMovie == m) myInfoMovie = null;

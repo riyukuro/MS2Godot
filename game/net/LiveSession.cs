@@ -869,6 +869,38 @@ public partial class LiveSession : Node
         Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(text, 0, null, "");
     }
 
+    /// <summary>OnMyInfo's result 0 for the local player: the motto set, for the open character window's setTodayMemo.</summary>
+    public event Action<string> OwnMottoChanged;
+
+    /// <summary>
+    /// CSceneStateGame::OnMyInfo (scenestategame.cpp:4195, <see cref="MyInfoNotice"/>): the player of the object id, or nothing.
+    /// The own player: result 0 sets the motto and the character window's setTodayMemo (FindDialog(0x2711)->vfunc_99); else
+    /// the message in a box, or common string 0x8b9 of the motto when the message is empty. Another player: its motto.
+    /// </summary>
+    void OnMyInfo(MyInfoNotice n)
+    {
+        if (!n.Own)
+        {
+            bool found = remote?.SetMotto(n.ObjectId, n.Motto) ?? false;
+            if (LiveCheck) GD.Print($"live: my info object {n.ObjectId} motto \"{n.Motto}\"{(found ? "" : " (not here)")}");
+            return;
+        }
+        if (Me.User == null) return;
+        if (n.Result == 0)
+        {
+            Me.SetMotto(n.Motto);
+            OwnMottoChanged?.Invoke(n.Motto);
+        }
+        else
+        {
+            string text = n.Message.Length == 0
+                ? Ms2.Quest.ClientFormat.Format(Ms2.Ui.Hud.MessageBoxData.Common(MyInfoNotice.RefusedId), n.Motto)
+                : n.Message;
+            Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(text, 0, null, "");
+        }
+        if (LiveCheck) GD.Print($"live: my info own result {n.Result} motto \"{n.Motto}\" message \"{n.Message}\"");
+    }
+
     /// <summary>The Job packet's mode 3 (scenestategame.cpp:7537-7565, <see cref="Ms2.Ui.JobErrorNotice"/>): error 18's box, then
     /// the notice. The client shows it for any PC FindPCById finds; the server sends it with the requester's own object, so
     /// only that one is taken here.</summary>
@@ -2982,6 +3014,7 @@ public partial class LiveSession : Node
             }
             else if (game.Is(p, Inbound.DpsStat)) { }   // CSceneStateGame::OnDpsStat (scenestategame.cpp:4289) returns unless CDPSMeterSystem records; only UIDPSDialog starts it (dpsmetersystem.cpp:835), a developer dialog whose movie retail data does not carry, so nothing records here
             else if (game.Is(p, Inbound.PotentialAbility)) { }   // FUN_141734930 (scenestategame.cpp:3889) has an empty body: the client does nothing with it
+            else if (game.Is(p, Inbound.MyInfo)) OnMyInfo(MyInfoNotice.Read(p.Reader(), selfObject));
             else if (game.Is(p, Inbound.ItemDrop)) { }   // CSceneStateGame::FUN_141717560 (scenestategame.cpp:3262) has an empty body: the client does nothing with it
             else if (game.Is(p, Inbound.ItemUpdate))
             {

@@ -231,6 +231,7 @@ public enum Inbound : ushort {
     WeddingBillboard = 0x12A,   // RecvOp WeddingBillboard: UIWeddingBillboardDialog's raw handler FUN_140fc3300 (uiweddingbillboarddialog.cpp); GMS2 value not verified
     FindFields = 0x81,          // RecvOp FindFields: CSceneStateGame::OnFindFields @0x141731610 (scenestategame.cpp:6497); GMS2 0x83
     DpsStat = 0x86,             // RecvOp DpsStat: CSceneStateGame::OnDpsStat @0x141731730 (scenestategame.cpp:4289); GMS2 0x88
+    MyInfo = 0xAE,              // RecvOp MyInfo: CSceneStateGame::OnMyInfo @0x14171b380 (scenestategame.cpp:4195); GMS2 0xB0
     PotentialAbility = 0xBE,    // RecvOp PotentialAbility: FUN_141734930 @0x141734930 (scenestategame.cpp:3889), an empty body; GMS2 0xC0
 }
 
@@ -364,5 +365,6 @@ public enum Outbound : ushort {
     BirthdayCard = 0xA6,    // SendOp::BirthdayCard: UIBirthdayCardDialog::SendBirthdayCard @0x140bb9900 (uibirthdaycarddialog.cpp); GMS2 0xA7
     Wedding = 0xBA,         // SendOp::Wedding (commonfiles/opcodes.h:488): WeddingManager and the wedding dialogs (UIWeddingDialog::SendWedding @0x140fc7fd0, uiweddingpage.cpp:215/:309); GMS2 0xBC
     WeddingBillboard = 0xBB, // SendOp::WeddingBillboard: UIWeddingBillboardDialog::OnLoadComplete and the refresh button (uiweddingbillboarddialog.cpp); GMS2 0xBD
+    MyInfo = 0x3D,              // SendOp MyInfo: UIPCInfoDialog::OnMessage @0x14132e4d0 (uipcinfodialog.cpp:653), the motto; GMS2 0x3E
     DpsMode = 0x56,             // SendOp DpsMode: UIDPSDialog vfunc_65 @0x141928da0 / vfunc_67 @0x141928e80 (uidpsdialog.cpp); GMS2 0x57
 }

@@ -839,6 +839,15 @@ public sealed class MyCharacter {
         return HomeCommendMonthly;
     }
 
+    /// <summary>PC::SetName (pc.cpp:1997) of the local player: the motto (m_strName1030), from OnMyInfo's result 0
+    /// (scenestategame.cpp:4210). False before the own FieldAddUser.</summary>
+    public bool SetMotto(string motto) {
+        if (User == null) return false;
+        User.Motto = motto ?? "";
+        Changed?.Invoke();
+        return true;
+    }
+
     /// <summary>MyPC::vfunc_125 / PC::vfunc_125 (pc.cpp:4114) for the local player: null before the own FieldAddUser.
     /// Not filled yet: the equipment abilities (m_3b0), the guild grade name, the home address, the wedding state.</summary>
     public PcInfo ToPcInfo(long serverTime) {
