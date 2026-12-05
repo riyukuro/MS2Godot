@@ -26,7 +26,7 @@ public class PoolThreadEngineCallTests
         new("audio/FieldAudio.cs", "SoundsPredecoded++", null,
             "Predecode, an effect event's clip read ahead: the bank read, MpegDecoder, the fade-in bytes (EventFadeIn) and the " +
             "channel correlation (Player3DOutput.Channels) are Ms2.Audio (no engine); the warning goes through EngineCalls, and " +
-            "the stream is built on the main thread (the music's queue, drained in _Process)"),
+            "the stream is built on the main thread (its own queue, drained in _Process)"),
         new("audio/AmbientSounds.cs", "SafeDecode.Decode(clip, out var failure)", null,
             "MpegDecoder and the channel correlation and power share (Player3DOutput.Channels, Ms2.Audio: no engine); the warning goes through EngineCalls"),
         new("audio/AmbientSounds.cs", "started.Enqueue(() => Start(sound, pcm, stereo, data, begin, end))", null,
@@ -58,7 +58,7 @@ public class PoolThreadEngineCallTests
         new("video/VideoPlayerNode.cs", ".ContinueWith(static t => _ = t.Exception", null,
             "reads the exception of a movie read the player let go (Stop while it ran), nothing else"),
         new("ui/HudScene.Achieve.cs", "AchieveTexts.Load(packs, config.Languages", null,
-            "ReadAchieveTextsAhead, CAchieveUIData's read: the shared quest tables (DataCache.Quests, under its lock; its log goes through EngineCalls) and AchieveTexts.Load are Ms2.Quest/Ms2.Ui (no engine); the settings are read on the main thread before the task starts"),
+            "ReadAchieveTextsAhead, CAchieveUIData's read: the shared quest tables (DataCache.Quests, under its lock; its log goes through EngineCalls) and AchieveTexts.Load are Ms2.Quest/Ms2.Ui (no engine); the settings and the table cache's folder (UiCode.RootPath, a ProjectSettings call) are read on the main thread before the task starts"),
         new("ui/HudScene.CutSceneSwf.cs", "cutSceneSwfSoundReady.Enqueue(() => FinishCutSceneSwfSound(", null,
             "the swf cut scene's stream sound: SwfMovie parse and the PCM decode (no engine); the player is built on the main thread"),
         new("net/LiveSession.cs", "live: send {pk.GetType().Name} failed", null,

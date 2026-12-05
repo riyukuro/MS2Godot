@@ -479,6 +479,7 @@ public class AchieveDataTests
         var bg = new AchieveData.Background(() => packs);
         var (bgTable, bgOrder, ms) = bg.Result;
         Assert.That(bg.Done, Is.True);
+        Assert.That(bg.Faulted, Is.False);
         Assert.That(ms, Is.GreaterThan(0));
         Assert.That(bgTable.Count, Is.EqualTo(table.Count).And.GreaterThan(0));
         Assert.That(bgOrder.Select(a => a.Id), Is.EqualTo(order.Select(a => a.Id)));
@@ -490,11 +491,13 @@ public class AchieveDataTests
         }
     }
 
-    /// <summary>A packs getter that throws: the read's <see cref="AchieveData.Background.Result"/> throws it.</summary>
+    /// <summary>A packs getter that throws: the read's <see cref="AchieveData.Background.Result"/> throws it, and the read is
+    /// <see cref="AchieveData.Background.Faulted"/> (the game reads it again at the next session).</summary>
     [Test]
     public void BackgroundReadThrowsWhatThePacksThrow()
     {
         var bg = new AchieveData.Background(() => throw new System.IO.DirectoryNotFoundException("no data"));
         Assert.Throws<System.IO.DirectoryNotFoundException>(() => _ = bg.Result);
+        Assert.That(bg.Faulted, Is.True);
     }
 }

@@ -143,6 +143,7 @@ public partial class HudScene
     {
         if (achieveTexts != null || achieveTextsRead != null || assets?.Packs is not { } packs) return;
         var config = SessionQuestConfig();
+        _ = UiCode.RootPath;   // the table cache's folder (ProjectSettings.GlobalizePath) is read here, not on the pool thread
         achieveTextsRead = System.Threading.Tasks.Task.Run(() =>
         {
             var words = DataCache.Quests(packs, config).Words;

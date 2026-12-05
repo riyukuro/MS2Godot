@@ -791,6 +791,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     public override void _Process(double delta)
     {
         while (decodedSegments.TryDequeue(out var decoded)) decoded();
+        while (predecoded.TryDequeue(out var built)) built();
         if (following3d > 0) FollowVoices();
         RollOff();
         if (Ms2Godot.Net.LiveSession.LiveCheck) lastPlaying3d = Playing3d;   // the leave's count: the voices stop as they leave first
@@ -1548,6 +1549,10 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     readonly HashSet<(string, int, bool)> predecoding = new();
     /// <summary>Event clips <see cref="Predecode"/> decoded on the pool threads and kept for their first play.</summary>
     public int SoundsPredecoded;
+    /// <summary><see cref="Predecode"/>'s main-thread steps (run in <see cref="_Process"/>); apart from the music's
+    /// <see cref="decodedSegments"/>, so a clip read ahead does not keep the bgm cue from going on with the next field
+    /// (<see cref="CarryMusic"/> waits for that queue only).</summary>
+    readonly System.Collections.Concurrent.ConcurrentQueue<Action> predecoded = new();
 
     /// <summary>
     /// The soundEvent parts' sounds of the effect files <paramref name="xmls"/> as the own PC of job code
@@ -1573,7 +1578,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     /// <summary>
     /// Every clip the event <paramref name="path"/> can pick (<see cref="SoundLibrary.ResolveEventClips"/>), its bank payload
     /// read and decoded on a pool thread and its fade-in baked there, then its stream built on the main thread
-    /// (<see cref="_Process"/>) into <see cref="decoded"/>, where <see cref="PlayClipVoice"/> finds it: the same wave the
+    /// (<see cref="_Process"/>, <see cref="predecoded"/>) into <see cref="decoded"/>, where <see cref="PlayClipVoice"/> finds it: the same wave the
     /// play would decode itself. A play that comes first decodes the clip itself, as before.
     /// </summary>
     public void Predecode(string path)
@@ -1589,10 +1594,10 @@ public partial class FieldAudio : Node, World.ITriggerSounds
             {
                 var pcm = SafeDecode.Decode(clip, out var failure);
                 if (failure != null) EngineCalls.Warn(failure);
-                if (pcm == null) { decodedSegments.Enqueue(() => predecoding.Remove(key)); return; }
+                if (pcm == null) { predecoded.Enqueue(() => predecoding.Remove(key)); return; }
                 var data = EventFadeIn.Bytes(pcm, clip.Event?.FadeIn ?? 0, clip.Loops, out int begin, out int end);
                 var stereo = Player3DOutput.Channels(pcm);
-                decodedSegments.Enqueue(() =>
+                predecoded.Enqueue(() =>
                 {
                     predecoding.Remove(key);
                     if (decoded.ContainsKey(key)) return;

@@ -109,6 +109,9 @@ public sealed record AchieveData(int Id, int Type, int Category, int FirstGrade,
         /// <summary>The read has ended (<see cref="Result"/> will not wait).</summary>
         public bool Done => read.IsCompleted;
 
+        /// <summary>The read threw (no packs, a broken file); its <see cref="Result"/> throws that every time.</summary>
+        public bool Faulted => read.IsFaulted;
+
         /// <summary>The records by id, in load order, and the read's own time; waits for the read, and throws what it threw.</summary>
         public (Dictionary<int, AchieveData> Table, List<AchieveData> Order, double Ms) Result => read.GetAwaiter().GetResult();
     }

@@ -1329,11 +1329,12 @@ public partial class LiveSession : Node
     static string trophyDataDir;
 
     /// <summary>The trophy data read (Xml achieve/*.xml), once per data folder on a pool thread, started here (entering the
-    /// game server, behind the loading screen; the first Achieve packet comes with the field enter).</summary>
+    /// game server, behind the loading screen; the first Achieve packet comes with the field enter). A read that threw is read
+    /// again at the next session, as the read at the first Achieve packet was.</summary>
     static Ms2.Ui.AchieveData.Background TrophyData()
     {
         string dir = Settings.DataDir;
-        if (trophyData != null && trophyDataDir == dir) return trophyData;
+        if (trophyData != null && trophyDataDir == dir && !trophyData.Faulted) return trophyData;
         trophyDataDir = dir;
         // the session's pack set is taken here: PackSet.Shared on the pool thread could replace a newer data folder's set
         Ms2.Formats.Pack.PackSet packs = null;
