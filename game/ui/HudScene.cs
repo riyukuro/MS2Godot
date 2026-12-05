@@ -3231,7 +3231,7 @@ public partial class HudScene : Node, IUiStageHost
             foreach (int i in usable)
                 if (t.Lapenshards.Mask(i) == mask) { worn.Add((slot, i)); break; }
         hudModel.Player.Lapenshards.Apply(new Ms2.Net.Packets.LapenshardMessage.Worn(worn.ToArray()));   // perf-ok: shot hook, runs once
-        OpenLapenshard();
+        OpenLapenshard(offlineShot: true);
         if (lapenshard == null) return;
         var bag = new List<Ms2.Ui.Items.Item>();
         foreach (int i in usable)
@@ -3261,16 +3261,29 @@ public partial class HudScene : Node, IUiStageHost
             }
     }
 
+    /// <summary>UILapenshardSystemDialog::vfunc_73 (@0x140c62000): the window opens once the constant's newbie or epic quest is
+    /// rewarded; otherwise the system notice names the quest (<see cref="Ms2.Ui.Hud.LapenshardOpenGate"/>).</summary>
+    bool LapenshardRefusesOpen(Ms2Godot.Net.LiveSession live)
+    {
+        var v = Ms2.Ui.Hud.LapenshardOpenGate.Check(hudModel.Tables.LapenShardOpenQuestID, id => live?.Quests.Get(id)?.State == 2,
+            hudModel.Player.JobGroup, Ms2.Ui.InputKeyHandler.DebugMode);
+        if (v.Open) return false;
+        if (v.NoticeKey != null)
+            SystemNoticeText(Ms2.Quest.ClientFormat.Format(hudModel.Tables.Common(v.NoticeKey), SessionQuestTable().QuestName(v.QuestId)));
+        return true;
+    }
+
     /// <summary>Opens the lapenshard window with its equip page when the feature (0xd3) allows; the worn table is the player state's
     /// and the session's lapenshard packets reach the page while it is open. An item that leaves the bag reaches the window's item events listener while it is open. The upgrade page's sale rate is the
     /// session's game event rule (CGameRule::GetLapenshardUpgradeSaleRate).</summary>
-    void OpenLapenshard()
+    void OpenLapenshard(bool offlineShot = false)
     {
         if (GuideRefusesOpen("LapenshardSystemDialog")) return;
         if (lapenshardMovie != null) { unwatchLapenshard?.Invoke(); unwatchLapenshard = null; lapenshardMovie.Host.Unload(); lapenshardMovie.QueueFree(); lapenshardMovie = null; }
         var live = Ms2Godot.Net.LiveSession.Instance;
         var c = new Ms2.Ui.Hud.LapenshardSystemController();
         if (!hudModel.IsFeatureEnabled(Ms2.Ui.Hud.LapenshardSystemController.FeatureId)) return;
+        if (!offlineShot && LapenshardRefusesOpen(live)) return;
         c.AddTab(new Ms2.Ui.Hud.LapenshardEquipTabPage());
         var upgrade = new Ms2.Ui.Hud.LapenshardUpgradeTabPage
         {

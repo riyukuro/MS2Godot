@@ -166,6 +166,8 @@ public sealed class GameTables
         PartySearchRegisterComboValues = IntList(k.String("PartySearchRegisterComboValues"));
         // std::vector<unsigned int> DungeonRewardFailEmotions (clientconstants.h:833, +0xe7e0): the same Lookup (constantsblocks.cpp:1567)
         DungeonRewardFailEmotions = IntList(k.String("DungeonRewardFailEmotions"));
+        // std::vector<unsigned int> LapenShardOpenQuestID (clientconstants.h:605, +0xa040): the same Lookup (constantsblocks.cpp:1208)
+        LapenShardOpenQuestID = IntList(k.String("LapenShardOpenQuestID"));
         // Value<__int64> BlackMarketSellMinPrice / BlackMarketSellMaxPrice (read whole: an integer text), min clamped to 0 and
         // max raised to min (unit_1402ab440_constantsblocks.cpp:942-945); Value<int> BlackMarketSellEndDay (:1002)
         (BlackMarketSellMinPrice, BlackMarketSellMaxPrice) = BlackMarketPrices(k.String, BlackMarketSellMinPrice, BlackMarketSellMaxPrice);
@@ -685,6 +687,9 @@ public sealed class GameTables
     /// <summary>Constants DungeonRewardFailEmotions: the emotion skills the result window's avatar picks one of at random after a
     /// loss (UIDungeonRewardDialog::vfunc_25 @0x140e21dc0); empty when the constant is missing (no emotion).</summary>
     public IReadOnlyList<int> DungeonRewardFailEmotions { get; private set; } = Array.Empty<int>();
+    /// <summary>Constants LapenShardOpenQuestID (+0xa040): the two quests that open the lapenshard window, the newbie one first
+    /// (UILapenshardSystemDialog::vfunc_73 @0x140c62000 wants exactly two); empty when the constant is missing.</summary>
+    public IReadOnlyList<int> LapenShardOpenQuestID { get; private set; } = Array.Empty<int>();
 
     /// <summary>XmlSplit(s, out, ","): the comma-split ints; parts that do not parse are skipped.</summary>
     internal static IReadOnlyList<int> IntList(string s) =>
