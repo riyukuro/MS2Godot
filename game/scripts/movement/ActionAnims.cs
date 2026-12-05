@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Godot;
 using Ms2.Formats.Model;
@@ -200,7 +199,7 @@ public sealed class ActionAnims
         public Dictionary<string, string[]> Table;
     }
 
-    static readonly ConditionalWeakTable<PackSet, PackData> perPacks = new();
+    static readonly PackCache<PackData> perPacks = new();
 
     static BodyData ReadBody(PackSet packs, string bodyDir)
     {
