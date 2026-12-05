@@ -140,7 +140,10 @@ public sealed class DungeonClosingPhotoDialogController : UiController
             if (e.Clip != null) Host.Invoke(e.Clip, "unloadRenderTarget");
     }
 
-    /// <summary>vfunc_28 (@0x140e0e5b0): the movie's "onAddFriend" with the slot, <see cref="DungeonClosingPhotoWindow.AddFriend"/>; the button is disabled after the request.</summary>
+    /// <summary>vfunc_28 (@0x140e0e960, uidungeonclosingphotodialog.cpp:336): the movie's "onAddFriend" with the slot, <see cref="DungeonClosingPhotoWindow.AddFriend"/>; the button is disabled after the request.
+/// The movie's avatar views also raise OnAvatarClickPose, OnAvatarMouseDown/Move/Up/Wheel and OnAvatarSkinColor; the client drops them here: after
+/// UIDialog::vfunc_28 (@0x141925a50) it takes only onAddFriend and never forwards to the entry's UIAvatarPC::vfunc_27 (the avatars cannot be turned,
+/// zoomed or posed in the photo), so they are not taken either.</summary>
     public override bool OnCallback(string name, object[] args)
     {
         if (!name.Equals("onAddFriend", StringComparison.OrdinalIgnoreCase)) return false;
