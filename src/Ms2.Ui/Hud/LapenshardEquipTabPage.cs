@@ -153,7 +153,7 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
     public override bool OnCallback(string name, object[] args)
     {
         if (name.Equals("notifySlotUse", StringComparison.OrdinalIgnoreCase) && args is { Length: > 1 } && args[0] is string sn
-            && Rt.ToInt32(args[1]) == 1 && ParseItemSlot(sn, out _))
+            && Rt.ToInt32(args[1]) == 1 && (ParseItemSlot(sn, out _) || ParseSlot(sn, out _)))
             return Owner != null && Owner.Model != null && Owner.Model.HasLocalPlayer && RightClickSlot(sn);   // no local player: vfunc_14 returns 0
         if (!name.Equals("OnUnmountEquipSlot", StringComparison.OrdinalIgnoreCase)) return false;
         if (Owner?.Model == null || !Owner.Model.HasLocalPlayer) return false;   // vfunc_6 returns 0 without a local player
@@ -269,16 +269,34 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
         finally { Owner?.ReleaseSlot(); }
     }
 
-    /// <summary>LapenshardSlot::vfunc_14 (the bag branch): the slot of the item's kind (FindLapenSlotForItem), the same-group
-    /// check, then the equip request. The movie's right click arrives as notifySlotUse(binding, 1).
-    /// STILL-OPEN: an equip slot's right click uses the lapenshard's skill (FUN_14092fac0).</summary>
+    /// <summary>LapenshardSlot::vfunc_14 @0x140a6ee30 (lapenshardslot.cpp:166-209); the movie's right click arrives as
+    /// notifySlotUse(binding, 1). The bag branch: the slot of the item's kind (FindLapenSlotForItem), the same-group check, then
+    /// the equip request. The equip slot branch (<see cref="RightClickEquipSlot"/>) puts the worn lapenshard's skill on.</summary>
     bool RightClickSlot(string name)
     {
+        if (ParseSlot(name, out int di)) return RightClickEquipSlot(di + 1);
         if (!ParseItemSlot(name, out int si) || ItemAtBag(si) is not { } item) return false;
         int slot = Owner.FindLapenSlotForItem(KindOf(item));
         if (slot == 0) return true;
         if (SameGroupRefused(item.ItemId, slot)) return true;
         Owner.SendLapenshard(slot, item.Uid);
+        return true;
+    }
+
+    /// <summary>vfunc_14's equip slot branch (:195-206): the worn item (vfunc_25, made from GetLapenshardItemId; none or no item row
+    /// is 0), FUN_140a6f880 (its EquipMask) must be 1 (red) else s_msg_shortcutkey_invalid_lapenshard, the id must be in the
+    /// equipped table (MyPC::FUN_14152f860) else 0, then FUN_14092fac0 with the item's skill id alone on the key table's page.</summary>
+    bool RightClickEquipSlot(int slot)
+    {
+        int itemId = Owner.WornItemId(slot);
+        if (itemId == 0 || Owner.Model.Tables.Items.Get(itemId) is not { } data) return false;
+        if (TargetKind(slot) != 1)
+        {
+            Owner.ShowSystemNotice("s_msg_shortcutkey_invalid_lapenshard");
+            return false;
+        }
+        if (!Owner.LapenshardEquipped(itemId)) return false;
+        Owner.RegisterShortcut?.Invoke(data.SkillId);
         return true;
     }
 }

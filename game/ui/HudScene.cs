@@ -3293,6 +3293,7 @@ public partial class HudScene : Node, IUiStageHost
         }
         c.NoticeText += SystemNoticeText;
         c.NoticeCode += id => Ms2.Ui.Hud.MessageBoxQueue.ShowCommon(id, 0, null, "");   // FUN_140d73bc0(id, 0, 0, "")
+        c.RegisterShortcut = skill => playerInfo?.AddSkillFromBook(skill);   // an equip slot's right click: FUN_14092fac0 on the page
         Action<Ms2.Net.Packets.LapenshardMessage> onMsg = c.OnPacket;
         Action<Ms2.Net.Packets.EquipItem, bool> onItem = (it, moved) => c.OnItemEvent(it.Id, moved);   // vfunc_65 FUN_1419cae20
         if (live != null) { live.LapenshardReceived += onMsg; live.Items.Removed += onItem; }
@@ -5033,6 +5034,9 @@ public partial class HudScene : Node, IUiStageHost
         world.IsMapType9 = id => slotField != null && slotField.Id == id && slotField.MapType == 9;
         world.EmotionLevel = id => live?.Emotions.LevelOf((int)id) is { } lv ? (ushort)lv : null;
         world.LapenshardLevel = id => live != null && OwnLapenshardGrades(live).TryGetValue((int)id, out var g) ? g : (ushort)0;
+        // a lapenshard dropped on a quick slot (skillslot.cpp:581-590): MyPC::FUN_14152f860 and CItemLapenshardTable::GetEquipMask
+        world.LapenshardEquipped = id => live != null && live.Lapenshards.IsEquipped(id, rid => hudModel.Tables.Lapenshards.Mask(rid) != null);
+        world.LapenshardEquipMask = id => (int)(hudModel.Tables.Lapenshards.Mask(id) ?? 0);
         // Unk_SsBuffs::FUN_140970bf0 and IsSkillUseDisabled (skillslot.cpp:1370-1380, :3311-3325): the own buffs' silence
         world.BuffSkillMask = ownBuffs?.SkillUseDisableMask ?? 0;
         world.SkillUseDisabled = slotSkillUseDisabled ??= id => ownBuffs?.IsSkillUseDisabled(id) == true;

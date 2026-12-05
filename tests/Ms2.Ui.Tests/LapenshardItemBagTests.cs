@@ -246,12 +246,58 @@ public class LapenshardItemBagTests
 
     [Test]
     [GameData]
-    public void ALeftClickOrAnEquipSlotRightClickSendsNothing()
+    public void ALeftClickOrAnEmptyEquipSlotRightClickSendsNothing()
     {
         var r = Load(_ => Array.Empty<(int, int)>(), t => new[] { Make(t, Pick(t, 1).Id, 41) });
+        var put = new List<int>();
+        r.C.RegisterShortcut = put.Add;
         r.C.OnCallback("notifySlotUse", new object[] { "LapenshardItemSlotBag.0", 0 });
-        r.C.OnCallback("notifySlotUse", new object[] { "LapenshardEquipSlotBag.0", 1 });
+        Assert.That(r.C.OnCallback("notifySlotUse", new object[] { "LapenshardEquipSlotBag.0", 1 }), Is.False);
         Assert.That(r.Sent, Is.Empty);
+        Assert.That(put, Is.Empty);
+        Assert.That(r.Notices, Is.Empty);
+    }
+
+    // LapenshardSlot::vfunc_14's equip slot branch (lapenshardslot.cpp:195-206): every red lapenshard worn in a red slot puts its
+    // item's skill alone on the quick slots (FUN_14092fac0); a worn lapenshard of another mask gives
+    // s_msg_shortcutkey_invalid_lapenshard and puts nothing on; nothing is sent to the lapenshard handler either way.
+    [Test]
+    [GameData]
+    public void AnEquipSlotRightClickPutsTheWornRedLapenshardsSkillOn()
+    {
+        var r = Load(t => new[] { (3, Pick(t, 2).Id), (5, Pick(t, 4).Id) }, _ => Array.Empty<Item>());
+        var put = new List<int>();
+        r.C.RegisterShortcut = put.Add;
+        var tables = r.Model.Tables;
+        var reds = Rows(tables).Where(x => x.Mask == 1).ToList();
+        Assert.That(reds, Is.Not.Empty);
+        foreach (var red in reds)
+        {
+            r.Model.Player.Lapenshards.Apply(new LapenshardMessage.Equipped(1, red.Id));
+            Assert.That(r.C.OnCallback("notifySlotUse", new object[] { "LapenshardEquipSlotBag.0", 1 }), Is.True, $"item {red.Id}");
+        }
+        Assert.That(put, Is.EqualTo(reds.Select(x => tables.Items.Get(x.Id).SkillId).ToList()));
+        put.Clear();
+        Assert.That(r.C.OnCallback("notifySlotUse", new object[] { "LapenshardEquipSlotBag.2", 1 }), Is.False);   // blue
+        Assert.That(r.C.OnCallback("notifySlotUse", new object[] { "LapenshardEquipSlotBag.4", 1 }), Is.False);   // green
+        Assert.That(r.Notices, Is.EqualTo(new[] { "s_msg_shortcutkey_invalid_lapenshard", "s_msg_shortcutkey_invalid_lapenshard" }));
+        Assert.That(put, Is.Empty);
+        Assert.That(r.Sent, Is.Empty);
+    }
+
+    // MyPC::FUN_14152f860 (mypc.cpp:4254): an id counted by EquipLapenshard, gone once its last slot is unequipped.
+    [Test]
+    [GameData]
+    public void TheEquippedCheckFollowsTheCountTable()
+    {
+        var r = Load(t => new[] { (1, Pick(t, 1).Id) }, _ => Array.Empty<Item>());
+        int id = Pick(r.Model.Tables, 1).Id;
+        Assert.That(r.C.LapenshardEquipped(id), Is.True);
+        r.Model.Player.Lapenshards.Apply(new LapenshardMessage.Equipped(2, id));
+        r.Model.Player.Lapenshards.Apply(new LapenshardMessage.Unequipped(1));
+        Assert.That(r.C.LapenshardEquipped(id), Is.True, "still counted once");
+        r.Model.Player.Lapenshards.Apply(new LapenshardMessage.Unequipped(2));
+        Assert.That(r.C.LapenshardEquipped(id), Is.False);
     }
 
     [Test]

@@ -37,6 +37,9 @@ public sealed class LapenshardData
         return false;
     }
 
+    /// <summary>MyPC::FUN_14152f860 (@0x14152f860, mypc.cpp:4254): the id is a key of the count table (m_map16f8).</summary>
+    public bool IsEquipped(int itemId, Func<int, bool> hasRow) => Replay(hasRow).Counts.ContainsKey(itemId);
+
     /// <summary>The slot table and the count table after every packet, with the client's EquipLapenshard / UnequipLapenshard.</summary>
     public (Dictionary<int, int> Slots, Dictionary<int, int> Counts) Replay(Func<int, bool> hasRow)
     {

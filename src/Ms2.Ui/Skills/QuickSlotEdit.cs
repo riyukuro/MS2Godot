@@ -197,8 +197,6 @@ public static class QuickSlotEdit
             itemUid = 0;
             if (w.HasPc)
             {
-                // STILL-OPEN: no feed for MyPC's equipped lapenshard map (m_map16f8) nor the CItemLapenshardTable mask, so
-                // every lapenshard drop is refused (sends less, never more)
                 if (!w.LapenshardEquipped(item.Id)) usable = false;
                 if (w.LapenshardEquipMask(item.Id) != 1) usable = false;
             }

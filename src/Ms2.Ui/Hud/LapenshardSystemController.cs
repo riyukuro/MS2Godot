@@ -88,6 +88,13 @@ public sealed class LapenshardSystemController : ModalDialogController, IDragSlo
     /// <summary>MyPC::GetLapenshardItemId: the item worn in a slot, 0 for none.</summary>
     public int WornItemId(int slot) => Model?.Player.Lapenshards?.GetItemId(slot, HasTableRow) ?? 0;
 
+    /// <summary>MyPC::FUN_14152f860: the item id is in the count table of what was equipped.</summary>
+    public bool LapenshardEquipped(int itemId) => Model?.Player.Lapenshards?.IsEquipped(itemId, HasTableRow) == true;
+
+    /// <summary>FUN_14092fac0(skill, 0, 0, CKeyTable::FUN_140a700b0): the skill alone put on the key table's page, the skill book's
+    /// RegisterShortcut route (<see cref="MainPlayerInfoController.AddSkillFromBook"/>). Unset: nothing is put on.</summary>
+    public Action<int> RegisterShortcut;
+
     /// <summary>Whether the lapenshard table has a row for the id (EquipLapenshard ignores an id without one).</summary>
     bool HasTableRow(int itemId) => Model.Tables.Lapenshards.Mask(itemId) != null;
 
