@@ -2973,6 +2973,13 @@ public partial class LiveSession : Node
                 if (e.Mode == 0) ExpLogged?.Invoke(e, rested);   // :4180 FUN_1413606c0 for every mode 0 packet, a gain of 0 too
                 if (LiveCheck) GD.Print($"live: exp up mode {e.Mode} +{e.Gained} exp {Me.Exp} rest {Me.RestExp}");
             }
+            else if (game.Is(p, Inbound.FindFields))
+            {
+                var f = FindFields.Read(p.Reader());   // CSceneStateGame::OnFindFields (scenestategame.cpp:6497)
+                if (f.FieldIds.Count != 0)
+                    foreach (int id in f.FieldIds) StubHudData.Instance.VisitedFields.Add(id);   // DAT_143ab3058.Add
+                if (LiveCheck) GD.Print($"live: find fields {string.Join(",", f.FieldIds)}");
+            }
             else if (game.Is(p, Inbound.ItemDrop)) { }   // CSceneStateGame::FUN_141717560 (scenestategame.cpp:3262) has an empty body: the client does nothing with it
             else if (game.Is(p, Inbound.ItemUpdate))
             {

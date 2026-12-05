@@ -227,6 +227,7 @@ static class Gms2Opcodes {
         [Inbound.WorldTimeSync] = 0x112,    // the KMS2 0x110 + 2: 4 bytes, i32 idle interval (GMS2 recordings: 120000 ms). Upstream SendOp has no row for it
         [Inbound.BirthdayCard] = 0x113,     // opcodes-kms2.tsv (confirmed)
         [Inbound.WeddingBillboard] = 0x12C, // upstream SendOp WeddingBillboard; the KMS2 0x12A + 2 (opcodes-kms2.tsv by-model, inside the confirmed +2 band 0x11C..0x12B)
+        [Inbound.FindFields] = 0x83,        // upstream SendOp FindFields
     };
     public static readonly Dictionary<Outbound, ushort> OutboundNumbers = new() {
         [Outbound.ResponseVersion] = 0x01,
