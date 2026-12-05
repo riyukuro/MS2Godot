@@ -1650,8 +1650,10 @@ public partial class HudScene
     /// <see cref="SkillCast.Aim"/>, with the position now) and turns the owner to the record's rotation (SetTargetYaw /
     /// vfunc_21, :893-894).
     /// The record's loop effect (m_n88) was stopped at the key (<see cref="OwnKeys"/>).
-    /// STILL-OPEN: the camera mode 10 yaw (FUN_1417f4ea0, :885-889) and the weapon
-    /// PC's sequence (FUN_141663be0).
+    /// STILL-OPEN: the camera mode 10 yaw (FUN_1417f4ea0, :885-889) and the effect object seek (:940): PC::FUN_141663be0
+    /// (pc.cpp:2373) seeks each of the PC's effect objects (m_set1210, CEffectObject: an effect part with effectObjectKfmName,
+    /// nifeffectparam.cpp:685-693) to its kfm's sequence of that name at the key (CEffectObject::FUN_140a539d0,
+    /// effectobject.cpp:140); the effect objects are not ported, so nothing is seeked.
     /// </summary>
     void OwnLoopEnd(Player me, uint now)
     {

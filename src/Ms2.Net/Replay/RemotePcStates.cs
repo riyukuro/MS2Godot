@@ -780,7 +780,10 @@ public sealed class RemotePcStates
     /// targets and hits are MyPC's: vfunc_108 is 0 for another PC), SetTargetStartTicks and StopCastingBar, which
     /// <see cref="AttackFired"/> carries; its FUN_1417f2cb0 (:2523-2557) draws the attack's range only with the debug
     /// flags DAT_143ae95e0 / e1 on, so it is left out.
-    /// STILL-OPEN: the weapon sync (FUN_141663be0, :940) is not ported.
+    /// STILL-OPEN: the effect object seek at a next round (:940): PC::FUN_141663be0 (pc.cpp:2373) seeks each of the PC's effect
+    /// objects (m_set1210, CEffectObject: an effect part with effectObjectKfmName, nifeffectparam.cpp:685-693) to its kfm's
+    /// sequence of that name at the key (CEffectObject::FUN_140a539d0, effectobject.cpp:140); the effect objects are not ported,
+    /// so nothing is seeked.
     /// </summary>
     public void CastTextKey(string key, float time)
     {
@@ -866,7 +869,10 @@ public sealed class RemotePcStates
     /// charging after a "loopend" (m_fChargeTime != 0) turns the PC to the rotation and plays the sequence again from the
     /// loop start; not charging, <paramref name="start"/> outside the loop plays it from its "charging_attack" key and
     /// ends the loop (m_bLoop, m_nRepeat = 0, m_fLoopStart at that key).
-    /// STILL-OPEN: the weapon sync (FUN_141663be0) is not ported.
+    /// STILL-OPEN: the effect object seek of a charge after "loopend" (:1455): PC::FUN_141663be0 (pc.cpp:2373) seeks each of the
+    /// PC's effect objects (m_set1210, CEffectObject: an effect part with effectObjectKfmName, nifeffectparam.cpp:685-693) to its
+    /// kfm's sequence of that name at the key (CEffectObject::FUN_140a539d0, effectobject.cpp:140); the effect objects are not
+    /// ported, so nothing is seeked.
     /// </summary>
     public void SkillSync(float rotZ, Vector2 move, bool charge, bool start)
     {
