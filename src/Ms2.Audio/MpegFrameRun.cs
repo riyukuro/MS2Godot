@@ -118,6 +118,35 @@ public sealed class MpegFrameRun
         return Whole();
     }
 
+    /// <summary>Decodes into <paramref name="buffer"/> (at least <see cref="SampleCount"/> * 2 bytes, e.g. a
+    /// <see cref="PcmScratch"/> buffer) instead of an array of the run's own. Called before the first decode.</summary>
+    public void DecodeInto(byte[] buffer)
+    {
+        if (bytes != null) throw new InvalidOperationException("the run has decoded already");
+        if (buffer.Length < (long)SampleCount * 2) throw new ArgumentException($"{buffer.Length} bytes for {SampleCount} samples", nameof(buffer));
+        bytes = buffer;
+    }
+
+    /// <summary>The bytes decoded so far, 16-bit little-endian: a view of the run's buffer.</summary>
+    public ReadOnlySpan<byte> Decoded => bytes == null ? default : bytes.AsSpan(0, Written * 2);
+
+    /// <summary><see cref="Head"/> without the copy: decodes the first <paramref name="pcmFrames"/> PCM frames (to the end
+    /// of their MPEG frame), read through <see cref="Decoded"/>.</summary>
+    public void DecodeHead(int pcmFrames) => DecodeBytes(pcmFrames);
+
+    /// <summary><see cref="Rest"/> without the copy: decodes to the end in steps of about <paramref name="stepFrames"/> PCM
+    /// frames, asking <paramref name="keepGoing"/> before each; false once it says no. The PCM is read through
+    /// <see cref="Decoded"/>.</summary>
+    public bool DecodeRest(int stepFrames, Func<bool> keepGoing)
+    {
+        while (!Done)
+        {
+            if (!keepGoing()) return false;
+            DecodeBytes((int)Math.Min(int.MaxValue, (long)Written / Channels + stepFrames));
+        }
+        return true;
+    }
+
     void DecodeBytes(int pcmFrames)
     {
         bytes ??= new byte[SampleCount * 2];

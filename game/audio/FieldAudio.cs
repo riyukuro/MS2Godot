@@ -965,6 +965,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         System.Threading.Interlocked.Increment(ref decodesRunning);
         System.Threading.Tasks.Task.Run(() =>
         {
+            byte[] scratch = null;
             try
             {
                 var run = SafeDecode.Try(clip, () => MpegFrameRun.Open(clip.Mp3), out var failure);
@@ -1000,26 +1001,30 @@ public partial class FieldAudio : Node, World.ITriggerSounds
                     }
                     return;
                 }
-                var head = failure == null ? SafeDecode.Try(clip, () => run.Head((int)Math.Ceiling(SegmentHeadSeconds * run.Rate)), out failure) : null;
+                // head and rest decode into a kept buffer; the streams copy the bytes from it (WavData), so no array of the
+                // segment's whole PCM is made per decode
+                scratch = failure == null ? PcmScratch.Rent(run.SampleCount * 2) : null;
+                if (scratch != null) run.DecodeInto(scratch);
+                var head = failure == null ? SafeDecode.Try(clip, () => { run.DecodeHead((int)Math.Ceiling(SegmentHeadSeconds * run.Rate)); return run; }, out failure) : null;
                 SegmentAudio entry;
                 lock (poolGate)
                 {
                     if (poolClosed) return;
                     if (failure != null) GD.PushWarning(failure);
-                    if (head == null)
+                    if (head == null || run.Written == 0)
                     {
                         if (onFail != null) decodedSegments.Enqueue(onFail);
                         return;
                     }
                     entry = new SegmentAudio
                     {
-                        Clip = clip, Wav = Stream(run.Rate, run.Channels, head, loop: false), Seconds = run.Seconds, Rate = run.Rate,
-                        Channels = run.Channels, HeadSeconds = (double)head.Length / (2 * run.Channels * run.Rate),
+                        Clip = clip, Wav = Stream(run.Rate, run.Channels, run.Decoded, loop: false), Seconds = run.Seconds, Rate = run.Rate,
+                        Channels = run.Channels, HeadSeconds = (double)run.Written / (run.Channels * run.Rate),
                     };
                     decodedSegments.Enqueue(() => entry.Rest.Resolve(onReady(entry)));
                 }
                 // a second of PCM a step (~2-3 ms of decode), so a rejected head stops the rest soon after the main thread sees it
-                var all = SafeDecode.Try(clip, () => run.Rest(run.Rate, () => entry.Rest.KeepDecoding), out failure);
+                var all = SafeDecode.Try(clip, () => run.DecodeRest(run.Rate, () => entry.Rest.KeepDecoding) ? run : null, out failure);
                 lock (poolGate)
                 {
                     if (poolClosed) return;
@@ -1035,15 +1040,19 @@ public partial class FieldAudio : Node, World.ITriggerSounds
                     if (decoded)
                     {
                         // the data first, then the loop end, then the mode: a mix between the sets never loops past the data
-                        entry.Wav.Data = all;
-                        entry.Wav.LoopEnd = all.Length / (2 * run.Channels);
+                        WavData.Set(entry.Wav, run.Decoded);
+                        entry.Wav.LoopEnd = run.Written / run.Channels;
                         if (selfLoop) entry.Wav.LoopMode = AudioStreamWav.LoopModeEnum.Forward;
                     }
-                    double seconds = decoded ? (double)all.Length / (2 * run.Channels * run.Rate) : entry.HeadSeconds;
+                    double seconds = decoded ? (double)run.Written / (run.Channels * run.Rate) : entry.HeadSeconds;
                     decodedSegments.Enqueue(() => CompleteSegment(entry, decoded, seconds));
                 }
             }
-            finally { System.Threading.Interlocked.Decrement(ref decodesRunning); }
+            finally
+            {
+                PcmScratch.Return(scratch);   // after the last copy out of it (the streams hold their own bytes)
+                System.Threading.Interlocked.Decrement(ref decodesRunning);
+            }
         });
     }
 
@@ -1719,6 +1728,22 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         LoopBegin = 0,
         LoopEnd = data.Length / (2 * channels),
     };
+
+    /// <summary><see cref="Stream(int, int, byte[], bool)"/> of a view of a reused buffer: the engine copies the bytes.</summary>
+    static AudioStreamWav Stream(int rate, int channels, ReadOnlySpan<byte> data, bool loop)
+    {
+        var wav = new AudioStreamWav
+        {
+            Format = AudioStreamWav.FormatEnum.Format16Bits,
+            Stereo = channels == 2,
+            MixRate = rate,
+        };
+        WavData.Set(wav, data);
+        wav.LoopMode = loop ? AudioStreamWav.LoopModeEnum.Forward : AudioStreamWav.LoopModeEnum.Disabled;
+        wav.LoopBegin = 0;
+        wav.LoopEnd = data.Length / (2 * channels);
+        return wav;
+    }
 
     static AudioStreamWav Stream(Pcm16 pcm, byte[] data, bool loop) => new()
     {

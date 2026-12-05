@@ -32,6 +32,37 @@ public class MpegFrameRunTests
         return clip.Mp3;
     }
 
+    /// <summary>
+    /// The field music's decode: head and rest into a kept buffer (<see cref="PcmScratch"/>), read as a span, give the
+    /// one-step decode's bytes; a segment decoded again (the same cue in the next field) takes the kept buffer and makes
+    /// no new PCM array. Each decode made a new array of the segment's whole PCM before (about 25 MB for segment 289, a
+    /// large-object array the GC never compacts away).
+    /// </summary>
+    [Test]
+    [GameData]
+    public void ASegmentDecodedAgainMakesNoNewPcmBuffer()
+    {
+        var mp3 = Mp3(Library(), 289);
+        var expected = MpegDecoder.Decode(mp3).ToBytes();
+        long second = 0;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            var run = MpegFrameRun.Open(mp3);
+            Assert.That(run, Is.Not.Null);
+            var buffer = PcmScratch.Rent(run.SampleCount * 2);
+            run.DecodeInto(buffer);
+            run.DecodeHead((int)Math.Ceiling(HeadSeconds * run.Rate));
+            Assert.That(run.Decoded.SequenceEqual(expected.AsSpan(0, run.Decoded.Length)), Is.True, "the head is the start of the PCM");
+            Assert.That(run.DecodeRest(run.Rate, () => true), Is.True);
+            Assert.That(run.Decoded.SequenceEqual(expected), Is.True, "head and rest are the one-step decode, byte for byte");
+            PcmScratch.Return(buffer);
+            if (pass == 1) second = GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+        TestContext.Out.WriteLine($"second decode allocated {second / 1024} KB for {expected.Length / 1024} KB of PCM");
+        Assert.That(second, Is.LessThan(1 << 20), "a segment decoded again makes no new PCM buffer");
+    }
+
     /// <summary>Segments 102 (cue 43, 143 s), 289 (cue 168, 140.6 s), 329 (cue 196, 3 s, shorter than the head) and 352
     /// (cue 212, 99.4 s): the cues of the live burst.</summary>
     [TestCase(102)]
