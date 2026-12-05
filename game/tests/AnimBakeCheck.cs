@@ -124,6 +124,21 @@ public partial class AnimBakeCheck : Node3D
         long raw = baked.Texels.LongLength * 2;
         if (body.Length * 3L > raw) fails.Add($"npc {npcId}: the cache's body is {body.Length} bytes, over a third of the texels' {raw}");
         GD.Print($"anim bake check: npc {npcId}: cache body {body.Length / 1024} KB, texels {raw / 1024} KB");
+        // a field load reads its models from the cache again: past the texels and the track the bake keeps, a read and its
+        // image make no model-sized array (the decoded bones, the entry poses and the image's bytes were each one, on the
+        // large object heap, for every model on every field load)
+        b.Prepare();
+        long a0 = GC.GetAllocatedBytesForCurrentThread();
+        var again = AnimBake.Deserialize(md, body);
+        long readBytes = GC.GetAllocatedBytesForCurrentThread() - a0;
+        again?.Prepare();
+        long prepBytes = GC.GetAllocatedBytesForCurrentThread() - a0 - readBytes;
+        long kept = raw + body.Length;
+        GD.Print($"anim bake check: npc {npcId}: a second read allocated {readBytes / 1024} KB (keeps {kept / 1024} KB), its image {prepBytes / 1024} KB");
+        if (readBytes > kept + (256 << 10)) fails.Add($"npc {npcId}: a second read allocated {readBytes / 1024} KB, over the {kept / 1024} KB it keeps");
+        if (prepBytes > raw / 2) fails.Add($"npc {npcId}: the read's image allocated {prepBytes / 1024} KB, over half the texels' {raw / 1024} KB");
+        again?.Release();
+        b.Release();
         // the reference: each clip built by the skeleton route's builder at the rate of its rows in the bake
         var lib = new AnimationLibrary();
         foreach (var (seq, kf, loop) in clips)

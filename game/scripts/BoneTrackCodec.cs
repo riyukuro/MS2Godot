@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.IO;
 using System.IO.Compression;
 using Godot;
@@ -140,27 +141,44 @@ public static class BoneTrackCodec
     }
 
     /// <summary>Reads <see cref="Encode"/>'s body: the skeleton-space transforms (rows x bones x <see cref="Parts"/>);
-    /// null when the body does not fit.</summary>
-    public static float[] Decode(byte[] body, int[] parent, int[] order, int rows, (int Row, int Frames)[] clips)
+    /// null when the body does not fit. With <paramref name="pool"/> the array is rented from it (it can be longer than the
+    /// transforms): give it back there once read.</summary>
+    public static float[] Decode(byte[] body, int[] parent, int[] order, int rows, (int Row, int Frames)[] clips, ArrayPool<float> pool = null)
     {
-        try { return DecodeBody(body, parent, order, rows, clips); }
-        catch (InvalidDataException) { return null; }
-    }
-
-    static float[] DecodeBody(byte[] body, int[] parent, int[] order, int rows, (int Row, int Frames)[] clips)
-    {
-        int nb = parent.Length;
         if (body.Length < 4) return null;
         int rawLen = BitConverter.ToInt32(body, 0);
         if (rawLen < 8) return null;
-        var raw = new byte[rawLen];
-        if (!BrotliDecoder.TryDecompress(body.AsSpan(4), raw, out int got) || got != rawLen) return null;
+        // the unpacked body is read once, right here: a reused buffer (a big model's is megabytes, read on every field load)
+        var raw = RawBuffers.Rent(rawLen);
+        float[] g = null;
+        try
+        {
+            if (!BrotliDecoder.TryDecompress(body.AsSpan(4), raw.AsSpan(0, rawLen), out int got) || got != rawLen) return null;
+            long len = (long)rows * parent.Length * Parts;
+            if (len > Array.MaxLength) return null;
+            g = pool != null ? pool.Rent((int)len) : new float[len];
+            if (DecodeBody(raw, rawLen, g, parent, order, clips)) { var r = g; g = null; return r; }
+            return null;
+        }
+        catch (InvalidDataException) { return null; }
+        finally
+        {
+            RawBuffers.Return(raw);
+            if (g != null) pool?.Return(g);
+        }
+    }
+
+    /// <summary>The unpacked bodies' buffers (<see cref="Decode"/>), at most two of a size kept; a bigger one is not kept.</summary>
+    static readonly ArrayPool<byte> RawBuffers = ArrayPool<byte>.Create(8 << 20, 2);
+
+    static bool DecodeBody(byte[] raw, int rawLen, float[] g, int[] parent, int[] order, (int Row, int Frames)[] clips)
+    {
+        int nb = parent.Length;
         int flagLen = BitConverter.ToInt32(raw, 0), valLen = BitConverter.ToInt32(raw, 4);
-        if (flagLen < nb * 3 * 4 || 8L + flagLen + valLen != rawLen) return null;
+        if (flagLen < nb * 3 * 4 || 8L + flagLen + valLen != rawLen) return false;
         var steps = new float[nb * 3];
         for (int s = 0; s < steps.Length; s++) steps[s] = BitConverter.ToSingle(raw, 8 + s * 4);
         int fp = 8 + steps.Length * 4, fEnd = 8 + flagLen, vp = fEnd, vEnd = fEnd + valLen;
-        var g = new float[(long)rows * nb * Parts];
         for (int b = 0; b < nb; b++)
             for (int c = 0; c < Parts; c++)
             {
@@ -168,7 +186,7 @@ public static class BoneTrackCodec
                 foreach (var (row0, frames) in clips)
                 {
                     long At(int f) => (row0 + f) * (long)nb * Parts + (long)b * Parts + c;
-                    if (fp >= fEnd) return null;
+                    if (fp >= fEnd) return false;
                     bool same = raw[fp++] == 1;
                     int v0 = Unzig(ReadVar(raw, ref vp, vEnd));
                     if (same) { for (int f = 0; f < frames; f++) g[At(f)] = v0 * step; continue; }
@@ -183,11 +201,11 @@ public static class BoneTrackCodec
                     }
                 }
             }
-        if (fp != fEnd || vp != vEnd) return null;
+        if (fp != fEnd || vp != vEnd) return false;
         foreach (var (row0, frames) in clips)
             for (int f = 0; f < frames; f++)
                 foreach (int b in order) ComposeBone(parent, g, (row0 + f) * (long)nb * Parts, b);
-        return g;
+        return true;
     }
 
     /// <summary>The skeleton-space transforms of local transforms <paramref name="locals"/> (rows x bones x

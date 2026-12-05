@@ -1,7 +1,9 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Godot;
 using Ms2.Formats.Model;
 
@@ -188,9 +190,6 @@ public sealed class AnimBake
     {
         if (Refused != null || image != null) return;
         var sw = Stopwatch.StartNew();
-        var bytes = new byte[texels.Length * 2];
-        Buffer.BlockCopy(texels, 0, bytes, 0, bytes.Length);
-        if (!BitConverter.IsLittleEndian) for (int k = 0; k < bytes.Length; k += 2) (bytes[k], bytes[k + 1]) = (bytes[k + 1], bytes[k]);
         var arrays = new Godot.Collections.Array[Data.Meshes.Count];
         for (int i = 0; i < Data.Meshes.Count; i++)
         {
@@ -213,7 +212,14 @@ public sealed class AnimBake
             arrays[i] = a;
         }
         meshArrays = arrays;
-        image = Image.CreateFromData(TexWidth, TexHeight, false, Image.Format.Rgba16, bytes);
+        // the texels' own bytes (RGBA16 is little-endian) straight into the engine's image, not a byte[] copy of them first
+        if (BitConverter.IsLittleEndian) image = PackedBytes.NewImage(TexWidth, TexHeight, Image.Format.Rgba16, MemoryMarshal.AsBytes(texels.AsSpan()));
+        else
+        {
+            var bytes = new byte[texels.Length * 2];
+            for (long k = 0; k < texels.LongLength; k++) (bytes[k * 2], bytes[k * 2 + 1]) = ((byte)texels[k], (byte)(texels[k] >> 8));
+            image = Image.CreateFromData(TexWidth, TexHeight, false, Image.Format.Rgba16, bytes);
+        }
         PrepareMs = sw.Elapsed.TotalMilliseconds;
     }
 
@@ -465,11 +471,13 @@ public sealed class AnimBake
         return l;
     }
 
-    /// <summary>Every entry's skinning transform per row from the bones' skeleton-space ones (as <see cref="SampleClip"/>).</summary>
-    float[] EntryPoses(float[] g)
+    /// <summary>Every entry's skinning transform per row from the bones' skeleton-space ones (as <see cref="SampleClip"/>);
+    /// rented from <paramref name="pool"/> when one is given (then it can be longer than the transforms).</summary>
+    float[] EntryPoses(float[] g, ArrayPool<float> pool = null)
     {
         int nb = Data.Bones.Count, ne = Entries.Count;
-        var pz = new float[(long)Rows * ne * 8];
+        long len = (long)Rows * ne * 8;
+        var pz = pool != null ? pool.Rent(checked((int)len)) : new float[len];
         for (int row = 0; row < Rows; row++)
             for (int e = 0; e < ne; e++)
             {
@@ -997,6 +1005,10 @@ public sealed class AnimBake
         return ms.ToArray();
     }
 
+    /// <summary>The cache reads' scratch arrays (<see cref="Deserialize"/>): at most two of a size kept, a bigger one than
+    /// 32 MB not kept.</summary>
+    static readonly ArrayPool<float> ReadBuffers = ArrayPool<float>.Create(8 << 20, 2);
+
     /// <summary>A bake read back from <see cref="Serialize"/>'s body for <paramref name="md"/>; null when the body is not one
     /// of this <see cref="Version"/> or does not fit the model. <see cref="Finish"/> makes its texture and meshes.</summary>
     public static AnimBake Deserialize(ModelData md, byte[] body)
@@ -1042,13 +1054,19 @@ public sealed class AnimBake
             if (track.Length != nt || r.BaseStream.Position != body.Length) return null;
             b.Width = ne * 2;
             if (!b.BindForms()) return null;
-            var g = BoneTrackCodec.Decode(track, b.Parents(), ParentFirst(md), b.Rows, b.ClipRows());
+            // the decoded bones and the entry poses are read once, into the texels: reused buffers (a big model's are
+            // megabytes each, read on every field load), unless the checks keep the poses
+            var g = BoneTrackCodec.Decode(track, b.Parents(), ParentFirst(md), b.Rows, b.ClipRows(), ReadBuffers);
             if (g == null) return null;
             b.track = track;
-            b.poses = b.EntryPoses(g);
-            b.Encode();
+            try { b.poses = b.EntryPoses(g, KeepPoses ? null : ReadBuffers); }
+            finally { ReadBuffers.Return(g); }
+            try { b.Encode(); }
+            finally
+            {
+                if (!KeepPoses) { ReadBuffers.Return(b.poses); b.poses = null; }
+            }
             if (b.Refused != null) return null;
-            if (!KeepPoses) b.poses = null;
             b.InverseBinds();
             return b;
         }
