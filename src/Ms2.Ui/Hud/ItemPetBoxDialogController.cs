@@ -11,8 +11,7 @@ namespace Ms2.Ui.Hud;
 /// the pet box of an OpenPetBox item (OpenPetBox @0x140d222f0 gives it the item id and opens it). The item's function xml names
 /// the box item tag and the preview drop boxes; the open buttons check the boxes and send the box item's use with "single" /
 /// "multi"; the server's ItemScript mode 1 shows the result slots and the pet cards.
-/// <para>STILL-OPEN: the cards' pet avatars (UIAvatarPet render targets, vfunc_25 / LoadCardRenderTarget), the not enough box's
-/// dialog 0x4ec1 is not in this HUD.</para>
+/// <para>STILL-OPEN: the cards' pet avatars (UIAvatarPet render targets, vfunc_25 / LoadCardRenderTarget).</para>
 /// </summary>
 public sealed class ItemPetBoxDialogController : UiController
 {

@@ -9,7 +9,7 @@ namespace Ms2Godot.Ui;
 /// <summary>
 /// UIItemPetBoxDialog (0x4f2c, <see cref="ItemPetBoxDialogController"/>), the pet box OpenPetBox opens (@0x140d222f0:
 /// GetItemUseDialog(0x4f2c), open: nothing; else SetBoxItemId and open). Live only. The server's ItemScript mode 1 goes to it
-/// while it is open (its vfunc_79). STILL-OPEN: the not enough box's dialog 0x4ec1 is not in this HUD.
+/// while it is open (its vfunc_79). The not enough box's yes opens dialog 0x4ec1, the Merat market (FUN_140e4fc50: OpenDialog).
 /// </summary>
 public partial class HudScene
 {
@@ -33,7 +33,11 @@ public partial class HudScene
             Self = () => inventory?.Wearer?.Invoke() is { } me ? (me.JobGroup, me.Gender) : null,
             PlaySound = key => FieldAudio.Instance?.PlayUi(key),
             ShowBox = box => MessageBoxQueue.Show(box),
-            OpenDialog = id => GD.Print($"pet box: dialog 0x{id:x} is not in this HUD"),
+            OpenDialog = id =>
+            {
+                if (id == ItemPetBoxDialogController.ShopLinkDialogId) OpenMeratMarket();
+                else GD.Print($"pet box: dialog 0x{id:x} is not in this HUD");
+            },
         };
         c.Unloaded += ClosePetBoxMovie;
         c.SetBoxItemId(item.ItemId);
