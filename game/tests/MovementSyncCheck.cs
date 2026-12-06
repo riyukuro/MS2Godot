@@ -23,6 +23,7 @@ namespace Ms2Godot.Tests;
 ///   push moves the mount with the rider's push control and then calls the rider's vfunc_110 (pcbase.cpp:3735-3741), MyPC's
 ///   m_b15d5 (mypc.cpp:1052-1054), which the mount's record test does not read (ridee.cpp:924): no RideSync for it, and the
 ///   flag waits for the rider's own records after the ride off (mypc.cpp:2308-2314).
+/// - On a fall-return cube the record's cell (m_nA0, mypc.cpp:2353-2366) is the cube's Position cell, not the feet's.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class MovementSyncCheck : Node3D
@@ -740,8 +741,36 @@ public partial class MovementSyncCheck : Node3D
         return ok;
     }
 
+    // mypc.cpp:2353-2366: standing on a fall-return cube, the record's m_nA0 is the cell of the cube's own Position
+    // (FUN_1408a13d0 of the prop's position, :2364), not of the feet: on top of a cube the feet are a cell higher
+    bool FallReturnCell()
+    {
+        var step = typeof(Player).GetMethod("Step", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        var bodies = new FieldBodies();
+        AddChild(bodies);
+        var cube = bodies.Create(1u, 0, 9);
+        int cell = ShapeTag.CellOf(1000, 0, 0);   // the cube's Position: field (1000, 0, 0), its bottom face
+        bodies.Add(cube, new BoxShape3D { Size = new Vector3(150, 150, 150) }, new Transform3D(Basis.Identity, new Vector3(1000, 75, 0)),
+            new ShapeTag("", FallReturn: 7, Cell: cell));
+        runner.GlobalPosition = new Vector3(1000, 160, 0);
+        runner.ResetMotion();
+        sent.Clear();
+        for (int i = 0; i < 90; i++) step.Invoke(runner, new object[] { 1.0 / 60 });
+        int got = sent.Count > 0 ? sent[^1].SyncNumber : -1;
+        float y = runner.GlobalPosition.Y;
+        RemoveChild(bodies);
+        bodies.QueueFree();
+        runner.GlobalPosition = Vector3.Zero;
+        runner.ResetMotion();
+        for (int i = 0; i < 30; i++) step.Invoke(runner, new object[] { 1.0 / 60 });
+        bool ok = got == cell;
+        GD.Print($"movement sync check: on a fall-return cube (feet y {y:0.#}) the record's cell is {got}, the cube's {cell}: {(ok ? "OK" : "FAIL")}");
+        return ok;
+    }
+
     void Run()
     {
+        bool fallCell = FallReturnCell();
         runner.CameraYaw = Mathf.Pi / 2;
         int right = Walk(new Vector2(1, 0)), forward = Walk(new Vector2(0, 1));
         bool dir = right == 8 && forward == 13;
@@ -761,7 +790,7 @@ public partial class MovementSyncCheck : Node3D
         bool meshLand = MeshLandings();
         bool oneSided = OneSidedMeshes();
         bool walls = OneSidedWalls(floor);
-        bool ok = dir && ride && cadence && camMode && runX && ridePush && spawn && land && alloc && restAlloc && meshLand && oneSided && walls;
+        bool ok = fallCell && dir && ride && cadence && camMode && runX && ridePush && spawn && land && alloc && restAlloc && meshLand && oneSided && walls;
         GetTree().Quit(ok ? 0 : 1);
     }
 }

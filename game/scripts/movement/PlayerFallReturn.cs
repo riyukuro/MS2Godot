@@ -155,10 +155,6 @@ public partial class Player
         };
     }
 
-    /// <summary>The cube cell key of a field position (ugcmapdata_1.cpp:270-280): (int)(p / 150) per axis packed x | y &lt;&lt; 8 | z &lt;&lt; 16.
-    /// The client takes the cell of the hit prop's position; the feet cell is used here (the server only tests != int.MaxValue).</summary>
-    static int CellKey(Vector3 p) => ((int)(p.X / 150f) & 0xFF) | (((int)(p.Y / 150f) & 0xFF) << 8) | (((int)(p.Z / 150f) & 0xFF) << 16);
-
     /// <summary>The server's MoveByPortal (live): the warp runs at the next frame through UserMoveByPortal.</summary>
     /// <summary>The last MoveByPortal's IsPortal: the client's bFlyCamera (mypc.cpp:2774-2788 plays the camera fly-by to the new position
     /// when the camera is in mode 2 and it is set). The fly-by itself is not built yet; the flag is kept for it.</summary>
@@ -247,7 +243,7 @@ public partial class Player
         {
             // StateSyncObject::FUN_1408356c0 writes the position as three int16 (CByteBuffer::WriteVector3Short, stream.cpp:127)
             rec.Pos = new Vector3((short)feet.X, (short)feet.Y, (short)(feet.Z + 0.0001f)); rec.Marked = marked;
-            rec.Cell = marked ? CellKey(feet) : int.MaxValue;
+            rec.Cell = marked ? hitCell : int.MaxValue;   // :2364, FUN_1408a13d0 of the hit cube's Position (the report's cell)
             // on the mount the camera field is the Ridee's m_posBF4, which Ridee::vfunc_67 (ridee.cpp:819-823) takes from the
             // camera whenever the mount's move direction or look yaw is worked out (PCBase::CalcMoveDirection, pcbase.cpp:2834;
             // UpdateTargetYawFromLook, :1424); ours reads the camera when the record is made, mounted or not
