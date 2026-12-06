@@ -57,6 +57,14 @@ public partial class LiveSession
         return Ms2.Ui.Items.InventoryCount.FirstUidById(Items.All, itemData, itemId, CharacterId, ServerTime);
     }
 
+    /// <summary>Unk_Inventory::FUN_140a5f180(id, rarity) (@0x140a5f180, inventory.cpp:782): the bag count of the id the character can
+    /// use (PC::CanUseItem); a rarity other than 0 counts only that rarity. The client's one bag, the inventory window open or not.</summary>
+    public int ItemCount(int itemId, int rarity)
+    {
+        if (ItemDataOf(0) == null && itemData == null) return 0;
+        return Ms2.Ui.Items.InventoryCount.ById(Items.All, itemData, itemId, rarity, CharacterId, ServerTime);
+    }
+
     /// <summary>The live run's raw GameEvent add (kind 0) of one AttendGift event (gameeventcontext.cpp:424-443): the server's debug
     /// packet command sends it, as no test server's data holds a running attendance event.</summary>
     internal string AttendEventBytes(int eventId, long begin, long end, int giftA, int giftB)

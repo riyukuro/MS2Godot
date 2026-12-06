@@ -47,7 +47,7 @@ public partial class HudScene
         {
             // the client's one bag (Unk_Inventory), read with the inventory window closed too
             CategoryItems = () => Ms2.Ui.Hud.InventoryController.CategoryItems(live?.Inventory, hudModel.Tables.Items, 7),
-            HaveCount = (id, rarity) => Ms2.Ui.Hud.InventoryController.BagCountOf(live?.Inventory, id, rarity),
+            HaveCount = (id, rarity) => live?.ItemCount(id, rarity) ?? 0,
             SelectedItemId = () => live?.OwnSuperChatId ?? 0,
             Send = r => live?.SendSuperWorldChat(r),
         };

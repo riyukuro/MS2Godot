@@ -6,9 +6,9 @@ namespace Ms2.Ui.Tests;
 
 public partial class InventoryTests
 {
-    /// <summary>The bag reads a dialog makes with no inventory window (UISelectSuperWorldChatDialog's list and counts read the
-    /// client's one Unk_Inventory, GetItemsInCategory / FUN_140a5f180): every item of the category in slot order, the count
-    /// of an id per rarity (0 = any), nothing without a bag.</summary>
+    /// <summary>The category read a dialog makes with no inventory window (UISelectSuperWorldChatDialog's list reads the client's
+    /// one Unk_Inventory, GetItemsInCategory): every item of the category in slot order, nothing without a bag. Its counts
+    /// (FUN_140a5f180) are InventoryCount.ById, covered by the mastery tests.</summary>
     [Test]
     [GameData]
     public void TheBagReadsWorkWithoutTheInventoryWindow()
@@ -25,7 +25,6 @@ public partial class InventoryTests
         var v = new InventoryView(book);
         Assert.That(InventoryController.CategoryItems(v, table, 7).Select(i => i.Uid), Is.EqualTo(new[] { 71L, 72L }));
         Assert.That(InventoryController.CategoryItems(v, table, 6), Is.Empty);
-        Assert.That(new[] { 0, 1, 2, 3 }.Select(r => InventoryController.BagCountOf(v, id, r)), Is.EqualTo(new[] { 5, 3, 2, 0 }));
-        Assert.That((InventoryController.CategoryItems(null, table, 7).Count(), InventoryController.BagCountOf(null, id, 0)), Is.EqualTo((0, 0)));
+        Assert.That(InventoryController.CategoryItems(null, table, 7), Is.Empty);
     }
 }

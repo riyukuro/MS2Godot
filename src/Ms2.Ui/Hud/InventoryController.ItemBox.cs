@@ -34,21 +34,6 @@ public sealed partial class InventoryController
     /// use (PC::CanUseItem) in that count.</summary>
     public int BagCountOf(int itemId) => BagCount(itemId);
 
-    /// <summary>Unk_Inventory::FUN_140a5f180(id, rarity) (@0x140a5f180, inventory.cpp:782): the bag count of the id; a rarity other than 0
-    /// counts only the items of that rarity. STILL-OPEN: PC::CanUseItem's skip, as in <see cref="BagCountOf(int)"/>.</summary>
-    public int BagCountOf(int itemId, int rarity) => BagCountOf(View, itemId, rarity);
-
-    /// <summary><see cref="BagCountOf(int, int)"/> over a bag view: the client reads its one Unk_Inventory, which a dialog reaches
-    /// without the inventory window open.</summary>
-    public static int BagCountOf(InventoryView view, int itemId, int rarity)
-    {
-        if (itemId == 0 || view == null) return 0;
-        int n = 0;
-        foreach (var c in view.Cells(view.TabOfItem(itemId)))
-            if (!c.Empty && c.ItemId == itemId && (rarity == 0 || view.FindByUid(c.Uid) is { } o && o.Rarity == rarity)) n += c.Amount;
-        return n;
-    }
-
     /// <summary>Unk_Inventory::FUN_140a5e2e0(id): the bag's first item of the id, null when it holds none.</summary>
     public Item FindFirstById(int itemId)
     {
