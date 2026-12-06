@@ -44,7 +44,16 @@ public sealed class MailTexts
     /// way: the KMS2 data's pt folder holds systemMailContentKR.xml (359 rows) and systemMailContentCN.xml (31) with every
     /// sender, subject and content empty, the creation mail among them. A field empty in every language stays empty.
     /// </summary>
-    public static MailTexts Load(PackSet packs, string[] languages, string locale, Func<string, string> objectWords)
+    /// <summary>The system mail rows of the languages merged (before the object words), read once per pack set, languages
+    /// and locale: the client loads the file once (LoadSystemMailContent at start), not per mail window. Read only: shared.</summary>
+    public static IReadOnlyDictionary<int, SystemMail> Rows(PackSet packs, string[] languages, string locale) =>
+        packs == null ? ReadRows(null, languages, locale)
+            : shared.GetOrCreateValue(packs).GetOrAdd(string.Join(",", languages ?? Array.Empty<string>()) + "|" + locale,
+                _ => ReadRows(packs, languages, locale));
+
+    static readonly PackCache<System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<int, SystemMail>>> shared = new();
+
+    static Dictionary<int, SystemMail> ReadRows(PackSet packs, string[] languages, string locale)
     {
         var raw = new Dictionary<int, SystemMail>();
         string localeFile = $"systemmailcontent{(locale ?? "").ToLowerInvariant()}.xml";
@@ -65,6 +74,12 @@ public sealed class MailTexts
                     ? new SystemMail(id, Fill(had.Sender, row.Sender), Fill(had.Subject, row.Subject), Fill(had.Content, row.Content))
                     : row;
         }
+        return raw;
+    }
+
+    public static MailTexts Load(PackSet packs, string[] languages, string locale, Func<string, string> objectWords)
+    {
+        var raw = Rows(packs, languages, locale);
         var map = new Dictionary<int, SystemMail>(raw.Count);
         foreach (var (id, m) in raw)
             map[id] = new SystemMail(id, objectWords(m.Sender), objectWords(m.Subject), objectWords(m.Content));

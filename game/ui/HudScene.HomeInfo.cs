@@ -126,7 +126,7 @@ public partial class HudScene
             InfoDialog = () => HomeInfoOpen ? homeInfo : null,
             CubeMap = () => live.CubeMap,
             Language = () => GameOptions.Language,
-            Checker = homeNameChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language),
+            Checker = homeNameChecker ??= WindowTables.Checker(assets.Packs, assets.Language),
             Send = live.SendTalk,
         };
         var m = homeInfoEditMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));

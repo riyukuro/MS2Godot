@@ -38,7 +38,7 @@ public partial class HudScene
     MovieDialog blueprintMarketMovie;
 
     string BanTextOrNull(string text) =>
-        (partyNameChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language)).CheckCharacterName(text, out var msg, false) == 0 ? null : msg;
+        (partyNameChecker ??= WindowTables.Checker(assets.Packs, assets.Language)).CheckCharacterName(text, out var msg, false) == 0 ? null : msg;
 
     bool MarketFeature(int id) => hudModel.IsFeatureEnabled(id);
 

@@ -67,7 +67,7 @@ public partial class HudScene
         try
         {
             if (worldMapTable == null && assets != null && hudModel != null)
-                worldMapTable = Ms2.Ui.WorldMap.WorldMapTable.Load(assets.Packs, i => hudModel.Tables.MapName(i), ParentFieldOf);
+                worldMapTable = WindowTables.WorldMap(assets.Packs, assets.Language);
             if (worldMapTable != null)
                 return Ms2.Ui.WorldMap.VisitedFieldList.Contains(id, d.VisitedFields, d.LoadedFields, ParentFieldOf, TileLoaded, exceptField);
         }

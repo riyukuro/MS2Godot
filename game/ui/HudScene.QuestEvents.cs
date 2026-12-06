@@ -34,7 +34,7 @@ public partial class HudScene
         Action exploration = () =>
         {
             if (WorldMapOpen) worldMapSide.OnExplorationReward(live.Quests.Group, live.Quests.CompletedFieldMissions());
-            EnsureRewardNotify().ShowFieldMissionReward((fieldMissionTable ??= Ms2.Ui.WorldMap.FieldMissionTable.Load(assets.Packs)).GetReward(live.Quests.Group));
+            EnsureRewardNotify().ShowFieldMissionReward((fieldMissionTable ??= WindowTables.Missions(assets.Packs)).GetReward(live.Quests.Group));
         };
         live.Quests.ExplorationRewarded += exploration;
         // the quest object's own texts (CQuest::DecodeProgress / Complete / ShowExpired, ShowQuestErrorMessage)

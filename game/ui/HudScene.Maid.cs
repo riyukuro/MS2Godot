@@ -71,7 +71,7 @@ public partial class HudScene
             Book = () => live.Maids,
             ServerTime = MasteryNow,
             ReplaceValueWords = s => t.ReservedWords.ReplaceValueWords(s, hudModel.HasLocalPlayer ? hudModel.Player.Name : null),
-            Checker = () => homeNameChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language),
+            Checker = () => homeNameChecker ??= WindowTables.Checker(assets.Packs, assets.Language),
             Send = live.SendTalk,
             TalkWindow = () => World.NpcTalk.Current is { } talk ? (talk.LowerCutGlobalY, talk.IllustGlobalX) : null,
         };

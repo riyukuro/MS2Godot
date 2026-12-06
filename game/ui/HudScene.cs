@@ -3014,8 +3014,7 @@ public partial class HudScene : Node, IUiStageHost
             var meta = fieldMeta;
             try
             {
-                worldMapTable ??= Ms2.Ui.WorldMap.WorldMapTable.Load(assets.Packs, id => model.Tables.MapName(id),
-                    id => meta.ParentFields.TryGetValue(id, out int p) ? p : null);
+                worldMapTable ??= WindowTables.WorldMap(assets.Packs, assets.Language);   // built on the field's loading worker
             }
             catch (Exception e) { GD.PushWarning("world map: " + e.Message); return; }
             int fieldId = xblockFieldId;
@@ -3032,7 +3031,7 @@ public partial class HudScene : Node, IUiStageHost
                 Npcs = World.FieldContents.Npcs(assets.Packs),
                 Rooms = hudModel.Tables.DungeonRooms,
                 Missions = fieldMissions,       // the quest tracker's, read when the HUD starts
-                MissionRewards = fieldMissionTable ??= Ms2.Ui.WorldMap.FieldMissionTable.Load(assets.Packs),
+                MissionRewards = fieldMissionTable ??= WindowTables.Missions(assets.Packs),
             };
             WireTaxi(worldMapSide);
             WireWorldMapDungeons(worldMapSide);
@@ -4318,7 +4317,7 @@ public partial class HudScene : Node, IUiStageHost
         };
         if (live != null) c.Send = live.SendAttributePoint;   // the stat points, the motto and the title (MyInfo)
         c.OwnMotto = () => me.User?.Motto ?? "";
-        c.CheckMotto = memo => (mottoChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language))
+        c.CheckMotto = memo => (mottoChecker ??= WindowTables.Checker(assets.Packs, assets.Language))
             .CheckTodayMemo(memo, out var refused) == 0 ? null : refused ?? "";
         c.SystemNotice += SystemNotice;
         c.ItemSound += item => PlayItemSound(item?.Data);
@@ -4491,7 +4490,7 @@ public partial class HudScene : Node, IUiStageHost
     /// </summary>
     /// <summary>CBanTextChecker::FUN_140225630: the UGC item name check bounded by UgcNameLengthMin / UgcNameLengthMax; null when it passes.</summary>
     string UgcItemNameError(string text) =>
-        (partyNameChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language))
+        (partyNameChecker ??= WindowTables.Checker(assets.Packs, assets.Language))
             .CheckItemName(text, hudModel.Tables.UgcNameLengthMin, hudModel.Tables.UgcNameLengthMax, out var msg) == 0 ? null : msg ?? "";
 
     List<Ms2.Ui.Hud.UgcDesignInfo> UgcDesignInfos()
@@ -5044,11 +5043,11 @@ public partial class HudScene : Node, IUiStageHost
         };
         // OpenCoupleEffectBox's name check (FUN_140225210: CheckCharacterName, long form) and the box's error line
         c.CoupleNameError = name =>
-            (partyNameChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language)).CheckCharacterName(name, out var msg, false) == 0 ? null : msg;
+            (partyNameChecker ??= WindowTables.Checker(assets.Packs, assets.Language)).CheckCharacterName(name, out var msg, false) == 0 ? null : msg;
         c.UpdateBoxError = text => MessageBoxQueue.Layer?.UpdateErrorMessage(text);
         // FUN_14199b4e0: the item rename's name check (FUN_140225630, bounded by UgcNameLengthMin / UgcNameLengthMax) and its NameChange send
         c.ItemNameError = name =>
-            (partyNameChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language))
+            (partyNameChecker ??= WindowTables.Checker(assets.Packs, assets.Language))
                 .CheckItemName(name, hudModel.Tables.UgcNameLengthMin, hudModel.Tables.UgcNameLengthMax, out var msg) == 0 ? null : msg ?? "";
         if (live != null) c.SendItemRename = live.SendItemRename;
         c.BlueprintOpenAnswer = (answer, uid) => liveHome?.Bill.OnBlueprintOpenBox(answer, uid) ?? true;   // FUN_140ee8000

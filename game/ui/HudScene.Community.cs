@@ -39,7 +39,7 @@ public partial class HudScene
 
     BuddyBook CommunityBook() => Ms2Godot.Net.LiveSession.Instance is { } live ? live.Buddies : (offlineBuddies ??= new BuddyBook());
 
-    BanTextChecker CommunityChecker() => communityChecker ??= BanTextChecker.FromPacks(assets.Packs, assets.Language);
+    BanTextChecker CommunityChecker() => communityChecker ??= WindowTables.Checker(assets.Packs, assets.Language);
 
     /// <summary>
     /// The book's UI calls (CBuddyManager::OnBuddy): the notices (Unk_AkoMessage with bLog as a chat line), the chat lines,

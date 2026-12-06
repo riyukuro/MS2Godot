@@ -67,7 +67,7 @@ public partial class HudScene
             MapRows = () =>
             {
                 if (worldMapTable == null && assets != null && hudModel != null)
-                    worldMapTable = Ms2.Ui.WorldMap.WorldMapTable.Load(assets.Packs, i => hudModel.Tables.MapName(i), ParentFieldOf);
+                    worldMapTable = WindowTables.WorldMap(assets.Packs, assets.Language);
                 var visited = new HashSet<uint>(VisitedFieldIds());
                 return UgcPortalDialogController.BuildMapRows(worldMapTable, visited, id => hudModel?.Tables.MapName(id));
             },
