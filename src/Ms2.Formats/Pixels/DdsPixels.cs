@@ -60,7 +60,8 @@ public static class DdsPixels
             mask = m; shift = 0; width = 0;
             if (m == 0) return;
             while ((m >> shift & 1) == 0) shift++;
-            while ((m >> (shift + width) & 1) != 0) width++;
+            // a mask reaching bit 31 (0xFFFFFFFF, 0x80000000) ends at the top bit: a shift of 32 is 0 in C#, which looped
+            while (shift + width < 32 && (m >> (shift + width) & 1) != 0) width++;
         }
         /// <summary>The channel as 8 bits: the top 8 bits of a wider field, a narrower one scaled to 0..255 (255 without a mask).</summary>
         public byte Get(uint px)

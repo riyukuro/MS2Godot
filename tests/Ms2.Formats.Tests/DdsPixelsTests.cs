@@ -99,6 +99,22 @@ public class DdsPixelsTests
     }
 
     [Test]
+    public void AMaskReachingTheTopBitEnds()
+    {
+        // a channel mask with bit 31 set (a whole-pixel 0xFFFFFFFF luminance, a 1-bit alpha at the top) measured its
+        // width past bit 31, where a shift of 32 is 0 in C#, and never ended
+        var rnd = new Random(7);
+        var whole = Dds(2, 2, 0x20000, 32, 0xffffffff, 0, 0, 0, rnd);
+        var task = Task.Run(() => DdsPixels.ToRgba(whole, out _, out _));
+        Assert.That(task.Wait(5000), Is.True, "the 0xFFFFFFFF mask never ended");
+        var px = BitConverter.ToUInt32(whole, 128);
+        Assert.That(task.Result[0], Is.EqualTo((byte)(px >> 24)), "a 32-bit field gives its top 8 bits");
+        var top = Dds(2, 2, 0x41, 32, 0x00ff0000, 0x0000ff00, 0x000000ff, 0x80000000, rnd);
+        var got = DdsPixels.ToRgba(top, out _, out _);
+        Assert.That(got[3], Is.EqualTo((byte)((BitConverter.ToUInt32(top, 128) >> 31) * 255)), "a 1-bit alpha at bit 31");
+    }
+
+    [Test]
     public void ImageBlobGivesBackWhatItStoredAndRefusesDamage()
     {
         var rnd = new Random(3);
