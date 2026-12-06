@@ -118,8 +118,8 @@ public class HomeAccessPacketTests {
     [Test] public void HomeActionKindTenIsTheOxQuiz() {
         Assert.That(HomeActionPacket.Read(R(w => { w.WriteByte(10); w.WriteByte(0xe); w.WriteLong(55); w.WriteByte(2); w.WriteByte(3); w.WriteLong(1000); w.WriteLong(250); })),
             Is.EqualTo(new HomeActionPacket.UgcOx(new UgcOxStage(0xe, 55, 2, 3, 1000, 250))));
-        Assert.That(HomeActionPacket.Read(R(w => { w.WriteByte(10); w.WriteByte(1); })),
-            Is.EqualTo(new HomeActionPacket.UgcOx(new HomeActionOther(10, 1))));
+        Assert.That(HomeActionPacket.Read(R(w => { w.WriteByte(10); w.WriteByte(3); })),
+            Is.EqualTo(new HomeActionPacket.UgcOx(new HomeActionOther(10, 3))), "a sub type the OX reader does not take");
     }
 
     internal static void WriteBlockEntry(ByteWriter w, long id, long account, long character, string name, string memo) {

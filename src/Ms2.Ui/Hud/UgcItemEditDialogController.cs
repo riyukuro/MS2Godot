@@ -183,12 +183,13 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
         }
         var cats = Categories().Select(c => (object)new Dictionary<string, object> { ["label"] = c.Label, ["id"] = c.Id, ["sortGender"] = c.SortGender }).ToList();
         int myGender = Gender();
-        var genders = new[] { (3, "s_meratmarket_radio_filter_gender_all"), (1, "s_meratmarket_radio_filter_gender_male"), (2, "s_meratmarket_radio_filter_gender_female") };
+        // Flash keys, "$" included as the client writes them (uiugcitemeditdialog.cpp:1276-1278)
+        var genders = new[] { (3, "$s_meratmarket_radio_filter_gender_all"), (1, "$s_meratmarket_radio_filter_gender_male"), (2, "$s_meratmarket_radio_filter_gender_female") };
         int selected = 0;
         var genderRows = new List<object>();
         for (int i = 0; i < genders.Length; i++)
         {
-            genderRows.Add(new Dictionary<string, object> { ["label"] = "$" + genders[i].Item2, ["gender"] = genders[i].Item1 });
+            genderRows.Add(new Dictionary<string, object> { ["label"] = genders[i].Item2, ["gender"] = genders[i].Item1 });
             if (EditItemUid == 0 && myGender >= 0 && genders[i].Item1 == myGender + 1) selected = i;
         }
         int min = Model.Tables.UgcNameLengthMin, max = Model.Tables.UgcNameLengthMax;
