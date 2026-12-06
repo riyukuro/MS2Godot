@@ -7,8 +7,8 @@ using Ms2.Formats.Text;
 namespace Ms2Godot.Net;
 
 /// <summary>
-/// The files behind <see cref="ProfileImages"/>: the client's download folder (Custom/Download/Profile) is
-/// user://ugc/profile/, a requested key is fetched from the web host with an HttpRequest (CUgcDownloadProfile), and the
+/// The files behind <see cref="ProfileImages"/> and <see cref="GuildMarks"/>: the client's download folders (Custom/Download/Profile,
+/// Custom/Download/Guild) are user://ugc/profile/ and user://ugc/guild/, a requested key is fetched from the web host with an HttpRequest (CUgcDownloadProfile), and the
 /// upload (CSoapClient::UploadUgcFile) posts to the host's urq.aspx. One node for the run, under the live session; the
 /// pictures' paths work without it (every key then stays on the default image).
 /// </summary>
@@ -17,28 +17,51 @@ public sealed partial class ProfileImageService : Node
     /// <summary>The download folder.</summary>
     public const string Dir = "user://ugc/profile/";
 
+    /// <summary>The guild mark folder (Custom/Download/Guild, GetGuildMarkPath @0x141029440).</summary>
+    public const string GuildDir = "user://ugc/guild/";
+
     static ProfileImages images;
+    static GuildMarks marks;
     static ProfileImageService instance;
     static readonly Dictionary<string, ImageTexture> textures = new(StringComparer.OrdinalIgnoreCase);
+    static readonly Dictionary<string, ImageTexture> markTextures = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The run's paths and downloads; the default image is read from the data on first use.</summary>
     public static ProfileImages Images => images ??= New();
 
+    /// <summary>The run's guild mark paths and downloads (CUgcDownloadGuildMark); the no-guild image is read from the data on
+    /// first use, the host is the profile pictures' (one DAT_143accfc0).</summary>
+    public static GuildMarks Marks => marks ??= NewMarks();
+
     static ProfileImages New()
     {
         var im = new ProfileImages { Exists = name => name.Length > 0 && FileAccess.FileExists(Dir + name) };
+        im.NoProfile = CommonResource("DEFAULT_PROFILE_IMAGE_PATH");
+        im.DownloadRequested += (key, url, name) =>
+            instance?.Fetch(Dir, key, url, name, ok => { if (ok) textures.Remove(name); Images.Downloaded(key, ok); });
+        return im;
+    }
+
+    static GuildMarks NewMarks()
+    {
+        var gm = new GuildMarks { Exists = name => name.Length > 0 && FileAccess.FileExists(GuildDir + name) };
+        gm.NoGuild = CommonResource("DEFAULT_GUILD_MARK_IMAGE_PATH");
+        gm.DownloadRequested += (key, url, name) =>
+            instance?.Fetch(GuildDir, key, url, name, ok => { if (ok) markTextures.Remove(name); Marks.Downloaded(key, ok); });
+        return gm;
+    }
+
+    /// <summary>A table/commonresource.xml value, "" when it is not there.</summary>
+    static string CommonResource(string key)
+    {
         try
         {
             var packs = Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir);
-            if (packs.Exists("Xml", "table/commonresource.xml"))
-            {
-                var doc = PackXml.Parse(packs.Read("Xml", "table/commonresource.xml"));
-                im.NoProfile = (string)doc.Root?.Element("DEFAULT_PROFILE_IMAGE_PATH")?.Attribute("value") ?? "";
-            }
+            if (!packs.Exists("Xml", "table/commonresource.xml")) return "";
+            var doc = PackXml.Parse(packs.Read("Xml", "table/commonresource.xml"));
+            return (string)doc.Root?.Element(key)?.Attribute("value") ?? "";
         }
-        catch (Exception e) { GD.PushWarning("profile images: no default image (" + e.Message + ")"); }
-        im.DownloadRequested += (key, url, name) => instance?.Fetch(key, url, name);
-        return im;
+        catch (Exception e) { GD.PushWarning($"ugc images: no {key} ({e.Message})"); return ""; }
     }
 
     /// <summary>The service node under <paramref name="parent"/>, once.</summary>
@@ -47,6 +70,7 @@ public sealed partial class ProfileImageService : Node
         if (instance != null) return;
         parent.AddChild(instance = new ProfileImageService { Name = "ProfileImages", ProcessMode = ProcessModeEnum.Always });
         _ = Images;
+        _ = Marks;
     }
 
     public override void _ExitTree()
@@ -55,34 +79,40 @@ public sealed partial class ProfileImageService : Node
     }
 
     /// <summary>The downloaded picture of a file name, or null while it is not there.</summary>
-    public static Texture2D Texture(string name)
+    public static Texture2D Texture(string name) => Load(Dir, name, textures);
+
+    /// <summary>The downloaded guild mark of a file name, or null while it is not there.</summary>
+    public static Texture2D MarkTexture(string name) => Load(GuildDir, name, markTextures);
+
+    static Texture2D Load(string dir, string name, Dictionary<string, ImageTexture> cache)
     {
         if (string.IsNullOrEmpty(name) || name.Contains('/') || name.Contains("..")) return null;
-        if (textures.TryGetValue(name, out var t)) return t;
-        if (!FileAccess.FileExists(Dir + name)) return null;
-        var img = Image.LoadFromFile(ProjectSettings.GlobalizePath(Dir + name));
+        if (cache.TryGetValue(name, out var t)) return t;
+        if (!FileAccess.FileExists(dir + name)) return null;
+        var img = Image.LoadFromFile(ProjectSettings.GlobalizePath(dir + name));
         if (img == null || img.IsEmpty()) return null;
-        return textures[name] = ImageTexture.CreateFromImage(img);
+        return cache[name] = ImageTexture.CreateFromImage(img);
     }
 
-    void Fetch(string key, string url, string name)
+    /// <summary>A key's download into <paramref name="dir"/> (a .part file renamed when complete); <paramref name="done"/> gets
+    /// whether the file is in. No host: failed at once.</summary>
+    void Fetch(string dir, string key, string url, string name, Action<bool> done)
     {
-        if (string.IsNullOrEmpty(Images.Host)) { Images.Downloaded(key, false); return; }
-        DirAccess.MakeDirRecursiveAbsolute(Dir);
-        string part = Dir + name + ".part";
+        if (string.IsNullOrEmpty(Images.Host)) { done(false); return; }
+        DirAccess.MakeDirRecursiveAbsolute(dir);
+        string part = dir + name + ".part";
         var http = new HttpRequest { DownloadFile = part, Timeout = 20 };
         AddChild(http);
         http.RequestCompleted += (result, code, _, _) =>
         {
             bool ok = result == (long)HttpRequest.Result.Success && code == 200 && FileAccess.FileExists(part);
-            if (ok) ok = DirAccess.RenameAbsolute(part, Dir + name) == Error.Ok;
+            if (ok) ok = DirAccess.RenameAbsolute(part, dir + name) == Error.Ok;
             if (!ok && FileAccess.FileExists(part)) DirAccess.RemoveAbsolute(part);
-            if (ok) textures.Remove(name);
-            GD.Print($"profile images: {(ok ? "downloaded" : $"download failed ({result}, {code})")} {key}");
+            GD.Print($"ugc images: {(ok ? "downloaded" : $"download failed ({result}, {code})")} {key}");
             http.QueueFree();
-            Images.Downloaded(key, ok);
+            done(ok);
         };
-        if (http.Request(url) != Error.Ok) { http.QueueFree(); Images.Downloaded(key, false); }
+        if (http.Request(url) != Error.Ok) { http.QueueFree(); done(false); }
     }
 
     /// <summary>

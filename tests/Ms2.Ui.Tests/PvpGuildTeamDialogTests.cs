@@ -109,6 +109,32 @@ public class PvpGuildTeamDialogTests
         Assert.That(rt2.Errors, Is.Empty, result.Movie);
     }
 
+    /// <summary>Both dialogs' SetGuildMark ask FUN_141029590 with the guild id, its mark and the battle default
+    /// (DEFAULT_GUILD_MARK_IMAGE_BATTLE_PATH), and a downloaded mark set again later goes to the same side.</summary>
+    [Test, GameData]
+    public void TheMarksAskForTheDownloadWithTheBattleDefault()
+    {
+        Setup();
+        string def = PvPGuildTeamDialogController.DefaultMark(tables);
+        var asked = new List<(long, string, string)>();
+        Func<long, string, string, string> path = (id, mark, d) => { asked.Add((id, mark, d)); return d; };
+        var hud = Hud(new List<string>());
+        hud.GuildMarkPath = path;
+        hud.SetGuilds(new PvpGuildTeams(new PvpTeamGuild(OtherGuild, "otherGuild", "o/m"), new PvpTeamGuild(OwnGuild, "ownGuild", "w/m")));
+        Load(hud);
+        Assert.That(asked, Is.EqualTo(new[] { (OtherGuild, "o/m", def), (OwnGuild, "w/m", def) }));
+        asked.Clear();
+        hud.SetGuildMark(OwnGuild, "w/m");
+        hud.SetGuildMark(300, "x");
+        Assert.That(asked, Is.EqualTo(new[] { (OwnGuild, "w/m", def) }), "a guild not in the battle is left");
+
+        asked.Clear();
+        var result = new PvPGuildTeamResultDialogController { Tables = tables, OwnGuildId = () => OwnGuild, GuildMarkPath = path };
+        result.SetGuildBattleResult(new PvpGuildBattleResult(new PvpResultGuild("a", OwnGuild, 3, 4, 5, "w/m"), new PvpResultGuild("b", OtherGuild, 1, 6, 7, ""), 0));
+        Load(result);
+        Assert.That(asked, Does.Contain((OwnGuild, "w/m", def)).And.Contain((OtherGuild, "", def)));
+    }
+
     /// <summary>The HUD shows the own guild on the left (names and scores); a round held before the movie shows at its load; the
     /// round's field PCs fill the own guild's side (by guild name) and the other's, three each; hp goes to the slot of that id; with
     /// no end time the slots stay empty. It is not closable and does not tween.</summary>

@@ -81,9 +81,9 @@ public sealed class PvPGuildTeamDialogController : UiController
     /// <summary>OnGuildMemberPopupMenu: FindProxyObjectByName(name), then the popup menu 0x4e39's FUN_141a7eb60 at (x, y) with the
     /// info (3, 0x3f3fe, 1, "") and the type 0xb.</summary>
     public Action<float, float, string> MemberPopup = (_, _, _) => { };
-    /// <summary>FUN_141029590's downloaded file for a guild's mark (GetGuildMarkPath), null when the file is not there (the client
-    /// then asks CUgcManager::DownloadGuildMark and shows the default).</summary>
-    public Func<long, string, string> DownloadedMark = (_, _) => null;
+    /// <summary>FUN_141029590(guildId, mark, "", default) (ugcimagepath.cpp:488): the downloaded mark's path (GetGuildMarkPath), else
+    /// the default (the download then starts, CUgcManager::DownloadGuildMark). Without the download service: the default.</summary>
+    public Func<long, string, string, string> GuildMarkPath = (_, _, def) => def;
 
     /// <summary>m_info (Unk_PvPGuildTeamInfo): the two guilds of Pvp 'r'.</summary>
     public PvpGuildTeams Guilds { get; private set; }
@@ -192,13 +192,8 @@ public sealed class PvPGuildTeamDialogController : UiController
         Host.Invoke(component, IsOwnGuildId(guildId) ? "setLeftGuildMark" : "setRightGuildMark", url);
     }
 
-    /// <summary>FUN_141029590(id, mark, "", default): a mark name gives its downloaded file, else the default; no mark, the
-    /// default.</summary>
-    string MarkPath(long guildId, string mark)
-    {
-        if (!string.IsNullOrEmpty(mark) && DownloadedMark(guildId, mark) is { } file) return file;
-        return DefaultMark(Model?.Tables);
-    }
+    /// <summary>FUN_141029590(id, mark, "", the battle default): a mark's downloaded file, else the default.</summary>
+    string MarkPath(long guildId, string mark) => GuildMarkPath(guildId, mark ?? "", DefaultMark(Model?.Tables));
 
     /// <summary>TeamPvp (vfunc_79): 's' ShowRound; 't' the winner's massive event panel with its sounds (each only when the pane
     /// is there), then StopObserving.</summary>

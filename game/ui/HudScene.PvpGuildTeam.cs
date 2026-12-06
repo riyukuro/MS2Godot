@@ -57,8 +57,10 @@ public partial class HudScene
         live.GuildVsGameResultReceived += onVsGame;
         WireObserving();
         observing.GuildBattleCleared = () => guildTeam?.ClearObservedPlayer();
+        Net.ProfileImageService.Marks.Ready += GuildMarkReady;
         unwatchPvpGuildTeam = () =>
         {
+            Net.ProfileImageService.Marks.Ready -= GuildMarkReady;
             live.PvpDialogMessageReceived -= onDialog;
             live.TeamPvpReceived -= onTeam;
             live.FieldPvpHpChanged -= onHp;
@@ -92,6 +94,17 @@ public partial class HudScene
         if (guildTeamResultMovie != null) guildTeamResult?.CloseAtSceneLeave();
     }
 
+    /// <summary>
+    /// CUgcDownloadGuildMark::ProcessResult (@0x1418720c0, ugcmanager_2.cpp:894) for a downloaded mark, each dialog only while it is
+    /// open: the guild window's OnGuildMarkReceived, then the guild battle HUD's and result's SetGuildMark.
+    /// </summary>
+    void GuildMarkReady(long guildId, string key)
+    {
+        GuildDialog?.OnGuildMarkReceived(guildId, key);
+        GuildTeamDialog?.SetGuildMark(guildId, key);
+        GuildTeamResultDialog?.SetGuildMark(guildId, key);
+    }
+
     /// <summary>OpenDialog(0x4ec4) when it is closed.</summary>
     PvPGuildTeamDialogController OpenGuildTeam(Net.LiveSession live)
     {
@@ -120,6 +133,7 @@ public partial class HudScene
             },
             Sound = key => FieldAudio.Instance?.PlayUi(key),
             MemberPopup = (x, y, name) => EnsurePopupMenu().OpenForFieldPlayerByName(x, y, name, hudModel.HasLocalPlayer ? hudModel.Player : null),
+            GuildMarkPath = Net.ProfileImageService.Marks.Path,
         };
         if (guildTeamMovie == null) guildTeamMovie = HostPvpDialog(guildTeam, m => { if (guildTeamMovie == m) guildTeamMovie = null; });
         return guildTeam;
@@ -133,6 +147,7 @@ public partial class HudScene
             OwnGuildId = () => live.Guilds.GuildId,
             Send = live.SendTalk,
             Sound = key => FieldAudio.Instance?.PlayUi(key),
+            GuildMarkPath = Net.ProfileImageService.Marks.Path,
         };
 
     /// <summary>FUN_141924630 then FUN_1413418a0 or FUN_141924680: a loaded result refreshes, else it opens (and shows at its

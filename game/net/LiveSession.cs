@@ -1843,6 +1843,7 @@ public partial class LiveSession : Node
             {
                 // FUN_1410268a0 / CSoapClient::FUN_14176fcf0: the download host and the upload base
                 ProfileImageService.Images.Host = ugc.Host;
+                ProfileImageService.Marks.Host = ugc.Host;
                 NoteServer(ugc.Host);
                 ProfileImageService.Images.UploadBase = ugc.UploadBase;
                 GD.Print($"live: web host {ugc.Host}, uploads {(ugc.UploadBase.Length > 0 ? "on" : "off")}");

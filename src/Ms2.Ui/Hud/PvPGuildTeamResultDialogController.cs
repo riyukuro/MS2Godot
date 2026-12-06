@@ -46,8 +46,9 @@ public sealed class PvPGuildTeamResultDialogController : UiController
     public Action<IOutPacket> Send = _ => { };
     /// <summary>PlaySystemSound(name, "").</summary>
     public Action<string> Sound = _ => { };
-    /// <summary>FUN_141029590's downloaded file for a guild's mark, null when the file is not there.</summary>
-    public Func<long, string, string> DownloadedMark = (_, _) => null;
+    /// <summary>FUN_141029590(guildId, mark, "", default) (ugcimagepath.cpp:488): the downloaded mark's path, else the default (the
+    /// download then starts). Without the download service: the default.</summary>
+    public Func<long, string, string, string> GuildMarkPath = (_, _, def) => def;
 
     /// <summary>The tables, for a result set before the movie is loaded (the dialog object outlives its movie).</summary>
     public GameTables Tables;
@@ -186,8 +187,7 @@ public sealed class PvPGuildTeamResultDialogController : UiController
     {
         if (Host?.Entity == null || guildId == 0) return;
         if (A.Id != guildId && B.Id != guildId) return;
-        string url = !string.IsNullOrEmpty(mark) && DownloadedMark(guildId, mark) is { } file
-            ? file : PvPGuildTeamDialogController.DefaultMark(T);
+        string url = GuildMarkPath(guildId, mark ?? "", PvPGuildTeamDialogController.DefaultMark(T));
         Host.Invoke(Host.Entity, Side(true).Id == guildId ? "setLeftGuildMark" : "setRightGuildMark", url);
     }
 

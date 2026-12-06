@@ -1252,4 +1252,27 @@ public class GuildDialogTests
         c.OnMessageBox(null, 0, "checkChampionGuild,1");
         Assert.That(sent, Is.EqualTo(new IOutPacket[] { new PvpRequest(4) }), DataSets.Name + " checkChampionGuild yes: SendPVPMode4");
     }
+
+    /// <summary>OnGuildMarkReceived (@0x1419764f0, uiguilddialog.cpp:3178), a downloaded mark: the own guild's redraws the Info page's mark;
+    /// with the battle history page, the page's setGuildMark gets every guild's FUN_141029590 path.</summary>
+    [Test]
+    [GameData]
+    public void ADownloadedMarkRedrawsTheInfoAndBattlePages()
+    {
+        var (c, _, _, _, _) = ChampionPage();
+        var marks = new List<(long, string)>();
+        c.GuildMarkPath = (id, code) => { marks.Add((id, code)); return "mark/" + code + ".png"; };
+        c.OpenCategoryPage("Info");
+        c.OnGuildMarkReceived(9, "k9");
+        Assert.That(marks, Is.Empty, "another guild, no battle page");
+        c.OnGuildMarkReceived(7, "k7");
+        Assert.That(marks, Is.EqualTo(new[] { (7L, "k7") }), "the own guild: SetGuildMark(code, 1)");
+        c.OpenCategoryPage("ChampionShipHistroy");
+        Assert.That(c.PvpHistoryPage, Is.Not.Null);
+        Assert.That(c.Host.Has(c.PvpHistoryPage, "setGuildMark"), Is.True, "the battle page's setGuildMark");
+        marks.Clear();
+        c.OnGuildMarkReceived(9, "k9");
+        c.OnGuildMarkReceived(7, "k7");
+        Assert.That(marks, Is.EqualTo(new[] { (9L, "k9"), (7L, "k7"), (7L, "k7") }));
+    }
 }

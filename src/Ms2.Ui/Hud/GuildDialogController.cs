@@ -1295,6 +1295,20 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
         if (path.Length > 0) Host.Invoke(infoPage, "setGuildMark", path);
     }
 
+    /// <summary>
+    /// OnGuildMarkReceived (@0x1419764f0, uiguilddialog.cpp:3178), CUgcDownloadGuildMark::ProcessResult's call for the open dialog
+    /// (ugcmanager_2.cpp:894) once a guild's mark is downloaded: the own guild's sets the Info page's mark again (SetGuildMark(code, 1));
+    /// with the battle history page, its setGuildMark gets the guild id ("%I64u", FUN_140719530) and FUN_141029590's path.
+    /// </summary>
+    public void OnGuildMarkReceived(long guildId, string code)
+    {
+        if (IsClosed || NoMovie) return;
+        if (Book.GuildId == guildId) SetGuildMarkFromCode(code);
+        if (pvpHistoryPage == null) return;
+        string path = GuildMarkPath(guildId, code ?? "");
+        Host.Invoke(pvpHistoryPage, "setGuildMark", ((ulong)guildId).ToString(System.Globalization.CultureInfo.InvariantCulture), path);
+    }
+
     /// <summary>RemoveMember (@0x141973df0).</summary>
     void OnMemberRemoved(string name)
     {
