@@ -35,7 +35,7 @@ public sealed class ItemKinds
     // the client loads the element of the selected environment; an item without one has no data (an empty <item id/> row).
     // GMS2 (item/<a>/<bb>/<id>.xml) gives the same CItemData::Load rows through the table's lazy index.
     (int Type, bool Skin, bool Ucc, uint SlotMax, string SlotIcon)? Row(int id) =>
-        perItem.Get(id) is { } d ? (d.Type, d.SkinType != 0, d.HasCubeTextureMesh, Math.Min(d.SlotMax, 99999u), d.SlotIcon) : null;
+        perItem.Get(id) is { } d ? (d.Type, d.HasSkinType, d.HasCubeTextureMesh, Math.Min(d.SlotMax, 99999u), d.SlotIcon) : null;
 
     bool CustomNote(int id)
     {

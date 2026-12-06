@@ -661,7 +661,11 @@ public sealed class ItemData
     /// <summary>The GMS2 item file's &lt;maid maidID&gt;, 0 when it has none (see <see cref="MaidId"/>).</summary>
     public int MaidElementId;
     public bool IsCashItem => ItemGroup == 4;                  // :1280
-    public bool HasSkinType => SkinType != 0;                  // :756
+    /// <summary>:756, skinType set. The GMS2 data writes no skinType on its outfits but property@skin="1" (the KMS data has no
+    /// skin attribute), and the upstream server's equip check compares the request's layer flag against that skin attribute
+    /// (refused when they differ), so a GMS2 outfit counts by its skin attribute. INFERRED: the GMS2 exe is packed and its
+    /// put-on code is unread; the GMS2 reader keeps both fields (skin +0x18, skinType +0x1c, @0x1403519a9).</summary>
+    public bool HasSkinType => SkinType != 0 || Skin != 0;
     /// <summary>:564: not type 1, and more than one per slot.</summary>
     public bool IsStackable => Type != 1 && SlotMax > 1;
     public bool IsEquip => Type == 1;                          // FUN_14053cbc0 (:663)
