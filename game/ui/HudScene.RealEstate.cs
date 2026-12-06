@@ -23,6 +23,7 @@ public partial class HudScene
     Ms2.Formats.World.HousingExtendTable housingExtend;
     bool housingExtendTried;
     Action unbindRealEstate;
+    bool homeOpenListPending;
 
     bool RealEstateOpen => realEstateMovie != null && realEstate?.IsClosed == false;
     bool RealEstateSellOpen => realEstateSellMovie != null && realEstateSell?.IsClosed == false;
@@ -38,8 +39,9 @@ public partial class HudScene
         Action onForfeit = () => gameMenu?.UpdateHomeMenu();
         Action onResize = () => { if (HomeResizeOpen) homeResize.Refresh(); };
         Action onSell = ToggleRealEstateSell;
-        // the open list (uiservice.cpp:759-765) runs at the scene movie's load, after LoadUgcMap gave the owner and plot mode
-        Action onUgcMap = OpenHomeResizeOnEntry;
+        // the open list (uiservice.cpp:759-765) runs at the scene movie's load, after LoadUgcMap gave the owner and plot mode;
+        // LoadUgcMap comes before the own FieldAddUser, so the list waits for the local player (_Process)
+        Action onUgcMap = () => homeOpenListPending = true;
         live.HomeInfoApplied += onInfo;
         live.HomeContracted += onContract;
         live.HomeForfeited += onForfeit;
