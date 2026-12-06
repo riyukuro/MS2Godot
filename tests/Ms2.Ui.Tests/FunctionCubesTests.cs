@@ -45,7 +45,7 @@ public class FunctionCubesTests
 
     // FunctionCubePacket.WriteFunctionCube / SendCubes (both servers): mode, [count], id, state, [nest], u8
     static FunctionCubeReply Reply(ProtocolProfile profile, FunctionCubes t, Action<ByteWriter> write) =>
-        FunctionCubeReply.Read(new ByteReader(Bytes(write)), profile, t.IsNurturing);
+        FunctionCubeReply.Read(new ByteReader(Bytes(write)), profile, t.IsNurturing, t.Has);
 
     static FunctionCubeReply Update(FunctionCubes t, string id, int state, byte addOrUpdate, ProtocolProfile profile = null) =>
         Reply(profile ?? ProtocolProfile.Kms2525, t, w => { w.WriteByte(3); w.WriteUnicodeString(id); w.WriteInt(state); w.WriteByte(addOrUpdate); });
@@ -219,6 +219,26 @@ public class FunctionCubesTests
         Assert.That(log.Events, Is.EqualTo(new[] { "set 11 120/300", "remove 11", "add 12", "set 12 230/300" }));
         Assert.That(n.Nurture.Pet.ObjectId, Is.Not.EqualTo(first.ObjectId), "a new object id");
         Assert.That((n.Nurture.Level, n.Nurture.MaxLevel, n.Nurture.C0), Is.EqualTo(((ushort)2, (ushort)3, 8L)));
+    }
+
+    /// <summary>ReadCubeState (functioncubeobject.cpp:2603-2625): a record whose id has no cube and no pending twin is read up to
+    /// its id and dropped, the rest of the packet unread. The server sends a placed nest's record (FunctionCubePacket mode 3, its
+    /// pet fields included) before the place reply makes the cube; that record is lost, the nest keeps its level 1 pet. Before,
+    /// the record was read as a base one and threw on the pet fields' 30 bytes.</summary>
+    [TestCase("kms")]
+    [TestCase("gms2")]
+    public void ANestsRecordBeforeItsCubeIsDroppedAsTheClientDoes(string server)
+    {
+        var profile = server == "gms2" ? ProtocolProfile.Gms2 : ProtocolProfile.Kms2525;
+        var t = new FunctionCubes();
+        var log = new PetLog(t);
+        var m = NestRecord(t, profile, "4_129271", 230, 2, 8);
+        Assert.That(m.Kind, Is.EqualTo(FunctionCubeKind.State));
+        Assert.That(m.States, Is.Empty);
+        Set(t, m);
+        var n = Place(t, Nursery);
+        Assert.That((n.Nurture.Level, n.Nurture.Growth, n.Nurture.Pet.NpcId), Is.EqualTo(((ushort)1, 0L, 11)));
+        Assert.That(log.Events, Is.EqualTo(new[] { "add 11" }));
     }
 
     /// <summary>The nest's dtor removes its pet.</summary>

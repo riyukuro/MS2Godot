@@ -350,6 +350,10 @@ public sealed class FunctionCubes
     /// reads its pet fields)? The table's kind 0xd, the cube or its pending twin.</summary>
     public bool IsNurturing(int index, string id) => (Find(id) ?? FindPending(id))?.Kind == 0xd;
 
+    /// <summary>The record reader's other question: has ReadCubeState a cube or a pending twin for this id (neither drops the
+    /// record, functioncubeobject.cpp:2607-2612)?</summary>
+    public bool Has(string id) => Find(id) != null || FindPending(id) != null;
+
     /// <summary>
     /// FUN_14122f270 modes 2 and 3 (each record, ReadCubeState) and mode 6 (the use reply, :2426-2490): nothing without the
     /// own pc; else the cube of the id, kind 3 only: a cube with a sub-kind opens its dialog when the flag is set and the

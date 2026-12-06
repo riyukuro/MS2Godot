@@ -38,8 +38,12 @@ public sealed record FunctionCubeNurture(long Time, long E0, ushort Level, ushor
 /// name reads nothing more. KMS 0x0B, 0x0C and 0x0E (a nurturing cube's daily records, MyPC::ReadDailyRecords) are not read.
 /// <para>Which state record is a nurturing cube's is told by the client's cube table (the cube's kind), not by the packet: the caller
 /// passes <c>isNurturing</c> (record index, cube id); without one every record is read as the base record.
-/// STILL-OPEN: the cube table is not ported, so the live session passes none and the packet is only read; the GMS2 numbers of the
-/// nurturing modes are in no recording.</para>
+/// STILL-OPEN: the GMS2 numbers of the nurturing modes are in no recording.</para>
+/// <para>A record whose id has no cube and no pending twin (ReadCubeState @0x141230310, functioncubeobject.cpp:2603-2625: neither
+/// map has it) is read up to its id and nothing more: the client drops it and leaves the rest of the packet unread. Mode 3 does so
+/// here (the caller passes <c>isKnown</c>, the cube id; without it the record is read whole). In mode 2 the client's loop would read
+/// the next record from the dropped one's bytes; ours reads such a record whole as a base one and reads on, so the later cubes still
+/// get theirs.</para>
 /// </summary>
 public sealed record FunctionCubeReply(
     FunctionCubeKind Kind, byte Mode,
@@ -76,9 +80,11 @@ public sealed record FunctionCubeReply(
         };
     }
 
-    static FunctionCubeState ReadState(ByteReader r, Func<int, string, bool> isNurturing, int index)
+    /// <summary>One record; null when <paramref name="isKnown"/> has no cube for its id (only the id is read).</summary>
+    static FunctionCubeState ReadState(ByteReader r, Func<int, string, bool> isNurturing, Func<string, bool> isKnown, int index)
     {
         string id = r.ReadUnicodeString();
+        if (isKnown != null && !isKnown(id)) return null;
         int state = r.ReadInt();
         FunctionCubeNurture n = null;
         if (isNurturing != null && isNurturing(index, id))
@@ -86,7 +92,8 @@ public sealed record FunctionCubeReply(
         return new FunctionCubeState(id, state, r.ReadByte() != 0, n);
     }
 
-    public static FunctionCubeReply Read(ByteReader r, ProtocolProfile profile, Func<int, string, bool> isNurturing = null)
+    public static FunctionCubeReply Read(ByteReader r, ProtocolProfile profile, Func<int, string, bool> isNurturing = null,
+        Func<string, bool> isKnown = null)
     {
         byte mode = r.ReadByte();
         var kind = KindOf(mode, profile);
@@ -97,13 +104,14 @@ public sealed record FunctionCubeReply(
                 int count = r.ReadInt();
                 if (count < 0 || count > r.Available / 7) throw new InvalidDataException($"FunctionCube count {count}");   // a record is at least 2 + 4 + 1 bytes
                 var list = new List<FunctionCubeState>(count);
-                for (int i = 0; i < count; i++) list.Add(ReadState(r, isNurturing, i));
+                for (int i = 0; i < count; i++) list.Add(ReadState(r, isNurturing, null, i));
                 r.ExpectEnd("FunctionCube states");
                 return Of(kind, mode) with { States = list };
             }
             case FunctionCubeKind.State:
             {
-                var s = ReadState(r, isNurturing, 0);
+                var s = ReadState(r, isNurturing, isKnown, 0);
+                if (s == null) return Of(kind, mode);                                  // dropped: the rest unread
                 r.ExpectEnd("FunctionCube state");
                 return Of(kind, mode) with { States = new[] { s } };
             }

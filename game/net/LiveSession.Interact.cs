@@ -623,7 +623,8 @@ public partial class LiveSession
     void OnFunctionCube(Ms2.Net.Wire.RawPacket p)
     {
         var cubes = FieldCubeCells()?.Functions;
-        var m = Ms2.Net.Packets.FunctionCubeReply.Read(p.Reader(), game.Profile, cubes == null ? null : cubes.IsNurturing);
+        var m = Ms2.Net.Packets.FunctionCubeReply.Read(p.Reader(), game.Profile, cubes == null ? null : cubes.IsNurturing,
+            cubes == null ? null : cubes.Has);
         if (cubes == null) { ReadNotApplied("FunctionCube", m.Mode); return; }
         var r = cubes.Apply(m, CharacterId, OwnPlayer != null);
         switch (m.Kind)
