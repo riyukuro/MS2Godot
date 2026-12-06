@@ -63,4 +63,25 @@ public class UserConditionEventPacketTests
         Assert.That(m.Truncated, Is.False);
         Assert.That(m.UserConditionEvents, Is.EqualTo(new[] { new UserConditionGameEvent(31, 9001, "https://example.invalid/event") }));
     }
+
+    [Test]
+    public void GameEventReadsTheReturnUserMentoringContext()
+    {
+        // GameEventReturnUser (gameeventreturnuser.cpp:62), MentoringContext::Read (gameeventcontext.cpp:1069): id, I, L, L, u32 n x I
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(1); w.WriteInt(2);
+            w.WriteUnicodeString("ReturnUser");
+            w.WriteInt(40); w.WriteInt(3); w.WriteLong(1700000000); w.WriteLong(1800000000);
+            w.WriteInt(2); w.WriteInt(50300001); w.WriteInt(50300002);
+            w.WriteUnicodeString("UserCondition");
+            w.WriteInt(41); w.WriteInt(0); w.WriteUnicodeString("");
+        }));
+        Assert.That(m.Truncated, Is.False);
+        Assert.That(m.MentoringEvents.Count, Is.EqualTo(1));
+        var e = m.MentoringEvents[0];
+        Assert.That((e.Id, e.MentoringId, e.Begin, e.End), Is.EqualTo((40, 3, 1700000000L, 1800000000L)));
+        Assert.That(e.QuestIds, Is.EqualTo(new uint[] { 50300001, 50300002 }));
+        Assert.That(m.UserConditionEvents.Single().Id, Is.EqualTo(41), "the body after it reads in step");
+    }
 }

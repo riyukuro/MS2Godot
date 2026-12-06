@@ -124,6 +124,8 @@ public sealed class GameTables
         CharacterAbilityResetMeso = (long)k.Float("CharacterAbilityResetMeso", CharacterAbilityResetMeso);
         CharacterAbilityResetMerat = (int)k.Float("CharacterAbilityResetMerat", CharacterAbilityResetMerat);
         CharacterAbilityOpenQuestID = (uint)k.Float("CharacterAbilityOpenQuestID", CharacterAbilityOpenQuestID);
+        MentorRequireLevel = (uint)k.Float("MentorRequireLevel", MentorRequireLevel);
+        MenteeRequireLevel = (uint)k.Float("MenteeRequireLevel", MenteeRequireLevel);
         MaxChatLength = (int)k.Float("MaxChatLength", MaxChatLength);
         foreach (var (key, i) in new[] { ("str", 0), ("dex", 1), ("int", 2), ("luk", 3), ("hp", 4), ("cap", 0x11) })
             StatPointLimit[i] = k.Int("StatPointLimit_" + key, StatPointLimit[i]);
@@ -644,6 +646,10 @@ public sealed class GameTables
     /// 90000060, unit_1402ab440_constantsblocks.cpp:1045-1049).</summary>
     public uint CharacterAbilityDefaultPoint = 10, CharacterAbilityResetCoolTimeMinute = 120, CharacterAbilityOpenQuestID = 90000060;
     public long CharacterAbilityResetMeso = 2500;
+    /// <summary>Client::Constants MentorRequireLevel (+0x8c10) and MenteeRequireLevel (+0x8c68): the levels the game menu's mentoring
+    /// entry (UIGameMenuDialog::FUN_14193c930) asks of a mentor (role 4) and a mentee (role 1) candidate (table/constants.xml; the
+    /// Define defaults 50 and 30, unit_1402ab440_constantsblocks.cpp:1131-1132).</summary>
+    public uint MentorRequireLevel = 50, MenteeRequireLevel = 30;
     public int CharacterAbilityResetMerat = 100;
     /// <summary>Client::Constants StatPointLimit[35] (+0x9100, clientconstants.h:553), the cap of the points put into each stat:
     /// zeroed, then GetOr (int) of StatPointLimit_str, _dex, _int, _luk, _hp and _cap into keys 0-4 and 0x11 with the defaults

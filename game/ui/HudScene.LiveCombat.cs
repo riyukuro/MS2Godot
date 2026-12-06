@@ -144,7 +144,7 @@ public partial class HudScene
     /// same window in two builds compares how the whole swf UI draws.</summary>
     public bool OpenWindowScripted(string name)
     {
-        CloseAllDialogs();
+        if (name != "mentorinvite") CloseAllDialogs();     // the invite opens from inside the mentoring window, which stays up
         switch (name)
         {
             case "inventory": return OpenInventoryScripted();
@@ -155,6 +155,12 @@ public partial class HudScene
             case "dailymission": OpenDailyMission(); return DailyMissionOpen;
             case "wedding": OpenWedding(); return WeddingOpen;
             case "famemenu": FamePointBoardMenu(); return FamePointBoardOpen;    // the game menu entry: s_fame_point_board_warn2 without a tab
+            // the game menu entry: it only asks the server (MentoringRequest), the window follows the server's mode 9 (OnShowDialog),
+            // so the mentorinvite step (after a wait) checks it
+            case "mentoring": MentoringMenu(); GD.Print("live: " + MentoringStateLines()); return true;
+            case "mentorinvite":      // the mentoring window's mentor-page invite button: the mentee search
+                if (!MentoringOpen) MentoringMenu();
+                OpenInviteMentoring(true); GD.Print("live: " + MentoringStateLines()); return MentoringOpen && InviteMentoringOpen;
         }
         return false;
     }

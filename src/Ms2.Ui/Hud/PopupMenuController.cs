@@ -74,6 +74,10 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     /// <summary>UIGuildDialog::OnAcceptGuildMemeberPopupMenu's Unk_PopupMenuInfo (uiguilddialog.cpp:1392): mode 3, flags 0x3f3fe,
     /// type 0, an empty info string.</summary>
     public const int GuildRequestFlags = 0x3f3fe;
+    /// <summary>The mentoring pages' Unk_PopupMenuInfo (x, y, 3, 10, 0, "", NULL): mode 3, flags 0xa (view, group chat), type 0,
+    /// an empty info string (UIMentoringMenteePage::vfunc_5 @0x140c6ecf0, UIMentoringMentorPage::vfunc_5 @0x140c71870,
+    /// UIInviteMentoringDialog::vfunc_28 @0x140c2e340).</summary>
+    public const int MentoringFlags = 0xa;
     /// <summary>FUN_141a8ab90's Unk_PopupMenuInfo for a PC clicked in the field (uipartydialog.cpp:3776): mode 1 (placed beside
     /// the PC on screen), flags 0x3f3fe, type 1, an empty info string; PopUpMenu's own type 10.</summary>
     public const int FieldPcMode = 1, FieldPcFlags = 0x3f3fe, FieldPcType = 1;
@@ -290,6 +294,20 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         if (self == null) return;
         ApplyMenuInfo(PartySlotMode, 0, "");
         if (!OpenFromCharName(x, y, 0, characterId, name, GuildRequestFlags)) ResetState();
+    }
+
+    /// <summary>
+    /// The mentoring pages' OnPopupMenu (uimentoringmenteepage.cpp vfunc_5 @0x140c6ecf0, uimentoringmentorpage.cpp vfunc_5
+    /// @0x140c71870, uiinvitementoringdialog.cpp vfunc_28 @0x140c2e340): FUN_141a7f090 (@0x141a7f090) with the info (mode 3,
+    /// <see cref="MentoringFlags"/>, type 0, ""): ClosePopup; no local player, nothing; ApplyMenuInfo; OpenFromCharName with
+    /// the name and the character serial.
+    /// </summary>
+    public void OpenForMentoring(float x, float y, long characterId, string name, PlayerState self)
+    {
+        ClosePopup();
+        if (self == null) return;
+        ApplyMenuInfo(PartySlotMode, 0, "");
+        if (!OpenFromCharName(x, y, 0, characterId, name, MentoringFlags)) ResetState();
     }
 
     /// <summary>OpenFromCharName (:2537) through FUN_141a834e0 (:2686) with nMode 2 and nDir 1: the header is the name only (no

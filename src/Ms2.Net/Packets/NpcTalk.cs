@@ -245,6 +245,13 @@ public sealed record QuestGuideRewardRequest(int QuestId) : IOutPacket {
     public void Write(ByteWriter w) { w.WriteByte(0x18); w.WriteInt(QuestId); }
 }
 
+/// <summary>Outbound 0x29 mode 0x1d (UIMentoringMissionPage::vfunc_5 @0x140c73ca0 "onReceiveItem", uimentoringmentorpage.cpp:576): u8
+/// 0x1d, i32 quest id. Claims a complete mentoring mission quest's reward.</summary>
+public sealed record QuestMentoringRewardRequest(int QuestId) : IOutPacket {
+    public Outbound Op => Outbound.Quest;
+    public void Write(ByteWriter w) { w.WriteByte(0x1d); w.WriteInt(QuestId); }
+}
+
 /// <summary>Outbound 0x29 mode 0x27 (UIWeddingPageMission::SendQuest @0x140fe8e50, uiweddingpage.cpp:440): u8 0x27, i32 quest id. Claims a
 /// complete wedding (type 10) quest's reward.</summary>
 public sealed record QuestWeddingRewardRequest(int QuestId) : IOutPacket {

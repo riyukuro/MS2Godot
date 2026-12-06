@@ -137,6 +137,8 @@ public partial class LiveSession
     public bool HasStamp(int questId) => StampEvent() is { } e && Ms2.Ui.StampEvents.HasStamp(e, questId);
     /// <summary>The running attend gift events and the character's started-event times (UIAttendGiftDialog's data).</summary>
     public readonly Ms2.Ui.AttendEvents Attend = new();
+    /// <summary>CGameEventValueMentoring: the running mentoring event's context (GameEventReturnUser).</summary>
+    public readonly Ms2.Ui.MentoringEventValue MentoringValue = new();
     /// <summary>CGameRule's user condition texts (SetUserConditionText / RemoveUserCondition), from the UserCondition game events.</summary>
     public readonly Ms2.Ui.UserConditionTexts UserConditions = new();
     /// <summary>The GameEventUserValue packet's two tables (DAT_143ab2fc0, DAT_143ab3010) and their listeners.</summary>
@@ -884,6 +886,7 @@ public partial class LiveSession
         DungeonExtraRewards.Apply(m);
         DungeonRoomEvents.Apply(m);
         Attend.Apply(m);
+        MentoringValue.Apply(m);
         UserConditions.Apply(m);
         GD.Print($"live: GameEvent kind {m.Kind}: {m.Shutdowns.Count} shutdown events, {m.HotTimes.Count} hot times, {m.RemovedIds.Count} removed{(m.Truncated ? ", stopped at an unregistered type" : "")}");
     }

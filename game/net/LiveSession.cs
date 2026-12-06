@@ -699,6 +699,8 @@ public partial class LiveSession : Node
     public event Action<int> KeyTableChanged;
     /// <summary>Raised for the daily reset packet (RecvOp 0x10B, no body), after the quest refresh count went back to 0.</summary>
     public event Action DailyReset;
+    /// <summary>Raised after a Mentoring packet (0x10A) went through the book, with its mode.</summary>
+    public event Action<int> MentoringReceived;
     /// <summary>Outbound KeyTable (0x3A) mode 1: bind a single key (CKeyTable::SendKeyTableMode1, keytable.cpp:378).</summary>
     public void SendKeyTableBind(KeyBinding binding) { if (game != null) Send(new KeyTableBindRequest(binding)); }
     /// <summary>Outbound KeyTable (0x3A) mode 2: save all key bindings (CKeyTable::SendKeysToServer, keytable.cpp:399).</summary>
@@ -2137,6 +2139,7 @@ public partial class LiveSession : Node
         DungeonExtraRewards.Clear();
         DungeonRoomEvents.Clear();
         Attend.Clear();
+        MentoringValue.Clear();
         UserConditions.Clear();
         ReactorRules.Clear();
         // the adventure level, quest, item, trophy, title and key table loads among them
@@ -3847,6 +3850,7 @@ public partial class LiveSession : Node
             {
                 var m = Ms2.Net.Packets.MentoringPacket.Read(p.Reader());   // CMentoringManager::OnPacket (mentoringmanager.cpp:255)
                 Mentoring.OnPacket(m);
+                MentoringReceived?.Invoke(m.Mode);  // UIMentoringDialog::OnPacket (@0x140e5f330), registered after the manager's handler
                 if (LiveCheck) GD.Print($"live: mentoring mode {m.Mode} (mentors {Mentoring.Mentors.Count}, mentees {Mentoring.Mentees.Count}, attend {Mentoring.AttendValue}, counts {Mentoring.CountA}/{Mentoring.CountB})");
             }
             else if (game.Is(p, Inbound.LegionBattle))
