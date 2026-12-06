@@ -15,8 +15,6 @@ namespace Ms2.Ui.Hud;
 /// "UnlimitedEnchantDialog"). The item bag holds the items that can take an unlimited enchant (<see cref="CheckItem"/>); a pick
 /// ("OnSelect", or "OnRetry") asks the server for the preview (LimitBreak mode 0), which shows the item as it would be, its
 /// ingredients and the fee; "OnEnchant" sends mode 1, and the answer reads the new item into the held one and refreshes the bag.
-/// <para>STILL-OPEN: vfunc_43's place beside the talk cinematic 0x4e40 (the HUD has no talk cinematic reference point; the
-/// window keeps its movie alignment).</para>
 /// </summary>
 public sealed class UnlimitedEnchantDialogController : UiController
 {

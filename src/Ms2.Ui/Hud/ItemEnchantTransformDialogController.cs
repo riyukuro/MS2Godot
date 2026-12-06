@@ -13,9 +13,8 @@ namespace Ms2.Ui.Hud;
 /// <see cref="ItemEnchantTransformTable.CanTransform"/> accepts; a pick ("OnSelectTargetItem" index) shows the item, the row's
 /// fee and its output items, "OnSubmitTransform" sends TransferEnchant with the item's uid once the fee is held, and the
 /// server's empty TransferEnchant (0x104) turns the submit into the retry ("OnSubmitRetry"), which starts over.
-/// <para>STILL-OPEN: vfunc_43's place beside the talk cinematic 0x4e40 (the HUD has no talk cinematic reference point; the
-/// window keeps its movie alignment); CContentShutdown is not kept by the session, so the shutdown notice 0x2f7 of content
-/// 0x54 never shows (<see cref="Shutdown"/>).</para>
+/// <para>STILL-OPEN: CContentShutdown is not kept by the session, so the shutdown notice 0x2f7 of content 0x54 never shows
+/// (<see cref="Shutdown"/>).</para>
 /// </summary>
 public sealed class ItemEnchantTransformDialogController : UiController
 {
