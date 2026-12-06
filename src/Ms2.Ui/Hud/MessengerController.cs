@@ -105,6 +105,20 @@ public sealed class MessengerController : UiController
     bool IsTypeHidden(int type) => (type == Super && !Model.IsFeatureEnabled(SuperChatFeature)) || Browser.HiddenTypes.Contains(type);
 
     /// <summary>
+    /// SelectDefaultSubject (@0x141a0f7b0, uimessenger.cpp:1293): nothing without the local player; the target list is rebuilt, the first
+    /// target's type (FUN_141a14500) is chosen, or the super target when it is not hidden and the bag holds the selected super chat item
+    /// (MyPC FUN_1416639e0 -> Unk_Inventory::FUN_140a5e2e0); then SelectSubject.
+    /// </summary>
+    public void SelectDefaultSubject()
+    {
+        if (Model?.HasLocalPlayer != true) return;
+        RebuildSubjectList();
+        int type = TypeAt(FirstSubjectIndex());
+        if (!IsTypeHidden(Super) && Browser.HasSuperChatItem()) type = Super;
+        SelectSubject(type);
+    }
+
+    /// <summary>
     /// RestoreSubject (@0x141a0f870, uimessenger.cpp:1310): while the browser hides types the target row is kept aside;
     /// once none is hidden the kept row comes back; then the target list is rebuilt and the current tab reselected.
     /// </summary>
@@ -417,6 +431,15 @@ public sealed class MessengerController : UiController
     /// <summary>DAT_143aef3b8 (texttohtml.cpp:48), the super chat icon of an item without its own.</summary>
     const string SuperChatDefaultIcon = "export_common_icon_megaphone6";
 
+    /// <summary>FUN_14183ea40 (@0x14183ea40, texttohtml.cpp:334): a SuperWorldChat item with a non-empty first argument shows
+    /// "export_super_icon" + that argument; anything else (no data, another function, no argument) the default icon.</summary>
+    public static string SuperChatIcon(Ms2.Ui.Items.ItemData d)
+    {
+        if (d == null || d.FunctionName != "SuperWorldChat" || d.FunctionArgs.Count == 0) return SuperChatDefaultIcon;
+        string name = d.FunctionArgs[0];
+        return name.Length > 0 ? "export_super_icon" + name : SuperChatDefaultIcon;
+    }
+
     static uint Price(uint value, uint rate) => (uint)(value * (1.0 - rate / 10000.0) + 1e-06);    // FUN_140482050 (gamerule.cpp:360)
 
     /// <summary>
@@ -435,10 +458,10 @@ public sealed class MessengerController : UiController
         void Row(params (string, object)[] m) { if (dp != null) Host.Invoke(dp, "push", Host.Obj(m)); }
         string L(string key) => Host.Player.Translate?.Invoke(key) ?? key;                      // GFxManager::Localize
         // the super chat row (feature 0x19): the icon of the selected super chat item (MyPC FUN_1416639e0) when the
-        // inventory holds it (FUN_140a5e2e0), else of item 0. The inventory is not modelled, so it is item 0, whose icon
-        // is the default one (FUN_14183ea40, texttohtml.cpp:334: DAT_143aef3b8)
+        // inventory holds it (FUN_140a5e2e0), else of item 0 (FUN_14183ea40)
         if (!IsTypeHidden(Super))
-            Row(("frame", "super"), ("iconPath", SuperChatDefaultIcon), ("label", L("$s_talkpanelsetting_super")), ("color", c["chatTextSuper"]));
+            Row(("frame", "super"), ("iconPath", SuperChatIcon(t.Items.Get(Browser.HasSuperChatItem() ? Browser.SuperChatItemId() : 0))),
+                ("label", L("$s_talkpanelsetting_super")), ("color", c["chatTextSuper"]));
         if (!IsTypeHidden(World))
             Row(("frame", "world"), ("price", Price(t.MeratConsumeWorldChat, WorldChatRate)), ("originPrice", t.MeratConsumeWorldChat),
                 ("label", L("$s_talkpanelsetting_world")), ("color", c["chatTextWorld"]));

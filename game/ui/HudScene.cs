@@ -1394,7 +1394,8 @@ public partial class HudScene : Node, IUiStageHost
             Action<Ms2.Net.Packets.MessengerBrowserStamp> onStamp = ChatLog.OnStamp;
             live.MessengerBrowserStamped += onStamp;
             WatchCommunityPopup(live);
-            unwatchChat = () => { live.UserChat -= onChat; live.UserChatItemLink -= onLinks; live.MessengerBrowserStamped -= onStamp; ChatLog.SendPacket = null; ChatLog.SendSticker = null; ChatLog.ChatBalloon = null; };
+            var unwireSuperChat = WireSuperChat(live);
+            unwatchChat = () => { live.UserChat -= onChat; live.UserChatItemLink -= onLinks; live.MessengerBrowserStamped -= onStamp; ChatLog.SendPacket = null; ChatLog.SendSticker = null; ChatLog.ChatBalloon = null; unwireSuperChat(); };
         }
     }
     Action unwatchGemErrors, unwatchNotices, unwatchChat;

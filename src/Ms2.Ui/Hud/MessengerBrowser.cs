@@ -216,6 +216,12 @@ public sealed class MessengerBrowser
         foreach (var w in Windows) w?.RestoreSubject();
     }
 
+    /// <summary>FUN_141a23a70 (@0x141a23a70, uimessenger.cpp:3076): each window's SelectDefaultSubject (a super chat item changed).</summary>
+    public void SelectDefaultSubjects()
+    {
+        foreach (var w in Windows.ToArray()) w?.SelectDefaultSubject();
+    }
+
     /// <summary>
     /// CSceneStateGame::OnMessengerBrowserStamp (@0x14173f0c0, scenestategame.cpp:6842-6855): all types shown again, the
     /// stamp's types hidden, then each window's subject list rebuilt.
@@ -643,11 +649,14 @@ public sealed class MessengerBrowser
     public Func<string, long> ClubIdByName = _ => 0;
     /// <summary>CClubClientManager::GetClub(id) is not null. STILL-OPEN: not ported, so no club.</summary>
     public Func<long, bool> HasClub = _ => false;
+    /// <summary>MyPC FUN_1416639e0 (pc.cpp:2324, m_n11f0): the local player's selected super chat item id, 0 for none; set by the
+    /// SuperWorldChat packet (networkservice.cpp:1204) and the field entry (scenestategame.cpp:11157). The HUD wires it to the session.</summary>
+    public Func<int> SuperChatItemId = () => 0;
     /// <summary>The function name of the local player's selected super chat item (MyPC FUN_1416639e0, then the item
-    /// data's function.name); "" without one. STILL-OPEN: the selection is not modelled.</summary>
+    /// data's function.name); "" without one.</summary>
     public Func<string> SuperChatItemFunction = () => "";
     /// <summary>Whether the local player has a super chat item (MyPC FUN_1416639e0 -> Unk_Inventory::FUN_140a5e2e0 finds it
-    /// in the bag); Tab skips the super row without one. STILL-OPEN: the selection is not modelled, so none.</summary>
+    /// in the bag); Tab skips the super row without one.</summary>
     public Func<bool> HasSuperChatItem = () => false;
     /// <summary>DAT_143ab2914, the local player's GM level (FUN_140930150, scenestategame.cpp:5854); 0 by default.</summary>
     public Func<int> GmLevel = () => 0;
@@ -690,7 +699,7 @@ public sealed class MessengerBrowser
     /// STILL-OPEN: the game options and those boxes are not ported, so it never asks.
     /// </summary>
     public Func<int, string, bool> ConfirmSend = (_, _) => false;
-    /// <summary>CUIService::OpenDialog(0x4f58), the super chat dialog. STILL-OPEN: not ported; null does nothing.</summary>
+    /// <summary>CUIService::OpenDialog(0x4f58), the super chat pick dialog (UISelectSuperWorldChatDialog); the HUD opens it, null does nothing.</summary>
     public Action OpenSuperChatDialog;
     /// <summary>CUIService::ToggleDialog(0x4e7a), the dynamic action dialog (uimessenger.cpp:4052-4055); null does nothing.</summary>
     public Action ToggleDynamicAction;

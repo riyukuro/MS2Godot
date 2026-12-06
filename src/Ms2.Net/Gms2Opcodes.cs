@@ -256,6 +256,7 @@ static class Gms2Opcodes {
         [Inbound.SyncWorld] = 0x111,        // the KMS2 0x10F + 2: 8 bytes, i64 server time (GMS2 recordings: 0x111 is always 8 bytes). Upstream SendOp names 0x112 SyncWorld; the recordings carry the 4-byte WorldTimeSync there
         [Inbound.WorldTimeSync] = 0x112,    // the KMS2 0x110 + 2: 4 bytes, i32 idle interval (GMS2 recordings: 120000 ms). Upstream SendOp has no row for it
         [Inbound.BirthdayCard] = 0x113,     // opcodes-kms2.tsv (confirmed)
+        [Inbound.SuperWorldChat] = 0x114,   // upstream SendOp SuperWorldChat
         [Inbound.HomeAction] = 0xEC,            // upstream SendOp HomeAction
         [Inbound.WorldChampion] = 0x120,        // opcodes-kms2.tsv (confirmed, +2); upstream SendOp names 0x121 WorldChampion, but the GMS2 0x121 packets seen carry the field war announce
         [Inbound.FieldWar] = 0x121,             // the KMS2 0x11F + 2 (inside the confirmed +2 band 0x11C..0x12B); the GMS2 0x121 packets seen carry the field war announce
@@ -427,6 +428,7 @@ static class Gms2Opcodes {
         [Outbound.WaitingTicket] = 0x6E,
         [Outbound.SyncWorld] = 0xA6,
         [Outbound.BirthdayCard] = 0xA7,     // opcodes-kms2.tsv (confirmed)
+        [Outbound.SuperWorldChat] = 0xA8,   // upstream RecvOp SuperWorldChat
         [Outbound.Wedding] = 0xBC,          // opcodes-kms2.tsv (confirmed, shift 2)
         [Outbound.SidePopup] = 0xB8,            // upstream RecvOp SidePopup
         [Outbound.WorldChampion] = 0xB1,        // opcodes-kms2.tsv (confirmed, +2)

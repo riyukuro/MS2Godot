@@ -3836,6 +3836,42 @@ public partial class HudTests
 
     [Test]
     [GameData]
+    public void TheSuperChatPacketSelectsTheSuperRowWithItsItemIcon()
+    {
+        // SuperWorldChat (networkservice.cpp:1204) -> UIMessengerBrowser::FUN_141a23a70 -> each window's SelectDefaultSubject (uimessenger.cpp:1293):
+        // the super row when the bag holds the selected item, its icon "export_super_icon" + the item's first argument (FUN_14183ea40)
+        var m = Model();
+        m.FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f);
+        m.HasLocalPlayer = true;      // SelectDefaultSubject does nothing without the local player
+        var log = new MessengerBrowser { Model = m };
+        var c = new MessengerController(m.Tables.DefaultMessengers[0], "messengerdialog0.xml", true, log);
+        var h = Load(c, m);
+        var subject = (AsObject)h.Child("m_subject");
+        int Sel() => (int)Rt.ToNumber(h.Get(subject, "selectedIndex"));
+        string Icon() => Rt.ToString(h.Get(h.Get(h.Get(subject, "dataProvider"), "0"), "iconPath"));
+        c.OnKey(MessengerController.DikReturn, false);       // SelectSubject acts on the window with the input focused (:1946)
+        Assert.That(Sel(), Is.EqualTo(3));
+        int item = 20800001;
+        Assume.That(m.Tables.Items.Get(item)?.FunctionName, Is.EqualTo("SuperWorldChat"));
+        log.SuperChatItemId = () => item;
+        log.HasSuperChatItem = () => true;
+        log.SelectDefaultSubjects();
+        Assert.That(Sel(), Is.EqualTo(0), "the super row");
+        Assert.That(Icon(), Is.EqualTo("export_super_icon" + m.Tables.Items.Get(item).FunctionArgs[0]));
+        log.HasSuperChatItem = () => false;
+        log.SelectDefaultSubjects();
+        Assert.That(Sel(), Is.EqualTo(3), "not in the bag: the first target again");
+        Assert.That(Icon(), Is.EqualTo("export_common_icon_megaphone6"));
+        Assert.That(MessengerController.SuperChatIcon(null), Is.EqualTo("export_common_icon_megaphone6"));
+        Assert.That(MessengerController.SuperChatIcon(new Ms2.Ui.Items.ItemData { FunctionName = "WeddingChat", FunctionArgs = { "x" } }),
+            Is.EqualTo("export_common_icon_megaphone6"));
+        Assert.That(MessengerController.SuperChatIcon(new Ms2.Ui.Items.ItemData { FunctionName = "SuperWorldChat", FunctionArgs = { "" } }),
+            Is.EqualTo("export_common_icon_megaphone6"));
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
     public void MessengerTabsFilterTheLogByTheirPanelSettings()
     {
         var m = Model();

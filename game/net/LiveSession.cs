@@ -4069,6 +4069,8 @@ public partial class LiveSession : Node
                 OnStoryBook(p);   // UICartoonDialog::OnBookPacket (uicameraeditdialog.cpp:724), the handler its ctor registers
             else if (game.Is(p, Inbound.BirthdayCard))
                 OnBirthdayCard(p);   // CSceneStateGame::OnBirthdayCard (scenestategame.cpp:6683)
+            else if (game.Is(p, Inbound.SuperWorldChat))
+                OnSuperWorldChat(p);   // CNetworkService::FUN_14153f8c0 (networkservice.cpp:1204)
             else if (game.Is(p, Inbound.WeddingBillboard))
                 OnWeddingBillboard(p);   // UIWeddingBillboardDialog's raw handler (uiweddingbillboarddialog.cpp, FUN_140fc3300)
             else if (game.Is(p, Inbound.UgcItemTitle)) OnUgcItemTitle(p);
