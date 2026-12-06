@@ -91,20 +91,26 @@ public partial class Player
     /// </summary>
     public bool ClimbDownEdge() => ClimbDownEdge(false);
 
+    // the climb tests' fixed directions, made once (the tests run in each airborne frame)
+    static readonly Vector3 PlusY = FieldBuilder.ToGodotPoint(new Ms2.Formats.Model.Vec3(0, 1, 0));
+    static readonly Vector3[] EdgeOut = { PlusY, Vector3.Right, -PlusY, Vector3.Left };
+    static readonly (Vector3 Dir, int Dx, int Dy)[] EdgeFaces = { (PlusY, 0, -1), (Vector3.Right, -1, 0) };
+    static readonly Vector3[] WallDirsY = { PlusY, Vector3.Right }, WallDirsX = { Vector3.Right, PlusY };
+    static readonly (int Dx, int Dy)[] TopSidesX = { (0, 1), (0, -1) }, TopSidesY = { (-1, 0), (1, 0) };
+
     bool ClimbDownEdge(bool snap)
     {
         if (Cubes == null) return false;
-        var plusY = FieldBuilder.ToGodotPoint(new Ms2.Formats.Model.Vec3(0, 1, 0));
         var feet = GlobalPosition;
         // GetCubeByRaycast (cubemapinformationservice_3.cpp:699): 20 above the feet, 150 down on 0x389
         var under = CubeUnder(feet);
-        foreach (var o in new[] { plusY, Vector3.Right, -plusY, Vector3.Left })
+        foreach (var o in EdgeOut)
         {
             if (under != null) break;
             under = CubeUnder(feet + o * MoveConfig.ClimbEdgeOut);
         }
         if (under is not { } cube) return false;
-        foreach (var (dir, dx, dy) in new[] { (plusY, 0, -1), (Vector3.Right, -1, 0) })
+        foreach (var (dir, dx, dy) in EdgeFaces)
         {
             if (Cubes.Neighbour(cube, dx, dy, 0) != null) continue;
             var outside = feet - dir * MoveConfig.ClimbEdgeOut;
@@ -129,8 +135,7 @@ public partial class Player
     bool ClimbWallAhead(bool snap)
     {
         if (Cubes == null) return false;
-        var dirs = new[] { FieldBuilder.ToGodotPoint(new Ms2.Formats.Model.Vec3(0, 1, 0)), Vector3.Right };
-        if (Mathf.PosMod(yawDeg, 360f) < 135f) (dirs[0], dirs[1]) = (dirs[1], dirs[0]);
+        var dirs = Mathf.PosMod(yawDeg, 360f) < 135f ? WallDirsX : WallDirsY;
         var origin = GlobalPosition + new Vector3(0, MoveConfig.ClimbHigh, 0);
         foreach (var d in dirs)
         {
@@ -355,7 +360,7 @@ public partial class Player
         if (GlobalPosition.Y + MoveConfig.ClimbHigh < top.Z + MoveConfig.CubeSize) return false;
         // FUN_1417bd420: no cube up and to the side within 100 of the hands
         var f = CubeGrid.Ms2(Forward);
-        var offs = f.X > 0.999f ? new[] { (0, 1), (0, -1) } : new[] { (-1, 0), (1, 0) };
+        var offs = f.X > 0.999f ? TopSidesX : TopSidesY;
         var my = CubeGrid.Ms2(GlobalPosition);
         foreach (var (dx, dy) in offs)
         {
