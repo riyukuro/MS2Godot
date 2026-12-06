@@ -30,6 +30,7 @@ public class MeretMarketAllModesTests {
         w.WriteByte(0x58);
         if (!gms) w.WriteUnicodeString("s160");
         w.WriteBool(true);
+        if (gms) return;                                            // the GMS2 read ends at the bool: no type 6/7/8 fields
         if (type == 6) { w.WriteByte(6); w.WriteByte(7); w.WriteInt(0x174); w.WriteLong(0x178); w.WriteLong(0x188); w.WriteLong(0x198); w.WriteInt(0x1a8); }
         if (type is 7 or 8) { w.WriteInt(0x1ac); w.WriteInt(0x1b0); w.WriteInt(0x1b4); w.WriteLong(0x1b8); }
     }
@@ -40,7 +41,7 @@ public class MeretMarketAllModesTests {
         w.WriteInt(9);                                              // buy count
         if (type == 1) { w.WriteByte(2); w.WriteByte(1); PremiumBase(w, gms, id + 1, 0, evt: false); w.WriteByte(0); }
         else if (type == 3) { w.WriteInt(40); w.WriteByte(1); w.WriteByte(1); PremiumBase(w, gms, id + 2, 0); }
-        else if (type == 6) w.WriteInt(60);
+        else if (type == 6 && !gms) w.WriteInt(60);
     }
 
     /// <summary>CUgcUserProxy::Read (ugcdef.cpp:229).</summary>
@@ -152,6 +153,11 @@ public class MeretMarketAllModesTests {
             Is.EqualTo(((byte) 0xc4, 0x9c, "banner", "icon.png", true, (byte) 0xf4, 0x104, true, 0xf8, 0xfc, 0x100, (byte) 1)));
         Assert.That((p.HasPoint, p.Point, p.HasEvent, p.EventCategory, p.EventStart, p.EventEnd, p.Value158, p.Text160, p.Flag168),
             Is.EqualTo((true, 50, true, "event", 3000L, 4000L, (byte) 0x58, gms ? "" : "s160", true)));
+        if (gms) {
+            Assert.That((p.RandomArg1, p.Value174, p.Time198, p.BuyCount, p.HomeSoldCount, p.RemainCount), Is.EqualTo(((byte) 0, 0, 0L, 9, 0, 100)),
+                "the GMS2 client reads no type 6 fields and no home sold count");
+            return;
+        }
         Assert.That((p.RandomArg1, p.RandomArg2, p.Value174, p.Time178, p.RandomSaleEnd, p.Time198, p.Value1a8),
             Is.EqualTo(((byte) 6, (byte) 7, 0x174, 0x178L, 0x188L, 0x198L, 0x1a8)));
         Assert.That((p.BuyCount, p.HomeSoldCount, p.RemainCount), Is.EqualTo((9, 60, 40)), "type 6: limit 100 less 60 sold at home");
@@ -163,8 +169,14 @@ public class MeretMarketAllModesTests {
         Assert.That(t1.Subs.Select(s => (s.Id, s.HasEvent)), Is.EqualTo(new[] { (11, false) }), "one sub set, one sub empty");
         var t3 = Read(P(0x0d, w => Product(w, false, true, 10, 3)), Kms).Products[0].Premium;
         Assert.That((t3.SoldCount, t3.LimitProducts.Single().Id, t3.RemainCount), Is.EqualTo((40, 12, 60)));
-        var t7 = Read(P(0x0d, w => Product(w, true, true, 10, 7)), Gms).Products[0].Premium;
+        var t7 = Read(P(0x0d, w => Product(w, false, true, 10, 7)), Kms).Products[0].Premium;
         Assert.That((t7.RandomSale, t7.RandomRate, t7.RandomCount, t7.RandomSaleDay), Is.EqualTo((0x1ac, 0x1b0, 0x1b4, 0x1b8L)));
+        foreach (byte t in new byte[] { 6, 7, 8 }) {
+            // GMS2 CDBPremiumProduct read 0x1403e905d-0x1403e9081 ends at the bool, CMeratMarketPremiumProduct 0x1403ea540 has no type 6 count:
+            // the product after a type 6/7/8 one starts right after the buy count
+            var two = Read(P(0x1b, w => { w.WriteInt(2); w.WriteInt(30); w.WriteInt(1); w.WriteByte(1); Product(w, true, true, 10, t); w.WriteByte(1); Product(w, true, true, 20, 0); }), Gms);
+            Assert.That(two.Products.Select(x => (x.Premium.Id, x.Premium.RandomSale, x.Premium.Value174)), Is.EqualTo(new[] { (10, 0, 0), (20, 0, 0) }), $"type {t}");
+        }
     }
 
     [Test]

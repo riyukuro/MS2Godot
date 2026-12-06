@@ -97,6 +97,8 @@ public sealed class MeratPremiumProduct {
         p.Value158 = r.ReadByte();
         if (!gms2) p.Text160 = r.ReadUnicodeString();
         p.Flag168 = r.ReadBool();
+        // the GMS2 CDBPremiumProduct read ends at the bool (u8 0x1403e905d, bool 0x1403e906f, ret 0x1403e9081): no type 6/7/8 fields
+        if (gms2) return p;
         if (p.Type == 6) {
             p.RandomArg1 = r.ReadByte(); p.RandomArg2 = r.ReadByte(); p.Value174 = r.ReadInt();
             p.Time178 = r.ReadLong(); p.RandomSaleEnd = r.ReadLong(); p.Time198 = r.ReadLong(); p.Value1a8 = r.ReadInt();
@@ -110,7 +112,7 @@ public sealed class MeratPremiumProduct {
         p.BuyCount = r.ReadInt();
         if (p.Type == 1) ReadSubs(r, gms2, p.Subs);                                         // ReadSubProducts (:1486)
         else if (p.Type == 3) { p.SoldCount = r.ReadInt(); ReadSubs(r, gms2, p.LimitProducts); }   // ReadLimitProducts, the same shape
-        else if (p.Type == 6) p.HomeSoldCount = r.ReadInt();
+        else if (p.Type == 6 && !gms2) p.HomeSoldCount = r.ReadInt();                     // GMS2 0x1403ea540-0x1403ea5bd has no type 6 count
         return p;
     }
 
