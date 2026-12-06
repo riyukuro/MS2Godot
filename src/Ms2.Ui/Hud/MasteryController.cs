@@ -930,14 +930,16 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     /// CMasteryManager::FUN_140b6d470 (masterymanager.cpp:139): the craft precheck, in the client's order: no player (5),
     /// the mastery below the recipe's (1), no required quest in progress (3), the mesos short (2), an ingredient short
     /// (4). 0 when the craft may run (also for a recipe the table lacks; the caller returns before that).
+    /// A manager function, not the dialog's: the field's gathering marks ask it (UIMasteryObjectMark, @0x140e5b720) with the
+    /// dialog never opened, so it reads the <see cref="Manager"/> model, not the movie's host.
     /// </summary>
     public CraftBlock CraftBlocked(int id)
     {
-        if (!Model.HasLocalPlayer) return CraftBlock.NoPlayer;
+        if (Manager is not { HasLocalPlayer: true } m) return CraftBlock.NoPlayer;
         if (Table.Find(id) is not { } r) return CraftBlock.None;
         if (r.RequireMastery != 0 && Data.Get(r.Type) < r.RequireMastery) return CraftBlock.Mastery;
         if (!RecipeVisible(r)) return CraftBlock.Quest;
-        if (r.RequireMeso != 0 && Pc.Mesos < r.RequireMeso) return CraftBlock.Meso;
+        if (r.RequireMeso != 0 && m.Player.Mesos < r.RequireMeso) return CraftBlock.Meso;
         foreach (var ing in r.Ingredients)
             if (Have(ing) < ing.Count) return CraftBlock.Item;      // the raw m_c, not CalcIngredientCount
         return CraftBlock.None;

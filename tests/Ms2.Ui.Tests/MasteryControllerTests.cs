@@ -83,6 +83,23 @@ public class MasteryControllerTests
         Assert.That(c.CraftBlocked(id), Is.EqualTo(expected));
     }
 
+    /// <summary>The field's gathering marks ask the precheck before the dialog's movie was ever loaded (no host): it reads
+    /// the HUD's model then, and without one it is "no player".</summary>
+    [TestCase(0, MasteryController.CraftBlock.NoPlayer)]
+    [TestCase(NeedMastery, MasteryController.CraftBlock.Mastery)]
+    [TestCase(NeedMeso, MasteryController.CraftBlock.Meso)]
+    [TestCase(Pass, MasteryController.CraftBlock.None)]
+    [GameData]
+    public void ThePrecheckRunsWithoutTheDialogsMovie(int id, MasteryController.CraftBlock expected)
+    {
+        var tables = new GameTables(new PackSet(DataSets.Dir()), "en");
+        var model = new UiModel(tables) { HasLocalPlayer = id != 0 };
+        model.Player.Mesos = 100;
+        var c = new MasteryController { Table = Table(), Data = new MasteryData(), World = () => model };
+        Assert.That(c.CraftBlocked(id == 0 ? Pass : id), Is.EqualTo(expected));
+        Assert.That(new MasteryController { Table = Table() }.CraftBlocked(Pass), Is.EqualTo(MasteryController.CraftBlock.NoPlayer));
+    }
+
     /// <summary>The HUD's ItemCount (InventoryCount) makes the precheck refuse an ingredient bound to another character,
     /// as FUN_140a5f180's CanUseItem test does.</summary>
     [Test]
