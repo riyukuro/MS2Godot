@@ -3,14 +3,15 @@ using Maple2.PacketLib.Tools;
 
 namespace Ms2.Net.Packets;
 
-/// <summary>Inbound HomeAction: u8 kind. Only kind 10, the UGC OX quiz event (FUN_140dff600, unit_140dfef30_ugcoxevent.cpp:244),
-/// is read here, and of its u8 sub types the entry fees (0), the promote counters (1), the create confirmation (2), the created
-/// event (4), the move to an event (5), the stage (0xd, 0xe, 0xf) and the host state (0xc); the other kinds and sub types keep their numbers.</summary>
+/// <summary>Inbound HomeAction: u8 kind. Kind 5 is the survey (<see cref="SurveyMessage"/>); of kind 10, the UGC OX quiz event (FUN_140dff600,
+/// unit_140dfef30_ugcoxevent.cpp:244), the u8 sub types read are the entry fees (0), the promote counters (1), the create confirmation (2),
+/// the created event (4), the move to an event (5), the stage (0xd, 0xe, 0xf) and the host state (0xc); the other kinds and sub types keep their numbers.</summary>
 public abstract record HomeActionMessage(byte Kind)
 {
     public const byte UgcOxKind = 10;
     /// <summary>Kind 14: u8 sub type; sub 0 is the UGC PvP control panel (OnHomeAction, scenestategame.cpp:8398).</summary>
     public const byte UgcPvpKind = 14;
+    public const byte SurveyKind = 5;
 
     public static HomeActionMessage Read(ByteReader r)
     {
@@ -20,6 +21,7 @@ public abstract record HomeActionMessage(byte Kind)
             byte pvpSub = r.ReadByte();
             return pvpSub == 0 ? UgcPvpControl.ReadBody(r) : new HomeActionOther(kind, pvpSub);
         }
+        if (kind == SurveyKind) return SurveyMessage.Read(r);
         return kind != UgcOxKind ? new HomeActionOther(kind, 0) : ReadUgcOx(r);
     }
 

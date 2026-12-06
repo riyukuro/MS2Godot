@@ -267,6 +267,7 @@ public partial class HudScene : Node, IUiStageHost
         UnwatchWorldChampion();
         UnwatchQuiz();
         UnwatchMicrogame();
+        UnwatchSurvey();
         unwatchMinimapPing?.Invoke();
         unwatchMinimapPing = null;
         unwatchMinimapTriggers?.Invoke();
@@ -544,6 +545,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchWorldChampion();
         WatchQuiz();
         WatchMicrogame();
+        WatchSurvey();
         WireObserving();                                   // OnRevival's StopObserving runs on every own revival
 
         HudModel();

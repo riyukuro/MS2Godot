@@ -254,6 +254,11 @@ public partial class LiveSession
     public string FieldPcNameOfCharacter(long characterId) =>
         OwnFieldCharacterId == characterId ? Me.User.Name ?? "" : remote?.NameOfCharacter(characterId);
 
+    /// <summary>HomeAction kind 5, the survey (UISurveyDialog::HandlePacket): the HUD's survey state takes it.</summary>
+    public event System.Action<Ms2.Net.Packets.SurveyMessage> SurveyReceived;
+    /// <summary>The survey vote (UISurveyDialog::SendVote).</summary>
+    public void SendSurveyVote(Ms2.Net.Wire.IOutPacket packet) => Send(packet);
+
     /// <summary>The world champion reward dialog's WorldChampion requests (u8 8 the season, u8 9 the move).</summary>
     public void SendWorldChampion(Ms2.Net.Packets.WorldChampionRequest p)
     {
@@ -287,7 +292,7 @@ public partial class LiveSession
 
     /// <summary>HomeAction (RecvOp 0xEA, CSceneStateGame::OnHomeAction): kind 10 is the UGC OX quiz event (FUN_140dff600), its
     /// stage sub types (FUN_140e00b40) and the other sub types (HudScene.Quiz) drive the quiz event dialogs. STILL-OPEN: the host's key
-    /// table (FUN_140e00fd0 quick slots, SendKeyTableMode7); the kinds 4 (alarm), 5 (survey), 6 (portal cube), 7 (ball),
+    /// table (FUN_140e00fd0 quick slots, SendKeyTableMode7); the kinds 4 (alarm), 6 (portal cube), 7 (ball),
     /// 8 (the formatted system message, FUN_141739220), 11 (roll), 12 (notice cube) and the kind 14 sub types after 0 (PvP control). Each kind not read is logged once.</summary>
     void OnHomeAction(Ms2.Net.Packets.HomeActionMessage m)
     {
@@ -295,6 +300,7 @@ public partial class LiveSession
         if (m is Ms2.Net.Packets.UgcOxStage s) { UgcOxStageReceived?.Invoke(s); return; }
         if (m is Ms2.Net.Packets.UgcPvpControl pvp) { UgcPvpControlReceived?.Invoke(pvp); return; }
         if (m.Kind == Ms2.Net.Packets.HomeActionMessage.UgcOxKind && m is not Ms2.Net.Packets.HomeActionOther) { UgcOxReceived?.Invoke(m); return; }
+        if (m is Ms2.Net.Packets.SurveyMessage sv) { SurveyReceived?.Invoke(sv); return; }
         if (m is Ms2.Net.Packets.HomeActionOther o && homeActionLogged.Add((o.OtherKind << 8) | o.Sub))
             GD.Print($"HomeAction kind {o.OtherKind} sub {o.Sub} not ported");
     }
