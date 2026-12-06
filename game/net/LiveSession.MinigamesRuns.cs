@@ -1,0 +1,141 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Godot;
+using Ms2.Net;
+using Ms2.Ui.Hud;
+using UiController = Ms2.Ui.UiController;
+
+namespace Ms2Godot.Net;
+
+/// <summary>
+/// The live run's minigame steps (MS2_LIVE_COMBAT_STEP, minigames:&lt;step&gt;): the quiz, the UGC OX quiz event, the typing game,
+/// the hide and seek result and the micro games, each by the raw packet the server sends, through the same handler a socket packet
+/// takes. A step checks that its dialog's movie loaded; the dialogs' sends run through the real socket too.
+/// </summary>
+public partial class LiveSession
+{
+    static void I16(List<byte> b, int v) { b.Add((byte)v); b.Add((byte)(v >> 8)); }
+
+    /// <summary>One inbound packet of the profile's opcode, handled as if it came off the socket.</summary>
+    void InjectInbound(Inbound op, List<byte> body) => Handle(new Ms2.Net.Wire.RawPacket(game.Profile.Number(op), body.ToArray()));
+
+    internal async Task<bool> MinigamesStep(string step, Ui.HudScene hud, Func<int, Task> frames, Func<Func<bool>, int, Task> until,
+        Action<string> shot, Action<string, bool> check)
+    {
+        if (!step.StartsWith("minigames:")) return false;
+        string name = step[10..];
+        async Task<bool> Loaded<T>(Func<T> get, string what, string pic) where T : UiController
+        {
+            await until(() => get()?.Host?.Entity != null, 300);
+            await frames(30);
+            bool ok = get()?.Host?.Entity != null;
+            shot(pic);
+            check($"minigames: {what} opens and loads its movie", ok);
+            return ok;
+        }
+        List<byte> Home(byte sub) { var b = new List<byte> { 10, sub }; return b; }
+        switch (name)
+        {
+            case "quizcard":     // QuizEvent mode 0 (the question), then mode 1 (the answer)
+            {
+                var b = new List<byte> { 0 };
+                Unicode(b, "Animals"); Unicode(b, "Is a cat an animal?"); Unicode(b, ""); I32(b, 15);
+                InjectInbound(Inbound.QuizEvent, b);
+                await Loaded(() => hud.QuizCard, "the quiz card (QuizEvent mode 0)", "minigames_quizcard.png");
+                var a = new List<byte> { 1, 1 };
+                Unicode(a, "Yes"); I32(a, 7);
+                InjectInbound(Inbound.QuizEvent, a);
+                await frames(30);
+                shot("minigames_quizcard_answer.png");
+                break;
+            }
+            case "oxcreate":     // HomeAction 10 sub 0 (the fees) opens the create form
+            {
+                var b = Home(0); b.Add(3); I32(b, 100); I32(b, 500); I32(b, 1000);
+                InjectInbound(Inbound.HomeAction, b);
+                if (await Loaded(() => hud.QuizCreate, "the OX quiz create form (HomeAction 10 sub 0)", "minigames_oxcreate.png"))
+                {
+                    check("minigames: the create form holds the three fees", hud.QuizCreate.Fees.Count == 3);
+                    hud.QuizCreate.OnCallback("OnCreate", new object[] { 500, 2, 3 });       // the HomeAction 10 sub 0 send
+                    await frames(30);
+                }
+                break;
+            }
+            case "oxcreated":    // sub 4: the quiz buttons open, the form closes
+            {
+                var b = Home(4); I64(b, 500); I32(b, 1); I32(b, 30000); I32(b, 5); I32(b, 60000);
+                InjectInbound(Inbound.HomeAction, b);
+                if (await Loaded(() => hud.OxQuiz, "the OX quiz buttons (HomeAction 10 sub 4)", "minigames_oxcreated.png"))
+                {
+                    check("minigames: the create form closed", hud.QuizCreate == null);
+                    hud.OxQuiz.OnCallback("OnQuizPromote", Array.Empty<object>());         // the HomeAction 10 sub 1 send
+                    await frames(30);
+                }
+                break;
+            }
+            case "oxentrant":    // sub 0xd, another host, step 10: the welcome dialog
+            {
+                var b = Home(0xd); I64(b, OwnAccountId + 1); b.Add(10); b.Add(1); I64(b, 1000); I64(b, 2000);
+                InjectInbound(Inbound.HomeAction, b);
+                await Loaded(() => hud.QuizWelcome, "the OX quiz welcome (HomeAction 10 sub 0xd, step 10)", "minigames_oxentrant.png");
+                break;
+            }
+            case "oxhost":       // sub 0xd, the own account, step 0xb: the host question dialog; then sub 0xc mode 3: the answer pad
+            {
+                var b = Home(0xd); I64(b, OwnAccountId); b.Add(0xb); b.Add(2); I64(b, 1000); I64(b, 2000);
+                InjectInbound(Inbound.HomeAction, b);
+                if (await Loaded(() => hud.QuizHost, "the OX quiz host dialog (HomeAction 10 sub 0xd, step 0xb)", "minigames_oxhost.png"))
+                {
+                    var s = Home(0xc); s.Add(1); s.Add(8);
+                    InjectInbound(Inbound.HomeAction, s);
+                    await frames(20);
+                    check("minigames: the host state enables the submit button", hud.QuizHost?.SubmitEnabled == true);
+                }
+                var p = Home(0xc); p.Add(3); p.Add(8);
+                InjectInbound(Inbound.HomeAction, p);
+                await Loaded(() => hud.QuizSelect, "the OX answer pad (HomeAction 10 sub 0xc, mode 3)", "minigames_oxselect.png");
+                break;
+            }
+            case "typing":       // the Trigger Ui sub 0xc: a typing game of 4 digits in 20 s
+            {
+                var b = new List<byte> { game.Profile.IsGms2 ? (byte)8 : (byte)9, 0xc }; I32(b, 4); I32(b, 20000);
+                InjectInbound(Inbound.Trigger, b);
+                if (await Loaded(() => hud.TypingGameDialog, "the typing game (Trigger Ui sub 0xc)", "minigames_typing.png"))
+                    check("minigames: the typing game holds the keys", Ms2.Ui.InputBlock.TypingGame);
+                break;
+            }
+            case "hideseek":     // HideAndSeek mode 8: the result
+            {
+                var b = new List<byte> { 8 }; I32(b, 42); I32(b, 3); I32(b, 20300001); I32(b, 7); I32(b, 5);
+                InjectInbound(Inbound.HideAndSeek, b);
+                await Loaded(() => hud.HideAndSeekResultDialog, "the hide and seek result (HideAndSeek mode 8)", "minigames_hideseek.png");
+                break;
+            }
+            case "rps":          // Microgame sub 4 (the reset): the card window; a card pick goes out
+            {
+                var b = new List<byte>(); I16(b, 4);
+                InjectInbound(Inbound.Microgame, b);
+                if (await Loaded(() => hud.MicroRps, "the rock paper scissors window (Microgame sub 4)", "minigames_rps.png"))
+                {
+                    hud.MicroRps.OnCallback("onSelectCard", new object[] { 1 });            // SendMicrogame: the card
+                    await frames(30);
+                }
+                break;
+            }
+            case "dance":        // Microgame sub 0x12 (the start): the dance window; the event and message windows open
+            {
+                var b = new List<byte>(); I16(b, 0x12); I32(b, 9);
+                InjectInbound(Inbound.Microgame, b);
+                await Loaded(() => hud.MicroDance, "the couple dance window (Microgame sub 0x12)", "minigames_dance.png");
+                hud.OpenMicroDanceMessage();
+                await Loaded(() => hud.MicroDanceMessage, "the couple dance message", "minigames_dancemsg.png");
+                hud.OpenCoupleDanceEvent();
+                await Loaded(() => hud.CoupleDanceEvent, "the couple dance event window", "minigames_danceevent.png");
+                break;
+            }
+            default: GD.Print($"live: combat: unknown minigames step {step}"); break;
+        }
+        return true;
+    }
+}
