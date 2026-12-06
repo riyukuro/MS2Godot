@@ -83,6 +83,44 @@ public class InstrumentBillboardPacketTests
         Assert.That(InstrumentMessage.Read(Reader(w => w.WriteByte(12))), Is.EqualTo(new InstrumentMessage.Other(12)));
     }
 
+    /// <summary>
+    /// Type 8 (instrumentmanager.cpp:446-455): the bag item the uid names reads the rest of the packet (CItem::ReadFromStream), so the
+    /// written score's title, writer, play time and category reach the item; an uid the bag does not hold reads nothing. The old code
+    /// kept the body raw and never read it.
+    /// </summary>
+    [TestCase("kms")]
+    [TestCase("gms2")]
+    public void TheScoreMadeBodyIsReadIntoTheBagItem(string set)
+    {
+        var profile = set == "gms2" ? ProtocolProfile.Gms2 : ProtocolProfile.Kms2525;
+        const int scoreId = 35200001;
+        var old = ItemReader.ExtraOf;
+        try
+        {
+            ItemReader.ExtraOf = id => id == scoreId ? ItemExtra.Music : ItemExtra.None;
+            // the body without the music block, measured on zeros, and its tail after the block: transfer, socket, couple, binding
+            var zeros = new ByteReader(new byte[600]);
+            ItemReader.ReadBodyInto(zeros, new EquipItem { Id = 1 }, profile);
+            int plain = zeros.Position;
+            var tr = new ByteReader(new byte[64]); ItemReader.ReadTransfer(tr, new ItemTransfer());
+            var so = new ByteReader(new byte[64]); ItemReader.ReadSocket(so);
+            int tail = tr.Position + so.Position + 8 + 8 + 2;
+            var body = new ByteWriter();
+            body.WriteBytes(new byte[plain - tail]);
+            body.WriteInt(42000); body.WriteInt(7); body.WriteUnicodeString("Song"); body.WriteUnicodeString("Me");
+            body.WriteInt(0); body.WriteLong(0); body.WriteByte(0); body.WriteLong(0); body.WriteLong(0);
+            body.WriteBytes(new byte[tail]);
+            var made = (InstrumentMessage.ScoreMade)InstrumentMessage.Read(Reader(w => { w.WriteByte(8); w.WriteLong(99); w.WriteBytes(body.Buffer.AsSpan(0, body.Length).ToArray()); }));
+            var held = new EquipItem { Id = scoreId, Uid = 99, HasMusic = true, Amount = 1 };
+            var it = made.ReadItem(uid => uid == 99 ? held : null, profile);
+            Assert.That((it.HasMusic, it.MusicTitle, it.MusicWriter, it.MusicDuration, it.MusicCategory), Is.EqualTo((true, "Song", "Me", 42000, 7)));
+            Assert.That((it.Uid, it.Id), Is.EqualTo((99L, scoreId)));
+            Assert.That(held.MusicWriter, Is.EqualTo(""), "the read makes a new record; the bag's own item changes only through the update");
+            Assert.That(made.ReadItem(_ => null, profile), Is.Null, "an uid not in the bag reads nothing");
+        }
+        finally { ItemReader.ExtraOf = old; }
+    }
+
     [Test]
     public void ATrailingByteIsRefused()
     {

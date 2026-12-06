@@ -1,3 +1,4 @@
+using System;
 using System.Numerics;
 using Maple2.PacketLib.Tools;
 using Ms2.Net.Wire;
@@ -24,7 +25,24 @@ public abstract record InstrumentMessage
     /// <summary>Type 6: the ensemble was cancelled (the client sets the play dialog to mode 1 and the PC state to 0x7d).</summary>
     public sealed record EnsembleCancelled : InstrumentMessage;
     /// <summary>Type 8: a composed score item. The rest of the packet is the item's own stream (CItem::ReadFromStream), kept raw in <see cref="ItemBody"/>.</summary>
-    public sealed record ScoreMade(long ItemUid, byte[] ItemBody) : InstrumentMessage;
+    public sealed record ScoreMade(long ItemUid, byte[] ItemBody) : InstrumentMessage
+    {
+        /// <summary>
+        /// CInstrumentManager::OnPacket type 8 (instrumentmanager.cpp:446-455): g_143ab2a90.FindItemByUid finds the bag item and
+        /// CItem::ReadFromStream reads the rest of the packet into it (the written score's title, writer and play time). Returned as a
+        /// new record of the held item (<see cref="ItemReader.ReadBodyCopy"/>, the bag update's read); null when the uid is not in the
+        /// bag, where the client reads nothing and raises nothing.
+        /// </summary>
+        public EquipItem ReadItem(Func<long, EquipItem> findBag, ProtocolProfile profile)
+        {
+            var held = findBag(ItemUid);
+            if (held == null) return null;
+            var r = new ByteReader(ItemBody);
+            var it = ItemReader.ReadBodyCopy(r, held, profile);
+            r.ExpectEnd("PlayInstrument.ScoreMade");
+            return it;
+        }
+    }
     /// <summary>Type 9: a score item's number (CItem::FUN_140527320, the remaining plays).</summary>
     public sealed record ScoreValue(long ItemUid, int Value) : InstrumentMessage;
     /// <summary>Type 10: the score text of an item, for the write dialog.</summary>
