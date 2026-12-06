@@ -35,6 +35,7 @@ public partial class HudScene
             Wearer = () => live.Me?.ToPcInfo(now()),
             LocalPlayerDead = () => live.Me?.Dead == true,
             SystemNotice = SystemNotice,
+            SystemNoticeId = SystemNoticeId,
             ShowBox = MessageBoxQueue.Show,
         };
         Func<IEnumerable<Item>> tab = () => live.Inventory is { } v ? EquipTabItems(v, tables.Items) : null;

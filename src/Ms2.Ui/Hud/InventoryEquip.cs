@@ -25,6 +25,8 @@ public sealed class InventoryEquip
     public Func<bool> LocalPlayerDead = () => false;
     /// <summary>ShowSystemNotice of a common string, by its key.</summary>
     public Action<string> SystemNotice = _ => { };
+    /// <summary>FUN_141275260(id, 1, 1): the system notice of a common string, by its id.</summary>
+    public Action<int> SystemNoticeId = _ => { };
     /// <summary>The message box layer's show.</summary>
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
 
@@ -49,8 +51,7 @@ public sealed class InventoryEquip
     /// GetItemRequirementError's PC bang test (error 6, box 226) before the gender and its VIP and wedding tests (error 7, the
     /// s_item_err_puton_vip box for both) after the level read <see cref="PlayerItemUse"/>'s states.
     /// STILL-OPEN: the music score part of
-    /// FUN_140528980, the rest of CanEquipItem (PC::vfunc_132 / CItem::FUN_140525e50 slot acceptance, the worn two-slot pair
-    /// boxes 0xd2 / 0xd4 / 0xd6 / 0x43, s_item_err_codi_slot, the cube texture block), the warning sounds (s_warningLevel,
+    /// FUN_140528980, CanEquipItem's cube texture block (see <see cref="CanEquipItem"/>), the warning sounds (s_warningLevel,
     /// s_warningGender, s_warningClass) and the item sound. Without the wearer's record the requirement checks are skipped (the
     /// client always has the player).
     /// </summary>
@@ -96,20 +97,116 @@ public sealed class InventoryEquip
         return 1;
     }
 
-    /// <summary>The part of CanEquipItem (inventory.cpp:1418) the port has (see <see cref="RequestEquipItem"/>): not an
-    /// equipment item with model groups none of type 0 (FUN_14053c710): false; layer 2 without feature 0x8e or a skin type: box
-    /// s_item_err_Invalid_slot_codi; layer 1 without a skin type: box 0xd3 (211). The slot is not read (its acceptance is
-    /// STILL-OPEN, see <see cref="RequestEquipItem"/>).</summary>
+    /// <summary>
+    /// Unk_Inventory::CanEquipItem @0x140a63950 (inventory.cpp:1418-1555). Not an equipment item with model groups none of type
+    /// 0 (FUN_14053c710): false. Layer 2 without feature 0x8e or a skin type: box s_item_err_Invalid_slot_codi; layer 1 without
+    /// a skin type: box 0xd3 (211). Then by the wearer's equipment (CEquipment's slots, <see cref="EquipmentSlots"/>: a
+    /// two-hander fills RH and LH, a top-and-bottom outfit CL and PA; layer 0 the game items, 1 the skins, 2 the variant-2
+    /// outfits, read only with feature 0x8e):
+    /// a skin or layer-2 weapon (FUN_14053d2f0) must fit the base weapon PC::vfunc_132 names (<see cref="SkinCategory"/>) and the
+    /// gender (CItem::FUN_140525e50, <see cref="WornEquipment.Fits"/>), else box 0xd2 (210). A game two-hander (FUN_14053d460):
+    /// the worn RH and LH skins must be usable (CItem::FUN_140528980, <see cref="ItemLevels.Usable"/>) and fit its subtype, else
+    /// box 0xd4 (212); the layer-2 pair the same with box s_item_err_codi_slot. Another game weapon: a two-handed RH skin, box
+    /// 0xd4 (layer 2: s_item_err_codi_slot); then the skin in the target slot must be usable and fit, the same boxes. Any game
+    /// item put in RH or LH while a two-hander is the game item there: a skin in the other hand (or, with 0x8e, a layer-2 item
+    /// there) gives box 0xd6 (214).
+    /// With no empty cell in the item's tab (FUN_140a61430 of FUN_140a617f0): a two-hander while RH and LH hold two different
+    /// items, or a top-and-bottom outfit (FUN_14053d2b0, equip subtype 0x16) while CL and PA do, at the item's layer
+    /// (CItem::FUN_14052a170: 1 with a skin type, 2 for a variant-2 outfit with 0x8e, else 0): system notice 0x43, false (the
+    /// swap would need a free cell for the second item). Without the wearer's record the equipment checks see nothing worn.
+    /// STILL-OPEN: the cube texture block (HasCubeTextureMesh with CBlockManager::FindBlockedAction(4): the port has no block
+    /// manager) and the notice's system sound DAT_143ab78e8.
+    /// </summary>
     public bool CanEquipItem(Item item, int slot, int layer)
     {
         var model = Model();
         var d = item?.Data;
         if (model == null || d == null) return false;
-        if (d.Type != 1 || model.Tables.ItemModels.Get(d.ItemPreset) is not { SlotTypes.Count: > 0 } m || m.SlotTypes.Contains(0)) return false;
-        if (layer == 2 && (!Feature(0x8e) || !d.HasSkinType)) { ShowCommonBox(InventoryController.InvalidCodiSlotKey); return false; }
+        var models = model.Tables.ItemModels;
+        if (d.Type != 1 || models.Get(d.ItemPreset) is not { SlotTypes.Count: > 0 } m || m.SlotTypes.Contains(0)) return false;
+        bool codi = Feature(0x8e);
+        if (layer == 2 && (!codi || !d.HasSkinType)) { ShowCommonBox(InventoryController.InvalidCodiSlotKey); return false; }
         if (layer == 1 && !d.HasSkinType) { ShowCommonBox(InventoryController.InvalidSlotKey); return false; }
+        var record = Wearer();
+        int gender = record?.Gender ?? 2;
+        var slots = EquipmentSlots.Of(record, model.Tables.Items, models);
+        Item At(int s, int l) => slots?.At(s, l);
+        long now = View()?.ServerTime() ?? 0;
+        bool Accepts(Item worn, int kind) => ItemLevels.Usable(worn, now) && WornEquipment.Fits(worn.Data, gender, kind, models);
+        if (layer == 2 || d.HasSkinType)
+        {
+            // :1435-1440
+            if (WornEquipment.IsWeapon(d, models) && !WornEquipment.Fits(d, gender, SkinCategory(d, slot, layer == 2, At, models), models))
+            { ShowCommonBox(SkinMismatchBoxId); return false; }
+        }
+        else
+        {
+            int kind = d.EquipSubtype;
+            if (WornEquipment.IsTwoHanded(d, models))
+            {
+                // :1443-1474
+                foreach (int s in new[] { 5, 4 })
+                    if (At(s, 1) is { } w && !Accepts(w, kind)) { ShowCommonBox(SkinBlocksBoxId); return false; }
+                if (codi)
+                    foreach (int s in new[] { 5, 4 })
+                        if (At(s, 2) is { } w && !Accepts(w, kind)) { ShowCommonBox(CodiSlotKey); return false; }
+            }
+            else
+            {
+                if (WornEquipment.IsWeapon(d, models))
+                {
+                    // :1477-1505
+                    if (At(5, 1) is { } rh && WornEquipment.IsTwoHanded(rh.Data, models)) { ShowCommonBox(SkinBlocksBoxId); return false; }
+                    if (codi && At(5, 2) is { } rh2 && WornEquipment.IsTwoHanded(rh2.Data, models)) { ShowCommonBox(CodiSlotKey); return false; }
+                    if (At(slot, 1) is { } cur && !Accepts(cur, kind)) { ShowCommonBox(SkinBlocksBoxId); return false; }
+                    if (codi && At(slot, 2) is { } cur2 && !Accepts(cur2, kind)) { ShowCommonBox(CodiSlotKey); return false; }
+                }
+                // :1507-1524
+                if (slot is 5 or 4 && At(slot, 0) is { } baseItem && WornEquipment.IsTwoHanded(baseItem.Data, models))
+                {
+                    int other = slot == 5 ? 4 : 5;
+                    if (At(other, 1) != null || codi && At(other, 2) != null) { ShowCommonBox(PairSkinBoxId); return false; }
+                }
+            }
+        }
+        var view = View();
+        if (view != null && !view.HasEmptyCell(view.TabOfItem(d.Id)))
+        {
+            // :1527-1546
+            int pairLayer = codi && IsLayer2(record, item) ? 2 : d.HasSkinType ? 1 : 0;
+            bool Split(int a, int b) => At(a, pairLayer) is { } x && At(b, pairLayer) is { } y && !ReferenceEquals(x, y);
+            if (WornEquipment.IsTwoHanded(d, models) && Split(4, 5) || d.EquipSubtype == 0x16 && Split(8, 9))
+            { SystemNoticeId(BagFullNoticeId); return false; }
+        }
         return true;
     }
+
+    /// <summary>
+    /// PC::vfunc_132 @0x141657e20 (pc.cpp:1688) for a weapon put on as a skin (or at layer 2, <paramref name="force"/>): the
+    /// equip subtype of the game (layer 0) weapon it has to match, 0 for any. A two-hander: the RH item's, else the LH one's; a
+    /// dual-wield kind (FUN_14053d510, subtypes 0x1f / 0x22): the target slot's; another one-handed weapon (FUN_14053d340): RH's
+    /// when its model has an RH group, else LH's. Not a weapon, or a game item without force: 0.
+    /// </summary>
+    public static int SkinCategory(ItemData d, int slot, bool force, Func<int, int, Item> at, ItemModelTable models)
+    {
+        if (!(force || d.HasSkinType) || !WornEquipment.IsWeapon(d, models)) return 0;
+        int Kind(int s) => at(s, 0)?.Data.EquipSubtype ?? 0;
+        if (WornEquipment.IsTwoHanded(d, models)) { int k = Kind(5); return k != 0 ? k : Kind(4); }
+        if (WornEquipment.IsDualWieldWeapon(d)) return Kind(slot);
+        if (WornEquipment.IsOneSlotWeapon(d, models)) return Kind(models.Get(d.ItemPreset)?.HasSlotType(5) == true ? 5 : 4);
+        return 0;
+    }
+
+    /// <summary>CItem::FUN_14052a170 (item.cpp:1629) is 2: the item is one of the wearer's variant-2 outfits.</summary>
+    static bool IsLayer2(PcInfo record, Item item) => record?.Outfit2?.Any(o => o.Uid == item.Uid) == true;
+
+    /// <summary>CanEquipItem's boxes (FUN_140d73bc0(id, 0, null, "")): 0xd2 a skin weapon that does not fit the game weapon,
+    /// 0xd4 a game weapon the worn skins do not fit, 0xd6 the other hand's skin under a two-hander.</summary>
+    public const int SkinMismatchBoxId = 0xd2, SkinBlocksBoxId = 0xd4, PairSkinBoxId = 0xd6;
+    /// <summary>The layer-2 (codi) form of box 0xd4.</summary>
+    public const string CodiSlotKey = "s_item_err_codi_slot";
+    /// <summary>FUN_141275260(0x43, 1, 1): the bag has no room.</summary>
+    public const int BagFullNoticeId = 0x43;
 
     /// <summary>HandleUseBindEquipItemButton @0x1419fdf80 (uimessagebox.cpp:1885), the yes: FindItemByUid of the box's item
     /// uid, then RequestEquipItem(item, arg 0, arg 1, 1), the slot and mode the box kept; its result. Null when the inventory

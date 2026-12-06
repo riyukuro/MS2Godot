@@ -1652,6 +1652,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         Model = () => Model, View = () => View, Wearer = () => Wearer?.Invoke(), LocalPlayerDead = () => LocalPlayerDead(),
         PlayerItemUse = () => PlayerItemUse?.Invoke(),
         SystemNotice = key => SystemNotice?.Invoke(key), ShowBox = box => ShowBox(box),
+        SystemNoticeId = id => NoticeText?.Invoke(Model?.Tables.Common(id) ?? ""),
     };
     InventoryEquip equip;
 
