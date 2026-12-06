@@ -63,27 +63,27 @@ public partial class MusicRouteDriver : Node
         public FieldAudio Audio;
         public int Cue;
         public string Segment;
-        public readonly Dictionary<ulong, (double Position, AudioStream Stream)> Playing = new();
+        public readonly Dictionary<ulong, (double Position, object Sound)> Playing = new();
     }
 
     static Before Take(FieldAudio audio)
     {
         var b = new Before { Audio = audio, Cue = audio.BgmCue, Segment = audio.BgmName };
         foreach (var n in audio.GetChildren())
-            if (n is AudioStreamPlayer { Playing: true } p && p.Bus == SoundBuses.Music) b.Playing[p.GetInstanceId()] = (p.GetPlaybackPosition(), p.Stream);
+            if (n is MusicVoice { Playing: true } p && p.Bus == SoundBuses.Music) b.Playing[p.GetInstanceId()] = (p.Position, p.Sound);
         return b;
     }
 
     /// <summary>Every playing music player in the tree.</summary>
-    List<AudioStreamPlayer> AllPlayingMusic()
+    List<MusicVoice> AllPlayingMusic()
     {
-        var all = new List<AudioStreamPlayer>();
+        var all = new List<MusicVoice>();
         var stack = new Stack<Node>();
         stack.Push(GetTree().Root);
         while (stack.Count > 0)
         {
             var n = stack.Pop();
-            if (n is AudioStreamPlayer { Playing: true } p && p.Bus == SoundBuses.Music) all.Add(p);
+            if (n is MusicVoice { Playing: true } p && p.Bus == SoundBuses.Music) all.Add(p);
             foreach (var c in n.GetChildren()) stack.Push(c);
         }
         return all;
@@ -98,7 +98,7 @@ public partial class MusicRouteDriver : Node
         if (stray.Count == 0) return true;
         if (report)
             Fail($"{leg}: {stray.Count} music players play outside the audio that holds the music ({holder?.Name}): " +
-                 string.Join(", ", stray.Select(p => $"{p.GetParent()?.Name}/{p.Name} at {p.GetPlaybackPosition():F2} s")));
+                 string.Join(", ", stray.Select(p => $"{p.GetParent()?.Name}/{p.Name} at {p.Position:F2} s")));
         return false;
     }
 
@@ -119,9 +119,9 @@ public partial class MusicRouteDriver : Node
     async System.Threading.Tasks.Task Handed(string leg, Before b)
     {
         var now = FieldAudio.Instance;
-        var kept = new List<(AudioStreamPlayer Player, double Position, AudioStream Stream)>();
+        var kept = new List<(MusicVoice Player, double Position, object Sound)>();
         foreach (var (id, was) in b.Playing)
-            if (InstanceFromId(id) is AudioStreamPlayer p && IsInstanceValid(p) && p.GetParent() == now) kept.Add((p, was.Position, was.Stream));
+            if (InstanceFromId(id) is MusicVoice p && IsInstanceValid(p) && p.GetParent() == now) kept.Add((p, was.Position, was.Sound));
         GD.Print($"music route: {leg}: cue {b.Cue} {b.Segment} -> cue {now.BgmCue} {now.BgmName} at {now.MusicPosition:F2} s, " +
                  $"{kept.Count} of {b.Playing.Count} voices from before under {now.Name}, crossfading {now.MusicCrossfading}");
         // over the next 2 s (and the whole crossfade), no voice may play beside the ones of the audio that holds the music
@@ -132,7 +132,7 @@ public partial class MusicRouteDriver : Node
         for (int f = 0; f < 1200; f++)
         {
             if (clean) clean = OnlyHolderPlays(leg, true);
-            if (fadedAt < 0 && (!overlap || (!now.MusicCrossfading && kept.All(k => !IsInstanceValid(k.Player) || !k.Player.Playing || k.Player.Stream != k.Stream))))
+            if (fadedAt < 0 && (!overlap || (!now.MusicCrossfading && kept.All(k => !IsInstanceValid(k.Player) || !k.Player.Playing || k.Player.Sound != k.Sound))))
                 fadedAt = (long)(Time.GetTicksMsec() - t0);
             if (f >= 120 && fadedAt >= 0) break;
             await Frames(1);
@@ -144,8 +144,8 @@ public partial class MusicRouteDriver : Node
             var playing = kept.Where(k => k.Player.Playing).ToList();
             if (playing.Count == 0) Fail($"{leg}: the same cue {b.Cue}, but no voice from before still plays");
             foreach (var k in playing)
-                if (now.BgmName == b.Segment && k.Player.Stream == k.Stream && k.Player.GetPlaybackPosition() < k.Position)
-                    Fail($"{leg}: {k.Player.Name} went back from {k.Position:F2} s to {k.Player.GetPlaybackPosition():F2} s");
+                if (now.BgmName == b.Segment && k.Player.Sound == k.Sound && k.Player.Position < k.Position)
+                    Fail($"{leg}: {k.Player.Name} went back from {k.Position:F2} s to {k.Player.Position:F2} s");
             GD.Print($"music route: {leg}: cue {b.Cue} goes on ({playing.Count} voices playing, watched {Time.GetTicksMsec() - t0} ms)");
             return;
         }

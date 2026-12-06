@@ -353,6 +353,7 @@ public sealed partial class GpuCensus : Node
         if (System.Environment.GetEnvironmentVariable("MS2_CENSUS_SITES") == "1") GD.Print($"census-glue-sites {name} {GlueProbe.Sites(n, 40)}");
         var size = DisplayServer.WindowGetSize();
         GD.Print($"census-device {name} display {DisplayServer.GetName()} window {size.X}x{size.Y} vsync {DisplayServer.WindowGetVsyncMode()} | {RenderProbe.Device()}");
+        GD.Print($"census-audio {name} {StreamFeeder.Line(wallS)}");
         VisCensus();
         if (Env("MS2_CENSUS_SHOT").Length > 0) GetViewport().GetTexture().GetImage().SavePng(Env("MS2_CENSUS_SHOT"));
         GetTree().Quit();

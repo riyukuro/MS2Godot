@@ -56,7 +56,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     public AmbientSounds Ambient { get; set; }
     public FootstepSounds Footsteps { get; private set; }
     // the music voices and their state are not readonly: the next field's audio takes them (CarryMusic, AdoptMusic)
-    AudioStreamPlayer[] musicPlayers = new AudioStreamPlayer[MusicCrossfade.SlotCount];
+    MusicVoice[] musicPlayers = new MusicVoice[MusicCrossfade.SlotCount];
     MusicCrossfade crossfade = new();
     MusicPlaybackGuard playbackGuard = new();
     /// <summary>The music segments decoded and built on the pool threads, as the main thread's steps (run first in
@@ -89,26 +89,29 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     double loopClock;
     float categoryMusicVolume = 1f;
     string bgmName;
-    /// <summary>A decoded music segment. Its stream starts as the segment's head (its first <see cref="SegmentHeadSeconds"/>)
-    /// and takes the whole PCM when the rest is decoded (<see cref="Complete"/>); Seconds, Rate and Channels are the whole
-    /// segment's, from its frame headers.</summary>
+    /// <summary>A music segment ready to play: a bank payload longer than <see cref="StreamOverSeconds"/> as its frames
+    /// (<see cref="Mpeg"/>, played as it goes, <see cref="StreamFeed"/>), anything else as its decoded PCM's stream
+    /// (<see cref="Wav"/>). Seconds, Rate and Channels are the whole segment's.</summary>
     sealed class SegmentAudio
     {
         public SoundClip Clip;
         public AudioStreamWav Wav;
+        public MpegStream Mpeg;
+        public bool SelfLoop;
         public double Seconds;
         public int Rate, Channels;
-        /// <summary>The seconds of PCM the stream was made with: the head, or all of it.</summary>
-        public double HeadSeconds;
-        public bool Complete;
-        /// <summary>Whether the rest is still wanted: the main thread rejecting the head stops its decode.</summary>
-        public readonly SegmentRest Rest = new();
+
+        /// <summary>Starts <paramref name="voice"/> on the segment from <paramref name="from"/> seconds.</summary>
+        public void Play(MusicVoice voice, double from = 0)
+        {
+            if (Mpeg != null) voice.PlayStream(Mpeg, SelfLoop, from);
+            else voice.PlayWav(Wav, from);
+        }
     }
-    /// <summary>The head a music segment plays from while its rest decodes. A cue's voice starts once the head is decoded,
-    /// ~10-15 ms for the 140 s segments, where the whole segment took ~0.3-0.6 s (MpegFrameRunTests); the client streams the
-    /// segment and starts the voice at the prompt. 4 s is longer than the rest's decode (~0.4 s) by far, and than the 2 s
-    /// end lead the gate hold reads from the stream's length.</summary>
-    const double SegmentHeadSeconds = 4.0;
+    /// <summary>The length over which a bank payload plays from its frames: the field's segments (10-30 MB of PCM each, a
+    /// tenth of that as frames) hold only their payload, and a cue's voice starts once the frame offsets are read (no
+    /// decode ahead; the client streams the segment too). A shorter one is decoded whole.</summary>
+    const double StreamOverSeconds = 4.0;
     Dictionary<int, SegmentAudio> cueSegments = new();
     /// <summary>The previous cue's decoded segments while its voices fade out: an outgoing voice whose segment ends in
     /// the fade goes on into its next segment (<see cref="ChainOutgoing"/>), as FMOD's segment player does.</summary>
@@ -188,7 +191,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     {
         gateHold = true;
         for (int i = 0; i < musicPlayers.Length; i++)
-            if (crossfade.Busy(i) && musicPlayers[i] is { } p && IsInstanceValid(p) && p.Playing) p.Seek((float)p.GetPlaybackPosition());
+            if (crossfade.Busy(i) && musicPlayers[i] is { } p && IsInstanceValid(p) && p.Playing) p.PlayFrom(p.Position);
     }
 
     /// <summary>The gate hold for the voices the playback guard does not track: each outgoing voice, and the active one
@@ -203,10 +206,10 @@ public partial class FieldAudio : Node, World.ITriggerSounds
             if ((i == crossfade.ActiveSlot && !holdActive) || !crossfade.Busy(i)) continue;
             var p = musicPlayers[i];
             if (p == null || !p.Playing || p.Stream == null) continue;
-            // the whole segment's length: a stream still on its head is only the head long (DecodeSegment)
+            // the whole segment's length (a streamed voice's generator has none)
             double length = slotAudio[i]?.Seconds ?? p.Stream.GetLength();
-            if (length > MusicPlaybackGuard.PredecodeLeadSeconds && p.GetPlaybackPosition() >= length - MusicPlaybackGuard.PredecodeLeadSeconds)
-                p.Seek(0);
+            if (length > MusicPlaybackGuard.PredecodeLeadSeconds && p.Position >= length - MusicPlaybackGuard.PredecodeLeadSeconds)
+                p.PlayFrom(0);
         }
     }
 
@@ -223,7 +226,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     }
     public bool MusicCrossfading => crossfade.IsFading;
     public bool SoundMusicFading => soundMusicFade.IsFading;
-    public double MusicPosition => musicPlayers[crossfade.ActiveSlot]?.GetPlaybackPosition() ?? 0;
+    public double MusicPosition => musicPlayers[crossfade.ActiveSlot]?.Position ?? 0;
 
     /// <summary>The scripted live run's music trace (MS2_LIVE_COMBAT_STEP music): while set, every frame of a crossfade, and
     /// the frame it ends on, prints the busy music slots' crossfade gains, segments and play state.</summary>
@@ -280,7 +283,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         ui.Bind(library, systemSounds, cooltimes);
         for (int i = 0; i < musicPlayers.Length; i++)
         {
-            musicPlayers[i] = new AudioStreamPlayer { Name = "Music" + (char)('A' + i), Bus = SoundBuses.Music };
+            musicPlayers[i] = new MusicVoice { Name = "Music" + (char)('A' + i), Bus = SoundBuses.Music };
             AddChild(musicPlayers[i]);
             int slot = i;
             slotFinished[i] = () => OnSlotFinished(slot);
@@ -302,7 +305,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     /// </summary>
     sealed class CarriedMusic
     {
-        public AudioStreamPlayer[] Players;
+        public MusicVoice[] Players;
         public MusicCrossfade Crossfade;
         public MusicPlaybackGuard Guard;
         public MusicSegment[] Segment;
@@ -381,7 +384,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
             RemoveChild(p);
             voices.AddChild(p);
         }
-        musicPlayers = new AudioStreamPlayer[MusicCrossfade.SlotCount];
+        musicPlayers = new MusicVoice[MusicCrossfade.SlotCount];
         crossfade = new MusicCrossfade();
         playbackGuard = new MusicPlaybackGuard();
         slotSegment = new MusicSegment[MusicCrossfade.SlotCount];
@@ -391,7 +394,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         cueSegments = new();
         outgoingSegments = new();
         activeSegment = null;
-        GD.Print($"audio: bgm cue {carriedMusic.BgmCue} goes on past the field change ({carriedMusic.BgmName}, at {carriedMusic.Players[carriedMusic.Crossfade.ActiveSlot]?.GetPlaybackPosition() ?? 0:F2} s)");
+        GD.Print($"audio: bgm cue {carriedMusic.BgmCue} goes on past the field change ({carriedMusic.BgmName}, at {carriedMusic.Players[carriedMusic.Crossfade.ActiveSlot]?.Position ?? 0:F2} s)");
     }
 
     /// <summary>The open's half of the hand-over (<see cref="CarriedMusic"/>): the voices the last field's audio carried
@@ -835,8 +838,8 @@ public partial class FieldAudio : Node, World.ITriggerSounds
             var activePlayer = musicPlayers[crossfade.ActiveSlot];
             if (activePlayer != null && activePlayer.Playing)
             {
-                double pos = activePlayer.GetPlaybackPosition();
-                if (gateHold) { if (playbackGuard.InEndLead(pos)) activePlayer.Seek(0); }
+                double pos = activePlayer.Position;
+                if (gateHold) { if (playbackGuard.InEndLead(pos)) activePlayer.PlayFrom(0); }
                 else if (playbackGuard.TryBeginPredecode(pos)) PredecodeNextSegment();
             }
         }
@@ -869,7 +872,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
             slotCurrentCue[i] = false;
             slotAudio[i] = null;
             slotGeneration[i]++;
-            if (musicPlayers[i] is { } p && IsInstanceValid(p)) p.Stop();
+            if (musicPlayers[i] is { } p && IsInstanceValid(p)) p.StopVoice();
         }
     }
 
@@ -951,146 +954,71 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     }
 
     /// <summary>
-    /// Decodes a music segment on a pool thread. A bank payload (MpegFrameRun) longer than <see cref="SegmentHeadSeconds"/>
-    /// is decoded in two steps into one buffer: its head becomes the stream and <paramref name="onReady"/> runs with it on
-    /// the main thread at once; then the rest is decoded and the stream takes the whole PCM, which a voice playing the head
-    /// goes on into at its own position (AudioStreamWAV::set_data swaps the data under the audio server's lock, and the
-    /// playback reads the data, its length and the loop points afresh at every mix), and <see cref="CompleteSegment"/>
-    /// runs. Anything else is decoded whole first, as before. <paramref name="onReady"/> says whether it took the segment:
-    /// if it did not (a newer cue came first, or the voice it was for moved on), the rest stops at its next step and is
-    /// never set. <paramref name="onFail"/> (if any) runs on the main thread when nothing could be decoded.
+    /// Makes a music segment ready on a pool thread: a bank payload longer than <see cref="StreamOverSeconds"/> as its
+    /// frames (<see cref="MpegStream.Open"/>: the frame offsets, no decode; the voice decodes as it plays), anything else
+    /// decoded whole. <paramref name="onReady"/> runs with it on the main thread and says whether it took the segment (a
+    /// newer cue may have come first). <paramref name="onFail"/> (if any) runs on the main thread when nothing could be
+    /// decoded.
     /// </summary>
     void DecodeSegment(SoundClip clip, bool selfLoop, Func<SegmentAudio, bool> onReady, Action onFail)
     {
         System.Threading.Interlocked.Increment(ref decodesRunning);
         System.Threading.Tasks.Task.Run(() =>
         {
-            byte[] scratch = null;
             try
             {
-                var run = SafeDecode.Try(clip, () => MpegFrameRun.Open(clip.Mp3), out var failure);
-                if (failure == null && (run == null || run.Seconds <= SegmentHeadSeconds))
+                var stream = SafeDecode.Try(clip, () => MpegStream.Open(clip.Mp3), out var failure);
+                if (failure == null && stream != null && stream.Seconds > StreamOverSeconds)
                 {
-                    // the whole PCM at once: not a bank payload (NLayer's stream reader), or no longer than the head
-                    byte[] data;
-                    int rate, channels;
-                    if (run != null) { data = SafeDecode.Try(clip, run.Whole, out failure); rate = run.Rate; channels = run.Channels; }
-                    else
-                    {
-                        var pcm = SafeDecode.Decode(clip, out failure);
-                        data = pcm?.ToBytes();
-                        rate = pcm?.Rate ?? 0;
-                        channels = pcm?.Channels ?? 0;
-                    }
                     lock (poolGate)
                     {
                         if (poolClosed) return;
-                        if (failure != null) GD.PushWarning(failure);
-                        if (data == null || data.Length == 0)   // undecodable segment stays silent
+                        var entry = new SegmentAudio
                         {
-                            if (onFail != null) decodedSegments.Enqueue(onFail);
-                            return;
-                        }
-                        double seconds = (double)data.Length / (2 * channels * rate);
-                        var whole = new SegmentAudio
-                        {
-                            Clip = clip, Wav = Stream(rate, channels, data, selfLoop), Seconds = seconds, Rate = rate, Channels = channels,
-                            HeadSeconds = seconds, Complete = true,
+                            Clip = clip, Mpeg = stream, SelfLoop = selfLoop, Seconds = stream.Seconds, Rate = stream.Rate, Channels = stream.Channels,
                         };
-                        decodedSegments.Enqueue(() => onReady(whole));
+                        decodedSegments.Enqueue(() => onReady(entry));
                     }
                     return;
                 }
-                // head and rest decode into a kept buffer; the streams copy the bytes from it (WavData), so no array of the
-                // segment's whole PCM is made per decode
-                scratch = failure == null ? PcmScratch.Rent(run.SampleCount * 2) : null;
-                if (scratch != null) run.DecodeInto(scratch);
-                var head = failure == null ? SafeDecode.Try(clip, () => { run.DecodeHead((int)Math.Ceiling(SegmentHeadSeconds * run.Rate)); return run; }, out failure) : null;
-                SegmentAudio entry;
+                // the whole PCM at once: not a bank payload (NLayer's stream reader), or a short one
+                byte[] data = null;
+                int rate = 0, channels = 0;
+                if (failure == null && stream != null)
+                {
+                    var run = MpegFrameRun.Open(clip.Mp3);
+                    data = SafeDecode.Try(clip, run.Whole, out failure);
+                    (rate, channels) = (run.Rate, run.Channels);
+                }
+                else if (failure == null)
+                {
+                    var pcm = SafeDecode.Decode(clip, out failure);
+                    data = pcm?.ToBytes();
+                    rate = pcm?.Rate ?? 0;
+                    channels = pcm?.Channels ?? 0;
+                }
                 lock (poolGate)
                 {
                     if (poolClosed) return;
                     if (failure != null) GD.PushWarning(failure);
-                    if (head == null || run.Written == 0)
+                    if (data == null || data.Length == 0)   // undecodable segment stays silent
                     {
                         if (onFail != null) decodedSegments.Enqueue(onFail);
                         return;
                     }
-                    entry = new SegmentAudio
+                    double seconds = (double)data.Length / (2 * channels * rate);
+                    var whole = new SegmentAudio
                     {
-                        Clip = clip, Wav = Stream(run.Rate, run.Channels, run.Decoded, loop: false), Seconds = run.Seconds, Rate = run.Rate,
-                        Channels = run.Channels, HeadSeconds = (double)run.Written / (run.Channels * run.Rate),
+                        Clip = clip, Wav = Stream(rate, channels, data, selfLoop), SelfLoop = selfLoop, Seconds = seconds, Rate = rate, Channels = channels,
                     };
-                    decodedSegments.Enqueue(() => entry.Rest.Resolve(onReady(entry)));
-                }
-                // a second of PCM a step (~2-3 ms of decode), so a rejected head stops the rest soon after the main thread sees it
-                var all = SafeDecode.Try(clip, () => run.DecodeRest(run.Rate, () => entry.Rest.KeepDecoding) ? run : null, out failure);
-                lock (poolGate)
-                {
-                    if (poolClosed) return;
-                    if (failure != null) GD.PushWarning(failure);
-                    if (all == null && failure == null)
-                    {
-                        double done = (double)run.Written / (run.Channels * run.Rate);
-                        double skippedMb = (run.SampleCount - run.Written) * 2 / 1048576.0;
-                        decodedSegments.Enqueue(() => GD.Print($"audio: bgm {clip.Name}: its head was dropped, the rest not decoded ({done:F1} of {run.Seconds:F1} s decoded, {skippedMb:F1} MB of PCM not)"));
-                        return;
-                    }
-                    bool decoded = all != null;
-                    if (decoded)
-                    {
-                        // the data first, then the loop end, then the mode: a mix between the sets never loops past the data
-                        WavData.Set(entry.Wav, run.Decoded);
-                        entry.Wav.LoopEnd = run.Written / run.Channels;
-                        if (selfLoop) entry.Wav.LoopMode = AudioStreamWav.LoopModeEnum.Forward;
-                    }
-                    double seconds = decoded ? (double)run.Written / (run.Channels * run.Rate) : entry.HeadSeconds;
-                    decodedSegments.Enqueue(() => CompleteSegment(entry, decoded, seconds));
+                    decodedSegments.Enqueue(() => onReady(whole));
                 }
             }
             finally
             {
-                PcmScratch.Return(scratch);   // after the last copy out of it (the streams hold their own bytes)
                 System.Threading.Interlocked.Decrement(ref decodesRunning);
             }
         });
-    }
-
-    /// <summary>
-    /// A segment's stream has its whole PCM, or the rest's decode failed. A voice on it whose head ran out before the rest
-    /// came (its player stopped; <see cref="OnSlotFinished"/> waited for this) goes on from where the head ended. On a
-    /// failure the segment is dropped from the caches and its voices end, as an undecodable segment's do.
-    /// </summary>
-    void CompleteSegment(SegmentAudio entry, bool decoded, double seconds)
-    {
-        entry.Complete = true;
-        entry.Seconds = seconds;
-        if (!decoded)
-        {
-            DropSegment(cueSegments, entry);
-            DropSegment(outgoingSegments, entry);
-        }
-        for (int i = 0; i < slotAudio.Length; i++)
-        {
-            if (slotAudio[i] != entry) continue;
-            var p = musicPlayers[i];
-            if (p == null || !IsInstanceValid(p)) continue;
-            switch (MusicSegmentHead.OnRestArrived(decoded, slotCurrentCue[i] && i == crossfade.ActiveSlot, p.Playing))
-            {
-                case MusicSegmentHead.RestArrival.EndActiveVoice: EndActiveVoice(); break;
-                case MusicSegmentHead.RestArrival.ReleaseSlot: ReleaseSlot(i); break;
-                case MusicSegmentHead.RestArrival.ResumeFromHead:
-                    p.Play((float)entry.HeadSeconds);
-                    GD.Print($"audio: bgm slot {i} {entry.Clip.Name}: the head ran out before the rest decoded, on from {entry.HeadSeconds:F2} s");
-                    break;
-            }
-        }
-    }
-
-    static void DropSegment(Dictionary<int, SegmentAudio> segments, SegmentAudio entry)
-    {
-        foreach (var (id, e) in segments)
-            if (e == entry) { segments.Remove(id); return; }
     }
 
     void PlaySegment(MusicCue cue, MusicSegment seg, int crossfadeMs, ulong promptUsec = 0)
@@ -1126,14 +1054,13 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         slotSegment[inSlot] = seg;
         slotCurrentCue[inSlot] = true;
         slotAudio[inSlot] = entry;
-        player.Stream = entry.Wav;
         ApplyPlayerGains();
         if (!selfLoop) Chain(inSlot);
-        player.Play();
-        GD.Print($"audio: bgm cue {cue.Id} seg {seg.Id} -> {entry.Clip.Name} ({entry.Seconds:F1} s, {entry.Rate} Hz, {entry.Channels} ch, loop={selfLoop}, xfade={crossfadeMs} ms, fading={isCrossfading}), playing={player.Playing}{StartDelay(promptUsec)}{HeadNote(entry)}");
+        entry.Play(player);
+        GD.Print($"audio: bgm cue {cue.Id} seg {seg.Id} -> {entry.Clip.Name} ({entry.Seconds:F1} s, {entry.Rate} Hz, {entry.Channels} ch, loop={selfLoop}, xfade={crossfadeMs} ms, fading={isCrossfading}), playing={player.Playing}{StartDelay(promptUsec)}{StreamNote(entry)}");
     }
 
-    static string HeadNote(SegmentAudio entry) => entry.Complete ? "" : $", from a {entry.HeadSeconds:F1} s head";
+    static string StreamNote(SegmentAudio entry) => entry.Mpeg == null ? "" : ", from its frames";
 
     /// <summary>", started N ms after the prompt" for a cue's first segment, else empty.</summary>
     static string StartDelay(ulong promptUsec) =>
@@ -1142,7 +1069,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     void Chain(int slot)
     {
         if (slotChained[slot] || musicPlayers[slot] is not { } p || !IsInstanceValid(p)) return;
-        p.Finished += slotFinished[slot];
+        p.Ended += slotFinished[slot];
         slotChained[slot] = true;
     }
 
@@ -1150,7 +1077,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     {
         if (!slotChained[slot]) return;
         slotChained[slot] = false;
-        if (musicPlayers[slot] is { } p && IsInstanceValid(p)) p.Finished -= slotFinished[slot];
+        if (musicPlayers[slot] is { } p && IsInstanceValid(p)) p.Ended -= slotFinished[slot];
     }
 
     void UnchainAll()
@@ -1160,9 +1087,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
 
     void OnSlotFinished(int slot)
     {
-        var end = MusicSegmentHead.OnSlotFinished(slotAudio[slot] != null, slotAudio[slot]?.Complete == true, slotCurrentCue[slot]);
-        // the head ran out before the rest decoded: CompleteSegment goes on from there, and the end stays chained
-        if (end == MusicSegmentHead.SlotEnd.WaitForRest) return;
+        var end = MusicSegmentHead.OnSlotFinished(slotAudio[slot] != null, true, slotCurrentCue[slot]);
         Unchain(slot);
         if (end == MusicSegmentHead.SlotEnd.ChainOutgoing)
         {
@@ -1216,12 +1141,11 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         slotSegment[slot] = seg;
         slotSegmentVolume[slot] = entry.Clip.Volume;
         slotAudio[slot] = entry;
-        player.Stream = entry.Wav;
         ApplyPlayerGain(slot);
         MusicState.OnSegmentStarted();
         if (!MusicController.IsUnconditionalSelfLoop(seg)) Chain(slot);
-        player.Play();
-        GD.Print($"audio: bgm outgoing slot {slot} seg {seg.Id} -> {entry.Clip.Name} at gain {crossfade.Gain(slot):F3}{HeadNote(entry)}");
+        entry.Play(player);
+        GD.Print($"audio: bgm outgoing slot {slot} seg {seg.Id} -> {entry.Clip.Name} at gain {crossfade.Gain(slot):F3}{StreamNote(entry)}");
     }
 
     void AdvanceToNextSegment(int crossfadeMs)

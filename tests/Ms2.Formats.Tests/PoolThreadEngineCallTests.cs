@@ -19,16 +19,16 @@ public class PoolThreadEngineCallTests
 
     static readonly Site[] Reviewed =
     {
-        new("audio/FieldAudio.cs", "run.DecodeRest(run.Rate, () => entry.Rest.KeepDecoding)", "poolGate",
-            "DecodeSegment, every music segment's decode (the cue's, the next one's, an outgoing voice's): MpegFrameRun, SafeDecode, " +
-            "PcmScratch and ToBytes are Ms2.Audio (no engine); the warnings, the stream builds (WavData copies the head and the " +
-            "rest out of the kept buffer) and the rest's data, loop end and loop mode set on that stream run under poolGate while poolClosed is unset (_ExitTree sets it); the rest goes to the main thread"),
+        new("audio/FieldAudio.cs", "SafeDecode.Try(clip, () => MpegStream.Open(clip.Mp3), out var failure)", "poolGate",
+            "DecodeSegment, every music segment made ready (the cue's, the next one's, an outgoing voice's): MpegStream, MpegFrameRun, " +
+            "SafeDecode and ToBytes are Ms2.Audio (no engine); the warnings and the stream builds run under poolGate while " +
+            "poolClosed is unset (_ExitTree sets it); the segment goes to the main thread"),
         new("audio/FieldAudio.cs", "SoundsPredecoded++", null,
             "Predecode, an effect event's clip read ahead: the bank read, MpegDecoder, the fade-in bytes (EventFadeIn) and the " +
             "channel correlation (Player3DOutput.Channels) are Ms2.Audio (no engine); the warning goes through EngineCalls, and " +
             "the stream is built on the main thread (its own queue, drained in _Process)"),
-        new("audio/AmbientSounds.cs", "SafeDecode.Try(clip, () => EventLoopPcm.Decode(clip.Mp3, key.Item2), out var failure)", null,
-            "MpegFrameRun into a kept buffer, the channel correlation and power share and the fade-in (EventLoopPcm, Ms2.Audio: no engine); the warning goes through EngineCalls"),
+        new("audio/AmbientSounds.cs", "SafeDecode.Try(clip, () => EventLoopPcm.Open(clip.Mp3, key.Item2), out var failure)", null,
+            "MpegFrameRun into a kept buffer, or a long loop's frame offsets (MpegStream), the channel correlation and power share and the fade-in (EventLoopPcm, Ms2.Audio: no engine); the warning goes through EngineCalls"),
         new("audio/AmbientSounds.cs", "started.Enqueue(() => Start(sound, key, pcm))", null,
             "bytes only (EventLoopPcm, Ms2.Audio: no engine); the stream is built and the buffer returned on the main thread, or " +
             "returned here (EventLoopPcm.Release, no engine) when the field left while it decoded"),
@@ -96,6 +96,10 @@ public class PoolThreadEngineCallTests
             "a field npc model's texture pixels ahead of its prep step or spawn: ModelBuilder.DecodeOffThread reads the entry, then " +
             "builds and loads the Image under EngineCalls.Gate while the quit has not closed it; a layer whose field left has the " +
             "worker dispose its images under the same gate; the textures are made on the main thread (ModelBuilder.Dds)"),
+        new("audio/StreamFeed.cs", "new Thread(Run)", null,
+            "StreamFeeder, the streamed voices' feeder: the decode is Ms2.Audio (MpegStreamCursor, no engine); its engine calls " +
+            "(the playbacks' frame counts and pushes, the deferred drain call) run under lock (EngineCalls.Gate) while EngineCalls.Closed " +
+            "is unset, and a voice is taken off (StreamFeed.Stop) before its player is freed"),
         new("scripts/StallRecorder.cs", "new Thread(sampler.Run)", null,
             "the stall recorder's sampler (off unless MS2_STALL is set): reads /proc and writes its TSV, no engine call; the recorder stops and joins it when it leaves the tree"),
         new("tests/OptionsThreadsCheck.cs", "new Thread(() =>", null,

@@ -32,7 +32,7 @@ public partial class AmbientSounds : Node3D
 
     sealed class Sound
     {
-        public AudioStreamPlayer3D Player;
+        public AmbientVoice Player;
         public bool On = true;    // CSoundEvent m_nStopped clear: the manager's update starts it
         public int Index;         // in gains
         public SoundClip Clip;
@@ -58,10 +58,10 @@ public partial class AmbientSounds : Node3D
             if (gains.PastSilentChanged(s.Index, out bool past))
             {
                 // a loop: stopped while silent, played again on the way back
-                if (past) s.Player.Stop();
+                if (past) s.Player.StopVoice();
                 // FMOD's event kept running while virtual: back where it is by now, at its full level (EventFadeIn.LoopPosition)
                 else if (s.On && s.Player.Stream != null)
-                    s.Player.Play((float)EventFadeIn.LoopPosition(clock - s.StartedAt, s.LoopBegin, s.LoopEnd, s.Rate));
+                    s.Player.PlayFrom(EventFadeIn.LoopPosition(clock - s.StartedAt, s.LoopBegin, s.LoopEnd, s.Rate));
             }
         }
     }
@@ -119,8 +119,8 @@ public partial class AmbientSounds : Node3D
             if (on) { gains.Set(s.Index, curve, s.Clip.Volume, s.At, stopsPastSilent: true, stereoCorrelation: s.Stereo.Correlation, leftShare: s.Stereo.LeftShare); Place(s); }
             else gains.Clear(s.Index);
         }
-        if (!on) s.Player.Stop();
-        else if (s.Player.Stream != null && !s.Player.Playing && !Past(s)) s.Player.Play();
+        if (!on) s.Player.StopVoice();
+        else if (s.Player.Stream != null && !s.Player.Playing && !Past(s)) s.Player.PlayFrom(0);
     }
 
     /// <summary>Whether the entity has a sound and it is set to play (null: no sound).</summary>
@@ -138,7 +138,7 @@ public partial class AmbientSounds : Node3D
         var pos = FieldBuilder.ToGodotPoint(e.Position);
         float max = clip.MaxDistance > 0 ? clip.MaxDistance : (float)e.Number("SoundRadius", 1500);
         float min = clip.MinDistance > 0 ? clip.MinDistance : 60;
-        var player = new AudioStreamPlayer3D
+        var player = new AmbientVoice
         {
             Name = e.Name, Position = pos, VolumeDb = Mathf.LinearToDb(clip.Volume), Bus = SoundBuses.Of(clip.Category),
             AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.InverseDistance, UnitSize = min, MaxDistance = max,
@@ -174,7 +174,7 @@ public partial class AmbientSounds : Node3D
         var key = (clip.Name, clip.Event?.FadeIn ?? 0);
         if (!decoded.TryGetValue(key, out var task)) decoded[key] = task = Task.Run(() =>
         {
-            var pcm = SafeDecode.Try(clip, () => EventLoopPcm.Decode(clip.Mp3, key.Item2), out var failure);
+            var pcm = SafeDecode.Try(clip, () => EventLoopPcm.Open(clip.Mp3, key.Item2), out var failure);
             if (failure != null) EngineCalls.Warn(failure);
             return pcm;
         });
@@ -231,13 +231,15 @@ public partial class AmbientSounds : Node3D
     bool Past(Sound s) => s.Clip.Rolloff != null && gains.IsPast(s.Index);
 
     /// <summary>The decoded loop played: <paramref name="pcm"/>'s bytes with the event's fade-in on its first pass, looping
-    /// over its loop range (<see cref="EventFadeIn"/>), in the one stream of its <paramref name="key"/>. A stereo clip's
+    /// over its loop range (<see cref="EventFadeIn"/>), in the one stream of its <paramref name="key"/>; a long loop from its
+    /// frames (<see cref="EventLoopPcm.Stream"/>), the same samples, each emitter reading its own place. A stereo clip's
     /// curve volume and panning strength are set again for its channels (Player3DOutput).</summary>
     void Start(Sound s, (string, int) key, EventLoopPcm pcm)
     {
         var p = s.Player;
         if (!GodotObject.IsInstanceValid(p) || !p.IsInsideTree()) return;   // the field changed or quit while the clip decoded
-        if (!streams.TryGetValue(key, out var wav))
+        AudioStreamWav wav = null;
+        if (pcm.Stream == null && !streams.TryGetValue(key, out wav))
         {
             streams[key] = wav = new AudioStreamWav
             {
@@ -251,7 +253,13 @@ public partial class AmbientSounds : Node3D
         s.Stereo = stereo;
         (s.LoopBegin, s.LoopEnd, s.Rate, s.StartedAt) = (pcm.LoopBegin, pcm.LoopEnd, pcm.Rate, clock);
         if (s.Clip.Rolloff != null && !float.IsNaN(stereo.Correlation) && gains.Has(s.Index)) { gains.SetStereo(s.Index, stereo.Correlation, stereo.LeftShare); Place(s); }
-        p.Stream = wav;
-        if (s.On && !Past(s)) p.Play();
+        bool play = s.On && !Past(s);
+        if (pcm.Stream is { } loop)
+        {
+            if (play) p.PlayLoop(loop, pcm.FadeFrames);
+            else p.HoldLoop(loop, pcm.FadeFrames);
+        }
+        else if (play) p.PlayWav(wav);
+        else p.Stream = wav;
     }
 }

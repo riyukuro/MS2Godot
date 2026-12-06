@@ -54,7 +54,7 @@ public partial class MusicSwitchDriver : Node
     {
         var playing = new Dictionary<ulong, double>();
         foreach (var n in audio.GetChildren())
-            if (n is AudioStreamPlayer { Playing: true } p && p.Bus == SoundBuses.Music) playing[p.GetInstanceId()] = p.GetPlaybackPosition();
+            if (n is MusicVoice { Playing: true } p && p.Bus == SoundBuses.Music) playing[p.GetInstanceId()] = p.Position;
         return playing;
     }
 

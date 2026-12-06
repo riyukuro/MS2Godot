@@ -20,6 +20,14 @@ public sealed class EventLoopPcm
     /// <summary>The sound's channels before the fade (<see cref="Player3DOutput.Channels(Pcm16)"/>).</summary>
     public StereoChannels Stereo;
 
+    /// <summary>A long loop's frames, which it plays from as it goes (<see cref="Open"/>) in place of <see cref="Bytes"/>, with
+    /// the fade-in's frames: its voice reads the stream above sample for sample (MpegStreamTests). Null when decoded.</summary>
+    public MpegStream Stream;
+    public int FadeFrames;
+
+    /// <summary>The PCM size over which <see cref="Open"/> streams a loop (12 s of 44.1 kHz stereo).</summary>
+    public const int StreamOverBytes = 2 << 20;
+
     /// <summary>The stream's 16-bit little-endian bytes; empty once released.</summary>
     public ReadOnlySpan<byte> Bytes => buffer == null ? default : buffer.AsSpan(0, Length);
 
@@ -59,6 +67,19 @@ public sealed class EventLoopPcm
         r.Stereo = Player3DOutput.Channels(MemoryMarshal.Cast<byte, short>(r.buffer.AsSpan(0, frames * r.Channels * 2)), r.Channels);
         r.Length = EventFadeIn.BakeInPlace(r.buffer, frames, r.Channels, r.Rate, fadeInMs, true, out r.LoopBegin, out r.LoopEnd);
         return r;
+    }
+
+    /// <summary>
+    /// A field's ambient loop: one whose PCM is over <see cref="StreamOverBytes"/> as its frames (<see cref="Stream"/>, its loop
+    /// range and channels as <see cref="Decode"/> gives them, the channels from one decode pass with nothing kept), a shorter
+    /// one (or one that is not a bank payload) decoded (<see cref="Decode"/>). Null without a payload.
+    /// </summary>
+    public static EventLoopPcm Open(byte[] mpeg, int fadeInMs)
+    {
+        var run = mpeg == null ? null : MpegFrameRun.Open(mpeg);
+        if (run == null || (long)run.SampleCount * 2 <= StreamOverBytes || MpegStream.Open(mpeg) is not { } s) return Decode(mpeg, fadeInMs);
+        int n = EventFadeIn.Frames(fadeInMs, s.Rate);
+        return new EventLoopPcm { Stream = s, Rate = s.Rate, Channels = s.Channels, FadeFrames = n, LoopBegin = n, LoopEnd = n + s.Frames, Stereo = s.Stereo() };
     }
 
     /// <summary>Gives the buffer back for the next decode; <see cref="Bytes"/> is empty after. Safe to call again and from
