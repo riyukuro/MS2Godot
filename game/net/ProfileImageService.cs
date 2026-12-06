@@ -38,7 +38,7 @@ public sealed partial class ProfileImageService : Node
         var im = new ProfileImages { Exists = name => name.Length > 0 && FileAccess.FileExists(Dir + name) };
         im.NoProfile = CommonResource("DEFAULT_PROFILE_IMAGE_PATH");
         im.DownloadRequested += (key, url, name) =>
-            instance?.Fetch(Dir, key, url, name, ok => { if (ok) textures.Remove(name); Images.Downloaded(key, ok); });
+            instance?.Fetch(Images.Host, Dir, key, url, name, ok => { if (ok) textures.Remove(name); Images.Downloaded(key, ok); });
         return im;
     }
 
@@ -47,7 +47,7 @@ public sealed partial class ProfileImageService : Node
         var gm = new GuildMarks { Exists = name => name.Length > 0 && FileAccess.FileExists(GuildDir + name) };
         gm.NoGuild = CommonResource("DEFAULT_GUILD_MARK_IMAGE_PATH");
         gm.DownloadRequested += (key, url, name) =>
-            instance?.Fetch(GuildDir, key, url, name, ok => { if (ok) markTextures.Remove(name); Marks.Downloaded(key, ok); });
+            instance?.Fetch(Marks.Host, GuildDir, key, url, name, ok => { if (ok) markTextures.Remove(name); Marks.Downloaded(key, ok); });
         return gm;
     }
 
@@ -95,10 +95,10 @@ public sealed partial class ProfileImageService : Node
     }
 
     /// <summary>A key's download into <paramref name="dir"/> (a .part file renamed when complete); <paramref name="done"/> gets
-    /// whether the file is in. No host: failed at once.</summary>
-    void Fetch(string dir, string key, string url, string name, Action<bool> done)
+    /// whether the file is in. No <paramref name="host"/> (the caller's, which built <paramref name="url"/>): failed at once.</summary>
+    void Fetch(string host, string dir, string key, string url, string name, Action<bool> done)
     {
-        if (string.IsNullOrEmpty(Images.Host)) { done(false); return; }
+        if (string.IsNullOrEmpty(host)) { done(false); return; }
         DirAccess.MakeDirRecursiveAbsolute(dir);
         string part = dir + name + ".part";
         var http = new HttpRequest { DownloadFile = part, Timeout = 20 };
