@@ -63,7 +63,7 @@ public partial class HudScene
         };
         c.NoticeText += SystemNoticeText;
         c.InventoryRefresh += InventoryButtonsAndFlags;
-        c.TalkEnd += () => { if (live.TalkNpcId != 0) live.EndTalk(); };   // vfunc_67: SendNpcTalkMode0
+        c.TalkEnd += live.EndTalkMode0;   // vfunc_67: SendNpcTalkMode0
         c.Unloaded += UnloadUnlimitedEnchant;
         unlimitedEnchant = c;
         BindBoxAnswers();

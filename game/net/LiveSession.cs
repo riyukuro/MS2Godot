@@ -1412,6 +1412,14 @@ public partial class LiveSession : Node
     public Func<bool> IsTalking = () => false;
     /// <summary>A dialog opened from the talk ends it: UITalkManager::SendNpcTalkMode0 (NpcTalk 0) and the talk's state clears.</summary>
     public void EndTalk() { SendTalk(new NpcTalkEndRequest()); TalkEnded?.Invoke(); }
+    /// <summary>UITalkManager::SendNpcTalkMode0 (uitalkcinematic.cpp:1439): nothing without a talk; a talk without an npc
+    /// (FUN_141b213c0) sends nothing, any other sends NpcTalk 0; both reset the talk.</summary>
+    public void EndTalkMode0()
+    {
+        if (!IsTalking()) return;
+        if (TalkNpcId != 0) SendTalk(new NpcTalkEndRequest());
+        TalkEnded?.Invoke();
+    }
     public event Action TalkEnded;
     /// <summary>The talk's state cleared (m_nTalking 0): by a talk end of ours, the server's close, the npc leaving or its range, or the field's end.</summary>
     public event Action TalkOver;

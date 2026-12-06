@@ -27,7 +27,7 @@ public partial class HudScene
         var table = hudModel.Tables.Items;
         ShowItemEnchant(book, cat => BagItemsOf(live, cat, table), (id, rank) => CountItems(live, id, rank),
             Ms2.Ui.Hud.LapenshardUpgradeTabPage.TagCounter(() => live.Items.All, table, itemUse.Error),
-            () => live.GameSession?.ServerTime ?? 0, () => { if (live.TalkNpcId != 0) live.EndTalk(); },   // vfunc_67: SendNpcTalkMode0
+            () => live.GameSession?.ServerTime ?? 0, live.EndTalkMode0,   // vfunc_67: SendNpcTalkMode0
             () => ItemEnchantDialogController.WornLayerItems(live.Me.Equips, table, Ms2Godot.Net.LiveSession.WornLayer));
     }
 
