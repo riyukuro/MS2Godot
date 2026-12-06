@@ -1,0 +1,463 @@
+using Ms2.Avm2;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+
+namespace Ms2.Ui.Shop;
+
+/// <summary>
+/// UIMeratMarketDialog (client/ms2/uimeratmarketdialog.cpp, OnLoadComplete @0x1412e9890; "MeratMarketDialog", UI id 0x4ec1, movie
+/// uimeratmarketdialog): the meret market with its tabs, the home (0), the blue and red shops (1, 2), the designers' shop (3), my shop (4),
+/// the bookmarks (5), the basket (6), the limited tab (7) and the search tab (8).
+/// <list type="bullet">
+/// <item>OnLoadComplete: initData with the tab list (BuildTabs @0x1412fbb10: only the tabs the features allow, the event tab only while
+/// one runs), the selected tab, unitPageCount 5, the model counts, the radio labels, the balances, the notice and the search drop-down
+/// (BuildSearchProvider @0x1412fcda0).</item>
+/// <item>OnChangeTab (@0x1412fe0d0): the tab is stored and its page filled once (LoadTab @0x1412f3b00: initDataTo with the page's data,
+/// the gender and job drop-downs; my shop asks modes 0x0b and 0x0c); the home tab and a shop tab ask the category (mode 0x65, my
+/// designers' mode 0x66); the limited tab, once loaded, asks mode 0x67; leaving my shop clears the seller state.</item>
+/// <item>The search (OnClickSearchAll @0x14130e350 with ApplySearchAll @0x141310110 and FillSearchData @0x14130fc10) reads the movie's
+/// getSearchAllData, runs the ban check, fills the condition and marks a send; <see cref="Tick"/> (vfunc_15) sends it, mode 0x68 for a
+/// search and 0x1b for a category list. A page request (OnChangePageRequest) sets the page and the direction and marks a send.</item>
+/// </list>
+/// STILL-OPEN: the shop rows and the result paging of the answers (the premium row writer, CMeratMarketPremiumProduct rows, the category
+/// lists BuildCategoryList and BuildShopTabs, the best pages), the home banners and the premium sale, the limited tab and the random
+/// sale picks, my shop / basket / bookmark tab commands (OnCommandMyShop, OnCommandBasket, OnCommandBookmark, OnCommandLimited), the
+/// avatars (InitAvatars, OnChangeModel, equip all, un-equip, preview coloring), buy / report / recipe / preview / basket / bookmark
+/// of a row, the ugc terms box (ShowUgcTerms, region 1 only), the refresh buttons' cool-down gate (vfunc_43 of the platform), the star
+/// shop, the model house button (feature 0xec), the blind targets, the big-data log, FUN_1418bee30(data, 10000), the market mode 0x65
+/// search of the whole answer. IsShopTab is taken as a category of 10 or more (10 the hot list, 11 the new list).
+/// </summary>
+public sealed class MeratMarketDialogController : UiController
+{
+    public const int UiId = 0x4ec1;
+    public const int UnitPageCount = 5;
+    public const int TabCount = 9;
+    /// <summary>The send's condition tail (m_40), 0x12 for this dialog.</summary>
+    const int ConditionTail = 0x12;
+
+    public override string Movie => "uimeratmarketdialog";
+    protected override string EntityMethod => "";
+    const string EntityClass = "scaleform.ms2.controls.dialog.MeratMarket.MeratMarketDialog";
+    public override string TypeName => "MeratMarketDialog";
+
+    public override AsObject FindEntity()
+    {
+        static bool Is(AsClass k) { for (; k != null; k = k.Super) if (k.Name == EntityClass) return true; return false; }
+        static Ms2.Avm2.Flash.AsDisplayObject Walk(Ms2.Avm2.Flash.AsDisplayObject o)
+        {
+            if (Is(o.Class)) return o;
+            if (o is Ms2.Avm2.Flash.AsContainer c) foreach (var k in c.Children) if (Walk(k) is { } r) return r;
+            return null;
+        }
+        return Host.Player.Root == null ? null : Walk(Host.Player.Root);
+    }
+
+    // ---- host-set parts -------------------------------------------------------------------------------------------
+    public Action<IOutPacket> Send = _ => { };
+    /// <summary>The feature switches: 0x108 (the home tab layout), 0xec (the model house button).</summary>
+    public Func<int, bool> Feature = _ => false;
+    /// <summary>FUN_1406a56f0 (the blue shop), IsRedMeratEnabled, IsUgcMarketEnabled, HasEventTab.</summary>
+    public bool BlueEnabled = true, RedEnabled, UgcEnabled = true, EventTab;
+    /// <summary>The blue and red meret balances (GetMeratBalance, GetRedMeratBalance).</summary>
+    public Func<long> BlueBalance = () => 0, RedBalance = () => 0;
+    /// <summary>FUN_1409404f0: a balance as text.</summary>
+    public Func<long, string> Money = n => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>CMeratMarketMan::GetMarketNotice.</summary>
+    public Func<string> MarketNotice = () => "";
+    /// <summary>The local player's gender (0 male, 1 female) and job group (200 none).</summary>
+    public Func<int> PlayerGender = () => 0, PlayerJob = () => 200;
+    /// <summary>The jobs of the drop-down (FUN_140222be0 and the job table): the job code and its name.</summary>
+    public Func<IReadOnlyList<(int Code, string Name)>> Jobs = () => Array.Empty<(int, string)>();
+    /// <summary>CBanTextChecker on the search text: the message, null when it passes.</summary>
+    public Func<string, string> BanText = _ => null;
+    /// <summary>The default tab (DefaultTab @0x14130a... with the game event's open tab, the opener's query), -1 for none.</summary>
+    public int OpenTab = -1;
+    /// <summary>The host's handling of the buttons that open other windows (STILL-OPEN, see the class text): buy meret, the refresh buttons,
+    /// the star shop.</summary>
+    public Action BuyMerat = () => { }, StarShop = () => { };
+    public Action<int> RefreshMerat = _ => { };
+    /// <summary>The call-backs the client answers with a flow of its own (a row's buy, report, recipe, preview, basket, bookmark, the
+    /// avatar and my shop / basket / bookmark / limited commands): the method name and the arguments.</summary>
+    public Action<string, object[]> Command = (_, _) => { };
+
+    // ---- state --------------------------------------------------------------------------------------------------------
+    /// <summary>m_250, the current tab.</summary>
+    public int Tab { get; private set; }
+    /// <summary>m_254, the current category (10 the hot list, 11 the new list in a shop).</summary>
+    public int Category { get; private set; }
+    /// <summary>The search condition (CMeratMarketSchCond): m_18 category, m_30 page, m_44 back, m_48 tab index, text.</summary>
+    public int SearchCategory { get; private set; }
+    public int SearchPage { get; private set; } = 1;
+    public bool SearchBack { get; private set; }
+    public bool SearchReset { get; private set; }
+    public int SearchSort { get; private set; }
+    public int SearchGender { get; private set; } = 2;
+    public int SearchLevel { get; private set; } = 200;
+    public int SearchCurrency { get; private set; }
+    public int SearchTabIndex { get; private set; }
+    public string SearchText { get; private set; } = "";
+    /// <summary>m_dirty bit 1: a search or a category request is to be sent at the next frame; <see cref="SearchPending"/> is the search
+    /// flavour (mode 0x68), else a category request (mode 0x65, or 0x1b with the condition).</summary>
+    public bool SendPending { get; private set; }
+    public bool SearchPending { get; private set; }
+    /// <summary>The tabs whose page was filled (GetTabCount / MarkTab).</summary>
+    readonly bool[] loaded = new bool[TabCount];
+    object layerPage;
+    /// <summary>The tab names (TabName @0x14130a1b0), the page of a tab is its name and "Page".</summary>
+    public static string TabName(int tab) => tab switch
+    {
+        0 => "m_tabHome", 1 => "m_tabBlueShop", 2 => "m_tabRedShop", 3 => "m_tabDesigners", 4 => "m_tabMyShop",
+        5 => "m_tabBookmark", 6 => "m_tabBasket", 7 => "m_tabLimited", 8 => "m_tabSearch", _ => "",
+    };
+    /// <summary>ShopKindOf (@0x14130a210): the shop kind of a tab, 5 for the tabs with no shop.</summary>
+    public static int ShopKindOf(int tab) => tab is >= 0 and <= 3 ? tab : 5;
+    /// <summary>IsShopTab as the hot and new category lists (10 and 11).</summary>
+    public static bool IsShopCategory(int category) => category >= 10;
+
+    string Text(string key) => key;
+
+    // ---- load ---------------------------------------------------------------------------------------------------------
+    /// <summary>OnLoadComplete (@0x1412e9890), see the class text.</summary>
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        layerPage = Host.Child("m_layerPage");
+        Tab = ResolveTab(OpenTab >= 0 && OpenTab < TabCount && (OpenTab != 7 || EventTab) ? OpenTab : 0);
+        var tabs = new List<object>();
+        BuildTabs(tabs);
+        var data = new List<(string, object)>
+        {
+            ("arrTab", ToArray(tabs)),
+            ("selectedTabIndex", Tab),
+            ("unitPageCount", UnitPageCount),
+            ("myModelIndex", 0),
+            ("modelCount", 5),
+            ("equipContCount", 7),
+            ("bgAlpha", 100),
+            ("radio1Label", "$s_meratmarket_radio_my_character"),
+            ("radio2Label", PlayerGender() == 0 ? "$s_meratmarket_radio_mannequin_female" : "$s_meratmarket_radio_mannequin_male"),
+            ("useUgcMarket", UgcEnabled),
+            ("useRedMerat", RedEnabled),
+        };
+        if (RedEnabled) data.Add(("redMerat", Money(RedBalance())));
+        data.Add(("dpDropDownSearch", DataProvider(BuildSearchItems())));
+        data.Add(("blueMerat", Money(BlueBalance())));
+        data.Add(("notice", MarketNotice()));
+        data.Add(("useMeratRefreshButton", false));   // IsRegionCN
+        data.Add(("useStarShop", false));             // IsStarPointEventActive: STILL-OPEN
+        Host.Invoke(Host.Entity, "initData", Host.Obj(data.ToArray()));
+    }
+
+    public override void Close()
+    {
+        base.Close();
+        layerPage = null;
+        Array.Clear(loaded);
+        SendPending = SearchPending = false;
+    }
+
+    int ResolveTab(int tab)
+    {
+        if (tab != 0) return tab;
+        if (BlueEnabled) return 0;
+        if (RedEnabled) return 2;
+        if (UgcEnabled) return 3;
+        return 6;
+    }
+
+    object ToArray(IEnumerable<object> values)
+    {
+        var arr = Host.RT.Construct(Host.RT.GetClass("Array"), Array.Empty<object>());
+        foreach (var v in values) Host.Invoke(arr, "push", v);
+        return arr;
+    }
+
+    object DataProvider(IEnumerable<object> values)
+    {
+        var dp = Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
+        foreach (var v in values) Host.Invoke(dp, "push", v);
+        return dp;
+    }
+
+    void AddTab(List<object> tabs, int index, string label, string tooltip, string pageCls, string clsName)
+    {
+        tabs.Add(Host.Obj(
+            ("clsName", clsName.Length == 0 ? "UIMeratMarketDialog_tab" : clsName),
+            ("name", TabName(index)),
+            ("label", label),
+            ("tooltip", tooltip),
+            ("tabIndex", index),
+            ("pageCls", pageCls),
+            ("visible", index != 8)));
+    }
+
+    /// <summary>BuildTabs (@0x1412fbb10): the home layout of feature 0x108 puts the limited tab before the designers' tabs.</summary>
+    void BuildTabs(List<object> tabs)
+    {
+        bool home = BlueEnabled;
+        void Limited() => AddTab(tabs, 7, "$s_meratmarket_title_limited", "$s_meratmarket_tooltip_tab_limited", "UIMeratMarketDialog_limited", "UIMeratMarketDialog_tab_limited");
+        void Ugc()
+        {
+            AddTab(tabs, 3, "$s_meratmarket_title_designers", "$s_meratmarket_tooltip_tab_designers", "UIMeratMarketDialog_shop", "");
+            AddTab(tabs, 4, "$s_meratmarket_title_myshop", "$s_meratmarket_tooltip_tab_myshop", "UIMeratMarketDialog_myshop", "");
+            AddTab(tabs, 5, "", "$s_meratmarket_tooltip_tab_bookmark", "UIMeratMarketDialog_bookmark", "");
+        }
+        bool newHome = Feature(0x108);
+        if (home) AddTab(tabs, 0, "", "$s_meratmarket_tooltip_tab_home", newHome ? "UIMeratMarketDialog_home_newbm" : "UIMeratMarketDialog_home", "UIMeratMarketDialog_tab_home");
+        if (BlueEnabled) AddTab(tabs, 1, "$s_meratmarket_title_blue", "$s_meratmarket_tooltip_tab_premium", "UIMeratMarketDialog_shop", "");
+        AddTab(tabs, 6, "", "$s_meratmarket_tooltip_tab_basket", "UIMeratMarketDialog_basket", "");
+        if (RedEnabled) AddTab(tabs, 2, "$s_meratmarket_title_red", "$s_meratmarket_tooltip_tab_red", "UIMeratMarketDialog_shop", "");
+        if (newHome)
+        {
+            if (EventTab) Limited();
+            if (UgcEnabled) Ugc();
+        }
+        else
+        {
+            if (UgcEnabled) Ugc();
+            if (EventTab) Limited();
+        }
+        AddTab(tabs, 8, "", "", "UIMeratMarketDialog_search", "");
+    }
+
+    /// <summary>BuildSearchProvider (@0x1412fcda0).</summary>
+    IEnumerable<object> BuildSearchItems()
+    {
+        yield return Host.Obj(("label", "$s_meratmarket_dropdown_search_all"), ("tabIndex", 0));
+        if (BlueEnabled) yield return Host.Obj(("label", "$s_meratmarket_dropdown_search_blue"), ("tabIndex", 1));
+        if (RedEnabled) yield return Host.Obj(("label", "$s_meratmarket_dropdown_search_red"), ("tabIndex", 2));
+        if (UgcEnabled) yield return Host.Obj(("label", "$s_meratmarket_dropdown_search_designers"), ("tabIndex", 3));
+    }
+
+    // ---- tabs ---------------------------------------------------------------------------------------------------------
+    /// <summary>OnChangeTab (@0x1412fe0d0).</summary>
+    public void ChangeTab(int tab)
+    {
+        if (Host?.Entity == null || tab < 0 || tab >= TabCount) return;
+        int prev = Tab;
+        Tab = tab;
+        bool fresh = !loaded[tab];
+        if (fresh) LoadTab(tab);
+        if (prev == 7 && !EventTab) Host.Invoke(Host.Entity, "setVisibleLimitedTab", false);
+        if (tab == 0) SelectCategory(ShopKindOf(tab), 10);
+        else if (tab == 7 && !fresh) Send(new MeretMarketModeRequest(0x67));
+    }
+
+    /// <summary>LoadTab (@0x1412f3b00): the page's data, once.</summary>
+    void LoadTab(int tab)
+    {
+        loaded[tab] = true;
+        var data = new List<(string, object)>();
+        int shop = 2;
+        switch (tab)
+        {
+            case 0:
+                data.Add(("banners", ToArray(Array.Empty<object>())));
+                data.Add(("homeBannerShowTick", 0));   // MeratMarketHomeBannerShowTick: STILL-OPEN
+                break;
+            case 4:
+                Send(new MeretMarketModeRequest(0x0b));
+                Send(new MeretMarketModeRequest(0x0c));
+                break;
+            case 5:
+                data.Add(("sellerMax", 16));
+                data.Add(("arrSeller", ToArray(Array.Empty<object>())));
+                AddGenderJob(data, true);
+                break;
+            case 6:
+                data.Add(("arrItems", ToArray(Array.Empty<object>())));
+                break;
+            case 1: case 2: case 3:
+                shop = tab == 3 ? 1 : 0;
+                AddGenderJob(data, true);
+                data.Add(("bestPageClsName", shop == 0 ? "UIMeratMarketDialog_shop_bestpage" : "UIMeratMarketDialog_shop_bestpage_2"));
+                break;
+            case 8:
+                data.Add(("arrSearch", ToArray(new[] { Host.Obj(("label", "$s_meratmarket_search_category"), ("findWord", ""), ("id", 1)) })));
+                AddGenderJob(data, false);
+                break;
+        }
+        var page = layerPage == null ? null : Host.Get(layerPage, TabName(tab) + "Page");
+        if (page != null && page is not Undefined)
+            Host.Invoke(Host.Entity, "initDataTo", page, Host.Obj(data.ToArray()), shop == 2 ? "" : shop == 0 ? "premium" : "ugc");
+    }
+
+    /// <summary>SetGenderSelection and FillJobDropDown: the player's gender and job, or every gender and job.</summary>
+    void AddGenderJob(List<(string, object)> data, bool mine)
+    {
+        int gender = mine ? PlayerGender() : 2;
+        data.Add(("genderData", Host.Obj(("male", 0), ("female", 1), ("all", 2), ("selected", gender))));
+        int job = mine ? PlayerJob() : 200;
+        var list = new List<object> { Host.Obj(("label", "$s_blackmarket_dropdown_joball"), ("jobCode", 200)) };
+        int selected = 0;
+        foreach (var (code, name) in Jobs())
+        {
+            if (code is 0 or 1) continue;
+            list.Add(Host.Obj(("label", name), ("jobCode", code)));
+            if (code == job) selected = list.Count - 1;
+        }
+        data.Add(("dpDropDownJob", DataProvider(list)));
+        data.Add(("dpDropDownJobSelectedIndex", selected));
+    }
+
+    /// <summary>SelectCategory (@0x1412f9990): a shop category asks the shop's list.</summary>
+    void SelectCategory(int kind, int category)
+    {
+        if (kind == 5 || !IsShopCategory(category)) return;
+        Category = category;
+        if (kind == 3) Send(new MeretMarketModeRequest(0x66));
+        else Send(new MeretMarketTabRequest((byte)kind, (byte)category));
+    }
+
+    // ---- search -------------------------------------------------------------------------------------------------------
+    static int GenderCode(int g) => g switch { 2 => 3, 0 => 1, 1 => 2, _ => 0 };   // FUN_140222b30
+    static int LevelMask(int l) => l switch   // FUN_1402227e0
+    {
+        200 => 0xfff, 1 => 1, 10 => 2, 20 => 4, 30 => 8, 40 => 0x10, 50 => 0x20, 60 => 0x40, 70 => 0x80, 80 => 0x100, 90 => 0x200, 100 => 0x400, 110 => 0x800, _ => 0,
+    };
+
+    /// <summary>FillSearchData (@0x14130fc10): the movie's gender, sort, level and page into the condition.</summary>
+    void FillSearchData(object data, bool force)
+    {
+        int gender = 2, job = 200;
+        if (data != null && data is not Undefined)
+        {
+            var g = Host.Get(data, "gender");
+            if (!Rt.IsNullish(g)) gender = (int)Rt.ToNumber(g);
+            var so = Host.Get(data, "sort");
+            SearchSort = Rt.IsNullish(so) ? 0 : (int)Rt.ToNumber(Host.Get(so, "sortValue"));
+            var sj = Host.Get(data, "sortJob");
+            if (!Rt.IsNullish(sj)) job = (int)Rt.ToNumber(Host.Get(sj, "jobCode"));
+            SearchPage = (int)Rt.ToNumber(Host.Get(data, "page"));
+        }
+        SearchGender = Tab == 8 || force ? gender : 2;
+        SearchLevel = Tab == 8 || force ? job : 200;
+        SearchCurrency = Tab switch { 1 => 1, 2 => 2, _ => 0 };
+        SearchBack = false;
+    }
+
+    /// <summary>OnClickSearchAll (@0x14130e350) through ApplySearchAll (@0x141310110): the movie's text, the ban check, the condition.</summary>
+    public void SearchAll(object obj)
+    {
+        if (Host?.Entity == null) return;
+        var data = Host.Invoke(Host.Entity, "getSearchAllData");
+        string word = "";
+        int tabIndex = SearchTabIndex;
+        if (data != null && data is not Undefined)
+        {
+            word = (Rt.ToString(Host.Get(data, "findWord")) ?? "").Trim();
+            if (word.Length == 0) return;
+            if (BanText(word) is { } message)
+            {
+                var page = layerPage == null ? null : Host.Get(layerPage, TabName(Tab) + "Page");
+                if (page != null && page is not Undefined)
+                {
+                    Host.Invoke(page, "buildItemList", DataProvider(Array.Empty<object>()), 0, true);
+                    Host.Invoke(page, "updateNoticeText", Ms2.Quest.ClientFormat.Format(Model.Tables.Common(0xa13), message));
+                }
+                return;
+            }
+            var drop = Host.Get(data, "dropDownData");
+            if (!Rt.IsNullish(drop)) tabIndex = (int)Rt.ToNumber(Host.Get(drop, "tabIndex"));
+        }
+        Category = 1;
+        FillSearchData(obj, true);
+        SearchText = word;
+        SearchCurrency = tabIndex == 2 ? 2 : tabIndex is 1 or 3 ? 1 : 0;
+        SearchTabIndex = tabIndex;
+        SearchPage = 1;
+        SearchCategory = 1;
+        SearchReset = true;
+        SendPending = SearchPending = true;
+    }
+
+    /// <summary>OnChangeList (@0x1412f9490): the page's own search (a category list), a refresh when asked.</summary>
+    bool ChangeList(object[] args, bool refresh)
+    {
+        if (args.Length == 0) return false;
+        if (Tab == 8) { SearchAll(args[0]); SearchReset = refresh; return true; }
+        int category = (int)Rt.ToNumber(Host.Get(args[0], "categoryIndex"));
+        Category = category;
+        if (IsShopCategory(category)) return true;
+        FillSearchData(args[0], false);
+        SearchCategory = category;
+        SearchText = "";
+        SearchReset = refresh;
+        SendPending = true; SearchPending = false;
+        return true;
+    }
+
+    /// <summary>vfunc_15 (each frame): a marked send. A search is mode 0x68 with the sort, a shop category its list, any other category
+    /// mode 0x1b with the condition (the page fix-up of SendMeretMarketMode27: the page stepping back by four).</summary>
+    public void Tick()
+    {
+        if (!SendPending || Host?.Entity == null) return;
+        SendPending = false;
+        if (!SearchPending && IsShopCategory(SearchCategory)) { Send(new MeretMarketTabRequest((byte)ShopKindOf(Tab), (byte)SearchCategory)); return; }
+        int page = SearchPage;
+        var cond = new MeratSearchCond(SearchCategory, (byte)GenderCode(SearchGender), LevelMask(SearchLevel), (byte)SearchSort, SearchText,
+            page, page, (byte)SearchCurrency, (byte)(SearchReset ? 1 : 0), ConditionTail);
+        cond = MeratSearchCond.ForPage(cond, page, SearchBack);
+        Send(SearchPending ? new MeretMarketSortedSearchRequest(cond, (byte)SearchSort) : new MeretMarketSearchRequest(cond));
+        SearchPending = false;
+    }
+
+    // ---- callbacks (vfunc_28, @0x1412ea0e0) -------------------------------------------------------------------------------
+    /// <summary>The names the client answers with a flow of its own, listed in STILL-OPEN: each is handed to <see cref="Command"/>.</summary>
+    static readonly HashSet<string> Commands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "OnChangeModel", "onCheckPreviewColoring", "onClickShowMyEquip", "onClickUnequipAll", "OnClickBuy", "OnClickRandomSalePick",
+        "OnClickBuyEquipAll", "OnUnEquip", "OnClickReport", "onClickBookMark", "onClickRecipe", "onClickPreview", "OnClickBasket",
+        "OnSelectItem", "OnGetSearchAttrVisible", "onClickBanner", "onSearchItemLink", "onClickExtraButton",
+    };
+
+    public override bool OnCallback(string name, object[] args)
+    {
+        switch (name.ToLowerInvariant())
+        {
+            case "onchangetab":
+                if (args.Length > 0) ChangeTab((int)Rt.ToNumber(args[0]));
+                return true;
+            case "onchangehomecategory":
+                if (args.Length >= 2)
+                {
+                    int category = (int)Rt.ToNumber(args[0]);
+                    SelectCategory(ShopKindOf(Tab), category);
+                    if (!Rt.IsNullish(args[1])) Host.Set(args[1], "frame", category == 0xb ? "new" : "hot");
+                }
+                return true;
+            case "onchangecategory": case "onchangelist":
+                ChangeList(args, false);
+                return true;
+            case "onchangecategoryonly":
+                if (args.Length > 0) Category = (int)Rt.ToNumber(args[0]);
+                return true;
+            case "onchangepage":
+                // BuildPage (@0x1412f6a50): the held rows of the page; the rows are STILL-OPEN
+                return true;
+            case "onchangepagerequest":
+                if (args.Length >= 2 && !IsShopCategory(Category))
+                {
+                    SearchPage = (int)Rt.ToNumber(args[0]);
+                    SearchBack = Rt.ToNumber(args[1]) < 0;
+                    SearchReset = false;
+                    SendPending = true; SearchPending = Tab == 8;
+                }
+                return true;
+            case "onclickrefresh":
+                if (IsShopCategory(Category) || Tab == 0) SelectCategory(ShopKindOf(Tab), 10);
+                else ChangeList(args, true);
+                return true;
+            case "onclickbuymerat": BuyMerat(); return true;
+            case "onclickrefreshbluemerat": RefreshMerat(1); return true;
+            case "onclickrefreshredmerat": RefreshMerat(2); return true;
+            case "onclickstarshop": StarShop(); return true;
+            case "onclicksearchall":
+                SearchAll(args.Length > 0 ? args[0] : null);
+                return true;
+        }
+        if (Commands.Contains(name)) { Command(name, args); return true; }
+        if (Tab is 4 or 5 or 6 or 7) { Command(name, args); return base.OnCallback(name, args); }
+        return base.OnCallback(name, args);
+    }
+}
