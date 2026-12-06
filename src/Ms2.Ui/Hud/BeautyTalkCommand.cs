@@ -18,7 +18,7 @@ public sealed class BeautyTalkCommand
     public BeautyShopFlow Shop;
     public BeautyStyleFlow Style;
     public ItemColoringFlow Coloring;
-    /// <summary>The talking npc's object id (GetTalkNpcId); 0 when none.</summary>
+    /// <summary>The talking npc's data id (GetTalkNpcId, CNpc::GetNpcId); 0 when none.</summary>
     public System.Func<int> TalkNpcId = () => 0;
     /// <summary>SendBeauty's queue (FUN_140710590): the enter request.</summary>
     public System.Action<BeautyRequest> Send;

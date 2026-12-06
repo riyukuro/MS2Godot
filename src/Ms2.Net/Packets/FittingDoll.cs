@@ -13,8 +13,8 @@ namespace Ms2.Net.Packets;
 /// 1 (a doll leaves): i32 id;
 /// 6 (an item is put on a doll): i64 the doll's uid, i32 item id, i64 item uid, u8 slot, i32 rarity, the item body;
 /// 7 (an item is taken off): i64 the doll's uid, u8 slot;
-/// 8 (the pose answer): i64 the doll's uid, i32 result (0x17 and 0x18 show the notices 0x86c and 0x86d and pose; 0x19 poses
-///   without a notice; another result is an assertion and poses); read only while client feature 0xd4 is on;
+/// 8 (the pose answer): i64 the doll's uid, i32 result (0x17 and 0x18 show the notices 0x86c and 0x86d and pose; 0x19 does
+///   not pose; another result is an assertion and poses); read only while client feature 0xd4 is on;
 /// 0xb (a refusal): i32 notice id (FUN_14121b840).
 /// Modes 4 and 5 and any other return with nothing read, so they are null here. The handler never tests for the packet's end.
 /// <para>STILL-OPEN: the client returns from modes 0 and 6 without registering the doll or item when the item id has no data
