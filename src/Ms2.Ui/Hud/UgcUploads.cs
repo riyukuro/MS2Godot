@@ -134,6 +134,42 @@ public sealed class ProfileUploadViewer : IUgcViewer
 }
 
 /// <summary>
+/// CUgcViewerGuildMark (ugcviewerequip.cpp:1250-1320): the guild mark shows on the guild window.
+/// <list type="bullet">
+/// <item>vfunc_3 (@0x1418a1c10) needs the current upload, a local player, a guild, the file on disk and a thumbnail path; the
+/// upload's file becomes it, then the guild window (0x4e4f) SetGuildMarkIfOpen(thumbnail path); no window gives false.</item>
+/// <item>vfunc_4 (@0x1418a1ee0): the window's SetOwnGuildMark; vfunc_5: m_bRefreshed; vfunc_9: 0x6b; vfunc_10: the guild id;
+/// vfunc_6 (@0x1418a2000): CUgcGuildMarkProxy::Write, the guild id alone.</item>
+/// </list>
+/// </summary>
+public sealed class GuildMarkUploadViewer : IUgcViewer
+{
+    readonly UgcManager manager;
+    public GuildMarkUploadViewer(UgcManager manager, long guildId) { this.manager = manager; GuildId = guildId; }
+
+    /// <summary>m_mark.m_nGuildId.</summary>
+    public long GuildId { get; }
+    public bool Refreshed { get; private set; }
+    public bool HasContent => false;
+    public long Value => GuildId;
+    public int Id => 0x6b;
+
+    public bool Preview(UgcUploadFile file)
+    {
+        var ctrl = manager.Current;
+        if (file == null || ctrl == null || !manager.HasLocalPlayer() || manager.GuildId() == 0) return false;
+        if (!manager.Files.Exists(file.Path) || file.ThumbnailPath.Length == 0) return false;
+        ctrl.File = file;
+        if (manager.GuildDialog() is not { } guild) return false;
+        guild.SetGuildMarkIfOpen(file.ThumbnailPath);
+        return true;
+    }
+
+    public void Restore() => manager.GuildDialog()?.SetOwnGuildMark();
+    public void MarkRefreshed() => Refreshed = true;
+}
+
+/// <summary>
 /// CUgcUploadCtrl: one upload, its kind, dialog, picked file and viewer, and m_upload (the type, uid, name, the
 /// answer's path) with m_strResult, the file PrepareUpload chose to post.
 /// </summary>
@@ -156,13 +192,13 @@ public sealed class UgcUploadCtrl
     public long ItemUid { get; set; }
 
     /// <summary>
-    /// PrepareUpload(0). Kind 5 is FUN_1418a43d0 (ugcviewerequip.cpp:1579): no file gives 0xb, else the file's
-    /// thumbnail is the one posted. Only the profile upload opens here (OpenProfileUpload), so no other kind's
-    /// prepare runs; STILL-OPEN: theirs.
+    /// PrepareUpload(uid) (PrepareUploadByKind). Kinds 5 and 6 are FUN_1418a43d0 (ugcviewerequip.cpp:1579): no file gives
+    /// 0xb, else the file's thumbnail is the one posted. Only the profile and guild mark uploads prepare here; STILL-OPEN:
+    /// the other kinds' prepares.
     /// </summary>
     public int PrepareUpload()
     {
-        if (Kind != UgcManager.ProfileKind) return 0xd;
+        if (Kind is not (UgcManager.ProfileKind or UgcManager.GuildMarkKind)) return 0xd;
         if (File == null) return 0xb;
         Result = File.ThumbnailDir;
         return 0;
@@ -177,6 +213,8 @@ public sealed class UgcUploadCtrl
 public sealed class UgcManager
 {
     public const int ProfileKind = 5;
+    /// <summary>The guild mark upload's kind (OpenGuildMarkUpload's SetKind(6)).</summary>
+    public const int GuildMarkKind = 6;
     public const int UploadDialogId = 0x4e56;
     /// <summary>The equip / cube / mount upload's dialog (UIUGCItemEditDialog, eUI_4e69).</summary>
     public const int EquipDialogId = 0x4e69;
@@ -257,6 +295,17 @@ public sealed class UgcManager
     public Action SendUploadFailed;
     /// <summary>UICharacterListDialog(0x4ef1).FUN_1418ed4e0(character id, key): the lobby's upload.</summary>
     public Action<long, string> LobbyProfile;
+    /// <summary>CGuildManager::GetGuildId: the own guild, 0 for none.</summary>
+    public Func<long> GuildId = () => 0;
+    /// <summary>The guild window (0x4e4f) the guild mark viewer shows on, or null.</summary>
+    public Func<GuildDialogController> GuildDialog = () => null;
+    /// <summary>CBlockManager::FindBlockedAction(8) with its notice (FUN_140a30ad0): true when the guild mark upload is
+    /// blocked. STILL-OPEN: the port has no block manager feed, so nothing blocks.</summary>
+    public Func<bool> GuildMarkBlocked = () => false;
+    /// <summary>SendUGCMode1 (@0x141883170): the upload asked of the game server first.</summary>
+    public Action<UgcUploadCtrl> SendUpload;
+    /// <summary>SendUGCMode3 (@0x1418832a0): the posted upload confirmed to the game server.</summary>
+    public Action<UgcUploadCtrl> SendConfirm;
     /// <summary>SaveBufferToFileW(path, D3DXIFF_PNG, target, rect, 0): the back buffer's left, top, right, bottom written as a
     /// PNG at the client path; false when it is not written.</summary>
     public Func<string, int, int, int, int, bool> SaveBuffer = (_, _, _, _, _) => false;
@@ -283,6 +332,31 @@ public sealed class UgcManager
         Current = ctrl;
         ToggleDialog?.Invoke(UploadDialogId);
     }
+
+    /// <summary>
+    /// OpenGuildMarkUpload (@0x14187ffe0, ugcmanager_4.cpp:802; the guild window's "OnChangeMark"): mode 1 gives notice
+    /// 0x2e7; a blocked action 8 stops with its notice; OpenExclusiveUploadDialog(0x4e56); no guild stops. Then the upload: a
+    /// guild mark viewer for the guild, kind 6, the dialog 0x4e56, toggled open. SetKind(6) (CUgcUploadCtrl::Clear) takes
+    /// the user from the logged in globals.
+    /// </summary>
+    public void OpenGuildMarkUpload()
+    {
+        if (Mode() == 1) { CommonNotice?.Invoke(0x2e7); return; }
+        if (GuildMarkBlocked()) return;
+        if (DialogOpen(UploadDialogId)) return;
+        CloseDialog?.Invoke(EquipDialogId);
+        CloseDialog?.Invoke(0x4e70);
+        long guildId = GuildId();
+        if (guildId == 0) return;
+        var ctrl = new UgcUploadCtrl { Kind = GuildMarkKind, User = User(), Dialog = UploadDialogId };
+        ctrl.Viewer = new GuildMarkUploadViewer(this, guildId);
+        Current = ctrl;
+        ToggleDialog?.Invoke(UploadDialogId);
+    }
+
+    /// <summary>FUN_14088db30 / FUN_14088db90 (ugccubecategorytable.cpp:477): the kinds the game server takes first (1, 2,
+    /// 3, 6, 7, 8, 9).</summary>
+    public static bool ServerFirst(int kind) => kind is 1 or 2 or 3 or 6 or 7 or 8 or 9;
 
     /// <summary>
     /// OpenEquipUpload (@0x14187f3d0, ugcmanager_4.cpp:632): OpenExclusiveUploadDialog(0x4e69) (a dialog that is up refuses;
@@ -505,11 +579,17 @@ public sealed class UgcManager
     // ---- the upload -------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// StartUpload (FUN_141882020, :1162): no upload 0xd, no file 0xb, no local player 0xc, locked already 4. The profile
-    /// kind is not one FUN_14088db30 sends at once (1, 2, 3, 6, 7, 8, 9), so: uid 0, name "", type 1; a blocked upload
-    /// 0x7a; PrepareUpload's error; then UploadPendingUgc. A nonzero result goes to ShowUploadResult now; the post's own
-    /// answers go to <see cref="OnUploaded"/>. (The client's ShowUploadResult(0) after its synchronous upload finds the
-    /// upload already cleared.)
+    /// StartUpload (FUN_141882020, :1162): no upload 0xd, no file 0xb, no local player 0xc, locked already 4.
+    /// <list type="bullet">
+    /// <item>A kind the game server takes first (<see cref="ServerFirst"/>): a blocked upload 0x7a, else SendUGCMode1 and 0,
+    /// with no result shown; the server's mode 2 answer goes to <see cref="OnUploadAccepted"/>. Only the guild mark's viewer
+    /// writes its proxy here; STILL-OPEN: the other server-first kinds' viewers (they keep PrepareUpload's 0xd).</item>
+    /// <item>Else: uid 0, name "", type 1; a blocked upload 0x7a; PrepareUpload's error; then UploadPendingUgc. A nonzero
+    /// result goes to ShowUploadResult now; the post's own answers go to <see cref="OnUploaded"/>. (The client's
+    /// ShowUploadResult(0) after its synchronous upload finds the upload already cleared.)</item>
+    /// </list>
+    /// The client's server-first 0x7a returns with the upload still locked, so no later upload starts until the dialog's
+    /// unlock; here it goes to ShowUploadResult, which unlocks.
     /// </summary>
     public int StartUpload()
     {
@@ -525,6 +605,13 @@ public sealed class UgcManager
         else
         {
             Locked = true;
+            if (ServerFirst(ctrl.Kind) && ctrl.Viewer is GuildMarkUploadViewer)
+            {
+                if (UploadBlocked()) r = 0x7a;
+                else { SendUpload?.Invoke(ctrl); return 0; }
+                ShowUploadResult(r);
+                return r;
+            }
             ctrl.Uid = 0; ctrl.Name = ""; ctrl.UploadType = 1;
             r = UploadBlocked() ? 0x7a : ctrl.PrepareUpload();
             if (r == 0) UploadPending();
@@ -560,9 +647,46 @@ public sealed class UgcManager
     }
 
     /// <summary>
+    /// OnUploadAccepted (@0x14188dd70; OnUgc mode 2): no upload 0xd; another kind 0x5b; else the uid and name, type 1,
+    /// PrepareUpload(uid) and UploadPendingUgc. OnUgc shows a nonzero result (ShowUploadResult); the post's own answers go
+    /// to <see cref="OnUploaded"/>. Returns the result.
+    /// </summary>
+    public int OnUploadAccepted(int kind, long uid, string name)
+    {
+        var ctrl = Current;
+        int r;
+        if (ctrl == null) r = 0xd;
+        else if (ctrl.Kind != kind) r = 0x5b;
+        else
+        {
+            ctrl.Uid = uid; ctrl.Name = name ?? ""; ctrl.UploadType = 1;
+            r = ctrl.PrepareUpload();
+            if (r == 0) { UploadPending(); return 0; }
+        }
+        ShowUploadResult(r);
+        return r;
+    }
+
+    /// <summary>
+    /// OnUgc mode 4: CheckUploadResponse (@0x14188e0d0): no upload 0xd, another kind 0x5b, another uid 0x5c, shown by
+    /// ShowUploadResult; else FUN_141883860(path): with a local player, the viewers' downloads (the guild mark viewer's
+    /// vfunc_8 is the base's 0, so none), then unlock and clear. Returns the check's result.
+    /// </summary>
+    public int OnUploadPath(int kind, long uid, string path)
+    {
+        var ctrl = Current;
+        int r = ctrl == null ? 0xd : ctrl.Kind != kind ? 0x5b : ctrl.Uid != uid ? 0x5c : 0;
+        if (r != 0) { ShowUploadResult(r); return r; }
+        if (!HasLocalPlayer()) return 0;
+        Unlock();
+        return 0;
+    }
+
+    /// <summary>
     /// FUN_141882d80 (:1387): only for the current upload with a viewer. The answer text is m_upload's path;
     /// ShowUploadResult. A finished profile upload sends the key in the field (SendUGCMode11) or hands it to the lobby's
-    /// character list, then unlocks and clears; a failed one sends SendUGCMode0.
+    /// character list, then unlocks and clears; a finished server-first upload (FUN_14088db90) is confirmed with
+    /// SendUGCMode3 and stays locked for the mode 4 answer; a failed one sends SendUGCMode0.
     /// </summary>
     public void OnUploaded(UgcUploadCtrl ctrl, int n, string text)
     {
@@ -570,7 +694,8 @@ public sealed class UgcManager
         ctrl.Path = text;
         ShowUploadResult(n);
         if (n != 0) { SendUploadFailed?.Invoke(); return; }
-        if (ctrl.Kind != ProfileKind) return;   // the other kinds' answers (SendUGCMode3 / 12, the downloads): not opened here
+        if (ServerFirst(ctrl.Kind)) { SendConfirm?.Invoke(ctrl); return; }
+        if (ctrl.Kind != ProfileKind) return;   // kind 10's SendUGCMode12: not opened here
         if (InField() && HasLocalPlayer()) SendProfileKey?.Invoke(text);
         else LobbyProfile?.Invoke(ctrl.User.CharacterId, text);
         Unlock();

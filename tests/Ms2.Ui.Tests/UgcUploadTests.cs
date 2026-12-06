@@ -30,11 +30,11 @@ public class UgcUploadTests
         public void OpenInEditor(string path) => Edited.Add(path);
         public void PickImage(string dir, string filter, Action<string> picked) => picked("");
 
-        public void Add(string name, long created, (int, int)? size, bool dir = false)
+        public void Add(string name, long created, (int, int)? size, bool dir = false, string folder = UgcManager.ImageFolder)
         {
             Entries.Add(new UgcFileEntry(name, created, created, dir));
-            Sizes[UgcManager.ImageFolder + "\\" + name] = size;
-            OnDisk.Add(UgcManager.ImageFolder + "\\" + name);
+            Sizes[folder + "\\" + name] = size;
+            OnDisk.Add(folder + "\\" + name);
         }
     }
 
@@ -270,5 +270,96 @@ public class UgcUploadTests
         m.HasLocalPlayer = () => false;
         Assert.That(m.SaveUgcThumbnailImage(1, 2, 11, 22).Result, Is.EqualTo(0xc), "no local player");
         Assert.That(writes, Has.Count.EqualTo(2));
+    }
+
+    // ---- the guild mark (OpenGuildMarkUpload @0x14187ffe0, kind 6: the game server takes it first) ----------------------
+
+    static (UgcManager, FakeFiles, List<UgcUploadCtrl> Sent, List<UgcUploadCtrl> Confirmed) GuildMark(long guildId = 77)
+    {
+        var (m, files) = Manager();
+        var sent = new List<UgcUploadCtrl>();
+        var confirmed = new List<UgcUploadCtrl>();
+        m.GuildId = () => guildId;
+        m.SendUpload = sent.Add;
+        m.SendConfirm = confirmed.Add;
+        m.OpenGuildMarkUpload();
+        return (m, files, sent, confirmed);
+    }
+
+    [Test]
+    public void OpenGuildMarkUploadNeedsAGuild()
+    {
+        var (m, _, _, _) = GuildMark(0);
+        Assert.That(m.Current, Is.Null);
+        var (g, _, _, _) = GuildMark();
+        Assert.That((g.Current.Kind, g.Current.Dialog), Is.EqualTo((6, 0x4e56)));
+        Assert.That(g.Current.Viewer, Is.InstanceOf<GuildMarkUploadViewer>());
+        Assert.That(g.Current.Viewer.Value, Is.EqualTo(77));
+    }
+
+    [Test]
+    public void GuildMarkGoesToTheGameServerFirstThenPostsThenConfirms()
+    {
+        var (m, files, sent, confirmed) = GuildMark();
+        files.Add("mark.png", 1, (64, 64), folder: UgcManager.FolderOf(6));
+        m.RefreshLocalFiles(6);
+        m.Current.File = m.GetFile(0);
+        files.Data[m.GetFile(0).ThumbnailDir.Replace('/', '\\')] = new byte[] { 1, 2, 3 };
+        byte[] posted = null;
+        Action<string> answer = null;
+        m.Post = (body, done) => { posted = body; answer = done; return true; };
+
+        Assert.That(m.StartUpload(), Is.EqualTo(0));
+        Assert.That(sent, Has.Count.EqualTo(1), "SendUGCMode1 before any post");
+        Assert.That(posted, Is.Null);
+        Assert.That(m.Locked, Is.True);
+
+        Assert.That(m.OnUploadAccepted(6, 0x2a, "42"), Is.EqualTo(0));
+        Assert.That((m.Current.Uid, m.Current.Name, m.Current.UploadType), Is.EqualTo((0x2aL, "42", 1)));
+        Assert.That(posted, Is.Not.Null, "the thumbnail is posted once the server took the upload");
+
+        answer("ugc/guild/42.png");
+        Assert.That(confirmed, Has.Count.EqualTo(1), "SendUGCMode3 with the posted path");
+        Assert.That(confirmed[0].Path, Is.EqualTo("ugc/guild/42.png"));
+        Assert.That(m.Locked, Is.True, "locked until the mode 4 answer");
+
+        Assert.That(m.OnUploadPath(6, 0x2a, "ugc/guild/42.png"), Is.EqualTo(0));
+        Assert.That((m.Locked, m.Current), Is.EqualTo((false, (UgcUploadCtrl)null)));
+    }
+
+    [Test]
+    public void GuildMarkAnswersOfAnotherKindOrUidAreRefused()
+    {
+        var (m, files, _, _) = GuildMark();
+        files.Add("mark.png", 1, (64, 64), folder: UgcManager.FolderOf(6));
+        m.RefreshLocalFiles(6);
+        m.Current.File = m.GetFile(0);
+        m.StartUpload();
+        Assert.That(m.OnUploadAccepted(5, 0x2a, "42"), Is.EqualTo(0x5b));
+        Assert.That(m.Current, Is.Null, "a nonzero result unlocks and clears");
+
+        (m, files, _, _) = GuildMark();
+        files.Add("mark.png", 1, (64, 64), folder: UgcManager.FolderOf(6));
+        m.RefreshLocalFiles(6);
+        m.Current.File = m.GetFile(0);
+        m.StartUpload();
+        m.Post = (_, _) => true;
+        files.Data[m.GetFile(0).ThumbnailDir.Replace('/', '\\')] = new byte[] { 1 };
+        m.OnUploadAccepted(6, 0x2a, "42");
+        Assert.That(m.OnUploadPath(6, 0x2b, ""), Is.EqualTo(0x5c));
+        Assert.That(m.Current, Is.Null);
+    }
+
+    [Test]
+    public void GuildMarkBlockedUploadSendsNothing()
+    {
+        var (m, files, sent, _) = GuildMark();
+        files.Add("mark.png", 1, (64, 64), folder: UgcManager.FolderOf(6));
+        m.RefreshLocalFiles(6);
+        m.Current.File = m.GetFile(0);
+        m.UploadBlocked = () => true;
+        Assert.That(m.StartUpload(), Is.EqualTo(0x7a));
+        Assert.That(sent, Is.Empty);
+        Assert.That(m.Locked, Is.False);
     }
 }

@@ -168,6 +168,7 @@ public partial class HudScene
                 PlayerCharId = () => hudModel.HasLocalPlayer ? Ms2Godot.Net.LiveSession.Instance?.CharacterId : null,
                 ImagePath = (id, code) => Ms2Godot.Net.ProfileImageService.Images.Path(id, code, true),
                 GuildMarkPath = (id, code) => Ms2Godot.Net.ProfileImageService.Marks.Path(id, code, ""),   // FUN_141029590(id, code, "", "")
+                OpenGuildMarkUpload = () => Ugc().OpenGuildMarkUpload(),
                 AccumExp = level => t.GuildAccumExp.TryGetValue(level, out var v) ? v : 0,
                 MaxLevel = () => t.GuildAccumExp.Count == 0 ? 0 : t.GuildAccumExp.Keys.Last(),
                 InformArena = () => GameOptions.Etc.InformGuildArenaMatching,   // CGameOption::GetEtc m_bInformGuildArenaMatching

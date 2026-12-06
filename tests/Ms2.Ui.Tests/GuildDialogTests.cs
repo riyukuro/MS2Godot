@@ -1275,4 +1275,16 @@ public class GuildDialogTests
         c.OnGuildMarkReceived(7, "k7");
         Assert.That(marks, Is.EqualTo(new[] { (9L, "k9"), (7L, "k7"), (7L, "k7") }));
     }
+    /// <summary>OnChangeMark (uiguilddialog.cpp:761) opens the guild mark upload (CUgcManager::OpenGuildMarkUpload @0x14187ffe0);
+    /// SetGuildMarkIfOpen (:3190) does nothing while the dialog is closed.</summary>
+    [Test]
+    public void ChangeMarkOpensTheGuildMarkUpload()
+    {
+        var c = new GuildDialogController(InGuild()) { CommonByKey = k => k };
+        int opened = 0;
+        c.OpenGuildMarkUpload = () => opened++;
+        Assert.That(c.OnCallback("OnChangeMark", System.Array.Empty<object>()), Is.True);
+        Assert.That(opened, Is.EqualTo(1));
+        Assert.DoesNotThrow(() => c.SetGuildMarkIfOpen("thumb.png"), "closed: no movie, nothing drawn");
+    }
 }

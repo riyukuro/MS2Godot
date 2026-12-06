@@ -795,6 +795,9 @@ public partial class LiveSession : Node
     public event Action<SkillMacroPacket> SkillMacro;
     /// <summary>CSceneStateGame::OnCheckCharNameResult (scenestategame.cpp:4698): the name change check's answer.</summary>
     public event Action<CheckCharNameResult> CharNameChecked;
+    /// <summary>OnUgc modes 2 (<see cref="UgcUploadAccepted"/>) and 4 (<see cref="UgcUploadPath"/>): the game server's answers
+    /// to an upload it takes first.</summary>
+    public event Action<UgcMessage> UgcUploadAnswer;
     /// <summary>UIMessageBox::HandleChangeCharNameButton's send (uimessagebox.cpp:2109): SendOp CheckCharName.</summary>
     public void CheckCharName(string name, long itemUid) => Send(new CheckCharNameRequest(name, itemUid));
     /// <summary>The compact tabs of the last SkillMacro mode 2 (CSkillSystem::FUN_141767ae0 @0x141767ae0, m_lstCompact), or of
@@ -4215,6 +4218,8 @@ public partial class LiveSession : Node
                     case UgcSetMode sm: ProfileImageService.Images.Mode = sm.Value; GD.Print($"live: ugc mode {sm.Value}"); break;
                     case UgcItemLookChanged il: OnUgcItemLook(il); break;
                     case UgcBlueprintLookChanged bl: OnUgcBlueprintLook(bl); break;
+                    case UgcUploadAccepted ua: GD.Print($"live: ugc upload accepted kind {ua.Kind} uid {ua.Uid}"); UgcUploadAnswer?.Invoke(ua); break;
+                    case UgcUploadPath up: GD.Print($"live: ugc upload stored kind {up.Kind} uid {up.Uid} path {up.Path}"); UgcUploadAnswer?.Invoke(up); break;
                     case var other: GD.Print($"live: ugc mode 0x{other.Mode:x2} (not read)"); break;
                 }
             }
@@ -4817,7 +4822,8 @@ public partial class LiveSession : Node
         // server, each with its shots. create: the Create page's button, the name (MS2_LIVE_GUILD_NAME) into the box, the
         // box's OK, the created box's OK. apply: the Join page's first row's join. accept: the accept page's first row's
         // accept. look: the Info and Member pages. checkin: the attend button, then the Info and Skill pages. leave / break:
-        // the Info page's button, the box's OK.
+        // the Info page's button, the box's OK. mark: the guild mark upload. Steps joined with "+" run in order
+        // ("create+mark+break").
         string guildShots = System.Environment.GetEnvironmentVariable("MS2_LIVE_GUILD_SHOTS");
         if (!string.IsNullOrEmpty(guildShots) && tree.CurrentScene is Ui.HudScene guildHud)
         {
@@ -4828,7 +4834,8 @@ public partial class LiveSession : Node
                 for (int i = 0; i < max; i++) { if (MessageBoxLayer.Instance?.Shown ?? false) return true; await Frames(1); }
                 return false;
             }
-            string step = System.Environment.GetEnvironmentVariable("MS2_LIVE_GUILD_STEP") ?? "";
+            string[] guildSteps = (System.Environment.GetEnvironmentVariable("MS2_LIVE_GUILD_STEP") ?? "").Split('+');
+            string step0 = guildSteps[0];
             await Frames(240);
             // MS2_LIVE_TAG_WATCH=<seconds> (with MS2_LIVE_TAG_NAMES=<name>,...): the own tag's guild line and those players'
             // printed and shot on every change while the step runs, then until the seconds are up
@@ -4849,11 +4856,11 @@ public partial class LiveSession : Node
                 }
                 tagWatch = WatchTags();
             }
-            bool tagStep = step == "idle" || step.StartsWith("tagraw:");   // no guild window: the tags only
-            if (step.StartsWith("tagraw:"))   // tagraw:<mode>:<name>:<guild>;...: Guild packets by the debug packet command, 5 s apart
+            bool tagStep = step0 == "idle" || step0.StartsWith("tagraw:");   // no guild window: the tags only
+            if (step0.StartsWith("tagraw:"))   // tagraw:<mode>:<name>:<guild>;...: Guild packets by the debug packet command, 5 s apart
             {
                 await Frames(300);
-                foreach (var one in step.Substring(7).Split(';'))
+                foreach (var one in step0.Substring(7).Split(';'))
                 {
                     var a = one.Split(':');
                     string bytes = Instance?.GuildTagBytes(System.Convert.ToByte(a[0], 16), a.Length > 1 ? a[1] : "", a.Length > 2 ? a[2] : "");
@@ -4862,10 +4869,13 @@ public partial class LiveSession : Node
                 }
             }
             if (!tagStep) { guildHud.OpenGuildScripted(); await Until(() => guildHud.GuildDialog != null, 600); await Frames(180); }
+            foreach (string step in guildSteps)
             switch (tagStep ? "" : step)
             {
                 case "create":
                 {
+                    if (Instance?.Guilds.InGuild == true) { GD.Print("live: guild create: already in a guild, skipped"); break; }
+                    if (guildHud.ShownBoxScripted() != null) { MessageBoxLayer.Instance?.Click(0); await Frames(30); }   // the empty search's notice
                     Shot("guild_before.png");
                     guildHud.GuildDialog.OpenCategoryPage("Create");
                     await Frames(120);
@@ -5000,6 +5010,7 @@ public partial class LiveSession : Node
                 }
                 case "break":
                 {
+                    if (guildHud.GuildDialog == null) { guildHud.OpenGuildScripted(); await Until(() => guildHud.GuildDialog != null, 600); await Frames(180); }   // joining a guild replaces the window
                     await Until(() => guildHud.GuildDialog?.InfoPage != null, 600); await Frames(60);
                     Shot("guild_info_before_break.png");
                     GD.Print($"live: guild break button {(guildHud.ClickGuild(guildHud.GuildDialog.InfoPage, "m_breakGuild") ? "clicked" : "not there")}");
@@ -5011,6 +5022,52 @@ public partial class LiveSession : Node
                     GD.Print($"live: guild break {((Instance?.Guilds.InGuild ?? true) ? "STILL IN" : "done")}");
                     await Frames(120);
                     Shot("guild_broken.png");
+                    break;
+                }
+                case "mark":
+                {
+                    // the guild mark upload (UGC kind 6) as the Info page's mark button calls it (OnChangeMark):
+                    // MS2_LIVE_GUILD_MARK_IMAGE copied into the mark folder as a player would, the upload dialog's first
+                    // thumbnail (the preview on the Info page), Upload, the terms box agreed; then the server's stored path
+                    // and the guild's new mark code waited for, with a shot of each step
+                    if (guildHud.GuildDialog == null) { guildHud.OpenGuildScripted(); await Until(() => guildHud.GuildDialog != null, 600); await Frames(180); }   // joining a guild replaces the window
+                    if (guildHud.GuildDialog is not { } markDialog) break;
+                    string markImage = System.Environment.GetEnvironmentVariable("MS2_LIVE_GUILD_MARK_IMAGE");
+                    if (!string.IsNullOrEmpty(markImage) && System.IO.File.Exists(markImage))
+                    {
+                        string to = UgcFileService.Global(Ms2.Ui.Hud.UgcManager.FolderOf(Ms2.Ui.Hud.UgcManager.GuildMarkKind) + "\\" + System.IO.Path.GetFileName(markImage));
+                        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(to)!);
+                        System.IO.File.Copy(markImage, to, true);
+                    }
+                    await Until(() => Instance?.Guilds.InGuild ?? false, 60 * 10);
+                    markDialog.OpenCategoryPage("Info");
+                    await Frames(120);
+                    Shot("guild_mark_before.png");
+                    string codeBefore = Instance?.Guilds.Info?.Code ?? "";
+                    string stored = null;
+                    void Answer(Ms2.Net.Packets.UgcMessage m) { if (m is Ms2.Net.Packets.UgcUploadPath p && p.Kind == Ms2.Ui.Hud.UgcManager.GuildMarkKind) stored = p.Path; }
+                    var markLive = Instance;
+                    if (markLive != null) markLive.UgcUploadAnswer += Answer;
+                    markDialog.OnCallback("OnChangeMark", System.Array.Empty<object>());
+                    await Until(() => guildHud.UploadDialog != null, 600); await Frames(120);
+                    GD.Print($"live: guild mark dialog {(guildHud.UploadDialog != null ? "open" : "NOT OPEN")}, {guildHud.UploadDialog?.Manager.FileCount} file(s)");
+                    Shot("guild_mark_dialog.png");
+                    guildHud.ClickUploadDialog("m_imageList", 0.125, 0.125);
+                    await Frames(60);
+                    Shot("guild_mark_preview.png");
+                    guildHud.ClickUploadDialog("m_btnUpload");
+                    await Frames(60);
+                    Shot("guild_mark_terms.png");
+                    MessageBoxLayer.Instance?.Tick(0);
+                    await Frames(10);
+                    MessageBoxLayer.Instance?.Click(0);
+                    await Until(() => stored != null, 60 * 20);
+                    GD.Print(stored != null ? $"live: guild mark stored at {stored}" : "live: guild mark: no stored path came back");
+                    await Until(() => (Instance?.Guilds.Info?.Code ?? "") != codeBefore, 60 * 10);
+                    GD.Print($"live: guild mark code '{codeBefore}' -> '{Instance?.Guilds.Info?.Code}'");
+                    if (markLive != null) markLive.UgcUploadAnswer -= Answer;
+                    await Frames(180);
+                    Shot("guild_mark_after.png");
                     break;
                 }
             }

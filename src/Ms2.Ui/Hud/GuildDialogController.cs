@@ -15,7 +15,7 @@ namespace Ms2.Ui.Hud;
 /// events: neither is in this client).
 /// The pages are made on first use (EnsurePageCreated) and laid on the movie root.
 /// STILL-OPEN: the other in-guild pages (House, Storage, Raid, ChampionShip,
-/// ChampionShipHistroy) and their callbacks (PvP, mail, house and mark), the character card of the master and expel boxes
+/// ChampionShipHistroy) and their callbacks (PvP, mail and house), the character card of the master and expel boxes
 /// (CMsgBoxData::SetCharacterInfo), the master popup
 /// (OnSearchGuildMasterPopupMenu, 0x4e39) as an event, the block check of OnClickCreateGuild (CBlockManager
 /// FindBlockedAction(7)), the web guide button (UIDialog::BindWebGuideButton, uidialog.cpp:997), the championship icon
@@ -90,6 +90,8 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
     /// <summary>FUN_141029590(guildId, code, "", "") (ugcimagepath.cpp:488): the guild mark image path (the downloaded file, else
     /// the no-guild image). Empty: no path known, the mark is left as it is.</summary>
     public Func<long, string, string> GuildMarkPath = (_, _) => "";
+    /// <summary>CUgcManager::OpenGuildMarkUpload (@0x14187ffe0), the "OnChangeMark" call (:761).</summary>
+    public Action OpenGuildMarkUpload;
     /// <summary>CGuildXmlData::GetAccumExp and GetMaxLevel.</summary>
     public Func<int, int> AccumExp = _ => 0;
     public Func<int> MaxLevel = () => 0;
@@ -1295,6 +1297,18 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
         if (path.Length > 0) Host.Invoke(infoPage, "setGuildMark", path);
     }
 
+    /// <summary>SetGuildMarkIfOpen (@0x141976980, uiguilddialog.cpp:3209), the guild mark upload's preview: with the dialog open,
+    /// SetGuildMark(path, 0), the Info page's setGuildMark with the picked file's thumbnail path as it is.</summary>
+    public void SetGuildMarkIfOpen(string path)
+    {
+        if (IsClosed || NoMovie || infoPage == null) return;
+        Host.Invoke(infoPage, "setGuildMark", path ?? "");
+    }
+
+    /// <summary>SetOwnGuildMark (@0x1419769d0, :3218), the guild mark viewer's restore: SetGuildMark(the guild's mark code
+    /// (FUN_1404ccdb0), 1).</summary>
+    public void SetOwnGuildMark() => SetGuildMarkFromCode(Book.Info?.Code ?? "");
+
     /// <summary>
     /// OnGuildMarkReceived (@0x1419764f0, uiguilddialog.cpp:3178), CUgcDownloadGuildMark::ProcessResult's call for the open dialog
     /// (ugcmanager_2.cpp:894) once a guild's mark is downloaded: the own guild's sets the Info page's mark again (SetGuildMark(code, 1));
@@ -1732,6 +1746,9 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
             }
             case "requeststoragehistory":
                 Book.SendGuildMode112();                // :1223
+                return true;
+            case "onchangemark":
+                OpenGuildMarkUpload?.Invoke();          // :761
                 return true;
             case "onchangenotify":
             {

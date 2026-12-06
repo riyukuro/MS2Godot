@@ -12,6 +12,8 @@ namespace Ms2.Net.Packets;
 /// <item>0x16 (<see cref="UgcSetMode"/>): SetMode(i32).</item>
 /// <item>0x0d / 0x0e / 0x0f (<see cref="UgcItemLookChanged"/>): an item's look changed (OnItemLookChanged @0x14188e5b0).</item>
 /// <item>0x10 (<see cref="UgcBlueprintLookChanged"/>): a blueprint item's look changed (OnBlueprintLookChanged @0x14188e930).</item>
+/// <item>0x02 (<see cref="UgcUploadAccepted"/>): the game server took an upload (OnUploadAccepted @0x14188dd70).</item>
+/// <item>0x04 (<see cref="UgcUploadPath"/>): the game server stored a confirmed upload (CheckUploadResponse @0x14188e0d0).</item>
 /// </list>
 /// Other modes are kept as their mode alone.
 /// </summary>
@@ -27,6 +29,8 @@ public abstract record UgcMessage(byte Mode) {
                     r.ReadLong(), r.ReadBool(), ItemReader.ReadUgcLook(r));
             case 0x10:
                 return new UgcBlueprintLookChanged(r.ReadInt(), r.ReadLong(), r.ReadLong(), r.ReadInt(), r.ReadUnicodeString(), ItemReader.ReadUgcLook(r));
+            case 0x02: return new UgcUploadAccepted(r.ReadByte(), r.ReadLong(), r.ReadUnicodeString());
+            case 0x04: return new UgcUploadPath(r.ReadByte(), r.ReadLong(), r.ReadUnicodeString());
             default: r.ReadBytes(r.Available); return new UgcOther(mode);
         }
     }
@@ -62,6 +66,14 @@ public sealed record UgcBlueprintLookChanged(int ObjectId, long BlueprintUid, lo
 
 /// <summary>Mode 0x16: CUgcManager::SetMode. In mode 1 the client takes every profile picture key as "".</summary>
 public sealed record UgcSetMode(int Value) : UgcMessage(0x16);
+
+/// <summary>Mode 2: u8 the upload kind, i64 the uid the game server gave it, unicode its name (OnUploadAccepted @0x14188dd70
+/// reads the name with ReadUnicodeStringA).</summary>
+public sealed record UgcUploadAccepted(byte Kind, long Uid, string Name) : UgcMessage(0x02);
+
+/// <summary>Mode 4: u8 the upload kind, i64 the uid (CheckUploadResponse @0x14188e0d0), then unicode the stored path
+/// OnUgc hands to FUN_141883860.</summary>
+public sealed record UgcUploadPath(byte Kind, long Uid, string Path) : UgcMessage(0x04);
 
 /// <summary>A mode not read here.</summary>
 public sealed record UgcOther(byte OtherMode) : UgcMessage(OtherMode);
@@ -113,4 +125,37 @@ public sealed record UgcLoadBannersRequest(int MapId) : IOutPacket {
     public const byte Mode = 0x12;
     public Outbound Op => Outbound.Ugc;
     public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteInt(MapId); }
+}
+
+/// <summary>
+/// CUgcUpload::Write (@0x140893780, ugcdef.cpp:1631), the head of SendUGCMode1 and SendUGCMode3: u8 the kind, i16 m_n1c
+/// (CUgcUpload::Clear sets 2), the CUgcUserProxy (i32 type, i64 account id, i64 character id, unicode object name and
+/// name, both "" here) and the CUgcUploadProxy (i64 uid, unicode name, u8 type, u8 state (Clear's 0xff), unicode path).
+/// </summary>
+public readonly record struct UgcUploadHead(byte Kind, int UserType, long AccountId, long CharacterId, long Uid, string Name,
+    byte UploadType, string Path) {
+    public void Write(ByteWriter w) {
+        w.WriteByte(Kind);
+        w.WriteShort(2);
+        w.WriteInt(UserType); w.WriteLong(AccountId); w.WriteLong(CharacterId);
+        w.WriteUnicodeString(""); w.WriteUnicodeString("");
+        w.WriteLong(Uid); w.WriteUnicodeString(Name ?? ""); w.WriteByte(UploadType); w.WriteByte(0xff); w.WriteUnicodeString(Path ?? "");
+    }
+}
+
+/// <summary>
+/// SendUGCMode1 (@0x141883170): the upload asked of the game server first (u8 1, i64 m_itemUid, the
+/// <see cref="UgcUploadHead"/>, then the viewer's vfunc_6). The guild mark's vfunc_6 is CUgcGuildMarkProxy::Write
+/// (@0x140891b00): i64 the guild id.
+/// </summary>
+public sealed record UgcUploadRequest(long ItemUid, UgcUploadHead Head, long GuildId) : IOutPacket {
+    public Outbound Op => Outbound.Ugc;
+    public void Write(ByteWriter w) { w.WriteByte(1); w.WriteLong(ItemUid); Head.Write(w); w.WriteLong(GuildId); }
+}
+
+/// <summary>SendUGCMode3 (@0x1418832a0): the posted upload confirmed to the game server (u8 3, the <see cref="UgcUploadHead"/>
+/// with the uid and the web host's answer path).</summary>
+public sealed record UgcConfirmRequest(UgcUploadHead Head) : IOutPacket {
+    public Outbound Op => Outbound.Ugc;
+    public void Write(ByteWriter w) { w.WriteByte(3); Head.Write(w); }
 }

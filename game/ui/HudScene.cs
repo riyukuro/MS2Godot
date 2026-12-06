@@ -1378,7 +1378,14 @@ public partial class HudScene : Node, IUiStageHost
             // the own magic guide's remove (OnGuideObject mode 1): RemoveCasterModels(tag, 1, 1) on the own magics
             Action<long> onCasterRemoved = tag => ownTagMagics.RemoveCaster(tag);
             live.MagicCasterRemoved += onCasterRemoved;
-            unwatchGemErrors = () => { live.GemEquipError -= onGemError; live.CharNameChecked -= onCharName; live.MagicCasterRemoved -= onCasterRemoved; };
+            // OnUgc (@0x1418897f0) modes 2 and 4: OnUploadAccepted, CheckUploadResponse then FUN_141883860
+            Action<Ms2.Net.Packets.UgcMessage> onUgcAnswer = m =>
+            {
+                if (m is Ms2.Net.Packets.UgcUploadAccepted a) Ugc().OnUploadAccepted(a.Kind, a.Uid, a.Name);
+                else if (m is Ms2.Net.Packets.UgcUploadPath p) Ugc().OnUploadPath(p.Kind, p.Uid, p.Path);
+            };
+            live.UgcUploadAnswer += onUgcAnswer;
+            unwatchGemErrors = () => { live.GemEquipError -= onGemError; live.CharNameChecked -= onCharName; live.MagicCasterRemoved -= onCasterRemoved; live.UgcUploadAnswer -= onUgcAnswer; };
             Notices = NewNotices(live);
             Action<Ms2.Net.Packets.NoticeMessage> onNotice = Notices.OnNotice;
             live.Notice += onNotice;
@@ -4435,11 +4442,20 @@ public partial class HudScene : Node, IUiStageHost
             Post = Ms2Godot.Net.ProfileImageService.Post,
             SendProfileKey = key => Ms2Godot.Net.LiveSession.Instance?.SendUgc(new Ms2.Net.Packets.UgcProfileImageRequest(key)),
             SendUploadFailed = () => Ms2Godot.Net.LiveSession.Instance?.SendUgc(new Ms2.Net.Packets.UgcUploadFailedRequest()),
+            GuildId = () => GuildState().GuildId,
+            GuildDialog = () => guild,
+            SendUpload = c => Ms2Godot.Net.LiveSession.Instance?.SendUgc(new Ms2.Net.Packets.UgcUploadRequest(c.ItemUid, UgcHead(c),
+                (c.Viewer as Ms2.Ui.Hud.GuildMarkUploadViewer)?.GuildId ?? 0)),
+            SendConfirm = c => Ms2Godot.Net.LiveSession.Instance?.SendUgc(new Ms2.Net.Packets.UgcConfirmRequest(UgcHead(c))),
             LobbyProfile = (id, key) => GD.Print($"ugc: the lobby's profile key for {id} is not in the field"),
             SaveBuffer = SaveBackBuffer,
         };
         return ugc = m;
     }
+
+    /// <summary>CUgcUpload::Write's fields of an upload: the kind, its user, uid, name, type and the web host's answer path.</summary>
+    static Ms2.Net.Packets.UgcUploadHead UgcHead(Ms2.Ui.Hud.UgcUploadCtrl c) =>
+        new((byte)c.Kind, c.User.Type, c.User.AccountId, c.User.CharacterId, c.Uid, c.Name, (byte)c.UploadType, c.Path);
 
     void ShowSystemText(string text) => SystemText?.ShowMessage(text, Ms2.Ui.Hud.SystemTextController.Warning, 0);
 
