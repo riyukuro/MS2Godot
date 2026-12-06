@@ -315,6 +315,10 @@ public partial class TalkHudHideDriver : Node
             var page = Get(c, "shown") as Ms2.Ui.Hud.TalkCinematicController.TalkContent;
             bool fading = !CanNext();
             GD.Print($"talk hud hide: postbox, Esc: page screen effect {page?.ScreenEffectMovie}/{page?.ScreenEffectAction}/{page?.ScreenEffectValue}, fading {fading}");
+            // a page with a screen effect must hold canNext false while it runs; a data set whose first postbox page has none
+            // (the GMS2 data) runs only the plain Esc below
+            if (!string.IsNullOrEmpty(page?.ScreenEffectMovie) && page.ScreenEffectValue > 0 && !fading)
+                Fail("postbox, Esc: the page has a screen effect but canNext is already true");
             if (fading)
             {
                 EscKey();
