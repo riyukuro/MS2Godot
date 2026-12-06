@@ -123,7 +123,7 @@ public sealed class CacheStore
             var name = Path.GetFileName(f);
             int at = piece.Length + 1 + 16 + 4;
             if (name.Length <= at + CacheFile.TmpMark.Length || !name.StartsWith(piece, StringComparison.Ordinal)
-                || !int.TryParse(name.AsSpan(at + CacheFile.TmpMark.Length), out int pid) || !Leftover(f, pid)) continue;
+                || !CacheFile.TmpPid(name.AsSpan(at + CacheFile.TmpMark.Length), out int pid) || !Leftover(f, pid)) continue;
             try { File.Delete(f); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
@@ -161,7 +161,7 @@ public sealed class CacheStore
         foreach (var f in Directory.GetFiles(Dir, "*.bin.tmp*"))
         {
             var tail = f[(f.LastIndexOf(".tmp", StringComparison.Ordinal) + 4)..];
-            if (!int.TryParse(tail, out int pid) || !Leftover(f, pid)) continue;
+            if (!CacheFile.TmpPid(tail, out int pid) || !Leftover(f, pid)) continue;
             try { File.Delete(f); n++; } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
         return n;

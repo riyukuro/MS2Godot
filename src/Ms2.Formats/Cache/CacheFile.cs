@@ -26,7 +26,9 @@ public static class CacheFile
         BinaryPrimitives.WriteInt64LittleEndian(head.AsSpan(o), body.Length); o += 8;
         BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(o), Crc32C(body));
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
-        var tmp = path + TmpMark + Environment.ProcessId;
+        // the process id, then a number of this process's own: two threads writing one file each write their own
+        // temporary file, and the rename of the later one wins
+        var tmp = path + TmpMark + Environment.ProcessId + "-" + Interlocked.Increment(ref tmpSeq);
         try
         {
             using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
@@ -46,8 +48,19 @@ public static class CacheFile
         }
     }
 
-    /// <summary>What a file being written has after its name, before the writing process's id.</summary>
+    /// <summary>What a file being written has after its name, before the writing process's id (and a dash and the
+    /// write's number in that process).</summary>
     public const string TmpMark = ".tmp";
+
+    static long tmpSeq;
+
+    /// <summary>The writing process's id in what follows <see cref="TmpMark"/> in a temporary file's name: the digits up to
+    /// the dash before the write's number, or all of them (a name without a number).</summary>
+    public static bool TmpPid(ReadOnlySpan<char> afterMark, out int pid)
+    {
+        int dash = afterMark.IndexOf('-');
+        return int.TryParse(dash < 0 ? afterMark : afterMark[..dash], System.Globalization.NumberStyles.None, null, out pid);
+    }
 
     /// <summary>The body of the file at <paramref name="path"/> when it is whole and built for <paramref name="key"/>; else null.
     /// The body is read once, into the array returned.</summary>
@@ -55,7 +68,7 @@ public static class CacheFile
     {
         try
         {
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan);
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.SequentialScan);
             if (Head(fs, key) is not { } h) return null;
             var body = new byte[h.len];
             fs.ReadExactly(body);
@@ -74,7 +87,7 @@ public static class CacheFile
     {
         try
         {
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan);
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.SequentialScan);
             if (Head(fs, key) is not { } h) return -1;
             if (buffer == null || buffer.Length < h.len) buffer = new byte[BufferLength(h.len)];
             var body = buffer.AsSpan(0, h.len);
@@ -102,7 +115,7 @@ public static class CacheFile
     {
         try
         {
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1);
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1);
             return Head(fs, key) is not null;
         }
         catch (IOException) { return false; }

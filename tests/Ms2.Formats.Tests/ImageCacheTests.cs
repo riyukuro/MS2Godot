@@ -346,4 +346,33 @@ public class ImageCacheTests
         Assert.That(ImageCache.WorkersFor(16, G / 2), Is.EqualTo(1));
         Assert.That(ImageCache.WorkersFor(1, 32 * G), Is.EqualTo(1));
     }
+
+    [Test]
+    public void ThreadsWritingOneCacheFileEachWriteTheirOwnTemporaryFile()
+    {
+        // two misses of one piece in one process (a setup worker and the main thread) write the same file at once: each
+        // writes and renames its own temporary file, so no write throws or removes another's, and the file read is whole
+        var store = new CacheStore(dir);
+        var key = CacheStore.Key("atlas-a.dds", "cfg", "b1");
+        var path = store.PathOf("atlas-a.dds", key);
+        var bodies = Enumerable.Range(0, 8).Select(t => Enumerable.Repeat((byte)(t + 1), 64 * 1024).ToArray()).ToArray();
+        var errors = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
+        Parallel.For(0, 8, new ParallelOptions { MaxDegreeOfParallelism = 8 }, t =>
+        {
+            for (int i = 0; i < 40; i++)
+            {
+                try
+                {
+                    CacheFile.Write(path, key, bodies[t]);
+                    if (CacheFile.Read(path, key) is not { } got || got.Length != bodies[t].Length || got.Any(b => b != got[0]))
+                        errors.Enqueue(new InvalidDataException("a read of the file is not one whole write"));
+                }
+                catch (Exception e) { errors.Enqueue(e); }
+            }
+        });
+        Assert.That(errors.Select(e => e.GetType().Name + ": " + e.Message).Take(3), Is.Empty);
+        Assert.That(Directory.GetFiles(dir, "*" + CacheFile.TmpMark + "*"), Is.Empty, "no temporary file is left");
+        Assert.That(CacheFile.TmpPid("123-45", out int pid) && pid == 123, Is.True, "the id before the write's number");
+        Assert.That(CacheFile.TmpPid("123", out pid) && pid == 123, Is.True, "a name without a number");
+    }
 }
