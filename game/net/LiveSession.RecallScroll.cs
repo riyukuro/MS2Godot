@@ -26,6 +26,9 @@ public partial class LiveSession
         return fieldFacts;
     }
 
+    /// <summary>CFieldDataCli::IsIndoor (fielddata.cpp:757) of the current field; false when the field is not known.</summary>
+    public bool CurrentFieldIsIndoor => CurrentFieldData()?.IsIndoor ?? false;
+
     /// <summary>CFieldDataCli::HasLimitContent(mask) @0x140375660 (fielddata.cpp:836) of the current field; false when the field
     /// is not known, as the client's callers do on a null field data.</summary>
     public bool FieldHasLimitContent(uint mask) => CurrentFieldData()?.HasLimitContent(mask) ?? false;

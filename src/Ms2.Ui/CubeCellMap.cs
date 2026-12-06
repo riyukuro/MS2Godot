@@ -319,6 +319,75 @@ public sealed class CubeCellMap : ICubeCells
     }
 
     /// <summary>
+    /// FUN_1410bb170 (@0x1410bb170, :3817-3851): the groups (field50) of the cubes around the pawn, each with its cube nearest
+    /// the pawn. The base is the cube at the cell in front of the pawn at -150 (GetCellInFrontOfActor with 0, then
+    /// GetCellPosition), else the one a cell up; none gives nothing. The box is the base's cell +-<paramref name="dxy"/> on x and
+    /// y and +-<paramref name="dz"/> on z; a group's cube moves to a nearer one only when strictly nearer (the cell times 150).
+    /// </summary>
+    public void NearGroups(Vector3 pawn, float rotZ, int dxy, int dz, Dictionary<int, (int X, int Y, int Z)> into)
+    {
+        var at = CubeCell.Position(CubeCell.InFrontOf(pawn, rotZ, -150f, 0));
+        var b = CubeCell.Of(at);
+        if (!HasCubeAtKey(CubeCell.Key(b.X, b.Y, b.Z)))
+        {
+            at.Z += CubeCell.Size;
+            b = CubeCell.Of(at);
+            if (!HasCubeAtKey(CubeCell.Key(b.X, b.Y, b.Z))) return;
+        }
+        for (int x = b.X - dxy; x <= b.X + dxy; x++)
+            for (int y = b.Y - dxy; y <= b.Y + dxy; y++)
+                for (int z = b.Z - dz; z <= b.Z + dz; z++)
+                {
+                    int key = CubeCell.Key(x, y, z);
+                    if (!HasCubeAtKey(key) || !traits.TryGetValue(key, out var t) || t.Group == 0) continue;
+                    var cell = (x, y, z);
+                    if (into.TryGetValue(t.Group, out var near)
+                        && Vector3.Distance(pawn, CellPoint(cell)) >= Vector3.Distance(pawn, CellPoint(near))) continue;
+                    into[t.Group] = cell;
+                }
+    }
+
+    static Vector3 CellPoint((int X, int Y, int Z) c) => new(c.X * CubeCell.Size, c.Y * CubeCell.Size, c.Z * CubeCell.Size);
+
+    /// <summary>FUN_1410ca900 (@0x1410ca900, :2324-2338): the (group, field) plot is the account's and its group holds map cubes
+    /// (fd8 not empty).</summary>
+    public bool OwnsGroupWithCubes(int group, int field, long accountId)
+        => Plots.FindOwner(group, field) is { } o && o.OwnerId == accountId && groupKeys.TryGetValue(group, out var set) && set.Count != 0;
+
+    /// <summary>
+    /// FUN_1410d27c0 (@0x1410d27c0, :4603-4665): the first group in fd8's (ascending) order whose (group, field) plot is the
+    /// owner's and that the field's UGC map has (<paramref name="groupRow"/>) gives the limit (<paramref name="limitOf"/>) and
+    /// the count: over the group's cells, each (x, y) once, the cubes 1 to the height above it that <paramref name="counts"/>
+    /// takes; the height is the house's indoors, the group's heightLimit outdoors. Without the map's table: 0 / 0 (false).
+    /// True when the limit is above the count.
+    /// </summary>
+    public bool PlaceCount<TGroup>(long owner, int field, bool indoor, Func<int, TGroup> groupRow, Func<TGroup, int> heightOf,
+        Func<TGroup, int> limitOf, Func<int, bool> counts, out int count, out int limit) where TGroup : class
+    {
+        count = limit = 0;
+        int best = int.MaxValue;
+        TGroup row = null;
+        foreach (var (group, _) in groupKeys)
+            if (group < best && Plots.FindOwner(group, field) is { } o && o.OwnerId == owner && groupRow(group) is { } r)
+            {
+                best = group;
+                row = r;
+            }
+        if (row == null) return false;
+        int height = indoor ? Height : heightOf(row);
+        limit = limitOf(row);
+        var seen = new HashSet<(int, int)>();
+        foreach (int key in groupKeys[best])
+        {
+            var c = CubeCell.Unpack(key);
+            if (!seen.Add((c.X, c.Y))) continue;
+            for (int h = 1; h <= height; h++)
+                if (TryCubeItemAtKey(CubeCell.Key(c.X, c.Y, c.Z + h), out var item) && counts(item.ItemId)) count++;
+        }
+        return limit > 0 && limit > count;
+    }
+
+    /// <summary>
     /// FUN_1410d2590 (@0x1410d2590, :2152-2180): the cell lies within the build height above its support. A height of 0
     /// passes. Else the support is FUN_1410b8790 of the cell below for a craft mode other than 2, FUN_1410b8980 for mode 2;
     /// none fails. Its cell, one lower unless it is ground (field44 1), must not lie above the cell, nor the cell more than

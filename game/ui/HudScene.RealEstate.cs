@@ -187,6 +187,7 @@ public partial class HudScene
     void OpenHomeResizeOnEntry()
     {
         OpenHousingPointOnEntry();   // the same open list's other branch (plot mode neither 3 nor 2)
+        OpenHouseDemolishOnEntry();  // the same open list's 0x4ea1 (uiservice.cpp:736), every field
         var live = Net.LiveSession.Instance;
         if (live == null || HomeResizeOpen || !hudModel.HasLocalPlayer) return;
         if (live.CubeMap is not { PlotMode: 3 } map || map.Owner == 0 || map.Owner != live.OwnAccountId) return;
