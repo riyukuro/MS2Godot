@@ -502,4 +502,5 @@ public partial class HudScene
         if (!MasteryOpen) OpenMastery();
         return mastery != null && masteryMovie?.Loaded == true ? mastery.CraftBlocked(recipeId).ToString() : "not loaded";
     }
+    public bool BoxTypeScripted(Ms2.Ui.Hud.MessageBoxData box, string text) => MessageBoxLayer.Instance?.Controller?.SetInputText(box, text) == true;
 }

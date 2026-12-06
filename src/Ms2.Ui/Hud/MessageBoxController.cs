@@ -1010,6 +1010,16 @@ public sealed class MessageBoxController : UiController
         return Avm2.Rt.IsNullish(input) ? "" : Avm2.Rt.ToString(Host.Get(input, "text")) ?? "";
     }
 
+    /// <summary>The typed text of a box's input, for a scripted run (what a player's keys leave in m_textInput); false without the input.</summary>
+    public bool SetInputText(MessageBoxData box, string text)
+    {
+        if (box?.MovieBox == null || Avm2.Rt.IsNullish(box.MovieBox)) return false;
+        var input = Host.Get(box.MovieBox, "m_textInput");
+        if (Avm2.Rt.IsNullish(input)) return false;
+        Host.Set(input, "text", text);
+        return true;
+    }
+
     /// <summary>IsCheckbox0Checked @0x141a04aa0 / IsCheckbox1Checked @0x141a04c20: m_checkbox0/1's selected.</summary>
     public bool CheckboxChecked(MessageBoxData box, int n)
     {

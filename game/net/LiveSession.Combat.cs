@@ -1838,6 +1838,17 @@ public partial class LiveSession
                 Check($"{step}: the tooltip is back after the gathering", tip.ShownAction == 4 || live.ActionKeyCode(tfc.CurrentAction) != 4);
                 continue;
             }
+            if (step.StartsWith("at:"))      // at:x y z: the own pc put at that map point (no walk; the position goes out with the next sync), then 1 s
+            {
+                var ap = step[3..].Split(' ').Select(float.Parse).ToArray();
+                if (GodotObject.IsInstanceValid(live.player))
+                {
+                    live.player.GlobalPosition = FieldBuilder.ToGodotPoint(new Ms2.Formats.Model.Vec3(ap[0], ap[1], ap[2]));
+                    live.player.Velocity = Vector3.Zero;
+                }
+                await frames(60);
+                continue;
+            }
             if (step.StartsWith("fish:"))      // fish:<rod item id>[:<secs>]: the rod given when missing, the pc faced to each side in turn and the rod used from the bag until the server prepares the cast (Fishing 0), the float and its cubes, the action key's cast (Fishing 9) once the fish line allows it, the bite, the float game (the action key tapped), the result (Fishing 8 sent, the result packet)
             {
                 var fp = step[5..].Split(':');
@@ -1867,7 +1878,7 @@ public partial class LiveSession
                     long uid = 0;
                     for (int t = 0; t < 20 && (uid = hud.UseItemScripted(rodId)) < 0; t++) await frames(10);
                     await frames(10);
-                    GD.Print($"live: combat {step}: rod used {uid} ({hud.UseItemWhy}) facing {face}");
+                    GD.Print($"live: combat {step}: rod used {uid} ({hud.UseItemWhy}) facing {face} at {me.GlobalPosition}");
                     await until(() => live.Fishing.Fishing || errors.Count > 0, 60 * 4);
                     if (live.Fishing.Fishing) break;
                     GD.Print($"live: combat {step}: not fishing facing {face}: {string.Join(" ", errors)}");
@@ -1936,6 +1947,7 @@ public partial class LiveSession
                 Check($"{step}: the craft box opened", opened && box != null);
                 Shot(scroll ? "mastery_scroll_box.png" : "mastery_craft_box.png");
                 if (box == null) continue;
+                Check($"{step}: the count typed into the box's input", hud.BoxTypeScripted(box, "1"));
                 hud.BagBoxAnswerScripted(box, 0, box.Extra);
                 await frames(10);
                 var st = hud.MasteryCraftStateScripted();
