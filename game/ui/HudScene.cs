@@ -838,6 +838,8 @@ public partial class HudScene : Node, IUiStageHost
             if (GameOptions.Current.InterfaceOption.EnableCloseAllDlg) CloseAllDialogs();
             return;
         }
+        // uichatballoon.cpp:543-547: with no closable dialog open, fishing takes Esc first (ToggleFishing(0): SendFishingMode1)
+        if (Ms2Godot.Net.LiveSession.Instance is { Fishing.Fishing: true } fishing) { fishing.FishingStop(); return; }
         if (systemMenu == null || systemMenu.IsClosed) OpenSystemMenu();
         else systemMenu.Close();
     }

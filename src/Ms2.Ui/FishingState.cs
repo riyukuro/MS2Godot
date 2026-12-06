@@ -17,8 +17,8 @@ public sealed class FishingState
         5 => 0xbdd, 1 => 0xbde, 2 => 0xbdf, 3 => 0xbe0, 4 => 0xbe1, 9 => 0xbe2, 6 => 0xbe3, 7 => 0xbe5, 8 => 0xbe6, _ => 0,
     };
 
-    /// <summary>The float's cell is one of these a 150 grid of the point under the float (FUN_140cd85e0).</summary>
-    public const float CellSize = 150f, FloatDrop = 75f;
+    /// <summary>The float's cell is the cube cell (<see cref="CubeCell"/>) of the point this far under the float (FUN_140cdc950).</summary>
+    public const float FloatDrop = 75f;
 
     readonly Dictionary<int, FishingMessage.Cube> cubes = new();
     public bool Fishing { get; private set; }
@@ -32,9 +32,8 @@ public sealed class FishingState
 
     public IReadOnlyDictionary<int, FishingMessage.Cube> Cubes => cubes;
 
-    /// <summary>FUN_140cd85e0: the cell key of the float: the point 75 below it, each axis (int)(p / 150) and the low byte packed.</summary>
-    public static int CellKey(Vector3 p) =>
-        ((int)(p.X / CellSize) & 0xff) | (((int)(p.Y / CellSize) & 0xff) << 8) | (((int)(p.Z / CellSize) & 0xff) << 16);
+    /// <summary>The cell key of a point: the cube map's (FUN_1408a13d0, <see cref="CubeCell.Key(Vector3)"/>).</summary>
+    public static int CellKey(Vector3 p) => CubeCell.Key(p);
 
     /// <summary>FUN_140cdc950 (@0x140cdc950): the cell key of the own guide's float; 0 without a guide.</summary>
     public int FloatCell => FloatPosition is { } p ? CellKey(p - new Vector3(0, 0, FloatDrop)) : 0;
@@ -63,7 +62,7 @@ public sealed class FishingState
     }
 
     /// <summary>The state a mode changes: 0 starts fishing with the rod (FUN_140cdce70 :Fishing = true, no bite), 1 ends, 4 fills the cubes
-    /// (not appended: replaced), 7 clears the flag (the list is the book's), 8 keeps the auto flag, 9 the bite, 10 the auto flag.</summary>
+    /// (not appended: replaced), 7 clears the flag (the list is the book's), 8 keeps the auto flag and ends the bite, 9 the bite, 10 the auto flag.</summary>
     public void Apply(FishingMessage m)
     {
         switch (m)
@@ -90,6 +89,8 @@ public sealed class FishingState
                 break;
             case FishingMessage.Result r:
                 AutoFishing = r.Auto;
+                BiteEnd = 0;       // OnFishingResult (:1384-1386)
+                Great = false;
                 break;
             case FishingMessage.AutoFishing a:
                 AutoFishing = a.On;

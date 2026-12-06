@@ -119,6 +119,57 @@ public class FishingTests
     }
 
     [Test]
+    public void AResultEndsTheBite()
+    {
+        // OnFishingResult (:1384-1386): m_nBiteEnd = 0, m_bGreat = 0; a bite answered by a result opens no float game later
+        var s = Biting(true, out _);
+        s.Apply(new FishingMessage.Result(20000001, 33, true, false, null));
+        Assert.That(s.BiteEnd, Is.EqualTo(0));
+        Assert.That(s.Great, Is.False);
+        Assert.That(s.Tick(2000, true, out _), Is.EqualTo(FishingState.Step.None));
+    }
+
+    [Test]
+    public void TheLargestSizeClassHasNoUpperBound()
+    {
+        // CFishData::IsLargestSizeClass (fishsimultedata.cpp:133) tests only the class's minimum; GetSizeClass gives 4 past d*10
+        var f = FishData.Load(new System.Xml.Linq.XElement("fish", new System.Xml.Linq.XAttribute("id", 1),
+            new System.Xml.Linq.XAttribute("smallSize", "10-20"), new System.Xml.Linq.XAttribute("bigSize", "30-40")));
+        Assert.That(f.IsLargestSizeClass(39), Is.False);
+        Assert.That(f.IsLargestSizeClass(40), Is.True);
+        Assert.That(f.IsLargestSizeClass(400), Is.True);
+        Assert.That(f.GetSizeClass(401), Is.EqualTo(4));
+        Assert.That(f.IsLargestSizeClass(401), Is.True, "past the class's maximum");
+    }
+
+    [Test]
+    [GameData]
+    public void TheBiteTextListsAreTheCommonStringsOfTheConstants()
+    {
+        // fishingStartCastingBarText / fishingStartBalloonText (FUN_140cdd1f0 picks one of each) and the float game's
+        // fishFightingCastingBarText / fishFightingBalloonText: the tables set them as key0, key1, ...
+        var t = Tables();
+        Assert.That(t.FishStartCastingBarText, Is.Not.Empty);
+        Assert.That(t.FishStartBalloonText, Is.Not.Empty);
+        Assert.That(t.FishFightingCastingBarText, Is.Not.Empty);
+        Assert.That(t.FishFightingBalloonText, Is.Not.Empty);
+        foreach (var k in t.FishStartCastingBarText.Concat(t.FishStartBalloonText).Concat(t.FishFightingCastingBarText).Concat(t.FishFightingBalloonText))
+            Assert.That(t.Common(k), Is.Not.Null.And.Not.Empty, k);
+    }
+
+    [Test]
+    public void AListConstantIsItsNumberedKeysUpToTheFirstGap()
+    {
+        // Values<T>::Define (unit_1402ab440_constantsblocks.cpp:366): key0, key1, ... until one is missing
+        var k = new Ms2.Formats.World.ClientConstants(new Dictionary<string, string>
+        {
+            ["textA0"] = "a", ["textA1"] = "b", ["textA3"] = "d", ["textB"] = "x",
+        });
+        Assert.That(k.Strings("textA"), Is.EqualTo(new[] { "a", "b" }));
+        Assert.That(k.Strings("textB"), Is.Empty);
+    }
+
+    [Test]
     public void ARodThatLeftTheBagStopsTheFishing()
     {
         var s = new FishingState();

@@ -77,8 +77,23 @@ public partial class LiveSession
         FishingReelSound?.Invoke(false);
     }
 
-    /// <summary>The reel sound (Update :1000, FUN_140cdb280): true starts the loop, false stops it.</summary>
+    /// <summary>The reel sound's stop (FUN_1411a6060 on m_nReelSound: OnCastingFinished, SendFishingMode10, Update's bite step, FUN_140cdd030);
+    /// the bite's start (FUN_140cdd1f0) is the HUD's. Only false is raised.</summary>
     public event Action<bool> FishingReelSound;
+
+    /// <summary>The field is left (WorldService::FUN_141bbc580, worldservice_1.cpp:10132 → FUN_140cdac20 @0x140cdac20, :747): fishing ends
+    /// as FUN_140cdd030 ends it, without a send. The own guide goes with the field.</summary>
+    void FishingFieldLeft()
+    {
+        fishingGuideId = 0;
+        Fishing.FloatPosition = null;
+        fishingWaitStart = 0; fishingWaitCell = 0;
+        fishingStopSentFor = 0;
+        if (!Fishing.Fishing) return;
+        Fishing.End();
+        CastingBar?.Cancel();
+        FishingReelSound?.Invoke(false);
+    }
 
     /// <summary>The Fishing packet (0xC4): feature 0xb is tested before the mode is read; the book keeps modes 7 and 8, the state and the HUD the rest.</summary>
     void OnFishing(Maple2.PacketLib.Tools.ByteReader reader)
@@ -86,6 +101,8 @@ public partial class LiveSession
         bool feature = FishingFeature();
         var m = FishingBook.Receive(reader, feature, out var changed);
         if (m == null) return;
+        // FUN_140cdce70 (:1300): a rod the bag does not hold (FindItemByUid) starts nothing
+        if (m is FishingMessage.Prepare prep && Items.Get(prep.RodUid) == null) return;
         bool wasFishing = Fishing.Fishing;
         Fishing.Apply(m);
         if (changed) FishingReceived?.Invoke(m);
@@ -99,6 +116,7 @@ public partial class LiveSession
             case FishingMessage.Stop:
                 fishingStopSentFor = 0;
                 CastingBar?.Cancel();
+                FishingReelSound?.Invoke(false);   // FUN_140cdd030 :1333
                 break;
             case FishingMessage.Error e:
                 if (Ms2.Ui.FishingState.ErrorStringId(e.Code) is var id and not 0) SystemNoticeSink?.Invoke(Ms2.Ui.Hud.MessageBoxData.Common(id));

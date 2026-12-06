@@ -173,8 +173,10 @@ public sealed partial class GameTables
         PetTrapAreaDistanceEasy = k.Float("PetTrapAreaDistanceEasy", PetTrapAreaDistanceEasy);
         PetTrapAreaDistanceNormal = k.Float("PetTrapAreaDistanceNormal", PetTrapAreaDistanceNormal);
         PetTrapAreaDistanceHard = k.Float("PetTrapAreaDistanceHard", PetTrapAreaDistanceHard);
-        FishFightingCastingBarText = TextList(k.String("fishFightingCastingBarText"));
-        FishFightingBalloonText = TextList(k.String("fishFightingBalloonText"));
+        FishStartCastingBarText = k.Strings("fishingStartCastingBarText");
+        FishStartBalloonText = k.Strings("fishingStartBalloonText");
+        FishFightingCastingBarText = k.Strings("fishFightingCastingBarText");
+        FishFightingBalloonText = k.Strings("fishFightingBalloonText");
         PetTrapAreaEffectEasy = k.String("PetTrapAreaEffectEasy", PetTrapAreaEffectEasy);
         PetTrapAreaEffectNormal = k.String("PetTrapAreaEffectNormal", PetTrapAreaEffectNormal);
         PetTrapAreaEffectHard = k.String("PetTrapAreaEffectHard", PetTrapAreaEffectHard);
@@ -635,9 +637,9 @@ public sealed partial class GameTables
     /// <summary>fishFightingCastingBarText (+0xd910) and fishFightingBalloonText (+0xd980), Values&lt;CString&gt; (unit_1402ab440_constantsblocks.cpp:1520):
     /// the casting bar caption and the chat balloon of the float game (CFishingManager::Update picks one of each).</summary>
     public string[] FishFightingCastingBarText = Array.Empty<string>(), FishFightingBalloonText = Array.Empty<string>();
-
-    static string[] TextList(string value) => string.IsNullOrEmpty(value) ? Array.Empty<string>()
-        : value.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    /// <summary>fishingStartCastingBarText (+0xd830) and fishingStartBalloonText (+0xd8a0), Values&lt;CString&gt; (unit_1402ab440_constantsblocks.cpp:1518):
+    /// the casting bar caption and the chat balloon of a bite (CFishingManager::FUN_140cdd1f0 picks one of each).</summary>
+    public string[] FishStartCastingBarText = Array.Empty<string>(), FishStartBalloonText = Array.Empty<string>();
 
     /// <summary>PetTrapAreaEffectEasy / Normal / Hard (the Pet/Eff_Pet_TrapInstallArea_* files) and PetTrapAreaEffectOtherUser (empty).</summary>
     public string PetTrapAreaEffectEasy = "Pet/Eff_Pet_TrapInstallArea_easy.xml",

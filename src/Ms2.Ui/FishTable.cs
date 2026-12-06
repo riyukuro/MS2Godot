@@ -56,6 +56,10 @@ public sealed class FishData
         return 4;
     }
 
+    /// <summary>CFishData::IsLargestSizeClass (fishsimultedata.cpp:133): the size reaches the largest class's minimum. A size over that
+    /// class's maximum counts too (GetSizeClass gives 4 for it).</summary>
+    public bool IsLargestSizeClass(uint size) => Sizes[3].Min <= size;
+
     /// <summary>GetSizeGrade @0x1403b1590: class 0 is 1, class 1 is 2, class 2 and 3 are 3, none 0.</summary>
     public int GetSizeGrade(uint size) => GetSizeClass(size) switch { 0 => 1, 1 => 2, 2 or 3 => 3, _ => 0 };
 

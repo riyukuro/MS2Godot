@@ -43,6 +43,16 @@ public sealed class ClientConstants
     /// <summary>A constant's text; null when it is not in the tables.</summary>
     public string String(string key) => values.TryGetValue(key, out var s) ? s : null;
 
+    /// <summary>A list constant (Values&lt;CString&gt;): Values&lt;T&gt;::Define (unit_1402ab440_constantsblocks.cpp:366) collects
+    /// key0, key1, ... until one is missing; empty when the tables do not set key0.</summary>
+    public string[] Strings(string key)
+    {
+        List<string> list = null;
+        for (int i = 0; values.TryGetValue(key + i.ToString(CultureInfo.InvariantCulture), out var s); i++)
+            (list ??= new()).Add(s ?? "");
+        return list?.ToArray() ?? Array.Empty<string>();
+    }
+
     /// <summary>The keys the tables set (each one's picked row).</summary>
     public IEnumerable<string> Keys => values.Keys;
 

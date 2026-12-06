@@ -17,6 +17,10 @@ public partial class HudScene
     FishingFloatDialogController fishingFloat;
     MovieDialog fishingFloatMovie;
     readonly long[] fishingLoopHandles = new long[3];
+    long fishingReelHandle;   // m_nReelSound
+
+    /// <summary>The bite's reel sound (FUN_140cdd1f0 :1373, the effect ETC/Fishing/Sound_Fish_Action_Reel.xml on the local pc).</summary>
+    const string FishingReelSoundPath = "ETC/Fishing/Sound_Fish_Action_Reel.xml";
     readonly System.Random fishingRandom = new();
 
     /// <summary>The action key of the float game (UIFishingFloatDialog's key text, vfunc_13).</summary>
@@ -30,6 +34,15 @@ public partial class HudScene
         live.FishingMessageReceived += OnFishingMessage;
         live.FishingFloatRequested += OpenFishingFloat;
         live.FishingFloatResult = () => FishingFloatOpen ? fishingFloat.GetResult() : null;
+        live.FishingReelSound += OnFishingReelSound;
+    }
+
+    /// <summary>FUN_1411a6060(m_nReelSound): the reel sound stops (the session raises only the stops).</summary>
+    void OnFishingReelSound(bool on)
+    {
+        if (on) return;
+        FieldAudio.Instance?.StopUi(fishingReelHandle);
+        fishingReelHandle = 0;
     }
 
     void UnhookFishing(Ms2Godot.Net.LiveSession live)
@@ -37,6 +50,8 @@ public partial class HudScene
         live.FishingMessageReceived -= OnFishingMessage;
         live.FishingFloatRequested -= OpenFishingFloat;
         live.FishingFloatResult = null;
+        live.FishingReelSound -= OnFishingReelSound;
+        OnFishingReelSound(false);
         for (int i = 0; i < fishingLoopHandles.Length; i++) { FieldAudio.Instance?.StopUi(fishingLoopHandles[i]); fishingLoopHandles[i] = 0; }
     }
 
@@ -92,6 +107,12 @@ public partial class HudScene
             case FishingMessage.Result r:
                 OnFishingResult(r);
                 break;
+            case FishingMessage.Prepare:
+                FieldAudio.Instance?.PlayUi("System_Fishing_Throw");   // FUN_140cdce70 :1311 (the session drops a rod the bag lacks first)
+                break;
+            case FishingMessage.Bite:
+                OnFishingBite();
+                break;
         }
     }
 
@@ -108,7 +129,7 @@ public partial class HudScene
             if (fish != null)
             {
                 notify.ShowFishingSuccess((int)r.FishId, FishName((int)r.FishId), fish.IconPath, r.Size, fish.GetSizeClass(r.Size), fish.GetSizeGrade(r.Size));
-                FieldAudio.Instance?.PlayUi(fish.GetSizeClass(r.Size) == 3 ? "System_Fishing_Great_Success" : "System_Fishing_Success");
+                FieldAudio.Instance?.PlayUi(fish.IsLargestSizeClass(r.Size) ? "System_Fishing_Great_Success" : "System_Fishing_Success");
             }
         }
         else
@@ -116,6 +137,30 @@ public partial class HudScene
             if (fish != null) notify.ShowFishingFail((int)r.FishId, FishName((int)r.FishId), fish.IconPath, r.Size, fish.GetSizeGrade(r.Size));
             FieldAudio.Instance?.PlayUi("System_Fishing_Fail");
         }
+    }
+
+    /// <summary>One of a constants text list's common string keys, picked at random (FUN_140cddc70: GetRandomRange, GetStringCommonByKey).</summary>
+    string FishingRandomText(string[] keys) => keys.Length == 0 ? "" : hudModel.Tables.Common(keys[fishingRandom.Next(keys.Length)]) ?? "";
+
+    /// <summary>The bite (Fishing mode 9, FUN_140cdd1f0 @0x140cdd1f0, :1347): without a cube at the float's cell nothing; else the cast bar
+    /// 0x4e72 for the cube's bite time (StartCastingText with the session's listener, a random fishingStartCastingBarText, no time, active
+    /// bar), a random fishingStartBalloonText over the local pc, the reel sound started again, then the start sound.
+    /// STILL-OPEN: the pc and guide states 0x76 / 0x7b (FUN_140cdc9d0); m_bCountdown is only ever 0 (:530), so the cube's time is used.</summary>
+    void OnFishingBite()
+    {
+        if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
+        if (!live.Fishing.Cubes.TryGetValue(live.Fishing.FloatCell, out var cube)) return;
+        var tables = hudModel.Tables;
+        live.CastingBar?.StartCastingText(live.FishingCaster, FishingRandomText(tables.FishStartCastingBarText), cube.BiteTime, false, true, "");
+        var speakers = Ms2Godot.World.NpcEmoticons.Live?.Speakers;
+        if (speakers?.LocalPlayer() is { } me)
+        {
+            if (FishingRandomText(tables.FishStartBalloonText) is { Length: > 0 } balloon) speakers.ShowChatBalloon(me, balloon);
+            var audio = FieldAudio.Instance;
+            audio?.StopUi(fishingReelHandle);
+            fishingReelHandle = audio?.PlayEventHandle(FishingReelSoundPath) ?? 0;
+        }
+        FieldAudio.Instance?.PlayUi("System_Fishing_Start");
     }
 
     /// <summary>The float game (Update :960-1003): the dialog over the cube's fish, then the 5 s cast bar and the chat balloon.</summary>
@@ -151,10 +196,9 @@ public partial class HudScene
         uiRoot.AddChild(m);
 
         // the cast bar 0x4e72 (RestartCasting, "showBlue" / "blue", 5000 ms) with one of fishFightingCastingBarText, and the balloon
-        string RandomText(string[] keys) => keys.Length == 0 ? "" : tables.Common(keys[fishingRandom.Next(keys.Length)]);
-        live.CastingBar?.RestartCasting(live.FishingCaster, new CastingParam { Str18 = "showBlue", Str20 = "blue", Text = RandomText(tables.FishFightingCastingBarText), Duration = 5000 });
+        live.CastingBar?.RestartCasting(live.FishingCaster, new CastingParam { Str18 = "showBlue", Str20 = "blue", Text = FishingRandomText(tables.FishFightingCastingBarText), Duration = 5000 });
         var speakers = Ms2Godot.World.NpcEmoticons.Live?.Speakers;
-        if (speakers?.LocalPlayer() is { } me && RandomText(tables.FishFightingBalloonText) is { Length: > 0 } balloon) speakers.ShowChatBalloon(me, balloon);
+        if (speakers?.LocalPlayer() is { } me && FishingRandomText(tables.FishFightingBalloonText) is { Length: > 0 } balloon) speakers.ShowChatBalloon(me, balloon);
     }
 
     /// <summary>UIFishingFloatDialog::vfunc_13: the action key's press and release go to the open float dialog.</summary>
