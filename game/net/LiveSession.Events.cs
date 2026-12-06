@@ -47,6 +47,21 @@ public partial class LiveSession
     };
     Ms2.Ui.RpsBoard rpsBoard;
 
+    /// <summary>The running collect item group events (CGameEventValueCollectItemGroup), kept across fields.</summary>
+    public readonly HeldEventContexts<CollectItemGroupEvent> CollectItemGroups = new(e => e.Id);
+
+    /// <summary>What UICollectItemGroupEventDialog reads: the held events, the user value 0x898, the bag and the worn equipment and gems.</summary>
+    public Ms2.Ui.CollectItemGroupBoard CollectItemGroupBoard => collectItemGroupBoard ??= new Ms2.Ui.CollectItemGroupBoard
+    {
+        Events = () => CollectItemGroups.All,
+        Values = UserValues,
+        ItemCount = (id, rarity) => Items.CountById(id, rarity),
+        Worn = id => Me?.Equips?.Any(e => e.Id == id) == true || Me?.Gems?.Any(e => e.Id == id) == true,
+        Send = SendEventBox,
+        Throttle = Ms2.Ui.PacketThrottle.Global,
+    };
+    Ms2.Ui.CollectItemGroupBoard collectItemGroupBoard;
+
     /// <summary>PaybackManagerClient (the merat payback state), session-lived; its table loads with the game tables.</summary>
     public PaybackManager Payback => payback ??= MakePayback();
     PaybackManager payback;

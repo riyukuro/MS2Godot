@@ -2215,6 +2215,7 @@ public partial class LiveSession : Node
         LongTermAttends.Clear();
         DtRewards.Clear();
         Rps.Clear();
+        CollectItemGroups.Clear();
         ReactorRules.Clear();
         TreeWaterings.Clear();
         // the adventure level, quest, item, trophy, title and key table loads among them

@@ -32,6 +32,12 @@ public sealed record SnowmanEvent(int Id, int EventId, string Title);
 /// (m_count) and its items (ItemEntity list).</summary>
 public sealed record RpsReward(int Count, IReadOnlyList<GuildStorageItem> Items);
 
+/// <summary>One GameEventCollectItemGroup (CollectItemGroupContext::Read @0x1404058e0, commonfiles/gameeventcontext.cpp:2183): the entry id, the
+/// event id (m_eventId, the key of the received user value 0x898), the name (a game event string key), the begin and end times, the items to
+/// collect (m_conditions) and the reward item (m_result).</summary>
+public sealed record CollectItemGroupEvent(int Id, int EventId, string Name, long Begin, long End, IReadOnlyList<GuildStorageItem> Conditions,
+                                           GuildStorageItem Result);
+
 /// <summary>One GameEventRps (RpsContext::Read @0x1404008c0, commonfiles/gameeventcontext.cpp:1312): the event id, the title (m_strTitle), the
 /// reward rows, m_20, the key (m_48) the play count (user value 0x708) and the received list (0x709) are held under, and the end time.</summary>
 public sealed record RpsEvent(int Id, string Title, IReadOnlyList<RpsReward> Rewards, int M20, int Key, long EndTime);
@@ -1022,12 +1028,17 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 for (int i = 0; i < n; i++) r.ReadInt();
                 return true;
             }
-            case "CollectItemGroup":    // :6515, CollectItemGroupContext::Read
+            case "CollectItemGroup":    // :6515, CollectItemGroupContext::Read @0x1404058e0
             {
-                r.ReadInt(); r.ReadInt(); W(r); r.ReadLong(); r.ReadLong();
+                int id = r.ReadInt();
+                int eventId = r.ReadInt();
+                string title = r.ReadUnicodeString();
+                long begin = r.ReadLong(), end = r.ReadLong();
                 int n = r.ReadInt();
-                for (int i = 0; i < n; i++) Item(r);
-                Item(r);
+                var conditions = new List<GuildStorageItem>(n > 0 && n < 4096 ? n : 0);
+                for (int i = 0; i < n; i++) conditions.Add(GuildStorageItem.Read(r));
+                var result = GuildStorageItem.Read(r);
+                contexts?.Add(new CollectItemGroupEvent(id, eventId, title, begin, end, conditions, result));
                 return true;
             }
             case "BingoEvent":          // :6760, BingoContext::Read

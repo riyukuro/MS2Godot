@@ -53,6 +53,15 @@ public sealed record TimeRunRewardRequest(int Key) : IOutPacket {
     public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteInt(Key); }
 }
 
+/// <summary>SendOp::EventReward from the collect item group window's receive button (UICollectItemGroupEventDialog::OnReceive @0x140be8ba0,
+/// uicollectitemgroupeventdialog.cpp): u8 0x13, i32 the event id; sent through SendPacketThrottled (key 0x13, 1000 ms) and only while every
+/// condition item is held.</summary>
+public sealed record CollectItemGroupRewardRequest(int EventId) : IOutPacket {
+    public const byte Mode = 0x13;
+    public Outbound Op => Outbound.EventReward;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteInt(EventId); }
+}
+
 /// <summary>RecvOp::EventReward (UIItemEventOpenBoxDialog::FUN_140e47f10 @0x140e47f10, :120-): u8 result; result 2 carries a bool
 /// (false shows the failure notice) and closes the dialog. Other results are not read.</summary>
 public sealed record EventRewardMessage(byte Result, bool Ok) {

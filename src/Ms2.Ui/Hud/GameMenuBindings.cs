@@ -41,6 +41,8 @@ public static class GameMenuBindings
         0x4f98,
         // the rock paper scissors window (0x4f5f): entry 47's action opens it, the toggle by id is the same opener
         0x4f5f,
+        // the collect item group window (0x4f81): entry 60 has no action, so the toggle by id opens it
+        0x4f81,
     };
 
     /// <summary>The m_onClick handlers the HUD answers.</summary>
@@ -75,7 +77,6 @@ public static class GameMenuBindings
         [45] = "gallery: dialog 0x4f59 is not ported",
         [46] = "skyFortress: the sky fortress goto-map box and its answer (FUN_14193dab0) are not ported",
         [57] = "coupledance: dialog 0x4f71 is not ported",
-        [60] = "collectitemgroupevent: dialog 0x4f81 is not ported",
         [61] = "bingoevent: dialog 0x4f83 is not ported",
     };
 

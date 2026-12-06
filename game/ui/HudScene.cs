@@ -406,6 +406,7 @@ public partial class HudScene : Node, IUiStageHost
         unwatchDtAttend?.Invoke();
         unwatchDtEvent?.Invoke();
         unwatchRps?.Invoke();
+        unwatchCollectItemGroup?.Invoke();
         unwatchStampEvent?.Invoke();
         unwatchTaxiFound?.Invoke();
         unwatchTaxiFound = null;
@@ -4166,6 +4167,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == WeddingDialogController.UiId) ToggleWedding();
         else if (id == QuestPostBoxDialogController.UiId) ToggleQuestPostBox();   // the quest button's OnQuest
         else if (id == RpsEventDialogController.UiId) RpsMenu();             // entry 47 "rps"
+        else if (id == CollectItemGroupEventDialogController.UiId) CollectItemGroupMenu();   // entry 60 "collectitemgroupevent"
         else if (id == TimeRunEventDialogController.UiId) TimeRunMenu();      // entry 41 "timerun"
         else if (id == StampEventDialogController.UiId) StampEventMenu();     // entry 37 "stamp"
         else if (id == CashAttendDialogController.UiId) ToggleCashAttend();    // entry 53 "cashAttend"
