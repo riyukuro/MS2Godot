@@ -188,6 +188,18 @@ public sealed class CashAttendDialogController : UiController
     /// <summary>FUN_14083bdc0(time, true, "/", ":"): the date and the time of day.</summary>
     string DateText(long time) => MailTexts.DateString(time, Language());
 
+    readonly List<(string, object)> slotData = new();
+
+    /// <summary>One gift's slot: the item slot data of the gift's item, grade and count.</summary>
+    void SetGiftSlot(object slot, AttendGiftDataTable.Gift g)
+    {
+        slotData.Clear();
+        if (!ItemSlot.BuildById(slotData, g.ItemId, g.Grade, (uint)g.Count, Model, Model.ItemSlotSources)) return;
+        var o = Host.Obj();
+        foreach (var (k, v) in slotData) Host.Set(o, k, v);
+        Host.Invoke(slot, "setSlotData", o);
+    }
+
     /// <summary>
     /// UICashAttendGifList::FUN_140bc2620 (@0x140bc2620) for each row clip: the renderer's index is the day; the two backgrounds
     /// alternate by it; a day without gifts clears the row (ClearRow @0x140bc2b10); else the title "s_cashAttend_day_index" (day + 1),
@@ -222,10 +234,7 @@ public sealed class CashAttendDialogController : UiController
                 }
                 if (slot != null)
                 {
-                    var data = new List<(string, object)>();
-                    var g = gifts[i];
-                    if (ItemSlot.BuildById(data, g.ItemId, g.Grade, (uint)g.Count, Model, Model.ItemSlotSources))
-                        Host.Invoke(slot, "setSlotData", Host.Obj(data.ToArray()));
+                    SetGiftSlot(slot, gifts[i]);
                     Host.SetVisible(slot, true);
                 }
                 if (check != null) Host.SetVisible(check, passed);

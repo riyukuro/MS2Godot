@@ -40,6 +40,9 @@ public sealed class DtEventDialogController : UiController
     readonly DtEventBoard board;
     readonly Dictionary<int, Reward> active = new(), pending = new();
     readonly Dictionary<int, DtRewardEvent> waiting = new();      // m_ctx
+    readonly List<DtRewardEvent> waitSnap = new();               // scratch: the walks below change their map
+    readonly List<KeyValuePair<int, Reward>> snap = new();
+    readonly List<int> done = new();
     readonly List<string> binds = new();                          // m_binds
     long lastTickMs = long.MinValue;
 
@@ -85,7 +88,9 @@ public sealed class DtEventDialogController : UiController
     void ActivateWaitingContexts()
     {
         if (!Model.HasLocalPlayer) return;
-        foreach (var e in waiting.Values.ToArray())
+        waitSnap.Clear();
+        foreach (var w in waiting.Values) waitSnap.Add(w);
+        foreach (var e in waitSnap)
         {
             if (board.Level() < e.Level) continue;
             waiting.Remove(e.Id);
@@ -181,15 +186,19 @@ public sealed class DtEventDialogController : UiController
         lastTickMs = nowMs;
         ActivateWaitingContexts();
         long now = board.ServerNow();
-        var done = new List<int>();
-        foreach (var (id, r) in pending.ToArray())
+        done.Clear();
+        snap.Clear();
+        foreach (var kv in pending) snap.Add(kv);
+        foreach (var (id, r) in snap)
         {
             if (!DtEventBoard.IsEarlierDay(r.Start, now)) continue;
             if (AddItem(r) == 1) { done.Add(id); active[r.Ctx.Id] = r; }
         }
         foreach (int id in done) pending.Remove(id);
         done.Clear();
-        foreach (var (id, r) in active.ToArray())
+        snap.Clear();
+        foreach (var kv in active) snap.Add(kv);
+        foreach (var (id, r) in snap)
             if (UpdateItem(r) == 0) done.Add(id);
         foreach (int id in done)
             if (active.Remove(id, out var moved)) pending[id] = moved;
