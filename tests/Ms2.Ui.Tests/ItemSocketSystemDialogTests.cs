@@ -206,6 +206,32 @@ public class ItemSocketSystemDialogTests
         Assert.That(Hexes(r.Sent), Is.EqualTo(Hexes(new[] { new ItemSocketStageUnlockRequest(41) })));
     }
 
+    sealed class CountProbe : ItemSocketSystemPage
+    {
+        public int Owned(Item item, Item excluded) => GetOwnedItemCount(item, excluded);
+    }
+
+    [Test]
+    public void TheExcludedItemLeavesTheCountItWouldBeIn()
+    {
+        // @0x140f6e580: the excluded item is flagged around the count, so a tag count drops it under any id of that tag
+        var c = new ItemSocketSystemDialogController { CountByTag = _ => 5, CountOf = (_, _) => 5, InInventory = _ => true };
+        var probe = new CountProbe();
+        probe.Attach(c);
+        Item Make(long uid, int id, string tag, int rarity = 1)
+        {
+            var it = Item.Create(new ItemData { Id = id, StringTag = tag }, rarity);
+            it.Uid = uid;
+            return it;
+        }
+        var fragment = Make(1, 100, "PetEXP");
+        Assert.That(probe.Owned(fragment, Make(2, 200, "PetEXP")), Is.EqualTo(4), "another id of the same tag");
+        Assert.That(probe.Owned(fragment, Make(3, 200, "Enix")), Is.EqualTo(5), "another tag");
+        var plain = Make(4, 300, "", 2);
+        Assert.That(probe.Owned(plain, Make(5, 300, "", 2)), Is.EqualTo(4), "the same id and grade");
+        Assert.That(probe.Owned(plain, Make(6, 300, "", 3)), Is.EqualTo(5), "the same id at another grade");
+    }
+
     [GameData]
     [Test]
     public void ATabWithoutItsPageLeavesTheOldPageHidden()

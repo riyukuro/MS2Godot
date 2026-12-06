@@ -364,15 +364,17 @@ public abstract class ItemSocketSystemPage
         return null;
     }
 
-    /// <summary>GetOwnedItemCount(item, excluded): the bag's count of the item at its grade (a string tag's count when the data
-    /// has one), the excluded item not counted.</summary>
+    /// <summary>GetOwnedItemCount(item, excluded) (@0x140f6e580): the bag's count of the item at its grade (a string tag's count
+    /// when the data has one), the excluded item not counted. The client flags it (SetExcluded) around the count, so it is left
+    /// out wherever that count would take it: by tag, any bag item of that tag; else the same id at the same grade.</summary>
     protected int GetOwnedItemCount(Item item, Item excluded)
     {
         if (item?.Data == null) return 0;
         int tag = ItemTags.ByName(item.Data.StringTag);
         int n = tag != 0 ? Owner.CountByTag(tag) : Owner.CountOf(item.ItemId, item.Rarity);
-        if (excluded != null && excluded.ItemId == item.ItemId && Owner.InInventory(excluded.Uid) && (tag != 0 || excluded.Rarity == item.Rarity))
-            n -= (int)Math.Max(excluded.Count, 1);
+        bool counted = excluded != null && Owner.InInventory(excluded.Uid)
+            && (tag != 0 ? ItemTags.ByName(excluded.Data?.StringTag) == tag : excluded.ItemId == item.ItemId && excluded.Rarity == item.Rarity);
+        if (counted) n -= (int)Math.Max(excluded.Count, 1);
         return Math.Max(n, 0);
     }
 
