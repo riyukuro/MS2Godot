@@ -121,6 +121,8 @@ public sealed class UgcMapTable
         public string PreviewIcon { get; init; } = "";
         public uint TrophyId { get; init; }
         public int MaidCount { get; init; }
+        /// <summary>indoorSizeType (ugcmapdata_2.cpp:273): the "{w}x{h}x{l}" size an indoor package must fit, empty when absent.</summary>
+        public string IndoorSizeType { get; init; } = "";
 
         /// <summary>FUN_1408ad2c0: the contract price item is meso (FUN_14053f8c0).</summary>
         public bool IsMeso(Func<int, bool> isMeso) => isMeso != null && isMeso(ContractPriceItemCode);
@@ -148,6 +150,7 @@ public sealed class UgcMapTable
                 PreviewIcon = (string)e.Attribute("previewIcon") ?? "",
                 TrophyId = uint.TryParse((string)e.Attribute("trophyID"), out uint t) ? t : 0,
                 MaidCount = Int(e, "maidCount"),
+                IndoorSizeType = (string)e.Attribute("indoorSizeType") ?? "",
             };
         return groups;
     }

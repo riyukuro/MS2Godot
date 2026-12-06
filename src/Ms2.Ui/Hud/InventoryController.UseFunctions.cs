@@ -94,6 +94,8 @@ public sealed partial class InventoryController
                 if (OpenPetExtraction == null) return null;
                 return !Model.IsFeatureEnabled(PetExtractionScrollDialogController.FeatureId)
                     || ItemUseDialog(item, PetExtractionScrollDialogController.UiId, OpenPetExtraction);
+            case "UGCMapPackage":       // @0x140d224d0: the interior build dialog's FUN_140f4b4c0(item uid), 1
+                return OpenInteriorBuild == null ? null : ItemUseDialog(item, InteriorBuildDialogController.UiId, OpenInteriorBuild);
             case "OpenPetBox":          // @0x140d222f0: the Lullu box's shape on UI 0x4f2c
                 return OpenPetBox == null ? null : ItemUseDialog(item, ItemPetBoxDialogController.UiId, OpenPetBox);
             case "PetTraining":         // @0x140d21f50: open: box s_pet_training_dialog_already_open, 0; else SetOwner(uid), open, 1
@@ -158,6 +160,8 @@ public sealed partial class InventoryController
     public Action<Item> OpenLulluBox;
     /// <summary>The pet extraction dialog's SetScrollUid(item uid) and open. Null: PetExtraction is raised as unported.</summary>
     public Action<Item> OpenPetExtraction;
+    /// <summary>The interior build dialog's SetItem(item uid) and open. Null: UGCMapPackage is raised as unported.</summary>
+    public Action<Item> OpenInteriorBuild;
     /// <summary>The pet box dialog's SetBoxItemId(item id) and open. Null: OpenPetBox is raised as unported.</summary>
     public Action<Item> OpenPetBox;
     /// <summary>The pet training dialog's SetOwner(item uid) and open. Null: PetTraining is raised as unported.</summary>

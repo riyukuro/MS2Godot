@@ -17,6 +17,8 @@ public partial class HudScene
     UgcCubeNoticeDialogController cubeNotice;   MovieDialog cubeNoticeMovie;
     UgcPortalDialogController ugcPortal;        MovieDialog ugcPortalMovie;
     UgcModelHouseDialogController modelHouse;   MovieDialog modelHouseMovie;
+    InteriorBuildDialogController interiorBuild; MovieDialog interiorBuildMovie;
+    Ms2.Formats.World.UgcMapPackages ugcPackages;
     BanTextChecker ugcCubeChecker;
     Action unbindUgcCube;
 
@@ -93,6 +95,36 @@ public partial class HudScene
         modelHouse = c;
         MountMini(c, () => modelHouseMovie, m => modelHouseMovie = m);
     }
+
+    /// <summary>
+    /// The interior build dialog (0x4ee8) a UGCMapPackage item opens (FUN_140f4b4c0: the item's uid, then the open). Live only:
+    /// the checks read the house service (CubeMap), the field's UGC map and the placed cubes.
+    /// </summary>
+    void OpenInteriorBuild(Ms2.Ui.Items.Item item)
+    {
+        if (InteriorBuildOpen) return;
+        if (Net.LiveSession.Instance is not { } live) { GD.Print("interior build: needs the live session"); return; }
+        var tables = hudModel.Tables;
+        ugcPackages ??= new Ms2.Formats.World.UgcMapPackages(assets.Packs);
+        var c = new InteriorBuildDialogController
+        {
+            Find = uid => live.Items.Get(uid) is { } e ? Ms2.Ui.Hud.InventoryController.ToItem(e, tables.Items) : null,
+            PackageIndoorSize = ugcPackages.IndoorSizeType,
+            FieldIsHome = () => live.FieldId is int id && HomeOptionHost.FieldIsHome(assets.Packs, id),
+            OwnsHouse = () => live.CubeMap.Owner == live.OwnAccountId,
+            PlotIndoorSize = () => live.FieldId is int id ? live.UgcMaps()?.GroupOf(id, 1)?.IndoorSizeType : null,
+            HouseSize = () => (live.CubeMap.Area, live.CubeMap.Height),
+            HouseEmpty = () => (player?.Cubes?.Cells.PlacedKeys.Count ?? 0) == 0,
+            UseItem = (uid, arg) => live.Inventory?.RequestUse?.Invoke(uid, arg),
+            Text = id => tables.Common(id),
+            ItemName = it => tables.ItemName(it.ItemId) ?? "",
+        };
+        c.SetItem(item.Uid);
+        interiorBuild = c;
+        MountMini(c, () => interiorBuildMovie, m => interiorBuildMovie = m);
+    }
+
+    bool InteriorBuildOpen => interiorBuildMovie != null && interiorBuild?.IsClosed == false;
 
     bool ModelHouseOpen => modelHouseMovie != null && modelHouse?.IsClosed == false;
 
