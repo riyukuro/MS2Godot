@@ -366,6 +366,7 @@ public partial class LiveSession
             StallRecorder.Step = step;     // labels the stall recorder's rows (StallRecorder.cs), when it runs
             if (await live.PartyWatchStep(step, hud, frames, until, shots, ++partySteps)) continue;     // party up and watch another player (LiveSession.PartyWatch.cs)
             if (await live.CommunityStep(step, hud, frames, until, Shot, Check)) continue;     // the friend and community steps (LiveSession.CommunityRuns.cs)
+            if (await live.SocialStep(step, hud, frames, until, Shot, Check)) continue;     // the party, club, mail and mentoring steps (LiveSession.SocialRuns.cs)
             if (await live.PvpStep(step, hud, frames, until, Shot, Check)) continue;     // the field PvP steps (LiveSession.PvpRuns.cs)
             if (await live.MinigamesStep(step, hud, frames, until, Shot, Check)) continue;     // the minigame steps (LiveSession.MinigamesRuns.cs)
             if (await live.PetStep(step, hud, frames, until, Shot, Check)) continue;     // the own pet steps (LiveSession.PetRuns.cs)

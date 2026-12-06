@@ -184,7 +184,7 @@ public partial class HudScene
     }
 
     /// <summary>Scripted runs: the mentoring, system mail and profile picture lines together.</summary>
-    string MentoringStateLines() =>
+    public string MentoringStateLines() =>
         MentoringText() + " | " + SystemMailText() + " | " + (Ms2Godot.World.NpcEmoticons.Live?.ProfileImageLine() ?? "profiles none");
 
     /// <summary>Scripted runs: the state of the windows, for the log.</summary>
