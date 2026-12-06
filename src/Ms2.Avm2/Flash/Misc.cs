@@ -97,15 +97,16 @@ public class AsSecurityDomain : AsObject { [As] public static AsObject currentDo
 [AsClass("flash.system.ApplicationDomain")]
 public class AsApplicationDomain : AsObject
 {
-    static AsApplicationDomain current;
+    // one domain per runtime: a single static one was made again at each switch between runtimes (a new object each time,
+    // so currentDomain changed under the movies of the other one) and held the last runtime after it was dropped
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Runtime, AsApplicationDomain> current = new();
     [AsCtor] void Ctor(object[] a) { }
     [As] public static AsApplicationDomain currentDomain
     {
         get
         {
             var rt = Runtime.Current;
-            if (current == null || current.Class.Runtime != rt) current = (AsApplicationDomain)rt.GetClass("flash.system.ApplicationDomain").Construct();
-            return current;
+            return current.GetValue(rt, static r => (AsApplicationDomain)r.GetClass("flash.system.ApplicationDomain").Construct());
         }
     }
     [As] public AsApplicationDomain parentDomain => null;

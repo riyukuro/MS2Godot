@@ -1520,7 +1520,7 @@ public partial class FieldNode : Node2D
         bool on = tf.autoSizeMode == "none" && !TextClip.Fits(tf.type != "input", width, textHeight, field.Size);
         var rect = TextClip.TextRect(field);
         if (on != clip.ClipContents || (on && (clip.Position != rect.Position || clip.Size != rect.Size)))
-            Callable.From(() => clip.Set(on, rect)).CallDeferred();
+            Callable.From(() => { if (GodotObject.IsInstanceValid(clip)) clip.Set(on, rect); }).CallDeferred();
     }
 }
 
@@ -1557,7 +1557,7 @@ public partial class FieldText : Node2D
     {
         this.tf = tf; this.scope = scope;
         // a field made during a sync pass is synced before its holder joins the tree: it syncs once it is in
-        TreeEntered += () => Callable.From(() => { Sync(); }).CallDeferred();
+        TreeEntered += () => Callable.From(() => { if (GodotObject.IsInstanceValid(this)) Sync(); }).CallDeferred();
     }
 
     /// <summary>Builds the text node again or sets its text when the field changed; true when it did either.</summary>

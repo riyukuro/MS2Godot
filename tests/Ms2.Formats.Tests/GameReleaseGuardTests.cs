@@ -53,6 +53,22 @@ public class GameReleaseGuardTests
         Assert.That(Regex.IsMatch(npc, @"Refused != null\) b = null"), Is.False);
     }
 
+    [Test]
+    public void DeferredTextCallsCheckTheirNode()
+    {
+        // a text field freed in the frame its sync queued a deferred set: the set ran on a disposed node
+        int n = 0;
+        foreach (var file in new[] { "ui/UiBuilder.cs", "ui/As3View.cs" })
+            foreach (Match m in Regex.Matches(Code(file), @"Callable\.From\(\(\) =>[^\n]*\.CallDeferred\(\)"))
+            {
+                n++;
+                Assert.That(m.Value, Does.Contain("GodotObject.IsInstanceValid("), $"{file}: {m.Value}");
+            }
+        Assert.That(n, Is.GreaterThanOrEqualTo(6));
+        Assert.That(Code("ui/UiBuilder.cs"), Does.Contain("using var p = new TextParagraph"), "the line count's paragraph is not freed");
+    }
+
+    /// <summary>The file under game/ without its comments.</summary>
     static string Code(string rel)
     {
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)

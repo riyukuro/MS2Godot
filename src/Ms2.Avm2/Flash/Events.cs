@@ -47,8 +47,13 @@ public class AsEventDispatcher : AsObject
     /// </summary>
     internal void RemoveAllListeners()
     {
+        // both phases' kinds: an enterFrame added with useCapture is a broadcast listener too (addEventListener), and the
+        // player kept the object (and ran its broadcasts) after its listeners went
         if (bubble != null)
             foreach (var k in bubble.Keys)
+                if (BroadcastTypes.Contains(k)) RT.Player?.Broadcast(k, this, false);
+        if (capture != null)
+            foreach (var k in capture.Keys)
                 if (BroadcastTypes.Contains(k)) RT.Player?.Broadcast(k, this, false);
         bubble?.Clear();
         capture?.Clear();

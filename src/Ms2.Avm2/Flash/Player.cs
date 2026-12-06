@@ -821,6 +821,9 @@ namespace Ms2.Avm2.Flash
             if (add) { if (!l.Contains(d)) l.Add(d); } else l.Remove(d);
         }
 
+        /// <summary>Whether <paramref name="d"/> is on the <paramref name="type"/> broadcast list (tests).</summary>
+        internal bool Hears(string type, AsEventDispatcher d) => broadcast.TryGetValue(type, out var l) && l.Contains(d);
+
         void SendBroadcast(string type)
         {
             if (!broadcast.TryGetValue(type, out var l) || l.Count == 0) return;

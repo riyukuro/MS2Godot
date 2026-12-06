@@ -441,7 +441,7 @@ public partial class TextNode : Node2D
             if (PlacedInField) rect = Transform.AffineInverse() * rect;
         }
         if (on != clip.ClipContents || (on && (clip.Position != rect.Position || clip.Size != rect.Size)))
-            Callable.From(() => clip.Set(on, rect)).CallDeferred();
+            Callable.From(() => { if (GodotObject.IsInstanceValid(clip)) clip.Set(on, rect); }).CallDeferred();
     }
 
     /// <summary>
@@ -510,7 +510,7 @@ public partial class TextNode : Node2D
         // the label draws the lines that fit the field (FitLines), the bottom alignment's count at most
         int fit = FitLines(all), cap = fit < all.Count - firstLine ? fit : -1;
         if (bottomCap >= 0) cap = cap < 0 ? bottomCap : Math.Min(cap, bottomCap);
-        if (Label.MaxLinesVisible != cap) Callable.From(() => Label.MaxLinesVisible = cap).CallDeferred();
+        if (Label.MaxLinesVisible != cap) Callable.From(() => { if (GodotObject.IsInstanceValid(Label)) Label.MaxLinesVisible = cap; }).CallDeferred();
         int lines = exact ? all.Count : 0;
         bool plainFace = ls != null && ls.ShadowColor.A <= 0 && ls.OutlineSize <= 0;
         bool perLine = lines > 1 && plainFace;
@@ -543,9 +543,9 @@ public partial class TextNode : Node2D
                     l.Dx = at - first;   // label pixels
                     perLineDx = true;
                 }
-        if (lineShift.Position.X != dx) Callable.From(() => lineShift.Position = new Vector2(dx, 0)).CallDeferred();
+        if (lineShift.Position.X != dx) Callable.From(() => { if (GodotObject.IsInstanceValid(lineShift)) lineShift.Position = new Vector2(dx, 0); }).CallDeferred();
         var self = new Color(1, 1, 1, perLine || colored || exactLines ? 0 : 1);
-        if (Label.SelfModulate != self) Callable.From(() => Label.SelfModulate = self).CallDeferred();
+        if (Label.SelfModulate != self) Callable.From(() => { if (GodotObject.IsInstanceValid(Label)) Label.SelfModulate = self; }).CallDeferred();
         face?.QueueRedraw();
         // the highlight's rects follow the relaid lines (a text change under a kept range, a resize)
         if (HasSelection) selection?.QueueRedraw();
@@ -891,7 +891,7 @@ public partial class TextNode : Node2D
             if (Label.AutowrapMode == TextServer.AutowrapMode.Off) return Math.Max(1, LabelText.Split('\n').Length);
             if (Label.IsInsideTree() || HasSizedRuns || HasImages) return Math.Max(1, Layout().Count);   // the lines as drawn (the label's own wrap at the field's size)
             var ls = Label.LabelSettings;
-            var p = new TextParagraph { Width = Label.Size.X, BreakFlags = TextServer.LineBreakFlag.Mandatory | TextServer.LineBreakFlag.WordBound | TextServer.LineBreakFlag.Adaptive };
+            using var p = new TextParagraph { Width = Label.Size.X, BreakFlags = TextServer.LineBreakFlag.Mandatory | TextServer.LineBreakFlag.WordBound | TextServer.LineBreakFlag.Adaptive };
             p.AddString(LabelText, ls.Font, ls.FontSize);
             return Math.Max(1, p.GetLineCount());
         }
