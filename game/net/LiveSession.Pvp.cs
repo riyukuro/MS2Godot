@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Ms2.Net.Packets;
 
@@ -95,6 +98,32 @@ public partial class LiveSession
         if (remote?.NameOfCharacter(characterId) is not { } name) return null;
         return new(name, remote.SubJobOfCharacter(characterId) ?? 0, FieldPcProfileUrl(characterId) ?? "",
             remote.HostileOfCharacter(characterId) ?? false);
+    }
+
+    /// <summary>WorldService::FUN_141bd1530(character id) for the guild battle dialog's slots (UIPvPGuildTeamDialog::ShowRound):
+    /// the own PC (its guild is the own guild) or another field player; null when the character is not in the field.</summary>
+    public Ms2.Ui.Hud.GuildBattlePc? GuildBattlePc(long characterId)
+    {
+        if (OwnFieldCharacterId == characterId)
+        {
+            var hud = Ms2Godot.Ui.StubHudData.Instance.Player;
+            return new(characterId, Me.User.Name ?? "", Guilds.GuildName, Me.User.Job, hud.HpCurrent, hud.HpMax);
+        }
+        return remote?.GuildBattlePcOfCharacter(characterId);
+    }
+
+    /// <summary>WorldService::FUN_141bd1420 / FindProxyObjectByName over the other players: the field player of this name, null
+    /// when none is here.</summary>
+    public UserBlock OtherUserInFieldByName(string name) =>
+        remote?.Tracker.Snapshot().FirstOrDefault(a => a.Add?.User?.Name == name)?.Add.User;
+
+    /// <summary>Guild 0x7a (FUN_1413c4870, guildmanager.cpp:2698): the vs game result's two guilds for
+    /// UIPvPGuildTeamResultDialog::SetVsGameResult.</summary>
+    public event Action<IReadOnlyList<(long GuildId, string Name, string Mark, int Score)>> GuildVsGameResultReceived;
+
+    internal void RaiseGuildVsGameResult(GuildMessage m)
+    {
+        if (m.Type == 0x7a) GuildVsGameResultReceived?.Invoke(m.VsGameGuilds);
     }
 
     /// <summary>The PCBase state flag Pvp 0x13 holds on the local player (AddStateFlags(1)).</summary>

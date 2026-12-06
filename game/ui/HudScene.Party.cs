@@ -329,6 +329,7 @@ public partial class HudScene
                 // FUN_141bd1530: the field's users. FIXTURE (offline): an online fixture member on the own map and channel
                 PlayerInField = live != null ? live.UserInField : FixtureUserInField,
                 FieldUser = live != null ? live.OtherUserInField : FixtureFieldUser,
+                FieldUserByName = live != null ? live.OtherUserInFieldByName : _ => null,
                 // PCBase::IsDead; read per open, the menu outlives a session. Offline (null): the fixture's health stands in
                 LocalPlayerDead = () => Ms2Godot.Net.LiveSession.Instance?.Me.Dead,
             };

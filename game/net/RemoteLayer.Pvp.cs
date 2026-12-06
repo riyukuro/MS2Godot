@@ -63,6 +63,16 @@ public sealed partial class RemoteLayer
         return null;
     }
 
+    /// <summary>WorldService::FUN_141bd1530 over the other players, then vfunc_77, PC::GetGuildName, GetSubJob and the hp pair
+    /// (FUN_141670a00(4) / FUN_141670a30(4)): the guild battle dialog's slot of the field's player with this character id; null
+    /// when none is here.</summary>
+    public Ms2.Ui.Hud.GuildBattlePc? GuildBattlePcOfCharacter(long characterId)
+    {
+        foreach (var r in users.Values)
+            if (r.CharacterId == characterId) return new Ms2.Ui.Hud.GuildBattlePc(r.CharacterId, r.Name ?? "", r.GuildName ?? "", r.Job, r.HpCur, r.HpMax);
+        return null;
+    }
+
     /// <summary>~PC (pc.cpp:759-761): a leaving player whose CPvPInfo has a point hands its character id to
     /// CPVPManager::ForwardToEntries (FUN_14101c0b0: its team table row goes offline).</summary>
     public Action<long> PvpPcLeft;

@@ -177,8 +177,8 @@ public sealed class GuildInviteInfo {
 /// <item>0x44 FUN_1413bf2a0 (guildmanager.cpp:1855): u8 the propensity focus, i32 its value (CGuildInfo f154 / f158).</item>
 /// </list>
 /// Every other type of the switch is read in ReadBody, one case per handler with its guildmanager.cpp line; each ends with
-/// the end check. Type 0x7a is read for its two guilds although the dialog that shows them (UIPvPGuildTeamResultDialog
-/// 0x4ec7) is not ported.
+/// the end check. Type 0x7a is read for its two guilds, which UIPvPGuildTeamResultDialog (0x4ec7)
+/// shows (SetVsGameResult).
 /// </summary>
 public sealed record GuildMessage(byte Type) {
     /// <summary>Type 0: the guild id; types 0x52/0x53 and 0x54: an id.</summary>

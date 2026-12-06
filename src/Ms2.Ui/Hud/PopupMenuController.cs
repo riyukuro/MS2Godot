@@ -135,6 +135,8 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     /// <summary>WorldService::FindProxyObjectByOwner (uipartysearchdialog.cpp:808): the field's user (FieldAddUser) with this
     /// character id, whose proxy object FUN_141a7eb60 reads; null = none in the field.</summary>
     public Func<long, UserBlock> FieldUser = _ => null;
+    /// <summary>FindProxyObjectByName over the other players of the field: the user block of that name, null when none.</summary>
+    public Func<string, UserBlock> FieldUserByName = _ => null;
     /// <summary>FUN_1418fd280 (uicommon.cpp:353): the current house is the own home (the furnishing rights item): the house
     /// owner (CubeMapInformationService FUN_1410c3180) is the own account (DAT_143ab2820). STILL-OPEN: the owner is set by
     /// CSceneStateGame::OnLoadUgcMap (RecvOp LoadUgcMap 0x7D, scenestategame.cpp:2252), which is not decoded, so false.</summary>
@@ -279,6 +281,18 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         if (Buddies.FindBuddy(0, proxy.CharacterId, proxy.Name) is { } buddy) BuddyId = buddy.Id;
         int kind = proxy.CharacterId == SelfCharacterId ? 1 : 2;
         if (!Open(t, flags, kind)) ResetState();
+    }
+
+    /// <summary>
+    /// UIPvPGuildTeamDialog's OnGuildMemberPopupMenu (uipvpguildteamdialog.cpp): FindProxyObjectByName(name), then
+    /// <see cref="OpenForFieldPlayer"/> (FUN_141a7eb60) with the info (mode 3, <see cref="FieldPcFlags"/>, type 1, "") and the menu
+    /// type 0xb: the own PC opens the self menu (kind 1), another field player its menu (kind 2); no proxy of that name, nothing.
+    /// </summary>
+    public void OpenForFieldPlayerByName(float x, float y, string name, PlayerState self)
+    {
+        if (string.IsNullOrEmpty(name)) return;
+        if (self != null && SelfCharacterId != 0 && self.Name == name) { OpenForSelf(x, y, self, FieldPcFlags, ""); return; }
+        if (FieldUserByName(name) is { } proxy) OpenForFieldPlayer(x, y, proxy, FieldPcFlags, "");
     }
 
     /// <summary>

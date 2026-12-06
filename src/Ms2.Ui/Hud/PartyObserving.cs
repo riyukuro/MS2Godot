@@ -15,7 +15,8 @@ public sealed record ObservedPc(int ObjectId, string Name);
 /// of them, so the spectate goes on (a disband only clears the party's observed name, ClearParty partymanager.cpp:432).</para>
 /// <para>With the PvP observer dialog (0x4e96) open, both reset the trigger camera (<see cref="ResetTriggerCamera"/>), and its
 /// center button watches a team's camera (<see cref="ObserveCenter"/>, MyPC FUN_14152a640).</para>
-/// <para>STILL-OPEN: UIPvPGuildTeamDialog (0x4ec4) is not ported, so its ClearObservedPlayer at the stop is not run. WorldService m_ae0 (FUN_141bdb5a0: 1 at the start, 0 at the stop, 2 for a team camera)
+/// <para>The stop also clears the guild battle dialog's (0x4ec4) observed name (<see cref="GuildBattleCleared"/>, mypc.cpp:3726).</para>
+/// <para>STILL-OPEN: WorldService m_ae0 (FUN_141bdb5a0: 1 at the start, 0 at the stop, 2 for a team camera)
 /// picks the distance the actor updaters measure from (GameObject::vfunc_54, MS2ActorUpdater::FUN_1414a85d0); the port has
 /// no such distance step, so nothing reads it.</para>
 /// </summary>
@@ -58,6 +59,10 @@ public sealed class PartyObserving
     /// <summary>The trigger service's ClearCameraSteps then QueueCameraStep(team, 1): the team's trigger camera.</summary>
     public Action<int> QueueTeamCamera;
 
+    /// <summary>UIPvPGuildTeamDialog (0x4ec4)::ClearObservedPlayer at the stop (mypc.cpp:3726): its observed name and buttons
+    /// cleared.</summary>
+    public Action GuildBattleCleared;
+
     /// <summary>m_pObserved: the watched pc, or null.</summary>
     public ObservedPc Observed { get; private set; }
 
@@ -79,7 +84,7 @@ public sealed class PartyObserving
 
     /// <summary>StopObserving: the target dropped, the camera back on the own pc (snapped), the damage effect shown, the
     /// dialog's name cleared and the dialog closed, the trigger camera reset while the PvP observer is open, the party's
-    /// observed name cleared.</summary>
+    /// observed name cleared, the guild battle dialog's observed name cleared.</summary>
     public void Stop()
     {
         Observed = null;
@@ -90,6 +95,7 @@ public sealed class PartyObserving
         CloseDialog?.Invoke();
         if (PvpObserverOpen?.Invoke() == true) ResetTriggerCamera?.Invoke();
         Party?.ClearObservedMemberName();
+        GuildBattleCleared?.Invoke();
     }
 
     /// <summary>MyPC FUN_14152a640 (mypc.cpp:3861-3876), the PvP observer's center button: StopObserving, the damage effect
