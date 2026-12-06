@@ -127,6 +127,10 @@ public sealed class NpcScriptTable
     public int Count => npcs.Count;
     public IEnumerable<Npc> AllNpcs() => npcs.Values;
     public int StringCount => strings.Count;
+    /// <summary>The $script:N$ text of <paramref name="id"/>, "" without one.</summary>
+    public string ScriptText(long id) => strings.TryGetValue(id, out var v) ? v : "";
+    /// <summary>Every $script:N$ text.</summary>
+    public IEnumerable<string> ScriptTexts => strings.Values;
     readonly GameStrings gameText;
     ReservedWords words;
 
@@ -168,10 +172,18 @@ public sealed class NpcScriptTable
                     foreach (var c in sc.Contents) c.DropUnreachableChoices(own.Contains);
         }
         // the $script:N$ words: npc scripts' text in scriptnpc*.xml, quest scripts' (QuestScriptTable) in scriptquest_*.xml,
-        // one id space (the ids are unique stamps, e.g. 0831180104000004 for quest 90000000's complete talk)
+        // one id space (the ids are unique stamps, e.g. 0831180104000004 for quest 90000000's complete talk). The preferred
+        // language's text wins, but a localisation marker it holds for a row it has no translation for (the en folder's
+        // SCRIPTNPCFUNCTION_1205093910002285_NAME:[F]UnlimitedEnchant, the limit break npc's page) takes the next language's
+        // real text, as GameStrings.Table does; a marker no language has a real text for is no text, never the raw key
         foreach (var prefix in new[] { "scriptnpc", "scriptquest" })
             foreach (var k in text.Rows(prefix))
-                if (long.TryParse((string)k.Attribute("id"), out long sid) && !strings.ContainsKey(sid)) strings[sid] = (string)k.Attribute("name");
+            {
+                if (!long.TryParse((string)k.Attribute("id"), out long sid)) continue;
+                string name = (string)k.Attribute("name");
+                if (!strings.TryGetValue(sid, out string had) || (GameStrings.IsUntranslated(had) && !GameStrings.IsUntranslated(name))) strings[sid] = name;
+            }
+        foreach (long sid in strings.Where(kv => GameStrings.IsUntranslated(kv.Value)).Select(kv => kv.Key).ToList()) strings.Remove(sid);
     }
 
     /// <summary>
