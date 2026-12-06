@@ -63,7 +63,7 @@ public partial class HudScene
         var c = new ItemMultiOpenBoxController(hudModel.Tables.ItemBoxMultiOpenMaxCount)
         {
             NowMs = () => (long)Time.GetTicksMsec(),
-            InBag = id => BagCountOf(id) > 0,
+            InBag = id => BagFirstById(id) != null,   // FUN_140a5e2e0(m_180) (uiitemmultiopenboxdialog.cpp:101)
             Send = request => live?.SendItemBox(request),
             ShowNotice = text => MessageBoxQueue.Show(MessageBoxQueue.Create(0, text, null, "")),
         };

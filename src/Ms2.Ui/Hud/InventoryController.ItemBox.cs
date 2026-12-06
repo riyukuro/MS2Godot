@@ -30,36 +30,27 @@ public sealed partial class InventoryController
     public Func<bool> SelectBoxOpen = () => false;
     public event Action<string> WarningSound;
 
-    /// <summary>Bag count of an item id (FUN_140a5f180(id, 0)). STILL-OPEN: the client skips the items the player cannot
-    /// use (PC::CanUseItem) in that count.</summary>
-    public int BagCountOf(int itemId) => BagCountOf(View, itemId);
+    /// <summary>Bag count of an item id (FUN_140a5f180(id, 0), <see cref="InventoryCount.ById(InventoryView, ItemDataTable, int, int)"/>):
+    /// the items the character cannot use (PC::CanUseItem: expired, bound to another character) do not count.</summary>
+    public int BagCountOf(int itemId) => BagCountOf(View, Model?.Tables.Items, itemId);
 
     // The bag reads below also have static forms over a bag view: the client reads its one Unk_Inventory, which a dialog
     // reaches whether the inventory window was opened or not (the HUD's bag accessor passes the session's bag).
 
-    /// <summary><see cref="BagCountOf(int)"/> over a bag view; 0 without one.</summary>
-    public static int BagCountOf(InventoryView view, int itemId)
-    {
-        if (view == null) return 0;
-        int n = 0;
-        foreach (var c in view.Cells(view.TabOfItem(itemId))) if (!c.Empty && c.ItemId == itemId) n += c.Amount;
-        return n;
-    }
+    /// <summary><see cref="BagCountOf(int)"/> over a bag view; 0 without one, or for an id without data.</summary>
+    public static int BagCountOf(InventoryView view, ItemDataTable table, int itemId) => InventoryCount.ById(view, table, itemId, 0);
 
     /// <summary>Unk_Inventory::FindItemByUid over a bag view: the bag item of the uid, null for none or without a bag or item table.</summary>
     public static Item FindItem(InventoryView view, ItemDataTable table, long uid) =>
         view?.FindByUid(uid) is { } e && table != null ? ToItem(e, table) : null;
 
-    /// <summary>Unk_Inventory::FUN_140a5e2e0(id): the bag's first item of the id, null when it holds none.</summary>
+    /// <summary>Unk_Inventory::FUN_140a5e2e0(id): the bag's first item of the id the character can use (PC::CanUseItem), null when
+    /// it holds none.</summary>
     public Item FindFirstById(int itemId) => FindFirstById(View, Model?.Tables.Items, itemId);
 
     /// <summary><see cref="FindFirstById(int)"/> over a bag view.</summary>
-    public static Item FindFirstById(InventoryView view, ItemDataTable table, int itemId)
-    {
-        if (view == null) return null;
-        foreach (var c in view.Cells(view.TabOfItem(itemId))) if (!c.Empty && c.ItemId == itemId) return FindItem(view, table, c.Uid);
-        return null;
-    }
+    public static Item FindFirstById(InventoryView view, ItemDataTable table, int itemId) =>
+        InventoryCount.FirstById(view, table, itemId) is { } e ? ToItem(e, table) : null;
 
     /// <summary>Unk_Inventory::GetItemUidsInCategory (@0x140a609a0, inventory.cpp:998) then FindItemByUid: the items of the
     /// category's slots in slot order; none for a category outside 0..14.</summary>
@@ -74,38 +65,22 @@ public sealed partial class InventoryController
     }
 
     /// <summary>Unk_Inventory::FUN_140a5f7b0(tag, 0) (inventory.cpp:835, GetItemCountByTag): the count of every bag item whose data
-    /// has the string tag; 0 for tag 0. STILL-OPEN: PC::CanUseItem's skip, as in <see cref="BagCountOf(int)"/>.</summary>
+    /// has the string tag and that the character can use (PC::CanUseItem); 0 for tag 0.</summary>
     public int BagCountOfTag(int tag) => BagCountOfTag(View, Model?.Tables.Items, tag);
 
     /// <summary><see cref="BagCountOfTag(int)"/> over a bag view.</summary>
-    public static int BagCountOfTag(InventoryView view, ItemDataTable table, int tag)
-    {
-        if (tag == 0 || view == null || table == null) return 0;
-        int n = 0;
-        for (int t = 0; t < ItemBook.Tabs; t++)
-            foreach (var c in view.Cells(t))
-                if (!c.Empty && ItemTags.ByName(table.Get(c.ItemId)?.StringTag) == tag) n += c.Amount;
-        return n;
-    }
+    public static int BagCountOfTag(InventoryView view, ItemDataTable table, int tag) => InventoryCount.ByTag(view, table, tag, 0);
 
-    /// <summary>Unk_Inventory::FindItemByTag (@0x140a5e040, inventory.cpp:630): the bag items whose data has the tag, sorted by
-    /// FUN_140a5c650 (an item with an expiry time before one without, then the earlier expiry), the first; null for tag 0 or
-    /// none. STILL-OPEN: PC::CanUseItem's skip.</summary>
+    /// <summary>Unk_Inventory::FindItemByTag (@0x140a5e040, inventory.cpp:630): the bag items whose data has the tag and that the
+    /// character can use (PC::CanUseItem), sorted by FUN_140a5c650 (an item with an expiry time before one without, then the
+    /// earlier expiry), the first; null for tag 0 or none (<see cref="InventoryCount.FirstByTag(InventoryView, ItemDataTable, int)"/>).</summary>
     public Item FindFirstByTag(int tag) => FindFirstByTag(View, Model?.Tables.Items, tag);
 
     /// <summary><see cref="FindFirstByTag(int)"/> over a bag view.</summary>
-    public static Item FindFirstByTag(InventoryView view, ItemDataTable table, int tag)
-    {
-        if (tag == 0 || view == null || table == null) return null;
-        var found = new List<Item>();
-        for (int t = 0; t < ItemBook.Tabs; t++)
-            foreach (var c in view.Cells(t))
-                if (!c.Empty && ItemTags.ByName(table.Get(c.ItemId)?.StringTag) == tag && FindItem(view, table, c.Uid) is { } item)
-                    found.Add(item);
-        return found.OrderBy(i => i.ExpiryTime > 0 ? 0 : 1).ThenBy(i => i.ExpiryTime > 0 ? i.ExpiryTime : 0).FirstOrDefault();
-    }
+    public static Item FindFirstByTag(InventoryView view, ItemDataTable table, int tag) =>
+        InventoryCount.FirstByTag(view, table, tag) is { } e ? ToItem(e, table) : null;
 
-    int BagCount(int itemId) => BagCountOf(View, itemId);
+    int BagCount(int itemId) => BagCountOf(itemId);
 
     /// <summary>FUN_140a5f410: the count of the same id and rarity.</summary>
     int BagCountSameRarity(Item item)

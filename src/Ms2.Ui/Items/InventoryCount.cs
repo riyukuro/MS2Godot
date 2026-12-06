@@ -41,6 +41,114 @@ public static class InventoryCount
         return 0;
     }
 
+    /// <summary>Unk_Inventory::GetItemCountByFilter (@0x140a5eda0, inventory.cpp:743): <see cref="ById"/> with the filter's third
+    /// word: <paramref name="skipLocked"/> also skips a locked item (CItem::FUN_140528e20, <see cref="ItemTradeRules.IsLocked"/>:
+    /// lock state 1, or 0 with the unlock time still ahead). The exchange scroll's key sets it (uiitemexchangescrolldialog.cpp:266).</summary>
+    public static int ByFilter(IEnumerable<EquipItem> items, ItemDataTable table, int itemId, int rarity, bool skipLocked, long characterId, long now)
+    {
+        if (itemId == 0 || items == null) return 0;
+        if (table?.Get(itemId) == null) return 0;
+        int count = 0;
+        foreach (var e in items)
+        {
+            if (e == null || e.Id != itemId) continue;
+            if (rarity != 0 && e.Rarity != rarity) continue;
+            if (skipLocked && (e.LockState == 1 || (e.LockState == 0 && now < e.UnlockTime))) continue;
+            if (!CanUse(e, table, characterId, now)) continue;
+            count += Math.Max(e.Amount, 0);
+        }
+        return count;
+    }
+
+    /// <summary>Unk_Inventory::FUN_140a5f7b0(tag, rarity) (@0x140a5f7b0, inventory.cpp:835, GetItemCountByTag): 0 for tag 0; else
+    /// every bag item whose data has the string tag (CItem::HasStringTag, the data's stringTag through <see cref="ItemTags.ByName"/>)
+    /// that the character can use (PC::CanUseItem, <see cref="CanUse"/>) and of the rarity when it is nonzero adds its count.</summary>
+    public static int ByTag(IEnumerable<EquipItem> items, ItemDataTable table, int tag, int rarity, long characterId, long now)
+    {
+        if (tag == 0 || items == null || table == null) return 0;
+        int count = 0;
+        foreach (var e in items)
+        {
+            if (e == null || table.Get(e.Id) is not { } data || ItemTags.ByName(data.StringTag) != tag) continue;
+            if (!CanUse(e, table, characterId, now)) continue;
+            if (rarity != 0 && e.Rarity != rarity) continue;
+            count += Math.Max(e.Amount, 0);
+        }
+        return count;
+    }
+
+    /// <summary>Unk_Inventory::FindItemByTag (@0x140a5e040, inventory.cpp:630): the bag items whose data has the string tag and
+    /// that the character can use (PC::CanUseItem), sorted by FUN_140a5c650 (@0x140a5c650: an item with an expiry time
+    /// (FUN_140525c60) before one without, then the earlier expiry, FUN_140528910), the first; null for tag 0 or none.</summary>
+    public static EquipItem FirstByTag(IEnumerable<EquipItem> items, ItemDataTable table, int tag, long characterId, long now)
+    {
+        if (tag == 0 || items == null || table == null) return null;
+        EquipItem best = null;
+        foreach (var e in items)
+        {
+            if (e == null || table.Get(e.Id) is not { } data || ItemTags.ByName(data.StringTag) != tag) continue;
+            if (!CanUse(e, table, characterId, now)) continue;
+            if (best == null || ExpiresFirst(e, best)) best = e;
+        }
+        return best;
+    }
+
+    /// <summary>FUN_140a5c650's order: <paramref name="a"/> sorts before <paramref name="b"/>.</summary>
+    static bool ExpiresFirst(EquipItem a, EquipItem b)
+    {
+        if (a.ExpiryTime <= 0) return false;
+        if (b.ExpiryTime <= 0) return true;
+        return a.ExpiryTime < b.ExpiryTime;
+    }
+
+    /// <summary>Unk_Inventory::FUN_140a5e2e0 as <see cref="FirstUidById"/>, the item itself.</summary>
+    public static EquipItem FirstById(IEnumerable<EquipItem> items, ItemDataTable table, int itemId, long characterId, long now)
+    {
+        if (itemId == 0 || items == null || table?.Get(itemId) == null) return null;
+        foreach (var e in items)
+            if (e != null && e.Id == itemId && CanUse(e, table, characterId, now)) return e;
+        return null;
+    }
+
+    // The same reads over the bag view the inventory window shows (Unk_Inventory's slots[category] in slot order; the tag reads
+    // walk every category), with the view's server time and the local player's character id.
+
+    /// <summary>The items of a category's cells in slot order (Unk_Inventory slots[category]).</summary>
+    public static IEnumerable<EquipItem> Slots(InventoryView view, int category)
+    {
+        if (view == null) yield break;
+        foreach (var c in view.Cells(category))
+            if (!c.Empty && view.FindByUid(c.Uid) is { } e) yield return e;
+    }
+
+    /// <summary>Every bag item, category by category in slot order.</summary>
+    public static IEnumerable<EquipItem> AllSlots(InventoryView view)
+    {
+        if (view == null) yield break;
+        for (int t = 0; t < ItemBook.Tabs; t++)
+            foreach (var e in Slots(view, t)) yield return e;
+    }
+
+    /// <summary><see cref="ById(IEnumerable{EquipItem}, ItemDataTable, int, int, long, long)"/> over a bag view's category of the id; 0 without one.</summary>
+    public static int ById(InventoryView view, ItemDataTable table, int itemId, int rarity) =>
+        view == null ? 0 : ById(Slots(view, view.TabOfItem(itemId)), table, itemId, rarity, view.CharacterId(), view.ServerTime());
+
+    /// <summary><see cref="ByFilter(IEnumerable{EquipItem}, ItemDataTable, int, int, bool, long, long)"/> over a bag view.</summary>
+    public static int ByFilter(InventoryView view, ItemDataTable table, int itemId, int rarity, bool skipLocked) =>
+        view == null ? 0 : ByFilter(Slots(view, view.TabOfItem(itemId)), table, itemId, rarity, skipLocked, view.CharacterId(), view.ServerTime());
+
+    /// <summary><see cref="FirstById(IEnumerable{EquipItem}, ItemDataTable, int, long, long)"/> over a bag view.</summary>
+    public static EquipItem FirstById(InventoryView view, ItemDataTable table, int itemId) =>
+        view == null ? null : FirstById(Slots(view, view.TabOfItem(itemId)), table, itemId, view.CharacterId(), view.ServerTime());
+
+    /// <summary><see cref="ByTag(IEnumerable{EquipItem}, ItemDataTable, int, int, long, long)"/> over a bag view.</summary>
+    public static int ByTag(InventoryView view, ItemDataTable table, int tag, int rarity) =>
+        view == null ? 0 : ByTag(AllSlots(view), table, tag, rarity, view.CharacterId(), view.ServerTime());
+
+    /// <summary><see cref="FirstByTag(IEnumerable{EquipItem}, ItemDataTable, int, long, long)"/> over a bag view.</summary>
+    public static EquipItem FirstByTag(InventoryView view, ItemDataTable table, int tag) =>
+        view == null ? null : FirstByTag(AllSlots(view), table, tag, view.CharacterId(), view.ServerTime());
+
     /// <summary>Unk_Inventory::FindItemByTag (@0x140a5e040, inventory.cpp:630) found an item: <paramref name="tag"/> is not 0
     /// and a bag item's data has that string tag (CItem::HasStringTag, the data's stringTag through
     /// <see cref="ItemTags.ByName"/>) and passes <paramref name="canUse"/> (PC::CanUseItem). Which of them the sort

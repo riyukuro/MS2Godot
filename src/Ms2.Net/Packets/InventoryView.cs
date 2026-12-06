@@ -188,6 +188,10 @@ public sealed class InventoryView {
     /// <summary>GetServerTime (CMainSystem, seconds since 1970) for CItem::IsExpired; 0 until the owner sets it.</summary>
     public Func<long> ServerTime { get; set; } = () => 0;
 
+    /// <summary>The local player's character id (PC::FUN_141656a80) for PC::CanUseItem's binding check (FUN_1406343b0) in the
+    /// bag counts; 0 until the owner sets it.</summary>
+    public Func<long> CharacterId { get; set; } = () => 0;
+
     /// <summary>What <see cref="ClickSort"/> did.</summary>
     public enum SortClick { Nothing, Sent, Confirm }
 

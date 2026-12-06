@@ -56,7 +56,7 @@ public partial class HudScene
             ScrollUid = scroll.Uid,
             Send = p => live?.SendItemExchangeScroll(p),
             FindItem = uid => live != null ? ScrollItem(live, uid) : uid == scroll.Uid ? scroll : null,
-            CountById = BagCountOf,
+            CountById = BagCountUnlocked,   // GetItemCountByFilter with m_extra 1 (uiitemexchangescrolldialog.cpp:266, :343, :400, :418)
             CountByTag = BagCountOfTag,
             Money = () => hudModel.HasLocalPlayer ? hudModel.Player.Mesos : 0,
             SaleRate = id => live?.ExchangeScrollSales.Rate(id) ?? 0,

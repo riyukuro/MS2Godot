@@ -19,12 +19,14 @@ public partial class HudScene
     Item BagItem(long uid) => InventoryController.FindItem(BagView, BagTable, uid);
     /// <summary>GetItemUidsInCategory then FindItemByUid: the category's items in slot order.</summary>
     IEnumerable<Item> BagCategory(int category) => InventoryController.CategoryItems(BagView, BagTable, category);
-    /// <summary>FUN_140a5f180(id, 0): the bag count of the id.</summary>
-    int BagCountOf(int itemId) => InventoryController.BagCountOf(BagView, itemId);
-    /// <summary>FUN_140a5e2e0(id): the bag's first item of the id.</summary>
+    /// <summary>FUN_140a5f180(id, 0): the bag count of the id, the items the character can use (PC::CanUseItem).</summary>
+    int BagCountOf(int itemId) => InventoryController.BagCountOf(BagView, BagTable, itemId);
+    /// <summary>GetItemCountByFilter(id, 0, 1): <see cref="BagCountOf"/> without the locked items (the exchange scroll's key).</summary>
+    int BagCountUnlocked(int itemId) => InventoryCount.ByFilter(BagView, BagTable, itemId, 0, true);
+    /// <summary>FUN_140a5e2e0(id): the bag's first item of the id the character can use.</summary>
     Item BagFirstById(int itemId) => InventoryController.FindFirstById(BagView, BagTable, itemId);
-    /// <summary>FUN_140a5f7b0(tag, 0): the count of the bag items with the string tag.</summary>
+    /// <summary>FUN_140a5f7b0(tag, 0): the count of the bag items with the string tag the character can use.</summary>
     int BagCountOfTag(int tag) => InventoryController.BagCountOfTag(BagView, BagTable, tag);
-    /// <summary>FindItemByTag: the first bag item with the string tag by expiry, null for none.</summary>
+    /// <summary>FindItemByTag: the first bag item with the string tag the character can use, by expiry; null for none.</summary>
     Item BagFirstByTag(int tag) => InventoryController.FindFirstByTag(BagView, BagTable, tag);
 }

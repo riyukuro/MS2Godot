@@ -49,10 +49,10 @@ public partial class InventoryTests
         var v = new InventoryView(book);
         Assert.That(InventoryController.FindItem(v, table, 72) is { } i ? (i.Uid, i.ItemId, i.Rarity) : default, Is.EqualTo((72L, id, 2)));
         Assert.That(InventoryController.FindItem(v, table, 73), Is.Null, "no item of the uid");
-        Assert.That(InventoryController.BagCountOf(v, id), Is.EqualTo(5));
+        Assert.That(InventoryController.BagCountOf(v, table, id), Is.EqualTo(5));
         Assert.That(InventoryController.FindFirstById(v, table, id)?.Uid, Is.EqualTo(71L));
-        Assert.That((InventoryController.BagCountOf(v, id + 1), InventoryController.FindFirstById(v, table, id + 1)), Is.EqualTo((0, (Item)null)));
-        Assert.That((InventoryController.FindItem(null, table, 71), InventoryController.FindItem(v, null, 71), InventoryController.BagCountOf(null, id),
+        Assert.That((InventoryController.BagCountOf(v, table, id + 1), InventoryController.FindFirstById(v, table, id + 1)), Is.EqualTo((0, (Item)null)));
+        Assert.That((InventoryController.FindItem(null, table, 71), InventoryController.FindItem(v, null, 71), InventoryController.BagCountOf(null, table, id),
             InventoryController.FindFirstById(null, table, id)), Is.EqualTo(((Item)null, (Item)null, 0, (Item)null)));
     }
 
