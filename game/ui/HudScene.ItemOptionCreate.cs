@@ -6,8 +6,9 @@ namespace Ms2Godot.Ui;
 
 /// <summary>
 /// The GM item create window UIItemOptionCreateDialog (0x4ecd) as <see cref="ItemOptionCreateDialogController"/>: left Ctrl+O in
-/// the field toggles it (UISceneGamePlay::HandleDebugHotkeys, uiscenegame.cpp:1290, no GM test on the client side); the create
-/// button sends RequestItemCreate. Live only.
+/// the field toggles it for a GM account (UISceneGamePlay::HandleDebugHotkeys, uiscenegame.cpp:1290, a developer build hotkey the
+/// retail client lacks; <see cref="ItemOptionCreateDialogController.HotkeyOpens"/>); the create button sends RequestItemCreate.
+/// Live only.
 /// </summary>
 public partial class HudScene
 {
@@ -41,8 +42,9 @@ public partial class HudScene
 
     /// <summary>
     /// The window's vfunc_13 (@0x1412d27d0) takes Enter (the search) and Tab (onTabKey) while it is open. Left Ctrl+O
-    /// (IsKeyDown(0x1d), WasKeyPressed(0x18)) in the field scene toggles it unless FUN_14116d7a0(0xf) holds input back; the key
-    /// goes on as the Ctrl+P one does.
+    /// (IsKeyDown(0x1d), WasKeyPressed(0x18)) in the field scene toggles it unless FUN_14116d7a0(0xf) holds input back, for a GM
+    /// account only (<see cref="ItemOptionCreateDialogController.HotkeyOpens"/>, ChatLog's GM level); the key goes on as the Ctrl+P
+    /// one does.
     /// </summary>
     bool ItemOptionCreateKeys(InputEventKey k, bool field)
     {
@@ -51,7 +53,8 @@ public partial class HudScene
             if (k.Keycode == Key.Enter) return itemOptionCreate.EnterKey();
             if (k.Keycode == Key.Tab) return itemOptionCreate.TabKey();
         }
-        if (field && k.PhysicalKeycode == Key.O && LeftCtrlDown && k.CtrlPressed && !Ms2.Ui.InputBlock.Active)
+        if (field && k.PhysicalKeycode == Key.O && LeftCtrlDown && k.CtrlPressed && !Ms2.Ui.InputBlock.Active
+            && ItemOptionCreateDialogController.HotkeyOpens(ChatLog?.GmLevel() ?? 0))
             ToggleItemOptionCreate();
         return false;
     }
@@ -61,7 +64,7 @@ public partial class HudScene
     /// <summary>The window is open with its movie loaded.</summary>
     public bool ItemOptionCreateOpenScripted() => ItemOptionCreateOpen && itemOptionCreateMovie?.Loaded == true;
 
-    /// <summary>Left Ctrl+O as the player presses it.</summary>
+    /// <summary>The Ctrl+O toggle itself (the scripted run opens it without the GM test).</summary>
     public void ItemOptionCreateToggleScripted() => ToggleItemOptionCreate();
 
     /// <summary>The search box's Enter with <paramref name="text"/>; the listed ids' count.</summary>

@@ -8,9 +8,9 @@ namespace Ms2.Ui.Hud;
 
 /// <summary>
 /// The GM item create window UIItemOptionCreateDialog (uiitemoptioncreatedialog.cpp, swf "ItemOptionCreateDialog", UI 0x4ecd),
-/// toggled by left Ctrl+O in the field (UISceneGamePlay::HandleDebugHotkeys, uiscenegame.cpp:1290). It lists the item name
-/// file's ids by a group or a search text, offers the picked item's ranks and sends RequestItemCreate for the item, the count and
-/// the rank; the server answers only a GM.
+/// toggled by left Ctrl+O in the field (UISceneGamePlay::HandleDebugHotkeys, uiscenegame.cpp:1290) for a GM account
+/// (<see cref="HotkeyOpens"/>). It lists the item name file's ids by a group or a search text, offers the picked item's ranks and
+/// sends RequestItemCreate for the item, the count and the rank; the server answers only a GM.
 /// <para>The client answers six callbacks (vfunc_28 @0x1412d2980); the shipped movie calls OnItemChange, OnGroupChange,
 /// OnCreateItem (three arguments: the level and the option rows stay 0 and empty) and OnSearchItem. OnItemRank and OnOptionInit
 /// are answered but never called. STILL-OPEN: the random and constant option tables (UpdateRandomOptionTable @0x1412d3740,
@@ -27,6 +27,15 @@ public sealed class ItemOptionCreateDialogController : UiController
     public const int UiId = 0x4ecd;
     /// <summary>The option rows' kinds 0-4 (FUN_1412d2e50 skips the others).</summary>
     public const int OptionKinds = ItemCreateBody.Groups;
+
+    /// <summary>
+    /// Whether the field's left Ctrl+O opens the window for an account of <paramref name="gmLevel"/>. The developer build's
+    /// HandleDebugHotkeys toggles 0x4ecd on O without a grade test (uiscenegame.cpp:1289), but the retail build compiles it out:
+    /// the GMS2 x64 client has neither the UIItemOptionCreateDialog class nor a 0x4ecd toggle (nor the dev hotkeys around it), so
+    /// a player never reaches it. The GM command level (<see cref="UserCommands.GmCommandLevel"/>) keeps it for a GM account, as
+    /// the sibling dev hotkeys test the account's GM level (DAT_143ab2914) too.
+    /// </summary>
+    public static bool HotkeyOpens(int gmLevel) => gmLevel >= UserCommands.GmCommandLevel;
 
     /// <summary>FUN_140710590: the send.</summary>
     public Action<IOutPacket> Send = _ => { };

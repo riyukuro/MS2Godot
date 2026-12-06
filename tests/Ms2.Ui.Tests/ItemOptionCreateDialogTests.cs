@@ -117,4 +117,21 @@ public class ItemOptionCreateDialogTests
         Assert.That((r.Sent[0].ItemId, r.Sent[0].Count, r.Sent[0].Rarity, r.Sent[0].E), Is.EqualTo((equip, 1, (byte)4, 0)));
         Assert.That((r.Sent[1].ItemId, r.Sent[1].Count, r.Sent[1].Rarity), Is.EqualTo((other, 1, (byte)2)));
     }
+
+    [Test, GameData]
+    public void TheItemNameIdsAreTheFeatureRowsOnePerId()
+    {
+        Packs();
+        var ids = new GameTables(packs, "en").ItemNameIds();
+        Assert.That(ids, Is.Not.Empty);
+        Assert.That(ids, Is.Unique, "FUN_14028faa0 keeps one row per id");
+    }
+
+    [Test]
+    public void TheHotkeyOpensTheWindowForAGmAlone()
+    {
+        Assert.That(ItemOptionCreateDialogController.HotkeyOpens(0), Is.False, "a player: the retail build has no item maker hotkey");
+        Assert.That(ItemOptionCreateDialogController.HotkeyOpens(UserCommands.GmCommandLevel - 1), Is.False);
+        Assert.That(ItemOptionCreateDialogController.HotkeyOpens(UserCommands.GmCommandLevel), Is.True, "a GM account");
+    }
 }

@@ -222,9 +222,11 @@ public sealed class GameStrings
     }
 
     /// <summary>
-    /// CItemDataTable::LoadItemNameIds (@0x1405594b0, itemdatatable.cpp:927): the "id" of every &lt;key&gt; of itemName.xml in the
-    /// string folder (FUN_14071ae20), in file order with repeats kept and no feature test. The folder is the first language that
-    /// has the file; a data set that splits the table into numbered parts gives them after it, in part order.
+    /// CItemDataTable::LoadItemNameIds (@0x1405594b0, itemdatatable.cpp:927): the "id" of the &lt;key&gt; rows of itemName.xml in
+    /// the string folder (FUN_14071ae20) that FUN_14028faa0(root, "key", "id") keeps (<see cref="FeatureElements.Collect{T}"/>:
+    /// the available rows, one per id, a repeat folded by its feature and locale), in the kept rows' order. The folder is the first
+    /// language that has the file; a data set that splits the table into numbered parts reads them after it, in part order, as one
+    /// table.
     /// </summary>
     public List<int> ItemNameIds()
     {
@@ -235,18 +237,25 @@ public sealed class GameStrings
             var split = Parts(lang, "itemname");
             bool own = packs.Exists("Xml", entry);
             if (!own && split.Count == 0) continue;
-            if (own) ItemNameIds(entry, ids);
-            foreach (var part in split) ItemNameIds(part, ids);
+            var rows = new List<KeyRow>();
+            if (own) KeyRows(entry, rows);
+            foreach (var part in split) KeyRows(part, rows);
+            foreach (var r in FeatureElements.Collect(packs, rows, r => r.Id, r => r.Feature, r => r.Locale))
+                if (uint.TryParse(r.Id, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out uint n))
+                    ids.Add((int)n);
             break;
         }
         return ids;
     }
 
-    void ItemNameIds(string entry, List<int> ids)
+    /// <summary>An itemName.xml &lt;key&gt; row's id, feature and locale ("" when missing).</summary>
+    sealed record KeyRow(string Id, string Feature, string Locale);
+
+    void KeyRows(string entry, List<KeyRow> rows)
     {
         foreach (var r in Text.XmlRows.Elements(packs.Read("Xml", entry), "key"))
-            if (r.GetAttribute("id") is { } id && uint.TryParse(id, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out uint n))
-                ids.Add((int)n);
+            if (r.GetAttribute("id") is { } id)
+                rows.Add(new KeyRow(id, r.GetAttribute("feature") ?? "", r.GetAttribute("locale") ?? ""));
     }
 
     Dictionary<string, List<(long N, string Entry)>> parts;   // "lang/name" (lower case) -> its parts, built on first use
