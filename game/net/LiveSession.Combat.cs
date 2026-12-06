@@ -5750,7 +5750,9 @@ public partial class LiveSession
                                 Shot("enh_merge_warn.png");
                                 if (box != null) hud.BagBoxAnswerScripted(box, 0, box.Extra ?? "");
                                 await until(() => hud.ItemMergeStateScripted().Phase == 5, 60 * 3);
-                                await until(() => hud.ItemMergeStateScripted().Phase == 4, 60 * 5); await frames(60);
+                                await until(() => hud.ItemMergeStateScripted().Phase == 4, 60 * 5);
+                                // the old and new options show when the mold animation ends (the movie's onShowResult clears m_merging)
+                                await until(() => !hud.ItemMergeBusyScripted(), 60 * 10); await frames(30);
                                 Log("choice");
                                 Check($"merge 2: the server's mode 4 put the old and new options up (phase 4), a crystal taken ({c0} -> {Count(crystal)})", hud.ItemMergeStateScripted().Phase == 4 && Count(crystal) < c0);
                                 Shot("enh_merge_choice.png");
