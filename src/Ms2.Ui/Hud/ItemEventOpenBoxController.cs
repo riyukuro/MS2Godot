@@ -12,7 +12,6 @@ namespace Ms2.Ui.Hud;
 /// name and description (the game event strings), the banner image (movie "LoadImage") and the box item as a slot, its request
 /// button sends EventReward mode 2 (SendEventReward @0x140e48600, throttled key 100 / 1000 ms); the EventReward answer
 /// (FUN_140e47f10 @0x140e47f10, result 2: a failed one shows a notice) closes the dialog.
-/// STILL-OPEN: the dialog's drag bar.
 /// </summary>
 public sealed class ItemEventOpenBoxController : UiController
 {
@@ -69,12 +68,14 @@ public sealed class ItemEventOpenBoxController : UiController
     }
 
     /// <summary>
-    /// OnLoadComplete @0x140e47b40: the title, event name, description and slot children, the request button with its label and
-    /// click, then FUN_140e483b0 (the texts, the slot's binding, the banner).
+    /// OnLoadComplete @0x140e47b40: BindDragBar("m_dragBar") (UIDialog::BindDragBar @0x141925fa0, the movie's setDragBar; its
+    /// configUI already ran setupDragBar on the same bar), the title, event name, description and slot children, the request
+    /// button with its label and click, then FUN_140e483b0 (the texts, the slot's binding, the banner).
     /// </summary>
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (Host.Child("m_dragBar") is { } bar) Host.Invoke(Host.Entity, "setDragBar", bar);
         title = Host.Child("m_title");
         name = Host.Child("m_eventName");
         desc = Host.Child("m_eventDesc");

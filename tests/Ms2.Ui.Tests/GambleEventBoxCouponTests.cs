@@ -159,6 +159,7 @@ public class GambleEventBoxCouponTests
         Assert.That(c.BoundSlot, Is.EqualTo($"ItemEventOpenBoxDialog_{box}"));
         Assert.That(model.ItemSlots.ContainsKey(c.BoundSlot), Is.True);
         Assert.That(host.Get(host.Child("m_title"), "text")?.ToString(), Is.EqualTo("Title"));
+        Assert.That(host.Get(host.Entity, "m_setupDragBar"), Is.SameAs(host.Child("m_dragBar")), "BindDragBar: m_dragBar drags the dialog");
 
         c.SendEventReward();
         c.SendEventReward();
