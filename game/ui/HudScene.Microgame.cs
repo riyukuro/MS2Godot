@@ -19,6 +19,15 @@ namespace Ms2Godot.Ui;
 /// STILL-OPEN: the character states' animation and stage machines, the PC emoticons (emo_rpsgame_paper / rock / scissors), the
 /// open of the event window from the game menu, and the mode 1 arcade send, which another bundle's
 /// arcade packets own (see <see cref="MicroGameCoupleDanceController.PlayArcade"/>).
+/// <para>
+/// The rock paper scissors emoticons hang on those states (statemicrogame.cpp). PlayCard (@0x140b87310) runs only at sub state 0x9a.
+/// It hides 0x4f60, keeps the card, the mode and the card's action name, and goes to 0x9b, where the PC plays that emotion. Once
+/// that animation ends (vfunc_3), FUN_140b87e00 shows the result. FUN_140b87ad0 shows each card on its own PC: the local player's,
+/// and the partner's, whose card comes from the partner's state sync (StateSyncObjectMicroGameRps: card, mode and action,
+/// state.cpp:2196); a PC not in state 0x3c gives -1 and shows nothing. Each PC's emoticon entity takes kind 3, the movie
+/// FUN_140b8b470 names (0 Emo_rpsgame_rock, 1 _paper, 2 _scissors), and opens at the head anchor, 90 up plus the PC offset
+/// (UIEmoticon::Entity vfunc_6). Both stay until the state exits (vfunc_5 → FUN_140b87cc0 closes them).
+/// </para>
 /// </summary>
 public partial class HudScene
 {
