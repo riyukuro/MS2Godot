@@ -234,7 +234,14 @@ public sealed class TalkCinematicController : UiController
     /// sell-ugc-map dialog (0x4e82) toggles; then mode 2. True when the player has no home.
     /// </summary>
     public Func<bool> HasNoHome = () => false;
-    /// <summary>The sell-ugc-map dialog (0x4e82) of CSellUGCMapCinematicComponent (:1190): the HUD toggles RealEstateSell.</summary>
+    /// <summary>
+    /// CRouletteCinematicComponent::vfunc_2 (cinematiccomponent.cpp:1210-1220): with the roulette dialog (0x4e6d) up, a next sends BonusGame
+    /// mode 2 (the spin request) and then the page's mode 2, once per page (m_nSent).
+    /// </summary>
+    public event Action SendBonusSpin;
+    /// <summary>CUIService::FUN_141adc9e0(0x4e6d) of CRouletteCinematicComponent (:1213): whether the roulette dialog is open.</summary>
+    public Func<bool> RouletteDialogOpen = () => false;
+    /// <summary>The sell-ugc-map dialog (0x4e82) of CSellUGCMapCinematicComponent (:1190).</summary>
     public event Action ToggleSellUgcMapDialog;
     /// <summary>
     /// CChangeJobComponent::OnMessage (cinematiccomponent.cpp:984-1002): the confirm box's first button sends Job mode 2 with the talk
@@ -617,8 +624,8 @@ public sealed class TalkCinematicController : UiController
     /// CreateComponent (:700): 6 CQuestAccept, 7 CQuestComplete, 8 CQuestProgress, 4 CNext, 3 CClose, 9
     /// CSelectableDistractor, 5 CSelectableTalk, 13 CPaneltyResolve (uitalkcinematic.cpp:716), 14 CTakeBoat (:718), 18 CHomeDoctor (:717),
     /// 1 CEmpty (:722), 10 CSelectableBeauty (:714, the distractor list), 17 CRouletteSkip (:721, CClose with its own button),
-    /// 19 CCustomSelectableDistractor (:711), 15 CSellUGCMap (:719) and 11 CChangeJob (:713) here. Not ported: 12 CUgcSign (its dialog and
-    /// the cube service), 16 CRoulette (the roulette dialog) and 2 CStop; those, like an unknown set, end the talk (SendNpcTalkMode0).
+    /// 19 CCustomSelectableDistractor (:711), 15 CSellUGCMap (:719), 16 CRoulette (:720) and 11 CChangeJob (:713) here. Not ported: 12 CUgcSign (its dialog and
+    /// the cube service) and 2 CStop; those, like an unknown set, end the talk (SendNpcTalkMode0).
     /// </summary>
     Component CreateComponent(int set)
     {
@@ -637,6 +644,7 @@ public sealed class TalkCinematicController : UiController
             case 1: return new Component(this, Component.Kind.Empty);           // :722
             case 10: return new Component(this, Component.Kind.SelectableDistractor);   // :714, CSelectableBeauty forwards all to the distractor (cinematiccomponent.cpp:769-773)
             case 17: return new Component(this, Component.Kind.RouletteSkip);   // :721
+            case 16: return new Component(this, Component.Kind.Roulette);       // :720
             case 19: return new Component(this, Component.Kind.CustomSelectable);   // :711
             case 15: return new Component(this, Component.Kind.SellUgcMap);     // :719
             case 11: return new Component(this, Component.Kind.ChangeJob);      // :713
@@ -872,11 +880,12 @@ public sealed class TalkCinematicController : UiController
 
     sealed class Component
     {
-        public enum Kind { Next, Close, SelectableDistractor, SelectableTalk, QuestAccept, QuestComplete, QuestProgress, TakeBoat, ResolvePenalty, HomeDoctor, Empty, RouletteSkip, CustomSelectable, SellUgcMap, ChangeJob }
+        public enum Kind { Next, Close, SelectableDistractor, SelectableTalk, QuestAccept, QuestComplete, QuestProgress, TakeBoat, ResolvePenalty, HomeDoctor, Empty, RouletteSkip, Roulette, CustomSelectable, SellUgcMap, ChangeJob }
         readonly TalkCinematicController owner;
         readonly Kind kind;
         bool started;            // m_nStarted
         bool reward;             // m_nReward (CNext / CClose: FillTalkReward showed something)
+        bool sent;               // CRouletteCinematicComponent m_nSent
 
         public Component(TalkCinematicController owner, Kind kind) { this.owner = owner; this.kind = kind; }
 
@@ -925,6 +934,9 @@ public sealed class TalkCinematicController : UiController
                     reward = owner.FillTalkReward(page);
                     h.Set(page, "button", owner.Button("s_roulette_talk_skip"));
                     break;
+                case Kind.Roulette:             // :1229, 0x66c s_roulette_accept
+                    h.Set(page, "button", owner.Button("s_roulette_accept"));
+                    break;
                 case Kind.SellUgcMap:           // :1199, 0x66b
                     h.Set(page, "button", owner.Button("s_sell_ugc_map_accept"));
                     break;
@@ -966,6 +978,18 @@ public sealed class TalkCinematicController : UiController
         public void Message(int msg)
         {
             if (kind == Kind.Empty) return;     // CEmpty::vfunc_2 (:1253): returns 1 for every message, so not even Esc ends the talk
+            if (kind == Kind.Roulette)
+            {
+                // CRouletteCinematicComponent::vfunc_2 (:1212-1220) skips the base: Esc and the focus keys do nothing; the next with the dialog up
+                // sends BonusGame 2 and then mode 2, once
+                if (msg == 0x493e2 && !sent && owner.RouletteDialogOpen())
+                {
+                    owner.SendBonusSpin?.Invoke();
+                    owner.RequestNext(0);
+                    sent = true;
+                }
+                return;
+            }
             if (kind == Kind.ChangeJob) { ChangeJobMessage(msg); return; }     // CChangeJobComponent::vfunc_2 skips the base (:966)
             if (kind == Kind.QuestProgress)
             {

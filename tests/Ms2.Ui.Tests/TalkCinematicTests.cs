@@ -741,6 +741,33 @@ public class TalkCinematicTests
         Assert.That(rt.Errors, Is.Empty);
     }
 
+    /// <summary>Button set 16 is CRouletteCinematicComponent (:720): the 0x66c button; a next with the roulette dialog up sends the spin request and
+    /// then mode 2, once per page; without the dialog nothing goes (cinematiccomponent.cpp:1210-1220).</summary>
+    [Test]
+    [GameData]
+    public void ARoulettePageSendsTheSpinRequestOnceWhileTheDialogIsUp()
+    {
+        bool open = false;
+        var (h, c, _, rt) = Load(new() { Script = "Spin the wheel?" }, 16, x => x.RouletteDialogOpen = () => open);
+        int next = -1, spins = 0; bool ended = false;
+        c.SendNext += i => next = i;
+        c.SendBonusSpin += () => spins++;
+        c.SendEnd += () => ended = true;
+        Assert.That(c.Talking, Is.True, "set 16 is a component, not the unknown-set end");
+        string accept = new GameTables(Packs(), "en").Common("s_roulette_accept");
+        Assert.That(accept, Is.Not.Empty);
+        Assert.That(ButtonLabel(h, "m_next"), Is.EqualTo(accept.Split('|')[0]));
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That((spins, next), Is.EqualTo((0, -1)), "no dialog, nothing sent");
+        open = true;
+        c.Key(TalkCinematicController.TalkKey.Next);
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That(spins, Is.EqualTo(1), "BonusGame 2 once (m_nSent)");
+        Assert.That(next, Is.EqualTo(0), "then NpcTalk mode 2 with 0");
+        Assert.That(ended, Is.False);
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
     /// <summary>Button set 15 is CSellUGCMapCinematicComponent (:719): the 0x66b button; a next with a home toggles the sell dialog, without
     /// one shows the 0x6bf notice, and mode 2 follows in both cases (cinematiccomponent.cpp:1180-1195).</summary>
     [Test]

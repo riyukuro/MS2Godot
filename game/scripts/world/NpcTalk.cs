@@ -687,6 +687,8 @@ public sealed partial class NpcTalk : Node
             side.SendQuestRedirect += (q, kind) => live.SendTalk(new NpcTalkQuestRedirectRequest(q, kind));
             side.SendQuestProgress += q => live.SendTalk(new QuestProgressRequest(q));
             side.SendTakeBoat += _ => live.SendTalk(new TakeBoatRequest(obj));
+            side.SendBonusSpin += () => live.SendTalk(new BonusGameRequest(BonusGameRequest.SpinCommand));
+            side.RouletteDialogOpen = () => live.Roulette.DialogOpen();   // the HUD's roulette dialog (0x4e6d)
             side.SendJobChange += () => live.SendTalk(new JobAdvanceRequest(obj));
             side.CloseJobChangeDialog += () => live.RaiseTalkUiClose(JobChangeDialogController.UiId);   // CloseDialog(0x4e7c)
             side.SendHomeDoctor += () => live.SendTalk(new HomeDoctorRequest());
@@ -716,6 +718,7 @@ public sealed partial class NpcTalk : Node
             side.SendQuestProgress += q => GD.Print($"talk: quest {q} progress (Quest mode 0x12; the Maple2 server does not handle it)");
             side.SendEnd += () => { };                      // NpcTalk mode 0: nothing to tell offline
             side.SendTakeBoat += _ => GD.Print("talk: TakeBoat not sent (offline)");
+            side.SendBonusSpin += () => GD.Print("talk: BonusGame spin not sent (offline)");
             side.SendJobChange += () => GD.Print("talk: job change not sent (offline)");
             side.SendResolvePenalty += _ => GD.Print("talk: ResolvePenalty not sent (offline)");
             side.SendHomeDoctor += () => GD.Print("talk: RequestHomeDoctor not sent (offline)");
