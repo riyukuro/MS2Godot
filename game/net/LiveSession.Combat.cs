@@ -4829,7 +4829,7 @@ public partial class LiveSession
                 }
                 continue;
             }
-            if (step.StartsWith("bag"))      // the bag steps: baggive:N (MS2_LIVE_BAG_ITEM), bagkeep (MS2_LIVE_BAG_KEEP, one item), bagopen, bagclose, bagsort[:id], bagui, bagdrop:N, bagdestroy, bagexpand[:id], baguse:id[:box|yes|notice], bagselect:id[:row|open], bagyes, bagmove:id, bagmerge:id:N, baggemon:id, baggemoff:id[:drag], bagnamecheck:id:name[:used], baggacha:id[:multi], baglullu:id[:multi], bagtreasure:id[:free]
+            if (step.StartsWith("bag"))      // the bag steps: baggive:N (MS2_LIVE_BAG_ITEM), bagkeep (MS2_LIVE_BAG_KEEP, one item), bagopen, bagclose, bagsort[:id], bagui, bagdrop:N, bagdestroy, bagexpand[:id], baguse:id[:box|yes|notice], bagselect:id[:row|open], bagyes, bagmove:id, bagmerge:id:N, baggemon:id, baggemoff:id[:drag], bagnamecheck:id:name[:used|rename], baggacha:id[:multi], baglullu:id[:multi], bagtreasure:id[:free]
             {
                 string arg = step.Contains(':') ? step[(step.IndexOf(':') + 1)..] : "";
                 string name = step.Contains(':') ? step[..step.IndexOf(':')] : step;
@@ -5154,10 +5154,12 @@ public partial class LiveSession
                         Check($"item {id}: the treasure map dialog closed", hud.TreasureMapScripted() == null);
                         break;
                     }
-                    case "bagnamecheck": // bagnamecheck:<item id>:<name>[:used]: the name change item used, the name sent, the answer's box checked and closed
+                    case "bagnamecheck": // bagnamecheck:<item id>:<name>[:used|rename]: the name change item used, the name sent, the answer's box checked and closed; rename: the confirm's yes, the item used by the server; the name "back" is the login name
                     {
                         var parts = arg.Split(':');
                         int id = int.Parse(parts[0]); string newName = parts[1]; bool expectUsed = parts.Length > 2 && parts[2] == "used";
+                        bool rename = parts.Length > 2 && parts[2] == "rename";
+                        if (newName == "back") newName = live.Me.User?.Name ?? "";
                         if (Count(id) == 0) { hud.SubmitChatLine($"/item {id}"); await until(() => Count(id) > 0, 60 * 5); await frames(30); }
                         long n0 = Count(id);
                         string slot = hud.BagSlotScripted(id, live.Items.TabOf(id));
@@ -5177,6 +5179,17 @@ public partial class LiveSession
                         else
                             Check($"\"{newName}\" is free: the confirm box with the item and the name", answer is { Type: 1, Extra: Ms2.Ui.CharNameChange.ConfirmTag }
                                   && answer.ArgString(1, "") == newName && answer.ArgLong(0, 0) == live.Items.All.First(e => e.Id == id).Uid);
+                        if (rename && answer is { Type: 1, Extra: Ms2.Ui.CharNameChange.ConfirmTag })
+                        {
+                            GD.Print($"live: combat name change {id} \"{newName}\" yes: {(hud.BagBoxAnswerScripted(answer, 0, answer.Extra) ? "answered" : "no box")}");    // HandleConfirmChangeCharNameButton's yes
+                            await until(() => Count(id) == n0 - 1 || hud.ShownBoxScripted() is { } r && r != answer, 60 * 5); await frames(60);
+                            var refusal = hud.ShownBoxScripted();
+                            Shot($"name_change_{id}_done.png");
+                            Check($"item {id}: renamed to \"{newName}\", the item used by the server ({n0} -> {Count(id)}), no refusal box (\"{refusal?.Msg}\")",
+                                  Count(id) == n0 - 1 && refusal == null);
+                            if (refusal != null) hud.BagBoxAnswerScripted(refusal, 0, refusal.Extra);
+                            break;
+                        }
                         if (answer != null && answer != input) hud.BagBoxAnswerScripted(answer, answer.Type == 0 ? 0 : 1, answer.Extra);    // its OK, or the confirm's no
                         await frames(120);
                         Check($"item {id}: nothing used ({n0} -> {Count(id)})", Count(id) == n0);
