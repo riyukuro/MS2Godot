@@ -111,6 +111,7 @@ public class WriteMusicDialogTests
         public int Tick = 10000;
         public string Saved;
         public Item Blank;
+        public bool InBag = true;
         public object Tabs(params string[] t) => new AsArray(Host.RT, t.Select(s => (object)Host.Obj(("content", s))).ToList());
         public void Settle() { for (int i = 0; i < 60; i++) Host.Player.Tick(); }
         public List<byte> Modes() => Sent.Select(p => { var w = new Maple2.PacketLib.Tools.ByteWriter(); p.Write(w); return w.ToArray()[0]; }).ToList();
@@ -150,6 +151,7 @@ public class WriteMusicDialogTests
         };
         r.S.Attach(r.M);
         r.Blank = ScoreItem(900, read ? "Me" : "", noteMax: noteMax);
+        r.M.FindItem = uid => r.InBag && uid == r.Blank.Uid ? r.Blank : null;
         if (read) { r.S.Mode = 2; r.S.Item = r.Blank; r.S.Text = text; } else r.S.BeginWriteWithItem(r.Blank);
         r.C = new WriteMusicDialogController { Session = r.S, Table = table, ShowBox = r.Boxes.Add };
         r.C.PickSavePath = () => "/nonexistent-dir/never.ms2mml";
@@ -243,6 +245,88 @@ public class WriteMusicDialogTests
         done.Callback(0, done);
         r.Settle();
         Assert.That(r.C.IsClosed, Is.True);
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_complete_box_carries_the_bag_item_entry_and_another_answer_keeps_the_dialog(string set)
+    {
+        var r = Open(set);
+        r.M.OnPacket(new InstrumentMessage.ScoreMade(900, Array.Empty<byte>()));
+        var done = r.Boxes.Last();
+        Assert.That(done.Extra, Is.EqualTo("completeMakeScore"));
+        var e = done.ItemEntry;
+        Assert.That((e.Count, e.Max, e.Price, e.UnitCount), Is.EqualTo((0, -1, -1, 1)), "SetItemEntry(item, name, 1, 0, -1, -1, 1)");
+        done.Callback(1, done);
+        r.Settle();
+        Assert.That(r.C.IsClosed, Is.False, "only answer 0 closes");
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void A_score_no_longer_in_the_bag_shows_no_complete_box(string set)
+    {
+        var r = Open(set);
+        r.InBag = false;
+        int before = r.Boxes.Count;
+        r.M.OnPacket(new InstrumentMessage.ScoreMade(900, Array.Empty<byte>()));
+        Assert.That(r.Boxes.Count, Is.EqualTo(before));
+        Assert.That(r.C.IsClosed, Is.False);
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void An_empty_tab_writes_no_element_to_the_score_file(string set)
+    {
+        var r = Open(set);
+        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "gd-empty-" + Guid.NewGuid().ToString("N") + ".ms2mml");
+        try
+        {
+            r.C.LoadText("L4 C:L4 D:L4 E");
+            var dp = r.Host.Get(r.Host.Child("m_tabMusic"), "dataProvider");
+            r.Host.Set(r.Host.Invoke(dp, "requestItemAt", 1), "content", "");
+            Assert.That(r.C.SaveMmlFile(path), Is.True);
+            var x = System.Xml.Linq.XDocument.Load(path).Root!;
+            Assert.That(x.Elements().Select(el => el.Name.LocalName + (string)el.Attribute("index")), Is.EqualTo(new[] { "melody", "chord2" }));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_play_bar_gets_the_time_tooltip_on_the_first_play(string set)
+    {
+        var r = Open(set);
+        var bar = r.Host.Child("m_playBar");
+        r.C.OnClickPlayStart(7, r.Tabs("L1 C"), 0);
+        Assert.That(r.Host.Get(bar, "tooltiplabelFunction"), Is.InstanceOf<AsPlainFunction>());
+        Assert.That(r.C.PlayBarTooltip(new object[] { 75.4 }), Is.EqualTo(Ms2.Quest.ClientFormat.Format(Tx("s_writemusic_text_playtimer_cur"), 1, 15)));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void A_play_bar_move_past_the_end_leaves_the_range(string set)
+    {
+        var r = Open(set);
+        r.Tick = 1_000_000;   // the start tick (now - offset) stays above 0
+        r.C.OnClickPlayStart(7, r.Tabs("L1 C"), 0);
+        int end = r.C.EndTick;
+        r.C.OnCallback("onChangeValuePlayBar", new object[] { 7, 30.0 });
+        Assert.That(r.C.EndTick, Is.EqualTo(end), "a preview that does not start moves nothing");
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void Removing_a_tab_does_not_redraw_the_piano_roll(string set)
+    {
+        var r = Open(set);
+        r.C.LoadText("L4 CDEF:L4 GAB");
+        r.C.RefreshPianoRoll();
+        Assert.That(r.C.Drawn.Count, Is.EqualTo(7));
+        r.C.OnCallback("onAskRemoveTabMusic", new object[] { 1 });
+        var ask = r.Boxes.Last();
+        ask.Callback(0, ask);
+        Assert.That(r.C.Drawn.Count, Is.EqualTo(7), "askRemoveTabMusic (uiwritemusicdialog.cpp:621-627) only removes the tab");
     }
 
     [TestCaseSource(nameof(Sets))]
@@ -361,7 +445,7 @@ public class WriteMusicDialogTests
     {
         var sent = new List<IOutPacket>();
         var errors = new List<string>();
-        var m = new InstrumentManager { Send = sent.Add };
+        var m = new InstrumentManager { Send = sent.Add, FindItem = uid => ScoreItem(uid, "Me") };
         var s = new WriteMusicSession { LocalName = () => "Me", Notice = errors.Add, Common = k => k };
         s.Attach(m);
         Assert.That(s.ViewScore(ScoreItem(1, "Me")), Is.True);
@@ -398,6 +482,26 @@ public class WriteMusicDialogTests
         s.ViewScore(ScoreItem(1, "Me"));
         Assert.That(sent, Is.Empty, "the cache answers");
         Assert.That(opened, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void A_score_text_already_cached_keeps_its_first_text()
+    {
+        var s = new WriteMusicSession { LocalName = () => "Me", Common = k => k };
+        s.ShowScoreText(1, "CDE");
+        s.ShowScoreText(1, "GAB");
+        Assert.That(s.Texts[1], Is.EqualTo("CDE"), "m_texts.insert keeps the first");
+    }
+
+    [Test]
+    public void Viewing_a_score_the_bag_no_longer_holds_asks_nothing()
+    {
+        var sent = new List<IOutPacket>();
+        var m = new InstrumentManager { Send = sent.Add };
+        var s = new WriteMusicSession { LocalName = () => "Me", Common = k => k };
+        s.Attach(m);
+        Assert.That(s.ViewScore(ScoreItem(1, "Me")), Is.True);
+        Assert.That(sent, Is.Empty);
     }
 
     [Test]

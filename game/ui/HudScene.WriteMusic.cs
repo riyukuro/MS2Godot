@@ -50,7 +50,10 @@ public partial class HudScene
         if (item.Record is not { HasMusic: true } r) return;
         if (string.IsNullOrEmpty(r.MusicWriter))
         {
-            if (session.BeginWriteWithItem(item)) { if (!WriteMusicOpen) session.OpenDialog(); }
+            // invenslot.cpp:836-839: OpenDialog(0x4eed) then BeginWriteWithItem, the movie loading after both; a refused begin (a score
+            // being viewed) still opens the dialog. The load here is synchronous, so the item is set first.
+            session.BeginWriteWithItem(item);
+            if (!WriteMusicOpen) session.OpenDialog();
         }
         else session.ViewScore(item);
     }

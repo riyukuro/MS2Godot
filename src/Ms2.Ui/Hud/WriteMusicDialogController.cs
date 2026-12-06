@@ -33,6 +33,9 @@ public sealed class WriteMusicSession
     public Func<Item, string> ItemName = _ => "";
     public Func<int, uint> TextColor = _ => 0xffffff;
 
+    /// <summary>g_143ab2a90.FindItemByUid through the manager: the bag's item of an uid (null when it is gone).</summary>
+    Item FindItem(long uid) => Manager?.FindItem(uid);
+
     /// <summary>BeginWriteWithItem @0x140fef7b0.</summary>
     public bool BeginWriteWithItem(Item item)
     {
@@ -52,6 +55,7 @@ public sealed class WriteMusicSession
         if (!string.Equals(r.MusicWriter, LocalName(), StringComparison.Ordinal)) { Notice(Common("s_writemusic_error_not_write_myself")); return false; }
         Mode = 2;
         Item = item;
+        if (FindItem(item.Uid) == null) return true;   // OpenScoreByUid @0x140ff2500 (:1133-1146): an uid the bag no longer holds asks nothing
         if (Texts.TryGetValue(item.Uid, out var text)) ShowScoreText(item.Uid, text);
         else Manager.SendScoreText(item.Uid);
         return true;
@@ -60,23 +64,27 @@ public sealed class WriteMusicSession
     /// <summary>ShowScoreText @0x140ff0260 (the server's text of score <paramref name="uid"/>): cached, then the dialog opens on it.</summary>
     public void ShowScoreText(long uid, string text)
     {
-        Texts[uid] = text ?? "";
+        Texts.TryAdd(uid, text ?? "");   // m_texts.insert only when the uid is missing (:782-784): a cached text stays
         Mode = 2;
         Text = text ?? "";
         if (Dialog == null) OpenDialog();
         else Dialog.LoadText(Text);
     }
 
-    /// <summary>OnScoreMade @0x140fefd00: the composed score item exists; the movie unlocks and "complete" shows for the current item.</summary>
+    /// <summary>
+    /// OnScoreMade @0x140fefd00 (uiwritemusicdialog.cpp:733-756): the composed score item exists; the movie unlocks and, for the current item,
+    /// the "complete" box (0x11, tag completeMakeScore) shows with the bag item's entry, SetItemEntry(m_spItem, name, 1, 0, -1, -1, 1), only
+    /// when g_143ab2a90.FindItemByUid still finds it. Its answer 0 closes the dialog (OnMessage :617-618, vfunc_67); another answer keeps it.
+    /// </summary>
     public void OnScoreMade(long uid)
     {
         if (Dialog == null || Dialog.IsClosed) return;
         Dialog.Unlock();
-        if (Item != null && Item.Uid == uid)
+        if (Item != null && Item.Uid == uid && FindItem(Item.Uid) is { } held)
         {
             var box = MessageBoxQueue.Create(0x11, Common("s_writemusic_complete_make"), null, "completeMakeScore");
-            box.SetItemEntry(Item, ItemName(Item), 1, 1, 0, 0, 0, TextColor);
-            box.Callback = (_, _) => { Dialog?.Close(); return true; };
+            box.SetItemEntry(Item, ItemName(held), 1, 0, -1, -1, 1, TextColor);
+            box.Callback = (n, _) => { if (n == 0) Dialog?.Close(); return true; };
             ShowBox(box);
         }
         Texts.Remove(uid);
@@ -150,8 +158,6 @@ public sealed class WriteMusicDialogController : UiController
     public Func<string> PickSavePath = () => null, PickLoadPath = () => null;
     /// <summary>The ban-text check of the title (CheckMusicTitle); null passes, else the message shown.</summary>
     public Func<string, string> CheckTitle = _ => null;
-    /// <summary>The terms box is not laid out (STILL-OPEN): when false the compose goes straight out after the box's yes.</summary>
-    public Func<MessageBoxData, bool> TermsHook;
 
     string Common(string key) => Model.Tables.Common(key) ?? "";
 
@@ -211,8 +217,8 @@ public sealed class WriteMusicDialogController : UiController
             ("maxLength", item.Data.MusicNoteLengthMax),
             ("dpRecommandInstrument", dp),
             ("selectedIndexRecommandInstrument", 0),
-            ("readOnly", read),
-            ("title", read ? item.Record?.MusicTitle ?? "" : ""));
+            ("readOnly", read));
+        if (read) Host.Set(init, "title", item.Record?.MusicTitle ?? "");   // uiwritemusicdialog.cpp:396-397: the title member only when read-only
         Call(Host.Entity, "initData", init);
         if (Session.Text.Length > 0) { LoadText(Session.Text); SetDirty(false); }
         if (WebPageUrl.Length == 0) Call(Host.Entity, "hideWebPageButton");
@@ -248,6 +254,7 @@ public sealed class WriteMusicDialogController : UiController
     {
         if (Playing) Manager?.StopPreview(); // uiwritemusicdialog.cpp:430 stops only a playing preview; key 0 is shared with the live play
         Playing = false;
+        barTooltip = false;   // vfunc_67 drops m_spPlayBar (uiwritemusicdialog.cpp:436): the next load sets the tooltip again
         Draft.Reset();
         ClearNotes();
         pages.Clear();
@@ -305,7 +312,7 @@ public sealed class WriteMusicDialogController : UiController
             case "onclicksavefile": OnClickSaveFile(); return true;
             case "onclickloadfile": OnClickLoadFile(); return true;
             case "onchangeinstrument": if (drumInfo != null) Host.SetVisible(drumInfo, Manager.FindCategory(Arg(0)) is { IsPercussion: true }); return true;
-            case "onchangevalueplaybar": OnChangeValuePlayBar(Arg(0), Rt.ToNumber(args.Length > 1 ? args[1] : 0.0)); return true;
+            case "onchangevalueplaybar": OnChangeValuePlayBar(Arg(0), args != null && args.Length > 1 ? Rt.ToNumber(args[1]) : 0.0); return true;
             case "onthumbbegindragplaybar": PausePlayback(); return false;
             case "onclickplaylinepage": DrawPage(PageIndex + Arg(0)); return true;
             case "refreshpianoroll": RefreshPianoRoll(); return true;
@@ -406,14 +413,40 @@ public sealed class WriteMusicDialogController : UiController
         {
             SetPlayRange(offset, len);
             Playing = true;
-            int totalSec = len / 1000;
-            SetText(Host.Child("m_totalTimer", playingMusic), ClientFormat.Format(Common("s_writemusic_text_playtimer_total"), totalSec / 60, totalSec % 60));
+            SetTotalTime(len);
             UpdateTimeText(offset);
             Call(Host.Entity, "startPlayMusic", Math.Max(1, len / 1000));
         }
         else ShowError("s_writemusic_error_play_zero_time");
         DrawPage(PageIndex);
         LockRoll(true);
+    }
+
+    bool barTooltip;
+
+    /// <summary>
+    /// FUN_140ff38f0 @0x140ff38f0 (uiwritemusicdialog.cpp:1378-1401): the total time text; the first call also gives the play bar its
+    /// tooltiplabelFunction (<see cref="PlayBarTooltip"/>), then the bar goes back to 0.
+    /// </summary>
+    void SetTotalTime(int len)
+    {
+        if (!barTooltip && playBar != null)
+        {
+            barTooltip = true;
+            var fn = new AsPlainFunction(Host.RT, new NativeMethod("FormatPlayBarTooltip", (_, a) => PlayBarTooltip(a)));
+            Host.RT.Guard("write music bar tooltip", () => Host.Set(playBar, "tooltiplabelFunction", fn));
+        }
+        int totalSec = len / 1000;
+        SetText(Host.Child("m_totalTimer", playingMusic), ClientFormat.Format(Common("s_writemusic_text_playtimer_total"), totalSec / 60, totalSec % 60));
+        if (playBar != null) Host.RT.Guard("write music bar", () => Host.Set(playBar, "value", 0));
+    }
+
+    /// <summary>FormatPlayBarTooltip @0x140ff23b0 (uiwritemusicdialog.cpp:1114-1131): the bar's value in seconds as the current-time text (minutes, seconds).</summary>
+    public string PlayBarTooltip(object[] args)
+    {
+        if (args == null || args.Length == 0 || playBar == null) return null;
+        int sec = (int)(Rt.ToNumber(args[0]) * 1000.0) / 1000;
+        return ClientFormat.Format(Common("s_writemusic_text_playtimer_cur"), sec / 60, sec % 60);
     }
 
     void SetPlayRange(int offset, int length)
@@ -451,8 +484,12 @@ public sealed class WriteMusicDialogController : UiController
         int offset = (int)(offsetSeconds * 1000.0);
         UpdateTimeText(offset);
         if (!Playing) return;
-        if (Manager.PreviewScore(playText, category, offset, out int len)) SetPlayRange(offset, len);
+        // uiwritemusicdialog.cpp:1101-1110: only a preview that starts again moves the range, hides the start button and re-draws the time
+        if (!Manager.PreviewScore(playText, category, offset, out int len)) return;
+        SetPlayRange(offset, len);
+        Playing = true;
         Call(Host.Entity, "setPlayStartButtonVisible", false);
+        UpdateTimeText(offset);
     }
 
     /// <summary>FUN_140ff57e0 / FUN_140ff59a0: the roll controls are locked while a preview plays.</summary>
@@ -497,7 +534,8 @@ public sealed class WriteMusicDialogController : UiController
         var box = MessageBoxQueue.Create(1, Common("s_writemusic_msg_ask_remove_tab"), null, "askRemoveTabMusic");
         box.Callback = (result, _) =>
         {
-            if (result == 0 && !IsClosed) { Call(Host.Entity, "removeTabMusic", removeIndex); RefreshPianoRoll(); }
+            // OnMessage askRemoveTabMusic (uiwritemusicdialog.cpp:621-627): removeTabMusic, then the index resets; no piano roll redraw
+            if (result == 0 && !IsClosed) { Call(Host.Entity, "removeTabMusic", removeIndex); removeIndex = -1; }
             return true;
         };
         ShowBox(box);
@@ -522,6 +560,7 @@ public sealed class WriteMusicDialogController : UiController
         var root = new XElement("ms2");
         for (int i = 0; i < tabs.Count; i++)
         {
+            if (tabs[i].Length == 0) continue;   // :1250: an empty tab writes no element (the chord index stays the tab's)
             var e = new XElement(i == 0 ? "melody" : "chord", new XCData(Body(tabs[i])));
             if (i > 0) e.SetAttributeValue("index", i);
             root.Add(e);
