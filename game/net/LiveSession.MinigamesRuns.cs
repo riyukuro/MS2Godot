@@ -107,24 +107,29 @@ public partial class LiveSession
             }
             case "hideseek":     // HideAndSeek mode 8: the result
             {
-                var b = new List<byte> { 8 }; I32(b, 42); I32(b, 3); I32(b, 20300001); I32(b, 7); I32(b, 5);
+                var b = new List<byte> { 8 }; I32(b, selfObject); I32(b, 3); I32(b, 20300001); I32(b, 7); I32(b, 5);
                 InjectInbound(Inbound.HideAndSeek, b);
                 await Loaded(() => hud.HideAndSeekResultDialog, "the hide and seek result (HideAndSeek mode 8)", "minigames_hideseek.png");
                 break;
             }
             case "rps":          // Microgame sub 4 (the reset): the card window; a card pick goes out
             {
+                var req = new List<byte>(); I16(req, 0xc); I64(req, 7700000001L);     // RpsRequestSent: the rock paper scissors state (waiting for the partner)
+                InjectInbound(Inbound.Microgame, req);
                 var b = new List<byte>(); I16(b, 4);
                 InjectInbound(Inbound.Microgame, b);
                 if (await Loaded(() => hud.MicroRps, "the rock paper scissors window (Microgame sub 4)", "minigames_rps.png"))
                 {
-                    hud.MicroRps.OnCallback("onSelectCard", new object[] { 1 });            // SendMicrogame: the card
+                    hud.MicroRps.OnCallback("onSelectCard", new object[] { 1 });
+                    hud.MicroRps.OnCallback("onSelectTimeUp", System.Array.Empty<object>());   // the pick goes out (SendMicrogame)
                     await frames(30);
                 }
                 break;
             }
             case "dance":        // Microgame sub 0x12 (the start): the dance window; the event and message windows open
             {
+                var req = new List<byte>(); I16(req, 0x10); I32(req, 9); I64(req, 7700000001L);     // DanceRequestSent: the dance state (waiting for the partner)
+                InjectInbound(Inbound.Microgame, req);
                 var b = new List<byte>(); I16(b, 0x12); I32(b, 9);
                 InjectInbound(Inbound.Microgame, b);
                 await Loaded(() => hud.MicroDance, "the couple dance window (Microgame sub 0x12)", "minigames_dance.png");
