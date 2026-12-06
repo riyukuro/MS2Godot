@@ -80,8 +80,11 @@ public class DialogClickHoldsFieldTests
             try { c = DialogDepthLayerTests.Make(t); movie = c.Movie; }
             catch (Exception) { continue; }
             if (string.IsNullOrEmpty(movie) || !c.IsDialogEntity) continue;
+            Player p;
+            // a movie this data set does not ship (an event window added later) has nothing to press
+            try { (_, p) = src.Open(movie, r => r.Budget = 20_000_000); }
+            catch (FileNotFoundException) { continue; }
             dialogs++;
-            var (_, p) = src.Open(movie, r => r.Budget = 20_000_000);
             p.StageW = 1280; p.StageH = 720;
             p.HostLayer = c.LoadLayer;
             if (!p.Start()) { failures.Add($"{t.Name}: {movie} did not start"); continue; }
