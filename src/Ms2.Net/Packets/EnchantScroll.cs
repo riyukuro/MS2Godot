@@ -164,3 +164,10 @@ public sealed record EnchantScrollEnchantRequest(long ScrollUid, long ItemUid) :
     public Outbound Op => Outbound.EnchantScroll;
     public void Write(ByteWriter w) { w.WriteByte(2); w.WriteLong(ScrollUid); w.WriteLong(ItemUid); }
 }
+
+/// <summary>Mode 4, UIMasteryDialog::OnCastingFinished (@0x140eaf840, uimasterydialog.cpp:594): the magic scroll tab's craft
+/// of a recipe (Table/enchantScrollRecipe.xml id). The reply is the inbound mode 4 reward list.</summary>
+public sealed record EnchantScrollCraftRequest(int RecipeId) : IOutPacket {
+    public Outbound Op => Outbound.EnchantScroll;
+    public void Write(ByteWriter w) { w.WriteByte(4); w.WriteInt(RecipeId); }
+}

@@ -72,6 +72,7 @@ public sealed partial class GameTables
         var s = strings = new GameStrings(packs, languages);
         var r = read = CacheStore.Load(packs, CachePiece, CacheConfig(packs, s.Languages), CacheBuild, () => Parse(packs, s), _ => { });
         equipmentSellRates = r.EquipmentSellRates;
+        enchantScrollRecipeFactor = r.EnchantScrollRecipeFactor;
         nextExp = r.NextExp;
         // the name tables the reserved words also read are the data set's shared rows from here on (GameStrings.Adopt), so a
         // surface's own words (an npc's monologue, the loading tips) never parse them again in play
@@ -270,6 +271,7 @@ public sealed partial class GameTables
     sealed class ReadTables
     {
         public Dictionary<int, float> EquipmentSellRates = new();
+        public float EnchantScrollRecipeFactor = 1f;
         public Dictionary<int, long> NextExp = new();
         public Dictionary<string, string> CommonResource = new();
         public Dictionary<string, string> JobNames, MapNames, MapTileDescs, NpcFunctionNames, InteractNames, FieldEnterances, RaceNames,
@@ -316,10 +318,18 @@ public sealed partial class GameTables
         var r = new ReadTables();
         // CGloabalFactor::LoadMultiControl (gloabalfactor.cpp:128): Table/multicontrol.xml, the locale folder first; the
         // tooltip reads only type equipmentSellPrice (3), keyed by rank
+        bool seenScrollFactor = false;
         foreach (var path in TablePath.Resolve(packs, "multicontrol.xml") is { } mc ? new[] { mc } : Array.Empty<string>())
         {
             foreach (var e in GameStrings.Parse(packs.Read("Xml", path)).Root?.Elements("multi") ?? Enumerable.Empty<XElement>())
             {
+                if (string.Equals((string)e.Attribute("type"), "enchantScrollReceipe", StringComparison.OrdinalIgnoreCase)
+                    && Ms2.Ui.Items.ItemData.Atoi((string)e.Attribute("key") ?? "0") == 0 && !seenScrollFactor)
+                {
+                    seenScrollFactor = true;
+                    if (float.TryParse(((string)e.Attribute("value"))?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var sf)) r.EnchantScrollRecipeFactor = sf;
+                    continue;
+                }
                 if (!string.Equals((string)e.Attribute("type"), "equipmentSellPrice", StringComparison.OrdinalIgnoreCase)) continue;
                 int key = Ms2.Ui.Items.ItemData.Atoi((string)e.Attribute("key") ?? "0");
                 float value = float.TryParse(((string)e.Attribute("value"))?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var f) ? f : 1f;
@@ -587,6 +597,8 @@ public sealed partial class GameTables
     /// <summary>itemmodel/*.xml (CItemDataTable::GetModel); empty without data.</summary>
     public readonly Items.ItemModelTable ItemModels = Ms2.Ui.Items.ItemModelTable.Empty;
     readonly Dictionary<int, float> equipmentSellRates = new();
+    /// <summary>CGloabalFactor::GetMultiControlFactor(1, 0): the enchantScrollReceipe factor of the recipes' meso, 1 when none.</summary>
+    float enchantScrollRecipeFactor = 1f;
     /// <summary>CGloabalFactor::GetMultiControlFactor(3, rank) (gloabalfactor.cpp:189): the equipmentSellPrice rate, 1 when none.</summary>
     public float EquipmentSellRate(int rank) => equipmentSellRates.TryGetValue(rank, out var v) ? v : 1f;
     /// <summary>Table/itemGemstoneUpgrade.xml (CItemGemStoneUpgradeTable); empty without data.</summary>
@@ -1350,7 +1362,8 @@ public sealed partial class GameTables
     /// <summary>CEnchantScrollTable's scrolls (GetXmlPath("Table", "enchantScroll.xml"), the locale folder first), read on
     /// first use.</summary>
     public Ms2.Ui.Items.EnchantScrollTable EnchantScrolls => enchantScrolls ??= packs == null ? Ms2.Ui.Items.EnchantScrollTable.Empty
-        : new Ms2.Ui.Items.EnchantScrollTable(TableXml("enchantscroll.xml"), e => FeatureElements.IsAvailable(packs, e));
+        : new Ms2.Ui.Items.EnchantScrollTable(TableXml("enchantscroll.xml"), e => FeatureElements.IsAvailable(packs, e),
+            TableXml("enchantscrollrecipe.xml"), id => Items.Get(id), enchantScrollRecipeFactor);
     Ms2.Ui.Items.ItemExtractionTable extraction;
     /// <summary>CItemExtractionTable (GetXmlPath("Table", "itemExtraction.xml"), the locale folder first), read on first use.</summary>
     public Ms2.Ui.Items.ItemExtractionTable Extraction => extraction ??= packs == null ? Ms2.Ui.Items.ItemExtractionTable.Empty

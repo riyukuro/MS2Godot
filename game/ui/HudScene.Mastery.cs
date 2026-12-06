@@ -51,6 +51,8 @@ public partial class HudScene
                 CastingBar = CastingBar,
                 ItemCount = id => live == null ? 0 : Ms2.Ui.Items.InventoryCount.ById(live.Items.All, hudModel.Tables.Items, id, 0,
                     live.CharacterId, MasteryNow()),
+                ItemCountRank = (id, rank) => live == null ? 0 : Ms2.Ui.Items.InventoryCount.ById(live.Items.All, hudModel.Tables.Items, id, rank,
+                    live.CharacterId, MasteryNow()),
                 ItemCountByTag = tag => live == null ? 0 : live.Items.All
                     .Where(i => ItemTags.ByName(hudModel.Tables.Items.Get(i.Id)?.StringTag) == tag).Sum(i => i.Amount),
                 IsQuestActive = id => live?.Quests.Get((int)id)?.State == 1,
@@ -71,6 +73,11 @@ public partial class HudScene
             {
                 if (live != null) live.SendTalk(new MasteryCraftRequest(id));
                 else GD.Print($"mastery: craft {id} not sent (offline)");
+            };
+            c.SendScrollCraft += id =>
+            {
+                if (live != null) live.SendTalk(new EnchantScrollCraftRequest(id));
+                else GD.Print($"mastery: scroll craft {id} not sent (offline)");
             };
             c.SendChatCommand += text => GD.Print($"mastery: chat command {text}");
             // UIMasteryObjectMark's lack-mastery test (CMasteryManager::FUN_140b6d470, @0x140e5b720) asks this dialog's precheck

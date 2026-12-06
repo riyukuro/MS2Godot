@@ -131,6 +131,8 @@ public sealed class JobData
     public int JobGroupId;
     public int SubJob1, SubJob2;
     public uint StartField = 2000001;
+    /// <summary>m_defaultWeaponSlot (+0x20, ctor @:140 = 1; "defaultWeaponSlot", :149): the magic scroll tab's first weapon slot.</summary>
+    public int DefaultWeaponSlot = 1;
     /// <summary>m_skills / m_subSkills: std::map by skill id (insert keeps the first).</summary>
     readonly SortedDictionary<uint, JobSkillData> skills = new(), subSkills = new();
 
@@ -144,6 +146,7 @@ public sealed class JobData
             SubJob2 = Xml.Int(e, "subJob2"),
         };
         if (e.Attribute("startField") != null) j.StartField = Xml.UInt(e, "startField");
+        if (e.Attribute("defaultWeaponSlot") != null) j.DefaultWeaponSlot = Xml.Int(e, "defaultWeaponSlot");
         if (e.Element("skills") is { } s)
             foreach (var v in s.Elements("v"))
             {

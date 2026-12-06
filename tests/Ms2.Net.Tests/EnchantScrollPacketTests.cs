@@ -46,6 +46,12 @@ public class EnchantScrollPacketTests {
         Assert.That(new EnchantScrollEnchantRequest(1, 2).Op, Is.EqualTo(Outbound.EnchantScroll));
     }
 
+    /// <summary>UIMasteryDialog::OnCastingFinished (@0x140eaf840, a scroll craft): u8 4, i32 the recipe id.</summary>
+    [Test] public void ACraftRequestWritesModeFourAndTheRecipeId() {
+        Assert.That(Bytes(new EnchantScrollCraftRequest(0x01020304)), Is.EqualTo(Of(w => { w.WriteByte(4); w.WriteInt(0x01020304); })));
+        Assert.That(new EnchantScrollCraftRequest(1).Op, Is.EqualTo(Outbound.EnchantScroll));
+    }
+
     static byte[] OpenBytes(int type, int rmin = 0, int rmax = 0) => Of(w => {
         w.WriteByte(0); w.WriteLong(77); w.WriteShort((short) type); w.WriteByte(1); w.WriteInt(10); w.WriteInt(3000);
         w.WriteShort(50); w.WriteShort(60);

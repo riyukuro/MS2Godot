@@ -6,14 +6,17 @@ namespace Ms2.Ui.Hud;
 
 /// <summary>
 /// UIMasteryDialog (UI id 0x4f1e, ms2/client/ms2/uimasterydialog.cpp): the game menu's mastery dialog. The main tabs are
-/// 0 gathering and 1 manufacturing (ported here), 2 housing and 3 magic scroll (not ported). Each main tab has sub-tabs, one
+/// 0 gathering, 1 manufacturing and 3 magic scroll (ported here), 2 housing (not ported). Each main tab has sub-tabs, one
 /// per mastery type; a sub-tab shows the level control (grade bar and the grade rewards) and the list of recipes, and a
 /// click on a recipe the recipe page with its craft button. The craft box asks for the count, then each craft is a cast of the
 /// casting bar that ends in a Mastery packet (mode 2).
 /// </summary>
 /// <remarks>
-/// STILL-OPEN: main tab 2 (housing, furniture and the pet taming list) and main tab 3 (magic scroll): their sub-tabs, lists and
-/// pages are not ported; those tabs show empty sub-tabs and their callbacks do nothing. The game menu's mastery count has no
+/// Main tab 3 (UpdateMagicScrollList @0x140eb3460, UpdateMagicScrollPage @0x140eb4210, CraftMagicScroll @0x140eb5e60): the sub-tabs
+/// are the enchant, restore, fracto and protected scroll recipe types; the slot and grade filters (onChangeFilter) pick the
+/// recipes of CEnchantScrollTable; a craft sends EnchantScroll mode 4 per cast (OnCastingFinished @0x140eaf840).
+/// STILL-OPEN: main tab 2 (housing, furniture and the pet taming list): its sub-tabs, lists and
+/// pages are not ported; that tab shows empty sub-tabs and its callbacks do nothing. The game menu's mastery count has no
 /// housing part (FUN_141938ae0(0x4f1e) adds FUN_140930e10's housing grades, which need that tab).
 /// STILL-OPEN: the equipment's ability rate (CEquipment::GetAbilityRate, types 3 to 6 adjust the reward count, types 7 to 10 the
 /// mastery points shown) is not tracked, so it is 0 here and the numbers are the unadjusted ones.
@@ -34,7 +37,8 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     /// <summary>The recipe list's row height (SetIntMember("rowHeight", 0x4c), FUN_140eb0da0:821).</summary>
     public const int ListRowHeight = 0x4c;
 
-    /// <summary>Unk_MasteryCraft::m_nType: 0 a recipe craft (Mastery mode 2), 1 a magic scroll craft (not ported).</summary>
+    /// <summary>Unk_MasteryCraft::m_nType: 0 a recipe craft (Mastery mode 2, the client's IsMagicScroll), 1 a magic scroll craft
+    /// (EnchantScroll mode 4, its IsManufacturing).</summary>
     public const int CraftRecipe = 0, CraftScroll = 1;
 
     /// <summary>Unk_MasteryResult (masterymanager.cpp): why a craft may not run. FUN_140b6d470's values: 1 the mastery is
@@ -49,6 +53,8 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     /// <summary>CItemInventory counts: by item id (FUN_140a5f180) and by string tag (GetItemCountByTag).</summary>
     public Func<int, int> ItemCount = _ => 0;
     public Func<int, int> ItemCountByTag = _ => 0;
+    /// <summary>The bag count of an item of one rank (FUN_140a5f180(id, rank)); 0 counts every rank. The scroll recipes count by rank.</summary>
+    public Func<int, int, int> ItemCountRank = (_, _) => 0;
     /// <summary>FUN_140b6d330's quest test: the quest is in progress.</summary>
     public Func<uint, bool> IsQuestActive = _ => false;
     /// <summary>The habitat text's world map link (CMasteryReceipe::HabitatText).</summary>
@@ -67,6 +73,8 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     public event Action<int> SendReward;
     /// <summary>Mastery mode 2 with the recipe id (<see cref="Ms2.Net.Packets.MasteryCraftRequest"/>).</summary>
     public event Action<int> SendCraft;
+    /// <summary>EnchantScroll mode 4 with the recipe id (<see cref="Ms2.Net.Packets.EnchantScrollCraftRequest"/>).</summary>
+    public event Action<int> SendScrollCraft;
     /// <summary>The chat input the debug button runs (UIMessengerBrowser::FUN_141a25770).</summary>
     public event Action<string> SendChatCommand;
 
@@ -80,6 +88,7 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     readonly int[] lastSelected = new int[4];          // m_lastSelectedIndex: the sub-tab per main tab
     readonly uint[] typeValue = new uint[12];          // m_310: the exp last shown per type
     int mainTab;                                       // m_nMainTab
+    int scrollSlotSel, scrollGradeSel;                 // m_308, m_30c: the filters at the last scroll list
     int selected;                                      // m_nSelected: the recipe on the page
     int pendingSub, pendingList;                       // m_nPendingSub, m_nPendingList
     bool restoring;                                    // m_304
@@ -148,6 +157,8 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
         base.OnLoadComplete();
         if (Host.Child("m_webGuideButton") is { } web) Host.Set(web, "visible", false);
         Host.Set(Host.Entity, "m_lastSelectedIndex", lastSelected.Select(i => (object)i).ToList());
+        if (Host.Child("m_magicScrollControl") is { } scrollControl)
+            Host.Invoke(scrollControl, "setSelectedSlotIndex", DefaultWeaponSlot() - 1);
         if (Host.Child("m_mainTab") is { } tab) Host.Invoke(tab, "setSelectedButtonByIndex", mainTab);
         if (!Model.IsFeatureEnabled(0x5a) && Host.Child("m_magicScroll") is { } scrollTab) Host.Set(scrollTab, "visible", false);
         UpdateMainTabRewards();
@@ -241,7 +252,8 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
 
     /// <summary>
     /// UpdateSubTabs (@0x140eafde0): once the movie is loaded, the sub-tab bar emptied and one label per mastery type of the
-    /// main tab (the second pair with feature 0x59). Tabs 2 and 3 are not ported: their bar stays empty.
+    /// main tab (the second pair with feature 0x59). Tab 3 (needs feature 0x5a) has one per scroll kind its feature (0x7c to 0x7f)
+    /// enables. Tab 2 is not ported: its bar stays empty.
     /// </summary>
     public void UpdateSubTabs()
     {
@@ -258,6 +270,13 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
             case 1:
                 Add(MasteryTabName(7)); Add(MasteryTabName(8));
                 if (more) { Add(MasteryTabName(9)); Add(MasteryTabName(10)); }
+                break;
+            case 3:
+                if (!Model.IsFeatureEnabled(0x5a)) break;
+                if (Model.IsFeatureEnabled(0x7c)) Add(Common("s_mastery_magicscroll_enchant_scroll_tab"));
+                if (Model.IsFeatureEnabled(0x7d)) Add(Common("s_mastery_magicscroll_restore_scroll_tab"));
+                if (Model.IsFeatureEnabled(0x7e)) Add(Common("s_mastery_magicscroll_fracto_scroll_tab"));
+                if (Model.IsFeatureEnabled(0x7f)) Add(Common("s_mastery_magicscroll_protected_scroll_tab"));
                 break;
         }
         Host.Set(bar, "dataProvider", dp);
@@ -314,7 +333,15 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     /// <summary>FUN_140eb6660 (the item-event listener): a changed item the tab-1 recipes use refreshes the list in the next frame (-1: an unknown item).</summary>
     public void OnItemChanged(int itemId)
     {
-        if (MainTabIndex() != 1) return;
+        int tab = MainTabIndex();
+        if (tab == 3)
+        {
+            // the selected scroll recipe uses the item (by id; the bag event of a gone item has none: -1 counts)
+            if (!Model.IsFeatureEnabled(0x5a) || Model.Tables.EnchantScrolls.FindRecipe(selected) is not { } rec) return;
+            if (itemId < 0 || rec.Ingredients.Any(i => i.ItemId == itemId)) UpdateMagicScrollPage(selected);
+            return;
+        }
+        if (tab != 1) return;
         int type = CurrentType();
         if (itemId < 0 || Table.HasTypeIngredient(type, itemId, ItemData)) SetPendingList(type);   // < 0: the item is gone, unknown
     }
@@ -339,7 +366,9 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
         if (Is("onSelectCategory")) { if (any) UpdateSubTabs(); return true; }
         if (Is("onSelectMastery"))
         {
-            if (any && MainTabIndex() is 0 or 1) SelectMastery(CurrentType(), false);
+            if (!any) return true;
+            if (MainTabIndex() is 0 or 1) SelectMastery(CurrentType(), false);
+            else if (MainTabIndex() == 3) UpdateMagicScrollList();
             return true;
         }
         if (Is("onSelectList")) { if (any) OnSelectList(Rt.ToInt32(args[0])); return true; }
@@ -350,14 +379,18 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
         }
         if (Is("onCraftOk"))
         {
-            if (any && MainTabIndex() == 1) OpenCraftBox(Rt.ToInt32(args[0]));
+            if (!any) return true;
+            if (MainTabIndex() == 1) OpenCraftBox(Rt.ToInt32(args[0]));
+            else if (MainTabIndex() == 3) CraftMagicScroll(Rt.ToInt32(args[0]));
             return true;
         }
         if (Is("onDebug"))
         {
             if (any && MainTabIndex() == 1) SendChatCommand?.Invoke($"/ManufacturingMastery {Rt.ToInt32(args[0])} ");
+            else if (any && MainTabIndex() == 3) SendChatCommand?.Invoke($"/ManufacturingMastery {Rt.ToInt32(args[0])} magicscroll");
             return false;
         }
+        if (Is("onChangeFilter")) { UpdateMagicScrollList(); return false; }
         if (Is("onScrollPosition"))
         {
             if (restoring) return true;
@@ -533,6 +566,7 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     void OnSelectList(int id)
     {
         if (MainTabIndex() is 0 or 1) UpdateRecipePage(id, false);
+        else if (MainTabIndex() == 3) UpdateMagicScrollPage(id);
         selected = id;
         if (Host.Child("m_objectList") is { } list) selectedIndex[CurrentSlot()] = Rt.ToInt32(Host.Get(list, "selectedIndex"));
     }
@@ -622,6 +656,31 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
         return ClientFormat.Format(Common(count == 1000 ? "s_mastery_manufacture_count_max" : "s_mastery_manufacture_count"), count);
     }
 
+    /// <summary>GetMaxCraftCount (@0x140eb6d40) kind 1, a scroll recipe: 1000 at most, less by the mesos and by each ingredient
+    /// (counted by its string tag, else by id and the item's rank); 0 for an unknown recipe.</summary>
+    public int MaxScrollCraftCount(int id)
+    {
+        int max = 1000;
+        if (Model.Tables.EnchantScrolls.FindRecipe(id) is not { } r) return 0;
+        if (r.Meso != 0)
+        {
+            long byMeso = Pc.Mesos / r.Meso;
+            if (byMeso < max) max = (int)byMeso;
+        }
+        foreach (var ing in r.Ingredients)
+        {
+            if (ing.Count == 0) continue;                 // the client divides without a zero test
+            max = Math.Min(ScrollHave(ing) / ing.Count, max);
+        }
+        return max;
+    }
+
+    int ScrollHave(MasteryRecipeTable.Ingredient ing) =>
+        ing.Tag != 0 ? ItemCountByTag(ing.Tag) : ItemCountRank(ing.ItemId, ItemTooltip.ItemRank(Model.Tables.Items, ing.ItemId));
+
+    /// <summary>GetMaxCraftCount(kind, id): kind 0 a mastery recipe, 1 a scroll recipe.</summary>
+    public int MaxCraftCount(int kind, int id) => kind == CraftScroll ? MaxScrollCraftCount(id) : MaxCraftCount(id);
+
     /// <summary>GetMaxCraftCount (@0x140eb6d40) for a recipe craft: 1000 at most, less by the mesos and by each ingredient.</summary>
     public int MaxCraftCount(int id)
     {
@@ -642,6 +701,192 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
             max = Math.Min((int)(Have(ing) / need), max);
         }
         return max;
+    }
+
+    // ---- the magic scroll tab (main tab 3) ------------------------------------------------------------------------
+
+    /// <summary>GetDefaultWeaponSlot (@0x140eb6870): the local player's job's defaultWeaponSlot; 0 without a player or job.</summary>
+    int DefaultWeaponSlot() =>
+        Manager is { HasLocalPlayer: true } m && m.Tables.Skills.Jobs.GetJobData(m.Player.JobGroup) is { } job ? job.DefaultWeaponSlot : 0;
+
+    /// <summary>FUN_140eb8ac0 (@0x140eb8ac0): the recipe type of the selected sub-tab (slots 10 to 13 are 1 to 4), else 0.</summary>
+    int ScrollRecipeType() => CurrentSlot() switch { 10 => 1, 0xb => 2, 0xc => 3, 0xd => 4, _ => 0 };
+
+    /// <summary>The control's last slot (m_2f8: 6, or 10 with feature 0xd1).</summary>
+    int ScrollSlotMax() => Model.IsFeatureEnabled(0xd1) ? 10 : 6;
+
+    /// <summary>GetSelectedMagicScrollSlot (@0x140eb82e0): the control's slot index + 1 clamped to 0..m_2f8; 1 without the control.</summary>
+    int SelectedScrollSlot()
+    {
+        if (Host?.Entity == null || Host.Child("m_magicScrollControl") is not { } ctrl) return 1;
+        int slot = Rt.ToInt32(Host.Invoke(ctrl, "getSelectedSlotIndex")) + 1;
+        return Math.Clamp(slot, 0, ScrollSlotMax());
+    }
+
+    /// <summary>GetSelectedMagicScrollGrade (@0x140eb8410): the control's grade index as the rank 4, 5 or 6; 0 for another index.</summary>
+    int SelectedScrollGrade()
+    {
+        if (Host?.Entity == null || Host.Child("m_magicScrollControl") is not { } ctrl) return 0;
+        return Rt.ToInt32(Host.Invoke(ctrl, "getSelectedGradeIndex")) switch { 0 => 4, 1 => 5, 2 => 6, _ => 0 };
+    }
+
+    string ScrollName(int id, int rank) =>
+        $"<FONT color='#{Model.Tables.Items.TextColor(rank).ToString("x", System.Globalization.CultureInfo.InvariantCulture)}'>{Model.Tables.StringTableText(0x35, id)}</FONT>";
+
+    string ScrollIcon(EnchantScrollRecipe r) => Model.Tables.Items.Get(r.Scroll.ItemId)?.IconPath ?? "";
+
+    /// <summary>CompareEnchantScrollRecipes (@0x140eb9160): by the scroll's max level, then its grade; -1 when a scroll is unknown.</summary>
+    int CompareScrollRecipes(EnchantScrollRecipe a, EnchantScrollRecipe b)
+    {
+        if (a.MaxLv == b.MaxLv)
+        {
+            var da = Model.Tables.EnchantScrolls.Find(a.ScrollId);
+            var db = Model.Tables.EnchantScrolls.Find(b.ScrollId);
+            if (da == null || db == null) return -1;
+            return da.Grade < db.Grade ? -1 : 1;
+        }
+        return a.MaxLv < b.MaxLv ? -1 : 1;
+    }
+
+    /// <summary>UpdateMagicScrollList (@0x140eb3460): the filter control (the grade buttons by what the type has), the list of the
+    /// recipes of the type, slot and grade; none shows a box whose OK restores the last filters.</summary>
+    void UpdateMagicScrollList()
+    {
+        if (Host?.Entity == null || !Model.IsFeatureEnabled(0x5a)) return;
+        int type = ScrollRecipeType();
+        var scrolls = Model.Tables.EnchantScrolls;
+        if (Host.Child("m_magicScrollControl") is { } ctrl)
+        {
+            if (Model.IsFeatureEnabled(0xd1)) Host.Invoke(ctrl, "setExpansion");
+            bool g0 = scrolls.HasRecipe(type, 4), g1 = scrolls.HasRecipe(type, 5), g2 = scrolls.HasRecipe(type, 6);
+            if (Host.Get(ctrl, "m_gradeGroup") is { } group && !Rt.IsNullish(group))
+            {
+                int sel = Rt.ToInt32(Host.Get(group, "selectedIndex"));
+                if (!g1 && sel == 1) Host.Invoke(group, "setSelectedButtonByIndex", 0);
+                if (!g2 && sel == 2) Host.Invoke(group, "setSelectedButtonByIndex", 0);
+            }
+            void Show(string name, bool on) { if (Host.Get(ctrl, name) is { } b && !Rt.IsNullish(b)) Host.SetVisible(b, on); }
+            Show("m_grade00", g0); Show("m_grade01", g1); Show("m_grade02", g2);
+        }
+        if (Host.Child("m_objectList") is not { } list) return;
+        var data = Host.Get(list, "dataProvider");
+        Host.Invoke(data, "cleanUp");
+        Host.Set(list, "itemRendererName", "UIMasteryDialog_renderer_mastery");
+        Host.Set(list, "rowHeight", ListRowHeight);
+        int grade = SelectedScrollGrade(), slot = SelectedScrollSlot();
+        var recs = scrolls.FindRecipes(type, slot, grade);
+        recs.Sort(CompareScrollRecipes);
+        if (recs.Count == 0)
+        {
+            ShowBox(MessageBoxQueue.CreateWithCallback(Common("s_mastery_magicscroll_no_recipe"), 0, OnRestoreScrollSelection));
+            return;
+        }
+        foreach (var r in recs)
+        {
+            if (r.Slot != slot) continue;
+            Host.Invoke(data, "push", Host.Obj(("id", r.Id), ("name", ScrollName(r.Id, r.Scroll.Rank)),
+                ("state", ClientFormat.Format(Common("s_mastery_magicscroll_list_state"), (uint)r.MaxLv)),
+                ("active", 1), ("icon", ScrollIcon(r)), ("grade", r.Scroll.Rank)));
+        }
+        if (Host.Child("m_magicScrollControl") is { } c2)
+        {
+            if (Host.Get(c2, "m_gradeGroup") is { } gg && !Rt.IsNullish(gg)) scrollGradeSel = Rt.ToInt32(Host.Get(gg, "selectedIndex"));
+            if (Host.Get(c2, "m_slotGroup") is { } sg && !Rt.IsNullish(sg)) scrollSlotSel = Rt.ToInt32(Host.Get(sg, "selectedIndex"));
+        }
+        RestoreListSelection();
+    }
+
+    /// <summary>OnRestoreMagicScrollSelectionMsgBox (@0x140eb4e30): the OK puts the last slot and grade back and redoes the list.</summary>
+    bool OnRestoreScrollSelection(int result, MessageBoxData box)
+    {
+        if (result != 0) return true;
+        if (Host?.Entity != null && Host.Child("m_magicScrollControl") is { } ctrl)
+        {
+            Host.Invoke(ctrl, "setSelectedSlotIndex", scrollSlotSel);
+            Host.Invoke(ctrl, "setSelectedGradeIndex", scrollGradeSel);
+        }
+        UpdateMagicScrollList();
+        return true;
+    }
+
+    /// <summary>UpdateMagicScrollPage (@0x140eb4210): the page of a scroll recipe: the scroll and the rewards, the ingredients with the
+    /// counts (by tag, else by id), the meso, the craft button, and the weapon slot warning ("goto").</summary>
+    void UpdateMagicScrollPage(int id)
+    {
+        if (Host?.Entity == null || !Model.IsFeatureEnabled(0x5a)) return;
+        ClearPage();
+        if (!Model.HasLocalPlayer) return;
+        if (Model.Tables.EnchantScrolls.FindRecipe(id) is not { } r) return;
+        var page = new List<(string, object)> { ("binding0", Reward.BindNewItem(r.Scroll.ItemId, r.Scroll.Rank, r.Scroll.Count)) };
+        for (int i = 0; i < r.Rewards.Count; i++)
+            page.Add(($"binding{i + 1}", Reward.BindNewItem(r.Rewards[i].ItemId, r.Rewards[i].Rank, r.Rewards[i].Count)));
+        bool enough = true;
+        for (int i = 0; i < r.Ingredients.Count; i++)
+        {
+            var ing = r.Ingredients[i];
+            int have = ScrollHaveByIdOrTag(ing);
+            if (have < ing.Count) enough = false;
+            int rank = ItemTooltip.ItemRank(Model.Tables.Items, ing.ItemId);
+            page.Add(($"require{i}", Host.Obj(("binding", Require.BindNewItem(ing.ItemId, rank, ing.Count)),
+                ("itemCnt", IngredientCountText(Common, have, (uint)ing.Count)))));
+        }
+        bool warn = false;
+        int slot = SelectedScrollSlot();
+        if (slot is 1 or 2 or 3) warn = slot != DefaultWeaponSlot();
+        page.Add(("id", id));
+        page.Add(("name", ScrollName(id, r.Scroll.Rank)));
+        page.Add(("icon", ScrollIcon(r)));
+        page.Add(("grade", r.Scroll.Rank));
+        page.Add(("meso", r.Meso));
+        page.Add(("mastery", ClientFormat.Format(Common("s_mastery_magicscroll_list_state"), (uint)r.MaxLv)));
+        page.Add(("enabled", enough && !craft.HasTotal));
+        page.Add(("goto", warn ? "warn" : "normal"));
+        page.Add(("debug", IsDebugMode()));
+        Host.Invoke("setPage", Host.Obj(page.ToArray()));
+    }
+
+    /// <summary>The page's count: by the string tag, else by the item id over every rank (FUN_140a5f7b0, FUN_140a5f180(id, 0)).</summary>
+    int ScrollHaveByIdOrTag(MasteryRecipeTable.Ingredient ing) => ing.Tag != 0 ? ItemCountByTag(ing.Tag) : ItemCount(ing.ItemId);
+
+    /// <summary>CraftMagicScroll (@0x140eb5e60): the craft button of a scroll recipe: short of mesos the notice 0x34; else the box (type
+    /// 0x23) with the scroll, the ingredients and the count up to the craftable one; its answer is <see cref="OnScrollCraftConfirm"/>.</summary>
+    public void CraftMagicScroll(int id)
+    {
+        if (Model.Tables.EnchantScrolls.FindRecipe(id) is not { } r) return;
+        if (Pc.Mesos < r.Meso)
+        {
+            Notice?.Invoke(Model.Tables.Common(0x34) ?? "");
+            return;
+        }
+        if (r.Scroll.ItemId == 0 && r.Rewards.Count == 0) return;
+        var item = Item.Create(Model.Tables.Items, r.Scroll.ItemId, r.Scroll.Rank);
+        if (item == null) return;
+        var ingredients = r.Ingredients.Select(ing => (ing.ItemId, ItemTooltip.ItemRank(Model.Tables.Items, ing.ItemId), ing.Count)).ToList();
+        var box = MessageBoxQueue.Create(0x23, Common("s_magicscroll_craft_messagebox_desc"), this, "");
+        box.Append(r.Id);
+        box.Title = Common("s_magicscroll_craft_messagebox_title");
+        box.SetButtonLabels(Common("s_magicscroll_word_craft"), Common("s_word_cancel"), "");
+        box.SetItemEntry(item, new ItemTooltip(Model, 0).Name(item) ?? "", 1, 1, MaxScrollCraftCount(r.Id), (int)r.Meso, 1,
+            Model.Tables.Items.TextColor);
+        box.EnterAllowed = false;
+        box.SetRequiredItems(ingredients);
+        box.Callback = OnScrollCraftConfirm;
+        ShowBox(box);
+    }
+
+    /// <summary>OnMagicScrollCraftConfirm (@0x140eb4d40): the count typed starts the scroll craft, and the page is redone (the button off).</summary>
+    bool OnScrollCraftConfirm(int result, MessageBoxData box)
+    {
+        if (result != 0) return true;
+        CancelCraft();
+        string text = (CountInput(box) ?? "").Replace(",", "");
+        craft.Type = CraftScroll;
+        craft.Total = int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int n) ? n : 0;
+        craft.Id = box.ArgInt(0, 0);
+        craft.Done = 1;
+        craft.Pending = 1;
+        UpdateMagicScrollPage(craft.Id);
+        return true;
     }
 
     // ---- crafting -------------------------------------------------------------------------------------------------
@@ -745,9 +990,10 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     public void OnCastingFinished()
     {
         if (craft.Type == CraftRecipe) SendCraft?.Invoke(craft.Id);
-        else return;                                // the magic scroll craft: not ported
+        else if (craft.Type == CraftScroll) SendScrollCraft?.Invoke(craft.Id);
+        else return;                                // the client's assert (:0x5ac)
         craft.Done++;
-        if (craft.Done <= craft.Total && MaxCraftCount(craft.Id) != 0) craft.Pending = 1;
+        if (craft.Done <= craft.Total && MaxCraftCount(craft.Type, craft.Id) != 0) craft.Pending = 1;
         else craft.Reset();
     }
 
