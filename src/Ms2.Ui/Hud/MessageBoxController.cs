@@ -1013,8 +1013,9 @@ public sealed class MessageBoxController : UiController
     /// <summary>The typed text of a box's input, for a scripted run (what a player's keys leave in m_textInput); false without the input.</summary>
     public bool SetInputText(MessageBoxData box, string text)
     {
-        if (box?.MovieBox == null || Avm2.Rt.IsNullish(box.MovieBox)) return false;
-        var input = Host.Get(box.MovieBox, "m_textInput");
+        var movieBox = MovieBox();     // the box's movie is only handed to a callback (InvokeCallback), so take the movie's current box
+        if (box == null || movieBox == null || Avm2.Rt.IsNullish(movieBox)) return false;
+        var input = Host.Get(movieBox, "m_textInput");
         if (Avm2.Rt.IsNullish(input)) return false;
         Host.Set(input, "text", text);
         return true;
