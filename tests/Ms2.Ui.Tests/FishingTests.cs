@@ -214,6 +214,41 @@ public class FishingTests
         for (int i = 0; i < 3; i++) Assert.That(r.C.LoopPlaying(i), Is.False, "loop " + i);
     }
 
+    /// <summary>FishingAction::vfunc_1 (FUN_140cdb250): a fish cube at the float, the wait timer over, no result timer, no bite.</summary>
+    [Test]
+    public void TheCastKeyAppliesOnlyWithAFishCubeAndTheTimersOver()
+    {
+        var s = new FishingState { FloatPosition = new Vector3(300, 450, 600) };
+        int cell = s.FloatCell;
+        Assert.That(s.CanCast(5000, 1000, 0), Is.False, "not fishing");
+        s.Apply(new FishingMessage.Prepare(5));
+        Assert.That(s.CanCast(5000, 1000, 0), Is.False, "no cube at the float");
+        s.Apply(new FishingMessage.Cubes(false, new[] { new FishingMessage.Cube(cell, 0, 0, 0, 0) }));
+        Assert.That(s.CanCast(5000, 1000, 0), Is.False, "a cube without a fish");
+        s.Apply(new FishingMessage.Cubes(false, new[] { new FishingMessage.Cube(cell, 20000001, 33, 10, 3) }));
+        Assert.That(s.CanCast(1999, 1000, 0), Is.False, "the float's wait timer (1000 ms) runs");
+        Assert.That(s.CanCast(2000, 0, 0), Is.False, "no float down yet");
+        Assert.That(s.CanCast(2000, 1000, 0), Is.True);
+        Assert.That(s.CanCast(2500, 1000, 1000), Is.False, "the result timer (2000 ms) runs");
+        Assert.That(s.CanCast(3000, 1000, 1000), Is.True);
+        s.Apply(new FishingMessage.Bite(true, 9000));
+        Assert.That(s.CanCast(5000, 1000, 0), Is.False, "a bite is pending");
+    }
+
+    [Test]
+    public void TheFishingMapHoldsOnlyTheFishingAction()
+    {
+        Assert.That(ActionKeyPoll.PickFishing(true), Is.EqualTo(ActionKeyTarget.Fishing));
+        Assert.That(ActionKeyPoll.PickFishing(false), Is.EqualTo(ActionKeyTarget.None));
+        var p = new ActionKeyPoll { Current = ActionKeyTarget.Fishing };
+        Assert.That(p.InActiveMap(cubeMode: false, fishingMap: true), Is.True);
+        Assert.That(p.InActiveMap(cubeMode: false), Is.False, "the normal map has no fishing action");
+        Assert.That(p.InActiveMap(cubeMode: true, fishingMap: true), Is.False);
+        p.Current = ActionKeyTarget.Talk;
+        Assert.That(p.InActiveMap(cubeMode: false, fishingMap: true), Is.False, "the fishing map has no talk");
+        Assert.That(p.InActiveMap(cubeMode: false), Is.True);
+    }
+
     [Test]
     [GameData]
     public void GetResultIsFalseWithoutTheMovie()

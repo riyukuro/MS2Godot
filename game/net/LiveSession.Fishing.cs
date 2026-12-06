@@ -43,6 +43,29 @@ public partial class LiveSession
     long fishingGuideId;
     long fishingStartAt;   // the Environment.TickCount64 a cast was sent at; 0 while no start timer runs
     long fishingStopSentFor;
+    long fishingWaitStart;     // the clock the float was put down or changed cell at (the fish line's wait timer); 0 without a float
+    long fishingResultStart;   // the clock of the last result (m_resultTimer); 0 when none
+    int fishingWaitCell;
+
+    /// <summary>The fishing map's poll (FishingAction::vfunc_1 @0x14095cf80 → FUN_140cdb250): the cast key applies.</summary>
+    public bool PollFishingCast() => Fishing.CanCast(System.Environment.TickCount64, fishingWaitStart, fishingResultStart);
+
+    /// <summary>FishingAction::vfunc_2 (@0x14095cfb0 → SendFishingMode9 @0x140cdb1e0): mode 9 with the float's cell key.</summary>
+    public void UseFishingCast()
+    {
+        if (!PollFishingCast()) return;
+        Send(FishingRequest.Start(Fishing.FloatCell));
+    }
+
+    /// <summary>The float's cell changed: the wait timer starts again (Unk_FishLine :292, :361).</summary>
+    void FishingFloatMoved()
+    {
+        int cell = Fishing.FloatCell;
+        if (Fishing.FloatPosition == null) { fishingWaitStart = 0; fishingWaitCell = 0; return; }
+        if (fishingWaitStart != 0 && cell == fishingWaitCell) return;
+        fishingWaitCell = cell;
+        fishingWaitStart = System.Environment.TickCount64;
+    }
 
     /// <summary>The start timer's length after a cast (FUN_140cdae30 :883-889).</summary>
     public const int FishingStartTimerMs = 1000;
@@ -69,6 +92,9 @@ public partial class LiveSession
         switch (m)
         {
             case FishingMessage.Prepare:
+                break;
+            case FishingMessage.Result:
+                fishingResultStart = System.Environment.TickCount64;   // OnFishingResult :1384, m_resultTimer.Start(2000)
                 break;
             case FishingMessage.Stop:
                 fishingStopSentFor = 0;
@@ -169,15 +195,18 @@ public partial class LiveSession
                 if (c.OwnerUid != CharacterId) return true;
                 fishingGuideId = c.GuideId;
                 Fishing.FloatPosition = new System.Numerics.Vector3(c.Position.X, c.Position.Y, c.Position.Z);
+                FishingFloatMoved();
                 return true;
             case GuideObjectMessage.Remove rm when rm.GuideId == fishingGuideId && fishingGuideId != 0:
                 fishingGuideId = 0;
                 Fishing.FloatPosition = null;
+                FishingFloatMoved();
                 return false;
             case GuideObjectMessage.Sync sy when sy.GuideId == fishingGuideId && fishingGuideId != 0 && sy.Records.Count > 0:
             {
                 var pos = sy.Records[^1].Position;
                 Fishing.FloatPosition = new System.Numerics.Vector3(pos.X, pos.Y, pos.Z);
+                FishingFloatMoved();
                 return false;
             }
         }

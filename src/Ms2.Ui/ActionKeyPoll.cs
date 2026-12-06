@@ -29,6 +29,9 @@ public enum ActionKeyTarget
     PullWeapon,
     /// <summary>TreeWateringAction (0x1c, actionkeyobject.cpp:3118-3212), in the normal map only: water the event's tree.</summary>
     TreeWatering,
+    /// <summary>FishingAction (5, actionkeyobject.cpp:827-838), the only action of the fishing map (m_actionsFishing) the poll uses
+    /// while the pc is fishing (GetActiveActionMap @0x140953770): it sends Fishing mode 9 with the float's cell.</summary>
+    Fishing,
 }
 
 /// <summary>
@@ -71,6 +74,9 @@ public struct ActionKeyPoll
         : treeWatering ? ActionKeyTarget.TreeWatering
         : ActionKeyTarget.None;
 
+    /// <summary>The fishing map (m_actionsFishing, :535): FishingAction (5) or nothing.</summary>
+    public static ActionKeyTarget PickFishing(bool fishing) => fishing ? ActionKeyTarget.Fishing : ActionKeyTarget.None;
+
     /// <summary>The cube-mode map (m_actionsCubeMode, actionkeyobject.cpp:531-534), used while the local pc is in cube mode
     /// (GetActiveActionMap @0x140953770, :707-717): put down liftable (0xc), portal (0x13), talk (0x14). Its BuyCubeAction
     /// (0x16) never applies (vfunc_1 @0x140956f50 returns 0, :1224).</summary>
@@ -97,8 +103,11 @@ public struct ActionKeyPoll
     /// <summary>ActivateCurrentAction (:612-614): the current action runs only if the active map has its key, so an action
     /// picked before the cube mode changed (until the next poll) does nothing. Portal and talk are in both maps; put down
     /// liftable only in the cube-mode one.</summary>
-    public readonly bool InActiveMap(bool cubeMode) =>
-        cubeMode
+    public readonly bool InActiveMap(bool cubeMode, bool fishingMap = false) =>
+        fishingMap && !cubeMode
+            ? Current is ActionKeyTarget.None or ActionKeyTarget.Fishing
+            : Current == ActionKeyTarget.Fishing ? false
+            : cubeMode
             ? Current is ActionKeyTarget.None or ActionKeyTarget.PutDownLiftable or ActionKeyTarget.Portal or ActionKeyTarget.Talk
             : Current != ActionKeyTarget.PutDownLiftable;
 

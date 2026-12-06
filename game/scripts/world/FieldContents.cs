@@ -745,6 +745,11 @@ public partial class FieldContents : Node3D
                     bool onPutDown = LivePutDownPoll(playerMs2);
                     actionKeys.Offer(Ms2.Ui.ActionKeyPoll.PickCubeMode(onPutDown, !onPutDown && LivePortalPoll(), false), acceptPortal ??= LivePortalAccept);
                 }
+                else if (Ms2Godot.Net.LiveSession.Instance is { Fishing.Fishing: true } fls)
+                {
+                    // the fishing map (GetActiveActionMap): FishingAction (5) only
+                    actionKeys.Offer(Ms2.Ui.ActionKeyPoll.PickFishing(fls.PollFishingCast()), acceptPortal ??= LivePortalAccept);
+                }
                 else
                 {
                     bool onInteract = LiveInteractPoll(playerMs2);
@@ -818,7 +823,8 @@ public partial class FieldContents : Node3D
         // ActivateCurrentAction (actionkeyobject.cpp:619-620): with an item held (GetHeldItem) the key does nothing
         bool held = Ms2Godot.Net.LiveSession.Instance is { } hs && hs.HeldItem.Held;
         var target = actionKeys.OnPress(heldItem: held);
-        if (held || !actionKeys.InActiveMap(cubeMode)) return;
+        bool fishingMap = Ms2Godot.Net.LiveSession.Instance is { Fishing.Fishing: true };
+        if (held || !actionKeys.InActiveMap(cubeMode, fishingMap)) return;
         switch (target)
         {
             case Ms2.Ui.ActionKeyTarget.Interact:
@@ -836,6 +842,7 @@ public partial class FieldContents : Node3D
                 if (Ms2Godot.Net.LiveSession.Instance is { } pls) pls.ConfirmPlacement();
                 break;
             case Ms2.Ui.ActionKeyTarget.Talk: talk?.UseTalkAction(); break;
+            case Ms2.Ui.ActionKeyTarget.Fishing: if (Ms2Godot.Net.LiveSession.Instance is { } fs) fs.UseFishingCast(); break;
         }
     }
 

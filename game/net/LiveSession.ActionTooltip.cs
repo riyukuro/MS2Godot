@@ -27,6 +27,7 @@ public partial class LiveSession
         ActionKeyTarget.Reactor => 0x1a,
         ActionKeyTarget.HoldPc => 0x1b,
         ActionKeyTarget.TreeWatering => TreeWateringAction.ActionKey,
+        ActionKeyTarget.Fishing => 5,
         _ => Ms2.Ui.Hud.ActionTooltipController.NoAction,
     };
 
@@ -50,6 +51,7 @@ public partial class LiveSession
                     npcCaption = ActionCaption.Interact(CaptionTables().Common(0x634) ?? "", npc.Row?.Name ?? "");
                 }
                 return npcCaption;
+            case 5: return CaptionTables().Common(0x658) ?? "";            // FishingAction::vfunc_6 (@0x14095d000, :836)
             case 0xd: return CaptionTables().Common(0x63c) ?? "";           // PullObjectWeaponAction::vfunc_6 (@0x14095a940, :1960)
             case 0xc: return CaptionTables().Common(0x63d) ?? "";           // PutDownLiftableAction::vfunc_6 (@0x14095add0, :2017)
             case 8: return CaptionTables().Common(0x64a) ?? "";            // TaxiStationAction::vfunc_6 (@0x14095bfb0, :824)

@@ -39,6 +39,19 @@ public sealed class FishingState
     /// <summary>FUN_140cdc950 (@0x140cdc950): the cell key of the own guide's float; 0 without a guide.</summary>
     public int FloatCell => FloatPosition is { } p ? CellKey(p - new Vector3(0, 0, FloatDrop)) : 0;
 
+    /// <summary>The fish line's wait timer (Unk_FishLine, fishingmanager.cpp:292, :361) and the result timer (:1384).</summary>
+    public const int WaitTimerMs = 1000, ResultTimerMs = 2000;
+
+    /// <summary>
+    /// FishingAction::vfunc_1 (FUN_140cdb250 @0x140cdb250, :867-889): a cube with a fish at the float's cell, the result timer not
+    /// running, no bite pending, and the float's wait timer expired. <paramref name="waitStart"/> is the clock the float was put
+    /// down or changed cell at (0: no float), <paramref name="resultStart"/> the clock of the last result (0: none).
+    /// STILL-OPEN: the pc's state (0x76 / 0x77) and the guide's state (0x7a) tests, which need the fishing states' ports.
+    /// </summary>
+    public bool CanCast(long nowMs, long waitStart, long resultStart) =>
+        Fishing && FloatPosition != null && waitStart != 0 && cubes.TryGetValue(FloatCell, out var c) && c.FishId != 0
+        && !(resultStart != 0 && nowMs - resultStart < ResultTimerMs) && BiteEnd == 0 && nowMs - waitStart >= WaitTimerMs;
+
     /// <summary>FUN_140cdd030 (@0x140cdd030) as far as the state goes: not fishing, the bite and the rod forgotten.</summary>
     public void End()
     {
