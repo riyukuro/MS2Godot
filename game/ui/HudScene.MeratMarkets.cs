@@ -59,6 +59,7 @@ public partial class HudScene
         var c = new MeratMarketDialogController
         {
             Send = p => live?.SendTalk(p),
+            Gms2 = live?.GameProfile.IsGms2 == true,
             Feature = MarketFeature,
             BlueBalance = () => Ms2.Ui.Shop.CurrencyWallet.Merat(hudModel.Player),
             RedBalance = () => hudModel.Player.RedMerat,
@@ -87,6 +88,9 @@ public partial class HudScene
             ads = flags => { if ((flags & 2) != 0 && !c.IsClosed) c.RefreshLimitedTab(live.MeratHeld.AdProducts.Count == 0); };
             live.MeratHeld.AdProductsArrived += ads;
         }
+        // vfunc_65 (MeretMarket 0x6b, 0x16, 0x67) runs before the movie loads (the MovieDialog loads in its constructor): the 0x67
+        // request drops the held ads first, so BuildTabs adds no limited tab from an earlier answer and the answer appends it once
+        c.Open();
         if (meratMarketMovie != null) { meratMarketMovie.Host.Unload(); meratMarketMovie.QueueFree(); meratMarketMovie = null; }
         BindBoxAnswers();
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
@@ -99,7 +103,6 @@ public partial class HudScene
         };
         meratMarket = c; meratMarketMovie = m;
         uiRoot.AddChild(m);
-        c.Open();                                                    // vfunc_65: MeretMarket 0x6b, 0x16, 0x67
         return c;
     }
 

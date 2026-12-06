@@ -740,6 +740,44 @@ public class MeratMarketDialogTests
         Assert.That((c.Held.AdProducts.Count, c.Held.AdFlags), Is.EqualTo((0, 2)));
     }
 
+    /// <summary>A GMS2 server has no case for the MeretMarket modes 0x6b and 0x67: the open asks for the bookmarks only and keeps the
+    /// held ads, and the limited tab sends no 0x67 either.</summary>
+    [Test]
+    public void TheGms2OpenAsksForTheBookmarksOnly()
+    {
+        var sent = new List<IOutPacket>();
+        var c = new MeratMarketDialogController { Send = sent.Add, Gms2 = true };
+        c.Held.Apply(Answer(0x67, Ad(500)));
+        c.Open();
+        Assert.That(sent.OfType<MeretMarketModeRequest>().Select(m => m.Mode), Is.EqualTo(new byte[] { 0x16 }));
+        Assert.That((c.Held.AdProducts.Count, c.Held.AdFlags), Is.EqualTo((1, 0)));
+    }
+
+    /// <summary>vfunc_65 (uimeratmarketdialog.cpp:1157-1178) runs before the movie loads: its 0x67 request drops the ads of an earlier
+    /// answer, so BuildTabs adds no limited tab, and the new answer appends it (RefreshLimitedTab). Loading first would build the tab
+    /// from the old ads, and the open's reset of m_2f1 would let the answer append a second one.</summary>
+    [Test, GameData]
+    public void TheOpenBeforeTheLoadBuildsNoLimitedTabFromEarlierAds()
+    {
+        var (_, model) = Tables();
+        var early = new MeratMarketDialogController();
+        early.Held.Apply(Answer(0x67, Ad(500)));
+        Load(early, model);
+        Assert.That(early.LimitedShown, Is.True, "held ads at the load build the limited tab");
+
+        var c = new MeratMarketDialogController();
+        c.Held.Apply(Answer(0x67, Ad(500)));
+        c.Held.AdProductsArrived += flags => { if ((flags & 2) != 0) c.RefreshLimitedTab(c.Held.AdProducts.Count == 0); };
+        c.Open();
+        var (_, errs, tick) = Load(c, model);
+        Assert.That(errs, Is.Empty);
+        Assert.That(c.LimitedShown, Is.False, "the open dropped the earlier ads before the load");
+        c.Held.Apply(Answer(0x67, Ad(501)));
+        for (int i = 0; i < 5; i++) tick();
+        Assert.That(errs, Is.Empty);
+        Assert.That(c.LimitedShown, Is.True, "the answer appends the limited tab");
+    }
+
     /// <summary>BuildTabs (uimeratmarketdialog.cpp:3139) adds the limited tab only when HasEventTab (@0x14130b490, :5748-5771) finds an
     /// ad product; RefreshLimitedTab (@0x14130ce70, :6049), on the 0x67 answer of flag 2, appends it to the open market and opens it
     /// when it is the asked tab with a limited product (DefaultTab @0x14130abd0).</summary>

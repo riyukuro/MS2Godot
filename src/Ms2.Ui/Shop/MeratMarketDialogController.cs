@@ -57,6 +57,9 @@ public sealed class MeratMarketDialogController : UiController
 
     // ---- host-set parts -------------------------------------------------------------------------------------------
     public Action<IOutPacket> Send = _ => { };
+    /// <summary>A GMS2 connection: its server answers neither the sale settings (0x6b) nor the ads (0x67) of the MeretMarket request
+    /// (its handler has no case for either mode), so those two are not sent and the limited tab waits on no answer.</summary>
+    public bool Gms2;
     /// <summary>The feature switches: 0x108 (the home tab layout), 0xec (the model house button).</summary>
     public Func<int, bool> Feature = _ => false;
     /// <summary>FUN_1406a56f0 (the blue shop), IsRedMeratEnabled, IsUgcMarketEnabled.</summary>
@@ -176,13 +179,20 @@ public sealed class MeratMarketDialogController : UiController
     }
 
     /// <summary>vfunc_65 (@0x1412ec7d0, uimeratmarketdialog.cpp:1157-1178): the sale settings (0x6b), the bookmarks (0x16) and the
-    /// ads for the limited tab (0x67, flag 2). RequestLists (BuildShopTabs) is read from the category table on demand here.</summary>
+    /// ads for the limited tab (0x67, flag 2). RequestLists (BuildShopTabs) is read from the category table on demand here. The host
+    /// calls it before the movie loads, as the client does: the 0x67 request drops the held ads, so the load's BuildTabs adds no limited
+    /// tab from an earlier answer. A GMS2 connection sends 0x16 only (<see cref="Gms2"/>).</summary>
     public void Open()
     {
-        Send(new MeretMarketModeRequest(0x6b));     // SendMeretMarketMode107
-        Send(new MeretMarketModeRequest(0x16));     // SendMeretMarketMode22
+        if (!Gms2) Send(new MeretMarketModeRequest(0x6b));     // SendMeretMarketMode107
+        Send(new MeretMarketModeRequest(0x16));                // SendMeretMarketMode22
         eventTabAdded = false;
-        Send(Held.RequestAds(2));                   // SendMeretMarketMode103(2)
+        RequestAds();                                          // SendMeretMarketMode103(2)
+    }
+
+    void RequestAds()
+    {
+        if (!Gms2) Send(Held.RequestAds(2));
     }
 
     /// <summary>The close (uimeratmarketdialog.cpp:1198-1210): ClearTabCounts, m_2f1, m_2f2 and m_2f3 cleared.</summary>
@@ -371,7 +381,7 @@ public sealed class MeratMarketDialogController : UiController
             LimitedShown = false;
         }
         if (tab == 0) SelectCategory(ShopKindOf(tab), 10);
-        else if (tab == 7 && !fresh) Send(Held.RequestAds(2));
+        else if (tab == 7 && !fresh) RequestAds();
         if (prev == 4 && tab != prev)
         {
             // SetSellerState(0) tells the open market (SetCollectState with m_nd8, the settled sum, not held: the tab is no longer 4).
