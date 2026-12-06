@@ -497,5 +497,9 @@ public partial class HudScene
 
     /// <summary>Harness: the mastery craft's state (type, total, done, pending) and why a recipe's precheck would refuse it.</summary>
     public (int Type, int Total, int Done, bool Pending) MasteryCraftStateScripted() => mastery?.CraftState ?? default;
-    public string MasteryCraftBlockedScripted(int recipeId) => mastery?.CraftBlocked(recipeId).ToString() ?? "no dialog";
+    public string MasteryCraftBlockedScripted(int recipeId)
+    {
+        if (!MasteryOpen) OpenMastery();
+        return mastery != null && masteryMovie?.Loaded == true ? mastery.CraftBlocked(recipeId).ToString() : "not loaded";
+    }
 }

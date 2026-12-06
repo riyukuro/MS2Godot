@@ -1885,14 +1885,22 @@ public partial class LiveSession
                 Check($"{step}: the fishing key is the current action and the poll allows the cast (action {ffc.CurrentAction})", ffc.CurrentAction == Ms2.Ui.ActionKeyTarget.Fishing && live.PollFishingCast());
                 Shot("fishing_cast_tooltip.png");
                 bool shot = false;
-                for (int f = 0, last = -9999; f < 60 * fishSecs && got == null; f++)
+                int casts = 0, misses = 0;
+                for (int f = 0, last = -9999; f < 60 * fishSecs && !(shot && got != null); f++)
                 {
                     await frames(1);
+                    if (got != null && !shot)      // a bite the server made a plain one (no fight game): Fishing 8 went out, the next cast follows
+                    {
+                        misses++;
+                        GD.Print($"live: combat {step}: cast {casts} result without a float game: fish {got.FishId} size {got.Size} success {got.Success}");
+                        got = null;
+                    }
                     if (f - last > 60 * 6 && live.Fishing.BiteEnd == 0 && !hud.FishingFloatOpenScripted && live.PollFishingCast())
                     {
                         last = f;
+                        casts++;
                         await PressActionKey(frames);       // FishingAction::vfunc_2: Fishing mode 9 with the float's cell
-                        GD.Print($"live: combat {step}: cast sent (bite end {live.Fishing.BiteEnd})");
+                        GD.Print($"live: combat {step}: cast {casts} sent (bite end {live.Fishing.BiteEnd})");
                     }
                     if (hud.FishingFloatOpenScripted)
                     {
@@ -1900,7 +1908,7 @@ public partial class LiveSession
                         if (f % 20 == 0) { hud.FishingFloatKeyScripted(true); await frames(8); hud.FishingFloatKeyScripted(false); }
                     }
                 }
-                Check($"{step}: the float game opened on a bite", shot);
+                Check($"{step}: the float game opened on a bite ({casts} casts, {misses} plain bites)", shot);
                 await until(() => got != null, 60 * 10);
                 Check($"{step}: the result arrived ({(got == null ? "none" : $"fish {got.FishId} size {got.Size} success {got.Success}")})", got != null);
                 await frames(30);
@@ -1917,7 +1925,9 @@ public partial class LiveSession
                 bool scroll = step.StartsWith("mastery:scroll:");
                 int rid = int.Parse(step[(scroll ? 15 : 14)..]);
                 int before = live.Items.All.Sum(e => e.Amount);
-                GD.Print($"live: combat {step}: precheck {(scroll ? "-" : hud.MasteryCraftBlockedScripted(rid))}, items {before}");
+                string pre = "";
+                for (int t = 0; t < 40 && (pre = hud.MasteryCraftBlockedScripted(rid)) == "not loaded"; t++) await frames(10);
+                GD.Print($"live: combat {step}: precheck {pre}, items {before}");
                 bool opened = false;
                 for (int t = 0; t < 20 && !(opened = hud.MasteryCraftBoxScripted(rid, scroll)); t++) await frames(10);
                 await frames(15);
