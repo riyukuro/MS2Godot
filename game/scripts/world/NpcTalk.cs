@@ -695,6 +695,7 @@ public sealed partial class NpcTalk : Node
             side.SendQuestRedirect += (q, kind) => live.SendTalk(new NpcTalkQuestRedirectRequest(q, kind));
             side.SendQuestProgress += q => live.SendTalk(new QuestProgressRequest(q));
             side.SendTakeBoat += _ => live.SendTalk(new TakeBoatRequest(obj));
+            side.LeaveForField += LeaveForField;   // the take-boat page: the window closes, the talk waits for the server's close
             side.SendBonusSpin += () => live.SendTalk(new BonusGameRequest(BonusGameRequest.SpinCommand));
             side.RouletteDialogOpen = () => live.Roulette.DialogOpen();   // the HUD's roulette dialog (0x4e6d)
             side.SendJobChange += () => live.SendTalk(new JobAdvanceRequest(obj));
@@ -726,6 +727,7 @@ public sealed partial class NpcTalk : Node
             side.SendQuestProgress += q => GD.Print($"talk: quest {q} progress (Quest mode 0x12; the Maple2 server does not handle it)");
             side.SendEnd += () => { };                      // NpcTalk mode 0: nothing to tell offline
             side.SendTakeBoat += _ => GD.Print("talk: TakeBoat not sent (offline)");
+            side.LeaveForField += LeaveForField;
             side.SendBonusSpin += () => GD.Print("talk: BonusGame spin not sent (offline)");
             side.SendJobChange += () => GD.Print("talk: job change not sent (offline)");
             side.SendResolvePenalty += _ => GD.Print("talk: ResolvePenalty not sent (offline)");
@@ -1191,6 +1193,17 @@ public sealed partial class NpcTalk : Node
     {
         if (talkLoadedHook != null && live != null && live.TalkDialogs.TalkLoaded == talkLoadedHook) live.TalkDialogs.TalkLoaded = null;
         talkLoadedHook = null;
+    }
+
+    /// <summary>
+    /// The take-boat page's SetSubScene(0x620001d) (cinematiccomponent.cpp:1157): the talk scene leaves for the field's and
+    /// UITalkCinematic::vfunc_3 unloads the window at once (uitalkcinematic.cpp:200); the talk itself goes on until the
+    /// server's close (UITalkManager's m_nTalking). Deferred: the page's mode 2 and TakeBoat still go through the window's sends.
+    /// </summary>
+    void LeaveForField()
+    {
+        keepTalkingAfterTeardown = true;
+        CallDeferred(nameof(Teardown));
     }
 
     void Teardown()

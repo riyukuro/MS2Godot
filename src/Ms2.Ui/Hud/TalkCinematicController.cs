@@ -214,6 +214,14 @@ public sealed class TalkCinematicController : UiController
     /// </summary>
     public event Action<int> SendTakeBoat;
     /// <summary>
+    /// CTakeBoatCinematicComponent::vfunc_2's SetSubScene(0x620001d) (cinematiccomponent.cpp:1157), before the page's mode 2:
+    /// the talk scene leaves for the field's (UISceneGameCinematicTalk::vfunc_49, uiscenegame.cpp:866), whose
+    /// CUIService::FUN_141adad20(0x6200031) closes this dialog (uiservice.cpp:880, FUN_141add0b0(0x4e40)):
+    /// UITalkCinematic::vfunc_3 (uitalkcinematic.cpp:200) unloads the movie at once, no hide animation. The talk goes on
+    /// (UITalkManager's m_nTalking) until the server's close.
+    /// </summary>
+    public event Action LeaveForField;
+    /// <summary>
     /// CPaneltyResolveCinematicComponent::vfunc_2 (cinematiccomponent.cpp:1081-1083): the ResolvePenalty packet with the talk npc
     /// (UITalkManager::GetNpcId), sent before the page's mode 2.
     /// </summary>
@@ -1080,9 +1088,10 @@ public sealed class TalkCinematicController : UiController
                     break;
                 case Kind.TakeBoat:
                     // CTakeBoatCinematicComponent::vfunc_2 (:1150-1164), after the base: no local player returns 0 (the talk
-                    // only runs with one). STILL-OPEN: SetSubScene(0x620001d) first (:1157), the field's sub scene while the
-                    // talk is still open; the talk window's scene leaves at its close here. Mode 2 waits for the answer
-                    // (m_nPending) but the TakeBoat packet goes either way, once per page (m_nStarted).
+                    // only runs with one). SetSubScene(0x620001d) first (:1157): the talk window closes, then mode 2 (m_nPending)
+                    // and the TakeBoat packet, once per page (m_nStarted).
+                    owner.loaded = false;                       // UITalkCinematic::vfunc_3: m_nLoaded = 0
+                    owner.LeaveForField?.Invoke();
                     owner.RequestNext(0);
                     owner.SendTakeBoat?.Invoke(owner.TalkNpcId);
                     break;

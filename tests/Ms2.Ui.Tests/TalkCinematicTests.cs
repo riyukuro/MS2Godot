@@ -313,17 +313,22 @@ public class TalkCinematicTests
     }
 
     /// <summary>
-    /// Button set 14 is CTakeBoatCinematicComponent (uitalkcinematic.cpp:718): its button is 0x669 (:1170) and a next sends
-    /// NpcTalk mode 2 with 0, then TakeBoat with the talk npc (cinematiccomponent.cpp:1158-1161), once per page.
+    /// Button set 14 is CTakeBoatCinematicComponent (uitalkcinematic.cpp:718): its button is 0x669 (:1170) and a next first
+    /// leaves the talk scene for the field's (SetSubScene(0x620001d), cinematiccomponent.cpp:1157: the window unloads, not
+    /// loaded any more), then sends NpcTalk mode 2 with 0 and TakeBoat with the talk npc (:1158-1161), once per page.
     /// </summary>
     [Test]
     [GameData]
-    public void TheTakeBoatPageSendsTheNextPageAndTakeBoatOnce()
+    public void TheTakeBoatPageLeavesForTheFieldThenSendsTheNextPageAndTakeBoatOnce()
     {
         var (h, c, p, rt) = Load(new() { Script = "All aboard?" }, 14);
         var boats = new List<int>(); int next = -1; bool ended = false;
+        var order = new List<string>();
+        c.LeaveForField += () => order.Add(c.IsLoaded ? "field (loaded)" : "field");
         c.SendTakeBoat += boats.Add;
+        c.SendTakeBoat += _ => order.Add("boat");
         c.SendNext += i => next = i;
+        c.SendNext += _ => order.Add("next");
         c.SendEnd += () => ended = true;
         Assert.That(c.Talking, Is.True, "set 14 is a component, not the unknown-set end");
         string accept = new GameTables(Packs(), "en").Common(0x669);
@@ -336,8 +341,53 @@ public class TalkCinematicTests
         c.Key(TalkCinematicController.TalkKey.Next);    // a second next on the same page (m_nStarted)
         Assert.That(next, Is.EqualTo(0), "NpcTalk mode 2 with 0");
         Assert.That(boats, Is.EqualTo(new[] { Guard }), "one TakeBoat with the talk npc");
-        Assert.That(ended, Is.False);
+        Assert.That(order, Is.EqualTo(new[] { "field", "next", "boat" }), "the field's sub scene first, the window unloaded");
+        Assert.That(ended, Is.False, "the talk goes on until the server's close");
         Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// Every boat npc (environment kind 82, the Maple2 server's GetButton gives its job talk set 14) through the take-boat page:
+    /// UITalkManager::FindTalkScript's job talk (flag 1, GetNpcPickTalk(npc, 1)) has a first page, which shows with the 0x669
+    /// button and whose next leaves for the field's sub scene, then sends mode 2 and TakeBoat with that npc
+    /// (cinematiccomponent.cpp:1157-1161). The npc kind is no talk ui (CNpc::GetTalkUiId 0), so the window is the talk.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void EveryBoatNpcsJobPageLeavesForTheFieldAndTakesTheBoat()
+    {
+        Packs();
+        var npcs = Ms2.Formats.World.NpcTable.For(packs);
+        var tables = new GameTables(packs, "en");
+        var scripts = new Ms2.Formats.World.NpcScriptTable(packs, new Ms2.Formats.World.GameStrings(packs, "en"), e => Ms2.Ui.FeatureElements.IsAvailable(packs, e));
+        string label = tables.Common(0x669).Split('|')[0];
+        var boats = npcs.Rows.Where(r => r.Kind == 82).Select(r => r.Id).OrderBy(i => i).ToList();
+        var bad = new List<string>();
+        foreach (int id in boats)
+        {
+            if (NpcTalkUi.UiIdOf(npcs.Find(id).NpcType, tables.Fame.IsOfficerNpc) != 0) { bad.Add($"{id}: a talk ui"); continue; }
+            var job = scripts.Find(id)?.Scripts.FirstOrDefault(x => x.Kind == "job");
+            if (job == null || job.Contents.Count == 0) { bad.Add($"{id}: no job talk"); continue; }
+            var page = TalkCinematicController.TalkContent.Of(job.Contents[0], t => scripts.Resolve(t, "Tester"));
+            var (h, c, _, rt) = Load(page, 14, x => x.TalkNpcId = id);
+            var order = new List<string>();
+            c.LeaveForField += () => order.Add(c.IsLoaded ? "field (loaded)" : "field");
+            c.SendNext += i => order.Add("next " + i);
+            c.SendTakeBoat += n => order.Add("boat " + n);
+            string shown = Rt.ToString(h.Get(h.Get(h.Get(Script(h), "m_buttons"), "m_next"), "label"));
+            c.Key(TalkCinematicController.TalkKey.Next);
+            c.Key(TalkCinematicController.TalkKey.Next);
+            string got = string.Join(", ", order);
+            TestContext.WriteLine($"{id}: {job.Contents.Count} page(s), [{got}]");
+            if (string.IsNullOrEmpty(page.Script)) bad.Add($"{id}: an empty page");
+            if (shown != label) bad.Add($"{id}: button '{shown}'");
+            if (got != $"field, next 0, boat {id}") bad.Add($"{id}: {got}");
+            if (rt.Errors.Count > 0) bad.Add($"{id}: {rt.Errors[0]}");
+        }
+        TestContext.WriteLine($"{boats.Count} boat npcs");
+        // KMS 7 (11000611 and 11000612 are feature Develop rows there), GMS2 8
+        Assert.That(boats.Count, Is.GreaterThanOrEqualTo(7), "the shipped boat npcs");
+        Assert.That(bad, Is.Empty);
     }
 
     /// <summary>
