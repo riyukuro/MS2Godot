@@ -75,6 +75,11 @@ public sealed partial class InventoryController
                 return ChangeGender(item);
             case "FestivalEvent":
                 return FestivalEvent(item);
+            case "SuperWorldChat":      // @0x140d20350 (also WeddingChat's): u8 0, the item id; 1
+            case "WeddingChat":
+                if (SelectSuperChat == null) return null;
+                SelectSuperChat(item.Data.Id);
+                return true;
             case "OpenItemBoxWithKey":
                 return OpenItemBoxWithKey(item);
             case "LevelPotion":
@@ -130,6 +135,10 @@ public sealed partial class InventoryController
                 return null;
         }
     }
+
+    /// <summary>The super chat item use (@0x140d20350, unit_140d1ae30_itemfunctiondispatch.cpp:1068): SendOp::SuperWorldChat u8 0
+    /// and the item id; the server's SuperWorldChat answer selects the item. Null: the item is raised as unported.</summary>
+    public Action<int> SelectSuperChat;
 
     /// <summary>OpenInstrument's checks (feature, player state, place, dialogs open), each failure shows its notice; false refuses the use.</summary>
     public Func<Item, bool> CanOpenInstrument = _ => true;

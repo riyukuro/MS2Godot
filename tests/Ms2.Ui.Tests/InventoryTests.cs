@@ -2569,6 +2569,20 @@ public partial class InventoryTests
         finally { d.FunctionParameter = saved; }
     }
 
+    [TestCase("SuperWorldChat", 20800001)]
+    [TestCase("WeddingChat", 20800040)]
+    [GameData]
+    public void ASuperChatItemSelectsItselfOnItsOwnRequest(string function, int id)
+    {
+        // @0x140d20350 (itemfunctiondispatch.cpp:1068; WeddingChat is registered to it, :414): SendOp::SuperWorldChat u8 0 and
+        // the item id, no plain use, no box; returns 1
+        var (c, model, item, sent, boxes, raised) = UseSetup(function, id);
+        var picked = new List<int>();
+        c.SelectSuperChat = picked.Add;
+        Assert.That(c.UseItem(item, true), Is.True);
+        Assert.That((picked.ToArray(), sent.Count, boxes.Count, raised.Count), Is.EqualTo((new[] { id }, 0, 0, 0)));
+    }
+
     [Test]
     [GameData]
     public void AKeyBoxNeedsItsKeysThenAsks()
