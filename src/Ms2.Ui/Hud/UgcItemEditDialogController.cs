@@ -1,0 +1,573 @@
+using Ms2.Avm2;
+using Ms2.Quest;
+
+namespace Ms2.Ui.Hud;
+
+/// <summary>CUGCDesignData's fields the dialog reads: the design's item, its grade, its price type and the sale price.</summary>
+public sealed record UgcDesignInfo(int ItemId, int ItemGrade, int PriceType, long SalePrice, bool Visible = true);
+
+/// <summary>One category of the dialog's category drop down (ShopCategoryTable's SortTabInfo): label, id and whether it sorts by gender.</summary>
+public sealed record UgcCategory(string Label, int Id, bool SortGender);
+
+/// <summary>
+/// CUgcViewerEquip / CUgcViewerCube / CUgcViewerRidee (ugcviewerequip.cpp), the viewer AttachViewer (uiugcitemeditdialog.cpp:1457) puts
+/// on the upload for the item kinds 1, 2 and 7: the item the avatar wears, previewed with the picked image. STILL-OPEN: the avatar
+/// side (the picked image painted on the worn item) is the host's <see cref="ShowOnAvatar"/> hook.
+/// </summary>
+public sealed class UgcItemViewer : IUgcViewer
+{
+    readonly UgcManager manager;
+    public UgcItemViewer(UgcManager manager, int kind, int itemId, long itemUid)
+    {
+        this.manager = manager; Kind = kind; ItemId = itemId; ItemUid = itemUid;
+    }
+
+    public int Kind { get; }
+    public int ItemId { get; }
+    public long ItemUid { get; }
+    /// <summary>The host's avatar side of the preview; its false is a refused preview.</summary>
+    public Func<UgcUploadFile, bool> ShowOnAvatar = _ => true;
+    public Action RestoreAvatar;
+    public bool Refreshed { get; private set; }
+
+    public bool HasContent => ItemId != 0;
+    public long Value => ItemUid;
+
+    public bool Preview(UgcUploadFile file)
+    {
+        var ctrl = manager.Current;
+        if (ctrl == null || file == null || !manager.Files.Exists(file.Path)) return false;
+        if (!ShowOnAvatar(file)) return false;
+        ctrl.File = file;
+        return true;
+    }
+
+    public void Restore() => RestoreAvatar?.Invoke();
+    public void MarkRefreshed() => Refreshed = true;
+}
+
+/// <summary>
+/// UIUGCItemEditDialog (ms2/client/ms2/uiugcitemeditdialog.cpp; UI id 0x4e69), the C++ side of uiugcitemeditdialog: the item design
+/// dialog. A design (equip, cube or mount) is picked from a category and gender list, a local image from the upload folder is painted on
+/// it, a name and a count are typed, and Make asks the price and sends the upload.
+/// <list type="bullet">
+/// <item>OnLoadComplete (@0x141b3bd60): initData (the model radios, the category and gender lists, the name limits), the design list.</item>
+/// <item>OnClickMake (@0x141b43c60): checks, then the meso or meret price box; its yes sends the upload (FUN_141b40300 @0x141b40300).</item>
+/// <item>The image calls go to the upload manager exactly as the profile picker's do; the answer (<see cref="OnMakeResult"/>) closes on
+/// an error and asks the item's name on success.</item>
+/// </list>
+/// STILL-OPEN: the avatar models of the preview (CreateAvatar, ChangeModel, ShowAvatar, the camera, the capture and the screenshot), the
+/// design row fields of FillDesignEntry / FillEditItemEntry, SetDesignPrice's sale text, the sale rate of GetDesignPrice (CGameRule), the
+/// voucher box's layout (FUN_140d74b20), the gender of the first filter (FUN_140222b30), the item upload's post (SendItemUpload ->
+/// FUN_141882020 for the item kinds: the SOAP body of an equip, cube or mount), the guide trigger and the make sound.
+/// </summary>
+public sealed class UgcItemEditDialogController : UiController, IMessageBoxListener
+{
+    public UgcItemEditDialogController(UgcManager manager) { Manager = manager; }
+
+    public UgcManager Manager { get; }
+
+    public override string Movie => "uiugcitemeditdialog";
+    protected override string EntityMethod => "initData";
+    public override string TypeName => "UGCItemEditDialog";
+
+    /// <summary>vfunc_48: the dialog's UI id.</summary>
+    public int DialogId => UgcManager.EquipDialogId;
+
+    // ---- host-set parts -----------------------------------------------------------------------------------------------
+    public Action<MessageBoxData> ShowData = d => MessageBoxQueue.Show(d);
+    /// <summary>ShowTermsMessageBoxWithCallback (bit, title, text, callback): the price boxes' terms box.</summary>
+    public Func<int, string, string, Func<int, MessageBoxData, bool>, MessageBoxData> ShowTermsBox = MessageBoxQueue.ShowTermsWithCallback;
+    /// <summary>CUGCDesignTable::GetData(item id): null for an unknown design.</summary>
+    public Func<int, UgcDesignInfo> Design = _ => null;
+    /// <summary>The visible designs (CUGCDesignTable's map).</summary>
+    public Func<IEnumerable<UgcDesignInfo>> Designs = () => Array.Empty<UgcDesignInfo>();
+    /// <summary>GetContentKind (@0x141b432f0): 1 an equip, 2 an install item, 7 a ride item, 0 else.</summary>
+    public Func<int, int> ContentKind = _ => 0;
+    /// <summary>The category drop down (m_tabs).</summary>
+    public Func<IReadOnlyList<UgcCategory>> Categories = () => Array.Empty<UgcCategory>();
+    /// <summary>The local player's gender (0 male, 1 female), -1 without a local player.</summary>
+    public Func<int> Gender = () => -1;
+    /// <summary>GetDesignPrice's per-unit price of a design (the sale rate applied); the default is the sale price.</summary>
+    public Func<UgcDesignInfo, long> UnitPrice = d => d.SalePrice;
+    /// <summary>CBanTextChecker::FUN_140225630: the message of a banned name, null when the name passes.</summary>
+    public Func<string, string> BanText = _ => null;
+    /// <summary>FUN_140ebcc20: the install item may be made (false shows the host's own notice).</summary>
+    public Func<int, bool> CanMakeInstall = _ => true;
+    /// <summary>The first voucher item of the player (tag 5): its name, null without one.</summary>
+    public Func<string> Voucher = () => null;
+    /// <summary>The vouchers of the player (GetItemCountByTag(5)).</summary>
+    public Func<int> VoucherCount = () => 0;
+    /// <summary>FUN_1418ff110(price type, price, true): the player has the money (its notice is the host's).</summary>
+    public Func<int, long, bool> HasFunds = (_, _) => true;
+    /// <summary>SendItemUpload (kind, count, name, price, meret flag): 1 sent, 0 refused.</summary>
+    public Func<int, int, string, long, int, int> SendItemUpload = (_, _, _, _, _) => 0;
+    /// <summary>The screenshot mode (FUN_140d86260 vfunc_2 is 1) and SaveScreenshot(kind).</summary>
+    public Func<bool> ScreenshotMode = () => false;
+    public Action<int> SaveScreenshot;
+    /// <summary>PlaySystemSound(PC_make_ugcItem) after a sent upload.</summary>
+    public Action MadeSound;
+    /// <summary>ShowSystemNotice(text).</summary>
+    public Action<string> Notice = _ => { };
+    /// <summary>The design row's item tooltip (ASTooltip FUN_1409e1770(item id, grade) on the local player): null without one.</summary>
+    public Func<int, int, IDictionary<string, object>> DesignTooltip = (_, _) => null;
+    /// <summary>The model radio changed (OnChangeModel): the avatar side.</summary>
+    public Action<int> ModelChanged;
+    /// <summary>A design was picked (FUN_141b3fb60): the avatar wears it.</summary>
+    public Action<int> ItemWorn;
+    /// <summary>m_spEditItem: the item being edited (an upload of one's own item); 0 for a new design.</summary>
+    public long EditItemUid;
+
+    // ---- state ------------------------------------------------------------------------------------------------------------
+    /// <summary>m_nKind: the content kind of the picked design (0 none).</summary>
+    public int Kind { get; private set; }
+    /// <summary>m_nImage: the picked image (-1 none).</summary>
+    public int Image { get; private set; } = -1;
+    /// <summary>m_nModel: the model radio (-1 none).</summary>
+    public int ModelIndex { get; private set; } = -1;
+    /// <summary>m_spItem: the picked design's item id (0 none) and its uid.</summary>
+    public int ItemId { get; private set; }
+    public long ItemUid { get; private set; }
+    /// <summary>m_nCapture / m_kCapture: a capture was asked for the rectangle (left, right, top, bottom).</summary>
+    public bool Capturing { get; private set; }
+    public (int Left, int Right, int Top, int Bottom) CaptureRect { get; private set; }
+    /// <summary>m_nImagesPerPage: the movie's imageListCountPerPage.</summary>
+    public int ImagesPerPage { get; private set; }
+    /// <summary>m_nDirty: bit 2 the design list needs updateDesignData.</summary>
+    public int Dirty;
+    public bool EventSale;
+    /// <summary>The made item's name while the rename box is up.</summary>
+    public string MadeItem { get; private set; }
+    static long uidSeed;
+
+    string ByKey(string key) => Model.Tables.Common(key) ?? "";
+
+    /// <summary>vfunc_73 (@0x141b3bca0): OpenEquipUpload; an edited item's uid goes to the upload.</summary>
+    public bool Open()
+    {
+        if (!Manager.OpenEquipUpload()) return false;
+        if (EditItemUid != 0 && Manager.Current is { } up) up.Uid = EditItemUid;
+        return true;
+    }
+
+    /// <summary>
+    /// OnLoadComplete (@0x141b3bd60): initData with the model radios (BuildModelRadios @0x141b40880: five, those up to the player's
+    /// own model visible, the action list on 0..2 and the skin colours on 0 and 2), the category and gender lists
+    /// (FUN_141b41090), the default text size (0xb0) and the name limits; imageListCountPerPage from the answer; the design list.
+    /// </summary>
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        var radios = new List<object>();
+        for (int i = 0; i < 5; i++)
+        {
+            bool mine = i <= 1, action = i <= 2;
+            radios.Add(new Dictionary<string, object>
+            {
+                ["visible"] = mine, ["modelIndex"] = i, ["showRadioSelect"] = mine,
+                ["showSkinColorList"] = action && i != 1, ["showActionList"] = action,
+            });
+        }
+        var cats = Categories().Select(c => (object)new Dictionary<string, object> { ["label"] = c.Label, ["id"] = c.Id, ["sortGender"] = c.SortGender }).ToList();
+        int myGender = Gender();
+        var genders = new[] { (3, "s_meratmarket_radio_filter_gender_all"), (1, "s_meratmarket_radio_filter_gender_male"), (2, "s_meratmarket_radio_filter_gender_female") };
+        int selected = 0;
+        var genderRows = new List<object>();
+        for (int i = 0; i < genders.Length; i++)
+        {
+            genderRows.Add(new Dictionary<string, object> { ["label"] = "$" + genders[i].Item2, ["gender"] = genders[i].Item1 });
+            if (EditItemUid == 0 && myGender >= 0 && genders[i].Item1 == myGender + 1) selected = i;
+        }
+        int min = Model.Tables.UgcNameLengthMin, max = Model.Tables.UgcNameLengthMax;
+        var data = new Dictionary<string, object>
+        {
+            ["arrRadio"] = radios, ["radioSelectedIndex"] = 1, ["myModelRadioIndex"] = 1,
+            ["dpCategory"] = DataProvider(cats), ["dpCategorySelectedIndex"] = 0,
+            ["dpGender"] = DataProvider(genderRows), ["dpGenderSelectedIndex"] = selected,
+            ["slotBindID"] = "ugcitemedit", ["defaultSize"] = 0xb0,
+            ["ugcNameDefaultText"] = ClientFormat.Format(ByKey("s_ugc_itemedit_input_name"), min, max),
+            ["ugcNameLengthMax"] = max,
+        };
+        var ret = Host.Invoke(Host.Entity, "initData", (object)data);
+        if (ret is AsObject root) ImagesPerPage = (int)Rt.ToNumber(Host.Get(root, "imageListCountPerPage"));
+        BuildDesignItems();
+    }
+
+    /// <summary>FUN_1409adbe0 (uiugcitemeditdialog.cpp:1265, :1293): the list as a scaleform.clik.data.DataProvider member.</summary>
+    object DataProvider(IEnumerable<object> values)
+    {
+        var dp = Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
+        foreach (var v in values) Host.Invoke(dp, "push", v);
+        return dp;
+    }
+
+    /// <summary>BuildDesignItems (@0x141b40c30): the visible designs, buildDesignItems(rows). STILL-OPEN: FillDesignEntry's other fields.</summary>
+    void BuildDesignItems()
+    {
+        var rows = Designs().Where(d => d.ItemId != 0 && d.Visible)
+            .Select(d => (object)new Dictionary<string, object> { ["itemID"] = d.ItemId, ["eventSale"] = EventSale }).ToList();
+        if (rows.Count == 0) return;
+        Host.Invoke(Host.Entity, "buildDesignItems", (object)rows);
+    }
+
+    /// <summary>vfunc_67 (@0x141b3cea0): UIDialog's close, the upload result (0x4e69), then every field back to its start.</summary>
+    public override void Close()
+    {
+        base.Close();
+        Manager.OnUploadResult(DialogId);
+        Kind = 0; Image = -1; ModelIndex = -1; ItemId = 0; ItemUid = 0; Capturing = false; CaptureRect = default;
+        Dirty = 0; EventSale = false; ImagesPerPage = 0; MadeItem = null;
+    }
+
+    /// <summary>vfunc_72 (@0x141b3d1b0), each frame: a design list flagged 2 calls updateDesignData.</summary>
+    public void Tick()
+    {
+        if (IsClosed || (Dirty & 2) == 0) return;
+        Host.Invoke(Host.Entity, "updateDesignData");
+        Dirty &= ~2;
+    }
+
+    /// <summary>vfunc_28 (@0x141b3c3d0) after UIDialog's: the movie's calls (_stricmp).</summary>
+    public override bool OnCallback(string name, object[] args)
+    {
+        int Arg() => (int)Rt.ToNumber(args.ElementAtOrDefault(0));
+        switch (name.ToLowerInvariant())
+        {
+            case "onchangemodel": if (args.Length > 0) OnChangeModel(Arg()); return true;
+            case "onclickopenfolder": Manager.OpenUploadFolder(Kind); return true;
+            case "onchangeindexdesign": if (args.Length > 0) OnChangeIndexDesign(args[0]); return true;
+            case "onchangeindeximage": if (args.Length > 0) { Image = Arg(); PreviewImage(Image); } return true;
+            case "ondoubleclickimage": if (args.Length > 0) { Image = Arg(); OnDoubleClickImage(Image); } return true;
+            case "onclickmake": if (args.Length > 0) OnClickMake(Arg()); return true;
+            case "onimagescrollposition": if (args.Length > 0) ShowFilePage(Arg()); return true;
+            case "onclickinitialize": OnClickInitialize(); return true;
+            case "onclickcancle": Close(); return true;
+            case "onclicknewdraw": OnClickNewDraw(); return true;
+            case "onstartcapture": OnStartCapture(args); return true;
+            case "onclickaddimage": OnClickAddImage(); return true;
+            case "onchangeindexdropdowncategory": if (args.Length > 0) OnChangeIndexDropDownCategory(args[0]); return true;
+            case "onchangeindexdropdowngender": ClearDesign(); return true;
+        }
+        return false;
+    }
+
+    // ---- the calls --------------------------------------------------------------------------------------------------------
+
+    /// <summary>OnChangeModel (@0x141b434c0): m_nModel kept; the avatar side is the host's.</summary>
+    void OnChangeModel(int model)
+    {
+        ModelIndex = model;
+        ModelChanged?.Invoke(model);
+    }
+
+    /// <summary>
+    /// OnChangeIndexDesign (@0x141b437c0): the row's itemID (0 stops), its design (none stops); a new item with a new uid;
+    /// SetContentKind; the item worn (FUN_141b3fb60) and the viewer attached.
+    /// </summary>
+    public bool OnChangeIndexDesign(object row)
+    {
+        if (row is not AsObject o) return false;
+        int id = (int)Rt.ToNumber(Host.Get(o, "itemID"));
+        if (id == 0 || Design(id) == null) return false;
+        ItemId = id;
+        ItemUid = Interlocked.Increment(ref uidSeed);
+        SetContentKind(id);
+        ItemWorn?.Invoke(id);
+        AttachViewer();
+        return true;
+    }
+
+    /// <summary>SetContentKind (@0x141b41170): a kind that changed re-reads the folder and rebuilds the list (SelectKindAndImage(kind, -1)).</summary>
+    void SetContentKind(int itemId)
+    {
+        int kind = ContentKind(itemId);
+        bool changed = Kind != kind;
+        Kind = kind;
+        if (changed) SelectKindAndImage(kind, -1);
+    }
+
+    /// <summary>AttachViewer (@0x141b41520): the upload takes the kind and the viewer of the kind (1, 2 and 7).</summary>
+    void AttachViewer()
+    {
+        var up = Manager.Current;
+        if (up == null) return;
+        if (up.Kind != Kind) up.Kind = Kind;
+        if (Kind is 1 or 2 or 7) up.Viewer = new UgcItemViewer(Manager, Kind, ItemId, ItemUid);
+    }
+
+    /// <summary>FUN_141b43660 (@0x141b43660): a file gone from the disk the "noexist" box 0x2e2, a refused preview notice 0x2e1.</summary>
+    bool PreviewImage(int image)
+    {
+        if (image < 0) return true;
+        if (!Manager.FileExists(image)) { Manager.Box?.Invoke(0x2e2, this, "noexist"); return false; }
+        if (!Manager.Preview(Kind, image)) { Manager.CommonNotice?.Invoke(0x2e1); return false; }
+        return true;
+    }
+
+    /// <summary>OnDoubleClickImage (@0x141b43be0): -1 gives box 0x2e0; else the image opens in the editor.</summary>
+    bool OnDoubleClickImage(int image)
+    {
+        if (image == -1) { Manager.Box?.Invoke(0x2e0, null, ""); return false; }
+        Manager.OpenFileInPaint(image);
+        return true;
+    }
+
+    void ShowFilePage(int position)
+    {
+        if (position == -1) return;
+        BuildImageFiles(position);
+    }
+
+    /// <summary>OnClickAddImage (@0x141b44910): AddImage("./", the filter); an added file selects the kind's folder with image 0.</summary>
+    void OnClickAddImage() =>
+        Manager.AddImage("./", UgcManager.ImageFilter, added => { if (added && !IsClosed) SelectKindAndImage(Kind, 0); });
+
+    /// <summary>OnClickInitialize (@0x141b44990): the avatar's pose and camera back (the host), the preview refreshed, no image.</summary>
+    void OnClickInitialize()
+    {
+        Manager.Current?.Viewer?.Restore();
+        SelectImage(-1);
+    }
+
+    /// <summary>OnClickNewDraw (@0x141b44a20): a viewer with content only; the kind's folder selected with image 0.</summary>
+    void OnClickNewDraw()
+    {
+        if (!Manager.HasViewerContent()) return;
+        SelectKindAndImage(Kind, 0);
+    }
+
+    /// <summary>OnStartCapture (@0x141b44a60): x, y, width, height; m_kCapture is (x, x + width, y, y + height), m_nCapture 1.</summary>
+    void OnStartCapture(object[] args)
+    {
+        if (args.Length < 4) return;
+        int x = (int)Rt.ToNumber(args[0]), y = (int)Rt.ToNumber(args[1]);
+        int w = (int)Rt.ToNumber(args[2]), h = (int)Rt.ToNumber(args[3]);
+        CaptureRect = (x, x + w, y, y + h);
+        Capturing = true;
+    }
+
+    /// <summary>OnChangeIndexDropDownCategory (@0x141b44b90): a tab that sorts by gender picks the player's gender + 1 (else 0) for
+    /// selectDropDownGender; then the design is cleared.</summary>
+    void OnChangeIndexDropDownCategory(object tab)
+    {
+        if (tab is not AsObject o) return;
+        int gender = 0;
+        if (Rt.ToBoolean(Host.Get(o, "sortGender")) && Gender() is var g and >= 0) gender = g + 1;
+        Host.Invoke(Host.Entity, "selectDropDownGender", gender);
+        ClearDesign();
+    }
+
+    /// <summary>ClearDesign (@0x141b40220): no image, no item.</summary>
+    void ClearDesign()
+    {
+        SelectImage(-1);
+        ItemId = 0; ItemUid = 0;
+    }
+
+    /// <summary>SelectKindAndImage (@0x141b40ab0): RefreshLocalFiles(kind), the first page, the image selected.</summary>
+    void SelectKindAndImage(int kind, int image)
+    {
+        Manager.RefreshLocalFiles(kind);
+        BuildImageFiles(0);
+        SelectImage(image);
+    }
+
+    /// <summary>BuildImageFiles (@0x141b40b00): buildImageFiles(total, page, the page's rows from FUN_14188a140(per page, page)).</summary>
+    void BuildImageFiles(int page)
+    {
+        if (Host?.Entity == null) return;
+        int per = ImagesPerPage;
+        Host.Invoke(Host.Entity, "buildImageFiles", Manager.FileCount, page, (object)Manager.Rows(per, page * per));
+    }
+
+    /// <summary>SelectImage (@0x141b41700): an index of a missing file stops; else selectImage(index) is passed on.</summary>
+    void SelectImage(int index)
+    {
+        if (Host?.Entity == null) return;
+        if (index != -1)
+        {
+            if (Manager.GetFile(index) == null) return;
+            Manager.OpenFileInPaint(index, false);
+        }
+        Image = index;
+        Host.Invoke(Host.Entity, "selectImage", index);
+    }
+
+    /// <summary>The "noexist" box's answer: yes selects the kind's folder again and restores the preview.</summary>
+    public bool OnMessageBox(MessageBoxController sender, int button, string tag)
+    {
+        if (button == 0 && tag == "noexist")
+        {
+            SelectKindAndImage(Kind, 0);
+            Manager.Current?.Viewer?.Restore();
+        }
+        MessageBoxQueue.Next();
+        return button == 0;
+    }
+
+    // ---- make ------------------------------------------------------------------------------------------------------------------
+
+    int MakeCount() => (int)Rt.ToNumber(Host.Invoke(Host.Entity, "getMakeCount"));
+
+    string ItemName()
+    {
+        var input = Host.Child("m_inputItemName");
+        return input == null ? "" : (Rt.ToString(Host.Get(input, "text")) ?? "").Trim();
+    }
+
+    void Msg(string text) => ShowData(MessageBoxQueue.Create(0, text, null, ""));
+
+    long Price(UgcDesignInfo d, int count) => EditItemUid != 0 ? 0 : UnitPrice(d) * count;
+
+    /// <summary>
+    /// OnClickMake (@0x141b43c60): no image (-1) or no design gives box 0x2e0; a zero count its box; a banned name the checker's
+    /// message; an unknown design its box; (a new design) an install item the host check; an image that is not the upload's file the
+    /// "noexist" box; then the price box: with a voucher the voucher terms box (meret), else the meso terms box, carrying the price.
+    /// </summary>
+    public bool OnClickMake(int image)
+    {
+        if (image == -1 || ItemId == 0) { Manager.Box?.Invoke(0x2e0, null, ""); return false; }
+        int count = MakeCount();
+        if (count == 0) { Msg(ByKey("s_ugc_itemedit_error_check_make_count")); return false; }
+        if (BanText(ItemName()) is { } banned) { Msg(banned); return false; }
+        var design = Design(ItemId);
+        if (design == null) { Msg(ByKey("s_ugc_itemedit_error_invalid_design")); return false; }
+        long price = 0;
+        if (EditItemUid == 0)
+        {
+            price = Price(design, count);
+            if (ContentKind(ItemId) == 2 && !CanMakeInstall(ItemId)) return false;
+        }
+        if (!Manager.IsCurrentUploadFile(image)) { Manager.Box?.Invoke(0x2e2, this, "noexist"); return false; }
+        string voucher = price > 0 ? Voucher() : null;
+        string priceText = EditItemUid == 0 ? ClientFormat.Format(ByKey("s_ugc_item_edit_terms_price"), FormatPrice(price)) : "";
+        string title = ClientFormat.Format(Model.Tables.Common(0x9d3) ?? "", priceText);
+        string text = Model.Tables.Common(0x9cf) ?? "";
+        var box = ShowTermsBox(0, title, text, voucher != null ? OnMeratPriceBox : OnMesoPriceBox);
+        if (voucher != null) box.SetCheckbox1(voucher, true);
+        box.Append(price);
+        return true;
+    }
+
+    /// <summary>FUN_1418fec00(type, price): the price text. STILL-OPEN: the currency icon markup; the number only.</summary>
+    static string FormatPrice(long price) => price.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>OnMesoPriceBox (@0x141b459d0): yes in the screenshot mode asks the screenshot box (FUN_141b461b0); else the upload sent.</summary>
+    bool OnMesoPriceBox(int button, MessageBoxData box)
+    {
+        if (button != 0) return true;
+        PriceAnswered(box.ArgLong(0, 0), 0);
+        return true;
+    }
+
+    /// <summary>OnMeratPriceBox (@0x141b45cc0): the same with the meret flag (the voucher check box) passed on.</summary>
+    bool OnMeratPriceBox(int button, MessageBoxData box)
+    {
+        if (button != 0) return true;
+        PriceAnswered(box.ArgLong(0, 0), box.Check1Selected ? 1 : 0);
+        return true;
+    }
+
+    void PriceAnswered(long price, int meret)
+    {
+        if (!ScreenshotMode()) { Send(price, meret); return; }
+        var shot = MessageBoxQueue.CreateWithCallback(ByKey("s_msg_ugc_item_upload_screenshot"), 1, OnScreenshotBox);
+        shot.Append(price);
+        shot.Append(meret);
+        ShowData(shot);
+    }
+
+    /// <summary>FUN_141b461b0 / FUN_141b462a0: the upload sent whatever the answer; yes also saves the screenshot of the kind.</summary>
+    bool OnScreenshotBox(int button, MessageBoxData box)
+    {
+        Send(box.ArgLong(0, 0), box.ArgInt(1, 0));
+        if (button == 0 && Manager.Current != null) SaveScreenshot?.Invoke(Manager.Current.Kind);
+        return true;
+    }
+
+    /// <summary>
+    /// FUN_141b40300 (@0x141b40300): no design, an unknown design or a price other than the design's total gives its box; with the
+    /// meret flag at least one voucher, and the rest of the count paid; else the money for the total; then SendItemUpload.
+    /// A sent upload plays the make sound.
+    /// </summary>
+    public bool Send(long price, int meret)
+    {
+        if (ItemId == 0) { Msg(ByKey("s_ugc_itemedit_error_invalid_selected_design")); return false; }
+        var design = Design(ItemId);
+        if (design == null) { Msg(ByKey("s_ugc_itemedit_error_invalid_design")); return false; }
+        int count = MakeCount();
+        long total = Price(design, count);
+        if (price != total) { Msg(ByKey("s_ugc_itemedit_error_change_price")); return false; }
+        if (meret != 0)
+        {
+            int vouchers = VoucherCount();
+            if (vouchers == 0) return false;
+            if (vouchers < count && !HasFunds(design.PriceType, Price(design, count - vouchers))) return false;
+        }
+        else if (!HasFunds(design.PriceType, total)) return false;
+        if (SendItemUpload(Kind, count, ItemName(), total, meret) != 1) return false;
+        MadeSound?.Invoke();
+        return true;
+    }
+
+    /// <summary>OnMakeResult (@0x141b450d0): 0 gives notice 0x464; another result its message as a notice when it has one; a result
+    /// that is not 0 closes the dialog.</summary>
+    public void OnMakeResult(int result)
+    {
+        if (result == 0) Manager.CommonNotice?.Invoke(0x464);
+        else if (UgcManager.ResultMessage(result) is { Length: > 0 } text) Notice(text);
+        if (result != 0) Close();
+    }
+
+    /// <summary>
+    /// ShowRenameBox (@0x141b45180): only for an upload of kind 1, 2 or 7; the made item's name box (type 0x11, the cube
+    /// text for kind 2); yes starts the next upload (a failed start closes) and an edit closes, a new design starts again.
+    /// </summary>
+    public void ShowRenameBox(string itemName)
+    {
+        var up = Manager.Current;
+        if (up == null || up.Kind is not (1 or 2 or 7)) return;
+        MadeItem = itemName ?? "";
+        string text = up.Kind == 2 ? ByKey("s_msg_ugc_item_edit_complete_cube") : Model.Tables.Common(0x2ee) ?? "";
+        var box = MessageBoxQueue.CreateWithCallback(text, 0x11, OnRenameBox);
+        box.AddStringArg(MadeItem);
+        ShowData(box);
+    }
+
+    bool OnRenameBox(int button, MessageBoxData box)
+    {
+        if (button != 0) return true;
+        MadeItem = null;
+        if (!Manager.BeginUpload() || EditItemUid != 0) Close();
+        else Restart();
+        return true;
+    }
+
+    /// <summary>Restart (@0x141b40270): the item cleared and the movie's restart.</summary>
+    void Restart()
+    {
+        ItemId = 0; ItemUid = 0;
+        Host.Invoke(Host.Entity, "restart");
+    }
+
+    /// <summary>vfunc_49 (@0x141b3d370): "design" the row's item tooltip (<see cref="DesignTooltip"/>); "image" the renderer's data.tooltip
+    /// as a text tooltip, align 2, offset (-4, 1).</summary>
+    public override IDictionary<string, object> GetTooltip(object[] args)
+    {
+        string kind = Rt.ToString(args.ElementAtOrDefault(0));
+        if (args.ElementAtOrDefault(1) is not AsObject renderer) return null;
+        if (Host.Get(renderer, "data") is not AsObject data) return null;
+        if (kind == "design")
+        {
+            int id = (int)Rt.ToNumber(Host.Get(data, "itemID"));
+            return Design(id) is { } d ? DesignTooltip(id, d.ItemGrade) : null;
+        }
+        if (kind != "image") return null;
+        var tip = new AsTooltip();
+        if (!tip.ApplyTextTooltip(Rt.ToString(Host.Get(data, "tooltip")) ?? "")) return null;
+        tip.SetTooltipAlign(2);
+        tip["offsetX"] = -4;
+        tip["offsetY"] = 1;
+        return tip;
+    }
+}

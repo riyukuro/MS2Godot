@@ -1,0 +1,349 @@
+using Ms2.Avm2.Flash;
+using Ms2.Avm2;
+using Ms2.Formats.Pack;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>The item design dialog (uiugcitemeditdialog, UIUGCItemEditDialog @0x141b3bd60 and friends; needs MS2_DATA): the movie's
+/// calls, the design pick, the make chain (boxes, price, upload), the result and the rename box.</summary>
+[DataFixture]
+public class UgcItemEditDialogTests
+{
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+
+    static void Packs()
+    {
+        if (packs != null) return;
+        var d = DataSets.Dir();
+        packs = TestData.Packs(d);
+        src = TestData.Movies(packs);
+    }
+
+    sealed class Files : IUgcFiles
+    {
+        public readonly HashSet<string> OnDisk = new();
+        public readonly List<string> Edited = new(), Folders = new();
+        public IEnumerable<UgcFileEntry> List(string folder)
+        {
+            yield return new UgcFileEntry("a.png", 20, 20, false);
+            yield return new UgcFileEntry("b.jpg", 10, 10, false);
+        }
+        static string N(string p) => p.Replace('/', '\\');
+        public bool Exists(string path) => OnDisk.Contains(N(path)) || path.Contains("Thumbnail") || path.Contains("Equip");
+        public long? WriteTime(string path) => null;
+        public (int Width, int Height)? ImageSize(string path) => (64, 64);
+        public int MakeThumbnail(string src, string dst, int size) { OnDisk.Add(N(dst)); return 0; }
+        public void DeleteFiles(string folder) { }
+        public bool Copy(string src, string dst) => false;
+        public byte[] Read(string path) => null;
+        public void Delete(string path) { }
+        public void OpenFolder(string folder) => Folders.Add(folder);
+        public void OpenInEditor(string path) => Edited.Add(path);
+        public void PickImage(string dir, string filter, Action<string> picked) => picked("");
+    }
+
+    sealed class Rig
+    {
+        public UgcItemEditDialogController C;
+        public UgcManager M;
+        public Files Fs = new();
+        public List<MessageBoxData> Boxes = new();
+        public List<MessageBoxData> Terms = new();
+        public List<int> Common = new(), BoxIds = new();
+        public List<string> Notices = new();
+        public List<(int Kind, int Count, string Name, long Price, int Meret)> Sent = new();
+        public int Sounds; public IEnumerable<string> Errs; Action tick;
+
+        public Rig(bool load = true)
+        {
+            Packs();
+            var tables = new GameTables(packs, "en");
+            var model = new UiModel(tables) { HasLocalPlayer = true };
+            M = new UgcManager(Fs, tables)
+            {
+                HasLocalPlayer = () => true, InField = () => true, User = () => new UgcUser(1, 100, 200),
+                CommonNotice = Common.Add, Box = (id, _, _) => BoxIds.Add(id),
+            };
+            C = new UgcItemEditDialogController(M)
+            {
+                ShowData = Boxes.Add,
+                ShowTermsBox = (bit, title, text, cb) =>
+                {
+                    var b = new MessageBoxData(0x1b) { Title = title, Msg = text, Callback = cb };
+                    Terms.Add(b);
+                    return b;
+                },
+                Notice = Notices.Add,
+                Design = id => id == 11100001 ? new UgcDesignInfo(id, 1, 0, 100) : null,
+                Designs = () => new[] { new UgcDesignInfo(11100001, 1, 0, 100) },
+                ContentKind = _ => 1,
+                SendItemUpload = (k, c, n, p, m) => { Sent.Add((k, c, n, p, m)); return 1; },
+                MadeSound = () => Sounds++,
+            };
+            var (rt, p) = src.Open(C.Movie, r => r.Budget = 20_000_000);
+            p.StageW = 1280; p.StageH = 720;
+            p.Translate = k => k.TrimStart('$');
+            Errs = rt.Errors; tick = () => p.Tick(); var host = new UiHost(p, C, model);
+            if (load) { Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors)); for (int i = 0; i < 10; i++) p.Tick(); }
+            Assert.That(M.OpenEquipUpload(), Is.True);
+        }
+
+        public AsObject Row(int id)
+        {
+            var o = new AsObject();
+            C.Host.Set(o, "itemID", id);
+            return o;
+        }
+
+        /// <summary>A design picked, the image list built and the first image previewed (the upload's file).</summary>
+        public void Ready()
+        {
+            Assert.That(C.OnChangeIndexDesign(Row(11100001)), Is.True);
+            C.OnCallback("onChangeIndexImage", new object[] { 0 });
+        }
+
+        /// <summary>The close tween run out.</summary>
+        public bool Closed() { for (int i = 0; i < 120 && !C.IsClosed; i++) tick(); return C.IsClosed; }
+
+        public int Count => (int)Rt.ToNumber(C.Host.Invoke(C.Host.Entity, "getMakeCount"));
+    }
+
+    [GameData]
+    [Test] public void TheMovieLoadsAndInitDataIsAnswered() {
+        var r = new Rig();
+        Assert.That(r.Errs, Is.Empty);
+        Assert.That(r.C.ImagesPerPage, Is.GreaterThan(0));
+        Assert.That(r.C.DialogId, Is.EqualTo(0x4e69));
+    }
+
+    [GameData]
+    [Test] public void EveryCallbackTheMovieMakesIsAnswered() {
+        var r = new Rig();
+        var calls = new (string, object[])[]
+        {
+            ("onChangeModel", new object[] { 1 }), ("onClickOpenFolder", new object[0]), ("onChangeIndexDesign", new object[] { new AsObject() }),
+            ("onChangeIndexImage", new object[] { -1 }), ("onDoubleClickImage", new object[] { -1 }), ("onClickMake", new object[] { -1 }),
+            ("onImageScrollPosition", new object[] { 0 }), ("onClickInitialize", new object[0]), ("onClickNewDraw", new object[0]),
+            ("onStartCapture", new object[] { 1, 2, 3, 4 }), ("onClickAddImage", new object[0]), ("onChangeIndexDropDownCategory", new object[] { new AsObject() }),
+            ("onChangeIndexDropDownGender", new object[] { 0 }),
+        };
+        foreach (var (name, args) in calls)
+            Assert.That(r.C.OnCallback(name, args), Is.True, name);
+        Assert.That(r.C.OnCallback("onNotACall", new object[0]), Is.False);
+    }
+
+    [GameData]
+    [Test] public void TheOpenFolderAndTheCaptureAreKept() {
+        var r = new Rig();
+        r.C.OnCallback("onStartCapture", new object[] { 10, 20, 30, 40 });
+        Assert.That((r.C.Capturing, r.C.CaptureRect), Is.EqualTo((true, (10, 40, 20, 60))));
+        r.C.OnCallback("onChangeModel", new object[] { 3 });
+        Assert.That(r.C.ModelIndex, Is.EqualTo(3));
+    }
+
+    [GameData]
+    [Test] public void PickingADesignTakesTheKindAndTheViewer() {
+        var r = new Rig();
+        int worn = 0;
+        r.C.ItemWorn = id => worn = id;
+        Assert.That(r.C.OnChangeIndexDesign(r.Row(5)), Is.False, "an unknown design");
+        Assert.That(r.C.ItemId, Is.EqualTo(0));
+        Assert.That(r.C.OnChangeIndexDesign(r.Row(11100001)), Is.True);
+        Assert.That((r.C.ItemId, r.C.Kind, worn), Is.EqualTo((11100001, 1, 11100001)));
+        Assert.That(r.C.ItemUid, Is.Not.EqualTo(0));
+        Assert.That(r.M.Current.Kind, Is.EqualTo(1));
+        Assert.That(r.M.Current.Viewer, Is.TypeOf<UgcItemViewer>());
+        Assert.That(r.M.FileCount, Is.EqualTo(2), "the kind's folder was read");
+    }
+
+    [GameData]
+    [Test] public void MakeWithoutAnImageOrADesignAsksToPick() {
+        var r = new Rig();
+        Assert.That(r.C.OnClickMake(0), Is.False, "no design");
+        r.Ready();
+        Assert.That(r.C.OnClickMake(-1), Is.False, "no image");
+        Assert.That(r.BoxIds, Is.EqualTo(new[] { 0x2e0, 0x2e0 }));
+        Assert.That(r.Terms, Is.Empty);
+    }
+
+    [GameData]
+    [Test] public void MakeAsksTheMesoPriceAndYesSendsTheUpload() {
+        var r = new Rig();
+        r.Ready();
+        int count = r.Count;
+        if (count == 0) Assert.Ignore("the movie's count starts at 0");
+        Assert.That(r.C.OnClickMake(0), Is.True);
+        Assert.That(r.Terms, Has.Count.EqualTo(1));
+        var box = r.Terms[0];
+        Assert.That(box.ArgLong(0, -1), Is.EqualTo(100L * count));
+        Assert.That(r.Sent, Is.Empty, "nothing before the answer");
+        box.InvokeCallback(0, null);
+        Assert.That(r.Sent, Is.EqualTo(new[] { (1, count, "", 100L * count, 0) }));
+        Assert.That(r.Sounds, Is.EqualTo(1));
+    }
+
+    [GameData]
+    [Test] public void ANoAnswerSendsNothing() {
+        var r = new Rig();
+        r.Ready();
+        if (r.Count == 0) Assert.Ignore("the movie's count starts at 0");
+        r.C.OnClickMake(0);
+        r.Terms[0].InvokeCallback(1, null);
+        Assert.That(r.Sent, Is.Empty);
+    }
+
+    [GameData]
+    [Test] public void AChangedPriceIsRefused() {
+        var r = new Rig();
+        r.Ready();
+        Assert.That(r.C.Send(1, 0), Is.False);
+        Assert.That(r.Boxes, Has.Count.EqualTo(1));
+        Assert.That(r.Sent, Is.Empty);
+    }
+
+    [GameData]
+    [Test] public void NoMoneyOrNoVoucherSendsNothing() {
+        var r = new Rig();
+        r.Ready();
+        int count = r.Count;
+        long total = 100L * count;
+        r.C.HasFunds = (_, _) => false;
+        Assert.That(r.C.Send(total, 0), Is.False, "no money");
+        Assert.That(r.C.Send(total, 1), Is.False, "the meret flag without a voucher");
+        r.C.VoucherCount = () => 1;
+        r.C.HasFunds = (_, _) => true;
+        Assert.That(r.C.Send(total, 1), Is.True);
+        Assert.That(r.Sent, Has.Count.EqualTo(1));
+        Assert.That(r.Sent[0].Meret, Is.EqualTo(1));
+    }
+
+    [GameData]
+    [Test] public void AVoucherAsksTheMeretBox() {
+        var r = new Rig();
+        r.Ready();
+        if (r.Count == 0) Assert.Ignore("the movie's count starts at 0");
+        r.C.Voucher = () => "Voucher";
+        r.C.VoucherCount = () => 99;
+        Assert.That(r.C.OnClickMake(0), Is.True);
+        var box = r.Terms[0];
+        Assert.That(box.Check1, Is.EqualTo("Voucher"));
+        box.InvokeCallback(0, null);
+        Assert.That(r.Sent, Has.Count.EqualTo(1));
+        Assert.That(r.Sent[0].Meret, Is.EqualTo(1));
+    }
+
+    [GameData]
+    [Test] public void TheScreenshotModeAsksFirst() {
+        var r = new Rig();
+        r.Ready();
+        if (r.Count == 0) Assert.Ignore("the movie's count starts at 0");
+        r.C.ScreenshotMode = () => true;
+        int saved = -1;
+        r.C.SaveScreenshot = k => saved = k;
+        r.C.OnClickMake(0);
+        r.Terms[0].InvokeCallback(0, null);
+        Assert.That(r.Sent, Is.Empty, "the screenshot box comes first");
+        Assert.That(r.Boxes, Has.Count.EqualTo(1));
+        r.Boxes[0].InvokeCallback(0, null);
+        Assert.That(r.Sent, Has.Count.EqualTo(1));
+        Assert.That(saved, Is.EqualTo(1));
+    }
+
+    [GameData]
+    [Test] public void ABannedNameIsRefused() {
+        var r = new Rig();
+        r.Ready();
+        if (r.Count == 0) Assert.Ignore("the movie's count starts at 0");
+        r.C.BanText = n => "banned";
+        Assert.That(r.C.OnClickMake(0), Is.False);
+        Assert.That(r.Boxes.Select(b => b.Msg), Is.EqualTo(new[] { "banned" }));
+        Assert.That(r.Terms, Is.Empty);
+    }
+
+    [GameData]
+    [Test] public void AnImageThatIsNotThePreviewedOneAsksAgain() {
+        var r = new Rig();
+        r.Ready();
+        if (r.Count == 0) Assert.Ignore("the movie's count starts at 0");
+        Assert.That(r.C.OnClickMake(1), Is.False, "image 1 was never previewed");
+        Assert.That(r.BoxIds, Does.Contain(0x2e2));
+        Assert.That(r.Terms, Is.Empty);
+    }
+
+    [GameData]
+    [Test] public void TheMakeResultNoticesAndCloses() {
+        var r = new Rig();
+        r.C.OnMakeResult(0);
+        Assert.That(r.Common, Is.EqualTo(new[] { 0x464 }));
+        Assert.That(r.C.IsClosed, Is.False);
+        r.C.OnMakeResult(7);
+        Assert.That(r.Closed(), Is.True);
+    }
+
+    [GameData]
+    [Test] public void TheRenameBoxStartsTheNextUpload() {
+        var r = new Rig();
+        r.Ready();
+        r.C.ShowRenameBox("Cap");
+        Assert.That(r.Boxes, Has.Count.EqualTo(1));
+        Assert.That(r.Boxes[0].Type, Is.EqualTo(0x11));
+        var before = r.M.Current;
+        r.Boxes[0].InvokeCallback(0, null);
+        Assert.That(r.M.Current, Is.Not.SameAs(before), "a new upload");
+        Assert.That(r.C.ItemId, Is.EqualTo(0), "the item cleared");
+        Assert.That(r.C.IsClosed, Is.False);
+    }
+
+    [GameData]
+    [Test] public void AnEditClosesAfterTheRenameBox() {
+        var r = new Rig();
+        r.C.EditItemUid = 77;
+        r.Ready();
+        r.C.ShowRenameBox("Cap");
+        r.Boxes[0].InvokeCallback(0, null);
+        Assert.That(r.Closed(), Is.True);
+    }
+
+    [GameData]
+    [Test] public void TheCategoryClearsTheDesign() {
+        var r = new Rig();
+        r.Ready();
+        var tab = new AsObject();
+        r.C.Host.Set(tab, "sortGender", true);
+        r.C.OnCallback("onChangeIndexDropDownCategory", new object[] { tab });
+        Assert.That(r.C.ItemId, Is.EqualTo(0));
+    }
+
+    [GameData]
+    [Test] public void TheImageTooltipIsTheRowText() {
+        var r = new Rig();
+        var renderer = new AsObject();
+        var data = new AsObject();
+        r.C.Host.Set(data, "tooltip", "a.png");
+        r.C.Host.Set(renderer, "data", data);
+        Assert.That(r.C.GetTooltip(new object[] { "image", renderer }), Is.Not.Null);
+        Assert.That(r.C.GetTooltip(new object[] { "other", renderer }), Is.Null);
+    }
+
+    [GameData]
+    [Test] public void TheNameLimitsComeFromTheConstants() {
+        Packs();
+        var t = new GameTables(packs, "en");
+        Assert.That(t.UgcNameLengthMin, Is.GreaterThan(0));
+        Assert.That(t.UgcNameLengthMax, Is.GreaterThan(t.UgcNameLengthMin));
+    }
+
+    [GameData]
+    [Test] public void AModeOfOneRefusesTheOpen() {
+        var r = new Rig();
+        r.C.Close();
+        r.M.Mode = () => 1;
+        Assert.That(r.C.Open(), Is.False);
+        Assert.That(r.Common, Does.Contain(0x2e7));
+    }
+}

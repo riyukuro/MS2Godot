@@ -4286,8 +4286,13 @@ public partial class HudScene : Node, IUiStageHost
             Notice = ShowSystemText,                                                         // ShowSystemNotice(text, 1, 1)
             Box = (id, listener, tag) => Ms2.Ui.Hud.MessageBoxQueue.ShowCommon(id, 0, listener, tag),   // FUN_140d73bc0(id, 0, ..)
             TextBox = text => Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(text, 0, null, ""),
-            DialogOpen = id => id == Ms2.Ui.Hud.UgcManager.UploadDialogId && uploadDialog is { IsClosed: false },
-            CloseDialog = id => { if (id == Ms2.Ui.Hud.UgcManager.UploadDialogId && uploadDialog is { IsClosed: false }) uploadDialog.Close(); },
+            DialogOpen = id => id == Ms2.Ui.Hud.UgcManager.UploadDialogId ? uploadDialog is { IsClosed: false }
+                : id == Ms2.Ui.Hud.UgcManager.EquipDialogId && ugcItemEdit is { IsClosed: false },
+            CloseDialog = id =>
+            {
+                if (id == Ms2.Ui.Hud.UgcManager.UploadDialogId && uploadDialog is { IsClosed: false }) uploadDialog.Close();
+                else if (id == Ms2.Ui.Hud.UgcManager.EquipDialogId && ugcItemEdit is { IsClosed: false }) ugcItemEdit.Close();
+            },
             ToggleDialog = id =>
             {
                 if (id != Ms2.Ui.Hud.UgcManager.UploadDialogId) return;
@@ -4325,6 +4330,34 @@ public partial class HudScene : Node, IUiStageHost
         };
         uploadDialog = c; uploadDialogMovie = m;
         uiRoot.AddChild(m);
+    }
+
+    Ms2.Ui.Hud.UgcItemEditDialogController ugcItemEdit;   // UIUGCItemEditDialog (0x4e69) while its movie is loaded
+    MovieDialog ugcItemEditMovie;
+
+    /// <summary>
+    /// CUIService::ToggleDialog(0x4e69) after CUgcManager::OpenEquipUpload: the item design dialog's movie over the HUD. STILL-OPEN:
+    /// the design table, the avatar preview and the item upload post (see <see cref="Ms2.Ui.Hud.UgcItemEditDialogController"/>), so
+    /// the hooks stay at their defaults.
+    /// </summary>
+    public Ms2.Ui.Hud.UgcItemEditDialogController OpenUgcItemEdit()
+    {
+        if (ugcItemEdit is { IsClosed: false }) return null;
+        if (GuideRefusesOpen("UGCItemEditDialog")) return null;
+        var c = new Ms2.Ui.Hud.UgcItemEditDialogController(Ugc());
+        if (!c.Open()) return null;
+        if (ugcItemEditMovie != null) { ugcItemEditMovie.Host.Unload(); ugcItemEditMovie.QueueFree(); ugcItemEditMovie = null; }
+        BindBoxAnswers();
+        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        c.Unloaded += () =>
+        {
+            m.Host.Unload();
+            m.QueueFree();
+            if (ugcItemEditMovie == m) ugcItemEditMovie = null;
+        };
+        ugcItemEdit = c; ugcItemEditMovie = m;
+        uiRoot.AddChild(m);
+        return c;
     }
 
     /// <summary>The scripted live run's upload dialog, while it is up.</summary>
@@ -5596,6 +5629,7 @@ public partial class HudScene : Node, IUiStageHost
         optionDialog?.Update();    // UIGameOptionDialog::vfunc_15 (@0x141942bf0)
         if (PartyWindowOpen) party.Process();      // UIPartyDialog::vfunc_15: the vote page's time, the ready marks' deadline
         ugc?.Update();             // CUgcManager::Update: the picked file's refresh
+        ugcItemEdit?.Tick();       // UIUGCItemEditDialog vfunc_72: the design list refresh
         if (uploadDialog is { IsClosed: false } upload) upload.Tick();     // UIUGCImageUploadDialog::vfunc_72
         if (guild is { IsClosed: false }) guild.Tick();     // UIGuildDialog::vfunc_72 (@0x1419614e0): UpdateSkillInfo, PurgeExpiredRequests
         alignWidgets?.ProcessPendingLayout();      // the end of UISwfEntityManager::UpdateEntities

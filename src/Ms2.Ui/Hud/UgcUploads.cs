@@ -176,6 +176,8 @@ public sealed class UgcManager
 {
     public const int ProfileKind = 5;
     public const int UploadDialogId = 0x4e56;
+    /// <summary>The equip / cube / mount upload's dialog (UIUGCItemEditDialog, eUI_4e69).</summary>
+    public const int EquipDialogId = 0x4e69;
     /// <summary>FUN_141026920(3 / 5): the image folder of the banner and profile kinds.</summary>
     public const string ImageFolder = @".\Custom\Image";
     public const string ThumbnailFolder = @".\Custom\Thumbnail";
@@ -261,6 +263,30 @@ public sealed class UgcManager
         ctrl.Viewer = new ProfileUploadViewer(this, user);
         Current = ctrl;
         ToggleDialog?.Invoke(UploadDialogId);
+    }
+
+    /// <summary>
+    /// OpenEquipUpload (@0x14187f3d0, ugcmanager_4.cpp:632): OpenExclusiveUploadDialog(0x4e69) (a dialog that is up refuses;
+    /// else 0x4e56 and 0x4e70 close), then <see cref="BeginUpload"/>.
+    /// </summary>
+    public bool OpenEquipUpload()
+    {
+        if (DialogOpen(EquipDialogId)) return false;
+        CloseDialog?.Invoke(UploadDialogId);
+        CloseDialog?.Invoke(0x4e70);
+        return BeginUpload();
+    }
+
+    /// <summary>
+    /// BeginUpload (@0x14187f410, ugcmanager_4.cpp:642): a blocked upload stops (its notice is the host's); mode 1 gives
+    /// notice 0x2e7; else a new upload of kind 0 for dialog 0x4e69 becomes the current one.
+    /// </summary>
+    public bool BeginUpload()
+    {
+        if (UploadBlocked()) return false;
+        if (Mode() == 1) { CommonNotice?.Invoke(0x2e7); return false; }
+        Current = new UgcUploadCtrl { Kind = 0, Dialog = EquipDialogId, User = User() };
+        return true;
     }
 
     // ---- the folder -------------------------------------------------------------------------------------------------
@@ -382,12 +408,13 @@ public sealed class UgcManager
     /// <summary>OpenUploadFolder: explorer on the kind's folder.</summary>
     public void OpenUploadFolder(int kind) => Files.OpenFolder(FolderOf(kind));
 
-    /// <summary>OpenFileInPaint(i, 1): not .png or .jpg gives notice 0x2de, else mspaint on the file.</summary>
-    public void OpenFileInPaint(int i)
+    /// <summary>OpenFileInPaint(i, notice): not .png or .jpg gives notice 0x2de (when <paramref name="notice"/>), else mspaint on
+    /// the file.</summary>
+    public void OpenFileInPaint(int i, bool notice = true)
     {
         if (GetFile(i) is not { } f) return;
         string ext = f.Ext.ToLowerInvariant();
-        if (ext != ".png" && ext != ".jpg") { CommonNotice?.Invoke(0x2de); return; }
+        if (ext != ".png" && ext != ".jpg") { if (notice) CommonNotice?.Invoke(0x2de); return; }
         Files.OpenInEditor(f.Path);
     }
 
