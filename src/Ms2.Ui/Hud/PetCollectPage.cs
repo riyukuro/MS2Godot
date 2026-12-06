@@ -10,7 +10,7 @@ namespace Ms2.Ui.Hud;
 /// groups of petCollectGroup.xml with the pets of each and the collected grade (CPetManager GetCountByKey) of every pet.
 /// vfunc_3 (@0x140cac5c0) builds the group bar (FUN_140cac8a0), every group's list (FUN_140cacc30), the total and goes to the
 /// pending group; vfunc_4 drops the preview and calls OnLeaveTap; vfunc_5 answers the pet tooltip; vfunc_6 the avatar click.
-/// STILL-OPEN: the preview avatar (OnCollectAvatar's CreateAvatar / render target) and the tooltip's capture places
+/// STILL-OPEN: the preview avatar (OnCollectAvatar's CreateAvatar / render target) and the tooltip's taming places
 /// (CFieldMetaTable::GetPetFields, the map's m_b9c flag, the world map tile and the game event's battle pet spawns) are not kept.
 /// </summary>
 public sealed class PetCollectPage : PetSystemTab
@@ -161,7 +161,7 @@ public sealed class PetCollectPage : PetSystemTab
     }
 
     /// <summary>vfunc_5 "getTooltip" "collect_pet" pet: FUN_14183e9c0(s_pet_collect_pet_tooltip_pet_name(table 0x3b name), the
-    /// grade or 1), the kind (type 1 battle, 0 default), the own grade's rank name, the item's levelLimit, the capture places
+    /// grade or 1), the kind (type 1 battle, 0 default), the own grade's rank name, the item's levelLimit, the taming places
     /// (STILL-OPEN), the bag size when slotNum is above 0; ASTooltip(1, 2) aligned 5.</summary>
     public override IDictionary<string, object> GetUserData(string name, object[] args)
     {
