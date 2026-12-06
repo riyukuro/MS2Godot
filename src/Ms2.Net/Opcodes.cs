@@ -68,6 +68,7 @@ public enum Inbound : ushort {
     PremiumClub = 0xEB,           // RecvOp PremiumClub: CSceneStateGame::OnPremiumClub (scenestategame.cpp:8426)
     ResponsePet = 0xCC,           // RecvOp ResponsePet: CPetManager::OnResponsePet (petmanager.cpp:722)
     PetInventory = 0xCE,          // RecvOp PetInventory (commonfiles/opcodes.h:213)
+    GlamourAnvil = 0x107,         // RecvOp GlamourAnvil (commonfiles/opcodes.h:264): UIItemExtractionScrollDialog::vfunc_79 (@0x140e4a010)
     PetSkinBadge = 0x108,         // RecvOp PetSkinBadge (commonfiles/opcodes.h:265)
     FunctionCube = 0x4D,        // RecvOp FunctionCube: CSceneStateGame::OnFunctionCube (scenestategame.cpp:3660, @0x1417212a0) -> CFunctionCubeService::FUN_14122f270 (functioncubeobject.cpp:2411)
     Trigger = 0x4E,             // RecvOp Trigger (commonfiles/opcodes.h:86): CSceneStateGame::OnTrigger

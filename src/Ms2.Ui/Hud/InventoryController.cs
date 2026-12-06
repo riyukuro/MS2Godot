@@ -214,15 +214,18 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// <summary>The item lock dialog (0x4f08) / the item break dialog (0x4e8d) / the donation dialog (0x4e8e) is open
     /// (UIDialog::vfunc_55 == 0 of each in UpdateButtonState). Set by the host; closed when unset.</summary>
     public Func<bool> LockDialogOpen = () => false, BreakDialogOpen = () => false, DonationDialogOpen = () => false;
-    /// <summary>m_1a4 (UpdateButtonState): 0 none, 1 break, 2 donation, 3 lock open (the last one found open wins, in that order).
-    /// STILL-OPEN: 4 and 5, the item and pet extraction scroll dialogs (0x4f49, 0x4f4a), are not in this HUD.</summary>
+    /// <summary>The item extraction scroll dialog (0x4f49) is open (UIDialog::vfunc_55 == 0 in UpdateButtonState). Set by the
+    /// host; closed when unset.</summary>
+    public Func<bool> ExtractionDialogOpen = () => false;
+    /// <summary>m_1a4 (UpdateButtonState): 0 none, 1 break, 2 donation, 3 lock, 4 item extraction open (the last one found open
+    /// wins, in that order). STILL-OPEN: 5, the pet extraction scroll dialog (0x4f4a), is not in this HUD.</summary>
     public int ButtonMode { get; private set; }
 
     /// <summary>
     /// UpdateButtonState @0x141999f60. bAutoPickup: level &gt;= 1 (the auto-loot button, m_itemOption). bOpenBank: PC bang or VIP
     /// (FUN_141658f30 || IsVip, uiinventorydialog.cpp:1146), the own player's states from <see cref="PlayerItemUse"/> (none: 0); the
     /// premium club packet pushes the buttons again (scenestategame.cpp:8439-8441). An open lock dialog turns bItemBreak off (m_1a4 3); an open break
-    /// dialog (1) or donation dialog (2) turns bItemLock off. The client's early return when none of the lock, break and
+    /// dialog (1) or donation dialog (2) turns bItemLock off; an open item extraction dialog (4) turns both off. The client's early return when none of the lock, break and
     /// extraction dialogs exists (uiinventorydialog.cpp:1152) never fires: CUIService::CreateAllDialogs (uiservice.cpp:2321, :2481,
     /// :2563, :2620-2621) registers every one of them at start, so the state is always pushed. Answering that test from this HUD's
     /// lazily made lock/break controllers left the movie's own button defaults on a first open (auto-loot disabled). Public: the
@@ -236,6 +239,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         if (LockDialogOpen()) { ButtonMode = 3; itemBreak = 0; }
         if (BreakDialogOpen()) { ButtonMode = 1; itemLock = 0; }
         if (DonationDialogOpen()) { ButtonMode = 2; itemLock = 0; }
+        if (ExtractionDialogOpen()) { ButtonMode = 4; itemBreak = 0; itemLock = 0; }
         Host.Invoke("updateButtonState", Host.Obj(
             ("bAutoPickup", Pc.Level >= 1 ? 1 : 0),
             ("bItemEchant", true),

@@ -557,16 +557,21 @@ public static class ItemReader {
             it.PetName = r.ReadUnicodeString(); it.PetExp = r.ReadLong(); it.PetEvolutionPoint = r.ReadInt(); it.PetLevel = r.ReadInt(); r.ReadBool();
         }
 
-        var t = it.Transfer;
-        t.Rule = r.ReadInt(); t.TransferFlag38 = r.ReadBool(); t.Count = r.ReadInt(); t.Max = r.ReadInt(); t.BreakDisabled = r.ReadByte() != 0; t.SocketTransferEnabled = r.ReadByte() != 0;
-        // the binding is only assigned when present (vfunc_2 keeps an earlier one otherwise)
-        if (r.ReadBool()) { t.HasBinding = true; t.BindingId = r.ReadLong(); t.BindingName = r.ReadUnicodeString(); }
+        ReadTransfer(r, it.Transfer);
 
         it.Socket = ReadSocket(r);
 
         // the couple's name and flag are only read for a partner (an earlier name stays otherwise)
         if ((it.CoupleId = r.ReadLong()) != 0) { it.CoupleName = r.ReadUnicodeString(); it.CoupleFlag = r.ReadBool(); }
         it.BindingId = r.ReadLong(); it.BindingName = r.ReadUnicodeString();
+    }
+
+    /// <summary>CItemTransfer::vfunc_2 (itemsocketsystemutil.cpp:2711) into <paramref name="t"/>: i32 rule, bool m_b38, i32 count,
+    /// i32 max, u8 m_b3F, u8 m_b42, then bool + i64 + string the binding; the binding is only assigned when present (vfunc_2
+    /// keeps an earlier one otherwise).</summary>
+    public static void ReadTransfer(ByteReader r, ItemTransfer t) {
+        t.Rule = r.ReadInt(); t.TransferFlag38 = r.ReadBool(); t.Count = r.ReadInt(); t.Max = r.ReadInt(); t.BreakDisabled = r.ReadByte() != 0; t.SocketTransferEnabled = r.ReadByte() != 0;
+        if (r.ReadBool()) { t.HasBinding = true; t.BindingId = r.ReadLong(); t.BindingName = r.ReadUnicodeString(); }
     }
 
     /// <summary>CItemSocket::ReadFromStream (itemsocket.cpp:314): u8 the most slots, u8 the open slots, then each a bool

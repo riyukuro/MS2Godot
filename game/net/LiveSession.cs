@@ -1457,6 +1457,10 @@ public partial class LiveSession : Node
     public event Action<ItemExchangePacket> ItemExchangeReceived;
     /// <summary>The exchange scroll window's sends (SendOp ItemExchangeScroll); live only.</summary>
     public void SendItemExchangeScroll(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
+    /// <summary>The extraction scroll window's packets (RecvOp GlamourAnvil).</summary>
+    public event Action<ItemExtractionPacket> ItemExtractionReceived;
+    /// <summary>The extraction scroll window's sends (SendOp ItemExtractionScroll); live only.</summary>
+    public void SendItemExtractionScroll(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
     /// <summary>The merge dialogs' sends (ItemMerge 0x3F, UIItemMergeOptionDialog / UIItemMergeRevertDialog); live only.</summary>
     public void SendItemMerge(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
     /// <summary>RequestItemBox (0x1A, UIItemMultiOpenBoxDialog::vfunc_15 @0x140c3f8a0).</summary>
@@ -3305,6 +3309,12 @@ public partial class LiveSession : Node
                 var xp = ItemExchangePacket.Read(p.Reader());   // UIItemExchangeScrollDialog::vfunc_79 (@0x140f51360)
                 GD.Print($"live: item exchange kind {xp.Kind}");
                 ItemExchangeReceived?.Invoke(xp);
+            }
+            else if (game.Is(p, Inbound.GlamourAnvil))
+            {
+                var ep = ItemExtractionPacket.Read(p.Reader());   // UIItemExtractionScrollDialog::vfunc_79 (@0x140e4a010)
+                GD.Print($"live: item extraction result {ep.Result}");
+                ItemExtractionReceived?.Invoke(ep);
             }
             else if (game.Is(p, Inbound.ItemDismantle))
             {

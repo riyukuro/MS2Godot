@@ -103,6 +103,9 @@ public sealed partial class InventoryController
                 return true;
             case "ItemExchangeScroll":  // @0x140d21b90: SetScrollItem, then the open
                 return OpenExchangeScroll == null ? null : ItemUseDialog(item, ExchangeScrollDialogId, OpenExchangeScroll);
+            case "ItemExtraction":      // @0x140d21ad0: only with feature 0x8f; SetScrollUid, then the open; 1 either way
+                if (OpenExtractionScroll == null) return null;
+                return !Model.IsFeatureEnabled(ExtractionFeature) || ItemUseDialog(item, ExtractionScrollDialogId, OpenExtractionScroll);
             default:
                 return null;
         }
@@ -112,6 +115,8 @@ public sealed partial class InventoryController
     public const int GachaBoxDialogId = 0x4f8b, LulluBoxDialogId = 0x4f2b;
     /// <summary>UIItemExchangeScrollDialog (0x4f14), the dialog ItemExchangeScroll opens.</summary>
     public const int ExchangeScrollDialogId = 0x4f14;
+    /// <summary>UIItemExtractionScrollDialog (0x4f49), the dialog ItemExtraction opens, and the feature its handler tests (0x8f).</summary>
+    public const int ExtractionScrollDialogId = 0x4f49, ExtractionFeature = 0x8f;
     /// <summary>The couple effect box's common strings, by key.</summary>
     public const string CoupleEffectNameKey = "s_coupleeffect_recevie_name", CoupleEffectConfirmKey = "s_coupleeffect_send_confirm",
         DungeonCountKey = "s_msg_dungeon_item_open_dungeon_count", DungeonBoxKey = "s_msg_item_open_dungeon_item_box";
@@ -129,6 +134,8 @@ public sealed partial class InventoryController
     public const string PetTrainingOpenKey = "s_pet_training_dialog_already_open";
     /// <summary>The exchange scroll dialog's SetScrollItem(item) and open. Null: ItemExchangeScroll is raised as unported.</summary>
     public Action<Item> OpenExchangeScroll;
+    /// <summary>The extraction scroll dialog's SetScrollUid(item uid) and open. Null: ItemExtraction is raised as unported.</summary>
+    public Action<Item> OpenExtractionScroll;
     /// <summary>OpenDungeonItemBox's record of a room id (DungeonRoomTable::GetRoom, then the local player's
     /// DungeonRecordCli of the room's GetRewardRoomID): its GetBonusRewardCountNow and GetMaxCount; null for no room. Null:
     /// the dungeon box is raised as unported.</summary>

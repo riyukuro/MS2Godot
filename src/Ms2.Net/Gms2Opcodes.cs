@@ -111,6 +111,7 @@ static class Gms2Opcodes {
         [Inbound.ItemRepackage] = 0xE6,
         [Inbound.ItemExchange] = 0x104,
         [Inbound.TransferEnchant] = 0x106,
+        [Inbound.GlamourAnvil] = 0x109,
         [Inbound.LimitBreak] = 0x130,
         [Inbound.HomeBank] = 0xDE,
         [Inbound.HomeDoctor] = 0xDF,
