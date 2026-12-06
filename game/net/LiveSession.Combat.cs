@@ -164,6 +164,115 @@ public partial class LiveSession
         // CEquipment::FUN_1411e6140), whatever its item class, so the client's other weapon classes (itemdata.cpp:860/893) count too.
         // The start pick: each job's start weapon is of class 13 (one-handed) or 15 (two-handed) on both data sets.
         bool IsWeaponId(int id) => id / 1000000 is 13 or 15;
+        // The pet window steps (petui:<step>): give:<item id> (the GM item command, until the bag holds it); use:<item id> (the bag's
+        // double click, a shown box answered yes; logs the summoned pet and the pet item windows); window (the pet window's toggle,
+        // until open; its pet, name and skill rows); rename:<name> (the rename's yes, until the window's name is it); other (RequestPet
+        // 0x10 for the own summoned pet, until the other pet window opens); close (both pet windows); unsummon (the summoned pet
+        // away); train:<pet item id> and extract:<pet item id> (that bag pet dropped on the open training or extraction window,
+        // then its confirm, until the window closes or completes).
+        async Task RunPetUiStep(string s)
+        {
+            var parts = s.Split(':', 2);
+            string arg = parts.Length > 1 ? parts[1] : "";
+            long BagUid(int id) => live.Items.All.FirstOrDefault(e => e.Id == id)?.Uid ?? 0;
+            switch (parts[0])
+            {
+                case "give":
+                {
+                    int id = int.Parse(arg);
+                    int had = live.Items.All.Count(e => e.Id == id);
+                    GD.Print($"live: petui give {id}: {(hud.SubmitChatLine($"/item {id}") ? "sent" : "no chat window")}");
+                    await until(() => live.Items.All.Count(e => e.Id == id) > had, 60 * 10); await frames(30);
+                    Check($"petui: item {id} is in the bag", live.Items.All.Count(e => e.Id == id) > had);
+                    break;
+                }
+                case "use":
+                {
+                    int id = int.Parse(arg);
+                    long uid = -1;
+                    for (int i = 0; i < 20 && uid < 0; i++) { uid = hud.UseItemScripted(id); if (uid < 0) await frames(15); }
+                    GD.Print($"live: petui use {id}: uid {uid} ({hud.UseItemWhy})");
+                    await frames(45);
+                    if (hud.ShownBoxScripted() is { } box)
+                        GD.Print($"live: petui use box \"{box.Msg}\" yes: {(hud.BagBoxAnswerScripted(box, 0, box.Extra) ? "answered" : "no box")}");
+                    await frames(120);
+                    GD.Print($"live: petui after use: summoned {live.SummonedPetUid} training {hud.PetTrainingScripted()?.ToString() ?? "closed"} "
+                        + $"extraction {hud.PetExtractionScripted()?.ToString() ?? "closed"} box {hud.PetBoxScripted()?.ToString() ?? "closed"}");
+                    Check($"petui: item {id} was used", uid > 0);
+                    Shot($"petui_use_{id}.png");
+                    break;
+                }
+                case "window":
+                    if (hud.PetSystemScripted() == null) hud.PetSystemToggleScripted();
+                    await until(() => hud.PetSystemScripted() is { Name: not null }, 60 * 10); await frames(90);
+                    GD.Print($"live: petui window: {hud.PetSystemScripted()?.ToString() ?? "closed"} (summoned {live.SummonedPetUid})");
+                    Check("petui: the pet window shows the summoned pet", hud.PetSystemScripted() is { } w && w.Pet == live.SummonedPetUid && w.Pet != 0);
+                    Shot("petui_window.png");
+                    break;
+                case "rename":
+                    GD.Print($"live: petui rename {arg}: {(hud.PetSystemRenameScripted(arg) ? "sent" : "not sent")}");
+                    await until(() => hud.PetSystemScripted() is { } r && r.Name == arg, 60 * 10); await frames(60);
+                    GD.Print($"live: petui after rename: {hud.PetSystemScripted()?.ToString() ?? "closed"}");
+                    Check($"petui: the window's name is {arg}", hud.PetSystemScripted() is { } n && n.Name == arg);
+                    Shot("petui_rename.png");
+                    break;
+                case "other":
+                    GD.Print($"live: petui other: owner {live.CharacterId} pet {live.SummonedPetUid}: {(hud.OtherPetRequestScripted(live.CharacterId, live.SummonedPetUid) ? "sent" : "no session")}");
+                    await until(() => hud.OtherPetScripted() != null, 60 * 10); await frames(90);
+                    GD.Print($"live: petui other window: {hud.OtherPetScripted()?.ToString() ?? "closed"}");
+                    Check("petui: the other pet window opened with the pet", hud.OtherPetScripted() is { Item: > 0 });
+                    Shot("petui_other.png");
+                    break;
+                case "close":
+                    if (hud.PetSystemScripted() != null) hud.PetSystemToggleScripted();
+                    hud.CloseOtherPetScripted();
+                    await frames(90);
+                    Check("petui: the pet windows closed", hud.PetSystemScripted() == null && hud.OtherPetScripted() == null);
+                    break;
+                case "unsummon":
+                {
+                    long uid = live.SummonedPetUid;
+                    live.UnsummonPet(uid);
+                    await until(() => live.SummonedPetUid == 0, 60 * 10); await frames(60);
+                    Check($"petui: pet {uid} unsummoned", uid != 0 && live.SummonedPetUid == 0);
+                    break;
+                }
+                case "train":
+                {
+                    long uid = BagUid(int.Parse(arg));
+                    long exp0 = live.Items.Get(uid)?.PetExp ?? 0;
+                    Check($"petui: pet {uid} on the training slot", hud.PetTrainingDropScripted(uid));
+                    await frames(30);
+                    GD.Print($"live: petui training: {hud.PetTrainingScripted()?.ToString() ?? "closed"} confirm {hud.PetTrainingConfirmScripted()}");
+                    await frames(30);
+                    if (hud.ShownBoxScripted() is { } box)
+                        GD.Print($"live: petui training box \"{box.Msg}\" yes: {(hud.BagBoxAnswerScripted(box, 0, box.Extra) ? "answered" : "no box")}");
+                    await until(() => hud.PetTrainingScripted() is not { Done: false }, 60 * 10); await frames(60);
+                    long exp1 = live.Items.Get(uid)?.PetExp ?? 0;
+                    GD.Print($"live: petui after training: {hud.PetTrainingScripted()?.ToString() ?? "closed"} pet exp {exp0} -> {exp1}");
+                    Check("petui: the training completed", hud.PetTrainingScripted() is null or { Done: true });
+                    Shot("petui_trained.png");
+                    hud.PetTrainingCloseScripted();
+                    break;
+                }
+                case "extract":
+                {
+                    long uid = BagUid(int.Parse(arg));
+                    Check($"petui: pet {uid} on the extraction slot", hud.PetExtractionDropScripted(uid));
+                    await frames(30);
+                    var st = hud.PetExtractionScripted();
+                    GD.Print($"live: petui extraction: {st?.ToString() ?? "closed"} confirm {hud.PetExtractionConfirmScripted()}");
+                    Shot("petui_extract_set.png");
+                    int badge = st?.Badge ?? 0, had = live.Items.All.Count(e => e.Id == badge);
+                    await until(() => hud.PetExtractionScripted() == null, 60 * 10); await frames(60);
+                    GD.Print($"live: petui after extraction: {hud.PetExtractionScripted()?.ToString() ?? "closed"} badges {had} -> {live.Items.All.Count(e => e.Id == badge)}");
+                    Check("petui: the extraction answered (the window closed, a badge more)", hud.PetExtractionScripted() == null && live.Items.All.Count(e => e.Id == badge) > had);
+                    Shot("petui_extracted.png");
+                    break;
+                }
+                default: GD.Print($"live: petui: unknown step {s}"); break;
+            }
+        }
         async Task EquipWeaponItem(int weapon)
         {
             GD.Print($"live: combat weapon item: {(hud.SubmitChatLine($"/item {weapon}") ? "sent" : "no chat window")}");
@@ -5493,6 +5602,11 @@ public partial class LiveSession
                         break;
                     default: GD.Print($"live: combat: unknown step {step}"); break;
                 }
+                continue;
+            }
+            if (step.StartsWith("petui:"))      // the pet window steps, see RunPetUiStep
+            {
+                await RunPetUiStep(step[6..]);
                 continue;
             }
             if (step.StartsWith("enchant"))      // the item enchant steps: enchantopen, enchantselect, enchantpress, enchantclose

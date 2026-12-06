@@ -46,4 +46,26 @@ public partial class HudScene
         GD.Print($"pet extraction: load={petExtractionMovie.Loaded}");
         uiRoot.AddChild(petExtractionMovie);
     }
+
+    // ---- the scripted live run's hooks -----------------------------------------------------------------------------------
+
+    /// <summary>The open window: the target pet's uid and the badge's item id; null when it is not open.</summary>
+    public (long Target, int Badge)? PetExtractionScripted() =>
+        PetExtractionOpen ? (petExtraction.TargetUid, petExtraction.Badge?.ItemId ?? 0) : null;
+
+    /// <summary>The bag pet <paramref name="uid"/> dropped on the slot (FUN_140e71d40).</summary>
+    public bool PetExtractionDropScripted(long uid)
+    {
+        if (!PetExtractionOpen) return false;
+        petExtraction.DropPet(uid);
+        return petExtraction.TargetUid == uid;
+    }
+
+    /// <summary>onOk's confirm answered yes (OnConfirmUseScroll(0)): the scroll's use with the target's uid.</summary>
+    public bool PetExtractionConfirmScripted()
+    {
+        if (!PetExtractionOpen) return false;
+        petExtraction.OnConfirmUseScroll(0);
+        return true;
+    }
 }

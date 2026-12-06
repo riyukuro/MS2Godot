@@ -131,7 +131,6 @@ public partial class HudScene
         return petSystem.SendRename(0, box);
     }
 
-    /// <summary>The other player's window: open, its pet item id and owner title; null when it is not open.</summary>
     /// <summary>RequestPet 0x10 for <paramref name="owner"/>'s pet <paramref name="petUid"/>; false without the live session.</summary>
     public bool OtherPetRequestScripted(long owner, long petUid)
     {
@@ -140,5 +139,8 @@ public partial class HudScene
         return true;
     }
 
+    /// <summary>The other player's window: its pet item id and owner; null when it is not open.</summary>
     public (int Item, string Owner)? OtherPetScripted() => OtherPetOpen ? (otherPet.PetItem?.ItemId ?? 0, otherPet.Owner) : null;
+
+    public void CloseOtherPetScripted() { if (OtherPetOpen) otherPet.Close(); }
 }
