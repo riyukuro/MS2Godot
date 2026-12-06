@@ -60,4 +60,66 @@ public class HudSystemBundleTests
         // the movie's guideType shows the device's sheet: its title key is s_<device>_guide_title
         Assert.That(texts, Does.Contain("$s_" + device + "_guide_title"));
     }
+
+    // UIConstructHelpDialog::OnLoadComplete (@0x141906000, uiconstructhelpdialog.cpp:69-78): setMode(!plotMode) once the service exists
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    [GameData]
+    public void ConstructHelpSetsTheModeFromThePlotMode(bool plot, bool mode)
+    {
+        var c = new ConstructHelpDialogController { PlotMode = () => plot };
+        var h = HudTests.Load(c, HudTests.Model());
+        Assert.That(h.RT.Errors, Is.Empty);
+        Assert.That(c.Mode, Is.EqualTo(mode));
+    }
+
+    [Test]
+    [GameData]
+    public void ConstructHelpWithoutTheServiceKeepsTheMovieAsLoaded()
+    {
+        var c = new ConstructHelpDialogController();   // PlotMode null: the early return (:72-73)
+        var h = HudTests.Load(c, HudTests.Model());
+        Assert.That(h.RT.Errors, Is.Empty);
+        Assert.That(c.Mode, Is.Null);
+    }
+
+    // vfunc_28 (@0x141906140, :93-100): FUN_1418fc760's OnGameExit / OnGameOption
+    [Test]
+    public void ConstructHelpAnswersGameExitAndGameOption()
+    {
+        var c = new ConstructHelpDialogController();
+        int exit = 0, option = 0;
+        c.GameExit += () => exit++;
+        c.GameOption += () => option++;
+        Assert.That(c.OnCallback("OnGameExit", System.Array.Empty<object>()), Is.True);
+        Assert.That(c.OnCallback("OnGameOption", System.Array.Empty<object>()), Is.True);
+        Assert.That(c.OnCallback("OnOther", System.Array.Empty<object>()), Is.False);
+        Assert.That((exit, option), Is.EqualTo((1, 1)));
+    }
+
+    // vfunc_43 (:104-130): the owner of a home with no helper gets (0, 0x21), everyone else (-300, 0)
+    [TestCase(true, 0, 0x21)]
+    [TestCase(false, -300, 0)]
+    public void ConstructHelpPlacementFollowsTheHomeOwner(bool ownEmpty, int y, int flags) =>
+        Assert.That(new ConstructHelpDialogController { OwnHomeWithoutHelpers = () => ownEmpty }.HelpPlacement, Is.EqualTo((y, flags)));
+
+    // MyPC::vfunc_135 (@0x1415238d0, mypc.cpp:1364-1397): OpenDialog / CloseDialog(0x4e85) when IsInCubeMode changed and the craft mode is not 2
+    [Test]
+    public void CubeModeChangeOpensAndClosesTheBuildHud()
+    {
+        var s = new CubeCraftState();
+        s.NewPc();
+        Assert.That(s.ConstructHelpShown, Is.False);
+        s.Set(1, 0, null, false);
+        Assert.That(s.ConstructHelpShown, Is.True);
+        s.Set(1, 2, null, false);       // no change: stays
+        Assert.That(s.ConstructHelpShown, Is.True);
+        s.Set(0, 2, null, false);       // changed, but craft mode 2: not touched
+        Assert.That(s.ConstructHelpShown, Is.True);
+        s.Set(0, 0, null, false);       // already out of the mode: no change, stays
+        Assert.That(s.ConstructHelpShown, Is.True);
+        s.Set(1, 0, null, false);
+        s.Set(0, 1, null, false);
+        Assert.That(s.ConstructHelpShown, Is.False);
+    }
 }

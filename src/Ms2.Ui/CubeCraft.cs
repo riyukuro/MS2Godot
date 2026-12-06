@@ -129,15 +129,21 @@ public sealed class CubeCraftState
         Pending = null;
         ModelLoaded = false;
         Guide = null;
+        ConstructHelpShown = false;
         CraftChanged?.Invoke();
     }
+
+    /// <summary>MyPC::vfunc_135's OpenDialog(0x4e85) / CloseDialog(0x4e85) (mypc.cpp:1385-1396), as a state: set to
+    /// <see cref="InCubeMode"/> when it changed and the craft mode is not 2; the host opens or closes the build HUD
+    /// (<see cref="Hud.ConstructHelpDialogController"/>) to match.</summary>
+    public bool ConstructHelpShown { get; private set; }
 
     /// <summary>MyPC::vfunc_135 (@0x1415238d0, mypc.cpp:1364-1397) around PC::vfunc_135 (@0x141659450, pc.cpp:3068):
     /// PC's part does nothing on a dead pc, else sets the mode, then FUN_141659250 with the craft mode and the item. MyPC's
     /// part, when IsInCubeMode changed and the craft mode is not 2: entering sets <see cref="ConstructionUnlocked"/> from
     /// <see cref="ConstructionUnlockOnEnter"/>, leaving clears it.
-    /// <para>Not ported (visuals): the palette dialog switch FUN_140ef4330, dialog 0x4e85 and the enter / leave system
-    /// sounds.</para></summary>
+    /// <para>Dialog 0x4e85 follows <see cref="ConstructHelpShown"/>. Not ported (visuals): the palette dialog switch
+    /// FUN_140ef4330 and the enter / leave system sounds.</para></summary>
     public void Set(int cubeMode, int craftMode, CubeItemInfo item, bool dead)
     {
         bool wasIn = InCubeMode;
@@ -147,7 +153,10 @@ public sealed class CubeCraftState
             SetCraft(craftMode, item);
         }
         if (wasIn != InCubeMode && craftMode != 2)
+        {
             ConstructionUnlocked = InCubeMode ? ConstructionUnlockOnEnter?.Invoke() : false;
+            ConstructHelpShown = InCubeMode;
+        }
     }
 
     /// <summary>The value entering the cube mode gives <see cref="ConstructionUnlocked"/>; null (or no function) = unknown.

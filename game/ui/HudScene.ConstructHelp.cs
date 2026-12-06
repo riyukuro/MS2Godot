@@ -1,0 +1,58 @@
+using Ms2.Ui.Hud;
+
+namespace Ms2Godot.Ui;
+
+/// <summary>
+/// UIConstructHelpDialog (0x4e85, <see cref="ConstructHelpDialogController"/>): MyPC::vfunc_135 (@0x1415238d0, mypc.cpp:1364-1397)
+/// opens it when the pc enters the cube mode and closes it when it leaves (<see cref="Ms2.Ui.CubeCraftState.ConstructHelpShown"/>).
+/// </summary>
+public partial class HudScene
+{
+    ConstructHelpDialogController constructHelp;
+    MovieDialog constructHelpMovie;
+    bool constructHelpWanted;
+
+    bool ConstructHelpOpen => constructHelpMovie != null && constructHelp?.IsClosed == false;
+
+    /// <summary>Opens or closes the dialog when the pc's cube mode change asked for it.</summary>
+    void TickConstructHelp()
+    {
+        bool want = Ms2Godot.Net.LiveSession.Instance?.CubeCraft.ConstructHelpShown == true;
+        if (want == constructHelpWanted) return;
+        constructHelpWanted = want;
+        SetConstructHelp(want);
+    }
+
+    /// <summary>OpenDialog(0x4e85) or CloseDialog(0x4e85).</summary>
+    internal void SetConstructHelp(bool open)
+    {
+        if (!open)
+        {
+            if (ConstructHelpOpen) constructHelp.Close();
+            return;
+        }
+        if (ConstructHelpOpen) return;
+        if (constructHelpMovie != null)
+        {
+            constructHelpMovie.Host.Unload();
+            constructHelpMovie.QueueFree();
+            constructHelpMovie = null;
+        }
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        var c = constructHelp = new ConstructHelpDialogController
+        {
+            PlotMode = () => live == null ? null : live.CubeMap.PlotMode == 1,
+            OwnHomeWithoutHelpers = () => live?.OwnsHome == true && live.CubeMap.Helpers.Count == 0,
+        };
+        c.GameExit += () => ShowGameExitBox(commonStrings);
+        c.GameOption += () => OpenGameOption(0);
+        var m = constructHelpMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        c.Unloaded += () =>
+        {
+            m.Host.Unload();
+            m.QueueFree();
+            if (constructHelpMovie == m) constructHelpMovie = null;
+        };
+        uiRoot.AddChild(m);
+    }
+}
