@@ -283,4 +283,28 @@ public class PetRemakeOptionPageTests
         Assert.That(r.C.Bags.ContainsKey(PetRemakeOptionPage.TargetBag), Is.False);
         Assert.That(r.C.InputEnabled, Is.True);
     }
+
+    /// <summary>vfunc_6's OnDebug (SendChangeAttributesMode7 @0x140b95c40) and OnClickCompareEnchant (FUN_140b95db0): GM grade
+    /// 0x32 and the picked pet; mode 7 kind 0, or kind 2 with the typed count (commas dropped, _wtoi, 0 meaning 100000).</summary>
+    [Test, GameData]
+    public void TheDebugButtonsSendTheDebugRollForAGm()
+    {
+        var r = new Rig();
+        var page = r.Picked();
+        Assert.That(r.C.OnCallback("OnDebug", Array.Empty<object>()), Is.False);
+        Assert.That(r.Sent, Is.Empty, "below GM grade 0x32");
+        r.C.GmGrade = () => 0x32;
+        r.C.OnCallback("OnDebug", Array.Empty<object>());
+        var dbg = Req(r.Sent.Single());
+        Assert.That((dbg.Mode, dbg.Uid, dbg.DebugKind, dbg.DebugValue), Is.EqualTo(((byte)7, PetUid, (byte)0, 0)));
+        Assert.That(page.State, Is.EqualTo(4));
+        r.Sent.Clear();
+        r.C.OnCallback("onClickCompareEnchant", new object[] { "1,500" });
+        r.C.OnCallback("OnClickCompareEnchant", new object[] { "x" });
+        Assert.That(r.Sent.Select(p => (Req(p).DebugKind, Req(p).DebugValue)), Is.EqualTo(new[] { ((byte)2, 1500), ((byte)2, 100000) }));
+        r.Sent.Clear();
+        r.Items.Remove(PetUid);
+        r.C.OnCallback("OnDebug", Array.Empty<object>());
+        Assert.That(r.Sent, Is.Empty, "the pet must be in the inventory");
+    }
 }

@@ -15,8 +15,8 @@ namespace Ms2.Ui.Hud;
 /// the cost slots, the options and the submit). The sends are ChangeAttributes 6 [2] when shown, 0 the remake (with the lock
 /// item's uid), 2 the new roll applied and 3 [2] the old one kept; the answers are ChangeAttributes 6 (the roll left from
 /// before), 1 (the new roll), 2 (applied) and 5 (the error), each turning input back on.
-/// STILL-OPEN: content 0x4d's shutdown notice (0x2f7) of the remake (CContentShutdown is not kept); the GM debug sends
-/// (OnDebug / OnClickCompareEnchant, ChangeAttributes 7, GM level 0x32); FUN_14151f200 before the locked confirm; the
+/// The GM debug buttons (OnDebug / OnClickCompareEnchant) send ChangeAttributes 7 with GM grade 0x32.
+/// STILL-OPEN: content 0x4d's shutdown notice (0x2f7) of the remake and the debug sends (CContentShutdown is not kept); FUN_14151f200 before the locked confirm; the
 /// equipment refresh (FUN_1411e7660) and MyInfo 0x2711's MarkDirty after the roll is applied; the caller of vfunc_10.
 /// </summary>
 public sealed class PetRemakeOptionPage : PetSystemTab
@@ -178,7 +178,39 @@ public sealed class PetRemakeOptionPage : PetSystemTab
             OnClickRetry();
             return false;
         }
-        return false;   // OnDebug / OnClickCompareEnchant: GM debug sends, not ported
+        if (name.Equals("OnDebug", StringComparison.OrdinalIgnoreCase))
+        {
+            SendDebug();
+            return false;
+        }
+        if (name.Equals("OnClickCompareEnchant", StringComparison.OrdinalIgnoreCase))
+        {
+            if (args is { Length: > 0 }) SendCompareEnchant(Rt.ToString(args[0]));
+            return false;
+        }
+        return false;
+    }
+
+    /// <summary>The GM debug sends' common part: the pet in the inventory, the local player and GM grade 0x32 (DAT_143ab2914).
+    /// STILL-OPEN: content 0x4d's shutdown notice 0x2f7 comes first in the client (CContentShutdown is not kept).</summary>
+    bool CanSendDebug() => c.FindItem(uidPet) != null && Model is { HasLocalPlayer: true } && c.GmGrade() >= 0x32;
+
+    /// <summary>SendChangeAttributesMode7 (@0x140b95c40, OnDebug): state 4, ChangeAttributes 7 with the pet, kind 0, value 0.</summary>
+    public void SendDebug()
+    {
+        if (!CanSendDebug()) return;
+        SetState(4);
+        c.Send(ChangeAttributesRequest.Debug(uidPet));
+    }
+
+    /// <summary>FUN_140b95db0 (OnClickCompareEnchant): the typed count without its commas (ParseUIntW: _wtoi), 0 meaning 100000;
+    /// state 4, ChangeAttributes 7 with the pet, kind 2 and the count.</summary>
+    public void SendCompareEnchant(string text)
+    {
+        if (!CanSendDebug()) return;
+        SetState(4);
+        int n = PetSystemDialogController.Wtoi((text ?? "").Replace(",", ""));
+        c.Send(ChangeAttributesRequest.Debug(uidPet, 2, n == 0 ? 100000 : n));
     }
 
     /// <summary>vfunc_10 (@0x140b950b0): a pet item drops the pick; state 1, the cards again, event 10.</summary>

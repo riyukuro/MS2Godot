@@ -59,7 +59,8 @@ public readonly record struct RemakeLock(byte Index, short Value);
 /// Outbound ChangeAttributes: u8 mode then the mode's fields.
 /// 0 remake (SendRemakeRequest @0x1412a2380, RemakeOption::vfunc_1): i64 uid, i64 0, u8 count, then u8 index and i16 value each;
 /// 2 apply the new options (OnClickApply @0x14129ed90, ApplyOptionBase): i64 uid; 3 keep the old ones: u8 1;
-/// 4 select the item (SendChangeAttributesMode4): i64 uid; 6 the dialog opened (OnLoadComplete @0x14129d2c0): u8 1.
+/// 4 select the item (SendChangeAttributesMode4): i64 uid; 6 the dialog opened (OnLoadComplete @0x14129d2c0): u8 1;
+/// 7 the GM debug roll (<see cref="Debug"/>): mode 0's record, u8 kind, i32 value.
 /// GMS2: the GMS2 client's 0x76 sends are modes 0 (writer @0x140391d80: the KMS layout), 2 (@0x140392410: i64), 5 (@0x140391fe0)
 /// and 6 (@0x140392300: i64, i32, the KMS mode 8 ForceFill); the upstream server's ChangeAttributesHandler reads the same four.
 /// It has no keep, select or opened send, so modes 3, 4 and 6 are not sent on GMS2 (a GMS2 6 is ForceFill with an i64 and an i32).
@@ -79,11 +80,18 @@ public sealed record ChangeAttributesRequest(byte Mode, long Uid = 0, RemakeLock
     public static ChangeAttributesRequest PetOpened() => new(6) { Who = 2 };
     public static ChangeAttributesRequest PetKeep() => new(3) { Who = 2 };
     public static ChangeAttributesRequest PetRemake(long uid, long ingredient, params RemakeLock[] locks) => new(0, uid, locks) { Ingredient = ingredient };
+    /// <summary>Mode 7, the GM debug roll (RemakeOptionDebug::vfunc_1 @0x1406175b0): the remake's record (i64 uid, i64 0, u8 0
+    /// locks), then u8 kind and i32 value. The pet tab's OnDebug sends kind 0 value 0 (SendChangeAttributesMode7 @0x140b95c40),
+    /// its OnClickCompareEnchant kind 2 with the typed count (FUN_140b95db0).</summary>
+    public static ChangeAttributesRequest Debug(long uid, byte kind = 0, int value = 0) => new(7, uid) { DebugKind = kind, DebugValue = value };
 
     /// <summary>Modes 3 and 6: the window that sends (1 the item dialog, 2 the pet window's remake tab).</summary>
     public byte Who { get; init; } = 1;
     /// <summary>Mode 0: the lock ingredient's uid (0 from the item dialog).</summary>
     public long Ingredient { get; init; }
+    /// <summary>Mode 7: RemakeOptionDebug's kind (+0x40) and value (+0x44).</summary>
+    public byte DebugKind { get; init; }
+    public int DebugValue { get; init; }
 
     public bool SentOn(ProtocolProfile profile) => !profile.IsGms2 || Mode is 0 or 2;
 
@@ -92,12 +100,13 @@ public sealed record ChangeAttributesRequest(byte Mode, long Uid = 0, RemakeLock
     public void Write(ByteWriter w) {
         w.WriteByte(Mode);
         switch (Mode) {
-            case 0:
+            case 0: case 7:
                 w.WriteLong(Uid);
                 w.WriteLong(Ingredient);
                 var locks = Locks ?? Array.Empty<RemakeLock>();
                 w.WriteByte((byte)locks.Length);
                 foreach (var l in locks) { w.WriteByte(l.Index); w.WriteShort(l.Value); }
+                if (Mode == 7) { w.WriteByte(DebugKind); w.WriteInt(DebugValue); }
                 break;
             case 2: case 4: w.WriteLong(Uid); break;
             case 3: case 6: w.WriteByte(Who); break;

@@ -79,6 +79,8 @@ public partial class PetSystemDialogController : UiController, IDragSlotOwner
     public Action<long> PetEvolved = _ => { };
     /// <summary>CInputKeyHandler::IsDebugMode (the evolution tab's debug buttons); off in the release client.</summary>
     public Func<bool> DebugMode = () => false;
+    /// <summary>DAT_143ab2914, the account's GM grade: the remake tab's debug sends need 0x32.</summary>
+    public Func<int> GmGrade = () => 0;
     /// <summary>CGameRule::ApplyPetComposeSale (gamerule.cpp:2837): the value itself while the sale rate is 0. STILL-OPEN: the
     /// "PetComposeSale" game event rule (m_e78) is not kept, so the rate stays 0.</summary>
     public Func<long, long> ComposeSale = v => v;

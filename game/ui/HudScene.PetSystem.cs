@@ -88,6 +88,7 @@ public partial class HudScene
         c.Notice = SystemNotice;
         c.SystemSound = key => FieldAudio.Instance?.PlayUi(key);
         c.ChatCommand = text => live.SendChat(new UserChatRequest(0, text, "", 0));
+        c.GmGrade = () => live.Me?.User?.GmGrade ?? 0;
         c.PetEvolved = uid => inventory?.RefreshItemSlot(uid);   // PC::SetPetItem: the pet item is read from the inventory here
         var table = hudModel.Tables.Items;
         c.CountByTag = (tag, rarity) => (int)Ms2.Ui.Shop.ShopController.CountItemsByTag(live.Items.All, table, tag, itemUse.Error, rarity);

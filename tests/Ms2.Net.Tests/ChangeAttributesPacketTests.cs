@@ -87,4 +87,14 @@ public class ChangeAttributesPacketTests {
         Assert.That(ChangeAttributesRequest.PetOpened().SentOn(ProtocolProfile.Gms2), Is.False);
         Assert.That(ChangeAttributesRequest.PetRemake(1, 2).SentOn(ProtocolProfile.Gms2), Is.True);
     }
+
+    /// <summary>RemakeOptionDebug::vfunc_1 (@0x1406175b0): mode 7 is the remake record (uid, 0, no locks) then u8 kind and i32
+    /// value; the GMS2 client has no mode 7.</summary>
+    [Test] public void DebugRollIsTheRemakeRecordThenKindAndValue() {
+        Assert.That(Hex(ChangeAttributesRequest.Debug(0x0102)),
+            Is.EqualTo("07" + "0201000000000000" + "0000000000000000" + "00" + "00" + "00000000"));
+        Assert.That(Hex(ChangeAttributesRequest.Debug(0x0102, 2, 100000)),
+            Is.EqualTo("07" + "0201000000000000" + "0000000000000000" + "00" + "02" + "A0860100"));
+        Assert.That(ChangeAttributesRequest.Debug(1).SentOn(ProtocolProfile.Gms2), Is.False);
+    }
 }
