@@ -156,6 +156,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchItemExchangeScroll();
         WatchItemExtractionScroll();
         WatchUnlimitedEnchant();
+        WatchEnchantTransform();
         // the portal and interact actions' notices & casting bar, the channel notices
         if (Ms2Godot.Net.LiveSession.Instance is { } livePortals)
         {
@@ -372,6 +373,8 @@ public partial class HudScene : Node, IUiStageHost
         unwatchItemExtractionScroll = null;
         unwatchUnlimitedEnchant?.Invoke();
         unwatchUnlimitedEnchant = null;
+        unwatchEnchantTransform?.Invoke();
+        unwatchEnchantTransform = null;
         unwatchPrestige?.Invoke();
         unwatchPrestige = null;
         unwatchCouple?.Invoke();
@@ -4649,9 +4652,11 @@ public partial class HudScene : Node, IUiStageHost
             if (id == ItemGetOptionDialogController.UiId) OpenItemGetOption(mode);
             else GD.Print($"inventory: dialog 0x{id:x} is not in this HUD");
         };
+        c.TalkRefused = () => Ms2Godot.Net.LiveSession.Instance?.SelfInBattle ?? false;   // MyPC::vfunc_65: the battle stance
         c.Button += name =>
         {
             if (name == "onclickunlimitedenchant") InventoryUnlimitedEnchant();
+            else if (name == "onclickitemenchanttransform") InventoryEnchantTransform();
             else GD.Print($"inventory: {name} is not sent (display only)");
         };
         if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("MS2_LIVE_COMBAT_STEP"))) c.Diag += text => GD.Print($"inventory: {text}");
@@ -4707,7 +4712,7 @@ public partial class HudScene : Node, IUiStageHost
         c.OpenExchangeScroll = OpenItemExchangeScroll;
         c.OpenExtractionScroll = OpenItemExtractionScroll;
         // CUIService::IsDialogOpen of the ported item use dialogs
-        c.IsDialogOpen = id => id == ItemGachaBoxDialogController.UiId ? GachaBoxOpen : id == EnchantScrollDialogController.UiId ? EnchantScrollOpen : id == ItemLulluBoxDialogController.UiId ? LulluBoxOpen : id == PetExtractionScrollDialogController.UiId ? PetExtractionOpen : id == ItemPetBoxDialogController.UiId ? PetBoxOpen : id == ItemPetTrainingDialogController.UiId ? PetTrainingOpen : id == PetSystemDialogController.UiId ? PetSystemOpen : id == OtherPetSystemDialogController.UiId ? OtherPetOpen : id == ItemSocketScrollDialogController.UiId ? ItemSocketScrollOpen : id == ItemRepackingScrollDialogController.UiId ? ItemRepackingScrollOpen : id == ItemExchangeScrollDialogController.UiId ? ItemExchangeScrollOpen : id == ItemExtractionScrollDialogController.UiId ? ItemExtractionScrollOpen : id == UnlimitedEnchantDialogController.UiId && UnlimitedEnchantOpen;
+        c.IsDialogOpen = id => id == ItemGachaBoxDialogController.UiId ? GachaBoxOpen : id == EnchantScrollDialogController.UiId ? EnchantScrollOpen : id == ItemLulluBoxDialogController.UiId ? LulluBoxOpen : id == PetExtractionScrollDialogController.UiId ? PetExtractionOpen : id == ItemPetBoxDialogController.UiId ? PetBoxOpen : id == ItemPetTrainingDialogController.UiId ? PetTrainingOpen : id == PetSystemDialogController.UiId ? PetSystemOpen : id == OtherPetSystemDialogController.UiId ? OtherPetOpen : id == ItemSocketScrollDialogController.UiId ? ItemSocketScrollOpen : id == ItemRepackingScrollDialogController.UiId ? ItemRepackingScrollOpen : id == ItemExchangeScrollDialogController.UiId ? ItemExchangeScrollOpen : id == ItemExtractionScrollDialogController.UiId ? ItemExtractionScrollOpen : id == UnlimitedEnchantDialogController.UiId ? UnlimitedEnchantOpen : id == ItemEnchantTransformDialogController.UiId && EnchantTransformOpen;
         // OpenDungeonItemBox (@0x140d24e70): DungeonRoomTable::GetRoom, then the record of the room's reward room
         c.DungeonRewardCount = roomId =>
         {

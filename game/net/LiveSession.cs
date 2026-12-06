@@ -1465,6 +1465,10 @@ public partial class LiveSession : Node
     public event Action<LimitBreakPacket, Maple2.PacketLib.Tools.ByteReader> LimitBreakReceived;
     /// <summary>The unlimited enchant window's sends (SendOp LimitBreak); live only.</summary>
     public void SendLimitBreak(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
+    /// <summary>RecvOp TransferEnchant (0x104): the enchant transform window's result, its body unread (vfunc_79 @0x140c3d3d0).</summary>
+    public event Action TransferEnchantReceived;
+    /// <summary>The enchant transform window's send (SendOp TransferEnchant); live only.</summary>
+    public void SendTransferEnchant(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
     /// <summary>A script talk without an npc (NpcTalk sets it): npc id, script id; true when the script exists.</summary>
     public Func<int, int, bool> BeginScriptTalk;
     /// <summary>The merge dialogs' sends (ItemMerge 0x3F, UIItemMergeOptionDialog / UIItemMergeRevertDialog); live only.</summary>
@@ -3321,6 +3325,11 @@ public partial class LiveSession : Node
                 var ep = ItemExtractionPacket.Read(p.Reader());   // UIItemExtractionScrollDialog::vfunc_79 (@0x140e4a010)
                 GD.Print($"live: item extraction result {ep.Result}");
                 ItemExtractionReceived?.Invoke(ep);
+            }
+            else if (game.Is(p, Inbound.TransferEnchant))
+            {
+                GD.Print("live: transfer enchant result");   // UIItemEnchantTransformDialog::vfunc_79: no body read
+                TransferEnchantReceived?.Invoke();
             }
             else if (game.Is(p, Inbound.LimitBreak))
             {

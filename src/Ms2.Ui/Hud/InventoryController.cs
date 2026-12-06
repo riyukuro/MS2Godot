@@ -377,7 +377,11 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
             case "notifyslotshiftclick": return SlotShiftClick(args);
             case "onclickitemmerge": OnClickItemMerge(); return true;
             case "onclickitemoption": OpenDialogMode?.Invoke(ItemGetOptionDialogController.UiId, 1); return true;
-            case "onclickitemenchanttransform": case "onclickunlimitedenchant":
+            // :889: the enchant transform button refuses in the forced-talk battle state first (vfunc_65 == 1)
+            case "onclickitemenchanttransform":
+                if (TalkRefused()) { NoticeText?.Invoke(Model.Tables.Common("s_error_talk_battle_state_force_talk") ?? ""); return true; }
+                Button?.Invoke(name); return true;
+            case "onclickunlimitedenchant":
                 Button?.Invoke(name); return true;
             // :952: with an argument (ASData::SetArgsIfAny) the search of its text (FUN_1422b8f40); answered 1 either way
             case "onitemsearch":
