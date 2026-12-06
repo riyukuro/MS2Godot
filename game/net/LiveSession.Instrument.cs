@@ -27,6 +27,9 @@ public partial class LiveSession
         InstrumentReceived.Invoke(m);
     }
 
+    /// <summary>The map id of the field the session is in (CFieldData::m_nFieldID), 0 before the first enter.</summary>
+    public int CurrentMapId => fieldEntry.Current?.MapId ?? 0;
+
     /// <summary>The field data is loaded (WorldService::GetFieldData, OpenInstrument returns silently without it).</summary>
     public bool HasFieldData => CurrentFieldData() != null;
 
@@ -36,8 +39,7 @@ public partial class LiveSession
     /// (FUN_141bd1530) and the party id of both (PC::FUN_141661bc0: the owner a member of the own party).</summary>
     public bool ConcertAllowsOwnPc(bool concertFeature)
     {
-        int map = fieldEntry.Current?.MapId ?? 0;
-        bool concertField = Ms2.Formats.World.EffectPart.IsMusicConcert(map, concertFeature);
+        bool concertField = Ms2.Formats.World.EffectPart.IsMusicConcert(CurrentMapId, concertFeature);
         if (!concertField) return true;
         var (owner, start) = FieldProperties.MusicConcert;
         bool pc = selfObject >= 0 && player != null && IsInstanceValid(player);

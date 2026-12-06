@@ -7,7 +7,7 @@ namespace Ms2.Ui.Hud;
 
 /// <summary>
 /// UIMusicConcertDialog (client/ms2/uimusicconcertdialog.cpp, UI id 0x4f36, movie uimusicconcertdialog): the strip of six concert buttons shown
-/// while the field has a music concert (field property kind 2). OnLoadComplete @0x140e69760 fills the buttons (setImage, name tooltip), the
+/// in the concert field (<see cref="OpensInField"/>). OnLoadComplete @0x140e69760 fills the buttons (setImage, name tooltip), the
 /// per-frame FUN_140e6a290 @0x140e69730 writes the countdown text and the owner's "abort" label; OnActionButtonClick @0x140e6a0d0:
 /// 0 register / unregister (mode 11 / 12 after a yes), 1 move to stage (mode 13), 2 change camera (client side), 3 firework (mode 14),
 /// 4 / 5 emotions (mode 15, light stick 0x5607ed2 / clap 0x5607ed1); OnFoldButtonClick @0x140e6a1b0 folds the movie.
@@ -23,6 +23,11 @@ public sealed class MusicConcertDialogController : UiController
         "s_music_concert_can_play", "s_music_concert_move_stage", "s_music_concert_change_camera", "s_music_concert_firework",
         "s_music_concert_emotion_shake", "s_music_concert_emotion_clap",
     };
+
+    /// <summary>CUIService::FUN_141ad9ac0's scene open list (uiservice.cpp:770-772): the dialog opens with the field when
+    /// WorldService::FUN_141bcb150 (CFieldData::FUN_1403756f0, fielddata.cpp:849-853) holds, map 2000064 (0x1e84c0) with feature 0x60
+    /// (MusicConcert) on, and closes with the field. The concert property (kind 2) only sets the owner and the start it shows.</summary>
+    public static bool OpensInField(int fieldId, bool musicConcertFeature) => Ms2.Formats.World.EffectPart.IsMusicConcert(fieldId, musicConcertFeature);
 
     public override string Movie => "uimusicconcertdialog";
     protected override string EntityMethod => "";

@@ -209,6 +209,14 @@ public class MusicConcertDialogTests
     }
 
     [Test]
+    public void The_dialog_opens_in_map_2000064_with_feature_0x60_not_with_the_property()
+    {
+        Assert.That(MusicConcertDialogController.OpensInField(2000064, true), Is.True);
+        Assert.That(MusicConcertDialogController.OpensInField(2000064, false), Is.False);
+        Assert.That(MusicConcertDialogController.OpensInField(2000065, true), Is.False);
+    }
+
+    [Test]
     public void The_music_concert_property_tells_its_owner_start_and_applied_state()
     {
         var f = new FieldProperties();
