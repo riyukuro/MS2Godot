@@ -121,6 +121,15 @@ public class PetSystemDialogTests
         Assert.That(r.C.GetBinding(r.C.SlotBinding), Is.Not.Null, "the pet on the slot");
         Assert.That(page.SkillRows.Count, Is.GreaterThanOrEqualTo(3), "revive, auto use and auto pick rows");
         Assert.That(page.SkillRows[0]["buffName"], Is.EqualTo("$s_petsetting_auto_revive"));
+        // vfunc_24(true) invalidates before validateNow: the renderers take the rows (PetSkillRenderer.setData), the revive row
+        // without its button, the auto item use row with it
+        var list = r.Host.Child("m_scrollingList", r.Part("m_skill"));
+        object Row(int i) => r.Host.Invoke(list, "getRendererAt", i);
+        string RowName(int i) => Rt.ToString(r.Host.Get(r.Host.Get(Row(i), "m_name"), "htmlText"));
+        Assert.That(RowName(0), Does.Contain("petsetting_auto_revive"), "the revive row drawn");
+        Assert.That(RowName(1), Does.Contain("petsetting_auto_itemuse"), "the auto item use row drawn");
+        Assert.That((r.Host.Get(r.Host.Get(Row(0), "m_button"), "visible"), r.Host.Get(r.Host.Get(Row(1), "m_button"), "visible")),
+            Is.EqualTo((false, true)), "only the auto item rows have the button");
         Assert.That(r.Host.Get(r.Part("m_stat"), "visible"), Is.EqualTo(true));
         Assert.That(r.Host.RT.Errors, Is.Empty);
     }

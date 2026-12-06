@@ -547,7 +547,8 @@ public sealed class PetInfoPage : PetSystemTab
         var dp = Host.Get(list, "dataProvider");
         if (!Rt.IsNullish(dp)) Host.Invoke(dp, "cleanUp");                 // FUN_1422dd1d0
         FillSkillList(dp);
-        Host.Invoke(list, "validateNow");                                   // vfunc_24(true)
+        Host.Invoke(list, "invalidate");                                    // vfunc_24(true): invalidate, then validateNow
+        Host.Invoke(list, "validateNow");
     }
 
     /// <summary>FillSkillList (@0x140cbb060), with the pet row: the revive row, the auto item use and pick rows (their buttons
