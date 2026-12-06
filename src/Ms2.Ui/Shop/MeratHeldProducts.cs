@@ -17,11 +17,14 @@ namespace Ms2.Ui.Shop;
 /// the register dialog's OnProductChanged.</item>
 /// <item>0x1a OnSaleNoticeTimes (@0x140d5de90): m_n1b0 from the first i64, the second into every held product's m_ugc.m_n88.</item>
 /// <item>0x67 OnAdProducts (@0x140d5c2f0): the ad products (m_270), see <see cref="AdProducts"/>.</item>
+/// <item>0x65 OnMainPageProducts (@0x140d5bc30) and 0x66 OnUgcProductsPacket (@0x140d5c2f0): the market's page lists (m_228 and
+/// m_248), see <see cref="Premium"/>; the open market builds its page from them (<see cref="ListsArrived"/>).</item>
 /// </list>
 /// The lists live as long as the process, as CMeratMarketMan does: its destructor (meratmarketman.cpp:322-333) is the only place
 /// that empties them all, run by DestroyMeratMarketMan (unit_1414a1c30.cpp:635) at the app's teardown (ms2.cpp:2174); nothing clears
 /// them at the character select or a server change, every answer above replaces its own list. The ads also go with each 0x67
-/// request and when the field's play sub-scene closes (CloseMarketAndClearAds, uiservice.cpp:1154).
+/// request and when the field's play sub-scene closes (CloseMarketAndClearAds, uiservice.cpp:1154). The page lists
+/// go when the market closes (OnDialogClosed(0x4ec1) @0x140d5a1f0: ClearLists) and with every new page.
 /// </summary>
 public sealed class MeratHeldProducts
 {
@@ -38,6 +41,19 @@ public sealed class MeratHeldProducts
     public event Action<MeratProduct> Registered;
     /// <summary>OnProductSaleStateChanged of a held product.</summary>
     public event Action<MeratProduct> StateChanged;
+    /// <summary>The page lists of a 0x65 (its page 0..2) or 0x66 (3) answer: the open market's BuildItemList(page)
+    /// (meratmarketman.cpp:2058-2060, 2206-2208).</summary>
+    public event Action<int> ListsArrived;
+
+    readonly List<MeratProduct> premium = new(), second = new();
+    /// <summary>m_228: the home page's products (its three groups, then the flagged ones) or a category page's, or the ugc
+    /// products of home category 1 (0x66).</summary>
+    public IReadOnlyList<MeratProduct> Premium => premium;
+    /// <summary>m_248: the ugc products of home category 2 (0x66).</summary>
+    public IReadOnlyList<MeratProduct> Second => second;
+
+    /// <summary>ClearLists (@0x140d57e40, meratmarketman.cpp:1213): m_1f8, m_228 and m_248 emptied.</summary>
+    public void ClearLists() { premium.Clear(); second.Clear(); }
 
     /// <summary>FindProduct: the held product of a key, null when none.</summary>
     public MeratProduct Find(MeratKey key) => products.TryGetValue(key, out var p) ? p : null;
@@ -115,6 +131,7 @@ public sealed class MeratHeldProducts
     {
         products.Clear(); bookMarks.Clear(); SalesTotal = 0;
         adProducts.Clear(); AdFlags = 0; SellerState = 0;
+        ClearLists();
     }
 
     readonly List<MeratProduct> adProducts = new();
@@ -167,6 +184,22 @@ public sealed class MeratHeldProducts
                 break;
             case 0x12: case 0x13:
                 if (m.Products.Count > 0 && m.Products[0] is { Ugc: { } read } np && Find(np.Key) is { } held) held.Ugc = read;
+                break;
+            case 0x65:                                       // OnMainPageProducts (meratmarketman.cpp:2043-2128)
+                if (m.Page <= 2)
+                {
+                    ClearLists();                            // ReadHomePage / ReadCategoryPage
+                    if (m.Page == 0 && m.HomeGroups != null)
+                        foreach (var g in m.HomeGroups) if (g != null) foreach (var p in g) if (p != null) premium.Add(p);
+                    foreach (var p in m.Products) if (p != null) premium.Add(p);
+                }
+                ListsArrived?.Invoke(m.Page);
+                break;
+            case 0x66:                                       // OnUgcProductsPacket (meratmarketman.cpp:2182-2209)
+                ClearLists();
+                foreach (var p in m.Products)
+                    if (p?.Ugc is { } hu) { if (hu.HomeCategory == 1) premium.Add(p); else if (hu.HomeCategory == 2) second.Add(p); }
+                ListsArrived?.Invoke(3);
                 break;
             case 0x16:                                       // OnBookMarkList (@0x140d5da10): ClearBookMarks, then each read
                 bookMarks.Clear();

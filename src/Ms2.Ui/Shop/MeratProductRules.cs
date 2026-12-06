@@ -36,12 +36,7 @@ public static class MeratProductRules
     {
         if (product is not { Kind: 0, Premium: { } p }) return false;
         if (p.Flag108) return false;
-        if (strict || !p.FlagF0)
-        {
-            if (buyer.HasPlayer() && !IsLevelAllowed(buyer.Level(), p, buyer.LevelCap())) return false;   // FUN_140ebfdd0
-            if (!buyer.HasPlayer() || (p.JobFlags & JobBit(buyer.JobGroup())) == 0) return false;          // IsJobAllowed, CheckJobLimit 0xb5
-            if (p.AchievementId != 0 && !buyer.BeforeStartGrade(p.AchievementId, p.AchievementRank)) return false;   // FUN_140ebfb90
-        }
+        if ((strict || !p.FlagF0) && !BuyerAllowed(p, buyer)) return false;
         long now = buyer.ServerTime();
         if (IsSoldOut(p) || !IsSelling(p, now))
         {
@@ -50,6 +45,19 @@ public static class MeratProductRules
         }
         return !IsEventPeriod(p, now);
     }
+
+    /// <summary>The buyer checks of a premium product: FUN_140ebfdd0 (the level), IsJobAllowed (CheckJobLimit 0xb5) and
+    /// FUN_140ebfb90 (the achievement grade), as IsProductAvailable and UIMeratMarketDialog::FillBannerProducts (@0x1412fa370)
+    /// run them.</summary>
+    public static bool BuyerAllowed(MeratPremiumProduct p, MeratBuyer buyer)
+    {
+        if (buyer.HasPlayer() && !IsLevelAllowed(buyer.Level(), p, buyer.LevelCap())) return false;   // FUN_140ebfdd0
+        if (!buyer.HasPlayer() || (p.JobFlags & JobBit(buyer.JobGroup())) == 0) return false;          // IsJobAllowed
+        return p.AchievementId == 0 || buyer.BeforeStartGrade(p.AchievementId, p.AchievementRank);    // FUN_140ebfb90
+    }
+
+    /// <summary>IsBuyLimitReached (CMeratMarketPremiumProduct): a buy limit that the own buy count reached.</summary>
+    public static bool IsBuyLimitReached(MeratPremiumProduct p) => HasLimit(p) && p.BuyLimit != 0 && p.BuyCount >= p.BuyLimitMax;
 
     /// <summary>IsLevelAllowed (@0x140ebfc70, uimeratmarketcommon.cpp:832): the limits read unsigned, 0 meaning 1 and the level cap.</summary>
     public static bool IsLevelAllowed(int level, MeratPremiumProduct p, int levelCap)
@@ -71,7 +79,7 @@ public static class MeratProductRules
 
     /// <summary>IsSoldOut (@0x1406a0cc0): IsBuyLimitReached, IsLimitSoldOut (type 3) or IsHomeSoldOut (type 6).</summary>
     public static bool IsSoldOut(MeratPremiumProduct p) => HasLimit(p) && (
-        (p.BuyLimit != 0 && p.BuyCount >= p.BuyLimitMax) ||
+        IsBuyLimitReached(p) ||
         (p.Type == 3 && p.LimitCount != 0 && p.SoldCount >= p.LimitCount) ||
         (p.Type == 6 && p.LimitCount != 0 && p.HomeSoldCount >= p.LimitCount));
 

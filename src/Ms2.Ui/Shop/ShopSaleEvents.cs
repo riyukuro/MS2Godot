@@ -75,18 +75,23 @@ public sealed class ShopSaleEvents
     /// (highest rate, the first on a tie) of the events of its currency that cover id 0, its category, and for coupon flags above
     /// 0 the ids 10 (flags 2, 8) and 11 (flags 4, 0x10, FUN_14069ffc0); a sub product (type 2) takes its parent's flags.
     /// </summary>
-    public long SalePrice(PremiumProduct p, PremiumProduct parent = null)
+    public long SalePrice(PremiumProduct p, PremiumProduct parent = null) =>
+        SalePrice(p.Type, p.SalePrice, p.RandomSaleRate, p.Currency, parent != null && p.Type == 2 ? parent.CouponFlags : p.CouponFlags, p.CategoryId);
+
+    /// <summary>The same GetSalePrice of a meret market premium product (CMeratMarketPremiumProduct::GetSalePriceOf(0), the
+    /// premium block is a CDBPremiumProduct): the random sale rate is its m_n1b0.</summary>
+    public long SalePrice(MeratPremiumProduct p) => SalePrice(p.Type, p.SalePrice, p.RandomRate, p.Currency, p.CouponFlags, p.CategoryId);
+
+    long SalePrice(int type, long salePrice, int randomRate, int productCurrency, int flags, int categoryId)
     {
-        if (p.Type == 3 || p.Type == 6 || p.Type == 7) return p.SalePrice;
-        if (p.Type == 8)
+        if (type == 3 || type == 6 || type == 7) return salePrice;
+        if (type == 8)
         {
-            if (p.SalePrice == 0 || p.RandomSaleRate == 0) return 0;
-            return p.SalePrice * (100 - Math.Min((uint)p.RandomSaleRate, 100u)) / 100;
+            if (salePrice == 0 || randomRate == 0) return 0;
+            return salePrice * (100 - Math.Min((uint)randomRate, 100u)) / 100;
         }
-        int currency = p.Currency == 1 ? 100000 : p.Currency == 2 ? 100001 : 0;   // GetCurrencyItemId (:806)
-        if (currency == 0) return p.SalePrice;
-        int flags = p.CouponFlags;
-        if (parent != null && p.Type == 2) flags = parent.CouponFlags;
+        int currency = productCurrency == 1 ? 100000 : productCurrency == 2 ? 100001 : 0;   // GetCurrencyItemId (:806)
+        if (currency == 0) return salePrice;
         PremiumMarketSaleEvent best = null;
         if ((flags & 1) != 0)
             foreach (var e in events.Values)
@@ -94,7 +99,7 @@ public sealed class ShopSaleEvents
         Span<int> ids = stackalloc int[5];
         int n = 0;
         ids[n++] = 0;
-        if (p.CategoryId > 0) ids[n++] = p.CategoryId;
+        if (categoryId > 0) ids[n++] = categoryId;
         if (flags > 0 && flags != 1)
         {
             if ((flags & 2) != 0 || (flags & 8) != 0) ids[n++] = 10;
@@ -106,6 +111,6 @@ public sealed class ShopSaleEvents
             for (int j = 0; j < n; j++)
                 if (Covers(e, ids[j], currency) && (best == null || best.Rate < e.Rate)) best = e;
         }
-        return best != null ? Discounted(best, (int)p.SalePrice) : p.SalePrice;
+        return best != null ? Discounted(best, (int)salePrice) : salePrice;
     }
 }

@@ -21,10 +21,13 @@ namespace Ms2.Ui.Shop;
 /// <item>The search (OnClickSearchAll @0x14130e350 with ApplySearchAll @0x141310110 and FillSearchData @0x14130fc10) reads the movie's
 /// getSearchAllData, runs the ban check, fills the condition and marks a send; <see cref="Tick"/> (vfunc_15) sends it, mode 0x68 for a
 /// search and 0x1b for a category list. A page request (OnChangePageRequest) sets the page and the direction and marks a send.</item>
+/// <item>The home tab (feature 0x108): the merat ad banners (<see cref="ApplyBanners"/>, the "banners" data and
+/// homeBannerShowTick), the home rows of the page 0 answer (<see cref="BuildItemList"/>, FillBannerProducts kind 2) and the limited
+/// rows (<see cref="BuildLimitedRows"/>); my shop's register / remove / update callers (<see cref="OnRegisterItem"/>).</item>
 /// </list>
 /// STILL-OPEN: the shop rows and the result paging of the answers (the premium row writer, CMeratMarketPremiumProduct rows, the category
-/// lists BuildCategoryList and BuildShopTabs, the best pages), the home banners and the premium sale, the limited tab and the random
-/// sale picks, my shop / basket / bookmark tab commands (OnCommandMyShop, OnCommandBasket, OnCommandBookmark, OnCommandLimited), the
+/// lists BuildCategoryList and BuildShopTabs, the best pages, BuildItemList's kinds 1-3 and the home without feature 0x108), the
+/// banner image and link kind, the random sale picks, my shop / basket / bookmark tab commands (OnCommandMyShop, OnCommandBasket, OnCommandBookmark, OnCommandLimited), the
 /// avatars (InitAvatars, OnChangeModel, equip all, un-equip, preview coloring), buy / report / recipe / preview / basket / bookmark
 /// of a row, the ugc terms box (ShowUgcTerms, region 1 only), the refresh buttons' cool-down gate (vfunc_43 of the platform), the star
 /// shop, the model house button (feature 0xec), the blind targets, the big-data log, FUN_1418bee30(data, 10000), the market mode 0x65
@@ -104,6 +107,21 @@ public sealed class MeratMarketDialogController : UiController
     bool eventTabAdded;
     /// <summary>FUN_1422dc430: OnLoadComplete ran.</summary>
     bool loadDone;
+    /// <summary>FUN_14096b540(2, ...) of CAdBannerManagerCli (OnLoadInit @0x1412e91a0): the running "merat" banners of the client's
+    /// language slot, then of slot -1.</summary>
+    public Func<IReadOnlyList<AdBannerData>> MeratBanners = () => Array.Empty<AdBannerData>();
+    /// <summary>ShowHelper (@0x14130b610, uimeratmarketdialog.cpp:5775): the game menu's event mark (UIGameMenuDialog 0x4e28,
+    /// FUN_14193daf0).</summary>
+    public Action<bool> ShowHelperMark = _ => { };
+    /// <summary>CDBPremiumProduct::GetSalePrice with the running sale events, for the market rows.</summary>
+    public Func<MeratPremiumProduct, long> SalePrice = p => p.SalePrice;
+    /// <summary>m_banner (ShopBannerManager): the banners keyed by their name (AddBanner, SetAt of m_strName, no case).</summary>
+    readonly SortedDictionary<string, MeratBanner> banners = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>m_dirty flag 2: the home banners are to be built again at the next frame.</summary>
+    bool bannersDirty;
+    /// <summary>m_2f3: the dialog was opened on a query (OpenBannerProduct, OpenBannerSeller, OpenBannerSearch, OnModelLoaded,
+    /// RunQuery, SearchByText, SearchByCategory). STILL-OPEN: none of these setters is ported, so it stays false.</summary>
+    bool queryOpened;
 
     // ---- state --------------------------------------------------------------------------------------------------------
     /// <summary>m_250, the current tab.</summary>
@@ -150,6 +168,7 @@ public sealed class MeratMarketDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        ApplyBanners(MeratBanners());   // OnLoadInit (@0x1412e91a0)
         layerPage = Host.Child("m_layerPage");
         var tabs = new List<object>();
         BuildTabs(tabs);
@@ -202,7 +221,7 @@ public sealed class MeratMarketDialogController : UiController
         layerPage = null;
         Array.Clear(loaded);
         SendPending = SearchPending = false;
-        eventTabAdded = LimitedShown = loadDone = false;
+        eventTabAdded = LimitedShown = loadDone = queryOpened = bannersDirty = false;
     }
 
     /// <summary>DefaultTab (@0x14130abd0, uimeratmarketdialog.cpp:5603): the asked tab (the client's MeratMarketOpenTab game event),
@@ -234,13 +253,14 @@ public sealed class MeratMarketDialogController : UiController
     }
 
     /// <summary>RefreshLimitedTab (@0x14130ce70, uimeratmarketdialog.cpp:6049), from the 0x67 answer of flag 2: an unloaded limited
-    /// tab is appended once (appendLimitedTab at 3 with feature 0x108, else appendTab) and opened when it is the default tab; a
-    /// loaded one is shown again. STILL-OPEN: FUN_14130db60's buildItemList of the banner rows (the premium row writer), m_2f3
-    /// (set by the avatar load and the banner / category queries, not ported) and ShowHelper's game menu mark (FUN_14193daf0).</summary>
+    /// tab is appended once (appendLimitedTab at 3 with feature 0x108, else appendTab) and opened when it is the default tab and the
+    /// dialog was not opened on a query (m_2f3); a loaded one is shown again. The limited rows are built again in every case
+    /// (FUN_14130db60, also on a skip).</summary>
     public void RefreshLimitedTab(bool skip)
     {
-        if (Host?.Entity == null || !loadDone || skip) return;
-        if (!loaded[7])
+        if (Host?.Entity == null || !loadDone) return;
+        if (skip) { }
+        else if (!loaded[7])
         {
             if (!eventTabAdded && HasEventTab())
             {
@@ -250,18 +270,20 @@ public sealed class MeratMarketDialogController : UiController
                 if (Feature(0x108)) Host.Invoke(Host.Entity, "appendLimitedTab", ToArray(tab), 3);
                 else Host.Invoke(Host.Entity, "appendTab", ToArray(tab));
             }
-            if (DefaultTab() == 7) Host.Invoke(Host.Entity, "changeTab", 7);
+            if (!queryOpened && DefaultTab() == 7) Host.Invoke(Host.Entity, "changeTab", 7);
         }
         else if (!LimitedShown)
         {
             LimitedShown = true;
             Host.Invoke(Host.Entity, "setVisibleLimitedTab", true);
         }
+        BuildLimitedRows();
     }
 
     /// <summary>AddEventTab (@0x1412fb7e0, uimeratmarketdialog.cpp:3112).</summary>
     void AddEventTab(List<object> tabs)
     {
+        if (!eventTabAdded) ShowHelperMark(true);
         eventTabAdded = true;
         AddTab(tabs, 7, "$s_meratmarket_title_limited", "$s_meratmarket_tooltip_tab_limited", "UIMeratMarketDialog_limited", "UIMeratMarketDialog_tab_limited");
     }
@@ -282,9 +304,105 @@ public sealed class MeratMarketDialogController : UiController
         Host.Set(counter, "text", Ms2.Quest.ClientFormat.Format(Model.Tables.Common("s_common_cur_max") ?? "", Held.Count, 100));
     }
 
-    object Page(int tab)
+    // ---- banners and the banner rows ------------------------------------------------------------------------------------
+    /// <summary>ApplyBanners (@0x1412ee610, uimeratmarketdialog.cpp:1457): the banners again, typed by their type name (0xcf for
+    /// "limited_", 0xd2 for "homeproduct_" with feature 0x108, else 0xcc); a loaded home tab rebuilds them at the next frame.
+    /// FUN_141347c30 (@0x141347c30) keeps the type name, the two texts and the type. STILL-OPEN: the image (FUN_14102a0b0 of the
+    /// url in the banner's last string, no recovered body) and the link kind (GetBannerLinkKind of the first text) are not
+    /// ported, so imgpath is empty (the client's "no image yet").</summary>
+    void ApplyBanners(IReadOnlyList<AdBannerData> list)
     {
-        var page = layerPage == null ? null : Host.Get(layerPage, TabName(tab) + "Page");
+        banners.Clear();
+        bool home = Feature(0x108);
+        if (list != null)
+            foreach (var b in list)
+            {
+                if (b == null) continue;
+                string name = b.TypeName ?? "";
+                int type = name.StartsWith("limited_", StringComparison.Ordinal) ? 0xcf
+                    : home && name.StartsWith("homeproduct_", StringComparison.Ordinal) ? 0xd2 : 0xcc;
+                banners[name] = new MeratBanner { Name = name, Name2 = b.Str30 ?? "", Name3 = b.Str38 ?? "", Type = type };
+            }
+        if (loadDone && loaded[0]) bannersDirty = true;
+    }
+
+    /// <summary>WriteBanners: every banner's vfunc_1 (@0x141347dd0): imgpath and name.</summary>
+    List<object> WriteBanners()
+    {
+        var list = new List<object>(banners.Count);
+        foreach (var b in banners.Values) list.Add(Host.Obj(("imgpath", b.ImgPath), ("name", b.Name)));
+        return list;
+    }
+
+    /// <summary>The banner of a name (FindBanner), null for none.</summary>
+    public MeratBanner FindBanner(string name) => banners.TryGetValue(name ?? "", out var b) ? b : null;
+
+    /// <summary>FillBannerProducts (@0x1412fa370, uimeratmarketdialog.cpp:2920): a row of <paramref name="type"/> (FUN_1409bbf30:
+    /// 1 the limited row, 2 the home row) for every product that can be shown; a limited set (type 3) is skipped when hidden
+    /// (m_b108) or when the buyer fails it (m_bf0 not set). A premium product with no tag (FUN_1406a0fe0: m_n9c 0) links the banner
+    /// of its category to the row. Returns the rows added. The generic row of type 2 without feature 0x108 is not ported (the
+    /// only caller asks type 2 with the feature).</summary>
+    int FillBannerProducts(int type, List<object> rows, IReadOnlyList<MeratProduct> list)
+    {
+        int added = 0;
+        var env = new MeratRowEnv { Model = Model, Now = Buyer.ServerTime(), SalePrice = SalePrice };
+        foreach (var p in list)
+        {
+            if (p == null) continue;
+            var m = p.Premium;
+            if (p.Kind == 0 && m != null && m.Type == 3)
+            {
+                if (m.Flag108) continue;
+                if (!m.FlagF0 && !MeratProductRules.BuyerAllowed(m, Buyer)) continue;
+            }
+            if (type == 2 && !Feature(0x108)) continue;
+            MeratBanner banner = null;
+            if ((m?.BannerTag ?? 0) == 0 && FindBanner(m?.Category ?? "") is { } b)
+            {
+                banner = b;
+                b.Product = added;
+                b.Key = p.Key;
+            }
+            var row = type == 2 ? MeratMarketRows.Home(p, banner, env) : MeratMarketRows.Limited(p, banner, env);
+            if (row == null) continue;
+            rows.Add(Host.ToAs(row));
+            added++;
+        }
+        return added;
+    }
+
+    /// <summary>
+    /// BuildItemList (@0x14130c670, uimeratmarketdialog.cpp:5974), after a 0x65 page or the 0x66 list: on the home tab with feature
+    /// 0x108, buildHomeItemList with the home rows of the held page list (m_228).
+    /// STILL-OPEN: the shop tabs (kinds 1 and 2: buildItemList of the first 18 rows with the page data), the old home (no 0x108:
+    /// arr and arr1) and the designers' list (kind 3) go through FillProductRow, whose premium row (ASMeratMarketProduct of a
+    /// premium product) and ugc icon (CUgcManager FUN_141885d20 / FUN_1418841f0) are not ported, so they draw nothing.
+    /// </summary>
+    public void BuildItemList(int kind)
+    {
+        if (Host?.Entity == null || kind is < 0 or > 3 || Page(kind) is not { } page) return;
+        if (kind != 0 || !Feature(0x108)) return;
+        var rows = new List<object>();
+        if (Held.Premium.Count > 0) FillBannerProducts(2, rows, Held.Premium);
+        Host.Invoke(page, "buildHomeItemList", Host.Obj(("arr", ToArray(rows))));
+    }
+
+    /// <summary>FUN_14130db60 (@0x14130db60, uimeratmarketdialog.cpp:6171): on the limited tab, buildItemList of the limited rows
+    /// of the ad products.</summary>
+    void BuildLimitedRows()
+    {
+        if (Host?.Entity == null || Tab != 7 || Page(7) is not { } page) return;
+        var rows = new List<object>();
+        int count = FillBannerProducts(1, rows, Held.AdProducts);
+        Host.Invoke(page, "buildItemList", ToArray(rows), count, true);
+    }
+
+    /// <summary>GetPage (@0x14130a410, uimeratmarketdialog.cpp:5500): the layer's child named the tab's name and "Page" (the
+    /// movie's createPage adds it with addChild, so it is a child, not a member).</summary>
+    internal object Page(int tab)
+    {
+        if (layerPage == null || Host?.Entity == null) return null;
+        var page = Host.Invoke(layerPage, "getChildByName", TabName(tab) + "Page");
         return page == null || page is Undefined ? null : page;
     }
 
@@ -399,8 +517,8 @@ public sealed class MeratMarketDialogController : UiController
         switch (tab)
         {
             case 0:
-                data.Add(("banners", ToArray(Array.Empty<object>())));
-                data.Add(("homeBannerShowTick", 0));   // MeratMarketHomeBannerShowTick: STILL-OPEN
+                data.Add(("banners", ToArray(WriteBanners())));
+                data.Add(("homeBannerShowTick", Model.Tables.MeratMarketHomeBannerShowTick));
                 break;
             case 4:
                 Send(new MeretMarketModeRequest(0x0b));
@@ -424,9 +542,9 @@ public sealed class MeratMarketDialogController : UiController
                 AddGenderJob(data, false);
                 break;
         }
-        var page = layerPage == null ? null : Host.Get(layerPage, TabName(tab) + "Page");
-        if (page != null && page is not Undefined)
+        if (Page(tab) is { } page)
             Host.Invoke(Host.Entity, "initDataTo", page, Host.Obj(data.ToArray()), shop == 2 ? "" : shop == 0 ? "premium" : "ugc");
+        if (tab == 7) BuildLimitedRows();
     }
 
     /// <summary>SetGenderSelection and FillJobDropDown: the player's gender and job, or every gender and job.</summary>
@@ -501,8 +619,7 @@ public sealed class MeratMarketDialogController : UiController
             if (word.Length == 0) return;
             if (BanText(word) is { } message)
             {
-                var page = layerPage == null ? null : Host.Get(layerPage, TabName(Tab) + "Page");
-                if (page != null && page is not Undefined)
+                if (Page(Tab) is { } page)
                 {
                     Host.Invoke(page, "buildItemList", DataProvider(Array.Empty<object>()), 0, true);
                     Host.Invoke(page, "updateNoticeText", Ms2.Quest.ClientFormat.Format(Model.Tables.Common(0xa13), message));
@@ -548,6 +665,11 @@ public sealed class MeratMarketDialogController : UiController
     /// mode 0x1b with the condition (the page fix-up of SendMeretMarketMode27: the page stepping back by four).</summary>
     public void Tick()
     {
+        if (bannersDirty && Host?.Entity != null)
+        {
+            bannersDirty = false;
+            Host.Invoke(Host.Entity, "buildBanners", ToArray(WriteBanners()));
+        }
         if (!SendPending || Host?.Entity == null) return;
         SendPending = false;
         if (!SearchPending && IsShopCategory(SearchCategory)) { Send(new MeretMarketTabRequest((byte)ShopKindOf(Tab), (byte)SearchCategory)); return; }

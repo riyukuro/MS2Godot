@@ -263,6 +263,19 @@ public sealed class GameMenuController : UiController
         return Rt.IsNullish(entry) ? null : Host.Invoke(entry, "getChildByName", "m_button") is { } b && !Rt.IsNullish(b) ? b : null;
     }
 
+    /// <summary>FUN_14193daf0 (@0x14193daf0, uigamemenudialog.cpp:2314), the merat market's mark (UIMeratMarketDialog::ShowHelper):
+    /// the button of menu 0xf's top entry (its name, else its name with "_event") gets the layerName of menu 0xf's own name, with
+    /// "_event" when <paramref name="on"/>.</summary>
+    public void SetEventMark(bool on)
+    {
+        if (Host?.Entity == null) return;
+        const int id = 0xf;
+        string name = MenuName(Table.FindTopId(id));
+        var item = MenuItem(name) ?? MenuItem(name + "_event");
+        if (item == null || Table.Find(id) is not { } def) return;
+        Host.Set(item, "layerName", on ? def.Name + "_event" : def.Name);
+    }
+
     /// <summary>FUN_141938ae0 (@0x141938ae0): nothing without a local player; else setNotifyCount(the entry's name, count) on
     /// its top entry's button. The character ability's (0x4f0c) count is <paramref name="value"/> itself (it is not kept:
     /// RefreshMenu sends 0).</summary>
@@ -342,7 +355,7 @@ public sealed class GameMenuController : UiController
     /// <summary>
     /// vfunc_15 @0x141937980 (uigamemenudialog.cpp:1066), each frame: a dirty menu runs RefreshMenu once. Returns whether it ran.
     /// The vfunc_55 test (a closing dialog) never holds for this always-on dialog without a tween.
-    /// STILL-OPEN: the m_bPetUpdate step (the merat market's ad product mark, FUN_14193daf0).
+    /// STILL-OPEN: the m_bPetUpdate step (its call of the merat market's mark, <see cref="SetEventMark"/>, is not ported).
     /// </summary>
     public bool Update()
     {

@@ -122,6 +122,7 @@ public sealed partial class GameTables
         MaxClosetMaxCount = (int)k.Float("MaxClosetMaxCount", MaxClosetMaxCount);
         ShowNameTagEnchantItemGrade = k.Int("ShowNameTagEnchantItemGrade", ShowNameTagEnchantItemGrade);
         ShowNameTagEnchantLevel = k.Int("ShowNameTagEnchantLevel", ShowNameTagEnchantLevel);
+        MeratMarketHomeBannerShowTick = k.Int("MeratMarketHomeBannerShowTick", MeratMarketHomeBannerShowTick);
         MaxClosetTabNameLength = (int)k.Float("MaxClosetTabNameLength", MaxClosetTabNameLength);
         WeddingCoolingOffDay = (int)k.Float("WeddingCoolingOffDay", WeddingCoolingOffDay);
         UgcHomeExtensionNoticeDate = (int)k.Float("UgcHomeExtensionNoticeDate", UgcHomeExtensionNoticeDate);
@@ -716,6 +717,9 @@ public sealed partial class GameTables
     /// <summary>The name tag enchant condition's least rarity and enchant level (Client::Constants ShowNameTagEnchantItemGrade,
     /// ShowNameTagEnchantLevel; constantsblocks.cpp:1497-1498).</summary>
     public int ShowNameTagEnchantItemGrade = 4, ShowNameTagEnchantLevel = 7;
+    /// <summary>ClientConstants MeratMarketHomeBannerShowTick (Define default 6000, unit_1402ab440_constantsblocks.cpp:1499): the
+    /// merat market home's banner turn (LoadTab of the home tab: homeBannerShowTick).</summary>
+    public int MeratMarketHomeBannerShowTick = 6000;
 
     /// <summary>ClientConstants WeddingCoolingOffDay (Define default 7, unit_1402ab440_constantsblocks.cpp:1228): the days after the
     /// divorce request time that WeddingProxy::GetDivorceTime adds.</summary>

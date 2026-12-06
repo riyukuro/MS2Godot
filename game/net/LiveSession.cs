@@ -1464,6 +1464,8 @@ public partial class LiveSession : Node
     public readonly Dictionary<byte, MeretMarketBrowse> MeretMarketLast = new();
     /// <summary>CMeratMarketMan's held products (the seller's own listings), applied before the answer's dialogs see it.</summary>
     public readonly Ms2.Ui.Shop.MeratHeldProducts MeratHeld = new();
+    /// <summary>CAdBannerManagerCli: the ad banners of the last BannerList.</summary>
+    public readonly Ms2.Ui.Shop.AdBannerStore AdBanners = new();
     /// <summary>The game connection closed: a run waiting for an answer cannot get it.</summary>
     public event Action GameLinkLost;
     /// <summary>SendMeretMarketMode30 (0x39, sub-mode 0x1e): one queued merat market purchase.</summary>
@@ -4058,7 +4060,7 @@ public partial class LiveSession : Node
                 MoveEventFieldReceived?.Invoke(m.Mode);
             }
             else if (game.Is(p, Inbound.BannerList))
-                { Ms2.Net.Packets.BannerList.Read(p.Reader()); ReadNotApplied("BannerList", 0); }   // CAdBannerManagerCli::OnBannerList (adbannermanagercli.cpp:31): the ad banner manager and its consumers (cash shop, title) are not ported
+                AdBanners.Apply(Ms2.Net.Packets.BannerList.Read(p.Reader()));   // CAdBannerManagerCli::OnBannerList (adbannermanagercli.cpp:31): the list kept; the merat market reads it (its other consumers, the cash shop and the titles, are not ported)
             else if (game.Is(p, Inbound.ServerList)) { }   // the server list sent again after the field entry: CSceneStateGame::OnPacket has no case for it (only CSceneStateLogin::OnPacket reads it, scenestatelogin.cpp:117), so the client drops it unread
             else if (game.Is(p, Inbound.World)) { }   // CSceneStateGame::OnWorld (scenestategame.cpp:3883) reads no field: it sets WorldService m_2bc = 1 (worldservice_1.cpp:459), which no port code reads
             else if (game.Is(p, Inbound.Wedding))

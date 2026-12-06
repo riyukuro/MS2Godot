@@ -13,7 +13,7 @@ namespace Ms2.Ui.Tests;
 /// vfunc_28 @0x1412ea0e0, UIMeratMarketRegisterDialog, UIBlueprintMarketDialog @0x140bb9f50): each loads and takes its init data, every
 /// callback of the movie is answered, and the sends go out as packets. Runs on both data sets.</summary>
 [DataFixture]
-public class MeratMarketDialogTests
+public partial class MeratMarketDialogTests
 {
     static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
     static readonly PerDataSet<PackSet> packsBySet = new();

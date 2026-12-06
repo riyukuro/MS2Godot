@@ -70,7 +70,7 @@ public partial class HudScene
             OpenTab = tab,
             Command = (name, args) => GD.Print($"merat market: {name} is not in this HUD"),
         };
-        Action<int> ads = null;
+        Action<int> ads = null, lists = null;
         if (live != null)
         {
             c.BookMarkCount = () => live.MeratHeld.BookMarkCount;
@@ -87,7 +87,13 @@ public partial class HudScene
             // OnAdProducts (meratmarketman.cpp:2158-2161): the open market's limited tab on a flag 2 answer.
             ads = flags => { if ((flags & 2) != 0 && !c.IsClosed) c.RefreshLimitedTab(live.MeratHeld.AdProducts.Count == 0); };
             live.MeratHeld.AdProductsArrived += ads;
+            c.MeratBanners = () => live.AdBanners.Running(Ms2.Ui.Shop.AdBannerStore.Merat, ClientLanguageIndex(), live.ServerTime);
+            c.SalePrice = live.SaleEvents.SalePrice;
+            // 0x65 / 0x66 BuildItemList (CMeratMarketMan)
+            lists = kind => { if (!c.IsClosed) c.BuildItemList(kind); };
+            live.MeratHeld.ListsArrived += lists;
         }
+        c.ShowHelperMark = on => gameMenu?.SetEventMark(on);
         // vfunc_65 (MeretMarket 0x6b, 0x16, 0x67) runs before the movie loads (the MovieDialog loads in its constructor): the 0x67
         // request drops the held ads first, so BuildTabs adds no limited tab from an earlier answer and the answer appends it once
         c.Open();
@@ -96,7 +102,14 @@ public partial class HudScene
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
-            if (ads != null) live.MeratHeld.AdProductsArrived -= ads;
+            if (ads != null)
+            {
+                live.MeratHeld.AdProductsArrived -= ads;
+                live.MeratHeld.ListsArrived -= lists;
+                // OnDialogClosed(0x4ec1) (meratmarketman.cpp:1602): the page lists cleared and the pending buys finished
+                live.MeratHeld.ClearLists();
+                liveShop?.Purchases.Cancel();
+            }
             m.Host.Unload();
             m.QueueFree();
             if (meratMarketMovie == m) meratMarketMovie = null;

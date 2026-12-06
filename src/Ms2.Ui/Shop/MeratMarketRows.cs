@@ -51,4 +51,166 @@ public static class MeratMarketRows
         };
         return row;
     }
+
+    /// <summary>FUN_14069c3e0 (meratmarketbasketinfo.cpp:217): the price type's money kind (1 the merets, 2 the red merets).</summary>
+    static int MoneyKind(int priceType) => priceType switch { 0 => 1, 1 => 3, 2 => 9, 3 => 0x11, _ => 1 };
+
+    /// <summary>FUN_1418fef90 (uicommon.cpp:956): s_common_merat_large (kind 3) or s_common_redmerat_large (kind 9) of the
+    /// grouped amount, else "".</summary>
+    public static string MeratLarge(UiModel model, int kind, long amount) => kind switch
+    {
+        3 => Ms2.Quest.ClientFormat.Format(model.Tables.Common("s_common_merat_large") ?? "", AchieveTexts.Group(amount)),
+        9 => Ms2.Quest.ClientFormat.Format(model.Tables.Common("s_common_redmerat_large") ?? "", AchieveTexts.Group(amount)),
+        _ => "",
+    };
+
+    /// <summary>
+    /// The limited row (ASMeratMarketLimitedProduct, asitemslot.cpp) of the premium product <paramref name="p"/>, or null for
+    /// a user-designed product. <paramref name="productType"/> is the row's m_nProductType (1 limited, 2 home). vfunc_1
+    /// (@0x1409bdea0): asProductType (the base vfunc_1 @0x1409bc2c0), productOID, productUIType 4, the banner's look (type
+    /// "banner" and its image) or "normal" with bg{m_n9c}; then vfunc_7, the price (FUN_1409be940), SetRemainAndSoldOut, vfunc_8
+    /// and isPcBang (m_n10c above 0). The home row's own vfunc_7 / vfunc_8 replace the limited ones.
+    /// STILL-OPEN: desc (vfunc_7 @0x1409be500 / home @0x1409c0170): the dates go through FUN_141b70f90, which has no recovered
+    /// body, and the buy limit / level texts (FUN_1409e3050, GetLevelLimitText) are not ported, so desc is not set; the random
+    /// sale price of a type 7 / 8 product with a random sale id (SetRandomPaybackPrice @0x1409bef00, FUN_1409bf300) needs
+    /// IsNotRecentDayChange (IsRandomSaleExpired @0x1406a0090) and is not set.
+    /// </summary>
+    public static Dictionary<string, object> Limited(MeratProduct p, MeratBanner banner, MeratRowEnv env, int productType = 1)
+    {
+        if (p?.Premium is not { } m) return null;
+        bool home = productType == 2;
+        var row = new Dictionary<string, object>
+        {
+            ["asProductType"] = productType,
+            ["productOID"] = Key(p.Key),
+            ["productUIType"] = 4,
+        };
+        if (banner != null) { row["type"] = "banner"; row["bgPath"] = banner.ImgPath ?? ""; }
+        else { row["type"] = "normal"; row["bgPath"] = m.BannerTag > 0 ? "bg" + m.BannerTag.ToString(System.Globalization.CultureInfo.InvariantCulture) : ""; }
+        if (!home) row["itemName"] = m.Name ?? "";   // vfunc_7: GetName; the home vfunc_7 sets only desc
+        Price(row, m, env);
+        RemainAndSoldOut(row, m, env.Model);
+        if (home) HomeTimes(row, m, env.Now);
+        else row["expired"] = !MeratProductRules.IsSelling(m, env.Now);   // vfunc_8 @0x1409bfc20: IsNotSelling
+        row["isPcBang"] = m.PcCafe > 0;
+        return row;
+    }
+
+    /// <summary>
+    /// The home row (ASMeratMarketHomeProduct::vfunc_1 @0x1409bfd70): the limited row, productUIType by the product type (6 is
+    /// 1, 7 is 2, 8 is 3, else 0), the item fields (FUN_1409c05d0 @0x1409c05d0: sn, itemGrade, iconPath, itemCount when the item
+    /// stacks, ugctag false), isPreview (the event period) and, out of preview, the extra button of m_n158 (2: the changeable
+    /// label). STILL-OPEN: m_n158 1 (PaybackManagerClient::GetMenuButton), the gacha coin shop button and itemSeason
+    /// (ItemGachaBoxTable FUN_14059e6a0 / GetSeasonByCoinOrBoxItemId, the table is not loaded) and the job filter's disable
+    /// (UIMeratMarketCommon::WeaponType::FUN_140ebb780) are not set.
+    /// </summary>
+    public static Dictionary<string, object> Home(MeratProduct p, MeratBanner banner, MeratRowEnv env)
+    {
+        var row = Limited(p, banner, env, 2);
+        if (row == null) return null;
+        var m = p.Premium;
+        row["productUIType"] = m.Type switch { 6 => 1, 7 => 2, 8 => 3, _ => 0 };
+        row["sn"] = m.Id;
+        row["itemGrade"] = (int)m.Grade;
+        if (env.Model.Tables.Items.Get(m.ItemId) is { } data)
+        {
+            row["iconPath"] = data.IconPath ?? "";
+            if (data.SlotMax > 1) row["itemCount"] = m.Quantity;
+        }
+        row["ugctag"] = false;
+        bool preview = MeratProductRules.IsEventPeriod(m, env.Now);
+        row["isPreview"] = preview;
+        if (!preview && m.Value158 == 2)
+        {
+            row["extraButtonText"] = "$s_meratmarket_text_changeable_extra_button_label";
+            row["showExtraButton"] = true;
+        }
+        return row;
+    }
+
+    /// <summary>FUN_1409be940 (@0x1409be940): FUN_1409be9b0 for every type, a type 7 / 8 product only while it has no random
+    /// sale id (IsRandomSaleExpired's first test).</summary>
+    static void Price(Dictionary<string, object> row, MeratPremiumProduct m, MeratRowEnv env)
+    {
+        if ((m.Type == 7 || m.Type == 8) && m.RandomSale != 0) return;
+        bool free = false;
+        int flags = m.Currency;
+        if ((flags & 1) != 0)
+        {
+            long price = m.Price, sale = env.SalePrice(m);
+            row["price"] = price > sale ? AchieveTexts.Group(price) : "";
+            row["salePrice"] = MeratLarge(env.Model, MoneyKind(1), sale);
+            row["priceType"] = 1;
+            free = price == 0 && sale == 0;
+            row["showFreeText"] = free;
+        }
+        if (!free && (flags & 2) != 0)
+        {
+            long price = m.Price, sale = env.SalePrice(m);
+            row["price2"] = price > sale ? AchieveTexts.Group(price) : "";
+            row["salePrice2"] = MeratLarge(env.Model, MoneyKind(2), sale);
+            row["priceType2"] = 2;
+        }
+    }
+
+    /// <summary>SetRemainAndSoldOut (@0x1409bf780): a home sale (type 6) with a limit shows the remaining count or the sold out
+    /// text (a limited set's text is made and dropped); soldOut is the buy limit for types 0..2, else the stock with
+    /// soldOutBuyLimit the buy limit.</summary>
+    static void RemainAndSoldOut(Dictionary<string, object> row, MeratPremiumProduct m, UiModel model)
+    {
+        string remain = "";
+        bool soldOut = false;
+        if (m.Type == 3 && m.LimitCount > 0) soldOut = Math.Max(0, m.LimitCount - m.SoldCount) == 0;
+        else if (m.Type == 6 && m.LimitCount > 0)
+        {
+            int n = Math.Max(0, m.LimitCount - m.HomeSoldCount);
+            if (n == 0) { soldOut = true; remain = model.Tables.Common("s_meratmarket_limited_soldout") ?? ""; }
+            else remain = Ms2.Quest.ClientFormat.Format(model.Tables.Common("s_meratmarket_limited_remain") ?? "", AchieveTexts.Group(n));   // FUN_140763e10
+        }
+        if (remain.Length != 0) row["remain"] = remain;
+        bool reached = MeratProductRules.IsBuyLimitReached(m);
+        if (m.Type is 0 or 1 or 2) row["soldOut"] = reached;
+        else { row["soldOut"] = soldOut; row["soldOutBuyLimit"] = reached; }
+    }
+
+    /// <summary>The home row's vfunc_8 (@0x1409c0430): a home sale counts down to its next sale start (and flags the first sale
+    /// before it starts) or to its end and the next start; any other type is expired off sale and out of its event period.</summary>
+    static void HomeTimes(Dictionary<string, object> row, MeratPremiumProduct m, long now)
+    {
+        if (m.Type == 6)
+        {
+            if (now < m.Time178)
+            {
+                row["startNextSaleRemainTime"] = m.Time178 - now;
+                if (m.RandomArg1 == 1) row["firstSaleTimeBefore"] = true;
+            }
+            else
+            {
+                row["endSaleRemainTime"] = m.RandomSaleEnd - now;
+                row["startNextSaleRemainTime"] = m.Time198 - now;
+            }
+        }
+        else row["expired"] = !MeratProductRules.IsSelling(m, now) && !MeratProductRules.IsEventPeriod(m, now);
+    }
+}
+
+/// <summary>The clock, the tables and the sale price (CDBPremiumProduct::GetSalePrice with the running sale events) a market row
+/// reads.</summary>
+public sealed class MeratRowEnv
+{
+    public UiModel Model;
+    /// <summary>GetServerTime, unix seconds.</summary>
+    public long Now;
+    public Func<MeratPremiumProduct, long> SalePrice = p => p.SalePrice;
+}
+
+/// <summary>MeratMarketShopBannerInfo (FUN_141347c30 @0x141347c30): one banner of the market (AdBannerManagerCli's "merat"
+/// banners): m_strName the banner's type name, m_strName2 / m_strName3 its texts, m_nType the banner kind (0xcf limited, 0xd2 the
+/// home product, else 0xcc), the image path and the row the banner links to (m_nProduct, m_key).</summary>
+public sealed class MeratBanner
+{
+    public string Name = "", Name2 = "", Name3 = "", ImgPath = "";
+    public int Type;
+    public int Product = -1;
+    public MeratKey Key;
 }
