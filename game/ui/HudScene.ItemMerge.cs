@@ -78,14 +78,14 @@ public partial class HudScene
                     if (p.Error != 0) { if (ItemMergeOpen) itemMerge.ShowMergeError(p.Error); return; }
                     if ((live.Items.Get(p.Uid) ?? live.Me.Equips?.FirstOrDefault(x => x.Uid == p.Uid)) is { } e)
                     {
-                        ItemReader.ReadBodyInto(r, e);
+                        ItemReader.ReadBodyInto(r, e, live.GameProfile);
                         if (ItemMergeOpen) itemMerge.ShowMergeResult(InventoryController.ToItem(e, items));
                     }
                     return;
                 case 6:
                     if (live.Items.Get(p.Uid) is { } inv)
                     {
-                        ItemReader.ReadBodyInto(r, inv);
+                        ItemReader.ReadBodyInto(r, inv, live.GameProfile);
                         if (ItemRevertOpen) itemRevert.ShowReverted(InventoryController.ToItem(inv, items));
                     }
                     return;

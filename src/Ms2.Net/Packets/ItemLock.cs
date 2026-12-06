@@ -18,7 +18,10 @@ public abstract record ItemLockMessage {
     public sealed record Other(int Mode) : ItemLockMessage;
 
     /// <summary>Reads one message. <paramref name="find"/> gives the inventory item of an uid: mode 3 needs it for the body layout.</summary>
-    public static ItemLockMessage Read(ByteReader r, Func<long, EquipItem> find) {
+    public static ItemLockMessage Read(ByteReader r, Func<long, EquipItem> find) => Read(r, find, ProtocolProfile.Kms2525);
+
+    /// <summary>As above; mode 3's item bodies are read in the profile's layout.</summary>
+    public static ItemLockMessage Read(ByteReader r, Func<long, EquipItem> find, ProtocolProfile profile) {
         int mode = r.ReadByte();
         switch (mode) {
             case 1: { long uid = r.ReadLong(); return new Locked(uid, (ushort) r.ReadShort()); }
@@ -31,7 +34,7 @@ public abstract record ItemLockMessage {
                     var it = find(uid);
                     if (it == null) { l.Add((uid, null)); break; }   // the client reads no body for an unknown uid; the rest is not parsed
                     var copy = new EquipItem { Id = it.Id, Uid = it.Uid, Rarity = it.Rarity, Slot = it.Slot, InventorySlot = it.InventorySlot };
-                    ItemReader.ReadBodyInto(r, copy);
+                    ItemReader.ReadBodyInto(r, copy, profile);
                     l.Add((uid, copy));
                 }
                 return new Applied(l);

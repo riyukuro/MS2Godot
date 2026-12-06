@@ -21,9 +21,12 @@ public sealed class GroupChatMember {
 
     /// <summary>ReadFromPacket @0x14137b0c0 (:179): u8 state, then the user record (FUN_1408eeb60) when the state is 1 or 2;
     /// another state keeps the empty record. Never fails.</summary>
-    public static GroupChatMember Read(ByteReader r) {
+    public static GroupChatMember Read(ByteReader r) => Read(r, ProtocolProfile.Kms2525);
+
+    /// <summary>The record is the party user's, whose tail differs on GMS2 (<see cref="PartyUser.Read(ByteReader, ProtocolProfile)"/>).</summary>
+    public static GroupChatMember Read(ByteReader r, ProtocolProfile profile) {
         var m = new GroupChatMember { State = r.ReadByte() };
-        if (m.State == 1 || m.State == 2) m.User = PartyUser.Read(r);
+        if (m.State == 1 || m.State == 2) m.User = PartyUser.Read(r, profile);
         return m;
     }
 
@@ -48,11 +51,13 @@ public sealed class GroupChat {
 
     /// <summary>ReadFromPacket @0x14137b280 (:201): i32 oid, u8 count, then the members; null when AddMember fails (a 21st
     /// member). The members after the failing one are left unread, as in the client.</summary>
-    public static GroupChat Read(ByteReader r) {
+    public static GroupChat Read(ByteReader r) => Read(r, ProtocolProfile.Kms2525);
+
+    public static GroupChat Read(ByteReader r, ProtocolProfile profile) {
         var c = new GroupChat { Oid = r.ReadInt() };
         int count = r.ReadByte();
         for (int i = 0; i < count; i++)
-            if (!c.AddMember(GroupChatMember.Read(r))) return null;
+            if (!c.AddMember(GroupChatMember.Read(r, profile))) return null;
         return c;
     }
 
@@ -92,20 +97,23 @@ public sealed class GroupChat {
 /// <summary>A GroupChat packet: OnGroupChat's u8 mode, then the mode's body. Modes 5 and 0xe up are not read (the switch
 /// at :579 has no case for them).</summary>
 public abstract record GroupChatMessage(int Mode) {
-    public static GroupChatMessage Read(ByteReader r) {
+    public static GroupChatMessage Read(ByteReader r) => Read(r, ProtocolProfile.Kms2525);
+
+    /// <summary>The member records (modes 0 and 6) and the linked items (mode 0xb) are read in the profile's layout.</summary>
+    public static GroupChatMessage Read(ByteReader r, ProtocolProfile profile) {
         int mode = r.ReadByte();
         switch (mode) {
-            case 0: return new GroupChatAdd(GroupChat.Read(r));                                                         // OnPacketAddChat :597
+            case 0: return new GroupChatAdd(GroupChat.Read(r, profile));                                                         // OnPacketAddChat :597
             case 1: return new GroupChatCreated(r.ReadInt());                                                           // OnPacketChatCreated :608
             case 2: { string a = r.ReadUnicodeString(), b = r.ReadUnicodeString(); return new GroupChatInviteSent(a, b, r.ReadInt()); }  // FUN_14137f640 :618
             case 3: { string a = r.ReadUnicodeString(), b = r.ReadUnicodeString(); return new GroupChatInvited(a, b, r.ReadInt()); }     // FUN_14137f790 :630
             case 4: return new GroupChatRemove(r.ReadInt());                                                            // OnPacketRemoveChat :646
-            case 6: { int oid = r.ReadInt(); string name = r.ReadUnicodeString(); return new GroupChatMemberAdd(oid, name, GroupChatMember.Read(r)); }   // OnPacketAddMember :657
+            case 6: { int oid = r.ReadInt(); string name = r.ReadUnicodeString(); return new GroupChatMemberAdd(oid, name, GroupChatMember.Read(r, profile)); }   // OnPacketAddMember :657
             case 7: { int oid = r.ReadInt(); int reason = r.ReadByte(); return new GroupChatMemberRemove(oid, reason, r.ReadUnicodeString()); }        // OnPacketRemoveMember :672
             case 8: { int oid = r.ReadInt(); return new GroupChatMemberOnline(oid, r.ReadUnicodeString()); }           // OnPacketMemberOnline :688
             case 9: { int oid = r.ReadInt(); return new GroupChatMemberOffline(oid, r.ReadUnicodeString()); }          // OnPacketMemberOffline :703
             case 10: { int oid = r.ReadInt(); string name = r.ReadUnicodeString(); return new GroupChatTalk(oid, name, r.ReadUnicodeString()); }       // OnPacketChatMessage :718
-            case 0xb: { int oid = r.ReadInt(); string name = r.ReadUnicodeString(); return new GroupChatItemLinks(oid, name, ChatItemLinks.Read(r)); } // FUN_141380320 :733
+            case 0xb: { int oid = r.ReadInt(); string name = r.ReadUnicodeString(); return new GroupChatItemLinks(oid, name, ChatItemLinks.Read(r, profile)); } // FUN_141380320 :733
             case 0xc: { int oid = r.ReadInt(); string name = r.ReadUnicodeString(); return new GroupChatMemberPicture(oid, name, r.ReadUnicodeString()); } // OnPacketMemberPicture :750
             case 0xd: { int flag = r.ReadByte(); int code = r.ReadInt(); string a = r.ReadUnicodeString(); return new GroupChatResult(flag, code, a, r.ReadUnicodeString()); } // OnPacketResult :768
             default: return new GroupChatOtherMode(mode);

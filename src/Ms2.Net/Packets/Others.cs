@@ -229,14 +229,17 @@ public sealed record ChatMessage(long AccountId, long CharacterId, string Name, 
 /// (<see cref="ItemReader.Known"/>).
 /// </summary>
 public sealed record ChatItemLinks(IReadOnlyList<EquipItem> Items) {
-    public static ChatItemLinks Read(ByteReader r) {
+    public static ChatItemLinks Read(ByteReader r) => Read(r, ProtocolProfile.Kms2525);
+
+    /// <summary>The item bodies are read in the profile's layout.</summary>
+    public static ChatItemLinks Read(ByteReader r, ProtocolProfile profile) {
         uint count = (uint)r.ReadInt();
         var items = new List<EquipItem>();
         for (uint i = 0; i < count; i++) {
             long uid = r.ReadLong();
             int id = r.ReadInt(), rarity = r.ReadInt();
             if (ItemReader.Known != null && !ItemReader.Known(id)) break;
-            var it = ItemReader.ReadItem(r, id, rarity);
+            var it = ItemReader.ReadItem(r, id, rarity, profile);
             it.Uid = uid;                                   // SetItemUid before ReadFromStream
             items.Add(it);
         }

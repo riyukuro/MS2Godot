@@ -163,7 +163,10 @@ public sealed class ItemUpdate {
     public bool PcKnown, EquipKnown, Own, Updated;
 
     /// <param name="find">The player's worn equip of the uid: whether the player is here, whether it is the local one, and the equip (null when not worn).</param>
-    public static ItemUpdate Read(ByteReader r, Func<int, long, (bool PcKnown, bool Own, EquipItem Equip)> find) {
+    public static ItemUpdate Read(ByteReader r, Func<int, long, (bool PcKnown, bool Own, EquipItem Equip)> find) => Read(r, find, ProtocolProfile.Kms2525);
+
+    /// <summary>As above; the body is read in the profile's layout.</summary>
+    public static ItemUpdate Read(ByteReader r, Func<int, long, (bool PcKnown, bool Own, EquipItem Equip)> find, ProtocolProfile profile) {
         var u = new ItemUpdate { ObjectId = r.ReadInt(), Uid = r.ReadLong() };
         var (pc, own, equip) = find(u.ObjectId, u.Uid);
         u.PcKnown = pc;
@@ -172,7 +175,7 @@ public sealed class ItemUpdate {
         if (equip == null) return u;
         u.Own = own;
         if (own) return u;
-        ItemReader.ReadBodyInto(r, equip);
+        ItemReader.ReadBodyInto(r, equip, profile);
         u.Updated = true;
         return u;
     }

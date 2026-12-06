@@ -3166,7 +3166,7 @@ public partial class LiveSession : Node
                     if (obj == selfObject) return (true, true, Me.EquipByUid(uid));
                     var (known, eq) = remote?.EquipOf(obj, uid) ?? (false, null);
                     return (known, false, eq);
-                });
+                }, game.Profile);
                 if (u.Own && Me.EquipByUid(u.Uid) is { } worn) OwnItemUpdated?.Invoke(worn.Id);
                 if (u.Updated && u.ObjectId != selfObject) remote?.ItemUpdated(u.ObjectId, remote.EquipOf(u.ObjectId, u.Uid).Equip);
                 else if (u.Updated && Me.EquipByUid(u.Uid) is { } rebuilt) RedressOwn(rebuilt.Slot);
@@ -3471,7 +3471,7 @@ public partial class LiveSession : Node
             }
             else if (game.Is(p, Inbound.GroupChat))
             {
-                var m = GroupChatMessage.Read(p.Reader());   // CGroupChatManager::OnGroupChat (@0x14137f2f0, groupchatmanager.cpp:577)
+                var m = GroupChatMessage.Read(p.Reader(), game.Profile);   // CGroupChatManager::OnGroupChat (@0x14137f2f0, groupchatmanager.cpp:577)
                 GroupChats.Apply(m);
                 groupChatPackets++;
                 if (LiveCheck) GD.Print($"live: group chat {m.GetType().Name} ({GroupChats.ChatCount} chats)");
@@ -3487,7 +3487,7 @@ public partial class LiveSession : Node
                 {
                     LockBook.Find = Items.Get;
                     LockBook.StoreItem = i => Items.Apply(new ItemMessage.Update(i.Uid, i));
-                    var m = ItemLockMessage.Read(p.Reader(), Items.Get);   // CItemLockManager::OnItemLock (itemlockmanager.cpp)
+                    var m = ItemLockMessage.Read(p.Reader(), Items.Get, game.Profile);   // CItemLockManager::OnItemLock (itemlockmanager.cpp)
                     LockBook.Apply(m);
                     GD.Print($"live: item lock {m.GetType().Name}");
                 }
@@ -3625,7 +3625,7 @@ public partial class LiveSession : Node
             }
             else if (game.Is(p, Inbound.UserChatItemLink))
             {
-                var links = ChatItemLinks.Read(p.Reader());  // UIMessengerBrowser::vfunc_85 (uimessenger.cpp:2963); no ExpectEnd: the client ignores trailing bytes
+                var links = ChatItemLinks.Read(p.Reader(), game.Profile);  // UIMessengerBrowser::vfunc_85 (uimessenger.cpp:2963); no ExpectEnd: the client ignores trailing bytes
                 UserChatItemLink?.Invoke(links);
                 if (LiveCheck) GD.Print($"live: chat item links {links.Items.Count}");
             }
@@ -3879,7 +3879,7 @@ public partial class LiveSession : Node
             }
             else if (game.Is(p, Inbound.Trade))
             {
-                var m = TradeMessage.Read(p.Reader());            // CTradeManagerEx::OnTrade (trademanagerex_1.cpp, @0x14185bd20)
+                var m = TradeMessage.Read(p.Reader(), game.Profile);            // CTradeManagerEx::OnTrade (trademanagerex_1.cpp, @0x14185bd20)
                 if (m != null) Trades.OnTrade(m);
                 GD.Print($"live: trade code {m?.Code.ToString() ?? "?"}");
             }

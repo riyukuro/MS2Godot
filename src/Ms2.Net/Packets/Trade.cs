@@ -44,7 +44,10 @@ public sealed record TradeMessage(byte Code) {
     /// <summary>OnTrade's read: every known code is read to its end (ExpectEnd), except code 8 with an item the item data
     /// does not know, whose body is left unread as the client leaves it (it returns at :577); other codes are not read
     /// past the code.</summary>
-    public static TradeMessage Read(ByteReader r) {
+    public static TradeMessage Read(ByteReader r) => Read(r, ProtocolProfile.Kms2525);
+
+    /// <summary>Code 8's item body is read in the profile's layout.</summary>
+    public static TradeMessage Read(ByteReader r, ProtocolProfile profile) {
         byte c = r.ReadByte();
         TradeMessage m;
         switch (c) {
@@ -66,7 +69,7 @@ public sealed record TradeMessage(byte Code) {
                     // FUN_140523c40 fails: the client closes the dialog and returns (:577) with the item body unread, so
                     // there is no end to check here.
                     return new(c) { Flag = mine, Id = uid, TradeSlot = slot };
-                var it = ItemReader.ReadItem(r, id, rarity);
+                var it = ItemReader.ReadItem(r, id, rarity, profile);
                 it.Uid = uid;                              // SetItemUid after ReadFromStream (:580)
                 it.Amount = amount;
                 it.InventorySlot = (short)itemSlot;        // CItem's slot (GetSlot), here the trade table's

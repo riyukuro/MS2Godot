@@ -136,7 +136,7 @@ public sealed class FieldTracker {
     public void Inbound(RawPacket p) {
         if (!Profile.TryInbound(p.Opcode, out var op)) return;
         switch (op) {
-            case Ms2.Net.Inbound.ServerEnter: SelfObjectId = ServerEnter.Read(p.Reader()).ObjectId; break;
+            case Ms2.Net.Inbound.ServerEnter: SelfObjectId = ServerEnter.Read(p.Reader(), Profile).ObjectId; break;
             case Ms2.Net.Inbound.RequestFieldEnter: {
                 var e = RequestFieldEnter.Read(p.Reader());
                 if (e.Error != 0) break;
