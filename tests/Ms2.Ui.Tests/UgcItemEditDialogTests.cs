@@ -168,6 +168,33 @@ public class UgcItemEditDialogTests
     }
 
     [GameData]
+    [Test] public void TheAvatarCallsTurnTheShownModel() {
+        var r = new Rig();
+        var events = new List<string>();
+        r.C.PcAvatarEvent = (n, _) => events.Add(n);
+        r.C.OnCallback("onChangeModel", new object[] { 1 });
+        var pc = r.C.Avatar;
+        Assert.That(pc, Is.Not.Null);
+        Assert.That(r.C.OnCallback("OnAvatarMouseDown", new object[] { 1 }), Is.True);
+        Assert.That(r.C.OnCallback("OnAvatarMouseMove", new object[] { 20, 0, 1 }), Is.True);
+        Assert.That(pc.Angle.Z, Is.Not.EqualTo(AvatarControl.PlayerStartZ));
+        Assert.That(r.C.OnCallback("OnAvatarMouseWheel", new object[] { 1 }), Is.True);
+        Assert.That(r.C.OnCallback("OnAvatarClickPose", new object[] { 2 }), Is.True);
+        Assert.That(r.C.OnCallback("OnAvatarSkinColor", new object[] { 1u, 2u }), Is.True);
+        Assert.That(events, Is.EqualTo(new[] { "OnAvatarClickPose", "OnAvatarSkinColor" }));
+        // the cube model (3) is no UIAvatarPC: the pose and skin calls are not its
+        r.C.OnCallback("onChangeModel", new object[] { 3 });
+        Assert.That(r.C.Avatar, Is.Not.SameAs(pc));
+        Assert.That(r.C.OnCallback("OnAvatarClickPose", new object[] { 2 }), Is.False);
+        // each model keeps its own turn
+        r.C.OnCallback("onChangeModel", new object[] { 1 });
+        Assert.That(r.C.Avatar, Is.SameAs(pc));
+        r.C.Close();
+        Assert.That(r.C.Avatar, Is.Null);
+        Assert.That(r.C.OnCallback("OnAvatarMouseDown", new object[] { 1 }), Is.False, "no avatar after the close");
+    }
+
+    [GameData]
     [Test] public void TheOpenFolderAndTheCaptureAreKept() {
         var r = new Rig();
         r.C.OnCallback("onStartCapture", new object[] { 10, 20, 30, 40 });

@@ -57,7 +57,8 @@ public sealed class UgcItemViewer : IUgcViewer
 /// <item>The image calls go to the upload manager exactly as the profile picker's do; the answer (<see cref="OnMakeResult"/>) closes on
 /// an error and asks the item's name on success.</item>
 /// </list>
-/// STILL-OPEN: the avatar models of the preview (CreateAvatar, ChangeModel, ShowAvatar, the camera, the capture and the screenshot), the
+/// The shown model's turn and zoom (<see cref="Avatar"/>) take the movie's OnAvatar* calls. STILL-OPEN: the avatar models of the preview
+/// (the models CreateAvatar loads, the view, the camera, the capture and the screenshot), the
 /// edit item rows of FillEditItemEntry (buildDesignItems(items, -1, false)), SetDesignPrice's sale text, the sale rate of GetDesignPrice (CGameRule), the
 /// voucher box's layout (FUN_140d74b20), the item upload's post (SendItemUpload ->
 /// FUN_141882020 for the item kinds: the SOAP body of an equip, cube or mount), the guide trigger and the make sound.
@@ -126,6 +127,9 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
     public Func<int, int, IDictionary<string, object>> DesignTooltip = (_, _) => null;
     /// <summary>The model radio changed (OnChangeModel): the avatar side.</summary>
     public Action<int> ModelChanged;
+    /// <summary>The models 0..2 are UIAvatarPC (CreateAvatar @0x141b3da90): its OnAvatarSkinColor (the two colours) and
+    /// OnAvatarClickPose (SetPose) go to the host's avatar.</summary>
+    public Action<string, object[]> PcAvatarEvent;
     /// <summary>A design was picked (FUN_141b3fb60): the avatar wears it.</summary>
     public Action<int> ItemWorn;
     /// <summary>m_spEditItem: the item being edited (an upload of one's own item); 0 for a new design.</summary>
@@ -138,6 +142,15 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
     public int Image { get; private set; } = -1;
     /// <summary>m_nModel: the model radio (-1 none).</summary>
     public int ModelIndex { get; private set; } = -1;
+    /// <summary>
+    /// m_spAvatar: the turn and zoom of the shown model's avatar (UIAvatarBase::vfunc_27's mouse handling), which the movie's
+    /// OnAvatar* calls drive; null before a model is picked and after the close (ReleaseAvatars @0x141b3e370).
+    /// </summary>
+    public AvatarControl Avatar { get; private set; }
+    /// <summary>UIAvatarPC::vfunc_1's CLimitCharRotate (uiugcitemeditdialog.cpp:2551); null: no limit.</summary>
+    public AvatarRotateLimit RotateLimit;
+    /// <summary>m_avatars: one avatar per model radio (CreateAvatar @0x141b3da90), each keeping its own turn.</summary>
+    readonly AvatarControl[] avatars = new AvatarControl[5];
     /// <summary>m_spItem: the picked design's item id (0 none) and its uid.</summary>
     public int ItemId { get; private set; }
     public long ItemUid { get; private set; }
@@ -256,6 +269,14 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
         EditItemUid = 0;
         Kind = 0; Image = -1; ModelIndex = -1; ItemId = 0; ItemUid = 0; Capturing = false; CaptureRect = default;
         Dirty = 0; EventSale = false; ImagesPerPage = 0; MadeItem = null;
+        ReleaseAvatars();
+    }
+
+    /// <summary>ReleaseAvatars (@0x141b3e370), from vfunc_67 and the destructor: every model's avatar and m_spAvatar dropped.</summary>
+    void ReleaseAvatars()
+    {
+        Array.Clear(avatars);
+        Avatar = null;
     }
 
     /// <summary>vfunc_72 (@0x141b3d1b0), each frame: a design list flagged 2 calls updateDesignData.</summary>
@@ -270,6 +291,14 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
     public override bool OnCallback(string name, object[] args)
     {
         int Arg() => (int)Rt.ToNumber(args.ElementAtOrDefault(0));
+        // m_spAvatar->vfunc_27 before the dialog's own names (vfunc_28 @0x141b3c3d0, uiugcitemeditdialog.cpp:326)
+        if (Avatar != null && Avatar.OnCallback(name, args ?? Array.Empty<object>())) return true;
+        if (Avatar != null && ModelIndex <= 2 && (name.Equals("OnAvatarSkinColor", StringComparison.OrdinalIgnoreCase)
+                                                  || name.Equals("OnAvatarClickPose", StringComparison.OrdinalIgnoreCase)))
+        {
+            PcAvatarEvent?.Invoke(name, args);  // UIAvatarPC::vfunc_27 @0x1418bac20 (uiavatarbase.cpp:990, :1001)
+            return true;
+        }
         switch (name.ToLowerInvariant())
         {
             case "onchangemodel": if (args.Length > 0) OnChangeModel(Arg()); return true;
@@ -292,10 +321,17 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
 
     // ---- the calls --------------------------------------------------------------------------------------------------------
 
-    /// <summary>OnChangeModel (@0x141b434c0): m_nModel kept; the avatar side is the host's.</summary>
+    /// <summary>
+    /// OnChangeModel (@0x141b434c0): m_nModel kept; the model's avatar made once (CreateAvatar @0x141b3da90, models 0..4) and
+    /// shown (ShowAvatar @0x141b3e410), so the mouse calls turn that model. The models and the view are the host's.
+    /// STILL-OPEN: the start angle of SetAvatarAngle (@0x141b3e780, by the picked item's slot) is not set; an avatar starts
+    /// facing the camera.
+    /// </summary>
     void OnChangeModel(int model)
     {
         ModelIndex = model;
+        if (model >= 0 && model < avatars.Length)
+            Avatar = avatars[model] ??= new AvatarControl(RotateLimit ?? new AvatarRotateLimit(0, 360), 0, 0, AvatarControl.PlayerStartZ);
         ModelChanged?.Invoke(model);
     }
 
