@@ -30,11 +30,12 @@ public sealed class PopupMenuTarget
 /// with their confirm boxes, vote kick, ready check), Whisper (the chat window's whisper start), Invite to My Home, View
 /// Own Character, View Character (the other player's window, UIPCInfoDialog 0x4ec8), the furnishing rights grant
 /// (listed only in the own home, see InOwnHome), the guild invite (<see cref="Guild"/>) and the buddy and block items (FUN_141a83ed0 to the community query dialog
-/// 0x4e4e, <see cref="BuddyQuery"/>); the others raise <see cref="ItemClicked"/>.
+/// 0x4e4e, <see cref="BuddyQuery"/>); the others raise <see cref="ItemClicked"/>. 0x1f5 Report (ReportUser @0x141a85760) is raised too:
+/// every menu here is a character one (no wall poster, chat line or pet menu), whose CUserReportData(0) reaches the report window
+/// as the character id and name only (CClientPlatformBase::vfunc_48 SetCharacterTarget), which the scene opens.
 /// 500 Trade is SendTradeRequest (<see cref="TradeBook.RequestTrade"/>; its block list check is STILL-OPEN there).
 /// STILL-OPEN, by handler: EditBuddyMemo's
-/// community dialog branch (0x4e4d open on its memo tab; the party slots' m_d0 is 0, so it is not taken); 0x1f5 Report (CUserReportData to the client platform's
-/// vfunc_48); 0x1f6 group chat (FUN_141a86920 :3371 -> UIGroupMessengerBrowser FUN_141951f70, uigroupmessenger.cpp:1784: with no
+/// community dialog branch (0x4e4d open on its memo tab; the party slots' m_d0 is 0, so it is not taken); 0x1f6 group chat (FUN_141a86920 :3371 -> UIGroupMessengerBrowser FUN_141951f70, uigroupmessenger.cpp:1784: with no
 /// group chat CGroupChatManager::Create sends GroupChat u8 1 + name, with any a choice box (type 0x16, common 0x81a) of
 /// the chats; the chat count comes from the GroupChat packets, not decoded); 0x1f7 Visit House (FUN_141a86970 :3378: the checks
 /// of FUN_1418fd330, uicommon.cpp:384, read the cube map service and PC states not ported, then the 0x879 box whose yes,
@@ -238,7 +239,7 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     /// (<see cref="OpenForFieldPlayer"/>, FUN_141a7eb60, type 1, kind 2);
     /// none: FUN_141a7f090 (:2102), OpenFromCharName (:2537) with type 0 for the chief's name, the account and the character id
     /// (kind 2). No local player (the world's), nothing. <paramref name="accountId"/> is accepted and ignored: the client's m_a0
-    /// only feeds CUserReportData, which this menu does not send.
+    /// only feeds CUserReportData, which the report window does not read (vfunc_48 takes only the character id and name).
     /// </summary>
     public void OpenForPartySearch(float x, float y, long accountId, long characterId, string name, PlayerState self)
     {
@@ -281,7 +282,7 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     /// position (x, y): FUN_141a7f090 (@0x141a7f090, uipartydialog.cpp:2102) with the info (mode 3, <see cref="GuildRequestFlags"/>,
     /// type 0, ""): ClosePopup; no local player, nothing; ApplyMenuInfo; OpenFromCharName with the name and the character id.
     /// The account (FindMemberByCharacterId's data.f00), the menu type 0xd (m_110) and CopyOwnGuild's guild (m_138, m_140, m_148)
-    /// only feed CUserReportData, which this menu does not send.
+    /// only feed CUserReportData, which the report window does not read (vfunc_48 takes only the character id and name).
     /// </summary>
     public void OpenForGuildRequest(float x, float y, long characterId, string name, PlayerState self)
     {
@@ -359,7 +360,7 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     /// PopUpMenuFromClubMember (@0x141a80210, uipartydialog.cpp:2280), the club dialog's member right click at the movie position
     /// (x, y), the info (mode 3, <see cref="GuildMemberFlags"/>, type 1, ""): the member's level, character id, profile picture,
     /// name, online when its offline flag is 0, the trophy sum, job code and job, then Open, kind 1 for the own character and 2
-    /// for another. The menu type 0xe (m_110) and the account only feed CUserReportData, which this menu does not send.
+    /// for another. The menu type 0xe (m_110) and the account only feed CUserReportData, which the report window does not read (vfunc_48 takes only the character id and name).
     /// </summary>
     public void OpenForClubMember(float x, float y, Ms2.Net.Packets.ClubMember m)
     {

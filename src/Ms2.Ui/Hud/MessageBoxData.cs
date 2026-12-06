@@ -56,7 +56,7 @@ public sealed class MessageBoxData
     /// <summary>m_buff (Unk_MsgBoxBuff, +0xf8; SetBuff): the buff a club buff box (type 0x25) opens on, its id, level and name.
     /// STILL-OPEN: FillBuffObj (buffDesc, buffIcon) and the choice list (FUN_141a05f30) need the club buff and skill tables.</summary>
     public int BuffId, BuffLevel;
-    public string BuffDesc = "", BuffExtra = "";
+    public string BuffDesc = "";
 
     /// <summary>m_args (a CAtlArray&lt;CStringW&gt;): the arguments a tag handler reads back, kept as text.</summary>
     public readonly List<string> Args = new();
