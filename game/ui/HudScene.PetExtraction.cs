@@ -34,6 +34,7 @@ public partial class HudScene
             ItemName = item => tables.ItemName(item.ItemId) ?? "",
         };
         c.SetScrollUid(scroll.Uid);
+        c.InventoryButtons += InventoryButtonsAndFlags;
         live.PetSkinBadgeReceived += c.OnResult;
         c.Closed += () => live.PetSkinBadgeReceived -= c.OnResult;
         c.Unloaded += () =>

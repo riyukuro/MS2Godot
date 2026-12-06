@@ -5,7 +5,7 @@ namespace Ms2.Ui.Hud;
 
 /// <summary>
 /// Another player's pet window (uiotherpetsystemdialog): UIOtherPetSystemDialog (0x4f41), the pet window with vfunc_84 0
-/// (TabContentsPetInfo(0): the "OtherPetInfoBasic" bag, no rename, no auto item rows, the pet bag's slot count from the pet
+/// (TabContentsPetInfo(0): the "OtherPetInfoBasic" bag, no rename, the auto item rows without their buttons, the pet bag's slot count from the pet
 /// row). ShowPet (@0x140e6d4a0, from the ResponsePet 0x10 handler) keeps the owner and the pet item (FUN_140e6d5b0) and opens
 /// the window, or on an open one sets the title and sends the page event 0; the title (FUN_140e6d6b0) is s_pet_owner with the
 /// owner's name, untouched when the owner is not in the field. vfunc_67 drops the pet.

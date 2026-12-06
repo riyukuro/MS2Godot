@@ -33,11 +33,13 @@ public class PetExtractionScrollDialogTests
         public PetData Pet;
         public int PetItemId;
         public bool WasClosed;
+        public int InventoryRedraws;
 
         public Rig()
         {
             if (packs == null) { packs = TestData.Packs(DataSets.Dir()); src = TestData.Movies(packs); }
             Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model.Features.Add(PetExtractionScrollDialogController.FeatureId);
             var pets = Model.Tables.Pets;
             Pet = pets.Ids.Select(pets.Find).FirstOrDefault(p => p.EnablePetExtraction && Model.Tables.Items.Get((int)p.GetItemId()) is { IsPetItem: true } d && d.PetId == p.Id);
             if (Pet == null) Assert.Ignore("no extractable pet item");
@@ -49,6 +51,7 @@ public class PetExtractionScrollDialogTests
             C.Text = k => k == "s_petextraction_success" ? "made {0}" : k;
             C.ItemName = i => "item" + i.ItemId;
             C.Closed += () => WasClosed = true;
+            C.InventoryButtons += () => InventoryRedraws++;
             Make(ScrollUid, Model.Tables.GemPetSkinBaseItemID is var g && Model.Tables.Items.Get((int)g) != null ? (int)g : PetItemId);
             C.SetScrollUid(ScrollUid);
             var (rt, p) = src.Open(C.Movie, r => r.Budget = 20_000_000, C.Libraries);
@@ -173,5 +176,32 @@ public class PetExtractionScrollDialogTests
         var q = new Rig();
         q.C.OnResult(new PetSkinBadge(0, PetUid, BadgeUid, 1));
         Assert.That((q.Notices.Count, q.WasClosed), Is.EqualTo((0, true)));
+    }
+
+    [Test, GameData]
+    public void WithoutTheGemPetSkinFeatureTheAnswerIsIgnored()
+    {
+        var r = new Rig();
+        r.Model.Features.Remove(PetExtractionScrollDialogController.FeatureId);
+        r.Make(PetUid, r.PetItemId);
+        var record = new EquipItem { Id = (int)r.Model.Tables.GemPetSkinBaseItemID, Uid = BadgeUid, GemType = 11 };
+        r.Make(BadgeUid, record.Id, record);
+        r.C.OnResult(new PetSkinBadge(PetSkinBadge.Extracted, PetUid, BadgeUid, (int)r.Pet.Id));
+        r.C.OnResult(new PetSkinBadge(PetSkinBadge.InventoryFull, 0, 0, 0));
+        Assert.That((record.GemPetId, r.Notices.Count, r.WasClosed, r.C.IsClosed), Is.EqualTo((0, 0, false, false)),
+            "vfunc_79 returns before the result without feature 0x6c");
+    }
+
+    [Test, GameData]
+    public void TheInventoryRedrawsOnTheLoadAndTheUnload()
+    {
+        var r = new Rig();
+        Assert.That(r.InventoryRedraws, Is.EqualTo(1), "OnLoadComplete: RefreshInventoryDialog");
+        var closedAtRedraw = new List<bool>();
+        r.C.InventoryButtons += () => closedAtRedraw.Add(r.C.IsClosed);
+        r.C.Close();
+        for (int i = 0; i < 300 && !r.C.IsClosed; i++) r.Host.Player.Tick();
+        Assert.That(r.C.IsClosed, Is.True);
+        Assert.That(closedAtRedraw, Is.EqualTo(new[] { true }), "vfunc_26: RefreshInventoryDialog once, on the unload");
     }
 }

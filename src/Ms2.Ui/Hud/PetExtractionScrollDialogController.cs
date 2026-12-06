@@ -13,8 +13,7 @@ namespace Ms2.Ui.Hud;
 /// in the two slots of the bag named by the type name ("PetExtractionScrollDialog.0" and ".1"); onOk asks
 /// s_petextraction_conform and its yes uses the scroll with the pet's uid as the argument (OnConfirmUseScroll). The server's
 /// PetSkinBadge answer (<see cref="OnResult"/>) is a notice and the close.
-/// <para>STILL-OPEN: the made badge's sockets (CItemSocket::InitSlots of GetMaxSocketCount), the inventory's UpdateButtonState /
-/// FUN_141999e00 redraw (RefreshInventoryDialog).</para>
+/// <para>STILL-OPEN: the made badge's sockets (CItemSocket::InitSlots of GetMaxSocketCount).</para>
 /// </summary>
 public sealed class PetExtractionScrollDialogController : UiController, IDragSlotOwner
 {
@@ -42,6 +41,14 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
     public Func<string, string> Text;
     public Func<Item, string> ItemName = _ => "";
     public event Action Closed;
+    /// <summary>RefreshInventoryDialog (@0x140e728e0): the open inventory's UpdateButtonState and FUN_141999e00, on the load and the
+    /// unload.</summary>
+    public event Action InventoryButtons;
+
+    public PetExtractionScrollDialogController()
+    {
+        Unloaded += () => InventoryButtons?.Invoke();     // vfunc_26 (@0x140e71970): the unload
+    }
 
     /// <summary>m_nScrollUid (SetScrollUid).</summary>
     public long ScrollUid { get; private set; }
@@ -63,10 +70,12 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
         if (Find(uid) != null) ScrollUid = uid;
     }
 
-    /// <summary>OnLoadComplete (@0x140e719a0): the empty bag, setData {array: [{binding}, {binding}]}.</summary>
+    /// <summary>OnLoadComplete (@0x140e719a0): the inventory redraw (RefreshInventoryDialog), then the empty bag, setData
+    /// {array: [{binding}, {binding}]}.</summary>
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        InventoryButtons?.Invoke();
         Pet = Badge = null;
         if (Host?.Entity == null) return;
         PushSlots();
@@ -159,6 +168,7 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
     public void OnResult(PetSkinBadge p)
     {
         if (closing || p == null) return;
+        if (Model == null || !Model.IsFeatureEnabled(FeatureId)) return;
         switch (p.Result)
         {
             case PetSkinBadge.Extracted:

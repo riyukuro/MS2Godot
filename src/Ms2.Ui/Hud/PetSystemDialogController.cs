@@ -342,8 +342,8 @@ public sealed class PetInfoPage
         Host.Invoke(list, "validateNow");                                   // vfunc_24(true)
     }
 
-    /// <summary>FillSkillList (@0x140cbb060), with the pet row: the revive row, the own pet's auto item use and pick rows (with
-    /// their buttons), then the row's passive skill (its additional effect's level: name FormatStringId(0xc18, its name),
+    /// <summary>FillSkillList (@0x140cbb060), with the pet row: the revive row, the auto item use and pick rows (their buttons
+    /// only on the own pet's window, m_nPet != 0), then the row's passive skill (its additional effect's level: name FormatStringId(0xc18, its name),
     /// tooltipDescription, icon); a level without data is skipped.</summary>
     void FillSkillList(object dp)
     {
@@ -351,21 +351,25 @@ public sealed class PetInfoPage
         if (c.PetRow is not { } row) return;
         Add(dp, ("buffName", "$s_petsetting_auto_revive"), ("buttonTooltip", "$s_petsetting_tooltip_revive"),
             ("iconPath", IconDir + "pet_Buff_Tombstone.png"));
-        if (c.Own)
-        {
-            Add(dp, ("button", "onAutoItemUse"), ("buttonTooltip", "$s_petsetting_tooltip_auto_itemuse"),
-                ("buffName", "$s_petsetting_auto_itemuse"), ("buffTooltip", "$s_petsetting_auto_itemuse_desc"),
-                ("iconPath", IconDir + "pet_Buff_AutoPotion.png"));
-            Add(dp, ("button", "onAutoItemPick"), ("buttonTooltip", "$s_petsetting_tooltip_auto_itempick"),
-                ("buffName", "$s_petsetting_auto_itempick"), ("buffTooltip", "$s_petsetting_auto_itempick_desc"),
-                ("iconPath", IconDir + "pet_Buff_ItemGet.png"));
-        }
+        AutoItemRow(dp, "onAutoItemUse", "$s_petsetting_tooltip_auto_itemuse", "$s_petsetting_auto_itemuse",
+            "$s_petsetting_auto_itemuse_desc", "pet_Buff_AutoPotion.png");
+        AutoItemRow(dp, "onAutoItemPick", "$s_petsetting_tooltip_auto_itempick", "$s_petsetting_auto_itempick",
+            "$s_petsetting_auto_itempick_desc", "pet_Buff_ItemGet.png");
         var t = c.Model.Tables;
         var p = row.PassiveSkill;
         if (p.SkillId == 0) return;
         if (t.Additional.GetLevel((uint)p.SkillId, p.Level) is not { } rec) return;
         Add(dp, ("buffName", ClientFormat.Format(c.Id(0xc18), t.AdditionalDescription((uint)p.SkillId, p.Level, "name"))),
             ("buffTooltip", t.AdditionalDescription((uint)p.SkillId, p.Level, "tooltipDescription")), ("iconPath", rec.Icon));
+    }
+
+    /// <summary>One auto item row of FillSkillList: another player's pet window shows the row without its button.</summary>
+    void AutoItemRow(object dp, string button, string buttonTooltip, string name, string tooltip, string icon)
+    {
+        if (c.Own)
+            Add(dp, ("button", button), ("buttonTooltip", buttonTooltip), ("buffName", name), ("buffTooltip", tooltip),
+                ("iconPath", IconDir + icon));
+        else Add(dp, ("buffName", name), ("buffTooltip", tooltip), ("iconPath", IconDir + icon));
     }
 
     /// <summary>AddItem: the row pushed on the list's data provider.</summary>

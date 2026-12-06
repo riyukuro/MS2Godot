@@ -226,7 +226,10 @@ public class PetSystemDialogTests
         var basic = r.Part("m_basic");
         Assert.That(r.Host.Get(r.Host.Child("m_changeName", basic), "enabled"), Is.EqualTo(false), "another's pet: no rename");
         Assert.That(r.Host.Get(r.Host.Child("m_slot", basic), "binding"), Is.EqualTo("OtherPetInfoBasic.EQUIP0"), "set bagId");
-        Assert.That(r.Page().SkillRows.Select(x => x["buffName"]), Has.No.Member("$s_petsetting_auto_itemuse"));
+        var rows = r.Page().SkillRows;
+        Assert.That(rows.Select(x => x["buffName"]), Is.SupersetOf(new[] { "$s_petsetting_auto_itemuse", "$s_petsetting_auto_itempick" }),
+            "another's pet shows the auto item rows (FillSkillList adds them for both windows)");
+        Assert.That(rows.Where(x => x.ContainsKey("button")), Is.Empty, "no auto item buttons on another's pet");
         var title = r.Host.Child("m_title");
         if (title != null)
             Assert.That(r.Text(title), Does.Contain("Owner"));
