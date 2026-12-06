@@ -242,6 +242,7 @@ public partial class HudScene : Node, IUiStageHost
         // back here, or the next login starts with the action keys off and the next modal leaves the own pc frozen
         KeyInput.ReleaseAll();
         keySides.Clear();
+        UnhookCubePalette();             // the build palette's movie goes with the scene; the session's hooks into it go here
         if (Ms2Godot.Net.LiveSession.Instance is { } livePortals)
         {
             if (livePortals.SystemNoticeSink == (Action<string>)SystemNoticeText) livePortals.SystemNoticeSink = null;
@@ -2423,11 +2424,6 @@ public partial class HudScene : Node, IUiStageHost
         // StateHold::vfunc_8 polls the keys (State::vfunc_8) before its hold attack (FUN_1417cce10) on the hold it ran in
         int holdId = player?.HoldTargetId ?? 0;
         string holdNode = holdId != 0 ? player.HoldNode : null;
-        if (e is InputEventKey cubeKey && !Ms2.Ui.InputBlock.TextFieldFocused() && Net.LiveSession.Instance is { } cubeLive && cubeLive.CubeKey(cubeKey))
-        {
-            if (IsInstanceValid(vp)) vp.SetInputAsHandled();   // the cube palette's keys (LiveSession.CubeKey) before the casts
-            return;
-        }
         bool cast = CastKeys(e);
         if (HoldAttackPress(e, holdId, holdNode)) cast = true;
         if (cast && IsInstanceValid(vp)) vp.SetInputAsHandled();   // the attack and quick slot keys (HudScene.Cast)
@@ -2524,6 +2520,9 @@ public partial class HudScene : Node, IUiStageHost
         if (gameDictionary?.IsClosed == false && k.Keycode == Key.Enter && gameDictionary.EnterKey()) return true;
         if (GameRankingDialog != null && k.Keycode == Key.Enter && gameRanking.EnterKey()) return true;   // UIGameRankingDialog::vfunc_13
         if (inventory?.IsClosed == false && k.Keycode == Key.Enter && inventory.EnterKey()) return true;
+        // UIUGCCubePaletteDialog::vfunc_13 (uiugccubepalettedialog.cpp:863-975): a dialog, so walked before the scene's shortcut
+        // list below (uiscenegame.cpp:1386); in the cube mode its keys (LiveSession.CubeKey) are taken before a binding on them
+        if (!Ms2.Ui.InputBlock.TextFieldFocused() && Net.LiveSession.Instance is { } cubeLive && cubeLive.CubeKey(k)) return true;
         if (actions && field && FieldShortcutKey(k)) return true;   // keytable.cpp:727 ExecuteActionKey, by the key table's binding
         if (AchieveKeys(k)) return true;
         if (MailSendKeys(k)) return true;

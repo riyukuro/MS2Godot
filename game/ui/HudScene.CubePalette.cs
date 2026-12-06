@@ -92,17 +92,22 @@ public partial class HudScene
     void OnCubePaletteRemoved(long uid) => cubePalette?.OnItemRemoved();
     void OnCubePaletteCountChanged(long uid) => cubePalette?.OnItemCountChanged();
 
+    /// <summary>The session's hooks into the palette go; also from the scene's leave, where the movie goes with the tree but the
+    /// session (kept across a warp that builds a new hud) would otherwise keep calling this hud's palette.</summary>
+    void UnhookCubePalette()
+    {
+        if (cubePaletteLive is not { } live) return;
+        live.Furnishing.Added -= OnCubePaletteAdded;
+        live.Furnishing.Removed -= OnCubePaletteRemoved;
+        live.Furnishing.Changed -= OnCubePaletteCountChanged;
+        live.PaletteSelectUid = null;
+        live.PaletteHotKey = null;
+        cubePaletteLive = null;
+    }
+
     void CloseCubePalette()
     {
-        if (cubePaletteLive is { } live)
-        {
-            live.Furnishing.Added -= OnCubePaletteAdded;
-            live.Furnishing.Removed -= OnCubePaletteRemoved;
-            live.Furnishing.Changed -= OnCubePaletteCountChanged;
-            live.PaletteSelectUid = null;
-            live.PaletteHotKey = null;
-            cubePaletteLive = null;
-        }
+        UnhookCubePalette();
         var c = cubePalette;
         var m = cubePaletteMovie;
         cubePalette = null;

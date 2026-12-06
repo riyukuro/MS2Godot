@@ -210,9 +210,12 @@ public class UgcCubePaletteDialogTests
         Assume.That(c.Holder.Cubes.Count, Is.GreaterThanOrEqualTo(4));
         Assert.That(c.HotKey(0x1e), Is.True);
         Assert.That(r.Help, Is.EqualTo(1));
+        r.Sent.Clear();
         Assert.That(c.HotKey(0x04), Is.True, "the digit 3");
         r.P.Tick();     // the TileList takes a new selectedIndex at its next validation (CLIK's _newSelectedIndex)
         Assert.That(Num(h, h.Child("m_cubeList"), "selectedIndex"), Is.EqualTo(2));
+        Assert.That(r.Sent.OfType<CubeCraftItemRequest>().Select(x => x.Item.ItemId).Distinct(), Is.EqualTo(new[] { c.Holder.Cubes[2].ItemId }),
+            "FUN_140eef670 only sets the list's selection; its change event (OnItemChange 2) asks for row 3's cube");
         Assert.That(r.Notices, Is.Empty, "a listed cube suits the field");
         c.Holder.SelectByIndex(1);
         r.Sent.Clear();
