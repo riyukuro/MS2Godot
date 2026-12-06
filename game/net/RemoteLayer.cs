@@ -1331,7 +1331,8 @@ public sealed partial class RemoteLayer : Node3D
         using var sq = new PhysicsShapeQueryParameters3D { Shape = shape, CollisionMask = MoveConfig.DownRayGroups,
             Transform = new Transform3D(Basis.Identity, p + Vector3.Up * (MoveConfig.Height / 2)) };
         using var over = (Godot.Collections.Array)space.IntersectShape(sq, 1);
-        return over.Count == 0 ? p : at;
+        // the overlap test has no sides: the field's one-sided mesh triangles count from behind too (NxController.Overlaps)
+        return over.Count == 0 && !TwoSidedSpace.Overlaps(GetWorld3D(), shape, sq.Transform, MoveConfig.DownRayGroups) ? p : at;
     }
 
     /// <summary>
@@ -1727,9 +1728,13 @@ public sealed partial class RemoteLayer : Node3D
         if (LiveSession.LiveCheck) GD.Print($"tomb tags: hit sound attack 1 defence {soundMaterial} relation 1 volume {volume:F2} played {played}");
     }
 
+    const double MaxFrameDt = 0.25;
+
     public override void _Process(double delta)
     {
-        float dt = (float)delta;
+        // WorldService::OnTick (worldservice_1.cpp:9679-9703) passes the delta uncut; as the own player's Step, only a frame
+        // longer than a quarter second (a field load) is cut, so every PC steps the same time
+        float dt = (float)System.Math.Min(delta, MaxFrameDt);
         Drain();
         // PCBase::vfunc_53 for each PC, once per drawn frame with that frame's time (the local player's step)
         // and PC's update for each (pc.cpp:4468-4470): FUN_1416615f0, the invincible blink and end, then FUN_141661ac0, the
