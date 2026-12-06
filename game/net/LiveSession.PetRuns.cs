@@ -77,6 +77,26 @@ public partial class LiveSession
             check($"Insignia {sym} sent once", InsigniaSent - sentBefore >= 1);
             return true;
         }
+        if (step.StartsWith("closet:"))        // closet:<save|puton>: the closet opens, its open tab is saved or put on; Wardrobe is sent and the server's tab answer follows
+        {
+            int sentBefore = WardrobeSent, tabsBefore = ClosetTabs.Count;
+            check("the closet opens", hud.ClosetScripted("open"));
+            await frames(60);
+            shot("closet_open.png");
+            hud.ClosetScripted(step[7..]);
+            await until(() => WardrobeSent > sentBefore, 60 * 3);
+            await frames(60);
+            GD.Print($"live: closet {step[7..]}: wardrobe sent {WardrobeSent - sentBefore}, tabs {tabsBefore} -> {ClosetTabs.Count}");
+            shot($"closet_{step[7..]}.png");
+            return true;
+        }
+        if (step == "eventbox")                // eventbox: the field's ItemBox event dialog (when the field has one) is up after the join
+        {
+            await frames(120);
+            GD.Print($"live: item event box open {hud.ItemEventBoxOpenScripted}");
+            if (hud.ItemEventBoxOpenScripted) shot("eventbox_open.png");
+            return true;
+        }
         if (step.StartsWith("petoption:"))     // petoption:<boxes>: the item get option dialog in the pet mode with only those boxes on (slash separated: equip, consume, etc, gemstone, meso, merat, token, other, pet; none for no box), OK
         {
             var before = Pets.Loot;
