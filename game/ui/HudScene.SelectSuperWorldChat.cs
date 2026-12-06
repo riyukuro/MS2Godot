@@ -21,8 +21,9 @@ public partial class HudScene
     {
         var items = hudModel.Tables.Items;
         ChatLog.SuperChatItemId = () => live.OwnSuperChatId;
-        // Unk_Inventory::FUN_140a5e2e0(MyPC FUN_1416639e0): the bag holds the selected item
-        ChatLog.HasSuperChatItem = () => live.OwnSuperChatId != 0 && inventory?.FindFirstById(live.OwnSuperChatId) != null;
+        // Unk_Inventory::FUN_140a5e2e0(MyPC FUN_1416639e0): the bag holds the selected item (the bag itself, with the
+        // inventory window closed too)
+        ChatLog.HasSuperChatItem = () => live.OwnSuperChatId != 0 && live.FirstItemUid(live.OwnSuperChatId) != 0;
         ChatLog.SuperChatItemFunction = () => items.Get(live.OwnSuperChatId)?.FunctionName ?? "";
         ChatLog.OpenSuperChatDialog = () => OpenSelectSuperWorldChat(live);
         Action changed = ChatLog.SelectDefaultSubjects;     // UIMessengerBrowser::FUN_141a23a70
