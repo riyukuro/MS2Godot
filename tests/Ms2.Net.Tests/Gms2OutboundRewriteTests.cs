@@ -88,7 +88,7 @@ public class Gms2OutboundRewriteTests {
     [Test] public void ItemEquipRewritesByteForByte() => All(0x16, r => r.ReadByte() switch {
         0 => (IOutPacket) new ItemEquipRequest(r.ReadLong(), (byte) ItemReader.ParseSlotName(r.ReadUnicodeString()), r.ReadByte()),
         1 => new ItemUnequipRequest(r.ReadLong()),
-        2 => new ItemSwapEquipRequest(r.ReadLong(), r.ReadByte()),
+        2 => new ItemSwapEquipRequest(r.ReadLong(), (byte) ItemReader.ParseSlotName(r.ReadUnicodeString())),
         _ => throw new InvalidDataException("unrecorded equip mode") });
 
     [Test] public void ItemEquipKeepsItsKmsBytesAndNamesTheSlotOnGms2() {
@@ -96,6 +96,13 @@ public class Gms2OutboundRewriteTests {
         Assert.That(kms.ToArray(), Is.EqualTo(new byte[] { 0, 0x22, 0x11, 0, 0, 0, 0, 0, 0, 6, 1 }));
         var g = new ByteWriter(); new ItemEquipRequest(0x1122, (byte) EquipSlot.CP, 1).Write(g, ProtocolProfile.Gms2);
         Assert.That(g.ToArray(), Is.EqualTo(new byte[] { 0, 0x22, 0x11, 0, 0, 0, 0, 0, 0, 2, 0, 0x43, 0, 0x50, 0, 1 }));
+    }
+
+    [Test] public void ItemSwapEquipKeepsItsKmsBytesAndNamesTheSlotOnGms2() {
+        var kms = new ByteWriter(); new ItemSwapEquipRequest(0x1122, (byte) EquipSlot.CP).Write(kms, ProtocolProfile.Kms2525);
+        Assert.That(kms.ToArray(), Is.EqualTo(new byte[] { 2, 0x22, 0x11, 0, 0, 0, 0, 0, 0, 6 }));
+        var g = new ByteWriter(); new ItemSwapEquipRequest(0x1122, (byte) EquipSlot.CP).Write(g, ProtocolProfile.Gms2);
+        Assert.That(g.ToArray(), Is.EqualTo(new byte[] { 2, 0x22, 0x11, 0, 0, 0, 0, 0, 0, 2, 0, 0x43, 0, 0x50, 0 }));
     }
 
     [Test] public void MeretMarketSimpleModesRewriteByteForByte() => All(0x3A, r => { byte m = r.ReadByte(); return m == 0x65 ? new MeretMarketTabRequest(r.ReadByte(), r.ReadByte()) : new MeretMarketModeRequest(m); }, d => d[0] is 0x65 or 0xB or 0xC or 0x16 or 0x66 or 0x67 or 0x6B);

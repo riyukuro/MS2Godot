@@ -93,10 +93,19 @@ public sealed record ItemUnequipRequest(long Uid) : IOutPacket {
 }
 
 /// <summary>Outbound 0x16 (SendOp::ItemEquip) mode 2: EquipSlot::vfunc_18's swap (equipslot.cpp:169-177), u8 2 then FUN_1401fb9a0
-/// (unit_1401f9eb0_packetpayloadserializers.cpp:609): i64 the dragged worn item's uid, u8 the target equip slot.</summary>
-public sealed record ItemSwapEquipRequest(long Uid, byte Slot) : IOutPacket {
+/// (unit_1401f9eb0_packetpayloadserializers.cpp:609): i64 the dragged worn item's uid, u8 the target equip slot.
+/// GMS2 names the slot as mode 0 does (0x140997644-0x1409976c8: u8 2, then 0x1401fc0f0 writes the i64 uid and the slot's name as a
+/// unicode string).</summary>
+public sealed record ItemSwapEquipRequest(long Uid, byte Slot) : IProfileOutPacket {
     public Outbound Op => Outbound.ItemEquip;
-    public void Write(Maple2.PacketLib.Tools.ByteWriter w) { w.WriteByte(2); w.WriteLong(Uid); w.WriteByte(Slot); }
+    public void Write(Maple2.PacketLib.Tools.ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(Maple2.PacketLib.Tools.ByteWriter w, ProtocolProfile profile) {
+        w.WriteByte(2); w.WriteLong(Uid);
+        if (profile.IsGms2) {
+            if (Slot is < 1 or > 19) throw new ArgumentOutOfRangeException(nameof(Slot), "no equip slot name for " + Slot);
+            w.WriteUnicodeString(((Ms2.Net.Packets.EquipSlot) Slot).ToString());
+        } else w.WriteByte(Slot);
+    }
 }
 
 /// <summary>Outbound 0x47 (SendOp::BadgeEquip, opcodes.h:376) mode 0: EquipGem (gemslot_2.cpp:441), u8 0 then FUN_1401fd190
