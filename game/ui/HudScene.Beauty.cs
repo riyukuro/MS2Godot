@@ -335,7 +335,11 @@ public partial class HudScene
     }
 
     /// <summary>The item edit dialog's controller. STILL-OPEN: see <see cref="ItemEditDialogController"/>.</summary>
-    ItemEditDialogController CreateItemEdit(Ms2Godot.Net.LiveSession live) => new();
+    ItemEditDialogController CreateItemEdit(Ms2Godot.Net.LiveSession live) => new()
+    {
+        Talking = () => live?.IsTalking() ?? false,   // vfunc_67: SendNpcTalkMode0 while a talk is open (uiitemeditdialog.cpp:226-227)
+        EndTalk = () => live?.EndTalk(),
+    };
 
     void ShowItemEdit(ItemEditDialogController c)
     {

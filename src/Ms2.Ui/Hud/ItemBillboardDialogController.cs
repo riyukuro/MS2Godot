@@ -3,6 +3,7 @@ using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Quest;
+using Ms2.Ui.Items;
 
 namespace Ms2.Ui.Hud;
 
@@ -63,6 +64,10 @@ public sealed class ItemBillboardDialogController : UiController
     public Func<long, string, string> ProfilePath = (_, _) => "";
     /// <summary>DAT_143ab2914: the local player's GM level.</summary>
     public Func<int> GmLevel = () => 0;
+    /// <summary>g_143ab2a90.FindItemByUid: the bag item, null when it is gone.</summary>
+    public Func<long, Item> FindItem = _ => null;
+    /// <summary>Unk_Inventory::FUN_140a63880 (inventory.cpp:1403): the item's use with the argument (InventoryController.FunctionUse).</summary>
+    public Func<Item, string, bool> RequestUse = (_, _) => false;
     /// <summary>The local time of a unix second (CMsTime), year to minute.</summary>
     public Func<long, DateTime> LocalTime = t => MsTime.LocalTm(t);
     /// <summary>The job name of the card's value; null = CStringTable(6, JobTable::GetSubJob1(value)) from the tables
@@ -254,12 +259,13 @@ public sealed class ItemBillboardDialogController : UiController
         return true;
     }
 
-    /// <summary>FUN_140c34050 (@0x140c34050): yes uses the billboard item with the info string (Unk_Inventory::FUN_140a63880, RequestUseItem) and closes.</summary>
+    /// <summary>FUN_140c34050 (@0x140c34050, uiitembillboarddialog.cpp:583-595): yes finds the box's item in the bag (FindItemByUid; gone: nothing,
+    /// the form stays), uses it with the info string through the inventory (Unk_Inventory::FUN_140a63880, <see cref="RequestUse"/>) and closes.</summary>
     bool OnInstallBox(int result, MessageBoxData data)
     {
         if (result != 0) return true;
-        if (data.ItemUid == 0) return true;
-        Send(new ItemUseRequest(data.ItemUid, data.Args.Count > 0 ? data.Args[0] : ""));
+        if (FindItem(data.ItemUid) is not { } item) return true;
+        RequestUse(item, data.Args.Count > 0 ? data.Args[0] : "");
         Close();
         return true;
     }

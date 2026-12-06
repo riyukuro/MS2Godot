@@ -2105,7 +2105,6 @@ public partial class HudScene : Node, IUiStageHost
                     if (live.Items.Get(uid) is not { } e || Ms2.Ui.Hud.InventoryController.ToItem(e, hudModel.Tables.Items) is not { } item) return;
                     if (item.Data?.IsCashItem == true) PlayItemSound(item.Data);
                     ChatLog.AddItemLine(item, (uint)count);
-                    if (blueprintCreate is { IsClosed: false } bpc) bpc.OnItemEditComplete(item);   // FUN_140c36b40: the made blueprint
                     live.AutoEquip.OnNewItem(item);   // :2856-2860 with feature 0xe8: an equipment item to FUN_140a66ae0
                     if (Ms2Godot.Net.LiveSession.LiveCheck)
                         GD.Print($"live: new item {item.ItemId} uid {uid}: auto-equip pending {live.AutoEquip.PendingItem}, queued {live.AutoEquip.QueuedCount}");
@@ -4276,8 +4275,8 @@ public partial class HudScene : Node, IUiStageHost
     /// The run's CUgcManager for this HUD: its files under user://ugc/ (<see cref="Ms2Godot.Net.UgcFileService"/>), the
     /// upload dialog as the one dialog it opens, the character window as the profile viewer, the posts through the web
     /// host's urq.aspx and the keys to the game server.
-    /// STILL-OPEN: the blocked-action check (CBlockManager::FindBlockedAction(3)); dialogs 0x4e69 and 0x4e70, which
-    /// OpenExclusiveUploadDialog closes, are not in this HUD.
+    /// STILL-OPEN: the blocked-action check (CBlockManager::FindBlockedAction(3)); dialog 0x4e70 (the banner upload), which
+    /// OpenExclusiveUploadDialog closes and ShowUploadResult answers, is not in this HUD.
     /// </summary>
     Ms2.Ui.Hud.UgcManager Ugc()
     {
@@ -4306,6 +4305,7 @@ public partial class HudScene : Node, IUiStageHost
             },
             UploadDialog = () => uploadDialog is { IsClosed: false } ? uploadDialog : null,
             BlueprintDialog = () => blueprintCreate is { IsClosed: false } ? blueprintCreate : null,
+            ItemEditDialog = () => ugcItemEdit is { IsClosed: false } ? ugcItemEdit : null,   // ShowUploadResult's 0x4e69 route (ugcmanager_4.cpp:1313-1318)
             BlueprintFeatureOn = () => Ms2.Ui.LobbyFeatures.IsEnabledByName(assets.Packs, Ms2.Ui.FeatureTable.Names[Ms2.Ui.Hud.UgcManager.BlueprintFeature - 1]),
             MyInfo = () => myInfo is { IsClosed: false } ? myInfo : null,
             HasLocalPlayer = () => true,    // the HUD is the field's, over the own player
@@ -4343,24 +4343,30 @@ public partial class HudScene : Node, IUiStageHost
     MovieDialog ugcItemEditMovie;
 
     /// <summary>
-    /// CUIService::ToggleDialog(0x4e69) after CUgcManager::OpenEquipUpload: the item design dialog's movie over the HUD. STILL-OPEN:
-    /// the avatar preview and the item upload post (see <see cref="Ms2.Ui.Hud.UgcItemEditDialogController"/>), so those hooks stay at
-    /// their defaults; the design rows are the UGCDesign table's.
+    /// CUIService::ToggleDialog(0x4e69) after CUgcManager::OpenEquipUpload: the item design dialog's movie over the HUD, for the bag item of
+    /// <paramref name="editItemUid"/> (SetEditItem, invenslot.cpp:793; 0 = a new design). The name check is FUN_140225630 (:1763) and the
+    /// bag room check reads the live inventory (uimeratmarketcommon.cpp:425-453). STILL-OPEN: the avatar preview and the item upload post
+    /// (see <see cref="Ms2.Ui.Hud.UgcItemEditDialogController"/>), so those hooks stay at their defaults; the design rows are the UGCDesign table's.
     /// </summary>
     /// <summary>CBanTextChecker::FUN_140225630: the UGC item name check bounded by UgcNameLengthMin / UgcNameLengthMax; null when it passes.</summary>
     string UgcItemNameError(string text) =>
         (partyNameChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language))
             .CheckItemName(text, hudModel.Tables.UgcNameLengthMin, hudModel.Tables.UgcNameLengthMax, out var msg) == 0 ? null : msg ?? "";
 
-    public Ms2.Ui.Hud.UgcItemEditDialogController OpenUgcItemEdit()
+    public Ms2.Ui.Hud.UgcItemEditDialogController OpenUgcItemEdit(long editItemUid = 0)
     {
         if (ugcItemEdit is { IsClosed: false }) return null;
         if (GuideRefusesOpen("UGCItemEditDialog")) return null;
+        var live = Ms2Godot.Net.LiveSession.Instance;
         var c = new Ms2.Ui.Hud.UgcItemEditDialogController(Ugc())
         {
             Design = id => hudModel.Tables.UgcDesigns.Get(id)?.Info,
             Designs = () => hudModel.Tables.UgcDesigns.All.Select(r => r.Info).ToList(),
             BanText = UgcItemNameError,   // uiugcitemeditdialog.cpp:1763
+            EmptySlotCount = tab => live?.Inventory?.Cells(tab).Count(cell => cell.Empty) ?? 0,   // FUN_140ebcc20 (uimeratmarketcommon.cpp:425-453)
+            ItemTab = id => live?.Inventory?.TabOfItem(id) ?? -1,
+            InventoryTabName = tab => inventory?.Tabs.FirstOrDefault(t => t.Tab == tab).Name is { } n ? hudModel.Tables.Common("s_inventory_tab_" + n) ?? "" : "",
+            EditItemUid = editItemUid,
         };
         if (!c.Open()) return null;
         if (ugcItemEditMovie != null) { ugcItemEditMovie.Host.Unload(); ugcItemEditMovie.QueueFree(); ugcItemEditMovie = null; }
@@ -4846,6 +4852,7 @@ public partial class HudScene : Node, IUiStageHost
         c.CanOpenInstrument = item => CanOpenInstrument(c, item);
         c.OpenInstrument = OpenInstrumentItem;
         c.OpenMusicScore = OpenMusicScoreItem;
+        c.OpenUgcItemEdit = item => OpenUgcItemEdit(item.Uid);   // invenslot.cpp:788-795: SetEditItem + OpenDialog(0x4e69) when closed
         // OpenDungeonItemBox (@0x140d24e70): DungeonRoomTable::GetRoom, then the record of the room's reward room
         c.DungeonRewardCount = roomId =>
         {

@@ -112,6 +112,22 @@ public class ItemEditDialogTests
     }
 
     [GameData]
+    [Test] public void TheCloseEndsAnOpenTalk() {
+        // UIItemEditDialog::Close @0x1419bc8a0 (uiitemeditdialog.cpp:218-231): a talk still open is ended (UITalkManager::GetTalking, SendNpcTalkMode0)
+        var r = new Rig();
+        bool talking = true; int ends = 0;
+        r.C.Talking = () => talking;
+        r.C.EndTalk = () => { ends++; talking = false; };
+        r.C.Close();
+        Assert.That((ends, r.Closed), Is.EqualTo((1, 1)));
+        var q = new Rig();
+        int qEnds = 0;
+        q.C.EndTalk = () => qEnds++;
+        q.C.Close();
+        Assert.That(qEnds, Is.EqualTo(0), "no talk: nothing to end");
+    }
+
+    [GameData]
     [Test] public void CloseWithTheSaveOffLeavesAtOnce() {
         var r = new Rig();
         Assert.That(r.C.OnCallback("OnClickClose", Array.Empty<object>()), Is.True);

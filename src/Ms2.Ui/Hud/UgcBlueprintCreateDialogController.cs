@@ -58,7 +58,11 @@ public sealed class UgcBlueprintImageViewer : IUgcViewer
 /// <item>The server's answer reaches <see cref="OnItemEditComplete"/>: a box with the item, and its button closes the dialog.</item>
 /// </list>
 /// STILL-OPEN: the item upload's post (FUN_141882020, the SOAP item upload, through <see cref="SendItemUpload"/>), SaveIconImage (the icon's
-/// copy, <see cref="SaveIconImage"/>), the fee text's currency icon (FUN_1418fec00), the item entry's owner name (a common resource) and the feature 0xe9 host.
+/// copy, <see cref="SaveIconImage"/>), the fee text's currency icon (FUN_1418fec00), the item entry's owner name (a common resource),
+/// the item-gained chat line of OnItemEditComplete (FUN_1412750f0(item, count, 0x2ba, 0x2b9), uiitemblueprintcreatedialog.cpp:5319;
+/// ChatLog.AddItemLine skips UGC items, so it is not the same line), the feature 0xe9 host, and the caller of
+/// <see cref="OnItemEditComplete"/>: CUgcManager::OnBlueprintLookChanged @0x14188e930 (ugcmanager_4.cpp:3672-3694), the UGC packet's
+/// mode 0x10 (a CUgcBlueprintImageProxy and a CUgcItemLook), which Ms2.Net does not decode yet.
 /// </summary>
 public sealed class UgcBlueprintCreateDialogController : UiController
 {
@@ -173,16 +177,18 @@ public sealed class UgcBlueprintCreateDialogController : UiController
         base.Close();
         addIcon = addImage = create = input = null;
         Type = 0;
+        // The client's vfunc_26 (:5297) clears the current upload whatever it is; here only this dialog's own upload is cleared, so
+        // an upload another dialog started meanwhile is kept (a deliberate deviation).
         if (Upload != null && Manager.Current == Upload) Manager.SetCurrentUpload(null);
         Upload = null; Viewer = null; MadeItem = null; Icon = Image = null;
         Fee = default; ItemId = 0; Ready = 0; Dirty = 0;
         CloseImageUploadDialog();
     }
 
-    /// <summary>CloseImageUploadDialog: the upload dialog (0x4e56) is closed when it is up for the blueprint kind.</summary>
+    /// <summary>CloseImageUploadDialog (@0x140c38150, :5473-5476): the upload dialog (0x4e56) is closed when it is up for kind 9.</summary>
     void CloseImageUploadDialog()
     {
-        if (Manager.UploadDialog() is { OpenKind: UgcManager.BlueprintKind or 0xd1 }) Manager.CloseDialog?.Invoke(UgcManager.UploadDialogId);
+        if (Manager.UploadDialog() is { OpenKind: UgcManager.BlueprintKind }) Manager.CloseDialog?.Invoke(UgcManager.UploadDialogId);
     }
 
     /// <summary>vfunc_72 (@0x140c37020), each frame: a dirty button state is applied.</summary>
@@ -199,6 +205,9 @@ public sealed class UgcBlueprintCreateDialogController : UiController
         if (create != null) Host.Set(create, "enabled", Ready >= 7);
     }
 
+    /// <summary>FUN_140c37360 (:5359-5363). The client returns on a null image without touching m_ready and sets the bit for any other
+    /// (its CStringW test of the thumbnail is never false). Here a null image clears the bit and an empty thumbnail does not set it, so
+    /// Create is not left enabled by a pick that was cleared (a deliberate bug fix).</summary>
     void SetReady(UgcUploadFile image, int mask)
     {
         if (image != null && image.ThumbnailPath.Length > 0) Ready |= mask; else Ready &= ~mask;
@@ -236,17 +245,18 @@ public sealed class UgcBlueprintCreateDialogController : UiController
         if (Host?.Entity != null) SetImage(Type, file);
     }
 
+    /// <summary>SetImage (@0x140c370a0, :5343-5356): always setImage(kind, path); a null file gives the path "" and a type that is
+    /// neither the kind "".</summary>
     void SetImage(int type, UgcUploadFile file)
     {
-        if (file == null) return;
-        string kind, path;
-        if (type == ImageType) { kind = "image"; path = file.Path; }
+        if (Host?.Entity == null) return;
+        string kind = "", path = "";
+        if (type == ImageType) { kind = "image"; path = file?.Path ?? ""; }
         else if (type == IconType)
         {
-            kind = "icon"; path = file.ThumbnailPath;
+            kind = "icon"; path = file?.ThumbnailPath ?? "";
             if (path.Length > 0) SaveIconImage(path);
         }
-        else return;
         Host.Invoke(Host.Entity, "setImage", kind, path);
     }
 
@@ -254,8 +264,8 @@ public sealed class UgcBlueprintCreateDialogController : UiController
     public void RestoreImage()
     {
         if (Upload == null || Manager.Current != Upload) return;
+        // :5485-5496: the upload's file is the picked one of the kind even when none was picked (a cancelled pick is dropped).
         var image = Type == IconType ? Icon : Type == ImageType ? Image : null;
-        if (image == null) return;
         Upload.File = image;
         SetImage(Type, image);
     }

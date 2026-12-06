@@ -666,6 +666,14 @@ public sealed partial class GameTables
     /// <summary>Client::Constants UGCShopSellMinPrice / UGCShopSellMaxPrice (the register dialog's default price range, MrdMinPriceValue /
     /// MrdMaxPriceValue), UGCShopAdFeeMerat (MrdFeeValue, the advertising fee) and UGCShopSaleDay (MrdSaleDayValue, the default sale days).</summary>
     public long UgcShopSellMinPrice = 10, UgcShopSellMaxPrice = 50000, UgcShopAdFeeMerat = 100;
+
+    /// <summary>The constants block's clamp (unit_1402ab440_constantsblocks.cpp:935-937): the minimum at least 0, the maximum at least
+    /// the minimum.</summary>
+    internal static (long Min, long Max) ClampUgcShopSellPrices(long min, long max)
+    {
+        min = Math.Max(0, min);
+        return (min, Math.Max(min, max));
+    }
     public int UgcShopSaleDay = 30;
     /// <summary>Client::Constants ItemBoxMultiOpenMaxCount (the batch one RequestItemBox carries, UIItemMultiOpenBoxDialog::vfunc_15
     /// min(m_194, it)) and ItemBoxMultiOpenLimitCount (the clamp of the bag count in the use dispatch, +0xa340): the Define

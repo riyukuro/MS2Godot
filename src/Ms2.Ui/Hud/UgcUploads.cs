@@ -235,6 +235,8 @@ public sealed class UgcManager
     public Func<UgcImageUploadController> UploadDialog = () => null;
     /// <summary>The open blueprint create dialog (FindObject(0x4f7b)), null when it is not up.</summary>
     public Func<UgcBlueprintCreateDialogController> BlueprintDialog = () => null;
+    /// <summary>The open item design dialog (GetUGCItemEditDialog(0x4e69)), null when it is not up.</summary>
+    public Func<UgcItemEditDialogController> ItemEditDialog = () => null;
     /// <summary>The feature table's id <see cref="BlueprintFeature"/> is on for this client's data.</summary>
     public Func<bool> BlueprintFeatureOn = () => true;
     /// <summary>FindMyInfoDialog(0x2711), null when it is not up.</summary>
@@ -443,14 +445,15 @@ public sealed class UgcManager
     /// <summary>OpenUploadFolder: explorer on the kind's folder.</summary>
     public void OpenUploadFolder(int kind) => Files.OpenFolder(FolderOf(kind));
 
-    /// <summary>OpenFileInPaint(i, notice): not .png or .jpg gives notice 0x2de (when <paramref name="notice"/>), else mspaint on
-    /// the file.</summary>
-    public void OpenFileInPaint(int i, bool notice = true)
+    /// <summary>OpenFileInPaint(i, notice) (@0x141882a70, ugcmanager_4.cpp:1358): no file gives false; not .png or .jpg gives
+    /// notice 0x2de and false (when <paramref name="notice"/>), else mspaint on the file and true.</summary>
+    public bool OpenFileInPaint(int i, bool notice = true)
     {
-        if (GetFile(i) is not { } f) return;
+        if (GetFile(i) is not { } f) return false;
         string ext = f.Ext.ToLowerInvariant();
-        if (ext != ".png" && ext != ".jpg") { if (notice) CommonNotice?.Invoke(0x2de); return; }
+        if (notice && ext != ".png" && ext != ".jpg") { CommonNotice?.Invoke(0x2de); return false; }
         Files.OpenInEditor(f.Path);
+        return true;
     }
 
     /// <summary>
@@ -556,13 +559,15 @@ public sealed class UgcManager
     }
 
     /// <summary>
-    /// ShowUploadResult @0x1418826a0: the open upload dialog's OnUploadResult(n); a nonzero result restores the viewer,
-    /// unlocks and clears. STILL-OPEN: 0x7a's block notice.
+    /// ShowUploadResult @0x1418826a0 (ugcmanager_4.cpp:1302-1325): by the upload's dialog, the open upload dialog's
+    /// OnUploadResult(n) (0x4e56) or the open item design dialog's OnMakeResult(n) (0x4e69); a nonzero result restores the
+    /// viewer, unlocks and clears. STILL-OPEN: 0x7a's block notice; the banner dialog (0x4e70) is not ported.
     /// </summary>
     public void ShowUploadResult(int n)
     {
         if (Current == null) return;
-        if (DialogOpen(UploadDialogId)) UploadDialog()?.OnUploadResult(n);
+        if (Current.Dialog == UploadDialogId) { if (DialogOpen(UploadDialogId)) UploadDialog()?.OnUploadResult(n); }
+        else if (Current.Dialog == EquipDialogId) { if (DialogOpen(EquipDialogId)) ItemEditDialog()?.OnMakeResult(n); }
         if (n != 0 && Current != null)
         {
             Current.Viewer?.Restore();

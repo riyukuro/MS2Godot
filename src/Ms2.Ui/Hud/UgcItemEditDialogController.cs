@@ -60,6 +60,13 @@ public sealed class UgcItemViewer : IUgcViewer
 /// design row fields of FillDesignEntry / FillEditItemEntry, SetDesignPrice's sale text, the sale rate of GetDesignPrice (CGameRule), the
 /// voucher box's layout (FUN_140d74b20), the item upload's post (SendItemUpload ->
 /// FUN_141882020 for the item kinds: the SOAP body of an equip, cube or mount), the guide trigger and the make sound.
+/// Openers: the inventory's double click on a cube texture item (invenslot.cpp:788-795, the host's InventoryController.OpenUgcItemEdit)
+/// is wired. STILL-OPEN openers: the game menu's design button (FUN_14193bbe0, uigamemenudialog.cpp:1881: the terms box 0x1e with
+/// the cartoon and web buttons of FUN_141900c80, uicommon.cpp:1416, first), the message box answer FUN_1419fb630 (uimessagebox.cpp:1270),
+/// the cube palette (uiugccubepalettedialog.cpp:1912-1943) and the blueprint item use with ugc uid 0 (itemfunctiondispatch.cpp:999-1001).
+/// STILL-OPEN answers: <see cref="ShowRenameBox"/>'s caller CUgcManager::OnItemLookChanged (UGC modes 0xd-0xf, ugcmanager_4.cpp:3665-3667,
+/// not decoded) and ClearItemName (the result 0x7c, ugcmanager_4.cpp:3825). The make result (<see cref="OnMakeResult"/>) arrives through
+/// UgcManager.ShowUploadResult.
 /// </summary>
 public sealed class UgcItemEditDialogController : UiController, IMessageBoxListener
 {
@@ -92,8 +99,14 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
     public Func<UgcDesignInfo, long> UnitPrice = d => d.SalePrice;
     /// <summary>CBanTextChecker::FUN_140225630: the message of a banned name, null when the name passes.</summary>
     public Func<string, string> BanText = _ => null;
-    /// <summary>FUN_140ebcc20 (uimeratmarketcommon.cpp:425-453): the bag has a free slot for the item's tab (false: the host shows box 0xa01).</summary>
-    public Func<int, bool> HasBagRoom = _ => true;
+    /// <summary>The inventory tab of an item id (0..14), -1 for none (FUN_140ebcc20's tab of the design item).</summary>
+    public Func<int, int> ItemTab = _ => -1;
+    /// <summary>FUN_141b461b0 / FUN_141b462a0: the terms box agreement bit set before a make send.</summary>
+    public Action<int> AgreeTerms = MessageBoxQueue.Agree;
+    /// <summary>The empty slots of an inventory tab.</summary>
+    public Func<int, int> EmptySlotCount = _ => int.MaxValue;
+    /// <summary>The shown name of an inventory tab (box 0xa01's argument).</summary>
+    public Func<int, string> InventoryTabName = _ => "";
     /// <summary>The first voucher item of the player (tag 5): its name, null without one.</summary>
     public Func<string> Voucher = () => null;
     /// <summary>The vouchers of the player (GetItemCountByTag(5)).</summary>
@@ -215,9 +228,10 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
     {
         base.Close();
         Manager.OnUploadResult(DialogId);
+        // vfunc_67 sets m_spEditItem to 0: the next open is a new design.
+        EditItemUid = 0;
         Kind = 0; Image = -1; ModelIndex = -1; ItemId = 0; ItemUid = 0; Capturing = false; CaptureRect = default;
         Dirty = 0; EventSale = false; ImagesPerPage = 0; MadeItem = null;
-        EditItemUid = 0; // m_spEditItem = 0
     }
 
     /// <summary>vfunc_72 (@0x141b3d1b0), each frame: a design list flagged 2 calls updateDesignData.</summary>
@@ -302,15 +316,22 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
         if (image < 0) return true;
         if (!Manager.FileExists(image)) { Manager.Box?.Invoke(0x2e2, this, "noexist"); return false; }
         if (!Manager.Preview(Kind, image)) { Manager.CommonNotice?.Invoke(0x2e1); return false; }
+        RequestCapture();
         return true;
     }
 
-    /// <summary>OnDoubleClickImage (@0x141b43be0): -1 gives box 0x2e0; else the image opens in the editor.</summary>
-    bool OnDoubleClickImage(int image)
+    /// <summary>RequestCapture (@0x141b41a20): the movie's requestCapture (uiugcitemeditdialog.cpp:1697 after a good preview).</summary>
+    void RequestCapture()
+    {
+        if (Host?.Entity != null) Host.Invoke(Host.Entity, "requestCapture");
+    }
+
+    /// <summary>OnDoubleClickImage (@0x141b43be0): -1 gives box 0x2e0; else the image opens in the editor, false when it did not
+    /// (OpenFileInPaint(n, 1)'s answer, uiugcitemeditdialog.cpp:1737).</summary>
+    public bool OnDoubleClickImage(int image)
     {
         if (image == -1) { Manager.Box?.Invoke(0x2e0, null, ""); return false; }
-        Manager.OpenFileInPaint(image);
-        return true;
+        return Manager.OpenFileInPaint(image);
     }
 
     void ShowFilePage(int position)
@@ -451,6 +472,16 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
         return true;
     }
 
+    /// <summary>FUN_140ebcc20 (uimeratmarketcommon.cpp:425-453) for one item id: its tab short of an empty slot shows box 0xa01 (the tab's
+    /// name, 1) and refuses.</summary>
+    public bool HasBagRoom(int itemId)
+    {
+        int tab = ItemTab(itemId);
+        if (tab < 0 || tab >= 15 || EmptySlotCount(tab) >= 1) return true;
+        Msg(ClientFormat.Format(Model.Tables.Common(0xa01) ?? "", InventoryTabName(tab), 1));
+        return false;
+    }
+
     /// <summary>FUN_1418fec00(type, price): the price text. STILL-OPEN: the currency icon markup; the number only.</summary>
     internal static string FormatPrice(long price) => price.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -472,7 +503,8 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
 
     void PriceAnswered(long price, int meret)
     {
-        if (!ScreenshotMode()) { Send(price, meret); return; }
+        // OnMesoPriceBox / OnMeratPriceBox (uiugcitemeditdialog.cpp:2064, :2097): FUN_140d74e50(0) before the send.
+        if (!ScreenshotMode()) { AgreeTerms(0); Send(price, meret); return; }
         var shot = MessageBoxQueue.CreateWithCallback(ByKey("s_msg_ugc_item_upload_screenshot"), 1, OnScreenshotBox);
         shot.Append(price);
         shot.Append(meret);
@@ -482,6 +514,7 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
     /// <summary>FUN_141b461b0 / FUN_141b462a0: the upload sent whatever the answer; yes also saves the screenshot of the kind.</summary>
     bool OnScreenshotBox(int button, MessageBoxData box)
     {
+        AgreeTerms(0);   // FUN_141b461b0 / FUN_141b462a0 (uiugcitemeditdialog.cpp:2133, :2156)
         Send(box.ArgLong(0, 0), box.ArgInt(1, 0));
         if (button == 0 && Manager.Current != null) SaveScreenshot?.Invoke(Manager.Current.Kind);
         return true;
@@ -524,6 +557,7 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
     /// <summary>
     /// ShowRenameBox (@0x141b45180): only for an upload of kind 1, 2 or 7; the made item's name box (type 0x11, the cube
     /// text for kind 2); yes starts the next upload (a failed start closes) and an edit closes, a new design starts again.
+    /// STILL-OPEN: the box's item image and SetItemEntry of the made item (the item comes with OnItemLookChanged, not decoded).
     /// </summary>
     public void ShowRenameBox(string itemName)
     {

@@ -42,6 +42,8 @@ public partial class HudScene
             Banner = SystemNoticeText,
             Notice = SystemNoticeText,
             GmLevel = () => ChatLog?.GmLevel() ?? 0,
+            FindItem = uid => inventory?.FindItem(uid),                                 // g_143ab2a90.FindItemByUid
+            RequestUse = (item, arg) => inventory?.FunctionUse(item, arg) ?? false,    // FUN_140a63880
             ProfilePath = (id, name) => Ms2Godot.Net.ProfileImageService.Images.Path(id, name, true),
             LocalTime = t => Ms2.Net.MsTime.LocalTm(t),
             OpenHome = id => GD.Print($"item billboard: home of {id} is not ported (FUN_1418fd6c0, STILL-OPEN)"),

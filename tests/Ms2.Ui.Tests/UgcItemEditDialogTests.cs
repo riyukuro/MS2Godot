@@ -345,7 +345,8 @@ public class UgcItemEditDialogTests
     [GameData]
     [Test] public void AFullBagStopsAWearableDesignButNotAnInstallOne() {
         var r = new Rig();
-        r.C.HasBagRoom = _ => false;
+        r.C.ItemTab = _ => 1;
+        r.C.EmptySlotCount = _ => 0;
         r.Ready();
         if (r.Count == 0) Assert.Ignore("the movie's count starts at 0");
         Assert.That(r.C.OnClickMake(0), Is.False, "a wearable item needs a free bag slot");

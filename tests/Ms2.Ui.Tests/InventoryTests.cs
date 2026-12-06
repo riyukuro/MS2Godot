@@ -843,6 +843,48 @@ public partial class InventoryTests
 
     [Test]
     [GameData]
+    public void ACubeTextureItemWithoutAUgcIdOpensTheDesignOrTheRenameBox()
+    {
+        // InvenSlot::vfunc_13 (invenslot.cpp:780-795): a cube texture item without a ugc id whose look is in state 2 asks its name
+        // (FUN_141405440); another one opens the item design dialog on it (SetEditItem, OpenDialog(0x4e69))
+        var packs = Packs();
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        var t = model.Tables;
+        int id = EmotionCastTests.ItemIds(packs).FirstOrDefault(i => t.Items.Get(i) is { HasCubeTextureMesh: true, IsScoreItem: false });
+        if (id == 0) Assert.Inconclusive("no cube texture item in this data");
+        var book = new ItemBook { TabOf = i => i / 10000000, BaseSlots = _ => 48 };
+        book.Apply(new ItemMessage.LoadTab(id / 10000000, new[] {
+            new EquipItem { Id = id, Uid = 61, InventorySlot = 0, Amount = 1, Rarity = 1 },
+            new EquipItem { Id = id, Uid = 62, InventorySlot = 1, Amount = 1, Rarity = 1, HasUgc = true, Ugc = new UgcLook { Uid = 0, State = 2 } },
+            new EquipItem { Id = id, Uid = 63, InventorySlot = 2, Amount = 1, Rarity = 1, HasUgc = true, Ugc = new UgcLook { Uid = 9 } } }));
+        var (h, c, _) = Load(model, book);
+        int tab = c.Tabs.Select((x, i) => (x, i)).First(x => x.x.Tab == id / 10000000).i;
+        h.Set(h.Child("m_tab"), "selectedIndex", tab);
+        for (int i = 0; i < 3; i++) { h.Player.Tick(); c.Process(); }
+        var sent = new List<(long, string)>(); c.View.RequestUse = (u, a) => sent.Add((u, a));
+        var raised = new List<string>(); c.Button += raised.Add;
+        var shown = new List<MessageBoxData>(); c.ShowBox = shown.Add;
+        c.InventoryClosed = () => false;
+
+        c.OnCallback("notifySlotUse", new object[] { "InventoryDialog.0" });
+        Assert.That(raised, Is.EqualTo(new[] { "notifySlotUse" }), "unwired: raised as unported");
+
+        var opened = new List<long>(); c.OpenUgcItemEdit = it => opened.Add(it.Uid);
+        raised.Clear();
+        c.OnCallback("notifySlotUse", new object[] { "InventoryDialog.0" });
+        Assert.That(opened, Is.EqualTo(new[] { 61L }), "no look: the design dialog on the item");
+        c.OnCallback("notifySlotUse", new object[] { "InventoryDialog.1" });
+        Assert.That(opened, Has.Count.EqualTo(1), "a look in state 2 does not open the design dialog");
+        Assert.That(shown.Select(b => (b.Type, b.ArgLong(0, 0))), Is.EqualTo(new[] { (10, 62L) }), "it asks the name");
+        c.OnCallback("notifySlotUse", new object[] { "InventoryDialog.2" });
+        Assert.That(opened, Has.Count.EqualTo(1), "a ugc id: not the design dialog");
+        Assert.That(raised, Is.EqualTo(new[] { "notifySlotUse" }), "a ugc id: raised as before");
+        Assert.That(sent, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
     public void AStickerPackItemAsksWithItsPeriodAndItsYesSendsTheUse()
     {
         // ChatEmoticonAdd @0x140d1fba0 (unit_140d1ae30_itemfunctiondispatch.cpp:1027-1064); the yes is UIMessageBox::FUN_1419fc810

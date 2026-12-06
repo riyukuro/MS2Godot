@@ -6,8 +6,8 @@ namespace Ms2Godot.Ui;
 
 /// <summary>
 /// UIHomeMenuDialog (0x4f7c, movie uihomemenudialog, uihomemenudialog.cpp) over <see cref="HomeMenuHost"/>. Its menu entries reach the home
-/// option dialog (<see cref="ToggleHomeOption"/>, OnHomePriority @0x140c2a370). OnHomeAttribute reaches the home inside option dialog (<see cref="ToggleHomeInsideOption"/>). The other dialog the menu toggles (0x4f7b) is not ported
-/// and does nothing. The field entry opens it in a home field (<see cref="OpenHomeMenuOnEntry"/>) and the game scene's leave closes it (<see cref="CloseHomeMenuOnLeave"/>, from <see cref="OnSceneLeft"/>), and so does every field unload (<see cref="CloseClosableDialogs"/>); the next home field's entry opens it again. STILL-OPEN: the other openers are not ported:
+/// option dialog (<see cref="ToggleHomeOption"/>, OnHomePriority @0x140c2a370). OnHomeAttribute reaches the home inside option dialog (<see cref="ToggleHomeInsideOption"/>). OnBlueprintExport (@0x140c2a6a0,
+/// uihomemenudialog.cpp:570) toggles the blueprint creation dialog (0x4f7b, <see cref="OpenBlueprintCreate"/> for a new blueprint). The field entry opens it in a home field (<see cref="OpenHomeMenuOnEntry"/>) and the game scene's leave closes it (<see cref="CloseHomeMenuOnLeave"/>, from <see cref="OnSceneLeft"/>), and so does every field unload (<see cref="CloseClosableDialogs"/>); the next home field's entry opens it again. STILL-OPEN: the other openers are not ported:
 /// the game menu's home button click (UIGameMenuDialog @0x14193b750; its enabled state is ported, GameMenuController.UpdateHomeMenu; the click has no handler yet, whose FUN_14193e9c0 toggles the design and blueprint modes,
 /// uigamemenudialog.cpp:2475-2480) and the craft scene's Refresh(true) (uiservice.cpp:784-788).
 /// </summary>
@@ -55,6 +55,11 @@ public partial class HudScene
             {
                 if (id == HomeMenuDialogController.HomeOptionId) ToggleHomeOption();
                 else if (id == HomeMenuDialogController.HomeAttributeId) ToggleHomeInsideOption();
+                else if (id == HomeMenuDialogController.BlueprintExportId)   // OnBlueprintExport: ToggleDialog(0x4f7b)
+                {
+                    if (blueprintCreate is { IsClosed: false }) blueprintCreate.Close();
+                    else OpenBlueprintCreate(0);
+                }
             }, SystemNoticeText, SetHomeSaveSlotMode, SetCameraModeHelp);
         var c = homeMenu = new HomeMenuDialogController(host) { SystemNotice = SystemNoticeText };
         var m = homeMenuMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));

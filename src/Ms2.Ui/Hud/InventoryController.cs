@@ -946,6 +946,14 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         if (item == null) return;
         var d = item.Data;
         if (d.IsScoreItem && OpenMusicScore != null) { OpenMusicScore(item); return; }
+        // invenslot.cpp:780-795: a cube texture item without a ugc id (CItem::HasUgcId: the look's m_n18 > 0) whose look is in state 2
+        // (CItem::FUN_140525fc0 -> CItemUgc::FUN_1406321d0 -> CUgcItemLook::FUN_140893520, m_n60 == 2) asks its name (FUN_141405440);
+        // another one opens the item design dialog on it (SetEditItem, OpenDialog(0x4e69)) when that dialog is closed. Unset: raised.
+        if (d.HasCubeTextureMesh && item.Record is not { HasUgc: true, Ugc.Uid: > 0 })
+        {
+            if (item.Record is { HasUgc: true, Ugc.State: 2 }) { OpenItemRename(item); return; }
+            if (OpenUgcItemEdit != null) { OpenUgcItemEdit(item); return; }
+        }
         if (d.HasCubeTextureMesh || d.IsScoreItem) { Button?.Invoke("notifySlotUse"); return; }
         if (!d.HasFunction)
         {

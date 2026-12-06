@@ -191,10 +191,14 @@ public class UgcUploadTests
         var notices = new List<int>();
         m.CommonNotice = notices.Add;
         m.RefreshLocalFiles(5);
-        m.OpenFileInPaint(0);
-        m.OpenFileInPaint(1);
+        // OpenFileInPaint (ugcmanager_4.cpp:1358): false without a file or for another type with the notice, true once opened
+        Assert.That(m.OpenFileInPaint(0), Is.False);
+        Assert.That(m.OpenFileInPaint(1), Is.True);
+        Assert.That(m.OpenFileInPaint(7), Is.False, "no such file");
         Assert.That(notices, Is.EqualTo(new[] { 0x2de }));
         Assert.That(files.Edited, Is.EqualTo(new[] { UgcManager.ImageFolder + "\\b.png" }));
+        Assert.That(m.OpenFileInPaint(0, false), Is.True, "without the notice the type is not tested");
+        Assert.That(notices, Has.Count.EqualTo(1));
     }
 
     [Test]

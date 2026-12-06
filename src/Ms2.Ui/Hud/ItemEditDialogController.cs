@@ -53,6 +53,10 @@ public sealed class ItemEditDialogController : UiController
     public Action<bool> CameraEnable;
     /// <summary>The scene was left (the field camera, the sub scene 0x620001d): the host's end of <see cref="Leave"/>.</summary>
     public event Action Left;
+    /// <summary>UITalkManager::GetTalking: an npc talk is open.</summary>
+    public Func<bool> Talking = () => false;
+    /// <summary>UITalkManager::SendNpcTalkMode0: ends the open talk (NpcTalk 0).</summary>
+    public Action EndTalk = () => { };
     public event Action Closed;
 
     // ---- state ----------------------------------------------------------------------------------------------------------
@@ -68,11 +72,15 @@ public sealed class ItemEditDialogController : UiController
         if (Host?.Entity != null) Host.Invoke(Host.Entity, "initData", GuideText?.Invoke() ?? "");
     }
 
+    /// <summary>vfunc_67 (@0x1419bc8a0, uiitemeditdialog.cpp:218-231): UIDialog's close, then an open talk is ended (SendNpcTalkMode0) and
+    /// the save state cleared (m_1b0). The item listener's removal and the codi tab notice's unregistration are the host's (see the class doc).</summary>
     public override void Close()
     {
         if (Closing) return;
         Closing = true;
         base.Close();
+        if (Talking()) EndTalk();
+        Saving = false;
         Closed?.Invoke();
     }
 

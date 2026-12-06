@@ -115,7 +115,16 @@ public class ItemBillboardDialogTests
     [GameData]
     public void Install_form_checks_its_texts_and_a_yes_uses_the_item(string set)
     {
-        var r = Open(set, c => Assert.That(c.OpenInstall(777), Is.True));
+        // FUN_140c34050 (uiitembillboarddialog.cpp:583-595): the yes finds the item and uses it through the inventory (FUN_140a63880)
+        var item = Ms2.Ui.Items.Item.Create(new Ms2.Ui.Items.ItemData { Id = 1 }, 1);
+        item.Uid = 777;
+        var uses = new List<(long, string)>();
+        var r = Open(set, c =>
+        {
+            c.FindItem = uid => uid == 777 ? item : null;
+            c.RequestUse = (it, arg) => { uses.Add((it.Uid, arg)); return true; };
+            Assert.That(c.OpenInstall(777), Is.True);
+        });
         Assert.That(r.C.Installing, Is.True);
         Assert.That(r.C.TryInstall("", "text", true), Is.False);
         Assert.That(r.Notices, Has.Count.EqualTo(1));
@@ -125,13 +134,29 @@ public class ItemBillboardDialogTests
         Assert.That(r.C.TryInstall("title", "desc", true), Is.True);
         Assert.That(r.Boxes, Has.Count.EqualTo(1));
         Assert.That(r.Boxes[0].Callback(1, r.Boxes[0]), Is.True);
-        Assert.That(r.Sent, Is.Empty, "no is not a use");
+        Assert.That(uses, Is.Empty, "no is not a use");
         Assert.That(r.Boxes[0].Callback(0, r.Boxes[0]), Is.True);
-        Assert.That(r.Sent, Has.Count.EqualTo(1));
-        var use = (ItemUseRequest)r.Sent[0];
-        Assert.That(use.Uid, Is.EqualTo(777));
-        Assert.That(use.Argument.Split('\'').Length, Is.EqualTo(3), "title, description and the home check");
+        Assert.That(uses, Has.Count.EqualTo(1));
+        Assert.That(uses[0].Item1, Is.EqualTo(777));
+        Assert.That(uses[0].Item2.Split('\'').Length, Is.EqualTo(3), "title, description and the home check");
+        Assert.That(r.Sent, Is.Empty, "the use goes through the inventory, not straight to the wire");
         Assert.That(r.C.Installing, Is.False, "the form closes after the use");
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void Install_yes_for_an_item_no_longer_in_the_bag_does_nothing(string set)
+    {
+        // FUN_140c34050 (uiitembillboarddialog.cpp:586-588): FindItemByUid fails, the callback returns with the form still open
+        int uses = 0;
+        var r = Open(set, c =>
+        {
+            c.RequestUse = (_, _) => { uses++; return true; };
+            Assert.That(c.OpenInstall(777), Is.True);
+        });
+        Assert.That(r.C.TryInstall("title", "desc", true), Is.True);
+        Assert.That(r.Boxes[0].Callback(0, r.Boxes[0]), Is.True);
+        Assert.That((uses, r.Sent.Count, r.C.Installing), Is.EqualTo((0, 0, true)));
     }
 
     [TestCaseSource(nameof(Sets))]

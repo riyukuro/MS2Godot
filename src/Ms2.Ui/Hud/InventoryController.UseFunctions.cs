@@ -128,6 +128,9 @@ public sealed partial class InventoryController
     /// <summary>The score item's use (invenslot.cpp:800-850: the feature, the open play dialog and the pre-listening checks, the blocked action, then
     /// the write dialog for a blank score or the viewer for a written one). Null: the item is raised as unported.</summary>
     public Action<Item> OpenMusicScore;
+    /// <summary>InvenSlot's double click on a cube texture item without a ugc id (invenslot.cpp:788-795): SetEditItem(uid) and
+    /// OpenDialog(0x4e69) when the item design dialog is closed. Null: the item is raised as unported.</summary>
+    public Action<Item> OpenUgcItemEdit;
 
     /// <summary>UIItemBillBoardDialog (0x4f4f): the install form for a billboard item (InstallBillBoard). Null: the item is raised as unported.</summary>
     public Action<Item> OpenBillboard;

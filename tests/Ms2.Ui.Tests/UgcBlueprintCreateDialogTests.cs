@@ -146,6 +146,18 @@ public class UgcBlueprintCreateDialogTests
     }
 
     [GameData]
+    [Test] public void TheRestoreWithNothingPickedClearsTheUploadFile() {
+        // FUN_140c38240 (uiitemblueprintcreatedialog.cpp:5485-5496): the upload's file is the kind's picked file, even when none was picked
+        var r = new Rig();
+        r.C.OnAddIconClick();
+        var stray = new UgcUploadFile();
+        stray.Set("stray.png", "n", 1, 1);
+        r.C.Upload.File = stray;
+        r.C.RestoreImage();
+        Assert.That(r.C.Upload.File, Is.Null);
+    }
+
+    [GameData]
     [Test] public void TheUploadDialogRefusesInMode1WithTheNoticeAndWithTheFeatureOff() {
         var r = new Rig();
         r.Mode = 1;
