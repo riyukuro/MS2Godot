@@ -83,7 +83,7 @@ public sealed class WriteMusicSession
         if (Item != null && Item.Uid == uid && FindItem(Item.Uid) is { } held)
         {
             var box = MessageBoxQueue.Create(0x11, Common("s_writemusic_complete_make"), null, "completeMakeScore");
-            box.SetItemEntry(Item, ItemName(held), 1, 0, -1, -1, 1, TextColor);
+            box.SetItemEntry(held, ItemName(held), 1, 0, -1, -1, 1, TextColor);
             box.Callback = (n, _) => { if (n == 0) Dialog?.Close(); return true; };
             ShowBox(box);
         }

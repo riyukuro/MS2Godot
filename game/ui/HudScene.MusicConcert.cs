@@ -28,7 +28,6 @@ public partial class HudScene
             Notice = key => SystemNoticeText(hudModel.Tables.Common(key) ?? ""),
             Concert = () => live.FieldProperties.MusicConcert,
             ServerTick = () => live.ServerTick,
-            ClientTick = () => live.ClientTick,
             LocalCharacterId = () => live.CharacterId,
             CanEmote = () => player is { } me && live.OwnFieldCharacterId != null && !me.OnWater && me.ClientStateId is 1 or 0xb or 0xf,
             StartEmotion = PlayOwnEmotionState,

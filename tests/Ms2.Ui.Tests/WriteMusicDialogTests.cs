@@ -253,10 +253,13 @@ public class WriteMusicDialogTests
     public void The_complete_box_carries_the_bag_item_entry_and_another_answer_keeps_the_dialog(string set)
     {
         var r = Open(set);
+        var written = ScoreItem(900, "Me");   // the bag's item after the score made answer: a new object for the same uid
+        r.M.FindItem = uid => uid == 900 ? written : null;
         r.M.OnPacket(new InstrumentMessage.ScoreMade(900, Array.Empty<byte>()));
         var done = r.Boxes.Last();
         Assert.That(done.Extra, Is.EqualTo("completeMakeScore"));
         var e = done.ItemEntry;
+        Assert.That(e.Item, Is.SameAs(written), "the entry is the bag's item (FindItemByUid), not the blank the dialog opened with");
         Assert.That((e.Count, e.Max, e.Price, e.UnitCount), Is.EqualTo((0, -1, -1, 1)), "SetItemEntry(item, name, 1, 0, -1, -1, 1)");
         done.Callback(1, done);
         r.Settle();
@@ -550,13 +553,25 @@ public class WriteMusicDialogTests
     }
 
     // ---- the session (the score item) ------------------------------------------------------------------------------
+    /// <summary>SendPacketThrottled runs on the process tick (GetTickCountMs2, packet.cpp:241): a new session's clock at 0
+    /// does not hold a request for the old session's time; the concert dialog's sends use the same clock.</summary>
+    [Test]
+    public void The_score_text_throttle_runs_on_the_process_tick_not_the_session_clock()
+    {
+        var m = new InstrumentManager { ClientTick = () => 0 };
+        Assert.That(m.ThrottleTick(), Is.EqualTo(Environment.TickCount64).Within(1000));
+        var c = new MusicConcertDialogController();
+        Assert.That(c.ThrottleTick(), Is.EqualTo(Environment.TickCount64).Within(1000), "the concert's sends share the table");
+    }
+
+
     /// <summary>SendScoreText goes through SendPacketThrottled(key 10, 3000 ms) (instrumentmanager.cpp:1075-1080).</summary>
     [Test]
     public void The_score_text_request_waits_three_seconds()
     {
         var sent = new List<IOutPacket>();
         int tick = 5000;
-        var m = new InstrumentManager { Send = sent.Add, ClientTick = () => tick, Throttle = new PacketThrottle() };
+        var m = new InstrumentManager { Send = sent.Add, ThrottleTick = () => tick, Throttle = new PacketThrottle() };
         m.SendScoreText(1);
         tick += 2999;
         m.SendScoreText(2);

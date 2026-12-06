@@ -60,7 +60,9 @@ public sealed class MusicConcertDialogController : UiController
     /// steps to its next map variant (CameraMgr::FUN_140aeb950) and true comes back; any other camera mode is false (the notice
     /// shows).</summary>
     public Func<bool> ChangeCamera = () => false;
-    public Func<int> ClientTick = () => 0;
+    /// <summary>SendPacketThrottled's clock, GetTickCountMs2 (packet.cpp:241): the process tick, never the session's clock (that
+    /// starts again at 0 on a reconnect or a server move, and the shared table would hold a key for the old session's time).</summary>
+    public Func<long> ThrottleTick = () => Environment.TickCount64;
     /// <summary>SendPacketThrottled's table (the client's one global table: reopening the dialog keeps the wait).</summary>
     public PacketThrottle Throttle = PacketThrottle.Global;
 
@@ -173,5 +175,5 @@ public sealed class MusicConcertDialogController : UiController
 
     /// <summary>SendPacketThrottled(packet, key, ms) (uimusicconcertdialog.cpp:292, 320, 346): the key goes out at most once per
     /// interval.</summary>
-    void SendThrottled(byte key, int ms, IOutPacket p) => Throttle.Send(p, key, ms, ClientTick(), Send);
+    void SendThrottled(byte key, int ms, IOutPacket p) => Throttle.Send(p, key, ms, ThrottleTick(), Send);
 }

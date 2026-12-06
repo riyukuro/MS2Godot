@@ -63,7 +63,7 @@ public class MusicConcertDialogTests
             ShowBox = r.Boxes.Add,
             Concert = () => r.State,
             ServerTick = () => r.ServerTick,
-            ClientTick = () => r.ClientTick,
+            ThrottleTick = () => r.ClientTick,
             LocalCharacterId = () => r.Local,
             CanEmote = () => r.CanEmote,
             StartEmotion = r.Emotions.Add,

@@ -79,7 +79,12 @@ public sealed partial class InstrumentManager
 
     /// <summary>SendScoreText @0x140d09c80 (instrumentmanager.cpp:1075-1080): mode 10, the text of a written score, through
     /// SendPacketThrottled(key 10, 3000 ms).</summary>
-    public void SendScoreText(long itemUid) => Throttle.Send(PlayInstrumentRequest.ScoreText(itemUid), 10, 3000, ClientTick(), Send);
+    public void SendScoreText(long itemUid) => Throttle.Send(PlayInstrumentRequest.ScoreText(itemUid), 10, 3000, ThrottleTick(), Send);
+
+    /// <summary>SendPacketThrottled's clock, GetTickCountMs2 (packet.cpp:241): the process tick, not the session's
+    /// <see cref="ClientTick"/>, which starts again at 0 on a reconnect or a server move and would hold a key for the old
+    /// session's time.</summary>
+    public Func<long> ThrottleTick = () => Environment.TickCount64;
 
     /// <summary>SendPacketThrottled's table (the client's one global table).</summary>
     public PacketThrottle Throttle = PacketThrottle.Global;
