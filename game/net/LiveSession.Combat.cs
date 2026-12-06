@@ -877,6 +877,28 @@ public partial class LiveSession
                 GD.Print($"live: combat {step}: postbox open after the talk {hud.QuestPostBoxRows() != null}");
                 continue;
             }
+            if (step.StartsWith("escreal:"))      // escreal:<seconds>: waits up to that long for a talk (a remote quest offer's talk without an npc at a fade-in), then a real Esc key as the player presses it; a page fade keeps it open (canNext), so a second Esc follows the fade
+            {
+                var etc = flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) as FieldContents;
+                await until(() => etc?.Talk?.Open == true, 60 * int.Parse(step[8..]));
+                var t = etc?.Talk;
+                Check($"{step}: a talk is open", t?.Open == true);
+                if (t?.Open != true) continue;
+                GD.Print($"live: combat {step}: talk script {t.ScriptId} page {t.Page + 1}, without an npc {t.WithoutNpc}, shown npc {t.SpecialNpc}");
+                await frames(30);
+                Shot($"escreal_{t.ScriptId}_open.png");
+                async Task EscKey() { foreach (bool down in new[] { true, false }) { Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = down }); await frames(4); } }
+                await EscKey();
+                await frames(10);
+                GD.Print($"live: combat {step}: open after the first Esc {t.Open}");
+                if (t.Open) { await frames(90); await EscKey(); }
+                await until(() => !t.Open, 60 * 3);
+                GD.Print($"live: combat {step}: open after Esc {t.Open}");
+                Check($"{step}: Esc closed the talk", !t.Open);
+                await frames(30);
+                Shot($"escreal_{t.ScriptId}_closed.png");
+                continue;
+            }
             if (step.StartsWith("achievetab:"))      // achievetab:<category id>: the open trophy window's category row clicked; what its page shows
             {
                 GD.Print($"live: combat achieve tab {step[11..]}: {hud.AchieveTabScripted(int.Parse(step[11..])) ?? "no window or row"}");

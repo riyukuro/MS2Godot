@@ -19,7 +19,7 @@ namespace Ms2Godot.Tests;
 /// <list type="bullet">
 /// <item>a talk with a field npc (Start: the click and the interact key), ended by Esc (the talk window's key);</item>
 /// <item>the same, ended by the talk's End (the close button, the end of the script);</item>
-/// <item>the quest postbox's talk without an npc (BeginTalkWithoutNpc), ended by End;</item>
+/// <item>the quest postbox's talk without an npc (BeginTalkWithoutNpc), ended by Esc;</item>
 /// <item>a talk open when the field is left (the talk leaves the tree);</item>
 /// </list>
 /// during the talk every HUD window drawn before it whose layer the talk hides (its controller's LoadLayer) is not drawn, the
@@ -226,6 +226,12 @@ public partial class TalkHudHideDriver : Node
         await Frames(30);
     }
 
+    static void EscKey()
+    {
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = true });
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = false });
+    }
+
     async Task<bool> Until(System.Func<bool> cond, int frames)
     {
         for (int i = 0; i < frames && !cond(); i++) await Frames(1);
@@ -299,9 +305,26 @@ public partial class TalkHudHideDriver : Node
         else
         {
             if (!await TalkReady()) Fail("postbox: the talk did not begin");
-            DuringTalk("postbox, end", before);
-            talk.End();
-            if (await WaitEnded("postbox, end")) AfterTalk("postbox, end", before);
+            DuringTalk("postbox, Esc", before);
+            // the talk window's own key (UITalkCinematic::vfunc_13, uitalkcinematic.cpp:244), a real key as the player presses it: Esc is
+            // message 1 (FUN_141b1bce0, :534), which does nothing while the movie's canNext is false (TalkCinematicScreenEffect.canNext: the
+            // page's screen effect tween still runs, a 1000 ms fade on the first postbox talk's first page); after it the component's base
+            // vfunc_2 (cinematiccomponent.cpp:275) ends the talk with SendNpcTalkMode0, which without an npc sends nothing (:1445) and resets
+            var c = Get(talk, "side") as Ms2.Ui.Hud.TalkCinematicController;
+            bool CanNext() => c?.Host?.Entity != null && Ms2.Avm2.Rt.ToBoolean(c.Host.Invoke("canNext"));
+            var page = Get(c, "shown") as Ms2.Ui.Hud.TalkCinematicController.TalkContent;
+            bool fading = !CanNext();
+            GD.Print($"talk hud hide: postbox, Esc: page screen effect {page?.ScreenEffectMovie}/{page?.ScreenEffectAction}/{page?.ScreenEffectValue}, fading {fading}");
+            if (fading)
+            {
+                EscKey();
+                await Frames(2);
+                if (TalkWindow == null || c?.Talking != true) Fail("postbox, Esc: the Esc during the page's screen effect ended the talk");
+                if (!await Until(CanNext, 600)) Fail("postbox, Esc: the page's screen effect did not end");
+            }
+            EscKey();
+            await Frames(2);
+            if (await WaitEnded("postbox, Esc")) AfterTalk("postbox, Esc", before);
         }
 
         // 4. the field left with the talk open (the talk leaves the tree; the field's nodes are freed with it)

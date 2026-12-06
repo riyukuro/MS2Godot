@@ -110,6 +110,9 @@ public sealed partial class NpcTalk : Node
     /// <summary>$MyPCName: the live character's name, else the sandbox's.</summary>
     public string PlayerName { get => live?.Me.User?.Name ?? playerName; set => playerName = value; }
     public bool Open => window != null;
+    /// <summary>The open talk is one without an npc (<see cref="withoutNpc"/>) and the npc it shows (<see cref="specialNpc"/>).</summary>
+    public bool WithoutNpc => withoutNpc;
+    public int SpecialNpc => specialNpc;
 
     /// <summary>The choice texts the talk window last listed (a live run logs them).</summary>
     public IReadOnlyList<string> ShownChoices => side?.ShownChoices ?? System.Array.Empty<string>();
