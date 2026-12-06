@@ -1,5 +1,5 @@
+using System;
 using System.Collections.Generic;
-using System.Globalization;
 using Ms2.Net.Packets;
 
 namespace Ms2.Ui;
@@ -64,13 +64,29 @@ public sealed class LevelUpPackageRule
         if (had) Changed?.Invoke();
     }
 
+    /// <summary>SetLevelUpPackage: m_b40 is set and FUN_140274fc0(str, &amp;m_b48, L",") (commonstruct_wc.cpp:188-196) adds
+    /// each non-empty piece's _wtoi to the ids without clearing them first, so a second OnStart without a vfunc_6 between
+    /// (another event id, or an Update of an id not held) appends its ids to the first one's.</summary>
     void Set(LevelUpPackageEvent e)
     {
         Package = e.Package;
-        ids.Clear();
-        // FUN_140274fc0(str, &m_b48, L","): each piece an unsigned number
-        foreach (string piece in (e.QuestIds ?? "").Split(','))
-            if (uint.TryParse(piece.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out uint id)) ids.Add(id);
+        foreach (string piece in (e.QuestIds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+            ids.Add(unchecked((uint)WToi(piece)));
+    }
+
+    /// <summary>_wtoi (FUN_140274f40): leading white space, an optional sign, then digits up to the first other
+    /// character; no digits gives 0, a value past the int range is clamped.</summary>
+    internal static int WToi(string s)
+    {
+        int i = 0;
+        while (i < s.Length && (s[i] == ' ' || (s[i] >= '\t' && s[i] <= '\r'))) i++;
+        bool negative = false;
+        if (i < s.Length && (s[i] == '+' || s[i] == '-')) negative = s[i++] == '-';
+        long v = 0;
+        for (; i < s.Length && s[i] >= '0' && s[i] <= '9'; i++)
+            if ((v = v * 10 + (s[i] - '0')) > (long)int.MaxValue + 1) v = (long)int.MaxValue + 1;
+        if (negative) v = -v;
+        return (int)Math.Clamp(v, int.MinValue, int.MaxValue);
     }
 
     void Reset()

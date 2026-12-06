@@ -84,8 +84,9 @@ public class LevelUpPackageTests
         var r = new LevelUpPackageRule();
         int changes = 0;
         r.Changed += () => changes++;
-        r.Apply(Event(0, (5, 7, "91, 92,x,93")));
-        Assert.That((r.Package, r.Ids), Is.EqualTo((7, new uint[] { 91, 92, 93 })));
+        r.Apply(Event(0, (5, 7, "91, 92,x,,93")));
+        Assert.That((r.Package, r.Ids), Is.EqualTo((7, new uint[] { 91, 92, 0, 93 })),
+            "each non-empty piece is _wtoi'd, a non-number as 0 (FUN_140274fc0, commonstruct_wc.cpp:188-196)");
         Assert.That(changes, Is.EqualTo(1));
         r.Apply(Event(1, (5, 8, "1")));
         Assert.That(r.Package, Is.EqualTo(7), "an id already held is not added again (Add, gameeventmanagercli.cpp:211-220)");
@@ -96,6 +97,28 @@ public class LevelUpPackageTests
         r.Apply(Removed(5));
         Assert.That((r.Package, r.Ids), Is.EqualTo((0, Array.Empty<uint>())));
         Assert.That(changes, Is.EqualTo(3));
+    }
+
+    [Test]
+    public void ASecondStartAppendsItsQuestIdsToTheHeldOnes()
+    {
+        var r = new LevelUpPackageRule();
+        r.Apply(Event(0, (5, 7, "91,92"), (6, 8, "93")));
+        Assert.That((r.Package, r.Ids), Is.EqualTo((8, new uint[] { 91, 92, 93 })),
+            "SetLevelUpPackage adds to m_b48 without clearing it (gamerule.cpp:2123-2128)");
+        r.Apply(Event(3, (9, 10, "94")));
+        Assert.That((r.Package, r.Ids), Is.EqualTo((10, new uint[] { 91, 92, 93, 94 })),
+            "an Update of an id not held has no previous event to clear (Update, gameeventmanagercli.cpp:236-242)");
+        r.Apply(Event(3, (5, 11, "95")));
+        Assert.That((r.Package, r.Ids), Is.EqualTo((11, new uint[] { 95 })),
+            "an Update of a held id runs its vfunc_6 first, which clears every id");
+    }
+
+    [Test]
+    public void TheQuestIdsAreReadAsWToiReadsThem()
+    {
+        Assert.That(new[] { " 12x", "\t-3", "+4", "x", "", "99999999999" }.Select(LevelUpPackageRule.WToi),
+            Is.EqualTo(new[] { 12, -3, 4, 0, 0, int.MaxValue }));
     }
 
     [Test]
