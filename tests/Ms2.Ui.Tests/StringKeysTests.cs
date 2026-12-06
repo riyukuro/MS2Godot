@@ -208,7 +208,7 @@ public class StringKeysTests
             {
                 var krTable = GameStrings.FlashTable(packs, "kr", locale);
                 GameStrings.FillUntranslated(expect, krTable);
-                GameStrings.FillMissing(expect, krTable);
+                GameStrings.FillMissing(expect, krTable, skipHangul: true);   // but not a kr row in Hangul
             }
             // the kr folder's table takes the en folder's rows (its three files) for the keys it lacks (FillMissing)
             if (l == "kr" && Languages(packs).Contains("en"))

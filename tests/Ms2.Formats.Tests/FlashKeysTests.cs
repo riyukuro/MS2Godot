@@ -117,6 +117,18 @@ public class FlashKeysTests
         Assert.That(map.ContainsKey("$s_marker"), Is.False, "a marker is not taken");
     }
 
+    [Test]
+    public void FillMissingWithSkipHangulLeavesAKoreanTextOut()
+    {
+        var fallback = new Dictionary<string, string> { ["$s_en"] = "Select an option", ["$s_ko"] = "\uC635\uC158 \uC120\uD0DD", ["$s_jamo"] = "\u3131 key" };
+        var map = new Dictionary<string, string>();
+        GameStrings.FillMissing(map, fallback, skipHangul: true);
+        Assert.That(map, Is.EquivalentTo(new Dictionary<string, string> { ["$s_en"] = "Select an option" }), "only the text without Hangul is taken");
+        var kr = new Dictionary<string, string>();
+        GameStrings.FillMissing(kr, fallback);
+        Assert.That(kr.Count, Is.EqualTo(3), "without the flag every absent key is taken");
+    }
+
     /// <summary>
     /// The real data: the kr folder's table (the client's) has a text for every en key that has one, so the daily mission
     /// dialog's title and points (en only in the KMS2 data) show their text, not the key.
@@ -138,22 +150,41 @@ public class FlashKeysTests
     }
 
     /// <summary>
-    /// The real data: the en table has a text for every kr key that has one, so the merge option window's button while the
-    /// old and new options are up (kr only in the restored data) shows its text, not "$s_item_merge_select_option".
+    /// The real data, the whole list: every key another language's table takes from the kr rows (keys its own three Flash files
+    /// lack) is one whose kr text has no Hangul, so an English window never shows Korean the client's kr folder holds (the raw
+    /// KMS2_DEV data's kr table has 11 such keys the en one lacks, the KMS2 data's 72); every kr key with a text and no Hangul
+    /// is filled, so the merge option window's choice button (kr only in the restored data) shows its text, not the key.
     /// </summary>
     [Test]
     [GameData]
-    public void TheEnTableHasEveryKrKeyWithAText()
+    public void EveryKeyTheKrFillAddsHasNoHangul()
     {
         using var packs = new Ms2.Formats.Pack.PackSet(DataSets.Dir());
-        if (!packs.Exists("Xml", "string/kr/korflash.xml") || !packs.Exists("Xml", "string/en/korflash.xml"))
-            Assert.Ignore("the data has no kr and en korflash.xml");
+        if (!packs.Exists("Xml", "string/kr/korflash.xml")) Assert.Ignore("the data has no kr korflash.xml");
         string locale = Ms2.Ui.LobbyFeatures.LocaleOf(packs);
         var kr = GameStrings.FlashTable(packs, "kr", locale);
-        var en = GameStrings.FlashTable(packs, "en", locale);
-        var missing = kr.Where(kv => !GameStrings.IsUntranslated(kv.Value) && !en.ContainsKey(kv.Key)).Select(kv => kv.Key).ToList();
-        Assert.That(missing, Is.Empty, "kr keys the en table does not have");
-        if (kr.TryGetValue("$s_item_merge_select_option", out var text))
-            Assert.That(en["$s_item_merge_select_option"], Is.EqualTo(text));
+        var languages = packs.List("Xml").Select(e => e.Split('/')).Where(p => p.Length == 3 && p[0].Equals("string", StringComparison.OrdinalIgnoreCase)
+                && p[2].Equals("korflash.xml", StringComparison.OrdinalIgnoreCase) && !p[1].Equals("kr", StringComparison.OrdinalIgnoreCase))
+            .Select(p => p[1].ToLowerInvariant()).Distinct().ToList();
+        if (languages.Count == 0) Assert.Ignore("the data has no other language folder with korflash.xml");
+        int added = 0;
+        foreach (var lang in languages)
+        {
+            var own = new Dictionary<string, string>();
+            foreach (var (file, attr) in new[] { ("korflash.xml", "value"), ("usmsubtitletext.xml", "name"), ("stringmovie.xml", "name") })
+                if (packs.List("Xml").FirstOrDefault(e => e.Equals($"string/{lang}/{file}", StringComparison.OrdinalIgnoreCase)) is { } entry)
+                    GameStrings.FlashKeys(packs.Read("Xml", entry), locale, attr, own);
+            var table = GameStrings.FlashTable(packs, lang, locale);
+            var fill = table.Keys.Where(k => !own.ContainsKey(k)).ToList();
+            added += fill.Count;
+            Assert.That(fill.Where(k => GameStrings.HasHangul(table[k])).ToList(), Is.Empty, $"{lang}: added keys in Hangul");
+            Assert.That(fill.Where(k => table[k] != kr[k]).ToList(), Is.Empty, $"{lang}: added keys whose text is not the kr row");
+            var unfilled = kr.Where(kv => !own.ContainsKey(kv.Key) && !GameStrings.IsUntranslated(kv.Value) && !GameStrings.HasHangul(kv.Value)
+                && !table.ContainsKey(kv.Key)).Select(kv => kv.Key).ToList();
+            Assert.That(unfilled, Is.Empty, $"{lang}: kr keys with an English text the table lacks");
+            if (lang == "en" && kr.TryGetValue("$s_item_merge_select_option", out var text) && !GameStrings.HasHangul(text))
+                Assert.That(table["$s_item_merge_select_option"], Is.EqualTo(text), "the merge choice button");
+        }
+        TestContext.Out.WriteLine($"{DataSets.Name}: {languages.Count} languages, {added} keys added from kr");
     }
 }

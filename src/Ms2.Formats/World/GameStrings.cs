@@ -330,7 +330,10 @@ public sealed class GameStrings
     /// Royale, the meso market), so the client, which runs in the kr folder, shows "$s_dailymission_title" as it is. An
     /// en text beats the key on screen. The other way round, another language's table takes the kr rows for the keys it does
     /// not have: the restored data's en korFlash.xml lacks the merge option window's "$s_item_merge_select_option" (its
-    /// button while the old and new options are up) and its two hints, which the kr one has, and the client reads kr.
+    /// button while the old and new options are up) and its two hints, which the kr one has, and the client reads kr. A kr
+    /// row in Hangul is not taken there (<see cref="HasHangul"/>): the raw KMS2_DEV data's kr table holds 11 such keys the en
+    /// one lacks (game option agreement rows, the blue marble trap tag) and the KMS2 data's 72, and an English window keeps
+    /// the key it showed before instead of Korean text. This fill is ours: the client reads only the kr folder.
     /// </summary>
     public static Dictionary<string, string> FlashTable(PackSet packs, string language, string locale)
     {
@@ -339,7 +342,7 @@ public sealed class GameStrings
         {
             var kr = FlashTable(packs, "kr", locale);                  // the kr folder's whole map (its en-filled keys too): the movie subtitles carry markers too
             FillUntranslated(map, kr);
-            FillMissing(map, kr);
+            FillMissing(map, kr, skipHangul: true);
         }
         else if (language == "kr" && FindXml(packs, "string/en/korflash.xml") != null)
             FillMissing(map, FolderFlashTable(packs, "en", locale));
@@ -356,11 +359,20 @@ public sealed class GameStrings
         return map;
     }
 
-    /// <summary>The keys <paramref name="map"/> does not have, from <paramref name="fallback"/>; a marker text is not taken.</summary>
-    public static void FillMissing(Dictionary<string, string> map, IReadOnlyDictionary<string, string> fallback)
+    /// <summary>The keys <paramref name="map"/> does not have, from <paramref name="fallback"/>; a marker text is not taken, nor
+    /// with <paramref name="skipHangul"/> a text holding Hangul (the kr rows a non-kr table takes).</summary>
+    public static void FillMissing(Dictionary<string, string> map, IReadOnlyDictionary<string, string> fallback, bool skipHangul = false)
     {
         foreach (var (key, text) in fallback)
-            if (!map.ContainsKey(key) && !IsUntranslated(text)) map[key] = text;
+            if (!map.ContainsKey(key) && !IsUntranslated(text) && !(skipHangul && HasHangul(text))) map[key] = text;
+    }
+
+    /// <summary>Whether a text holds a Hangul syllable or jamo (U+AC00-U+D7A3, U+1100-U+11FF, U+3130-U+318F).</summary>
+    public static bool HasHangul(string text)
+    {
+        foreach (var c in text)
+            if (c is >= '\uAC00' and <= '\uD7A3' or >= '\u1100' and <= '\u11FF' or >= '\u3130' and <= '\u318F') return true;
+        return false;
     }
 
     /// <summary>
