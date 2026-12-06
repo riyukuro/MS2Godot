@@ -91,6 +91,11 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     Ms2.Ui.BreakableObjects DevBreakables() =>
         Net.LiveSession.Active || string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("MS2_BREAKABLE_STATE")) ? null : devBreakables = new();
 
+    /// <summary>A trigger cube event on the map cube in the entity's cell (MakeCellKey of its position): the IsVisible
+    /// the weapon pick reads (TriggerObjectCube::vfunc_2, triggeractioncli.cpp:818-822). Nothing before the cube map is built;
+    /// the build replays the stored states.</summary>
+    void TriggerCubeVisible(FieldEntity e, bool show) => player?.Cubes?.SetVisible(e, show);
+
     void DevBreakableStates()
     {
         if (devBreakables == null) return;
@@ -256,6 +261,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         AddChild(Fade);
         Triggers = new World.FieldTriggers(map.Entities, fb.TriggerMeshDraws, fb.TriggerColliders, fb.TriggerFadeDraws) { FieldName = fieldName };
         AddChild(Triggers.Fader);
+        Triggers.CubeVisible += TriggerCubeVisible;
         Breakables = new World.FieldBreakables(Net.LiveSession.Instance?.Breakables ?? DevBreakables(), fb.BreakableMeshDraws, fb.BreakableFadeDraws, fb.Colliders);
         AddChild(Breakables.Fader);
         Vibrates = new World.FieldVibrateDraws(Net.LiveSession.Instance?.Vibrates, fb.VibrateMeshDraws, fb.VibrateFadeDraws, fb.VibrateColliders)
@@ -886,6 +892,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             player.SetBattleStance(true);
         player.Climbs = Movement.Climbables.From(map);
         player.Cubes = Movement.CubeGrid.From(map);
+        foreach (var (e, shown) in Triggers.CubesShown()) TriggerCubeVisible(e, shown);   // the trigger packets before the build
         player.Cubes.Cells.InstallObjectOf = Net.LiveSession.InstallObjectOf;
         player.Cubes.Cells.ItemDataOf = Net.LiveSession.ItemDataOf;
         Movement.MoveConfig.LoadConstants(packs);

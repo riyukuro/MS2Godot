@@ -64,9 +64,7 @@ public interface ITriggerSounds
 /// (NpcGroundSpace keeps it; the client casts no npc ground: OnFieldAddNpc @0x141718cf0, scenestategame.cpp:3533-3584,
 /// and CNpc::ApplySyncBlock, npcactorandvibrate.cpp:913,965, place an npc at the packet's position + 4 z, so the
 /// server decides); the actor sequence's blend (PlayAnimation's 1.0f and false go to the client's own
-/// NiActorManager::SetTargetAnimation, whose body is not in the recomp); a hidden cube's object weapon (IsObjectWeapon; PullObjectWeaponAction::FUN_140959eb0 takes only a cube whose IsVisible is set,
-/// actionkeyobject.cpp:1873-1875; the pull and the mouse pick read the cube's own property, CubeCellMap.TryPullableWeapon, not a trigger's
-/// runtime change of it); the sound Effect kind (<see cref="ApplySound"/>); the camera parts listed at <see cref="TriggerCamera"/>; a trigger mesh drawn as an animated prop (FieldProps); a hidden
+/// NiActorManager::SetTargetAnimation, whose body is not in the recomp); the sound Effect kind (<see cref="ApplySound"/>); the camera parts listed at <see cref="TriggerCamera"/>; a trigger mesh drawn as an animated prop (FieldProps); a hidden
 /// mesh that BGTransparencyMgr fades back in (FieldFade restores its transform).
 /// </summary>
 public sealed class FieldTriggers
@@ -101,6 +99,18 @@ public sealed class FieldTriggers
     public event Action<int, bool, bool> MinimapVisible;
 
     readonly Dictionary<int, bool> actorShown = new();
+    readonly Dictionary<int, bool> cubeShown = new();
+
+    /// <summary>A trigger cube event: the cube's entity and its new IsVisible (FUN_140b60e10, triggeractioncli.cpp:820-821),
+    /// which the field passes to the cube map's pick (CubeCellMap.SetVisible).</summary>
+    public event Action<FieldEntity, bool> CubeVisible;
+
+    /// <summary>Each trigger cube's last IsVisible from a packet with its entity, for a cube map built after the packet.</summary>
+    public IEnumerable<(FieldEntity Entity, bool Shown)> CubesShown()
+    {
+        foreach (var (id, shown) in cubeShown)
+            if (entities.TryGetValue(id, out var e)) yield return (e, shown);
+    }
 
     /// <summary>The last actor event's show bool for the object (FUN_140b60e10 sets the entity's IsVisible, triggeractioncli.cpp:720);
     /// null when no actor event came. The minimap's AddTrigger reads IsVisible when it builds the mark (uiminimapentity.cpp:2818-2843),
@@ -270,7 +280,10 @@ public sealed class FieldTriggers
             }
             if (ev.Kind == TriggerObjectKind.Cube)
             {
-                // FUN_140b60e10(entity, b): IsVisible, triggeractioncli.cpp:820-821; no fade and no collider switch
+                // FUN_140b60e10(entity, b): IsVisible, triggeractioncli.cpp:820-821; no fade and no collider switch. The
+                // entity's IsVisible is also the flag the weapon pick reads, drawn mesh or not
+                cubeShown[ev.Id] = ev.Show;
+                if (entities.TryGetValue(ev.Id, out var cubeEntity)) CubeVisible?.Invoke(cubeEntity, ev.Show);
                 if (!meshes.TryGetValue(ev.Id, out var cube)) continue;
                 TriggerFade.Switch(cube, ev.Show);
                 n++;

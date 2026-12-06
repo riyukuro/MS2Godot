@@ -17,7 +17,9 @@ namespace Ms2Godot.Tests;
 /// trigger/02000328_bf/main.xml, level_01_00.xml .. level_01_15.xml). TriggerObjectCube::vfunc_2
 /// (triggeractioncli.cpp:818-822) reads one bool and sets the entity's IsVisible to it: a hide leaves the cube undrawn
 /// (its instances get a zero basis), a show draws it again, a cube the event does not name stays as it was, and the
-/// cube's colliders are not switched (a ray down each hidden cube meets what it met before).
+/// cube's colliders are not switched (a ray down each hidden cube meets what it met before). The same IsVisible is the
+/// flag the weapon pull reads (PullObjectWeaponAction::FUN_140959eb0, actionkeyobject.cpp:1873-1875): a hidden cube is no
+/// pull target until shown, also on a cube map built after the event (the field replays FieldTriggers.CubesShown).
 /// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when it holds, else 1.
 /// </summary>
 public partial class TriggerCubeCheck : Node
@@ -27,6 +29,8 @@ public partial class TriggerCubeCheck : Node
 
     FieldBuilder fb;
     FieldTriggers triggers;
+    FieldMap map;
+    CubeGrid grid;
     readonly Dictionary<int, FieldEntity> cubes = new();
     readonly List<string> fails = new();
     int frame;
@@ -43,11 +47,13 @@ public partial class TriggerCubeCheck : Node
         var packs = PackSet.Shared(Settings.DataDir);
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         var fd = FieldData.FindById(packs, FieldId) ?? throw new InvalidOperationException($"no field {FieldId}");
-        var map = FieldMap.Load(packs, new FlatLibrary(packs), fd.XBlock);
+        map = FieldMap.Load(packs, new FlatLibrary(packs), fd.XBlock);
         fb = new FieldBuilder(packs, AssetIndex.For(packs), builder);
         foreach (var _ in fb.BuildSteps(map)) { }
         AddChild(fb.World);
         triggers = new FieldTriggers(map.Entities, fb.TriggerMeshDraws, fb.TriggerColliders, fb.TriggerFadeDraws);
+        grid = CubeGrid.From(map);
+        triggers.CubeVisible += grid.SetVisible;
         foreach (var e in map.Entities)
             if (TriggerObjects.KindOf(e.HasMixin) == TriggerObjectKind.Cube) cubes[(int)e.Number("TriggerObjectID")] = e;
         foreach (int id in Hidden)
@@ -99,6 +105,9 @@ public partial class TriggerCubeCheck : Node
         int shownAtLoad = cubes.Keys.Count(id => triggers.MeshShown(id) == true);
         if (shownAtLoad != cubes.Count) fails.Add($"load: {cubes.Count - shownAtLoad} of {cubes.Count} cubes not bound shown");
         var before = Hidden.ToDictionary(id => id, Hit);
+        bool Pullable(int id) => grid.Cells.TryPullableWeapon(CubeGrid.CellKey(cubes[id]), out _, out _);
+        int pullBefore = Hidden.Count(Pullable);
+        if (pullBefore != Hidden.Length) fails.Add($"load: {Hidden.Length - pullBefore} of {Hidden.Length} named weapon cubes not pull targets");
         if (Hidden.Any(id => before[id] == null)) fails.Add("a named cube has no collider under its origin");
 
         int applied = triggers.Apply(new Maple2.PacketLib.Tools.ByteReader(Packet(Hidden, false)));
@@ -109,15 +118,24 @@ public partial class TriggerCubeCheck : Node
         foreach (int id in Hidden)
             if (Hit(id) is { } h && before[id] is { } b && h.DistanceTo(b) < 0.01f) kept++;
         if (hidden != Hidden.Length) fails.Add($"hide: {Hidden.Length - hidden} of {Hidden.Length} cubes still drawn");
+        int pullHidden = Hidden.Count(Pullable);
+        if (pullHidden != 0) fails.Add($"hide: {pullHidden} of {Hidden.Length} hidden cubes still pull targets");
+        // a cube map built after the hide takes the stored states
+        var late = CubeGrid.From(map);
+        foreach (var (e, shown) in triggers.CubesShown()) late.SetVisible(e, shown);
+        int pullLate = Hidden.Count(id => late.Cells.TryPullableWeapon(CubeGrid.CellKey(cubes[id]), out _, out _));
+        if (pullLate != 0) fails.Add($"hide: {pullLate} of {Hidden.Length} hidden cubes pull targets on a cube map built after it");
         if (others != cubes.Count - Hidden.Length) fails.Add($"hide: {cubes.Count - Hidden.Length - others} unnamed cubes changed");
         if (kept != Hidden.Length) fails.Add($"hide: {Hidden.Length - kept} of {Hidden.Length} cubes lost their collider");
 
         triggers.Apply(new Maple2.PacketLib.Tools.ByteReader(Packet(Hidden, true)));
         int back = Hidden.Count(id => triggers.MeshShown(id) == true);
         if (back != Hidden.Length) fails.Add($"show: {Hidden.Length - back} of {Hidden.Length} cubes not drawn again");
+        int pullBack = Hidden.Count(Pullable);
+        if (pullBack != pullBefore) fails.Add($"show: {pullBack} of {pullBefore} cubes pull targets again");
 
         GD.Print($"trigger cube check: {cubes.Count} cubes, {drawn} drawn; hide {applied} events: {hidden} hidden, {others} others unchanged, " +
-                 $"{kept} colliders kept; show: {back} back");
+                 $"{kept} colliders kept, pull targets {pullBefore} -> {pullHidden} (late map {pullLate}); show: {back} back, {pullBack} pull targets");
     }
 
     void Done()

@@ -33,6 +33,17 @@ public sealed class CubeGrid : global::Ms2.Ui.ICubeCells
         return g;
     }
 
+    /// <summary>A trigger cube event's IsVisible on the map cube in the entity's cell (TriggerObjectCube::vfunc_2,
+    /// triggeractioncli.cpp:818-822).</summary>
+    public void SetVisible(FieldEntity e, bool show) => Cells.SetVisible(CellKey(e), show);
+
+    /// <summary>The packed cell key (MakeCellKey) of an entity's cell, the key <see cref="From"/> gives its cube.</summary>
+    public static int CellKey(FieldEntity e)
+    {
+        var (x, y, z) = Key(new Vector3((float)e.Position.X, (float)e.Position.Y, (float)e.Position.Z));
+        return global::Ms2.Ui.CubeCell.Key(x, y, z);
+    }
+
     public static (int, int, int) Key(Vector3 ms2) => ((int)(ms2.X / MoveConfig.CubeSize), (int)(ms2.Y / MoveConfig.CubeSize), (int)(ms2.Z / MoveConfig.CubeSize));
 
     public static Vector3 Ms2(Vector3 godot) => new(godot.X, -godot.Z, godot.Y);

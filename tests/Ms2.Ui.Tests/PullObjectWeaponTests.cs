@@ -130,6 +130,30 @@ public class PullObjectWeaponTests
     }
 
     [Test]
+    public void AWeaponCubeATriggerHidesIsNotPickedUntilTheTriggerShowsIt()
+    {
+        // TriggerObjectCube::vfunc_2 sets the cube entity's IsVisible (FUN_140b60e10, triggeractioncli.cpp:818-822), the flag
+        // the pull reads; a hidden bomb offers no pick, and the server would refuse it as a cube with nothing to lift
+        var cell = Near(Pc);
+        int key = CubeCell.Key(cell);
+        var m = Map(cell, Close, Weapon());
+        m.SetVisible(key, false);
+        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, m), Is.EqualTo(-1));
+        Assert.That(m.TryPullableWeapon(key, out _, out _), Is.False);
+        Assert.That(m.IsWeaponCube(key), Is.True);
+        m.SetVisible(key, true);
+        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, m), Is.EqualTo(key));
+
+        // a cube hidden by its own data that a trigger shows becomes a target; a key without a map cube takes no flag
+        var shown = Map(cell, Close, Weapon(pullable: false));
+        shown.SetVisible(key, true);
+        Assert.That(shown.TryPullableWeapon(key, out _, out _), Is.True);
+        var empty = new CubeCellMap();
+        empty.SetVisible(key, true);
+        Assert.That(empty.TryPullableWeapon(key, out _, out _), Is.False);
+    }
+
+    [Test]
     public void ACubeAPlayerPlacedIsNotAWeaponTarget()
     {
         var cell = Near(Pc);
