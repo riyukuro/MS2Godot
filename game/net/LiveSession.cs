@@ -237,6 +237,7 @@ public partial class LiveSession : Node
         Wedding.FieldId = () => FieldId ?? 0;   // WeddingManager::OnInvitationTicket (weddingmanager.cpp:260): GetFieldId and FUN_14092f660
         Wedding.NoServerChannel = () => serverChannel == 0;
         Wedding.IsEnabled = WeddingFeature;                     // IsWeddingEnabled (weddingproxy.cpp:474)
+        Wedding.InvitationMaxCount = () => Ms2.Ui.GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).WeddingInvitationMaxCount;   // GetWeddingInvitationMaxCount (weddingproxy.cpp:724)
         Wedding.GmGrade = () => Me.User?.GmGrade ?? 0;           // CollectTickets' GM check (weddingmanager.cpp:906)
         HeldItem.Changed += () => RedressOwn();   // FUN_14165f1f0: vfunc_127 / vfunc_128 put the held item on or take it off (pc.cpp:3443, :3453)
         Cinematic.Talking = () => IsTalking();   // SetCinematicKeyMode on: UITalkManager::GetTalking, then SendNpcTalkMode0

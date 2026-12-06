@@ -94,8 +94,8 @@ public sealed class WeddingManagerState
     public Func<bool> NoServerChannel = () => false;
     public const int WeddingTownField = 62000000;
 
-    /// <summary>WeddingInvitationMaxCount (the game constant the guest count is held to).</summary>
-    public Func<int> InvitationMaxCount = () => 100;
+    /// <summary>GetWeddingInvitationMaxCount (weddingproxy.cpp:724): WeddingInvitationMaxCount, 70 by default.</summary>
+    public Func<int> InvitationMaxCount = () => 70;
 
     /// <summary>
     /// CanInvite (weddingmanager.cpp:430 area): <paramref name="count"/> more guests on top of the invited ones above the maximum is 0x33,

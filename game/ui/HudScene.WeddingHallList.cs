@@ -102,6 +102,8 @@ public partial class HudScene
                 case 2 when m.Result is 0x10: SystemNotice("s_wedding_result_send_wedding_hall_reservation_change"); break;
                 case 2 when m.Result is 0x11: SystemNotice("s_wedding_result_send_wedding_hall_reservation_cancel"); break;
                 case 0x19: weddingHallList?.MarkRefresh(); break;   // OnInvitationRemove: FUN_140fd90f0
+                case 0x1B: WeddingStrangerFound(m); break;          // OnHallList: the guest picker's OnStrangerFound
+                case 0x1D: WeddingInvitationOk(); break;            // OnInvitationOk
             }
         };
         live.Wedding.Applied += applied;

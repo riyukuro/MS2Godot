@@ -118,6 +118,8 @@ public sealed partial class GameTables
         WeddingCoolingOffDay = (int)k.Float("WeddingCoolingOffDay", WeddingCoolingOffDay);
         UgcHomeExtensionNoticeDate = (int)k.Float("UgcHomeExtensionNoticeDate", UgcHomeExtensionNoticeDate);
         UgcHomeSaleWaitingTime = (long)k.Float("UgcHomeSaleWaitingTime", UgcHomeSaleWaitingTime);
+        WeddingInvitationMaxCount = (int)k.Float("WeddingInvitationMaxCount", WeddingInvitationMaxCount);
+        WeddingInvitationMeso = (long)k.Float("WeddingInvitationMeso", WeddingInvitationMeso);
         PvpFfaRewardItem = k.Int("PvpFFARewardItem", PvpFfaRewardItem);
         PvpFfaAdditionRewardRate = k.Int("PvpFFAAdditionRewardRate", PvpFfaAdditionRewardRate);
         PvpOnePunchRewardItem = k.Int("PvpOnePunchRewardItem", PvpOnePunchRewardItem);
@@ -664,6 +666,10 @@ public sealed partial class GameTables
     /// given-up plot waits before it is on sale again (uirealestatedialog.cpp:279, :374).</summary>
     public int UgcHomeExtensionNoticeDate = 10;
     public long UgcHomeSaleWaitingTime;
+    /// <summary>ClientConstants WeddingInvitationMaxCount (Define default 70, unit_1402ab440_constantsblocks.cpp:1223; GetWeddingInvitationMaxCount
+    /// @0x140900f00) and WeddingInvitationMeso (default 1000, :1226; GetWeddingInvitationMeso @0x140900da0, the price of one invitation).</summary>
+    public int WeddingInvitationMaxCount = 70;
+    public long WeddingInvitationMeso = 1000;
     WeddingTable wedding;
     /// <summary>WeddingTable's grades, rewards and skills, read on first use.</summary>
     public WeddingTable Wedding => wedding ??= WeddingTable.Load(packs);
