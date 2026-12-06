@@ -8,7 +8,7 @@ namespace Ms2.Ui.Hud;
 /// UIUGCHousingPointDialog (uiugchousingpointdialog.cpp, UI 0x4f28, GetTypeName "UGCHousingPointDialog" @0x140fadc30): the housing
 /// point window of the own home, a <see cref="HomeResizeDialogController"/> (its four resize buttons answered first) with the
 /// housing grade and point panel, the bonus category list and the day's point reward. The game scene's open list opens it for
-/// the house owner when the plot is not in mode 3 (uiservice.cpp:759-765). Refreshed by the cube adds and removes (vfunc_34
+/// the house owner when the plot is in neither mode 3 nor mode 2 (uiservice.cpp:759-765, <see cref="OpensOnEntry"/>). Refreshed by the cube adds and removes (vfunc_34
 /// @0x140fadf60, the item event flush), the server's 0x27 (RefreshInfo, scenestategame.cpp:10560-10590) and the resize answers
 /// (vfunc_84).
 /// </summary>
@@ -21,6 +21,10 @@ public class HousingPointDialogController : HomeResizeDialogController
     public const int TitleText = 0x6fe, NpcPlaceText = 0x701, PortalPlaceText = 0x702;
     /// <summary>CGuideManager::AddTrigger type 0x1b: arg 1 when the reward can be taken, 2 on the claim.</summary>
     public const int GuideTriggerType = 0x1b;
+
+    /// <summary>uiservice.cpp:728 and :759-765: in the own house the open list takes the resize window 0x4f7e in plot mode 3, and
+    /// this window only when not bTab2 (FUN_1410c3600(2): plot mode 2).</summary>
+    public static bool OpensOnEntry(int plotMode) => plotMode != 3 && plotMode != 2;
 
     public override string Movie => "uiugchousingpointdialog";
     public override string TypeName => "UGCHousingPointDialog";

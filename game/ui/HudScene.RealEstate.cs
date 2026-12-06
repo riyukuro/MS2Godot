@@ -184,7 +184,7 @@ public partial class HudScene
     /// in plot mode 3.</summary>
     void OpenHomeResizeOnEntry()
     {
-        OpenHousingPointOnEntry();   // the same open list's other branch (plot mode not 3)
+        OpenHousingPointOnEntry();   // the same open list's other branch (plot mode neither 3 nor 2)
         var live = Net.LiveSession.Instance;
         if (live == null || HomeResizeOpen || !hudModel.HasLocalPlayer) return;
         if (live.CubeMap is not { PlotMode: 3 } map || map.Owner == 0 || map.Owner != live.OwnAccountId) return;

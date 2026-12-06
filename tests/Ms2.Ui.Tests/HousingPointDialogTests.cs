@@ -68,6 +68,17 @@ public class HousingPointDialogTests
         }
     }
 
+    /// <summary>uiservice.cpp:728 and :759-765: bTab2 is FUN_1410c3600(2) (the plot in mode 2), so the open list takes the
+    /// window in modes 0 and 1 only; mode 3 takes the resize window and mode 2 neither.</summary>
+    [Test]
+    public void OpensOnEntryOnlyOutsidePlotModesTwoAndThree()
+    {
+        Assert.That(HousingPointDialogController.OpensOnEntry(0), Is.True);
+        Assert.That(HousingPointDialogController.OpensOnEntry(1), Is.True);
+        Assert.That(HousingPointDialogController.OpensOnEntry(2), Is.False);
+        Assert.That(HousingPointDialogController.OpensOnEntry(3), Is.False);
+    }
+
     [Test]
     public void TheRewardIsClaimedWithRequestCube28OnlyWhileNotTakenToday()
     {

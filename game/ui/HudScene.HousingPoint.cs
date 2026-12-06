@@ -8,7 +8,7 @@ namespace Ms2Godot.Ui;
 
 /// <summary>
 /// The housing point window (UIUGCHousingPointDialog, 0x4f28): the game scene's open list takes it in the own house when the plot
-/// is not in mode 3 (uiservice.cpp:759-765; the resize window 0x4f7e takes mode 3). It follows the server's 0x27
+/// is in neither mode 3 nor mode 2 (uiservice.cpp:759-765; the resize window 0x4f7e takes mode 3). It follows the server's 0x27
 /// (<see cref="Net.LiveSession.HousingGradeChanged"/>, RefreshInfo), the resize answers (vfunc_84) and the cube adds and removes
 /// (the item event flush, vfunc_34).
 /// <para>The place counts stand for FUN_1410d27c0 over the field's placed cubes against the field's UGC map group 1: the cube map
@@ -40,13 +40,13 @@ public partial class HudScene
         };
     }
 
-    /// <summary>uiservice.cpp:759-765: in the own house (FUN_1418fd280) the open list takes 0x4f28 unless the plot is in mode 3.
-    /// The second condition there (the bTab2 game option) is not ported and is taken as off.</summary>
+    /// <summary>uiservice.cpp:759-765: in the own house (FUN_1418fd280) the open list takes 0x4f28 unless the plot is in mode 3 or
+    /// bTab2 holds (FUN_1410c3600(2), :728: plot mode 2); <see cref="HousingPointDialogController.OpensOnEntry"/>.</summary>
     void OpenHousingPointOnEntry()
     {
         var live = Net.LiveSession.Instance;
         if (live == null || HousingPointOpen || !hudModel.HasLocalPlayer) return;
-        if (live.CubeMap is not { } map || map.PlotMode == 3 || map.Owner == 0 || map.Owner != live.OwnAccountId) return;
+        if (live.CubeMap is not { } map || !HousingPointDialogController.OpensOnEntry(map.PlotMode) || map.Owner == 0 || map.Owner != live.OwnAccountId) return;
         if (GuideRefusesOpen("UGCHousingPointDialog")) return;
         if (housingPointMovie != null)
         {
