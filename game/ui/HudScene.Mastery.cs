@@ -69,6 +69,13 @@ public partial class HudScene
                 if (live != null) live.SendTalk(new MasteryRewardRequest(id));
                 else GD.Print($"mastery: reward {id} not sent (offline)");
             };
+            c.SendHousingReward += grade =>
+            {
+                if (live != null) live.SendTalk(new HousingGradeRewardRequest(grade));
+                else GD.Print($"mastery: housing grade {grade} reward not sent (offline)");
+            };
+            c.HousingClaimable = () => live == null || !hudModel.HasLocalPlayer ? 0
+                : live.Housing.ClaimableGrades(MasteryInterior(), hudModel.Tables.Items.Get, hudModel.Player.JobGroup);
             c.SendCraft += id =>
             {
                 if (live != null) live.SendTalk(new MasteryCraftRequest(id));

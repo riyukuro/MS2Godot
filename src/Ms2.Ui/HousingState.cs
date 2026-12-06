@@ -11,8 +11,8 @@ namespace Ms2.Ui;
 /// in a house (DAT_143ab2857), its owner (DAT_143ab2938), the owner's grade (DAT_143ab2940) and trophy set
 /// (DAT_143ab32d8).</para>
 /// <para>0x35's two last values go to the cube map service's balance (<see cref="Ms2.Net.CubeMapInfo.SetBalance"/>).
-/// The housing point dialog follows 0x27 (LiveSession.HousingGradeChanged). STILL-OPEN: the mastery and game menu refreshes it
-/// also runs are not ported.</para>
+/// The housing point dialog and the mastery dialog's sub-tabs follow 0x27 (LiveSession.HousingGradeChanged). STILL-OPEN:
+/// the mastery level control and housing list (FUN_140eb2460) and the game menu 0x4e28 refresh it also runs are not ported.</para>
 /// </summary>
 public sealed class HousingState
 {
@@ -24,6 +24,23 @@ public sealed class HousingState
     public long DayChangeTime { get; private set; }
     /// <summary>DAT_143ab32b8 (a CAtlArray, so in packet order with repeats): the housing grades whose reward is taken.</summary>
     public readonly List<int> RewardedGrades = new();
+
+    /// <summary>FUN_140930e10 (unit_14092f420_accountsessionstate.cpp, @0x140930e10): the grades 1 to <see cref="Grade"/> that
+    /// have reward items for the job (GetInteriorItems: an item id not 0 whose item exists and recommends the job) and are not in
+    /// <see cref="RewardedGrades"/>. The caller returns 0 without a local player.</summary>
+    public int ClaimableGrades(Ms2.Formats.World.MasteryInteriorTable table, System.Func<int, Items.ItemData> item, int job)
+    {
+        if (table == null) return 0;
+        int n = 0;
+        for (int level = 1; level <= Grade; level++)
+        {
+            bool any = false;
+            foreach (var g in table.Items(level))
+                if (g.ItemId != 0 && item((int)g.ItemId) is { } d && d.IsJobRecommended(job)) { any = true; break; }
+            if (any && !RewardedGrades.Contains(level)) n++;
+        }
+        return n;
+    }
 
     /// <summary>DAT_143ab2857: set by a 0x35 for the own account.</summary>
     public bool InHouse { get; private set; }

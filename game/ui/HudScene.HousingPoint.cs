@@ -24,7 +24,12 @@ public partial class HudScene
     /// <summary>The 0x27 and resize hooks; returns the undo.</summary>
     Action BindHousingPoint(Net.LiveSession live)
     {
-        Action onGrade = () => { if (HousingPointOpen) housingPoint.RefreshInfo(); };
+        // scenestategame.cpp:10560-10590: the mastery dialog's sub-tabs and marks (FUN_140eb4be0), then the housing point info
+        Action onGrade = () =>
+        {
+            mastery?.UpdateSubTabsAndRewards();
+            if (HousingPointOpen) housingPoint.RefreshInfo();
+        };
         Action onResize = () => { if (HousingPointOpen) housingPoint.Refresh(); };
         live.HousingGradeChanged += onGrade;
         live.HomeResized += onResize;

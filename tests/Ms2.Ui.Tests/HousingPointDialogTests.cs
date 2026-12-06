@@ -2,6 +2,7 @@ using System.Xml.Linq;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
 using Maple2.PacketLib.Tools;
+using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Net;
 using Ms2.Net.Wire;
@@ -261,5 +262,89 @@ public class HousingPointDialogTests
         Assert.That(c.OnCallback("OnRewardItem", []), Is.True);
         Assert.That(sent.Single(), Is.EqualTo(new HousingRewardRequest()));
         Assert.That(c.OnCallback("OnOpenLeisureGroup", []), Is.True);
+    }
+
+    // ---- the mastery dialog's housing tab (main tab 2) ----------------------------------------------------------------------
+
+    [Test]
+    public void TheGradeItemsAndTheClaimableGradesFollowTheJobAndTheTakenList()
+    {
+        var t = new MasteryInteriorTable(
+            X("<ms2><masteryUGCHousing><v grade='1' value='1' rewardJobItemID='100,0' rewardJobItemRank='1,1' rewardJobItemCount='2,3'/>" +
+              "<v grade='2' value='2' rewardJobItemID='200' rewardJobItemRank='3' rewardJobItemCount='1'/>" +
+              "<v grade='3' value='3'/></masteryUGCHousing></ms2>"), null);
+        Assert.That(t.Items(1), Is.EqualTo(new[] { new MasteryInteriorTable.GradeItem(100, 1, 2), new MasteryInteriorTable.GradeItem(0, 1, 3) }));
+        Assert.That((t.Items(3).Count, t.Items(4).Count), Is.EqualTo((0, 0)));
+        var forAll = new ItemData();
+        var knight = new ItemData();
+        knight.RecommendJobs.Add(10);
+        var items = new Dictionary<int, ItemData> { [100] = forAll, [200] = knight };
+        var h = new HousingState();
+        h.Apply(new ResponseCubeHousingGrade(true, 0, 3, 0, []));
+        Assert.That(h.ClaimableGrades(t, id => items.GetValueOrDefault(id), 1), Is.EqualTo(2), "job 1 counts as 10");
+        Assert.That(h.ClaimableGrades(t, id => items.GetValueOrDefault(id), 20), Is.EqualTo(1), "grade 2 recommends job 10 only");
+        h.Apply(new ResponseCubeHousingGrade(true, 0, 3, 0, [1]));
+        Assert.That(h.ClaimableGrades(t, id => items.GetValueOrDefault(id), 10), Is.EqualTo(1), "grade 1 taken");
+        h.Apply(new ResponseCubeHousingGrade(true, 0, 1, 0, []));
+        Assert.That(h.ClaimableGrades(t, id => items.GetValueOrDefault(id), 10), Is.EqualTo(1), "only up to the own grade");
+        Assert.That(h.ClaimableGrades(null, id => null, 10), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void TheHousingGradeRewardIsRequestCube29WithTheGradeByte()
+    {
+        var w = new ByteWriter();
+        var m = new HousingGradeRewardRequest(7);
+        m.Write(w);
+        Assert.That((m.Op, w.Buffer.AsSpan(0, w.Length).ToArray()), Is.EqualTo((Outbound.RequestCube, new byte[] { 0x29, 7 })));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void TheMasteryHousingTabListsTheHousingLabelAndItsReceiveSendsTheGrade(string set)
+    {
+        var (packs, src) = Data();
+        var tables = new GameTables(packs, "en");
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        int claim = 2;
+        var c = new MasteryController { Table = tables.MasteryRecipes, Data = new MasteryData(), HousingClaimable = () => claim };
+        var housing = new List<byte>();
+        var other = new List<int>();
+        c.SendHousingReward += housing.Add;
+        c.SendReward += other.Add;
+        var (rt, p) = src.Open(c.Movie, x => x.Budget = 20_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        var h = new UiHost(p, c, model);
+        Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        var tab = h.Child("m_mainTab");
+        var sub = h.Child("m_subTab");
+        h.Invoke(tab, "setSelectedButtonByIndex", 2);
+        Assert.That(c.MainTabIndex(), Is.EqualTo(2));
+        c.UpdateSubTabs();
+        var dp = h.Get(sub, "dataProvider");
+        bool taming = model.IsFeatureEnabled(0x8d);
+        Assert.That(Rt.ToInt32(h.Get(dp, "length")), Is.EqualTo(taming ? 2 : 1), "the housing label, then type 0xb with feature 0x8d");
+        string label = Rt.ToString(h.Get(h.Invoke(dp, "requestItemAt", 0), "label"));
+        Assert.That(label, Does.Contain(tables.Common("s_mastery_housing")));
+        Assert.That(label, Does.Contain("2"), "the claimable housing grade count");
+
+        h.Set(sub, "selectedIndex", 0);
+        Assert.That(c.OnCallback("onReceiveItem", new object[] { 5 }), Is.True);
+        Assert.That((housing.Single(), other.Count), Is.EqualTo(((byte)5, 0)), "the housing sub-tab sends RequestCube 0x29");
+        if (taming)
+        {
+            h.Set(sub, "selectedIndex", 1);
+            c.OnCallback("onReceiveItem", new object[] { 77 });
+            Assert.That((housing.Count, other.Single()), Is.EqualTo((1, 77)), "type 0xb's sub-tab sends Mastery mode 1");
+        }
+        h.Invoke(tab, "setSelectedButtonByIndex", 0);
+        c.OnCallback("onReceiveItem", new object[] { 9 });
+        Assert.That(housing, Has.Count.EqualTo(1), "tab 0 never sends the housing claim");
+        claim = 0;
+        h.Invoke(tab, "setSelectedButtonByIndex", 2);
+        c.UpdateSubTabs();
+        dp = h.Get(sub, "dataProvider");
+        Assert.That(Rt.ToString(h.Get(h.Invoke(dp, "requestItemAt", 0), "label")), Is.EqualTo(tables.Common("s_mastery_housing")));
+        foreach (var e in rt.Errors) TestContext.WriteLine("  error: " + e);
     }
 }

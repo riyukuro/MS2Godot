@@ -71,6 +71,12 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
 
     /// <summary>Mastery mode 1 with the reward id (<see cref="Ms2.Net.Packets.MasteryRewardRequest"/>).</summary>
     public event Action<int> SendReward;
+    /// <summary>RequestCube 0x29 with the housing grade (<see cref="Ms2.Net.Packets.HousingGradeRewardRequest"/>): main tab 2's
+    /// housing sub-tab.</summary>
+    public event Action<byte> SendHousingReward;
+    /// <summary>FUN_140930e10: the housing grades with a reward to claim (<see cref="HousingState.ClaimableGrades"/>), 0 without a
+    /// local player.</summary>
+    public Func<int> HousingClaimable = () => 0;
     /// <summary>Mastery mode 2 with the recipe id (<see cref="Ms2.Net.Packets.MasteryCraftRequest"/>).</summary>
     public event Action<int> SendCraft;
     /// <summary>EnchantScroll mode 4 with the recipe id (<see cref="Ms2.Net.Packets.EnchantScrollCraftRequest"/>).</summary>
@@ -252,8 +258,8 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
 
     /// <summary>
     /// UpdateSubTabs (@0x140eafde0): once the movie is loaded, the sub-tab bar emptied and one label per mastery type of the
-    /// main tab (the second pair with feature 0x59). Tab 3 (needs feature 0x5a) has one per scroll kind its feature (0x7c to 0x7f)
-    /// enables. Tab 2 is not ported: its bar stays empty.
+    /// main tab (the second pair with feature 0x59); tab 2 the housing label (GetHousingTabName @0x140eb7d40) and, with
+    /// feature 0x8d, type 0xb's. Tab 3 (needs feature 0x5a) has one per scroll kind its feature (0x7c to 0x7f) enables.
     /// </summary>
     public void UpdateSubTabs()
     {
@@ -271,6 +277,10 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
                 Add(MasteryTabName(7)); Add(MasteryTabName(8));
                 if (more) { Add(MasteryTabName(9)); Add(MasteryTabName(10)); }
                 break;
+            case 2:
+                Add(HousingTabName());
+                if (Model.IsFeatureEnabled(0x8d)) Add(MasteryTabName(0xb));
+                break;
             case 3:
                 if (!Model.IsFeatureEnabled(0x5a)) break;
                 if (Model.IsFeatureEnabled(0x7c)) Add(Common("s_mastery_magicscroll_enchant_scroll_tab"));
@@ -283,6 +293,14 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
         Host.Invoke(bar, "validateNow");
     }
 
+    /// <summary>GetHousingTabName (@0x140eb7d40): s_mastery_housing, with the claimable housing grade count when there is one.</summary>
+    string HousingTabName()
+    {
+        string name = Common("s_mastery_housing");
+        int n = HousingClaimable();
+        return n != 0 ? ClientFormat.Format(Common("s_mastery_subtab_mastery_name_and_reward"), name, n) : name;
+    }
+
     /// <summary>FUN_140eb7e30 (@0x140eb7e30): the red dot of each main tab (a reward to claim).</summary>
     public void UpdateMainTabRewards()
     {
@@ -292,7 +310,8 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
         Host.Invoke("setMainTabReward", 0, a > 0);
         int b = ClaimableRewardLevels(7) + ClaimableRewardLevels(8) + (more ? ClaimableRewardLevels(9) + ClaimableRewardLevels(10) : 0);
         Host.Invoke("setMainTabReward", 1, b > 0);
-        Host.Invoke("setMainTabReward", 2, false);      // housing + taming: not ported
+        int c = HousingClaimable() + (Model.IsFeatureEnabled(0x8d) ? ClaimableRewardLevels(0xb) : 0);
+        Host.Invoke("setMainTabReward", 2, c > 0);
         Host.Invoke("setMainTabReward", 3, false);
     }
 
@@ -357,7 +376,7 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
 
     /// <summary>
     /// vfunc_28 (@0x140eaf090), after UIDialog's: onSelectCategory (sub-tabs), onSelectMastery (type), onSelectList (recipe),
-    /// onReceiveItem (tabs 0 and 1: Mastery mode 1), onCraftOk (tab 1: the craft box), onDebug (the chat command),
+    /// onReceiveItem (tabs 0 and 1: Mastery mode 1; tab 2: RequestCube 0x29 for the housing sub-tab, Mastery mode 1 for type 0xb), onCraftOk (tab 1: the craft box), onDebug (the chat command),
     /// onScrollPosition.
     /// </summary>
     public override bool OnCallback(string name, object[] args)
@@ -375,7 +394,13 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
         if (Is("onSelectList")) { if (any) OnSelectList(Rt.ToInt32(args[0])); return true; }
         if (Is("onReceiveItem"))
         {
-            if (any && MainTabIndex() is 0 or 1) SendReward?.Invoke((int)Rt.ToUint32(args[0]));
+            if (!any) return true;
+            switch (MainTabIndex())
+            {
+                case 0 or 1: SendReward?.Invoke((int)Rt.ToUint32(args[0])); break;
+                case 2 when CurrentSlot() == 8: SendHousingReward?.Invoke((byte)Rt.ToInt32(args[0])); break;
+                case 2 when CurrentSlot() == 9: SendReward?.Invoke((int)Rt.ToUint32(args[0])); break;
+            }
             return true;
         }
         if (Is("onCraftOk"))

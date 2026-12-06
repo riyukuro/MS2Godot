@@ -219,6 +219,14 @@ public sealed record HomeResizeRequest(byte Mode) : IOutPacket {
     public void Write(ByteWriter w) { w.WriteByte(Mode); }
 }
 
+/// <summary>RequestCube 0x29 with the grade (u8): the mastery dialog's housing tab claims a housing grade's reward items
+/// (UIMasteryDialog vfunc_28 onReceiveItem, main tab 2 with the housing sub-tab, uimasterydialog.cpp).</summary>
+public sealed record HousingGradeRewardRequest(byte Grade) : IOutPacket {
+    public const byte Mode = 0x29;
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteByte(Grade); }
+}
+
 /// <summary>UIUGCHousingPointDialog::OnRewardItem (@0x140faefe0, uiugchousingpointdialog.cpp:355-363), the "OnRewardItem" call
 /// while today's reward is not yet taken (FUN_1409301c0 false): RequestCube u8 0x28, no body (the check-in that pays the day's
 /// housing point reward).</summary>

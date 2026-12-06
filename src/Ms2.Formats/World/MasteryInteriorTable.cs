@@ -23,7 +23,11 @@ public sealed class MasteryInteriorTable
     /// <summary>InteriorPointReward: the point it needs, its drop box, its icon path and its string key.</summary>
     public sealed record PointReward(long Point, uint DropBox, string Icon, string Key);
 
+    /// <summary>MasteryInteriorInfo::m_items: a grade's reward item, its rank and count.</summary>
+    public readonly record struct GradeItem(uint ItemId, int Rank, int Count);
+
     readonly Dictionary<int, uint> values = new();
+    readonly Dictionary<int, GradeItem[]> items = new();
     readonly SortedDictionary<long, PointReward> rewards = new();
 
     public MasteryInteriorTable(PackSet packs) : this(Doc(packs, MasteryFile), Doc(packs, RewardFile)) { }
@@ -43,6 +47,12 @@ public sealed class MasteryInteriorTable
     /// <summary>GetMastery (@0x1406635c0)->m_nValue: the experience the grade needs, null without its row.</summary>
     public uint? Value(int grade) => values.TryGetValue(grade, out uint v) ? v : null;
 
+    /// <summary>m_items of the grade's row (rewardJobItemID / Rank / Count in list order); empty above MaxGrade or without the
+    /// row. GetInteriorItems (@0x140663010, :277-298) then keeps the ids that are not 0, whose item exists and whose
+    /// limit recommends the job: that filter is the caller's.</summary>
+    public IReadOnlyList<GradeItem> Items(int grade) =>
+        grade <= MaxGrade && items.TryGetValue(grade, out var a) ? a : Array.Empty<GradeItem>();
+
     /// <summary>GetPointReward (@0x140663640): the row of the largest housingPoint key not above the points and above 0, or null.</summary>
     public PointReward Reward(long points)
     {
@@ -61,11 +71,14 @@ public sealed class MasteryInteriorTable
         foreach (var v in mastery.Elements("v"))
         {
             // XmlTokenList of the three reward lists: a length mismatch makes LoadMastery return false at this row
-            int ids = Tokens(v, "rewardJobItemID"), ranks = Tokens(v, "rewardJobItemRank"), counts = Tokens(v, "rewardJobItemCount");
-            if (ids != ranks || ranks != counts) return;
+            string[] ids = Tokens(v, "rewardJobItemID"), ranks = Tokens(v, "rewardJobItemRank"), counts = Tokens(v, "rewardJobItemCount");
+            if (ids.Length != ranks.Length || ranks.Length != counts.Length) return;
             int grade = (int)UInt(v, "grade");
             if (grade >= MaxGrade) MaxGrade = grade;
             values[grade] = UInt(v, "value");
+            var row = new GradeItem[ids.Length];
+            for (int i = 0; i < row.Length; i++) row[i] = new GradeItem(Num<uint>(ids[i]), Num<int>(ranks[i]), Num<int>(counts[i]));
+            items[grade] = row;
         }
     }
 
@@ -79,8 +92,10 @@ public sealed class MasteryInteriorTable
         }
     }
 
-    static int Tokens(XElement e, string name) =>
-        ((string)e.Attribute(name) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length;
+    static string[] Tokens(XElement e, string name) =>
+        ((string)e.Attribute(name) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    static T Num<T>(string s) where T : struct, IParsable<T> => T.TryParse(s, CultureInfo.InvariantCulture, out T v) ? v : default;
 
     static uint UInt(XElement e, string name) =>
         uint.TryParse((string)e.Attribute(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out uint n) ? n : 0;
