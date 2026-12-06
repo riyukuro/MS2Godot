@@ -115,6 +115,8 @@ public sealed class MeratMarketDialogController : UiController
     public Action<bool> ShowHelperMark = _ => { };
     /// <summary>CDBPremiumProduct::GetSalePrice with the running sale events, for the market rows.</summary>
     public Func<MeratPremiumProduct, long> SalePrice = p => p.SalePrice;
+    /// <summary>CloseDialog(0x4ec5) of OnUpdateItem: the register dialog.</summary>
+    public Action CloseRegisterDialog = () => { };
     /// <summary>m_banner (ShopBannerManager): the banners keyed by their name (AddBanner, SetAt of m_strName, no case).</summary>
     readonly SortedDictionary<string, MeratBanner> banners = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>m_dirty flag 2: the home banners are to be built again at the next frame.</summary>
@@ -396,6 +398,50 @@ public sealed class MeratMarketDialogController : UiController
         int count = FillBannerProducts(1, rows, Held.AdProducts);
         Host.Invoke(page, "buildItemList", ToArray(rows), count, true);
     }
+
+    // ---- my shop answers ------------------------------------------------------------------------------------------------
+    /// <summary>FillProductRow (@0x1412ef330, uimeratmarketdialog.cpp:1612) of a user-designed product: its row, null without a
+    /// local player or for a premium product. STILL-OPEN: the ugc icon (iconPath through CUgcManager) and the blueprint's
+    /// calculate / model house functions are not set.</summary>
+    Dictionary<string, object> ProductRow(MeratProduct p) => Buyer.HasPlayer() ? MeratMarketRows.Ugc(p, Model) : null;
+
+    /// <summary>OnRegisterItem (@0x14130e2e0, uimeratmarketdialog.cpp:6262), from 0x0d: on my shop's tab registerItemComplete with
+    /// the row, then RefreshMyShop. STILL-OPEN: the item log (FUN_141349ae0 0xa33).</summary>
+    public void OnRegisterItem(MeratProduct p)
+    {
+        if (Host?.Entity == null || p == null) return;
+        if (Tab == 4 && Page(4) is { } page && ProductRow(p) is { } row) Host.Invoke(page, "registerItemComplete", Host.ToAs(row));
+        RefreshMyShop();
+    }
+
+    /// <summary>OnRemoveItem (@0x14130e560, uimeratmarketdialog.cpp:6287), from 0x0e: removeItemComplete with the listing id as
+    /// text and the preview model's index when it shows the product (the preview model m_model is not ported: -1), then
+    /// RefreshMyShop. STILL-OPEN: the item log (0xa34).</summary>
+    public void OnRemoveItem(MeratProduct p)
+    {
+        if (Host?.Entity == null || p == null) return;
+        if (Page(4) is { } page)
+            Host.Invoke(page, "removeItemComplete", (p.Ugc?.Uid ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture), -1);
+        RefreshMyShop();
+    }
+
+    /// <summary>OnUpdateItem (@0x14130e790, uimeratmarketdialog.cpp:6311), from 0x12 / 0x13: updateItemData with the row, then the
+    /// register dialog closed when the product has an item (CreateProductItem @0x140ebc070). STILL-OPEN: the item log (0xa35).</summary>
+    public void OnUpdateItem(MeratProduct p)
+    {
+        if (Host?.Entity == null || p == null) return;
+        if (Page(4) is { } page && ProductRow(p) is { } row) Host.Invoke(page, "updateItemData", Host.ToAs(row));
+        if (HasProductItem(p)) CloseRegisterDialog();
+    }
+
+    /// <summary>CreateProductItem (@0x140ebc070) is not null: the item of the product (a music score's item of the constants for
+    /// a music product, category 400..499).</summary>
+    bool HasProductItem(MeratProduct p) => p.Kind switch
+    {
+        1 => p.Ugc != null && (p.Ugc.CategoryId is >= 400 and <= 499 || Model.Tables.Items.Get(p.Ugc.ItemId) != null),
+        0 => p.Premium != null && Model.Tables.Items.Get(p.Premium.ItemId) != null,
+        _ => false,
+    };
 
     /// <summary>GetPage (@0x14130a410, uimeratmarketdialog.cpp:5500): the layer's child named the tab's name and "Page" (the
     /// movie's createPage adds it with addChild, so it is a child, not a member).</summary>

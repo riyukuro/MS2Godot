@@ -41,7 +41,7 @@ public static class MeratMarketRows
             ["isPremium"] = false,
             ["itemGrade"] = data?.Rank ?? 0,
             ["gender"] = Gender(u.Gender),
-            ["sn"] = u.User?.AccountId.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "0",
+            ["sn"] = u.Uid.ToString(System.Globalization.CultureInfo.InvariantCulture),   // the ugc's +0x20 (asitemslot.cpp:2062), the listing id OnRemoveItem matches
             ["ugctag"] = data != null ? 1 : 0,
             ["itemName"] = u.Title ?? "",
             ["seller"] = u.SellerName ?? "",

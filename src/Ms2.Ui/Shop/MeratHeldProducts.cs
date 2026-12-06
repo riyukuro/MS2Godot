@@ -41,6 +41,10 @@ public sealed class MeratHeldProducts
     public event Action<MeratProduct> Registered;
     /// <summary>OnProductSaleStateChanged of a held product.</summary>
     public event Action<MeratProduct> StateChanged;
+    /// <summary>OnProductRemoved (@0x140d5d140) of a held product: the open market's OnRemoveItem (@0x14130e560).</summary>
+    public event Action<MeratProduct> Removed;
+    /// <summary>OnProductUpdated (@0x140d5d2c0) of a held product: the open market's OnUpdateItem (@0x14130e790).</summary>
+    public event Action<MeratProduct> Updated;
     /// <summary>The page lists of a 0x65 (its page 0..2) or 0x66 (3) answer: the open market's BuildItemList(page)
     /// (meratmarketman.cpp:2058-2060, 2206-2208).</summary>
     public event Action<int> ListsArrived;
@@ -180,10 +184,14 @@ public sealed class MeratHeldProducts
                 if (m.Products.Count > 0 && Add(m.Products[0])) Registered?.Invoke(m.Products[0]);
                 break;
             case 0x0e:
-                if (Find(m.Key) is { Ugc: { } u } && u.Uid == m.Uid) products.Remove(m.Key);
+                if (Find(m.Key) is { Ugc: { } u } gone && u.Uid == m.Uid) { products.Remove(m.Key); Removed?.Invoke(gone); }
                 break;
             case 0x12: case 0x13:
-                if (m.Products.Count > 0 && m.Products[0] is { Ugc: { } read } np && Find(np.Key) is { } held) held.Ugc = read;
+                if (m.Products.Count > 0 && m.Products[0] is { Ugc: { } read } np && Find(np.Key) is { } held)
+                {
+                    held.Ugc = read;
+                    Updated?.Invoke(held);
+                }
                 break;
             case 0x65:                                       // OnMainPageProducts (meratmarketman.cpp:2043-2128)
                 if (m.Page <= 2)

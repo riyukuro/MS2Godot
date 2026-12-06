@@ -71,6 +71,7 @@ public partial class HudScene
             Command = (name, args) => GD.Print($"merat market: {name} is not in this HUD"),
         };
         Action<int> ads = null, lists = null;
+        Action<MeratProduct> registered = null, removed = null, updated = null;
         if (live != null)
         {
             c.BookMarkCount = () => live.MeratHeld.BookMarkCount;
@@ -89,11 +90,18 @@ public partial class HudScene
             live.MeratHeld.AdProductsArrived += ads;
             c.MeratBanners = () => live.AdBanners.Running(Ms2.Ui.Shop.AdBannerStore.Merat, ClientLanguageIndex(), live.ServerTime);
             c.SalePrice = live.SaleEvents.SalePrice;
-            // 0x65 / 0x66 BuildItemList (CMeratMarketMan)
+            // 0x65 / 0x66 BuildItemList, 0x0d / 0x0e / 0x12 / 0x13 OnRegisterItem / OnRemoveItem / OnUpdateItem (CMeratMarketMan)
             lists = kind => { if (!c.IsClosed) c.BuildItemList(kind); };
+            registered = p => { if (!c.IsClosed) c.OnRegisterItem(p); };
+            removed = p => { if (!c.IsClosed) c.OnRemoveItem(p); };
+            updated = p => { if (!c.IsClosed) c.OnUpdateItem(p); };
             live.MeratHeld.ListsArrived += lists;
+            live.MeratHeld.Registered += registered;
+            live.MeratHeld.Removed += removed;
+            live.MeratHeld.Updated += updated;
         }
         c.ShowHelperMark = on => gameMenu?.SetEventMark(on);
+        c.CloseRegisterDialog = () => { if (meratRegister is { IsClosed: false }) meratRegister.Close(); };
         // vfunc_65 (MeretMarket 0x6b, 0x16, 0x67) runs before the movie loads (the MovieDialog loads in its constructor): the 0x67
         // request drops the held ads first, so BuildTabs adds no limited tab from an earlier answer and the answer appends it once
         c.Open();
@@ -106,6 +114,9 @@ public partial class HudScene
             {
                 live.MeratHeld.AdProductsArrived -= ads;
                 live.MeratHeld.ListsArrived -= lists;
+                live.MeratHeld.Registered -= registered;
+                live.MeratHeld.Removed -= removed;
+                live.MeratHeld.Updated -= updated;
                 // OnDialogClosed(0x4ec1) (meratmarketman.cpp:1602): the page lists cleared and the pending buys finished
                 live.MeratHeld.ClearLists();
                 liveShop?.Purchases.Cancel();

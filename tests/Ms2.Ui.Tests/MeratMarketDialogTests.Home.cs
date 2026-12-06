@@ -80,6 +80,28 @@ public partial class MeratMarketDialogTests
         Assert.That((h.Premium.Count, h.Second.Count), Is.EqualTo((0, 0)));
     }
 
+    /// <summary>OnProductRemoved (0x0e) and OnProductUpdated (0x12 / 0x13) of a held product announce it to the open market.</summary>
+    [Test]
+    public void ARemovedOrUpdatedHeldProductIsAnnounced()
+    {
+        var h = new MeratHeldProducts();
+        var removed = new List<long>();
+        var updated = new List<string>();
+        h.Removed += p => removed.Add(p.Ugc.Uid);
+        h.Updated += p => updated.Add(p.Ugc.Title);
+        h.Apply(Answer(0x0b, Blueprint(7), Blueprint(8)));
+        var changed = Blueprint(7);
+        changed.Ugc.Title = "renamed";
+        h.Apply(Answer(0x12, changed));
+        h.Apply(Answer(0x13, Blueprint(99)));
+        Assert.That(updated, Is.EqualTo(new[] { "renamed" }), "only a held product");
+        h.Apply(new MeretMarketBrowse { Mode = 0x0e, Key = new MeratKey(0, 8), Uid = 1 });
+        Assert.That(removed, Is.Empty, "another uid keeps it");
+        h.Apply(new MeretMarketBrowse { Mode = 0x0e, Key = new MeratKey(0, 8), Uid = 8 });
+        Assert.That(removed, Is.EqualTo(new[] { 8L }));
+        Assert.That(h.Count, Is.EqualTo(1));
+    }
+
     // ---- banners -------------------------------------------------------------------------------------------------------
 
     /// <summary>FUN_14096b540 (adbannermanagercli.cpp:49) -> CollectActiveBanners (:79): the banners of the type's name ("merat",
@@ -192,5 +214,41 @@ public partial class MeratMarketDialogTests
         tick();
         Assert.That(marks, Has.Count.EqualTo(1), "marked once");
         Assert.That(ListRows(host, c.Page(7)), Is.EqualTo(2));
+    }
+
+    // ---- my shop -------------------------------------------------------------------------------------------------------
+
+    /// <summary>OnRegisterItem (@0x14130e2e0, :6262) adds the row on my shop's tab, OnRemoveItem (@0x14130e560, :6287) removes it by
+    /// its listing id, OnUpdateItem (@0x14130e790, :6311) closes the register dialog for a product with an item.</summary>
+    [Test, GameData]
+    public void MyShopFollowsTheRegisterRemoveAndUpdateAnswers()
+    {
+        var (t, model) = Tables();
+        int closed = 0;
+        var c = new MeratMarketDialogController { OpenTab = 4, Send = _ => { }, CloseRegisterDialog = () => closed++ };
+        var (host, errs, tick) = Load(c, model);
+        Assert.That(c.Tab, Is.EqualTo(4));
+        int Rows() => ListRows(host, c.Page(4));
+        Assert.That(Rows(), Is.Zero);
+        c.Held.Registered += c.OnRegisterItem;
+        c.Held.Removed += c.OnRemoveItem;
+        c.Held.Updated += c.OnUpdateItem;
+        c.Held.Apply(Answer(0x0d, Blueprint(7)));
+        c.Held.Apply(Answer(0x0d, Blueprint(8)));
+        tick();
+        Assert.That(Rows(), Is.EqualTo(2));
+        Assert.That(Rt.ToString(host.Get(host.Get(c.Page(4), "m_itemCounter"), "text")), Does.Contain("2"), "RefreshMyShop");
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x0e, Key = new MeratKey(0, 7), Uid = 7 });
+        tick();
+        Assert.That(Rows(), Is.EqualTo(1));
+        var noItem = Blueprint(8);
+        noItem.Ugc.ItemId = 999999999;
+        c.Held.Apply(Answer(0x12, noItem));
+        Assert.That(closed, Is.Zero, "no item, no close");
+        var withItem = Blueprint(8);
+        withItem.Ugc.ItemId = OtherItem(t);
+        c.Held.Apply(Answer(0x12, withItem));
+        Assert.That(closed, Is.EqualTo(1), "a product with its item");
+        Assert.That(errs, Is.Empty);
     }
 }
