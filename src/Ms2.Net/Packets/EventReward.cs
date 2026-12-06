@@ -75,16 +75,18 @@ public sealed record EventRewardMessage(byte Result, bool Ok) {
 /// <summary>RecvOp::EventReward, the item-list modes of CSceneStateGame::OnEventReward (@0x141735dd0, scenestategame.cpp:9025): u8 mode.
 /// Modes 0, 1 and 0x17: i32 count, then (i32 item id, u16 value) per entry. Modes 3 and 4: one (i32 item id, u16 value). Each pair is
 /// the reward notice's FUN_141abf6e0(itemId, value). The stamp board (0, 1) refreshes after the notices and the time run event (3, 4)
-/// opens its reward dialog; the long term attend modes (0x19-0x1b) carry no payload and are an empty grant; the gallery (7-9) and snowman (12-13) modes belong to those dialogs and
-/// mode 2 is the item box (<see cref="EventRewardMessage"/>); <see cref="Read"/> returns null for those.</summary>
-public sealed record EventRewardGrant(byte Mode, IReadOnlyList<(int ItemId, int Value)> Items) {
+/// opens its reward dialog; the long term attend modes (0x19-0x1b) carry no payload and are an empty grant. The gallery's modes
+/// (UIGalleryEventDialog FUN_140c17200 @0x140c17200): 7 and 8 carry the u8 index of the card (<see cref="EventRewardGrant.Index"/>), 9 an item list like mode 0.
+/// The snowman (12-13) modes belong to that dialog and mode 2 is the item box (<see cref="EventRewardMessage"/>); <see cref="Read"/> returns null for those.</summary>
+public sealed record EventRewardGrant(byte Mode, IReadOnlyList<(int ItemId, int Value)> Items, int Index = 0) {
     public static EventRewardGrant Read(ByteReader r)
     {
         byte mode = r.ReadByte();
         var items = new List<(int, int)>();
+        int index = 0;
         switch (mode)
         {
-            case 0: case 1: case 0x17:
+            case 0: case 1: case 9: case 0x17:
             {
                 int count = r.ReadInt();
                 for (int i = 0; i < count && i < 4096; i++) items.Add((r.ReadInt(), (ushort)r.ReadShort()));
@@ -93,11 +95,14 @@ public sealed record EventRewardGrant(byte Mode, IReadOnlyList<(int ItemId, int 
             case 3: case 4:
                 items.Add((r.ReadInt(), (ushort)r.ReadShort()));
                 break;
+            case 7: case 8:                      // the gallery's card opened / card quest reward claimed: the card's index
+                index = r.ReadByte();
+                break;
             case 0x19: case 0x1a: case 0x1b:     // the long term attend dialog's modes: no payload is read (FUN_140c6bac0)
                 break;
             default: return null;
         }
-        return new EventRewardGrant(mode, items);
+        return new EventRewardGrant(mode, items, index);
     }
 }
 
@@ -121,6 +126,29 @@ public sealed record LongTermAttendRequest(bool UseMerat) : IOutPacket {
 /// server answers with the dialog's refresh (mode 0x1b).</summary>
 public sealed record LongTermAttendSyncRequest() : IOutPacket {
     public const byte Mode = 0x1b;
+    public Outbound Op => Outbound.EventReward;
+    public void Write(ByteWriter w) => w.WriteByte(Mode);
+}
+
+/// <summary>SendOp::EventReward from the gallery's card (UIGalleryEventDialog::SendEventRewardMode7, uigalleryeventdialog.cpp): u8 7, u8 the index of
+/// the card; sent only while an event runs, fewer cards than the event's limit are opened (user value 0x640) and the index is a card.</summary>
+public sealed record GalleryCardOpenRequest(byte Index) : IOutPacket {
+    public const byte Mode = 7;
+    public Outbound Op => Outbound.EventReward;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteByte(Index); }
+}
+
+/// <summary>SendOp::EventReward from the gallery's card quest reward button (SendEventRewardMode8): u8 8, u8 the index of the card.</summary>
+public sealed record GalleryQuestRewardRequest(byte Index) : IOutPacket {
+    public const byte Mode = 8;
+    public Outbound Op => Outbound.EventReward;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteByte(Index); }
+}
+
+/// <summary>SendOp::EventReward from the gallery's board reward button (SendEventRewardMode9): u8 9 and nothing else; sent only once every card's
+/// quest is rewarded and the board reward was not received (user value 0x641).</summary>
+public sealed record GalleryBoardRewardRequest() : IOutPacket {
+    public const byte Mode = 9;
     public Outbound Op => Outbound.EventReward;
     public void Write(ByteWriter w) => w.WriteByte(Mode);
 }

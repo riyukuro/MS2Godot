@@ -41,6 +41,8 @@ public static class GameMenuBindings
         0x4f98,
         // the rock paper scissors window (0x4f5f): entry 47's action opens it, the toggle by id is the same opener
         0x4f5f,
+        // the gallery window (0x4f59): entry 45's action opens it, the toggle by id is the same opener
+        0x4f59,
         // the collect item group window (0x4f81): entry 60 has no action, so the toggle by id opens it
         0x4f81,
     };
@@ -56,7 +58,7 @@ public static class GameMenuBindings
         GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent,
         GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent, GameMenuActions.ToggleTimeRun,
         GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent, GameMenuActions.ToggleTimeRun, GameMenuActions.ToggleCashAttend,
-        GameMenuActions.OpenLongTermAttendGift, GameMenuActions.ToggleRps,
+        GameMenuActions.OpenLongTermAttendGift, GameMenuActions.ToggleRps, GameMenuActions.ToggleGallery,
     };
 
     /// <summary>Entries whose click does nothing yet, by entry id, with the client handler and the reason.</summary>
@@ -74,7 +76,6 @@ public static class GameMenuBindings
         [37] = "stamp: dialog 0x4f33 is not ported",
         [39] = "pet: dialog 0x4f38 (UIPetSystemDialog) is not ported",
         [40] = "live: the platform's live cam handler (Unk_GmNet vfunc_66) has no counterpart",
-        [45] = "gallery: dialog 0x4f59 is not ported",
         [46] = "skyFortress: the sky fortress goto-map box and its answer (FUN_14193dab0) are not ported",
         [57] = "coupledance: dialog 0x4f71 is not ported",
         [61] = "bingoevent: dialog 0x4f83 is not ported",
@@ -136,6 +137,7 @@ public static class GameMenuBindings
         GameMenuActions.ToggleCashAttend => CashAttendDialogController.UiId,
         GameMenuActions.OpenLongTermAttendGift => LongTermAttendDialogController.UiId,
         GameMenuActions.ToggleRps => RpsEventDialogController.UiId,
+        GameMenuActions.ToggleGallery => GalleryEventDialogController.UiId,
         null => def.UiId,
         _ => 0,
     };

@@ -32,6 +32,10 @@ public sealed record SnowmanEvent(int Id, int EventId, string Title);
 /// (m_count) and its items (ItemEntity list).</summary>
 public sealed record RpsReward(int Count, IReadOnlyList<GuildStorageItem> Items);
 
+/// <summary>One GameEventGallery (GalleryContext::Read @0x1403ff0a0, commonfiles/gameeventcontext.cpp:4831): the event id, the card quest ids (m_cards,
+/// u16 count), the board reward items (m_items, ItemEntity list), how many cards may be opened (m_60), the title (the illustration's name) and the end time.</summary>
+public sealed record GalleryEvent(int Id, IReadOnlyList<int> Cards, IReadOnlyList<GuildStorageItem> Items, int OpenLimit, string Title, long EndTime);
+
 /// <summary>One GameEventCollectItemGroup (CollectItemGroupContext::Read @0x1404058e0, commonfiles/gameeventcontext.cpp:2183): the entry id, the
 /// event id (m_eventId, the key of the received user value 0x898), the name (a game event string key), the begin and end times, the items to
 /// collect (m_conditions) and the reward item (m_result).</summary>
@@ -851,14 +855,19 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             case "BattlePetSpawn":      // :4759: id, B, W
                 r.ReadInt(); r.ReadByte(); W(r);
                 return true;
-            case "Gallery":             // :4831, GalleryContext::Read
+            case "Gallery":             // :4831, GalleryContext::Read @0x1403ff0a0
             {
-                r.ReadInt();
+                int id = r.ReadInt();
                 int n = (ushort)r.ReadShort();
-                for (int i = 0; i < n; i++) r.ReadInt();
+                var cards = new List<int>(n);
+                for (int i = 0; i < n; i++) cards.Add(r.ReadInt());
                 n = (ushort)r.ReadShort();
-                for (int i = 0; i < n; i++) Item(r);
-                r.ReadInt(); W(r); r.ReadLong();
+                var items = new List<GuildStorageItem>(n);
+                for (int i = 0; i < n; i++) items.Add(GuildStorageItem.Read(r));
+                int openLimit = r.ReadInt();
+                string title = r.ReadUnicodeString();
+                long end = r.ReadLong();
+                contexts?.Add(new GalleryEvent(id, cards, items, openLimit, title, end));
                 return true;
             }
             case "IgnoreConstructionLockEvent":   // :4939: id, i32 n x L; all kept

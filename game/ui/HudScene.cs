@@ -406,6 +406,7 @@ public partial class HudScene : Node, IUiStageHost
         unwatchDtAttend?.Invoke();
         unwatchDtEvent?.Invoke();
         unwatchRps?.Invoke();
+        unwatchGallery?.Invoke();
         unwatchCollectItemGroup?.Invoke();
         unwatchStampEvent?.Invoke();
         unwatchTaxiFound?.Invoke();
@@ -4129,6 +4130,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (def.Action == GameMenuActions.TogglePayback) PaybackMenu();   // FUN_14193d700, uigamemenudialog.cpp:2238
         else if (def.Action == GameMenuActions.ToggleTimeRun) TimeRunMenu();   // FUN_14193c800 @0x14193c800, uigamemenudialog.cpp:2005
         else if (def.Action == GameMenuActions.ToggleRps) RpsMenu();   // FUN_14193d250 @0x14193d250, entry 47
+        else if (def.Action == GameMenuActions.ToggleGallery) GalleryMenu();   // FUN_14193cf60 @0x14193cf60, entry 45
         else if (def.Action == GameMenuActions.OpenStampEvent) StampEventMenu();   // OpenStampEventDialog @0x14193c550, uigamemenudialog.cpp:1986
         else if (def.Action == GameMenuActions.WorldChampion) WorldChampionMode8();   // SendWorldChampionMode8 @0x14193d520, uigamemenudialog.cpp:2186
     }
@@ -4167,6 +4169,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == WeddingDialogController.UiId) ToggleWedding();
         else if (id == QuestPostBoxDialogController.UiId) ToggleQuestPostBox();   // the quest button's OnQuest
         else if (id == RpsEventDialogController.UiId) RpsMenu();             // entry 47 "rps"
+        else if (id == GalleryEventDialogController.UiId) GalleryMenu();     // entry 45 "gallery"
         else if (id == CollectItemGroupEventDialogController.UiId) CollectItemGroupMenu();   // entry 60 "collectitemgroupevent"
         else if (id == TimeRunEventDialogController.UiId) TimeRunMenu();      // entry 41 "timerun"
         else if (id == StampEventDialogController.UiId) StampEventMenu();     // entry 37 "stamp"

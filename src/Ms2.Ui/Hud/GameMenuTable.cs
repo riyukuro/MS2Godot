@@ -60,6 +60,8 @@ public static class GameMenuActions
     public const string ToggleTimeRun = "FUN_14193c800";
     /// <summary>The rps entry's handler: the s_rpsevent_invalid_event notice without an event, else ToggleDialog(0x4f5f) (@0x14193d250).</summary>
     public const string ToggleRps = "FUN_14193d250";
+    /// <summary>The gallery entry's handler: the s_galleryevent_invalid_event notice without an event, else ToggleDialog(0x4f59) (@0x14193cf60).</summary>
+    public const string ToggleGallery = "FUN_14193cf60";
     /// <summary>The cashAttend entry's handler: ToggleDialog(0x4eb9) (@0x14193d560).</summary>
     public const string ToggleCashAttend = "FUN_14193d560";
     /// <summary>The longtermattendgift entry's handler: the invalid event notice without an event, else ToggleDialog(0x4f98) (@0x14193c660, uigamemenudialog.cpp:2003).</summary>

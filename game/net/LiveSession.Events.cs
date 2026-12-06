@@ -47,6 +47,9 @@ public partial class LiveSession
     };
     Ms2.Ui.RpsBoard rpsBoard;
 
+    /// <summary>The running gallery events (CGameRule::GetGallery), kept across fields.</summary>
+    public readonly HeldEventContexts<GalleryEvent> Galleries = new(e => e.Id);
+
     /// <summary>The running collect item group events (CGameEventValueCollectItemGroup), kept across fields.</summary>
     public readonly HeldEventContexts<CollectItemGroupEvent> CollectItemGroups = new(e => e.Id);
 
