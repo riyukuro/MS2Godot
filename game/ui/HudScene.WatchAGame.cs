@@ -17,6 +17,12 @@ public partial class HudScene
     WatchAGameDialogController watchAGame;
     MovieDialog watchAGameMovie;
     Action unwatchHideAndSeek;
+    HideAndSeekResultDialogController hideAndSeekResult;
+    MovieDialog hideAndSeekResultMovie;
+
+    /// <summary>The hide and seek result window while it is open, for checks.</summary>
+    public HideAndSeekResultDialogController HideAndSeekResultDialog =>
+        hideAndSeekResult is { IsClosed: false } && hideAndSeekResultMovie != null ? hideAndSeekResult : null;
 
     /// <summary>The spectator box while it is open, for checks.</summary>
     public WatchAGameDialogController WatchAGameDialog => watchAGame is { IsClosed: false } && watchAGameMovie != null ? watchAGame : null;
@@ -27,9 +33,15 @@ public partial class HudScene
         if (Net.LiveSession.Instance is not { } live) return;
         Action<HideAndSeekWatch> onWatch = w => OnWatchAGame(live, w);
         live.HideAndSeekWatchReceived += onWatch;
+        Action<HideAndSeekResult> onResult = r => OnHideAndSeekResult(live, r);
+        live.HideAndSeekResultReceived += onResult;
         unwatchHideAndSeek = () =>
         {
             live.HideAndSeekWatchReceived -= onWatch;
+            live.HideAndSeekResultReceived -= onResult;
+            if (hideAndSeekResultMovie != null) { hideAndSeekResultMovie.Host.Unload(); hideAndSeekResultMovie.QueueFree(); }
+            hideAndSeekResultMovie = null;
+            hideAndSeekResult = null;
             if (watchAGameMovie != null) { watchAGameMovie.Host.Unload(); watchAGameMovie.QueueFree(); }
             watchAGameMovie = null;
             watchAGame = null;
@@ -88,5 +100,30 @@ public partial class HudScene
         if (watchAGameMovie != null) { watchAGameMovie.Host.Unload(); watchAGameMovie.QueueFree(); watchAGameMovie = null; }
         watchAGameMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         uiRoot.AddChild(watchAGameMovie);
+    }
+
+    /// <summary>HideAndSeek mode 8 for the own PC (scenestategame.cpp:5349-5365): SetResult on the dialog, then OpenDialog 0x4f92.
+    /// The dialog object outlives its movie, so one controller serves every open.</summary>
+    void OnHideAndSeekResult(Net.LiveSession live, HideAndSeekResult r)
+    {
+        var c = hideAndSeekResult ??= NewHideAndSeekResult(live);
+        c.SetResult(r.Round, r.ItemId, r.Unused, r.Count);
+        if (Net.LiveSession.LiveCheck) GD.Print($"live: hide and seek result open round {r.Round} item {r.ItemId} count {r.Count}");
+        if (HideAndSeekResultDialog != null) return;
+        if (GuideRefusesOpen(c.TypeName)) return;
+        if (hideAndSeekResultMovie != null) { hideAndSeekResultMovie.Host.Unload(); hideAndSeekResultMovie.QueueFree(); hideAndSeekResultMovie = null; }
+        hideAndSeekResultMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        uiRoot.AddChild(hideAndSeekResultMovie);
+    }
+
+    HideAndSeekResultDialogController NewHideAndSeekResult(Net.LiveSession live)
+    {
+        var c = new HideAndSeekResultDialogController
+        {
+            Rows = () => live.HideAndSeekResultRows(),
+            Sound = key => FieldAudio.Instance?.PlayUi(key),
+        };
+        c.Unloaded += () => { hideAndSeekResultMovie?.Host.Unload(); hideAndSeekResultMovie?.QueueFree(); hideAndSeekResultMovie = null; };
+        return c;
     }
 }

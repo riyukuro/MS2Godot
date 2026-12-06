@@ -153,21 +153,48 @@ public partial class LiveSession
     public Ms2.Net.Packets.HideAndSeekInfo OwnHideAndSeek { get; private set; }
     /// <summary>HideAndSeek mode 7 for the own PC: the watch dialog's value, show and flag.</summary>
     public event System.Action<Ms2.Net.Packets.HideAndSeekWatch> HideAndSeekWatchReceived;
+    /// <summary>HideAndSeek mode 8 for the own PC: the result dialog's round and winner reward.</summary>
+    public event System.Action<Ms2.Net.Packets.HideAndSeekResult> HideAndSeekResultReceived;
+
+    /// <summary>Every field PC's hide and seek record by object id (PC::GetHideAndSeekInfo), in the id order of the world's player
+    /// map; a record for a PC that is not in the field is dropped as the client's FindPCById returns none.</summary>
+    readonly System.Collections.Generic.SortedDictionary<int, Ms2.Net.Packets.HideAndSeekInfo> hideAndSeekRecords = new();
+
+    /// <summary>UIHideAndSeekResultDialog::FUN_140c1eb20's rows (uihideandseekresultdialog.cpp:100-125): each PC of the field with a
+    /// record whose team is not 0, in the player map's order, with its name and job (PC::vfunc_77, GetSubJob).</summary>
+    public System.Collections.Generic.List<Ms2.Ui.Hud.HideAndSeekResultRow> HideAndSeekResultRows()
+    {
+        var rows = new System.Collections.Generic.List<Ms2.Ui.Hud.HideAndSeekResultRow>();
+        foreach (var (id, rec) in hideAndSeekRecords)
+        {
+            if (rec.Team == 0) continue;
+            bool mine = id == selfObject && Me.User != null;
+            (string Name, int Job)? pc = mine ? (Me.User.Name ?? "", Me.User.Job) : remote?.NameJobOfObject(id);
+            if (pc is not { } p) continue;
+            rows.Add(new Ms2.Ui.Hud.HideAndSeekResultRow(rec.Team, p.Job, p.Name, rec.Kills, rec.Caught, rec.Exp, mine));
+        }
+        return rows;
+    }
 
     /// <summary>HideAndSeek (RecvOp 0x12B, CSceneStateGame::OnHideAndSeek): mode 0 reads the record of a field PC (kept for the
-    /// own one), mode 7 is the own PC's watch dialog; another PC's watch does nothing (the MyPC cast fails, :5331-5333). STILL-OPEN: modes 1 (hide the
-    /// entities), 2-4 (the life bar 0x4efc), 5/6 (the skill sets) and 8 (the result dialog 0x4f92), scenestategame.cpp:5225-5365;
+    /// own one), mode 7 is the own PC's watch dialog and mode 8 its result dialog; another PC's watch or result does nothing (the
+    /// MyPC cast fails, :5331-5333, :5356-5358). STILL-OPEN: modes 1 (hide the
+    /// entities), 2-4 (the life bar 0x4efc) and 5/6 (the skill sets), scenestategame.cpp:5225-5320;
     /// neither server sends HideAndSeek yet.</summary>
     void OnHideAndSeek(Ms2.Net.Packets.HideAndSeekMessage m)
     {
         if (LiveCheck) GD.Print($"live: hide and seek {m}");
         switch (m)
         {
-            case Ms2.Net.Packets.HideAndSeekInfo i when i.ObjectId == selfObject:
-                OwnHideAndSeek = i;
+            case Ms2.Net.Packets.HideAndSeekInfo i:
+                if (ObjectInField(i.ObjectId)) hideAndSeekRecords[i.ObjectId] = i;
+                if (i.ObjectId == selfObject) OwnHideAndSeek = i;
                 break;
             case Ms2.Net.Packets.HideAndSeekWatch w when w.ObjectId == selfObject:
                 HideAndSeekWatchReceived?.Invoke(w);
+                break;
+            case Ms2.Net.Packets.HideAndSeekResult r when r.ObjectId == selfObject:
+                HideAndSeekResultReceived?.Invoke(r);
                 break;
         }
     }

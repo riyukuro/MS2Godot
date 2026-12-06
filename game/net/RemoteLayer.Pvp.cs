@@ -76,6 +76,10 @@ public sealed partial class RemoteLayer
         return null;
     }
 
+    /// <summary>PC::vfunc_77 and GetSubJob of the field's player with this object id (the hide and seek result rows); null when none
+    /// is here.</summary>
+    public (string Name, int Job)? NameJobOfObject(int objectId) => users.TryGetValue(objectId, out var r) ? (r.Name ?? "", r.Job) : null;
+
     /// <summary>~PC (pc.cpp:759-761): a leaving player whose CPvPInfo has a point hands its character id to
     /// CPVPManager::ForwardToEntries (FUN_14101c0b0: its team table row goes offline).</summary>
     public Action<long> PvpPcLeft;

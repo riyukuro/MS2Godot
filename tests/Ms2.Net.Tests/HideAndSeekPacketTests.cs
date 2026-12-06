@@ -5,7 +5,7 @@ using NUnit.Framework;
 namespace Ms2.Net.Tests;
 
 /// <summary>Inbound HideAndSeek: CSceneStateGame::OnHideAndSeek (scenestategame.cpp:5208), the record HideAndSeek::Info::FUN_14050a320
-/// (commonfiles/hideandseek.cpp:120-131) and the watch dialog's mode 7 (:5318-5340).</summary>
+/// (commonfiles/hideandseek.cpp:120-131) the watch dialog's mode 7 (:5318-5340) and the result dialog's mode 8 (:5349-5365).</summary>
 public class HideAndSeekPacketTests {
     static ByteReader R(System.Action<ByteWriter> f) { var w = new ByteWriter(); f(w); return new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()); }
 
@@ -45,8 +45,15 @@ public class HideAndSeekPacketTests {
     }
 
     [Test]
+    public void ModeEightReadsTheResultDialog() {
+        var r = R(w => { w.WriteByte(8); w.WriteInt(42); w.WriteInt(3); w.WriteInt(20300001); w.WriteInt(7); w.WriteInt(5); });
+        Assert.That(HideAndSeekMessage.Read(r), Is.EqualTo(new HideAndSeekResult(42, 3, 20300001, 7, 5)));
+        Assert.That(r.Available, Is.EqualTo(0));
+    }
+
+    [Test]
     public void OtherModesKeepTheirMode() {
-        foreach (byte mode in new byte[] { 1, 2, 3, 4, 5, 6, 8 }) {
+        foreach (byte mode in new byte[] { 1, 2, 3, 4, 5, 6 }) {
             var m = HideAndSeekMessage.Read(R(w => { w.WriteByte(mode); w.WriteInt(1); }));
             Assert.That(m, Is.EqualTo(new HideAndSeekOther(mode)), $"mode {mode}");
         }

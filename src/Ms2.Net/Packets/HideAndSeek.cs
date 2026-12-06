@@ -3,11 +3,11 @@ using Maple2.PacketLib.Tools;
 
 namespace Ms2.Net.Packets;
 
-/// <summary>Inbound HideAndSeek: u8 mode, then a mode's body. Modes 0 (a player's record) and 7 (the watch dialog) are read;
-/// the others (1 hidden props, 2 life bar, 3 end, 4 life, 5/6 skill sets, 8 result) keep only their mode.</summary>
+/// <summary>Inbound HideAndSeek: u8 mode, then a mode's body. Modes 0 (a player's record), 7 (the watch dialog) and 8 (the result dialog) are read;
+/// the others (1 hidden props, 2 life bar, 3 end, 4 life, 5/6 skill sets) keep only their mode.</summary>
 public abstract record HideAndSeekMessage(byte Mode)
 {
-    public const byte InfoMode = 0, WatchMode = 7;
+    public const byte InfoMode = 0, WatchMode = 7, ResultMode = 8;
 
     public static HideAndSeekMessage Read(ByteReader r)
     {
@@ -16,6 +16,7 @@ public abstract record HideAndSeekMessage(byte Mode)
         {
             InfoMode => HideAndSeekInfo.ReadBody(r),
             WatchMode => new HideAndSeekWatch(r.ReadInt(), r.ReadInt(), r.ReadBool(), r.ReadBool()),
+            ResultMode => new HideAndSeekResult(r.ReadInt(), r.ReadInt(), r.ReadInt(), r.ReadInt(), r.ReadInt()),
             _ => new HideAndSeekOther(mode),
         };
     }
@@ -44,6 +45,10 @@ public sealed record HideAndSeekInfo(int ObjectId, bool InGame, bool Caught, boo
 /// <summary>Mode 7 (scenestategame.cpp:5318-5340): i32 the player's id, i32 the value, bool show, bool the fold flag. For the
 /// own PC only: show sets the watch dialog's value, character and flag and opens it (0x4f91), else closes it.</summary>
 public sealed record HideAndSeekWatch(int ObjectId, int Value, bool Show, bool Flag) : HideAndSeekMessage(WatchMode);
+
+/// <summary>Mode 8 (scenestategame.cpp:5349-5365): i32 the player's id, i32 the round, i32 the winner reward item, i32 a value the
+/// dialog keeps and never reads, i32 the reward count. For the own PC only: UIHideAndSeekResultDialog::SetResult, then OpenDialog 0x4f92.</summary>
+public sealed record HideAndSeekResult(int ObjectId, int Round, int ItemId, int Unused, int Count) : HideAndSeekMessage(ResultMode);
 
 /// <summary>The modes not read here.</summary>
 public sealed record HideAndSeekOther(byte OtherMode) : HideAndSeekMessage(OtherMode);

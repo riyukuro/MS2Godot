@@ -2622,6 +2622,7 @@ public partial class LiveSession : Node
         Home.Clear();   // ~MyPC: m_sp1618 = 0 (mypc.cpp:897)
         OwnPassengers.Clear();   // ~MyPC drops m_mapB28 with the pc
         DropOwnSkillSets();      // ~MyPC's skill system
+        hideAndSeekRecords.Clear();
         bindPending = false;
     }
 
