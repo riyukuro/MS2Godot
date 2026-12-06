@@ -30,21 +30,34 @@ public static class PerFileTable
     /// </summary>
     public static XDocument Rows(PackSet packs, string folder, string row)
     {
-        // once per pack set and folder: the readers only read the tree
+        // shared per pack set and folder while a reader holds it (the readers only read the tree); see built
         var cache = built.GetOrCreateValue(packs);
         lock (cache)
         {
             string key = folder + "|" + row;
-            if (cache.TryGetValue(key, out var d)) return d;
-            if (!Has(packs, folder)) return cache[key] = null;
+            bool had = cache.TryGetValue(key, out var held);
+            if (had && held == null) return null;
+            if (had && held.TryGetTarget(out var kept)) return kept;
+            if (!Has(packs, folder)) { cache[key] = null; return null; }
+            XDocument doc;
             var store = CacheStore.Of?.Invoke(packs);
-            if (store == null) return cache[key] = Parse(packs, folder, row);
-            var t = store.Get(Piece(folder), Config(packs), Code, () => new Table(Parse(packs, folder, row)),
-                Write, Read, (a, b) => Text(a.Doc) == Text(b.Doc) ? null : "rows differ", out var outcome);
-            CacheStore.Logged?.Invoke(outcome);
-            return cache[key] = t.Doc;
+            if (store == null) doc = Parse(packs, folder, row);
+            else
+            {
+                var t = store.Get(Piece(folder), Config(packs), Code, () => new Table(Parse(packs, folder, row)),
+                    Write, Read, (a, b) => Text(a.Doc) == Text(b.Doc) ? null : "rows differ", out var outcome);
+                CacheStore.Logged?.Invoke(outcome);
+                doc = t.Doc;
+            }
+            if (had) { held.SetTarget(doc); Interlocked.Increment(ref rereads); }
+            else cache[key] = new WeakReference<XDocument>(doc);
+            return doc;
         }
     }
+
+    static int rereads;
+    /// <summary>The folders read again after a collection freed their document (<see cref="built"/>).</summary>
+    public static int Rereads => Volatile.Read(ref rereads);
 
     /// <summary>Writes the merged table of the folder into the install's cache store when it is missing (the setup step); true when written.</summary>
     public static bool BuildCache(PackSet packs, CacheStore store, string folder, string row) =>
@@ -100,7 +113,13 @@ public static class PerFileTable
         return copy;
     }
 
-    static readonly PackCache<Dictionary<string, XDocument>> built = new();
+    /// <summary>
+    /// The documents of <see cref="Rows"/> per pack set, by "folder|row", held weakly (null: the data has no such files). Their
+    /// readers (NpcTable, RegionSpawnTable, QuestTable, BoldWords, FieldData) each build their own table from a document
+    /// once and keep that, so a document read at load is garbage after them: GMS2's npc and quest documents are some 200 MB
+    /// the process held to the end. A reader after a full collection reads the cache file again (<see cref="Rereads"/>).
+    /// </summary>
+    static readonly PackCache<Dictionary<string, WeakReference<XDocument>>> built = new();
 
     static IEnumerable<(string Name, XElement Root)> Files(PackSet packs, string folder)
     {
