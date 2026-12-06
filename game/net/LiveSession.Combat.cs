@@ -845,10 +845,11 @@ public partial class LiveSession
                 hud.MouseScripted(pt, false); await frames(60);
                 continue;
             }
-            if (step.StartsWith("postbox:"))      // postbox:<quest id>[:<pages>]: the game menu's quest button (shown?), the quest postbox it opens (the quest listed?), the quest's row picked (onSelectPost), then Next through the talk without an npc as talk: does
+            if (step.StartsWith("postbox:"))      // postbox:<quest id, 0 the first listed>[:<pages>[:keep]]: the game menu's quest button (shown?), the quest postbox it opens (the quest listed?), the quest's row picked (onSelectPost), then Next through the talk without an npc as talk: does; keep leaves the talk open (for escreal:)
             {
                 var a = step.Split(':');
                 int q = int.Parse(a[1]), pages = a.Length > 2 ? int.Parse(a[2]) : 16;
+                bool keep = a.Length > 3 && a[3] == "keep";
                 var button = hud.QuestMenuButtonScripted();
                 GD.Print($"live: combat {step}: game menu quest button {(button is { } b ? $"shown {b.Button}, effect {b.Effect}" : "no menu")}");
                 Check($"{step}: the game menu's quest button shows", button is { Button: true });
@@ -858,6 +859,7 @@ public partial class LiveSession
                 await frames(60);
                 rows = hud.QuestPostBoxRows();
                 GD.Print($"live: combat {step}: postbox rows {(rows == null ? "none" : string.Join(" ", rows))}");
+                if (q == 0 && rows is { Count: > 0 }) q = rows[0];
                 Shot($"postbox{q}_list.png");
                 Check($"{step}: the postbox lists the quest", rows != null && rows.Contains(q));
                 var ptc = flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) as FieldContents;
@@ -872,6 +874,7 @@ public partial class LiveSession
                     ptc.Talk.ActionKey();
                     await frames(90);
                 }
+                if (keep) continue;
                 if (ptc.Talk.Open) { GD.Print($"live: combat {step}: still open after {pages} pages, ended"); ptc.Talk.End(); }
                 await frames(120);
                 GD.Print($"live: combat {step}: postbox open after the talk {hud.QuestPostBoxRows() != null}");
@@ -1993,6 +1996,17 @@ public partial class LiveSession
                 GD.Print($"live: combat {step}: craft done: state {hud.MasteryCraftStateScripted()}, item amounts {before} -> {after}, changed [{string.Join(" ", changed)}]");
                 Check($"{step}: the craft ran out and the bag changed ({string.Join(" ", changed)})", hud.MasteryCraftStateScripted().Total == 0 && changed.Count > 0);
                 Shot(scroll ? "mastery_scroll_done.png" : "mastery_craft_done.png");
+                continue;
+            }
+            if (step == "dswatch")      // dswatch: every DarkStream packet (0xC5) from here on logged with the time, the score dialog and the result window state
+            {
+                live.DarkStreamReceived += p => GD.Print($"live: dark stream packet mode {p.Mode} score {p.Score} at {Time.GetTicksMsec()}: score dialog {hud.DarkStreamScoreOpenScripted}, result {hud.DarkStreamResultScripted}");
+                continue;
+            }
+            if (step.StartsWith("dsshot:"))      // dsshot:<name>: the dark stream state logged and a shot
+            {
+                GD.Print($"live: combat {step}: field {live.FieldId}, score dialog {hud.DarkStreamScoreOpenScripted}, result {hud.DarkStreamResultScripted}");
+                Shot(step[7..] + ".png");
                 continue;
             }
             if (step.StartsWith("darkstream:"))      // darkstream:<dungeon room id>[:<secs>]: the room made through the GM dungeon command (the client's create request path), the DarkStream packets the field sends counted (Open 0, score 1, result 2), the score dialog (0x4ee4) and the result window shot
