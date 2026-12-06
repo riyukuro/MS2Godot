@@ -18,8 +18,9 @@ public sealed record NearbyPlayer(long CharacterId, string Name, string Portrait
 /// from others, 3 the blocked, 4 the home blocks. The list is <see cref="BuddyBook"/> (CBuddyManager); the dialog follows it
 /// through the UIBuddyEventDispatcher calls (<see cref="BuddyBook.BuddyEvent"/>). The sends (SendOp::Buddy 0x30) go through
 /// <see cref="Send"/>.
-/// STILL-OPEN: the home blocks (HomeBlockManager, tab 4 and vfunc_buddy_12..14) are not ported, so tab 4 lists nothing; the
-/// popups (0x4e39: PopUpMenuForBuddy, the proxy popup, PopUpMenuForHomeBlock), the home visit (FUN_1418fd330 and its box
+/// Tab 4 lists <see cref="HomeBlocks"/> (HomeBlockManager) and follows it through vfunc_buddy_12..14
+/// (<see cref="OnHomeBlockAdded"/>, <see cref="OnHomeBlockMemo"/>, <see cref="OnHomeBlockRemoved"/>).
+/// STILL-OPEN: the popups (0x4e39: PopUpMenuForBuddy, the proxy popup, PopUpMenuForHomeBlock), the home visit (FUN_1418fd330 and its box
 /// FUN_1418fde20), the VIP page (FindWebBrowser(0x4e6a)) and the query dialog's open come out as events; FUN_1422dc3b0 of
 /// ChangeTab is left out.
 /// </summary>
@@ -87,8 +88,8 @@ public sealed class CommunityController : UiController, IMessageBoxListener
     public static string HomeVisitLogLine(long id, int kind) => $"community: home visit {id} (kind {kind}, not in this HUD)";
     /// <summary>OnVIPGMClick: FindWebBrowser(0x4e6a)->Navigate(the constant at +0x8838, true). STILL-OPEN.</summary>
     public event Action VipPageRequested;
-    /// <summary>OnEditBanMemo on tab 4: HomeBlockManager FUN_140a47c80(id, memo). STILL-OPEN.</summary>
-    public event Action<long, string> HomeBlockMemoEdited;
+    /// <summary>HomeBlockManager: tab 4's list, its memo send (FUN_140a47c80) and the popup's FindById.</summary>
+    public HomeBlockBook HomeBlocks = new();
 
     public CommunityController(BuddyBook book) => Book = book;
 
@@ -255,7 +256,7 @@ public sealed class CommunityController : UiController, IMessageBoxListener
                 float y = args.Length > 1 ? (float)Rt.ToNumber(args[1]) : 0;
                 long target = U64Arg(2);
                 if (tab == 0) { if (NearbyPlayers().Any(p => p.CharacterId == target)) PopupRequested?.Invoke(x, y, target, tab); }
-                else if (tab == 4) PopupRequested?.Invoke(x, y, target, tab);   // HomeBlockManager FindById (STILL-OPEN)
+                else if (tab == 4) { if (HomeBlocks.FindById(target) != null) PopupRequested?.Invoke(x, y, target, tab); }   // HomeBlockManager FindById
                 else if (Book.FindById(target) != null) PopupRequested?.Invoke(x, y, target, tab);
                 return true;
             }
@@ -271,7 +272,7 @@ public sealed class CommunityController : UiController, IMessageBoxListener
                     return true;
                 }
                 if (tab == 3) Send(BuddyRequest.EditMemo(id, who, memo));
-                else if (tab == 4) HomeBlockMemoEdited?.Invoke(id, memo);
+                else if (tab == 4) HomeBlocks.RequestMemo(id, memo);   // HomeBlockManager FUN_140a47c80
                 return true;
             }
             case "oneditbanmemostart":
@@ -420,7 +421,7 @@ public sealed class CommunityController : UiController, IMessageBoxListener
         bool skip = false;
         dirty = true;
         if (t == 0) { BuildNearbyPlayerList(); skip = true; }
-        if (t == 4) { Host.Invoke(Host.Entity, "buildBuddyList", new List<object>()); skip = true; }   // BuildHomeBlockList (STILL-OPEN)
+        if (t == 4) { BuildHomeBlockList(); skip = true; }
         var rows = new List<object>();
         int n = 0;
         var counts = new int[5];
@@ -442,6 +443,35 @@ public sealed class CommunityController : UiController, IMessageBoxListener
         online = n;
         if (!skip) Host.Invoke(Host.Entity, "buildBuddyList", rows);
         for (int i = 0; i < 5; i++) SetNew(i, counts[i] > 0 ? 1 : 0, counts[i]);
+    }
+
+    /// <summary>BuildHomeBlockList (@0x1418d6d00): a tab 4 row (BuildBuddyRow(row, buddy, 4)) of each home block, in id order.</summary>
+    void BuildHomeBlockList()
+    {
+        var rows = new List<object>();
+        foreach (var b in HomeBlocks.Buddies()) rows.Add(BuddyRow(b, 4));
+        Host.Invoke(Host.Entity, "buildBuddyList", rows);
+    }
+
+    /// <summary>vfunc_buddy_12 (@0x1418d5c60): on tab 4 a known home block rebuilds the list.</summary>
+    public void OnHomeBlockAdded(long id)
+    {
+        if (IsClosed || NoMovie || tab != 4 || HomeBlocks.FindById(id) == null) return;
+        BuildBuddyList(4);
+    }
+
+    /// <summary>vfunc_buddy_13 (@0x1418d5cf0): on tab 4 "updateBanMemo"(id text, memo).</summary>
+    public void OnHomeBlockMemo(long id)
+    {
+        if (IsClosed || NoMovie || tab != 4 || HomeBlocks.FindById(id) is not { } h) return;
+        Host.Invoke(Host.Entity, "updateBanMemo", MailTexts.IdText(h.Id), h.Memo ?? "");
+    }
+
+    /// <summary>vfunc_buddy_14 (@0x1418d5e50): on tab 4 the list is rebuilt.</summary>
+    public void OnHomeBlockRemoved()
+    {
+        if (IsClosed || NoMovie || tab != 4) return;
+        BuildBuddyList(4);
     }
 
     /// <summary>BuildNearbyPlayerList (@0x1418d6a90): the VIP row first, then a row of each player.</summary>

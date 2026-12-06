@@ -3592,7 +3592,10 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.HideAndSeek)) OnHideAndSeek(Ms2.Net.Packets.HideAndSeekMessage.Read(p.Reader()));   // CSceneStateGame::OnHideAndSeek (scenestategame.cpp:5208)
             else if (game.Is(p, Inbound.FieldWar)) OnFieldWar(Ms2.Net.Packets.FieldWarMessage.Read(p.Reader()));   // CSceneStateGame::OnFieldWar (scenestategame.cpp:9102)
             else if (game.Is(p, Inbound.WorldChampion)) OnWorldChampion(Ms2.Net.Packets.WorldChampionMessage.Read(p.Reader()));   // UIWorldChampionRewardDialog::OnPacket (uiworldchampionrewarddialog.cpp:243)
-            else if (game.Is(p, Inbound.HomeAction)) OnHomeAction(Ms2.Net.Packets.HomeActionMessage.Read(p.Reader()));   // CSceneStateGame::OnHomeAction (scenestategame.cpp:8321)
+            else if (game.Is(p, Inbound.HomeInvite)) OnHomeInvite(HomeInvitePacket.Read(p.Reader()));      // OnHomeInvite (scenestategame.cpp:6591): no ExpectEnd
+            else if (game.Is(p, Inbound.PlayerHost)) OnPlayerHost(PlayerHostPacket.Read(p.Reader()));      // FUN_14173b5a0 (scenestategame.cpp:5086): no ExpectEnd
+            else if (game.Is(p, Inbound.HomeAction)) OnHomeAction(HomeActionPacket.Read(p.Reader()));      // OnHomeAction (scenestategame.cpp:8321): no ExpectEnd
+            else if (game.Is(p, Inbound.HomeBlock)) OnHomeBlock(HomeBlockPacket.Read(p.Reader()));         // OnHomeBlock (scenestategame.cpp:5437): no ExpectEnd
             else if (game.Is(p, Inbound.Tombstone))
             {
                 var t = TombstoneUpdate.Read(p.Reader());      // OnTombstone (scenestategame.cpp:9644) -> PC::FUN_14165d300

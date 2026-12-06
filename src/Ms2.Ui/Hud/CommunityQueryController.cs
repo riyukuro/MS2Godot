@@ -12,9 +12,9 @@ namespace Ms2.Ui.Hud;
 /// movie uicommunityquerydialog: the name and memo input of the friend dialog's requests. Modes (m_180): 1 ask a friend,
 /// 2 block, 3 home block, 4 edit a block memo, 5 edit a home block memo; the popup's 6 remove a friend, 7 unblock, 8 remove a
 /// home block ask first in a message box. The sends (SendOp::Buddy 0x30) go through <see cref="Send"/>.
-/// STILL-OPEN: the home blocks (HomeBlockManager FUN_140a46f00, FUN_140a47c80, RequestRemove) come out as events; the
-/// HomeBlock packet (0x138) closing the dialog on its results 2, 3 and 5 is <see cref="OnHomeBlockResult"/>; vfunc_8(1) at the
-/// end of InitData is left out.
+/// The home blocks go to <see cref="HomeBlocks"/> (HomeBlockManager FUN_140a46f00, FUN_140a47c80, RequestRemove); the
+/// HomeBlock packet (0x138) closing the dialog on its modes 2, 3 and 5 is <see cref="OnHomeBlockResult"/>.
+/// STILL-OPEN: vfunc_8(1) at the end of InitData is left out.
 /// </summary>
 public sealed class CommunityQueryController : ModalDialogController, IMessageBoxListener
 {
@@ -54,12 +54,9 @@ public sealed class CommunityQueryController : ModalDialogController, IMessageBo
     public event Action<string> Sound;
     /// <summary>CUIService::OpenDialog(0x4e4e): the dialog opens for a query (OnQuery while closed).</summary>
     public event Action OpenRequested;
-    /// <summary>HomeBlockManager FUN_140a46f00(home id, memo): a home block (the homeBlock box). STILL-OPEN.</summary>
-    public event Action<long, string> HomeBlockRequested;
-    /// <summary>HomeBlockManager FUN_140a47c80(id, memo): a home block's memo (mode 5). STILL-OPEN.</summary>
-    public event Action<long, string> HomeBlockMemoEdited;
-    /// <summary>HomeBlockManager RequestRemove(id) (the delHomeBlock box). STILL-OPEN.</summary>
-    public event Action<long> HomeBlockRemoveRequested;
+    /// <summary>HomeBlockManager: FUN_140a46f00(home id, memo) of the homeBlock box, FUN_140a47c80(id, memo) of a home block's
+    /// memo (mode 5) and RequestRemove(id) of the delHomeBlock box.</summary>
+    public HomeBlockBook HomeBlocks = new();
 
     public CommunityQueryController(BuddyBook book) => Book = book;
 
@@ -160,11 +157,11 @@ public sealed class CommunityQueryController : ModalDialogController, IMessageBo
                     if (MemoCheck(out string homeMessage))
                     {
                         memo = memo.Trim();
-                        HomeBlockRequested?.Invoke(homeId, memo);
+                        HomeBlocks.RequestAdd(homeId, memo);
                     }
                     else ShowText(homeMessage);
                     break;
-                case "delHomeBlock": HomeBlockRemoveRequested?.Invoke(id); break;
+                case "delHomeBlock": HomeBlocks.RequestRemove(id); break;
             }
         }
         else if (!NoMovie) Host.Invoke(Host.Entity, "errorName");
@@ -275,7 +272,7 @@ public sealed class CommunityQueryController : ModalDialogController, IMessageBo
             case 5:
                 if (RejectName(name)) return;
                 memo = memo.Trim();
-                if (MemoPasses(memo)) HomeBlockMemoEdited?.Invoke(id, memo);
+                if (MemoPasses(memo)) HomeBlocks.RequestMemo(id, memo);
                 break;
             default:
                 Close();

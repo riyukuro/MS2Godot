@@ -81,13 +81,33 @@ public partial class HudScene
         book.ListRebuild += Rebuild;
         book.MenuCount += Count;
         live.BuddyPacket += Packet;
+        // HomeBlockManager's notices (ShowSystemNotice(text, 1, 1)), the dispatcher's slot12..14 to the community dialog and
+        // UICommunityQueryDialog::vfunc_79 on a HomeBlock packet.
+        var blocks = live.HomeBlocks;
+        blocks.Common = hudModel.Tables.Common;
+        void BlockNotice(string text) => SystemNoticeText(text);
+        void BlockAdded(long id) { if (CommunityOpen) community.OnHomeBlockAdded(id); }
+        void BlockMemo(long id) { if (CommunityOpen) community.OnHomeBlockMemo(id); }
+        void BlockRemoved() { if (CommunityOpen) community.OnHomeBlockRemoved(); }
+        void BlockPacket(Ms2.Net.Packets.HomeBlockPacket p) { if (CommunityQueryOpen) communityQuery.OnHomeBlockResult(p.Mode); }
+        blocks.Notice += BlockNotice;
+        blocks.Added += BlockAdded;
+        blocks.MemoChanged += BlockMemo;
+        blocks.Removed += BlockRemoved;
+        live.HomeBlockPacketReceived += BlockPacket;
         unwatchBuddies = () =>
         {
+            blocks.Notice -= BlockNotice; blocks.Added -= BlockAdded; blocks.MemoChanged -= BlockMemo; blocks.Removed -= BlockRemoved;
+            live.HomeBlockPacketReceived -= BlockPacket;
             book.Notice -= Notice; book.ChatLine -= Chat; book.Box -= Box; book.Sound -= Sound; book.ListRebuild -= Rebuild;
             book.MenuCount -= Count; live.BuddyPacket -= Packet;
             buddiesWatched = false;
         };
     }
+
+    HomeBlockBook offlineHomeBlocks;
+    /// <summary>TSingleton&lt;HomeBlockManager&gt;: the session's, or an empty one offline.</summary>
+    HomeBlockBook HomeBlocks() => Ms2Godot.Net.LiveSession.Instance is { } live ? live.HomeBlocks : (offlineHomeBlocks ??= new HomeBlockBook());
 
     /// <summary>The friend dialogs' sends: out live, logged offline.</summary>
     void SendBuddy(Ms2.Net.Wire.IOutPacket packet)
@@ -136,12 +156,12 @@ public partial class HudScene
                 Checker = CommunityChecker(),
                 FeatureEnabled = hudModel.IsFeatureEnabled,
                 Send = SendBuddy,
+                HomeBlocks = HomeBlocks(),
             };
             c.QueryRequested += (a, b) => CommunityQuery().OnQuery(a, b);
             c.PopupRequested += (x, y, id, tab) => GD.Print($"community: popup for {id} on tab {tab} (0x4e39 is not in this HUD)");
             c.HomeVisitRequested += (id, kind, _) => GD.Print(CommunityController.HomeVisitLogLine(id, kind));
             c.VipPageRequested += () => WebBrowser.Navigate(Ms2.Ui.FeatureElements.Constants(assets.Packs).String("TencentWebURL", ""));   // the constant at +0x8838
-            c.HomeBlockMemoEdited += (id, memo) => GD.Print($"community: home block memo {id} (HomeBlockManager is not ported)");
             c.Unloaded += () => { communityMovie?.Host.Unload(); communityMovie?.QueueFree(); communityMovie = null; };
             community = c;
         }
@@ -155,20 +175,18 @@ public partial class HudScene
     CommunityQueryController CommunityQuery()
     {
         var book = CommunityBook();
-        if (communityQuery != null && communityQuery.Book == book) return communityQuery;
+        if (communityQuery != null && communityQuery.Book == book && communityQuery.HomeBlocks == HomeBlocks()) return communityQuery;
         var q = new CommunityQueryController(book)
         {
             Common = hudModel.Tables.Common,
             Checker = CommunityChecker(),
             SelfName = () => hudModel.HasLocalPlayer ? hudModel.Player.Name : null,
             Send = SendBuddy,
+            HomeBlocks = HomeBlocks(),
         };
         q.SystemNotice += text => SystemNoticeText(text);
         q.Sound += key => FieldAudio.Instance?.PlayUi(key);
         q.OpenRequested += OpenCommunityQuery;
-        q.HomeBlockRequested += (id, memo) => GD.Print($"community: home block {id} (HomeBlockManager is not ported)");
-        q.HomeBlockMemoEdited += (id, memo) => GD.Print($"community: home block memo {id} (HomeBlockManager is not ported)");
-        q.HomeBlockRemoveRequested += id => GD.Print($"community: home block remove {id} (HomeBlockManager is not ported)");
         q.Unloaded += () => { communityQueryMovie?.Host.Unload(); communityQueryMovie?.QueueFree(); communityQueryMovie = null; };
         return communityQuery = q;
     }

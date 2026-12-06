@@ -210,3 +210,26 @@ public sealed record HomeResizeRequest(byte Mode) : IOutPacket {
     public Outbound Op => Outbound.RequestCube;
     public void Write(ByteWriter w) { w.WriteByte(Mode); }
 }
+
+/// <summary>UIHomePasswordDialog::SendRequestCube (@0x1412c96d0, uihomepassworddialog.cpp:199-213): RequestCube u8 0x18, u8 mode
+/// (1 set from OnConfirm, 0 clear from the "onStop" box) and the password (WriteUnicodeString). Unlike
+/// <see cref="HouseSettingRequest"/> no flag byte follows: OnConfirm pops the movie's bool but the sender drops it.
+/// Not sent without the local home's map info.</summary>
+public sealed record HomePasswordRequest(byte Mode, string Password) : IOutPacket {
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w) { w.WriteByte(0x18); w.WriteByte(Mode); w.WriteUnicodeString(Password ?? ""); }
+}
+
+/// <summary>UIHomePasswordDialog::vfunc_67 (@0x1412c8d30, uihomepassworddialog.cpp:71-78), the dialog's close: FunctionCube u8 7 and
+/// the cube id the server named (SetPassword, WriteUnicodeStringA).</summary>
+public sealed record HomePasswordCloseRequest(string CubeId) : IOutPacket {
+    public Outbound Op => Outbound.FunctionCube;
+    public void Write(ByteWriter w) { w.WriteByte(7); w.WriteUnicodeString(CubeId ?? ""); }
+}
+
+/// <summary>UIHomeSummonDialog::Summon (@0x141299be0, unit_141299650_uihomesummondialog.cpp:121-143) for a name of 2+ characters:
+/// RequestCube u8 0x1e, the cube id the server named (SetName, widened by FUN_14016a730) and the typed name.</summary>
+public sealed record HomeSummonRequest(string CubeId, string Name) : IOutPacket {
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w) { w.WriteByte(0x1e); w.WriteUnicodeString(CubeId ?? ""); w.WriteUnicodeString(Name ?? ""); }
+}

@@ -12,7 +12,13 @@ public abstract record HomeActionMessage(byte Kind)
     public static HomeActionMessage Read(ByteReader r)
     {
         byte kind = r.ReadByte();
-        if (kind != UgcOxKind) return new HomeActionOther(kind, 0);
+        return kind != UgcOxKind ? new HomeActionOther(kind, 0) : ReadUgcOx(r);
+    }
+
+    /// <summary>Kind 10's body after the kind byte (FUN_140dff600): the u8 sub type, then the stage body for 0xd-0xf.</summary>
+    public static HomeActionMessage ReadUgcOx(ByteReader r)
+    {
+        const byte kind = UgcOxKind;
         byte sub = r.ReadByte();
         return sub is >= UgcOxStage.First and <= UgcOxStage.Last ? UgcOxStage.ReadBody(sub, r) : new HomeActionOther(kind, sub);
     }

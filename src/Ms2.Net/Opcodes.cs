@@ -50,6 +50,14 @@ public enum Inbound : ushort {
     MoveEventField = 0x85,        // RecvOp MoveEventField (commonfiles/opcodes.h:141): UIWorldMapDialog::vfunc_79 (uiworldmapdialog.cpp:413), the refusal byte
     Worldmap = 0x84,              // RecvOp Worldmap (commonfiles/opcodes.h:140): UIWorldMapDialog::vfunc_79 (uiworldmapdialog.cpp:400-421)
     Club = 0xF6,                  // RecvOp Club (commonfiles/opcodes.h:249): CClubClientManager::OnClub @0x140b158c0 (clubcli.cpp:792); feature 0x56
+    FieldMaid = 0x9D,             // RecvOp FieldMaid (commonfiles/opcodes.h:165): CSceneStateGame::OnFieldMaid (scenestategame.cpp:1714) -> CFieldMaidManager::OnPacket
+    UserMaid = 0x9E,              // RecvOp UserMaid (commonfiles/opcodes.h:166): CSceneStateGame::OnUserMaid (scenestategame.cpp:1717) -> CUserMaidManager::OnPacket
+    MaidCraftItem = 0xA9,         // RecvOp MaidCraftItem (commonfiles/opcodes.h:177): CNetworkService (networkservice.cpp:693) -> CManufactureManager::OnPacket
+    HomeAction = 0xEA,            // RecvOp HomeAction (commonfiles/opcodes.h:238): CSceneStateGame::OnHomeAction @0x141738b40 (scenestategame.cpp:8321)
+    HomeInvite = 0xF8,            // RecvOp HomeInvite (commonfiles/opcodes.h:251): CSceneStateGame::OnHomeInvite @0x14173a990 (scenestategame.cpp:6591)
+    PlayerHost = 0x105,           // RecvOp PlayerHost (commonfiles/opcodes.h:262): CSceneStateGame::FUN_14173b5a0 (scenestategame.cpp:5086)
+    TreeWatering = 0x118,         // RecvOp TreeWatering (commonfiles/opcodes.h:279): CSceneStateGame::OnTreeWatering @0x14173ce30 (scenestategame.cpp:6773)
+    HomeBlock = 0x138,            // RecvOp HomeBlock (commonfiles/opcodes.h:302): CSceneStateGame::OnHomeBlock (scenestategame.cpp:1981) -> HomeBlockManager
     Wedding = 0x128,              // RecvOp Wedding (commonfiles/opcodes.h:294): CWeddingManager::OnPacket (weddingmanager.cpp:198)
     InGameRank = 0xEE,            // RecvOp InGameRank: CGameRankingCli::OnPacket (gamerankingcli.cpp:350)
     DungeonMatch = 0xEF,          // RecvOp DungeonMatch: CSceneStateGame::OnDungeonMatch @0x14173e4b0 (scenestategame.cpp:5184)
@@ -338,6 +346,10 @@ public enum Outbound : ushort {
     RequestHome = 0x51,         // SendOp::RequestHome (commonfiles/opcodes.h)
     RequestReport = 0x52,       // SendOp::RequestReport (commonfiles/opcodes.h:387): UIReportDialog::SendReport (@0x141ab9d70, uireportdialog.cpp)
     HomeAction = 0x90,          // SendOp::HomeAction (commonfiles/opcodes.h:449): the UGC OX quiz event's sends, PortalAction type 0x10 (@0x140dff580)
+    Maid = 0x62,                // SendOp Maid (commonfiles/opcodes.h:403): CUserMaidManager / UIMaidDialog
+    MaidCraftItem = 0x68,       // SendOp MaidCraftItem (commonfiles/opcodes.h:409): CManufactureManager
+    TreeWatering = 0xAA,        // SendOp TreeWatering (commonfiles/opcodes.h:473): StateTreeWatering
+    HomeBlock = 0xC1,           // SendOp HomeBlock (commonfiles/opcodes.h:494): HomeBlockManager's list commands (KMS only)
     // SendOp: the trophy dialog's sends
     ResolvePenalty = 0x44,  // SendOp ResolvePenalty (commonfiles/opcodes.h:373): CPaneltyResolveCinematicComponent's send
     TakeBoat = 0x45,        // SendOp TakeBoat (commonfiles/opcodes.h:374): CTakeBoatCinematicComponent's send

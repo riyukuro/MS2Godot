@@ -62,6 +62,14 @@ static class Gms2Opcodes {
         [Inbound.Worldmap] = 0x86,
         [Inbound.MoveEventField] = 0x87,      // upstream SendOp MoveEventField
         [Inbound.Club] = 0xF8,           // data/names/opcodes-kms2.tsv: recv 0xf6 -> 0xf8 Club (confirmed, shift 2; modes 28/28)
+        [Inbound.FieldMaid] = 0x9F,      // data/names/opcodes-kms2.tsv: recv 0x9d -> 0x9f FieldMaid (by-model, shift 2)
+        [Inbound.UserMaid] = 0xA0,       // recv 0x9e -> 0xa0 UserMaid (by-model, shift 2)
+        [Inbound.MaidCraftItem] = 0xAB,  // recv 0xa9 -> 0xab MaidCraftItem (by-model, shift 2; upstream Manufacturer)
+        [Inbound.HomeAction] = 0xEC,     // recv 0xea -> 0xec HomeAction (by-model, shift 2; upstream ResponseHomeAction)
+        [Inbound.HomeInvite] = 0xFA,     // recv 0xf8 -> 0xfa HomeInvite (confirmed, shift 2; upstream InviteToHome)
+        [Inbound.PlayerHost] = 0x107,    // recv 0x105 -> 0x107 PlayerHost (by-model, shift 2)
+        [Inbound.TreeWatering] = 0x11A,  // recv 0x118 -> 0x11a TreeWatering (by-model, shift 2)
+        [Inbound.HomeBlock] = 0x13A,     // recv 0x138 -> 0x13a HomeBlock (shift 2; the upstream server sends none)
         [Inbound.Mentoring] = 0x10C,
         [Inbound.DailyReset] = 0x10D,    // inferred: the Maple2 server's GMS2 list has Mentor 0x10C and SkillBookTree 0x10E with 0x10D unnamed between
         [Inbound.Survival] = 0x11B,
@@ -341,6 +349,10 @@ static class Gms2Opcodes {
         [Outbound.RequestHome] = 0x52,
         [Outbound.RequestReport] = 0x53,         // data/names/opcodes-kms2.tsv: send 0x52 -> 0x53 RequestReport (shift +1, confirmed)
         [Outbound.HomeAction] = 0x90,            // upstream RecvOp.HomeAction
+        [Outbound.Maid] = 0x63,                  // send 0x62 -> 0x63 Maid (shift +1)
+        [Outbound.MaidCraftItem] = 0x69,         // send 0x68 -> 0x69 MaidCraftItem (shift +1; upstream RequestManufacturer)
+        [Outbound.TreeWatering] = 0xAB,          // send 0xaa -> 0xab TreeWatering (shift +1)
+        [Outbound.HomeBlock] = 0xC3,             // send 0xc1 -> 0xc3 HomeBlock (KMS only; the upstream server reads none)
         [Outbound.ResolvePenalty] = 0x45,
         [Outbound.TakeBoat] = 0x46,
         [Outbound.RequestTaxi] = 0x49,

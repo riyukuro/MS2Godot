@@ -629,6 +629,14 @@ public partial class LiveSession
     /// <summary>A bank cube's use reply asked for its store (OpenSubKindDialog case 4, OpenObjectStore); the HUD opens it.</summary>
     public event Action<Ms2.Ui.FunctionCubes.Cube> ObjectStoreRequested;
 
+    /// <summary>A password cube's use reply (OpenSubKindDialog case 6, OpenHomePassword @0x1412282a0) with the cube's id; the HUD
+    /// opens UIHomePasswordDialog.</summary>
+    public event Action<string> HomePasswordRequested;
+
+    /// <summary>A summon cube's use reply (OpenSubKindDialog case 7, OpenHomeSummon @0x141228340) with the cube's id; the HUD opens
+    /// UIHomeSummonDialog.</summary>
+    public event Action<string> HomeSummonRequested;
+
     /// <summary>The FunctionCube sends of the object store window (its close, mode 7).</summary>
     public void SendFunctionCube(Ms2.Net.Wire.IOutPacket packet)
     {
@@ -736,6 +744,20 @@ public partial class LiveSession
         {
             if (LiveCheck) GD.Print($"live: function cube {r.Cube.Id} opens the object store of item {r.Cube.ItemId}");
             ObjectStoreRequested(r.Cube);
+            return;
+        }
+        // OpenSubKindDialog cases 6 / 7 (functioncubeobject.cpp:896-917): OpenHomePassword (0x4ed6, SetPassword) and OpenHomeSummon
+        // (0x4ede, SetName), both with the cube's id
+        if (r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog && r.Dialog == 6 && HomePasswordRequested != null)
+        {
+            if (LiveCheck) GD.Print($"live: function cube {r.Cube.Id} opens the home password");
+            HomePasswordRequested(r.Cube.Id);
+            return;
+        }
+        if (r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog && r.Dialog == 7 && HomeSummonRequested != null)
+        {
+            if (LiveCheck) GD.Print($"live: function cube {r.Cube.Id} opens the home summon");
+            HomeSummonRequested(r.Cube.Id);
             return;
         }
         GD.Print($"live: function cube {r.Cube.Id} asks {r.Action}{(r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog ? $" {r.Dialog}" : "")}, not applied");
