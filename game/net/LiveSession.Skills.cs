@@ -290,10 +290,16 @@ public partial class LiveSession
         }
         else if (game.Is(p, Ms2.Net.Inbound.StateSkill))
         {
-            // OnStateSkill @0x141718b80 (:3476): type 6 calls the PC's current state's vfunc_33(true), which only StateHit
-            // overrides (statehit.cpp:350, its m_bC8). STILL-OPEN: no player here has a hit state, so it is logged only.
+            // OnStateSkill @0x141718b80 (scenestategame.cpp:3476-3496): type 6 calls the PC's current state's vfunc_33(true),
+            // which only StateHit overrides (statehit.cpp:350, its m_bC8): another player's hit takes records again.
+            // STILL-OPEN: the own pc's StateHit keeps no m_bC8 here, so for it the packet is logged only
             var st = Ms2.Net.Packets.StateSkill.Read(p.Reader(), game.Profile);
-            if (LogPackets && st.Type == 6 && selfObject >= 0 && st.ActorId == selfObject) GD.Print($"live: state skill 6, skill {st.SkillId} level {st.Level}");
+            if (st.Type != 6) return false;
+            if (selfObject >= 0 && st.ActorId == selfObject)
+            {
+                if (LogPackets) GD.Print($"live: state skill 6, skill {st.SkillId} level {st.Level}");
+            }
+            else remote?.PcOf(st.ActorId)?.States.SetTakesRecords(true);
             return false;
         }
         else return false;

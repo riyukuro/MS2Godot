@@ -203,6 +203,9 @@ public sealed partial class RemoteLayer
     /// <summary>The ridee another player rides, or null.</summary>
     public RemotePc RideeOf(int objectId) => users.TryGetValue(objectId, out var u) ? u.Ridee : null;
 
+    /// <summary>Another player's PC by its object id (WorldService::FindPCById), or null.</summary>
+    public RemotePc PcOf(int objectId) => users.TryGetValue(objectId, out var u) ? u.Pc : null;
+
     /// <summary>
     /// PC::FUN_141660120's test of the own pc's holder (pc.cpp:2967-2988): FUN_141bd1200's actor of the id is a PC (class
     /// 0x6200003 / 0x6200004, another player here), it rides (GetRidee) and its buffs have an enabled effect of event buff

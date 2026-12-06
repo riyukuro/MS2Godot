@@ -399,6 +399,10 @@ public class RemotePcStatesTests {
         Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateHit), "a walk record took the PC out of its hit");
         Assert.That(b.Position.X, Is.EqualTo(300).Within(1), "the record no longer placed the PC");
         Assert.That((updates, frames), Is.EqualTo((1, 1)), "the hit's vfunc_3 and vfunc_9 did not run each frame");
+        // OnStateSkill type 6 (scenestategame.cpp:3493): vfunc_33(true) lets the hit take records again
+        sm.SetTakesRecords(true);
+        Assert.That((sm.Cur, sm.TakesRecords), Is.EqualTo((RemotePcStates.StateHit, true)), "state skill 6 left the hit refusing records");
+        sm.SetTakesRecords(false);
         // the hit's own end (vfunc_59(1)) runs vfunc_5: records are taken again
         sm.ChangeState(RemotePcStates.StateIdle);
         Assert.That((left, sm.TakesRecords), Is.EqualTo((1, true)));

@@ -447,11 +447,16 @@ public sealed class RemotePcStates
     /// <summary>
     /// The current state's vfunc_32, whether it takes a record's state (FUN_1417dc4c0, statemanager.cpp:622): State's is
     /// true (state.h:97), StateStun's false (statestun.h:29), StateHit's its m_bC8 (@0x1417cb980, statehit.cpp:349), so a
-    /// PC reacting to a hit keeps its own StateHit until that ends.
-    /// STILL-OPEN: StateHit::vfunc_33(true) from CSceneStateGame::OnStateSkill's mode 6 (scenestategame.cpp:3493), which
-    /// lets the hit take records again, is not ported (the packet is not read).
+    /// PC reacting to a hit keeps its own StateHit until that ends, or until <see cref="SetTakesRecords"/>.
     /// </summary>
     public bool TakesRecords => Cur == StateHit ? hitTakesRecords : Cur != StateStun;
+
+    /// <summary>The current state's vfunc_33 (CSceneStateGame::OnStateSkill's type 6, scenestategame.cpp:3476-3496):
+    /// only StateHit overrides it (statehit.cpp:350, its m_bC8), so a PC in a hit takes records again.</summary>
+    public void SetTakesRecords(bool on)
+    {
+        if (Cur == StateHit) hitTakesRecords = on;
+    }
 
     void NotifyWeaponKey()
     {
