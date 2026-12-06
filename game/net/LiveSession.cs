@@ -5016,7 +5016,7 @@ public partial class LiveSession : Node
             }
             await tagWatch;
         }
-        // MS2_LIVE_BM_SHOTS=<dir> with MS2_LIVE_BM="sell:<item id>:<price>" or "buy": the black market opened as its open
+        // MS2_LIVE_BM_SHOTS=<dir> with MS2_LIVE_BM="sell:<item id>:<price>", "buy" or "meso[:<price>]": the black market opened as its open
         // answer does. sell registers one of that item twice (the register page's OnClickRegister, as the slot and the
         // price box send it, then the boxes' OK) and cancels the second from its row's cancel button; buy searches from the
         // search page's button and buys the first row. A shot after each step as bm_<step>.png.
@@ -5068,6 +5068,61 @@ public partial class LiveSession : Node
                 await Until(() => book.OwnProducts.Count < had, 60 * 8); await Frames(60);
                 GD.Print($"live: bm cancel: {had} -> {book.OwnProducts.Count} own");
                 Shot("bm_cancel.png");
+            }
+            else if (parts[0] == "meso" && Instance?.MesoMarket is { } meso)
+            {
+                // meso[:<merat price>]: the meso market's pages (the dialog's tabs 2..4). The meso search page's search
+                // button and a shot of its rows; the register page with the price typed into m_buyMerat, its register
+                // button, the terms box agreed, the new own row; that row's OnClickListItem (the cancel box, agreed); the
+                // search page's OnClickListItem of the first row (the buy box, refused); the one-unit page. The movie's row
+                // clicks reach the controller as OnClickListItem(marketSN), sent here as the list sends it.
+                string price = parts.Length > 1 ? parts[1] : "10";
+                async Task Tab(int i)
+                {
+                    bool clicked = bmHud.ClickBlackMarket("m_buttonBar", "tab:" + i);
+                    if (!clicked) bmHud.BlackMarketDialog?.OnCallback("onChangeTab", new object[] { i });
+                    GD.Print($"live: bm meso tab {i} {(clicked ? "clicked" : "by onChangeTab")}");
+                    await Frames(120);
+                }
+                await Tab(2);
+                Shot("bm_meso_search_page.png");
+                GD.Print("live: bm meso search click: " + bmHud.ClickBlackMarket("find:m_searchButton"));
+                await Frames(60 * 3);
+                GD.Print($"live: bm meso search: {meso.MarketProducts.Count} rows");
+                Shot("bm_meso_search.png");
+                await Tab(3);
+                Shot("bm_meso_register_page.png");
+                int before = meso.OwnProducts.Count;
+                GD.Print("live: bm meso price typed: " + bmHud.SetBlackMarketText(price, "find:m_buyMerat"));
+                GD.Print("live: bm meso register click: " + bmHud.ClickBlackMarket("find:m_register"));
+                await Frames(30);
+                await Boxes();
+                await Until(() => meso.OwnProducts.Count > before, 60 * 8); await Frames(60);
+                GD.Print($"live: bm meso register: {before} -> {meso.OwnProducts.Count} own");
+                Shot("bm_meso_registered.png");
+                if (meso.OwnProducts.FirstOrDefault() is { } own)
+                {
+                    int had = meso.OwnProducts.Count;
+                    bmHud.BlackMarketDialog?.OnCallback("OnClickListItem", new object[] { own.Id.ToString() });
+                    await Frames(30);
+                    await Boxes();
+                    await Until(() => meso.OwnProducts.Count < had, 60 * 8); await Frames(60);
+                    GD.Print($"live: bm meso cancel: {had} -> {meso.OwnProducts.Count} own");
+                    Shot("bm_meso_cancel.png");
+                }
+                await Tab(2);
+                GD.Print("live: bm meso search click: " + bmHud.ClickBlackMarket("find:m_searchButton"));
+                await Frames(60 * 3);
+                if (meso.MarketProducts.FirstOrDefault() is { } row)
+                {
+                    bmHud.BlackMarketDialog?.OnCallback("OnClickListItem", new object[] { row.Id.ToString() });
+                    await Frames(60);
+                    GD.Print($"live: bm meso buy box {(MessageBoxLayer.Instance?.Shown ?? false ? "up" : "not up")} for {row.Id}");
+                    Shot("bm_meso_buy_box.png");
+                    if (MessageBoxLayer.Instance?.Shown ?? false) { MessageBoxLayer.Instance.Click(1); await Frames(60); }
+                }
+                await Tab(4);
+                Shot("bm_meso_single_page.png");
             }
             else if (parts[0] == "buy" && book != null)
             {

@@ -9,10 +9,11 @@ namespace Ms2.Ui.Hud;
 /// <summary>
 /// The C++ side of the black market, UIBlackMarketDialog (client/ms2/uiblackmarketdialog.cpp; UI id 0x4e97) and its item
 /// pages (uiblackmarketpage.cpp), for the movie uiblackmarketdialog. Pages in the ctor's order: 0 the item search
-/// (BlackMarketPageItemSearch), 1 the item register (BlackMarketPageItemRegister), 2..4 the meso pages.
-/// Every send goes through <see cref="BlackMarketBook"/>; nothing local changes before the server answers.
-/// STILL-OPEN: the meso pages (2..4: SendMesoMarket, the meso detail button of feature 0xf4) and mode 6 are not ported, so
-/// those tabs show no page; vfunc_45's tooltips (getRegisterItemTooltip, getEquipmentItemTooltip) and its OnRightClick
+/// (BlackMarketPageItemSearch), 1 the item register (BlackMarketPageItemRegister), 2..4 the meso pages
+/// (uiblackmarketpagemeso.cpp: 2 and 4 BlackMarketPageMesoSearch, 4 the one-unit page of feature 0xf4, 3
+/// BlackMarketPageMesoRegister) whose sends go through <see cref="MesoMarketBook"/>.
+/// Every item send goes through <see cref="BlackMarketBook"/>; nothing local changes before the server answers.
+/// STILL-OPEN: mode 6 is not ported; vfunc_45's tooltips (getRegisterItemTooltip, getEquipmentItemTooltip) and its OnRightClick
 /// with the preview HUD on (OpenPreview), and the name candidates of vfunc_74; the trade-limited buy text (s_msg_blackmarket_ask_buy_limit_tradecount) has no
 /// trade-count source (<see cref="TradeCount"/>); the register page's total price text (FUN_141275860, feature 0xc5) and
 /// its changeTotalPrice listener; the fee event dates of box 0x949 and the meso limits of the terms text 0x9d9.
@@ -88,6 +89,8 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
 
     readonly SearchPage search;
     readonly RegisterPage register;
+    readonly MesoSearchPage mesoSearch, mesoSingle;
+    readonly MesoRegisterPage mesoRegister;
     /// <summary>m_curPage: the page index, -1 for none.</summary>
     int curPage = -1;
 
@@ -96,6 +99,9 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
         Book = book;
         search = new SearchPage(this);
         register = new RegisterPage(this);
+        mesoSearch = new MesoSearchPage(this, "m_mesoSearchPage");
+        mesoRegister = new MesoRegisterPage(this);
+        mesoSingle = new MesoSearchPage(this, "m_mesoSearchPageSingleRange");
     }
 
     string Common(int id) => Book.Common(id);
@@ -103,7 +109,8 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
     static string Grp(long n) => Thousands(n);
     AsObject Root => Host?.Entity;
 
-    /// <summary>The page shown: 0 the search, 1 the register, -1 none or a meso page.</summary>
+    /// <summary>The page shown: 0 the search, 1 the register, 2 the meso search, 3 the meso register, 4 the one-unit meso
+    /// search, -1 none.</summary>
     public int CurrentPage => curPage;
 
     /// <summary>vfunc_73 (@0x1418cf770), can open: content shutdown 7 → notice 0x2f7; dead → the dead notice; else true.</summary>
@@ -132,15 +139,56 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
         Close();
     }
 
-    /// <summary>OnLoadComplete (uiblackmarketdialog.cpp:222): the base, the meso tab hidden without feature 0x15, each
-    /// page's SetRoot + OnInit, then the root's initData.</summary>
+    /// <summary>OnLoadComplete (uiblackmarketdialog.cpp:222): the base, the meso tab hidden without feature 0x15, with
+    /// feature 0xf4 the root's SetIsSingleRangeMesoMarketProductUnit(one unit) and m_mesoMarketDetailButton's click
+    /// (OnDetailButtonClick), each page's SetRoot + OnInit in page order, then the root's initData.</summary>
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
         if (!FeatureEnabled(0x15)) Host.SetChildVisible("m_radioMeso", false);
+        if (FeatureEnabled(0xf4))
+        {
+            Host.Invoke("SetIsSingleRangeMesoMarketProductUnit", Units.Count == 1);
+            detailButton = Host.Child("m_mesoMarketDetailButton");
+            detailHandler = Listen(detailButton, "buttonClick", "meso market detail", OnDetailButtonClick);
+        }
         search.OnInit();
         register.OnInit();
+        mesoSearch.OnInit();
+        mesoRegister.OnInit();
+        mesoSingle.OnInit();
         Host.Invoke("initData");
+    }
+
+    object detailButton;
+    Func<object[], object> detailHandler;
+
+    /// <summary>The detail page's url opener (FUN_1418fe1c0, the external browser).</summary>
+    public Action<string> OpenUrl = _ => { };
+    /// <summary>DAT_143ab2943, the account's state byte (7 = the state that may buy with feature 0x111).</summary>
+    public Func<int> AccountState = () => 7;
+
+    /// <summary>OnDetailButtonClick (@0x1418d1430): only on the one-unit meso search or the meso register page; the
+    /// MesoMarketTokenDetailUrl opened in the browser, nothing when it is empty.</summary>
+    void OnDetailButtonClick()
+    {
+        if (curPage != 4 && curPage != 3) return;
+        string url = Tables?.MesoMarketTokenDetailUrl ?? "";
+        if (url.Length == 0) return;
+        OpenUrl(url);
+    }
+
+    /// <summary>The status listeners of the meso pages: the register page's vfunc_oa0_11 (mesos), the search page's
+    /// vfunc_oa0_14 (merats); the token page's vfunc_7 (NotifyChangedTokenMoney type 13).</summary>
+    public override void OnStatus(StatusEvent e)
+    {
+        if (Down) return;
+        switch (e)
+        {
+            case StatusEvent.Meso: mesoRegister.UpdateCurrentMeso(); break;
+            case StatusEvent.Merat: mesoSearch.UpdateMerat(); break;
+            case StatusEvent.TokenMoney: mesoSingle.UpdateMyToken(); break;
+        }
     }
 
     /// <summary>vfunc_67 (@0x1418cf680): the base close, no page, each page's vfunc_2, SendNpcTalkMode0.</summary>
@@ -150,6 +198,12 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
         curPage = -1;
         search.Shutdown();
         register.Shutdown();
+        mesoSearch.Shutdown();
+        mesoRegister.Shutdown();
+        mesoSingle.Shutdown();
+        Unlisten(detailButton, "buttonClick", detailHandler);
+        detailButton = null;
+        detailHandler = null;
         SendNpcTalkEnd();
     }
 
@@ -169,6 +223,9 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
         {
             0 => search.OnCallback(name, args),
             1 => register.OnCallback(name, args),
+            2 => mesoSearch.OnCallback(name, args),
+            3 => mesoRegister.OnCallback(name, args),
+            4 => mesoSingle.OnCallback(name, args),
             _ => false,
         };
     }
@@ -178,13 +235,21 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
         || name.Equals("OnClickCancelSell", StringComparison.OrdinalIgnoreCase)
         || name.Equals("OnClickRegister", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>FUN_1418d0c20: 0 &lt;= index &lt; 5 → that page current and its vfunc_3. STILL-OPEN: pages 2..4 (meso).</summary>
+    /// <summary>FUN_1418d0c20 (@0x1418d0c20): 0 &lt;= index &lt; 5 → that page current and its vfunc_3; with feature 0xf4
+    /// a meso page shows m_mesoMarketDetailButton.</summary>
     void ChangeTab(int index)
     {
         if (index < 0 || index >= 5) return;
         curPage = index;
-        if (index == 0) search.Show();
-        else if (index == 1) register.Show();
+        switch (index)
+        {
+            case 0: search.Show(); break;
+            case 1: register.Show(); break;
+            case 2: mesoSearch.Show(); break;
+            case 3: mesoRegister.Show(); break;
+            case 4: mesoSingle.Show(); break;
+        }
+        if (index >= 2 && FeatureEnabled(0xf4)) Host.SetChildVisible("m_mesoMarketDetailButton", true);
     }
 
     /// <summary>FUN_140d2cfc0: an item's link into the chat input (<see cref="MessengerBrowser.LinkItem(Item)"/>).</summary>
@@ -407,6 +472,601 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
             Reset();
             return true;
         }
+    }
+
+    // ---- the meso pages (uiblackmarketpagemeso.cpp) -----------------------------------------------------------------
+
+    /// <summary>The page's named child: the page's member, else the named object below the page (SetChildText /
+    /// SetChildHtmlText find it by name).</summary>
+    object PageChild(object page, string name)
+    {
+        if (page == null) return null;
+        return Host.Child(name, page) ?? Host.FindNamed(name, page as Ms2.Avm2.Flash.AsDisplayObject);
+    }
+
+    void SetPageText(object page, string name, string text) => Host.Set(PageChild(page, name), "text", text);
+    void SetPageHtml(object page, string name, string text) => Host.Set(PageChild(page, name), "htmlText", text);
+
+    /// <summary>GetNumberText (the meso amount with its unit word).</summary>
+    string NumberWord(long n) => NumberText.GetNumberText(n, CommonKey);
+
+    /// <summary>FUN_14028dfa0(key, args): the common string of the key formatted with the arguments.</summary>
+    string KeyFormat(string key, params object[] args) => ClientFormat.Format(CommonKey(key), args);
+
+    /// <summary>GetCurrencyIconHtml (@0x140d6e230): the currency's icon as an img tag.</summary>
+    static string IconHtml(int currency)
+    {
+        var (icon, vspace) = Shop.ShopController.CurrencyIcon(currency, 0, false);
+        return $"<img src='{icon}' vspace='{vspace}'/>";
+    }
+
+    /// <summary>FormatPercent(nValue, bLocalized=false) (localizedtexthelpers.cpp:302): a permyriad as a percent, two
+    /// decimals with a fraction ("{0:.2f}" of "int.frac" parsed), else the whole number.</summary>
+    public static string FormatPercent(int value)
+    {
+        int frac = value % 100, whole = value / 100;
+        if (frac > 0)
+        {
+            double v = double.Parse($"{whole}.{frac}", CultureInfo.InvariantCulture);
+            return v.ToString("0.00", CultureInfo.InvariantCulture);
+        }
+        return whole.ToString(CultureInfo.InvariantCulture);
+    }
+
+    GameTables Tables => Model?.Tables;
+    IReadOnlyList<long> Units => Tables?.MesoMarketProductUnit ?? Array.Empty<long>();
+    long BasePrice => Tables?.MesoMarketBasePrice ?? 10000000;
+    int BuyPayType => Tables?.MesoMarketBuyPayType ?? 3;
+
+    /// <summary>FillCommonRow (@0x140d6db30): marketSN, sellMeso, buyMerat with the pay icon, and without feature 0xf4 the
+    /// sellMesoText and buyMeratPerUnit; then FillOwnRow's (@0x140d6d940) or FillMarketRow's (@0x140d6dab0) sub text and
+    /// button text (the own row's end time as s_mesoMarket_endSellTime of the local Y M D h m s, FUN_141b70f90).</summary>
+    AsObject MesoRow(MesoMarketRow r)
+    {
+        var p = r.Product;
+        var row = Host.Obj(("marketSN", ((ulong)p.Id).ToString(CultureInfo.InvariantCulture)), ("sellMeso", Grp(p.Meso)),
+            ("buyMerat", KeyFormat("s_mesoMarket_listItem_buyMerat", Grp(p.Price), IconHtml(BuyPayType))));
+        if (!FeatureEnabled(0xf4))
+        {
+            Host.Set(row, "sellMesoText", KeyFormat("s_mesoMarket_listItem_sellMesoText", NumberWord(p.Meso)));
+            Host.Set(row, "buyMeratPerUnit", KeyFormat("s_mesoMarket_listItem_unitPrice", NumberWord(BasePrice), Grp(r.UnitPrice)));
+        }
+        string sub = r.SubText;
+        if (sub == null && r.EndTime is { } end)
+        {
+            var t = LocalTime(end);
+            sub = ClientFormat.Format(CommonKey("s_mesoMarket_endSellTime"), t.Year, t.Month, t.Day, t.Hour, t.Minute, t.Second);
+        }
+        Host.Set(row, "subText", sub ?? "");
+        Host.Set(row, "buttonText", r.ButtonText);
+        return row;
+    }
+
+    /// <summary>ASDataProvider of the rows.</summary>
+    object MesoProvider(List<MesoMarketRow> rows)
+    {
+        var dp = Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
+        foreach (var r in rows) Host.Invoke(dp, "push", MesoRow(r));
+        return dp;
+    }
+
+    /// <summary>The meso unit dropdown's rows {label, meso} (OnInit's lists): label = the key's text of GetNumberText(unit).</summary>
+    object UnitProvider(string key)
+    {
+        var dp = Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
+        foreach (long u in Units) Host.Invoke(dp, "push", Host.Obj(("label", KeyFormat(key, NumberWord(u))), ("meso", u)));
+        return dp;
+    }
+
+    /// <summary>FUN_140f1fe00(dropdown, "meso"): the meso of the dropdown's selected row, 0 for none.</summary>
+    long SelectedUnit(object dropdown)
+    {
+        if (dropdown == null) return 0;
+        int i = Rt.ToInt32(Host.Get(dropdown, "selectedIndex"));
+        var u = Units;
+        return i >= 0 && i < u.Count ? u[i] : 0;
+    }
+
+    Func<object[], object> Listen(object target, string type, string what, Action a)
+    {
+        if (target == null) return null;
+        Func<object[], object> f = _ => { Host.RT.Guard(what, a); return null; };
+        Host.Invoke(target, "addEventListener", type, f, false, 0, false);
+        return f;
+    }
+
+    void Unlisten(object target, string type, Func<object[], object> f)
+    {
+        if (target != null && f != null) Host.Invoke(target, "removeEventListener", type, f, false);
+    }
+
+    /// <summary>The paging both meso pages share: MovePage (@0x140f1ac40 / @0x140f1dfa0) and UpdatePageControls
+    /// (@0x140f1aa20 / @0x140f1dbe0): the list scrolled to page × rowCount, the buttons enabled inside the pages and m_page
+    /// the page + 1.</summary>
+    sealed class MesoPaging
+    {
+        readonly BlackMarketDialogController d;
+        public object Page, List, Prev, Next;
+        public int Count, Current, Last;
+        public MesoPaging(BlackMarketDialogController d) => this.d = d;
+
+        public void Move(int delta)
+        {
+            if (List == null) return;
+            if (Count == 0) Current = 0;
+            else
+            {
+                int rows = Math.Max(1, Rt.ToInt32(d.Host.Get(List, "rowCount")));
+                Last = (Count - 1) / rows;
+                Current = Math.Clamp(Current + delta, 0, Last);
+            }
+            Controls();
+        }
+
+        void Controls()
+        {
+            if (Page == null || List == null || Prev == null || Next == null) return;
+            d.Host.Set(List, "scrollPosition", Current * Rt.ToInt32(d.Host.Get(List, "rowCount")));
+            d.Host.Set(Prev, "enabled", 0 < Current);
+            d.Host.Set(Next, "enabled", Current < Last);
+            d.SetPageText(Page, "m_page", (Current + 1).ToString(CultureInfo.InvariantCulture));
+        }
+    }
+
+    /// <summary>
+    /// BlackMarketPageMesoSearch (uiblackmarketpagemeso.cpp), pages 2 ("m_mesoSearchPage") and 4
+    /// ("m_mesoSearchPageSingleRange", the one-unit page of feature 0xf4).
+    /// </summary>
+    sealed class MesoSearchPage
+    {
+        readonly BlackMarketDialogController d;
+        readonly string name;
+        readonly bool single;
+        readonly MesoPaging paging;
+        object page, begin, end, button;
+        Func<object[], object> beginHandler, endHandler, searchHandler, prevHandler, nextHandler;
+        Action<MesoMarketMessage> changed;
+        bool searched;                                          // m_bSearched
+
+        public MesoSearchPage(BlackMarketDialogController d, string name)
+        {
+            this.d = d;
+            this.name = name;
+            single = name == "m_mesoSearchPageSingleRange";
+            paging = new MesoPaging(d);
+        }
+
+        UiHost Host => d.Host;
+        MesoMarketBook B => d.MesoBook;
+
+        /// <summary>OnInit (@0x140f18720): the page and its list (BlackMarketPage::OnInit @0x140f0c1c0), the range dropdowns
+        /// filled with every unit (s_mesoMarket_sellMesoText), begin at the first and end at the last, their
+        /// listIndexChange, the search and page buttons, and the MesoMarket packet, status and token listeners.</summary>
+        public void OnInit()
+        {
+            searched = false;
+            page = Host.Child(name);
+            paging.Page = page;
+            paging.List = page != null ? Host.Child("m_itemList", page) : null;
+            if (page == null) return;
+            begin = Host.Child("m_searchBegin", page);
+            end = Host.Child("m_searchEnd", page);
+            button = Host.Child("m_searchButton", page);
+            paging.Prev = Host.Child("m_prevPage", page);
+            prevHandler = d.Listen(paging.Prev, "buttonClick", "meso search prev", () => paging.Move(-1));
+            paging.Next = Host.Child("m_nextPage", page);
+            nextHandler = d.Listen(paging.Next, "buttonClick", "meso search next", () => paging.Move(1));
+            if (begin != null && end != null)
+            {
+                Host.Set(begin, "dataProvider", d.UnitProvider("s_mesoMarket_sellMesoText"));
+                Host.Set(begin, "selectedIndex", 0);
+                beginHandler = d.Listen(begin, "listIndexChange", "meso search begin", () => OnRangeChanged(true));
+                Host.Invoke(begin, "invalidate");
+                Host.Set(end, "dataProvider", d.UnitProvider("s_mesoMarket_sellMesoText"));
+                Host.Set(end, "selectedIndex", d.Units.Count - 1);
+                endHandler = d.Listen(end, "listIndexChange", "meso search end", () => OnRangeChanged(false));
+                Host.Invoke(end, "invalidate");
+            }
+            searchHandler = d.Listen(button, "buttonClick", "meso search", OnSearchButtonClick);
+            if (B != null) B.Changed += changed ??= OnMesoPacket;
+        }
+
+        /// <summary>vfunc_2 (@0x140f19320): the listeners off and the controls dropped.</summary>
+        public void Shutdown()
+        {
+            if (B != null && changed != null) B.Changed -= changed;
+            if (Host != null)
+            {
+                d.Unlisten(begin, "listIndexChange", beginHandler);
+                d.Unlisten(end, "listIndexChange", endHandler);
+                d.Unlisten(button, "buttonClick", searchHandler);
+                d.Unlisten(paging.Prev, "buttonClick", prevHandler);
+                d.Unlisten(paging.Next, "buttonClick", nextHandler);
+            }
+            page = begin = end = button = null;
+            paging.Page = paging.List = paging.Prev = paging.Next = null;
+            beginHandler = endHandler = searchHandler = prevHandler = nextHandler = null;
+        }
+
+        /// <summary>vfunc_3 (@0x140f19550): the single range page searches its one unit at once; then RefreshPage.</summary>
+        public void Show()
+        {
+            if (single && d.Units.Count > 0) Search(d.Units[0], d.Units[0]);
+            RefreshPage();
+        }
+
+        /// <summary>
+        /// vfunc_4 (@0x140f195d0) "OnClickListItem"(marketSN): nothing unless CanBuy (its message shown) and the search
+        /// result has the id; the block of action 0x26 → its notice; feature 0x111 with the account state not 7 → box
+        /// 0xd56; else the yes/no box s_mesoMarket_ask_buy_text(mesos, price) whose yes sends mode 8 (SendMesoMarketMode8
+        /// @0x140f19ef0).
+        /// </summary>
+        public bool OnCallback(string method, object[] a)
+        {
+            if (!method.Equals("OnClickListItem", StringComparison.OrdinalIgnoreCase)) return false;
+            if (B == null || a == null || a.Length == 0) return true;
+            long id = ParseInt64(Str(a, 0));
+            if (!B.CanBuy(id)) return true;
+            if (B.FindMarketProduct(id) is not { } p) return true;
+            if (B.ActionBlocked(0x26)) { d.BlockNotice(0x26); return true; }
+            if (d.FeatureEnabled(0x111) && d.AccountState() != 7) { d.ShowText(d.Common(0xd56)); return true; }
+            string msg = d.KeyFormat("s_mesoMarket_ask_buy_text", Grp(p.Meso), Grp(p.Price));
+            d.ShowBox(new MessageBoxData(0x11)
+            {
+                Msg = msg,
+                Callback = (result, _) => { if (result == 0) B.SendBuy(id); return true; },
+            });
+            return true;
+        }
+
+        /// <summary>OnMesoPacket (@0x140f19ae0): 7 the list; 8 the explain texts, the list and the buy count; 2 the buy count.</summary>
+        void OnMesoPacket(MesoMarketMessage m)
+        {
+            if (page == null) return;
+            switch (m)
+            {
+                case MesoMarketMessage.MarketList: UpdateMarketList(); break;
+                case MesoMarketMessage.BuyResult: Explain(); UpdateMarketList(); UpdateBuyCount(); break;
+                case MesoMarketMessage.Counts: UpdateBuyCount(); break;
+            }
+        }
+
+        /// <summary>OnRangeDropdownChanged (@0x140f19b80): the begin above the end pulls the end up; the end below the begin
+        /// pulls the begin down.</summary>
+        void OnRangeChanged(bool fromBegin)
+        {
+            if (begin == null || end == null) return;
+            int b = Rt.ToInt32(Host.Get(begin, "selectedIndex")), e = Rt.ToInt32(Host.Get(end, "selectedIndex"));
+            if (fromBegin) { if (b > e) Host.Set(end, "selectedIndex", b); }
+            else if (e < b) Host.Set(begin, "selectedIndex", e);
+        }
+
+        /// <summary>OnSearchButtonClick (@0x140f19d00): the single page searches its unit; else the dropdowns' mesos, nothing
+        /// when the begin is 0 or above the end.</summary>
+        public void OnSearchButtonClick()
+        {
+            if (single)
+            {
+                if (d.Units.Count > 0) Search(d.Units[0], d.Units[0]);
+                return;
+            }
+            if (begin == null || end == null) return;
+            long b = d.SelectedUnit(begin), e = d.SelectedUnit(end);
+            if (b == 0 || b > e) return;
+            Search(b, e);
+        }
+
+        /// <summary>SendMesoMarketMode7 (@0x140f1ad40): the search sent, m_bSearched.</summary>
+        void Search(long b, long e)
+        {
+            B?.SendSearch(b, e);
+            searched = true;
+        }
+
+        /// <summary>RefreshPage (@0x140f19f80): the list, the merat, the token, the explain texts, the buy count; on the
+        /// single page m_myToken's setIconHtmlStr of the pay icon.</summary>
+        void RefreshPage()
+        {
+            UpdateMarketList();
+            UpdateMerat();
+            UpdateMyToken();
+            Explain();
+            UpdateBuyCount();
+            if (single && d.PageChild(page, "m_myToken") is { } token)
+                Host.Invoke(token, "setIconHtmlStr", IconHtml(d.BuyPayType));
+        }
+
+        /// <summary>UpdateMarketList (@0x140f1a230): the rows (FillMarketRows), the root's updateNoticeSymbol(count, searched,
+        /// page), page 0.</summary>
+        void UpdateMarketList()
+        {
+            if (paging.List == null) return;
+            var rows = B?.MarketRows() ?? new List<MesoMarketRow>();
+            Host.Set(paging.List, "dataProvider", d.MesoProvider(rows));
+            Host.Invoke(paging.List, "invalidate");
+            paging.Count = rows.Count;
+            Host.Invoke("updateNoticeSymbol", (uint)rows.Count, searched, page);
+            paging.Current = 0;
+            paging.Move(0);
+        }
+
+        /// <summary>UpdateMerat (@0x140f1a420), only the "m_mesoSearchPage": the root's UpdateMerat("{0}  {1}" of
+        /// $s_mesoMarket_myMerat and the merats).</summary>
+        public void UpdateMerat()
+        {
+            if (page == null || single) return;
+            Host.Invoke("UpdateMerat", (object)ClientFormat.Format("{0}  {1}", d.CommonKey("s_mesoMarket_myMerat"), Grp(d.Model?.Player.Merats ?? 0)));
+        }
+
+        /// <summary>UpdateMyToken (@0x140f1a5a0), only the single page: m_myToken's html of the meso market tokens.</summary>
+        public void UpdateMyToken()
+        {
+            if (page == null || !single) return;
+            long tokens = d.Model?.Player.Tokens.GetValueOrDefault(MesoTokenId) ?? 0;
+            d.SetPageHtml(page, "m_myToken", Grp(tokens));
+        }
+
+        /// <summary>FUN_140f1a690: m_explainText s_mesoMarket_search_explain(monthly limit, page size), m_marketPrice
+        /// s_mesoMarket_market_price(GetNumberText(base), market price).</summary>
+        void Explain()
+        {
+            if (page == null) return;
+            var l = B?.Limits;
+            if (l == null) return;
+            d.SetPageHtml(page, "m_explainText", d.KeyFormat("s_mesoMarket_search_explain", l.MonthlyBuyLimit, l.PageSize));
+            d.SetPageHtml(page, "m_marketPrice", d.KeyFormat("s_mesoMarket_market_price", d.NumberWord(d.BasePrice), l.MarketPrice));
+        }
+
+        /// <summary>UpdateBuyCount (@0x140f1a8f0): m_buyCount s_mesoMarket_buy_count(bought, monthly limit).</summary>
+        void UpdateBuyCount()
+        {
+            if (page == null || B == null) return;
+            d.SetPageHtml(page, "m_buyCount", d.KeyFormat("s_mesoMarket_buy_count", B.Bought, B.Limits.MonthlyBuyLimit));
+        }
+    }
+
+    /// <summary>The meso market token's id in the token wallet (GetMesoMarketTokens, NotifyChangedTokenMoney type 13 →
+    /// TokenMoney 0x10).</summary>
+    const int MesoTokenId = 0x10;
+
+    /// <summary>BlackMarketPageMesoRegister (uiblackmarketpagemeso.cpp), page 3 "m_mesoRegisterPage".</summary>
+    sealed class MesoRegisterPage
+    {
+        readonly BlackMarketDialogController d;
+        readonly MesoPaging paging;
+        object page, dropdown, singleRange, buyMerat, afterTax, register;
+        Func<object[], object> dropHandler, buyHandler, registerHandler, prevHandler, nextHandler;
+        Action<MesoMarketMessage> changed;
+
+        public MesoRegisterPage(BlackMarketDialogController d)
+        {
+            this.d = d;
+            paging = new MesoPaging(d);
+        }
+
+        UiHost Host => d.Host;
+        MesoMarketBook B => d.MesoBook;
+
+        /// <summary>OnInit (@0x140f1afd0): the page and list, m_afterTaxMerat, the unit dropdown (rows of
+        /// s_mesoMarket_sellMeso_dropdownItem, the first selected, listIndexChange → UpdateTotalPrice), m_mesoSingleRange,
+        /// m_buyMerat's change, the register and page buttons, the listeners, m_unitPriceTitle
+        /// s_mesoMarket_sale_per_price(GetNumberText(base)), then FUN_140f1cc00.</summary>
+        public void OnInit()
+        {
+            page = Host.Child("m_mesoRegisterPage");
+            paging.Page = page;
+            paging.List = page != null ? Host.Child("m_itemList", page) : null;
+            if (page == null) return;
+            afterTax = Host.Child("m_afterTaxMerat", page);
+            dropdown = Host.Child("m_mesoDropdown", page);
+            dropHandler = d.Listen(dropdown, "listIndexChange", "meso register unit", UpdateTotalPrice);
+            singleRange = Host.Child("m_mesoSingleRange", page);
+            buyMerat = Host.Child("m_buyMerat", page);
+            buyHandler = d.Listen(buyMerat, "change", "meso register price", OnBuyMeratChanged);
+            register = Host.Child("m_register", page);
+            registerHandler = d.Listen(register, "buttonClick", "meso register", OnRegisterButtonClick);
+            paging.Prev = Host.Child("m_prevPage", page);
+            prevHandler = d.Listen(paging.Prev, "buttonClick", "meso register prev", () => paging.Move(-1));
+            paging.Next = Host.Child("m_nextPage", page);
+            nextHandler = d.Listen(paging.Next, "buttonClick", "meso register next", () => paging.Move(1));
+            if (dropdown != null)
+            {
+                Host.Set(dropdown, "dataProvider", d.UnitProvider("s_mesoMarket_sellMeso_dropdownItem"));
+                Host.Set(dropdown, "selectedIndex", 0);
+                Host.Invoke(dropdown, "invalidate");
+            }
+            if (B != null) B.Changed += changed ??= OnMesoPacket;
+            d.SetPageHtml(page, "m_unitPriceTitle", d.KeyFormat("s_mesoMarket_sale_per_price", d.NumberWord(d.BasePrice)));
+            SingleUnitLayout();
+        }
+
+        /// <summary>vfunc_2 (@0x140f1bdc0): the listeners off and the controls dropped.</summary>
+        public void Shutdown()
+        {
+            if (B != null && changed != null) B.Changed -= changed;
+            if (Host != null)
+            {
+                d.Unlisten(dropdown, "listIndexChange", dropHandler);
+                d.Unlisten(buyMerat, "change", buyHandler);
+                d.Unlisten(register, "buttonClick", registerHandler);
+                d.Unlisten(paging.Prev, "buttonClick", prevHandler);
+                d.Unlisten(paging.Next, "buttonClick", nextHandler);
+            }
+            page = dropdown = singleRange = buyMerat = afterTax = register = null;
+            paging.Page = paging.List = paging.Prev = paging.Next = null;
+            dropHandler = buyHandler = registerHandler = prevHandler = nextHandler = null;
+        }
+
+        /// <summary>vfunc_3 (@0x140f1bf80): RefreshAll.</summary>
+        public void Show() => RefreshAll();
+
+        /// <summary>vfunc_4 (@0x140f1bfa0) "OnClickListItem"(marketSN): an own listing → the yes/no box
+        /// s_mesoMarket_ask_stopsale (_expire for an expired one) of its mesos, whose yes sends mode 6
+        /// (SendMesoMarketMode6 @0x140f1cb70).</summary>
+        public bool OnCallback(string method, object[] a)
+        {
+            if (!method.Equals("OnClickListItem", StringComparison.OrdinalIgnoreCase)) return false;
+            if (B == null || a == null || a.Length == 0) return true;
+            long id = ParseInt64(Str(a, 0));
+            if (B.FindOwnProduct(id) is not { } p) return true;
+            string key = p.IsExpired(d.ServerTime()) ? "s_mesoMarket_ask_stopsale_expire" : "s_mesoMarket_ask_stopsale";
+            d.ShowBox(new MessageBoxData(0x11)
+            {
+                Msg = d.KeyFormat(key, Grp(p.Meso)),
+                Callback = (result, _) => { if (result == 0) B.SendCancel(id); return true; },
+            });
+            return true;
+        }
+
+        /// <summary>OnMesoPacket (@0x140f1c300): 5 the inputs reset, the list and the count; 4 and 6 the list; 2 the count.</summary>
+        void OnMesoPacket(MesoMarketMessage m)
+        {
+            if (page == null) return;
+            switch (m)
+            {
+                case MesoMarketMessage.Registered: ResetInputs(); UpdateOwnList(); UpdateRegisterCount(); break;
+                case MesoMarketMessage.OwnList or MesoMarketMessage.OwnRemoved: UpdateOwnList(); break;
+                case MesoMarketMessage.Counts: UpdateRegisterCount(); break;
+            }
+        }
+
+        /// <summary>
+        /// OnRegisterButtonClick (@0x140f1c3b0): the dropdown's mesos 0 → box s_mesoMarket_error_invalidSaleMoney; the block
+        /// of action 0x25 → its notice; CanRegister(mesos, the price field) failing → its message; else the terms box 7 of
+        /// s_mesoMarket_register_terms_title(daily limit) and s_mesoMarket_register_terms_content(sell end day, deposit
+        /// percent and max, FormatPercent(cost rate), mail expiry days, sale days, tax %, range %, daily limit, monthly
+        /// limit), whose yes agrees to bit 7 and sends mode 5 (SendMesoMarketMode5 @0x140f1cac0).
+        /// </summary>
+        public void OnRegisterButtonClick()
+        {
+            if (dropdown == null || B == null) return;
+            long meso = d.SelectedUnit(dropdown);
+            if (meso == 0) { d.ShowText(d.CommonKey("s_mesoMarket_error_invalidSaleMoney")); return; }
+            if (B.ActionBlocked(0x25)) { d.BlockNotice(0x25); return; }
+            long price = BuyMeratValue();
+            if (!B.CanRegister(meso, price)) return;
+            var l = B.Limits;
+            string title = d.KeyFormat("s_mesoMarket_register_terms_title", l.DailyRegisterLimit);
+            string text = d.KeyFormat("s_mesoMarket_register_terms_content", d.SellEndDay(),
+                BlackMarketBook.RegisterDepositPercent, BlackMarketBook.RegisterDepositMax, FormatPercent(d.Book.CostRatePermyriad()),
+                d.Tables?.MailExpiryDays ?? 30, l.SaleDays, l.TaxPercent, l.RangePercent, l.DailyRegisterLimit, l.MonthlyBuyLimit);
+            d.ShowTerms(7, title, text, (result, _) =>
+            {
+                if (result == 0)
+                {
+                    d.AgreeTerms(7);
+                    B.SendRegister(meso, price);
+                }
+                return true;
+            });
+        }
+
+        /// <summary>OnBuyMeratChanged (@0x140f1c930): a price above the highest is set to the highest; UpdateTotalPrice.</summary>
+        void OnBuyMeratChanged()
+        {
+            if (buyMerat == null) return;
+            long max = B?.Limits.MaxPrice ?? 0;
+            if (BuyMeratValue() > max) Host.Set(buyMerat, "text", max.ToString(CultureInfo.InvariantCulture));
+            UpdateTotalPrice();
+        }
+
+        /// <summary>FUN_140f1cc00: with feature 0xf4 and one unit the dropdown hidden and m_mesoSingleRange shown with the
+        /// unit; m_noticeFee aligned to the bottom; m_totalPrice and m_saleTotalPriceTitle hidden.</summary>
+        void SingleUnitLayout()
+        {
+            if (page == null || !d.FeatureEnabled(0xf4)) return;
+            if (d.Units.Count == 1)
+            {
+                if (dropdown != null) Host.SetDisplayVisible(dropdown, false);
+                if (singleRange != null)
+                {
+                    Host.SetDisplayVisible(singleRange, true);
+                    Host.Set(singleRange, "text", Grp(d.Units[0]));
+                }
+            }
+            if (d.PageChild(page, "m_noticeFee") is { } fee) Host.SetTextVerticalAlign(fee, 3);
+            if (d.PageChild(page, "m_totalPrice") is { } total) Host.SetDisplayVisible(total, false);
+            if (d.PageChild(page, "m_saleTotalPriceTitle") is { } title) Host.SetDisplayVisible(title, false);
+        }
+
+        /// <summary>ResetInputs (@0x140f1cf70): the first unit, the price "0".</summary>
+        void ResetInputs()
+        {
+            if (dropdown != null) Host.Set(dropdown, "selectedIndex", 0);
+            if (buyMerat != null) Host.Set(buyMerat, "text", "0");
+        }
+
+        /// <summary>RefreshAll (@0x140f1d020): the list, the mesos, the total, the notices, the count; the price field's pay
+        /// icon and the after-tax field's icon of MesoMarketIconType (0 → 3, 1 → 10, 2 → 9).</summary>
+        void RefreshAll()
+        {
+            UpdateOwnList();
+            UpdateCurrentMeso();
+            UpdateTotalPrice();
+            Notices();
+            UpdateRegisterCount();
+            if (buyMerat != null) Host.Invoke(buyMerat, "setIconHtmlStr", IconHtml(d.BuyPayType));
+            int currency = (d.Tables?.MesoMarketIconType ?? 0) switch { 1 => 10, 2 => 9, _ => 3 };
+            if (afterTax != null) Host.Invoke(afterTax, "setIconHtmlStr", IconHtml(currency));
+        }
+
+        /// <summary>UpdateOwnList (@0x140f1d1c0): the rows (FillOwnRows), m_listCount s_mesoMarket_register_count(rows, own
+        /// limit), the root's updateNoticeSymbol(count, false, page), page 0.</summary>
+        void UpdateOwnList()
+        {
+            if (page == null || paging.List == null) return;
+            var rows = B?.OwnRows() ?? new List<MesoMarketRow>();
+            Host.Set(paging.List, "dataProvider", d.MesoProvider(rows));
+            Host.Invoke(paging.List, "invalidate");
+            paging.Count = rows.Count;
+            d.SetPageText(page, "m_listCount", d.KeyFormat("s_mesoMarket_register_count", (uint)rows.Count, B?.Limits.OwnLimit ?? 0));
+            Host.Invoke("updateNoticeSymbol", (uint)rows.Count, false, page);
+            paging.Current = 0;
+            paging.Move(0);
+        }
+
+        /// <summary>UpdateCurrentMeso (@0x140f1d4e0): m_currentMeso the held mesos.</summary>
+        public void UpdateCurrentMeso()
+        {
+            if (page == null) return;
+            d.SetPageText(page, "m_currentMeso", Grp(d.Model?.Player.Mesos ?? 0));
+        }
+
+        /// <summary>UpdateTotalPrice (@0x140f1d5b0): m_totalPrice the total; m_afterTaxMerat total - (long)((float)total ×
+        /// tax rate).</summary>
+        void UpdateTotalPrice()
+        {
+            if (page == null) return;
+            long total = TotalPrice();
+            d.SetPageText(page, "m_totalPrice", Grp(total));
+            long fee = (long)((float)total * (B?.Limits.TaxRate ?? 0f));
+            if (afterTax != null) Host.Set(afterTax, "text", Grp(total - fee));
+        }
+
+        /// <summary>FUN_140f1d730: m_saleRangeRate s_mesoMarket_sale_range_rate(range %), m_marketPrice as the search page,
+        /// m_noticeFee s_mesoMarket_register_notice(sale days, tax %, daily limit).</summary>
+        void Notices()
+        {
+            if (page == null || B == null) return;
+            var l = B.Limits;
+            d.SetPageHtml(page, "m_saleRangeRate", d.KeyFormat("s_mesoMarket_sale_range_rate", l.RangePercent));
+            d.SetPageHtml(page, "m_marketPrice", d.KeyFormat("s_mesoMarket_market_price", d.NumberWord(d.BasePrice), l.MarketPrice));
+            d.SetPageHtml(page, "m_noticeFee", d.KeyFormat("s_mesoMarket_register_notice", l.SaleDays, l.TaxPercent, l.DailyRegisterLimit));
+        }
+
+        /// <summary>UpdateRegisterCount (@0x140f1dab0): m_registerCount s_mesoMarket_register_count_per_day(registered, daily
+        /// limit).</summary>
+        void UpdateRegisterCount()
+        {
+            if (page == null || B == null) return;
+            d.SetPageHtml(page, "m_registerCount", d.KeyFormat("s_mesoMarket_register_count_per_day", B.Registered, B.Limits.DailyRegisterLimit));
+        }
+
+        /// <summary>GetBuyMeratValue (@0x140f1de00): the price field's number (FUN_14083cf10, the separators out).</summary>
+        long BuyMeratValue() => buyMerat == null ? 0 : NumberText.ParseInt64W(NumberText.NumericText(Rt.ToString(Host.Get(buyMerat, "text"))));
+
+        /// <summary>GetTotalPrice (@0x140f1dec0): the price × (the unit's mesos / base).</summary>
+        long TotalPrice() => B?.TotalPrice(d.SelectedUnit(dropdown), BuyMeratValue()) ?? 0;
     }
 
     // ---- the search page (BlackMarketPageItemSearch) ----------------------------------------------------------------

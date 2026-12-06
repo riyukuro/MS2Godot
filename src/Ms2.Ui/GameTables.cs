@@ -218,6 +218,8 @@ public sealed partial class GameTables
         // max raised to min (unit_1402ab440_constantsblocks.cpp:942-945); Value<int> BlackMarketSellEndDay (:1002)
         (BlackMarketSellMinPrice, BlackMarketSellMaxPrice) = BlackMarketPrices(k.String, BlackMarketSellMinPrice, BlackMarketSellMaxPrice);
         BlackMarketSellEndDay = (int)k.Float("BlackMarketSellEndDay", BlackMarketSellEndDay);
+        // Value<int> MailExpiryDays (unit_1402ab440_constantsblocks.cpp:1003)
+        MailExpiryDays = (int)k.Float("MailExpiryDays", MailExpiryDays);
         // Value<__int64> MesoMarketBasePrice (read whole), Values<__int64> MesoMarketProductUnit (keys MesoMarketProductUnit0,
         // 1, ... up to the first missing one), Value<int> MesoMarketIconType / MesoMarketBuyPayType and Value<CString>
         // MesoMarketTokenDetailUrl (unit_1402ab440_constantsblocks.cpp:1010-1014, Values<T>::Define :367)
@@ -882,6 +884,9 @@ public sealed partial class GameTables
         return (min, Math.Max(min, read("BlackMarketSellMaxPrice", defMax)));
     }
     public int BlackMarketSellEndDay = 7;
+    /// <summary>Client::Constants MailExpiryDays (Define default 30: unit_1402ab440_constantsblocks.cpp:1003), the days a
+    /// mail is kept; the meso register terms text shows it.</summary>
+    public int MailExpiryDays = 30;
     /// <summary>Client::Constants MesoMarketBasePrice (+0x6018, Define default 10000000: unit_1402ab440_constantsblocks.cpp:1010),
     /// the mesos of one base unit: the market price and the rows' unit price are per base unit.</summary>
     public long MesoMarketBasePrice = 10000000;

@@ -121,6 +121,7 @@ public partial class HudScene
                 ItemMessage = (item, text) => SystemNoticeText(text),
                 LinkItem = ChatLog.LinkItem,              // a row's Shift+click links its item into the chat input
                 LinkItemRef = ChatLog.LinkItemRef,
+                OpenUrl = WebBrowser.OpenExternal,        // the meso detail button's MesoMarketTokenDetailUrl
             };
             c.Unloaded += () => { blackMarketMovie?.Host.Unload(); blackMarketMovie?.QueueFree(); blackMarketMovie = null; };
             blackMarket = c;
@@ -142,19 +143,33 @@ public partial class HudScene
     /// </summary>
     public bool ClickBlackMarket(params string[] path)
     {
-        if (!BlackMarketOpen || blackMarketMovie is not { } m) return false;
+        if (BlackMarketObject(path) is not Ms2.Avm2.Flash.AsDisplayObject o) return false;
+        var b = o.GetBounds(null);
+        blackMarketMovie.Player.Click(b.X + b.W * 0.5, b.Y + b.H * 0.5);
+        return true;
+    }
+
+    /// <summary>Scripted runs: the text of the movie object at <paramref name="path"/> (as <see cref="ClickBlackMarket"/>) set
+    /// as a player's typing leaves it.</summary>
+    public bool SetBlackMarketText(string text, params string[] path)
+    {
+        if (BlackMarketObject(path) is not { } at) return false;
+        blackMarketMovie.Host.Set(at, "text", text);
+        return true;
+    }
+
+    object BlackMarketObject(string[] path)
+    {
+        if (!BlackMarketOpen || blackMarketMovie is not { } m) return null;
         object at = m.Host.Entity;
         foreach (var step in path)
         {
             if (step.StartsWith("tab:") && int.TryParse(step.AsSpan(4), out int ti)) at = m.Host.Invoke(at, "getButtonAt", ti);
             else if (step.StartsWith("find:")) at = FindVisible(at as Ms2.Avm2.Flash.AsDisplayObject, step[5..]);
             else at = m.Host.Child(step, at);
-            if (at == null) return false;
+            if (at == null) return null;
         }
-        if (at is not Ms2.Avm2.Flash.AsDisplayObject o) return false;
-        var b = o.GetBounds(null);
-        m.Player.Click(b.X + b.W * 0.5, b.Y + b.H * 0.5);
-        return true;
+        return at;
     }
 
     static Ms2.Avm2.Flash.AsDisplayObject FindVisible(Ms2.Avm2.Flash.AsDisplayObject o, string name)

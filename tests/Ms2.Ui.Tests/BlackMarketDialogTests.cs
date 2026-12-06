@@ -55,7 +55,9 @@ public class BlackMarketDialogTests
         public long Mesos = 1_000_000;
         public ItemData Data;
 
-        public Rig()
+        public readonly MesoMarketBook Meso;
+
+        public Rig(bool meso = false)
         {
             if (packs == null)
             {
@@ -74,8 +76,18 @@ public class BlackMarketDialogTests
             Book.ItemName = id => $"item{id}";
             Book.ItemData = items;
             Book.Mesos = () => Mesos;
+            if (meso)
+            {
+                Meso = new MesoMarketBook
+                {
+                    Send = Sent.Add, CommonKey = k => "$" + k, Common = id => $"#{id:x}", Mesos = () => Mesos,
+                    BasePrice = () => tables.MesoMarketBasePrice, ServerTime = () => 50,
+                };
+                Meso.Box += t => Shown.Add("meso box " + t);
+            }
             C = new BlackMarketDialogController(Book)
             {
+                MesoBook = Meso,
                 ShowBox = Boxes.Add, ShowText = t => Shown.Add("box " + t), Notice = t => Shown.Add("notice " + t),
                 ShowTerms = (bit, title, text, cb) => Boxes.Add(new MessageBoxData(0) { Msg = "terms", Callback = cb }),
                 AgreeTerms = _ => { }, ServerTime = () => 50, OwnAccountId = () => 77,
@@ -103,6 +115,19 @@ public class BlackMarketDialogTests
             Book.OnBlackMarket(new BlackMarketMessage.SearchResult(ps));
             C.OnCallback("onChangeTab", new object[] { 0 });
         }
+
+        /// <summary>The meso limits: tax 10%, range 20%, market price 500, own limit 3, 2 a day, 4 a month, 2 sale days, 50
+        /// a page, the price 100..1000.</summary>
+        public void MesoLimits() =>
+            Meso.OnMesoMarket(new MesoMarketMessage.Limits(new MesoMarketLimits(0.1f, 0.2f, 500, 3, 2, 4, 2, 50, 100, 1000)));
+
+        public object MesoPage(string name) => H.Child(name);
+        public object MesoChild(string page, string name) => H.Child(name, H.Child(page));
+
+        public void Click(object button) =>
+            H.Invoke(button, "dispatchEvent", H.RT.Construct(H.RT.GetClass("scaleform.clik.events.ButtonEvent"), new object[] { "buttonClick" }));
+
+        public int ListLength(string page) => Rt.ToInt32(H.Get(H.Get(MesoChild(page, "m_itemList"), "dataProvider"), "length"));
 
         public void Answer(int index, int result) => Boxes[index].Callback(result, Boxes[index]);
         public IEnumerable<BlackMarketBuyRequest> Buys => Sent.OfType<BlackMarketBuyRequest>();
@@ -372,5 +397,114 @@ public class BlackMarketDialogTests
         r.C.OnCallback("OnClearSlot", Array.Empty<object>());
         r.C.OnCallback("OnEnableRegister", new object[] { "slot", r.H.Obj() });
         Assert.That(r.Sent, Has.Count.EqualTo(1), "a slot the client refuses sends nothing");
+    }
+
+    // ---- the meso pages (uiblackmarketpagemeso.cpp) ----
+
+    static MesoMarketProduct MesoProduct(long id, long meso, bool own = false, long expires = 2000) =>
+        new() { Id = id, Meso = meso, Price = 900, CreateTime = 1, ExpireTime = expires, Own = own };
+
+    [Test]
+    [GameData]
+    public void TheMesoSearchPageListsTheResultAndBuysOnlyOnYes()
+    {
+        var r = new Rig(meso: true);
+        if (tables.MesoMarketProductUnit.Count == 0) Assert.Ignore("this data has no meso market units");
+        Assert.That(r.MesoPage("m_mesoSearchPage"), Is.Not.Null, "the movie has the meso search page");
+        r.MesoLimits();
+        r.C.OnCallback("onChangeTab", new object[] { 2 });
+        Assert.That(r.C.CurrentPage, Is.EqualTo(2));
+        long unit = tables.MesoMarketProductUnit[0];
+        r.Meso.OnMesoMarket(new MesoMarketMessage.MarketList(new[] { MesoProduct(7, unit), MesoProduct(8, unit, own: true) }));
+        Assert.That(r.ListLength("m_mesoSearchPage"), Is.EqualTo(2), "UpdateMarketList filled the list on packet 7");
+
+        r.C.OnCallback("OnClickListItem", new object[] { "8" });           // an own listing: CanBuy's 0xb message, no box
+        Assert.That(r.Boxes, Is.Empty);
+        r.C.OnCallback("OnClickListItem", new object[] { "7" });
+        Assert.That(r.Boxes, Has.Count.EqualTo(1), "the buy yes/no box");
+        r.Answer(0, 1);
+        Assert.That(r.Sent.OfType<MesoMarketBuyRequest>(), Is.Empty, "no on the box sends nothing");
+        r.C.OnCallback("OnClickListItem", new object[] { "7" });
+        r.Answer(1, 0);
+        Assert.That(r.Sent.OfType<MesoMarketBuyRequest>().Select(b => b.Id), Is.EqualTo(new long[] { 7 }));
+        Assert.That(r.H.RT.Errors, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void TheMesoSearchButtonSendsTheDropdownRange()
+    {
+        var r = new Rig(meso: true);
+        var units = tables.MesoMarketProductUnit;
+        if (units.Count == 0) Assert.Ignore("this data has no meso market units");
+        r.MesoLimits();
+        r.C.OnCallback("onChangeTab", new object[] { 2 });
+        var button = r.MesoChild("m_mesoSearchPage", "m_searchButton");
+        Assert.That(button, Is.Not.Null);
+        r.Click(button);
+        var sent = r.Sent.OfType<MesoMarketSearchRequest>().ToList();
+        Assert.That(sent, Has.Count.EqualTo(1), "the search sends the begin (first unit) .. end (last unit)");
+        Assert.That((sent[0].MinMeso, sent[0].MaxMeso), Is.EqualTo((units[0], units[^1])));
+        Assert.That(r.H.RT.Errors, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void TheMesoRegisterPageCancelsAnOwnListingOnYes()
+    {
+        var r = new Rig(meso: true);
+        if (tables.MesoMarketProductUnit.Count == 0) Assert.Ignore("this data has no meso market units");
+        r.MesoLimits();
+        r.C.OnCallback("onChangeTab", new object[] { 3 });
+        long unit = tables.MesoMarketProductUnit[0];
+        r.Meso.OnMesoMarket(new MesoMarketMessage.OwnList(new (long, MesoMarketProduct)[] { (4, MesoProduct(4, unit, own: true)) }));
+        Assert.That(r.ListLength("m_mesoRegisterPage"), Is.EqualTo(1), "UpdateOwnList filled the list on packet 4");
+        r.C.OnCallback("OnClickListItem", new object[] { "5" });           // not own: nothing
+        Assert.That(r.Boxes, Is.Empty);
+        r.C.OnCallback("OnClickListItem", new object[] { "4" });
+        Assert.That(r.Boxes, Has.Count.EqualTo(1));
+        r.Answer(0, 1);
+        Assert.That(r.Sent.OfType<MesoMarketCancelRequest>(), Is.Empty);
+        r.C.OnCallback("OnClickListItem", new object[] { "4" });
+        r.Answer(1, 0);
+        Assert.That(r.Sent.OfType<MesoMarketCancelRequest>().Select(c => c.Id), Is.EqualTo(new long[] { 4 }));
+        Assert.That(r.H.RT.Errors, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void TheMesoRegisterButtonSendsAfterTheTermsYesOnly()
+    {
+        var r = new Rig(meso: true);
+        var units = tables.MesoMarketProductUnit;
+        if (units.Count == 0) Assert.Ignore("this data has no meso market units");
+        r.Mesos = long.MaxValue / 4;
+        r.MesoLimits();
+        r.C.OnCallback("onChangeTab", new object[] { 3 });
+        var price = r.MesoChild("m_mesoRegisterPage", "m_buyMerat");
+        var button = r.MesoChild("m_mesoRegisterPage", "m_register");
+        Assert.That(price, Is.Not.Null);
+        Assert.That(button, Is.Not.Null);
+        r.H.Set(price, "text", "500");                                      // inside MinPrice..MaxPrice (400..600)
+        r.Click(button);
+        Assert.That(r.Boxes, Has.Count.EqualTo(1), "the terms box");
+        r.Answer(0, 1);
+        Assert.That(r.Sent.OfType<MesoMarketRegisterRequest>(), Is.Empty);
+        r.Click(button);
+        r.Answer(1, 0);
+        var sent = r.Sent.OfType<MesoMarketRegisterRequest>().ToList();
+        Assert.That(sent, Has.Count.EqualTo(1));
+        Assert.That(sent[0].Meso, Is.EqualTo(units[0]));
+        Assert.That(sent[0].Price, Is.EqualTo(r.Meso.TotalPrice(units[0], 500)));
+        Assert.That(r.H.RT.Errors, Is.Empty);
+    }
+
+    [Test]
+    public void FormatPercentIsTheClients()
+    {
+        Assert.That(BlackMarketDialogController.FormatPercent(500), Is.EqualTo("5"));
+        Assert.That(BlackMarketDialogController.FormatPercent(550), Is.EqualTo("5.50"));
+        Assert.That(BlackMarketDialogController.FormatPercent(505), Is.EqualTo("5.50"));   // "5.5" parsed: the client drops the 0
+        Assert.That(BlackMarketDialogController.FormatPercent(0), Is.EqualTo("0"));
     }
 }
