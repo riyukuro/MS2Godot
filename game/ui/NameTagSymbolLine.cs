@@ -6,7 +6,8 @@ namespace Ms2Godot.Ui;
 /// <summary>
 /// A player's name tag symbol line (m_symbol), for the own tag (<see cref="PlayerNameTag"/>) and the other players'
 /// (Net.LiveNameTags). UINameTag::Entity::FUN_141a5ff60 (uinametag.cpp:515-530) sets "symbol" only with the insignia shown
-/// (PC m_n10fc), to the symbol table's icon (GetIconRanked), and "level" for a level symbol (condition 1: the PC's level;
+/// (PC m_n10fc), to the symbol table's icon (GetIcon @0x1406c6360: the trophy step from the player's proxy, level50..level90,
+/// else GetIconRanked; <see cref="NametagSymbols.Icon"/>), and "level" for a level symbol (condition 1: the PC's level;
 /// 0xb: the adventure level); then NameTag.setSymbol (uinametag.gfx):
 /// - no symbol: m_symbol hides and its mark stays;
 /// - the class nametag_mark_&lt;symbol&gt; through getDefinitionByName, which looks in every movie of the shared root, so
@@ -27,7 +28,7 @@ public sealed class NameTagSymbolLine
     const string Library = "commonNameTag";
     string markClass;
     ushort markSymbol;
-    (ushort Id, bool Shown, int Level, int AdventureLevel, bool GuildLine, bool Visible, string Special)? last;
+    (ushort Id, bool Shown, int Level, int AdventureLevel, int? Trophy, bool GuildLine, bool Visible, string Special)? last;
 
     /// <summary>
     /// FUN_141a5ff60's symbols before the insignia (uinametag.cpp:480-511): with a field property 5 (FindFieldProperty(5)),
@@ -58,7 +59,7 @@ public sealed class NameTagSymbolLine
     /// <summary>The line set again with its last inputs (after an option change).</summary>
     public void Refresh(MovieClipNode node, UiMovie movie, double scale, NametagSymbols table)
     {
-        if (last is { } k) Set(node, movie, scale, table, k.Id, k.Shown, k.Level, k.AdventureLevel, k.GuildLine, k.Special);
+        if (last is { } k) Set(node, movie, scale, table, k.Id, k.Shown, k.Level, k.AdventureLevel, k.GuildLine, k.Special, k.Trophy);
     }
 
     /// <summary>The levels the line was last set with ((-1, -1) before any); the checks' view.</summary>
@@ -73,12 +74,13 @@ public sealed class NameTagSymbolLine
         markClass != null && node?.FindClip("m_symbol") is { Visible: true } ? markSymbol : (ushort)0;
 
     /// <summary>setData's symbol part for the player's insignia, or for <paramref name="special"/> (<see cref="FieldOrTeam"/>)
-    /// when set; the same inputs again change nothing.</summary>
+    /// when set; <paramref name="trophy"/> is the player's proxy trophy tally (null without a proxy). The same inputs again
+    /// change nothing.</summary>
     public void Set(MovieClipNode node, UiMovie movie, double scale, NametagSymbols table, ushort id, bool shown, int level,
-                    int adventureLevel, bool guildLine, string special = null)
+                    int adventureLevel, bool guildLine, string special = null, int? trophy = null)
     {
         bool visible = OptionShown;
-        var key = (id, shown, level, adventureLevel, guildLine, visible, special);
+        var key = (id, shown, level, adventureLevel, trophy, guildLine, visible, special);
         if (last == key || node == null) return;
         last = key;
         var symbol = node.FindClip("m_symbol");
@@ -98,7 +100,7 @@ public sealed class NameTagSymbolLine
         else
         {
             var player = new NametagSymbols.Player(level, adventureLevel, 0, Array.Empty<uint>(), 0);
-            icon = table.IconRanked(id, player);
+            icon = table.Icon(id, player, trophy);
             text = !icon.Contains("level", StringComparison.OrdinalIgnoreCase) ? "" : sym.Condition switch
             {
                 NametagSymbols.Condition.Level => level.ToString(System.Globalization.CultureInfo.InvariantCulture),

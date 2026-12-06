@@ -7,7 +7,7 @@ namespace Ms2.Ui;
 
 /// <summary>
 /// CNametagSymbolTable (commonfiles/nametagsymboltable.cpp): the name tag symbols (insignias) of Table/nametagSymbol.xml by
-/// id, the rule that picks a symbol's icon (GetIconRanked) and the condition that unlocks it (CheckCondition).
+/// id, the rules that pick a symbol's icon (GetIconRanked, and GetIcon for the name tag) and the condition that unlocks it (CheckCondition).
 /// </summary>
 public sealed class NametagSymbols
 {
@@ -144,6 +144,36 @@ public sealed class NametagSymbols
             Condition.SurvivalLevel => Step(s.Icon, (ushort)(p?.SurvivalLevel ?? 0), SurvivalSteps, 5),
             _ => s.Icon,
         };
+    }
+
+    /// <summary>
+    /// GetIcon (@0x1406c6360, nametagsymboltable.cpp:304), the icon the name tag shows (UINameTag::Entity, uinametag.cpp:528):
+    /// a trophy symbol takes the step of the player's proxy trophy tally (WorldService::FindProxyObject by object id, its
+    /// m_score.Sum(): under 2000 "1000", under 3000 "2000", else "3000"; the bare icon without a proxy,
+    /// <paramref name="proxyTrophySum"/> null); a level symbol is "level50" to "level90" for a level in [step, step + 10)
+    /// (PC::vfunc_78), else ""; a Tencent VIP symbol is the icon and its grade (0 off the Tencent build, see
+    /// <see cref="CheckCondition"/>); any other symbol is <see cref="IconRanked"/>. "" for an unknown id.
+    /// </summary>
+    public string Icon(ushort id, Player p, int? proxyTrophySum)
+    {
+        if (Get(id) is not { } s) return "";
+        switch (s.Condition)
+        {
+            case Condition.TrophyPoint:
+                if (proxyTrophySum is not { } sum) return s.Icon;
+                return s.Icon + (sum < 2000 ? "1000" : sum < 3000 ? "2000" : "3000");
+            case Condition.Level:
+            {
+                ushort level = (ushort)(p?.Level ?? 0);
+                for (int step = 50; step <= 90; step += 10)
+                    if (level >= step && level < step + 10) return "level" + step.ToString(CultureInfo.InvariantCulture);
+                return "";
+            }
+            case Condition.TencentVip:
+                return s.Icon + "0";
+            default:
+                return IconRanked(id, p);
+        }
     }
 
     static readonly ushort[] AdventureSteps = { 1000, 700, 500, 300, 100 }, SurvivalSteps = { 60, 55, 45, 35, 25, 15, 5 };

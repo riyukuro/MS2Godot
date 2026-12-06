@@ -827,6 +827,11 @@ public sealed class MyCharacter {
         Changed?.Invoke();
     }
 
+    /// <summary>A proxy's trophy tally by object id (CProxyGameObject m_score.Sum(), the three counts AddPlayer kept); null without a
+    /// proxy (CNametagSymbolTable::GetIcon's null check, nametagsymboltable.cpp:316).</summary>
+    public int? ProxyTrophySum(int objectId) =>
+        proxies.TryGetValue(objectId, out var t) ? t.Combat + t.Adventure + t.Lifestyle : null;
+
     /// <summary>The own gear score: the own proxy's m_c8 (PC::vfunc_125 copies it into PCInfo m_3c8, pc.cpp:4114; the proxy is
     /// FindProxyObject of the own object id, pc.cpp:4138), 0 without one.</summary>
     public uint GearScore => User != null && proxies.TryGetValue(ObjectId, out var t) ? (uint) t.GearScore : 0;

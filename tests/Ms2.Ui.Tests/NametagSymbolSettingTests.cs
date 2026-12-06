@@ -152,4 +152,46 @@ public class NametagSymbolSettingTests
         }
         finally { Ms2.Net.MsTime.Restore(saved); }
     }
+
+    [Test]
+    [GameData]
+    public void TheNameTagIconFollowsGetIcon()
+    {
+        // GetIcon (@0x1406c6360, nametagsymboltable.cpp:304), the name tag's icon: the trophy step of the proxy's tally (the
+        // bare icon without a proxy), level50..level90 by the level (none under 50 or from 100), and GetIconRanked otherwise.
+        // Both data sets hold a trophy and a level symbol, and commonNameTag's classes are nametag_mark_trophy1000..3000 and
+        // nametag_mark_level50..90 (no bare "trophy" or "level" class).
+        Packs();
+        var t = new GameTables(packs, "en").NametagSymbols;
+        var p = new NametagSymbols.Player(55, 650, 0, Array.Empty<uint>(), 0);
+        var trophies = t.Ids.Where(i => t.Get(i).Condition == NametagSymbols.Condition.TrophyPoint).ToList();
+        var levels = t.Ids.Where(i => t.Get(i).Condition == NametagSymbols.Condition.Level).ToList();
+        Assert.That(trophies, Is.Not.Empty, "a trophy symbol");
+        Assert.That(levels, Is.Not.Empty, "a level symbol");
+        foreach (var id in trophies)
+        {
+            string icon = t.Get(id).Icon;
+            Assert.That(t.Icon(id, p, null), Is.EqualTo(icon), "no proxy: the bare icon");
+            Assert.That(t.Icon(id, p, 0), Is.EqualTo(icon + "1000"));
+            Assert.That(t.Icon(id, p, 1999), Is.EqualTo(icon + "1000"));
+            Assert.That(t.Icon(id, p, 2000), Is.EqualTo(icon + "2000"));
+            Assert.That(t.Icon(id, p, 2999), Is.EqualTo(icon + "2000"));
+            Assert.That(t.Icon(id, p, 3000), Is.EqualTo(icon + "3000"));
+        }
+        foreach (var id in levels)
+        {
+            Assert.That(t.Icon(id, p with { Level = 49 }, null), Is.Empty, "under level 50");
+            Assert.That(t.Icon(id, p with { Level = 50 }, null), Is.EqualTo("level50"));
+            Assert.That(t.Icon(id, p with { Level = 59 }, null), Is.EqualTo("level50"));
+            Assert.That(t.Icon(id, p with { Level = 60 }, 5000), Is.EqualTo("level60"));
+            Assert.That(t.Icon(id, p with { Level = 99 }, null), Is.EqualTo("level90"));
+            Assert.That(t.Icon(id, p with { Level = 100 }, null), Is.Empty, "past the last step");
+        }
+        foreach (var id in t.Ids.Where(i => t.Get(i).Condition is not (NametagSymbols.Condition.TrophyPoint
+                     or NametagSymbols.Condition.Level or NametagSymbols.Condition.TencentVip)))
+            Assert.That(t.Icon(id, p, 2500), Is.EqualTo(t.IconRanked(id, p)), $"symbol {id}: GetIconRanked");
+        foreach (var id in t.Ids.Where(i => t.Get(i).Condition == NametagSymbols.Condition.TencentVip))
+            Assert.That(t.Icon(id, p, null), Is.EqualTo(t.Get(id).Icon + "0"), "grade 0 off the Tencent build");
+        Assert.That(t.Icon(65535, p, 2500), Is.Empty, "an unknown id");
+    }
 }

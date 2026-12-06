@@ -13,6 +13,8 @@ namespace Ms2Godot.Tests;
 /// - another symbol replaces the mark (the old one goes); the symbol hidden hides m_symbol and keeps the mark, and shown again
 ///   shows the same mark (NameTag.setSymbol);
 /// - the player's level up and adventure level up (PC::vfunc_131 / vfunc_140's tag refresh) set the symbol line again with them;
+/// - GetIcon's rules: a level symbol shows nametag_mark_level50 / level60 by the level, a trophy symbol the step of the player's
+///   proxy tally (nametag_mark_trophy2000 / 3000), and without a proxy no mark;
 /// - the Display Player Symbol option turned off hides m_symbol on the next refresh, and turned on shows it again;
 /// - the field's property 5 (team 1 / 2 its names) and a PvP mode 3 team (red_team / blue_team) show before the insignia and
 ///   without its shown flag; property 5 applied sets the lines again;
@@ -57,14 +59,47 @@ public partial class NameTagSymbolCheck : Node3D
             Check(tags.SetSymbol(root, ids[1], true) && tags.ShownSymbol(root) == ids[1] && tags.MarkCount(root) == 1, "the same symbol again");
         }
         // the player's level and adventure level changes set the symbol line again with them (PC::vfunc_131 / vfunc_140 refresh
-        // the tag). No symbol of either data set shows the level: the one level symbol's icon is the bare "level", and
-        // commonNameTag has no nametag_mark_level class (setSymbol leaves the mark as it is), so the line's inputs are checked
+        // the tag)
         if (ids.Count > 0) tags.SetSymbol(root, ids[0], true);
         Check(tags.SymbolLevels(root) == (50, 10), $"the line's levels before: {tags.SymbolLevels(root)}");
         Check(tags.SetLevels(root, 51, 12) && tags.SymbolLevels(root) == (51, 12), $"the line's levels after the level up: {tags.SymbolLevels(root)}, want (51, 12)");
-        ushort levelId = 0;
-        for (int id = 1; id < 1000 && levelId == 0; id++)
-            if (table.Get((ushort)id) is { Condition: Ms2.Ui.NametagSymbols.Condition.Level }) levelId = (ushort)id;
+        ushort levelId = 0, trophyId = 0;
+        for (int id = 1; id < 1000; id++)
+        {
+            if (levelId == 0 && table.Get((ushort)id) is { Condition: Ms2.Ui.NametagSymbols.Condition.Level }) levelId = (ushort)id;
+            if (trophyId == 0 && table.Get((ushort)id) is { Condition: Ms2.Ui.NametagSymbols.Condition.TrophyPoint }) trophyId = (ushort)id;
+        }
+        // GetIcon (@0x1406c6360): a level symbol shows level50..level90 by the level, a trophy symbol the step of the player's
+        // proxy tally; without the proxy its bare icon has no class and setSymbol leaves the mark as it is
+        Check(levelId != 0 && trophyId != 0, $"level symbol {levelId}, trophy symbol {trophyId}");
+        if (levelId != 0)
+        {
+            tags.SetSymbol(root, levelId, true);
+            Check(tags.ShownMark(root) == "nametag_mark_level50", $"the level 51 player's level symbol shows {tags.ShownMark(root)}");
+            tags.SetLevels(root, 64, 12);
+            Check(tags.ShownMark(root) == "nametag_mark_level60", $"the level 64 player's level symbol shows {tags.ShownMark(root)}");
+            tags.SetLevels(root, 51, 12);
+        }
+        if (trophyId != 0)
+        {
+            var trophy = new System.Collections.Generic.Dictionary<int, int> { [7] = 2400 };
+            tags.ProxyTrophy = id => trophy.TryGetValue(id, out var v) ? v : null;
+            var bare = new Node3D { Name = "Bare" }; var bareModel = new Node3D { Name = "Model" };
+            AddChild(bare); bare.AddChild(bareModel);
+            tags.AddPc(bare, bareModel, "Model", new FieldAddUser
+            {
+                ObjectId = 11, User = new UserBlock { CharacterId = 110, Name = "Bare", Level = 50, PrestigeLevel = 10 },
+                Insignia = (short)trophyId, InsigniaShown = true,
+            }, false);
+            Check(tags.ShownMark(bare) == null, $"a trophy symbol without a proxy shows {tags.ShownMark(bare)}");
+            tags.SetSymbol(root, trophyId, true);
+            Check(tags.ShownMark(root) == "nametag_mark_trophy2000", $"a tally of 2400 shows {tags.ShownMark(root)}");
+            trophy[7] = 3000;
+            tags.SetSymbol(root, ids.Count > 0 ? ids[0] : (ushort)0, true);
+            tags.SetSymbol(root, trophyId, true);
+            Check(tags.ShownMark(root) == "nametag_mark_trophy3000", $"a tally of 3000 shows {tags.ShownMark(root)}");
+            tags.ProxyTrophy = null;
+        }
         // the Display Player Symbol option
         var status = GameOptions.Current?.StatusOption;
         Check(status != null, "no option store");
@@ -131,7 +166,7 @@ public partial class NameTagSymbolCheck : Node3D
         Check(tags.ShownMark(red) == "nametag_mark_red_team" && tags.ShownMark(other) == null, "without property 5 the PvP team again");
         Check(!tags.SetSymbol(new Node3D(), 1, true), "a root with no tag was changed");
         Check(!tags.SetLevels(new Node3D(), 1, 1), "a root with no tag took a level");
-        GD.Print($"name tag symbol: symbols {string.Join(",", ids)}, level symbol {levelId}");
+        GD.Print($"name tag symbol: symbols {string.Join(",", ids)}, level symbol {levelId}, trophy symbol {trophyId}");
         GD.Print($"name tag symbol: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }

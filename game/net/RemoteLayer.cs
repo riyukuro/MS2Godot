@@ -678,6 +678,7 @@ public sealed partial class RemoteLayer : Node3D
         {
             InParty = id => LiveSession.Instance?.Party is { } p && p.PartyId != 0 && p.Find(id) != null,
             FieldSymbol = () => LiveSession.Instance?.FieldProperties.UserTagSymbol,
+            ProxyTrophy = id => LiveSession.Instance?.Me.ProxyTrophySum(id),
             Hostile = PcHostileToOwn,
             PcHidden = (id, buffHidden) => users.TryGetValue(id, out var u) && u.Pc is { } pc
                 ? Ms2.Ui.Hud.PcNameTagRules.Hidden(pc.States.Cur, pc.States.Dead, pc.BarCulled, buffHidden) : buffHidden,

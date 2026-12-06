@@ -65,6 +65,9 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
     /// <see cref="Ms2.Ui.Hud.PcNameTagRules.Hidden"/> of the player's state, death and culling takes it away. One lookup per tag
     /// per frame; without it the buff flag alone hides the tag.</summary>
     public Func<int, bool, bool> PcHidden;
+    /// <summary>A player's proxy trophy tally by object id, null without its proxy (GetIcon's trophy step,
+    /// <see cref="Ms2.Ui.NametagSymbols.Icon"/>); without it a trophy symbol shows its bare icon.</summary>
+    public Func<int, int?> ProxyTrophy;
     public int Count => tags.Count;
     /// <summary>The tag colour of an actor root now (the live run's view); null without a tag.</summary>
     public Color? ColorOf(Node3D root) => tags.TryGetValue(root, out var t) ? t.Color : null;
@@ -283,7 +286,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
     /// <summary>The tag's symbol line (<see cref="NameTagSymbolLine"/>).</summary>
     void Symbol(Tag t) =>
         t.Symbol.Set(t.Node, movie, u, tables.NametagSymbols, t.Insignia, t.InsigniaShown, t.Level, t.PrestigeLevel, t.GuildLine,
-                     NameTagSymbolLine.FieldOrTeam(FieldSymbol(), t.Team, t.PvpPoint, t.PvpMode));
+                     NameTagSymbolLine.FieldOrTeam(FieldSymbol(), t.Team, t.PvpPoint, t.PvpMode), ProxyTrophy?.Invoke(t.ObjectId));
 
     void Add(Tag t)
     {
