@@ -47,7 +47,12 @@ public class PlayInstrumentDialogTests
         public void Settle() { for (int i = 0; i < 60; i++) Host.Player.Tick(); }
         public byte[] Bytes(IOutPacket p) { var w = new Maple2.PacketLib.Tools.ByteWriter(); p.Write(w); return w.ToArray(); }
         public List<byte> Modes() { var l = new List<byte>(); foreach (var p in Sent) l.Add(Bytes(p)[0]); return l; }
+        public readonly List<int> InventoryTabs = new();
+        public int Now = 1000;
     }
+
+    /// <summary>The movie's drag sends the bag slot's binding name; the rig's bag holds item uid u at "InventoryDialog.u".</summary>
+    static string Slot(long uid) => "InventoryDialog." + uid;
 
     static Item ItemOf(int type, long uid, int uses = 5)
     {
@@ -58,7 +63,7 @@ public class PlayInstrumentDialogTests
         return it;
     }
 
-    static Rig Open(string set, int slotCount = 3, int defaultOctave = 5, bool percussion = false)
+    static Rig Open(string set, int slotCount = 3, string defaultOctave = "o5", bool percussion = false, bool inventoryClosed = false)
     {
         var (packs, src) = Data(set);
         var r = new Rig();
@@ -84,6 +89,10 @@ public class PlayInstrumentDialogTests
             Table = table,
             FindItem = r.M.FindItem,
             ShowCloseBox = r.CloseBoxes.Add,
+            SlotItemUid = key => key.StartsWith("InventoryDialog.") && long.TryParse(key["InventoryDialog.".Length..], out long u) && r.Items.ContainsKey(u) ? u : 0,
+            InventoryClosed = () => inventoryClosed,
+            OpenInventoryAtTab = r.InventoryTabs.Add,
+            Tick = () => r.Now,
         };
         var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
         var (rt, p) = src.Open(r.C.Movie, x => x.Budget = 40_000_000);
@@ -98,9 +107,9 @@ public class PlayInstrumentDialogTests
     [GameData]
     public void Loads_with_the_octave_and_the_slot_count_of_the_instrument(string set)
     {
-        var r = Open(set, slotCount: 2, defaultOctave: 5);
+        var r = Open(set, slotCount: 2, defaultOctave: "o5");
         Assert.That(r.C.IsClosed, Is.False);
-        Assert.That(r.C.Octave, Is.EqualTo(5));
+        Assert.That(r.C.Octave, Is.EqualTo(4), "m_nOctave is 4 from the constructor; the category's defaultOctave text is the market preview's");
         Assert.That(r.C.SlotCount, Is.EqualTo(2));
         Assert.That(r.C.TabIndex, Is.EqualTo(0));
         Assert.That(r.M.Ensemble, Is.True, "the keyboard tab is the ensemble mode");
@@ -113,7 +122,7 @@ public class PlayInstrumentDialogTests
         var r = Open(set);
         Assert.That(r.C.OnCallback("OnKeyPress", new object[] { 3 }), Is.True);
         Assert.That(r.Modes(), Is.EqualTo(new List<byte> { 0, 1 }));
-        int note = 5 * 12 + 11 + 3;
+        int note = 4 * 12 + 11 + 3;
         Assert.That(r.Sent[1], Is.EqualTo(PlayInstrumentRequest.Note(InstrumentManager.NoteMessage(0, note, 100))));
         Assert.That(r.M.PcSub, Is.EqualTo(InstrumentManager.StateNotes));
         Assert.That(r.C.OnCallback("OnKeyUp", new object[] { 3 }), Is.True);
@@ -142,9 +151,8 @@ public class PlayInstrumentDialogTests
     [GameData]
     public void The_octave_stays_inside_1_to_7(string set)
     {
-        var r = Open(set, defaultOctave: 6);
-        r.C.OnCallback("OnOctave", new object[] { 1 });
-        r.C.OnCallback("OnOctave", new object[] { 1 });
+        var r = Open(set, defaultOctave: "o6");
+        for (int i = 0; i < 4; i++) r.C.OnCallback("OnOctave", new object[] { 1 });
         Assert.That(r.C.Octave, Is.EqualTo(7));
         for (int i = 0; i < 9; i++) r.C.OnCallback("OnOctave", new object[] { -1 });
         Assert.That(r.C.Octave, Is.EqualTo(1));
@@ -159,12 +167,12 @@ public class PlayInstrumentDialogTests
         r.C.OnCallback("OnSelectTab", new object[] { 1 });
         Assert.That(r.M.Ensemble, Is.False);
         Assert.That(r.C.Mode, Is.EqualTo(1));
-        r.C.OnCallback("OnItemDragEnd", new object[] { 1, "", ScoreUidA.ToString() });
+        r.C.OnCallback("OnItemDragEnd", new object[] { 1, Slot(ScoreUidA), null });
         Assert.That(r.C.Scores[0]?.Uid, Is.EqualTo(ScoreUidA));
-        r.C.OnCallback("OnItemDragEnd", new object[] { 2, "", ScoreUidA.ToString() });
+        r.C.OnCallback("OnItemDragEnd", new object[] { 2, Slot(ScoreUidA), null });
         Assert.That(r.C.Scores[0], Is.Null, "the same score moves to the new slot");
         Assert.That(r.C.Scores[1]?.Uid, Is.EqualTo(ScoreUidA));
-        Assert.DoesNotThrow(() => r.C.OnCallback("OnItemDragEnd", new object[] { 3, "", "not a uid" }), "a value that is no uid is ignored");
+        Assert.DoesNotThrow(() => r.C.OnCallback("OnItemDragEnd", new object[] { 3, "InventoryDialog.99", null }), "a binding with no item is ignored");
         Assert.That(r.C.Scores[1]?.Uid, Is.EqualTo(ScoreUidA));
         r.C.OnCallback("onClearSlot", new object[] { 2 });
         Assert.That(r.C.Scores[1], Is.Null);
@@ -177,7 +185,7 @@ public class PlayInstrumentDialogTests
         var r = Open(set);
         r.Items[ScoreUidA] = ItemOf(0xc, ScoreUidA, uses: 0);
         r.C.OnCallback("OnSelectTab", new object[] { 1 });
-        r.C.OnCallback("OnItemDragEnd", new object[] { 1, "", ScoreUidA.ToString() });
+        r.C.OnCallback("OnItemDragEnd", new object[] { 1, Slot(ScoreUidA), null });
         Assert.That(r.C.Scores[0], Is.Null);
     }
 
@@ -191,7 +199,7 @@ public class PlayInstrumentDialogTests
         r.C.OnCallback("onPlayNote", Array.Empty<object>());
         Assert.That(r.Boxes, Is.EqualTo(new[] { "s_play_instrument_ui_need_score" }));
         Assert.That(r.Sent, Is.Empty);
-        r.C.OnCallback("OnItemDragEnd", new object[] { 1, "", ScoreUidB.ToString() });
+        r.C.OnCallback("OnItemDragEnd", new object[] { 1, Slot(ScoreUidB), null });
         r.C.OnCallback("onPlayNote", Array.Empty<object>());
         Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { PlayInstrumentRequest.PlayScore(InstrumentUid, ScoreUidB) }));
         Assert.That(r.C.Mode, Is.EqualTo(2), "locked until the server answers");
@@ -209,7 +217,7 @@ public class PlayInstrumentDialogTests
     {
         var r = Open(set);
         r.C.OnCallback("OnSelectTab", new object[] { 1 });
-        r.C.OnCallback("OnItemDragEnd", new object[] { 1, "", ScoreUidA.ToString() });
+        r.C.OnCallback("OnItemDragEnd", new object[] { 1, Slot(ScoreUidA), null });
         r.C.OnCallback("onNoteRadioSelectChange", new object[] { 1 });
         r.Sent.Clear();
         r.C.OnCallback("onPlayNote", Array.Empty<object>());
@@ -228,7 +236,7 @@ public class PlayInstrumentDialogTests
     {
         var r = Open(set);
         r.C.OnCallback("OnSelectTab", new object[] { 1 });
-        r.C.OnCallback("OnItemDragEnd", new object[] { 1, "", ScoreUidA.ToString() });
+        r.C.OnCallback("OnItemDragEnd", new object[] { 1, Slot(ScoreUidA), null });
         r.C.OnCallback("onPlayNote", Array.Empty<object>());
         r.M.OnPacket(new InstrumentMessage.ScoreStart(0, 0, 5, default, 100, 40, 0, false, ""));
         Assert.That(r.M.Performing, Is.True);
@@ -240,13 +248,105 @@ public class PlayInstrumentDialogTests
         Assert.That(r.M.PcSub, Is.EqualTo(InstrumentManager.StateIdle));
     }
 
+    /// <summary>UpdateSlotCount @0x14100f1f0: the ensemble shows one slot and empties the others; solo shows the instrument's count.
+    /// SetMode ends with it (uiplayinstrumentdialog.cpp:1160).</summary>
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_ensemble_keeps_one_score_slot_and_empties_the_rest(string set)
+    {
+        var r = Open(set);
+        r.C.OnCallback("OnSelectTab", new object[] { 1 });
+        r.C.OnCallback("OnItemDragEnd", new object[] { 1, Slot(ScoreUidA), null });
+        r.C.OnCallback("OnItemDragEnd", new object[] { 2, Slot(ScoreUidB), null });
+        Assert.That(r.C.Scores[1]?.Uid, Is.EqualTo(ScoreUidB));
+        r.C.OnCallback("onNoteRadioSelectChange", new object[] { 1 });
+        Assert.That(r.C.Scores[0]?.Uid, Is.EqualTo(ScoreUidA));
+        Assert.That(r.C.Scores[1], Is.Null, "slot 2 is past the ensemble's one slot");
+        r.C.OnCallback("onNoteRadioSelectChange", new object[] { 0 });
+        r.C.OnCallback("OnItemDragEnd", new object[] { 3, Slot(ScoreUidB), null });
+        Assert.That(r.C.Scores[2]?.Uid, Is.EqualTo(ScoreUidB), "solo takes the instrument's three slots again");
+    }
+
+    /// <summary>OnLoadComplete @0x14100a470 (uiplayinstrumentdialog.cpp:419-466): a closed inventory is opened at tab 7, an open one is left.</summary>
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_load_opens_a_closed_inventory_at_tab_7(string set)
+    {
+        Assert.That(Open(set, inventoryClosed: true).InventoryTabs, Is.EqualTo(new[] { 7 }));
+        Assert.That(Open(set).InventoryTabs, Is.Empty);
+    }
+
+    /// <summary>SetScore @0x14100ca90 (:904): an empty custom score (FUN_140525730: custom note, a music block without a writer) does not
+    /// fill a slot, a written one does.</summary>
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void An_empty_custom_score_does_not_fill_a_slot(string set)
+    {
+        var r = Open(set);
+        var custom = r.Items[ScoreUidA];
+        custom.Data.CustomNote = true;
+        custom.Record.HasMusic = true; custom.Record.MusicTitle = "t"; custom.Record.MusicWriter = ""; custom.Record.MusicCategory = 7;
+        r.C.OnCallback("OnSelectTab", new object[] { 1 });
+        r.C.OnCallback("OnItemDragEnd", new object[] { 1, Slot(ScoreUidA), null });
+        Assert.That(r.C.Scores[0], Is.Null);
+        custom.Record.MusicWriter = "w";
+        r.C.OnCallback("OnItemDragEnd", new object[] { 1, Slot(ScoreUidA), null });
+        Assert.That(r.C.Scores[0]?.Uid, Is.EqualTo(ScoreUidA));
+    }
+
+    /// <summary>The slot of OnSetScore (:922-939): writer is always a member ("" without one), recommendInstrument names the custom
+    /// score's own category (FUN_140529aa0), playTime is the duration cut to whole seconds.</summary>
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_score_slot_carries_the_five_members(string set)
+    {
+        var r = Open(set);
+        var custom = r.Items[ScoreUidA];
+        custom.Data.CustomNote = true;
+        custom.Record.HasMusic = true; custom.Record.MusicTitle = "t"; custom.Record.MusicWriter = "w"; custom.Record.MusicCategory = 7;
+        custom.Record.MusicDuration = 61_999;
+        var slot = r.C.ScoreInfo(custom);
+        Assert.That(slot, Is.Not.Null);
+        string Member(string n) => Rt.ToString(r.Host.Get(slot, n));
+        Assert.That(Member("itemGUID"), Is.EqualTo(ScoreUidA.ToString()));
+        Assert.That(Member("recommendInstrument"), Does.Not.Contain("{0}"));
+        var plain = r.Items[ScoreUidB];
+        plain.Data.MusicRecommendCategory = 999;
+        var none = r.C.ScoreInfo(plain);
+        Assert.That(Rt.ToString(r.Host.Get(none, "writer")), Is.EqualTo(""), "no writer is an empty member");
+        Assert.That(r.C.RecommendCategoryName(plain), Is.EqualTo(""), "a category the table does not hold has no name");
+        Assert.That(r.C.RecommendCategoryName(custom), Is.Not.Empty);
+    }
+
+    /// <summary>vfunc_72 @0x14100b1e0: a passed end tick stops the play and clears both ticks; TickAutoPlay @0x14100d920 replays the
+    /// slots while auto-play is on and the manager is idle.</summary>
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_frame_replays_the_scores_while_auto_play_is_on(string set)
+    {
+        var r = Open(set);
+        r.C.OnCallback("OnSelectTab", new object[] { 1 });
+        r.C.OnCallback("OnItemDragEnd", new object[] { 1, Slot(ScoreUidA), null });
+        r.C.OnCallback("onPlayNote", Array.Empty<object>());
+        Assert.That(r.C.AutoPlay, Is.True);
+        r.M.OnPacket(new InstrumentMessage.ScoreStart(0, 0, 5, default, 100, 40, 0, false, ""));
+        r.M.OnPacket(new InstrumentMessage.Stop(0, 5, true));
+        Assert.That(r.C.Mode, Is.EqualTo(1));
+        r.Sent.Clear();
+        r.C.Update();
+        Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { PlayInstrumentRequest.PlayScore(InstrumentUid, ScoreUidA) }), "the next frame plays the slots again");
+        Assert.That(r.C.Mode, Is.EqualTo(2));
+        r.C.OnCallback("onStopNote", Array.Empty<object>());
+        Assert.That(r.C.AutoPlay, Is.False);
+    }
+
     [TestCaseSource(nameof(Sets))]
     [GameData]
     public void Closing_while_a_score_plays_asks_first_and_a_yes_closes(string set)
     {
         var r = Open(set);
         r.C.OnCallback("OnSelectTab", new object[] { 1 });
-        r.C.OnCallback("OnItemDragEnd", new object[] { 1, "", ScoreUidA.ToString() });
+        r.C.OnCallback("OnItemDragEnd", new object[] { 1, Slot(ScoreUidA), null });
         r.C.OnCallback("onPlayNote", Array.Empty<object>());
         r.M.OnPacket(new InstrumentMessage.ScoreStart(0, 0, 5, default, 100, 40, 0, false, ""));
         r.Sent.Clear();

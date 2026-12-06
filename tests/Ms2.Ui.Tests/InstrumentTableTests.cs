@@ -35,6 +35,20 @@ public class InstrumentTableTests
         Assert.That(missing, Is.Zero);
     }
 
+    /// <summary>CInstrumentCategoryData m_strDefaultOctave is a CString (unit_14072bdc0_instrumenttable.cpp:106): the data's text is kept
+    /// as written; an int parse of it gave 0 for every category.</summary>
+    [Test, GameData]
+    public void The_default_octave_is_the_category_text()
+    {
+        var t = Table();
+        var texts = new List<string>();
+        for (int id = 0; id < 1000; id++)
+            if (t.FindCategory(id) is { } c && c.DefaultOctave.Length > 0) texts.Add(c.DefaultOctave);
+        TestContext.Out.WriteLine(string.Join(",", texts.Distinct()));
+        Assert.That(texts, Is.Not.Empty);
+        Assert.That(texts.Any(x => !int.TryParse(x, out _)), Is.True, "the data holds note-name text, not a number");
+    }
+
     /// <summary>
     /// Every score item carries its music score row (CItemDataTable::LoadMusicScore @0x14055ad50, itemdatatable.cpp:1186; ItemMusicScore::LoadElement,
     /// itemdatastruct.cpp:1883): table/musicscore.xml where the data has it (KMS keeps the rows only there), else the item file's own &lt;MusicScore&gt;.
@@ -78,7 +92,7 @@ public class InstrumentTableTests
     [Test]
     public void Percussion_is_a_percussion_id_above_zero()
     {
-        var t = InstrumentTable.Of(new[] { new InstrumentTable.Instrument(1, 2, 0, 3) }, new[] { new InstrumentTable.Category(2, 40, 5, 4) });
+        var t = InstrumentTable.Of(new[] { new InstrumentTable.Instrument(1, 2, 0, 3) }, new[] { new InstrumentTable.Category(2, 40, 5, "o4") });
         Assert.That(t.CategoryOfInstrument(1)!.Value.IsPercussion, Is.True);
         Assert.That(t.CategoryOfInstrument(2), Is.Null);
     }

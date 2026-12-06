@@ -16,8 +16,11 @@ public sealed class InstrumentTable
     /// <summary>An instrument: its category, the equip item that opens it and how many scores a solo relay holds.</summary>
     public readonly record struct Instrument(int Id, int Category, int EquipItemId, int SoloRelayScoreCount);
 
-    /// <summary>A category: the General MIDI program, the percussion id (above 0: a drum kit) and the keyboard's default octave.</summary>
-    public readonly record struct Category(int Id, int GmId, int PercussionId, int DefaultOctave)
+    /// <summary>A category: the General MIDI program, the percussion id (above 0: a drum kit) and the default octave text.
+    /// CInstrumentCategoryData m_strDefaultOctave is a CString read raw (unit_14072bdc0_instrumenttable.cpp:106, "" without the
+    /// attribute; the data holds a note name such as "o4"); only the meret market's preview puts it in front of its notes
+    /// (StringFormat("{0}{1}", m_strDefaultOctave, ...), uimeratmarketdialog.cpp:4930): the instrument dialog starts at octave 4.</summary>
+    public readonly record struct Category(int Id, int GmId, int PercussionId, string DefaultOctave)
     {
         /// <summary>IsPercussion: a percussion id above 0.</summary>
         public bool IsPercussion => PercussionId > 0;
@@ -44,7 +47,7 @@ public sealed class InstrumentTable
         foreach (var e in Rows(packs, "table/instrumentinfo.xml", "instrument"))
             t.instruments[Num(e, "id")] = new Instrument(Num(e, "id"), Num(e, "category"), Num(e, "equipItemId"), Num(e, "soloRelayScoreCount"));
         foreach (var e in Rows(packs, "table/instrumentcategoryinfo.xml", "category"))
-            t.categories[Num(e, "id")] = new Category(Num(e, "id"), Num(e, "GMId"), Num(e, "percussionId"), Num(e, "defaultOctave"));
+            t.categories[Num(e, "id")] = new Category(Num(e, "id"), Num(e, "GMId"), Num(e, "percussionId"), (string)e.Attribute("defaultOctave") ?? "");
         return t;
     }
 

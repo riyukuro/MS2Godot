@@ -131,7 +131,7 @@ public class WriteMusicDialogTests
         var r = new Rig();
         var table = InstrumentTable.Of(
             new[] { new InstrumentTable.Instrument(1, 7, 0, 3) },
-            new[] { new InstrumentTable.Category(7, 40, 0, 5), new InstrumentTable.Category(8, 20, 38, 4) });
+            new[] { new InstrumentTable.Category(7, 40, 0, "o5"), new InstrumentTable.Category(8, 20, 38, "o4") });
         r.M = new InstrumentManager
         {
             Send = r.Sent.Add,

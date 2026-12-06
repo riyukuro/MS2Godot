@@ -93,6 +93,14 @@ public partial class HudScene
             IsPartyLeader = () => live.Party.IsLeader(live.CharacterId),
             Tick = () => live.ClientTick,
             SavedTab = instrumentTab,
+            SlotItemUid = key => inventory?.FindSlotItem(key)?.Uid ?? 0,
+            InventoryClosed = () => !InventoryOpen,
+            // OpenDialog(0x4e2d), then UIInventoryDialog::FUN_141999d40(tab): the bar's index, or m_194 (the bag's tab the load binds)
+            OpenInventoryAtTab = tab =>
+            {
+                OpenInventory();
+                if (inventory is { IsClosed: false } inv && !inv.ShowTab(tab)) inv.View?.SelectTab(tab);
+            },
         };
         c.Unloaded += () =>
         {
