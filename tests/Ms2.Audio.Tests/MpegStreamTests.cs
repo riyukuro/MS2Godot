@@ -14,8 +14,6 @@ namespace Ms2.Audio.Tests;
 [DataFixture]
 public class MpegStreamTests
 {
-    const float Scale = 1f / 32768f;
-
     static IEnumerable<(string Name, byte[] Mpeg)> Samples(params string[] banks)
     {
         var d = DataSets.Dir();
@@ -61,7 +59,7 @@ public class MpegStreamTests
         for (long i = 0; i < got.Length / 2; i++)
         {
             long f = frameOf(from + i);
-            float l = pcm[(int)(f * channels)] * Scale, r = channels == 2 ? pcm[(int)(f * channels + 1)] * Scale : l;
+            float l = (float)(pcm[(int)(f * channels)] / 32767.0), r = channels == 2 ? (float)(pcm[(int)(f * channels + 1)] / 32767.0) : l;
             if (got[(int)(i * 2)] != l || got[(int)(i * 2 + 1)] != r) return i;
         }
         return -1;

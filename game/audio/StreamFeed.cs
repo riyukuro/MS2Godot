@@ -10,10 +10,13 @@ namespace Ms2Godot;
 /// <summary>
 /// One player's sound read from its compressed frames as it plays (<see cref="MpegStream"/>), in place of a stream of its
 /// whole decoded PCM: the player plays an <see cref="AudioStreamGenerator"/> at the sound's rate, and <see cref="StreamFeeder"/>'s
-/// thread keeps that playback's buffer filled from a <see cref="MpegStreamCursor"/>. Each sample is the 16-bit value / 32768,
+/// thread keeps that playback's buffer filled from a <see cref="MpegStreamCursor"/>. Each sample is the 16-bit value / 32767.0,
 /// as the engine reads 16-bit stream data, so the voice hears the samples the decoded stream held, with its loop and fade-in
-/// (MpegStreamTests). <see cref="Start"/> fills the start before the mix can read it (under the audio server's lock), so a
-/// start plays its first sample at once as a stream's does. The position is the start's plus the frames the mix has taken.
+/// (MpegStreamTests). <see cref="Start"/> fills the start before the mix can read it (under the audio server's lock) and then
+/// primes the resampler on it, so a start plays its first sample at once as a stream's does: the generator's own start primes
+/// the resampler before its playback is active, which reads nothing and would put 128 frames of silence (2.9 ms at 44.1 kHz)
+/// before the sound, and a mix rate other than the sound's would then resample it on another phase than the stream's. The
+/// position is the start's plus the frames the mix has taken.
 /// A sound played once that has been heard to its end runs the owner's drain call on the main thread, where a stream's
 /// player would have finished; until its owner stops it the buffer gets silence.
 /// </summary>
@@ -40,6 +43,8 @@ public sealed class StreamFeed
     bool ended, drainPosted;
     // the feeder's own (one feeder thread): the chunk it decodes into, outside the lock
     readonly Vector2[] chunk = new Vector2[Chunk];
+    // the main thread's own: a start's prefill, decoded into it and copied by the push (one array for every start)
+    static readonly Vector2[] first = new Vector2[Prefill];
 
     /// <param name="drained">Run on the main thread when a sound played once has been heard to its end, with the
     /// <see cref="Generation"/> of that start (a start or stop since makes it stale).</param>
@@ -64,14 +69,14 @@ public sealed class StreamFeed
     /// <summary>
     /// Plays <paramref name="source"/> from <paramref name="from"/> (the cursor's frames: for a
     /// loop with a fade-in, its baked stream's). <paramref name="play"/> starts the player (its Play); the start's frames are
-    /// in the new playback's buffer before the mix runs again. Main thread.
+    /// in the new playback's buffer before the mix runs again. Main thread: the cursor and the prefill's decode (a few MPEG
+    /// frames, about 0.5 ms) run here so the start is heard at once.
     /// </summary>
     public void Start(Action play, Func<AudioStreamPlayback> getPlayback, MpegStream source, int fadeFrames, bool loops, long from)
     {
         var c = new MpegStreamCursor(source, fadeFrames, loops);
         c.Seek(from);
         long begin = c.Position;
-        var first = new Vector2[Prefill];
         int n = c.Read(MemoryMarshal.Cast<Vector2, float>(first.AsSpan()), Prefill);
         lock (gate)
         {
@@ -85,6 +90,9 @@ public sealed class StreamFeed
                 capacity = playback.GetFramesAvailable();
                 int take = Math.Min(n, capacity);
                 if (take > 0) playback.PushBuffer(first.AsSpan(0, take));
+                // the resampler's history and first block from the frames just pushed, as AudioStreamPlaybackWAV::start
+                // fills it (active first, then begin_resample); the generator's start ran it on an inactive playback
+                playback.BeginResample();
                 // a prefill longer than the buffer (a buffer under Prefill frames): the cursor goes back to the frames not pushed
                 if (take < n) c.Seek(begin + take);
                 cursor = c;

@@ -82,7 +82,8 @@ public sealed class MpegStream
 
 /// <summary>
 /// One voice's place in a <see cref="MpegStream"/>: reads the sound from a PCM frame on, as interleaved stereo floats (a
-/// mono sound in both channels), each sample the 16-bit PCM value / 32768 as Godot's 16-bit stream data is read. Two kinds
+/// mono sound in both channels), each sample the 16-bit PCM value / 32767.0 as Godot's 16-bit stream data is read
+/// (AudioStreamPlaybackWAV::_mix_internal: final / 32767.0, so a voice hears the samples the decoded stream gave). Two kinds
 /// of play: once to the end, or a loop. A loop with a fade-in of n frames is the stream <see cref="EventFadeIn.BakeInPlace"/>
 /// makes, its frame t the sound's frame t mod length at gain <see cref="EventFadeIn.Gain"/>(t, n): the faded first pass,
 /// then the loop range [n, n + length), the sound rotated to start at n, played over and over. Positions are in that
@@ -153,7 +154,6 @@ public sealed class MpegStreamCursor
     {
         frames = Math.Min(frames, stereo.Length / 2);
         int read = 0, ch = source.Channels;
-        const float scale = 1f / 32768f;
         while (read < frames)
         {
             if (used >= have && !Advance()) break;
@@ -167,15 +167,15 @@ public sealed class MpegStreamCursor
                 for (int i = 0; i < run; i++, t++, s += ch, o += 2)
                 {
                     float g = EventFadeIn.Gain((int)t, fadeFrames);
-                    float l = (short)(int)MathF.Round(pcm[s] * g) * scale;
+                    float l = Sample((short)(int)MathF.Round(pcm[s] * g));
                     stereo[o] = l;
-                    stereo[o + 1] = ch == 2 ? (short)(int)MathF.Round(pcm[s + 1] * g) * scale : l;
+                    stereo[o + 1] = ch == 2 ? Sample((short)(int)MathF.Round(pcm[s + 1] * g)) : l;
                 }
             }
             else if (ch == 2)
-                for (int i = 0; i < run * 2; i++) stereo[o + i] = pcm[s + i] * scale;
+                for (int i = 0; i < run * 2; i++) stereo[o + i] = Sample(pcm[s + i]);
             else
-                for (int i = 0; i < run; i++, o += 2) stereo[o] = stereo[o + 1] = pcm[s + i] * scale;
+                for (int i = 0; i < run; i++, o += 2) stereo[o] = stereo[o + 1] = Sample(pcm[s + i]);
             used += run;
             read += run;
             position += run;
@@ -183,6 +183,10 @@ public sealed class MpegStreamCursor
         }
         return read;
     }
+
+    /// <summary>A 16-bit sample as the engine reads a 16-bit stream's (AudioStreamPlaybackWAV::_mix_internal, final / 32767.0
+    /// in double, stored as float): the same float, so the streamed voice and the stream it replaces mix the same.</summary>
+    public static float Sample(short x) => (float)(x / 32767.0);
 
     /// <summary>The next MPEG frame's 16-bit PCM, for a pass over the sound played once; false at its end.</summary>
     internal bool NextFrame(out ReadOnlySpan<short> samples)
