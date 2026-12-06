@@ -9,6 +9,9 @@ public static class LayoutJson
     /// <param name="loader">resolves an imported movie by name without extension (for example "component_v1"); null skips the library</param>
     public static JsonObject Build(SwfMovie m, string movieName, Func<string, SwfMovie> loader = null)
     {
+        // a light movie would build an empty layout without a word: the caller passed the shared light movie where the
+        // full parse is needed
+        if (m.IsLight) throw new ArgumentException($"{movieName}: a layout needs the full parse, not a light movie", nameof(m));
         var o = new JsonObject
         {
             ["movie"] = movieName,
@@ -96,6 +99,7 @@ public static class LayoutJson
             SwfMovie im;
             try { im = loader(key); } catch { im = null; }
             if (im == null) continue;
+            if (im.IsLight) throw new ArgumentException($"the import {key} came as a light movie; a layout needs the full parse", nameof(loader));
             var wanted = new Dictionary<string, int>();
             foreach (var (id, name) in im.SymbolClasses.Concat(im.Exports))
                 if (id != 0 && !local.Contains(name) && (refs.Contains(name) || refs.Contains(name.Substring(name.LastIndexOf('.') + 1)))) wanted[name] = id;

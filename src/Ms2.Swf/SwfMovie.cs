@@ -50,6 +50,10 @@ public sealed class SwfMovie
     bool light;
     int glyphsOf = -1;
 
+    /// <summary>True for a <see cref="ParseLight"/> movie: it holds no display list, shapes, sprites or text, so a layout
+    /// cannot be built from it.</summary>
+    public bool IsLight => light;
+
     readonly object abcLock = new();
     List<(string Name, Abc.AbcFile Abc)> abc;
 
@@ -176,7 +180,7 @@ public sealed class SwfMovie
     /// <returns>0 parsed, 1 skipped (nothing layout-relevant in it)</returns>
     int HandleTag(int code, SwfReader r, Timeline tl, List<TimelineOp> ops, bool top)
     {
-        if (light && LayoutOnly(code)) return 1;
+        if (light && LayoutOnly(code)) { SkipCharacter(code, r); return 1; }
         switch (code)
         {
             case 1: // ShowFrame
@@ -235,8 +239,32 @@ public sealed class SwfMovie
 
     Character Get(int id, CharKind kind, int code)
     {
-        if (!Characters.TryGetValue(id, out var c)) Characters[id] = c = new Character { Id = id, Kind = kind, TagCode = code };
+        if (!Characters.TryGetValue(id, out var c))
+        {
+            // a skipped definition of that id came first: the full parse would hold it with that kind
+            if (skipped != null && skipped.TryGetValue(id, out var k)) (kind, code) = k;
+            Characters[id] = c = new Character { Id = id, Kind = kind, TagCode = code };
+        }
         return c;
+    }
+
+    // A light parse skips the shape, sprite, text and button definitions, but an external image (1009) or sub image (1008)
+    // may share the id of one: the full parse keeps that character's kind (Register sets it, Get keeps it) with the image
+    // file on it, so an export of that name stays a sprite, never an image (UiAssets.ExportedImage). The skipped kinds are
+    // kept by id while the movie is parsed, and given to such a character.
+    Dictionary<int, (CharKind, int)> skipped;
+
+    void SkipCharacter(int code, SwfReader r)
+    {
+        CharKind? kind = code switch
+        {
+            2 or 22 or 32 or 83 => CharKind.Shape, 37 => CharKind.EditText, 39 => CharKind.Sprite, 7 or 34 => CharKind.Button,
+            11 or 33 => CharKind.StaticText, 46 or 84 => CharKind.MorphShape, _ => null,
+        };
+        if (kind == null || r.Remaining < 2) return;
+        int id = r.U16();
+        if (Characters.TryGetValue(id, out var c)) { c.Kind = kind.Value; c.TagCode = code; }
+        else (skipped ??= new())[id] = (kind.Value, code);
     }
 
     Character Register(int id, CharKind kind, int code)
@@ -960,6 +988,8 @@ public sealed class SwfMovie
         foreach (var c in Characters.Values)
             if (c.Text?.FontId is int fid && FontNames.TryGetValue(fid, out var fn)) c.Text.FontName = fn;
         if (SymbolClasses.TryGetValue(0, out var rootClass)) RootClass = rootClass;
+        skipped = null;
+        if (light) return;   // no sprite or button of a light movie has its definition (SkipCharacter)
         var memo = new Dictionary<int, Rect>(); var busy = new HashSet<int>();
         foreach (var c in Characters.Values) if (c.Kind is CharKind.Sprite or CharKind.Button) c.Bounds = BoundsOf(c.Id, memo, busy);
     }
