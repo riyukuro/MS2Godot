@@ -17,6 +17,8 @@ public class DialogTweenTests
         (typeof(AutoReviveCountDownController), "UIAutoReviveCountDownDialog @0x141284ac0 uiautorevivecountdowndialog.cpp:22"),
         (typeof(BeautyShopDialogController), "UIBeautyShopDialog @0x1418c3630 uibeautyshopdialog.cpp:504"),
         (typeof(BeautyStyleDialogController), "UIBeautyShopStyleDialog @0x140f03090 uibeautyshopstyledialog.cpp:778"),
+        (typeof(GambleDialogController), "UIGambleDialog uigambledialog.cpp (the ctor has no SetTweenEnabled)"),
+        (typeof(ItemEventOpenBoxController), "UIItemEventOpenBoxDialog uiitemeventopenboxdialog.cpp (the ctor has no SetTweenEnabled)"),
         (typeof(GameDictionaryController), "UIGameDictionaryDialog @0x140f447d0 uigamedictionarydialog.cpp:153"),
         (typeof(HomeMenuDialogController), "UIHomeMenuDialog @0x140c29160 uihomemenudialog.cpp:220"),
         (typeof(HomeOptionDialogController), "UIHomeOptionDialog @0x140fa8cc0 uihomeoptiondialog.cpp:86"),
@@ -32,6 +34,8 @@ public class DialogTweenTests
     // ctors with SetTweenEnabled(1) (the tween stays on)
     static readonly (Type Controller, string Cite)[] Tween =
     {
+        (typeof(ItemAutoUseOptionController), "UIItemAutoUseOptionDialog uiitemautouseoptiondialog.cpp:498"),
+        (typeof(ClosetDialogController), "UIClosetDialog uiclosetdialog.cpp:400"),
         (typeof(QuestDialogController), "UIQuestDialog @0x141a993a0 uiquestdialog.cpp:297"),
         (typeof(TradeDialogController), "UITradeDialogEx @ uitradedialogex.cpp:124"),
         (typeof(CubeBillDialogController), "UIUGCCubeBillDialog @ uiugccubebilldialog.cpp:63"),

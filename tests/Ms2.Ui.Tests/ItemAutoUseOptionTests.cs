@@ -78,6 +78,7 @@ public class ItemAutoUseOptionTests
         var req = (PetOptionsRequest) sent.Single();
         Assert.That(req.Options, Is.EqualTo(new[] { new PetOption(2, 70f, id), new PetOption(9, 0f, 0) }));
         Assert.That(boxes, Is.Empty);
+        for (int i = 0; i < 300 && !c.IsClosed; i++) h.Player.Tick();   // SetTweenEnabled(1): the close tween ends the dialog
         Assert.That(c.IsClosed, Is.True);
     }
 
