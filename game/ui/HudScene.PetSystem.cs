@@ -76,6 +76,8 @@ public partial class HudScene
     {
         c.Send = p => { live.SendTalk(p); return true; };
         c.Checker = petNameChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language);
+        c.CollectCount = live.Pets.GetCountByKey;
+        c.NpcKnown = id => World.FieldContents.Npcs(assets.Packs).Find((int)id) != null;   // FindNpcData(pet id)
         BindBoxAnswers();
     }
 

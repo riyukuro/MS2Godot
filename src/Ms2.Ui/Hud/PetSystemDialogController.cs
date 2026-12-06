@@ -10,10 +10,11 @@ namespace Ms2.Ui.Hud;
 
 /// <summary>
 /// The pet window (uipetsystemdialog): UIPetSystemDialog (0x4f38, uipetsystemdialog.cpp), a plain dialog with the tab bar of
-/// its pages. vfunc_65 (@0x140e735e0) builds the tabs: petInfo (TabContentsPetInfo, label 0xccd) first; compose (0xcce),
-/// evolution (0xccf), remakeOption (0xcd1) and collect (0xcd0) follow behind features 0x8d / 0x9a / 0xeb and are not ported.
-/// OnLoadComplete (@0x140e73db0) pushes one bar row per tab ({label, frame}), selects 0 (GetCollectTabIndex) and hides the web
-/// guide button; the movie's onChangeTab then calls OnRemoveTab and OnChangeTab(frame, the tab's root), which ShowTab
+/// its pages. vfunc_65 (@0x140e735e0) builds the tabs, the CAtlMap m_198 walked in key order: petInfo (TabContentsPetInfo,
+/// label 0xccd); compose (0xcce, FUN_140e74be0: own, feature 0x8d), evolution (0xccf, FUN_140e74ee0: own, feature 0xeb),
+/// remakeOption (0xcd1, FUN_140e74df0: own, feature 0x9a) and collect (0xcd0, FUN_140e74d00: own, feature 0x8d); a tab the
+/// check refuses is null and left out of the bar. OnLoadComplete (@0x140e73db0) pushes one bar row per tab ({label, frame}),
+/// selects GetCollectTabIndex and hides the web guide button; the movie's onChangeTab then calls OnRemoveTab and OnChangeTab(frame, the tab's root), which ShowTab
 /// (@0x140e74970) gives the page of that name. vfunc_28 (@0x140e74120) tries the page's callbacks before those two.
 /// <see cref="OtherPetSystemDialogController"/> is the same window on another player's pet (vfunc_84 0).
 /// </summary>
@@ -54,14 +55,25 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
     /// <summary>CommonString GetChecker; null: the rename keeps the box (the client returns true without a checker).</summary>
     public BanTextChecker Checker;
 
-    readonly List<PetInfoPage> tabs = new();
-    PetInfoPage page;
+    /// <summary>GetPetManager()->GetCountByKey: the collected count (grade) of a pet id, 0 when none.</summary>
+    public Func<int, int> CollectCount = _ => 0;
+    /// <summary>FindNpcData(pet id) finds the npc (a pet without one is left out of the collect lists).</summary>
+    public Func<uint, bool> NpcKnown = _ => true;
+
+    readonly List<PetSystemTab> tabs = new();
+    PetSystemTab page;
     bool closing;
+    int collectGroup;                                       // m_180
 
     public PetSystemDialogController() => tabs.Add(new PetInfoPage(this));
 
-    public IReadOnlyList<PetInfoPage> Tabs => tabs;
-    public PetInfoPage Page => page;
+    /// <summary>The tabs of the bar in order (null tabs left out).</summary>
+    public IReadOnlyList<PetSystemTab> Tabs => tabs;
+    /// <summary>m_188: the page the movie last opened.</summary>
+    public PetSystemTab Current => page;
+    /// <summary>The info page while it is the current one.</summary>
+    public PetInfoPage Page => page as PetInfoPage;
+    public PetCollectPage Collect => tabs.OfType<PetCollectPage>().FirstOrDefault();
 
     internal string T(string key) => Model?.Tables.Common(key) ?? key;
     internal string Id(int id) => Model?.Tables.Common(id) ?? "";
@@ -76,18 +88,60 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
     public int BagUsed => Own ? PetBagUsed() : 0;
     public int BagSlots => Own ? PetBagSlots() : (int)(PetRow?.SlotNum ?? 0);
 
+    /// <summary>vfunc_65's tab checks past petInfo, in m_198 key order: 1 compose (FUN_140e74be0: the own window, feature
+    /// 0x8d), 2 evolution (FUN_140e74ee0: feature 0xeb), 3 remakeOption (FUN_140e74df0: feature 0x9a), 4 collect (FUN_140e74d00:
+    /// feature 0x8d). STILL-OPEN: compose also needs content 0x37 not shut down (CContentShutdown is not kept).</summary>
+    void BuildTabs()
+    {
+        if (tabs.Count > 1 || !Own || Model == null) return;
+        if (Model.IsFeatureEnabled(0x8d)) tabs.Add(new PetCollectPage(this));
+    }
+
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        BuildTabs();
         if (Host.Child("m_buttonBar") is { } bar)
         {
+            int sel = GetCollectTabIndex();
             foreach (var t in tabs)
                 Host.Invoke(Host.Get(bar, "dataProvider"), "push", Host.Obj(("label", Id(t.LabelId)), ("frame", t.Name)));
             Host.Invoke(bar, "invalidate");                   // vfunc_24(true)
             Host.Invoke(bar, "validateNow");
-            Host.Set(bar, "selectedIndex", 0);                // SetSelectedIndex(GetCollectTabIndex() = 0)
+            Host.Set(bar, "selectedIndex", sel);              // SetSelectedIndex(GetCollectTabIndex())
         }
         if (Host.Child("m_webGuideButton") is { } guide) Host.SetVisible(guide, false);
+    }
+
+    /// <summary>GetCollectTabIndex (@0x140e74790): 0 without a pending group (m_180); else the collect tab's bar index after its
+    /// GotoGroup(m_180), 0 when there is none.</summary>
+    public int GetCollectTabIndex()
+    {
+        if (collectGroup == 0) return 0;
+        for (int i = 0; i < tabs.Count; i++)
+            if (tabs[i] is PetCollectPage p)
+            {
+                p.GotoGroup(collectGroup);
+                return i;
+            }
+        return 0;
+    }
+
+    /// <summary>OpenCollectTab (@0x140e74550), the "petCollectGroup" text link (uiobject.cpp:169): m_180 = the group; with the
+    /// bar the collect tab selected when it is not (its OnChangeTab then shows the group); the caller opens a closed window.</summary>
+    public void OpenCollectTab(int group)
+    {
+        collectGroup = group;
+        if (Host?.Child("m_buttonBar") is not { } bar) return;
+        int tab = GetCollectTabIndex();
+        if (Rt.ToInt32(Host.Get(bar, "selectedIndex")) != tab) Host.Set(bar, "selectedIndex", tab);
+    }
+
+    /// <summary>vfunc_45 (@0x140e74090): UIObject's answer, then the page's vfunc_5 over it.</summary>
+    public override IDictionary<string, object> GetUserData(string name, object[] args)
+    {
+        var r = base.GetUserData(name, args);
+        return page?.GetUserData(name, args) ?? r;
     }
 
     /// <summary>vfunc_67: the item listener dropped, OnRemoveTab, each tab's vfunc_1.</summary>
@@ -97,6 +151,8 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
         closing = true;
         OnRemoveTab();
         foreach (var t in tabs) t.Destroy();
+        collectGroup = 0;                                     // vfunc_67: m_180 = 0, m_198.RemoveAll (the next load builds them)
+        if (tabs.Count > 1) tabs.RemoveRange(1, tabs.Count - 1);
         page = null;
         base.Close();
     }
@@ -162,12 +218,12 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
     }
 
     public override IEnumerable<string> GetBagSlotBindings(string bag) =>
-        bag == SlotBag ? new[] { SlotBinding } : Array.Empty<string>();
+        bag == SlotBag ? new[] { SlotBinding } : page?.BagSlotBindings(bag) ?? Array.Empty<string>();
 
     /// <summary>EquipSlot vfunc_8: ASSlot(2) of the pet with the flags 0x49; own: useRightClick.</summary>
     public override object GetBinding(string name)
     {
-        if (name != SlotBinding) return base.GetBinding(name);
+        if (name != SlotBinding) return page?.Binding(name) ?? base.GetBinding(name);
         if (Model == null || !Model.HasLocalPlayer || PetItem is not { } pet) return null;
         var s = new List<(string, object)>();
         if (!ItemSlot.Build(s, pet, Model.HasLocalPlayer, SlotFlags, Model, Model.ItemSlotSources)) return null;
@@ -178,7 +234,7 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
     /// <summary>EquipSlot vfunc_0: ASTooltip(the player, 0x100, 2) of the pet. STILL-OPEN: SetEnablePuton(vfunc_22) on the own pet.</summary>
     public override IDictionary<string, object> GetSlotTooltip(string name)
     {
-        if (name != SlotBinding) return base.GetSlotTooltip(name);
+        if (name != SlotBinding) return page?.SlotTooltip(name) ?? base.GetSlotTooltip(name);
         if (Model == null || !Model.HasLocalPlayer || PetItem is not { } pet) return new AsTooltip();
         var tip = new ItemTooltip(Model, TipFlags) { Localize = k => Host.Player.Translate?.Invoke(k) ?? k };
         return tip.Fill(pet) ? tip.Data : new AsTooltip();
@@ -254,30 +310,25 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
 /// fills each part (vfunc_4, vfunc_3); vfunc_2 (@0x140cbd390) "summon" again and each part's vfunc_5(event); vfunc_4 each
 /// part's vfunc_2 (the bags dropped); vfunc_6 the parts' callbacks in order.
 /// </summary>
-public sealed class PetInfoPage
+public sealed class PetInfoPage : PetSystemTab
 {
-    readonly PetSystemDialogController c;
-    object root;
+    public PetInfoPage(PetSystemDialogController owner) : base(owner) { }
 
-    public PetInfoPage(PetSystemDialogController owner) => c = owner;
-
-    public string Name => PetSystemDialogController.InfoFrame;
-    public int LabelId => PetSystemDialogController.InfoLabelId;
-    public object Root => root;
-    UiHost Host => c.Host;
+    public override string Name => PetSystemDialogController.InfoFrame;
+    public override int LabelId => PetSystemDialogController.InfoLabelId;
     /// <summary>The passive and option rows the last fill pushed to m_skill's list (FillSkillList).</summary>
     public List<IDictionary<string, object>> SkillRows { get; } = new();
 
     object Part(string name) => root == null ? null : Host.Child(name, root);
 
-    public void Show(object ui)
+    public override void Show(object ui)
     {
         root = ui;
         Summon();
         ResetBasic(); FillStat(); FillSkill(); FillBasic(); ResetInventory(); FillInventory(); ResetPreview(); FillPreview();
     }
 
-    public void Notify(int ev)
+    public override void Notify(int ev)
     {
         if (root == null) return;
         Summon();
@@ -291,12 +342,9 @@ public sealed class PetInfoPage
     }
 
     /// <summary>vfunc_4: Basic and Inventory drop their bags (RemoveEquipSlotBag); the preview unloads its render target.</summary>
-    public void Leave() { }
+    public override void Leave() { }
 
-    /// <summary>vfunc_1: each part's vfunc_1, the root dropped.</summary>
-    public void Destroy() => root = null;
-
-    public bool OnCallback(string name, object[] args)
+    public override bool OnCallback(string name, object[] args)
     {
         if (name.Equals("OnChangeName", StringComparison.OrdinalIgnoreCase)) { c.OnChangeName(); return true; }    // PetInfoBasic::vfunc_6
         if (name.Equals("OnAutoItemUse", StringComparison.OrdinalIgnoreCase))                                        // PetInfoSkill::vfunc_6

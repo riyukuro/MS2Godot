@@ -1731,7 +1731,7 @@ public sealed partial class GameTables
             0x26 => "guildeventdesc",
             1 => "itemname", 0x2f => "stringmasteryreceipename", 0x30 => "stringmasteryreceipedesc", 0x14 => "stringfieldenterance", 0x18 => "achievename", 0x1d => "stringfishname", 0x1e => "stringfishdesc", 0x1f => "stringfishdetaildesc",
             0xb => "stringinteractobjectaction", 0xe => "actionname", 0xf => "mapnameportaltooltip",
-            0x3b => "petname", 0x31 => "stringrideename", 0x33 => "stringugc", 0x48 => "stringcolorpalette", 0x49 => "stringcolorpalettedesc", 0x4a => "achievecategoryname", 0x50 => "specialquesttype",
+            0x3b => "petname", 0x41 => "petcollectgroupname", 0x31 => "stringrideename", 0x33 => "stringugc", 0x48 => "stringcolorpalette", 0x49 => "stringcolorpalettedesc", 0x4a => "achievecategoryname", 0x50 => "specialquesttype",
             0x3c => "dungeonmissionname", 0x45 => "dungeongoal",
             0x43 => "stringfamelog", 0x36 => "guildhousename", 0x37 => "stringguildhousefacilityname", 0x3f => "guildnpcname",
             0x22 => "stringrankduelgradename", 0x4d => "jobgroupname",   // the rank duel lobby (uirankpvpdialog.cpp:285, :373)

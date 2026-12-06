@@ -3700,6 +3700,7 @@ public partial class HudScene : Node, IUiStageHost
             OpenDictionaryTabWithSearch = LinkOpenDictionary,   // UIObject::vfunc_45 "itemdictionary" / "npcdictionary"
             NpcFriendly = id => World.FieldContents.Npcs(assets.Packs).Find(id)?.Friendly,   // FindNpcData
             OpenDungeonRoom = LinkOpenDungeonRoom,       // UIObject::vfunc_45 "dungeon" -> OpenRoom
+            OpenPetCollectGroup = id => { if (PetSystemOpen) petSystem.OpenCollectTab(id); },   // "petCollectGroup"
         };
         model.ShowCommonNotice = key => SystemNoticeText(model.Tables.Common(key));
         return model;

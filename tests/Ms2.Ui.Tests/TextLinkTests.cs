@@ -64,19 +64,21 @@ public class TextLinkTests
         m.OpenDictionaryTabWithSearch = (tab, search) => dictionary.Add((tab, search));
         m.NpcFriendly = _ => 1;
         m.OpenDungeonRoom = dungeons.Add;
+        var petGroups = new List<int>();
+        m.OpenPetCollectGroup = petGroups.Add;
 
         Assert.That(c.GetUserData("worldmap", new object[] { "2000001" }), Is.Null);
         Assert.That(c.GetUserData("quest", new object[] { "300" }), Is.Null);
         Assert.That(c.GetUserData("itemdictionary", new object[] { "101" }), Is.Null);
         Assert.That(c.GetUserData("npcdictionary", new object[] { "202" }), Is.Null);
         Assert.That(c.GetUserData("dungeon", new object[] { "110000" }), Is.Null);
-        // the pet collection tab has no window here: the link is left unhandled (uiobject.cpp:169-174)
         Assert.That(c.GetUserData("petCollectGroup", new object[] { "7" }), Is.Null);
 
         Assert.That(worlds, Is.EqualTo(new[] { 2000001 }));
         Assert.That(quests, Is.EqualTo(new[] { 300 }));
         Assert.That(dictionary, Is.EqualTo(new[] { (3, ""), (1, "") }), "the item tab 3, the friendly npc tab 1; the empty tables give no names");
         Assert.That(dungeons, Is.EqualTo(new[] { 110000 }));
+        Assert.That(petGroups, Is.EqualTo(new[] { 7 }), "the pet window's OpenCollectTab(7) (uiobject.cpp:169-174)");
     }
 
     /// <summary>

@@ -54,10 +54,13 @@ public class PetSystemDialogTests
         public Item PetItem;
         public PetIdentity Info;
 
-        public Rig(PetSystemDialogController c = null, bool withPet = true)
+        public readonly Dictionary<int, int> Counts = new();
+
+        public Rig(PetSystemDialogController c = null, bool withPet = true, int[] features = null, Action<Rig> before = null)
         {
             Packs();
             Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            if (features != null) Model.Features.UnionWith(features);
             Row = BattlePet(Model.Tables);
             if (Row == null) Assert.Ignore("no battle pet item in this data");
             if (withPet) MakePet(3, 40);
@@ -71,6 +74,8 @@ public class PetSystemDialogTests
             C.InputText = _ => Input;
             C.UpdateBoxError = Errors.Add;
             C.Checker = BanTextChecker.FromPacks(packs, "en");
+            C.CollectCount = k => Counts.TryGetValue(k, out var n) ? n : 0;
+            before?.Invoke(this);
             var (rt, p) = src.Open(C.Movie, r => r.Budget = 20_000_000, C.Libraries);
             p.StageW = 1280; p.StageH = 720;
             p.Translate = k => k.TrimStart('$');
@@ -117,6 +122,60 @@ public class PetSystemDialogTests
         Assert.That(page.SkillRows.Count, Is.GreaterThanOrEqualTo(3), "revive, auto use and auto pick rows");
         Assert.That(page.SkillRows[0]["buffName"], Is.EqualTo("$s_petsetting_auto_revive"));
         Assert.That(r.Host.Get(r.Part("m_stat"), "visible"), Is.EqualTo(true));
+        Assert.That(r.Host.RT.Errors, Is.Empty);
+    }
+
+    /// <summary>vfunc_65's collect tab (FUN_140e74d00: own window, feature 0x8d PetBattle) behind petInfo; its page
+    /// (TabContentsPetCollect vfunc_3) fills the group bar from GroupPets in key order behind the total row, every group's
+    /// list (pets sorted, collected grade from GetCountByKey) and the total; the collect_pet tooltip; OpenCollectTab.</summary>
+    [Test, GameData]
+    public void TheCollectTabListsTheGroupsWithTheCollectedGrades()
+    {
+        var off = new Rig();
+        Assert.That(off.C.Tabs.Select(t => t.Name), Is.EqualTo(new[] { "petInfo" }), "feature 0x8d off: no collect tab");
+
+        Rig r = null;
+        uint pet = 0; int group = 0;
+        r = new Rig(features: new[] { 0x8d }, before: x =>
+        {
+            var collect = x.Model.Tables.Pets.Collect;
+            (group, var pets) = collect.GroupPets.Where(g => collect.Find(g.Key)).OrderBy(g => g.Key).FirstOrDefault();
+            if (pets == null) Assert.Ignore("no pet collect group in this data");
+            pet = pets.Min();
+            x.Counts[(int)pet] = 3;
+        });
+        Assert.That(r.C.Tabs.Select(t => t.Name), Is.EqualTo(new[] { "petInfo", "petCollect" }));
+        var bar = r.Host.Child("m_buttonBar");
+        Assert.That(Rt.ToInt32(r.Host.Get(r.Host.Get(bar, "dataProvider"), "length")), Is.EqualTo(2), "one bar row per tab");
+
+        r.Host.Set(bar, "selectedIndex", 1);
+        for (int i = 0; i < 5; i++) r.Host.Player.Tick();
+        var page = r.C.Collect;
+        Assert.That(r.C.Current, Is.SameAs(page), "the bar's change called OnChangeTab(petCollect)");
+        Assert.That(page.Root, Is.Not.Null);
+        var collectUi = r.Host.Child("m_collectGroupButtonBar", page.Root);
+        var groups = r.Model.Tables.Pets.Collect.GroupPets.Keys.Count(r.Model.Tables.Pets.Collect.Find);
+        Assert.That(Rt.ToInt32(r.Host.Get(r.Host.Get(collectUi, "dataProvider"), "length")), Is.EqualTo(1 + groups), "total row + each group");
+        Assert.That(r.Model.Tables.StringTableText(0x41, group), Is.Not.Empty, "the group's tab name (string table 0x41)");
+        var row1 = r.Host.Get(r.Host.Get(collectUi, "dataProvider"), "1");
+        Assert.That(r.Host.Get(row1, "label"), Is.EqualTo(r.Model.Tables.StringTableText(0x41, group)), "the first group's bar row");
+        Assert.That(page.TotalCount(), Is.EqualTo(1));
+        Assert.That(r.Text(r.Host.Child("m_totalCountText", page.Root)), Does.Contain("1"));
+        Assert.That(page.Rows(group), Does.Contain((pet, 3)), "the collected pet with its grade");
+        Assert.That(page.Rows(group).Select(x => x.Pet), Is.Ordered, "stable_sort ascending");
+        Assert.That(page.Rows(0).Count, Is.GreaterThanOrEqualTo(page.Rows(group).Count), "the total list holds every group");
+
+        var tip = r.C.GetUserData("getTooltip", new object[] { "collect_pet", pet });
+        Assert.That(tip, Is.Not.Null);
+        Assert.That(tip["tooltipAlign"], Is.EqualTo(5));
+        Assert.That((string)tip["text"], Does.StartWith("<FONT color='#"));
+
+        Assert.That(r.C.OnCallback("OnCollectAvatar", new object[] { pet }), Is.True);
+        r.Host.Set(bar, "selectedIndex", 0);
+        for (int i = 0; i < 5; i++) r.Host.Player.Tick();
+        Assert.That(page.Root, Is.Null, "OnRemoveTab: vfunc_4 drops the page");
+        r.C.OpenCollectTab(group);
+        Assert.That(Rt.ToInt32(r.Host.Get(bar, "selectedIndex")), Is.EqualTo(1), "OpenCollectTab selects the collect tab");
         Assert.That(r.Host.RT.Errors, Is.Empty);
     }
 

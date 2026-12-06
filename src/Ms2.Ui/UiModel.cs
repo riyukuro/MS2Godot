@@ -200,6 +200,10 @@ public sealed class UiModel
     /// Null = no dungeon room window here.</summary>
     public Action<int> OpenDungeonRoom;
 
+    /// <summary>UIObject::vfunc_45's "petCollectGroup" (uiobject.cpp:169-174): the open UIPetSystemDialog (0x4f38)
+    /// OpenCollectTab(id); a closed pet window does nothing. Null = no pet window here.</summary>
+    public Action<int> OpenPetCollectGroup;
+
     /// <summary>ShowSystemNotice(text, 1, 1) of a common string key: the "quest" link's unknown quest notice
     /// (s_quest_dialog_unknown_quest, uiobject.cpp:143). Null = no notice host.</summary>
     public Action<string> ShowCommonNotice;

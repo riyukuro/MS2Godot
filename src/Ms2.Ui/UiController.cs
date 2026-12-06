@@ -538,8 +538,8 @@ public abstract class UiController
 
     /// <summary>MS2DataModel.getUserData(id, name, args) (vfunc_45): the members of the returned object, or null.
     /// UIObject's (uiobject.cpp:115-200) answers "getTooltip" with <see cref="GetTooltip"/> (vfunc_49), "webPage" /
-    /// "externalWeb", the text link methods ("worldmap", "quest", "itemdictionary", "npcdictionary", "dungeon") through the
-    /// host's hooks, and "petCollectGroup" is left out (no pet window). A link method takes its id from the first argument,
+    /// "externalWeb", the text link methods ("worldmap", "quest", "itemdictionary", "npcdictionary", "dungeon",
+    /// "petCollectGroup") through the host's hooks. A link method takes its id from the first argument,
     /// which the movie passes as the second field of the event text (TooltipManager.showTooltipTextLinkEvent).</summary>
     public virtual IDictionary<string, object> GetUserData(string name, object[] args)
     {
@@ -586,8 +586,8 @@ public abstract class UiController
             }
             // vfunc_45 (uiobject.cpp:175-183): UIDungeonRoomDialog(0x4ebd) closes when open, OpenRoom(id), then the open
             case "dungeon": model?.OpenDungeonRoom?.Invoke(LinkId(args)); return null;
-            // "petCollectGroup" (uiobject.cpp:169-174): UIPetSystemDialog(0x4f38) OpenCollectTab(id); the pet window is not
-            // ported, so the link does nothing here.
+            // vfunc_45 (uiobject.cpp:169-174): UIPetSystemDialog(0x4f38) OpenCollectTab(id) when the window is open
+            case "petCollectGroup": model?.OpenPetCollectGroup?.Invoke(LinkId(args)); return null;
             default: return null;
         }
     }
