@@ -4,14 +4,14 @@ namespace Ms2.Ui.Items;
 /// ASSlot's item path (ms2/client/ms2/asitemslot.cpp): the members ASSlot::FUN_1409c3860 (:1262) sets on a slot object
 /// for an item, in its order, as (name, value) pairs for <see cref="UiHost.Obj"/>. Ported: 1 (the item) and 0x10 (the count),
 /// which ItemInfoSlot's item slots use (ItemSlotBinder: 0x11), and the rest of the inventory's 0x1c01f (InvenSlot::vfunc_8,
-/// invenslot.cpp:1601): 2, 4, 8, 0x2000, 0x4000, 0x8000, 0x10000, 0x20000, 0x40000; 0x400 (the npc shop's rows, 0x415); 0x800 (the item name: the trade slots' 0x1c81f); and 0x100 (the uid: the item preview's 0xd01). Any other flag throws until its branch is. The branches that read
+/// invenslot.cpp:1601): 2, 4, 8, 0x2000, 0x4000, 0x8000, 0x10000, 0x20000, 0x40000; 0x400 (the npc shop's rows, 0x415); 0x20 (the worn mark: the limit break bag's 0x525); 0x800 (the item name: the trade slots' 0x1c81f); and 0x100 (the uid: the item preview's 0xd01). Any other flag throws until its branch is. The branches that read
 /// state not ported here take it from <see cref="Sources"/>; a null source sets nothing.
 /// </summary>
 public static class ItemSlot
 {
     /// <summary>The flags <see cref="Build"/> handles.</summary>
     /// <remarks>0x40 is not tested by FUN_1409c3860 (asitemslot.cpp:1262-1384); EquipSlot / GemSlot pass it (0x49).</remarks>
-    public const int Ported = 0x1 | 0x2 | 0x4 | 0x8 | 0x10 | 0x40 | 0x100 | 0x400 | 0x800 | 0x2000 | 0x4000 | 0x8000 | 0x10000 | 0x20000 | 0x40000;
+    public const int Ported = 0x1 | 0x2 | 0x4 | 0x8 | 0x10 | 0x20 | 0x40 | 0x100 | 0x400 | 0x800 | 0x2000 | 0x4000 | 0x8000 | 0x10000 | 0x20000 | 0x40000;
     /// <summary>The feature FUN_1409c3860 tests for pet ranks (CFeatureManager::IsFeatureEnabled(0x8c)).</summary>
     public const int PetRankFeature = 0x8c;
 
@@ -40,6 +40,8 @@ public static class ItemSlot
         public Func<Item, bool> Sealed;
         /// <summary>CPetManager::GetSummonUid: the summoned pet's item uid (0 = none).</summary>
         public Func<long> SummonUid;
+        /// <summary>PC::GetEquipByUid (pc.cpp:1334) of the local player: the uid is worn on any equipment layer.</summary>
+        public Func<long, bool> Wears;
     }
 
     /// <summary>
@@ -87,7 +89,9 @@ public static class ItemSlot
         }
         if ((flags & 0x400) != 0) slot.Add(("disableDrag", 1));                     // DisableDrag (:946)
         if ((flags & 0x800) != 0) slot.Add(("itemName", new ItemTooltip(model, 0).Name(item)));   // SetItemName(CItem::FUN_140527b10) (:1305)
-        // (0x20 SetItemEquip: not ported, it throws above)
+        // SetItemEquip (:1306): an equipment item the local MyPC wears (GetEquipByUid); nothing otherwise
+        if ((flags & 0x20) != 0 && hasPlayer && data.IsEquip && sources?.Wears is { } wears && wears(item.Uid))
+            slot.Add(("itemEquip", 1));
         if ((flags & 0x10000) != 0 && data.IsPetItem && sources?.SummonUid is { } summon && item.Uid == summon())
             slot.Add(("itemSummon", 1));                                           // SetItemSummon
         if ((flags & 2) != 0)

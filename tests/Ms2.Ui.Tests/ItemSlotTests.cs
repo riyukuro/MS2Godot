@@ -170,6 +170,31 @@ public class ItemSlotTests
     {
         var model = NewModel();
         var item = Item.Create(model.Tables.Items, 20300327, 0);
-        Assert.Throws<NotImplementedException>(() => ItemSlot.Build(new(), item, false, 0x11 | 0x20, model));
+        Assert.Throws<NotImplementedException>(() => ItemSlot.Build(new(), item, false, 0x11 | 0x80, model));
+    }
+
+    [Test]
+    [GameData]
+    public void WornMarkNeedsAWornEquipmentItem()
+    {
+        // asitemslot.cpp:1306: 0x20 SetItemEquip(1) for an equipment item the local MyPC wears (PC::GetEquipByUid), nothing else
+        var model = NewModel();
+        var gear = Item.Create(model.Tables.Items, 13100313, 0);
+        Assert.That(gear.Data.IsEquip, Is.True);
+        gear.Uid = 77;
+        var worn = new ItemSlot.Sources { Wears = uid => uid == 77 };
+        bool Marked(Item it, bool player, ItemSlot.Sources src)
+        {
+            var d = new List<(string, object)>();
+            ItemSlot.Build(d, it, player, 0x11 | 0x20, model, src);
+            return d.Exists(p => p.Item1 == "itemEquip");
+        }
+        Assert.That(Marked(gear, true, worn), Is.True);
+        Assert.That(Marked(gear, false, worn), Is.False);                                       // no local player
+        Assert.That(Marked(gear, true, new ItemSlot.Sources { Wears = _ => false }), Is.False);  // in the bag
+        Assert.That(Marked(gear, true, null), Is.False);
+        var stack = Item.Create(model.Tables.Items, 20300327, 0);
+        stack.Uid = 77;
+        Assert.That(Marked(stack, true, worn), Is.False);                                       // not equipment
     }
 }

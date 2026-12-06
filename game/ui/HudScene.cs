@@ -3798,6 +3798,8 @@ public partial class HudScene : Node, IUiStageHost
         if (session != null) itemUse.FeedPlayerStates(() => session.Me.User?.PcBangGrade ?? 0, () => session.Me.PremiumTime, () => session.Wedding.IsInProgress);
         (hudModel.ItemSlotSources ??= new()).UsableState = itemUse.UsableState;
         hudModel.ItemSlotSources.SkillCooldown = BagItemCooldown;
+        // PC::GetEquipByUid over the worn layers (offline: none worn)
+        hudModel.ItemSlotSources.Wears = session == null ? null : uid => session.Me is { } me && (WornHas(me.Equips, uid) || WornHas(me.Outfit2, uid) || WornHas(me.Gems, uid));
         WatchLivePlayer(hudModel);
     }
 
@@ -3815,6 +3817,14 @@ public partial class HudScene : Node, IUiStageHost
         epGauge?.SetEp(ep, max);
         if (Ms2Godot.Net.LiveSession.LiveCheck)
             GD.Print($"live: ep gauge SetEp {ep}/{max} at {Time.GetTicksMsec()}: {(epGauge?.Controller is { } c ? $"calls {c.SetEpCalls}, active {c.Active}" : "no gauge")}");
+    }
+
+    /// <summary>A worn list holds the uid (CEquipment::FindItemByUid's per-layer search).</summary>
+    static bool WornHas(System.Collections.Generic.IReadOnlyList<Ms2.Net.Packets.EquipItem> list, long uid)
+    {
+        if (list == null) return false;
+        for (int i = 0; i < list.Count; i++) if (list[i].Uid == uid) return true;
+        return false;
     }
 
     /// <summary>
