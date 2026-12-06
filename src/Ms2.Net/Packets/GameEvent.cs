@@ -118,9 +118,8 @@ public sealed record IgnoreConstructionLockEvent(int Id, IReadOnlyList<long> Acc
 
 /// <summary>
 /// CoupleDanceContext::Read (gameeventcontext.cpp:1486, @0x140401a80): the event id (m_eventId), the begin and end times, the daily
-/// reward item lists (only their count is kept), the good end count, the rounds a game plays (m_maxRound, a byte), the dance
-/// animation names, the step action and message pairs and the start field id. The item lists are skipped, as the reward dialog
-/// that shows them is not ported.
+/// reward items (item id, rarity, count per day; the event window's step rewards), the good end count, the rounds a game plays
+/// (m_maxRound, a byte), the dance animation names, the step action and message pairs and the start field id.
 /// </summary>
 public sealed record CoupleDanceEvent(int Id, int EventId, long Begin, long End, IReadOnlyList<(int ItemId, int Rarity, int Count)> DailyItems, int GoodEndCount, int MaxRound,
     IReadOnlyList<string> Dances, IReadOnlyList<(string Action, string Message)> Steps, int FieldId);

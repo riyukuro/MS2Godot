@@ -18,8 +18,9 @@ public sealed class CoupleDanceEventDialogController : UiController
 {
     public const int UiId = 0x4f71;
     public const string Name = "CoupleDanceEventDialog";
-    /// <summary>The user value type of the step states and of the event's counters (RegisterListener 0x834, 0x835).</summary>
-    public const int StepsValueType = 0x835;
+    /// <summary>The user value types of the event's counters and of the step states (GameEventCoupleDanceCli::OnStart registers
+    /// FUN_140bfe1a0 for both).</summary>
+    public const int CountersValueType = 0x834, StepsValueType = 0x835;
     /// <summary>The tag of the close-banner box (s_strBannerClose).</summary>
     public const string BannerCloseTag = "bannerClose";
 

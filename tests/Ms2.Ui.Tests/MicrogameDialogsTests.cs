@@ -109,15 +109,28 @@ public class MicrogameDialogsTests
     public void TheTimeUpNeedsTheStateAndTheEvent()
     {
         var sent = new List<MicrogameSend>();
-        var c = new MicroGameCoupleDanceController { Send = sent.Add, Context = () => null, Round = () => 0 };
+        var c = new MicroGameCoupleDanceController { Send = sent.Add, Context = () => null, Round = () => 0, Random = n => 0 };
         Load(c);
         c.Show(0, 7);
         c.OnCallback("onSelectTimeUp", None);
+        Assert.That(c.Selected, Is.EqualTo(-1), "without the event nothing is picked");
         c.Context = () => (1, 5);
         c.Round = () => null;
         c.OnCallback("onSelectTimeUp", None);
         Assert.That(sent, Is.Empty);
+        Assert.That(c.Selected, Is.EqualTo(c.Dances[0]), "the random pick comes before the state check");
     }
+
+    [Test, GameData]
+    public void TheDanceOfTheStageIsAmongTheThreeShown()
+    {
+        var c = new MicroGameCoupleDanceController { Context = () => (77, 40), Random = n => n - 1 };
+        Load(c);
+        c.SetPrevious(4);
+        c.Show(0, 7);
+        Assert.That(c.Dances, Does.Contain(4));
+    }
+
 
     [Test, GameData]
     public void TheArcadeModeAsksForTheArcadeCodeNotTheDanceSend()
@@ -129,10 +142,11 @@ public class MicrogameDialogsTests
         c.Show(1, 9);
         codes.Clear();   // the movie's popUp may call back for its own default
         Assert.That(c.Dances.Take(3), Is.EqualTo(new[] { 1, 2, 3 }));
-        c.OnCallback("onSelectDance", new object[] { 0 });
+        c.OnCallback("onSelectDance", new object[] { 0 });      // not among the three: nothing
         c.OnCallback("onSelectDance", new object[] { 1 });
         c.OnCallback("onSelectDance", new object[] { 2 });
-        Assert.That(codes, Is.EqualTo(new[] { 2, 1, 3 }));
+        c.OnCallback("onSelectDance", new object[] { 3 });
+        Assert.That(codes, Is.EqualTo(new[] { 2, 1, 3 }), "the code of the dance's slot");
         Assert.That(sent, Is.Empty);
     }
 

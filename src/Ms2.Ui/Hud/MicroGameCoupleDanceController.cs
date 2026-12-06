@@ -10,7 +10,7 @@ namespace Ms2.Ui.Hud;
 /// arcade variant (FUN_140e64590: dances 1, 2, 3, popUp(d0, d1, d2, time)). onSelectDance(dance) → SelectDance (mode 0) or
 /// SendPlayArcade (mode 1); onSelectTimeUp → SendDanceSelection (mode 0) or nothing (mode 1, FUN_140e64e70 is empty);
 /// onRandChat is the movie's progress step (the client's vfunc_28 does not handle it).
-/// STILL-OPEN: the mode 1 send (SendOp::PlayArcade, byte 0xb and the code 2, 1, 3 for the dance index 0, 1, 2; SendPlayArcade
+/// STILL-OPEN: the mode 1 send (SendOp::PlayArcade, byte 0xb and the code 2, 1, 3 for the dance slot 0, 1, 2; SendPlayArcade
 /// @0x140e64a90) is an arcade packet another bundle owns: <see cref="PlayArcade"/> stays an unwired delegate. The dance list's shuffle
 /// (FUN_140e64270) builds its vector with the event's dance count of leading zeros and then pushes 0..n-1, which is read here as the
 /// plain 0..n-1 shuffle. The dialog's place (UpdatePosition) is the owner's.
@@ -73,6 +73,10 @@ public sealed class MicroGameCoupleDanceController : UiController
         previous = 0;
     }
 
+    /// <summary>SetPrevious (StateMicroGameCoupleDance's PlayStage: the stage's dance before the show): that dance is among the next
+    /// three shown.</summary>
+    public void SetPrevious(int dance) => previous = dance;
+
     /// <summary>FUN_140e64590 (mode 1): the dances 1, 2, 3.</summary>
     void ShowArcade(int time)
     {
@@ -80,9 +84,10 @@ public sealed class MicroGameCoupleDanceController : UiController
         if (Host?.Entity != null) Host.Invoke(Host.Entity, "popUp", dances[0], dances[1], dances[2], time);
     }
 
-    /// <summary>Hide @0x140e646e0: the movie's hide, the dances and the pick cleared.</summary>
+    /// <summary>Hide @0x140e646e0: only while shown (FUN_141986d30), the movie's hide, the dances and the pick cleared.</summary>
     public void Hide()
     {
+        if (!Shown) return;
         Shown = false;
         if (Host?.Entity != null) Host.Invoke(Host.Entity, "hide");
         for (int i = 0; i < 3; i++) dances[i] = -1;
@@ -103,18 +108,19 @@ public sealed class MicroGameCoupleDanceController : UiController
         if (Array.IndexOf(dances, dance) >= 0) Selected = dance;
     }
 
-    /// <summary>SendDanceSelection @0x140e64c00: needs the event and the player in state 0x45; a pick out of range is replaced by a
-    /// random one of the three (the movie's selectBtnByDanceIndex shows it); sub 0x15 + the event id + the round + the dance.</summary>
+    /// <summary>SendDanceSelection @0x140e64c00: needs the event; a pick out of range is replaced by a random one of the three (the
+    /// movie's selectBtnByDanceIndex shows it) before the state check; then, only in state 0x45, sub 0x15 + the event id + the round +
+    /// the dance.</summary>
     public void SendDanceSelection()
     {
         var ctx = Context();
         if (ctx == null) return;
-        if (Round() is not { } round) return;
         if (Selected < 0 || Selected >= ctx.Value.DanceCount)
         {
             Selected = dances[Random(3)];
             if (Host?.Entity != null) Host.Invoke(Host.Entity, "selectBtnByDanceIndex", Selected);
         }
+        if (Round() is not { } round) return;
         LastSent = Selected;
         Send(new DanceSelect(ctx.Value.EventId, (byte)round, (short)Selected));
     }
@@ -129,7 +135,7 @@ public sealed class MicroGameCoupleDanceController : UiController
             {
                 int dance = Rt.ToInt32(args[0]);
                 if (Mode == 0) SelectDance(dance);
-                else PlayArcade(ArcadeCode(dance));
+                else SendPlayArcade(dance);
             }
             return true;
         }
@@ -142,6 +148,14 @@ public sealed class MicroGameCoupleDanceController : UiController
         return false;
     }
 
-    /// <summary>SendPlayArcade's code: 2 for the dance index 0, 1 for index 1, 3 for index 2.</summary>
-    public static int ArcadeCode(int index) => index switch { 0 => 2, 1 => 1, _ => 3 };
+    /// <summary>SendPlayArcade @0x140e64a90: the dance's slot among the three shown (none: nothing), then its arcade code.</summary>
+    void SendPlayArcade(int dance)
+    {
+        int slot = Array.IndexOf(dances, dance);
+        if (slot < 0) return;
+        PlayArcade(ArcadeCode(slot));
+    }
+
+    /// <summary>SendPlayArcade's code: 2 for the dance slot 0, 1 for slot 1, 3 for slot 2.</summary>
+    public static int ArcadeCode(int slot) => slot switch { 0 => 2, 1 => 1, _ => 3 };
 }

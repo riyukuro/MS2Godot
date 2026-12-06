@@ -114,7 +114,9 @@ public partial class LiveSession
             }
             case "rps":          // Microgame sub 4 (the reset): the card window; a card pick goes out
             {
-                var req = new List<byte>(); I16(req, 0xc); I64(req, 7700000001L);     // RpsRequestSent: the rock paper scissors state (waiting for the partner)
+                // The partner id is a character id of a PC in the field (FUN_141bd1530 finds the own PC too): the own one stands in.
+                if (OwnFieldCharacterId is not { } partner) { GD.Print("live: minigames: rps skipped, no own PC in the field"); break; }
+                var req = new List<byte>(); I16(req, 0xc); I64(req, partner);     // RpsRequestSent: the rock paper scissors state (waiting for the partner)
                 InjectInbound(Inbound.Microgame, req);
                 var b = new List<byte>(); I16(b, 4);
                 InjectInbound(Inbound.Microgame, b);
@@ -128,7 +130,10 @@ public partial class LiveSession
             }
             case "dance":        // Microgame sub 0x12 (the start): the dance window; the event and message windows open
             {
-                var req = new List<byte>(); I16(req, 0x10); I32(req, 9); I64(req, 7700000001L);     // DanceRequestSent: the dance state (waiting for the partner)
+                if (OwnFieldCharacterId is not { } partner) { GD.Print("live: minigames: dance skipped, no own PC in the field"); break; }
+                // The start needs the running couple dance event (sub 0x12 reads its stage count and does nothing without it).
+                if (CoupleDanceValue.Get() == null) { GD.Print("live: minigames: dance skipped, the server runs no couple dance event"); break; }
+                var req = new List<byte>(); I16(req, 0x10); I32(req, 9); I64(req, partner);     // DanceRequestSent: the dance state (waiting for the partner)
                 InjectInbound(Inbound.Microgame, req);
                 var b = new List<byte>(); I16(b, 0x12); I32(b, 9);
                 InjectInbound(Inbound.Microgame, b);

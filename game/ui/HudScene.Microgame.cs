@@ -30,10 +30,6 @@ public partial class HudScene
     MovieDialog coupleDanceEventMovie;
     Action unwatchMicrogame;
     readonly Dictionary<string, MessageBoxData> microgameBoxes = new();
-    string coupleDanceStatesSeen;
-    /// <summary>The couple dance round the own player is in: 0 at the start packet, one more per answer. STILL-OPEN: the client keeps it
-    /// in the state (StateMicroGameCoupleDance, FUN_140b89880 advances it); the state machine is not ported.</summary>
-    int microDanceRound;
 
     /// <summary>The micro game dialogs while they are loaded, for checks.</summary>
     public MicrogameManager Microgame => microgame;
@@ -55,28 +51,41 @@ public partial class HudScene
             StringId = id => hudModel.Tables?.Common(id) ?? "",
             StringKey = MicroText,
             Format = (text, name) => ClientFormat.Format(text, name),
-            NameOf = id => live.PcNameOfObject((int)id) ?? "",
-            IsBlocked = id => live.PcNameOfObject((int)id) is { } n && live.Buddies.FindByName(n) is { Blocked: true },
-            IsSelf = id => live.SelfObjectId == (int)id,
+            NameOf = id => live.FieldPcNameOfCharacter(id) ?? "",
+            InField = id => live.FieldPcNameOfCharacter(id) != null,
+            IsBlocked = id => live.FieldPcNameOfCharacter(id) is { } n && live.Buddies.FindByName(n) is { Blocked: true },
+            IsSelf = id => live.OwnFieldCharacterId == id,
             DanceEventRunning = () => live.CoupleDanceValue.Get() != null,
             DanceEventId = () => live.CoupleDanceValue.Get()?.EventId ?? 0,
-            RewardDialogOpen = () => microRps != null,
             ShowBox = ShowMicrogameBox,
             CloseBox = CloseMicrogameBox,
+            CloseEventDialog = () => { if (coupleDanceEventMovie != null) coupleDanceEvent?.Close(); },
         };
         Action<MicrogameMessage> on = m.OnPacket;
         live.MicrogameReceived += on;
         Action reset = () => { var c = EnsureMicroRps(); c.PopUp(); OpenMicroRps(); };
         Action<RpsCardPlayed> card = _ => microRps?.Hide();
-        Action<DanceStartMessage> start = _ => { microDanceRound = 0; var c = EnsureMicroDance(); c.Show(0, MicroGameCoupleDanceController.MicroGameSeconds); OpenMicroDance(); };
-        Action<DanceAnswerMessage> answer = _ => { microDanceRound++; microDance?.Hide(); };
+        Action<DanceStartMessage> start = st =>
+        {
+            var c = EnsureMicroDance();
+            if (st.Stages.Count > 0) c.SetPrevious(st.Stages[0]);
+            c.Show(0, MicroGameCoupleDanceController.MicroGameSeconds);
+            OpenMicroDance();
+        };
+        Action<DanceAnswerMessage> answer = _ => microDance?.Hide();
+        // GameEventCoupleDanceCli::OnStart: the event window follows the step values (0x834 / 0x835) through the user value listeners.
+        Action<GameEventVariable> steps = _ => OnCoupleDanceSteps();
         m.RpsRoundReset += reset;
         m.RpsCardPlay += card;
         m.DanceStarted += start;
         m.DanceAnswered += answer;
+        live.UserValues.RegisterListener(CoupleDanceEventDialogController.CountersValueType, steps);
+        live.UserValues.RegisterListener(CoupleDanceEventDialogController.StepsValueType, steps);
         unwatchMicrogame = () =>
         {
             live.MicrogameReceived -= on;
+            live.UserValues.UnregisterListener(CoupleDanceEventDialogController.CountersValueType, steps);
+            live.UserValues.UnregisterListener(CoupleDanceEventDialogController.StepsValueType, steps);
             m.RpsRoundReset -= reset;
             m.RpsCardPlay -= card;
             m.DanceStarted -= start;
@@ -98,20 +107,19 @@ public partial class HudScene
         unwatchMicrogame = null;
     }
 
-    /// <summary>The per frame part: the hide checks (UIMicroGameRps::vfunc_15: the player left the micro game state) and the event
-    /// window's banner button and reward refresh when its user values changed.</summary>
+    /// <summary>The per frame part: the hide checks (UIMicroGameRps::vfunc_15 / UIMicroGameCoupleDance::ShouldHide: the player left the
+    /// micro game state; both hides do nothing once hidden) and the event window's banner button.</summary>
     void MicrogameTick()
     {
         if (microgame == null) return;
         if (microRps != null && microgame.State != MicrogameManager.StateRps) microRps.Hide();
         if (microDance != null && microDance.Mode == 0 && microgame.State != MicrogameManager.StateDance) microDance.Hide();
-        if (coupleDanceEventMovie != null && coupleDanceEvent != null)
-        {
-            string states = Net.LiveSession.Instance?.UserValues.GetString(0, CoupleDanceEventDialogController.StepsValueType, Net.LiveSession.Instance.CoupleDanceValue.Get()?.EventId ?? 0);
-            if (states != coupleDanceStatesSeen) { coupleDanceStatesSeen = states; coupleDanceEvent.OnUserValueChanged(); }
-            coupleDanceEvent.RefreshBannerButton();
-        }
+        if (coupleDanceEventMovie != null) coupleDanceEvent?.RefreshBannerButton();
     }
+
+    /// <summary>UICoupleDanceEventDialog::FUN_140bfe1a0, the step values' listener: the open window refreshes its rewards, a closed one
+    /// recounts its completed steps.</summary>
+    void OnCoupleDanceSteps() => coupleDanceEvent?.OnUserValueChanged();
 
     /// <summary>The micro game's message box (type 1, preset 1; the client's request, waiting and banner boxes): its button goes back
     /// to the manager.</summary>
@@ -165,7 +173,7 @@ public partial class HudScene
         {
             Send = p => Net.LiveSession.Instance?.SendMicrogame(p),
             Context = () => Net.LiveSession.Instance?.CoupleDanceValue.Get() is { } e ? (e.EventId, e.Dances.Count) : ((int, int)?)null,
-            Round = () => microgame?.State == MicrogameManager.StateDance ? microDanceRound : null,
+            Round = () => microgame?.State == MicrogameManager.StateDance ? microgame.DanceRound : null,
         };
         c.Unloaded += () => FreeMovie(ref microDanceMovie);
         return microDance = c;

@@ -249,6 +249,11 @@ public partial class LiveSession
         Send(p);
     }
 
+    /// <summary>WorldService::FUN_141bd1530(character id) then vfunc_77: the name of the own PC or of another field player by its
+    /// character id (the micro game packets' ids), null when that character is not in the field.</summary>
+    public string FieldPcNameOfCharacter(long characterId) =>
+        OwnFieldCharacterId == characterId ? Me.User.Name ?? "" : remote?.NameOfCharacter(characterId);
+
     /// <summary>The world champion reward dialog's WorldChampion requests (u8 8 the season, u8 9 the move).</summary>
     public void SendWorldChampion(Ms2.Net.Packets.WorldChampionRequest p)
     {

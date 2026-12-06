@@ -14,6 +14,8 @@ public class MicrogameManagerTests
         public readonly List<string> Notices = new(), Closed = new();
         public readonly List<MicrogameBox> Boxes = new();
         public readonly HashSet<long> Blocked = new();
+        public readonly HashSet<long> Absent = new();
+        public int EventDialogCloses;
         public MicrogameManager M;
 
         public Env()
@@ -27,11 +29,13 @@ public class MicrogameManagerTests
                 Format = (t, n) => t + "|" + n,
                 NameOf = id => "p" + id,
                 IsBlocked = Blocked.Contains,
+                InField = id => !Absent.Contains(id),
                 IsSelf = id => id == 1,
                 ShowBox = Boxes.Add,
                 CloseBox = Closed.Add,
                 BoxSeconds = 20,
                 DanceEventId = () => 77,
+                CloseEventDialog = () => EventDialogCloses++,
             };
         }
     }
@@ -121,6 +125,9 @@ public class MicrogameManagerTests
         int resets = 0;
         e.M.RpsRoundReset += () => resets++;
         e.M.OnPacket(new RpsResetMessage());
+        Assert.That(resets, Is.EqualTo(0), "sub 4 only in the rock paper scissors state");
+        e.M.OnPacket(new RpsRequestSentMessage(4));
+        e.M.OnPacket(new RpsResetMessage());
         Assert.That(resets, Is.EqualTo(1));
         Assert.That(e.M.SubState, Is.EqualTo(MicrogameManager.SubRpsReset));
     }
@@ -167,5 +174,123 @@ public class MicrogameManagerTests
         e.M.OnPacket(new DanceStartMessage(1, new ushort[] { 1, 2 }));
         Assert.That(starts, Is.EqualTo(1));
         Assert.That(e.Closed, Is.EqualTo(new[] { MicrogameManager.DanceWaitingTag }));
+    }
+
+    [Test]
+    public void TheWaitingBoxesCarryTheBoxTimer()
+    {
+        var e = new Env();
+        e.M.OnPacket(new RpsRequestSentMessage(4));
+        Assert.That(e.Boxes.Single().Seconds, Is.EqualTo(20));
+        e.M.WaitingBoxResult(0);
+        e.M.OnPacket(new DanceRequestSentMessage(1, 4));
+        Assert.That(e.Boxes.Last().Seconds, Is.EqualTo(20));
+    }
+
+    [Test]
+    public void APlayerNotInTheFieldIsIgnored()
+    {
+        var e = new Env();
+        e.Absent.Add(4);
+        e.M.OnPacket(new RpsBannerMessage());
+        e.M.OnPacket(new RpsRequestReceived(4));
+        Assert.That(e.Sent, Is.Empty, "no refusal and no box for a requester the field does not have");
+        e.M.OnPacket(new RpsRequestSentMessage(4));
+        e.M.OnPacket(new DanceRequestSentMessage(1, 4));
+        Assert.That(e.M.State, Is.EqualTo(MicrogameManager.StateBanner));
+        Assert.That(e.Boxes, Is.Empty);
+    }
+
+    [Test]
+    public void ADeclineFromAnotherPlayerKeepsTheGame()
+    {
+        var e = new Env();
+        e.M.OnPacket(new RpsRequestSentMessage(4));
+        e.M.OnPacket(new RpsDeclinedMessage(5));
+        Assert.That((e.M.State, e.M.Partner), Is.EqualTo((MicrogameManager.StateRps, 4L)));
+        Assert.That(e.Notices, Is.Empty);
+        Assert.That(e.Closed, Is.EqualTo(new[] { MicrogameManager.RpsWaitingTag }), "the waiting box closes before the partner check");
+        var d = new Env();
+        d.M.OnPacket(new DanceRequestSentMessage(1, 4));
+        d.M.OnPacket(new DanceDeclinedMessage(1, 5));
+        Assert.That(d.M.State, Is.EqualTo(MicrogameManager.StateDance));
+        Assert.That(d.Notices, Is.Empty);
+    }
+
+    [Test]
+    public void TheFailureNoticesNameThePlayer()
+    {
+        var e = new Env();
+        e.M.OnPacket(new RpsFailedMessage(4, 1));
+        e.M.OnPacket(new DanceFailedMessage(1, 6, 9));
+        Assert.That(e.Notices, Is.EqualTo(new[] { "id" + 0xd07.ToString("x") + "|p4", "s_microgame_couple_dance_failed|p6" }));
+    }
+
+    [Test]
+    public void TheBlockNoticeComesOnlyAfterTheStateChecks()
+    {
+        var e = new Env();
+        e.Blocked.Add(9);
+        e.M.OnPacket(new RpsRequestReceived(9));
+        e.M.OnPacket(new DanceRequestReceived(3, 9));
+        Assert.That(e.Notices, Is.Empty, "outside the banner state a blocked requester is refused without the notice");
+        Assert.That(e.Sent, Is.EqualTo(new MicrogameSend[] { new RpsRefuse(9), new DanceRefuse(3, 9) }));
+        e.M.OnPacket(new DanceBannerMessage(0));
+        e.M.OnPacket(new DanceRequestReceived(3, 9));
+        Assert.That(e.Notices, Is.EqualTo(new[] { "s_microgame_couple_dance_response_failed_blocked_user" }));
+    }
+
+    [Test]
+    public void TheDanceChallengeChecksTheEventBeforeTheBlock()
+    {
+        var e = new Env();
+        e.Blocked.Add(8);
+        e.M.DanceEventRunning = () => false;
+        Assert.That(e.M.DanceChallenge(8), Is.False);
+        Assert.That(e.Notices, Is.EqualTo(new[] { "s_microgame_couple_dance_end_event" }));
+    }
+
+    [Test]
+    public void TheCardAndTheAnswerNeedTheGameState()
+    {
+        var e = new Env();
+        int cards = 0, answers = 0;
+        e.M.RpsCardPlay += _ => cards++;
+        e.M.DanceAnswered += _ => answers++;
+        e.M.OnPacket(new RpsCardPlayed(0, 1, 2));
+        e.M.OnPacket(new DanceAnswerMessage(1, 0, true, 1, 2));
+        Assert.That((cards, answers), Is.EqualTo((0, 0)));
+        e.M.OnPacket(new RpsRequestSentMessage(4));
+        e.M.OnPacket(new RpsCardPlayed(0, 1, 2));
+        Assert.That(cards, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void TheDanceStageFollowsTheStartAndTheAnsweredStage()
+    {
+        var e = new Env();
+        e.M.OnPacket(new DanceRequestSentMessage(1, 4));
+        e.M.OnPacket(new DanceStartMessage(1, new ushort[] { 1, 2, 3 }));
+        Assert.That(e.M.DanceRound, Is.EqualTo(0));
+        e.M.OnPacket(new DanceAnswerMessage(1, 0, true, 1, 2));
+        Assert.That(e.M.DanceRound, Is.EqualTo(1));
+        e.M.OnPacket(new DanceAnswerMessage(1, 2, false, 1, 2));
+        Assert.That(e.M.DanceRound, Is.EqualTo(3), "the answer's stage, not a count of answers");
+        e.M.OnPacket(new DanceStartMessage(1, new ushort[] { 1, 2, 3 }));
+        Assert.That(e.M.DanceRound, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void TheDanceStartClosesTheEventWindowAndNeedsTheEvent()
+    {
+        var e = new Env();
+        int starts = 0;
+        e.M.DanceStarted += _ => starts++;
+        e.M.OnPacket(new DanceRequestSentMessage(1, 4));
+        e.M.DanceEventRunning = () => false;
+        e.M.OnPacket(new DanceStartMessage(1, new ushort[] { 1 }));
+        Assert.That(starts, Is.EqualTo(0));
+        Assert.That(e.EventDialogCloses, Is.EqualTo(1));
+        Assert.That(e.Closed, Is.Empty, "without the event the waiting box stays");
     }
 }
