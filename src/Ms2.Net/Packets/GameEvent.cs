@@ -48,12 +48,26 @@ public sealed record ShutdownItemEvent(int Id, bool Skill, IReadOnlyList<int> It
 public sealed record QuestAdditionalRewardEvent(int Id, int Type, int Subtype, IReadOnlyList<uint> Rates, IReadOnlyList<(uint ItemId, uint Rate)> ItemRates);
 
 /// <summary>One stamp of a stamp event (StampEventContext::Stamp, gameeventcontext.cpp:1000-1010): the quest id and whether it is a special stamp
-/// (m_bStamped, a byte on the wire; GetStampFlag answers it).</summary>
-public readonly record struct StampRow(int Quest, bool Special);
+/// (m_bStamped, a byte on the wire; GetStampFlag answers it) and the stamp's place on the board (m_20 x, m_24 y, two i32).</summary>
+public readonly record struct StampRow(int Quest, bool Special, int X = 0, int Y = 0);
+
+/// <summary>One reward of a stamp event (StampEventContext::Reward, gameeventcontext.cpp:1012-1030, read at :680-690): the stamp count that
+/// earns it (i32), whether it is for the special stamps (m_bReceived, a byte), and its two items (two ItemEntity).</summary>
+public readonly record struct StampReward(int Count, bool Special, GuildStorageItem Item1, GuildStorageItem Item2);
 
 /// <summary>One GameEventStampEvent or GameEventStampEventChar (gameevent.cpp:2733, StampEventContext::Read @0x1403fd060): the event id, the title tag
 /// (m_strTitle, the "tag event" attribute), the attend table key (m_98, the key CGameRule::AddStampEvent holds it under) and the stamps in packet order.</summary>
-public sealed record StampEventEvent(int Id, string Tag, int Key, IReadOnlyList<StampRow> Stamps);
+public sealed record StampEventEvent(int Id, string Tag, int Key, IReadOnlyList<StampRow> Stamps)
+{
+    /// <summary>m_b9c (a byte after the key): picks the attend table list the reward state is read from (true = the first list).</summary>
+    public bool FirstList { get; init; }
+    /// <summary>m_endTime (an i64 after the title).</summary>
+    public long EndTime { get; init; }
+    /// <summary>The rewards in packet order (the i32 count after the stamps).</summary>
+    public IReadOnlyList<StampReward> Rewards { get; init; } = Array.Empty<StampReward>();
+    /// <summary>The reward for every stamp (the last ItemEntity).</summary>
+    public GuildStorageItem CompleteItem { get; init; }
+}
 
 /// <summary>One GameEventMasteryReduce (commonfiles/gameevent.cpp:3571-3613): the event id and the rate m_d0 (vfunc_4 :3610-3614)
 /// OnStart (:3594) sets on CGameEventValueMasteryReduce (SetRate); vfunc_6 (:3598) sets it to 0.</summary>
@@ -631,22 +645,28 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             {
                 int id = r.ReadInt();
                 string tag = r.ReadUnicodeString();
-                r.ReadLong();
+                long end = r.ReadLong();
                 uint n = (uint)r.ReadInt();
                 int key = r.ReadInt();
-                r.ReadByte();
+                bool first = r.ReadByte() != 0;
                 var stamps = new List<StampRow>();
                 for (uint i = 0; i < n; i++)
                 {
                     int quest = r.ReadInt();
                     bool special = r.ReadByte() != 0;
-                    r.ReadInt(); r.ReadInt();
-                    stamps.Add(new StampRow(quest, special));
+                    int x = r.ReadInt(), y = r.ReadInt();
+                    stamps.Add(new StampRow(quest, special, x, y));
                 }
-                stampEvents?.Add(new StampEventEvent(id, tag, key, stamps));
                 n = (uint)r.ReadInt();
-                for (uint i = 0; i < n; i++) { r.ReadInt(); r.ReadByte(); Item(r); Item(r); }
-                Item(r);
+                var rewards = new List<StampReward>();
+                for (uint i = 0; i < n; i++)
+                {
+                    int count = r.ReadInt();
+                    bool special = r.ReadByte() != 0;
+                    rewards.Add(new StampReward(count, special, GuildStorageItem.Read(r), GuildStorageItem.Read(r)));
+                }
+                var complete = GuildStorageItem.Read(r);
+                stampEvents?.Add(new StampEventEvent(id, tag, key, stamps) { FirstList = first, EndTime = end, Rewards = rewards, CompleteItem = complete });
                 return true;
             }
             case "TimeRunEvent":        // :2807, TimeRunEventContext::Read

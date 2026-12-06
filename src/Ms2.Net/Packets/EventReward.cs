@@ -20,6 +20,22 @@ public sealed record EventRewardBoxRequest() : IOutPacket {
     public void Write(ByteWriter w) => w.WriteByte(Mode);
 }
 
+/// <summary>SendOp::EventReward from the stamp board's reward button (UIStampEventDialog::SendEventRewardMode0 @0x140ed8e60,
+/// uistampeventdialog.cpp): u8 0, i32 the stamp count of the reward, u8 whether it is the special row. STILL-OPEN: the server's answer
+/// is not handled by any recovered handler.</summary>
+public sealed record StampRewardRequest(int Count, bool Special) : IOutPacket {
+    public const byte Mode = 0;
+    public Outbound Op => Outbound.EventReward;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteInt(Count); w.WriteByte((byte)(Special ? 1 : 0)); }
+}
+
+/// <summary>SendOp::EventReward from the stamp board's complete reward button (SendEventRewardMode1 @0x140ed8f50): u8 1 and nothing else.</summary>
+public sealed record StampCompleteRewardRequest() : IOutPacket {
+    public const byte Mode = 1;
+    public Outbound Op => Outbound.EventReward;
+    public void Write(ByteWriter w) => w.WriteByte(Mode);
+}
+
 /// <summary>RecvOp::EventReward (UIItemEventOpenBoxDialog::FUN_140e47f10 @0x140e47f10, :120-): u8 result; result 2 carries a bool
 /// (false shows the failure notice) and closes the dialog. Other results are not read.</summary>
 public sealed record EventRewardMessage(byte Result, bool Ok) {
@@ -27,5 +43,32 @@ public sealed record EventRewardMessage(byte Result, bool Ok) {
     {
         byte result = r.ReadByte();
         return new(result, result == 2 && r.ReadBool());
+    }
+}
+
+/// <summary>RecvOp::EventReward, the item-list modes of CSceneStateGame::OnEventReward (@0x141735dd0, scenestategame.cpp:9025): u8 mode.
+/// Modes 0, 1 and 0x17: i32 count, then (i32 item id, u16 value) per entry. Modes 3 and 4: one (i32 item id, u16 value). Each pair is
+/// the reward notice's FUN_141abf6e0(itemId, value). The stamp board (0, 1) refreshes after the notices and the time run event (3, 4)
+/// opens its reward dialog; the gallery (7-9), snowman (12-13) and long term attend (0x19-0x1b) modes belong to those dialogs and
+/// mode 2 is the item box (<see cref="EventRewardMessage"/>); <see cref="Read"/> returns null for those.</summary>
+public sealed record EventRewardGrant(byte Mode, IReadOnlyList<(int ItemId, int Value)> Items) {
+    public static EventRewardGrant Read(ByteReader r)
+    {
+        byte mode = r.ReadByte();
+        var items = new List<(int, int)>();
+        switch (mode)
+        {
+            case 0: case 1: case 0x17:
+            {
+                int count = r.ReadInt();
+                for (int i = 0; i < count && i < 4096; i++) items.Add((r.ReadInt(), (ushort)r.ReadShort()));
+                break;
+            }
+            case 3: case 4:
+                items.Add((r.ReadInt(), (ushort)r.ReadShort()));
+                break;
+            default: return null;
+        }
+        return new EventRewardGrant(mode, items);
     }
 }

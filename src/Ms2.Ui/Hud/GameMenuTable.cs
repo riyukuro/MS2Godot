@@ -52,6 +52,9 @@ public static class GameMenuActions
     /// <summary>The payback entry's handler: feature 0x109, the reset window and availability notices, else ToggleDialog(0x4f93)
     /// (@0x14193d700, uigamemenudialog.cpp:2238).</summary>
     public const string TogglePayback = "FUN_14193d700";
+    /// <summary>The stamp entry's handler: the s_stampevent_invalid_event notice without a stamp event, else ToggleDialog(0x4f33)
+    /// (UIGameMenuDialog::OpenStampEventDialog @0x14193c550, uigamemenudialog.cpp:1986).</summary>
+    public const string OpenStampEvent = "OpenStampEventDialog";
     /// <summary>The characterSelect entry's handler, SendRequestQuit (@0x14193d3d0, uigamemenudialog.cpp:2158).</summary>
     public const string SelectCharacter = "FUN_14193d3d0";
     /// <summary>The end entry's handler: the game exit box 0x288 (@0x14193d400, uigamemenudialog.cpp:2164).</summary>

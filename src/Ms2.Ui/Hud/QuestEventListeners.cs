@@ -21,6 +21,11 @@ public sealed class QuestEventListeners
     /// first opens are kept here, and the log's <see cref="Ms2.Quest.QuestLog.Pinned"/> is this list.</summary>
     public readonly List<int> Pinned = new();
 
+    /// <summary>The type 5 quests' slot (vfunc_o178_10) of a start, a progress and a reward: the stamp board's listener
+    /// (UIStampEventDialog @0x140ed7cf0). The dialog neither the log nor the minimap override it.</summary>
+    public Action<int> Type5 = _ => { };
+    void ForType5(int id) { if (Data(id) is { Type: 5 }) Type5(id); }
+
     /// <summary>The dispatcher's default case: the types whose vfunc_1 / _2 / _3 go to slots 1 / 2 / 3.</summary>
     public static bool GeneralType(int type) => type is not (3 or 4 or 5 or 7 or 10);
 
@@ -30,6 +35,7 @@ public sealed class QuestEventListeners
 
     public void Started(int id)
     {
+        ForType5(id);
         if (General(id) == null) return;
         // vfunc_o178_1 @0x141a9aa90: the pin goes in even while the log is closed
         if (QuestLog() is { } log) log.OnQuestAccepted(id);
@@ -39,12 +45,14 @@ public sealed class QuestEventListeners
 
     public void Progress(int id)
     {
+        ForType5(id);
         if (General(id) == null) return;
         Minimap()?.OnQuestEvent(true);        // the log's vfunc_o178_3 is empty
     }
 
     public void Rewarded(int id)
     {
+        ForType5(id);
         if (General(id) is not { } d) return;
         // vfunc_o178_2 @0x141a9ab10: CloseChapter even while closed, where it sets nothing (no m_subTab without the movie).
         // A log not made yet has no flags to close; it starts each chapter on IsSubTabOne when it reads it.

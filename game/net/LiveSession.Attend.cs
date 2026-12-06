@@ -82,7 +82,9 @@ public partial class LiveSession
     /// <summary>The Gamble answer (the open gamble dialog's) and the EventReward answer (the item event box's).</summary>
     public event Action<GambleMessage> GambleReceived;
     public event Action<EventRewardMessage> EventRewardReceived;
-    /// <summary>The item event box's EventReward send and the talk gamble's Gamble send.</summary>
+    /// <summary>The item-list EventReward modes (stamp 0/1, time run 3/4, 0x17): the reward notices and the dialog behind the mode.</summary>
+    public event Action<EventRewardGrant> EventRewardGranted;
+    /// <summary>The EventReward sends (the item event box's, the stamp board's) and the talk gamble's Gamble send.</summary>
     public void SendEventBox(Ms2.Net.Wire.IOutPacket packet) => Send(packet);
 
     void OnAttendance(AttendanceMessage m)

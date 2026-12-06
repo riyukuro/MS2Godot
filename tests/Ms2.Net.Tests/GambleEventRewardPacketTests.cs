@@ -41,6 +41,22 @@ public class GambleEventRewardPacketTests {
         Assert.That(new EventRewardBoxRequest().Op, Is.EqualTo(Outbound.EventReward));
     }
 
+    [Test] public void TheStampRewardRequestIsMode0WithTheCountAndTheSpecialByte() {
+        // SendEventRewardMode0 @0x140ed8e60: u8 0, i32 count, u8 special
+        var w = new ByteWriter(); new StampRewardRequest(7, true).Write(w);
+        Assert.That(w.Length, Is.EqualTo(6));
+        var r = Reader(w);
+        Assert.That((r.ReadByte(), r.ReadInt(), r.ReadByte()), Is.EqualTo(((byte)0, 7, (byte)1)));
+        Assert.That(new StampRewardRequest(7, true).Op, Is.EqualTo(Outbound.EventReward));
+    }
+
+    [Test] public void TheStampCompleteRewardRequestIsMode1() {
+        // SendEventRewardMode1 @0x140ed8f50: u8 1 and nothing else
+        var w = new ByteWriter(); new StampCompleteRewardRequest().Write(w);
+        Assert.That(w.Length, Is.EqualTo(1));
+        Assert.That(Reader(w).ReadByte(), Is.EqualTo(1));
+    }
+
     [Test] public void TheEventRewardAnswerReadsTheBoolOnlyForResult2() {
         var w = new ByteWriter(); w.WriteByte(2); w.WriteBool(false);
         var r = Reader(w);
@@ -68,5 +84,30 @@ public class GambleEventRewardPacketTests {
         var m = GameEventMessage.Read(r);
         r.ExpectEnd("itembox");
         Assert.That(m.ItemBoxEvents.Single(), Is.EqualTo(new ItemBoxEvent(7, 2000062, 20300001, "t", "d", "img/banner.png", 4)));
+    }
+
+    [Test] public void TheStampGrantListsItsItems() {
+        var w = new ByteWriter(); w.WriteByte(0); w.WriteInt(2);
+        w.WriteInt(20300009); w.WriteShort(3); w.WriteInt(20300010); w.WriteShort(1);
+        var r = Reader(w);
+        var g = EventRewardGrant.Read(r);
+        Assert.That(g.Mode, Is.EqualTo(0));
+        Assert.That(g.Items, Is.EqualTo(new[] { (20300009, 3), (20300010, 1) }));
+        r.ExpectEnd("grant");
+    }
+
+    [Test] public void TheTimeRunGrantIsOneItem() {
+        var w = new ByteWriter(); w.WriteByte(3); w.WriteInt(20300009); w.WriteShort(9);
+        var r = Reader(w);
+        var g = EventRewardGrant.Read(r);
+        Assert.That(g.Items, Is.EqualTo(new[] { (20300009, 9) }));
+        r.ExpectEnd("grant");
+    }
+
+    [Test] public void TheOtherModesAreNotGrants() {
+        foreach (byte mode in new byte[] { 2, 7, 12, 0x19 }) {
+            var w = new ByteWriter(); w.WriteByte(mode); w.WriteBool(true);
+            Assert.That(EventRewardGrant.Read(Reader(w)), Is.Null, $"mode {mode}");
+        }
     }
 }

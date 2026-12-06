@@ -325,15 +325,15 @@ public class GameEventPacketTests
     {
         // StampEventContext::Read (gameeventcontext.cpp:707): title, i64 end, i32 n, i32 key, bool, n x (quest, special byte, x, y),
         // i32 rewards x (count, byte, 2 items), 1 item
-        void Item(ByteWriter w) { w.WriteInt(20300001); w.WriteShort(1); w.WriteInt(1); for (int i = 0; i < 4; i++) w.WriteBool(false); }
+        void Item(ByteWriter w, int id = 20300001, int count = 1) { w.WriteInt(id); w.WriteShort(2); w.WriteInt(count); for (int i = 0; i < 4; i++) w.WriteBool(false); }
         var m = GameEventMessage.Read(Reader(w =>
         {
             w.WriteByte(1); w.WriteInt(3);
             w.WriteUnicodeString("StampEvent"); w.WriteInt(90); w.WriteUnicodeString("spring"); w.WriteLong(123456); w.WriteInt(2); w.WriteInt(10001); w.WriteBool(true);
             w.WriteInt(50000100); w.WriteByte(0); w.WriteInt(1); w.WriteInt(2);
             w.WriteInt(50000101); w.WriteByte(1); w.WriteInt(3); w.WriteInt(4);
-            w.WriteInt(1); w.WriteInt(5); w.WriteByte(0); Item(w); Item(w);
-            Item(w);
+            w.WriteInt(1); w.WriteInt(5); w.WriteByte(1); Item(w, 20300002, 3); Item(w, 20300003, 4);
+            Item(w, 20300009, 7);
             w.WriteUnicodeString("StampEventChar"); w.WriteInt(91); w.WriteUnicodeString(""); w.WriteLong(0); w.WriteInt(0); w.WriteInt(0); w.WriteBool(false);
             w.WriteInt(0);
             Item(w);
@@ -343,7 +343,10 @@ public class GameEventPacketTests
         Assert.That(m.StampEvents.Count, Is.EqualTo(2));
         var e = m.StampEvents[0];
         Assert.That((e.Id, e.Tag, e.Key), Is.EqualTo((90, "spring", 10001)));
-        Assert.That(e.Stamps, Is.EqualTo(new[] { new StampRow(50000100, false), new StampRow(50000101, true) }));
+        Assert.That(e.Stamps, Is.EqualTo(new[] { new StampRow(50000100, false, 1, 2), new StampRow(50000101, true, 3, 4) }), "the places on the board are kept");
+        Assert.That((e.FirstList, e.EndTime), Is.EqualTo((true, 123456L)), "m_b9c and the end time are kept");
+        Assert.That(e.Rewards, Is.EqualTo(new[] { new StampReward(5, true, new(20300002, 2, 3, false, false, false, false), new(20300003, 2, 4, false, false, false, false)) }));
+        Assert.That((e.CompleteItem.ItemId, e.CompleteItem.Count), Is.EqualTo((20300009, 7)), "the complete reward is the last item");
         Assert.That((m.StampEvents[1].Id, m.StampEvents[1].Stamps.Count), Is.EqualTo((91, 0)), "the char form has the same body");
         Assert.That(m.MasteryReduceEvents, Is.EqualTo(new[] { new MasteryReduceEvent(50, 20000) }), "the next entry is read after them");
     }

@@ -205,6 +205,20 @@ public sealed partial class QuestTable
         return CountSuffix(row, d, index, Words.ReplaceValueWords(Words.ReplaceBoldWords(row.Summary)), state);
     }
 
+    /// <summary>FUN_1416e5660 (questuidata.cpp:308): every condition text of the quest, one per line (a quest without data gives "").</summary>
+    public string ConditionLines(int id, IQuestState state)
+    {
+        var d = Quest(id);
+        if (d == null) return "";
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < d.Conditions.Count; i++)
+        {
+            if (sb.Length != 0) sb.Append('\n');
+            sb.Append(ConditionText(id, i, state));
+        }
+        return sb.ToString();
+    }
+
     /// <summary>GetConditionTexts: every condition's text in order.</summary>
     public List<string> ConditionTexts(int id, IQuestState state)
     {
