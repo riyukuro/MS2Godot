@@ -11,14 +11,16 @@ namespace Ms2Godot.Ui;
 /// flags 0x3f3fe (<see cref="PopupMenuController.OpenOnFieldPc"/>), a pet in mode 1 with flags 0xc00 (the own summoned pet)
 /// or 0x440 (<see cref="PopupMenuController.OpenOnFieldPet"/>). Nothing picked closes the menu (ClosePopupMenu).
 /// MS2-FUNCTIONAL: the client picks the scene's meshes (CameraMgr::FUN_140af0850, NiPick); here the ray meets the PCs'
-/// and the npcs' controller capsules (collision layers PcLayer and NpcLayer; an npc that is no pet opens nothing, as
-/// FUN_141a8ab90's DynamicCast&lt;CPet&gt; fails on it). STILL-OPEN: the
+/// and the npcs' controller capsules (collision layers PcLayer and NpcLayer, and group 5's layer: a pet's row has the capsule
+/// ignore, so its controller is in group 5 (NpcPresence.ControllerGroup) as a dead npc's is; an npc that is no pet opens
+/// nothing, as FUN_141a8ab90's DynamicCast&lt;CPet&gt; fails on it). STILL-OPEN: the
 /// hits without a game object (FUN_141a8b460, FUN_141a8b670: the cube and housing objects) and the scene entity property
 /// lookup (:3678-3685) open nothing here.
 /// </summary>
 public partial class HudScene
 {
-    readonly RayQuery popupRay = RayQuery.CastRay(Ms2Godot.Movement.MoveConfig.PcLayer | Ms2Godot.Movement.MoveConfig.NpcLayer);
+    readonly RayQuery popupRay = RayQuery.CastRay(Ms2Godot.Movement.MoveConfig.PcLayer | Ms2Godot.Movement.MoveConfig.NpcLayer
+        | 1u << Ms2Godot.World.NpcPresence.DeadGroup);
     readonly List<(float Distance, ulong Id)> popupHits = new();
 
     public override void _UnhandledInput(InputEvent e)
