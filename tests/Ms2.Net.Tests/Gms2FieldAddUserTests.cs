@@ -97,6 +97,7 @@ public class Gms2FieldAddUserTests {
         var f = FieldAddUser.Read(new ByteReader(Packet(true, true)), ProtocolProfile.Gms2);
         Assert.That(f.Ride, Is.Not.Null); Assert.That(f.Ride.RideId, Is.EqualTo(5)); Assert.That(f.Passengers, Is.Empty);
         Assert.That(f.HasPet); Assert.That(f.Pet.Id, Is.EqualTo(60000001)); Assert.That(f.Pet.PetName, Is.EqualTo("Mochi"));
+        Assert.That(f.Pet.PetExp, Is.EqualTo(5)); Assert.That(f.Pet.PetLevel, Is.EqualTo(7));     // CItem m_c0 (GetPetExp), m_cc
     }
 
     [Test]

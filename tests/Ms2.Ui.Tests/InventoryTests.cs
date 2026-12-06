@@ -2961,6 +2961,50 @@ public partial class InventoryTests
         Assert.That((sent.Count, boxes.Count, raised.Count), Is.EqualTo((0, 0, 0)));
     }
 
+    /// <summary>Every OpenPetBox item opens the pet box (@0x140d222f0, ItemUseDialog on 0x4f2c: nothing while it is open) and
+    /// every PetTraining item the pet training window (@0x140d21f50: open, the s_pet_training_dialog_already_open box).</summary>
+    [Test]
+    [GameData]
+    public void EveryPetBoxAndPetTrainingItemOpensItsDialog()
+    {
+        Packs();
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        var book = new ItemBook { TabOf = i => i / 10000000, BaseSlots = _ => 48 };
+        var (_, c, _) = Load(model, book);
+        var sent = new List<(long, string)>(); c.View.RequestUse = (u, a) => sent.Add((u, a));
+        var boxes = new List<MessageBoxData>(); c.ShowBox = boxes.Add;
+        var raised = new List<string>(); c.Button += raised.Add;
+        var opened = new List<(string, long)>();
+        bool open = false;
+        c.OpenPetBox = i => opened.Add(("box", i.Uid));
+        c.OpenPetTraining = i => opened.Add(("training", i.Uid));
+        c.IsDialogOpen = id => open && (id == ItemPetBoxDialogController.UiId || id == ItemPetTrainingDialogController.UiId);
+        int petBoxes = 0, trainings = 0, n = 0;
+        foreach (int id in ItemFunctionSweepTests.ItemIds(packs))
+        {
+            if (model.Tables.Items.Get(id) is not { HasFunction: true, FunctionName: "OpenPetBox" or "PetTraining" } d) continue;
+            bool training = d.FunctionName == "PetTraining";
+            if (training) trainings++; else petBoxes++;
+            long uid = 1000 + n++;
+            book.Apply(new ItemMessage.Reset(id / 10000000));
+            book.Apply(new ItemMessage.LoadTab(id / 10000000, new[] { new EquipItem { Id = id, Uid = uid, InventorySlot = 0, Amount = 1, Rarity = 1 } }));
+            var item = c.FindItem(uid);
+            open = true;
+            c.UseItem(item, true);
+            Assert.That(opened, Is.Empty, $"{id}: already open");
+            Assert.That(boxes.Count, Is.EqualTo(training ? 1 : 0), $"{id}: the already-open box is the training's only");
+            boxes.Clear();
+            open = false;
+            c.UseItem(item, true);
+            Assert.That(opened, Is.EqualTo(new[] { (training ? "training" : "box", uid) }), $"{id}: the open");
+            opened.Clear();
+        }
+        TestContext.Out.WriteLine($"OpenPetBox items: {petBoxes}, PetTraining items: {trainings}");
+        if (n == 0) Assert.Ignore("no OpenPetBox or PetTraining item in this data");
+        Assert.That((sent.Count, boxes.Count, raised.Count), Is.EqualTo((0, 0, 0)));
+    }
+
     /// <summary>A potion in the bag shows its skill's cooldown: the slot is built with the time left (ASSlot::FUN_1409c3860 ->
     /// FUN_1409c2af0, asitemslot.cpp:1032) and the cooldown events reach its movie (InvenSlot::vfunc_23 / 24, invenslot.cpp:1664),
     /// which call the slot's onCooldownStart(remain, total) / onCooldownEnd.</summary>

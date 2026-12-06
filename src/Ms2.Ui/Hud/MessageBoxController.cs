@@ -300,6 +300,9 @@ public sealed class MessageBoxController : UiController
     /// and arg 0 (the remake target), answered by <see cref="ItemRemakeScrollDialogController.AnswerBindPet"/>; false keeps
     /// the box. Null: no local player (0).</summary>
     public Func<int, long, long, bool> RemakeOptionScrollBindPet;
+    /// <summary>HandleTrainingBindPetButton past the box's data (uimessagebox.cpp:1751): the button and the box's item uid, answered
+    /// by <see cref="ItemPetTrainingDialogController.AnswerBindPet"/>; false keeps the box. Null: no local player (0).</summary>
+    public Func<int, long, bool> TrainingBindPet;
 
     /// <summary>CPartyManager::SendPartyMode2(answer): HandlePartyinviteButton's answer to the last invite.</summary>
     public Action<int> AnswerPartyInvite;
@@ -599,6 +602,8 @@ public sealed class MessageBoxController : UiController
             return HandleUseBindGemEquipItemButton(button);
         if (tag == ItemRemakeScrollDialogController.BindPetTag)              // s_143af3d00 (uimessagebox.cpp:1042-1046)
             return HandleRemakeOptionScrollBindPetButton(button);
+        if (tag == ItemPetTrainingDialogController.BindPetTag)             // s_143af3ce8 (uimessagebox.cpp:1028-1032)
+            return HandleTrainingBindPetButton(button);
         if (tag == InventoryController.LearnSkillTag)                      // s_143af3c88 (uimessagebox.cpp:968-972)
             return HandleLearnSkillButton(button);
         if (tag == InventoryController.LearnEmotionTag)                    // s_143af3ca0 (uimessagebox.cpp:983-987)
@@ -980,6 +985,12 @@ public sealed class MessageBoxController : UiController
     {
         if (data == null) return true;
         return RemakeOptionScrollBindPet?.Invoke(button, data.ItemUid, data.ArgLong(0, 0)) ?? false;
+    }
+
+    bool HandleTrainingBindPetButton(int button)
+    {
+        if (data == null) return true;
+        return TrainingBindPet?.Invoke(button, data.ItemUid) ?? false;
     }
 
     /// <summary>MessageBoxFactory.getCurMsgBox: the movie's last box (m_msgBoxArray's tail), null when none.</summary>

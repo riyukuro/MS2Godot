@@ -92,6 +92,15 @@ public sealed partial class InventoryController
                     || ItemUseDialog(item, PetExtractionScrollDialogController.UiId, OpenPetExtraction);
             case "OpenPetBox":          // @0x140d222f0: the Lullu box's shape on UI 0x4f2c
                 return OpenPetBox == null ? null : ItemUseDialog(item, ItemPetBoxDialogController.UiId, OpenPetBox);
+            case "PetTraining":         // @0x140d21f50: open: box s_pet_training_dialog_already_open, 0; else SetOwner(uid), open, 1
+                if (OpenPetTraining == null) return null;
+                if (IsDialogOpen(ItemPetTrainingDialogController.UiId))
+                {
+                    ShowBox(MessageBoxQueue.Create(0, Model.Tables.Common(PetTrainingOpenKey) ?? "", null, ""));
+                    return false;
+                }
+                OpenPetTraining(item);
+                return true;
             default:
                 return null;
         }
@@ -111,6 +120,9 @@ public sealed partial class InventoryController
     public Action<Item> OpenPetExtraction;
     /// <summary>The pet box dialog's SetBoxItemId(item id) and open. Null: OpenPetBox is raised as unported.</summary>
     public Action<Item> OpenPetBox;
+    /// <summary>The pet training dialog's SetOwner(item uid) and open. Null: PetTraining is raised as unported.</summary>
+    public Action<Item> OpenPetTraining;
+    public const string PetTrainingOpenKey = "s_pet_training_dialog_already_open";
     /// <summary>OpenDungeonItemBox's record of a room id (DungeonRoomTable::GetRoom, then the local player's
     /// DungeonRecordCli of the room's GetRewardRoomID): its GetBonusRewardCountNow and GetMaxCount; null for no room. Null:
     /// the dungeon box is raised as unported.</summary>

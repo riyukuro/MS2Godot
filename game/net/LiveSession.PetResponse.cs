@@ -108,7 +108,11 @@ public partial class LiveSession
         var r = PetResponse.Read(p.Reader(), game.Profile);
         if (LiveCheck) GD.Print($"live: response pet mode {r.Mode} owner {r.OwnerId} value {r.Value} uid {r.Item?.Uid ?? r.Uid}");
         Pets.OnResponsePet(r, petHost ??= new PetResponseHost(this));
+        if (r.Kind == PetResponseKind.TrainingComplete) PetTrainingCompleted?.Invoke();
     }
+
+    /// <summary>ResponsePet 0xD: the pet training window's handler (FUN_140e57cb0) takes it as the training done.</summary>
+    public event System.Action PetTrainingCompleted;
 
     /// <summary>
     /// OnFieldAddPet's owner part (scenestategame.cpp:9712-9731) once the pet is made: for the local pc's pet

@@ -32,6 +32,9 @@ public enum PetResponseKind
     LevelUp,
     /// <summary>0xC: i32 count (PC::FUN_141663a70, the fusion count).</summary>
     FusionCount,
+    /// <summary>0xD: nothing more; CPetManager has no case for it, the pet training window's handler (FUN_140e57cb0,
+    /// uiitempettrainingdialog.cpp) takes it as the training done.</summary>
+    TrainingComplete,
     /// <summary>0xF, OnPetAutoChanged: u8 flag.</summary>
     AutoChanged,
     /// <summary>0x10, OnOtherPetInfo: i32 owner object id, i32 item id, i64 uid, i32 rarity, then the item body.</summary>
@@ -126,6 +129,7 @@ public sealed record PetResponse(
         10 => PetResponseKind.Experience,
         0xB => PetResponseKind.LevelUp,
         0xC => PetResponseKind.FusionCount,
+        0xD => PetResponseKind.TrainingComplete,
         0xF => PetResponseKind.AutoChanged,
         0x10 => PetResponseKind.OtherPetInfo,
         0x11 => PetResponseKind.ItemDataUpdate,
@@ -257,6 +261,9 @@ public sealed record PetResponse(
                 r.ExpectEnd("ResponsePet value");
                 return o with { Value = value };
             }
+            case PetResponseKind.TrainingComplete:
+                r.ExpectEnd("ResponsePet training complete");
+                return o;
             case PetResponseKind.AutoChanged:
             {
                 byte flag = r.ReadByte();

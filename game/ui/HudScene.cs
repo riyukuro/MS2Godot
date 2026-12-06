@@ -4507,6 +4507,8 @@ public partial class HudScene : Node, IUiStageHost
         boxes.UseBindFuncItem = use; boxes.UseBindEquipItem = equip; boxes.UseBindGemEquipItem = gem; boxes.BindEquipAnswered = equipAnswered;
         Func<int, long, long, bool> bindPet = ItemRemakeScrollBindPet;     // HandleRemakeOptionScrollBindPetButton
         boxes.RemakeOptionScrollBindPet = bindPet;
+        Func<int, long, bool> trainingBindPet = PetTrainingBindPet;      // HandleTrainingBindPetButton
+        boxes.TrainingBindPet = trainingBindPet;
         Action<long> learnEmotion = uid => inventory?.ConfirmLearnEmotion(uid);
         boxes.LearnEmotion = learnEmotion;
         Func<long, int, bool> summonBindPet = (uid, button) => inventory?.ConfirmSummonBindPet(uid, button) ?? false;   // HandleSummonBindPetButton
@@ -4550,6 +4552,7 @@ public partial class HudScene : Node, IUiStageHost
             if (boxes.BindEquipAnswered == equipAnswered) boxes.BindEquipAnswered = null;
             if (boxes.UseBindGemEquipItem == gem) boxes.UseBindGemEquipItem = null;
             if (boxes.RemakeOptionScrollBindPet == bindPet) boxes.RemakeOptionScrollBindPet = null;
+            if (boxes.TrainingBindPet == trainingBindPet) boxes.TrainingBindPet = null;
             if (boxes.LearnEmotion == learnEmotion) boxes.LearnEmotion = null;
             if (boxes.SummonBindPet == summonBindPet) boxes.SummonBindPet = null;
             if (boxes.UseFunctionItem == useFunctionItem) boxes.UseFunctionItem = null;
@@ -4672,8 +4675,9 @@ public partial class HudScene : Node, IUiStageHost
         c.OpenLulluBox = OpenLulluBoxDialog;
         c.OpenPetExtraction = OpenPetExtraction;
         c.OpenPetBox = OpenPetBoxDialog;
+        c.OpenPetTraining = OpenPetTraining;
         // CUIService::IsDialogOpen of the ported item use dialogs
-        c.IsDialogOpen = id => id == ItemGachaBoxDialogController.UiId ? GachaBoxOpen : id == EnchantScrollDialogController.UiId ? EnchantScrollOpen : id == ItemLulluBoxDialogController.UiId ? LulluBoxOpen : id == PetExtractionScrollDialogController.UiId ? PetExtractionOpen : id == ItemPetBoxDialogController.UiId && PetBoxOpen;
+        c.IsDialogOpen = id => id == ItemGachaBoxDialogController.UiId ? GachaBoxOpen : id == EnchantScrollDialogController.UiId ? EnchantScrollOpen : id == ItemLulluBoxDialogController.UiId ? LulluBoxOpen : id == PetExtractionScrollDialogController.UiId ? PetExtractionOpen : id == ItemPetBoxDialogController.UiId ? PetBoxOpen : id == ItemPetTrainingDialogController.UiId && PetTrainingOpen;
         // OpenDungeonItemBox (@0x140d24e70): DungeonRoomTable::GetRoom, then the record of the room's reward room
         c.DungeonRewardCount = roomId =>
         {

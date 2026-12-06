@@ -125,6 +125,12 @@ public class RcPetResponseTests {
         Assert.Throws<PacketLayoutException>(() => Read(Hex("02 33 A4 53 00 00")));
     }
 
+    /// <summary>0xD: the pet training window's done (FUN_140e57cb0, uiitempettrainingdialog.cpp), nothing more.</summary>
+    [Test] public void TrainingCompleteIsModeDWithNothingMore() {
+        Assert.That(Read(Hex("0D")).Kind, Is.EqualTo(PetResponseKind.TrainingComplete));
+        Assert.Throws<PacketLayoutException>(() => Read(Hex("0D 00")));
+    }
+
     [Test] public void UnknownModeReadsNothingMore() {
         var m = Read(Hex("03 01 02"));
         Assert.That(m.Kind, Is.EqualTo(PetResponseKind.Unknown));
