@@ -53,6 +53,9 @@ public partial class HudScene
     /// <summary>The window is open with its movie loaded.</summary>
     public bool EnchantSelectOpenScripted() => EnchantSelectOpen && enchantSelectMovie?.Loaded == true;
 
+    /// <summary>The enchant window (ItemEnchantDialog) is open.</summary>
+    public bool ItemEnchantShownScripted() => ItemEnchantOpen;
+
     /// <summary>The inventory's enchant button as the player clicks it.</summary>
     public void EnchantSelectToggleScripted() => ToggleEnchantSelect();
 

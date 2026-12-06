@@ -5329,6 +5329,213 @@ public partial class LiveSession
                 }
                 continue;
             }
+            // the item enhancement windows: enhexchange:<scroll>:<made item>, enhextract:<scroll>:<gear>:<made item>,
+            // enhsocket:<scroll>:<gear>, enhrepack:<scroll>:<gear>, enhlimit:<gear>, enhtransform:<gear>:<output>, enhselect,
+            // enhcreate:<item>. Each gives what it needs through the GM item command, opens the window as the player does and logs
+            // the server's answer.
+            if (step.StartsWith("enh"))
+            {
+                var a = step.Split(':');
+                long Count(int id) { long n = 0; foreach (var e in live.Items.All) if (e.Id == id) n += e.Amount; return n; }
+                async Task<long> Give(int id, string extra)
+                {
+                    var known = live.Items.All.Select(e => e.Uid).ToHashSet();
+                    hud.SubmitChatLine($"/item {id}{extra}");
+                    await until(() => live.Items.All.Any(e => e.Id == id && !known.Contains(e.Uid)), 60 * 5); await frames(30);
+                    long uid = live.Items.All.FirstOrDefault(e => e.Id == id && !known.Contains(e.Uid))?.Uid ?? 0;
+                    if (uid == 0) uid = live.Items.All.FirstOrDefault(e => e.Id == id)?.Uid ?? 0;      // a stack the item joined
+                    GD.Print($"live: combat {a[0]}: gave {id}{extra} -> uid {uid}");
+                    return uid;
+                }
+                bool Use(int id)
+                {
+                    string slot = hud.BagSlotScripted(id, live.Items.TabOf(id));
+                    bool used = hud.BagUseScripted(slot);
+                    GD.Print($"live: combat {a[0]}: use {id} ({slot}): {(used ? "double clicked" : "no slot")}");
+                    return used;
+                }
+                switch (a[0])
+                {
+                    case "enhclear":      // the GM inventory clear of one tab (a test character's full gear tab refuses the gives)
+                    {
+                        int before = live.Items.All.Count();
+                        hud.SubmitChatLine($"/player inventory clear {(a.Length > 1 ? a[1] : "Gear")}");
+                        await frames(120);
+                        GD.Print($"live: combat {a[0]}: bag items {before} -> {live.Items.All.Count()}");
+                        break;
+                    }
+                    case "enhexchange":      // the use opens the window on the scroll; onOk(1) sends the exchange; the made item arrives
+                    {
+                        int scroll = int.Parse(a[1]), made = int.Parse(a[2]);
+                        await Give(scroll, " --amount 20");
+                        long s0 = Count(scroll), m0 = Count(made);
+                        Use(scroll);
+                        await until(() => hud.ItemExchangeScrollOpenScripted(), 60 * 5); await frames(60);
+                        var st = hud.ItemExchangeScrollStateScripted();
+                        GD.Print($"live: combat exchange window: open={st.Open} row={st.Row} type={st.Type} target={st.Target} ok={st.Ok}");
+                        Check($"exchange scroll {scroll}: the window is open on its row", st.Open && st.Row == scroll);
+                        Shot("enh_exchange_open.png");
+                        GD.Print($"live: combat exchange ok(1): {(hud.ItemExchangeScrollCallScripted("onOk", "1") ? "raised" : "no window")}");
+                        await until(() => Count(made) > m0, 60 * 5); await frames(60);
+                        GD.Print($"live: combat exchange result: scrolls {s0} -> {Count(scroll)}, made {made} {m0} -> {Count(made)}");
+                        Check($"exchange: item {made} made ({m0} -> {Count(made)}), scrolls taken ({s0} -> {Count(scroll)})", Count(made) > m0 && Count(scroll) < s0);
+                        Shot("enh_exchange_done.png");
+                        hud.ItemExchangeScrollCloseScripted(); await frames(30);
+                        break;
+                    }
+                    case "enhextract":      // the use opens the window; the gear dropped on it; onOk sends the extraction; the made item arrives
+                    {
+                        int scroll = int.Parse(a[1]), gear = int.Parse(a[2]), made = int.Parse(a[3]);
+                        long g = await Give(gear, ""); await Give(scroll, " --amount 2");
+                        long s0 = Count(scroll), m0 = Count(made);
+                        Use(scroll);
+                        await until(() => hud.ItemExtractionScrollOpenScripted(), 60 * 5); await frames(60);
+                        Check($"extraction scroll {scroll}: the window is open", hud.ItemExtractionScrollOpenScripted());
+                        GD.Print($"live: combat extraction drop {g}: {(hud.ItemExtractionScrollDropScripted(g) ? "dropped" : "no window")}");
+                        await frames(60);
+                        var st = hud.ItemExtractionScrollStateScripted();
+                        GD.Print($"live: combat extraction window: open={st.Open} scroll={st.Scroll} target={st.Target} made={st.Made}");
+                        Check($"extraction: gear {g} on the slot, made item {made} shown", st.Target == g && st.Made == made);
+                        Shot("enh_extract_open.png");
+                        GD.Print($"live: combat extraction ok: {(hud.ItemExtractionScrollCallScripted("onOk") ? "raised" : "no window")}");
+                        // onOk asks first (the scroll is used up): the box's OK sends the extraction
+                        await until(() => hud.ShownBoxScripted() != null, 60 * 3); await frames(30);
+                        var box = hud.ShownBoxScripted();
+                        GD.Print($"live: combat extraction confirm box: {(box != null ? "shown" : "none")}");
+                        Shot("enh_extract_confirm.png");
+                        if (box != null) hud.BagBoxAnswerScripted(box, 0, box.Extra ?? "");
+                        await until(() => Count(made) > m0, 60 * 5); await frames(60);
+                        GD.Print($"live: combat extraction result: scrolls {s0} -> {Count(scroll)}, made {made} {m0} -> {Count(made)}, gear kept {live.Items.Get(g) != null}");
+                        Check($"extraction: item {made} made ({m0} -> {Count(made)}), a scroll taken ({s0} -> {Count(scroll)})", Count(made) > m0 && Count(scroll) < s0);
+                        Shot("enh_extract_done.png");
+                        hud.ItemExtractionScrollCloseScripted(); await frames(30);
+                        break;
+                    }
+                    case "enhsocket":      // the use asks the server (type 0 opens the window with the count and chance); the gear dropped; onClickAction
+                    {
+                        int scroll = int.Parse(a[1]), gear = int.Parse(a[2]);
+                        long g = await Give(gear, " --socket 0"); await Give(scroll, "");   // no socket unlocked: the scroll has one to open
+                        long s0 = Count(scroll);
+                        Use(scroll);
+                        await until(() => hud.ItemSocketScrollOpenScripted(), 60 * 5); await frames(60);
+                        var st = hud.ItemSocketScrollStateScripted();
+                        GD.Print($"live: combat socket window: open={st.Open} count={st.Count} prob={st.Prob}");
+                        Check($"socket scroll {scroll}: the server's type 0 opened the window", st.Open);
+                        GD.Print($"live: combat socket drop {g}: {(hud.ItemSocketScrollDropScripted(g) ? "dropped" : "no window")}");
+                        await frames(60);
+                        st = hud.ItemSocketScrollStateScripted();
+                        Check($"socket: gear {g} on the slot", st.Target == g);
+                        Shot("enh_socket_open.png");
+                        GD.Print($"live: combat socket action: {(hud.ItemSocketScrollCallScripted("onClickAction") ? "raised" : "no window")}");
+                        await until(() => Count(scroll) < s0, 60 * 5); await frames(90);
+                        GD.Print($"live: combat socket result: scrolls {s0} -> {Count(scroll)}, window open={hud.ItemSocketScrollStateScripted().Open}");
+                        Check($"socket: the scroll used ({s0} -> {Count(scroll)})", Count(scroll) < s0);
+                        Shot("enh_socket_done.png");
+                        hud.ItemSocketScrollCloseScripted(); await frames(30);
+                        break;
+                    }
+                    case "enhrepack":      // the use asks the server (type 0 opens the window); the gear dropped: its check runs on the client
+                    {
+                        int scroll = int.Parse(a[1]), gear = int.Parse(a[2]);
+                        long g = await Give(gear, ""); await Give(scroll, "");
+                        Use(scroll);
+                        await until(() => hud.ItemRepackingScrollOpenScripted(), 60 * 5); await frames(60);
+                        Check($"repacking scroll {scroll}: the server's type 0 opened the window", hud.ItemRepackingScrollOpenScripted());
+                        GD.Print($"live: combat repack drop {g}: {(hud.ItemRepackingScrollDropScripted(g) ? "dropped" : "no window")}");
+                        await frames(60);
+                        GD.Print($"live: combat repack window: target={hud.ItemRepackingScrollStateScripted().Target} (a new item still has its trade count: the check refuses it)");
+                        Shot("enh_repack.png");
+                        hud.ItemRepackingScrollCloseScripted(); await frames(30);
+                        break;
+                    }
+                    case "enhlimit":      // the inventory's button opens the window; onSelect asks the preview; onEnchant the limit break
+                    {
+                        int gear = int.Parse(a[1]);
+                        long g = await Give(gear, " --enchant 15");
+                        // the first step's catalysts (Chaos Onyx, Onyx, Prism Shard, Prism Stone) and the fee's meso
+                        foreach (var (cat, n) in new[] { (40100024, 54), (40100023, 3510), (40100055, 64), (40100056, 4) }) await Give(cat, $" --amount {n}");
+                        hud.SubmitChatLine("/player currency meso 5000000"); await frames(60);
+                        hud.UnlimitedEnchantInventoryScripted();
+                        await until(() => hud.UnlimitedEnchantOpenScripted(), 60 * 5); await frames(60);
+                        var st = hud.UnlimitedEnchantStateScripted();
+                        GD.Print($"live: combat limit break window: open={st.Open} items={st.Items}");
+                        Check("limit break: the inventory's button opened the window with the gear listed", st.Open && st.Items > 0);
+                        string u = unchecked((ulong)g).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        GD.Print($"live: combat limit break select: {(hud.UnlimitedEnchantCallScripted("onSelect", u) ? "raised" : "no window")}");
+                        await until(() => hud.UnlimitedEnchantStateScripted().Target == g, 60 * 5); await frames(60);
+                        st = hud.UnlimitedEnchantStateScripted();
+                        GD.Print($"live: combat limit break preview: target={st.Target} level={st.PreviewLevel} fee={st.Fee}");
+                        Check($"limit break: the server's preview put gear {g} up at level {st.PreviewLevel}", st.Target == g && st.PreviewLevel > 0);
+                        Shot("enh_limit_preview.png");
+                        int lv0 = live.Items.Get(g)?.LimitBreak.Level ?? -1;
+                        GD.Print($"live: combat limit break enchant: {(hud.UnlimitedEnchantCallScripted("onEnchant", u) ? "raised" : "no window")}");
+                        await until(() => (live.Items.Get(g)?.LimitBreak.Level ?? -1) != lv0, 60 * 5); await frames(90);
+                        GD.Print($"live: combat limit break result: level {lv0} -> {live.Items.Get(g)?.LimitBreak.Level ?? -1}");
+                        Check($"limit break: gear {g} level {lv0} -> {live.Items.Get(g)?.LimitBreak.Level ?? -1}", (live.Items.Get(g)?.LimitBreak.Level ?? -1) > lv0);
+                        Shot("enh_limit_done.png");
+                        hud.UnlimitedEnchantCloseScripted(); await frames(60);
+                        GD.Print($"live: combat limit break closed: talking={live.IsTalking()}");
+                        Check("limit break: the window's close ended the talk", !live.IsTalking());
+                        break;
+                    }
+                    case "enhtransform":      // the inventory's button opens the window; the first target picked; the submit; the output arrives
+                    {
+                        int gear = int.Parse(a[1]), output = int.Parse(a[2]);
+                        long g = await Give(gear, " --rarity 4 --enchant 3");
+                        long o0 = Count(output);
+                        hud.EnchantTransformInventoryScripted();
+                        await until(() => hud.EnchantTransformOpenScripted(), 60 * 5); await frames(60);
+                        var st = hud.EnchantTransformStateScripted();
+                        GD.Print($"live: combat transform window: open={st.Open} targets={st.Targets} state={st.State}");
+                        Check("transform: the inventory's button opened the window with a target", st.Open && st.Targets > 0);
+                        GD.Print($"live: combat transform pick 0: {(hud.EnchantTransformCallScripted("OnSelectTargetItem", 0) ? "raised" : "no window")}");
+                        await frames(30);
+                        st = hud.EnchantTransformStateScripted();
+                        GD.Print($"live: combat transform picked {st.Selected} state={st.State} submit=\"{st.Submit}\"");
+                        Shot("enh_transform_pick.png");
+                        GD.Print($"live: combat transform submit: {(hud.EnchantTransformCallScripted("OnSubmitTransform") ? "raised" : "no window")}");
+                        await until(() => Count(output) > o0, 60 * 5); await frames(90);
+                        GD.Print($"live: combat transform result: gear {g} kept {live.Items.Get(g) != null}, output {output} {o0} -> {Count(output)}, state={hud.EnchantTransformStateScripted().State}");
+                        Check($"transform: gear {g} taken, output {output} given", live.Items.Get(g) == null && Count(output) > o0);
+                        Shot("enh_transform_done.png");
+                        hud.EnchantTransformCloseScripted(); await frames(30);
+                        break;
+                    }
+                    case "enhselect":      // the enchant button opens the choice; the exp button begins the npc's talk and opens the enchant window
+                    {
+                        hud.EnchantSelectToggleScripted();
+                        await until(() => hud.EnchantSelectOpenScripted(), 60 * 5); await frames(60);
+                        Check("enchant select: the window is open", hud.EnchantSelectOpenScripted());
+                        Shot("enh_select.png");
+                        GD.Print($"live: combat enchant select exp: {(hud.EnchantSelectClickScripted(2) ? "clicked" : "no window")}");
+                        await frames(90);
+                        Check("enchant select: the choice closed and the enchant window opened", !hud.EnchantSelectOpenScripted() && hud.ItemEnchantShownScripted());
+                        Shot("enh_select_enchant.png");
+                        hud.EnchantCloseScripted(); await frames(30);
+                        break;
+                    }
+                    case "enhcreate":      // left Ctrl+O opens the GM create window; a search; the create sends RequestItemCreate; the item arrives
+                    {
+                        int id = int.Parse(a[1]);
+                        long c0 = Count(id);
+                        hud.ItemOptionCreateToggleScripted();
+                        await until(() => hud.ItemOptionCreateOpenScripted(), 60 * 5); await frames(60);
+                        Check("item create: the window is open", hud.ItemOptionCreateOpenScripted());
+                        int listed = hud.ItemOptionCreateSearchScripted(id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                        GD.Print($"live: combat item create search {id}: {listed} listed");
+                        Check($"item create: the search lists item {id}", listed > 0);
+                        await frames(30); Shot("enh_create.png");
+                        GD.Print($"live: combat item create: {(hud.ItemOptionCreateScripted(id, 1, 1) ? "raised" : "no window")}");
+                        await until(() => Count(id) > c0, 60 * 5); await frames(60);
+                        Check($"item create: the server made item {id} ({c0} -> {Count(id)})", Count(id) > c0);
+                        hud.ItemOptionCreateToggleScripted(); await frames(30);
+                        Check("item create: Ctrl+O again closed it", !hud.ItemOptionCreateOpenScripted());
+                        break;
+                    }
+                    default: GD.Print($"live: combat: unknown step {step}"); break;
+                }
+                continue;
+            }
             if (step.StartsWith("scroll"))      // the enchant scroll steps: scrolluse:<scroll id>, scrollput:<gear id>[:<result code>[:<rarity>]], scrollpress:<level>, scrollwarp:<map>, scrollclose
             {
                 string arg = step.Contains(':') ? step[(step.IndexOf(':') + 1)..] : "";
