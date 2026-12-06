@@ -54,7 +54,7 @@ public partial class HudScene
     {
         var c = new DarkStreamResultDialogController { FeatureEnabled = hudModel.IsFeatureEnabled };
         c.Send = p => { if (Ms2Godot.Net.LiveSession.Instance is { } s) s.SendDarkStream(p); else GD.Print($"dark stream: offline, not sent: {p}"); };
-        c.RankingRequested += category => GD.Print($"dark stream: the ranking dialog (0x4f24, category {category}) is not in this HUD");
+        c.RankingRequested += category => OpenGameRanking(category);   // OnViewRanking: SelectCategory(3, 0), OpenDialog(0x4f24)
         c.RankPageRequested += WebBrowser.Navigate;
         menuModel ??= NewModel();
         var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));

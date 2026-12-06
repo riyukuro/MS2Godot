@@ -125,6 +125,17 @@ public class GameRankingDialogTests
         Assert.That(c.CategoryId, Is.EqualTo(guild));
     }
 
+    /// <summary>The dark stream result window's ranking button (OnViewRanking: SelectCategory(3, 0)) lands on a category of type 3.</summary>
+    [Test, GameData]
+    public void TheDarkStreamRankingButtonPicksACategoryOfType3()
+    {
+        var c = Make();
+        c.SelectCategory(DarkStreamResultDialogController.RankingCategory, 0);
+        var dark = c.Categories.FirstOrDefault(x => x.Type == DarkStreamResultDialogController.RankingCategory);
+        if (dark == null) Assert.Ignore("this data set has no category of type 3");
+        Assert.That(c.CategoryId, Is.EqualTo(dark.Id).Or.EqualTo(dark.Id + 10), "the category, or its first sub (+10)");
+    }
+
     /// <summary>onSelectMainCategory on the guild category fills the tab bar with its one trophy tab; onChangeTab sets the rank info
     /// (type 1, no rank, the description).</summary>
     [Test, GameData]
