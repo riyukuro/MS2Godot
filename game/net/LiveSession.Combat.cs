@@ -900,6 +900,13 @@ public partial class LiveSession
                 await frames(120);
                 continue;
             }
+            if (step == "meratstate")      // meratstate: what the market's open answers left (modes kept, bookmarks, ad products, the limited tab)
+            {
+                var h = live.MeratHeld;
+                GD.Print($"live: combat meratstate: modes kept {string.Join(" ", live.MeretMarketLast.Keys.Order().Select(k => $"0x{k:x2}"))}, " +
+                         $"bookmarks {h.BookMarkCount}, ad products {h.AdProducts.Count}, limited tab {(hud.MeratMarketDialog?.LimitedShown ?? false)}");
+                continue;
+            }
             if (step == "meratbrowse")      // meratbrowse: the read-only merat market requests (meratmarketman.cpp:399-675); each answer's unread bytes are logged by the dispatch
             {
                 foreach (byte mode in new byte[] { 0x67, 0x6b, 0x66, 0x0b, 0x0c, 0x16 }) { live.SendTalk(new Ms2.Net.Packets.MeretMarketModeRequest(mode)); await frames(60); }
