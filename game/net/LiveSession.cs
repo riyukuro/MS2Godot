@@ -1461,6 +1461,12 @@ public partial class LiveSession : Node
     public event Action<ItemExtractionPacket> ItemExtractionReceived;
     /// <summary>The extraction scroll window's sends (SendOp ItemExtractionScroll); live only.</summary>
     public void SendItemExtractionScroll(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
+    /// <summary>The unlimited enchant window's packets (RecvOp LimitBreak); modes 0 and 1 leave their item body in the reader.</summary>
+    public event Action<LimitBreakPacket, Maple2.PacketLib.Tools.ByteReader> LimitBreakReceived;
+    /// <summary>The unlimited enchant window's sends (SendOp LimitBreak); live only.</summary>
+    public void SendLimitBreak(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
+    /// <summary>A script talk without an npc (NpcTalk sets it): npc id, script id; true when the script exists.</summary>
+    public Func<int, int, bool> BeginScriptTalk;
     /// <summary>The merge dialogs' sends (ItemMerge 0x3F, UIItemMergeOptionDialog / UIItemMergeRevertDialog); live only.</summary>
     public void SendItemMerge(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
     /// <summary>RequestItemBox (0x1A, UIItemMultiOpenBoxDialog::vfunc_15 @0x140c3f8a0).</summary>
@@ -3315,6 +3321,13 @@ public partial class LiveSession : Node
                 var ep = ItemExtractionPacket.Read(p.Reader());   // UIItemExtractionScrollDialog::vfunc_79 (@0x140e4a010)
                 GD.Print($"live: item extraction result {ep.Result}");
                 ItemExtractionReceived?.Invoke(ep);
+            }
+            else if (game.Is(p, Inbound.LimitBreak))
+            {
+                var lr = p.Reader();
+                var lp = LimitBreakPacket.Read(lr);   // CSceneStateGame::OnLimitBreak (@0x14173f1a0, scenestategame.cpp:6859)
+                GD.Print($"live: limit break mode {lp.Mode}");
+                LimitBreakReceived?.Invoke(lp, lr);
             }
             else if (game.Is(p, Inbound.ItemDismantle))
             {

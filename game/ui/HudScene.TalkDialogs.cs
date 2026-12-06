@@ -48,7 +48,8 @@ public partial class HudScene
         || string.Equals(dialog, ItemEnchantDialogController.Bag, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, ItemTreasureMapDialogController.Name, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, ItemRemakeOptionDialogController.Bag, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(dialog, MaidDialogTypeName, StringComparison.OrdinalIgnoreCase);
+        || string.Equals(dialog, MaidDialogTypeName, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(dialog, UnlimitedEnchantDialogController.Name, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// What the action does to its dialog before OpenOrQueueDialog: JobChangeDialog sets the job (a job the job table has no row
@@ -102,5 +103,6 @@ public partial class HudScene
         {
             if (!MaidDialogOpen) OpenMaidDialog();
         }
+        else if (string.Equals(dialog, UnlimitedEnchantDialogController.Name, StringComparison.OrdinalIgnoreCase)) OpenUnlimitedEnchant();
     }
 }

@@ -510,6 +510,14 @@ public sealed class ItemOptionTables
         return !d.ExceptEnchant;
     }
 
+    /// <summary>CItemEnchantLimitTable::IsMaxGrade (@0x14058e3a0, itemenchantlimittable.cpp:238): the item has data, its slot has
+    /// a limit and its enchant level is that limit's max grade.</summary>
+    public bool IsMaxGrade(Item item)
+    {
+        var d = item?.Data;
+        return d != null && Limits().TryGetValue(d.EquipSubtype, out var l) && item.EnchantLevel == l.MaxGrade;
+    }
+
     /// <summary>
     /// CItemEnchantLimitTable::FUN_14058e230 @0x14058e230 (itemenchantlimittable.cpp:218), the limit test of the enchant
     /// dialog's list (UIItemEnchantDialog::GetEnchantableItemUids): the item's slot has a limit with the required level inside

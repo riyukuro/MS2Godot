@@ -171,6 +171,7 @@ public sealed partial class NpcTalk : Node
         live.NpcTalkReceived += OnLiveTalk;
         live.IsTalking = () => liveTalking != null || withoutNpc;
         live.BeginHomeDoctorTalk = BeginHomeDoctorTalk;
+        live.BeginScriptTalk = BeginScriptTalk;
         live.TalkEnded += OnTalkEndedByUi;
         live.Quests.NpcOffer += OnQuestOffer;
         live.Quests.Started += OnLiveQuestStarted;          // the popup's UIQuestEventListener slots 1 and 3
@@ -807,6 +808,28 @@ public sealed partial class NpcTalk : Node
         page = 0;
         // m_nSound: the given set (0x12) for the first page, else FUN_141b21d70
         OpenWindow(null, penalty ? 0x12 : ButtonsWithoutNpc(), talkQuests);
+        return true;
+    }
+
+    /// <summary>
+    /// The inventory's talk buttons (UIInventoryDialog::vfunc_28, uiinventorydialog.cpp:899-918, onClickUnlimitedEnchant and
+    /// onClickItemEnchantTransform): FUN_140856820(script, npc), and with the script UITalkManager::BeginTalkWithoutNpc(script,
+    /// id, 2, 0), which while talking shows s_error_talk_already_talking and opens nothing. True when the script exists: the
+    /// caller's open-dialog action (FUN_141b1eb90) runs then whether or not the talk opened.
+    /// </summary>
+    bool BeginScriptTalk(int npcId, int scriptId)
+    {
+        var s = Scripts(packs).Find(npcId)?.ById(scriptId);
+        if (s == null) return false;
+        if (s.Contents.Count == 0 || TalkAlready()) return true;
+        specialNpc = npcId;
+        withoutNpc = true;
+        script = s;
+        flags = 2 | 0x10;                                // SetTalkState(nFlags | 0x10, ...)
+        questId = 0;
+        talkQuests.Clear();
+        page = 0;
+        OpenWindow(null, ButtonsWithoutNpc(), talkQuests);
         return true;
     }
 
