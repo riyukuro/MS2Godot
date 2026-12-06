@@ -28,6 +28,17 @@ public class CombatScoreTests
     }
 
     [Test]
+    public void TheOfflineCharacterHasADefenseScore()
+    {
+        // the offline HUD's character (UiFixture): every stat GetDefenseScore pushes is there, the critical evasion it
+        // divides by included, so the score is a number and not int.MinValue
+        var me = UiFixture.Character();
+        var a = CombatScore.DefenseArgs(10, me.Stats0, s => me.Stats2[s], (_, _) => 0f);
+        Assert.That(a, Is.Not.Null);
+        Assert.That(CombatScore.Result(CombatScore.Defense(a)), Is.GreaterThan(0));
+    }
+
+    [Test]
     public void DefenseFollowsTheScript()
     {
         Assert.That(CombatScore.Defense(new double[] { 40, 63, 7, 5, 5, 70, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }),

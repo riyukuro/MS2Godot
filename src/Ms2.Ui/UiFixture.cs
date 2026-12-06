@@ -99,6 +99,7 @@ public static class UiFixture
         Set(7, 100, 100, 82); Set(10, 120, 120, 100);                            // spirit, stamina
         Set(0xe, 120, 120, 120); Set(0x11, 62, 55, 62);                           // attack speed, critical rate
         Set(0x14, 41, 30, 41);                                                   // defense
+        Set(0x13, 50, 50, 50);   // critical evasion: cale_pc_DefenseScore divides by it (1325 / (x * 2)), 0 gives int.MinValue
         me.Apply(new Ms2.Net.Packets.PlayerStat(1, stats));
         me.StatPoints.Apply(new Ms2.Net.Packets.AttributePointMessage.Extra(15, Array.Empty<(int, uint)>()));
         me.StatPoints.Apply(new Ms2.Net.Packets.AttributePointMessage.Stats(15, new (byte, int)[] { (0, 5), (0x11, 7) }));
