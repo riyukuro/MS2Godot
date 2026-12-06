@@ -55,7 +55,7 @@ public interface IPetResponseHost
 /// <see cref="OtherPetShown"/>.
 /// 7 / 8 keep the collected pet counts (<see cref="GetCountByKey"/>).
 /// The rest are read and left: 5 potion options, 0x14 the trap skill, 0x15 the pet item rewrite; the pet's own
-/// name tag on a rename and the level up effect are not applied.</para>
+/// name tag on a rename is not applied. OnPetLevelUp's effect on the field pet is the live session's (it holds the field).</para>
 /// </summary>
 public sealed class PetManager
 {

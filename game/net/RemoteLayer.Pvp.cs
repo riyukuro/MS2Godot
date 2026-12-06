@@ -117,6 +117,11 @@ public sealed partial class RemoteLayer
     public int PetTombHit(int pcObjectId) =>
         pcObjectId != 0 && (pcObjectId == Tracker.SelfObjectId || users.ContainsKey(pcObjectId)) ? npcs.PetTombHit(pcObjectId) : 0;
 
+    /// <summary>OnPetLevelUp (petmanager.cpp:982-996): FindPCById finds the owner (the own pc or another player here), then its
+    /// pet's level up effect (<see cref="NpcLayer.PetLevelUpEffect"/>). False without the owner or its pet.</summary>
+    public bool PetLevelUpEffect(int ownerObjectId, long uid, string effect) =>
+        ownerObjectId != 0 && (ownerObjectId == Tracker.SelfObjectId || users.ContainsKey(ownerObjectId)) && npcs.PetLevelUpEffect(ownerObjectId, uid, effect);
+
     /// <summary>The same for a player not yet in the table (its spawn, PC::vfunc_10).</summary>
     bool PcHostileToOwn(Remote r)
     {

@@ -1097,9 +1097,7 @@ public partial class LiveSession : Node
     /// </summary>
     void PlayPcEffect(int objectId, bool own, string key)
     {
-        string path;
-        try { path = Ms2.Ui.GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).CommonResource(key); }
-        catch (Exception ex) { GD.PushWarning($"common effect {key}: {ex.Message}"); return; }
+        string path = CommonEffectPath(key);
         if (string.IsNullOrEmpty(path)) return;
         if (!own)
         {
@@ -1114,6 +1112,13 @@ public partial class LiveSession : Node
         OwnEffectsPlayed?.Invoke(path);
         ReleaseKeptEffect(SpawnKeptEffect(path, actor, Ms2.Audio.SoundMusicEffectState.CasterMyPc));
     }
+    /// <summary>The CommonResource value of an effect key (commonResource.xml); null when it cannot be read.</summary>
+    string CommonEffectPath(string key)
+    {
+        try { return Ms2.Ui.GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).CommonResource(key); }
+        catch (Exception ex) { GD.PushWarning($"common effect {key}: {ex.Message}"); return null; }
+    }
+
     /// <summary>An npc's exp gain shown when its death sequence ended (<see cref="NpcLayer.ExpShown"/>): the npc and the exp.</summary>
     public event Action<FieldNpcs.Placed, long> NpcExpShown;
     /// <summary>A live npc made (FieldAddNpc) and removed (FieldRemoveNpc, its object id), the quest navigator's notifies.</summary>

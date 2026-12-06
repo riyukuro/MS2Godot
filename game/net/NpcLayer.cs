@@ -3079,6 +3079,28 @@ public sealed partial class NpcLayer
     }
 
     /// <summary>
+    /// CPetManager::OnPetLevelUp's effect (@0x140c8a940, petmanager.cpp:985-996): when the owner's summoned pet item
+    /// (FUN_1416769f0) is <paramref name="uid"/>, its pet (GetPlayerPet) gets <paramref name="effect"/> by InsertEffect with the
+    /// pet's object kind. The owner's summoned uid is the pet's FieldAddPet item uid here (SetMaidUid, the same item). False
+    /// when the owner has no pet or another one.
+    /// </summary>
+    public bool PetLevelUpEffect(int ownerObjectId, long uid, string effect)
+    {
+        if (ownerObjectId == 0 || string.IsNullOrEmpty(effect)) return false;
+        foreach (var i in inst.Values)
+        {
+            if (!i.Pet || i.PetOwner != ownerObjectId) continue;
+            if (i.PetAdd == null || i.PetAdd.PetUid != uid) return false;
+            var actor = EffectActor(i);
+            if (actor == null) return false;
+            EffectPlayed?.Invoke(i.NpcId, effect);
+            InsertOn(effect, actor, CasterKind(i));
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// OnTombstone's pet part (@0x1417215a0, scenestategame.cpp:9655-9659): a Tombstone packet with the pet flag puts the pc's pet
     /// (PC::FUN_141676a10) in state 1 with sub 0x11 (vfunc_59(1, 0, 0x11, 0)), which leaves StateSummonRevive (its vfunc_5 resets
     /// the timer): only a new 0x30 sync block enters it again and sends again (<see cref="PetReviveStep"/>). Returns the pet's object

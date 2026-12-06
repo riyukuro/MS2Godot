@@ -109,6 +109,12 @@ public partial class LiveSession
         if (LiveCheck) GD.Print($"live: response pet mode {r.Mode} owner {r.OwnerId} value {r.Value} uid {r.Item?.Uid ?? r.Uid}");
         Pets.OnResponsePet(r, petHost ??= new PetResponseHost(this));
         if (r.Kind == PetResponseKind.TrainingComplete) PetTrainingCompleted?.Invoke();
+        // OnPetLevelUp (:985-996): CommonResource +0x328 (EFFECT_LEVEL_UP) on the owner's summoned pet
+        if (r.Kind == PetResponseKind.LevelUp)
+        {
+            bool played = remote?.PetLevelUpEffect(r.OwnerId, r.Uid, CommonEffectPath(LevelUpEffectKey)) ?? false;
+            if (LiveCheck) GD.Print($"live: pet level up effect on owner {r.OwnerId}: {(played ? "played" : "no pet")}");
+        }
     }
 
     /// <summary>CPetInventory::ResetSlots' count (petmanager.cpp:162-176): the local pc's pet object (FUN_141676a10) row's
