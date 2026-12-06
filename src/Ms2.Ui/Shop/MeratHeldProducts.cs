@@ -15,7 +15,13 @@ namespace Ms2.Ui.Shop;
 /// <item>0x16 OnBookMarkList, 0x17 OnBookMarkAdded and 0x18 OnBookMarkRemoved: the bookmark ids (m_bookMarks, at most 16).</item>
 /// <item>0x15 OnProductSaleStateChanged (@0x140d5d760): the held product's state m_n28, kind m_n70 and end m_n68; announced to
 /// the register dialog's OnProductChanged.</item>
+/// <item>0x1a OnSaleNoticeTimes (@0x140d5de90): m_n1b0 from the first i64, the second into every held product's m_ugc.m_n88.</item>
+/// <item>0x67 OnAdProducts (@0x140d5c2f0): the ad products (m_270), see <see cref="AdProducts"/>.</item>
 /// </list>
+/// The lists live as long as the process, as CMeratMarketMan does: its destructor (meratmarketman.cpp:322-333) is the only place
+/// that empties them all, run by DestroyMeratMarketMan (unit_1414a1c30.cpp:635) at the app's teardown (ms2.cpp:2174); nothing clears
+/// them at the character select or a server change, every answer above replaces its own list. The ads also go with each 0x67
+/// request and when the field's play sub-scene closes (CloseMarketAndClearAds, uiservice.cpp:1154).
 /// </summary>
 public sealed class MeratHeldProducts
 {
@@ -104,7 +110,43 @@ public sealed class MeratHeldProducts
     /// <summary>The bookmark cap of AddBookMark and the market's onClickBookMark (0x10).</summary>
     public const int BookMarkCap = 16;
 
-    public void Clear() { products.Clear(); bookMarks.Clear(); SalesTotal = 0; }
+    /// <summary>~CMeratMarketMan (meratmarketman.cpp:322-333): everything held; see the class text for when the client runs it.</summary>
+    public void Clear()
+    {
+        products.Clear(); bookMarks.Clear(); SalesTotal = 0;
+        adProducts.Clear(); AdFlags = 0; SellerState = 0;
+    }
+
+    readonly List<MeratProduct> adProducts = new();
+
+    /// <summary>m_270: the premium products of the last 0x67 answer (AddAdProduct; OnAdProducts skips a ugc product).</summary>
+    public IReadOnlyList<MeratProduct> AdProducts => adProducts;
+    /// <summary>m_nFlags: the bits of the 0x67 requests not answered yet (1 the ad push dialog, 2 the market's limited tab).</summary>
+    public int AdFlags { get; private set; }
+    /// <summary>OnAdProducts with the flags of its requests, before ClearFlags: the market refreshes its limited tab on flag 2
+    /// (meratmarketman.cpp:2158-2161).</summary>
+    public event Action<int> AdProductsArrived;
+
+    /// <summary>SendMeretMarketMode103 (@0x140d543c0, meratmarketman.cpp:420): the 0x67 request; the held ads are dropped
+    /// (ClearAdProducts @0x140d59ce0) and the flag marked.</summary>
+    public MeretMarketModeRequest RequestAds(int flag)
+    {
+        adProducts.Clear();
+        AdFlags |= flag;
+        return new MeretMarketModeRequest(0x67);
+    }
+
+    /// <summary>m_nSellerState: 1 while a seller's sales are settled (FUN_140d54ac0, meratmarketman.cpp:545), else 0.</summary>
+    public int SellerState { get; private set; }
+
+    /// <summary>SetSellerState (@0x140d566f0, meratmarketman.cpp:955): true when the state changed (the open market's
+    /// SetCollectState then).</summary>
+    public bool SetSellerState(int state)
+    {
+        bool changed = SellerState != state;
+        SellerState = state;
+        return changed;
+    }
 
     /// <summary>One MeretMarket answer; the modes of other lists change nothing.</summary>
     public void Apply(MeretMarketBrowse m)
@@ -135,6 +177,16 @@ public sealed class MeratHeldProducts
                 break;
             case 0x18:                                       // OnBookMarkRemoved (@0x140d5dcf0)
                 bookMarks.Remove(m.Id);
+                break;
+            case 0x1a:                                       // OnSaleNoticeTimes (meratmarketman.cpp:2454-2466)
+                SalesTotal = m.SalesTotal;
+                foreach (var p in products.Values) if (p?.Ugc is { } saleUgc) saleUgc.Time88 = m.SaleEnd;
+                break;
+            case 0x67:                                       // OnAdProducts (meratmarketman.cpp:2129-2181)
+                adProducts.Clear();
+                foreach (var p in m.Products) if (p is { Kind: not 1 }) adProducts.Add(p);
+                AdProductsArrived?.Invoke(AdFlags);
+                AdFlags = 0;
                 break;
             case 0x15:
                 if (Find(m.Key) is { Ugc: { } s } changed)

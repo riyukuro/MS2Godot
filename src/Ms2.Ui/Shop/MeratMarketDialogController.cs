@@ -14,9 +14,10 @@ namespace Ms2.Ui.Shop;
 /// (BuildSearchProvider @0x1412fcda0).</item>
 /// <item>OnChangeTab (@0x1412fe0d0): the tab is stored and its page filled once (LoadTab @0x1412f3b00: initDataTo with the page's data,
 /// the gender and job drop-downs; my shop asks modes 0x0b and 0x0c); the home tab and a shop tab ask the category (mode 0x65, my
-/// designers' mode 0x66); the limited tab, once loaded, asks mode 0x67 and leaving it after its event ended drops the tab. STILL-OPEN: the host's
-/// <see cref="EventTab"/> is not wired to HasEventTab (uimeratmarketdialog.cpp:5748-5771, the event table and time), and the
-/// my-shop leave (SetSellerState(0) + RefreshMyShop, :3497-3501) waits for the my-shop list.</item>
+/// designers' mode 0x66); the limited tab, once loaded, asks mode 0x67 and leaving it after its event ended drops the tab
+/// (<see cref="HasEventTab"/>); leaving my shop clears the seller state and refreshes the shop's counter (:3497-3501).</item>
+/// <item><see cref="Open"/> (vfunc_65 @0x1412ec7d0) asks modes 0x6b, 0x16 and 0x67; the 0x67 answer adds or shows the limited tab
+/// (<see cref="RefreshLimitedTab"/>).</item>
 /// <item>The search (OnClickSearchAll @0x14130e350 with ApplySearchAll @0x141310110 and FillSearchData @0x14130fc10) reads the movie's
 /// getSearchAllData, runs the ban check, fills the condition and marks a send; <see cref="Tick"/> (vfunc_15) sends it, mode 0x68 for a
 /// search and 0x1b for a category list. A page request (OnChangePageRequest) sets the page and the direction and marks a send.</item>
@@ -58,8 +59,16 @@ public sealed class MeratMarketDialogController : UiController
     public Action<IOutPacket> Send = _ => { };
     /// <summary>The feature switches: 0x108 (the home tab layout), 0xec (the model house button).</summary>
     public Func<int, bool> Feature = _ => false;
-    /// <summary>FUN_1406a56f0 (the blue shop), IsRedMeratEnabled, IsUgcMarketEnabled, HasEventTab.</summary>
-    public bool BlueEnabled = true, RedEnabled, UgcEnabled = true, EventTab;
+    /// <summary>FUN_1406a56f0 (the blue shop), IsRedMeratEnabled, IsUgcMarketEnabled.</summary>
+    public bool BlueEnabled = true, RedEnabled, UgcEnabled = true;
+    /// <summary>CMeratMarketMan's held lists: the ads of mode 0x67 and their request flags, the seller state, the own products.</summary>
+    public MeratHeldProducts Held = new();
+    /// <summary>The local player and the clock of IsProductAvailable.</summary>
+    public MeratBuyer Buyer = new();
+    /// <summary>IsLimitedProduct (@0x14130b170): the product's limit set holds an item the player wears (SplitPackageItems and
+    /// SplitEquipItems through FUN_141b48a20, the avatar's weapon types). STILL-OPEN: not ported, so DefaultTab never picks the
+    /// limited tab.</summary>
+    public Func<MeratPremiumProduct, bool> IsLimitedProduct = _ => false;
     /// <summary>The blue and red meret balances (GetMeratBalance, GetRedMeratBalance).</summary>
     public Func<long> BlueBalance = () => 0, RedBalance = () => 0;
     /// <summary>FUN_1409404f0: a balance as text.</summary>
@@ -88,6 +97,10 @@ public sealed class MeratMarketDialogController : UiController
     public Action<Ms2.Ui.Hud.MessageBoxData> ShowData = d => Ms2.Ui.Hud.MessageBoxQueue.Show(d);
     /// <summary>m_2f2: the event tab is shown (set when BuildTabs adds it, cleared when OnChangeTab leaves it without an event).</summary>
     public bool LimitedShown { get; private set; }
+    /// <summary>m_2f1: AddEventTab ran since the open.</summary>
+    bool eventTabAdded;
+    /// <summary>FUN_1422dc430: OnLoadComplete ran.</summary>
+    bool loadDone;
 
     // ---- state --------------------------------------------------------------------------------------------------------
     /// <summary>m_250, the current tab.</summary>
@@ -135,9 +148,9 @@ public sealed class MeratMarketDialogController : UiController
     {
         base.OnLoadComplete();
         layerPage = Host.Child("m_layerPage");
-        Tab = ResolveTab(OpenTab >= 0 && OpenTab < TabCount && (OpenTab != 7 || EventTab) ? OpenTab : 0);
         var tabs = new List<object>();
         BuildTabs(tabs);
+        Tab = DefaultTab();
         var data = new List<(string, object)>
         {
             ("arrTab", ToArray(tabs)),
@@ -159,14 +172,110 @@ public sealed class MeratMarketDialogController : UiController
         data.Add(("useMeratRefreshButton", false));   // IsRegionCN
         data.Add(("useStarShop", false));             // IsStarPointEventActive: STILL-OPEN
         Host.Invoke(Host.Entity, "initData", Host.Obj(data.ToArray()));
+        loadDone = true;
     }
 
+    /// <summary>vfunc_65 (@0x1412ec7d0, uimeratmarketdialog.cpp:1157-1178): the sale settings (0x6b), the bookmarks (0x16) and the
+    /// ads for the limited tab (0x67, flag 2). RequestLists (BuildShopTabs) is read from the category table on demand here.</summary>
+    public void Open()
+    {
+        Send(new MeretMarketModeRequest(0x6b));     // SendMeretMarketMode107
+        Send(new MeretMarketModeRequest(0x16));     // SendMeretMarketMode22
+        eventTabAdded = false;
+        Send(Held.RequestAds(2));                   // SendMeretMarketMode103(2)
+    }
+
+    /// <summary>The close (uimeratmarketdialog.cpp:1198-1210): ClearTabCounts, m_2f1, m_2f2 and m_2f3 cleared.</summary>
     public override void Close()
     {
         base.Close();
         layerPage = null;
         Array.Clear(loaded);
         SendPending = SearchPending = false;
+        eventTabAdded = LimitedShown = loadDone = false;
+    }
+
+    /// <summary>DefaultTab (@0x14130abd0, uimeratmarketdialog.cpp:5603): the asked tab (the client's MeratMarketOpenTab game event),
+    /// the limited tab only with a limited product on sale (HasLimitedTab). The query branch (m_query active) is not held.</summary>
+    int DefaultTab()
+    {
+        if (OpenTab < 0 || OpenTab >= TabCount) return ResolveTab(Tab);
+        if (OpenTab == 7 && !HasLimitedTab()) return ResolveTab(0);
+        return ResolveTab(OpenTab);
+    }
+
+    /// <summary>HasEventTab (@0x14130b490, uimeratmarketdialog.cpp:5748-5771): an ad product that is available (loosely); with none
+    /// held, the shown flag while the loaded limited tab's 0x67 is still out.</summary>
+    public bool HasEventTab()
+    {
+        var ads = Held.AdProducts;
+        if (ads.Count == 0) return loaded[7] && (Held.AdFlags & 2) != 0 && LimitedShown;
+        for (int i = 0; i < ads.Count; i++) if (MeratProductRules.IsAvailable(ads[i], false, Buyer)) return true;
+        return false;
+    }
+
+    /// <summary>HasLimitedTab (@0x14130b330, uimeratmarketdialog.cpp:5726): an ad product available strictly that is a limited one.</summary>
+    bool HasLimitedTab()
+    {
+        var ads = Held.AdProducts;
+        for (int i = 0; i < ads.Count; i++)
+            if (MeratProductRules.IsAvailable(ads[i], true, Buyer) && IsLimitedProduct(ads[i].Premium)) return true;
+        return false;
+    }
+
+    /// <summary>RefreshLimitedTab (@0x14130ce70, uimeratmarketdialog.cpp:6049), from the 0x67 answer of flag 2: an unloaded limited
+    /// tab is appended once (appendLimitedTab at 3 with feature 0x108, else appendTab) and opened when it is the default tab; a
+    /// loaded one is shown again. STILL-OPEN: FUN_14130db60's buildItemList of the banner rows (the premium row writer), m_2f3
+    /// (set by the avatar load and the banner / category queries, not ported) and ShowHelper's game menu mark (FUN_14193daf0).</summary>
+    public void RefreshLimitedTab(bool skip)
+    {
+        if (Host?.Entity == null || !loadDone || skip) return;
+        if (!loaded[7])
+        {
+            if (!eventTabAdded && HasEventTab())
+            {
+                LimitedShown = true;
+                var tab = new List<object>();
+                AddEventTab(tab);
+                if (Feature(0x108)) Host.Invoke(Host.Entity, "appendLimitedTab", ToArray(tab), 3);
+                else Host.Invoke(Host.Entity, "appendTab", ToArray(tab));
+            }
+            if (DefaultTab() == 7) Host.Invoke(Host.Entity, "changeTab", 7);
+        }
+        else if (!LimitedShown)
+        {
+            LimitedShown = true;
+            Host.Invoke(Host.Entity, "setVisibleLimitedTab", true);
+        }
+    }
+
+    /// <summary>AddEventTab (@0x1412fb7e0, uimeratmarketdialog.cpp:3112).</summary>
+    void AddEventTab(List<object> tabs)
+    {
+        eventTabAdded = true;
+        AddTab(tabs, 7, "$s_meratmarket_title_limited", "$s_meratmarket_tooltip_tab_limited", "UIMeratMarketDialog_limited", "UIMeratMarketDialog_tab_limited");
+    }
+
+    /// <summary>SetCollectState (@0x14130d150, uimeratmarketdialog.cpp:6086): my shop's collect button, only on its tab.</summary>
+    public void SetCollectState(int state, long count)
+    {
+        if (Host?.Entity == null || Tab != 4 || Page(4) is not { } page) return;
+        Host.Invoke(page, "changeCollectState", state, count > 0 ? Money(count) : "");
+    }
+
+    /// <summary>RefreshMyShop (@0x1412eef70, uimeratmarketdialog.cpp:1571): my shop's counter, the held products of 100.</summary>
+    public void RefreshMyShop()
+    {
+        if (Host?.Entity == null || Tab != 4 || Page(4) is not { } page) return;
+        var counter = Host.Get(page, "m_itemCounter");
+        if (counter == null || counter is Undefined) return;
+        Host.Set(counter, "text", Ms2.Quest.ClientFormat.Format(Model.Tables.Common("s_common_cur_max") ?? "", Held.Count, 100));
+    }
+
+    object Page(int tab)
+    {
+        var page = layerPage == null ? null : Host.Get(layerPage, TabName(tab) + "Page");
+        return page == null || page is Undefined ? null : page;
     }
 
     int ResolveTab(int tab)
@@ -208,10 +317,11 @@ public sealed class MeratMarketDialogController : UiController
     void BuildTabs(List<object> tabs)
     {
         bool home = BlueEnabled;
+        bool hasEvent = HasEventTab();
         void Limited()
         {
+            AddEventTab(tabs);
             LimitedShown = true;
-            AddTab(tabs, 7, "$s_meratmarket_title_limited", "$s_meratmarket_tooltip_tab_limited", "UIMeratMarketDialog_limited", "UIMeratMarketDialog_tab_limited");
         }
         void Ugc()
         {
@@ -226,13 +336,13 @@ public sealed class MeratMarketDialogController : UiController
         if (RedEnabled) AddTab(tabs, 2, "$s_meratmarket_title_red", "$s_meratmarket_tooltip_tab_red", "UIMeratMarketDialog_shop", "");
         if (newHome)
         {
-            if (EventTab) Limited();
+            if (hasEvent) Limited();
             if (UgcEnabled) Ugc();
         }
         else
         {
             if (UgcEnabled) Ugc();
-            if (EventTab) Limited();
+            if (hasEvent) Limited();
         }
         AddTab(tabs, 8, "", "", "UIMeratMarketDialog_search", "");
     }
@@ -255,13 +365,19 @@ public sealed class MeratMarketDialogController : UiController
         Tab = tab;
         bool fresh = !loaded[tab];
         if (fresh) LoadTab(tab);
-        if (prev == 7 && !EventTab)
+        if (prev == 7 && !HasEventTab())
         {
             Host.Invoke(Host.Entity, "setVisibleLimitedTab", false);
             LimitedShown = false;
         }
         if (tab == 0) SelectCategory(ShopKindOf(tab), 10);
-        else if (tab == 7 && !fresh) Send(new MeretMarketModeRequest(0x67));
+        else if (tab == 7 && !fresh) Send(Held.RequestAds(2));
+        if (prev == 4 && tab != prev)
+        {
+            // SetSellerState(0) tells the open market (SetCollectState with m_nd8, the settled sum, not held: the tab is no longer 4).
+            if (Held.SetSellerState(0)) SetCollectState(0, 0);
+            RefreshMyShop();
+        }
     }
 
     /// <summary>LoadTab (@0x1412f3b00): the page's data, once.</summary>
@@ -332,11 +448,6 @@ public sealed class MeratMarketDialogController : UiController
 
     // ---- search -------------------------------------------------------------------------------------------------------
     static int GenderCode(int g) => g switch { 2 => 3, 0 => 1, 1 => 2, _ => 0 };   // FUN_140222b30
-    static int LevelMask(int l) => l switch   // FUN_1402227e0
-    {
-        200 => 0xfff, 1 => 1, 10 => 2, 20 => 4, 30 => 8, 40 => 0x10, 50 => 0x20, 60 => 0x40, 70 => 0x80, 80 => 0x100, 90 => 0x200, 100 => 0x400, 110 => 0x800, _ => 0,
-    };
-
     /// <summary>CurrentListId (@0x14130ab70): the category list of tabs 1 / 2 / 3 (100000 / 100001 / 110000), else 0.</summary>
     public int CurrentListId() => Tab switch { 1 => 100000, 2 => 100001, 3 => 110000, _ => 0 };
 
@@ -433,7 +544,7 @@ public sealed class MeratMarketDialogController : UiController
         // vfunc_15 (uimeratmarketdialog.cpp:943): mode 0x1b only for a category above 0
         if (!SearchPending && SearchCategory <= 0) return;
         int page = SearchPage;
-        var cond = new MeratSearchCond(SearchCategory, (byte)GenderCode(SearchGender), LevelMask(SearchLevel), (byte)SearchSort, SearchText,
+        var cond = new MeratSearchCond(SearchCategory, (byte)GenderCode(SearchGender), MeratProductRules.JobBit(SearchLevel), (byte)SearchSort, SearchText,
             page, page, (byte)SearchCurrency, (byte)(SearchReset ? 1 : 0), ConditionTail);
         cond = MeratSearchCond.ForPage(cond, page, SearchBack);
         // SendMeretMarketMode104(m_spSearch, m_spSearch->m_48) (uimeratmarketdialog.cpp:936): the trailer is the condition's tab index

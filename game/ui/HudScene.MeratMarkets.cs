@@ -29,6 +29,8 @@ public partial class HudScene
             .Select(t => new UgcCategory(hudModel.Tables.CategoryName(t.NameId), t.Id, t.SortGender)).ToList();
 
     MeratMarketDialogController meratMarket;
+    /// <summary>The open merat market, for the live harness's state line.</summary>
+    public MeratMarketDialogController MeratMarketDialog => meratMarket is { IsClosed: false } ? meratMarket : null;
     MovieDialog meratMarketMovie;
     MeratMarketRegisterDialogController meratRegister;
     MovieDialog meratRegisterMovie;
@@ -67,18 +69,37 @@ public partial class HudScene
             OpenTab = tab,
             Command = (name, args) => GD.Print($"merat market: {name} is not in this HUD"),
         };
-        if (live != null) c.BookMarkCount = () => live.MeratHeld.BookMarkCount;
+        Action<int> ads = null;
+        if (live != null)
+        {
+            c.BookMarkCount = () => live.MeratHeld.BookMarkCount;
+            c.Held = live.MeratHeld;
+            c.Buyer = new Ms2.Ui.Shop.MeratBuyer
+            {
+                HasPlayer = () => live.HasLocalPlayer,
+                Level = () => live.Me.User?.Level ?? 0,
+                LevelCap = () => live.Factors.LevelCap,
+                JobGroup = () => live.Me.User?.JobCode ?? 0,
+                ServerTime = () => live.ServerTime,
+                BeforeStartGrade = (id, grade) => live.Achieves.Find(id) is { } a && a.StartGrade > grade,
+            };
+            // OnAdProducts (meratmarketman.cpp:2158-2161): the open market's limited tab on a flag 2 answer.
+            ads = flags => { if ((flags & 2) != 0 && !c.IsClosed) c.RefreshLimitedTab(live.MeratHeld.AdProducts.Count == 0); };
+            live.MeratHeld.AdProductsArrived += ads;
+        }
         if (meratMarketMovie != null) { meratMarketMovie.Host.Unload(); meratMarketMovie.QueueFree(); meratMarketMovie = null; }
         BindBoxAnswers();
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
+            if (ads != null) live.MeratHeld.AdProductsArrived -= ads;
             m.Host.Unload();
             m.QueueFree();
             if (meratMarketMovie == m) meratMarketMovie = null;
         };
         meratMarket = c; meratMarketMovie = m;
         uiRoot.AddChild(m);
+        c.Open();                                                    // vfunc_65: MeretMarket 0x6b, 0x16, 0x67
         return c;
     }
 

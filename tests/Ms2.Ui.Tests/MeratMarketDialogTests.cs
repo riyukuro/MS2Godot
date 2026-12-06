@@ -195,7 +195,8 @@ public class MeratMarketDialogTests
     {
         var (_, model) = Tables();
         var sent = new List<IOutPacket>();
-        var c = new MeratMarketDialogController { Send = sent.Add, EventTab = true };
+        var c = new MeratMarketDialogController { Send = sent.Add };
+        c.Held.Apply(Answer(0x67, Ad(500)));
         Load(c, model);
         sent.Clear();
         Assert.That(c.OnCallback("onChangeTab", new object[] { 4 }), Is.True);
@@ -703,16 +704,133 @@ public class MeratMarketDialogTests
     public void LeavingAnEndedEventTabClearsTheEventFlag()
     {
         var (_, model) = Tables();
-        var c = new MeratMarketDialogController { EventTab = true };
+        var c = new MeratMarketDialogController();
+        c.Held.Apply(Answer(0x67, Ad(500)));
         Load(c, model);
         Assert.That(c.LimitedShown, Is.True);
         c.OnCallback("onChangeTab", new object[] { 7 });
         c.OnCallback("onChangeTab", new object[] { 0 });
         Assert.That(c.LimitedShown, Is.True, "the event still runs");
         c.OnCallback("onChangeTab", new object[] { 7 });
-        c.EventTab = false;
+        Assert.That((c.Held.AdProducts.Count, c.Held.AdFlags), Is.EqualTo((0, 2)), "a loaded limited tab asks for the ads again");
+        Assert.That(c.HasEventTab(), Is.True, "the shown tab holds while its answer is out");
+        c.Held.Apply(Answer(0x67));
         c.OnCallback("onChangeTab", new object[] { 0 });
         Assert.That(c.LimitedShown, Is.False);
+    }
+
+    /// <summary>A premium ad product every job may buy, on sale without dates.</summary>
+    static MeratProduct Ad(int id, Action<MeratPremiumProduct> set = null)
+    {
+        var p = new MeratPremiumProduct { Id = id, JobFlags = 0xfff };
+        set?.Invoke(p);
+        return new MeratProduct { Kind = 0, Key = new MeratKey(0, id), Premium = p };
+    }
+
+    /// <summary>vfunc_65 (@0x1412ec7d0, uimeratmarketdialog.cpp:1157-1178): the open asks for the sale settings (0x6b), the bookmarks
+    /// (0x16) and the ads of flag 2 (0x67, SendMeretMarketMode103 drops the held ads first).</summary>
+    [Test]
+    public void TheOpenAsksForTheSettingsTheBookmarksAndTheAds()
+    {
+        var sent = new List<IOutPacket>();
+        var c = new MeratMarketDialogController { Send = sent.Add };
+        c.Held.Apply(Answer(0x67, Ad(500)));
+        c.Open();
+        Assert.That(sent.OfType<MeretMarketModeRequest>().Select(m => m.Mode), Is.EqualTo(new byte[] { 0x6b, 0x16, 0x67 }));
+        Assert.That((c.Held.AdProducts.Count, c.Held.AdFlags), Is.EqualTo((0, 2)));
+    }
+
+    /// <summary>BuildTabs (uimeratmarketdialog.cpp:3139) adds the limited tab only when HasEventTab (@0x14130b490, :5748-5771) finds an
+    /// ad product; RefreshLimitedTab (@0x14130ce70, :6049), on the 0x67 answer of flag 2, appends it to the open market and opens it
+    /// when it is the asked tab with a limited product (DefaultTab @0x14130abd0).</summary>
+    [Test, GameData]
+    public void TheAdAnswerAppendsTheLimitedTabToTheOpenMarket()
+    {
+        var (_, model) = Tables();
+        var c = new MeratMarketDialogController { OpenTab = 7, IsLimitedProduct = _ => true };
+        var (_, errs, tick) = Load(c, model);
+        Assert.That(errs, Is.Empty);
+        Assert.That(c.LimitedShown, Is.False, "no ads: no limited tab");
+        Assert.That(c.Tab, Is.Not.EqualTo(7), "the asked limited tab needs a limited product");
+        c.Held.RequestAds(2);
+        c.Held.AdProductsArrived += flags => { if ((flags & 2) != 0) c.RefreshLimitedTab(c.Held.AdProducts.Count == 0); };
+        c.Held.Apply(Answer(0x67, Ad(500)));
+        for (int i = 0; i < 5; i++) tick();
+        Assert.That(errs, Is.Empty);
+        Assert.That(c.LimitedShown, Is.True);
+        Assert.That(c.Tab, Is.EqualTo(7));
+    }
+
+    /// <summary>An empty answer skips the refresh (OnAdProducts passes m_270.IsEmpty()), and an ad the buyer cannot take adds no tab.</summary>
+    [Test, GameData]
+    public void AnAdTheBuyerCannotTakeAddsNoLimitedTab()
+    {
+        var (_, model) = Tables();
+        var c = new MeratMarketDialogController { Buyer = new MeratBuyer { JobGroup = () => 10 } };
+        Load(c, model);
+        c.Held.Apply(Answer(0x67, Ad(500, p => p.JobFlags = 1)));
+        c.RefreshLimitedTab(false);
+        Assert.That(c.LimitedShown, Is.False);
+        c.Held.Apply(Answer(0x67, Ad(501, p => p.FlagF0 = true)));
+        Assert.That(c.HasEventTab(), Is.True, "m_bf0 skips the buyer checks of the loose test");
+    }
+
+    /// <summary>OnChangeTab (uimeratmarketdialog.cpp:3497-3501): leaving my shop sets the seller state 0 (SetSellerState
+    /// meratmarketman.cpp:963) and refreshes the shop.</summary>
+    [Test, GameData]
+    public void LeavingMyShopClearsTheSellerState()
+    {
+        var (_, model) = Tables();
+        var c = new MeratMarketDialogController();
+        c.Held.SetSellerState(1);
+        Load(c, model);
+        c.OnCallback("onChangeTab", new object[] { 4 });
+        Assert.That(c.Held.SellerState, Is.EqualTo(1), "my shop keeps it");
+        c.OnCallback("onChangeTab", new object[] { 0 });
+        Assert.That(c.Held.SellerState, Is.EqualTo(0));
+    }
+
+    /// <summary>OnAdProducts (@0x140d5c2f0, meratmarketman.cpp:2129-2181) keeps the premium ads only, hands the dialog the flags and clears
+    /// them; OnSaleNoticeTimes (@0x140d5de90, :2454-2466) keeps the sales total and writes the sale end into every held product.</summary>
+    [Test]
+    public void TheHeldAdsAndSaleNoticeFollowTheAnswers()
+    {
+        var h = new MeratHeldProducts();
+        var flags = new List<int>();
+        h.AdProductsArrived += flags.Add;
+        h.RequestAds(2);
+        h.Apply(Answer(0x67, Ad(500), Held(1, 10, 100), Ad(501)));
+        Assert.That(h.AdProducts.Select(p => p.Premium.Id), Is.EqualTo(new[] { 500, 501 }));
+        Assert.That((flags.Single(), h.AdFlags), Is.EqualTo((2, 0)));
+        h.Apply(Answer(0x0b, Held(1, 10, 100), Held(2, 20, 400)));
+        h.Apply(new MeretMarketBrowse { Mode = 0x1a, SalesTotal = 900, SaleEnd = 1234 });
+        Assert.That(h.SalesTotal, Is.EqualTo(900));
+        Assert.That(h.Find(new MeratKey(0, 1)).Ugc.Time88, Is.EqualTo(1234));
+        Assert.That(h.Find(new MeratKey(0, 2)).Ugc.Time88, Is.EqualTo(1234));
+        h.Clear();
+        Assert.That((h.AdProducts.Count, h.SellerState), Is.EqualTo((0, 0)));
+    }
+
+    /// <summary>IsProductAvailable (@0x140d5b4c0, meratmarketman.cpp:2909) and IsLevelAllowed (@0x140ebfc70, uimeratmarketcommon.cpp:832).</summary>
+    [Test]
+    public void TheAdProductChecksFollowTheClient()
+    {
+        var buyer = new MeratBuyer { Level = () => 30, LevelCap = () => 70, JobGroup = () => 10, ServerTime = () => 1000 };
+        bool Avail(bool strict, Action<MeratPremiumProduct> set) => MeratProductRules.IsAvailable(Ad(1, set), strict, buyer);
+        Assert.That(Avail(true, _ => { }), Is.True);
+        Assert.That(Avail(false, p => p.Flag108 = true), Is.False, "hidden");
+        Assert.That(Avail(true, p => p.MinLevel = 40), Is.False);
+        Assert.That(Avail(false, p => { p.MinLevel = 40; p.FlagF0 = true; }), Is.True, "m_bf0 skips the buyer checks when loose");
+        Assert.That(Avail(true, p => p.JobFlags = 1), Is.False, "the knight bit is 2");
+        Assert.That(Avail(true, p => p.AchievementId = 5), Is.False, "the achievement is not started");
+        Assert.That(Avail(true, p => { p.StartDate = 2000; p.EndDate = 3000; }), Is.False, "not on sale yet");
+        Assert.That(Avail(false, p => { p.StartDate = 2000; p.EndDate = 3000; p.BuyLimitReset = 1; }), Is.True, "a loose check with a limit reset");
+        Assert.That(Avail(false, p => { p.StartDate = 2000; p.EndDate = 3000; p.BuyLimitReset = 99; }), Is.False);
+        Assert.That(Avail(true, p => { p.Type = 3; p.LimitCount = 5; p.SoldCount = 5; }), Is.False, "sold out");
+        Assert.That(Avail(true, p => { p.StartDate = 500; p.EndDate = 900; p.EventStart = 900; p.EventEnd = 2000; p.BuyLimitReset = 1; }), Is.False,
+            "the strict check refuses a product off sale");
+        Assert.That(MeratProductRules.IsLevelAllowed(80, new MeratPremiumProduct { MinLevel = 10 }, 70), Is.False, "0 is the level cap");
+        Assert.That(MeratProductRules.IsLevelAllowed(0, new MeratPremiumProduct { MinLevel = 10 }, 70), Is.True);
     }
 
     /// <summary>ShowSearchResult (@0x140bbb5c0): a text search titles the sort list $s_meratmarket_search_category, and its first page
