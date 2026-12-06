@@ -55,6 +55,11 @@ public sealed record MasteryReduceEvent(int Id, int Rate);
 /// GameEventSale (vfunc_4 :1952); OnStart (:6921) sets it on CGameRule::SetLapenshardUpgradeSaleRate, vfunc_6 (:6925) removes it.</summary>
 public sealed record LapenshardUpgradeSaleEvent(int Id, int Rate);
 
+/// <summary>GameEventExchangeScrollSale (client/ms2/gameevent.cpp:6313-6358): vfunc_4 reads the rate (per 10000) and the
+/// exchange scroll row ids (i32 n x i32); OnStart sets each id's rate on CGameEventValueExchangeScrollSale::Set, vfunc_6
+/// removes them (gameeventvalue.cpp:1580-1600).</summary>
+public sealed record ExchangeScrollSaleEvent(int Id, int Rate, IReadOnlyList<int> Ids);
+
 /// <summary>One GameEventEventFieldPopup (commonfiles/gameevent.cpp:1498-1540): the event id and the field m_d0 (vfunc_4 :1529) whose
 /// entry button GameEventEventFieldPopupCli::OnStart (@0x140ce2c50) opens; vfunc_6 (@0x140ce2cd0) clears it.</summary>
 public sealed record EventFieldPopupEvent(int Id, int FieldId);
@@ -206,6 +211,9 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
     /// <summary>The SaleLapenshardUpgradeRGB events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<LapenshardUpgradeSaleEvent> LapenshardUpgradeSaleEvents { get; init; } = Array.Empty<LapenshardUpgradeSaleEvent>();
 
+    /// <summary>The ExchangeScrollSale events of a kind 0, 1 or 3 message, in packet order.</summary>
+    public IReadOnlyList<ExchangeScrollSaleEvent> ExchangeScrollSaleEvents { get; init; } = Array.Empty<ExchangeScrollSaleEvent>();
+
     /// <summary>The EventFieldPopup events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<EventFieldPopupEvent> EventFieldPopupEvents { get; init; } = Array.Empty<EventFieldPopupEvent>();
 
@@ -257,6 +265,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
         var itemBoxes = new List<ItemBoxEvent>();
         var levelUpPackages = new List<LevelUpPackageEvent>();
         var treeWaterings = new List<TreeWateringEvent>();
+        var exchangeSales = new List<ExchangeScrollSaleEvent>();
         bool truncated = false;
         switch (kind)
         {
@@ -268,7 +277,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 for (int i = 0; i < n; i++)
                 {
                     string name = r.ReadUnicodeString();
-                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields, lapenshardSales, mentorings, userConditions, itemBoxes, levelUpPackages, treeWaterings))
+                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields, lapenshardSales, mentorings, userConditions, itemBoxes, levelUpPackages, treeWaterings, exchangeSales))
                     {
                         truncated = true;     // Create failed (:144-147): the client returns here
                         break;
@@ -290,7 +299,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             QuestAdditionalRewardEvents = questRewards, StampEvents = stampEvents,
             EventFieldPopupEvents = eventFields, LapenshardUpgradeSaleEvents = lapenshardSales, MentoringEvents = mentorings,
             UserConditionEvents = userConditions, ItemBoxEvents = itemBoxes,
-            LevelUpPackageEvents = levelUpPackages, TreeWateringEvents = treeWaterings };
+            LevelUpPackageEvents = levelUpPackages, TreeWateringEvents = treeWaterings,
+            ExchangeScrollSaleEvents = exchangeSales };
     }
 
     /// <summary>
@@ -309,7 +319,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                                   List<EventFieldPopupEvent> eventFields = null, List<LapenshardUpgradeSaleEvent> lapenshardSales = null,
                                   List<MentoringEvent> mentorings = null, List<UserConditionGameEvent> userConditions = null,
                                   List<ItemBoxEvent> itemBoxes = null, List<LevelUpPackageEvent> levelUpPackages = null,
-                                  List<TreeWateringEvent> treeWaterings = null)
+                                  List<TreeWateringEvent> treeWaterings = null,
+                                  List<ExchangeScrollSaleEvent> exchangeSales = null)
     {
         switch (name)
         {
@@ -812,9 +823,15 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 W(r);
                 return true;
             }
-            case "ExchangeScrollSale":  // :6349: id, I, i32 n x I
-                r.ReadInt(); r.ReadInt(); Ints(r);
+            case "ExchangeScrollSale":  // :6349: id, I (the rate), i32 n x I (the row ids)
+            {
+                int id = r.ReadInt(), rate = r.ReadInt();
+                uint n = (uint)r.ReadInt();
+                var ids = new List<int>((int)Math.Min(n, (uint)Math.Max(0, r.Available / 4)));
+                for (uint i = 0; i < n; i++) ids.Add(r.ReadInt());
+                exchangeSales?.Add(new ExchangeScrollSaleEvent(id, rate, ids));
                 return true;
+            }
             case "ItemTradeRestriction":  // :6441: id, I, u16 n x W, u16 n x I
             {
                 r.ReadInt(); r.ReadInt();

@@ -101,6 +101,8 @@ public sealed partial class InventoryController
                 }
                 OpenPetTraining(item);
                 return true;
+            case "ItemExchangeScroll":  // @0x140d21b90: SetScrollItem, then the open
+                return OpenExchangeScroll == null ? null : ItemUseDialog(item, ExchangeScrollDialogId, OpenExchangeScroll);
             default:
                 return null;
         }
@@ -108,6 +110,8 @@ public sealed partial class InventoryController
 
     /// <summary>UIItemGachaBoxDialog (0x4f8b) and UIItemLulluBoxDialog (0x4f2b), the dialogs OpenGachaBox and OpenItemBoxLullu open.</summary>
     public const int GachaBoxDialogId = 0x4f8b, LulluBoxDialogId = 0x4f2b;
+    /// <summary>UIItemExchangeScrollDialog (0x4f14), the dialog ItemExchangeScroll opens.</summary>
+    public const int ExchangeScrollDialogId = 0x4f14;
     /// <summary>The couple effect box's common strings, by key.</summary>
     public const string CoupleEffectNameKey = "s_coupleeffect_recevie_name", CoupleEffectConfirmKey = "s_coupleeffect_send_confirm",
         DungeonCountKey = "s_msg_dungeon_item_open_dungeon_count", DungeonBoxKey = "s_msg_item_open_dungeon_item_box";
@@ -123,6 +127,8 @@ public sealed partial class InventoryController
     /// <summary>The pet training dialog's SetOwner(item uid) and open. Null: PetTraining is raised as unported.</summary>
     public Action<Item> OpenPetTraining;
     public const string PetTrainingOpenKey = "s_pet_training_dialog_already_open";
+    /// <summary>The exchange scroll dialog's SetScrollItem(item) and open. Null: ItemExchangeScroll is raised as unported.</summary>
+    public Action<Item> OpenExchangeScroll;
     /// <summary>OpenDungeonItemBox's record of a room id (DungeonRoomTable::GetRoom, then the local player's
     /// DungeonRecordCli of the room's GetRewardRoomID): its GetBonusRewardCountNow and GetMaxCount; null for no room. Null:
     /// the dungeon box is raised as unported.</summary>

@@ -153,6 +153,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchItemRemakeScroll();
         WatchItemSocketScroll();
         WatchItemRepackingScroll();
+        WatchItemExchangeScroll();
         // the portal and interact actions' notices & casting bar, the channel notices
         if (Ms2Godot.Net.LiveSession.Instance is { } livePortals)
         {
@@ -363,6 +364,8 @@ public partial class HudScene : Node, IUiStageHost
         unwatchItemSocketScroll = null;
         unwatchItemRepackingScroll?.Invoke();
         unwatchItemRepackingScroll = null;
+        unwatchItemExchangeScroll?.Invoke();
+        unwatchItemExchangeScroll = null;
         unwatchPrestige?.Invoke();
         unwatchPrestige = null;
         unwatchCouple?.Invoke();
@@ -4691,8 +4694,9 @@ public partial class HudScene : Node, IUiStageHost
         c.OpenPetExtraction = OpenPetExtraction;
         c.OpenPetBox = OpenPetBoxDialog;
         c.OpenPetTraining = OpenPetTraining;
+        c.OpenExchangeScroll = OpenItemExchangeScroll;
         // CUIService::IsDialogOpen of the ported item use dialogs
-        c.IsDialogOpen = id => id == ItemGachaBoxDialogController.UiId ? GachaBoxOpen : id == EnchantScrollDialogController.UiId ? EnchantScrollOpen : id == ItemLulluBoxDialogController.UiId ? LulluBoxOpen : id == PetExtractionScrollDialogController.UiId ? PetExtractionOpen : id == ItemPetBoxDialogController.UiId ? PetBoxOpen : id == ItemPetTrainingDialogController.UiId ? PetTrainingOpen : id == PetSystemDialogController.UiId ? PetSystemOpen : id == OtherPetSystemDialogController.UiId ? OtherPetOpen : id == ItemSocketScrollDialogController.UiId ? ItemSocketScrollOpen : id == ItemRepackingScrollDialogController.UiId && ItemRepackingScrollOpen;
+        c.IsDialogOpen = id => id == ItemGachaBoxDialogController.UiId ? GachaBoxOpen : id == EnchantScrollDialogController.UiId ? EnchantScrollOpen : id == ItemLulluBoxDialogController.UiId ? LulluBoxOpen : id == PetExtractionScrollDialogController.UiId ? PetExtractionOpen : id == ItemPetBoxDialogController.UiId ? PetBoxOpen : id == ItemPetTrainingDialogController.UiId ? PetTrainingOpen : id == PetSystemDialogController.UiId ? PetSystemOpen : id == OtherPetSystemDialogController.UiId ? OtherPetOpen : id == ItemSocketScrollDialogController.UiId ? ItemSocketScrollOpen : id == ItemRepackingScrollDialogController.UiId ? ItemRepackingScrollOpen : id == ItemExchangeScrollDialogController.UiId && ItemExchangeScrollOpen;
         // OpenDungeonItemBox (@0x140d24e70): DungeonRoomTable::GetRoom, then the record of the room's reward room
         c.DungeonRewardCount = roomId =>
         {

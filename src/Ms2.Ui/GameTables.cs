@@ -1429,6 +1429,38 @@ public sealed partial class GameTables
         }
         return repackingScrolls.TryGetValue(id, out var r) ? r : null;
     }
+    Dictionary<int, Ms2.Ui.Items.ItemExchangeScrollData> exchangeScrolls;
+    /// <summary>CItemExchangeScrollTable::GetData (@0x140595750, itemexchangescrolltable.cpp): Load (@0x1405951f0) reads
+    /// Table/itemExchangeScrollTable.xml's &lt;exchange&gt; rows that IsElementAvailable keeps: id, type (Parse_14021a270),
+    /// maxGrade, tradableCountDeduction; the first receipe, exchange and requireEquip children (id, rank, count); the first require
+    /// child's meso and its item ids (FUN_14026b9d0); the last row of an id kept (SetAt); null for no row. Read on first use.</summary>
+    public Ms2.Ui.Items.ItemExchangeScrollData ExchangeScroll(int id)
+    {
+        if (exchangeScrolls == null)
+        {
+            // built whole, then published by one write: a thread that finds the field set reads every row (GameTables.Shared)
+            var built = new Dictionary<int, Ms2.Ui.Items.ItemExchangeScrollData>();
+            if (TableXml("itemexchangescrolltable.xml")?.Root is { Name.LocalName: "ms2" } root)
+                foreach (var e in root.Elements("exchange"))
+                {
+                    if (!FeatureElements.IsAvailable(packs, e)) continue;
+                    static int Num(System.Xml.Linq.XElement x, string name) => x == null ? 0 : Ms2.Ui.Items.ItemData.Atoi((string)x.Attribute(name) ?? "");
+                    static Ms2.Ui.Items.ExchangeItemRef Ref(System.Xml.Linq.XElement x) => new(Num(x, "id"), Num(x, "rank"), Num(x, "count"));
+                    var req = e.Element("require");
+                    long meso = long.TryParse((string)req?.Attribute("meso"), out long m) ? m : 0;
+                    var items = new List<Ms2.Ui.Items.MasteryRecipeTable.Ingredient>();
+                    if (req != null)
+                        foreach (var it in req.Elements("item"))
+                            if (Ms2.Ui.Items.MasteryRecipeTable.ParseIngredient((string)it.Attribute("id")) is { } ing) items.Add(ing);
+                    int key = Num(e, "id");
+                    built[key] = new Ms2.Ui.Items.ItemExchangeScrollData(key, Ms2.Ui.Items.ItemExchangeScroll.ParseType((string)e.Attribute("type")),
+                        Num(e, "maxGrade"), Num(e, "tradableCountDeduction"), Ref(e.Element("receipe")), Ref(e.Element("exchange")),
+                        Ref(e.Element("requireEquip")), meso, items);
+                }
+            exchangeScrolls = built;
+        }
+        return exchangeScrolls.TryGetValue(id, out var r) ? r : null;
+    }
     Dictionary<int, (int SalaryType, int Salary)> maidInfos;
     /// <summary>CMaidInfoTable::Find (maid.cpp:447): Load (:420) reads Table/MaidProperty.xml's &lt;Property&gt; rows by MaidID,
     /// each with its salary from CPriceTable::GetSalary (pricetable.cpp:66; LoadSalary :143 reads Table/MaidSalary.xml's
