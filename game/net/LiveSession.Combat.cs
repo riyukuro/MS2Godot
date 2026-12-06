@@ -1972,6 +1972,11 @@ public partial class LiveSession
                 Action<Ms2.Net.Packets.DarkStreamPacket> onDs = p => modes.Add($"{p.Mode}");
                 live.DarkStreamReceived += onDs;
                 hud.SubmitChatLine($"/dungeon {room}");
+                int lobbyField = live.FieldId;
+                await until(() => live.FieldId != lobbyField, 60 * 30);                              // the command puts the player in the room's lobby
+                await frames(120);
+                GD.Print($"live: combat {step}: in the lobby, field {live.FieldId}; the type 9 portal's request enters the first field");
+                live.SendParty(new Ms2.Net.Packets.RoomDungeonPortalRequest());                     // PortalAction::SendRoomDungeon: lobby -> the room's first field
                 await until(() => modes.Count > 0, 60 * dsecs);
                 GD.Print($"live: combat {step}: field {live.FieldId}, DarkStream modes [{string.Join(" ", modes)}], score dialog {hud.DarkStreamScoreOpenScripted}");
                 Check($"{step}: the field sent DarkStream (field {live.FieldId})", modes.Count > 0);
