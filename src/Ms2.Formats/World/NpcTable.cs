@@ -340,6 +340,22 @@ public sealed class NpcTable
         }
     }
 
+    /// <summary>
+    /// The set's table as <see cref="For"/> holds it, in the language it was last asked in, or null when none was asked for (it
+    /// builds nothing; a build in progress is waited for). For a reader of the columns no language changes (friendly, class):
+    /// asking <see cref="For"/> in its own language would build a second table and drop the game's, and reading the rows itself
+    /// reads GMS2's npc/ folder again once a collection freed that document (PerFileTable.Rows holds it weakly).
+    /// </summary>
+    public static NpcTable Held(PackSet packs)
+    {
+        if (!shared.TryGetValue(packs, out var box)) return null;
+        Slot slot;
+        lock (box) slot = box.Value;
+        if (slot == null) return null;
+        try { return slot.Table.Value; }
+        catch { return null; }      // For drops a failed build; the caller reads the rows itself
+    }
+
     public NpcTable(PackSet packs, EffectDummyTable effectDummies, string language = null) : this(packs, effectDummies, language, share: true) { }
 
     /// <summary>The table, its repeated values shared (<see cref="Share"/>) or, for a comparison, each row with its own.</summary>

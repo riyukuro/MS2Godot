@@ -188,8 +188,15 @@ public sealed partial class ReservedWords
         // folds each file with FeatureElements.SelectEnvironment), so their single <environment> is the pick. The GMS2 exe's npc
         // reader (@0x1403fd8a0) takes the environment's <basic> (0x1403fddfa) and reads stringID, friendly (0x1403fde2c) and
         // the rest from it, where KMS reads them on the environment itself.
+        // The npc table the game already holds has the same rows (NpcTable.ParseRow over the same picked environment, its
+        // friendly from <basic> where the environment has none): taken from there, the quest table built in play (a quest-cache
+        // miss) does not read the npc/ folder again after the load's collection freed it (3.1 s). Friendly is the same in
+        // every language, so the table's language does not matter. Without a held table (a tool, a test) the rows are read.
         npcFriendly = new();
-        if (!entries.Any(n => Under(n, "npcdata/")) && Ms2.Formats.World.PerFileTable.Rows(packs, "npc/", "npc") is { } perFile)     // GMS2: npc/<id>.xml
+        bool perFileNpcs = !entries.Any(n => Under(n, "npcdata/")) && entries.Any(n => Under(n, "npc/"));
+        if (perFileNpcs && Ms2.Formats.World.NpcTable.Held(packs) is { } held)
+            foreach (var r in held.Rows) npcFriendly[r.Id] = r.Friendly;
+        else if (perFileNpcs && Ms2.Formats.World.PerFileTable.Rows(packs, "npc/", "npc") is { } perFile)     // GMS2: npc/<id>.xml
             foreach (var n in perFile.Root.Elements("npc"))
             {
                 var env = n.Element("environment");
