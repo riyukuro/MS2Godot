@@ -140,7 +140,7 @@ public class ClosetDialogTests
         var (two, suit, _) = Items();
         if (two == 0 || suit == 0) Assert.Ignore("no two-handed weapon or suit in this data");
         var e = Open();
-        e.C.OnWardrobe(Tab(0, 0, "look", new WardrobeSlot(11, two, ClosetDialogController.RightHand, 1), new WardrobeSlot(12, suit, ClosetDialogController.Clothes, 2)));
+        e.C.OnWardrobe(Tab(0, 0, "look", new WardrobeSlot(11, two, ClosetDialogController.RightHand - 1, 1), new WardrobeSlot(12, suit, ClosetDialogController.Clothes - 1, 2)));
         int rh = ClosetDialogController.GroupOf(ClosetDialogController.RightHand), lh = ClosetDialogController.GroupOf(ClosetDialogController.LeftHand);
         int cl = ClosetDialogController.GroupOf(ClosetDialogController.Clothes), pa = ClosetDialogController.GroupOf(ClosetDialogController.Pants);
         Assert.That(e.C.Cells[rh].Item.ItemId, Is.EqualTo(two));
@@ -153,6 +153,18 @@ public class ClosetDialogTests
 
     [Test]
     [GameData]
+    public void APacketSlotIsTheEquipSlotBelowIt()
+    {
+        var (_, _, other) = Items();
+        if (other == 0) Assert.Ignore("no equipment item in this data");
+        var e = Open();
+        e.C.OnWardrobe(Tab(0, 0, "look", new WardrobeSlot(71, other, 4, 1)));
+        Assert.That(e.C.Cells[0].Item, Is.Not.Null, "packet slot 4 is the right hand, the movie's first group");
+        Assert.That(e.C.Cells[ClosetDialogController.GroupOf(ClosetDialogController.LeftHand)].Item, Is.Null, "not the left hand (equip slot 4)");
+    }
+
+    [Test]
+    [GameData]
     public void AnOwnedItemIsNotDisabled()
     {
         var (_, _, other) = Items();
@@ -161,7 +173,7 @@ public class ClosetDialogTests
         e.Owned[21] = Make(e, other, 21);
         int slot = 8;
         e.C.OnWardrobe(Tab(0, 0, "look", new WardrobeSlot(21, other, slot, 1)));
-        Assert.That(e.C.Cells[ClosetDialogController.GroupOf(slot)].Owned, Is.True);
+        Assert.That(e.C.Cells[ClosetDialogController.GroupOf(ClosetDialogController.EquipSlotOf(slot))].Owned, Is.True);
     }
 
     [Test]
@@ -171,7 +183,7 @@ public class ClosetDialogTests
         var (_, _, other) = Items();
         if (other == 0) Assert.Ignore("no equipment item in this data");
         var e = Open();
-        int slot = 8, g = ClosetDialogController.GroupOf(slot);
+        int slot = 7, g = ClosetDialogController.GroupOf(ClosetDialogController.EquipSlotOf(slot));
         e.C.OnWardrobe(Tab(0, 0, "look", new WardrobeSlot(31, other, slot, 1)));
         var notOwned = e.C.GetTooltip(new object[] { "slot", g });
         Assert.That(notOwned, Is.Not.Null);
@@ -320,7 +332,7 @@ public class ClosetDialogTests
         var (two, _, _) = Items();
         if (two == 0) Assert.Ignore("no two-handed weapon in this data");
         var e = Open();
-        e.C.OnWardrobe(Tab(0, 0, "look", new WardrobeSlot(61, two, ClosetDialogController.RightHand, 1)));
+        e.C.OnWardrobe(Tab(0, 0, "look", new WardrobeSlot(61, two, ClosetDialogController.RightHand - 1, 1)));
         Assert.That(e.C.Cells[ClosetDialogController.GroupOf(ClosetDialogController.RightHand)].Owned, Is.False);
         e.Owned[61] = Make(e, two, 61);
         e.C.InvalidateItem(61);

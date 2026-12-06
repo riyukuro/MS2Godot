@@ -34,10 +34,13 @@ public sealed class ClosetTab
 /// pants gray. The movie asks each slot's tooltip with getTooltip(slot, index).
 /// </para>
 /// STILL-OPEN: the shortcut key input (OnInputKey / OnInputEnd / AssignKey with its swap box; the key's name is shown, and
-/// <see cref="RequestById"/> applies the tab of a key id). GetEquipSlotGroup (@0x140be4750, uiclosetdialog.cpp:179) reads
-/// DAT_142d34e50 (data_rdata_game.cpp:103), whose rows give group n + 1 for the packet slot n; both servers send the equip slot
-/// itself (RH 5, which that table puts in group 6, CP), so porting the table would move every saved item one group. It is taken
-/// as group = slot until the server sends the client's numbering.
+/// <see cref="RequestById"/> applies the tab of a key id). The upstream GMS2 server sends the equip slot itself (RH 5) where
+/// the client reads the packet slot n as the equip slot n + 1, so its saved items show one group over; the KMS server sends the
+/// client's numbering.
+/// <para>
+/// A row's packet slot goes through GetEquipSlotGroup (@0x140be4750, uiclosetdialog.cpp:179), which reads DAT_142d34e50
+/// (data_rdata_game.cpp:103): row n gives the equip slot n + 1 (packet slot 4 = RH 5).
+/// </para>
 /// <para>
 /// The tab name's ban word check (IClientPlatform::vfunc_37) passes every name on every platform this client builds
 /// (CClientPlatformBase::vfunc_37 returns 1, ms2clientplatformbase.cpp:311; the Tencent one too, ms2clientplatformtencent.cpp:155),
@@ -266,8 +269,11 @@ public sealed class ClosetDialogController : UiController
         Host.Invoke(symbol, "gotoAndStop", Layer switch { 0 => "_game", 1 => "_skin", 2 => "_codi", _ => "_empty" });
     }
 
-    /// <summary>The group of an equip slot (GetEquipSlotGroup, taken as group = slot, see the class notes): -1 when the closet has none.</summary>
-    public static int GroupOf(int slot) => Array.IndexOf(Groups, slot);
+    /// <summary>GetEquipSlotGroup: the equip slot of a packet slot (DAT_142d34e50 row n gives n + 1).</summary>
+    public static int EquipSlotOf(int packetSlot) => packetSlot + 1;
+
+    /// <summary>The group of an equip slot: -1 when the closet has none.</summary>
+    public static int GroupOf(int equipSlot) => Array.IndexOf(Groups, equipSlot);
 
     bool TwoHanded(Item item) => WornEquipment.IsTwoHanded(item.Data, Model.Tables.ItemModels);
     static bool Suit(Item item) => item.Data.EquipSubtype == 0x16;
@@ -280,13 +286,13 @@ public sealed class ClosetDialogController : UiController
         foreach (var s in tab.Slots)
         {
             if (s.ItemId == 0 || s.Uid == 0) continue;
-            int g = GroupOf(s.Slot);
+            int equip = EquipSlotOf(s.Slot), g = GroupOf(equip);
             if (g < 0) continue;
             var own = FindOwnedItem(s.Uid);
             var item = own ?? Item.Create(Model.Tables.Items, s.ItemId, s.Rarity);
             if (item?.Data == null) continue;
             r[g] = new ClosetCell(item, own != null, false);
-            int mirror = s.Slot == RightHand && TwoHanded(item) ? LeftHand : s.Slot == Clothes && Suit(item) ? Pants : -1;
+            int mirror = equip == RightHand && TwoHanded(item) ? LeftHand : equip == Clothes && Suit(item) ? Pants : -1;
             if (mirror >= 0 && GroupOf(mirror) is var mg and >= 0 && r[mg].Item == null) r[mg] = new ClosetCell(item, own != null, true);
         }
         return r;
@@ -330,9 +336,9 @@ public sealed class ClosetDialogController : UiController
         foreach (var s in tab.Slots)
         {
             if (s.Uid != uid) continue;
-            int g = GroupOf(s.Slot);
+            int equip = EquipSlotOf(s.Slot), g = GroupOf(equip);
             if (g >= 0) changed.Add(g);
-            int mirror = s.Slot == RightHand ? LeftHand : s.Slot == Clothes ? Pants : -1;
+            int mirror = equip == RightHand ? LeftHand : equip == Clothes ? Pants : -1;
             if (mirror >= 0 && GroupOf(mirror) is var mg and >= 0) changed.Add(mg);
         }
     }
