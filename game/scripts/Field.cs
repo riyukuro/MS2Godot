@@ -1714,15 +1714,15 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             if (bossMode)
             {
                 // the boss mode's vfunc_9 is CTargetCameraMode's (@0x14183b270, targetcameramode.cpp:310-331): Ctrl with
-                // up / down gives z +1 / -1, with left / right y +1 / -1 (both debug-only keys, as above), the held zoom in /
-                // out actions x +1 / -1; FUN_140a38d90 hands it to the manager for the mode's frame
+                // the digit keys 4 / 5 (scan codes 5 / 6) gives z +1 / -1, with 6 / 7 (7 / 8) y -1 / +1 (both debug-only keys,
+                // as above), the held zoom in / out actions x +1 / -1; FUN_140a38d90 hands it to the manager for the mode's frame
                 var move = System.Numerics.Vector3.Zero;
                 if (Ms2.Ui.FieldMoveCover.TakesInput && Ms2.Ui.InputKeyHandler.IsKeyDown(Input.IsKeyPressed(Key.Ctrl), debugOnly: true))
                 {
-                    if (Input.IsKeyPressed(Key.Up)) move.Z = 1f;
-                    else if (Input.IsKeyPressed(Key.Down)) move.Z = -1f;
-                    if (Input.IsKeyPressed(Key.Left)) move.Y = 1f;
-                    else if (Input.IsKeyPressed(Key.Right)) move.Y = -1f;
+                    if (Input.IsKeyPressed(Key.Key4)) move.Z = 1f;
+                    else if (Input.IsKeyPressed(Key.Key5)) move.Z = -1f;
+                    if (Input.IsKeyPressed(Key.Key6)) move.Y = -1f;
+                    else if (Input.IsKeyPressed(Key.Key7)) move.Y = 1f;
                 }
                 if (zoomInHeld) move.X = 1f;
                 else if (zoomOutHeld) move.X = -1f;
