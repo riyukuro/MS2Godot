@@ -117,6 +117,67 @@ public class SidePopupTalkTests
         Assert.That(g.C.GetUserValue("getExpireDuration", new object[] { "1300" }), Is.EqualTo(300));
     }
 
+    // ---- the field war announce (CSceneStateGame::OnFieldWar, scenestategame.cpp:9102) and onEnterFieldWar ----
+
+    [Test]
+    [GameData]
+    public void EveryFieldWarRowBuildsItsKindFourPopup()
+    {
+        New();
+        var rows = tables.FieldWars.Rows.ToList();
+        TestContext.Progress.WriteLine($"field war rows: {rows.Count}");
+        Assert.That(rows, Is.Not.Empty, "both data sets carry FieldWarData rows");
+        string tilePath = tables.CommonResource("WORLDMAP_TILE_PATH");
+        string format = tables.Common("s_fieldwar_sidepopup_script") ?? "";
+        foreach (var row in rows)
+        {
+            var p = SidePopupTalkController.FieldWarParam(tables, row.Id, 1_800_000_123);
+            Assert.That(p, Is.Not.Null, $"field war {row.Id}");
+            string map = tables.MapName(row.UiFieldId) ?? "";
+            Assert.That((p.Kind, p.Icon, p.Duration, p.Script, p.Name, p.Sound), Is.EqualTo((4, "Neirin_normal", 30000, "System_FieldWar", "", "")));
+            Assert.That(p.MapName, Is.EqualTo(map));
+            Assert.That(p.MapTile, Is.EqualTo(tilePath + row.UiFieldId.ToString("D8") + ".png"));
+            Assert.That(p.Expire, Is.EqualTo("1800000123"));
+            Assert.That(p.Text, Is.EqualTo(Ms2.Quest.ClientFormat.Format(format, map)));
+            if (format.Contains("{0}") && map.Length > 0) Assert.That(p.Text, Does.Contain(map), "the map name goes into the script text");
+        }
+    }
+
+    [Test]
+    [GameData]
+    public void AFieldWarWithoutARowShowsNothing()
+    {
+        New();
+        int missing = 1;
+        while (tables.FieldWars.Get(missing) != null) missing++;
+        Assert.That(SidePopupTalkController.FieldWarParam(tables, missing, 5), Is.Null);
+        Assert.That(SidePopupTalkController.FieldWarParam(null, 1, 5), Is.Null);
+    }
+
+    [Test]
+    [GameData]
+    public void TheFieldWarPopupPlaysAndItsEnterSendsTheSidePopup()
+    {
+        var g = New();
+        int sends = 0;
+        var unapplied = new List<string>();
+        g.C.EnterFieldWar = () => sends++;
+        g.C.Unapplied = unapplied.Add;
+        Load(g);
+        var row = tables.FieldWars.Rows.FirstOrDefault();
+        var p = row != null ? SidePopupTalkController.FieldWarParam(tables, row.Id, 1300)
+            : new SidePopupTalkParam(4, "", "Neirin_normal", 30000, "", "System_FieldWar", "x") { Expire = "1300" };
+        g.C.ShowPopup(p);
+        var m = g.C.LastPopup;
+        Assert.That((m["type"], m["illust"], m["duration"], m["sound"], m["expire"]), Is.EqualTo((4, "Neirin_normal", 30000, "System_FieldWar", "1300")));
+        Assert.That(g.C.GetUserValue("getExpireDuration", new object[] { m["expire"] }), Is.EqualTo(300));
+        for (int i = 0; i < 10; i++) g.P.Tick();
+        Assert.That(g.C.OnCallback("onEnterFieldWar", Array.Empty<object>()), Is.False, "the client's branch returns 0");
+        Assert.That(sends, Is.EqualTo(1));
+        Assert.That(unapplied, Is.Empty, "the enter is applied, not logged");
+        Assert.That(g.RT.Errors, Is.Empty);
+    }
+
     // ---- the table's quest popups and the map entry popup (UIQuestEventListener slots 1, 2, 3; OnNotifyFadeInComplete) ----
 
     static IEnumerable<SidePopupTalkTable.Row> RowsOf(int kind) => tables.SidePopupTalk.Rows.Where(r => r.Kind == kind);

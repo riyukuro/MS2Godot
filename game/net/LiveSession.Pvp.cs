@@ -183,6 +183,23 @@ public partial class LiveSession
         Send(p);
     }
 
+    /// <summary>The inbound FieldWar announces (mode 0), for the side popup pane.</summary>
+    public event System.Action<Ms2.Net.Packets.FieldWarAnnounce> FieldWarReceived;
+
+    /// <summary>FieldWar (RecvOp 0x11F): CSceneStateGame::OnFieldWar; only mode 0 is read, the rest is dropped.</summary>
+    void OnFieldWar(Ms2.Net.Packets.FieldWarMessage m)
+    {
+        if (LiveCheck) GD.Print($"live: field war {m}");
+        if (m is Ms2.Net.Packets.FieldWarAnnounce a) FieldWarReceived?.Invoke(a);
+    }
+
+    /// <summary>The side popup's onEnterFieldWar: SidePopup u8 1.</summary>
+    public void SendEnterFieldWar()
+    {
+        if (LiveCheck) GD.Print("live: sent side popup enter field war");
+        Send(new Ms2.Net.Packets.SidePopupRequest(Ms2.Net.Packets.SidePopupRequest.EnterFieldWar));
+    }
+
     /// <summary>WorldChampion (RecvOp 0x11E): UIWorldChampionRewardDialog::OnPacket.</summary>
     void OnWorldChampion(Ms2.Net.Packets.WorldChampionMessage m)
     {

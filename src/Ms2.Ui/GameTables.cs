@@ -476,6 +476,11 @@ public sealed class GameTables
     ChapterBookTable chapterBooks;
     /// <summary>CChapterBookTable::GetInstance, read on first use (no rows without packs).</summary>
     public ChapterBookTable ChapterBooks => chapterBooks ??= packs == null ? new ChapterBookTable(Array.Empty<System.Xml.Linq.XElement>()) : new ChapterBookTable(packs);
+    Ms2.Formats.World.FieldWarDataTable fieldWars;
+    /// <summary>FieldWarDataTable::GetInstance, read on first use (no rows without packs).</summary>
+    public Ms2.Formats.World.FieldWarDataTable FieldWars => fieldWars ??= packs == null
+        ? new Ms2.Formats.World.FieldWarDataTable(Array.Empty<System.Xml.Linq.XElement>())
+        : new Ms2.Formats.World.FieldWarDataTable(packs);
     StoryBookTable storyBooks;
     /// <summary>CStoryBookTable::GetInstance, read on first use (no rows without packs): the image root is IMAGE_PATH and the
     /// page texts get ReplaceObjectWords (storybooktable.cpp:139).</summary>

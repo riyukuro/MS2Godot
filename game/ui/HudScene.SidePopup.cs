@@ -34,7 +34,8 @@ public partial class HudScene
             },
             SystemSound = key => { if (FieldAudio.Instance?.PlayUi(key) != true) NotApplied.Print($"side popup: system sound {key} is not played"); },
             ServerTime = () => Net.LiveSession.Instance?.ServerTime ?? 0,
-            Unapplied = name => NotApplied.Print($"side popup: {name} is not applied (the field war and wedding hall sends are not ported)"),
+            Unapplied = name => NotApplied.Print($"side popup: {name} is not applied (the wedding hall call is not ported)"),
+            EnterFieldWar = () => Net.LiveSession.Instance?.SendEnterFieldWar(),
             Table = hudModel.Tables.SidePopupTalk,
             FieldId = () => Net.LiveSession.Instance?.FieldId ?? xblockFieldId,
             Quest = SidePopupQuest,
@@ -54,6 +55,13 @@ public partial class HudScene
             live.NpcNoticeReceived += notice;
             Action<Ms2.Net.Packets.SpecialNpcInfo> share = WorldShareInfo;
             live.WorldShareInfoReceived += share;
+            // CSceneStateGame::OnFieldWar mode 0: the field war's popup, none without its FieldWarData row
+            Action<Ms2.Net.Packets.FieldWarAnnounce> fieldWar = a =>
+            {
+                if (SidePopupTalkController.FieldWarParam(hudModel.Tables, a.Id, a.Uid) is { } p) sidePopup.ShowPopup(p);
+                else if (Net.LiveSession.LiveCheck) GD.Print($"live: field war {a.Id} has no FieldWarData row");
+            };
+            live.FieldWarReceived += fieldWar;
             // UIQuestEventListener slots 1, 3 and 2 (UISidePopupTalk's constructor adds it to the dispatcher)
             Action<int> started = sidePopup.OnQuestStarted, progress = sidePopup.OnQuestProgress, rewarded = sidePopup.OnQuestRewarded;
             live.Quests.Started += started;
@@ -61,7 +69,7 @@ public partial class HudScene
             live.Quests.Rewarded += rewarded;
             unwatchSidePopup = () =>
             {
-                live.SidePopupReceived -= on; live.NpcNoticeReceived -= notice; live.WorldShareInfoReceived -= share;
+                live.SidePopupReceived -= on; live.NpcNoticeReceived -= notice; live.WorldShareInfoReceived -= share; live.FieldWarReceived -= fieldWar;
                 live.Quests.Started -= started; live.Quests.ProgressUpdated -= progress; live.Quests.Rewarded -= rewarded;
             };
         }

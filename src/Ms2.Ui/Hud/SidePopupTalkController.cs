@@ -26,7 +26,9 @@ public sealed record SidePopupTalkParam(int Kind, string Name, string Icon, int 
 /// The quest events (UIQuestEventListener slots 1, 2 and 3: <see cref="OnQuestStarted"/>, <see cref="OnQuestRewarded"/>,
 /// <see cref="OnQuestProgress"/>) and the field's fade-in (<see cref="OnFadeInComplete"/>, the table's map entry popup) show the
 /// table's popups too.
-/// STILL-OPEN: onEnterFieldWar (SidePopup send 1) and onEnterWeddingHall (0x4f96 or the wedding invitation) are logged.
+/// The field war announce (<see cref="FieldWarParam"/>) is a kind 4 popup whose onEnterFieldWar sends SidePopup 1
+/// (<see cref="EnterFieldWar"/>).
+/// STILL-OPEN: onEnterWeddingHall (0x4f96 or the wedding invitation) is logged.
 /// </summary>
 public sealed class SidePopupTalkController : UiController
 {
@@ -63,6 +65,8 @@ public sealed class SidePopupTalkController : UiController
     public Func<long> ServerTime = () => 0;
     /// <summary>A movie call this pane reads but does not apply (see the STILL-OPEN).</summary>
     public Action<string> Unapplied;
+    /// <summary>vfunc_28 "onEnterFieldWar" (uisidepopuptalk_1.cpp:157): COutPacket SidePopup, Encode1(1), sent.</summary>
+    public Action EnterFieldWar;
 
     /// <summary>m_table: Table/SidePopupTalk.xml.</summary>
     public SidePopupTalkTable Table = SidePopupTalkTable.Empty;
@@ -109,6 +113,29 @@ public sealed class SidePopupTalkController : UiController
     }
 
     /// <summary>ShowPopup (@0x140e879a0): without the movie the popup waits and the load is asked for, else it is added.</summary>
+    /// <summary>The script CSceneStateGame::OnFieldWar sets (DAT_143ae7a20) and its icon, kind and npc slot.</summary>
+    public const string FieldWarScript = "System_FieldWar", FieldWarIcon = "Neirin_normal";
+    public const int FieldWarKind = 4, FieldWarDuration = 30000;
+
+    /// <summary>
+    /// CSceneStateGame::OnFieldWar mode 0 (@0x14173dfd0, scenestategame.cpp:9102-9124): the field war's FieldWarData row (none:
+    /// no popup, null), then kind 4, icon "Neirin_normal", 30000 in the npc slot, script "System_FieldWar", the text
+    /// s_fieldwar_sidepopup_script with the map name of the row's uiFieldID (CStringTable 3), that map name, the map tile
+    /// "{WORLDMAP_TILE_PATH}{uiFieldID:08d}.png" (CommonResource +0xd0) and the uid as the expire text.
+    /// </summary>
+    public static SidePopupTalkParam FieldWarParam(GameTables tables, int fieldWarId, long uid)
+    {
+        if (tables?.FieldWars.Get(fieldWarId) is not { } row) return null;
+        string map = tables.MapName(row.UiFieldId) ?? "";
+        string text = Ms2.Quest.ClientFormat.Format(tables.Common("s_fieldwar_sidepopup_script") ?? "", map);
+        return new SidePopupTalkParam(FieldWarKind, "", FieldWarIcon, FieldWarDuration, "", FieldWarScript, text)
+        {
+            MapName = map,
+            MapTile = tables.CommonResource("WORLDMAP_TILE_PATH") + row.UiFieldId.ToString("D8", System.Globalization.CultureInfo.InvariantCulture) + ".png",
+            Expire = uid.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
+    }
+
     public void ShowPopup(SidePopupTalkParam p)
     {
         if (Host?.Entity == null)
@@ -257,7 +284,12 @@ public sealed class SidePopupTalkController : UiController
             if (args.Length > 0) SystemSound?.Invoke(Arg.Str(args, 1));
             return false;          // the client's branch falls through to return 0
         }
-        if (name.Equals("onEnterFieldWar", StringComparison.OrdinalIgnoreCase) || name.Equals("onEnterWeddingHall", StringComparison.OrdinalIgnoreCase))
+        if (name.Equals("onEnterFieldWar", StringComparison.OrdinalIgnoreCase))
+        {
+            EnterFieldWar?.Invoke();
+            return false;          // the client's branch falls through to return 0
+        }
+        if (name.Equals("onEnterWeddingHall", StringComparison.OrdinalIgnoreCase))
         {
             Unapplied?.Invoke(name);
             return false;

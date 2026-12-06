@@ -3565,6 +3565,7 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.RecallUser)) OnRecallUser(RecallUserPacket.Read(p.Reader()));   // OnRecallUser (scenestategame.cpp:4733): no ExpectEnd, the client reads no further
             else if (game.Is(p, Inbound.Rank)) OnRank(Ms2.Net.Packets.RankLists.Read(p.Reader()));   // CRankViewer::OnPacket (rankugcmarketbuy.cpp:258)
             else if (game.Is(p, Inbound.HideAndSeek)) OnHideAndSeek(Ms2.Net.Packets.HideAndSeekMessage.Read(p.Reader()));   // CSceneStateGame::OnHideAndSeek (scenestategame.cpp:5208)
+            else if (game.Is(p, Inbound.FieldWar)) OnFieldWar(Ms2.Net.Packets.FieldWarMessage.Read(p.Reader()));   // CSceneStateGame::OnFieldWar (scenestategame.cpp:9102)
             else if (game.Is(p, Inbound.WorldChampion)) OnWorldChampion(Ms2.Net.Packets.WorldChampionMessage.Read(p.Reader()));   // UIWorldChampionRewardDialog::OnPacket (uiworldchampionrewarddialog.cpp:243)
             else if (game.Is(p, Inbound.HomeAction)) OnHomeAction(Ms2.Net.Packets.HomeActionMessage.Read(p.Reader()));   // CSceneStateGame::OnHomeAction (scenestategame.cpp:8321)
             else if (game.Is(p, Inbound.Tombstone))

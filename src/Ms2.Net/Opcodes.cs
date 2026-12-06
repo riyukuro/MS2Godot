@@ -231,6 +231,7 @@ public enum Inbound : ushort {
     WorldTimeSync = 0x110,      // RecvOp WorldTimeSync (commonfiles/opcodes.h:272): CNetworkService::OnWorldTimeSync @0x14153a8a0 (networkservice.cpp:806)
     BirthdayCard = 0x111,       // RecvOp BirthdayCard: CSceneStateGame::OnBirthdayCard @0x14173c7a0 (scenestategame.cpp:6683); GMS2 0x113
     HomeAction = 0xEA,          // RecvOp HomeAction (commonfiles/opcodes.h:238): CSceneStateGame::OnHomeAction @0x141738b40 (scenestategame.cpp:8321); only u8 10 (the UGC OX quiz event, FUN_140dff600) is read; GMS2 0xEC
+    FieldWar = 0x11F,           // RecvOp FieldWar (commonfiles/opcodes.h:286): CSceneStateGame::OnFieldWar @0x14173dfd0 (scenestategame.cpp:9102); GMS2 0x121
     WorldChampion = 0x11E,      // RecvOp WorldChampion (commonfiles/opcodes.h:285): UIWorldChampionRewardDialog::OnPacket, registered in its ctor (uiworldchampionrewarddialog.cpp:195); GMS2 0x120
     HideAndSeek = 0x12B,        // RecvOp HideAndSeek (commonfiles/opcodes.h:296): CSceneStateGame::OnHideAndSeek @0x14173e5b0 (scenestategame.cpp:5208); GMS2 0x12D
     WeddingBillboard = 0x12A,   // RecvOp WeddingBillboard: UIWeddingBillboardDialog's raw handler FUN_140fc3300 (uiweddingbillboarddialog.cpp); GMS2 value not verified
@@ -370,6 +371,7 @@ public enum Outbound : ushort {
     SyncWorld = 0xA5,       // SendOp::SyncWorld (commonfiles/opcodes.h:468): WorldService::SendSyncWorld @0x141bca110 (worldservice_1.cpp:762)
     BirthdayCard = 0xA6,    // SendOp::BirthdayCard: UIBirthdayCardDialog::SendBirthdayCard @0x140bb9900 (uibirthdaycarddialog.cpp); GMS2 0xA7
     Wedding = 0xBA,         // SendOp::Wedding (commonfiles/opcodes.h:488): WeddingManager and the wedding dialogs (UIWeddingDialog::SendWedding @0x140fc7fd0, uiweddingpage.cpp:215/:309); GMS2 0xBC
+    SidePopup = 0xB6,        // SendOp::SidePopup (commonfiles/opcodes.h:484): UISidePopupTalk::vfunc_28 onEnterFieldWar (uisidepopuptalk_1.cpp:157); GMS2 0xB8
     WorldChampion = 0xAF,    // SendOp::WorldChampion (commonfiles/opcodes.h:478): UIWorldChampionRewardDialog::SendWorldChampionMode8 / SendWorldChampionMode9 (uiworldchampionrewarddialog.cpp:277-388); GMS2 0xB1
     WeddingBillboard = 0xBB, // SendOp::WeddingBillboard: UIWeddingBillboardDialog::OnLoadComplete and the refresh button (uiweddingbillboarddialog.cpp); GMS2 0xBD
     MyInfo = 0x3D,              // SendOp MyInfo: UIPCInfoDialog::OnMessage @0x14132e4d0 (uipcinfodialog.cpp:653), the motto; GMS2 0x3E
