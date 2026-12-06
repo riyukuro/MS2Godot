@@ -74,7 +74,6 @@ public static class GameMenuBindings
         [32] = "beauty_skin: the goto-beauty-map box and its SendBeauty answer (FUN_14193e2e0) are not ported",
         [34] = "epic_restart: the epic restart event table and its SendQuest answer (FUN_14193c000) are not ported",
         [36] = "maver (adventurebar): the web browser 0x4e6a opens from a url, the entry's url source is not ported",
-        [37] = "stamp: dialog 0x4f33 is not ported",
         [40] = "live: the platform's live cam handler (Unk_GmNet vfunc_66) has no counterpart",
         [46] = "skyFortress: the sky fortress goto-map box and its answer (FUN_14193dab0) are not ported",
         [57] = "coupledance: dialog 0x4f71 is not ported",
