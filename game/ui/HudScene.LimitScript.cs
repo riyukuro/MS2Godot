@@ -28,6 +28,19 @@ public partial class HudScene
     public bool UnmountLapenshardScripted(int slot) =>
         lapenshard is { IsClosed: false } && lapenshard.OnCallback("OnUnmountEquipSlot", new object[] { (double)slot });
 
+    /// <summary>The equip page's bag cell of the lapenshard <paramref name="uid"/> right clicked: the movie's notifySlotUse with
+    /// the cell's binding and button 1. False when the window or the page is shut or the bag does not list it.</summary>
+    public bool EquipLapenshardScripted(long uid)
+    {
+        if (lapenshard is not { IsClosed: false } || lapenshard.Page is not Ms2.Ui.Hud.LapenshardEquipTabPage page) return false;
+        int i = -1;
+        for (int k = 0; k < page.BagItems.Count; k++) if (page.BagItems[k]?.Uid == uid) { i = k; break; }
+        return i >= 0 && lapenshard.OnCallback("notifySlotUse", new object[] { Ms2.Ui.Hud.LapenshardEquipTabPage.ItemSlotName(i), 1.0 });
+    }
+
+    /// <summary>The worn lapenshard's item id of slot <paramref name="slot"/> (1 to 6), 0 for none or a shut window.</summary>
+    public int WornLapenshardScripted(int slot) => lapenshard?.WornItemId(slot) ?? 0;
+
     /// <summary>Opens the character window when it is closed (ToggleDialog(0x2711)'s open). True when it is open.</summary>
     public bool OpenMyInfoScripted()
     {

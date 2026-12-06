@@ -5526,8 +5526,125 @@ public partial class LiveSession
                     GD.Print($"live: combat {a[0]}: use {id} ({slot}): {(used ? "double clicked" : "no slot")}");
                     return used;
                 }
+                Ms2.Ui.Items.Item Held(long uid) => hud.ItemSocketSystemScripted()?.FindItem(uid);      // the window's own lookup (open only)
+                int Locked(long uid) => Held(uid)?.Record?.Socket is { } so ? Ms2.Ui.Items.ItemSocketScroll.LockedSlotCount(so) : -1;
+                int GemAt(long uid, int i) => Held(uid)?.Record?.Socket?.Gems is { } gs && i < gs.Count ? gs[i]?.GemId ?? 0 : -1;
+                async Task<bool> SocketTab(int tab)
+                {
+                    if (!hud.ItemSocketSystemOpenScripted()) hud.ItemSocketSystemButtonScripted();
+                    await until(() => hud.ItemSocketSystemOpenScripted(), 60 * 5); await frames(30);
+                    var sw = hud.ItemSocketSystemScripted();
+                    sw?.SelectTab(tab);                                     // root.changeTab(n): the movie's tab, as a tab click
+                    await frames(30);
+                    GD.Print($"live: combat {a[0]}: socket window open={hud.ItemSocketSystemOpenScripted()} tab {tab}: {(sw != null ? "changeTab" : "no window")}");
+                    return hud.ItemSocketSystemOpenScripted();
+                }
+                async Task AnswerBox(string what)
+                {
+                    await until(() => hud.ShownBoxScripted() != null, 60 * 3); await frames(20);
+                    var box = hud.ShownBoxScripted();
+                    GD.Print($"live: combat {a[0]}: {what} box {(box != null ? $"\"{box.Msg}\"" : "none")}");
+                    if (box != null) { Shot($"{a[0]}_{what}_box.png"); hud.BagBoxAnswerScripted(box, 0, box.Extra ?? ""); }
+                }
                 switch (a[0])
                 {
+                    case "enhsockunlock":      // enhsockunlock:<gear>: the socket window's unlock page: the gear, two copies as the pieces, onClickAction
+                    {
+                        int gear = int.Parse(a[1]);
+                        hud.SubmitChatLine("/player currency meso 50000000"); await frames(60);
+                        long g0 = await Give(gear, " --socket 0 --rarity 4"), g1 = await Give(gear, " --socket 0 --rarity 4"), g2 = await Give(gear, " --socket 0 --rarity 4");
+                        Check($"unlock: the socket window opened on its unlock page", await SocketTab(2));
+                        int l0 = Locked(g0);
+                        if (hud.ItemSocketSystemScripted()?.Page is not Ms2.Ui.Hud.SocketUnlockPage page) { Check("unlock: the unlock page is shown", false); break; }
+                        int si = page.SourceItems.ToList().FindIndex(i => i.Uid == g0);
+                        GD.Print($"live: combat unlock source {g0} row {si} of {page.SourceItems.Count}: {(hud.ItemSocketSystemCallScripted(Ms2.Ui.Hud.SocketUnlockPage.SelectSourceCall, (double)si) ? "raised" : "no window")}");
+                        await until(() => page.State == 1 && page.Selected?.Uid == g0, 60 * 5); await frames(30);
+                        Check($"unlock: the server's stage answer selected {g0} (state {page.State})", page.State == 1 && page.Selected?.Uid == g0);
+                        // the multi-select list's picks: the two copies (the movie's getSelectedList)
+                        page.SelectedOverride = () => new List<uint> { (uint)page.IngredientEquips.ToList().FindIndex(i => i.Uid == g1), (uint)page.IngredientEquips.ToList().FindIndex(i => i.Uid == g2) };
+                        int pi = page.IngredientEquips.ToList().FindIndex(i => i.Uid == g1);
+                        GD.Print($"live: combat unlock piece {g1} row {pi} of {page.IngredientEquips.Count}: {(hud.ItemSocketSystemCallScripted(Ms2.Ui.Hud.SocketUnlockPage.SelectIngredientCall, (double)pi) ? "raised" : "no window")}");
+                        await frames(60);
+                        Shot("enh_sockunlock_open.png");
+                        long meso0 = hud.ItemSocketSystemScripted()?.Meso() ?? -1;
+                        GD.Print($"live: combat unlock action: {(hud.ItemSocketSystemCallScripted(Ms2.Ui.Hud.ItemSocketSystemPage.ClickActionCall) ? "raised" : "no window")}");
+                        await frames(30);
+                        if (hud.ShownBoxScripted() != null) await AnswerBox("confirm");
+                        await until(() => Locked(g0) < l0, 60 * 5); await frames(90);
+                        GD.Print($"live: combat unlock result: locked {l0} -> {Locked(g0)}, pieces kept {live.Items.Get(g1) != null}/{live.Items.Get(g2) != null}, meso {meso0} -> {hud.ItemSocketSystemScripted()?.Meso()}, state {page.State}");
+                        Check($"unlock: a socket of {g0} opened ({l0} -> {Locked(g0)} locked), the pieces taken", Locked(g0) < l0 && live.Items.Get(g1) == null && live.Items.Get(g2) == null);
+                        Shot("enh_sockunlock_done.png");
+                        page.SelectedOverride = null;
+                        hud.ItemSocketSystemCloseScripted(); await frames(30);
+                        break;
+                    }
+                    case "enhgem":      // enhgem:<gear>:<gem>: the put on / off page: the gear, the gem (its box), then the socket's remove (its box)
+                    {
+                        int gear = int.Parse(a[1]), gem = int.Parse(a[2]);
+                        long g = await Give(gear, " --socket 1"); await Give(gem, "");
+                        long n0 = Count(gem);
+                        Check($"gem: the socket window opened on its put on / off page", await SocketTab(1));
+                        if (hud.ItemSocketSystemScripted()?.Page is not Ms2.Ui.Hud.GemStoneManagePage page) { Check("gem: the put on / off page is shown", false); break; }
+                        int ei = page.Equipment.ToList().FindIndex(i => i.Uid == g);
+                        GD.Print($"live: combat gem equipment {g} row {ei} of {page.Equipment.Count}: {(hud.ItemSocketSystemCallScripted(Ms2.Ui.Hud.GemStoneManagePage.SelectEquipmentCall, (double)ei) ? "raised" : "no window")}");
+                        await until(() => page.Selected?.Uid == g, 60 * 3); await frames(30);
+                        int gi = page.Gems.ToList().FindIndex(i => i.ItemId == gem);
+                        Check($"gem: {g} selected, gem {gem} listed (row {gi} of {page.Gems.Count})", page.Selected?.Uid == g && gi >= 0);
+                        Shot("enh_gem_open.png");
+                        GD.Print($"live: combat gem put on row {gi}: {(hud.ItemSocketSystemCallScripted(Ms2.Ui.Hud.GemStoneManagePage.SelectGemCall, (double)gi) ? "raised" : "no window")}");
+                        await AnswerBox("puton");
+                        await until(() => GemAt(g, 0) == gem, 60 * 5); await frames(60);
+                        GD.Print($"live: combat gem put on result: socket 0 gem {GemAt(g, 0)}, bag {n0} -> {Count(gem)}, page socket {page.Sockets.FirstOrDefault()?.Gem?.ItemId}");
+                        bool on = GemAt(g, 0) == gem && Count(gem) == n0 - 1;
+                        Check($"gem: {gem} put on {g} socket 0 (the server's op 9), the bag {n0} -> {Count(gem)}", on);
+                        Shot("enh_gem_on.png");
+                        GD.Print($"live: combat gem remove socket 0: {(hud.ItemSocketSystemCallScripted(Ms2.Ui.Hud.ItemSocketSystemPage.SocketDelCall, 0.0) ? "raised" : "no window")}");
+                        await AnswerBox("putoff");
+                        await until(() => GemAt(g, 0) == 0, 60 * 5); await frames(60);
+                        GD.Print($"live: combat gem remove result: socket 0 gem {GemAt(g, 0)}, bag {Count(gem)}");
+                        Check($"gem: socket 0 of {g} emptied (the server's op 11), the gem back ({Count(gem)})", on && GemAt(g, 0) == 0 && Count(gem) == n0);
+                        Shot("enh_gem_off.png");
+                        hud.ItemSocketSystemCloseScripted(); await frames(30);
+                        break;
+                    }
+                    case "enhgemsetting":      // the worn transparency gem's config button opens the setting; a box flipped; OK sends mode 3; the badge comes back
+                    {
+                        bool[] Hidden() => live.Me.Gems?.FirstOrDefault(x => x != null && x.GemType == 1)?.GemHidden;
+                        Check("gem setting: the config button opened the window", hud.GemConfigScripted(1));
+                        await until(() => hud.GemSettingOpenScripted(), 60 * 5); await frames(60);
+                        var c = hud.GemSettingScripted();
+                        var before = Hidden()?.ToArray() ?? new bool[Ms2.Ui.Hud.GemSettingDialogController.Boxes.Length];
+                        GD.Print($"live: combat gem setting open={c != null} slot={c?.Slot} hidden [{string.Join("", before.Select(b => b ? '1' : '0'))}]");
+                        Shot("enh_gemsetting_open.png");
+                        if (c == null) break;
+                        bool cap = c.GetCheckBoxValue("m_cp");
+                        if (c.Host?.Child("m_cp") is { } box) c.Host.Set(box, "selected", !cap);                 // the cap box clicked
+                        await frames(20);
+                        GD.Print($"live: combat gem setting ok: {(hud.GemSettingCallScripted("onOk") ? "raised" : "no window")}");
+                        await until(() => Hidden() is { Length: > 0 } h && h[0] != cap, 60 * 5); await frames(60);
+                        var after = Hidden() ?? System.Array.Empty<bool>();
+                        GD.Print($"live: combat gem setting result: hidden [{string.Join("", after.Select(b => b ? '1' : '0'))}], window open={hud.GemSettingOpenScripted()}");
+                        Check($"gem setting: the server's badge carries the cap flag {!cap}", after.Length > 0 && after[0] == !cap);
+                        hud.CloseMyInfoScripted(); await frames(30);
+                        break;
+                    }
+                    case "enhlapen":      // enhlapen:<shard>: the open quest and level set, the shard given, the bag cell right clicked on the equip page
+                    {
+                        int shard = int.Parse(a[1]);
+                        hud.SubmitChatLine("/player level 60"); await frames(60);
+                        foreach (var q in new[] { 20002390, 20002391 })      // the command starts a quest the player lacks, a second call completes it
+                            for (int k = 0; k < 2; k++) { hud.SubmitChatLine($"/quest {q} --state Completed"); await frames(60); }
+                        long u = await Give(shard, "");
+                        Check("lapenshard: the window opened", hud.OpenLapenshardScripted());
+                        await frames(90);
+                        GD.Print($"live: combat lapenshard equip {u}: {(hud.EquipLapenshardScripted(u) ? "right clicked" : "not in the bag list")}");
+                        int Worn() { for (int s = 1; s <= Ms2.Ui.Hud.LapenshardEquipTabPage.Slots; s++) if (hud.WornLapenshardScripted(s) == shard) return s; return 0; }
+                        await until(() => Worn() != 0, 60 * 5); await frames(60);
+                        GD.Print($"live: combat lapenshard result: worn in slot {Worn()}, bag has it {live.Items.Get(u) != null}");
+                        Check($"lapenshard: {shard} worn (slot {Worn()})", Worn() != 0);
+                        Shot("enh_lapen_on.png");
+                        break;
+                    }
                     case "enhclear":      // the GM inventory clear of one tab (a test character's full gear tab refuses the gives)
                     {
                         int before = live.Items.All.Count();
