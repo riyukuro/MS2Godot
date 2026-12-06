@@ -28,9 +28,11 @@ namespace Ms2.Ui.Shop;
 /// limit (MrdTagLimitValue), the royalty button tooltip, the order of the product tags in the resale form, and the guide trigger after
 /// a send.
 /// </summary>
-public sealed class MeratMarketRegisterDialogController : UiController
+public sealed class MeratMarketRegisterDialogController : ModalDialogController
 {
     public const int UiId = 0x4ec5;
+    /// <summary>UIMeratMarketRegisterDialog is a UIModalDialog (uimeratmarketregisterdialog.h:19): its type id is its key layer.</summary>
+    public override int TypeId => UiId;
     public const int SlotFlags = 0x1d15, ResaleSlotFlags = 0x415;
     public const int DescriptionLimit = 200;
     public const string Bag = "MeratMarketRegisterDialog";

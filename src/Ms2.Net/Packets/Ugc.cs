@@ -86,4 +86,3 @@ public sealed record UgcLoadBannersRequest(int MapId) : IOutPacket {
     public Outbound Op => Outbound.Ugc;
     public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteInt(MapId); }
 }
-
