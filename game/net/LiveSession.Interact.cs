@@ -309,11 +309,11 @@ public partial class LiveSession
     /// and shows common text 0xbb2 (:12326-12333). Sync (mode 2) moves the guide to the record's point
     /// (<see cref="Ms2.Ui.CubeCraftState.ApplyGuideSync"/>).
     /// The skill magic guides (type 2, every mode) go to <see cref="OnMagicGuideObject"/> first.
-    /// STILL-OPEN: other pcs' construction guides, the fishing guide (type 1), the construction guide's mode 3 (release), model
+    /// STILL-OPEN: other pcs' construction guides, the fishing guide of other pcs (the own one is OnFishingGuide), the construction guide's mode 3 (release), model
     /// and flight/camera (the guide stays where the server first put it).</summary>
     void OnGuideObject(GuideObjectMessage m)
     {
-        if (OnMagicGuideObject(m)) return;
+        if (OnMagicGuideObject(m) || OnFishingGuide(m)) return;
         switch (m)
         {
             case GuideObjectMessage.Create c:

@@ -148,6 +148,7 @@ public partial class HudScene
             notices.RoomExpire = id => tables.DungeonRooms.GetRoom(id) is { } r ? live.DungeonRecords.GetRecord(r.Id).UnionCooldown : null;
             live.RoomDungeonErrorReceived += notices.OnRoomDungeonError;
         }
+        if (live != null) HookFishing(live);                                                  // CFishingManager's notices, result and float game (fishingmanager.cpp)
         if (live != null) live.DarkStreamReceived += OnDarkStream;                            // CSceneStateGame::OnDarkStream (@0x141734ca0)
         if (live != null) live.ShadowExpeditionReceived += OnShadowExpedition;                // FieldGameScoreBoardCli::FUN_140f9c300 (uishadowexpeditionbossbar.cpp)
         if (live != null) live.DungeonWaitingReceived += OnDungeonWaiting;                  // UIDungeonLobby::OnRoomPacket (uidungeonlobby.cpp:68)
@@ -204,7 +205,7 @@ public partial class HudScene
             book.Opened -= opened; book.Closed -= closed; book.MemberAdded -= added; book.MemberRemoved -= removed;
             book.MemberUpdated -= updated; book.MembersRefreshed -= refreshed; book.ChiefChanged -= chief; book.Applied -= applied;
             book.VoteStarted -= voteStarted; book.VoteEnded -= voteEnded; book.Noted -= noted;
-            if (live != null) { live.PartyWindowOpen = () => false; live.DungeonMatchErrorReceived -= matchError; live.RoomDungeonErrorReceived -= notices.OnRoomDungeonError; live.DungeonWaitingReceived -= OnDungeonWaiting; live.ShadowExpeditionReceived -= OnShadowExpedition; live.DarkStreamReceived -= OnDarkStream; live.DungeonRewardReceived -= OnDungeonReward; live.DungeonRewardOpenRequested -= OnDungeonRewardOpenRequested; live.DungeonClosingPhotoReceived -= OnDungeonClosingPhoto; }
+            if (live != null) { live.PartyWindowOpen = () => false; live.DungeonMatchErrorReceived -= matchError; live.RoomDungeonErrorReceived -= notices.OnRoomDungeonError; live.DungeonWaitingReceived -= OnDungeonWaiting; live.ShadowExpeditionReceived -= OnShadowExpedition; live.DarkStreamReceived -= OnDarkStream; UnhookFishing(live); live.DungeonRewardReceived -= OnDungeonReward; live.DungeonRewardOpenRequested -= OnDungeonRewardOpenRequested; live.DungeonClosingPhotoReceived -= OnDungeonClosingPhoto; }
             ChatLog.PartyLinks = null;
         };
         if (book.IsInParty) OpenParty();

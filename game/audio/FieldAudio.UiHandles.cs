@@ -15,9 +15,14 @@ public partial class FieldAudio
     long lastUiHandle;
 
     /// <summary>The sound of <paramref name="key"/> played, and its handle (0 when nothing plays).</summary>
-    public long PlayUiHandle(string key, string arg = "")
+    public long PlayUiHandle(string key, string arg = "") => UiSoundPath(key, arg) is { } path ? PlayEventHandle(path, key) : 0;
+
+    /// <summary>The sound event at <paramref name="path"/> (an effect sound named by its path, as the fishing float's loops are) played by
+    /// handle; <paramref name="key"/> only names it in the log.</summary>
+    public long PlayEventHandle(string path, string key = null)
     {
-        if (UiSoundPath(key, arg) is not { } path || library?.ResolveEvent(path) is not { } clip) return 0;
+        key ??= path;
+        if (library?.ResolveEvent(path) is not { } clip) return 0;
         var pcm = SafeDecode.Decode(clip);
         if (pcm == null) return 0;
         var player = new AudioStreamPlayer { Stream = EventStream(pcm, clip), VolumeDb = Mathf.LinearToDb(clip.Volume), Bus = SoundBuses.Of(clip.Category) };

@@ -83,6 +83,10 @@ public sealed partial class InventoryController
                 return OpenCoupleEffectBox(item);
             case "OpenGachaBox":        // @0x140d25e10
                 return OpenGachaBox == null ? null : ItemUseDialog(item, GachaBoxDialogId, OpenGachaBox);
+            case "FishingRod":          // (:1326): feature 0xb, CFishingManager::ToggleFishing(rod); 1
+                if (ToggleFishing == null) return null;
+                if (Feature(0xb)) ToggleFishing(item);
+                return true;
             case "OpenItemBoxLullu":    // @0x140d22390; OpenItemBoxLulluSimple has the same handler
             case "OpenItemBoxLulluSimple":
                 return OpenLulluBox == null ? null : ItemUseDialog(item, LulluBoxDialogId, OpenLulluBox);
@@ -144,6 +148,9 @@ public sealed partial class InventoryController
     /// <summary>The couple effect box's common strings, by key.</summary>
     public const string CoupleEffectNameKey = "s_coupleeffect_recevie_name", CoupleEffectConfirmKey = "s_coupleeffect_send_confirm",
         DungeonCountKey = "s_msg_dungeon_item_open_dungeon_count", DungeonBoxKey = "s_msg_item_open_dungeon_item_box";
+
+    /// <summary>CFishingManager::ToggleFishing(rod) (@0x140cdadb0). Null: FishingRod is raised as unported.</summary>
+    public Action<Item> ToggleFishing;
 
     /// <summary>The gacha dialog's SetBoxItemId(item id) and open (FUN_141924680). Null: OpenGachaBox is raised as unported.</summary>
     public Action<Item> OpenGachaBox;

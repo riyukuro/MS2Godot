@@ -210,6 +210,7 @@ public enum Inbound : ushort {
     Lapenshard = 0x11B,     // RecvOp Lapenshard (commonfiles/opcodes.h): CSceneStateGame::OnLapenshard @0x14173d2e0 (scenestategame.cpp:8743)
     Buddy = 0x61,           // RecvOp Buddy (commonfiles/opcodes.h): CSceneStateGame::OnBuddy -> CBuddyManager::OnBuddy
     DarkStream = 0xC5,      // RecvOp DarkStream (commonfiles/opcodes.h): CSceneStateGame::OnDarkStream @0x141734ca0 (scenestategame.cpp:8120)
+    StateFishingData = 0xFA, // RecvOp StateFishingData: CSceneStateGame::OnStateFishingData @0x14173b080 (scenestategame.cpp:8510)
     Fishing = 0xC4,         // RecvOp Fishing (commonfiles/opcodes.h:203): CFishingManager::FUN_140cd9840 (scenestategame.cpp:1805)
     Breakable = 0x4F,       // RecvOp Breakable (commonfiles/opcodes.h:87): CSceneStateGame::OnBreakable
     RoomTimer = 0x50,       // RecvOp RoomTimer (commonfiles/opcodes.h:88): RoomTimerManager::Dispatch (scenestategame.cpp:1574)
@@ -400,6 +401,7 @@ public enum Outbound : ushort {
     CharacterInfo = 0x1E,       // SendOp::CharacterInfo (commonfiles/opcodes.h)
     CharacterAbility = 0x89,    // SendOp CharacterAbility (commonfiles/opcodes.h): the character ability dialog's sends
     Trade = 0x49,           // SendOp Trade (commonfiles/opcodes.h): CTradeManagerEx's SendTradeMode*
+    Fishing = 0x73,             // SendOp Fishing (commonfiles/opcodes.h): CFishingManager::FUN_140cdae30 / SendFishingMode1 / 9 / 10, OnCastingFinished
     Mastery = 0x92,             // SendOp Mastery (commonfiles/opcodes.h): the mastery dialog's sends
     AttributePoint = 0x99,      // SendOp AttributePoint (commonfiles/opcodes.h:456): CStatPointManager::RequestAdd / RequestReset
     // SendOp (commonfiles/opcodes.h): the guide system's sends

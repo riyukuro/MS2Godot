@@ -2980,6 +2980,7 @@ public partial class LiveSession : Node
         if (game == null) { PumpLogin(); return; }
         DrainGame();   // each packet on its own: one that throws is warned and the next is handled (LiveSession.PacketFault.cs)
         if (game == null) return;   // a GameToGame let the connection go: the next server's comes with the migration
+        TickFishing();   // CFishingManager::Update (LiveSession.Fishing.cs)
         TickMagicGuide(delta);   // StateSkillMagicControl / StatePcGuideObjectController (LiveSession.MagicGuide.cs)
         guide?.OwnPcTick();   // MyPC::vfunc_53 (mypc.cpp:2976): only once the own pc is in the entered field
         TickNametag();        // MyPC::SendNametag, the end of MyPC::vfunc_53 (mypc.cpp:3007)
@@ -4114,12 +4115,9 @@ public partial class LiveSession : Node
                 if (LiveCheck) GD.Print($"live: mastery {m?.GetType().Name ?? "other mode"}");
             }
             else if (game.Is(p, Inbound.Fishing))
-            {
-                var m = FishingBook.Receive(p.Reader(), FishingFeature(), out var changed);   // feature 0xb, then modes 7 (the list) and 8 (a catch); the others are not the book's
-                if (changed)
-                    FishingReceived?.Invoke(m);
-                if (LiveCheck) GD.Print($"live: fishing {m?.GetType().Name ?? "other mode"} ({FishingBook.Count} fish)");
-            }
+                OnFishing(p.Reader());   // feature 0xb, then every mode (LiveSession.Fishing.cs); the book keeps modes 7 and 8
+            else if (game.Is(p, Inbound.StateFishingData))
+                OnStateFishingData(StateFishingDataPacket.Read(p.Reader()));   // OnStateFishingData (scenestategame.cpp:8510)
             else if (game.Is(p, Inbound.Breakable))
                 Breakables.Apply(BreakableUpdate.Read(p.Reader()));     // OnBreakable (scenestategame.cpp:3667)
             else if (game.Is(p, Inbound.Liftable))

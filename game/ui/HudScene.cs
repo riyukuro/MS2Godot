@@ -2348,6 +2348,7 @@ public partial class HudScene : Node, IUiStageHost
         // must not leave the pickup or the left Ctrl held after the window closes
         TrackKeySides(e);     // first: the held reads below and in the frame read the sides it keeps
         TrackPickupKey(e);
+        TrackFishingKey(e);   // UIFishingFloatDialog::vfunc_13: the float game's action key
         MinimapKey(e);        // UIMinimapDialog::vfunc_13: the held minimapExtendView action (Tab)
         if (DebugInfoKey(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }
 #if MS2_DEVTOOLS
@@ -4999,6 +5000,7 @@ public partial class HudScene : Node, IUiStageHost
         c.IsQuestRewarded = id => live?.Quests.Get(id)?.State == 2;
         c.IsGuildMaster = () => hudModel.HasLocalPlayer && live?.Guilds is { } g && g.IsMaster(hudModel.Player.Name);
         c.GmLevel = () => ChatLog?.GmLevel() ?? 0;
+        c.ToggleFishing = rod => live?.ToggleFishing(rod);     // the FishingRod item function (unit_140d1ae30_itemfunctiondispatch.cpp:1326)
         c.WarningSound += key => FieldAudio.Instance?.PlayUi(key);     // PlaySystemSound(s_warningGender)
         c.MeratBalance = () => Ms2.Ui.Shop.CurrencyWallet.Merat(hudModel.Player);
         c.MeretPurchase = () => NotApplied.Print("inventory: the meret purchase dialog (CUIService::FUN_141add1f0) is not ported");

@@ -172,6 +172,8 @@ public sealed partial class GameTables
         PetTrapAreaDistanceEasy = k.Float("PetTrapAreaDistanceEasy", PetTrapAreaDistanceEasy);
         PetTrapAreaDistanceNormal = k.Float("PetTrapAreaDistanceNormal", PetTrapAreaDistanceNormal);
         PetTrapAreaDistanceHard = k.Float("PetTrapAreaDistanceHard", PetTrapAreaDistanceHard);
+        FishFightingCastingBarText = TextList(k.String("fishFightingCastingBarText"));
+        FishFightingBalloonText = TextList(k.String("fishFightingBalloonText"));
         PetTrapAreaEffectEasy = k.String("PetTrapAreaEffectEasy", PetTrapAreaEffectEasy);
         PetTrapAreaEffectNormal = k.String("PetTrapAreaEffectNormal", PetTrapAreaEffectNormal);
         PetTrapAreaEffectHard = k.String("PetTrapAreaEffectHard", PetTrapAreaEffectHard);
@@ -618,6 +620,13 @@ public sealed partial class GameTables
     public int UgcNameLengthMin = 3, UgcNameLengthMax = 14;
     /// <summary>PetTrapAreaDistanceEasy / Normal / Hard (defaults 150, 300, 600).</summary>
     public float PetTrapAreaDistanceEasy = 150f, PetTrapAreaDistanceNormal = 300f, PetTrapAreaDistanceHard = 600f;
+    /// <summary>fishFightingCastingBarText (+0xd910) and fishFightingBalloonText (+0xd980), Values&lt;CString&gt; (unit_1402ab440_constantsblocks.cpp:1520):
+    /// the casting bar caption and the chat balloon of the float game (CFishingManager::Update picks one of each).</summary>
+    public string[] FishFightingCastingBarText = Array.Empty<string>(), FishFightingBalloonText = Array.Empty<string>();
+
+    static string[] TextList(string value) => string.IsNullOrEmpty(value) ? Array.Empty<string>()
+        : value.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
     /// <summary>PetTrapAreaEffectEasy / Normal / Hard (the Pet/Eff_Pet_TrapInstallArea_* files) and PetTrapAreaEffectOtherUser (empty).</summary>
     public string PetTrapAreaEffectEasy = "Pet/Eff_Pet_TrapInstallArea_easy.xml",
         PetTrapAreaEffectNormal = "Pet/Eff_Pet_TrapInstallArea_normal.xml",

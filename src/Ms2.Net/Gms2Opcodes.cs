@@ -215,6 +215,7 @@ static class Gms2Opcodes {
         [Inbound.Lapenshard] = 0x11D,
         [Inbound.Buddy] = 0x63,
         [Inbound.Fishing] = 0xC6,
+        [Inbound.StateFishingData] = 0xFC,
         [Inbound.DarkStream] = 0xC7,   // the upstream Maple2 server's SendOp DarkStream (SendOp.cs); it has no packet class for it (nothing writes it), so the body is read with the KMS2 layout
         [Inbound.Breakable] = 0x50,
         [Inbound.MassiveEvent] = 0x62,
@@ -411,6 +412,7 @@ static class Gms2Opcodes {
         [Outbound.CharacterInfo] = 0x1E,
         [Outbound.CharacterAbility] = 0x8A,
         [Outbound.Trade] = 0x4A,
+        [Outbound.Fishing] = 0x74,
         [Outbound.Mastery] = 0x93,
         [Outbound.AttributePoint] = 0x9A,     // upstream RecvOp AttributePoint
         [Outbound.Trigger] = 0x2F,
