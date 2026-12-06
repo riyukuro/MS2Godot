@@ -20,4 +20,7 @@ public partial class HudScene
 
     /// <summary>A callback the movie raises (onchangeitem, onclicksave, onclickclose); false when no shop is open or the shop refused it.</summary>
     public bool BeautyShopCallback(string name, params object[] args) => beautyFlow.Current is { } c && c.OnCallback(name, args);
+
+    /// <summary>The open bill's OnSubmit (result, check box) as the movie raises it: result 0 buys, any other answers the bill without a purchase; false when no bill is open.</summary>
+    public bool BeautyBillSubmit(int result) => BillOpen && billDialog.OnCallback("OnSubmit", new object[] { result, false });
 }

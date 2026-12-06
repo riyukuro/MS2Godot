@@ -7,7 +7,7 @@ namespace Ms2Godot.Net;
 /// <summary>
 /// The live run's beauty shop steps (MS2_LIVE_COMBAT_STEP), after a talk that opened the shop:
 /// beautyshop:look waits for the shop and logs its page and items; beautyshop:pick:&lt;index&gt; raises the movie's onchangeitem for that
-/// listed item; beautyshop:save raises onclicksave and logs whether the bill opened; beautyshop:close raises onclickclose and answers a leave box yes.
+/// listed item; beautyshop:save raises onclicksave and logs whether the bill opened; beautyshop:billcancel answers the open bill with a result other than 0 (no purchase); beautyshop:close raises onclickclose and answers a leave box yes.
 /// </summary>
 public partial class LiveSession
 {
@@ -60,6 +60,14 @@ public partial class LiveSession
                 }
                 GD.Print($"live: beautyshop close: callback {ok}, {hud.BeautyShopLine()}");
                 shot("beautyshop_closed.png");
+                break;
+            }
+            case "billcancel":
+            {
+                bool ok = hud.BeautyBillSubmit(1);
+                await frames(60);
+                GD.Print($"live: beautyshop billcancel: callback {ok}, bill open {hud.BeautyBillScripted}, {hud.BeautyShopLine()}");
+                shot("beautyshop_billcancel.png");
                 break;
             }
             default:
