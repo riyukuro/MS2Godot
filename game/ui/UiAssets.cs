@@ -16,14 +16,25 @@ public sealed class UiAssets
 {
     public PackSet Packs { get; }
     readonly Dictionary<string, Texture2D> textures = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<string, string> strings = new();
     /// <summary>The string folder (GameOptions.StringLanguage, the client's g_strLocaleDir2).</summary>
     public string Language = GameOptions.StringLanguage;
-    readonly Dictionary<string, Font> fonts = new();
-    SystemFont fallbackFont;
+
+    // The fonts of a pack set, shared by all its UiAssets: each made one FontFile per class and readable size before, and
+    // each FontFile held its own copy of the class's TTF. Now a class's TTF is copied into the engine once (Bases), and
+    // every font of that class is a duplicate of it, which shares that copy. Main thread (the prefetch only builds bytes).
+    sealed class FontSet
+    {
+        public readonly Dictionary<string, Font> Fonts = new();
+        /// <summary>Per class: the FontFile that holds the TTF, never drawn with (null: not in gfxfontlib).</summary>
+        public readonly Dictionary<string, FontFile> Bases = new();
+        public SystemFont Fallback;
+    }
+    static readonly PackCache<FontSet> fontSets = new();
+    FontSet fontSet;
+    FontSet Fonts => fontSet ??= fontSets.GetOrCreateValue(Packs);
 
     /// <summary>System font used where the game font has no glyph (and when gfxfontlib is missing).</summary>
-    public SystemFont Fallback => fallbackFont ??= new SystemFont { FontNames = new[] { "Noto Sans CJK KR", "Noto Sans CJK JP", "Noto Sans", "DejaVu Sans", "sans-serif" }, Antialiasing = TextServer.FontAntialiasing.Gray };
+    public SystemFont Fallback => Fonts.Fallback ??= new SystemFont { FontNames = new[] { "Noto Sans CJK KR", "Noto Sans CJK JP", "Noto Sans", "DejaVu Sans", "sans-serif" }, Antialiasing = TextServer.FontAntialiasing.Gray };
 
     /// <summary>The game's UI font for a flash font class such as "$Font_SD_Neo_3", built from the glyph outlines in gfxfontlib. Falls back to a system font.</summary>
     public Font FontFor(string fontClass) => FontFor(fontClass, false);
@@ -39,38 +50,68 @@ public sealed class UiAssets
     public Font FontFor(string fontClass, bool readable, float oversampling = 0)
     {
         if (string.IsNullOrEmpty(fontClass)) return Fallback;
-        if (readable)
-        {
-            string key = fontClass + "#readable" + oversampling.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
-            if (fonts.TryGetValue(key, out var rf)) return rf;
-            var plain = FontFor(fontClass, false);
-            Font r = plain is FontFile pf ? new FontFile { Data = pf.Data, Antialiasing = pf.Antialiasing, Hinting = TextServer.Hinting.Light, GenerateMipmaps = false, Fallbacks = pf.Fallbacks, Oversampling = oversampling } : plain;
-            fonts[key] = r;
-            return r;
-        }
-        if (fonts.TryGetValue(fontClass, out var f)) return f;
+        var set = Fonts;
+        string key = readable ? fontClass + "#readable" + oversampling.ToString("R", System.Globalization.CultureInfo.InvariantCulture) : fontClass;
+        if (set.Fonts.TryGetValue(key, out var f)) return f;
         Font result = Fallback;
+        if (BaseFont(fontClass) is { } b)
+        {
+            // a duplicate shares the base's TTF bytes in the engine (a Data set from C# makes a new copy)
+            var ff = (FontFile)b.Duplicate();
+            if (readable) { ff.Hinting = TextServer.Hinting.Light; ff.Oversampling = oversampling; }
+            result = ff;
+        }
+        return set.Fonts[key] = result;
+    }
+
+    // the class's TTF in the engine (null when the class is not in gfxfontlib): built once per pack set; its managed bytes
+    // are let go once the engine holds them
+    FontFile BaseFont(string fontClass)
+    {
+        var set = Fonts;
+        if (set.Bases.TryGetValue(fontClass, out var b)) return b;
         try
         {
             var data = FontBytes(fontClass);
             if (data != null)
             {
-                var ff = new FontFile { Data = data, Antialiasing = TextServer.FontAntialiasing.Gray, Hinting = TextServer.Hinting.None, GenerateMipmaps = false };
-                ff.Fallbacks = new Godot.Collections.Array<Font> { Fallback };
-                result = ff;
+                b = new FontFile { Data = data, Antialiasing = TextServer.FontAntialiasing.Gray, Hinting = TextServer.Hinting.None, GenerateMipmaps = false };
+                b.Fallbacks = new Godot.Collections.Array<Font> { Fallback };   // perf-ok: once per font class and pack set
             }
             else GD.PushWarning($"UI font class {fontClass} not found in gfxfontlib");
         }
         catch (Exception e) { GD.PushWarning($"UI font {fontClass}: {e.Message}"); }
-        fonts[fontClass] = result;
-        return result;
+        lock (set)
+        {
+            set.Bases[fontClass] = b;
+            if (fontData.TryGetValue(Packs, out var bytes)) bytes.TryRemove(fontClass, out _);
+        }
+        return b;
     }
 
     // The TTF of a flash font class, built from the glyph outlines in the shared font library. Pure, so it is built once per
     // pack set and a prefetch may build it on another thread; the pack set holds the cache, so it never outlives the pack set.
     static readonly PackCache<System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<byte[]>>> fontData = new();
 
-    byte[] FontBytes(string fontClass)
+    byte[] FontBytes(string fontClass) => FontBytesLazy(fontClass).Value;
+
+    // for the checks: the class's TTF bytes still held on the managed side
+    internal bool FontBytesHeld(string fontClass) => fontData.TryGetValue(Packs, out var d) && d.ContainsKey(fontClass);
+
+    // the prefetch builds the bytes of a class not built yet: after BaseFont took them they would stay for the session
+    void PrefetchFont(string fontClass)
+    {
+        Lazy<byte[]> l;
+        var set = Fonts;
+        lock (set)
+        {
+            if (set.Bases.ContainsKey(fontClass)) return;
+            l = FontBytesLazy(fontClass);
+        }
+        _ = l.Value;
+    }
+
+    Lazy<byte[]> FontBytesLazy(string fontClass)
     {
         var packs = Packs;
         return fontData.GetOrCreateValue(packs).GetOrAdd(fontClass, k => new Lazy<byte[]>(() =>
@@ -84,7 +125,7 @@ public sealed class UiAssets
                     return Gfx(packs, "gfxfontlib") is { } b && SwfMovie.ParseLight(b, c.Id).Characters.TryGetValue(c.Id, out var one) && one.Font != null
                         ? TtfWriter.Build(one.Font) : null;
             return null;
-        })).Value;
+        }));
     }
 
     /// <summary>
@@ -127,6 +168,15 @@ public sealed class UiAssets
     }
 
     public UiAssets(PackSet packs) { Packs = packs; Ms2Godot.UiCode.UseCaches(); }
+
+    static readonly PackCache<UiAssets> sharedAssets = new();
+
+    /// <summary>
+    /// The UiAssets of the layers that live for the whole session (the HUD, the message box, tooltip and cursor layers, the
+    /// field's own UI): one per pack set, so its movies, images and exported image lookups are made once for all of them.
+    /// A scene that ends (login, character select) makes its own, so what only it read goes with it. Main thread.
+    /// </summary>
+    public static UiAssets Shared(PackSet packs) => sharedAssets.GetValue(packs, static p => new UiAssets(p));
 
     readonly Dictionary<string, UiMovie> movies = new(StringComparer.OrdinalIgnoreCase);
 
@@ -201,7 +251,7 @@ public sealed class UiAssets
             foreach (var k in keys) try { ui.Dependency(k); } catch { }
             // the two text fonts' TTFs: each is built from a parse of that font alone (the kept library has no glyphs), so
             // the first dialog that shows one (inventory, mastery, the shared components) does not parse it on the main thread
-            foreach (var f in new[] { "$Font_SD_Neo_1", "$Font_SD_Neo_3" }) try { ui.FontBytes(f); } catch { }
+            foreach (var f in new[] { "$Font_SD_Neo_1", "$Font_SD_Neo_3" }) try { ui.PrefetchFont(f); } catch { }
             foreach (var k in dialogs) try { src.Warm(k); } catch (Exception e) { EngineCalls.Warn($"UI prefetch {k}: {e.Message}"); }
         });
     }
@@ -634,19 +684,29 @@ public sealed class UiAssets
     public string Str(string key)
     {
         if (string.IsNullOrEmpty(key)) return key;
-        if (strings.Count == 0) LoadStrings();
+        if (strings == null || stringsLanguage != Language) { strings = StringTable(Language); stringsLanguage = Language; }
         return strings.TryGetValue(key, out var v) ? v : key;
     }
 
-    void LoadStrings()
+    // The flash string table of a language, read once per pack set and shared by all its UiAssets (each read its own copy
+    // before: the login's, the HUD's, every npc talk's); read only once made.
+    static readonly PackCache<System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<Dictionary<string, string>>>> stringTables = new();
+    Dictionary<string, string> strings;
+    string stringsLanguage;
+
+    Dictionary<string, string> StringTable(string language)
     {
-        strings["$"] = "";
-        try
+        var packs = Packs;
+        return stringTables.GetOrCreateValue(packs).GetOrAdd(language ?? "", _ => new Lazy<Dictionary<string, string>>(() =>
         {
+            Dictionary<string, string> table = null;
             // korFlash, usmSubtitleText and stringMovie (NiGFxLocalizeManager::LoadStringTables)
-            foreach (var kv in GameStrings.FlashTable(Packs, Language, LobbyFeatures.LocaleOf(Packs))) strings[kv.Key] = kv.Value;
-        }
-        catch (Exception e) { GD.PushWarning($"UI string table: {e.Message}"); }
+            try { table = GameStrings.FlashTable(packs, language, LobbyFeatures.LocaleOf(packs)); }
+            catch (Exception e) { GD.PushWarning($"UI string table: {e.Message}"); }
+            table ??= new Dictionary<string, string>();
+            table.TryAdd("$", "");
+            return table;
+        })).Value;
     }
 }
 

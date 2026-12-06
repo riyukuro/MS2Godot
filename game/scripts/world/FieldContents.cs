@@ -266,7 +266,7 @@ public partial class FieldContents : Node3D
     static ClientConstants constantTable;
     internal static ClientConstants Constants(PackSet packs) => constantTable ??= Ms2.Ui.FeatureElements.Constants(packs);
     static UiAssets uiAssets;
-    internal static UiAssets Ui(PackSet packs) => uiAssets != null && uiAssets.Packs == packs ? uiAssets : uiAssets = new UiAssets(packs);
+    internal static UiAssets Ui(PackSet packs) => uiAssets != null && uiAssets.Packs == packs ? uiAssets : uiAssets = UiAssets.Shared(packs);
     static LoadingTipTable tipTable;
 
     /// <summary>The server's field entry after a portal move: the player stands at the target portal, facing its way, until
