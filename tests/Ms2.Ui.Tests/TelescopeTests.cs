@@ -243,6 +243,18 @@ public class TelescopeTests
         Assert.That(FieldFog.BlendRange(800, -200), Is.EqualTo((800f, -200f)));
     }
 
+    /// <summary>The ms2_hfog global: the load and SetFogEffect both take BlendRange's heights and the percentage as a density;
+    /// none is density 0 over a non-empty range (an all-zero global divided 0 by 0 at height 0).</summary>
+    [Test]
+    public void TheHeightFogGlobalNeverDividesZeroByZero()
+    {
+        Assert.That(FieldFog.HeightFogGlobal(true, 0, 0, 50), Is.EqualTo((0.001f, 0f, 0.5f)));
+        Assert.That(FieldFog.HeightFogGlobal(true, 800, -200, 150), Is.EqualTo((800f, -200f, 1f)));
+        var off = FieldFog.HeightFogGlobal(false, 0, 0, 100);
+        Assert.That(off.Density, Is.Zero);
+        Assert.That(off.Upper - off.Lower, Is.Not.Zero);
+    }
+
     /// <summary>A key set before the pane's movie loads is the one its replay shows: the client's pane is loaded before the
     /// telescope sets its key cap (OnLoadComplete then FUN_141907d60).</summary>
     [Test]

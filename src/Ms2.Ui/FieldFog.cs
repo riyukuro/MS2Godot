@@ -76,6 +76,17 @@ public sealed class FieldFog
     public static (float Upper, float Lower) BlendRange(float upper, float lower) =>
         upper == lower ? (lower + 0.001f, lower) : (upper, lower);
 
+    /// <summary>The shaders' ms2_hfog global (upper, lower, density) of a height fog: <see cref="BlendRange"/>'s heights and
+    /// the percentage as a 0..1 density, from the mapxblock load and SetFogEffect alike. None (off, or a block without one)
+    /// is density 0 over the range 1..0: the blend's (y - lower) / (upper - lower) never divides 0 by 0 (an all-zero global
+    /// did at height 0, where the GPU's clamp of NaN decided).</summary>
+    public static (float Upper, float Lower, float Density) HeightFogGlobal(bool on, float upper, float lower, float percentage)
+    {
+        if (!on) return (1f, 0f, 0f);
+        var (u, l) = BlendRange(upper, lower);
+        return (u, l, System.Math.Clamp(percentage / 100f, 0f, 1f));
+    }
+
     /// <summary>XmlGetAttr(element, name, float&amp;): the value when the attribute is there, else the one held.</summary>
     static void Attr(XElement e, string name, ref float v)
     {

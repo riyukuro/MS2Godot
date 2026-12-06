@@ -776,14 +776,12 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
         loadedFog = ff;
         // mapxblock heightfog: colour, upper, lower, percentage (a standard height blend in field_lit)
-        RenderingServer.GlobalShaderParameterSet("ms2_hfog", hfogShown = Vector3.Zero);
         if (ff.HeightFog)
         {
             var hc = Unpacked(ff.HeightFogColor);
             RenderingServer.GlobalShaderParameterSet("ms2_hfog_color", hfogColorShown = new Vector3(hc.R, hc.G, hc.B));
-            RenderingServer.GlobalShaderParameterSet("ms2_hfog",
-                hfogShown = new Vector3(ff.HeightFogUpper, ff.HeightFogLower, Mathf.Clamp(ff.HeightFogPercentage / 100f, 0f, 1f)));
         }
+        SetHeightFog(Ms2.Ui.FieldFog.HeightFogGlobal(ff.HeightFog, ff.HeightFogUpper, ff.HeightFogLower, ff.HeightFogPercentage));
 
         float ambient = 0.8f, sunDim = 0.8f;
         ambientColor = Colors.White; sunColor = Colors.White; sunAmbient = Colors.Black; sunSpecular = Colors.White;
@@ -1144,16 +1142,19 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     }
 
     /// <summary>ApplyEffect::SetFogEffect (@0x1409a46a0, applyeffect.cpp:625): the height fog's colour, upper and lower heights
-    /// and percentage, as the load sets ms2_hfog; off is no height fog here (density 0), as a mapxblock without one.
+    /// and percentage, as the load sets ms2_hfog (<see cref="Ms2.Ui.FieldFog.HeightFogGlobal"/>); off is no height fog here
+    /// (density 0), as a mapxblock without one.
     /// STILL-OPEN: the client's off sets the upper height to -10000 and keeps the rest; field_lit's blend has no such case.</summary>
     public void SetFogEffect(bool on, uint color, float upper, float lower, float percentage)
     {
-        if (!on) { RenderingServer.GlobalShaderParameterSet("ms2_hfog", hfogShown = Vector3.Zero); return; }
-        RenderingServer.GlobalShaderParameterSet("ms2_hfog_color",
-            hfogColorShown = new Vector3(((color >> 16) & 0xff) / 255f, ((color >> 8) & 0xff) / 255f, (color & 0xff) / 255f));
-        var (u, l) = Ms2.Ui.FieldFog.BlendRange(upper, lower);
-        RenderingServer.GlobalShaderParameterSet("ms2_hfog", hfogShown = new Vector3(u, l, Mathf.Clamp(percentage / 100f, 0f, 1f)));
+        if (on)
+            RenderingServer.GlobalShaderParameterSet("ms2_hfog_color",
+                hfogColorShown = new Vector3(((color >> 16) & 0xff) / 255f, ((color >> 8) & 0xff) / 255f, (color & 0xff) / 255f));
+        SetHeightFog(Ms2.Ui.FieldFog.HeightFogGlobal(on, upper, lower, percentage));
     }
+
+    void SetHeightFog((float Upper, float Lower, float Density) h) =>
+        RenderingServer.GlobalShaderParameterSet("ms2_hfog", hfogShown = new Vector3(h.Upper, h.Lower, h.Density));
 
     /// <summary>CTargetCameraMode::vfunc_8: the distance, coast and passes run in <see cref="TargetCameraZoom"/>; each pass shows
     /// the camera through <see cref="ITargetCameraView.Show"/>.</summary>
