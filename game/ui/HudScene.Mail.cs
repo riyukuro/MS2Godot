@@ -89,7 +89,8 @@ public partial class HudScene
         void Count() => gameMenu?.UpdateNotifyCount(0x4e49);
         void Sent() { if (MailSendOpen) mailSend.Close(); }
         void SendError(int code) { if (MailSendOpen) mailSend.OnMailError(code); }
-        void Gift(Ms2.Net.Packets.MailMessage.Gift g) => GD.Print($"mail: gift from {g.Sender} (the gift dialog 0x4e5e is not in this HUD)");
+        // scenestategame.cpp:11630: the whisper dialog's gift row, when the dialog exists
+        void Gift(Ms2.Net.Packets.MailMessage.Gift g) => whisperNotify?.OnGift(g.Sender, g.ItemId, g.Rarity, g.Count);
         book.Notice += Notice;
         book.ChatLine += Chat;
         book.Box += Box;

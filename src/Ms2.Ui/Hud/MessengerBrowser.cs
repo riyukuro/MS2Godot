@@ -790,8 +790,8 @@ public sealed class MessengerBrowser
     /// CommandChat kind 6 to its sender (FUN_141276f80). STILL-OPEN: the game option is not ported, so null = off.
     /// </summary>
     public Action<string> WhisperBlockedReply;
-    /// <summary>UIWhisperNotifyDialog (0x4e5e) AddWhisper(character id, text, window). STILL-OPEN: that dialog is not
-    /// ported; null without it.</summary>
+    /// <summary>UIWhisperNotifyDialog (0x4e5e) AddWhisper(character id, text, the line's string: the sender's profile picture
+    /// key, which the dialog shows); null without the dialog.</summary>
     public Action<long, string, string> WhisperNotify;
     /// <summary>CUIService FUN_141add1f0, a type 0xd / 0xe line with string id 0x35. STILL-OPEN: not identified.</summary>
     public Action FieldStringNotice;

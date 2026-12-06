@@ -125,6 +125,9 @@ public sealed partial class GameTables
         MeratMarketHomeBannerShowTick = k.Int("MeratMarketHomeBannerShowTick", MeratMarketHomeBannerShowTick);
         MaxClosetTabNameLength = (int)k.Float("MaxClosetTabNameLength", MaxClosetTabNameLength);
         WeddingCoolingOffDay = (int)k.Float("WeddingCoolingOffDay", WeddingCoolingOffDay);
+        WisperIgnoreTime = (int)k.Float("WisperIgnoreTime", WisperIgnoreTime);
+        WisperDurationTime = (int)k.Float("WisperDurationTime", WisperDurationTime);
+        WisperMaxCount = (int)k.Float("WisperMaxCount", WisperMaxCount);
         UgcHomeExtensionNoticeDate = (int)k.Float("UgcHomeExtensionNoticeDate", UgcHomeExtensionNoticeDate);
         UgcHomeSaleWaitingTime = (long)k.Float("UgcHomeSaleWaitingTime", UgcHomeSaleWaitingTime);
         WeddingInvitationMaxCount = (int)k.Float("WeddingInvitationMaxCount", WeddingInvitationMaxCount);
@@ -724,6 +727,11 @@ public sealed partial class GameTables
     /// <summary>ClientConstants WeddingCoolingOffDay (Define default 7, unit_1402ab440_constantsblocks.cpp:1228): the days after the
     /// divorce request time that WeddingProxy::GetDivorceTime adds.</summary>
     public int WeddingCoolingOffDay = 7;
+    /// <summary>ClientConstants WisperIgnoreTime, WisperDurationTime and WisperMaxCount (Define defaults 10000, 2000 and 3,
+    /// unit_1402ab440_constantsblocks.cpp:914-916): the whisper notice's ms before a sender's next whisper shows again
+    /// (UIWhisperNotifyDialog's m_nCooldown), and the movie's init row time (ms) and row count.</summary>
+    public int WisperIgnoreTime = DefaultWisperIgnoreTime, WisperDurationTime = DefaultWisperDurationTime, WisperMaxCount = DefaultWisperMaxCount;
+    public const int DefaultWisperIgnoreTime = 10000, DefaultWisperDurationTime = 2000, DefaultWisperMaxCount = 3;
     /// <summary>ClientConstants UgcHomeExtensionNoticeDate and UgcHomeSaleWaitingTime (Define defaults 10 and 0,
     /// unit_1402ab440_constantsblocks.cpp:924, :920): the days before expiry the plot window allows a renewal, and the seconds a
     /// given-up plot waits before it is on sale again (uirealestatedialog.cpp:279, :374).</summary>

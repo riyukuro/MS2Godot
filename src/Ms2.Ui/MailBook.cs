@@ -6,8 +6,7 @@ namespace Ms2.Ui;
 /// The player's mails, CUserMail (g_143ab2ee0, commonfiles/usermail.cpp), with what CSceneStateGame::OnMail (@0x141721cd0,
 /// scenestategame.cpp:11496) does on each Mail packet (0x54). The mail list dialog (UIMailListDialog) reads the book and
 /// three flags the packets set while it is open (DAT_143af37b0, DAT_143af37b8, DAT_143af37b4); its frame clears them. The
-/// client's UI calls come out as events. STILL-OPEN: the mail send dialog (0x4e4a) and the gift notify dialog (0x4e5e) are
-/// not ported, so Sent and GiftReceived have no dialog to reach.
+/// client's UI calls come out as events (Sent for the mail send dialog 0x4e4a, GiftReceived for the whisper dialog 0x4e5e).
 /// </summary>
 public sealed class MailBook
 {
@@ -60,7 +59,7 @@ public sealed class MailBook
     public event Action Sent;
     /// <summary>Mode 0x14's error code, before its notice: the send dialog's selectRecvName test (UIMailSendDialog::vfunc_79).</summary>
     public event Action<int> ErrorCode;
-    /// <summary>Mode 0x16 with no tutorial, after the notice: the gift dialog (0x4e5e, STILL-OPEN).</summary>
+    /// <summary>Mode 0x16 with no tutorial, after the notice: the whisper dialog's gift row (0x4e5e).</summary>
     public event Action<MailMessage.Gift> GiftReceived;
     /// <summary>The game menu's FUN_141937e40(mode) at the end of OnMail: FUN_141938ae0(0x4e49, 0).</summary>
     public event Action MenuCount;

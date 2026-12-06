@@ -153,8 +153,8 @@ public partial class HudScene
         };
     }
 
-    /// <summary>The whisper dialog's (0x4e5e) system whisper: its movie is not ported, so the whisper itself is reported and
-    /// the chat line shows.</summary>
+    /// <summary>The whisper dialog's (0x4e5e) system whisper: nothing while its movie is not loaded (FUN_1422dc2d0), else
+    /// the movie's addSystemWhisper and the chat line.</summary>
     SystemWhisperNotice SystemWhisper()
     {
         var npcs = World.FieldContents.Npcs(assets.Packs);
@@ -166,7 +166,8 @@ public partial class HudScene
             QuestTitle = id => QuestLogSource()?.Table is { } t && t.Quest(id) != null ? t.QuestName(id) : null,
             ReplaceValueWords = t => words.ReplaceValueWords(t, hudModel.HasLocalPlayer ? hudModel.Player.Name : null),
             Common = hudModel.Tables.Common,
-            AddSystemWhisper = (id, _, text) => NotApplied.Print($"boss notice: the whisper dialog (0x4e5e) is not ported, its system whisper '{text}' for npc {id} is not shown"),
+            Loaded = () => whisperNotify is { Loaded: true },
+            AddSystemWhisper = (id, portrait, text) => whisperNotify?.AddSystemWhisper(id, portrait, text),
             ChatLine = line => ChatLog.AddSystemLine(line, TalkKind.SystemNotice),
         };
     }

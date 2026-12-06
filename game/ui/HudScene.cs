@@ -404,6 +404,8 @@ public partial class HudScene : Node, IUiStageHost
         unwatchGlobalPortal = null;
         unwatchRecallScroll?.Invoke();
         unwatchRecallScroll = null;
+        unwatchWhisperNotify?.Invoke();
+        unwatchWhisperNotify = null;
         unwatchSystemMail?.Invoke();
         unwatchSystemMail = null;
         unwatchDtAttend?.Invoke();
@@ -600,6 +602,7 @@ public partial class HudScene : Node, IUiStageHost
         CharacterAbility();
         if (unwatchMeso == null) WatchMeso();
         WatchGlobalPortal();
+        WhisperNotify(uiRoot);
         RecallScrollNotify(uiRoot);
         WatchSystemMail();
         WatchDtAttend();
