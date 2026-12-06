@@ -66,6 +66,9 @@ public class ItemBillboardDialogTests
         prepare(r.C);
         var (rt, p) = src.Open(r.C.Movie, x => x.Budget = 40_000_000);
         p.StageW = 1600; p.StageH = 1200;
+        // the movie translator of korFlash (GFxManager::Localize), as the HUD's movies have it
+        var flash = Ms2.Formats.World.GameStrings.FlashTable(packs, "en", Ms2.Ui.LobbyFeatures.LocaleOf(packs));
+        p.Translate = k => flash.TryGetValue(k, out var t) ? t : k;
         r.Host = new UiHost(p, r.C, model);
         Assert.That(r.Host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
         for (int i = 0; i < ticks; i++) p.Tick();
@@ -164,7 +167,7 @@ public class ItemBillboardDialogTests
     public void Install_form_opens_with_the_count_formatted(string set)
     {
         // The movie's onInputContent formats "$s_special_item_billboard_advertiser_desc_length" with the input's length and maxChars
-        // (100); the open runs it once, before any frame draws the input, so the raw "{0} / {1}" never shows (a deliberate fix, see OnLoadComplete).
+        // (100); the open dispatches one CHANGE on the input, before any frame draws it, so the raw "{0} / {1}" never shows (a deliberate fix, see OnLoadComplete).
         var r = Open(set, c => c.OpenInstall(9), ticks: 0);
         var form = r.Child("advertiserMovie", r.Child("m_content"));
         string count = r.Text(r.Child("m_textLengthText", form));

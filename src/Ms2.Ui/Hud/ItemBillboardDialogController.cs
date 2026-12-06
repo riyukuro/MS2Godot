@@ -115,10 +115,12 @@ public sealed class ItemBillboardDialogController : UiController
             installButton = Host.Child("m_installButton", advertiser);
             if (installButton != null) Click(installButton, OnInstallClick);
             // Deliberate fix: the client never formats m_textLengthText at load (OnLoadComplete, uiitembillboarddialog.cpp:226-233, does not
-            // touch it; the movie's onInputContent only runs on m_descInput's Event.CHANGE, and the empty start text fires none, since
-            // TextField::SetTextValue (sfr_gfx_03f.cpp:601) notifies only a translated text), so the form showed the raw
-            // "Character Count {0} / {1}" until the first key. The movie's own handler formats the empty count once here.
-            Host.Invoke(Host.Entity, "onInputContent", null);
+            // touch it; the movie's ItemBillBoardDialog.onInputContent only runs on m_descInput's Event.CHANGE, and the empty start text fires
+            // none, since TextField::SetTextValue (sfr_gfx_03f.cpp:601) notifies a translated text only), so the form showed the raw
+            // "Character Count {0} / {1}" until the first key. One CHANGE on the input runs the movie's own handler (the handler itself is
+            // not public), which formats the empty count.
+            if (Host.Child("m_descInput", advertiser) is { } desc && Host.RT.GetClass("flash.events.Event") is { } evt)
+                Host.Invoke(desc, "dispatchEvent", Host.RT.Construct(evt, new object[] { "change" }));
             return;
         }
         Host.SetVisible(advertiser, false);
