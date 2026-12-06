@@ -95,4 +95,6 @@ public partial class HudScene
     // the live run's steps
     internal bool WeddingInvitationOpenScripted() { if (!WeddingInvitationOpen) OpenWeddingInvitation(); return WeddingInvitationOpen; }
     internal bool WeddingGuestOpenScripted() { if (!WeddingGuestOpen) ToggleWeddingGuest(); return WeddingGuestOpen; }
+    internal string WeddingInvitationState => weddingInvitation == null ? "none" : $"open={WeddingInvitationOpen} loaded={weddingInvitationMovie?.Loaded} data={weddingInvitation.Shown} receiver=[{weddingInvitation.Receiver}] guests={weddingInvitation.Guests.Count} guestDialog={WeddingGuestOpen}";
+    internal void WeddingInvitationCloseScripted() { if (WeddingGuestOpen) weddingGuest.Close(); if (WeddingInvitationOpen) weddingInvitation.Close(); }
 }

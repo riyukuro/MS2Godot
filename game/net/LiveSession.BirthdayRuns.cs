@@ -9,7 +9,8 @@ namespace Ms2Godot.Net;
 /// The live run's birthday card and wedding billboard steps (MS2_LIVE_COMBAT_STEP): bdaytalk:&lt;npc id&gt; puts the own pc in front of
 /// the birthday npc and presses the talk key (UIBirthdayCardDialog opens, 0xA6 mode 0 goes out, 0x111 mode 1 comes back);
 /// bdaysee shows the card's state, bdayclose closes it; wedopen opens UIWeddingBillboardDialog (0xBB mode 4, 0x12A back),
-/// wedshot shows its state, wedclose closes it.
+/// wedshot shows its state, wedclose closes it; wedhall / wedinv / wedguest / wedresv:<mode> open the hall list, the invitation card, its guest picker and the
+/// reservation wizard through their openers (state line and picture each), wedhallclose / wedinvclose close them.
 /// </summary>
 public partial class LiveSession
 {
@@ -59,6 +60,19 @@ public partial class LiveSession
         }
         if (step == "wedshot") { await frames(30); GD.Print($"live: wedding billboard: {hud.WeddingBillboardState}"); shot("wedding_billboard_now.png"); return true; }
         if (step == "wedclose") { hud.WeddingBillboardCloseScripted(); await frames(60); GD.Print($"live: wedding billboard closed: {hud.WeddingBillboardState}"); return true; }
+        if (step == "wedhall") { check("wedding hall list opened", hud.WeddingHallListOpenScripted()); await frames(120); GD.Print($"live: wedding hall list: {hud.WeddingHallListState}"); shot("wedding_hall_list.png"); return true; }
+        if (step == "wedhallclose") { hud.WeddingHallListCloseScripted(); await frames(60); return true; }
+        if (step == "wedinv") { check("wedding invitation opened", hud.WeddingInvitationOpenScripted()); await frames(120); GD.Print($"live: wedding invitation: {hud.WeddingInvitationState}"); shot("wedding_invitation.png"); return true; }
+        if (step == "wedguest") { bool ok = hud.WeddingGuestOpenScripted(); GD.Print($"live: wedding guest dialog open={ok} (it opens only in wedding proxy state 1)"); await frames(120); GD.Print($"live: wedding invitation: {hud.WeddingInvitationState}"); shot("wedding_guest.png"); return true; }
+        if (step == "wedinvclose") { hud.WeddingInvitationCloseScripted(); await frames(60); GD.Print($"live: wedding invitation closed: {hud.WeddingInvitationState}"); return true; }
+        if (step.StartsWith("wedresv:"))
+        {
+            check($"{step}: reservation opened", hud.WeddingReservationOpenScripted(step[8..]));
+            await frames(120);
+            GD.Print($"live: wedding reservation: {hud.WeddingReservationState}");
+            shot("wedding_reservation.png");
+            return true;
+        }
         return false;
     }
 }
