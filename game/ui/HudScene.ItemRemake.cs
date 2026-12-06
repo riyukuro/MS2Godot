@@ -82,6 +82,9 @@ public partial class HudScene
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
         void On(ChangeAttributesPacket p, Maple2.PacketLib.Tools.ByteReader r)
         {
+            // TabContentsPetRemakeOption::vfunc_9 (@0x140b94fc0): the pet window's remake tab takes the kind 2 window's answers.
+            if (PetSystemOpen && petSystem.Current is PetRemakeOptionPage remake)
+                remake.OnPacket(p, held => ItemReader.ReadBodyCopy(r, held, live.GameProfile));
             if (!ItemRemakeOpen) return;
             itemRemake.OnPacket(p, held => ItemReader.ReadBodyCopy(r, held, live.GameProfile));
         }

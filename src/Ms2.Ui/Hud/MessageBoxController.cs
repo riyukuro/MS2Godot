@@ -311,6 +311,10 @@ public sealed class MessageBoxController : UiController
     /// item uid, answered by <see cref="PetSystemDialogController.AnswerBindPet{T}"/> on the evolution page (OnPetEnchant(1)); false
     /// keeps the box. Null: no local player (0, checked before the button).</summary>
     public Func<int, long, bool> EvolutionBindPet;
+    /// <summary>HandleStudyBindPetButton @0x1419fd830 past the box's data (uimessagebox.cpp:1778), the exe's answer to
+    /// "remakeOptionBindPet": the button and the box's item uid, answered by <see cref="PetSystemDialogController.AnswerBindPet{T}"/>
+    /// on the remake option page (FUN_140b95280(1)); false keeps the box. Null: no local player (0, checked before the button).</summary>
+    public Func<int, long, bool> RemakeOptionBindPet;
 
     /// <summary>CPartyManager::SendPartyMode2(answer): HandlePartyinviteButton's answer to the last invite.</summary>
     public Action<int> AnswerPartyInvite;
@@ -616,6 +620,8 @@ public sealed class MessageBoxController : UiController
             return data == null || (ComposeBindPet?.Invoke(button, data.ItemUid) ?? false);
         if (tag == PetEvolutionPage.BindPetTag)                            // s_143af3ce0 (uimessagebox.cpp:1023-1027)
             return data == null || (EvolutionBindPet?.Invoke(button, data.ItemUid) ?? false);
+        if (tag == PetRemakeOptionPage.BindPetTag)                         // s_143af3cf8 (uimessagebox.cpp:1037-1041)
+            return data == null || (RemakeOptionBindPet?.Invoke(button, data.ItemUid) ?? false);
         if (tag == InventoryController.LearnSkillTag)                      // s_143af3c88 (uimessagebox.cpp:968-972)
             return HandleLearnSkillButton(button);
         if (tag == InventoryController.LearnEmotionTag)                    // s_143af3ca0 (uimessagebox.cpp:983-987)

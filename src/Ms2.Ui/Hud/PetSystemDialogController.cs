@@ -87,6 +87,20 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
     public Func<long, long> ComposeSale = v => v;
     /// <summary>CGameRule::GetPetComposeSaleRate (gamerule.cpp:2813).</summary>
     public Func<long> ComposeSaleRate = () => 0;
+    /// <summary>GetItemCountByTag(tag, rarity) of the inventory (the remake tab's held cost and lock items).</summary>
+    public Func<int, int, int> CountByTag = (_, _) => 0;
+    /// <summary>The local player's meso; 0 without the HUD.</summary>
+    public Func<long> Meso = () => 0;
+    /// <summary>The equipment's GetAbilityRate of an ability (0xad the pet remake sale); 0 without the HUD.</summary>
+    public Func<int, float> AbilityRate = _ => 0f;
+    /// <summary>The game rule's remake sale rate of the item (FUN_140616c50's first rate). STILL-OPEN: the rule is not kept, 0.</summary>
+    public Func<ItemData, uint> SaleRate = _ => 0;
+    /// <summary>FUN_1412a1650: the remade item stored over the inventory's.</summary>
+    public Action<Item> Store = _ => { };
+    /// <summary>The side popup's word replacement (FUN_141a01a50) of a notice text.</summary>
+    public Func<string, string> ReplaceWords = s => s;
+    /// <summary>The system notice of a text already formatted (the remake errors).</summary>
+    public Action<string> NoticeText = _ => { };
 
     readonly List<PetSystemTab> tabs = new();
     readonly Dictionary<string, PetSlotBag> bags = new();
@@ -105,7 +119,20 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
     public PetCollectPage Collect => tabs.OfType<PetCollectPage>().FirstOrDefault();
     public PetComposePage Compose => tabs.OfType<PetComposePage>().FirstOrDefault();
     public PetEvolutionPage Evolution => tabs.OfType<PetEvolutionPage>().FirstOrDefault();
+    public PetRemakeOptionPage Remake => tabs.OfType<PetRemakeOptionPage>().FirstOrDefault();
     public bool IsClosing => closing;
+
+    /// <summary>FUN_140e73590(n) (uipetsystemdialog.cpp:91): FUN_1412761e0 on the movie, its mouseChildren and mouseEnabled.</summary>
+    public void SetInputEnabled(bool enabled)
+    {
+        InputEnabled = enabled;
+        if (Host?.Entity is not { } r) return;
+        Host.Set(r, "mouseChildren", enabled);
+        Host.Set(r, "mouseEnabled", enabled);
+    }
+
+    /// <summary>The last <see cref="SetInputEnabled"/>.</summary>
+    public bool InputEnabled { get; private set; } = true;
 
     internal string T(string key) => Model?.Tables.Common(key) ?? key;
     internal string Id(int id) => Model?.Tables.Common(id) ?? "";
@@ -128,6 +155,7 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
         if (tabs.Count > 1 || !Own || Model == null) return;
         if (Model.IsFeatureEnabled(0x8d)) tabs.Add(new PetComposePage(this));
         if (Model.IsFeatureEnabled(PetEvolutionPage.Feature)) tabs.Add(new PetEvolutionPage(this));
+        if (Model.IsFeatureEnabled(PetRemakeOptionPage.Feature)) tabs.Add(new PetRemakeOptionPage(this));
         if (Model.IsFeatureEnabled(0x8d)) tabs.Add(new PetCollectPage(this));
     }
 

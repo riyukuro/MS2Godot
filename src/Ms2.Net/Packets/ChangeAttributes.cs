@@ -73,6 +73,17 @@ public sealed record ChangeAttributesRequest(byte Mode, long Uid = 0, RemakeLock
     public static ChangeAttributesRequest Keep() => new(3);
     public static ChangeAttributesRequest Select(long uid) => new(4, uid);
     public static ChangeAttributesRequest Opened() => new(6);
+    /// <summary>The pet window's remake tab (TabContentsPetRemakeOption, tabcontentspetremakeoption.cpp): its sends carry the
+    /// window kind 2 where the item dialog writes 1 (vfunc_3's mode 6, OnClickApply's mode 3), and its remake writes the lock
+    /// ingredient's uid as the second i64 (SendRemakeRequest; the item dialog writes 0).</summary>
+    public static ChangeAttributesRequest PetOpened() => new(6) { Who = 2 };
+    public static ChangeAttributesRequest PetKeep() => new(3) { Who = 2 };
+    public static ChangeAttributesRequest PetRemake(long uid, long ingredient, params RemakeLock[] locks) => new(0, uid, locks) { Ingredient = ingredient };
+
+    /// <summary>Modes 3 and 6: the window that sends (1 the item dialog, 2 the pet window's remake tab).</summary>
+    public byte Who { get; init; } = 1;
+    /// <summary>Mode 0: the lock ingredient's uid (0 from the item dialog).</summary>
+    public long Ingredient { get; init; }
 
     public bool SentOn(ProtocolProfile profile) => !profile.IsGms2 || Mode is 0 or 2;
 
@@ -83,13 +94,13 @@ public sealed record ChangeAttributesRequest(byte Mode, long Uid = 0, RemakeLock
         switch (Mode) {
             case 0:
                 w.WriteLong(Uid);
-                w.WriteLong(0);
+                w.WriteLong(Ingredient);
                 var locks = Locks ?? Array.Empty<RemakeLock>();
                 w.WriteByte((byte)locks.Length);
                 foreach (var l in locks) { w.WriteByte(l.Index); w.WriteShort(l.Value); }
                 break;
             case 2: case 4: w.WriteLong(Uid); break;
-            case 3: case 6: w.WriteByte(1); break;
+            case 3: case 6: w.WriteByte(Who); break;
         }
     }
 }

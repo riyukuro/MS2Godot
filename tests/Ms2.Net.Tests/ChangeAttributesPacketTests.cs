@@ -75,4 +75,16 @@ public class ChangeAttributesPacketTests {
         Assert.That(Hex(ChangeAttributesRequest.Opened()), Is.EqualTo("0601"));
         Assert.That(ChangeAttributesRequest.Opened().Op, Is.EqualTo(Outbound.ChangeAttributes));
     }
+
+    /// <summary>TabContentsPetRemakeOption: vfunc_3's mode 6 and OnClickApply's mode 3 carry the window kind 2, and its
+    /// SendRemakeRequest writes the lock item's uid where the item dialog writes 0; the GMS2 client has no mode 3 or 6.</summary>
+    [Test] public void PetRemakeTabSendsCarryKindTwoAndTheLockItem() {
+        Assert.That(Hex(ChangeAttributesRequest.PetOpened()), Is.EqualTo("0602"));
+        Assert.That(Hex(ChangeAttributesRequest.PetKeep()), Is.EqualTo("0302"));
+        Assert.That(Hex(ChangeAttributesRequest.PetRemake(0x0102, 0x0304, new RemakeLock(1, 0x0203))),
+            Is.EqualTo("00" + "0201000000000000" + "0403000000000000" + "01" + "01" + "0302"));
+        Assert.That(Hex(ChangeAttributesRequest.PetRemake(0x0102, 0)), Is.EqualTo(Hex(ChangeAttributesRequest.Remake(0x0102))));
+        Assert.That(ChangeAttributesRequest.PetOpened().SentOn(ProtocolProfile.Gms2), Is.False);
+        Assert.That(ChangeAttributesRequest.PetRemake(1, 2).SentOn(ProtocolProfile.Gms2), Is.True);
+    }
 }

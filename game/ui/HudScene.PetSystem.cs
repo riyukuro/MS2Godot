@@ -74,7 +74,8 @@ public partial class HudScene
 
     void BindPetController(PetSystemDialogController c, Ms2Godot.Net.LiveSession live)
     {
-        c.Send = p => { live.SendTalk(p); return true; };
+        // False for a send the server's client never had (MapleChannel drops it), so the remake tab does not wait for its answer.
+        c.Send = p => { live.SendTalk(p); return p is not Ms2.Net.Wire.IProfileOutPacket pp || pp.SentOn(live.GameProfile); };
         c.Checker = petNameChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language);
         c.CollectCount = live.Pets.GetCountByKey;
         c.NpcKnown = id => World.FieldContents.Npcs(assets.Packs).Find((int)id) != null;   // FindNpcData(pet id)
@@ -88,6 +89,13 @@ public partial class HudScene
         c.SystemSound = key => FieldAudio.Instance?.PlayUi(key);
         c.ChatCommand = text => live.SendChat(new UserChatRequest(0, text, "", 0));
         c.PetEvolved = uid => inventory?.RefreshItemSlot(uid);   // PC::SetPetItem: the pet item is read from the inventory here
+        var table = hudModel.Tables.Items;
+        c.CountByTag = (tag, rarity) => (int)Ms2.Ui.Shop.ShopController.CountItemsByTag(live.Items.All, table, tag, itemUse.Error, rarity);
+        c.Meso = () => hudModel.HasLocalPlayer ? hudModel.Player.Mesos : 0;
+        c.AbilityRate = type => live.OwnAbilityRate(type);
+        c.Store = item => StoreRemade(live, item);
+        c.ReplaceWords = SidePopupWords();
+        c.NoticeText = SystemNoticeText;
         BindBoxAnswers();
     }
 
@@ -102,6 +110,13 @@ public partial class HudScene
         hudModel.HasLocalPlayer
         && PetSystemDialogController.AnswerBindPet<PetEvolutionPage>(PetSystemOpen ? petSystem : null, uid => inventory?.FindItem(uid),
             button, itemUid, p => p.OnPetEnchant(true));
+
+    /// <summary>HandleStudyBindPetButton's answer (uimessagebox.cpp:1778) to "remakeOptionBindPet" on the open pet window's remake
+    /// option page.</summary>
+    bool PetRemakeOptionBindPet(int button, long itemUid) =>
+        hudModel.HasLocalPlayer
+        && PetSystemDialogController.AnswerBindPet<PetRemakeOptionPage>(PetSystemOpen ? petSystem : null, uid => inventory?.FindItem(uid),
+            button, itemUid, p => p.OnPetRemakeOption(true));
 
     /// <summary>UIOtherPetSystemDialog::ShowPet(owner, pet): a closed window opens with the pet, an open one takes it.</summary>
     void ShowOtherPet(Ms2Godot.Net.LiveSession live, int owner, EquipItem e)

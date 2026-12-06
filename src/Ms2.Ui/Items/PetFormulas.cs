@@ -59,4 +59,25 @@ public static class PetFormulas
     /// <summary>CLua::CalcPetEvolutionResultLevel @0x1406795e0 (rank, level limit): calc_petEvolutionResultLevel = 1 for ranks 1..5
     /// (the level limit is not read), read back as a u16.</summary>
     public static ushort EvolutionResultLevel(int rank, ushort levelLimit) => (ushort)(rank >= 1 && rank <= 5 ? 1 : 0);
+
+    /// <summary>
+    /// CItemOptionTable::CalcPetRemakeCost @0x1405f4bb0 (itemoptiondata_3.cpp:274) (remake count, rarity): the pet remake's cost by
+    /// string tag, in its order: 0x5d five stones, 0x60 (uint)(100 x 1.15^n + 1e-5) meso and 0x5c n x 20 + 100, n being the remake
+    /// count up to 14; rarity 4 and up takes twice the stones, three times the meso and five times the last. STILL-OPEN:
+    /// CGameRule::ApplyPetCrystalSale on the meso (the rule is not kept, so the meso is as computed).
+    /// </summary>
+    public static IReadOnlyList<(int Tag, int Count)> PetRemakeCost(int remakeCount, int rarity)
+    {
+        int n = Math.Min(remakeCount, 14);
+        int stone = 5;
+        uint meso = (uint)(100.0 * Math.Pow(1.15, n) + 1e-05);
+        int second = n * 20 + 100;
+        if (rarity >= 4)
+        {
+            stone *= 2;
+            meso *= 3;
+            second *= 5;
+        }
+        return new[] { (0x5d, stone), (0x60, (int)meso), (0x5c, second) };
+    }
 }
