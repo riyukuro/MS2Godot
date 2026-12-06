@@ -107,6 +107,9 @@ public partial class LiveSession
     public event Action HousingGradeChanged;
     /// <summary>The talk's ToggleSellUgcMapDialog (cinematiccomponent.cpp:1191): ToggleDialog(0x4e82).</summary>
     public event Action HomeSellToggled;
+    /// <summary>LoadUgcMap in the loaded field set the cube map's owner and plot mode (scenestategame.cpp:2247-2264); the HUD's
+    /// game scene open list waits for it (its scene movie loads after the field, uiservice.cpp:759-765).</summary>
+    public event Action UgcMapHomeSet;
     public void RaiseHomeSellToggled() => HomeSellToggled?.Invoke();
     /// <summary>The game event list's interact object shutdowns (GameEvent 0xB2, CGameEventValueManager
     /// ShutdownInteractObjectId); kept across fields, cleared with a new game scene.</summary>
@@ -822,6 +825,7 @@ public partial class LiveSession
             // CMIS FUN_1410c3160(nE) / FUN_1410c3120(nD) in both modes (:2249-2250, :2295-2296); 0 without the house info
             homeUgcMap = m.Home?.PlotNumber ?? 0;
             homeUgcGroup = m.Home?.PlotMapId ?? 0;
+            UgcMapHomeSet?.Invoke();
         }
         if (m?.Home is { } home && fieldEntry.Loaded) ApplyHomeSetting(home.Background, home.Lighting, home.Camera);   // :2241 Unk_UhSetting::Apply
         bool first = !fieldEntry.Answered;

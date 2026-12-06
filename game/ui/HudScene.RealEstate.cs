@@ -38,11 +38,14 @@ public partial class HudScene
         Action onForfeit = () => gameMenu?.UpdateHomeMenu();
         Action onResize = () => { if (HomeResizeOpen) homeResize.Refresh(); };
         Action onSell = ToggleRealEstateSell;
+        // the open list (uiservice.cpp:759-765) runs at the scene movie's load, after LoadUgcMap gave the owner and plot mode
+        Action onUgcMap = OpenHomeResizeOnEntry;
         live.HomeInfoApplied += onInfo;
         live.HomeContracted += onContract;
         live.HomeForfeited += onForfeit;
         live.HomeResized += onResize;
         live.HomeSellToggled += onSell;
+        live.UgcMapHomeSet += onUgcMap;
         BindHomeAccess(live);
         BindMaid(live);
         var unbindHousingPoint = BindHousingPoint(live);
@@ -54,6 +57,7 @@ public partial class HudScene
             live.HomeForfeited -= onForfeit;
             live.HomeResized -= onResize;
             live.HomeSellToggled -= onSell;
+            live.UgcMapHomeSet -= onUgcMap;
         };
     }
 
