@@ -173,6 +173,24 @@ public class ReconnectSessionTests {
     }
 
     /// <summary>
+    /// CNetworkService::OnGvg (networkservice.cpp:829): each kind 34 entry sets its i16, i32, i32 (the third is the blueprint
+    /// market's preview cool-down in seconds), so the last one stays; a packet without kind 34 gives none.
+    /// </summary>
+    [Test] public void GvgFindGroupStateTakesTheLastKind34EntryPastTheOtherKinds() {
+        byte[] raw = Body(w => {
+            w.WriteInt(4);
+            w.WriteInt(34); w.WriteShort(1); w.WriteInt(2); w.WriteInt(3);
+            w.WriteInt(7); w.WriteShort(1); w.WriteShort(5);
+            w.WriteInt(42); w.WriteFloat(1.25f); w.WriteFloat(1.75f);
+            w.WriteInt(34); w.WriteShort(6); w.WriteInt(7); w.WriteInt(30);
+        });
+        var g = GvgOptions.FindGroupState(new ByteReader(raw));
+        Assert.That(g, Is.Not.Null);
+        Assert.That((g.Value0, g.Value1, g.Value2), Is.EqualTo(((short)6, 7, 30)));
+        Assert.That(GvgOptions.FindGroupState(new ByteReader(Body(w => { w.WriteInt(1); w.WriteInt(1); w.WriteBool(true); }))), Is.Null);
+    }
+
+    /// <summary>
     /// windowservice.cpp:558-578 (uMsg == 0x46b): when AttemptReconnect fails to connect, OnReconnectFailed(200) is called;
     /// when the scene left the game before 0x46b runs, OnReconnectFailed(0xcc) is called without connecting.
     /// </summary>

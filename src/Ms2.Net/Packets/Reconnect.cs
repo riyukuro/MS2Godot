@@ -199,4 +199,28 @@ public static class GvgOptions {
         }
         return found;
     }
+
+    /// <summary>The values of the last kind 34 entry (OnGvg sets DAT_143ab2964 / 2970 / 2974 for each, networkservice.cpp:829, so the
+    /// last one stays; the third is the blueprint market's preview cool-down in seconds), or null when the packet has none. The
+    /// walk stops at an unknown kind with what it found before it.</summary>
+    public static GvgEntry.GroupState FindGroupState(ByteReader r) {
+        GvgEntry.GroupState found = null;
+        int count = r.ReadInt();
+        for (int i = 0; i < count; i++) {
+            switch (r.ReadInt()) {
+                case KindLaunchFlag: r.ReadByte(); break;
+                case KindContentShutdown: {
+                    int n = r.ReadUShort();
+                    for (int k = 0; k < n; k++) r.ReadUShort();
+                    break;
+                }
+                case KindSocketOptions: for (int k = 0; k < 4; k++) r.ReadInt(); break;
+                case KindGroupState: found = new GvgEntry.GroupState(r.ReadShort(), r.ReadInt(), r.ReadInt()); break;
+                case KindDungeonRates: r.ReadFloat(); r.ReadFloat(); break;
+                case KindReconnectionOptions: ReconnectionOptions.Read(r); break;
+                default: return found;
+            }
+        }
+        return found;
+    }
 }
