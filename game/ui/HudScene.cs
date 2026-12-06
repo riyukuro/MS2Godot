@@ -5069,7 +5069,7 @@ public partial class HudScene : Node, IUiStageHost
         c.Emotions = live?.Emotions;
         c.SendEmoteLearn = req => { if (live == null || !live.SendEmote(req)) GD.Print($"inventory: emotion learn of item {req.ItemUid} not sent (offline)"); };
         // the super chat item use (@0x140d20350): SendOp::SuperWorldChat u8 0, the item id; the answer selects it
-        c.SelectSuperChat = id => { if (live != null) live.SendSuperWorldChat(Ms2.Net.Packets.SuperWorldChatRequest.Select(id)); else GD.Print($"inventory: super chat item {id} not sent (offline)"); };
+        c.SelectSuperChat = id => { if (live != null) live.SendSuperWorldChat(Ms2.Net.Packets.SuperWorldChatRequest.Select(id)); else GD.Print($"inventory: super chat item {id} not sent (offline)"); };   // perf-ok: the packet factory, not LINQ
         // the skill book item (GMS2 subtype 8): the job system's check and RequestSkill (Job mode 7)
         c.JobGroup = () => EnsureSlotJobs().JobGroupId;
         c.SkillLearned = id => EnsureSlotJobs().IsLearnedGms2(id);   // the GMS2 vfunc_2 @0x14057cc50
