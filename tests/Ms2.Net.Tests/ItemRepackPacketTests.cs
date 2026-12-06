@@ -42,6 +42,13 @@ public class ItemRepackPacketTests {
         Assert.That((ItemRepackPacket.ReadRepackedHead(r), r.Available), Is.EqualTo((((short)0, 77L), 1)));
     }
 
+    [Test] public void RepackedFailureReadsOnlyTheResult() {
+        // FUN_140f62200: a nonzero result returns before the uid is read, so a packet that ends after it is whole
+        var w = new ByteWriter(); w.WriteByte(2); w.WriteShort(5);
+        var r = Reader(w); ItemRepackPacket.Read(r);
+        Assert.That((ItemRepackPacket.ReadRepackedHead(r), r.Available), Is.EqualTo((((short)5, 0L), 0)));
+    }
+
     [Test] public void RequestWritesScrollThenItem() {
         // vfunc_28: Encode1(1), Encode8(m_nOwner), Encode8(the item)
         Assert.That(Hex(new ItemRepackRequest(0x0102, 0x0304)), Is.EqualTo("01" + "0201000000000000" + "0403000000000000"));

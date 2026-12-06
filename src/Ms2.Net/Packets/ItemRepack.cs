@@ -29,10 +29,15 @@ public sealed record ItemRepackPacket(byte Type) {
     }
 
     /// <summary>
-    /// FUN_140f62200 (@0x140f62200), type 2's head: i16 the result (only 0 goes on) and i64 the item's uid; the item's body
-    /// (CItem::ReadFromStream into the held item) follows and is read by the caller for a held item.
+    /// FUN_140f62200 (@0x140f62200), type 2's head: i16 the result, and only for result 0 the i64 item uid (any other result
+    /// stops there, nothing more is read); the item's body (CItem::ReadFromStream into the held item) follows and is read by
+    /// the caller for a held item.
     /// </summary>
-    public static (short Result, long Uid) ReadRepackedHead(ByteReader r) => (r.ReadShort(), r.ReadLong());
+    public static (short Result, long Uid) ReadRepackedHead(ByteReader r)
+    {
+        short result = r.ReadShort();
+        return (result, result == 0 ? r.ReadLong() : 0);
+    }
 }
 
 /// <summary>Outbound ItemRepack (vfunc_28 "onRePacking" @0x140f61b60): u8 1, i64 the scroll (m_nOwner), i64 the item.</summary>
