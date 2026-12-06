@@ -29,8 +29,8 @@ public partial class HudScene
         CloseLulluBoxMovie();
         var c = new ItemLulluBoxDialogController
         {
-            TagCount = tag => inventory?.BagCountOfTag(tag) ?? 0,
-            FindByTag = tag => inventory?.FindFirstByTag(tag),
+            TagCount = BagCountOfTag,
+            FindByTag = BagFirstByTag,
             RequestUse = (key, mode) => inventory?.FunctionUse(key, mode) ?? false,
             Self = () => inventory?.Wearer?.Invoke() is { } me ? (me.JobGroup, me.Gender) : null,
             Mesos = () => hudModel.HasLocalPlayer ? hudModel.Player.Mesos : 0,

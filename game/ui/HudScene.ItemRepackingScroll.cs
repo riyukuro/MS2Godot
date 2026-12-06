@@ -54,7 +54,7 @@ public partial class HudScene
             ScrollUid = scrollUid,
             Send = live.SendItemRepack,
             FindItem = uid => ScrollItem(live, uid),
-            CountItem = id => inventory?.BagCountOf(id) ?? 0,
+            CountItem = BagCountOf,
             ServerTime = () => live.ServerTime,
             PlayerName = () => hudModel.HasLocalPlayer ? hudModel.Player.Name : "",
             // the client reads into the shared CItem; here the inventory's record is replaced and redraws (FUN_141999e00)

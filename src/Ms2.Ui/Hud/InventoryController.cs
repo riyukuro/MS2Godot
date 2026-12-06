@@ -1669,7 +1669,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     public long? InvenSlotUid(string name) => SlotIndexOf(name) is int i and >= 0 ? View?.ItemAt(View.Tab, i)?.Uid ?? 0 : null;
 
     /// <summary>FindItemByUid over the view (<see cref="InventoryView.FindByUid"/>).</summary>
-    public Item FindItem(long uid) => View?.FindByUid(uid) is { } e && Model != null ? ToItem(e, Model.Tables.Items) : null;
+    public Item FindItem(long uid) => FindItem(View, Model?.Tables.Items, uid);
 
     /// <summary>CItemTransfer::HasBindingRule (itemsocketsystemutil.cpp:2788, rule &amp; 8) and no binding (HasBinding, :2795): the
     /// client asks first, box 17 / 0x11, and sends only on its confirm.</summary>

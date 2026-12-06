@@ -29,8 +29,8 @@ public partial class HudScene
         CloseGachaBoxMovie();
         var c = new ItemGachaBoxDialogController
         {
-            FindItemById = id => id == item.ItemId && inventory?.FindItem(item.Uid) is { } same ? same : inventory?.FindFirstById(id),
-            HaveCount = id => inventory?.BagCountOf(id) ?? 0,
+            FindItemById = id => id == item.ItemId && BagItem(item.Uid) is { } same ? same : BagFirstById(id),
+            HaveCount = BagCountOf,
             RequestUse = (box, mode) => inventory?.FunctionUse(box, mode) ?? false,
             Self = () => inventory?.Wearer?.Invoke() is { } me ? (me.JobGroup, me.Gender) : null,
             Send = request => live?.SendShop(request),

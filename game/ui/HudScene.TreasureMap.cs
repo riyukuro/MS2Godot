@@ -25,8 +25,8 @@ public partial class HudScene
         CloseTreasureMapMovie();
         var c = new ItemTreasureMapDialogController
         {
-            CategoryItems = cat => inventory?.CategoryItems(cat) ?? System.Array.Empty<Ms2.Ui.Items.Item>(),
-            FindByUid = uid => inventory?.FindItem(uid),
+            CategoryItems = BagCategory,
+            FindByUid = BagItem,
             RequestUse = (item, arg) => inventory?.RequestUseItem(item, arg) ?? false,
             Send = request => live.SendShop(request),
             Mesos = () => hudModel.HasLocalPlayer ? hudModel.Player.Mesos : 0,

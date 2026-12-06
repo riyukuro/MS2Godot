@@ -31,8 +31,8 @@ public partial class HudScene
         var c = new SelectItemBoxController
         {
             ItemUid = item.Uid,
-            FindItem = uid => uid == item.Uid ? item : inventory?.FindItem(uid),
-            HaveCount = id => inventory?.BagCountOf(id) ?? 0,
+            FindItem = uid => uid == item.Uid ? item : BagItem(uid),
+            HaveCount = BagCountOf,
             SystemSound = key => FieldAudio.Instance?.PlayUi(key),
             OpenContents = (box, indices) => inventory?.OpenItemBoxContents(box, indices),
             GetBoxItems = boxId =>
@@ -63,7 +63,7 @@ public partial class HudScene
         var c = new ItemMultiOpenBoxController(hudModel.Tables.ItemBoxMultiOpenMaxCount)
         {
             NowMs = () => (long)Time.GetTicksMsec(),
-            InBag = id => inventory?.BagCountOf(id) > 0,
+            InBag = id => BagCountOf(id) > 0,
             Send = request => live?.SendItemBox(request),
             ShowNotice = text => MessageBoxQueue.Show(MessageBoxQueue.Create(0, text, null, "")),
         };

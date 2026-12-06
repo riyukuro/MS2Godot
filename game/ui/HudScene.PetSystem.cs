@@ -82,9 +82,9 @@ public partial class HudScene
         c.Checker = petNameChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language);
         c.CollectCount = live.Pets.GetCountByKey;
         c.NpcKnown = id => World.FieldContents.Npcs(assets.Packs).Find((int)id) != null;   // FindNpcData(pet id)
-        c.TabItems = cat => inventory?.CategoryItems(cat) ?? Array.Empty<Item>();
-        c.FindItem = uid => inventory?.FindItem(uid);
-        c.TabSlotCount = tab => inventory?.View?.Capacity(tab) ?? 0;
+        c.TabItems = BagCategory;
+        c.FindItem = BagItem;
+        c.TabSlotCount = tab => BagView?.Capacity(tab) ?? 0;
         c.SummonUid = () => live.Pets.SummonUid;
         c.FusionCount = () => live.Me?.User?.PetFusionCount ?? 0;
         c.ServerTime = () => live.ServerTime;
@@ -103,8 +103,8 @@ public partial class HudScene
         c.ChatLine = (text, kind) => ChatLog.AddSystemLine(text, kind);
         c.PetBag = () => live.Pets.Inventory;
         c.PlayingScoreUid = () => live.PlayingScoreUid;
-        c.InventoryBag = () => inventory?.View;
-        c.ItemSoundByUid = uid => { if (inventory?.FindItem(uid) is { } i) PlayItemSound(i.Data); };   // PlayItemSoundByUid
+        c.InventoryBag = () => BagView;
+        c.ItemSoundByUid = uid => { if (BagItem(uid) is { } i) PlayItemSound(i.Data); };   // PlayItemSoundByUid
         c.ShiftHeld = () => Input.IsKeyPressed(Key.Shift);
         c.WornFor = item => inventory?.WornCompare(item);
         BindBoxAnswers();
@@ -113,20 +113,20 @@ public partial class HudScene
     /// <summary>HandleComposeBindPetButton's answer (uimessagebox.cpp:1689) on the open pet window's compose page.</summary>
     bool PetComposeBindPet(int button, long itemUid) =>
         hudModel.HasLocalPlayer
-        && PetSystemDialogController.AnswerBindPet<PetComposePage>(PetSystemOpen ? petSystem : null, uid => inventory?.FindItem(uid),
+        && PetSystemDialogController.AnswerBindPet<PetComposePage>(PetSystemOpen ? petSystem : null, BagItem,
             button, itemUid, p => p.SendComposeRequest(true));
 
     /// <summary>HandleEvolutionBindPetButton's answer (uimessagebox.cpp:1720) on the open pet window's evolution page.</summary>
     bool PetEvolutionBindPet(int button, long itemUid) =>
         hudModel.HasLocalPlayer
-        && PetSystemDialogController.AnswerBindPet<PetEvolutionPage>(PetSystemOpen ? petSystem : null, uid => inventory?.FindItem(uid),
+        && PetSystemDialogController.AnswerBindPet<PetEvolutionPage>(PetSystemOpen ? petSystem : null, BagItem,
             button, itemUid, p => p.OnPetEnchant(true));
 
     /// <summary>HandleStudyBindPetButton's answer (uimessagebox.cpp:1778) to "remakeOptionBindPet" on the open pet window's remake
     /// option page.</summary>
     bool PetRemakeOptionBindPet(int button, long itemUid) =>
         hudModel.HasLocalPlayer
-        && PetSystemDialogController.AnswerBindPet<PetRemakeOptionPage>(PetSystemOpen ? petSystem : null, uid => inventory?.FindItem(uid),
+        && PetSystemDialogController.AnswerBindPet<PetRemakeOptionPage>(PetSystemOpen ? petSystem : null, BagItem,
             button, itemUid, p => p.OnPetRemakeOption(true));
 
     /// <summary>UIOtherPetSystemDialog::ShowPet(owner, pet): a closed window opens with the pet, an open one takes it.</summary>

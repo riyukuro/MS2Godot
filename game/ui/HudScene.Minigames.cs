@@ -242,7 +242,7 @@ public partial class HudScene
                     ShowBox = MessageBoxQueue.Show,
                     SystemNotice = SystemNoticeText,
                     ReplaceObjectAndValueWords = ReplaceWords,
-                    ItemCountOf = id => inventory?.BagCountOf(id) ?? 0,
+                    ItemCountOf = BagCountOf,
                     Rewards = () => live.BlueMarble.Rewards,
                 };
                 blueMarble = c;

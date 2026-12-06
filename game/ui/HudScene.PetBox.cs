@@ -27,8 +27,8 @@ public partial class HudScene
         ClosePetBoxMovie();
         var c = new ItemPetBoxDialogController
         {
-            TagCount = tag => inventory?.BagCountOfTag(tag) ?? 0,
-            FindByTag = tag => inventory?.FindFirstByTag(tag),
+            TagCount = BagCountOfTag,
+            FindByTag = BagFirstByTag,
             RequestUse = (box, mode) => inventory?.FunctionUse(box, mode) ?? false,
             Self = () => inventory?.Wearer?.Invoke() is { } me ? (me.JobGroup, me.Gender) : null,
             PlaySound = key => FieldAudio.Instance?.PlayUi(key),
