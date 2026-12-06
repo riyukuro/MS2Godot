@@ -1081,8 +1081,18 @@ public partial class WorldMapTests
         Assert.That((box.Type, box.HasCallback), Is.EqualTo((1, true)));
         Assert.That(box.Msg, Is.EqualTo(Fill(Key("s_err_cash_taxi_need_advanced_ticket_merat"), 195L)), "MeratAirTaxiPrice 390 less half");
         r.Boxes.Clear();
+        // the platform's check (CClientPlatformBase::vfunc_40, ms2clientplatformbase.cpp:316): GetMeratBalance() - price >= 0,
+        // the undiscounted MeratAirTaxiPrice
+        c.Merats = () => 389;
         box.Callback(0, box);
-        Assert.That((r.Boxes.Count, r.Called.Count), Is.EqualTo((0, 0)), "no platform merat check: nothing");
+        Assert.That(r.Boxes.Select(b => b.Msg), Is.EqualTo(new[] { MessageBoxData.Common(0x35) }), "389 merats: notice 0x35");
+        Assert.That(r.Called, Is.Empty, "389 merats: no call");
+        r.Boxes.Clear();
+        c.Merats = () => 390;
+        box.Callback(0, box);
+        Assert.That(r.Boxes, Is.Empty);
+        Assert.That(r.Called, Is.EqualTo(new[] { (int)r.Target }), "390 merats: the call to the field");
+        r.Called.Clear();
         long asked = 0;
         c.MeratPlatformCheck = p => { asked = p; return false; };
         box.Callback(0, box);

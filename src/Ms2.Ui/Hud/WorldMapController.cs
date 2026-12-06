@@ -1013,9 +1013,12 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     public ICollection<int> WarpOpenContinents = Array.Empty<int>();
     /// <summary>CFieldDataCli::GetShadowContinent != 0 for a continent code (MapContinentTable's shadowContinent).</summary>
     public Func<int, bool> IsShadowContinent = _ => false;
-    /// <summary>IClientPlatform vfunc_40(price), OnTaxiMeratConfirm's merat check. STILL-OPEN: the platform is not ported; null
-    /// makes the merat box's yes do nothing.</summary>
+    /// <summary>GetMeratBalance, the merats held (the wallet's sum, else the plain merat count).</summary>
+    public Func<long> Merats = () => 0;
+    /// <summary>IClientPlatform vfunc_40(price), OnTaxiMeratConfirm's merat check: CClientPlatformBase::vfunc_40
+    /// (ms2clientplatformbase.cpp:316), GetMeratBalance() - price &gt;= 0 (the KMS platform does not override it).</summary>
     public Func<long, bool> MeratPlatformCheck;
+    bool MeratsCover(long price) => MeratPlatformCheck?.Invoke(price) ?? Merats() - price >= 0;
     /// <summary>TSingleton&lt;CCashCallManager&gt;::FUN_140b030b0(field) (<see cref="CashCall.Start"/>); null does nothing.</summary>
     public Action<int> StartCashCall;
 
@@ -1115,12 +1118,11 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     }
 
     /// <summary>OnTaxiMeratConfirm (@0x141b5ae00, :1466): yes: the platform's merat check of MeratAirTaxiPrice, failing: notice 0x35;
-    /// else TakeCashTaxi. Without the platform (<see cref="MeratPlatformCheck"/> null) nothing happens.</summary>
+    /// else TakeCashTaxi.</summary>
     bool OnTaxiMeratConfirm(int button, MessageBoxData data)
     {
         if (button != 0) return true;
-        if (MeratPlatformCheck == null) return true;
-        if (!MeratPlatformCheck(MeratAirTaxiPrice)) { Notice(0x35); return true; }
+        if (!MeratsCover(MeratAirTaxiPrice)) { Notice(0x35); return true; }
         TakeCashTaxi((int)taxiTarget);
         return true;
     }

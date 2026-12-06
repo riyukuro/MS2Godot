@@ -2937,6 +2937,7 @@ public partial class HudScene : Node, IUiStageHost
         c.TurnForTaxiCall = r => Ms2Godot.Net.LiveSession.Instance?.TurnForTaxiCall(r);
         c.StationNear = () => Ms2Godot.Net.LiveSession.Instance?.TaxiStationNear ?? false;
         c.Mesos = () => hudModel.HasLocalPlayer ? hudModel.Player.Mesos : 0;   // DAT_143ab2898
+        c.Merats = () => hudModel.HasLocalPlayer ? Ms2.Ui.Shop.CurrencyWallet.Merat(hudModel.Player) : 0;   // GetMeratBalance
         c.PlayerRiding = () => Ms2Godot.Net.LiveSession.Instance?.TaxiPlayerRiding ?? false;
         c.RideeData = () => Ms2Godot.Net.LiveSession.Instance?.OwnRideeData ?? (false, 0, false);
         c.SendPacket = p =>
