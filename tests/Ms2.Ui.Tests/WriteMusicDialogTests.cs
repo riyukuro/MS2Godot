@@ -691,4 +691,3 @@ public class WriteMusicDialogTests
         Assert.That(Rt.ToNumber(r.Host.Get(line, "x")), Is.EqualTo(WriteMusicDialogController.RollLeft));
     }
 }
-
