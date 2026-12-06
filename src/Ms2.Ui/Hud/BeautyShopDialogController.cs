@@ -25,6 +25,8 @@ public interface IBeautyCustomize
     void UpdateEditItems();
     void CommitSlot(int slot);
     void RestoreSlot(int slot);
+    /// <summary>Customize::SelectSlot: the slot's worn item becomes the edit item (the item edit dialog selects slot 6 at its load).</summary>
+    void SelectSlot(int slot) { }
 }
 
 /// <summary>

@@ -5532,6 +5532,7 @@ public partial class HudScene : Node, IUiStageHost
         CinematicTick();                                      // UICutSceneCinematic's pane (0x4e52)
         MassiveEventTick();                                   // UIMassiveEvent::vfunc_15: the step countdown
         MusicConcertTick();
+        itemEditFlow.Current?.Tick();                         // UIItemEditDialog::vfunc_15
         InstrumentTick();                                     // UIPlayInstrumentDialog::vfunc_72
         WriteMusicTick();                                     // UIWriteMusicDialog::vfunc_72
         TriggerTimerTick();                                   // UITriggerTimerDialog::vfunc_72

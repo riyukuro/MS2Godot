@@ -23,7 +23,8 @@ public partial class HudScene
     readonly BeautyShopFlow beautyFlow = new();
     readonly BeautyStyleFlow beautyStyleFlow = new();
     readonly ItemColoringFlow itemColoringFlow = new();
-    MovieDialog beautyMovie, beautyStyleMovie, itemColoringMovie;
+    readonly ItemEditFlow itemEditFlow = new();
+    MovieDialog beautyMovie, beautyStyleMovie, itemColoringMovie, itemEditMovie;
     long beautyPreviewUid;
     BeautyTalkCommand beautyTalk;
     readonly BeautyShopScene beautyScene = new();   // UISceneGameBeautyShop's state (uiscenegame.cpp:401-697)
@@ -50,7 +51,7 @@ public partial class HudScene
         beautyFlow.SendOpenRequest = uid => live.SendBeauty(new BeautyOpenRequest(uid));   // SendBeauty (scenestategame.cpp:8714)
         beautyTalk = new BeautyTalkCommand
         {
-            Shop = beautyFlow, Style = beautyStyleFlow, Coloring = itemColoringFlow, Log = m => GD.Print(m),
+            Shop = beautyFlow, Style = beautyStyleFlow, Coloring = itemColoringFlow, Edit = itemEditFlow, Log = m => GD.Print(m),
             TalkNpcId = () => live.TalkNpcRow?.Id ?? 0,   // UITalkManager::GetTalkNpcId @0x141b212f0 = CNpc::GetNpcId: the npc data id, not the field object id (the enter request carries it)
             Send = live.SendBeauty, EndTalk = () => live.EndTalk(),   // SendNpcTalkMode0
         };
@@ -63,10 +64,15 @@ public partial class HudScene
         itemColoringFlow.Show = ShowItemColoring;
         itemColoringFlow.Log = m => GD.Print(m);
         itemColoringFlow.CreateCustomize = () => CreateItemColoringCustomize(live);
-        void OnBeautyPacket(byte[] body) => BeautyPacketRouter.Route(body, beautyFlow, beautyStyleFlow, m => GD.Print(m), itemColoringFlow, live.GameProfile);
+        itemEditFlow.CreateController = () => CreateItemEdit(live);
+        itemEditFlow.Show = ShowItemEdit;
+        itemEditFlow.Log = m => GD.Print(m);
+        itemEditFlow.CreateCustomize = () => CreateBeautyCustomize(live);
+        void OnBeautyPacket(byte[] body) => BeautyPacketRouter.Route(body, beautyFlow, beautyStyleFlow, m => GD.Print(m), itemColoringFlow, live.GameProfile, itemEditFlow);
         void OnOwnItem(int itemId)   // vfunc_24 of the item event listeners
         {
             itemColoringFlow.Current?.OnItemDyed(itemId);
+            itemEditFlow.Current?.OnItemUpdated();   // vfunc_24 @0x1419bd210
             beautyFlow.Current?.OnItemEvent();   // vfunc_24 (uibeautyshopdialog.cpp:896-925)
         }
         // OnItemPutOn (scenestategame.cpp:3112-3123): with the beauty shop's sub scene the hub's vfunc_20 runs for slots 1, 3 and 2 only
@@ -91,6 +97,7 @@ public partial class HudScene
             MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop);
             beautyStyleFlow.Shutdown();
             itemColoringFlow.Shutdown();
+            itemEditFlow.Shutdown();
             beautyTalk = null;
             unwatchBeauty = null;
         };
@@ -324,6 +331,18 @@ public partial class HudScene
         var m = itemColoringMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () => { m.Host.Unload(); m.QueueFree(); if (itemColoringMovie == m) itemColoringMovie = null; };
         GD.Print($"item coloring: load={m.Loaded}");
+        uiRoot.AddChild(m);
+    }
+
+    /// <summary>The item edit dialog's controller. STILL-OPEN: see <see cref="ItemEditDialogController"/>.</summary>
+    ItemEditDialogController CreateItemEdit(Ms2Godot.Net.LiveSession live) => new();
+
+    void ShowItemEdit(ItemEditDialogController c)
+    {
+        if (itemEditMovie != null) { itemEditMovie.Host.Unload(); itemEditMovie.QueueFree(); itemEditMovie = null; }
+        var m = itemEditMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        c.Unloaded += () => { m.Host.Unload(); m.QueueFree(); if (itemEditMovie == m) itemEditMovie = null; };
+        GD.Print($"item edit: load={m.Loaded}");
         uiRoot.AddChild(m);
     }
 }

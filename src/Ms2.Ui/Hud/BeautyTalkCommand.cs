@@ -6,9 +6,8 @@ namespace Ms2.Ui.Hud;
 /// The NPC talk's beauty open-dialog actions (UITalkManager::FUN_141b1eb90, uitalkcinematic.cpp:1190-1196): "BeautyShopDialog"
 /// (OpenBeautyShopDialog @0x141b1f920) and "BeautyStyleDialog" (OpenBeautyStyleDialog @0x141b1fa20, always dialog 0x4f03 type 4),
 /// both ending in OpenTalkDialog @0x141b1faa0. The open itself is the flows' own Open; the talk's tail (SendNpcTalkMode0) is the host's
-/// <see cref="EndTalk"/>. STILL-OPEN: SetPalette(npc) on the shop dialog 0x4eee; FindNpcData(npc) (only a talking npc is checked);
-/// dialog 0x4e24 (mirror), whose window is not ported, does nothing; the sub scene's "openDialog" message
-/// and SetKeyGroup (the flows' Show hooks stand in for the sub scene).
+/// <see cref="EndTalk"/>. STILL-OPEN: SetPalette(npc) on the shop dialog 0x4eee; FindNpcData(npc) (only a talking npc is checked); the sub scene's "openDialog" message
+/// and SetKeyGroup (the flows' Show hooks stand in for the sub scene). Kind "mirror" (dialog 0x4e24) opens the item edit dialog.
 /// </summary>
 public sealed class BeautyTalkCommand
 {
@@ -18,6 +17,7 @@ public sealed class BeautyTalkCommand
     public BeautyShopFlow Shop;
     public BeautyStyleFlow Style;
     public ItemColoringFlow Coloring;
+    public ItemEditFlow Edit;
     /// <summary>The talking npc's data id (GetTalkNpcId, CNpc::GetNpcId); 0 when none.</summary>
     public System.Func<int> TalkNpcId = () => 0;
     /// <summary>SendBeauty's queue (FUN_140710590): the enter request.</summary>
@@ -88,7 +88,8 @@ public sealed class BeautyTalkCommand
                 ShopId => Shop?.Open() ?? false,
                 StyleId => Style?.Open() ?? false,
                 ItemColorId => Coloring?.Open() ?? false,
-                _ => false,   // 0x4e24 / 0: not ported
+                MirrorId => Edit?.Open() ?? false,
+                _ => false,   // 0
             };
             if (!opened) Log($"beauty talk: dialog 0x{dialogId:x} did not open");
             if (mode != 0) Send?.Invoke(BeautyEnterRequest.Create(npc, (byte)mode));

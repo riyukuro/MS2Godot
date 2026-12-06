@@ -57,15 +57,21 @@ public sealed class BeautyStyleFlow
 
 /// <summary>
 /// Inbound 0x31 has one opcode and two readers: UIBeautyShopDialog::OnBeautyShopPacket (<see cref="BeautyShopPacket"/>) and
-/// UIBeautyShopStyleDialog's FUN_140f05a80 (<see cref="BeautyStylePacket"/>), and UIItemColoringDialog's (<see cref="BeautyColoringPacket"/>). Each dialog registers its handler at open and removes
+/// UIBeautyShopStyleDialog's FUN_140f05a80 (<see cref="BeautyStylePacket"/>), UIItemColoringDialog's (<see cref="BeautyColoringPacket"/>) and UIItemEditDialog's (<see cref="BeautyEditPacket"/>). Each dialog registers its handler at open and removes
 /// it at close, so the body goes to the dialog that is open, and the style dialog first when both are.
 /// </summary>
 public static class BeautyPacketRouter
 {
-    public static void Route(byte[] body, BeautyShopFlow shop, BeautyStyleFlow style, Action<string> log, ItemColoringFlow coloring = null, ProtocolProfile profile = null)
+    public static void Route(byte[] body, BeautyShopFlow shop, BeautyStyleFlow style, Action<string> log, ItemColoringFlow coloring = null, ProtocolProfile profile = null, ItemEditFlow edit = null)
     {
         profile ??= ProtocolProfile.Kms2525;
-        if (coloring is { IsOpen: true })
+        if (edit is { IsOpen: true })
+        {
+            var ep = BeautyEditPacket.Read(new ByteReader(body));
+            log($"live: item edit mode {ep.Mode}");
+            edit.OnPacket(ep);
+        }
+        else if (coloring is { IsOpen: true })
         {
             var cp = BeautyColoringPacket.Read(new ByteReader(body), profile);
             log($"live: item coloring mode {cp.Mode}");

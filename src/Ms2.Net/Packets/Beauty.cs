@@ -174,6 +174,20 @@ public sealed record BeautyColoringRequest(BeautyColorItem[] Items) : BeautyRequ
 }
 
 /// <summary>
+/// Inbound 0x31 as UIItemEditDialog's handler (vfunc_79 @0x1419bcfd0, uiitemeditdialog.cpp) reads it: a mode byte; 8 is the
+/// result code (i32). Every other mode reads nothing.
+/// </summary>
+public sealed record BeautyEditPacket(int Mode) {
+    public int Result;
+
+    public static BeautyEditPacket Read(ByteReader r) {
+        var p = new BeautyEditPacket(r.ReadByte());
+        if (p.Mode == 8) p.Result = r.ReadInt();
+        return p;
+    }
+}
+
+/// <summary>
 /// Inbound 0x31 as UIItemColoringDialog::OnBeautyShopPacket (@0x1419b00b0, uiitemcoloringdialog.cpp:937) reads it: a mode byte.
 /// 1: the shop kind byte (m_1a0) and <see cref="BeautyShopData"/> (m_1a8); 8: the result code (i32). Other modes read nothing.
 /// </summary>
