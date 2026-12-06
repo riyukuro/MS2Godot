@@ -77,13 +77,28 @@ public class MinigamesBPacketTests
         var m = PlayArcadeMessage.Read(r);
         Assert.That((m.Result.Value0, m.Result.Value4), Is.EqualTo((10, 50)));
         Assert.That(m.Result.Items, Has.Count.EqualTo(2));
-        Assert.That(m.Result.Items[0], Is.EqualTo(new ArcadeResultItem(20300001, 3, 4, true, false, false, true)));
+        Assert.That(m.Result.Items[0], Is.EqualTo(new GuildStorageItem(20300001, 3, 4, true, false, false, true)));
+        Assert.That(r.Available, Is.EqualTo(0));
+    }
+
+    /// <summary>Mode 7, UIMicroGameCoupleDance::OnCoupleEvent (@0x140e647c0): bool show, then the countdown only when shown.</summary>
+    [Test]
+    public void PlayArcadeButtonsReadTheCountdownOnlyWhenShown()
+    {
+        var r = Reader(w => { w.WriteByte(7); w.WriteBool(true); w.WriteInt(7); });
+        var m = PlayArcadeMessage.Read(r);
+        Assert.That((m.Mode, m.On, m.Time), Is.EqualTo((PlayArcadeMessage.Buttons, true, 7)));
+        Assert.That(r.Available, Is.EqualTo(0));
+        r = Reader(w => { w.WriteByte(7); w.WriteBool(false); });
+        m = PlayArcadeMessage.Read(r);
+        Assert.That((m.On, m.Time), Is.EqualTo((false, 0)));
         Assert.That(r.Available, Is.EqualTo(0));
     }
 
     [Test]
     public void PlayArcadeRequestsWriteTheClientsBytes()
     {
+        Assert.That(BytesOf(new PlayArcadeDanceRequest(3)), Is.EqualTo(new byte[] { 0xb, 3, 0, 0, 0 }), "SendPlayArcade @0x140e64a90");
         Assert.That(BytesOf(new PlayArcadeEnterRequest(5)), Is.EqualTo(new byte[] { 10, 5, 0, 0, 0 }));
         Assert.That(BytesOf(new PlayArcadeRegionRequest()), Is.EqualTo(new byte[] { 9, 0, 0, 0 }));
         Assert.That(new PlayArcadeEnterRequest(1).Op, Is.EqualTo(Outbound.PlayArcade));

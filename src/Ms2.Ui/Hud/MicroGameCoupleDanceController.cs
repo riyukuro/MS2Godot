@@ -10,8 +10,9 @@ namespace Ms2.Ui.Hud;
 /// arcade variant (FUN_140e64590: dances 1, 2, 3, popUp(d0, d1, d2, time)). onSelectDance(dance) → SelectDance (mode 0) or
 /// SendPlayArcade (mode 1); onSelectTimeUp → SendDanceSelection (mode 0) or nothing (mode 1, FUN_140e64e70 is empty);
 /// onRandChat is the movie's progress step (the client's vfunc_28 does not handle it).
-/// STILL-OPEN: the mode 1 send (SendOp::PlayArcade, byte 0xb and the code 2, 1, 3 for the dance slot 0, 1, 2; SendPlayArcade
-/// @0x140e64a90) is an arcade packet another bundle owns: <see cref="PlayArcade"/> stays an unwired delegate. The dance list's shuffle
+/// Mode 1 is shown and hidden by PlayArcade mode 7 (OnCoupleEvent @0x140e647c0); its pick is the PlayArcade send (byte 0xb and the
+/// code 2, 1, 3 for the dance slot 0, 1, 2; SendPlayArcade @0x140e64a90) the owner wires to <see cref="PlayArcade"/>.
+/// STILL-OPEN: the dance list's shuffle
 /// (FUN_140e64270) builds its vector with the event's dance count of leading zeros and then pushes 0..n-1, which is read here as the
 /// plain 0..n-1 shuffle. The dialog's place (UpdatePosition) is the owner's.
 /// </summary>
@@ -30,7 +31,7 @@ public sealed class MicroGameCoupleDanceController : UiController
 
     /// <summary>The micro game send (SendOp 0xA8).</summary>
     public Action<MicrogameSend> Send = _ => { };
-    /// <summary>SendPlayArcade @0x140e64a90 (mode 1): the arcade code. Not wired here (the arcade packets are another bundle's).</summary>
+    /// <summary>SendPlayArcade @0x140e64a90 (mode 1): the arcade code.</summary>
     public Action<int> PlayArcade = _ => { };
     /// <summary>The running event's id and dance count, and the own player's round (the state's GetRound); null without a context.</summary>
     public Func<(int EventId, int DanceCount)?> Context = () => null;

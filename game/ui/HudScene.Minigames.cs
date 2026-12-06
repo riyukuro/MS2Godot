@@ -14,8 +14,9 @@ namespace Ms2Godot.Ui;
 /// and its movie is loaded by <c>FUN_141924680</c> (no local player, no dialog).
 /// STILL-OPEN: where the client creates these dialog objects (Unk_SSGGetDialog's lookup) is not traced; the controllers here exist
 /// from the first packet or open. The PlayArcade mode 0 HUD hiding (SetHideReason(2), CUIService::FUN_141add0b0 of 0x4e3d and
-/// 0x4e51, SetMovieLayerVisible(8), the HP bar refresh), mode 14's player state flag 0x200 and mode 2's result dialog 0x4ee5
-/// (UIDarkStreamResultDialog has no controller) are engine plumbing this HUD does not have.
+/// 0x4e51, SetMovieLayerVisible(8), the HP bar refresh) and mode 14's player state flag 0x200 are engine plumbing this HUD does
+/// not have. Mode 2 opens the result dialog 0x4ee5 in its arcade mode (<see cref="ShowStreamResult"/>); mode 7 is the dance
+/// buttons (0x4f70, <see cref="MicroGameCoupleDanceController"/> in its arcade mode).
 /// </summary>
 public partial class HudScene
 {
@@ -96,6 +97,8 @@ public partial class HudScene
             }
             case PlayArcadeMessage.ScoreUpdate: EnsureScoreDialog().SetCur(m.Score); break;
             case PlayArcadeMessage.ResultMode:
+                ShowStreamResult(m.Result, true);   // CloseDialog(0x4ee4), OpenDialog(0x4ee5), SetMode(true), ReadResultPacket
+                break;
             case PlayArcadeMessage.CloseScore:
                 if (ScoreDialogOpen) scoreDialog.Close();
                 break;
@@ -111,6 +114,13 @@ public partial class HudScene
         }
         EnsureArcadeMain().OnPlayArcade(m);
         EnsureArcadeLife().OnPlayArcade(m);
+        // UIMicroGameCoupleDance::OnCoupleEvent (@0x140e647c0): mode 7 shows the three dance buttons in the arcade mode with the
+        // packet's countdown, or hides them
+        if (m.Mode == PlayArcadeMessage.Buttons)
+        {
+            if (m.On) { EnsureMicroDance().Show(1, m.Time); OpenMicroDance(); }
+            else microDance?.Hide();
+        }
         EnsureArcadeText().OnPlayArcade(m);
     }
 

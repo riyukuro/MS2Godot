@@ -16,9 +16,10 @@ namespace Ms2Godot.Ui;
 /// The banner over the local player follows the manager's banner state (<see cref="Net.LiveBanners.SetOwn"/>), and a click on any
 /// player's banner comes back as UIBanner's listeners (UIBannerEventListenerRpsGame::vfunc_1 @0x140bac2f0,
 /// UIBannerEventListenerCoupleDance::vfunc_1 @0x140bac880) with that player's character id.
-/// STILL-OPEN: the character states' animation and stage machines, the PC emoticons (emo_rpsgame_paper / rock / scissors), the
-/// open of the event window from the game menu, and the mode 1 arcade send, which another bundle's
-/// arcade packets own (see <see cref="MicroGameCoupleDanceController.PlayArcade"/>).
+/// The arcade mode of the dance buttons (PlayArcade mode 7) is shown by <see cref="OnPlayArcade"/>; its pick goes out as PlayArcade
+/// (<see cref="PlayArcadeDanceRequest"/>).
+/// STILL-OPEN: the character states' animation and stage machines, the PC emoticons (emo_rpsgame_paper / rock / scissors) and the
+/// open of the event window from the game menu.
 /// <para>
 /// The rock paper scissors emoticons hang on those states (statemicrogame.cpp). PlayCard (@0x140b87310) runs only at sub state 0x9a.
 /// It hides 0x4f60, keeps the card, the mode and the card's action name, and goes to 0x9b, where the PC plays that emotion. Once
@@ -195,6 +196,7 @@ public partial class HudScene
         var c = new MicroGameCoupleDanceController
         {
             Send = p => Net.LiveSession.Instance?.SendMicrogame(p),
+            PlayArcade = code => Net.LiveSession.Instance?.SendMinigame(new PlayArcadeDanceRequest(code)),
             Context = () => Net.LiveSession.Instance?.CoupleDanceValue.Get() is { } e ? (e.EventId, e.Dances.Count) : ((int, int)?)null,
             Round = () => microgame?.State == MicrogameManager.StateDance ? microgame.DanceRound : null,
         };

@@ -37,16 +37,21 @@ public partial class HudScene
                 if (ScoreDialogOpen) scoreDialog.SetCur(packet.Score);
                 break;
             case DarkStreamPacket.ShowResult:
-            {
-                if (ScoreDialogOpen) scoreDialog.Close();   // mode 2 (scenestategame.cpp:8136-8145) asks for no local player
-                if (!DarkStreamResultOpen) OpenDarkStreamResult();
-                if (!DarkStreamResultOpen) return;
-                darkStreamResult.SetMode(false);
-                darkStreamResult.ReadResult(packet.Result);
-                GD.Print($"dark stream result: {packet.Result.Value0},{packet.Result.Value1},{packet.Result.Value2},{packet.Result.Value3},{packet.Result.Value4} items {darkStreamResult.Items.Count}/{packet.Result.Items.Count} pending={darkStreamResult.Pending} load={darkStreamResultMovie?.Loaded}");
+                ShowStreamResult(packet.Result, false);   // mode 2 (scenestategame.cpp:8136-8145) asks for no local player
                 break;
-            }
         }
+    }
+
+    /// <summary>The result of a dark stream (SetMode(false), OnDarkStream mode 2) or an arcade game (SetMode(true), OnPlayArcade
+    /// mode 2, scenestategame.cpp:8257-8266): the score dialog 0x4ee4 closes, the result dialog 0x4ee5 opens and reads it.</summary>
+    void ShowStreamResult(DarkStreamResult result, bool arcade)
+    {
+        if (ScoreDialogOpen) scoreDialog.Close();
+        if (!DarkStreamResultOpen) OpenDarkStreamResult();
+        if (!DarkStreamResultOpen) return;
+        darkStreamResult.SetMode(arcade);
+        darkStreamResult.ReadResult(result);
+        GD.Print($"{(arcade ? "arcade" : "dark stream")} result: {result.Value0},{result.Value1},{result.Value2},{result.Value3},{result.Value4} items {darkStreamResult.Items.Count}/{result.Items.Count} pending={darkStreamResult.Pending} load={darkStreamResultMovie?.Loaded}");
     }
 
     void OpenDarkStreamResult()
