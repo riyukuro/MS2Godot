@@ -27,6 +27,8 @@ public static class GameMenuBindings
         0x4f2f,
         // the pet window (0x4f38): entry 39 and the key row 400035
         0x4f38,
+        // the beauty list (entry 17 "beauty", key row 400024)
+        0x4efe,
     };
 
     /// <summary>The m_onClick handlers the HUD answers.</summary>
@@ -45,7 +47,6 @@ public static class GameMenuBindings
         [14] = "maver (maview): the web browser 0x4e6a opens from a url, the entry's url source is not ported",
         [15] = "ugcshop: dialog 0x4ec1 is not ported (FUN_14193b630 also asks CTradeManagerEx::CanStartTrade)",
         [16] = "cashshop: dialog 0x4ebc is not ported (FUN_14193b5b0 shows common box 0xa69 without the cash market flag)",
-        [17] = "beauty: dialog 0x4efe is not ported",
         [21] = "design: dialog 0x4e69 is not ported (FUN_14193bbe0 asks the ugc turms box when not accepted)",
         [22] = "home: the home return flow (FUN_14193b750) and the no-home dialog 0x4f3f are not ported",
         [23] = "vip: dialog 0x4f1b is not ported (FUN_14193bda0 asks feature 0x4a)",

@@ -4098,6 +4098,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == 0x4f1e) ToggleMastery();
         else if (id == 0x4e7a) ToggleDynamicAction();   // UIDynamicActionDialog
         else if (id == 0x4f80) ToggleChatEmoticon();    // UIChatEmoticonDialog
+        else if (id == BeautyListDialogController.UiId) ToggleBeautyList();   // entry 17 "beauty", key row 400024
         else if (id == ChangeJobDialogController.UiId) ToggleChangeJob();
         else if (id == DailyMissionController.UiId) ToggleDailyMission();
         else if (id == WeddingDialogController.UiId) ToggleWedding();

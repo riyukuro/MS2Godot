@@ -106,6 +106,9 @@ public sealed partial class GameTables
         BeautyStyleExpandSlotCount1time = (int)k.Float("BeautyStyleExpandSlotCount1time", BeautyStyleExpandSlotCount1time);
         BeautyStyleDefaultSlotCount = (int)k.Float("BeautyStyleDefaultSlotCount", BeautyStyleDefaultSlotCount);
         BeautyStyleMaxSlotCount = (int)k.Float("BeautyStyleMaxSlotCount", BeautyStyleMaxSlotCount);
+        BeautyHairShopGotoFieldId = k.Int("BeautyHairShopGotoFieldID", BeautyHairShopGotoFieldId);
+        BeautyColorShopGotoFieldId = k.Int("BeautyColorShopGotoFieldID", BeautyColorShopGotoFieldId);
+        BeautyFaceShopGotoFieldId = k.Int("BeautyFaceShopGotoFieldID", BeautyFaceShopGotoFieldId);
         ItemBoxMultiOpenMaxCount = (int)k.Float("ItemBoxMultiOpenMaxCount", ItemBoxMultiOpenMaxCount);
         ItemBoxMultiOpenLimitCount = (int)k.Float("ItemBoxMultiOpenLimitCount", ItemBoxMultiOpenLimitCount);
         MaxClosetMaxCount = (int)k.Float("MaxClosetMaxCount", MaxClosetMaxCount);
@@ -640,6 +643,9 @@ public sealed partial class GameTables
     /// (+0x65c8, default 12: the extra slots on top of the default); clientconstants.h:428-431, constantsblocks.cpp:1023-1026.</summary>
     public long BeautyStyleExpandSlotPrice = 790;
     public int BeautyStyleExpandSlotCount1time = 3, BeautyStyleDefaultSlotCount = 1, BeautyStyleMaxSlotCount = 12;
+    /// <summary>Client::Constants BeautyHairShopGotoFieldID (+0x61f8), BeautyColorShopGotoFieldID (+0x62a8) and BeautyFaceShopGotoFieldID
+    /// (+0x6358) (clientconstants.h:420-424): the salon maps UIBeautyListDialog::IsSalonMap compares the field with (0 = not set).</summary>
+    public int BeautyHairShopGotoFieldId, BeautyColorShopGotoFieldId, BeautyFaceShopGotoFieldId;
     /// <summary>Client::Constants ItemBoxMultiOpenMaxCount (the batch one RequestItemBox carries, UIItemMultiOpenBoxDialog::vfunc_15
     /// min(m_194, it)) and ItemBoxMultiOpenLimitCount (the clamp of the bag count in the use dispatch, +0xa340): the Define
     /// defaults 20 and 1000, unit_1402ab440_constantsblocks.cpp:1220, :1221.</summary>
