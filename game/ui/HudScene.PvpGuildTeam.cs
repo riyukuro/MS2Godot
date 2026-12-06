@@ -64,6 +64,7 @@ public partial class HudScene
             live.FieldPvpHpChanged -= onHp;
             live.GuildVsGameResultReceived -= onVsGame;
             observing.GuildBattleCleared = null;
+            CloseGuildTeamDialogs();
             if (guildTeamMovie != null) { guildTeamMovie.Host.Unload(); guildTeamMovie.QueueFree(); }
             if (guildTeamResultMovie != null) { guildTeamResultMovie.Host.Unload(); guildTeamResultMovie.QueueFree(); }
             guildTeamMovie = guildTeamResultMovie = null;
@@ -75,6 +76,20 @@ public partial class HudScene
     {
         unwatchPvpGuildTeam?.Invoke();
         unwatchPvpGuildTeam = null;
+    }
+
+    /// <summary>
+    /// The guild dialogs' turn in CUIService::CloseClosableDialogs (@0x141adc050, uiservice.cpp:1496-1510): neither has flag 2 (the HUD
+    /// sets flag 0, UIPvPGuildTeamDialog ctor, uipvpguildteamdialog.cpp:148; the result flag 1, UIPvPGuildTeamResultDialog ctor
+    /// @0x1413409a0), so both close at once (vfunc_68) and the result's unload (vfunc_26 @0x141340bb0) sends Pvp 0x68 for a guild
+    /// battle. The field unload (UISceneGamePlay::vfunc_56, uiscenegame.cpp:1150) reaches them through the registry as well; the
+    /// game scene's leave (CSceneStateGame::OnLeave, scenestategame.cpp:1318, and UISceneGame::vfunc_49, uiscenegame.cpp:218) and
+    /// the HUD's end reach them here. A closed dialog is left.
+    /// </summary>
+    void CloseGuildTeamDialogs()
+    {
+        if (guildTeamMovie != null) guildTeam?.CloseAtSceneLeave();
+        if (guildTeamResultMovie != null) guildTeamResult?.CloseAtSceneLeave();
     }
 
     /// <summary>OpenDialog(0x4ec4) when it is closed.</summary>

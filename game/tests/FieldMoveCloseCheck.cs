@@ -19,10 +19,14 @@ namespace Ms2Godot.Tests;
 /// <item>the trigger timer 0x4e95 (as the Trigger packet's timer dialog opens it, HudScene.OnTriggerTimer) and the room timer
 /// 0x4e3a (a RoomTimer start of type 1): the always-on field timers;</item>
 /// <item>the inventory, the character info, the skill book and the quest log: ordinary windows;</item>
+/// <item>the guild battle HUD 0x4ec4 and result 0x4ec7 (flags 0 and 1, neither flag 2), as HudScene.OpenGuildTeam and
+/// ShowGuildTeamResult host them; the result's unload sends Pvp 0x68 for a guild battle (vfunc_26 @0x141340bb0);</item>
 /// </list>
 /// then moves through FieldContents.ServerMove (2000062, then back to 2000001) and checks after each move that every one of them is
 /// closed, that the game menu and quest guide are the same open dialogs and a minimap is open, and that no dialog of MovieDialog.Live is still
-/// open other than the reopened ones (the offline Tria load opens none). Quits with 0 when all hold, else 1.
+/// open other than the reopened ones (the offline Tria load opens none), and that each move sent one 0x68. Last the guild dialogs
+/// open again and the game scene's leave (HudScene.OnSceneLeft, the SceneChange.SceneLeft handler: UISceneGame::vfunc_49,
+/// uiscenegame.cpp:218, runs the same CloseClosableDialogs) must close both and send one more 0x68. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class FieldMoveCloseCheck : Node
 {
@@ -44,6 +48,8 @@ public partial class FieldMoveCloseDriver : Node
     readonly ulong startMs = Time.GetTicksMsec();
     readonly List<(string Name, Func<UiController> Get)> opened = new();
     object minimapSide, gameMenu, questGuideMovie;
+    /// <summary>The Pvp 0x68 requests the guild result sent.</summary>
+    int guildCloses;
 
     static object Get(object o, string name) => o?.GetType().GetField(name, Private)?.GetValue(o);
     static void Set(object o, string name, object v) => o.GetType().GetField(name, Private)!.SetValue(o, v);
@@ -59,7 +65,7 @@ public partial class FieldMoveCloseDriver : Node
 
     bool Settled() => Field.LoadComplete && GetTree().GetFirstNodeInGroup(FieldContents.Group) is FieldContents { Portals: not null };
 
-    enum Phase { Hud, Opening, Moving }
+    enum Phase { Hud, Opening, Moving, SceneLeaveOpening, SceneLeft }
     Phase phase;
     int moves;
 
@@ -78,6 +84,23 @@ public partial class FieldMoveCloseDriver : Node
             return;
         }
         if (hud == null || !IsInstanceValid(hud)) { Fail("the HUD was freed"); Finish(); return; }
+        if (phase == Phase.SceneLeaveOpening)
+        {
+            if (++wait < 30) return;
+            wait = 0;
+            foreach (var (name, get) in opened)
+                if (get() is not { IsClosed: false }) Fail($"{name} did not open before the scene leave");
+            int before = guildCloses;
+            // the handler the live HUD hangs on SceneChange.SceneLeft (HudScene.WatchParty; offline there is no party book to hang it)
+            typeof(HudScene).GetMethod("OnSceneLeft", Private)!.Invoke(hud, null);
+            foreach (var (name, get) in opened)
+                if (get() is { IsClosed: false }) Fail($"scene leave: {name} is still open");
+            if (guildCloses != before + 1) Fail($"scene leave: the guild result sent {guildCloses - before} Pvp 0x68, not 1");
+            GD.Print($"field move close: scene leave: guild 0x68 sent {guildCloses - before}");
+            phase = Phase.SceneLeft;
+            return;
+        }
+        if (phase == Phase.SceneLeft) { Finish(); return; }
         if (phase == Phase.Opening)
         {
             // the movies load over a few frames; then every window must report open before the move
@@ -96,7 +119,13 @@ public partial class FieldMoveCloseDriver : Node
         if (++wait < 30) return;
         wait = 0;
         Check();
-        if (moves == Route.Length) { Finish(); return; }
+        if (moves == Route.Length)
+        {
+            opened.Clear();
+            OpenGuildDialogs();
+            phase = Phase.SceneLeaveOpening;
+            return;
+        }
         OpenAll();
         phase = Phase.Opening;
     }
@@ -118,7 +147,45 @@ public partial class FieldMoveCloseDriver : Node
         Open("character info", () => Call(hud, "ToggleMyInfo"), () => Get(hud, "myInfo") as UiController);
         Open("skill book", () => Call(hud, "ToggleSkillBook"), () => Get(hud, "skillBook") as UiController);
         Open("quest log", () => Call(hud, "ToggleQuestLog"), () => Get(hud, "questLogSide") as UiController);
+        OpenGuildDialogs();
     }
+
+    void OpenGuildDialogs()
+    {
+        Open("guild battle HUD", OpenGuildTeam, () => Get(hud, "guildTeamMovie") != null ? Get(hud, "guildTeam") as UiController : null);
+        Open("guild battle result", OpenGuildResult, () => Get(hud, "guildTeamResultMovie") != null ? Get(hud, "guildTeamResult") as UiController : null);
+    }
+
+    /// <summary>HudScene.OpenGuildTeam with an offline controller: HostPvpDialog puts its movie on the HUD's root.</summary>
+    void OpenGuildTeam()
+    {
+        var c = Get(hud, "guildTeam") as PvPGuildTeamDialogController ?? new PvPGuildTeamDialogController();
+        Set(hud, "guildTeam", c);
+        if (Get(hud, "guildTeamMovie") != null) return;
+        Set(hud, "guildTeamMovie", HostPvp(c, m => { if (Get(hud, "guildTeamMovie") == m) Set(hud, "guildTeamMovie", null); }));
+    }
+
+    /// <summary>HudScene.GuildTeamResult and ShowGuildTeamResult with a guild battle's result (mode 0) whose sends are counted.</summary>
+    void OpenGuildResult()
+    {
+        var c = Get(hud, "guildTeamResult") as PvPGuildTeamResultDialogController;
+        if (c == null)
+        {
+            c = new PvPGuildTeamResultDialogController
+            {
+                Tables = ((UiModel)Get(hud, "hudModel")).Tables,
+                Send = p => { if (p is Ms2.Net.Packets.PvpRequest { Mode: PvPGuildTeamResultDialogController.CloseRequest }) guildCloses++; },
+            };
+            c.SetGuildBattleResult(new Ms2.Net.Packets.PvpGuildBattleResult(new Ms2.Net.Packets.PvpResultGuild("a", 1, 3, 4, 5, ""),
+                new Ms2.Net.Packets.PvpResultGuild("b", 2, 1, 6, -7, ""), 2));
+            Set(hud, "guildTeamResult", c);
+        }
+        if (Get(hud, "guildTeamResultMovie") != null) return;
+        Set(hud, "guildTeamResultMovie", HostPvp(c, m => { if (Get(hud, "guildTeamResultMovie") == m) Set(hud, "guildTeamResultMovie", null); }));
+    }
+
+    MovieDialog HostPvp(UiController c, Action<MovieDialog> dropped) =>
+        (MovieDialog)typeof(HudScene).GetMethod("HostPvpDialog", Private)!.Invoke(hud, new object[] { c, dropped });
 
     void Open(string name, Action open, Func<UiController> get)
     {
@@ -146,6 +213,7 @@ public partial class FieldMoveCloseDriver : Node
             if (get() is { IsClosed: false }) Fail($"move {n}: {name} is still open");
         if (Get(hud, "triggerTimerMovie") != null) Fail($"move {n}: the trigger timer's movie is still loaded");
         if (Get(hud, "timerDialogMovie") != null) Fail($"move {n}: the room timer's movie is still loaded");
+        if (guildCloses != n) Fail($"move {n}: the guild result sent {guildCloses} Pvp 0x68 over {n} moves");
         // the HUD's minimap is made for each field (HudScene.SwapField), which ends as FUN_141ad9e50's reopen of 0x4e29 does
         if (Get(hud, "minimapSide") is not UiController { IsClosed: false }) Fail($"move {n}: no minimap is open after the move");
         if (!ReferenceEquals(Get(hud, "gameMenu"), gameMenu) || ((UiController)gameMenu).IsClosed) Fail($"move {n}: the game menu was not kept");
