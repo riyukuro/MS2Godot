@@ -109,9 +109,33 @@ public class HomeAccessPacketTests {
     [Test] public void HomeActionCubeNoticeAndOtherKinds() {
         Assert.That(HomeActionPacket.Read(R(w => { w.WriteByte(12); w.WriteByte(0); w.WriteInt(5); w.WriteUnicodeString("t"); w.WriteByte(1); })),
             Is.EqualTo(new HomeActionPacket.CubeNotice(5, "t", 1)));
-        Assert.That(HomeActionPacket.Read(R(w => { w.WriteByte(12); w.WriteByte(1); })), Is.EqualTo(new HomeActionPacket.Other(12, 1)));
+        Assert.That(HomeActionPacket.Read(R(w => { w.WriteByte(12); w.WriteByte(2); })), Is.EqualTo(new HomeActionPacket.Other(12, 2)));
         Assert.That(HomeActionPacket.Read(R(w => { w.WriteByte(14); w.WriteByte(3); })), Is.EqualTo(new HomeActionPacket.Other(14, 3)));
         Assert.That(HomeActionPacket.Read(R(w => w.WriteByte(7))), Is.EqualTo(new HomeActionPacket.Other(7, -1)));
+    }
+
+    /// <summary>Kind 12 sub 1 opens the notice cube's edit window with its text and distance (FUN_140faf900); OnApply sends the
+    /// same three fields back after u8 0xc, u8 1.</summary>
+    [Test] public void HomeActionNoticeEditReadsAndTheApplyWrites() {
+        Assert.That(HomeActionPacket.Read(R(w => { w.WriteByte(12); w.WriteByte(1); w.WriteInt(0x020304); w.WriteUnicodeString("Welcome"); w.WriteByte(3); })),
+            Is.EqualTo(new HomeActionPacket.CubeNoticeEdit(0x020304, "Welcome", 3)));
+        Assert.That(Bytes(new HomeActionCubeNoticeSet(0x020304, "Hi", 4)),
+            Is.EqualTo(B(w => { w.WriteByte(0xc); w.WriteByte(1); w.WriteInt(0x020304); w.WriteUnicodeString("Hi"); w.WriteByte(4); })));
+        Out(Outbound.HomeAction, 0x90, 0x90);
+    }
+
+    /// <summary>Kind 6 sub 0 opens the portal window (ReadPortal): key, name, trigger, target type, target and the other portal
+    /// names; OnApply sends u8 6, u8 0, key, name, trigger, target type and the target row id.</summary>
+    [Test] public void HomeActionPortalSettingsReadAndTheApplyWrites() {
+        var p = (HomeActionPacket.PortalSettings) HomeActionPacket.Read(R(w => {
+            w.WriteByte(6); w.WriteByte(0); w.WriteInt(0x010203); w.WriteUnicodeString("Gate"); w.WriteByte(1); w.WriteByte(2);
+            w.WriteUnicodeString("77"); w.WriteInt(2); w.WriteUnicodeString("B"); w.WriteUnicodeString("A");
+        }));
+        Assert.That((p.CubeKey, p.Name, p.Trigger, p.TargetType, p.Target), Is.EqualTo((0x010203, "Gate", (byte) 1, (byte) 2, "77")));
+        Assert.That(p.Names, Is.EqualTo(new[] { "B", "A" }));
+        Assert.That(HomeActionPacket.Read(R(w => { w.WriteByte(6); w.WriteByte(1); })), Is.EqualTo(new HomeActionPacket.Other(6, 1)));
+        Assert.That(Bytes(new HomeActionPortalSet(0x010203, "Gate", 1, 0, "A")),
+            Is.EqualTo(B(w => { w.WriteByte(6); w.WriteByte(0); w.WriteInt(0x010203); w.WriteUnicodeString("Gate"); w.WriteByte(1); w.WriteByte(0); w.WriteUnicodeString("A"); })));
     }
 
     /// <summary>Kind 10 is the UGC OX quiz: the one reader hands its body to the OX quiz's stage reader.</summary>

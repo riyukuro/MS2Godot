@@ -104,6 +104,38 @@ public sealed record HomeActionCubeRequest(int CellKey) : IOutPacket
     }
 }
 
+/// <summary>UIUGCCubeNoticeDialog::OnApply (@0x140fafbd0, uiugccubenoticedialog.cpp:93): HomeAction u8 0xc, u8 1, the cube key,
+/// the notice text and the show distance.</summary>
+public sealed record HomeActionCubeNoticeSet(int CubeKey, string Text, byte Distance) : IOutPacket
+{
+    public Outbound Op => Outbound.HomeAction;
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(0xc);
+        w.WriteByte(1);
+        w.WriteInt(CubeKey);
+        w.WriteUnicodeString(Text);
+        w.WriteByte(Distance);
+    }
+}
+
+/// <summary>UIUGCPortalDialog::OnApply (@0x140fb0a70, uiugcportaldialog.cpp:220): HomeAction u8 6, u8 0, the cube key, the
+/// portal name, the trigger and target type bytes and the chosen target row's "id".</summary>
+public sealed record HomeActionPortalSet(int CubeKey, string Name, byte Trigger, byte TargetType, string TargetId) : IOutPacket
+{
+    public Outbound Op => Outbound.HomeAction;
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(6);
+        w.WriteByte(0);
+        w.WriteInt(CubeKey);
+        w.WriteUnicodeString(Name);
+        w.WriteByte(Trigger);
+        w.WriteByte(TargetType);
+        w.WriteUnicodeString(TargetId);
+    }
+}
+
 /// <summary>
 /// Inbound ResponseCube (RecvOp 0x69, commonfiles/opcodes.h:113), CSceneStateGame::OnResponseCube
 /// (scenestategame.cpp:9876): a u8 mode. Read are the two held-item modes; other modes are read as null.

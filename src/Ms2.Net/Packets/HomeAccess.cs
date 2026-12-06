@@ -109,9 +109,10 @@ public abstract record PlayerHostPacket {
 /// home chat line (Unk_SSGUserChat: i64 character id, wide name, u8 type, a StringIdInterface text); 12 sub 0, a notice cube's
 /// text (i32 cube key, wide text, u8 type); 10, the UGC OX quiz, read by <see cref="HomeActionMessage.ReadUgcOx"/>; 14 sub 0, the
 /// UGC PvP control panel (ReadPvpControl, <see cref="UgcPvpControl"/>); 5, the survey (UISurveyDialog::HandlePacket, read by
-/// <see cref="SurveyMessage.Read"/>). The other UGC map event kinds (6 UGC portal, 7 the UGC ball, 12 sub 1 the cube notice window,
-/// 14's other sub types, a survey sub type above 6) belong to their own dialogs and stay <see cref="Other"/> with the sub byte read
-/// when the client reads one.
+/// <see cref="SurveyMessage.Read"/>); 12 sub 1, the cube notice window's data (UIUGCCubeNoticeDialog::FUN_140faf900 @0x140faf900,
+/// uiugccubenoticedialog.cpp:53); 6 sub 0, the UGC portal window's data (UIUGCPortalDialog::ReadPortal, uiugcportaldialog.cpp:120).
+/// The other UGC map event kinds (7 the UGC ball, 14's other sub types, a survey sub type above 6) belong to their own dialogs and
+/// stay <see cref="Other"/> with the sub byte read when the client reads one.
 /// </summary>
 public abstract record HomeActionPacket {
     public sealed record Notice(StringIdText Text) : HomeActionPacket;
@@ -121,6 +122,16 @@ public abstract record HomeActionPacket {
     }
     public sealed record CubeNotice(int CubeKey, string Text, byte Type) : HomeActionPacket {
         public override string ToString() => $"CubeNotice {{ CubeKey = {CubeKey}, Type = {Type} }}";
+    }
+    /// <summary>Kind 12 sub 1: the notice cube's settings for its edit window 0x4f51 (FUN_140faf900: i32 cube key, wide text, u8
+    /// the show distance).</summary>
+    public sealed record CubeNoticeEdit(int CubeKey, string Text, byte Distance) : HomeActionPacket {
+        public override string ToString() => $"CubeNoticeEdit {{ CubeKey = {CubeKey}, Distance = {Distance} }}";
+    }
+    /// <summary>Kind 6 sub 0: the portal cube's settings for its window 0x4f1f (ReadPortal: i32 cube key, wide name, u8 trigger,
+    /// u8 target type, wide target, i32 count and that many wide names of the map's other portals).</summary>
+    public sealed record PortalSettings(int CubeKey, string Name, byte Trigger, byte TargetType, string Target, string[] Names) : HomeActionPacket {
+        public override string ToString() => $"PortalSettings {{ CubeKey = {CubeKey}, Trigger = {Trigger}, TargetType = {TargetType}, Names = {Names.Length} }}";
     }
     /// <summary>Kind 10, the UGC OX quiz event (FUN_140dff600).</summary>
     public sealed record UgcOx(HomeActionMessage Event) : HomeActionPacket;
@@ -150,6 +161,11 @@ public abstract record HomeActionPacket {
             }
             case 12: {
                 byte sub = r.ReadByte();
+                if (sub == 1) {
+                    int editKey = r.ReadInt();
+                    string editText = r.ReadUnicodeString();
+                    return new CubeNoticeEdit(editKey, editText, r.ReadByte());
+                }
                 if (sub != 0) return new Other(kind, sub);
                 int key = r.ReadInt();
                 string text = r.ReadUnicodeString();
@@ -165,7 +181,18 @@ public abstract record HomeActionPacket {
                     SurveyMessage m => new Survey(m),
                     var o => new Other(kind, ((HomeActionOther) o).Sub),
                 };
-            case 6: return new Other(kind, r.ReadByte());
+            case 6: {
+                byte sub = r.ReadByte();
+                if (sub != 0) return new Other(kind, sub);
+                int key = r.ReadInt();
+                string name = r.ReadUnicodeString();
+                byte trigger = r.ReadByte(), targetType = r.ReadByte();
+                string target = r.ReadUnicodeString();
+                int count = r.ReadInt();
+                var names = new string[Math.Max(count, 0)];
+                for (int i = 0; i < names.Length; i++) names[i] = r.ReadUnicodeString();
+                return new PortalSettings(key, name, trigger, targetType, target, names);
+            }
             default: return new Other(kind, -1);
         }
     }
