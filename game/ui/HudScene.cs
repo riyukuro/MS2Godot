@@ -2736,11 +2736,14 @@ public partial class HudScene : Node, IUiStageHost
             for (int i = eventWidgets.Count - 1; i >= 0; i--)
                 if (i < eventWidgets.Count && eventWidgets[i].Host.Controller is Ms2.Ui.Hud.LevelUpPackageWidgetController w) w.OnQuestUpdated(id);
             levelUpGuide?.OnQuestUpdated(id);
+            levelUpPackage?.OnQuestUpdated(id);
+            gameMenu?.UpdateNotifyCount(0x4f2f);       // the package quests' complete count
             if (DailyMissionOpen) dailyMission.OnQuestUpdated(id);     // vfunc_o178_8 @0x140bffd70, a listener while open
             if (WeddingOpen) weddingSide.OnQuestUpdated(id);      // the mission page's vfunc_o178_12 @0x140fe8e20, a listener while open
         };
         live.Quests.Changed += onQuest;
-        unwatchEventWidgets = () => live.Quests.Changed -= onQuest;
+        var unwatchPackage = WatchLevelUpPackage(live);
+        unwatchEventWidgets = () => { live.Quests.Changed -= onQuest; unwatchPackage(); };
     }
 
     /// <summary>Quest 0x18 with a level guide quest, the one request the level-up guide window's claim and the level-up
@@ -3355,12 +3358,12 @@ public partial class HudScene : Node, IUiStageHost
     // ---- adventure level: uiadventureleveldialog run by its own ActionScript, UIAdventureLevelDialog's C++ side as AdventureLevelController
 
     MovieDialog adventureLevelMovie;
-    Ms2.Ui.Hud.AdventureLevelController adventureLevel;
+    Ms2.Ui.Hud.AdventureLevelController adventureLevel;     // the new dialog (0x4f67) with feature 0xfb, else the older 0x4f87
     Ms2.Ui.Hud.AdventureLevelExpBarController adventureBar;
     Action unwatchPrestige;
     static Ms2.Ui.Hud.AdventureLevelTable adventureLevelTable;     // CAdventureLevelTable, read once
 
-    /// <summary>CUIService::ToggleDialog(0x4f67): the game menu's adventure level dialog and the adventure bar's click.</summary>
+    /// <summary>CUIService::ToggleDialog(0x4f67), or 0x4f87 without feature 0xfb: the game menu's adventure level dialog and the adventure bar's click.</summary>
     void ToggleAdventureLevel()
     {
         if (adventureLevelMovie != null && adventureLevel?.IsClosed == false) adventureLevel.Close();
@@ -3374,15 +3377,14 @@ public partial class HudScene : Node, IUiStageHost
     /// </summary>
     void OpenAdventureLevel()
     {
-        if (GuideRefusesOpen("AdventureLevelDialog")) return;
+        bool newDialog = hudModel.IsFeatureEnabled(Ms2.Ui.Hud.AdventureLevelTable.MissionFeature);
+        if (GuideRefusesOpen(newDialog ? "AdventureLevelDialog" : "AdventureLevelOldDialog")) return;
         if (adventureLevelMovie != null) { adventureLevelMovie.Host.Unload(); adventureLevelMovie.QueueFree(); adventureLevelMovie = null; }
         if (adventureLevel == null)
         {
-            adventureLevel = new Ms2.Ui.Hud.AdventureLevelController
-            {
-                Table = AdventureLevelTable(),
-                HasEnabledBuff = (id, level) => ownBuffs?.Buffs.Any(b => b.Enabled != 0 && b.Id == id && (level == 0 || b.Level == level)) == true,
-            };
+            adventureLevel = newDialog ? new Ms2.Ui.Hud.AdventureLevelController() : new Ms2.Ui.Hud.AdventureLevelOldController();
+            adventureLevel.Table = AdventureLevelTable();
+            adventureLevel.HasEnabledBuff = (id, level) => ownBuffs?.Buffs.Any(b => b.Enabled != 0 && b.Id == id && (level == 0 || b.Level == level)) == true;
             adventureLevel.SendClaimLevel += level =>
             {
                 if (Ms2Godot.Net.LiveSession.Instance is { } live) live.SendTalk(new Ms2.Net.Packets.PrestigeLevelRewardRequest(level));
@@ -3426,7 +3428,7 @@ public partial class HudScene : Node, IUiStageHost
     /// </list>
     /// Kind 1's chat line (FUN_1413610f0) is here; kind 2's effect is the session's, its own PC's reward notice and system
     /// text are <see cref="OwnAdventureLevelUp"/>; after kinds 4 and 7 the game menu's count of 0x4f67 (FUN_141938ae0).
-    /// STILL-OPEN: without feature 0xfb the older dialog 0x4f87 (on in the KMS2, GMS2 and restore data, so not reached).
+    /// Without feature 0xfb (on in the KMS2, GMS2 and restore data) kind 4 refreshes the older dialog 0x4f87 and its count instead.
     /// </summary>
     void WatchPrestige()
     {
@@ -3580,8 +3582,7 @@ public partial class HudScene : Node, IUiStageHost
                 break;
             case Ms2.Net.Packets.PrestigeMessage.ClaimResult c:
                 if (c.Result != 1) break;
-                if (missions) { if (open) { adventureLevel.RefreshLevelGuide(); gameMenu?.UpdateNotifyCount(0x4f67); } }   // :8871-8877
-                else GD.Print("adventure level: the older adventure dialog 0x4f87 is not in this HUD");
+                if (open) { adventureLevel.RefreshLevelGuide(); gameMenu?.UpdateNotifyCount(missions ? 0x4f67 : 0x4f87); }   // :8871-8897
                 break;
             case Ms2.Net.Packets.PrestigeMessage.MissionList ml:
                 if (!missions || ml.Result != 1 || !open) break;
@@ -3885,8 +3886,7 @@ public partial class HudScene : Node, IUiStageHost
         // vfunc_28 OnClickBar: ToggleDialog(0x4f67) with feature 0xfb, else the older 0x4f87
         adventureBar.BarClicked += () =>
         {
-            if (hudModel.IsFeatureEnabled(Ms2.Ui.Hud.AdventureLevelTable.MissionFeature)) ToggleAdventureLevel();
-            else GD.Print("adventure level: the older adventure dialog 0x4f87 is not in this HUD");
+            ToggleAdventureLevel();
         };
         ui.AddChild(adventureBarMovie = new MovieDialog(assets, adventureBar, hudModel, window));
     }
@@ -4021,6 +4021,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (def.Action == GameMenuActions.ToggleAttend) ToggleAttendGift();   // FUN_14193c630, uigamemenudialog.cpp:1997
         else if (def.Action == GameMenuActions.ToggleMentoring) MentoringMenu();   // FUN_14193c930, uigamemenudialog.cpp:2052
         else if (def.Action == GameMenuActions.SelectCharacter) SystemMenuSelectCharacter?.Invoke();   // FUN_14193d3d0: SendRequestQuit, as the system menu's OnSelectCharacter
+        else if (def.Action == GameMenuActions.LevelUpPackage) LevelUpPackageMenu();   // FUN_14193c3c0, uigamemenudialog.cpp:1970
         else if (def.Action == GameMenuActions.GameEnd) ShowGameExitBox(commonStrings);   // FUN_14193d400: box 0x288, type 0x17 (uigamemenudialog.cpp:2164)
         else if (def.Action == GameMenuActions.WorldChampion) WorldChampionMode8();   // SendWorldChampionMode8 @0x14193d520, uigamemenudialog.cpp:2186
     }
@@ -4037,6 +4038,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == FieldShortcuts.PvpArena) ToggleRankDuel();     // key row 400020 (its feature is tested by DialogOfAction)
         else if (id == 0x2711) ToggleMyInfo();      // "characterinfo" (gameeventmanagercli.cpp:486-494)
         else if (id == 0x4efa) ToggleLevelUpGuide();
+        else if (id == 0x4f2f) ToggleLevelUpPackage();
         else if (id == 0x4f0b) ToggleGameDictionary();
         else if (id == 0x4e49) ToggleMail();
         else if (id == 0x4e4d) ToggleCommunity();
@@ -4046,7 +4048,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == 0x4e73) ToggleAchieve();
         else if (id == 0x4f2d) ToggleSkillBook();
         else if (id == 0x4ef6) ToggleSkillCompact();    // entry 27 "compactkey" (gameeventmanagercli.cpp:692)
-        else if (id == 0x4f67) ToggleAdventureLevel();
+        else if (id == 0x4f67 || id == 0x4f87) ToggleAdventureLevel();
         else if (id == Ms2.Ui.Hud.LapenshardSystemController.UiId) ToggleLapenshard();
         else if (id == GameMenuController.CharacterAbilityUiId) ToggleCharacterAbility();
         else if (id == 0x4f1e) ToggleMastery();

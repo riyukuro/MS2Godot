@@ -85,6 +85,11 @@ public sealed record DungeonEnterTimeLimitEvent(int Id, IReadOnlyList<DungeonEnt
 /// (m_d0) OnStart (:4583) adds to CGameEventValueDungeonHelperBonus and vfunc_6 (:4587) takes off again.</summary>
 public sealed record DungeonHelperBonusEvent(int Id, int Bonus);
 
+/// <summary>One GameEventLevelUpPackage (vfunc_4 @0x1403c4350, commonfiles/gameevent.cpp:2577-2582): the event id, the level up
+/// package's number (m_d0, OnStart @0x1403c4260 gives it to CGameRule::SetLevelUpPackage, which keeps it as m_b40) and the
+/// comma separated ids of the package's quests (m_d8; SetLevelUpPackage @0x14047c740 splits it into m_b48). vfunc_6 clears both.</summary>
+public sealed record LevelUpPackageEvent(int Id, int Package, string QuestIds);
+
 /// <summary>One GameEventDungeonBonusReward (vfunc_4 @0x1403bd270, commonfiles/gameevent.cpp:1019-1030): the event id and its
 /// DungeonBonusRewardCtx (Read @0x1403fda90, commonfiles/gameeventcontext.cpp:775-783): dungeon id, group type (a byte), meso rate, exp
 /// rate, item rolls and the custom drop box ids. OnStart (@0x1403bd2c0) hands the context to CGameRule::AddDungeonBonusReward, vfunc_6
@@ -189,6 +194,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
 
     /// <summary>The StampEvent and StampEventChar events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<StampEventEvent> StampEvents { get; init; } = Array.Empty<StampEventEvent>();
+    /// <summary>The LevelUpPackage events of a kind 0, 1 or 3 message, in packet order.</summary>
+    public IReadOnlyList<LevelUpPackageEvent> LevelUpPackageEvents { get; init; } = Array.Empty<LevelUpPackageEvent>();
     /// <summary>The AttendGift events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<AttendGiftEvent> AttendGiftEvents { get; init; } = Array.Empty<AttendGiftEvent>();
     /// <summary>The ReturnUser events of a kind 0, 1 or 3 message, in packet order.</summary>
@@ -219,6 +226,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
         var mentorings = new List<MentoringEvent>();
         var userConditions = new List<UserConditionGameEvent>();
         var itemBoxes = new List<ItemBoxEvent>();
+        var levelUpPackages = new List<LevelUpPackageEvent>();
         bool truncated = false;
         switch (kind)
         {
@@ -230,7 +238,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 for (int i = 0; i < n; i++)
                 {
                     string name = r.ReadUnicodeString();
-                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields, lapenshardSales, mentorings, userConditions, itemBoxes))
+                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields, lapenshardSales, mentorings, userConditions, itemBoxes, levelUpPackages))
                     {
                         truncated = true;     // Create failed (:144-147): the client returns here
                         break;
@@ -251,7 +259,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             DungeonExtraRewardEvents = extraRewards, AttendGiftEvents = attendGifts, DungeonRoomEvents = dungeonRoom, ShutdownItemEvents = shutdownItems,
             QuestAdditionalRewardEvents = questRewards, StampEvents = stampEvents,
             EventFieldPopupEvents = eventFields, LapenshardUpgradeSaleEvents = lapenshardSales, MentoringEvents = mentorings,
-            UserConditionEvents = userConditions, ItemBoxEvents = itemBoxes };
+            UserConditionEvents = userConditions, ItemBoxEvents = itemBoxes,
+            LevelUpPackageEvents = levelUpPackages };
     }
 
     /// <summary>
@@ -269,7 +278,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                                   List<ShutdownItemEvent> shutdownItems = null, List<QuestAdditionalRewardEvent> questRewards = null, List<StampEventEvent> stampEvents = null,
                                   List<EventFieldPopupEvent> eventFields = null, List<LapenshardUpgradeSaleEvent> lapenshardSales = null,
                                   List<MentoringEvent> mentorings = null, List<UserConditionGameEvent> userConditions = null,
-                                  List<ItemBoxEvent> itemBoxes = null)
+                                  List<ItemBoxEvent> itemBoxes = null, List<LevelUpPackageEvent> levelUpPackages = null)
     {
         switch (name)
         {
@@ -374,11 +383,19 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 return true;
             }
             // id, I, W: StringBoard (gameeventstringboard.cpp:70), SaleAutoFishing (gameevent.cpp:1580), SaleAutoPlayInstrument
-            // (:1639), LevelUpPackage (:2577), MasteryReward (:3467)
+            // (:1639), MasteryReward (:3467)
             case "StringBoard": case "SaleAutoFishing": case "SaleAutoPlayInstrument":
-            case "LevelUpPackage": case "MasteryReward":
+            case "MasteryReward":
                 r.ReadInt(); r.ReadInt(); W(r);
                 return true;
+
+            case "LevelUpPackage":   // :2577-2582: id, i32 package, W quest ids
+            {
+                int id = r.ReadInt();
+                int package = r.ReadInt();
+                levelUpPackages?.Add(new LevelUpPackageEvent(id, package, r.ReadUnicodeString()));
+                return true;
+            }
 
             // id, W: StringBoardLink (gameeventstringboard.cpp:109), UpdateString (gameevent.cpp:2625), RankDuel (:3075),
             // MeratMarketOpenTab (:3506), WorldmapIcon (:3564)

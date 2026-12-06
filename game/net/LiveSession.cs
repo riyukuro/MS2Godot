@@ -2141,6 +2141,7 @@ public partial class LiveSession : Node
         EventFieldPopups.Clear();
         ShutdownItems.Clear();
         QuestRewards.Clear();
+        LevelUpPackage.Clear();
         StampEvents.Clear();
         DungeonExtraRewards.Clear();
         DungeonRoomEvents.Clear();

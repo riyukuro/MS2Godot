@@ -14,7 +14,7 @@ public static class GameMenuBindings
     public static readonly IReadOnlySet<int> BoundUiIds = new HashSet<int>
     {
         0x4e42, 0x4e49, 0x4e4d, 0x4e4f, 0x4f25, 0x4efa, 0x4e21, 0x2711, 0x4e2d, 0x4f2d, 0x4e3e, 0x4e73, 0x4e97, 0x4f0c, 0x4f1e, 0x4eda,
-        0x4ef6, 0x4f0b, 0x4f53, 0x4f67, 0x4f6d, 0x4f8c, 0x4f24,
+        0x4ef6, 0x4f0b, 0x4f53, 0x4f67, 0x4f6d, 0x4f8c, 0x4f24, 0x4f87,
         // not an entry's id: the quest button (0x4f56), the dynamic action and chat emoticon windows
         0x4f56, 0x4e7a, 0x4f80,
         // the arena (0x4f04): entry 19's action and the key row 400020 name it
@@ -23,6 +23,8 @@ public static class GameMenuBindings
         0x4f6b, 0x4eb8,
         // the pad menu bar (UIGamePadMenuDialog), key row 800004
         0x4f63,
+        // toggled by entry 35's action once the package is open (FUN_14193c3c0)
+        0x4f2f,
     };
 
     /// <summary>The m_onClick handlers the HUD answers.</summary>
@@ -31,6 +33,7 @@ public static class GameMenuBindings
         GameMenuActions.OpenLearningQuest, GameMenuActions.ToggleSystemShop, GameMenuActions.ToggleChangeJob,
         GameMenuActions.ToggleFamePointBoard, GameMenuActions.ToggleDungeonSearch, GameMenuActions.ToggleArena,
         GameMenuActions.ToggleAttend, GameMenuActions.ToggleMentoring, GameMenuActions.SelectCharacter, GameMenuActions.GameEnd, GameMenuActions.WorldChampion,
+        GameMenuActions.LevelUpPackage,
     };
 
     /// <summary>Entries whose click does nothing yet, by entry id, with the client handler and the reason.</summary>
@@ -48,7 +51,6 @@ public static class GameMenuBindings
         [31] = "beauty_item: the goto-beauty-map box and its SendBeauty answer (FUN_14193e2e0) are not ported",
         [32] = "beauty_skin: the goto-beauty-map box and its SendBeauty answer (FUN_14193e2e0) are not ported",
         [34] = "epic_restart: the epic restart event table and its SendQuest answer (FUN_14193c000) are not ported",
-        [35] = "levelup_package: dialog 0x4f2f is not ported",
         [36] = "maver (adventurebar): the web browser 0x4e6a opens from a url, the entry's url source is not ported",
         [37] = "stamp: dialog 0x4f33 is not ported",
         [39] = "pet: dialog 0x4f38 (UIPetSystemDialog) is not ported",

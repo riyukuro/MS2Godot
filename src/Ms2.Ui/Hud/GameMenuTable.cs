@@ -38,6 +38,9 @@ public static class GameMenuActions
     /// <summary>The mentoring entry's handler: the season, shutdown, candidate and level notices, else CloseDialog(0x4f4b) when it is
     /// open or the Mentor u8 9 request (@0x14193c930, uigamemenudialog.cpp:2052).</summary>
     public const string ToggleMentoring = "FUN_14193c930";
+    /// <summary>The levelup_package entry's handler (@0x14193c3c0, uigamemenudialog.cpp:1970): the invalid event notice, the
+    /// use item notice, else the dialog.</summary>
+    public const string LevelUpPackage = "FUN_14193c3c0";
     /// <summary>The characterSelect entry's handler, SendRequestQuit (@0x14193d3d0, uigamemenudialog.cpp:2158).</summary>
     public const string SelectCharacter = "FUN_14193d3d0";
     /// <summary>The end entry's handler: the game exit box 0x288 (@0x14193d400, uigamemenudialog.cpp:2164).</summary>

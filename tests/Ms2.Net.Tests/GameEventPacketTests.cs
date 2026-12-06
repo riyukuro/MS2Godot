@@ -65,6 +65,22 @@ public class GameEventPacketTests
     }
 
     [Test]
+    public void LevelUpPackageEventKeepsItsPackageAndQuestIds()
+    {
+        // GameEventLevelUpPackage::vfunc_4 (@0x1403c4350, gameevent.cpp:2577-2582): id, i32 package, W quest ids; the event
+        // used to be skipped, so CGameRule's package never reached the level up package dialog
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(0); w.WriteInt(2);
+            w.WriteUnicodeString("LevelUpPackage"); w.WriteInt(21); w.WriteInt(3); w.WriteUnicodeString("90000001,90000002,90000003");
+            Shutdown(w, 8, (2000006, 1));
+        }));
+        Assert.That(m.Truncated, Is.False);
+        Assert.That(m.LevelUpPackageEvents, Is.EqualTo(new[] { new LevelUpPackageEvent(21, 3, "90000001,90000002,90000003") }));
+        Assert.That(m.Shutdowns.Select(e => e.Id), Is.EqualTo(new[] { 8 }), "the entry after it is still read");
+    }
+
+    [Test]
     public void OtherTypesBeforeTheShutdownAreRead()
     {
         // the client reads every entry with its type's vfunc_4 (Packet1, gameeventmanagercli.cpp:131-170)

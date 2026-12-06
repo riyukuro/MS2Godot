@@ -252,6 +252,13 @@ public sealed record QuestMentoringRewardRequest(int QuestId) : IOutPacket {
     public void Write(ByteWriter w) { w.WriteByte(0x1d); w.WriteInt(QuestId); }
 }
 
+/// <summary>Outbound 0x29 mode 0x1b (UILevelUpPackageDialog::SendQuest @0x140ea52d0, uileveluppackagedialog.cpp): u8 0x1b, i32 quest. The
+/// level-up package's reward claim for a completed package quest.</summary>
+public sealed record QuestPackageRewardRequest(int QuestId) : IOutPacket {
+    public Outbound Op => Outbound.Quest;
+    public void Write(ByteWriter w) { w.WriteByte(0x1b); w.WriteInt(QuestId); }
+}
+
 /// <summary>Outbound 0x29 mode 0x27 (UIWeddingPageMission::SendQuest @0x140fe8e50, uiweddingpage.cpp:440): u8 0x27, i32 quest id. Claims a
 /// complete wedding (type 10) quest's reward.</summary>
 public sealed record QuestWeddingRewardRequest(int QuestId) : IOutPacket {

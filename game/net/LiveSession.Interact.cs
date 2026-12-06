@@ -125,6 +125,8 @@ public partial class LiveSession
     public readonly Ms2.Ui.ShutdownItems ShutdownItems = new();
     /// <summary>The game event list's QuestAdditionalReward rates (Ms2.Ui.QuestAdditionalRewards), read by the quest reward toasts.</summary>
     public readonly Ms2.Ui.QuestAdditionalRewards QuestRewards = new();
+    /// <summary>The game event list's LevelUpPackage (Ms2.Ui.LevelUpPackageRule, CGameRule m_b40 / m_b48): the level-up package dialog's quests.</summary>
+    public readonly Ms2.Ui.LevelUpPackageRule LevelUpPackage = new();
     /// <summary>The stamp events of the game event list (CGameRule::GetStampEvent).</summary>
     public readonly Ms2.Ui.StampEvents StampEvents = new();
     Func<int, bool> stampFlag;
@@ -884,6 +886,7 @@ public partial class LiveSession
         EventFieldPopups.Apply(m);
         ShutdownItems.Apply(m);
         QuestRewards.Apply(m);
+        LevelUpPackage.Apply(m);
         StampEvents.Apply(m);
         DungeonExtraRewards.Apply(m);
         DungeonRoomEvents.Apply(m);

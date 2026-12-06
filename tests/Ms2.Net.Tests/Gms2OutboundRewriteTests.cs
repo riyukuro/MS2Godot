@@ -140,6 +140,9 @@ public class Gms2OutboundRewriteTests {
         Assert.That(Bytes(new QuestTrackingRequest(9, true)), Is.EqualTo(new byte[] { 9, 9, 0, 0, 0, 1 }));
         Assert.That(Bytes(new QuestTrackingRequest(9, false)), Is.EqualTo(new byte[] { 9, 9, 0, 0, 0, 0 }));
         Assert.That(Bytes(new QuestGotoDungeonRequest(9)), Is.EqualTo(new byte[] { 0xD, 9, 0, 0, 0 }));
+        // mode 0x1b (UILevelUpPackageDialog::SendQuest @0x140ea52d0): not among the recorded packets, so its bytes are pinned here
+        Assert.That(Bytes(new QuestPackageRewardRequest(0x01020304)), Is.EqualTo(new byte[] { 0x1B, 4, 3, 2, 1 }));
+        Assert.That(new QuestPackageRewardRequest(1).Op, Is.EqualTo(Outbound.Quest));
     }
     [Test] public void RequestItemPickupRewritesByteForByte() => All(0x1C, r => { int id = r.ReadInt(); return new RequestItemPickup(id, r.ReadBool() ? r.ReadInt() : 0); });
     // RequestItemInventory 0x17: the upstream server's Move 3, Drop 4, DropAll 5 and Sort 10 (with the wire's tab)
