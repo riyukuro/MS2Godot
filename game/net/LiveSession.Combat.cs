@@ -6235,6 +6235,11 @@ public partial class LiveSession
                     await until(() => Ms2Godot.Ui.MessageBoxLayer.Instance?.Shown == true, 60 * 3); await frames(10);
                     bool box = Ms2Godot.Ui.MessageBoxLayer.Instance?.Shown == true;
                     Shot("skillreset-box.png");
+                    // the reset box presets the shown rank's checkbox (PromptReset); the skill can be of the other rank: both
+                    // ticked reset every rank (OnResetConfirm rank 0)
+                    Ms2Godot.Ui.MessageBoxLayer.Instance?.Tick(0);
+                    Ms2Godot.Ui.MessageBoxLayer.Instance?.Tick(1);
+                    await frames(5);
                     Ms2Godot.Ui.MessageBoxLayer.Instance?.Click(0);
                     await until(() => !hud.SkillBookWaiting && hud.BookLevelScripted(id) == before, 60 * 5); await frames(10);
                     int back = hud.BookLevelScripted(id);
