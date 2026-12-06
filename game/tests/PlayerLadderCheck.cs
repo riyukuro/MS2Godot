@@ -130,8 +130,14 @@ public partial class PlayerLadderCheck : Node3D
 
     public override void _Process(double delta)
     {
-        if (++frames != 5) return;
-        try { Run(); Rope(); Tops(); Casts(); ClimbWall(); ClimbCastWall(); ClimbEdge(); ClimbCastDown(); ClimbCastDownHang(); FallStart(); Portal(); }
+        if (++frames < 5) return;
+        if (frames == 5)
+        {
+            try { Run(); Rope(); Tops(); Casts(); ClimbWall(); ClimbCastWall(); ClimbEdge(); ClimbCastDown(); ClimbCastDownHang(); FallStart(); Portal(); SwingJumpAsk(); }
+            catch (System.Exception e) { fails.Add($"{e.InnerException ?? e}"); }
+            return;
+        }
+        try { SwingJumpTake(); }
         catch (System.Exception e) { fails.Add($"{e.InnerException ?? e}"); }
         SetProcess(false);
         GD.Print($"player ladder: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
@@ -182,6 +188,32 @@ public partial class PlayerLadderCheck : Node3D
         Expect(pc.State == Player.MoveState.Fall && Mathf.Abs(pc.GlobalPosition.Y - 300f) < 1f,
             $"portal move: {pc.State} at y {pc.GlobalPosition.Y:0.#}, want Fall at 300");
         Steps(120);
+    }
+
+    int savedTicks;
+
+    /// <summary>The swing cancel's jump (StateSkill::FUN_1417ed7f0, stateskill.cpp:1551-1555) is asked in this frame; the
+    /// movement frame after it takes it. Physics then ticks several times before the next frame (a long frame), which must
+    /// not drop it: the movement runs once per drawn frame.</summary>
+    void SwingJumpAsk()
+    {
+        pc.Climbs = new Climbables();
+        pc.Input2 = Vector2.Zero;
+        pc.GlobalPosition = new Vector3(0, 5, 0);
+        pc.ResetMotion();
+        Steps(30);
+        Expect(pc.State == Player.MoveState.Idle, $"swing jump: {pc.State} before the cancel, want Idle");
+        pc.LeaveSkill(true, Vector2.Zero);
+        savedTicks = Engine.PhysicsTicksPerSecond;
+        Engine.PhysicsTicksPerSecond = 10000;
+        OS.DelayMsec(5);
+    }
+
+    void SwingJumpTake()
+    {
+        Engine.PhysicsTicksPerSecond = savedTicks;
+        Steps(1);
+        Expect(pc.State == Player.MoveState.Jump, $"swing jump: {pc.State} in the next frame after a long one, want Jump");
     }
 
     /// <summary>A ladder with its base at <paramref name="at"/>, takes hold of it from beside (side 1).</summary>

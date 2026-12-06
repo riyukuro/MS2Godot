@@ -406,7 +406,7 @@ public partial class Player : ISkillMotionOwner
         CancelSkillSequence();
         swingJump = jump;
         swingJumpPush = push;
-        swingJumpFrame = Engine.GetPhysicsFrames();
+        swingJumpFrame = Engine.GetProcessFrames();
     }
 
     /// <summary>The kept swing jump, once, in the idle or walk state's frame after the skill let go.</summary>
@@ -414,7 +414,7 @@ public partial class Player : ISkillMotionOwner
     {
         if (!swingJump) return false;
         swingJump = false;
-        if (skill || Engine.GetPhysicsFrames() > swingJumpFrame + 1) return false;
+        if (skill || Engine.GetProcessFrames() > swingJumpFrame + 1) return false;
         prevJump = JumpHeld;
         StartJump(WorldDir(swingJumpPush), swingJumpPush != Vector2.Zero, 0);
         return true;
