@@ -13,7 +13,7 @@ namespace Ms2.Ui.Hud;
 /// GM progress buttons send SendOp::Achieve.
 /// <para>
 /// STILL-OPEN (each answered by a delegate that defaults to "none"): the game events of CheckRequire and the category
-/// filters (GameEventManagerCli); the collection marks of reqCondition (DAT_143ab30e0 items, CFishingManager, CPetManager,
+/// filters (GameEventManagerCli); the collection marks of reqCondition (DAT_143ab30e0 items, CFishingManager,
 /// the dungeon record); IsDebugMode (CInputKeyHandler); OnUseLink (FUN_140d2cca0, raised as <see cref="UseLink"/>); vfunc_80, the platform's late search answer
 /// (KR's vfunc_37 answers at once, so it is not reached).
 /// </para>
@@ -53,7 +53,7 @@ public sealed class AchieveController : UiController
     public Func<long, bool> ItemCollected = _ => false;
     /// <summary>CFishingManager FUN_140cdc380 (type 0xd1). STILL-OPEN: false.</summary>
     public Func<long, bool> FishCollected = _ => false;
-    /// <summary>CPetManager::GetCountByKey(id) != 0 (type 0x10a). STILL-OPEN: false.</summary>
+    /// <summary>CPetManager::GetCountByKey(id) != 0 (type 0x10a), the counts of ResponsePet 7 / 8; false offline.</summary>
     public Func<long, bool> PetCollected = _ => false;
     /// <summary>GetMyCharacter()->GetRecord()->GetRoomValue5c(id) != 0 (type 0xc5). STILL-OPEN: false.</summary>
     public Func<long, bool> DungeonCleared = _ => false;

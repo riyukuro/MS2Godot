@@ -298,4 +298,20 @@ public class PetManagerTests
         m.OnResponsePet(R(PetResponseKind.Unsummoned, uid: NewUid), h);
         Assert.That(ev, Is.EqualTo(new[] { 2 }));
     }
+
+    [Test]
+    public void TheCountListReplacesTheCountsAndAnUpdateSetsOneKey()
+    {
+        var h = new Host();
+        var m = new PetManager();
+        static PetResponse C(PetResponseKind k, params (int K, ushort V)[] kv) =>
+            R(k) with { Counts = kv.Select(p => new KeyValuePair<int, ushort>(p.K, p.V)).ToArray() };
+        m.OnResponsePet(C(PetResponseKind.CountList, (61000001, 3), (61000002, 65535)), h);
+        Assert.That((m.GetCountByKey(61000001), m.GetCountByKey(61000002), m.GetCountByKey(5)), Is.EqualTo((3, 65535, 0)));
+        m.OnResponsePet(C(PetResponseKind.CountUpdate, (5, 2)), h);
+        Assert.That((m.GetCountByKey(5), m.GetCountByKey(61000001)), Is.EqualTo((2, 3)));
+        m.OnResponsePet(C(PetResponseKind.CountList, (7, 1)), h);
+        Assert.That((m.GetCountByKey(7), m.GetCountByKey(5), m.GetCountByKey(61000001)), Is.EqualTo((1, 0, 0)));
+        Assert.That(h.Log, Is.Empty);
+    }
 }

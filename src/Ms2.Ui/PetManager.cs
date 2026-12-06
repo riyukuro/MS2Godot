@@ -45,7 +45,8 @@ public interface IPetResponseHost
 /// The pet window's part (<see cref="Info"/> and <see cref="WindowEvent"/>): 9 the info, 4 the rename, 10 / 0xb / 0x12 the bag
 /// pet's experience, level and evolution point, 0x11 the item rewrite and 0xc the fusion count; 0x10 another pc's pet goes to
 /// <see cref="OtherPetShown"/>.
-/// The rest are read and left: 5 potion options, 7 / 8 the counts, 0x14 the trap skill, 0x15 the pet item rewrite; the pet's own
+/// 7 / 8 keep the collected pet counts (<see cref="GetCountByKey"/>).
+/// The rest are read and left: 5 potion options, 0x14 the trap skill, 0x15 the pet item rewrite; the pet's own
 /// name tag on a rename and the level up effect are not applied.</para>
 /// </summary>
 public sealed class PetManager
@@ -67,6 +68,15 @@ public sealed class PetManager
     public event Action<int> WindowEvent;
     /// <summary>OnOtherPetInfo's UIOtherPetSystemDialog::ShowPet(owner object id, the pet item) (petmanager.cpp:1026-1040).</summary>
     public event Action<int, EquipItem> OtherPetShown;
+
+    readonly Dictionary<int, int> counts = new();
+
+    /// <summary>
+    /// CPetManager::GetCountByKey @0x140c8b220 (petmanager.cpp:1089): m_counts[key] from ResponsePet 7 (OnPetCountList @0x140c89810,
+    /// ClearCounts then each i32 key + u16 value) and 8 (OnPetCountUpdate @0x140c898f0), 0 for a key it lacks. The pet collection
+    /// tab reads it as the pet's collected grade.
+    /// </summary>
+    public int GetCountByKey(int key) => counts.TryGetValue(key, out int v) ? v : 0;
 
     /// <summary>The common string ids the handlers show.</summary>
     public const int UnsummonedNotice = 0xc0c, ErrorDefaultNotice = 0x979;
@@ -104,6 +114,10 @@ public sealed class PetManager
                 if (r.Item != null && h.PcExists(r.OwnerId) && h.IsLocalPc(r.OwnerId)) WindowEvent?.Invoke(7);
                 break;
             case PetResponseKind.FusionCount: WindowEvent?.Invoke(0xc); break;
+            case PetResponseKind.CountList: counts.Clear(); goto case PetResponseKind.CountUpdate;   // OnPetCountList: ClearCounts first
+            case PetResponseKind.CountUpdate:
+                foreach (var kv in r.Counts) counts[kv.Key] = kv.Value;
+                break;
             case PetResponseKind.OtherPetInfo:
                 if (r.Item?.Item != null) OtherPetShown?.Invoke(r.OwnerId, r.Item.Item);
                 break;

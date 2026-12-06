@@ -209,6 +209,7 @@ public partial class HudScene
                 Room = id => hudModel.Tables.DungeonRooms.GetRoom((int)id),
                 Colors = (palette, sn) => hudModel.Tables.ColorPalettes.BySN((int)palette, (int)sn),
                 ItemCollected = id => live != null && live.CollectionGrades.ContainsKey((uint)id),   // DAT_143ab30e0.Lookup(id) != 0: the one-key CAtlMap::Lookup returns the pair, so a present id, any grade
+                PetCollected = id => live != null && live.Pets.GetCountByKey((int)id) != 0,
                 Send = packet =>
                 {
                     if (Ms2Godot.Net.LiveSession.Instance is { } s) s.SendAchieve(packet);
