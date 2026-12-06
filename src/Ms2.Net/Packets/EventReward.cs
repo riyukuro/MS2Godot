@@ -168,3 +168,56 @@ public sealed record SnowmanAccumRewardRequest(byte Index) : IOutPacket {
     public Outbound Op => Outbound.EventReward;
     public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteByte(Index); }
 }
+
+/// <summary>SendOp::EventReward from the bingo window's opening (UIBingoEventDialog vfunc_65 @0x140bad460, uibingoeventdialog.cpp): u8 0x14 and
+/// nothing else; the server answers with <see cref="BingoStateMessage"/> of mode 0x14.</summary>
+public sealed record BingoOpenRequest() : IOutPacket {
+    public const byte Mode = 0x14;
+    public Outbound Op => Outbound.EventReward;
+    public void Write(ByteWriter w) => w.WriteByte(Mode);
+}
+
+/// <summary>SendOp::EventReward from the bingo window's confirmed number (UIBingoEventDialog::OnMessage @0x140baf990): u8 0x16, i32 the item that
+/// marks it (the free item in the normal state, the cash item in the rare one) and i32 the number on the board.</summary>
+public sealed record BingoCheckRequest(int ItemId, int Number) : IOutPacket {
+    public const byte Mode = 0x16;
+    public Outbound Op => Outbound.EventReward;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteInt(ItemId); w.WriteInt(Number); }
+}
+
+/// <summary>SendOp::EventReward from a reward's receive button (UIBingoEventDialog::SendEventRewardMode23 @0x140bb0e20): u8 0x17, i32 the index of
+/// the reward (0 to 7). The server answers with the item list of <see cref="EventRewardGrant"/> mode 0x17.</summary>
+public sealed record BingoRewardRequest(int Index) : IOutPacket {
+    public const byte Mode = 0x17;
+    public Outbound Op => Outbound.EventReward;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteInt(Index); }
+}
+
+/// <summary>RecvOp::EventReward, the bingo window's modes (UIBingoEventDialog vfunc_79 @0x140baf3a0, uibingoeventdialog.cpp). Mode 0x14: i32 stage (the
+/// seed of the board's shuffle), unicode comma list of the checked numbers, unicode comma list of the received reward indexes, i32 count and that many
+/// i32 numbers called today. Mode 0x15 (a check or a reward went through): the two comma lists. <see cref="Read"/> returns null for other modes.</summary>
+public sealed record BingoStateMessage(byte Mode, int Stage, string Checked, string Received, IReadOnlyList<int> Called) {
+    public const byte Open = 0x14, Update = 0x15;
+    public static BingoStateMessage Read(ByteReader r)
+    {
+        byte mode = r.ReadByte();
+        switch (mode)
+        {
+            case Open:
+            {
+                int stage = r.ReadInt();
+                string chk = r.ReadUnicodeString(), rec = r.ReadUnicodeString();
+                int n = r.ReadInt();
+                var called = new List<int>(n > 0 && n < 4096 ? n : 0);
+                for (int i = 0; i < n && i < 4096; i++) called.Add(r.ReadInt());
+                return new BingoStateMessage(mode, stage, chk, rec, called);
+            }
+            case Update:
+            {
+                string chk = r.ReadUnicodeString(), rec = r.ReadUnicodeString();
+                return new BingoStateMessage(mode, 0, chk, rec, Array.Empty<int>());
+            }
+            default: return null;
+        }
+    }
+}

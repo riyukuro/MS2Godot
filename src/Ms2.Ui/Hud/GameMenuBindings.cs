@@ -45,6 +45,8 @@ public static class GameMenuBindings
         0x4f59,
         // the collect item group window (0x4f81): entry 60 has no action, so the toggle by id opens it
         0x4f81,
+        // the bingo event window (0x4f83): entry 61 has no action, so the toggle by id opens it
+        0x4f83,
     };
 
     /// <summary>The m_onClick handlers the HUD answers.</summary>
@@ -78,7 +80,6 @@ public static class GameMenuBindings
         [40] = "live: the platform's live cam handler (Unk_GmNet vfunc_66) has no counterpart",
         [46] = "skyFortress: the sky fortress goto-map box and its answer (FUN_14193dab0) are not ported",
         [57] = "coupledance: dialog 0x4f71 is not ported",
-        [61] = "bingoevent: dialog 0x4f83 is not ported",
     };
 
     /// <summary>The dialogs a key row (ExecuteActionKey, <see cref="FieldShortcuts"/>) toggles without a game menu entry that the HUD

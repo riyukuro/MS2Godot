@@ -981,6 +981,7 @@ public partial class LiveSession
         UserConditions.Apply(m);
         ItemBoxes.Apply(m);
         Snowmen.Apply(m);
+        Bingos.Apply(m);
         FinishPaybacks.Apply(m);
         TimeRuns.Apply(m);
         CashAttends.Apply(m);

@@ -2209,6 +2209,7 @@ public partial class LiveSession : Node
         UserConditions.Clear();
         ItemBoxes.Clear();
         Snowmen.Clear();
+        Bingos.Clear();
         FinishPaybacks.Clear();
         TimeRuns.Clear();
         CashAttends.Clear();
@@ -4205,7 +4206,7 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.GameEventUserValue)) UserValues.Apply(GameEventUserValueMessage.Read(p.Reader()));   // FUN_140930fe0 @0x140930fe0
             else if (game.Is(p, Inbound.Attendance)) OnAttendance(AttendanceMessage.Read(p.Reader()));
             else if (game.Is(p, Inbound.Gamble)) GambleReceived?.Invoke(GambleMessage.Read(p.Reader()));   // UIGambleDialog vfunc_79 @0x1419354f0
-            else if (game.Is(p, Inbound.EventReward)) { EventRewardReceived?.Invoke(EventRewardMessage.Read(p.Reader())); if (EventRewardGrant.Read(p.Reader()) is { } grant) EventRewardGranted?.Invoke(grant); }   // FUN_140e47f10 @0x140e47f10
+            else if (game.Is(p, Inbound.EventReward)) { EventRewardReceived?.Invoke(EventRewardMessage.Read(p.Reader())); if (EventRewardGrant.Read(p.Reader()) is { } grant) EventRewardGranted?.Invoke(grant); if (BingoStateMessage.Read(p.Reader()) is { } bingo) BingoStateReceived?.Invoke(bingo); }   // FUN_140e47f10 @0x140e47f10
             else if (game.Is(p, Inbound.Reactor)) OnReactor(ReactorMessage.Read(p.Reader()));
             else if (game.Is(p, Inbound.TreeWatering)) OnTreeWatering(TreeWateringMessage.Read(p.Reader()));
             else if (game.Is(p, Inbound.ResponseCube)) OnResponseCube(p);

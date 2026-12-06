@@ -12,6 +12,20 @@ public partial class LiveSession
     /// <summary>The running snowman event (CGameRule::GetSnowman), kept across fields, cleared with a new game scene.</summary>
     public readonly HeldEventContexts<SnowmanEvent> Snowmen = new(e => e.Id);
 
+    /// <summary>The running bingo event (CGameEventValueBingo, set by GameEventBingoEvent's OnStart and cleared by its vfunc_6), kept across fields.</summary>
+    public readonly HeldEventContexts<BingoEvent> Bingos = new(e => e.Id);
+
+    /// <summary>What UIBingoEventDialog reads: the held event, the bag counts of its two marking items, the server time and the packet sender.</summary>
+    public Ms2.Ui.BingoBoard BingoBoard => bingoBoard ??= new Ms2.Ui.BingoBoard
+    {
+        Event = () => Bingos.Current,
+        ServerNow = () => ServerTime,
+        ItemRank = id => Ms2.Ui.GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).Items.Get(id)?.Rank ?? 0,
+        ItemCount = (id, rank) => Items.CountById(id, rank),
+        Send = SendEventBox,
+    };
+    Ms2.Ui.BingoBoard bingoBoard;
+
     /// <summary>What UISnowmanEventDialog reads: the held event, its user values and the packet sender.</summary>
     public Ms2.Ui.SnowmanBoard SnowmanBoard => snowmanBoard ??= new Ms2.Ui.SnowmanBoard
     {

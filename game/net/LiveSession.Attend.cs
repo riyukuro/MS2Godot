@@ -93,6 +93,8 @@ public partial class LiveSession
     public event Action<EventRewardMessage> EventRewardReceived;
     /// <summary>The item-list EventReward modes (stamp 0/1, time run 3/4, 0x17): the reward notices and the dialog behind the mode.</summary>
     public event Action<EventRewardGrant> EventRewardGranted;
+    /// <summary>The bingo window's modes 0x14 and 0x15 of the EventReward packet (UIBingoEventDialog vfunc_79 @0x140baf3a0).</summary>
+    public event Action<BingoStateMessage> BingoStateReceived;
     /// <summary>The EventReward sends (the item event box's, the stamp board's) and the talk gamble's Gamble send.</summary>
     public void SendEventBox(Ms2.Net.Wire.IOutPacket packet) => Send(packet);
 

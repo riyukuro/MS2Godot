@@ -409,6 +409,7 @@ public partial class HudScene : Node, IUiStageHost
         unwatchRps?.Invoke();
         unwatchGallery?.Invoke();
         unwatchCollectItemGroup?.Invoke();
+        unwatchBingo?.Invoke();
         unwatchStampEvent?.Invoke();
         unwatchTaxiFound?.Invoke();
         unwatchTaxiFound = null;
@@ -4173,6 +4174,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == RpsEventDialogController.UiId) RpsMenu();             // entry 47 "rps"
         else if (id == GalleryEventDialogController.UiId) GalleryMenu();     // entry 45 "gallery"
         else if (id == CollectItemGroupEventDialogController.UiId) CollectItemGroupMenu();   // entry 60 "collectitemgroupevent"
+        else if (id == BingoEventDialogController.UiId) BingoMenu();                         // entry 61 "bingoevent"
         else if (id == TimeRunEventDialogController.UiId) TimeRunMenu();      // entry 41 "timerun"
         else if (id == StampEventDialogController.UiId) StampEventMenu();     // entry 37 "stamp"
         else if (id == CashAttendDialogController.UiId) ToggleCashAttend();    // entry 53 "cashAttend"
@@ -5781,6 +5783,7 @@ public partial class HudScene : Node, IUiStageHost
         TickDtAttend();                                          // UIDTAttendPopup::vfunc_72
         TickDtEvent();                                           // UIDTEventDialog::vfunc_72
         TickSnowman();                                           // UISnowmanEventDialog::vfunc_72
+        TickBingo();                                             // UIBingoEventDialog::vfunc_72
         TickRps();                                               // UIRpsEventDialog::RefreshBannerButton
         highlightMenu?.Update();                                 // UIHighlightGameMenu::vfunc_72
         TickGamePadMenu();                                       // UIGamePadMenuDialog::vfunc_72

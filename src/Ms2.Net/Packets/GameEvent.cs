@@ -37,6 +37,10 @@ public sealed record SnowmanEvent(int Id, int EventId, string Title, IReadOnlyLi
 /// maximum, the reward items (m_items) and the bonus items (m_bonusItems).</summary>
 public sealed record SnowmanRow(int MaxSnowflake, int MaxDaily, int MaxAccum, IReadOnlyList<GuildStorageItem> Items, IReadOnlyList<GuildStorageItem> BonusItems);
 
+/// <summary>One GameEventBingoEvent (BingoContext::Read @0x1404069d0, commonfiles/gameeventcontext.cpp:2398): the event id, the eight rewards (item lists,
+/// the reward of the line count index + 1; the last needs all twelve lines) and the free and the cash item that mark a number.</summary>
+public sealed record BingoEvent(int Id, IReadOnlyList<IReadOnlyList<GuildStorageItem>> Rewards, int FreeItemId, int CashItemId);
+
 /// <summary>One reward row of the rock paper scissors event (RpsContext::RewardData, gameeventcontext.cpp:1312): the play count that earns it
 /// (m_count) and its items (ItemEntity list).</summary>
 public sealed record RpsReward(int Count, IReadOnlyList<GuildStorageItem> Items);
@@ -1063,16 +1067,20 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 contexts?.Add(new CollectItemGroupEvent(id, eventId, title, begin, end, conditions, result));
                 return true;
             }
-            case "BingoEvent":          // :6760, BingoContext::Read
+            case "BingoEvent":          // :6760, BingoContext::Read @0x1404069d0
             {
-                r.ReadInt();
+                int id = r.ReadInt();
                 int n = r.ReadInt();
+                var rewards = new List<IReadOnlyList<GuildStorageItem>>(n > 0 && n < 4096 ? n : 0);
                 for (int i = 0; i < n; i++)
                 {
                     int m = r.ReadInt();
-                    for (int j = 0; j < m; j++) Item(r);
+                    var items = new List<GuildStorageItem>(m > 0 && m < 4096 ? m : 0);
+                    for (int j = 0; j < m; j++) items.Add(GuildStorageItem.Read(r));
+                    rewards.Add(items);
                 }
-                r.ReadInt(); r.ReadInt();
+                int free = r.ReadInt(), cash = r.ReadInt();
+                contexts?.Add(new BingoEvent(id, rewards, free, cash));
                 return true;
             }
             case "LongTermAttendGift":  // :6898, LongTermAttendGiftContext::Read (gameeventcontext.cpp:2486-2560)
