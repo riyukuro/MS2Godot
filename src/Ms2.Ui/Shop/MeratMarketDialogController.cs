@@ -14,7 +14,9 @@ namespace Ms2.Ui.Shop;
 /// (BuildSearchProvider @0x1412fcda0).</item>
 /// <item>OnChangeTab (@0x1412fe0d0): the tab is stored and its page filled once (LoadTab @0x1412f3b00: initDataTo with the page's data,
 /// the gender and job drop-downs; my shop asks modes 0x0b and 0x0c); the home tab and a shop tab ask the category (mode 0x65, my
-/// designers' mode 0x66); the limited tab, once loaded, asks mode 0x67; leaving my shop clears the seller state.</item>
+/// designers' mode 0x66); the limited tab, once loaded, asks mode 0x67 and leaving it after its event ended drops the tab. STILL-OPEN: the host's
+/// <see cref="EventTab"/> is not wired to HasEventTab (uimeratmarketdialog.cpp:5748-5771, the event table and time), and the
+/// my-shop leave (SetSellerState(0) + RefreshMyShop, :3497-3501) waits for the my-shop list.</item>
 /// <item>The search (OnClickSearchAll @0x14130e350 with ApplySearchAll @0x141310110 and FillSearchData @0x14130fc10) reads the movie's
 /// getSearchAllData, runs the ban check, fills the condition and marks a send; <see cref="Tick"/> (vfunc_15) sends it, mode 0x68 for a
 /// search and 0x1b for a category list. A page request (OnChangePageRequest) sets the page and the direction and marks a send.</item>
@@ -445,7 +447,7 @@ public sealed class MeratMarketDialogController : UiController
     {
         "OnChangeModel", "onCheckPreviewColoring", "onClickShowMyEquip", "onClickUnequipAll", "OnClickBuy", "OnClickRandomSalePick",
         "OnClickBuyEquipAll", "OnUnEquip", "OnClickReport", "onClickBookMark", "onClickRecipe", "onClickPreview", "OnClickBasket",
-        "OnSelectItem", "OnGetSearchAttrVisible", "onClickBanner", "onSearchItemLink", "onClickExtraButton",
+        "OnSelectItem", "onClickBanner", "onSearchItemLink", "onClickExtraButton",
     };
 
     public override bool OnCallback(string name, object[] args)
@@ -465,6 +467,16 @@ public sealed class MeratMarketDialogController : UiController
                 return true;
             case "onchangecategory": case "onchangelist":
                 ChangeList(args, false);
+                return true;
+            case "ongetsearchattrvisible":
+                // OnGetSearchAttrVisible @0x1412ff700 (uimeratmarketdialog.cpp:3757-3768): the category's sort tab of the current
+                // list (FUN_140ec1da0) answers genderVisible / jobVisible into the movie's object.
+                if (args.Length >= 2 && !Rt.IsNullish(args[1]))
+                {
+                    var (byGender, byJob) = Categories.SortFlags(CurrentListId(), (int)Rt.ToNumber(args[0]));
+                    Host.Set(args[1], "genderVisible", byGender);
+                    Host.Set(args[1], "jobVisible", byJob);
+                }
                 return true;
             case "onchangecategoryonly":
                 if (args.Length > 0) Category = (int)Rt.ToNumber(args[0]);

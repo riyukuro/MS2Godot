@@ -302,6 +302,29 @@ public class MeratMarketDialogTests
         Assert.That((none.Kind, none.Mask), Is.EqualTo(((byte)3, 0xfff)));
     }
 
+    /// <summary>OnGetSearchAttrVisible (@0x1412ff700, uimeratmarketdialog.cpp:3757-3768): the search panel's genderVisible /
+    /// jobVisible come from the category's sort tab of the current list (FUN_140ec1da0), not from the Command host.</summary>
+    [Test, GameData]
+    public void TheSearchPanelShowsGenderAndJobByTheSortTab()
+    {
+        var (_, model) = Tables();
+        var commands = new List<string>();
+        var c = new MeratMarketDialogController { Send = _ => { }, Categories = new ShopCategoryTable(packs), Command = (n, _) => commands.Add(n) };
+        var (host, _, _) = Load(c, model);
+        c.OnCallback("onChangeTab", new object[] { 3 });
+        commands.Clear();   // the tab change's own OnChangeModel
+        (bool, bool) Visible(int category)
+        {
+            var o = host.Obj();
+            Assert.That(c.OnCallback("OnGetSearchAttrVisible", new object[] { category, o }), Is.True);
+            return ((bool)host.Get(o, "genderVisible"), (bool)host.Get(o, "jobVisible"));
+        }
+        Assert.That(Visible(102), Is.EqualTo((true, false)), "<tab id=\"102\" sortGender=\"true\">");
+        Assert.That(Visible(112), Is.EqualTo((false, true)), "<tab id=\"112\" sortJob=\"true\">");
+        Assert.That(Visible(300), Is.EqualTo((false, false)), "not a tab of 110000");
+        Assert.That(commands, Is.Empty, "answered here, not forwarded");
+    }
+
     /// <summary>CShopCategoryTable's sort tabs on both data sets: the merat market list 110000 and the item design list 99999
     /// (BuildShopTabs(99999): the static tabs; FUN_141b41090 keeps the sort tabs with their sortGender).</summary>
     [Test, GameData]
@@ -424,13 +447,13 @@ public class MeratMarketDialogTests
 
     // ---- the held products, the register checks, the blueprint search ----------------------------------------------
 
-    static MeratProduct Held(long key, long uid, int category, long lookUid = 0, long musicItem = 0) => new()
+    static MeratProduct Held(long key, long uid, int category, long lookUid = 0, long musicItem = 0, byte state = 2) => new()
     {
         Kind = 1,
         Key = new MeratKey(0, key),
         Ugc = new MeratUgcProduct
         {
-            Uid = uid, ItemId = 11000000, CategoryId = category, Title = "t", SellerName = "maker",
+            Uid = uid, ItemId = 11000000, CategoryId = category, Title = "t", SellerName = "maker", State = state,
             Look = lookUid != 0 ? new UgcLook { Uid = lookUid } : null,
             Music = musicItem != 0 ? new MeratMusicNote(musicItem, 1, 0, "", "song", "", 0, 0, 0, "") : null,
         },
@@ -490,6 +513,18 @@ public class MeratMarketDialogTests
         Assert.That(h.BookMarkCount, Is.EqualTo(15), "a held id is not added twice");
         h.Apply(new MeretMarketBrowse { Mode = 0x17, BookMarks = new() { new MeratBookMark(0, 3, "s3", "") } });
         Assert.That(h.BookMarkCount, Is.EqualTo(16));
+    }
+
+    /// <summary>GetRegisteredDesignCount, FUN_1406a50b0 (meratmarketbasketinfo.cpp:2355): only the designs on sale (state 2)
+    /// count toward the register fee; a pending, expired or sold design and a music score do not.</summary>
+    [Test]
+    public void TheRegisterFeeCountsOnlyTheDesignsOnSale()
+    {
+        var h = new MeratHeldProducts();
+        h.Apply(Answer(0x0b, Held(1, 10, 100, lookUid: 55), Held(2, 20, 100, lookUid: 56, state: 1), Held(3, 30, 100, lookUid: 57, state: 3),
+            Held(4, 40, 100, lookUid: 58, state: 4), Held(5, 50, 400, musicItem: 99)));
+        Assert.That((h.Count, h.DesignCount), Is.EqualTo((5, 1)));
+        Assert.That(MeratHeldProducts.RegisterFee(h.DesignCount), Is.EqualTo(30));
     }
 
     /// <summary>The Maple2 server's register fee (UgcMarketRules.RegisterFee): nothing without a listing, 30 from one, 50 from two,

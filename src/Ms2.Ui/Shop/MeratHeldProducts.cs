@@ -23,8 +23,8 @@ public sealed class MeratHeldProducts
 
     /// <summary>m_n1b0: the seller's sales total of the last 0x0b list.</summary>
     public long SalesTotal { get; private set; }
-    /// <summary>GetProductCount (@0x140d56160); GetRegisteredDesignCount (@0x140d5b170) counts the same map
-    /// (FUN_1406a50b0(m_products)).</summary>
+    /// <summary>GetProductCount (@0x140d56160): every held product. GetRegisteredDesignCount (@0x140d5b170) is
+    /// <see cref="DesignCount"/>.</summary>
     public int Count => products.Count;
     public IEnumerable<MeratProduct> All => products.Values;
 
@@ -66,9 +66,10 @@ public sealed class MeratHeldProducts
         return false;
     }
 
-    /// <summary>GetRegisteredDesignCount for the register fee: the held products that are not music (the Maple2 server
-    /// counts the seller's design listings the same way, UgcMarketRules.RegisterFee).</summary>
-    public int DesignCount => products.Values.Count(p => p?.Ugc is { } u && !IsMusicType(u));
+    /// <summary>GetRegisteredDesignCount (@0x140d5b170) for the register fee: FUN_1406a50b0(m_products)
+    /// (meratmarketbasketinfo.cpp:2355) counts the held ugc products that are not music and are on sale (m_n28 == 2; the CN
+    /// region also counts state 1, neither KMS nor GMS2 is CN). The Maple2 server counts its active listings the same way.</summary>
+    public int DesignCount => products.Values.Count(p => p?.Ugc is { } u && !IsMusicType(u) && u.State == 2);
 
     /// <summary>The register fee script (calcMarketRegisterFee, not readable) as the Maple2 server works it out: nothing for
     /// a music score or without a listing yet, 30 from one listing, 50 from two, 100 from nine.</summary>

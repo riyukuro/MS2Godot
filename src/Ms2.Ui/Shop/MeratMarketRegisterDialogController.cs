@@ -24,8 +24,8 @@ namespace Ms2.Ui.Shop;
 /// STILL-OPEN: the client's lua scripts calcMarketRegisterFee and calcMarketSellPriceMinMaxMusicScore are not readable; the host's
 /// <see cref="Fee"/> and <see cref="ScoreMinPrice"/> follow the Maple2 server's rules (UgcMarketRules). Also open: the dedupe of one
 /// design uid among the candidates, the candidates themselves (the host passes the bag, worn, warehouse and cube stock items),
-/// FUN_140633d50 (the item is allowed to be listed; the host's <see cref="CanList"/>), FUN_140ebc4a0's balance check, and the
-/// selected-item and royalty tooltips (vfunc_49).
+/// FUN_140633d50 (the item is allowed to be listed; the host's <see cref="CanList"/>), and the selected-item and royalty
+/// tooltips (vfunc_49).
 /// </summary>
 public sealed class MeratMarketRegisterDialogController : ModalDialogController
 {
