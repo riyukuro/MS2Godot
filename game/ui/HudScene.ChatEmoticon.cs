@@ -12,8 +12,9 @@ namespace Ms2Godot.Ui;
 /// CChatEmoticonCli. The messenger's eventChatEmoticonOpen toggles it (uimessenger.cpp:4058); a pick is handed to the
 /// messenger windows (NotifyChatEmoticonSelected); the messenger sends ChatSticker modes 3, 5 and 6 through the chat window's SendSticker (live session only; offline nothing is sent).
 /// Offline the state is empty (no packs owned) and nothing is sent.
-/// STILL-OPEN: the group messenger's SendEmoticonImage (ChatStamp type 4) and eventChatEmoticonOpen
-/// (uigroupmessenger.cpp:721) are not wired; the Merat shop button (0x4ec1).
+/// The group messenger windows use the same dialog, state and send: eventChatEmoticonOpen, ChatSticker 4/5/6, and the preview.
+/// STILL-OPEN: the group messenger's SendEmoticonImage (ChatStamp type 4, the receive side of a pick that does not
+/// come back as a ChatSticker answer); the Merat shop button (0x4ec1).
 /// </summary>
 public partial class HudScene
 {
@@ -94,7 +95,11 @@ public partial class HudScene
                 else GD.Print($"chat emoticon: {p.GetType().Name} not sent (offline)");
             },
         };
-        c.Selected = (name, id) => { foreach (var (_, m) in messengers) m.OnChatEmoticonSelected(name, id); };   // NotifyChatEmoticonSelected
+        c.Selected = (name, id) =>
+        {
+            foreach (var (_, m) in messengers) m.OnChatEmoticonSelected(name, id);
+            foreach (var (_, g) in groupWindows) g.OnChatEmoticonSelected(name, id);
+        };   // NotifyChatEmoticonSelected
         c.Unloaded += () =>
         {
             chatEmoticonMovie?.Host.Unload();

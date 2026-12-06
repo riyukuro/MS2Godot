@@ -168,6 +168,69 @@ public class GroupMessengerTests
 
     [Test]
     [GameData]
+    public void TheMemberPopupOpensOnlyForAnotherMemberWithTheChatHistory()
+    {
+        // UIGroupMessenger::vfunc_28 (uigroupmessenger.cpp:694) OnPopupMenu(name, x, y) -> OpenMemberPopupMenu (@0x14194b440,
+        // :981): the own name does nothing; a member gets the menu with the log's lines newest first, StripTags'd, ended
+        // before the line that would take the text over 2000 characters; a name that is no member does nothing; returns 0
+        var m = Model();
+        var b = Browser(m);
+        var chat = Chat(7);
+        chat.AddMember(new GroupChatMember { State = 1, User = new PartyUser { Name = "Bea", AccountId = 900, CharacterId = 101 } });
+        b.Book.AddChat(chat);
+        b.OpenJoinedChatWindows();
+        var w = b.FindWindowByGroupId(7);
+        b.AddTalkLog(7, "Bea", "one", false, false);
+        b.AddTalkLog(7, "Bea", "<font color='#ff0000'>two</font>", false, false);
+        var calls = new List<(float X, float Y, long Account, long Character, string Name, string History)>();
+        b.OpenMemberPopup = (x, y, account, character, name, history) => calls.Add((x, y, account, character, name, history));
+        Assert.That(w.OnCallback("OnPopupMenu", new object[] { "Me", 1.0, 2.0 }), Is.False);
+        Assert.That(w.OnCallback("OnPopupMenu", new object[] { "Nobody", 1.0, 2.0 }), Is.False);
+        Assert.That(calls, Is.Empty, "the own name and a stranger open nothing");
+        Assert.That(w.OnCallback("onpopupmenu", new object[] { "Bea", 30.0, 40.0 }), Is.False);
+        Assert.That(calls, Has.Count.EqualTo(1));
+        Assert.That((calls[0].X, calls[0].Y, calls[0].Account, calls[0].Character, calls[0].Name), Is.EqualTo((30f, 40f, 900L, 101L, "Bea")));
+        string two = b.LinesOf(7)[1].Replace("<font color='#ff0000'>", "").Replace("</font>", "");
+        Assert.That(calls[0].History, Is.EqualTo(two + b.LinesOf(7)[0]), "newest line first, tags out");
+        for (int i = 0; i < 30; i++) b.AddTalkLog(7, "Bea", new string('x', 100), false, false);
+        calls.Clear();
+        w.OnCallback("OnPopupMenu", new object[] { "Bea", 0.0, 0.0 });
+        Assert.That(calls[0].History.Length, Is.LessThanOrEqualTo(2000).And.GreaterThan(1800), "the line over 2000 ends the history");
+    }
+
+    [Test]
+    [GameData]
+    public void TheEmoticonEventsToggleTheDialogAndSendTheStickerPackets()
+    {
+        // UIGroupMessenger::vfunc_28: eventChatEmoticonOpen = ToggleDialog(0x4f80); eventChatEmoticonPush = SendMessengerMode4
+        // (ChatSticker 4 with the window's name); eventChatEmoticonFavorite = SetEmoticonFavorite (ChatSticker 5 / 6); an
+        // emoticon the player cannot use sends nothing; each returns 0
+        var m = Model();
+        var b = Browser(m);
+        b.Book.AddChat(Chat(7));
+        b.OpenJoinedChatWindows();
+        var w = b.FindWindowByGroupId(7);
+        var stickers = new List<ChatStickerRequest>();
+        b.SendSticker = stickers.Add;
+        int toggles = 0;
+        Assert.That(w.OnCallback("eventChatEmoticonOpen", Array.Empty<object>()), Is.False, "no hook: nothing");
+        b.ToggleEmoticonDialog = () => toggles++;
+        Assert.That(w.OnCallback("eventChatEmoticonOpen", Array.Empty<object>()), Is.False);
+        Assert.That(toggles, Is.EqualTo(1));
+        Assert.That(w.OnCallback("eventChatEmoticonPush", new object[] { 5.0 }), Is.False);
+        Assert.That(w.OnCallback("eventChatEmoticonFavorite", new object[] { 5.0, true }), Is.False);
+        Assert.That(stickers, Is.Empty, "not usable");
+        b.IsEmoticonUsable = id => id == 5;
+        w.OnCallback("eventChatEmoticonPush", new object[] { 5.0 });
+        w.OnCallback("eventChatEmoticonPush", new object[] { 6.0 });
+        w.OnCallback("eventChatEmoticonFavorite", new object[] { 5.0, true });
+        w.OnCallback("eventChatEmoticonFavorite", new object[] { 5.0, false });
+        Assert.That(stickers.Select(s => (s.Mode, s.EmoticonId)), Is.EqualTo(new[] { (ChatStickerRequest.UseInGroup, 5), (ChatStickerRequest.Favorite, 5), (ChatStickerRequest.Unfavorite, 5) }));
+        Assert.That(stickers[0].Window, Is.EqualTo(w.Name));
+    }
+
+    [Test]
+    [GameData]
     public void TheEmotionButtonTogglesTheDynamicActionDialog()
     {
         // UIMessenger::vfunc_28 (uimessenger.cpp:4052-4055): eventEmotion is CUIService::ToggleDialog(0x4e7a), then return 0

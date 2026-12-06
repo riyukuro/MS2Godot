@@ -81,6 +81,19 @@ public sealed class GroupMessengerBrowserController : UiController, IGroupMessen
     public Func<InviteGroupDialogController> FindInviteDialog = () => null;
     /// <summary>CUIService::OpenDialog of a UI id.</summary>
     public Action<int> OpenDialog = _ => { };
+    /// <summary>CUIService::ToggleDialog(0x4f80), the chat emoticon dialog; null does nothing.</summary>
+    public Action ToggleEmoticonDialog;
+    /// <summary>The local character's CChatEmoticonCli state (the previews' favorite flag); null shows no preview.</summary>
+    public ChatEmoticons.ChatEmoticonState ChatEmoticons;
+    /// <summary>CChatEmoticonCli::IsEmoticonUsable for the emoticon; the HUD wires it to <see cref="ChatEmoticons"/>, so without that none is usable.</summary>
+    public Func<int, bool> IsEmoticonUsable = _ => false;
+    /// <summary>The ChatSticker sends (SendOp 0xB7, FUN_140710590).</summary>
+    public Action<ChatStickerRequest> SendSticker;
+    /// <summary>
+    /// The member menu (UIPopUpMenu 0x4e39 OpenForUserEntry): x, y, account id, character id, name and the chat's history text
+    /// (the last lines, newest first, tags stripped, up to 2000 characters).
+    /// </summary>
+    public Action<float, float, long, long, string, string> OpenMemberPopup;
 
     /// <summary>The open windows by slot.</summary>
     public IReadOnlyCollection<GroupMessengerController> Windows => windows.Values;

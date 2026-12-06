@@ -2256,6 +2256,13 @@ public partial class HudScene : Node, IUiStageHost
                 if (log) ChatLog.AddSystemLine(text, TalkKind.SystemNotice);
             },
         };
+        // The group windows share the user chat's emoticon state, dialog and sticker send (the chat window's, set when live).
+        b.ToggleEmoticonDialog = () => ChatLog.ToggleEmoticonDialog?.Invoke();
+        b.ChatEmoticons = ChatLog.ChatEmoticons;
+        b.IsEmoticonUsable = id => ChatLog.IsEmoticonUsable(id);
+        b.SendSticker = sticker => ChatLog.SendSticker?.Invoke(sticker);
+        b.OpenMemberPopup = (x, y, account, character, name, history) =>     // OpenMemberPopupMenu (uigroupmessenger.cpp:981)
+            EnsurePopupMenu().OpenForGroupMember(x, y, account, character, name, history, hudModel.HasLocalPlayer ? hudModel.Player : null);
         b.OpenWindow = w =>
         {
             WireGroupItemPreview(w);

@@ -87,6 +87,8 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     /// an empty info string (UIMentoringMenteePage::vfunc_5 @0x140c6ecf0, UIMentoringMentorPage::vfunc_5 @0x140c71870,
     /// UIInviteMentoringDialog::vfunc_28 @0x140c2e340).</summary>
     public const int MentoringFlags = 0xa;
+    /// <summary>UIGroupMessenger::OpenMemberPopupMenu's info (uigroupmessenger.cpp:991): mode 3, flags 0x635e, type 0.</summary>
+    public const int GroupMemberFlags = 0x635e;
     /// <summary>The rankings window's member menu flags (uigamerankingdialog.cpp:278): 2.</summary>
     public const int RankingMemberFlags = 2;
     /// <summary>FUN_141a8ab90's Unk_PopupMenuInfo for a PC clicked in the field (uipartydialog.cpp:3776): mode 1 (placed beside
@@ -344,6 +346,25 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         ApplyMenuInfo(PartySlotMode, 0, "");
         if (!OpenFromCharName(x, y, 0, characterId, name, MentoringFlags)) ResetState();
     }
+
+    /// <summary>
+    /// UIGroupMessenger::OpenMemberPopupMenu (@0x14194b440, uigroupmessenger.cpp:981-1013) for a member of the window's chat: the
+    /// menu's OpenForUserEntry (@0x141a7f890) keeps the chat history text (m_108, which only feeds the report window; this port's
+    /// report takes the character id and name) and runs FUN_141a7f090 (@0x141a7f090) with the info (mode 3,
+    /// <see cref="GroupMemberFlags"/>, type 0, ""), the member's name, character id and account, menu type 6: ClosePopup; no
+    /// local player, nothing; ApplyMenuInfo; OpenFromCharName.
+    /// </summary>
+    public void OpenForGroupMember(float x, float y, long accountId, long characterId, string name, string history, PlayerState self)
+    {
+        ClosePopup();
+        if (self == null) return;
+        ReportHistory = history ?? "";
+        ApplyMenuInfo(PartySlotMode, 0, "");
+        if (!OpenFromCharName(x, y, accountId, characterId, name, GroupMemberFlags)) ResetState();
+    }
+
+    /// <summary>m_108 of the last <see cref="OpenForGroupMember"/>: the chat's last lines, newest first, the tags stripped.</summary>
+    public string ReportHistory { get; private set; } = "";
 
     /// <summary>UIGameRankingDialog's onRankingMemberPopupMenu (uigamerankingdialog.cpp:278, vfunc_28): FUN_141a7f090 with the info
     /// (x, y, mode 3, flags 2, type 0, "") and the name, character and account with the menu type 0x11 (CUserReportData only).</summary>

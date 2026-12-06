@@ -382,7 +382,9 @@ public sealed class GroupMessengerController : UiController, IMessageBoxListener
     /// name and the alpha; OnLeaveGroupMessenger box 1 of common 0x81b with the name, tagged groupExit;
     /// OnBuildScrollingList; eventTextInput drops the links not put in by <see cref="SetInputText"/>; scrollPosition is
     /// kept. OnShowInviteDialog (:655) sets the invite dialog's chat (FindInviteGroupDialog 0x4e90, SetGroupId) and opens it.
-    /// STILL-OPEN: OnPopupMenu and the emoticon events are not ported.
+    /// OnPopupMenu (:694: name, x, y) opens the member menu, eventChatEmoticonOpen / Push / Favorite (uigroupmessenger.cpp's
+    /// vfunc_28 forwards, as the messenger window's :4056-:4075) toggle the emoticon dialog, send ChatSticker 4 and 5/6. All
+    /// three return 0.
     /// </summary>
     public override bool OnCallback(string name, object[] args)
     {
@@ -415,8 +417,79 @@ public sealed class GroupMessengerController : UiController, IMessageBoxListener
             case "scrollposition":
                 if (args is { Length: > 0 }) scrollPosition = (int)(float)Rt.ToNumber(args[0]);
                 return false;
+            case "onpopupmenu":
+                if (args is { Length: >= 3 })
+                    OpenMemberPopupMenu(Rt.ToString(args[0]), (float)Rt.ToNumber(args[1]), (float)Rt.ToNumber(args[2]));
+                return false;
+            case "eventchatemoticonopen": browser.ToggleEmoticonDialog?.Invoke(); return false;
+            case "eventchatemoticonpush":
+                if (args is { Length: > 0 }) SendMessengerMode4((int)Rt.ToNumber(args[0]));
+                return false;
+            case "eventchatemoticonfavorite":
+                if (args is { Length: > 0 })
+                    SetEmoticonFavorite((int)Rt.ToNumber(args[0]), args.Length > 1 && Rt.ToBoolean(args[1]));
+                return false;
         }
         return false;
+    }
+
+    /// <summary>
+    /// OpenMemberPopupMenu (@0x14194b440, :981): nothing for the local player's own name; the member menu for another member
+    /// of the chat, with the chat's log (newest line first, StripTags, ended before the line that would take it over 2000
+    /// characters) as the report's history.
+    /// </summary>
+    void OpenMemberPopupMenu(string name, float x, float y)
+    {
+        if (browser.OpenMemberPopup == null || browser.LocalName() == name) return;
+        var member = browser.Book.FindChat(GroupId)?.FindMemberByName(name);
+        if (member == null) return;
+        var lines = browser.LinesOf(GroupId);
+        var history = new System.Text.StringBuilder();
+        for (int i = lines.Count - 1; i >= 0; i--)
+        {
+            string line = Ms2.Formats.World.ReservedWords.StripTags(lines[i]);
+            if (history.Length + line.Length > 2000) break;
+            history.Append(line);
+        }
+        browser.OpenMemberPopup(x, y, member.User.AccountId, member.User.CharacterId, name, history.ToString());
+    }
+
+    /// <summary>SendMessengerMode4 (@0x14194ade0, :905): a usable emoticon goes out as ChatSticker 4 with this window's name.</summary>
+    public bool SendMessengerMode4(int id)
+    {
+        if (!browser.IsEmoticonUsable(id)) return false;
+        browser.SendSticker?.Invoke(ChatStickerRequest.SendInGroup(id, Name));
+        return true;
+    }
+
+    /// <summary>SetEmoticonFavorite (@0x14194b190, :958): ChatSticker 5 (favorite) or 6 for a usable emoticon.</summary>
+    public bool SetEmoticonFavorite(int id, bool favorite)
+    {
+        if (!browser.IsEmoticonUsable(id)) return false;
+        browser.SendSticker?.Invoke(ChatStickerRequest.SetFavorite(id, favorite));
+        return true;
+    }
+
+    /// <summary>
+    /// OnChatEmoticonSelected (@0x14194a8c0, :818): a pick for another window closes this window's preview; an unknown or
+    /// unusable emoticon does nothing; else the preview of it is shown.
+    /// </summary>
+    public void OnChatEmoticonSelected(string target, uint id)
+    {
+        if (target != Name) { CloseEmoticonPreview(); return; }
+        var emo = Model?.Tables.ChatEmoticonData.GetEmoticon(id);
+        var cli = browser.ChatEmoticons;
+        if (emo == null || cli == null || !cli.IsEmoticonUsable(emo.Id) || Host?.Entity == null) return;
+        Host.Invoke("openChatEmoticonPreview", new Dictionary<string, object> { ["emoticonDatas"] = new List<object>
+        {
+            new Dictionary<string, object> { ["id"] = emo.Id, ["imgPath"] = emo.ImagePath, ["width"] = emo.Width, ["height"] = emo.Height, ["favorite"] = cli.IsEmoticonFavorite(emo.Id) },
+        } });
+    }
+
+    /// <summary>CloseEmoticonPreview (@0x14194afa0).</summary>
+    public void CloseEmoticonPreview()
+    {
+        if (Host?.Entity != null) Host.Invoke("closeChatEmoticonPreview");
     }
 
     /// <summary>
