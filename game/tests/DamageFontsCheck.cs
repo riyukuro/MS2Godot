@@ -23,7 +23,8 @@ namespace Ms2Godot.Tests;
 /// A gem class no movie of the data has (some gem Miss_ / Block_ / critical texts on GMS2) is left out as the client
 /// leaves it (createDamageMovie adds nothing; getCriticalTxt falls back) and counted. The three movies' class names must
 /// not overlap, so the lookup order cannot change what a name gives. A kind with no number array of its name (a monster's
-/// recover or meso) builds nothing, as in the client. Quits with 0 when all hold, else 1.
+/// recover or meso) builds nothing, as in the client. A damage text made after one is freed holds again every font the
+/// freed one held (the saved font ids, gfxmoviedamage.cpp:314/:337). Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class DamageFontsCheck : Node
 {
@@ -148,6 +149,18 @@ public partial class DamageFontsCheck : Node
             Case(Gem("", DamageTextNames.Critical), digits, DamageTextNames.Critical, $"gem {id} critical");
             Case(Gem(DamageTextNames.Miss, DamageTextNames.Normal), DamageTextNames.Miss, DamageTextNames.Normal, $"gem {id} miss");
             Case(Gem(DamageTextNames.Block, DamageTextNames.Normal), DamageTextNames.Block, DamageTextNames.Normal, $"gem {id} block");
+        }
+        // GFxMovieDamage::vfunc_11 saves the held fonts' ids when the damage text goes (SaveLoadedFontIds) and the next
+        // damage text movie's loadComplete loads them again (FUN_140b621a0): a new damage text holds every font the freed
+        // one held, before any gem asks for it
+        if (ids.Count > 0)
+        {
+            d.Free();
+            var again = new DamageText(assets, Ms2.Ui.FeatureElements.Constants(packs), new Vector2(1280, 720));
+            int reloaded = ids.Count(id => again.FontLoaded(int.Parse(id, System.Globalization.CultureInfo.InvariantCulture)));
+            if (reloaded != ids.Count) Fail($"saved fonts: {reloaded} of {ids.Count} loaded again by the next damage text");
+            else GD.Print($"damage fonts: the next damage text loads the {reloaded} saved fonts again");
+            again.Free();
         }
         GD.Print($"damage fonts: {cases} numbers ({ids.Count} gem fonts, {noArray} with no number array), {glyphs} glyphs ("
             + string.Join(", ", byMovie.Select(kv => $"{kv.Key} {kv.Value}")) + $"), {critTexts} critical texts, "

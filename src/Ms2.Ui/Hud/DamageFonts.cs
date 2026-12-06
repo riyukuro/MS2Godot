@@ -38,6 +38,14 @@ public sealed class DamageFonts
 
     public int Count => stamps.Count;
 
+    /// <summary>SaveLoadedFontIds (@0x140b622b0, gfxmoviedamage.cpp:337): every held font's id, stamped or not, added to
+    /// <paramref name="into"/>.</summary>
+    public void SaveIds(List<int> into)
+    {
+        foreach (int id in stamps.Keys)
+            if (id != 0) into.Add(id);
+    }
+
     /// <summary>
     /// UnloadExpiredFonts (@0x140b61ce0, :249): every font whose stamp is set and stamp + 60 &lt; now is dropped and its id
     /// added to <paramref name="into"/> (for UnloadFont). nMinCount is 0, so all expired fonts go.

@@ -219,6 +219,29 @@ public sealed partial class DamageText : CanvasLayer
         if (movie != null)
             try { common = new UiMovie(ui, "commondamagefont"); } catch (Exception e) { GD.PushWarning("damage text font movie: " + e.Message); }
         Warm();
+        if (movie != null) OnLoaderCall("loadComplete", "uidamagetext");
+    }
+
+    // s_arrSavedFontIds (0x143abb070, gfxmoviedamage.cpp:31): the gem fonts the last damage text held when it went, static
+    static readonly List<int> savedFontIds = new();
+
+    /// <summary>
+    /// The damage root movie's loader calls (GFxMovieDamage::vfunc_4 @0x140b61200, gfxmoviedamage.cpp:137-185, the
+    /// interface of "CommonDamageText.gfx", GFxManager's m_strDamageText): the root movie and its loader are not read here,
+    /// so the port raises the calls itself once a movie has been read. "loadInit" hands the loaded root to the swf entity
+    /// manager (vfunc_7, which UiMovie's read stands for); "loadComplete" (vfunc_9) of a gem's uidamagefont_&lt;id&gt;
+    /// gives the font to the damage text (UIDamageText::LoadFont, done by <see cref="LoadDamageFont"/>), and of the
+    /// damage text movie itself, an entity that is no UIDamageFont, reloads the fonts the last one held (FUN_140b621a0
+    /// @0x140b621a0, :314: LoadDamageFont of every saved id, then the list is emptied).
+    /// </summary>
+    void OnLoaderCall(string call, string loaded)
+    {
+        if (!call.Equals("loadComplete", StringComparison.OrdinalIgnoreCase) || movie == null) return;   // "loadInit": nothing more
+        if (loaded.StartsWith("uidamagefont_", StringComparison.OrdinalIgnoreCase)) return;
+        if (savedFontIds.Count == 0) return;
+        var ids = savedFontIds.ToArray();
+        savedFontIds.Clear();
+        foreach (int id in ids) LoadDamageFont(id);
     }
 
     /// <summary>
@@ -262,7 +285,11 @@ public sealed partial class DamageText : CanvasLayer
 
     public override void _Notification(int what)
     {
-        if (what == NotificationPredelete) FreePools();
+        if (what != NotificationPredelete) return;
+        // GFxMovieDamage::vfunc_11 (@0x140b61190, gfxmoviedamage.cpp:126), from its destructor: SaveLoadedFontIds before
+        // the fonts go, so the next damage text movie's loadComplete loads them again
+        if (movie != null) fonts.SaveIds(savedFontIds);
+        FreePools();
     }
 
     /// <summary>The HUD goes: the pooled nodes are outside the tree, so the tree's free does not reach them. The kept clips are
@@ -439,7 +466,8 @@ public sealed partial class DamageText : CanvasLayer
         if (r != DamageFonts.LoadResult.Loaded) return;
         string name = fonts.Name(id);
         try { fontMovies[name] = new UiMovie(assets, "uidamagefont_" + name); }
-        catch (Exception e) { GD.PushWarning("damage font " + name + ": " + e.Message); }
+        catch (Exception e) { GD.PushWarning("damage font " + name + ": " + e.Message); return; }
+        OnLoaderCall("loadComplete", "uidamagefont_" + name);
     }
 
     /// <summary>The gem font is loaded and its movie read: a number may use it.</summary>
