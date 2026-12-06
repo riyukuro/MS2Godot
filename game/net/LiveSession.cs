@@ -2251,6 +2251,8 @@ public partial class LiveSession : Node
         Snowmen.Clear();
         Bingos.Clear();
         FinishPaybacks.Clear();
+        EventStates.Clear();
+        Festivals.Clear();
         TimeRuns.Clear();
         CashAttends.Clear();
         LongTermAttends.Clear();

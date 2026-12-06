@@ -5144,6 +5144,10 @@ public partial class HudScene : Node, IUiStageHost
         c.IsQuestRewarded = id => live?.Quests.Get(id)?.State == 2;
         c.IsGuildMaster = () => hudModel.HasLocalPlayer && live?.Guilds is { } g && g.IsMaster(hudModel.Player.Name);
         c.GmLevel = () => ChatLog?.GmLevel() ?? 0;
+        c.WeddingState = () => live?.Wedding.Proxy?.State ?? 0;           // ChangeGender: WeddingProxy m_nState
+        c.CurrentFieldId = () => live?.FieldId ?? 0;                        // FestivalEvent: the fieldID list
+        c.GameEventEnabled = name => live?.EventStates.IsEnabled(name) == true;        // GameEventManagerCli::IsEnabled
+        c.FestivalUseTypes = () => live?.Festivals.All.Select(f => f.UseType) ?? Enumerable.Empty<int>();
         c.ToggleFishing = rod => live?.ToggleFishing(rod);     // the FishingRod item function (unit_140d1ae30_itemfunctiondispatch.cpp:1326)
         c.WarningSound += key => FieldAudio.Instance?.PlayUi(key);     // PlaySystemSound(s_warningGender)
         c.MeratBalance = () => Ms2.Ui.Shop.CurrencyWallet.Merat(hudModel.Player);

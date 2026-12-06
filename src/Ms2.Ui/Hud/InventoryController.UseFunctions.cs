@@ -71,6 +71,10 @@ public sealed partial class InventoryController
                 return true;
             case "ExpandInven":
                 return ExpandInven(item);
+            case "ChangeGender":
+                return ChangeGender(item);
+            case "FestivalEvent":
+                return FestivalEvent(item);
             case "OpenItemBoxWithKey":
                 return OpenItemBoxWithKey(item);
             case "LevelPotion":
@@ -329,6 +333,68 @@ public sealed partial class InventoryController
         string text = ClientFormat.Format(Model.Tables.Common(0x29c) ?? "");
         if (names.Length != 0 && item.Data.FunctionArgs.Count == 1) text = ClientFormat.Format(Model.Tables.Common(0x2a6) ?? "", names);
         UseFunctionBox(item, text, noEnter: true);
+        return true;
+    }
+
+    /// <summary>WeddingManager's WeddingProxy m_nState: 0 none, 5 the free state after a divorce; the others are a wedding
+    /// under way or a marriage.</summary>
+    public Func<int> WeddingState = () => 0;
+    /// <summary>WorldService::GetFieldData()->GetFieldId(): the current field.</summary>
+    public Func<int> CurrentFieldId = () => 0;
+    /// <summary>GameEventManagerCli::IsEnabled of a game event type name (a held event of that name).</summary>
+    public Func<string, bool> GameEventEnabled = _ => false;
+    /// <summary>CGameEventValueFestival::GetAll: the m_1c use type of every running festival.</summary>
+    public Func<IEnumerable<int>> FestivalUseTypes = () => Array.Empty<int>();
+
+    /// <summary>The ChangeGender wedding box (s_change_gender_err_wedding) and the festival item's three refusal boxes.</summary>
+    public const string ChangeGenderWeddingKey = "s_change_gender_err_wedding", FestivalFieldKey = "s_item_invalid_function_item_this_field",
+        FestivalEventKey = "s_item_invalid_function_item_event_not_start", FestivalUseTypeKey = "s_item_invalid_function_not_use_item";
+
+    /// <summary>
+    /// ChangeGender @0x140d22dd0 (itemfunctiondispatch.cpp:1419): with feature 0x104 a wedding proxy state other than 0 or 5 is
+    /// box s_change_gender_err_wedding (the box 0x2f5 for a missing WeddingManager cannot happen: it lives as long as the game
+    /// scene). MyPC::FUN_14152e7f0 (mypc.cpp:3940): a shown worn item that is not a fixed body part (CItem::HasAnyEquipSlotOf,
+    /// item.cpp:1373: no model group of g_ItemFunctionFlags) and whose data gender (m_n13c) is not 2 is box BlockFormat(0x2f3).
+    /// Else the <see cref="UseFunctionBox"/> of FormatStringId(0x2f2, the player's name), Enter not answering it. Returns 1
+    /// on every path; the yes sends the plain use. The worn items are the record's equips; which of them CollectShownItems
+    /// (equipment.cpp:850) skips as not shown is not modelled.
+    /// </summary>
+    bool ChangeGender(Item item)
+    {
+        if (Model.IsFeatureEnabled(0x104) && WeddingState() is not (0 or 5))
+        {
+            ShowCommonBox(ChangeGenderWeddingKey);
+            return true;
+        }
+        if (Wearer?.Invoke()?.Equips is { } worn && worn.Any(e => Model.Tables.Items.Get(e.Id) is { } d && d.GenderLimit != 2
+                && !(Model.Tables.ItemModels.Get(d.ItemPreset) is { } m && MyInfoController.FixedPartGroups.Any(m.HasSlotType))))
+        {
+            ShowBox(MessageBoxQueue.Create(0, ClientFormat.Format(Model.Tables.Common(0x2f3) ?? ""), null, ""));
+            return true;
+        }
+        UseFunctionBox(item, ClientFormat.Format(Model.Tables.Common(0x2f2) ?? "", Pc.Name ?? ""), noEnter: true);
+        return true;
+    }
+
+    /// <summary>
+    /// FestivalEvent @0x140d1f030 (itemfunctiondispatch.cpp:933): the function's fieldID list must hold 0 or the current
+    /// field, else box s_item_invalid_function_item_this_field; its gameEvent must be enabled (GameEventManagerCli::IsEnabled),
+    /// else box s_item_invalid_function_item_event_not_start; a running festival (CGameEventValueFestival::GetAll) whose m_1c is
+    /// the itemUseType, any with itemUseType 0, else box s_item_invalid_function_not_use_item. Each refusal returns 0. Then the
+    /// plain use (FUN_140a63880(item, "")), 1.
+    /// </summary>
+    bool FestivalEvent(Item item)
+    {
+        var d = item.Data;
+        int field = CurrentFieldId();
+        bool here = false;
+        foreach (var f in d.FunctionXmlString("fieldID").Split(',', StringSplitOptions.RemoveEmptyEntries))
+            if (ItemData.Atoi(f.Trim()) is var id && (id == 0 || id == field)) { here = true; break; }
+        if (!here) { ShowCommonBox(FestivalFieldKey); return false; }
+        if (!GameEventEnabled(d.FunctionXmlString("gameEvent"))) { ShowCommonBox(FestivalEventKey); return false; }
+        int useType = d.FunctionXmlInt("itemUseType");
+        if (!FestivalUseTypes().Any(t => useType == 0 || t == useType)) { ShowCommonBox(FestivalUseTypeKey); return false; }
+        FunctionUse(item, "");
         return true;
     }
 

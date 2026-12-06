@@ -1071,6 +1071,8 @@ public partial class LiveSession
         Snowmen.Apply(m);
         Bingos.Apply(m);
         FinishPaybacks.Apply(m);
+        EventStates.Apply(m);
+        Festivals.Apply(m);
         TimeRuns.Apply(m);
         CashAttends.Apply(m);
         LongTermAttends.Apply(m);

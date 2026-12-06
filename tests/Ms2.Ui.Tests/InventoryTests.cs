@@ -2478,6 +2478,99 @@ public partial class InventoryTests
 
     [Test]
     [GameData]
+    public void AGenderChangeAsksByNameUnlessAGenderedItemIsWornOrAWeddingIsUnderWay()
+    {
+        // ChangeGender @0x140d22dd0 (itemfunctiondispatch.cpp:1419), MyPC::FUN_14152e7f0 (mypc.cpp:3940), CItem::HasAnyEquipSlotOf
+        // (item.cpp:1373)
+        var (c, model, item, sent, boxes, raised) = UseSetup("ChangeGender", 20300007);
+        model.Player.Name = "Tester";
+        var t = model.Tables;
+        bool Fixed(ItemData d) => t.ItemModels.Get(d.ItemPreset) is { } m && MyInfoController.FixedPartGroups.Any(m.HasSlotType);
+        var ids = ItemFunctionSweepTests.ItemIds(Packs()).Distinct().OrderBy(i => i).Select(t.Items.Get).Where(d => d is { Type: 1 }).ToList();
+        var gendered = ids.First(d => d.GenderLimit != 2 && !Fixed(d) && t.ItemModels.Get(d.ItemPreset) != null);
+        var part = ids.First(d => d.GenderLimit != 2 && Fixed(d));
+        var worn = new List<EquipItem> { new() { Id = part.Id, Uid = 2, Slot = EquipSlot.FA, Rarity = 1 } };
+        c.Wearer = () => new PcInfo { Level = 50, JobGroup = 10, Equips = worn };
+
+        Assert.That(c.UseItem(item, true), Is.True);
+        var box = boxes.Single();
+        Assert.That((box.Type, box.Extra, box.ItemUid, box.EnterAllowed), Is.EqualTo((0x11, InventoryController.UseFunctionItemTag, 50L, false)),
+            "a gendered body part does not block: the confirm box, Enter not answering it");
+        Assert.That(box.Msg, Is.EqualTo(Ms2.Quest.ClientFormat.Format(t.Common(0x2f2), "Tester")));
+        Assert.That((sent.Count, raised.Count), Is.EqualTo((0, 0)), "it asks first");
+        var mb = new MessageBoxController { UseFunctionItem = c.ConfirmUseFunctionItem, data = box };
+        Assert.That(mb.HandlePlainTag(0, InventoryController.UseFunctionItemTag), Is.True);
+        Assert.That(sent, Is.EqualTo(new[] { (50L, "") }), "the yes is the plain use");
+
+        worn.Add(new EquipItem { Id = gendered.Id, Uid = 3, Slot = EquipSlot.CL, Rarity = 1 });
+        Assert.That(c.UseItem(item, true), Is.True);
+        Assert.That((boxes.Count, boxes[^1].Type, boxes[^1].Msg, sent.Count), Is.EqualTo((2, 0, Ms2.Quest.ClientFormat.Format(t.Common(0x2f3)), 1)),
+            $"a worn gendered item ({gendered.Id}): box 0x2f3, nothing sent");
+        worn.RemoveAt(1);
+
+        c.WeddingState = () => 2;
+        model.FeatureEnabledByName = null;
+        model.Features.Remove(0x104);
+        c.UseItem(item, true);
+        Assert.That(boxes[^1].Type, Is.EqualTo(0x11), "the wedding check needs feature 0x104");
+        model.Features.Add(0x104);
+        Assert.That(c.UseItem(item, true), Is.True);
+        Assert.That((boxes[^1].Type, boxes[^1].Msg), Is.EqualTo((0, t.Common(InventoryController.ChangeGenderWeddingKey) ?? "")), "a wedding under way (the key is missing in one data set: an empty box)");
+        c.WeddingState = () => 5;
+        c.UseItem(item, true);
+        Assert.That(boxes[^1].Type, Is.EqualTo(0x11), "state 5 (after a divorce) asks");
+        Assert.That(sent.Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    [GameData]
+    public void AFestivalItemNeedsItsFieldItsEventAndAFestivalOfItsUseType()
+    {
+        // FestivalEvent @0x140d1f030 (itemfunctiondispatch.cpp:933)
+        var (c, model, item, sent, boxes, raised) = UseSetup("FestivalEvent", 20301855);
+        var d = item.Data;
+        int field = d.FunctionXmlString("fieldID").Split(',').Select(f => ItemData.Atoi(f.Trim())).First(f => f != 0);
+        string ev = d.FunctionXmlString("gameEvent");
+        int useType = d.FunctionXmlInt("itemUseType");
+        Assert.That(useType, Is.Not.Zero, "the item names a use type");
+        var t = model.Tables;
+        bool enabled = false;
+        var festivals = new List<int>();
+        c.CurrentFieldId = () => field + 1;
+        c.GameEventEnabled = n => enabled && n == ev;
+        c.FestivalUseTypes = () => festivals;
+
+        Assert.That(c.UseItem(item, true), Is.False);
+        Assert.That((boxes[^1].Type, boxes[^1].Msg), Is.EqualTo((0, t.Common(InventoryController.FestivalFieldKey))), "another field");
+        c.CurrentFieldId = () => field;
+        Assert.That(c.UseItem(item, true), Is.False);
+        Assert.That(boxes[^1].Msg, Is.EqualTo(t.Common(InventoryController.FestivalEventKey)), $"{ev} not running");
+        enabled = true;
+        Assert.That(c.UseItem(item, true), Is.False);
+        Assert.That(boxes[^1].Msg, Is.EqualTo(t.Common(InventoryController.FestivalUseTypeKey)), "no festival held");
+        festivals.Add(useType + 1);
+        Assert.That(c.UseItem(item, true), Is.False);
+        Assert.That((boxes.Count, boxes[^1].Msg), Is.EqualTo((4, t.Common(InventoryController.FestivalUseTypeKey))), "a festival of another use type");
+        Assert.That(sent, Is.Empty);
+        festivals.Add(useType);
+        Assert.That(c.UseItem(item, true), Is.True);
+        Assert.That((sent, boxes.Count, raised.Count), Is.EqualTo((new[] { (50L, "") }, 4, 0)), "the plain use, no box");
+
+        var saved = d.FunctionParameter;
+        try
+        {
+            festivals.Clear(); festivals.Add(useType + 1);
+            d.FunctionParameter = saved.Replace($"itemUseType=\"{useType}\"", "itemUseType=\"0\"");
+            Assert.That(d.FunctionXmlInt("itemUseType"), Is.Zero);
+            Assert.That(c.UseItem(item, true), Is.True, "use type 0: any running festival");
+            festivals.Clear();
+            Assert.That(c.UseItem(item, true), Is.False, "use type 0 still needs one festival");
+        }
+        finally { d.FunctionParameter = saved; }
+    }
+
+    [Test]
+    [GameData]
     public void AKeyBoxNeedsItsKeysThenAsks()
     {
         // OpenItemBoxWithKey @0x140d25430: arguments 0 (the key) and 1 (the count)

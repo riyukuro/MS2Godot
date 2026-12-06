@@ -141,6 +141,10 @@ public sealed record TimeRunEvent(int Id, int Value, int TotalDistance, IReadOnl
 /// answers for the merat payback (PaybackManagerClient::IsEnabled, paybackmanagerclient.cpp:200).</summary>
 public sealed record FinishPaybackEvent(int Id);
 
+/// <summary>One GameEventFestival: the event id, then FestivalContext::Read (gameeventcontext.cpp:2105) two bytes, m_18 and m_1c (the
+/// use type the festival items' itemUseType names). CGameEventValueFestival keeps the held ones by id.</summary>
+public sealed record FestivalEvent(int Id, int Value, int UseType);
+
 /// <summary>One GameEventItemBox (ItemBoxEventContext::Read @0x1403fdf70, commonfiles/gameeventcontext.cpp:857): the event id (GameEvent::vfunc_4),
 /// the field it runs in, the box item, the title, the description, the banner path and the key (m_3c) of the per-user attend value 0x578 that
 /// says on which day the box was last opened.</summary>
@@ -374,6 +378,9 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
     public IReadOnlyList<ItemBoxEvent> ItemBoxEvents { get; init; } = Array.Empty<ItemBoxEvent>();
     /// <summary>The event contexts of a kind 0, 1 or 3 message the event dialogs keep (<see cref="SnowmanEvent"/>), in packet order.</summary>
     public IReadOnlyList<object> EventContexts { get; init; } = Array.Empty<object>();
+    /// <summary>The (id, type name) of every event a kind 0, 1 or 3 message reads, in packet order: GameEventManagerCli's m_states counts
+    /// the held events per name (Add/Remove, gameeventmanagercli.cpp:219, :230); MeratMarketNotice has no id (0).</summary>
+    public IReadOnlyList<(int Id, string Name)> Names { get; init; } = Array.Empty<(int, string)>();
     /// <summary>The QuestAdditionalReward events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<QuestAdditionalRewardEvent> QuestAdditionalRewardEvents { get; init; } = Array.Empty<QuestAdditionalRewardEvent>();
 
@@ -421,6 +428,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
         var exchangeSales = new List<ExchangeScrollSaleEvent>();
         var blueMarbles = new List<BlueMarbleEvent>();
         var contexts = new List<object>();
+        var names = new List<(int, string)>();
         bool truncated = false;
         switch (kind)
         {
@@ -432,9 +440,11 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 for (int i = 0; i < n; i++)
                 {
                     string name = r.ReadUnicodeString();
+                    names.Add((name != "MeratMarketNotice" && r.Position + 4 <= r.Buffer.Length ? BitConverter.ToInt32(r.Buffer, r.Position) : 0, name));
                     if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields, lapenshardSales, mentorings, userConditions, itemBoxes, levelUpPackages, treeWaterings, exchangeSales, blueMarbles, coupleDances, contexts))
                     {
                         truncated = true;     // Create failed (:144-147): the client returns here
+                        names.RemoveAt(names.Count - 1);
                         break;
                     }
                 }
@@ -456,7 +466,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             UserConditionEvents = userConditions, ItemBoxEvents = itemBoxes,
             LevelUpPackageEvents = levelUpPackages, TreeWateringEvents = treeWaterings,
             ExchangeScrollSaleEvents = exchangeSales, BlueMarbleEvents = blueMarbles,
-            CoupleDanceEvents = coupleDances, EventContexts = contexts };
+            CoupleDanceEvents = coupleDances, EventContexts = contexts, Names = names };
     }
 
     /// <summary>
@@ -995,8 +1005,12 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 return true;
             }
             case "Festival":            // :6100, FestivalContext::Read: id, B, B
-                r.ReadInt(); r.ReadByte(); r.ReadByte();
+            {
+                int id = r.ReadInt();
+                byte value = r.ReadByte(), useType = r.ReadByte();
+                contexts?.Add(new FestivalEvent(id, value, useType));
                 return true;
+            }
             case "CoupleDance":         // :6224, CoupleDanceContext::Read (gameeventcontext.cpp:1486)
             {
                 int id = r.ReadInt(), eventId = r.ReadInt();

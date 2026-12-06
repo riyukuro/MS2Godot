@@ -44,6 +44,10 @@ public partial class LiveSession
 
     /// <summary>The running FinishPayback events (GameEventManagerCli::IsEnabled(L"FinishPayback")), kept across fields.</summary>
     public readonly HeldEventContexts<FinishPaybackEvent> FinishPaybacks = new(e => e.Id);
+    /// <summary>GameEventManagerCli's held events per type name (IsEnabled), kept across fields.</summary>
+    public readonly GameEventStates EventStates = new();
+    /// <summary>CGameEventValueFestival's running festivals (GameEventFestival), kept across fields.</summary>
+    public readonly HeldEventContexts<FestivalEvent> Festivals = new(e => e.Id);
 
     /// <summary>The running time run event (CGameRule::GetTimeRunEvent, set by TimeRunEvent's OnStart and cleared by its vfunc_6), kept across fields.</summary>
     public readonly HeldEventContexts<TimeRunEvent> TimeRuns = new(e => e.Id);

@@ -1351,7 +1351,7 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
 
     /// <summary>g_ItemFunctionFlags (0x142d568c0, read by CItem::HasAnyEquipSlotOf, item.cpp:1373): the model group types of a
     /// worn part that cannot be taken off.</summary>
-    static readonly int[] FixedPartGroups = { 1, 2, 3, 18 };
+    internal static readonly int[] FixedPartGroups = { 1, 2, 3, 18 };
 
     /// <summary>
     /// EquipSlot::vfunc_14 (equipslot.cpp:121): the slot's item (vfunc_25, <see cref="EquipSlotItem"/>), none: nothing; else

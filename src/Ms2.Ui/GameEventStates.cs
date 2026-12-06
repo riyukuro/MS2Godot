@@ -1,0 +1,52 @@
+using Ms2.Net.Packets;
+
+namespace Ms2.Ui;
+
+/// <summary>
+/// GameEventManagerCli's held events by id and m_states, the count of held events per type name (gameeventmanagercli.cpp): Add
+/// (@0x140ceb730, :211) holds an id not held yet and counts its name up, Remove (@0x140ceb880, :225) counts it down; kinds 0 and 1
+/// add, 2 removes the ids it lists, 3 replaces the held event of the id (Update). <see cref="IsEnabled"/> is
+/// GameEventManagerCli::IsEnabled (@0x140cead80, :121): a name with a count above 0.
+/// </summary>
+public sealed class GameEventStates
+{
+    readonly Dictionary<int, string> held = new();
+    readonly Dictionary<string, int> counts = new();
+
+    public bool IsEnabled(string name) => name != null && counts.TryGetValue(name, out int n) && n > 0;
+
+    public void Clear()
+    {
+        held.Clear();
+        counts.Clear();
+    }
+
+    public void Apply(GameEventMessage m)
+    {
+        switch (m.Kind)
+        {
+            case 0:
+            case 1:
+                foreach (var (id, name) in m.Names)
+                    if (held.TryAdd(id, name)) counts[name] = counts.GetValueOrDefault(name) + 1;
+                break;
+            case 2:
+                foreach (int id in m.RemovedIds) Remove(id);
+                break;
+            case 3:
+                foreach (var (id, name) in m.Names)
+                {
+                    Remove(id);
+                    held[id] = name;
+                    counts[name] = counts.GetValueOrDefault(name) + 1;
+                }
+                break;
+        }
+    }
+
+    void Remove(int id)
+    {
+        if (!held.Remove(id, out var name)) return;
+        counts[name] = counts.GetValueOrDefault(name) - 1;
+    }
+}

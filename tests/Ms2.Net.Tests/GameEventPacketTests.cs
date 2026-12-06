@@ -511,4 +511,32 @@ public class GameEventPacketTests
         Assert.That(e.Steps, Is.EqualTo(new[] { ("act", "msg") }));
         Assert.That(m.Shutdowns.Select(x => x.Id), Is.EqualTo(new[] { 8 }), "the entry after it is still read");
     }
+    [Test]
+    public void AFestivalReadsItsTwoBytesAndEveryEventKeepsItsIdAndName()
+    {
+        // GameEventFestival: GameEvent::vfunc_4 i32 id, FestivalContext::Read (gameeventcontext.cpp:2105) m_18 then m_1c
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(0); w.WriteInt(3);
+            w.WriteUnicodeString("Festival"); w.WriteInt(41); w.WriteByte(3); w.WriteByte(1);
+            w.WriteUnicodeString("MeratMarketNotice"); w.WriteUnicodeString("notice");
+            w.WriteUnicodeString("FinishPayback"); w.WriteInt(77);
+        }));
+        Assert.That(m.Truncated, Is.False);
+        Assert.That(m.EventContexts.OfType<FestivalEvent>().Single(), Is.EqualTo(new FestivalEvent(41, 3, 1)));
+        Assert.That(m.Names, Is.EqualTo(new[] { (41, "Festival"), (0, "MeratMarketNotice"), (77, "FinishPayback") }));
+    }
+
+    [Test]
+    public void AnEventTheClientCannotCreateKeepsNoName()
+    {
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(1); w.WriteInt(2);
+            w.WriteUnicodeString("FinishPayback"); w.WriteInt(77);
+            w.WriteUnicodeString("NoSuchEventType"); w.WriteInt(5);
+        }));
+        Assert.That(m.Truncated, Is.True);
+        Assert.That(m.Names, Is.EqualTo(new[] { (77, "FinishPayback") }));
+    }
 }
