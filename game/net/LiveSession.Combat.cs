@@ -5689,16 +5689,16 @@ public partial class LiveSession
                     case "enhmerge":      // enhmerge:<gear>:<crystal>: the inventory's button opens the window; the gear picked (the server's mode 1 lists the crystal), the crystal picked (mode 2 preview), onMerge (mode 5 result); a second merge on the merged gear asks first, the server's mode 4 choice is answered by onMergeSelectOption(true)
                     {
                         int gear = int.Parse(a[1]), crystal = int.Parse(a[2]);
-                        long g = await Give(gear, " --rarity 3");      // rarity 3: the price and ingredients once (CostMultiplier 1)
+                        long g = await Give(gear, " --rarity 3");
                         long cr = await Give(crystal, " --amount 2");
-                        // the crystal's slot ingredients (Onyx and Chaos Onyx crystals) for two merges, and the meso
-                        foreach (var (cat, n) in new[] { (40100023, 3000), (40100024, 40) }) await Give(cat, $" --amount {n}");
+                        // the meso for two merges; the ingredients follow the gear's rarity (the server's CostMultiplier), so each
+                        // round tops them up from the mode 2 preview
                         hud.SubmitChatLine("/player currency meso 5000000"); await frames(60);
                         string U(long uid) => unchecked((ulong)uid).ToString(System.Globalization.CultureInfo.InvariantCulture);
                         void Log(string what)
                         {
                             var m = hud.ItemMergeStateScripted();
-                            GD.Print($"live: combat merge {what}: open={m.Open} phase={m.Phase} item={m.Item} material={m.Material} materials=[{string.Join(",", m.Materials ?? System.Array.Empty<long>())}] meso={m.Meso} ingredients={m.Ingredients} merged={m.Merged}");
+                            GD.Print($"live: combat merge {what}: open={m.Open} phase={m.Phase} item={m.Item} material={m.Material} materials=[{string.Join(",", m.Materials ?? System.Array.Empty<long>())}] meso={m.Meso} ingredients={m.Ingredients} merged={m.Merged} bags={hud.ItemMergeBagsScripted()}");
                         }
                         hud.ItemMergeInventoryScripted();
                         await until(() => hud.ItemMergeOpenScripted() && hud.ItemMergeStateScripted().Phase >= 1, 60 * 5); await frames(60);
@@ -5706,21 +5706,40 @@ public partial class LiveSession
                         Check("merge: the window opened and the server's info answer set phase 1", hud.ItemMergeStateScripted() is { Open: true, Phase: 1 });
                         for (int round = 1; round <= 2; round++)
                         {
-                            if (round == 2) { hud.ItemMergeCallScripted("onResetDialog"); await frames(30); }
-                            GD.Print($"live: combat merge pick {g}: {(hud.ItemMergeCallScripted("onMergeItemSelect", U(g)) ? "raised" : "no window")}");
+                            if (round == 1)
+                            {
+                                bool tile = hud.ItemMergeClickScripted(g, false);
+                                Check($"merge 1: gear {g} has a tile in the merge bag and its click picks it", tile);
+                                GD.Print($"live: combat merge pick {g}: {(tile ? "tile clicked" : hud.ItemMergeCallScripted("onMergeItemSelect", U(g)) ? "no tile, raised" : "no window")}");
+                            }
+                            else
+                            {
+                                // after the result the merge button resets the movie (onResetDialog) and picks the same gear again
+                                await until(() => !hud.ItemMergeBusyScripted(), 60 * 10);
+                                GD.Print($"live: combat merge again: {(hud.ItemMergePressScripted() ? "pressed" : "no window")}");
+                            }
+                            await until(() => hud.ItemMergeStateScripted().Phase == 2, 60 * 5);
                             await until(() => hud.ItemMergeStateScripted().Materials?.Contains(cr) == true, 60 * 5); await frames(60);
                             Log($"round {round} item");
                             var st = hud.ItemMergeStateScripted();
                             Check($"merge {round}: gear {g} picked, the server's mode 1 lists crystal {cr}", st.Item == g && st.Materials.Contains(cr));
                             if (round == 1) Shot("enh_merge_item.png");
-                            GD.Print($"live: combat merge material {cr}: {(hud.ItemMergeCallScripted("onMaterialItemSelect", U(cr)) ? "raised" : "no window")}");
+                            bool picked = hud.ItemMergeClickScripted(cr, true);
+                            Check($"merge {round}: crystal {cr} has a tile in the material bag and its click picks it", picked);
+                            GD.Print($"live: combat merge material {cr}: {(picked ? "tile clicked" : hud.ItemMergeCallScripted("onMaterialItemSelect", U(cr)) ? "no tile, raised" : "no window")}");
                             await until(() => hud.ItemMergeStateScripted() is { Phase: 3, Meso: > 0 }, 60 * 5); await frames(60);
                             Log($"round {round} preview");
                             st = hud.ItemMergeStateScripted();
                             Check($"merge {round}: the server's mode 2 preview gave the price ({st.Meso}) and {st.Ingredients} ingredients", st.Material == cr && st.Meso > 0 && st.Ingredients > 0);
                             if (round == 1) Shot("enh_merge_preview.png");
+                            foreach (var (id, need) in hud.ItemMergeIngredientsScripted())
+                            {
+                                long have = Count(id);
+                                GD.Print($"live: combat merge ingredient {id}: need {need}, have {have}");
+                                if (have < need) await Give(id, $" --amount {need - have}");
+                            }
                             long c0 = Count(crystal);
-                            GD.Print($"live: combat merge onMerge: {(hud.ItemMergeCallScripted("onMerge") ? "raised" : "no window")}");
+                            GD.Print($"live: combat merge button: {(hud.ItemMergePressScripted() ? "pressed" : "no window")}");
                             if (round == 2)
                             {
                                 // the gear holds a merged option: the warn box first; its first button merges, the server answers mode 4

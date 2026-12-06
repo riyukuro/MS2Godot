@@ -119,6 +119,23 @@ public partial class HudScene
         return true;
     }
 
+    /// <summary>A click on the bag tile of the uid (the merge bag, or the material bag) as the player clicks it.</summary>
+    public bool ItemMergeClickScripted(long uid, bool material) => ItemMergeOpenScripted() && itemMerge.ClickBagTile(uid, material);
+
+    /// <summary>A click on the window's merge button (m_merge's CLICK, the movie's onClickMerge: onMerge, the option choice, or
+    /// after a result the reset that picks the same item again).</summary>
+    public bool ItemMergePressScripted()
+    {
+        if (!ItemMergeOpenScripted() || itemMergeMovie.Host.Child("m_merge") is not { } button) return false;
+        var h = itemMergeMovie.Host;
+        h.Invoke(button, "dispatchEvent", h.RT.Construct(h.RT.GetClass("flash.events.MouseEvent"), new object[] { "click" }));
+        return true;
+    }
+
+    /// <summary>The movie's m_merging: set by onMerge, cleared when the result animation ends (onShowResult).</summary>
+    public bool ItemMergeBusyScripted() =>
+        ItemMergeOpenScripted() && Ms2.Avm2.Rt.ToBoolean(itemMergeMovie.Host.Get(itemMergeMovie.Host.Entity, "m_merging"));
+
     /// <summary>The window's state for the run's log: open, the phase, the picked item and material, the mode 1 material uids,
     /// the preview's meso and ingredient count, and whether the picked item holds merged options.</summary>
     public (bool Open, int Phase, long Item, long Material, long[] Materials, long Meso, int Ingredients, bool Merged) ItemMergeStateScripted() =>
@@ -126,6 +143,13 @@ public partial class HudScene
             ? (true, itemMerge.Phase, itemMerge.ItemUid, itemMerge.MaterialUid, itemMerge.MaterialUids.ToArray(), itemMerge.Proxy.Meso,
                 itemMerge.Proxy.Ingredients.Length, ItemMergeOptionDialogController.HasMergedOptions(itemMerge.Find?.Invoke(itemMerge.ItemUid)))
             : default;
+
+    /// <summary>The preview's ingredients (id, count) and the two bags' slot counts, for the run's log.</summary>
+    public (int Id, int Count)[] ItemMergeIngredientsScripted() =>
+        ItemMergeOpen ? itemMerge.Proxy.Ingredients.Select(i => (i.A, i.C)).ToArray() : System.Array.Empty<(int, int)>();
+    public string ItemMergeBagsScripted() => ItemMergeOpen
+        ? $"{itemMerge.GetBagSlotBindings(itemMerge.MergeBag).Count()}/{itemMerge.GetBagSlotBindings(itemMerge.MaterialBag).Count()} (fusionable bag items {itemMerge.BagItems().Count(i => i.Data?.Fusionable != 0)} of {itemMerge.BagItems().Count()})"
+        : "";
 
     /// <summary>The window closed as its close button closes it.</summary>
     public void ItemMergeCloseScripted() { if (ItemMergeOpen) itemMerge.Close(); }
