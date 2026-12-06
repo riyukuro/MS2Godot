@@ -28,58 +28,78 @@ public sealed class KfAnimation
     const long Invalid = 0xFFFF;
     const double FltMax = 3.0e38;
 
-    sealed class Key
+    /// <summary>
+    /// The keys of one key group, flat: the times and the values (Dim per key) as the file stores them, in floats (a key is
+    /// a float in the file, so nothing is lost); the quadratic or TBC tangents per key (Dim each), null for linear keys, in
+    /// doubles, as TBC ones are computed.
+    /// </summary>
+    sealed class Keys
     {
-        public double Time; public double[] V, Fwd, Bwd;
+        public float[] Time, V;
+        public double[] Fwd, Bwd;
+        public int Dim;
     }
 
     /// <summary>The keyed value at t, written to o (key width; no allocation, the per-frame path).</summary>
-    static void Lerp(List<Key> keys, double t, Span<double> o)
+    static void Lerp(Keys k, double t, Span<double> o)
     {
-        if (t <= keys[0].Time) { keys[0].V.CopyTo(o); return; }
-        if (t >= keys[^1].Time) { keys[^1].V.CopyTo(o); return; }
-        for (int i = 0; i + 1 < keys.Count; i++)
+        var time = k.Time; var v = k.V;
+        int n = k.Dim, last = time.Length - 1;
+        if (t <= time[0]) { for (int d = 0; d < n; d++) o[d] = v[d]; return; }
+        if (t >= time[last]) { for (int d = 0; d < n; d++) o[d] = v[last * n + d]; return; }
+        for (int i = 0; i < last; i++)
         {
-            var a = keys[i]; var b = keys[i + 1];
-            if (a.Time <= t && t <= b.Time)
+            double ta = time[i], tb = time[i + 1];
+            if (ta <= t && t <= tb)
             {
-                double span = b.Time - a.Time;
-                double u = (t - a.Time) / (span == 0 ? 1.0 : span);
-                int n = a.V.Length;
-                if (a.Fwd != null)
+                double span = tb - ta;
+                double u = (t - ta) / (span == 0 ? 1.0 : span);
+                int a = i * n, b = a + n;
+                if (k.Fwd != null)
                 {
                     // quadratic keys: a span uses key0's Backward and key1's Forward (stream order is in, out)
                     double h00 = 2 * u * u * u - 3 * u * u + 1, h10 = u * u * u - 2 * u * u + u;
                     double h01 = -2 * u * u * u + 3 * u * u, h11 = u * u * u - u * u;
-                    for (int k = 0; k < n; k++) o[k] = h00 * a.V[k] + h10 * a.Bwd[k] + h01 * b.V[k] + h11 * b.Fwd[k];
+                    for (int d = 0; d < n; d++) o[d] = h00 * v[a + d] + h10 * k.Bwd[a + d] + h01 * v[b + d] + h11 * k.Fwd[b + d];
                 }
                 else
-                    for (int k = 0; k < n; k++) o[k] = a.V[k] * (1 - u) + b.V[k] * u;
+                    for (int d = 0; d < n; d++) o[d] = v[a + d] * (1 - u) + v[b + d] * u;
                 return;
             }
         }
-        keys[^1].V.CopyTo(o);
+        for (int d = 0; d < n; d++) o[d] = v[last * n + d];
     }
 
-    static double Lerp1(List<Key> keys, double t) { Span<double> o = stackalloc double[4]; Lerp(keys, t, o); return o[0]; }
+    static double Lerp1(Keys keys, double t) { Span<double> o = stackalloc double[4]; Lerp(keys, t, o); return o[0]; }
 
     // one Euler axis' angle at t (0 without keys); a static helper, as a local function in the curve lambda would allocate a closure per call
-    static double Ang(List<Key>[] euler, int i, double t) => euler[i] != null ? Lerp1(euler[i], t) : 0.0;
+    static double Ang(Keys[] euler, int i, double t) => euler[i] != null ? Lerp1(euler[i], t) : 0.0;
 
-    static Quat SlerpKeys(List<(double t, Quat q)> keys, double t)
+    /// <summary>Quaternion keys, flat: the times and the w, x, y, z of each key in floats, as the file stores them (the
+    /// sign flips and the w clamp of the derived values are exact in floats).</summary>
+    sealed class QuatKeys
     {
-        if (t <= keys[0].t) return keys[0].q;
-        if (t >= keys[^1].t) return keys[^1].q;
-        for (int i = 0; i + 1 < keys.Count; i++)
+        public float[] Time, Q;
+        public int Count => Time.Length;
+        public Quat this[int i] => new(Q[4 * i], Q[4 * i + 1], Q[4 * i + 2], Q[4 * i + 3]);
+        public void Set(int i, Quat q) { Q[4 * i] = (float)q.W; Q[4 * i + 1] = (float)q.X; Q[4 * i + 2] = (float)q.Y; Q[4 * i + 3] = (float)q.Z; }
+    }
+
+    static Quat SlerpKeys(QuatKeys keys, double t)
+    {
+        var time = keys.Time; int last = time.Length - 1;
+        if (t <= time[0]) return keys[0];
+        if (t >= time[last]) return keys[last];
+        for (int i = 0; i < last; i++)
         {
-            var a = keys[i]; var b = keys[i + 1];
-            if (a.t <= t && t <= b.t)
+            double ta = time[i], tb = time[i + 1];
+            if (ta <= t && t <= tb)
             {
-                double span = b.t - a.t;
-                return Quat.Slerp(a.q, b.q, (t - a.t) / (span == 0 ? 1.0 : span));
+                double span = tb - ta;
+                return Quat.Slerp(keys[i], keys[i + 1], (t - ta) / (span == 0 ? 1.0 : span));
             }
         }
-        return keys[^1].q;
+        return keys[last];
     }
 
     /// <summary>
@@ -87,12 +107,13 @@ public sealed class KfAnimation
     /// differences to its neighbours weighted by tension, continuity and bias, scaled for uneven key spacing. The end keys use
     /// themselves as the missing neighbour.
     /// </summary>
-    static (Quat a, Quat b)[] TbcControls(List<(double t, Quat q)> keys, List<NifStruct> tbc)
+    static (Quat a, Quat b)[] TbcControls(QuatKeys keys, List<NifStruct> tbc)
     {
         int n = keys.Count;
-        var q = keys.Select(k => k.q).ToArray();
+        var q = new Quat[n];
+        for (int i = 0; i < n; i++) q[i] = keys[i];
         for (int i = 1; i < n; i++) if (q[i - 1].Dot(q[i]) < 0) q[i] = -q[i];
-        for (int i = 0; i < n; i++) keys[i] = (keys[i].t, q[i]);
+        for (int i = 0; i < n; i++) keys.Set(i, q[i]);
         var o = new (Quat a, Quat b)[n];
         for (int i = 0; i < n; i++)
         {
@@ -100,7 +121,7 @@ public sealed class KfAnimation
             var dIn = (qp.Conjugate() * q[i]).Log();
             var dOut = (q[i].Conjugate() * qn).Log();
             double T = tbc[i]?.Float("t") ?? 0, B = tbc[i]?.Float("b") ?? 0, C = tbc[i]?.Float("c") ?? 0;
-            double dtIn = i > 0 ? keys[i].t - keys[i - 1].t : 0, dtOut = i + 1 < n ? keys[i + 1].t - keys[i].t : 0;
+            double dtIn = i > 0 ? (double)keys.Time[i] - keys.Time[i - 1] : 0, dtOut = i + 1 < n ? (double)keys.Time[i + 1] - keys.Time[i] : 0;
             double sum = dtIn + dtOut;
             double adjOut = sum > 0 && i > 0 && i + 1 < n ? 2 * dtOut / sum : 1, adjIn = sum > 0 && i > 0 && i + 1 < n ? 2 * dtIn / sum : 1;
             var tOut = (dIn * ((1 - T) * (1 + C) * (1 + B) / 2) + dOut * ((1 - T) * (1 - C) * (1 - B) / 2)) * adjOut;
@@ -118,13 +139,13 @@ public sealed class KfAnimation
     /// with the one before and w is clamped to [-1, 1]. A pair of keys is then squad-interpolated
     /// (NiBezRotKey::Interpolate, :71-79), as SquadKeys does.
     /// </summary>
-    static (Quat a, Quat b)[] BezControls(List<(double t, Quat q)> keys)
+    static (Quat a, Quat b)[] BezControls(QuatKeys keys)
     {
         int n = keys.Count;
         var q = new Quat[n];
-        for (int i = 0; i < n; i++) q[i] = keys[i].q;
+        for (int i = 0; i < n; i++) q[i] = keys[i];
         for (int i = 1; i < n; i++) if (q[i - 1].Dot(q[i]) < 0) q[i] = -q[i];
-        for (int i = 0; i < n; i++) { q[i] = q[i] with { W = Math.Clamp(q[i].W, -1, 1) }; keys[i] = (keys[i].t, q[i]); }
+        for (int i = 0; i < n; i++) { q[i] = q[i] with { W = Math.Clamp(q[i].W, -1, 1) }; keys.Set(i, q[i]); }
         var o = new (Quat a, Quat b)[n];
         if (n < 2) return o;
         for (int i = 0; i < n; i++)
@@ -136,61 +157,73 @@ public sealed class KfAnimation
         return o;
     }
 
-    static Quat SquadKeys(List<(double t, Quat q)> keys, (Quat a, Quat b)[] c, double t)
+    static Quat SquadKeys(QuatKeys keys, (Quat a, Quat b)[] c, double t)
     {
-        if (t <= keys[0].t) return keys[0].q;
-        if (t >= keys[^1].t) return keys[^1].q;
-        for (int i = 0; i + 1 < keys.Count; i++)
+        var time = keys.Time; int last = time.Length - 1;
+        if (t <= time[0]) return keys[0];
+        if (t >= time[last]) return keys[last];
+        for (int i = 0; i < last; i++)
         {
-            var k0 = keys[i]; var k1 = keys[i + 1];
-            if (k0.t <= t && t <= k1.t)
+            double ta = time[i], tb = time[i + 1];
+            if (ta <= t && t <= tb)
             {
-                double span = k1.t - k0.t, u = (t - k0.t) / (span == 0 ? 1.0 : span);
-                return Quat.Slerp(Quat.Slerp(k0.q, k1.q, u), Quat.Slerp(c[i].a, c[i + 1].b, u), 2 * u * (1 - u));
+                double span = tb - ta, u = (t - ta) / (span == 0 ? 1.0 : span);
+                return Quat.Slerp(Quat.Slerp(keys[i], keys[i + 1], u), Quat.Slerp(c[i].a, c[i + 1].b, u), 2 * u * (1 - u));
             }
         }
-        return keys[^1].q;
+        return keys[last];
     }
 
     static double[] V3(NifStruct v) => new double[] { v.Float("x"), v.Float("y"), v.Float("z") };
     static double[] Scalar(object o) => new double[] { o is float f ? f : Convert.ToDouble(o) };
 
     /// <summary>Keys of a KeyGroup (float or vector), or null when it has none.</summary>
-    static List<Key> KeyGroup(NifStruct g, Func<object, double[]> conv)
+    static Keys KeyGroup(NifStruct g, Func<object, double[]> conv)
     {
         if (g == null || g.IntOr("Num Keys", 0) == 0) return null;
         long it = g.Int("Interpolation");
         if (it != 1 && it != 2 && it != 3 && it != 5) throw new NotSupportedException("key interpolation " + it);
-        var keys = new List<Key>();
+        var src = g.Structs("Keys");
+        int n = src.Length, dim = 0;
+        Keys keys = null;
         var tbc = new List<NifStruct>();
-        foreach (var k in g.Structs("Keys"))
+        for (int i = 0; i < n; i++)
         {
-            var key = new Key { Time = k.Float("Time"), V = conv(k["Value"]) };
-            if (it == 2) { key.Fwd = conv(k["Forward"]); key.Bwd = conv(k["Backward"]); }
+            var k = src[i];
+            var v = conv(k["Value"]);
+            if (keys == null)
+            {
+                dim = v.Length;
+                keys = new Keys { Dim = dim, Time = new float[n], V = new float[n * dim] };
+                if (it == 2 || it == 3) { keys.Fwd = new double[n * dim]; keys.Bwd = new double[n * dim]; }
+            }
+            keys.Time[i] = k.Float("Time");
+            for (int d = 0; d < dim; d++) keys.V[i * dim + d] = (float)v[d];
+            if (it == 2) { conv(k["Forward"]).CopyTo(keys.Fwd, i * dim); conv(k["Backward"]).CopyTo(keys.Bwd, i * dim); }
             if (it == 3) tbc.Add(k.Struct("TBC"));
-            keys.Add(key);
         }
+        if (keys == null) return null;
         if (it == 3) TbcTangents(keys, tbc);
         return keys;
     }
 
     /// <summary>TBC (Kochanek-Bartels) keys as Hermite tangents per span, in the quadratic key slots (Bwd out, Fwd in).</summary>
-    static void TbcTangents(List<Key> keys, List<NifStruct> tbc)
+    static void TbcTangents(Keys keys, List<NifStruct> tbc)
     {
-        int n = keys.Count, dim = keys[0].V.Length;
+        var time = keys.Time; var v = keys.V;
+        int n = time.Length, dim = keys.Dim;
         for (int i = 0; i < n; i++)
         {
-            var p = keys[Math.Max(0, i - 1)].V; var c = keys[i].V; var nx = keys[Math.Min(n - 1, i + 1)].V;
+            int p = Math.Max(0, i - 1) * dim, c = i * dim, nx = Math.Min(n - 1, i + 1) * dim;
             double T = tbc[i].Float("t"), B = tbc[i].Float("b"), C = tbc[i].Float("c");
-            double dtIn = i > 0 ? keys[i].Time - keys[i - 1].Time : 0, dtOut = i + 1 < n ? keys[i + 1].Time - keys[i].Time : 0;
+            double dtIn = i > 0 ? (double)time[i] - time[i - 1] : 0, dtOut = i + 1 < n ? (double)time[i + 1] - time[i] : 0;
             bool inner = i > 0 && i + 1 < n && dtIn + dtOut > 0;
             double adjOut = inner ? 2 * dtOut / (dtIn + dtOut) : 1, adjIn = inner ? 2 * dtIn / (dtIn + dtOut) : 1;
-            keys[i].Bwd = new double[dim]; keys[i].Fwd = new double[dim];
             for (int d = 0; d < dim; d++)
             {
-                double dIn = c[d] - p[d], dOut = nx[d] - c[d];
-                keys[i].Bwd[d] = ((1 - T) * (1 + C) * (1 + B) / 2 * dIn + (1 - T) * (1 - C) * (1 - B) / 2 * dOut) * adjOut;
-                keys[i].Fwd[d] = ((1 - T) * (1 - C) * (1 + B) / 2 * dIn + (1 - T) * (1 + C) * (1 - B) / 2 * dOut) * adjIn;
+                double dIn = (double)v[c + d] - v[p + d], dOut = (double)v[nx + d] - v[c + d];
+                keys.Bwd[c + d] = ((1 - T) * (1 + C) * (1 + B) / 2 * dIn + (1 - T) * (1 - C) * (1 - B) / 2 * dOut) * adjOut;
+                keys.Fwd[c + d] = ((1 - T) * (1 - C) * (1 + B) / 2 * dIn + (1 - T) * (1 + C) * (1 - B) / 2 * dOut) * adjIn;
             }
         }
     }
@@ -241,10 +274,10 @@ public sealed class KfAnimation
     static void KeyedChannel(List<NifStruct> B, NifStruct v, long di, KfChannel ch, bool tOn, bool rOn, bool sOn)
     {
         var data = di >= 0 ? B[(int)di] : null;
-        List<Key> keysT = null, keysS = null;
-        List<(double, Quat)> keysR = null;
+        Keys keysT = null, keysS = null;
+        QuatKeys keysR = null;
         (Quat a, Quat b)[] tbcR = null;
-        List<Key>[] euler = null;
+        Keys[] euler = null;
         if (data != null)
         {
             if (data.IntOr("Num Rotation Keys", 0) != 0)
@@ -256,7 +289,8 @@ public sealed class KfAnimation
                 {
                     if (rt < 1 || rt > 5) throw new NotSupportedException("rotation key type " + rt);
                     var qk = data.Structs("Quaternion Keys");
-                    keysR = qk.Select(k => ((double)k.Float("Time"), QuatOf(k.Struct("Value")))).ToList();
+                    keysR = new QuatKeys { Time = new float[qk.Length], Q = new float[4 * qk.Length] };
+                    for (int i = 0; i < qk.Length; i++) { keysR.Time[i] = qk[i].Float("Time"); keysR.Set(i, QuatOf(qk[i].Struct("Value"))); }
                     if (rt == 3) tbcR = TbcControls(keysR, qk.Select(k => k.Struct("TBC")).ToList());
                     else if (rt == 2) tbcR = BezControls(keysR);
                 }
