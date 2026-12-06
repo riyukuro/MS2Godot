@@ -281,9 +281,8 @@ public sealed class GemStoneUpgradePage : ItemSocketSystemPage
             if (!valid) { selected = item; resultUid = item.Uid; }
             else
             {
-                var socket = item.Record?.Socket;
-                if (socket == null || p.Slot >= socket.Gems.Count) return;
-                socket.Gems[p.Slot] = p.Gem;
+                // if (!item->GetSocket()->SetGemInfo(slot, info)) return;  (CItemSocket::SetGemInfo, itemsocket.cpp:532)
+                if (item.Record?.Socket is not { } socket || !socket.SetGemInfo(p.Slot, p.Gem)) return;
             }
         }
         if (resultUid == 0) selected = CreateGemStoneItem(p.Gem, p.Grade, false);

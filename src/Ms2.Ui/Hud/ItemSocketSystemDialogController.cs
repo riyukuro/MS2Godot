@@ -154,15 +154,16 @@ public sealed class ItemSocketSystemDialogController : ModalDialogController
         return page?.OnCallback(name, args ?? Array.Empty<object>()) == true;
     }
 
-    /// <summary>FUN_140f69a60(n): the page hidden, a tab in range becomes the page (a missing page keeps the old one), shown over
-    /// the movie root (vfunc_4).</summary>
+    /// <summary>FUN_140f69a60(n): the page hidden; a tab in range with a page becomes the page, shown over the movie root
+    /// (vfunc_4); a missing page keeps the old one hidden.</summary>
     public void ShowTab(int tab)
     {
         page?.Hide();
         if (tab is < 0 or > 4) return;
         var next = PageOf(tab);
-        if (next != null) page = next;
-        if (Host?.Entity is { } root) page?.Show(root);
+        if (next == null) return;
+        page = next;
+        if (Host?.Entity is { } root) page.Show(root);
     }
 
     /// <summary>SelectTab(n): an open window changes its tab (root.changeTab(n), which raises onChangeTab); a closed one keeps

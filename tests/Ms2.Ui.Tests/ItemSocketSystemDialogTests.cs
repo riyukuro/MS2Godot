@@ -208,6 +208,34 @@ public class ItemSocketSystemDialogTests
 
     [GameData]
     [Test]
+    public void ATabWithoutItsPageLeavesTheOldPageHidden()
+    {
+        // FUN_140f69a60: the old page's vfunc_1, then a null page returns before any vfunc_4, so nothing is shown again
+        var r = new Rig(1);
+        var manage = r.Host.Child("m_gemStoneManagePage", r.Host.Entity);
+        Assert.That(manage, Is.Not.Null, "the manage page clip");
+        Assert.That(Rt.ToBoolean(r.Host.Get(manage, "visible")), Is.True, "the manage page is shown on open");
+        r.Show(4);                                                           // the swap feature is off: no page
+        Assert.That(r.C.Page, Is.SameAs(r.C.Pages[1]), "the old page stays the page");
+        Assert.That(Rt.ToBoolean(r.Host.Get(manage, "visible")), Is.False, "the old page stays hidden");
+    }
+
+    [GameData]
+    [Test]
+    public void AnUpgradeAnswerWithoutAGemLeavesTheSocketAlone()
+    {
+        // FUN_140f787a0: if (!item->GetSocket()->SetGemInfo(slot, info)) return; a null gem is refused (itemsocket.cpp:532)
+        var r = new Rig(0);
+        var it = r.Equip(41, open: 2, gems: 1);
+        r.Show(0);
+        r.C.OnPacket(new ItemSocketSystemPacket(ItemSocketSystemOp.GemUpgradeResult) { Uid = 41, Slot = 0, Success = true, Gem = null });
+        Assert.That(it.Record.Socket.Gems[0]?.GemId, Is.EqualTo(r.GemId), "the slot keeps its gem");
+        r.C.OnPacket(new ItemSocketSystemPacket(ItemSocketSystemOp.GemUpgradeResult) { Uid = 41, Slot = 0, Success = true, Gem = new SocketGem { GemId = r.GemId + 1 } });
+        Assert.That(it.Record.Socket.Gems[0]?.GemId, Is.EqualTo(r.GemId + 1), "a gem is set");
+    }
+
+    [GameData]
+    [Test]
     public void UpgradeStagesABagGemWithoutAnEquipment()
     {
         var r = new Rig(0);
