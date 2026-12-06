@@ -104,6 +104,10 @@ public sealed partial class GameTables
         WorldmapBossTooltipCount = k.Int("WorldmapBossTooltipCount", WorldmapBossTooltipCount);
         BeautyStyleExpandSlotPrice = (long)k.Float("BeautyStyleExpandSlotPrice", BeautyStyleExpandSlotPrice);
         BeautyStyleExpandSlotCount1time = (int)k.Float("BeautyStyleExpandSlotCount1time", BeautyStyleExpandSlotCount1time);
+        UgcShopSellMinPrice = (long)k.Float("UGCShopSellMinPrice", UgcShopSellMinPrice);
+        UgcShopSellMaxPrice = (long)k.Float("UGCShopSellMaxPrice", UgcShopSellMaxPrice);
+        UgcShopAdFeeMerat = (long)k.Float("UGCShopAdFeeMerat", UgcShopAdFeeMerat);
+        UgcShopSaleDay = (int)k.Float("UGCShopSaleDay", UgcShopSaleDay);
         BeautyStyleDefaultSlotCount = (int)k.Float("BeautyStyleDefaultSlotCount", BeautyStyleDefaultSlotCount);
         BeautyStyleMaxSlotCount = (int)k.Float("BeautyStyleMaxSlotCount", BeautyStyleMaxSlotCount);
         BeautyHairShopGotoFieldId = k.Int("BeautyHairShopGotoFieldID", BeautyHairShopGotoFieldId);
@@ -658,6 +662,10 @@ public sealed partial class GameTables
     /// <summary>Client::Constants BeautyHairShopGotoFieldID (+0x61f8), BeautyColorShopGotoFieldID (+0x62a8) and BeautyFaceShopGotoFieldID
     /// (+0x6358) (clientconstants.h:420-424): the salon maps UIBeautyListDialog::IsSalonMap compares the field with (0 = not set).</summary>
     public int BeautyHairShopGotoFieldId, BeautyColorShopGotoFieldId, BeautyFaceShopGotoFieldId;
+    /// <summary>Client::Constants UGCShopSellMinPrice / UGCShopSellMaxPrice (the register dialog's default price range, MrdMinPriceValue /
+    /// MrdMaxPriceValue), UGCShopAdFeeMerat (MrdFeeValue, the advertising fee) and UGCShopSaleDay (MrdSaleDayValue, the default sale days).</summary>
+    public long UgcShopSellMinPrice = 10, UgcShopSellMaxPrice = 50000, UgcShopAdFeeMerat = 100;
+    public int UgcShopSaleDay = 30;
     /// <summary>Client::Constants ItemBoxMultiOpenMaxCount (the batch one RequestItemBox carries, UIItemMultiOpenBoxDialog::vfunc_15
     /// min(m_194, it)) and ItemBoxMultiOpenLimitCount (the clamp of the bag count in the use dispatch, +0xa340): the Define
     /// defaults 20 and 1000, unit_1402ab440_constantsblocks.cpp:1220, :1221.</summary>
@@ -1370,7 +1378,7 @@ public sealed partial class GameTables
     Ms2.Ui.Items.UgcDesignTable ugcDesigns;
     /// <summary>CUGCDesignTable (GetXmlPath("Table", "UGCDesign.xml"), the locale folder first), read on first use.</summary>
     public Ms2.Ui.Items.UgcDesignTable UgcDesigns => ugcDesigns ??= packs == null ? Ms2.Ui.Items.UgcDesignTable.Empty
-        : new Ms2.Ui.Items.UgcDesignTable(packs, Xml(TablePath.Resolve(packs, "ugcdesign.xml") ?? "table/ugcdesign.xml"));
+        : new Ms2.Ui.Items.UgcDesignTable(packs, Xml(TablePath.Resolve(packs, "ugcdesign.xml") ?? "table/ugcdesign.xml"), UgcShopSellMaxPrice);
     Ms2.Ui.Items.UgcMapSetItemTable ugcMapSetItems;
     /// <summary>CUGCMapSetItemTable (GetXmlPath("Table", "UGCMapSetItem.xml"), the locale folder first), read on first use.</summary>
     public Ms2.Ui.Items.UgcMapSetItemTable UgcMapSetItems => ugcMapSetItems ??= packs == null ? Ms2.Ui.Items.UgcMapSetItemTable.Empty

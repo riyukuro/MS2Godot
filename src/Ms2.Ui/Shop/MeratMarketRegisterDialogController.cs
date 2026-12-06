@@ -1,0 +1,442 @@
+using System.Globalization;
+using Ms2.Avm2;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Quest;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
+
+namespace Ms2.Ui.Shop;
+
+/// <summary>
+/// UIMeratMarketRegisterDialog (client/ms2/uimeratmarketregisterdialog.cpp, OnLoadComplete @0x141317d60; "MeratMarketRegisterDialog", movie
+/// uimeratmarketregisterdialog, entity MeratMarketRegDialog): the form that lists a design (or a music score) on the Meret market, or lists a
+/// sold product again.
+/// <list type="bullet">
+/// <item>OnLoadComplete: initData(key, bNew, {saleDay, ad, royalty, onlyShowEnableDesigns, defaultSaleDay, defaultMinPrice, defaultMaxPrice,
+/// strRegistFee, strTotalFee, errPriceMsg}, {}) with the constants of the client (<see cref="GameTables.UgcShopSellMinPrice"/> ...); a new
+/// listing builds the item grid (BuildItemGrid: a bag named like the dialog, unlisted items first) and calls buildUGCItems, a resale
+/// builds the product (<c>buildReSaleProduct</c>).</item>
+/// <item>The callbacks: OnChangeSelectedIndex (warning, price range, fee texts), GetAlreadyRegistIndex, OnGetFee / OnGetTotalFee,
+/// OnClickRegister / OnClickReRegister (item and text checks, the terms box, then <see cref="MeretMarketAddProductRequest"/> or
+/// <see cref="MeretMarketResaleRequest"/> with the fee re-checked).</item>
+/// </list>
+/// STILL-OPEN: the register fee of a design (the client's calcMarketRegisterFee lua is not readable; <see cref="Fee"/> is the host's, the
+/// advertising fee is added), the per-item price range (GetSellPriceRange; the constants are used), the dedupe of one design uid among
+/// the candidates, the candidates themselves (the host passes the bag, worn, warehouse and cube stock items), the listed-product lookups,
+/// FUN_140633d50 (the item is allowed to be listed) and FUN_140ebc4a0, the block-action and meret balance checks, the tag input
+/// limit (MrdTagLimitValue), the royalty button tooltip, the order of the product tags in the resale form, and the guide trigger after
+/// a send.
+/// </summary>
+public sealed class MeratMarketRegisterDialogController : UiController
+{
+    public const int UiId = 0x4ec5;
+    public const int SlotFlags = 0x1d15, ResaleSlotFlags = 0x415;
+    public const int DescriptionLimit = 200;
+    public const string Bag = "MeratMarketRegisterDialog";
+
+    public override string Movie => "uimeratmarketregisterdialog";
+    protected override string EntityMethod => "";
+    const string EntityClass = "scaleform.ms2.controls.dialog.MeratMarket.MeratMarketRegDialog";
+    public override string TypeName => "MeratMarketRegisterDialog";
+
+    public override AsObject FindEntity()
+    {
+        static bool Is(AsClass k) { for (; k != null; k = k.Super) if (k.Name == EntityClass) return true; return false; }
+        static Ms2.Avm2.Flash.AsDisplayObject Walk(Ms2.Avm2.Flash.AsDisplayObject o)
+        {
+            if (Is(o.Class)) return o;
+            if (o is Ms2.Avm2.Flash.AsContainer c) foreach (var k in c.Children) if (Walk(k) is { } r) return r;
+            return null;
+        }
+        return Host.Player.Root == null ? null : Walk(Host.Player.Root);
+    }
+
+    // ---- host-set parts -------------------------------------------------------------------------------------------
+    /// <summary>The listing candidates: the bag, worn, warehouse and cube stock items (CollectListableItems @0x141319920).</summary>
+    public Func<IReadOnlyList<Item>> Candidates = () => Array.Empty<Item>();
+    /// <summary>IsAlreadyListed (@0x141319f10): the item is offered on the market now.</summary>
+    public Func<Item, bool> IsListed = _ => false;
+    /// <summary>The register fee of an item (GetMarketRegisterFee of the count of listed designs); 0 for a music score.</summary>
+    public Func<Item, long> Fee = _ => 0;
+    /// <summary>FUN_140633d50: the item may be listed. STILL-OPEN: the rule.</summary>
+    public Func<Item, bool> CanList = _ => true;
+    /// <summary>FUN_1418ff110(3, fee, true): the meret balance covers the fee.</summary>
+    public Func<long, bool> HasFunds = _ => true;
+    /// <summary>CanFindItem: the item is still where the player keeps it.</summary>
+    public Func<long, Item, bool> CanFind;
+    /// <summary>CheckMarketDescription / CheckMarketProductName: the message of the ban-text checker, null when the text passes.</summary>
+    public Func<string, string> BanDescription = _ => null, BanName = _ => null;
+    /// <summary>FindBlockedAction(0x21) and its notice: true when the action is blocked (the host shows the notice).</summary>
+    public Func<bool> Blocked = () => false;
+    /// <summary>FindProduct (the resale form): the held product of a key.</summary>
+    public Func<MeratKey, MeratProduct> FindProduct = _ => null;
+    public Action<IOutPacket> Send = _ => { };
+    public Action<MessageBoxData> ShowData = d => MessageBoxQueue.Show(d);
+    public Func<int, string, string, Func<int, MessageBoxData, bool>, MessageBoxData> ShowTermsBox = MessageBoxQueue.ShowTermsWithCallback;
+    /// <summary>SetModeAndResaleKey (@0x1413190c0): 0 lists a new item, otherwise the resale of <see cref="ResaleKey"/>.</summary>
+    public int Mode;
+    public MeratKey ResaleKey = new(0, 0);
+    public int TagLimit;
+
+    // ---- state -----------------------------------------------------------------------------------------------------
+    public List<Item> Items { get; } = new();
+    /// <summary>m_nAlreadyIndex: where the already listed items start in the grid.</summary>
+    public int AlreadyIndex { get; private set; } = -1;
+    public Item Selected { get; private set; }
+    long fee;
+    bool feeStale, feeDirty;
+    bool onlyEnabled;
+    MeratAddProduct request;
+    bool resale;
+
+    string Text(int id) => Model.Tables.Common(id) ?? "";
+    string ByKey(string key) => Model.Tables.Common(key) ?? "";
+    static string Num(long v) => v.ToString("N0", CultureInfo.InvariantCulture);
+    long MinPrice => Model.Tables.UgcShopSellMinPrice;
+    long MaxPrice => Model.Tables.UgcShopSellMaxPrice;
+    long BaseFee => Model.Tables.UgcShopAdFeeMerat;
+
+    /// <summary>OnLoadComplete (@0x141317d60).</summary>
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        if (Host?.Entity == null) return;
+        bool isNew = Mode == 0 && ResaleKey.PremiumId == 0 && ResaleKey.UgcId == 0;
+        resale = !isNew;
+        request = null;
+        int saleDay = Model.Tables.UgcShopSaleDay;
+        RecalcFee(null);
+        var data = new List<(string, object)>
+        {
+            ("saleDay", ClientFormat.Format(Text(0xa39), saleDay)),
+            ("ad", ClientFormat.Format(Text(0xa3a), BaseFee)),
+            ("royalty", Text(0xa3b)),
+            ("onlyShowEnableDesigns", onlyEnabled),
+            ("defaultSaleDay", saleDay),
+            ("defaultMinPrice", (int)MinPrice),
+            ("defaultMaxPrice", (int)MaxPrice),
+        };
+        var obj = Host.Obj(data.ToArray());
+        SetFeeTexts(obj, false);
+        Host.Set(obj, "errPriceMsg", PriceRangeText(MinPrice, MaxPrice));
+        var grid = Host.Obj();
+        Host.Invoke(Host.Entity, "initData", Bag, isNew, obj, grid);
+        SetTagInputMaxChars(TagLimit);
+        if (isNew)
+        {
+            int rows = (int)Rt.ToNumber(Host.Get(grid, "slotRowCount")), cols = (int)Rt.ToNumber(Host.Get(grid, "slotColumnCount"));
+            BuildItemGrid(cols, rows);
+        }
+        else if (!BuildResale()) Close();
+    }
+
+    public override void Close()
+    {
+        base.Close();
+        Items.Clear();
+        Selected = null;
+        request = null;
+        AlreadyIndex = -1;
+        fee = 0;
+        feeStale = feeDirty = false;
+    }
+
+    void SetTagInputMaxChars(int limit)
+    {
+        if (limit <= 0) return;
+        foreach (var n in new[] { "m_inputTag1", "m_inputTag2", "m_inputTag3" })
+            if (Host.Child(n) is { } t) Host.Set(t, "maxChars", limit);
+    }
+
+    string PriceRangeText(long min, long max) => ClientFormat.Format(Text(0xa3c), Num(min), Num(max));
+
+    // ---- the grid -------------------------------------------------------------------------------------------------------
+
+    /// <summary>BuildItemGrid (@0x14131a880) with CollectListableItems: the unlisted items first, the listed ones after; the bag is padded to
+    /// whole lines of the grid.</summary>
+    public bool BuildItemGrid(int columns, int rows)
+    {
+        if (Host?.Entity == null || columns <= 0 || rows <= 0) return false;
+        Items.Clear();
+        var listed = new List<Item>();
+        foreach (var it in Candidates())
+        {
+            if (it == null) continue;
+            if (IsListed(it)) listed.Add(it); else Items.Add(it);
+        }
+        AlreadyIndex = Items.Count;
+        Items.AddRange(listed);
+        int slots = rows * columns;
+        if (Items.Count > slots)
+        {
+            int lines = Items.Count / columns;
+            if (Items.Count % columns > 1) lines++;
+            slots = columns * lines;
+        }
+        SlotCount = slots;
+        Host.Invoke(Host.Entity, "buildUGCItems", Bag);
+        return true;
+    }
+
+    public int SlotCount { get; private set; }
+    public static string SlotName(int i) => Bag + "." + i.ToString(CultureInfo.InvariantCulture);
+    bool ParseSlot(string name, out int i)
+    {
+        i = -1;
+        return name is { } n && n.StartsWith(Bag + ".", StringComparison.Ordinal)
+            && int.TryParse(n.AsSpan(Bag.Length + 1), NumberStyles.None, CultureInfo.InvariantCulture, out i);
+    }
+
+    public override IEnumerable<string> GetBagSlotBindings(string bag) =>
+        bag != Bag ? Array.Empty<string>() : Enumerable.Range(0, SlotCount).Select(SlotName);
+
+    Item ItemAt(int i) => i >= 0 && i < Items.Count ? Items[i] : null;
+
+    public override object GetBinding(string name)
+    {
+        if (!ParseSlot(name, out int i)) return base.GetBinding(name);
+        var item = ItemAt(i);
+        if (item == null || Model == null || !Model.HasLocalPlayer) return null;
+        var slot = new List<(string, object)>();
+        return ItemSlot.Build(slot, item, Model.HasLocalPlayer, SlotFlags, Model, Model.ItemSlotSources) ? Host.Obj(slot.ToArray()) : null;
+    }
+
+    public override IDictionary<string, object> GetSlotTooltip(string name)
+    {
+        if (!ParseSlot(name, out int i)) return base.GetSlotTooltip(name);
+        var item = ItemAt(i);
+        if (Model == null || !Model.HasLocalPlayer) return new AsTooltip();
+        var tip = new ItemTooltip(Model, 0x20) { Localize = k => Host.Player.Translate?.Invoke(k) ?? k };
+        return item == null || !tip.Fill(item) ? new AsTooltip() : tip.Data;
+    }
+
+    // ---- the resale form ---------------------------------------------------------------------------------------------
+
+    /// <summary>FUN_14131a100 (@0x14131a100): the "list again" form of a held product; false closes the dialog (0x4ec5).</summary>
+    bool BuildResale()
+    {
+        Selected = null;
+        if (FindProduct(ResaleKey) is not { Ugc: { } u } product) return false;
+        var data = Model.Tables.Items.Get(u.ItemId);
+        if (data == null) return false;
+        var item = Item.Create(data, 0);
+        if (item == null) return false;
+        Selected = item;
+        var slot = new List<(string, object)>
+        {
+            ("disable", false),                                        // STILL-OPEN: the local player's gender against the item's
+            ("warningMsg", ""),
+            ("productOID", MeratMarketRows.Key(product.Key)),
+            ("salePrice", u.Price),
+            ("itemName", u.Title ?? ""),
+            ("desc", u.Description ?? ""),
+            ("saleTags", ""),                                          // STILL-OPEN: the product's tags (Str200Head)
+            ("minPrice", (int)MinPrice), ("maxPrice", (int)MaxPrice),
+            ("errPriceMsg", PriceRangeText(MinPrice, MaxPrice)),
+        };
+        if (Model.HasLocalPlayer) ItemSlot.Build(slot, item, true, ResaleSlotFlags, Model, Model.ItemSlotSources);
+        feeStale = true;
+        var obj = Host.Obj(slot.ToArray());
+        SetFeeTexts(obj, false);
+        Host.Invoke(Host.Entity, "buildReSaleProduct", obj);
+        return true;
+    }
+
+    // ---- fees ------------------------------------------------------------------------------------------------------------
+
+    /// <summary>GetRegisterFee (@0x14131ac80): with <paramref name="recalc"/> the cached fee is refreshed (a score has none).</summary>
+    long RegisterFee(bool addBase, Item item, bool recalc)
+    {
+        long f = fee;
+        if (recalc)
+        {
+            f = item != null && !item.Data.IsScoreItem ? Fee(item) : 0;
+            long old = fee;
+            fee = f;
+            if (feeDirty && old != f) { Host.Invoke(Host.Entity, "invalidateFee"); feeDirty = false; }
+            feeStale = false;
+        }
+        return addBase ? f + BaseFee : f;
+    }
+
+    void RecalcFee(Item item) => RegisterFee(false, item, true);
+
+    /// <summary>SetFeeTexts (@0x14131b4e0).</summary>
+    void SetFeeTexts(object obj, bool addBase)
+    {
+        string feeText, total;
+        if (Selected != null)
+        {
+            long t = RegisterFee(addBase, Selected, feeStale);
+            feeText = UgcItemEditDialogController.FormatPrice(fee);
+            total = UgcItemEditDialogController.FormatPrice(t);
+        }
+        else
+        {
+            feeText = ByKey("s_meratmarket_register_fee_default");
+            total = ByKey("s_meratmarket_register_total_fee_default");
+        }
+        Host.Set(obj, "strRegistFee", feeText);
+        Host.Set(obj, "strTotalFee", total);
+    }
+
+    /// <summary>vfunc_15 (each frame): a stale fee is recalculated.</summary>
+    public void Tick()
+    {
+        if (Host?.Entity == null || !feeStale) return;
+        RegisterFee(false, Selected, true);
+    }
+
+    /// <summary>OnProductChanged (@0x141318a20): the market changed; the fee is recalculated at the next frame.</summary>
+    public void ProductChanged() { if (Host?.Entity != null) feeStale = true; }
+
+    /// <summary>FUN_141318aa0: a design or score of the grid was listed; the grid item moves to the listed end.</summary>
+    public void ItemRegistered(long itemUid)
+    {
+        if (Host?.Entity == null) return;
+        int index = Items.FindIndex(i => i != null && i.Uid == itemUid);
+        if (index < 0) return;
+        int newIndex = -1;
+        if (AlreadyIndex > 0)
+        {
+            AlreadyIndex = Math.Max(AlreadyIndex - 1, 0);
+            var moved = Items[index];
+            Items.RemoveAt(index);
+            newIndex = Items.Count;
+            Items.Add(moved);
+        }
+        feeDirty = true;
+        Host.Invoke(Host.Entity, "registerItemComplete", index, newIndex);
+    }
+
+    // ---- callbacks -------------------------------------------------------------------------------------------------------
+
+    public override bool OnCallback(string name, object[] args)
+    {
+        switch (name.ToLowerInvariant())
+        {
+            case "onchangeselectedindex": if (args.Length >= 3) ChangeSelected((int)Rt.ToNumber(args[0]), Rt.ToBoolean(args[1]), args[2]); return true;
+            case "getalreadyregistindex": if (args.Length >= 2) { Host.Set(args[0], "startIndex", AlreadyIndex); onlyEnabled = Rt.ToBoolean(args[1]); } return true;
+            case "onclickregister": if (args.Length >= 6) ClickRegister(args); return true;
+            case "onclickreregister": if (args.Length >= 6) ClickReRegister(args); return true;
+            case "ongetfee":
+            case "ongettotalfee": if (args.Length >= 2) SetFeeTexts(args[1], Rt.ToBoolean(args[0])); return true;
+        }
+        return base.OnCallback(name, args);
+    }
+
+    /// <summary>OnChangeSelectedIndex (@0x14131c570).</summary>
+    void ChangeSelected(int index, bool addBase, object obj)
+    {
+        var old = Selected;
+        Selected = null;
+        if (Rt.IsNullish(obj)) return;
+        if (index >= 0) Selected = ItemAt(index);
+        bool changed;
+        if (Selected != null)
+        {
+            string warning = IsListed(Selected) ? "$s_meratmarket_text_register_notice_already"
+                : Selected.Data.IsScoreItem ? "$s_meratmarket_text_register_notice_warning_music_score" : "";
+            Host.Set(obj, "warningMsg", warning);
+            Host.Set(obj, "minPrice", (int)MinPrice);
+            Host.Set(obj, "maxPrice", (int)MaxPrice);
+            Host.Set(obj, "errPriceMsg", PriceRangeText(MinPrice, MaxPrice));
+            changed = old == null || old.Data.EquipSubtype != Selected.Data.EquipSubtype;
+        }
+        else changed = old != null;
+        if (changed) feeStale = true;
+        SetFeeTexts(obj, addBase);
+    }
+
+    /// <summary>The fee checks of FUN_14131ae60 (@0x14131ae60): with <paramref name="checkStale"/> the fee is recalculated and a changed
+    /// fee shows the box that asks to refresh it.</summary>
+    bool FeeAllowed(bool addBase, bool checkStale, out long outFee)
+    {
+        outFee = 0;
+        long f;
+        if (checkStale)
+        {
+            long cached = RegisterFee(addBase, Selected, false);
+            f = RegisterFee(addBase, Selected, true);
+            if (cached != f)
+            {
+                ShowData(MessageBoxQueue.Create(0, ByKey("s_ugc_itemedit_error_check_register_fee"), null, ""));
+                return false;
+            }
+        }
+        else f = RegisterFee(addBase, Selected, false);
+        outFee = f;
+        return HasFunds(f);
+    }
+
+    /// <summary>ValidateTexts (@0x14131b0e0).</summary>
+    bool ValidateTexts(string description, string name)
+    {
+        if (Blocked()) return false;
+        if (BanDescription(description) is { } d) { ShowData(MessageBoxQueue.Create(0, d, null, "")); return false; }
+        if (BanName(name) is { } n) { ShowData(MessageBoxQueue.Create(0, n, null, "")); return false; }
+        if (description.Length > DescriptionLimit)
+        {
+            ShowData(MessageBoxQueue.Create(0, ClientFormat.Format(Text(0xa38), DescriptionLimit), null, ""));
+            return false;
+        }
+        return true;
+    }
+
+    void Notice(int id) => ShowData(MessageBoxQueue.Create(0, Text(id), null, ""));
+
+    /// <summary>OnClickRegister (@0x14131b810): (data, index, saleDay, name, description, advertise).</summary>
+    void ClickRegister(object[] a)
+    {
+        if (Rt.IsNullish(a[0])) return;
+        string guid = Rt.ToString(Host.Get(a[0], "itemGUID")) ?? "";
+        int index = (int)Rt.ToNumber(a[1]);
+        uint saleDay = (uint)Rt.ToNumber(a[2]);
+        string name = Rt.ToString(a[3]) ?? "", desc = Rt.ToString(a[4]) ?? "";
+        bool advertise = Rt.ToBoolean(a[5]);
+        long.TryParse(guid, NumberStyles.Integer, CultureInfo.InvariantCulture, out long uid);
+        var item = ItemAt(index);
+        if (item != null && item.Uid != uid) item = null;
+        bool found = CanFind != null ? CanFind(uid, item) : item != null;
+        if (!found) { Notice(0xa3e); return; }
+        if (item != null && IsListed(item)) { Notice(0xa3f); return; }
+        if (item == null || !CanList(item)) { Notice(0xa07); return; }
+        if (!FeeAllowed(advertise, false, out _)) return;
+        if (!ValidateTexts(desc, name)) return;
+        request = new MeratAddProduct(uid, saleDay, advertise, name, desc, 0);
+        ShowTerms();
+    }
+
+    /// <summary>OnClickReRegister (@0x14131c010).</summary>
+    void ClickReRegister(object[] a)
+    {
+        if (Rt.IsNullish(a[0])) return;
+        string oid = Rt.ToString(Host.Get(a[0], "productOID")) ?? "";
+        uint saleDay = (uint)Rt.ToNumber(a[2]);
+        string name = Rt.ToString(a[3]) ?? "", desc = Rt.ToString(a[4]) ?? "";
+        bool advertise = Rt.ToBoolean(a[5]);
+        if (!FeeAllowed(advertise, false, out _)) return;
+        if (!ValidateTexts(desc, name)) return;
+        long ugcId = oid.StartsWith("U_", StringComparison.Ordinal) && long.TryParse(oid.AsSpan(2), NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : ResaleKey.UgcId;
+        request = new MeratAddProduct(ugcId, saleDay, advertise, name, desc, 0);
+        ShowTerms();
+    }
+
+    void ShowTerms() => ShowTermsBox(0, Text(0x9da), Text(0x9db), OnTermsAnswer);
+
+    /// <summary>FUN_141319100 (@0x141319100): yes sends the request.</summary>
+    bool OnTermsAnswer(int button, MessageBoxData box)
+    {
+        if (button == 0 && request != null) SendRegisterRequest();
+        return true;
+    }
+
+    /// <summary>SendRegisterRequest (@0x14131aa90): the fee is checked once more and becomes the request's price.</summary>
+    void SendRegisterRequest()
+    {
+        if (!FeeAllowed(request.Enabled, true, out long f)) return;
+        var final = request with { Price = f };
+        Send(resale ? new MeretMarketResaleRequest(final) : new MeretMarketAddProductRequest(final));
+    }
+}
