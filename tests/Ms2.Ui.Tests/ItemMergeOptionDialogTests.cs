@@ -108,6 +108,22 @@ public class ItemMergeOptionDialogTests
         Assert.That(r.Host.Child("m_merge"), Is.Not.Null);
     }
 
+    [GameData]
+    [Test]
+    public void ThePriceIsTheMergeButtonsLabel()
+    {
+        // ShowMergePrice (:794): ASButton::FUN_1422cdfb0 sets the button's label member to the meso cost text
+        var r = new Rig();
+        r.C.Text = k => k == "s_item_merge_option_consume_meso" ? "{0} meso" : k;
+        string Label() => Rt.ToString(r.Host.Get(r.Host.Child("m_merge"), "label"));
+        r.C.ShowMergePrice();
+        Assert.That(Label(), Is.EqualTo("0 meso"));
+        r.Add(1); r.Add(2);
+        r.C.OnPacket(new ItemMergePacket(0) { Sub = 0 });
+        r.Picked(1, 2, 400000);      // the mode 2 preview shows its price
+        Assert.That(Label(), Is.EqualTo("400,000 meso"));
+    }
+
     [Test]
     [GameData]
     public void UserDataAnswersTooltipsByGuidAndIdAndIsMergeable()

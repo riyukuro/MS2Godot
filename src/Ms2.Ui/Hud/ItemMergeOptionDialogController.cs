@@ -563,11 +563,12 @@ public sealed class ItemMergeOptionDialogController : UiController
         Host.Invoke(Host.Entity, "setOptionPreview", Host.Obj(("title", T("s_item_merge_option_grade_current")), ("options", options)));
     }
 
-    /// <summary>ShowMergePrice: the merge button's label is the meso cost text.</summary>
+    /// <summary>ShowMergePrice (uiitemmergeoptiondialog.cpp:794): the merge button's label is the meso cost text. ASButton::FUN_1422cdfb0
+    /// (asbutton.cpp:68) sets the button's "label" member; the button has no setLabel method.</summary>
     public void ShowMergePrice()
     {
         if (Host?.Entity == null) return;
         if (Host.Child("m_merge") is { } b)
-            Host.Invoke(b, "setLabel", ClientFormat.Format(T("s_item_merge_option_consume_meso"), Proxy.Meso.ToString("N0", CultureInfo.InvariantCulture)));
+            Host.Set(b, "label", ClientFormat.Format(T("s_item_merge_option_consume_meso"), Proxy.Meso.ToString("N0", CultureInfo.InvariantCulture)));
     }
 }
