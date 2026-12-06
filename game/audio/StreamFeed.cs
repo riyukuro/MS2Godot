@@ -232,6 +232,8 @@ public static class StreamFeeder
     internal static long DecodeTicks;
     internal static double DecodedSeconds;
     internal static long StoppedSkips;
+    /// <summary>The feeder's longest wait for <see cref="EngineCalls.Gate"/> with voices to fill (feeder thread).</summary>
+    internal static long GateWaitMaxTicks;
 
     /// <summary>The streamed voices' cost over <paramref name="wallSeconds"/>: voices playing, the feeder's decode ms per
     /// second of sound and per second of wall time, and the frames the mix found no data for (0 unless it fell behind).
@@ -243,7 +245,7 @@ public static class StreamFeeder
         long skips = StoppedSkips;
         foreach (var f in now) skips += f.Skips;
         double ms = DecodeTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency, sec = DecodedSeconds;
-        return $"streamed voices {now.Length} decoded_s {sec:F1} decode_ms {ms:F1} ms_per_sound_s {(sec > 0 ? ms / sec : 0):F2} ms_per_wall_s {(wallSeconds > 0 ? ms / wallSeconds : 0):F2} skips {skips}";
+        return $"streamed voices {now.Length} decoded_s {sec:F1} decode_ms {ms:F1} ms_per_sound_s {(sec > 0 ? ms / sec : 0):F2} ms_per_wall_s {(wallSeconds > 0 ? ms / wallSeconds : 0):F2} skips {skips} gate_wait_max_ms {GateWaitMaxTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F1}";
     }
 
     /// <summary>The voices playing (the probe's count).</summary>
@@ -264,8 +266,13 @@ public static class StreamFeeder
                 if (pass.Length < n) pass = new StreamFeed[n * 2];
                 feeds.CopyTo(pass);
             }
+            // the gate is also held by workers that build engine objects (an off-thread image decode, a bake's arrays):
+            // the longest wait with voices to fill is measured against the voices' buffer (BufferSeconds)
+            long asked = System.Diagnostics.Stopwatch.GetTimestamp();
             lock (EngineCalls.Gate)
             {
+                long waited = System.Diagnostics.Stopwatch.GetTimestamp() - asked;
+                if (n > 0 && waited > GateWaitMaxTicks) GateWaitMaxTicks = waited;
                 if (EngineCalls.Closed) return;
                 for (int i = 0; i < n; i++) pass[i].Pump();
             }
