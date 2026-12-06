@@ -9,7 +9,7 @@ namespace Ms2Godot.Ui;
 /// <summary>
 /// The limit break window UIUnlimitedEnchantDialog (0x4f97) as <see cref="UnlimitedEnchantDialogController"/>, fed by the
 /// LimitBreak packets (OnLimitBreak @0x14173f1a0). The inventory's onClickUnlimitedEnchant (uiinventorydialog.cpp:910) begins
-/// the talk script 0xa7eb82 of npc 10 without an npc, then opens it; the NPC talk's open-dialog action opens it too. Live only.
+/// the talk script 10 of npc 0xa7eb82 without the npc, then opens it; the NPC talk's open-dialog action opens it too. Live only.
 /// </summary>
 public partial class HudScene
 {
@@ -72,12 +72,13 @@ public partial class HudScene
         uiRoot.AddChild(unlimitedEnchantMovie);
     }
 
-    /// <summary>onClickUnlimitedEnchant (uiinventorydialog.cpp:910-918): the script 0xa7eb82 of npc 10 begins without an npc and
-    /// the window opens; with no script nothing opens.</summary>
+    /// <summary>onClickUnlimitedEnchant (uiinventorydialog.cpp:910-918): the script 10 of npc 0xa7eb82 begins without the npc and
+    /// the window opens; with no script nothing opens. (FUN_140856820(npc, kind): the client's locals there name the two the
+    /// other way round.)</summary>
     void InventoryUnlimitedEnchant()
     {
         var live = Ms2Godot.Net.LiveSession.Instance;
-        if (live?.BeginScriptTalk?.Invoke(10, 0xa7eb82) == true) OnTalkDialogOpen(UnlimitedEnchantDialogController.Name, "");
+        if (live?.BeginScriptTalk?.Invoke(0xa7eb82, 10) == true) OnTalkDialogOpen(UnlimitedEnchantDialogController.Name, "");
         else GD.Print("inventory: onclickunlimitedenchant has no talk script");
     }
 

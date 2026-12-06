@@ -813,8 +813,8 @@ public sealed partial class NpcTalk : Node
 
     /// <summary>
     /// The inventory's talk buttons (UIInventoryDialog::vfunc_28, uiinventorydialog.cpp:899-918, onClickUnlimitedEnchant and
-    /// onClickItemEnchantTransform): FUN_140856820(script, npc), and with the script UITalkManager::BeginTalkWithoutNpc(script,
-    /// id, 2, 0), which while talking shows s_error_talk_already_talking and opens nothing. True when the script exists: the
+    /// onClickItemEnchantTransform): FUN_140856820(npc, kind), and with the script UITalkManager::BeginTalkWithoutNpc(script,
+    /// npc, 2, 0), which while talking shows s_error_talk_already_talking and opens nothing. True when the script exists: the
     /// caller's open-dialog action (FUN_141b1eb90) runs then whether or not the talk opened.
     /// </summary>
     bool BeginScriptTalk(int npcId, int scriptId)
