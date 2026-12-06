@@ -580,7 +580,7 @@ public sealed class CubeCellMap : ICubeCells
         if (m == null || m.Error != 0) return false;
         var (x, y, z) = CubeCell.Unpack(m.Cell);
         int key = CubeCell.Key(x, y, z);
-        if (m.Mode == ResponseCubePlace.ModePlace) return Place(key, m.Item, itemExists, m.Rotation, m.Group, m.Floor, m.House);
+        if (m.Mode == ResponseCubePlace.ModePlace) return Place(key, m.Item, itemExists, m.Rotation, m.Group, m.Floor, m.House, m.NoticeText, m.NoticeType);
         if (m.Mode == ResponseCubePlace.ModeReplace) return Replace(key, m.Item, itemExists, m.Rotation, m.House);
         return false;
     }
@@ -591,11 +591,12 @@ public sealed class CubeCellMap : ICubeCells
     /// f98 already holds and an item without data. The cube takes the answer's group, floor and house (field50 / 54 / D8).
     /// True when a cube was added.
     /// </summary>
-    public bool Place(int key, CubeItemInfo item, Func<int, bool> itemExists, float rotation = 0, int group = 0, int floor = 0, int house = 0)
+    public bool Place(int key, CubeItemInfo item, Func<int, bool> itemExists, float rotation = 0, int group = 0, int floor = 0, int house = 0,
+        string noticeText = null, byte noticeType = 0)
     {
         if (item == null) return false;
         if (!itemExists(item.ItemId)) return false;
-        return Create(key, item, itemExists, rotation, group, floor, house);
+        return Create(key, item, itemExists, rotation, group, floor, house, noticeText, noticeType);
     }
 
     /// <summary>
@@ -695,15 +696,38 @@ public sealed class CubeCellMap : ICubeCells
             var (x, y, z) = CubeCell.Unpack(c.Cell);
             int key = CubeCell.Key(x, y, z);
             if (HasCubeAtKey(key)) Remove(key);
-            if (Place(key, c.Item, itemExists, c.Rotation, c.Group, c.Floor, c.House)) added++;
+            if (Place(key, c.Item, itemExists, c.Rotation, c.Group, c.Floor, c.House, c.NoticeText, c.NoticeType)) added++;
         }
         return added;
+    }
+
+    readonly Dictionary<int, CubeNotice> notices = new();
+
+    /// <summary>The notice of the placed cube at the key (Cube::notice, a NoticeCubeInfo), null when it has none.</summary>
+    public CubeNotice NoticeOf(int key) => notices.TryGetValue(key, out var n) ? n : null;
+
+    /// <summary>A notice cube's text changed (<see cref="SetNotice"/>); the key's shown popup is hidden
+    /// (RemoveFunctionCubeObject) so the next show carries the new text.</summary>
+    public event Action<int> NoticeSet;
+
+    /// <summary>
+    /// OnHomeAction kind 12 sub 0 (scenestategame.cpp:8360-8373): GetCubeByKey(id), a NoticeCubeInfo made when the cube has none,
+    /// Set(text, type), then RemoveFunctionCubeObject(id) (@0x1410c92e0, cubemapinformationservice_3.cpp:1633). The client reads
+    /// the cube without a null check; here a key with no cube is refused (false).
+    /// </summary>
+    public bool SetNotice(int key, string text, byte type)
+    {
+        if (!cubes.ContainsKey(key)) return false;
+        notices[key] = new CubeNotice(text ?? "", type);
+        NoticeSet?.Invoke(key);
+        return true;
     }
 
     /// <summary>FUN_1410c1910 (@0x1410c1910, :5190-5216): the cube at the key leaves f98, with its entity.</summary>
     void Remove(int key)
     {
         if (!cubes.Remove(key, out var item)) return;
+        notices.Remove(key);
         // :5203-5212: a cube attached to another leaves that cube's side map
         if (traits.Remove(key, out var t) && t.House != 0 && attached.TryGetValue(t.House, out var sides))
         {
@@ -729,7 +753,8 @@ public sealed class CubeCellMap : ICubeCells
     /// 54 / D8 / D4 from the arguments, field48 1, then FUN_1408a0480 (ugcmapdata_1.cpp:126-147) copies the item's install
     /// placeable, unchangeable, stackable, attachable, cannotStackAttach, wall and objCode. A cube with a house enters that
     /// cube's side map at its rotation's side when the side is free (FUN_1410c06b0, :5096-5104).</summary>
-    bool Create(int key, CubeItemInfo item, Func<int, bool> itemExists, float rotation, int group, int floor, int house)
+    bool Create(int key, CubeItemInfo item, Func<int, bool> itemExists, float rotation, int group, int floor, int house,
+        string noticeText = null, byte noticeType = 0)
     {
         if (cubes.ContainsKey(key)) return false;
         if (!itemExists(item.ItemId)) return false;
@@ -758,11 +783,17 @@ public sealed class CubeCellMap : ICubeCells
         cubeEntities[cell] = at;
         entityCells[key] = (cell, false);
         rotations[key] = rotation;
+        // CreateCube's spNotice (:2697): the answer's notice when its flag was set, else none (a replace passes none, :2767)
+        if (noticeText != null) notices[key] = new CubeNotice(noticeText, noticeType);
+        else notices.Remove(key);
         if (InstallObjectOf?.Invoke(item.ItemId) is { } o) Functions.Place(key, o.Subtype, o.Object, item.ItemId, 0, at);
         Changed?.Invoke(new CubeChange(CubeChangeKind.Placed, key, item, rotation));
         return true;
     }
 }
+
+/// <summary>NoticeCubeInfo: a notice cube's text and its type byte (GetN20, the show distance in steps of 150 units).</summary>
+public sealed record CubeNotice(string Text, byte Type);
 
 /// <summary>What happened to the cube at a key (<see cref="CubeCellMap.Changed"/>).</summary>
 public enum CubeChangeKind : byte

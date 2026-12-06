@@ -58,12 +58,14 @@ public partial class HudScene
             live.PlayerHostReceived -= onHost;
             live.HomeActionReceived -= onAction;
         };
+        BindUgcCube(live);
     }
 
     void UnbindHomeAccess()
     {
         unbindHomeAccess?.Invoke();
         unbindHomeAccess = null;
+        UnbindUgcCube();
     }
 
     /// <summary>OpenHomePassword (functioncubeobject.cpp:1073-1081): GetDialog(0x4ed6), SetPassword(cube id), then the open.</summary>

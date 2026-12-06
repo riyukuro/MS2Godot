@@ -33,6 +33,8 @@ public sealed class FunctionCubes
         public string Id { get; internal set; }
         /// <summary>The object's function cube row (ObjectData m_cube), null for a pending cube.</summary>
         public ObjectData.FunctionCube Data { get; internal set; }
+        /// <summary>The placed cube's cell key (FUN_14112e110 of the object: the key GetCubeByKey takes).</summary>
+        public int CellKey { get; internal set; }
         /// <summary>m_spData->m_nKind (GetKind): the row's ControlType.</summary>
         public int Kind { get; internal set; }
         /// <summary>m_spData->m_nSubKind (GetSubKind): the row's UiFunction.</summary>
@@ -120,7 +122,7 @@ public sealed class FunctionCubes
         AddPending(id, obj.Cube.ControlType);
         var c = new Cube
         {
-            Id = id, Data = obj.Cube, Kind = obj.Cube.ControlType, ItemId = itemId, Owner = owner, Position = position,
+            Id = id, Data = obj.Cube, CellKey = cellKey, Kind = obj.Cube.ControlType, ItemId = itemId, Owner = owner, Position = position,
             ByActionKey = obj.Cube.StateChangeAction == 1 && obj.Cube.ControlType is 3 or 9,
             ByAttack = obj.Cube.ControlType == 3 && obj.Cube.StateChangeAction == 2,
         };

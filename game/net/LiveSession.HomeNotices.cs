@@ -47,9 +47,25 @@ public partial class LiveSession
         if (packet is HomeActionPacket.UgcOx ox) { OnHomeAction(ox.Event); return; }   // the OX quiz's own handler (LiveSession.Pvp.cs)
         if (packet is HomeActionPacket.UgcPvp pvp) { OnHomeAction(pvp.Control); return; }   // the UGC PvP control panel (LiveSession.Pvp.cs)
         if (packet is HomeActionPacket.Survey sv) { OnHomeAction(sv.Message); return; }   // the survey dialog (LiveSession.Pvp.cs)
-        // The UGC map event kinds (UGC portal, ball, cube notice window, PvP control's other sub types) and the notice cube's
-        // text (kind 12 sub 0: CubeMapInformationService's cube notice) have no port; they are logged only.
-        if (packet is HomeActionPacket.Other or HomeActionPacket.CubeNotice) GD.Print($"live: home action not handled {packet}");
+        // Kind 12 sub 0 (scenestategame.cpp:8360-8373): the notice cube's text on its placed cube, then RemoveFunctionCubeObject
+        // so its shown popup is hidden and shows the new text at the next frame (CubeNotices).
+        if (packet is HomeActionPacket.CubeNotice n)
+        {
+            bool set = player != null && IsInstanceValid(player) && player.Cubes.Cells.SetNotice(n.CubeKey, n.Text, n.Type);
+            GD.Print($"live: home action {packet} -> {(set ? "set" : "no cube at the key")}");
+        }
+        // The notice and portal edit boxes (12/1, 6/0) open in the HUD; the other UGC map event kinds (ball, PvP control's
+        // other sub types) have no port and are logged only.
+        if (packet is HomeActionPacket.Other) GD.Print($"live: home action not handled {packet}");
         HomeActionReceived?.Invoke(packet);
+    }
+
+    /// <summary>A HomeAction send from the UGC cube edit boxes (FUN_140710590). False offline.</summary>
+    public bool SendHomeAction(Ms2.Net.Wire.IOutPacket p)
+    {
+        if (game == null) return false;
+        Send(p);
+        GD.Print($"live: home action sent, {p}");
+        return true;
     }
 }

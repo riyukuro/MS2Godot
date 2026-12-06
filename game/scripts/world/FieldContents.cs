@@ -171,6 +171,9 @@ public partial class FieldContents : Node3D
             // the booty popups over the player's function cubes (UIBootyPopup, CubeMapInformationService FUN_1410c8a90)
             try { AddChild(new BootyPopupLayer(Ui(packs), Constants(packs)) { Viewer = player }); }
             catch (Exception ex) { GD.PushWarning("live booty popups: " + ex.Message); }
+            // the notice cubes' signs (UIUGCCubeNoticePopup, CubeMapInformationService FUN_1410c8e40)
+            try { AddChild(new CubeNoticeLayer(Ui(packs)) { Viewer = player }); }
+            catch (Exception ex) { GD.PushWarning("live cube notices: " + ex.Message); }
         }
         if (offline && fnpcs.Spawned.Count > 0)
         {
