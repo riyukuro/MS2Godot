@@ -71,6 +71,16 @@ public sealed partial class AvatarView : Node
     /// <summary>The render target the movie shows.</summary>
     public Texture2D Image => view?.GetTexture();
 
+    bool modelHidden;
+
+    /// <summary>Whether the copy is drawn: a window whose one render target shows several models (the item design dialog's
+    /// model radios) hides it while another model is shown. A rebuilt copy keeps the setting.</summary>
+    public bool ModelShown
+    {
+        get => !modelHidden;
+        set { modelHidden = !value; if (copy != null) copy.Visible = value; }
+    }
+
     /// <summary>The drawn copy's turn (its basis); null before the model is made.</summary>
     public Basis? CopyBasis => copy?.Basis;
 
@@ -143,6 +153,7 @@ public sealed partial class AvatarView : Node
         builder = ModelBuilder.Ui(packs, nifXml);
         (var visual, anim, md, bodyDir) = Look.PlayerLook.Build(builder, packs, dress, otherLook);
         copy = visual;
+        copy.Visible = !modelHidden;
         emotion = null; anims = null; face = null; faceGroup = null; playing = null;
         view.AddChild(copy);
         if (anim.HasAnimation("idle")) anim.Play("idle");     // Idle_A

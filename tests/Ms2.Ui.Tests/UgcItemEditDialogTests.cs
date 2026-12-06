@@ -59,6 +59,7 @@ public class UgcItemEditDialogTests
         public List<string> Notices = new();
         public List<(int Kind, int Count, string Name, long Price, int Meret)> Sent = new();
         public int Sounds; public IEnumerable<string> Errs; Action tick;
+        public List<string> Urls = new();
 
         public Rig(bool load = true)
         {
@@ -89,6 +90,7 @@ public class UgcItemEditDialogTests
             var (rt, p) = src.Open(C.Movie, r => r.Budget = 20_000_000);
             p.StageW = 1280; p.StageH = 720;
             p.Translate = k => k.TrimStart('$');
+            p.ImageSize = url => { Urls.Add(url); return url.Contains(":avatar/") ? (10, 10) : null; };
             Errs = rt.Errors; tick = () => p.Tick(); var host = new UiHost(p, C, model);
             if (load) { Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors)); for (int i = 0; i < 10; i++) p.Tick(); }
             Assert.That(M.OpenEquipUpload(), Is.True);
@@ -139,6 +141,7 @@ public class UgcItemEditDialogTests
 
         /// <summary>The close tween run out.</summary>
         public bool Closed() { for (int i = 0; i < 120 && !C.IsClosed; i++) tick(); return C.IsClosed; }
+        public void Tick(int n = 1) { for (int i = 0; i < n; i++) tick(); }
 
         public int Count => (int)Rt.ToNumber(C.Host.Invoke(C.Host.Entity, "getMakeCount"));
     }
@@ -207,6 +210,88 @@ public class UgcItemEditDialogTests
         Assert.That((r.C.Capturing, r.C.CaptureRect), Is.EqualTo((true, (10, 40, 20, 60))));
         r.C.OnCallback("onChangeModel", new object[] { 3 });
         Assert.That(r.C.ModelIndex, Is.EqualTo(3));
+    }
+
+    [GameData]
+    [Test] public void EachModelFacesItsPreviewAngleAndTheTargetLoadsOnce() {
+        var r = new Rig();
+        // SetAvatarAngle without a design: FUN_141b48480(GetPreviewKind(kind), 0): PC 270, cube 135, mount 270
+        foreach (var (model, angle) in new[] { (0, 270f), (3, 135f), (4, 270f), (2, 270f) })
+        {
+            r.C.OnCallback("onChangeModel", new object[] { model });
+            Assert.That(r.C.Avatar.Angle, Is.EqualTo((0f, 0f, angle)), "model " + model);
+            Assert.That(r.C.ModelAvatar(model), Is.SameAs(r.C.Avatar));
+        }
+        r.Tick(3);     // the image loader answers on the next frames
+        Assert.That(r.C.ViewLoaded, Is.True);
+        Assert.That(r.Urls.Count(u => System.Text.RegularExpressions.Regex.IsMatch(u, $@"^img://{r.C.Host.Id}:avatar/[1-9]\d*/[1-9]\d*$")), Is.EqualTo(1),
+            "LoadRenderTarget once, while there is no view: " + string.Join(", ", r.Urls));
+        // a turned model turns back to its start angle
+        r.C.OnCallback("onChangeModel", new object[] { 3 });
+        r.C.OnCallback("OnAvatarMouseDown", new object[] { 1 });
+        r.C.OnCallback("OnAvatarMouseMove", new object[] { 30, 0, 1 });
+        Assert.That(r.C.Avatar.Angle.Z, Is.Not.EqualTo(135f));
+        r.C.Avatar.ResetAngle();
+        Assert.That(r.C.Avatar.Angle.Z, Is.EqualTo(135f));
+        r.C.Close();
+        Assert.That((r.C.ViewLoaded, r.C.ModelAvatar(3)), Is.EqualTo((false, (AvatarControl)null)));
+    }
+
+    [GameData]
+    [Test] public void EveryDesignFacesTheModelBySlotOrKind() {
+        var r = new Rig();
+        var t = r.C.Model.Tables;
+        r.C.Design = id => t.UgcDesigns.Get(id)?.Info;
+        r.C.OnCallback("onChangeModel", new object[] { 1 });
+        int equips = 0, rows = 0;
+        foreach (var row in t.UgcDesigns.All)
+        {
+            var d = t.Items.Get(row.ItemId);
+            if (d == null) continue;
+            Assert.That(r.C.OnChangeIndexDesign(r.Row(row.ItemId)), Is.True, "design " + row.ItemId);
+            int slot = t.ItemModels.Get(d.ItemPreset)?.FirstSlotType ?? 0;
+            // SetAvatarAngle with the design (uiugcitemeditdialog.cpp): an equip's first group 7 faces 90, 10 faces 334, any other 270;
+            // an install item 135; a ride item 270; anything else 0
+            float want = slot != 0 && d.Type == 1 ? (slot == 7 ? 90f : slot == 10 ? 334f : 270f)
+                : d.Type == 6 ? 135f : d.Type == 9 ? 270f : 0f;
+            if (slot != 0 && d.Type == 1) equips++;
+            Assert.That(r.C.Avatar.Angle.Z, Is.EqualTo(want), $"design {row.ItemId} type {d.Type} slot {slot}");
+            rows++;
+        }
+        Assert.That((rows > 0, equips > 0), Is.EqualTo((true, true)), "design rows with item data");
+    }
+
+    [GameData]
+    [Test] public void ThePlayersModelWearsTheDesignOverItsOwnSlot() {
+        var r = new Rig();
+        var t = r.C.Model.Tables;
+        r.C.Design = id => t.UgcDesigns.Get(id)?.Info;
+        int id = 0; IReadOnlyList<int> slots = null; Ms2.Ui.Items.ItemData data = null;
+        foreach (var row in t.UgcDesigns.All)
+            if (t.Items.Get(row.ItemId) is { Type: 1 } d && t.ItemModels.ForItem(d).SlotTypes is { Count: > 0 } st && st[0] != 0x13)
+            { id = row.ItemId; slots = st; data = d; break; }
+        Assert.That(id, Is.Not.EqualTo(0), "an equip design");
+        int gender = data.GenderLimit == 2 ? 0 : data.GenderLimit;
+        r.C.Gender = () => gender;
+        var covered = (Ms2.Net.Packets.EquipSlot)slots[0];
+        var other = covered == Ms2.Net.Packets.EquipSlot.SH ? Ms2.Net.Packets.EquipSlot.GL : Ms2.Net.Packets.EquipSlot.SH;
+        var own = new List<Ms2.Net.Packets.EquipItem>
+        {
+            new() { Id = 1, Uid = 101, Slot = covered }, new() { Id = 2, Uid = 102, Slot = other },
+        };
+        r.C.OnCallback("onChangeModel", new object[] { 1 });
+        Assert.That(r.C.DressPc(own), Is.SameAs(own), "no design yet");
+        Assert.That(r.C.OnChangeIndexDesign(r.Row(id)), Is.True);
+        var worn = r.C.DressPc(own);
+        Assert.That(worn.Select(e => (e.Id, e.Uid, e.Slot)), Is.EqualTo(new[] { (2, 102L, other), (id, r.C.ItemUid, covered) }));
+        r.C.OnCallback("onChangeModel", new object[] { 4 });
+        Assert.That(r.C.DressPc(own), Is.SameAs(own), "the mount model wears nothing");
+        if (data.GenderLimit != 2)
+        {
+            r.C.OnCallback("onChangeModel", new object[] { 1 });
+            r.C.Gender = () => 1 - gender;
+            Assert.That(r.C.DressPc(own), Is.SameAs(own), "IsGenderAllowed refuses the other gender");
+        }
     }
 
     [GameData]

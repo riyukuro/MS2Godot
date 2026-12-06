@@ -4818,6 +4818,72 @@ public partial class LiveSession : Node
             Shot("fps_key_off.png");
         }
         await CombatRun(flow, Frames, async (c, max) => await Until(c, max));   // MS2_LIVE_COMBAT_STEP (LiveSession.Combat.cs)
+        // MS2_LIVE_PREVIEW_SHOTS=<dir>: the model previews. MS2_LIVE_PREVIEW_CMDS ("line|line") goes out through the chat
+        // window first (the GM item and currency commands the later steps need). MS2_LIVE_PREVIEW_PET=<pet item id>: that item
+        // given and used (the summon), the own pet window opened (PetInfoPreview's model), the avatar's mouse calls (a right-button drag
+        // to the right, two wheel steps in) as the movie makes them, then the collect tab (TabContentsPetCollect's model), with
+        // the model, distance and yaw printed and a shot after each. MS2_LIVE_PREVIEW_UGC=1: the item design dialog opened
+        // and each model radio (OnChangeModel 0..4) picked, a shot of each.
+        string previewShots = System.Environment.GetEnvironmentVariable("MS2_LIVE_PREVIEW_SHOTS");
+        if (!string.IsNullOrEmpty(previewShots) && tree.CurrentScene is Ui.HudScene pvHud)
+        {
+            DirAccess.MakeDirRecursiveAbsolute(previewShots);
+            void Shot(string name) { flow.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(previewShots, name)); GD.Print("live: shot " + name); }
+            await Frames(240);
+            foreach (var line in (System.Environment.GetEnvironmentVariable("MS2_LIVE_PREVIEW_CMDS") ?? "").Split('|', System.StringSplitOptions.RemoveEmptyEntries))
+            {
+                GD.Print($"live: preview cmd {line}: {(pvHud.SubmitChatLine(line) ? "sent" : "no chat window")}");
+                await Frames(90);
+            }
+            if (int.TryParse(System.Environment.GetEnvironmentVariable("MS2_LIVE_PREVIEW_PET"), out int petItem) && Instance is { } pvLive)
+            {
+                int had = pvLive.Items.All.Count(e => e.Id == petItem);
+                GD.Print($"live: preview pet give {petItem}: {(pvHud.SubmitChatLine($"/item {petItem}") ? "sent" : "no chat window")}");
+                await Until(() => pvLive.Items.All.Count(e => e.Id == petItem) > had, 60 * 10); await Frames(30);
+                long uid = -1;
+                for (int i = 0; i < 20 && uid < 0; i++) { uid = pvHud.UseItemScripted(petItem); if (uid < 0) await Frames(15); }
+                GD.Print($"live: preview pet use {petItem}: uid {uid} ({pvHud.UseItemWhy})");
+                await Until(() => pvHud.ShownBoxScripted() != null || pvLive.SummonedPetUid != 0, 60 * 3);
+                if (pvHud.ShownBoxScripted() is { } bindBox)     // an unbound pet asks before the summon binds it (BindConfirm)
+                    GD.Print($"live: preview pet bind box \"{bindBox.Msg}\" yes: {(pvHud.BagBoxAnswerScripted(bindBox, 0, bindBox.Extra ?? "") ? "answered" : "no box")}");
+                await Until(() => pvLive.SummonedPetUid != 0, 60 * 10); await Frames(60);
+                GD.Print($"live: preview pet summoned {pvLive.SummonedPetUid}");
+                if (pvHud.PetSystemScripted() == null) pvHud.PetSystemToggleScripted();
+                await Until(() => pvHud.PetPreviewScripted() is { Model: not 0 }, 60 * 10); await Frames(120);
+                GD.Print($"live: preview pet info: window {pvHud.PetSystemScripted()?.ToString() ?? "closed"} view {pvHud.PetPreviewScripted()?.ToString() ?? "none"}");
+                Shot("preview_pet_info.png");
+                pvHud.PetSystemCallbackScripted("OnAvatarMouseDown", 1);     // the right button: the turn mode
+                for (int i = 0; i < 10; i++) { pvHud.PetSystemCallbackScripted("OnAvatarMouseMove", 8, 0, 1); await Frames(2); }
+                pvHud.PetSystemCallbackScripted("OnAvatarMouseWheel", 1);
+                await Frames(30);
+                pvHud.PetSystemCallbackScripted("OnAvatarMouseWheel", 1);
+                await Frames(90);
+                GD.Print($"live: preview pet turned: view {pvHud.PetPreviewScripted()?.ToString() ?? "none"}");
+                Shot("preview_pet_turned.png");
+                pvHud.PetCollectScripted(1);
+                await Frames(180);
+                GD.Print($"live: preview pet collect: view {pvHud.PetPreviewScripted()?.ToString() ?? "none"}");
+                Shot("preview_pet_collect.png");
+                if (pvHud.PetSystemScripted() != null) pvHud.PetSystemToggleScripted();
+                await Frames(60);
+            }
+            if (System.Environment.GetEnvironmentVariable("MS2_LIVE_PREVIEW_UGC") == "1")
+            {
+                var ugc = pvHud.OpenUgcItemEdit();
+                await Until(() => pvHud.UgcItemEditView != null, 600); await Frames(120);
+                GD.Print($"live: preview ugc dialog {(ugc != null ? "open" : "NOT OPEN")}, model {ugc?.ModelIndex}, view {(pvHud.UgcItemEditView != null ? "made" : "none")}");
+                Shot("preview_ugc_open.png");
+                for (int model = 0; model < 5 && ugc != null; model++)
+                {
+                    ugc.OnCallback("OnChangeModel", new object[] { model });
+                    await Frames(90);
+                    GD.Print($"live: preview ugc model {model}: index {ugc.ModelIndex}, angle {ugc.StartAngle(model)}, pc view shown {pvHud.UgcItemEditView?.ModelShown.ToString() ?? "none"}");
+                    Shot($"preview_ugc_model_{model}.png");
+                }
+                ugc?.Close();
+                await Frames(60);
+            }
+        }
         // MS2_LIVE_GUILD_SHOTS=<dir> with MS2_LIVE_GUILD_STEP: one scripted step of the guild dialog against the live
         // server, each with its shots. create: the Create page's button, the name (MS2_LIVE_GUILD_NAME) into the box, the
         // box's OK, the created box's OK. apply: the Join page's first row's join. accept: the accept page's first row's

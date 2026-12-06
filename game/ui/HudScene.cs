@@ -4501,12 +4501,6 @@ public partial class HudScene : Node, IUiStageHost
     }
     MovieDialog ugcItemEditMovie;
 
-    /// <summary>
-    /// CUIService::ToggleDialog(0x4e69) after CUgcManager::OpenEquipUpload: the item design dialog's movie over the HUD, for the bag item of
-    /// <paramref name="editItemUid"/> (SetEditItem, invenslot.cpp:793; 0 = a new design). The name check is FUN_140225630 (:1763) and the
-    /// bag room check reads the live inventory (uimeratmarketcommon.cpp:425-453). STILL-OPEN: the avatar preview and the item upload post
-    /// (see <see cref="Ms2.Ui.Hud.UgcItemEditDialogController"/>), so those hooks stay at their defaults; the design rows are the UGCDesign table's.
-    /// </summary>
     /// <summary>CBanTextChecker::FUN_140225630: the UGC item name check bounded by UgcNameLengthMin / UgcNameLengthMax; null when it passes.</summary>
     string UgcItemNameError(string text) =>
         (partyNameChecker ??= WindowTables.Checker(assets.Packs, assets.Language))
@@ -4538,6 +4532,13 @@ public partial class HudScene : Node, IUiStageHost
         return "";
     }
 
+    /// <summary>
+    /// CUIService::ToggleDialog(0x4e69) after CUgcManager::OpenEquipUpload: the item design dialog's movie over the HUD, for the bag item of
+    /// <paramref name="editItemUid"/> (SetEditItem, invenslot.cpp:793; 0 = a new design). The name check is FUN_140225630 (:1763) and the
+    /// bag room check reads the live inventory (uimeratmarketcommon.cpp:425-453); the avatar preview is <see cref="BindUgcItemEditAvatar"/>.
+    /// STILL-OPEN: the item upload post (see <see cref="Ms2.Ui.Hud.UgcItemEditDialogController"/>), so that hook stays at its default; the
+    /// design rows are the UGCDesign table's.
+    /// </summary>
     public Ms2.Ui.Hud.UgcItemEditDialogController OpenUgcItemEdit(long editItemUid = 0)
     {
         if (ugcItemEdit is { IsClosed: false }) return null;
@@ -4553,6 +4554,8 @@ public partial class HudScene : Node, IUiStageHost
             InventoryTabName = InventoryTabName,
             Categories = UgcItemCategories,
             EditItemUid = editItemUid,
+            Gender = () => hudModel.HasLocalPlayer ? hudModel.Player.Gender : -1,   // the local player's gender (CreateAvatar, GetGenderList)
+            RotateLimit = avatarLimit ??= Ms2.Ui.Hud.AvatarRotateLimit.FromConstants(assets.Packs),   // UIAvatarPC::vfunc_1 (:2551)
         };
         if (!c.Open()) return null;
         if (ugcItemEditMovie != null) { ugcItemEditMovie.Host.Unload(); ugcItemEditMovie.QueueFree(); ugcItemEditMovie = null; }
@@ -4565,8 +4568,47 @@ public partial class HudScene : Node, IUiStageHost
             if (ugcItemEditMovie == m) ugcItemEditMovie = null;
         };
         ugcItemEdit = c; ugcItemEditMovie = m;
+        BindUgcItemEditAvatar(c, m);
         uiRoot.AddChild(m);
         return c;
+    }
+
+    /// <summary>The item design dialog's preview, for the live check: the drawn view, null before one is made.</summary>
+    public AvatarView UgcItemEditView { get; private set; }
+
+    /// <summary>
+    /// The item design dialog's render target (LoadRenderTarget @0x141b3cd10: "img://&lt;movie&gt;:avatar/&lt;w&gt;/&lt;h&gt;"): the paper
+    /// doll view (<see cref="AvatarView"/>) of the local player's model (radio 1, UIAvatarPC of the local player in CreateAvatar
+    /// @0x141b3da90) turned by that model's avatar and dressed in the picked design over the own items
+    /// (<see cref="Ms2.Ui.Hud.UgcItemEditDialogController.DressPc"/>, FUN_141b3fb60). ShowAvatar (@0x141b3e410) moves the one view to the
+    /// shown model: another radio hides the copy (its model is STILL-OPEN, see the controller), and the local player's radio picked
+    /// after the target was loaded without it asks for the target again. Nothing runs per frame but the view's own zoom.
+    /// </summary>
+    void BindUgcItemEditAvatar(Ms2.Ui.Hud.UgcItemEditDialogController c, MovieDialog m)
+    {
+        const int PcModel = 1;
+        string avatar = "img://" + m.Host.Id + ":avatar/";
+        AvatarView view = null;
+        foreach (var n in m.GetChildren())
+            if (n is As3View v) v.ImageLookup = url =>
+            {
+                if (!url.StartsWith(avatar, StringComparison.OrdinalIgnoreCase) || c.ModelAvatar(PcModel) is not { } a) return null;
+                if (view == null && AvatarView.SizeOf(url) is { } size
+                    && (view = AvatarView.Create(assets.Packs, Settings.NifXml, size, a, dress: own => c.DressPc(own))) != null)
+                {
+                    AddChild(view);
+                    UgcItemEditView = view;
+                }
+                if (view != null) view.ModelShown = c.ModelIndex == PcModel;
+                return view?.Image;
+            };
+        c.ModelChanged = model =>
+        {
+            if (view != null) view.ModelShown = model == PcModel;
+            else if (model == PcModel && c.ViewLoaded) m.Host.Invoke(m.Host.Entity, "loadRenderTarget");
+        };
+        c.ItemWorn = _ => view?.Refresh();
+        c.Unloaded += () => { view?.QueueFree(); view = null; UgcItemEditView = null; };
     }
 
     Ms2.Ui.Hud.UgcBlueprintCreateDialogController blueprintCreate;   // UIItemBlueprintCreateDialog (0x4f7b) while its movie is loaded

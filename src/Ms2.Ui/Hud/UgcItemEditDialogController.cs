@@ -57,8 +57,11 @@ public sealed class UgcItemViewer : IUgcViewer
 /// <item>The image calls go to the upload manager exactly as the profile picker's do; the answer (<see cref="OnMakeResult"/>) closes on
 /// an error and asks the item's name on success.</item>
 /// </list>
-/// The shown model's turn and zoom (<see cref="Avatar"/>) take the movie's OnAvatar* calls. STILL-OPEN: the avatar models of the preview
-/// (the models CreateAvatar loads, the view, the camera, the capture and the screenshot), the
+/// The shown model's turn and zoom (<see cref="Avatar"/>) take the movie's OnAvatar* calls; each model faces SetAvatarAngle's start angle
+/// when it loads (<see cref="OnAvatarLoaded"/>), and the local player's model wears the picked design (<see cref="DressPc"/>); the movie's
+/// render target is loaded once a model is made (LoadRenderTarget @0x141b3cd10). STILL-OPEN: the default bodies of models 0 and 2, the
+/// cube (3) and mount (4) models, the dialog's own camera (ResetCamera @0x141b3f180, SetCameraPosition), the image painted on the model,
+/// the capture and the screenshot, the
 /// edit item rows of FillEditItemEntry (buildDesignItems(items, -1, false)), SetDesignPrice's sale text, the sale rate of GetDesignPrice (CGameRule), the
 /// voucher box's layout (FUN_140d74b20), the item upload's post (SendItemUpload ->
 /// FUN_141882020 for the item kinds: the SOAP body of an equip, cube or mount), the guide trigger and the make sound.
@@ -283,6 +286,7 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
         Array.Clear(avatars);
         Avatar = null;
         avatarModel = -1;
+        ViewLoaded = false;   // m_spView = 0
     }
 
     /// <summary>vfunc_72 (@0x141b3d1b0), each frame: a design list flagged 2 calls updateDesignData.</summary>
@@ -329,19 +333,104 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
 
     /// <summary>
     /// OnChangeModel (@0x141b434c0): m_nModel kept; the model's avatar made once (CreateAvatar @0x141b3da90, models 0..4) and
-    /// shown (ShowAvatar @0x141b3e410), so the mouse calls turn that model. The models and the view are the host's.
-    /// STILL-OPEN: the start angle of SetAvatarAngle (@0x141b3e780, by the picked item's slot) is not set; an avatar starts
-    /// facing the camera.
+    /// shown (ShowAvatar @0x141b3e410), so the mouse calls turn that model. A new avatar's model is loaded at once (the host's
+    /// views build it in the same call), so its load answer (<see cref="OnAvatarLoaded"/>) follows here.
     /// </summary>
     void OnChangeModel(int model)
     {
         ModelIndex = model;
         if (model >= 0 && model < avatars.Length)
         {
+            bool made = avatars[model] == null;
             Avatar = avatars[model] ??= new AvatarControl(RotateLimit ?? new AvatarRotateLimit(0, 360), 0, 0, AvatarControl.PlayerStartZ);
             avatarModel = model;
+            if (made)
+            {
+                OnAvatarLoaded(model);
+                LoadRenderTarget();
+            }
         }
         ModelChanged?.Invoke(model);
+    }
+
+    /// <summary>m_spView: the render target the movie loaded (set once LoadRenderTarget asked for it; cleared by ReleaseAvatars).</summary>
+    public bool ViewLoaded { get; private set; }
+
+    /// <summary>CreateAvatar's tail: without m_spView, LoadRenderTarget (@0x141b3cd10): the movie's loadRenderTarget, which asks for
+    /// "img://&lt;movie&gt;:avatar/&lt;w&gt;/&lt;h&gt;".</summary>
+    void LoadRenderTarget()
+    {
+        if (ViewLoaded || Host.Entity == null) return;
+        ViewLoaded = true;
+        Host.Invoke(Host.Entity, "loadRenderTarget");
+    }
+
+    /// <summary>The avatar of model radio <paramref name="model"/> (m_avatars[model]), null before it is made.</summary>
+    public AvatarControl ModelAvatar(int model) => model >= 0 && model < avatars.Length ? avatars[model] : null;
+
+    /// <summary>CreateAvatar's kinds (@0x141b3da90): models 0..2 are UIAvatarPC (1), 3 UIAvatarCube (2), 4 UIAvatarRidee (3).</summary>
+    public static int AvatarKind(int model) => model switch { >= 0 and <= 2 => 1, 3 => 2, 4 => 3, _ => 0 };
+
+    /// <summary>GetPreviewKind (@0x141b48430): the avatar kind's preview kind for FUN_141b48480; 2 is 6, 3 is 9, 4 (pet) is 11, else 1.</summary>
+    public static int PreviewKind(int avatarKind) => avatarKind switch { 2 => 6, 3 => 9, 4 => 11, _ => 1 };
+
+    /// <summary>
+    /// SetAvatarAngle (@0x141b3e780) with bUseItem: with a picked design, its model's first group type (GetFirstGroupType) and an
+    /// equip item (FUN_14053cbc0) take FUN_141b48480(1, slot); else an install item FUN_141b48480(6, 0), a ride item
+    /// FUN_141b48480(9, 0), anything else 0. Without a design, FUN_141b48480(GetPreviewKind(the avatar's kind), 0).
+    /// </summary>
+    public float StartAngle(int model)
+    {
+        if (ItemId != 0)
+        {
+            var d = Model.Tables.Items.Get(ItemId);
+            if (d == null) return 0f;
+            int slot = Model.Tables.ItemModels.Get(d.ItemPreset)?.FirstSlotType ?? 0;
+            if (slot != 0 && d.IsEquip) return RideeAvatar.PreviewAngle(1, slot);
+            if (d.IsInstallItem) return RideeAvatar.PreviewAngle(6);
+            if (d.IsRideItem) return RideeAvatar.PreviewAngle(9);
+            return 0f;
+        }
+        return RideeAvatar.PreviewAngle(PreviewKind(AvatarKind(model)));
+    }
+
+    /// <summary>
+    /// What the PC model of the local player (model 1) wears: FUN_141b3fb60 (@0x141b3fb60) puts the picked design on the UIAvatarPC
+    /// (vfunc_2 back to the own items, then EquipItem with the design's uid) when the avatar is a PC, the design an equip item
+    /// (its model has a first group) and IsGenderAllowed(the avatar's gender); the own items of the design's groups come off
+    /// (UnequipSlot per model group, an OH group 0x13 as slot 5, as <see cref="Shop.ShopAvatarPreview.CoveredSlots"/>).
+    /// <paramref name="own"/> unchanged otherwise.
+    /// </summary>
+    public IReadOnlyList<Ms2.Net.Packets.EquipItem> DressPc(IReadOnlyList<Ms2.Net.Packets.EquipItem> own)
+    {
+        if (ItemId == 0 || AvatarKind(avatarModel) != 1) return own;
+        var d = Model.Tables.Items.Get(ItemId);
+        if (d == null || !d.IsEquip || !d.IsGenderAllowed(Gender())) return own;
+        var slots = Model.Tables.ItemModels.ForItem(d).SlotTypes;
+        if (slots.Count == 0) return own;
+        var worn = new List<Ms2.Net.Packets.EquipItem>(own?.Count + 1 ?? 1);
+        if (own != null)
+            foreach (var e in own)
+            {
+                bool covered = false;
+                foreach (int t in slots) covered |= (int)e.Slot == (t == 0x13 ? 5 : t);
+                if (!covered) worn.Add(e);
+            }
+        worn.Add(new Ms2.Net.Packets.EquipItem { Id = ItemId, Uid = ItemUid, Slot = (Ms2.Net.Packets.EquipSlot)(slots[0] == 0x13 ? 5 : slots[0]), Rarity = 1 });
+        return worn;
+    }
+
+    /// <summary>
+    /// vfunc_o178_0 (@0x141b3d7e0), a model's avatar loaded: ResetAvatarPose(avatar, true, true) (@0x141b3e640): the camera back
+    /// (ResetCamera) and the model faced to <see cref="StartAngle"/> (vfunc_19(angle, 0)). STILL-OPEN: SetCameraPosition's frame
+    /// and the image preview refresh that follow.
+    /// </summary>
+    public void OnAvatarLoaded(int model)
+    {
+        var a = model >= 0 && model < avatars.Length ? avatars[model] : null;
+        if (a == null) return;
+        a.ResetCamera();
+        a.Face(StartAngle(model));
     }
 
     /// <summary>
@@ -357,6 +446,8 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
         ItemUid = Interlocked.Increment(ref uidSeed);
         SetContentKind(id);
         ItemWorn?.Invoke(id);
+        // FUN_141b3fb60 equips the item on a PC model or makes the cube or mount model again; the load answer faces it
+        OnAvatarLoaded(avatarModel);
         AttachViewer();
         return true;
     }
