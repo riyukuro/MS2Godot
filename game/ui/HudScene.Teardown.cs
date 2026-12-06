@@ -12,6 +12,7 @@ public partial class HudScene
     {
         CloseGachaBoxMovie();
         CloseLulluBoxMovie();
+        ClosePetBoxMovie();
         CloseTreasureMapMovie();
         CloseJobChangeMovie();
         var live = Ms2Godot.Net.LiveSession.Instance;

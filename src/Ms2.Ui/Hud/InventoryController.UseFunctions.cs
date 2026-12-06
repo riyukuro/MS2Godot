@@ -90,6 +90,8 @@ public sealed partial class InventoryController
                 if (OpenPetExtraction == null) return null;
                 return !Model.IsFeatureEnabled(PetExtractionScrollDialogController.FeatureId)
                     || ItemUseDialog(item, PetExtractionScrollDialogController.UiId, OpenPetExtraction);
+            case "OpenPetBox":          // @0x140d222f0: the Lullu box's shape on UI 0x4f2c
+                return OpenPetBox == null ? null : ItemUseDialog(item, ItemPetBoxDialogController.UiId, OpenPetBox);
             default:
                 return null;
         }
@@ -107,6 +109,8 @@ public sealed partial class InventoryController
     public Action<Item> OpenLulluBox;
     /// <summary>The pet extraction dialog's SetScrollUid(item uid) and open. Null: PetExtraction is raised as unported.</summary>
     public Action<Item> OpenPetExtraction;
+    /// <summary>The pet box dialog's SetBoxItemId(item id) and open. Null: OpenPetBox is raised as unported.</summary>
+    public Action<Item> OpenPetBox;
     /// <summary>OpenDungeonItemBox's record of a room id (DungeonRoomTable::GetRoom, then the local player's
     /// DungeonRecordCli of the room's GetRewardRoomID): its GetBonusRewardCountNow and GetMaxCount; null for no room. Null:
     /// the dungeon box is raised as unported.</summary>

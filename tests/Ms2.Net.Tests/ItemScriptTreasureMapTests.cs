@@ -55,4 +55,15 @@ public class ItemScriptTreasureMapTests {
         w = new ByteWriter(); w.WriteByte(2); w.WriteLong(1); w.WriteLong(0);
         Assert.That(ItemScriptBoxResult.TryRead(Reader(w)), Is.Null, "the treasure map's sub is not a box result");
     }
+
+    [Test] public void ThePetBoxModeReadsItsItems() {
+        var w = new ByteWriter(); w.WriteByte(1); w.WriteInt(1);
+        w.WriteInt(61000001); w.WriteInt(1); w.WriteInt(3); w.WriteBool(true);
+        var r = Reader(w);
+        var box = ItemScriptBoxResult.TryRead(r);
+        Assert.That(box, Is.Not.Null, "UIItemPetBoxDialog::vfunc_79 reads mode 1");
+        Assert.That(box.Mode, Is.EqualTo(ItemScriptBoxResult.PetBoxMode));
+        Assert.That(box.Items, Is.EqualTo(new[] { new ItemScriptBoxItem(61000001, 1, 3, true) }));
+        Assert.That(r.Available, Is.Zero);
+    }
 }
