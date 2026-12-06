@@ -32,7 +32,7 @@ public class RpsEventPacketTests {
         Assert.That(m.Truncated, Is.False);
         Assert.That(m.EventContexts, Has.Count.EqualTo(2));
         var e = (RpsEvent) m.EventContexts[0];
-        Assert.That((e.Id, e.Title, e.M20, e.Key, e.EndTime), Is.EqualTo((31, "rps title", 9, 1234, 1_800_000_000L)));
+        Assert.That((e.Id, e.Title, e.UnreadValue, e.Key, e.EndTime), Is.EqualTo((31, "rps title", 9, 1234, 1_800_000_000L)));
         Assert.That(e.Rewards, Has.Count.EqualTo(2));
         Assert.That(e.Rewards[0].Count, Is.EqualTo(3));
         Assert.That(e.Rewards[0].Items.Select(i => (i.ItemId, i.Rank, i.Count)), Is.EqualTo(new[] { (20000004, 1, 5), (20000005, 2, 1) }));
