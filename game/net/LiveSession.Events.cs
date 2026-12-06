@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using Ms2.Net.Packets;
 using Ms2.Ui;
@@ -19,5 +20,27 @@ public partial class LiveSession
         string title = Snowmen.Current?.Title;
         TaskEventSink?.Invoke(m, title);
         if (LiveCheck) GD.Print($"live: task event type {m.Type} id {m.Id} rank {m.Rank}: {m.Items.Count} items{(m.Notice ? ", notice" : "")}{(m.Type == TaskEventMessage.Snowman ? $" snowman {title ?? "(none)"}" : "")}");
+    }
+
+    /// <summary>The water gun battle records of the field's PCs (PC::GetWaterGunInfo, WaterGunBattleInfo), by object id; cleared with the PC.
+    /// STILL-OPEN: the value is PC::vfunc_116's answer (the PvP point slot the hostility checks read, behind feature 0x10e) and nothing
+    /// here reads it yet; neither server sends WaterGunSkill.</summary>
+    public readonly Dictionary<int, (bool Flag, int Value)> WaterGunInfos = new();
+
+    /// <summary>CSceneStateGame::OnWaterGunSkill (@0x14173f280, scenestategame.cpp:6884): mode 0 stores a field PC's record (a missing PC
+    /// does nothing), modes 1 and 2 add or remove a skill set of the own PC and apply what is left, as the ridee's skill set does
+    /// (<see cref="OwnSkillSetOn"/>, <see cref="OwnSkillSetOff"/>); another PC's skill set does nothing (the MyPC cast fails).</summary>
+    void OnWaterGunSkill(WaterGunSkillMessage m)
+    {
+        switch (m)
+        {
+            case WaterGunInfo i when ObjectInField(i.ObjectId):
+                WaterGunInfos[i.ObjectId] = (i.Flag, i.Value);
+                break;
+            case WaterGunSkillSet s when s.ObjectId == selfObject:
+                if (s.On) OwnSkillSetOn(s.SkillSetId); else OwnSkillSetOff(s.SkillSetId);
+                break;
+        }
+        if (LiveCheck) GD.Print($"live: water gun skill {m}");
     }
 }

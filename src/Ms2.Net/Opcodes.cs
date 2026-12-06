@@ -271,6 +271,7 @@ public enum Inbound : ushort {
     PlayInstrument = 0xC7,      // RecvOp PlayInstrument: CInstrumentManager::OnPacket @0x140d061b0 (instrumentmanager.cpp:334), routed by CSceneStateGame::OnPlayInstrument (scenestategame.cpp:3851); GMS2 0xC9
     UgcItemTitle = 0xFD,        // RecvOp UgcItemTitle: CSceneStateGame::OnUgcItemTitle @0x14173b220 (scenestategame.cpp:8524); GMS2 0xFF
     TaskEvent = 0xF9,           // RecvOp TaskEvent (commonfiles/opcodes.h:252): CSceneStateGame::FUN_141736240 @0x141736240 (scenestategame.cpp:1890, 9280), the promotion rewards; GMS2 0xFB
+    WaterGunSkill = 0x12F,      // RecvOp WaterGunSkill (commonfiles/opcodes.h:300): CSceneStateGame::OnWaterGunSkill @0x14173f280 (scenestategame.cpp:6884); no GMS2 row upstream
 }
 
 public enum Outbound : ushort {

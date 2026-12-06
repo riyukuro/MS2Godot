@@ -2628,6 +2628,7 @@ public partial class LiveSession : Node
         selfObject = -1;
         OwnHideAndSeek = null;   // the record is the PC's (PC::GetHideAndSeekInfo)
         hideAndSeekRecords.Clear();
+        WaterGunInfos.Clear();   // the record is the PC's (PC::GetWaterGunInfo)
         Home.Clear();   // ~MyPC: m_sp1618 = 0 (mypc.cpp:897)
         OwnPassengers.Clear();   // ~MyPC drops m_mapB28 with the pc
         DropOwnSkillSets();      // ~MyPC's skill system
@@ -3542,6 +3543,8 @@ public partial class LiveSession : Node
             }
             else if (game.Is(p, Inbound.TaskEvent))
                 OnTaskEvent(TaskEventMessage.Read(p.Reader()));   // CSceneStateGame::FUN_141736240 (scenestategame.cpp:1890)
+            else if (game.Is(p, Inbound.WaterGunSkill))
+                OnWaterGunSkill(WaterGunSkillMessage.Read(p.Reader()));   // CSceneStateGame::OnWaterGunSkill (scenestategame.cpp:1967)
             else if (game.Is(p, Inbound.TermTag))
             {
                 var t = Ms2.Net.Packets.TermTagMessage.Read(p.Reader());   // TermTagManagerCli::OnPacket (@0x140ad5f00)
