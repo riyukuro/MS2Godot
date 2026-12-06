@@ -152,6 +152,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchItemRemake();
         WatchItemRemakeScroll();
         WatchItemSocketScroll();
+        WatchItemSocketSystem();
         WatchItemRepackingScroll();
         WatchItemExchangeScroll();
         WatchItemExtractionScroll();
@@ -367,6 +368,8 @@ public partial class HudScene : Node, IUiStageHost
         unwatchItemMerge = null;
         unwatchItemRemake?.Invoke();
         unwatchItemRemake = null;
+        unwatchItemSocketSystem?.Invoke();
+        unwatchItemSocketSystem = null;
         unwatchItemRemakeScroll?.Invoke();
         unwatchItemRemakeScroll = null;
         unwatchItemSocketScroll?.Invoke();
@@ -4898,6 +4901,7 @@ public partial class HudScene : Node, IUiStageHost
             else if (id == ItemEnchantDialogController.UiId) OpenItemEnchant();
             else if (id == EnchantSelectDialogController.UiId) ToggleEnchantSelect();    // OnClickItemEnchant (uiinventorydialog.cpp:1293)
             else if (id == ItemRemakeOptionDialogController.UiId) OpenItemRemake();    // MyPC::FUN_141528970
+            else if (id == ItemSocketSystemDialogController.UiId) ToggleItemSocketSystem();
             else GD.Print($"inventory: dialog 0x{id:x} is not in this HUD");
         };
         c.OpenDialogMode += (id, mode) =>

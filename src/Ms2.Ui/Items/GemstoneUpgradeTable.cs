@@ -15,7 +15,12 @@ public sealed class GemstoneUpgradeTable
     /// <summary>CItemGemStoneData: m_nLinked (NextItemID), the ingredient item ids in file order, m_nMask (the EquipPart
     /// bits, <see cref="EquipPartMask"/>) and m_strName, which Load reads from IconId (itemgemstonedata.cpp:140) and
     /// GetGemStoneName returns.</summary>
-    public sealed record Row(int NextItemId, IReadOnlyList<int> Ingredients, uint Mask = 7, string Icon = "", int Level = 0);
+    public sealed record Row(int NextItemId, IReadOnlyList<int> Ingredients, uint Mask = 7, string Icon = "", int Level = 0)
+    {
+        /// <summary>CIngredientInfo::m_c of each ingredient (IngredientCount&lt;n&gt;), in the order of <see cref="Ingredients"/>;
+        /// empty for a row built without counts.</summary>
+        public IReadOnlyList<int> IngredientCounts { get; init; } = Array.Empty<int>();
+    }
 
     readonly PackSet packs;
     Dictionary<int, Row> rows;
@@ -33,6 +38,9 @@ public sealed class GemstoneUpgradeTable
     /// <summary>FUN_140627020 (itemsocketsystemutil.cpp:223): no next tier, or the next tier has no row.</summary>
     public bool IsLastTier(Row row) => row.NextItemId == 0 || Find(row.NextItemId) == null;
 
+    /// <summary>The gem ids that have a row.</summary>
+    public IEnumerable<int> ItemIds => Rows().Keys;
+
     Dictionary<int, Row> Rows() => rows ??= LoadRows();
 
     // built whole, then published by one write: a thread that finds it set reads every row (GameTables.Shared)
@@ -49,17 +57,19 @@ public sealed class GemstoneUpgradeTable
             if (id == 0) continue;
             int next = ItemData.Atoi((string)e.Attribute("NextItemID") ?? "0");
             var ingredients = new List<int>();
+            var counts = new List<int>();
             for (int i = 1; i <= 4; i++)
             {
                 // an ingredient needs both attributes; its id is the text before the first ':'
                 if ((string)e.Attribute("IngredientItemID" + i) is not { } value || e.Attribute("IngredientCount" + i) == null) continue;
                 var tokens = value.Split(':', StringSplitOptions.RemoveEmptyEntries);
                 ingredients.Add(tokens.Length > 0 ? ItemData.Atoi(tokens[0]) : 0);
+                counts.Add(ItemData.Atoi((string)e.Attribute("IngredientCount" + i) ?? "0"));
             }
             uint mask = EquipPartMask(e);                       // the ctor's m_nMask is 7 (:85)
             if ((mask & 8) != 0 && mask != 8) break;
             int level = ItemData.Atoi((string)e.Attribute("GemLevel") ?? "0");   // m_nSlot (itemgemstonedata.cpp:138)
-            rows[id] = new Row(next, ingredients, mask, (string)e.Attribute("IconId") ?? "", level);
+            rows[id] = new Row(next, ingredients, mask, (string)e.Attribute("IconId") ?? "", level) { IngredientCounts = counts };
         }
         return rows;
     }

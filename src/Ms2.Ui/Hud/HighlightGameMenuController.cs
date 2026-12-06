@@ -19,8 +19,8 @@ namespace Ms2.Ui.Hud;
 /// opens it with the HUD when feature 0xdd is on (UISceneGame, uiservice.cpp:778).
 /// STILL-OPEN: the gem check's socket bit is also set by the socket system pages (SetSocketBit, :846, from
 /// unit_140f6c680_itemsocketsystempagesbase.cpp), which have no port; the bit here comes only from this dialog's checks and
-/// the item events. The "gemstone" click selects tab 1 of the socket system dialog (UIItemSocketSystemDialog), which has no
-/// port either: <see cref="SocketSystemSelectTab"/> stays null and the click does nothing.
+/// the item events. The "gemstone" click selects tab 1 of the socket system dialog (UIItemSocketSystemDialog,
+/// <see cref="SocketSystemSelectTab"/>).
 /// </summary>
 public sealed class HighlightGameMenuController : UiController
 {
@@ -101,7 +101,7 @@ public sealed class HighlightGameMenuController : UiController
     public Action OpenInventory;
     /// <summary>The global UseItem(item, 0) (unit_140d1ae30_itemfunctiondispatch.cpp:489).</summary>
     public Func<Item, bool> UseItem;
-    /// <summary>UIItemSocketSystemDialog::SelectTab (FUN_140c24650's dialog); null while that dialog has no port.</summary>
+    /// <summary>UIItemSocketSystemDialog::SelectTab (FUN_140c24650's dialog).</summary>
     public Action<int> SocketSystemSelectTab;
     /// <summary>GetStringCommonByKey(key).</summary>
     public Func<string, string> CommonByKey;

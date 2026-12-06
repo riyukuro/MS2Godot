@@ -1,0 +1,262 @@
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2.Net;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
+using NUnit.Framework;
+using Maple2.PacketLib.Tools;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>The socket and gem window (uiitemsocketsystemdialog as UIItemSocketSystemDialog, UI 0x4f0a): the tabs, the gem put
+/// on and taken off (asked, sent, then drawn only from the server's answer), the socket unlock stage, the gem upgrade stage
+/// and the swap's take-off and put-on relay.</summary>
+[DataFixture]
+public class ItemSocketSystemDialogTests
+{
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+
+    static void Packs()
+    {
+        if (packs != null) return;
+        packs = TestData.Packs(DataSets.Dir());
+        src = TestData.Movies(packs);
+    }
+
+    static string Hex(IOutPacket p) { var w = new ByteWriter(); p.Write(w); return Convert.ToHexString(w.Buffer.AsSpan(0, w.Length).ToArray()); }
+
+    const int AccessorySubtype = 0xc;   // a socket subtype (CanUseSocket); its gems need mask 4
+
+    sealed class Rig
+    {
+        public ItemSocketSystemDialogController C = new();
+        public List<IOutPacket> Sent = new();
+        public List<MessageBoxData> Boxes = new();
+        public List<string> Notices = new();
+        public Dictionary<long, Item> Items = new();
+        public Dictionary<int, List<Item>> Bags = new();
+        public HashSet<long> Inventory = new();
+        public int TagCount = 1000;
+        public long Mesos = 1_000_000;
+        public UiModel Model;
+        public UiHost Host;
+        public Player Player;
+        public int GemId;
+
+        public Rig(int tab, params int[] features)
+        {
+            Packs();
+            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model.Features.Add(Feature.ItemSocketSystem);
+            foreach (var f in features) Model.Features.Add(f);
+            GemId = Model.Tables.GemstoneUpgrades.ItemIds.OrderBy(i => i)
+                .FirstOrDefault(i => (Model.Tables.GemstoneUpgrades.Find(i).Mask & 4) != 0);
+            Assert.That(GemId, Is.Not.Zero, "no gemstone row for an accessory");
+            C.Send = p => { Sent.Add(p); return true; };
+            C.InventoryItems = cat => Bags.TryGetValue(cat, out var l) ? l : new List<Item>();
+            C.FindItem = uid => Items.GetValueOrDefault(uid);
+            C.InInventory = Inventory.Contains;
+            C.CountByTag = _ => TagCount;
+            C.Meso = () => Mesos;
+            C.ShowBox = Boxes.Add;
+            C.NoticeText += Notices.Add;
+            C.SelectTab(tab);
+            var (rt, p) = src.Open(C.Movie, r => r.Budget = 20_000_000);
+            p.StageW = 1280; p.StageH = 720;
+            p.Translate = k => k.TrimStart('$');
+            Player = p;
+            Host = new UiHost(p, C, Model);
+            Bags.TryAdd(0, new List<Item>());
+            Bags.TryAdd(GemBag, new List<Item>());
+            Assert.That(Host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+            for (int i = 0; i < 10; i++) Player.Tick();
+        }
+
+        /// <summary>The gem category: 6 with the socket feature on (it always is here).</summary>
+        public int GemBag => 6;
+
+        /// <summary>A held accessory with a socket of <paramref name="max"/> slots, <paramref name="open"/> open, the first
+        /// <paramref name="gems"/> of them holding the rig's gem.</summary>
+        public Item Equip(long uid, int max = 3, int open = 2, int gems = 0)
+        {
+            var d = new ItemData { Id = 11200001, Type = 1, Subtype = AccessorySubtype };
+            var it = Item.Create(d, 1);
+            it.Uid = uid;
+            var e = new EquipItem { Id = d.Id, Uid = uid, Socket = new ItemSocket { MaxSlot = max } };
+            for (int i = 0; i < open; i++) e.Socket.Gems.Add(i < gems ? new SocketGem { GemId = GemId } : null);
+            it.Record = e;
+            Items[uid] = it; Inventory.Add(uid); Bags[0].Add(it);
+            return it;
+        }
+
+        public Item Gem(long uid)
+        {
+            var it = Item.Create(new ItemData { Id = GemId, Type = 0xd }, 1);
+            it.Uid = uid;
+            Items[uid] = it; Inventory.Add(uid); Bags[GemBag].Add(it);
+            return it;
+        }
+
+        /// <summary>The window again over the items the rig holds now (the pages read them on show).</summary>
+        public void Show(int tab) => Call(ItemSocketSystemDialogController.ChangeTabCall, tab);
+
+        public bool Call(string name, params object[] args) =>
+            C.OnCallback(name, args.Select(a => a is int i ? (object)(double)i : a).ToArray());
+
+        public void Answer(int button) { var b = Boxes[^1]; Boxes.RemoveAt(Boxes.Count - 1); b.Callback(button, b); }
+    }
+
+    static string[] Hexes(IEnumerable<IOutPacket> ps) => ps.Select(Hex).ToArray();
+
+    [GameData]
+    [Test]
+    public void EveryTabTurnsWithItsFeatureAndNothingIsSent()
+    {
+        var r = new Rig(2, ItemSocketSystemDialogController.TransferFeature, ItemSocketSystemDialogController.SwapFeature);
+        Assert.That((r.C.IsClosed, r.C.Page), Is.EqualTo((false, r.C.Pages[2])), "the load shows the tab it opens on");
+        for (int tab = 0; tab < 5; tab++)
+        {
+            r.Show(tab);
+            Assert.That(r.C.Page, Is.SameAs(r.C.Pages[tab]), $"tab {tab}");
+        }
+        Assert.That((r.Sent.Count, r.Boxes.Count), Is.EqualTo((0, 0)));
+
+        var off = new Rig(1);
+        Assert.That((off.C.PageOf(3), off.C.PageOf(4)), Is.EqualTo(((ItemSocketSystemPage)null, (ItemSocketSystemPage)null)));
+        Assert.That(off.C.Page, Is.SameAs(off.C.Pages[1]));
+        off.Show(4);                                                         // a tab without its page keeps the old one
+        Assert.That(off.C.Page, Is.SameAs(off.C.Pages[1]));
+        off.C.SelectTab(0);                                                  // the movie's changeTab raises onChangeTab
+        Assert.That(off.C.Page, Is.SameAs(off.C.Pages[0]));
+    }
+
+    [GameData]
+    [Test]
+    public void PutOnAsksSendsModeEightAndTheSlotTakesOnlyTheServersGem()
+    {
+        var r = new Rig(1);
+        r.Equip(41); r.Gem(51);
+        r.Show(1);
+        var page = (GemStoneManagePage)r.C.Page;
+        r.Call(GemStoneManagePage.SelectEquipmentCall, 0);
+        Assert.That((page.Selected?.Uid, page.Sockets.Count, page.Gems.Count), Is.EqualTo(((long?)41, 3, 1)));
+        r.Call(GemStoneManagePage.SelectGemCall, 0);
+        Assert.That((r.Boxes.Count, r.Sent.Count), Is.EqualTo((1, 0)));
+        r.Answer(1);                                                         // no: nothing sent
+        Assert.That(r.Sent, Is.Empty);
+        r.Call(GemStoneManagePage.SelectGemCall, 0);
+        r.Answer(0);
+        Assert.That(Hexes(r.Sent), Is.EqualTo(Hexes(new[] { new ItemSocketEquipGemRequest(41, 51, 0) })));
+        Assert.That(Hex(r.Sent[0]).Substring(0, 2), Is.EqualTo("08"));
+        Assert.That(page.Sockets[0].Gem, Is.Null, "nothing drawn before the answer");
+        r.C.OnPacket(new ItemSocketSystemPacket(ItemSocketSystemOp.EquipGemResult) { Uid = 41, Slot = 0, Gem = new SocketGem { GemId = r.GemId } });
+        Assert.That(page.Sockets[0].Gem?.ItemId, Is.EqualTo(r.GemId));
+        Assert.That(page.Sockets[1].Gem, Is.Null);
+    }
+
+    [GameData]
+    [Test]
+    public void TakeOffAsksTheFeeSendsModeTenAndClearsOnlyOnTheAnswer()
+    {
+        var r = new Rig(1);
+        r.Equip(41, gems: 1);
+        r.Show(1);
+        var page = (GemStoneManagePage)r.C.Page;
+        r.Call(GemStoneManagePage.SelectEquipmentCall, 0);
+        r.Call(GemStoneManagePage.SocketDelCall, 1);                         // an empty slot: refused, no box
+        Assert.That((r.Boxes.Count, r.Notices.Count), Is.EqualTo((0, 1)));
+        r.Call(GemStoneManagePage.SocketDelCall, 0);
+        r.Answer(0);
+        Assert.That(Hexes(r.Sent), Is.EqualTo(Hexes(new[] { new ItemSocketUnequipGemRequest(41, 0, 0) })));
+        Assert.That(page.Sockets[0].Gem?.ItemId, Is.EqualTo(r.GemId), "kept until the answer");
+        r.C.OnPacket(new ItemSocketSystemPacket(ItemSocketSystemOp.UnequipGemResult) { Uid = 41, Slot = 0, ItemUid = 77 });
+        Assert.That(page.Sockets[0].Gem, Is.Null);
+    }
+
+    [GameData]
+    [Test]
+    public void TakeOffWithoutTheFeeOrItsMesoSendsNothing()
+    {
+        var r = new Rig(1) { TagCount = 0, Mesos = 0 };
+        r.Equip(41, gems: 1);
+        r.Show(1);
+        r.Call(GemStoneManagePage.SelectEquipmentCall, 0);
+        r.Call(GemStoneManagePage.SocketDelCall, 0);
+        r.Answer(0);
+        Assert.That((r.Sent.Count, r.Notices.Count), Is.EqualTo((0, 1)));
+    }
+
+    [GameData]
+    [Test]
+    public void UnlockStagesAnItemWithLockedSlots()
+    {
+        var r = new Rig(2);
+        r.Equip(41, max: 3, open: 1);
+        r.Show(2);
+        var page = (SocketUnlockPage)r.C.Page;
+        Assert.That(page.SourceItems.Select(i => i.Uid), Is.EqualTo(new long[] { 41 }));
+        r.Call(SocketUnlockPage.SelectSourceCall, 0);
+        Assert.That(Hexes(r.Sent), Is.EqualTo(Hexes(new[] { new ItemSocketStageUnlockRequest(41) })));
+    }
+
+    [GameData]
+    [Test]
+    public void UpgradeStagesABagGemWithoutAnEquipment()
+    {
+        var r = new Rig(0);
+        r.Gem(51);
+        r.Show(0);
+        var page = (GemStoneUpgradePage)r.C.Page;
+        Assert.That(page.Gems.Select(g => g.Uid), Is.EqualTo(new long[] { 51 }));
+        r.Call(GemStoneUpgradePage.IndexChangeSlotCall, 0);
+        if (r.Model.Tables.GemstoneUpgrades.IsLastTier(r.Model.Tables.GemstoneUpgrades.Find(r.GemId)))
+            Assert.That(r.Sent, Is.Empty);
+        else
+            Assert.That(Hexes(r.Sent), Is.EqualTo(Hexes(new[] { new ItemSocketGemUpgradeRequest(true, 0, 0xff, 51) })));
+    }
+
+    [GameData]
+    [Test]
+    public void SwapTakesTheGemsOffAndPutsEachReturnedGemOnTheTarget()
+    {
+        var r = new Rig(4, ItemSocketSystemDialogController.SwapFeature);
+        r.Equip(41, max: 2, open: 1, gems: 1);
+        r.Equip(42, max: 2, open: 1);
+        r.Show(4);
+        var page = (GemStoneSwapPage)r.C.Page;
+        if (r.Host.Child("m_gemStoneSwapPage") == null)
+        {
+            // a movie without the swap page (vfunc_7 finds no root): the page lists nothing and its calls send nothing
+            Assert.That((page.HasRoot, page.SourceItems.Count), Is.EqualTo((false, 0)));
+            r.Call(GemStoneSwapPage.SelectSourceCall, 0);
+            r.Call(GemStoneSwapPage.SwapCall);
+            Assert.That((r.Sent.Count, r.Boxes.Count), Is.EqualTo((0, 0)));
+            return;
+        }
+        Assert.That(page.SourceItems.Select(i => i.Uid), Is.EqualTo(new long[] { 41 }));
+        r.Call(GemStoneSwapPage.SelectSourceCall, 0);
+        Assert.That(page.TargetItems.Select(i => i.Uid), Is.EqualTo(new long[] { 42 }));
+        r.Call(GemStoneSwapPage.SelectTargetCall, 0);
+        r.Call(GemStoneSwapPage.SwapCall);
+        r.Answer(0);
+        Assert.That(Hexes(r.Sent), Is.EqualTo(Hexes(new[] { new ItemSocketUnequipGemRequest(41, 0, 0) })));
+        r.Inventory.Add(77);                                                 // the gem the server returned to the bag
+        r.C.OnPacket(new ItemSocketSystemPacket(ItemSocketSystemOp.UnequipGemResult) { Uid = 41, Slot = 0, ItemUid = 77 });
+        Assert.That(Hexes(r.Sent.Skip(1)), Is.EqualTo(Hexes(new[] { new ItemSocketEquipGemRequest(42, 77, 0) })));
+    }
+
+    [Test]
+    public void TransferCostsTwoHundredPerOpenSlotOfASkinOnly()
+    {
+        Assert.That(SocketTransferPage.TransferCost(3, 1), Is.EqualTo((0x58, 600)));
+        Assert.That(SocketTransferPage.TransferCost(3, 0), Is.EqualTo((0x58, 0)));
+    }
+
+}

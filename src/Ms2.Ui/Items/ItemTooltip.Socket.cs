@@ -96,7 +96,7 @@ public sealed partial class ItemTooltip
 
     /// <summary>FUN_14062b310 (itemsocketsystemutil.cpp:1293): a locked gem (TSocketGemStoneLock::IsLocked) shows
     /// s_tooltip_itemoption_socket_row_lock_gemstone in state 1, else s_tooltip_itemoption_socket_row_unlock_gemstone.</summary>
-    string GemLockText(SocketGem gem, long now)
+    internal string GemLockText(SocketGem gem, long now)
     {
         if (!ItemTradeRules.GemLocked(gem, now)) return "";
         return Common(gem.LockState == 1 ? "s_tooltip_itemoption_socket_row_lock_gemstone" : "s_tooltip_itemoption_socket_row_unlock_gemstone");

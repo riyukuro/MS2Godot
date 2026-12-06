@@ -1485,6 +1485,10 @@ public partial class LiveSession : Node
     public event Action<ItemSocketScrollPacket, Maple2.PacketLib.Tools.ByteReader> ItemSocketScrollReceived;
     /// <summary>The socket unlock scroll window's sends (SendOp ItemSocketScroll); live only.</summary>
     public void SendItemSocketScroll(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
+    /// <summary>The socket system window's results (RecvOp ItemSocketSystem), read whole by <see cref="ItemSocketSystemPacket.Read"/>.</summary>
+    public event Action<ItemSocketSystemPacket> ItemSocketSystemReceived;
+    /// <summary>The socket system window's sends (SendOp ItemSocketSystem); live only.</summary>
+    public void SendItemSocketSystem(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
     /// <summary>The repacking scroll window's packets (RecvOp ItemRepackage); type 2's body left in the reader.</summary>
     public event Action<ItemRepackPacket, Maple2.PacketLib.Tools.ByteReader> ItemRepackReceived;
     /// <summary>The repacking scroll window's sends (SendOp ItemRepack); live only.</summary>
@@ -3375,6 +3379,12 @@ public partial class LiveSession : Node
                 var ss = ItemSocketScrollPacket.Read(sr);   // UIItemSocketScrollDialog::OnItemSocketScrollPacket (@0x140f64a20)
                 GD.Print($"live: item socket scroll type {ss.Type}");
                 ItemSocketScrollReceived?.Invoke(ss, sr);
+            }
+            else if (game.Is(p, Inbound.ItemSocketSystem))
+            {
+                var ys = ItemSocketSystemPacket.Read(p.Reader());   // CSceneStateGame::OnItemSocketSystem (@0x14173f550) + UIItemSocketSystemDialog (@0x140f69b50)
+                GD.Print($"live: item socket system op {ys.Op}");
+                ItemSocketSystemReceived?.Invoke(ys);
             }
             else if (game.Is(p, Inbound.ItemRepackage))
             {

@@ -43,6 +43,7 @@ public partial class HudScene
                 MailBox = () => live?.Mails,
                 Bag = () => live?.Inventory,
                 WornGear = () => live?.Me?.Equips,
+                SocketSystemSelectTab = SelectItemSocketSystemTab,           // UIItemSocketSystemDialog::SelectTab (FUN_140c24650)
                 // asked only for a bag item made in the last 10 minutes; the worn lists alone, not the whole character record
                 WornForCompare = item => live?.Me is { } me
                     ? WornEquipment.Of(new PcInfo { Equips = me.Equips, Outfit2 = me.Outfit2 }, t.Items)?.ForCompare(item, t.ItemModels, false) : null,
