@@ -124,6 +124,31 @@ public class MinigamesBDialogTests
 
     [TestCaseSource(nameof(Sets))]
     [GameData]
+    public void GameMakerPlaySendsTheFileUpToItsFirstNul(string set)
+    {
+        // OnPlay reads the file into a NUL-ended buffer and WriteString writes it as a C string (uigamemakermaindialog.cpp:77-88)
+        var sent = new List<IOutPacket>();
+        (string, string)? pick = ("a.lua", "a.lua");
+        var c = new GameMakerMainDialogController
+        {
+            Send = p => { sent.Add(p); return true; },
+            ChooseFile = done => done(pick),
+            ReadFile = path => path == "a.lua" ? "print(1)\0junk" : path == "b.lua" ? "print(2)" : null,
+        };
+        Load(c, out _);
+        c.OnCallback("OnOpen", Array.Empty<object>());
+        c.OnCallback("OnPlay", Array.Empty<object>());
+        pick = ("b.lua", "b.lua");
+        c.OnCallback("OnOpen", Array.Empty<object>());
+        c.OnCallback("OnPlay", Array.Empty<object>());
+        Assert.That(sent.ConvertAll(p => ((UgdScriptRequest)p).Script), Is.EqualTo(new[] { "print(1)", "print(2)" }));
+        Assert.That(c.OnCallback("OnConsole", Array.Empty<object>()), Is.True);
+        Assert.That(sent, Has.Count.EqualTo(2), "OnConsole sends nothing");
+        Assert.That(c.OnCallback("OnNope", Array.Empty<object>()), Is.False);
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void ArcadeMainLoadsAndEnterIsGatedAndThrottled(string set)
     {
         var sent = new List<byte[]>();
