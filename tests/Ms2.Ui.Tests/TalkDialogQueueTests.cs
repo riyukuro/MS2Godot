@@ -132,7 +132,7 @@ public class TalkDialogQueueTests
         }), "uitalkcinematic.cpp:1123-1229 in its order");
         Assert.That(TalkDialogQueue.Actions.Count(a => a.Route == TalkActionRoute.Queued), Is.EqualTo(7));
         Assert.That(TalkDialogQueue.Actions.Where(a => a.Ported).Select(a => a.Name),
-            Is.EquivalentTo(new[] { "JobChangeDialog", "OpenGambleDialog", "StartGambleDialog", "CloseGambleDialog", "OpenMaidDialog", "CloseMaidDialog",
+            Is.EquivalentTo(new[] { "JobChangeDialog", "RouletteDialog", "OpenGambleDialog", "StartGambleDialog", "CloseGambleDialog", "OpenMaidDialog", "CloseMaidDialog",
                 "BeautyShopDialog", "BeautyStyleDialog", "ItemEnchantDialog", "ItemTreasureMapDialog" }));
         Assert.That(TalkDialogQueue.Actions.All(a => a.Cite.StartsWith("uitalkcinematic.cpp:")));
         Assert.That(TalkDialogQueue.IsListed("jobchangedialog"), Is.True, "CompareNoCase");
