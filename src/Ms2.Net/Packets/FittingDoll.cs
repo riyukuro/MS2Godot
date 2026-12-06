@@ -19,7 +19,7 @@ namespace Ms2.Net.Packets;
 /// Modes 4 and 5 and any other return with nothing read, so they are null here. The handler never tests for the packet's end.
 /// <para>STILL-OPEN: the client returns from modes 0 and 6 without registering the doll or item when the item id has no data
 /// (FUN_140523c40 false); a message here is always built. The GMS2 body of the item is read as the GMS2 item body; no GMS2
-/// recording of this packet exists (the GMS2 server only names the opcodes).</para>
+/// sample of this packet exists (the GMS2 server only names the opcodes).</para>
 /// </summary>
 public abstract record FittingDollMessage
 {
