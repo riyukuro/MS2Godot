@@ -273,6 +273,6 @@ public partial class LiveSession
     string Seen(int from) => $"[{string.Join(",", buddySeen.Skip(from))}]";
 
     /// <summary>The friend book's entries, for the live checks.</summary>
-    string BuddyLine() => string.Join(" ", Buddies.Buddies.Select(b =>
+    string BuddyLine() => $"badge {Buddies.ReceivedCount} online {Buddies.OnlineCount}/{Buddies.Count}: " + string.Join(" ", Buddies.Buddies.Select(b =>
         $"[{b.Name} id={b.Id} friend={b.IsFriend} received={b.Received} waiting={b.Waiting} blocked={b.Blocked} online={b.Online}]"));
 }

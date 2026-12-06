@@ -3910,7 +3910,7 @@ public partial class LiveSession : Node
                 if (m != null) { Buddies.Apply(m); BuddyPacket?.Invoke(m); }
                 buddyPackets++;
                 if (CommunitySteps) buddySeen.Add(m?.Protocol ?? -1);
-                if (LiveCheck) GD.Print($"live: buddy protocol {m?.Protocol.ToString() ?? "?"} ({Buddies.Count} entries, {Buddies.ReceivedCount} received)");
+                if (LiveCheck) GD.Print($"live: buddy protocol {m?.Protocol.ToString() ?? "?"} ({Buddies.Count} entries, {Buddies.ReceivedCount} received, online {Buddies.OnlineCount}: {string.Join(",", Buddies.Buddies.Select(b => b.Name + "=" + b.Online))})");
             }
             else if (game.Is(p, Inbound.Club))
             {
