@@ -298,7 +298,7 @@ public sealed class BanTextChecker
         Check(name, (Checks)0xd9, new Limit(min, max, true, false, false, false, true), out message);
 
     /// <summary>CBanTextChecker::FUN_140225630 (commonstringtable.cpp:805, the item rename and the blueprint name checks): CheckTextWithLimit
-    /// with the options (0xf9, true) and the limit (the constants m_cNameMin / m_cNameMax, spaces allowed, trim checked, the character
+    /// with the options (0xf9, true) and the limit (the constants UgcNameLengthMin / UgcNameLengthMax, spaces allowed, trim checked, the character
     /// check on, a wide character counting once, punctuation allowed). The client reads the two lengths from its constants (+0x9ec0,
     /// +0x9f18); here the caller passes them.</summary>
     public int CheckItemName(string name, int min, int max, out string message) =>

@@ -1449,9 +1449,9 @@ public partial class LiveSession : Node
     public void SendItemBox(Ms2.Net.Packets.ItemBoxRequest request) { if (game != null) Send(request); }
     /// <summary>SendOp ItemDismantle (0x5A): the CItemBreakManager sends (itembreakmanager.cpp:321-451).</summary>
     public void SendItemDismantle(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
-    /// <summary>The npc shop's sends (Shop 0x28).</summary>
     /// <summary>The item rename's send (NameChange, UIInventoryDialog::FUN_14199b4e0).</summary>
     public void SendItemRename(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
+    /// <summary>The npc shop's sends (Shop 0x28).</summary>
     public void SendShop(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
     public void SendBeauty(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
     /// <summary>CInstrumentManager's currently playing score uid (FUN_140c8dab0, petmanager.cpp:141; STILL-OPEN:

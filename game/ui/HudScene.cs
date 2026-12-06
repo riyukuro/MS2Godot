@@ -4674,10 +4674,10 @@ public partial class HudScene : Node, IUiStageHost
         c.CoupleNameError = name =>
             (partyNameChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language)).CheckCharacterName(name, out var msg, false) == 0 ? null : msg;
         c.UpdateBoxError = text => MessageBoxQueue.Layer?.UpdateErrorMessage(text);
-        // FUN_14199b4e0: the item rename's name check (FUN_140225630) and its NameChange send; the length constants are not read from the data
-        // yet, the bounds are 1 and the input box's 12 (SetInput's limit)
+        // FUN_14199b4e0: the item rename's name check (FUN_140225630, bounded by UgcNameLengthMin / UgcNameLengthMax) and its NameChange send
         c.ItemNameError = name =>
-            (partyNameChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language)).CheckItemName(name, 1, Ms2.Ui.Hud.InventoryController.ItemRenameMaxLength, out var msg) == 0 ? null : msg ?? "";
+            (partyNameChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language))
+                .CheckItemName(name, hudModel.Tables.UgcNameLengthMin, hudModel.Tables.UgcNameLengthMax, out var msg) == 0 ? null : msg ?? "";
         if (live != null) c.SendItemRename = live.SendItemRename;
         c.BlueprintOpenAnswer = (answer, uid) => liveHome?.Bill.OnBlueprintOpenBox(answer, uid) ?? true;   // FUN_140ee8000
         c.SelectBoxOpen = () => SelectItemBoxOpen;

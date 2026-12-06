@@ -2757,6 +2757,23 @@ public partial class InventoryTests
 
     [Test]
     [GameData]
+    public void TheItemRenameBoundsAreTheUgcNameConstants()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var tables = GameTables.Shared(packs, "en");
+        var k = FeatureElements.Constants(packs);
+        Assert.That(tables.UgcNameLengthMin, Is.EqualTo(k.Int("UgcNameLengthMin", 3)));
+        Assert.That(tables.UgcNameLengthMax, Is.EqualTo(k.Int("UgcNameLengthMax", 14)));
+        var checker = Ms2.Formats.Text.BanTextChecker.FromPacks(packs, "en");
+        string Name(int n) => new string('a', n);
+        Assert.That(checker.CheckItemName(Name(tables.UgcNameLengthMin - 1), tables.UgcNameLengthMin, tables.UgcNameLengthMax, out _), Is.Not.EqualTo(0));
+        Assert.That(checker.CheckItemName(Name(tables.UgcNameLengthMin), tables.UgcNameLengthMin, tables.UgcNameLengthMax, out _), Is.EqualTo(0));
+        Assert.That(checker.CheckItemName(Name(tables.UgcNameLengthMax), tables.UgcNameLengthMin, tables.UgcNameLengthMax, out _), Is.EqualTo(0));
+        Assert.That(checker.CheckItemName(Name(tables.UgcNameLengthMax + 1), tables.UgcNameLengthMin, tables.UgcNameLengthMax, out _), Is.Not.EqualTo(0));
+    }
+
+    [Test]
+    [GameData]
     public void TheItemRenameBoxSendsNameChangeOnlyForANewValidName()
     {
         // FUN_141405440 @0x141405440 (invenslot.cpp:579) and UIInventoryDialog::FUN_14199b4e0 (uiinventorydialog.cpp:1396-1436)

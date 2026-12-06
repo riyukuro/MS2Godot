@@ -142,6 +142,8 @@ public sealed class GameTables
         GemPetSkinBaseItemID = (uint)k.Float("gemPetSkinBaseItemID", GemPetSkinBaseItemID);
         PetNameLengthMin = k.Int("PetNameLengthMin", PetNameLengthMin);
         PetNameLengthMax = k.Int("PetNameLengthMax", PetNameLengthMax);
+        UgcNameLengthMin = k.Int("UgcNameLengthMin", UgcNameLengthMin);
+        UgcNameLengthMax = k.Int("UgcNameLengthMax", UgcNameLengthMax);
         PetTrapAreaDistanceEasy = k.Float("PetTrapAreaDistanceEasy", PetTrapAreaDistanceEasy);
         PetTrapAreaDistanceNormal = k.Float("PetTrapAreaDistanceNormal", PetTrapAreaDistanceNormal);
         PetTrapAreaDistanceHard = k.Float("PetTrapAreaDistanceHard", PetTrapAreaDistanceHard);
@@ -576,6 +578,9 @@ public sealed class GameTables
     public uint GemPetSkinBaseItemID = 70100000;
     /// <summary>PetNameLengthMin / PetNameLengthMax (defaults 2 and 12).</summary>
     public int PetNameLengthMin = 2, PetNameLengthMax = 12;
+    /// <summary>UgcNameLengthMin / UgcNameLengthMax (defaults 3 and 14, constants +0x9ec0 / +0x9f18): the item rename's and the blueprint
+    /// name's length bounds (CBanTextChecker::FUN_140225630).</summary>
+    public int UgcNameLengthMin = 3, UgcNameLengthMax = 14;
     /// <summary>PetTrapAreaDistanceEasy / Normal / Hard (defaults 150, 300, 600).</summary>
     public float PetTrapAreaDistanceEasy = 150f, PetTrapAreaDistanceNormal = 300f, PetTrapAreaDistanceHard = 600f;
     /// <summary>PetTrapAreaEffectEasy / Normal / Hard (the Pet/Eff_Pet_TrapInstallArea_* files) and PetTrapAreaEffectOtherUser (empty).</summary>
