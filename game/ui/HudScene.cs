@@ -265,6 +265,7 @@ public partial class HudScene : Node, IUiStageHost
         UnwatchHideAndSeek();
         UnwatchWorldChampion();
         UnwatchQuiz();
+        UnwatchMicrogame();
         unwatchMinimapPing?.Invoke();
         unwatchMinimapPing = null;
         unwatchMinimapTriggers?.Invoke();
@@ -273,9 +274,9 @@ public partial class HudScene : Node, IUiStageHost
         UnwatchQuestDispatch();
         MassiveEventUnwatch();
         TriggerTimerUnwatch();
+        TypingGameUnwatch();
         PvpObserverUnwatch();
         RoomTimerUnwatch();
-        TypingGameUnwatch();
         EventFieldUnwatch();
         SidePopupUnwatch();
         unwatchWorldMap?.Invoke();
@@ -541,6 +542,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchHideAndSeek();
         WatchWorldChampion();
         WatchQuiz();
+        WatchMicrogame();
         WireObserving();                                   // OnRevival's StopObserving runs on every own revival
 
         HudModel();
@@ -588,11 +590,11 @@ public partial class HudScene : Node, IUiStageHost
         SystemMenuFacts();
         MassiveEventPane();
         if (unwatchTriggerTimer == null) WatchTriggerTimer();
+        if (unwatchTypingGame == null) WatchTypingGame();
         if (unwatchPvpObserver == null) WatchPvpObserver();
         if (unwatchRoomTimer == null) RoomTimerPane();
         if (unwatchEventField == null) EventFieldPane();
         if (unwatchSidePopup == null) SidePopupPane();
-        if (unwatchTypingGame == null) WatchTypingGame();
         if (unwatchDuelBar == null) NpcDuelHpBarPane();
         MessageBoxLayer.Ensure(this);       // the client's one message box layer (CUIService::CreateAllDialogs)
         BindBoxAnswers();
@@ -5524,12 +5526,13 @@ public partial class HudScene : Node, IUiStageHost
         CinematicTick();                                      // UICutSceneCinematic's pane (0x4e52)
         MassiveEventTick();                                   // UIMassiveEvent::vfunc_15: the step countdown
         TriggerTimerTick();                                   // UITriggerTimerDialog::vfunc_72
+        TypingGameTick();                                     // UITypingGameDialog::vfunc_72
         QuizTick();                                           // UIQuizDialog::vfunc_72 and UIOxQuizDialog::vfunc_72
+        MicrogameTick();                                      // UIMicroGameRps / UIMicroGameCoupleDance hide checks, the event window's refresh
         TeamFlagGaugeTick();                                  // UIPvPTeamFlagGagueDialog::vfunc_72
         GuildTeamTick();                                      // UIPvPGuildTeamDialog::vfunc_72
         PvpObserverTick();                                    // UIPvPObserverDialog::vfunc_72
         RoomTimerTick();                                      // UITimerDialog::vfunc_72
-        TypingGameTick();                                     // UITypingGameDialog::vfunc_72
         EventFieldTick();                                     // UIEnterEventFieldDialog::vfunc_72
         NpcDuelHpBarTick();                                   // UINpcDuelHPBarDialog::vfunc_72
         rewardNotify?.Update();                               // UIRewardNotify::vfunc_15: the held toasts

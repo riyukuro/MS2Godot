@@ -259,6 +259,7 @@ static class Gms2Opcodes {
         [Inbound.FieldWar] = 0x121,             // the KMS2 0x11F + 2 (inside the confirmed +2 band 0x11C..0x12B); the GMS2 0x121 packets seen carry the field war announce
         [Inbound.HideAndSeek] = 0x12D,          // upstream SendOp HideAndSeek
         [Inbound.QuizEvent] = 0xC4,             // opcodes-kms2.tsv (confirmed, shift 2); upstream SendOp QuizEvent
+        [Inbound.Microgame] = 0x116,            // opcodes-kms2.tsv (confirmed, shift 2); upstream SendOp Microgame
         [Inbound.WeddingBillboard] = 0x12C, // upstream SendOp WeddingBillboard; the KMS2 0x12A + 2 (opcodes-kms2.tsv by-model, inside the confirmed +2 band 0x11C..0x12B)
         [Inbound.FindFields] = 0x83,        // upstream SendOp FindFields
         [Inbound.DpsStat] = 0x88,           // upstream SendOp DpsStat
@@ -380,6 +381,7 @@ static class Gms2Opcodes {
         [Outbound.MaidCraftItem] = 0x69,         // send 0x68 -> 0x69 MaidCraftItem (shift +1; upstream RequestManufacturer)
         [Outbound.TreeWatering] = 0xAB,          // send 0xaa -> 0xab TreeWatering (shift +1)
         [Outbound.HomeBlock] = 0xC3,             // send 0xc1 -> 0xc3 HomeBlock (KMS only; the upstream server reads none)
+        [Outbound.Microgame] = 0xA9,             // opcodes-kms2.tsv (confirmed, shift +1); upstream RecvOp.Microgame
         [Outbound.ResolvePenalty] = 0x45,
         [Outbound.TakeBoat] = 0x46,
         [Outbound.RequestTaxi] = 0x49,

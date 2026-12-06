@@ -117,6 +117,15 @@ public sealed record MassiveConstructionEvent(int Id, IReadOnlyList<uint> FieldI
 public sealed record IgnoreConstructionLockEvent(int Id, IReadOnlyList<long> AccountIds);
 
 /// <summary>
+/// CoupleDanceContext::Read (gameeventcontext.cpp:1486, @0x140401a80): the event id (m_eventId), the begin and end times, the daily
+/// reward item lists (only their count is kept), the good end count, the rounds a game plays (m_maxRound, a byte), the dance
+/// animation names, the step action and message pairs and the start field id. The item lists are skipped, as the reward dialog
+/// that shows them is not ported.
+/// </summary>
+public sealed record CoupleDanceEvent(int Id, int EventId, long Begin, long End, IReadOnlyList<(int ItemId, int Rarity, int Count)> DailyItems, int GoodEndCount, int MaxRound,
+    IReadOnlyList<string> Dances, IReadOnlyList<(string Action, string Message)> Steps, int FieldId);
+
+/// <summary>
 /// One GameEventReturnUser (vfunc_4 @0x14041cd50, commonfiles/gameeventreturnuser.cpp:62): the event id (GameEvent::vfunc_4), then
 /// MentoringContext::Read (gameeventcontext.cpp:1069): the mentoring id (m_18), the begin and end times (m_20, m_28; CMsTime i64)
 /// and the quest ids (i32 count, each a u32 into m_ids).
@@ -246,6 +255,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
     public IReadOnlyList<AttendGiftEvent> AttendGiftEvents { get; init; } = Array.Empty<AttendGiftEvent>();
     /// <summary>The ReturnUser events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<MentoringEvent> MentoringEvents { get; init; } = Array.Empty<MentoringEvent>();
+    /// <summary>The CoupleDance events of a kind 0, 1 or 3 message, in packet order.</summary>
+    public IReadOnlyList<CoupleDanceEvent> CoupleDanceEvents { get; init; } = Array.Empty<CoupleDanceEvent>();
     /// <summary>The UserCondition events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<UserConditionGameEvent> UserConditionEvents { get; init; } = Array.Empty<UserConditionGameEvent>();
 
@@ -270,6 +281,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
         var eventFields = new List<EventFieldPopupEvent>();
         var lapenshardSales = new List<LapenshardUpgradeSaleEvent>();
         var mentorings = new List<MentoringEvent>();
+        var coupleDances = new List<CoupleDanceEvent>();
         var userConditions = new List<UserConditionGameEvent>();
         var itemBoxes = new List<ItemBoxEvent>();
         var levelUpPackages = new List<LevelUpPackageEvent>();
@@ -287,7 +299,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 for (int i = 0; i < n; i++)
                 {
                     string name = r.ReadUnicodeString();
-                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields, lapenshardSales, mentorings, userConditions, itemBoxes, levelUpPackages, treeWaterings, exchangeSales, blueMarbles))
+                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields, lapenshardSales, mentorings, userConditions, itemBoxes, levelUpPackages, treeWaterings, exchangeSales, blueMarbles, coupleDances))
                     {
                         truncated = true;     // Create failed (:144-147): the client returns here
                         break;
@@ -310,7 +322,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             EventFieldPopupEvents = eventFields, LapenshardUpgradeSaleEvents = lapenshardSales, MentoringEvents = mentorings,
             UserConditionEvents = userConditions, ItemBoxEvents = itemBoxes,
             LevelUpPackageEvents = levelUpPackages, TreeWateringEvents = treeWaterings,
-            ExchangeScrollSaleEvents = exchangeSales, BlueMarbleEvents = blueMarbles };
+            ExchangeScrollSaleEvents = exchangeSales, BlueMarbleEvents = blueMarbles,
+            CoupleDanceEvents = coupleDances };
     }
 
     /// <summary>
@@ -331,7 +344,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                                   List<ItemBoxEvent> itemBoxes = null, List<LevelUpPackageEvent> levelUpPackages = null,
                                   List<TreeWateringEvent> treeWaterings = null,
                                   List<ExchangeScrollSaleEvent> exchangeSales = null,
-                                  List<BlueMarbleEvent> blueMarbles = null)
+                                  List<BlueMarbleEvent> blueMarbles = null,
+                                  List<CoupleDanceEvent> coupleDances = null)
     {
         switch (name)
         {
@@ -808,24 +822,36 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             case "Festival":            // :6100, FestivalContext::Read: id, B, B
                 r.ReadInt(); r.ReadByte(); r.ReadByte();
                 return true;
-            case "CoupleDance":         // :6224, CoupleDanceContext::Read
+            case "CoupleDance":         // :6224, CoupleDanceContext::Read (gameeventcontext.cpp:1486)
             {
-                r.ReadInt(); r.ReadInt(); r.ReadLong(); r.ReadLong();
-                uint n = (uint)r.ReadInt();
-                for (uint i = 0; i < n; i++)
+                int id = r.ReadInt(), eventId = r.ReadInt();
+                long begin = r.ReadLong(), end = r.ReadLong();
+                uint days = (uint)r.ReadInt();
+                var daily = new List<(int, int, int)>();
+                for (uint i = 0; i < days; i++)
                 {
                     uint m = (uint)r.ReadInt();
-                    for (uint j = 0; j < m; j++) Item(r);
+                    (int, int, int) first = default;   // the dialog binds begin() of each day's list
+                    for (uint j = 0; j < m; j++)
+                    {
+                        int itemId = r.ReadInt(), rarity = r.ReadShort(), count = r.ReadInt();
+                        r.ReadBool(); r.ReadBool(); r.ReadBool(); r.ReadBool();
+                        if (j == 0) first = (itemId, rarity, count);
+                    }
+                    daily.Add(first);
                 }
-                r.ReadShort();
-                n = (uint)r.ReadInt();
+                int goodEnd = (ushort)r.ReadShort();
+                uint n = (uint)r.ReadInt();
                 for (uint i = 0; i < n; i++) Item(r);
-                r.ReadByte();
+                int maxRound = r.ReadByte();
                 n = (uint)r.ReadInt();
-                for (uint i = 0; i < n; i++) W(r);
+                var dances = new List<string>();
+                for (uint i = 0; i < n; i++) dances.Add(r.ReadUnicodeString());
                 n = (uint)r.ReadInt();
-                for (uint i = 0; i < n; i++) { W(r); W(r); }
-                r.ReadInt();
+                var steps = new List<(string, string)>();
+                for (uint i = 0; i < n; i++) { string action = r.ReadUnicodeString(); steps.Add((action, r.ReadUnicodeString())); }
+                int fieldId = r.ReadInt();
+                coupleDances?.Add(new CoupleDanceEvent(id, eventId, begin, end, daily, goodEnd, maxRound, dances, steps, fieldId));
                 return true;
             }
             case "FieldEffect":         // :6292, FieldEffectContext::Read: id, u8 n x I, W

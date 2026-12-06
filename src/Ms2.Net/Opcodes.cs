@@ -250,6 +250,7 @@ public enum Inbound : ushort {
     WorldChampion = 0x11E,      // RecvOp WorldChampion (commonfiles/opcodes.h:285): UIWorldChampionRewardDialog::OnPacket, registered in its ctor (uiworldchampionrewarddialog.cpp:195); GMS2 0x120
     HideAndSeek = 0x12B,        // RecvOp HideAndSeek (commonfiles/opcodes.h:296): CSceneStateGame::OnHideAndSeek @0x14173e5b0 (scenestategame.cpp:5208); GMS2 0x12D
     QuizEvent = 0xC2,           // RecvOp QuizEvent (commonfiles/opcodes.h:201): CSceneStateGame::OnQuizEvent @0x141734b70, UIQuizDialog
+    Microgame = 0x114,          // RecvOp Microgame (commonfiles/opcodes.h:275): OnMicrogamePacket @0x140b73cc0 (microgamemanagercli.cpp:122); GMS2 0x116
     WeddingBillboard = 0x12A,   // RecvOp WeddingBillboard: UIWeddingBillboardDialog's raw handler FUN_140fc3300 (uiweddingbillboarddialog.cpp); GMS2 value not verified
     FindFields = 0x81,          // RecvOp FindFields: CSceneStateGame::OnFindFields @0x141731610 (scenestategame.cpp:6497); GMS2 0x83
     DpsStat = 0x86,             // RecvOp DpsStat: CSceneStateGame::OnDpsStat @0x141731730 (scenestategame.cpp:4289); GMS2 0x88
@@ -372,6 +373,7 @@ public enum Outbound : ushort {
     MaidCraftItem = 0x68,       // SendOp MaidCraftItem (commonfiles/opcodes.h:409): CManufactureManager
     TreeWatering = 0xAA,        // SendOp TreeWatering (commonfiles/opcodes.h:473): StateTreeWatering
     HomeBlock = 0xC1,           // SendOp HomeBlock (commonfiles/opcodes.h:494): HomeBlockManager's list commands (KMS only)
+    Microgame = 0xA8,           // SendOp::Microgame (commonfiles/opcodes.h:471): the rock paper scissors and couple dance sends (microgamemanagercli.cpp, uimicrogamerps.cpp:998); GMS2 0xA9
     // SendOp: the trophy dialog's sends
     ResolvePenalty = 0x44,  // SendOp ResolvePenalty (commonfiles/opcodes.h:373): CPaneltyResolveCinematicComponent's send
     TakeBoat = 0x45,        // SendOp TakeBoat (commonfiles/opcodes.h:374): CTakeBoatCinematicComponent's send

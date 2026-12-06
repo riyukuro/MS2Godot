@@ -482,4 +482,30 @@ public class GameEventPacketTests
         Assert.That(e.FieldIds, Is.EqualTo(new[] { 2000062u, 0x80000002u }));
         Assert.That(m.Shutdowns.Count, Is.EqualTo(1), "the entry after it is read in place");
     }
+
+    [Test]
+    public void TheCoupleDanceContextIsKept()
+    {
+        // GameEventCoupleDance::vfunc_4 -> CoupleDanceContext::Read (gameeventcontext.cpp:1486): id, event id, begin, end, the daily item
+        // lists, the good end count and items, the rounds (a byte), the dance names, the steps (action and message), the field id
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(0); w.WriteInt(2);
+            w.WriteUnicodeString("CoupleDance"); w.WriteInt(31); w.WriteInt(7); w.WriteLong(100); w.WriteLong(200);
+            w.WriteInt(2); w.WriteInt(1); Item(w, 20000001); w.WriteInt(0);
+            w.WriteShort(3); w.WriteInt(1); Item(w, 20000002);
+            w.WriteByte(4);
+            w.WriteInt(3); w.WriteUnicodeString("a"); w.WriteUnicodeString("b"); w.WriteUnicodeString("c");
+            w.WriteInt(1); w.WriteUnicodeString("act"); w.WriteUnicodeString("msg");
+            w.WriteInt(2000001);
+            Shutdown(w, 8, (2000006, 1));
+        }));
+        Assert.That(m.Truncated, Is.False);
+        var e = m.CoupleDanceEvents.Single();
+        Assert.That((e.Id, e.EventId, e.Begin, e.End, e.GoodEndCount, e.MaxRound, e.FieldId), Is.EqualTo((31, 7, 100L, 200L, 3, 4, 2000001)));
+        Assert.That(e.DailyItems, Is.EqualTo(new[] { (20000001, 1, 1), (0, 0, 0) }), "the first item of each day");
+        Assert.That(e.Dances, Is.EqualTo(new[] { "a", "b", "c" }));
+        Assert.That(e.Steps, Is.EqualTo(new[] { ("act", "msg") }));
+        Assert.That(m.Shutdowns.Select(x => x.Id), Is.EqualTo(new[] { 8 }), "the entry after it is still read");
+    }
 }

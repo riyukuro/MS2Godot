@@ -2201,6 +2201,7 @@ public partial class LiveSession : Node
         DungeonRoomEvents.Clear();
         Attend.Clear();
         MentoringValue.Clear();
+        CoupleDanceValue.Clear();
         UserConditions.Clear();
         ItemBoxes.Clear();
         ReactorRules.Clear();
@@ -2621,6 +2622,7 @@ public partial class LiveSession : Node
         player = null;
         selfObject = -1;
         OwnHideAndSeek = null;   // the record is the PC's (PC::GetHideAndSeekInfo)
+        hideAndSeekRecords.Clear();
         Home.Clear();   // ~MyPC: m_sp1618 = 0 (mypc.cpp:897)
         OwnPassengers.Clear();   // ~MyPC drops m_mapB28 with the pc
         DropOwnSkillSets();      // ~MyPC's skill system
@@ -2793,6 +2795,9 @@ public partial class LiveSession : Node
         g.SendAsync(pk).ContinueWith(t => EngineCalls.Warn($"live: send {pk.GetType().Name} failed: {t.Exception?.GetBaseException().Message}"),
             System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
     }
+
+    /// <summary>UITypingGameDialog::SuccessGameProgress / FailGameProgress (uitypinggamedialog.cpp:308-325): the typing game's result.</summary>
+    public void SendTypingGameResult(bool success) => Send(new Ms2.Net.Packets.TypingGameResultTrigger(success));
 
     /// <summary>The own FieldAddUser makes the MyPC (OnAddUser, at the login's field and after each move); it sends movement
     /// from then on. The field's player node may come a frame later than the packet: the bind waits for it.</summary>
@@ -3694,6 +3699,7 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.FieldWar)) OnFieldWar(Ms2.Net.Packets.FieldWarMessage.Read(p.Reader()));   // CSceneStateGame::OnFieldWar (scenestategame.cpp:9102)
             else if (game.Is(p, Inbound.WorldChampion)) OnWorldChampion(Ms2.Net.Packets.WorldChampionMessage.Read(p.Reader()));   // UIWorldChampionRewardDialog::OnPacket (uiworldchampionrewarddialog.cpp:243)
             else if (game.Is(p, Inbound.QuizEvent)) OnQuizEvent(Ms2.Net.Packets.QuizEventMessage.Read(p.Reader()));   // CSceneStateGame::OnQuizEvent (scenestategame.cpp:4379)
+            else if (game.Is(p, Inbound.Microgame)) OnMicrogame(Ms2.Net.Packets.MicrogameMessage.Read(p.Reader(), CoupleDanceValue.Get()?.MaxRound ?? 0));   // OnMicrogamePacket (microgamemanagercli.cpp @0x140b73cc0)
             else if (game.Is(p, Inbound.HomeInvite)) OnHomeInvite(HomeInvitePacket.Read(p.Reader()));      // OnHomeInvite (scenestategame.cpp:6591): no ExpectEnd
             else if (game.Is(p, Inbound.PlayerHost)) OnPlayerHost(PlayerHostPacket.Read(p.Reader()));      // FUN_14173b5a0 (scenestategame.cpp:5086): no ExpectEnd
             else if (game.Is(p, Inbound.HomeAction)) OnHomeAction(HomeActionPacket.Read(p.Reader()));      // OnHomeAction (scenestategame.cpp:8321): no ExpectEnd

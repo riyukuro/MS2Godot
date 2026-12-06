@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Ms2.Net.Packets;
+using Ms2.Quest;
+using Ms2.Ui.Hud;
+
+namespace Ms2Godot.Ui;
+
+/// <summary>
+/// The micro games (rock paper scissors and the couple dance): the Microgame packets (RecvOp 0x114, OnMicrogamePacket
+/// @0x140b73cc0) drive <see cref="MicrogameManager"/>, whose message boxes (request, waiting, banner close) and notices the scene
+/// shows, and the pick dialogs 0x4f60 (UIMicroGameRps), 0x4f70 (UIMicroGameCoupleDance), the stage text 0x4f72
+/// (UIMicroGameCoupleDanceMessage) and the event window 0x4f71 (UICoupleDanceEventDialog). Each controller is made once; its movie
+/// loads when the dialog is shown (the client keeps the dialog objects and loads them with the scene).
+/// STILL-OPEN: the character states' animation and stage machines, the PC emoticons (emo_rpsgame_paper / rock / scissors), the
+/// banner entity's click trigger, the open of the event window from the game menu, and the mode 1 arcade send, which another bundle's
+/// arcade packets own (see <see cref="MicroGameCoupleDanceController.PlayArcade"/>).
+/// </summary>
+public partial class HudScene
+{
+    MicrogameManager microgame;
+    MicroGameRpsController microRps;
+    MovieDialog microRpsMovie;
+    MicroGameCoupleDanceController microDance;
+    MovieDialog microDanceMovie;
+    MicroGameCoupleDanceMessageController microDanceMessage;
+    MovieDialog microDanceMessageMovie;
+    CoupleDanceEventDialogController coupleDanceEvent;
+    MovieDialog coupleDanceEventMovie;
+    Action unwatchMicrogame;
+    readonly Dictionary<string, MessageBoxData> microgameBoxes = new();
+    string coupleDanceStatesSeen;
+    /// <summary>The couple dance round the own player is in: 0 at the start packet, one more per answer. STILL-OPEN: the client keeps it
+    /// in the state (StateMicroGameCoupleDance, FUN_140b89880 advances it); the state machine is not ported.</summary>
+    int microDanceRound;
+
+    /// <summary>The micro game dialogs while they are loaded, for checks.</summary>
+    public MicrogameManager Microgame => microgame;
+    public MicroGameRpsController MicroRps => microRpsMovie != null ? microRps : null;
+    public MicroGameCoupleDanceController MicroDance => microDanceMovie != null ? microDance : null;
+    public MicroGameCoupleDanceMessageController MicroDanceMessage => microDanceMessageMovie != null ? microDanceMessage : null;
+    public CoupleDanceEventDialogController CoupleDanceEvent => coupleDanceEventMovie != null ? coupleDanceEvent : null;
+
+    string MicroText(string key) => hudModel.Tables?.Common(key) ?? "";
+
+    void WatchMicrogame()
+    {
+        UnwatchMicrogame();
+        if (Net.LiveSession.Instance is not { } live) return;
+        var m = microgame = new MicrogameManager
+        {
+            Send = live.SendMicrogame,
+            Notice = SystemNoticeText,
+            StringId = id => hudModel.Tables?.Common(id) ?? "",
+            StringKey = MicroText,
+            Format = (text, name) => ClientFormat.Format(text, name),
+            NameOf = id => live.PcNameOfObject((int)id) ?? "",
+            IsBlocked = id => live.PcNameOfObject((int)id) is { } n && live.Buddies.FindByName(n) is { Blocked: true },
+            IsSelf = id => live.SelfObjectId == (int)id,
+            DanceEventRunning = () => live.CoupleDanceValue.Get() != null,
+            DanceEventId = () => live.CoupleDanceValue.Get()?.EventId ?? 0,
+            RewardDialogOpen = () => microRps != null,
+            ShowBox = ShowMicrogameBox,
+            CloseBox = CloseMicrogameBox,
+        };
+        Action<MicrogameMessage> on = m.OnPacket;
+        live.MicrogameReceived += on;
+        Action reset = () => { var c = EnsureMicroRps(); c.PopUp(); OpenMicroRps(); };
+        Action<RpsCardPlayed> card = _ => microRps?.Hide();
+        Action<DanceStartMessage> start = _ => { microDanceRound = 0; var c = EnsureMicroDance(); c.Show(0, MicroGameCoupleDanceController.MicroGameSeconds); OpenMicroDance(); };
+        Action<DanceAnswerMessage> answer = _ => { microDanceRound++; microDance?.Hide(); };
+        m.RpsRoundReset += reset;
+        m.RpsCardPlay += card;
+        m.DanceStarted += start;
+        m.DanceAnswered += answer;
+        unwatchMicrogame = () =>
+        {
+            live.MicrogameReceived -= on;
+            m.RpsRoundReset -= reset;
+            m.RpsCardPlay -= card;
+            m.DanceStarted -= start;
+            m.DanceAnswered -= answer;
+            foreach (var b in microgameBoxes.Values) MessageBoxQueue.Remove(b);
+            microgameBoxes.Clear();
+            FreeMovie(ref microRpsMovie);
+            FreeMovie(ref microDanceMovie);
+            FreeMovie(ref microDanceMessageMovie);
+            FreeMovie(ref coupleDanceEventMovie);
+            microRps = null; microDance = null; microDanceMessage = null; coupleDanceEvent = null;
+            microgame = null;
+        };
+    }
+
+    void UnwatchMicrogame()
+    {
+        unwatchMicrogame?.Invoke();
+        unwatchMicrogame = null;
+    }
+
+    /// <summary>The per frame part: the hide checks (UIMicroGameRps::vfunc_15: the player left the micro game state) and the event
+    /// window's banner button and reward refresh when its user values changed.</summary>
+    void MicrogameTick()
+    {
+        if (microgame == null) return;
+        if (microRps != null && microgame.State != MicrogameManager.StateRps) microRps.Hide();
+        if (microDance != null && microDance.Mode == 0 && microgame.State != MicrogameManager.StateDance) microDance.Hide();
+        if (coupleDanceEventMovie != null && coupleDanceEvent != null)
+        {
+            string states = Net.LiveSession.Instance?.UserValues.GetString(0, CoupleDanceEventDialogController.StepsValueType, Net.LiveSession.Instance.CoupleDanceValue.Get()?.EventId ?? 0);
+            if (states != coupleDanceStatesSeen) { coupleDanceStatesSeen = states; coupleDanceEvent.OnUserValueChanged(); }
+            coupleDanceEvent.RefreshBannerButton();
+        }
+    }
+
+    /// <summary>The micro game's message box (type 1, preset 1; the client's request, waiting and banner boxes): its button goes back
+    /// to the manager.</summary>
+    void ShowMicrogameBox(MicrogameBox b)
+    {
+        var box = MessageBoxQueue.CreateWithCallback(b.Text, 1, (button, _) =>
+        {
+            microgameBoxes.Remove(b.Tag);
+            switch (b.Tag)
+            {
+                case MicrogameManager.RpsRequestTag:
+                case MicrogameManager.DanceRequestTag: microgame?.RequestBoxResult(button); break;
+                case MicrogameManager.RpsWaitingTag:
+                case MicrogameManager.DanceWaitingTag: microgame?.WaitingBoxResult(button); break;
+                case MicrogameManager.BannerCloseTag: if (button == 0) microgame?.ToIdle(); break;
+            }
+            return true;
+        });
+        box.SetButtonPreset(1);
+        box.Extra = b.Tag;
+        if (b.CancelLabelId != 0) box.Btn0 = hudModel.Tables?.Common(b.CancelLabelId) ?? "";
+        if (b.Seconds > 0) box.SetTimer(b.Seconds, 1, MessageBoxData.Common(0x2b8));
+        box.NoInputBlock = true;
+        box.Modaless = true;
+        if (microgameBoxes.TryGetValue(b.Tag, out var old)) MessageBoxQueue.Remove(old);
+        microgameBoxes[b.Tag] = box;
+        MessageBoxQueue.Show(box);
+    }
+
+    void CloseMicrogameBox(string tag)
+    {
+        if (!microgameBoxes.Remove(tag, out var box)) return;
+        if (MessageBoxQueue.Current() == box) MessageBoxQueue.Layer?.CloseBox();
+        else MessageBoxQueue.Remove(box);
+    }
+
+    MicroGameRpsController EnsureMicroRps()
+    {
+        if (microRps != null) return microRps;
+        var c = new MicroGameRpsController { Send = p => Net.LiveSession.Instance?.SendMicrogame(p) };
+        c.Unloaded += () => FreeMovie(ref microRpsMovie);
+        return microRps = c;
+    }
+
+    void OpenMicroRps() { if (microRpsMovie == null) OpenMovie(microRps, ref microRpsMovie); }
+
+    MicroGameCoupleDanceController EnsureMicroDance()
+    {
+        if (microDance != null) return microDance;
+        var c = new MicroGameCoupleDanceController
+        {
+            Send = p => Net.LiveSession.Instance?.SendMicrogame(p),
+            Context = () => Net.LiveSession.Instance?.CoupleDanceValue.Get() is { } e ? (e.EventId, e.Dances.Count) : ((int, int)?)null,
+            Round = () => microgame?.State == MicrogameManager.StateDance ? microDanceRound : null,
+        };
+        c.Unloaded += () => FreeMovie(ref microDanceMovie);
+        return microDance = c;
+    }
+
+    void OpenMicroDance() { if (microDanceMovie == null) OpenMovie(microDance, ref microDanceMovie); }
+
+    MicroGameCoupleDanceMessageController EnsureMicroDanceMessage()
+    {
+        if (microDanceMessage != null) return microDanceMessage;
+        var c = new MicroGameCoupleDanceMessageController();
+        c.Unloaded += () => FreeMovie(ref microDanceMessageMovie);
+        return microDanceMessage = c;
+    }
+
+    /// <summary>The stage text dialog, opened on its first message.</summary>
+    public MicroGameCoupleDanceMessageController OpenMicroDanceMessage()
+    {
+        var c = EnsureMicroDanceMessage();
+        if (microDanceMessageMovie == null) OpenMovie(c, ref microDanceMessageMovie);
+        return c;
+    }
+
+    CoupleDanceEventDialogController EnsureCoupleDanceEvent()
+    {
+        if (coupleDanceEvent != null) return coupleDanceEvent;
+        var c = new CoupleDanceEventDialogController
+        {
+            Send = p => Net.LiveSession.Instance?.SendMicrogame(p),
+            Event = () => Net.LiveSession.Instance?.CoupleDanceValue.Get(),
+            StepStates = () => Net.LiveSession.Instance?.UserValues.GetString(0, CoupleDanceEventDialogController.StepsValueType,
+                Net.LiveSession.Instance.CoupleDanceValue.Get()?.EventId ?? 0),
+            Notice = key => SystemNoticeText(MicroText(key)),
+            CloseInBannerState = () => { if (microgame?.State == MicrogameManager.StateBanner) microgame.ToIdle(); },
+            CloseBannerBox = () => ShowMicrogameBox(new MicrogameBox(MicrogameManager.BannerCloseTag, MicroText("s_microgame_couple_dance_close"), "", 0, 0L, 0, 0)),
+        };
+        c.Unloaded += () => FreeMovie(ref coupleDanceEventMovie);
+        return coupleDanceEvent = c;
+    }
+
+    /// <summary>UICoupleDanceEventDialog's open (the game menu's couple dance button).</summary>
+    public CoupleDanceEventDialogController OpenCoupleDanceEvent()
+    {
+        var c = EnsureCoupleDanceEvent();
+        if (coupleDanceEventMovie == null) OpenMovie(c, ref coupleDanceEventMovie);
+        return c;
+    }
+}

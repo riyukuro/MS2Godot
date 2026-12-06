@@ -1,0 +1,343 @@
+using Ms2.Net.Packets;
+
+namespace Ms2.Ui.Hud;
+
+/// <summary>A message box the micro game manager asks the scene to show (type 1, button preset 1).</summary>
+/// <param name="Tag">The box's extra tag ("rpsGameRequest", "rpsGameWaiting", "coupleDanceRequest", "coupleDanceWaiting").</param>
+/// <param name="Text">The body text.</param>
+/// <param name="Name">The partner's name, the box's string argument (requests).</param>
+/// <param name="Value">The event id, the box's first argument (the couple dance requests).</param>
+/// <param name="Target">The partner's id, the box's last argument.</param>
+/// <param name="Seconds">The box's timer (SetTimer), 0 for none.</param>
+/// <param name="CancelLabelId">The label string id of the waiting boxes' button (0x476), 0 for none.</param>
+public sealed record MicrogameBox(string Tag, string Text, string Name, int Value, long Target, int Seconds, int CancelLabelId);
+
+/// <summary>
+/// The micro game manager of the client (microgamemanagercli.cpp: OnMicrogamePacket @0x140b73cc0 with the rock paper scissors switch
+/// FUN_140b73d60 @0x140b73d60 and the couple dance switch FUN_140b751b0 @0x140b751b0), the two banner listeners
+/// (UIBannerEventListenerRpsGame::vfunc_1 @0x140bac2f0, UIBannerEventListenerCoupleDance::vfunc_1 @0x140bac880), the waiting box results
+/// (OnRpsWaitingBoxResult @0x140bac700, OnCoupleDanceWaitingBoxResult @0x140bacda0) and the request box buttons
+/// (UIMessageBox::HandleRpsGameRequestButton @0x1419ffb20, HandleCoupleDanceRequestButton @0x1419fff10). The local player's micro game
+/// state (MyPC state ids 0x3b banner, 0x3c rock paper scissors, 0x45 couple dance, 1 idle) is kept here with its partner and sub state.
+/// The scene supplies the boxes, notices and the player's checks.
+/// STILL-OPEN: the character states' own animation and stage state machines (StateMicroGameRps::PlayCard,
+/// StateMicroGameCoupleDance::FUN_140b89510 / FUN_140b89880), the request boxes' timer constant (m_boxSeconds), the buddy block check,
+/// the cube mode and sub scene checks, and the banner listeners' FUN_140b883c0 / FUN_140b884e0 / FUN_140b887b0 position and state
+/// checks (their delegates default to passing).
+/// </summary>
+public sealed class MicrogameManager
+{
+    /// <summary>The player state ids (PCBase::GetCurStateId).</summary>
+    public const int StateIdle = 1, StateBanner = 0x3b, StateRps = 0x3c, StateDance = 0x45;
+    /// <summary>The state's sub states (0x97 banner, 0x99 waiting, 0x9a round reset, 0xa9 dance waiting).</summary>
+    public const int SubBanner = 0x97, SubRpsWaiting = 0x99, SubRpsReset = 0x9a, SubDanceWaiting = 0xa9;
+    public const string RpsRequestTag = "rpsGameRequest", RpsWaitingTag = "rpsGameWaiting",
+        DanceRequestTag = "coupleDanceRequest", DanceWaitingTag = "coupleDanceWaiting", BannerCloseTag = "bannerClose";
+    /// <summary>The banner ids the banner state carries (1 rock paper scissors, 2 couple dance).</summary>
+    public const int BannerRps = 1, BannerDance = 2;
+    /// <summary>The RPS string ids (the notices and the box texts) and the waiting boxes' button label.</summary>
+    public const int WaitingLabelId = 0x476;
+
+    /// <summary>SendOp::Microgame.</summary>
+    public Action<MicrogameSend> Send = _ => { };
+    /// <summary>FUN_141275260(id, 1, 1) / FUN_1412752d0(key, 1): the system notice with the text.</summary>
+    public Action<string> Notice = _ => { };
+    /// <summary>The common string of an id (GetStringCommon) and of a key (GetStringCommonByKey); "{0}" style formats are filled by <see cref="Format"/>.</summary>
+    public Func<int, string> StringId = _ => "";
+    public Func<string, string> StringKey = _ => "";
+    /// <summary>FormatStringId / the key format: the text with the name filled in.</summary>
+    public Func<string, string, string> Format = (text, name) => text;
+    /// <summary>The name of a player in the field (its id), "" when unknown.</summary>
+    public Func<long, string> NameOf = _ => "";
+    /// <summary>The block check (the buddy list's block of that player).</summary>
+    public Func<long, bool> IsBlocked = _ => false;
+    /// <summary>In the cube mode / in sub scene 0x620001f: requests are refused.</summary>
+    public Func<bool> RequestsRefused = () => false;
+    /// <summary>The own player is the target (the banner's own entity).</summary>
+    public Func<long, bool> IsSelf = _ => false;
+    /// <summary>FUN_140b883c0 / IsWithinMicroGameDistance / FUN_140b884e0 / FUN_140b887b0 of the banner listeners (true = passes).</summary>
+    public Func<bool> RpsCheckA = () => true, WithinDistance = () => true, PositionOk = () => true, StateOk = () => true;
+    /// <summary>The banner's running couple dance event (CoupleDanceContext) exists.</summary>
+    public Func<bool> DanceEventRunning = () => true;
+    /// <summary>The couple dance context's event id, 0 with none.</summary>
+    public Func<int> DanceEventId = () => 0;
+    /// <summary>The box's timer (m_boxSeconds), STILL-OPEN: 0 sends none.</summary>
+    public int BoxSeconds;
+    /// <summary>Shows a box; closes the open box with the tag.</summary>
+    public Action<MicrogameBox> ShowBox = _ => { };
+    public Action<string> CloseBox = _ => { };
+    /// <summary>The reward notify dialog 0x4e5d is open (sub 10 reads only then).</summary>
+    public Func<bool> RewardDialogOpen = () => false;
+
+    /// <summary>The state's events for the dialogs.</summary>
+    public event Action RpsRoundReset;
+    public event Action<RpsCardPlayed> RpsCardPlay;
+    public event Action<IReadOnlyList<(int ItemId, ushort Grade)>> RpsRewardList;
+    public event Action<DanceStartMessage> DanceStarted;
+    public event Action<DanceAnswerMessage> DanceAnswered;
+    /// <summary>The player state, partner or banner changed.</summary>
+    public event Action StateChanged;
+
+    /// <summary>GetCurStateId of the local player.</summary>
+    public int State { get; private set; } = StateIdle;
+    public long Partner { get; private set; }
+    public int SubState { get; private set; }
+    public int BannerId { get; private set; }
+
+    MicrogameBox request, waiting;
+    /// <summary>The request box is open.</summary>
+    public bool RequestBoxOpen => request != null;
+    public bool WaitingBoxOpen => waiting != null;
+
+    /// <summary>Back to the idle state (vfunc_59(1, 0, 0, 0)).</summary>
+    public void ToIdle()
+    {
+        State = StateIdle;
+        Partner = 0;
+        SubState = 0;
+        BannerId = 0;
+        StateChanged?.Invoke();
+    }
+
+    void Enter(int state, long partner, int sub)
+    {
+        State = state;
+        Partner = partner;
+        SubState = sub;
+        BannerId = 0;
+        StateChanged?.Invoke();
+    }
+
+    void EnterBanner(int id)
+    {
+        State = StateBanner;
+        BannerId = id;
+        SubState = SubBanner;
+        Partner = 0;
+        StateChanged?.Invoke();
+    }
+
+    void CloseWaiting()
+    {
+        if (waiting == null) return;
+        var tag = waiting.Tag;
+        waiting = null;
+        CloseBox(tag);
+    }
+
+    void CloseRequest()
+    {
+        if (request == null) return;
+        var tag = request.Tag;
+        request = null;
+        CloseBox(tag);
+    }
+
+    /// <summary>OnMicrogamePacket @0x140b73cc0.</summary>
+    public void OnPacket(MicrogameMessage m)
+    {
+        switch (m)
+        {
+            case RpsBannerMessage: EnterBanner(BannerRps); break;
+            case RpsRequestReceived r: OnRpsRequest(r.Target); break;
+            case RpsRequestSentMessage s:
+                Enter(StateRps, s.Target, SubRpsWaiting);
+                waiting = new MicrogameBox(RpsWaitingTag, StringId(0xd0d), "", 0, s.Target, 0, WaitingLabelId);
+                ShowBox(waiting);
+                break;
+            case RpsAcceptedMessage a:
+                CloseWaiting();
+                if (State == StateRps && Partner == a.Target && SubState == SubRpsWaiting) Notice(StringId(0xd10));
+                break;
+            case RpsDeclinedMessage d:
+                CloseWaiting();
+                ToIdle();
+                Notice(Format(StringId(0xd0f), NameOf(d.Target)));
+                break;
+            case RpsResetMessage:
+                SubState = SubRpsReset;
+                StateChanged?.Invoke();
+                RpsRoundReset?.Invoke();
+                break;
+            case RpsRequestStaleMessage st:
+                if (request is { Tag: RpsRequestTag } && request.Name == NameOf(st.Target))
+                {
+                    CloseRequest();
+                    Notice(StringId(0xd04));
+                }
+                break;
+            case RpsFailedMessage f:
+                Notice(StringId(f.Why switch { 0 => 0xd0a, 1 => 0xd07, 2 => 0xd0b, 3 => 0xd06, _ => 0xd11 }));
+                CloseWaiting();
+                CloseRequest();
+                if (State == StateRps && Partner == f.Actor) ToIdle();
+                break;
+            case RpsCardPlayed c: RpsCardPlay?.Invoke(c); break;
+            case RpsRewardList l:
+                if (RewardDialogOpen()) RpsRewardList?.Invoke(l.Items);
+                break;
+            case DanceBannerMessage: EnterBanner(BannerDance); break;
+            case DanceRequestReceived r: OnDanceRequest(r.Value, r.Target); break;
+            case DanceRequestSentMessage s:
+                Enter(StateDance, s.Target, SubDanceWaiting);
+                waiting = new MicrogameBox(DanceWaitingTag, StringKey("s_microgame_couple_dance_waiting"), "", s.Value, s.Target, 0, WaitingLabelId);
+                ShowBox(waiting);
+                break;
+            case DanceAcceptedMessage a:
+                CloseWaiting();
+                if (State == StateDance && Partner == a.Target && SubState == SubDanceWaiting)
+                    Notice(StringKey("s_microgame_couple_dance_response_accept"));
+                break;
+            case DanceDeclinedMessage d:
+                CloseWaiting();
+                ToIdle();
+                Notice(Format(StringKey("s_microgame_couple_dance_response_decline"), NameOf(d.Target)));
+                break;
+            case DanceCancelledMessage c:
+                if (request is { Tag: DanceRequestTag } && request.Value == c.Value && request.Target == c.Target)
+                {
+                    CloseRequest();
+                    Notice(StringKey("s_microgame_couple_dance_request_cancel"));
+                }
+                break;
+            case DanceStartMessage st:
+                if (State != StateDance) break;
+                CloseWaiting();
+                DanceStarted?.Invoke(st);
+                break;
+            case DanceAnswerMessage an: DanceAnswered?.Invoke(an); break;
+            case DanceFailedMessage f:
+                Notice(StringKey(f.Why switch
+                {
+                    0 => "s_microgame_couple_dance_request_failed_peer_wrong_state",
+                    1 => "s_microgame_couple_dance_request_failed_blocked_in_this_field",
+                    2 => "s_microgame_couple_dance_accept_failed_peer_wrong_state",
+                    3 => "s_microgame_couple_dance_banner_failed_blocked_in_this_field",
+                    _ => "s_microgame_couple_dance_failed",
+                }));
+                CloseWaiting();
+                CloseRequest();
+                if (State == StateDance && Partner == f.Actor) ToIdle();
+                break;
+        }
+    }
+
+    /// <summary>FUN_140b73d60 sub 1: a request received.</summary>
+    void OnRpsRequest(long target)
+    {
+        if (State != StateBanner || BannerId != BannerRps || request != null || IsBlocked(target) || RequestsRefused())
+        {
+            if (IsBlocked(target)) Notice(StringId(0xd09));
+            Send(new RpsRefuse(target));
+            return;
+        }
+        Send(new RpsRequestAccepted(target));
+        string name = NameOf(target);
+        request = new MicrogameBox(RpsRequestTag, Format(StringId(0xd0e), name), name, 0, target, BoxSeconds, 0);
+        ShowBox(request);
+    }
+
+    /// <summary>FUN_140b751b0 sub 0xe: a request received.</summary>
+    void OnDanceRequest(int value, long target)
+    {
+        if (State != StateBanner || BannerId != BannerDance || request != null || IsBlocked(target) || RequestsRefused())
+        {
+            if (IsBlocked(target)) Notice(StringKey("s_microgame_couple_dance_request_failed_blocked_user"));
+            Send(new DanceRefuse(value, target));
+            return;
+        }
+        Send(new DanceRequestAccepted(value, target));
+        string name = NameOf(target);
+        request = new MicrogameBox(DanceRequestTag, Format(StringKey("s_microgame_couple_dance_request_recv"), name), name, value, target, BoxSeconds, 0);
+        ShowBox(request);
+    }
+
+    /// <summary>HandleRpsGameRequestButton / HandleCoupleDanceRequestButton: the request box's button (0 accepts, another declines).</summary>
+    public void RequestBoxResult(int button)
+    {
+        var box = request;
+        if (box == null) return;
+        request = null;
+        if (box.Tag == RpsRequestTag)
+        {
+            if (button == 0)
+            {
+                Send(new RpsAccept(box.Target));
+                Enter(StateRps, box.Target, SubRpsWaiting);
+            }
+            else Send(new RpsDecline(box.Target));
+        }
+        else if (box.Tag == DanceRequestTag)
+        {
+            if (button == 0)
+            {
+                Send(new DanceAccept(box.Value, box.Target));
+                Enter(StateDance, box.Target, SubDanceWaiting);
+            }
+            else Send(new DanceDecline(box.Value, box.Target));
+        }
+    }
+
+    /// <summary>OnRpsWaitingBoxResult @0x140bac700 / OnCoupleDanceWaitingBoxResult @0x140bacda0: only button 0 (the cancel) in the matching
+    /// state with a partner sends the cancel, then the player goes back to the idle state.</summary>
+    public bool WaitingBoxResult(int button)
+    {
+        var box = waiting;
+        waiting = null;
+        if (button != 0 || box == null) return true;
+        if (box.Tag == RpsWaitingTag)
+        {
+            if (State != StateRps || Partner == 0) return true;
+            Send(new RpsCancelWaiting(Partner));
+            ToIdle();
+        }
+        else if (box.Tag == DanceWaitingTag)
+        {
+            if (State != StateDance || Partner == 0) return true;
+            Send(new DanceCancelWaiting(DanceEventId(), Partner));
+            ToIdle();
+        }
+        return true;
+    }
+
+    /// <summary>The scene closed a box of ours (the player's Esc, a timeout): it is not tracked any more.</summary>
+    public void BoxEnded(string tag)
+    {
+        if (request?.Tag == tag) request = null;
+        if (waiting?.Tag == tag) waiting = null;
+    }
+
+    /// <summary>UIBannerEventListenerRpsGame::vfunc_1 @0x140bac2f0 after the banner's target is known: the checks in order, then sub 1.</summary>
+    public bool RpsChallenge(long target)
+    {
+        if (IsSelf(target))
+        {
+            ShowBox(new MicrogameBox(BannerCloseTag, StringId(0xd0c), "", 0, 0, 0, 0));
+            return false;
+        }
+        if (IsBlocked(target)) { Notice(StringId(0xd08)); return false; }
+        if (!RpsCheckA()) { Notice(StringId(0xd00)); return false; }
+        if (!WithinDistance()) { Notice(StringId(0xd01)); return false; }
+        if (!PositionOk()) { Notice(StringId(0xd02)); return false; }
+        if (!StateOk()) { Notice(StringId(0xd03)); return false; }
+        Send(new RpsChallenge(target));
+        return true;
+    }
+
+    /// <summary>UIBannerEventListenerCoupleDance::vfunc_1 @0x140bac880: the same checks with the couple dance texts, then sub 0xe.</summary>
+    public bool DanceChallenge(long target)
+    {
+        if (IsSelf(target))
+        {
+            ShowBox(new MicrogameBox(BannerCloseTag, StringKey("s_microgame_couple_dance_close"), "", 0, 0, 0, 0));
+            return false;
+        }
+        if (IsBlocked(target)) { Notice(StringKey("s_microgame_couple_dance_request_failed_blocked_user")); return false; }
+        if (!DanceEventRunning()) { Notice(StringKey("s_microgame_couple_dance_end_event")); return false; }
+        if (!WithinDistance()) { Notice(StringKey("s_microgame_couple_dance_request_failed_wrong_distance")); return false; }
+        if (!PositionOk()) { Notice(StringKey("s_microgame_couple_dance_request_failed_wrong_position")); return false; }
+        if (!StateOk()) { Notice(StringKey("s_microgame_couple_dance_request_failed_wrong_state")); return false; }
+        Send(new DanceChallenge(DanceEventId(), target));
+        return true;
+    }
+}

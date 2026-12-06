@@ -231,6 +231,24 @@ public partial class LiveSession
         QuizEventReceived?.Invoke(m);
     }
 
+    /// <summary>Microgame (RecvOp 0x114): the rock paper scissors and couple dance micro games (OnMicrogamePacket @0x140b73cc0).</summary>
+    public event System.Action<Ms2.Net.Packets.MicrogameMessage> MicrogameReceived;
+
+    /// <summary>OnMicrogamePacket's reader (microgamemanagercli.cpp): the couple dance's sub types read the stage count of the running
+    /// event (CGameEventValueCoupleDance, GetCoupleDance()->Get()), none without one.</summary>
+    void OnMicrogame(Ms2.Net.Packets.MicrogameMessage m)
+    {
+        if (LiveCheck) GD.Print($"live: microgame {m}");
+        MicrogameReceived?.Invoke(m);
+    }
+
+    /// <summary>SendMicrogame (SendOp 0xA8): a micro game request or answer.</summary>
+    public void SendMicrogame(Ms2.Net.Packets.MicrogameSend p)
+    {
+        if (LiveCheck) GD.Print($"live: sent microgame {p}");
+        Send(p);
+    }
+
     /// <summary>The world champion reward dialog's WorldChampion requests (u8 8 the season, u8 9 the move).</summary>
     public void SendWorldChampion(Ms2.Net.Packets.WorldChampionRequest p)
     {

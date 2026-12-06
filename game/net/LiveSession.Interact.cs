@@ -155,6 +155,8 @@ public partial class LiveSession
     public readonly Ms2.Ui.AttendEvents Attend = new();
     /// <summary>CGameEventValueMentoring: the running mentoring event's context (GameEventReturnUser).</summary>
     public readonly Ms2.Ui.MentoringEventValue MentoringValue = new();
+    /// <summary>CGameEventValueCoupleDance: the running couple dance event's context.</summary>
+    public readonly Ms2.Ui.CoupleDanceEventValue CoupleDanceValue = new();
     /// <summary>CGameRule's user condition texts (SetUserConditionText / RemoveUserCondition), from the UserCondition game events.</summary>
     public readonly Ms2.Ui.UserConditionTexts UserConditions = new();
     /// <summary>The running ItemBox game events by field (CGameEventValueItemBox).</summary>
@@ -975,6 +977,7 @@ public partial class LiveSession
         DungeonRoomEvents.Apply(m);
         Attend.Apply(m);
         MentoringValue.Apply(m);
+        CoupleDanceValue.Apply(m);
         UserConditions.Apply(m);
         ItemBoxes.Apply(m);
         GD.Print($"live: GameEvent kind {m.Kind}: {m.Shutdowns.Count} shutdown events, {m.HotTimes.Count} hot times, {m.RemovedIds.Count} removed{(m.Truncated ? ", stopped at an unregistered type" : "")}");

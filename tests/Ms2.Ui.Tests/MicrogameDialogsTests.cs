@@ -1,0 +1,233 @@
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Pack;
+using Ms2.Net.Packets;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>The micro game dialogs on their movies (needs MS2_DATA): UIMicroGameRps 0x4f60, UIMicroGameCoupleDance 0x4f70,
+/// UIMicroGameCoupleDanceMessage 0x4f72 and UICoupleDanceEventDialog 0x4f71.</summary>
+[DataFixture]
+public class MicrogameDialogsTests
+{
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
+
+    static void Setup()
+    {
+        var d = DataSets.Dir();
+        packs ??= TestData.Packs(d);
+        src ??= TestData.Movies(packs);
+        tables ??= new GameTables(packs, "en");
+    }
+
+    static UiHost Load(UiController c)
+    {
+        Setup();
+        var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000, c.Libraries);
+        p.StageW = 1920; p.StageH = 1080;
+        var h = new UiHost(p, c, new UiModel(tables)) { ClientStageW = 1920, ClientStageH = 1080 };
+        Assert.That(h.Load(), Is.True, c.Movie + " load: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 3; i++) p.Tick();
+        return h;
+    }
+
+    static readonly object[] None = System.Array.Empty<object>();
+
+    [Test, GameData]
+    public void TheRockPaperScissorsMovieHasTheCallsAndSendsTheCardAtTimeUp()
+    {
+        var sent = new List<MicrogameSend>();
+        var c = new MicroGameRpsController { Send = sent.Add, RandomCard = () => 2 };
+        var h = Load(c);
+        foreach (var m in new[] { "popUp", "hide" }) Assert.That(h.Has(h.Entity, m), Is.True, m);
+        c.PopUp();
+        Assert.That(c.Shown, Is.True);
+        Assert.That(c.OnCallback("onSelectCard", new object[] { 1 }), Is.True);
+        Assert.That(c.OnCallback("onSelectTimeUp", None), Is.True);
+        Assert.That(sent, Is.EqualTo(new MicrogameSend[] { new RpsPlayCard(1) }));
+        c.Hide();
+        Assert.That(c.Shown, Is.False);
+    }
+
+    [Test, GameData]
+    public void NoPickAtTimeUpSendsARandomCard()
+    {
+        var sent = new List<MicrogameSend>();
+        var c = new MicroGameRpsController { Send = sent.Add, RandomCard = () => 2 };
+        Load(c);
+        c.PopUp();
+        c.OnCallback("onSelectTimeUp", None);
+        Assert.That(sent, Is.EqualTo(new MicrogameSend[] { new RpsPlayCard(2) }));
+    }
+
+    [Test, GameData]
+    public void TheCoupleDanceMovieShowsThreeDancesAndSendsThePick()
+    {
+        var sent = new List<MicrogameSend>();
+        var c = new MicroGameCoupleDanceController
+        {
+            Send = sent.Add,
+            Context = () => (77, 5),
+            Round = () => 2,
+            Random = n => 0,
+        };
+        var h = Load(c);
+        foreach (var m in new[] { "popUp", "hide", "selectBtnByDanceIndex" }) Assert.That(h.Has(h.Entity, m), Is.True, m);
+        c.Show(0, 7);
+        Assert.That(c.Dances.Count(d => d >= 0), Is.EqualTo(3));
+        int pick = c.Dances[1];
+        c.OnCallback("onSelectDance", new object[] { pick });
+        c.OnCallback("onSelectTimeUp", None);
+        Assert.That(sent, Is.EqualTo(new MicrogameSend[] { new DanceSelect(77, 2, (short)pick) }));
+        c.Hide();
+        Assert.That(c.Selected, Is.EqualTo(-1));
+    }
+
+    [Test, GameData]
+    public void ADanceOutsideTheShownThreeIsNotKept()
+    {
+        var sent = new List<MicrogameSend>();
+        var c = new MicroGameCoupleDanceController { Send = sent.Add, Context = () => (77, 5), Round = () => 0, Random = n => 1 };
+        Load(c);
+        c.Show(0, 7);
+        int outside = Enumerable.Range(0, 5).First(d => !c.Dances.Contains(d));
+        c.OnCallback("onSelectDance", new object[] { outside });
+        c.OnCallback("onSelectTimeUp", None);
+        var s = (DanceSelect)sent.Single();
+        Assert.That(s.Dance, Is.EqualTo((short)c.Dances[1]), "the random one of the three shown");
+    }
+
+    [Test, GameData]
+    public void TheTimeUpNeedsTheStateAndTheEvent()
+    {
+        var sent = new List<MicrogameSend>();
+        var c = new MicroGameCoupleDanceController { Send = sent.Add, Context = () => null, Round = () => 0 };
+        Load(c);
+        c.Show(0, 7);
+        c.OnCallback("onSelectTimeUp", None);
+        c.Context = () => (1, 5);
+        c.Round = () => null;
+        c.OnCallback("onSelectTimeUp", None);
+        Assert.That(sent, Is.Empty);
+    }
+
+    [Test, GameData]
+    public void TheArcadeModeAsksForTheArcadeCodeNotTheDanceSend()
+    {
+        var sent = new List<MicrogameSend>();
+        var codes = new List<int>();
+        var c = new MicroGameCoupleDanceController { Send = sent.Add, PlayArcade = codes.Add };
+        Load(c);
+        c.Show(1, 9);
+        codes.Clear();   // the movie's popUp may call back for its own default
+        Assert.That(c.Dances.Take(3), Is.EqualTo(new[] { 1, 2, 3 }));
+        c.OnCallback("onSelectDance", new object[] { 0 });
+        c.OnCallback("onSelectDance", new object[] { 1 });
+        c.OnCallback("onSelectDance", new object[] { 2 });
+        Assert.That(codes, Is.EqualTo(new[] { 2, 1, 3 }));
+        Assert.That(sent, Is.Empty);
+    }
+
+    [Test, GameData]
+    public void TheMessageDialogShowsAMessageAndAStageMessage()
+    {
+        var c = new MicroGameCoupleDanceMessageController();
+        var h = Load(c);
+        foreach (var m in new[] { "showMessage", "showStageMessage", "resizeStage" }) Assert.That(h.Has(h.Entity, m), Is.True, m);
+        c.ShowMessage("hello", 3f);
+        Assert.That(c.Last, Is.EqualTo((-1, "hello", 3f)));
+        c.ShowStageMessage(2, "stage", 1.5f);
+        Assert.That(c.Last, Is.EqualTo((2, "stage", 1.5f)));
+    }
+
+    static CoupleDanceEvent Event(int days) => new(1, 55, 0, 0,
+        Enumerable.Range(0, days).Select(i => (20000001 + i, 1, 1)).ToList(), 0, 3,
+        new[] { "a", "b" }, new[] { ("x", "y") }, 0);
+
+    [Test, GameData]
+    public void TheEventWindowShowsTheStepsAndClaimsOnlyReachedOnes()
+    {
+        var sent = new List<MicrogameSend>();
+        var ev = Event(4);
+        string states = "1,2,3,0";
+        var c = new EventWindowRig(sent, () => ev, () => states).C;
+        var h = Load(c);
+        foreach (var m in new[] { "setData", "refreshBannerButton" }) Assert.That(h.Has(h.Entity, m), Is.True, m);
+        Assert.That(c.Steps, Is.EqualTo(new[] { (false, true, false), (false, true, true), (true, true, false), (false, false, false) }));
+        Assert.That(c.RecountCompletedSteps(), Is.EqualTo(2));
+        c.OnCallback("onReward", new object[] { 0 });
+        c.OnCallback("onReward", new object[] { 2 });      // already received
+        c.OnCallback("onReward", new object[] { 3 });      // not reached
+        c.OnCallback("onReward", new object[] { 9 });      // beyond the items
+        c.OnCallback("onReward", new object[] { 1 });
+        Assert.That(sent, Is.EqualTo(new MicrogameSend[] { new DanceClaimReward(55, 0), new DanceClaimReward(55, 1) }));
+        states = "3,2,3,1";
+        c.OnUserValueChanged();
+        Assert.That(c.Steps[0], Is.EqualTo((true, true, false)));
+    }
+
+    [Test, GameData]
+    public void TheBannerButtonOpensTheBannerThroughTheChecks()
+    {
+        var sent = new List<MicrogameSend>();
+        var notices = new List<string>();
+        var stub = new EventWindowRig(sent, () => Event(1), () => "");
+        var c = stub.C;
+        c.Notice = notices.Add;
+        string why = "refused";
+        c.OpenBannerCheck = () => why;
+        Load(c);
+        c.OnCallback("onOpenBanner", None);
+        Assert.That(notices, Is.EqualTo(new[] { "refused" }));
+        Assert.That(sent, Is.Empty);
+        why = null;
+        c.OnCallback("onOpenBanner", None);
+        Assert.That(sent, Is.EqualTo(new MicrogameSend[] { new DanceOpenBanner(55) }));
+    }
+
+    [Test, GameData]
+    public void TheBannerButtonFollowsThePartyFlag()
+    {
+        bool? flag = null;
+        var c = new EventWindowRig(new List<MicrogameSend>(), () => Event(1), () => "").C;
+        c.BannerOpenFlag = () => flag;
+        Load(c);
+        c.RefreshBannerButton();
+        Assert.That(c.BannerOpen, Is.False);
+        flag = true;
+        c.RefreshBannerButton();
+        Assert.That(c.BannerOpen, Is.True);
+        int boxes = 0;
+        c.CloseBannerBox = () => boxes++;
+        c.OnCallback("onCloseBanner", None);
+        flag = false;
+        c.OnCallback("onCloseBanner", None);
+        Assert.That(boxes, Is.EqualTo(1), "the close box only while the banner is open");
+    }
+
+    [Test, GameData]
+    public void ClosingTheEventWindowInTheBannerStateGoesBackToIdle()
+    {
+        int idle = 0;
+        var c = new EventWindowRig(new List<MicrogameSend>(), () => Event(1), () => "").C;
+        c.CloseInBannerState = () => idle++;
+        Load(c);
+        c.Close();
+        Assert.That(idle, Is.EqualTo(1));
+    }
+
+    sealed class EventWindowRig
+    {
+        public readonly CoupleDanceEventDialogController C;
+        public EventWindowRig(List<MicrogameSend> sent, Func<CoupleDanceEvent> ev, Func<string> states) =>
+            C = new CoupleDanceEventDialogController { Send = sent.Add, Event = ev, StepStates = states };
+    }
+}
