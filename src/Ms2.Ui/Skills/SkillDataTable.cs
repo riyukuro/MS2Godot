@@ -332,22 +332,31 @@ public sealed class SkillAttackData
     /// +0x1a0): an own magic hit's attack material for its hit sound, 0 taking the worn weapon's (CMagic::PlayHitEffects,
     /// magicdata.cpp:1704).</summary>
     public int AttackMaterial;
-    public readonly SkillRange Range = new();
-    public readonly SkillArrow Arrow = new();
+    SkillRange range;
+    SkillArrow arrow;
+    /// <summary>The attack's &lt;range&gt;; a table's rows share one object per value (<see cref="SkillIntern"/>), which no reader changes.</summary>
+    public SkillRange Range { get => range ??= new(); internal set => range = value; }
+    /// <summary>The attack's &lt;arrow&gt;, shared per value as <see cref="Range"/> is.</summary>
+    public SkillArrow Arrow { get => arrow ??= new(); internal set => arrow = value; }
     /// <summary>The attack's &lt;pause&gt; (SkillPause m_pause, read by SkillPause::Load @0x1407e10c0,
     /// skillattackdata.cpp:423-433, from the attack element's first &lt;pause&gt; child): the own caster's hit pause and its
     /// camera shake (<see cref="SkillPauseEvent"/>).</summary>
     public SkillPause Pause;
 
-    internal static SkillAttackData Load(XElement e, bool gms2Row = false)
+    internal static SkillAttackData Load(XElement e, bool gms2Row = false, SkillIntern intern = null)
     {
         var a = new SkillAttackData { Gms2Row = gms2Row, Point = (string)e.Attribute("point") ?? "", TargetCount = Xml.Int(e, "targetCount"), AttackMethodType = Xml.Int(e, "attackMethodType"), BrokenOffence = Xml.Int(e, "brokenOffence"), BrokenForce = Xml.Float(e, "brokenForce"), MagicPathId = Xml.UInt(e, "magicPathID"), PointGroupId = Xml.UInt(e, "pointGroupID"), CubeMagicPathId = Xml.Int(e, "cubeMagicPathID") };
         if (e.Attribute("direction") != null) a.Direction = Xml.Int(e, "direction");
         if (e.Element("damage") is { } damage) { a.StateHitIgnore = Xml.Int(damage, "stateHitIgnore"); a.EffectHit = (string)damage.Attribute("effectHit") ?? ""; a.AttackMaterial = Xml.Int(damage, "attackMaterial"); }
-        a.Range.LoadElement(e);
-        a.Arrow.Load(e);
+        var r = new SkillRange();
+        r.LoadElement(e);
+        var w = new SkillArrow();
+        w.Load(e);
         a.Pause = SkillPause.Load(e);
-        return a;
+        if (intern == null) { a.Range = r; a.Arrow = w; return a; }
+        a.Range = intern.Of(r);
+        a.Arrow = intern.Of(w);
+        return intern.Of(a);
     }
 }
 
@@ -700,7 +709,8 @@ public sealed class SkillData
     /// count as loaded).
     /// </summary>
     /// <param name="gms2Row">The skill is from the GMS2 per-skill files (<see cref="SkillAttackData.Gms2Row"/>).</param>
-    public static SkillData Load(XElement e, Func<XElement, string, string, List<XElement>> collect, bool gms2Row = false)
+    /// <param name="intern">Shares the attack and motion values the rows of one table repeat; null makes every one its own.</param>
+    public static SkillData Load(XElement e, Func<XElement, string, string, List<XElement>> collect, bool gms2Row = false, SkillIntern intern = null)
     {
         var s = new SkillData { Id = Xml.UInt(e, "id"), OriginIdRaw = Xml.UInt(e, "originID") };
         var basic = e.Element("basic");
@@ -815,8 +825,8 @@ public sealed class SkillData
                 var md = new SkillMotionData { SequenceName = (string)m.Attribute("sequenceName") ?? "", MoveType = Xml.Int(m, "movetype"), LoopCount = Xml.Int(m, "loopCount"), MoveDistance = Xml.Float(m, "movedistance"), KeyMove = Xml.Float(m, "keyMove"), SelfInputCombo = (string)m.Attribute("selfInputCombo") ?? "",
                     WeaponSequenceName = (string)m.Attribute("weaponSequenceName") ?? "" };
                 if (m.Attribute("sequenceSpeed") != null) md.SequenceSpeed = Xml.Float(m, "sequenceSpeed");
-                foreach (var a in m.Elements("attack")) md.Attacks.Add(SkillAttackData.Load(a, gms2Row));
-                lv.Motions.Add(md);
+                foreach (var a in m.Elements("attack")) md.Attacks.Add(SkillAttackData.Load(a, gms2Row, intern));
+                lv.Motions.Add(intern != null ? intern.Of(md) : md);
             }
             // the GMS2 per-skill files move the costs into level/consume (@money, stat@sp, stat@ep); the KMS attributes stay first
             if (l.Element("consume") is { } consume)
@@ -977,13 +987,14 @@ public sealed class SkillDataTable
     Dictionary<uint, SkillData> Read()
     {
         var d = new Dictionary<uint, SkillData>();
+        var intern = new SkillIntern();
         foreach (var doc in files())        // LoadSkillFile @0x1407ee530 (:1277)
         {
             if (doc?.Root is not { } root || root.Name != "ms2") continue;
             foreach (var e in root.Elements("skill"))
             {
                 each?.Invoke(e);
-                var s = SkillData.Load(e, collect, gms2Rows);
+                var s = SkillData.Load(e, collect, gms2Rows, intern);
                 d[s.Id] = s;
             }
         }
@@ -1021,5 +1032,94 @@ public sealed class SkillTables
     {
         ushort cap = Jobs.GetSkillMaxLevel(s.Id);
         return cap != 0 ? cap : s.MaxLevelRaw;
+    }
+}
+
+/// <summary>
+/// One object per value of the attack parts and motions a table's rows repeat (a skill's levels mostly repeat their motions and
+/// attacks: 35k attacks of the KMS rows), kept while the table reads. Values are compared field by field, floats by their bits
+/// (so nothing is merged that a reader could tell apart); the rows' readers never change these objects. An attack is compared
+/// after its range and arrow were shared, a motion after its attacks were, so those compare by reference.
+/// </summary>
+public sealed class SkillIntern
+{
+    readonly Dictionary<SkillRange, SkillRange> ranges = new(new RangeValue());
+    readonly Dictionary<SkillArrow, SkillArrow> arrows = new(new ArrowValue());
+    readonly Dictionary<SkillAttackData, SkillAttackData> attacks = new(new AttackValue());
+    readonly Dictionary<SkillMotionData, SkillMotionData> motions = new(new MotionValue());
+
+    internal SkillRange Of(SkillRange v) => ranges.TryAdd(v, v) ? v : ranges[v];
+    internal SkillArrow Of(SkillArrow v) => arrows.TryAdd(v, v) ? v : arrows[v];
+    internal SkillAttackData Of(SkillAttackData v) => attacks.TryAdd(v, v) ? v : attacks[v];
+    internal SkillMotionData Of(SkillMotionData v)
+    {
+        if (motions.TryGetValue(v, out var kept)) return kept;
+        v.Attacks.TrimExcess();
+        motions.Add(v, v);
+        return v;
+    }
+
+    /// <summary>How many objects each kind kept (the sweeps' count of distinct values).</summary>
+    internal (int Ranges, int Arrows, int Attacks, int Motions) Counts => (ranges.Count, arrows.Count, attacks.Count, motions.Count);
+
+    static int B(float f) => BitConverter.SingleToInt32Bits(f);
+    static bool F(float a, float b) => B(a) == B(b);
+    static bool V(Vector3 a, Vector3 b) => F(a.X, b.X) && F(a.Y, b.Y) && F(a.Z, b.Z);
+
+    internal sealed class RangeValue : IEqualityComparer<SkillRange>
+    {
+        public bool Equals(SkillRange x, SkillRange y) => ReferenceEquals(x, y) || x != null && y != null
+            && x.Shape == y.Shape && F(x.Distance, y.Distance) && F(x.Height, y.Height) && F(x.Width, y.Width) && F(x.EndWidth, y.EndWidth)
+            && V(x.Add, y.Add) && V(x.Offset, y.Offset) && F(x.ZRotateDegree, y.ZRotateDegree)
+            && x.IncludeCaster == y.IncludeCaster && x.ApplyTarget == y.ApplyTarget && x.CastTarget == y.CastTarget && x.IgnoreNpcRanks == y.IgnoreNpcRanks
+            && x.TargetSelectType == y.TargetSelectType && x.TargetHasBuffId == y.TargetHasBuffId && x.TargetHasBuffOverlapCount == y.TargetHasBuffOverlapCount
+            && x.TargetHasNotBuffId == y.TargetHasNotBuffId && x.TargetHasBuffOwner == y.TargetHasBuffOwner && x.TargetSelectParty == y.TargetSelectParty
+            && x.TargetSelectGuild == y.TargetSelectGuild && x.TargetStatCompare == y.TargetStatCompare && x.TargetStatCompareFunction == y.TargetStatCompareFunction;
+        public int GetHashCode(SkillRange r) => HashCode.Combine(r.Shape, B(r.Distance), B(r.Height), B(r.Width), B(r.Add.Z), B(r.Offset.Y), r.ApplyTarget, r.TargetSelectType);
+    }
+
+    internal sealed class ArrowValue : IEqualityComparer<SkillArrow>
+    {
+        public bool Equals(SkillArrow x, SkillArrow y) => ReferenceEquals(x, y) || x != null && y != null
+            && x.Overlap == y.Overlap && x.NonTarget == y.NonTarget && x.BounceType == y.BounceType && x.BounceCount == y.BounceCount
+            && F(x.BounceRadius, y.BounceRadius) && x.BounceOverlap == y.BounceOverlap && x.RayPhysxTest == y.RayPhysxTest
+            && V(x.Collision, y.Collision) && V(x.CollisionAdd, y.CollisionAdd) && x.Explosion == y.Explosion && x.Effect == y.Effect
+            && x.EffectRemain == y.EffectRemain && x.EffectDestroy == y.EffectDestroy && x.TargetKeepEffect == y.TargetKeepEffect
+            && x.EffectInvoke == y.EffectInvoke && x.RayType == y.RayType && x.EffectRay == y.EffectRay;
+        public int GetHashCode(SkillArrow a) => HashCode.Combine(a.Overlap, a.NonTarget, a.BounceType, B(a.Collision.X), a.Effect, a.EffectRemain, a.EffectRay);
+    }
+
+    internal sealed class AttackValue : IEqualityComparer<SkillAttackData>
+    {
+        public bool Equals(SkillAttackData x, SkillAttackData y) => ReferenceEquals(x, y) || x != null && y != null
+            && x.Point == y.Point && x.TargetCount == y.TargetCount && x.Direction == y.Direction && x.AttackMethodType == y.AttackMethodType
+            && x.Gms2Row == y.Gms2Row && x.BrokenOffence == y.BrokenOffence && F(x.BrokenForce, y.BrokenForce) && x.MagicPathId == y.MagicPathId
+            && x.PointGroupId == y.PointGroupId && x.CubeMagicPathId == y.CubeMagicPathId && x.StateHitIgnore == y.StateHitIgnore
+            && x.EffectHit == y.EffectHit && x.AttackMaterial == y.AttackMaterial && ReferenceEquals(x.Range, y.Range) && ReferenceEquals(x.Arrow, y.Arrow)
+            && F(x.Pause.Duration, y.Pause.Duration) && F(x.Pause.ShakeDuration, y.Pause.ShakeDuration) && F(x.Pause.Amp, y.Pause.Amp);
+        public int GetHashCode(SkillAttackData a) => HashCode.Combine(a.Point, a.TargetCount, a.MagicPathId, a.PointGroupId, a.EffectHit,
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(a.Range), System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(a.Arrow));
+    }
+
+    internal sealed class MotionValue : IEqualityComparer<SkillMotionData>
+    {
+        public bool Equals(SkillMotionData x, SkillMotionData y)
+        {
+            if (ReferenceEquals(x, y)) return true;
+            if (x == null || y == null || x.SequenceName != y.SequenceName || x.WeaponSequenceName != y.WeaponSequenceName
+                || !F(x.SequenceSpeed, y.SequenceSpeed) || x.MoveType != y.MoveType || x.LoopCount != y.LoopCount
+                || !F(x.MoveDistance, y.MoveDistance) || !F(x.KeyMove, y.KeyMove) || x.SelfInputCombo != y.SelfInputCombo
+                || x.Attacks.Count != y.Attacks.Count) return false;
+            for (int i = 0; i < x.Attacks.Count; i++)
+                if (!ReferenceEquals(x.Attacks[i], y.Attacks[i])) return false;
+            return true;
+        }
+        public int GetHashCode(SkillMotionData m)
+        {
+            var h = new HashCode();
+            h.Add(m.SequenceName); h.Add(m.MoveType); h.Add(m.LoopCount); h.Add(B(m.SequenceSpeed)); h.Add(m.Attacks.Count);
+            foreach (var a in m.Attacks) h.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(a));
+            return h.ToHashCode();
+        }
     }
 }

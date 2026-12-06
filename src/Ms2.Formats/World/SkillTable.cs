@@ -83,6 +83,38 @@ public sealed class SkillMotion
     /// <summary>SkillMotionData::m_strWeaponSequenceName ("weaponSequenceName", skillleveldata.cpp:1178; "" without it): the
     /// prefix PC::FUN_141658d20 (pc.cpp:1779-1797) returns while the PC is in a skill state (0x10) playing this motion.</summary>
     public string WeaponSequenceName = "";
+
+    /// <summary>Two motions with the same value in every field (lists and the tag map by their items, floats by their bits):
+    /// the table keeps one object for them (a skill's levels mostly repeat their motions), which no reader changes.</summary>
+    internal sealed class SameValue : IEqualityComparer<SkillMotion>
+    {
+        public static readonly SameValue Instance = new();
+        static bool F(float a, float b) => BitConverter.SingleToInt32Bits(a) == BitConverter.SingleToInt32Bits(b);
+        static bool Map(Dictionary<string, string> a, Dictionary<string, string> b)
+        {
+            if (a == null || b == null) return a == b;
+            if (a.Count != b.Count) return false;
+            foreach (var (k, v) in a)
+                if (!b.TryGetValue(k, out var w) || v != w) return false;
+            return true;
+        }
+
+        public bool Equals(SkillMotion x, SkillMotion y) => ReferenceEquals(x, y) || x != null && y != null
+            && x.SequenceName == y.SequenceName && x.DoesPlayIdleOnSkillEnd == y.DoesPlayIdleOnSkillEnd && x.StartNoneBlendDelay == y.StartNoneBlendDelay
+            && x.MotionEffect == y.MotionEffect && Map(x.TagEffects, y.TagEffects) && x.HitEffects.SequenceEqual(y.HitEffects)
+            && x.LoopCount == y.LoopCount && x.AttackPoints.SequenceEqual(y.AttackPoints) && x.MoveType == y.MoveType
+            && F(x.KeyMove, y.KeyMove) && F(x.MoveDistance, y.MoveDistance) && F(x.MoveAngle, y.MoveAngle) && F(x.SequenceSpeed, y.SequenceSpeed)
+            && x.IgnoreCollisionGroups == y.IgnoreCollisionGroups && x.LoopEffect == y.LoopEffect && x.SplashInvokeEffect == y.SplashInvokeEffect
+            && x.SplashEndEffect == y.SplashEndEffect && x.SplashDurationCastEffect == y.SplashDurationCastEffect
+            && x.IgnoreOptimalHideCastEffect == y.IgnoreOptimalHideCastEffect && x.SplashCastEffectStartDelay == y.SplashCastEffectStartDelay
+            && x.EndEffect == y.EndEffect && x.LoopKeepEffect == y.LoopKeepEffect && x.LoopEndEffect == y.LoopEndEffect
+            && F(x.PushCylinder.VelH, y.PushCylinder.VelH) && F(x.PushCylinder.VelV, y.PushCylinder.VelV) && F(x.PushCylinder.Outer, y.PushCylinder.Outer)
+            && F(x.PushCylinder.Inner, y.PushCylinder.Inner) && F(x.PushCylinder.Height, y.PushCylinder.Height)
+            && x.HoldWeapon == y.HoldWeapon && x.FaceTarget == y.FaceTarget && x.WeaponSequenceName == y.WeaponSequenceName;
+
+        public int GetHashCode(SkillMotion m) => HashCode.Combine(m.SequenceName, m.MotionEffect, m.LoopCount, m.MoveType,
+            m.AttackPoints.Count, m.HitEffects.Count, BitConverter.SingleToInt32Bits(m.SequenceSpeed), m.WeaponSequenceName);
+    }
 }
 
 /// <summary>
@@ -110,6 +142,8 @@ public sealed class SkillTable
     readonly HashSet<int> immediateActive = new();
     readonly HashSet<int> notBattle = new();
     readonly Dictionary<int, SkillStateMove> stateMoves = new();
+    // one object per motion value (Add keeps the first): the KMS rows hold 22.8k motions, most of them a level repeating the last
+    readonly Dictionary<SkillMotion, SkillMotion> motions = new(SkillMotion.SameValue.Instance);
     public int Count => skills.Count;
 
     /// <summary>A per-skill file's text in the shape the skilldata rows have: the recorded GMS2 data holds a motion's attributes in a child
@@ -314,10 +348,13 @@ public sealed class SkillTable
                 foreach (var a in m.Elements("attack")) mo.AttackPoints.Add((string)a.Attribute("point") ?? "");
                 foreach (var d in m.Descendants("damage"))
                     if ((string)d.Attribute("effectHit") is { Length: > 0 } eh) mo.HitEffects.Add(eh);
+                if (!motions.TryAdd(mo, mo)) mo = motions[mo];
                 row.Motions.Add(mo);
             }
+            row.Motions.TrimExcess();
             levels.Add(row);
         }
+        levels.TrimExcess();
         skills[id] = levels;
     }
 
