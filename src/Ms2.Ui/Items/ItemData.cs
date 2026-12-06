@@ -595,6 +595,11 @@ public sealed class ItemData
     public bool IsRideItem => Type == 9;                       // :681
     /// <summary>GetRideeId (:1173): param1 of a ride item (type 9), else 0.</summary>
     public int RideeId => Type == 9 ? Param1 : 0;
+    /// <summary>StatePlayInstrumentData::GetInstrumentId @0x140dde200 (stateplayinstrumentdata.cpp:200-205): the item's property param1, the
+    /// instrument id SetInstrument takes (the OpenInstrument function itself has no param). INFERRED: no GMS2 item file writes param1 on
+    /// &lt;property&gt;; its OpenInstrument function names the instrument in its parameter instead, and every item both sets share has
+    /// KMS's param1 there (InstrumentItemTests). 0 without one.</summary>
+    public int InstrumentId => Param1 != 0 ? Param1 : FunctionName == "OpenInstrument" ? FunctionArgInt(0, 0) : 0;
     /// <summary>FUN_14053ccc0 (:687): a ride item of subtype 1.</summary>
     public bool IsMultiRideItem => IsRideItem && Subtype == 1;
     /// <summary>FUN_14053d900 (:1056).</summary>

@@ -121,7 +121,7 @@ public sealed partial class InstrumentManager
     public bool InstrumentSelected => InstrumentUid != 0;
 
     /// <summary>SetInstrument @0x140d07130: called by the local player's StatePlayInstrument::vfunc_4 (stateplayinstrumentdata.cpp:320) with the item's instrument id
-    /// (param 1 of the item function) and uid; the play dialog opens.</summary>
+    /// (GetInstrumentId: the item's property param1, <see cref="ItemData.InstrumentId"/>) and uid; the play dialog opens.</summary>
     public void SetInstrument(int id, long uid)
     {
         InstrumentId = id; InstrumentUid = uid;

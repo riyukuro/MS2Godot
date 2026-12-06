@@ -77,7 +77,8 @@ public partial class HudScene
     }
 
     /// <summary>OpenInstrument after the use request: the player's state 0x2f with sub-state 0x7d (StatePlayInstrument::vfunc_4 calls
-    /// SetInstrument with the item's instrument id, param 1 of its function) and the play dialog.</summary>
+    /// SetInstrument with the item's instrument id, StatePlayInstrumentData::GetInstrumentId @0x140dde200 (stateplayinstrumentdata.cpp:200-205):
+    /// the item's property param1, <see cref="ItemData.InstrumentId"/>) and the play dialog.</summary>
     void OpenInstrumentItem(Item item)
     {
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
@@ -101,8 +102,8 @@ public partial class HudScene
         if (instrumentMovie != null) { instrumentMovie.Host.Unload(); instrumentMovie.QueueFree(); instrumentMovie = null; }
         instrumentDialog = c;
         instrumentMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        mgr.SetInstrument(item.Data.FunctionParam1, item.Uid);
-        GD.Print($"instrument: open item {item.Data.Id} instrument {item.Data.FunctionParam1} load={instrumentMovie.Loaded}");
+        mgr.SetInstrument(item.Data.InstrumentId, item.Uid);
+        GD.Print($"instrument: open item {item.Data.Id} instrument {item.Data.InstrumentId} load={instrumentMovie.Loaded}");
         uiRoot.AddChild(instrumentMovie);
     }
 
