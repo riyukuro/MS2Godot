@@ -174,6 +174,32 @@ public class LiveInteractObjectsTests
     }
 
     [Test]
+    public void AFieldLoadGatheringObjectTakesAMasteryMarkAndTheListCountsItsChanges()
+    {
+        // CInteractGatheringObject::vfunc_1 (interactobject.cpp:1443) registers the field load's gathering objects with the mark too;
+        // those are never added by the server (SSG_INTERACT_ADD makes only mesh and billboard objects), so a mark that waited for
+        // an added object never showed one
+        var host = new Host();
+        var tbl = MakeTable(new InteractObjectRow { Id = 600, Type = InteractObjectMessage.KindGathering, InteractionDistance = 200 },
+            new InteractObjectRow { Id = 100, Type = InteractObjectMessage.KindMesh, InteractionDistance = 200 });
+        var live = new LiveInteractObjects(host, tbl);
+        int v0 = live.Version;
+        live.Attach(new[] { XblockEntity("gather-1", 600, new Vec3(0, 0, 0)), XblockEntity("mesh-1", 100, new Vec3(500, 0, 0)) });
+        var gather = live.ByName("gather-1");
+        Assert.That(gather, Is.Not.Null);
+        Assert.That(gather.Spawned, Is.False, "a field load object");
+        Assert.That(gather.HasMasteryMark, Is.True);
+        Assert.That(live.ByName("mesh-1").HasMasteryMark, Is.False);
+        Assert.That(live.Version, Is.Not.EqualTo(v0), "the load's adds change the list");
+        int v1 = live.Version;
+        live.Apply(new InteractObjectMessage { Mode = InteractObjectMessage.ModeState, Name = "gather-1", State = 1, Kind = InteractObjectMessage.KindGathering });
+        Assert.That(live.Version, Is.EqualTo(v1), "a state change leaves the list as it is");
+        live.Apply(new InteractObjectMessage { Mode = InteractObjectMessage.ModeRemove, Name = "gather-1" });
+        Assert.That(live.ByName("gather-1"), Is.Null);
+        Assert.That(live.Version, Is.Not.EqualTo(v1), "a removal changes the list");
+    }
+
+    [Test]
     public void MessagesBeforeAttachAreHeldAndAppliedToLowercaseUuids()
     {
         var host = new Host();

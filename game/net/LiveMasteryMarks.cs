@@ -103,7 +103,7 @@ public sealed partial class LiveMasteryMarks : CanvasLayer, IMovieLayer
     }
 
     MasteryObjectMarkController.Node FindNode(string name) =>
-        byName.TryGetValue(name, out var o) && o.Spawned && nodes.TryGetValue(o, out var n) && Objects?.ByName(name) == o ? Refresh(o, n) : null;
+        byName.TryGetValue(name, out var o) && nodes.TryGetValue(o, out var n) && Objects?.ByName(name) == o ? Refresh(o, n) : null;
 
     static MasteryObjectMarkController.Node Refresh(LiveInteractObject o, MasteryObjectMarkController.Node n)
     {
@@ -125,16 +125,24 @@ public sealed partial class LiveMasteryMarks : CanvasLayer, IMovieLayer
         return false;
     }
 
-    /// <summary>AddNodeMark for each gathering object made since the last frame; a gone one's entry is dropped with its object.</summary>
+    LiveInteractObjects syncedObjects;
+    int syncedVersion;
+
+    /// <summary>AddNodeMark for each gathering object made since the last frame, the field load's ones included (vfunc_1 runs for
+    /// every CInteractGatheringObject the field makes); a gone one's entry is dropped with its object. The list is walked only
+    /// when it changed.</summary>
     void Sync()
     {
         var objects = Objects;
         if (objects == null) return;
+        if (objects == syncedObjects && objects.Version == syncedVersion) return;
+        syncedObjects = objects;
+        syncedVersion = objects.Version;
         var all = objects.All;
         for (int i = 0; i < all.Count; i++)
         {
             var o = all[i];
-            if (o.Kind != Ms2.Net.Packets.InteractObjectMessage.KindGathering || !o.Spawned || nodes.ContainsKey(o)) continue;
+            if (!o.HasMasteryMark || nodes.ContainsKey(o)) continue;
             var n = Refresh(o, new MasteryObjectMarkController.Node { Name = o.Name });
             nodes[o] = n;
             byName[o.Name] = o;

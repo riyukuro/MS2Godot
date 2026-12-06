@@ -174,6 +174,9 @@ public sealed class LiveInteractObject
     public int RowId;
     /// <summary>vfunc_5(): 1 Mesh, 2 Telescope, 3 UI, 4 Web, 5 DisplayImage, 6 Gathering, 7 GuildPoster, 8 BillBoard, 9 WatchTower.</summary>
     public byte Kind;
+    /// <summary>CInteractGatheringObject::vfunc_1 (@0x141402430, interactobject.cpp:1443) registers every gathering object it makes
+    /// with UIMasteryObjectMark (AddNodeMark): the field load's ones as much as the added ones.</summary>
+    public bool HasMasteryMark => Kind == InteractObjectMessage.KindGathering;
     /// <summary>m_nState: 0 normal, 1 reactable, 2 hidden.</summary>
     public byte State;
     public Vec3 Position, Rotation;
@@ -275,6 +278,8 @@ public sealed class LiveInteractObjects : ICastingEventListener
 
     public bool Attached { get; private set; }
     public IReadOnlyList<LiveInteractObject> All => list;
+    /// <summary>Counts every add to and removal from <see cref="All"/>, so a per-frame reader can skip an unchanged list.</summary>
+    public int Version { get; private set; }
     public LiveInteractObject Current => polled;
     public bool IsGatheringCurrent => polledGathering;
     public bool IsCasting => castingActive;
@@ -320,6 +325,7 @@ public sealed class LiveInteractObjects : ICastingEventListener
                 };
                 byName[name] = obj;
                 list.Add(obj);
+                Version++;
                 host.OnObjectStateChanged(obj);   // CInteractObject::vfunc_1 ends with vfunc_3(nState), here 0 (interactobject.cpp:369)
             }
         }
@@ -800,6 +806,7 @@ public sealed class LiveInteractObjects : ICastingEventListener
         if (byName.TryGetValue(key, out var existing))
         {
             list.Remove(existing);
+            Version++;
             byName.Remove(key);
         }
         // the entity's assets (:6332-6367): an MS2InteractMesh gets NifAsset and reactableAssetName only when both urns are
@@ -838,6 +845,7 @@ public sealed class LiveInteractObjects : ICastingEventListener
         };
         byName[key] = obj;
         list.Add(obj);
+        Version++;
         host.OnObjectStateChanged(obj);
     }
 
@@ -852,6 +860,7 @@ public sealed class LiveInteractObjects : ICastingEventListener
         if (obj.TelescopeActive) OnTelescopeSkip(obj);   // ~CInteractTelescopeObject (interactobject.cpp:956-960)
         byName.Remove(obj.Name);
         list.Remove(obj);
+        Version++;
         host.OnObjectRemoved(obj);
     }
 

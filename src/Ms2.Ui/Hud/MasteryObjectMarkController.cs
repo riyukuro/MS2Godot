@@ -59,6 +59,8 @@ public sealed class MasteryObjectMarkController : UiController
         public int Shown, Enabled;
         public string Prop = "", ObjName = "", Type = "", Status = "";
         public bool Visible;
+        /// <summary>The stage point last sent with setPosition (NaN: none yet); an unchanged point is not sent again.</summary>
+        public double X = double.NaN, Y = double.NaN;
     }
 
     /// <summary>The screen point of a point: the stage x and y of the projected point (before the pitch shift), and the shift
@@ -152,7 +154,12 @@ public sealed class MasteryObjectMarkController : UiController
                 SetVisible(m, false);                 // pEntity->vfunc_3(0), the tooltip state left as it is
                 continue;
             }
-            Host.Invoke(m.Clip, "setPosition", (double)(s.X + OffsetX), (double)(s.Y + s.Shift + OffsetY));
+            double x = s.X + OffsetX, y = s.Y + s.Shift + OffsetY;
+            if (x != m.X || y != m.Y)
+            {
+                Host.Invoke(m.Clip, "setPosition", x, y);
+                m.X = x; m.Y = y;
+            }
             int show = dist < TooltipDistance && Usable(n) ? 1 : 0;
             if (!SameLevel(n)) show = 0;
             if (m.Shown != show)

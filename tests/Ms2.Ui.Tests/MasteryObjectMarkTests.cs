@@ -114,6 +114,24 @@ public class MasteryObjectMarkTests
         Assert.That(r.Num(m.Clip, "y"), Is.EqualTo(204).Within(0.01));
     }
 
+    [Test]
+    [GameData]
+    public void AnUnchangedScreenPointIsNotSentAgain()
+    {
+        var r = new Rig();
+        var m = Mark(r, r.Add("a", Recipe().Id));
+        r.C.Process();
+        Assert.That(r.Num(m.Clip, "x"), Is.EqualTo(100).Within(0.01));
+        // the clip moved by hand: a frame with the same screen point leaves it where it is (no setPosition)
+        r.Host.Set(m.Clip, "x", 1.0);
+        r.C.Process();
+        Assert.That(r.Num(m.Clip, "x"), Is.EqualTo(1).Within(0.01), "the same point is not sent again");
+        r.Screen = new MasteryObjectMarkController.Screen(110, 200, 7);
+        r.C.Process();
+        Assert.That(r.Num(m.Clip, "x"), Is.EqualTo(110).Within(0.01), "a moved point is sent");
+        Assert.That(r.RT.Errors, Is.Empty);
+    }
+
     static MasteryObjectMarkController.Mark Mark(Rig r, MasteryObjectMarkController.Node n) => r.C.Nodes[n.Name];
 
     [Test]
