@@ -330,6 +330,7 @@ public sealed class DynamicActionDialogController : UiController, IMessageBoxLis
     public bool OnKey(int key)
     {
         if (!CapturingKey || key == 0) return false;
+        if (key == 1) return false;   // DIK Escape: UIDialog::vfunc_13 runs first and closes the window (uidialog.cpp:848, vfunc_69)
         if (!KeyTable.IsKeyRebindable(key))
         {
             ClearBind();

@@ -440,10 +440,22 @@ public class DynamicActionDialogTests
         // vfunc_13 :258-261: IsKeyRebindable false -> m_178.Clear and box 0x84c
         var k = LoadKeys();
         k.R.C.OnCallback("onFocusIn", new object[] { k.A });
-        Assert.That(k.R.C.OnKey(1), Is.True);
+        Assert.That(k.R.C.OnKey(0x1c), Is.True);
         Assert.That(k.R.Boxes.Single().Msg, Is.EqualTo(MessageBoxData.Common(0x84c)));
         Assert.That(k.R.C.CapturingKey, Is.False);
         Assert.That(k.R.C.OnKey(k.Free), Is.False, "nothing is being bound any more");
+    }
+
+    [Test]
+    [GameData]
+    public void EscapeWhileBindingIsLeftToTheWindowClose()
+    {
+        // vfunc_13 :214: UIDialog::vfunc_13 runs before the bind and closes the window on Escape (uidialog.cpp:848-851)
+        var k = LoadKeys();
+        k.R.C.OnCallback("onFocusIn", new object[] { k.A });
+        Assert.That(k.R.C.OnKey(1), Is.False, "Escape goes on to the dialog close");
+        Assert.That(k.R.Boxes, Is.Empty);
+        Assert.That(k.R.C.CapturingKey, Is.True);
     }
 
     [Test]
