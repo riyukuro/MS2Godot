@@ -155,6 +155,8 @@ public partial class LiveSession
     public event System.Action<Ms2.Net.Packets.HideAndSeekWatch> HideAndSeekWatchReceived;
     /// <summary>HideAndSeek mode 8 for the own PC: the result dialog's round and winner reward.</summary>
     public event System.Action<Ms2.Net.Packets.HideAndSeekResult> HideAndSeekResultReceived;
+    /// <summary>HideAndSeek mode 3 for the own PC: the end (the life bar 0x4efc closes).</summary>
+    public event System.Action<Ms2.Net.Packets.HideAndSeekEnd> HideAndSeekEndReceived;
 
     /// <summary>Every field PC's hide and seek record by object id (PC::GetHideAndSeekInfo), in the id order of the world's player
     /// map; a record for a PC that is not in the field is dropped as the client's FindPCById returns none.</summary>
@@ -177,10 +179,10 @@ public partial class LiveSession
     }
 
     /// <summary>HideAndSeek (RecvOp 0x12B, CSceneStateGame::OnHideAndSeek): mode 0 reads the record of a field PC (kept for the
-    /// own one), mode 7 is the own PC's watch dialog and mode 8 its result dialog; another PC's watch or result does nothing (the
-    /// MyPC cast fails, :5331-5333, :5356-5358). STILL-OPEN: modes 1 (hide the
-    /// entities), 2-4 (the life bar 0x4efc) and 5/6 (the skill sets), scenestategame.cpp:5225-5320;
-    /// neither server sends HideAndSeek yet.</summary>
+    /// own one), mode 3 is the own PC's end (the life bar closes; the arcade games end with it), mode 7 its watch dialog and mode 8
+    /// its result dialog; another PC's end, watch or result does nothing (the MyPC cast fails, :5277-5279, :5331-5333, :5356-5358).
+    /// STILL-OPEN: modes 1 (hide the entities), 2 and 4 (the life bar 0x4efc) and 5/6 (the skill sets), scenestategame.cpp:5225-5320,
+    /// are logged as not applied.</summary>
     void OnHideAndSeek(Ms2.Net.Packets.HideAndSeekMessage m)
     {
         if (LiveCheck) GD.Print($"live: hide and seek {m}");
@@ -195,6 +197,12 @@ public partial class LiveSession
                 break;
             case Ms2.Net.Packets.HideAndSeekResult r when r.ObjectId == selfObject:
                 HideAndSeekResultReceived?.Invoke(r);
+                break;
+            case Ms2.Net.Packets.HideAndSeekEnd e when e.ObjectId == selfObject:
+                HideAndSeekEndReceived?.Invoke(e);
+                break;
+            case Ms2.Net.Packets.HideAndSeekOther o:
+                ReadNotApplied("HideAndSeek", o.Mode);
                 break;
         }
     }

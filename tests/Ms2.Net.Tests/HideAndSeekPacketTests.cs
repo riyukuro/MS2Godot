@@ -52,8 +52,15 @@ public class HideAndSeekPacketTests {
     }
 
     [Test]
+    public void ModeThreeReadsTheEnd() {
+        var r = R(w => { w.WriteByte(3); w.WriteInt(42); });
+        Assert.That(HideAndSeekMessage.Read(r), Is.EqualTo(new HideAndSeekEnd(42)), "scenestategame.cpp:5274-5287");
+        Assert.That(r.Available, Is.EqualTo(0));
+    }
+
+    [Test]
     public void OtherModesKeepTheirMode() {
-        foreach (byte mode in new byte[] { 1, 2, 3, 4, 5, 6 }) {
+        foreach (byte mode in new byte[] { 1, 2, 4, 5, 6 }) {
             var m = HideAndSeekMessage.Read(R(w => { w.WriteByte(mode); w.WriteInt(1); }));
             Assert.That(m, Is.EqualTo(new HideAndSeekOther(mode)), $"mode {mode}");
         }

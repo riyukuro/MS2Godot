@@ -35,10 +35,15 @@ public partial class HudScene
         live.HideAndSeekWatchReceived += onWatch;
         Action<HideAndSeekResult> onResult = r => OnHideAndSeekResult(live, r);
         live.HideAndSeekResultReceived += onResult;
+        // mode 3 for the own PC (scenestategame.cpp:5274-5287): CloseDialog(0x4efc). The main player info's hide and seek slot mode
+        // and hide reason (SetHideAndSeekSlotMode, SetHideReason) have no home in this HUD.
+        Action<HideAndSeekEnd> onEnd = _ => { if (arcadeLife is { IsClosed: false } && arcadeLifeMovie != null) arcadeLife.Close(); };
+        live.HideAndSeekEndReceived += onEnd;
         unwatchHideAndSeek = () =>
         {
             live.HideAndSeekWatchReceived -= onWatch;
             live.HideAndSeekResultReceived -= onResult;
+            live.HideAndSeekEndReceived -= onEnd;
             if (hideAndSeekResultMovie != null) { hideAndSeekResultMovie.Host.Unload(); hideAndSeekResultMovie.QueueFree(); }
             hideAndSeekResultMovie = null;
             hideAndSeekResult = null;

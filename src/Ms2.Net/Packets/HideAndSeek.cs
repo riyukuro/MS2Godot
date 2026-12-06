@@ -3,11 +3,11 @@ using Maple2.PacketLib.Tools;
 
 namespace Ms2.Net.Packets;
 
-/// <summary>Inbound HideAndSeek: u8 mode, then a mode's body. Modes 0 (a player's record), 7 (the watch dialog) and 8 (the result dialog) are read;
-/// the others (1 hidden props, 2 life bar, 3 end, 4 life, 5/6 skill sets) keep only their mode.</summary>
+/// <summary>Inbound HideAndSeek: u8 mode, then a mode's body. Modes 0 (a player's record), 3 (the end), 7 (the watch dialog) and 8
+/// (the result dialog) are read; the others (1 hidden props, 2 life bar, 4 life, 5/6 skill sets) keep only their mode.</summary>
 public abstract record HideAndSeekMessage(byte Mode)
 {
-    public const byte InfoMode = 0, WatchMode = 7, ResultMode = 8;
+    public const byte InfoMode = 0, EndMode = 3, WatchMode = 7, ResultMode = 8;
 
     public static HideAndSeekMessage Read(ByteReader r)
     {
@@ -15,6 +15,7 @@ public abstract record HideAndSeekMessage(byte Mode)
         return mode switch
         {
             InfoMode => HideAndSeekInfo.ReadBody(r),
+            EndMode => new HideAndSeekEnd(r.ReadInt()),
             WatchMode => new HideAndSeekWatch(r.ReadInt(), r.ReadInt(), r.ReadBool(), r.ReadBool()),
             ResultMode => new HideAndSeekResult(r.ReadInt(), r.ReadInt(), r.ReadInt(), r.ReadInt(), r.ReadInt()),
             _ => new HideAndSeekOther(mode),
@@ -41,6 +42,11 @@ public sealed record HideAndSeekInfo(int ObjectId, bool InGame, bool Caught, boo
         return new HideAndSeekInfo(id, inGame, caught, flag3, exp, kills, team, hider);
     }
 }
+
+/// <summary>Mode 3 (scenestategame.cpp:5274-5287): i32 the player's id. For the own PC only: the main player info leaves its hide and
+/// seek slot mode (SetHideAndSeekSlotMode(false), SetHideReason(2, true)) and the life bar 0x4efc closes. The arcade games end with it
+/// too.</summary>
+public sealed record HideAndSeekEnd(int ObjectId) : HideAndSeekMessage(EndMode);
 
 /// <summary>Mode 7 (scenestategame.cpp:5318-5340): i32 the player's id, i32 the value, bool show, bool the fold flag. For the
 /// own PC only: show sets the watch dialog's value, character and flag and opens it (0x4f91), else closes it.</summary>
