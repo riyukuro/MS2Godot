@@ -15,7 +15,7 @@ namespace Ms2Godot.Tests;
 /// times the aspect. Then a lock mode with a FOV of 20 (a cut scene's): the drawn window (the Frustum projection's size)
 /// follows that FOV, and the follow mode's again when it ends.
 ///   godot-mono --headless --path . res://tests/field_camera.tscn -- --field 52000100_qd --no-npcs
-/// Quits with 0 when it holds, 1 when not, 2 when the field does not load in time.
+/// --shot <png> saves the lock mode's frame (a display run). Quits with 0 when it holds, 1 when not, 2 when the field does not load in time.
 /// </summary>
 public partial class FieldCameraCheck : Node
 {
@@ -52,6 +52,8 @@ public partial class FieldCameraCheck : Node
         void Check(bool ok, string what) { GD.Print($"field camera: {(ok ? "ok" : "FAIL")} {what}"); if (!ok) fails++; }
         if (stage == 1)
         {
+            // --shot <png>: the lock mode's frame is saved once it is drawn (a frame the viewport finished)
+            if (ShotPath() is { } shot && shotWait++ < 3) { if (shotWait == 3) GetViewport().GetTexture().GetImage().SavePng(shot); return; }
             // a lock mode's FOV of 20 is on screen: the Frustum projection's window is the near-plane height of that FOV
             // (Field.RasterOrigin), not the follow mode's, which a bare Fov set kept
             Check(cam != null && Mathf.IsEqualApprox(cam.Fov, 20f), $"lock mode fov {cam?.Fov}, want 20");
@@ -89,7 +91,14 @@ public partial class FieldCameraCheck : Node
         stage = 1;
     }
 
-    int stage, fails;
+    int stage, fails, shotWait;
+
+    static string ShotPath()
+    {
+        var a = OS.GetCmdlineUserArgs();
+        int i = System.Array.IndexOf(a, "--shot");
+        return i >= 0 && i + 1 < a.Length ? a[i + 1] : null;
+    }
 
     /// <summary>The near-plane height of <paramref name="fov"/> (keep height), the window Field.RasterOrigin gives.</summary>
     static float Window(float near, float fov) => 2f * near * Mathf.Tan(Mathf.DegToRad(fov) * 0.5f);
