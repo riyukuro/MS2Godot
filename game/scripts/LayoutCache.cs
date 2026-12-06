@@ -83,7 +83,7 @@ public static class LayoutCache
             try { return LayoutCodec.Read(bytes, withLibrary); }
             catch (Exception e)
             {
-                s.Store.Remove(Piece(key), s.Config + "," + key);
+                s.Store.Remove(Piece(key), CacheStore.Key(Piece(key), s.Config + "," + key, Build));
                 EngineCalls.Warn($"layout cache: {key}: unreadable ({e.GetType().Name}: {e.Message}); built from the movie");
                 return withLibrary ? full() : plain();
             }

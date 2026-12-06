@@ -104,6 +104,16 @@ public class TableFormTests
         Assert.That(code, Does.Contain("\"form\" + LayoutCodec.Version"), "the layouts' build part is the format version");
     }
 
+    [Test]
+    public void AnUnreadableLayoutRemovesTheFileItRead()
+    {
+        // CacheStore.Remove takes the whole key (piece|build|config) as Get wrote it; the config part alone names
+        // another file, so the unreadable one stayed and every load rebuilt the layout from the movie
+        var code = Regex.Replace(Regex.Replace(FormGuard.Read(LayoutCacheFile), @"///.*", ""), @"//.*", "");
+        Assert.That(code, Does.Contain("Remove(Piece(key), CacheStore.Key(Piece(key), s.Config + \",\" + key, Build))"));
+        Assert.That(code, Does.Not.Contain("Remove(Piece(key), s.Config"));
+    }
+
     // ---- pack indexes: PackIndex.cs and the archive reader package (its build id is in the key), keyed by PackIndex.FormVersion ----
     const int IndexRecordedVersion = 1;
     const string IndexRecordedHash = "c370a82167de41a1";
