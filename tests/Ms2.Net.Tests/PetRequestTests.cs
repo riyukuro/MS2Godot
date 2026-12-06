@@ -55,6 +55,21 @@ public class PetRequestTests
     }
 
     [Test]
+    public void EvolveWritesThePetUid()
+    {
+        // TabContentsPetEvolution::OnPetEnchant @0x140acaf50 with the points reached: u8 0x11, i64 the pet uid
+        Assert.That(Hex(new PetEvolveRequest(0x1122334455667788), Outbound.RequestPet), Is.EqualTo("11" + "8877665544332211"));
+    }
+
+    [Test]
+    public void EvolutionPointWritesThePetThenEachUidWithoutCounts()
+    {
+        // TabContentsPetEvolution::OnPetEnchant @0x140acaf50 short of the points: u8 0x12, i64 the pet uid, i16 n, n x i64 uid
+        Assert.That(Hex(new PetEvolutionPointRequest(0x1122334455667788, new long[] { 0x0102030405060708, 2 }), Outbound.RequestPet),
+            Is.EqualTo("12" + "8877665544332211" + "0200" + "0807060504030201" + "0200000000000000"));
+    }
+
+    [Test]
     public void ViewOtherWritesTheOwnerAndThePetUid()
     {
         // UIPopUpMenu::SendRequestPet @0x141a86ad0: u8 0x10, i64 the owner's character id, i64 the pet uid

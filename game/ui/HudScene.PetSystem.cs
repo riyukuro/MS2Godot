@@ -86,6 +86,8 @@ public partial class HudScene
         c.ServerTime = () => live.ServerTime;
         c.Notice = SystemNotice;
         c.SystemSound = key => FieldAudio.Instance?.PlayUi(key);
+        c.ChatCommand = text => live.SendChat(new UserChatRequest(0, text, "", 0));
+        c.PetEvolved = uid => inventory?.RefreshItemSlot(uid);   // PC::SetPetItem: the pet item is read from the inventory here
         BindBoxAnswers();
     }
 
@@ -94,6 +96,12 @@ public partial class HudScene
         hudModel.HasLocalPlayer
         && PetSystemDialogController.AnswerBindPet<PetComposePage>(PetSystemOpen ? petSystem : null, uid => inventory?.FindItem(uid),
             button, itemUid, p => p.SendComposeRequest(true));
+
+    /// <summary>HandleEvolutionBindPetButton's answer (uimessagebox.cpp:1720) on the open pet window's evolution page.</summary>
+    bool PetEvolutionBindPet(int button, long itemUid) =>
+        hudModel.HasLocalPlayer
+        && PetSystemDialogController.AnswerBindPet<PetEvolutionPage>(PetSystemOpen ? petSystem : null, uid => inventory?.FindItem(uid),
+            button, itemUid, p => p.OnPetEnchant(true));
 
     /// <summary>UIOtherPetSystemDialog::ShowPet(owner, pet): a closed window opens with the pet, an open one takes it.</summary>
     void ShowOtherPet(Ms2Godot.Net.LiveSession live, int owner, EquipItem e)

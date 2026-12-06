@@ -168,3 +168,36 @@ public sealed record PetComposeRequest(long PetUid, IReadOnlyList<(long Uid, int
         foreach (var (uid, count) in Items) { w.WriteLong(uid); w.WriteInt(count); }
     }
 }
+
+/// <summary>Outbound RequestPet u8 0x11 + i64 the pet's item uid: the evolution of a pet with its points.
+/// TabContentsPetEvolution::OnPetEnchant @0x140acaf50 (tabcontentspetevolution.cpp) sends it when the pet's evolution point reaches
+/// CExpTable::GetPetEvolution of its level limit and rarity.</summary>
+public sealed record PetEvolveRequest(long PetUid) : IOutPacket
+{
+    public const byte Mode = 0x11;
+
+    public Outbound Op => Outbound.RequestPet;
+
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        w.WriteLong(PetUid);
+    }
+}
+
+/// <summary>Outbound RequestPet u8 0x12 + i64 the pet's item uid + i16 n + n × i64 item uid: the evolution points from the
+/// selected pets. TabContentsPetEvolution::OnPetEnchant @0x140acaf50 writes the selection in its order, uids only.</summary>
+public sealed record PetEvolutionPointRequest(long PetUid, IReadOnlyList<long> Uids) : IOutPacket
+{
+    public const byte Mode = 0x12;
+
+    public Outbound Op => Outbound.RequestPet;
+
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        w.WriteLong(PetUid);
+        w.WriteShort((short)Uids.Count);
+        foreach (long uid in Uids) w.WriteLong(uid);
+    }
+}

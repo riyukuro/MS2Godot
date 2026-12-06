@@ -75,6 +75,13 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
     public Action<string> Notice = _ => { };
     /// <summary>PlaySystemSound(name, "").</summary>
     public Action<string> SystemSound = _ => { };
+    /// <summary>FUN_141276f80: a chat command (Unk_CommandChat kind 0) sent as the player's chat.</summary>
+    public Action<string> ChatCommand = _ => { };
+    /// <summary>The evolution's follow-up (OnEvolutionSuccess @0x140ac9520): UIInventoryDialog::RefreshItemSlot of the pet, then
+    /// PC::SetPetItem when the player's pet item is this pet.</summary>
+    public Action<long> PetEvolved = _ => { };
+    /// <summary>CInputKeyHandler::IsDebugMode (the evolution tab's debug buttons); off in the release client.</summary>
+    public Func<bool> DebugMode = () => false;
     /// <summary>CGameRule::ApplyPetComposeSale (gamerule.cpp:2837): the value itself while the sale rate is 0. STILL-OPEN: the
     /// "PetComposeSale" game event rule (m_e78) is not kept, so the rate stays 0.</summary>
     public Func<long, long> ComposeSale = v => v;
@@ -97,6 +104,7 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
     public PetInfoPage Page => page as PetInfoPage;
     public PetCollectPage Collect => tabs.OfType<PetCollectPage>().FirstOrDefault();
     public PetComposePage Compose => tabs.OfType<PetComposePage>().FirstOrDefault();
+    public PetEvolutionPage Evolution => tabs.OfType<PetEvolutionPage>().FirstOrDefault();
     public bool IsClosing => closing;
 
     internal string T(string key) => Model?.Tables.Common(key) ?? key;
@@ -119,6 +127,7 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
     {
         if (tabs.Count > 1 || !Own || Model == null) return;
         if (Model.IsFeatureEnabled(0x8d)) tabs.Add(new PetComposePage(this));
+        if (Model.IsFeatureEnabled(PetEvolutionPage.Feature)) tabs.Add(new PetEvolutionPage(this));
         if (Model.IsFeatureEnabled(0x8d)) tabs.Add(new PetCollectPage(this));
     }
 
