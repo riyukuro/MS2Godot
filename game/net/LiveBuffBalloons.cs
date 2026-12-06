@@ -18,16 +18,22 @@ namespace Ms2Godot.Net;
 /// <item>Distance (Entity m_54): BuffBallonDistance (constantsblocks.cpp:740), against the actor's distance to the local
 /// player (GameObject m_unk_bc).</item>
 /// <item>Teardown (PCBase::vfunc_16, pcbase.cpp:893): an actor whose node is gone or replaced releases its balloon to the pool.</item>
+/// <item>Entity::vfunc_8's PC tests (action state 0x3f, the hidden flag, FUN_141674bc0, IsDead): another player's from
+/// <see cref="PcHudFeed"/> on each change; the local player's dead flag per frame.</item>
 /// </list>
-/// STILL-OPEN: Entity::vfunc_8's action state 0x3f test and the riding / FUN_141674bc0 tests are not fed (never hidden by
-/// them); PC::vfunc_84's ProgressiveLoading test is not fed (a live player's model counts as added, as for the chat balloons).
+/// STILL-OPEN: PC::vfunc_84's ProgressiveLoading test is not fed (a live player's model counts as added, as for the chat
+/// balloons); the local player's state 0x3f and hidden tests are not fed.
 /// </summary>
 public sealed partial class LiveBuffBalloons : CanvasLayer, IMovieLayer
 {
     /// <summary>What the field gives for an object id: its node, its Eff_UI anchor, whether it is a player, and its IsDead.</summary>
     public readonly record struct Target(Node3D Root, Func<Vector3> Anchor, bool Pc, Func<bool> Dead);
 
-    sealed class Tracked { public BuffBalloonController.Actor Actor; public Node3D Root; public Func<Vector3> Anchor; public Func<bool> Dead; }
+    sealed class Tracked
+    {
+        public BuffBalloonController.Actor Actor; public Node3D Root; public Func<Vector3> Anchor; public Func<bool> Dead;
+        public Action<PcHudState> Take;
+    }
 
     readonly BuffBalloonController controller;
     readonly MovieDialog movie;
@@ -45,6 +51,8 @@ public sealed partial class LiveBuffBalloons : CanvasLayer, IMovieLayer
     public Func<int, Target?> Resolve;
     /// <summary>The local player's object id (IsUpperTargetId).</summary>
     public Func<int> SelfObjectId = () => -1;
+    /// <summary>The field's PC feed of the HUD entity parts; none in a bare layer.</summary>
+    public Func<PcHudFeed> Feed;
     /// <summary>The local player: the distance is measured from it.</summary>
     public Func<Node3D> Viewer;
 
@@ -121,6 +129,7 @@ public sealed partial class LiveBuffBalloons : CanvasLayer, IMovieLayer
             Actor = new BuffBalloonController.Actor { ObjectId = objectId, Offset = target.Pc ? pcOffset : npcOffset },
             Root = target.Root, Anchor = target.Anchor, Dead = target.Dead,
         };
+        if (target.Pc) FeedPc(objectId, t);
         actors[objectId] = t;
         byActor[t.Actor] = t;
         return t;
@@ -131,6 +140,17 @@ public sealed partial class LiveBuffBalloons : CanvasLayer, IMovieLayer
         if (!actors.Remove(objectId, out var t)) return;
         byActor.Remove(t.Actor);
         controller.Remove(t.Actor);
+        if (t.Take != null) Feed?.Invoke()?.DetachPart(objectId, t.Take);
+    }
+
+    /// <summary>Another player's actor takes Entity::vfunc_8's PC inputs (state 0x3f, hidden, buff list, IsDead; uihudentity.cpp
+    /// :185-214) from the field's feed on each change; the local player's and an npc's read their dead flag per frame.</summary>
+    void FeedPc(int objectId, Tracked t)
+    {
+        if (objectId == SelfObjectId() || Feed?.Invoke() is not { } feed) return;
+        var a = t.Actor;
+        t.Take = s => { a.StateHidden = s.StateHidden; a.Hidden = s.Hidden; a.Dead = s.Dead; };
+        feed.AttachPart(objectId, t.Take);
     }
 
     public override void _Process(double delta)
@@ -154,7 +174,7 @@ public sealed partial class LiveBuffBalloons : CanvasLayer, IMovieLayer
                 eye = viewer != null && IsInstanceValid(viewer) ? viewer.GlobalPosition : camera.GlobalPosition;
             }
             t.Actor.Distance = eye.DistanceTo(t.Root.GlobalPosition);
-            t.Actor.Dead = t.Dead?.Invoke() ?? false;
+            if (t.Take == null) t.Actor.Dead = t.Dead?.Invoke() ?? false;
         }
         if (gone.Count > 0) { foreach (var id in gone) Drop(id); gone.Clear(); }
         if (!any) return;

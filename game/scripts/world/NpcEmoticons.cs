@@ -465,6 +465,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
             pcs[gone].Gems.CharEffect?.Remove();
             balloons.RemovePc(pcs[gone].Balloon);
             profiles?.Remove(pcs[gone].Profile);      // FUN_141a8fbd0 (pcbase.cpp:895)
+            s.PcHud.Detach(gone);
             byPcBalloon.Remove(pcs[gone].Balloon);
             pcOrder.Remove(pcs[gone]);
             pcs.Remove(gone);
@@ -523,12 +524,13 @@ public sealed partial class NpcEmoticons : CanvasLayer
                     {
                         ObjectId = id, CharacterId = v.Char,
                         ImagePath = Ms2Godot.Net.ProfileImageService.Images.Path(v.Char, v.Picture, true),
-                        Dead = s.PcDead(id),
                         // PC::vfunc_85's chat balloon entity, active (a PC without one has none up)
                         ChatBalloonActive = () => balloons.Entities.TryGetValue(pid, out var be) && be.Active,
                     };
                     profiles.ModelLoaded(x.Profile);
                 }
+                // the parts' Entity::vfunc_8 PC tests (state 0x3f, hidden, buff list, dead) from the field's feed
+                s.PcHud.Attach(id, b, x.Profile);
             }
             x.Name = v.Name; x.Root = v.Root; x.Anchor = v.Anchor; x.Couple.Name = v.Name;
             // the path again only when the picture or the images changed (each ask splits the key and checks the file)
@@ -749,9 +751,9 @@ public sealed partial class NpcEmoticons : CanvasLayer
         }
         // GameObject m_unk_bc of the PCs: from the focus (the local player)
         foreach (var x in pcOrder) if (IsInstanceValid(x.Root)) x.Balloon.Distance = eye.DistanceTo(x.Root.GlobalPosition);
-        if (profiles != null && Ms2Godot.Net.LiveSession.Instance is { } ls)
+        if (profiles != null)
             foreach (var x in pcOrder)
-                if (x.Profile != null) { x.Profile.Distance = x.Balloon.Distance; x.Profile.Dead = ls.PcDead(x.Id); }
+                if (x.Profile != null) x.Profile.Distance = x.Balloon.Distance;
         // PC::vfunc (pc.cpp:4476): each PC's couple effect system's Update (only the own linked one acts)
         foreach (var x in pcOrder) x.Couple?.Update();
         layer = MovieLayerHost.Layers.IsVisible(CommonDepth.Emoticon);

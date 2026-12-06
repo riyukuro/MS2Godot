@@ -90,6 +90,19 @@ public sealed partial class RemoteLayer : Node3D
     public Func<int, bool> ItemExists;
     /// <summary>The pc whose npc force zones (Player.ForceNpcs) the layer fills each frame: the live session's own player.</summary>
     public Func<Player> ForcedPc = static () => LiveSession.Instance?.OwnPlayer;
+    /// <summary>The field's PC feed of the HUD entity parts (the chat balloon, the profile image); none in a bare layer.</summary>
+    public Ms2.Ui.Hud.PcHudFeed Hud;
+
+    /// <summary>
+    /// UIHudEntity::Entity::vfunc_8's PC inputs (@0x140f490b0, uihudentity.cpp:185-214) of another player, given to the
+    /// parts at each change of one: its action state (0x3f), its dead flag (IsDead, the n of every PC part), its hide
+    /// reasons and ridee (FUN_14123c660 as the test reads it) and its buff list's hide (FUN_141674bc0).
+    /// </summary>
+    void FeedHud(Remote r)
+    {
+        if (Hud == null || r.Pc == null) return;
+        Hud.Set(r.ObjectId, Ms2.Ui.Hud.PcHudState.Of(r.Pc.States.Cur, r.Pc.States.Dead, r.Pc.BarCulled, r.Buffs?.IsHidden ?? false));
+    }
 
     readonly ModelBuilder builder;
     readonly EquipApplier equip;
@@ -676,6 +689,7 @@ public sealed partial class RemoteLayer : Node3D
         {
             Resolve = BalloonTarget,
             SelfObjectId = () => Tracker.SelfObjectId,
+            Feed = () => Hud,
             Viewer = () => LiveSession.Instance?.OwnPlayer,
         });
         if (balloons.Controller is { } balloonCtl) balloonCtl.CameraReady = OwnPcInField;
@@ -684,6 +698,7 @@ public sealed partial class RemoteLayer : Node3D
         {
             Resolve = ShieldTarget,
             SelfObjectId = () => Tracker.SelfObjectId,
+            Feed = () => Hud,
             Viewer = () => LiveSession.Instance?.OwnPlayer,
             InParty = id => LiveSession.Instance?.Party is { PartyId: not 0 } p && p.Find(id) != null,
         });
@@ -1147,6 +1162,11 @@ public sealed partial class RemoteLayer : Node3D
             StanceBar = StanceBarLive, StanceUpperTargetId = UpperTargetLive,
         };
         r.Death.BuffsDisableRevival = () => r.Buffs.IsDisableRevivalHere;
+        // the HUD entity parts' PC tests, on each change of their inputs (the state change below, the dead flag, a hide
+        // reason, a ride on or off, the buff list's hide)
+        pc.States.DeadChanged = () => FeedHud(r);
+        pc.HideChanged = () => FeedHud(r);
+        FeedHud(r);
         EffectOwners.Register(r.Buffs, r.Pc?.Body, r.Visual);   // an effect on this PC reads its sound pitch (EffectOwners.Of)
         r.Death.Revival.Apply(u);   // OnAddUser (scenestategame.cpp:11280-11281): the confirm end tick and count, the flag
         // OnAddUser (scenestategame.cpp:11189-11192): the new PC's PC::vfunc_135 before its model, after the dead flag (a dead
@@ -1171,7 +1191,12 @@ public sealed partial class RemoteLayer : Node3D
         var dummies = Ms2.Formats.World.EffectDummyTable.Load(packs).Pc(u.User.Gender);
         EffectAttach.SetDummies(visual, dummies, md.RootName);
         var model = visual.GetNodeOrNull<Node3D>("Model");
-        r.Anchor = () => World.DummyAnchor.Point(dummies, "Eff_UI", model, md.RootName) ?? root.GlobalPosition;
+        // UIHudEntity::Entity::vfunc_10 (@0x140f491e0, uihudentity.cpp:223-250): the actor's node, or its ridee's when the
+        // actor is hidden (FUN_14123c660, a hideRider mount) and rides (GetRidee)
+        r.Anchor = () => Ms2.Ui.Hud.PcHudState.AnchorOnRidee(r.Pc.IsHidden, r.Ridee != null)
+                && r.Ridee.Mount?.EffectPoint("Eff_UI") is { } onRidee
+            ? onRidee : World.DummyAnchor.Point(dummies, "Eff_UI", model, md.RootName) ?? root.GlobalPosition;
+        tags.SetAnchor(root, r.Anchor);
         r.NodePosition = node =>
         {
             var at = string.IsNullOrEmpty(node) ? root.GlobalPosition
@@ -1212,12 +1237,12 @@ public sealed partial class RemoteLayer : Node3D
         SetRemoteFace(r);
         pc.NameTagOffset = v => tags.SetExtraOffset(root, v);
         pc.HpBarOffset = v => bars.SetExtraOffset(root, v);
-        if (LiveSession.LiveCheck)
-            pc.States.StateChanged = s =>
-            {
-                if (s is RemotePcStates.StateEmotion or RemotePcStates.StateEmotionIdle)
-                    GD.Print($"live: other player {r.Name} emotion state {s:x} sub {pc.States.Sub:x}");
-            };
+        pc.States.StateChanged = s =>
+        {
+            FeedHud(r);   // the parts' state 0x3f test (GetCurStateId, uihudentity.cpp:193)
+            if (LiveSession.LiveCheck && s is RemotePcStates.StateEmotion or RemotePcStates.StateEmotionIdle)
+                GD.Print($"live: other player {r.Name} emotion state {s:x} sub {pc.States.Sub:x}");
+        };
         pc.States.DeadLeft = pc.LeaveDead;
         // StateCoupleEmotion: the partner (any PC, the own one too), the genders, the row, the table and the path nifs
         pc.CoupleObjectId = r.ObjectId;
@@ -1358,7 +1383,7 @@ public sealed partial class RemoteLayer : Node3D
                 case UserAddedEvent add:
                     if (add.User.User.CharacterId == selfCharacter) break;
                     // a replaced or leaving PC: ~PC frees its kept invincible effect m_n1060 (pc.cpp:764-768)
-                    if (users.Remove(add.User.ObjectId, out var old)) { old.Buffs?.ClearAll(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); tags.Remove(old.Root); bars.Remove(old.Root); old.Death.Free(); FreeRidee(old); old.Pc.Free(); }
+                    if (users.Remove(add.User.ObjectId, out var old)) { Hud?.Remove(old.ObjectId); old.Buffs?.ClearAll(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); tags.Remove(old.Root); bars.Remove(old.Root); old.Death.Free(); FreeRidee(old); old.Pc.Free(); }
                     if (old != null) { TargetBar()?.Untrack(old.ObjectId); PcLeft?.Invoke(old.ObjectId); PcDestroyed?.Invoke(old.Name ?? ""); }
                     var added = users[add.User.ObjectId] = Spawn(add.User); UsersSpawned++; ArmCodi();
                     TargetBar()?.Track(added.ObjectId);
@@ -1379,6 +1404,7 @@ public sealed partial class RemoteLayer : Node3D
                     if (users.Remove(rem.ObjectId, out var gone))
                     {
                         gone.Invincible.End(null, RegionFx);   // ~PC, pc.cpp:764-768
+                        Hud?.Remove(gone.ObjectId);
                         if (gone.Pvp.HasPoint) PvpPcLeft?.Invoke(gone.CharacterId);   // ~PC, pc.cpp:759-761
                         gone.Buffs?.ClearAll();                  // ~AdditionalCliList: the keep effects removed
                         remoteMagics.Remove(rem.ObjectId);

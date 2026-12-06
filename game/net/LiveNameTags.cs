@@ -308,6 +308,16 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
         if (t.Node.FindClip("m_name") is { } clip) NpcPresence.SetLabel(clip, t.Title + name, null, t.Color);
     }
 
+    /// <summary>
+    /// The point a player's tag hangs from: the field layer's UIHudEntity::Entity::vfunc_10 (@0x140f491e0,
+    /// uihudentity.cpp:223-250), which takes the ridee's node for a hidden rider; UINameTag::Entity::vfunc_10 (@0x141a5edb0)
+    /// starts from it.
+    /// </summary>
+    public void SetAnchor(Node3D root, Func<Vector3> anchor)
+    {
+        if (root != null && anchor != null && tags.TryGetValue(root, out var t) && t.Row == null) t.Anchor = anchor;
+    }
+
     /// <summary>PCBase m_f170 (FUN_141670330) of a player's tag: added to OffsetPcNametag (PCBase::vfunc_89).</summary>
     public void SetExtraOffset(Node3D root, float offset)
     {

@@ -506,7 +506,14 @@ public sealed class RemotePcStates
     /// PCBase m_unk_15c: PCBase::IsDead (@0x14166ce30, pcbase.cpp:1256), set by FUN_14166ce50 (pcbase.cpp:1262).
     /// StateSkill::PlayCastStartEffect returns at once for a dead owner (stateskill.cpp:1822).
     /// </summary>
-    public bool Dead { get; private set; }
+    public bool Dead
+    {
+        get => dead;
+        private set { if (dead == value) return; dead = value; DeadChanged?.Invoke(); }
+    }
+    bool dead;
+    /// <summary>Called when <see cref="Dead"/> changed (the HUD entity parts' n, uihudentity.cpp:185-214). Not per frame.</summary>
+    public Action DeadChanged;
 
     /// <summary>
     /// OnAddUser (scenestategame.cpp:11185-11186): after the stats (vfunc_91), a PC with no current health

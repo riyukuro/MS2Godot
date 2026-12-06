@@ -63,11 +63,12 @@ public sealed class ChatBalloonController : UiController
         public bool ActorAdded;
         /// <summary>GameObject m_unk_bc: the distance to the local player.</summary>
         public float Distance;
-        /// <summary>The action state 0x3f test of Entity::vfunc_8 (uihudentity.cpp @0x140f490b0). STILL-OPEN: not reported.</summary>
+        /// <summary>The action state 0x3f test of Entity::vfunc_8 (uihudentity.cpp @0x140f490b0); a PC's from
+        /// <see cref="PcHudFeed"/>.</summary>
         public bool StateHidden;
         /// <summary>
-        /// The riding (FUN_14123c660 with no ridee or a ridee that rides) and FUN_141674bc0 tests of Entity::vfunc_8, which
-        /// a dead actor skips. STILL-OPEN: not reported.
+        /// The riding (FUN_14123c660 with no ridee or a ridee that is hidden too) and FUN_141674bc0 tests of Entity::vfunc_8,
+        /// which a dead actor skips; a PC's from <see cref="PcHudFeed"/>.
         /// </summary>
         public bool Hidden;
     }

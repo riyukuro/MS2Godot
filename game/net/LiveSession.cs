@@ -1109,6 +1109,10 @@ public partial class LiveSession : Node
     public IEnumerable<FieldNpcs.Placed> LiveNpcs => remote?.Npcs ?? Enumerable.Empty<FieldNpcs.Placed>();
     /// <summary>The live npc of the object id is dead (CNpc IsDead); false when there is none.</summary>
     public bool NpcDead(int objectId) => remote?.NpcDead(objectId) ?? false;
+    /// <summary>The field's PCs' HUD entity state (state 0x3f, hidden, buff list, dead), set by the field layer on each
+    /// change; the chat balloon, profile image and name tag parts take it.</summary>
+    public readonly Ms2.Ui.Hud.PcHudFeed PcHud = new();
+
     /// <summary>Another PC of the field is dead (<see cref="RemoteLayer.PcDead"/>).</summary>
     public bool PcDead(int objectId) => remote?.PcDead(objectId) ?? false;
     public (int NpcId, long Hp, long MaxHp)? NpcHp(int objectId) => remote?.NpcHp(objectId);
@@ -2482,7 +2486,9 @@ public partial class LiveSession : Node
         if (pendingHomeSetting is { } home) { pendingHomeSetting = null; ApplyHomeSetting(home.Bg, home.Light, home.Camera); }
         regionSkills.Clear(); RegionSkillLog.Clear();
         HitEffects.Clear();
-        var layer = remote = new RemoteLayer(field, builder, entry.Enter.CharacterId) { Feature8e = CodiFeature, ServerNow = () => ServerTime, HotTimes = HotTimes, ItemExists = id => ItemExists?.Invoke(id) ?? true, HitEffects = HitEffects, SightRange = () => FieldProperties.SightRange, SightBand = () => FieldProperties.SightBand, OwnStateId = () => player?.ClientStateId ?? 0, OwnGroundDistance = () => player?.GroundDistance ?? 0f, NpcTalking = () => IsTalking(), OwnPosition = () => ClientPositionOf(player) };
+        PcHud.Clear();
+        if (LiveCheck) PcHud.Changed ??= (id, s) => GD.Print($"live: pc hud {id}: state 0x3f {s.StateHidden}, hidden {s.Hidden}, dead {s.Dead} -> parts {(s.HidesPart ? "hidden" : "shown")}");
+        var layer = remote = new RemoteLayer(field, builder, entry.Enter.CharacterId) { Hud = PcHud, Feature8e = CodiFeature, ServerNow = () => ServerTime, HotTimes = HotTimes, ItemExists = id => ItemExists?.Invoke(id) ?? true, HitEffects = HitEffects, SightRange = () => FieldProperties.SightRange, SightBand = () => FieldProperties.SightBand, OwnStateId = () => player?.ClientStateId ?? 0, OwnGroundDistance = () => player?.GroundDistance ?? 0f, NpcTalking = () => IsTalking(), OwnPosition = () => ClientPositionOf(player) };
         remote.Tracker.Profile = game.Profile;
         remote.Tracker.Entered(entry.Enter.ObjectId);   // the ServerEnter the entry took: the own damage records' owner
         // WorldService::FUN_141bd1200 finds MyPC too: other players' StateHold on the own mount reads its seats
@@ -2574,7 +2580,7 @@ public partial class LiveSession : Node
         // updates on the map's unload (worldservice_1.cpp:10021)
         // the field's effects go with it: the own buffs' keep effect ids are forgotten, kept anew in the next field; the own
         // removes still queued play their held stop effects first, in this field (its effect ids are its own)
-        field.TreeExiting += () => { if (remote == layer) layer.OwnRemovals.FieldLeft(); if (remote == layer) remote = null; guide?.StopAndUpdate(); OwnBuffList?.ForgetEffects(); TargetBar?.UntrackAll(); };
+        field.TreeExiting += () => { if (remote == layer) layer.OwnRemovals.FieldLeft(); if (remote == layer) { remote = null; PcHud.Clear(); } guide?.StopAndUpdate(); OwnBuffList?.ForgetEffects(); TargetBar?.UntrackAll(); };
         AddReactorLayer(field, builder);
         // the field is whole: the entry's answer (the login's comes through the flow as well; only one goes out)
         field.Loaded += FieldLoaded;

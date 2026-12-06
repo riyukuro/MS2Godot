@@ -22,8 +22,10 @@ namespace Ms2Godot.Net;
 /// <item>Distance (Entity m_54): HpBarDistance (constantsblocks.cpp:738), against the actor's distance to the local player.</item>
 /// <item>Teardown (PCBase::vfunc_16, pcbase.cpp:890): an actor whose node is gone or replaced releases its bar to the pool.</item>
 /// </list>
-/// STILL-OPEN: PC::vfunc_81's optimizer test (FUN_1409f7ea0 / FUN_14123dbd0) is not ported (never gated by it); Entity::vfunc_8's
-/// action state 0x3f test and the riding / FUN_141674bc0 tests are not fed; another player's m_f174 and mount offset are read
+/// Entity::vfunc_8's PC tests (n 0, @0x140e85dd0: action state 0x3f, the hidden flag, FUN_141674bc0) take another player's
+/// <see cref="PcHudFeed"/> on each change.
+/// STILL-OPEN: PC::vfunc_81's optimizer test (FUN_1409f7ea0 / FUN_14123dbd0) is not ported (never gated by it); the local
+/// player's state 0x3f and hidden tests are not fed; another player's m_f174 and mount offset are read
 /// from its HP bar, so a player without one takes OffsetPcHpbar alone.
 /// </summary>
 public sealed partial class LiveShieldBars : CanvasLayer, IMovieLayer
@@ -36,6 +38,7 @@ public sealed partial class LiveShieldBars : CanvasLayer, IMovieLayer
     {
         public ShieldBarController.Actor Actor; public Node3D Root; public Func<Vector3> Anchor; public Func<bool> Dead;
         public Func<float> Height; public long CharacterId; public bool Own;
+        public Action<PcHudState> Take;
     }
 
     readonly ShieldBarController controller;
@@ -53,6 +56,8 @@ public sealed partial class LiveShieldBars : CanvasLayer, IMovieLayer
     public Func<int, Target?> Resolve;
     /// <summary>The local player's object id (IsUpperTargetId).</summary>
     public Func<int> SelfObjectId = () => -1;
+    /// <summary>The field's PC feed of the HUD entity parts; none in a bare layer.</summary>
+    public Func<PcHudFeed> Feed;
     /// <summary>The local player: the distance is measured from it.</summary>
     public Func<Node3D> Viewer;
     /// <summary>MyPC::FUN_1415278d0: the character is in the local player's party.</summary>
@@ -144,6 +149,7 @@ public sealed partial class LiveShieldBars : CanvasLayer, IMovieLayer
             Root = target.Root, Anchor = target.Anchor, Dead = target.Dead, Height = target.Height,
             CharacterId = target.CharacterId, Own = objectId == SelfObjectId(),
         };
+        FeedPc(objectId, t);
         actors[objectId] = t;
         byActor[t.Actor] = t;
         return t;
@@ -154,6 +160,17 @@ public sealed partial class LiveShieldBars : CanvasLayer, IMovieLayer
         if (!actors.Remove(objectId, out var t)) return;
         byActor.Remove(t.Actor);
         controller.Remove(t.Actor);
+        if (t.Take != null) Feed?.Invoke()?.DetachPart(objectId, t.Take);
+    }
+
+    /// <summary>Another player's actor takes Entity::vfunc_8's PC inputs (state 0x3f, hidden, buff list, IsDead; uihudentity.cpp
+    /// :185-214) from the field's feed on each change; the local player's and an npc's read their dead flag per frame.</summary>
+    void FeedPc(int objectId, Tracked t)
+    {
+        if (objectId == SelfObjectId() || Feed?.Invoke() is not { } feed) return;
+        var a = t.Actor;
+        t.Take = s => { a.StateHidden = s.StateHidden; a.Hidden = s.Hidden; a.Dead = s.Dead; };
+        feed.AttachPart(objectId, t.Take);
     }
 
     public override void _Process(double delta)
@@ -180,7 +197,7 @@ public sealed partial class LiveShieldBars : CanvasLayer, IMovieLayer
                 eye = viewer != null && IsInstanceValid(viewer) ? viewer.GlobalPosition : camera.GlobalPosition;
             }
             t.Actor.Distance = eye.DistanceTo(t.Root.GlobalPosition);
-            t.Actor.Dead = t.Dead?.Invoke() ?? false;
+            if (t.Take == null) t.Actor.Dead = t.Dead?.Invoke() ?? false;
             t.Actor.Offset = t.Height?.Invoke() ?? 0;
         }
         if (!any) return;

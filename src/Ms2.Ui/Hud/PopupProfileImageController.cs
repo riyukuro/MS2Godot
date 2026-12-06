@@ -14,10 +14,13 @@ namespace Ms2.Ui.Hud;
 /// balloon is not up; any hide (the timer, the range, the balloon, the 0x620001e sub scene) runs vfunc_7, whose
 /// CPopupProfileImageMan::RemoveShown stops it until the next model load.
 /// </para>
+/// <para>
 /// STILL-OPEN: CPopupProfileImageMan::AddShown (@0x141697760) has no recovered caller and IsExpiredWithDelay
-/// (@0x141697260) none at all, so the manager's shown list stays empty in the client too; both are ported as read. The
-/// Entity::vfunc_8 action state 0x3f and riding tests are not fed (as for the buff balloon), and a model reload of a PC
-/// already in the field (pc.cpp:873 again) is not fed: only its first load starts the picture.
+/// (@0x141697260) none at all, so the manager's shown list stays empty in the client too; both are ported as read.
+/// </para>
+/// <para>
+/// The Entity::vfunc_8 action state 0x3f, hidden and buff tests take <see cref="PcHudFeed"/>.
+/// </para>
 /// </summary>
 public sealed class PopupProfileImageController : UiController
 {

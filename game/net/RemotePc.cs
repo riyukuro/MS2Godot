@@ -678,7 +678,12 @@ public sealed partial class RemotePc : IRemotePc
         hideReasons = on ? hideReasons | bit : hideReasons & ~bit;
         SetBodyShown(hideReasons == 0);
         FieldShadows.SetShadowVisible(Body, hideReasons == 0);
+        HideChanged?.Invoke();
     }
+
+    /// <summary>Called when the hide reasons changed (<see cref="IsHidden"/>, <see cref="BarCulled"/>): the HUD entity parts'
+    /// hidden test and anchor (uihudentity.cpp:200-209, :223-250).</summary>
+    public Action HideChanged;
 
     /// <summary>The hide reason of a hideRider mount (pcbase.cpp:3331-3333).</summary>
     public const int HideReasonRide = 2;
