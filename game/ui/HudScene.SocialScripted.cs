@@ -39,13 +39,17 @@ public partial class HudScene
     }
 
     /// <summary>The mail send window's receiver, title and content filled through the movie's setData (as SetReplyData fills
-    /// them), then its send button's OnSend; the packet sent, null when the window is not up or OnSend refused.</summary>
-    public MailSendRequest SendMailScripted(string receiver, string title, string content)
+    /// them); false when the window is not up. The title and content inputs take the text on their next frame, so the send
+    /// (SendMailScripted) waits a few frames.</summary>
+    public bool FillMailScripted(string receiver, string title, string content)
     {
-        if (!MailSendOpen || mailSend.Host?.Entity == null) return null;
+        if (!MailSendOpen || mailSend.Host?.Entity == null) return false;
         mailSend.Host.Invoke("setData", mailSend.Host.Obj(("receiver", receiver), ("title", title), ("content", content)));
-        return mailSend.OnSend();
+        return true;
     }
+
+    /// <summary>The mail send window's send button (OnSend); the packet sent, null when the window is not up or OnSend refused.</summary>
+    public MailSendRequest SendMailScripted() => MailSendOpen && mailSend.Host?.Entity != null ? mailSend.OnSend() : null;
 
     /// <summary>Whether the mail send window is up.</summary>
     public bool MailSendOpenScripted => MailSendOpen;

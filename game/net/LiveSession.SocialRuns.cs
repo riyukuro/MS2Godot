@@ -159,18 +159,21 @@ public partial class LiveSession
             }
             case "mailclick":    // mailclick:<path with / between the steps>: a click in the mail list (HudScene.ClickMail), the book after 2 s
             {
-                bool hit = hud.ClickMail(Arg(1).Split('/'));
+                string path = string.Join(':', a.Skip(1));     // the path's own steps hold colons (tab:n, row:n)
+                bool hit = hud.ClickMail(path.Split('/'));
                 await frames(120);
                 GD.Print($"live: social {step}: hit {hit}, {MailLine()}, {Box()}");
-                shot($"mail_{Sanitize(Arg(1))}.png");
-                check($"the mail list click {Arg(1)} lands", hit);
+                shot($"mail_{Sanitize(path)}.png");
+                check($"the mail list click {path} lands", hit);
                 return true;
             }
             case "mailsend":     // mailsend:<receiver>:<title>:<content>: the send window opened from the list's button path, filled and sent
             {
                 bool open = hud.OpenMailSendScripted();
                 await frames(90);
-                var sent = hud.SendMailScripted(Arg(1), Arg(2), string.Join(':', a.Skip(3)));
+                bool filled = hud.FillMailScripted(Arg(1), Arg(2), string.Join(':', a.Skip(3)));
+                await frames(30);
+                var sent = filled ? hud.SendMailScripted() : null;
                 await frames(30);
                 shot($"mailsend_{Sanitize(Arg(1))}.png");
                 await frames(60 * 3);
