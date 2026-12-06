@@ -249,6 +249,7 @@ public enum Inbound : ushort {
     FieldWar = 0x11F,           // RecvOp FieldWar (commonfiles/opcodes.h:286): CSceneStateGame::OnFieldWar @0x14173dfd0 (scenestategame.cpp:9102); GMS2 0x121
     WorldChampion = 0x11E,      // RecvOp WorldChampion (commonfiles/opcodes.h:285): UIWorldChampionRewardDialog::OnPacket, registered in its ctor (uiworldchampionrewarddialog.cpp:195); GMS2 0x120
     HideAndSeek = 0x12B,        // RecvOp HideAndSeek (commonfiles/opcodes.h:296): CSceneStateGame::OnHideAndSeek @0x14173e5b0 (scenestategame.cpp:5208); GMS2 0x12D
+    QuizEvent = 0xC2,           // RecvOp QuizEvent (commonfiles/opcodes.h:201): CSceneStateGame::OnQuizEvent @0x141734b70, UIQuizDialog
     WeddingBillboard = 0x12A,   // RecvOp WeddingBillboard: UIWeddingBillboardDialog's raw handler FUN_140fc3300 (uiweddingbillboarddialog.cpp); GMS2 value not verified
     FindFields = 0x81,          // RecvOp FindFields: CSceneStateGame::OnFindFields @0x141731610 (scenestategame.cpp:6497); GMS2 0x83
     DpsStat = 0x86,             // RecvOp DpsStat: CSceneStateGame::OnDpsStat @0x141731730 (scenestategame.cpp:4289); GMS2 0x88

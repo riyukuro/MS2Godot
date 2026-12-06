@@ -204,6 +204,32 @@ public partial class LiveSession
     public event System.Action<Ms2.Net.Packets.WorldChampionMessage> WorldChampionReceived;
     /// <summary>HomeAction kind 10's stage (0xd-0xf), for the prize money dialog.</summary>
     public event System.Action<Ms2.Net.Packets.UgcOxStage> UgcOxStageReceived;
+    /// <summary>HomeAction kind 10's other sub types (FUN_140dff600: 0 fees, 1 promote, 2 create confirm, 4 created, 5 move,
+    /// 0xc host state), for the quiz event dialogs.</summary>
+    public event System.Action<Ms2.Net.Packets.HomeActionMessage> UgcOxReceived;
+    /// <summary>QuizEvent (RecvOp 0xC2): the question and answer card (UIQuizDialog::OnQuizPacket).</summary>
+    public event System.Action<Ms2.Net.Packets.QuizEventMessage> QuizEventReceived;
+
+    /// <summary>The quiz event dialogs' HomeAction kind 10 sends.</summary>
+    public void SendUgcOx(Ms2.Net.Packets.UgcOxRequest p)
+    {
+        if (LiveCheck) GD.Print($"live: sent ugc ox {p}");
+        Send(p);
+    }
+
+    /// <summary>MyPC::SendRequestMoveFieldMode0 (mypc.cpp): the move to a map and portal, as the OX event's enter does.</summary>
+    public void SendRequestMoveFieldMode0(int mapId, int portalId)
+    {
+        if (LiveCheck) GD.Print($"live: sent move field {mapId} portal {portalId}");
+        Send(new Ms2.Net.Packets.RequestMoveFieldPortal(mapId, portalId));
+    }
+
+    /// <summary>QuizEvent (RecvOp 0xC2): CSceneStateGame::OnQuizEvent (scenestategame.cpp:4379).</summary>
+    void OnQuizEvent(Ms2.Net.Packets.QuizEventMessage m)
+    {
+        if (LiveCheck) GD.Print($"live: quiz event {m}");
+        QuizEventReceived?.Invoke(m);
+    }
 
     /// <summary>The world champion reward dialog's WorldChampion requests (u8 8 the season, u8 9 the move).</summary>
     public void SendWorldChampion(Ms2.Net.Packets.WorldChampionRequest p)
@@ -237,15 +263,15 @@ public partial class LiveSession
     }
 
     /// <summary>HomeAction (RecvOp 0xEA, CSceneStateGame::OnHomeAction): kind 10 is the UGC OX quiz event (FUN_140dff600), its
-    /// stage sub types (FUN_140e00b40) open the prize money dialog 0x4f46 and set its amounts. STILL-OPEN: the stage's host
-    /// dialog 0x4f44 (SetRound), the massive event dialog 0x4e4c (SetStage) and the host and entrant views (FUN_140e00d90,
-    /// FUN_140e00f00, FUN_140e00fd0); the other UGC OX sub types; the kinds 4 (alarm), 5 (survey), 6 (portal cube), 7 (ball),
+    /// stage sub types (FUN_140e00b40) and the other sub types (HudScene.Quiz) drive the quiz event dialogs. STILL-OPEN: the host's key
+    /// table (FUN_140e00fd0 quick slots, SendKeyTableMode7); the kinds 4 (alarm), 5 (survey), 6 (portal cube), 7 (ball),
     /// 8 (the formatted system message, FUN_141739220), 11 (roll), 12 (notice cube) and the kind 14 sub types after 0 (PvP control). Each kind not read is logged once.</summary>
     void OnHomeAction(Ms2.Net.Packets.HomeActionMessage m)
     {
         if (LiveCheck) GD.Print($"live: home action {m}");
         if (m is Ms2.Net.Packets.UgcOxStage s) { UgcOxStageReceived?.Invoke(s); return; }
         if (m is Ms2.Net.Packets.UgcPvpControl pvp) { UgcPvpControlReceived?.Invoke(pvp); return; }
+        if (m.Kind == Ms2.Net.Packets.HomeActionMessage.UgcOxKind && m is not Ms2.Net.Packets.HomeActionOther) { UgcOxReceived?.Invoke(m); return; }
         if (m is Ms2.Net.Packets.HomeActionOther o && homeActionLogged.Add((o.OtherKind << 8) | o.Sub))
             GD.Print($"HomeAction kind {o.OtherKind} sub {o.Sub} not ported");
     }

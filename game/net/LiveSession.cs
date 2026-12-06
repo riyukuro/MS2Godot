@@ -3693,6 +3693,7 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.HideAndSeek)) OnHideAndSeek(Ms2.Net.Packets.HideAndSeekMessage.Read(p.Reader()));   // CSceneStateGame::OnHideAndSeek (scenestategame.cpp:5208)
             else if (game.Is(p, Inbound.FieldWar)) OnFieldWar(Ms2.Net.Packets.FieldWarMessage.Read(p.Reader()));   // CSceneStateGame::OnFieldWar (scenestategame.cpp:9102)
             else if (game.Is(p, Inbound.WorldChampion)) OnWorldChampion(Ms2.Net.Packets.WorldChampionMessage.Read(p.Reader()));   // UIWorldChampionRewardDialog::OnPacket (uiworldchampionrewarddialog.cpp:243)
+            else if (game.Is(p, Inbound.QuizEvent)) OnQuizEvent(Ms2.Net.Packets.QuizEventMessage.Read(p.Reader()));   // CSceneStateGame::OnQuizEvent (scenestategame.cpp:4379)
             else if (game.Is(p, Inbound.HomeInvite)) OnHomeInvite(HomeInvitePacket.Read(p.Reader()));      // OnHomeInvite (scenestategame.cpp:6591): no ExpectEnd
             else if (game.Is(p, Inbound.PlayerHost)) OnPlayerHost(PlayerHostPacket.Read(p.Reader()));      // FUN_14173b5a0 (scenestategame.cpp:5086): no ExpectEnd
             else if (game.Is(p, Inbound.HomeAction)) OnHomeAction(HomeActionPacket.Read(p.Reader()));      // OnHomeAction (scenestategame.cpp:8321): no ExpectEnd

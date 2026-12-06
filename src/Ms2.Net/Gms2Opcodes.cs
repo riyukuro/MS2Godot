@@ -258,6 +258,7 @@ static class Gms2Opcodes {
         [Inbound.WorldChampion] = 0x120,        // opcodes-kms2.tsv (confirmed, +2); upstream SendOp names 0x121 WorldChampion, but the GMS2 0x121 packets seen carry the field war announce
         [Inbound.FieldWar] = 0x121,             // the KMS2 0x11F + 2 (inside the confirmed +2 band 0x11C..0x12B); the GMS2 0x121 packets seen carry the field war announce
         [Inbound.HideAndSeek] = 0x12D,          // upstream SendOp HideAndSeek
+        [Inbound.QuizEvent] = 0xC4,             // opcodes-kms2.tsv (confirmed, shift 2); upstream SendOp QuizEvent
         [Inbound.WeddingBillboard] = 0x12C, // upstream SendOp WeddingBillboard; the KMS2 0x12A + 2 (opcodes-kms2.tsv by-model, inside the confirmed +2 band 0x11C..0x12B)
         [Inbound.FindFields] = 0x83,        // upstream SendOp FindFields
         [Inbound.DpsStat] = 0x88,           // upstream SendOp DpsStat

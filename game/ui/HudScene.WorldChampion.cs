@@ -106,5 +106,6 @@ public partial class HudScene
         if (PrizeMoneyDialog == null) OpenMovie(prizeMoney, ref prizeMoneyMovie);
         prizeMoney.SetPrizeMoney(s.Prize1, s.Prize2);
         if (Net.LiveSession.LiveCheck) GD.Print($"live: prize money {s.Prize1} {s.Prize2} open {PrizeMoneyDialog != null}");
+        if (Net.LiveSession.Instance is { } live) OnUgcOxStageViews(live, s);
     }
 }
