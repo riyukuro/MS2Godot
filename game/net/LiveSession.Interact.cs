@@ -624,7 +624,7 @@ public partial class LiveSession
     {
         var cubes = FieldCubeCells()?.Functions;
         var m = Ms2.Net.Packets.FunctionCubeReply.Read(p.Reader(), game.Profile, cubes == null ? null : cubes.IsNurturing,
-            cubes == null ? null : cubes.Has);
+            cubes == null ? noCubeKnown : cubes.Has);
         if (cubes == null) { ReadNotApplied("FunctionCube", m.Mode); return; }
         var r = cubes.Apply(m, CharacterId, OwnPlayer != null);
         switch (m.Kind)
@@ -797,6 +797,10 @@ public partial class LiveSession
     /// <summary>CubeMapInformationService::CountCubes (cubemapinformationservice_3.cpp:834-845): the cubes of the field's map that are placed
     /// ones (field48 set by CreateCube, not the map's own cubes). 0 without a field.</summary>
     public int PlacedCubeCount => FieldCubeCells()?.PlacedKeys.Count ?? 0;
+
+    /// <summary>Without the field's cube map no function cube is known: a state record then reads its id and is dropped, as
+    /// ReadCubeState does for an id the service does not hold (functioncubeobject.cpp:2603-2625).</summary>
+    static readonly System.Func<string, bool> noCubeKnown = _ => false;
 
     /// <summary>The manufacture dialog's workbench check: CubeMapInformationService::FUN_1410d2fb0(DAT_143ab2820, category)
     /// (uimanufacturedialog.cpp:689, manufacturemanager.cpp:327) on the field's cube map: the own account's plot, the cube map's

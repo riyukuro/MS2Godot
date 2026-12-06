@@ -241,6 +241,26 @@ public class FunctionCubesTests
         Assert.That(log.Events, Is.EqualTo(new[] { "add 11" }));
     }
 
+    /// <summary>Without the field's cube map no service holds the id, so the client drops a mode 3 record after its id
+    /// (functioncubeobject.cpp:2603-2625). The session passes an id check that knows no cube; with none the nest's pet fields
+    /// were left unread and the record threw.</summary>
+    [TestCase("kms")]
+    [TestCase("gms2")]
+    public void ANestRecordWithoutACubeMapIsDropped(string server)
+    {
+        var profile = server == "gms2" ? ProtocolProfile.Gms2 : ProtocolProfile.Kms2525;
+        byte[] Record() => Bytes(w =>
+        {
+            w.WriteByte(3); w.WriteUnicodeString("4_129271"); w.WriteInt(0);
+            w.WriteLong(1700000000); w.WriteLong(230); w.WriteShort(2); w.WriteShort(3); w.WriteShort(0); w.WriteLong(8);
+            w.WriteByte(1);
+        });
+        var m = FunctionCubeReply.Read(new ByteReader(Record()), profile, null, _ => false);
+        Assert.That(m.Kind, Is.EqualTo(FunctionCubeKind.State));
+        Assert.That(m.States, Is.Empty);
+        Assert.That(() => FunctionCubeReply.Read(new ByteReader(Record()), profile, null, null), Throws.Exception);
+    }
+
     /// <summary>The nest's dtor removes its pet.</summary>
     [Test]
     public void ARemovedNestRemovesItsPet()

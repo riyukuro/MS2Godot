@@ -115,7 +115,13 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
         c.PetRemoved += OnPetRemoved;
         c.NurtureChanged += OnNurtureChanged;
         foreach (var cube in c.All)
-            if (cube.Nurture?.Pet is { } pet) OnPetAdded(cube, pet);
+            if (cube.Nurture?.Pet is { } pet)
+            {
+                // the client's record read sets the bar right after the spawn (vfunc_1, functioncubeobject.cpp:1803); a pet
+                // already there when the layer binds gets the nest's current values the same way
+                OnPetAdded(cube, pet);
+                OnNurtureChanged(cube, pet);
+            }
     }
 
     void Unbind()

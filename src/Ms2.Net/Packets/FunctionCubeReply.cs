@@ -38,7 +38,7 @@ public sealed record FunctionCubeNurture(long Time, long E0, ushort Level, ushor
 /// name reads nothing more. KMS 0x0B, 0x0C and 0x0E (a nurturing cube's daily records, MyPC::ReadDailyRecords) are not read.
 /// <para>Which state record is a nurturing cube's is told by the client's cube table (the cube's kind), not by the packet: the caller
 /// passes <c>isNurturing</c> (record index, cube id); without one every record is read as the base record.
-/// STILL-OPEN: the GMS2 numbers of the nurturing modes are in no recording.</para>
+/// STILL-OPEN: the GMS2 numbers of the nurturing modes are not yet confirmed from GMS2 traffic.</para>
 /// <para>A record whose id has no cube and no pending twin (ReadCubeState @0x141230310, functioncubeobject.cpp:2603-2625: neither
 /// map has it) is read up to its id and nothing more: the client drops it and leaves the rest of the packet unread. Mode 3 does so
 /// here (the caller passes <c>isKnown</c>, the cube id; without it the record is read whole). In mode 2 the client's loop would read
