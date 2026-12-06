@@ -33,7 +33,7 @@ public class MpegFrameRunTests
     }
 
     /// <summary>
-    /// The field music's decode: head and rest into a kept buffer (<see cref="PcmScratch"/>), read as a span, give the
+    /// A decode into a kept buffer (<see cref="KeptBuffers"/>, as <see cref="EventLoopPcm"/> decodes): head and rest, read as a span, give the
     /// one-step decode's bytes; a segment decoded again (the same cue in the next field) takes the kept buffer and makes
     /// no new PCM array. Each decode made a new array of the segment's whole PCM before (about 25 MB for segment 289, a
     /// large-object array the stock GC never compacts away).
@@ -44,19 +44,20 @@ public class MpegFrameRunTests
     {
         var mp3 = Mp3(Library(), 289);
         var expected = MpegDecoder.Decode(mp3).ToBytes();
+        var kept = new KeptBuffers(2);
         long second = 0;
         for (int pass = 0; pass < 2; pass++)
         {
             long before = GC.GetAllocatedBytesForCurrentThread();
             var run = MpegFrameRun.Open(mp3);
             Assert.That(run, Is.Not.Null);
-            var buffer = PcmScratch.Rent(run.SampleCount * 2);
+            var buffer = kept.Rent(run.SampleCount * 2);
             run.DecodeInto(buffer);
             run.DecodeHead((int)Math.Ceiling(HeadSeconds * run.Rate));
             Assert.That(run.Decoded.SequenceEqual(expected.AsSpan(0, run.Decoded.Length)), Is.True, "the head is the start of the PCM");
             Assert.That(run.DecodeRest(run.Rate, () => true), Is.True);
             Assert.That(run.Decoded.SequenceEqual(expected), Is.True, "head and rest are the one-step decode, byte for byte");
-            PcmScratch.Return(buffer);
+            kept.Return(buffer);
             if (pass == 1) second = GC.GetAllocatedBytesForCurrentThread() - before;
         }
         TestContext.Out.WriteLine($"second decode allocated {second / 1024} KB for {expected.Length / 1024} KB of PCM");

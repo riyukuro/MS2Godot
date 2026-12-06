@@ -119,7 +119,7 @@ public sealed class MpegFrameRun
     }
 
     /// <summary>Decodes into <paramref name="buffer"/> (at least <see cref="SampleCount"/> * 2 bytes, e.g. a
-    /// <see cref="PcmScratch"/> buffer) instead of an array of the run's own. Called before the first decode.</summary>
+    /// <see cref="KeptBuffers"/> buffer) instead of an array of the run's own. Called before the first decode.</summary>
     public void DecodeInto(byte[] buffer)
     {
         if (bytes != null) throw new InvalidOperationException("the run has decoded already");

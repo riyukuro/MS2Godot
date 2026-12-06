@@ -1,24 +1,6 @@
 namespace Ms2.Audio;
 
 /// <summary>
-/// The PCM buffers a decode fills and hands on as a span (the engine copies the bytes into its own stream), kept for the
-/// next decode instead of a new array each time: a music segment's PCM is 10-30 MB, a large-object array that the
-/// stock GC never compacts away. At most <see cref="Kept"/> buffers are kept (two decodes at once: the cue's and the next
-/// segment's); a buffer is sized up to whole MiB so segments of a similar length reuse it.
-/// </summary>
-public static class PcmScratch
-{
-    public const int Kept = 2;
-    static readonly KeptBuffers music = new(Kept);
-
-    /// <summary>A buffer of at least <paramref name="bytes"/> (<see cref="KeptBuffers.Rent"/>).</summary>
-    public static byte[] Rent(int bytes) => music.Rent(bytes);
-
-    /// <summary>Keeps <paramref name="buffer"/> for a later <see cref="Rent"/> (<see cref="KeptBuffers.Return"/>).</summary>
-    public static void Return(byte[] buffer) => music.Return(buffer);
-}
-
-/// <summary>
 /// Up to a fixed number of large buffers kept for reuse: a rent takes the smallest kept one that is long enough, and a new
 /// one is sized up to whole MiB so buffers of a similar length reuse it.
 /// </summary>

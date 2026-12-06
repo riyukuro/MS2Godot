@@ -1087,7 +1087,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
 
     void OnSlotFinished(int slot)
     {
-        var end = MusicSegmentHead.OnSlotFinished(slotAudio[slot] != null, true, slotCurrentCue[slot]);
+        var end = MusicSegmentHead.OnSlotFinished(slotCurrentCue[slot]);
         Unchain(slot);
         if (end == MusicSegmentHead.SlotEnd.ChainOutgoing)
         {
