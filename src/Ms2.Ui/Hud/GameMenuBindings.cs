@@ -49,6 +49,8 @@ public static class GameMenuBindings
         0x4f81,
         // the bingo event window (0x4f83): entry 61 has no action, so the toggle by id opens it
         0x4f83,
+        // the UGC camera (key row 400008; the menu's OnCamera button, FUN_14193e760)
+        0x4e5b,
     };
 
     /// <summary>The m_onClick handlers the HUD answers.</summary>
@@ -86,7 +88,6 @@ public static class GameMenuBindings
     /// <summary>Key rows whose dialog has no game menu entry and is not ported, by dialog id.</summary>
     public static readonly IReadOnlyDictionary<int, string> KeyOnlyNotPorted = new Dictionary<int, string>
     {
-        [0x4e5b] = "key row 400008 (the dialog the game menu's FUN_14193e760 toggles): not ported",
         [0x4ec9] = "key row 400019: not ported",
     };
 

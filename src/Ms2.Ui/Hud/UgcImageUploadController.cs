@@ -119,8 +119,8 @@ public sealed class UgcImageUploadController : UiController, IMessageBoxListener
     /// (FUN_141b3a600).</summary>
     void OnAddImage() => Manager.AddImage("./", UgcManager.ImageFilter, added => { if (added && !IsClosed) Rebuild(); });
 
-    /// <summary>FUN_141b3a600 (@0x141b3a600): BuildFileList, SelectThumbnail(-1).</summary>
-    void Rebuild()
+    /// <summary>FUN_141b3a600 (@0x141b3a600): BuildFileList, SelectThumbnail(-1); the camera dialog's save calls it too.</summary>
+    public void Rebuild()
     {
         BuildFileList();
         SelectThumbnail(-1);

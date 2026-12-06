@@ -69,6 +69,7 @@ public partial class HudScene
     void GameMenuButton(string name)
     {
         if (name == "OnContract") OnGameMenuContract();
+        else if (name == "OnCamera") GameMenuToggle(UgcCameraDialogController.DialogId);   // FUN_14193e760
     }
 
     /// <summary>

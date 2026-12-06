@@ -251,4 +251,24 @@ public class UgcUploadTests
         Assert.That(Size(new byte[] { 0x89, (byte)'P' }), Is.Null);
         Assert.That(Size(new byte[] { 0xff, 0xd8, 0xff, 0xda, 0, 2 }), Is.Null);
     }
+
+    /// <summary>SaveUgcThumbnailImage (ugcmanager_1.cpp:914): 0xc without the player, 0x16 for a failed write, else
+    /// Custom\Image\cmr_&lt;time&gt;.png and its icon.</summary>
+    [Test]
+    public void TheCameraSnapshotIsSavedUnderTheImageFolderWithItsIcon()
+    {
+        var (m, files) = Manager();
+        var writes = new List<string>();
+        bool ok = false;
+        m.Now = () => 1733480000;
+        m.SaveBuffer = (path, l, t, r, b) => { writes.Add($"{path}:{l},{t},{r},{b}"); if (ok) files.OnDisk.Add(path); return ok; };
+        Assert.That(m.SaveUgcThumbnailImage(1, 2, 11, 22), Is.EqualTo((0x16, (string)null)), "the write failed");
+        ok = true;
+        Assert.That(m.SaveUgcThumbnailImage(1, 2, 11, 22), Is.EqualTo((0, "cmr_1733480000.png")));
+        Assert.That(writes[1], Is.EqualTo(@".\Custom\Image\cmr_1733480000.png:1,2,11,22"));
+        Assert.That(files.Thumbnails, Has.Count.EqualTo(1).And.Some.StartsWith(@".\Custom\Image\cmr_1733480000.png>"), "ConvertIconFile");
+        m.HasLocalPlayer = () => false;
+        Assert.That(m.SaveUgcThumbnailImage(1, 2, 11, 22).Result, Is.EqualTo(0xc), "no local player");
+        Assert.That(writes, Has.Count.EqualTo(2));
+    }
 }

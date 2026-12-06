@@ -257,6 +257,11 @@ public sealed class UgcManager
     public Action SendUploadFailed;
     /// <summary>UICharacterListDialog(0x4ef1).FUN_1418ed4e0(character id, key): the lobby's upload.</summary>
     public Action<long, string> LobbyProfile;
+    /// <summary>SaveBufferToFileW(path, D3DXIFF_PNG, target, rect, 0): the back buffer's left, top, right, bottom written as a
+    /// PNG at the client path; false when it is not written.</summary>
+    public Func<string, int, int, int, int, bool> SaveBuffer = (_, _, _, _, _) => false;
+    /// <summary>time(): the seconds the snapshot's name takes.</summary>
+    public Func<long> Now = () => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
     // ---- opening ----------------------------------------------------------------------------------------------------
 
@@ -419,6 +424,19 @@ public sealed class UgcManager
         var f = new UgcUploadFile();
         f.Set(path, "", 0, 0);
         return Files.MakeThumbnail(path, ThumbnailFolder + "\\" + f.Title + ".png", ThumbnailSize);
+    }
+
+    /// <summary>SaveUgcThumbnailImage (ugcmanager_1.cpp:914): 0xc without the local player; else the rect written as
+    /// ImageFolder\cmr_&lt;time&gt;.png (0x16 when it is not) and its icon made (ConvertIconFile's code when that fails). The result
+    /// and the file name (null on failure).</summary>
+    public (int Result, string Name) SaveUgcThumbnailImage(int left, int top, int right, int bottom)
+    {
+        if (!HasLocalPlayer()) return (0xc, null);
+        string name = UgcCameraDialogController.SnapshotName(Now());
+        string path = ImageFolder + "\\" + name;
+        if (!SaveBuffer(path, left, top, right, bottom)) return (0x16, null);
+        int r = ConvertIconFile(path);
+        return r != 0 ? (r, null) : (0, name);
     }
 
     // ---- the dialog's calls -----------------------------------------------------------------------------------------
