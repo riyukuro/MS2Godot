@@ -148,6 +148,19 @@ public sealed class UiHost
 
     // ---- AS -> C++ --------------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// A movie's ExternalInterface call. The client gives every root movie its own dispatcher: main.gfx's
+    /// (GFxMovieMain::vfunc_4, gfxmoviemain.cpp:96-198) and those of the head up and post layer roots, "CommonHeadUpDisplay.gfx"
+    /// (GFxMovieHeadUpDisplay::vfunc_4 @0x1422f3120, gfxmovieheadupdisplay.cpp:51-109, GFxManager movie 0, loaded by
+    /// LoadHeadUpDisplayMovie, gfxmanager.cpp:1168-1184) and "CommonPostDisplay.gfx" (GFxMoviePostDisplay::vfunc_4
+    /// @0x1422f3a00, gfxmoviepostdisplay.cpp:51-109, movie 3, LoadPostDisplayMovie, gfxmanager.cpp:1186-1202). The two layer
+    /// roots' dispatchers are the same body: initializeClass takes the stage and the loader, loadInit / loadComplete go to
+    /// the swf entity manager, playSound to the entity's vfunc_29, and any other name to the UISwfEntity named by the event
+    /// (OnTopMostLayer raises that entity first). Their own movies hold only the document class (CommonHeadUpDisplay /
+    /// CommonPostDisplay: configUI raises initializeClass, addedToStage makes the MovieClipLoader), no symbol and an empty
+    /// root, so the calls all come from the movies loaded into them. The port has one host per movie on one dispatch (this
+    /// one), so the layer roots themselves are not read.
+    /// </summary>
     object External(string ev, object[] args)
     {
         // one-argument shell calls from the shared library classes' initialize()
