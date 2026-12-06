@@ -4675,11 +4675,14 @@ public partial class LiveSession
                 GD.Print($"live: combat {step}: window {(open ? "open" : "refused")}, apply {(hud.SkillBookApplyScripted() ? "sent" : "refused")}");
                 await frames(60);
                 // a job above rank 1 asks first (SkillBookTreeController.ApplySkill, its box's checkboxes preset to the shown
-                // job level): its OK sends the tree
+                // job level): both ticked send every rank's skills (OnApplyConfirm rank 0), the preset alone only the shown rank's
                 if (Ms2Godot.Ui.MessageBoxLayer.Instance?.Shown == true)
                 {
+                    Ms2Godot.Ui.MessageBoxLayer.Instance.Tick(0);
+                    Ms2Godot.Ui.MessageBoxLayer.Instance.Tick(1);
+                    await frames(5);
                     Ms2Godot.Ui.MessageBoxLayer.Instance.Click(0);
-                    GD.Print($"live: combat {step}: the apply's box answered OK");
+                    GD.Print($"live: combat {step}: the apply's box answered OK with both ranks ticked");
                 }
                 await until(() => !hud.SkillBookWaiting, 60 * 5);
                 await frames(60);
@@ -6216,6 +6219,9 @@ public partial class LiveSession
                     if (applied && Ms2Godot.Ui.MessageBoxLayer.Instance?.Shown == true)
                     {
                         Shot("skillreset-apply-box.png");
+                        Ms2Godot.Ui.MessageBoxLayer.Instance.Tick(0);
+                        Ms2Godot.Ui.MessageBoxLayer.Instance.Tick(1);
+                        await frames(5);
                         Ms2Godot.Ui.MessageBoxLayer.Instance.Click(0);
                         GD.Print("live: combat skill reset: the apply's rank box answered OK");
                     }
