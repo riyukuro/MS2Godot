@@ -47,7 +47,7 @@ public partial class NameTagTitleCheck : Node3D
         Check(tags.SetTitle(b, second) && tags.ShownName(b) == t2 + " B", $"a title put on shows '{tags.ShownName(b)}'");
         Check(tags.SetTitle(a, second) && tags.ShownName(a) == t2 + " A", $"a title changed shows '{tags.ShownName(a)}'");
         Check(tags.SetTitle(a, 0) && tags.ShownName(a) == "A", $"a title taken off shows '{tags.ShownName(a)}'");
-        Check(tags.SetTitle(b, 1) && tags.ShownName(b) == "B", $"a title id with no name shows '{tags.ShownName(b)}'");
+        Check(tags.SetTitle(b, 0x7ffffffe) && tags.ShownName(b) == "B", $"a title id with no name shows '{tags.ShownName(b)}'");
         var stray = new Node3D();
         Check(!tags.SetTitle(stray, first), "a root with no tag was changed");
         stray.Free();
