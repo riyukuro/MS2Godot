@@ -40,7 +40,7 @@ public sealed class TalkDialogQueue
     public static readonly IReadOnlyList<TalkAction> Actions = new[]
     {
         new TalkAction("JobChangeDialog", TalkActionRoute.Queued, "JobChangeDialog", "uitalkcinematic.cpp:1123 (the job set first, no job row: nothing)", true),
-        new TalkAction("RouletteDialog", TalkActionRoute.Sent, "", "uitalkcinematic.cpp:1133 (BonusGame packet; the client's other opener, uirewardnotify.cpp:1082, queues it)", true),
+        new TalkAction("RouletteDialog", TalkActionRoute.Sent, "", "uitalkcinematic.cpp:1133 (BonusGame 0, not queued; the client's other opener, uirewardnotify.cpp:1082, queues it)", true),
         new TalkAction("OpenGambleDialog", TalkActionRoute.Queued, "GambleDialog", "uitalkcinematic.cpp:1142", true),
         new TalkAction("StartGambleDialog", TalkActionRoute.Sent, "", "uitalkcinematic.cpp:1146", true),
         new TalkAction("CloseGambleDialog", TalkActionRoute.Closed, "GambleDialog", "uitalkcinematic.cpp:1152 (0x4e98)", true),

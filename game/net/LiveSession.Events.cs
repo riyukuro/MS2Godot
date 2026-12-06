@@ -26,6 +26,12 @@ public partial class LiveSession
     };
     Ms2.Ui.BingoBoard bingoBoard;
 
+    /// <summary>What UIRouletteDialog keeps between its BonusGame packets (the twelve slots, the spins); the HUD sets <c>DialogOpen</c>.</summary>
+    public Ms2.Ui.RouletteBoard Roulette => roulette ??= new Ms2.Ui.RouletteBoard { Send = SendEventBox };
+    Ms2.Ui.RouletteBoard roulette;
+    /// <summary>RecvOp::BonusGame (UIRouletteDialog::OnRoulettePacket @0x141ac5e70), after it was applied to <see cref="Roulette"/>.</summary>
+    public event Action<RouletteMessage, bool> RouletteReceived;
+
     /// <summary>What UISnowmanEventDialog reads: the held event, its user values and the packet sender.</summary>
     public Ms2.Ui.SnowmanBoard SnowmanBoard => snowmanBoard ??= new Ms2.Ui.SnowmanBoard
     {

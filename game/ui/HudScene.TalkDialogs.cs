@@ -22,17 +22,15 @@ public partial class HudScene
         Ms2Godot.Net.LiveSession.Instance?.TalkDialogs.Dispatch(dialog, argument);
     }
 
-    /// <summary>RouletteDialog (uitalkcinematic.cpp:1133): BonusGame mode 0 with the atoi of the argument. The roulette window
-    /// itself (0x4e6d) and the spin the cinematic component sends (BonusGame 2) have no port yet.</summary>
-    void StartRoulette(string argument)
-        => Ms2Godot.Net.LiveSession.Instance?.SendTalk(new Ms2.Net.Packets.BonusGameRequest(Ms2.Net.Packets.BonusGameRequest.LoadCommand, Ms2.Formats.World.ReservedWords.Atoi(argument ?? "")));
-
     void BindTalkDialogs(Ms2Godot.Net.LiveSession live)
     {
         var queue = live.TalkDialogs;
         queue.Resolves = TalkDialogIsHere;
         queue.Prepare = PrepareTalkDialog;
         queue.Open = OpenTalkDialog;
+        live.Roulette.DialogOpen = () => RouletteOpen;
+        live.RouletteReceived -= OnRoulettePacket;
+        live.RouletteReceived += OnRoulettePacket;
         live.TalkDialogOpen -= OnTalkDialogOpen;
         live.TalkDialogOpen += OnTalkDialogOpen;
     }
@@ -41,6 +39,7 @@ public partial class HudScene
     {
         var queue = live.TalkDialogs;
         live.TalkDialogOpen -= OnTalkDialogOpen;
+        live.RouletteReceived -= OnRoulettePacket;
         if (queue.Open?.Target != this) return;     // a later HUD has bound its own hooks already
         queue.Resolves = null;
         queue.Prepare = null;
@@ -51,6 +50,7 @@ public partial class HudScene
     static bool TalkDialogIsHere(string dialog) =>
         string.Equals(dialog, JobChangeDialogController.TypeNameOf, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, GambleDialogController.Name, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(dialog, RouletteDialogController.Name, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, ItemEnchantDialogController.Bag, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, ItemTreasureMapDialogController.Name, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, ItemRemakeOptionDialogController.Bag, StringComparison.OrdinalIgnoreCase)
@@ -106,6 +106,7 @@ public partial class HudScene
             if (!JobChangeOpen && JobChangeDialogController.TryOpen(hudModel.Tables.Skills.Jobs, argument, out int job)) OpenJobChangeDialog(job);
         }
         else if (string.Equals(dialog, GambleDialogController.Name, StringComparison.OrdinalIgnoreCase)) OpenGambleDialog();
+        else if (string.Equals(dialog, RouletteDialogController.Name, StringComparison.OrdinalIgnoreCase)) OpenRoulette();
         else if (string.Equals(dialog, ItemEnchantDialogController.Bag, StringComparison.OrdinalIgnoreCase)) OpenItemEnchant();
         else if (string.Equals(dialog, ItemTreasureMapDialogController.Name, StringComparison.OrdinalIgnoreCase))
         {

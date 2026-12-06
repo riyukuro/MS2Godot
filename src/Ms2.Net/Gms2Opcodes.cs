@@ -45,6 +45,7 @@ static class Gms2Opcodes {
         [Inbound.Insignia] = 0xB3,
         [Inbound.ItemSkinPutOn] = 0x27,
         [Inbound.ItemSkinPutOff] = 0x28,
+        [Inbound.BonusGame] = 0x7E,         // upstream SendOp.BonusGame
         [Inbound.Gamble] = 0x9E,
         [Inbound.EventReward] = 0xF9,
         [Inbound.Wardrobe] = 0x125,
@@ -193,7 +194,6 @@ static class Gms2Opcodes {
         [Inbound.CardReverseGame] = 0xDC,       // upstream SendOp CardReverseGame
         [Inbound.Mapleopoly] = 0xE7,            // upstream SendOp Mapleopoly
         [Inbound.SpectateMushtopia] = 0x11C,    // upstream SendOp SpectateMushtopia
-        [Inbound.BonusGame] = 0x7E,             // upstream SendOp BonusGame
         [Inbound.ProxyGameObj] = 0x80,
         [Inbound.BadgeEquip] = 0x81,
         [Inbound.Taxi] = 0x82,
@@ -271,6 +271,7 @@ static class Gms2Opcodes {
     };
     public static readonly Dictionary<Outbound, ushort> OutboundNumbers = new() {
         [Outbound.RequestItemCreate] = 0x15,
+        [Outbound.BonusGame] = 0x44,        // upstream RecvOp.BonusGame
         [Outbound.Gamble] = 0x61,
         [Outbound.Insignia] = 0x6C,
         [Outbound.NameChange] = 0x99,
@@ -347,7 +348,6 @@ static class Gms2Opcodes {
         [Outbound.CardReverseGame] = 0x87,      // upstream RecvOp CardReverseGame
         [Outbound.Mapleopoly] = 0x8E,           // upstream RecvOp Mapleopoly
         [Outbound.SpectateMushtopia] = 0xAD,    // upstream RecvOp SpectateMushtopia
-        [Outbound.BonusGame] = 0x44,            // upstream RecvOp BonusGame
         [Outbound.Ugd] = 0xB0,                  // upstream RecvOp Ugd
         [Outbound.Attendance] = 0x67,
         [Outbound.NpcTalk] = 0x22,

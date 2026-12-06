@@ -1,0 +1,183 @@
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Pack;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// The roulette dialog (uiroulettedialog, UIRouletteDialog 0x4e6d, uirewardnotify.cpp): <see cref="RouletteBoard"/> (what the two packet modes
+/// keep and when they are dropped, the senders) and the movie of <see cref="RouletteDialogController"/> on the restored data (MS2_DATA) and the GMS2
+/// data (MS2_GMS2_DATA). The board and the controller are new, so these do not compile on the old code.
+/// </summary>
+[DataFixture]
+public class RouletteDialogTests
+{
+    static RouletteMessage Open(byte flag = 1) =>
+        new(RouletteMessage.Open, flag, Enumerable.Range(0, 12).Select(i => new RouletteItem(0, 1, i + 1)).ToList(), 5, Array.Empty<RouletteSpin>());
+
+    static RouletteMessage Spins(params int[] slots) =>
+        new(RouletteMessage.Spin, 0, Array.Empty<RouletteItem>(), 0, slots.Select(s => new RouletteSpin(s, 0, 2, 1)).ToList());
+
+    // ---- the board ----
+
+    [Test]
+    public void ModeOneOpensWhileClosedAndIsDroppedWhileOpen()
+    {
+        bool open = false;
+        var b = new RouletteBoard { DialogOpen = () => open };
+        Assert.That(b.Apply(Open()), Is.True);
+        Assert.That((b.Items.Count, b.Flag, b.Extra), Is.EqualTo((12, (byte)1, 5)));
+        open = true;
+        Assert.That(b.Apply(Open(0)), Is.False, "a second open while the dialog is up is dropped");
+        Assert.That(b.Flag, Is.EqualTo((byte)1));
+    }
+
+    [Test]
+    public void ModeTwoNeedsTheOpenDialogAndRestartsTheIndex()
+    {
+        bool open = false;
+        var b = new RouletteBoard { DialogOpen = () => open };
+        Assert.That(b.Apply(Spins(3)), Is.False, "no dialog, no spins");
+        open = true;
+        b.SpinIndex = 4;
+        Assert.That(b.Apply(Spins(3, 8)), Is.True);
+        Assert.That((b.Spins.Count, b.SpinIndex), Is.EqualTo((2, 0)));
+        Assert.That(b.Apply(Spins()), Is.False, "nothing to spin");
+    }
+
+    [Test]
+    public void TheSendersWriteTheStartWithAtoiAndTheEnd()
+    {
+        var sent = new List<IOutPacket>();
+        var b = new RouletteBoard { Send = sent.Add };
+        b.SendStart("12abc"); b.SendStart(""); b.SendEnd();
+        Assert.That(sent, Is.EqualTo(new IOutPacket[] { new BonusGameRequest(BonusGameRequest.LoadCommand, 12), new BonusGameRequest(BonusGameRequest.LoadCommand, 0), new BonusGameRequest(BonusGameRequest.EndCommand) }));
+    }
+
+    // ---- the movie ----
+
+    static readonly PerDataSet<(PackSet, MovieSource)> dataBySet = new();
+    static (PackSet, MovieSource) SetData()
+    {
+        if (dataBySet.Value.Item1 == null)
+        {
+            var p = TestData.Packs(DataSets.Dir());
+            dataBySet.Value = (p, TestData.Movies(p));
+        }
+        return dataBySet.Value;
+    }
+
+    static IEnumerable<TestCaseData> Sets()
+    {
+        yield return DataSets.Name == "kms" ? new TestCaseData("restore").SetName("Restore") : new TestCaseData("gms2").SetName("Gms2");
+    }
+
+    sealed class Opened
+    {
+        public RouletteDialogController C; public RouletteBoard Board; public UiHost Host; public Runtime Rt; public Player P;
+        public List<IOutPacket> Sent = new(); public int TalkEnds;
+    }
+
+    static Opened OpenDialog(string set)
+    {
+        var (packs, src) = SetData();
+        var tables = new GameTables(packs, "en");
+        var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
+        var o = new Opened();
+        o.Board = new RouletteBoard { Send = o.Sent.Add };
+        var ids = new[] { 11300001, 12000001, 20000001, 30000001, 20300001 }.Where(i => !string.IsNullOrEmpty(tables.ItemName(i))).ToArray();
+        Assume.That(ids, Is.Not.Empty, "no known item to put on the roulette");
+        var items = Enumerable.Range(0, 12).Select(i => new RouletteItem(ids[i % ids.Length], 1, i + 1)).ToList();
+        Assert.That(o.Board.Apply(new RouletteMessage(RouletteMessage.Open, 1, items, 0, Array.Empty<RouletteSpin>())), Is.True);
+        o.Board.DialogOpen = () => true;     // the dialog is up from here on
+        var c = new RouletteDialogController(o.Board) { SendTalkEnd = () => o.TalkEnds++ };
+        if (set == "gms2")
+        {
+            try { src.Open(c.Movie); }
+            catch (FileNotFoundException) { return null; }
+        }
+        var (rt, p) = src.Open(c.Movie, x => x.Budget = 40_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        var host = new UiHost(p, c, model);
+        Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 30; i++) p.Tick();
+        o.C = c; o.Host = host; o.Rt = rt; o.P = p;
+        return o;
+    }
+
+    const string NoMovie = "the GMS2 data has no uiroulettedialog movie";
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void TheMovieBindsTheTwelveSlotsAndTheirTooltips(string set)
+    {
+        var o = OpenDialog(set);
+        if (o == null) { Assert.Pass(NoMovie); return; }
+        var c = o.C;
+        Assert.That(c.Movie, Is.EqualTo("uiroulettedialog"));
+        Assert.That(c.TypeName, Is.EqualTo("RouletteDialog"));
+        Assert.That(c.Binds, Has.Count.EqualTo(12));
+        Assert.That(c.Binds[0], Is.EqualTo("RouletteDialog_1"));
+        Assert.That(c.Model.ItemSlots.ContainsKey("RouletteDialog_12"), Is.True);
+        Assert.That(c.GetTooltip(new object[] { "slot_3" }), Is.Not.Null);
+        Assert.That(c.GetTooltip(new object[] { "resultItem", 5u }), Is.Not.Null);
+        Assert.That(c.GetTooltip(new object[] { "resultItem", 13u }), Is.Null, "past the twelve slots");
+        Assert.That(c.GetTooltip(new object[] { "other" }), Is.Null);
+        Assert.That(o.Rt.Errors, Is.Empty);
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void OneSpinPlaysTheSelectSoundShowsTheRewardAndSendsTheEnd(string set)
+    {
+        var o = OpenDialog(set);
+        if (o == null) { Assert.Pass(NoMovie); return; }
+        var c = o.C;
+        var notices = new List<(int, int)>();
+        c.RewardNotice = (id, rank) => notices.Add((id, rank));
+        o.Board.Apply(Spins(6));
+        c.StartSpins();
+        Assert.That(c.SpinCalls, Is.EqualTo(new[] { 7 }), "the slot is 1-based in the movie");
+        Assert.That(c.Played, Is.EqualTo(new[] { RouletteDialogController.StartSound }));
+        c.OnCallback("onSpinResult", Array.Empty<object>());
+        Assert.That(c.Played[^1], Is.EqualTo(RouletteDialogController.SelectSound));
+        c.OnCallback("onSpinComplete", Array.Empty<object>());
+        Assert.That(notices, Has.Count.EqualTo(1));
+        Assert.That(o.Sent, Is.EqualTo(new IOutPacket[] { new BonusGameRequest(BonusGameRequest.EndCommand) }));
+        Assert.That(c.Hidden, Is.EqualTo(1), "Close asks the movie to hide");
+        Assert.That(c.Binds, Is.Empty);
+        for (int i = 0; i < 200 && !c.IsClosed; i++) o.P.Tick();
+        Assert.That(c.IsClosed, Is.True);
+        Assert.That(o.TalkEnds, Is.EqualTo(1), "the talk window is told the roulette is over");
+        Assert.That(o.Rt.Errors, Is.Empty);
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void SeveralSpinsRunOneAfterTheOtherAndSendTheEndOnce(string set)
+    {
+        var o = OpenDialog(set);
+        if (o == null) { Assert.Pass(NoMovie); return; }
+        var c = o.C;
+        var notices = new List<(int, int)>();
+        c.RewardNotice = (id, rank) => notices.Add((id, rank));
+        o.Board.Apply(Spins(0, 5, 11));
+        c.StartSpins();
+        Assert.That(c.Played, Is.EqualTo(new[] { RouletteDialogController.MultiStartSound }));
+        for (int n = 0; n < 3; n++)
+        {
+            c.OnCallback("onSpinResult", Array.Empty<object>());
+            c.OnCallback("onSpinComplete", Array.Empty<object>());
+        }
+        Assert.That(c.SpinCalls, Is.EqualTo(new[] { 1, 6, 12 }));
+        Assert.That(c.Played.Count(p => p == RouletteDialogController.MultiSelectSound), Is.EqualTo(3));
+        Assert.That(notices, Is.Empty, "the reward notice is the single spin's");
+        Assert.That(o.Sent.OfType<BonusGameRequest>().Count(r => r.Command == BonusGameRequest.EndCommand), Is.EqualTo(1));
+        Assert.That(o.Board.SpinIndex, Is.EqualTo(3));
+        Assert.That(o.Rt.Errors, Is.Empty);
+    }
+}

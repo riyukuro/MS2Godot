@@ -410,6 +410,7 @@ public partial class HudScene : Node, IUiStageHost
         unwatchGallery?.Invoke();
         unwatchCollectItemGroup?.Invoke();
         unwatchBingo?.Invoke();
+        if (roulette != null && Ms2Godot.Net.LiveSession.Instance is { } rlv) rlv.Roulette.DialogOpen = null;
         unwatchStampEvent?.Invoke();
         unwatchTaxiFound?.Invoke();
         unwatchTaxiFound = null;
@@ -3737,11 +3738,11 @@ public partial class HudScene : Node, IUiStageHost
 
 
     /// <summary>The inputs of the reserved words that read the game state (reservedwordtable.cpp: Rw_Quest, Rw_Key, Rw_MyPCHp,
-    /// Rw_MyPCLevel, Rw_PenaltyPrice). The roulette words stay empty: no roulette dialog exists here to read.
-    /// STILL-OPEN: the roulette dialog (0x4e6d) has no port, so $rouletteTotal/$rouletteCurrent/$roulettePrev read as empty.</summary>
+    /// Rw_MyPCLevel, Rw_PenaltyPrice, Rw_RouletteTotal / Current / Prev): the roulette words read the open roulette dialog's spins.</summary>
     void WireReservedWordState(Ms2.Formats.World.ReservedWords words)
     {
         words.QuestName = id => FameQuests().QuestName(id);
+        words.Roulette = () => RouletteOpen && Ms2Godot.Net.LiveSession.Instance is { } rl ? (rl.Roulette.Spins.Count, rl.Roulette.SpinIndex) : null;
         words.KeyName = id => hudModel.Keys?.ActionName(id) ?? "";
         words.LocalPlayerHp = () => Ms2Godot.Net.LiveSession.Instance is { } live ? (int)live.Me.Stats2[Ms2.Net.Packets.PlayerStat.Health] : null;   // current stat row 4
         words.LocalPlayerLevel = () => Ms2Godot.Net.LiveSession.Instance?.Me.User?.Level;
