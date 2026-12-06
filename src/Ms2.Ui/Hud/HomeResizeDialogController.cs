@@ -11,8 +11,9 @@ namespace Ms2.Ui.Hud;
 /// interior size panel of the own house in plot mode 3. It shows the area and height levels with extend and shrink buttons;
 /// each asks a yes/no box (preset 1) whose yes sends RequestCube 0x25 / 0x26 / 0x2c / 0x2d. Opened by the game scene's open
 /// list (uiservice.cpp:759-762) and refreshed after the server's resize answers (FUN_140c2bf40 / FUN_140c2bf70, both the fill).
+/// UIUGCHousingPointDialog derives from it (<see cref="HousingPointDialogController"/>).
 /// </summary>
-public sealed class HomeResizeDialogController : UiController
+public class HomeResizeDialogController : UiController
 {
     public const int UiId = 0x4f7e;
     /// <summary>CFeatureManager feature 0xe4: the shrink buttons.</summary>
@@ -52,8 +53,12 @@ public sealed class HomeResizeDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        Refresh();
+        AfterDialogLoad();
     }
+
+    /// <summary>What follows UIDialog::OnLoadComplete: here the fill; the housing point dialog's own OnLoadComplete replaces it
+    /// (it calls UIDialog's directly).</summary>
+    protected virtual void AfterDialogLoad() => Refresh();
 
     /// <summary>vfunc_43 (@0x140c2bdb0): the ASDialog's align 5 with the shared y offset.</summary>
     public override void Layout(double stageW, double stageH)
@@ -74,7 +79,7 @@ public sealed class HomeResizeDialogController : UiController
         return false;
     }
 
-    string K(string key, params object[] args) => ClientFormat.Format(CommonByKey(key) ?? "", args);
+    protected string K(string key, params object[] args) => ClientFormat.Format(CommonByKey(key) ?? "", args);
 
     /// <summary>FUN_1418fec00(1, price, false): s_common_payment with the grouped meso and the meso icon (export_common_icon_meso_h21, -6).</summary>
     string Payment(long price) => K("s_common_payment", NumberText.MesoText(price.ToString(CultureInfo.InvariantCulture)), "export_common_icon_meso_h21", -6);
@@ -142,7 +147,7 @@ public sealed class HomeResizeDialogController : UiController
     /// extensionArea / extensionHeight the s_home_info_area / s_home_info_height texts of the current levels; then
     /// "buildInteriorExtension".
     /// </summary>
-    public void Refresh()
+    public virtual void Refresh()
     {
         if (!HasPlayer() || Host?.Entity is not { } e) return;
         bool shrink = FeatureEnabled(ShrinkFeature) && !Shutdown();

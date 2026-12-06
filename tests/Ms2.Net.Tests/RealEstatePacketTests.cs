@@ -20,7 +20,8 @@ public class RealEstatePacketTests {
         Assert.That(Bytes(new HomeResizeRequest(HomeResizeRequest.AreaDown)), Is.EqualTo(new byte[] { 0x26 }));
         Assert.That(Bytes(new HomeResizeRequest(HomeResizeRequest.HeightUp)), Is.EqualTo(new byte[] { 0x2c }));
         Assert.That(Bytes(new HomeResizeRequest(HomeResizeRequest.HeightDown)), Is.EqualTo(new byte[] { 0x2d }));
-        foreach (IOutPacket p in new IOutPacket[] { new HomeContractRequest(0, 0), new HomeExtendRequest(), new HomeForfeitRequest(), new HomeResizeRequest(0x25) })
+        Assert.That(Bytes(new HousingRewardRequest()), Is.EqualTo(new byte[] { 0x28 }), "the housing point reward claim");
+        foreach (IOutPacket p in new IOutPacket[] { new HomeContractRequest(0, 0), new HomeExtendRequest(), new HomeForfeitRequest(), new HomeResizeRequest(0x25), new HousingRewardRequest() })
             Assert.That(p.Op, Is.EqualTo(Outbound.RequestCube));
         // both servers take RequestCube at 0x37 and answer at ResponseCube
         Assert.That(ProtocolProfile.Kms2525.Number(Outbound.RequestCube), Is.EqualTo(0x37));

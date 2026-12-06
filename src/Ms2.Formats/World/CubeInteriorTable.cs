@@ -10,14 +10,17 @@ namespace Ms2.Formats.World;
 /// commonfiles/ugccubecategorytable.cpp:285-311): Xml.m2d : table/ugcCubeDefaultCategory.xml, &lt;ms2&gt;&lt;list
 /// categoryIndex requireHousingLevel ...&gt;, keyed by categoryIndex with CAtlMap::SetAt (a later row wins). GetInterior is
 /// the lookup.
-/// <para>Read is requireHousingLevel (u16, default 1, the Interior ctor :99), which the cube lock check uses. Left out:
-/// housingBonusCount / housingBonusPoint and the bonus map, which nothing ported reads.</para>
+/// <para>Read are requireHousingLevel (u16, default 1, the Interior ctor :99), which the cube lock check uses, and
+/// housingBonusCount / housingBonusPoint (XmlGetAttr unsigned, default 0): a row with both above 0 also goes to
+/// m_bonusInteriors (GetBonusInteriors), the housing point dialog's list.</para>
 /// </summary>
 public sealed class CubeInteriorTable
 {
     public const string File = "ugccubedefaultcategory.xml";
 
     readonly Dictionary<int, ushort> requireLevel = new();
+    readonly Dictionary<int, (uint Count, uint Point)> bonus = new();
+    readonly List<int> bonusOrder = new();
 
     public CubeInteriorTable(PackSet packs)
     {
@@ -32,6 +35,13 @@ public sealed class CubeInteriorTable
     /// <summary>GetInterior(category)->m_nRequireLevel, null when the category has no row.</summary>
     public ushort? RequireLevel(int category) => requireLevel.TryGetValue(category, out var l) ? l : null;
 
+    /// <summary>m_bonusInteriors' keys in the order they were first set (CAtlMap::SetAt keeps a repeated key's place; walk
+    /// them in the map's own order with the bin rule).</summary>
+    public IReadOnlyList<int> BonusCategories => bonusOrder;
+
+    /// <summary>GetBonusInteriors()[category]: m_nBonusCount (the cubes it needs) and m_nBonusPoint, null when not a bonus row.</summary>
+    public (uint Count, uint Point)? Bonus(int category) => bonus.TryGetValue(category, out var b) ? b : null;
+
     void Load(XDocument doc)
     {
         if (doc?.Root is not { Name.LocalName: "ms2" } root) return;
@@ -42,6 +52,13 @@ public sealed class CubeInteriorTable
             ushort level = ushort.TryParse((string)e.Attribute("requireHousingLevel"), NumberStyles.Integer,
                 CultureInfo.InvariantCulture, out var v) ? v : (ushort)1;
             requireLevel[category] = level;
+            uint count = UInt(e, "housingBonusCount", 0), point = UInt(e, "housingBonusPoint", 0);
+            // the bonus map is only ever added to: a later non-bonus row of the same category leaves the earlier entry
+            if (count > 0 && point > 0)
+            {
+                if (!bonus.ContainsKey(category)) bonusOrder.Add(category);
+                bonus[category] = (count, point);
+            }
         }
     }
 

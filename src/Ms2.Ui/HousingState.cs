@@ -11,7 +11,8 @@ namespace Ms2.Ui;
 /// in a house (DAT_143ab2857), its owner (DAT_143ab2938), the owner's grade (DAT_143ab2940) and trophy set
 /// (DAT_143ab32d8).</para>
 /// <para>0x35's two last values go to the cube map service's balance (<see cref="Ms2.Net.CubeMapInfo.SetBalance"/>).
-/// STILL-OPEN: the dialogs 0x27 refreshes (mastery, game menu, housing point) are not ported.</para>
+/// The housing point dialog follows 0x27 (LiveSession.HousingGradeChanged). STILL-OPEN: the mastery and game menu refreshes it
+/// also runs are not ported.</para>
 /// </summary>
 public sealed class HousingState
 {

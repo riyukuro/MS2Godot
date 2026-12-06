@@ -121,6 +121,10 @@ public sealed class UgcMapTable
         public string PreviewIcon { get; init; } = "";
         public uint TrophyId { get; init; }
         public int MaidCount { get; init; }
+        /// <summary>triggerCount (ugcmapdata_2.cpp:267): the trigger (UI function 1) cube limit.</summary>
+        public int TriggerCount { get; init; }
+        /// <summary>installNpcCount (ugcmapdata_2.cpp:268): the install npc (control type 0xb) cube limit.</summary>
+        public int InstallNpcCount { get; init; }
         /// <summary>indoorSizeType (ugcmapdata_2.cpp:273): the "{w}x{h}x{l}" size an indoor package must fit, empty when absent.</summary>
         public string IndoorSizeType { get; init; } = "";
 
@@ -150,6 +154,8 @@ public sealed class UgcMapTable
                 PreviewIcon = (string)e.Attribute("previewIcon") ?? "",
                 TrophyId = uint.TryParse((string)e.Attribute("trophyID"), out uint t) ? t : 0,
                 MaidCount = Int(e, "maidCount"),
+                TriggerCount = Int(e, "triggerCount"),
+                InstallNpcCount = Int(e, "installNpcCount"),
                 IndoorSizeType = (string)e.Attribute("indoorSizeType") ?? "",
             };
         return groups;

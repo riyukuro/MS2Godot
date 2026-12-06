@@ -45,8 +45,10 @@ public partial class HudScene
         live.HomeSellToggled += onSell;
         BindHomeAccess(live);
         BindMaid(live);
+        var unbindHousingPoint = BindHousingPoint(live);
         unbindRealEstate = () =>
         {
+            unbindHousingPoint();
             live.HomeInfoApplied -= onInfo;
             live.HomeContracted -= onContract;
             live.HomeForfeited -= onForfeit;
@@ -175,6 +177,7 @@ public partial class HudScene
     /// in plot mode 3.</summary>
     void OpenHomeResizeOnEntry()
     {
+        OpenHousingPointOnEntry();   // the same open list's other branch (plot mode not 3)
         var live = Net.LiveSession.Instance;
         if (live == null || HomeResizeOpen || !hudModel.HasLocalPlayer) return;
         if (live.CubeMap is not { PlotMode: 3 } map || map.Owner == 0 || map.Owner != live.OwnAccountId) return;

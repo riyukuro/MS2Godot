@@ -103,6 +103,8 @@ public partial class LiveSession
     public event Action HomeForfeited;
     /// <summary>A resize answer without error (scenestategame.cpp:10405-10550): the resize dialog's fill (FUN_140c2bf40 / FUN_140c2bf70).</summary>
     public event Action HomeResized;
+    /// <summary>ResponseCube 0x27 applied (scenestategame.cpp:10560-10590): the housing point dialog's RefreshInfo (FUN_140fae0d0).</summary>
+    public event Action HousingGradeChanged;
     /// <summary>The talk's ToggleSellUgcMapDialog (cinematiccomponent.cpp:1191): ToggleDialog(0x4e82).</summary>
     public event Action HomeSellToggled;
     public void RaiseHomeSellToggled() => HomeSellToggled?.Invoke();
@@ -372,7 +374,9 @@ public partial class LiveSession
         {
             case ResponseCubeCraft.ModeSetMode:
             case ResponseCubeCraft.ModeSetItem: OnResponseCubeCraft(ResponseCubeCraft.Read(p.Reader())); return;
-            case ResponseCubeHousingGrade.Mode: Housing.Apply(ResponseCubeHousingGrade.Read(r, accountId)); return;
+            case ResponseCubeHousingGrade.Mode:
+                if (ResponseCubeHousingGrade.Read(r, accountId) is { Mine: true } grade) { Housing.Apply(grade); HousingGradeChanged?.Invoke(); }
+                return;
             case ResponseCubeHouseOwner.Mode: OnHouseOwner(ResponseCubeHouseOwner.Read(r)); return;
             case ResponseCubeHomeName.Mode: OnHomeName(ResponseCubeHomeName.Read(r)); return;
             case ResponseCubeHomeMessage.Mode: OnHomeMessage(ResponseCubeHomeMessage.Read(r)); return;

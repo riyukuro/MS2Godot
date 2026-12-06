@@ -219,6 +219,15 @@ public sealed record HomeResizeRequest(byte Mode) : IOutPacket {
     public void Write(ByteWriter w) { w.WriteByte(Mode); }
 }
 
+/// <summary>UIUGCHousingPointDialog::OnRewardItem (@0x140faefe0, uiugchousingpointdialog.cpp:355-363), the "OnRewardItem" call
+/// while today's reward is not yet taken (FUN_1409301c0 false): RequestCube u8 0x28, no body (the check-in that pays the day's
+/// housing point reward).</summary>
+public sealed record HousingRewardRequest() : IOutPacket {
+    public const byte Mode = 0x28;
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); }
+}
+
 /// <summary>UIHomePasswordDialog::SendRequestCube (@0x1412c96d0, uihomepassworddialog.cpp:199-213): RequestCube u8 0x18, u8 mode
 /// (1 set from OnConfirm, 0 clear from the "onStop" box) and the password (WriteUnicodeString). Unlike
 /// <see cref="HouseSettingRequest"/> no flag byte follows: OnConfirm pops the movie's bool but the sender drops it.
