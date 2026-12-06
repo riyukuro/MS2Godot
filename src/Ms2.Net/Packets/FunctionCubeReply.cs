@@ -51,7 +51,9 @@ public sealed record FunctionCubeNurture(long Time, long E0, ushort Level, ushor
 /// (MyPC::ReadDailyRecords): the caller passes <c>ownNurture</c> (owner, cube id) for that, and without it the records are read.
 /// <para>Which state record is a nurturing cube's is told by the client's cube table (the cube's kind), not by the packet: the caller
 /// passes <c>isNurturing</c> (record index, cube id); without one every record is read as the base record.
-/// STILL-OPEN: the GMS2 numbers of the nurturing modes are not yet confirmed from GMS2 traffic.</para>
+/// The GMS2 client's nurturing modes are one lower too (OnFunctionCube's mode table at 0x1409ae1b8): 10 and 11 read the owner, the id
+/// and the daily records and call the bar update with 0 and 1 (0x1409adfbe), 13 reads the same without the call, 12 reads the owner,
+/// the id and an i32 error (0x1409ae0ba).</para>
 /// <para>A record whose id has no cube and no pending twin (ReadCubeState @0x141230310, functioncubeobject.cpp:2603-2625: neither
 /// map has it) is read up to its id and nothing more: the client drops it and leaves the rest of the packet unread. Mode 3 does so
 /// here (the caller passes <c>isKnown</c>, the cube id; without it the record is read whole). In mode 2 the client's loop would read
@@ -79,6 +81,10 @@ public sealed record FunctionCubeReply(
                 5 => FunctionCubeKind.Use,
                 8 => FunctionCubeKind.LifeSkillSuccess,
                 9 => FunctionCubeKind.LifeSkillFail,
+                10 => FunctionCubeKind.NurtureDone,
+                11 => FunctionCubeKind.NurtureUpdate,
+                12 => FunctionCubeKind.NurtureError,
+                13 => FunctionCubeKind.NurtureRecords,
                 _ => FunctionCubeKind.Unknown,
             };
         return mode switch

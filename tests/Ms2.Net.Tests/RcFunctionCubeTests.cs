@@ -46,7 +46,7 @@ public class RcFunctionCubeTests {
     }
 
     [Test] public void AGms2ModeTheTableDoesNotNameReadsNothingMore() {
-        var m = Gms2("0B0102", out var r);
+        var m = Gms2("0E0102", out var r);
         Assert.That(m.Kind, Is.EqualTo(FunctionCubeKind.Unknown));
         Assert.That(r.Available, Is.EqualTo(2));
     }
@@ -68,6 +68,26 @@ public class RcFunctionCubeTests {
             Assert.That((m.Kind, m.Owner, m.Records.MarkTime, m.Records.Eaten, m.Records.Played),
                 Is.EqualTo((kind, 1L, 0x5E7908A1L, new[] { 10L, 11L }, new[] { 12L })), $"mode {mode}");
             Assert.That(r.Available, Is.EqualTo(0));
+        }
+    }
+
+    [Test] public void NurtureModesReadTheDailyRecordsOnBothProfiles() {
+        foreach (var (profile, done, update, error, records) in new[] {
+                     (ProtocolProfile.Kms2525, (byte) 0x0B, (byte) 0x0C, (byte) 0x0D, (byte) 0x0E),
+                     (ProtocolProfile.Gms2, (byte) 10, (byte) 11, (byte) 12, (byte) 13) }) {
+            foreach (var (mode, kind) in new[] { (done, FunctionCubeKind.NurtureDone), (update, FunctionCubeKind.NurtureUpdate),
+                         (records, FunctionCubeKind.NurtureRecords) }) {
+                var r = new ByteReader(RcPkt.Hex(mode.ToString("X2") + "0100000000000000" + Id8 + "A108795E00000000"
+                    + "01000000" + "0A00000000000000" + "00000000"));
+                var m = FunctionCubeReply.Read(r, profile);
+                Assert.That((m.Kind, m.Owner, m.Records.Eaten, m.Records.Played), Is.EqualTo((kind, 1L, new[] { 10L }, new long[0])),
+                    $"{profile} mode {mode}");
+                Assert.That(r.Available, Is.EqualTo(0));
+            }
+            var e = new ByteReader(RcPkt.Hex(error.ToString("X2") + "0100000000000000" + Id8 + "07000000"));
+            var em = FunctionCubeReply.Read(e, profile);
+            Assert.That((em.Kind, em.Error), Is.EqualTo((FunctionCubeKind.NurtureError, 7)), $"{profile} mode {error}");
+            Assert.That(e.Available, Is.EqualTo(0));
         }
     }
 
