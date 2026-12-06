@@ -2000,7 +2000,8 @@ public partial class LiveSession
             }
             if (step == "dswatch")      // dswatch: every DarkStream packet (0xC5) from here on logged with the time, the score dialog and the result window state
             {
-                live.DarkStreamReceived += p => GD.Print($"live: dark stream packet mode {p.Mode} score {p.Score} at {Time.GetTicksMsec()}: score dialog {hud.DarkStreamScoreOpenScripted}, result {hud.DarkStreamResultScripted}");
+                if (!live.darkStreamWatched) live.DarkStreamReceived += p => GD.Print($"live: dark stream packet mode {p.Mode} score {p.Score} at {Time.GetTicksMsec()}: score dialog {hud.DarkStreamScoreOpenScripted}, result {hud.DarkStreamResultScripted}");
+                live.darkStreamWatched = true;
                 continue;
             }
             if (step.StartsWith("dsshot:"))      // dsshot:<name>: the dark stream state logged and a shot

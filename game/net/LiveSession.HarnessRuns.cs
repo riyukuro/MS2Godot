@@ -26,6 +26,7 @@ public partial class LiveSession
 {
     /// <summary>The combat steps' quest log handler is on (CombatRun runs once per combat step list among the moves).</summary>
     bool combatQuestLogged;
+    bool darkStreamWatched;   // the dswatch log hook once, though the moves run the combat steps more than once
 
     internal async Task<bool> HarnessStep(string step, Ui.HudScene hud, Func<int, Task> frames, Func<Func<bool>, int, Task> until,
         Action<string> shot, Action<string, bool> check)
