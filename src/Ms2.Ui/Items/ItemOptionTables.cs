@@ -147,6 +147,28 @@ public sealed class ItemOptionTables
         return -1;
     }
 
+    /// <summary>CItemOptionTable::m_f8, filled once by FUN_1405f78f0 (itemoptiondata_3.cpp:854-867): the display order of a
+    /// special stat key.</summary>
+    static readonly Dictionary<int, uint> displayOrder = new()
+    {
+        [0xc3] = 1, [0xc4] = 2, [0x18] = 3, [0x19] = 4, [0xb4] = 5, [0x1a] = 6, [0x1b] = 7,
+        [0xbc] = 8, [0xbb] = 9, [0xba] = 10, [0xbe] = 11, [0xbf] = 12, [7] = 13, [199] = 14,
+    };
+
+    /// <summary>GetDisplayOrder (@0x1405f6ed0, itemoptiondata_3.cpp:676): the key's order, 0 when it has none.</summary>
+    public static uint DisplayOrder(int key) => displayOrder.TryGetValue(key, out uint n) ? n : 0;
+
+    /// <summary>FUN_14081d480 (specialability.cpp:263): the special stat key of a basic stat; 0 for a stat without one (the
+    /// client asserts there).</summary>
+    public static int StatSpecialKey(int stat) => stat switch
+    {
+        0 => 0x98, 1 => 0x99, 2 => 0x9a, 3 => 0x9b, 4 => 0xb4, 5 => 0xb5, 7 => 0xb6, 8 => 0xb7, 10 => 0xb8,
+        0xc => 0xb9, 0xd => 0xba, 0xe => 0xbb, 0xf => 0xbc, 0x10 => 0xbd, 0x11 => 0xbe, 0x12 => 0xbf, 0x13 => 0xc0,
+        0x14 => 0xc1, 0x15 => 0xc2, 0x17 => 0xc3, 0x18 => 0xc4, 0x19 => 0xc5, 0x1a => 0xc6, 0x1c => 0x82, 0x1d => 0xc9,
+        0x1f => 199, 0x20 => 200,
+        _ => 0,
+    };
+
     /// <summary>FUN_14081d260 (specialability.cpp): the special ability whose option name equals <paramref name="name"/>
     /// (case-insensitive), 0 when none.</summary>
     public int FindSpecialByName(string name)

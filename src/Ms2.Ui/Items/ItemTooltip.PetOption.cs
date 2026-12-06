@@ -20,8 +20,7 @@ public sealed partial class ItemTooltip
     /// constantOptionFactor), the value shown is value + rate * (level - 1), and each row is followed by
     /// s_tooltip_itemoption_stat_row_pet_constant_desc with the base, the value at PetMaxLevel and the rate. The kinds (not 4) are
     /// joined with s_tooltip_itemoption_kinds_space, each in its label (<see cref="OptionKindLabel"/>); "" without options.
-    /// STILL-OPEN: a pet's kind 2 rows are ordered by CItemOptionTable::GetDisplayOrder (CItemOption::FUN_1405cb900), which is not
-    /// ported; they keep the map order.
+    /// A pet's kind 2 rows are in display order (<see cref="PetGroupNames"/>, CItemOption::FUN_1405cb900, astooltip.cpp:5136).
     /// </summary>
     public string OptionDescription(Item item)
     {
@@ -38,9 +37,12 @@ public sealed partial class ItemTooltip
             if (i == 1) continue;
             var stats = options.Stat[i] ?? new Dictionary<int, int>();
             var specials = options.Special[i] ?? new Dictionary<int, int>();
-            var texts = new List<string>();
-            foreach (int s in AtlMapOrder(stats.Keys)) texts.Add(Tables.StatOption(s));
-            foreach (int s in AtlMapOrder(specials.Keys)) texts.Add(o.SpecialOption(s));
+            var texts = pet && i == 2 ? PetGroupNames(options, i) : new List<string>();
+            if (!(pet && i == 2))
+            {
+                foreach (int s in AtlMapOrder(stats.Keys)) texts.Add(Tables.StatOption(s));
+                foreach (int s in AtlMapOrder(specials.Keys)) texts.Add(o.SpecialOption(s));
+            }
             bool constantPet = i == 0 && petRow != null;
             foreach (var name in texts)
             {

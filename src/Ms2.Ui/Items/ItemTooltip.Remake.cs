@@ -6,21 +6,20 @@ namespace Ms2.Ui.Items;
 /// <summary>
 /// The Change Attributes option texts (commonfiles/itemremakescrolldata.cpp, Unk_RemakeStat) and the high-roll text of its
 /// confirm box (FUN_1409e4950, astooltip.cpp:5272).
-/// STILL-OPEN: a pet's group 2 names (CItemOption::FUN_1405cb900, not ported): a pet gives no rows here, so its count is 0.
 /// </summary>
 public sealed partial class ItemTooltip
 {
     /// <summary>
     /// The option names of a group (Unk_OptionTextMap, by insertion row): the stats by GetStatName in their map order, then the
-    /// specials by FUN_14081d380 (itemremakescrolldata.cpp:722-737, :872-886). A pet in group 2 takes FUN_1405cb900
-    /// (STILL-OPEN): no names.
+    /// specials by FUN_14081d380 (itemremakescrolldata.cpp:722-737, :872-886). A pet in group 2 takes
+    /// <see cref="PetGroupNames"/> (FUN_1405cb900).
     /// </summary>
     List<string> RemakeOptionNames(Item item, int group)
     {
         var names = new List<string>();
         var options = item.Record?.Options;
         if (options == null || group < 0 || group >= options.Stat.Length) return names;
-        if (item.Data.IsPetItem && group == 2) return names;   // FUN_1405cb900: STILL-OPEN
+        if (item.Data.IsPetItem && group == 2) return PetGroupNames(options, group);
         foreach (int s in AtlMapOrder(options.Stat[group].Keys)) names.Add(Tables.StatOption(s));
         foreach (int s in AtlMapOrder(options.Special[group].Keys)) names.Add(Tables.ItemOptions.SpecialOption(s));
         return names;
@@ -81,6 +80,23 @@ public sealed partial class ItemTooltip
         return text.ToString();
     }
 
+    /// <summary>
+    /// CItemOption::FUN_1405cb900 (@0x1405cb900, itemoptiondata_1.cpp:156): the names of a group keyed by display order (a CRBMap,
+    /// read back in key order; a later name of the same order replaces the earlier one). A stat's order is GetDisplayOrder of its
+    /// special key (FUN_14081d480) when it has a value, of 0 without; a special's is GetDisplayOrder of its own id.
+    /// </summary>
+    internal List<string> PetGroupNames(Ms2.Net.Packets.ItemOptions options, int group)
+    {
+        var byOrder = new SortedDictionary<uint, string>();
+        var stats = options.Stat[group] ?? new Dictionary<int, int>();
+        var specials = options.Special[group] ?? new Dictionary<int, int>();
+        foreach (int s in AtlMapOrder(stats.Keys))
+            byOrder[ItemOptionTables.DisplayOrder(stats[s] != 0 ? ItemOptionTables.StatSpecialKey(s) : 0)] = Tables.StatOption(s);
+        foreach (int s in AtlMapOrder(specials.Keys))
+            byOrder[ItemOptionTables.DisplayOrder(s)] = Tables.ItemOptions.SpecialOption(s);
+        return byOrder.Values.ToList();
+    }
+
     /// <summary>FormatOptionText (@0x140617e50, :698): the option text inside the common text <paramref name="key"/>.</summary>
     internal string RemakeOptionText(string key, Item item, int group, bool final, out int count) =>
         ClientFormat.Format(Common(key), RemakeOptionText(item, group, final, out count));
@@ -107,7 +123,7 @@ public sealed partial class ItemTooltip
     /// <summary>
     /// FUN_1409e4950 (@0x1409e4950, astooltip.cpp:5272): the group 2 rows (FormatRandomOptionValue / its special twin) inside
     /// s_tooltip_itemoption_kinds_random_nohead, empty without rows; <paramref name="best"/> is set when a row is a high roll
-    /// (IsHighRollValue). A pet takes FUN_1405cb900 (STILL-OPEN: no rows).
+    /// (IsHighRollValue). A pet takes the display order (<see cref="PetGroupNames"/>).
     /// </summary>
     internal string RemakeHighRollText(Item item, out bool best)
     {

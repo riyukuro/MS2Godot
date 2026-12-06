@@ -327,4 +327,30 @@ public class PetSystemDialogTests
         if (n == 0) Assert.Ignore("no pet item in this data");
         Assert.That(new ItemTooltip(model, 0).OptionDescription(null), Is.Empty);
     }
+
+    /// <summary>CItemOption::FUN_1405cb900 (itemoptiondata_1.cpp:156): a pet's group 2 names come in GetDisplayOrder order (special
+    /// 0x18 = 3, special 0x19 = 4, stat 4 through its special key 0xb4 = 5), not the map order (stats first); the Change Attributes
+    /// text counts them.</summary>
+    [Test, GameData]
+    public void PetGroupTwoNamesAreInDisplayOrder()
+    {
+        Packs();
+        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var t = model.Tables;
+        var d = t.Pets.Ids.Select(t.Pets.Find).Select(p => t.Items.Get((int)p.GetItemId())).FirstOrDefault(x => x is { IsPetItem: true });
+        if (d == null) Assert.Ignore("no pet item in this data");
+        var it = Item.Create(t.Items, d.Id, 1);
+        it.Record = new EquipItem { Id = d.Id, Uid = 1, PetLevel = 2 };
+        var o = it.Record.Options;
+        o.Stat[2][4] = 30;
+        o.Special[2][0x19] = 20;
+        o.Special[2][0x18] = 10;
+        var tip = new ItemTooltip(model, 0);
+        Assert.That(tip.PetGroupNames(o, 2),
+            Is.EqualTo(new[] { t.ItemOptions.SpecialOption(0x18), t.ItemOptions.SpecialOption(0x19), t.StatOption(4) }));
+        tip.RemakeOptionText(it, 2, true, out int count);
+        Assert.That(count, Is.EqualTo(3), "the old port gave a pet no group 2 rows");
+        Assert.That(ItemOptionTables.DisplayOrder(ItemOptionTables.StatSpecialKey(0x17)), Is.EqualTo(1u));
+        Assert.That(ItemOptionTables.DisplayOrder(0x42), Is.Zero, "a key outside the table orders 0");
+    }
 }
