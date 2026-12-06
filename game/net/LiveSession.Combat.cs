@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Godot;
 using Ms2Godot.Flow;
 using Ms2Godot.World;
+using Ms2.Net.Packets;
 
 namespace Ms2Godot.Net;
 
@@ -700,6 +701,20 @@ public partial class LiveSession
             {
                 Check($"the {step[8..]} window opens", hud.OpenWindowScripted(step[8..]));
                 await frames(90);
+                continue;
+            }
+            if (step == "worldchampion")      // worldchampion: the game menu's world champion entry (SendWorldChampionMode8), the server's answer waited for: a season opens the reward dialog, else the next season box or the no season notice
+            {
+                WorldChampionMessage got = null;
+                Action<WorldChampionMessage> onWc = m => got ??= m;
+                live.WorldChampionReceived += onWc;
+                Check("the world champion entry sends mode 8", hud.OpenWindowScripted("worldchampion"));
+                await until(() => got != null, 60 * 10); await frames(90);
+                live.WorldChampionReceived -= onWc;
+                GD.Print($"live: combat worldchampion: the answer {got?.GetType().Name ?? "none"}, the dialog {(hud.WorldChampionDialog is { } wc ? $"open (season {wc.Season}, step {wc.Step}/{wc.MaxStep})" : "shut")}");
+                Check("the server answers the world champion open", got != null);
+                if (got is WorldChampionSeason) Check("a season answer opens the world champion reward dialog", hud.WorldChampionDialog != null);
+                Shot("worldchampion.png");
                 continue;
             }
             if (step.StartsWith("uiclick:"))      // uiclick:<movie id part>:<name path>: the pointer moved onto the shown movie's named control, a left press and release there as a player clicks it
