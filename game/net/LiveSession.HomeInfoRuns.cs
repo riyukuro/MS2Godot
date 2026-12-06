@@ -19,7 +19,9 @@ namespace Ms2Godot.Net;
 /// homeoptpass:&lt;password&gt; sets the password through the home option dialog's apply (open type 1);
 /// homepwvisit:&lt;account id&gt;:&lt;password&gt; visits a home that asks for the password and answers the box; homemaid the maid dialog
 /// the maid's talk opened; homeresizeleave the blueprint designer move (plot mode 3 opens the size panel) and the return, whose
-/// field unload closes the panel; homefurndestroy destroys the first furnishing storage stack (FurnishingStorage 6).
+/// field unload closes the panel; homefurndestroy destroys the first furnishing storage stack (FurnishingStorage 6); homepoint the housing
+/// point window the entry opens; homeconfig:&lt;cube item&gt; a notice or portal cube placed, configured through its dialog and removed;
+/// homecamera the UGC camera's shutter and saved snapshot; homemark a sale sign mark's click and the plot window it opens.
 /// </summary>
 public partial class LiveSession
 {
@@ -347,6 +349,96 @@ public partial class LiveSession
                     GD.Print($"live: furnishing destroy item {id} uid {uid}: stacks {before} -> {StoredFurnishing.Count}; sent {Count<FurnishingDestroyRequest>()}");
                     check("furnishing destroy: FurnishingStorage 6 sent once", Count<FurnishingDestroyRequest>() == 1);
                     check("furnishing destroy: the stack left the storage on the reply", !StoredFurnishing.ContainsKey(uid));
+                    return true;
+                }
+                case "homepoint":            // the housing point window the own home's entry opens
+                    await until(() => hud.HousingPointIsOpen, 60 * 10);
+                    await frames(120);
+                    GD.Print($"live: housing point open {hud.HousingPointIsOpen}");
+                    shot("home_point.png");
+                    check("housing point: the window opened on the own home's entry", hud.HousingPointIsOpen);
+                    return true;
+                case "homeconfig":           // homeconfig:<cube item>: placed on a free cell, its home action (0xd), the notice or portal dialog the reply opens, its apply, the cube removed
+                {
+                    int item = int.Parse(step.Split(':')[1]);
+                    SendCraftModeStart(item);
+                    await until(() => CubeCraft.InCubeMode && CubeCraft.Guide != null && CubeCraft.Current?.Item?.ItemId == item, 60 * 10);
+                    await frames(60);
+                    var cells = FieldCubeCells();
+                    var guide = CubeCraft.Guide;
+                    if (cells == null || guide == null || OwnPlayer == null) { check($"home config {item}: the build mode, a cube map and a guide", false); return true; }
+                    var g = OwnPlayer.GlobalPosition;
+                    var f = -OwnPlayer.GlobalTransform.Basis.Z;
+                    var (cx, cy, cz) = Ms2.Ui.CubeCell.Of(new System.Numerics.Vector3(g.X, -g.Z, g.Y) + new System.Numerics.Vector3(f.X, -f.Z, 0) * Ms2.Ui.CubeCell.Size * 2 + new System.Numerics.Vector3(0, 0, 10));
+                    while (cells.HasCubeAtKey(Ms2.Ui.CubeCell.Key(cx, cy, cz)) && cz < 30) cz++;
+                    int key = Ms2.Ui.CubeCell.Key(cx, cy, cz);
+                    guide.Position = new System.Numerics.Vector3(cx * Ms2.Ui.CubeCell.Size, cy * Ms2.Ui.CubeCell.Size, cz * Ms2.Ui.CubeCell.Size + 210f);
+                    await frames(10);
+                    int Held() => cells.TryCubeItemAtKey(key, out var it) && it != null ? it.ItemId : 0;
+                    var placed = ConfirmPlacement();
+                    await until(() => Held() == item, 60 * 5);
+                    await frames(30);
+                    check($"home config {item}: placed at 0x{key:x} ({placed})", Held() == item);
+                    var stop = CubeHomeAction();
+                    await until(() => hud.CubeNoticeIsOpen || hud.UgcPortalIsOpen, 60 * 6);
+                    await frames(90);
+                    bool notice = hud.CubeNoticeIsOpen, portal = hud.UgcPortalIsOpen;
+                    GD.Print($"live: home config {item}: home action {stop}, sent {Count<HomeActionCubeRequest>()}, notice {notice} portal {portal}");
+                    shot($"home_config_{item}.png");
+                    check($"home config {item}: HomeAction 0xd opened the notice or portal dialog", Count<HomeActionCubeRequest>() == 1 && (notice || portal));
+                    if (notice) check($"home config {item}: the notice apply", hud.CubeNoticeApplyScripted("Welcome home"));
+                    if (portal) check($"home config {item}: the portal apply", hud.UgcPortalApplyScripted("Garden"));
+                    await frames(60);
+                    GD.Print($"live: home config {item}: notice sets {Count<HomeActionCubeNoticeSet>()} portal sets {Count<HomeActionPortalSet>()} open {hud.CubeNoticeIsOpen}/{hud.UgcPortalIsOpen}");
+                    if (notice) check($"home config {item}: HomeAction 0xc / 1 sent and the dialog closed", Count<HomeActionCubeNoticeSet>() == 1 && !hud.CubeNoticeIsOpen);
+                    if (portal) check($"home config {item}: HomeAction 6 / 0 sent and the dialog closed", Count<HomeActionPortalSet>() == 1 && !hud.UgcPortalIsOpen);
+                    hud.HomeConfigCloseScripted();
+                    var rm = CubeRemoveKey();
+                    await frames(30);
+                    if (rm == Ms2.Ui.CubeCraftState.EditStop.Confirm) Ms2.Ui.Hud.MessageBoxQueue.Clear(0);
+                    await until(() => !cells.HasCubeAtKey(key), 60 * 5);
+                    if (cells.HasCubeAtKey(key) && rm == Ms2.Ui.CubeCraftState.EditStop.Confirm) { CubeRemove(); await until(() => !cells.HasCubeAtKey(key), 60 * 5); }
+                    check($"home config {item}: removed ({rm})", !cells.HasCubeAtKey(key));
+                    SendCraftModeOff();
+                    await until(() => !CubeCraft.InCubeMode, 60 * 10);
+                    await frames(30);
+                    return true;
+                }
+                case "homecamera":           // the UGC camera's toggle, the shutter, the saved snapshot, the toggle shut
+                {
+                    hud.HomeConfigCloseScripted();
+                    hud.UgcCameraToggleScripted();
+                    await until(() => hud.UgcCameraIsOpen, 60 * 6);
+                    await frames(90);
+                    shot("home_camera.png");
+                    check("ugc camera: the toggle opened the dialog", hud.UgcCameraIsOpen);
+                    check("ugc camera: the shutter", hud.UgcCameraShutterScripted(480, 200, 320, 320));
+                    await until(() => hud.UgcCameraShot.State == 0 && hud.UgcCameraShot.Path != "", 60 * 4);
+                    await frames(30);
+                    var (state, path) = hud.UgcCameraShot;
+                    GD.Print($"live: ugc camera: state {state} saved '{path}'");
+                    shot("home_camera_saved.png");
+                    check("ugc camera: the snapshot saved", state == 0 && path != "");
+                    hud.UgcCameraToggleScripted();
+                    await frames(30);
+                    check("ugc camera: the second toggle shut it", !hud.UgcCameraIsOpen);
+                    return true;
+                }
+                case "homemark":             // a field with sale posts: the marks, the first mark's click opens the plot window
+                {
+                    await until(() => hud.HouseMarkCount > 0, 60 * 10);
+                    await frames(120);
+                    int marks = hud.HouseMarkCount;
+                    shot("home_mark.png");
+                    check($"house mark: the field's sale posts made marks ({marks})", marks > 0);
+                    check("house mark: the click", hud.HouseMarkClickScripted());
+                    await until(() => hud.RealEstateIsOpen, 60 * 6);
+                    await frames(90);
+                    GD.Print($"live: house mark: marks {marks}, plot window open {hud.RealEstateIsOpen}");
+                    shot("home_mark_plot.png");
+                    check("house mark: the click opened the plot window", hud.RealEstateIsOpen);
+                    hud.HomeConfigCloseScripted();
+                    await frames(30);
                     return true;
                 }
                 case "homemaid":             // after talk to the maid npc: the maid dialog its talk opened, then shut

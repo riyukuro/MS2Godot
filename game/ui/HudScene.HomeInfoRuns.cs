@@ -99,4 +99,54 @@ public partial class HudScene
     internal void HomeOptionCloseScripted() { if (HomeOptionOpen) homeOption.Close(); }
 
     internal string MessageBoxNow => MessageBoxQueue.Layer?.CurrentBox is { } b ? $"type {b.Type} tag '{b.Extra}' text '{b.Msg}'" : "none";
+
+    internal bool HousingPointIsOpen => HousingPointOpen;
+    internal bool CubeNoticeIsOpen => CubeNoticeOpen;
+    internal bool UgcPortalIsOpen => UgcPortalOpen;
+    internal bool UgcCameraIsOpen => UgcCameraOpen;
+    internal bool RealEstateIsOpen => RealEstateOpen;
+    internal int HouseMarkCount => houseMark?.Marks.Count ?? 0;
+
+    /// <summary>Types <paramref name="text"/> into the open notice cube dialog and presses its apply (the movie's OnApply reads
+    /// the text and the distance slider); false when it is not open.</summary>
+    internal bool CubeNoticeApplyScripted(string text)
+    {
+        if (!CubeNoticeOpen || cubeNotice.Host?.Entity == null) return false;
+        var h = cubeNotice.Host;
+        if (h.Child("m_textMessage") is { } t) h.Set(t, "text", text);
+        return cubeNotice.OnCallback("OnApply", Array.Empty<object>());
+    }
+
+    /// <summary>Types <paramref name="name"/> into the open portal dialog and presses its apply; false when it is not open.</summary>
+    internal bool UgcPortalApplyScripted(string name)
+    {
+        if (!UgcPortalOpen || ugcPortal.Host?.Entity == null) return false;
+        var h = ugcPortal.Host;
+        if (h.Child("m_textName") is { } t) h.Set(t, "text", name);
+        return ugcPortal.OnCallback("OnApply", Array.Empty<object>());
+    }
+
+    /// <summary>The key row's toggle of the UGC camera.</summary>
+    internal void UgcCameraToggleScripted() => ToggleUgcCamera();
+
+    /// <summary>The movie's shutter with the stage rect; false when the camera is not open.</summary>
+    internal bool UgcCameraShutterScripted(float x, float y, float w, float h) =>
+        UgcCameraOpen && ugcCamera.OnCallback("OnSnapShot", new object[] { (double)x, (double)y, (double)w, (double)h });
+
+    internal (int State, string Path) UgcCameraShot => UgcCameraOpen ? (ugcCamera.State, ugcCamera.SavedPath) : (-1, "");
+
+    /// <summary>The first sale sign mark's button click (the plot window's toggle); false without a mark.</summary>
+    internal bool HouseMarkClickScripted()
+    {
+        if (houseMark == null || houseMark.Marks.Count == 0) return false;
+        houseMark.Click(houseMark.Marks.Values.First());
+        return true;
+    }
+
+    internal void HomeConfigCloseScripted()
+    {
+        if (CubeNoticeOpen) cubeNotice.Close();
+        if (UgcPortalOpen) ugcPortal.Close();
+        if (RealEstateOpen) realEstate.Close();
+    }
 }
