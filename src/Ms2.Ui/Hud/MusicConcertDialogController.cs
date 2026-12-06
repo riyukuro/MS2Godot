@@ -1,0 +1,171 @@
+using Ms2.Avm2;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Quest;
+
+namespace Ms2.Ui.Hud;
+
+/// <summary>
+/// UIMusicConcertDialog (client/ms2/uimusicconcertdialog.cpp, UI id 0x4f36, movie uimusicconcertdialog): the strip of six concert buttons shown
+/// while the field has a music concert (field property kind 2). OnLoadComplete @0x140e69760 fills the buttons (setImage, name tooltip), the
+/// per-frame FUN_140e6a290 @0x140e69730 writes the countdown text and the owner's "abort" label; OnActionButtonClick @0x140e6a0d0:
+/// 0 register / unregister (mode 11 / 12 after a yes), 1 move to stage (mode 13), 2 change camera (client side), 3 firework (mode 14),
+/// 4 / 5 emotions (mode 15, light stick 0x5607ed2 / clap 0x5607ed1); OnFoldButtonClick @0x140e6a1b0 folds the movie.
+/// STILL-OPEN: the camera mode switch of button 2 (the local target camera, <see cref="ChangeCamera"/> returns whether the switch happened).
+/// </summary>
+public sealed class MusicConcertDialogController : UiController
+{
+    public const int UiId = 0x4f36, ButtonCount = 6;
+    public const int LightStickEmotion = 0x5607ed2, ClapEmotion = 0x5607ed1;
+    static readonly string[] Icons = { "Ensemble", "MoveStage", "ChangeCamera", "Firework", "Lightstick", "Clap" };
+    static readonly string[] Names =
+    {
+        "s_music_concert_can_play", "s_music_concert_move_stage", "s_music_concert_change_camera", "s_music_concert_firework",
+        "s_music_concert_emotion_shake", "s_music_concert_emotion_clap",
+    };
+
+    public override string Movie => "uimusicconcertdialog";
+    protected override string EntityMethod => "";
+    const string EntityClass = "UIMusicConcertDialog";
+    public override string TypeName => "MusicConcertDialog";
+
+    public override AsObject FindEntity()
+    {
+        static Ms2.Avm2.Flash.AsDisplayObject Walk(Ms2.Avm2.Flash.AsDisplayObject o)
+        {
+            for (var k = o.Class; k != null; k = k.Super) if (k.Name == EntityClass) return o;
+            if (o is Ms2.Avm2.Flash.AsContainer c) foreach (var ch in c.Children) if (Walk(ch) is { } r) return r;
+            return null;
+        }
+        return Host.Player.Root == null ? null : Walk(Host.Player.Root);
+    }
+
+    public Action<IOutPacket> Send = _ => { };
+    public Action<string> Notice = _ => { };
+    public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
+    /// <summary>WorldService::FUN_141bcaf60 / GetMusicConcertOwner: the concert's start server tick and its owner's character id.</summary>
+    public Func<(long Owner, int Start)> Concert = () => (0, 0);
+    public Func<int> ServerTick = () => 0;
+    public Func<long> LocalCharacterId = () => 0;
+    /// <summary>The local player's state (GetCurStateId) is idle (1), walking (0xb) or 0xf and not blocked (FUN_141675ed0 != 1); the emotion starts then.</summary>
+    public Func<bool> CanEmote = () => true;
+    public Action<int> StartEmotion = _ => { };
+    /// <summary>FUN_140e6ab90: the local target camera swaps to the next target; false when the camera is not a local target camera (the notice shows).</summary>
+    public Func<bool> ChangeCamera = () => false;
+    public Func<int> ClientTick = () => 0;
+
+    public bool Folded { get; private set; }
+    readonly object[] clips = new object[ButtonCount], buttons = new object[ButtonCount];
+    object foldButton, topText;
+    readonly Dictionary<byte, int> lastSent = new();
+
+    string Common(string key) => Model.Tables.Common(key) ?? "";
+
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        Folded = false;
+        for (int i = 0; i < ButtonCount; i++)
+        {
+            clips[i] = Host.Child("m_actionButton" + (i + 1));
+            if (clips[i] == null) continue;
+            buttons[i] = Host.Child("m_button", clips[i]);
+            int index = i;
+            if (buttons[i] != null) Click(buttons[i], () => OnActionButton(index));
+        }
+        foldButton = Host.Child("m_foldButton");
+        if (foldButton != null) Click(foldButton, OnFold);
+        topText = Host.Child("m_topText");
+        for (int i = 0; i < ButtonCount; i++) SetAction(i, "./Data/Resource/Image/skill/icon/" + Icons[i] + ".png", Common(Names[i]));
+        Update();
+    }
+
+    void Click(object button, Action a)
+    {
+        Func<object[], object> f = _ => { Host.RT.Guard("music concert click", a); return null; };
+        Host.Invoke(button, "addEventListener", "buttonClick", f, false, 0, false);   // ASButton::AddClickHandler
+    }
+
+    /// <summary>FUN_140e6a5d0 @0x140e6a5d0: the movie's setImage and the action name text.</summary>
+    void SetAction(int index, string icon, string text)
+    {
+        if (clips[index] == null) return;
+        Host.RT.Guard("music concert image", () => Host.Invoke(Host.Entity, "setImage", index + 1, icon));
+        SetName(index, text);
+    }
+
+    void SetName(int index, string text)
+    {
+        if (Host.Child("m_actionName", clips[index]) is { } n) Host.RT.Guard("music concert name", () => Host.Set(n, "text", text));
+    }
+
+    /// <summary>Per frame (FUN_140e6a290 @0x140e6a290): the top line and the first button's label.</summary>
+    public void Update()
+    {
+        if (topText == null || Host?.Entity == null || IsClosed) return;
+        var (owner, start) = Concert();
+        string action = Common("s_music_concert_can_play");
+        int now = ServerTick();
+        if ((uint)now > (uint)start) Host.Set(topText, "text", Common("s_music_concert_can_register_text"));
+        else
+        {
+            uint remain = (uint)(start - now) / 1000;
+            Host.Set(topText, "text", ClientFormat.Format(Common("s_music_concert_playing_text"), (int)(remain / 60), (int)(remain % 60)));
+            if (LocalCharacterId() == owner) action = Common("s_music_concert_abort_play");
+        }
+        SetName(0, action);
+    }
+
+    public void OnFold()
+    {
+        Folded = !Folded;
+        Host.RT.Guard("music concert fold", () => Host.Invoke(Host.Entity, "foldDialog", Folded));
+    }
+
+    /// <summary>OnActionButtonClick @0x140e6a0d0.</summary>
+    public void OnActionButton(int index)
+    {
+        switch (index)
+        {
+            case 0: OnRegister(); break;
+            case 1: SendThrottled(13, 1000, PlayInstrumentRequest.Concert(13)); break;
+            case 2: if (!ChangeCamera()) Notice("s_music_concert_msg_cant_change_camera"); break;
+            case 3: SendThrottled(14, 2000, PlayInstrumentRequest.Concert(14)); break;
+            case 4: SendEmotion(LightStickEmotion); break;
+            case 5: SendEmotion(ClapEmotion); break;
+        }
+    }
+
+    /// <summary>FUN_140e6a780 @0x140e6a780: before the start tick the owner may unregister, others get a notice; after it, register.</summary>
+    void OnRegister()
+    {
+        var (owner, start) = Concert();
+        if ((uint)ServerTick() > (uint)start) Ask("s_music_concert_msg_confirm_register", 11);
+        else if (owner == LocalCharacterId()) Ask("s_music_concert_msg_confirm_unregister", 12);
+        else Notice("s_music_concert_msg_cant_register");
+    }
+
+    void Ask(string key, byte mode)
+    {
+        var box = MessageBoxQueue.Create(1, Common(key), null, "");
+        box.Callback = (result, _) => { if (result == 0) Send(PlayInstrumentRequest.Concert(mode)); return true; };
+        ShowBox(box);
+    }
+
+    /// <summary>SendPlayInstrumentMode15 @0x140e6ad00: only in an idle state; the local player starts the emotion, then the packet goes out.</summary>
+    void SendEmotion(int emotion)
+    {
+        if (!CanEmote()) return;
+        StartEmotion(emotion);
+        SendThrottled(15, 2000, PlayInstrumentRequest.ConcertEmotion(emotion));
+    }
+
+    /// <summary>SendPacketThrottled(key, ms): the same key goes out at most once per interval.</summary>
+    void SendThrottled(byte key, int ms, IOutPacket p)
+    {
+        int now = ClientTick();
+        if (lastSent.TryGetValue(key, out int last) && now - last < ms) return;
+        lastSent[key] = now;
+        Send(p);
+    }
+}

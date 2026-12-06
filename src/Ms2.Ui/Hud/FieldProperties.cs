@@ -97,11 +97,11 @@ public sealed class FieldProperties
     }
 
     /// <summary>The kinds whose apply this port has (each FieldPropertyXCli::vfunc_4 above, fieldpropertycli.cpp): the gravity
-    /// (1), the hide (3), the lock of the own player (4), the tag symbols (5), the sight range (6), the two lights (8, 9) and the local cameras (10). The others
-    /// are read and kept but do nothing here: the music concert (2), the weather (7:
+    /// (1), the music concert (2: <see cref="MusicConcertApplied"/>), the hide (3), the lock of the own player (4), the tag symbols (5), the sight range (6), the two lights (8, 9) and the local cameras (10). The others
+    /// are read and kept but do nothing here: the weather (7:
     /// FieldPropertyWeatherCli::vfunc_4, fieldpropertycli.cpp:197, changes the effect service's weather; <see cref="Weather"/>
     /// holds the value and nothing applies it yet, FieldWeather's STILL-OPEN) and the photo studio (11).</summary>
-    public static bool Applies(byte kind) => kind is 1 or 3 or 4 or 5 or 6 or 8 or 9 or 10;
+    public static bool Applies(byte kind) => kind is 1 or 2 or 3 or 4 or 5 or 6 or 8 or 9 or 10;
 
     /// <summary>A record's vfunc_4, for the kinds the port applies.</summary>
     void ApplyOne(FieldProperty p)
@@ -111,6 +111,7 @@ public sealed class FieldProperties
         if (p.Kind == 5) UserTagSymbolApplied?.Invoke();
         if (p is FieldProperty.HideMyPC) HideMyPCApplied?.Invoke(true);
         if (p is FieldProperty.LockMyPC) LockMyPCApplied?.Invoke(true);
+        if (p is FieldProperty.MusicConcert) MusicConcertApplied?.Invoke(true);
         if (p is FieldProperty.EnableLocalCamera e) SetLocalCameras(e.Value);
     }
 
@@ -119,6 +120,7 @@ public sealed class FieldProperties
     {
         if (p is FieldProperty.HideMyPC) HideMyPCApplied?.Invoke(false);
         if (p is FieldProperty.LockMyPC) LockMyPCApplied?.Invoke(false);
+        if (p is FieldProperty.MusicConcert) MusicConcertApplied?.Invoke(false);
         if (p is FieldProperty.EnableLocalCamera) SetLocalCameras(true);
     }
 
@@ -215,6 +217,13 @@ public sealed class FieldProperties
     /// AddHideReason(1), and its ridee too), false on its unapply (vfunc_5 @0x140b27790: RemoveHideReason(1) on both;
     /// fieldpropertycli.cpp:146-171). The third call there passes the local player again, so it changes nothing.</summary>
     public event Action<bool> HideMyPCApplied;
+
+    /// <summary>Kind 2 (FieldPropertyMusicConcertCli): true on its apply (vfunc_4 @0x140b27690: WorldService::SetMusicConcert(owner, start)), false
+    /// on its unapply (vfunc_5 @0x140b276d0: SetMusicConcert(0, 0)). The music concert dialog (0x4f36) belongs to the field while the kind is set.</summary>
+    public event Action<bool> MusicConcertApplied;
+
+    /// <summary>The concert's owner character id and its start server tick (WorldService m_2c8 / m_2d0); (0, 0) without kind 2.</summary>
+    public (long Owner, int Start) MusicConcert => Find(2) is FieldProperty.MusicConcert c ? (c.A, c.B) : (0, 0);
 }
 
 /// <summary>

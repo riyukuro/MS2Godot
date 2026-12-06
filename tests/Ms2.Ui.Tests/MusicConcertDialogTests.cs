@@ -1,0 +1,225 @@
+using Maple2.PacketLib.Tools;
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Pack;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>UIMusicConcertDialog (uimusicconcertdialog.cpp): the six concert buttons, the countdown text and the field property that owns the dialog.</summary>
+[DataFixture]
+public class MusicConcertDialogTests
+{
+    static readonly PerDataSet<(PackSet, MovieSource)> dataBySet = new();
+
+    static (PackSet, MovieSource) Data()
+    {
+        if (dataBySet.Value.Item1 == null)
+        {
+            var p = TestData.Packs(DataSets.Dir());
+            dataBySet.Value = (p, TestData.Movies(p));
+        }
+        return dataBySet.Value;
+    }
+
+    static IEnumerable<TestCaseData> Sets()
+    {
+        yield return DataSets.Name == "kms" ? new TestCaseData("restore").SetName("Restore") : new TestCaseData("gms2").SetName("Gms2");
+    }
+
+    static string Tx(string key) => new GameTables(Data().Item1, "en").Common(key) ?? "";
+
+    sealed class Rig
+    {
+        public UiHost Host;
+        public MusicConcertDialogController C;
+        public readonly List<IOutPacket> Sent = new();
+        public readonly List<string> Notices = new();
+        public readonly List<MessageBoxData> Boxes = new();
+        public readonly List<int> Emotions = new();
+        public int ServerTick = 1000, ClientTick = 10000;
+        public (long, int) State = (7, 61_000);
+        public bool CanEmote = true, CameraSwitched;
+        public long Local = 7;
+        public object Child(string n, object parent = null) => Host.Child(n, parent);
+        public string Text(object o) => Rt.ToString(Host.Get(o, "text"));
+        public void Settle() { for (int i = 0; i < 60; i++) Host.Player.Tick(); }
+        public List<byte> Modes() => Sent.Select(p => { var w = new ByteWriter(); p.Write(w); return w.ToArray()[0]; }).ToList();
+    }
+
+    static Rig Open(string set)
+    {
+        var (packs, src) = Data();
+        var r = new Rig();
+        r.C = new MusicConcertDialogController
+        {
+            Send = r.Sent.Add,
+            Notice = r.Notices.Add,
+            ShowBox = r.Boxes.Add,
+            Concert = () => r.State,
+            ServerTick = () => r.ServerTick,
+            ClientTick = () => r.ClientTick,
+            LocalCharacterId = () => r.Local,
+            CanEmote = () => r.CanEmote,
+            StartEmotion = r.Emotions.Add,
+            ChangeCamera = () => r.CameraSwitched,
+        };
+        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var (rt, p) = src.Open(r.C.Movie, x => x.Budget = 40_000_000);
+        p.StageW = 1600; p.StageH = 1200;
+        r.Host = new UiHost(p, r.C, model);
+        Assert.That(r.Host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 30; i++) p.Tick();
+        return r;
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_six_buttons_get_their_names(string set)
+    {
+        var r = Open(set);
+        Assert.That(r.Host.Entity, Is.Not.Null);
+        string[] keys = { "s_music_concert_abort_play", "s_music_concert_move_stage", "s_music_concert_change_camera", "s_music_concert_firework", "s_music_concert_emotion_shake", "s_music_concert_emotion_clap" };
+        for (int i = 0; i < 6; i++)
+            Assert.That(r.Text(r.Child("m_actionName", r.Child("m_actionButton" + (i + 1)))), Is.EqualTo(Tx(keys[i])), "button " + (i + 1));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_top_text_counts_down_to_the_start_and_then_offers_the_stage(string set)
+    {
+        var r = Open(set);
+        Assert.That(r.Text(r.Child("m_topText")), Is.EqualTo(Tx("s_music_concert_playing_text").Replace("{0}", "1").Replace("{1:02d}", "00")), "60 s left");
+        Assert.That(r.Text(r.Child("m_topText", null)), Does.Contain("1:00"));
+        r.ServerTick = 61_001;
+        r.C.Update();
+        Assert.That(r.Text(r.Child("m_topText")), Is.EqualTo(Tx("s_music_concert_can_register_text")));
+        Assert.That(r.Text(r.Child("m_actionName", r.Child("m_actionButton1"))), Is.EqualTo(Tx("s_music_concert_can_play")));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_owner_sees_the_abort_label_only_before_the_start(string set)
+    {
+        var r = Open(set);
+        r.Local = 8;
+        r.C.Update();
+        Assert.That(r.Text(r.Child("m_actionName", r.Child("m_actionButton1"))), Is.EqualTo(Tx("s_music_concert_can_play")));
+        r.Local = 7;
+        r.C.Update();
+        Assert.That(r.Text(r.Child("m_actionName", r.Child("m_actionButton1"))), Is.EqualTo(Tx("s_music_concert_abort_play")));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void Register_after_the_start_asks_then_sends_mode_11_and_a_no_sends_nothing(string set)
+    {
+        var r = Open(set);
+        r.ServerTick = 61_001;
+        r.C.OnActionButton(0);
+        Assert.That(r.Boxes.Last().Msg, Is.EqualTo(Tx("s_music_concert_msg_confirm_register")));
+        r.Boxes.Last().Callback(1, r.Boxes.Last());
+        Assert.That(r.Sent, Is.Empty);
+        r.Boxes.Last().Callback(0, r.Boxes.Last());
+        Assert.That(r.Modes(), Is.EqualTo(new List<byte> { 11 }));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void Before_the_start_the_owner_unregisters_and_others_get_a_notice(string set)
+    {
+        var r = Open(set);
+        r.C.OnActionButton(0);
+        Assert.That(r.Boxes.Last().Msg, Is.EqualTo(Tx("s_music_concert_msg_confirm_unregister")));
+        r.Boxes.Last().Callback(0, r.Boxes.Last());
+        Assert.That(r.Modes(), Is.EqualTo(new List<byte> { 12 }));
+        r.Local = 9;
+        r.Boxes.Clear();
+        r.C.OnActionButton(0);
+        Assert.That(r.Boxes, Is.Empty);
+        Assert.That(r.Notices.Last(), Is.EqualTo("s_music_concert_msg_cant_register"));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void Stage_and_firework_buttons_send_modes_13_and_14_throttled(string set)
+    {
+        var r = Open(set);
+        r.C.OnActionButton(1);
+        r.C.OnActionButton(1);
+        Assert.That(r.Modes(), Is.EqualTo(new List<byte> { 13 }), "once per second");
+        r.ClientTick += 1100;
+        r.C.OnActionButton(1);
+        r.C.OnActionButton(3);
+        Assert.That(r.Modes(), Is.EqualTo(new List<byte> { 13, 13, 14 }));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void Emotion_buttons_start_the_emotion_and_send_mode_15_only_when_idle(string set)
+    {
+        var r = Open(set);
+        r.CanEmote = false;
+        r.C.OnActionButton(4);
+        Assert.That(r.Sent, Is.Empty);
+        Assert.That(r.Emotions, Is.Empty);
+        r.CanEmote = true;
+        r.C.OnActionButton(4);
+        r.ClientTick += 2100;
+        r.C.OnActionButton(5);
+        Assert.That(r.Emotions, Is.EqualTo(new[] { MusicConcertDialogController.LightStickEmotion, MusicConcertDialogController.ClapEmotion }));
+        Assert.That(r.Sent, Is.EqualTo(new[] { PlayInstrumentRequest.ConcertEmotion(MusicConcertDialogController.LightStickEmotion), PlayInstrumentRequest.ConcertEmotion(MusicConcertDialogController.ClapEmotion) }));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_camera_button_shows_a_notice_when_the_camera_cannot_switch(string set)
+    {
+        var r = Open(set);
+        r.C.OnActionButton(2);
+        Assert.That(r.Notices.Last(), Is.EqualTo("s_music_concert_msg_cant_change_camera"));
+        r.Notices.Clear();
+        r.CameraSwitched = true;
+        r.C.OnActionButton(2);
+        Assert.That(r.Notices, Is.Empty);
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_fold_button_toggles_the_movie_fold(string set)
+    {
+        var r = Open(set);
+        r.C.OnFold();
+        Assert.That(r.C.Folded, Is.True);
+        r.C.OnFold();
+        Assert.That(r.C.Folded, Is.False);
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void A_click_event_on_a_movie_button_reaches_its_handler(string set)
+    {
+        var r = Open(set);
+        var btn = r.Child("m_button", r.Child("m_actionButton2"));
+        r.Host.Invoke(btn, "dispatchEvent", r.Host.RT.Construct(r.Host.RT.GetClass("scaleform.clik.events.ButtonEvent"), new object[] { "buttonClick" }));
+        Assert.That(r.Modes(), Is.EqualTo(new List<byte> { 13 }));
+    }
+
+    [Test]
+    public void The_music_concert_property_tells_its_owner_start_and_applied_state()
+    {
+        var f = new FieldProperties();
+        var seen = new List<bool>();
+        f.MusicConcertApplied += seen.Add;
+        Assert.That(f.MusicConcert, Is.EqualTo((0L, 0)));
+        f.Apply(new FieldPropertyMessage.Add(new FieldProperty.MusicConcert(5, 1234)));
+        Assert.That(f.MusicConcert, Is.EqualTo((5L, 1234)));
+        Assert.That(seen, Is.EqualTo(new[] { true }));
+        f.Apply(new FieldPropertyMessage.Remove(2));
+        Assert.That(f.MusicConcert, Is.EqualTo((0L, 0)));
+        Assert.That(seen, Is.EqualTo(new[] { true, false }));
+    }
+}
