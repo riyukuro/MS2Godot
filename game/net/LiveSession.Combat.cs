@@ -3783,6 +3783,48 @@ public partial class LiveSession
                 Check($"{step}: the build mode ended (guide {(live.CubeCraft.Guide == null ? "removed" : "still there")})", !live.CubeCraft.InCubeMode);
                 continue;
             }
+            if (step == "palette" || step.StartsWith("palette:"))      // palette[:item id]: the build mode (as buildmode) opens the cube palette (FUN_140ef4330); the 1, 2 and F keys reach its hot keys (FUN_140eee630); the build mode off closes it
+            {
+                bool sent;
+                if (step.Length > 8) { live.SendCraftModeStart(int.Parse(step[8..])); sent = true; }
+                else sent = live.SendCraftModeEnter();
+                await until(() => live.CubeCraft.InCubeMode && live.PaletteHotKey != null, 60 * 10); await frames(90);
+                Check($"{step}: the build mode (sent {sent}, cube mode {live.CubeCraft.CubeMode}, craft {live.CubeCraft.Current?.Mode})", live.CubeCraft.InCubeMode);
+                Check($"{step}: the palette opened", live.PaletteHotKey != null);
+                Shot("palette_open.png");
+                if (flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) is FieldContents { Talk.Open: true } talkOn)
+                {
+                    GD.Print($"live: combat {step}: a talk is open (script {talkOn.Talk.ScriptId}), ended before the keys");
+                    talkOn.Talk.End();
+                    await until(() => !talkOn.Talk.Open, 60 * 5); await frames(30);
+                }
+                for (int b = 0; b < 3 && hud.ShownBoxScripted() is { } box; b++)
+                {
+                    GD.Print($"live: combat {step}: a message box is shown ({box.Msg}), Enter before the keys");
+                    Input.ParseInputEvent(new InputEventKey { Keycode = Key.Enter, PhysicalKeycode = Key.Enter, Pressed = true });
+                    await frames(4);
+                    Input.ParseInputEvent(new InputEventKey { Keycode = Key.Enter, PhysicalKeycode = Key.Enter, Pressed = false });
+                    await frames(30);
+                }
+                var hot = live.PaletteHotKey;
+                var seen = new System.Collections.Generic.List<string>();
+                if (hot != null) live.PaletteHotKey = dik => { bool used = hot(dik); seen.Add($"0x{dik:x2}:{used}"); return used; };
+                foreach (var key in new[] { Key.Key1, Key.Key2, Key.F })
+                {
+                    Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
+                    await frames(3);
+                    Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
+                    await frames(30);
+                }
+                GD.Print($"live: combat {step}: hot keys reached {string.Join(" ", seen)}; item {live.CubeCraft.Current?.Item?.ItemId ?? 0}");
+                Check($"{step}: the 1, 2 and F keys reach the palette ({seen.Count} of 3)", seen.Count == 3);
+                Shot("palette_keys.png");
+                live.SendCraftModeOff();
+                await until(() => !live.CubeCraft.InCubeMode && live.PaletteHotKey == null, 60 * 10); await frames(60);
+                Check($"{step}: the build mode off closes the palette", live.PaletteHotKey == null);
+                GD.Print($"live: combat {step} done");
+                continue;
+            }
             if (step.StartsWith("cubeplace:"))      // cubeplace:<item id>[:x:y:z]: the build mode with that cube, its place on the cell (else the one in front), the build mode off
             {
                 var a = step[10..].Split(':');

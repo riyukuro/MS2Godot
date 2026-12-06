@@ -5,7 +5,7 @@ using Ms2.Ui.Hud;
 namespace Ms2Godot.Net;
 
 /// <summary>The wheel in cube mode lifts or lowers the craft (<see cref="CubeCraftState.LiftStep"/>); E, R and C remove, turn
-/// and configure the cube at the craft's cell.</summary>
+/// and configure the cube at the craft's cell (<see cref="CubeKey"/>, from the HUD's key pass).</summary>
 public partial class LiveSession
 {
     World.CubeGuideMark cubeGuideMark;
@@ -34,7 +34,6 @@ public partial class LiveSession
     /// the event reached the field (no dialog took it, FUN_1422aeed0(2) == 0). The camera zoom still reads the wheel.</summary>
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e is InputEventKey { Pressed: true, Echo: false } k && CubeCraft.InCubeMode) { CubeEditKey(k); return; }
         if (e is not InputEventMouseButton { Pressed: true } mb || !CubeCraft.InCubeMode) return;
         if (mb.ButtonIndex is not (MouseButton.WheelUp or MouseButton.WheelDown)) return;
         if (Ms2Godot.Ui.As3View.AnyMouseOverUi(GetViewport())) return;
@@ -58,27 +57,32 @@ public partial class LiveSession
     /// <summary>The open palette's <see cref="Ms2.Ui.Hud.UgcCubePaletteDialogController.HotKey"/>; true = taken.</summary>
     public Func<int, bool> PaletteHotKey;
 
-    void CubeEditKey(InputEventKey k)
+    /// <summary>The cube mode's key pass, called by the HUD before its cast keys (<see cref="Ui.HudScene"/>): the palette's
+    /// vfunc_13 key handler runs ahead of the pc's key poll, and in the cube mode the quick slot keys (1-0, A, F, E, R) belong
+    /// to the palette. True = the key was taken.</summary>
+    public bool CubeKey(InputEventKey k)
     {
-        if (k.CtrlPressed || k.AltPressed || k.ShiftPressed) return;
+        if (k is not { Pressed: true, Echo: false } || !CubeCraft.InCubeMode) return false;
+        return CubeEditKey(k);
+    }
+
+    bool CubeEditKey(InputEventKey k)
+    {
+        if (k.CtrlPressed || k.AltPressed || k.ShiftPressed) return false;
         int dik = k.PhysicalKeycode switch
         {
             Key.E => 0x12, Key.R => 0x13, Key.C => 0x2e, Key.A => 0x1e, Key.F => 0x21,
             >= Key.Key1 and <= Key.Key9 => 2 + (int)(k.PhysicalKeycode - Key.Key1), Key.Key0 => 11,
             _ => 0,
         };
-        if (dik == 0) return;
+        if (dik == 0) return false;
         bool digit = dik is >= 2 and <= 11;
-        if (!digit && guide != null && guide.IsActionRestricted(dik)) return;
-        if (dik is 0x1e or 0x21 || digit)
-        {
-            if (PaletteHotKey?.Invoke(dik) == true) GetViewport().SetInputAsHandled();
-            return;
-        }
-        GetViewport().SetInputAsHandled();
+        if (!digit && guide != null && guide.IsActionRestricted(dik)) return false;
+        if (dik is 0x1e or 0x21 || digit) return PaletteHotKey?.Invoke(dik) == true;
         if (dik == 0x12) CubeRemoveKey();
         else if (dik == 0x13) CubeRotate();
         else CubeHomeAction();
+        return true;
     }
 
     /// <summary>FUN_140ef3f00 (uiugccubepalettedialog.cpp:2385-2395) to <see cref="CubeCraftState.Rotate"/>: RequestCube 0xe,

@@ -2423,6 +2423,11 @@ public partial class HudScene : Node, IUiStageHost
         // StateHold::vfunc_8 polls the keys (State::vfunc_8) before its hold attack (FUN_1417cce10) on the hold it ran in
         int holdId = player?.HoldTargetId ?? 0;
         string holdNode = holdId != 0 ? player.HoldNode : null;
+        if (e is InputEventKey cubeKey && !Ms2.Ui.InputBlock.TextFieldFocused() && Net.LiveSession.Instance is { } cubeLive && cubeLive.CubeKey(cubeKey))
+        {
+            if (IsInstanceValid(vp)) vp.SetInputAsHandled();   // the cube palette's keys (LiveSession.CubeKey) before the casts
+            return;
+        }
         bool cast = CastKeys(e);
         if (HoldAttackPress(e, holdId, holdNode)) cast = true;
         if (cast && IsInstanceValid(vp)) vp.SetInputAsHandled();   // the attack and quick slot keys (HudScene.Cast)
