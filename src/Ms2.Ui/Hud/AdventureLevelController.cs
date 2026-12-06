@@ -20,11 +20,14 @@ namespace Ms2.Ui.Hud;
 /// STILL-OPEN: the client's GetCurrent() is dereferenced without a check; with no current ability (no level 1 effect of
 /// eventBuffType 3) every ability without an enabled buff is locked here.
 /// </remarks>
-public sealed class AdventureLevelController : UiController
+public class AdventureLevelController : UiController
 {
     public override string TypeName => "AdventureLevelDialog";      // GetTypeName (@0x140ba2ba0)
     public override string Movie => "uiadventureleveldialog";
     protected override string EntityMethod => "setLevelAndExp";
+
+    /// <summary>The older dialog (<see cref="AdventureLevelOldController"/>) has no mission list.</summary>
+    protected virtual bool HasMissions => true;
 
     public AdventureLevelTable Table = new();
     /// <summary>AdditionalCliList::FUN_140970020(effect, level, 0, 1) over the player's own buffs: an enabled buff of the
@@ -55,7 +58,7 @@ public sealed class AdventureLevelController : UiController
         FillLevelGuide();
         SetLevelAndExp();
         FillAbilityList();
-        FillMissionList();
+        if (HasMissions) FillMissionList();
     }
 
     /// <summary>vfunc_28 (@0x140ba2d70), after UIDialog's: onReceiveItem (PopUInt cut to an unsigned short) and
@@ -66,7 +69,7 @@ public sealed class AdventureLevelController : UiController
         {
             if (args is { Length: > 0 }) ClaimLevelReward((ushort)Rt.ToUint32(args[0]));
         }
-        else if (name.Equals("onReceiveMissionReward", StringComparison.OrdinalIgnoreCase))
+        else if (HasMissions && name.Equals("onReceiveMissionReward", StringComparison.OrdinalIgnoreCase))
         {
             if (args is { Length: > 0 }) ClaimMissionReward(Rt.ToUint32(args[0]));
         }
@@ -129,7 +132,7 @@ public sealed class AdventureLevelController : UiController
     /// <summary>RefreshMissionList (@0x140ba3200): the missions once the movie is loaded (OnPrestige kinds 6, 7).</summary>
     public void RefreshMissionList()
     {
-        if (Host?.Entity == null) return;
+        if (Host?.Entity == null || !HasMissions) return;
         FillMissionList();
     }
 
