@@ -3771,7 +3771,11 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.QuizEvent)) OnQuizEvent(Ms2.Net.Packets.QuizEventMessage.Read(p.Reader()));   // CSceneStateGame::OnQuizEvent (scenestategame.cpp:4379)
             else if (game.Is(p, Inbound.Microgame)) OnMicrogame(Ms2.Net.Packets.MicrogameMessage.Read(p.Reader(), CoupleDanceValue.Get()?.MaxRound ?? 0));   // OnMicrogamePacket (microgamemanagercli.cpp @0x140b73cc0)
             else if (game.Is(p, Inbound.HomeInvite)) OnHomeInvite(HomeInvitePacket.Read(p.Reader()));      // OnHomeInvite (scenestategame.cpp:6591): no ExpectEnd
-            else if (game.Is(p, Inbound.PlayerHost)) OnPlayerHost(PlayerHostPacket.Read(p.Reader()));      // FUN_14173b5a0 (scenestategame.cpp:5086): no ExpectEnd
+            else if (game.Is(p, Inbound.PlayerHost))   // FUN_14173b5a0 (scenestategame.cpp:5086, modes 0-5, no ExpectEnd); modes 6, 7 go to
+            {                                          // UIItemBillBoardDialog::OnBillboardPacket @0x140c32020, which the dialog registers for its life
+                var host = PlayerHostPacket.Read(p.Reader());
+                if (host is PlayerHostPacket.Other { Mode: 6 or 7 }) OnPlayerHost(p); else OnPlayerHost(host);
+            }
             else if (game.Is(p, Inbound.HomeAction)) OnHomeAction(HomeActionPacket.Read(p.Reader()));      // OnHomeAction (scenestategame.cpp:8321): no ExpectEnd
             else if (game.Is(p, Inbound.FieldMaid)) OnFieldMaid(FieldMaidPacket.Read(p.Reader()));          // OnFieldMaid (scenestategame.cpp:1714)
             else if (game.Is(p, Inbound.UserMaid)) OnUserMaid(UserMaidPacket.Read(p.Reader()));             // OnUserMaid (scenestategame.cpp:1717)
@@ -4065,8 +4069,6 @@ public partial class LiveSession : Node
                 OnBirthdayCard(p);   // CSceneStateGame::OnBirthdayCard (scenestategame.cpp:6683)
             else if (game.Is(p, Inbound.WeddingBillboard))
                 OnWeddingBillboard(p);   // UIWeddingBillboardDialog's raw handler (uiweddingbillboarddialog.cpp, FUN_140fc3300)
-            else if (game.Is(p, Inbound.PlayerHost))
-                OnPlayerHost(p);   // CSceneStateGame::FUN_14173b5a0 (modes 0-5) and UIItemBillBoardDialog::OnBillboardPacket (modes 6, 7)
             else if (game.Is(p, Inbound.UgcItemTitle)) OnUgcItemTitle(p);
             else if (game.Is(p, Inbound.PlayInstrument)) OnPlayInstrument(p);
             else if (game.Is(p, Inbound.Survival))

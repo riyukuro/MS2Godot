@@ -6,8 +6,9 @@ namespace Ms2Godot.Net;
 
 /// <summary>
 /// PlayerHost (in 0x105; GMS2 0x107). Modes 0 to 5 are the red envelope chat notices of CSceneStateGame::FUN_14173b5a0
-/// (scenestategame.cpp:5086, STILL-OPEN: not ported, read and logged). Modes 6 and 7 go to UIItemBillBoardDialog's handler
-/// (OnBillboardPacket @0x140c32020), which its ctor registers for the life of the object.
+/// (scenestategame.cpp:5086, LiveSession.HomeNotices.cs). Modes 6 and 7 go to UIItemBillBoardDialog's handler
+/// (OnBillboardPacket @0x140c32020), which its ctor registers for the life of the object; the PlayerHost branch of Handle
+/// sends those two modes here.
 /// </summary>
 public partial class LiveSession
 {
