@@ -41,6 +41,8 @@ public partial class HudScene
                 MapName = id => t.MapName(id) ?? id.ToString(),
                 ProfileImagePath = (id, code) => Ms2Godot.Net.ProfileImageService.Images.Path(id, code, true),
                 MyName = () => hudModel.HasLocalPlayer ? hudModel.Player.Name : "",
+                NameLimit = t.ClubNameLengthMax,                                                   // ClubNameLengthMax
+                Now = () => Ms2Godot.Net.LiveSession.Instance?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(), // GetServerTime
             };
             c.MemberPopupRequested += (x, y, member) => EnsurePopupMenu().OpenForClubMember(x, y, member);   // PopUpMenuFromClubMember
             c.Unloaded += () => { clubMovie?.Host.Unload(); clubMovie?.QueueFree(); clubMovie = null; };

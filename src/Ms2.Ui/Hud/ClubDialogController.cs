@@ -18,8 +18,7 @@ namespace Ms2.Ui.Hud;
 /// @0x141a80210 on the 0x4e39 menu).</para>
 /// <para>STILL-OPEN: the club buff table (clubBuff.xml, CClubDataTable) and the buff names / icons of the skill table have no
 /// port, so the buff box's choice list (FUN_141a05f30) is not filled and <see cref="Buffs"/> is empty until a caller sets it;
-/// the box's answer is read as the number the client reads (<c>_wtoi</c> of the box text, FUN_141a02d50); the name length
-/// constant ("nameChange" of the client constants) is <see cref="NameLimit"/>; vfunc_73's content-shutdown check (flag 0x31).</para>
+/// the box's answer is read as the number the client reads (<c>_wtoi</c> of the box text, FUN_141a02d50); vfunc_73's content-shutdown check (flag 0x31).</para>
 /// </summary>
 public sealed class ClubDialogController : UiController
 {
@@ -52,8 +51,10 @@ public sealed class ClubDialogController : UiController
     public IReadOnlyList<(int Id, int Level)> Buffs = Array.Empty<(int, int)>();
     /// <summary>The buff's name (CStringTable::FUN_141812290(id, level, "name")).</summary>
     public Func<int, int, string> BuffName = (_, _) => "";
-    /// <summary>The "nameChange" client constant: the rename box's text length (and half of it the first number of its text).</summary>
-    public int NameLimit = 24;
+    /// <summary>Client::Constants ClubNameLengthMax (+0x9e68, the "m_nameChange" onNameChange reads; Define default 12,
+    /// unit_1402ab440_constantsblocks.cpp:1196): the rename box's text length, half of it the first number of its text.
+    /// The scene passes <see cref="GameTables.ClubNameLengthMax"/>.</summary>
+    public int NameLimit = 12;
     /// <summary>The box's typed text (CMsgBoxData::GetInputText).</summary>
     public Func<MessageBoxData, string> InputText = box => MessageBoxQueue.Layer?.InputText(box) ?? "";
     /// <summary>ShowMessageBox (FUN_140d73c60).</summary>
@@ -197,11 +198,12 @@ public sealed class ClubDialogController : UiController
     }
 
     /// <summary>RefreshCategoryList (@0x140e0bfd0): the established clubs as rows {clubSN, master, label, memberCount, buffIcon,
-    /// nameChange}; the pick is cleared and then set again to m_nCategory (0 when the list got shorter), then showData(true).</summary>
+    /// nameChange} in club id order (FUN_140b14e40, clubcli.cpp:609, copies them into a CRBMap keyed by the unsigned id,
+    /// clubcli.h:23); the pick is cleared and then set again to m_nCategory (0 when the list got shorter), then showData(true).</summary>
     public void RefreshCategoryList()
     {
         if (NoMovie || Book == null) return;
-        var clubs = Book.EstablishedClubs.ToList();
+        var clubs = Book.EstablishedClubs.OrderBy(c => (ulong)c.Id).ToList();
         if (Host.Child("m_category") is { } list)
         {
             Host.Set(list, "selectedIndex", -1);

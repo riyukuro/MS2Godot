@@ -91,7 +91,48 @@ public class ClubDialogTests
         Assert.That(r.Rows("m_category"), Is.EqualTo(2));
         Assert.That(r.Row("m_category", 0, "label"), Is.EqualTo("Club0"));
         Assert.That(r.Row("m_category", 1, "clubSN"), Is.EqualTo("6"));
-        Assert.That(r.Row("m_category", 0, "memberCount"), Does.StartWith("t" + 0x367).Or.Contains("3"));
+        Assert.That(r.Row("m_category", 0, "memberCount"), Is.EqualTo("t" + 0x367));
+    }
+
+    [Test, GameData]
+    public void TheMemberCountIsTheCommonTextWithTheCountAndTen()
+    {
+        // StringFormat<int, int>(GetStringCommon(0x367), GetMemberCount(), 10) (uiclubdialog.cpp:344)
+        var r = new Rig();
+        r.C.Common = id => id == 0x367 ? "{0}/{1}" : "t" + id;
+        r.C.RefreshData();
+        Assert.That(r.Row("m_category", 0, "memberCount"), Is.EqualTo("3/10"));
+    }
+
+    [Test, GameData]
+    public void TheCategoryListIsInClubIdOrder()
+    {
+        // FUN_140b14e40 (clubcli.cpp:609) copies the established clubs into a CRBMap keyed by the unsigned id (clubcli.h:23)
+        var r = new Rig(clubs: 2);
+        var late = new ClubInfo { Id = 3, Name = "Early", State = 2, LeaderCharacterId = 100, LeaderName = Me };
+        r.Book.AddClub(late);
+        r.Book.AddClub(new ClubInfo { Id = 4, Name = "Staged", State = 1 });
+        r.C.RefreshData();
+        Assert.That(r.Rows("m_category"), Is.EqualTo(3), "a club still being formed is not listed");
+        Assert.That(Enumerable.Range(0, 3).Select(i => r.Row("m_category", i, "clubSN")), Is.EqualTo(new[] { "3", "5", "6" }));
+        Assert.That(r.Row("m_category", 0, "label"), Is.EqualTo("Early"));
+    }
+
+    [Test, GameData]
+    public void WithoutAnEstablishedClubTheListStaysEmptyAndRefreshHidesTheData()
+    {
+        // OnLoadComplete fills the list only with an established club; RefreshData (@0x140e0bc30) without one: showData(false)
+        var r = new Rig(clubs: 0);
+        Assert.That(r.Rows("m_category"), Is.EqualTo(0));
+        r.C.RefreshData();
+        Assert.That(r.Rows("m_category"), Is.EqualTo(0));
+        r.Book.AddClub(new ClubInfo { Id = 9, Name = "New", State = 2, LeaderCharacterId = 100, LeaderName = Me });
+        r.C.RefreshData();
+        Assert.That(r.Rows("m_category"), Is.EqualTo(1));
+        Assert.That(r.Row("m_category", 0, "label"), Is.EqualTo("New"));
+        r.Book.RemoveClub(9);
+        r.C.RefreshData();
+        Assert.That(r.Host.RT.Errors, Is.Empty);
     }
 
     [Test, GameData]
@@ -141,6 +182,9 @@ public class ClubDialogTests
         r.C.OnCallback("onSelectCategory", new object[] { 0, "5" });
         Assert.That(r.C.OnCallback("onNameChange", Array.Empty<object>()), Is.False);
         var box = r.Only();
+        // the box's length is Client::Constants ClubNameLengthMax (Define default 12), not the invite box's 0x18
+        Assert.That(box.InputMaxChars, Is.EqualTo(12));
+        Assert.That(new GameTables(packs, "en").ClubNameLengthMax, Is.GreaterThan(0));
         r.Typed = "Fresh";
         Assert.That(box.InvokeCallback(0, null), Is.True);
         Assert.That(r.Sent.Single(), Is.EqualTo(new ClubRenameRequest(5, "Fresh")));
@@ -182,8 +226,40 @@ public class ClubDialogTests
     [Test, GameData]
     public void TheMemberPopupMenuIsTheGuildMemberMenuWithTheTargetsOnlineFlag()
     {
-        var m = new ClubMember { Type = 2, Offline = 1, Info = new ClubMemberProxy { CharacterId = 7, Name = "Away", Level = 9 } };
-        Assert.That(m.IsOffline, Is.True);
-        Assert.That(new ClubMember { Offline = 0 }.IsOffline, Is.False);
+        // PopUpMenuFromClubMember (@0x141a80210): the info (mode 3, 0x63de, type 1, ""), online when the offline flag is 0, the
+        // trophy sum, kind 1 for the own character (ViewOwnCharacter only) and 2 for another; Report (0x1f5) only when online
+        var m = new ClubMember { Type = 2, Offline = 0, Info = new ClubMemberProxy { CharacterId = 7, Name = "Mate", Level = 9, JobCode = 100, Job = 1 } };
+        m.Info.Trophy = (1, 2, 3);
+        var c = new PopupMenuController { SelfCharacterId = 12, ProfileImagePath = (id, code) => $"{id}:{code}" };
+        var host = PopupHost(c);
+        c.OpenForClubMember(100, 200, m);
+        Assert.That(c.IsClosed, Is.False);
+        Assert.That((c.InfoString, c.Target.Name, c.Target.CharacterId, c.Target.Trophy, c.Target.JobCode, c.Target.Online, c.Target.Level),
+            Is.EqualTo(("", "Mate", 7L, 6, 1, true, 9)));
+        Assert.That(c.Items, Does.Contain(PopupMenuController.Report));
+        c.ClosePopup();
+        m.Offline = 1;
+        c.OpenForClubMember(100, 200, m);
+        Assert.That(c.Target.Online, Is.False);
+        Assert.That(c.Items, Does.Not.Contain(PopupMenuController.Report));
+        c.ClosePopup();
+        m.Info.CharacterId = 12;
+        c.OpenForClubMember(100, 200, m);
+        Assert.That(c.Items, Is.EqualTo(new[] { PopupMenuController.ViewOwnCharacter }));
+        c.ClosePopup();
+        c.OpenForClubMember(100, 200, new ClubMember { Info = new ClubMemberProxy { CharacterId = 8, Name = "" } });
+        Assert.That(c.IsClosed, Is.True, "an empty name opens nothing");
+        Assert.That(host.RT.Errors, Is.Empty);
+    }
+
+    static UiHost PopupHost(PopupMenuController c)
+    {
+        var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        p.Translate = k => k.TrimStart('$');
+        var h = new UiHost(p, c, new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true });
+        Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 10; i++) p.Tick();
+        return h;
     }
 }
