@@ -50,5 +50,6 @@ public class LapenshardTests {
         Assert.That(Bytes(new LapenshardAddFodder(1, 2, 3, 4)), Is.EqualTo(new byte[] { 4, 1,0,0,0,0,0,0,0, 2,0,0,0, 3,0,0,0, 4,0,0,0 }));
         Assert.That(Bytes(new LapenshardUpgrade(1, 2, 3, new[] { (9L, 6) }, 7)),
             Is.EqualTo(new byte[] { 5, 1,0,0,0,0,0,0,0, 2,0,0,0, 3,0,0,0, 1,0,0,0, 9,0,0,0,0,0,0,0, 6,0,0,0, 7,0,0,0 }));
+        Assert.That(Bytes(new LapenshardFillIngredientDebug(0x01020304, 9)), Is.EqualTo(new byte[] { 6, 4,3,2,1, 9,0,0,0 }));
     }
 }

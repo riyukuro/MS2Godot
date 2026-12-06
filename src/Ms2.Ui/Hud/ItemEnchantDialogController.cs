@@ -13,7 +13,7 @@ namespace Ms2.Ui.Hud;
 /// confirm box chain (refund, enchanted ingredient, binding, protector, payback).
 /// <para>STILL-OPEN: the sale-rate text (saleDesc),
 /// the event bonus of the rate text, GetEnchantRatio (the "before" stat is the unscaled base), the exp divisor and the fail stack limit,
-/// the failure reward page (inventory 0x4e40), sounds, the over-enchanted ingredient test (FUN_1419c9490), the debug buttons (onForceEnchant).</para>
+/// the failure reward page (inventory 0x4e40), sounds, the over-enchanted ingredient test (FUN_1419c9490) (the debug buttons stay hidden; onForceEnchant is answered at admin level 0x32).</para>
 /// </summary>
 public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
 {
@@ -57,6 +57,8 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
     public Func<Item, bool> Enchantable;
     /// <summary>The feature value the movie's initData gets (feature 0x86).</summary>
     public Func<int> Feature86 = () => 0;
+    /// <summary>The account's admin level (DAT_143ab2914, set by the account session state); the debug sends need 0x32.</summary>
+    public Func<int> GmLevel = () => 0;
     /// <summary>The exp divisor (FUN_140528f90) of the peachy gauge; 0 hides the percent.</summary>
     public Func<Item, int> ExpDivisor = _ => 0;
     /// <summary>The fail stack limit; 0 = no limit known.</summary>
@@ -513,6 +515,10 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
                 return true;
             case "onclickfailstackdown":
                 Book.ChangeFailStack(-1);
+                return true;
+            case "onforceenchant":
+                // SendRequestItemEnchantMode15 (@0x1419c0360): u8 0x0f, only at admin level 0x32 and up; always answered.
+                if (args.Length > 0 && GmLevel() >= 0x32) Book.Send?.Invoke(new ItemEnchantDebugRequest(0x0f));
                 return true;
         }
         return false;

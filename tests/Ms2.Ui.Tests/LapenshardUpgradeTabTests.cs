@@ -294,4 +294,21 @@ public class LapenshardUpgradeTabTests
         Assert.That((r.Page.State, r.Page.Source, r.Page.IngredientTotal), Is.EqualTo((0, (Item)null, 0)));
         Assert.That(r.Events, Does.Contain(2));      // the ingredient bag rebuild raises its own 0xd inside it
     }
+
+    [Test]
+    [GameData]
+    public void FillIngredientDebugSendsModeSixOnlyInDebugModeWithASource()
+    {
+        var r = Load();
+        bool debug = false;
+        r.Page.DebugMode = () => debug;
+        Assert.That(r.Page.OnCallback("OnFillIngredientDebug", Array.Empty<object>()), Is.False, "state 0");
+        var s = Source(r.Tables);
+        r.Page.SendMode3(s);
+        r.Sent.Clear();
+        Assert.That(r.Page.OnCallback("OnFillIngredientDebug", Array.Empty<object>()), Is.False, "not in debug mode");
+        debug = true;
+        Assert.That(r.Page.OnCallback("OnFillIngredientDebug", Array.Empty<object>()), Is.True);
+        Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { new LapenshardFillIngredientDebug(s.ItemId, r.Page.SaleRateRead) }));
+    }
 }

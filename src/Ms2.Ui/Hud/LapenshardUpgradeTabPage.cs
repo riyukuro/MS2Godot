@@ -40,6 +40,8 @@ public sealed partial class LapenshardUpgradeTabPage : LapenshardTabPage
     public int SuccessRate { get; private set; }
     /// <summary>m_n_c0: the sale rate the last UpdateSaleRate read (GetSaleRate @0x140c69650).</summary>
     public int SaleRateRead { get; private set; }
+    /// <summary>CInputKeyHandler::IsDebugMode: OnFillIngredientDebug is taken only in it.</summary>
+    public Func<bool> DebugMode = () => InputKeyHandler.DebugMode;
 
     /// <summary>CGameRule::GetLapenshardUpgradeSaleRate (gamerule.cpp:2873): the host's current rate, 0 for none.</summary>
     public Func<int> SaleRate = () => 0;
@@ -204,7 +206,7 @@ public sealed partial class LapenshardUpgradeTabPage : LapenshardTabPage
         return true;
     }
 
-    /// <summary>vfunc_6 (@0x140c68500), the page's own callbacks: OnAction (1 the upgrade, 3 the reset) and OnProcessingComplete.</summary>
+    /// <summary>vfunc_6 (@0x140c68500), the page's own callbacks: OnAction (1 the upgrade, 3 the reset), OnFillIngredientDebug (debug mode only) and OnProcessingComplete.</summary>
     public override bool OnCallback(string name, object[] args)
     {
         if (root != null) PanelCallback(name, args);                 // the panels first, their results ignored
@@ -222,6 +224,13 @@ public sealed partial class LapenshardUpgradeTabPage : LapenshardTabPage
                     Notify(8);
                 }
             }
+            return true;
+        }
+        if (name.Equals("OnFillIngredientDebug", StringComparison.OrdinalIgnoreCase))
+        {
+            // state 1, CInputKeyHandler::IsDebugMode and a source, else unanswered (0); then Lapenshard mode 6
+            if (State != StateSelect || !DebugMode() || Source == null) return false;
+            Owner.Send?.Invoke(new LapenshardFillIngredientDebug(Source.ItemId, SaleRateRead));
             return true;
         }
         if (name.Equals("OnProcessingComplete", StringComparison.OrdinalIgnoreCase))

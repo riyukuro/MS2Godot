@@ -36,7 +36,7 @@ public partial class HudScene
     {
         if (itemEnchantMovie != null) { itemEnchantMovie.Host.Unload(); itemEnchantMovie.QueueFree(); itemEnchantMovie = null; }
         var c = new ItemEnchantDialogController { Book = book, Now = now, BagItems = bag, WornItems = worn ?? (() => System.Array.Empty<Ms2.Ui.Items.Item>()), CountOf = count, CountByTag = countByTag,
-            Enchantable = hudModel.Tables.ItemOptions.InEnchantLimit };
+            Enchantable = hudModel.Tables.ItemOptions.InEnchantLimit, GmLevel = () => ChatLog?.GmLevel() ?? 0 };
         c.NoticeText += SystemNoticeText;
         c.Closed += closed;
         c.Unloaded += () =>

@@ -631,4 +631,17 @@ public class ItemEnchantDialogTests
         Assert.That(r.Sent.OfType<ItemEnchantSelectRequest>().Single().Uid, Is.EqualTo(5));
         Assert.That(r.C.GetBagSlotBindings(ItemEnchantDialogController.Bag).Count(), Is.EqualTo(2));
     }
+
+    [GameData]
+    [Test]
+    public void ForceEnchantSendsModeFifteenOnlyAtAdminLevel()
+    {
+        var r = new Rig();
+        r.Sent.Clear();
+        Assert.That(r.C.OnCallback("onForceEnchant", new object[] { 1 }), Is.True);
+        Assert.That(r.Sent, Is.Empty);
+        r.C.GmLevel = () => 0x32;
+        Assert.That(r.C.OnCallback("onForceEnchant", new object[] { 1 }), Is.True);
+        Assert.That(r.Sent.OfType<ItemEnchantDebugRequest>().Select(x => x.Mode), Is.EqualTo(new byte[] { 0x0f }));
+    }
 }
