@@ -692,4 +692,29 @@ public class CubeEditPacketTests
         new CubeCraftItemRequest(null).Write(w);
         Assert.That(w.Length, Is.EqualTo(1 + 4 + 8 + 8 + 1));
     }
+    [TestCase("kms")]
+    [TestCase("gms2")]
+    public void BannerReserveIsUgcMode13WithOneReservePerHour(string set)
+    {
+        // CUgcManager::FUN_141883400 (ugcmanager_4.cpp:1486-1520) + CUgcPreReserve/CUgcBannerReserve::Write (ugcdef.cpp)
+        var profile = set == "gms2" ? ProtocolProfile.Gms2 : ProtocolProfile.Kms2525;
+        var req = new UgcBannerReserveRequest(10013, 7, 20261206, [14, 3, 14]);
+        Assert.That(profile.Number(req.Op), Is.EqualTo(set == "gms2" ? 0x39 : 0x38));
+        var w = new ByteWriter();
+        req.Write(w);
+        var r = new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray());
+        Assert.That(r.ReadByte(), Is.EqualTo(0x13));
+        Assert.That(r.ReadLong(), Is.EqualTo(10013L));
+        Assert.That(r.ReadInt(), Is.EqualTo(2));
+        foreach (int hour in new[] { 3, 14 })
+        {
+            Assert.That(r.ReadLong(), Is.EqualTo(0L));
+            Assert.That(r.ReadInt(), Is.EqualTo(7));
+            Assert.That(r.ReadLong(), Is.EqualTo(10013L));
+            Assert.That(r.ReadInt(), Is.EqualTo(20261206));
+            Assert.That(r.ReadInt(), Is.EqualTo(hour));
+            Assert.That(r.ReadLong(), Is.EqualTo(0L));
+        }
+        Assert.That(r.Available, Is.EqualTo(0));
+    }
 }

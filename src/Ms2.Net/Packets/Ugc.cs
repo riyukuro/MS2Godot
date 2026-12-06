@@ -81,6 +81,34 @@ public sealed record UgcUploadFailedRequest : IOutPacket {
 
 /// <summary>CSceneStateGame::vfunc_1 @0x14170d9f0 (scenestategame.cpp:1999-2001): the field's banners (u8 0x12, i32 the map
 /// id the field-entered callback gets, WorldService m_284).</summary>
+/// <summary>
+/// CUgcManager::FUN_141883400 (ugcmanager_4.cpp:1486-1520): the hours the banner dialog (UIUGCBannerDialog 0x4e70, its "Y"
+/// answer, uiugcbannerdialog.cpp:301-330) reserves on one day of an ad banner. u8 0x13, then CUgcPreReserve::Write
+/// (ugcdef.cpp @0x1408904b0): i64 the banner id, i32 the count, then one CUgcBannerReserve::Write (@0x1408901e0) per hour in the
+/// map's key order (date, hour ascending): i64 the reserve uid (0), i32 the server id (DAT_143ab2830, set from the server list,
+/// scenestatemulti.cpp:552), i64 the banner id, i32 the date, i32 the hour, i64 0.
+/// </summary>
+public sealed record UgcBannerReserveRequest(int BannerId, int ServerId, int Date, IReadOnlyList<int> Hours) : IOutPacket {
+    public const byte Mode = 0x13;
+    public Outbound Op => Outbound.Ugc;
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        w.WriteLong((uint)BannerId);
+        var hours = new SortedSet<int>(Hours ?? []);   // CRBMap<int, int> keyed by the hour
+        w.WriteInt(hours.Count);
+        foreach (int h in hours)
+        {
+            w.WriteLong(0);
+            w.WriteInt(ServerId);
+            w.WriteLong((uint)BannerId);
+            w.WriteInt(Date);
+            w.WriteInt(h);
+            w.WriteLong(0);
+        }
+    }
+}
+
 public sealed record UgcLoadBannersRequest(int MapId) : IOutPacket {
     public const byte Mode = 0x12;
     public Outbound Op => Outbound.Ugc;
