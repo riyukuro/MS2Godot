@@ -27,9 +27,11 @@ namespace Ms2Godot;
 /// (DAT_143ae1f20) has no counterpart here.
 /// <para>
 /// A field load also sweeps (<see cref="FieldLoaded"/>): the client's SceneGraphService drops a field entity's asset once no
-/// entity uses it, so the props of a field left behind do not wait out the lifetime here either. An entry of classes 3 to 5
-/// that no field holds and that was not used since the previous field load (the field before this one, and anything used
-/// while standing in it) goes at once; the previous field's stay, so a hop back to it loads from the cache.
+/// entity uses it (MS2SceneGraphService::RemoveSceneGraph @0x1414f3340 -> RemoveEntityFromAssetData,
+/// ms2scenegraphservice.cpp), so the props of a field left behind do not wait out the lifetime here either. An entry of
+/// classes 3 to 5 that no field holds and that was not used since the previous field load (the field before this one,
+/// and anything used while standing in it) goes at once; the previous field's stay, so a hop back to it loads from the
+/// cache.
 /// </para>
 /// </summary>
 public static class NifCache
