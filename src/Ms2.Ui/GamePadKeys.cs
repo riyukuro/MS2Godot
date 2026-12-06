@@ -8,7 +8,11 @@ namespace Ms2.Ui;
 /// each button maps to the slot at the same place: the south face button is RDOWN (0x9b), the north RUP (0x9a).
 /// RemapPadButtonForDualShock (@0x140d8c150) swaps six slots for pad kind 2, where DirectInput reports a DualShock's raw
 /// button order; SDL already reports that pad in the positional layout, so the swap has no counterpart here.
-/// L2 and R2 (0x97, 0x99) are axes in Godot (JoyAxis.TriggerLeft/Right), not buttons, and have no key here.
+/// L2 and R2 (0x97, 0x99) are the triggers: NiInputXInputGamePad (NiInputXInputGamePad.cpp:147-150) hands bLeftTrigger and
+/// bRightTrigger (0..255) to NiInputGamePad::UpdateAnalogButton (@0x141d07150, NiInputGamePad.cpp:421-470), which holds the
+/// button down while the value is at least ms_iDefaultAnalogThreshold (32: the exe's .data int at 0x1439fae7c, read by its two
+/// compares and never written) and releases it below. Godot reports them as JoyAxis.TriggerLeft/Right (4, 5) in 0..1
+/// (<see cref="Triggers"/>).
 /// </summary>
 public static class GamePadKeys
 {
@@ -38,4 +42,34 @@ public static class GamePadKeys
         14 => DpadRight,
         _ => 0,
     };
+
+    /// <summary>NiInputGamePad::ms_iDefaultAnalogThreshold: a trigger at or above it is down.</summary>
+    public const int AnalogThreshold = 32;
+
+    /// <summary>The key id of Godot's trigger JoyAxis <paramref name="axis"/> (TriggerLeft 4, TriggerRight 5); 0 for the sticks.</summary>
+    public static int KeyOfAxis(int axis) => axis switch { 4 => L2, 5 => R2, _ => 0 };
+
+    /// <summary>UpdateAnalogButton's test on Godot's 0..1 trigger value, as the XInput byte (value * 255).</summary>
+    public static bool AnalogDown(float value) => (int)(value * 255f + 0.5f) >= AnalogThreshold;
+
+    /// <summary>The two triggers' down state: a motion that takes a trigger to <see cref="AnalogDown"/> is its key's press,
+    /// one below the threshold its release (UpdateAnalogButton's new press / release).</summary>
+    public sealed class Triggers
+    {
+        bool left, right;
+
+        /// <summary>The key pressed by this motion of <paramref name="axis"/>, else 0 (still down, released, or not a trigger).</summary>
+        public int Motion(int axis, float value)
+        {
+            int key = KeyOfAxis(axis);
+            if (key == 0) return 0;
+            bool down = AnalogDown(value);
+            bool was = key == L2 ? left : right;
+            if (key == L2) left = down; else right = down;
+            return down && !was ? key : 0;
+        }
+
+        /// <summary>Both triggers up (the pad was turned off or left).</summary>
+        public void Reset() => left = right = false;
+    }
 }

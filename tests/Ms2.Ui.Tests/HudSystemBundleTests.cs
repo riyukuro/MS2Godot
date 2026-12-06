@@ -170,6 +170,26 @@ public class HudSystemBundleTests
     [TestCase(5, 0)] [TestCase(15, 0)]
     public void PadButtonsMapToTheKeyTableSlots(int button, int key) => Assert.That(GamePadKeys.KeyOfButton(button), Is.EqualTo(key));
 
+    // NiInputGamePad::UpdateAnalogButton (@0x141d07150): the XInput trigger byte at or above ms_iDefaultAnalogThreshold (.data
+    // 0x1439fae7c = 32) holds L2/R2 down, a new press only from up; below it releases. Godot's TriggerLeft/Right are axes 4 and 5.
+    [Test]
+    public void TriggersPressL2AndR2AtTheClientsAnalogThreshold()
+    {
+        Assert.That(GamePadKeys.AnalogThreshold, Is.EqualTo(32));
+        var t = new GamePadKeys.Triggers();
+        Assert.That(t.Motion(4, 31 / 255f), Is.EqualTo(0), "31 is under the threshold");
+        Assert.That(t.Motion(4, 32 / 255f), Is.EqualTo(GamePadKeys.L2), "32 presses");
+        Assert.That(t.Motion(4, 1f), Is.EqualTo(0), "still down: no second press");
+        Assert.That(t.Motion(4, 31 / 255f), Is.EqualTo(0), "released");
+        Assert.That(t.Motion(4, 32 / 255f), Is.EqualTo(GamePadKeys.L2), "pressed again after the release");
+        Assert.That(t.Motion(5, 0.5f), Is.EqualTo(GamePadKeys.R2), "the right trigger is its own button");
+        Assert.That(t.Motion(5, 0.6f), Is.EqualTo(0));
+        Assert.That(t.Motion(0, 1f), Is.EqualTo(0), "a stick axis is no key");
+        t.Reset();
+        Assert.That(t.Motion(5, 0.6f), Is.EqualTo(GamePadKeys.R2), "a reset trigger presses again");
+        Assert.That((GamePadKeys.L2, GamePadKeys.R2), Is.EqualTo((0x97, 0x99)));
+    }
+
     // vfunc_13 (@0x140c1b230): the d-pad keys move the cursor, a key bound to 0x493e2 clicks; the default pad files bind it to X on
     // the Xbox sheet and to the south button (cross) on the PS sheet, DefaultKey.xml to Space
     [TestCase(1, GamePadKeys.West, GamePadKeys.South)]

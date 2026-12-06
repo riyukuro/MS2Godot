@@ -63,12 +63,25 @@ public partial class HudScene
         if (e is InputEventJoypadButton { Pressed: true } b)
         {
             if (!GameOptions.GamePad.Use) return false;
-            int id = Ms2.Ui.GamePadKeys.KeyOfButton((int)b.ButtonIndex);
-            if (id == 0) return false;
-            if (GamePadMenuOpen && gamePadMenu.KeyPressed(id)) return true;
-            return !UiFocus.IsTyping && Ms2.Ui.InputBlock.ActionKeys && MovieLayerHost.Layers.InFieldScene && FieldShortcutKeyId(id);
+            return PadKeyPressed(Ms2.Ui.GamePadKeys.KeyOfButton((int)b.ButtonIndex));
+        }
+        if (e is InputEventJoypadMotion jm)
+        {
+            if (!GameOptions.GamePad.Use) { padTriggers.Reset(); return false; }
+            return PadKeyPressed(padTriggers.Motion((int)jm.Axis, jm.AxisValue));
         }
         if (GamePadMenuOpen && e is InputEventKey { Pressed: true, Echo: false } k) return gamePadMenu.KeyPressed(IdOfKey(k));
         return false;
+    }
+
+    /// <summary>The triggers' down state (L2/R2 press when a trigger reaches the client's analog threshold).</summary>
+    readonly Ms2.Ui.GamePadKeys.Triggers padTriggers = new();
+
+    /// <summary>A pad key id to the bar first, then the field's action key rows; 0 is no key.</summary>
+    bool PadKeyPressed(int id)
+    {
+        if (id == 0) return false;
+        if (GamePadMenuOpen && gamePadMenu.KeyPressed(id)) return true;
+        return !UiFocus.IsTyping && Ms2.Ui.InputBlock.ActionKeys && MovieLayerHost.Layers.InFieldScene && FieldShortcutKeyId(id);
     }
 }
