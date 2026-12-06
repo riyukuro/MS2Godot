@@ -6,7 +6,7 @@ using NUnit.Framework;
 namespace Ms2.Net.Tests;
 
 // Inbound FindFields (KMS 0x81, GMS2 0x83), DpsStat (0x86, 0x88), MyInfo (0xAE, 0xB0), PotentialAbility (0xBE, 0xC0);
-// outbound MyInfo (0x3D, 0x3E) and DpsMode (0x56, 0x57). Neither sniff set holds a recording of any of them.
+// outbound MyInfo (0x3D, 0x3E) and DpsMode (0x56, 0x57).
 [DataFixture]
 public class CombatInfoPacketTests {
     static byte[] Bytes(IOutPacket p) { var w = new ByteWriter(); p.Write(w); return w.Buffer.AsSpan(0, w.Length).ToArray(); }
