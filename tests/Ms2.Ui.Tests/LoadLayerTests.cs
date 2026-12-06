@@ -28,6 +28,7 @@ public class LoadLayerTests
         (typeof(KillCountController), CommonDepth.KillCount),               // uikillcount.cpp:67
         (typeof(ChatBalloonController), CommonDepth.ChatBalloon),           // uiservice.cpp:952
         (typeof(BootyPopupController), CommonDepth.ChatBalloon),            // uibootypopup.cpp:58
+        (typeof(PopupProfileImageController), CommonDepth.ChatBalloon),     // uiservice.cpp:953
         (typeof(EmoticonController), CommonDepth.Emoticon),                 // uiservice.cpp:948
         (typeof(BuffBalloonController), CommonDepth.HpBar),                 // uiservice.cpp:950
         (typeof(ActionTooltipController), CommonDepth.ActionGuide),         // uiactiontooltip.cpp:86

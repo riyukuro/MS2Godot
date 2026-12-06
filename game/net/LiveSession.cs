@@ -1102,6 +1102,8 @@ public partial class LiveSession : Node
     public IEnumerable<FieldNpcs.Placed> LiveNpcs => remote?.Npcs ?? Enumerable.Empty<FieldNpcs.Placed>();
     /// <summary>The live npc of the object id is dead (CNpc IsDead); false when there is none.</summary>
     public bool NpcDead(int objectId) => remote?.NpcDead(objectId) ?? false;
+    /// <summary>Another PC of the field is dead (<see cref="RemoteLayer.PcDead"/>).</summary>
+    public bool PcDead(int objectId) => remote?.PcDead(objectId) ?? false;
     public (int NpcId, long Hp, long MaxHp)? NpcHp(int objectId) => remote?.NpcHp(objectId);
     /// <summary>The npc's buff list's effects (AdditionalCliList::FUN_1409725f0), null for none.</summary>
     public IEnumerable<Ms2.Ui.Skills.AdditionalBuff> NpcBuffsOf(int objectId) => remote?.NpcBuffsOf(objectId);

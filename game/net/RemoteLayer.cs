@@ -398,6 +398,8 @@ public sealed partial class RemoteLayer : Node3D
     /// <summary>The field's npcs, dead or not.</summary>
     public IEnumerable<World.FieldNpcs.Placed> Npcs => npcs.All;
     public bool NpcDead(int objectId) => npcs.IsDead(objectId);
+    /// <summary>Another PC's PCBase IsDead (its state set); false without the PC.</summary>
+    public bool PcDead(int objectId) => users.TryGetValue(objectId, out var r) && (r.Pc?.States.Dead ?? false);
     /// <summary>An npc's level (the add packet's, else its row's); 0 without the npc.</summary>
     public int NpcLevel(int objectId) => npcs.KillTarget(objectId, out _, out _, out _, out int level) ? level : 0;
 

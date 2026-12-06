@@ -67,6 +67,8 @@ public sealed partial class NpcEmoticons : CanvasLayer
     {
         public int Id;          // the object id it is kept under
         public ChatBalloonController.Actor Balloon;
+        /// <summary>Another PC's profile picture actor (UIPopupProfileImage); null for the own PC (MyPC::vfunc_86 gives none).</summary>
+        public PopupProfileImageController.Actor Profile;
         /// <summary>The picture key, character and <see cref="ProfileImages.Version"/> the balloon's path was made for.</summary>
         public string Picture; public long PictureChar; public int PictureVersion = -1;
         public string Name = "";
@@ -134,6 +136,8 @@ public sealed partial class NpcEmoticons : CanvasLayer
     MovieDialog movie;
     ChatBalloonController balloons;
     MovieDialog balloonMovie;
+    PopupProfileImageController profiles;
+    MovieDialog profileMovie;
     NpcMonologue monologue;
     Camera3D camera;
     Field field;
@@ -151,6 +155,8 @@ public sealed partial class NpcEmoticons : CanvasLayer
     public ChatBalloonController Balloons => balloons;
     /// <summary>The chat lines' balloons over the players (null when the balloon movie did not load).</summary>
     public ChatSpeakerBalloon Speakers => speakers;
+    /// <summary>The other players' profile pictures (null when the movie did not load).</summary>
+    public PopupProfileImageController Profiles => profiles;
     /// <summary>The live field's layer, while it is in the tree (the HUD's chat shows its lines through it).</summary>
     public static NpcEmoticons Live { get; private set; }
     /// <summary>The per-frame cost (quest ticks and placing, not the movie's own frame) in ms, summed, and the frames counted.</summary>
@@ -230,6 +236,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
         catch (Exception e) { GD.PushWarning("chat balloon movie: " + e.Message); balloons = null; balloonMovie = null; }
         if (balloons == null) return;
         if (HudScene.GateTickMs != null) balloons.TickMs = HudScene.GateTickMs;
+        if (live) BuildProfiles(tables);
         speakers = new ChatSpeakerBalloon(balloons)
         {
             Distance = constants.Float("ChatBalloonDistance", 2000),
@@ -457,6 +464,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
             MyPc()?.Couple?.UserRemoved(gone);
             pcs[gone].Gems.CharEffect?.Remove();
             balloons.RemovePc(pcs[gone].Balloon);
+            profiles?.Remove(pcs[gone].Profile);      // FUN_141a8fbd0 (pcbase.cpp:895)
             byPcBalloon.Remove(pcs[gone].Balloon);
             pcOrder.Remove(pcs[gone]);
             pcs.Remove(gone);
@@ -465,7 +473,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
         {
             if (!pcs.TryGetValue(id, out var x) || x.Root != v.Root)
             {
-                if (x != null) { x.Gems.CharEffect?.Remove(); balloons.RemovePc(x.Balloon); byPcBalloon.Remove(x.Balloon); }
+                if (x != null) { x.Gems.CharEffect?.Remove(); balloons.RemovePc(x.Balloon); byPcBalloon.Remove(x.Balloon); profiles?.Remove(x.Profile); }
                 var b = new ChatBalloonController.Actor
                 {
                     ObjectId = id,
@@ -507,6 +515,20 @@ public sealed partial class NpcEmoticons : CanvasLayer
                 if (v.Me && x.Gems.WornGemId(2) is var gem and not 0) DamageFontAsked?.Invoke(gem);
                 // FieldAddUser: MyPC's PC::FUN_1416634a0 with the new PC's character id (the own one's too)
                 MyPc()?.Couple?.UserAdded(v.Char);
+                if (!v.Me && profiles != null)
+                {
+                    // PC::vfunc_12 (pc.cpp:871-875): the model added, then the profile picture's vfunc_86()->vfunc_2()
+                    int pid = id;
+                    x.Profile = new PopupProfileImageController.Actor
+                    {
+                        ObjectId = id, CharacterId = v.Char,
+                        ImagePath = Ms2Godot.Net.ProfileImageService.Images.Path(v.Char, v.Picture, true),
+                        Dead = s.PcDead(id),
+                        // PC::vfunc_85's chat balloon entity, active (a PC without one has none up)
+                        ChatBalloonActive = () => balloons.Entities.TryGetValue(pid, out var be) && be.Active,
+                    };
+                    profiles.ModelLoaded(x.Profile);
+                }
             }
             x.Name = v.Name; x.Root = v.Root; x.Anchor = v.Anchor; x.Couple.Name = v.Name;
             // the path again only when the picture or the images changed (each ask splits the key and checks the file)
@@ -514,9 +536,47 @@ public sealed partial class NpcEmoticons : CanvasLayer
             if (x.Picture != v.Picture || x.PictureChar != v.Char || x.PictureVersion != images.Version)
             {
                 x.Balloon.ProfileImage = images.Path(v.Char, v.Picture, true);
+                if (x.Profile != null) x.Profile.ImagePath = x.Balloon.ProfileImage;
                 x.Picture = v.Picture; x.PictureChar = v.Char; x.PictureVersion = images.Version;
             }
         }
+    }
+
+    /// <summary>
+    /// UIPopupProfileImage (0x4e57, uipopupprofileimage), made with the field (CUIService loads it with the HUD, LoadSwf(7)):
+    /// the constants of the entity and of CPopupProfileImageMan, the sub scene vfunc_8 reads and the PC's chat balloon.
+    /// </summary>
+    void BuildProfiles(GameTables tables)
+    {
+        profiles = new PopupProfileImageController
+        {
+            LifeTime = (int)constants.Float("PassengerProfileImageLifeTime", 10000),
+            ShowRange = constants.Float("PassengerProfileImageShowRange", 750),
+            Size = (int)constants.Float("PassengerProfileImageSize", 50),
+            SubScene = () => MovieLayerHost.Layers.OtherSubScene,
+        };
+        var man = profiles.Manager;
+        man.LifeTime = profiles.LifeTime;
+        man.ShowNumber = (int)constants.Float("PassengerProfileImageShowNumber", 3);
+        man.ShowCooldown = (int)constants.Float("PassengerProfileImageShowCooldown", 300000);
+        man.ShowCooldownParty = (int)constants.Float("PassengerProfileImageShowCooldownParty", 600000);
+        if (HudScene.GateTickMs != null) profiles.TickMs = HudScene.GateTickMs;
+        try
+        {
+            profileMovie = new MovieDialog(assets, profiles, new UiModel(tables), new Vector2(1280, 720));
+            AddChild(profileMovie);
+        }
+        catch (Exception e) { GD.PushWarning("profile image movie: " + e.Message); profiles = null; profileMovie = null; }
+    }
+
+    /// <summary>Scripted runs: the profile pictures shown, for the log.</summary>
+    public string ProfileImageLine()
+    {
+        if (profiles == null) return "profiles none";
+        var sb = new System.Text.StringBuilder("profiles");
+        foreach (var (id, e) in profiles.Entities)
+            sb.Append($" {id}:active={e.Active} opens={e.Opens} closes={e.Closes} path={e.OpenedPath} dead={e.OpenedDead} scale={e.Scale} visible={e.ClipVisible} x={e.X} y={e.Y}");
+        return sb.ToString();
     }
 
     /// <summary>The own PC of the field, null when not in yet.</summary>
@@ -652,6 +712,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
         u = UiScale.For(size);
         movie?.Relayout(size);
         balloonMovie?.Relayout(size);
+        profileMovie?.Relayout(size);
     }
 
     static readonly StringName FieldGroup = Field.Group;    // asked each frame until the field is in: no string conversion
@@ -688,12 +749,20 @@ public sealed partial class NpcEmoticons : CanvasLayer
         }
         // GameObject m_unk_bc of the PCs: from the focus (the local player)
         foreach (var x in pcOrder) if (IsInstanceValid(x.Root)) x.Balloon.Distance = eye.DistanceTo(x.Root.GlobalPosition);
+        if (profiles != null && Ms2Godot.Net.LiveSession.Instance is { } ls)
+            foreach (var x in pcOrder)
+                if (x.Profile != null) { x.Profile.Distance = x.Balloon.Distance; x.Profile.Dead = ls.PcDead(x.Id); }
         // PC::vfunc (pc.cpp:4476): each PC's couple effect system's Update (only the own linked one acts)
         foreach (var x in pcOrder) x.Couple?.Update();
         layer = MovieLayerHost.Layers.IsVisible(CommonDepth.Emoticon);
         controller.Process(project ??= Project);
         balloonLayer = MovieLayerHost.Layers.IsVisible(CommonDepth.ChatBalloon);
         balloons?.Process(projectBalloon ??= ProjectBalloon);
+        if (profiles != null)
+        {
+            profiles.Manager.RemoveExpired();          // worldservice_1.cpp:9829, every world frame
+            profiles.Process(projectProfile ??= ProjectProfile);
+        }
         FrameMs += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         Frames++;
     }
@@ -703,6 +772,19 @@ public sealed partial class NpcEmoticons : CanvasLayer
     bool layer, balloonLayer;
     Func<EmoticonController.Actor, (float, float, float)?> project;
     Func<ChatBalloonController.Actor, (float, float)?> projectBalloon;
+    Func<PopupProfileImageController.Actor, (float, float, float)?> projectProfile;
+
+    // the profile picture's vfunc_6: the PC's anchor (vfunc_10) and the pitch shift there, on the chat balloon layer
+    (float, float, float)? ProjectProfile(PopupProfileImageController.Actor a)
+    {
+        if (!balloonLayer) return null;
+        if (!pcs.TryGetValue(a.ObjectId, out var pc) || !IsInstanceValid(pc.Root)) return null;
+        var anchor = pc.Anchor?.Invoke() ?? pc.Root.GlobalPosition;
+        if (camera.IsPositionBehind(anchor)) return null;
+        var p = camera.UnprojectPosition(anchor);
+        float shift = field == null ? 0 : PlayerNameTag.PitchShift(field, anchor);
+        return ((float)(Math.Floor(p.X / u * 20.0) / 20.0), (float)(Math.Floor(p.Y / u * 20.0) / 20.0), shift);
+    }
 
     (float, float, float)? Project(EmoticonController.Actor a)
     {
