@@ -9,9 +9,11 @@ namespace Ms2.Formats.Tests;
 /// <summary>
 /// PerFileTable.Rows shares a folder's document while a reader holds it and holds it weakly after: its readers keep their own
 /// tables, so a collection frees it (GMS2's npc and quest documents were held for the whole process), and a reader after that
-/// reads the same rows again. A folder the data lacks stays absent.
+/// reads the same rows again. A folder the data lacks stays absent. Runs alone: it counts the process-wide rereads, which a
+/// fixture beside it reading a freed folder of a shared pack set would add to.
 /// </summary>
 [DataFixture]
+[NonParallelizable]
 public class PerFileTableWeakTests
 {
     [MethodImpl(MethodImplOptions.NoInlining)]

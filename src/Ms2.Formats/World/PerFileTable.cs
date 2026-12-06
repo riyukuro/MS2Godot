@@ -114,10 +114,10 @@ public static class PerFileTable
     }
 
     /// <summary>
-    /// The documents of <see cref="Rows"/> per pack set, by "folder|row", held weakly (null: the data has no such files). Their
-    /// readers (NpcTable, RegionSpawnTable, QuestTable, BoldWords, FieldData) each build their own table from a document
+    /// The documents of <see cref="Rows"/> per pack set, by "folder|row", held weakly (null: the data has no such files). The
+    /// npc and quest readers (NpcTable, RegionSpawnTable, QuestTable, BoldWords) each build their own table from a document
     /// once and keep that, so a document read at load is garbage after them: GMS2's npc and quest documents are some 200 MB
-    /// the process held to the end. A reader after a full collection reads the cache file again (<see cref="Rereads"/>).
+    /// the process held to the end. (FieldData keeps the map document it reads, so that one stays.) A reader after a full collection reads the cache file again (<see cref="Rereads"/>).
     /// </summary>
     static readonly PackCache<Dictionary<string, WeakReference<XDocument>>> built = new();
 

@@ -4,7 +4,8 @@ namespace Ms2.Audio;
 /// Up to a fixed number of large buffers kept for reuse: a rent takes the smallest kept one that is long enough, and a new
 /// one is sized up to whole MiB so buffers of a similar length reuse it. The kept buffers are held weakly: each is a MiB or
 /// more, so on the large object heap, which only a full collection frees; the young collections of play leave them for
-/// reuse, and a full one (a field load's) frees those no loop holds, where a strong hold kept them for the process.
+/// reuse, and a full one (a field load's, or one the GC starts in play, after which the next loop makes a new buffer) frees
+/// those no loop holds, where a strong hold kept them for the process.
 /// Keeping one takes no allocation (each place is a preallocated weak reference).
 /// </summary>
 public sealed class KeptBuffers
