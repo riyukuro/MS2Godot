@@ -12,7 +12,7 @@ namespace Ms2.Ui.Hud;
 /// item bags, writes the movie's setEnchantInfo / setEnchantResult objects from it, handles the movie's callbacks and runs the
 /// confirm box chain (refund, enchanted ingredient, binding, protector, payback).
 /// <para>STILL-OPEN: the sale-rate text (saleDesc),
-/// the event bonus of the rate text, GetEnchantRatio (the "before" stat is the unscaled base), the exp divisor and the fail stack limit,
+/// the event bonus of the rate text, the exp divisor and the fail stack limit,
 /// the failure reward page (inventory 0x4e40), sounds, the over-enchanted ingredient test (FUN_1419c9490) (the debug buttons stay hidden; onForceEnchant is answered at admin level 0x32).</para>
 /// </summary>
 public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
@@ -320,7 +320,9 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
     /// <summary>afterStat: the value after the enchant as a plain number (StringFormat("{0}", after)).</summary>
     static string AfterNumber(long after) => after.ToString(CultureInfo.InvariantCulture);
 
-    static long Scaled(int b, float rate) => (long)((float)(long)b * rate);
+    /// <summary>CItemStatus::GetEnchantRatio (itemsocketsystemutil.cpp:1982): the item's enchant rate of a ratio stat, else 0.</summary>
+    static float EnchantRatio(Item item, int stat) =>
+        ItemTooltip.IsRatioStat(stat) && item?.Record != null && item.Record.Enchant.Options.TryGetValue(stat, out var e) ? e / 1000f : 0f;
 
     /// <summary>The setEnchantInfo object (UpdateEnchantInfo @0x1419c81a0).</summary>
     public object BuildInfo()
@@ -337,8 +339,11 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
         var options = new List<object>();
         foreach (var kv in Book.Options)
             {
+            // WriteEnchantOptions (:1566): before = ScaleValue(base, extra), after = ScaleValue(base, extra + rate)
             int b = BaseStat(item, kv.Key);
-            options.Add(Host.Obj(("statName", StatValueText(kv.Key, b)), ("afterStat", AfterNumber(Scaled(b, kv.Value / 1000f)))));
+            float extra = EnchantRatio(item, kv.Key);
+            options.Add(Host.Obj(("statName", StatValueText(kv.Key, ItemTooltip.ScaleValue(b, extra))),
+                ("afterStat", AfterNumber(ItemTooltip.ScaleValue(b, extra + kv.Value / 1000f)))));
         }
         m.Add(("options", options));
         Bind(SelectedSlot, item, SlotFlags);
@@ -462,7 +467,8 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
         {
             var sel = Selected;
             var parts = new List<string>();
-            foreach (var kv in Book.Options) parts.Add(StatValueText(kv.Key, Scaled(BaseStat(sel, kv.Key), kv.Value / 1000f)));
+            foreach (var kv in Book.Options)          // FormatEnchantStatText (:1544): ScaleValue(base, extra + rate)
+                parts.Add(StatValueText(kv.Key, ItemTooltip.ScaleValue(BaseStat(sel, kv.Key), EnchantRatio(sel, kv.Key) + kv.Value / 1000f)));
             m.Add(("enchantStat", string.Join(",", parts)));
         }
         else m.Add(("failDesc", FailStackText(item, Book.FailType)));

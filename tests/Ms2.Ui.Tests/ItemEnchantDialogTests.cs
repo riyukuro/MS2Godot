@@ -398,14 +398,32 @@ public class ItemEnchantDialogTests
         var o = r.C.BuildInfo();
         var opts = r.Get(o, "options");
         Assert.That(Rt.ToUint32(r.Get(opts, "length")), Is.EqualTo(1u));
-        // 200 scaled by 100 / 1000 = 20: only the number, never a sentence
+        // stat 1 is no ratio stat: GetEnchantRatio is 0, so before = ScaleValue(200, 0) = 0 and after = ScaleValue(200, 0.1) = 20,
+        // only the number, never a sentence
         Assert.That(Rt.ToString(r.Get(r.Get(opts, "0"), "afterStat")), Is.EqualTo("20"));
-        var expected = Ms2.Quest.ClientFormat.Format(r.Model.Tables.ItemOptions.StatValueText(1), 200);
+        var expected = Ms2.Quest.ClientFormat.Format(r.Model.Tables.ItemOptions.StatValueText(1), 0);
         Assert.That(Rt.ToString(r.Get(r.Get(opts, "0"), "statName")), Is.EqualTo(expected));
         // a base that scales to zero is still the number 0
         r.Select(5, r.Info(5, options: new Dictionary<int, int> { [1] = 1 }));
         opts = r.Get(r.C.BuildInfo(), "options");
         Assert.That(Rt.ToString(r.Get(r.Get(opts, "0"), "afterStat")), Is.EqualTo("0"));
+    }
+
+    /// <summary>WriteEnchantOptions (uiitemenchantdialog.cpp:1566): a ratio stat (0x1b) of an item already enchanted 8% shows
+    /// before = ScaleValue(base, 0.08) and after = ScaleValue(base, 0.08 + the next rate), not the raw base and the bare rate.</summary>
+    [GameData]
+    [Test]
+    public void ARatioStatShowsTheEnchantBonusBeforeAndAfter()
+    {
+        var r = new Rig();
+        var it = r.Add(5, level: 2);
+        it.Record.Options.Stat[0][0x1b] = 1000;
+        it.Record.Enchant.Options[0x1b] = 80;
+        r.Select(5, r.Info(5, options: new Dictionary<int, int> { [0x1b] = 20 }));
+        var opts = r.Get(r.C.BuildInfo(), "options");
+        Assert.That(Rt.ToString(r.Get(r.Get(opts, "0"), "afterStat")), Is.EqualTo("100"));
+        var expected = Ms2.Quest.ClientFormat.Format(r.Model.Tables.ItemOptions.StatValueText(0x1b), 80);
+        Assert.That(Rt.ToString(r.Get(r.Get(opts, "0"), "statName")), Is.EqualTo(expected));
     }
 
     [GameData]
