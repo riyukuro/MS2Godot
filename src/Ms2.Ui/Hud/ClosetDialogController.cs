@@ -34,8 +34,16 @@ public sealed class ClosetTab
 /// pants gray. The movie asks each slot's tooltip with getTooltip(slot, index).
 /// </para>
 /// STILL-OPEN: the shortcut key capture (OnInputKey / OnInputEnd / AssignKey with its swap box; the key's name is shown, and
-/// <see cref="RequestById"/> applies the tab of a key id); the platform's ban word check of a tab name; vfunc_73's battle state
-/// is the <see cref="InBattle"/> hook; GetEquipSlotGroup's table is taken as group = slot.
+/// <see cref="RequestById"/> applies the tab of a key id). GetEquipSlotGroup (@0x140be4750, uiclosetdialog.cpp:179) reads
+/// DAT_142d34e50 (data_rdata_game.cpp:103), whose rows give group n + 1 for the packet slot n; both servers send the equip slot
+/// itself (RH 5, which that table puts in group 6, CP), so porting the table would move every saved item one group. It is taken
+/// as group = slot until the server sends the client's numbering.
+/// <para>
+/// The tab name's ban word check (IClientPlatform::vfunc_37) passes every name on every platform this client builds
+/// (CClientPlatformBase::vfunc_37 returns 1, ms2clientplatformbase.cpp:311; the Tencent one too, ms2clientplatformtencent.cpp:155),
+/// so no check is made. The battle state of vfunc_73 (:619) and SendApply (:1490) is PCBase::vfunc_65 (pcbase.cpp:1286) == 1,
+/// the own emotion battle state the host gives as <see cref="InBattle"/>.
+/// </para>
 /// </summary>
 public sealed class ClosetDialogController : UiController
 {
@@ -119,6 +127,7 @@ public sealed class ClosetDialogController : UiController
         Listen(equipLayer, "listIndexChange", _ => OnEquipLayer(Rt.ToInt32(Host.Get(equipLayer, "selectedIndex"))));
         MaxTabs = Math.Max(1, Model.Tables.MaxClosetMaxCount);
         MaxNameLength = Math.Max(1, Model.Tables.MaxClosetTabNameLength);
+        if (tabs.Count > MaxTabs) tabs.RemoveRange(MaxTabs, tabs.Count - MaxTabs);   // the tabs given before the load, at the real limit
         if (tabs.Count == 0) EnsureDefaultTab();
         Host.Invoke("initData", Host.Obj(("dpTab", TabRows()), ("dpEquipLayer", LayerRows()), ("maxTabCount", MaxTabs)));
         Host.Set(tabBar, "selectedIndex", 0);
@@ -196,7 +205,9 @@ public sealed class ClosetDialogController : UiController
     {
         if (m.Tab == null) return;
         var t = ClosetTab.From(m.Tab);
-        if (t.Index < 0 || t.Index >= MaxTabs) return;
+        // ReceiveTab (:963) sizes m_tabs to MaxClosetMaxCount and drops an index past it; before the load the limit is not read
+        // yet, so the tab is kept and OnLoadComplete trims to the limit.
+        if (t.Index < 0 || (Host?.Entity != null && t.Index >= MaxTabs)) return;
         PutTab(t);
         if (Host?.Entity == null || IsClosed || tabBar == null) return;
         Host.Invoke("initData", Host.Obj(("dpTab", TabRows()), ("maxTabCount", MaxTabs)));
@@ -250,7 +261,7 @@ public sealed class ClosetDialogController : UiController
         Host.Invoke(symbol, "gotoAndStop", Layer switch { 0 => "_game", 1 => "_skin", 2 => "_codi", _ => "_empty" });
     }
 
-    /// <summary>The group of an equip slot (GetEquipSlotGroup, taken as group = slot): -1 when the closet has none.</summary>
+    /// <summary>The group of an equip slot (GetEquipSlotGroup, taken as group = slot, see the class notes): -1 when the closet has none.</summary>
     public static int GroupOf(int slot) => Array.IndexOf(Groups, slot);
 
     bool TwoHanded(Item item) => WornEquipment.IsTwoHanded(item.Data, Model.Tables.ItemModels);

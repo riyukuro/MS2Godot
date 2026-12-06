@@ -60,6 +60,21 @@ public sealed partial class WornEquipment
     public IReadOnlyCollection<Item> InLayer(int layer) =>
         layer >= 0 && layer < layers.Length ? layers[layer].Values : Array.Empty<Item>();
 
+    /// <summary>
+    /// CEquipment::CountItemsInLayer (@0x1411e2440, equipment.cpp:952): the worn items of a layer (<see cref="Layers"/>: 0 game,
+    /// 1 skin, 2 the variant-2 outfits) that are not of the customize kind (FUN_141421690, <see cref="IsCustomizeKind"/>). The
+    /// client counts each slot an item fills; here an item counts once at its slot, which changes only the number, not whether
+    /// it is 0 (all the closet's Save reads, uiclosetdialog.cpp:1000). 0 for a layer past 2 or without equipment lists.
+    /// </summary>
+    public static int CountInLayer(PcInfo record, int layer, ItemDataTable items, ItemModelTable models)
+    {
+        if (layer is < 0 or > 2 || Layers(record, items) is not { } m) return 0;
+        int n = 0;
+        foreach (var it in m[layer].Values)
+            if (!IsCustomizeKind(it.Data, models)) n++;
+        return n;
+    }
+
     /// <summary>PC::GetEquipByUid (CEquipment::FindItemByUid): an item of any slot and layer has the uid.</summary>
     public bool Wears(long uid) => layers.Any(l => l.Values.Any(it => it.Uid == uid));
 

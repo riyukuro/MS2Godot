@@ -57,6 +57,7 @@ public class ClosetDialogTests
         public Dictionary<long, Item> Owned = new();
         public int Worn = 1;
         public bool Battle;
+        public int? MaxClosetMaxCount;
     }
 
     static Env Open(Action<Env> setup = null)
@@ -76,7 +77,9 @@ public class ClosetDialogTests
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 40_000_000);
         p.StageW = 1280; p.StageH = 720;
         p.Translate = k => k.TrimStart('$');
-        e.Host = new UiHost(p, c, new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true });
+        var tables = new GameTables(packs, "en");
+        if (e.MaxClosetMaxCount is int max) tables.MaxClosetMaxCount = max;
+        e.Host = new UiHost(p, c, new UiModel(tables) { HasLocalPlayer = true });
         Assert.That(e.Host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
         for (int i = 0; i < 10; i++) p.Tick();
         Assert.That(rt.Errors, Is.Empty, "movie errors");
@@ -106,6 +109,28 @@ public class ClosetDialogTests
         Assert.That(Rt.ToInt32(e.Host.Get(dp, "length")), Is.EqualTo(1));
         Assert.That(e.C.Selected, Is.EqualTo(0));
         Assert.That(e.C.Layer, Is.EqualTo(0));
+    }
+
+    [Test]
+    [GameData]
+    public void TabsGivenBeforeTheLoadAreKeptUpToTheTableLimit()
+    {
+        // ReceiveTab (uiclosetdialog.cpp:963) sizes the tabs to MaxClosetMaxCount: a tab the server sends before the movie loaded
+        // is kept when its index is under that constant, even past the default 5, and one past it is dropped.
+        var e = Open(x =>
+        {
+            x.MaxClosetMaxCount = 8;
+            x.C.OnWardrobe(Tab(0, 0, "zero"));
+            x.C.OnWardrobe(Tab(6, 1, "six"));
+            x.C.OnWardrobe(Tab(9, 0, "nine"));
+        });
+        Assert.That(e.C.MaxTabs, Is.EqualTo(8));
+        Assert.That(e.C.TabAt(6)?.Name, Is.EqualTo("six"));
+        Assert.That(e.C.TabAt(9), Is.Null, "past the limit");
+        e.C.OnWardrobe(Tab(8, 0, "eight"));
+        Assert.That(e.C.TabAt(8), Is.Null, "after the load an index past the limit is dropped");
+        e.C.OnWardrobe(Tab(7, 0, "seven"));
+        Assert.That(e.C.TabAt(7)?.Name, Is.EqualTo("seven"));
     }
 
     [Test]

@@ -29,6 +29,27 @@ public class WornListedTests
 
     [Test]
     [GameData]
+    public void TheLayerCountTakesTheOutfitListAsLayerTwoAndSkipsTheCustomizeKind()
+    {
+        // CEquipment::CountItemsInLayer (@0x1411e2440, equipment.cpp:952), what the closet's Save reads (uiclosetdialog.cpp:1000)
+        var t = Tables();
+        if (t.Items.Get(11400001) == null) Assert.Ignore("no 11400001 in this data");
+        var outfit = new PcInfo { Equips = new[] { E(11400001, 1, EquipSlot.CL) }, Outfit2 = new[] { E(11400001, 2, EquipSlot.CL) } };
+        Assert.That(WornEquipment.CountInLayer(outfit, 0, t.Items, t.ItemModels), Is.EqualTo(1));
+        Assert.That(WornEquipment.CountInLayer(outfit, 2, t.Items, t.ItemModels), Is.EqualTo(1), "the outfit list is layer 2");
+        Assert.That(WornEquipment.CountInLayer(new PcInfo { Equips = new[] { E(11400001, 1, EquipSlot.CL) } }, 2, t.Items, t.ItemModels), Is.Zero);
+        Assert.That(WornEquipment.CountInLayer(outfit, 3, t.Items, t.ItemModels), Is.Zero);
+        Assert.That(WornEquipment.CountInLayer(new PcInfo(), 0, t.Items, t.ItemModels), Is.Zero, "no equipment lists");
+        int colour = WornEquipment.AvatarColorItemId;
+        if (t.Items.Get(colour) == null) return;
+        var dyed = new PcInfo { Equips = new[] { E(colour, 3, EquipSlot.CL) } };
+        int layer = t.Items.Get(colour).HasSkinType ? 1 : 0;
+        Assert.That(WornEquipment.Layers(dyed, t.Items)[layer], Has.Count.EqualTo(1), "worn");
+        Assert.That(WornEquipment.CountInLayer(dyed, layer, t.Items, t.ItemModels), Is.Zero, "the customize kind is not counted");
+    }
+
+    [Test]
+    [GameData]
     public void TheTopLayerOfASlotIsListedAndTheLayerBelowOnlyWhenTheTopIsUnusable()
     {
         var t = Tables();

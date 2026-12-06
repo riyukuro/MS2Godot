@@ -47,13 +47,4 @@ public partial class LiveSession
         if (LiveCheck) GD.Print($"live: wardrobe sent {packet}");
         Send(packet);
     }
-
-    /// <summary>The own worn items of an equipment layer (what the closet's Save stores): the equips and outfits whose item is worn in it.</summary>
-    public int WornCountOfLayer(int layer)
-    {
-        int n = 0;
-        foreach (var e in (Me.Equips ?? Array.Empty<EquipItem>()).Concat(Me.Outfit2 ?? Array.Empty<EquipItem>()))
-            if ((WornLayer(e.Id) ?? 0) == layer) n++;
-        return n;
-    }
 }

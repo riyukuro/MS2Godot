@@ -31,7 +31,9 @@ public partial class HudScene
         if (live != null)
         {
             c.Send = live.SendWardrobe;
-            c.WornCount = live.WornCountOfLayer;
+            // UIClosetDialog::OnSave (uiclosetdialog.cpp:1000): CountItemsInLayer of the own worn items
+            c.WornCount = layer => Ms2.Ui.Items.WornEquipment.CountInLayer(live.Me.ToPcInfo(live.GameSession?.ServerTime ?? 0), layer,
+                hudModel.Tables.Items, hudModel.Tables.ItemModels);
             c.FindOwnedItem = uid =>
             {
                 var e = live.Items.Get(uid) ?? live.Me.EquipByUid(uid);
