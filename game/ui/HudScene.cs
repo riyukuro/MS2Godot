@@ -4276,7 +4276,11 @@ public partial class HudScene : Node, IUiStageHost
             else if (id == ClosetDialogController.UiId) ToggleCloset();
             else GD.Print($"character: dialog 0x{id:x} is not in this HUD");
         };
-        c.OpenDialog += id => GD.Print($"character: dialog 0x{id:x} is not in this HUD");
+        c.OpenDialog += id =>
+        {
+            if (id == GemSettingDialogController.UiId) OpenGemSetting(c.GemSettingSlot);
+            else GD.Print($"character: dialog 0x{id:x} is not in this HUD");
+        };
         c.Button += name =>
         {
             if (name == "onchangeprofile") Ugc().OpenProfileUpload();   // UIMyInfoDialog::OnChangeProfile

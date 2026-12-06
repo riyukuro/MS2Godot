@@ -1301,7 +1301,9 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
             case "onchangeprofile":                                                 // CUgcManager::OpenProfileUpload
                 Button?.Invoke(name); return true;
             case "onchangetodaymemo": ChangeTodayMemo(); return true;               // (uimyinfodialog.cpp:381)
-            case "onconfig": OpenDialog?.Invoke(0x4e75); Button?.Invoke(name); return false;
+            case "onconfig":                                                        // (uimyinfodialog.cpp:386)
+                if (args.Length > 0) OnConfig(Arg(0));
+                return false;
             case "ontitlechange":                                                   // (uimyinfodialog.cpp:394-400): PopUInt
                 if (args.Length > 0) OnTitleChange((int)(uint)Rt.ToNumber(args[0]));
                 return false;
@@ -1601,6 +1603,22 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
         Inventory?.RequestUnequipGem?.Invoke(item.Record?.BadgeSlot ?? (byte)0);
         ItemSound?.Invoke(item);
         return true;
+    }
+
+    /// <summary>DAT_1439f9284: the slot of the gem the setting dialog (0x4e75) sets; -1 before any OnConfig. The client keeps it
+    /// for the process; here per window.</summary>
+    public int GemSettingSlot { get; private set; } = -1;
+
+    /// <summary>OnConfig @0x141a5a9f0 (uimyinfodialog.cpp:729): no record, nothing; the record's first gem of the type
+    /// (PCInfo::FindItemByGemType), none, nothing; else its slot (CItem::GetSlot, the badge slot) becomes the setting
+    /// dialog's and CUIService::OpenDialog(0x4e75).</summary>
+    void OnConfig(int gemType)
+    {
+        if (info == null) return;
+        var gem = info.Gems?.FirstOrDefault(g => g != null && g.GemType == gemType);
+        if (gem == null) return;
+        GemSettingSlot = gem.BadgeSlot;
+        OpenDialog?.Invoke(0x4e75);
     }
 
     /// <summary>The gem bag slot index of a binding name; -1 for another name.</summary>

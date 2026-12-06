@@ -2018,4 +2018,27 @@ public class MyInfoTests
         c.OnMessageBox(null, 0, "changeTodayMemo,hello");
         Assert.That(probe.Sent, Is.EqualTo(new[] { new MyInfoMottoRequest("hello") }));
     }
+
+    /// <summary>OnConfig (uimyinfodialog.cpp:729): the record's gem of the asked type gives the setting dialog its slot and opens
+    /// it (0x4e75); a type the record does not wear opens nothing.</summary>
+    [Test]
+    [GameData]
+    public void TheGemConfigButtonOpensTheSettingOverTheWornGemsSlot()
+    {
+        Packs();
+        var (_, c, _, errors) = Load(make: me =>
+        {
+            Assert.That(me.Apply(new BadgeEquipMessage(0, 1, new EquipItem { Id = 70200001, Uid = 960, GemType = 1, BadgeSlot = 4, IsBadge = true, Amount = 1, Rarity = 1 }, 1, 0)), Is.True);
+            return new MyInfoController { Record = () => me.ToPcInfo(0), StatPoints = me.StatPoints };
+        });
+        Assert.That(errors, Is.Empty);
+        var opened = new List<int>();
+        c.OpenDialog += opened.Add;
+        var worn = c.Record().Gems?.Where(g => g != null).Select(g => (int)g.GemType).ToHashSet() ?? new HashSet<int>();
+        int absent = Enumerable.Range(2, 40).First(t => !worn.Contains(t));
+        c.OnCallback("OnConfig", new object[] { (double)absent });
+        Assert.That((opened.Count, c.GemSettingSlot), Is.EqualTo((0, -1)));
+        c.OnCallback("OnConfig", new object[] { 1.0 });
+        Assert.That((opened.Single(), c.GemSettingSlot), Is.EqualTo((GemSettingDialogController.UiId, 4)));
+    }
 }

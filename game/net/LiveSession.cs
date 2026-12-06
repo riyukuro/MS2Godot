@@ -1489,6 +1489,8 @@ public partial class LiveSession : Node
     public event Action<ItemSocketSystemPacket> ItemSocketSystemReceived;
     /// <summary>The socket system window's sends (SendOp ItemSocketSystem); live only.</summary>
     public void SendItemSocketSystem(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
+    /// <summary>The transparency gem setting window's send (SendOp BadgeEquip mode 3); live only.</summary>
+    public void SendGemSetting(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
     /// <summary>The repacking scroll window's packets (RecvOp ItemRepackage); type 2's body left in the reader.</summary>
     public event Action<ItemRepackPacket, Maple2.PacketLib.Tools.ByteReader> ItemRepackReceived;
     /// <summary>The repacking scroll window's sends (SendOp ItemRepack); live only.</summary>
