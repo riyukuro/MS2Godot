@@ -114,6 +114,28 @@ public class DialogEscapeTests
         Assert.That(logFolder.Calls, Has.Some.StartsWith("read "), "the same host reads a dialog's settings file when m_80 is set");
     }
 
+    /// <summary>GetTopEntity (@0x1422d4980): the tail of the dialog's layer list, the one opened or brought to the front last; a
+    /// closed dialog leaves the list. The merat register and blueprint market key steps act only for it.</summary>
+    [Test]
+    [GameData]
+    public void TheTopEntityIsTheLastOpenedOrFrontDialogOfItsLayer()
+    {
+        Model();
+        var book = new Ms2.Net.Packets.ItemBook { TabOf = _ => 0, BaseSlots = _ => 24 };
+        var inv = new InventoryController { View = new Ms2.Net.Packets.InventoryView(book) };
+        var guide = new LearningQuestController();
+        Load(inv); Load(guide);
+        UiController[] registry = { inv, guide };
+        Assert.That(DialogGates.TopEntity(registry, 4), Is.SameAs(guide));
+        Assert.That((DialogGates.IsTop(registry, guide), DialogGates.IsTop(registry, inv)), Is.EqualTo((true, false)));
+        inv.BringToFront();
+        Assert.That(DialogGates.TopEntity(registry, 4), Is.SameAs(inv), "a click moves the dialog to the tail");
+        Assert.That(DialogGates.TopEntity(registry, 0), Is.Null, "an empty layer");
+        inv.Close();
+        Settle(registry);
+        Assert.That(DialogGates.TopEntity(registry, 4), Is.SameAs(guide), "a closed dialog leaves its layer");
+    }
+
     /// <summary>The fame point board takes Esc through the same walk, in its turn: a dialog opened over it closes first.</summary>
     [Test]
     [GameData]

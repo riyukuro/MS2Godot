@@ -75,6 +75,26 @@ public static class DialogGates
         return false;
     }
 
+    /// <summary>
+    /// UISwfEntityManager::GetTopEntity (@0x1422d4980, uiswfentitymanager.cpp): the tail of m_listLayers[layer], the dialog of
+    /// that layer opened or brought to the front last (<see cref="UiController.LayerPlace"/>), null for an empty layer. The key
+    /// handlers that act only for the top dialog compare it with themselves (<see cref="IsTop"/>). One pass, no allocation.
+    /// </summary>
+    public static UiController TopEntity(IReadOnlyList<UiController> dialogs, int layer)
+    {
+        UiController top = null;
+        for (int i = 0; i < dialogs.Count; i++)
+        {
+            var d = dialogs[i];
+            if (d.LayerPlace != 0 && d.EntityLayer == layer && (top == null || d.LayerPlace > top.LayerPlace)) top = d;
+        }
+        return top;
+    }
+
+    /// <summary><c>GetUISwfEntityManager()->GetTopEntity(m_e0) == this</c>: the dialog is the top one of its own layer.</summary>
+    public static bool IsTop(IReadOnlyList<UiController> dialogs, UiController dialog) =>
+        dialog != null && TopEntity(dialogs, dialog.EntityLayer) == dialog;
+
     /// <summary>FUN_141274df0 (unit_141274d10_uihelpers.cpp:153), the field Esc's open-dialog test (FUN_141274ff0): a
     /// registered dialog not always on (vfunc_56), not closed (vfunc_55), not minimized (vfunc_64) and closable (no flag 1).</summary>
     public static bool AnyClosable(IReadOnlyList<UiController> dialogs)
