@@ -190,6 +190,7 @@ public enum Inbound : ushort {
     Guild = 0x8A,           // RecvOp Guild (commonfiles/opcodes.h): CGuildManager::FUN_1413b6370
     GroupChat = 0x8B,       // RecvOp GroupChat (commonfiles/opcodes.h): CGroupChatManager::OnGroupChat (networkservice.cpp:687)
     RecallUser = 0x8C,      // RecvOp RecallUser (commonfiles/opcodes.h:148): CSceneStateGame::OnRecallUser @0x141731c10 (scenestategame.cpp:4733)
+    Rank = 0x8D,            // RecvOp Rank (commonfiles/opcodes.h:149): CRankViewer::OnPacket @0x140769780 (rankugcmarketbuy.cpp:258); GMS2 0x8F
     Prestige = 0x11C,
     Lapenshard = 0x11B,     // RecvOp Lapenshard (commonfiles/opcodes.h): CSceneStateGame::OnLapenshard @0x14173d2e0 (scenestategame.cpp:8743)
     Buddy = 0x61,           // RecvOp Buddy (commonfiles/opcodes.h): CSceneStateGame::OnBuddy -> CBuddyManager::OnBuddy

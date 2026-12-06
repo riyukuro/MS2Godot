@@ -175,7 +175,7 @@ public partial class HudScene
             c.MemberPopupRequested += (x, y, member) => EnsurePopupMenu().OpenForGuildMember(x, y, member);   // PopUpMenuFromGuildMember
             c.RequestPopupRequested += (x, y, id, name) =>   // OnAcceptGuildMemeberPopupMenu: FUN_141a7f090 on the 0x4e39 menu
                 EnsurePopupMenu().OpenForGuildRequest(x, y, id, name, hudModel.HasLocalPlayer ? hudModel.Player : null);
-            c.RankingRequested += category => GD.Print($"guild: the ranking dialog (0x4f24, category {category}) is not in this HUD");
+            c.RankingRequested += category => OpenGameRanking(category);   // SelectCategory(category, 0) then OpenDialog(0x4f24)
             c.RankPageRequested += WebBrowser.Navigate;
             c.PopupRequested += (x, y, name) => GD.Print($"guild: master popup for {name} (0x4e39 is not in this HUD)");
             c.UpgradePopupRequested += ToggleGuildHouseUpgrade;   // openUpgradePopup: CUIService::ToggleDialog(0x4f2e)

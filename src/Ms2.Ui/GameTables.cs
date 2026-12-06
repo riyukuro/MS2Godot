@@ -1388,6 +1388,25 @@ public sealed class GameTables
         return maidSpecialties.TryGetValue(maidId, out var s) ? s : null;
     }
 
+    /// <summary>Table/gameRankingCategory.xml (UIGameRankingDialog::LoadGameRankingCategory), null without data.</summary>
+    public XDocument GameRankingCategoryXml => TableXml("gamerankingcategory.xml");
+    /// <summary>Table/arcadeGame.xml (CArcadeDataTable::LoadMainData, arcademaindata.cpp:103), null without data.</summary>
+    public XDocument ArcadeGameXml => TableXml("arcadegame.xml");
+    /// <summary>IsElementAvailable: a row's feature and locale (<see cref="FeatureElements.IsAvailable(PackSet, XElement)"/>).</summary>
+    public bool ElementAvailable(XElement e) => packs != null && FeatureElements.IsAvailable(packs, e);
+
+    readonly Dictionary<string, SeasonDataTable> seasonTables = new();
+    /// <summary>CSeasonDataTable's category of a type name ("PvP", "WorldChampion"), with the seasonName names; read on first use.</summary>
+    public SeasonDataTable SeasonTable(string type)
+    {
+        lock (seasonTables)
+        {
+            if (!seasonTables.TryGetValue(type, out var t))
+                seasonTables[type] = t = packs == null ? new SeasonDataTable((XDocument)null, type) : new SeasonDataTable(packs, type, strings);
+            return t;
+        }
+    }
+
     /// <summary>GetXmlPath("Table", file): the locale's table folder first, else the shared one (<see cref="TablePath.Resolve"/>).</summary>
     XDocument TableXml(string file) => packs != null && TablePath.Resolve(packs, file) is { } path ? Xml(path) : null;
     Ms2.Ui.Skills.SkillCompactControlTable skillCompactControl;
@@ -1494,6 +1513,7 @@ public sealed class GameTables
             0x3c => "dungeonmissionname", 0x45 => "dungeongoal",
             0x43 => "stringfamelog", 0x36 => "guildhousename", 0x37 => "stringguildhousefacilityname", 0x3f => "guildnpcname",
             0x22 => "stringrankduelgradename", 0x4d => "jobgroupname",   // the rank duel lobby (uirankpvpdialog.cpp:285, :373)
+            0x20 => "stringarcadename", 0x34 => "stringgamerankingcategory",   // the rankings window (uigamerankingdialog.cpp:495, AddCategory)
             _ => null,
         };
         string attr = "name";

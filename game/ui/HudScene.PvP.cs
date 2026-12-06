@@ -223,7 +223,7 @@ public partial class HudScene
             ObserveFlag = () => GameOptions.Etc.InformRankDuelMatchingObserve,
             SetObserveFlag = on => { GameOptions.Etc.InformRankDuelMatchingObserve = on; GameOptions.SaveCharacterSettings(); },   // uirankpvpdialog.cpp:503-504
             ToggleShopTab = tab => ToggleShopTab(tab),
-            OpenRanking = category => Godot.GD.Print($"pvp: the ranking dialog (0x4f24, category {category}) is not in this HUD"),
+            OpenRanking = category => OpenGameRanking(category),   // SelectCategory(category, 0) then OpenDialog(0x4f24)
             NavigateWeb = url => WebBrowser.Navigate(url),
         };
         rankDuelMovie = HostPvpDialog(c, m => { if (rankDuelMovie == m) rankDuelMovie = null; });

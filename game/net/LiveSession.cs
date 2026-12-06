@@ -3562,6 +3562,7 @@ public partial class LiveSession : Node
                 CharacterInfoReceived?.Invoke(answer);
             }
             else if (game.Is(p, Inbound.RecallUser)) OnRecallUser(RecallUserPacket.Read(p.Reader()));   // OnRecallUser (scenestategame.cpp:4733): no ExpectEnd, the client reads no further
+            else if (game.Is(p, Inbound.Rank)) OnRank(Ms2.Net.Packets.RankLists.Read(p.Reader()));   // CRankViewer::OnPacket (rankugcmarketbuy.cpp:258)
             else if (game.Is(p, Inbound.Tombstone))
             {
                 var t = TombstoneUpdate.Read(p.Reader());      // OnTombstone (scenestategame.cpp:9644) -> PC::FUN_14165d300

@@ -184,6 +184,7 @@ static class Gms2Opcodes {
         [Inbound.Guild] = 0x8C,
         [Inbound.GroupChat] = 0x8D,
         [Inbound.RecallUser] = 0x8E,
+        [Inbound.Rank] = 0x8F,                 // upstream SendOp Rank
         [Inbound.Prestige] = 0x11E,
         [Inbound.Lapenshard] = 0x11D,
         [Inbound.Buddy] = 0x63,

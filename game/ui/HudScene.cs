@@ -2399,6 +2399,7 @@ public partial class HudScene : Node, IUiStageHost
         bool actions = Ms2.Ui.InputBlock.ActionKeys;   // FUN_141431fc0
         if (WorldMapOpen && k.Keycode == Key.Enter && worldMapSide.EnterKey()) return true;
         if (gameDictionary?.IsClosed == false && k.Keycode == Key.Enter && gameDictionary.EnterKey()) return true;
+        if (GameRankingDialog != null && k.Keycode == Key.Enter && gameRanking.EnterKey()) return true;   // UIGameRankingDialog::vfunc_13
         if (inventory?.IsClosed == false && k.Keycode == Key.Enter && inventory.EnterKey()) return true;
         if (actions && field && FieldShortcutKey(k)) return true;   // keytable.cpp:727 ExecuteActionKey, by the key table's binding
         if (AchieveKeys(k)) return true;
@@ -4047,6 +4048,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == WeddingDialogController.UiId) ToggleWedding();
         else if (id == QuestPostBoxDialogController.UiId) ToggleQuestPostBox();   // the quest button's OnQuest
         else if (id == AttendGiftDialogController.UiId) ToggleAttendGift();    // entry 38 "attend"
+        else if (id == GameRankingDialogController.UiId) ToggleGameRanking();   // entry 29 "ranking"
     }
 
     // ---- character window: uimyinfodialog run by its own ActionScript, UIMyInfoDialog's C++ side as MyInfoController --

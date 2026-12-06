@@ -137,6 +137,17 @@ public partial class LiveSession
     public void SendPvpCancelRequest(Ms2.Formats.World.IndividualArenaTable arenas, System.Action<int> showCommonBox) =>
         PvpManager.SendCancelRequest(Me.User != null && selfObject >= 0 ? Me.Dead : null, FieldId, arenas, showCommonBox, Send);
 
+    /// <summary>CRankViewer's two lists (GetKind0List / GetKind1List) as the last Rank packet left them; null before any.</summary>
+    public System.Collections.Generic.IReadOnlyList<Ms2.Net.Packets.RankEntry> RankList0 { get; private set; }
+    public System.Collections.Generic.IReadOnlyList<Ms2.Net.Packets.RankEntry> RankList1 { get; private set; }
+
+    /// <summary>Rank (RecvOp 0x8D, CRankViewer::OnPacket): kind 0 replaces the lists it carries (ReadList); the client only keeps them.</summary>
+    void OnRank(Ms2.Net.Packets.RankLists m)
+    {
+        if (m.Has0) RankList0 = m.List0;
+        if (m.Has1) RankList1 = m.List1;
+    }
+
     /// <summary>TeamPvp (RecvOp 0x9A): the round state and result of the guild battle HUD; the dialog is a separate lane.</summary>
     void OnTeamPvp(TeamPvpMessage m)
     {

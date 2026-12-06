@@ -33,6 +33,8 @@ public sealed class SeasonDataTable
     }
 
     readonly SortedDictionary<int, Season> seasons = new();
+    /// <summary>CSeasonContentsName: the names of a contents id and season id (ReadNames' rows with a contentsid).</summary>
+    readonly Dictionary<(int Contents, int Season), string> contentsNames = new();
 
     /// <param name="type">The category's name in the file name and the names table ("GuildPvP").</param>
     /// <param name="text">The string tables for the names (the seasonName table); no names when null.</param>
@@ -57,8 +59,10 @@ public sealed class SeasonDataTable
         foreach (var n in names)
         {
             if (!string.Equals((string)n.Attribute("type"), type, StringComparison.OrdinalIgnoreCase)) continue;
-            if (Int(n, "contentsid") != 0) continue;     // a contents name; not the display name
-            if (seasons.TryGetValue(Int(n, "id"), out var s)) s.DisplayName = (string)n.Attribute("name") ?? "";
+            if (!seasons.TryGetValue(Int(n, "id"), out var s)) continue;
+            int contents = Int(n, "contentsid");
+            if (contents == 0) s.DisplayName = (string)n.Attribute("name") ?? "";
+            else contentsNames[(contents, s.Id)] = (string)n.Attribute("name") ?? "";   // CSeasonContentsName::Add
         }
     }
 
@@ -72,6 +76,47 @@ public sealed class SeasonDataTable
     /// <summary>GetCurrent: the first season (by id) with start &lt;= now &lt; end, else null.</summary>
     public Season Current(long now, long zoneOffset) =>
         seasons.Values.FirstOrDefault(s => now >= s.Start(zoneOffset) && now < s.End(zoneOffset));
+
+    /// <summary>GetUpcoming (@0x1407920d0): from the current season back, at most 4 seasons (by id, newest first); empty without a
+    /// current season.</summary>
+    public List<Season> Upcoming(long now, long zoneOffset)
+    {
+        var res = new List<Season>();
+        if (Current(now, zoneOffset) is not { } cur) return res;
+        foreach (var s in seasons.Values.Reverse())
+        {
+            if (s.Id > cur.Id) continue;
+            res.Add(s);
+            if (res.Count == 4) break;
+        }
+        return res;
+    }
+
+    /// <summary>GetRecent (@0x140792250) without its type test: from the last season (by id) that has ended (now &gt;= end, GetRecentPosition)
+    /// back, at most 3 seasons.</summary>
+    public List<Season> Recent(long now, long zoneOffset)
+    {
+        var res = new List<Season>();
+        bool found = false;
+        foreach (var s in seasons.Values.Reverse())
+        {
+            if (!found && now < s.End(zoneOffset)) continue;
+            found = true;
+            res.Add(s);
+            if (res.Count == 3) break;
+        }
+        return res;
+    }
+
+    /// <summary>GetDisplayName (@0x140792460): empty for no season or an id below 1; the display name, else s_gameranking_tab_season
+    /// formatted with the id (<paramref name="seasonText"/>).</summary>
+    public static string DisplayName(Season s, Func<int, string> seasonText) =>
+        s == null || s.Id <= 0 ? "" : s.DisplayName.Length != 0 ? s.DisplayName : seasonText(s.Id);
+
+    /// <summary>GetContentsName (@0x1407925e0): the contents name of the season when the contents id is above 0 and has one, else
+    /// <see cref="DisplayName"/>.</summary>
+    public string ContentsName(Season s, int contents, Func<int, string> seasonText) =>
+        s != null && contents > 0 && contentsNames.TryGetValue((contents, s.Id), out var n) && n.Length != 0 ? n : DisplayName(s, seasonText);
 
     /// <summary>FUN_140718950 + the CMsTime(y,m,d,h,mi,s) ctor: the fields as UTC seconds; 0 for a missing, short or out-of-range date.</summary>
     public static long Time(string s)

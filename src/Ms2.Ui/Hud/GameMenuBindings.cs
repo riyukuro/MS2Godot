@@ -14,7 +14,7 @@ public static class GameMenuBindings
     public static readonly IReadOnlySet<int> BoundUiIds = new HashSet<int>
     {
         0x4e42, 0x4e49, 0x4e4d, 0x4e4f, 0x4f25, 0x4efa, 0x4e21, 0x2711, 0x4e2d, 0x4f2d, 0x4e3e, 0x4e73, 0x4e97, 0x4f0c, 0x4f1e, 0x4eda,
-        0x4ef6, 0x4f0b, 0x4f53, 0x4f67, 0x4f6d, 0x4f8c,
+        0x4ef6, 0x4f0b, 0x4f53, 0x4f67, 0x4f6d, 0x4f8c, 0x4f24,
         // not an entry's id: the quest button (0x4f56), the dynamic action and chat emoticon windows
         0x4f56, 0x4e7a, 0x4f80,
         // the arena (0x4f04): entry 19's action and the key row 400020 name it
@@ -42,7 +42,6 @@ public static class GameMenuBindings
         [21] = "design: dialog 0x4e69 is not ported (FUN_14193bbe0 asks the ugc turms box when not accepted)",
         [22] = "home: the home return flow (FUN_14193b750) and the no-home dialog 0x4f3f are not ported",
         [23] = "vip: dialog 0x4f1b is not ported (FUN_14193bda0 asks feature 0x4a)",
-        [29] = "ranking: dialog 0x4f24 is not ported",
         [30] = "beauty_hair: the goto-beauty-map box and its SendBeauty answer (FUN_14193e2e0) are not ported",
         [31] = "beauty_item: the goto-beauty-map box and its SendBeauty answer (FUN_14193e2e0) are not ported",
         [32] = "beauty_skin: the goto-beauty-map box and its SendBeauty answer (FUN_14193e2e0) are not ported",

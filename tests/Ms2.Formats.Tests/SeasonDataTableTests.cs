@@ -94,4 +94,39 @@ public class SeasonDataTableTests
             Assert.That(pvp.All.All(s => s.Id > 0 && s.Grades.Length == 7));
         }
     }
+
+    static string Rows(int n) => string.Concat(Enumerable.Range(1, n).Select(i => $"<Season seasonID='{i}' eventStart='2022-{i}-1' eventEnd='2022-{i + 1}-1'/>"));
+    static long Utc(int y, int m, int d) => new System.DateTimeOffset(y, m, d, 0, 0, 0, System.TimeSpan.Zero).ToUnixTimeSeconds();
+
+    /// <summary>GetUpcoming (@0x1407920d0): the current season and the ones before it, newest first, at most 4; none without a current one.</summary>
+    [Test]
+    public void UpcomingIsTheCurrentSeasonBackAtMostFour()
+    {
+        var t = Make(Rows(6));
+        Assert.That(t.Upcoming(Utc(2022, 6, 15), 0).Select(s => s.Id), Is.EqualTo(new[] { 6, 5, 4, 3 }));
+        Assert.That(t.Upcoming(Utc(2022, 2, 15), 0).Select(s => s.Id), Is.EqualTo(new[] { 2, 1 }));
+        Assert.That(t.Upcoming(Utc(2023, 1, 15), 0), Is.Empty);
+    }
+
+    /// <summary>GetRecent (@0x140792250): from the last ended season back, at most 3.</summary>
+    [Test]
+    public void RecentIsTheLastEndedSeasonBackAtMostThree()
+    {
+        var t = Make(Rows(6));
+        Assert.That(t.Recent(Utc(2023, 1, 15), 0).Select(s => s.Id), Is.EqualTo(new[] { 6, 5, 4 }));
+        Assert.That(t.Recent(Utc(2022, 3, 15), 0).Select(s => s.Id), Is.EqualTo(new[] { 2, 1 }));
+        Assert.That(t.Recent(Utc(2022, 1, 15), 0), Is.Empty);
+    }
+
+    /// <summary>GetContentsName (@0x1407925e0) and GetDisplayName (@0x140792460): the contents name, else the display name, else the
+    /// formatted season text.</summary>
+    [Test]
+    public void ContentsNameFallsBackToTheDisplayNameThenTheSeasonText()
+    {
+        var t = Make(Rows(2), "<season type='GuildPvP' id='1' name='one'/><season type='GuildPvP' id='1' contentsid='40' name='boss one'/>");
+        Assert.That(t.ContentsName(t.Get(1), 40, id => "s" + id), Is.EqualTo("boss one"));
+        Assert.That(t.ContentsName(t.Get(1), 41, id => "s" + id), Is.EqualTo("one"));
+        Assert.That(t.ContentsName(t.Get(2), 40, id => "s" + id), Is.EqualTo("s2"));
+        Assert.That(SeasonDataTable.DisplayName(null, id => "s" + id), Is.EqualTo(""));
+    }
 }
