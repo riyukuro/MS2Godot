@@ -4,7 +4,8 @@ using Ms2.Quest;
 namespace Ms2.Ui.Hud;
 
 /// <summary>CUGCDesignData's fields the dialog reads: the design's item, its grade, its price type and the sale price.</summary>
-public sealed record UgcDesignInfo(int ItemId, int ItemGrade, int PriceType, long SalePrice, bool Visible = true, long Price = 0);
+public sealed record UgcDesignInfo(int ItemId, int ItemGrade, int PriceType, long SalePrice, bool Visible = true, long Price = 0,
+    int Category = 0, int DpOrder = 0);
 
 /// <summary>One category of the dialog's category drop down (ShopCategoryTable's SortTabInfo): label, id and whether it sorts by gender.</summary>
 public sealed record UgcCategory(string Label, int Id, bool SortGender);
@@ -57,7 +58,7 @@ public sealed class UgcItemViewer : IUgcViewer
 /// an error and asks the item's name on success.</item>
 /// </list>
 /// STILL-OPEN: the avatar models of the preview (CreateAvatar, ChangeModel, ShowAvatar, the camera, the capture and the screenshot), the
-/// design row fields of FillDesignEntry / FillEditItemEntry, SetDesignPrice's sale text, the sale rate of GetDesignPrice (CGameRule), the
+/// edit item rows of FillEditItemEntry (buildDesignItems(items, -1, false)), SetDesignPrice's sale text, the sale rate of GetDesignPrice (CGameRule), the
 /// voucher box's layout (FUN_140d74b20), the item upload's post (SendItemUpload ->
 /// FUN_141882020 for the item kinds: the SOAP body of an equip, cube or mount), the guide trigger and the make sound.
 /// Openers: the inventory's double click on a cube texture item (invenslot.cpp:788-795, the host's InventoryController.OpenUgcItemEdit)
@@ -213,14 +214,37 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
         return dp;
     }
 
-    /// <summary>BuildDesignItems (@0x141b40c30): the visible designs, buildDesignItems(rows). STILL-OPEN: FillDesignEntry's other fields.</summary>
+    /// <summary>BuildDesignItems (@0x141b40c30): the visible designs that FillDesignEntry accepts, buildDesignItems(rows).</summary>
     void BuildDesignItems()
     {
-        var rows = Designs().Where(d => d.ItemId != 0 && d.Visible)
-            .Select(d => (object)new Dictionary<string, object> { ["itemID"] = d.ItemId, ["eventSale"] = EventSale }).ToList();
+        var rows = new List<object>();
+        foreach (var d in Designs())
+            if (d.ItemId != 0 && d.Visible && FillDesignEntry(d) is { } row) rows.Add(row);
         if (rows.Count == 0) return;
         Host.Invoke(Host.Entity, "buildDesignItems", (object)rows);
     }
+
+    /// <summary>
+    /// FillDesignEntry (@0x141b3f3a0, uiugcitemeditdialog.cpp:948-970): null without item data or a slot (ASSlot::SetItemById at the
+    /// design grade, count 1); else iconData, itemID, itemName (FUN_141811980(1, id)), slotMax 1, gender (FUN_140222b30 of the item's
+    /// genderLimit), category and displayOrder. STILL-OPEN: SetDesignPrice's sale text (only eventSale is set).
+    /// </summary>
+    internal Dictionary<string, object> FillDesignEntry(UgcDesignInfo d)
+    {
+        var data = Model.Tables.Items.Get(d.ItemId);
+        if (data == null) return null;
+        var slot = new List<(string, object)>();
+        if (!Ms2.Ui.Items.ItemSlot.BuildById(slot, d.ItemId, d.ItemGrade, 1, Model, Model.ItemSlotSources)) return null;
+        return new Dictionary<string, object>
+        {
+            ["iconData"] = Host.Obj(slot.ToArray()), ["itemID"] = (uint)d.ItemId, ["itemName"] = Model.Tables.ItemName(d.ItemId),
+            ["slotMax"] = 1, ["gender"] = GenderCode(data.GenderLimit), ["category"] = d.Category, ["displayOrder"] = d.DpOrder,
+            ["eventSale"] = EventSale,
+        };
+    }
+
+    /// <summary>FUN_140222b30(n, 0) (unit_1402226b0_featureenumhelpers.cpp:148-157): genderLimit 2 is 3 (all), 0 is 1, 1 is 2, else 0.</summary>
+    static int GenderCode(int g) => g switch { 2 => 3, 0 => 1, 1 => 2, _ => 0 };
 
     /// <summary>vfunc_67 (@0x141b3cea0): UIDialog's close, the upload result (0x4e69), then every field back to its start.</summary>
     public override void Close()

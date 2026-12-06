@@ -287,6 +287,18 @@ public class UgcItemEditDialogTests
     }
 
     [GameData]
+    [Test] public void ADesignRowCarriesTheSlotNameGenderCategoryAndOrder() {
+        var r = new Rig();
+        var row = r.C.FillDesignEntry(new UgcDesignInfo(11100001, 1, 0, 100, true, 0, 60004, 7));
+        Assert.That(row, Is.Not.Null);
+        var data = r.C.Model.Tables.Items.Get(11100001);
+        int gender = data.GenderLimit switch { 2 => 3, 0 => 1, 1 => 2, _ => 0 };
+        Assert.That((row["itemID"], row["itemName"], row["slotMax"], row["gender"], row["category"], row["displayOrder"]),
+            Is.EqualTo(((object)11100001u, (object)r.C.Model.Tables.ItemName(11100001), (object)1, (object)gender, (object)60004, (object)7)));
+        Assert.That(row["iconData"], Is.Not.Null);
+        Assert.That(r.C.FillDesignEntry(new UgcDesignInfo(1, 1, 0, 100)), Is.Null, "an id without item data");
+    }
+
     [Test] public void TheRenameBoxStartsTheNextUpload() {
         var r = new Rig();
         r.Ready();

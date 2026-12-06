@@ -21,7 +21,7 @@ public sealed class UgcDesignTable
     public sealed record Row(int ItemId, int ItemGrade, bool Visible, int PriceType, long Price, long SalePrice, long MarketMinPrice,
         long MarketMaxPrice, int SaleTag, int Category, int DpOrder)
     {
-        public UgcDesignInfo Info => new(ItemId, ItemGrade, PriceType, SalePrice, Visible, Price);
+        public UgcDesignInfo Info => new(ItemId, ItemGrade, PriceType, SalePrice, Visible, Price, Category, DpOrder);
     }
 
     readonly Dictionary<int, Row> rows = new();
@@ -39,6 +39,7 @@ public sealed class UgcDesignTable
             rows[id] = new Row(id, (int)Num((string)e.Attribute("itemGrade")), Bool((string)e.Attribute("visible")),
                 ConvertPriceType((int)Num((string)e.Attribute("priceType"))), Num((string)e.Attribute("price")),
                 Num((string)e.Attribute("salePrice")), Num((string)e.Attribute("marketMinPrice")), max == 0 ? defaultMarketMaxPrice : max,
+                // XmlValue<eShopSaleTag> (ugcdesigntable.cpp:71): the data holds numbers in both sets (0-2), so the number read is the value.
                 (int)Num((string)e.Attribute("saleTag")), (int)Num((string)e.Attribute("category")), (int)Num((string)e.Attribute("dpOrder")));
         }
     }
