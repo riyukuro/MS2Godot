@@ -471,22 +471,38 @@ public sealed class GroupMessengerController : UiController, IMessageBoxListener
     }
 
     /// <summary>
-    /// OnChatEmoticonSelected (@0x14194a8c0, :818): a pick for another window closes this window's preview; an unknown or
-    /// unusable emoticon does nothing; else the preview of it is shown.
+    /// OnChatEmoticonSelected (@0x14194a6f0, :818): a pick for another window closes this window's preview; an unknown or
+    /// unusable emoticon does nothing; else the preview of it is shown (OpenEmoticonPreview @0x14194a930) and the window
+    /// goes on top (SetTopMostLayer).
     /// </summary>
     public void OnChatEmoticonSelected(string target, uint id)
     {
         if (target != Name) { CloseEmoticonPreview(); return; }
-        var emo = Model?.Tables.ChatEmoticonData.GetEmoticon(id);
+        var emo = Host?.Model?.Tables.ChatEmoticonData.GetEmoticon(id);
         var cli = browser.ChatEmoticons;
         if (emo == null || cli == null || !cli.IsEmoticonUsable(emo.Id) || Host?.Entity == null) return;
         Host.Invoke("openChatEmoticonPreview", new Dictionary<string, object> { ["emoticonDatas"] = new List<object>
         {
             new Dictionary<string, object> { ["id"] = emo.Id, ["imgPath"] = emo.ImagePath, ["width"] = emo.Width, ["height"] = emo.Height, ["favorite"] = cli.IsEmoticonFavorite(emo.Id) },
         } });
+        Host.Invoke("setTopMostLayer");       // UIDialog::SetTopMostLayer (@0x1419235d0)
     }
 
-    /// <summary>CloseEmoticonPreview (@0x14194afa0).</summary>
+    /// <summary>
+    /// SendEmoticonImage (@0x14194afc0, :941), the window's answer to ChatStamp 4 (CChatEmoticonCli::OnEmoticonSentInGroupMessenger
+    /// @0x140a39940, chatemoticoncli.cpp:284): the emoticon's img tag line ("width='w' height='h'" only when either is set)
+    /// goes to the chat as GroupChat mode 10 (SendGroupChatMode10). An unknown emoticon sends nothing.
+    /// </summary>
+    public bool SendEmoticonImage(uint id)
+    {
+        var emo = Host?.Model?.Tables.ChatEmoticonData.GetEmoticon(id);
+        if (emo == null) return false;
+        string size = emo.Width != 0 || emo.Height != 0 ? $"width='{emo.Width}' height='{emo.Height}'" : "";
+        browser.Book.SendTalk(GroupId, $"<img src='img://emoticon:{emo.Id}' vspace='{emo.VSpace}' {size} />");
+        return true;
+    }
+
+    /// <summary>CloseEmoticonPreview (@0x14194ad60).</summary>
     public void CloseEmoticonPreview()
     {
         if (Host?.Entity != null) Host.Invoke("closeChatEmoticonPreview");

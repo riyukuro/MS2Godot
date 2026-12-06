@@ -13,8 +13,8 @@ namespace Ms2Godot.Ui;
 /// messenger windows (NotifyChatEmoticonSelected); the messenger sends ChatSticker modes 3, 5 and 6 through the chat window's SendSticker (live session only; offline nothing is sent).
 /// Offline the state is empty (no packs owned) and nothing is sent.
 /// The group messenger windows use the same dialog, state and send: eventChatEmoticonOpen, ChatSticker 4/5/6, and the preview.
-/// STILL-OPEN: the group messenger's SendEmoticonImage (ChatStamp type 4, the receive side of a pick that does not
-/// come back as a ChatSticker answer); the Merat shop button (0x4ec1).
+/// ChatStamp 4 (the answer to a group window's ChatSticker 4) reaches that window's SendEmoticonImage.
+/// STILL-OPEN: the Merat shop button (0x4ec1).
 /// </summary>
 public partial class HudScene
 {
@@ -54,7 +54,8 @@ public partial class HudScene
             {
                 foreach (var (_, c) in messengers) if (c.Name == window) c.TypeEmoticon(flag, id);
             },
-            ChatEmoticonAdded);
+            ChatEmoticonAdded,
+            (window, id) => groupBrowser?.FindWindowByName(window)?.SendEmoticonImage(id));   // OnEmoticonSentInGroupMessenger
         chatEmoticonLink.Hook();
         ChatEmoticon();
         chatEmoticon.Attach();     // the dialog is registered with the scene: packs added while closed are marked new

@@ -89,6 +89,9 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     public const int MentoringFlags = 0xa;
     /// <summary>UIGroupMessenger::OpenMemberPopupMenu's info (uigroupmessenger.cpp:991): mode 3, flags 0x635e, type 0.</summary>
     public const int GroupMemberFlags = 0x635e;
+    /// <summary>OpenForUserEntry's menu type (m_110) from UIGroupMessenger::OpenMemberPopupMenu: 6, which ReportUser
+    /// (uipartydialog.cpp:3306) reads with the chat history (CUserReportData 1).</summary>
+    public const int GroupMemberMenuKind = 6;
     /// <summary>The rankings window's member menu flags (uigamerankingdialog.cpp:278): 2.</summary>
     public const int RankingMemberFlags = 2;
     /// <summary>FUN_141a8ab90's Unk_PopupMenuInfo for a PC clicked in the field (uipartydialog.cpp:3776): mode 1 (placed beside
@@ -360,6 +363,7 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         if (self == null) return;
         ReportHistory = history ?? "";
         ApplyMenuInfo(PartySlotMode, 0, "");
+        MenuKind = GroupMemberMenuKind;                                 // m_110 = nType (FUN_141a7f090)
         if (!OpenFromCharName(x, y, accountId, characterId, name, GroupMemberFlags)) ResetState();
     }
 
@@ -503,7 +507,8 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         if (!Open(t, own ? OwnPetFlags : OtherPetFlags, PetTargetKind)) ResetState();
     }
 
-    /// <summary>m_110: the type FUN_141a7e870 was given (0xf for a pet), which ReportUser reads; 0 otherwise.</summary>
+    /// <summary>m_110: the type FUN_141a7e870 was given (0xf for a pet) or FUN_141a7f090's (6 for a group chat member), which
+    /// ReportUser reads; 0 otherwise.</summary>
     public int MenuKind { get; private set; }
 
     /// <summary>ApplyMenuInfo (:2403): the info's mode (m_80), type (m_84) and string (m_88).</summary>

@@ -231,6 +231,88 @@ public class GroupMessengerTests
 
     [Test]
     [GameData]
+    public void TheGroupStampAnswerSendsTheEmoticonImageLineToItsWindow()
+    {
+        // CChatEmoticonCli::OnEmoticonSentInGroupMessenger (@0x140a39940): ChatStamp 4 names the window; FindWindowByName,
+        // then its SendEmoticonImage (@0x14194afc0) sends "<img src='img://emoticon:id' vspace='v' size />" (size =
+        // "width='w' height='h'" when either is set, else "") as GroupChat mode 10; an unknown emoticon or window sends nothing
+        var m = Model();
+        var b = Browser(m, w => { Load(w, m); return true; });
+        b.Book.AddChat(Chat(7));
+        b.OpenJoinedChatWindows();
+        var w = b.FindWindowByGroupId(7);
+        var state = new Ms2.Ui.ChatEmoticons.ChatEmoticonState(m.Tables.ChatEmoticonData);
+        var link = new Ms2.Ui.ChatEmoticons.ChatEmoticonLink(state, _ => { }, (_, _, _) => { }, null,
+            (window, id) => b.FindWindowByName(window)?.SendEmoticonImage(id));
+        link.Hook();
+        var emos = m.Tables.ChatEmoticonData.Emoticons.ToList();
+        var plain = emos.First(e => e.Width == 0 && e.Height == 0);   // the data sets' emoticons give no size
+        state.Apply(new ChatStampMessage.GroupSent(plain.Id, w.Name));
+        state.Apply(new ChatStampMessage.GroupSent(plain.Id, "no such window"));
+        state.Apply(new ChatStampMessage.GroupSent(0xffffffff, w.Name));
+        var expected = new List<IOutPacket> { new GroupChatTalkRequest($"<img src='img://emoticon:{plain.Id}' vspace='{plain.VSpace}'  />", 7) };
+        if (emos.FirstOrDefault(e => e.Width != 0 || e.Height != 0) is { } sized)
+        {
+            state.Apply(new ChatStampMessage.GroupSent(sized.Id, w.Name));
+            expected.Add(new GroupChatTalkRequest(
+                $"<img src='img://emoticon:{sized.Id}' vspace='{sized.VSpace}' width='{sized.Width}' height='{sized.Height}' />", 7));
+        }
+        Assert.That(sent, Is.EqualTo(expected));
+        link.Unhook();
+        state.Apply(new ChatStampMessage.GroupSent(plain.Id, w.Name));
+        Assert.That(sent, Has.Count.EqualTo(expected.Count), "unhooked");
+    }
+
+    [Test]
+    [GameData]
+    public void APickForTheWindowShowsThePreviewAndPutsTheWindowOnTop()
+    {
+        // UIGroupMessenger::OnChatEmoticonSelected (@0x14194a6f0): a usable pick for this window opens the preview
+        // (OpenEmoticonPreview) and then SetTopMostLayer, whose movie side sends OnTopMostLayer; an unusable one does nothing
+        var m = Model();
+        var hosts = new Dictionary<GroupMessengerController, UiHost>();
+        var b = Browser(m, w => { hosts[w] = Load(w, m); return true; });
+        b.Book.AddChat(Chat(7));
+        b.OpenJoinedChatWindows();
+        var w = b.FindWindowByGroupId(7);
+        var p = hosts[w].Player;
+        var inner = p.External;
+        int topMost = 0;
+        p.External = (ev, a) => { if (a.Length > 0 && Rt.ToString(a[0]) == "OnTopMostLayer") topMost++; return inner(ev, a); };
+        var state = new Ms2.Ui.ChatEmoticons.ChatEmoticonState(m.Tables.ChatEmoticonData) { Now = () => 1000 };
+        b.ChatEmoticons = state;
+        var e = m.Tables.ChatEmoticonData.Emoticons.First();
+        w.OnChatEmoticonSelected(w.Name, e.Id);
+        Assert.That(topMost, Is.EqualTo(0), "not owned: nothing");
+        state.AddGroup(e.GroupId, 5000);
+        w.OnChatEmoticonSelected(w.Name, e.Id);
+        Assert.That(topMost, Is.EqualTo(1));
+        Assert.That(loadErrors, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void TheMemberPopupIsMenuTypeSixWithTheHistoryAndTheReportItem()
+    {
+        // UIPopUpMenu::OpenForUserEntry (@0x141a7f890): m_108 = the history; FUN_141a7f090 with the info (mode 3, 0x635e, 0,
+        // ""): no local player, nothing; m_110 = 6 (ReportUser reads it for CUserReportData 1 with the history); then
+        // OpenFromCharName, whose mode 2 takes the member as online, so the report item is listed for an offline one too
+        var m = Model();
+        var c = new PopupMenuController { SelfCharacterId = PartyFixture.SelfCharacterId, ProfileImagePath = (_, _) => "" };
+        Load(c, m);
+        c.OpenForGroupMember(10, 20, 900, 101, "Bea", "two\none", null);
+        Assert.That(c.IsClosed, Is.True, "no local player");
+        c.OpenForGroupMember(10, 20, 900, 101, "Bea", "two\none", m.Player);
+        Assert.That(c.IsClosed, Is.False);
+        Assert.That((c.MenuKind, c.ReportHistory, c.Target.Name, c.Target.CharacterId, c.Target.Online),
+            Is.EqualTo((PopupMenuController.GroupMemberMenuKind, "two\none", "Bea", 101L, true)));
+        Assert.That(c.Items, Does.Contain(PopupMenuController.Report));
+        c.ClosePopup();
+        Assert.That(loadErrors, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
     public void TheEmotionButtonTogglesTheDynamicActionDialog()
     {
         // UIMessenger::vfunc_28 (uimessenger.cpp:4052-4055): eventEmotion is CUIService::ToggleDialog(0x4e7a), then return 0
