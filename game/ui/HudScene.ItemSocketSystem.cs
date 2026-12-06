@@ -28,12 +28,14 @@ public partial class HudScene
         OpenItemSocketSystem();
     }
 
-    /// <summary>UIItemSocketSystemDialog::SelectTab through FUN_140c24650 (the dialog object, open or not): an open window turns
-    /// its tab; a shut one that was made keeps the tab for its next open; none made, nothing.</summary>
+    /// <summary>UIItemSocketSystemDialog::SelectTab (@0x140f69c10) through FUN_140c24650 (the dialog object, open or not): an
+    /// open window turns its tab (ChangeTab); a shut one keeps the tab and opens (m_nTab, then FUN_141924680, UIDialog's
+    /// open). The client's object is there shown or not; this HUD makes the controller on its first open.</summary>
     void SelectItemSocketSystemTab(int tab)
     {
-        if (ItemSocketSystemOpen) itemSocketSystem.SelectTab(tab);
-        else if (itemSocketSystem != null) itemSocketSystemTab = tab;
+        if (ItemSocketSystemOpen) { itemSocketSystem.SelectTab(tab); return; }
+        itemSocketSystemTab = tab;
+        OpenItemSocketSystem();
     }
 
     void OpenItemSocketSystem()
