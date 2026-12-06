@@ -2617,7 +2617,7 @@ public partial class LiveSession
                 Shows("after the movie");
                 continue;
             }
-            if (step.StartsWith("moviereal:"))      // moviereal:<end|yes|no|button>: a cut scene movie stopped through the window's own input (Esc or the mouse on m_exit, the box answered with Enter or Esc), then the guide's next prompt
+            if (step.StartsWith("moviereal:"))      // moviereal:<end|yes|yesclick|no|button>: a cut scene movie stopped through the window's own input (Esc or the mouse on m_exit, the box answered with Enter, a mouse click on its first button, or Esc), then the guide's next prompt
             {
                 string how = step[10..];
                 var layers = Ui.MovieLayerHost.Layers;
@@ -2661,12 +2661,26 @@ public partial class LiveSession
                     Check($"moviereal {how}: the skip confirm shows ({ask?.Msg})", ask != null);
                     Check($"moviereal {how}: nothing sent before the answer", live.Movie.Sends == sends);
                     Shot($"moviereal_{how}_box.png");
-                    await Key(how == "no" ? Godot.Key.Escape : Godot.Key.Enter);
+                    if (how == "yesclick")      // the user's path: a real mouse press and release on the box's first button (m_button0)
+                    {
+                        var at = Ui.MessageBoxLayer.Instance?.ButtonPoint(0);
+                        Check($"moviereal {how}: the box's first button shows ({at})", at != null);
+                        if (at is Vector2 p)
+                        {
+                            Input.ParseInputEvent(new InputEventMouseMotion { Position = p, GlobalPosition = p });
+                            await frames(4);
+                            Input.ParseInputEvent(new InputEventMouseButton { Position = p, GlobalPosition = p, ButtonIndex = MouseButton.Left, Pressed = true, ButtonMask = MouseButtonMask.Left });
+                            await frames(4);
+                            Input.ParseInputEvent(new InputEventMouseButton { Position = p, GlobalPosition = p, ButtonIndex = MouseButton.Left, Pressed = false });
+                        }
+                    }
+                    else await Key(how == "no" ? Godot.Key.Escape : Godot.Key.Enter);
                     await frames(30);
                     MovieLog("answered");
                     Check($"moviereal {how}: the box closed", hud.ShownBoxScripted() == null);
                     Check($"moviereal {how}: the stop request {(how == "no" ? "not sent" : "sent")} ({live.Movie.Sends - sends})", live.Movie.Sends == sends + (how == "no" || id == 0 ? 0 : 1));
-                    if (how == "no") { await frames(60 * 2); Check($"moviereal {how}: the movie plays on", live.Movie.IsPlaying); Shot($"moviereal_{how}_after_no.png"); }
+                    // No: the movie plays on and the next step (another moviereal) answers it
+                    if (how == "no") { await frames(60 * 2); Check($"moviereal {how}: the movie plays on", live.Movie.IsPlaying); Shot($"moviereal_{how}_after_no.png"); continue; }
                 }
                 await until(() => !live.Movie.IsPlaying, 60 * 240);
                 Check($"moviereal {how}: the movie stopped", !live.Movie.IsPlaying);

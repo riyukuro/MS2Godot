@@ -224,6 +224,16 @@ public partial class MessageBoxLayer : CanvasLayer
         if (!Ms2.Avm2.Rt.IsNullish(check)) h.Set(check, "selected", true);
     }
 
+    /// <summary>Harness: the viewport point of the shown box's button <paramref name="n"/> (m_button0..2, the centre of its
+    /// bounds), where a real mouse click through the window's input goes; null without a shown box or that button.</summary>
+    public Vector2? ButtonPoint(int n)
+    {
+        if (movie == null || view == null || !Shown) return null;
+        if (movie.Host.Child("m_button" + n, controller.MovieBox()) is not Ms2.Avm2.Flash.AsDisplayObject d || !d.EffectivelyVisible) return null;
+        var b = d.GetBounds(null);
+        return view.GetGlobalTransformWithCanvas() * new Vector2((float)(b.X + b.W / 2), (float)(b.Y + b.H / 2));
+    }
+
     /// <summary>A scripted click on the shown box's button <paramref name="n"/> (m_button0..2, the centre of its bounds).</summary>
     public void Click(int n)
     {
