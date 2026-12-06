@@ -588,13 +588,18 @@ public static class ItemReader {
         so.MaxSlot = r.ReadByte();
         int count = r.ReadByte();
         for (int i = 0; i < count; i++) {
-            if (!r.ReadBool()) { so.Gems.Add(null); continue; }
-            var g = new SocketGem { GemId = r.ReadInt() };
-            if (g.HasBind = r.ReadBool()) { g.BindCharacterId = r.ReadLong(); g.BindName = r.ReadUnicodeString(); }
-            if (g.HasLock = r.ReadBool()) { g.LockState = r.ReadByte(); g.LockExpireTime = r.ReadLong(); }
-            so.Gems.Add(g);
+            so.Gems.Add(r.ReadBool() ? ReadSocketGem(r) : null);
         }
         return so;
+    }
+
+    /// <summary>TSocketGemStoneInfo::ReadFromStream (itemsocket.cpp:228): i32 id, bool bound + i64 character + its name, bool
+    /// locked + u8 state + i64 expiry.</summary>
+    public static SocketGem ReadSocketGem(ByteReader r) {
+        var g = new SocketGem { GemId = r.ReadInt() };
+        if (g.HasBind = r.ReadBool()) { g.BindCharacterId = r.ReadLong(); g.BindName = r.ReadUnicodeString(); }
+        if (g.HasLock = r.ReadBool()) { g.LockState = r.ReadByte(); g.LockExpireTime = r.ReadLong(); }
+        return g;
     }
 
     /// <summary>Upstream Item.WriteTo after the appearance, GMS2: ItemStats (u8, then 9 sets of u16 count + (u16 id, BasicOption: i32 Value + f32 Rate),
