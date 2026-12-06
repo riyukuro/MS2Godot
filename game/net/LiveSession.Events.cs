@@ -19,6 +19,8 @@ public partial class LiveSession
     public readonly HeldEventContexts<TimeRunEvent> TimeRuns = new(e => e.Id);
     /// <summary>The running cash attendance events (GameEventCashAttend, gameeventcontext.cpp:497) the cash attendance dialog shows.</summary>
     public readonly HeldEventContexts<CashAttendEvent> CashAttends = new(e => e.Id);
+    /// <summary>The running long term attendance event (CGameRule::GetLongTermAttendGift, GameEventLongTermAttendGift), kept across fields.</summary>
+    public readonly HeldEventContexts<LongTermAttendEvent> LongTermAttends = new(e => e.Id);
 
     /// <summary>PaybackManagerClient (the merat payback state), session-lived; its table loads with the game tables.</summary>
     public PaybackManager Payback => payback ??= MakePayback();

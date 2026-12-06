@@ -60,6 +60,8 @@ public static class GameMenuActions
     public const string ToggleTimeRun = "FUN_14193c800";
     /// <summary>The cashAttend entry's handler: ToggleDialog(0x4eb9) (@0x14193d560).</summary>
     public const string ToggleCashAttend = "FUN_14193d560";
+    /// <summary>The longtermattendgift entry's handler: the invalid event notice without an event, else ToggleDialog(0x4f98) (@0x14193c660, uigamemenudialog.cpp:2003).</summary>
+    public const string OpenLongTermAttendGift = "OpenLongTermAttendGiftDialog";
     /// <summary>The characterSelect entry's handler, SendRequestQuit (@0x14193d3d0, uigamemenudialog.cpp:2158).</summary>
     public const string SelectCharacter = "FUN_14193d3d0";
     /// <summary>The end entry's handler: the game exit box 0x288 (@0x14193d400, uigamemenudialog.cpp:2164).</summary>

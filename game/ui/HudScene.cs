@@ -4115,6 +4115,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (def.Action == GameMenuActions.ToggleUgcShop) ToggleMeratMarket();   // FUN_14193b630: ToggleDialog(0x4ec1)
         else if (def.Action == GameMenuActions.ToggleUgcDesign) ToggleUgcDesign();
         else if (def.Action == GameMenuActions.ToggleCashAttend) ToggleCashAttend();   // FUN_14193d560, entry 53 (ToggleDialog 0x4eb9)
+        else if (def.Action == GameMenuActions.OpenLongTermAttendGift) LongTermAttendMenu();   // @0x14193c660, entry 64
         else if (def.Action == GameMenuActions.ToggleAttend) ToggleAttendGift();   // FUN_14193c630, uigamemenudialog.cpp:1997
         else if (def.Action == GameMenuActions.ToggleMentoring) MentoringMenu();   // FUN_14193c930, uigamemenudialog.cpp:2052
         else if (def.Action == GameMenuActions.TogglePetSystem) { if (hudModel.IsFeatureEnabled(0x8c)) TogglePetSystem(); }   // FUN_14193c730, uigamemenudialog.cpp:2014
@@ -4163,6 +4164,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == TimeRunEventDialogController.UiId) TimeRunMenu();      // entry 41 "timerun"
         else if (id == StampEventDialogController.UiId) StampEventMenu();     // entry 37 "stamp"
         else if (id == CashAttendDialogController.UiId) ToggleCashAttend();    // entry 53 "cashAttend"
+        else if (id == LongTermAttendDialogController.UiId) LongTermAttendMenu();   // entry 64 "longtermattendgift"
         else if (id == AttendGiftDialogController.UiId) ToggleAttendGift();    // entry 38 "attend"
         else if (id == ArcadeMainDialogController.UiId) ToggleArcadeMain();   // entry 6 "arcade"
         else if (id == GameRankingDialogController.UiId) ToggleGameRanking();   // entry 29 "ranking"
@@ -5815,6 +5817,7 @@ public partial class HudScene : Node, IUiStageHost
         StampEventFrame();                   // NotifyGameStart's FUN_140ed7f90
         CashAttendTick();                    // UICashAttendDialog::vfunc_15
         TimeRunTick();                       // UITimeRunEventDialog::vfunc_15
+        LongTermAttendFrame();               // UILongTermAttendGiftDialog::SendEventRewardMode27 (NotifyGameStart)
         learningQuest?.Update();             // UILearningQuestDialog::vfunc_72: the new learning quest after MarkDirty
         CommunityTick();                     // UICommunityDialog::vfunc_72
         characterAbility?.Process(Time.GetTicksMsec());     // UICharacterAbilityDialog::vfunc_72: the reset button's time

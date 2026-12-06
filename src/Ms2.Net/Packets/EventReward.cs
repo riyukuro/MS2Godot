@@ -66,7 +66,7 @@ public sealed record EventRewardMessage(byte Result, bool Ok) {
 /// <summary>RecvOp::EventReward, the item-list modes of CSceneStateGame::OnEventReward (@0x141735dd0, scenestategame.cpp:9025): u8 mode.
 /// Modes 0, 1 and 0x17: i32 count, then (i32 item id, u16 value) per entry. Modes 3 and 4: one (i32 item id, u16 value). Each pair is
 /// the reward notice's FUN_141abf6e0(itemId, value). The stamp board (0, 1) refreshes after the notices and the time run event (3, 4)
-/// opens its reward dialog; the gallery (7-9), snowman (12-13) and long term attend (0x19-0x1b) modes belong to those dialogs and
+/// opens its reward dialog; the long term attend modes (0x19-0x1b) carry no payload and are an empty grant; the gallery (7-9) and snowman (12-13) modes belong to those dialogs and
 /// mode 2 is the item box (<see cref="EventRewardMessage"/>); <see cref="Read"/> returns null for those.</summary>
 public sealed record EventRewardGrant(byte Mode, IReadOnlyList<(int ItemId, int Value)> Items) {
     public static EventRewardGrant Read(ByteReader r)
@@ -84,8 +84,34 @@ public sealed record EventRewardGrant(byte Mode, IReadOnlyList<(int ItemId, int 
             case 3: case 4:
                 items.Add((r.ReadInt(), (ushort)r.ReadShort()));
                 break;
+            case 0x19: case 0x1a: case 0x1b:     // the long term attend dialog's modes: no payload is read (FUN_140c6bac0)
+                break;
             default: return null;
         }
         return new EventRewardGrant(mode, items);
     }
+}
+
+/// <summary>SendOp::EventReward from the long term attend dialog's reward button (UILongTermAttendGiftDialog::SendEventRewardMode25,
+/// uilongtermattendgiftdialog.cpp): u8 0x19, i32 the attended day of the reward; sent only for a day whose state is 1 (attended, not claimed).</summary>
+public sealed record LongTermAttendRewardRequest(int Day) : IOutPacket {
+    public const byte Mode = 0x19;
+    public Outbound Op => Outbound.EventReward;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteInt(Day); }
+}
+
+/// <summary>SendOp::EventReward from the long term attend dialog's attendance button (OnClickAttendance and SendEventRewardMode26):
+/// u8 0x1a, u8 whether the missed day is bought with merat.</summary>
+public sealed record LongTermAttendRequest(bool UseMerat) : IOutPacket {
+    public const byte Mode = 0x1a;
+    public Outbound Op => Outbound.EventReward;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteByte((byte)(UseMerat ? 1 : 0)); }
+}
+
+/// <summary>SendOp::EventReward from the long term attend dialog's game start call (SendEventRewardMode27): u8 0x1b and nothing else; the
+/// server answers with the dialog's refresh (mode 0x1b).</summary>
+public sealed record LongTermAttendSyncRequest() : IOutPacket {
+    public const byte Mode = 0x1b;
+    public Outbound Op => Outbound.EventReward;
+    public void Write(ByteWriter w) => w.WriteByte(Mode);
 }

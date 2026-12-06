@@ -32,6 +32,14 @@ public sealed record SnowmanEvent(int Id, int EventId, string Title);
 /// groups are its days, the icon item (its name is the event's name, the button's slot shows it) and the description the tooltip shows.</summary>
 public sealed record CashAttendEvent(int Id, long Begin, long End, int TableId, int IconItem, string Desc);
 
+/// <summary>One reward row of a long term attendance event (LongTermAttendGiftContext, gameevent.h:1941): the attended day it is for and its two items.</summary>
+public readonly record struct LongTermAttendReward(int Count, GuildStorageItem Item1, GuildStorageItem Item2);
+
+/// <summary>One GameEventLongTermAttendGift (LongTermAttendGiftContext::Read @0x140407580, gameeventcontext.cpp:2486): the event id, the tag
+/// the movie's frames are named by, the reward rows, begin and end (unix times), the title (a format of the two dates), the merat price of
+/// one catch up day and the number of days the event runs.</summary>
+public sealed record LongTermAttendEvent(int Id, string Tag, IReadOnlyList<LongTermAttendReward> Rewards, long Begin, long End, string Title, int Merat, int MaxAttendance);
+
 /// <summary>One quest of a time run event (TimeRunEventContext::QuestContext, commonfiles/gameevent.h): the quest, the distance it earns
 /// and the day (the wire's u16 "openingDay") the quest opens on.</summary>
 public readonly record struct TimeRunQuest(int QuestId, int Distance, int Day);
@@ -969,12 +977,23 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 r.ReadInt(); r.ReadInt();
                 return true;
             }
-            case "LongTermAttendGift":  // :6898, LongTermAttendGiftContext::Read
+            case "LongTermAttendGift":  // :6898, LongTermAttendGiftContext::Read (gameeventcontext.cpp:2486-2560)
             {
-                r.ReadInt(); W(r); r.ReadLong(); r.ReadInt(); r.ReadByte();
+                int id = r.ReadInt();
+                string tag = r.ReadUnicodeString();
+                r.ReadLong(); r.ReadInt(); r.ReadByte();            // m_40, m_48, m_4c: not used by the dialog
                 uint n = (uint)r.ReadInt();
-                for (uint i = 0; i < n; i++) { r.ReadInt(); r.ReadByte(); Item(r); Item(r); }
-                r.ReadLong(); r.ReadLong(); W(r); r.ReadInt(); r.ReadInt();
+                var rewards = new List<LongTermAttendReward>((int)Math.Min(n, 4096u));
+                for (uint i = 0; i < n; i++)
+                {
+                    int count = r.ReadInt();
+                    r.ReadByte();                                    // m_1c
+                    rewards.Add(new LongTermAttendReward(count, GuildStorageItem.Read(r), GuildStorageItem.Read(r)));
+                }
+                long begin = r.ReadLong(), end = r.ReadLong();
+                string title = r.ReadUnicodeString();
+                int merat = r.ReadInt(), max = r.ReadInt();
+                contexts?.Add(new LongTermAttendEvent(id, tag, rewards, begin, end, title, merat, max));
                 return true;
             }
             default:

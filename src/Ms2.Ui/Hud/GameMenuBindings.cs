@@ -37,6 +37,8 @@ public static class GameMenuBindings
         0x4f33,
         // the time run board (0x4f43): entry 41's action opens it, the toggle by id is the same opener
         0x4f43,
+        // the long term attendance gift window (0x4f98): entry 64's action opens it
+        0x4f98,
     };
 
     /// <summary>The m_onClick handlers the HUD answers.</summary>
@@ -50,6 +52,7 @@ public static class GameMenuBindings
         GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent,
         GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent, GameMenuActions.ToggleTimeRun,
         GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent, GameMenuActions.ToggleTimeRun, GameMenuActions.ToggleCashAttend,
+        GameMenuActions.OpenLongTermAttendGift,
     };
 
     /// <summary>Entries whose click does nothing yet, by entry id, with the client handler and the reason.</summary>
@@ -73,7 +76,6 @@ public static class GameMenuBindings
         [57] = "coupledance: dialog 0x4f71 is not ported",
         [60] = "collectitemgroupevent: dialog 0x4f81 is not ported",
         [61] = "bingoevent: dialog 0x4f83 is not ported",
-        [64] = "longtermattendgift: dialog 0x4f98 is not ported",
     };
 
     /// <summary>The dialogs a key row (ExecuteActionKey, <see cref="FieldShortcuts"/>) toggles without a game menu entry that the HUD
@@ -130,6 +132,7 @@ public static class GameMenuBindings
         GameMenuActions.OpenStampEvent => StampEventDialogController.UiId,
         GameMenuActions.ToggleTimeRun => TimeRunEventDialogController.UiId,
         GameMenuActions.ToggleCashAttend => CashAttendDialogController.UiId,
+        GameMenuActions.OpenLongTermAttendGift => LongTermAttendDialogController.UiId,
         null => def.UiId,
         _ => 0,
     };
