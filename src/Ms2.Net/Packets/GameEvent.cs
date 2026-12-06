@@ -28,6 +28,10 @@ public sealed record MesoRevivalEvent(int Id, bool Flag);
 /// title the TaskEvent promotion lines and the snowman dialog name their images and strings by.</summary>
 public sealed record SnowmanEvent(int Id, int EventId, string Title);
 
+/// <summary>One GameEventCashAttend (gameeventcontext.cpp:497): the event id, its begin and end (unix times), the AttendGiftData table whose
+/// groups are its days, the icon item (its name is the event's name, the button's slot shows it) and the description the tooltip shows.</summary>
+public sealed record CashAttendEvent(int Id, long Begin, long End, int TableId, int IconItem, string Desc);
+
 /// <summary>One quest of a time run event (TimeRunEventContext::QuestContext, commonfiles/gameevent.h): the quest, the distance it earns
 /// and the day (the wire's u16 "openingDay") the quest opens on.</summary>
 public readonly record struct TimeRunQuest(int QuestId, int Distance, int Day);
@@ -452,8 +456,13 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             }
             // CashAttend (gameeventcontext.cpp:497): id, L, L, I, I, W
             case "CashAttend":
-                r.ReadInt(); r.ReadLong(); r.ReadLong(); r.ReadInt(); r.ReadInt(); W(r);
+            {
+                int id = r.ReadInt();
+                long begin = r.ReadLong(), end = r.ReadLong();
+                int table = r.ReadInt(), icon = r.ReadInt();
+                contexts?.Add(new CashAttendEvent(id, begin, end, table, icon, r.ReadUnicodeString()));
                 return true;
+            }
             // ShutdownUGCDownload (gameeventshutdown.cpp:296): id, W
             case "ShutdownUGCDownload":
                 r.ReadInt(); W(r);

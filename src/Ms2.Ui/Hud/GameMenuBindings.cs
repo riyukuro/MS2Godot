@@ -20,7 +20,7 @@ public static class GameMenuBindings
         // the arena (0x4f04): entry 19's action and the key row 400020 name it
         0x4f04,
         // toggled for an entry's action: job change (0x4f6b, entry 54) and attend (0x4eb8, entry 38)
-        0x4f6b, 0x4eb8,
+        0x4f6b, 0x4eb8, 0x4eb9,
         // the pad menu bar (UIGamePadMenuDialog), key row 800004
         0x4f63,
         // toggled by entry 35's action once the package is open (FUN_14193c3c0)
@@ -49,6 +49,7 @@ public static class GameMenuBindings
         GameMenuActions.TogglePayback,
         GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent,
         GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent, GameMenuActions.ToggleTimeRun,
+        GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent, GameMenuActions.ToggleTimeRun, GameMenuActions.ToggleCashAttend,
     };
 
     /// <summary>Entries whose click does nothing yet, by entry id, with the client handler and the reason.</summary>
@@ -69,7 +70,6 @@ public static class GameMenuBindings
         [45] = "gallery: dialog 0x4f59 is not ported",
         [46] = "skyFortress: the sky fortress goto-map box and its answer (FUN_14193dab0) are not ported",
         [47] = "rps: dialog 0x4f5f is not ported",
-        [53] = "cashAttend: dialog 0x4eb9 is not ported",
         [57] = "coupledance: dialog 0x4f71 is not ported",
         [60] = "collectitemgroupevent: dialog 0x4f81 is not ported",
         [61] = "bingoevent: dialog 0x4f83 is not ported",
@@ -129,6 +129,7 @@ public static class GameMenuBindings
         GameMenuActions.TogglePayback => PaybackDialogController.UiId,
         GameMenuActions.OpenStampEvent => StampEventDialogController.UiId,
         GameMenuActions.ToggleTimeRun => TimeRunEventDialogController.UiId,
+        GameMenuActions.ToggleCashAttend => CashAttendDialogController.UiId,
         null => def.UiId,
         _ => 0,
     };

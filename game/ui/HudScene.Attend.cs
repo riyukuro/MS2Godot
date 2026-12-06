@@ -49,6 +49,7 @@ public partial class HudScene
     /// source here and hide their entries.</summary>
     bool GameMenuFilterPasses(GameMenuItem item) =>
         item.FilterType == "attendGift" && Ms2Godot.Net.LiveSession.Instance?.AttendDialog.HasActiveEvents == true
+        || item.FilterType == "cashAttend" && Ms2Godot.Net.LiveSession.Instance?.CashAttendDialog.HasActiveEvents == true
         || GameMenuController.SeasonFilterPasses(hudModel?.Tables, item, GuildServerTime(), Ms2.Net.MsTime.CalcZoneOffset);
 
     /// <summary>ToggleDialog(0x4eb8): an open window closes (vfunc_67), a closed one opens.</summary>

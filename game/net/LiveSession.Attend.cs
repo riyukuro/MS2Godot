@@ -37,6 +37,15 @@ public partial class LiveSession
     /// <summary>The popup's state when something made it (the per frame tick does not make it).</summary>
     public Ms2.Ui.DtAttendPopupState DtAttendPopupIfMade => dtAttendPopup;
 
+    /// <summary>
+    /// The cash attendance dialog's persistent part (<see cref="Ms2.Ui.CashAttendState"/>, UICashAttendDialog 0x4eb9): it takes the
+    /// Attendance packet too (it registers the same handler, uicashattenddialog.cpp:117) and is told of the running cash events.
+    /// </summary>
+    public Ms2.Ui.CashAttendState CashAttendDialog => cashAttendDialog ??= new Ms2.Ui.CashAttendState(CashAttends, Attend, UserValues,
+        () => CashTables().AttendGiftData, id => CashTables().ItemName(id));
+    static Ms2.Ui.GameTables CashTables() => Ms2.Ui.GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage);
+    Ms2.Ui.CashAttendState cashAttendDialog;
+
     /// <summary>The server's game event strings (stringgameevent.xml) by key: an event's name.</summary>
     public static Func<string, string> EventStringOf;
     string EventString(string key) => EventStringOf?.Invoke(key) ?? key;
@@ -92,6 +101,7 @@ public partial class LiveSession
         if (m is AttendanceMessage.StartedEvents s) Attend.SetTimes(s.Events);
         if (LiveCheck) GD.Print($"live: Attendance {m}");
         AttendDialog.OnAttendance(m);
+        CashAttendDialog.OnAttendance(m);
         AttendanceReceived?.Invoke(m);
     }
 }

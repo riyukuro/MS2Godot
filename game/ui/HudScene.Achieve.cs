@@ -50,6 +50,7 @@ public partial class HudScene
         0x4f67 or 0x4f87 => AdventureNotifyCount(id),             // CAdventureLevelTable::CountUnclaimedRewards (+ the missions)
         0x4f2f => LevelUpPackageNotifyCount(),                   // uigamemenudialog.cpp:1342-1349
         0x4eb8 => Ms2Godot.Net.LiveSession.Instance?.AttendDialog.GetTotalUsablePoints() ?? 0,     // UIAttendGiftDialog::GetTotalUsablePoints (uigamemenudialog.cpp:1359)
+        0x4eb9 => Ms2Godot.Net.LiveSession.Instance?.CashAttendDialog.GetTotalUsablePoints() ?? 0,   // UICashAttendDialog::GetTotalUsablePoints
         0x4f2d => hudModel.HasLocalPlayer ? LocalJobs().ChangedMainSkills() : 0,     // JobSystemCli::ChangedMainSkills (uigamemenudialog.cpp:1329)
         0x4f43 => TimeRunNotifyCount(),                                     // UITimeRunEventDialog::GetClaimableCount (@0x140ee45c0)
         0x4f33 => StampNotifyCount(),                                       // UIStampEventDialog::GetClaimableRewardCount (uigamemenudialog.cpp:1385)

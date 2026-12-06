@@ -1601,6 +1601,9 @@ public sealed partial class GameTables
 
     /// <summary>GetXmlPath("Table", file): the locale's table folder first, else the shared one (<see cref="TablePath.Resolve"/>).</summary>
     XDocument TableXml(string file) => packs != null && TablePath.Resolve(packs, file) is { } path ? Xml(path) : null;
+    AttendGiftDataTable attendGiftData;
+    /// <summary>AttendGiftData (Table/attendgiftdata.xml, the locale's folder first), read on first use: the day groups of the cash attendance events.</summary>
+    public AttendGiftDataTable AttendGiftData => attendGiftData ??= new AttendGiftDataTable(TableXml("attendgiftdata.xml"));
     Ms2.Ui.Skills.SkillCompactControlTable skillCompactControl;
     /// <summary>CSkillCompactControlTable (Table/SkillCompactControl.xml), read on first use; empty with feature 0x10
     /// (CompactControl) off, as Load @0x140dca800 reads nothing then.</summary>

@@ -983,6 +983,7 @@ public partial class LiveSession
         Snowmen.Apply(m);
         FinishPaybacks.Apply(m);
         TimeRuns.Apply(m);
+        CashAttends.Apply(m);
         GD.Print($"live: GameEvent kind {m.Kind}: {m.Shutdowns.Count} shutdown events, {m.HotTimes.Count} hot times, {m.RemovedIds.Count} removed{(m.Truncated ? ", stopped at an unregistered type" : "")}");
     }
 

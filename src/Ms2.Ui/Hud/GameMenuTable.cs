@@ -58,6 +58,8 @@ public static class GameMenuActions
     /// <summary>The timerun entry's handler: no event closes it, FUN_140ee3290 false shows the s_event_mission_timerun_invalid notice, else
     /// ToggleDialog(0x4f43) (@0x14193c800, uigamemenudialog.cpp:2005).</summary>
     public const string ToggleTimeRun = "FUN_14193c800";
+    /// <summary>The cashAttend entry's handler: ToggleDialog(0x4eb9) (@0x14193d560).</summary>
+    public const string ToggleCashAttend = "FUN_14193d560";
     /// <summary>The characterSelect entry's handler, SendRequestQuit (@0x14193d3d0, uigamemenudialog.cpp:2158).</summary>
     public const string SelectCharacter = "FUN_14193d3d0";
     /// <summary>The end entry's handler: the game exit box 0x288 (@0x14193d400, uigamemenudialog.cpp:2164).</summary>
