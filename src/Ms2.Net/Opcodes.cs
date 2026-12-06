@@ -302,6 +302,7 @@ public enum Outbound : ushort {
     Attendance = 0x66,      // SendOp::Attendance: UIAttendGiftDialog's mode 2, 3, 4 and 8 sends (uiattendgiftdialog.cpp); GMS2 0x67
     Job = 0x25,                 // SendOp::Job (commonfiles/opcodes.h:342): UISkillBookTreeDialog::RequestJob, JobSystemCli::RequestReset
     RequestPet = 0x78,          // SendOp::RequestPet (commonfiles/opcodes.h:425): the summon state, MyPC::SendRequestPet, the pet attack toggle
+    NoticeDialog = 0x7A,        // SendOp::NoticeDialog (commonfiles/opcodes.h:427): UILoginNotice::SendNoticeDialog @0x140ea64e0 (uiloginnotice.cpp:64-69); GMS2 0x7B
     RequestPetInventory = 0x79, // SendOp::RequestPetInventory (commonfiles/opcodes.h:426): CPetInventory::SendRequestPetInventoryMode7 and the bag moves
     SkillMacro = 0x7B,          // SendOp::SkillMacro (commonfiles/opcodes.h:428): UISkillCompactControlDialog's tab requests
     CheckCharName = 0x7D,       // SendOp::CheckCharName (commonfiles/opcodes.h:430): UIMessageBox::HandleChangeCharNameButton

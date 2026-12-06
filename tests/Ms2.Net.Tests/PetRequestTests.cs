@@ -60,4 +60,14 @@ public class PetRequestTests
         Assert.That((ushort)Outbound.RequestPetInventory, Is.EqualTo(0x0079));
         Assert.That(ProtocolProfile.Gms2.Number(Outbound.RequestPetInventory), Is.EqualTo((ushort)0x7A));
     }
+
+    [Test]
+    public void NoticeDialogShownIsOneByteOnBothTables()
+    {
+        // UILoginNotice::SendNoticeDialog @0x140ea64e0 (uiloginnotice.cpp:64-69): Encode1(1)
+        Assert.That(Hex(new NoticeDialogShown(), Outbound.NoticeDialog), Is.EqualTo("01"));
+        // commonfiles/opcodes.h:427 SendOp NoticeDialog = 0x007A; upstream RecvOp NoticeDialog = 0x7B
+        Assert.That((ushort)Outbound.NoticeDialog, Is.EqualTo(0x007A));
+        Assert.That(ProtocolProfile.Gms2.Number(Outbound.NoticeDialog), Is.EqualTo((ushort)0x7B));
+    }
 }

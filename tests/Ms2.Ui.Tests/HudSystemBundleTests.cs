@@ -176,4 +176,25 @@ public class HudSystemBundleTests
         Assert.That(c.Guide, Is.EqualTo(2));
         Assert.That(h.RT.Errors, Is.Empty);
     }
+
+    // UILoginNotice::OnLoadComplete (@0x140ea61d0) ends with SendNoticeDialog (@0x140ea64e0); OnClickCreateButton (@0x140ea6540) opens 0x4eea and closes
+    [Test]
+    [GameData]
+    public void LoginNoticeSendsTheShownByteOnLoadAndTheCreateButtonOpensTheCreateDialog()
+    {
+        var sent = new List<Ms2.Net.Wire.IOutPacket>();
+        var opened = new List<int>();
+        var c = new LoginNoticeController { Send = sent.Add };
+        c.OpenDialog += opened.Add;
+        var h = HudTests.Load(c, HudTests.Model());
+        Assert.That(h.RT.Errors, Is.Empty);
+        Assert.That(LoginNoticeController.UiId, Is.EqualTo(0x4f2a));
+        Assert.That(c.TypeName, Is.EqualTo("LoginNotice"));
+        Assert.That(sent, Is.EqualTo(new[] { new Ms2.Net.Packets.NoticeDialogShown() }));
+        var create = h.Child("m_createButton");
+        Assert.That(create, Is.Not.Null);
+        Click(h, create);
+        Assert.That(opened, Is.EqualTo(new[] { 0x4eea }));
+        Assert.That(h.RT.Errors, Is.Empty);          // vfunc_67's startClose ran on the movie (the tween closes it later)
+    }
 }

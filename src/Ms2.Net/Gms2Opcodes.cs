@@ -254,6 +254,7 @@ static class Gms2Opcodes {
         [Outbound.Patch] = 0x02,
         [Outbound.RequestPet] = 0x79,         // upstream RecvOp RequestPet
         [Outbound.RequestPetInventory] = 0x7A, // upstream RecvOp RequestPetInventory
+        [Outbound.NoticeDialog] = 0x7B,       // upstream RecvOp NoticeDialog
         [Outbound.SkillMacro] = 0x7C,
         [Outbound.CheckCharName] = 0x7E,
         [Outbound.NewsNotification] = 0x64,   // upstream RecvOp NewsNotification
