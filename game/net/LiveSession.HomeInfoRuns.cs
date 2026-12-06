@@ -16,6 +16,7 @@ namespace Ms2Godot.Net;
 /// homebank and homedoctor the cooltime buttons (a second press under the cooltime sends nothing); homevisit:&lt;account id&gt; another
 /// home; homevote the vote button and its box; homeidle:&lt;frames&gt; the main thread's bytes per frame with the dialog shut and open;
 /// homeclose shuts the dialogs; homepass:&lt;password&gt; confirms the password dialog a password cube's use opened (RequestCube 0x18);
+/// homeoptpass:&lt;password&gt; sets the password through the home option dialog's apply (open type 1);
 /// homepwvisit:&lt;account id&gt;:&lt;password&gt; visits a home that asks for the password and answers the box; homemaid the maid dialog
 /// the maid's talk opened.
 /// </summary>
@@ -260,6 +261,25 @@ public partial class LiveSession
                     shot("home_password_set.png");
                     check($"home password: the set went out ({Count<HomePasswordRequest>()})", Count<HomePasswordRequest>() == (pwd.Trim().Length == 6 ? 1 : 0));
                     hud.HomePasswordCloseScripted();
+                    await frames(60);
+                    return true;
+                }
+                case "homeoptpass":          // homeoptpass:<password>: the home option dialog's apply with open type 1 (password) and the text
+                {
+                    string pwd = step[12..];
+                    hud.HomeOptionOpenScripted();
+                    await until(() => hud.HomeOptionIsOpen, 60 * 6);
+                    await frames(120);
+                    shot("home_option_open.png");
+                    check("home option: the dialog is open in the own home", hud.HomeOptionIsOpen);
+                    int before = Count<HouseSettingRequest>();
+                    bool applied = hud.HomeOptionApplyScripted(1, pwd);
+                    await frames(120);
+                    int houseSent = Count<HouseSettingRequest>() - before;
+                    GD.Print($"live: home password '{pwd}' by the home option: applied {applied}, house settings {houseSent}, box {hud.MessageBoxNow}");
+                    shot("home_option_password.png");
+                    check($"home option: the password went out as a house setting ({houseSent})", applied && houseSent == 1);
+                    hud.HomeOptionCloseScripted();
                     await frames(60);
                     return true;
                 }

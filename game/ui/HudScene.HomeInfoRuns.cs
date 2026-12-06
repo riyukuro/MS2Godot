@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Ms2.Ui.Hud;
 
@@ -75,6 +76,26 @@ public partial class HudScene
     internal void HomePasswordCloseScripted() { if (HomePasswordOpen) homePassword.Close(); }
 
     internal void MaidDialogCloseScripted() => CloseMaidDialog();
+
+    internal bool HomeOptionIsOpen => HomeOptionOpen;
+
+    internal bool HomeOptionOpenScripted()
+    {
+        if (!HomeOptionOpen) OpenHomeOption();
+        return HomeOptionOpen;
+    }
+
+    /// <summary>The movie's "apply" with the open type, the password and the rows setData gave it unchanged; false when the dialog
+    /// is not open or has no rows yet.</summary>
+    internal bool HomeOptionApplyScripted(int openType, string password)
+    {
+        if (!HomeOptionOpen || homeOption.Members() is not { } members) return false;
+        var args = new List<object> { openType, password };
+        foreach (var (key, value) in members) if (key != "opentype") args.Add(value);
+        return homeOption.OnCallback("apply", args.ToArray());
+    }
+
+    internal void HomeOptionCloseScripted() { if (HomeOptionOpen) homeOption.Close(); }
 
     internal string MessageBoxNow => MessageBoxQueue.Layer?.CurrentBox is { } b ? $"type {b.Type} tag '{b.Extra}' text '{b.Msg}'" : "none";
 }
