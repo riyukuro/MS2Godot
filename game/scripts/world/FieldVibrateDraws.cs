@@ -123,23 +123,26 @@ public sealed class FieldVibrateDraws
         if (targets.TryGetValue(entry.Entity, out var t)) Fader.Stop(t.Id, t.Target, visible);
     }
 
+    // The drawn instances sit under the field's World node (FieldBuilder's ZupToYup), so their transforms are in the field
+    // frame (x, y, z up): the offset, the turn and its pivot are put on them as the field gives them, unconverted
     void OnMoved(FieldVibrates.Entry entry)
     {
         if (!targets.TryGetValue(entry.Entity, out var t) || !t.Target.Shown) return;
         var o = entry.Offset;
-        var off = new Vector3(o.X, o.Z, -o.Y);
+        var off = new Vector3(o.X, o.Y, o.Z);
         if (entry.Turn is not System.Numerics.Quaternion q)
         {
             foreach (var (mm, i, xf) in t.Target.All) InstanceRows.SetTransform(mm, i, new Transform3D(xf.Basis, xf.Origin + off));
             return;
         }
         var turn = Turn(entry.Entity, q);
-        var pivot = FieldBuilder.ToGodotPoint(entry.Entity.Position);
+        var at = entry.Entity.Position;
+        var pivot = new Vector3((float)at.X, (float)at.Y, (float)at.Z);
         foreach (var (mm, i, xf) in t.Target.All)
             InstanceRows.SetTransform(mm, i, new Transform3D(turn * xf.Basis, turn * (xf.Origin - pivot) + pivot + off));
     }
 
-    /// <summary>The rotation, in Godot's frame, that takes the entity from its rest Rotation (R = Rx * Ry * Rz) to the turn
+    /// <summary>The rotation, in the field frame, that takes the entity from its rest Rotation (R = Rx * Ry * Rz) to the turn
     /// <paramref name="q"/> (field frame).</summary>
     public static Basis Turn(FieldEntity e, System.Numerics.Quaternion q)
     {
@@ -147,11 +150,8 @@ public sealed class FieldVibrateDraws
         var rest = new Basis(new Vector3((float)r[0], (float)r[3], (float)r[6]), new Vector3((float)r[1], (float)r[4], (float)r[7]),
                              new Vector3((float)r[2], (float)r[5], (float)r[8]));
         var now = new Basis(new Quaternion(q.X, q.Y, q.Z, q.W).Normalized());
-        return FromField * (now * rest.Inverse()) * FromField.Inverse();
+        return now * rest.Inverse();
     }
-
-    /// <summary>The field frame (x, y, z up) to Godot's (x, z, -y).</summary>
-    static readonly Basis FromField = new(new Vector3(1, 0, 0), new Vector3(0, 0, -1), new Vector3(0, 1, 0));
 
     bool OnDebrisMade(FieldVibrates.Entry entry, FieldVibrates.Debris d)
     {
