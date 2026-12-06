@@ -105,7 +105,7 @@ public class GambleEventRewardPacketTests {
     }
 
     [Test] public void TheOtherModesAreNotGrants() {
-        foreach (byte mode in new byte[] { 2, 12, 0x18 }) {
+        foreach (byte mode in new byte[] { 2, 0x18 }) {
             var w = new ByteWriter(); w.WriteByte(mode); w.WriteBool(true);
             Assert.That(EventRewardGrant.Read(Reader(w)), Is.Null, $"mode {mode}");
         }

@@ -405,6 +405,7 @@ public partial class HudScene : Node, IUiStageHost
         unwatchSystemMail = null;
         unwatchDtAttend?.Invoke();
         unwatchDtEvent?.Invoke();
+        unwatchSnowman?.Invoke();
         unwatchRps?.Invoke();
         unwatchGallery?.Invoke();
         unwatchCollectItemGroup?.Invoke();
@@ -595,6 +596,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchSystemMail();
         WatchDtAttend();
         WatchDtEvent();
+        WatchSnowman();
         WatchStampEvent();
         HighlightMenu(uiRoot);
         WatchTaxiFound();
@@ -5778,6 +5780,7 @@ public partial class HudScene : Node, IUiStageHost
         if (systemMailMovie != null) Ms2Godot.Net.LiveSession.Instance?.SystemMailNotify.Update();   // UISystemMailNotifyDialog::vfunc_72
         TickDtAttend();                                          // UIDTAttendPopup::vfunc_72
         TickDtEvent();                                           // UIDTEventDialog::vfunc_72
+        TickSnowman();                                           // UISnowmanEventDialog::vfunc_72
         TickRps();                                               // UIRpsEventDialog::RefreshBannerButton
         highlightMenu?.Update();                                 // UIHighlightGameMenu::vfunc_72
         TickGamePadMenu();                                       // UIGamePadMenuDialog::vfunc_72

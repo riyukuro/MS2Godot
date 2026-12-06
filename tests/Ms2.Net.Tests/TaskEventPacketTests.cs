@@ -44,6 +44,7 @@ public class TaskEventPacketTests {
         var r = Reader(w);
         var m = GameEventMessage.Read(r);
         Assert.That(m.Truncated, Is.False);
-        Assert.That(m.EventContexts, Is.EqualTo(new object[] { new SnowmanEvent(55, 9, "winter") }));
+        var e = (SnowmanEvent)m.EventContexts.Single();
+        Assert.That((e.Id, e.EventId, e.Title, e.EndTime, e.Snowmen.Count), Is.EqualTo((55, 9, "winter", 1234L, 0)));
     }
 }

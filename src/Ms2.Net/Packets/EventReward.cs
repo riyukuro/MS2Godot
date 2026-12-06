@@ -77,7 +77,7 @@ public sealed record EventRewardMessage(byte Result, bool Ok) {
 /// the reward notice's FUN_141abf6e0(itemId, value). The stamp board (0, 1) refreshes after the notices and the time run event (3, 4)
 /// opens its reward dialog; the long term attend modes (0x19-0x1b) carry no payload and are an empty grant. The gallery's modes
 /// (UIGalleryEventDialog FUN_140c17200 @0x140c17200): 7 and 8 carry the u8 index of the card (<see cref="EventRewardGrant.Index"/>), 9 an item list like mode 0.
-/// The snowman (12-13) modes belong to that dialog and mode 2 is the item box (<see cref="EventRewardMessage"/>); <see cref="Read"/> returns null for those.</summary>
+/// The snowman's modes (UISnowmanEventDialog FUN_140e96c50 @0x140e96c50) 12 and 13 are item lists like mode 0. Mode 2 is the item box (<see cref="EventRewardMessage"/>); <see cref="Read"/> returns null for it.</summary>
 public sealed record EventRewardGrant(byte Mode, IReadOnlyList<(int ItemId, int Value)> Items, int Index = 0) {
     public static EventRewardGrant Read(ByteReader r)
     {
@@ -86,7 +86,7 @@ public sealed record EventRewardGrant(byte Mode, IReadOnlyList<(int ItemId, int 
         int index = 0;
         switch (mode)
         {
-            case 0: case 1: case 9: case 0x17:
+            case 0: case 1: case 9: case 12: case 13: case 0x17:
             {
                 int count = r.ReadInt();
                 for (int i = 0; i < count && i < 4096; i++) items.Add((r.ReadInt(), (ushort)r.ReadShort()));
@@ -151,4 +151,20 @@ public sealed record GalleryBoardRewardRequest() : IOutPacket {
     public const byte Mode = 9;
     public Outbound Op => Outbound.EventReward;
     public void Write(ByteWriter w) => w.WriteByte(Mode);
+}
+
+/// <summary>SendOp::EventReward from the snowman window's daily complete reward (UISnowmanEventDialog::SendEventRewardMode12 @0x140e95be0,
+/// uisnowmaneventdialog.cpp:350): u8 12, u8 the index of the snowman; sent only for an index of the running event.</summary>
+public sealed record SnowmanDailyRewardRequest(byte Index) : IOutPacket {
+    public const byte Mode = 12;
+    public Outbound Op => Outbound.EventReward;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteByte(Index); }
+}
+
+/// <summary>SendOp::EventReward from the snowman window's accumulated complete reward (SendEventRewardMode13 @0x140e95d90, :367): u8 13, u8 the
+/// index of the snowman.</summary>
+public sealed record SnowmanAccumRewardRequest(byte Index) : IOutPacket {
+    public const byte Mode = 13;
+    public Outbound Op => Outbound.EventReward;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteByte(Index); }
 }

@@ -12,6 +12,16 @@ public partial class LiveSession
     /// <summary>The running snowman event (CGameRule::GetSnowman), kept across fields, cleared with a new game scene.</summary>
     public readonly HeldEventContexts<SnowmanEvent> Snowmen = new(e => e.Id);
 
+    /// <summary>What UISnowmanEventDialog reads: the held event, its user values and the packet sender.</summary>
+    public Ms2.Ui.SnowmanBoard SnowmanBoard => snowmanBoard ??= new Ms2.Ui.SnowmanBoard
+    {
+        Event = () => Snowmen.Current,
+        Values = UserValues,
+        ServerNow = () => ServerTime,
+        Send = SendEventBox,
+    };
+    Ms2.Ui.SnowmanBoard snowmanBoard;
+
     /// <summary>The running FinishPayback events (GameEventManagerCli::IsEnabled(L"FinishPayback")), kept across fields.</summary>
     public readonly HeldEventContexts<FinishPaybackEvent> FinishPaybacks = new(e => e.Id);
 

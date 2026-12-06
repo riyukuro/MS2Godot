@@ -25,8 +25,17 @@ public sealed record BeautyShopSaleEvent(int Id, int SaleEventId, int Rate, byte
 public sealed record MesoRevivalEvent(int Id, bool Flag);
 
 /// <summary>One GameEventSnowman (SnowmanContext::Read @0x1403ffc00, commonfiles/gameeventcontext.cpp:1160): the event id, the context's event id and the
-/// title the TaskEvent promotion lines and the snowman dialog name their images and strings by.</summary>
-public sealed record SnowmanEvent(int Id, int EventId, string Title);
+/// title the TaskEvent promotion lines and the snowman dialog name their images and strings by, the snowmen (Snowman rows: the limits of snowflakes,
+/// daily completes and accumulated completes, the first of the reward items and of the bonus items), the end time and the layout path the entry ends with
+/// (GameEventSnowman m_e0).</summary>
+public sealed record SnowmanEvent(int Id, int EventId, string Title, IReadOnlyList<SnowmanRow> Snowmen = null, long EndTime = 0, string Layout = "")
+{
+    public IReadOnlyList<SnowmanRow> Snowmen { get; init; } = Snowmen ?? Array.Empty<SnowmanRow>();
+}
+
+/// <summary>One SnowmanContext::Snowman (gameeventcontext.cpp:1165): m_18 snowflakes, m_1c daily completes and m_20 accumulated completes to the
+/// maximum, the reward items (m_items) and the bonus items (m_bonusItems).</summary>
+public sealed record SnowmanRow(int MaxSnowflake, int MaxDaily, int MaxAccum, IReadOnlyList<GuildStorageItem> Items, IReadOnlyList<GuildStorageItem> BonusItems);
 
 /// <summary>One reward row of the rock paper scissors event (RpsContext::RewardData, gameeventcontext.cpp:1312): the play count that earns it
 /// (m_count) and its items (ItemEntity list).</summary>
@@ -882,18 +891,22 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             case "Snowman":             // :5072, SnowmanContext::Read
             {
                 int eventId = r.ReadInt(); int snowmanEventId = r.ReadInt(); string title = r.ReadUnicodeString();
-                contexts?.Add(new SnowmanEvent(eventId, snowmanEventId, title));
                 int n = (ushort)r.ReadShort();
+                var rows = new List<SnowmanRow>(n);
                 for (int i = 0; i < n; i++)
                 {
-                    r.ReadInt(); r.ReadInt(); r.ReadInt();
+                    int maxSnowflake = r.ReadInt(), maxDaily = r.ReadInt(), maxAccum = r.ReadInt();
                     int m = (ushort)r.ReadShort();
-                    for (int j = 0; j < m; j++) Item(r);
+                    var items = new List<GuildStorageItem>(m);
+                    for (int j = 0; j < m; j++) items.Add(GuildStorageItem.Read(r));
                     m = (ushort)r.ReadShort();
-                    for (int j = 0; j < m; j++) Item(r);
+                    var bonus = new List<GuildStorageItem>(m);
+                    for (int j = 0; j < m; j++) bonus.Add(GuildStorageItem.Read(r));
+                    rows.Add(new SnowmanRow(maxSnowflake, maxDaily, maxAccum, items, bonus));
                 }
-                r.ReadLong();
-                W(r);                   // :5075: m_e0, after the context
+                long end = r.ReadLong();
+                string layout = r.ReadUnicodeString();      // :5075: m_e0, after the context
+                contexts?.Add(new SnowmanEvent(eventId, snowmanEventId, title, rows, end, layout));
                 return true;
             }
             case "Rps":                 // :5210, RpsContext::Read @0x1404008c0: title, the rewards, m_20, the event id the user values are under, the end time
