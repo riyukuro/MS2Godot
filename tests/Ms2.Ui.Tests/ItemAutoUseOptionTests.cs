@@ -175,4 +175,81 @@ public class ItemAutoUseOptionTests
         Assert.That(c.GetBinding(ItemAutoUseOptionController.SlotName(1)), Is.Null, "no option, no item: no slot value");
         Assert.That(Rt.ToBoolean(h.Get(h.Child("m_dropdownItem1"), "enabled")), Is.False, "Slot::vfunc_8's second branch disables the row");
     }
+
+    sealed class PetOwner : IPetSlotOwner
+    {
+        public long? Uid; public int Refreshed;
+        public long? PetSlotUid(string name) => Uid;
+        public bool IsDragSlot(string name) => true;
+        public void RefreshSlot(string name) { Refreshed++; }
+        public void SlotDropUnresolved(string name) { }
+    }
+
+    sealed class InvOwner : IInvenSlotOwner
+    {
+        public long? Uid; public Ms2.Ui.Items.Item Found; public int Refreshed;
+        public long? InvenSlotUid(string name) => Uid;
+        public Ms2.Ui.Items.Item FindItem(long uid) => Found;
+        public bool CanEquipItem(Ms2.Ui.Items.Item item, int slot, int layer) => false;
+        public void RequestEquipItem(Ms2.Ui.Items.Item item, int slot, int layer) { }
+        public bool IsDragSlot(string name) => true;
+        public void RefreshSlot(string name) { Refreshed++; }
+        public void SlotDropUnresolved(string name) { }
+    }
+
+    [Test]
+    [GameData]
+    public void APetBagOrInventorySlotDroppedOnARowPutsItsItemThere()
+    {
+        // Slot::vfunc_18 (@0x140f4e410): a PetSlot's or an InvenSlot's item id, found by FindItemById, goes in the row with its
+        // sound after the 0xc1d / 0xc1c / level checks; the source is pushed again
+        int id = ConsumableId();
+        var (c, _, _, boxes) = Open();
+        c.Model.Player.Level = 99;
+        var item = Ms2.Ui.Items.Item.Create(c.Model.Tables.Items, id, 1);
+        item.Uid = 0x51;
+        var sounds = new List<int>();
+        c.FindPetItem = i => i == id ? item : null;
+        c.FindPetItemByUid = uid => uid == item.Uid ? item : null;
+        c.ItemSoundById = sounds.Add;
+        var pet = new PetOwner { Uid = item.Uid };
+        c.SlotDroppedOn(ItemAutoUseOptionController.SlotName(0), "pet.0", pet);
+        Assert.That((c.ItemIdOf(0), sounds.Count, boxes.Count, pet.Refreshed), Is.EqualTo((id, 1, 0, 1)));
+
+        // the same id again: 0xc1d, the row keeps what it had
+        var inv = new InvOwner { Uid = 0x77, Found = item };
+        c.SlotDroppedOn(ItemAutoUseOptionController.SlotName(1), "InventoryDialog.0", inv);
+        Assert.That((c.ItemIdOf(1), boxes.Count, inv.Refreshed), Is.EqualTo((0, 1, 1)));
+        Assert.That(boxes[0].Msg, Is.EqualTo(c.Model.Tables.Common(ItemAutoUseOptionController.DuplicateItemId) ?? ""));
+
+        // an empty source slot or an item the pet's inventory does not find: only the source is pushed
+        pet.Uid = 0;
+        c.SlotDroppedOn(ItemAutoUseOptionController.SlotName(1), "pet.1", pet);
+        Assert.That((c.ItemIdOf(1), boxes.Count, pet.Refreshed), Is.EqualTo((0, 1, 2)));
+
+        // no local player: nothing but the source
+        c.Model.HasLocalPlayer = false;
+        pet.Uid = item.Uid;
+        c.SlotDroppedOn(ItemAutoUseOptionController.SlotName(1), "pet.0", pet);
+        Assert.That((c.ItemIdOf(1), sounds.Count, pet.Refreshed), Is.EqualTo((0, 1, 3)));
+        c.Model.HasLocalPlayer = true;
+
+        // below the item's level: the not-enough-level box
+        int limited = 0;
+        foreach (int i in ItemFunctionSweepTests.ItemIds(packs))
+            if (c.Model.Tables.Items.Get(i) is { IsConsumable: true, LevelLimit: > 1 }) { limited = i; break; }
+        if (limited != 0)
+        {
+            var low = Ms2.Ui.Items.Item.Create(c.Model.Tables.Items, limited, 1);
+            low.Uid = 0x52;
+            c.FindPetItem = i => i == id ? item : i == limited ? low : null;
+            c.FindPetItemByUid = uid => uid == low.Uid ? low : null;
+            c.Model.Player.Level = 1;
+            pet.Uid = low.Uid;
+            c.SlotDroppedOn(ItemAutoUseOptionController.SlotName(1), "pet.2", pet);
+            Assert.That((c.ItemIdOf(1), boxes.Count), Is.EqualTo((0, 2)));
+            Assert.That(boxes[1].Msg, Is.EqualTo(c.Model.Tables.Common("s_err_not_enough_level") ?? ""));
+        }
+        else TestContext.WriteLine("no level-limited consumable in this data");
+    }
 }

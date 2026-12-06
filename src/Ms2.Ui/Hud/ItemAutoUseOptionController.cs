@@ -12,10 +12,10 @@ namespace Ms2.Ui.Hud;
 /// uiitemautouseoptiondialog): the pet's auto-use rows. Two rows, each a drag slot (the item the pet uses) beside a dropdown
 /// (m_dropdownItem1/2, the use threshold: rows n * 10 for n = 9 to 0, the last row "off"). The rows start from the own pet's options
 /// (<see cref="PetManager.Options"/>); OnClickOk sends them as RequestPet 5 (<see cref="PetOptionsRequest"/>).
-/// <para>STILL-OPEN: the pet's inventory (CPetManager::FUN_140c8b430 / FindItemById / CountItems) is not ported, so
-/// <see cref="FindPetItem"/> is a lookup the host supplies and drags from the pet's inventory have no source here; a row whose item
-/// is not found shows as a locked slot with its dropdown disabled (Slot::vfunc_8's second branch). The slot preview and shift-click
-/// link are not ported.</para>
+/// <para>The rows find their items through the pet manager (CPetManager::FindItemById / CountItems: the pet bag, then the
+/// inventory; the hooks <see cref="FindPetItem"/> / <see cref="CountPetItems"/>); a row whose item is not found shows as a locked
+/// slot with its dropdown disabled (Slot::vfunc_8's second branch). A pet bag or inventory slot dropped on a row puts its item id
+/// there (<see cref="SlotDroppedOn"/>). STILL-OPEN: the slot preview and shift-click link are not ported.</para>
 /// </summary>
 public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
 {
@@ -40,8 +40,12 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
     public Action<IOutPacket> Send = _ => { };
     /// <summary>The local player has a pet (PCBase::FUN_141676a10).</summary>
     public Func<bool> HasPet = () => true;
-    /// <summary>CPetManager inventory FindItemById: the pet inventory's item of an id, null when it holds none.</summary>
+    /// <summary>CPetManager::FindItemById: the pet bag's item of an id, else the inventory's; null when neither holds one.</summary>
     public Func<int, Item> FindPetItem = _ => null;
+    /// <summary>The pet inventory's item of a uid (PetSlot::GetPetItemId's lookup), null when it holds none.</summary>
+    public Func<long, Item> FindPetItemByUid = _ => null;
+    /// <summary>PlayItemSoundById: the item's sound.</summary>
+    public Action<int> ItemSoundById = _ => { };
     /// <summary>CPetManager::CountItems(id, 0).</summary>
     public Func<int, int> CountPetItems = _ => 0;
     /// <summary>Slot::FUN_140f4f030: the row swap exchanges the two rows of the pet manager's options (<see cref="PetManager.SwapOptions"/>).</summary>
@@ -205,19 +209,59 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
     public void RefreshSlot(string name) { if (ParseSlot(name, out _)) Host.Push(name); }
     public void SlotDropUnresolved(string name) => RefreshSlot(name);
 
-    /// <summary>Slot::vfunc_18 (@0x140f4e410), a row dropped on a row: the two rows' items and option rows exchange. Another source
-    /// (the pet's inventory) is <see cref="PutItem"/>'s checks; its owner is not ported, so only the refresh of the source is done.</summary>
+    /// <summary>Slot::vfunc_18 (@0x140f4e410), a slot dropped on a row (needs the local player): another row exchanges the two rows'
+    /// items and option rows; a pet bag slot (PetSlot) or an inventory slot (InvenSlot) gives its item id, which the pet's inventory
+    /// must find (FindItemById), then already in a row 0xc1d (FUN_140f4e1c0), not an auto-use item 0xc1c, below the item's level the
+    /// not-enough-level box (the source stays as it is); else the row takes the id with its item sound. The source is pushed again.</summary>
     public void SlotDroppedOn(string name, string source, IDragSlotOwner sourceOwner)
     {
-        if (ParseSlot(name, out int to) && ReferenceEquals(sourceOwner, this) && ParseSlot(source, out int from) && from != to)
+        if (!ParseSlot(name, out int to) || Model == null || !Model.HasLocalPlayer) { sourceOwner?.RefreshSlot(source); return; }
+        if (ReferenceEquals(sourceOwner, this))
         {
-            (itemOf[from], itemOf[to]) = (itemOf[to], itemOf[from]);
-            SwapSaved(to, from);                                                      // FUN_140f4f030(pFrom->GetIndex())
-            Host.Push(SlotName(from));
-            Host.Push(SlotName(to));
-            return;
+            if (ParseSlot(source, out int from) && from != to)
+            {
+                (itemOf[from], itemOf[to]) = (itemOf[to], itemOf[from]);
+                SwapSaved(to, from);                                                  // FUN_140f4f030(pFrom->GetIndex())
+                Host.Push(SlotName(from));
+                Host.Push(SlotName(to));
+                return;
+            }
+        }
+        else if (DroppedItemId(source, sourceOwner) is int id && FindPetItem(id) is { } item)
+        {
+            if (InRow(id)) Notice(DuplicateItemId);
+            else if (!item.Data.IsConsumable) Notice(NotUsableId);
+            else if (!item.Data.IsLevelAllowed(Model.Player.Level))
+            {
+                ShowData(MessageBoxQueue.Create(0, Model.Tables.Common("s_err_not_enough_level") ?? "", null, ""));
+                return;
+            }
+            else
+            {
+                itemOf[to] = id;
+                ItemSoundById(id);
+                Host.Push(SlotName(to));
+            }
         }
         sourceOwner?.RefreshSlot(source);
+    }
+
+    /// <summary>PetSlot::GetPetItemId / InvenSlot::GetItemId of the dragged slot; null for another source or an empty slot.</summary>
+    int? DroppedItemId(string source, IDragSlotOwner owner)
+    {
+        if (owner is IPetSlotOwner pets && pets.PetSlotUid(source) is long petUid)
+            return FindPetItemByUid(petUid)?.Data?.Id;
+        if (owner is IInvenSlotOwner inv && inv.InvenSlotUid(source) is long uid && uid != 0)
+            return inv.FindItem(uid)?.Data?.Id;
+        return null;
+    }
+
+    /// <summary>FUN_140f4faf0: a row holds the item id and the pet's inventory has that item.</summary>
+    bool InRow(int id)
+    {
+        for (int i = 0; i < Rows; i++)
+            if (itemOf[i] == id && FindPetItem(itemOf[i]) != null) return true;
+        return false;
     }
 
     /// <summary>The checks of an item put in a row (vfunc_18's pet-slot and item-slot branches, FUN_140f4fc40): not an auto-use item
@@ -226,8 +270,7 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
     {
         if (item?.Data == null || Model == null) return false;
         if (!item.Data.IsConsumable) { Notice(NotUsableId); return false; }
-        for (int i = 0; i < Rows; i++)
-            if (itemOf[i] == item.Data.Id && FindPetItem(itemOf[i]) != null) { Notice(DuplicateItemId); return false; }
+        if (InRow(item.Data.Id)) { Notice(DuplicateItemId); return false; }
         if (!item.Data.IsLevelAllowed(Model.Player.Level))
         {
             ShowData(MessageBoxQueue.Create(0, Model.Tables.Common("s_err_not_enough_level") ?? "", null, ""));
