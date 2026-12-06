@@ -44,16 +44,18 @@ public class MusicConcertDialogTests
         public (long, int) State = (7, 61_000);
         public bool CanEmote = true, CameraSwitched;
         public long Local = 7;
+        public PacketThrottle Throttle = new();
         public object Child(string n, object parent = null) => Host.Child(n, parent);
         public string Text(object o) => Rt.ToString(Host.Get(o, "text"));
         public void Settle() { for (int i = 0; i < 60; i++) Host.Player.Tick(); }
         public List<byte> Modes() => Sent.Select(p => { var w = new ByteWriter(); p.Write(w); return w.ToArray()[0]; }).ToList();
     }
 
-    static Rig Open(string set)
+    static Rig Open(string set, PacketThrottle throttle = null)
     {
         var (packs, src) = Data();
         var r = new Rig();
+        if (throttle != null) r.Throttle = throttle;
         r.C = new MusicConcertDialogController
         {
             Send = r.Sent.Add,
@@ -66,6 +68,7 @@ public class MusicConcertDialogTests
             CanEmote = () => r.CanEmote,
             StartEmotion = r.Emotions.Add,
             ChangeCamera = () => r.CameraSwitched,
+            Throttle = r.Throttle,
         };
         var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
         var (rt, p) = src.Open(r.C.Movie, x => x.Budget = 40_000_000);
@@ -156,6 +159,29 @@ public class MusicConcertDialogTests
         r.C.OnActionButton(3);
         Assert.That(r.Modes(), Is.EqualTo(new List<byte> { 13, 13, 14 }));
     }
+
+    /// <summary>SendPacketThrottled keeps one table for the client: closing and opening the dialog again does not reset the wait.</summary>
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_wait_outlives_the_dialog(string set)
+    {
+        var shared = new PacketThrottle();
+        var a = Open(set, shared);
+        a.C.OnActionButton(3);
+        var b = Open(set, shared);
+        b.ClientTick = a.ClientTick + 1500;
+        b.C.OnActionButton(3);
+        Assert.That(b.Sent, Is.Empty, "the firework waits 2000 ms across dialogs");
+        b.ClientTick = a.ClientTick + 2000;
+        b.C.OnActionButton(3);
+        Assert.That(b.Modes(), Is.EqualTo(new List<byte> { 14 }));
+    }
+
+    /// <summary>OnLoadComplete binds the movie's m_dragBar (BindDragBar, uimusicconcertdialog.cpp:101).</summary>
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_movie_has_its_drag_bar(string set)
+        => Assert.That(Open(set).Child("m_dragBar"), Is.Not.Null);
 
     [TestCaseSource(nameof(Sets))]
     [GameData]

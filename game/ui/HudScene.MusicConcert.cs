@@ -8,7 +8,8 @@ namespace Ms2Godot.Ui;
 /// UIMusicConcertDialog (0x4f36, <see cref="MusicConcertDialogController"/>): open while the own pc is in the concert field
 /// (<see cref="MusicConcertDialogController.OpensInField"/>: the scene open list, uiservice.cpp:770-772); the music concert property
 /// (FieldPropertyMusicConcertCli kind 2: apply @0x140b27690 SetMusicConcert(owner, start), unapply @0x140b276d0 SetMusicConcert(0, 0)) only
-/// feeds its countdown and owner label. STILL-OPEN: the camera switch of button 2 and the local emotion state (FUN_14166ed70).
+/// feeds its countdown and owner label. Button 2 steps the field's local target camera to its next map variant
+/// (<see cref="Ms2Godot.World.TriggerCamera.ChangeLocal"/>); the emotion buttons enter the own emotion state first (FUN_14166ed70).
 /// </summary>
 public partial class HudScene
 {
@@ -29,6 +30,9 @@ public partial class HudScene
             ServerTick = () => live.ServerTick,
             ClientTick = () => live.ClientTick,
             LocalCharacterId = () => live.CharacterId,
+            CanEmote = () => player is { } me && live.OwnFieldCharacterId != null && !me.OnWater && me.ClientStateId is 1 or 0xb or 0xf,
+            StartEmotion = PlayOwnEmotionState,
+            ChangeCamera = () => FindField(this)?.TriggerCamera?.ChangeLocal() ?? false,
         };
         c.Unloaded += () => { concertMovie?.Host.Unload(); concertMovie?.QueueFree(); concertMovie = null; };
         concertDialog = c;

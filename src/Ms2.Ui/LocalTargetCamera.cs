@@ -191,8 +191,8 @@ public static class LocalCameraModes
 /// follow camera to the setup's view of the target over InterpolationTime, holds it there with the wheel's zoom steps, and
 /// on an abort (the target walked out of the setup's scope or box, or the local cameras were turned off) moves back and
 /// sets the previous mode pending. Positions are in MS2 axes (z up), angles of a rotation in degrees.
-/// STILL-OPEN: FUN_140aec8a0(false) when the target is gone (a target-less frame only returns here); the m_290 jump
-/// (FUN_140d4fa60, FUN_140aeb920); the base CCameraMode::vfunc_6(0) for a player target (FUN_1416781a0); the near plane
+/// The concert camera button's jump to another variant is <see cref="Jump"/> (<see cref="LocalCameraCycle"/>).
+/// STILL-OPEN: FUN_140aec8a0(false) when the target is gone (a target-less frame only returns here); the base CCameraMode::vfunc_6(0) for a player target (FUN_1416781a0); the near plane
 /// check is the local mode's vfunc_38, which returns 0 (localtargetcameramode.h:57), so nothing here pushes the eye out.
 /// </summary>
 public sealed class LocalTargetCamera
@@ -335,10 +335,35 @@ public sealed class LocalTargetCamera
         }
     }
 
+    /// <summary>
+    /// FUN_140d4fa60 (@0x140d4fa60, localtargetcameramode.cpp:410-431), the concert camera button's jump to another variant of
+    /// the setup: only while the mode holds its setup (m_178 clear; false otherwise). The camera target's position (or the
+    /// setup's position without a target) becomes the shown camera's and the setting's position, the setup's rotation
+    /// their rotation; the placed camera takes the setup's position and rotation and the zoom step is 0. The next frames
+    /// place the camera by the new setup and ease the shown camera there.
+    /// </summary>
+    public bool Jump(in LocalCameraSetup s, ILocalCameraTarget target)
+    {
+        if (interpolating) return false;
+        var at = target?.Position ?? s.Setting.Position;
+        setup = s;
+        zoomStep = 0;
+        placed = new CameraPose(s.Setting.Position, s.Setting.Rotation);
+        shown = new CameraPose(at, s.Setting.Rotation);
+        setting.Position = at;
+        setting.Rotation = setup.Setting.Rotation;
+        return true;
+    }
+
+    /// <summary>CameraMgr::FUN_140aeb920, the first step of <see cref="Abort"/>: the owner's variant indexes start again
+    /// (<see cref="LocalCameraCycle.Reset"/>).</summary>
+    public Action Aborted;
+
     /// <summary>FUN_140d4f830 (@0x140d4f830, :376-397): the move back starts from where the camera is, toward the previous
     /// mode's setting and distance, over at most the time the move in took.</summary>
     public void Abort()
     {
+        Aborted?.Invoke();
         interpolating = true;
         returning = true;
         setup.InterpolationTime = setup.InterpolationTime > elapsed ? elapsed : setup.InterpolationTime;

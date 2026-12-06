@@ -300,6 +300,34 @@ public class LocalCameraTests
         Assert.That(cam.Returning, Is.False, "a trigger setup stays until its leave");
     }
 
+    /// <summary>FUN_140d4fa60 (localtargetcameramode.cpp:410-431), the concert camera button's jump: refused during the move
+    /// in; once the setup's view holds, the placed camera takes the variant's position and rotation, the shown camera the
+    /// target's position with the variant's rotation, the zoom step is 0 and the next frames hold the variant's view.</summary>
+    [Test]
+    public void TheVariantJumpWaitsForTheSteadyViewAndThenHoldsTheVariant()
+    {
+        var t = new Target();
+        var cam = new LocalTargetCamera(Prev(t.Position!.Value));
+        var s = Setup();
+        cam.Start(s, t);
+        cam.Frame(1 / 60f, 0, t);
+        var v = s;
+        v.Setting = v.Setting with { Fov = 50, Position = new Vector3(1200, 2100, 400), Rotation = new Vector3(0, 30, 90) };
+        v.TargetDistance = 900;
+        Assert.That(cam.Jump(v, t), Is.False, "moving in");
+        Run(cam, t, 1.02f);
+        Run(cam, t, 0.1f, zoom: 1);
+        Assert.That(cam.ZoomStep, Is.Not.Zero);
+        Assert.That(cam.Jump(v, t), Is.True);
+        Assert.That(cam.Placed, Is.EqualTo(new CameraPose(v.Setting.Position, v.Setting.Rotation)));
+        Assert.That(cam.Shown, Is.EqualTo(new CameraPose(t.Position.Value, v.Setting.Rotation)));
+        Assert.That(cam.ZoomStep, Is.Zero);
+        Assert.That(cam.Setup.TargetDistance, Is.EqualTo(900f));
+        Run(cam, t, 1f);
+        Near(cam.Placed.Position, t.Position.Value + v.OffsetPosition - Dir(v.Setting.Rotation) * 900, "the variant's view");
+        Assert.That(cam.Fov, Is.EqualTo(50f));
+    }
+
     static string Attr(XElement e, string name) =>
         (string)e.Attributes().FirstOrDefault(a => a.Name.LocalName.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? "";
 

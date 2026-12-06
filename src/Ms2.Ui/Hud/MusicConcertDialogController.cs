@@ -11,7 +11,7 @@ namespace Ms2.Ui.Hud;
 /// per-frame FUN_140e6a290 @0x140e69730 writes the countdown text and the owner's "abort" label; OnActionButtonClick @0x140e6a0d0:
 /// 0 register / unregister (mode 11 / 12 after a yes), 1 move to stage (mode 13), 2 change camera (client side), 3 firework (mode 14),
 /// 4 / 5 emotions (mode 15, light stick 0x5607ed2 / clap 0x5607ed1); OnFoldButtonClick @0x140e6a1b0 folds the movie.
-/// STILL-OPEN: the camera mode switch of button 2 (the local target camera, <see cref="ChangeCamera"/> returns whether the switch happened).
+/// The sends go through SendPacketThrottled's table (keys 0xd / 1000 ms, 0xe / 2000 ms, 0xf / 2000 ms), which outlives the dialog.
 /// </summary>
 public sealed class MusicConcertDialogController : UiController
 {
@@ -52,23 +52,29 @@ public sealed class MusicConcertDialogController : UiController
     public Func<(long Owner, int Start)> Concert = () => (0, 0);
     public Func<int> ServerTick = () => 0;
     public Func<long> LocalCharacterId = () => 0;
-    /// <summary>The local player's state (GetCurStateId) is idle (1), walking (0xb) or 0xf and not blocked (FUN_141675ed0 != 1); the emotion starts then.</summary>
+    /// <summary>SendPlayInstrumentMode15's checks: a local pc, not on a water floor (FUN_141675ed0 != 1), its state
+    /// (GetCurStateId) idle (1), emotion (0xb) or 0xf; the emotion starts then.</summary>
     public Func<bool> CanEmote = () => true;
     public Action<int> StartEmotion = _ => { };
-    /// <summary>FUN_140e6ab90: the local target camera swaps to the next target; false when the camera is not a local target camera (the notice shows).</summary>
+    /// <summary>FUN_140e6ab90 (@0x140e6ab90): with the camera in local target mode (mode id 0x10) the mode's local camera id
+    /// steps to its next map variant (CameraMgr::FUN_140aeb950) and true comes back; any other camera mode is false (the notice
+    /// shows).</summary>
     public Func<bool> ChangeCamera = () => false;
     public Func<int> ClientTick = () => 0;
+    /// <summary>SendPacketThrottled's table (the client's one global table: reopening the dialog keeps the wait).</summary>
+    public PacketThrottle Throttle = PacketThrottle.Global;
 
     public bool Folded { get; private set; }
     readonly object[] clips = new object[ButtonCount], buttons = new object[ButtonCount];
     object foldButton, topText;
-    readonly Dictionary<byte, int> lastSent = new();
 
     string Common(string key) => Model.Tables.Common(key) ?? "";
 
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        // BindDragBar("m_dragBar") (UIDialog::BindDragBar @0x141925fa0, uimusicconcertdialog.cpp:101)
+        if (Host.Child("m_dragBar") is { } bar) Host.Invoke(Host.Entity, "setDragBar", bar);
         Folded = false;
         for (int i = 0; i < ButtonCount; i++)
         {
@@ -165,12 +171,7 @@ public sealed class MusicConcertDialogController : UiController
         SendThrottled(15, 2000, PlayInstrumentRequest.ConcertEmotion(emotion));
     }
 
-    /// <summary>SendPacketThrottled(key, ms): the same key goes out at most once per interval.</summary>
-    void SendThrottled(byte key, int ms, IOutPacket p)
-    {
-        int now = ClientTick();
-        if (lastSent.TryGetValue(key, out int last) && now - last < ms) return;
-        lastSent[key] = now;
-        Send(p);
-    }
+    /// <summary>SendPacketThrottled(packet, key, ms) (uimusicconcertdialog.cpp:292, 320, 346): the key goes out at most once per
+    /// interval.</summary>
+    void SendThrottled(byte key, int ms, IOutPacket p) => Throttle.Send(p, key, ms, ClientTick(), Send);
 }

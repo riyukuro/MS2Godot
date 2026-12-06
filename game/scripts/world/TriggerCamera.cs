@@ -121,6 +121,8 @@ public sealed class TriggerCamera
 
     /// <summary>m_entitySetups: the field's local camera setups (WorldService::FUN_141bbd640 at the field load).</summary>
     public readonly List<Ms2.Ui.LocalCameraSetup> Setups = new();
+    /// <summary>m_setups and m_290: the field's local camera variants from its camera file (Field load) and the shown one.</summary>
+    public readonly Ms2.Ui.LocalCameraCycle Cycle = new();
     /// <summary>The running local mode while the mode is <see cref="LocalTarget"/>.</summary>
     public Ms2.Ui.LocalTargetCamera Local => mode == LocalTarget ? local : null;
     /// <summary>The running boss target mode while the mode is <see cref="BossTarget"/>.</summary>
@@ -274,6 +276,7 @@ public sealed class TriggerCamera
             // the constructor over the current mode (the follow one, or the local one it replaces), then vfunc_11 .. vfunc_5
             // of m_setting (that mode's own, so they change nothing) and vfunc_6(1)
             local = new Ms2.Ui.LocalTargetCamera(mode == LocalTarget ? local.AsPrev() : mode == BossTarget ? boss.AsPrev() : follow.LocalPrev);
+            local.Aborted = Cycle.Reset;   // FUN_140d4f830 -> FUN_140aeb920
             boss = null;
             mode = LocalTarget;
             return;
@@ -419,12 +422,27 @@ public sealed class TriggerCamera
         }
         else
         {
+            Cycle.Reset();   // m_27c = false, FUN_140aeb920 (camera.cpp:1180-1181)
             if (mode == LocalTarget) EnterLocalLeave();
             // SetTarget(player, 1): m_spMode->vfunc_24, the follow mode's when it is current
             if (mode == Target) follow?.Retarget(keepDistance && keptDistance != 0 ? keptDistance : null);
             else RetargetBoss();
             if (wasTarget) keepDistance = false;
         }
+        return true;
+    }
+
+    /// <summary>
+    /// UIMusicConcertDialog::FUN_140e6ab90 (@0x140e6ab90, uimusicconcertdialog.cpp:296-310), the concert camera button: false
+    /// when the mode is not the local one (the dialog shows s_music_concert_msg_cant_change_camera). Else, with a local camera
+    /// id and the mode holding its setup (FUN_140af8600: m_178 clear), CameraMgr::FUN_140aeb950 (camera.cpp:1728-1764) steps
+    /// the id's variant (<see cref="Ms2.Ui.LocalCameraCycle.Next"/>) and the mode jumps there (FUN_140d4fa60).
+    /// </summary>
+    public bool ChangeLocal()
+    {
+        if (mode != LocalTarget || local == null) return false;
+        int id = local.Setup.LocalCameraId;
+        if (id != 0 && local.Steady && Cycle.Next(id) is { } s) local.Jump(s, localTarget);
         return true;
     }
 

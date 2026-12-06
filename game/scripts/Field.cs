@@ -429,6 +429,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Triggers.Bind(TriggerCamera, packs);   // the camera trigger objects' steps
         // WorldService::FUN_141bbd640 (worldservice_1.cpp:10223-10253): the field's local cameras into CameraMgr
         TriggerCamera.Setups.AddRange(Ms2.Ui.LocalCameraSetup.All(map.Entities));
+        // WorldService (worldservice_1.cpp:6951-6952): with useFileSetting, LoadMapLocalTargetCamera reads the field's camera
+        // file's local camera variants (the concert dialog's camera button steps through them)
+        try { TriggerCamera.Cycle.Load(TriggerCamera.Setups, Ms2.Formats.World.LocalTargetCameraFile.Load(packs, fieldData)); }
+        catch (Exception ex) { GD.PushWarning("local camera file: " + ex.Message); }
         TriggerCamera.Bind(this, this);
         TriggerCamera.LooseConstants = (looseFinalConst, looseNowConst, looseUpdateConst);
         TriggerCamera.ObjectPosition = id => ObjectPosition?.Invoke(id);   // made once a field: the boss mode reads its boss per frame
