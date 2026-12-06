@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Maple2.PacketLib.Tools;
 using Ms2.Net;
 using Ms2.Net.Packets;
@@ -6,7 +7,7 @@ using NUnit.Framework;
 
 namespace Ms2.Net.Tests;
 
-/// <summary>SkillDamage: GMS2 mode 4 is returned as Raw and the KMS 18-byte mode 3 (build 2495's i32) is read at the width it carries; the
+/// <summary>SkillDamage: GMS2 modes 4, 7 and 8 read the KMS fields and the KMS 18-byte mode 3 (build 2495's i32) is read at the width it carries; the
 /// recorded mode-3 forms are covered by SkillDamageMode3Tests. Layouts: the GMS2 packet layout notes §B2 and §B3.</summary>
 public class RcSkillDamageLayoutTests {
     // gms2 recording: packet 6507, 26 bytes
@@ -38,9 +39,22 @@ public class RcSkillDamageLayoutTests {
         }
     }
 
-    [Test] public void Gms2Modes7And8StayRawAndModeFourOnKmsReadsTheSameFields() {
-        var d = SkillDamage.Read(new ByteReader(new byte[] { 7, 1, 2, 3 }), ProtocolProfile.Gms2);
-        Assert.That(d.Raw, Is.EqualTo(new byte[] { 1, 2, 3 }));
+    [Test] public void Modes7And8ReadTheSameFieldsOnBothProfiles() {
+        // mode 7: target 0x11, count 2, released ids 5 and 6
+        byte[] m7 = RcPkt.Hex("07", "11000000", "02000000", "05000000", "06000000");
+        // mode 8: cast uid 9, created, skill 10000001, level 3, owner 0x22, caster 0x33
+        byte[] m8 = RcPkt.Hex("08", "0900000000000000", "01", "81969800", "0300", "22000000", "33000000");
+        foreach (var profile in new[] { ProtocolProfile.Kms2525, ProtocolProfile.Gms2 }) {
+            var r = new ByteReader(m7);
+            var d = SkillDamage.Read(r, profile);
+            Assert.That(d.Raw, Is.Null, $"{profile} mode 7");
+            Assert.That((d.TargetId, d.Released), Is.EqualTo((0x11, new List<int> { 5, 6 })), $"{profile} mode 7");
+            r = new ByteReader(m8);
+            d = SkillDamage.Read(r, profile);
+            Assert.That(d.Raw, Is.Null, $"{profile} mode 8");
+            Assert.That((d.CastUid, d.Create, d.SkillId, d.Level, d.OwnerId, d.CasterId),
+                Is.EqualTo((9L, true, 10000001, (short) 3, 0x22, 0x33)), $"{profile} mode 8");
+        }
         var k = SkillDamage.Read(new ByteReader(Gms2Mode4a), ProtocolProfile.Kms2525);
         Assert.That((k.TargetId, k.BuffId, k.Value1), Is.EqualTo((3639778, 3494349, 600L)));
     }

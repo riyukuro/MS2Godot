@@ -240,16 +240,16 @@ public class BattleRecordTests {
     }
 
     [Test]
-    public void OnGms2ModesSevenAndEightStayRaw() {
-        // their GMS2 layouts are not known (mode 4 is the KMS heal on GMS2, see RcSkillDamageLayoutTests): a read that guesses could throw, and a replay has no per-packet catch
+    public void OnGms2ModesSevenAndEightReadTheirFields() {
+        // the GMS2 client reads both like KMS (jump table 0x140c159d0: mode 7 0x140c15925, mode 8 0x140c17740), so a GMS2 replay sees the released ids and the cast
         static SkillDamage Gms(Action<ByteWriter> write) {
             var w = new ByteWriter(); write(w);
             return SkillDamage.Read(new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()), ProtocolProfile.Gms2);
         }
         var g = Gms(w => { w.WriteByte(7); w.WriteInt(40); w.WriteInt(2); w.WriteInt(41); w.WriteInt(42); });
-        var c = Gms(w => { w.WriteByte(8); w.WriteLong(9001); w.WriteByte(0); w.WriteByte(0); });
-        Assert.That((g.Mode, g.Raw?.Length, c.Mode, c.Raw?.Length), Is.EqualTo(((byte) 7, (int?) 16, (byte) 8, (int?) 10)));
-        Assert.That((g.Released, c.Create), Is.EqualTo(((List<int>) null, false)));
+        var c = Gms(w => { w.WriteByte(8); w.WriteLong(9001); w.WriteBool(true); w.WriteInt(10000001); w.WriteShort(3); w.WriteInt(5); w.WriteInt(6); });
+        Assert.That((g.Mode, g.Raw, c.Mode, c.Raw), Is.EqualTo(((byte) 7, (byte[]) null, (byte) 8, (byte[]) null)));
+        Assert.That((g.TargetId, g.Released, c.CastUid, c.Create, c.SkillId), Is.EqualTo((40, new List<int> { 41, 42 }, 9001L, true, 10000001)));
     }
 
     [Test]

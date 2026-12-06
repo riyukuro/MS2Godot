@@ -99,14 +99,11 @@ public sealed class SkillDamage {
     /// recording of an older build (2495, the fire dragon dungeon's 18-byte mode 3) ends in an i32: there 4 bytes left after the flag ->
     /// i32, widened to long; anything else stays i64 as the client reads it.
     /// Mode 4 (the heal, OnHeal scenestategame.cpp:5685) has the KMS layout on GMS2: 26 bytes in every recording.
-    /// STILL-OPEN: the GMS2 layouts of modes 7 and 8 are not known (no recording); they stay Raw there, so a different layout cannot throw.</summary>
+    /// Modes 7 and 8 have the KMS layout on GMS2 too: the GMS2 client's SkillDamage switch (jump table 0x140c159d0) reads mode 7 as
+    /// i32 target, i32 count, count x i32 (0x140c15925) and mode 8 as i64, bool, then i32, i16, i32, i32 when set (0x140c17740).</summary>
     public static SkillDamage Read(ByteReader r, ProtocolProfile profile) {
         bool gms = profile.IsGms2;
         var d = new SkillDamage { Mode = r.ReadByte() };
-        if (gms && d.Mode is 7 or 8) {
-            d.Raw = r.ReadBytes(r.Available);
-            return d;
-        }
         switch (d.Mode) {
             case 0: {
                 d.CastUid = r.ReadLong(); d.OwnerId = r.ReadInt(); d.SkillId = r.ReadInt(); d.Level = r.ReadShort();
