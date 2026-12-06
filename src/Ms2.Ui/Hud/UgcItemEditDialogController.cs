@@ -4,7 +4,7 @@ using Ms2.Quest;
 namespace Ms2.Ui.Hud;
 
 /// <summary>CUGCDesignData's fields the dialog reads: the design's item, its grade, its price type and the sale price.</summary>
-public sealed record UgcDesignInfo(int ItemId, int ItemGrade, int PriceType, long SalePrice, bool Visible = true);
+public sealed record UgcDesignInfo(int ItemId, int ItemGrade, int PriceType, long SalePrice, bool Visible = true, long Price = 0);
 
 /// <summary>One category of the dialog's category drop down (ShopCategoryTable's SortTabInfo): label, id and whether it sorts by gender.</summary>
 public sealed record UgcCategory(string Label, int Id, bool SortGender);
@@ -450,7 +450,7 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
     }
 
     /// <summary>FUN_1418fec00(type, price): the price text. STILL-OPEN: the currency icon markup; the number only.</summary>
-    static string FormatPrice(long price) => price.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+    internal static string FormatPrice(long price) => price.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>OnMesoPriceBox (@0x141b459d0): yes in the screenshot mode asks the screenshot box (FUN_141b461b0); else the upload sent.</summary>
     bool OnMesoPriceBox(int button, MessageBoxData box)

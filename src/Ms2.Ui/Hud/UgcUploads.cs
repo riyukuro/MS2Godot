@@ -152,6 +152,8 @@ public sealed class UgcUploadCtrl
     public string Path { get; set; } = "";
     /// <summary>m_strResult: the file to post.</summary>
     public string Result { get; set; } = "";
+    /// <summary>m_itemId: the item a blueprint upload edits (0 for a new blueprint).</summary>
+    public long ItemUid { get; set; }
 
     /// <summary>
     /// PrepareUpload(0). Kind 5 is FUN_1418a43d0 (ugcviewerequip.cpp:1579): no file gives 0xb, else the file's
@@ -178,6 +180,12 @@ public sealed class UgcManager
     public const int UploadDialogId = 0x4e56;
     /// <summary>The equip / cube / mount upload's dialog (UIUGCItemEditDialog, eUI_4e69).</summary>
     public const int EquipDialogId = 0x4e69;
+    /// <summary>UIItemBlueprintCreateDialog's UI id.</summary>
+    public const int BlueprintDialogId = 0x4f7b;
+    /// <summary>The blueprint upload kind (the upload dialog's m_188 9; its icon file is kind 0xd1 on the viewer's image).</summary>
+    public const int BlueprintKind = 9;
+    /// <summary>The feature table's id 0xe9 (the blueprint create dialog's upload).</summary>
+    public const int BlueprintFeature = 0xe9;
     /// <summary>FUN_141026920(3 / 5): the image folder of the banner and profile kinds.</summary>
     public const string ImageFolder = @".\Custom\Image";
     public const string ThumbnailFolder = @".\Custom\Thumbnail";
@@ -225,6 +233,10 @@ public sealed class UgcManager
     public Action<int> ToggleDialog;
     /// <summary>The open upload dialog (FindDialog(0x4e56) as UIUGCImageUploadDialog).</summary>
     public Func<UgcImageUploadController> UploadDialog = () => null;
+    /// <summary>The open blueprint create dialog (FindObject(0x4f7b)), null when it is not up.</summary>
+    public Func<UgcBlueprintCreateDialogController> BlueprintDialog = () => null;
+    /// <summary>The feature table's id <see cref="BlueprintFeature"/> is on for this client's data.</summary>
+    public Func<bool> BlueprintFeatureOn = () => true;
     /// <summary>FindMyInfoDialog(0x2711), null when it is not up.</summary>
     public Func<MyInfoController> MyInfo;
     public Func<bool> HasLocalPlayer = () => false;
@@ -286,6 +298,29 @@ public sealed class UgcManager
         if (UploadBlocked()) return false;
         if (Mode() == 1) { CommonNotice?.Invoke(0x2e7); return false; }
         Current = new UgcUploadCtrl { Kind = 0, Dialog = EquipDialogId, User = User() };
+        return true;
+    }
+
+    /// <summary>SetCurrentUpload (the blueprint dialog's own upload becomes the current one, or null clears it).</summary>
+    public void SetCurrentUpload(UgcUploadCtrl ctrl) => Current = ctrl;
+
+    /// <summary>
+    /// ShowUploadInDialog (@0x141880490): no upload gives false; mode 1 notice 0x2e7 and false; the feature 0xe9 off false;
+    /// RequestCloseDialog(0x4e56); OpenExclusiveUploadDialog(0x4e56) (a dialog that is still up refuses, else 0x4e69 and
+    /// 0x4e70 close). Then the upload becomes the current one for dialog 0x4e56, toggled open.
+    /// </summary>
+    public bool ShowUploadInDialog(UgcUploadCtrl ctrl)
+    {
+        if (ctrl == null) return false;
+        if (Mode() == 1) { CommonNotice?.Invoke(0x2e7); return false; }
+        if (!BlueprintFeatureOn()) return false;
+        CloseDialog?.Invoke(UploadDialogId);
+        if (DialogOpen(UploadDialogId)) return false;
+        CloseDialog?.Invoke(EquipDialogId);
+        CloseDialog?.Invoke(0x4e70);
+        Current = ctrl;
+        ctrl.Dialog = UploadDialogId;
+        ToggleDialog?.Invoke(UploadDialogId);
         return true;
     }
 

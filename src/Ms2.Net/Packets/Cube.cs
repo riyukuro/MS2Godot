@@ -701,3 +701,12 @@ public sealed record ResponseCubeBill(byte Mode, int Arg, IReadOnlyList<KeyValue
     /// <summary>The row count the packet carried (nCount; the map can hold fewer when a pay type repeats).</summary>
     public int Count { get; init; }
 }
+
+/// <summary>CUgcManager::SendRequestCube (@0x14188feb0, ugcmanager_4.cpp:3921): RequestCube (0x37) with the u8 0x3f and nothing
+/// else; the blueprint create dialog's agreed terms ask the server for a new blueprint upload with it.</summary>
+public sealed record BlueprintUploadRequest : IOutPacket
+{
+    public const byte Mode = 0x3f;
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w) => w.WriteByte(Mode);
+}

@@ -56,8 +56,11 @@ public sealed class UgcImageUploadController : UiController, IMessageBoxListener
         BuildFileList();
     }
 
-    /// <summary>IsUploadKind (@0x141b3a780) for the kind ported: the profile kind with the profile viewer.</summary>
-    static bool IsUploadKind(UgcUploadCtrl ctrl) => ctrl.Kind == UgcManager.ProfileKind && ctrl.Viewer is ProfileUploadViewer;
+    /// <summary>IsUploadKind (@0x141b3a780) for the kinds ported: the profile kind with the profile viewer, the blueprint kind (9, and
+    /// its icon kind 0xd1) with the blueprint image viewer.</summary>
+    static bool IsUploadKind(UgcUploadCtrl ctrl) =>
+        ctrl.Kind == UgcManager.ProfileKind && ctrl.Viewer is ProfileUploadViewer
+        || ctrl.Kind is UgcManager.BlueprintKind or 0xd1 && ctrl.Viewer is UgcBlueprintImageViewer;
 
     /// <summary>vfunc_67 (@0x141b39b40): UIDialog's close, then CUgcManager::OnUploadResult(0x4e56), m_188 0.</summary>
     public override void Close()
@@ -190,12 +193,19 @@ public sealed class UgcImageUploadController : UiController, IMessageBoxListener
     /// <summary>
     /// UploadFile: -1 gives box 0x2e0; a file that is not the previewed one on disk the "noexist" box 0x2e2; else the terms
     /// box of bit 3, title 0x9d5 and text 0x9cf (kind 6: bit 4 / 0x9d6; kind 8: bit 9 / 0x9d7). The banner's price check
-    /// (0x34) and the blueprint kinds (9, 0xd1) are not opened here.
+    /// (0x34) is not opened here. The blueprint kinds (9, 0xd1) hand the file to the blueprint dialog and close (after the exists check).
     /// </summary>
     void UploadFile(int i)
     {
         if (i == -1) { Manager.Box?.Invoke(0x2e0, null, ""); return; }
         if (!Manager.IsCurrentUploadFile(i)) { Manager.Box?.Invoke(0x2e2, this, "noexist"); return; }
+        if (OpenKind is UgcManager.BlueprintKind or 0xd1)
+        {
+            // the blueprint's file is taken by its dialog (FileChosen), which asks the terms itself; this dialog closes
+            Manager.BlueprintDialog()?.FileChosen();
+            Close();
+            return;
+        }
         var (bit, title) = OpenKind switch { 6 => (4, 0x9d6), 8 => (9, 0x9d7), _ => (3, 0x9d5) };
         MessageBoxQueue.ShowTerms(this, bit, title, 0x9cf);
     }

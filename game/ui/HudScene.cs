@@ -2105,6 +2105,7 @@ public partial class HudScene : Node, IUiStageHost
                     if (live.Items.Get(uid) is not { } e || Ms2.Ui.Hud.InventoryController.ToItem(e, hudModel.Tables.Items) is not { } item) return;
                     if (item.Data?.IsCashItem == true) PlayItemSound(item.Data);
                     ChatLog.AddItemLine(item, (uint)count);
+                    if (blueprintCreate is { IsClosed: false } bpc) bpc.OnItemEditComplete(item);   // FUN_140c36b40: the made blueprint
                     live.AutoEquip.OnNewItem(item);   // :2856-2860 with feature 0xe8: an equipment item to FUN_140a66ae0
                     if (Ms2Godot.Net.LiveSession.LiveCheck)
                         GD.Print($"live: new item {item.ItemId} uid {uid}: auto-equip pending {live.AutoEquip.PendingItem}, queued {live.AutoEquip.QueuedCount}");
@@ -4287,11 +4288,13 @@ public partial class HudScene : Node, IUiStageHost
             Box = (id, listener, tag) => Ms2.Ui.Hud.MessageBoxQueue.ShowCommon(id, 0, listener, tag),   // FUN_140d73bc0(id, 0, ..)
             TextBox = text => Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(text, 0, null, ""),
             DialogOpen = id => id == Ms2.Ui.Hud.UgcManager.UploadDialogId ? uploadDialog is { IsClosed: false }
-                : id == Ms2.Ui.Hud.UgcManager.EquipDialogId && ugcItemEdit is { IsClosed: false },
+                : id == Ms2.Ui.Hud.UgcManager.EquipDialogId ? ugcItemEdit is { IsClosed: false }
+                : id == Ms2.Ui.Hud.UgcManager.BlueprintDialogId && blueprintCreate is { IsClosed: false },
             CloseDialog = id =>
             {
                 if (id == Ms2.Ui.Hud.UgcManager.UploadDialogId && uploadDialog is { IsClosed: false }) uploadDialog.Close();
                 else if (id == Ms2.Ui.Hud.UgcManager.EquipDialogId && ugcItemEdit is { IsClosed: false }) ugcItemEdit.Close();
+                else if (id == Ms2.Ui.Hud.UgcManager.BlueprintDialogId && blueprintCreate is { IsClosed: false }) blueprintCreate.Close();
             },
             ToggleDialog = id =>
             {
@@ -4300,6 +4303,8 @@ public partial class HudScene : Node, IUiStageHost
                 else OpenUploadDialog();
             },
             UploadDialog = () => uploadDialog is { IsClosed: false } ? uploadDialog : null,
+            BlueprintDialog = () => blueprintCreate is { IsClosed: false } ? blueprintCreate : null,
+            BlueprintFeatureOn = () => Ms2.Ui.LobbyFeatures.IsEnabledByName(assets.Packs, Ms2.Ui.FeatureTable.Names[Ms2.Ui.Hud.UgcManager.BlueprintFeature - 1]),
             MyInfo = () => myInfo is { IsClosed: false } ? myInfo : null,
             HasLocalPlayer = () => true,    // the HUD is the field's, over the own player
             InField = () => true,
@@ -4337,14 +4342,18 @@ public partial class HudScene : Node, IUiStageHost
 
     /// <summary>
     /// CUIService::ToggleDialog(0x4e69) after CUgcManager::OpenEquipUpload: the item design dialog's movie over the HUD. STILL-OPEN:
-    /// the design table, the avatar preview and the item upload post (see <see cref="Ms2.Ui.Hud.UgcItemEditDialogController"/>), so
-    /// the hooks stay at their defaults.
+    /// the avatar preview and the item upload post (see <see cref="Ms2.Ui.Hud.UgcItemEditDialogController"/>), so those hooks stay at
+    /// their defaults; the design rows are the UGCDesign table's.
     /// </summary>
     public Ms2.Ui.Hud.UgcItemEditDialogController OpenUgcItemEdit()
     {
         if (ugcItemEdit is { IsClosed: false }) return null;
         if (GuideRefusesOpen("UGCItemEditDialog")) return null;
-        var c = new Ms2.Ui.Hud.UgcItemEditDialogController(Ugc());
+        var c = new Ms2.Ui.Hud.UgcItemEditDialogController(Ugc())
+        {
+            Design = id => hudModel.Tables.UgcDesigns.Get(id)?.Info,
+            Designs = () => hudModel.Tables.UgcDesigns.All.Select(r => r.Info).ToList(),
+        };
         if (!c.Open()) return null;
         if (ugcItemEditMovie != null) { ugcItemEditMovie.Host.Unload(); ugcItemEditMovie.QueueFree(); ugcItemEditMovie = null; }
         BindBoxAnswers();
@@ -4356,6 +4365,41 @@ public partial class HudScene : Node, IUiStageHost
             if (ugcItemEditMovie == m) ugcItemEditMovie = null;
         };
         ugcItemEdit = c; ugcItemEditMovie = m;
+        uiRoot.AddChild(m);
+        return c;
+    }
+
+    Ms2.Ui.Hud.UgcBlueprintCreateDialogController blueprintCreate;   // UIItemBlueprintCreateDialog (0x4f7b) while its movie is loaded
+    MovieDialog blueprintCreateMovie;
+
+    /// <summary>
+    /// CUIService::ToggleDialog(0x4f7b) after OpenForItem: the blueprint creation dialog's movie over the HUD for the bag item of
+    /// <paramref name="itemUid"/> (0 = a new blueprint). STILL-OPEN: the item upload post, the icon image save and the owner name
+    /// (see <see cref="Ms2.Ui.Hud.UgcBlueprintCreateDialogController"/>), so those hooks stay at their defaults.
+    /// </summary>
+    public Ms2.Ui.Hud.UgcBlueprintCreateDialogController OpenBlueprintCreate(long itemUid = 0)
+    {
+        if (blueprintCreate is { IsClosed: false }) return null;
+        if (GuideRefusesOpen("ItemBlueprintCreateDialog")) return null;
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        var c = new Ms2.Ui.Hud.UgcBlueprintCreateDialogController(Ugc())
+        {
+            Design = id => hudModel.Tables.UgcDesigns.Get(id)?.Info,
+            FindItem = uid => live?.Items.Get(uid) is { } e ? Ms2.Ui.Hud.InventoryController.ToItem(e, hudModel.Tables.Items) : null,
+            BanText = text => (partyNameChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language)).CheckCharacterName(text, out var msg, false) == 0 ? null : msg,
+            Send = p => live?.SendUgc(p),
+        };
+        c.OpenForItem(itemUid);
+        if (blueprintCreateMovie != null) { blueprintCreateMovie.Host.Unload(); blueprintCreateMovie.QueueFree(); blueprintCreateMovie = null; }
+        BindBoxAnswers();
+        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        c.Unloaded += () =>
+        {
+            m.Host.Unload();
+            m.QueueFree();
+            if (blueprintCreateMovie == m) blueprintCreateMovie = null;
+        };
+        blueprintCreate = c; blueprintCreateMovie = m;
         uiRoot.AddChild(m);
         return c;
     }
@@ -5630,6 +5674,7 @@ public partial class HudScene : Node, IUiStageHost
         if (PartyWindowOpen) party.Process();      // UIPartyDialog::vfunc_15: the vote page's time, the ready marks' deadline
         ugc?.Update();             // CUgcManager::Update: the picked file's refresh
         ugcItemEdit?.Tick();       // UIUGCItemEditDialog vfunc_72: the design list refresh
+        if (blueprintCreate is { IsClosed: false } bpc) bpc.Tick();    // UIItemBlueprintCreateDialog vfunc_72: the create button's enable
         if (uploadDialog is { IsClosed: false } upload) upload.Tick();     // UIUGCImageUploadDialog::vfunc_72
         if (guild is { IsClosed: false }) guild.Tick();     // UIGuildDialog::vfunc_72 (@0x1419614e0): UpdateSkillInfo, PurgeExpiredRequests
         alignWidgets?.ProcessPendingLayout();      // the end of UISwfEntityManager::UpdateEntities

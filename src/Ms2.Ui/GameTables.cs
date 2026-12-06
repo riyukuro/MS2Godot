@@ -1367,6 +1367,10 @@ public sealed partial class GameTables
     /// <summary>GetBankSlotCount (@0x1408b6200) of an item id: 0 for 0 or an item without data.</summary>
     public int BankSlotCount(int itemId) => itemId == 0 ? 0 : Banks.SlotCountOf(Items.Get(itemId));
 
+    Ms2.Ui.Items.UgcDesignTable ugcDesigns;
+    /// <summary>CUGCDesignTable (GetXmlPath("Table", "UGCDesign.xml"), the locale folder first), read on first use.</summary>
+    public Ms2.Ui.Items.UgcDesignTable UgcDesigns => ugcDesigns ??= packs == null ? Ms2.Ui.Items.UgcDesignTable.Empty
+        : new Ms2.Ui.Items.UgcDesignTable(packs, Xml(TablePath.Resolve(packs, "ugcdesign.xml") ?? "table/ugcdesign.xml"));
     Ms2.Ui.Items.UgcMapSetItemTable ugcMapSetItems;
     /// <summary>CUGCMapSetItemTable (GetXmlPath("Table", "UGCMapSetItem.xml"), the locale folder first), read on first use.</summary>
     public Ms2.Ui.Items.UgcMapSetItemTable UgcMapSetItems => ugcMapSetItems ??= packs == null ? Ms2.Ui.Items.UgcMapSetItemTable.Empty
