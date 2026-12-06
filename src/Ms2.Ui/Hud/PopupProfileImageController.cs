@@ -8,7 +8,7 @@ namespace Ms2.Ui.Hud;
 /// clip (profile_ugc_balloon : PopupProfileImage) shows its normal or dead frame by obj.dead, loads obj.imgPath into its
 /// 50x50 picture and plays "_show" on open(obj); close() plays "_hide" (frame 32 hides it).
 /// <para>
-/// Who shows one: PC::vfunc_12 (pc.cpp:873-875) on every model load of a PC asks its entity (PC::vfunc_86 @0x141657470: made
+/// Who shows one: PC::vfunc_12 (pc.cpp:873-875) on the model load of a PC asks its entity (PC::vfunc_86 @0x141657470: made
 /// and started on first use) and starts it (vfunc_2); MyPC::vfunc_86 (@0x141523630) gives none, so the own player never
 /// shows one. The entity shows for PassengerProfileImageLifeTime, within PassengerProfileImageShowRange, while the PC's chat
 /// balloon is not up; any hide (the timer, the range, the balloon, the 0x620001e sub scene) runs vfunc_7, whose
@@ -19,7 +19,12 @@ namespace Ms2.Ui.Hud;
 /// (@0x141697260) none at all, so the manager's shown list stays empty in the client too; both are ported as read.
 /// </para>
 /// <para>
-/// The Entity::vfunc_8 action state 0x3f, hidden and buff tests take <see cref="PcHudFeed"/>.
+/// The Entity::vfunc_8 action state 0x3f, hidden and buff tests take <see cref="PcHudFeed"/>. PC::vfunc_12 runs once per
+/// PC entity: WorldService::OnActorAdded (@0x141bbfb50) on the actor of the entity CreateObjectEntity (@0x141bbaf00) made;
+/// a field PC's model path is never changed after (GameObject::ChangeModel's callers are the entity's vfunc_9, AvatarPC,
+/// CloneCube and the npc), worn items load as their own KFM entities (CItemService::OnActorAdded), a ride is its own
+/// Ridee entity (Ridee::vfunc_12 runs PCBase's, not PC's) and StateTransform plays an animation and an effect. So the
+/// picture starts once per PC added to the field, and again only when the PC is added again.
 /// </para>
 /// </summary>
 public sealed class PopupProfileImageController : UiController
