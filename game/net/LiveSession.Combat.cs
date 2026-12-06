@@ -368,6 +368,7 @@ public partial class LiveSession
             if (await live.PvpStep(step, hud, frames, until, Shot, Check)) continue;     // the field PvP steps (LiveSession.PvpRuns.cs)
             if (await live.PetStep(step, hud, frames, until, Shot, Check)) continue;     // the own pet steps (LiveSession.PetRuns.cs)
             if (await live.BirthdayStep(step, hud, frames, until, Shot, Check)) continue;     // the birthday card and wedding billboard steps (LiveSession.BirthdayRuns.cs)
+            if (await live.CharacterStep(step, hud, frames, until, Shot, Check)) continue;    // the title step (LiveSession.CharacterRuns.cs)
             if (await live.HomeCameraStep(step, hud, frames, until, Shot, Check)) continue;     // the home camera steps (LiveSession.HomeCameraRuns.cs)
             if (await live.TalkWalkStep(step, frames, until, Shot, Check)) continue;     // a talk with a walking npc (LiveSession.TalkWalk.cs)
             if (await live.TalkFarStep(step, frames, until, Shot, Check)) continue;     // a talk the pc walks far from (LiveSession.TalkFar.cs)
