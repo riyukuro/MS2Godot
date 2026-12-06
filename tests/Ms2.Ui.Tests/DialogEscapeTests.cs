@@ -157,6 +157,8 @@ public class DialogEscapeTests
         Assert.That(end, Is.GreaterThan(start), "the walk line");
         string keys = hud[start..hud.LastIndexOf('\n', end)];   // up to the walk's own line
         keys = keys.Replace("Key.Escape && Ms2.Ui.Hud.DialogGates.EscapeKey(MovieDialog.Live, true)", "");   // the walk under text focus
+        // the open popup menu is in the key walk's layer 0, asked before every dialog (UIPopUpMenu::vfunc_13, AddToLayer(this, 0))
+        keys = keys.Replace("Key.Escape && !Ms2.Ui.InputBlock.TextFieldFocused() && popupMenu?.EscapeKey() == true", "");
         foreach (var hand in new[] { "famePointBoard.Close", "FamePointBoardOpen", "levelUpGuide.Close", "learningQuest.Close",
                                      "ItemEnchantKeys", "itemEnchant.Close", "TreasureMapKeys", "treasureMap.Close",
                                      "ItemMergeKeys", "itemMerge.Close", "Key.Escape &&", "GuildKeys", "MailKeys", "TradeKeys",

@@ -298,4 +298,3 @@ public sealed class BannerController : UiController
         Host.Set(e.Clip, "y", (double)y);
     }
 }
-
