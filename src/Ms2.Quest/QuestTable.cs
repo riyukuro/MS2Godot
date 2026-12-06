@@ -49,7 +49,6 @@ public sealed class QuestData
     /// added once per list in quest id order.
     /// </summary>
     public readonly List<uint> Following = new();
-    internal readonly List<uint> RequiredBy = new(), SelectableBy = new();
     /// <summary>&lt;summonPortal&gt; fieldID / portalID (m_318.m_0 / m_4): a progress talk on such a quest sends Quest mode 0x12.</summary>
     public int SummonPortalField, SummonPortalId;
     /// <summary>basic alliance (m_4c, Parse_14021a330): 0 none, 1 darkwind .. 5 greenhood, 6 .. 8 the expedition ones, 9 georg.</summary>
@@ -755,12 +754,16 @@ public sealed partial class QuestTable
                 }
             }
 
+        // once per list: this quest is the only one adding its own id in this pass, so only a quest named twice in its own
+        // require (or selectable) list could add it twice; the first time it is named adds it. A second BuildIndexes (after
+        // more AddQuests) builds the lists again from the start, in id order.
+        foreach (var d in quests.Values) d.Following.Clear();
         foreach (var (id, d) in quests)
         {
-            foreach (uint r in d.RequireQuest)
-                if (quests.TryGetValue(r, out var other) && !other.RequiredBy.Contains(id)) { other.RequiredBy.Add(id); other.Following.Add(id); }
-            foreach (uint r in d.SelectableQuest)
-                if (quests.TryGetValue(r, out var other) && !other.SelectableBy.Contains(id)) { other.SelectableBy.Add(id); other.Following.Add(id); }
+            for (int i = 0; i < d.RequireQuest.Length; i++)
+                if (Array.IndexOf(d.RequireQuest, d.RequireQuest[i]) == i && quests.TryGetValue(d.RequireQuest[i], out var other)) other.Following.Add(id);
+            for (int i = 0; i < d.SelectableQuest.Length; i++)
+                if (Array.IndexOf(d.SelectableQuest, d.SelectableQuest[i]) == i && quests.TryGetValue(d.SelectableQuest[i], out var other)) other.Following.Add(id);
         }
 
         foreach (int chain in chapterOrder)
