@@ -338,7 +338,7 @@ public partial class HudScene : Node, IUiStageHost
             liveSession.GuideKeysOf = null; liveSession.GuideKeyDownOf = null; if (liveSession.GuideHud == this) liveSession.GuideHud = null; if (liveSession.TargetBar == TargetBar) liveSession.TargetBar = null; if (liveSession.StanceBar == StanceBar) liveSession.StanceBar = null; if (liveSession.KillCount == KillCount) liveSession.KillCount = null; }
         unwatchNotices?.Invoke();
         unwatchNotices = null;
-        if (liveHome != null) { liveHome.HomeOptions = null; liveHome.HomeInfoApplied -= OnHomeInfoApplied; liveHome.SaveSlotsUpdated -= OnSaveSlotsUpdated; UnbindCubeBill(liveHome); UnbindHomeInfo(); liveHome = null; }
+        if (liveHome != null) { liveHome.HomeOptions = null; liveHome.HomeInfoApplied -= OnHomeInfoApplied; liveHome.SaveSlotsUpdated -= OnSaveSlotsUpdated; UnbindCubeBill(liveHome); UnbindHomeInfo(); UnbindRealEstate(); liveHome = null; }
         unwatchChat?.Invoke();
         unwatchChat = null;
         unwatchCommunityPopup?.Invoke();
@@ -1332,8 +1332,10 @@ public partial class HudScene : Node, IUiStageHost
             live.SaveSlotsUpdated += OnSaveSlotsUpdated;
             BindCubeBill(live);
             BindHomeInfo(live);
+            BindRealEstate(live);
             OpenHomeMenuOnEntry();
             OpenHomeInfoOnEntry();
+            OpenHomeResizeOnEntry();
             Action<Ms2.Net.Packets.ChatMessage, Func<Ms2.Net.Packets.WeddingChatHall>> onChat = ChatLog.OnUserChat;
             live.UserChat += onChat;
             Action<Ms2.Net.Packets.ChatItemLinks> onLinks = ChatLog.OnItemLinks;
@@ -1955,9 +1957,10 @@ public partial class HudScene : Node, IUiStageHost
         worldLoadPending = false;
         ScreenMask();
         if (systemText == null && SystemText != null && systemTextSlot != null && IsInstanceValid(systemTextSlot)) LoadSystemText();
-        gameMenu?.UpdateHomeMenu();   // the game menu outlives the field: its home entry follows the new field. A stand-in: the client runs UpdateContractAndHomeMenu from RefreshMenu (the menu's OnLoadComplete and its dirty flag, uigamemenudialog.cpp:855, 1070-1072) and from the UGC events 5/6 (vfunc_ugc_5/6, :2222-2236), which come from ResponseCube 4 and 7 (a plot bought or given up, scenestategame.cpp:9939, 9971; not ported); its click re-asks the same test (:1841-1849)
+        gameMenu?.UpdateHomeMenu();   // the game menu outlives the field: its home entry follows the new field. A stand-in: the client runs UpdateContractAndHomeMenu from RefreshMenu (the menu's OnLoadComplete and its dirty flag, uigamemenudialog.cpp:855, 1070-1072) and from the UGC events 5/6 (vfunc_ugc_5/6, :2222-2236), which come from ResponseCube 4 and 7 (a plot bought or given up, scenestategame.cpp:9939, 9971; also bound in HudScene.RealEstate); its click re-asks the same test (:1841-1849)
         OpenHomeMenuOnEntry();
         OpenHomeInfoOnEntry();
+        OpenHomeResizeOnEntry();
     }
 
     static string ArgField()
@@ -4006,6 +4009,7 @@ public partial class HudScene : Node, IUiStageHost
         c.OwnPetInfo = () => Ms2Godot.Net.LiveSession.Instance?.OwnPetMenuInfo();   // uigamemenudialog.cpp:1513-1518
         c.TogglePetAuto = () => Ms2Godot.Net.LiveSession.Instance?.TogglePetAuto() ?? 0;   // OnPetAttack: SendRequestPet
         c.MenuAction += GameMenuAction;
+        c.Button += GameMenuButton;   // OnContract (uigamemenudialog.cpp:2170-2183)
         if (portrait == null && (portrait = PortraitView.Create(assets.Packs, Settings.NifXml)) != null) AddChild(portrait);
         // AddChild, not slot.AddSibling: add_sibling moves the node after it is parented, undoing the layer insert (DialogLayerOrder.Added).
         slot.GetParent().AddChild(gameMenuMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow())));

@@ -387,6 +387,85 @@ public sealed record ResponseCubeResize(byte Mode, byte Error, byte? Area, byte?
 }
 
 /// <summary>
+/// ResponseCube 2, a plot taken (scenestategame.cpp:9913-9934): u8 error; error 0: i32 plot, i32 block, unicode name, i64
+/// (unused), i64 owner. The owner goes into the plot owners (CubeMapInformationService FUN_1410c4240); when it is the own
+/// account the client sends RequestCube 0x15 with the name. An error is ShowBuildNotice.
+/// </summary>
+public sealed record ResponseCubePlotOwner(byte Error, int Plot, int Block, string Name, long Unused, long OwnerId)
+{
+    public const byte Mode = 2;
+
+    /// <summary>Reads after the mode byte; the client reads no more.</summary>
+    public static ResponseCubePlotOwner Read(ByteReader r)
+    {
+        byte error = r.ReadByte();
+        if (error != 0) return new ResponseCubePlotOwner(error, 0, 0, "", 0, 0);
+        int plot = r.ReadInt();
+        int block = r.ReadInt();
+        string name = r.ReadUnicodeString();
+        long unused = r.ReadLong();
+        long owner = r.ReadLong();
+        return new ResponseCubePlotOwner(0, plot, block, name, unused, owner);
+    }
+}
+
+/// <summary>
+/// ResponseCube 5, a plot let go (scenestategame.cpp:9946-9958): u8 error; error 0: i32 plot, i32 block, u8 flag; the owner
+/// leaves the plot owners (FUN_1410c44b0(plot, block, flag == 0)). An error is ShowBuildNotice.
+/// </summary>
+public sealed record ResponseCubePlotRelease(byte Error, int Plot, int Block, bool Flag)
+{
+    public const byte Mode = 5;
+
+    public static ResponseCubePlotRelease Read(ByteReader r)
+    {
+        byte error = r.ReadByte();
+        if (error != 0) return new ResponseCubePlotRelease(error, 0, 0, false);
+        int plot = r.ReadInt();
+        int block = r.ReadInt();
+        bool flag = r.ReadByte() != 0;
+        return new ResponseCubePlotRelease(0, plot, block, flag);
+    }
+}
+
+/// <summary>
+/// ResponseCube 4, the home contract made (scenestategame.cpp:9936-9944): no body. With a local player the client runs
+/// UIUGCEventDispatcher::vfunc_5 (the plot window's SetContractEffect), plays "ugc_buyland" and "PC_buy_house"
+/// (DAT_143ae79a0 / DAT_143ae79a8, :1218 / :1203) and shows system notice 0x6f1.
+/// </summary>
+public static class ResponseCubeContract
+{
+    public const byte Mode = 4;
+    public const int Notice = 0x6f1;
+    public const string LandSound = "ugc_buyland", HouseSound = "PC_buy_house";
+}
+
+/// <summary>
+/// ResponseCube 7, the home given up (scenestategame.cpp:9959-9976): u16 reason, u8 flag, i32, i32. Reason 0x75 shows
+/// system notice 0x6c1, any other 0x6f2; with a local player UIUGCEventDispatcher::vfunc_6 runs and "ugc_sellland"
+/// (DAT_143ae79b0, :1221) plays. The flag only picks returnHomeSkillMerat into a local the client never reads.
+/// </summary>
+public sealed record ResponseCubeForfeit(ushort Reason, bool Flag, int Map, int Plot)
+{
+    public const byte Mode = 7;
+    public const ushort ExpiredReason = 0x75;
+    public const string Sound = "ugc_sellland";
+
+    /// <summary>The notice the client shows: 0x6c1 for reason 0x75, else 0x6f2.</summary>
+    public int Notice => Reason == ExpiredReason ? 0x6c1 : 0x6f2;
+
+    /// <summary>Reads after the mode byte; the client reads no more.</summary>
+    public static ResponseCubeForfeit Read(ByteReader r)
+    {
+        ushort reason = r.ReadUShort();
+        bool flag = r.ReadByte() != 0;
+        int a = r.ReadInt();
+        int b = r.ReadInt();
+        return new ResponseCubeForfeit(reason, flag, a, b);
+    }
+}
+
+/// <summary>
 /// Inbound LoadCubes mode 0 (RecvOp 0x6A, commonfiles/opcodes.h:114), the house's cubes: CSceneStateGame::OnLoadCubes
 /// (@0x141728110, scenestategame.cpp:10857-10897). u8 mode; mode 0: u8 the floor state (FUN_1410c3f50), i32 n, then n
 /// cubes of i32 the packed cell (FUN_1408a0400), i64 owner, the CubeItemInfo (CubeItemInfo(CInPacket), ugcmapoptions.cpp:91),

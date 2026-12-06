@@ -234,7 +234,7 @@ public sealed class TalkCinematicController : UiController
     /// sell-ugc-map dialog (0x4e82) toggles; then mode 2. True when the player has no home.
     /// </summary>
     public Func<bool> HasNoHome = () => false;
-    /// <summary>The sell-ugc-map dialog (0x4e82) of CSellUGCMapCinematicComponent (:1190); no listener until the dialog is ported.</summary>
+    /// <summary>The sell-ugc-map dialog (0x4e82) of CSellUGCMapCinematicComponent (:1190): the HUD toggles RealEstateSell.</summary>
     public event Action ToggleSellUgcMapDialog;
     /// <summary>
     /// CChangeJobComponent::OnMessage (cinematiccomponent.cpp:984-1002): the confirm box's first button sends Job mode 2 with the talk

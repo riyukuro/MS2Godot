@@ -55,6 +55,36 @@ public sealed class CubePlots
     /// <summary>fe8: the pair's sale state and value, or null.</summary>
     public (byte State, long Value)? SaleState(int plot, int block) => sales.TryGetValue((plot, block), out var s) ? s : null;
 
+    /// <summary>
+    /// The owner half of CubeMapInformationService::FUN_1410c4240 (@0x1410c4240, cubemapinformationservice_3.cpp:2535-2551),
+    /// ResponseCube 2: a pair that has an owner keeps it (false); else SetCubeOwner makes it and AddOwner keeps the first owner
+    /// of the id. STILL-OPEN: the plot's sale effect (m_strSaleEffect on the sale post entity, a visual).
+    /// </summary>
+    public bool SetOwner(int plot, int block, string name, long ownerId)
+    {
+        if (FindOwner(plot, block) != null) return false;
+        var owner = new Owner { Plot = plot, Block = block, OwnerId = ownerId, Name = name };
+        owners[(plot, block)] = owner;
+        ownersById.TryAdd(ownerId, owner);
+        return true;
+    }
+
+    /// <summary>
+    /// The owner half of FUN_1410c44b0 (@0x1410c44b0, :2553-2580), ResponseCube 5: the plot must be known (fd8) and the pair
+    /// owned, else nothing (false); then RemoveCubeOwner and RemoveOwner (f148 erases the owner id's entry, :1340-1344).
+    /// STILL-OPEN: the sale post entity check (ff8), the plot cube clear of the flag (FUN_1410c2a90), the own plot's marks
+    /// (FUN_1410ccc00) and FUN_1410cd440's mark list, all outdoor plot visuals.
+    /// </summary>
+    public bool RemoveOwner(int plot, int block)
+    {
+        if (!plots.Contains(plot)) return false;
+        var owner = FindOwner(plot, block);
+        if (owner == null) return false;
+        owners.Remove((plot, block));
+        ownersById.Remove(owner.OwnerId);
+        return true;
+    }
+
     /// <summary>OnLoadCubes modes 1-3 (:10902-10944), in the packet's order.</summary>
     public void Apply(LoadCubesPlots m)
     {

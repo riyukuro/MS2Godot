@@ -97,6 +97,15 @@ public partial class LiveSession
     /// <summary>After ResponseCube 0x14 stored the local player's home info (the changed flag UIUGCEventDispatcher::vfunc_7 gets).
     /// The client then asks the house visit question when the player has a home (scenestategame.cpp:10231-10236).</summary>
     public event Action<bool> HomeInfoApplied;
+    /// <summary>ResponseCube 4 with a local player: UIUGCEventDispatcher::vfunc_5, the plot window's contract effect.</summary>
+    public event Action HomeContracted;
+    /// <summary>ResponseCube 7: UIUGCEventDispatcher vfunc_6 (the plot was given up; the game menu and the minimap listen).</summary>
+    public event Action HomeForfeited;
+    /// <summary>A resize answer without error (scenestategame.cpp:10405-10550): the resize dialog's fill (FUN_140c2bf40 / FUN_140c2bf70).</summary>
+    public event Action HomeResized;
+    /// <summary>The talk's ToggleSellUgcMapDialog (cinematiccomponent.cpp:1191): ToggleDialog(0x4e82).</summary>
+    public event Action HomeSellToggled;
+    public void RaiseHomeSellToggled() => HomeSellToggled?.Invoke();
     /// <summary>The game event list's interact object shutdowns (GameEvent 0xB2, CGameEventValueManager
     /// ShutdownInteractObjectId); kept across fields, cleared with a new game scene.</summary>
     public readonly InteractObjectShutdowns InteractShutdowns = new();
@@ -417,6 +426,42 @@ public partial class LiveSession
                 if (resized.Error != 0) { ShowBuildNotice(resized.Error); return; }
                 bool ran = FieldCubeCells()?.Apply(resized) ?? false;
                 if (LiveCheck) GD.Print($"live: ResponseCube 0x{mode:x} area {resized.Area} height {resized.Height}{(ran ? ", area rule ran" : "")}");
+                HomeResized?.Invoke();
+                return;
+            }
+            case ResponseCubePlotOwner.Mode:
+            {
+                var taken = ResponseCubePlotOwner.Read(r);
+                if (taken.Error != 0) { ShowBuildNotice(taken.Error); return; }
+                bool set = FieldCubeCells()?.Plots.SetOwner(taken.Plot, taken.Block, taken.Name, taken.OwnerId) ?? false;
+                if (taken.OwnerId == accountId) Send(new HomeNameRequest(taken.Name));
+                if (LiveCheck) GD.Print($"live: ResponseCube 2 plot {taken.Plot} block {taken.Block} owner {taken.OwnerId}{(set ? ", owner set" : "")}");
+                return;
+            }
+            case ResponseCubePlotRelease.Mode:
+            {
+                var released = ResponseCubePlotRelease.Read(r);
+                if (released.Error != 0) { ShowBuildNotice(released.Error); return; }
+                bool removed = FieldCubeCells()?.Plots.RemoveOwner(released.Plot, released.Block) ?? false;
+                if (LiveCheck) GD.Print($"live: ResponseCube 5 plot {released.Plot} block {released.Block}{(removed ? ", owner removed" : "")}");
+                return;
+            }
+            case ResponseCubeContract.Mode:
+                // scenestategame.cpp:9936-9944: only with a local player
+                if (player == null || !IsInstanceValid(player)) return;
+                HomeContracted?.Invoke();
+                FieldAudio.Instance?.PlayUi(ResponseCubeContract.LandSound);
+                FieldAudio.Instance?.PlayUi(ResponseCubeContract.HouseSound);
+                SystemNoticeSink?.Invoke(MessageBoxData.Common(ResponseCubeContract.Notice));
+                if (LiveCheck) GD.Print("live: ResponseCube 4 contract made");
+                return;
+            case ResponseCubeForfeit.Mode:
+            {
+                var given = ResponseCubeForfeit.Read(r);
+                HomeForfeited?.Invoke();
+                SystemNoticeSink?.Invoke(MessageBoxData.Common(given.Notice));
+                if (player != null && IsInstanceValid(player)) FieldAudio.Instance?.PlayUi(ResponseCubeForfeit.Sound);
+                if (LiveCheck) GD.Print($"live: ResponseCube 7 home given up reason 0x{given.Reason:x} map {given.Map} plot {given.Plot}");
                 return;
             }
             case ResponseCubeHomeInfo.Mode: OnHomeInfo(ResponseCubeHomeInfo.Read(r, game.Profile)); return;
@@ -702,6 +747,9 @@ public partial class LiveSession
 
     Ms2.Ui.CubeCellMap FieldCubeCells() => triggerField != null && IsInstanceValid(triggerField) ? triggerField.Cubes?.Cells : null;
 
+    /// <summary>The loaded field's plot tables (CubeMapInformationService fe8 / f138) for the plot window; null without a field.</summary>
+    public Ms2.Ui.CubePlots FieldPlots => FieldCubeCells()?.Plots;
+
     /// <summary>Cubes were made in the field (CubeMapInformationService FUN_1410cf5c0, cubemapinformationservice_3.cpp:5701-5705):
     /// in the loaded field with the timer flag clear, the field entry is answered (<see cref="Ms2.Net.FieldEntry.CubesMade"/>).</summary>
     void FieldCubesMade(int made)
@@ -974,7 +1022,7 @@ public partial class LiveSession
     Ms2.Formats.World.UgcMapTable ugcMaps;
     bool ugcMapsTried;
     /// <summary>The UGC map table (GetUGCMap's cache), made once; null when the packs do not open (tried once, not per frame).</summary>
-    Ms2.Formats.World.UgcMapTable UgcMaps()
+    public Ms2.Formats.World.UgcMapTable UgcMaps()
     {
         if (ugcMapsTried) return ugcMaps;
         ugcMapsTried = true;

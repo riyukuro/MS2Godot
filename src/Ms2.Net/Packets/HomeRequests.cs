@@ -180,3 +180,33 @@ public sealed record HomeDoctorRequest() : IOutPacket {
     public Outbound Op => Outbound.RequestHomeDoctor;
     public void Write(ByteWriter w) { }
 }
+
+/// <summary>UIRealEstateDialog::SendRequestCubeMode2 (@0x141ab38e0, uirealestatedialog.cpp:404-425) for a character that has a home:
+/// RequestCube u8 2, i32 group, i32 index (always 0). Without a home the client opens the model house dialog instead.</summary>
+public sealed record HomeContractRequest(int Group, int Index) : IOutPacket {
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w) { w.WriteByte(2); w.WriteInt(Group); w.WriteInt(Index); }
+}
+
+/// <summary>UIRealEstateDialog::OnMessage (@0x141ab39f0, uirealestatedialog.cpp:479) for the "onExtension" box after its money checks:
+/// RequestCube u8 9, no body.</summary>
+public sealed record HomeExtendRequest() : IOutPacket {
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w) { w.WriteByte(9); }
+}
+
+/// <summary>UIRealEstateSell::SendRequestCube (@0x141ab6ad0, uirealestatesell.cpp:242-262) once the typed name equals the
+/// character's: RequestCube u8 6, no body (the name only gates the send).</summary>
+public sealed record HomeForfeitRequest() : IOutPacket {
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w) { w.WriteByte(6); }
+}
+
+/// <summary>UIHomeResizeDialog's box callbacks on answer 0 (uihomeresizedialog.cpp:220-262): SendRequestCubeMode37 (@0x140c2ce70)
+/// u8 0x25 area up, SendRequestCubeMode38 (@0x140c2cd90) u8 0x26 area down, SendRequestCubeMode44 (@0x140c2cee0) u8 0x2c height up,
+/// SendRequestCubeMode45 (@0x140c2ce00) u8 0x2d height down; RequestCube with no body.</summary>
+public sealed record HomeResizeRequest(byte Mode) : IOutPacket {
+    public const byte AreaUp = 0x25, AreaDown = 0x26, HeightUp = 0x2c, HeightDown = 0x2d;
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); }
+}

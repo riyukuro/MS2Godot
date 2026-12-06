@@ -13,7 +13,7 @@ namespace Ms2.Formats.World;
 public sealed class UgcMapTable
 {
     readonly PackSet packs;
-    readonly Dictionary<int, Dictionary<int, Group>> maps = new();
+    readonly Dictionary<int, Dictionary<int, UgcGroup>> maps = new();
 
     public UgcMapTable(PackSet packs) => this.packs = packs;
 
@@ -38,7 +38,7 @@ public sealed class UgcMapTable
     /// </summary>
     public int HeightLimitOf(int mapId, int group) => Map(mapId) is { } g && g.TryGetValue(group, out var row) ? row.HeightLimit : 0;
 
-    Dictionary<int, Group> Map(int mapId)
+    Dictionary<int, UgcGroup> Map(int mapId)
     {
         lock (maps)
         {
@@ -71,17 +71,97 @@ public sealed class UgcMapTable
     public bool HasInteractPrivilege(int mapId, int group, int interactId) =>
         Map(mapId) is { } g && g.TryGetValue(group, out var row) && Array.IndexOf(row.PrivilegeInteract, interactId) >= 0;
 
-    readonly record struct Group(bool AdminOnly, int HeightLimit, int[] PrivilegeInteract);
+    /// <summary>
+    /// FUN_1408a0d30 (@0x1408a0d30, ugcmapdata_1.cpp:37-45): the group of the map, or null without it. A map id of 0 has no
+    /// groups ((unsigned)mapID &gt; 0).
+    /// </summary>
+    public UgcGroup GroupOf(int mapId, int group) => mapId != 0 && Map(mapId) is { } g && g.TryGetValue(group, out var row) ? row : null;
+
+    /// <summary>
+    /// FUN_1408a0890 (@0x1408a0890, ugcmapdata_1.cpp:171-178): the group's sellType, or null without the map or the group.
+    /// </summary>
+    public int? SellTypeOf(int mapId, int group) => Map(mapId) is { } g && g.TryGetValue(group, out var row) ? row.SellType : null;
+
+    /// <summary>
+    /// FUN_1408a09d0 (@0x1408a09d0, ugcmapdata_1.cpp:1-18) and FUN_1408a0b80 (:19-36): the group's contract (or extension) price
+    /// item and price; a meso or merat item (<paramref name="mesoOrMerat"/>, FUN_14053f8c0 / FUN_14053f940) loses
+    /// price * rate / 10000 (CGameRule GetUgcMapContractSaleRate / GetUgcMapExtensionSaleRate). Null without the group, where
+    /// the client leaves the item as it was and the price 0.
+    /// </summary>
+    public (int Item, long Price)? Price(int mapId, int group, bool extension, Func<int, bool> mesoOrMerat, uint rate)
+    {
+        if (Map(mapId) is not { } g || !g.TryGetValue(group, out var row)) return null;
+        int item = extension ? row.ExtensionPriceItemCode : row.ContractPriceItemCode;
+        long price = extension ? row.ExtensionPrice : row.ContractPrice;
+        if (mesoOrMerat != null && mesoOrMerat(item)) price -= (long)((ulong)price * rate) / 10000;
+        return (item, price);
+    }
+
+    /// <summary>
+    /// Unk_UGCGroup as LoadUGCMap fills it (ugcmapdata_2.cpp:237-288), the fields read here. The item codes are atol of the
+    /// attribute text; the others XmlGetAttr ints (0 when absent), adminOnly XmlQuery's bool.
+    /// </summary>
+    public sealed record UgcGroup(bool AdminOnly, int HeightLimit, int[] PrivilegeInteract)
+    {
+        public int ContractPrice { get; init; }
+        public int ContractPriceItemCode { get; init; }
+        public int ExtensionPrice { get; init; }
+        public int ExtensionPriceItemCode { get; init; }
+        /// <summary>ugcHomeContractDate: the contract's days.</summary>
+        public int ContractDate { get; init; }
+        /// <summary>ugcHomeExtensionDate: the extension's days.</summary>
+        public int ExtensionDate { get; init; }
+        /// <summary>installableBuildingCount.</summary>
+        public int BuildingCount { get; init; }
+        public int SellType { get; init; }
+        /// <summary>"builingType" (the client's spelling).</summary>
+        public int BuildingType { get; init; }
+        /// <summary>area (the group's field30).</summary>
+        public int Area { get; init; }
+        public string PreviewIcon { get; init; } = "";
+        public uint TrophyId { get; init; }
+        public int MaidCount { get; init; }
+
+        /// <summary>FUN_1408ad2c0: the contract price item is meso (FUN_14053f8c0).</summary>
+        public bool IsMeso(Func<int, bool> isMeso) => isMeso != null && isMeso(ContractPriceItemCode);
+    }
 
     /// <summary>LoadUGCMap's &lt;group&gt; loop: no (XmlGetAttr int, default 0) to its row; a repeated no keeps the last
     /// (groups[no] is assigned again). Null without the &lt;ugcmap&gt; root (:232-235).</summary>
-    static Dictionary<int, Group> Groups(XDocument doc)
+    static Dictionary<int, UgcGroup> Groups(XDocument doc)
     {
         if (doc?.Root is not { Name.LocalName: "ugcmap" } root) return null;
-        var groups = new Dictionary<int, Group>();
+        var groups = new Dictionary<int, UgcGroup>();
         foreach (var e in root.Elements("group"))
-            groups[Int(e, "no")] = new Group(Bool((string)e.Attribute("adminOnly")), Int(e, "heightLimit"), Ints((string)e.Attribute("privilegeInteract")));
+            groups[Int(e, "no")] = new UgcGroup(Bool((string)e.Attribute("adminOnly")), Int(e, "heightLimit"), Ints((string)e.Attribute("privilegeInteract")))
+            {
+                ContractPrice = Int(e, "contractPrice"),
+                ContractPriceItemCode = Atol((string)e.Attribute("contractPriceItemCode")),
+                ExtensionPrice = Int(e, "extensionPrice"),
+                ExtensionPriceItemCode = Atol((string)e.Attribute("extensionPriceItemCode")),
+                ContractDate = Int(e, "ugcHomeContractDate"),
+                ExtensionDate = Int(e, "ugcHomeExtensionDate"),
+                BuildingCount = Int(e, "installableBuildingCount"),
+                SellType = Int(e, "sellType"),
+                BuildingType = Int(e, "builingType"),
+                Area = Int(e, "area"),
+                PreviewIcon = (string)e.Attribute("previewIcon") ?? "",
+                TrophyId = uint.TryParse((string)e.Attribute("trophyID"), out uint t) ? t : 0,
+                MaidCount = Int(e, "maidCount"),
+            };
         return groups;
+    }
+
+    /// <summary>atol of the attribute text (CString of a missing attribute is empty: 0): leading digits after an optional sign.</summary>
+    static int Atol(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return 0;
+        int i = 0;
+        while (i < s.Length && char.IsWhiteSpace(s[i])) i++;
+        int start = i;
+        if (i < s.Length && (s[i] == '-' || s[i] == '+')) i++;
+        while (i < s.Length && s[i] >= '0' && s[i] <= '9') i++;
+        return long.TryParse(s.AsSpan(start, i - start), out long n) ? (int)n : 0;
     }
 
     /// <summary>LoadUGCMap's XmlSplit of a comma list into ints (:271-273): empty or unread entries are skipped.</summary>

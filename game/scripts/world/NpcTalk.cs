@@ -659,6 +659,7 @@ public sealed partial class NpcTalk : Node
             side.SendJobChange += () => live.SendTalk(new JobAdvanceRequest(obj));
             side.CloseJobChangeDialog += () => live.RaiseTalkUiClose(JobChangeDialogController.UiId);   // CloseDialog(0x4e7c)
             side.SendHomeDoctor += () => live.SendTalk(new HomeDoctorRequest());
+            side.ToggleSellUgcMapDialog += live.RaiseHomeSellToggled;   // ToggleDialog(0x4e82)
             side.SendCustomSelect += pick => live.SendTalk(new NpcTalkDistractorRequest(obj, pick));
             side.HasNoHome = () => live.Home.HasNoHome;
             // CPaneltyResolveCinematicComponent::vfunc_2's reads: the RevivalConfirm count, level, meso and the field's shadow continent

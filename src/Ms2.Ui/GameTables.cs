@@ -113,6 +113,8 @@ public sealed class GameTables
         ShowNameTagEnchantLevel = k.Int("ShowNameTagEnchantLevel", ShowNameTagEnchantLevel);
         MaxClosetTabNameLength = (int)k.Float("MaxClosetTabNameLength", MaxClosetTabNameLength);
         WeddingCoolingOffDay = (int)k.Float("WeddingCoolingOffDay", WeddingCoolingOffDay);
+        UgcHomeExtensionNoticeDate = (int)k.Float("UgcHomeExtensionNoticeDate", UgcHomeExtensionNoticeDate);
+        UgcHomeSaleWaitingTime = (long)k.Float("UgcHomeSaleWaitingTime", UgcHomeSaleWaitingTime);
         PvpFfaRewardItem = k.Int("PvpFFARewardItem", PvpFfaRewardItem);
         PvpFfaAdditionRewardRate = k.Int("PvpFFAAdditionRewardRate", PvpFfaAdditionRewardRate);
         PvpOnePunchRewardItem = k.Int("PvpOnePunchRewardItem", PvpOnePunchRewardItem);
@@ -641,6 +643,11 @@ public sealed class GameTables
     /// <summary>ClientConstants WeddingCoolingOffDay (Define default 7, unit_1402ab440_constantsblocks.cpp:1228): the days after the
     /// divorce request time that WeddingProxy::GetDivorceTime adds.</summary>
     public int WeddingCoolingOffDay = 7;
+    /// <summary>ClientConstants UgcHomeExtensionNoticeDate and UgcHomeSaleWaitingTime (Define defaults 10 and 0,
+    /// unit_1402ab440_constantsblocks.cpp:924, :920): the days before expiry the plot window allows a renewal, and the seconds a
+    /// given-up plot waits before it is on sale again (uirealestatedialog.cpp:279, :374).</summary>
+    public int UgcHomeExtensionNoticeDate = 10;
+    public long UgcHomeSaleWaitingTime;
     WeddingTable wedding;
     /// <summary>WeddingTable's grades, rewards and skills, read on first use.</summary>
     public WeddingTable Wedding => wedding ??= WeddingTable.Load(packs);
