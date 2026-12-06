@@ -65,6 +65,7 @@ namespace Ms2Godot.Tests;
 ///   Hang frame tests the wall 90 up, above the column's top, and the climb ends there (state.cpp:1480-1482).
 /// A jump into the ladder, then off it onto the floor: the landing sends the drop from the ladder (the jump's exit cleared the
 /// fall start, statejump.cpp:153-154).
+/// The portal move with a push running: the push ends and the pc falls from the new point.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class PlayerLadderCheck : Node3D
@@ -130,7 +131,7 @@ public partial class PlayerLadderCheck : Node3D
     public override void _Process(double delta)
     {
         if (++frames != 5) return;
-        try { Run(); Rope(); Tops(); Casts(); ClimbWall(); ClimbCastWall(); ClimbEdge(); ClimbCastDown(); ClimbCastDownHang(); FallStart(); }
+        try { Run(); Rope(); Tops(); Casts(); ClimbWall(); ClimbCastWall(); ClimbEdge(); ClimbCastDown(); ClimbCastDownHang(); FallStart(); Portal(); }
         catch (System.Exception e) { fails.Add($"{e.InnerException ?? e}"); }
         SetProcess(false);
         GD.Print($"player ladder: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
@@ -162,6 +163,25 @@ public partial class PlayerLadderCheck : Node3D
         float h = pc.LastFallHeight;
         Expect(pc.GlobalPosition.Y < 5f && h > OverFloor.Y - 30f && h < OverFloor.Y + 30f,
             $"fall start: off the ladder at {OverFloor.Y} onto the floor (y {pc.GlobalPosition.Y:0.#}) sent {h:0.#}, want about {OverFloor.Y}");
+    }
+
+    /// <summary>The portal move (MyPC::FUN_141528e50, mypc.cpp:2738-2791) with a push running: m_pushControl.Reset() (:2758)
+    /// ends it, and the pc goes to the fall at the new point.</summary>
+    void Portal()
+    {
+        pc.Climbs = new Climbables();
+        pc.GlobalPosition = new Vector3(0, 5, 0);
+        pc.ResetMotion();
+        Steps(10);
+        pc.Push.Dir = new System.Numerics.Vector3(1, 0, 0);
+        pc.Push.Speed = 3f;
+        pc.Push.Duration = 1f;
+        typeof(Player).GetMethod("UserMoveByPortal", BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(pc, new object[] { new Vector3(0, 0, 300), 0f });
+        Expect(!pc.Push.Running, "portal move: the push still runs after it");
+        Expect(pc.State == Player.MoveState.Fall && Mathf.Abs(pc.GlobalPosition.Y - 300f) < 1f,
+            $"portal move: {pc.State} at y {pc.GlobalPosition.Y:0.#}, want Fall at 300");
+        Steps(120);
     }
 
     /// <summary>A ladder with its base at <paramref name="at"/>, takes hold of it from beside (side 1).</summary>

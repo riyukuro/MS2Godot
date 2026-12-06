@@ -475,10 +475,10 @@ public partial class Player
 
     /// <summary>
     /// CSceneStateGame::OnUserMoveByPortal (scenestategame.cpp:5775-5786) -> MyPC::FUN_141528e50 (@0x141528e50,
-    /// mypc.cpp:2738-2791), the warp: the state records go, the below-the-floor latch is cleared, a living PC not riding goes
-    /// to StateFall (5) while a ridee goes to StateIdle (1), the fall start is cleared, the position and facing are set,
-    /// StopJump (no jump, no controller velocity, fall timer reset) and the hit report is cleared. Field units; the facing is
-    /// the MS2 Z rotation in degrees.
+    /// mypc.cpp:2738-2791), the warp: the state records go, the below-the-floor latch is cleared, a living PC not riding and
+    /// not in the couple emotion (0x3a, mypc.cpp:2747) goes to StateFall (5) while a ridee goes to StateIdle (1), the fall
+    /// start is cleared, the position and facing are set, StopJump (no jump, no controller velocity, fall timer reset), the
+    /// hit report is cleared and the push is reset (mypc.cpp:2758). Field units; the facing is the MS2 Z rotation in degrees.
     /// </summary>
     void UserMoveByPortal(Vector3 pos, float rotZ)
     {
@@ -495,7 +495,8 @@ public partial class Player
         }
         else
         {
-            Enter(MoveState.Fall);                                                  // vfunc_59(5)
+            // vfunc_59(5) when not dead (Enter refuses with the dead flag) and not in StateCoupleEmotion (mypc.cpp:2747)
+            if (State != MoveState.CoupleEmotion) Enter(MoveState.Fall);
             fallStartY = float.NaN;                                                 // FUN_141676060(ZERO): m_posC10 = ZERO
         }
         GlobalPosition = new Vector3(pos.X, pos.Z, -pos.Y);                         // field (x, y, z) -> Godot (x, z, -y)
@@ -506,6 +507,6 @@ public partial class Player
         airTime = 0;
         fallTimerRunning = false;
         ClearHitReport();                                                           // GetHitReport()->FUN_140cfaf30()
-        // m_pushControl.Reset() (mypc.cpp:2758): the Player has no push / knockback state to reset
+        Push.Reset();                                                               // m_pushControl.Reset() (mypc.cpp:2758)
     }
 }
