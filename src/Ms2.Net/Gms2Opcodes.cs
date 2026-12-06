@@ -77,6 +77,7 @@ static class Gms2Opcodes {
         [Inbound.ResponsePet] = 0xCE,
         [Inbound.PetInventory] = 0xD0,    // upstream SendOp PetInventory
         [Inbound.PetSkinBadge] = 0x10A,   // upstream SendOp PetSkinBadge
+        [Inbound.FittingDoll] = 0x7D,
         [Inbound.FunctionCube] = 0x4E,
         [Inbound.Trigger] = 0x4F,
         [Inbound.Cinematic] = 0x68,       // recorded: 4 packets on the tutorial map (KeyMode, StartCinematic, Close)
@@ -342,6 +343,7 @@ static class Gms2Opcodes {
         [Outbound.ItemDismantle] = 0x5B,
         [Outbound.SystemShop] = 0x66,
         [Outbound.Quest] = 0x29,
+        [Outbound.FittingDoll] = 0x43,
         [Outbound.FunctionCube] = 0x2E,
         [Outbound.InteractObject] = 0x31,
         [Outbound.InteractNpc] = 0x32,

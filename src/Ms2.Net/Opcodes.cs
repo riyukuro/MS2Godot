@@ -70,6 +70,7 @@ public enum Inbound : ushort {
     PetInventory = 0xCE,          // RecvOp PetInventory (commonfiles/opcodes.h:213)
     GlamourAnvil = 0x107,         // RecvOp GlamourAnvil (commonfiles/opcodes.h:264): UIItemExtractionScrollDialog::vfunc_79 (@0x140e4a010)
     PetSkinBadge = 0x108,         // RecvOp PetSkinBadge (commonfiles/opcodes.h:265)
+    FittingDoll = 0x7B,         // RecvOp FittingDoll (commonfiles/opcodes.h:131): CSceneStateGame::OnFittingDoll (scenestategame.cpp:12129, @0x14172B350), see FittingDollMessage
     FunctionCube = 0x4D,        // RecvOp FunctionCube: CSceneStateGame::OnFunctionCube (scenestategame.cpp:3660, @0x1417212a0) -> CFunctionCubeService::FUN_14122f270 (functioncubeobject.cpp:2411)
     Trigger = 0x4E,             // RecvOp Trigger (commonfiles/opcodes.h:86): CSceneStateGame::OnTrigger
     Cinematic = 0x66,           // RecvOp Cinematic (commonfiles/opcodes.h:110): CSceneStateGame::OnCinematic (scenestategame.cpp:3867) -> UICutSceneCinematic::OnPacket
@@ -337,6 +338,7 @@ public enum Outbound : ushort {
     ChangeAttributes = 0x75, // SendOp::ChangeAttributes (commonfiles/opcodes.h:422): UIItemRemakeOptionDialog (itemremakescrolldata.cpp:470)
     ChangeAttributesScroll = 0x76, // SendOp::ChangeAttributesScroll (commonfiles/opcodes.h:423): UIItemRemakeScrollDialog (uiitemremakescrolldialog.cpp:516, :702)
     Quest = 0x29,
+    FittingDoll = 0x42,         // SendOp::FittingDoll (commonfiles/opcodes.h:371): the fitting doll dialog, slots and plot (see FittingDoll*Request)
     FunctionCube = 0x2E,        // SendOp::FunctionCube (commonfiles/opcodes.h:351): CFunctionCubeObject::vfunc_8, the cube use
     InteractObject = 0x31,  // SendOp::InteractObject (commonfiles/opcodes.h:354): CInteractObject::vfunc_8/vfunc_10, StateInteraction
     InteractNpc = 0x32,     // SendOp::InteractNpc (commonfiles/opcodes.h:355): CNpc::SendInteractNpc (@0x141094730), i32 object id
