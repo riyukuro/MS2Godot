@@ -21,4 +21,19 @@ public static class PadKinds
         if (xinputPad) return XInput;
         return directInputPad ? Dual : None;
     }
+
+    /// <summary>MS2InputService::GetPadFamily (@0x140d8c660, ms2inputservice.cpp:852-857): the Steam pad (3) counts as family 1.</summary>
+    public static int Family(int padKind) => padKind == Steam ? XInput : padKind;
+
+    /// <summary>
+    /// GetInputDeviceName (@0x141900b70, uicommon.cpp:1398-1412): the pad family 1 gives "xbox", 2 "dualshock", 3 "steam" (never reached,
+    /// GetPadFamily folds 3 into 1); with no pad, "mouse" when CMouseController has a mode (mouse control on), else "keyboard".
+    /// </summary>
+    public static string InputDeviceName(int padKind, bool mouseMode) => Family(padKind) switch
+    {
+        XInput => "xbox",
+        Dual => "dualshock",
+        Steam => "steam",
+        _ => mouseMode ? "mouse" : "keyboard",
+    };
 }

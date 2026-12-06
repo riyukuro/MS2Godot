@@ -48,6 +48,8 @@ public sealed class UpperHudController : UiController
             Listen(tokenPocket, "buttonClick", () => ToggleTokenPocket?.Invoke());     // AddClickHandler(OnTokenPocketClick)
         if (Host.Child("m_fishingBookButton") is { } fishingBook)
             Listen(fishingBook, "buttonClick", () => ToggleFishingBook?.Invoke());   // AddClickHandler(OnFishingBookClick)
+        if (Host.Child("m_keyboardGuideButton") is { } keyboardGuide)
+            Listen(keyboardGuide, "buttonClick", () => ToggleKeyboardGuide?.Invoke());   // AddClickHandler(OnKeyboardGuideClick) (:272-273)
         if (Host.Child("m_searchInput") is { } searchInput)
         {
             Listen(searchInput, "focusOut", OnSearchInputFocusOut);                 // AddFocusOutListener(FUN_141357050)
@@ -110,6 +112,9 @@ public sealed class UpperHudController : UiController
 
     /// <summary>OnFishingBookClick (@uiupperhuddialog.cpp:507): CUIService::ToggleDialog(0x4ee6), the fishing book.</summary>
     public event Action ToggleFishingBook;
+
+    /// <summary>OnKeyboardGuideClick (@0x141356df0, uiupperhuddialog.cpp:513-516): CUIService::ToggleDialog(0x4f0f), UIKeyboardGuideDialog.</summary>
+    public event Action ToggleKeyboardGuide;
 
     /// <summary>OnInputModeClick (@0x141356e20, uiupperhuddialog.cpp:519-522): CUIService::ToggleDialog(0x4f65), UIKeySettingSelectDialog.</summary>
     public event Action ToggleKeySettingSelect;

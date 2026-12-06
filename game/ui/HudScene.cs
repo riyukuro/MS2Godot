@@ -801,7 +801,7 @@ public partial class HudScene : Node, IUiStageHost
     bool AnyClosableDialogOpen() => (questLog != null && questLogSide?.IsClosed == false) || WorldMapOpen || optionHost?.IsClosed == false
                                     || inventory?.IsClosed == false || myInfo?.IsClosed == false
                                     || AchieveOpen || MailOpen || MailSendOpen || PcInfoOpen
-                                    || CommunityOpen || CommunityQueryOpen || KeySettingSelectOpen
+                                    || CommunityOpen || CommunityQueryOpen || KeySettingSelectOpen || KeyboardGuideOpen
                                     || Ms2.Ui.Hud.DialogGates.AnyClosable(MovieDialog.Live);
 
     /// <summary>CUIService::CloseAllDialogs: closes every closable dialog (vfunc_67).</summary>
@@ -820,6 +820,7 @@ public partial class HudScene : Node, IUiStageHost
         if (CommunityQueryOpen) communityQuery.Close();
         if (CommunityOpen) community.Close();
         if (KeySettingSelectOpen) keySettingSelect.Close();
+        if (KeyboardGuideOpen) keyboardGuide.Close();
         if (SkillCompactOpen) skillCompact.Close();
         Ms2.Ui.Hud.DialogGates.CloseAll(MovieDialog.Live);
     }
@@ -973,6 +974,7 @@ public partial class HudScene : Node, IUiStageHost
         upperHudSide.ToggleFishingBook += ToggleFishingBook;
         upperHudSide.ToggleTokenPocket += ToggleTokenPocket;
         upperHudSide.ToggleKeySettingSelect += ToggleKeySettingSelect;
+        upperHudSide.ToggleKeyboardGuide += ToggleKeyboardGuide;
         upperHud = new MovieDialog(assets, upperHudSide, model, ScreenMode.PixelSize(GetWindow()));
         ui.AddChild(upperHud);
         WatchLivePlayer(model);     // live, the mesos of ServerEnter and the Meso packets (status event 8)
