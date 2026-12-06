@@ -1988,7 +1988,8 @@ public partial class HudScene : Node, IUiStageHost
     /// revival, the shops and the ordinary windows alike (<see cref="DialogGates.CloseClosable"/>); the ones the next entry opens
     /// again stay (<see cref="Ms2.Ui.UiController.ReopenedAtFieldEnter"/>). The HUD's owners of the dungeon windows and the home menu
     /// forget theirs first, as at the scene leave; the home menu is opened again in a home by <see cref="WorldLoadComplete"/>.
-    /// STILL-OPEN: CMeratMarketMan::CloseMarketAndClearAds (the same call's 0x620001d branch) is not ported.
+    /// Then the same call's 0x620001d branch, CMeratMarketMan::CloseMarketAndClearAds (uiservice.cpp:1154): the market's page
+    /// lists and ad products dropped and its pending purchases finished.
     /// </summary>
     void CloseClosableDialogs()
     {
@@ -1996,6 +1997,16 @@ public partial class HudScene : Node, IUiStageHost
         OnSceneLeft();
         CloseHomeMenuOnLeave();
         DialogGates.CloseClosable(MovieDialog.Live);
+        CloseMarketAndClearAds();
+    }
+
+    /// <summary>CMeratMarketMan::CloseMarketAndClearAds (@0x140d5a290, meratmarketman.cpp:1615) for the live session.</summary>
+    void CloseMarketAndClearAds()
+    {
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        if (live == null) return;
+        live.MeratHeld.CloseMarketAndClearAds();
+        liveShop?.Purchases.Cancel();
     }
 
     /// <summary>

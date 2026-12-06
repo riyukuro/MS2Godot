@@ -23,7 +23,7 @@ namespace Ms2.Ui.Shop;
 /// The lists live as long as the process, as CMeratMarketMan does: its destructor (meratmarketman.cpp:322-333) is the only place
 /// that empties them all, run by DestroyMeratMarketMan (unit_1414a1c30.cpp:635) at the app's teardown (ms2.cpp:2174); nothing clears
 /// them at the character select or a server change, every answer above replaces its own list. The ads also go with each 0x67
-/// request and when the field's play sub-scene closes (CloseMarketAndClearAds, uiservice.cpp:1154). The page lists
+/// request and when the field's play sub-scene closes (<see cref="CloseMarketAndClearAds"/>, uiservice.cpp:1154). The page lists
 /// go when the market closes (OnDialogClosed(0x4ec1) @0x140d5a1f0: ClearLists) and with every new page.
 /// </summary>
 public sealed class MeratHeldProducts
@@ -58,6 +58,16 @@ public sealed class MeratHeldProducts
 
     /// <summary>ClearLists (@0x140d57e40, meratmarketman.cpp:1213): m_1f8, m_228 and m_248 emptied.</summary>
     public void ClearLists() { premium.Clear(); second.Clear(); }
+
+    /// <summary>CloseMarketAndClearAds (@0x140d5a290, meratmarketman.cpp:1615): OnDialogClosed(0x4ec1) (ClearLists, the pending
+    /// purchases finished: <see cref="MeratPurchaseQueue.Cancel"/> by the caller), OnDialogClosed(0x4f7f) (nothing for that id)
+    /// and ClearAdProducts (@0x140d59ce0: m_270 and the level watch). STILL-OPEN: OnDialogClosed's m_bf8 (not read by a ported
+    /// path).</summary>
+    public void CloseMarketAndClearAds()
+    {
+        ClearLists();
+        adProducts.Clear();
+    }
 
     /// <summary>FindProduct: the held product of a key, null when none.</summary>
     public MeratProduct Find(MeratKey key) => products.TryGetValue(key, out var p) ? p : null;

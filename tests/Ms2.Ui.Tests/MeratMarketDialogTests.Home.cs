@@ -58,7 +58,8 @@ public partial class MeratMarketDialogTests
 
     /// <summary>OnMainPageProducts (0x65, meratmarketman.cpp:2043-2128): page 0 holds the three home groups then the flagged products
     /// in m_228 and hands the open market its page; OnUgcProductsPacket (0x66, :2182-2209) splits by home category into m_228 /
-    /// m_248; ClearLists (@0x140d57e40) on close.</summary>
+    /// m_248; ClearLists (@0x140d57e40) on close; CloseMarketAndClearAds (@0x140d5a290, uiservice.cpp:1154) drops the lists and
+    /// the ads.</summary>
     [Test]
     public void TheHomePageAnswerFillsTheHeldListsUntilTheMarketCloses()
     {
@@ -76,8 +77,10 @@ public partial class MeratMarketDialogTests
         Assert.That((h.Premium.Single().Ugc.Uid, h.Second.Single().Ugc.Uid), Is.EqualTo((10L, 11L)));
         Assert.That(pages.Last(), Is.EqualTo(3));
 
-        h.ClearLists();
-        Assert.That((h.Premium.Count, h.Second.Count), Is.EqualTo((0, 0)));
+        h.Apply(Answer(0x67, Ad(500)));
+        Assert.That(h.AdProducts, Is.Not.Empty);
+        h.CloseMarketAndClearAds();
+        Assert.That((h.Premium.Count, h.Second.Count, h.AdProducts.Count), Is.EqualTo((0, 0, 0)));
     }
 
     /// <summary>OnProductRemoved (0x0e) and OnProductUpdated (0x12 / 0x13) of a held product announce it to the open market.</summary>
