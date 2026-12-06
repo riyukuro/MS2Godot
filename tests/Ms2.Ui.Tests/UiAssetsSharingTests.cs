@@ -45,6 +45,14 @@ public class UiAssetsSharingTests
     }
 
     [Test]
+    public void TheExportedImageSizeReadsNoAtlas()
+    {
+        string src = Source("game", "ui", "As3View.cs");
+        Assert.That(src, Does.Match(@"ExportedImageSize \?\?= \(movie, name\) =>\s+assets\.ExportedImageRegion\("),
+            "a text field's measure takes the rectangle only: the atlas is held weakly and would be read back in for a size");
+    }
+
+    [Test]
     public void FontsAreBuiltOncePerPackSetAndTheirBytesLetGo()
     {
         string src = Source("game", "ui", "UiAssets.cs");

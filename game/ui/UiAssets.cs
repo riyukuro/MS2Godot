@@ -284,6 +284,11 @@ public sealed class UiAssets
     /// image (a sprite is not supported). Null when no movie exports the name.
     /// </summary>
     public (Texture2D Tex, Rect2 Region)? ExportedImage(string movie, string root, string name)
+        => ExportedImageRegion(movie, root, name) is (var file, var region) ? (Atlas(file), region) : null;
+
+    /// <summary>The atlas file and rectangle of <see cref="ExportedImage"/> without the texture: a text field's measure
+    /// needs only the size, and must not read an atlas back in (the atlas cache holds it weakly) when no node draws it.</summary>
+    public (string File, Rect2 Region)? ExportedImageRegion(string movie, string root, string name)
     {
         if (string.IsNullOrEmpty(name)) return null;
         var key = (movie ?? "", root ?? "", name);
@@ -294,7 +299,7 @@ public sealed class UiAssets
                 found = Exported(root, name, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
             exportedImages[key] = found;
         }
-        return found is (var file, var region) ? (Atlas(file), region) : null;
+        return found;
     }
 
     // the atlas file, not its texture: the lookup must not keep an atlas no node draws (see Atlas)

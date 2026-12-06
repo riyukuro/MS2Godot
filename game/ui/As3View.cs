@@ -96,7 +96,7 @@ public partial class As3View : Node2D
         TextMeasure.HeightRatio = font => assets.LineRatios(font).Height;
         TextMeasure.AscentRatio = font => assets.AscentRatio(font);
         player.ExportedImageSize ??= (movie, name) =>
-            assets.ExportedImage(movie, player.Main.Key, name) is { } img && img.Region.Size.X > 0 ? (img.Region.Size.X, img.Region.Size.Y) : null;
+            assets.ExportedImageRegion(movie, player.Main.Key, name) is { } img && img.Region.Size.X > 0 ? (img.Region.Size.X, img.Region.Size.Y) : null;
         TextMeasure.Width = (font, size, s) =>
         {
             if (string.IsNullOrEmpty(s) || size <= 0) return 0;
