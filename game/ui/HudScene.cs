@@ -2416,6 +2416,7 @@ public partial class HudScene : Node, IUiStageHost
         if (AchieveKeys(k)) return true;
         if (MailSendKeys(k)) return true;
         if (BlackMarketKeys(k)) return true;
+        if (MaidKeys(k)) return true;
         if (ShopKeys(k)) return true;
         if (GroupInviteKeys(k)) return true;
         if (HomeSummonKeys(k)) return true;

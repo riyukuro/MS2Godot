@@ -79,8 +79,10 @@ public partial class HudScene
         c.OpenDialog += id =>
         {
             if (id == TokenPocketController.UiId) { if (!TokenPocketOpen) OpenTokenPocket(); }
+            else if (id == MaidRecipeListDialogController.UiId) { }      // opened by OpenMaidRecipe with the maid id and the position
             else GD.Print($"shop: dialog 0x{id:x} is not in this HUD");
         };
+        c.OpenMaidRecipe = OpenMaidRecipeList;
         c.InventoryWindowPos += _ =>
         {
             if (inventory == null || inventory.IsClosed) OpenInventory();

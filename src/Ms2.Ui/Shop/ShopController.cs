@@ -1634,7 +1634,6 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
                     float x = (float)Rt.ToNumber(Arg(args, 1)), y = (float)Rt.ToNumber(Arg(args, 2));
                     if (Model?.Tables.Items.Get(itemId) is { MaidId: > 0 } data)
                     {
-                        // STILL-OPEN: the maid recipe dialog (0x4ecb) is not in this HUD; OpenDialog only logs it.
                         OpenMaidRecipe?.Invoke(data.MaidId, x, y);
                         OpenDialog?.Invoke(0x4ecb);
                     }

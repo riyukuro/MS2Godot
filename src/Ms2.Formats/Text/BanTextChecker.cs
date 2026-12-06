@@ -316,6 +316,20 @@ public sealed class BanTextChecker
     public int CheckHomeName(string name, out string message) =>
         Check(name, (Checks)0xd9, new Limit(1, 0x10, true, false, false, true, false), out message);
 
+    /// <summary>CBanTextChecker::CheckMaidProfileField (@0x140225470, commonstringtable.cpp:789): CheckTextWithLimit with the
+    /// options (0xd9, true) and the limit (MaidNameLengthMin, MaidNameLengthMax, spaces allowed, trim checked, the character
+    /// check on, a wide character counting once, punctuation allowed). The maid dialog checks the name, title and owner name
+    /// with it. The client reads the lengths from its constants (+0xa0c0, +0xa118); here the caller passes them.</summary>
+    public int CheckMaidProfileField(string text, int min, int max, out string message) =>
+        Check(text, (Checks)0xd9, new Limit(min, max, true, false, false, false, true), out message);
+
+    /// <summary>CBanTextChecker::CheckMaidName (@0x140225550, commonstringtable.cpp:797): CheckTextWithLimit with the options
+    /// (0xd9, true) and the limit (MaidDescLengthMin, MaidDescLengthMax, spaces allowed, trim checked, no character check, a
+    /// wide character counting once, punctuation allowed). The maid dialog checks the other profile fields with it; the
+    /// lengths are the constants at +0xa170 and +0xa1c8.</summary>
+    public int CheckMaidName(string text, int min, int max, out string message) =>
+        Check(text, (Checks)0xd9, new Limit(min, max, true, false, true, false, true), out message);
+
     /// <summary>CBanTextChecker::CheckGuildGradeName (commonstringtable.cpp:825): CheckTextWithLimit with the options (0xd9, true)
     /// and the limit (1, 7, or 0xf in the NA region, spaces allowed, trim checked, the character check on, a wide character
     /// counting once, punctuation allowed). The guild dialog's OnChangeGrade checks each changed grade name with it.</summary>

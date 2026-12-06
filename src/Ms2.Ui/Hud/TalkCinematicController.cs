@@ -587,6 +587,14 @@ public sealed class TalkCinematicController : UiController
         return (int)Rt.ToUint32(Host.Invoke("getLowerCutGlobalY"));
     }
 
+    /// <summary>GetIllustGlobalX @0x141b1d460 (uitalkcinematic.cpp:739): -1 without the entity, else the movie's getIllustGlobalX.
+    /// UIMaidDialog::vfunc_43 places itself left of it.</summary>
+    public int GetIllustGlobalX()
+    {
+        if (Host?.Entity == null) return -1;
+        return (int)Rt.ToUint32(Host.Invoke("getIllustGlobalX"));
+    }
+
     /// <summary>
     /// CreateComponent (:700): 6 CQuestAccept, 7 CQuestComplete, 8 CQuestProgress, 4 CNext, 3 CClose, 9
     /// CSelectableDistractor, 5 CSelectableTalk, 13 CPaneltyResolve (uitalkcinematic.cpp:716), 14 CTakeBoat (:718), 18 CHomeDoctor (:717),

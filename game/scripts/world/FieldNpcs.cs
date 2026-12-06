@@ -76,6 +76,7 @@ public sealed class FieldNpcs
         public float Height;          // top of the model above the root, game units
         public bool Mob;              // a region spawn monster (not talkable)
         public int ObjectId;          // a live npc's FieldAddNpc object id (the talk's npc id on the wire); 0 offline
+        public long MaidUid;          // FieldAddNpc's maid uid (CNpc m_nE48, the key CNpc::GetMaid looks up); 0 for no maid
         public Vector3 Position => Root.GlobalPosition;
     }
     public readonly List<Placed> Spawned = new();

@@ -2173,6 +2173,7 @@ public partial class LiveSession : Node
         NewFieldPortals(entry.Field.MapId);
         NewFieldInteractObjects(entry.Field.MapId);
         NewFieldReactors();
+        NewFieldMaids();
         syncNumber = entry.Sync?.Number ?? 0;
         var f = entry.Field;
         if (chosen != null) chosen.User.MapA = f.MapId;
@@ -2624,6 +2625,7 @@ public partial class LiveSession : Node
         NewFieldPortals(f.MapId);
         NewFieldInteractObjects(f.MapId);
         NewFieldReactors();
+        NewFieldMaids();
         guide?.QueueOccurrence(GuideOccurrence.FieldId, f.MapId);   // OnRequestFieldEnter after LoadMap (scenestategame.cpp:2353)
         GD.Print($"live: RequestFieldEnter in game: map {f.MapId} type {f.FieldType} instance {f.InstanceType}/{f.InstanceId} dungeon {f.DungeonId} pos {f.Position} portal {f.Portal}");
         FieldMoveStarted?.Invoke(f);
@@ -3595,6 +3597,9 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.HomeInvite)) OnHomeInvite(HomeInvitePacket.Read(p.Reader()));      // OnHomeInvite (scenestategame.cpp:6591): no ExpectEnd
             else if (game.Is(p, Inbound.PlayerHost)) OnPlayerHost(PlayerHostPacket.Read(p.Reader()));      // FUN_14173b5a0 (scenestategame.cpp:5086): no ExpectEnd
             else if (game.Is(p, Inbound.HomeAction)) OnHomeAction(HomeActionPacket.Read(p.Reader()));      // OnHomeAction (scenestategame.cpp:8321): no ExpectEnd
+            else if (game.Is(p, Inbound.FieldMaid)) OnFieldMaid(FieldMaidPacket.Read(p.Reader()));          // OnFieldMaid (scenestategame.cpp:1714)
+            else if (game.Is(p, Inbound.UserMaid)) OnUserMaid(UserMaidPacket.Read(p.Reader()));             // OnUserMaid (scenestategame.cpp:1717)
+            else if (game.Is(p, Inbound.MaidCraftItem)) OnMaidCraftItem(MaidCraftItemPacket.Read(p.Reader())); // CManufactureManager (networkservice.cpp:693)
             else if (game.Is(p, Inbound.HomeBlock)) OnHomeBlock(HomeBlockPacket.Read(p.Reader()));         // OnHomeBlock (scenestategame.cpp:5437): no ExpectEnd
             else if (game.Is(p, Inbound.Tombstone))
             {

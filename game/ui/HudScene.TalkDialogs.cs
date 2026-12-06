@@ -17,6 +17,7 @@ public partial class HudScene
         if (string.Equals(dialog, "StartGambleDialog", StringComparison.OrdinalIgnoreCase)) { StartGamble(); return; }   // uitalkcinematic.cpp:1146: sent, not queued
         if (string.Equals(dialog, "CloseGambleDialog", StringComparison.OrdinalIgnoreCase)) { CloseGambleDialog(); return; }   // :1152
         if (beautyTalk != null && beautyTalk.Run(dialog, argument)) return;   // BeautyShopDialog / BeautyStyleDialog (uitalkcinematic.cpp:1186-1193): not queued
+        if (string.Equals(dialog, "CloseMaidDialog", StringComparison.OrdinalIgnoreCase)) { CloseMaidDialog(); return; }   // CloseDialog(0x4e9d) (:1167)
         Ms2Godot.Net.LiveSession.Instance?.TalkDialogs.Dispatch(dialog, argument);
     }
 
@@ -46,7 +47,8 @@ public partial class HudScene
         || string.Equals(dialog, GambleDialogController.Name, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, ItemEnchantDialogController.Bag, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, ItemTreasureMapDialogController.Name, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(dialog, ItemRemakeOptionDialogController.Bag, StringComparison.OrdinalIgnoreCase);
+        || string.Equals(dialog, ItemRemakeOptionDialogController.Bag, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(dialog, MaidDialogTypeName, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// What the action does to its dialog before OpenOrQueueDialog: JobChangeDialog sets the job (a job the job table has no row
@@ -69,6 +71,13 @@ public partial class HudScene
         {
             if (TreasureMapOpen) treasureMap.SetFree(argument);
         }
+        else if (string.Equals(dialog, MaidDialogTypeName, StringComparison.OrdinalIgnoreCase))
+        {
+            // OpenMaidDialog (:1156-1165): only for a talking npc that is a maid (vfunc_128); its object id and maid uid go to the
+            // dialog (SetMaid), here kept for the open as well
+            if (World.NpcTalk.Current?.TalkingNpc is not { MaidUid: not 0 } npc) return false;
+            SetMaidDialogNpc(npc.ObjectId, npc.MaidUid);
+        }
         return true;
     }
 
@@ -89,5 +98,9 @@ public partial class HudScene
             if (!TreasureMapOpen) OpenTreasureMapDialog(argument);
         }
         else if (string.Equals(dialog, ItemRemakeOptionDialogController.Bag, StringComparison.OrdinalIgnoreCase)) OpenItemRemake();
+        else if (string.Equals(dialog, MaidDialogTypeName, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!MaidDialogOpen) OpenMaidDialog();
+        }
     }
 }

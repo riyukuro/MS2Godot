@@ -527,7 +527,7 @@ public sealed partial class NpcLayer
         if (World.NpcPresence.TerrainBody(row, i.Target, Mathf.DegToRad(i.TargetYaw)) is { } terrain) { i.TerrainBox = terrain; parent.AddChild(terrain); }
         // CNpc::vfunc_12 (unit_14108e1e0_npcactorandvibrate.cpp:593-597): the spawn fade unless the row turns it off
         if (!i.Placeholder && Ms2.Net.Replay.NpcSpawnFade.Fades(row.SpawnAlphaAnimation)) StartFade(i, Ms2.Net.Replay.AlphaFade.In(Now));
-        i.Talk = new World.FieldNpcs.Placed { Row = row, Root = root, Body = i.Visual, Height = i.Height, ObjectId = n.ObjectId };
+        i.Talk = new World.FieldNpcs.Placed { Row = row, Root = root, Body = i.Visual, Height = i.Height, ObjectId = n.ObjectId, MaidUid = n.MaidUid };
         // the actor's vfunc_10 anchor, its Eff_UI dummy (the hp bar's and the buff balloon's): the point is memoized per model
         // while the npc stands still (DummyMemo, as the name tag's anchor); the body's Model node is read at each call, so a
         // body NpcNotice mode 2 changed anchors it too

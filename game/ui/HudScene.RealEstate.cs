@@ -44,6 +44,7 @@ public partial class HudScene
         live.HomeResized += onResize;
         live.HomeSellToggled += onSell;
         BindHomeAccess(live);
+        BindMaid(live);
         unbindRealEstate = () =>
         {
             live.HomeInfoApplied -= onInfo;
@@ -59,6 +60,7 @@ public partial class HudScene
         unbindRealEstate?.Invoke();
         unbindRealEstate = null;
         UnbindHomeAccess();
+        UnbindMaid();
     }
 
     /// <summary>The game menu's buttons that are not menu rows (GameMenuController.Button).</summary>

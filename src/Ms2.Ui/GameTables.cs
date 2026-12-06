@@ -10,7 +10,7 @@ namespace Ms2.Ui;
 /// The game tables the HUD controllers read: table/nextexp.xml (CExpTable), string/&lt;lang&gt;/jobname.xml (string table 6)
 /// and stringcommon.xml (GetStringCommonByKey). Read from the client's own Xml.m2d; <see cref="Empty"/> without data.
 /// </summary>
-public sealed class GameTables
+public sealed partial class GameTables
 {
     readonly Dictionary<int, long> nextExp = new();
     readonly IReadOnlyDictionary<string, string> jobNames = new Dictionary<string, string>();
@@ -146,6 +146,11 @@ public sealed class GameTables
         PetNameLengthMax = k.Int("PetNameLengthMax", PetNameLengthMax);
         UgcNameLengthMin = k.Int("UgcNameLengthMin", UgcNameLengthMin);
         UgcNameLengthMax = k.Int("UgcNameLengthMax", UgcNameLengthMax);
+        MaidAffinityMax = k.Int("MaidAffinityMax", MaidAffinityMax);
+        MaidNameLengthMin = k.Int("MaidNameLengthMin", MaidNameLengthMin);
+        MaidNameLengthMax = k.Int("MaidNameLengthMax", MaidNameLengthMax);
+        MaidDescLengthMin = k.Int("MaidDescLengthMin", MaidDescLengthMin);
+        MaidDescLengthMax = k.Int("MaidDescLengthMax", MaidDescLengthMax);
         PetTrapAreaDistanceEasy = k.Float("PetTrapAreaDistanceEasy", PetTrapAreaDistanceEasy);
         PetTrapAreaDistanceNormal = k.Float("PetTrapAreaDistanceNormal", PetTrapAreaDistanceNormal);
         PetTrapAreaDistanceHard = k.Float("PetTrapAreaDistanceHard", PetTrapAreaDistanceHard);
