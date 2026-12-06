@@ -94,6 +94,12 @@ public sealed record MassiveConstructionEvent(int Id, IReadOnlyList<uint> FieldI
 /// (m_d0) OnStart (:4952-4958) adds to the game rule's ignored construction lock ids.</summary>
 public sealed record IgnoreConstructionLockEvent(int Id, IReadOnlyList<long> AccountIds);
 
+/// <summary>
+/// One GameEventUserCondition (vfunc_4, commonfiles/gameevent.cpp:848): the event id (GameEvent::vfunc_4), the i32 value (m_d0, the
+/// userConditionEvent.xml gameEventID it serves) and the wide text (m_d8, the page the system mail popup's detail button opens).
+/// </summary>
+public sealed record UserConditionGameEvent(int Id, int Value, string Text);
+
 /// <summary>One GameEventReactor (vfunc_4 @0x1403cff10, commonfiles/gameevent.cpp:5498): the event id, then its ReactorContext
 /// (Read @0x140402640, gameeventcontext.cpp:1602-1613): m_eventId (the reactor.xml gameEventId it serves), m_28 (the reward
 /// count limit), m_endTime, and the field ids it runs in (m_30).</summary>
@@ -171,6 +177,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
     public IReadOnlyList<StampEventEvent> StampEvents { get; init; } = Array.Empty<StampEventEvent>();
     /// <summary>The AttendGift events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<AttendGiftEvent> AttendGiftEvents { get; init; } = Array.Empty<AttendGiftEvent>();
+    /// <summary>The UserCondition events of a kind 0, 1 or 3 message, in packet order.</summary>
+    public IReadOnlyList<UserConditionGameEvent> UserConditionEvents { get; init; } = Array.Empty<UserConditionGameEvent>();
 
     public static GameEventMessage Read(ByteReader r)
     {
@@ -192,6 +200,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
         var stampEvents = new List<StampEventEvent>();
         var eventFields = new List<EventFieldPopupEvent>();
         var lapenshardSales = new List<LapenshardUpgradeSaleEvent>();
+        var userConditions = new List<UserConditionGameEvent>();
         bool truncated = false;
         switch (kind)
         {
@@ -203,7 +212,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 for (int i = 0; i < n; i++)
                 {
                     string name = r.ReadUnicodeString();
-                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields, lapenshardSales))
+                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields, lapenshardSales, userConditions))
                     {
                         truncated = true;     // Create failed (:144-147): the client returns here
                         break;
@@ -223,7 +232,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             ReactorEvents = reactors, MesoRevivalEvents = mesoRevivals, MasteryReduceEvents = masteryReduces,
             DungeonExtraRewardEvents = extraRewards, AttendGiftEvents = attendGifts, DungeonRoomEvents = dungeonRoom, ShutdownItemEvents = shutdownItems,
             QuestAdditionalRewardEvents = questRewards, StampEvents = stampEvents,
-            EventFieldPopupEvents = eventFields, LapenshardUpgradeSaleEvents = lapenshardSales };
+            EventFieldPopupEvents = eventFields, LapenshardUpgradeSaleEvents = lapenshardSales,
+            UserConditionEvents = userConditions };
     }
 
     /// <summary>
@@ -239,7 +249,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                                   List<MasteryReduceEvent> masteryReduces = null, List<DungeonExtraRewardEvent> extraRewards = null,
                                   List<AttendGiftEvent> attendGifts = null, List<object> dungeonRoom = null,
                                   List<ShutdownItemEvent> shutdownItems = null, List<QuestAdditionalRewardEvent> questRewards = null, List<StampEventEvent> stampEvents = null,
-                                  List<EventFieldPopupEvent> eventFields = null, List<LapenshardUpgradeSaleEvent> lapenshardSales = null)
+                                  List<EventFieldPopupEvent> eventFields = null, List<LapenshardUpgradeSaleEvent> lapenshardSales = null,
+                                  List<UserConditionGameEvent> userConditions = null)
     {
         switch (name)
         {
@@ -329,9 +340,16 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 return true;
             }
 
-            // id, I, W: StringBoard (gameeventstringboard.cpp:70), UserCondition (gameevent.cpp:848), SaleAutoFishing
-            // (:1580), SaleAutoPlayInstrument (:1639), LevelUpPackage (:2577), MasteryReward (:3467)
-            case "StringBoard": case "UserCondition": case "SaleAutoFishing": case "SaleAutoPlayInstrument":
+            // UserCondition (gameevent.cpp:848): id, I value, W text (OnStart :856 hands them to CGameRule::SetUserConditionText)
+            case "UserCondition":
+            {
+                int id = r.ReadInt(), value = r.ReadInt();
+                userConditions?.Add(new UserConditionGameEvent(id, value, r.ReadUnicodeString()));
+                return true;
+            }
+            // id, I, W: StringBoard (gameeventstringboard.cpp:70), SaleAutoFishing (gameevent.cpp:1580), SaleAutoPlayInstrument
+            // (:1639), LevelUpPackage (:2577), MasteryReward (:3467)
+            case "StringBoard": case "SaleAutoFishing": case "SaleAutoPlayInstrument":
             case "LevelUpPackage": case "MasteryReward":
                 r.ReadInt(); r.ReadInt(); W(r);
                 return true;

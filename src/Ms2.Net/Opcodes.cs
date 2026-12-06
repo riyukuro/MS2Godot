@@ -121,6 +121,7 @@ public enum Inbound : ushort {
     NewsNotification = 0x9F,    // RecvOp NewsNotification: CSceneStateGame::OnNewsNotification (scenestategame.cpp:3789)
     PlaySystemSound = 0xC3,     // RecvOp PlaySystemSound: CSceneStateGame::OnPlaySystemSound (scenestategame.cpp:4389)
     RecallScroll = 0xBC,        // RecvOp RecallScroll (commonfiles/opcodes.h:195): CSceneStateGame::OnRecallScroll (scenestategame.cpp:8038)
+    UserConditionEvent = 0xBD,  // RecvOp UserConditionEvent (commonfiles/opcodes.h:196): UISystemMailNotifyDialog::FUN_1412a53e0 (scenestategame.cpp:1783)
     EnchantScroll = 0xBF,       // RecvOp EnchantScroll (commonfiles/opcodes.h:198): CSceneStateGame::OnEnchantScroll (scenestategame.cpp:8080, @0x141734950)
     GlobalPortal = 0xC1,        // RecvOp GlobalPortal (commonfiles/opcodes.h:200): CSceneStateGame::OnGlobalPortal (scenestategame.cpp:4369)
     NoticeDialog = 0xCF,        // RecvOp NoticeDialog: UINoticeDialog::OnNoticeDialog (uinoticedialog.cpp:224)

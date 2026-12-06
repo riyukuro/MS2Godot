@@ -217,6 +217,7 @@ public sealed class GameTables
         Stances = Ms2.Ui.Skills.StanceTable.Parse(Xml("table/stance.xml"));    // StanceTable::Load @0x140829730 (ms2.cpp:1812)
         foreach (var key in ChatTextColors.Keys.ToList()) ChatTextColors[key] = Rgb(k.Color(key, Unpack(ChatTextColors[key])));
         Mentoring = r.Mentoring;
+        UserConditionEvents = r.UserConditionEvents;
         MentoringShowIcon = r.Mentoring.ShowIcon;
         foreach (var (level, accumExp) in r.GuildAccumExp) GuildAccumExp[level] = accumExp;
         foreach (var (level, property) in r.GuildProperties) GuildProperties[level] = property;
@@ -248,6 +249,8 @@ public sealed class GameTables
         public FameTable Fame;
         /// <summary>MentoringDataTable (Table/MentoringConfig.xml) and the guild property map (accumExp by level).</summary>
         public MentoringConfig Mentoring = new();
+        /// <summary>CUserConditionEventData (Table/userConditionEvent.xml).</summary>
+        public UserConditionEventTable UserConditionEvents = new();
         public Dictionary<int, int> GuildAccumExp = new();
         public Dictionary<int, GuildProperty> GuildProperties = new();
         public Skills.JobTable Jobs;
@@ -341,6 +344,8 @@ public sealed class GameTables
             e => FeatureElements.IsAvailable(packs, e));
         // MentoringDataTable::Load (mentoringdatatable.cpp:55): GetXmlPath("Table", "MentoringConfig.xml"), <ms2>, <MentoringConfig>
         r.Mentoring = MentoringConfig.Read(Xml("table/mentoringconfig.xml"));
+        // CUserConditionEventData::Load (@0x1408d2640, userconditioneventdata.cpp:100): GetXmlPath("Table", "userConditionEvent.xml")
+        r.UserConditionEvents = TablePath.Resolve(packs, "userConditionEvent.xml") is { } uce ? UserConditionEventTable.Read(Xml(uce)) : new();
         // CGuildXmlData::LoadGuildProperty (@0x1404d5a50, guilddef_2.cpp:489): Table/GuildProperty.xml, <ms2>, the
         // <property> elements collected by level (FUN_14028faa0), each read by GuildProperty::FUN_1404d4990 ("level" f18,
         // "accumExp" f1c, "fundMax" f28, "donationMax" f30) into a map by level
@@ -1521,6 +1526,8 @@ public sealed class GameTables
     public bool MentoringShowIcon = true;
     /// <summary>MentoringDataTable: the attend reward coins, the daily coin caps and the mentor reward (Table/MentoringConfig.xml).</summary>
     public MentoringConfig Mentoring { get; private set; } = new();
+    /// <summary>CUserConditionEventData: the user condition events by id (Table/userConditionEvent.xml, the locale folder first).</summary>
+    public UserConditionEventTable UserConditionEvents { get; private set; } = new();
     /// <summary>The default messenger windows' documents (table/default/defaultmessenger&lt;i&gt;.xml), in order.</summary>
     public readonly List<System.Xml.Linq.XDocument> DefaultMessengers = new();
     /// <summary>The world map's field description (string table 0x4b, string/&lt;lang&gt;/maptiledesc.xml); null = none.</summary>

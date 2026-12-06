@@ -120,6 +120,7 @@ static class Gms2Opcodes {
         [Inbound.NewsNotification] = 0xA1,
         [Inbound.PlaySystemSound] = 0xC5,
         [Inbound.RecallScroll] = 0xBE,
+        [Inbound.UserConditionEvent] = 0xBF,
         [Inbound.EnchantScroll] = 0xC1,
         [Inbound.GlobalPortal] = 0xC3,
         [Inbound.NoticeDialog] = 0xD1,

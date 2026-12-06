@@ -841,6 +841,11 @@ public partial class LiveSession : Node
     public event Action<GlobalPortalPacket> GlobalPortalReceived;
     /// <summary>RecallScroll (0xBC, OnRecallScroll :8038): UIRecallScrollNotifyDialog's open and close.</summary>
     public event Action<RecallScrollPacket> RecallScrollReceived;
+    /// <summary>UISystemMailNotifyDialog (0x4edc): the C++ object lives for the whole run (CUIService keeps it), so the session keeps
+    /// the controller and the HUD makes its movie.</summary>
+    public readonly Ms2.Ui.Hud.SystemMailNotifyDialogController SystemMailNotify = new();
+    /// <summary>The UserConditionEvent packet, after the dialog took it.</summary>
+    public event Action<UserConditionEventPacket> UserConditionEventReceived;
     /// <summary>NoticeDialog (0xCF, UINoticeDialog::OnNoticeDialog).</summary>
     public event Action<NoticeDialogMessage> NoticeDialogReceived;
     /// <summary>NewsNotification (0x9F, :3789).</summary>
@@ -2132,6 +2137,7 @@ public partial class LiveSession : Node
         DungeonExtraRewards.Clear();
         DungeonRoomEvents.Clear();
         Attend.Clear();
+        UserConditions.Clear();
         ReactorRules.Clear();
         // the adventure level, quest, item, trophy, title and key table loads among them
         entry.Replay(Handle, () =>
@@ -3109,6 +3115,7 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.SmartPush)) SmartPushReceived?.Invoke(SmartPushMessage.Read(p.Reader()));
             else if (game.Is(p, Inbound.GlobalPortal)) GlobalPortalReceived?.Invoke(GlobalPortalPacket.Read(p.Reader()));   // no ExpectEnd: mode 1 leaves its event id unread, as the client
             else if (game.Is(p, Inbound.RecallScroll)) RecallScrollReceived?.Invoke(RecallScrollPacket.Read(p.Reader()));
+            else if (game.Is(p, Inbound.UserConditionEvent)) OnUserConditionEvent(UserConditionEventPacket.Read(p.Reader()));
             else if (game.Is(p, Inbound.BuddyEmote)) OnBuddyEmote(BuddyEmoteMessage.Read(p.Reader()));
             else if (game.Is(p, Inbound.BuddyBadge)) OnBuddyBadge(BuddyBadgeMessage.Read(p.Reader()));
             else if (game.Is(p, Inbound.NoticeDialog)) NoticeDialogReceived?.Invoke(NoticeDialogMessage.Read(p.Reader()));
