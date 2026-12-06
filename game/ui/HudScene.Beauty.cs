@@ -41,7 +41,8 @@ public partial class HudScene
         {
             // SendBeauty's SetSubScene(0x620001f) (scenestategame.cpp:8714); the shop's leaving returns to the field's scene
             MovieLayerHost.Layers.EnterSubScene(Ms2.Ui.SubSceneId.BeautyShop);
-            c.Closed += () => { MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop); beautyScene.Leave(); };   // vfunc_49 @0x141ac8130
+            SetCameraEdit(true);   // the scene's open list: 0x4ef2 (uiservice.cpp:782-783)
+            c.Closed += () => { MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop); SetCameraEdit(false); beautyScene.Leave(); };   // vfunc_49 @0x141ac8130; FUN_141ada610 closes 0x4ef2 (:1155-1156)
             ShowBeauty(c);
         };
         beautyFlow.Log = m => GD.Print(m);
@@ -95,6 +96,7 @@ public partial class HudScene
             live.BeautyPacketReceived -= OnBeautyPacket;
             beautyFlow.Shutdown();
             MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop);
+            SetCameraEdit(false);
             beautyStyleFlow.Shutdown();
             itemColoringFlow.Shutdown();
             itemEditFlow.Shutdown();
@@ -109,6 +111,7 @@ public partial class HudScene
         BeautyShopDialogController cRef = null;
         var c = cRef = new BeautyShopDialogController
         {
+            CameraEnable = CameraEditEnable,   // m_1c8->SetEnableFlagIfHidden (uibeautyshopdialog.cpp:610-611)
             Sales = live.BeautySales,
             PlayerLevel = () => live.Me.User?.Level ?? 0,
             Send = live.SendBeauty,
@@ -339,6 +342,7 @@ public partial class HudScene
     {
         Talking = () => live?.IsTalking() ?? false,   // vfunc_67: SendNpcTalkMode0 while a talk is open (uiitemeditdialog.cpp:226-227)
         EndTalk = () => live?.EndTalk(),
+        CameraEnable = CameraEditEnable,   // m_1a8->SetEnableFlagIfHidden (vfunc_15 @0x1419bcd90)
     };
 
     void ShowItemEdit(ItemEditDialogController c)

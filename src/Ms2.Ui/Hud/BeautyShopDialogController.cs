@@ -38,9 +38,9 @@ public interface IBeautyCustomize
 /// <para>The price text (GetFeePriceText @0x14134a220), the affordability (CanPayFee @0x14134a1d0: CanPayCurrency, then
 /// HasEnoughCurrency) and the "not enough" box (FUN_14134a2e0) belong to the shop host, so <see cref="FeePriceText"/>,
 /// <see cref="CanPay"/> and <see cref="NotEnough"/> are set by it and a path that needs one does nothing without it.
-/// STILL-OPEN: the list rows (FUN_1418c6870, WriteItemInfo), the page's per-frame
-/// state (vfunc_15), the camera dialog 0x4ef2, the style select dialog and the UIBillDialog (0x4e7b) beauty kind are step 3 /
-/// not ported: the bill is handed to <see cref="OpenBill"/>.</para>
+/// The per-frame state (vfunc_15) is <see cref="Tick"/>, and the camera dialog 0x4ef2 is <see cref="CameraEditDialogController"/>.
+/// STILL-OPEN: the list rows (FUN_1418c6870, WriteItemInfo), the style select dialog and the UIBillDialog (0x4e7b) beauty kind
+/// are step 3 / not ported: the bill is handed to <see cref="OpenBill"/>.</para>
 /// </summary>
 public sealed class BeautyShopDialogController : UiController
 {
@@ -234,6 +234,20 @@ public sealed class BeautyShopDialogController : UiController
 
     public int SaleEventId => Shop?.ShopId ?? 0;
     public int ShopKind => Shop?.Category ?? 0;
+
+    /// <summary>The camera edit dialog 0x4ef2 (m_1c8, found at OnLoadInit @0x1418c3f40, uibeautyshopdialog.cpp:571):
+    /// SetEnableFlagIfHidden(!Customize::IsDragging) every frame.</summary>
+    public Action<bool> CameraEnable;
+
+    /// <summary>vfunc_15 (@0x1418c41d0, :602-614): with the Customize and the dialog shown, Customize::UpdateEditItems and
+    /// the camera dialog enabled while no edit item drag is on. STILL-OPEN: the own player's state 0xe (vfunc_59(0xe), :612-613)
+    /// is not set per frame (the beauty shop's player states sit with the sub scene's, <see cref="BeautyShopScene"/>).</summary>
+    public void Tick()
+    {
+        if (Customize == null || Closing) return;
+        Customize.UpdateEditItems();
+        CameraEnable?.Invoke(!Customize.IsDragging);
+    }
 
     // ---- load / close ------------------------------------------------------------------------------------------------
 

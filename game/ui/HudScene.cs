@@ -2353,6 +2353,7 @@ public partial class HudScene : Node, IUiStageHost
         TrackPickupKey(e);
         TrackFishingKey(e);   // UIFishingFloatDialog::vfunc_13: the float game's action key
         MinimapKey(e);        // UIMinimapDialog::vfunc_13: the held minimapExtendView action (Tab)
+        CameraEditInput(e);   // UICameraEditDialog's mouse slots (the beauty shop's turn); leaves the event unhandled
         if (DebugInfoKey(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }
 #if MS2_DEVTOOLS
         // The debug item browser: Pause/Break toggles it, and while it is open the HUD's hotkeys stay out of its way (typing
@@ -5751,6 +5752,7 @@ public partial class HudScene : Node, IUiStageHost
         MassiveEventTick();                                   // UIMassiveEvent::vfunc_15: the step countdown
         MusicConcertTick();
         itemEditFlow.Current?.Tick();                         // UIItemEditDialog::vfunc_15
+        beautyFlow.Current?.Tick();                           // UIBeautyShopDialog::vfunc_15
         InstrumentTick();                                     // UIPlayInstrumentDialog::vfunc_72
         WriteMusicTick();                                     // UIWriteMusicDialog::vfunc_72
         TriggerTimerTick();                                   // UITriggerTimerDialog::vfunc_72
