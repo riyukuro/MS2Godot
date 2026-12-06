@@ -348,4 +348,24 @@ public class PartyPacketTests {
         now = now.AddSeconds(1);
         Assert.That(book.InviteSentIsNew("Guest"), Is.True, "now < expiry fails at the expiry");
     }
+
+    /// <summary>The member record's tail: the GMS2 client reads the same set, the return user byte, the sleep flag and both counted
+    /// i64 lists as KMS (0x1404cd6f4-0x1404cd88b), after the two i64 GMS2 carries more.</summary>
+    [Test]
+    public void MemberTailReadsBothListsAndTheIconsOnBothProfiles() {
+        foreach (var profile in new[] { ProtocolProfile.Kms2525, ProtocolProfile.Gms2 }) {
+            var w = new ByteWriter(); User(5, "Ann").Write(w, profile);
+            byte[] b = w.Buffer.AsSpan(0, w.Length).ToArray();
+            // the last 18 bytes are i32 0, i32 0 (the two list counts), i16, i64: give the lists one and two entries
+            var t = new ByteWriter();
+            t.WriteBytes(b.AsSpan(0, b.Length - 18).ToArray());
+            t.WriteInt(1); t.WriteLong(11);
+            t.WriteInt(2); t.WriteLong(21); t.WriteLong(22);
+            t.WriteBytes(b.AsSpan(b.Length - 10).ToArray());
+            var r = new ByteReader(t.Buffer.AsSpan(0, t.Length).ToArray());
+            var u = PartyUser.Read(r, profile);
+            Assert.That((u.Name, u.ReturnUserKind, u.IsSleeping, u.GearScore), Is.EqualTo(("Ann", (byte) 2, true, 1234)), profile.ToString());
+            Assert.That(r.Available, Is.EqualTo(0), profile.ToString());
+        }
+    }
 }

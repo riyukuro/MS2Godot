@@ -70,7 +70,8 @@ public sealed class PartyUser {
         r.ReadByte();                                  // m_24
         for (int i = 0; i < 12; i++) r.ReadInt();      // m_140[12]
         r.ReadUnicodeString(); r.ReadLong();           // m_330: CKRPlatformProxy::vfunc_6 (userproxy.cpp:279; region 0, KMS)
-        if (profile.IsGms2) { ReadGms2Tail(r, u); return u; }
+        if (profile.IsGms2) { r.ReadLong(); r.ReadLong(); }   // the GMS2 platform proxy's two i64 (upstream PlayerInfo.WriteTo)
+        // GMS2 reads the rest as KMS does (0x1404cd6f4-0x1404cd88b): the set, u8 m_180, bool m_184, the six values, both lists
         int set = r.ReadInt();                         // FUN_1408f1110 per value
         for (int i = 0; i < set; i++) r.ReadLong();
         u.ReturnUserKind = r.ReadByte();
@@ -83,19 +84,10 @@ public sealed class PartyUser {
         return u;
     }
 
-    /// <summary>The upstream PlayerInfo.WriteTo after the login name and session id: two i64, a counted i64 list, the mentor role byte, a bool,
-    /// i64 birthday, i32 super chat id, i32, i64 time, i32, i64, i32, i32, i16, i64.</summary>
-    static void ReadGms2Tail(ByteReader r, PartyUser u) {
-        r.ReadLong(); r.ReadLong();
-        int set = r.ReadInt();                         // a count of i64 (the KMS2 set before the return user byte; the recordings show members in it)
-        for (int i = 0; i < set; i++) r.ReadLong();
-        r.ReadByte();                                  // MentorRole
-        r.ReadBool();
-        r.ReadLong(); r.ReadInt(); r.ReadInt(); r.ReadLong(); r.ReadInt(); r.ReadLong(); r.ReadInt(); r.ReadInt(); r.ReadShort(); r.ReadLong();
-    }
-
     /// <summary>Writes the record in the layout <see cref="Read"/> takes (tests and offline fixtures).</summary>
-    public void Write(ByteWriter w) {
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+
+    public void Write(ByteWriter w, ProtocolProfile profile) {
         w.WriteLong(AccountId); w.WriteLong(CharacterId); w.WriteUnicodeString(Name);
         w.WriteByte(0); w.WriteByte(0); w.WriteLong(0); w.WriteInt(0); w.WriteInt(CurrentMapId);
         w.WriteInt(MapId); w.WriteInt(MapInstanceId); w.WriteShort(Level); w.WriteShort((short) Channel);
@@ -109,6 +101,7 @@ public sealed class PartyUser {
         w.WriteByte(0);
         for (int i = 0; i < 12; i++) w.WriteInt(0);
         w.WriteUnicodeString(""); w.WriteLong(0);
+        if (profile.IsGms2) { w.WriteLong(0); w.WriteLong(0); }
         w.WriteInt(0);
         w.WriteByte(ReturnUserKind); w.WriteBool(IsSleeping);
         w.WriteLong(0); w.WriteInt(0); w.WriteInt(0); w.WriteLong(0); w.WriteInt(0); w.WriteLong(0);
@@ -271,7 +264,9 @@ public sealed class PartyVote {
     }
 
     /// <summary>The body <see cref="Read"/> takes (tests and offline fixtures).</summary>
-    public void Write(ByteWriter w) {
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+
+    public void Write(ByteWriter w, ProtocolProfile profile) {
         w.WriteInt(Id); w.WriteLong(Expires);
         foreach (var set in new[] { Participants, Yes, No }) { w.WriteInt(set.Count); foreach (long id in set) w.WriteLong(id); }
         if (Kind == KickUser) { w.WriteLong(Owner); w.WriteLong(Target); w.WriteUnicodeString(Name ?? ""); w.WriteByte(Reason); }
