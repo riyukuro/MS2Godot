@@ -106,4 +106,25 @@ public class BanTextCheckerTests
         c.ClientCountry = BanTextChecker.Country.Region2;
         Assert.That(c.CheckCharacterName("\u00c4bc", out _), Is.EqualTo(0));
     }
+
+    // CheckMusicTitle (commonstringtable.cpp:851-866): 3 to 14 letters, spaces allowed, the title package for the limit and word errors.
+    [TestCase("My song", 0, null)]
+    [TestCase("Ab", 1, "<s_ban_check_title_err_min_length>3")]
+    [TestCase("Abcdefghijklmn", 0, null)]
+    [TestCase("Abcdefghijklmno", 2, "<s_ban_check_title_err_max_length>14")]
+    [TestCase("My_song", 3, "<s_ban_check_title_err_invalid_char>")]
+    [TestCase(" Mysong", 3, "<s_ban_check_title_err_invalid_char>")]
+    [TestCase("Verybad", 8, "<s_ban_check_title_err_any_word>bad")]
+    [TestCase("whole", 9, "<s_ban_check_err_all_name>")]          // kind 1 is not in the package: the default text
+    public void MusicTitleCheck(string title, int expected, string message)
+    {
+        var c = new BanTextChecker(file => file switch
+        {
+            "banWordAll.xml" => Table("whole"),
+            "banWord.xml" => Table("bad"),
+            _ => null,
+        }, key => "<" + key + ">{0}");
+        Assert.That(c.CheckMusicTitle(title, out var m), Is.EqualTo(expected));
+        Assert.That(m, Is.EqualTo(message));
+    }
 }

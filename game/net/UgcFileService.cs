@@ -129,13 +129,21 @@ public sealed class UgcFileService : IUgcFiles
     /// FUN_141b6e360: an Open File dialog in the client's folder (".\" is user://) for the filter's extensions; the pick's
     /// file system path, or "" when it is cancelled.
     /// </summary>
-    public void PickImage(string dir, string filter, Action<string> picked)
+    public void PickImage(string dir, string filter, Action<string> picked) =>
+        PickFile(host, dir, "*.dds, *.png, *.jpg ; " + filter, false, picked);
+
+    /// <summary>
+    /// FUN_141b6e360 (open) or FUN_141b6e6f0 (save, the overwrite asked) (util.cpp): a file dialog under <paramref name="host"/> in
+    /// the client folder <paramref name="dir"/> with one Godot filter; the pick's file system path, or "" when it is cancelled.
+    /// </summary>
+    public static void PickFile(Node host, string dir, string filter, bool save, Action<string> picked)
     {
         var d = new FileDialog
         {
-            FileMode = FileDialog.FileModeEnum.OpenFile, Access = FileDialog.AccessEnum.Filesystem, UseNativeDialog = false,
+            FileMode = save ? FileDialog.FileModeEnum.SaveFile : FileDialog.FileModeEnum.OpenFile,
+            Access = FileDialog.AccessEnum.Filesystem, UseNativeDialog = false,
             CurrentDir = ProjectSettings.GlobalizePath(dir == "./" || dir == ".\\" ? "user://" : Local(dir, true)),
-            Filters = new[] { "*.dds, *.png, *.jpg ; " + filter },
+            Filters = new[] { filter },
         };
         bool done = false;
         void Answer(string path)

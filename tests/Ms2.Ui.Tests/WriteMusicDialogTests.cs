@@ -154,7 +154,7 @@ public class WriteMusicDialogTests
         r.M.FindItem = uid => r.InBag && uid == r.Blank.Uid ? r.Blank : null;
         if (read) { r.S.Mode = 2; r.S.Item = r.Blank; r.S.Text = text; } else r.S.BeginWriteWithItem(r.Blank);
         r.C = new WriteMusicDialogController { Session = r.S, Table = table, ShowBox = r.Boxes.Add };
-        r.C.PickSavePath = () => "/nonexistent-dir/never.ms2mml";
+        r.C.PickSavePath = done => done("/nonexistent-dir/never.ms2mml");
         var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
         var (rt, p) = src.Open(r.C.Movie, x => x.Budget = 40_000_000);
         p.StageW = 1600; p.StageH = 1200;
@@ -390,6 +390,115 @@ public class WriteMusicDialogTests
             Assert.That(r2.C.Drawn.Count, Is.EqualTo(7));
         }
         finally { File.Delete(path); }
+    }
+
+    // OnClickSaveFile (uiwritemusicdialog.cpp:1048-1065): the save dialog's pick; ".ms2mml" added when the path holds it nowhere
+    // (CStringW::Find, case kept). The port's pick answers later: a dialog closed meanwhile saves nothing.
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void Saving_asks_the_save_dialog_and_adds_the_extension_only_when_the_path_lacks_it(string set)
+    {
+        var r = Open(set);
+        var dir = Path.Combine(TestContext.CurrentContext.WorkDirectory, "gd-save-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            r.C.LoadText("L4 C:L4 D");
+            r.Host.Set(r.Host.Entity, "m_totalLength", 2);
+            int asked = 0;
+            string pick = Path.Combine(dir, "song");
+            r.C.PickSavePath = done => { asked++; done(pick); };
+            Assert.That(r.C.OnCallback("onClickSaveFile", null), Is.True);
+            Assert.That(asked, Is.EqualTo(1));
+            Assert.That(File.Exists(pick + ".ms2mml"), Is.True);
+
+            pick = Path.Combine(dir, "kept.ms2mml.bak");
+            r.C.OnCallback("onClickSaveFile", null);
+            Assert.That(File.Exists(pick), Is.True, "the extension inside the path is enough");
+
+            pick = Path.Combine(dir, "UPPER.MS2MML");
+            r.C.OnCallback("onClickSaveFile", null);
+            Assert.That(File.Exists(pick + ".ms2mml"), Is.True, "the find keeps the case");
+
+            pick = "";
+            r.C.OnCallback("onClickSaveFile", null);
+            Assert.That(Directory.GetFiles(dir).Length, Is.EqualTo(3), "a cancelled pick saves nothing");
+
+            Action<string> later = null;
+            r.C.PickSavePath = done => later = done;
+            r.C.OnCallback("onClickSaveFile", null);
+            r.C.Close();
+            r.Settle();
+            Assert.That(r.C.IsClosed, Is.True);
+            later(Path.Combine(dir, "late"));
+            Assert.That(Directory.GetFiles(dir).Length, Is.EqualTo(3), "a pick after the close saves nothing");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void An_empty_score_shows_its_error_and_asks_no_save_dialog(string set)
+    {
+        var r = Open(set);
+        r.Host.Set(r.Host.Entity, "m_totalLength", 0);
+        int asked = 0;
+        r.C.PickSavePath = done => { asked++; done(null); };
+        r.C.OnCallback("onClickSaveFile", null);
+        Assert.That(asked, Is.EqualTo(0));
+    }
+
+    // ImportMmlFile (uiwritemusicdialog.cpp:1146-1153): the open dialog's pick loads.
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void Loading_asks_the_open_dialog_and_loads_its_pick(string set)
+    {
+        var r = Open(set);
+        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "gd-load-" + Guid.NewGuid().ToString("N") + ".ms2mml");
+        try
+        {
+            File.WriteAllText(path, "<ms2><melody><![CDATA[\nL4 CDE\n]]></melody></ms2>");
+            r.C.PickLoadPath = done => done(path);
+            Assert.That(r.C.OnCallback("onClickLoadFile", null), Is.True);
+            var dp = r.Host.Get(r.Host.Child("m_tabMusic"), "dataProvider");
+            Assert.That(r.Host.Get(r.Host.Invoke(dp, "requestItemAt", 0), "content")?.ToString(), Does.Contain("L4 CDE"));
+        }
+        finally { File.Delete(path); }
+    }
+
+    // onClickHelpStoryBook (:473-481): the cartoon dialog opens the WriteMusicStoryBookID book; the web page button the constant.
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_help_buttons_open_the_story_book_constant_and_the_web_page_constant(string set)
+    {
+        var r = Open(set);
+        var books = new List<int>();
+        var urls = new List<string>();
+        r.C.StoryBookId = 77;
+        r.C.OpenBook = books.Add;
+        r.C.WebPageUrl = "http://example.com/music";
+        r.C.OpenUrl = urls.Add;
+        Assert.That(r.C.OnCallback("onClickHelpStoryBook", null), Is.True);
+        Assert.That(r.C.OnCallback("onClickHelpWebPage", null), Is.True);
+        Assert.That(books, Is.EqualTo(new[] { 77 }));
+        Assert.That(urls, Is.EqualTo(new[] { "http://example.com/music" }));
+    }
+
+    // CheckMusicTitle's error package (commonstringtable.cpp:851-866) and the constants (constantsblocks.cpp:1504-1505) on the data.
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_title_check_texts_and_the_help_constants_load(string set)
+    {
+        var (packs, _) = Data();
+        var t = new GameTables(packs, "en");
+        foreach (var k in new[] { "s_ban_check_title_err_min_length", "s_ban_check_title_err_max_length", "s_ban_check_title_err_invalid_char",
+                     "s_ban_check_title_err_invalid_char_space", "s_ban_check_title_err_any_word" })
+            Assert.That(t.Common(k), Is.Not.Null.And.Not.Empty, k);
+        var checker = Ms2.Formats.Text.BanTextChecker.FromPacks(packs, "en");
+        Assert.That(checker.CheckMusicTitle("Ab", out var msg), Is.EqualTo(1));
+        Assert.That(msg, Is.EqualTo(t.Common("s_ban_check_title_err_min_length").Replace("{0}", "3")));
+        Assert.That(t.WriteMusicDetailWebPage, Is.Not.Null);
+        TestContext.Out.WriteLine($"{set}: WriteMusicDetailWebPage=\"{t.WriteMusicDetailWebPage}\" WriteMusicStoryBookID={t.WriteMusicStoryBookId}");
     }
 
     [TestCaseSource(nameof(Sets))]

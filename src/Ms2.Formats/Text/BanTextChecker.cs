@@ -241,8 +241,14 @@ public sealed class BanTextChecker
         return 0;
     }
 
-    /// <summary>CheckTextWithLimit: the limit scan (when the checks include it), then the tables; the message is the client's text.</summary>
-    public int Check(string s, Checks checks, Limit limit, out string message, string anyWordKey = "s_ban_check_err_any_word")
+    /// <summary>An error package's limit texts (GetErrString kinds 5 to 8: the least length, the most length, a bad character with
+    /// spaces allowed, a bad character or space); a null key keeps the default text.</summary>
+    public sealed record LimitKeys(string MinLength, string MaxLength, string InvalidChar, string InvalidCharSpace);
+
+    /// <summary>CheckTextWithLimit: the limit scan (when the checks include it), then the tables; the message is the client's text.
+    /// <paramref name="limitKeys"/> is the checker's own error package for the limit errors (null: the defaults).</summary>
+    public int Check(string s, Checks checks, Limit limit, out string message, string anyWordKey = "s_ban_check_err_any_word",
+        LimitKeys limitKeys = null)
     {
         message = null;
         if (checks.HasFlag(Checks.Limit))
@@ -252,11 +258,11 @@ public sealed class BanTextChecker
             {
                 message = r switch
                 {
-                    1 => Format("s_ban_check_err_min_length", "Enter at least {0} letters.", Math.Max(limit.Min, 1).ToString()),
-                    2 => Format("s_ban_check_err_max_length", "A maximum of {0} letters can be entered.", Math.Max(limit.Max, 1).ToString()),
+                    1 => Format(limitKeys?.MinLength ?? "s_ban_check_err_min_length", "Enter at least {0} letters.", Math.Max(limit.Min, 1).ToString()),
+                    2 => Format(limitKeys?.MaxLength ?? "s_ban_check_err_max_length", "A maximum of {0} letters can be entered.", Math.Max(limit.Max, 1).ToString()),
                     _ => limit.AllowSpace
-                        ? Format("s_ban_check_err_invalid_char", "Contains forbidden text.", "")
-                        : Format("s_ban_check_err_invalid_char_space", "Can't use spaces or special characters.", ""),
+                        ? Format(limitKeys?.InvalidChar ?? "s_ban_check_err_invalid_char", "Contains forbidden text.", "")
+                        : Format(limitKeys?.InvalidCharSpace ?? "s_ban_check_err_invalid_char_space", "Can't use spaces or special characters.", ""),
                 };
                 return r;
             }
@@ -346,6 +352,18 @@ public sealed class BanTextChecker
     /// an error package of kind 3 = 0x8c1 (s_ban_check_title_err_any_word) and kind 4 = 0x8c2; a word hit shows the title text.</summary>
     public int CheckMailTitleText(string title, out string message) =>
         Check(title, (Checks)0xd8, default, out message, "s_ban_check_title_err_any_word");
+
+    /// <summary>The title package of CheckMusicTitle: kinds 5 to 8 = 0x8bd to 0x8c0.</summary>
+    static readonly LimitKeys TitleLimitKeys = new("s_ban_check_title_err_min_length", "s_ban_check_title_err_max_length",
+        "s_ban_check_title_err_invalid_char", "s_ban_check_title_err_invalid_char_space");
+
+    /// <summary>CBanTextChecker::CheckMusicTitle (commonstringtable.cpp:851-866): CheckTextWithLimit with the options (0xd1, true) and the
+    /// limit (3, 14, spaces allowed, trim checked, the character check on, a wide character counting once, no punctuation), and the
+    /// error package kind 5 = 0x8bd, 6 = 0x8be, 7 = 0x8bf, 8 = 0x8c0, 3 = 0x8c1 (s_ban_check_title_err_any_word), 4 = 0x8c2; kinds 1
+    /// and 2 (a whole name or word) keep the defaults. The write music dialog's title check before its make request.</summary>
+    public int CheckMusicTitle(string title, out string message) =>
+        Check(title, (Checks)0xd1, new Limit(3, 14, true, false, false, false, false), out message, "s_ban_check_title_err_any_word",
+            TitleLimitKeys);
 
     /// <summary>CBanTextChecker::CheckContentText (@0x140225de0, commonstringtable.cpp:880): the same with kind 3 = 0x8c3
     /// (s_ban_check_comment_err_any_word) and kind 4 = 0x8c4; a word hit shows the content text.</summary>

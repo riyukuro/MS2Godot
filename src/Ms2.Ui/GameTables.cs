@@ -127,6 +127,8 @@ public sealed partial class GameTables
         UgcHomeExtensionNoticeDate = (int)k.Float("UgcHomeExtensionNoticeDate", UgcHomeExtensionNoticeDate);
         UgcHomeSaleWaitingTime = (long)k.Float("UgcHomeSaleWaitingTime", UgcHomeSaleWaitingTime);
         WeddingInvitationMaxCount = (int)k.Float("WeddingInvitationMaxCount", WeddingInvitationMaxCount);
+        WriteMusicDetailWebPage = k.String("WriteMusicDetailWebPage", WriteMusicDetailWebPage);
+        WriteMusicStoryBookId = k.Int("WriteMusicStoryBookID", WriteMusicStoryBookId);
         WeddingInvitationMeso = (long)k.Float("WeddingInvitationMeso", WeddingInvitationMeso);
         WeddingProposeItemId = (int)k.Float("WeddingProposeItemID", WeddingProposeItemId);
         WeddingPromiseLimitDay = (int)k.Float("WeddingPromiseLimitDay", WeddingPromiseLimitDay);
@@ -719,6 +721,10 @@ public sealed partial class GameTables
     /// given-up plot waits before it is on sale again (uirealestatedialog.cpp:279, :374).</summary>
     public int UgcHomeExtensionNoticeDate = 10;
     public long UgcHomeSaleWaitingTime;
+    /// <summary>ClientConstants WriteMusicDetailWebPage and WriteMusicStoryBookID (Define defaults "http://maplestory2.nexon.com/" and 0,
+    /// unit_1402ab440_constantsblocks.cpp:1504-1505): the write music dialog's help page (empty hides its button) and its story book.</summary>
+    public string WriteMusicDetailWebPage = "http://maplestory2.nexon.com/";
+    public int WriteMusicStoryBookId;
     /// <summary>ClientConstants WeddingInvitationMaxCount (Define default 70, unit_1402ab440_constantsblocks.cpp:1223; GetWeddingInvitationMaxCount
     /// @0x140900f00) and WeddingInvitationMeso (default 1000, :1226; GetWeddingInvitationMeso @0x140900da0, the price of one invitation).</summary>
     public int WeddingInvitationMaxCount = 70;

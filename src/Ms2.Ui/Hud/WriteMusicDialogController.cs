@@ -152,10 +152,14 @@ public sealed class WriteMusicDialogController : UiController
     /// <summary>The write-music help web page (the WriteMusicDetailWebPage constant); empty hides its button.</summary>
     public string WebPageUrl = "";
     public Action<string> OpenUrl = _ => { };
-    /// <summary>The write-music story book (id 0x22); STILL-OPEN, the book window is not part of this dialog.</summary>
+    /// <summary>The WriteMusicStoryBookID constant (default 0: no book).</summary>
+    public int StoryBookId;
+    /// <summary>onClickHelpStoryBook (uiwritemusicdialog.cpp:473-481): the cartoon dialog's OpenBook(<see cref="StoryBookId"/>, 0x22,
+    /// this dialog's entity layer).</summary>
     public Action<int> OpenBook = _ => { };
-    /// <summary>The native save / open file dialogs (".ms2mml"); null cancels. Under ./Custom/Music.</summary>
-    public Func<string> PickSavePath = () => null, PickLoadPath = () => null;
+    /// <summary>The save / open file dialogs (FUN_141b6e6f0 / FUN_141b6e360, util.cpp) in ./Custom/Music for "ms2mml Files"; the
+    /// client's are modal, these answer later; null or "" cancels.</summary>
+    public Action<Action<string>> PickSavePath = done => done(null), PickLoadPath = done => done(null);
     /// <summary>The ban-text check of the title (CheckMusicTitle); null passes, else the message shown.</summary>
     public Func<string, string> CheckTitle = _ => null;
 
@@ -299,7 +303,7 @@ public sealed class WriteMusicDialogController : UiController
         switch (name.ToLowerInvariant())
         {
             case "onclickmake": OnClickMake(Str(0), Arg(1), args != null && args.Length > 2 ? args[2] : null); return true;
-            case "onclickhelpstorybook": OpenBook(0x22); return true;
+            case "onclickhelpstorybook": OpenBook(StoryBookId); return true;
             case "onclickhelpwebpage": if (WebPageUrl.Length > 0) OpenUrl(WebPageUrl); return true;
             case "onclickplaygofirstandpause": UpdateTimeText(0); PausePlayback(); return true; // @0x140ff12a0
             case "onclickplaystart": OnClickPlayStart(Arg(0), args != null && args.Length > 1 ? args[1] : null, args != null && args.Length > 2 ? Rt.ToNumber(args[2]) : 0); return true;
@@ -545,10 +549,13 @@ public sealed class WriteMusicDialogController : UiController
     public void OnClickSaveFile()
     {
         if (Rt.ToNumber(Host.Get(Host.Entity, "m_totalLength")) == 0) { ShowError("s_writemusic_error_savefile_empty_score"); return; }
-        var path = PickSavePath();
-        if (string.IsNullOrEmpty(path)) return;
-        if (!path.EndsWith(".ms2mml", StringComparison.OrdinalIgnoreCase)) path += ".ms2mml";
-        SaveMmlFile(path);
+        PickSavePath(path =>
+        {
+            if (IsClosed || string.IsNullOrEmpty(path)) return;
+            // :1062: CStringW::Find, anywhere in the path and with its case
+            if (!path.Contains(".ms2mml", StringComparison.Ordinal)) path += ".ms2mml";
+            SaveMmlFile(path);
+        });
     }
 
     /// <summary>SaveMmlFile: &lt;ms2&gt; with the melody (tab 0) and the chords (&lt;chord index&gt;), each text in a CDATA between line breaks.</summary>
@@ -584,10 +591,12 @@ public sealed class WriteMusicDialogController : UiController
 
     void ImportMmlFile()
     {
-        var path = PickLoadPath();
-        if (string.IsNullOrEmpty(path)) return;
-        LoadMmlFile(path);
-        DrawPage(0);
+        PickLoadPath(path =>
+        {
+            if (IsClosed || string.IsNullOrEmpty(path)) return;
+            LoadMmlFile(path);
+            DrawPage(0);
+        });
     }
 
     /// <summary>LoadMmlFile @0x140ff2700 (uiwritemusicdialog.cpp:1158-1216): the melody and up to ten chords, the total counted uncut;

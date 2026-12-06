@@ -62,11 +62,36 @@ public partial class HudScene
     {
         if (WriteMusicOpen) return;
         CloseWriteMusic();
-        var c = new WriteMusicDialogController { Session = writeMusic, Table = hudModel.Tables.Instruments };
+        var t = hudModel.Tables;
+        var checker = CommunityChecker();
+        WriteMusicDialogController c = null;
+        c = new WriteMusicDialogController
+        {
+            Session = writeMusic, Table = t.Instruments,
+            CheckTitle = title => checker.CheckMusicTitle(title, out var msg) != 0 ? msg ?? "" : null,
+            ClipboardSet = SystemClipboard.Instance.SetText,                  // GFxManager SetClipboardText (:541)
+            // ExpandUrlPrefix is not ported: the constant goes out as given (a plain address is unchanged by it); the KMS data's
+            // "maview:/News/..." needs the launcher's maview address (SetMaviewUrl), which this client has none of, so it opens nothing
+            WebPageUrl = t.WriteMusicDetailWebPage ?? "",
+            OpenUrl = WebBrowser.OpenExternal,                                 // FUN_1418fe1c0
+            StoryBookId = t.WriteMusicStoryBookId,
+            OpenBook = id => CartoonBookState.OpenBook(id, 0x22, c.EntityLayer, CartoonOpen ? cartoon : null, OpenCartoon),
+            PickSavePath = done => PickMusicFile(true, done),
+            PickLoadPath = done => PickMusicFile(false, done),
+        };
         c.Unloaded += () => { writeMusicMovie?.Host.Unload(); writeMusicMovie?.QueueFree(); writeMusicMovie = null; };
         writeMusicDialog = c;
         writeMusicMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         uiRoot.AddChild(writeMusicMovie);
+    }
+
+    /// <summary>OnClickSaveFile / ImportMmlFile (uiwritemusicdialog.cpp:1050-1059, :1148-1152): ./Custom/Music made when missing, then
+    /// the save or open dialog there for "ms2mml Files (*.ms2mml)".</summary>
+    void PickMusicFile(bool save, Action<string> done)
+    {
+        const string dir = "./Custom/Music";
+        System.IO.Directory.CreateDirectory(Ms2Godot.Net.UgcFileService.Global(dir, true));
+        Ms2Godot.Net.UgcFileService.PickFile(this, dir, "*.ms2mml ; ms2mml Files", save, done);
     }
 
     void CloseWriteMusic()
