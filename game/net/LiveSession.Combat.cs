@@ -1935,10 +1935,11 @@ public partial class LiveSession
             {
                 bool scroll = step.StartsWith("mastery:scroll:");
                 int rid = int.Parse(step[(scroll ? 15 : 14)..]);
-                int before = live.Items.All.Sum(e => e.Amount);
+                var bagBefore = live.Items.All.GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.Sum(e => e.Amount));
+                int before = bagBefore.Values.Sum();
                 string pre = "";
                 for (int t = 0; t < 40 && (pre = hud.MasteryCraftBlockedScripted(rid)) == "not loaded"; t++) await frames(10);
-                GD.Print($"live: combat {step}: precheck {pre}, items {before}");
+                GD.Print($"live: combat {step}: precheck {pre}, items {before}, ingredients {hud.MasteryRecipeIngredientsScripted(rid)}, bag [{string.Join(" ", bagBefore.Where(kv => kv.Key >= 33000000 && kv.Key < 34000000).Select(kv => $"{kv.Key}x{kv.Value}"))}]");
                 bool opened = false;
                 for (int t = 0; t < 20 && !(opened = hud.MasteryCraftBoxScripted(rid, scroll)); t++) await frames(10);
                 await frames(15);
@@ -1957,9 +1958,11 @@ public partial class LiveSession
                 Shot(scroll ? "mastery_scroll_cast.png" : "mastery_craft_cast.png");
                 await until(() => hud.MasteryCraftStateScripted().Total == 0, 60 * 15);
                 await frames(60);
-                int after = live.Items.All.Sum(e => e.Amount);
-                GD.Print($"live: combat {step}: craft done: state {hud.MasteryCraftStateScripted()}, item amounts {before} -> {after}");
-                Check($"{step}: the craft ran out and the bag changed ({before} -> {after})", hud.MasteryCraftStateScripted().Total == 0 && after != before);
+                var bagAfter = live.Items.All.GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.Sum(e => e.Amount));
+                int after = bagAfter.Values.Sum();
+                var changed = bagAfter.Keys.Union(bagBefore.Keys).Where(k => bagBefore.GetValueOrDefault(k) != bagAfter.GetValueOrDefault(k)).Select(k => $"{k}:{bagBefore.GetValueOrDefault(k)}->{bagAfter.GetValueOrDefault(k)}").ToList();
+                GD.Print($"live: combat {step}: craft done: state {hud.MasteryCraftStateScripted()}, item amounts {before} -> {after}, changed [{string.Join(" ", changed)}]");
+                Check($"{step}: the craft ran out and the bag changed ({string.Join(" ", changed)})", hud.MasteryCraftStateScripted().Total == 0 && changed.Count > 0);
                 Shot(scroll ? "mastery_scroll_done.png" : "mastery_craft_done.png");
                 continue;
             }
@@ -1972,7 +1975,7 @@ public partial class LiveSession
                 Action<Ms2.Net.Packets.DarkStreamPacket> onDs = p => modes.Add($"{p.Mode}");
                 live.DarkStreamReceived += onDs;
                 hud.SubmitChatLine($"/dungeon {room}");
-                int lobbyField = live.FieldId;
+                int? lobbyField = live.FieldId;
                 await until(() => live.FieldId != lobbyField, 60 * 30);                              // the command puts the player in the room's lobby
                 await frames(120);
                 GD.Print($"live: combat {step}: in the lobby, field {live.FieldId}; the type 9 portal's request enters the first field");

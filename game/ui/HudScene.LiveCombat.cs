@@ -502,5 +502,8 @@ public partial class HudScene
         if (!MasteryOpen) OpenMastery();
         return mastery != null && masteryMovie?.Loaded == true ? mastery.CraftBlocked(recipeId).ToString() : "not loaded";
     }
+    /// <summary>The recipe's ingredients as "item id or tag x count", for a harness line that says which one is short.</summary>
+    public string MasteryRecipeIngredientsScripted(int recipeId) =>
+        mastery?.Table.Find(recipeId) is { } r ? string.Join(" ", r.Ingredients.Select(i => $"{(i.Tag != 0 ? "tag" + i.Tag : i.ItemId.ToString())}x{i.Count}")) : "no recipe";
     public bool BoxTypeScripted(Ms2.Ui.Hud.MessageBoxData box, string text) => MessageBoxLayer.Instance?.Controller?.SetInputText(box, text) == true;
 }
