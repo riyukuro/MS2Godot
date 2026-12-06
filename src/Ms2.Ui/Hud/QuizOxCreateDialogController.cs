@@ -15,7 +15,21 @@ public sealed class QuizOxCreateDialogController : UiController
 
     public override string Movie => "uiquizoxcreatedialog";
     public override string TypeName => Name;
-    protected override string EntityMethod => "alignment";
+    protected override string EntityMethod => "";
+    const string EntityClass = "scaleform.ms2.controls.dialog.QuizOXCreateDialog";
+
+    /// <summary>The movie declares no method the host calls, so its entity is found by its class (QuizOXCreateDialog).</summary>
+    public override AsObject FindEntity()
+    {
+        static bool Is(AsClass k) { for (; k != null; k = k.Super) if (k.Name == EntityClass) return true; return false; }
+        static Ms2.Avm2.Flash.AsDisplayObject Walk(Ms2.Avm2.Flash.AsDisplayObject o)
+        {
+            if (Is(o.Class)) return o;
+            if (o is Ms2.Avm2.Flash.AsContainer c) foreach (var k in c.Children) if (Walk(k) is { } r) return r;
+            return null;
+        }
+        return Host.Player.Root == null ? null : Walk(Host.Player.Root);
+    }
 
     /// <summary>The HomeAction send (SendOp 0x90).</summary>
     public Action<UgcOxRequest> Send = _ => { };
