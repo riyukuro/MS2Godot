@@ -34,10 +34,29 @@ public sealed class SwfMovie
 
     public static SwfMovie Load(string path) => Parse(File.ReadAllBytes(path));
 
-    public static SwfMovie Parse(byte[] file)
+    public static SwfMovie Parse(byte[] file) => Parse(file, false, -1);
+
+    /// <summary>
+    /// The movie without what only a layout build reads: no display lists, shapes, text fields, sprites, buttons, static or
+    /// morph text, stream sound, and fonts with their metrics and no glyphs (no outlines, codes or advances), except the font
+    /// <paramref name="glyphsOf"/> (a character id) when given. Kept: the ABC blocks, imports, exports, symbol classes, images
+    /// (bitmaps, sub-images, external images), font names and metrics, scenes and the header fields. What a movie holds
+    /// once its layout is built (the per-install layout files): for the UI libraries, about
+    /// a third of what the full parse holds, most of it their parsed code.
+    /// </summary>
+    public static SwfMovie ParseLight(byte[] file, int glyphsOf = -1) => Parse(file, true, glyphsOf);
+
+    // a light parse skips these tags (see ParseLight); the rest are read as in a full parse
+    bool light;
+    int glyphsOf = -1;
+
+    static bool LayoutOnly(int code) => code is 1 or 4 or 26 or 70 or 5 or 28 or 43 or 2 or 22 or 32 or 83 or 37 or 39 or 7 or 34
+        or 74 or 78 or 11 or 33 or 46 or 84 or 18 or 45 or 19;
+
+    static SwfMovie Parse(byte[] file, bool light, int glyphsOf)
     {
         if (file.Length < 8) throw new InvalidDataException("too short for a SWF header");
-        var m = new SwfMovie { Signature = new string(new[] { (char)file[0], (char)file[1], (char)file[2] }), Version = file[3] };
+        var m = new SwfMovie { Signature = new string(new[] { (char)file[0], (char)file[1], (char)file[2] }), Version = file[3], light = light, glyphsOf = glyphsOf };
         byte[] body;
         switch (m.Signature)
         {
@@ -138,6 +157,7 @@ public sealed class SwfMovie
     /// <returns>0 parsed, 1 skipped (nothing layout-relevant in it)</returns>
     int HandleTag(int code, SwfReader r, Timeline tl, List<TimelineOp> ops, bool top)
     {
+        if (light && LayoutOnly(code)) return 1;
         switch (code)
         {
             case 1: // ShowFrame
@@ -360,19 +380,23 @@ public sealed class SwfMovie
         var offs = new int[n];
         for (int i = 0; i < n; i++) offs[i] = wideOffsets ? (int)r.U32() : r.U16();
         int codeTable = wideOffsets ? (int)r.U32() : r.U16();
-        for (int i = 0; i < n; i++)
-        {
-            var g = new Glyph();
-            var gr = new SwfReader(r.Buffer, tableStart + offs[i], r.End);
-            ReadGlyph(gr, g);
-            f.Glyphs.Add(g);
-        }
+        // a light parse reads the metrics only (they follow the code table), unless this is the font asked for
+        bool glyphs = !light || id == glyphsOf;
+        if (glyphs)
+            for (int i = 0; i < n; i++)
+            {
+                var g = new Glyph();
+                var gr = new SwfReader(r.Buffer, tableStart + offs[i], r.End);
+                ReadGlyph(gr, g);
+                f.Glyphs.Add(g);
+            }
         r.Seek(tableStart + codeTable);
-        for (int i = 0; i < n; i++) f.Glyphs[i].Code = wideCodes ? r.U16() : r.U8();
+        if (glyphs) for (int i = 0; i < n; i++) f.Glyphs[i].Code = wideCodes ? r.U16() : r.U8();
+        else r.Skip(n * (wideCodes ? 2 : 1));
         if (f.HasLayout)
         {
             f.Ascent = r.S16(); f.Descent = r.S16(); f.Leading = r.S16();
-            for (int i = 0; i < n; i++) f.Glyphs[i].Advance = r.S16();
+            if (glyphs) for (int i = 0; i < n; i++) f.Glyphs[i].Advance = r.S16();
         }
         c.Font = f;
     }

@@ -75,10 +75,14 @@ public sealed class UiAssets
         var packs = Packs;
         return fontData.GetOrCreateValue(packs).GetOrAdd(fontClass, k => new Lazy<byte[]>(() =>
         {
+            // the kept library has no glyphs (Dependency): the font's outlines are read from a parse of that font alone,
+            // dropped once its TTF is built
             var lib = Dependency("gfxfontlib");
             if (lib == null) return null;
             foreach (var c in lib.Characters.Values)
-                if (c.Font != null && c.ClassName == k) return TtfWriter.Build(c.Font);
+                if (c.Font != null && c.ClassName == k)
+                    return Gfx(packs, "gfxfontlib") is { } b && SwfMovie.ParseLight(b, c.Id).Characters.TryGetValue(c.Id, out var one) && one.Font != null
+                        ? TtfWriter.Build(one.Font) : null;
             return null;
         })).Value;
     }
@@ -143,19 +147,33 @@ public sealed class UiAssets
         catch (Exception e) { GD.PushWarning($"UI table {entry}: {e.Message}"); return null; }
     }
 
-    // Movies a layout depends on (the font library, shared components) are parsed once per pack set and shared by every
-    // layout that names them; the parse is pure, so a prefetch may run it on another thread.
+    static byte[] Gfx(PackSet packs, string key) => packs.FindByFileName("Resource/Gfx", key + ".gfx") is { } e ? packs.Read("Resource/Gfx", e) : null;
+
+    // The movies dialogs open and import (the font library, shared components) are parsed once per pack set and shared by
+    // every open; the parse is pure, so a prefetch may run it on another thread. Kept light (SwfMovie.ParseLight): their
+    // code, imports, exports, images and font metrics, what a dialog reads once its layout exists. A layout build reads
+    // the full movies (FullMovie).
     // The cache lives and dies with its pack set (the pack set holds it), so a pack set of an earlier field is never kept alive by it.
     static readonly PackCache<System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<SwfMovie>>> dependencies = new();
 
     public SwfMovie Dependency(string key)
     {
         var packs = Packs;
-        return dependencies.GetOrCreateValue(packs).GetOrAdd(key, k => new Lazy<SwfMovie>(() =>
-        {
-            var e = packs.FindByFileName("Resource/Gfx", k + ".gfx");
-            return e == null ? null : SwfMovie.Parse(packs.Read("Resource/Gfx", e));
-        })).Value;
+        return dependencies.GetOrCreateValue(packs).GetOrAdd(key, k => new Lazy<SwfMovie>(() => Gfx(packs, k) is { } b ? SwfMovie.ParseLight(b) : null)).Value;
+    }
+
+    // Full parses for a layout build, kept only while something still holds them: a build is rare (a miss of the install's
+    // layout files, or MS2_UICACHE=off|check) and these are the big ones (display lists, glyphs).
+    static readonly PackCache<System.Collections.Concurrent.ConcurrentDictionary<string, WeakReference<SwfMovie>>> fullMovies = new();
+
+    /// <summary>A movie by key without extension, fully parsed (what a layout build reads); null when absent.</summary>
+    public SwfMovie FullMovie(string key)
+    {
+        var cache = fullMovies.GetOrCreateValue(Packs);
+        if (cache.TryGetValue(key, out var w) && w.TryGetTarget(out var m)) return m;
+        m = Gfx(Packs, key) is { } b ? SwfMovie.Parse(b) : null;
+        if (m != null) cache[key] = new WeakReference<SwfMovie>(m);
+        return m;
     }
 
     // The movie source every dialog opens from: the parsed movies above, with their ABC blocks and layouts built once per
@@ -163,7 +181,7 @@ public sealed class UiAssets
     // Opened on the main thread only.
     static readonly PackCache<Ms2.Avm2.Flash.MovieSource> sources = new();
 
-    public Ms2.Avm2.Flash.MovieSource Movies => sources.GetValue(Packs, p => { var ui = new UiAssets(p); var s = Ms2.Avm2.Flash.MovieSource.FromParsed(ui.Dependency);
+    public Ms2.Avm2.Flash.MovieSource Movies => sources.GetValue(Packs, p => { var ui = new UiAssets(p); var s = Ms2.Avm2.Flash.MovieSource.FromParsed(ui.Dependency, ui.FullMovie);
         s.Layouts = (k, withLibrary, full, plain) => LayoutCache.Get(p, k, withLibrary, full, plain);
         return s; });
 
@@ -181,7 +199,9 @@ public sealed class UiAssets
         System.Threading.Tasks.Task.Run(() =>
         {
             foreach (var k in keys) try { ui.Dependency(k); } catch { }
-            try { ui.FontBytes("$Font_SD_Neo_1"); } catch { }
+            // the two text fonts' TTFs: each is built from a parse of that font alone (the kept library has no glyphs), so
+            // the first dialog that shows one (inventory, mastery, the shared components) does not parse it on the main thread
+            foreach (var f in new[] { "$Font_SD_Neo_1", "$Font_SD_Neo_3" }) try { ui.FontBytes(f); } catch { }
             foreach (var k in dialogs) try { src.Warm(k); } catch (Exception e) { EngineCalls.Warn($"UI prefetch {k}: {e.Message}"); }
         });
     }
@@ -198,7 +218,7 @@ public sealed class UiAssets
         {
             string entry = movie.EndsWith(".gfx") ? movie : movie + ".gfx";
             if (!packs.Exists("Resource/Gfx", entry)) entry = packs.FindByFileName("Resource/Gfx", entry) ?? entry;
-            return LayoutJson.Build(SwfMovie.Parse(packs.Read("Resource/Gfx", entry)), movie, Dependency);
+            return LayoutJson.Build(SwfMovie.Parse(packs.Read("Resource/Gfx", entry)), movie, FullMovie);
         }
         // a key named with its extension builds a layout named so (not the file's)
         var template = movie.EndsWith(".gfx") ? Parse() : LayoutCache.Get(packs, movie, true, Parse, null);

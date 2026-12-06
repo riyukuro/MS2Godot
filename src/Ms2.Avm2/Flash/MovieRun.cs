@@ -14,19 +14,25 @@ namespace Ms2.Avm2.Flash;
 public sealed class MovieSource
 {
     readonly Func<string, SwfMovie> parse;
+    readonly Func<string, SwfMovie> full;
     readonly Dictionary<string, SwfMovie> movies = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, List<(string Name, AbcFile Abc)>> abcs = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="read">Bytes of a movie by key without extension ("uilogindialog"); null when absent.</param>
     public MovieSource(Func<string, byte[]> read) { parse = k => read(k) is { } b ? SwfMovie.Parse(b) : null; }
 
-    MovieSource(Func<string, SwfMovie> parsed) { parse = parsed; }
+    MovieSource(Func<string, SwfMovie> parsed, Func<string, SwfMovie> full) { parse = parsed; this.full = full; }
 
     /// <summary>
     /// A source over movies already parsed elsewhere (a cache shared by every load: the parse is pure and nothing changes a
-    /// parsed movie). <paramref name="parsed"/> gives a movie by key without extension, null when absent.
+    /// parsed movie). <paramref name="parsed"/> gives a movie by key without extension, null when absent. It may be a light
+    /// parse (<see cref="SwfMovie.ParseLight"/>) when <paramref name="full"/> gives the full movie by the same key: a layout
+    /// is built from full movies only, the rest (imports, code) reads the light ones.
     /// </summary>
-    public static MovieSource FromParsed(Func<string, SwfMovie> parsed) => new(parsed);
+    public static MovieSource FromParsed(Func<string, SwfMovie> parsed, Func<string, SwfMovie> full = null) => new(parsed, full);
+
+    // the movie a layout is built from
+    SwfMovie Full(string key) => full != null ? full(Path.GetFileNameWithoutExtension(key)) : Movie(key);
 
     static T Cached<T>(Dictionary<string, T> cache, string key, Func<T> build)
     {
@@ -61,17 +67,17 @@ public sealed class MovieSource
     {
         key = Path.GetFileNameWithoutExtension(key);
         var k0 = key;
-        return Cached(layouts, key, () => Movie(k0) is not { } m ? null
-            : Layouts != null ? Layouts(k0, false, () => LayoutJson.Build(m, k0, k => Movie(k)), () => LayoutJson.Build(m, k0, null))
-            : LayoutJson.Build(m, k0, null));
+        return Cached(layouts, key, () => Movie(k0) == null ? null
+            : Layouts != null ? Layouts(k0, false, () => LayoutJson.Build(Full(k0), k0, Full), () => LayoutJson.Build(Full(k0), k0, null))
+            : LayoutJson.Build(Full(k0), k0, null));
     }
 
     readonly Dictionary<string, JsonObject> mains = new(StringComparer.OrdinalIgnoreCase);
 
     // a movie's own layout (its imports resolved), built once like the library layouts: the build is pure and the player
     // and views only read it
-    JsonObject MainLayout(string key, SwfMovie m) => Cached(mains, key,
-        () => Layouts != null ? Layouts(key, true, () => LayoutJson.Build(m, key, k => Movie(k)), null) : LayoutJson.Build(m, key, k => Movie(k)));
+    JsonObject MainLayout(string key) => Cached(mains, key,
+        () => Layouts != null ? Layouts(key, true, () => LayoutJson.Build(Full(key), key, Full), null) : LayoutJson.Build(Full(key), key, Full));
 
     /// <summary>
     /// Reads and parses what <see cref="Open"/> of <paramref name="key"/> reads before it makes the runtime: the movie and its
@@ -97,7 +103,7 @@ public sealed class MovieSource
         }
         Imports(m);
         Abc(key);
-        MainLayout(key, m);
+        MainLayout(key);
     }
 
     /// <summary>A runtime and player for one movie, its imports' code loaded first. The document class is not constructed yet (call Start).</summary>
@@ -112,7 +118,7 @@ public sealed class MovieSource
     {
         key = Path.GetFileNameWithoutExtension(key);
         var m = Movie(key) ?? throw new FileNotFoundException("movie " + key);
-        var layout = MainLayout(key, m);
+        var layout = MainLayout(key);
         var rt = new Runtime();
         setup?.Invoke(rt);
         var libs = libraries?.Select(Path.GetFileNameWithoutExtension).ToList() ?? new List<string>();
@@ -151,7 +157,7 @@ public sealed class MovieSource
             var ck = Path.GetFileNameWithoutExtension(url.Replace('\\', '/'));
             if (Movie(ck) is not { } cm) { rt.NoteMissing("movie " + ck); return; }
             if (seen.Add(ck)) { Imports(Direct(cm)); foreach (var (n, abc) in Abc(ck)) rt.Load(abc, ck + ":" + n); }
-            player.LoadMovie(l, ck, MainLayout(ck, cm));
+            player.LoadMovie(l, ck, MainLayout(ck));
         };
         return (rt, player);
     }
