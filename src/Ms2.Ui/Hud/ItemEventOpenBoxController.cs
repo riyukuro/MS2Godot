@@ -35,7 +35,6 @@ public sealed class ItemEventOpenBoxController : UiController
     string eventName = "", eventDesc = "", banner = "";
     int boxItemId;
     string boundSlot = "";
-    long lastSendMsec = long.MinValue;
     object title, name, desc, slot, requestButton;
 
     public string EventName => eventName;
@@ -52,6 +51,9 @@ public sealed class ItemEventOpenBoxController : UiController
     public Action<EventRewardBoxRequest> Send = _ => { };
     /// <summary>GetTickCount stand in for the throttle.</summary>
     public Func<long> NowMsec = () => Environment.TickCount64;
+    /// <summary>SendPacketThrottled's table: the client's one g_packetThrottle (the HUD gives <see cref="PacketThrottle.Global"/>),
+    /// not the dialog's, so a closed and reopened box keeps the wait.</summary>
+    public PacketThrottle Throttle = new();
     /// <summary>ShowSystemNotice(common string, 1, 1).</summary>
     public Action<string> Notice = _ => { };
 
@@ -124,14 +126,13 @@ public sealed class ItemEventOpenBoxController : UiController
         boundSlot = "";
     }
 
-    /// <summary>vfunc_67 @0x140e47aa0: UIDialog's close, the slot dropped, the texts, children and ids cleared.</summary>
+    /// <summary>vfunc_67 @0x140e47aa0: UIDialog's close, the slot dropped and the children cleared; the event (m_178 box item,
+    /// m_180 name, m_188 description, m_190 banner) stays until the next FUN_140e48050.</summary>
     public override void Close()
     {
         base.Close();
         UnbindBoxItem();
         title = name = desc = slot = requestButton = null;
-        eventName = eventDesc = banner = "";
-        boxItemId = 0;
     }
 
     /// <summary>SendEventReward @0x140e48600: with no event in the field a notice and the close; else EventReward mode 2, sent at most
@@ -145,11 +146,7 @@ public sealed class ItemEventOpenBoxController : UiController
             Close();
             return;
         }
-        long now = NowMsec();
-        if (lastSendMsec != long.MinValue && now - lastSendMsec < ThrottleMsec) return;
-        lastSendMsec = now;
-        Sent++;
-        Send(new EventRewardBoxRequest());
+        if (Throttle.Send(new EventRewardBoxRequest(), ThrottleKey, ThrottleMsec, NowMsec(), p => Send((EventRewardBoxRequest)p))) Sent++;
     }
 
     /// <summary>FUN_140e47f10 @0x140e47f10 (EventReward 0xf7): result 2 with a failure shows the notice; an open dialog closes.</summary>

@@ -176,6 +176,50 @@ public class GambleEventBoxCouponTests
 
     [Test]
     [GameData]
+    public void TheEventBoxKeepsItsEventAndTheSendWaitAcrossCloseAndReopen()
+    {
+        // vfunc_67 @0x140e47aa0 keeps m_178-m_190; SendPacketThrottled's table is the client's one g_packetThrottle (packet.cpp:223)
+        var box = SomeItems(1)[0].Data.Id;
+        var events = new ItemBoxEvents();
+        var w = new Maple2.PacketLib.Tools.ByteWriter();
+        w.WriteByte(0); w.WriteInt(1); w.WriteUnicodeString("ItemBox");
+        w.WriteInt(5); w.WriteInt(2000062); w.WriteInt(box);
+        w.WriteUnicodeString("title"); w.WriteUnicodeString("desc"); w.WriteUnicodeString("img/b.png"); w.WriteInt(3);
+        events.Apply(GameEventMessage.Read(new Maple2.PacketLib.Tools.ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray())));
+        var sent = new List<EventRewardBoxRequest>();
+        long now = 10_000;
+        var shared = new PacketThrottle();
+        ItemEventOpenBoxController Open()
+        {
+            var e = events.Get(2000062)!;
+            var c = new ItemEventOpenBoxController
+            {
+                CurrentEvent = () => events.Get(2000062), Send = sent.Add, NowMsec = () => now, Throttle = shared,
+            };
+            c.SetEvent(e, "Title", "Desc");
+            Load(c);
+            return c;
+        }
+        var first = Open();
+        first.SendEventReward();
+        Assert.That(sent.Count, Is.EqualTo(1));
+        first.Close();
+        Assert.That((first.EventName, first.EventDescription, first.BoxItemId), Is.EqualTo(("Title", "Desc", box)), "the close keeps the event");
+        Assert.That(first.Banner, Is.EqualTo("img/b.png"));
+        Assert.That(first.BoundSlot, Is.Empty, "the slot is dropped");
+        Assert.That(events.Get(2000062), Is.Not.Null, "the field's event outlives the dialog");
+
+        now += 500;
+        var second = Open();
+        second.SendEventReward();
+        Assert.That(sent.Count, Is.EqualTo(1), "the reopened box still waits out the second");
+        now += 500;
+        second.SendEventReward();
+        Assert.That(sent.Count, Is.EqualTo(2));
+    }
+
+    [Test]
+    [GameData]
     public void TheEventBoxWithoutAnEventShowsTheNoticeAndCloses()
     {
         var notices = new List<string>();

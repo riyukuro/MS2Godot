@@ -42,6 +42,7 @@ public partial class HudScene
         {
             CurrentEvent = () => live.ItemBoxes.Get((live.FieldId ?? 0)),
             Send = live.SendEventBox,
+            Throttle = Ms2.Ui.PacketThrottle.Global,
             Notice = SystemNoticeText,
         };
         c.SetEvent(e, ItemEventOpenBoxController.EventText(hudModel, strings.GetString(e.Title)),
