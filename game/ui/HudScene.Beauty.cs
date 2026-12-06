@@ -24,7 +24,7 @@ public partial class HudScene
     readonly BeautyStyleFlow beautyStyleFlow = new();
     readonly ItemColoringFlow itemColoringFlow = new();
     readonly ItemEditFlow itemEditFlow = new();
-    MovieDialog beautyMovie, beautyStyleMovie, itemColoringMovie, itemEditMovie;
+    MovieDialog beautyMovie, beautyStyleMovie, itemColoringMovie, itemEditMovie, beautySceneMovie;
     long beautyPreviewUid;
     BeautyTalkCommand beautyTalk;
     readonly BeautyShopScene beautyScene = new();   // UISceneGameBeautyShop's state (uiscenegame.cpp:401-697)
@@ -41,13 +41,22 @@ public partial class HudScene
         {
             // SendBeauty's SetSubScene(0x620001f) (scenestategame.cpp:8714); the shop's leaving returns to the field's scene
             MovieLayerHost.Layers.EnterSubScene(Ms2.Ui.SubSceneId.BeautyShop);
+            beautyScene.OnMessage("openDialog", 0x4eee);   // SendBeauty's and the talk's "openDialog" to the scene (scenestategame.cpp:8706, uitalkcinematic.cpp:1384)
+            ShowBeautySceneMovie();   // UISceneEntity::vfunc_48 loads the scene's swf (uisceneentity.cpp:115-122)
             SetCameraEdit(true);   // the scene's open list: 0x4ef2 (uiservice.cpp:782-783)
-            c.Closed += () => { MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop); SetCameraEdit(false); beautyScene.Leave(); };   // vfunc_49 @0x141ac8130; FUN_141ada610 closes 0x4ef2 (:1155-1156)
+            c.Closed += () => { MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop); SetCameraEdit(false); beautyScene.Leave(); CloseBeautySceneMovie(); };   // vfunc_49 @0x141ac8130; FUN_141ada610 closes 0x4ef2 (:1155-1156)
             ShowBeauty(c);
         };
         beautyFlow.Log = m => GD.Print(m);
         beautyScene.Send = live.SendFunctionCube;
         beautyScene.DialogExit = () => beautyFlow.Current?.RequestClose();   // UIBeautyShopDialog::OnMessage :651
+        beautyScene.LeaveToField = () =>   // SetSubSceneId(0x620001d): no dialog is open, the scene alone goes back to the field
+        {
+            MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop);
+            SetCameraEdit(false);
+            beautyScene.Leave();
+            CloseBeautySceneMovie();
+        };
         beautyFlow.CreateCustomize = () => CreateBeautyCustomize(live);
         beautyFlow.SendOpenRequest = uid => live.SendBeauty(new BeautyOpenRequest(uid));   // SendBeauty (scenestategame.cpp:8714)
         beautyTalk = new BeautyTalkCommand
@@ -95,6 +104,7 @@ public partial class HudScene
             live.Me.OwnItemPutOn -= OnOwnPutOn;
             live.BeautyPacketReceived -= OnBeautyPacket;
             beautyFlow.Shutdown();
+            CloseBeautySceneMovie();
             MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop);
             SetCameraEdit(false);
             beautyStyleFlow.Shutdown();
@@ -225,6 +235,26 @@ public partial class HudScene
             var d = tables.Items.Get(id);
             return d != null && d.ItemPreset != 0 && tables.ItemModels.Get(d.ItemPreset)?.FirstSlotType == 2;   // FUN_14053d020
         });
+    }
+
+    /// <summary>The beauty sub scene's own movie (the exit button), loaded as the scene is entered.</summary>
+    void ShowBeautySceneMovie()
+    {
+        CloseBeautySceneMovie();
+        var c = new SceneGameBeautyShopController { Scene = beautyScene };
+        var m = beautySceneMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        uiRoot.AddChild(m);
+    }
+
+    /// <summary>vfunc_49: ASScene::Leave, then the swf goes (FUN_1422dc080).</summary>
+    void CloseBeautySceneMovie()
+    {
+        var m = beautySceneMovie;
+        if (m == null) return;
+        beautySceneMovie = null;
+        (m.Host.Controller as SceneGameBeautyShopController)?.Leave();
+        m.Host.Unload();
+        m.QueueFree();
     }
 
     void ShowBeauty(BeautyShopDialogController c)

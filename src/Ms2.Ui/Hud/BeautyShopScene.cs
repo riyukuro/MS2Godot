@@ -9,7 +9,7 @@ namespace Ms2.Ui.Hud;
 /// <para>STILL-OPEN: the camera (SetBeautyShopCamera @0x141ac87b0, FUN_141ac8900 @0x141ac8900, RestoreFollowCamera @0x141ac8660),
 /// the player's move to the npc's portal or the npc (FUN_141ac8e90 @0x141ac8e90), the ride-off request and the player state changes
 /// (FUN_141ac8710 @0x141ac8710): they sit on CameraMgr, the physics ray cast and PCBase states, which the port does not have. The
-/// scene's own movie is not loaded either, so nothing raises its "OnExit" callback; <see cref="OnExit"/> is the entry for it.</para>
+/// scene's own movie (<see cref="SceneGameBeautyShopController"/>) raises "OnExit" into <see cref="OnExit"/>.</para>
 /// </summary>
 public sealed class BeautyShopScene
 {
