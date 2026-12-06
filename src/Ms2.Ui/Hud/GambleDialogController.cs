@@ -1,0 +1,120 @@
+using Ms2.Avm2;
+using Ms2.Ui.Items;
+
+namespace Ms2.Ui.Hud;
+
+/// <summary>
+/// UIGambleDialog (client/ms2/uigambledialog.cpp, UI id 0x4e98, type name "GambleDialog", movie uigambledialog): the box an npc
+/// talk's gamble opens (the talk action OpenGambleDialog; StartGambleDialog sends Gamble 0, CloseGambleDialog closes it). The
+/// server's Gamble answer with result 1 (vfunc_79 @0x1419354f0) shows what the talk rewarded: the talk's reward items (the
+/// UITalkManager's CTalkRewardData, FUN_141082d60) are bound to the movie's result slots one by one (SetResultItems
+/// @0x141935710), the reward list cleared, and the box opens ("OpenBox"). The movie's "OnResult" answers the talk's next page
+/// (SendNpcTalkMode2(0)), its "OnHideComplete" closes the dialog (vfunc_28 @0x141935670).
+/// STILL-OPEN: the pay type name of a currency reward (FUN_1403bafd0 / FUN_1418fec00: every reward is named "{0} X {1}" here),
+/// and vfunc_43's place below the talk window's lower cut.
+/// </summary>
+public sealed class GambleDialogController : UiController
+{
+    public override string Movie => "uigambledialog";
+    /// <summary>UIGambleDialog's ctor sets m_2c to 0xc (uigambledialog.cpp:67): the Scene layer.</summary>
+    public override int LoadLayer => CommonDepth.Scene;
+    protected override string EntityMethod => "alignment";
+    /// <summary>GetTypeName (@0x1419352b0).</summary>
+    public override string TypeName => Name;
+    public const string Name = "GambleDialog";
+    public const int UiId = 0x4e98;
+    /// <summary>The slot's icon type and flags (CreateItemInfoSlot(strBind, item, i, 0x415, 0)).</summary>
+    public const int IconType = 0x415;
+    /// <summary>The movie's result slots: m_result_item_01 to 03 (OnResult, OnResultItem02, OnResultItem03).</summary>
+    public const int MaxResults = 3;
+
+    readonly List<string> binds = new();         // m_binds
+    /// <summary>The names the result items were bound under ("GambleDialog_1" ...).</summary>
+    public IReadOnlyList<string> Binds => binds;
+    /// <summary>The items shown by the last result (the reward list's copy).</summary>
+    public IReadOnlyList<Item> Shown => shown;
+    readonly List<Item> shown = new();
+
+    /// <summary>FUN_141082d60: the talk's reward items (UITalkManager::CTalkRewardData::m_items).</summary>
+    public Func<IReadOnlyList<Item>> RewardItems = () => Array.Empty<Item>();
+    /// <summary>FUN_141b1dbd0 (CTalkRewardData clear), after the items are bound.</summary>
+    public Action ClearReward = () => { };
+    /// <summary>SendNpcTalkMode2(0) (@0x141b20db0): the talk's next page request, as the movie's OnResult answers it.</summary>
+    public Action SendTalkNext = () => { };
+
+    /// <summary>Gamble answers answered with "OpenBox".</summary>
+    public int Opened { get; private set; }
+    /// <summary>OnResult answers the movie sent back (SendNpcTalkMode2).</summary>
+    public int ResultAnswers { get; private set; }
+
+    /// <summary>vfunc_67 @0x141935330: every bound slot destroyed, the list cleared, then UIDialog's close.</summary>
+    public override void Close()
+    {
+        DestroyBinds();
+        base.Close();
+    }
+
+    void DestroyBinds()
+    {
+        foreach (var b in binds) Model?.ItemSlots.Remove(b);   // DestroyItemInfoSlot
+        binds.Clear();
+        shown.Clear();
+    }
+
+    /// <summary>vfunc_13 (:137) returns 0: Esc passes the dialog.</summary>
+    public override bool EscapeKey() => false;
+
+    /// <summary>
+    /// vfunc_79 for the Gamble packet: result 1 drops the old slots and binds the new ones (SetResultItems), then OpenBox. Any
+    /// other result, or no reward items, leaves the box as it is.
+    /// </summary>
+    public void OnGamble(byte result)
+    {
+        if (Host?.Entity == null || IsClosed) return;
+        if (result != Net.Packets.GambleMessage.Open) return;
+        DestroyBinds();
+        if (!SetResultItems()) return;
+        Host.Invoke(Host.Entity, "OpenBox");
+        Opened++;
+    }
+
+    /// <summary>SetResultItems @0x141935710: m_resultItemCount, each item bound ("{type}_{i}", 1-based) with its "{0} X {1}" name,
+    /// the movie's bind(id, slot, name, icon, enabled), then the reward list cleared. False without items.</summary>
+    bool SetResultItems()
+    {
+        var items = RewardItems();
+        if (items.Count <= 0) return false;
+        Host.Set(Host.Entity, "m_resultItemCount", items.Count);
+        var tooltip = new ItemTooltip(Model, 0);
+        for (int i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            if (item == null) continue;
+            string bind = $"{TypeName}_{i + 1}";
+            string name = Ms2.Quest.ClientFormat.Format("{0} X {1}", tooltip.Name(item), item.Count);
+            Model.ItemSlots[bind] = new ItemInfoSlot(bind, item, i, IconType, 0);   // CreateItemInfoSlot
+            // nFlag 1: the slot answers the mouse (a currency reward's money text would give 0)
+            Host.Invoke(Host.Entity, "bind", bind, (uint)(i + 1), name, item.IconPath ?? "", 1);
+            binds.Add(bind);
+            shown.Add(item);
+        }
+        ClearReward();
+        return true;
+    }
+
+    /// <summary>vfunc_28 @0x141935670: OnResult asks the talk's next page, OnHideComplete closes the dialog.</summary>
+    public override bool OnCallback(string name, object[] args)
+    {
+        switch (name.ToLowerInvariant())
+        {
+            case "onresult":
+                ResultAnswers++;
+                SendTalkNext();
+                return true;
+            case "onhidecomplete":
+                Close();
+                return true;
+        }
+        return base.OnCallback(name, args);
+    }
+}

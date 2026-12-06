@@ -141,6 +141,8 @@ public partial class LiveSession
     public readonly Ms2.Ui.MentoringEventValue MentoringValue = new();
     /// <summary>CGameRule's user condition texts (SetUserConditionText / RemoveUserCondition), from the UserCondition game events.</summary>
     public readonly Ms2.Ui.UserConditionTexts UserConditions = new();
+    /// <summary>The running ItemBox game events by field (CGameEventValueItemBox).</summary>
+    public readonly Ms2.Ui.ItemBoxEvents ItemBoxes = new();
     /// <summary>The GameEventUserValue packet's two tables (DAT_143ab2fc0, DAT_143ab3010) and their listeners.</summary>
     public Ms2.Ui.GameEventUserValues UserValues => userValues ??= new Ms2.Ui.GameEventUserValues(() => ServerTime);
     Ms2.Ui.GameEventUserValues userValues;
@@ -888,6 +890,7 @@ public partial class LiveSession
         Attend.Apply(m);
         MentoringValue.Apply(m);
         UserConditions.Apply(m);
+        ItemBoxes.Apply(m);
         GD.Print($"live: GameEvent kind {m.Kind}: {m.Shutdowns.Count} shutdown events, {m.HotTimes.Count} hot times, {m.RemovedIds.Count} removed{(m.Truncated ? ", stopped at an unregistered type" : "")}");
     }
 

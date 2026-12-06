@@ -65,6 +65,12 @@ public partial class LiveSession
     /// <summary>The window's requests (Attendance modes 2, 3, 4 and 8).</summary>
     public void SendAttendance(Ms2.Net.Wire.IOutPacket packet) => Send(packet);
 
+    /// <summary>The Gamble answer (the open gamble dialog's) and the EventReward answer (the item event box's).</summary>
+    public event Action<GambleMessage> GambleReceived;
+    public event Action<EventRewardMessage> EventRewardReceived;
+    /// <summary>The item event box's EventReward send and the talk gamble's Gamble send.</summary>
+    public void SendEventBox(Ms2.Net.Wire.IOutPacket packet) => Send(packet);
+
     void OnAttendance(AttendanceMessage m)
     {
         if (m is AttendanceMessage.StartedEvents s) Attend.SetTimes(s.Events);

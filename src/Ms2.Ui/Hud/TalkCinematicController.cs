@@ -101,13 +101,16 @@ public sealed class TalkCinematicController : UiController
     }
     public readonly TalkReward Reward = new();
 
+    /// <summary>IsDialogOpen(0x4e98) (OnRewardItems :1263): the gamble dialog is open.</summary>
+    public Func<bool> GambleDialogOpen = () => false;
+
     /// <summary>OnRewardItems (:1250): each item with its amount; a meso item (CItem::IsMeso, item.cpp:857) adds to the meso
-    /// unless dialog 0x4e98 is open (not ported).</summary>
+    /// unless the gamble dialog (0x4e98) is open, which lists every reward as an item.</summary>
     public void OnRewardItems(IEnumerable<(Item Item, bool IsMeso)> items)
     {
         foreach (var (it, meso) in items)
         {
-            if (meso) Reward.Meso += it.Count;
+            if (meso && !GambleDialogOpen()) Reward.Meso += it.Count;
             else Reward.Items.Add(it);
         }
     }

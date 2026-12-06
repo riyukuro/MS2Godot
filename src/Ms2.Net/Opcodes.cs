@@ -241,6 +241,7 @@ public enum Inbound : ushort {
     PotentialAbility = 0xBE,    // RecvOp PotentialAbility: FUN_141734930 @0x141734930 (scenestategame.cpp:3889), an empty body; GMS2 0xC0
     ItemSkinPutOn = 0x27,       // RecvOp ItemSkinPutOn (commonfiles/opcodes.h): CSceneStateGame::OnItemSkinPutOn @0x141716d10 (scenestategame.cpp:3167); GMS2 0x27
     ItemSkinPutOff = 0x28,      // RecvOp ItemSkinPutOff (commonfiles/opcodes.h): CSceneStateGame::OnItemSkinPutOff @0x141717000 (scenestategame.cpp:3196); GMS2 0x28
+    EventReward = 0xF7,         // RecvOp EventReward (commonfiles/opcodes.h:250): UIItemEventOpenBoxDialog's answer (@0x140e47f10); GMS2 0xF9
     Gamble = 0x9C,              // RecvOp Gamble (commonfiles/opcodes.h): UIGambleDialog result packet; GMS2 0x9E
     Wardrobe = 0x123,           // RecvOp Wardrobe (commonfiles/opcodes.h): UIClosetDialog::OnPacket (uiclosetdialog.cpp); GMS2 0x125
     TermTag = 0x137,            // RecvOp TermTag (commonfiles/opcodes.h): TermTagManagerCli::OnPacket (scenestategame.cpp:1765); no GMS2 row upstream

@@ -151,6 +151,12 @@ public sealed partial class NpcTalk : Node
     /// the HUD that opens it; false without the dialog.</summary>
     public Func<bool> JobChangeHard = () => false;
 
+    /// <summary>The talk's reward list (UITalkManager's CTalkRewardData, FUN_141082d60); null without the window.</summary>
+    public Ms2.Ui.Hud.TalkCinematicController.TalkReward TalkRewardData => side?.Reward;
+
+    /// <summary>IsDialogOpen(0x4e98), set by the HUD that has the gamble dialog.</summary>
+    public Func<bool> GambleDialogOpen = () => false;
+
     /// <summary>The talk window's GetLowerCutGlobalY (uitalkcinematic.cpp:731): -1 without the window.</summary>
     public int LowerCutGlobalY => side?.GetLowerCutGlobalY() ?? -1;
 
@@ -600,6 +606,7 @@ public sealed partial class NpcTalk : Node
         var size = (Vector2)ScreenMode.PixelSize(GetWindow());
         side = new TalkCinematicController
         {
+            GambleDialogOpen = () => GambleDialogOpen(),
             Talking = true,
             TalkNpcId = row.Id,
             Content = ContentOf(script.Contents[page]),

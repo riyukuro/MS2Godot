@@ -14,6 +14,8 @@ public partial class HudScene
     /// <summary>The talk's open-dialog action: the beauty actions go to the talk window's own scene, every other one through the queue.</summary>
     void OnTalkDialogOpen(string dialog, string argument)
     {
+        if (string.Equals(dialog, "StartGambleDialog", StringComparison.OrdinalIgnoreCase)) { StartGamble(); return; }   // uitalkcinematic.cpp:1146: sent, not queued
+        if (string.Equals(dialog, "CloseGambleDialog", StringComparison.OrdinalIgnoreCase)) { CloseGambleDialog(); return; }   // :1152
         if (beautyTalk != null && beautyTalk.Run(dialog, argument)) return;   // BeautyShopDialog / BeautyStyleDialog (uitalkcinematic.cpp:1186-1193): not queued
         Ms2Godot.Net.LiveSession.Instance?.TalkDialogs.Dispatch(dialog, argument);
     }
@@ -41,6 +43,7 @@ public partial class HudScene
     /// <summary>Unk_GaGetUIByName: the dialogs this HUD has that a talk action opens.</summary>
     static bool TalkDialogIsHere(string dialog) =>
         string.Equals(dialog, JobChangeDialogController.TypeNameOf, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(dialog, GambleDialogController.Name, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, ItemEnchantDialogController.Bag, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, ItemTreasureMapDialogController.Name, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, ItemRemakeOptionDialogController.Bag, StringComparison.OrdinalIgnoreCase);
@@ -79,6 +82,7 @@ public partial class HudScene
         {
             if (!JobChangeOpen && JobChangeDialogController.TryOpen(hudModel.Tables.Skills.Jobs, argument, out int job)) OpenJobChangeDialog(job);
         }
+        else if (string.Equals(dialog, GambleDialogController.Name, StringComparison.OrdinalIgnoreCase)) OpenGambleDialog();
         else if (string.Equals(dialog, ItemEnchantDialogController.Bag, StringComparison.OrdinalIgnoreCase)) OpenItemEnchant();
         else if (string.Equals(dialog, ItemTreasureMapDialogController.Name, StringComparison.OrdinalIgnoreCase))
         {

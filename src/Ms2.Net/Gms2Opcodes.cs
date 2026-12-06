@@ -45,6 +45,7 @@ static class Gms2Opcodes {
         [Inbound.ItemSkinPutOn] = 0x27,
         [Inbound.ItemSkinPutOff] = 0x28,
         [Inbound.Gamble] = 0x9E,
+        [Inbound.EventReward] = 0xF9,
         [Inbound.Wardrobe] = 0x125,
         [Inbound.FollowNpc] = 0x72,
         [Inbound.NpcRide] = 0xE9,        // INFERRED: upstream SendOp has no row; the opcode name map's by-model pairing (KMS2 0xE7 -> 0xE9), the free number between BypassKey 0xE8 and NpcNotice 0xEA; no recording carries it

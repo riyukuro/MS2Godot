@@ -3964,6 +3964,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchChangeJob();
         WatchQuestPostBox();
         WatchAttend();
+        WatchItemEventBox();
         WatchQuestEvents();
         WatchQuestDispatch();
         var slot = new Control { Name = "GameMenuSlot", MouseFilter = Control.MouseFilterEnum.Ignore };

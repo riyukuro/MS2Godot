@@ -41,9 +41,9 @@ public sealed class TalkDialogQueue
     {
         new TalkAction("JobChangeDialog", TalkActionRoute.Queued, "JobChangeDialog", "uitalkcinematic.cpp:1123 (the job set first, no job row: nothing)", true),
         new TalkAction("RouletteDialog", TalkActionRoute.Sent, "", "uitalkcinematic.cpp:1133 (BonusGame packet; the client's other opener, uirewardnotify.cpp:1082, queues it)", false),
-        new TalkAction("OpenGambleDialog", TalkActionRoute.Queued, "GambleDialog", "uitalkcinematic.cpp:1142", false),
-        new TalkAction("StartGambleDialog", TalkActionRoute.Sent, "", "uitalkcinematic.cpp:1146", false),
-        new TalkAction("CloseGambleDialog", TalkActionRoute.Closed, "GambleDialog", "uitalkcinematic.cpp:1152 (0x4e98)", false),
+        new TalkAction("OpenGambleDialog", TalkActionRoute.Queued, "GambleDialog", "uitalkcinematic.cpp:1142", true),
+        new TalkAction("StartGambleDialog", TalkActionRoute.Sent, "", "uitalkcinematic.cpp:1146", true),
+        new TalkAction("CloseGambleDialog", TalkActionRoute.Closed, "GambleDialog", "uitalkcinematic.cpp:1152 (0x4e98)", true),
         new TalkAction("OpenMaidDialog", TalkActionRoute.Queued, "MaidDialog", "uitalkcinematic.cpp:1156 (a maid npc only; SetMaid after)", false),
         new TalkAction("CloseMaidDialog", TalkActionRoute.Closed, "MaidDialog", "uitalkcinematic.cpp:1167 (0x4e9d)", false),
         new TalkAction("OpenManufactureDialog", TalkActionRoute.Queued, "ManufactureDialog", "uitalkcinematic.cpp:1171 (a maid npc only; SetNpcAndManufactureId after)", false),

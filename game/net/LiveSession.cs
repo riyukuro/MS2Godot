@@ -2147,6 +2147,7 @@ public partial class LiveSession : Node
         Attend.Clear();
         MentoringValue.Clear();
         UserConditions.Clear();
+        ItemBoxes.Clear();
         ReactorRules.Clear();
         // the adventure level, quest, item, trophy, title and key table loads among them
         entry.Replay(Handle, () =>
@@ -4043,6 +4044,8 @@ public partial class LiveSession : Node
             }
             else if (game.Is(p, Inbound.GameEventUserValue)) UserValues.Apply(GameEventUserValueMessage.Read(p.Reader()));   // FUN_140930fe0 @0x140930fe0
             else if (game.Is(p, Inbound.Attendance)) OnAttendance(AttendanceMessage.Read(p.Reader()));
+            else if (game.Is(p, Inbound.Gamble)) GambleReceived?.Invoke(GambleMessage.Read(p.Reader()));   // UIGambleDialog vfunc_79 @0x1419354f0
+            else if (game.Is(p, Inbound.EventReward)) EventRewardReceived?.Invoke(EventRewardMessage.Read(p.Reader()));   // FUN_140e47f10 @0x140e47f10
             else if (game.Is(p, Inbound.Reactor)) OnReactor(ReactorMessage.Read(p.Reader()));
             else if (game.Is(p, Inbound.ResponseCube)) OnResponseCube(p);
             else if (game.Is(p, Inbound.HomeBank)) OnHomeBank(HomeServiceUsed.Read(p.Reader()));
