@@ -21,6 +21,7 @@ namespace Ms2Godot.Tests;
 /// placed body) and a remove without keep brings them back. The area rule (CubeCellMap.SetHome, area 10) turns the outer
 /// floor tiles off (a ray at (-24, -24) misses, its draws are folded) and keeps the inner ones, with three wall boxes;
 /// area 25 turns them back. Freed, no field body is left.
+/// A remove and an away report the collider change movement reads (WorldService::FUN_141bc8e00).
 /// MS2_CUBES_OFF: no FieldCubes layer (the failing-before shape: the cube map changes and nothing collides).
 /// MS2_CUBES_PERF=N: then a FrameProbe over the house, 0 cubes, then N placed cubes (LoadCubes as on entry), with the add
 /// and remove ms. Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when every check holds, else 1.
@@ -133,8 +134,9 @@ public partial class FieldCubesCheck : Node3D
             ExpectTop(-5, -5, 1, cubes?.BodyAt(on), "replaced preset");
             Expect(cubes?.NodeAt(on) != null, "replaced preset drawn");
         }));
-        steps.Add(("remove", () => cells.RemoveCube(on, true), () =>
+        steps.Add(("remove", () => { Movement.SceneChange.Read(); cells.RemoveCube(on, true); }, () =>
         {
+            Expect(Movement.SceneChange.Read(), "the remove reports the collider change (FUN_141bc8e00)");
             Expect(cubes?.BodyAt(on) == null && cubes?.NodeAt(on) == null, "removed cube has no body or node");
             ExpectTop(-5, -5, 0, null, "floor after the remove (the ray misses the cube)");
         }));
@@ -159,8 +161,9 @@ public partial class FieldCubesCheck : Node3D
         // that is not ground leaves collision; at its tick both come back
         int awayKey = Key(-2, -2, 0);
         bool awayCollides = false;
-        steps.Add(("away", () => { awayCollides = cells.AwayCollides(awayKey); cells.SendAway(awayKey, 100, 0); }, () =>
+        steps.Add(("away", () => { awayCollides = cells.AwayCollides(awayKey); Movement.SceneChange.Read(); cells.SendAway(awayKey, 100, 0); }, () =>
         {
+            Expect(Movement.SceneChange.Read(), "the away reports the collider change (SetEntityCollisionGroup's refresh)");
             Expect(cubes == null || cubes.MapAway(awayKey), "away cube marked");
             Expect(MapDrawn(awayKey) == false, "away cube's draws folded");
             Expect(cubes?.MapColliding(awayKey) == awayCollides, $"away cube collides {cubes?.MapColliding(awayKey)}, ground {awayCollides}");

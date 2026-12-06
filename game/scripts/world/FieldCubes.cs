@@ -176,6 +176,11 @@ public sealed partial class FieldCubes : Node
             case CubeChangeKind.Back: SetAway(c.Key, false); break;
             case CubeChangeKind.Regenerate: Regenerate(c.Key); break;
         }
+        // WorldService::FUN_141bc8e00: a cube's colliders going or switching group wake the bodies standing still (their
+        // ground may have gone): CubeMapInformationService::RemovePhysXActor / RemovePhysActor / DestroyFloorPhysX
+        // (cubemapinformationservice_3.cpp:1362, 1391, 1377) on a remove, and the away / back group switch
+        // (SetEntityCollisionGroup's refresh, physxhelper.cpp:418). A placed cube adds ground and reports nothing.
+        if (c.Kind is not (CubeChangeKind.Placed or CubeChangeKind.Regenerate)) Movement.SceneChange.Report();
     }
 
     /// <summary>The entity CreateCube makes for the item at the cell, with FUN_1410d0e30's properties; null for a function
@@ -464,6 +469,7 @@ public sealed partial class FieldCubes : Node
             }
         }
         BuildWalls();
+        Movement.SceneChange.Report();   // FUN_1410c3670's end (cubemapinformationservice_3.cpp:4795)
     }
 
     void BuildWalls()
