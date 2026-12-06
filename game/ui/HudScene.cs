@@ -336,6 +336,8 @@ public partial class HudScene : Node, IUiStageHost
         unwatchBlackMarket = null;
         unwatchShop?.Invoke();
         unwatchShop = null;
+        unbindMeratQueue?.Invoke();
+        unbindMeratQueue = null;
         unwatchBeauty?.Invoke();
         unwatchFittingDoll?.Invoke();
         unwatchPcInfo?.Invoke();

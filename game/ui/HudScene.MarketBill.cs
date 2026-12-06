@@ -18,6 +18,10 @@ public partial class HudScene
 
     bool MarketBillOpen => marketBill != null && !marketBill.IsClosed;
 
+    /// <summary>Takes the purchase queue off the session's link-lost event (the session outlives this HUD across a server
+    /// change): run when the HUD leaves the tree.</summary>
+    Action unbindMeratQueue;
+
     /// <summary>The shop's purchase queue is bound to the live session once, with the texts of its boxes.</summary>
     void BindMeratQueue(Ms2Godot.Net.LiveSession live, ShopController shopController)
     {
@@ -36,7 +40,9 @@ public partial class HudScene
             MessageBoxQueue.Show(d);
         };
         shopController.OpenMarketBill += OpenMarketBill;
-        live.GameLinkLost += q.Cancel;
+        Action cancel = q.Cancel;
+        live.GameLinkLost += cancel;
+        unbindMeratQueue = () => live.GameLinkLost -= cancel;
     }
 
     void OpenMarketBill(MarketBillParam param)
