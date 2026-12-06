@@ -180,6 +180,12 @@ public sealed class WriteMusicDialogController : UiController
     readonly SortedDictionary<int, Dictionary<(int Tab, uint Start), MmlToken>> pages = new();
     readonly List<object> noteClips = new();
     object playLine, tabMusic, rollType, autoRefresh, playBar, playingMusic, drumInfo;
+    // the per-frame targets (vfunc_72 while a preview plays), read once at load: m_timer of m_playingMusic and m_playingLine of
+    // m_playLine; the last second and line x they show, so a frame with the same values sets nothing
+    object timer, playingLine;
+    int shownSecond = int.MinValue, shownLineX = int.MinValue;
+    // FUN_140ff4550 (the roll type's selectedIndex, a movie getter call) read once when the preview locks the roll, not per frame
+    bool playPerBar;
 
     bool Dirty => Host?.Entity != null && Rt.ToNumber(Host.Get(Host.Entity, "m_dirtyMusicScore")) != 0;
     void SetDirty(bool v) { if (Host?.Entity != null) Host.Set(Host.Entity, "m_dirtyMusicScore", v); }
@@ -192,7 +198,7 @@ public sealed class WriteMusicDialogController : UiController
     }
     void SetText(object target, string text)
     {
-        if (target != null) Host.RT.Guard("write music text", () => Host.Set(target, "text", text ?? ""));
+        if (target != null) Host.Set(target, "text", text ?? "");   // Set runs under the runtime guard itself
     }
     void ShowError(string key) => ShowBox(MessageBoxQueue.Create(0, Common(key), null, ""));
     void ShowErrorText(string text) => ShowBox(MessageBoxQueue.Create(0, text, null, ""));
@@ -210,6 +216,9 @@ public sealed class WriteMusicDialogController : UiController
         autoRefresh = Host.Child("m_autoRefreshCheck");
         playBar = Host.Child("m_playBar");
         playingMusic = Host.Child("m_playingMusic");
+        timer = Host.Child("m_timer", playingMusic);
+        playingLine = Host.Child("m_playingLine", playLine);
+        shownSecond = shownLineX = int.MinValue;
         drumInfo = Host.Child("m_drumInfoText");
         var cats = new List<InstrumentTable.Category>(Table.Categories);
         cats.Sort((a, b) => a.Id.CompareTo(b.Id));
@@ -442,7 +451,8 @@ public sealed class WriteMusicDialogController : UiController
         }
         int totalSec = len / 1000;
         SetText(Host.Child("m_totalTimer", playingMusic), ClientFormat.Format(Common("s_writemusic_text_playtimer_total"), totalSec / 60, totalSec % 60));
-        if (playBar != null) Host.RT.Guard("write music bar", () => Host.Set(playBar, "value", 0));
+        if (playBar != null) Host.Set(playBar, "value", Rt.Box(0));
+        shownSecond = int.MinValue;
     }
 
     /// <summary>FormatPlayBarTooltip @0x140ff23b0 (uiwritemusicdialog.cpp:1114-1131): the bar's value in seconds as the current-time text (minutes, seconds).</summary>
@@ -462,8 +472,10 @@ public sealed class WriteMusicDialogController : UiController
     void UpdateTimeText(int ms)
     {
         int sec = Math.Max(0, ms) / 1000;
-        SetText(Host.Child("m_timer", playingMusic), ClientFormat.Format(Common("s_writemusic_text_playtimer_cur"), sec / 60, sec % 60));
-        if (playBar != null) Host.RT.Guard("write music bar", () => Host.Set(playBar, "value", sec));
+        if (sec == shownSecond) return;   // FUN_140ff3610 sets the same text and bar value again; nothing to change
+        shownSecond = sec;
+        SetText(timer, ClientFormat.Format(Common("s_writemusic_text_playtimer_cur"), sec / 60, sec % 60));
+        if (playBar != null) Host.Set(playBar, "value", Rt.Box(sec));
     }
 
     public void StopPlayback()
@@ -471,6 +483,7 @@ public sealed class WriteMusicDialogController : UiController
         Manager.StopPreview();
         Playing = false;
         StartTick = EndTick = 0;
+        shownSecond = int.MinValue;   // the movie's stopPlayMusic may move the bar
         Call(Host.Entity, "stopPlayMusic");
         LockRoll(false);
     }
@@ -479,6 +492,7 @@ public sealed class WriteMusicDialogController : UiController
     {
         Manager.StopPreview();
         Playing = false;
+        shownSecond = int.MinValue;
         Call(Host.Entity, "pausePlayMusic");
     }
 
@@ -501,11 +515,12 @@ public sealed class WriteMusicDialogController : UiController
     {
         foreach (var n in new[] { "m_rollType", "m_autoRefreshCheck" })
             if (Host.Child(n) is { } c) Host.RT.Guard("write music lock", () => Host.Set(c, "enabled", !locked));
+        if (locked) playPerBar = IsPerBar;   // the locked roll type cannot change while the preview plays
         if (playLine == null) return;
-        bool hide = locked && !IsPerBar;
+        bool hide = locked && !playPerBar;
         foreach (var n in new[] { "m_prevPage", "m_nextPage" })
             if (Host.Child(n, playLine) is { } b) Host.SetVisible(b, !hide);
-        if (!locked && Host.Child("m_playingLine", playLine) is { } l) Host.RT.Guard("write music line", () => Host.Set(l, "x", RollLeft));
+        if (!locked && playingLine != null) { shownLineX = int.MinValue; SetLineX(RollLeft); }
     }
 
     /// <summary>Per frame (vfunc_72 @0x140fef6c0): the time counts, the play line follows, the end stops the play.</summary>
@@ -524,10 +539,17 @@ public sealed class WriteMusicDialogController : UiController
 
     void UpdatePlayLine(int time)
     {
-        if (IsPerBar) return;
+        if (playPerBar) return;
         int page = time / PageMs;
         if (page != PageIndex) DrawPage(page);
-        if (Host.Child("m_playingLine", playLine) is { } l) Host.RT.Guard("write music line", () => Host.Set(l, "x", time % PageMs / 10 + 35 - 15));
+        if (playingLine != null) SetLineX(time % PageMs / 10 + 35 - 15);
+    }
+
+    void SetLineX(int x)
+    {
+        if (x == shownLineX) return;
+        shownLineX = x;
+        Host.Set(playingLine, "x", Rt.Box(x));   // the shared box: no allocation per frame
     }
 
     // ---- remove tab ------------------------------------------------------------------------------------------------

@@ -657,4 +657,38 @@ public class WriteMusicDialogTests
         m.RemoveFlags(1);
         Assert.That(m.HasOtherFlags(0), Is.False);
     }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void A_preview_frame_in_the_same_second_sets_only_the_moved_line_and_the_line_follows(string set)
+    {
+        // vfunc_72 sets the timer text, the bar and the play line every frame; ours sets each only when it changes. The 60 frames
+        // 5 ms apart move the line 30 times; each x set passes its value through the display object's setter as a one-element
+        // argument array (32 bytes), the only allocation left
+        var r = Open(set);
+        r.Tick = 1_000_000;
+        r.C.OnClickPlayStart(7, r.Tabs("L1 CDEFGAB"), 0);
+        Assert.That(r.C.Playing, Is.True);
+        r.C.Update();
+        long least = long.MaxValue;
+        for (int round = 0; round < 3; round++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 60; i++) { r.Tick += 5; r.C.Update(); }
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        TestContext.WriteLine($"60 preview frames in one second: {least} bytes");
+        Assert.That(least, Is.LessThanOrEqualTo(30 * 32));
+        int t = r.Tick - r.C.StartTick;
+        var line = r.Host.Child("m_playingLine", r.Host.Child("m_playLine"));
+        Assert.That(Rt.ToNumber(r.Host.Get(line, "x")), Is.EqualTo(t % WriteMusicDialogController.PageMs / 10 + 35 - 15));
+        r.Tick += 1500;
+        r.C.Update();
+        var timer = r.Host.Child("m_timer", r.Host.Child("m_playingMusic"));
+        Assert.That(Rt.ToString(r.Host.Get(timer, "text")), Is.EqualTo(Ms2.Quest.ClientFormat.Format(Tx("s_writemusic_text_playtimer_cur"), 0, 2)), "the next second's text");
+        Assert.That(Rt.ToNumber(r.Host.Get(r.Host.Child("m_playBar"), "value")), Is.EqualTo(2));
+        r.C.StopPlayback();
+        Assert.That(Rt.ToNumber(r.Host.Get(line, "x")), Is.EqualTo(WriteMusicDialogController.RollLeft));
+    }
 }
+

@@ -69,6 +69,12 @@ public sealed class MusicConcertDialogController : UiController
     public bool Folded { get; private set; }
     readonly object[] clips = new object[ButtonCount], buttons = new object[ButtonCount];
     object foldButton, topText;
+    // the per-frame targets and texts, read once at load (FUN_140e6a290 sets the same top line and first label every frame): the
+    // action name fields, the four strings, the top line shown (-1 the register text, else the seconds left) and the names shown
+    readonly object[] names = new object[ButtonCount];
+    readonly string[] shownNames = new string[ButtonCount];
+    string canPlayText = "", abortText = "", registerText = "", playingFormat = "";
+    long shownTop = long.MinValue;
 
     string Common(string key) => Model.Tables.Common(key) ?? "";
 
@@ -83,12 +89,19 @@ public sealed class MusicConcertDialogController : UiController
             clips[i] = Host.Child("m_actionButton" + (i + 1));
             if (clips[i] == null) continue;
             buttons[i] = Host.Child("m_button", clips[i]);
+            names[i] = Host.Child("m_actionName", clips[i]);
             int index = i;
             if (buttons[i] != null) Click(buttons[i], () => OnActionButton(index));
         }
         foldButton = Host.Child("m_foldButton");
         if (foldButton != null) Click(foldButton, OnFold);
         topText = Host.Child("m_topText");
+        canPlayText = Common("s_music_concert_can_play");
+        abortText = Common("s_music_concert_abort_play");
+        registerText = Common("s_music_concert_can_register_text");
+        playingFormat = Common("s_music_concert_playing_text");
+        shownTop = long.MinValue;
+        Array.Clear(shownNames);
         for (int i = 0; i < ButtonCount; i++) SetAction(i, "./Data/Resource/Image/skill/icon/" + Icons[i] + ".png", Common(Names[i]));
         Update();
     }
@@ -109,7 +122,9 @@ public sealed class MusicConcertDialogController : UiController
 
     void SetName(int index, string text)
     {
-        if (Host.Child("m_actionName", clips[index]) is { } n) Host.RT.Guard("music concert name", () => Host.Set(n, "text", text));
+        if (names[index] is not { } n || string.Equals(shownNames[index], text, StringComparison.Ordinal)) return;
+        shownNames[index] = text;
+        Host.Set(n, "text", text);   // Set runs under the runtime guard itself
     }
 
     /// <summary>Per frame (FUN_140e6a290 @0x140e6a290): the top line and the first button's label.</summary>
@@ -117,16 +132,23 @@ public sealed class MusicConcertDialogController : UiController
     {
         if (topText == null || Host?.Entity == null || IsClosed) return;
         var (owner, start) = Concert();
-        string action = Common("s_music_concert_can_play");
+        string action = canPlayText;
         int now = ServerTick();
-        if ((uint)now > (uint)start) Host.Set(topText, "text", Common("s_music_concert_can_register_text"));
+        if ((uint)now > (uint)start) SetTop(-1, registerText);
         else
         {
             uint remain = (uint)(start - now) / 1000;
-            Host.Set(topText, "text", ClientFormat.Format(Common("s_music_concert_playing_text"), (int)(remain / 60), (int)(remain % 60)));
-            if (LocalCharacterId() == owner) action = Common("s_music_concert_abort_play");
+            if (shownTop != remain) SetTop(remain, ClientFormat.Format(playingFormat, (int)(remain / 60), (int)(remain % 60)));
+            if (LocalCharacterId() == owner) action = abortText;
         }
         SetName(0, action);
+    }
+
+    void SetTop(long state, string text)
+    {
+        if (shownTop == state) return;
+        shownTop = state;
+        Host.Set(topText, "text", text);
     }
 
     public void OnFold()

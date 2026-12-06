@@ -256,4 +256,30 @@ public class MusicConcertDialogTests
         Assert.That(f.MusicConcert, Is.EqualTo((0L, 0)));
         Assert.That(seen, Is.EqualTo(new[] { true, false }));
     }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void A_frame_with_the_same_second_allocates_nothing_and_the_next_second_still_shows(string set)
+    {
+        // FUN_140e6a290 sets the top line and the first label every frame; ours sets them only when they change
+        var r = Open(set);
+        r.C.Update();
+        long least = long.MaxValue;
+        for (int round = 0; round < 3; round++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 600; i++) r.C.Update();
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        TestContext.WriteLine($"600 concert frames in one second: {least} bytes");
+        Assert.That(least, Is.Zero);
+        r.ServerTick = 2000;
+        r.C.Update();
+        Assert.That(r.Text(r.Child("m_topText")), Is.EqualTo(Tx("s_music_concert_playing_text").Replace("{0}", "0").Replace("{1:02d}", "59")));
+        Assert.That(r.Text(r.Child("m_actionName", r.Child("m_actionButton1"))), Is.EqualTo(Tx("s_music_concert_abort_play")));
+        r.ServerTick = 61_001;
+        r.C.Update();
+        Assert.That(r.Text(r.Child("m_topText")), Is.EqualTo(Tx("s_music_concert_can_register_text")));
+        Assert.That(r.Text(r.Child("m_actionName", r.Child("m_actionButton1"))), Is.EqualTo(Tx("s_music_concert_can_play")));
+    }
 }
