@@ -85,6 +85,53 @@ public class GambleEventBoxCouponTests
 
     [Test]
     [GameData]
+    public void ACurrencyRewardIsNamedByItsAmountAndPayTypeIcon()
+    {
+        var c = new GambleDialogController();
+        var (_, model) = Load(c);
+        var tables = model.Tables;
+        Item Make(int id, uint count)
+        {
+            var it = Item.Create(tables.Items, id, 1);
+            if (it == null) Assert.Ignore("no item " + id + " in this data");
+            it.Count = count;
+            return it;
+        }
+        string payment = tables.Common("s_common_payment");
+        if (string.IsNullOrEmpty(payment)) Assert.Ignore("no s_common_payment in this data");
+
+        // meso (kind 6, currency 0, pay type 1): the grouped amount with the meso icon, the slot flag 0
+        var (name, flag) = c.ResultName(Make(90000001, 12345));
+        Assert.That(name, Is.EqualTo(Ms2.Quest.ClientFormat.Format(payment, NumberText.Group("12345"), "export_common_icon_meso_h21", -6)));
+        Assert.That(flag, Is.EqualTo(0));
+
+        // 90000018 (currency 7, pay type 8): no icon, so the name is "" and the flag stays 1
+        if (Item.Create(tables.Items, 90000018, 1) != null)
+            Assert.That(c.ResultName(Make(90000018, 3)), Is.EqualTo(("", 1)));
+
+        // an item that is no currency keeps "{0} X {1}" and flag 1
+        var plain = SomeItems(1)[0];
+        Assume.That(TokenCurrency.PayTypeOfItem(plain.ItemId), Is.EqualTo(17));
+        var (plainName, plainFlag) = c.ResultName(plain);
+        Assert.That(plainName, Does.EndWith(" X " + plain.Count));
+        Assert.That(plainFlag, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void PayTypeOfItemFollowsTheClientTables()
+    {
+        Assert.That(TokenCurrency.PayTypeOfItem(90000001), Is.EqualTo(1));
+        Assert.That(TokenCurrency.PayTypeOfItem(90000004), Is.EqualTo(3));
+        Assert.That(TokenCurrency.PayTypeOfItem(90000006), Is.EqualTo(4));
+        Assert.That(TokenCurrency.PayTypeOfItem(90000020), Is.EqualTo(9));
+        Assert.That(TokenCurrency.PayTypeOfItem(90000022), Is.EqualTo(12));
+        Assert.That(TokenCurrency.PayTypeOfItem(90000027), Is.EqualTo(16));
+        Assert.That(TokenCurrency.PayTypeOfItem(90000005), Is.EqualTo(17));
+        Assert.That(TokenCurrency.PayTypeOfItem(11400001), Is.EqualTo(17));
+    }
+
+    [Test]
+    [GameData]
     public void TheGambleWithoutRewardsOpensNothing()
     {
         var c = new GambleDialogController();

@@ -10,8 +10,7 @@ namespace Ms2.Ui.Hud;
 /// UITalkManager's CTalkRewardData, FUN_141082d60) are bound to the movie's result slots one by one (SetResultItems
 /// @0x141935710), the reward list cleared, and the box opens ("OpenBox"). The movie's "OnResult" answers the talk's next page
 /// (SendNpcTalkMode2(0)), its "OnHideComplete" closes the dialog (vfunc_28 @0x141935670).
-/// STILL-OPEN: the pay type name of a currency reward (FUN_1403bafd0 / FUN_1418fec00: every reward is named "{0} X {1}" here),
-/// and vfunc_43's place below the talk window's lower cut.
+/// STILL-OPEN: vfunc_43's place below the talk window's lower cut.
 /// </summary>
 public sealed class GambleDialogController : UiController
 {
@@ -80,8 +79,8 @@ public sealed class GambleDialogController : UiController
         Opened++;
     }
 
-    /// <summary>SetResultItems @0x141935710: m_resultItemCount, each item bound ("{type}_{i}", 1-based) with its "{0} X {1}" name,
-    /// the movie's bind(id, slot, name, icon, enabled), then the reward list cleared. False without items.</summary>
+    /// <summary>SetResultItems @0x141935710: m_resultItemCount, each item bound ("{type}_{i}", 1-based) with its name
+    /// (<see cref="ResultName"/>), the movie's bind(id, slot, name, icon, flag), then the reward list cleared. False without items.</summary>
     bool SetResultItems()
     {
         var items = RewardItems();
@@ -93,15 +92,44 @@ public sealed class GambleDialogController : UiController
             var item = items[i];
             if (item == null) continue;
             string bind = $"{TypeName}_{i + 1}";
-            string name = Ms2.Quest.ClientFormat.Format("{0} X {1}", tooltip.Name(item), item.Count);
+            var (name, flag) = ResultName(item, tooltip);
             Model.ItemSlots[bind] = new ItemInfoSlot(bind, item, i, IconType, 0);   // CreateItemInfoSlot
-            // nFlag 1: the slot answers the mouse (a currency reward's money text would give 0)
-            Host.Invoke(Host.Entity, "bind", bind, (uint)(i + 1), name, item.IconPath ?? "", 1);
+            Host.Invoke(Host.Entity, "bind", bind, (uint)(i + 1), name, item.IconPath ?? "", flag);
             binds.Add(bind);
             shown.Add(item);
         }
         ClearReward();
         return true;
+    }
+
+    /// <summary>
+    /// SetResultItems' name and flag of one item: "{0} X {1}" (the item name, the count) with flag 1; for a currency item
+    /// (FUN_1403bafd0's pay type not 17) the amount as the currency's text instead (FUN_1418fec00(payType, count, false)), and
+    /// flag 0 when that text is not empty. The client takes the currency text even when it is empty (pay type 8 has no icon).
+    /// </summary>
+    public (string Name, int Flag) ResultName(Item item, ItemTooltip tooltip = null)
+    {
+        tooltip ??= new ItemTooltip(Model, 0);
+        string name = Ms2.Quest.ClientFormat.Format("{0} X {1}", tooltip.Name(item), item.Count);
+        int flag = 1;
+        int payType = TokenCurrency.PayTypeOfItem(item.ItemId);
+        if (payType != 17)
+        {
+            name = PaymentText(payType, item.Count);
+            if (name.Length > 0) flag = 0;
+        }
+        return (name, flag);
+    }
+
+    /// <summary>FUN_1418fec00(payType, amount, false) = FUN_1418fec90 (uicommon.cpp:912): pay type 2 is string 0x989 (the grouped
+    /// amount, 0), else s_common_payment with the grouped amount (FUN_1409404f0) and the pay type's icon and vspace
+    /// (FUN_1418fe870), "" without an icon.</summary>
+    string PaymentText(int payType, long amount)
+    {
+        string grouped = AchieveTexts.Group(amount);
+        if (payType == 2) return Ms2.Quest.ClientFormat.Format(Model.Tables.Common(0x989) ?? "", grouped, 0u);
+        var (icon, vspace) = Shop.ShopController.CurrencyIcon(payType, 0, Model.IsFeatureEnabled(Feature.RedMerat));
+        return icon.Length > 0 ? Ms2.Quest.ClientFormat.Format(Model.Tables.Common("s_common_payment") ?? "", grouped, icon, vspace) : "";
     }
 
     /// <summary>vfunc_28 @0x141935670: OnResult asks the talk's next page, OnHideComplete closes the dialog.</summary>
