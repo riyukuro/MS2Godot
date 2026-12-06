@@ -77,6 +77,10 @@ public sealed partial class InstrumentManager
     /// <summary>SendCompose @0x140d09c10: mode 8 and the score stream.</summary>
     public void SendCompose(ScoreDraft score) => Send(PlayInstrumentRequest.Compose(score.ToStream()));
 
-    /// <summary>SendScoreText @0x140d09c80: mode 10, the text of a written score.</summary>
-    public void SendScoreText(long itemUid) => Send(PlayInstrumentRequest.ScoreText(itemUid));
+    /// <summary>SendScoreText @0x140d09c80 (instrumentmanager.cpp:1075-1080): mode 10, the text of a written score, through
+    /// SendPacketThrottled(key 10, 3000 ms).</summary>
+    public void SendScoreText(long itemUid) => Throttle.Send(PlayInstrumentRequest.ScoreText(itemUid), 10, 3000, ClientTick(), Send);
+
+    /// <summary>SendPacketThrottled's table (the client's one global table).</summary>
+    public PacketThrottle Throttle = PacketThrottle.Global;
 }

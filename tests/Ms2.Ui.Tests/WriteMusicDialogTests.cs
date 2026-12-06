@@ -135,6 +135,7 @@ public class WriteMusicDialogTests
             new[] { new InstrumentTable.Category(7, 40, 0, "o5"), new InstrumentTable.Category(8, 20, 38, "o4") });
         r.M = new InstrumentManager
         {
+            Throttle = new PacketThrottle(),
             Send = r.Sent.Add,
             LocalObjectId = () => 5,
             ClientTick = () => r.Tick,
@@ -549,12 +550,28 @@ public class WriteMusicDialogTests
     }
 
     // ---- the session (the score item) ------------------------------------------------------------------------------
+    /// <summary>SendScoreText goes through SendPacketThrottled(key 10, 3000 ms) (instrumentmanager.cpp:1075-1080).</summary>
+    [Test]
+    public void The_score_text_request_waits_three_seconds()
+    {
+        var sent = new List<IOutPacket>();
+        int tick = 5000;
+        var m = new InstrumentManager { Send = sent.Add, ClientTick = () => tick, Throttle = new PacketThrottle() };
+        m.SendScoreText(1);
+        tick += 2999;
+        m.SendScoreText(2);
+        Assert.That(sent, Is.EqualTo(new[] { PlayInstrumentRequest.ScoreText(1) }));
+        tick += 1;
+        m.SendScoreText(2);
+        Assert.That(sent, Is.EqualTo(new[] { PlayInstrumentRequest.ScoreText(1), PlayInstrumentRequest.ScoreText(2) }));
+    }
+
     [Test]
     public void A_blank_score_cannot_open_while_a_written_one_is_viewed_and_the_reverse()
     {
         var sent = new List<IOutPacket>();
         var errors = new List<string>();
-        var m = new InstrumentManager { Send = sent.Add, FindItem = uid => ScoreItem(uid, "Me") };
+        var m = new InstrumentManager { Send = sent.Add, FindItem = uid => ScoreItem(uid, "Me"), Throttle = new PacketThrottle() };
         var s = new WriteMusicSession { LocalName = () => "Me", Notice = errors.Add, Common = k => k };
         s.Attach(m);
         Assert.That(s.ViewScore(ScoreItem(1, "Me")), Is.True);
@@ -578,7 +595,7 @@ public class WriteMusicDialogTests
     {
         var sent = new List<IOutPacket>();
         int opened = 0;
-        var m = new InstrumentManager { Send = sent.Add };
+        var m = new InstrumentManager { Send = sent.Add, Throttle = new PacketThrottle() };
         var s = new WriteMusicSession { LocalName = () => "Me", Common = k => k, OpenDialog = () => opened++ };
         m.FindItem = _ => ScoreItem(1, "Me");
         s.Attach(m);
@@ -606,7 +623,7 @@ public class WriteMusicDialogTests
     public void Viewing_a_score_the_bag_no_longer_holds_asks_nothing()
     {
         var sent = new List<IOutPacket>();
-        var m = new InstrumentManager { Send = sent.Add };
+        var m = new InstrumentManager { Send = sent.Add, Throttle = new PacketThrottle() };
         var s = new WriteMusicSession { LocalName = () => "Me", Common = k => k };
         s.Attach(m);
         Assert.That(s.ViewScore(ScoreItem(1, "Me")), Is.True);
