@@ -93,6 +93,31 @@ public sealed class BeautyStyleDialogController : UiController
         DefaultSlotCount = t.BeautyStyleDefaultSlotCount;
         MaxExtendSlotCount = t.BeautyStyleMaxSlotCount;
     }
+    /// <summary>Customize::EquipItem (@0x140cd1c90) of a saved style (FUN_140f07a60 :1490): false when the gender or the slot refuses it. Host-set.</summary>
+    public Func<EquipItem, bool> EquipSaved;
+    /// <summary>EditItems::SelectId (@0x140ccb680) of the Customize. Host-set.</summary>
+    public Action<int> SelectId;
+    /// <summary>The item's gender check against the local player (Unk_BSItemData::IsGenderAllowed): false = refused. Host-set; unset = allowed.</summary>
+    public Func<int, bool> IsGenderAllowed = _ => true;
+    /// <summary>FUN_140f07a00 / FUN_140f079a0 (:1481, :1473): Customize::ShowSlot(6) / HideSlot(6), the cap preview. Host-set.</summary>
+    public Action<bool> ApplyCapPreview;
+    /// <summary>FUN_140f09630 (:1868): the gem equip's cap slot 0 is hidden (m_268). Host-set; unset = not hidden.</summary>
+    public Func<bool> CapSlotHidden;
+    /// <summary>PC::FUN_141655e10(slot)->GetItem()->GetItemUid(): the uid of the item worn in the slot, 0 for none. Host-set.</summary>
+    public Func<int, long> WornItemUid = _ => 0;
+    /// <summary>The selected index of the saved list (ASCoreList::GetSelectedIndex of m_items); unset reads the movie's list, -1 without one.</summary>
+    public Func<int> SelectedIndex;
+    /// <summary>GetFeePriceText (@0x14134a220) and CanPayFee (@0x14134a1d0): the price text and the affordability. Host-set, as in the shop.</summary>
+    public Func<BeautyPayment, long, string> FeePriceText;
+    public Func<BeautyPayment, long, bool> CanPay;
+    /// <summary>The local player's level (GetPlayerLevel @0x140f01150), for the sale's discount.</summary>
+    public Func<int> PlayerLevel = () => 0;
+    /// <summary>FUN_14134a2e0(fee) (@0x14134a2e0): the "not enough" box of a fee the wallet does not cover. Host-set.</summary>
+    public Action<BeautyPayment> NotEnoughFee;
+    /// <summary>The sale events (CGameRule::GetDiscountedPrice); the host sets the shop's, as the shop's own.</summary>
+    public BeautyShopSales Sales = new();
+    /// <summary>The bill dialog (UIBillDialog 0x4e7b) with its data. Host-set; its answer goes to <see cref="OnBillAnswer"/>.</summary>
+    public Action<BillData> OpenBill;
     /// <summary>The page was left (the close path, not ported here): the host runs it.</summary>
     public event Action Closed;
 
@@ -108,6 +133,8 @@ public sealed class BeautyStyleDialogController : UiController
     /// <summary>The saved list is complete (m_298.size() == m_294): InitData runs.</summary>
     public bool DataReady { get; private set; }
     public bool Closing;
+    /// <summary>m_264: the "preview with cap" box is checked.</summary>
+    public bool PreviewWithCap;
 
     public int SaleEventId => Shop?.ShopId ?? 0;
     public int ShopKind => Shop?.Category ?? 0;
@@ -267,11 +294,194 @@ public sealed class BeautyStyleDialogController : UiController
         {
             case "onclickextendslot": ClickExtendSlot(); return true;
             case "onclickclose": RequestClose(); return true;   // :899
+            case "onchangeitem": ChangeItem(args); return true;
+            case "onclickreset": ClickReset(); return true;
+            case "onclicksave": ClickSave(); return true;
+            case "oncheckpreviewwithcap": CheckPreviewWithCap(args); return true;
+            case "onclicksavecurstyle": ClickSaveCurStyle(); return true;
             case "onclickdeletecharactercreateitem":
                 if (args.Length > 0) ClickDelete((int)Rt.ToNumber(Host.Get(args[0], "index")));
                 return true;
         }
         return false;
+    }
+
+    /// <summary>FUN_140f08950 (@0x140f08950, :1661): with the movie there and the box not as asked, the cap slot follows and the page's
+    /// "forceChangeCheckPreviewWithCap" answers the state.</summary>
+    void ForcePreview(bool preview)
+    {
+        if (Host?.Entity == null || PreviewWithCap == preview) return;
+        ApplyCapPreview?.Invoke(preview);
+        PreviewWithCap = Rt.ToBoolean(Host.Invoke(Host.Entity, "forceChangeCheckPreviewWithCap", preview));
+    }
+
+    int ListSelectedIndex()
+    {
+        if (SelectedIndex != null) return SelectedIndex();
+        var list = Host?.Child("m_customStyle") is { } cs ? Host.Get(cs, "m_items") : null;
+        return list == null ? -1 : Rt.ToInt32(Host.Get(list, "selectedIndex"));
+    }
+
+    /// <summary>FUN_140f07cc0 (@0x140f07cc0, :1509): save and reset follow the style change; the fee line is the shop's setFee. STILL-OPEN: the
+    /// fee line (FUN_140f07520) is not ported here.</summary>
+    void RefreshButtons()
+    {
+        if (Host?.Entity == null || Customize == null) return;
+        bool changed = Customize.HasStyleChanges;
+        if (Host.Child("m_save") is { } sv) Host.Set(sv, "enabled", changed);
+        if (Host.Child("m_reset") is { } rs) Host.Set(rs, "enabled", changed);
+    }
+
+    /// <summary>OnChangeItem (@0x140f08950 then FUN_140f08ae0, :877-896): the cap preview off, the argument object's "index" picks the saved
+    /// style, which FUN_140f07a60 (:1490) puts on and selects; a refused one is the gender box (only when the gender is the cause).</summary>
+    void ChangeItem(object[] args)
+    {
+        if (args == null || args.Length == 0) return;
+        ForcePreview(false);
+        if (args.Length > 3 && args[3] != null && Host.Get(args[3], "index") is { } ix && Customize != null)
+        {
+            var item = SavedAt(Rt.ToInt32(ix));
+            if (item != null && item.Id != 0)
+            {
+                if (EquipSaved?.Invoke(item) == true) SelectId?.Invoke(item.Id);
+                else if (!IsGenderAllowed(item.Id)) Plain("s_beauty_msg_error_save_style_disable_gender");
+            }
+        }
+        RefreshButtons();
+    }
+
+    /// <summary>OnClickReset (@0x140f08470, :1622): the cap preview off, then the selection dropped and the hair restored.</summary>
+    public void ClickReset()
+    {
+        if (Host?.Entity == null) return;
+        ForcePreview(false);
+        DropSelection();
+        SelectIndexNone();
+    }
+
+    void SelectIndexNone()
+    {
+        var list = Host?.Child("m_customStyle") is { } cs ? Host.Get(cs, "m_items") : null;
+        if (list != null) Host.Set(list, "selectedIndex", -1);
+        RefreshButtons();   // FUN_140f08ba0
+    }
+
+    /// <summary>OnCheckPreviewWithCap (:960): the hair shop only; the box is taken, and a hidden cap slot gives the notice 0x270.</summary>
+    void CheckPreviewWithCap(object[] args)
+    {
+        if (ShopKind != 1 || args == null || args.Length == 0 || Host?.Entity == null) return;
+        bool preview = Rt.ToBoolean(args[0]);
+        if (PreviewWithCap != preview) ApplyCapPreview?.Invoke(preview);
+        PreviewWithCap = preview;
+        if (preview && (CapSlotHidden?.Invoke() ?? false)) NoticeText?.Invoke(Model.Tables.Common(0x270), 1);
+    }
+
+    /// <summary>onClickSaveCurStyle (:970-996): the cap preview off and the selection dropped; with no slot left a plain box at the maximum, else
+    /// the extend-and-save ask (answer 0: mode 0x11 with the worn item's uid, FUN_140f05880); with a free slot mode 0x10 (FUN_140f07310).</summary>
+    public void ClickSaveCurStyle()
+    {
+        if (Host?.Entity == null) return;
+        ForcePreview(false);
+        DropSelection();
+        SelectIndexNone();
+        if (RemainSlots <= 0)
+        {
+            if (AtMaxSlots) { Plain("s_beauty_msg_error_style_slot_max_in_style_npc"); return; }
+            var box = MessageBoxQueue.CreateWithCallback(
+                ClientFormat.Format(Model.Tables.Common("s_beauty_msg_ask_save_style_extend_in_style_npc"), ExpandSlotPrice, ExpandSlotCount1Time), 1, SaveInNewSlot);
+            box.EnterAllowed = false;
+            ShowData(box);
+            return;
+        }
+        SaveInFreeSlot();
+    }
+
+    /// <summary>FUN_140f07310 (@0x140f07310): mode 0x10 with the uid of the item worn in the shop kind's slot; nothing without one.</summary>
+    bool SaveInFreeSlot()
+    {
+        long uid = WornItemUid(SlotOfKind(ShopKind));
+        if (uid == 0) return false;
+        Send(new BeautySaveStyleRequest(uid, false));
+        Waiting = true;
+        return true;
+    }
+
+    /// <summary>FUN_140f05880 (@0x140f05880, :1182): the answer 0 sends mode 0x11 (SendBeautyMode17 @0x140f012d0) with the worn item's uid.</summary>
+    bool SaveInNewSlot(int button, MessageBoxData _)
+    {
+        if (button != 0) return true;
+        long uid = WornItemUid(SlotOfKind(ShopKind));
+        if (uid == 0) return true;
+        Send(new BeautySaveStyleRequest(uid, true));
+        Waiting = true;
+        return true;
+    }
+
+    /// <summary>GetFee (@0x140f08190): the shop's payment; its amount is the price only in shop mode 4.</summary>
+    BeautyPayment GetFee(out uint price)
+    {
+        price = 0;
+        if (Shop == null) return null;
+        if (Customize != null && ShopMode == 4) price = (uint)Shop.Payment.Amount;
+        return Shop.Payment;
+    }
+
+    /// <summary>OnClickSave (:900-958): an unselected list is the error box; the selected saved style needs the player's gender; then the bill
+    /// (BuildBillRows @0x140f084e0, shop mode 4 only) goes to the bill dialog with shop kind 2. The selected index needs the list the page
+    /// builds (STILL-OPEN: buildItems, FUN_140f096f0), so without a selection nothing is billed.</summary>
+    public void ClickSave()
+    {
+        if (Customize == null) { }
+        else
+        {
+            int index = ListSelectedIndex();
+            if (index == -1) { Plain("s_beauty_msg_error_invalid_selected_style"); return; }
+            var item = SavedAt(index);
+            if (item == null || item.Id == 0) return;
+            if (!IsGenderAllowed(item.Id)) { Plain("s_beauty_msg_error_style_disable_gender"); return; }
+        }
+        if (OpenBill == null || Customize == null || ShopMode != 4 || FeePriceText == null) return;
+        var fee = GetFee(out uint price);
+        bool changed = Customize.HasChanges;   // FUN_140cd2a00
+        if (!changed) price = 0;
+        string row = Model.Tables.Common("s_bill_list_row");
+        string detail = ClientFormat.Format(row, Host.Player.Translate?.Invoke(changed ? "$s_beauty_change_style" : "$s_beauty_none") ?? "");
+        string cost = changed ? FeePriceText(fee, price) : Model.Tables.Common("s_beauty_fee_default");
+        OpenBill(new BillData
+        {
+            Answer = OnBillAnswer,
+            Category = Host.Player.Translate?.Invoke("$s_beauty_saved_hair_style") ?? "",
+            Rows = new() { (detail, cost) },
+            ShopKind = 2,
+            FeeType = fee.Type, FeeItemId = fee.ItemId, FeeIconTag = fee.IconTag ?? "",
+            Price = price,
+        });
+    }
+
+    /// <summary>The bill dialog's answer (OnMessage @0x140f04e50 :1054): result 0 applies the selected style.</summary>
+    public void OnBillAnswer(int result, bool _)
+    {
+        if (result == 0) ApplySelected();
+    }
+
+    /// <summary>FUN_140f08be0 (@0x140f08be0, :1713): the selected style, the cap preview off, the fee after the sale against the wallet (short:
+    /// the "not enough" box, nothing sent); the slot is restored, mode 0x15 is sent with the item's uid and slot, and the page waits.</summary>
+    public bool ApplySelected()
+    {
+        if (Customize == null) return false;
+        int index = ListSelectedIndex();
+        if (index == -1) return false;
+        var item = SavedAt(index);
+        if (item == null) return false;
+        ForcePreview(false);
+        var fee = GetFee(out uint nFee);
+        if (fee == null || CanPay == null) return false;
+        uint pay = Sales.DiscountedPrice(SaleEventId, nFee, PlayerLevel());
+        if (!CanPay(fee, pay)) { NotEnoughFee?.Invoke(fee); return false; }
+        Customize.RestoreSlot(SlotOfKind(ShopKind));
+        Send(new BeautyApplyStyleRequest(item.Uid, (byte)item.Slot));
+        Waiting = true;
+        return true;
     }
 
     /// <summary>onClickExtendSlot (:998): at the maximum a plain box; else the ask (ExpandSlotCount1Time, the price) whose answer

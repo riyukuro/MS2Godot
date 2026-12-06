@@ -54,6 +54,7 @@ public class BeautyStyleDialogTests
         public List<string> Notices = new();
         public List<int> NoticeTypes = new();
         public Dictionary<long, EquipItem> Worn = new();
+        public UiHost Host;
 
         public Rig(bool load = true)
         {
@@ -69,7 +70,7 @@ public class BeautyStyleDialogTests
             var (rt, p) = src.Open(C.Movie, r => r.Budget = 20_000_000);
             p.StageW = 1280; p.StageH = 720;
             p.Translate = k => k.TrimStart('$');
-            var host = new UiHost(p, C, model);
+            var host = Host = new UiHost(p, C, model);
             Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
             for (int i = 0; i < 10; i++) p.Tick();
         }
@@ -420,5 +421,169 @@ public class BeautyStyleDialogTests
         r.C.ClickDelete(-1);
         Assert.That(r.Boxes, Has.Count.EqualTo(2));
         Assert.That(r.Sent, Is.Empty);
+    }
+
+    /// <summary>OnClickReset (@0x140f08470, :1622): the cap preview off (FUN_140f08950) and the hair restored (FUN_140f08f70).</summary>
+    [GameData]
+    [Test]
+    public void ResetTurnsThePreviewOffAndRestoresTheSlot()
+    {
+        var r = new Rig();
+        r.C.OnPacket(Rig.Shop(1));
+        var caps = new List<bool>();
+        r.C.ApplyCapPreview = caps.Add;
+        r.C.PreviewWithCap = true;
+        Assert.That(r.C.OnCallback("OnClickReset", System.Array.Empty<object>()), Is.True);
+        Assert.That(caps, Is.EqualTo(new[] { false }));
+        Assert.That(r.Cu.Calls, Is.EqualTo(new[] { "restore1" }));
+    }
+
+    /// <summary>OnCheckPreviewWithCap (:960): hair only; a hidden cap slot gives the notice, unchecking none.</summary>
+    [GameData]
+    [Test]
+    public void CheckPreviewWithCapFollowsTheBoxAndNoticesAHiddenCap()
+    {
+        var r = new Rig();
+        r.C.OnPacket(Rig.Shop(1));
+        var caps = new List<bool>();
+        r.C.ApplyCapPreview = caps.Add;
+        r.C.CapSlotHidden = () => true;
+        r.C.OnCallback("OnCheckPreviewWithCap", new object[] { true });
+        r.C.OnCallback("OnCheckPreviewWithCap", new object[] { false });
+        Assert.That(caps, Is.EqualTo(new[] { true, false }));
+        Assert.That(r.Notices, Has.Count.EqualTo(1));
+        var r2 = new Rig();
+        r2.C.OnPacket(Rig.Shop(2));
+        r2.C.ApplyCapPreview = caps.Add;
+        caps.Clear();
+        r2.C.OnCallback("OnCheckPreviewWithCap", new object[] { true });
+        Assert.That(caps, Is.Empty, "not the hair shop");
+    }
+
+    /// <summary>onClickSaveCurStyle (:970-996): a free slot sends mode 0x10 with the worn item's uid; none worn sends nothing.</summary>
+    [GameData]
+    [Test]
+    public void SaveCurStyleWithAFreeSlotSendsMode0x10()
+    {
+        var r = new Rig();
+        r.C.OnPacket(Rig.Shop(1));
+        r.C.SetOpenSlots(3);
+        r.C.WornItemUid = slot => slot == 1 ? 777 : 0;
+        r.C.OnCallback("onClickSaveCurStyle", System.Array.Empty<object>());
+        Assert.That(Bytes(r.Sent.Single()), Is.EqualTo(Bytes(new BeautySaveStyleRequest(777, false))));
+        Assert.That(r.C.Waiting, Is.True);
+        var r2 = new Rig();
+        r2.C.OnPacket(Rig.Shop(1));
+        r2.C.SetOpenSlots(3);
+        r2.C.OnCallback("onClickSaveCurStyle", System.Array.Empty<object>());
+        Assert.That(r2.Sent, Is.Empty, "nothing worn: nothing sent");
+    }
+
+    /// <summary>No slot left: the extend-and-save ask, whose answer 0 sends mode 0x11; at the maximum a plain box and nothing.</summary>
+    [GameData]
+    [Test]
+    public void SaveCurStyleWithNoSlotAsksThenSendsMode0x11()
+    {
+        var r = new Rig();
+        r.C.OnPacket(Rig.Shop(1));
+        r.C.SetOpenSlots(0);
+        r.C.WornItemUid = _ => 777;
+        r.C.OnCallback("onClickSaveCurStyle", System.Array.Empty<object>());
+        Assert.That(r.Boxes, Has.Count.EqualTo(1));
+        Assert.That(r.Sent, Is.Empty);
+        r.Boxes[0].Callback(1, r.Boxes[0]);
+        Assert.That(r.Sent, Is.Empty);
+        r.Boxes[0].Callback(0, r.Boxes[0]);
+        Assert.That(Bytes(r.Sent.Single()), Is.EqualTo(Bytes(new BeautySaveStyleRequest(777, true))));
+
+        var r2 = new Rig();
+        r2.C.OnPacket(Rig.Shop(1));
+        r2.List(Enumerable.Range(1, r2.C.MaxSlotCount).Select(i => (i, (long)i)).ToArray());
+        r2.C.SetOpenSlots(r2.C.MaxSlotCount);
+        r2.C.WornItemUid = _ => 777;
+        r2.C.OnCallback("onClickSaveCurStyle", System.Array.Empty<object>());
+        Assert.That(r2.Boxes, Has.Count.EqualTo(1), "the max box");
+        r2.Boxes[0].Callback(0, r2.Boxes[0]);
+        Assert.That(r2.Sent, Is.Empty);
+    }
+
+    /// <summary>OnClickSave (:900-958): no selection is the error box, a gender-refused style the gender box; nothing is billed.</summary>
+    [GameData]
+    [Test]
+    public void ClickSaveChecksTheSelectionAndTheGender()
+    {
+        var r = new Rig();
+        r.C.OnPacket(Rig.Shop(1));
+        r.List((1, 11));
+        var bills = new List<BillData>();
+        r.C.OpenBill = bills.Add;
+        r.C.SelectedIndex = () => -1;
+        r.C.OnCallback("OnClickSave", System.Array.Empty<object>());
+        Assert.That(r.Boxes, Has.Count.EqualTo(1));
+        r.C.SelectedIndex = () => 0;
+        r.C.IsGenderAllowed = _ => false;
+        r.C.OnCallback("OnClickSave", System.Array.Empty<object>());
+        Assert.That(r.Boxes, Has.Count.EqualTo(2));
+        Assert.That(bills, Is.Empty);
+    }
+
+    /// <summary>The bill dialog's answer 0 applies the selected style (FUN_140f08be0 :1713): mode 0x15 with the uid and slot, the slot restored;
+    /// not enough sends nothing and shows the box, and any other answer does nothing.</summary>
+    [GameData]
+    [Test]
+    public void BillAnswerAppliesTheSelectedStyle()
+    {
+        var r = new Rig();
+        r.C.OnPacket(Rig.Shop(1));
+        r.List((1, 11), (2, 12));
+        r.C.SelectedIndex = () => 1;
+        long wallet = 6000;
+        r.C.CanPay = (_, amount) => amount <= wallet;
+        var lack = new List<BeautyPayment>();
+        r.C.NotEnoughFee = lack.Add;
+        r.C.OnBillAnswer(1, false);
+        Assert.That(r.Sent, Is.Empty);
+        r.C.OnBillAnswer(0, false);
+        Assert.That(Bytes(r.Sent.Single()), Is.EqualTo(Bytes(new BeautyApplyStyleRequest(12, 1))));
+        Assert.That(r.Cu.Calls, Is.EqualTo(new[] { "restore1" }));
+        Assert.That(r.C.Waiting, Is.True);
+
+        var r2 = new Rig();
+        r2.C.OnPacket(Rig.Shop(1));
+        r2.List((1, 11));
+        r2.C.SelectedIndex = () => 0;
+        r2.C.CanPay = (_, amount) => false;
+        r2.C.NotEnoughFee = lack.Add;
+        r2.C.OnBillAnswer(0, false);
+        Assert.That(r2.Sent, Is.Empty);
+        Assert.That(lack, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>OnChangeItem (:877-896): the cap preview is turned off and the saved style of the argument's index is put on and selected;
+    /// one the Customize refuses for its gender shows the gender box.</summary>
+    [GameData]
+    [Test]
+    public void ChangeItemPutsOnTheSavedStyle()
+    {
+        var r = new Rig();
+        r.C.OnPacket(Rig.Shop(1));
+        r.List((1, 11), (2, 12));
+        var calls = new List<string>();
+        r.C.EquipSaved = it => { calls.Add("equip" + it.Id); return it.Id == 2; };
+        r.C.SelectId = id => calls.Add("select" + id);
+        r.C.IsGenderAllowed = id => id != 1;
+        r.C.PreviewWithCap = true;
+        var caps = new List<bool>();
+        r.C.ApplyCapPreview = caps.Add;
+        r.C.OnCallback("OnChangeItem", new object[] { "2", 0, 0, r.Host.Obj(("index", 1)) });
+        Assert.That(calls, Is.EqualTo(new[] { "equip2", "select2" }));
+        Assert.That(caps, Is.EqualTo(new[] { false }), "the preview box goes off first");
+        calls.Clear();
+        r.C.OnCallback("OnChangeItem", new object[] { "1", 0, 0, r.Host.Obj(("index", 0)) });
+        Assert.That(calls, Is.EqualTo(new[] { "equip1" }), "refused: no select");
+        Assert.That(r.Boxes, Has.Count.EqualTo(1), "the gender box");
+        calls.Clear();
+        r.C.OnCallback("OnChangeItem", new object[] { "9", 0, 0, r.Host.Obj(("index", 7)) });
+        Assert.That(calls, Is.Empty, "outside the list: nothing");
     }
 }

@@ -227,7 +227,38 @@ public partial class HudScene
     /// action opens it (<see cref="BeautyTalkCommand"/>, uitalkcinematic.cpp:1190). STILL-OPEN: the payment's "not enough" box and the hair apply effect are unset, so the paths that need them do nothing.</summary>
     BeautyStyleDialogController CreateBeautyStyle(Ms2Godot.Net.LiveSession live)
     {
-        var c = new BeautyStyleDialogController { Send = live.SendBeauty };
+        BeautyStyleDialogController cRef = null;
+        var c = cRef = new BeautyStyleDialogController
+        {
+            Send = live.SendBeauty,
+            Sales = live.BeautySales,
+            PlayerLevel = () => live.Me.User?.Level ?? 0,
+            FeePriceText = (fee, amount) => ColoringShop(live).PriceText(fee.Type, fee.ItemId, (uint)amount, fee.IconTag),   // GetFeePriceText @0x14134a220
+            CanPay = (fee, amount) => ColoringShop(live).CanPayFee(fee.Type, fee.ItemId, amount),                            // CanPayFee @0x14134a1d0
+            NotEnoughFee = fee => ColoringShop(live).ShowLackCurrency(fee.Type, fee.ItemId, 0),                              // FUN_14134a2e0
+            IsGenderAllowed = id => hudModel.Tables.Items.Get(id) is not { } d || live.Me.User == null || d.IsGenderAllowed(live.Me.User.Gender),
+            // Customize::EquipItem @0x140cd1c90 (FUN_140f07a60): the saved style's item is put on its slot (the port holds ids, so default colours)
+            EquipSaved = saved =>
+            {
+                var d = hudModel.Tables.Items.Get(saved.Id);
+                if (d == null || live.Me.User == null || !d.IsGenderAllowed(live.Me.User.Gender)) return false;
+                if (cRef.Customize is not BeautyCustomize cust) return false;
+                var item = cust.CreateItem(saved.Id);
+                if (item == null) return false;
+                cust.Apply(item, BeautyStyleDialogController.SlotOfKind(cRef.ShopKind));
+                return true;
+            },
+            SelectId = id => (cRef.Customize as BeautyCustomize)?.SelectId(id),
+            ApplyCapPreview = show =>
+            {
+                if (cRef.Customize is not BeautyCustomize cap) return;
+                if (show) cap.ShowSlot((EquipSlot)6); else cap.HideSlot((EquipSlot)6);
+            },
+            // PC::FUN_141655e10(slot): the top layer worn item of the slot, as the shop's WornItemId
+            WornItemUid = slot => live.Me.User == null ? 0
+                : (live.Me.Outfit2?.LastOrDefault(e => (int)e.Slot == slot) ?? live.Me.Equips?.LastOrDefault(e => (int)e.Slot == slot))?.Uid ?? 0,
+            OpenBill = data => ShowBill(live, data),
+        };
         c.ApplyTables(hudModel.Tables);
         c.NoticeText += (text, _) => SystemNoticeText(text);   // STILL-OPEN: what the type argument of FUN_1412752d0 changes
         return c;
