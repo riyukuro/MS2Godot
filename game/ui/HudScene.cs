@@ -4994,6 +4994,10 @@ public partial class HudScene : Node, IUiStageHost
         c.CashCallUse = (function, uid) => Ms2Godot.Net.LiveSession.Instance?.CashCallItemUse(function, uid) ?? false;   // CallMedic, CallBlackMarket, OpenBank
         c.CallAirTaxi = () => { if (!WorldMapOpen) OpenWorldMap(); };   // CallAirTaxi @0x140d24e10: the world map 0x4e42 opens when closed
         c.LockSlotDropped = (uid, mine) => itemLock?.DroppedOnInventory(uid, mine);
+        // the pet window's bag: use mode 14 (invenslot.cpp:2020), its right click (:1056) and a pet bag slot dropped here (:1261)
+        c.PetBagSlots = () => Ms2Godot.Net.LiveSession.Instance?.Pets.Inventory.SlotCount ?? 0;
+        c.PetBagPut = item => { if (PetSystemOpen) petSystem.PutFromInventory(item); };
+        c.PetSlotDropped = (uid, to) => { if (PetSystemOpen) petSystem.PetSlotDroppedOnInventory(uid, to); };
         c.LockDialogOpen = () => ItemLockOpen;                       // UpdateButtonState: pLock->vfunc_55() == 0
         c.BreakDialogOpen = () => ItemBreakOpen && itemBreak.Id == ItemBreakDialogController.UiId;
         c.DonationDialogOpen = () => ItemBreakOpen && itemBreak.Id == ItemBreakDialogController.DonationUiId;

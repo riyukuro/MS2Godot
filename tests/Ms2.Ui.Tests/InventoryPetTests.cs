@@ -82,4 +82,41 @@ public partial class InventoryTests
         c.OnCallback("notifySlotUse", new object[] { c.SlotNameOfItem(PetItemId), 1 });
         Assert.That((used.Count, raised.Count), Is.EqualTo((1, 0)), "no local player: nothing");
     }
+
+    /// <summary>invenslot.cpp:2015-2021 and case 14 (:1056-1066): with the pet dialog at the head and a pet bag, a plain item's
+    /// right click goes into the pet bag; a pet bag slot dropped on a cell (:1261-1269) takes its item out to that cell.</summary>
+    [Test]
+    [GameData]
+    public void WithThePetDialogAndABagARightClickPutsTheItemInThePetBag()
+    {
+        Packs();
+        var model = NewModel(); model.HasLocalPlayer = true;
+        int id = Droppable(model);
+        if (id == 0) Assert.Ignore("no stackable item in this data");
+        var (_, c) = DragBag(model, Bag(id, 50, 0, 3));
+        var item = c.FindItem(50);
+        var put = new List<long>();
+        c.PetBagPut = i => put.Add(i.Uid);
+        c.DialogHead = () => InventoryController.PetDialogId;
+        Assert.That(c.UseMode(item, false), Is.Not.EqualTo(14), "no pet bag slots: not 14");
+        c.PetBagSlots = () => 4;
+        Assert.That(c.UseMode(item, false), Is.EqualTo(14));
+        c.OnCallback("notifySlotUse", new object[] { c.SlotNameOfItem(id), 1 });
+        Assert.That(put, Is.EqualTo(new[] { 50L }), "case 14: MoveItemToPetInventory");
+
+        var taken = new List<(long, int)>();
+        c.PetSlotDropped = (uid, to) => taken.Add((uid, to));
+        var pets = new PetSlots { Uid = 77 };
+        c.SlotDroppedOn(InventoryController.BagName + ".5", "PetInfoInventory.0", pets);
+        Assert.That((taken.Single(), pets.Refreshed), Is.EqualTo(((77L, 5), 1)));
+    }
+
+    sealed class PetSlots : IPetSlotOwner
+    {
+        public long? Uid; public int Refreshed;
+        public long? PetSlotUid(string name) => Uid;
+        public bool IsDragSlot(string name) => true;
+        public void RefreshSlot(string name) { Refreshed++; }
+        public void SlotDropUnresolved(string name) { }
+    }
 }

@@ -18,7 +18,7 @@ namespace Ms2.Ui.Hud;
 /// (@0x140e74970) gives the page of that name. vfunc_28 (@0x140e74120) tries the page's callbacks before those two.
 /// <see cref="OtherPetSystemDialogController"/> is the same window on another player's pet (vfunc_84 0).
 /// </summary>
-public class PetSystemDialogController : UiController, IDragSlotOwner
+public partial class PetSystemDialogController : UiController, IDragSlotOwner
 {
     public override string Movie => "uipetsystemdialog";
     protected override string EntityMethod => "alignment";     // Dialog's public method (onChangeTab is private)
@@ -37,9 +37,6 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
     public Func<Item> Pet = () => null;
     /// <summary>GetPetInfo: own the pet manager's info (CPetManager m_info), else none.</summary>
     public Func<PetIdentity> Info = () => null;
-    /// <summary>The pet bag's used and total slots (CPetInventory GetUsedSlotCount / GetSlotCount); own only, 0 while the pet
-    /// inventory is not ported.</summary>
-    public Func<int> PetBagUsed = () => 0, PetBagSlots = () => 0;
     public Func<IOutPacket, bool> Send = _ => false;
     /// <summary>MyPC::SendRequestPet (unsummon) with the pet's uid (EquipSlot vfunc_13 / vfunc_14).</summary>
     public Action<long> Unsummon = _ => { };
@@ -144,8 +141,6 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
     public bool HasPetItem => PetItem is { Uid: > 0 };
     /// <summary>FUN_140cbda70: the pet's PetDataTable row.</summary>
     public PetData PetRow => PetItem?.Data is { } d && Model != null ? Model.Tables.Pets.Find((uint)d.PetId) : null;
-    public int BagUsed => Own ? PetBagUsed() : 0;
-    public int BagSlots => Own ? PetBagSlots() : (int)(PetRow?.SlotNum ?? 0);
 
     /// <summary>vfunc_65's tab checks past petInfo, in m_198 key order: 1 compose (FUN_140e74be0: the own window, feature
     /// 0x8d), 2 evolution (FUN_140e74ee0: feature 0xeb), 3 remakeOption (FUN_140e74df0: feature 0x9a), 4 collect (FUN_140e74d00:
@@ -213,6 +208,7 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
         closing = true;
         OnRemoveTab();
         foreach (var t in tabs) t.Destroy();
+        ReleasePetBagSlots();
         collectGroup = 0;                                     // vfunc_67: m_180 = 0, m_198.RemoveAll (the next load builds them)
         if (tabs.Count > 1) tabs.RemoveRange(1, tabs.Count - 1);
         page = null;
@@ -230,7 +226,10 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
             ShowTab(args[0] as string ?? Rt.ToString(args[0]), args.Length > 1 ? args[1] : null);
             return true;
         }
-        if (name.Equals("notifyslotuse", StringComparison.OrdinalIgnoreCase) && args is { Length: > 0 } && IsDragSlot(args[0] as string))
+        if (name.Equals("notifyslotuse", StringComparison.OrdinalIgnoreCase) && args is { Length: > 0 }
+            && PetBagIndex(args[0] as string) is int bagSlot and >= 0)
+            return PetBagSlotUse(bagSlot, args);
+        if (name.Equals("notifyslotuse", StringComparison.OrdinalIgnoreCase) && args is { Length: > 0 } && args[0] as string == SlotBinding)
             return UsePetSlot();
         return false;
     }
@@ -281,6 +280,7 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
 
     public override IEnumerable<string> GetBagSlotBindings(string bag) =>
         bag == SlotBag ? new[] { SlotBinding }
+        : bag == PetBagName && petSlots != null ? PetBagBindings()
         : bag != null && bags.TryGetValue(bag, out var b) ? b.Bindings()
         : page?.BagSlotBindings(bag) ?? Array.Empty<string>();
 
@@ -288,6 +288,7 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
     public override object GetBinding(string name)
     {
         if (FindBag(name, out var bag, out int index)) return BagBinding(bag, index);
+        if (PetBagIndex(name) is int petSlot and >= 0) return PetBagBinding(petSlot);
         if (name != SlotBinding) return page?.Binding(name) ?? base.GetBinding(name);
         if (Model == null || !Model.HasLocalPlayer || PetItem is not { } pet) return null;
         var s = new List<(string, object)>();
@@ -300,6 +301,7 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
     public override IDictionary<string, object> GetSlotTooltip(string name)
     {
         if (FindBag(name, out var bag, out int index)) return BagTooltip(bag, index);
+        if (PetBagIndex(name) is int petSlot and >= 0) return PetBagTooltip(petSlot);
         if (name != SlotBinding) return page?.SlotTooltip(name) ?? base.GetSlotTooltip(name);
         if (Model == null || !Model.HasLocalPlayer || PetItem is not { } pet) return new AsTooltip();
         var tip = new ItemTooltip(Model, TipFlags) { Localize = k => Host.Player.Translate?.Invoke(k) ?? k };
@@ -376,12 +378,17 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
         return true;
     }
 
-    public bool IsDragSlot(string name) => name != null && name == SlotBinding;
+    public bool IsDragSlot(string name) => name != null && (name == SlotBinding || PetBagIndex(name) >= 0);
     public void RefreshSlot(string name) { if (IsDragSlot(name)) Host?.Push(name); }
     public void SlotDropUnresolved(string name) => RefreshSlot(name);
     public void SlotDroppedOn(string name, string source, IDragSlotOwner sourceOwner)
     {
-        if (IsDragSlot(name) && sourceOwner is IInvenSlotOwner inv && inv.InvenSlotUid(source) is long uid) DropOnPetSlot(uid);
+        if (PetBagIndex(name) is int to and >= 0)
+        {
+            PetBagDroppedOn(to, source, sourceOwner);
+            return;
+        }
+        if (name == SlotBinding && sourceOwner is IInvenSlotOwner inv && inv.InvenSlotUid(source) is long uid) DropOnPetSlot(uid);
         sourceOwner?.RefreshSlot(source);
     }
 
@@ -477,8 +484,9 @@ public sealed class PetInfoPage : PetSystemTab
         else if (ev == 2) ResetPreview();
     }
 
-    /// <summary>vfunc_4: Basic and Inventory drop their bags (RemoveEquipSlotBag); the preview unloads its render target.</summary>
-    public override void Leave() { }
+    /// <summary>vfunc_4: Basic and Inventory drop their bags (RemoveEquipSlotBag; PetInfoInventory::vfunc_2 FUN_140dbc420);
+    /// the preview unloads its render target.</summary>
+    public override void Leave() => c.ReleasePetBagSlots();
 
     public override bool OnCallback(string name, object[] args)
     {
@@ -628,7 +636,7 @@ public sealed class PetInfoPage : PetSystemTab
 
     // ---- PetInfoInventory ----
 
-    const string BagName = "PetInfoInventory";
+    const string BagName = PetSystemDialogController.PetBagName;
 
     /// <summary>PetInfoInventory::vfunc_3 (@0x140cba2e0): own: m_inventory with a pet and a bag, else m_notInventory with
     /// s_pet_not_inventory; another's: m_notInventory with s_pet_otherpet_inventory(slots) or s_pet_otherpet_not_inventory;
@@ -664,11 +672,15 @@ public sealed class PetInfoPage : PetSystemTab
             Host.Set(count, "text", ClientFormat.Format(c.Id(0xc11), c.BagUsed, c.BagSlots));
     }
 
-    /// <summary>PetInfoInventory::vfunc_4 (@0x140cbaa00): the pet slot bag (CreatePetSlotBag of the slot count) named on
-    /// m_itemBag's bagId, invalidated. STILL-OPEN: the pet inventory's slots are not ported (the bag has none).</summary>
+    /// <summary>PetInfoInventory::vfunc_4 (@0x140cbaa00, tabcontentspetinfo.cpp:757-769): with m_inventory the slot count
+    /// (GetSlotCount of the window's pet: own the pet bag's, another's its row's); with m_itemBag the pet slot bag
+    /// (CreatePetSlotBag of that count) named on its bagId and invalidated.</summary>
     void ResetInventory()
     {
-        if (Part("m_inventory") is not { } inv || Host.Child("m_itemBag", inv) is not { } bag) return;
+        if (Part("m_inventory") is not { } inv) return;
+        int slots = c.BagSlots;
+        if (Host.Child("m_itemBag", inv) is not { } bag) return;
+        c.CreatePetBagSlots(slots);
         Host.Set(bag, "bagId", BagName);
         Host.Invoke(bag, "invalidate");
     }

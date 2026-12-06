@@ -3488,6 +3488,11 @@ public partial class LiveSession : Node
                 }
                 catch (Exception e) { GD.PushWarning($"live: enchant scroll packet: {e.Message}"); }
             }
+            else if (game.Is(p, Inbound.PetInventory))
+            {
+                try { OnPetInventory(p); }
+                catch (Exception e) { GD.PushWarning($"live: pet inventory packet: {e.Message}"); }
+            }
             else if (game.Is(p, Inbound.StorageInventory))
             {
                 try

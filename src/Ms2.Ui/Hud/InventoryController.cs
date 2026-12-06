@@ -500,8 +500,9 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// request (mode 3: the source slot's item uid, 0 for an empty cell as m_nItemUid, and this slot's index), then the
     /// source's vfunc_10 (pushed again: nothing moves until the server's item packets do). The character window's equip
     /// slot (EquipSlot, FUN_14120d560): <see cref="WornDroppedOnBag"/>. A trade slot: <see cref="ITradeSlotOwner"/>; a gem slot
-    /// (with this slot's item): <see cref="IGemSlotOwner"/>; the lock and dismantle slots: their owners' hooks. Any other
-    /// source (the store, fitting doll, pet, pet equip and item scroll slot branches) is not ported: raised. A bag move plays
+    /// (with this slot's item): <see cref="IGemSlotOwner"/>; the lock and dismantle slots and a pet bag slot
+    /// (<see cref="IPetSlotOwner"/>, :1261): their owners' hooks. Any other source (the store, fitting doll, pet equip and
+    /// item scroll slot branches) is not ported: raised. A bag move plays
     /// the item's sound (PlayItemSoundByUid, :1150).
     /// </summary>
     public void SlotDroppedOn(string name, string source, IDragSlotOwner sourceOwner)
@@ -525,6 +526,11 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         {
             Item mine = View?.ItemAt(View.Tab, to) is { } e && Model != null ? ToItem(e, Model.Tables.Items) : null;
             LockSlotDropped(old, mine);
+            sourceOwner.RefreshSlot(source);
+        }
+        else if (sourceOwner is IPetSlotOwner pets && pets.PetSlotUid(source) is long petUid)
+        {
+            PetSlotDropped?.Invoke(petUid, to);
             sourceOwner.RefreshSlot(source);
         }
         else if (sourceOwner is IItemBreakSlotOwner bk && bk.BreakSlotUid(source) is long oldB and not 0 && BreakSlotDropped != null)
@@ -889,6 +895,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         if (mode == 17 && RevertSelect != null) { RevertSelect(item); return; }    // case 17: the open merge revert dialog checks and shows it
         if (mode == 7 && AddToQuickSlot != null) { AddToQuickSlot(item); return; }  // case 7: FUN_14092fac0 on the quick slot page
         if (mode == 12 && FindMyInfoDialog != null) { FindMyInfoDialog()?.EquipGem(item, -1, false); return; }   // case 12: EquipGem(item, -1, 0) only with the my info dialog
+        if (mode == 14 && PetBagPut != null) { PetBagPut(item); return; }          // case 14 (:1056-1066): into the pet bag
         if (mode == 16)                                                   // case 16 (:1071-1078): no local player 0; a pet item is used
         {
             if (Model.HasLocalPlayer && item.Data.IsPetItem) UsePetItem(item, false);
@@ -1398,6 +1405,13 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     public Action<Item> RevertSelect, RevertOpen;
     /// <summary>InvenSlot::vfunc_18 with an ItemLockSlot as the source (invenslot.cpp:1245): the slot's item uid and this slot's item (null for an empty cell).</summary>
     public Action<long, Item> LockSlotDropped;
+    /// <summary>CPetInventory::GetSlotCount: the summoned pet's bag slots (the use mode 14 with the pet dialog at the head).</summary>
+    public Func<int> PetBagSlots = () => 0;
+    /// <summary>Mode 14 (invenslot.cpp:1056-1066): the open pet window puts the item into the pet bag.</summary>
+    public Action<Item> PetBagPut;
+    /// <summary>InvenSlot::vfunc_18 with a PetSlot as the source (invenslot.cpp:1261-1269): its pet bag item uid and this
+    /// slot's index; the pet window moves it out (MoveItemFromPetInventory) and plays its sound.</summary>
+    public Action<long, int> PetSlotDropped;
     /// <summary>CItemBreakManager::CanBreakItem (the use mode of the break dialogs, invenslot.cpp:1986).</summary>
     public Func<Item, bool> BreakCanBreak = _ => false;
     /// <summary>InvenSlot::vfunc_14 cases 8 and 9: TryAddItem(item, -1) while the break dialog is open and idle. Null: raised, not sent.</summary>
@@ -1773,6 +1787,12 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// ctor's SetEnabled(true), invenslot.cpp:630), SetEnablePreviewBoth(none, item). The use mode 2 parts (the mouse
     /// cursor, customizeColor cleared) and the dagger swap sound need an open dialog or audio and are not here.
     /// </summary>
+    /// <summary>MyPC::FUN_14152e2f0 (WornEquipment.ForCompare): the worn item <paramref name="item"/> is compared with in a
+    /// tooltip; null when none.</summary>
+    public Item WornCompare(Item item) =>
+        item == null || Model == null ? null
+        : WornEquipment.Of(Wearer?.Invoke(), Model.Tables.Items)?.ForCompare(item, Model.Tables.ItemModels, ShiftHeld());
+
     AsTooltip SlotTooltip(int i)
     {
         if (View?.ItemAt(View.Tab, i) is not { } e || Model == null || !Model.HasLocalPlayer) return null;
@@ -1826,8 +1846,9 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         // 0x4f3d (invenslot.cpp:2024): 17 for the click and for a hint the dialog accepts; a refused hint falls through
         if (head == ItemMergeRevertDialogController.UiId && (!hint || RevertCheck(item) == ItemMergeRevertDialogController.CheckOk))
             return 17;
-        // 0x4f38, the pet dialog (:2015-2021): 16 for a pet item. STILL-OPEN: 14 (the pet inventory has slots) is not ported
+        // 0x4f38, the pet dialog (:2015-2021): 16 for a pet item, else 14 while the pet inventory has slots
         if (head == PetDialogId && item.Data.IsPetItem) return 16;
+        if (head == PetDialogId && PetBagSlots() > 0) return 14;
         var d = item.Data;
         if (item.Record is { HasUgc: true, Ugc.State: 2 }) return 15;
         if (d.Type == 1) return 6;

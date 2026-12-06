@@ -661,6 +661,8 @@ public sealed class ItemData
     public bool IsStackable => Type != 1 && SlotMax > 1;
     public bool IsEquip => Type == 1;                          // FUN_14053cbc0 (:663)
     public bool IsConsumable => Type == 2;                     // FUN_14053d270 (:842)
+    /// <summary>FUN_14053d150 (:799): a used type (2, 3, 4, 6, 0xd-0x10, 0x13-0x15, 0x18, 0x1b) or an item with a function.</summary>
+    public bool IsUseType => Type is 2 or 3 or 4 or 6 or (>= 0xd and <= 0x10) or (>= 0x13 and <= 0x15) or 0x18 or 0x1b || HasFunction;
     public bool IsSkillItem => Type == 5;                      // :651
     public bool IsType16 => Type == 0x16;                      // FUN_14053d900 (:1056)
     public bool HasFunction => FunctionName.Length != 0;       // :707

@@ -41,6 +41,9 @@ public interface IPetResponseHost
     bool SetFusionCount(int count) => true;
     /// <summary>PlaySystemSound(name, ""): a ms2sound/sound/system sound.</summary>
     void PlaySystemSound(string name) { }
+    /// <summary>CPetInventory::ResetSlots' count (petmanager.cpp:150): the local player's field pet's row m_nSlotNum, 0 without the
+    /// pet object or its row.</summary>
+    int OwnPetSlotCount() => 0;
 }
 
 /// <summary>
@@ -68,6 +71,8 @@ public sealed class PetManager
     /// <summary>m_info.identity: the own pet's name, experience, level and state (the rename's free flag) from ResponsePet 9 and 4;
     /// null before the first info.</summary>
     public PetIdentity Info { get; private set; }
+    /// <summary>m_inventory (CPetInventory): the summoned pet's bag, filled by OnPetInventory (0xCE).</summary>
+    public PetInventory Inventory { get; } = new();
     /// <summary>UIPetSystemDialog::FUN_140e74640(event) of the open pet window (0x4f38): 1 info, 2 unsummoned, 6 experience,
     /// 7 item rewrite, 8 evolution point, 9 level up, 0xc fusion count, 0xd renamed.</summary>
     public event Action<int> WindowEvent;
@@ -144,11 +149,12 @@ public sealed class PetManager
     /// <summary>
     /// OnPetInfo @0x140c89980 (petmanager.cpp:768-789), the local pc only: the identity (m_info.FUN_1401ffd00); an empty name takes
     /// the summoned item's (FUN_140527b10, the pet name it keeps), and without that item the window is not told; then event 1.
-    /// STILL-OPEN: the pet inventory's ResetSlots (the pet bag is not ported).
+    /// The pet bag's ResetSlots runs first (m_inventory.ResetSlots, :776).
     /// </summary>
     void OnPetInfo(PetResponse r, IPetResponseHost h)
     {
         if (r.Identity == null || !h.PcExists(r.OwnerId) || !h.IsLocalPc(r.OwnerId)) return;
+        Inventory.ResetSlots(h.OwnPetSlotCount());
         Info = r.Identity;
         if (string.IsNullOrEmpty(Info.Name))
         {

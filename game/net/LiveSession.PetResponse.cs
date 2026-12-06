@@ -111,6 +111,30 @@ public partial class LiveSession
         if (r.Kind == PetResponseKind.TrainingComplete) PetTrainingCompleted?.Invoke();
     }
 
+    /// <summary>CPetInventory::ResetSlots' count (petmanager.cpp:162-176): the local pc's pet object (FUN_141676a10) row's
+    /// m_nSlotNum, 0 without the object or its row.</summary>
+    int OwnPetSlotCount()
+    {
+        int id = Me.PetObjectId;
+        if (id == 0 || ownFieldPet.ObjectId != id || !(remote?.HasNpc(id) ?? false)) return 0;
+        try { return (int)(CaptionTables().Pets.Find((uint)ownFieldPet.PetId)?.SlotNum ?? 0); } catch { return 0; }
+    }
+
+    /// <summary>CSceneStateGame::OnPetInventory (scenestategame.cpp:2615-2727): only with the local player (MyPC); mode 0 and 1 set
+    /// the summoned pet item's has-items flag from the bag's used count.</summary>
+    void OnPetInventory(Ms2.Net.Wire.RawPacket p)
+    {
+        var m = PetInventoryMessage.Read(p.Reader(), game.Profile);
+        if (LiveCheck) GD.Print($"live: pet inventory {m.GetType().Name}");
+        if (selfObject == 0 || player == null || !IsInstanceValid(player)) return;
+        Pets.Inventory.MaxStackOf ??= id => ItemDataOf(id)?.SlotMax ?? 1u;
+        Pets.Inventory.Apply(m, OwnPetSlotCount, has =>
+        {
+            if (Items.Get(Pets.SummonUid) is { } pet) pet.PetHasItems = has;
+        });
+        if (LiveCheck) GD.Print($"live: pet inventory {Pets.Inventory.UsedSlotCount}/{Pets.Inventory.SlotCount} slots used");
+    }
+
     /// <summary>ResponsePet 0xD: the pet training window's handler (FUN_140e57cb0) takes it as the training done.</summary>
     public event System.Action PetTrainingCompleted;
 
@@ -208,6 +232,7 @@ public partial class LiveSession
 
         public long PcSummonedUid(int objectId) => Self(objectId) ? s.Me.PetUid : 0;
         public EquipItem InventoryItem(long uid) => uid == 0 ? null : s.Items.Get(uid);
+        public int OwnPetSlotCount() => s.OwnPetSlotCount();
         public void RefreshItemSlot(long uid) => s.PetItemSlotRefresh?.Invoke(uid);
 
         public int? PetTypeOfItem(long uid)

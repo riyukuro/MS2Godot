@@ -96,6 +96,12 @@ public partial class HudScene
         c.Store = item => StoreRemade(live, item);
         c.ReplaceWords = SidePopupWords();
         c.NoticeText = SystemNoticeText;
+        c.PetBag = () => live.Pets.Inventory;
+        c.PlayingScoreUid = () => live.PlayingScoreUid;
+        c.InventoryBag = () => inventory?.View;
+        c.ItemSoundByUid = uid => { if (inventory?.FindItem(uid) is { } i) PlayItemSound(i.Data); };   // PlayItemSoundByUid
+        c.ShiftHeld = () => Input.IsKeyPressed(Key.Shift);
+        c.WornFor = item => inventory?.WornCompare(item);
         BindBoxAnswers();
     }
 
