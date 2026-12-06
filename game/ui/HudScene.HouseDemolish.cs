@@ -20,13 +20,17 @@ public partial class HudScene
     int? houseDemolishField;
     int houseDemolishInner = -1;
     readonly Dictionary<int, (int X, int Y, int Z)> houseDemolishNear = new();
+    CubeCellMap houseDemolishCells;
+    Action<CubeChange> houseDemolishOnCubes;
 
     /// <summary>uiservice.cpp:736: the open list's 0x4ea1, loaded hidden; one per field.</summary>
     void OpenHouseDemolishOnEntry()
     {
         var live = Net.LiveSession.Instance;
         if (live == null || !hudModel.HasLocalPlayer) return;
-        if (houseDemolishMovie != null && houseDemolishField == live.FieldId) return;   // the entry paths share the open list
+        var cells = player?.Cubes?.Cells;
+        // the entry paths share the open list; a new field build (the same field id again) brings new cells
+        if (houseDemolishMovie != null && houseDemolishField == live.FieldId && houseDemolishCells == cells) return;
         CloseHouseDemolish();
         houseDemolishField = live.FieldId;
         var tables = hudModel.Tables;
@@ -36,7 +40,6 @@ public partial class HudScene
             BuildingCount = () => HouseDemolishCount(live, tables),
             ActionKeyName = id => hudModel.Keys is { } k ? k.GetKeyName(k.FindKeyByActionAndPriority(id, 0)) ?? "" : "",
         };
-        var cells = player?.Cubes?.Cells;
         Action<CubeChange> onCubes = ch =>
         {
             int id = ch.Item?.ItemId ?? 0;
@@ -44,19 +47,22 @@ public partial class HudScene
             houseDemolish?.OnBuildingCount(id, data != null && HouseDemolishDialogController.IsBuilding(data.Type, data.Subtype));
         };
         if (cells != null) cells.Changed += onCubes;
+        houseDemolishCells = cells;
+        houseDemolishOnCubes = onCubes;
         var m = houseDemolishMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
-            if (cells != null) cells.Changed -= onCubes;
-            m.Host.Unload();
-            m.QueueFree();
-            if (houseDemolishMovie == m) { houseDemolishMovie = null; houseDemolish = null; }
+            if (houseDemolishMovie != m) return;
+            CloseHouseDemolish();
         };
         uiRoot.AddChild(m);
     }
 
     void CloseHouseDemolish()
     {
+        if (houseDemolishCells != null && houseDemolishOnCubes != null) houseDemolishCells.Changed -= houseDemolishOnCubes;
+        houseDemolishCells = null;
+        houseDemolishOnCubes = null;
         if (houseDemolishMovie == null) return;
         var m = houseDemolishMovie;
         houseDemolishMovie = null;
