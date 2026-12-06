@@ -2552,6 +2552,8 @@ public partial class LiveSession : Node
             player.StateEffects.StopAll();   // ~State (@0x1417b7dc0, state.cpp:574-577): FUN_1417b9310, the kept state effects stop
             player.Live = false; player.DeadFlag = false;
         }
+        // ~PC (pc.cpp:761) runs for the own PC too: its team PvP row goes offline (FUN_14101c0b0)
+        if (OwnFieldCharacterId is long ownCharacter) PvpManager.Teams.MarkOffline(ownCharacter);
         player = null;
         selfObject = -1;
         OwnHideAndSeek = null;   // the record is the PC's (PC::GetHideAndSeekInfo)

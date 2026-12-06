@@ -109,10 +109,12 @@ public sealed class PvPTeamResultDialogController : UiController
 
     static int TeamIndex(int point) => point == PvpTeamTables.RedTeam ? 1 : point == PvpTeamTables.BlueTeam ? 2 : 0;
 
-    /// <summary>SetMyTeam (Pvp 0x6b): the local PC's PvP point as 1 (0xc9), 2 (0xca) or 0; then UpdateMyTeam.</summary>
+    /// <summary>SetMyTeam (Pvp 0x6b, uipvpteamresultdialog.cpp:157-171): without a local PC nothing changes; else its PvP point
+    /// as 1 (0xc9), 2 (0xca) or 0, then UpdateMyTeam.</summary>
     public void SetMyTeam()
     {
-        MyTeam = TeamIndex(OwnPvpPoint() ?? 0);
+        if (OwnPvpPoint() is not { } point) return;
+        MyTeam = TeamIndex(point);
         UpdateMyTeam();
     }
 

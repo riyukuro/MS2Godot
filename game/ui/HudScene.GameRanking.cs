@@ -27,10 +27,14 @@ public partial class HudScene
             FeatureEnabled = hudModel.IsFeatureEnabled,
             Notice = SystemNoticeText,
             Now = GuildServerTime,
+            DateText = unix => Ms2.Ui.MailTexts.DateString(unix, ClientLanguageIndex()),   // FUN_14083bdc0 with GetLanguage()
             MemberPopup = (x, y, account, character, name) =>
                 EnsurePopupMenu().OpenForRankingMember(x, y, account, character, name, hudModel.HasLocalPlayer ? hudModel.Player : null),
         };
-        // STILL-OPEN: the home visit (FUN_1418fd330, its box FUN_1418fde20 kind 0x11) is not in this HUD
+        // STILL-OPEN: ArcadeOpen (CGameEventValueArcadeOpen::Get, uigamerankingdialog.cpp:705) stays at its default false until the
+        // GameEvent decoder reads the ArcadeOpen event, so the isEventArcade rows get no tab; UgcRecommender (web data) is not wired.
+        // STILL-OPEN: the home visit (FUN_1418fde20 kind 0x11) is not in this HUD; when it is ported it keeps the client's gate,
+        // onMoveHome acts only when FUN_1418fd330(character id) != 0 (uigamerankingdialog.cpp:340).
         c.HomeVisitRequested += (account, character, name) => GD.Print($"ranking: home visit of {name} ({character}) is not in this HUD");
         c.Unloaded += () => { gameRankingMovie?.Host.Unload(); gameRankingMovie?.QueueFree(); gameRankingMovie = null; };
         return gameRanking = c;

@@ -1,6 +1,7 @@
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Pack;
+using Ms2.Formats.World;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
@@ -176,5 +177,30 @@ public class GameRankingDialogTests
         Assert.That(c.OnCallback("onMoveHome", new object[] { "5", "", "r" }), Is.True);
         Assert.That(home, Is.EqualTo((5L, 0L, "r")));
         Assert.That(c.GetTooltip(new object[] { "m_pbname", 0, 0xc }), Is.Null);
+    }
+
+    /// <summary>The game menu's season filter (CGameMenuItem::IsVisible, gameeventmanagercli.cpp:357-360): the world champion entry
+    /// 52 (filterType season, filterValue WorldChampion in the KMS gameMenu.xml) shows only while CSeasonDataTable::GetCurrent of the
+    /// WorldChampion type has a season.</summary>
+    [Test, GameData]
+    public void TheWorldChampionMenuEntryShowsOnlyDuringASeason()
+    {
+        Setup();
+        GameMenuItem entry = null;
+        var menu = GameMenuTable.Load(packs, _ => true);
+        foreach (var top in menu.TopItems())
+            foreach (var c in top.Children)
+                if (c.Id == 52) entry = c;
+        if (entry != null) Assert.That((entry.FilterType, entry.FilterValue), Is.EqualTo(("season", "WorldChampion")), "gameMenu.xml child WorldChampion");
+        entry ??= new GameMenuItem { Id = 52, FilterType = "season", FilterValue = "WorldChampion" };
+
+        var table = tables.SeasonTable("WorldChampion");
+        SeasonDataTable.Season s = null;
+        foreach (var x in table.All) if (x.LocalStart != 0 && x.LocalEnd > x.LocalStart) { s = x; break; }
+        Assert.That(s, Is.Not.Null, "SeasonData_WorldChampion.xml has a dated season in both data sets");
+        const long zone = 0;
+        Assert.That(GameMenuController.SeasonFilterPasses(tables, entry, s.Start(zone), zone), Is.True, "in season " + s.Id);
+        Assert.That(GameMenuController.SeasonFilterPasses(tables, entry, 1, zone), Is.False, "before every season");
+        Assert.That(GameMenuController.SeasonFilterPasses(tables, new GameMenuItem { FilterType = "attendGift" }, s.Start(zone), zone), Is.False);
     }
 }

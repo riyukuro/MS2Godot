@@ -58,7 +58,7 @@ public partial class HudScene
             // CSceneStateGame::OnFieldWar mode 0: the field war's popup, none without its FieldWarData row
             Action<Ms2.Net.Packets.FieldWarAnnounce> fieldWar = a =>
             {
-                if (SidePopupTalkController.FieldWarParam(hudModel.Tables, a.Id, a.Uid) is { } p) sidePopup.ShowPopup(p);
+                if (SidePopupTalkController.FieldWarParam(hudModel.Tables, a.Id, a.Expire) is { } p) sidePopup.ShowPopup(p);
                 else if (Net.LiveSession.LiveCheck) GD.Print($"live: field war {a.Id} has no FieldWarData row");
             };
             live.FieldWarReceived += fieldWar;

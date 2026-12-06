@@ -128,18 +128,18 @@ public class SidePopupTalkTests
         TestContext.Progress.WriteLine($"field war rows: {rows.Count}");
         Assert.That(rows, Is.Not.Empty, "both data sets carry FieldWarData rows");
         string tilePath = tables.CommonResource("WORLDMAP_TILE_PATH");
-        string format = tables.Common("s_fieldwar_sidepopup_script") ?? "";
         foreach (var row in rows)
         {
             var p = SidePopupTalkController.FieldWarParam(tables, row.Id, 1_800_000_123);
             Assert.That(p, Is.Not.Null, $"field war {row.Id}");
-            string map = tables.MapName(row.UiFieldId) ?? "";
+            string tile = row.UiFieldId.ToString("D8") + ".png";
             Assert.That((p.Kind, p.Icon, p.Duration, p.Script, p.Name, p.Sound), Is.EqualTo((4, "Neirin_normal", 30000, "System_FieldWar", "", "")));
-            Assert.That(p.MapName, Is.EqualTo(map));
-            Assert.That(p.MapTile, Is.EqualTo(tilePath + row.UiFieldId.ToString("D8") + ".png"));
+            Assert.That(p.MapName, Is.Not.Empty, $"field war {row.Id}: field {row.UiFieldId} has a map name");
+            Assert.That(p.MapTile, Does.StartWith(tilePath).And.EndWith(tile));
+            Assert.That(packs.FindByFileName("Resource/Image", tile), Is.Not.Null, $"field war {row.Id}: the world map tile {tile} is in the data");
             Assert.That(p.Expire, Is.EqualTo("1800000123"));
-            Assert.That(p.Text, Is.EqualTo(Ms2.Quest.ClientFormat.Format(format, map)));
-            if (format.Contains("{0}") && map.Length > 0) Assert.That(p.Text, Does.Contain(map), "the map name goes into the script text");
+            Assert.That(p.Text, Is.Not.Empty.And.Contains(p.MapName), "the map name goes into the script text");
+            Assert.That(p.Text, Does.Not.Contain("{0}"), "no raw argument left in the script text");
         }
     }
 

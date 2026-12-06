@@ -63,7 +63,9 @@ public sealed class PvpTeamTables
     /// <summary>
     /// OnMessage's table part (@0x14101b830): 0x6c sets the scores; 0x6d, for a PC in the field (else nothing), puts the record on its
     /// team's table. Returns whether a table changed (the caller then refreshes the dialogs; the client returns early on a 0x6d
-    /// whose PC is gone or has no PvP info).
+    /// whose PC is gone or has no PvP info). Our PC records always carry a PvP info, so only a PC that is gone returns false; a PC
+    /// with a point that is no team still refreshes, as in the client. The client also writes the record into the PC's CPvPInfo
+    /// (ReadRecordFromPacket); nothing reads it there, so the row alone keeps it.
     /// </summary>
     public bool Apply(PvpMessage m)
     {
@@ -105,28 +107,32 @@ public sealed class PvpTeamTables
     /// <summary>FUN_14101c0b0 (@0x14101c0b0): the character's row in either table goes offline and its table is sorted.</summary>
     public void MarkOffline(long characterId)
     {
-        foreach (var t in new[] { red, blue })
-        {
-            if (!t.ById.TryGetValue(characterId, out var row)) continue;
-            row.Online = false;
-            Sort(t);
-        }
+        Offline(red, characterId);
+        Offline(blue, characterId);
+    }
+
+    static void Offline(Table t, long characterId)
+    {
+        if (!t.ById.TryGetValue(characterId, out var row)) return;
+        row.Online = false;
+        Sort(t);
     }
 
     /// <summary>SortTeamRows (@0x14101c4e0) with FUN_14101c5b0: online rows before offline ones, then by name (CStringW operator&lt;,
     /// an ordinal compare); two offline rows keep no order between them (the compare says false both ways), so the sort keeps them
-    /// stable here.</summary>
+    /// stable here (an in-place insertion sort: a team holds a handful of rows).</summary>
     static void Sort(Table t)
     {
-        var sorted = new List<Row>(t.Rows);
-        sorted.Sort((a, b) =>
+        var rows = t.Rows;
+        for (int i = 1; i < rows.Count; i++)
         {
-            if (a.Online != b.Online) return a.Online ? -1 : 1;
-            if (!a.Online) return t.Rows.IndexOf(a).CompareTo(t.Rows.IndexOf(b));
-            int c = string.CompareOrdinal(a.Name, b.Name);
-            return c != 0 ? c : t.Rows.IndexOf(a).CompareTo(t.Rows.IndexOf(b));
-        });
-        t.Rows.Clear();
-        t.Rows.AddRange(sorted);
+            var row = rows[i];
+            int j = i - 1;
+            for (; j >= 0 && Before(row, rows[j]); j--) rows[j + 1] = rows[j];
+            rows[j + 1] = row;
+        }
     }
+
+    static bool Before(Row a, Row b) =>
+        a.Online != b.Online ? a.Online : a.Online && string.CompareOrdinal(a.Name, b.Name) < 0;
 }

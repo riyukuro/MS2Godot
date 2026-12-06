@@ -275,6 +275,9 @@ public sealed class QuestRewards
         return true;
     }
 
+    /// <summary>The reward ids read (for tests and tools; the client looks rows up by id only).</summary>
+    public IEnumerable<uint> RewardIds => contents.Keys;
+
     /// <summary>RewardContentsTable::GetReward (@0x140770e40): false for an unknown reward id; the exp is CExpTable::GetScaledValue, the
     /// meso GetMeso, the items GetItems (the first group whose level range fits, each item kept by its percent roll).</summary>
     public bool GetReward(uint rewardId, ushort level, RewardResult result)

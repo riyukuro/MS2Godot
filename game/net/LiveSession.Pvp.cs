@@ -155,7 +155,9 @@ public partial class LiveSession
     public event System.Action<Ms2.Net.Packets.HideAndSeekWatch> HideAndSeekWatchReceived;
 
     /// <summary>HideAndSeek (RecvOp 0x12B, CSceneStateGame::OnHideAndSeek): mode 0 reads the record of a field PC (kept for the
-    /// own one), mode 7 is the own PC's watch dialog; another PC's watch does nothing (the MyPC cast fails, :5331-5333).</summary>
+    /// own one), mode 7 is the own PC's watch dialog; another PC's watch does nothing (the MyPC cast fails, :5331-5333). STILL-OPEN: modes 1 (hide the
+    /// entities), 2-4 (the life bar 0x4efc), 5/6 (the skill sets) and 8 (the result dialog 0x4f92), scenestategame.cpp:5225-5365;
+    /// neither server sends HideAndSeek yet.</summary>
     void OnHideAndSeek(Ms2.Net.Packets.HideAndSeekMessage m)
     {
         if (LiveCheck) GD.Print($"live: hide and seek {m}");
@@ -211,7 +213,7 @@ public partial class LiveSession
     /// stage sub types (FUN_140e00b40) open the prize money dialog 0x4f46 and set its amounts. STILL-OPEN: the stage's host
     /// dialog 0x4f44 (SetRound), the massive event dialog 0x4e4c (SetStage) and the host and entrant views (FUN_140e00d90,
     /// FUN_140e00f00, FUN_140e00fd0); the other UGC OX sub types; the kinds 4 (alarm), 5 (survey), 6 (portal cube), 7 (ball),
-    /// 11 (roll), 12 (notice cube) and 14 (PvP control). Each kind not read is logged once.</summary>
+    /// 8 (the formatted system message, FUN_141739220), 11 (roll), 12 (notice cube) and 14 (PvP control). Each kind not read is logged once.</summary>
     void OnHomeAction(Ms2.Net.Packets.HomeActionMessage m)
     {
         if (LiveCheck) GD.Print($"live: home action {m}");

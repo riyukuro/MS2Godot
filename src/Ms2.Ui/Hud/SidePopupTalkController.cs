@@ -112,7 +112,6 @@ public sealed class SidePopupTalkController : UiController
         if (Host.Entity != null) Host.Align(Host.Entity, 5, 0, 0);
     }
 
-    /// <summary>ShowPopup (@0x140e879a0): without the movie the popup waits and the load is asked for, else it is added.</summary>
     /// <summary>The script CSceneStateGame::OnFieldWar sets (DAT_143ae7a20) and its icon, kind and npc slot.</summary>
     public const string FieldWarScript = "System_FieldWar", FieldWarIcon = "Neirin_normal";
     public const int FieldWarKind = 4, FieldWarDuration = 30000;
@@ -121,9 +120,10 @@ public sealed class SidePopupTalkController : UiController
     /// CSceneStateGame::OnFieldWar mode 0 (@0x14173dfd0, scenestategame.cpp:9102-9124): the field war's FieldWarData row (none:
     /// no popup, null), then kind 4, icon "Neirin_normal", 30000 in the npc slot, script "System_FieldWar", the text
     /// s_fieldwar_sidepopup_script with the map name of the row's uiFieldID (CStringTable 3), that map name, the map tile
-    /// "{WORLDMAP_TILE_PATH}{uiFieldID:08d}.png" (CommonResource +0xd0) and the uid as the expire text.
+    /// "{WORLDMAP_TILE_PATH}{uiFieldID:08d}.png" (CommonResource +0xd0) and the expire time (server unix seconds; getExpireDuration subtracts the server time) as the
+    /// expire text.
     /// </summary>
-    public static SidePopupTalkParam FieldWarParam(GameTables tables, int fieldWarId, long uid)
+    public static SidePopupTalkParam FieldWarParam(GameTables tables, int fieldWarId, long expire)
     {
         if (tables?.FieldWars.Get(fieldWarId) is not { } row) return null;
         string map = tables.MapName(row.UiFieldId) ?? "";
@@ -132,10 +132,11 @@ public sealed class SidePopupTalkController : UiController
         {
             MapName = map,
             MapTile = tables.CommonResource("WORLDMAP_TILE_PATH") + row.UiFieldId.ToString("D8", System.Globalization.CultureInfo.InvariantCulture) + ".png",
-            Expire = uid.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Expire = expire.ToString(System.Globalization.CultureInfo.InvariantCulture),
         };
     }
 
+    /// <summary>ShowPopup (@0x140e879a0): without the movie the popup waits and the load is asked for, else it is added.</summary>
     public void ShowPopup(SidePopupTalkParam p)
     {
         if (Host?.Entity == null)

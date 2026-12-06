@@ -37,6 +37,14 @@ public class RankPacketTests {
     }
 
     [Test]
+    public void AnUnknownFirstListStillLetsTheSecondCallReadItsList() {
+        // OnPacket calls ReadList twice whatever the first call read (rankugcmarketbuy.cpp:258-264).
+        var m = RankLists.Read(R(w => { w.WriteByte(0); w.WriteByte(2); w.WriteByte(1); w.WriteInt(1); Entry(w, 7, "c", "", 0, 5, 6); }));
+        Assert.That((m.Has0, m.Has1, m.List1.Count), Is.EqualTo((false, true, 1)));
+        Assert.That(m.List1[0], Is.EqualTo(new RankEntry(7, "c", "", 0, 5, 6)));
+    }
+
+    [Test]
     public void OtherKindsReadNothingMore() {
         var m = RankLists.Read(R(w => w.WriteByte(3)));
         Assert.That((m.Kind, m.Has0, m.Has1), Is.EqualTo(((byte)3, false, false)));

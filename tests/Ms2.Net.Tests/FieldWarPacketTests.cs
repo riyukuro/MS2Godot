@@ -21,7 +21,7 @@ public class FieldWarPacketTests {
     }
 
     [Test]
-    public void ModeZeroReadsTheIdAndTheUid() {
+    public void ModeZeroReadsTheIdAndTheExpireTime() {
         var r = R(w => { w.WriteByte(0); w.WriteInt(10000003); w.WriteLong(1_800_000_123); });
         Assert.That(FieldWarMessage.Read(r), Is.EqualTo(new FieldWarAnnounce(10000003, 1_800_000_123)));
         Assert.That(r.Available, Is.EqualTo(0));

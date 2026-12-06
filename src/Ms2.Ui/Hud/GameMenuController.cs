@@ -54,6 +54,11 @@ public sealed class GameMenuController : UiController
     /// <summary>CGameMenuItem::IsVisible for an item with a filter (@0x140cf0bf0): a running game event by id or type, the
     /// attendance dialogs' active events, the current season. None of these exist here, so a filtered item is hidden.</summary>
     public Func<GameMenuItem, bool> FilterPasses = _ => false;
+
+    /// <summary>The season filter of CGameMenuItem::IsVisible (gameeventmanagercli.cpp:357-360): CSeasonDataTable::GetCurrent of the
+    /// filter value's season type ("WorldChampion" for the world champion entry 52) has a season now.</summary>
+    public static bool SeasonFilterPasses(GameTables tables, GameMenuItem item, long now, long zoneOffset) =>
+        item.FilterType == "season" && tables?.SeasonTable(item.FilterValue).Current(now, zoneOffset) != null;
     /// <summary>The functions RegisterDefs binds to m_isEnabled (named by <see cref="GameMenuDef.EnabledBy"/>), e.g.
     /// UIMentoringDialog::IsAvailable (a mentoring event value is set). Without their state they answer no.</summary>
     public Func<GameMenuDef, bool> EnabledBy = _ => false;

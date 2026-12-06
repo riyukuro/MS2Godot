@@ -44,6 +44,22 @@ public class PvpTeamDialogTests
 
     static byte[] Bytes(IOutPacket p) { var w = new ByteWriter(); p.Write(w); return w.Buffer.AsSpan(0, w.Length).ToArray(); }
 
+    /// <summary>SetMyTeam without a local PC returns before m_nMyTeam is written (uipvpteamresultdialog.cpp:159-161).</summary>
+    [Test]
+    public void SetMyTeamWithoutALocalPcKeepsTheTeam()
+    {
+        int? point = PvpTeamTables.BlueTeam;
+        var c = new PvPTeamResultDialogController(new PvpTeamTables(), null) { OwnPvpPoint = () => point };
+        c.SetMyTeam();
+        Assert.That(c.MyTeam, Is.EqualTo(2));
+        point = null;
+        c.SetMyTeam();
+        Assert.That(c.MyTeam, Is.EqualTo(2), "no local PC: unchanged");
+        point = 0;
+        c.SetMyTeam();
+        Assert.That(c.MyTeam, Is.EqualTo(0), "a point that is no team");
+    }
+
     /// <summary>The movie functions each dialog calls are the movie's own.</summary>
     [Test, GameData]
     public void TheMoviesHaveTheFunctionsTheDialogsCall()

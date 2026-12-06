@@ -68,7 +68,8 @@ public sealed class PvPGuildTeamResultDialogController : UiController
 
     public PvPGuildTeamResultDialogController() { Unloaded += OnUnload; }
 
-    /// <summary>Whether the movie is loaded: vfunc_26 runs once per loaded movie.</summary>
+    /// <summary>Whether the movie is loaded: vfunc_26 runs once per loaded movie. The client's vfunc_26 also runs for a movie that
+    /// unloads before its load completed; ours sends nothing then.</summary>
     bool loaded;
 
     /// <summary>vfunc_26 (the unload): a guild battle's result sends Pvp 0x68.</summary>
@@ -186,7 +187,7 @@ public sealed class PvPGuildTeamResultDialogController : UiController
         if (Host?.Entity == null || guildId == 0) return;
         if (A.Id != guildId && B.Id != guildId) return;
         string url = !string.IsNullOrEmpty(mark) && DownloadedMark(guildId, mark) is { } file
-            ? file : T?.CommonResource(PvPGuildTeamDialogController.DefaultMarkKey) ?? "";
+            ? file : PvPGuildTeamDialogController.DefaultMark(T);
         Host.Invoke(Host.Entity, Side(true).Id == guildId ? "setLeftGuildMark" : "setRightGuildMark", url);
     }
 

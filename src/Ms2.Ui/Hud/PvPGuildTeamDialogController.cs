@@ -29,6 +29,15 @@ public sealed class PvPGuildTeamDialogController : UiController
     public const int DrawText = 0x3fc, WinText = 0x3fd, LoseText = 0x3fe, DrawPanel = 4, WinPanel = 2, LosePanel = 0, PanelMs = 4000;
     /// <summary>CommonResource +0xa0, DEFAULT_GUILD_MARK_IMAGE_BATTLE_PATH: SetGuildMark's default for FUN_141029590.</summary>
     public const string DefaultMarkKey = "DEFAULT_GUILD_MARK_IMAGE_BATTLE_PATH";
+    /// <summary>CommonResource +0x98, DEFAULT_GUILD_MARK_IMAGE_PATH (m_strNoGuild): FUN_141029590's fallback when the default is empty.</summary>
+    public const string NoGuildMarkKey = "DEFAULT_GUILD_MARK_IMAGE_PATH";
+
+    /// <summary>FUN_141029590's default mark: the battle default, else the no-guild mark when that is empty.</summary>
+    public static string DefaultMark(GameTables tables)
+    {
+        string def = tables?.CommonResource(DefaultMarkKey);
+        return string.IsNullOrEmpty(def) ? tables?.CommonResource(NoGuildMarkKey) ?? "" : def;
+    }
     /// <summary>OnGuildMemberPopupMenu's Unk_PopupMenuInfo flags (mode 3, type 1, "") and FUN_141a7eb60's menu type.</summary>
     public const int PopupFlags = 0x3f3fe, PopupMenuType = 0xb;
 
@@ -188,8 +197,7 @@ public sealed class PvPGuildTeamDialogController : UiController
     string MarkPath(long guildId, string mark)
     {
         if (!string.IsNullOrEmpty(mark) && DownloadedMark(guildId, mark) is { } file) return file;
-        string def = Model?.Tables?.CommonResource(DefaultMarkKey) ?? "";
-        return def;
+        return DefaultMark(Model?.Tables);
     }
 
     /// <summary>TeamPvp (vfunc_79): 's' ShowRound; 't' the winner's massive event panel with its sounds (each only when the pane
@@ -235,7 +243,8 @@ public sealed class PvPGuildTeamDialogController : UiController
             int left = 0, right = 0;
             long own = OwnCharacterId() ?? 0;
             var ids = r.CharacterIds ?? Array.Empty<long>();
-            bool playing = ids.Any(id => id != 0 && id == own);
+            bool playing = false;
+            foreach (long id in ids) if (id != 0 && id == own) { playing = true; break; }
             foreach (long id in ids)
             {
                 if (FieldPc(id) is not { } pc) continue;
@@ -251,26 +260,28 @@ public sealed class PvPGuildTeamDialogController : UiController
                 }
             }
         }
-        else if (component != null) Host.Invoke(component, "clearTime");
+        else if (component != null) { Host.Invoke(component, "clearTime"); shownOn = null; }
         bool ownA = IsOwnGuildId(r.A.GuildId);
         Host.SetChildText("m_leftGuildScore", (ownA ? r.A : r.B).Score.ToString());
         Host.SetChildText("m_rightGuildScore", (ownA ? r.B : r.A).Score.ToString());
     }
 
     /// <summary>FUN_14133b900: setTime with "0000" once the end tick passed, else the minutes and seconds left as "%02d%02d".</summary>
+    /// The text changes once a second: the call is skipped while the seconds left are the ones last shown.
     void ShowTime(uint endTime)
     {
         if (component == null) return;
         uint now = ServerTick();
-        string text;
-        if (now > endTime) text = "0000";
-        else
-        {
-            int sec = (int)((endTime - now) / 1000);
-            text = (sec / 60).ToString("00") + (sec % 60).ToString("00");
-        }
+        int sec = now > endTime ? -1 : (int)((endTime - now) / 1000);
+        if (sec == shownSeconds && component == shownOn) return;
+        shownSeconds = sec;
+        shownOn = component;
+        string text = sec < 0 ? "0000" : (sec / 60).ToString("00") + (sec % 60).ToString("00");
         Host.Invoke(component, "setTime", text);
     }
+
+    int shownSeconds = int.MinValue;
+    object shownOn;
 
     /// <summary>FillPlayerSlot: the slot kept for the character id; showCharInfo(name, sub job text, hp, max hp); its
     /// m_observeButton disabled while the local PC plays, else enabled and selected when its name is the observed one

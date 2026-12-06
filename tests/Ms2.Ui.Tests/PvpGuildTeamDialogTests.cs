@@ -205,6 +205,11 @@ public class PvpGuildTeamDialogTests
         Assert.That(c.B.Time, Does.StartWith("6"), "the minutes, then the negative seconds line");
         Assert.That(c.B.Time.Length, Is.GreaterThan(1));
         Assert.That(c.Reward, Is.Not.Empty);
+        string itemName = tables.StringTableText(1, PvPGuildTeamResultDialogController.RewardItem) ?? "";
+        Assert.That(c.Title, Is.Not.Empty.And.EqualTo(tables.Common(PvPGuildTeamResultDialogController.BattleTitleKey)));
+        Assert.That(itemName, Is.Not.Empty, "the reward item has a name");
+        Assert.That(c.Reward, Does.Contain(itemName).And.Contain("2"), "0x401 with the item name and the count");
+        Assert.That(c.B.Time, Is.EqualTo("6" + Ms2.Quest.ClientFormat.Format(tables.Common(PvPGuildTeamResultDialogController.NegativeSecondsText), -7)));
         var (h, rt) = Load(c);
         Assert.That(Text(h, "m_msg"), Is.EqualTo(c.Title));
         Assert.That(Text(h, "m_msg", h.FindNamed("m_leftGuildName")), Is.EqualTo("ownGuild"));
@@ -221,6 +226,11 @@ public class PvpGuildTeamDialogTests
         c.Close();
         EndTween(h);
         Assert.That(sent.Select(Bytes), Is.EqualTo(new[] { Bytes(new PvpRequest(PvPGuildTeamResultDialogController.CloseRequest)) }));
+        // the HUD keeps this controller: a second open sends its own 0x68 at its close
+        var (h2, _) = Load(c);
+        c.Close();
+        EndTween(h2);
+        Assert.That(sent.Count, Is.EqualTo(2), "one 0x68 per opened dialog");
 
         sounds.Clear();
         var other = new PvPGuildTeamResultDialogController { Tables = tables, OwnGuildId = () => OtherGuild, Sound = sounds.Add };

@@ -5,8 +5,8 @@ using Ms2.Net.Wire;
 
 namespace Ms2.Net.Packets;
 
-/// <summary>Inbound FieldWar: u8 mode; only mode 0, the announce, is read (i32 the field war id, i64 the uid the side popup
-/// shows as its expire). Other modes are kept by their number only.</summary>
+/// <summary>Inbound FieldWar: u8 mode; only mode 0, the announce, is read (i32 the field war id, i64 the expire time in server
+/// unix seconds, the side popup's expire). Other modes are kept by their number only.</summary>
 public abstract record FieldWarMessage(byte Mode)
 {
     public const byte AnnounceMode = 0;
@@ -16,13 +16,14 @@ public abstract record FieldWarMessage(byte Mode)
         byte mode = r.ReadByte();
         if (mode != AnnounceMode) return new FieldWarOther(mode);
         int id = r.ReadInt();
-        long uid = r.ReadLong();
-        return new FieldWarAnnounce(id, uid);
+        long expire = r.ReadLong();
+        return new FieldWarAnnounce(id, expire);
     }
 }
 
-/// <summary>Mode 0: the field war id (a FieldWarData.xml row) and the uid (the client writes it as the popup's expire text).</summary>
-public sealed record FieldWarAnnounce(int Id, long Uid) : FieldWarMessage(AnnounceMode);
+/// <summary>Mode 0: the field war id (a FieldWarData.xml row) and the expire time in server unix
+/// seconds (the client writes it as the popup's expire text; getExpireDuration subtracts the server time).</summary>
+public sealed record FieldWarAnnounce(int Id, long Expire) : FieldWarMessage(AnnounceMode);
 
 /// <summary>A mode the client does not read.</summary>
 public sealed record FieldWarOther(byte Mode) : FieldWarMessage(Mode);

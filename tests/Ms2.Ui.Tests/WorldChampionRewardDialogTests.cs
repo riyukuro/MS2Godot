@@ -164,7 +164,14 @@ public class WorldChampionRewardDialogTests
             var r = new Ms2.Quest.QuestRewards.RewardResult();
             if (tables.RewardContents?.GetReward(candidate, 50, r) == true && r.Items.Count > 0) { id = candidate; count = r.Items.Count; break; }
         }
-        if (id == 0) Assert.Ignore("no world champion reward row with items in this data");
+        // GMS2 keeps the season rows for locale KR only: any reward id whose items need no percent roll
+        if (id == 0 && tables.RewardContents is { } all)
+            foreach (uint candidate in all.RewardIds.OrderBy(x => x))
+            {
+                var r = new Ms2.Quest.QuestRewards.RewardResult();
+                if (all.GetReward(candidate, 50, r) && r.Items.Count > 0 && r.Items.All(x => x.Prob == 0)) { id = candidate; count = r.Items.Count; break; }
+            }
+        Assert.That(id, Is.Not.Zero, "a reward row with items in this data");
         var k = new Calls();
         var c = Make(k);
         c.OnPacket(Season(3, 1, id));

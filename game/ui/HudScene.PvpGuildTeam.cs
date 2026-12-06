@@ -64,7 +64,8 @@ public partial class HudScene
             live.FieldPvpHpChanged -= onHp;
             live.GuildVsGameResultReceived -= onVsGame;
             observing.GuildBattleCleared = null;
-            foreach (var mv in new[] { guildTeamMovie, guildTeamResultMovie }) if (mv != null) { mv.Host.Unload(); mv.QueueFree(); }
+            if (guildTeamMovie != null) { guildTeamMovie.Host.Unload(); guildTeamMovie.QueueFree(); }
+            if (guildTeamResultMovie != null) { guildTeamResultMovie.Host.Unload(); guildTeamResultMovie.QueueFree(); }
             guildTeamMovie = guildTeamResultMovie = null;
             guildTeam = null; guildTeamResult = null;
         };

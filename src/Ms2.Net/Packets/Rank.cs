@@ -12,9 +12,9 @@ public sealed record RankEntry(long Id, string Name, string Text, byte Flag, lon
 }
 
 /// <summary>
-/// Inbound Rank (CRankViewer::OnPacket): u8 kind; kind 0 reads two lists (ReadList @0x1407695c0), each u8 list (0 or 1; any other
-/// value ends the read there, as the client returns before the count) and i32 count entries that replace that list. Other kinds read
-/// nothing more. The client keeps the two lists (GetKind0List / GetKind1List) and nothing reads them in this build.
+/// Inbound Rank (CRankViewer::OnPacket): u8 kind; kind 0 calls ReadList (@0x1407695c0) twice, each u8 list (0 or 1; any other
+/// value ends that call before its count, and the second call still reads its own list byte) and i32 count entries that replace
+/// that list. Other kinds read nothing more. The client keeps the two lists (GetKind0List / GetKind1List) and nothing reads them in this build.
 /// </summary>
 public sealed record RankLists(byte Kind, IReadOnlyList<RankEntry> List0, IReadOnlyList<RankEntry> List1, bool Has0, bool Has1)
 {
@@ -26,7 +26,7 @@ public sealed record RankLists(byte Kind, IReadOnlyList<RankEntry> List0, IReadO
         for (int n = 0; n < 2; n++)
         {
             byte list = r.ReadByte();
-            if (list > 1) break;
+            if (list > 1) continue;   // ReadList returns before the count; OnPacket still makes its second call
             var entries = new List<RankEntry>();
             int count = r.ReadInt();
             for (int i = 0; i < count; i++) entries.Add(RankEntry.Read(r));

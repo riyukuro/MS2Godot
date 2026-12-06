@@ -164,16 +164,21 @@ public partial class HudScene
         uiRoot.AddChild(m);
     }
 
-    /// <summary>A PvP dialog's movie hosted on the HUD's UI root; its close drops it.</summary>
+    /// <summary>A PvP dialog's movie hosted on the HUD's UI root; its close drops it. The close handler removes itself: the team and
+    /// guild dialogs keep one controller across opens, so a handler left behind would free the earlier, already freed movie on the
+    /// next close and the dialog could not open again.</summary>
     MovieDialog HostPvpDialog(UiController c, Action<MovieDialog> dropped)
     {
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        c.Unloaded += () =>
+        Action closed = null;
+        closed = () =>
         {
+            c.Unloaded -= closed;
             m.Host.Unload();
             m.QueueFree();
             dropped(m);
         };
+        c.Unloaded += closed;
         uiRoot.AddChild(m);
         return m;
     }

@@ -34,6 +34,8 @@ public sealed record HideAndSeekInfo(int ObjectId, bool InGame, bool Caught, boo
         long exp = r.ReadLong();
         int kills = r.ReadInt();
         byte team = r.ReadByte();
+        // the client keeps the PC's previous m_30 when the team is not 1 (hideandseek.cpp:129-130); a record holds 0 there and
+        // nothing reads HiderValue yet
         int hider = team == 1 ? r.ReadInt() : 0;
         return new HideAndSeekInfo(id, inGame, caught, flag3, exp, kills, team, hider);
     }
