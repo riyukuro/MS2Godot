@@ -408,19 +408,22 @@ public sealed partial class ItemTooltip
 
     /// <summary>GetItemNameText (unit_141274d10_uihelpers.cpp:1051): equipment by its slot name (string table 8), a
     /// lapenshard by its color (GetLapenshardName :1082: mask 1 red, 2 blue, 4 green), else the icon code's name.</summary>
-    string ItemNameText(ItemData d)
+    string ItemNameText(ItemData d) => ItemNameText(Tables, d);
+
+    /// <inheritdoc cref="ItemNameText(ItemData)"/>
+    public static string ItemNameText(GameTables tables, ItemData d)
     {
-        if (d.IsEquip) return Tables.SlotName(d.EquipSubtype);
+        if (d.IsEquip) return tables.SlotName(d.EquipSubtype);
         if (d.IsLapenshard)
         {
-            switch (Tables.Lapenshards.Mask(d.Id))
+            switch (tables.Lapenshards.Mask(d.Id))
             {
-                case 1: return Common("s_word_iconcode_lapenshard_red");
-                case 2: return Common("s_word_iconcode_lapenshard_blue");
-                case 4: return Common("s_word_iconcode_lapenshard_green");
+                case 1: return tables.Common("s_word_iconcode_lapenshard_red") ?? "";
+                case 2: return tables.Common("s_word_iconcode_lapenshard_blue") ?? "";
+                case 4: return tables.Common("s_word_iconcode_lapenshard_green") ?? "";
             }
         }
-        return IconCodeName(d.IconCode);
+        return IconCodeName(tables, d.IconCode);
     }
 
     static readonly string[] IconCodeKeys =
@@ -435,13 +438,16 @@ public sealed partial class ItemTooltip
 
     /// <summary>GetIconCodeName (unit_141274d10_uihelpers.cpp:980): s_word_iconcode_* for codes 0..0x32, 0x34 blueprint
     /// and 0x35 capsule (common 0x52c-0x55b); any other code gets common 0 (s_empty_string).</summary>
-    public string IconCodeName(int code) => code switch
+    public string IconCodeName(int code) => IconCodeName(Tables, code);
+
+    /// <inheritdoc cref="IconCodeName(int)"/>
+    public static string IconCodeName(GameTables tables, int code) => tables.Common(code switch
     {
-        >= 0 and <= 0x32 => Common("s_word_iconcode_" + IconCodeKeys[code]),
-        0x34 => Common("s_word_iconcode_blueprint"),
-        0x35 => Common("s_word_iconcode_capsule"),
-        _ => Common("s_empty_string"),
-    };
+        >= 0 and <= 0x32 => "s_word_iconcode_" + IconCodeKeys[code],
+        0x34 => "s_word_iconcode_blueprint",
+        0x35 => "s_word_iconcode_capsule",
+        _ => "s_empty_string",
+    }) ?? "";
 
     /// <summary>FUN_1409de630 (astooltip.cpp:4223): an install item's place row by install.space: bit 1 with bit 2 or 4
     /// s_word_outdoor_indoor (common 0x590), bit 1 alone s_word_outdoor_only (0x58f), else s_word_indoor_only (0x58e).</summary>

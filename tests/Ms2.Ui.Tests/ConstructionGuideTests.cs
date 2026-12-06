@@ -50,6 +50,35 @@ public class ConstructionGuideTests
         Assert.That(g.ItemId, Is.EqualTo(50100001));
     }
 
+    /// <summary>CConstructionGuideObject::FUN_1410a2440 (cubecraft_1.cpp:587-642): the bird head's names are set and shown
+    /// once per new craft item that has item data, an empty item hides it, an item without data leaves it, and outside cube
+    /// mode 1 the guide's model goes so the next mode 1 frame shows the head again.</summary>
+    [Test]
+    public void TheGuideShowsTheBirdHeadOncePerNewItemWithDataAndHidesItForAnEmptyItem()
+    {
+        var c = Building(new Owner());
+        var known = new HashSet<int> { 50100001, 50100002 };
+        bool Exists(int id) => known.Contains(id);
+        Assert.That(c.UpdateGuideItem(Exists), Is.EqualTo(CubeCraftState.GuideHeadStep.None), "no guide");
+        var g = c.CreateGuide(1, 5L, new Vector3(0f, 0f, 150f), Vector3.Zero, 50100001);
+        Assert.That(c.UpdateGuideItem(Exists), Is.EqualTo(CubeCraftState.GuideHeadStep.Show));
+        Assert.That((g.Item.ItemId, g.HasModel), Is.EqualTo((50100001, true)));
+        Assert.That(c.UpdateGuideItem(Exists), Is.EqualTo(CubeCraftState.GuideHeadStep.None), "the same item: nothing again");
+        c.SetCraftItem(new CubeItemInfo { ItemId = 50100002, InstanceId = 9 });
+        Assert.That(c.UpdateGuideItem(Exists), Is.EqualTo(CubeCraftState.GuideHeadStep.Show), "another item");
+        c.SetCraftItem(new CubeItemInfo { ItemId = 50199999, InstanceId = 10 });
+        Assert.That(c.UpdateGuideItem(Exists), Is.EqualTo(CubeCraftState.GuideHeadStep.None), "no item data: FUN_1410a2a60 builds nothing");
+        Assert.That((g.Item.ItemId, g.HasModel), Is.EqualTo((50199999, false)));
+        c.SetCraftItem(null);
+        Assert.That(c.UpdateGuideItem(Exists), Is.EqualTo(CubeCraftState.GuideHeadStep.Hide), "an empty item hides the head");
+        c.SetCraftItem(new CubeItemInfo { ItemId = 50100001, InstanceId = 11 });
+        Assert.That(c.UpdateGuideItem(Exists), Is.EqualTo(CubeCraftState.GuideHeadStep.Show));
+        c.Set(2, 0, new CubeItemInfo { ItemId = 50100001, InstanceId = 11 }, dead: false);
+        Assert.That((c.UpdateGuideItem(Exists), g.HasModel), Is.EqualTo((CubeCraftState.GuideHeadStep.None, false)), "out of mode 1: the model goes");
+        c.Set(1, 0, new CubeItemInfo { ItemId = 50100001, InstanceId = 11 }, dead: false);
+        Assert.That(c.UpdateGuideItem(Exists), Is.EqualTo(CubeCraftState.GuideHeadStep.Show), "back in mode 1: built and shown again");
+    }
+
     [Test]
     public void TheCellOfCubeModeOneIsTheGuidePointMovedTwoHundredDown()
     {

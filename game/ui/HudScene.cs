@@ -5895,6 +5895,7 @@ public partial class HudScene : Node, IUiStageHost
         GuildFlagTooltip?.Process();          // UIGuildFlagTooltip::vfunc_15: kept over its object, else taken down
         ugcCamera?.Tick();                   // UIUGCCameraDialog::vfunc_72: the snapshot two frames after the shutter
         houseMark?.Tick();                   // UIHouseMark::vfunc_15 (@0x14198c900): each mark's place, icon and popup
+        TickBirdHead();                      // CConstructionGuideObject::vfunc_53: the guide's item names and UIBirdHead::vfunc_15
         TickHouseDemolish(delta * 1000.0);   // CubeMapInformationService::OnTick's FUN_1410ca170, UIHouseDemolishDialog::vfunc_15
         if (homeOpenListPending && hudModel.HasLocalPlayer) { homeOpenListPending = false; OpenHomeResizeOnEntry(); }
         ActionTooltip?.Process();            // UIActionTooltip::vfunc_15: hidden while busy, else placed

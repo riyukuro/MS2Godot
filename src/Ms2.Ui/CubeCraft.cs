@@ -319,6 +319,51 @@ public sealed class CubeCraftState
         public Vector3 Direction;
         /// <summary>m_nDc8: the item id the create packet carried.</summary>
         public int ItemId;
+        /// <summary>m_spItem: the copy of the craft's item the guide was last built for (empty from the ctor).</summary>
+        public CubeItemInfo Item { get; } = new();
+        /// <summary>m_spGuide is set: the guide's item model was made for <see cref="Item"/> (FUN_1410a2a60 found its item
+        /// data). The host does not load the model itself (STILL-OPEN below); its load is taken to succeed.</summary>
+        public bool HasModel { get; internal set; }
+    }
+
+    /// <summary>What <see cref="UpdateGuideItem"/> asks of the guide's bird head (<c>UIBirdHead</c>).</summary>
+    public enum GuideHeadStep
+    {
+        /// <summary>Left as it is.</summary>
+        None,
+        /// <summary>FUN_1410a2a60's end (:707-712): the item's names go to the head (FUN_1418ce8f0) and it is shown.</summary>
+        Show,
+        /// <summary>An empty item (:609-610): the head is hidden.</summary>
+        Hide,
+    }
+
+    /// <summary>
+    /// CConstructionGuideObject::FUN_1410a2440 (@0x1410a2440, cubecraft_1.cpp:587-642), from its vfunc_53 each update: out of
+    /// cube mode 1 the guide's model goes (FUN_1410a29c0) and the head is left; in it, with a craft, a guide without a model
+    /// or built for another item (CubeItemInfo::IsSameItem) drops its model, copies the craft's item, and then either builds
+    /// the model for a nonzero item (FUN_1410a2a60: nothing without item data, else the model and the head's
+    /// <see cref="GuideHeadStep.Show"/>) or hides the head for an empty one. <paramref name="itemExists"/> is FUN_14053f870.
+    /// STILL-OPEN: the guide's item model itself (CNifCubeGuide / CKfmCubeGuide / the fitting doll), its lift node and the
+    /// ground ray (:617-638).
+    /// </summary>
+    public GuideHeadStep UpdateGuideItem(Func<int, bool> itemExists)
+    {
+        var g = Guide;
+        if (g == null) return GuideHeadStep.None;
+        if (CubeMode != 1) { g.HasModel = false; return GuideHeadStep.None; }
+        if (Current is not { } c) return GuideHeadStep.None;
+        var info = c.Item;
+        if (g.HasModel && g.Item.IsSameItem(info)) return GuideHeadStep.None;
+        g.HasModel = false;
+        var item = g.Item;          // CopyFrom into the guide's own item: nothing made per frame
+        item.ItemId = info?.ItemId ?? 0;
+        item.InstanceId = info?.InstanceId ?? 0;
+        item.Count = info?.Count ?? 0;
+        item.Look = info?.Look;
+        if (g.Item.ItemId == 0) return GuideHeadStep.Hide;
+        if (!itemExists(g.Item.ItemId)) return GuideHeadStep.None;
+        g.HasModel = true;
+        return GuideHeadStep.Show;
     }
 
     /// <summary>PC::GetConstructionGuide (pc.cpp:2102).</summary>
@@ -332,7 +377,8 @@ public sealed class CubeCraftState
     /// (cubecraft_1.cpp:536-545): the owner's point with z + 50 replaces the packet's position, the packet's direction is
     /// kept, the item id is stored; vfunc_127 (:762) then sets it as the pc's guide 0. The caller has found the owner (the
     /// client drops the packet without one). A craft already running in cube mode 1 takes the guide's cell on its next <see cref="Update"/>.
-    /// STILL-OPEN: the model, god mode info, bird head, the guide camera focus.</summary>
+    /// The local owner's bird head is the host's (<see cref="UpdateGuideItem"/>, Hud.BirdHeadController).
+    /// STILL-OPEN: the model, god mode info, the guide camera focus.</summary>
     public ConstructionGuide CreateGuide(int guideId, long ownerUid, Vector3 ownerPoint, Vector3 direction, int itemId)
     {
         var g = new ConstructionGuide
