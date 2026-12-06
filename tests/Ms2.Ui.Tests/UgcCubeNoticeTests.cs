@@ -155,9 +155,9 @@ public class UgcCubeNoticeTests
 
     static byte[] Bytes(IOutPacket p) { var w = new Maple2.PacketLib.Tools.ByteWriter(); p.Write(w); return w.ToArray(); }
 
-    static Action tick = () => { };
+    static UiHost Load(UiController c) => Load(c, out _);
 
-    static UiHost Load(UiController c)
+    static UiHost Load(UiController c, out Action tick)
     {
         var (packs, src) = Data();
         var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
@@ -208,7 +208,7 @@ public class UgcCubeNoticeTests
         c.OpenRequested = () => opened++;
         c.Open(new HomeActionPacket.CubeNoticeEdit(0x010203, "hello", 3));
         Assert.That((opened, c.CubeKey, c.Message, c.Distance), Is.EqualTo((1, 0x010203, "hello", (byte)3)));
-        var host = Load(c);
+        var host = Load(c, out var tick);
         var text = host.Child("m_textMessage");
         var slider = host.Child("m_sliderDistance");
         Assert.That(text, Is.Not.Null, "m_textMessage");

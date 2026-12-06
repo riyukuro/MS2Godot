@@ -99,6 +99,6 @@ public class SurveyPacketTests
         Assert.That((r.ReadByte(), r.ReadByte(), r.ReadLong(), r.ReadLong(), r.ReadByte()), Is.EqualTo(((byte) 5, (byte) 5, 0x0102030405060708L, 0x1112131415161718L, (byte) 2)));
         r.ExpectEnd("vote");
         Assert.That(p.Op, Is.EqualTo(Outbound.HomeAction));
-        Assert.That(ProtocolProfile.Gms2.Number(Outbound.HomeAction), Is.EqualTo(0x90), "both data sets keep the HomeAction send number");
+        Assert.That(ProtocolProfile.Gms2.Number(Outbound.HomeAction), Is.EqualTo(0x91), "GMS2 sends HomeAction as 0x91, the number the upstream server reads");
     }
 }
