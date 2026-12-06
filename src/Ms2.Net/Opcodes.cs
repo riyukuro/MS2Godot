@@ -54,7 +54,7 @@ public enum Inbound : ushort {
     UserMaid = 0x9E,              // RecvOp UserMaid (commonfiles/opcodes.h:166): CSceneStateGame::OnUserMaid (scenestategame.cpp:1717) -> CUserMaidManager::OnPacket
     MaidCraftItem = 0xA9,         // RecvOp MaidCraftItem (commonfiles/opcodes.h:177): CNetworkService (networkservice.cpp:693) -> CManufactureManager::OnPacket
     HomeInvite = 0xF8,            // RecvOp HomeInvite (commonfiles/opcodes.h:251): CSceneStateGame::OnHomeInvite @0x14173a990 (scenestategame.cpp:6591)
-    PlayerHost = 0x105,           // RecvOp PlayerHost (commonfiles/opcodes.h:262): CSceneStateGame::FUN_14173b5a0 (scenestategame.cpp:5086)
+    PlayerHost = 0x105,           // RecvOp PlayerHost (commonfiles/opcodes.h:262): CSceneStateGame::FUN_14173b5a0 (scenestategame.cpp:5086); modes 6-7 also go to UIItemBillBoardDialog::OnBillboardPacket @0x140c32020 (uiitembillboarddialog.cpp:303) while that dialog is open
     TreeWatering = 0x118,         // RecvOp TreeWatering (commonfiles/opcodes.h:279): CSceneStateGame::OnTreeWatering @0x14173ce30 (scenestategame.cpp:6773)
     HomeBlock = 0x138,            // RecvOp HomeBlock (commonfiles/opcodes.h:302): CSceneStateGame::OnHomeBlock (scenestategame.cpp:1981) -> HomeBlockManager
     Wedding = 0x128,              // RecvOp Wedding (commonfiles/opcodes.h:294): CWeddingManager::OnPacket (weddingmanager.cpp:198)
@@ -270,7 +270,6 @@ public enum Inbound : ushort {
     BonusGame = 0x7C,           // RecvOp BonusGame (commonfiles/opcodes.h:132): the roulette dialog (UIRouletteDialog, UI id 0x4e6d); GMS2 0x7E
     PlayInstrument = 0xC7,      // RecvOp PlayInstrument: CInstrumentManager::OnPacket @0x140d061b0 (instrumentmanager.cpp:334), routed by CSceneStateGame::OnPlayInstrument (scenestategame.cpp:3851); GMS2 0xC9
     UgcItemTitle = 0xFD,        // RecvOp UgcItemTitle: CSceneStateGame::OnUgcItemTitle @0x14173b220 (scenestategame.cpp:8524); GMS2 0xFF
-    PlayerHost = 0x105,         // RecvOp PlayerHost: CSceneStateGame::FUN_14173b5a0 (modes 0-5, the red envelope notices) and UIItemBillBoardDialog::OnBillboardPacket @0x140c32020 (modes 6-7, uiitembillboarddialog.cpp:303) while that dialog is open; GMS2 0x107
 }
 
 public enum Outbound : ushort {

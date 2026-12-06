@@ -66,7 +66,7 @@ static class Gms2Opcodes {
         [Inbound.UserMaid] = 0xA0,       // recv 0x9e -> 0xa0 UserMaid (by-model, shift 2)
         [Inbound.MaidCraftItem] = 0xAB,  // recv 0xa9 -> 0xab MaidCraftItem (by-model, shift 2; upstream Manufacturer)
         [Inbound.HomeInvite] = 0xFA,     // recv 0xf8 -> 0xfa HomeInvite (confirmed, shift 2; upstream InviteToHome)
-        [Inbound.PlayerHost] = 0x107,    // recv 0x105 -> 0x107 PlayerHost (by-model, shift 2)
+        [Inbound.PlayerHost] = 0x107,    // recv 0x105 -> 0x107 PlayerHost (by-model, shift 2); upstream SendOp PlayerHost
         [Inbound.TreeWatering] = 0x11A,  // recv 0x118 -> 0x11a TreeWatering (by-model, shift 2)
         [Inbound.HomeBlock] = 0x13A,     // recv 0x138 -> 0x13a HomeBlock (shift 2; the upstream server sends none)
         [Inbound.Mentoring] = 0x10C,
@@ -267,7 +267,6 @@ static class Gms2Opcodes {
         [Inbound.PotentialAbility] = 0xC0,  // upstream SendOp PotentialAbility
         [Inbound.PlayInstrument] = 0xC9,    // upstream SendOp PlayInstrument
         [Inbound.UgcItemTitle] = 0xFF,      // opcodes-kms2.tsv (inferred, by-model, shift 2; no upstream name)
-        [Inbound.PlayerHost] = 0x107,       // upstream SendOp PlayerHost
     };
     public static readonly Dictionary<Outbound, ushort> OutboundNumbers = new() {
         [Outbound.RequestItemCreate] = 0x15,
