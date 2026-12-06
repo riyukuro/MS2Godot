@@ -6241,12 +6241,13 @@ public partial class LiveSession
                     Ms2Godot.Ui.MessageBoxLayer.Instance?.Tick(1);
                     await frames(5);
                     Ms2Godot.Ui.MessageBoxLayer.Instance?.Click(0);
-                    await until(() => !hud.SkillBookWaiting && hud.BookLevelScripted(id) == before, 60 * 5); await frames(10);
+                    await until(() => !hud.SkillBookWaiting && hud.BookLevelScripted(id) <= 1, 60 * 5); await frames(10);
                     int back = hud.BookLevelScripted(id);
                     GD.Print($"live: combat skill reset: button {(reset ? "taken" : "refused")}, box {(box ? "shown" : "not shown")}, the book has {id} at {back}, waiting {hud.SkillBookWaiting}, {hud.SkillBookSlotState(id)}");
                     Shot("skillreset-done.png");
                     Check("the reset button asks first", reset && box);
-                    Check($"the reset's answer takes {id} back to {before}", back == before && !hud.SkillBookWaiting);
+                    // a reset puts every skill of the rank back to level 1, learnt only when it is learnt with the rank (SkillPointSimulator.ResetRank)
+                    Check($"the reset's answer takes {id} from {after} back to 1 or unlearnt", back <= 1 && back < after && !hud.SkillBookWaiting);
                     break;
                 }
                 case "subjob":     // the skill window's rank buttons: below rank 2 the rank 2 one keeps the rank 1 tree; at rank 2 the rank 1 one, then the rank 2 one
