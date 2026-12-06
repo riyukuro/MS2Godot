@@ -108,9 +108,10 @@ public abstract record PlayerHostPacket {
 /// (FUN_141739220: i32 string id, four wide strings, i32 a number; FormatStringId(id, s1, s2, s3, n, s0) as kind 0x14); 11, a
 /// home chat line (Unk_SSGUserChat: i64 character id, wide name, u8 type, a StringIdInterface text); 12 sub 0, a notice cube's
 /// text (i32 cube key, wide text, u8 type); 10, the UGC OX quiz, read by <see cref="HomeActionMessage.ReadUgcOx"/>; 14 sub 0, the
-/// UGC PvP control panel (ReadPvpControl, <see cref="UgcPvpControl"/>). The other UGC map event kinds (5 survey, 6 UGC portal,
-/// 7 the UGC ball, 12 sub 1 the cube notice window, 14's other sub types) belong to their own dialogs and stay <see cref="Other"/>
-/// with the sub byte read when the client reads one.
+/// UGC PvP control panel (ReadPvpControl, <see cref="UgcPvpControl"/>); 5, the survey (UISurveyDialog::HandlePacket, read by
+/// <see cref="SurveyMessage.Read"/>). The other UGC map event kinds (6 UGC portal, 7 the UGC ball, 12 sub 1 the cube notice window,
+/// 14's other sub types, a survey sub type above 6) belong to their own dialogs and stay <see cref="Other"/> with the sub byte read
+/// when the client reads one.
 /// </summary>
 public abstract record HomeActionPacket {
     public sealed record Notice(StringIdText Text) : HomeActionPacket;
@@ -125,7 +126,9 @@ public abstract record HomeActionPacket {
     public sealed record UgcOx(HomeActionMessage Event) : HomeActionPacket;
     /// <summary>Kind 14 sub 0, the UGC PvP control panel's six flags (OnHomeAction, scenestategame.cpp:8398).</summary>
     public sealed record UgcPvp(UgcPvpControl Control) : HomeActionPacket;
-    /// <summary>A kind not read here; <paramref name="Sub"/> is the second byte for kinds 6, 8, 12 and 14 (-1 for the others).</summary>
+    /// <summary>Kind 5, the survey dialog's packet (UISurveyDialog::HandlePacket @0x140eda1b0, scenestategame.cpp:8337).</summary>
+    public sealed record Survey(SurveyMessage Message) : HomeActionPacket;
+    /// <summary>A kind not read here; <paramref name="Sub"/> is the second byte for kinds 5, 6, 8, 12 and 14 (-1 for the others).</summary>
     public sealed record Other(byte Kind, int Sub) : HomeActionPacket;
 
     public static HomeActionPacket Read(ByteReader r) {
@@ -157,6 +160,11 @@ public abstract record HomeActionPacket {
                 byte sub = r.ReadByte();
                 return sub == 0 ? new UgcPvp(UgcPvpControl.ReadBody(r)) : new Other(kind, sub);
             }
+            case HomeActionMessage.SurveyKind:
+                return SurveyMessage.Read(r) switch {
+                    SurveyMessage m => new Survey(m),
+                    var o => new Other(kind, ((HomeActionOther) o).Sub),
+                };
             case 6: return new Other(kind, r.ReadByte());
             default: return new Other(kind, -1);
         }

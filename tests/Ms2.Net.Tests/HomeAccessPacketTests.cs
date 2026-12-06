@@ -111,7 +111,7 @@ public class HomeAccessPacketTests {
             Is.EqualTo(new HomeActionPacket.CubeNotice(5, "t", 1)));
         Assert.That(HomeActionPacket.Read(R(w => { w.WriteByte(12); w.WriteByte(1); })), Is.EqualTo(new HomeActionPacket.Other(12, 1)));
         Assert.That(HomeActionPacket.Read(R(w => { w.WriteByte(14); w.WriteByte(3); })), Is.EqualTo(new HomeActionPacket.Other(14, 3)));
-        Assert.That(HomeActionPacket.Read(R(w => w.WriteByte(5))), Is.EqualTo(new HomeActionPacket.Other(5, -1)));
+        Assert.That(HomeActionPacket.Read(R(w => w.WriteByte(7))), Is.EqualTo(new HomeActionPacket.Other(7, -1)));
     }
 
     /// <summary>Kind 10 is the UGC OX quiz: the one reader hands its body to the OX quiz's stage reader.</summary>

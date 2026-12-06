@@ -20,6 +20,20 @@ public class SurveyPacketTests
         return m;
     }
 
+    [Test]
+    public void TheSessionsHomeActionReaderReachesTheSurvey()
+    {
+        // The session reads HomeAction with HomeActionPacket.Read: kind 5 must reach the survey dialog, not Other.
+        var w = new ByteWriter();
+        w.WriteByte(5); w.WriteByte(5); w.WriteUnicodeString("voter");
+        var r = Reader(w);
+        Assert.That(HomeActionPacket.Read(r), Is.EqualTo(new HomeActionPacket.Survey(new SurveyAnswered("voter"))));
+        Assert.That(r.Available, Is.EqualTo(0));
+        var o = new ByteWriter();
+        o.WriteByte(5); o.WriteByte(9);
+        Assert.That(HomeActionPacket.Read(Reader(o)), Is.EqualTo(new HomeActionPacket.Other(5, 9)));
+    }
+
     [Test] public void SubZeroHasNoData() => Assert.That(Read(w => w.WriteByte(0)), Is.EqualTo(new SurveyNone()));
 
     [Test]
