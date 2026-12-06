@@ -243,6 +243,9 @@ public partial class HudScene : Node, IUiStageHost
         KeyInput.ReleaseAll();
         keySides.Clear();
         UnhookCubePalette();             // the build palette's movie goes with the scene; the session's hooks into it go here
+        // the same for the world map's tile reads: a map still open here has no close to drop the ones no frame took, and the
+        // read-ahead store is the pack set's (shared by every scene), so they would stay held
+        if (worldMapTileReads != null) { assets.DropPrefetched(worldMapTileReads); worldMapTileReads = null; }
         if (Ms2Godot.Net.LiveSession.Instance is { } livePortals)
         {
             if (livePortals.SystemNoticeSink == (Action<string>)SystemNoticeText) livePortals.SystemNoticeSink = null;
