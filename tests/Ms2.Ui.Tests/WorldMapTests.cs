@@ -138,6 +138,33 @@ public partial class WorldMapTests
         Assert.That(info, Is.Not.Null);
     }
 
+    /// <summary>
+    /// Every world page of the world map table (newworldmap's continents, the movie's world tabs): the tab's onChangeWorld
+    /// (vfunc_28 :482) selects it, SendRequestWorldmapMode0 answers offline at once and BuildWorldTiles (:939) queues every
+    /// tile of that world for createMap, which drains with no runtime error.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void EveryWorldPageOpensAndDrawsItsTiles()
+    {
+        var (h, c, rt) = Load();
+        var bad = new List<string>();
+        foreach (var (w, tiles) in table.Worlds)
+        {
+            Assert.That(c.OnCallback("onChangeWorld", new object[] { w }), Is.True);
+            int queued = c.QueuedTiles;
+            for (int i = 0; i < 4000 && c.QueuedTiles > 0; i++) c.Process();
+            TestContext.WriteLine($"world {w}: {tiles.Count} tiles, {queued} queued");
+            if (c.SelectedWorld != w) bad.Add($"{w}: selected {c.SelectedWorld}");
+            if (queued != tiles.Count) bad.Add($"{w}: {queued} of {tiles.Count} queued");
+            if (c.QueuedTiles != 0) bad.Add($"{w}: {c.QueuedTiles} left");
+        }
+        foreach (var e in rt.Errors) bad.Add("error: " + e);
+        // the pages are the continents' representWorldmapContinent worlds (WorldOfField): 102-105 on both data sets
+        Assert.That(table.Worlds.Keys, Is.SupersetOf(new[] { 102, 103, 104, 105 }), "the four world pages");
+        Assert.That(bad, Is.Empty);
+    }
+
     [Test]
     [GameData]
     public void SearchAndClickSelectHenesys()
