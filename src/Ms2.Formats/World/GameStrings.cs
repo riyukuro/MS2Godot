@@ -221,6 +221,34 @@ public sealed class GameStrings
         }
     }
 
+    /// <summary>
+    /// CItemDataTable::LoadItemNameIds (@0x1405594b0, itemdatatable.cpp:927): the "id" of every &lt;key&gt; of itemName.xml in the
+    /// string folder (FUN_14071ae20), in file order with repeats kept and no feature test. The folder is the first language that
+    /// has the file; a data set that splits the table into numbered parts gives them after it, in part order.
+    /// </summary>
+    public List<int> ItemNameIds()
+    {
+        var ids = new List<int>();
+        foreach (var lang in Languages)
+        {
+            string entry = $"string/{lang}/itemname.xml";
+            var split = Parts(lang, "itemname");
+            bool own = packs.Exists("Xml", entry);
+            if (!own && split.Count == 0) continue;
+            if (own) ItemNameIds(entry, ids);
+            foreach (var part in split) ItemNameIds(part, ids);
+            break;
+        }
+        return ids;
+    }
+
+    void ItemNameIds(string entry, List<int> ids)
+    {
+        foreach (var r in Text.XmlRows.Elements(packs.Read("Xml", entry), "key"))
+            if (r.GetAttribute("id") is { } id && uint.TryParse(id, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out uint n))
+                ids.Add((int)n);
+    }
+
     Dictionary<string, List<(long N, string Entry)>> parts;   // "lang/name" (lower case) -> its parts, built on first use
 
     /// <summary>The entries string/&lt;lang&gt;/&lt;name&gt;_&lt;n&gt;.xml (n decimal digits) in the order of n; one scan of

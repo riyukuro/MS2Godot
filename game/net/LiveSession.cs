@@ -1465,6 +1465,8 @@ public partial class LiveSession : Node
     public event Action<LimitBreakPacket, Maple2.PacketLib.Tools.ByteReader> LimitBreakReceived;
     /// <summary>The unlimited enchant window's sends (SendOp LimitBreak); live only.</summary>
     public void SendLimitBreak(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
+    /// <summary>The GM item create window's RequestItemCreate (UIItemOptionCreateDialog FUN_1412d2e50); the server answers a GM only.</summary>
+    public void SendItemCreate(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
     /// <summary>RecvOp TransferEnchant (0x104): the enchant transform window's result, its body unread (vfunc_79 @0x140c3d3d0).</summary>
     public event Action TransferEnchantReceived;
     /// <summary>The enchant transform window's send (SendOp TransferEnchant); live only.</summary>

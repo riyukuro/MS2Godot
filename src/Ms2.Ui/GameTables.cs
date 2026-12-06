@@ -467,6 +467,11 @@ public sealed partial class GameTables
         if (!itemNameWords.TryGetValue(key, out var w)) itemNameWords[key] = w = ReservedWords.ReplaceObjectWords(n);
         return w;
     }
+    IReadOnlyList<int> itemNameIds;
+    /// <summary>CItemDataTable::LoadItemNameIds (itemdatatable.cpp:927): the item name file's ids in file order, read on first
+    /// use (the GM item create window's OnLoadInit).</summary>
+    public IReadOnlyList<int> ItemNameIds() => itemNameIds ??= strings?.ItemNameIds() ?? new List<int>();
+
     /// <summary>A CommonResource member by its commonResource.xml key (e.g. HDR_PATH); "" when absent.</summary>
     public string CommonResource(string key) => commonResource.TryGetValue(key, out var v) ? v : "";
 

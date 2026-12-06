@@ -376,6 +376,7 @@ public partial class HudScene : Node, IUiStageHost
         unwatchEnchantTransform?.Invoke();
         unwatchEnchantTransform = null;
         UnloadEnchantSelect();
+        UnloadItemOptionCreate();
         unwatchPrestige?.Invoke();
         unwatchPrestige = null;
         unwatchCouple?.Invoke();
@@ -2426,6 +2427,7 @@ public partial class HudScene : Node, IUiStageHost
         if (SkillCompactKeys(k)) return true;
         PerformanceKeys(k);                                   // CUIService::FUN_141aec690: left Ctrl+P, the key goes on
         if (field && PartyDpsKeys(k)) return true;
+        if (ItemOptionCreateKeys(k, field)) return true;          // UIItemOptionCreateDialog::vfunc_13 Enter/Tab, HandleDebugHotkeys left Ctrl+O
         bool actions = Ms2.Ui.InputBlock.ActionKeys;   // FUN_141431fc0
         if (WorldMapOpen && k.Keycode == Key.Enter && worldMapSide.EnterKey()) return true;
         if (gameDictionary?.IsClosed == false && k.Keycode == Key.Enter && gameDictionary.EnterKey()) return true;
