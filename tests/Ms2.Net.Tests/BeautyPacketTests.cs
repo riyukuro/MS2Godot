@@ -72,6 +72,15 @@ public class BeautyPacketTests
         Assert.That(m, Is.EqualTo(new byte[] { 5, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0xBB }));
     }
 
+    [Test] public void AddedLeavesTheContextOutOnGms2() {
+        var k = new ByteWriter(); new BeautyAddedRequest(1, 0, 7, 8, w => w.WriteByte(0xAA)).Write(k, ProtocolProfile.Kms2525);
+        Assert.That(k.ToArray(), Is.EqualTo(new byte[] { 3, 1, 0, 7, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0xAA }));
+        var g = new ByteWriter(); new BeautyAddedRequest(1, 0, 7, 8, w => w.WriteByte(0xAA)).Write(g, ProtocolProfile.Gms2);
+        Assert.That(g.ToArray(), Is.EqualTo(new byte[] { 3, 1, 0, 7, 0, 0, 0, 0xAA }));
+        var m = new ByteWriter(); new BeautyRemovedRequest(5).Write(m, ProtocolProfile.Gms2);
+        Assert.That(m.ToArray(), Is.EqualTo(new byte[] { 4, 5, 0, 0, 0, 0, 0, 0, 0 }));
+    }
+
     [Test] public void ColoringWritesCountThenPresenceAndItem() {
         var b = Bytes(new BeautyColoringRequest(new[] { new BeautyColorItem(true, false, 9, 4, w => w.WriteByte(0xCC)) }));
         Assert.That(b, Is.EqualTo(new byte[] { 0x16, 1, 1, 1, 0, 0, 0,0,0,0, 0,0,0,0,0,0,0,0, 9,0,0,0,0,0,0,0, 4,0,0,0, 0xCC }));

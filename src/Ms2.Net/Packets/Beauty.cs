@@ -79,10 +79,13 @@ public static class BeautyResult {
 }
 
 /// <summary>Base of the outbound SendOp::Beauty requests: the mode byte then the body.</summary>
-public abstract record BeautyRequest(byte Mode) : IOutPacket {
+public abstract record BeautyRequest(byte Mode) : IProfileOutPacket {
     public Outbound Op => Outbound.Beauty;
-    public void Write(ByteWriter w) { w.WriteByte(Mode); WriteBody(w); }
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(ByteWriter w, ProtocolProfile profile) { w.WriteByte(Mode); WriteBody(w, profile); }
     protected abstract void WriteBody(ByteWriter w);
+    /// <summary>The body in the profile's layout; the KMS body unless a mode differs on GMS2.</summary>
+    protected virtual void WriteBody(ByteWriter w, ProtocolProfile profile) => WriteBody(w);
 }
 
 /// <summary>Mode 0 (UITalkCinematic, uitalkcinematic.cpp:1388-1394): npc object id (i32), shop mode (byte). The client sends the
@@ -98,9 +101,16 @@ public sealed record BeautyOpenRequest(long Uid) : BeautyRequest(0x17) {
     protected override void WriteBody(ByteWriter w) => w.WriteLong(Uid);
 }
 
-/// <summary>Mode 3, Customize::Equipment::SendAdded: shop id, free-try byte, item id, sale context (i64), the item's extra body (<paramref name="WriteItemBody"/>, CItem::WriteItemBody).</summary>
+/// <summary>Mode 3, Customize::Equipment::SendAdded: shop id, free-try byte, item id, sale context (i64), the item's extra body (<paramref name="WriteItemBody"/>, CItem::WriteItemBody).
+/// customize.cpp:1459-1464 (@0x140CD0CA0) writes the i64 context; the GMS2 client has none (0x1406d7c87-0x1406d7d62: u8 3, u8 shop,
+/// u8 free try, i32 item id, then the item body), so GMS2 leaves <paramref name="Context"/> out.</summary>
 public sealed record BeautyAddedRequest(byte ShopId, byte FreeTry, int ItemId, long Context, Action<ByteWriter> WriteItemBody) : BeautyRequest(3) {
-    protected override void WriteBody(ByteWriter w) { w.WriteByte(ShopId); w.WriteByte(FreeTry); w.WriteInt(ItemId); w.WriteLong(Context); WriteItemBody?.Invoke(w); }
+    protected override void WriteBody(ByteWriter w) => WriteBody(w, ProtocolProfile.Kms2525);
+    protected override void WriteBody(ByteWriter w, ProtocolProfile profile) {
+        w.WriteByte(ShopId); w.WriteByte(FreeTry); w.WriteInt(ItemId);
+        if (!profile.IsGms2) w.WriteLong(Context);
+        WriteItemBody?.Invoke(w);
+    }
 }
 
 /// <summary>Mode 4, Customize::Equipment::SendRemoved: item uid (i64).</summary>
