@@ -203,7 +203,13 @@ public class StringKeysTests
             // a row left as the localisation marker takes the kr folder's text, from its whole map (FillUntranslated)
             // (a data set without the kr folder's table, the GMS2 data, has nothing to fill from)
             var kr = packs.List("Xml").FirstOrDefault(e => string.Equals(e, "string/kr/korflash.xml", StringComparison.OrdinalIgnoreCase));
-            if (l != "kr" && kr != null) GameStrings.FillUntranslated(expect, GameStrings.FlashTable(packs, "kr", locale));
+            // and takes the kr rows for the keys it lacks (FillMissing): the merge option choice button is kr only in the restored data
+            if (l != "kr" && kr != null)
+            {
+                var krTable = GameStrings.FlashTable(packs, "kr", locale);
+                GameStrings.FillUntranslated(expect, krTable);
+                GameStrings.FillMissing(expect, krTable);
+            }
             // the kr folder's table takes the en folder's rows (its three files) for the keys it lacks (FillMissing)
             if (l == "kr" && Languages(packs).Contains("en"))
             {
