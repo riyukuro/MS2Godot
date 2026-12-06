@@ -5,7 +5,7 @@ using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
 
-/// <summary>The HUD / system / guide / notice movies of the gd510 bundle, each run by its own ActionScript (needs MS2_DATA).</summary>
+/// <summary>The HUD / system / guide / notice movies of the HUD, system, guide and notice bundle, each run by its own ActionScript (needs MS2_DATA).</summary>
 [DataFixture]
 public class HudSystemBundleTests
 {

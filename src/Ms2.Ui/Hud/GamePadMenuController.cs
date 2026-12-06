@@ -129,7 +129,9 @@ public sealed class GamePadMenuController : UiController
     void AddFirstMenu()
     {
         var node = menus[0];
-        var obj = new List<(string, object)> { ("row", node.Row), ("col", node.Col) };
+        var obj = new Members();
+        obj.Add("row", node.Row);
+        obj.Add("col", node.Col);
         if (!IsVisible(node) || !Fields(node.Id, obj, false) || !IsMenuEnabled(node.Id)) return;
         if (node.Children.Count > 0)
         {
@@ -138,16 +140,29 @@ public sealed class GamePadMenuController : UiController
             foreach (var child in node.Children)
             {
                 if (!IsVisible(child) || !IsMenuEnabled(child.Id)) continue;
-                var co = new List<(string, object)>();
+                var co = new Members();
                 if (!Fields(child.Id, co, true)) continue;
-                Host.Invoke(dp, "push", Host.Obj(co.ToArray()));
+                Host.Invoke(dp, "push", Host.Obj(co.Done()));
                 count++;
             }
-            obj.Add(("child", dp));
+            obj.Add("child", dp);
             pages[pages.Count] = count;
         }
         else pages[pages.Count] = 0;
-        Host.Invoke("addMenuEntity", Host.Obj(obj.ToArray()));
+        Host.Invoke("addMenuEntity", Host.Obj(obj.Done()));
+    }
+
+    /// <summary>The members of one entry object: at most six (row, col, name, layerName, tooltipName, child).</summary>
+    sealed class Members
+    {
+        public (string, object)[] Items = new (string, object)[6];
+        int n;
+        public void Add(string key, object value)
+        {
+            if (n == Items.Length) Array.Resize(ref Items, n + 2);
+            Items[n++] = (key, value);
+        }
+        public (string, object)[] Done() { Array.Resize(ref Items, n); return Items; }
     }
 
     bool IsVisible(GameMenuItem i) => i.FilterType.Length == 0 || FilterPasses(i);
@@ -155,7 +170,7 @@ public sealed class GamePadMenuController : UiController
     /// <summary>FUN_140c1c160 (@0x140c1c160): an entry's fields; false when its m_isEnabled says no. An entry with no definition
     /// is answered true with no fields. The name carries "_event" while m_hasNew says so; the tooltip is the localized caption
     /// (a child's with " [key]" of its key command), empty for a top entry without feature 0xc4.</summary>
-    bool Fields(int id, List<(string, object)> obj, bool child)
+    bool Fields(int id, Members obj, bool child)
     {
         var def = Table.Find(id);
         if (def == null) return true;
@@ -168,9 +183,9 @@ public sealed class GamePadMenuController : UiController
             if (key.Length > 0) tip += " [" + key + "]";
         }
         string name = def.NewBy != null && NewBy(def) ? def.Name + "_event" : def.Name;
-        obj.Add(("name", name));
-        obj.Add(("layerName", name));
-        obj.Add(("tooltipName", !Model.IsFeatureEnabled(TooltipFeature) && !isChild ? "" : tip));
+        obj.Add("name", name);
+        obj.Add("layerName", name);
+        obj.Add("tooltipName", !Model.IsFeatureEnabled(TooltipFeature) && !isChild ? "" : tip);
         return true;
     }
 
