@@ -12,7 +12,7 @@ namespace Ms2.Ui.Hud;
 /// name and description (the game event strings), the banner image (movie "LoadImage") and the box item as a slot, its request
 /// button sends EventReward mode 2 (SendEventReward @0x140e48600, throttled key 100 / 1000 ms); the EventReward answer
 /// (FUN_140e47f10 @0x140e47f10, result 2: a failed one shows a notice) closes the dialog.
-/// STILL-OPEN: ReplaceObjectAndValueWords' value words (the object words only are replaced), the dialog's drag bar.
+/// STILL-OPEN: the dialog's drag bar.
 /// </summary>
 public sealed class ItemEventOpenBoxController : UiController
 {
@@ -56,7 +56,7 @@ public sealed class ItemEventOpenBoxController : UiController
     public Action<string> Notice = _ => { };
 
     /// <summary>Which event's name and text the dialog shows (FUN_140e48050's m_180-m_190 and BindBoxItem(m_178)); the strings are
-    /// the game event strings already replaced (object words).</summary>
+    /// the game event strings already replaced (<see cref="EventText"/>).</summary>
     public void SetEvent(ItemBoxEvent e, string title, string description)
     {
         eventName = title ?? "";
@@ -160,9 +160,21 @@ public sealed class ItemEventOpenBoxController : UiController
         if (!IsClosed) Close();
     }
 
+    /// <summary>FUN_140e48050's CReservedWordTable::ReplaceObjectAndValueWords (reservedwordtable.cpp:253) of a game event
+    /// string: the object words, then the value words (the local player's name for $MyPCName).</summary>
+    public static string EventText(UiModel model, string text)
+    {
+        var words = model.Tables.ReservedWords;
+        return words.ReplaceValueWords(words.ReplaceObjectWords(text ?? ""), model.HasLocalPlayer ? model.Player.Name : null);
+    }
+
     /// <summary>The day's check of FUN_140e48050: the last opened day (YYYYMMDD) against today's.</summary>
     public static bool ShouldOpen(int lastOpenedDay, int today) => lastOpenedDay < today;
 
-    /// <summary>YYYYMMDD of a server time (CMsTime year * 10000 + month * 100 + day).</summary>
+    /// <summary>YYYYMMDD of a calendar time (CMsTime year * 10000 + month * 100 + day).</summary>
     public static int DayNumber(DateTime time) => time.Year * 10000 + time.Month * 100 + time.Day;
+
+    /// <summary>FUN_140e48050's today: CMsTime(GetServerTime()) is the server time in the server's time zone (MsTime.LocalTm),
+    /// not the machine's.</summary>
+    public static int DayNumber(long serverTime) => DayNumber(Ms2.Net.MsTime.LocalTm(serverTime));
 }

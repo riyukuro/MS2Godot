@@ -190,6 +190,34 @@ public class GambleEventBoxCouponTests
     }
 
     [Test]
+    public void TheEventBoxDayIsTheServerTimeZonesDay()
+    {
+        var saved = Ms2.Net.MsTime.Save();
+        try
+        {
+            long t = new DateTimeOffset(2024, 6, 15, 16, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+            Ms2.Net.MsTime.SetTimeZone(-32400, 0);   // UTC+9: 01:00 of the 16th
+            Assert.That(ItemEventOpenBoxController.DayNumber(t), Is.EqualTo(20240616));
+            Ms2.Net.MsTime.SetTimeZone(25200, 0);    // UTC-7: 09:00 of the 15th
+            Assert.That(ItemEventOpenBoxController.DayNumber(t), Is.EqualTo(20240615));
+            Assert.That(ItemEventOpenBoxController.ShouldOpen(20240615, 20240616), Is.True);
+            Assert.That(ItemEventOpenBoxController.ShouldOpen(20240616, 20240616), Is.False);
+        }
+        finally { Ms2.Net.MsTime.Restore(saved); }
+    }
+
+    [Test]
+    [GameData]
+    public void TheEventBoxTextsReplaceTheValueWords()
+    {
+        Packs();
+        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        model.Player.Name = "Tester";
+        Assert.That(ItemEventOpenBoxController.EventText(model, "Hi $MyPCName$!"), Is.EqualTo("Hi Tester!"));
+        Assert.That(ItemEventOpenBoxController.EventText(model, null), Is.EqualTo(""));
+    }
+
+    [Test]
     [GameData]
     public void TheCouponPlaysItsPickAndSoundAndHides()
     {

@@ -34,7 +34,7 @@ public partial class HudScene
         if (Ms2Godot.Net.LiveSession.Instance is not { } live || !hudModel.HasLocalPlayer) return false;
         var e = live.ItemBoxes.Get((live.FieldId ?? 0));
         if (e == null || e.FieldId != (live.FieldId ?? 0)) return false;
-        int today = ItemEventOpenBoxController.DayNumber(DateTimeOffset.FromUnixTimeSeconds(live.ServerTime).LocalDateTime);
+        int today = ItemEventOpenBoxController.DayNumber(live.ServerTime);
         if (!ItemEventOpenBoxController.ShouldOpen(live.UserValues.GetInt(0, ItemEventOpenBoxController.DayValueList, e.Key), today)) return false;
         CloseItemEventBoxMovie();
         var strings = hudModel.Tables.GameEventStrings;
@@ -44,7 +44,8 @@ public partial class HudScene
             Send = live.SendEventBox,
             Notice = SystemNoticeText,
         };
-        c.SetEvent(e, strings.GetString(e.Title), strings.GetString(e.Description));
+        c.SetEvent(e, ItemEventOpenBoxController.EventText(hudModel, strings.GetString(e.Title)),
+            ItemEventOpenBoxController.EventText(hudModel, strings.GetString(e.Description)));
         c.Unloaded += CloseItemEventBoxMovie;
         itemEventBox = c;
         itemEventBoxMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
