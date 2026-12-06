@@ -18,7 +18,8 @@ namespace Ms2Godot.Net;
 /// homeclose shuts the dialogs; homepass:&lt;password&gt; confirms the password dialog a password cube's use opened (RequestCube 0x18);
 /// homeoptpass:&lt;password&gt; sets the password through the home option dialog's apply (open type 1);
 /// homepwvisit:&lt;account id&gt;:&lt;password&gt; visits a home that asks for the password and answers the box; homemaid the maid dialog
-/// the maid's talk opened.
+/// the maid's talk opened; homeresizeleave the blueprint designer move (plot mode 3 opens the size panel) and the return, whose
+/// field unload closes the panel.
 /// </summary>
 public partial class LiveSession
 {
@@ -305,6 +306,34 @@ public partial class LiveSession
                     GD.Print($"live: home password visit {account}: sends {Count<RequestMoveFieldHome>()}, entered {entered} map {FieldId} owner {CubeMap?.Owner}");
                     shot("home_password_visit.png");
                     check($"home password visit: entered the home of {account} with the password", entered > 0 && CubeMap?.Owner == account);
+                    return true;
+                }
+                case "homeresizeleave":      // the blueprint designer (move mode 5) opens the size panel; the return's field unload closes it
+                {
+                    int entered = 0; void Entered(int map, long ms) => entered++;
+                    FieldEntered += Entered;
+                    try
+                    {
+                        hud.HomeInfoCloseScripted();
+                        bool asked = SendRequestMoveFieldMode(5);
+                        await until(() => entered > 0, 60 * 30);
+                        await until(() => hud.HomeResizeIsOpen, 60 * 8);
+                        await frames(120);
+                        GD.Print($"live: home resize: designer move sent {asked}, entered {entered} map {FieldId} plot mode {CubeMap?.PlotMode} open {hud.HomeResizeIsOpen}");
+                        shot("home_resize_designer.png");
+                        check("home resize: the blueprint designer opened the size panel", entered > 0 && CubeMap?.PlotMode == 3 && hud.HomeResizeIsOpen);
+                        entered = 0;
+                        int moves = hud.FieldMoves;
+                        asked = SendRequestMoveFieldMode(3);
+                        await until(() => hud.FieldMoves > moves, 60 * 30);
+                        bool closedAtUnload = !hud.HomeResizeIsOpen;
+                        await until(() => entered > 0, 60 * 30);
+                        await frames(180);
+                        GD.Print($"live: home resize: return sent {asked}, closed at the unload {closedAtUnload}, entered {entered} map {FieldId} plot mode {CubeMap?.PlotMode} open {hud.HomeResizeIsOpen}");
+                        shot("home_resize_return.png");
+                        check("home resize: the field change closed the size panel", hud.FieldMoves > moves && closedAtUnload && !hud.HomeResizeIsOpen);
+                    }
+                    finally { FieldEntered -= Entered; }
                     return true;
                 }
                 case "homemaid":             // after talk to the maid npc: the maid dialog its talk opened, then shut

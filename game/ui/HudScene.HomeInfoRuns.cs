@@ -78,6 +78,7 @@ public partial class HudScene
     internal void MaidDialogCloseScripted() => CloseMaidDialog();
 
     internal bool HomeOptionIsOpen => HomeOptionOpen;
+    internal bool HomeResizeIsOpen => HomeResizeOpen;
 
     internal bool HomeOptionOpenScripted()
     {
