@@ -17,6 +17,8 @@ namespace Ms2Godot.Tests;
 /// popup and system menu layers, the message box, the massive event);</item>
 /// <item>the tooltip and the cursor are above the guide;</item>
 /// <item>hiding CommonDepth.GuideEvent hides the guide movie and showing it draws it again.</item>
+/// <item>the client's other 0x23 movies (the chapter book page, the random coupon pick, the change job window) open in the
+/// guide's layer after the guide movie, so the guide's tip and arrows draw under them.</item>
 /// </list>
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -73,7 +75,28 @@ public partial class GuideLayerDriver : Node
         if (gl.Visible) failures.Add("the guide layer draws with CommonDepth.GuideEvent hidden");
         MovieLayerHost.Layers.SetVisible(Ms2.Ui.CommonDepth.GuideEvent, true);
         if (!gl.Visible) failures.Add("the guide layer stays hidden with CommonDepth.GuideEvent shown");
+        // the client's other CommonDepth 0x23 movies: UIChapterBook (m_2c = 0x23, uichapterbook.cpp:56), UIRandomCoupon
+        // (uirandomcoupon.cpp:81) and UIChangeJobDialog (unit_140bd7e10_uichangejobdialog.cpp:64), each loaded by UIDialog at
+        // its m_2c (LoadSwf(m_2c), uidialog.cpp:574) after the guide event (loaded at init): in the guide's layer, after it,
+        // so the guide's tip and arrows draw under them
+        OverGuide(hud, guide, "ShowChapterBook", new object[] { 1, true }, "chapterBookMovie", "the chapter book page", failures);
+        OverGuide(hud, guide, "OpenRandomCoupon", new object[] { 1, 0, 1, "coupon" }, "randomCouponMovie", "the random coupon pick", failures);
+        OverGuide(hud, guide, "ToggleChangeJob", System.Array.Empty<object>(), "changeJobMovie", "the change job window", failures);
         Finish(failures, gl.Layer);
+    }
+
+    /// <summary>Opens a movie through the HUD's <paramref name="open"/> and checks it is in the guide movie's canvas layer,
+    /// after the guide.</summary>
+    static void OverGuide(HudScene hud, Node guide, string open, object[] args, string field, string what, List<string> failures)
+    {
+        const BindingFlags any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        var method = typeof(HudScene).GetMethod(open, any);
+        if (method == null) { failures.Add($"no HudScene.{open}"); return; }
+        method.Invoke(hud, args);
+        if (typeof(HudScene).GetField(field, any)?.GetValue(hud) is not Node movie) { failures.Add($"{open} opened no {what}"); return; }
+        var layer = LayerOf(movie);
+        if (layer != LayerOf(guide) || movie.GetParent() != guide.GetParent() || movie.GetIndex() <= guide.GetIndex())
+            failures.Add($"{what} is in canvas layer {layer?.Name} ({layer?.Layer}), not after the guide movie in its layer");
     }
 
     void Finish(List<string> failures, int layer = -1)

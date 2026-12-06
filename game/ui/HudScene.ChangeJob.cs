@@ -126,7 +126,10 @@ public partial class HudScene
         // setData's moviepath: ChangeJobContent.setMovieAndPlay puts a VideoPlayer (m_moviePlayer) in m_movie.m_movie and
         // plays the row's preview (Common/jobChangePreview_<job>.usm), looped; the host draws its picture
         m.AddChild(changeJobVideo = new MovieVideo(m, assets.Packs, () => m.Host.Child("m_content") is { } content ? m.Host.Get(content, "m_moviePlayer") : null));
-        uiRoot.AddChild(m);
+        // UIChangeJobDialog sets m_2c = 0x23 (unit_140bd7e10_uichangejobdialog.cpp:64) and UIDialog loads its movie at that
+        // depth (LoadSwf(m_2c), uidialog.cpp:574): CommonDepth.GuideEvent, after the guide event (loaded at init), so the
+        // guide's tip and arrows stay under the window
+        ((Node)guideEventLayer ?? uiRoot).AddChild(m);
         GD.Print($"change job: open for sub job {jobs.SubJob} ({(c.Table.Get(jobs.SubJob) is { } d ? $"to {d.ChangeSubJobCode}, {d.Skills1.Count}+{d.Skills2.Count} skills" : "no row")})");
     }
 

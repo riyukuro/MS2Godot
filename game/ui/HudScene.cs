@@ -83,7 +83,7 @@ public partial class HudScene : Node, IUiStageHost
     int msgboxShot = -1;                    // --uigen-msgbox KIND: 1 the exit box (Esc, Exit Game); with --uigen-options, 2 the reset box, 3 the unsaved changes box
     int worldMapShot = -1;                  // --worldmap STEP: the shot opens the world map (M); 1 searches "Henesys", 2 clicks the result; 3 and 4 close it (3 by the key, 4 by its close button) after hovering a tile and the air taxi icon, three open/hover/close cycles
     int sysmenuShot = -1;                   // --uigen-sysmenu STATE: the shot opens the system menu with Esc; 1 shows the channel combo, 2 opens its list
-    string openShot;                        // --uigen-open inventory|myinfo|levelupguide|gamedictionary[:tab:text]|achieve|chatscroll|meratmarket|famepoint|chapterbook:ID[:prologue]: the shot opens that window, as I, P or Y does
+    string openShot;                        // --uigen-open inventory|myinfo|levelupguide|gamedictionary[:tab:text]|achieve|chatscroll|meratmarket|famepoint|chapterbook:ID[:prologue]|changejob|randomcoupon: the shot opens that window, as I, P or Y does
     string guideShot;                       // --uigen-guide summary:TEXTID|tip:TEXTID|tutorial:TEXTID: the guide pane shows that text
     int arrowShot;                          // --uigen-arrow 170|200|60540|210|10011|10012052: the shot points that table arrow (the rows' event ids)
     string dragShot;                        // --uigen-drag FROM>TO: both windows open, then a mouse drag from one slot binding to another (FROM "worn": the first worn equip slot)
@@ -6052,6 +6052,8 @@ public partial class HudScene : Node, IUiStageHost
         }
         if (openShot == "fishingbook" && frames == 200) ToggleFishingBook();
         if (openShot == "tokenpocket" && frames == 200) ToggleTokenPocket();
+        if (openShot == "changejob" && frames == 200) ToggleChangeJob();
+        if (openShot == "randomcoupon" && frames == 200) OpenRandomCoupon(1, 0, 1, "coupon");    // a pick with the first coupon
         if (openShot == "currency" && frames == 200) CurrencyShot();
         if (openShot == "currency" && frames is 215 or 235)
         {

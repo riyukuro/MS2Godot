@@ -21,7 +21,10 @@ public partial class HudScene
         c.Hidden += CloseRandomCoupon;
         randomCoupon = c;
         randomCouponMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        uiRoot.AddChild(randomCouponMovie);
+        // UIRandomCoupon sets m_2c = 0x23 (uirandomcoupon.cpp:81) and UIDialog loads its movie at that depth (LoadSwf(m_2c),
+        // uidialog.cpp:574): CommonDepth.GuideEvent, after the guide event (loaded at init), so the guide's tip and arrows
+        // stay under the pick
+        ((Node)guideEventLayer ?? uiRoot).AddChild(randomCouponMovie);
         c.SetPick(mode, a, coupon, name);
     }
 
