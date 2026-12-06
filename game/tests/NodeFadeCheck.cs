@@ -42,6 +42,7 @@ public partial class NodeFadeCheck : Node
         };
     }
 
+    static bool Unset(MeshInstance3D mi) => mi.GetInstanceShaderParameter(ShaderParam.NodeAlpha).VariantType == Variant.Type.Nil;
     static float Param(MeshInstance3D mi) => mi.GetInstanceShaderParameter(ShaderParam.NodeAlpha).VariantType == Variant.Type.Nil ? 1f : mi.GetInstanceShaderParameter(ShaderParam.NodeAlpha).AsSingle();
 
     /// <summary>A portrait copy (PortraitView.OwnLights) of a build the load warmed: no instance form compiled at the open, and
@@ -168,6 +169,11 @@ public partial class NodeFadeCheck : Node
         Check(!a.HasMeta(NodeFade.Meta), "the alpha-controller mesh is marked (SetNodeAlpha skips its material)");
         Check(!skel.GetNode("psys").HasMeta(NodeFade.Meta), "the 0x400 mesh is marked (SetNodeAlpha skips it)");
         Check(bm.HasMeta(NodeFade.Inherit) && !o.HasMeta(NodeFade.Inherit), "the material-less mesh is not told from one with a material");
+
+        // a restore of meshes no fade reached (the end of a fade on a model shown at 1) sets no instance value: an
+        // undeclared name would take a block of the instance uniform buffer for good (InstanceUniformCensus)
+        NodeFade.Set(root, 1f, true);
+        Check(Unset(o) && Unset(b) && Unset(h) && Unset(u) && Unset(bm), "a restore of never-faded meshes set node_alpha on them");
 
         h.Visible = false;
         int calls = ModelBuilder.UseInstanceParamsCalls;
