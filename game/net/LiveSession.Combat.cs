@@ -32,6 +32,8 @@ public partial class LiveSession
     /// each with the pickup key held; checks: the item drop, the bag and meso gain (mobloot:id names the mob; mobmeso:id is one
     /// kill whose mesos are picked up, with no item check). watchdrops: MS2_LIVE_WATCH_SECONDS of another
     /// player's drops with the pickup key held; checks: none of them is made or picked here.
+    /// bufftrace:id prints every own buff add, remove and modify of that effect id (and of the keys its adds used) to the run's
+    /// end, with the own list's entry after each; buffkept:id prints that entry now (a buff kept through a job change).
     /// walkto:x y z[/x y z...] runs through map points in turn; jumpto:x y z runs to a point a level up, jumping on the way; faceto:x y z turns the player to a map point; aimcell:x y z
     /// tries the four sides of a target box's cell until the craft's cell is it, with the wheel for a box a level off the ground; scan:x0 y0 x1 y1 cell
     /// logs the ground level under each cell (negative levels as a, b, ...); keys:N presses the action key N times.
@@ -3308,6 +3310,32 @@ public partial class LiveSession
                 Check("the job change shows UIChangeJobEffect and it hides at its end", up && !hud.ChangeJobEffectUp);
                 continue;
             }
+            // bufftrace:<effect id>: from here to the run's end, every own buff packet (add, remove, modify) of that effect id, or of
+            // a key an add of it used, is printed with the own list's entry after it; buffkept:<effect id> prints that entry now
+            // (whether a kept own effect survives a job change: the client drops an own buff only on a remove, an own
+            // FieldAddUser, or the list's teardown, AdditionalBuffs.cs)
+            if (step.StartsWith("bufftrace:") || step.StartsWith("buffkept:"))
+            {
+                uint id = uint.Parse(step[(step.IndexOf(':') + 1)..]);
+                string Kept() => live.OwnBuffList?.Buffs.FirstOrDefault(b => b.Id == id) is { } k
+                    ? $"kept key {k.Key} caster {k.CasterId} level {k.Level} enabled {k.Enabled} valid {k.IsValid} ends in {(long)k.EndTick - live.OwnBuffList.ServerTick()} ms"
+                    : "not kept";
+                if (step.StartsWith("bufftrace:"))
+                {
+                    var keys = new System.Collections.Generic.HashSet<int>();
+                    live.BuffReceived += b =>
+                    {
+                        if (b == null) { GD.Print($"live: combat bufftrace {id}: own list replaced"); return; }
+                        if (b.State is { } st && st.Id == id) keys.Add(b.Key);
+                        else if (!keys.Contains(b.Key)) return;
+                        string mode = b.Mode == Ms2.Net.Packets.BuffPacket.Add ? "add" : b.Mode == Ms2.Net.Packets.BuffPacket.Remove ? "remove" : "modify";
+                        Callable.From(() => GD.Print($"live: combat bufftrace {id}: {mode} key {b.Key} owner {b.OwnerObjectId} caster {b.CasterObjectId} flags {b.Flags} " +
+                            (b.State is { } s ? $"level {s.Level} enabled {s.Enabled} ticks {s.StartTick}-{s.EndTick}" : "no state") + $"; then {Kept()}")).CallDeferred();
+                    };
+                }
+                GD.Print($"live: combat {step}: {Kept()}");
+                continue;
+            }
             if (step.StartsWith("idle:"))      // idle:<ms>: WorldTimeSync's SetIdleInterval with a short interval (the Maple2 fork sends none)
             {
                 live.IdleTimer.SetIdleInterval(int.Parse(step[5..]));
@@ -6154,6 +6182,16 @@ public partial class LiveSession
                     uint id = hud.SkillBookPickScripted(false);
                     if (id == 0) id = hud.SkillBookPickScripted(true);
                     int target = hud.QuickSlotEmptyScripted();
+                    if (target < 0 && id != 0)
+                    {
+                        // a full bar (a level 99 character): the skill's own slot, or the last bar slot, emptied by the quick
+                        // slot's right click first, then the drag puts the skill there
+                        int free = hud.QuickSlotOfSkill(id) is var own and >= 0 && own < 22 ? own : 21;
+                        hud.QuickSlotRemoveScripted(free);
+                        await until(() => hud.QuickSlotEmptyScripted() >= 0, 60 * 5); await frames(10);
+                        target = hud.QuickSlotEmptyScripted();
+                        GD.Print($"live: combat skill drag: the bar was full, quick slot {free} emptied first: empty slot {target}");
+                    }
                     GD.Print($"live: combat skill drag: window {(open ? "open" : "refused")}, skill {id} (on quick slot {hud.QuickSlotOfSkill(id)}), empty slot {target}");
                     bool dragged = id != 0 && target >= 0 && hud.SkillBookDragScripted(id, target);
                     await until(() => hud.QuickSlotOfSkill(id) == target, 60 * 5); await frames(10);
@@ -6173,6 +6211,14 @@ public partial class LiveSession
                     GD.Print($"live: combat skill reset: window {(open ? "open" : "refused")}, level {live.Me.User.Level}, skill {id} at {before}, {hud.SkillBookSlotState(id)}");
                     bool up = id != 0 && hud.SkillBookCallbackScripted("onSkillPointUp", (double)id);
                     bool applied = up && hud.SkillBookCallbackScripted("onApplySkill");
+                    // a sub job rank above 1 (feature 0xca) asks which rank's tree first (OnApplyConfirm): its OK
+                    await frames(20);
+                    if (applied && Ms2Godot.Ui.MessageBoxLayer.Instance?.Shown == true)
+                    {
+                        Shot("skillreset-apply-box.png");
+                        Ms2Godot.Ui.MessageBoxLayer.Instance.Click(0);
+                        GD.Print("live: combat skill reset: the apply's rank box answered OK");
+                    }
                     await until(() => !hud.SkillBookWaiting && hud.BookLevelScripted(id) == before + 1, 60 * 5); await frames(10);
                     int after = hud.BookLevelScripted(id);
                     GD.Print($"live: combat skill reset: apply {(applied ? "sent" : "not sent")}, the book has {id} at {after}, waiting {hud.SkillBookWaiting}");
