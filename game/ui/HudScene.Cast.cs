@@ -1259,6 +1259,13 @@ public partial class HudScene
         castMotions ??= Ms2.Formats.World.SkillTable.For(assets.Packs);
         var castMotion = castMotions.Motion((int)r.Skill.Id, r.Level.Level, r.Motion);
         ownTagKeys.Set(seqKeys, castMotion?.TagEffects);
+        if (OwnFxTrace)
+        {
+            var sb = new System.Text.StringBuilder(); var sk = new System.Text.StringBuilder();
+            if (seqKeys != null) foreach (var (kt, kx) in seqKeys) sk.Append(kx).Append('@').Append(kt.ToString("0.###")).Append(',');
+            for (int i = 0; i < ownTagKeys.Count; i++) sb.Append(' ').Append(ownTagKeys[i].key).Append('@').Append(ownTagKeys[i].time.ToString("0.###"));
+            GD.Print($"fx: own set {r.Skill.Id} lv {r.Level.Level} motion {r.Motion} seq {me.SkillSequence} keys {seqKeys?.Count ?? -1} [{sk}] tags {castMotion?.TagEffects?.Count ?? -1} list{sb}");
+        }
         ownFx = castMotion != null ? Net.RemoteLayer.EffectsOf(castMotion) : default;
         ownSequenceLength = me.SkillSequenceLength(me.SkillSequence);
         ownEnded = false;
@@ -1465,6 +1472,7 @@ public partial class HudScene
             double t = tk < 0 ? tc : tc < 0 ? tk : Math.Min(tk, tc);
             if (tt >= 0 && (t < 0 || tt < t)) t = tt;
             if (t < 0) return true;
+            if (OwnFxTrace) GD.Print($"fx: own key {t:0.###} ({prev:0.###}..{pos:0.###}) tag {tt == t} text {tk == t} combo {tc == t} point {ownPointTime == t} inLoop {ownLoop.InLoop} loop {ownLoop.Loop}");
             if (tt == t) OwnTagEffects(t);
             if (tk == t)
             {
@@ -1556,7 +1564,11 @@ public partial class HudScene
             }
             float at = player.SkillSequenceKeyTime(ownSequence, key);
             if (!Ms2.Net.Replay.SkillTagEffects.Plays(at, ownLoop.InLoop, ownCast.QueuedCharge, ownLoop.Loop, ownLoopStartKey,
-                    ownLoopEndKey, ownChargingAttackKey)) continue;
+                    ownLoopEndKey, ownChargingAttackKey))
+            {
+                if (OwnFxTrace) GD.Print($"fx: own tag {key} at {at:0.###} not played: inLoop {ownLoop.InLoop} queued {ownCast.QueuedCharge} loop {ownLoop.Loop} loopstart {ownLoopStartKey:0.###} loopend {ownLoopEndKey:0.###} charging_attack {ownChargingAttackKey:0.###}");
+                continue;
+            }
             int th = Net.LiveSession.Instance?.SpawnKeptEffect(path, player.CasterVisual,
                 Ms2.Audio.SoundMusicEffectState.CasterMyPc) ?? 0;
             ownTagIds.Set(key, th);
@@ -1764,6 +1776,7 @@ public partial class HudScene
     /// </summary>
     void SeekOwnRelease(float t)
     {
+        if (OwnFxTrace) GD.Print($"fx: own release seek to {t:0.###} from {ownKeyPos:0.###}");
         player.SeekSkillSequence(t, false);
         ownKeyPos = Ms2.Net.Replay.SkillMotion.KeysFromStart;
     }
