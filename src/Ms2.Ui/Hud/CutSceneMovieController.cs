@@ -17,7 +17,9 @@ namespace Ms2.Ui.Hud;
 /// The pane's other virtuals need no code of their own here: vfunc_26 (@0x14190f070, unload: RemoveTween @0x14190f350 calls the
 /// movie's removeTween, then m_pExit = NULL) ends with the pane, which drops the movie and the exit button reference together;
 /// vfunc_17 (@0x14190fbe0, size the video player to its size) is the usm layer's per-frame fit (HudScene.CutSceneVideo); vfunc_30
-/// (@0x14190f760, an error whose path is the playing one ends the pane through vfunc_53) is the host's load-failure close.
+/// (@0x14190f760, an error whose path is the playing one ends the pane through vfunc_53) and vfunc_31 (@0x14190f7d0, the cue point "end"
+/// ends it too) are the movie's own player's calls, answered below (OnMovieStatus, onMovieCuePoint); a usm played by the HUD's player
+/// has the same two ends there.
 /// STILL-OPEN: the start offset, the "cut_scene_stop" log.
 /// </summary>
 public sealed class CutSceneMovieController : UiController
@@ -157,6 +159,8 @@ public sealed class CutSceneMovieController : UiController
     /// <summary>vfunc_28 (@0x14190f840): onHideComplete empties the path; onExit (the exit button's click) asks box 0x88c (:296-298,
     /// <see cref="CutSceneMovie.AskExit"/>); onSwfStop is Exit (a cut scene id sends the Trigger request and the movie waits for the
     /// server's stop).</summary>
+    static string Str(object v) => Rt.IsNullish(v) ? "" : Rt.ToString(v);
+
     public override bool OnCallback(string name, object[] args)
     {
         switch (name)
@@ -166,6 +170,12 @@ public sealed class CutSceneMovieController : UiController
                 return true;
             case "onExit":
                 State.AskExit();
+                return true;
+            case "OnMovieStatus":       // vfunc_30 (@0x14190f760, :271-275): (url, code, level), an error of the playing path stops the pane
+                if (args is { Length: > 2 } && Str(args[2]) == "error" && Str(args[0]) == Playing) Stop();
+                return true;
+            case "onMovieCuePoint":     // vfunc_31 (@0x14190f7d0, :279-284): UISwfEntity's first, then the cue point "end" stops the pane
+                if (args is { Length: > 0 } && Str(args[0]) == "end") Stop();
                 return true;
             case "onSwfStop":
                 SwfStops++;
