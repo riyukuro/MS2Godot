@@ -162,6 +162,14 @@ public class MentoringDialogTests
     }
 
     [Test]
+    public void TheRewardCoinIndexIsAnUnsignedClamp()
+    {
+        // ASMentoringRewardPage::Refresh (@0x140e62cc0): Clamp<unsigned>((unsigned&)level, 0, 2)
+        Assert.That(new[] { 0, 1, 2, 3, -1, int.MinValue }.Select(MentoringDialogController.AttendCoinIndex),
+            Is.EqualTo(new[] { 0, 1, 2, 2, 2, 2 }), "a negative level is a large unsigned value: the last coin");
+    }
+
+    [Test]
     [GameData]
     public void TheDialogLoadsWithTheRolesTabs()
     {

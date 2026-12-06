@@ -256,7 +256,7 @@ public sealed class MentoringDialogController : UiController
     {
         var d = base.GetUserData(name, args);
         if (d != null) return d;
-        if (Page == MissionPage && pageClip != null && name.Equals("getTabTooltip", StringComparison.OrdinalIgnoreCase)) return TabTooltip(args);
+        if (Page == MissionPage && pageClip != null && name == "getTabTooltip") return TabTooltip(args);      // CString operator==, case sensitive
         return null;
     }
 
@@ -369,7 +369,7 @@ public sealed class MentoringDialogController : UiController
 
     /// <summary>
     /// ASMentoringRewardPage::Refresh (@0x140e62cc0): with the three attend coins, m_benefitDesc s_mentoring_reward_coin_desc(the
-    /// three), m_coin the coin of the attend level (0-2), the receive button enabled and the three effects shown while the coin can be
+    /// three), m_coin the coin of the attend level (unsigned clamp to 0-2), the receive button enabled and the three effects shown while the coin can be
     /// taken. OnInit (@0x140e62310) wires m_receiveButton to OnReward.
     /// </summary>
     void RefreshReward()
@@ -383,14 +383,17 @@ public sealed class MentoringDialogController : UiController
         var coins = Config?.AttendRewardCoins;
         if (coins is not { Count: 3 } || Book == null) return;
         Host.SetChildText("m_benefitDesc", Fmt("s_mentoring_reward_coin_desc", coins[0], coins[1], coins[2]), pageClip as AsDisplayObject);
-        int level = Math.Clamp(Book.AttendLevel(), 0, 2);
-        if (Host.Child("m_coin", pageClip) is { } coin) Host.Set(coin, "text", Dec(coins[level]));
+        if (Host.Child("m_coin", pageClip) is { } coin) Host.Set(coin, "text", Dec(coins[AttendCoinIndex(Book.AttendLevel())]));
         bool available = Book.AttendAvailable();
         if (Host.Child("m_receiveButton", pageClip) is { } b) Host.Set(b, "enabled", available);
         for (int i = 1; i <= 3; i++)
             if (Host.Child("m_effect" + i, pageClip) is { } e) Host.SetVisible(e, available);
     }
     readonly HashSet<object> listened = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Refresh's coin index: Clamp&lt;unsigned&gt;((unsigned&amp;)level, 0, 2), so a negative attend level is a large unsigned
+    /// value and takes the last coin.</summary>
+    public static int AttendCoinIndex(int level) => (int)Math.Min((uint)level, 2u);
 
     /// <summary>OnReward (@0x140e63000): Mentor mode 0, the attend reward.</summary>
     void OnReward() => Send(MentoringRequest.Reward());

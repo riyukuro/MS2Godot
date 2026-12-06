@@ -175,13 +175,13 @@ public sealed class SystemMailNotifyDialogController : UiController
     void Click(object button, Action action) =>
         Host.Invoke(button, "addEventListener", "click", (Func<object[], object>)(_ => { action(); return null; }), false, 0, false);
 
-    /// <summary>vfunc_26 (@0x1412a52b0, :294): UIDialog's, the url emptied, the item slot destroyed, the clips dropped.</summary>
+    /// <summary>vfunc_26 (@0x1412a52b0, :294): UIDialog's, the url emptied, the item slot destroyed, m_event dropped. m_onTimeEvent is
+    /// not cleared there: it stays until the next on-time load sets it again.</summary>
     void OnUnload()
     {
         url = "";
         DestroySlot();
         evt = null;
-        onTimeEvent = null;
     }
 
     /// <summary>vfunc_72 (@0x1412a5340, :306): with the movie and a hide timer, every 500 ms the timer's end runs
