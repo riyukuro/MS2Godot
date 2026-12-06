@@ -1737,19 +1737,16 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
                 if (Input.IsKeyPressed(Key.Down)) zoom.Pitch = Mathf.Clamp(pitch0 - step, 0.15f, 1.57f);
             }
             TriggerCamera?.Update((float)delta, zoomInput);
-            if (TriggerCamera?.Local != null || TriggerCamera?.Boss != null)
-            {
-                zoomInput = 0;   // the local mode's zoom steps took the wheel (FUN_140a38d00); the boss mode has no wheel zoom
-                // STILL-OPEN: what the client's move input reads of the camera in the local mode; here the shown camera's
-                // turn, as the follow mode's (Show) gives it
-                var f = -camera.GlobalBasis.Z;
-                if (f.X != 0 || f.Z != 0) player.CameraYaw = Mathf.Atan2(-f.X, -f.Z);
-            }
+            bool localOrBoss = TriggerCamera?.Local != null || TriggerCamera?.Boss != null;
+            // the local mode's zoom steps took the wheel (FUN_140a38d00); the boss mode has no wheel zoom
+            if (localOrBoss) zoomInput = 0;
             if (TriggerCamera?.Shown is { } s)
             {
                 // a lock or fly-by mode (CameraMgr::Update, camera.cpp:819-825) places the camera; the follow mode waits
                 camera.GlobalTransform = s.Transform();
-                camera.Fov = s.Fov;
+                // the projection is a Frustum one (RasterOrigin): its window is the near-plane height of the fov, so a new
+                // fov takes a new window, else the old fov stays on screen
+                if (camera.Fov != s.Fov) { camera.Fov = s.Fov; RasterOrigin(); }
                 triggerCameraShown = true;
                 CameraAtPlacedView = false;   // the follow view is not shown; Show sets it again when the follow mode places the camera
                 if (TriggerCamera.Boss is { } boss)
@@ -1775,6 +1772,13 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
                 // stops placing it
                 if (triggerCameraShown) { camera.Fov = modeFov; RasterOrigin(); triggerCameraShown = false; }
                 UpdateCamera(delta);
+            }
+            if (localOrBoss)
+            {
+                // STILL-OPEN: what the client's move input reads of the camera in the local mode; here the shown camera's
+                // turn, as the follow mode's (Show) gives it, read after this frame's placement (not the last frame's)
+                var f = -camera.GlobalBasis.Z;
+                if (f.X != 0 || f.Z != 0) player.CameraYaw = Mathf.Atan2(-f.X, -f.Z);
             }
             // the listener at the camera target, turned as the camera (soundservice.cpp:975-999); without a target the client
             // leaves the listener where it was
