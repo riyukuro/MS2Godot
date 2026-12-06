@@ -395,6 +395,7 @@ static class Gms2Opcodes {
         [Outbound.RequestTaxi] = 0x49,
         [Outbound.RequestWorldmap] = 0x4B,
         [Outbound.EnterEventField] = 0x86,     // upstream RecvOp EnterEventField
+        [Outbound.FurnishingStorage] = 0x54,     // upstream RecvOp FurnishingStorage (shift +1 like RequestReport)
         [Outbound.RequestMoveEventField] = 0x55, // upstream RecvOp RequestMoveEventField
         [Outbound.Achieve] = 0x47,
         [Outbound.Mail] = 0x2D,

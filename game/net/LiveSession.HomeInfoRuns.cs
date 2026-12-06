@@ -19,7 +19,7 @@ namespace Ms2Godot.Net;
 /// homeoptpass:&lt;password&gt; sets the password through the home option dialog's apply (open type 1);
 /// homepwvisit:&lt;account id&gt;:&lt;password&gt; visits a home that asks for the password and answers the box; homemaid the maid dialog
 /// the maid's talk opened; homeresizeleave the blueprint designer move (plot mode 3 opens the size panel) and the return, whose
-/// field unload closes the panel.
+/// field unload closes the panel; homefurndestroy destroys the first furnishing storage stack (FurnishingStorage 6).
 /// </summary>
 public partial class LiveSession
 {
@@ -334,6 +334,19 @@ public partial class LiveSession
                         check("home resize: the field change closed the size panel", hud.FieldMoves > moves && closedAtUnload && !hud.HomeResizeIsOpen);
                     }
                     finally { FieldEntered -= Entered; }
+                    return true;
+                }
+                case "homefurndestroy":      // the first furnishing storage stack destroyed (FurnishingStorage 6); the reply's mode 4 drops it
+                {
+                    if (StoredFurnishing.Count == 0) { check("furnishing destroy: a stored stack to destroy", false); return true; }
+                    var (uid, id) = StoredFurnishing.First();
+                    int before = StoredFurnishing.Count;
+                    check("furnishing destroy: sent", SendFurnishingDestroy(uid));
+                    await until(() => !StoredFurnishing.ContainsKey(uid), 60 * 6);
+                    await frames(30);
+                    GD.Print($"live: furnishing destroy item {id} uid {uid}: stacks {before} -> {StoredFurnishing.Count}; sent {Count<FurnishingDestroyRequest>()}");
+                    check("furnishing destroy: FurnishingStorage 6 sent once", Count<FurnishingDestroyRequest>() == 1);
+                    check("furnishing destroy: the stack left the storage on the reply", !StoredFurnishing.ContainsKey(uid));
                     return true;
                 }
                 case "homemaid":             // after talk to the maid npc: the maid dialog its talk opened, then shut

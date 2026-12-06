@@ -675,6 +675,16 @@ public partial class LiveSession
         if (LiveCheck) GD.Print($"live: FurnishingStorage mode {m.Mode} item {m.ItemId} uid {m.Uid}");
     }
 
+    /// <summary>The destroy box's OK for a stored stack (UIUGCCubePaletteDialog::FUN_140eec330, uiugccubepalettedialog.cpp:1287-1298):
+    /// FurnishingStorage 6 with its uid; the reply's mode 4 drops it. Returns whether the request went out. STILL-OPEN: the palette
+    /// (W04) whose OnDestroyCubeItem opens the box for its selected cube.</summary>
+    public bool SendFurnishingDestroy(long uid)
+    {
+        if (game == null || !StoredFurnishing.ContainsKey(uid)) return false;
+        Send(new FurnishingDestroyRequest(uid));
+        return true;
+    }
+
     /// <summary>A scripted use of the nearest usable function cube within <paramref name="range"/> of the own pc: the request
     /// CFunctionCubeObject::vfunc_8 (@0x1412265d0, functioncubeobject.cpp:608-621) sends for it. Returns the cube, or null.
     /// STILL-OPEN: the action key does not reach vfunc_8 yet (the pc's interact target pick between cubes, objects and npcs).</summary>

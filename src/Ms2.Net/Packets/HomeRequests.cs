@@ -258,3 +258,20 @@ public sealed record HomeSummonRequest(string CubeId, string Name) : IOutPacket 
     public Outbound Op => Outbound.RequestCube;
     public void Write(ByteWriter w) { w.WriteByte(0x1e); w.WriteUnicodeString(CubeId ?? ""); w.WriteUnicodeString(Name ?? ""); }
 }
+
+/// <summary>CNetworkService::SendRetrieveFurnishingItem (@0x141538600, networkservice.cpp:491-499): FurnishingStorage u8 4, i64 the
+/// stored item's uid, i16 the bag slot the client picked for it (FUN_140a612b0 over the item's tab, the whole count), i32 the
+/// count. Not sent past the item's retrieve time (FUN_140528a90 must be in the future) or without a free slot (notice 0x44
+/// with the tab's name and s_warningBag instead).</summary>
+public sealed record FurnishingRetrieveRequest(long Uid, short Slot, int Count) : IOutPacket {
+    public Outbound Op => Outbound.FurnishingStorage;
+    public void Write(ByteWriter w) { w.WriteByte(4); w.WriteLong(Uid); w.WriteShort(Slot); w.WriteInt(Count); }
+}
+
+/// <summary>UIUGCCubePaletteDialog::FUN_140eec330 (@0x140eec330, uiugccubepalettedialog.cpp:1287-1298), the OK of the destroy box
+/// OnDestroyCubeItem opens for the selected cube (box 0x11, text 0xdf with the count): FurnishingStorage u8 6, i64 the cube's
+/// instance id (the stored stack's uid).</summary>
+public sealed record FurnishingDestroyRequest(long Uid) : IOutPacket {
+    public Outbound Op => Outbound.FurnishingStorage;
+    public void Write(ByteWriter w) { w.WriteByte(6); w.WriteLong(Uid); }
+}

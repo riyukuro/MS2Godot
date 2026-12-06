@@ -413,6 +413,7 @@ public enum Outbound : ushort {
     MinimapPing = 0xB1,     // SendOp MinimapPing (commonfiles/opcodes.h:480): UIMinimapDialog::SendMinimapPing
     RequestWorldmap = 0x4A, // SendOp RequestWorldmap (commonfiles/opcodes.h:379): UIWorldMapDialog::SendRequestWorldmapMode0 / Mode1
     EnterEventField = 0x85, // SendOp EnterEventField (commonfiles/opcodes.h:438): UIEnterEventFieldDialog::OnEnterConfirm (@0x140f40340), no body
+    FurnishingStorage = 0x53,   // SendOp FurnishingStorage (commonfiles/opcodes.h:388): CNetworkService::SendRetrieveFurnishingItem @0x141538600, UIUGCCubePaletteDialog::FUN_140eec330
     RequestMoveEventField = 0x54, // SendOp RequestMoveEventField (commonfiles/opcodes.h:389): UIWorldMapDialog::MoveByPortal (uiworldmapdialog.cpp:1510)
     SmartPush = 0x83,       // SendOp SmartPush (commonfiles/opcodes.h:436): CSmartPush::vfunc_5 (smartpush.cpp:322)
     NewsNotification = 0x63, // SendOp NewsNotification (commonfiles/opcodes.h:404): CWebBrowserService::SendNewsNotification (webbrowserservice.cpp:359)
