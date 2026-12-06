@@ -210,6 +210,21 @@ public class PetBagTests
     }
 
     [Test, GameData]
+    public void WithTheAutoItemUseDialogOpenTheRightClickGivesItTheItem()
+    {
+        // PetSlot::vfunc_14 (@0x140dbb340): with 0x4ef4 shown the item goes to FUN_140f4fc40, nothing is moved
+        var r = new Rig();
+        var added = new List<long>();
+        r.C.AutoItemUseOpen = () => true;
+        r.C.AutoItemUseAdd = it => added.Add(it.Uid);
+        r.C.OnCallback("notifySlotUse", new object[] { Slot(1), 1 });
+        Assert.That(added, Is.Empty, "an empty slot");
+        r.C.OnCallback("notifySlotUse", new object[] { Slot(0), 1 });
+        Assert.That(r.Sent, Is.Empty);
+        Assert.That(added, Is.EqualTo(new[] { BagUid }));
+    }
+
+    [Test, GameData]
     public void TheRightClickTakesTheItemBackAndTheDropsMoveIt()
     {
         var r = new Rig();

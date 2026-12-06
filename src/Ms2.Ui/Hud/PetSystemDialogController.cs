@@ -44,8 +44,14 @@ public partial class PetSystemDialogController : UiController, IDragSlotOwner
     public Action<long> Summon = _ => { };
     /// <summary>UIItemGetOptionDialog (0x4e6c) SetMode(0) then OpenDialog.</summary>
     public Action OpenItemGetOption = () => { };
-    /// <summary>OpenDialog(0x4ef4), the auto item use options (UIItemAutoUseOptionDialog, not ported); false when it is not.</summary>
+    /// <summary>OpenDialog(0x4ef4), the auto item use options (UIItemAutoUseOptionDialog); false when it did not open.</summary>
     public Func<bool> OpenAutoItemUse = () => false;
+    /// <summary>FUN_140cbe1c0(0x4ef4) found and shown (vfunc_55() == 0 / FUN_141924630): the auto item use dialog is open.</summary>
+    public Func<bool> AutoItemUseOpen = () => false;
+    /// <summary>UIItemAutoUseOptionDialog::FUN_140f4fc40: a pet bag item goes in the open dialog's rows.</summary>
+    public Action<Item> AutoItemUseAdd = _ => { };
+    /// <summary>FUN_14151f200: the shown box closes and the queue shows its next one.</summary>
+    public Action NextBox = MessageBoxQueue.Next;
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
     public Func<MessageBoxData, string> InputText = box => MessageBoxQueue.Layer?.InputText(box) ?? "";
     public Action<string> UpdateBoxError = text => MessageBoxQueue.Layer?.UpdateErrorMessage(text);
@@ -397,11 +403,11 @@ public partial class PetSystemDialogController : UiController, IDragSlotOwner
     // ---- the rename (PetInfoBasic::OnChangeName and its boxes) ---------------------------------------------------------
 
     /// <summary>OnChangeName (@0x140cb9900): box type 10 with FormatStringId(0xc0a, limit / 2, limit) and a text input of
-    /// PetNameLengthMax characters, answered by <see cref="OnNameBox"/>. STILL-OPEN: the client returns first while the auto
-    /// item use dialog (0x4ef4, not ported) is open.</summary>
+    /// PetNameLengthMax characters, answered by <see cref="OnNameBox"/>; nothing while the auto item use dialog (0x4ef4) is
+    /// open.</summary>
     public void OnChangeName()
     {
-        if (Model == null) return;
+        if (Model == null || AutoItemUseOpen()) return;
         int limit = Model.Tables.PetNameLengthMax;
         var box = MessageBoxQueue.CreateWithCallback(ClientFormat.Format(Id(0xc0a), limit / 2, limit), 10, OnNameBox);
         box.SetInput(2, "", limit, 0, 0);
@@ -412,8 +418,8 @@ public partial class PetSystemDialogController : UiController, IDragSlotOwner
     /// FUN_140cb9ba0: needs the local player. The yes: the input trimmed of ','; empty or 32+ characters keeps the box;
     /// CheckPetName's error goes on the box's error line; without the pet info the box stays; a new name asks in box 1
     /// (state above 0: FormatStringId(0xc19, name), else FormatStringId(0xc1a, PetChangeNameMerat, name)) with the name as its
-    /// string arg, answered by <see cref="SendRename"/>; the same name puts GetStringCommon(0xc1b) on the error line. The box
-    /// stays (false) after a yes; any other button closes it. STILL-OPEN: FUN_14151f200 before the confirm is not ported.
+    /// string arg, answered by <see cref="SendRename"/>, after the name box is closed (FUN_14151f200); the same name puts
+    /// GetStringCommon(0xc1b) on the error line. The callback answers false after a yes; any other button closes the box.
     /// </summary>
     public bool OnNameBox(int result, MessageBoxData box)
     {
@@ -433,6 +439,7 @@ public partial class PetSystemDialogController : UiController, IDragSlotOwner
             string text = info.State > 0
                 ? ClientFormat.Format(Id(0xc19), name)
                 : ClientFormat.Format(Id(0xc1a), Model.Tables.PetChangeNameMerat, name);
+            NextBox();
             var confirm = MessageBoxQueue.CreateWithCallback(text, 1, SendRename);
             confirm.AddStringArg(name);
             ShowBox(confirm);
@@ -495,10 +502,14 @@ public sealed class PetInfoPage : PetSystemTab
         if (name.Equals("OnChangeName", StringComparison.OrdinalIgnoreCase)) { c.OnChangeName(); return true; }    // PetInfoBasic::vfunc_6
         if (name.Equals("OnAutoItemUse", StringComparison.OrdinalIgnoreCase))                                        // PetInfoSkill::vfunc_6
         {
-            if (!c.OpenAutoItemUse()) Console.WriteLine("pet window: the auto item use options (0x4ef4) are not ported");
+            if (!c.OpenAutoItemUse()) Console.WriteLine("pet window: the auto item use options (0x4ef4) did not open");
             return true;
         }
-        if (name.Equals("OnAutoItemPick", StringComparison.OrdinalIgnoreCase)) { c.OpenItemGetOption(); return true; }
+        if (name.Equals("OnAutoItemPick", StringComparison.OrdinalIgnoreCase))                                       // @0x140cbb750
+        {
+            if (!c.AutoItemUseOpen()) c.OpenItemGetOption();
+            return true;
+        }
         return false;
     }
 

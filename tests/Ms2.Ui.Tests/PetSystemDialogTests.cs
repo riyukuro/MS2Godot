@@ -227,6 +227,44 @@ public class PetSystemDialogTests
     }
 
     [Test, GameData]
+    public void TheRenameClosesTheNameBoxBeforeTheConfirm()
+    {
+        // FUN_140cb9ba0 calls FUN_14151f200 (the shown box closes, the queue moves on) before it shows the confirm
+        var order = new List<string>();
+        var r = new Rig(before: x =>
+        {
+            x.C.NextBox = () => order.Add("next");
+            x.C.ShowBox = b => { x.Boxes.Add(b); order.Add("show " + b.Type); };
+        });
+        r.C.OnChangeName();
+        r.Input = "Newname";
+        var ask = r.Boxes[0];
+        Assert.That(ask.Callback(0, ask), Is.False);
+        Assert.That(order, Is.EqualTo(new[] { "show 10", "next", "show 1" }));
+    }
+
+    [Test, GameData]
+    public void WithTheAutoItemUseDialogOpenTheRenameAndThePickDoNothing()
+    {
+        // OnChangeName (@0x140cb9900) and the auto pick row (@0x140cbb750) return first while 0x4ef4 is shown
+        bool open = true;
+        int picks = 0;
+        var r = new Rig(before: x =>
+        {
+            x.C.AutoItemUseOpen = () => open;
+            x.C.OpenItemGetOption = () => picks++;
+        });
+        r.Page();
+        r.C.OnCallback("OnChangeName", Array.Empty<object>());
+        r.C.OnCallback("OnAutoItemPick", Array.Empty<object>());
+        Assert.That((r.Boxes.Count, picks), Is.EqualTo((0, 0)));
+        open = false;
+        r.C.OnCallback("OnChangeName", Array.Empty<object>());
+        r.C.OnCallback("OnAutoItemPick", Array.Empty<object>());
+        Assert.That((r.Boxes.Count, picks), Is.EqualTo((1, 1)));
+    }
+
+    [Test, GameData]
     public void ANameTheCheckerRefusesGoesOnTheErrorLine()
     {
         var r = new Rig();

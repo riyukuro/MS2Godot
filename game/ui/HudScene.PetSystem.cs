@@ -65,6 +65,9 @@ public partial class HudScene
         c.Unsummon = live.UnsummonPet;
         c.Summon = live.SummonPetFromWindow;
         c.OpenItemGetOption = () => OpenItemGetOption(0);
+        c.OpenAutoItemUse = OpenItemAutoUse;
+        c.AutoItemUseOpen = () => ItemAutoUseOpen;
+        c.AutoItemUseAdd = item => itemAutoUse?.AddFromPetInventory(item);
         c.Unloaded += ClosePetSystemMovie;
         petSystem = c;
         petSystemMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));

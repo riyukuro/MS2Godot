@@ -180,11 +180,16 @@ public partial class PetSystemDialogController : IPetSlotOwner
     }
 
     /// <summary>PetSlot::vfunc_14 (@0x140dbb340): the slot's item back into the inventory: its tab (FUN_140a617f0) and the
-    /// slot for its whole count (FUN_140a612b0), MoveItemFromPetInventory. 0 for an empty slot. STILL-OPEN: with the auto
-    /// item use dialog (0x4ef4, not ported) open the client gives it the item id instead (FUN_140f4fc40).</summary>
+    /// slot for its whole count (FUN_140a612b0), MoveItemFromPetInventory. 0 for an empty slot. With the auto item use
+    /// dialog (0x4ef4) open the item goes in its rows instead (FUN_140f4fc40).</summary>
     public bool PetSlotRightClick(int index)
     {
         if (PetSlotItem(index) is not { } e) return false;
+        if (AutoItemUseOpen())
+        {
+            if (AsItem(e) is { } item) AutoItemUseAdd(item);
+            return true;
+        }
         var inv = InventoryBag();
         int slot = -1;
         if (inv != null) slot = inv.SlotForIncoming(inv.TabOfItem(e.Id), e, e.Amount);
