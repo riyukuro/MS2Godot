@@ -117,10 +117,12 @@ public sealed class TalkPanelSettingController : UiController
         return true;
     }
 
-    /// <summary>The dialog's close button (OnCloseDialog, :236) runs vfunc_69's removal before the close.</summary>
+    /// <summary>The dialog's close button (OnCloseDialog, :236) runs vfunc_69's removal before the close. The client matches
+    /// the movie's names with _stricmp (vfunc_28, :177-236); the movie sends "OnOk", "eventApply", "eventInitialize" and
+    /// "OnCloseDialog".</summary>
     public override bool OnCallbackBeforeDialog(string name, object[] args)
     {
-        if (name != "onclosedialog") return false;
+        if (!string.Equals(name, "onclosedialog", StringComparison.OrdinalIgnoreCase)) return false;
         RemoveUnappliedTab();
         Close();
         return true;
@@ -129,7 +131,7 @@ public sealed class TalkPanelSettingController : UiController
     /// <summary>vfunc_28 (@0x141b22c60, :177).</summary>
     public override bool OnCallback(string name, object[] args)
     {
-        switch (name)
+        switch (name.ToLowerInvariant())
         {
             case "onok": if (Apply(TabName()) == 1) Close(); return true;
             case "eventinitialize": EventInitialize(); return true;

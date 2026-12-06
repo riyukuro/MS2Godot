@@ -94,7 +94,7 @@ public partial class HudTests
         Assert.That((r.Log.Global, tab.Screen.FontSize, r.Log.GlobalScreen.FontSize), Is.EqualTo((false, 14, 14)));
         Assert.That(r.Boxes, Is.Empty);
         // OK applies again and closes: the new tab state clears; the window's next save has the renamed tab
-        Assert.That(r.Dialog.OnCallback("onok", Array.Empty<object>()), Is.True);
+        Assert.That(r.Dialog.OnCallback("OnOk", Array.Empty<object>()), Is.True);
         r.EndClose();
         Assert.That((r.Dialog.IsClosed, r.Log.NewTabMode, r.Log.NewTabWindow), Is.EqualTo((true, 0, (MessengerController)null)),
             string.Join(" | ", r.Boxes.Select(b => b.Msg)));
@@ -136,8 +136,8 @@ public partial class HudTests
         // applied once (eventApply), the close button keeps it
         r.Window.AddAdditiveTab();
         made = r.Window.CurrentTab.Name;
-        r.Dialog.OnCallback("eventapply", Array.Empty<object>());
-        Assert.That(r.Dialog.OnCallbackBeforeDialog("onclosedialog", Array.Empty<object>()), Is.True);
+        r.Dialog.OnCallback("eventApply", Array.Empty<object>());
+        Assert.That(r.Dialog.OnCallbackBeforeDialog("OnCloseDialog", Array.Empty<object>()), Is.True);
         r.EndClose();
         Assert.That(r.Dialog.IsClosed, Is.True);
         Assert.That(r.Window.Tabs.Select(t => t.Name), Does.Contain(made));
