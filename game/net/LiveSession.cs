@@ -4861,6 +4861,8 @@ public partial class LiveSession : Node
                 GD.Print($"live: preview pet turned: view {pvHud.PetPreviewScripted()?.ToString() ?? "none"}");
                 Shot("preview_pet_turned.png");
                 pvHud.PetCollectScripted(1);
+                await Frames(120);
+                GD.Print($"live: preview pet collect card: {pvHud.PetSystemCallbackScripted("OnCollectAvatar", petItem)}");   // a card's click
                 await Frames(180);
                 GD.Print($"live: preview pet collect: view {pvHud.PetPreviewScripted()?.ToString() ?? "none"}");
                 Shot("preview_pet_collect.png");
@@ -5205,9 +5207,15 @@ public partial class LiveSession : Node
                 string price = parts.Length > 1 ? parts[1] : "10";
                 async Task Tab(int i)
                 {
-                    bool clicked = bmHud.ClickBlackMarket("m_buttonBar", "tab:" + i);
-                    if (!clicked) bmHud.BlackMarketDialog?.OnCallback("onChangeTab", new object[] { i });
-                    GD.Print($"live: bm meso tab {i} {(clicked ? "clicked" : "by onChangeTab")}");
+                    // The movie's meso pages sit behind its Items/Mesos radio: m_radioMeso, then the button bar's
+                    // Search/List (/one-unit) button; the movie shows the page and sends onChangeTab itself.
+                    bool radio = bmHud.BlackMarketDialog?.CurrentPage < 2 && bmHud.ClickBlackMarket("find:m_radioMeso");
+                    if (radio) await Frames(30);
+                    bool clicked = bmHud.ClickBlackMarket("m_buttonBar", "tab:" + (i - 2));
+                    await Frames(30);
+                    bool reached = bmHud.BlackMarketDialog?.CurrentPage == i;
+                    if (!reached) bmHud.BlackMarketDialog?.OnCallback("onChangeTab", new object[] { i });
+                    GD.Print($"live: bm meso tab {i} {(reached ? "clicked" : "by onChangeTab")} (radio {radio}, bar {clicked})");
                     await Frames(120);
                 }
                 await Tab(2);
