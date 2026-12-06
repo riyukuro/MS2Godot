@@ -275,6 +275,52 @@ public class MeratMarketDialogTests
         Assert.That(MeratMarketDialogController.IsShopCategory(40300), Is.False);
     }
 
+    /// <summary>FillSearchData (@0x14130fc10, uimeratmarketdialog.cpp:6624-6636) through FUN_140ec1da0: on a list tab the
+    /// movie's gender is kept only on a sortGender tab and its job only on a sortJob tab of the list (110000 on tab 3).</summary>
+    [Test, GameData]
+    public void TheSortTabOfTheCategoryKeepsTheGenderOrTheJobFilter()
+    {
+        var (_, model) = Tables();
+        var sent = new List<IOutPacket>();
+        var c = new MeratMarketDialogController { Send = sent.Add, Categories = new ShopCategoryTable(packs) };
+        var (host, _, _) = Load(c, model);
+        c.OnCallback("onChangeTab", new object[] { 3 });
+        Assert.That(c.CurrentListId(), Is.EqualTo(110000));
+        MeratSearchCond Search(int category)
+        {
+            sent.Clear();
+            var data = host.Obj(("categoryIndex", category), ("page", 1), ("gender", 1), ("sort", host.Obj(("sortValue", 1))), ("sortJob", host.Obj(("jobCode", 10))));
+            c.OnCallback("onChangeList", new object[] { data });
+            c.Tick();
+            return sent.OfType<MeretMarketSearchRequest>().Single().Cond;
+        }
+        var outfit = Search(102);   // <tab id="102" sortGender="true">
+        Assert.That((outfit.Kind, outfit.Mask), Is.EqualTo(((byte)2, 0xfff)), "the female filter kept, the job dropped");
+        var weapon = Search(112);   // <tab id="112" sortJob="true">
+        Assert.That((weapon.Kind, weapon.Mask), Is.EqualTo(((byte)3, 2)), "the gender dropped, the level 10 job mask kept");
+        var none = Search(300);     // not a tab of 110000
+        Assert.That((none.Kind, none.Mask), Is.EqualTo(((byte)3, 0xfff)));
+    }
+
+    /// <summary>CShopCategoryTable's sort tabs on both data sets: the merat market list 110000 and the item design list 99999
+    /// (BuildShopTabs(99999): the static tabs; FUN_141b41090 keeps the sort tabs with their sortGender).</summary>
+    [Test, GameData]
+    public void TheSortTabsKeepTheirGenderAndJobFlags()
+    {
+        Tables();
+        var t = new ShopCategoryTable(packs);
+        Assert.That(t.SortFlags(110000, 102), Is.EqualTo((true, false)));
+        Assert.That(t.SortFlags(110000, 112), Is.EqualTo((false, true)));
+        Assert.That(t.SortFlags(0, 102), Is.EqualTo((false, false)), "FUN_140ec1da0 returns for category 0");
+        Assert.That(t.SortFlags(110000, 99), Is.EqualTo((false, false)));
+        var design = t.StaticTabs(99999);
+        Assert.That(design.Select(x => x.Id), Is.EqualTo(new[] { 0, 60001, 60002, 60003, 60004, 60005, 60006, 60007, 60008, 60009, 60010, 60011 }));
+        Assert.That(design.All(x => x.IsSort), Is.True);
+        Assert.That(design.Select(x => x.SortGender), Is.EqualTo(Enumerable.Repeat(true, 10).Concat(new[] { false, false })));
+        var tables = new GameTables(packs, "en");
+        Assert.That(design.Select(x => tables.CategoryName(x.NameId)), Has.All.Not.Empty, "string table 13 names every design category");
+    }
+
     [Test, GameData]
     public void ACategoryAboveTheShopListsIsSearchedNotAskedAsAShopList()
     {

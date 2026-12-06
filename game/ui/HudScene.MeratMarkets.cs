@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Ms2.Ui;
@@ -15,6 +16,17 @@ namespace Ms2Godot.Ui;
 /// </summary>
 public partial class HudScene
 {
+    ShopCategoryTable shopCategories;
+    /// <summary>TSingleton&lt;CShopCategoryTable&gt;: one table for the merat market search and the item design categories.</summary>
+    ShopCategoryTable ShopCategories => shopCategories ??= new ShopCategoryTable(assets.Packs);
+
+    /// <summary>UIUGCItemEditDialog's dpCategory (vfunc_65 @0x141b3ce00 BuildShopTabs(99999), FUN_141b41090
+    /// uiugcitemeditdialog.cpp:1246-1266): the static tabs of shop category 99999 that are sort tabs, each with its name (string
+    /// table 13), id and sortGender.</summary>
+    IReadOnlyList<UgcCategory> UgcItemCategories()
+        => ShopCategories.StaticTabs(99999).Where(t => t.IsSort)
+            .Select(t => new UgcCategory(hudModel.Tables.CategoryName(t.NameId), t.Id, t.SortGender)).ToList();
+
     MeratMarketDialogController meratMarket;
     MovieDialog meratMarketMovie;
     MeratMarketRegisterDialogController meratRegister;
@@ -49,6 +61,7 @@ public partial class HudScene
             RedBalance = () => hudModel.Player.RedMerat,
             PlayerGender = () => hudModel.Player.Gender,
             PlayerJob = () => hudModel.Player.SubJob,
+            Categories = ShopCategories,
             BanText = BanTextOrNull,
             OpenTab = tab,
             Command = (name, args) => GD.Print($"merat market: {name} is not in this HUD"),

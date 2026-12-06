@@ -66,6 +66,8 @@ public sealed class MeratMarketDialogController : UiController
     public Func<string> MarketNotice = () => "";
     /// <summary>The local player's gender (0 male, 1 female) and job group (200 none).</summary>
     public Func<int> PlayerGender = () => 0, PlayerJob = () => 200;
+    /// <summary>CShopCategoryTable: the sort tabs' gender / job flags the search reads (FUN_140ec1da0).</summary>
+    public ShopCategoryTable Categories = ShopCategoryTable.Empty;
     /// <summary>The jobs of the drop-down (FUN_140222be0 and the job table): the job code and its name.</summary>
     public Func<IReadOnlyList<(int Code, string Name)>> Jobs = () => Array.Empty<(int, string)>();
     /// <summary>CBanTextChecker on the search text: the message, null when it passes.</summary>
@@ -320,7 +322,12 @@ public sealed class MeratMarketDialogController : UiController
         200 => 0xfff, 1 => 1, 10 => 2, 20 => 4, 30 => 8, 40 => 0x10, 50 => 0x20, 60 => 0x40, 70 => 0x80, 80 => 0x100, 90 => 0x200, 100 => 0x400, 110 => 0x800, _ => 0,
     };
 
-    /// <summary>FillSearchData (@0x14130fc10): the movie's gender, sort, level and page into the condition.</summary>
+    /// <summary>CurrentListId (@0x14130ab70): the category list of tabs 1 / 2 / 3 (100000 / 100001 / 110000), else 0.</summary>
+    public int CurrentListId() => Tab switch { 1 => 100000, 2 => 100001, 3 => 110000, _ => 0 };
+
+    /// <summary>FillSearchData (@0x14130fc10, uimeratmarketdialog.cpp:6584-6650): the movie's gender, sort, level and page into
+    /// the condition. The movie's gender and job are kept on the search tab (8), when forced, or when the category's sort tab
+    /// of the current list sets sortGender / sortJob (FUN_140ec1da0); else 2 and 200.</summary>
     void FillSearchData(object data, bool force)
     {
         int gender = 2, job = 200;
@@ -334,8 +341,9 @@ public sealed class MeratMarketDialogController : UiController
             if (!Rt.IsNullish(sj)) job = (int)Rt.ToNumber(Host.Get(sj, "jobCode"));
             SearchPage = (int)Rt.ToNumber(Host.Get(data, "page"));
         }
-        SearchGender = Tab == 8 || force ? gender : 2;
-        SearchLevel = Tab == 8 || force ? job : 200;
+        var (byGender, byJob) = Tab == 8 || force ? (true, true) : Categories.SortFlags(CurrentListId(), Category);
+        SearchGender = byGender ? gender : 2;
+        SearchLevel = byJob ? job : 200;
         SearchCurrency = Tab switch { 1 => 1, 2 => 2, _ => 0 };
         SearchBack = false;
     }

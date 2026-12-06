@@ -4481,6 +4481,7 @@ public partial class HudScene : Node, IUiStageHost
             EmptySlotCount = tab => EmptyBagCells(live?.Inventory, tab),   // FUN_140ebcc20 (uimeratmarketcommon.cpp:425-453)
             ItemTab = id => live?.Inventory?.TabOfItem(id) ?? -1,
             InventoryTabName = InventoryTabName,
+            Categories = UgcItemCategories,
             EditItemUid = editItemUid,
         };
         if (!c.Open()) return null;
