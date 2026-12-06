@@ -115,6 +115,7 @@ public class DialogDepthLayerTests
         [typeof(HighlightGameMenuController)] = 0xe,        // uihighlightgamemenu.cpp:406
         [typeof(DungeonLobbyController)] = 0x16,            // uidungeonlobby.cpp:48
         [typeof(ChangeJobDialogController)] = 0x23,         // UIChangeJobDialog ctor @0x140bd7e10
+        [typeof(GambleDialogController)] = 0xc,             // UIGambleDialog ctor @0x141935200, uigambledialog.cpp:67
     };
 
     /// <summary>The movie's ItemGetOptionDialog constructor calls setTopMostEnable(false): a click on it sends nothing.</summary>

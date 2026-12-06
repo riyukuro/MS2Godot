@@ -15,8 +15,9 @@ public sealed class RandomCouponController : UiController
     public override string Movie => "uirandomcoupon";
     protected override string EntityMethod => "setSalePick";
     protected override bool IsDialog => false;
-    /// <summary>The ctor's m_2c 0x23 is the movie's layer; the show then adds it to layer 4 (vfunc_2).</summary>
-    public override int LoadLayer => CommonDepth.Scene;
+    /// <summary>The ctor's m_2c 0x23 (uirandomcoupon.cpp:81): the show loads the movie there (UIHeadUpDisplay::vfunc_2,
+    /// LoadSwf(m_2c)), then adds the entity to the swf entity manager's layer 4 (vfunc_2 @0x140bfea40).</summary>
+    public override int LoadLayer => CommonDepth.GuideEvent;
     public override string TypeName => Name;
     public const string Name = "RandomCoupon";
     public const int UiId = 0x4f99;
