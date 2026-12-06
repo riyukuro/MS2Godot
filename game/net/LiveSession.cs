@@ -3578,7 +3578,7 @@ public partial class LiveSession : Node
                 var r = p.Reader();
                 var c = ChatMessage.Read(r);                // UIMessengerBrowser::vfunc_84 (uimessenger.cpp:2829); no ExpectEnd: the client ignores trailing bytes
                 UserChat?.Invoke(c, () => WeddingChatHall.Read(r));
-                if (LiveCheck) GD.Print($"live: chat type 0x{c.Type:x} from {c.Name}{(c.Common ? $" common {c.CommonId}" : "")}");
+                if (LiveCheck) GD.Print($"live: chat type 0x{c.Type:x} from {c.Name}{(c.Common ? $" common {c.CommonId}" : "")} text {c.Text}");
             }
             else if (game.Is(p, Inbound.UserChatItemLink))
             {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
@@ -1806,12 +1807,13 @@ public partial class LiveSession
             }
             if (step.StartsWith("tooltip:gather:"))      // tooltip:gather:<interact id>: the own pc put at that gathering object (no walk) until the action key's current action is gathering (4); the action tooltip (UIActionTooltip 0x4e5c) shows the gathering caption with the key, a shot; then the key starts the gathering and the tooltip hides while it runs (StateInteraction 0x19) and is back after it
             {
-                int id = int.Parse(step[15..]);
+                bool byRecipe = step[15..].StartsWith('r');      // tooltip:gather:r<recipe id>: the nearest object of that gathering recipe
+                int id = int.Parse(byRecipe ? step[16..] : step[15..]);
                 var tfc = flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) as FieldContents;
                 var tip = hud.ActionTooltip;
                 var io = live.InteractObjects;
                 Ms2.Ui.LiveInteractObject o = null;
-                await until(() => live.player != null && (o = io?.All.FirstOrDefault(x => x.RowId == id)) != null, 60 * 20);
+                await until(() => live.player != null && (o = io?.All.FirstOrDefault(x => byRecipe ? x.Row?.GatheringRecipeId == id && x.State != 2 : x.RowId == id)) != null, 60 * 20);
                 Check($"{step}: the gathering object in the field ({o?.Name}, state {o?.State})", o != null && tfc != null && tip != null);
                 if (o == null || tfc == null || tip == null) continue;
                 live.player.GlobalPosition = FieldBuilder.ToGodotPoint(o.Position) + new Vector3(40, 5, 0);
@@ -1834,6 +1836,129 @@ public partial class LiveSession
                 await until(() => tip.ShownAction == 4, 60 * 3);
                 GD.Print($"live: combat {step}: after the gathering: tooltip action {tip.ShownAction}, caption \"{tip.ShownText}\"");
                 Check($"{step}: the tooltip is back after the gathering", tip.ShownAction == 4 || live.ActionKeyCode(tfc.CurrentAction) != 4);
+                continue;
+            }
+            if (step.StartsWith("fish:"))      // fish:<rod item id>[:<secs>]: the rod given when missing, the pc faced to each side in turn and the rod used from the bag until the server prepares the cast (Fishing 0), the float and its cubes, the action key's cast (Fishing 9) once the fish line allows it, the bite, the float game (the action key tapped), the result (Fishing 8 sent, the result packet)
+            {
+                var fp = step[5..].Split(':');
+                int rodId = int.Parse(fp[0]);
+                int fishSecs = fp.Length > 1 ? int.Parse(fp[1]) : 120;
+                var me = live.player;
+                var ffc = flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) as FieldContents;
+                if (!GodotObject.IsInstanceValid(me) || ffc == null) { Check($"{step}: the player and the field", false); continue; }
+                Ms2.Net.Packets.FishingMessage.Result got = null;
+                var errors = new List<string>();
+                int cubeMsgs = 0;
+                Action<Ms2.Net.Packets.FishingMessage> onFish = m =>
+                {
+                    if (m is Ms2.Net.Packets.FishingMessage.Result r) got = r;
+                    else if (m is Ms2.Net.Packets.FishingMessage.Error e) errors.Add($"error {e.Code}");
+                    else if (m is Ms2.Net.Packets.FishingMessage.Cubes) cubeMsgs++;
+                };
+                live.FishingMessageReceived += onFish;
+                if (!live.Items.All.Any(e => e.Id == rodId)) { hud.SubmitChatLine($"/item {rodId}"); await until(() => live.Items.All.Any(e => e.Id == rodId), 60 * 5); await frames(30); }
+                Check($"{step}: rod {rodId} in the bag", live.Items.All.Any(e => e.Id == rodId));
+                // the server fishes the blocks ahead and below (FishingManager.GetFishingBlocks): the four faces are tried
+                var faces = new[] { new Vector3(1, 0, 0), new Vector3(-1, 0, 0), new Vector3(0, 0, 1), new Vector3(0, 0, -1) };
+                foreach (var face in faces)
+                {
+                    me.Face(face);
+                    await frames(20);
+                    long uid = 0;
+                    for (int t = 0; t < 20 && (uid = hud.UseItemScripted(rodId)) < 0; t++) await frames(10);
+                    await frames(10);
+                    GD.Print($"live: combat {step}: rod used {uid} ({hud.UseItemWhy}) facing {face}");
+                    await until(() => live.Fishing.Fishing || errors.Count > 0, 60 * 4);
+                    if (live.Fishing.Fishing) break;
+                    GD.Print($"live: combat {step}: not fishing facing {face}: {string.Join(" ", errors)}");
+                    errors.Clear();
+                }
+                bool started = live.Fishing.Fishing;
+                Check($"{step}: the server prepared the cast (rod uid {live.Fishing.RodUid})", started);
+                if (!started) { live.FishingMessageReceived -= onFish; continue; }
+                await until(() => live.Fishing.FloatPosition != null && live.Fishing.Cubes.Count > 0, 60 * 10);
+                GD.Print($"live: combat {step}: float {live.Fishing.FloatPosition} cell {live.Fishing.FloatCell}, cubes {live.Fishing.Cubes.Count}, fish at the float {(live.Fishing.Cubes.TryGetValue(live.Fishing.FloatCell, out var fc) ? fc.FishId : 0)}");
+                Check($"{step}: the float and the fish cubes arrived", live.Fishing.FloatPosition != null && live.Fishing.Cubes.Count > 0);
+                Shot("fishing_float.png");
+                // the action key casts once the fish line's wait timer is over and a fish is at the float's cell
+                await until(() => live.PollFishingCast() && ffc.CurrentAction == Ms2.Ui.ActionKeyTarget.Fishing, 60 * 20);
+                Check($"{step}: the fishing key is the current action and the poll allows the cast (action {ffc.CurrentAction})", ffc.CurrentAction == Ms2.Ui.ActionKeyTarget.Fishing && live.PollFishingCast());
+                Shot("fishing_cast_tooltip.png");
+                bool shot = false;
+                for (int f = 0, last = -9999; f < 60 * fishSecs && got == null; f++)
+                {
+                    await frames(1);
+                    if (f - last > 60 * 6 && live.Fishing.BiteEnd == 0 && !hud.FishingFloatOpenScripted && live.PollFishingCast())
+                    {
+                        last = f;
+                        await PressActionKey(frames);       // FishingAction::vfunc_2: Fishing mode 9 with the float's cell
+                        GD.Print($"live: combat {step}: cast sent (bite end {live.Fishing.BiteEnd})");
+                    }
+                    if (hud.FishingFloatOpenScripted)
+                    {
+                        if (!shot) { shot = true; GD.Print($"live: combat {step}: float game {hud.FishingFloatText()}"); Shot("fishing_float_game.png"); }
+                        if (f % 20 == 0) { hud.FishingFloatKeyScripted(true); await frames(8); hud.FishingFloatKeyScripted(false); }
+                    }
+                }
+                Check($"{step}: the float game opened on a bite", shot);
+                await until(() => got != null, 60 * 10);
+                Check($"{step}: the result arrived ({(got == null ? "none" : $"fish {got.FishId} size {got.Size} success {got.Success}")})", got != null);
+                await frames(30);
+                Shot("fishing_result.png");
+                GD.Print($"live: combat {step}: result {(got == null ? "none" : $"fish {got.FishId} size {got.Size} success {got.Success}")}, mastery {live.Mastery.Get(1)}");
+                live.FishingMessageReceived -= onFish;
+                hud.SubmitChatLine("/fishstop");
+                if (live.Fishing.Fishing) live.FishingStop();
+                await frames(60);
+                continue;
+            }
+            if (step.StartsWith("mastery:craft:") || step.StartsWith("mastery:scroll:"))      // mastery:craft:<recipe id> / mastery:scroll:<recipe id>: the mastery dialog's craft box for the recipe answered (the count it holds, 1), the cast, the craft sent (Mastery 2 / EnchantScroll 4) and the answer
+            {
+                bool scroll = step.StartsWith("mastery:scroll:");
+                int rid = int.Parse(step[(scroll ? 15 : 14)..]);
+                int before = live.Items.All.Sum(e => e.Amount);
+                GD.Print($"live: combat {step}: precheck {(scroll ? "-" : hud.MasteryCraftBlockedScripted(rid))}, items {before}");
+                bool opened = false;
+                for (int t = 0; t < 20 && !(opened = hud.MasteryCraftBoxScripted(rid, scroll)); t++) await frames(10);
+                await frames(15);
+                var box = hud.ShownBoxScripted();
+                GD.Print($"live: combat {step}: box {(box == null ? "none" : $"type 0x{box.Type:x} \"{box.Msg}\"")}");
+                Check($"{step}: the craft box opened", opened && box != null);
+                Shot(scroll ? "mastery_scroll_box.png" : "mastery_craft_box.png");
+                if (box == null) continue;
+                hud.BagBoxAnswerScripted(box, 0, box.Extra);
+                await frames(10);
+                var st = hud.MasteryCraftStateScripted();
+                GD.Print($"live: combat {step}: craft state type {st.Type} total {st.Total} done {st.Done} pending {st.Pending}");
+                Check($"{step}: the craft started (total {st.Total})", st.Total >= 1);
+                await frames(90);
+                Shot(scroll ? "mastery_scroll_cast.png" : "mastery_craft_cast.png");
+                await until(() => hud.MasteryCraftStateScripted().Total == 0, 60 * 15);
+                await frames(60);
+                int after = live.Items.All.Sum(e => e.Amount);
+                GD.Print($"live: combat {step}: craft done: state {hud.MasteryCraftStateScripted()}, item amounts {before} -> {after}");
+                Check($"{step}: the craft ran out and the bag changed ({before} -> {after})", hud.MasteryCraftStateScripted().Total == 0 && after != before);
+                Shot(scroll ? "mastery_scroll_done.png" : "mastery_craft_done.png");
+                continue;
+            }
+            if (step.StartsWith("darkstream:"))      // darkstream:<dungeon room id>[:<secs>]: the room made through the GM dungeon command (the client's create request path), the DarkStream packets the field sends counted (Open 0, score 1, result 2), the score dialog (0x4ee4) and the result window shot
+            {
+                var dp = step[11..].Split(':');
+                int room = int.Parse(dp[0]);
+                int dsecs = dp.Length > 1 ? int.Parse(dp[1]) : 90;
+                var modes = new List<string>();
+                Action<Ms2.Net.Packets.DarkStreamPacket> onDs = p => modes.Add($"{p.Mode}");
+                live.DarkStreamReceived += onDs;
+                hud.SubmitChatLine($"/dungeon {room}");
+                await until(() => modes.Count > 0, 60 * dsecs);
+                GD.Print($"live: combat {step}: field {live.FieldId}, DarkStream modes [{string.Join(" ", modes)}], score dialog {hud.DarkStreamScoreOpenScripted}");
+                Check($"{step}: the field sent DarkStream (field {live.FieldId})", modes.Count > 0);
+                await frames(60);
+                Shot("darkstream_open.png");
+                await until(() => modes.Contains("2"), 60 * 30);
+                GD.Print($"live: combat {step}: DarkStream modes [{string.Join(" ", modes)}], result {hud.DarkStreamResultScripted}");
+                if (modes.Contains("2")) { await frames(60); Shot("darkstream_result.png"); }
+                live.DarkStreamReceived -= onDs;
                 continue;
             }
             if (step.StartsWith("holdattack:"))      // holdattack:<npc id>:<frames>: spawns the npc, holds on to it by the action key (as hold:), then the attack key held down for that many frames through the input path (a player's press), the own state, skill and target each 10 frames with shots, released, and the state 2 s later

@@ -468,4 +468,34 @@ public partial class HudScene
 
     /// <summary>Harness: gives the player back to the keyboard.</summary>
     public void DriveEnd() { if (player != null) { player.Input2 = Vector2.Zero; player.ScriptDriven = false; } }
+
+    /// <summary>Harness: whether the fishing float game is open, and its words for the log.</summary>
+    public bool FishingFloatOpenScripted => FishingFloatOpen;
+
+    /// <summary>Harness: the fishing action key's press or release as the float dialog reads it (UIFishingFloatDialog::vfunc_13);
+    /// false when the dialog is not open.</summary>
+    public bool FishingFloatKeyScripted(bool pressed)
+    {
+        if (!FishingFloatOpen) return false;
+        fishingFloat.ActionKeyEvent(pressed);
+        return true;
+    }
+
+    /// <summary>Harness: whether the dark stream score dialog (0x4ee4) is open, and the result window's words.</summary>
+    public bool DarkStreamScoreOpenScripted => ScoreDialogOpen;
+    public string DarkStreamResultScripted => DarkStreamResultText();
+
+    /// <summary>Harness: the mastery dialog opened if closed, then the craft button's box for a recipe of the shown tab (the
+    /// crafting tabs' OnCraftOk -> OpenCraftBox; the magic scroll tab's -> CraftMagicScroll). False when the dialog is not up.</summary>
+    public bool MasteryCraftBoxScripted(int recipeId, bool scroll)
+    {
+        if (!MasteryOpen) OpenMastery();
+        if (mastery == null || masteryMovie?.Loaded != true) return false;
+        if (scroll) mastery.CraftMagicScroll(recipeId); else mastery.OpenCraftBox(recipeId);
+        return true;
+    }
+
+    /// <summary>Harness: the mastery craft's state (type, total, done, pending) and why a recipe's precheck would refuse it.</summary>
+    public (int Type, int Total, int Done, bool Pending) MasteryCraftStateScripted() => mastery?.CraftState ?? default;
+    public string MasteryCraftBlockedScripted(int recipeId) => mastery?.CraftBlocked(recipeId).ToString() ?? "no dialog";
 }
