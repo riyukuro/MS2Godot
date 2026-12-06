@@ -60,6 +60,46 @@ public static class PackIndex
         return r.Files.Last(f => f.Name.Replace('\\', '/') == e.Name);
     }
 
+    /// <summary>The package reader's own entry of the one <paramref name="h"/> holds the header of: the entry at its place in
+    /// the list when the headers agree, else the last entry with the same place in the archive file and sizes.</summary>
+    internal static PackFileEntry PackageEntry(M2dReader r, in Head h)
+    {
+        var o = h;
+        bool Same(PackFileEntry f) => f.FileHeader.Offset == o.Offset && f.FileHeader.EncodedFileSize == o.EncodedFileSize
+            && f.FileHeader.CompressedFileSize == o.CompressedFileSize && f.FileHeader.FileSize == o.FileSize;
+        if (h.Ordinal < r.Files.Count && Same(r.Files[h.Ordinal])) return r.Files[h.Ordinal];
+        return r.Files.Last(Same);
+    }
+
+    /// <summary>
+    /// An entry's header fields as an open archive keeps them: a value in its name table, so no object per entry (the KMS
+    /// data has 207k entries, the GMS2 data 272k). The name is the table's key; <see cref="Ordinal"/> is the entry's place in the
+    /// package reader's list (the fallback read finds the package's own entry by it). FileIndex is not kept: no read uses it.
+    /// </summary>
+    internal readonly record struct Head
+    {
+        public PackVersion Version { get; init; }
+        public Encryption BufferFlag { get; init; }
+        public uint EncodedFileSize { get; init; }
+        public int Ordinal { get; init; }
+        public ulong Offset { get; init; }
+        public ulong CompressedFileSize { get; init; }
+        public ulong FileSize { get; init; }
+
+        public Head(Entry e)
+        {
+            Version = e.Version; BufferFlag = e.BufferFlag; EncodedFileSize = e.EncodedFileSize; Ordinal = e.Ordinal;
+            Offset = e.Offset; CompressedFileSize = e.CompressedFileSize; FileSize = e.FileSize;
+        }
+
+        /// <summary>An index entry of these fields named <paramref name="name"/> (FileIndex 0: not kept).</summary>
+        public Entry ToEntry(string name) => new()
+        {
+            Name = name, Ordinal = Ordinal, Version = Version, BufferFlag = BufferFlag, Offset = Offset,
+            EncodedFileSize = EncodedFileSize, CompressedFileSize = CompressedFileSize, FileSize = FileSize,
+        };
+    }
+
     // The header sizes after the magic (CPackStreamVer1Data 0x3c, Ver2Data 0x34, Ver3Data 0x38; ms2filestring.h:60-93)
     // and the place of m_listSize in each (Ver1 and Ver2 after a 4-byte field and two 8-byte sizes, Ver3 after two 4-byte fields).
     const uint MagicV1 = 0x4632534d, MagicV2 = 0x4632534e, MagicV3 = 0x4632534f, MagicV4 = 0x46325350;

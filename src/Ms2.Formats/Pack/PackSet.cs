@@ -29,8 +29,10 @@ public sealed class PackSet : IDisposable
     {
         public M2dReader Reader;                          // the package's reader, opened only for a read that falls back to it
         public string Path;
-        public Dictionary<string, PackIndex.Entry> ByName;
-        public Dictionary<string, string> ByBaseName;     // lower-case file name -> entry name (first wins)
+        // An entry's header fields are a value in the name table (no object per entry), and the file-name lookup is a set of
+        // the same name strings compared by their file name (no second string per entry): 207k entries in the KMS data.
+        public Dictionary<string, PackIndex.Head> ByName;
+        public HashSet<string> ByBaseName;                // the entry names, keyed by file name ignoring case (first wins)
         public SafeFileHandle Handle;                     // the archive file, opened on the first read of its own
     }
 
@@ -75,13 +77,13 @@ public sealed class PackSet : IDisposable
             var a = new Archive
             {
                 Path = path,
-                ByName = new Dictionary<string, PackIndex.Entry>(entries.Length, StringComparer.OrdinalIgnoreCase),
-                ByBaseName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+                ByName = new Dictionary<string, PackIndex.Head>(entries.Length, StringComparer.OrdinalIgnoreCase),
+                ByBaseName = new HashSet<string>(entries.Length, FileNameComparer.Instance),
             };
             foreach (var e in entries)
             {
-                a.ByName[e.Name] = e;
-                a.ByBaseName.TryAdd(Path.GetFileName(e.Name), e.Name);
+                a.ByName[e.Name] = new PackIndex.Head(e);
+                a.ByBaseName.Add(e.Name);
             }
             lock (gate) open[archive] = a;
             return a;
@@ -101,7 +103,19 @@ public sealed class PackSet : IDisposable
     public IEnumerable<string> List(string archive) => Get(archive).ByName.Keys;
 
     /// <summary>The index entry of <paramref name="entry"/>, null when the archive has none.</summary>
-    internal PackIndex.Entry EntryOf(string archive, string entry) => Get(archive).ByName.GetValueOrDefault(entry.Replace('\\', '/'));
+    internal PackIndex.Entry EntryOf(string archive, string entry)
+    {
+        var name = entry.Replace('\\', '/');
+        return Get(archive).ByName.TryGetValue(name, out var h) ? h.ToEntry(name) : null;
+    }
+
+    /// <summary>Sets the stored encryption flag of <paramref name="entry"/> (a test's way to send a read down another route).</summary>
+    internal void SetBufferFlag(string archive, string entry, Encryption flag)
+    {
+        var a = Get(archive);
+        var name = entry.Replace('\\', '/');
+        lock (gate) a.ByName[name] = a.ByName[name] with { BufferFlag = flag };
+    }
 
     public bool Exists(string archive, string entry) => Get(archive).ByName.ContainsKey(entry.Replace('\\', '/'));
 
@@ -142,7 +156,7 @@ public sealed class PackSet : IDisposable
 
     /// <summary><see cref="ReadPlain"/> into an array of <see cref="Buffers"/> (exactly the entry's size at its start), or null
     /// where the platform-AES route did not read it (the caller reads it the usual way then).</summary>
-    byte[] RentPlain(Archive a, PackIndex.Entry e)
+    byte[] RentPlain(Archive a, PackIndex.Head e)
     {
         int size = (int)e.FileSize;
         byte[] plain = null, output = null;
@@ -262,7 +276,7 @@ public sealed class PackSet : IDisposable
     /// to 4 MB (under 32 MB in all); an entry encoded larger gets a new array.</summary>
     internal static readonly ArrayPool<byte> Buffers = ArrayPool<byte>.Create(4 << 20, 4);
 
-    static int FastAes(IPackFileHeader h, Encryption flag, Span<byte> src, out bool decoded)
+    static int FastAes(in PackIndex.Head h, Encryption flag, Span<byte> src, out bool decoded)
     {
         decoded = false;
         try
@@ -298,7 +312,7 @@ public sealed class PackSet : IDisposable
         catch (Exception) { return Miss(); }
     }
 
-    byte[] ReadPlain(Archive a, PackIndex.Entry e)
+    byte[] ReadPlain(Archive a, PackIndex.Head e)
     {
         var h = e;
         try
@@ -328,7 +342,7 @@ public sealed class PackSet : IDisposable
     /// array, or null where only the package's reader can read it. A <paramref name="pooled"/> array is rented from the shared
     /// pool (the platform-AES route reads and decrypts in it): the caller returns it once done with the bytes and keeps no
     /// reference to it after.</summary>
-    byte[] Decrypted(Archive a, PackIndex.Entry e, out int length, out bool pooled)
+    byte[] Decrypted(Archive a, PackIndex.Head e, out int length, out bool pooled)
     {
         var h = e;
         length = 0;
@@ -353,14 +367,14 @@ public sealed class PackSet : IDisposable
                 try
                 {
                     var span = buf.AsSpan(0, size);
-                    if (!ReadEncoded(a, h, span)) return null;
+                    if (!ReadEncoded(a, in h, span)) return null;
                     var flag = (Encryption)((uint)h.BufferFlag & ~ZlibFlag);   // the package's decrypt, without its inflate
-                    length = FastAes(h, flag, span, out bool decoded);
+                    length = FastAes(in h, flag, span, out bool decoded);
                     if (length >= 0) { give = pooled = true; return buf; }
                     // the package's decrypt takes an array of exactly the encoded bytes
                     byte[] exact;
                     if (!decoded) exact = span.ToArray();
-                    else if (!ReadEncoded(a, h, exact = new byte[size])) return null;   // the in-place decode overwrote them
+                    else if (!ReadEncoded(a, in h, exact = new byte[size])) return null;   // the in-place decode overwrote them
                     byte[] plain;
                     lock (gate) plain = (byte[])decrypt.Invoke(null, new object[] { h.Version, (uint)h.EncodedFileSize, (uint)h.CompressedFileSize, flag, exact });
                     length = plain?.Length ?? 0;
@@ -373,7 +387,7 @@ public sealed class PackSet : IDisposable
         return null;
     }
 
-    bool ReadEncoded(Archive a, PackIndex.Entry h, Span<byte> buf)
+    bool ReadEncoded(Archive a, in PackIndex.Head h, Span<byte> buf)
     {
         Interlocked.Increment(ref EncodedReads);
         // only the handle's first open takes the set's lock: a positioned read needs none, and a worker's read of a big
@@ -383,7 +397,7 @@ public sealed class PackSet : IDisposable
         return RandomAccess.Read(handle, buf, (long)h.Offset) == buf.Length;
     }
 
-    byte[] Fallback(Archive a, PackIndex.Entry e)
+    byte[] Fallback(Archive a, PackIndex.Head e)
     {
         Interlocked.Increment(ref Fallbacks);
         lock (gate)
@@ -398,7 +412,7 @@ public sealed class PackSet : IDisposable
     // with the package's XOR (CryptoManager.EncryptXor, which it does not expose), done in place by Xor below.
     const uint XorFlag = 0xff000000, ZlibFlag = 9;
 
-    static byte[] ReadXor(Archive a, PackIndex.Entry e)
+    static byte[] ReadXor(Archive a, PackIndex.Head e)
     {
         var h = e;
         var buf = new byte[h.EncodedFileSize];
@@ -441,8 +455,19 @@ public sealed class PackSet : IDisposable
     /// <summary>Finds an entry by file name alone (texture references carry no folder). Returns null if absent.</summary>
     public string FindByFileName(string archive, string fileName)
     {
-        var a = Get(archive);
-        return a.ByBaseName.TryGetValue(Path.GetFileName(fileName.Replace('\\', '/')), out var n) ? n : null;
+        ArgumentNullException.ThrowIfNull(fileName);
+        return Get(archive).ByBaseName.TryGetValue(fileName, out var n) ? n : null;
+    }
+
+    /// <summary>Compares paths by their file name (the part after the last '/' or '\\'), ignoring case: the file-name set
+    /// keeps the entry names themselves and takes a path or a bare file name as the key.</summary>
+    sealed class FileNameComparer : IEqualityComparer<string>
+    {
+        public static readonly FileNameComparer Instance = new();
+        static ReadOnlySpan<char> FileName(string s) => s.AsSpan(s.AsSpan().LastIndexOfAny('/', '\\') + 1);
+        public bool Equals(string x, string y) =>
+            ReferenceEquals(x, y) || x != null && y != null && FileName(x).Equals(FileName(y), StringComparison.OrdinalIgnoreCase);
+        public int GetHashCode(string s) => string.GetHashCode(FileName(s), StringComparison.OrdinalIgnoreCase);
     }
 
     public void Dispose()

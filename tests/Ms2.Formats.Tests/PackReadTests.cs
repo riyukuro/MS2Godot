@@ -163,12 +163,12 @@ public class PackReadTests
         var flag = entry.BufferFlag;
         try
         {
-            entry.BufferFlag = (Maple2.File.IO.Crypto.Common.Encryption)((uint)flag & ~0xee000000u);
+            packs.SetBufferFlag("Xml", name, (Maple2.File.IO.Crypto.Common.Encryption)((uint)flag & ~0xee000000u));
             long misses0 = PackSet.FastAesMisses, reads0 = PackSet.EncodedReads;
             try { packs.Read("Xml", name); } catch (Exception) { }   // whatever the package's decrypt makes of the flag
             Assert.That((PackSet.FastAesMisses - misses0, PackSet.EncodedReads - reads0), Is.EqualTo((1L, 1L)), name);
         }
-        finally { entry.BufferFlag = flag; }
+        finally { packs.SetBufferFlag("Xml", name, flag); }
     }
 
     /// <summary>A read costs its output only: the encoded bytes are read into a pooled buffer, the base64 decodes in place
