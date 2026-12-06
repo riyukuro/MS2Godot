@@ -4,24 +4,23 @@ namespace Ms2.Ui;
 
 /// <summary>
 /// CGameEventValueItemBox (commonfiles/gameeventvalue.h:156): the running GameEventItemBox events by the field they run in
-/// (<c>ItemBox()->Get(fieldId)</c>, uiitemeventopenboxdialog.cpp:158). One GameEvent message adds (kinds 0 and 1: an id already held is
-/// not added again), removes (2) or replaces (3).
+/// (<c>ItemBox()->Get(fieldId)</c>, uiitemeventopenboxdialog.cpp:158). The table is a map by field id: Add refuses a field it already
+/// holds and Remove erases the field's entry (Get/Add/Remove @0x140424580/0x1404246b0/0x1404247e0, gameeventvalue.cpp:706-737).
+/// GameEventManagerCli holds the events by id: kinds 0 and 1 start one not held yet, 2 ends a held one, 3 ends the held one and
+/// starts the new one. GameEventItemBox's start adds itself and remembers whether that worked; its end removes only then
+/// (OnStart @0x1403caad0 / vfunc_6 @0x1403cab70, gameevent.cpp:4237-4251).
 /// </summary>
 public sealed class ItemBoxEvents
 {
-    readonly Dictionary<int, ItemBoxEvent> byId = new();
+    readonly Dictionary<int, (ItemBoxEvent E, bool Added)> held = new();
+    readonly Dictionary<int, ItemBoxEvent> byField = new();
 
-    public int Count => byId.Count;
+    public int Count => byField.Count;
 
-    /// <summary>The event that runs in the field (the one added first when two do), or null.</summary>
-    public ItemBoxEvent Get(int fieldId)
-    {
-        foreach (var e in byId.Values)
-            if (e.FieldId == fieldId) return e;
-        return null;
-    }
+    /// <summary>The event that runs in the field (the first started one when two share it), or null.</summary>
+    public ItemBoxEvent Get(int fieldId) => byField.TryGetValue(fieldId, out var e) ? e : null;
 
-    /// <summary>Raised when an event started in a message (UIItemEventOpenBoxDialog listens for the field's own).</summary>
+    /// <summary>Raised when an event started in a message (OnStart then calls UIItemEventOpenBoxDialog's FUN_140e48050).</summary>
     public event Action<ItemBoxEvent> Started;
 
     public void Apply(GameEventMessage m)
@@ -31,20 +30,37 @@ public sealed class ItemBoxEvents
             case 0:
             case 1:
                 foreach (var e in m.ItemBoxEvents)
-                    if (byId.TryAdd(e.Id, e)) Started?.Invoke(e);
+                    if (!held.ContainsKey(e.Id)) Start(e);
                 break;
             case 2:
-                foreach (int id in m.RemovedIds) byId.Remove(id);
+                foreach (int id in m.RemovedIds)
+                    if (held.Remove(id, out var h)) Stop(h);
                 break;
             case 3:
                 foreach (var e in m.ItemBoxEvents)
                 {
-                    byId[e.Id] = e;
-                    Started?.Invoke(e);
+                    if (held.Remove(e.Id, out var old)) Stop(old);
+                    Start(e);
                 }
                 break;
         }
     }
 
-    public void Clear() => byId.Clear();
+    void Start(ItemBoxEvent e)
+    {
+        bool added = byField.TryAdd(e.FieldId, e);
+        held[e.Id] = (e, added);
+        Started?.Invoke(e);
+    }
+
+    void Stop((ItemBoxEvent E, bool Added) h)
+    {
+        if (h.Added) byField.Remove(h.E.FieldId);
+    }
+
+    public void Clear()
+    {
+        held.Clear();
+        byField.Clear();
+    }
 }
