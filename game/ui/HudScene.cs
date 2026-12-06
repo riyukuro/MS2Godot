@@ -4106,6 +4106,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (def.Action == GameMenuActions.ToggleDungeonSearch) ToggleDungeonSearch();   // FUN_14193d5e0, uigamemenudialog.cpp:2213
         else if (def.Action == GameMenuActions.ToggleArena) ToggleArenaEntry();   // FUN_14193b670, uigamemenudialog.cpp:1821
         else if (def.Action == GameMenuActions.ToggleUgcShop) ToggleMeratMarket();   // FUN_14193b630: ToggleDialog(0x4ec1)
+        else if (def.Action == GameMenuActions.ToggleUgcDesign) ToggleUgcDesign();
         else if (def.Action == GameMenuActions.ToggleAttend) ToggleAttendGift();   // FUN_14193c630, uigamemenudialog.cpp:1997
         else if (def.Action == GameMenuActions.ToggleMentoring) MentoringMenu();   // FUN_14193c930, uigamemenudialog.cpp:2052
         else if (def.Action == GameMenuActions.TogglePetSystem) { if (hudModel.IsFeatureEnabled(0x8c)) TogglePetSystem(); }   // FUN_14193c730, uigamemenudialog.cpp:2014
@@ -4356,6 +4357,27 @@ public partial class HudScene : Node, IUiStageHost
     }
 
     Ms2.Ui.Hud.UgcItemEditDialogController ugcItemEdit;   // UIUGCItemEditDialog (0x4e69) while its movie is loaded
+    bool ugcTermsAgreed;   // UIGameMenuDialog::m_bFlag258: the ugc terms were agreed from the design entry this session
+
+    /// <summary>
+    /// The game menu design entry, UIGameMenuDialog::FUN_14193bbe0 (uigamemenudialog.cpp:1881): close the item design dialog when it is
+    /// open, else open it when the terms were agreed, else the ugc terms box ("$s_msgbox_ugc_turms_content", type 0x1e, title
+    /// "$s_msgbox_ugc_turms_title"; the movie resolves the keys). Its answer FUN_14193d8a0 (:2256) opens the dialog on button 0 and marks the
+    /// terms agreed. STILL-OPEN: the guide book and web buttons 2/3 of FUN_141900c80 (uicommon.cpp:1416) read client constants m_d358 /
+    /// m_d2f8 that are not decoded, and ResetUgcTermsAgreed (the ResetOpendUgcTerms user command) is not wired.
+    /// </summary>
+    void ToggleUgcDesign()
+    {
+        if (ugcItemEdit is { IsClosed: false }) { ugcItemEdit.Close(); return; }
+        if (ugcTermsAgreed) { OpenUgcItemEdit(); return; }
+        var box = MessageBoxQueue.CreateWithCallback("$s_msgbox_ugc_turms_content", 0x1e, (button, _) =>
+        {
+            if (button == 0) { OpenUgcItemEdit(); ugcTermsAgreed = true; }
+            return button is not (2 or 3);
+        });
+        box.Title = "$s_msgbox_ugc_turms_title";
+        MessageBoxQueue.Show(box);
+    }
     MovieDialog ugcItemEditMovie;
 
     /// <summary>

@@ -61,9 +61,8 @@ public sealed class UgcItemViewer : IUgcViewer
 /// voucher box's layout (FUN_140d74b20), the item upload's post (SendItemUpload ->
 /// FUN_141882020 for the item kinds: the SOAP body of an equip, cube or mount), the guide trigger and the make sound.
 /// Openers: the inventory's double click on a cube texture item (invenslot.cpp:788-795, the host's InventoryController.OpenUgcItemEdit)
-/// is wired. STILL-OPEN openers: the game menu's design button (FUN_14193bbe0, uigamemenudialog.cpp:1881: the terms box 0x1e with
-/// the cartoon and web buttons of FUN_141900c80, uicommon.cpp:1416, first), the message box answer FUN_1419fb630 (uimessagebox.cpp:1270),
-/// the cube palette (uiugccubepalettedialog.cpp:1912-1943) and the blueprint item use with ugc uid 0 (itemfunctiondispatch.cpp:999-1001).
+/// and the game menu's design button (FUN_14193bbe0, uigamemenudialog.cpp:1881, the host's ToggleUgcDesign with the terms box 0x1e) are
+/// wired. STILL-OPEN openers: the message box answer FUN_1419fb630 (uimessagebox.cpp:1266; no caller in the recovered source), the cube palette (uiugccubepalettedialog.cpp:1912-1943) and the blueprint item use with ugc uid 0 (itemfunctiondispatch.cpp:999-1001).
 /// <see cref="ShowRenameBox"/> is called by CUgcManager::OnItemLookChanged (UGC modes 0xd-0xf, ugcmanager_4.cpp:3665-3667) through the
 /// host. STILL-OPEN answers: ClearItemName (the result 0x7c, ugcmanager_4.cpp:3825). The make result (<see cref="OnMakeResult"/>) arrives through
 /// UgcManager.ShowUploadResult.

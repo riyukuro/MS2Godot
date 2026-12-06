@@ -41,7 +41,7 @@ public static class GameMenuBindings
         GameMenuActions.OpenLearningQuest, GameMenuActions.ToggleSystemShop, GameMenuActions.ToggleChangeJob,
         GameMenuActions.ToggleFamePointBoard, GameMenuActions.ToggleDungeonSearch, GameMenuActions.ToggleArena,
         GameMenuActions.ToggleAttend, GameMenuActions.ToggleMentoring, GameMenuActions.SelectCharacter, GameMenuActions.GameEnd, GameMenuActions.WorldChampion,
-        GameMenuActions.LevelUpPackage, GameMenuActions.TogglePetSystem, GameMenuActions.ToggleUgcShop,
+        GameMenuActions.LevelUpPackage, GameMenuActions.TogglePetSystem, GameMenuActions.ToggleUgcShop, GameMenuActions.ToggleUgcDesign,
     };
 
     /// <summary>Entries whose click does nothing yet, by entry id, with the client handler and the reason.</summary>
@@ -49,7 +49,6 @@ public static class GameMenuBindings
     {
         [14] = "maver (maview): the web browser 0x4e6a opens from a url, the entry's url source is not ported",
         [16] = "cashshop: dialog 0x4ebc is not ported (FUN_14193b5b0 shows common box 0xa69 without the cash market flag)",
-        [21] = "design: dialog 0x4e69 is not ported (FUN_14193bbe0 asks the ugc turms box when not accepted)",
         [22] = "home: the home return flow (FUN_14193b750) and the no-home dialog 0x4f3f are not ported",
         [23] = "vip: dialog 0x4f1b is not ported (FUN_14193bda0 asks feature 0x4a)",
         [30] = "beauty_hair: the goto-beauty-map box and its SendBeauty answer (FUN_14193e2e0) are not ported",
@@ -120,6 +119,7 @@ public static class GameMenuBindings
         GameMenuActions.ToggleArena => ArenaOpens(featureEnabled) ? FieldShortcuts.PvpArena : 0,
         GameMenuActions.ToggleAttend => 0x4eb8,
         GameMenuActions.ToggleUgcShop => 0x4ec1,
+        GameMenuActions.ToggleUgcDesign => 0x4e69,
         null => def.UiId,
         _ => 0,
     };
