@@ -294,6 +294,32 @@ public partial class HudScene
     internal bool CardReverseOpenScripted() => OpenMinigameDialog("CardReverseGameDialog") != 0;
     internal bool GameMakerOpenScripted() => OpenMinigameDialog("GameMakerMainDialog") != 0;
     internal bool ArcadeMainOpenScripted() { ToggleArcadeMain(); return ArcadeMainOpen; }
+    internal bool ArcadeInjectScripted(byte mode)
+    {
+        var none = new PlayArcadeMessage(mode, 0, 0, null, 0, 0, 0, 0, 0, 0, null, 0, false);
+        OnPlayArcade(mode switch
+        {
+            PlayArcadeMessage.Start => none with { Type = 1 },
+            PlayArcadeMessage.ScoreUpdate => none with { Score = 1234 },
+            PlayArcadeMessage.LifeInit => none with { Init = 3, Life = 3, MaxLife = 5 },
+            PlayArcadeMessage.LifeUpdate => none with { Life = 2, MaxLife = 5 },
+            PlayArcadeMessage.TextEffect => none with { Flag = 0, Count = 3 },
+            PlayArcadeMessage.Ranking => none with { Region = 0, Scores = new[] { new ArcadeScore(1, 4000), new ArcadeScore(2, 900) } },
+            _ => none,
+        });
+        return true;
+    }
+    internal bool ArcadeEnterScripted(int id) => (ArcadeMainOpen || ArcadeMainOpenScripted()) && arcadeMain.Enter(id);
+    internal bool UgcPvpScripted(byte flags) { EnsureUgcPvp().OnControl(new UgcPvpControl(flags, 0, 1, 0, 1, 0)); return ugcPvp?.IsClosed == false; }
+    internal bool UgcPvpStartScripted() => ugcPvp?.OnCallback("OnStart", new object[] { 1, 0, 1, 0, 1, 0 }) ?? false;
+    internal bool MinigameCloseAllScripted()
+    {
+        CloseMinigameDialog(BlueMarbleGameDialogController.UiId);
+        CloseMinigameDialog(CardReverseGameDialogController.UiId);
+        CloseMinigameDialog(GameMakerMainDialogController.UiId);
+        if (ArcadeMainOpen) arcadeMain.Close();
+        return true;
+    }
     internal string MinigameState =>
         $"arcade={(arcadeMain == null ? "none" : $"open={ArcadeMainOpen} region={arcadeMain.Region} games={arcadeMain.Games.Count}")} " +
         $"life={(arcadeLife == null ? "none" : $"{arcadeLife.Life}/{arcadeLife.MaxLife}")} score={ScoreDialogText()} " +

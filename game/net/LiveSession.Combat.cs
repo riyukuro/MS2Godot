@@ -5849,6 +5849,64 @@ public partial class LiveSession
                 await RunPetUiStep(step[6..]);
                 continue;
             }
+            if (step.StartsWith("minigames:"))      // the minigame windows: open each, feed the packets a live server never sends, check, shoot
+            {
+                var w = step[10..];
+                var sent0 = live.MinigamePacketsSent;
+                switch (w)
+                {
+                    case "arcade":
+                        Check("minigames: arcade main opened", hud.ArcadeMainOpenScripted()); await frames(120);
+                        hud.ArcadeInjectScripted(Ms2.Net.Packets.PlayArcadeMessage.Ranking); await frames(60);
+                        GD.Print($"live: minigames arcade: {hud.MinigameState}; sent {live.MinigamePacketsSent - sent0}");
+                        Shot("minigames_arcade.png");
+                        break;
+                    case "arcadeenter":      // last: the server answers by moving the player into the arcade map
+                        { var opened = hud.ArcadeMainOpenScripted(); await frames(120); Check("minigames: arcade enter sent", opened && hud.ArcadeEnterScripted(1) && live.MinigamePacketsSent > sent0); }
+                        await frames(300);
+                        GD.Print($"live: minigames arcadeenter: sent {live.MinigamePacketsSent - sent0}, in: {live.LastMinigameIn}, field {live.FieldId}");
+                        Shot("minigames_arcadeenter.png");
+                        break;
+                    case "arcadefx":
+                        hud.ArcadeInjectScripted(Ms2.Net.Packets.PlayArcadeMessage.Start); await frames(30);
+                        hud.ArcadeInjectScripted(Ms2.Net.Packets.PlayArcadeMessage.LifeInit); await frames(30);
+                        hud.ArcadeInjectScripted(Ms2.Net.Packets.PlayArcadeMessage.ScoreUpdate); await frames(30);
+                        hud.ArcadeInjectScripted(Ms2.Net.Packets.PlayArcadeMessage.TextEffect); await frames(60);
+                        GD.Print($"live: minigames arcadefx: {hud.MinigameState}");
+                        Check("minigames: life bar shows 3/5", hud.MinigameState.Contains("life=3/5"));
+                        Shot("minigames_arcadefx.png");
+                        hud.ArcadeInjectScripted(Ms2.Net.Packets.PlayArcadeMessage.CloseScore); await frames(30);
+                        break;
+                    case "marble":
+                        Check("minigames: blue marble opened", hud.BlueMarbleOpenScripted()); await frames(150);
+                        GD.Print($"live: minigames marble: {hud.MinigameState}; sent {live.MinigamePacketsSent - sent0} last {live.LastMinigameOut} in {live.LastMinigameIn}");
+                        Shot("minigames_marble.png");
+                        break;
+                    case "cards":
+                        Check("minigames: card reverse opened", hud.CardReverseOpenScripted()); await frames(150);
+                        GD.Print($"live: minigames cards: {hud.MinigameState}; sent {live.MinigamePacketsSent - sent0} last {live.LastMinigameOut} in {live.LastMinigameIn}");
+                        Shot("minigames_cards.png");
+                        break;
+                    case "maker":
+                        Check("minigames: game maker opened", hud.GameMakerOpenScripted()); await frames(150);
+                        GD.Print($"live: minigames maker: {hud.MinigameState}");
+                        Shot("minigames_maker.png");
+                        break;
+                    case "pvp":
+                        Check("minigames: ugc pvp control opened", hud.UgcPvpScripted(1)); await frames(150);
+                        GD.Print($"live: minigames pvp: {hud.MinigameState}");
+                        Shot("minigames_pvp.png");
+                        GD.Print($"live: minigames pvp start: {hud.UgcPvpStartScripted()} sent {live.MinigamePacketsSent - sent0} last {live.LastMinigameOut}");
+                        await frames(60);
+                        break;
+                    case "close":
+                        hud.MinigameCloseAllScripted(); await frames(90);
+                        GD.Print($"live: minigames close: {hud.MinigameState}");
+                        break;
+                    default: GD.Print($"live: minigames: unknown step {w}"); break;
+                }
+                continue;
+            }
             if (step.StartsWith("enchant"))      // the item enchant steps: enchantopen, enchantselect, enchantpress, enchantclose
             {
                 switch (step)

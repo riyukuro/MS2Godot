@@ -260,7 +260,7 @@ public enum Inbound : ushort {
     Gamble = 0x9C,              // RecvOp Gamble (commonfiles/opcodes.h): UIGambleDialog result packet; GMS2 0x9E
     Wardrobe = 0x123,           // RecvOp Wardrobe (commonfiles/opcodes.h): UIClosetDialog::OnPacket (uiclosetdialog.cpp); GMS2 0x125
     TermTag = 0x137,            // RecvOp TermTag (commonfiles/opcodes.h): TermTagManagerCli::OnPacket (scenestategame.cpp:1765); no GMS2 row upstream, and the GMS2 client has no TermTagManagerCli class
-    // Minigames part B (gd525): the arcade, the card reverse game, Mapleopoly, the Mushtopia spectate and the roulette bonus game
+    // Minigames part B: the arcade, the card reverse game, Mapleopoly, the Mushtopia spectate and the roulette bonus game
     PlayArcade = 0xD8,          // RecvOp PlayArcade (commonfiles/opcodes.h:221): CSceneStateGame::OnPlayArcade (scenestategame.cpp:8208); GMS2 0xDA
     CardReverseGame = 0xDA,     // RecvOp CardReverseGame (commonfiles/opcodes.h:223): UICardReverseGameDialog::vfunc_79 @0x140f26e00 (uicardreversegamedialog.cpp); GMS2 0xDC
     Mapleopoly = 0xE5,          // RecvOp Mapleopoly (commonfiles/opcodes.h:233): UIBlueMarbleGameDialog (uibluemarblegamedialog.cpp); GMS2 0xE7
@@ -423,7 +423,7 @@ public enum Outbound : ushort {
     NameChange = 0x98,      // SendOp::NameChange (commonfiles/opcodes.h): item rename, uiinventorydialog.cpp:1396, invenslot.cpp:575; GMS2 0x99
     ItemRepeat = 0x9A,      // SendOp::ItemRepeat (commonfiles/opcodes.h): UIItemCreateDialog::SendRequestItemRepeat @0x1419b54a0; GMS2 0x9B
     Wardrobe = 0xB4,        // SendOp::Wardrobe (commonfiles/opcodes.h): UIClosetDialog (uiclosetdialog.cpp); GMS2 0xB6
-    // Minigames part B (gd525)
+    // Minigames part B
     PlayArcade = 0x84,          // SendOp PlayArcade (commonfiles/opcodes.h:437): the arcade dialogs (uiarcademaindialog.cpp); GMS2 0x85
     CardReverseGame = 0x86,     // SendOp CardReverseGame (commonfiles/opcodes.h:439): UICardReverseGameDialog (uicardreversegamedialog.cpp); GMS2 0x87
     Mapleopoly = 0x8D,          // SendOp Mapleopoly (commonfiles/opcodes.h:446): UIBlueMarbleGameDialog (uibluemarblegamedialog.cpp); GMS2 0x8E
