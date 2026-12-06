@@ -209,6 +209,7 @@ public enum Inbound : ushort {
     Prestige = 0x11C,
     Lapenshard = 0x11B,     // RecvOp Lapenshard (commonfiles/opcodes.h): CSceneStateGame::OnLapenshard @0x14173d2e0 (scenestategame.cpp:8743)
     Buddy = 0x61,           // RecvOp Buddy (commonfiles/opcodes.h): CSceneStateGame::OnBuddy -> CBuddyManager::OnBuddy
+    DarkStream = 0xC5,      // RecvOp DarkStream (commonfiles/opcodes.h): CSceneStateGame::OnDarkStream @0x141734ca0 (scenestategame.cpp:8120)
     Fishing = 0xC4,         // RecvOp Fishing (commonfiles/opcodes.h:203): CFishingManager::FUN_140cd9840 (scenestategame.cpp:1805)
     Breakable = 0x4F,       // RecvOp Breakable (commonfiles/opcodes.h:87): CSceneStateGame::OnBreakable
     RoomTimer = 0x50,       // RecvOp RoomTimer (commonfiles/opcodes.h:88): RoomTimerManager::Dispatch (scenestategame.cpp:1574)

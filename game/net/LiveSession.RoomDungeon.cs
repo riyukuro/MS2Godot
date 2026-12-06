@@ -64,6 +64,12 @@ public partial class LiveSession
     /// <summary>FieldGameScoreBoardCli::FUN_140f9c300 (@0x140f9c300, uishadowexpeditionbossbar.cpp): the server's ShadowExpedition packet, the boss bar's open, update and close.</summary>
     public event Action<Ms2.Net.Packets.FieldGameScoreBoardPacket> ShadowExpeditionReceived;
 
+    /// <summary>CSceneStateGame::OnDarkStream (@0x141734ca0): the server's DarkStream packet, the score dialog's open and points and the result window.</summary>
+    public event Action<Ms2.Net.Packets.DarkStreamPacket> DarkStreamReceived;
+
+    /// <summary>UIDarkStreamResultDialog::vfunc_67 (@0x140f348c0): its close tells the server (RequestMoveField mode 1).</summary>
+    public void SendDarkStream(Ms2.Net.Wire.IOutPacket packet) => Send(packet);
+
     /// <summary>UIDungeonRewardDialog::OnPacket (@0x140e22130): the server's DungeonReward packet.</summary>
     public event Action<Ms2.Net.Packets.DungeonRewardPacket> DungeonRewardReceived;
 

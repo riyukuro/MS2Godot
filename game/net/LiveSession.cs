@@ -3968,6 +3968,12 @@ public partial class LiveSession : Node
                 GD.Print($"live: shadow expedition type {se.Type} mode {se.Mode} {se.Cur}/{se.Max}");
                 ShadowExpeditionReceived?.Invoke(se);
             }
+            else if (game.Is(p, Inbound.DarkStream))
+            {
+                var ds = Ms2.Net.Packets.DarkStreamPacket.Read(p.Reader());   // CSceneStateGame::OnDarkStream (@0x141734ca0, scenestategame.cpp:8120)
+                GD.Print($"live: dark stream mode {ds.Mode} score {ds.Score} result {(ds.Result == null ? "none" : $"{ds.Result.Value0},{ds.Result.Value1},{ds.Result.Value2},{ds.Result.Value3},{ds.Result.Value4} items {ds.Result.Items.Count}")}");
+                DarkStreamReceived?.Invoke(ds);
+            }
             else if (game.Is(p, Inbound.DungeonReward))
             {
                 var dr = Ms2.Net.Packets.DungeonRewardPacket.Read(p.Reader());   // UIDungeonRewardDialog::OnPacket (uidungeonrewarddialog.cpp:386)
