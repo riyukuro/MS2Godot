@@ -200,4 +200,17 @@ public class PetManagerTests
         m.OnResponsePet(OptionsOf(PetResponseKind.Info, Me, new PetOption(3, 30f, 7)), h);
         Assert.That(m.Options, Is.EqualTo(new[] { new PetOption(3, 30f, 7) }), "OnPetInfo reads them too");
     }
+
+    [Test]
+    public void TheDialogRowSwapExchangesTheOptionRowsAndFillsAMissingOne()
+    {
+        var h = new Host();
+        var m = new PetManager();
+        m.OnResponsePet(OptionsOf(PetResponseKind.OptionsUpdate, Me, new PetOption(2, 20f, 6), new PetOption(9, 0f, 0)), h);
+        m.SwapOptions(1, 0);
+        Assert.That(m.Options, Is.EqualTo(new[] { new PetOption(9, 0f, 0), new PetOption(2, 20f, 6) }));
+        m.OnResponsePet(OptionsOf(PetResponseKind.OptionsUpdate, Me, new PetOption(3, 30f, 7)), h);
+        m.SwapOptions(0, 1);
+        Assert.That(m.Options, Is.EqualTo(new[] { new PetOption(0, 0f, 0), new PetOption(3, 30f, 7) }), "Lookup of a missing key leaves Unk_PetOption()");
+    }
 }

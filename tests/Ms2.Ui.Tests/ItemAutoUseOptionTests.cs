@@ -123,8 +123,46 @@ public class ItemAutoUseOptionTests
         int id = ConsumableId();
         var (c, h, _, boxes) = Open(new PetOption(3, 60f, id));
         var item = Ms2.Ui.Items.Item.Create(new UiModel(new GameTables(packs, "en")).Tables.Items, id, 1);
+        c.FindPetItem = i => i == id ? item : null;
         c.AddFromPetInventory(item);
         Assert.That((boxes.Count, c.ItemIdOf(0), c.ItemIdOf(1)), Is.EqualTo((1, id, 0)), "0xc1d");
+    }
+
+    [Test]
+    [GameData]
+    public void ARowWhoseItemThePetLacksDoesNotBlockTheSameItem()
+    {
+        int id = ConsumableId();
+        var (c, _, _, boxes) = Open(new PetOption(3, 60f, id));
+        c.Model.Player.Level = 99;
+        var item = Ms2.Ui.Items.Item.Create(c.Model.Tables.Items, id, 1);
+        c.AddFromPetInventory(item);
+        Assert.That((boxes.Count, c.ItemIdOf(0), c.ItemIdOf(1)), Is.EqualTo((0, id, id)),
+            "FUN_140f4faf0 counts only rows whose item FindItemById finds in the pet's inventory");
+    }
+
+    [Test]
+    [GameData]
+    public void ARowSwapAlsoSwapsTheSavedOptionRows()
+    {
+        int id = ConsumableId();
+        var saved = new[] { new PetOption(3, 60f, id), new PetOption(4, 50f, 0) };
+        var (c, _, _, _) = Open(saved);
+        c.SwapSaved = (a, b) => (saved[a], saved[b]) = (saved[b], saved[a]);
+        c.SlotDroppedOn(ItemAutoUseOptionController.SlotName(1), ItemAutoUseOptionController.SlotName(0), c);
+        Assert.That(saved, Is.EqualTo(new[] { new PetOption(4, 50f, 0), new PetOption(3, 60f, id) }), "FUN_140f4f030");
+        Assert.That(c.GetBinding(ItemAutoUseOptionController.SlotName(0)), Is.Null, "row 0 now holds the empty option");
+        Assert.That(c.GetBinding(ItemAutoUseOptionController.SlotName(1)), Is.Not.Null, "row 1 is the moved option's locked slot");
+    }
+
+    [Test]
+    [GameData]
+    public void TheFillLeavesTheMovieRowCountAndValidatesTheMenu()
+    {
+        var (_, h, _, _) = Open();
+        var combo = h.Child("m_dropdownItem1");
+        Assert.That(Rt.ToInt32(h.Get(combo, "menuRowCount")), Is.Not.EqualTo(ItemAutoUseOptionController.Thresholds),
+            "FUN_140f50230 calls no SetMenuRowCount");
     }
 
     [Test]

@@ -26,6 +26,7 @@ public partial class HudScene
             Saved = () => live?.Pets.Options ?? System.Array.Empty<Ms2.Net.Packets.PetOption>(),
             Send = p => live?.SendPetOptions(p),
             HasPet = () => live?.Pets.Loot != null,
+            SwapSaved = (a, b) => live?.Pets.SwapOptions(a, b),
         };
         c.Unloaded += () =>
         {

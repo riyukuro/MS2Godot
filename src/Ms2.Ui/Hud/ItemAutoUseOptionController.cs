@@ -14,8 +14,8 @@ namespace Ms2.Ui.Hud;
 /// (<see cref="PetManager.Options"/>); OnClickOk sends them as RequestPet 5 (<see cref="PetOptionsRequest"/>).
 /// <para>STILL-OPEN: the pet's inventory (CPetManager::FUN_140c8b430 / FindItemById / CountItems) is not ported, so
 /// <see cref="FindPetItem"/> is a lookup the host supplies and drags from the pet's inventory have no source here; a row whose item
-/// is not found shows as a locked slot with its dropdown disabled (Slot::vfunc_8's second branch). ASDropdownMenu::vfunc_24(true)
-/// (after the rows are added) is not recovered. The slot preview and shift-click link are not ported.</para>
+/// is not found shows as a locked slot with its dropdown disabled (Slot::vfunc_8's second branch). The slot preview and shift-click
+/// link are not ported.</para>
 /// </summary>
 public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
 {
@@ -44,6 +44,8 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
     public Func<int, Item> FindPetItem = _ => null;
     /// <summary>CPetManager::CountItems(id, 0).</summary>
     public Func<int, int> CountPetItems = _ => 0;
+    /// <summary>Slot::FUN_140f4f030: the row swap exchanges the two rows of the pet manager's options (<see cref="PetManager.SwapOptions"/>).</summary>
+    public Action<int, int> SwapSaved = (_, _) => { };
     /// <summary>The box is shown (FUN_140d73bc0 / ShowMessageBox).</summary>
     public Action<MessageBoxData> ShowData = d => MessageBoxQueue.Show(d);
 
@@ -82,7 +84,8 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
         RebuildSlotBag();
     }
 
-    /// <summary>FUN_140f50230: the rows (label and condition), the saved row's type selected, else the last row.</summary>
+    /// <summary>FUN_140f50230: the rows (label and condition), vfunc_24(true) (invalidate then validateNow, as the game option
+    /// dropdowns), then the saved row's type selected, else the last row.</summary>
     void FillDropdown(object combo, int row, IReadOnlyList<PetOption> saved)
     {
         if (combo == null) return;
@@ -98,7 +101,8 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
                 Host.Invoke(dp, "push", new Dictionary<string, object> { ["condition"] = (uint)cond, ["label"] = label });
             }
         }
-        Host.Set(combo, "menuRowCount", (uint)Thresholds);
+        Host.Invoke(combo, "invalidate");
+        Host.Invoke(combo, "validateNow");
         Host.Set(combo, "selectedIndex", row < saved.Count ? saved[row].Type : Thresholds - 1);
     }
 
@@ -208,6 +212,7 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
         if (ParseSlot(name, out int to) && ReferenceEquals(sourceOwner, this) && ParseSlot(source, out int from) && from != to)
         {
             (itemOf[from], itemOf[to]) = (itemOf[to], itemOf[from]);
+            SwapSaved(to, from);                                                      // FUN_140f4f030(pFrom->GetIndex())
             Host.Push(SlotName(from));
             Host.Push(SlotName(to));
             return;
@@ -216,13 +221,13 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
     }
 
     /// <summary>The checks of an item put in a row (vfunc_18's pet-slot and item-slot branches, FUN_140f4fc40): not an auto-use item
-    /// 0xc1c, already in a row 0xc1d, below the item's level the not-enough-level box. Returns true when it is accepted.</summary>
+    /// 0xc1c, already in a row 0xc1d (FUN_140f4faf0: only rows whose item the pet's inventory has), below the item's level the not-enough-level box. Returns true when it is accepted.</summary>
     public bool CheckItem(Item item)
     {
         if (item?.Data == null || Model == null) return false;
         if (!item.Data.IsConsumable) { Notice(NotUsableId); return false; }
         for (int i = 0; i < Rows; i++)
-            if (itemOf[i] == item.Data.Id) { Notice(DuplicateItemId); return false; }
+            if (itemOf[i] == item.Data.Id && FindPetItem(itemOf[i]) != null) { Notice(DuplicateItemId); return false; }
         if (!item.Data.IsLevelAllowed(Model.Player.Level))
         {
             ShowData(MessageBoxQueue.Create(0, Model.Tables.Common("s_err_not_enough_level") ?? "", null, ""));

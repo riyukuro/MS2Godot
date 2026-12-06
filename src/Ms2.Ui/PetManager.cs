@@ -101,6 +101,17 @@ public sealed class PetManager
     /// player's pc; the auto-use option dialog shows them and RequestPet 5 changes them.</summary>
     public IReadOnlyList<PetOption> Options { get; private set; } = Array.Empty<PetOption>();
 
+    /// <summary>UIItemAutoUseOptionDialog::Slot::FUN_140f4f030 (uiitemautouseoptiondialog.cpp:428): a row dropped on another row
+    /// exchanges the two rows of m_info.options; a row the map lacks reads as Unk_PetOption() (0, 0, 0) and is then set.</summary>
+    public void SwapOptions(int a, int b)
+    {
+        if (a < 0 || b < 0 || a == b) return;
+        var list = new List<PetOption>(Options);
+        while (list.Count <= Math.Max(a, b)) list.Add(new PetOption(0, 0f, 0));
+        (list[a], list[b]) = (list[b], list[a]);
+        Options = list;
+    }
+
     /// <summary>OnPetOptionsUpdate (ResponsePet 5, petmanager.cpp): the pc must be found; only the local player's options are stored.</summary>
     void OnPetOptions(PetResponse r, IPetResponseHost h)
     {
