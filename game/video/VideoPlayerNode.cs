@@ -240,6 +240,11 @@ public partial class VideoPlayerNode : Node2D
         playback?.Dispose();
         playback = null;
         picW = picH = 0;
+        // the last frame's planes (a luma texture of the movie's size and two chroma ones) are let go with the picture;
+        // the material's references go too, so a stopped player holds no texture until the next movie's first frame
+        yTex = cbTex = crTex = null;
+        material?.SetShaderParameter(TexCb, default(Variant));
+        material?.SetShaderParameter(TexCr, default(Variant));
         QueueRedraw();
     }
 

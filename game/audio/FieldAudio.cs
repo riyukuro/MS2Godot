@@ -1667,22 +1667,6 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         LoopEnd = data.Length / (2 * channels),
     };
 
-    /// <summary><see cref="Stream(int, int, byte[], bool)"/> of a view of a reused buffer: the engine copies the bytes.</summary>
-    static AudioStreamWav Stream(int rate, int channels, ReadOnlySpan<byte> data, bool loop)
-    {
-        var wav = new AudioStreamWav
-        {
-            Format = AudioStreamWav.FormatEnum.Format16Bits,
-            Stereo = channels == 2,
-            MixRate = rate,
-        };
-        WavData.Set(wav, data);
-        wav.LoopMode = loop ? AudioStreamWav.LoopModeEnum.Forward : AudioStreamWav.LoopModeEnum.Disabled;
-        wav.LoopBegin = 0;
-        wav.LoopEnd = data.Length / (2 * channels);
-        return wav;
-    }
-
     static AudioStreamWav Stream(Pcm16 pcm, byte[] data, bool loop) => new()
     {
         Format = AudioStreamWav.FormatEnum.Format16Bits,

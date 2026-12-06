@@ -26,6 +26,23 @@ public class GameReleaseGuardTests
     }
 
     [Test]
+    public void AStoppedVideoPlayerHoldsNoTexture()
+    {
+        var stop = Body(Code("video/VideoPlayerNode.cs"), "public void Stop()");
+        Assert.That(stop, Does.Contain("yTex = cbTex = crTex = null"));
+        Assert.That(stop, Does.Contain("SetShaderParameter(TexCb, default(Variant))"));
+        Assert.That(stop, Does.Contain("SetShaderParameter(TexCr, default(Variant))"));
+    }
+
+    [Test]
+    public void AOneShotNotStartedStopsFollowingItsNode()
+    {
+        var start = Body(Code("audio/FieldAudio.Rolloff.cs"), "void Start3d(");
+        var notStarted = start[start.IndexOf("started3d[slot] = false", StringComparison.Ordinal)..];
+        Assert.That(notStarted[..notStarted.IndexOf("return;", StringComparison.Ordinal)], Does.Contain("Played(slot)"));
+    }
+
+    [Test]
     public void ARefusedBakeIsReleased()
     {
         var build = Body(Code("scripts/AnimBake.cs"), "bool BuildMesh(");

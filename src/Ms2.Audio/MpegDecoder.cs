@@ -105,6 +105,8 @@ public static class MpegDecoder
         }
     }
 
+    /// <summary>The MPEG-1 sample rates by the header's index (MPEG-2 halves them, MPEG-2.5 quarters them).</summary>
+    static readonly int[] SampleRates = { 44100, 48000, 32000 };
     static readonly int[] V1L1 = { 0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448 };
     static readonly int[] V1L2 = { 0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384 };
     static readonly int[] V1L3 = { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320 };
@@ -129,7 +131,7 @@ public static class MpegDecoder
         int version = (b[at + 1] >> 3) & 3, layer = (b[at + 1] >> 1) & 3;
         int rateIndex = b[at + 2] >> 4, srIndex = (b[at + 2] >> 2) & 3, pad = (b[at + 2] >> 1) & 1;
         if (version == 1 || layer == 0 || rateIndex is 0 or 15 || srIndex == 3) return default;
-        int sr = new[] { 44100, 48000, 32000 }[srIndex] >> (version == 3 ? 0 : version == 2 ? 1 : 2);
+        int sr = SampleRates[srIndex] >> (version == 3 ? 0 : version == 2 ? 1 : 2);
         bool v1 = version == 3;
         int kbps = (layer, v1) switch
         {

@@ -152,7 +152,10 @@ public partial class FieldAudio
         if (!clip.Loops && HasListener && ListenerAt.DistanceTo(v.GlobalPosition) is float d && !clip.StartsAt(d))
         {
             started3d[slot] = false;
-            gains3d.Clear(slot);
+            // a voice never played never raises Finished: it is played out now, so it stops following its node (a
+            // followed effect dummy was held awake, and the silent voice moved, until the node left the tree); its
+            // ticket ends at the sound's length as a played one does
+            Played(slot);
             NotStartedByDistance++;
             if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"audio: not started 3d {clip.Name} at {d:F0}: it starts within {clip.StartsFrom:F0}..{clip.StartsTo:F0}");
             return;
