@@ -193,7 +193,7 @@ public partial class FieldContents : Node3D
             catch (Exception ex) { GD.PushWarning("npc presence: " + ex.Message); }
         }
         GD.Print($"field contents {fieldName} ({fieldId}): {Props.Built} animated props ({Props.Animated} playing, {Props.Frozen} static held at their add pose) in {tProps} ms; " +
-                 $"{fnpcs.Actors} actors, {fnpcs.Npcs} npcs ({fnpcs.Masked} quest-masked), {fnpcs.Mobs} mobs, {fnpcs.Missing} without a model in {tNpcs - tProps} ms; " +
+                 $"{fnpcs.Actors} actors, {fnpcs.Npcs} npcs ({fnpcs.Masked} quest-masked), {fnpcs.Mobs} mobs, {fnpcs.Missing} without a model, {fnpcs.KfRereads} kf rereads in {tNpcs - tProps} ms ({Ms2.Formats.World.PerFileTable.Rereads} per-file table rereads); " +
                  $"{portals.All.Count} portals ({portals.Masked} quest-masked, {portals.Hidden} hidden){presence}; " +
                  $"{Animations.Count} players that stop while unseen{(Animations.Enabled ? "" : " (off: --animate-offscreen)")}");
         var closed = portals.All.Where(x => !x.Enabled).Select(x => x.Id).OrderBy(x => x).ToList();

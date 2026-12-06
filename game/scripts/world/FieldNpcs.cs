@@ -38,14 +38,31 @@ public sealed class FieldNpcs
     readonly Dictionary<string, string> kfmByName = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, (ModelData md, KfmFile kfm, string folder, string archive)> models = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<(string, string, bool), Godot.Animation> anims = new();
-    readonly Dictionary<Godot.Animation, KfAnimation> kfOf = new();
+    // per model, the reach under each animation it plays (OffscreenAnimation.Reach), worked out as the animation is first
+    // made or taken for it: the kf itself (all its channels' keys) is not kept once the animation is built from it
+    readonly Dictionary<ModelData, Dictionary<Godot.Animation, float>> reachOf = new();
+    readonly Dictionary<Godot.Animation, string> kfEntryOf = new();
 
     /// <summary>Stops the placed bodies' players while they cannot be seen (null: they always run).</summary>
     public OffscreenAnimation Gate;
 
     /// <summary>The model's reach under the animation's sequence (<see cref="OffscreenAnimation.Reach"/>).</summary>
-    float ReachOf(ModelData md, Godot.Animation a) => Gate?.ReachOf(md, a != null && kfOf.TryGetValue(a, out var kf) ? kf : null) ?? 0;
+    float ReachOf(ModelData md, Godot.Animation a)
+    {
+        if (Gate == null) return 0;
+        if (a != null && reachOf.TryGetValue(md, out var bySeq) && bySeq.TryGetValue(a, out float r)) return r;
+        return Gate.ReachOf(md, null);
+    }
+
+    void KeepReach(ModelData md, Godot.Animation a, float reach)
+    {
+        if (!reachOf.TryGetValue(md, out var bySeq)) reachOf[md] = bySeq = new Dictionary<Godot.Animation, float>();
+        bySeq[a] = reach;
+    }
+
     public int Actors, Npcs, Missing, Masked;
+    /// <summary>The kf reads for a model that plays an animation another model's kf made (<see cref="Anim"/>).</summary>
+    public int KfRereads;
 
     /// <summary>A server stand-in npc: its row, node and where its head is.</summary>
     public sealed class Placed
@@ -114,8 +131,19 @@ public sealed class FieldNpcs
         var seq = byCycle ? m.kfm.Sequences.FirstOrDefault(s => s.Name == seqName) : m.kfm.ByName(seqName);
         if (seq == null) return null;
         var slot = (m.archive + "/" + m.folder, seq.Name, byCycle);
-        if (anims.TryGetValue(slot, out var a)) return a;
-        a = null;
+        bool had = anims.TryGetValue(slot, out var a);
+        // a kfm of the same folder (another model) plays it too: its reach is its own, under the kf the animation was made
+        // from, read again (once per model)
+        if (had && (a == null || Gate == null || (reachOf.TryGetValue(m.md, out var bySeq) && bySeq.ContainsKey(a)))) return a;
+        if (had)
+        {
+            float reach;
+            try { reach = OffscreenAnimation.Reach(m.md, KfAnimation.Load(NifFile.Load(builder.Spec, packs.Read(m.archive, kfEntryOf[a])))); }
+            catch (Exception ex) { GD.PushWarning($"kf {kfEntryOf[a]}: {ex.Message}"); reach = Gate.ReachOf(m.md, null); }
+            KeepReach(m.md, a, reach);
+            KfRereads++;
+            return a;
+        }
         string entry = $"{m.folder}/{Path.GetFileName(seq.KfPath.Replace('\\', '/')).ToLowerInvariant()}";
         try
         {
@@ -123,7 +151,8 @@ public sealed class FieldNpcs
             {
                 var kf = KfAnimation.Load(NifFile.Load(builder.Spec, packs.Read(m.archive, entry)));
                 a = ModelBuilder.BuildAnimation(kf, m.md);
-                kfOf[a] = kf;
+                kfEntryOf[a] = entry;
+                if (Gate != null) KeepReach(m.md, a, OffscreenAnimation.Reach(m.md, kf));
                 a.LoopMode = !byCycle ? Godot.Animation.LoopModeEnum.Linear
                     : kf.Cycle switch { 1 => Godot.Animation.LoopModeEnum.Pingpong, 2 => Godot.Animation.LoopModeEnum.None, _ => Godot.Animation.LoopModeEnum.Linear };
             }
