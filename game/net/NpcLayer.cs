@@ -1976,6 +1976,18 @@ public sealed partial class NpcLayer
     /// <summary>The npc's root node, dead or not; null when there is no npc of the id.</summary>
     public Node3D RootOf(int id) => inst.TryGetValue(id, out var i) && i.Root != null && GodotObject.IsInstanceValid(i.Root) ? i.Root : null;
 
+    /// <summary>The pet whose controller capsule is <paramref name="colliderId"/> (a picked CPet): its object id, owner pc's
+    /// object id, FieldAddPet and position (vfunc_18, z-up); null when the collider is no pet's.</summary>
+    public (int ObjectId, int OwnerObjectId, Ms2.Net.Packets.FieldAddPet Add, System.Numerics.Vector3 Pos)? PetOfCollider(ulong colliderId)
+    {
+        foreach (var (id, i) in inst)
+        {
+            if (!i.Pet || i.Capsule == null || !GodotObject.IsInstanceValid(i.Capsule) || i.Capsule.GetInstanceId() != colliderId) continue;
+            return PoseOf(id) is { } p ? (id, i.PetOwner, i.PetAdd, p.Pos) : null;
+        }
+        return null;
+    }
+
     /// <summary>The npc's position in the client's z-up coordinates (vfunc_18) and its rotation z in degrees (vfunc_20, the
     /// one the moves set, not the eased visual); null when there is no npc of the id.</summary>
     public (System.Numerics.Vector3 Pos, float RotZ)? PoseOf(int id)

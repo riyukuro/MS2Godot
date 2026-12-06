@@ -8,15 +8,17 @@ namespace Ms2Godot.Ui;
 /// The popup menu on a player clicked in the field: OnRightMouseDown (@0x141a8a010, uipartydialog.cpp:3619) and
 /// FUN_141a8ab90 (:3760). A right press the HUD's movies did not take picks the field under the cursor; the PCs hit are
 /// sorted by their screen distance to the cursor (Unk_PdCursor, :3604) and the first one opens the menu in mode 1 with
-/// flags 0x3f3fe (<see cref="PopupMenuController.OpenOnFieldPc"/>). Nothing picked closes the menu (ClosePopupMenu).
+/// flags 0x3f3fe (<see cref="PopupMenuController.OpenOnFieldPc"/>), a pet in mode 1 with flags 0xc00 (the own summoned pet)
+/// or 0x440 (<see cref="PopupMenuController.OpenOnFieldPet"/>). Nothing picked closes the menu (ClosePopupMenu).
 /// MS2-FUNCTIONAL: the client picks the scene's meshes (CameraMgr::FUN_140af0850, NiPick); here the ray meets the PCs'
-/// controller capsules (collision layer PcLayer). STILL-OPEN: the pet branch of FUN_141a8ab90 (flags 0xc00 / 0x440), the
+/// and the npcs' controller capsules (collision layers PcLayer and NpcLayer; an npc that is no pet opens nothing, as
+/// FUN_141a8ab90's DynamicCast&lt;CPet&gt; fails on it). STILL-OPEN: the
 /// hits without a game object (FUN_141a8b460, FUN_141a8b670: the cube and housing objects) and the scene entity property
 /// lookup (:3678-3685) open nothing here.
 /// </summary>
 public partial class HudScene
 {
-    readonly RayQuery popupRay = RayQuery.CastRay(Ms2Godot.Movement.MoveConfig.PcLayer);
+    readonly RayQuery popupRay = RayQuery.CastRay(Ms2Godot.Movement.MoveConfig.PcLayer | Ms2Godot.Movement.MoveConfig.NpcLayer);
     readonly List<(float Distance, ulong Id)> popupHits = new();
 
     public override void _UnhandledInput(InputEvent e)
@@ -59,7 +61,7 @@ public partial class HudScene
         var menu = EnsurePopupMenu();
         PlaceFieldPopup(menu, camera);
         foreach (var (_, id) in popupHits)
-            if (OpenFieldPcPopup(menu, me, id)) return true;
+            if (OpenFieldPcPopup(menu, me, id) || OpenFieldPetPopup(menu, id)) return true;
         menu.ClosePopup();                                          // ClosePopupMenu (:3690)
         return false;
     }
@@ -87,6 +89,17 @@ public partial class HudScene
         if (live?.PopupTargetOf(id, (cid, picture) => Ms2Godot.Net.ProfileImageService.Images.Path(cid, picture, true)) is not { } t)
             return false;
         menu.OpenOnFieldPc(t.ObjectId, 2, t.Target);
+        return true;
+    }
+
+    /// <summary>FUN_141a8ab90 for a pet (GetTargetKind 5): false when the collider is no pet's or another pet's owner is not
+    /// in the field (FindPCById fails).</summary>
+    bool OpenFieldPetPopup(PopupMenuController menu, ulong id)
+    {
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        if (live?.PetPopupOf(id, hudModel.Player.Name, npcId => hudModel.Tables.StringTableText(Ms2.Ui.Items.PetActor.PetNameTable, npcId)) is not { } p)
+            return false;
+        menu.OpenOnFieldPet(p.ObjectId, p.Own, p.Target, p.Pet);
         return true;
     }
 

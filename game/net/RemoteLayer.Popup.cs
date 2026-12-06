@@ -27,6 +27,10 @@ public sealed partial class RemoteLayer
         return null;
     }
 
+    /// <summary>The pet whose capsule is <paramref name="colliderId"/> (<see cref="NpcLayer.PetOfCollider"/>); null for none.</summary>
+    public (int ObjectId, int OwnerObjectId, Ms2.Net.Packets.FieldAddPet Add, System.Numerics.Vector3 Pos)? PetOfCollider(ulong colliderId) =>
+        npcs.PetOfCollider(colliderId);
+
     /// <summary>WorldService::FUN_141bd1530 for StateSkill's couple branch (stateskill.cpp:1928-1985): the other player of
     /// a character id with what the branch reads of it (GetObjectId, vfunc_77 the name, FUN_141656a80 the character id,
     /// vfunc_18 the feet in MS2 axes, vfunc_20 the rotation in degrees). Null when no such PC.</summary>

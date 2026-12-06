@@ -22,6 +22,11 @@ public sealed class PopupMenuTarget
     public bool ByName;             // OpenFromCharName: the buddy items read the list by the name
 }
 
+/// <summary>Unk_PopupMenuInfo's m_infoA (the menu's m_1a8) for a pet clicked in the field (FUN_141a8ab90,
+/// uipartydialog.cpp:3786-3806): the owner's account id (m_00), character id (m_08, FUN_141656a80) and name (m_10, vfunc_77),
+/// and the owner's summoned pet item uid (m_20, FUN_1416769f0).</summary>
+public sealed record PopupPetInfo(long AccountId, long CharacterId, string OwnerName, long PetUid);
+
 /// <summary>
 /// The C++ side of the character popup menu, UIPopUpMenu (client/ms2/uipartydialog.cpp:1799; UI id 0x4e39, LoadSwf(0x1d) =
 /// movie uipopupmenu, AS PopUpMenuFactory). Ported for the party window's member slots (UIPartyDialog::FUN_141a77760, :794):
@@ -31,8 +36,10 @@ public sealed class PopupMenuTarget
 /// Own Character, View Character (the other player's window, UIPCInfoDialog 0x4ec8), the furnishing rights grant
 /// (listed only in the own home, see InOwnHome), the guild invite (<see cref="Guild"/>) and the buddy and block items (FUN_141a83ed0 to the community query dialog
 /// 0x4e4e, <see cref="BuddyQuery"/>); the others raise <see cref="ItemClicked"/>. 0x1f5 Report (ReportUser @0x141a85760) is raised too:
-/// every menu here is a character one (no wall poster, chat line or pet menu), whose CUserReportData(0) reaches the report window
+/// a character menu's CUserReportData(0) reaches the report window
 /// as the character id and name only (CClientPlatformBase::vfunc_48 SetCharacterTarget), which the scene opens.
+/// The field pet menu (<see cref="OpenOnFieldPet"/>) answers 0x1f9 (SendRequestPet: the own pet window or RequestPet 0x10 of
+/// the other owner's pet) and 0x1fa (the unsummon); its 0x1f5 is the pet report (CUserReportData 7), STILL-OPEN in the scene.
 /// 500 Trade is SendTradeRequest (<see cref="TradeBook.RequestTrade"/>; its block list check is STILL-OPEN there).
 /// STILL-OPEN, by handler: EditBuddyMemo's
 /// community dialog branch (0x4e4d open on its memo tab; the party slots' m_d0 is 0, so it is not taken); 0x1f6 group chat (FUN_141a86920 :3371 -> UIGroupMessengerBrowser FUN_141951f70, uigroupmessenger.cpp:1784: with no
@@ -59,6 +66,8 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     public const int Trade = 500, Report = 0x1f5, InviteToGroupChat = 0x1f6, VisitHouse = 0x1f7, InviteToMyHome = 0x1f8, GrantFurnishingRights = 0x1fb;
     public const int InviteToGuild = 0x2bd;
     public const int CoupleAction = 0x1fc;
+    /// <summary>The pet items: 0x1f9 the pet window (SendRequestPet), 0x1fa the unsummon (FUN_141a86b80).</summary>
+    public const int ViewPet = 0x1f9, UnsummonPet = 0x1fa;
 
     /// <summary>The party window's Unk_PopupMenuInfo (FUN_141a77760): mode 3 (the movie position as given), the flags, type 1
     /// (TYPE_WITHCHARINFO, the header with the character) and the info string.</summary>
@@ -83,6 +92,16 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     /// <summary>FUN_141a8ab90's Unk_PopupMenuInfo for a PC clicked in the field (uipartydialog.cpp:3776): mode 1 (placed beside
     /// the PC on screen), flags 0x3f3fe, type 1, an empty info string; PopUpMenu's own type 10.</summary>
     public const int FieldPcMode = 1, FieldPcFlags = 0x3f3fe, FieldPcType = 1;
+    /// <summary>FUN_141a8ab90's Unk_PopupMenuInfo for a pet (uipartydialog.cpp:3786, :3800): mode 1, flags 0xc00 for the own
+    /// summoned pet and 0x440 for another player's, type 0; FUN_141a7e870's own type (m_110) 0xf; GetTargetKind 5 (a CPet).</summary>
+    public const int OwnPetFlags = 0xc00, OtherPetFlags = 0x440, FieldPetType = 0, PetMenuKind = 0xf, PetTargetKind = 5;
+
+    /// <summary>m_1a8: the pet menu's owner and pet (<see cref="PopupPetInfo"/>); null for any other menu.</summary>
+    public PopupPetInfo Pet { get; private set; }
+    /// <summary>SendRequestPet's own branch (uipartydialog.cpp:3400): CUIService::OpenDialog(0x4f38), the own pet window.</summary>
+    public event Action OpenOwnPet;
+    /// <summary>FUN_141a86b80 (:3413): MyPC::SendRequestPet of the own summoned pet (FUN_1416769f0), the unsummon.</summary>
+    public event Action UnsummonOwnPet;
 
     /// <summary>OpenCoupleActionDialog (:3435), the couple action item (0x1fc): the dialog 0x4f4e opened when closed, then
     /// SetSelectedCharacter(m_a8), the target's character id.</summary>
@@ -441,6 +460,31 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         if (!Open(t, FieldPcFlags, kind)) ResetState();
     }
 
+    /// <summary>
+    /// FUN_141a8ab90 (uipartydialog.cpp:3781-3808) for a pet picked in the field, then FUN_141a7e870 (:2025): nothing when the
+    /// menu is already open in mode 1 on that pet (<paramref name="entityKey"/>); else the open menu closes and, with a name,
+    /// the pet (GetTargetKind 5) opens in mode 1 with <see cref="OwnPetFlags"/> for the own summoned pet
+    /// (MyPC::FUN_141676a10) or <see cref="OtherPetFlags"/>, keeping <paramref name="pet"/> (m_1a8). The target is the pet's:
+    /// its position (vfunc_18), level (vfunc_78) and name (vfunc_77, GetTargetName), alive and online, no image.
+    /// </summary>
+    public void OpenOnFieldPet(long entityKey, bool own, PopupMenuTarget t, PopupPetInfo pet)
+    {
+        if (mode == FieldPcMode && this.entityKey == entityKey) return;
+        ClosePopup();
+        if (string.IsNullOrEmpty(t?.Name)) return;                      // "UIPopUpMenu::PopUpMenu Empty Menu"
+        ApplyMenuInfo(FieldPcMode, FieldPetType, "");
+        Pet = pet;                                                      // m_1a8 = info.m_infoA
+        MenuKind = PetMenuKind;                                         // m_110
+        this.entityKey = entityKey;
+        t.Image = "";
+        t.Alive = true;
+        t.Online = true;
+        if (!Open(t, own ? OwnPetFlags : OtherPetFlags, PetTargetKind)) ResetState();
+    }
+
+    /// <summary>m_110: the type FUN_141a7e870 was given (0xf for a pet), which ReportUser reads; 0 otherwise.</summary>
+    public int MenuKind { get; private set; }
+
     /// <summary>ApplyMenuInfo (:2403): the info's mode (m_80), type (m_84) and string (m_88).</summary>
     void ApplyMenuInfo(int infoMode, int type, string infoString)
     {
@@ -449,6 +493,8 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         info = infoString;
         entityKey = 0;
         BuddyId = 0;                                                    // m_d0 = 0
+        Pet = null;                                                     // m_1a8: the info's (empty but for a pet)
+        MenuKind = 0;
     }
 
     /// <summary>
@@ -528,8 +574,10 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         if ((flags & 0x2000) != 0 && kind == 2 && OtherCharacter(id) && InOwnHome() && Registered(GrantFurnishingRights))
             Add(GrantFurnishingRights);                                                                    // AddRequestCubeMenu: FUN_1418fd670
         if ((flags & 0x10) != 0 && kind != 1 && (id != 0 || t.ByName)) AddBlockItems(t.ByName ? Buddies.FindByName(t.Name) : Buddies.FindByAccount(id));         // FUN_141a84860 (:2984)
-        // STILL-OPEN: 0x10000 AddProposeMenu, 0x20000 FUN_141a84cb0 (the home block items), 0x400 AddRequestPetMenu, 0x800
-        // FUN_141a84a90 and 0x1000 (the home action items under feature 0x39) list nothing here
+        // STILL-OPEN: 0x10000 AddProposeMenu, 0x20000 FUN_141a84cb0 (the home block items) and 0x1000 (the home action
+        // items under feature 0x39) list nothing here
+        if ((flags & 0x400) != 0 && kind == PetTargetKind) Add(ViewPet);                                   // AddRequestPetMenu (:3043)
+        if ((flags & 0x800) != 0 && kind == PetTargetKind) Add(UnsummonPet);                               // FUN_141a84a90 (:3050)
         if ((flags & 0x8000) != 0 && kind != 1) Add(CoupleAction);                                         // AddCoupleActionMenu (:3066)
         if ((flags & 0x40) != 0 && kind != 1 && online) Add(Report);                                       // AddReportMenu (:3011)
     }
@@ -726,6 +774,14 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
                 break;
             case CoupleAction:                                          // OpenCoupleActionDialog (:3435)
                 OpenCoupleAction?.Invoke(charId);
+                break;
+            case ViewPet:                                               // SendRequestPet (:3397)
+                if (Pet == null) break;
+                if (Pet.CharacterId == SelfCharacterId) OpenOwnPet?.Invoke();                       // m_1a8.m_08 == DAT_143ab2828
+                else Send(new Ms2.Net.Packets.PetViewOtherRequest(Pet.CharacterId, Pet.PetUid));
+                break;
+            case UnsummonPet:                                           // FUN_141a86b80 (:3413)
+                UnsummonOwnPet?.Invoke();
                 break;
             default:
                 ItemClicked?.Invoke(id, target);

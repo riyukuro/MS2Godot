@@ -24,6 +24,27 @@ public partial class LiveSession
     public long SummonedPetUid => Me.PetUid;
 
     /// <summary>
+    /// FUN_141a8ab90's pet branch (uipartydialog.cpp:3781-3806) for the capsule the field pick hit: null when it is no pet's.
+    /// The own summoned pet (MyPC::FUN_141676a10, here the own pet object) carries the own account id, character id,
+    /// <paramref name="ownName"/> and summoned pet uid; another pet carries its owner's (FindPCById of GetOwnerId, the
+    /// FieldAddUser block) and the pet's item uid (FieldAddPet's, the owner's FUN_1416769f0), null when the owner is not in
+    /// the field. The target is the pet's position, level and name (the FieldAddPet name, else <paramref name="tableName"/>
+    /// of the pet id).
+    /// </summary>
+    public (int ObjectId, bool Own, Ms2.Ui.Hud.PopupMenuTarget Target, Ms2.Ui.Hud.PopupPetInfo Pet)? PetPopupOf(ulong colliderId, string ownName,
+        Func<int, string> tableName)
+    {
+        if (remote?.PetOfCollider(colliderId) is not { } p) return null;
+        bool own = Me.PetObjectId != 0 && p.ObjectId == Me.PetObjectId;
+        Ms2.Ui.Hud.PopupPetInfo info;
+        if (own) info = new(OwnAccountId, CharacterId, ownName ?? "", SummonedPetUid);
+        else if (remote.Tracker.UserOf(p.OwnerObjectId) is { } u) info = new(u.AccountId, u.CharacterId, u.Name ?? "", p.Add?.PetUid ?? 0);
+        else return null;
+        string name = !string.IsNullOrEmpty(p.Add?.Name) ? p.Add.Name : tableName(p.Add?.NpcId ?? 0);
+        return (p.ObjectId, own, new Ms2.Ui.Hud.PopupMenuTarget { World = p.Pos, Level = p.Add?.Level ?? 0, Name = name ?? "" }, info);
+    }
+
+    /// <summary>
     /// MyPC::FUN_14152aa90 (@0x14152aa90, mypc.cpp:3735-3796) for the bag item <paramref name="uid"/>: the facts, then
     /// <see cref="PetItemUse.Decide"/>; this runs every outcome but the bind box, which the inventory shows on
     /// <see cref="PetItemUse.Outcome.BindConfirm"/>. The ride-offs go out through SendRequestRideMode1 (the action's m_n20 0, so a
@@ -80,7 +101,7 @@ public partial class LiveSession
     public void UnsummonPet(long uid) => Send(new PetUnsummonRequest(uid));
 
     /// <summary>UIPopUpMenu::SendRequestPet's other branch (RequestPet 0x10, the owner and the pet uid); the answer opens the other
-    /// player's pet window. STILL-OPEN: the field pet popup that sends it is not ported; the scripted run calls it.</summary>
+    /// player's pet window. The field pet popup's 0x1f9 sends it (<see cref="Ms2.Ui.Hud.PopupMenuController"/>); the scripted run too.</summary>
     public void ViewOtherPet(long ownerCharacterId, long petUid) => Send(new PetViewOtherRequest(ownerCharacterId, petUid));
 
     /// <summary>WorldService::FUN_141bdb660's kind for pets (7, mypc.cpp:3749).</summary>

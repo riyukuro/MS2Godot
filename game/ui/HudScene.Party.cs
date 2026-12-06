@@ -342,12 +342,20 @@ public partial class HudScene
             c.PlaySound = key => FieldAudio.Instance?.PlayUi(key);
             c.OpenMyInfo += () => { if (myInfo == null || myInfo.IsClosed) OpenMyInfo(); };     // OpenDialog(0x2711)
             c.OpenCoupleAction += OpenCoupleActionDialog;           // 0x1fc: UICoupleActionDialog (0x4f4e)
+            c.OpenOwnPet += OpenPetSystem;                          // 0x1f9 on the own pet: OpenDialog(0x4f38)
+            // 0x1fa: MyPC::SendRequestPet of the summoned pet uid, which returns when the bag no longer holds the item
+            c.UnsummonOwnPet += () =>
+            {
+                if (Ms2Godot.Net.LiveSession.Instance is { } l && l.SummonedPetUid is var uid and not 0 && l.Items.Get(uid) != null) l.UnsummonPet(uid);
+            };
             c.CharacterInfo = pcInfoRequests;                       // UIPCInfoDialog (0x4ec8)'s request state
             c.CharacterInfoOpen = () => PcInfoOpen;                 // FUN_141924630: vfunc_55 == 0
             c.CloseCharacterInfo += () => { if (PcInfoOpen) pcInfo.Close(); };   // RequestCloseDialog(0x4ec8)
             c.ItemClicked += (id, t) =>
             {
-                if (id == PopupMenuController.Report && t != null) OpenReportCharacter(t.CharacterId, t.Name);   // 0x1f5 -> UIReportDialog
+                // STILL-OPEN: ReportUser on a pet menu (m_110 0xf) builds a pet report, CUserReportData(7) of m_1a8, not ported
+                if (id == PopupMenuController.Report && popupMenu?.Pet != null) GD.Print("popup menu: the pet report (CUserReportData 7) is not ported");
+                else if (id == PopupMenuController.Report && t != null) OpenReportCharacter(t.CharacterId, t.Name);   // 0x1f5 -> UIReportDialog
                 else GD.Print($"popup menu: item {id} ({menuModel.Tables.PopupMenuName(id)}) for {t?.Name}: its handler is not ported");
             };
             if (popupLayer == null) AddChild(popupLayer = new CanvasLayer { Layer = 11 });

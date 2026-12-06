@@ -113,6 +113,8 @@ public sealed class FieldTracker {
 
     /// <summary>FUN_141bd1980: the character id of the player object (FindPCById), 0 for any other id.</summary>
     public long CharacterIdOf(int objectId) { lock (gate) return actors.TryGetValue(objectId, out var a) ? a.Add?.User?.CharacterId ?? 0 : 0; }
+    /// <summary>The FieldAddUser user block of an object id (account id, character id, name); null when none.</summary>
+    public Ms2.Net.Packets.UserBlock UserOf(int objectId) { lock (gate) return actors.TryGetValue(objectId, out var a) ? a.Add?.User : null; }
 
     /// <summary>FindNpcById's npc id for the object, 0 without an npc.</summary>
     public int NpcIdOf(int objectId) { lock (gate) return npcs.TryGetValue(objectId, out var n) ? n.NpcId : 0; }
