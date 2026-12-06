@@ -279,4 +279,22 @@ public partial class MeratMarketDialogTests
         Assert.That(closed, Is.EqualTo(1), "a product with its item");
         Assert.That(errs, Is.Empty);
     }
+
+    // ---- the key -------------------------------------------------------------------------------------------------------
+
+    /// <summary>vfunc_13 (@0x1412e9f10, uimeratmarketdialog.cpp:688): Enter / Tab go to the movie's onProcessKey and are taken; a
+    /// closed market takes nothing.</summary>
+    [Test, GameData]
+    public void TheMarketTakesEnterAndTabWhileOpen()
+    {
+        var (_, model) = Tables();
+        var c = new MeratMarketDialogController { Send = _ => { } };
+        var (_, errs, tick) = Load(c, model);
+        Assert.That((c.Key(true), c.Key(false)), Is.EqualTo((true, true)));
+        Assert.That(errs, Is.Empty);
+        c.Close();
+        for (int i = 0; i < 60 && !c.IsClosed; i++) tick();
+        Assert.That(c.IsClosed, Is.True);
+        Assert.That(c.Key(true), Is.False);
+    }
 }

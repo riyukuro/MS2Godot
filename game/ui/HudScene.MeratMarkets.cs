@@ -223,12 +223,14 @@ public partial class HudScene
     }
 
     /// <summary>The dialogs' key steps (their vfunc_13): Tab in the register dialog goes to its onProcessKey (onTabKey), Enter in
-    /// the blueprint market's focused search input searches; each only while the dialog is the top one of its layer
-    /// (GetTopEntity(m_e0) == this: uimeratmarketregisterdialog.cpp:403, uiblueprintmarketdialog.cpp:291).</summary>
+    /// the blueprint market's focused search input searches, Enter and Tab in the market go to its onProcessKey; each only while
+    /// the dialog is the top one of its layer (GetTopEntity(m_e0) == this: uimeratmarketregisterdialog.cpp:403,
+    /// uiblueprintmarketdialog.cpp:291, uimeratmarketdialog.cpp:694).</summary>
     bool MeratMarketKeys(InputEventKey k)
     {
         if (k.Keycode == Key.Tab && meratRegister is { IsClosed: false } reg && DialogGates.IsTop(MovieDialog.Live, reg) && reg.Key(true)) return true;
         if (k.Keycode == Key.Enter && blueprintMarket is { IsClosed: false } bp && DialogGates.IsTop(MovieDialog.Live, bp) && bp.EnterKey()) return true;
+        if (k.Keycode is Key.Enter or Key.Tab && meratMarket is { IsClosed: false } mm && DialogGates.IsTop(MovieDialog.Live, mm) && mm.Key(k.Keycode == Key.Enter)) return true;
         return false;
     }
 

@@ -200,14 +200,16 @@ public partial class HudScene
         if (PartySearchOpen) partySearch.Tick();
     }
 
-    /// <summary>Return goes to the open register or search window's onProcessKey (their Escape is the key walk's).</summary>
+    /// <summary>Return goes to the open register or search window's onProcessKey (their Escape is the key walk's), each only
+    /// while it is the top dialog of its layer (GetTopEntity(m_e0) == this: uipartysearchregisterdialog.cpp:219,
+    /// uipartysearchdialog.cpp:411).</summary>
     bool PartySearchKeys(InputEventKey k)
     {
-        if (PartySearchRegisterOpen)
+        if (PartySearchRegisterOpen && DialogGates.IsTop(MovieDialog.Live, partySearchRegister))
         {
             if (k.Keycode is Key.Enter or Key.Tab) { partySearchRegister.Key(k.Keycode != Key.Tab); return true; }
         }
-        if (PartySearchOpen)
+        if (PartySearchOpen && DialogGates.IsTop(MovieDialog.Live, partySearch))
         {
             if (k.Keycode == Key.Enter) return partySearch.EnterKey();
         }

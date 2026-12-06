@@ -242,6 +242,15 @@ public sealed class MeratMarketDialogController : UiController
         return false;
     }
 
+    /// <summary>vfunc_13 (@0x1412e9f10, uimeratmarketdialog.cpp:688): for the top dialog of its layer (the host's check), Enter
+    /// (DIK 0x1c) goes to the movie's onProcessKey("onEnterKey") and Tab (0xf) to onProcessKey("onTabKey"); true = taken.</summary>
+    public bool Key(bool enter)
+    {
+        if (IsClosed || Host?.Entity == null) return false;
+        Host.Invoke(Host.Entity, "onProcessKey", enter ? "onEnterKey" : "onTabKey");
+        return true;
+    }
+
     /// <summary>IsLimitedProduct (@0x14130b170, uimeratmarketdialog.cpp:5710): the limit set's items split into equips and others
     /// (<see cref="SplitPackageItems"/>); none is false, only others is true, else an equip the local player can wear
     /// (<see cref="SplitEquipItems"/> with no item data).</summary>

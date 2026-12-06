@@ -1,0 +1,75 @@
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+
+namespace Ms2.Formats.Tests;
+
+/// <summary>
+/// The HUD's wiring of the merat market that has no data to test: the key handlers of the merat market (vfunc_13
+/// @0x1412e9f10, uimeratmarketdialog.cpp:694), the party search (uipartysearchdialog.cpp:411), its register dialog
+/// (uipartysearchregisterdialog.cpp:219) and the black market (uiblackmarketdialog.cpp:278) only answer as the top dialog of
+/// their layer (DialogGates.IsTop); the field leave runs CMeratMarketMan::CloseMarketAndClearAds (uiservice.cpp:1154) after the
+/// closable dialogs close; the BannerList is kept for the market (CAdBannerManagerCli::OnBannerList, adbannermanagercli.cpp:31);
+/// the open market follows the held lists and my shop's register / remove / update answers.
+/// </summary>
+public class MeratMarketHudSiteTests
+{
+    static string Text(string rel) => File.ReadAllText(Path.Combine(GameDir(), rel)).Replace("\r\n", "\n");
+
+    static string Body(string text, string signature)
+    {
+        int at = text.IndexOf(signature, StringComparison.Ordinal);
+        Assert.That(at, Is.GreaterThanOrEqualTo(0), signature);
+        int open = text.IndexOf('{', at), depth = 0;
+        for (int i = open; i < text.Length; i++)
+        {
+            if (text[i] == '{') depth++;
+            else if (text[i] == '}' && --depth == 0) return text[open..(i + 1)];
+        }
+        return text[open..];
+    }
+
+    [TestCase("ui/HudScene.MeratMarkets.cs", @"meratMarket\s+is\s+\{\s*IsClosed:\s*false\s*\}\s+mm\s*&&\s*DialogGates\.IsTop\(MovieDialog\.Live,\s*mm\)\s*&&\s*mm\.Key\(")]
+    [TestCase("ui/HudScene.PartySearch.cs", @"PartySearchOpen\s*&&\s*DialogGates\.IsTop\(MovieDialog\.Live,\s*partySearch\)")]
+    [TestCase("ui/HudScene.PartySearch.cs", @"PartySearchRegisterOpen\s*&&\s*DialogGates\.IsTop\(MovieDialog\.Live,\s*partySearchRegister\)")]
+    [TestCase("ui/HudScene.BlackMarket.cs", @"!BlackMarketOpen\s*\|\|\s*!DialogGates\.IsTop\(MovieDialog\.Live,\s*blackMarket\)")]
+    public void TheKeyHandlersAnswerOnlyAsTheTopDialog(string file, string gate)
+    {
+        Assert.That(Regex.IsMatch(Text(file), gate), file + ": " + gate);
+    }
+
+    [Test]
+    public void TheFieldLeaveClosesTheMarketAndClearsTheAds()
+    {
+        var hud = Text("ui/HudScene.cs");
+        var leave = Body(hud, "void CloseClosableDialogs()");
+        int close = leave.IndexOf("DialogGates.CloseClosable(", StringComparison.Ordinal);
+        int clear = leave.IndexOf("CloseMarketAndClearAds();", StringComparison.Ordinal);
+        Assert.That(close, Is.GreaterThanOrEqualTo(0));
+        Assert.That(clear, Is.GreaterThan(close), "after the closable dialogs");
+        Assert.That(Body(hud, "void CloseMarketAndClearAds()"), Does.Contain("MeratHeld.CloseMarketAndClearAds()"));
+    }
+
+    [Test]
+    public void TheBannerListIsKeptAndTheOpenMarketFollowsTheHeldProducts()
+    {
+        Assert.That(Regex.IsMatch(Text("net/LiveSession.cs"), @"Inbound\.BannerList\)\)\s*\n\s*AdBanners\.Apply\(Ms2\.Net\.Packets\.BannerList\.Read\("));
+        var market = Text("ui/HudScene.MeratMarkets.cs");
+        Assert.That(market, Does.Contain("live.AdBanners.Running(Ms2.Ui.Shop.AdBannerStore.Merat,"));
+        foreach (var (ev, call) in new[] { ("ListsArrived", "BuildItemList"), ("Registered", "OnRegisterItem"), ("Removed", "OnRemoveItem"), ("Updated", "OnUpdateItem") })
+        {
+            Assert.That(market, Does.Contain($"live.MeratHeld.{ev} +="), ev);
+            Assert.That(market, Does.Contain($"live.MeratHeld.{ev} -="), ev + " dropped at the close");
+            Assert.That(market, Does.Contain($"c.{call}("), call);
+        }
+        Assert.That(market, Does.Contain("gameMenu?.SetEventMark(on)"), "ShowHelper's menu mark");
+    }
+
+    static string GameDir()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+            if (Directory.Exists(Path.Combine(d.FullName, "src", "Ms2.Formats")) && File.Exists(Path.Combine(d.FullName, "game", "project.godot")))
+                return Path.Combine(d.FullName, "game");
+        Assert.Ignore("source tree not found");
+        return null!;
+    }
+}
