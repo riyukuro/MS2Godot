@@ -153,8 +153,11 @@ public class FishingTests
             p.Translate = k => k.TrimStart('$');
             Host = new UiHost(p, C, Model);
             Assert.That(Host.Load(), Is.True, C.Movie + " load: " + string.Join("; ", rt.Errors));
+            Player = p;
             for (int i = 0; i < 10; i++) p.Tick();
         }
+
+        public Player Player;
     }
 
     [Test]
@@ -205,6 +208,7 @@ public class FishingTests
         r.Sounds.Clear();
         r.C.OnCallback("onFloatTouchDown", Array.Empty<object>());
         Assert.That(r.Fails, Is.EqualTo(1));
+        for (int i = 0; i < 120 && !r.C.IsClosed; i++) r.Player.Tick();      // the close tween
         Assert.That(r.C.IsClosed, Is.True);
         Assert.That(r.Sounds, Is.EqualTo(new[] { FishingFloatDialogController.ActionFailSound }));
         for (int i = 0; i < 3; i++) Assert.That(r.C.LoopPlaying(i), Is.False, "loop " + i);

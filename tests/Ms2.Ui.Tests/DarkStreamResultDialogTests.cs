@@ -49,8 +49,11 @@ public class DarkStreamResultDialogTests
         return ids;
     }
 
+    /// <summary>An id no item table has.</summary>
+    const int UnknownItem = 2_000_000_000;
+
     static DarkStreamResult Result(params int[] itemIds) =>
-        new(11, 22, 33, 44, 55, itemIds.Select((id, i) => new GuildStorageItem(id, 1, 3 + i, false, false, false, false)).Append(new GuildStorageItem(1, 0, 1, false, false, false, false)).ToList());
+        new(11, 22, 33, 44, 55, itemIds.Select((id, i) => new GuildStorageItem(id, 1, 3 + i, false, false, false, false)).Append(new GuildStorageItem(UnknownItem, 0, 1, false, false, false, false)).ToList());
 
     sealed class Rig
     {
@@ -85,7 +88,7 @@ public class DarkStreamResultDialogTests
         Assert.That(r.C.Slots, Is.Empty);
         r.Load();
         Assert.That(r.C.Pending, Is.False);
-        // the entity the item table makes: the ones it does not know (id 1) are left out
+        // the entity the item table makes: the ones it does not know are left out
         Assert.That(r.C.Items.Select(i => (i.ItemId, i.Count)), Is.EqualTo(new[] { (ids[0], 3u), (ids[1], 4u) }));
         Assert.That(r.C.Slots, Is.EqualTo(new[] { "DarkStreamResult_Items.0", "DarkStreamResult_Items.1" }));
         Assert.That(r.C.GetBagSlotBindings(DarkStreamResultDialogController.Bag), Is.EqualTo(r.C.Slots));
