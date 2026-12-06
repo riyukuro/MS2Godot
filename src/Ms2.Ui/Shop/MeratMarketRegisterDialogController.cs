@@ -21,12 +21,11 @@ namespace Ms2.Ui.Shop;
 /// OnClickRegister / OnClickReRegister (item and text checks, the terms box, then <see cref="MeretMarketAddProductRequest"/> or
 /// <see cref="MeretMarketResaleRequest"/> with the fee re-checked).</item>
 /// </list>
-/// STILL-OPEN: the register fee of a design (the client's calcMarketRegisterFee lua is not readable; <see cref="Fee"/> is the host's, the
-/// advertising fee is added), the per-item price range (GetSellPriceRange; the constants are used), the dedupe of one design uid among
-/// the candidates, the candidates themselves (the host passes the bag, worn, warehouse and cube stock items), the listed-product lookups,
-/// FUN_140633d50 (the item is allowed to be listed) and FUN_140ebc4a0, the block-action and meret balance checks, the tag input
-/// limit (MrdTagLimitValue), the royalty button tooltip, the order of the product tags in the resale form, and the guide trigger after
-/// a send.
+/// STILL-OPEN: the client's lua scripts calcMarketRegisterFee and calcMarketSellPriceMinMaxMusicScore are not readable; the host's
+/// <see cref="Fee"/> and <see cref="ScoreMinPrice"/> follow the Maple2 server's rules (UgcMarketRules). Also open: the dedupe of one
+/// design uid among the candidates, the candidates themselves (the host passes the bag, worn, warehouse and cube stock items),
+/// FUN_140633d50 (the item is allowed to be listed; the host's <see cref="CanList"/>), FUN_140ebc4a0's balance check, and the
+/// selected-item and royalty tooltips (vfunc_49).
 /// </summary>
 public sealed class MeratMarketRegisterDialogController : ModalDialogController
 {
@@ -79,7 +78,20 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
     /// <summary>SetModeAndResaleKey (@0x1413190c0): 0 lists a new item, otherwise the resale of <see cref="ResaleKey"/>.</summary>
     public int Mode;
     public MeratKey ResaleKey = new(0, 0);
+    /// <summary>A tag input limit over the constant UgcTagLengthMax (GetTagInputLimit @0x14131ca80); 0 takes the constant.</summary>
     public int TagLimit;
+    /// <summary>GetProductCount (@0x140d56160): the seller's held products, for the cap of FUN_140ebc4a0.</summary>
+    public Func<int> ProductCount = () => 0;
+    /// <summary>The local player's gender (2 without a player), for the resale form's IsGenderAllowed.</summary>
+    public Func<int> PlayerGender = () => 2;
+    /// <summary>PlaySystemSound.</summary>
+    public Action<string> PlaySound = UiSound.PlayName;
+    /// <summary>CGuideManager::AddTrigger(kind, 0, 0).</summary>
+    public Action<int> GuideTrigger = _ => { };
+    /// <summary>The music score's lowest price from calcMarketSellPriceMinMaxMusicScore (0 keeps the constant).</summary>
+    public long ScoreMinPrice = 15;
+    /// <summary>FUN_140ebc4a0 (uimeratmarketcommon.cpp:317): the basket holds at most 100 products.</summary>
+    public const int ProductCap = 100;
 
     // ---- state -----------------------------------------------------------------------------------------------------
     public List<Item> Items { get; } = new();
@@ -104,8 +116,9 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
     {
         base.OnLoadComplete();
         if (Host?.Entity == null) return;
+        // The request kind is the mode's (m_nMode == 0 adds); the new-listing grid also needs an empty key.
         bool isNew = Mode == 0 && ResaleKey.PremiumId == 0 && ResaleKey.UgcId == 0;
-        resale = !isNew;
+        resale = Mode != 0;
         request = null;
         int saleDay = Model.Tables.UgcShopSaleDay;
         RecalcFee(null);
@@ -124,7 +137,7 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
         Host.Set(obj, "errPriceMsg", PriceRangeText(MinPrice, MaxPrice));
         var grid = Host.Obj();
         Host.Invoke(Host.Entity, "initData", Bag, isNew, obj, grid);
-        SetTagInputMaxChars(TagLimit);
+        SetTagInputMaxChars(TagLimit > 0 ? TagLimit : Model.Tables.UgcTagLengthMax);
         if (isNew)
         {
             int rows = (int)Rt.ToNumber(Host.Get(grid, "slotRowCount")), cols = (int)Rt.ToNumber(Host.Get(grid, "slotColumnCount"));
@@ -136,6 +149,9 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
     public override void Close()
     {
         base.Close();
+        // vfunc_67: the mode and resale key go back to a new listing.
+        Mode = 0;
+        ResaleKey = new MeratKey(0, 0);
         Items.Clear();
         Selected = null;
         request = null;
@@ -152,6 +168,42 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
     }
 
     string PriceRangeText(long min, long max) => ClientFormat.Format(Text(0xa3c), Num(min), Num(max));
+
+    /// <summary>GetSellPriceRange (@0x1406a5480, meratmarketbasketinfo.cpp:2449): the constants; a design (HasCubeTextureMesh or
+    /// ugc type) takes the design table's MarketMinPrice / MarketMaxPrice where above 0; a music score the script's lowest price.
+    /// Never below 0, and the highest is at least the lowest.</summary>
+    public (long Min, long Max) SellPriceRange(ItemData data)
+    {
+        long min = MinPrice, max = MaxPrice;
+        if (data == null) return (min, max);
+        if (data.HasCubeTextureMesh || data.IsUgcType)
+        {
+            if (Model.Tables.UgcDesigns.Get(data.Id) is { } row)
+            {
+                if (row.MarketMinPrice > 0) min = row.MarketMinPrice;
+                if (row.MarketMaxPrice > 0) max = row.MarketMaxPrice;
+            }
+        }
+        else if (data.IsScoreItem && ScoreMinPrice > 0) min = ScoreMinPrice;
+        if (min < 0) min = 0;
+        return (min, Math.Max(min, max));
+    }
+
+    /// <summary>GetStr200Head: m_str200 without its part from the last ','.</summary>
+    public static string TagsHead(string s)
+    {
+        s ??= "";
+        int i = s.LastIndexOf(',');
+        return i < 0 ? "" : s[..i];
+    }
+
+    /// <summary>vfunc_13 (@0x1413187d0): Tab while the dialog is the top one hands the key to the movie.</summary>
+    public bool Key(bool tab)
+    {
+        if (!tab || IsClosed || Host?.Entity == null) return false;
+        Host.Invoke(Host.Entity, "onProcessKey", "onTabKey");
+        return true;
+    }
 
     // ---- the grid -------------------------------------------------------------------------------------------------------
 
@@ -225,17 +277,18 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
         var item = Item.Create(data, 0);
         if (item == null) return false;
         Selected = item;
+        var (min, max) = SellPriceRange(data);
         var slot = new List<(string, object)>
         {
-            ("disable", false),                                        // STILL-OPEN: the local player's gender against the item's
-            ("warningMsg", ""),
+            ("disable", !data.IsGenderAllowed(PlayerGender())),
+            ("warningMsg", data.IsScoreItem ? "$s_meratmarket_text_register_notice_warning_music_score" : ""),
             ("productOID", MeratMarketRows.Key(product.Key)),
             ("salePrice", u.Price),
-            ("itemName", u.Title ?? ""),
+            ("itemName", MeratMarketRows.ProductName(product, Model)),
             ("desc", u.Description ?? ""),
-            ("saleTags", ""),                                          // STILL-OPEN: the product's tags (Str200Head)
-            ("minPrice", (int)MinPrice), ("maxPrice", (int)MaxPrice),
-            ("errPriceMsg", PriceRangeText(MinPrice, MaxPrice)),
+            ("saleTags", TagsHead(u.Title)),
+            ("minPrice", (int)min), ("maxPrice", (int)max),
+            ("errPriceMsg", PriceRangeText(min, max)),
         };
         if (Model.HasLocalPlayer) ItemSlot.Build(slot, item, true, ResaleSlotFlags, Model, Model.ItemSlotSources);
         feeStale = true;
@@ -333,22 +386,28 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
     {
         var old = Selected;
         Selected = null;
-        if (Rt.IsNullish(obj)) return;
+        // No early return on a null obj: the client's sets on it do nothing, the selection, sound and fee still change.
+        bool hasObj = !Rt.IsNullish(obj);
         if (index >= 0) Selected = ItemAt(index);
         bool changed;
         if (Selected != null)
         {
             string warning = IsListed(Selected) ? "$s_meratmarket_text_register_notice_already"
                 : Selected.Data.IsScoreItem ? "$s_meratmarket_text_register_notice_warning_music_score" : "";
-            Host.Set(obj, "warningMsg", warning);
-            Host.Set(obj, "minPrice", (int)MinPrice);
-            Host.Set(obj, "maxPrice", (int)MaxPrice);
-            Host.Set(obj, "errPriceMsg", PriceRangeText(MinPrice, MaxPrice));
+            var (min, max) = SellPriceRange(Selected.Data);
+            if (hasObj)
+            {
+                Host.Set(obj, "warningMsg", warning);
+                Host.Set(obj, "minPrice", (int)min);
+                Host.Set(obj, "maxPrice", (int)max);
+                Host.Set(obj, "errPriceMsg", PriceRangeText(min, max));
+            }
+            PlaySound("Market_ItemChoice");
             changed = old == null || old.Data.EquipSubtype != Selected.Data.EquipSubtype;
         }
         else changed = old != null;
         if (changed) feeStale = true;
-        SetFeeTexts(obj, addBase);
+        if (hasObj) SetFeeTexts(obj, addBase);
     }
 
     /// <summary>The fee checks of FUN_14131ae60 (@0x14131ae60): with <paramref name="checkStale"/> the fee is recalculated and a changed
@@ -363,13 +422,20 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
             f = RegisterFee(addBase, Selected, true);
             if (cached != f)
             {
-                ShowData(MessageBoxQueue.Create(0, ByKey("s_ugc_itemedit_error_check_register_fee"), null, ""));
+                ShowData(MessageBoxQueue.CreateWithCallback(ByKey("s_ugc_itemedit_error_check_register_fee"), 0, OnForceUpdateFee));
                 return false;
             }
         }
         else f = RegisterFee(addBase, Selected, false);
         outFee = f;
         return HasFunds(f);
+    }
+
+    /// <summary>OnForceUpdateFeeMsgBox (@0x141319180): OK asks the movie to refresh the fee (forceUpdateFee).</summary>
+    bool OnForceUpdateFee(int button, MessageBoxData box)
+    {
+        if (button == 0 && Host?.Entity != null) Host.Invoke(Host.Entity, "forceUpdateFee");
+        return true;
     }
 
     /// <summary>ValidateTexts (@0x14131b0e0).</summary>
@@ -404,6 +470,7 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
         if (!found) { Notice(0xa3e); return; }
         if (item != null && IsListed(item)) { Notice(0xa3f); return; }
         if (item == null || !CanList(item)) { Notice(0xa07); return; }
+        if (ProductCount() >= ProductCap) { ShowData(MessageBoxQueue.Create(0, ClientFormat.Format(Text(0xa29), ProductCap), null, "")); return; }
         if (!FeeAllowed(advertise, false, out _)) return;
         if (!ValidateTexts(desc, name)) return;
         request = new MeratAddProduct(uid, saleDay, advertise, name, desc, 0);
@@ -446,6 +513,8 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
             if (FindProduct(new MeratKey(0, final.Product)) is not { Ugc: { } u }) return;
             final = final with { Product = u.Uid };
         }
-        Send(resale ? new MeretMarketResaleRequest(final) : new MeretMarketAddProductRequest(final));
+        if (resale) { Send(new MeretMarketResaleRequest(final)); return; }
+        Send(new MeretMarketAddProductRequest(final));
+        GuideTrigger(5);
     }
 }

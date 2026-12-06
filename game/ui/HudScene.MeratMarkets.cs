@@ -5,6 +5,7 @@ using Godot;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Shop;
+using Ms2.Net.Packets;
 
 namespace Ms2Godot.Ui;
 
@@ -66,6 +67,7 @@ public partial class HudScene
             OpenTab = tab,
             Command = (name, args) => GD.Print($"merat market: {name} is not in this HUD"),
         };
+        if (live != null) c.BookMarkCount = () => live.MeratHeld.BookMarkCount;
         if (meratMarketMovie != null) { meratMarketMovie.Host.Unload(); meratMarketMovie.QueueFree(); meratMarketMovie = null; }
         BindBoxAnswers();
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
@@ -81,7 +83,7 @@ public partial class HudScene
     }
 
     /// <summary>UIMeratMarketRegisterDialog (0x4ec5): the item listing dialog.</summary>
-    public MeratMarketRegisterDialogController OpenMeratMarketRegister()
+    public MeratMarketRegisterDialogController OpenMeratMarketRegister(int mode = 0, MeratKey resaleKey = default)
     {
         if (meratRegister is { IsClosed: false }) return null;
         if (GuideRefusesOpen("MeratMarketRegisterDialog")) return null;
@@ -95,7 +97,25 @@ public partial class HudScene
             BanDescription = BanTextOrNull,
             BanName = BanTextOrNull,
             HasFunds = fee => Ms2.Ui.Shop.CurrencyWallet.Merat(hudModel.Player) >= fee,
+            Mode = mode,
+            ResaleKey = resaleKey,
+            PlayerGender = () => hudModel.HasLocalPlayer ? hudModel.Player.Gender : 2,
+            GuideTrigger = kind => Ms2.Ui.Guide.GuideManager.Current?.AddTrigger((Ms2.Ui.Guide.GuideTrigger)kind, 0, 0),
         };
+        if (live != null)
+        {
+            var held = live.MeratHeld;
+            c.IsListed = held.IsListed;
+            c.FindProduct = held.Find;
+            c.ProductCount = () => held.Count;
+            c.Fee = _ => MeratHeldProducts.RegisterFee(held.DesignCount);
+            // OnProductRegistered (FUN_141318aa0) and OnProductSaleStateChanged (OnProductChanged) while the dialog is open.
+            Action<MeratProduct> onRegistered = p => c.ItemRegistered(RegisteredItemUid(live, p));
+            Action<MeratProduct> onChanged = _ => c.ProductChanged();
+            held.Registered += onRegistered;
+            held.StateChanged += onChanged;
+            c.Unloaded += () => { held.Registered -= onRegistered; held.StateChanged -= onChanged; };
+        }
         if (meratRegisterMovie != null) { meratRegisterMovie.Host.Unload(); meratRegisterMovie.QueueFree(); meratRegisterMovie = null; }
         BindBoxAnswers();
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
@@ -110,10 +130,23 @@ public partial class HudScene
         return c;
     }
 
+    /// <summary>FUN_141318aa0's FindItemIndex(&amp;product.m_ugc): the bag item a registered product names, by its design's ugc
+    /// uid or, for a music product, the item uid of its music block; 0 when none.</summary>
+    static long RegisteredItemUid(Ms2Godot.Net.LiveSession live, MeratProduct p)
+    {
+        if (p?.Ugc is not { } u) return 0;
+        if (MeratHeldProducts.IsMusicType(u)) return u.Music?.ItemUid ?? 0;
+        long design = u.Look?.Uid ?? 0;
+        if (design == 0) return 0;
+        foreach (var e in live.Items.All) if (e?.Ugc is { } l && l.Uid == design) return e.Uid;
+        return 0;
+    }
+
     /// <summary>UIBlueprintMarketDialog (0x4f7f): the blueprint market's search and preview.</summary>
     public BlueprintMarketDialogController OpenBlueprintMarket()
     {
         if (blueprintMarket is { IsClosed: false }) return null;
+        if (!MarketFeature(0xec)) return null;                              // vfunc_75 (@0x140bbb150)
         if (GuideRefusesOpen("BlueprintMarketDialog")) return null;
         var live = Ms2Godot.Net.LiveSession.Instance;
         var c = new BlueprintMarketDialogController
@@ -121,6 +154,8 @@ public partial class HudScene
             Send = p => live?.SendTalk(p),
             BanText = BanTextOrNull,
             Notice = ShowSystemText,
+            PreviewCooldownMs = () => (live?.BlueprintPreviewCooldownSeconds ?? 0) * 1000L,
+            HomeItemInfo = (name, seller) => { if (HomeInfoOpen) homeInfo.SetItemInfo(name, seller); },
         };
         Action<Ms2.Net.Packets.MeretMarketBrowse> onBrowse = c.OnBrowse;
         if (live != null) live.MeretMarketBrowseReceived += onBrowse;
@@ -137,6 +172,15 @@ public partial class HudScene
         blueprintMarket = c; blueprintMarketMovie = m;
         uiRoot.AddChild(m);
         return c;
+    }
+
+    /// <summary>The dialogs' key steps (their vfunc_13): Tab in the register dialog goes to its onProcessKey (onTabKey), Enter in
+    /// the blueprint market's focused search input searches.</summary>
+    bool MeratMarketKeys(InputEventKey k)
+    {
+        if (k.Keycode == Key.Tab && meratRegister is { IsClosed: false } reg && reg.Key(true)) return true;
+        if (k.Keycode == Key.Enter && blueprintMarket is { IsClosed: false } bp && bp.EnterKey()) return true;
+        return false;
     }
 
     /// <summary>The three dialogs' per-frame work (their vfunc_72): the sends a callback queued.</summary>

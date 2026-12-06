@@ -2496,6 +2496,7 @@ public partial class HudScene : Node, IUiStageHost
         if (HomeSummonKeys(k)) return true;
         if (CommunityKeys(k)) return true;
         if (PartySearchKeys(k)) return true;
+        if (MeratMarketKeys(k)) return true;
         // the other dialogs: each shown one closes on Esc through UIDialog::vfunc_13, the top-most first
         if (k.Keycode == Key.Escape && Ms2.Ui.Hud.DialogGates.EscapeKey(MovieDialog.Live, Ms2.Ui.InputBlock.TextFieldFocused())) return true;
         return false;

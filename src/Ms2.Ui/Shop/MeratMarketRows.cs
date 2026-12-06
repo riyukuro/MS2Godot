@@ -18,6 +18,16 @@ public static class MeratMarketRows
     /// <summary>FUN_140222b90 (@0x140222b90): the packet's gender as the movie's (3 to 2, 1 to 0, 2 to 1, else 3).</summary>
     public static int Gender(int g) => g switch { 3 => 2, 1 => 0, 2 => 1, _ => 3 };
 
+    /// <summary>CMeratMarketProduct::GetName (@0x1406a4770) of a ugc product: a music product (category 400..499) its music
+    /// title (m_music.m_str30), else GetUgcItemName of its look over the item's string-table name.</summary>
+    public static string ProductName(MeratProduct p, UiModel model)
+    {
+        if (p?.Ugc is not { } u) return "";
+        if (MeratHeldProducts.IsMusicType(u)) return u.Music?.Text30 ?? "";
+        string name = model.Tables.ItemName(u.ItemId) ?? "";
+        return u.Look == null ? name : new Items.ItemTooltip(model, 0).UgcItemName(u.Look, name);
+    }
+
     /// <summary>The user-designed row of <paramref name="p"/> (null for a premium product or none).</summary>
     public static Dictionary<string, object> Ugc(MeratProduct p, UiModel model)
     {

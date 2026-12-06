@@ -135,7 +135,7 @@ public class MeratMarketDialogTests
         var sent = new List<IOutPacket>();
         var notices = new List<string>();
         long now = 1000;
-        var c = new BlueprintMarketDialogController { Send = sent.Add, Notice = notices.Add, Clock = () => now, PreviewCooldownMs = 5000 };
+        var c = new BlueprintMarketDialogController { Send = sent.Add, Notice = notices.Add, Clock = () => now, PreviewCooldownMs = () => 5000 };
         Load(c, model);
         var p1 = Blueprint(1);
         c.Preview(p1);
@@ -405,7 +405,7 @@ public class MeratMarketDialogTests
         var sent = new List<IOutPacket>();
         var notices = new List<string>();
         long now = 1000;
-        var c = new BlueprintMarketDialogController { Send = sent.Add, Notice = notices.Add, Clock = () => now, PreviewCooldownMs = 5000 };
+        var c = new BlueprintMarketDialogController { Send = sent.Add, Notice = notices.Add, Clock = () => now, PreviewCooldownMs = () => 5000 };
         var (host, _, _) = Load(c, model);
         c.Tick();
         // vfunc_28 onChangeList: ChangeList(data, false), whatever the movie passes second
@@ -420,5 +420,352 @@ public class MeratMarketDialogTests
         c.Preview(Blueprint(1));
         Assert.That(notices, Is.Empty, "the preview of a closed dialog is forgotten");
         Assert.That(sent.OfType<BlueprintPreviewRequest>().Count(), Is.EqualTo(1));
+    }
+
+    // ---- gd537: the held products, the register checks, the blueprint search ----------------------------------------------
+
+    static MeratProduct Held(long key, long uid, int category, long lookUid = 0, long musicItem = 0) => new()
+    {
+        Kind = 1,
+        Key = new MeratKey(0, key),
+        Ugc = new MeratUgcProduct
+        {
+            Uid = uid, ItemId = 11000000, CategoryId = category, Title = "t", SellerName = "maker",
+            Look = lookUid != 0 ? new UgcLook { Uid = lookUid } : null,
+            Music = musicItem != 0 ? new MeratMusicNote(musicItem, 1, 0, "", "song", "", 0, 0, 0, "") : null,
+        },
+    };
+
+    static MeretMarketBrowse Answer(byte mode, params MeratProduct[] products)
+    {
+        var b = new MeretMarketBrowse { Mode = mode };
+        b.Products.AddRange(products);
+        return b;
+    }
+
+    /// <summary>CMeratMarketMan's held products: 0x0b replaces the list, 0x0d adds and announces a new key, 0x0e removes the key
+    /// only for its uid, 0x15 changes the state and announces it; FindProductByDesignUid / FindProductByMusicUid
+    /// (meratmarketman.cpp:769/783) find by the look uid and the music block's item uid.</summary>
+    [Test]
+    public void TheHeldProductsFollowTheSellersAnswers()
+    {
+        var h = new MeratHeldProducts();
+        h.Apply(Answer(0x0b, Held(1, 10, 100, lookUid: 55), Held(2, 20, 400, musicItem: 99)));
+        Assert.That((h.Count, h.DesignCount), Is.EqualTo((2, 1)));
+        Assert.That(h.FindByDesignUid(55)?.Key.UgcId, Is.EqualTo(1));
+        Assert.That(h.FindByMusicUid(99)?.Key.UgcId, Is.EqualTo(2));
+        Assert.That(h.FindByMusicUid(55), Is.Null, "a design is not a music product");
+        var registered = new List<long>();
+        var changed = new List<long>();
+        h.Registered += p => registered.Add(p.Key.UgcId);
+        h.StateChanged += p => changed.Add(p.Key.UgcId);
+        h.Apply(Answer(0x0d, Held(3, 30, 100, lookUid: 56)));
+        h.Apply(Answer(0x0d, Held(3, 30, 100, lookUid: 56)));
+        Assert.That(registered, Is.EqualTo(new long[] { 3 }), "a held key is not announced again");
+        h.Apply(new MeretMarketBrowse { Mode = 0x0e, Key = new MeratKey(0, 3), Uid = 31 });
+        Assert.That(h.Count, Is.EqualTo(3), "another uid keeps the product");
+        h.Apply(new MeretMarketBrowse { Mode = 0x0e, Key = new MeratKey(0, 3), Uid = 30 });
+        Assert.That(h.Count, Is.EqualTo(2));
+        h.Apply(new MeretMarketBrowse { Mode = 0x15, Key = new MeratKey(0, 1), State = 4, SaleKind = 2, Time = 77 });
+        Assert.That((h.Find(new MeratKey(0, 1)).Ugc.State, h.Find(new MeratKey(0, 1)).Ugc.SaleEnd), Is.EqualTo(((byte)4, 77L)));
+        Assert.That(changed, Is.EqualTo(new long[] { 1 }));
+        h.Apply(Answer(0x0b));
+        Assert.That(h.Count, Is.EqualTo(0));
+    }
+
+    /// <summary>OnBookMarkList clears and adds, OnBookMarkAdded skips a held id, OnBookMarkRemoved drops it; AddBookMark keeps at most 16
+    /// (meratmarketman.cpp:1002-1023).</summary>
+    [Test]
+    public void TheHeldBookmarksStopAtSixteen()
+    {
+        var h = new MeratHeldProducts();
+        var list = new MeretMarketBrowse { Mode = 0x16, BookMarks = new() };
+        for (int i = 1; i <= 17; i++) list.BookMarks.Add(new MeratBookMark(0, i, "s" + i, ""));
+        h.Apply(list);
+        Assert.That(h.BookMarkCount, Is.EqualTo(16));
+        Assert.That(h.HasBookMark(17), Is.False);
+        h.Apply(new MeretMarketBrowse { Mode = 0x18, Id = 3 });
+        Assert.That(h.BookMarkCount, Is.EqualTo(15));
+        h.Apply(new MeretMarketBrowse { Mode = 0x17, BookMarks = new() { new MeratBookMark(0, 5, "s5", "") } });
+        Assert.That(h.BookMarkCount, Is.EqualTo(15), "a held id is not added twice");
+        h.Apply(new MeretMarketBrowse { Mode = 0x17, BookMarks = new() { new MeratBookMark(0, 3, "s3", "") } });
+        Assert.That(h.BookMarkCount, Is.EqualTo(16));
+    }
+
+    /// <summary>The Maple2 server's register fee (UgcMarketRules.RegisterFee): nothing without a listing, 30 from one, 50 from two,
+    /// 100 from nine.</summary>
+    [Test]
+    public void TheRegisterFeeFollowsTheHeldDesignCount()
+    {
+        Assert.That(new[] { 0, 1, 2, 8, 9, 40 }.Select(n => MeratHeldProducts.RegisterFee(n)), Is.EqualTo(new long[] { 0, 30, 50, 50, 100, 100 }));
+    }
+
+    /// <summary>IsAlreadyListed (@0x141319f10): a design by its ugc uid, a written score by its item uid; an empty score is never
+    /// listed.</summary>
+    [Test]
+    public void AnItemIsListedByItsDesignOrItsWrittenScore()
+    {
+        var h = new MeratHeldProducts();
+        h.Apply(Answer(0x0b, Held(1, 10, 100, lookUid: 55), Held(2, 20, 400, musicItem: 99)));
+        var design = Ms2.Ui.Items.Item.Create(new Ms2.Ui.Items.ItemData { Id = 11000000, Type = 0x16 }, 0);
+        design.Record = new EquipItem { Ugc = new UgcLook { Uid = 55 } };
+        Assert.That(h.IsListed(design), Is.True);
+        design.Record.Ugc.Uid = 54;
+        Assert.That(h.IsListed(design), Is.False);
+        var score = Ms2.Ui.Items.Item.Create(new Ms2.Ui.Items.ItemData { Id = 35000001, Type = 0xc }, 0);
+        score.Uid = 99;
+        score.Record = new EquipItem { HasMusic = true, MusicWriter = "me" };
+        Assert.That(h.IsListed(score), Is.True);
+        score.Record.MusicWriter = "";
+        Assert.That(h.IsListed(score), Is.False, "an empty score");
+    }
+
+    static (MeratMarketRegisterDialogController, List<MessageBoxData>, List<IOutPacket>, Func<Func<int, MessageBoxData, bool>>) Register(
+        UiModel model, Ms2.Ui.Items.Item item, Action<MeratMarketRegisterDialogController> setup = null)
+    {
+        var boxes = new List<MessageBoxData>();
+        var sent = new List<IOutPacket>();
+        Func<int, MessageBoxData, bool> terms = null;
+        var c = new MeratMarketRegisterDialogController
+        {
+            Candidates = () => new[] { item }, ShowData = boxes.Add, Send = sent.Add, PlaySound = _ => { },
+            ShowTermsBox = (_, _, _, cb) => { terms = cb; return null; },
+        };
+        setup?.Invoke(c);
+        var (_, errs, _) = Load(c, model);
+        Assert.That(c.IsClosed, Is.False, string.Join("; ", errs));
+        return (c, boxes, sent, () => terms);
+    }
+
+    static object[] RegisterArgs(MeratMarketRegisterDialogController c, long uid) =>
+        new object[] { c.Host.Obj(("itemGUID", uid.ToString())), 0, 7u, "chair", "a chair", false };
+
+    /// <summary>OnClickRegister's FUN_140ebc4a0 (uimeratmarketregisterdialog.cpp:~970): at 100 held products the notice
+    /// BlockFormat(0xa29, 100) and nothing more; below it the terms box. A registered listing raises guide trigger 5.</summary>
+    [Test, GameData]
+    public void TheHundredthProductIsRefusedWithTheCapNotice()
+    {
+        var (t, model) = Tables();
+        var item = Ms2.Ui.Items.Item.Create(new Ms2.Ui.Items.ItemData { Id = 11000000, Type = 0x16 }, 0);
+        item.Uid = 7;
+        int count = 100;
+        var guides = new List<int>();
+        var (c, boxes, sent, terms) = Register(model, item, r => { r.ProductCount = () => count; r.GuideTrigger = guides.Add; });
+        Assert.That(c.OnCallback("onClickRegister", RegisterArgs(c, 7)), Is.True);
+        Assert.That(boxes.Select(b => b.Msg), Is.EqualTo(new[] { Ms2.Quest.ClientFormat.Format(t.Common(0xa29) ?? "", 100) }));
+        Assert.That(terms(), Is.Null);
+        count = 99;
+        boxes.Clear();
+        c.OnCallback("onClickRegister", RegisterArgs(c, 7));
+        Assert.That(boxes, Is.Empty);
+        Assert.That(terms(), Is.Not.Null);
+        terms()(0, null);
+        Assert.That(sent.OfType<MeretMarketAddProductRequest>().Count(), Is.EqualTo(1));
+        Assert.That(guides, Is.EqualTo(new[] { 5 }));
+    }
+
+    /// <summary>SendRegisterRequest's fee check: a fee that changed since it was shown asks to refresh it
+    /// (s_ugc_itemedit_error_check_register_fee) and sends nothing; the box's OK runs OnForceUpdateFeeMsgBox (@0x141319180).</summary>
+    [Test, GameData]
+    public void AChangedFeeAsksToRefreshItAndSendsNothing()
+    {
+        var (_, model) = Tables();
+        var item = Ms2.Ui.Items.Item.Create(new Ms2.Ui.Items.ItemData { Id = 11000000, Type = 0x16 }, 0);
+        item.Uid = 7;
+        long fee = 30;
+        var (c, boxes, sent, terms) = Register(model, item, r => r.Fee = _ => fee);
+        c.OnCallback("onChangeSelectedIndex", new object[] { 0, false, c.Host.Obj() });
+        c.OnCallback("onClickRegister", RegisterArgs(c, 7));
+        fee = 50;
+        terms()(0, null);
+        Assert.That(sent, Is.Empty);
+        var box = boxes.Single();
+        Assert.That(box.HasCallback, Is.True);
+        Assert.That(box.Callback(0, box), Is.True);
+        Assert.That(c.IsClosed, Is.False);
+    }
+
+    /// <summary>OnChangeSelectedIndex (@0x14131c570): the selection plays Market_ItemChoice and changes the fee even when the movie
+    /// passes no object; GetSellPriceRange gives a score the script's lowest price, a design its table row's.</summary>
+    [Test, GameData]
+    public void ASelectionWithoutAnObjectStillPlaysTheSoundAndTheScoreKeepsItsLowestPrice()
+    {
+        var (t, model) = Tables();
+        var item = Ms2.Ui.Items.Item.Create(new Ms2.Ui.Items.ItemData { Id = 35000001, Type = 0xc }, 0);
+        item.Uid = 8;
+        var sounds = new List<string>();
+        var (c, _, _, _) = Register(model, item, r => r.PlaySound = sounds.Add);
+        Assert.That(c.OnCallback("onChangeSelectedIndex", new object[] { 0, false, Undefined.Value }), Is.True);
+        Assert.That(c.Selected, Is.SameAs(item));
+        Assert.That(sounds, Is.EqualTo(new[] { "Market_ItemChoice" }));
+        Assert.That(c.SellPriceRange(item.Data).Min, Is.EqualTo(15));
+        var row = t.UgcDesigns.All.FirstOrDefault(r => r.MarketMinPrice > 0);
+        if (row != null)
+        {
+            var (min, max) = c.SellPriceRange(new Ms2.Ui.Items.ItemData { Id = row.ItemId, Type = 0x16 });
+            Assert.That(min, Is.EqualTo(row.MarketMinPrice));
+            Assert.That(max, Is.GreaterThanOrEqualTo(min));
+        }
+        Assert.That(c.Key(true), Is.True, "Tab goes to onProcessKey");
+        Assert.That(c.Key(false), Is.False, "only Tab");
+    }
+
+    /// <summary>The resale form: the tags are m_str200 up to its last ','; a resale does not raise the guide trigger, and
+    /// Close (vfunc_67) puts the mode and key back to a new listing.</summary>
+    [Test, GameData]
+    public void TheResaleTagsDropTheNameAndCloseForgetsTheResale()
+    {
+        Assert.That(MeratMarketRegisterDialogController.TagsHead("red,chair,My Chair"), Is.EqualTo("red,chair"));
+        Assert.That(MeratMarketRegisterDialogController.TagsHead("My Chair"), Is.EqualTo(""));
+        Assert.That(MeratMarketRegisterDialogController.TagsHead(null), Is.EqualTo(""));
+        var (t, model) = Tables();
+        int itemId = new[] { 11000000, 34000002, 20000001 }.First(i => t.Items.Get(i) != null);
+        var product = new MeratProduct
+        {
+            Kind = 1, Key = new MeratKey(0, 777),
+            Ugc = new MeratUgcProduct { Uid = 555, ItemId = itemId, Price = 100, Title = "a,b,chair", SellerName = "maker", User = new MeratUgcUser(0, 1, 2, "", "maker") },
+        };
+        var guides = new List<int>();
+        Func<int, MessageBoxData, bool> answer = null;
+        var sent = new List<IOutPacket>();
+        var c = new MeratMarketRegisterDialogController
+        {
+            ResaleKey = new MeratKey(0, 777), Mode = 1, FindProduct = k => k == product.Key ? product : null, Send = sent.Add,
+            GuideTrigger = guides.Add, ShowTermsBox = (_, _, _, cb) => { answer = cb; return null; },
+        };
+        var (host, errs, _) = Load(c, model);
+        Assert.That(c.IsClosed, Is.False, string.Join("; ", errs));
+        c.OnCallback("onClickReRegister", new object[] { host.Obj(("productOID", "U_777")), 0, 7u, "chair", "a chair", false });
+        answer(0, null);
+        Assert.That(sent.OfType<MeretMarketResaleRequest>().Count(), Is.EqualTo(1));
+        Assert.That(guides, Is.Empty);
+        c.Close();
+        Assert.That((c.Mode, c.ResaleKey), Is.EqualTo((0, new MeratKey(0, 0))));
+    }
+
+    /// <summary>onClickBookMark (uimeratmarketdialog.cpp:836-846): at 16 bookmarks the notice BlockFormat(0xa1e, 16) instead of the
+    /// bookmark flow.</summary>
+    [Test, GameData]
+    public void ASeventeenthBookmarkShowsTheCapNotice()
+    {
+        var (t, model) = Tables();
+        int count = 16;
+        var boxes = new List<MessageBoxData>();
+        var commands = new List<string>();
+        var c = new MeratMarketDialogController { BookMarkCount = () => count, ShowData = boxes.Add, Command = (n, _) => commands.Add(n) };
+        Load(c, model);
+        Assert.That(c.OnCallback("onClickBookMark", new object[] { 1 }), Is.True);
+        Assert.That(boxes.Select(b => b.Msg), Is.EqualTo(new[] { Ms2.Quest.ClientFormat.Format(t.Common(0xa1e) ?? "", 16) }));
+        Assert.That(commands, Does.Not.Contain("onClickBookMark"));
+        count = 15;
+        c.OnCallback("onClickBookMark", new object[] { 1 });
+        Assert.That(commands, Does.Contain("onClickBookMark"));
+    }
+
+    /// <summary>OnChangeTab (@0x1412fdf30, uimeratmarketdialog.cpp:3482-3489): leaving the event tab when the event is over hides
+    /// the tab and clears m_2f2; BuildTabs sets it when it adds the tab.</summary>
+    [Test, GameData]
+    public void LeavingAnEndedEventTabClearsTheEventFlag()
+    {
+        var (_, model) = Tables();
+        var c = new MeratMarketDialogController { EventTab = true };
+        Load(c, model);
+        Assert.That(c.LimitedShown, Is.True);
+        c.OnCallback("onChangeTab", new object[] { 7 });
+        c.OnCallback("onChangeTab", new object[] { 0 });
+        Assert.That(c.LimitedShown, Is.True, "the event still runs");
+        c.OnCallback("onChangeTab", new object[] { 7 });
+        c.EventTab = false;
+        c.OnCallback("onChangeTab", new object[] { 0 });
+        Assert.That(c.LimitedShown, Is.False);
+    }
+
+    /// <summary>ShowSearchResult (@0x140bbb5c0): a text search titles the sort list $s_meratmarket_search_category, and its first page
+    /// at FUN_1406a3ea0's limit (the group of fifteen pages of eight rows: 120) asks to narrow the search.</summary>
+    [Test, GameData]
+    public void ATextSearchAtTheLimitAsksToNarrowIt()
+    {
+        var (_, model) = Tables();
+        var boxes = new List<MessageBoxData>();
+        var c = new BlueprintMarketDialogController { ShowData = boxes.Add };
+        var (host, _, _) = Load(c, model);
+        c.Tick();
+        Assert.That(c.SearchLimit, Is.EqualTo(120));
+        c.SearchText("chair");
+        c.Tick();
+        var answer = new MeretMarketBrowse { Mode = 0x1c, Page = 1, Total = 119, Count = 1, PerPage = 8 };
+        answer.Products.Add(Blueprint(1));
+        c.OnBrowse(answer);
+        Assert.That(boxes, Is.Empty);
+        Assert.That(Rt.ToString(host.Get(host.Child("m_sort"), "title")), Is.EqualTo("$s_meratmarket_search_category"));
+        answer.Total = 120;
+        c.OnBrowse(answer);
+        Assert.That(boxes, Has.Count.EqualTo(1));
+        Assert.That(boxes[0].HasCallback, Is.True);
+    }
+
+    /// <summary>vfunc_13 (@0x140bbad70): Enter searches only while the search input has the focus.</summary>
+    [Test, GameData]
+    public void EnterSearchesOnlyFromTheFocusedInput()
+    {
+        var (_, model) = Tables();
+        var sent = new List<IOutPacket>();
+        var c = new BlueprintMarketDialogController { Send = sent.Add };
+        var (host, _, _) = Load(c, model);
+        c.Tick();
+        sent.Clear();
+        var input = host.Child("m_inputSearch");
+        host.Set(input, "focused", 0);
+        Assert.That(c.EnterKey(), Is.False);
+        host.Set(input, "focused", 1);
+        Assert.That(c.EnterKey(), Is.True);
+        c.Tick();
+        Assert.That(sent.OfType<MeretMarketSearchRequest>().Count(), Is.EqualTo(1));
+    }
+
+    /// <summary>Preview (@0x140bbc870): the cool-down is the server's (OnGvg kind 34, seconds x 1000), and an open home info dialog
+    /// takes the product's name and seller before the blueprint is asked.</summary>
+    [Test, GameData]
+    public void ThePreviewTellsTheHomeInfoTheNameAndSeller()
+    {
+        var (_, model) = Tables();
+        var sent = new List<IOutPacket>();
+        var info = new List<(string, string)>();
+        long now = 1000, cooldown = 0;
+        var c = new BlueprintMarketDialogController { Send = sent.Add, Clock = () => now, PreviewCooldownMs = () => cooldown, HomeItemInfo = (n, s) => info.Add((n, s)) };
+        Load(c, model);
+        c.Preview(Blueprint(1));
+        Assert.That(info.Single().Item2, Is.EqualTo("maker"));
+        cooldown = 30_000;
+        c.Preview(Blueprint(2));
+        Assert.That(sent.OfType<BlueprintPreviewRequest>().Count(), Is.EqualTo(1), "inside the server's cool-down");
+        now += 30_001;
+        c.Preview(Blueprint(2));
+        Assert.That(sent.OfType<BlueprintPreviewRequest>().Count(), Is.EqualTo(2));
+    }
+
+    /// <summary>FUN_14193b630 (uigamemenudialog.cpp:1812): the ugcshop entry opens the market only when CanStartTrade holds.</summary>
+    [Test]
+    public void TheUgcShopEntryAsksTheTradeFirst()
+    {
+        Assert.That(GameMenuBindings.UgcShopMayOpen(null), Is.True);
+        var book = new TradeBook();
+        Assert.That(GameMenuBindings.UgcShopMayOpen(book), Is.True);
+        book.Dialog = () => new FakeTradeDialog();
+        var notices = new List<string>();
+        book.Notice += (text, _, _) => notices.Add(text);
+        Assert.That(GameMenuBindings.UgcShopMayOpen(book), Is.False);
+        Assert.That(notices, Has.Count.EqualTo(1));
+    }
+
+    sealed class FakeTradeDialog : ITradeDialog
+    {
+        public string Partner => "";
+        public void Close() { }
+        public void SetTradeSlotItem(bool mine, int slot, Ms2.Ui.Items.Item item) { }
+        public void ClearTradeSlot(bool mine, int slot) { }
+        public void SetSideMeso(int side, long meso) { }
+        public void SetLatch(bool mine, bool on) { }
+        public void RequestFailed(int result) { }
     }
 }

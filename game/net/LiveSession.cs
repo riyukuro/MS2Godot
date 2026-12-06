@@ -1462,6 +1462,8 @@ public partial class LiveSession : Node
     public event Action<MeretMarketBrowse> MeretMarketBrowseReceived;
     /// <summary>The last decoded merat market answer of each mode the client handles, kept for the market's later port.</summary>
     public readonly Dictionary<byte, MeretMarketBrowse> MeretMarketLast = new();
+    /// <summary>CMeratMarketMan's held products (the seller's own listings), applied before the answer's dialogs see it.</summary>
+    public readonly Ms2.Ui.Shop.MeratHeldProducts MeratHeld = new();
     /// <summary>The game connection closed: a run waiting for an answer cannot get it.</summary>
     public event Action GameLinkLost;
     /// <summary>SendMeretMarketMode30 (0x39, sub-mode 0x1e): one queued merat market purchase.</summary>
@@ -3355,7 +3357,7 @@ public partial class LiveSession : Node
                     catch (Exception e) { GD.PushWarning($"live: merat market mode 0x{p.Reader().ReadByte():x2} does not read: {e.Message}"); }
                     if (mb != null)
                     {
-                        if (mb.Known) { MeretMarketLast[mb.Mode] = mb; MeretMarketBrowseReceived?.Invoke(mb); }
+                        if (mb.Known) { MeretMarketLast[mb.Mode] = mb; MeratHeld.Apply(mb); MeretMarketBrowseReceived?.Invoke(mb); }
                         GD.Print($"live: merat market mode 0x{mb.Mode:x2}" + (mb.Known ? $", {mb.Products.Count} products" : ", not read") + $", {mr.Available} unread bytes");
                     }
                 }

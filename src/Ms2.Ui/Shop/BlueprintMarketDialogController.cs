@@ -2,6 +2,7 @@ using Ms2.Avm2;
 using Ms2.Net.Packets;
 using Ms2.Quest;
 using Ms2.Net.Wire;
+using Ms2.Ui.Hud;
 
 namespace Ms2.Ui.Shop;
 
@@ -18,10 +19,10 @@ namespace Ms2.Ui.Shop;
 /// <item>A row's model house button runs Preview (@0x140bbc870): the already and cool-down notices, then RequestCube 0x44 with the
 /// blueprint uid (<see cref="BlueprintPreviewRequest"/>).</item>
 /// </list>
+/// The opener checks feature 0xec (vfunc_75 @0x140bbb150); Enter in the focused search input searches (vfunc_13 @0x140bbad70).
 /// STILL-OPEN: the calculate button (FUN_140ec0b50, a cost dialog), the buy and report buttons (CreateBillParam with the bill dialog's
-/// blueprint rows; ReportProduct), the home info dialog 0x4ed8 SetItemInfo of the preview, the too-many-results box (the limit constant),
-/// the sort drop-down's reset title, the saved query path (Find 0x1d), the preview cool-down constant (DAT_143ab2974), the blind targets,
-/// the icon call-back of a row and the feature 0xec check of the opener.
+/// blueprint rows; ReportProduct), the saved query path (Find 0x1d), the blind targets, the product tooltip (vfunc_49) and the icon
+/// call-back of a row.
 /// </summary>
 public sealed class BlueprintMarketDialogController : UiController
 {
@@ -55,8 +56,11 @@ public sealed class BlueprintMarketDialogController : UiController
     public Func<string, string> BanText = _ => null;
     /// <summary>FUN_1412752d0(key, 1): the notice text of a common resource key.</summary>
     public Action<string> Notice = _ => { };
-    /// <summary>The preview cool-down (DAT_143ab2974 seconds, in ms). STILL-OPEN: the constant's source.</summary>
-    public long PreviewCooldownMs;
+    /// <summary>The preview cool-down in ms: DAT_143ab2974 (OnGvg kind 34's third value, networkservice.cpp:829) times 1000.</summary>
+    public Func<long> PreviewCooldownMs = () => 0;
+    /// <summary>UIHomeInfoDialog (0x4ed8)::SetItemInfo(name, seller) when that dialog is open.</summary>
+    public Action<string, string> HomeItemInfo = (_, _) => { };
+    public Action<MessageBoxData> ShowData = d => MessageBoxQueue.Show(d);
     public Func<long> Clock = () => Environment.TickCount64;
     /// <summary>OnClickBuy and OnClickReport: STILL-OPEN, the host's.</summary>
     public Action<MeratProduct> Buy = _ => { };
@@ -76,6 +80,19 @@ public sealed class BlueprintMarketDialogController : UiController
     public bool SendPending { get; private set; }
     /// <summary>The saved query (Find 0x1d); STILL-OPEN, always empty here.</summary>
     public string SavedText { get; set; } = "";
+
+    /// <summary>CMeratMarketSchCond::FUN_1406a3ea0 (meratmarketbasketinfo.cpp:1936): the products of the page's group of fifteen pages
+    /// of m_40 (8) rows, -1 without a page.</summary>
+    public int SearchLimit => Page == 0 ? -1 : ((Page - 1) / 15 + 1) * e * 15;
+
+    /// <summary>vfunc_13 (@0x140bbad70): Enter (key 0x1c) while the search input has the focus runs OnSearch.</summary>
+    public bool EnterKey()
+    {
+        if (IsClosed || Host?.Entity == null || input == null) return false;
+        if ((int)Rt.ToNumber(Host.Get(input, "focused")) != 1) return false;
+        OnSearch();
+        return true;
+    }
 
     /// <summary>The held products of the last answer (five pages).</summary>
     public readonly List<MeratProduct> Products = new();
@@ -182,7 +199,15 @@ public sealed class BlueprintMarketDialogController : UiController
         bool hasText = Text.Length > 0;
         string notice = null;
         if (hasText && Products.Count == 0 && page == 1) notice = ClientFormat.Format(Model.Tables.Common(0xa10), Text);   // only a text search names the word
-        if (hasText && sort != null) Host.Set(sort, "selectedIndex", -1);   // the title text is STILL-OPEN
+        if (hasText && sort != null)
+        {
+            Host.Set(sort, "selectedIndex", -1);
+            Host.Set(sort, "title", "$s_meratmarket_search_category");      // ASDropdownMenu::SetTitle
+            Host.Invoke(sort, "validateNow");                               // vfunc_24(false)
+        }
+        // FUN_1406a3ea0: the first page of a text search that reached the group's limit asks to narrow the search.
+        if (page == 1 && hasText && total >= SearchLimit)
+            ShowData(MessageBoxQueue.CreateWithCallback(Key("s_meratmarket_notice_too_many_search_result"), 0, (_, _) => true));
         var rows = FillPage(first, last, out int count);
         Host.Invoke(Host.Entity, "buildItemList", DataProvider(rows), count, true,
             Host.Obj(("isPrevList", Back), ("curPage", page), ("isSearchItemLink", false), ("isEndPage", endPage)));
@@ -235,9 +260,10 @@ public sealed class BlueprintMarketDialogController : UiController
         if (p?.Ugc?.Blueprint is not { } bp) return;
         if (previewId == bp.Uid) { Notice("s_err_ugcmap_blueprint_preview_already"); return; }
         long now = Clock();
-        if (now - previewAt < PreviewCooldownMs) { Notice("s_err_ugcmap_blueprint_preview_after"); return; }
+        if (now - previewAt < PreviewCooldownMs()) { Notice("s_err_ugcmap_blueprint_preview_after"); return; }
         previewAt = now;
         previewId = bp.Uid;
+        HomeItemInfo(MeratMarketRows.ProductName(p, Model), p.Ugc.SellerName ?? "");
         Send(new BlueprintPreviewRequest(bp.Uid));
     }
 

@@ -81,6 +81,11 @@ public sealed class MeratMarketDialogController : UiController
     /// <summary>The call-backs the client answers with a flow of its own (a row's buy, report, recipe, preview, basket, bookmark, the
     /// avatar and my shop / basket / bookmark / limited commands): the method name and the arguments.</summary>
     public Action<string, object[]> Command = (_, _) => { };
+    /// <summary>CMeratMarketMan::GetBookMarkCount (@0x140d56e40) for onClickBookMark's cap.</summary>
+    public Func<int> BookMarkCount = () => 0;
+    public Action<Ms2.Ui.Hud.MessageBoxData> ShowData = d => Ms2.Ui.Hud.MessageBoxQueue.Show(d);
+    /// <summary>m_2f2: the event tab is shown (set when BuildTabs adds it, cleared when OnChangeTab leaves it without an event).</summary>
+    public bool LimitedShown { get; private set; }
 
     // ---- state --------------------------------------------------------------------------------------------------------
     /// <summary>m_250, the current tab.</summary>
@@ -201,7 +206,11 @@ public sealed class MeratMarketDialogController : UiController
     void BuildTabs(List<object> tabs)
     {
         bool home = BlueEnabled;
-        void Limited() => AddTab(tabs, 7, "$s_meratmarket_title_limited", "$s_meratmarket_tooltip_tab_limited", "UIMeratMarketDialog_limited", "UIMeratMarketDialog_tab_limited");
+        void Limited()
+        {
+            LimitedShown = true;
+            AddTab(tabs, 7, "$s_meratmarket_title_limited", "$s_meratmarket_tooltip_tab_limited", "UIMeratMarketDialog_limited", "UIMeratMarketDialog_tab_limited");
+        }
         void Ugc()
         {
             AddTab(tabs, 3, "$s_meratmarket_title_designers", "$s_meratmarket_tooltip_tab_designers", "UIMeratMarketDialog_shop", "");
@@ -244,7 +253,11 @@ public sealed class MeratMarketDialogController : UiController
         Tab = tab;
         bool fresh = !loaded[tab];
         if (fresh) LoadTab(tab);
-        if (prev == 7 && !EventTab) Host.Invoke(Host.Entity, "setVisibleLimitedTab", false);
+        if (prev == 7 && !EventTab)
+        {
+            Host.Invoke(Host.Entity, "setVisibleLimitedTab", false);
+            LimitedShown = false;
+        }
         if (tab == 0) SelectCategory(ShopKindOf(tab), 10);
         else if (tab == 7 && !fresh) Send(new MeretMarketModeRequest(0x67));
     }
@@ -480,6 +493,12 @@ public sealed class MeratMarketDialogController : UiController
                 SearchAll(args.Length > 0 ? args[0] : null);
                 Host?.Invoke(Host.Entity, "changeTabToSearch", Host.Obj());   // OnClickSearchAll (uimeratmarketdialog.cpp:4052), every press
                 return true;
+        }
+        // onClickBookMark: at 16 bookmarks the notice BlockFormat(0xa1e, 16) instead (uimeratmarketdialog.cpp:836-846)
+        if (name.Equals("onClickBookMark", StringComparison.OrdinalIgnoreCase) && BookMarkCount() >= MeratHeldProducts.BookMarkCap)
+        {
+            ShowData(Ms2.Ui.Hud.MessageBoxQueue.Create(0, Ms2.Quest.ClientFormat.Format(Model.Tables.Common(0xa1e) ?? "", MeratHeldProducts.BookMarkCap), null, ""));
+            return true;
         }
         if (Commands.Contains(name)) { Command(name, args); return true; }
         if (Tab is 4 or 5 or 6 or 7) { Command(name, args); return base.OnCallback(name, args); }

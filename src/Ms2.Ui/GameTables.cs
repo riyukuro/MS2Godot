@@ -167,6 +167,7 @@ public sealed partial class GameTables
         PetNameLengthMax = k.Int("PetNameLengthMax", PetNameLengthMax);
         UgcNameLengthMin = k.Int("UgcNameLengthMin", UgcNameLengthMin);
         UgcNameLengthMax = k.Int("UgcNameLengthMax", UgcNameLengthMax);
+        UgcTagLengthMax = k.Int("UgcTagLengthMax", UgcTagLengthMax);
         MaidAffinityMax = k.Int("MaidAffinityMax", MaidAffinityMax);
         MaidNameLengthMin = k.Int("MaidNameLengthMin", MaidNameLengthMin);
         MaidNameLengthMax = k.Int("MaidNameLengthMax", MaidNameLengthMax);
@@ -634,6 +635,9 @@ public sealed partial class GameTables
     /// <summary>UgcNameLengthMin / UgcNameLengthMax (defaults 3 and 14, constants +0x9ec0 / +0x9f18): the item rename's and the blueprint
     /// name's length bounds (CBanTextChecker::FUN_140225630).</summary>
     public int UgcNameLengthMin = 3, UgcNameLengthMax = 14;
+    /// <summary>UgcTagLengthMax (default 6, constants +0x9f70, constantsblocks.cpp:1199): the merat market register dialog's tag input
+    /// limit (GetTagInputLimit @0x14131ca80, MrdTagLimitValue).</summary>
+    public int UgcTagLengthMax = 6;
     /// <summary>PetTrapAreaDistanceEasy / Normal / Hard (defaults 150, 300, 600).</summary>
     public float PetTrapAreaDistanceEasy = 150f, PetTrapAreaDistanceNormal = 300f, PetTrapAreaDistanceHard = 600f;
     /// <summary>fishFightingCastingBarText (+0xd910) and fishFightingBalloonText (+0xd980), Values&lt;CString&gt; (unit_1402ab440_constantsblocks.cpp:1520):
