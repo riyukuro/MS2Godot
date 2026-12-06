@@ -4391,6 +4391,32 @@ public partial class HudScene : Node, IUiStageHost
         (partyNameChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language))
             .CheckItemName(text, hudModel.Tables.UgcNameLengthMin, hudModel.Tables.UgcNameLengthMax, out var msg) == 0 ? null : msg ?? "";
 
+    List<Ms2.Ui.Hud.UgcDesignInfo> UgcDesignInfos()
+    {
+        var list = new List<Ms2.Ui.Hud.UgcDesignInfo>();
+        foreach (var r in hudModel.Tables.UgcDesigns.All) list.Add(r.Info);
+        return list;
+    }
+
+    static int EmptyBagCells(Ms2.Net.Packets.InventoryView view, int tab)
+    {
+        if (view == null) return 0;
+        var cells = view.Cells(tab);
+        int n = 0;
+        for (int i = 0; i < cells.Count; i++) if (cells[i].Empty) n++;
+        return n;
+    }
+
+    /// <summary>The bag tab's name for the full-bag box 0xa01: common string "s_inventory_tab_" + the tab's name, "" when none.</summary>
+    string InventoryTabName(int tab)
+    {
+        if (inventory == null) return "";
+        var tabs = inventory.Tabs;
+        for (int i = 0; i < tabs.Count; i++)
+            if (tabs[i].Tab == tab) return tabs[i].Name is { } n ? hudModel.Tables.Common("s_inventory_tab_" + n) ?? "" : "";
+        return "";
+    }
+
     public Ms2.Ui.Hud.UgcItemEditDialogController OpenUgcItemEdit(long editItemUid = 0)
     {
         if (ugcItemEdit is { IsClosed: false }) return null;
@@ -4399,11 +4425,11 @@ public partial class HudScene : Node, IUiStageHost
         var c = new Ms2.Ui.Hud.UgcItemEditDialogController(Ugc())
         {
             Design = id => hudModel.Tables.UgcDesigns.Get(id)?.Info,
-            Designs = () => hudModel.Tables.UgcDesigns.All.Select(r => r.Info).ToList(),
+            Designs = UgcDesignInfos,
             BanText = UgcItemNameError,   // uiugcitemeditdialog.cpp:1763
-            EmptySlotCount = tab => live?.Inventory?.Cells(tab).Count(cell => cell.Empty) ?? 0,   // FUN_140ebcc20 (uimeratmarketcommon.cpp:425-453)
+            EmptySlotCount = tab => EmptyBagCells(live?.Inventory, tab),   // FUN_140ebcc20 (uimeratmarketcommon.cpp:425-453)
             ItemTab = id => live?.Inventory?.TabOfItem(id) ?? -1,
-            InventoryTabName = tab => inventory?.Tabs.FirstOrDefault(t => t.Tab == tab).Name is { } n ? hudModel.Tables.Common("s_inventory_tab_" + n) ?? "" : "",
+            InventoryTabName = InventoryTabName,
             EditItemUid = editItemUid,
         };
         if (!c.Open()) return null;
