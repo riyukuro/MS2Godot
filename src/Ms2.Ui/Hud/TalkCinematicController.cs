@@ -596,9 +596,10 @@ public sealed class TalkCinematicController : UiController
     }
 
     /// <summary>
-    /// The vfunc_43 of the limit break (uiunlimitedenchantdialog.cpp:202) and enchant transform (uiitemenchanttransformdialog.cpp:127)
-    /// windows: with the talk window's lower cut line and illustration x (neither -1), the entity aligned vfunc_2(5, illustX - 0x50,
-    /// line - GetHeightCeil); else vfunc_2(1, 0, 0).
+    /// The vfunc_43 of the limit break (uiunlimitedenchantdialog.cpp:202), enchant transform (uiitemenchanttransformdialog.cpp:127) and
+    /// wedding invitation, guest and hall reservation windows (uiweddinginvitationdialog.cpp:138, uiweddingguestdialog.cpp:162,
+    /// uiweddinghallreservationdialog.cpp:171): with the talk window's lower cut line and illustration x (neither -1), the entity
+    /// aligned vfunc_2(5, illustX - 0x50, line - GetHeightCeil); else vfunc_2(1, 0, 0).
     /// </summary>
     public static void PlaceBesideTalk(UiHost host, int lowerCutY, int illustX)
     {

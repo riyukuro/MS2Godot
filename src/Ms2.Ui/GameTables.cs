@@ -120,6 +120,9 @@ public sealed partial class GameTables
         UgcHomeSaleWaitingTime = (long)k.Float("UgcHomeSaleWaitingTime", UgcHomeSaleWaitingTime);
         WeddingInvitationMaxCount = (int)k.Float("WeddingInvitationMaxCount", WeddingInvitationMaxCount);
         WeddingInvitationMeso = (long)k.Float("WeddingInvitationMeso", WeddingInvitationMeso);
+        WeddingProposeItemId = (int)k.Float("WeddingProposeItemID", WeddingProposeItemId);
+        WeddingPromiseLimitDay = (int)k.Float("WeddingPromiseLimitDay", WeddingPromiseLimitDay);
+        WeddingHallModifyLimitHour = (int)k.Float("WeddingHallModifyLimitHour", WeddingHallModifyLimitHour);
         PvpFfaRewardItem = k.Int("PvpFFARewardItem", PvpFfaRewardItem);
         PvpFfaAdditionRewardRate = k.Int("PvpFFAAdditionRewardRate", PvpFfaAdditionRewardRate);
         PvpOnePunchRewardItem = k.Int("PvpOnePunchRewardItem", PvpOnePunchRewardItem);
@@ -670,6 +673,15 @@ public sealed partial class GameTables
     /// @0x140900f00) and WeddingInvitationMeso (default 1000, :1226; GetWeddingInvitationMeso @0x140900da0, the price of one invitation).</summary>
     public int WeddingInvitationMaxCount = 70;
     public long WeddingInvitationMeso = 1000;
+    /// <summary>ClientConstants WeddingProposeItemID (Define default 11600482, unit_1402ab440_constantsblocks.cpp:1222): the propose item
+    /// WeddingManager::ShowError names for result 0x1f.</summary>
+    public int WeddingProposeItemId = 11600482;
+    /// <summary>ClientConstants WeddingPromiseLimitDay and WeddingHallModifyLimitHour (Define defaults 7 and 3,
+    /// unit_1402ab440_constantsblocks.cpp:1229-1230): WeddingProxy's hall reservation limits.</summary>
+    public int WeddingPromiseLimitDay = 7, WeddingHallModifyLimitHour = 3;
+    WeddingHallTable weddingHalls;
+    /// <summary>The wedding packages and halls (weddingpackage.xml, weddinghall.xml), read on first use.</summary>
+    public WeddingHallTable WeddingHalls => weddingHalls ??= WeddingHallTable.Load(packs);
     WeddingTable wedding;
     /// <summary>WeddingTable's grades, rewards and skills, read on first use.</summary>
     public WeddingTable Wedding => wedding ??= WeddingTable.Load(packs);

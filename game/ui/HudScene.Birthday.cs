@@ -66,7 +66,7 @@ public partial class HudScene
         var c = new WeddingBillboardDialogController
         {
             Send = live.SendBirthdayWedding,
-            Halls = WeddingHallTable.Load(assets.Packs),
+            Halls = hudModel.Tables.WeddingHalls,
             LocalName = () => hudModel.HasLocalPlayer ? hudModel.Player.Name : null,
             HallName = id => hudModel.Tables.MapName(id) ?? "",
             Attend = WeddingEnterHall,     // WeddingManager::SendInvitation

@@ -222,6 +222,24 @@ public class WeddingHallReservationDialogTests
 
     [Test]
     [GameData]
+    public void TheDialogSitsBesideTheTalkWindowElseTopCentre()
+    {
+        // vfunc_43 (uiweddinghallreservationdialog.cpp:171): vfunc_2(5, illust x - 0x50, lower cut - height), else vfunc_2(1, 0, 0)
+        var run = Start(0, Manager());
+        var h = run.C.Host;
+        run.C.LowerCutGlobalY = () => 600;
+        run.C.IllustGlobalX = () => 900;
+        run.C.Layout(1280, 720);
+        double height = Math.Ceiling(Rt.ToNumber(h.Get(h.Entity, "height"))), width = Rt.ToNumber(h.Get(h.Entity, "width"));
+        Assert.That((Rt.ToNumber(h.Get(h.Entity, "x")), Rt.ToNumber(h.Get(h.Entity, "y"))), Is.EqualTo((820.0, 600 - height)), "beside the talk");
+
+        run.C.LowerCutGlobalY = () => -1;
+        run.C.Layout(1280, 720);
+        Assert.That((Rt.ToNumber(h.Get(h.Entity, "x")), Rt.ToNumber(h.Get(h.Entity, "y"))), Is.EqualTo(((double)(int)((1280 - (int)width) * 0.5f), 0.0)), "top centre");
+    }
+
+    [Test]
+    [GameData]
     public void EachModeFillsItsTabsAndOpensTheFirstPage()
     {
         foreach (var (mode, first, count) in new[] { (0, "PageSelect", 3), (1, "PageChange", 4), (2, "PageCancel", 1) })
@@ -300,6 +318,50 @@ public class WeddingHallReservationDialogTests
         ok.Tick();
         Assert.That(ok.C.CurrentPage, Is.EqualTo("PageSelect"));
         Assert.That(ok.Errors, Is.Empty);
+    }
+
+    [Test]
+    public void TheScheduleHoursFollowTheProxyState()
+    {
+        // FUN_140fe3c40: state 1 ends seven days after the promise time (the proxy's +0x28), state 2 seven days after now, other states
+        // leave every hour open
+        long promise = Now - 3 * 86400;
+        long end = promise + 7 * 86400;
+        long endDay = WeddingHallReservationDialogController.TruncateToDay(end);
+        Assert.That(WeddingHallReservationDialogController.EnableHours(1, promise, Now, endDay).To, Is.EqualTo(MsTime.LocalTm(end).Hour),
+            "state 1: the end hour on the day seven days after the promise");
+        Assert.That(WeddingHallReservationDialogController.EnableHours(1, promise, Now, endDay - 86400).To, Is.EqualTo(24));
+        long nowEnd = Now + 7 * 86400;
+        Assert.That(WeddingHallReservationDialogController.EnableHours(2, promise, Now, WeddingHallReservationDialogController.TruncateToDay(nowEnd)).To,
+            Is.EqualTo(MsTime.LocalTm(nowEnd).Hour), "state 2: seven days after now");
+        long startDay = WeddingHallReservationDialogController.TruncateToDay(Now + 4 * 3600);
+        Assert.That(WeddingHallReservationDialogController.EnableHours(2, promise, Now, startDay).From, Is.EqualTo(MsTime.LocalTm(Now + 4 * 3600).Hour));
+        foreach (int state in new[] { 0, 3 })
+            Assert.That(WeddingHallReservationDialogController.EnableHours(state, promise, Now, startDay), Is.EqualTo((0, 24)), $"state {state}: no limits");
+    }
+
+    [Test]
+    [GameData]
+    public void TheCancelOfAPassedBookingChecksTheOwnTicketAsItIs()
+    {
+        // WeddingManager::SendReservationCancel checks m_ticket, not GetTicket: a booking whose time has passed is still the
+        // character's own (not 0x3e) and inside the change limit (0x2a)
+        var run = Start(2, Manager(2, Now - 60));
+        run.C.OnCallback("onButtonLeft", new object[0]);
+        Assert.That(run.Sent, Is.Empty);
+        Assert.That(run.Errors, Is.EqualTo(new[] { 0x2a }));
+    }
+
+    [Test]
+    public void TheRulesTakeTheConstantsLimits()
+    {
+        var r = Rules(Manager(2, Now + 5 * 3600));
+        Assert.That(r.CheckReservationCancel(r.Manager.OwnTicket, Own), Is.EqualTo(0));
+        r.ModifyLimitHour = 6;
+        Assert.That(r.CheckReservationCancel(r.Manager.OwnTicket, Own), Is.EqualTo(0x2a), "a six hour limit");
+        var p = Rules(Manager(promised: Now - 3 * 86400));
+        p.PromiseLimitDay = 3;
+        Assert.That(p.CheckBase(), Is.EqualTo(0x29), "a three day promise limit");
     }
 
     [Test]

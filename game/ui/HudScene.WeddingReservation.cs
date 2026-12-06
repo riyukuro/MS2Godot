@@ -27,7 +27,7 @@ public partial class HudScene
     bool PrepareWeddingReservation(string argument)
     {
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return false;
-        int package = WeddingHallTable.Load(assets.Packs).PackageByPlanner(live.TalkNpcId);
+        int package = hudModel.Tables.WeddingHalls.PackageByPlanner(live.TalkNpcId);
         if (package == 0) return false;
         weddingResvPackage = package;
         weddingResvMode = WeddingHallReservationDialogController.ModeOf(argument);
@@ -41,10 +41,12 @@ public partial class HudScene
         if (WeddingResvOpen) return;
         if (GuideRefusesOpen("WeddingHallReservationDialog")) return;
         if (weddingResvMovie != null) { weddingResvMovie.Host.Unload(); weddingResvMovie.QueueFree(); weddingResvMovie = null; }
-        var halls = WeddingHallTable.Load(assets.Packs);
+        var halls = hudModel.Tables.WeddingHalls;
         var table = WeddingTable.Load(assets.Packs);
         var c = new WeddingHallReservationDialogController
         {
+            LowerCutGlobalY = () => World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
+            IllustGlobalX = () => World.NpcTalk.Current?.IllustGlobalX ?? -1,
             Manager = live.Wedding,
             Halls = halls,
             Table = table,
@@ -73,7 +75,7 @@ public partial class HudScene
         var r = new WeddingReservationRequests
         {
             Manager = live.Wedding,
-            Halls = WeddingHallTable.Load(assets.Packs),
+            Halls = hudModel.Tables.WeddingHalls,
             CharacterId = () => live.CharacterId,
             Str = key => hudModel.Tables.Common(key) ?? "",
             StrById = id => hudModel.Tables.Common(id) ?? "",

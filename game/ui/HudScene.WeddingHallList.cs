@@ -39,7 +39,7 @@ public partial class HudScene
         var c = new WeddingHallListDialogController
         {
             Manager = live.Wedding,
-            Halls = WeddingHallTable.Load(assets.Packs),
+            Halls = hudModel.Tables.WeddingHalls,
             Now = () => live.ServerTime,
             HallName = id => hudModel.Tables.MapName(id) ?? "",
             Send = live.SendBirthdayWedding,
@@ -66,6 +66,7 @@ public partial class HudScene
         {
             string text = hudModel.Tables.Common(key) ?? "";
             if (code is 0x16 or 0x17 or 0x18) text = ClientFormat.Format(text, Ms2Godot.Net.LiveSession.Instance?.Wedding.Target ?? "");   // WM_CHAT_NAME
+            else if (code == 0x1f) text = ClientFormat.Format(text, hudModel.Tables.ItemName(hudModel.Tables.WeddingProposeItemId));   // the propose item's name
             SystemNoticeText(text);
         }
         else SystemNoticeText(ClientFormat.Format(hudModel.Tables.Common("s_wedding_result_err_system") ?? "", code));
@@ -76,7 +77,7 @@ public partial class HudScene
     {
         if (Ms2Godot.Net.LiveSession.Instance is not { } live || sidePopup == null) return;
         var tickets = live.Wedding.CollectTickets(live.ServerTime);
-        var halls = WeddingHallTable.Load(assets.Packs);
+        var halls = hudModel.Tables.WeddingHalls;
         var p = SidePopupTalkController.WeddingParam(tickets.ToList(), halls,
             id => hudModel.Tables.MapName(id) ?? "",
             time =>

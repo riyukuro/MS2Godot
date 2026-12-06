@@ -34,8 +34,10 @@ public partial class HudScene
         if (weddingInvitationMovie != null) { weddingInvitationMovie.Host.Unload(); weddingInvitationMovie.QueueFree(); weddingInvitationMovie = null; }
         var c = new WeddingInvitationDialogController
         {
+            LowerCutGlobalY = () => World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
+            IllustGlobalX = () => World.NpcTalk.Current?.IllustGlobalX ?? -1,
             Manager = live.Wedding,
-            Halls = WeddingHallTable.Load(assets.Packs),
+            Halls = hudModel.Tables.WeddingHalls,
             Now = () => live.ServerTime,
             HallName = id => hudModel.Tables.MapName(id) ?? "",
             Send = live.SendBirthdayWedding,
@@ -64,6 +66,8 @@ public partial class HudScene
         if (weddingGuestMovie != null) { weddingGuestMovie.Host.Unload(); weddingGuestMovie.QueueFree(); weddingGuestMovie = null; }
         var c = new WeddingGuestDialogController
         {
+            LowerCutGlobalY = () => World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
+            IllustGlobalX = () => World.NpcTalk.Current?.IllustGlobalX ?? -1,
             Manager = live.Wedding,
             Buddies = live.Buddies,
             Guilds = live.Guilds,

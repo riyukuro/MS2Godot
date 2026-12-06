@@ -8,10 +8,10 @@ namespace Ms2.Ui.Hud;
 /// </summary>
 public sealed class WeddingReservationRules
 {
-    /// <summary>WeddingHallModifyLimitHour: a booking cannot be changed or cancelled within these hours of its time.</summary>
-    public const int ModifyLimitHour = 3;
-    /// <summary>WeddingPromiseLimitDay: the days after the promise (divorce base time) the booking stays open.</summary>
-    public const int PromiseLimitDay = 7;
+    /// <summary>WeddingHallModifyLimitHour (the client constant, default 3): a booking cannot be changed or cancelled within these hours of its time.</summary>
+    public int ModifyLimitHour = 3;
+    /// <summary>WeddingPromiseLimitDay (the client constant, default 7): the days after the promise (divorce base time) the booking stays open.</summary>
+    public int PromiseLimitDay = 7;
 
     public WeddingManagerState Manager = new();
     public WeddingHallTable Halls = new();

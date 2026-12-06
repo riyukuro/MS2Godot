@@ -19,6 +19,12 @@ namespace Ms2.Ui.Hud;
 /// </summary>
 public sealed class WeddingHallReservationDialogController : UiController
 {
+    /// <summary>The talk window's GetLowerCutGlobalY and GetIllustGlobalX (FindTalkCinematic(0x4e40)); -1 without it.</summary>
+    public Func<int> LowerCutGlobalY = () => -1, IllustGlobalX = () => -1;
+
+    /// <summary>vfunc_43 (uiweddinghallreservationdialog.cpp:171): beside the talk window when it is open, else top centre.</summary>
+    public override void Layout(double stageW, double stageH) => TalkCinematicController.PlaceBesideTalk(Host, LowerCutGlobalY(), IllustGlobalX());
+
     public const int UiId = 0x4f8d;
     const string EntityClass = "scaleform.ms2.controls.dialog.Wedding.WeddingHallReservationDialog";
 
@@ -97,7 +103,14 @@ public sealed class WeddingHallReservationDialogController : UiController
         base.OnLoadComplete();
         Hall = 0;
         Time = 0;
-        Rules ??= new WeddingReservationRules { Manager = Manager, Halls = Halls, Now = Now, CharacterId = CharacterId };
+        // the schedule page's vfunc_7 (@0x140fe3a20): the shown day starts at the day four hours ahead, the public flag off
+        scheduleDate = TruncateToDay(Now() + 4 * 3600);
+        schedulePrivate = false;
+        Rules ??= new WeddingReservationRules
+        {
+            Manager = Manager, Halls = Halls, Now = Now, CharacterId = CharacterId,
+            ModifyLimitHour = Model?.Tables?.WeddingHallModifyLimitHour ?? 3, PromiseLimitDay = Model?.Tables?.WeddingPromiseLimitDay ?? 7,
+        };
         FillTabs();
         UpdateTabEnable();
     }
@@ -290,21 +303,23 @@ public sealed class WeddingHallReservationDialogController : UiController
 
     // ---- the sends
 
-    /// <summary>WeddingManager::SendReservationChange: not enabled 0x12, the partner offline 0x22, a rule error; else the change goes out.</summary>
+    /// <summary>WeddingManager::SendReservationChange (weddingmanager.cpp:1010): not enabled 0x12, the partner offline 0x22, a rule error
+    /// against the own ticket as it is (m_ticket); else the change goes out.</summary>
     public bool SendReservationChange()
     {
         int n = !Manager.IsEnabled() ? 0x12 : !Rules.IsPartnerOnline() ? 0x22
-            : Rules.CheckReservationChange(Manager.GetTicket(Now()), Package, Hall, Time, Night, CharacterId());
+            : Rules.CheckReservationChange(Manager.OwnTicket, Package, Hall, Time, Night, CharacterId());
         if (n != 0) { ShowError(n); return false; }
         Dispatch(WeddingAction.Change(Package, Hall, Time, Night));
         Close();
         return true;
     }
 
-    /// <summary>WeddingManager::SendReservationCancel: a rule error is shown, else the cancel goes out.</summary>
+    /// <summary>WeddingManager::SendReservationCancel (weddingmanager.cpp:373-383): a rule error is shown, else the cancel goes out. The rule
+    /// reads the manager's own ticket as it is (m_ticket), not GetTicket, which empties a ticket whose time has passed.</summary>
     public bool SendReservationCancel()
     {
-        int n = Rules.CheckReservationCancel(Manager.GetTicket(Now()), CharacterId());
+        int n = Rules.CheckReservationCancel(Manager.OwnTicket, CharacterId());
         if (n != 0) { ShowError(n); return false; }
         Dispatch(WeddingAction.Cancel());
         return true;
@@ -465,8 +480,8 @@ public sealed class WeddingHallReservationDialogController : UiController
     /// of a time already picked are selected.</summary>
     void SetupSchedule()
     {
-        long start = Now() + 4 * 3600;
-        scheduleDate = TruncateToDay(start);
+        // vfunc_1 (@0x140fe3440): a picked time shows its day, else the day stays the one shown last (set on open, moved by the arrows)
+        if (Time != 0) scheduleDate = TruncateToDay(Time);
         schedulePrivate = Night;
         RefreshSchedule();
         var clip = PageClip();
@@ -474,29 +489,31 @@ public sealed class WeddingHallReservationDialogController : UiController
         if (Host.Get(clip, "m_publicGroup") is { } pg && !Rt.IsNullish(pg))
             Host.Invoke(pg, "setSelectedButtonByIndex", schedulePrivate ? 0 : 1, true);
         if (Time != 0 && Host.Get(clip, "m_timeGroup") is { } tg && !Rt.IsNullish(tg))
-        {
-            scheduleDate = TruncateToDay(Time);
-            RefreshSchedule();
             Host.Invoke(tg, "setSelectedButtonByIndex", MsTime.LocalTm(Time).Hour, true);
-        }
     }
 
     /// <summary>TruncateToDay (@0x14086a6c0): the local midnight of the time.</summary>
     public static long TruncateToDay(long unix) =>
         (long)(MsTime.LocalTm(unix).Date - DateTime.UnixEpoch).TotalSeconds + MsTime.CalcZoneOffset;
 
+    /// <summary>The hours FUN_140fe3c40 (@0x140fe3c40) gives setEnableTime for the shown day. Proxy state 1 (promised): from four hours
+    /// ahead up to seven days after the promise time (the proxy's +0x28); state 2: up to seven days from now; any other state: every hour
+    /// (0, 24). The start hour applies on the start's own day and later days open from 0; the end hour likewise on the end's day.</summary>
+    public static (int From, int To) EnableHours(int proxyState, long promiseTime, long now, long date)
+    {
+        if (proxyState is not (1 or 2)) return (0, 24);
+        long tStart = now + 4 * 3600, tEnd = (proxyState == 1 ? promiseTime : now) + 7 * 86400;
+        int from = WeddingReservationRules.IsEarlierDay(tStart, date) ? 0 : MsTime.LocalTm(tStart).Hour;
+        int to = WeddingReservationRules.IsEarlierDay(date, tEnd) ? 24 : MsTime.LocalTm(tEnd).Hour;
+        return (from, to);
+    }
+
     /// <summary>FUN_140fe3c40: the hours the date allows (setEnableTime(from, to)), the maintenance hours closed, the day buttons and the date text.</summary>
     public void RefreshSchedule()
     {
         var clip = PageClip();
         if (clip == null) return;
-        int from = 0, to = 24;
-        long now = Now();
-        long tStart = now + 4 * 3600, tEnd;
-        if (Manager.Proxy != null && Manager.ProxyState == 1) tEnd = Manager.Proxy.N30 + 7 * 86400;
-        else tEnd = now + 7 * 86400;
-        if (!WeddingReservationRules.IsEarlierDay(tStart, scheduleDate)) from = MsTime.LocalTm(tStart).Hour;
-        if (!WeddingReservationRules.IsEarlierDay(scheduleDate, tEnd)) to = MsTime.LocalTm(tEnd).Hour;
+        var (from, to) = EnableHours(Manager.Proxy == null ? 0 : Manager.ProxyState, Manager.Proxy?.N28 ?? 0, Now(), scheduleDate);
         Host.Invoke(clip, "setEnableTime", from, to);
         for (int i = 0; i < 24; i++)
             if (Table.IsMaintenance(World(), scheduleDate + i * 3600L)) Host.Invoke(clip, "setDisabledTime", i);

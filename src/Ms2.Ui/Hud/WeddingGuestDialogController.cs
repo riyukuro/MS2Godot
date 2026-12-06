@@ -19,6 +19,12 @@ namespace Ms2.Ui.Hud;
 /// </summary>
 public sealed class WeddingGuestDialogController : UiController
 {
+    /// <summary>The talk window's GetLowerCutGlobalY and GetIllustGlobalX (FindTalkCinematic(0x4e40)); -1 without it.</summary>
+    public Func<int> LowerCutGlobalY = () => -1, IllustGlobalX = () => -1;
+
+    /// <summary>vfunc_43 (uiweddingguestdialog.cpp:162): beside the talk window when it is open, else top centre.</summary>
+    public override void Layout(double stageW, double stageH) => TalkCinematicController.PlaceBesideTalk(Host, LowerCutGlobalY(), IllustGlobalX());
+
     public const int UiId = 0x4f94;
     const string EntityClass = "scaleform.ms2.controls.dialog.Wedding.WeddingGuestDialog";
     public const string PageFriend = "PageFriend", PageGuild = "PageGuild", PageStranger = "PageStranger";
