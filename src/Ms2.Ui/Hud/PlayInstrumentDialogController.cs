@@ -333,20 +333,29 @@ public sealed class PlayInstrumentDialogController : UiController
         ShowCloseBox(box);
     }
 
+    bool closing;
+
+    /// <summary>The manager's Stop raises its Closed event, which the host answers by closing this dialog; the flag keeps that call from re-entering.</summary>
     public override void Close()
     {
-        if (Manager != null)
+        if (closing) return;
+        closing = true;
+        try
         {
-            Manager.InstrumentSet -= OnInstrumentSet;
-            Manager.ScorePlayStarted -= OnScorePlayStart;
-            Manager.ScorePlayEnded -= OnScorePlayEnd;
-            Manager.PlayModeReset -= ResetMode;
-            OnStopNote();
-            Manager.Stop();
+            if (Manager != null)
+            {
+                Manager.InstrumentSet -= OnInstrumentSet;
+                Manager.ScorePlayStarted -= OnScorePlayStart;
+                Manager.ScorePlayEnded -= OnScorePlayEnd;
+                Manager.PlayModeReset -= ResetMode;
+                OnStopNote();
+                Manager.Stop();
+            }
+            base.Close();
+            page = scorePage = tab = stopButton = playButton = timeText = null;
+            Mode = 0; AutoPlay = false;
+            Array.Clear(Scores);
         }
-        base.Close();
-        page = scorePage = tab = stopButton = playButton = timeText = null;
-        Mode = 0; AutoPlay = false;
-        Array.Clear(Scores);
+        finally { closing = false; }
     }
 }

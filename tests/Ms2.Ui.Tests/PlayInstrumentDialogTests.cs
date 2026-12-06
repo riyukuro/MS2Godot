@@ -269,6 +269,19 @@ public class PlayInstrumentDialogTests
         Assert.That(r.M.InstrumentSelected, Is.False);
     }
 
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void Closing_when_the_host_closes_the_dialog_on_the_manager_closing_does_not_recurse(string set)
+    {
+        var r = Open(set);
+        int closes = 0;
+        r.M.Closed += () => { closes++; r.C.Close(); };   // the host's wiring (EnsureInstrumentManager)
+        Assert.That(r.C.OnCallbackBeforeDialog("OnCloseDialog", null), Is.True);
+        r.Settle();
+        Assert.That(r.C.IsClosed, Is.True);
+        Assert.That(closes, Is.EqualTo(1), "the manager stops once");
+    }
+
     [Test]
     public void Packets_other_players_note_plays_in_a_slot_of_their_own()
     {
