@@ -11,7 +11,7 @@ public class WorldChampionPacketTests {
     static ByteReader R(System.Action<ByteWriter> f) { var w = new ByteWriter(); f(w); return new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()); }
 
     [Test]
-    public void TheOpcodesMatchTheClientAndTheCapturedTable() {
+    public void TheOpcodesMatchTheClientAndTheGms2Table() {
         // opcodes.h: RecvOp::HomeAction 0xEA, RecvOp::WorldChampion 0x11E, SendOp::WorldChampion 0xAF; GMS2: recv HomeAction 0xEC
         // (upstream SendOp), recv WorldChampion 0x120 and send WorldChampion 0xB1 (opcodes-kms2.tsv, +2 from KMS)
         Assert.That((ushort)Inbound.HomeAction, Is.EqualTo(0xEA));
