@@ -63,6 +63,8 @@ namespace Ms2Godot.Tests;
 ///   key climbs down until the ground is within 5 (DownLand, state.cpp:1350), whose end stands the pc on the floor
 ///   (state.cpp:1180-1181); with no key the hang timer started at the entry (state.cpp:1037) has run out, so the first
 ///   Hang frame tests the wall 90 up, above the column's top, and the climb ends there (state.cpp:1480-1482).
+/// A jump into the ladder, then off it onto the floor: the landing sends the drop from the ladder (the jump's exit cleared the
+/// fall start, statejump.cpp:153-154).
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class PlayerLadderCheck : Node3D
@@ -128,11 +130,38 @@ public partial class PlayerLadderCheck : Node3D
     public override void _Process(double delta)
     {
         if (++frames != 5) return;
-        try { Run(); Rope(); Tops(); Casts(); ClimbWall(); ClimbCastWall(); ClimbEdge(); ClimbCastDown(); ClimbCastDownHang(); }
+        try { Run(); Rope(); Tops(); Casts(); ClimbWall(); ClimbCastWall(); ClimbEdge(); ClimbCastDown(); ClimbCastDownHang(); FallStart(); }
         catch (System.Exception e) { fails.Add($"{e.InnerException ?? e}"); }
         SetProcess(false);
         GD.Print($"player ladder: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    /// <summary>
+    /// The fall start across a jump into the ladder: StateJump::vfunc_5 clears it unless the next state is the fall, the land
+    /// or the skill state (statejump.cpp:153-154), so the ladder's fall sets it again at the ladder (statefall.cpp:106) and
+    /// the landing sends that drop (PCBase::SendFallDamage, pcbase.cpp:4350-4373); a start kept from the floor sends none.
+    /// </summary>
+    void FallStart()
+    {
+        pc.Climbs = new Climbables();
+        pc.Input2 = Vector2.Zero;
+        pc.GlobalPosition = new Vector3(0, 5, 0);
+        pc.ResetMotion();
+        Steps(30);
+        typeof(Player).GetProperty(nameof(Player.LastFallHeight)).SetValue(pc, 0f);
+        typeof(Player).GetMethod("StartJump", BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(pc, new object[] { Vector3.Zero, false, 0, Vector3.Zero });
+        Steps(3);
+        Expect(pc.State == Player.MoveState.Jump, $"fall start: {pc.State} after the jump, want Jump");
+        Take(OverFloor);
+        Expect(pc.State == Player.MoveState.Ladder, $"fall start: {pc.State} after the take, want Ladder");
+        Steps(15);
+        SetUsable(false);
+        Steps(120);
+        float h = pc.LastFallHeight;
+        Expect(pc.GlobalPosition.Y < 5f && h > OverFloor.Y - 30f && h < OverFloor.Y + 30f,
+            $"fall start: off the ladder at {OverFloor.Y} onto the floor (y {pc.GlobalPosition.Y:0.#}) sent {h:0.#}, want about {OverFloor.Y}");
     }
 
     /// <summary>A ladder with its base at <paramref name="at"/>, takes hold of it from beside (side 1).</summary>

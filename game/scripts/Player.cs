@@ -626,9 +626,10 @@ public partial class Player : CharacterBody3D
         // PC's push moves the ridee (pcbase.cpp:3736-3739), here the one body, and still calls the rider's vfunc_110: the
         // mount's records do not read m_b15d5 (ridee.cpp:924), so it waits for the rider's own after the ride off
         if (Push.Tick(dt, this)) syncPushed = true;
-        // MyPC::vfunc_53 (mypc.cpp:2949-2951) sends the fall damage each frame once on the ground; StateHit holds it
-        // until a lifting hit's arrive time (pcbase.cpp:4360)
-        if (State == MoveState.Hit && Grounded && !FallDamageHeld) SendFallDamage();
+        // MyPC::vfunc_53 (mypc.cpp:2946-2950) calls PCBase::SendFallDamage every frame after PC::vfunc_53, in any state: it
+        // sends once the body is on the ground (FUN_141671a30, IsOnGround: Down, not jumping, not on a lift) with a fall
+        // start set (pcbase.cpp:4350-4373); StateHit holds it until a lifting hit's arrive time (pcbase.cpp:4360)
+        if (Grounded && !jumping && !lift.Active && !FallDamageHeld) SendFallDamage();
         // PC::vfunc_53 (pc.cpp:4436-4445) runs PCBase::vfunc_53 first, whose state update (pcbase.cpp:3732) moves the
         // controller; only then does it test m_timer970 and call vfunc_93(bExpired), whose down ray (pcbase.cpp:2466-2474)
         // runs every frame. So the 200 ms refresh reads the hit report and the ground left by this frame's move.
@@ -670,6 +671,11 @@ public partial class Player : CharacterBody3D
     {
         if (DeadFlag && s is not (MoveState.Dead or MoveState.Revival)) return;   // PC::vfunc_124 (pc.cpp:1199), PlayerDeath; its HP-0 refusal (pc.cpp:1201) is open, as the Player holds no HP
         var old = State;
+        // the fall start (FUN_141676060(ZERO) clears it, pcbase.cpp:3644-3653): StateJump::vfunc_5 clears it unless the next
+        // state is the fall, the land or the skill state (statejump.cpp:153-154; the skill is no MoveState here), and
+        // StateFall::vfunc_5 unless it is the land (statefall.cpp:133-143)
+        if ((old == MoveState.Jump && s is not (MoveState.Fall or MoveState.Land)) || (old == MoveState.Fall && s != MoveState.Land))
+            fallStartY = float.NaN;
         if (old == MoveState.Jump) { jumping = false; baseSpeed = jumpSavedSpeed; StateChangeOut?.Invoke(1, 6, new Vector3(GlobalPosition.X, -GlobalPosition.Z, GlobalPosition.Y)); }   // StateJump::vfunc_5 (statejump.cpp:157: SendStateChange(1, 6))
         if (old == MoveState.Ladder) { ladder = null; ClearHitReport(); }   // StateLadder::vfunc_5 clears the hit report
         if (old == MoveState.Rope) rope = null;
@@ -726,9 +732,9 @@ public partial class Player : CharacterBody3D
             // StateSwim::vfunc_4 (stateswim.cpp:94-96): the own pc lets go of its held item, with RequestCube 0x12
             HeldStateEntered?.Invoke(Ms2.Ui.HeldItemState.Swim);
         }
-        if (s == MoveState.Fall) fallStartY = float.IsNaN(fallStartY) ? GlobalPosition.Y : fallStartY;
-        if (s == MoveState.Land || (s == MoveState.Idle && old is MoveState.Fall or MoveState.Jump)) SendFallDamage();
-        else if (s == MoveState.Idle && old == MoveState.Hit && Grounded) SendFallDamage();
+        // StateFall::vfunc_4 (statefall.cpp:106) sets the fall start, which keeps one already set; the damage is sent by the
+        // frame (Step), not here
+        if (s == MoveState.Fall && float.IsNaN(fallStartY)) fallStartY = GlobalPosition.Y;
         if (s == MoveState.Land)
         {
             // StateLand::vfunc_4 (stateland.cpp:76-104): the entity under the feet goes into the hit report, the ground
@@ -839,7 +845,7 @@ public partial class Player : CharacterBody3D
         jumpHadInput = hasInput;
         jumpFirstSteer = true;
         jumpSavedSpeed = baseSpeed;
-        fallStartY = GlobalPosition.Y;
+        if (float.IsNaN(fallStartY)) fallStartY = GlobalPosition.Y;   // StateJump::vfunc_4 (statejump.cpp:133): a set start stays
         // GameObjectController::StartJump(h): v0 = sqrt(2 * 2h * -g), apex time = v0 / -g
         jumpV0 = Mathf.Sqrt(2f * (2f * MoveConfig.JumpParam) * -Gravity);
         jumpApex = jumpV0 / -Gravity;
@@ -1054,7 +1060,8 @@ public partial class Player : CharacterBody3D
         else if (fallTimerRunning) airTime += dt;
     }
 
-    /// <summary>PCBase::SendFallDamage: the height from the fall start to the landing; skipped on water.</summary>
+    /// <summary>PCBase::SendFallDamage (pcbase.cpp:4350-4373), once on the ground: the height from the fall start to the
+    /// landing, skipped on water or when not above 0; the start is cleared either way.</summary>
     void SendFallDamage()
     {
         if (float.IsNaN(fallStartY)) return;
