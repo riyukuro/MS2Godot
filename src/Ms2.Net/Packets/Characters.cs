@@ -270,7 +270,6 @@ public sealed record CharacterCreateAnswer(byte Kind, string Message) {
 
 public enum CharacterListCommand : byte { List = 0, AppendEntry = 1, DeleteEntry = 2, StartList = 3, EndList = 4, BeginDelete = 5, CancelDelete = 6, NameChanged = 7 }
 
-/// <summary>Inbound 0x0C: u8 command, then per command. Entries are filled for List and AppendEntry; other commands keep their fields in Raw.</summary>
 /// <summary>CharacterList 0x0C on the game connection: CSceneStateGame::OnCharacterList @0x141731b20 (scenestategame.cpp:6509-6529)
 /// reads the mode byte and, for mode 7 only, the i32 result; the rest of the packet (the character id and the new name the
 /// server adds) is never read there, so it is left unread here.</summary>
@@ -283,6 +282,7 @@ public sealed record FieldCharacterList(byte Mode, int Result)
     }
 }
 
+/// <summary>Inbound 0x0C: u8 command, then per command. Entries are filled for List and AppendEntry; other commands keep their fields in Raw.</summary>
 public sealed class CharacterListMessage {
     public CharacterListCommand Command;
     public List<CharacterEntry> Entries = new();

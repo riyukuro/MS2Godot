@@ -10,7 +10,11 @@ namespace Ms2.Ui;
 /// @0x1419fb500 (uimessagebox.cpp:1241-1262): in the login scene, with a BypassKey kept (DAT_143ab2858, networkservice.cpp:892)
 /// the login dialog's HandleMessageBoxResult(0) logs in again; with none the 0x20f box of common string 0xd28.
 /// STILL-OPEN: this client keeps no BypassKey (LiveSession.Session.cs), so the OK always takes the second branch, and the login
-/// dialog does not reuse the last typed id and password (DAT_143ab284b, uilogindialog.cpp:224-228).
+/// dialog does not reuse the last typed id and password (DAT_143ab284b, uilogindialog.cpp:224-228). Neither server sends
+/// BypassKey, so the first branch never runs. Without it the client clears DAT_143ab284b only on a cancel
+/// (uilogindialog.cpp:432, uiserverlistdialog.cpp:731). The clear in CSceneStateMulti::vfunc_1 (scenestatemulti.cpp:478) needs
+/// DAT_143ab285c, which only the dialog's HandleMessageBoxResult(0) sets (uilogindialog.cpp:427), and nothing on this path
+/// calls that. A port would make every later login from the dialog send the old id and password, whatever was typed.
 /// </summary>
 public static class FieldRenameQuit
 {
