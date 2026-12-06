@@ -328,13 +328,19 @@ public sealed class GameStrings
     /// The kr folder's table also takes the en folder's rows for the keys it does not have (<see cref="FillMissing"/>): the KMS2
     /// data's kr korFlash.xml lacks 56 (restored data) or 57 (KMS2) keys the en one has (the daily mission dialog's title, points and tooltip, Mushking
     /// Royale, the meso market), so the client, which runs in the kr folder, shows "$s_dailymission_title" as it is. An
-    /// en text beats the key on screen.
+    /// en text beats the key on screen. The other way round, another language's table takes the kr rows for the keys it does
+    /// not have: the restored data's en korFlash.xml lacks the merge option window's "$s_item_merge_select_option" (its
+    /// button while the old and new options are up) and its two hints, which the kr one has, and the client reads kr.
     /// </summary>
     public static Dictionary<string, string> FlashTable(PackSet packs, string language, string locale)
     {
         var map = FolderFlashTable(packs, language, locale);
         if (language != "kr" && FindXml(packs, "string/kr/korflash.xml") != null)
-            FillUntranslated(map, FlashTable(packs, "kr", locale));    // the kr folder's whole map (its en-filled keys too): the movie subtitles carry markers too
+        {
+            var kr = FlashTable(packs, "kr", locale);                  // the kr folder's whole map (its en-filled keys too): the movie subtitles carry markers too
+            FillUntranslated(map, kr);
+            FillMissing(map, kr);
+        }
         else if (language == "kr" && FindXml(packs, "string/en/korflash.xml") != null)
             FillMissing(map, FolderFlashTable(packs, "en", locale));
         return map;

@@ -136,4 +136,24 @@ public class FlashKeysTests
         foreach (var key in new[] { "$s_dailymission_title", "$s_dailymission_point", "$s_dailymission_mp_info" })
             Assert.That(kr.TryGetValue(key, out var t) && t.Length > 0 && t != key, Is.True, key);
     }
+
+    /// <summary>
+    /// The real data: the en table has a text for every kr key that has one, so the merge option window's button while the
+    /// old and new options are up (kr only in the restored data) shows its text, not "$s_item_merge_select_option".
+    /// </summary>
+    [Test]
+    [GameData]
+    public void TheEnTableHasEveryKrKeyWithAText()
+    {
+        using var packs = new Ms2.Formats.Pack.PackSet(DataSets.Dir());
+        if (!packs.Exists("Xml", "string/kr/korflash.xml") || !packs.Exists("Xml", "string/en/korflash.xml"))
+            Assert.Ignore("the data has no kr and en korflash.xml");
+        string locale = Ms2.Ui.LobbyFeatures.LocaleOf(packs);
+        var kr = GameStrings.FlashTable(packs, "kr", locale);
+        var en = GameStrings.FlashTable(packs, "en", locale);
+        var missing = kr.Where(kv => !GameStrings.IsUntranslated(kv.Value) && !en.ContainsKey(kv.Key)).Select(kv => kv.Key).ToList();
+        Assert.That(missing, Is.Empty, "kr keys the en table does not have");
+        if (kr.TryGetValue("$s_item_merge_select_option", out var text))
+            Assert.That(en["$s_item_merge_select_option"], Is.EqualTo(text));
+    }
 }
