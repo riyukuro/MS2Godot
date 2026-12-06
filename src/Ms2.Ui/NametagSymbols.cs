@@ -19,12 +19,21 @@ public sealed class NametagSymbols
     public sealed record Symbol(ushort Id, string Icon, Condition Condition, uint Code, int HideSymbol = 0, uint BuffId = 0, ushort BuffLv = 0);
 
     /// <summary>
-    /// The local player's state CheckCondition reads. The conditions whose state is not ported (enchant, vip, tencentvip, tgp,
-    /// return_user, birthday, burning, survivallevel) are not met. STILL-OPEN: PC::FUN_141661e40 (enchant), IsVip,
-    /// FUN_141663080 / FUN_1416630c0 (Tencent), FUN_14165ffe0 with FUN_1406c7610's flag (return user), FUN_141660030
-    /// (birthday), MyPC::FUN_1415275b0 (burning) and FUN_141663b50 (survival level).
+    /// The local player's state CheckCondition reads: the level, adventure level, GM grade, titles and trophy tally; the server
+    /// time with the premium club end (PC m_n1190, IsVip), the birthday (m_n11e8), the mentor role (m_n11cc, FUN_14165ffe0), the
+    /// survival level (m_n120c, FUN_141663b50), and each shown game-layer item's rarity and enchant level (FUN_141661e40).
     /// </summary>
-    public sealed record Player(int Level, int AdventureLevel, int GmGrade, IReadOnlyCollection<uint> Titles, uint TrophySum);
+    public sealed record Player(int Level, int AdventureLevel, int GmGrade, IReadOnlyCollection<uint> Titles, uint TrophySum,
+        long ServerTime = 0, long PremiumTime = 0, long Birthday = 0, int MentorRole = 0, short SurvivalLevel = 0,
+        IReadOnlyCollection<(int Rarity, int Enchant)> ShownGear = null);
+
+    /// <summary>Client::Constants ShowNameTagEnchantItemGrade and ShowNameTagEnchantLevel (constantsblocks.cpp:1497-1498,
+    /// defaults 4 and 7), the enchant condition's least rarity and enchant level.</summary>
+    public int EnchantItemGrade = 4, EnchantLevel = 7;
+
+    /// <summary>MentoringDataTable +0x30 (m_bShowIcon, FUN_1406c7610's flag, isShowIcon of Table/MentoringConfig.xml): the return
+    /// user condition is never met without it.</summary>
+    public bool MentoringShowIcon = true;
 
     readonly Dictionary<ushort, Symbol> symbols = new();
     readonly List<ushort> ids = new();
@@ -72,8 +81,10 @@ public sealed class NametagSymbols
         _ => Condition.None,
     };
 
-    /// <summary>True for the conditions <see cref="CheckCondition"/> evaluates (the others are always "not met" here).</summary>
-    public static bool IsEvaluated(Condition c) => c is Condition.Level or Condition.TrophyPoint or Condition.Title or Condition.Gm or Condition.AdventureLevel;
+    /// <summary>True for the conditions <see cref="CheckCondition"/> evaluates as the client does. Burning is not: MyPC::FUN_1415275b0
+    /// (mypc.cpp:1918) asks the burning event widget (UI 0x4f6a) for its event, and that widget is not fed (see
+    /// BurningEventWidgetController), so it reads as "not met" here.</summary>
+    public static bool IsEvaluated(Condition c) => c is not (Condition.None or Condition.Burning);
 
     /// <summary>Exists (@0x1406c5a70): the table has the id.</summary>
     public bool Exists(ushort id) => symbols.ContainsKey(id);
@@ -87,7 +98,13 @@ public sealed class NametagSymbols
 
     /// <summary>
     /// CheckCondition (@0x1406c5d60): 1 when the local player meets the symbol's condition, else 0 (also for an unknown id or
-    /// a symbol without a condition): level 50, a trophy tally of 1000, the title owned, GM grade 50, adventure level 100.
+    /// a symbol without a condition): level 50, a trophy tally of 1000, the title owned, GM grade 50, adventure level 100; a shown
+    /// game-layer item of <see cref="EnchantItemGrade"/> rarity enchanted to <see cref="EnchantLevel"/> (PC::FUN_141661e40,
+    /// pc.cpp:3282); the premium club running (PC::IsVip, pc.cpp:2209: m_n1190 past the server time; m_n1198 is only set on the
+    /// fitting doll); the mentor role 2 with the mentoring flag (FUN_14165ffe0); the birthday in the server time's month
+    /// (FUN_141660030, pc.cpp:1974, both local calendar months); survival level 5 (FUN_141663b50). The Tencent VIP and TGP values
+    /// (FUN_141663080, FUN_1416630c0) are set only on the Tencent build (scenestategame.cpp:11161, DAT_143ab0248 == 3), so they
+    /// are 0 here. Burning: see <see cref="IsEvaluated"/>.
     /// </summary>
     public uint CheckCondition(ushort id, Player p)
     {
@@ -97,22 +114,34 @@ public sealed class NametagSymbols
             Condition.Level => p.Level >= 50 ? 1u : 0u,
             Condition.TrophyPoint => p.TrophySum >= 1000 ? 1u : 0u,
             Condition.Title => p.Titles != null && p.Titles.Contains(s.Code) ? 1u : 0u,
+            Condition.Enchant => HasEnchant(p) ? 1u : 0u,
+            Condition.Vip => p.PremiumTime > p.ServerTime ? 1u : 0u,
             Condition.Gm => p.GmGrade >= 50 ? 1u : 0u,
+            Condition.ReturnUser => MentoringShowIcon && p.MentorRole == 2 ? 1u : 0u,
+            Condition.Birthday => p.Birthday != 0 && Ms2.Net.MsTime.LocalTm(p.ServerTime).Month == Ms2.Net.MsTime.LocalTm(p.Birthday).Month ? 1u : 0u,
             Condition.AdventureLevel => p.AdventureLevel >= 100 ? 1u : 0u,
+            Condition.SurvivalLevel => (ushort)p.SurvivalLevel >= 5 ? 1u : 0u,
             _ => 0,
         };
     }
 
+    bool HasEnchant(Player p)
+    {
+        if (p.ShownGear == null) return false;
+        foreach (var (rarity, enchant) in p.ShownGear)
+            if (rarity >= EnchantItemGrade && enchant >= EnchantLevel) return true;
+        return false;
+    }
+
     /// <summary>GetIconRanked (@0x1406c61a0): the icon, with the adventure level step (GetAdventureLevelIcon @0x1406c6990)
-    /// or the survival level step (GetSurvivalLevelIcon @0x1406c6ab0, the level not ported: its lowest step); "" for an
-    /// unknown id.</summary>
+    /// or the survival level step (GetSurvivalLevelIcon @0x1406c6ab0); "" for an unknown id.</summary>
     public string IconRanked(ushort id, Player p)
     {
         if (Get(id) is not { } s) return "";
         return s.Condition switch
         {
             Condition.AdventureLevel => Step(s.Icon, (ushort)(p?.AdventureLevel ?? 0), AdventureSteps, 100),
-            Condition.SurvivalLevel => Step(s.Icon, 0, SurvivalSteps, 5),
+            Condition.SurvivalLevel => Step(s.Icon, (ushort)(p?.SurvivalLevel ?? 0), SurvivalSteps, 5),
             _ => s.Icon,
         };
     }

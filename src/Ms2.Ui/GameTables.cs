@@ -109,6 +109,8 @@ public sealed class GameTables
         ItemBoxMultiOpenMaxCount = (int)k.Float("ItemBoxMultiOpenMaxCount", ItemBoxMultiOpenMaxCount);
         ItemBoxMultiOpenLimitCount = (int)k.Float("ItemBoxMultiOpenLimitCount", ItemBoxMultiOpenLimitCount);
         MaxClosetMaxCount = (int)k.Float("MaxClosetMaxCount", MaxClosetMaxCount);
+        ShowNameTagEnchantItemGrade = k.Int("ShowNameTagEnchantItemGrade", ShowNameTagEnchantItemGrade);
+        ShowNameTagEnchantLevel = k.Int("ShowNameTagEnchantLevel", ShowNameTagEnchantLevel);
         MaxClosetTabNameLength = (int)k.Float("MaxClosetTabNameLength", MaxClosetTabNameLength);
         WeddingCoolingOffDay = (int)k.Float("WeddingCoolingOffDay", WeddingCoolingOffDay);
         PvpFfaRewardItem = k.Int("PvpFFARewardItem", PvpFfaRewardItem);
@@ -627,6 +629,9 @@ public sealed class GameTables
     public int ItemBoxMultiOpenMaxCount = 20, ItemBoxMultiOpenLimitCount = 1000;
     /// <summary>The closet's tab limit (Client::Constants MaxClosetMaxCount) and its tab name length (MaxClosetTabNameLength), read by UIClosetDialog.</summary>
     public int MaxClosetMaxCount = 5, MaxClosetTabNameLength = 10;
+    /// <summary>The name tag enchant condition's least rarity and enchant level (Client::Constants ShowNameTagEnchantItemGrade,
+    /// ShowNameTagEnchantLevel; constantsblocks.cpp:1497-1498).</summary>
+    public int ShowNameTagEnchantItemGrade = 4, ShowNameTagEnchantLevel = 7;
 
     /// <summary>ClientConstants WeddingCoolingOffDay (Define default 7, unit_1402ab440_constantsblocks.cpp:1228): the days after the
     /// divorce request time that WeddingProxy::GetDivorceTime adds.</summary>
@@ -1492,7 +1497,10 @@ public sealed class GameTables
         try { SkillDescriptionText(0); Gms2SkillDescription(0, 0); } catch { }
     });
     /// <summary>CNametagSymbolTable (Table/nametagSymbol.xml), read on first use.</summary>
-    public NametagSymbols NametagSymbols => nametagSymbols ??= packs == null ? NametagSymbols.Empty : new NametagSymbols(packs);
+    public NametagSymbols NametagSymbols => nametagSymbols ??= packs == null ? NametagSymbols.Empty : new NametagSymbols(packs)
+    {
+        EnchantItemGrade = ShowNameTagEnchantItemGrade, EnchantLevel = ShowNameTagEnchantLevel, MentoringShowIcon = MentoringShowIcon,
+    };
     BeautyCouponTable beautyCoupons;
     /// <summary>The beauty coupon table (Table/shop_beautyCoupon.xml), read on first use.</summary>
     public BeautyCouponTable BeautyCoupons => beautyCoupons ??= packs == null || !packs.Exists("Xml", "table/shop_beautycoupon.xml")

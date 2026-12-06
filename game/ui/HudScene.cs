@@ -4112,6 +4112,7 @@ public partial class HudScene : Node, IUiStageHost
             ActionKeyDown = ActionKeyDown,
             SymbolId = () => me.Insignia, GmGrade = () => me.User?.GmGrade ?? 0,
             AchieveTally = () => live?.AchieveSum ?? 0,   // the fixture: an empty trophy book
+            SymbolPlayer = () => live?.SymbolPlayer(),
             LocalPlayerDead = () => me.Dead,              // PCBase::IsDead (FieldAddUser, UserState 12 / DeadUser, Revival)
             InBattle = () => live?.SelfInBattle ?? false,
             FieldKnown = () => live?.FieldDataKnown ?? false,

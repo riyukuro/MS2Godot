@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
@@ -13,9 +14,19 @@ public partial class LiveSession
 
     ulong nametagCheckMsec;
 
-    /// <summary>The local player the symbol conditions read (<see cref="NametagSymbols.Player"/>); null before the own record.</summary>
-    public NametagSymbols.Player SymbolPlayer() => Me.User is { } u
-        ? new NametagSymbols.Player(u.Level, u.PrestigeLevel, u.GmGrade, Me.Titles, AchieveSum) : null;
+    /// <summary>The local player the symbol conditions read (<see cref="NametagSymbols.Player"/>); null before the own record.
+    /// The shown game-layer items are the worn ones without a skin type (CollectShownItemsInLayer(list, 0), pc.cpp:3285; the
+    /// per-slot shown flag is not kept, every worn item counts as shown, as in WornEquipment.InLayer).</summary>
+    public NametagSymbols.Player SymbolPlayer()
+    {
+        if (Me.User is not { } u) return null;
+        var gear = new List<(int Rarity, int Enchant)>();
+        if (Me.Equips != null)
+            foreach (var e in Me.Equips)
+                if ((int)e.Slot != 0 && ItemDataOf(e.Id) is { HasSkinType: false }) gear.Add((e.Rarity, e.Enchant?.Level ?? 0));
+        return new NametagSymbols.Player(u.Level, u.PrestigeLevel, u.GmGrade, Me.Titles, AchieveSum, ServerTime, Me.PremiumTime,
+            u.Birthday, u.MentorRole, u.SurvivalLevel, gear);
+    }
 
     public void SendInsignia(IOutPacket packet)
     {
@@ -27,8 +38,8 @@ public partial class LiveSession
     /// <summary>
     /// MyPC::SendNametag (@0x14152fc20, from MyPC::vfunc_53's end): once a second, when the symbol's condition (CheckCondition) differs
     /// from the shown flag the server last gave, the own symbol is sent again so the server shows or hides it. Only the conditions
-    /// <see cref="NametagSymbols"/> evaluates take part: a symbol whose condition is not ported (enchant, vip, tgp, ...) would read as
-    /// "not met" here and be sent every second.
+    /// <see cref="NametagSymbols"/> evaluates take part: a burning symbol (its widget is not fed) would read as "not met" here and
+    /// be sent every second.
     /// </summary>
     void TickNametag()
     {

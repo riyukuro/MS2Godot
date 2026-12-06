@@ -90,6 +90,9 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
     public Func<ushort> SymbolId = () => 0;
     /// <summary>The local player's GM grade (GetGmGrade), for the symbol's gm condition.</summary>
     public Func<int> GmGrade = () => 0;
+    /// <summary>The local player's full symbol state (CheckCondition always reads the local PC); null falls back to the record's
+    /// level, adventure level, titles, <see cref="GmGrade"/> and <see cref="AchieveTally"/>.</summary>
+    public Func<NametagSymbols.Player> SymbolPlayer;
     /// <summary>GetProfileImagePath (@0x141336c90): FUN_14016a730(FUN_141028be0(character id, picture, 1, "")).</summary>
     public Func<PcInfo, string> ProfileImagePath;
 
@@ -294,7 +297,7 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
     {
         ushort id = SymbolId?.Invoke() ?? 0;
         var table = Model.Tables.NametagSymbols;
-        var player = new NametagSymbols.Player(info.Level, info.PrestigeLevel, GmGrade?.Invoke() ?? 0, info.Titles, AchieveTally?.Invoke() ?? 0);
+        var player = SymbolPlayer?.Invoke() ?? new NametagSymbols.Player(info.Level, info.PrestigeLevel, GmGrade?.Invoke() ?? 0, info.Titles, AchieveTally?.Invoke() ?? 0);
         Host.Invoke("setSymbol", new object[] { Model.Tables.NametagSymbolTitle(id), table.IconRanked(id, player), table.CheckCondition(id, player) == 0 });
     }
 

@@ -111,4 +111,44 @@ public class NametagSymbolSettingTests
         }
         Assert.That(t.Exists(t.Ids.FirstOrDefault()), Is.EqualTo(t.Ids.Count > 0));
     }
+
+    [Test]
+    [GameData]
+    public void EachConditionFollowsTheClientRuleAtItsEdge()
+    {
+        // CheckCondition (@0x1406c5d60, nametagsymboltable.cpp:236): every condition the data uses, met at its threshold and
+        // not met one step under it. Server time 2024-06-15; the birthday is the same month or the next one.
+        Packs();
+        var t = new GameTables(packs, "en").NametagSymbols;
+        var titles = t.Ids.Select(t.Get).Where(x => x.Condition == NametagSymbols.Condition.Title).Select(x => x.Code).ToArray();
+        long now = new DateTimeOffset(2024, 6, 15, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        long june = new DateTimeOffset(2000, 6, 10, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        long july = new DateTimeOffset(2000, 7, 15, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        var met = new NametagSymbols.Player(50, 100, 50, titles, 1000, now, now + 1, june, 2, 5, new[] { (t.EnchantItemGrade, t.EnchantLevel) });
+        var under = new NametagSymbols.Player(49, 99, 49, Array.Empty<uint>(), 999, now, now, july, 1, 4,
+            new[] { (t.EnchantItemGrade - 1, t.EnchantLevel), (t.EnchantItemGrade, t.EnchantLevel - 1) });
+        var saved = Ms2.Net.MsTime.Save();
+        try
+        {
+            Ms2.Net.MsTime.SetTimeZone(-32400, 0);
+            var seen = new HashSet<NametagSymbols.Condition>();
+            foreach (var id in t.Ids)
+            {
+                var c = t.Get(id).Condition;
+                seen.Add(c);
+                bool rule = NametagSymbols.IsEvaluated(c) && c is not (NametagSymbols.Condition.TencentVip or NametagSymbols.Condition.Tgp)
+                    && (c != NametagSymbols.Condition.ReturnUser || t.MentoringShowIcon);
+                Assert.That(t.CheckCondition(id, met), Is.EqualTo(rule ? 1u : 0u), $"symbol {id} {c} met");
+                Assert.That(t.CheckCondition(id, under), Is.Zero, $"symbol {id} {c} one step under");
+            }
+            TestContext.Out.WriteLine("conditions: " + string.Join(",", seen));
+            Assert.That(seen, Is.Not.Empty);
+            Assert.That(NametagSymbols.IsEvaluated(NametagSymbols.Condition.Burning), Is.False, "the burning widget is not fed");
+            foreach (var id in t.Ids.Where(i => t.Get(i).Condition == NametagSymbols.Condition.Birthday))
+                Assert.That(t.CheckCondition(id, met with { Birthday = 0 }), Is.Zero, "no birthday set");
+            foreach (var id in t.Ids.Where(i => t.Get(i).Condition == NametagSymbols.Condition.SurvivalLevel))
+                Assert.That(t.IconRanked(id, met with { SurvivalLevel = 30 }), Is.EqualTo(t.Get(id).Icon + "_25"), "the survival step under 30");
+        }
+        finally { Ms2.Net.MsTime.Restore(saved); }
+    }
 }
