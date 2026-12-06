@@ -464,10 +464,10 @@ public sealed partial class DamageText : CanvasLayer
         if (movie == null) return;
         var r = fonts.Load(id, ServerTime());
         if (r != DamageFonts.LoadResult.Loaded) return;
-        string name = fonts.Name(id);
-        try { fontMovies[name] = new UiMovie(assets, "uidamagefont_" + name); }
+        string name = fonts.Name(id), movieName = "uidamagefont_" + name;
+        try { fontMovies[name] = new UiMovie(assets, movieName); }
         catch (Exception e) { GD.PushWarning("damage font " + name + ": " + e.Message); return; }
-        OnLoaderCall("loadComplete", "uidamagefont_" + name);
+        OnLoaderCall("loadComplete", movieName);
     }
 
     /// <summary>The gem font is loaded and its movie read: a number may use it.</summary>

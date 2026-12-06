@@ -6360,7 +6360,7 @@ public partial class LiveSession
                 case "revivepaid":
                 {
                     Check("the revival dialog is open", hud.RevivalUiUp());
-                    long meso0 = live.Me.Meso;
+                    long meso0 = live.Me.Meso, cost = hud.RevivalMesoCost();
                     GD.Print($"live: combat paid revive dialog: {hud.RevivalState()}, meso {meso0}, meso revives used {live.Me.MesoRevivalsUsed}");
                     GD.Print($"live: combat paid revive: {(hud.ReviveScripted(2) ? "sent" : "no dialog")}");
                     bool alive = false;
@@ -6369,6 +6369,11 @@ public partial class LiveSession
                     await frames(30);
                     GD.Print($"live: combat paid revived: meso {meso0} -> {live.Me.Meso}, meso revives used {live.Me.MesoRevivalsUsed}, " +
                         $"penalty count {live.Me.RevivalConfirmCount}, end tick {live.Me.RevivalEndTick}");
+                    // an instant revive the server answers for free would pass the alive check alone; the dialog's cost is
+                    // printed beside what the server took (a server that charges its own price differs here, it is not a FAIL)
+                    await until(() => live.Me.Meso < meso0, 60 * 3);
+                    GD.Print($"live: combat paid revive cost: dialog {cost}, taken {meso0 - live.Me.Meso} ({(meso0 - live.Me.Meso == cost ? "same" : "differs")})");
+                    Check($"the paid revive took mesos ({meso0} -> {live.Me.Meso})", live.Me.Meso < meso0);
                     Shot("revived_paid.png");
                     break;
                 }
@@ -6390,6 +6395,11 @@ public partial class LiveSession
                     long mesoStart = mesoDelta;
                     // the bag the same: an item the player stands on is picked as it lands, so the run's own baseline already holds it
                     long bagStart = BagSum(live);
+                    // and per item id: another item landing in the bag in the meantime (a quest reward, a GM item) must not
+                    // pass for the dropped one
+                    var heldStart = new System.Collections.Generic.Dictionary<int, long>();
+                    foreach (var e in live.Items.All) heldStart[e.Id] = heldStart.GetValueOrDefault(e.Id) + e.Amount;
+                    long Held(int id) { long n = 0; foreach (var e in live.Items.All) if (e.Id == id) n += e.Amount; return n; }
                     for (; kill < most && !mine.Any(IsItem); kill++)
                     {
                         int added = npcs;
@@ -6442,7 +6452,8 @@ public partial class LiveSession
                     }
                     await until(() => BagSum(live) != bag0 || !items.Any(), 60 * 5); await frames(90);
                     live.PickupKeyHeld = false;
-                    if (!mesoOnly) Check($"the bag took the item ({bagStart} -> {bag0} -> {BagSum(live)}; held {string.Join(" ", items.Select(i => $"{i.ItemId}:{live.Items.All.Where(e => e.Id == i.ItemId).Sum(e => (long)e.Amount)}"))})", items.Count > 0 && BagSum(live) > bagStart);
+                    if (!mesoOnly) Check($"the bag took the item ({bagStart} -> {bag0} -> {BagSum(live)}; held {string.Join(" ", items.Select(i => $"{i.ItemId}:{heldStart.GetValueOrDefault(i.ItemId)}->{Held(i.ItemId)}"))})",
+                        items.Any(i => Held(i.ItemId) > heldStart.GetValueOrDefault(i.ItemId)));
                     if (mine.Any(d => d.IsMeso)) Check($"the meso count changed ({mesoDelta - mesoStart}, {mesoDelta - meso0} on the run)", mesoDelta > mesoStart);
                     Shot(tag + "_picked.png");
                     GD.Print($"live: combat bag: {(hud.OpenInventoryScripted() ? "open" : "refused")}");

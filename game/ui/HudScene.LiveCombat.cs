@@ -36,6 +36,9 @@ public partial class HudScene
         ? $"mode {revival.PaidMode}, meso cost {revival.MesoCost}, merat cost {revival.MeratCost}, labels \"{revival.Label1}\" / \"{revival.Label2}\""
         : null;
 
+    /// <summary>The open revival dialog's instant revive meso cost; -1 without the dialog.</summary>
+    public long RevivalMesoCost() => RevivalOpen ? revival.MesoCost : -1;
+
     /// <summary>The revival dialog's "onRevival(button)" callback, as its movie raises it. False without the dialog.</summary>
     public bool ReviveScripted(int button) => RevivalOpen && revival.OnCallback("onRevival", new object[] { button });
 
