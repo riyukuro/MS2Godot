@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using Ms2.Formats.Text;
 using Ms2.Net.Packets;
@@ -8,11 +9,13 @@ namespace Ms2Godot.Ui;
 
 /// <summary>
 /// The UGC cube edit boxes CSceneStateGame::OnHomeAction opens: the notice cube's UIUGCCubeNoticeDialog (0x4f51, kind 12 sub 1,
-/// FUN_140faf900). They follow <see cref="Net.LiveSession.HomeActionReceived"/> while the home access windows are bound.
+/// FUN_140faf900) and the portal's UIUGCPortalDialog (0x4f1f, kind 6 sub 0, ReadPortal).
+/// They follow <see cref="Net.LiveSession.HomeActionReceived"/> while the home access windows are bound.
 /// </summary>
 public partial class HudScene
 {
     UgcCubeNoticeDialogController cubeNotice;   MovieDialog cubeNoticeMovie;
+    UgcPortalDialogController ugcPortal;        MovieDialog ugcPortalMovie;
     BanTextChecker ugcCubeChecker;
     Action unbindUgcCube;
 
@@ -22,6 +25,7 @@ public partial class HudScene
         Action<HomeActionPacket> onAction = p =>
         {
             if (p is HomeActionPacket.CubeNoticeEdit edit) EnsureCubeNotice().Open(edit);
+            else if (p is HomeActionPacket.PortalSettings portal) EnsureUgcPortal().Open(portal);
         };
         live.HomeActionReceived += onAction;
         unbindUgcCube = () => live.HomeActionReceived -= onAction;
@@ -49,6 +53,28 @@ public partial class HudScene
         c.OpenRequested = () => MountMini(c, () => cubeNoticeMovie, m => cubeNoticeMovie = m);
         return cubeNotice = c;
     }
+
+    UgcPortalDialogController EnsureUgcPortal()
+    {
+        if (ugcPortal is { IsClosed: false }) return ugcPortal;
+        var live = Net.LiveSession.Instance;
+        var c = new UgcPortalDialogController
+        {
+            Send = p => live?.SendHomeAction(p) ?? false,
+            MapRows = () =>
+            {
+                if (worldMapTable == null && assets != null && hudModel != null)
+                    worldMapTable = Ms2.Ui.WorldMap.WorldMapTable.Load(assets.Packs, i => hudModel.Tables.MapName(i), ParentFieldOf);
+                var visited = new HashSet<uint>(VisitedFieldIds());
+                return UgcPortalDialogController.BuildMapRows(worldMapTable, visited, id => hudModel?.Tables.MapName(id));
+            },
+            FriendRows = () => live == null ? Array.Empty<(string, string)>() : UgcPortalDialogController.BuildFriendRows(live.Buddies.Buddies),
+        };
+        c.OpenRequested = () => MountMini(c, () => ugcPortalMovie, m => ugcPortalMovie = m);
+        return ugcPortal = c;
+    }
+
+    bool UgcPortalOpen => ugcPortalMovie != null && ugcPortal?.IsClosed == false;
 
     bool CubeNoticeOpen => cubeNoticeMovie != null && cubeNotice?.IsClosed == false;
 }
