@@ -43,6 +43,8 @@ public sealed record WeddingProxyState(long N18, byte State, long N28, long N30,
 public readonly record struct WeddingHallFee(long V0, long V1, long V2, long V3, long Total)
 {
     public static WeddingHallFee Read(ByteReader r) => new(r.ReadLong(), r.ReadLong(), r.ReadLong(), r.ReadLong(), r.ReadLong());
+    /// <summary>WeddingHallReservationFee::WriteTo, the mirror of ReadFrom.</summary>
+    public void Write(ByteWriter w) { w.WriteLong(V0); w.WriteLong(V1); w.WriteLong(V2); w.WriteLong(V3); w.WriteLong(Total); }
 }
 
 /// <summary>WeddingHallTicket::Read (weddingproxy.cpp:387): i64 hall sn, i32 package, i32 hall, i64 time, bool public, i64 booking account, i64 booking character, groom, bride, fee, i32 coupon.</summary>
@@ -51,15 +53,23 @@ public sealed record WeddingHallTicket(long HallSn, int PackageId, int HallId, l
 {
     public static WeddingHallTicket Read(ByteReader r) => new(r.ReadLong(), r.ReadInt(), r.ReadInt(), r.ReadLong(), r.ReadBool(), r.ReadLong(), r.ReadLong(),
         r.ReadUnicodeString(), r.ReadUnicodeString(), WeddingHallFee.Read(r), r.ReadInt());
+
+    /// <summary>WeddingHallTicket::Write (weddingproxy.cpp:372): the fields of <see cref="Read"/> in the same order.</summary>
+    public void Write(ByteWriter w)
+    {
+        w.WriteLong(HallSn); w.WriteInt(PackageId); w.WriteInt(HallId); w.WriteLong(Time); w.WriteBool(Public);
+        w.WriteLong(BookingAccSn); w.WriteLong(BookingCharSn); w.WriteUnicodeString(Groom ?? ""); w.WriteUnicodeString(Bride ?? "");
+        Fee.Write(w); w.WriteInt(ReservationCouponId);
+    }
 }
 
 /// <summary>
 /// Inbound Wedding: u8 mode. 0 proxy, 6 propose accepted (proxy); 1 ticket + i32 count + count × (i64, i64) invited; 2 result u8; 3 propose
 /// (i64 id, name); 0xD reservation request, 0xF reserve ok, 0x18 invitation (i64 id first) are tickets; 0x14 and 0x16 ticket + i64 cost;
 /// 0x11 u16 reason; 0x19 i64 id; 0x1E u8 step result (3 adds a partner name); 0x1F u8; 0x27 u8 emotion result (2 adds i32, bool, bool, i32 if the
-/// second bool); modes 8, 0x10, 0x13, 0x17, 0x1D, 0x23 have no body. Mode 0x1B (the guest finder answer, read through a generic found record
-/// by the guest dialog) is kept raw. STILL-OPEN: the wedding UI and manager are not ported (apply = ReadNotApplied), mode 0x1B's layout is not
-/// read, only modes 0, 1 and 0x17 are recorded on GMS2, the rest follow the client's handlers, feature 0x104 gate is not modelled.
+/// second bool); modes 8, 0x10, 0x13, 0x17, 0x1D, 0x23 have no body. Mode 0x1B is the guest finder's answer (UIWeddingGuestDialog::OnStrangerFound,
+/// uiweddingguestdialog.cpp): i64 account id, i64 character id (0 = nobody by that name), unicode name. Only modes 0, 1 and 0x17 are recorded
+/// on GMS2, the rest follow the client's handlers, feature 0x104 gate is not modelled.
 /// </summary>
 public sealed record WeddingPacket(byte Mode)
 {
@@ -76,6 +86,9 @@ public sealed record WeddingPacket(byte Mode)
     public bool EmotionFlagB2C { get; init; }
     public int EmotionValue { get; init; }
     public byte[] RawBody { get; init; } = Array.Empty<byte>();
+    /// <summary>Mode 0x1B: the found character's account id (Id is not used: it is mode 3's and 0x18's) and character id.</summary>
+    public long FoundAccountId { get; init; }
+    public long FoundCharacterId { get; init; }
 
     public static WeddingPacket Read(ByteReader r)
     {
@@ -115,7 +128,7 @@ public sealed record WeddingPacket(byte Mode)
                 break;
             }
             case 0x08: case 0x10: case 0x13: case 0x17: case 0x1D: case 0x23: break;
-            case 0x1B: return o with { RawBody = r.ReadBytes(r.Available) };
+            case 0x1B: o = o with { FoundAccountId = r.ReadLong(), FoundCharacterId = r.ReadLong(), Name = r.ReadUnicodeString() }; break;
             default: return o;
         }
         r.ExpectEnd("Wedding " + mode);
@@ -137,5 +150,66 @@ public sealed record WeddingRequest(byte Mode, string Message = null, int SkillI
         w.WriteByte(Mode);
         if (Mode == CoupleMessage) w.WriteUnicodeString(Message ?? "");
         else if (Mode == SkillItem) w.WriteInt(SkillId);
+    }
+}
+
+/// <summary>WeddingGuest::Write (weddingproxy.cpp:456): i16 kind (0 guild, 1 buddy, 2 stranger), i64 account id, i64 character id, unicode name.</summary>
+public readonly record struct WeddingGuest(short Kind, long AccountId, long CharacterId, string Name)
+{
+    public const short Guild = 0, Buddy = 1, Stranger = 2;
+    public void Write(ByteWriter w) { w.WriteShort(Kind); w.WriteLong(AccountId); w.WriteLong(CharacterId); w.WriteUnicodeString(Name ?? ""); }
+}
+
+/// <summary>
+/// The other SendOp::Wedding bodies the wedding windows and the manager's message boxes send (weddingmanager.cpp): 0x1A + u64 wedding sn
+/// (SendInvitation(id): enter a hall list entry, @0x141b843a0 area), 0x1B + name (the guest finder, UIWeddingGuestDialog onFind), 0x1C + i32
+/// count + guests (UIWeddingInvitationDialog::SendInvitation), 0xD / 0x14 + ticket (+ bool coupon for 0xD) (SendReservation /
+/// SendReservationChange), 0x10 (SendReservationCancel), and the answers 0xE / 0x12 / 0x11 / 0x15 + i16.
+/// </summary>
+public sealed record WeddingAction(byte Mode) : IOutPacket
+{
+    public const byte EnterHall = 0x1A, FindGuest = 0x1B, SendInvitation = 0x1C, Reservation = 0xD, ReservationChange = 0x14, ReservationCancel = 0x10,
+        ReservationAnswer = 0xE, ReservationCancelAnswer = 0x12, NoRefundAnswer = 0x11, ReservationChangeAnswer = 0x15;
+    public ulong WeddingSn { get; init; }
+    public string Name { get; init; } = "";
+    public IReadOnlyList<WeddingGuest> Guests { get; init; } = Array.Empty<WeddingGuest>();
+    public WeddingHallTicket Ticket { get; init; }
+    public bool Coupon { get; init; }
+    public short Answer { get; init; }
+    public Outbound Op => Outbound.Wedding;
+
+    public static WeddingAction Enter(ulong sn) => new(EnterHall) { WeddingSn = sn };
+    public static WeddingAction Find(string name) => new(FindGuest) { Name = name };
+    public static WeddingAction Invite(IReadOnlyList<WeddingGuest> guests) => new(SendInvitation) { Guests = guests };
+    /// <summary>SendReservation: the ticket carries only package, hall, time and the night byte in the public slot (weddingmanager.cpp:994).</summary>
+    public static WeddingAction Reserve(int package, int hall, long time, bool night, bool coupon) =>
+        new(Reservation) { Ticket = Blank(package, hall, time, night), Coupon = coupon };
+    public static WeddingAction Change(int package, int hall, long time, bool night) => new(ReservationChange) { Ticket = Blank(package, hall, time, night) };
+    public static WeddingAction Cancel() => new(ReservationCancel);
+    public static WeddingAction Answer7Or8(byte mode, bool yes) => new(mode) { Answer = mode switch
+    {
+        ReservationAnswer => (short)(yes ? 7 : 8),
+        ReservationCancelAnswer or NoRefundAnswer => (short)(yes ? 9 : 10),
+        _ => (short)(yes ? 0xB : 0xC),
+    } };
+
+    static WeddingHallTicket Blank(int package, int hall, long time, bool night) =>
+        new(0, package, hall, time, night, 0, 0, "", "", default, 0);
+
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        switch (Mode)
+        {
+            case EnterHall: w.WriteLong((long)WeddingSn); break;
+            case FindGuest: w.WriteUnicodeString(Name ?? ""); break;
+            case SendInvitation:
+                w.WriteInt(Guests.Count);
+                foreach (var g in Guests) g.Write(w);
+                break;
+            case Reservation: Ticket.Write(w); w.WriteBool(Coupon); break;
+            case ReservationChange: Ticket.Write(w); break;
+            case ReservationAnswer: case ReservationCancelAnswer: case NoRefundAnswer: case ReservationChangeAnswer: w.WriteShort(Answer); break;
+        }
     }
 }

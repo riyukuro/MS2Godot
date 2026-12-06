@@ -122,8 +122,47 @@ public class RcWeddingTests {
         }
     }
 
-    [Test] public void GuestFinderAnswerIsKeptRaw() {
-        Assert.That(WeddingPacket.Read(new ByteReader(new byte[] { 0x1B, 1, 2, 3 })).RawBody, Is.EqualTo(new byte[] { 1, 2, 3 }));
+    // OnHallList (weddingmanager.cpp): mode 0x1B is the stranger the guest dialog asked for: account, character, name
+    [Test] public void GuestFinderAnswerIsAccountCharacterAndName() {
+        var m = WeddingPacket.Read(R(w => { w.WriteByte(0x1B); w.WriteLong(900); w.WriteLong(901); w.WriteUnicodeString("Finn"); }));
+        Assert.That((m.FoundAccountId, m.FoundCharacterId, m.Name), Is.EqualTo((900L, 901L, "Finn")));
+        Assert.Throws<PacketLayoutException>(() => WeddingPacket.Read(R(w => { w.WriteByte(0x1B); w.WriteLong(900); w.WriteLong(901); w.WriteUnicodeString("Finn"); w.WriteByte(1); })), "trailing bytes");
+    }
+
+    [Test] public void WeddingActionsWriteTheirClientLayouts() {
+        // SendEnterHall: mode 0x1A + the wedding sn
+        Assert.That(Bytes(WeddingAction.Enter(0x1122334455667788)), Is.EqualTo(new byte[] { 0x1A, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11 }));
+        // guest find: mode 0x1B + the unicode name
+        var find = new ByteWriter(); find.WriteByte(0x1B); find.WriteUnicodeString("Finn");
+        Assert.That(Bytes(WeddingAction.Find("Finn")), Is.EqualTo(find.Buffer.AsSpan(0, find.Length).ToArray()));
+        // invitation send: mode 0x1C + count + (kind, account, character, name) each
+        var inv = new ByteWriter(); inv.WriteByte(0x1C); inv.WriteInt(2);
+        inv.WriteShort(1); inv.WriteLong(1); inv.WriteLong(2); inv.WriteUnicodeString("A");
+        inv.WriteShort(2); inv.WriteLong(3); inv.WriteLong(4); inv.WriteUnicodeString("B");
+        Assert.That(Bytes(WeddingAction.Invite(new[] { new WeddingGuest(WeddingGuest.Buddy, 1, 2, "A"), new WeddingGuest(WeddingGuest.Stranger, 3, 4, "B") })),
+            Is.EqualTo(inv.Buffer.AsSpan(0, inv.Length).ToArray()));
+        // reservation: mode 0xD + a ticket with package, hall, time and the night byte in the public slot + the coupon bool
+        var res = new ByteWriter(); res.WriteByte(0xD);
+        res.WriteLong(0); res.WriteInt(2); res.WriteInt(3); res.WriteLong(1700000000); res.WriteBool(true); res.WriteLong(0); res.WriteLong(0);
+        res.WriteUnicodeString(""); res.WriteUnicodeString(""); for (int i = 0; i < 5; i++) res.WriteLong(0); res.WriteInt(0); res.WriteBool(true);
+        Assert.That(Bytes(WeddingAction.Reserve(2, 3, 1700000000, true, true)), Is.EqualTo(res.Buffer.AsSpan(0, res.Length).ToArray()));
+        var change = Bytes(WeddingAction.Change(2, 3, 1700000000, false));
+        Assert.That((change[0], change.Length), Is.EqualTo(((byte)0x14, Bytes(WeddingAction.Reserve(2, 3, 1700000000, false, false)).Length - 1)), "the change has no coupon byte");
+        Assert.That(Bytes(WeddingAction.Cancel()), Is.EqualTo(new byte[] { 0x10 }), "cancel has no body");
+        // the partner answers: a short after the mode (yes/no 7/8, 9/10, 9/10, 0xB/0xC)
+        Assert.That(Bytes(WeddingAction.Answer7Or8(0xE, true)), Is.EqualTo(new byte[] { 0xE, 7, 0 }));
+        Assert.That(Bytes(WeddingAction.Answer7Or8(0xE, false)), Is.EqualTo(new byte[] { 0xE, 8, 0 }));
+        Assert.That(Bytes(WeddingAction.Answer7Or8(0x12, true)), Is.EqualTo(new byte[] { 0x12, 9, 0 }));
+        Assert.That(Bytes(WeddingAction.Answer7Or8(0x11, false)), Is.EqualTo(new byte[] { 0x11, 10, 0 }));
+        Assert.That(Bytes(WeddingAction.Answer7Or8(0x15, true)), Is.EqualTo(new byte[] { 0x15, 0xB, 0 }));
+        Assert.That(Bytes(WeddingAction.Answer7Or8(0x15, false)), Is.EqualTo(new byte[] { 0x15, 0xC, 0 }));
+    }
+
+    [Test] public void TicketWritesWhatItReads() {
+        var original = WeddingHallTicket.Read(R(Ticket));
+        var back = WeddingHallTicket.Read(R(w => original.Write(w)));
+        Assert.That(back, Is.EqualTo(original));
+        Assert.That(original.Fee.Total, Is.EqualTo(104));
     }
 
     [Test] public void UnknownModeReadsNothingMore() => Assert.That(WeddingPacket.Read(new ByteReader(new byte[] { 0x7E, 1 })).Mode, Is.EqualTo(0x7E));
