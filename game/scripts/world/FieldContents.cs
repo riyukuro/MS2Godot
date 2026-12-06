@@ -160,6 +160,7 @@ public partial class FieldContents : Node3D
             lsPortals.AttachPortals(fieldName, map.Entities);
             lsPortals.AttachInteractObjects(fieldName, map.Entities);
         }
+        this.map = KeptAfterBuild(map);
         string presence = "";
         if (!offline && player != null && Ms2Godot.Net.LiveSession.Instance is { } liveSession)
         {
@@ -238,8 +239,22 @@ public partial class FieldContents : Node3D
     public FieldPortals Portals => portals;
     public IReadOnlyList<FieldNpcs.Placed> SpawnedNpcs => spawned;
     public int FieldId => fieldId;
-    /// <summary>The field's world objects (the minimap's taxi station and tagged objects).</summary>
+    /// <summary>The field's world objects that the HUD reads once the field is built (<see cref="KeptAfterBuild(FieldEntity)"/>),
+    /// in file order; the full map until Start has built from it.</summary>
     public FieldMap Map => map;
+
+    /// <summary>The map with only the entities read after Start: the build has placed the rest (props, cubes, actors,
+    /// npc spawns, portals), and a town's full entity list is tens of MB held for the field's life.</summary>
+    static FieldMap KeptAfterBuild(FieldMap map) => new() { XBlockName = map.XBlockName, Entities = map.Entities.Where(KeptAfterBuild).ToList() };
+
+    /// <summary>An entity a later reader of <see cref="Map"/> takes: the minimap's taxi station and map objects (HudScene
+    /// IsModel: the model or a mixin of that name), its trigger marks (MinimapIcons.TriggerMarkModels) and the interact
+    /// objects the minimap and the quest navigation list (MS2InteractObject).</summary>
+    static bool KeptAfterBuild(FieldEntity e) =>
+        IsModel(e, "MS2TaxiStation") || IsModel(e, "MS2Minimap") || e.HasMixin("MS2InteractObject")
+        || Array.Exists(MinimapIcons.TriggerMarkModels, e.HasMixin);
+
+    static bool IsModel(FieldEntity e, string model) => string.Equals(e.ModelName, model, StringComparison.OrdinalIgnoreCase) || e.HasMixin(model);
     static QuestMaskTable maskTable;
     internal static QuestMaskTable Masks(PackSet packs) => maskTable ??= new QuestMaskTable(packs);
     static ClientConstants constantTable;
