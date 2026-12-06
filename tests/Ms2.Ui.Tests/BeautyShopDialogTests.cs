@@ -842,4 +842,170 @@ public class BeautyShopDialogTests
         Assert.That(DialogGates.EscapeKey(registry), Is.True);
         Assert.That(r.Left, Is.EqualTo(1), "unchanged: it leaves (RequestClose -> Left)");
     }
+
+    static bool SaveEnabled(Rig r) => Rt.ToBoolean(r.Host.Get(r.Host.Child("m_save"), "enabled"));
+
+    /// <summary>OnChangeItem (@0x1418c4550, uibeautyshopdialog.cpp:673-691): the picked row is the list's row of the index (else a blank one
+    /// of the item id); a worn item is not put on again, an unworn one is previewed; the page selects the id.</summary>
+    [GameData]
+    [Test]
+    public void ChangeItemPicksTheRowAndPreviewsAnUnwornItem()
+    {
+        var r = new Rig();
+        r.C.OnPacket(Rig.Open(1));
+        var calls = new List<string>();
+        var worn = new HashSet<int> { 55 };
+        r.C.IsItemShown = worn.Contains;
+        r.C.EquipPreview = id => calls.Add("equip" + id);
+        r.C.SelectId = id => calls.Add("select" + id);
+        Assert.That(r.C.OnCallback("OnChangeItem", new object[] { "100", 0 }), Is.True);
+        Assert.That(calls, Is.EqualTo(new[] { "equip100", "select100" }), "unworn: previewed, then selected");
+        calls.Clear();
+        r.C.OnCallback("OnChangeItem", new object[] { "55", 5 });
+        Assert.That(calls, Is.EqualTo(new[] { "select55" }), "worn: not put on again");
+        calls.Clear();
+        r.Cu.EditItemId = 55;
+        r.C.OnCallback("OnChangeItem", new object[] { "55", 5 });
+        Assert.That(calls, Is.Empty, "the edit item itself: nothing");
+    }
+
+    /// <summary>Without a local player (no IsItemShown) the preview path returns false and the page selects the id at once (:684-690).</summary>
+    [GameData]
+    [Test]
+    public void ChangeItemWithoutAPlayerSelectsTheId()
+    {
+        var r = new Rig();
+        r.C.OnPacket(Rig.Open(1));
+        var calls = new List<string>();
+        r.C.SelectId = id => calls.Add("select" + id);
+        r.C.EquipPreview = id => calls.Add("equip" + id);
+        r.C.OnCallback("OnChangeItem", new object[] { "100", 0 });
+        Assert.That(calls, Is.EqualTo(new[] { "select100" }));
+    }
+
+    /// <summary>A picked row the player's level does not reach turns the save button off and the reset on (@0x1418c7ab0 :1417-1429).</summary>
+    [GameData]
+    [Test]
+    public void APickedRowOfAHigherLevelDisablesSave()
+    {
+        var r = new Rig();
+        r.C.PlayerLevel = () => 10;
+        var open = Rig.Open(1);
+        open.Items = new[]
+        {
+            new BeautyShopItem(100, 0, 5, 0, 0, new BeautyPayment(1, 0, 9000, "")),
+            new BeautyShopItem(101, 0, 50, 0, 0, new BeautyPayment(1, 0, 9000, "")),
+        };
+        r.C.OnPacket(open);
+        r.Cu.HasChanges = true;
+        r.C.OnCallback("OnChangeItem", new object[] { "100", 0 });
+        Assert.That(SaveEnabled(r), Is.True, "level 5 <= 10");
+        r.C.OnCallback("OnChangeItem", new object[] { "101", 1 });
+        Assert.That(SaveEnabled(r), Is.False, "level 50 > 10");
+        r.C.OnCallback("OnChangeItem", new object[] { "100", 0 });
+        Assert.That(SaveEnabled(r), Is.True);
+    }
+
+    /// <summary>An achieve the player has not reached locks the row as well; a locked palette colour locks the pick (FUN_140f02790, @0x140f02a80).</summary>
+    [GameData]
+    [Test]
+    public void ALockedAchieveOrColourDisablesSave()
+    {
+        var r = new Rig();
+        var open = Rig.Open(1);
+        open.Items = new[] { new BeautyShopItem(100, 0, 0, 7, 2, new BeautyPayment(1, 0, 9000, "")) };
+        r.C.OnPacket(open);
+        r.Cu.HasChanges = true;
+        r.C.AchieveLocked = (a, g) => a == 7 && g == 2;
+        r.C.OnCallback("OnChangeItem", new object[] { "100", 0 });
+        Assert.That(SaveEnabled(r), Is.False, "achieve 7 grade 2 not reached");
+        r.C.AchieveLocked = (_, _) => false;
+        r.C.OnCallback("OnChangeItem", new object[] { "100", 0 });
+        Assert.That(SaveEnabled(r), Is.True);
+        r.C.IsPaletteColorLocked = (p, sn) => p == 3 && sn == 9;
+        r.C.OnCallback("OnChangeColor", new object[] { 0, "x", r.Host.Obj(("colorSN", 9u), ("paletteID", 3u)) });
+        Assert.That(SaveEnabled(r), Is.False, "palette colour locked");
+    }
+
+    /// <summary>OnChangeColor (:692-708): the colour serial number and the palette id of the third argument are applied to the edit item.</summary>
+    [GameData]
+    [Test]
+    public void ChangeColorAppliesThePalette()
+    {
+        var r = new Rig();
+        r.C.OnPacket(Rig.Open(1));
+        (uint, uint)? got = null;
+        r.C.ApplyPalette = (p, c) => got = (p, c);
+        r.C.OnCallback("OnChangeColor", new object[] { 0, "x", r.Host.Obj(("colorSN", 12u), ("paletteID", 4u)) });
+        Assert.That(got, Is.EqualTo(((uint)4, (uint)12)));
+        Assert.That(r.C.PickedColor, Is.EqualTo(((uint)4, (uint)12)));
+        got = null;
+        r.C.OnCallback("OnChangeColor", new object[] { 0, "x" });
+        Assert.That(got, Is.Null, "fewer than three arguments: nothing");
+    }
+
+    /// <summary>OnChangeDetailColor (:709-723; @0x140f024e0): the picked palette is cleared, the colour is set with type 0 or 2, and the
+    /// tooltip object gets its colorTooltip.</summary>
+    [GameData]
+    [Test]
+    public void ChangeDetailColorSetsTheColorAndTheTooltip()
+    {
+        var r = new Rig();
+        r.C.OnPacket(Rig.Open(1));
+        r.C.OnCallback("OnChangeColor", new object[] { 0, "x", r.Host.Obj(("colorSN", 12u), ("paletteID", 4u)) });
+        var got = new List<(int, int)>();
+        r.C.SetColors = (v, t) => got.Add((v, t));
+        var tip = r.Host.Obj(("colorTooltip", "none"));
+        r.C.OnCallback("OnChangeDetailColor", new object[] { 0xAABBCCu, 1, 170u, 187u, 204u, tip });
+        r.C.OnCallback("OnChangeDetailColor", new object[] { 0x112233u, 0, 17u, 34u, 51u, tip });
+        Assert.That(got, Is.EqualTo(new[] { (0xAABBCC, 2), (0x112233, 0) }));
+        Assert.That(r.C.PickedColor, Is.EqualTo(((uint)0, (uint)0)), "a detail colour clears the palette pick");
+        Assert.That(Rt.ToString(r.Host.Get(tip, "colorTooltip")), Is.Not.EqualTo("none"), "the tooltip was set");
+    }
+
+    /// <summary>OnChangeDegree / Position / Size (:724-757) turn the preview box off and refresh the buttons.</summary>
+    [GameData]
+    [Test]
+    public void DegreePositionSizeTurnThePreviewBoxOff()
+    {
+        foreach (var name in new[] { "OnChangeDegree", "OnChangePosition", "OnChangeSize" })
+        {
+            var r = new Rig();
+            r.C.OnPacket(Rig.Open(1));
+            var caps = new List<bool>();
+            r.C.ApplyCapPreview = caps.Add;
+            r.C.PreviewWithCap = true;
+            Assert.That(r.C.OnCallback(name, new object[] { 3 }), Is.True, name);
+            Assert.That(caps, Is.EqualTo(new[] { false }), name);
+            Assert.That(r.C.PreviewWithCap, Is.False, name);
+        }
+    }
+
+    /// <summary>OnCheckPreviewWithCap (:814-828): hair shop only; the cap slot follows the box, and a hidden cap slot gives the notice.</summary>
+    [GameData]
+    [Test]
+    public void CheckPreviewWithCapFollowsTheBoxAndNoticesAHiddenCap()
+    {
+        var r = new Rig();
+        r.C.CapSlotHidden = () => true;
+        r.C.OnPacket(Rig.Open(1));   // kind 1 = hair
+        var caps = new List<bool>();
+        r.C.ApplyCapPreview = caps.Add;
+        r.C.OnCallback("OnCheckPreviewWithCap", new object[] { true });
+        Assert.That(caps, Is.EqualTo(new[] { true }));
+        Assert.That(r.C.PreviewWithCap, Is.True);
+        Assert.That(r.Notices, Has.Count.EqualTo(1), "the cap slot is hidden: the notice");
+        r.C.OnCallback("OnCheckPreviewWithCap", new object[] { false });
+        Assert.That(caps, Is.EqualTo(new[] { true, false }));
+        Assert.That(r.Notices, Has.Count.EqualTo(1), "no notice when unchecking");
+
+        var r2 = new Rig();
+        var o2 = Rig.Open(1);
+        o2.Shop = o2.Shop with { Category = 2 };   // not hair
+        r2.C.OnPacket(o2);
+        r2.C.ApplyCapPreview = caps.Add;
+        caps.Clear();
+        r2.C.OnCallback("OnCheckPreviewWithCap", new object[] { true });
+        Assert.That(caps, Is.Empty, "other shops ignore the box");
+    }
 }

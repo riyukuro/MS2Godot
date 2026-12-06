@@ -136,6 +136,19 @@ public partial class HudScene
                 var item = cust.CreateItem(id);
                 if (item != null) cust.Apply(item, cRef.SlotOfKind(cRef.ShopKind));
             },
+            // CEquipment::FUN_1411e0c30 (equipment.cpp:653): an item of the id is among the player's shown items
+            IsItemShown = id => live.Me.User != null
+                && ((live.Me.Equips?.Any(e => e.Id == id) ?? false) || (live.Me.Outfit2?.Any(e => e.Id == id) ?? false)),
+            SelectId = id => (cRef.Customize as BeautyCustomize)?.SelectId(id),   // EditItems::SelectId @0x140ccb680
+            // Customize::ApplyPalette @0x140cd3220 / Customize::SetColors @0x140cd32f0 on the edit item
+            ApplyPalette = (palette, color) => BeautyColorEdit(cRef)?.ApplyPalette(palette, color),
+            SetColors = (value, slot) => BeautyColorEdit(cRef)?.SetColors(value, slot),
+            // FUN_1418cae60 / FUN_1418caec0 (@0x1418c7d90): Customize::ShowSlot / HideSlot of the cap slot 6
+            ApplyCapPreview = show =>
+            {
+                if (cRef.Customize is not BeautyCustomize cap) return;
+                if (show) cap.ShowSlot((EquipSlot)6); else cap.HideSlot((EquipSlot)6);
+            },
             OpenBill = data => ShowBill(live, data),
             BillIsOpen = () => BillOpen,
             CloseBill = () => { if (BillOpen) billDialog.Close(); },
@@ -170,6 +183,18 @@ public partial class HudScene
             HasItemData = i => tables.Items.Get(i) != null,
             NextUid = () => --beautyPreviewUid,   // GenerateUniqueId is not recovered: a preview uid never meets a real one
         };
+    }
+
+    /// <summary>The colour edit (<see cref="ItemColoringOwnCustomize"/>) over the shop's own Customize; null when the shop has none.</summary>
+    ItemColoringOwnCustomize BeautyColorEdit(BeautyShopDialogController c)
+    {
+        if (c.Customize is not BeautyCustomize cust) return null;
+        var tables = hudModel.Tables;
+        return new ItemColoringOwnCustomize(cust, tables.ColorPalettes, id =>
+        {
+            var d = tables.Items.Get(id);
+            return d != null && d.ItemPreset != 0 && tables.ItemModels.Get(d.ItemPreset)?.FirstSlotType == 2;   // FUN_14053d020
+        });
     }
 
     /// <summary>

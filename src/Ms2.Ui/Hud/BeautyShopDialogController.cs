@@ -131,6 +131,27 @@ public sealed class BeautyShopDialogController : UiController
     public Func<int, bool> HasItemData = _ => false;
     /// <summary>Customize::EquipItem (@0x140cd1c90) of an item id: the preview equip of the kept item. Host-set; unset = nothing is equipped.</summary>
     public Action<int> EquipPreview;
+    /// <summary>CEquipment::FUN_1411e0c30 (equipment.cpp:653, "HasItem"): an item of the id is among the player's shown items. Host-set; unset =
+    /// no local player (FUN_1418caf20 returns 0 at once).</summary>
+    public Func<int, bool> IsItemShown;
+    /// <summary>EditItems::SelectId (@0x140ccb680) of the Customize. Host-set.</summary>
+    public Action<int> SelectId;
+    /// <summary>Customize::ApplyPalette(palette, colorSN, 0) / Customize::SetColors(value, slot, 0) (@0x1418c7750, @0x1418c77c0). Host-set.</summary>
+    public Action<uint, uint> ApplyPalette;
+    public Action<int, int> SetColors;
+    /// <summary>ApplyPreviewMode (@0x1418c7d90): FUN_1418cae60 shows the cap slot 6 (Customize::ShowSlot), FUN_1418caec0 hides it. Host-set.</summary>
+    public Action<bool> ApplyCapPreview;
+    /// <summary>The gem equip's cap slot 0 is hidden (FUN_1418cbc70 :2171, m_2b0). Host-set; read by <see cref="BuildPage"/>.</summary>
+    public Func<bool> CapSlotHidden;
+    /// <summary>The achieve check of FUN_140f02790 (@0x140f02790): CAchieveManager::IsBeforeStartGrade(achieve, grade) == 0, the grade is not
+    /// reached. Host-set; unset = nothing locked (STILL-OPEN: the achieve manager is not reachable from here).</summary>
+    public Func<int, int, bool> AchieveLocked;
+    /// <summary>IsPaletteColorLocked (@0x140f02a80): the palette's colour of the serial number is locked. Host-set; unset = not locked.</summary>
+    public Func<int, int, bool> IsPaletteColorLocked;
+    /// <summary>m_2b0: the player's cap slot is hidden (read by the cap-preview notice).</summary>
+    bool capHidden;
+    /// <summary>m_288: the palette id and colour serial number of the last OnChangeColor (0, 0 after a detail colour).</summary>
+    public (uint Palette, uint Color) PickedColor;
 
     /// <summary>OpenStyleSelectDialog (@0x1418cb000, uibeautyshopdialog.cpp:2013) of the kept old and new item ids: only on the special
     /// page with the movie attached. The old row carries the "current hair" text, plus the return coupon line when the shop has a
@@ -378,6 +399,7 @@ public sealed class BeautyShopDialogController : UiController
         if (SaleEventId == 0 || Host?.Entity == null) return;
         UpdateFee(null, 0);
         bool sale = Sales.SaleIndex(SaleEventId, PlayerLevel()) == 0;
+        if (ShopKind == KindHair) capHidden = CapSlotHidden?.Invoke() ?? false;   // FUN_1418cbc70 :2171
         Host.Invoke(Host.Entity, "initData", Host.Obj(
             ("type", Page), ("category", ShopKind), ("isEquipCap", IsEquipCap?.Invoke() ?? false), ("isPcBang", sale),
             ("useDetailColor", false)));
@@ -395,6 +417,13 @@ public sealed class BeautyShopDialogController : UiController
         if (c == null) return;
         bool state = c.HasChanges, save = state, reset = state;
         if (Page == PageSpecial) save = reset = state = true;
+        else if (picked != null)
+        {
+            // @0x1418c7ab0 :1417-1429: the picked row (m_278) is locked by the player's level or its achieve, or the picked colour is locked
+            bool locked = RowLocked(picked, PlayerLevel())
+                || (PickedColor.Palette > 0 && IsPaletteColorLocked?.Invoke((int)PickedColor.Palette, (int)PickedColor.Color) == true);
+            if (locked) { state = save = false; reset = true; }
+        }
         if (Host?.Entity != null)
         {
             if (Host.Child("m_save") is { } s) Host.Set(s, "enabled", save);
@@ -402,6 +431,15 @@ public sealed class BeautyShopDialogController : UiController
         }
         var fee = GetFee(out uint price);
         if (state || price > 0) UpdateFee(fee, price); else UpdateFee(null, 0);
+    }
+
+    /// <summary>FUN_140f02b10 / FUN_140f02860 (@0x140f02860, uibeautyshopstyledialog.cpp:709): the row needs a higher level than the player's, or
+    /// an achieve grade the player has not reached.</summary>
+    bool RowLocked(BeautyShopItem row, int level)
+    {
+        bool low = row.RequireLevel > 0 && row.RequireLevel > level;
+        bool achieve = row.AchieveId > 0 && AchieveLocked?.Invoke(row.AchieveId, row.AchieveGrade) == true;
+        return low || achieve;
     }
 
     /// <summary>NotifyGameEventChanged "SaleBeautyShop" (@0x1418c9780): the sale price is shown again.</summary>
@@ -586,6 +624,84 @@ public sealed class BeautyShopDialogController : UiController
 
     // ---- movie callbacks (vfunc_28) -----------------------------------------------------------------------------------
 
+    static int ArgInt(object[] a, int i) => a != null && i < a.Length ? Ms2.Avm2.Rt.ToInt32(a[i]) : 0;
+
+    /// <summary>FUN_1418c7400 (@0x1418c7400, uibeautyshopdialog.cpp:1268): with the movie loaded and the preview box not as asked, the cap slot
+    /// is shown or hidden and the box is set on the page ("forceChangeCheckPreviewWithCap"); its answer is the new state.</summary>
+    void ForcePreviewWithCap(bool preview)
+    {
+        if (Host?.Entity == null || PreviewWithCap == preview) return;
+        ApplyCapPreview?.Invoke(preview);
+        PreviewWithCap = Ms2.Avm2.Rt.ToBoolean(Host.Invoke(Host.Entity, "forceChangeCheckPreviewWithCap", preview));
+    }
+
+    /// <summary>OnChangeItem (@0x1418c4550, :673-691): the picked row (the list's row at the index, else a blank one of the item id) and
+    /// the item previewed. STILL-OPEN: ShowItem's "buildCurrentItem" (FUN_140f32290, the item's colour payload) is not ported.</summary>
+    void ChangeItem(object[] args)
+    {
+        if (args == null || args.Length == 0) return;
+        ForcePreviewWithCap(false);
+        int.TryParse(Ms2.Avm2.Rt.ToString(args[0]), out int id);
+        int index = ArgInt(args, 1);
+        picked = index >= 0 && index < Items.Count ? Items[index] : new BeautyShopItem(id, 0, 0, 0, 0, null);   // CreatePriceRow (@0x1418cbeb0)
+        if (Customize != null && !PreviewUnlessWorn(id)) SelectId?.Invoke(id);   // SelectAndShowItem (@0x1418c76d0)
+        RefreshButtons();
+    }
+
+    /// <summary>FUN_1418caf20 (@0x1418caf20, :1995): the item is put on as a preview unless the edit item is it or it is already shown;
+    /// false without a local player. The page selects the id except on the skin page.</summary>
+    bool PreviewUnlessWorn(int id)
+    {
+        if (IsItemShown == null) return false;
+        int cur = Customize.EditItemId;
+        if (cur == 0 || cur != id)
+        {
+            if (!IsItemShown(id)) EquipPreview?.Invoke(id);
+            if (Page != PageSkin) SelectId?.Invoke(id);
+        }
+        return true;
+    }
+
+    /// <summary>OnChangeColor (:692-708): the unused int, the name, the object with colorSN and paletteID: the palette is applied.</summary>
+    void ChangeColor(object[] args)
+    {
+        if (args == null || args.Length < 3) return;
+        uint sn = Ms2.Avm2.Rt.ToUint32(Host.Get(args[2], "colorSN"));
+        uint palette = Ms2.Avm2.Rt.ToUint32(Host.Get(args[2], "paletteID"));
+        PickedColor = (palette, sn);
+        if (Customize != null) ApplyPalette?.Invoke(palette, sn);
+        RefreshButtons();
+    }
+
+    /// <summary>OnChangeDetailColor (:709-723; FUN_140f024e0 @0x140f024e0): the value, the type flag (0 stays 0, else 2), then r, g, b and the
+    /// tooltip object, whose "colorTooltip" is set (s_beauty_tooltip_color). The colour is set on the edit item.</summary>
+    void ChangeDetailColor(object[] args)
+    {
+        if (args == null || args.Length == 0) return;
+        PickedColor = (0, 0);
+        int palette = (int)Ms2.Avm2.Rt.ToUint32(args[0]);
+        int type = args.Length > 1 && Ms2.Avm2.Rt.ToUint32(args[1]) != 0 ? 2 : 0;
+        if (args.Length >= 6)
+        {
+            string tip = ClientFormat.Format(Model?.Tables.Common("s_beauty_tooltip_color"),
+                Ms2.Avm2.Rt.ToUint32(args[2]), Ms2.Avm2.Rt.ToUint32(args[3]), Ms2.Avm2.Rt.ToUint32(args[4]));
+            Host.Set(args[5], "colorTooltip", tip);
+        }
+        if (Customize != null) SetColors?.Invoke(palette, type);
+        RefreshButtons();
+    }
+
+    /// <summary>OnCheckPreviewWithCap (:814-828): the hair shop only; the box is taken, and a hidden cap slot shows the notice 0x270.</summary>
+    void CheckPreviewWithCap(object[] args)
+    {
+        if (ShopKind != KindHair || args == null || args.Length == 0) return;
+        if (Host?.Entity == null) return;   // SetPreviewMode (@0x1418c7d20): no movie
+        bool preview = Ms2.Avm2.Rt.ToBoolean(args[0]);
+        if (PreviewWithCap != preview) ApplyCapPreview?.Invoke(preview);
+        PreviewWithCap = preview;
+        if (preview && capHidden) NoticeText?.Invoke(Model?.Tables.Common(0x270));
+    }
+
     public override bool OnCallback(string name, object[] args)
     {
         if (BillIsOpen?.Invoke() == true || InputOff) return false;   // behind the modal bill, and after a buy until its answer, the shop takes no input
@@ -607,6 +723,17 @@ public sealed class BeautyShopDialogController : UiController
                 Customize?.RestoreSlot(WornSlot());
                 RefreshButtons();
                 return true;
+            case "onchangeitem": ChangeItem(args); return true;
+            case "onchangecolor": ChangeColor(args); return true;
+            case "onchangedetailcolor": ChangeDetailColor(args); return true;
+            case "onchangedegree":
+            case "onchangeposition":
+            case "onchangesize":
+                // :724-757: the preview box off, the item controller's part set (STILL-OPEN: CItemCustomizeController, Customize::FUN_140cd1a30,
+                // is not ported, so degree, position and size change nothing), then the buttons and the fee
+                if (args is { Length: >= 1 }) { ForcePreviewWithCap(false); RefreshButtons(); }
+                return true;
+            case "oncheckpreviewwithcap": CheckPreviewWithCap(args); return true;
         }
         return false;
     }
