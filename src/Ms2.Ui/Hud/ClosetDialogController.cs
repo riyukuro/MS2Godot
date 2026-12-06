@@ -33,7 +33,7 @@ public sealed class ClosetTab
 /// EY LH EA BE GL RI SH FH); an item the player no longer has is shown disabled, a two-handed item's left hand and a suit's
 /// pants gray. The movie asks each slot's tooltip with getTooltip(slot, index).
 /// </para>
-/// STILL-OPEN: the shortcut key capture (OnInputKey / OnInputEnd / AssignKey with its swap box; the key's name is shown, and
+/// STILL-OPEN: the shortcut key input (OnInputKey / OnInputEnd / AssignKey with its swap box; the key's name is shown, and
 /// <see cref="RequestById"/> applies the tab of a key id). GetEquipSlotGroup (@0x140be4750, uiclosetdialog.cpp:179) reads
 /// DAT_142d34e50 (data_rdata_game.cpp:103), whose rows give group n + 1 for the packet slot n; both servers send the equip slot
 /// itself (RH 5, which that table puts in group 6, CP), so porting the table would move every saved item one group. It is taken

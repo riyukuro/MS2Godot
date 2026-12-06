@@ -40,7 +40,7 @@ public partial class HudScene
     /// the symbol is one of its rows.</summary>
     internal bool PickNametagSymbolScripted(ushort id)
     {
-        ToggleNametagSymbol();
+        if (!NametagSymbolOpen) ToggleNametagSymbol();
         if (!NametagSymbolOpen || !nametagSymbol.Rows.Contains(id)) return false;
         return nametagSymbol.OnCallback("onOk", new object[] { (int) id });
     }
