@@ -83,6 +83,11 @@ public partial class HudScene
         else OpenDynamicAction();
     }
 
+    /// <summary>The window's keys: while an emotion is focused (onFocusIn took its key off), the next press goes to the bind
+    /// (UIDynamicActionDialog::vfunc_13 @0x14192b520).</summary>
+    bool DynamicActionKeys(InputEventKey k) =>
+        DynamicActionOpen && dynamicAction.CapturingKey && dynamicAction.OnKey(IdOfKey(k));
+
     void OpenDynamicAction()
     {
         DynamicAction();

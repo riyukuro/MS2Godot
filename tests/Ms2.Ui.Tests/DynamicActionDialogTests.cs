@@ -33,6 +33,8 @@ public class DynamicActionDialogTests
         public readonly List<IOutPacket> Sent = new();
         public DynamicActionDialogController C;
         public int Builds;
+        public KeyTable Keys = KeyTable.Empty;
+        public readonly List<MessageBoxData> Boxes = new();
 
         public void Skill(uint id, int mainType = Emotion) => Skills[id] = new SkillData { Id = id, MainType = mainType, Icon = $"icon{id}.png" };
     }
@@ -58,10 +60,11 @@ public class DynamicActionDialogTests
             ActionKeyName = _ => "",
             Now = () => 1000,
             Send = r.Sent.Add,
+            ShowBox = r.Boxes.Add,
         };
         var (rt, p) = src.Open(c.Movie, x => x.Budget = 20_000_000, c.Libraries);
         p.StageW = 1920; p.StageH = 1080;
-        var h = new UiHost(p, c, new UiModel(tables));
+        var h = new UiHost(p, c, new UiModel(tables) { Keys = r.Keys });
         Assert.That(h.Load(), Is.True, c.Movie + " load: " + string.Join("; ", rt.Errors));
         for (int i = 0; i < 5; i++) p.Tick();
         return r;
@@ -371,5 +374,117 @@ public class DynamicActionDialogTests
         Assert.That(rows, Is.GreaterThan(0));
         Assert.That(paths, Is.GreaterThan(0));
         Assert.That(tables.DynamicActionReserved(0), Is.Null);
+    }
+
+    /// <summary>Three emotion (skill) ids with a name in the skill name table: the client names an action id through
+    /// FUN_1418125b0, which reads table 4 for these, so a key can be bound to them.</summary>
+    static uint[] EmotionActions(KeyTable keys)
+    {
+        var ids = Enumerable.Range(90200001, 1000).Select(i => (uint)i)
+            .Where(i => keys.ActionName(i) != "" && tables.Skills.GetSkillData(i)?.MainType == Emotion).Take(3).ToArray();
+        Assert.That(ids, Has.Length.EqualTo(3), "emotion ids with a skill name");
+        return ids;
+    }
+
+    static int[] FreeKeys(KeyTable keys) =>
+        Enumerable.Range(0x02, 0x80).Where(k => KeyTable.IsKeyRebindable(k) && keys.GetKeyAction(k) == 0).Take(3).ToArray();
+
+    sealed class KeyRig
+    {
+        public Rig R;
+        public uint A, B;
+        public int Own, Free, Used;
+        public KeyTable Keys => R.Keys;
+    }
+
+    /// <summary>The focused emotion A on its own key, another emotion B on a used key, both listed.</summary>
+    static KeyRig LoadKeys(bool listB = true)
+    {
+        var k = new KeyRig();
+        k.R = Load(r =>
+        {
+            r.Keys = new KeyTable(packs, "en");
+            var ids = EmotionActions(r.Keys);
+            var free = FreeKeys(r.Keys);
+            k.A = ids[0]; k.B = ids[1];
+            k.Own = free[0]; k.Free = free[1]; k.Used = free[2];
+            Assert.That(r.Keys.SetKeyBindingAndSync(k.Own, 2, k.A, 0, 0), Is.True, "an emotion id binds (its name is in the skill name table)");
+            Assert.That(r.Keys.SetKeyBindingAndSync(k.Used, 2, k.B, 0, 0), Is.True);
+            r.Skill(k.A); r.Skill(k.B);
+            r.List.Apply(new EmoteMessage.List(new[] { E((int)k.A, perm: true), E((int)k.B, perm: true) }), 0);
+        });
+        return k;
+    }
+
+    [Test]
+    [GameData]
+    public void FocusInFreesTheKeyAndTheNextFreeKeyIsBound()
+    {
+        // vfunc_28 onFocusIn (:319-331): FUN_14192df00(key, 0) unbinds the action's key; vfunc_13 (:231-257) binds the next
+        // free key to it through SetKeyBindingAndSync(key, 2, action, 0, 0)
+        var k = LoadKeys();
+        Assert.That(k.R.C.CapturingKey, Is.False);
+        k.R.C.OnCallback("onFocusIn", new object[] { k.A });
+        Assert.That(k.Keys.GetKeyAction(k.Own), Is.EqualTo(0), "the focused action's key is taken off");
+        Assert.That(k.R.C.CapturingKey, Is.True);
+        Assert.That(k.R.C.OnKey(k.Free), Is.True);
+        Assert.That(k.Keys.GetKeyAction(k.Free), Is.EqualTo((long)k.A));
+        Assert.That(k.R.C.CapturingKey, Is.False, "m_178 is cleared once the key took");
+        Assert.That(k.R.Boxes, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void AFixedKeyShowsTheNoticeAndDropsTheBind()
+    {
+        // vfunc_13 :258-261: IsKeyRebindable false -> m_178.Clear and box 0x84c
+        var k = LoadKeys();
+        k.R.C.OnCallback("onFocusIn", new object[] { k.A });
+        Assert.That(k.R.C.OnKey(1), Is.True);
+        Assert.That(k.R.Boxes.Single().Msg, Is.EqualTo(MessageBoxData.Common(0x84c)));
+        Assert.That(k.R.C.CapturingKey, Is.False);
+        Assert.That(k.R.C.OnKey(k.Free), Is.False, "nothing is being bound any more");
+    }
+
+    [Test]
+    [GameData]
+    public void AUsedKeyAsksAndOkTakesItWhileCancelGivesTheOldKeyBack()
+    {
+        // vfunc_13 :240-252 (box 0x84f with the other action's name), OnMessage :155-172
+        var k = LoadKeys();
+        k.R.C.OnCallback("onFocusIn", new object[] { k.A });
+        Assert.That(k.R.C.OnKey(k.Used), Is.True);
+        Assert.That(k.R.Boxes.Single().Type, Is.EqualTo(1), "box 0x84f asks (OK / cancel); the common strings are not loaded here");
+        Assert.That(k.R.Boxes.Single().Listener, Is.SameAs(k.R.C));
+        Assert.That(k.R.C.CapturingKey, Is.False, "the box is up: keys are not read (m_178.m_0)");
+        Assert.That(k.R.C.OnKey(k.Free), Is.False);
+        Assert.That(k.Keys.GetKeyAction(k.Used), Is.EqualTo((long)k.B), "nothing changed before the answer");
+        k.R.C.OnMessageBox(null, 0, "");
+        Assert.That(k.Keys.GetKeyAction(k.Used), Is.EqualTo((long)k.A), "OK: the used key goes to the focused action");
+
+        var c = LoadKeys();
+        c.R.C.OnCallback("onFocusIn", new object[] { c.A });
+        c.R.C.OnKey(c.Used);
+        c.R.C.OnMessageBox(null, 1, "");
+        Assert.That(c.Keys.GetKeyAction(c.Used), Is.EqualTo((long)c.B), "cancel: the used key stays");
+        Assert.That(c.Keys.GetKeyAction(c.Own), Is.EqualTo((long)c.A), "cancel: the focused action has its old key again");
+    }
+
+    [Test]
+    [GameData]
+    public void FocusOutDropsTheBindOnlyWhileNoBoxIsUp()
+    {
+        // vfunc_28 onFocusOut (:332-335): m_178.m_0 == 0 -> Clear
+        var k = LoadKeys();
+        k.R.C.OnCallback("onFocusIn", new object[] { k.A });
+        k.R.C.OnCallback("onFocusOut", Array.Empty<object>());
+        Assert.That(k.R.C.CapturingKey, Is.False);
+        k.R.C.OnCallback("onFocusIn", new object[] { k.A });
+        k.R.C.OnKey(k.Used);
+        k.R.C.OnCallback("onFocusOut", Array.Empty<object>());
+        k.R.C.OnMessageBox(null, 0, "");
+        Assert.That(k.Keys.GetKeyAction(k.Used), Is.EqualTo((long)k.A), "the box answer still reached the bind");
+        k.R.C.OnCallback("onFocusIn", new object[] { 0u });
+        Assert.That(k.R.C.CapturingKey, Is.False, "an action id 0 is ignored");
     }
 }

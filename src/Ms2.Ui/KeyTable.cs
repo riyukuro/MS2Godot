@@ -260,13 +260,13 @@ public sealed class KeyTable : IKeyTable
     }
 
     /// <summary>FUN_141431c80 (bSave 0): binds <paramref name="key"/>; a quick slot action takes slot 0, an unchanged binding and a
-    /// code with no name in string table 5 are refused, and the key's pair key (left/right) gets the same binding.</summary>
+    /// code with no name (<see cref="ActionName"/>: table 4 for skill ids, else table 5) are refused, and the key's pair key (left/right) gets the same binding.</summary>
     public bool SetBinding(int key, int type, long code, int slot, int priority)
     {
         if (!byId.TryGetValue(key, out var k)) return false;
         if (code >= FirstQuickSlotAction && code < FirstQuickSlotAction + QuickSlotActionCount) slot = 0;     // IsQuickSlotAction
         if (k.Type == type && k.Code == code && k.Slot == slot && k.Priority == priority) return false;    // stKeyData::FUN_1414287c0
-        if (code != 0 && string.IsNullOrEmpty(names.GetValueOrDefault(code.ToString(CultureInfo.InvariantCulture)))) return false;
+        if (code != 0 && string.IsNullOrEmpty(ActionName(code))) return false;       // CStringTable::FUN_1418125b0: an emotion (skill) id's name is in string table 4
         foreach (var t in PairKeys.TryGetValue(key, out var pair) && byId.TryGetValue(pair, out var pk) ? new[] { k, pk } : new[] { k })
         {
             t.Type = type; t.Code = code; t.Priority = priority; t.Slot = slot;

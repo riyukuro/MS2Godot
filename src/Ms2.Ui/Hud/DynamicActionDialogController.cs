@@ -9,12 +9,14 @@ namespace Ms2.Ui.Hud;
 /// UIDynamicActionDialog (ms2/client/ms2/uidynamicactiondialog.cpp, UI 0x4e7a, "DynamicAction"), the C++ side of
 /// uidynamicaction: the local player's learned emotions (main type 0xe) as a grid, with the sort, favorite-only and search
 /// filters, the favorite toggle (Emote mode 4) and the use of a clicked emotion (onSelectEmotion, <see cref="UseAction"/>).
-/// STILL-OPEN: onFocusIn /
-/// onFocusOut and vfunc_13's key bind flow (the 0x84f confirm box, the 0x84c notice, FUN_14192df00
-/// SetKeyBindingAndSync) and the tooltip (vfunc_49 @0x14192bb30) do nothing here. onShiftRClick is <see cref="PreviewAction"/>. NotifyClearAchieve (FUN_14192c660) is <see cref="Refresh"/>, which the HUD
+/// The hot key bind: onFocusIn takes the focused action's key off (<see cref="FocusIn"/>), the next key press binds it
+/// (<see cref="OnKey"/>, vfunc_13) and the 0x84f box answer decides a used key (<see cref="OnMessageBox"/>).
+/// STILL-OPEN: vfunc_13's Enter in the search box (SetSearchText from m_inputSearch, then the focus moves), the tooltip
+/// (vfunc_49 @0x14192bb30) do nothing here, and FUN_14142a8b0 (the binding's name-changed
+/// notify) has no reader. onShiftRClick is <see cref="PreviewAction"/>. NotifyClearAchieve (FUN_14192c660) is <see cref="Refresh"/>, which the HUD
 /// calls on a trophy clear.
 /// </summary>
-public sealed class DynamicActionDialogController : UiController
+public sealed class DynamicActionDialogController : UiController, IMessageBoxListener
 {
     public override string Movie => "uidynamicaction";
     protected override string EntityMethod => "buildActions";
@@ -58,6 +60,17 @@ public sealed class DynamicActionDialogController : UiController
     /// HUD has no such dialog (GetSkillPreviewDialog null).</summary>
     public Action<uint> PreviewAction = _ => { };
 
+    /// <summary>The message box show (ShowMessageBox / FUN_140d73bc0).</summary>
+    public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
+
+    // m_178 (the action being bound, m_4; its used key, m_8; the box is up, m_0) and m_184 (the focused action and the key it had)
+    bool boxUp;
+    uint bindAction, prevAction;
+    int bindKey, prevKey;
+
+    /// <summary>m_178.IsSet (@0x14192e660, m_4 != 0) and no box up: vfunc_13 reads a key (the host forwards key presses then).</summary>
+    public bool CapturingKey => bindAction != 0 && !boxUp;
+
     public DynamicActionDialogController(EmotionList emotions) { this.emotions = emotions; }
 
     /// <summary>The last buildActions array: one member map per action, then nulls up to the grid.</summary>
@@ -75,6 +88,7 @@ public sealed class DynamicActionDialogController : UiController
     /// cleared, both sort flags off.</summary>
     public void Opened()
     {
+        ClearBind();
         search = "";
         sortFlag = false;
         favoriteOnly = false;
@@ -266,9 +280,95 @@ public sealed class DynamicActionDialogController : UiController
                 PreviewAction(id);
                 return false;
             }
-            // onFocusIn, onFocusOut: STILL-OPEN (see the class summary)
+            case "onfocusin":
+            {
+                if (args.Length == 0) return false;
+                uint id = Rt.ToUint32(args[0]);
+                if (id == 0) return false;
+                FocusIn(id);
+                return false;
+            }
+            case "onfocusout":
+                if (!boxUp) ClearBind();            // m_178.m_0 == 0: m_178.Clear
+                return false;
         }
         return false;
+    }
+
+    KeyTable Keys => Model.Keys;
+
+    void ClearBind() { boxUp = false; bindAction = 0; bindKey = 0; }
+
+    /// <summary>onFocusIn (vfunc_28 @0x14192bed0, uidynamicactiondialog.cpp:319-331): m_178 is cleared and takes the action,
+    /// m_184 keeps the action with the key it had (FindKeyByActionAndPriority(action, 0)), and that key is bound to
+    /// nothing (FUN_14192df00(key, 0)) so the next key press can take its place.</summary>
+    public void FocusIn(uint action)
+    {
+        ClearBind();
+        bindAction = action;
+        int key = Keys.FindKeyByActionAndPriority(action, 0);
+        prevKey = key;
+        prevAction = action;
+        Bind(key, 0);
+    }
+
+    /// <summary>FUN_14192df00 @0x14192df00 (:697-705): SetKeyBindingAndSync(key, 2, action, 0, 0); on success the list is
+    /// rebuilt (FUN_14192c6b0) and FUN_14142a8b0 (no reader) follows.</summary>
+    bool Bind(int key, uint action)
+    {
+        if (!Keys.SetKeyBindingAndSync(key, 2, action, 0, 0)) return false;
+        Refresh();
+        return true;
+    }
+
+    /// <summary>
+    /// vfunc_13 @0x14192b520 (:210-265) once a key is held (FindActiveKey) while m_178 holds an action and no box is up: a key
+    /// that cannot be rebound (IsKeyRebindable) clears m_178 and shows box 0x84c; a free key is bound (m_178 clears when that
+    /// worked); a used one asks (box 0x84f with the other action's name, a quick slot's with its key) unless that action is in
+    /// key setting category 12, which is replaced at once. True = the key was taken.
+    /// </summary>
+    public bool OnKey(int key)
+    {
+        if (!CapturingKey || key == 0) return false;
+        if (!KeyTable.IsKeyRebindable(key))
+        {
+            ClearBind();
+            ShowBox(MessageBoxQueue.Create(0, MessageBoxData.Common(0x84c), null, ""));        // FUN_140d73bc0
+            return true;
+        }
+        if (Keys.GetKeyAction(key) == 0)                                                        // IsKeyUnbound
+        {
+            if (Bind(key, bindAction)) ClearBind();
+            return true;
+        }
+        boxUp = true;
+        bindKey = key;
+        long other = Keys.GetKeyAction(key);
+        string name = KeyTable.IsQuickSlotAction(other)
+            ? Ms2.Quest.ClientFormat.Format("{0}[{1}]", Keys.ActionName(other), Keys.GetKeyName(key))
+            : Keys.ActionName(other);
+        if (!Keys.IsListedInCategory12(other))
+        {
+            ShowBox(MessageBoxQueue.Create(1, Ms2.Quest.ClientFormat.Format(MessageBoxData.Common(0x84f), name), this, ""));
+            return true;
+        }
+        if (Bind(key, bindAction)) ClearBind();
+        return true;
+    }
+
+    /// <summary>OnMessage @0x14192ae40 (:155-175): the box closed (FUN_14151f200); OK binds the used key to the action being
+    /// bound, anything else gives the focused action its old key back and clears m_list's selection; m_178 is cleared.</summary>
+    public bool OnMessageBox(MessageBoxController sender, int button, string tag)
+    {
+        MessageBoxQueue.Next();
+        if (button == 0) Bind(bindKey, bindAction);
+        else
+        {
+            Bind(prevKey, prevAction);
+            if (Host?.Child("m_list") is { } list) Host.Set(list, "selectedIndex", -1);        // SetSelectedIndex(-1)
+        }
+        ClearBind();
+        return true;
     }
 
     /// <summary>UseAction @0x14192c9b0 (uidynamicactiondialog.cpp:449-457): nothing without the local player or in cube mode;
