@@ -213,15 +213,18 @@ public partial class LiveSession
     /// stage sub types (FUN_140e00b40) open the prize money dialog 0x4f46 and set its amounts. STILL-OPEN: the stage's host
     /// dialog 0x4f44 (SetRound), the massive event dialog 0x4e4c (SetStage) and the host and entrant views (FUN_140e00d90,
     /// FUN_140e00f00, FUN_140e00fd0); the other UGC OX sub types; the kinds 4 (alarm), 5 (survey), 6 (portal cube), 7 (ball),
-    /// 8 (the formatted system message, FUN_141739220), 11 (roll), 12 (notice cube) and 14 (PvP control). Each kind not read is logged once.</summary>
+    /// 8 (the formatted system message, FUN_141739220), 11 (roll), 12 (notice cube) and the kind 14 sub types after 0 (PvP control). Each kind not read is logged once.</summary>
     void OnHomeAction(Ms2.Net.Packets.HomeActionMessage m)
     {
         if (LiveCheck) GD.Print($"live: home action {m}");
         if (m is Ms2.Net.Packets.UgcOxStage s) { UgcOxStageReceived?.Invoke(s); return; }
+        if (m is Ms2.Net.Packets.UgcPvpControl pvp) { UgcPvpControlReceived?.Invoke(pvp); return; }
         if (m is Ms2.Net.Packets.HomeActionOther o && homeActionLogged.Add((o.OtherKind << 8) | o.Sub))
             GD.Print($"HomeAction kind {o.OtherKind} sub {o.Sub} not ported");
     }
     readonly System.Collections.Generic.HashSet<int> homeActionLogged = new();
+    /// <summary>HomeAction kind 14 sub 0 (ReadPvpControl @0x140fb5650): the UGC PvP control panel's flags.</summary>
+    public event Action<Ms2.Net.Packets.UgcPvpControl> UgcPvpControlReceived;
 
     /// <summary>TeamPvp (RecvOp 0x9A): the round state and result of the guild battle HUD (HudScene.PvpGuildTeam).</summary>
     void OnTeamPvp(TeamPvpMessage m)

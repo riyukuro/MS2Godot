@@ -8,10 +8,17 @@ namespace Ms2.Net.Packets;
 public abstract record HomeActionMessage(byte Kind)
 {
     public const byte UgcOxKind = 10;
+    /// <summary>Kind 14: u8 sub type; sub 0 is the UGC PvP control panel (OnHomeAction, scenestategame.cpp:8398).</summary>
+    public const byte UgcPvpKind = 14;
 
     public static HomeActionMessage Read(ByteReader r)
     {
         byte kind = r.ReadByte();
+        if (kind == UgcPvpKind)
+        {
+            byte pvpSub = r.ReadByte();
+            return pvpSub == 0 ? UgcPvpControl.ReadBody(r) : new HomeActionOther(kind, pvpSub);
+        }
         return kind != UgcOxKind ? new HomeActionOther(kind, 0) : ReadUgcOx(r);
     }
 
@@ -41,3 +48,13 @@ public sealed record UgcOxStage(byte Sub, long HostAccount, byte Step, byte Roun
 
 /// <summary>The kinds and UGC OX sub types not read here.</summary>
 public sealed record HomeActionOther(byte OtherKind, byte Sub) : HomeActionMessage(OtherKind);
+
+/// <summary>
+/// Kind 14, sub 0 (CSceneStateGame::OnHomeAction, scenestategame.cpp:8396): with the UGC PvP control dialog 0x4f64 at hand,
+/// ReadPvpControl (@0x140fb5650, uiugcpvpcontroldialog.cpp:84) opens it and reads six u8, the dialog's option flags.
+/// </summary>
+public sealed record UgcPvpControl(byte Flag0, byte Flag1, byte Flag2, byte Flag3, byte Flag4, byte Flag5) : HomeActionMessage(UgcPvpKind)
+{
+    internal static UgcPvpControl ReadBody(ByteReader r) =>
+        new(r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte());
+}

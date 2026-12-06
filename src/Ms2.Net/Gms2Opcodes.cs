@@ -189,6 +189,11 @@ static class Gms2Opcodes {
         [Inbound.SkillBookTree] = 0x10E,
         [Inbound.BuddyEmote] = 0x10F,
         [Inbound.BuddyBadge] = 0x110,
+        [Inbound.PlayArcade] = 0xDA,            // upstream SendOp PlayArcade
+        [Inbound.CardReverseGame] = 0xDC,       // upstream SendOp CardReverseGame
+        [Inbound.Mapleopoly] = 0xE7,            // upstream SendOp Mapleopoly
+        [Inbound.SpectateMushtopia] = 0x11C,    // upstream SendOp SpectateMushtopia
+        [Inbound.BonusGame] = 0x7E,             // upstream SendOp BonusGame
         [Inbound.ProxyGameObj] = 0x80,
         [Inbound.BadgeEquip] = 0x81,
         [Inbound.Taxi] = 0x82,
@@ -333,6 +338,12 @@ static class Gms2Opcodes {
         [Outbound.RequestSkillBookTree] = 0xA3,
         [Outbound.BuddyEmote] = 0xA4,
         [Outbound.BuddyBadge] = 0xA5,
+        [Outbound.PlayArcade] = 0x85,           // upstream RecvOp PlayArcade
+        [Outbound.CardReverseGame] = 0x87,      // upstream RecvOp CardReverseGame
+        [Outbound.Mapleopoly] = 0x8E,           // upstream RecvOp Mapleopoly
+        [Outbound.SpectateMushtopia] = 0xAD,    // upstream RecvOp SpectateMushtopia
+        [Outbound.BonusGame] = 0x44,            // upstream RecvOp BonusGame
+        [Outbound.Ugd] = 0xB0,                  // upstream RecvOp Ugd
         [Outbound.Attendance] = 0x67,
         [Outbound.NpcTalk] = 0x22,
         [Outbound.Beauty] = 0x23,

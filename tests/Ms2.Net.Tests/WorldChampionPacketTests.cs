@@ -68,7 +68,7 @@ public class WorldChampionPacketTests {
     [Test]
     public void HomeActionKeepsTheOtherKindsAndSubTypes() {
         Assert.That(HomeActionMessage.Read(R(w => { w.WriteByte(10); w.WriteByte(1); w.WriteLong(1); })), Is.EqualTo(new HomeActionOther(10, 1)));
-        foreach (byte kind in new byte[] { 4, 5, 6, 7, 11, 12, 14 })
+        foreach (byte kind in new byte[] { 4, 5, 6, 7, 11, 12 })
             Assert.That(HomeActionMessage.Read(R(w => { w.WriteByte(kind); w.WriteInt(1); })), Is.EqualTo(new HomeActionOther(kind, 0)), $"kind {kind}");
     }
 }
