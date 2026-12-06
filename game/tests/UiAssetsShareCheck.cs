@@ -40,7 +40,22 @@ public partial class UiAssetsShareCheck : Node
             Is(rf.Hinting == TextServer.Hinting.Light && Mathf.IsEqualApprox(rf.Oversampling, 1.25f), $"readable font: hinting {rf.Hinting}, oversampling {rf.Oversampling}");
         if (plain is FontFile pf)
             Is(pf.Hinting == TextServer.Hinting.None && pf.Antialiasing == TextServer.FontAntialiasing.Gray, $"plain font: hinting {pf.Hinting}, antialiasing {pf.Antialiasing}");
+        // each font is its own duplicate: another readable size changes neither the first one nor the plain font
+        var readable2 = a.FontFor(FontClass, true, 2f);
+        Is(!ReferenceEquals(readable2, readable), "two oversamplings got one font");
+        if (readable is FontFile rf1 && readable2 is FontFile rf2 && plain is FontFile pf2)
+            Is(Mathf.IsEqualApprox(rf1.Oversampling, 1.25f) && Mathf.IsEqualApprox(rf2.Oversampling, 2f) && pf2.Hinting == TextServer.Hinting.None && pf2.Oversampling == 0,
+                $"fonts share settings: oversampling {rf1.Oversampling} / {rf2.Oversampling}, plain hinting {pf2.Hinting}, plain oversampling {pf2.Oversampling}");
         Is(!a.FontBytesHeld(FontClass), "the TTF bytes are still held after the font was made");
+        // the same pixels as a font made from its own copy of the TTF (as each font was made before): the glyphs of small
+        // hinted text, rasterized by both
+        if (plain is FontFile pf3 && readable is FontFile rf3)
+        {
+            var own = new FontFile { Data = pf3.Data, Antialiasing = pf3.Antialiasing, Hinting = TextServer.Hinting.Light, GenerateMipmaps = false, Oversampling = 1.25f };
+            Is(SameRaster(rf3, own, 11) && SameRaster(rf3, own, 12), "a readable font's glyphs differ from a font with its own TTF copy");
+            var ownPlain = new FontFile { Data = pf3.Data, Antialiasing = pf3.Antialiasing, Hinting = TextServer.Hinting.None, GenerateMipmaps = false };
+            Is(SameRaster(pf3, ownPlain, 12), "a plain font's glyphs differ from a font with its own TTF copy");
+        }
         // the same glyphs: a line shaped with either font measures the same at the same size
         var w1 = plain.GetStringSize("Maple 123", HorizontalAlignment.Left, -1, 12);
         var w2 = readable.GetStringSize("Maple 123", HorizontalAlignment.Left, -1, 12);
@@ -64,6 +79,7 @@ public partial class UiAssetsShareCheck : Node
             var size = sprite.Texture?.GetSize();
             Is(size != null, $"{file} loads");
             ulong held = sprite.Texture?.GetInstanceId() ?? 0;
+            byte[] pixels = sprite.Texture?.GetImage()?.GetData();
             for (int i = 0; i < 2; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
             Is(b.Atlas(file)?.GetInstanceId() == held, "a drawn atlas was made again");
 
@@ -75,10 +91,25 @@ public partial class UiAssetsShareCheck : Node
             Is(!IsInstanceValid(InstanceFromId(held)), "an atlas nothing draws was kept");
             var again = b.Atlas(file);
             Is(again != null && again.GetInstanceId() != held && again.GetSize() == size, $"{file} made again after it was let go");
+            Is(pixels != null && again?.GetImage()?.GetData() is { } p2 && p2.AsSpan().SequenceEqual(pixels), $"{file} made again with other pixels");
         }
 
         GD.Print($"ui assets share: {(fails.Count == 0 ? "ok" : "FAIL " + string.Join("; ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    // the glyph raster of the printable ASCII range at a size: the same textures, byte for byte
+    static bool SameRaster(FontFile x, FontFile y, int size)
+    {
+        var key = new Vector2I(size, 0);
+        x.RenderRange(0, key, 0x20, 0x7E);
+        y.RenderRange(0, key, 0x20, 0x7E);
+        int n = x.GetTextureCount(0, key);
+        if (n == 0 || n != y.GetTextureCount(0, key)) { GD.Print($"glyph textures at {size}: {n} / {y.GetTextureCount(0, key)}"); return false; }
+        for (int i = 0; i < n; i++)
+            if (x.GetTextureImage(0, key, i)?.GetData() is not { } dx || y.GetTextureImage(0, key, i)?.GetData() is not { } dy || !dx.AsSpan().SequenceEqual(dy))
+            { GD.Print($"glyph texture {i} at {size} differs"); return false; }
+        return true;
     }
 
     static IEnumerable<string> Files(System.Text.Json.Nodes.JsonObject layout)
