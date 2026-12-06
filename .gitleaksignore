@@ -1,2 +1,4 @@
 # False positive: a string of skill shortcut letters, not a key (renamed in the next commit).
 fe648597df45c15dbd4c4b68bf1d0103f9e431ef:game/ui/HudScene.cs:generic-api-key:190
+# False positive: a made-up UGC file name in the guild mark download test, not a key.
+455f3f7c95efd4b99fa05d87f6848450280416a9:tests/Ms2.Ui.Tests/GuildMarksTests.cs:generic-api-key:47
