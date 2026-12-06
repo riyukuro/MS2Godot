@@ -45,6 +45,25 @@ public class Gms2InventoryLayoutTests {
     }
 
     [Test]
+    public void ABadgeBlockWhoseFlagIsOffEndsAtTheFlag() {
+        // GMS2 CItemGem read 0x14036bde5: a bool, then return when it is false
+        var old = ItemReader.ExtraOf;
+        ItemReader.ExtraOf = id => id == 70000001 ? ItemExtra.Gem : ItemExtra.None;
+        try {
+            var w = new ByteWriter();
+            w.WriteByte(7); w.WriteShort(2);
+            Head(w, 70000001, 100, 0);
+            Gms2CharacterListLayoutTests.WriteBody(w, extra: x => x.WriteByte(0));
+            Head(w, 20000001, 101, 1); Gms2CharacterListLayoutTests.WriteBody(w);
+            var r = new ByteReader(w.ToArray());
+            var m = (ItemMessage.Load) ItemMessage.Read(r, _ => null, Gms);
+            Assert.That((m.Items[0].GemType, m.Items[0].GemId), Is.EqualTo(((byte) 0, 0)));
+            Assert.That(m.Items[1].Id, Is.EqualTo(20000001));
+            Assert.That(r.Available, Is.EqualTo(0));
+        } finally { ItemReader.ExtraOf = old; }
+    }
+
+    [Test]
     public void ErrorIsTheCodeAloneEvenForTheLevelRestrictedCodes() {
         foreach (int code in new[] { 13, 0x28, 0x29 }) {
             var w = new ByteWriter(); w.WriteByte(15); w.WriteInt(code);

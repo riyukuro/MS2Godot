@@ -554,10 +554,13 @@ public static class ItemReader {
         if (gms2 && (badge || (extra & ItemExtra.Gem) != 0)) {
             // upstream Item.WriteTo writes ItemBadge for any badge-tab item, in an inventory list as in a worn badge
             // upstream ItemBadge.WriteTo: u8 1, u8 BadgeType, the item id as a string; Transparency: 10 bools; PetSkin: i32 pet id
-            r.ReadByte(); it.GemType = r.ReadByte();
-            int.TryParse(r.ReadUnicodeString(), out it.GemId);
-            if (it.GemType == 1) it.GemHidden = ReadGemHidden(r);
-            else if (it.GemType == 11) it.GemPetId = r.ReadInt();
+            // GMS2 CItemGem read 0x14036bde5: a bool first, nothing more when it is false
+            if (r.ReadBool()) {
+                it.GemType = r.ReadByte();
+                int.TryParse(r.ReadUnicodeString(), out it.GemId);
+                if (it.GemType == 1) it.GemHidden = ReadGemHidden(r);
+                else if (it.GemType == 11) it.GemPetId = r.ReadInt();
+            }
         } else if ((extra & ItemExtra.Gem) != 0) {
             // CItemGem::vfunc_4 0x1405a7920: bool has; u8 type, i32 gem id, then the gem (type 1 transparency: 10 bytes, type 11 pet skin: i32)
             if (r.ReadBool()) {
