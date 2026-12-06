@@ -234,18 +234,19 @@ public sealed class WriteMusicDialogController : UiController
     public void LoadText(string text)
     {
         Session.Text = text ?? "";
-        var parts = Session.Text.Split(':');
+        var parts = Session.Text.Split(':', StringSplitOptions.RemoveEmptyEntries); // the client's tokenizer skips empty parts
         var chords = new List<object>();
         for (int i = 1; i < parts.Length; i++) chords.Add(parts[i]);
         var arr = new AsArray(Host.RT, chords);
-        Call(Host.Entity, "setTabFromText", parts[0], arr, Session.Item?.Record?.MusicTitle ?? " ", Session.Item?.Record?.MusicCategory ?? -1);
+        Call(Host.Entity, "setTabFromText", parts.Length > 0 ? parts[0] : "", arr, Session.Item?.Record?.MusicTitle ?? " ", Session.Item?.Record?.MusicCategory ?? -1);
+        SetDirty(false); // SetTabFromText @0x140ff43a0
         if (!IsClosed) DrawPage(PageIndex);
     }
 
     // ---- Close @0x140fee720 -----------------------------------------------------------------------------------------
     public override void Close()
     {
-        Manager?.StopPreview();
+        if (Playing) Manager?.StopPreview(); // uiwritemusicdialog.cpp:430 stops only a playing preview; key 0 is shared with the live play
         Playing = false;
         Draft.Reset();
         ClearNotes();
@@ -293,7 +294,7 @@ public sealed class WriteMusicDialogController : UiController
             case "onclickmake": OnClickMake(Str(0), Arg(1), args != null && args.Length > 2 ? args[2] : null); return true;
             case "onclickhelpstorybook": OpenBook(0x22); return true;
             case "onclickhelpwebpage": if (WebPageUrl.Length > 0) OpenUrl(WebPageUrl); return true;
-            case "onclickplaygofirstandpause": Call(Host.Entity, "setPlayStartButtonVisible", true); PausePlayback(); StartTick = Now; return true;
+            case "onclickplaygofirstandpause": UpdateTimeText(0); PausePlayback(); return true; // @0x140ff12a0
             case "onclickplaystart": OnClickPlayStart(Arg(0), args != null && args.Length > 1 ? args[1] : null, args != null && args.Length > 2 ? Rt.ToNumber(args[2]) : 0); return true;
             case "onclickplaystop": StopPlayback(); return true;
             case "onclickplaypause": PausePlayback(); return true;
@@ -349,8 +350,8 @@ public sealed class WriteMusicDialogController : UiController
         uint end = (uint)now;
         for (int i = 0; i < texts.Count; i++)
         {
+            if (texts[i].Length == 0) continue; // empty test before the strip (uiwritemusicdialog.cpp:849-865)
             string t = Strip(texts[i]);
-            if (t.Length == 0) continue;
             if (mml.Length > 0) mml.Append(':');
             mml.Append(t);
             count++;
@@ -550,7 +551,8 @@ public sealed class WriteMusicDialogController : UiController
         DrawPage(0);
     }
 
-    /// <summary>LoadMmlFile: the melody and up to ten chords, clipped to the item's note length.</summary>
+    /// <summary>LoadMmlFile @0x140ff2700 (uiwritemusicdialog.cpp:1158-1216): the melody and up to ten chords, the total counted uncut;
+    /// an overflow shows the box and still loads the cut text.</summary>
     public bool LoadMmlFile(string path)
     {
         XElement root;
@@ -560,22 +562,34 @@ public sealed class WriteMusicDialogController : UiController
         int max = Session.Item?.Data.MusicNoteLengthMax ?? 0;
         var melody = root.Element("melody");
         if (melody == null) { ShowError("s_writemusic_error_loadfile_not_exist_melody_tag"); return false; }
-        string mel = melody.Value.Trim('\n');
-        if (mel.Length > max) mel = mel[..max];
-        int total = mel.Length;
+        int total = 0, n = 1;
+        ClipPart(melody, max, out string mel, ref total);
         var chords = new List<object>();
-        int n = 0;
-        foreach (var c in root.Elements("chord"))
+        if (total < max)
         {
-            if (total >= max) break;
-            if (++n > 10) break;
-            string t = c.Value.Trim('\n');
-            if (total + t.Length > max) t = t[..Math.Max(0, max - total)];
-            total += t.Length;
-            chords.Add(t);
+            foreach (var c in root.Elements("chord"))
+            {
+                if (!ClipPart(c, max, out string t, ref total)) continue;
+                if (n > 10) break;
+                chords.Add(t);
+                n++;
+            }
         }
-        if (total > max) { ShowErrorText(ClientFormat.Format(Common("s_writemusic_error_loadfile_maxlength"), total, max)); return false; }
+        if (total > max) ShowErrorText(ClientFormat.Format(Common("s_writemusic_error_loadfile_maxlength"), total, max));
         Call(Host.Entity, "setTabFromText", mel, new AsArray(Host.RT, chords), " ", -1);
+        SetDirty(false); // SetTabFromText @0x140ff43a0
+        return true;
+    }
+
+    /// <summary>FUN_140ff3230 (uiwritemusicdialog.cpp:1273-1297): the element's first text, trimmed of line breaks; an empty one is
+    /// skipped; the uncut length adds to the total and the text loses what passes the limit.</summary>
+    static bool ClipPart(XElement e, int max, out string text, ref int total)
+    {
+        text = e?.FirstNode is XText x ? x.Value.Trim('\n') : "";
+        if (text.Length == 0) return false;
+        total += text.Length;
+        int over = total - max;
+        if (over > 0) text = text[..Math.Max(0, text.Length - over)];
         return true;
     }
 

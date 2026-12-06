@@ -49,6 +49,7 @@ public partial class HudScene
             LocalObjectId = () => live.Me.ObjectId,
             FindItem = uid => live.Items.Get(uid) is { } e ? InventoryController.ToItem(e, tables.Items) : null,
             CategoryOfInstrument = id => tables.Instruments.CategoryOfInstrument(id),
+            FindCategory = tables.Instruments.FindCategory,
             Send = live.SendInstrument,
             Notice = key => SystemNoticeText(tables.Common(key) ?? ""),
             Box = key => MessageBoxQueue.Show(MessageBoxQueue.Create(0, tables.Common(key) ?? "", null, "")),

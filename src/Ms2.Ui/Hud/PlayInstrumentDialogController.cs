@@ -149,7 +149,7 @@ public sealed class PlayInstrumentDialogController : UiController
         {
             Manager.SetEnsemble(true);
             Manager.StopPerform();
-            Mode = 0;
+            SetMode(0); // SetPage (uiplayinstrumentdialog.cpp:782)
         }
         else
         {
@@ -164,7 +164,9 @@ public sealed class PlayInstrumentDialogController : UiController
     void OnItemDragEnd(int index, object value)
     {
         if (Mode != 1) return;
-        long uid = value is string s ? long.Parse(s, System.Globalization.CultureInfo.InvariantCulture) : (long)Rt.ToNumber(value);
+        long uid;
+        if (value is string s) { if (!long.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out uid)) return; }
+        else uid = (long)Rt.ToNumber(value);
         var it = FindItem(uid);
         if (it == null) return;
         SetScore(index - 1, it);
@@ -256,11 +258,11 @@ public sealed class PlayInstrumentDialogController : UiController
                 break;
             case 2:
                 Call(scorePage, "LockComponent");
-                Show(stopButton, true);
+                Show(stopButton, true); Show(playButton, false); Show(timeText, false); // SetMode (uiplayinstrumentdialog.cpp:1160-1221)
                 SetLabel(stopButton, Kind == 0 ? "s_play_instrument_ui_button_stop_solo" : "s_play_instrument_ui_button_stop_ready_ensemble");
                 break;
             case 3:
-                Show(stopButton, true); Show(timeText, true);
+                Show(stopButton, true); Show(playButton, false); Show(timeText, true);
                 SetLabel(stopButton, Kind == 0 ? "s_play_instrument_ui_button_stop_solo" : "s_play_instrument_ui_button_stop_ensemble");
                 break;
         }
@@ -338,7 +340,7 @@ public sealed class PlayInstrumentDialogController : UiController
     /// <summary>The manager's Stop raises its Closed event, which the host answers by closing this dialog; the flag keeps that call from re-entering.</summary>
     public override void Close()
     {
-        if (closing) return;
+        if (closing || IsClosed) return;
         closing = true;
         try
         {
@@ -348,7 +350,8 @@ public sealed class PlayInstrumentDialogController : UiController
                 Manager.ScorePlayStarted -= OnScorePlayStart;
                 Manager.ScorePlayEnded -= OnScorePlayEnd;
                 Manager.PlayModeReset -= ResetMode;
-                OnStopNote();
+                // the state exit (stateplayinstrumentdata.cpp:381) runs the manager's Stop once, never onStopNote
+                Stopped = true; AutoPlay = false;
                 Manager.Stop();
             }
             base.Close();

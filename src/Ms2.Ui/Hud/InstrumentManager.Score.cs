@@ -37,13 +37,13 @@ public sealed partial class InstrumentManager
         duration = 0;
         if (FindCategory(category) is not { } cat) return false;
         int slot = GetSlot(0, new Voice(LocalObjectId(), cat.GmId, cat.PercussionId));
-        int now = ClientTick();
-        int start = now - offset;
+        uint now = unchecked((uint)ClientTick());
+        uint start = unchecked(now - (uint)offset); // unsigned, instrumentmanager.cpp:1045-1046
         Sound.ProgramChange(slot, cat.GmId);
-        Sound.PlayScore(slot, 1, text, start);
+        Sound.PlayScore(slot, 1, text, unchecked((int)start));
         uint end = MmlScore.EndOfText(text, cat.PercussionId, start, now);
-        duration = (int)(end - (uint)start);
-        return end > (uint)now;
+        duration = unchecked((int)(end - start));
+        return end > now;
     }
 
     /// <summary>StopPreview @0x140d09bc0: the local voice's channel is reset and its slot freed.</summary>

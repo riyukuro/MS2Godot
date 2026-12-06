@@ -117,7 +117,8 @@ public class PlayInstrumentDialogTests
         Assert.That(r.Sent[1], Is.EqualTo(PlayInstrumentRequest.Note(InstrumentManager.NoteMessage(0, note, 100))));
         Assert.That(r.M.PcSub, Is.EqualTo(InstrumentManager.StateNotes));
         Assert.That(r.C.OnCallback("OnKeyUp", new object[] { 3 }), Is.True);
-        Assert.That(r.Sent[2], Is.EqualTo(PlayInstrumentRequest.Note(InstrumentManager.NoteMessage(0, note, 0))));
+        Assert.That(r.Sent[2], Is.EqualTo(PlayInstrumentRequest.Note(InstrumentManager.NoteOffMessage(0, note, 0))));
+        Assert.That(InstrumentManager.NoteOffMessage(0, note, 0), Is.EqualTo(0x80 | (note << 8)), "a release is a note off, not a note on of velocity 0");
         r.C.OnCallback("OnKeyPress", new object[] { 4 });
         Assert.That(r.Modes(), Is.EqualTo(new List<byte> { 0, 1, 1, 1 }), "only the first note sends the start");
     }
@@ -127,8 +128,11 @@ public class PlayInstrumentDialogTests
     public void A_percussion_instrument_plays_its_own_note_and_sends_no_release(string set)
     {
         var r = Open(set, percussion: true);
+        var snd = new Sound();
+        r.M.Sound = snd;
         r.C.OnCallback("OnKeyPress", new object[] { 2 });
-        Assert.That(r.Sent[1], Is.EqualTo(PlayInstrumentRequest.Note(InstrumentManager.NoteMessage(0, 38, 100))));
+        Assert.That(r.Sent[1], Is.EqualTo(PlayInstrumentRequest.Note(0x99 | (38 << 8) | (100 << 16))), "a drum part plays on slot 9 and the note carries that channel");
+        Assert.That(snd.Notes, Is.EqualTo(new[] { (9, 0x99 | (38 << 8) | (100 << 16)) }));
         int before = r.Sent.Count;
         r.C.OnCallback("OnKeyUp", new object[] { 2 });
         Assert.That(r.Sent, Has.Count.EqualTo(before));
@@ -159,6 +163,8 @@ public class PlayInstrumentDialogTests
         Assert.That(r.C.Scores[0]?.Uid, Is.EqualTo(ScoreUidA));
         r.C.OnCallback("OnItemDragEnd", new object[] { 2, "", ScoreUidA.ToString() });
         Assert.That(r.C.Scores[0], Is.Null, "the same score moves to the new slot");
+        Assert.That(r.C.Scores[1]?.Uid, Is.EqualTo(ScoreUidA));
+        Assert.DoesNotThrow(() => r.C.OnCallback("OnItemDragEnd", new object[] { 3, "", "not a uid" }), "a value that is no uid is ignored");
         Assert.That(r.C.Scores[1]?.Uid, Is.EqualTo(ScoreUidA));
         r.C.OnCallback("onClearSlot", new object[] { 2 });
         Assert.That(r.C.Scores[1], Is.Null);
@@ -255,7 +261,7 @@ public class PlayInstrumentDialogTests
         r.Settle();
         Assert.That(r.C.IsClosed, Is.True);
         Assert.That(r.M.InstrumentSelected, Is.False);
-        Assert.That(r.Modes(), Does.Contain((byte)4), "closing stops the performance");
+        Assert.That(r.Modes().FindAll(b => b == 4), Has.Count.EqualTo(1), "closing stops the performance once");
     }
 
     [TestCaseSource(nameof(Sets))]
@@ -331,10 +337,74 @@ public class PlayInstrumentDialogTests
     }
 
     [Test]
+    public void A_custom_score_is_empty_by_its_writer_and_times_by_its_own_block()
+    {
+        var m = new InstrumentManager();
+        var custom = ItemOf(0xc, 41, uses: 0);
+        custom.Data.CustomNote = true; custom.Data.MusicPlayTime = 9000;
+        custom.Record.HasMusic = true; custom.Record.MusicTitle = "title"; custom.Record.MusicWriter = ""; custom.Record.MusicDuration = 1234;
+        Assert.That(m.IsValid(custom), Is.True, "no writer: an empty score, so no use is needed (IsEmpty is the writer only)");
+        custom.Record.MusicWriter = "writer";
+        Assert.That(m.IsValid(custom), Is.False, "a written score with no use left");
+        custom.Record.MusicTitle = "";
+        Assert.That(InstrumentManager.ScoreDuration(custom), Is.EqualTo(1234), "a custom score's own time even with no title");
+        custom.Record.HasMusic = false;
+        Assert.That(InstrumentManager.ScoreDuration(custom), Is.EqualTo(0), "a custom score without a block has no time");
+        var table = ItemOf(0xc, 42);
+        table.Data.MusicPlayTime = 9000;
+        table.Record.HasMusic = true; table.Record.MusicTitle = "title"; table.Record.MusicDuration = 1234;
+        Assert.That(InstrumentManager.ScoreDuration(table), Is.EqualTo(9000), "a table score takes the table's play time");
+    }
+
+    [Test]
     public void The_note_message_packs_channel_note_and_velocity()
     {
         Assert.That(InstrumentManager.NoteMessage(0, 60, 100), Is.EqualTo(0x90 | (60 << 8) | (100 << 16)));
-        Assert.That(InstrumentManager.NoteMessage(9, 200, 200), Is.EqualTo(0x99 | ((200 & 0x7f) << 8) | ((200 & 0x7f) << 16)));
+        Assert.That(InstrumentManager.NoteMessage(9, 200, 200), Is.EqualTo(0x99 | (200 << 8) | (200 << 16)), "midimessage.cpp masks note and velocity with 0xff");
+        Assert.That(InstrumentManager.NoteOffMessage(0, 60, 0), Is.EqualTo(0x80 | (60 << 8)));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void A_stop_for_a_performer_without_a_slot_ends_nothing(string set)
+    {
+        var r = Open(set);
+        int ended = 0;
+        r.M.ScorePlayEnded += () => ended++;
+        r.M.OnPacket(new InstrumentMessage.Stop(0, 5, true));
+        Assert.That(ended, Is.EqualTo(0), "instrumentmanager.cpp:435 returns before the end when the key holds no slot");
+        r.M.OnPacket(new InstrumentMessage.ScoreStart(0, 0, 5, default, 100, 40, 0, false, ""));
+        r.M.OnPacket(new InstrumentMessage.Stop(0, 5, true));
+        Assert.That(ended, Is.EqualTo(1));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_solo_checks_the_score_first_and_the_ensemble_the_instrument_first(string set)
+    {
+        var r = Open(set);
+        r.M.InParty = () => true;
+        r.Items.Clear();
+        Assert.That(r.M.PlayScore(ScoreUidA), Is.False);
+        Assert.That(r.M.PlayEnsemble(ScoreUidA), Is.False);
+        Assert.That(r.Boxes, Is.EqualTo(new[] { "s_play_instrument_invalid_music_score", "s_play_instrument_invalid_instrument" }));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void A_note_without_the_instrument_item_shows_no_notice(string set)
+    {
+        var r = Open(set);
+        var notices = new List<string>();
+        r.M.Notice = notices.Add;
+        r.Items.Remove(InstrumentUid);
+        Assert.That(r.M.NoteOn(60), Is.False);
+        Assert.That(notices, Is.Empty, "instrumentmanager.cpp:602 returns quietly on a missing item");
+        r.Items[InstrumentUid] = ItemOf(1, InstrumentUid);
+        r.Items[InstrumentUid].ExpiryTime = 1;
+        r.M.ServerTime = () => 100;
+        Assert.That(r.M.NoteOn(60), Is.False);
+        Assert.That(notices, Is.EqualTo(new[] { "s_play_instrument_invalid_instrument" }));
     }
 
     sealed class Sound : IInstrumentSound

@@ -110,7 +110,6 @@ public sealed partial class InstrumentManager
     public event Action<int> InstrumentSet;
     public event Action<int, int> ScorePlayStarted;
     public event Action ScorePlayEnded;
-    public event Action EnsembleCancelledEvent;
     public event Action<byte> ComposeResult;
     public event Action<long> ScoreMade;
     public event Action<long, string> ScoreTextShown;
@@ -144,8 +143,9 @@ public sealed partial class InstrumentManager
     int GetSlot(int key, in Voice v)
     {
         if (slotOfKey.TryGetValue(key, out int s)) return s;
-        if (key == 0) { slotOfKey[0] = 0; slotUsed[0] = true; return 0; }
+        // AllocSlot @0x140d0a1a0: a drum part (Voice::IsRemote) takes slot 9 before key 0 takes slot 0
         if (v.Percussion != 0) { remoteKeys.Add(key); slotOfKey[key] = DrumSlot; return DrumSlot; }
+        if (key == 0) { slotOfKey[0] = 0; slotUsed[0] = true; return 0; }
         for (int i = 1; i <= 0xb; i++)
         {
             if (i == DrumSlot || slotUsed[i]) continue;
@@ -169,10 +169,11 @@ public sealed partial class InstrumentManager
         foreach (var kv in slotOfKey.ToArray()) RemoveSlot(kv.Key, kv.Value);
         slotOfKey.Clear(); remoteKeys.Clear(); Array.Clear(slotUsed);
         Refs = 0;
+        flags = 0; // instrumentmanager.cpp:1139
     }
 
     void AddRef() { if (++Refs == 1) MusicDuck(true); }
-    void Release() { if (Refs > 0 && --Refs == 0) MusicDuck(false); }
+    void Release() { if (Refs > 0) Refs--; if (Refs == 0) MusicDuck(false); }
 
     // ---- recv PlayInstrument (OnPacket @0x140d061b0) ----------------------------------------------------------------
     public void OnPacket(InstrumentMessage m)
@@ -203,20 +204,20 @@ public sealed partial class InstrumentManager
                 if (slot == NoSlot) return;
                 int bt = baseTime;
                 int start = s.StartTick + 300 + bt;
-                Sound.ProgramChange(slot, s.GmProgram);
+                if (s.Percussion == 0) Sound.ProgramChange(slot, s.GmProgram);
                 Sound.PlayScore(slot, s.Kind, s.Text, start);
                 OnPerformStart(s.Owner, start, EndOf(s, start), s.Remote);
                 return;
             }
             case InstrumentMessage.EnsembleCancelled:
                 PlayModeReset?.Invoke();
-                EnsembleCancelledEvent?.Invoke();
                 SetPcState(StateIdle);
                 return;
             case InstrumentMessage.Stop st:
             {
                 int key = st.Owner == local ? 0 : st.Key;
-                if (slotOfKey.TryGetValue(key, out int slot)) RemoveSlot(key, slot);
+                if (!slotOfKey.TryGetValue(key, out int slot)) return; // instrumentmanager.cpp:435: no slot, no end
+                RemoveSlot(key, slot);
                 if (st.ScoreEnded) OnPerformEnd(st.Owner);
                 return;
             }
@@ -246,8 +247,8 @@ public sealed partial class InstrumentManager
         return start + ScoreDuration(it);
     }
 
-    /// <summary>GetMusicDuration (item.cpp): a custom score's own time, else the table's play time.</summary>
-    public static int ScoreDuration(Item it) => it.Record is { HasMusic: true, MusicTitle.Length: > 0 } r ? r.MusicDuration : it.Data.MusicPlayTime;
+    /// <summary>GetMusicDuration (item.cpp:2426): a custom score's own time (0 without a music block), else the table's play time.</summary>
+    public static int ScoreDuration(Item it) => it.Data.CustomNote ? (it.Record is { HasMusic: true } r ? r.MusicDuration : 0) : it.Data.MusicPlayTime;
 
     // ---- the item rules --------------------------------------------------------------------------------------------
     /// <summary>CItem::FUN_140528980: an item that is not expired; a score item also with a use left and, when custom, a written block in state 0 or 1.</summary>
@@ -257,7 +258,7 @@ public sealed partial class InstrumentManager
         if (it.ExpiryTime > 0 && it.ExpiryTime <= ServerTime() && !it.Data.IsPetItem && !it.Data.HasMaidId) return false;
         if (!it.Data.IsScoreItem) return true;
         bool custom = it.Data.CustomNote;
-        bool empty = custom && (it.Record == null || !it.Record.HasMusic || (it.Record.MusicTitle.Length == 0 && it.Record.MusicWriter.Length == 0));
+        bool empty = custom && (it.Record == null || !it.Record.HasMusic || it.Record.MusicWriter.Length == 0); // IsEmpty: the writer string only (itemsocketsystemutil.cpp:1794)
         if (!empty && (it.Record?.RemainUses ?? 0) < 1) return false;
         if (custom && (it.Record is not { HasMusic: true } m || m.MusicState > 1)) return false;
         return true;
@@ -271,6 +272,7 @@ public sealed partial class InstrumentManager
     {
         if (!Ensemble) return false;
         var inst = FindItem(InstrumentUid);
+        if (inst == null) return false; // instrumentmanager.cpp:602: no item, no notice
         if (!IsValid(inst)) { Notice("s_play_instrument_invalid_instrument"); return false; }
         if (LocalObjectId() == 0 || Category() is not { } cat) return false;
         int slot = GetSlot(0, new Voice(LocalObjectId(), cat.GmId, cat.PercussionId));
@@ -283,7 +285,7 @@ public sealed partial class InstrumentManager
             SetPcState(StateNotes);
         }
         if (cat.PercussionId != 0) note = cat.PercussionId;
-        int msg = NoteMessage(0, note, 100);
+        int msg = NoteMessage(slot, note, 100); // instrumentmanager.cpp:643: NoteOn(nSlot, ...)
         Sound.NoteMessage(slot, msg);
         Send(PlayInstrumentRequest.Note(msg));
         return true;
@@ -293,20 +295,25 @@ public sealed partial class InstrumentManager
     public bool NoteOff(int note)
     {
         if (Category() is not { } cat || cat.IsPercussion) return false;
-        int msg = NoteMessage(0, note, 0);
-        if (slotOfKey.TryGetValue(0, out int slot)) Sound.NoteMessage(slot, msg);
+        int msg = NoteOffMessage(0, note, 0); // instrumentmanager.cpp:660: NoteOff(0, ...) sent to slot 0
+        Sound.NoteMessage(0, msg);
         Send(PlayInstrumentRequest.Note(msg));
         return true;
     }
 
-    /// <summary>The MIDI short message the packets carry: 0x90 | channel, note, velocity.</summary>
-    public static int NoteMessage(int channel, int note, int velocity) => 0x90 | (channel & 0xf) | ((note & 0x7f) << 8) | ((velocity & 0x7f) << 16);
+    /// <summary>CMidiMessage::NoteOn (midimessage.cpp:59): 0x90 | channel, note, velocity.</summary>
+    public static int NoteMessage(int channel, int note, int velocity) => 0x90 | (channel & 0xf) | ((note & 0xff) << 8) | ((velocity & 0xff) << 16);
 
-    bool CheckScorePlay(long scoreUid)
+    /// <summary>CMidiMessage::NoteOff (midimessage.cpp:65): 0x80 | channel, note, velocity.</summary>
+    public static int NoteOffMessage(int channel, int note, int velocity) => 0x80 | (channel & 0xf) | ((note & 0xff) << 8) | ((velocity & 0xff) << 16);
+
+    /// <summary>PlayScore checks the score first (instrumentmanager.cpp:671-691), PlayEnsemble the instrument first (:724-744).</summary>
+    bool CheckScorePlay(long scoreUid, bool instrumentFirst = false)
     {
         var score = FindItem(scoreUid);
+        if (instrumentFirst && !IsValid(FindItem(InstrumentUid))) { Box("s_play_instrument_invalid_instrument"); return false; }
         if (!IsValid(score)) { Box("s_play_instrument_invalid_music_score"); return false; }
-        if (!IsValid(FindItem(InstrumentUid))) { Box("s_play_instrument_invalid_instrument"); return false; }
+        if (!instrumentFirst && !IsValid(FindItem(InstrumentUid))) { Box("s_play_instrument_invalid_instrument"); return false; }
         return score.Data.IsScoreItem;
     }
 
@@ -323,7 +330,7 @@ public sealed partial class InstrumentManager
     public bool PlayEnsemble(long scoreUid)
     {
         if (!InParty()) { Box("s_play_instrument_ui_need_party_for_ensemble"); return false; }
-        if (!CheckScorePlay(scoreUid)) return false;
+        if (!CheckScorePlay(scoreUid, instrumentFirst: true)) return false;
         ScoreUid = scoreUid;
         Send(PlayInstrumentRequest.PlayEnsemble(InstrumentUid, scoreUid));
         SetPcState(StateEnsemble);

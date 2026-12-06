@@ -308,6 +308,53 @@ public class WriteMusicDialogTests
         finally { File.Delete(path); }
     }
 
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void A_file_past_the_note_limit_shows_the_uncut_total_and_still_loads_the_cut_text(string set)
+    {
+        var r = Open(set, noteMax: 10);
+        var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "gd-limit-" + Guid.NewGuid().ToString("N") + ".ms2mml");
+        try
+        {
+            File.WriteAllText(path, "<ms2><melody><![CDATA[\nL4 CDEFGABCD\n]]></melody><chord index=\"1\"><![CDATA[\nL4 CD\n]]></chord></ms2>");
+            Assert.That(r.C.LoadMmlFile(path), Is.True);
+            Assert.That(r.Boxes.Last().Msg, Is.EqualTo(Ms2.Quest.ClientFormat.Format(Tx("s_writemusic_error_loadfile_maxlength"), 12, 10)), "the total counts the uncut melody");
+            r.C.RefreshPianoRoll();
+            Assert.That(r.C.Drawn.Count, Is.EqualTo(7), "the cut melody L4 CDEFGAB loads; no chord once the melody fills the limit");
+        }
+        finally { File.Delete(path); }
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void Loading_text_clears_the_dirty_flag_and_skips_empty_parts(string set)
+    {
+        var r = Open(set);
+        r.Host.Set(r.Host.Entity, "m_dirtyMusicScore", true);
+        r.C.LoadText(":L4 CDEF::L4 GAB");
+        Assert.That(Rt.ToBoolean(r.Host.Get(r.Host.Entity, "m_dirtyMusicScore")), Is.False, "SetTabFromText clears the dirty flag");
+        r.C.RefreshPianoRoll();
+        Assert.That(r.C.Drawn.Count, Is.EqualTo(7), "every written part draws");
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void Closing_without_a_preview_keeps_the_live_slot_and_go_first_zeroes_the_timer(string set)
+    {
+        var r = Open(set);
+        r.C.OnClickPlayStart(7, r.Tabs("L1 C"), 0);
+        r.Tick += 1500;
+        r.Settle();
+        Assert.That(r.C.OnCallback("onClickPlayGoFirstAndPause", null), Is.True);
+        Assert.That(r.C.Playing, Is.False);
+        var timer = r.Host.Child("m_timer", r.Host.Child("m_playingMusic"));
+        Assert.That(Rt.ToString(r.Host.Get(timer, "text")), Is.EqualTo(Ms2.Quest.ClientFormat.Format(Tx("s_writemusic_text_playtimer_cur"), 0, 0)));
+        r.M.OnPacket(new InstrumentMessage.ScoreStart(0, 0, 5, default, 100, 40, 0, false, ""));
+        Assert.That(r.M.SlotOf(0), Is.EqualTo(0));
+        r.C.Close();
+        Assert.That(r.M.SlotOf(0), Is.EqualTo(0), "closing with no preview playing leaves the shared key 0 slot");
+    }
+
     // ---- the session (the score item) ------------------------------------------------------------------------------
     [Test]
     public void A_blank_score_cannot_open_while_a_written_one_is_viewed_and_the_reverse()
