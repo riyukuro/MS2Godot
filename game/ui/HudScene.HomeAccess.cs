@@ -121,14 +121,6 @@ public partial class HudScene
         ChatLog.AddSystemLine(text, TalkKind.SystemNotice);
     }
 
-    static void FreeMovie(ref MovieDialog m)
-    {
-        if (m == null) return;
-        m.Host.Unload();
-        m.QueueFree();
-        m = null;
-    }
-
     /// <summary>UIHomeSummonDialog::vfunc_13's Return (the main Return key, DIK 0x1c); its Esc is the walk's (EscapeKey).</summary>
     bool HomeSummonKeys(InputEventKey k)
     {

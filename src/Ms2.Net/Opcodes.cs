@@ -53,7 +53,6 @@ public enum Inbound : ushort {
     FieldMaid = 0x9D,             // RecvOp FieldMaid (commonfiles/opcodes.h:165): CSceneStateGame::OnFieldMaid (scenestategame.cpp:1714) -> CFieldMaidManager::OnPacket
     UserMaid = 0x9E,              // RecvOp UserMaid (commonfiles/opcodes.h:166): CSceneStateGame::OnUserMaid (scenestategame.cpp:1717) -> CUserMaidManager::OnPacket
     MaidCraftItem = 0xA9,         // RecvOp MaidCraftItem (commonfiles/opcodes.h:177): CNetworkService (networkservice.cpp:693) -> CManufactureManager::OnPacket
-    HomeAction = 0xEA,            // RecvOp HomeAction (commonfiles/opcodes.h:238): CSceneStateGame::OnHomeAction @0x141738b40 (scenestategame.cpp:8321)
     HomeInvite = 0xF8,            // RecvOp HomeInvite (commonfiles/opcodes.h:251): CSceneStateGame::OnHomeInvite @0x14173a990 (scenestategame.cpp:6591)
     PlayerHost = 0x105,           // RecvOp PlayerHost (commonfiles/opcodes.h:262): CSceneStateGame::FUN_14173b5a0 (scenestategame.cpp:5086)
     TreeWatering = 0x118,         // RecvOp TreeWatering (commonfiles/opcodes.h:279): CSceneStateGame::OnTreeWatering @0x14173ce30 (scenestategame.cpp:6773)
@@ -238,7 +237,7 @@ public enum Inbound : ushort {
     SyncWorld = 0x10F,          // RecvOp SyncWorld (commonfiles/opcodes.h:271): CSceneStateMulti::OnServerTimePacket @0x14174fcc0 (scenestatemulti.cpp:766)
     WorldTimeSync = 0x110,      // RecvOp WorldTimeSync (commonfiles/opcodes.h:272): CNetworkService::OnWorldTimeSync @0x14153a8a0 (networkservice.cpp:806)
     BirthdayCard = 0x111,       // RecvOp BirthdayCard: CSceneStateGame::OnBirthdayCard @0x14173c7a0 (scenestategame.cpp:6683); GMS2 0x113
-    HomeAction = 0xEA,          // RecvOp HomeAction (commonfiles/opcodes.h:238): CSceneStateGame::OnHomeAction @0x141738b40 (scenestategame.cpp:8321); only u8 10 (the UGC OX quiz event, FUN_140dff600) is read; GMS2 0xEC
+    HomeAction = 0xEA,          // RecvOp HomeAction (commonfiles/opcodes.h:238): CSceneStateGame::OnHomeAction @0x141738b40 (scenestategame.cpp:8321); read by HomeActionPacket: kinds 4, 8, 11, 12 (the home notices) and 10 (the UGC OX quiz event, FUN_140dff600); GMS2 0xEC
     FieldWar = 0x11F,           // RecvOp FieldWar (commonfiles/opcodes.h:286): CSceneStateGame::OnFieldWar @0x14173dfd0 (scenestategame.cpp:9102); GMS2 0x121
     WorldChampion = 0x11E,      // RecvOp WorldChampion (commonfiles/opcodes.h:285): UIWorldChampionRewardDialog::OnPacket, registered in its ctor (uiworldchampionrewarddialog.cpp:195); GMS2 0x120
     HideAndSeek = 0x12B,        // RecvOp HideAndSeek (commonfiles/opcodes.h:296): CSceneStateGame::OnHideAndSeek @0x14173e5b0 (scenestategame.cpp:5208); GMS2 0x12D

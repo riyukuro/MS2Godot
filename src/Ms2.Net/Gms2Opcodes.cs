@@ -65,7 +65,6 @@ static class Gms2Opcodes {
         [Inbound.FieldMaid] = 0x9F,      // data/names/opcodes-kms2.tsv: recv 0x9d -> 0x9f FieldMaid (by-model, shift 2)
         [Inbound.UserMaid] = 0xA0,       // recv 0x9e -> 0xa0 UserMaid (by-model, shift 2)
         [Inbound.MaidCraftItem] = 0xAB,  // recv 0xa9 -> 0xab MaidCraftItem (by-model, shift 2; upstream Manufacturer)
-        [Inbound.HomeAction] = 0xEC,     // recv 0xea -> 0xec HomeAction (by-model, shift 2; upstream ResponseHomeAction)
         [Inbound.HomeInvite] = 0xFA,     // recv 0xf8 -> 0xfa HomeInvite (confirmed, shift 2; upstream InviteToHome)
         [Inbound.PlayerHost] = 0x107,    // recv 0x105 -> 0x107 PlayerHost (by-model, shift 2)
         [Inbound.TreeWatering] = 0x11A,  // recv 0x118 -> 0x11a TreeWatering (by-model, shift 2)
