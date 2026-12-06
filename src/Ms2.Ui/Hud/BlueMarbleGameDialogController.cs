@@ -60,6 +60,7 @@ public sealed class BlueMarbleGameDialogController : UiController
     bool Loaded => Host?.Entity != null && !IsClosed;
 
     string T(string key) => Model.Tables.Common(key) ?? "";
+    string Loc(string key) => Host.Player.Translate?.Invoke("$" + key) ?? key;
 
     /// <summary>OnLoadInit (@0x140f217f0): Mapleopoly 0.</summary>
     public override void OnLoadComplete()
@@ -117,7 +118,8 @@ public sealed class BlueMarbleGameDialogController : UiController
         consumeItemCount = m.ConsumeItemCount;
         if (!Loaded) return;
         string name = Model.Tables.StringTableText(1, consumeItemId) ?? "";
-        Host.SetChildText("m_warning", ClientFormat.Format(T("s_bluemarble_warning"), name, consumeItemCount));
+        // a Flash key: FUN_140f24320("$s_bluemarble_warning", ...) (uibluemarblegamedialog.cpp:201)
+        Host.SetChildText("m_warning", ClientFormat.Format(Loc("s_bluemarble_warning"), name, consumeItemCount));
         SetBoard(m.Cells);
         SendRewards(position);
         UpdateCoinCount();
