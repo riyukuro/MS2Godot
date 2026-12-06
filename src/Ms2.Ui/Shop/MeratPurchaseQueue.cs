@@ -104,6 +104,11 @@ public sealed class MeratPurchaseQueue
     /// lost. Without a run (the bill closed after the finish already ran) it does nothing.</summary>
     public void Cancel() { if (running) Finish(true); }
 
+    /// <summary>CMeratMarketMan::OnDialogClosed(0x4ec1) (@0x140d5a200, meratmarketman.cpp:1602), the market closed (also through
+    /// CloseMarketAndClearAds on the field leave): FinishPendingPurchases(1) with no run test, so the bill dialog (0x4f17) closes
+    /// and a queue that never started is forgotten too.</summary>
+    public void MarketClosed() => Finish(true);
+
     /// <summary>FinishPendingPurchases: the running flag off, the bill dialog closed; a cancel forgets the queue, else the box.</summary>
     void Finish(bool cancel)
     {

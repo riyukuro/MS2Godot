@@ -2006,7 +2006,7 @@ public partial class HudScene : Node, IUiStageHost
         var live = Ms2Godot.Net.LiveSession.Instance;
         if (live == null) return;
         live.MeratHeld.CloseMarketAndClearAds();
-        liveShop?.Purchases.Cancel();
+        liveShop?.Purchases.MarketClosed();
     }
 
     /// <summary>

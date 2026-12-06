@@ -119,7 +119,7 @@ public partial class HudScene
                 live.MeratHeld.Updated -= updated;
                 // OnDialogClosed(0x4ec1) (meratmarketman.cpp:1602): the page lists cleared and the pending buys finished
                 live.MeratHeld.ClearLists();
-                liveShop?.Purchases.Cancel();
+                liveShop?.Purchases.MarketClosed();
             }
             m.Host.Unload();
             m.QueueFree();

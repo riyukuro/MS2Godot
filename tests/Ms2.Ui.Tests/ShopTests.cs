@@ -515,6 +515,22 @@ public class ShopTests
     }
 
     [Test]
+    public void MeratMarketCloseFinishesTheQueueWithoutARun()
+    {
+        // OnDialogClosed(0x4ec1) (meratmarketman.cpp:1602): FinishPendingPurchases(1) closes the bill (0x4f17) and clears the
+        // queue even when no run is going; the link-lost Cancel keeps its run test
+        var q = new MeratPurchaseQueue();
+        int billClosed = 0;
+        q.CloseBill = () => billClosed++;
+        q.Queue(new MeratPurchaseQueue.Pending { Buy = new MeretMarketBuy { Kind = 4, PremiumId = 1, Quantity = 1 } }, 4);
+        q.Cancel();
+        Assert.That((q.Count, billClosed), Is.EqualTo((1, 0)), "Cancel only ends a run");
+        q.MarketClosed();
+        Assert.That(q.Running, Is.False);
+        Assert.That((q.Count, billClosed), Is.EqualTo((0, 1)));
+    }
+
+    [Test]
     [GameData]
     public void MeratAnswerOfAnotherRowIsIgnoredAndAnOutOfRangeIndexFinishes()
     {

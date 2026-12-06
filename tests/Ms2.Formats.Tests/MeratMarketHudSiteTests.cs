@@ -47,6 +47,9 @@ public class MeratMarketHudSiteTests
         Assert.That(close, Is.GreaterThanOrEqualTo(0));
         Assert.That(clear, Is.GreaterThan(close), "after the closable dialogs");
         Assert.That(Body(hud, "void CloseMarketAndClearAds()"), Does.Contain("MeratHeld.CloseMarketAndClearAds()"));
+        // OnDialogClosed(0x4ec1) runs FinishPendingPurchases(1) with no run test: the bill closes and an unstarted queue goes
+        Assert.That(Body(hud, "void CloseMarketAndClearAds()"), Does.Contain("Purchases.MarketClosed()"));
+        Assert.That(Text("ui/HudScene.MeratMarkets.cs"), Does.Contain("liveShop?.Purchases.MarketClosed();"));
     }
 
     [Test]
