@@ -75,6 +75,30 @@ public class QuizDialogsTests
         Assert.That(rt.Errors, Is.Empty);
     }
 
+    // uiquizdialog.cpp:171/119: the page's vfunc_13 is GotoAndPlay("show"/"hide") (asmovieclip.cpp:111). The "hide" label plays the
+    // page out, and the movie's own last hide frame makes it invisible, so the page is gone some frames after the deadline.
+    [Test, GameData]
+    public void TheDeadlinePlaysThePageOut()
+    {
+        Setup();
+        long now = 1000;
+        var c = new QuizDialogController { TickMs = () => now, Sound = _ => { } };
+        var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000, c.Libraries);
+        p.StageW = 1920; p.StageH = 1200;
+        var h = new UiHost(p, c, new UiModel(tables)) { ClientStageW = 1920, ClientStageH = 1200 };
+        Assert.That(h.Load(), Is.True, c.Movie + " load: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 3; i++) p.Tick();
+        c.OnQuizPacket(new QuizQuestion("cat", "q", "", 4));
+        var q = h.Child("m_question");
+        for (int i = 0; i < 40; i++) p.Tick();
+        Assert.That(h.Get(q, "visible"), Is.EqualTo(true), "the page stays up after its opening");
+        now = 5000; c.Update();
+        Assert.That(c.Deadline, Is.EqualTo(0));
+        for (int i = 0; i < 40; i++) p.Tick();
+        Assert.That(h.Get(q, "visible"), Is.EqualTo(false), "the hide label ran to its last frame");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
     [Test, GameData]
     public void TheCountdownWaitsForTheFifthSecond()
     {

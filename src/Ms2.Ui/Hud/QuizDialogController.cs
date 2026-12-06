@@ -202,7 +202,7 @@ public sealed class QuizDialogController : UiController
             NestedText(q, "questionText", "textField", question);
             NestedText(q, "categoryText", "textField", category);
             countDown?.SetRemain(seconds);
-            Invoke13(q, "show");
+            PlayLabel(q, "show");
         }
         else if (mode == 1)
         {
@@ -212,15 +212,15 @@ public sealed class QuizDialogController : UiController
             GotoMark(a, "correctMark1", mark);
             GotoMark(a, "correctMark2", mark);
             NestedText(a, "answerText", "textField", answer);
-            Invoke13(a, "show");
+            PlayLabel(a, "show");
         }
     }
 
-    /// <summary>vfunc_13(name): the movie's method on the page clip. Scaleform's Invoke of a method the movie does not declare does
-    /// nothing, and the quiz movies of the two data sets declare "show" and "hide" on different clips.</summary>
-    void Invoke13(object clip, string method)
+    /// <summary>ASMovieClip::vfunc_13 @0x1422c2220 (asmovieclip.cpp:111): GotoAndPlay(label) on the page clip. The page's "show" label
+    /// plays its opening, "hide" its closing, which ends with the page made invisible by the movie's own frame script.</summary>
+    void PlayLabel(object clip, string label)
     {
-        if (clip != null && Host.Has(clip, method)) Host.Invoke(clip, method);
+        if (clip != null) Host.Invoke(clip, "gotoAndPlay", label);
     }
 
     /// <summary>SetNestedChildText(root, clip, field, text).</summary>
@@ -243,8 +243,8 @@ public sealed class QuizDialogController : UiController
         if (Host?.Entity == null || deadline == 0) return;
         countDown?.Tick();
         if (TickMs() < deadline) return;
-        if (mode == 0) Invoke13(Host.Child("m_question"), "hide");
-        else if (mode == 1) Invoke13(Host.Child("m_answer"), "hide");
+        if (mode == 0) PlayLabel(Host.Child("m_question"), "hide");
+        else if (mode == 1) PlayLabel(Host.Child("m_answer"), "hide");
         countDown?.Hide();
         deadline = 0;
     }
