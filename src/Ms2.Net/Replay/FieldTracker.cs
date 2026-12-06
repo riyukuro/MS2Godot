@@ -127,6 +127,9 @@ public sealed class FieldTracker {
     /// <summary>Stat packets the reader could not take (a body shorter than the count's branch reads).</summary>
     public int StatDrops;
 
+    /// <summary>The last such packet's description (opcode, size, reader and exception), null while none was dropped.</summary>
+    public string LastStatDrop;
+
     /// <summary>The wire numbering the packets arrive in (the connection's profile).</summary>
     public ProtocolProfile Profile = ProtocolProfile.Kms2525;
 
@@ -249,7 +252,7 @@ public sealed class FieldTracker {
                     if (st.IsHealth) Events.Enqueue(new NpcHpEvent(Time, id, st.Current, st.Max, st.Values[1]));
                     if (st.AttackSpeeds is { } asp) Events.Enqueue(new NpcAttackSpeedEvent(Time, id, asp[2]));
                 } else if (isPc) {
-                    try { Events.Enqueue(new UserStatEvent(Time, PcStat.Read(p.Reader()))); } catch { StatDrops++; }
+                    try { Events.Enqueue(new UserStatEvent(Time, PcStat.Read(p.Reader()))); } catch (Exception e) { StatDrops++; LastStatDrop = Ms2.Net.Wire.InboundFault.Describe(p, Profile, e); }
                 }
                 break;
             }

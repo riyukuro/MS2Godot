@@ -94,6 +94,19 @@ public class FieldTrackerTests {
     }
 
     [Test]
+    public void ADroppedPlayerStatKeepsItsCause() {
+        var w = new ByteWriter();
+        w.WriteInt(77); w.WriteByte(0); w.WriteByte(2);
+        w.WriteByte(4); w.WriteLong(1000);   // the count names two rows; the body ends inside the first
+        var t = new FieldTracker();   // the PC's stat reader is one for both profiles
+        AddUser(t, 77, 2);
+        t.Events.Clear();
+        t.Inbound(Packet(Inbound.Stat, Bytes(w)));
+        Assert.That(t.StatDrops, Is.EqualTo(1));
+        Assert.That(t.LastStatDrop, Does.Contain("PcStat.Read").And.Contain("(15 bytes)"));
+    }
+
+    [Test]
     public void PlayerStatFullBlockRoutesToUserStat() {
         // PC::vfunc_90's 0x23 branch: the block FieldAddUser also carries (the kms2525 server's StatsPacket.Update(entity)
         // broadcast), three stat rows of health and the four speeds
