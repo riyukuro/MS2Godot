@@ -5511,6 +5511,8 @@ public partial class LiveSession
                 long Count(int id) { long n = 0; foreach (var e in live.Items.All) if (e.Id == id) n += e.Amount; return n; }
                 async Task<long> Give(int id, string extra)
                 {
+                    // the upstream GMS2 server's item command has no --socket: it rolls the open sockets itself (most often none)
+                    if (live.GameProfile.IsGms2) extra = System.Text.RegularExpressions.Regex.Replace(extra, @" --socket \d+", "");
                     var known = live.Items.All.Select(e => e.Uid).ToHashSet();
                     hud.SubmitChatLine($"/item {id}{extra}");
                     await until(() => live.Items.All.Any(e => e.Id == id && !known.Contains(e.Uid)), 60 * 5); await frames(30);
@@ -5552,7 +5554,14 @@ public partial class LiveSession
                     {
                         int gear = int.Parse(a[1]);
                         hud.SubmitChatLine("/player currency meso 50000000"); await frames(60);
-                        long g0 = await Give(gear, " --socket 0 --rarity 4"), g1 = await Give(gear, " --socket 0 --rarity 4"), g2 = await Give(gear, " --socket 0 --rarity 4");
+                        // the pieces match the source's open socket count (EnableSocketUnlockFunction); the GMS2 server rolls each copy's open
+                        // sockets, so it gets six copies and the largest group of one open count gives the source and the pieces
+                        var copies = new List<long>();
+                        for (int k = live.GameProfile.IsGms2 ? 6 : 3; k > 0; k--) copies.Add(await Give(gear, " --socket 0 --rarity 4"));
+                        var group = copies.GroupBy(u => live.Items.Get(u)?.Socket?.Gems.Count ?? -1).OrderByDescending(x => x.Count()).First().ToList();
+                        if (group.Count < 3) { Check($"unlock: three copies of {gear} with one open socket count", false); break; }
+                        long g0 = group[0], g1 = group[1], g2 = group[2];
+                        if (live.GameProfile.IsGms2) await Give(40100001, " --amount 200");   // the GMS2 server takes the fee as crystal fragments (tag CrystalPiece), not meso
                         Check($"unlock: the socket window opened on its unlock page", await SocketTab(2));
                         int l0 = Locked(g0);
                         if (hud.ItemSocketSystemScripted()?.Page is not Ms2.Ui.Hud.SocketUnlockPage page) { Check("unlock: the unlock page is shown", false); break; }
@@ -5581,7 +5590,10 @@ public partial class LiveSession
                     case "enhgem":      // enhgem:<gear>:<gem>: the put on / off page: the gear, the gem (its box), then the socket's remove (its box)
                     {
                         int gear = int.Parse(a[1]), gem = int.Parse(a[2]);
-                        long g = await Give(gear, " --socket 1"); await Give(gem, "");
+                        // GMS2: upstream rolls the sockets, so the gear the unlock step opened is taken when the bag has it
+                        long g = live.GameProfile.IsGms2 && live.Items.All.FirstOrDefault(e => e.Id == gear && e.Socket?.Gems.Count > 0
+                                     && (e.Socket.Gems[0] == null || e.Socket.Gems[0].GemId == 0)) is { } open ? open.Uid : await Give(gear, " --socket 1");
+                        await Give(gem, "");
                         long n0 = Count(gem);
                         Check($"gem: the socket window opened on its put on / off page", await SocketTab(1));
                         if (hud.ItemSocketSystemScripted()?.Page is not Ms2.Ui.Hud.GemStoneManagePage page) { Check("gem: the put on / off page is shown", false); break; }
@@ -5703,7 +5715,7 @@ public partial class LiveSession
                     case "enhsocket":      // the use asks the server (type 0 opens the window with the count and chance); the gear dropped; onClickAction
                     {
                         int scroll = int.Parse(a[1]), gear = int.Parse(a[2]);
-                        long g = await Give(gear, " --socket 0"); await Give(scroll, "");   // no socket unlocked: the scroll has one to open
+                        long g = await Give(gear, " --socket 0 --rarity 4"); await Give(scroll, "");   // no socket unlocked: the scroll has one to open; rarity 4: the scroll's rank (epic)
                         long s0 = Count(scroll);
                         Use(scroll);
                         await until(() => hud.ItemSocketScrollOpenScripted(), 60 * 5); await frames(60);
