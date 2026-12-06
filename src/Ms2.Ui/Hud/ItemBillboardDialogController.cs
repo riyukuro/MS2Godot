@@ -215,11 +215,11 @@ public sealed class ItemBillboardDialogController : UiController
         _ => "s_special_item_billboard_install_fail",
     };
 
-    /// <summary>FUN_140c33fd0 (SendItemBillboard): the remove button asks the server for the billboard of the owner (mode 8), from GM level 50.</summary>
+    /// <summary>FUN_140c33fd0 (SendItemBillboard): the GM remove button removes the owner's billboard (mode 8), from GM level 50.</summary>
     public void SendRemove()
     {
         if (GmLevel() < RemoveGmLevel) return;
-        Send(ItemBillboardRequest.ForOwner(Info.Owner));
+        Send(ItemBillboardRequest.GmRemove(Info.Owner));
     }
 
     /// <summary>
@@ -244,7 +244,7 @@ public sealed class ItemBillboardDialogController : UiController
         if (title.Length < 1 || description.Length < 1) { Notice(ClientFormat.Format(Common(0x8b3), 1)); return false; }
         if (title.Length > MaxTitle || description.Length > MaxDescription) return false;
         if ((CheckTitle(title) ?? CheckDescription(description)) is { } bad) { Notice(bad); return false; }
-        // StringFormat(L"{0}'{1}'{2}", title, description, home): the bool is written as an int by the exe's formatter (STILL-OPEN: not seen on the wire)
+        // StringFormat(L"{0}'{1}'{2}", title, description, home): the bool is written as an int by the exe's formatter (fmt/format.h:118)
         LastInstallInfo = title + "'" + description + "'" + (home ? "1" : "0");
         var box = MessageBoxQueue.Create(1, Common("s_special_item_billboard_install_info"), null, "");
         box.ItemUid = ItemUid;

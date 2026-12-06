@@ -1,6 +1,7 @@
 using Ms2.Avm2.Flash;
 using Ms2.Avm2;
 using Ms2.Formats.Pack;
+using Ms2.Formats.World;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
 
@@ -334,8 +335,32 @@ public class UgcItemEditDialogTests
     [Test] public void TheNameLimitsComeFromTheConstants() {
         Packs();
         var t = new GameTables(packs, "en");
-        Assert.That(t.UgcNameLengthMin, Is.GreaterThan(0));
-        Assert.That(t.UgcNameLengthMax, Is.GreaterThan(t.UgcNameLengthMin));
+        var k = FeatureElements.Constants(packs);
+        Assert.That(t.UgcNameLengthMin, Is.EqualTo(k.Int("UgcNameLengthMin", 3)));
+        Assert.That(t.UgcNameLengthMax, Is.EqualTo(k.Int("UgcNameLengthMax", 14)));
+        Assert.That(t.UgcShopSellMinPrice, Is.GreaterThanOrEqualTo(0));
+        Assert.That(t.UgcShopSellMaxPrice, Is.GreaterThanOrEqualTo(t.UgcShopSellMinPrice));
+    }
+
+    [GameData]
+    [Test] public void AFullBagStopsAWearableDesignButNotAnInstallOne() {
+        var r = new Rig();
+        r.C.HasBagRoom = _ => false;
+        r.Ready();
+        if (r.Count == 0) Assert.Ignore("the movie's count starts at 0");
+        Assert.That(r.C.OnClickMake(0), Is.False, "a wearable item needs a free bag slot");
+        Assert.That(r.Terms, Is.Empty);
+        r.C.ContentKind = _ => 2;
+        Assert.That(r.C.OnClickMake(0), Is.True, "an install item skips the bag check");
+        Assert.That(r.Terms, Has.Count.EqualTo(1));
+    }
+
+    [GameData]
+    [Test] public void ClosingForgetsTheEditedItem() {
+        var r = new Rig();
+        r.C.EditItemUid = 77;
+        r.C.Close();
+        Assert.That(r.C.EditItemUid, Is.Zero, "the next design is a new item, not the old one's edit");
     }
 
     [GameData]

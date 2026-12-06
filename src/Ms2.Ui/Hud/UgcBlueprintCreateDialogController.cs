@@ -58,8 +58,7 @@ public sealed class UgcBlueprintImageViewer : IUgcViewer
 /// <item>The server's answer reaches <see cref="OnItemEditComplete"/>: a box with the item, and its button closes the dialog.</item>
 /// </list>
 /// STILL-OPEN: the item upload's post (FUN_141882020, the SOAP item upload, through <see cref="SendItemUpload"/>), SaveIconImage (the icon's
-/// copy, <see cref="SaveIconImage"/>), the fee text's currency icon (FUN_1418fec00), the default price of the table's market maximum
-/// (a client constant), the item entry's owner name (a common resource) and the feature 0xe9 host.
+/// copy, <see cref="SaveIconImage"/>), the fee text's currency icon (FUN_1418fec00), the item entry's owner name (a common resource) and the feature 0xe9 host.
 /// </summary>
 public sealed class UgcBlueprintCreateDialogController : UiController
 {

@@ -265,9 +265,9 @@ static class Gms2Opcodes {
         [Inbound.DpsStat] = 0x88,           // upstream SendOp DpsStat
         [Inbound.MyInfo] = 0xB0,            // upstream SendOp MyInfo
         [Inbound.PotentialAbility] = 0xC0,  // upstream SendOp PotentialAbility
-        [Inbound.PlayInstrument] = 0xC9,    // opcodes-kms2.tsv (by-model, shift 2)
-        [Inbound.UgcItemTitle] = 0xFF,      // opcodes-kms2.tsv (by-model, shift 2)
-        [Inbound.PlayerHost] = 0x107,       // opcodes-kms2.tsv (by-model, shift 2)
+        [Inbound.PlayInstrument] = 0xC9,    // upstream SendOp PlayInstrument
+        [Inbound.UgcItemTitle] = 0xFF,      // opcodes-kms2.tsv (inferred, by-model, shift 2; no upstream name)
+        [Inbound.PlayerHost] = 0x107,       // upstream SendOp PlayerHost
     };
     public static readonly Dictionary<Outbound, ushort> OutboundNumbers = new() {
         [Outbound.RequestItemCreate] = 0x15,

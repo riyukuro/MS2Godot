@@ -134,7 +134,7 @@ public class InstrumentBillboardPacketTests
     [Test]
     public void ItemBillboardRequests()
     {
-        Assert.That(Bytes(ItemBillboardRequest.ForOwner(0x0102030405)), Is.EqualTo(new byte[] { 8, 5, 4, 3, 2, 1, 0, 0, 0 }));
+        Assert.That(Bytes(ItemBillboardRequest.GmRemove(0x0102030405)), Is.EqualTo(new byte[] { 8, 5, 4, 3, 2, 1, 0, 0, 0 }));
         Assert.That(Bytes(ItemBillboardRequest.Envelope(258)), Is.EqualTo(new byte[] { 1, 2, 1, 0, 0 }));
     }
 }

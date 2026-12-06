@@ -58,7 +58,7 @@ public sealed class UgcItemViewer : IUgcViewer
 /// </list>
 /// STILL-OPEN: the avatar models of the preview (CreateAvatar, ChangeModel, ShowAvatar, the camera, the capture and the screenshot), the
 /// design row fields of FillDesignEntry / FillEditItemEntry, SetDesignPrice's sale text, the sale rate of GetDesignPrice (CGameRule), the
-/// voucher box's layout (FUN_140d74b20), the gender of the first filter (FUN_140222b30), the item upload's post (SendItemUpload ->
+/// voucher box's layout (FUN_140d74b20), the item upload's post (SendItemUpload ->
 /// FUN_141882020 for the item kinds: the SOAP body of an equip, cube or mount), the guide trigger and the make sound.
 /// </summary>
 public sealed class UgcItemEditDialogController : UiController, IMessageBoxListener
@@ -92,8 +92,8 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
     public Func<UgcDesignInfo, long> UnitPrice = d => d.SalePrice;
     /// <summary>CBanTextChecker::FUN_140225630: the message of a banned name, null when the name passes.</summary>
     public Func<string, string> BanText = _ => null;
-    /// <summary>FUN_140ebcc20: the install item may be made (false shows the host's own notice).</summary>
-    public Func<int, bool> CanMakeInstall = _ => true;
+    /// <summary>FUN_140ebcc20 (uimeratmarketcommon.cpp:425-453): the bag has a free slot for the item's tab (false: the host shows box 0xa01).</summary>
+    public Func<int, bool> HasBagRoom = _ => true;
     /// <summary>The first voucher item of the player (tag 5): its name, null without one.</summary>
     public Func<string> Voucher = () => null;
     /// <summary>The vouchers of the player (GetItemCountByTag(5)).</summary>
@@ -217,6 +217,7 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
         Manager.OnUploadResult(DialogId);
         Kind = 0; Image = -1; ModelIndex = -1; ItemId = 0; ItemUid = 0; Capturing = false; CaptureRect = default;
         Dirty = 0; EventSale = false; ImagesPerPage = 0; MadeItem = null;
+        EditItemUid = 0; // m_spEditItem = 0
     }
 
     /// <summary>vfunc_72 (@0x141b3d1b0), each frame: a design list flagged 2 calls updateDesignData.</summary>
@@ -436,7 +437,8 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
         if (EditItemUid == 0)
         {
             price = Price(design, count);
-            if (ContentKind(ItemId) == 2 && !CanMakeInstall(ItemId)) return false;
+            // uiugcitemeditdialog.cpp:1781-1789: only an item that is not an install item checks the bag
+            if (ContentKind(ItemId) != 2 && !HasBagRoom(ItemId)) return false;
         }
         if (!Manager.IsCurrentUploadFile(image)) { Manager.Box?.Invoke(0x2e2, this, "noexist"); return false; }
         string voucher = price > 0 ? Voucher() : null;

@@ -106,6 +106,9 @@ public sealed partial class GameTables
         BeautyStyleExpandSlotCount1time = (int)k.Float("BeautyStyleExpandSlotCount1time", BeautyStyleExpandSlotCount1time);
         UgcShopSellMinPrice = (long)k.Float("UGCShopSellMinPrice", UgcShopSellMinPrice);
         UgcShopSellMaxPrice = (long)k.Float("UGCShopSellMaxPrice", UgcShopSellMaxPrice);
+        // unit_1402ab440_constantsblocks.cpp:936-937: the minimum floors at 0, the maximum at the minimum
+        UgcShopSellMinPrice = Math.Max(0, UgcShopSellMinPrice);
+        UgcShopSellMaxPrice = Math.Max(UgcShopSellMinPrice, UgcShopSellMaxPrice);
         UgcShopAdFeeMerat = (long)k.Float("UGCShopAdFeeMerat", UgcShopAdFeeMerat);
         UgcShopSaleDay = (int)k.Float("UGCShopSaleDay", UgcShopSaleDay);
         BeautyStyleDefaultSlotCount = (int)k.Float("BeautyStyleDefaultSlotCount", BeautyStyleDefaultSlotCount);

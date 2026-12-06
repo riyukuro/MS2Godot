@@ -7,7 +7,7 @@ namespace Ms2.Ui.Hud;
 /// UIGameMakerMainDialog (client/ms2/uigamemakermaindialog.cpp, UI id 0x4f6f, type name "GameMakerMainDialog", movie
 /// uigamemakermaindialog): the script console of the game maker. vfunc_28 (@0x140c19520) takes OnOpen (a file dialog with the
 /// filter "Lua Script (*.lua)|*.lua|"; the chosen path is kept and its file name goes to the movie's "setLabel"), OnPlay (reads the
-/// kept file and sends Ugd, i16 0x1e and the text), OnConsole (nothing) and OnExecute (the command text; empty is ignored, else the
+/// kept file and sends Ugd, i16 0x1e and the text up to its first NUL), OnConsole (nothing) and OnExecute (the command text; empty is ignored, else the
 /// same Ugd packet). vfunc_43 (@0x140c19a30) puts the entity at align 8, (-5, -5).
 /// <para>STILL-OPEN: the Maple2 server has no Ugd handler; OnPlay with no kept path opens "" in the client (CFile::Open fails and
 /// throws); here nothing is sent then.</para>
@@ -61,7 +61,9 @@ public sealed class GameMakerMainDialogController : UiController
     void Play()
     {
         if (path.Length == 0) return;
-        if (ReadFile(path) is { } text) Send(new UgdScriptRequest(text));
+        if (ReadFile(path) is not { } text) return;
+        int end = text.IndexOf('\0');                          // WriteString of the read buffer: up to the first NUL (uigamemakermaindialog.cpp:84-87)
+        Send(new UgdScriptRequest(end >= 0 ? text[..end] : text));
     }
 
     void Execute(string command)

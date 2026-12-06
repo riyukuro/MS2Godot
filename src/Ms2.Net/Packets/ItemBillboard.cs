@@ -58,13 +58,13 @@ public abstract record ItemBillboardMessage
 }
 
 /// <summary>
-/// SendOp::ItemBillboard (0x9E; GMS2 0x9F): mode 8 asks for the billboard of an owner (UIItemBillBoardDialog::SendItemBillboard @0x140c33fd0, only at level 50 and
-/// above: i64 owner id), mode 1 opens a red envelope link of the chat (UIMessenger itemSelect/HongBao, uimessenger.cpp:4745: i32 envelope id).
+/// SendOp::ItemBillboard (0x9E; GMS2 0x9F): mode 8 is the GM remove of an owner's billboard (UIItemBillBoardDialog::SendItemBillboard @0x140c33fd0, only at GM level 50
+/// and above: i64 owner id), mode 1 opens a red envelope link of the chat (UIMessenger itemSelect/HongBao, uimessenger.cpp:4745: i32 envelope id).
 /// </summary>
 public sealed record ItemBillboardRequest(byte Mode, long Owner = 0, int EnvelopeId = 0) : IOutPacket
 {
     public Outbound Op => Outbound.ItemBillboard;
-    public static ItemBillboardRequest ForOwner(long owner) => new(8, owner);
+    public static ItemBillboardRequest GmRemove(long owner) => new(8, owner);
     public static ItemBillboardRequest Envelope(int id) => new(1, EnvelopeId: id);
     public void Write(ByteWriter w)
     {

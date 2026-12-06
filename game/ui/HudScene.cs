@@ -4347,6 +4347,11 @@ public partial class HudScene : Node, IUiStageHost
     /// the avatar preview and the item upload post (see <see cref="Ms2.Ui.Hud.UgcItemEditDialogController"/>), so those hooks stay at
     /// their defaults; the design rows are the UGCDesign table's.
     /// </summary>
+    /// <summary>CBanTextChecker::FUN_140225630: the UGC item name check bounded by UgcNameLengthMin / UgcNameLengthMax; null when it passes.</summary>
+    string UgcItemNameError(string text) =>
+        (partyNameChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language))
+            .CheckItemName(text, hudModel.Tables.UgcNameLengthMin, hudModel.Tables.UgcNameLengthMax, out var msg) == 0 ? null : msg ?? "";
+
     public Ms2.Ui.Hud.UgcItemEditDialogController OpenUgcItemEdit()
     {
         if (ugcItemEdit is { IsClosed: false }) return null;
@@ -4355,6 +4360,7 @@ public partial class HudScene : Node, IUiStageHost
         {
             Design = id => hudModel.Tables.UgcDesigns.Get(id)?.Info,
             Designs = () => hudModel.Tables.UgcDesigns.All.Select(r => r.Info).ToList(),
+            BanText = UgcItemNameError,   // uiugcitemeditdialog.cpp:1763
         };
         if (!c.Open()) return null;
         if (ugcItemEditMovie != null) { ugcItemEditMovie.Host.Unload(); ugcItemEditMovie.QueueFree(); ugcItemEditMovie = null; }
@@ -4388,7 +4394,7 @@ public partial class HudScene : Node, IUiStageHost
         {
             Design = id => hudModel.Tables.UgcDesigns.Get(id)?.Info,
             FindItem = uid => live?.Items.Get(uid) is { } e ? Ms2.Ui.Hud.InventoryController.ToItem(e, hudModel.Tables.Items) : null,
-            BanText = text => (partyNameChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language)).CheckCharacterName(text, out var msg, false) == 0 ? null : msg,
+            BanText = UgcItemNameError,   // uiitemblueprintcreatedialog.cpp:5399: FUN_140225630, the UGC item name check
             Send = p => live?.SendUgc(p),
         };
         c.OpenForItem(itemUid);

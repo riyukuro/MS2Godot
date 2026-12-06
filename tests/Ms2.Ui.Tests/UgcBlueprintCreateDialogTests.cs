@@ -262,4 +262,25 @@ public class UgcDesignTableTests
         Assert.That(UgcDesignTable.ConvertPriceType(0), Is.EqualTo(1));
         Assert.That(UgcDesignTable.Empty.Get(5), Is.Null);
     }
+
+    [Test] public void TheGameMakerPlaySendsTheFileUpToItsFirstNul() {
+        var sent = new List<IOutPacket>();
+        (string, string)? pick = ("a.lua", "a.lua");
+        var c = new GameMakerMainDialogController
+        {
+            Send = p => { sent.Add(p); return true; },
+            ChooseFile = done => done(pick),
+            ReadFile = p => p == "a.lua" ? "print(1)\0junk" : p == "b.lua" ? "print(2)" : null,
+        };
+        c.OnCallback("OnOpen", new object[0]);
+        Assert.That(c.OnCallback("onPlay", new object[0]), Is.True);
+        Assert.That(((UgdScriptRequest)sent[0]).Script, Is.EqualTo("print(1)"), "WriteString of the read buffer stops at the NUL");
+        pick = ("b.lua", "b.lua");
+        c.OnCallback("OnOpen", new object[0]);
+        c.OnCallback("onPlay", new object[0]);
+        Assert.That(((UgdScriptRequest)sent[1]).Script, Is.EqualTo("print(2)"));
+        Assert.That(c.OnCallback("onConsole", new object[0]), Is.True);
+        Assert.That(sent, Has.Count.EqualTo(2), "OnConsole sends nothing");
+        Assert.That(c.OnCallback("onNope", new object[0]), Is.False);
+    }
 }

@@ -105,7 +105,7 @@ public class ItemBillboardDialogTests
         Assert.That(low.Sent, Is.Empty);
         var high = Open(set, c => c.OnPacket(new ItemBillboardMessage.Info(Card())), gm: 50);
         high.C.SendRemove();
-        Assert.That(high.Sent, Is.EqualTo(new IOutPacket[] { ItemBillboardRequest.ForOwner(4455) }));
+        Assert.That(high.Sent, Is.EqualTo(new IOutPacket[] { ItemBillboardRequest.GmRemove(4455) }));
         var w = new Maple2.PacketLib.Tools.ByteWriter();
         high.Sent[0].Write(w);
         Assert.That(w.ToArray()[0], Is.EqualTo(8));

@@ -11,7 +11,7 @@ namespace Ms2.Ui.Items;
 /// ConvertPriceType @0x14088da20: 1 to 3, 2 to 9, 3 to 10, else 1), price, salePrice, marketMinPrice, marketMaxPrice (0 takes the default),
 /// dpOrder, category and saleTag. A later row of an item replaces the earlier one (CRBMap::SetAt); GetData (@0x14089e9f0) answers null
 /// for an item without a row.
-/// STILL-OPEN: the default of marketMaxPrice is a client constant (+0x4660 of the constants block) this port does not read; 0.
+/// The default of marketMaxPrice is UGCShopSellMaxPrice (constants +0x4660, clientconstants.h:350), which GameTables passes in.
 /// </summary>
 public sealed class UgcDesignTable
 {
