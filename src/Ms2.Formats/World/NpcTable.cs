@@ -340,7 +340,10 @@ public sealed class NpcTable
         }
     }
 
-    public NpcTable(PackSet packs, EffectDummyTable effectDummies, string language = null)
+    public NpcTable(PackSet packs, EffectDummyTable effectDummies, string language = null) : this(packs, effectDummies, language, share: true) { }
+
+    /// <summary>The table, its repeated values shared (<see cref="Share"/>) or, for a comparison, each row with its own.</summary>
+    internal NpcTable(PackSet packs, EffectDummyTable effectDummies, string language, bool share)
     {
         var dummies = effectDummies?.Default ?? Array.Empty<EffectDummy>();
         Func<XElement, XElement> pick = n => Ms2.Ui.FeatureElements.SelectEnvironment(packs, n);
@@ -356,6 +359,100 @@ public sealed class NpcTable
                 if (ParseRow(n, dummies, pick) is { } row) rows[row.Id] = row;
         }
         LoadNames(new GameStrings(packs, language ?? "en"));
+        if (share) Share(rows.Values);
+    }
+
+    /// <summary>
+    /// One object per repeated value over the rows, once after the load: the attribute strings (portraits, models, effects,
+    /// icons: KMS 8,295 rows hold ~5 MB of them, 0.7 MB distinct), the action and tag lists, the effect dummies and the dummy
+    /// lists. Nothing reads a row's lists or dummies to change them (the dummy merge clones before it parses), so a shared
+    /// value reads as the copy it replaces. The names and titles stay as the string tables hold them.
+    /// </summary>
+    internal static void Share(IEnumerable<NpcRow> rows)
+    {
+        var strings = new Dictionary<string, string>(StringComparer.Ordinal);
+        var lists = new Dictionary<string[], string[]>(SameStrings.Instance);
+        var dummies = new Dictionary<EffectDummy, EffectDummy>(SameDummy.Instance);
+        var dummyLists = new Dictionary<EffectDummy[], EffectDummy[]>(SameDummyList.Instance);
+        string S(string v)
+        {
+            if (string.IsNullOrEmpty(v)) return v;
+            ref var slot = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(strings, v, out bool had);
+            return had ? slot : slot = v;
+        }
+        string[] L(string[] v)
+        {
+            if (v == null || v.Length == 0) return v;
+            for (int i = 0; i < v.Length; i++) v[i] = S(v[i]);
+            ref var slot = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(lists, v, out bool had);
+            return had ? slot : slot = v;
+        }
+        foreach (var r in rows)
+        {
+            r.Kfm = S(r.Kfm); r.CollisionShape = S(r.CollisionShape); r.CorpseEffect = S(r.CorpseEffect);
+            r.MinimapIcon = S(r.MinimapIcon); r.Icon = S(r.Icon); r.ShopIcon = S(r.ShopIcon); r.Illust = S(r.Illust); r.Portrait = S(r.Portrait);
+            r.SoundStart = S(r.SoundStart); r.SoundEnd = S(r.SoundEnd); r.SoundDead = S(r.SoundDead);
+            r.DeadEffect = S(r.DeadEffect); r.DamageEffect = S(r.DamageEffect); r.CreateEffect = S(r.CreateEffect); r.KeepEffect = S(r.KeepEffect);
+            r.RegenEffect = S(r.RegenEffect); r.RankIcon = S(r.RankIcon); r.InteractFunction = S(r.InteractFunction);
+            r.InteractCastingAnimation = S(r.InteractCastingAnimation);
+            r.PropertyTags = L(r.PropertyTags); r.IdleActions = L(r.IdleActions); r.MoveActions = L(r.MoveActions);
+            r.DeadDefaultActions = L(r.DeadDefaultActions); r.DeadUpActions = L(r.DeadUpActions);
+            if (r.EffectDummies is not { Count: > 0 } ds) continue;
+            var list = new EffectDummy[ds.Count];
+            for (int i = 0; i < list.Length; i++)
+            {
+                var d = ds[i];
+                ref var slot = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(dummies, d, out bool had);
+                if (!had) { d.Name = S(d.Name); d.ParentNode = S(d.ParentNode); slot = d; }
+                list[i] = slot;
+            }
+            ref var shared = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(dummyLists, list, out bool hadList);
+            r.EffectDummies = hadList ? shared : shared = list;
+        }
+    }
+
+    /// <summary>Two string lists with the same items in the same order (ordinal).</summary>
+    internal sealed class SameStrings : IEqualityComparer<string[]>
+    {
+        public static readonly SameStrings Instance = new();
+        public bool Equals(string[] a, string[] b) => a.AsSpan().SequenceEqual(b);
+        public int GetHashCode(string[] a)
+        {
+            var h = new HashCode();
+            foreach (var s in a) h.Add(s, StringComparer.Ordinal);
+            return h.ToHashCode();
+        }
+    }
+
+    /// <summary>Two effect dummies a reader cannot tell apart: every field, the floats by their bits.</summary>
+    internal sealed class SameDummy : IEqualityComparer<EffectDummy>
+    {
+        public static readonly SameDummy Instance = new();
+        static int B(float f) => BitConverter.SingleToInt32Bits(f);
+        static bool V(System.Numerics.Vector3 a, System.Numerics.Vector3 b) => B(a.X) == B(b.X) && B(a.Y) == B(b.Y) && B(a.Z) == B(b.Z);
+        public bool Equals(EffectDummy a, EffectDummy b) => ReferenceEquals(a, b) || a != null && b != null
+            && string.Equals(a.Name, b.Name, StringComparison.Ordinal) && string.Equals(a.ParentNode, b.ParentNode, StringComparison.Ordinal)
+            && a.ApplyWorldTransform == b.ApplyWorldTransform && a.ApplyLocalScale == b.ApplyLocalScale
+            && V(a.Translate, b.Translate) && V(a.Rotation, b.Rotation) && B(a.Scale) == B(b.Scale);
+        public int GetHashCode(EffectDummy d) => HashCode.Combine(d.Name, d.ParentNode, B(d.Translate.X), B(d.Translate.Y), B(d.Translate.Z), B(d.Scale));
+    }
+
+    /// <summary>Two dummy lists holding the same dummy objects in the same order.</summary>
+    internal sealed class SameDummyList : IEqualityComparer<EffectDummy[]>
+    {
+        public static readonly SameDummyList Instance = new();
+        public bool Equals(EffectDummy[] a, EffectDummy[] b)
+        {
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++) if (!ReferenceEquals(a[i], b[i])) return false;
+            return true;
+        }
+        public int GetHashCode(EffectDummy[] a)
+        {
+            var h = new HashCode();
+            foreach (var d in a) h.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(d));
+            return h.ToHashCode();
+        }
     }
 
     /// <summary>A comma list of ints (XmlTokenList): skill ids, levels, buff codes, corpse rotations; the tokens that are not numbers are left out.</summary>
