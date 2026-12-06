@@ -3396,7 +3396,7 @@ public partial class LiveSession : Node
             }
             else if (game.Is(p, Inbound.ItemSocketSystem))
             {
-                var ys = ItemSocketSystemPacket.Read(p.Reader());   // CSceneStateGame::OnItemSocketSystem (@0x14173f550) + UIItemSocketSystemDialog (@0x140f69b50)
+                var ys = ItemSocketSystemPacket.Read(p.Reader(), GameProfile);   // CSceneStateGame::OnItemSocketSystem (@0x14173f550) + UIItemSocketSystemDialog (@0x140f69b50)
                 GD.Print($"live: item socket system op {ys.Op}");
                 ApplySocketGem(ys);
                 ItemSocketSystemReceived?.Invoke(ys);

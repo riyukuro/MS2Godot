@@ -22,7 +22,8 @@ public static class ItemSocketSystemOp {
 /// 3 and 7 (FUN_140629d60): i64 the equipment uid, u8 the slot (0xff: none), i64 the item uid, f32 the success rate;
 /// 5 (FUN_140629a30): i64 the equipment uid, u8 slot, u8 success, u8 the grade, i64 the gem uid, bool + the gem;
 /// 9 (FUN_140628a00): i64 item uid, u8 slot, bool + the gem;
-/// 11 (FUN_140628be0): i64 item uid, u8 slot, i64 the gem item's uid;
+/// 11 (FUN_140628be0): i64 item uid, u8 slot, i64 the gem item's uid (the GMS2 server's UnequipGemstone writes no gem uid;
+///   the gem item comes back through its own item add);
 /// 13 (FUN_1406295b0): i64 uid, socket, i64 uid, socket, bool + the second item's transfer;
 /// 16: nothing (the pages refresh their ingredient counts);
 /// 18 (vfunc_8 @0x140f6c930): u8 the operation, i32 the result code.
@@ -39,7 +40,7 @@ public sealed record ItemSocketSystemPacket(byte Op) {
     public ItemSocket Socket { get; init; }
     /// <summary>1 and 13: the transfer block when present (13: of the target).</summary>
     public ItemTransfer Transfer { get; init; }
-    /// <summary>3: the staged item; 5, 7: the gem item; 11: the gem item now in the bag.</summary>
+    /// <summary>3: the staged item; 5, 7: the gem item; 11: the gem item now in the bag (0 on GMS2).</summary>
     public long ItemUid { get; init; }
     /// <summary>3 and 7: the success rate.</summary>
     public float Rate { get; init; }
@@ -56,7 +57,7 @@ public sealed record ItemSocketSystemPacket(byte Op) {
     public byte ErrorOp { get; init; }
     public int Result { get; init; }
 
-    public static ItemSocketSystemPacket Read(ByteReader r) {
+    public static ItemSocketSystemPacket Read(ByteReader r, ProtocolProfile profile = null) {
         byte op = r.ReadByte();
         var p = new ItemSocketSystemPacket(op);
         switch (op) {
@@ -82,7 +83,8 @@ public sealed record ItemSocketSystemPacket(byte Op) {
                 if (r.ReadBool()) p = p with { Gem = ItemReader.ReadSocketGem(r) };
                 break;
             case ItemSocketSystemOp.UnequipGemResult:
-                p = p with { Uid = r.ReadLong(), Slot = r.ReadByte(), ItemUid = r.ReadLong() };
+                p = p with { Uid = r.ReadLong(), Slot = r.ReadByte() };
+                if (profile?.IsGms2 != true) p = p with { ItemUid = r.ReadLong() };
                 break;
             case ItemSocketSystemOp.TransferResult: {
                 p = p with { Uid = r.ReadLong(), Socket = ItemReader.ReadSocket(r), TargetUid = r.ReadLong(), TargetSocket = ItemReader.ReadSocket(r) };
