@@ -78,6 +78,8 @@ public sealed partial class NpcEmoticons : CanvasLayer
         public GemEquip Gems;
         /// <summary>The PC's side of the buddy badge (its couple effect system, PC m_spCouple11d8).</summary>
         public CouplePc Couple;
+        /// <summary>The PC's emoticon actor (PC::vfunc_83's entity), made on first use.</summary>
+        public EmoticonController.Actor Emo;
     }
 
     /// <summary>
@@ -162,6 +164,23 @@ public sealed partial class NpcEmoticons : CanvasLayer
     public PopupProfileImageController Profiles => profiles;
     /// <summary>The live field's layer, while it is in the tree (the HUD's chat shows its lines through it).</summary>
     public static NpcEmoticons Live { get; private set; }
+
+    /// <summary>
+    /// FUN_140b87ad0's step for one field PC (the own one too): its emoticon (PC::vfunc_83) as kind 3 with the card's movie,
+    /// started. False when the PC is not here or the emoticon movie is not loaded.
+    /// </summary>
+    public bool ShowPcMicrogame(int objectId, string movie)
+    {
+        if (controller == null || !pcs.TryGetValue(objectId, out var x)) return false;
+        x.Emo ??= new EmoticonController.Actor { ObjectId = objectId, IsPc = true, ActorAdded = true };
+        return controller.ShowKind(x.Emo, Ms2.Ui.Hud.MicroGameRpsState.EmoticonKind, movie) != null;
+    }
+
+    /// <summary>FUN_140b87cc0's step for one field PC: its emoticon stopped (vfunc_3), when it has one.</summary>
+    public void ClosePcMicrogame(int objectId)
+    {
+        if (controller != null && pcs.TryGetValue(objectId, out var x) && x.Emo != null) controller.StopActor(x.Emo);
+    }
     /// <summary>The per-frame cost (quest ticks and placing, not the movie's own frame) in ms, summed, and the frames counted.</summary>
     public double FrameMs;
     public int Frames;
@@ -511,6 +530,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
             balloons.RemovePc(pcs[gone].Balloon);
             profiles?.Remove(pcs[gone].Profile);      // FUN_141a8fbd0 (pcbase.cpp:895)
             s.PcHud.Detach(gone);
+            if (pcs[gone].Emo != null) controller?.Release(gone);     // RemoveEmoticonEntity (PCBase's teardown)
             byPcBalloon.Remove(pcs[gone].Balloon);
             pcOrder.Remove(pcs[gone]);
             pcs.Remove(gone);
@@ -519,7 +539,11 @@ public sealed partial class NpcEmoticons : CanvasLayer
         {
             if (!pcs.TryGetValue(id, out var x) || x.Root != v.Root)
             {
-                if (x != null) { x.Gems.CharEffect?.Remove(); balloons.RemovePc(x.Balloon); byPcBalloon.Remove(x.Balloon); profiles?.Remove(x.Profile); }
+                if (x != null)
+                {
+                    x.Gems.CharEffect?.Remove(); balloons.RemovePc(x.Balloon); byPcBalloon.Remove(x.Balloon); profiles?.Remove(x.Profile);
+                    if (x.Emo != null) controller?.Release(id);
+                }
                 var b = new ChatBalloonController.Actor
                 {
                     ObjectId = id,
@@ -795,7 +819,12 @@ public sealed partial class NpcEmoticons : CanvasLayer
             if (monologue != null && n.Monologue != null) monologue.Update(n.Monologue, monologueDelta);    // CNpc::vfunc_53
         }
         // GameObject m_unk_bc of the PCs: from the focus (the local player)
-        foreach (var x in pcOrder) if (IsInstanceValid(x.Root)) x.Balloon.Distance = eye.DistanceTo(x.Root.GlobalPosition);
+        foreach (var x in pcOrder)
+            if (IsInstanceValid(x.Root))
+            {
+                x.Balloon.Distance = eye.DistanceTo(x.Root.GlobalPosition);
+                if (x.Emo != null) x.Emo.Distance = x.Balloon.Distance;
+            }
         foreach (var (a, anchor) in spawnAnchors) a.Distance = eye.DistanceTo(anchor());
         if (profiles != null)
             foreach (var x in pcOrder)
@@ -837,8 +866,14 @@ public sealed partial class NpcEmoticons : CanvasLayer
     (float, float, float)? Project(EmoticonController.Actor a)
     {
         if (!layer) return null;
-        if (!byActor.TryGetValue(a, out var n) || !IsInstanceValid(n.Placed.Root)) return null;
-        var anchor = NpcPresence.Dummy(n.Placed, "Eff_UI") ?? n.Placed.Root.GlobalPosition;
+        Vector3 anchor;
+        if (a.IsPc)
+        {
+            if (!pcs.TryGetValue(a.ObjectId, out var pc) || pc.Emo != a || !IsInstanceValid(pc.Root)) return null;
+            anchor = pc.Anchor?.Invoke() ?? pc.Root.GlobalPosition;
+        }
+        else if (!byActor.TryGetValue(a, out var n) || !IsInstanceValid(n.Placed.Root)) return null;
+        else anchor = NpcPresence.Dummy(n.Placed, "Eff_UI") ?? n.Placed.Root.GlobalPosition;
         if (camera.IsPositionBehind(anchor)) return null;
         var p = camera.UnprojectPosition(anchor);
         float shift = field == null ? 0 : PlayerNameTag.PitchShift(field, anchor);

@@ -1241,6 +1241,8 @@ public sealed partial class RemoteLayer : Node3D
         pc.States.StunPaused = pc.SetStunPaused;                   // StateStun sub 0x41's FUN_14123d7a0("stun", 1 / 0)
         // StateEmotion / StateEmotionIdle: the emotion skill's row, the face item's group (PC::vfunc_69), the tag offset
         pc.States.Emotion = pc;
+        // StateMicroGameRps::vfunc_3's partner (WorldService::FindPCById, the own PC too): its feet the PC faces
+        pc.States.ActorPosition = id => id == Tracker.SelfObjectId ? LiveSession.Instance?.OwnClientPosition : PositionOf(id);
         pc.EmotionRowOf = EmotionRow;
         pc.EmotionGroupOf = () => EmotionGroup(equip.FaceItem(visual), r.Gender);
         // the state effects (StateEffectMgr::GetEffects, stateeffectmgr.cpp:116-146): the state's rows of the PC's gender and

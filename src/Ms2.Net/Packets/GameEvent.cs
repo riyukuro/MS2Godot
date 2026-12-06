@@ -56,7 +56,7 @@ public sealed record CollectItemGroupEvent(int Id, int EventId, string Name, lon
                                            GuildStorageItem Result);
 
 /// <summary>One GameEventRps (RpsContext::Read @0x1404008c0, commonfiles/gameeventcontext.cpp:1312): the event id, the title (m_strTitle), the
-/// reward rows, an int the client reads into m_20 and never uses (uirpseventdialog.cpp reads only m_48), the key (m_48) the play count (user value 0x708) and the received list (0x709) are held under, and the end time.</summary>
+/// reward rows, the ticket item id (m_20: the rps state's FUN_140b883c0 counts it in the inventory; the dialog reads only m_48), the key (m_48) the play count (user value 0x708) and the received list (0x709) are held under, and the end time.</summary>
 public sealed record RpsEvent(int Id, string Title, IReadOnlyList<RpsReward> Rewards, int UnreadValue, int Key, long EndTime);
 
 /// <summary>One GameEventCashAttend (gameeventcontext.cpp:497): the event id, its begin and end (unix times), the AttendGiftData table whose

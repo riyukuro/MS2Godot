@@ -2025,6 +2025,86 @@ public class RemotePcStatesTests {
         return e;
     }
 
+    static byte[] RpsTail(int partner, int card, int mode, string action) =>
+        new RpsSyncTail(partner, (sbyte) card, (sbyte) mode, action).ToBytes();
+
+    [Test] public void AnRpsRecordKeepsItsTailAndCard() {
+        // StateMicroGameRpsData::vfunc_2 (@0x1417c1620): the partner's object id, the card, the mode and the action follow
+        // the base record; GetRpsResult is the played card only while the PC is in state 0x3c
+        var sm = new RemotePcStates(new Body());
+        sm.Spawn(); Run(sm, 0.5f);
+        Assert.That(sm.RpsCard, Is.EqualTo(-1));
+        var tail = RpsTail(0x2002, 2, 1, "rps_scissors");
+        sm.Push(Rec(RemotePcStates.StateMicroGameRps, 0x9b, Vector3.Zero, Vector2.Zero, 0f, tail: tail));
+        Run(sm, 0.1f);
+        Assert.That((sm.Cur, sm.Sub), Is.EqualTo((0x3c, 0x9b)));
+        Assert.That(sm.RpsTail, Is.EqualTo(tail));
+        Assert.That(RpsSyncTail.TryRead(sm.RpsTail, out var t), Is.True);
+        Assert.That(t, Is.EqualTo(new RpsSyncTail(0x2002, 2, 1, "rps_scissors")));
+        Assert.That(sm.RpsCard, Is.EqualTo(2));
+        sm.Push(Rec(RemotePcStates.StateIdle, 1, Vector3.Zero, Vector2.Zero, 0f)); Run(sm, 0.1f);
+        Assert.That(sm.RpsCard, Is.EqualTo(-1), "out of the state");
+    }
+
+    [Test] public void AnRpsRecordOfAnotherSubOrCardEntersTheStateAgain() {
+        // StateMicroGameRps::vfunc_28 (@0x140b87100): another sub, or data whose card, mode or action differ
+        // (FUN_1417c16b0), forces the state; the same record only keeps it (the partner is not compared)
+        var sm = new RemotePcStates(new Body());
+        int entries = 0;
+        sm.StateChanged = st => { if (st == RemotePcStates.StateMicroGameRps) entries++; };
+        sm.Spawn(); Run(sm, 0.5f);
+        Push(0x9a, RpsTail(7, -1, -1, ""));
+        Push(0x9a, RpsTail(8, -1, -1, ""));
+        Assert.That(entries, Is.EqualTo(1));
+        Push(0x9b, RpsTail(8, 0, 0, "rps_rock"));
+        Assert.That(entries, Is.EqualTo(2), "another sub");
+        Push(0x9b, RpsTail(8, 0, 1, "rps_rock"));
+        Assert.That(entries, Is.EqualTo(3), "another mode");
+        Push(0x9b, RpsTail(8, 0, 1, "rps_win"));
+        Assert.That(entries, Is.EqualTo(4), "another action");
+        Push(0x9b, RpsTail(8, 0, 1, "rps_win"));
+        Assert.That(entries, Is.EqualTo(4));
+
+        void Push(int sub, byte[] tail) {
+            sm.Push(Rec(RemotePcStates.StateMicroGameRps, sub, Vector3.Zero, Vector2.Zero, 0f, tail: tail));
+            Run(sm, 0.1f);
+        }
+    }
+
+    [Test] public void AnRpsPcFacesItsPartnerAndPlaysTheStandThenTheCardsEmotion() {
+        // StateMicroGameRps::vfunc_3 (@0x140b86860): SetTargetYaw toward the partner (FUN_140a0b080(partner, actor, +Z): atan2
+        // + 90), a zero move; vfunc_9 (@0x140b86ea0): the stand at 0x99 / 0x9a (FUN_140b87a40, then the face rests), else
+        // the action's emotion animation (GetEmotionAnimation(m_str, 0)) unforced
+        var b = new Body();
+        var e = new Emo();
+        e.Anims[("rps_paper", 0)] = "Emotion_Rps_Paper_A";
+        e.Seqs["Emotion_Rps_Paper_A"] = (1.0, false);
+        var sm = new RemotePcStates(b) { Emotion = e };
+        var partner = new Vector3(0, 300, 0);
+        sm.ActorPosition = id => id == 0x2002 ? partner : null;
+        sm.Spawn(); Run(sm, 0.5f);
+        b.Current = -1; b.Played.Clear();
+        sm.Push(Rec(RemotePcStates.StateMicroGameRps, 0x9a, Vector3.Zero, Vector2.Zero, 0f, tail: RpsTail(0x2002, -1, -1, "")));
+        int rests = e.Rests;
+        Run(sm, 0.5f);
+        Assert.That(b.Played, Is.EqualTo(new[] { RemotePcStates.ActIdle }));
+        Assert.That(e.Rests, Is.GreaterThan(rests));
+        Assert.That(sm.TargetYaw, Is.EqualTo(180f).Within(1e-3f));
+        Assert.That(b.RotationZ, Is.EqualTo(180f).Within(1e-3f));
+        Assert.That(RemotePcStates.RpsFacing(Vector3.Zero, new Vector3(100, 0, 0)), Is.EqualTo(90f).Within(1e-4f));
+
+        sm.Push(Rec(RemotePcStates.StateMicroGameRps, 0x9b, Vector3.Zero, Vector2.Zero, 0f, yaw: 180, tail: RpsTail(0x2002, 1, 2, "rps_paper")));
+        Run(sm, 0.3f);
+        Assert.That(e.Played, Is.EqualTo(new[] { ("Emotion_Rps_Paper_A", false) }), "played once, unforced");
+        partner = new Vector3(-100, 0, 0);
+        Run(sm, 0.3f);
+        Assert.That(sm.TargetYaw, Is.EqualTo(270f).Within(1e-3f).Or.EqualTo(-90f).Within(1e-3f));
+        sm.ActorPosition = _ => null;
+        float yaw = sm.TargetYaw;
+        Run(sm, 0.1f);
+        Assert.That(sm.TargetYaw, Is.EqualTo(yaw), "no partner, no turn");
+    }
+
     [Test] public void ACoupleRecordKeepsItsEmotionAndTail() {
         // StateCoupleEmotionData::vfunc_2: the emotion is the record's m_n64, the StateSyncObjectCoupleEmotion fields
         // (requester i32, partner i32, animation u8, end vec3, start vec3) follow the base record

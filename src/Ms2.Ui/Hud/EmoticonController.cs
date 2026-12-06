@@ -15,8 +15,9 @@ namespace Ms2.Ui.Hud;
 /// <para>
 /// The status kind 2 is the talk's: <see cref="SetNpcNameTag"/> sets it and <see cref="TalkPageShown"/> drops it; it is
 /// the only kind the talk scene shows.
-/// STILL-OPEN: the PC emoticons (pc.cpp / mypc.cpp make them on demand; kind 3 is the microgame's, statemicrogame.cpp) have
-/// no caller here; their placement (<see cref="PcOffset"/>) is ported.
+/// The PC emoticons (PC::vfunc_83 @0x141657670, MyPC::vfunc_83 @0x141523570: GetEmoticonEntity on first use, kept as
+/// m_spA88) are made by <see cref="PcEntity"/>; the rock paper scissors state's cards are kind 3 (<see cref="ShowKind"/>,
+/// <see cref="StopActor"/>). STILL-OPEN: the PC's other kinds (no other caller is ported).
 /// </para>
 /// <para>
 /// The load gate (CNpc::vfunc_83 @0x1410903b0): with <see cref="ProgressiveLoading"/> an npc has no emoticon until its actor
@@ -296,6 +297,36 @@ public sealed class EmoticonController : UiController
         e.Icon = "";
         e.Actor = null;
         pool.AddLast(e);
+    }
+
+    // ---- the pc side (pc.cpp, mypc.cpp, statemicrogame.cpp) ----------------------------------------------------------
+
+    /// <summary>PC::vfunc_83 / MyPC::vfunc_83: the PC's entity (m_spA88), made by GetEmoticonEntity when it has none.</summary>
+    public Entity PcEntity(Actor a)
+    {
+        if (a == null) return null;
+        if (entities.TryGetValue(a.ObjectId, out var e) && e.Actor == a) return e;
+        return GetOrCreate(a);
+    }
+
+    /// <summary>
+    /// FUN_140b87ad0's step for one PC (@0x140b87ad0): its entity's kind (FUN_14192f8b0), icon (FUN_14192f8d0) and vfunc_2
+    /// (started, the timer running for m_64).
+    /// </summary>
+    public Entity ShowKind(Actor a, int kind, string icon)
+    {
+        var e = PcEntity(a);
+        if (e == null) return null;
+        e.Kind = kind;
+        e.Icon = icon ?? "";
+        Start(e);
+        return e;
+    }
+
+    /// <summary>FUN_140b87cc0's step for one PC (@0x140b87cc0): vfunc_3 on its entity (stopped, the clip hidden).</summary>
+    public void StopActor(Actor a)
+    {
+        if (a != null && entities.TryGetValue(a.ObjectId, out var e) && e.Actor == a) Stop(e);
     }
 
     // ---- the npc side (unit_14108e1e0_npcactorandvibrate.cpp) -------------------------------------------------------

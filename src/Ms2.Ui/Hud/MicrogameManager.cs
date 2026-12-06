@@ -20,8 +20,10 @@ public sealed record MicrogameBox(string Tag, string Text, string Name, int Valu
 /// (UIMessageBox::HandleRpsGameRequestButton @0x1419ffb20, HandleCoupleDanceRequestButton @0x1419fff10). The local player's micro game
 /// state (MyPC state ids 0x3b banner, 0x3c rock paper scissors, 0x45 couple dance, 1 idle) is kept here with its partner and sub state.
 /// The scene supplies the boxes, notices and the player's checks.
-/// STILL-OPEN: the character states' own animation and stage state machines (StateMicroGameRps::PlayCard,
-/// StateMicroGameCoupleDance::FUN_140b89510 / FUN_140b89880; only the dance stage is kept, <see cref="DanceRound"/>), the boxes'
+/// The own rock paper scissors state (StateMicroGameRps, its PlayCard and rounds) is the player's (<see cref="MicroGameRpsState"/>),
+/// following <see cref="StateChanged"/>.
+/// STILL-OPEN: the couple dance state's animation and stage machine (StateMicroGameCoupleDance::FUN_140b89510 / FUN_140b89880;
+/// only the dance stage is kept, <see cref="DanceRound"/>), the boxes'
 /// timer constant (m_boxSeconds), the reward notify dialog 0x4e5d, the buddy block check,
 /// the cube mode and sub scene checks, and the banner listeners' FUN_140b883c0 / FUN_140b884e0 / FUN_140b887b0 position and state
 /// checks (their delegates default to passing).

@@ -1,4 +1,5 @@
 using System.Numerics;
+using Ms2.Net.Packets;
 
 namespace Ms2.Net.Replay;
 
@@ -217,9 +218,18 @@ public sealed class RemotePcStates
     public const int StateNone = 0, StateIdle = 1, StateWalk = 2, StateLand = 4, StateFall = 5, StateJump = 6,
         StateSkill = 0x10, StateHold = 0x20, StateRide = 0x21, StateSwim = 0x1b, StateDead = 0xc, StateHit = 0xd,
         StateStun = 0x12, StateEmotion = 0xb, StateEmotionIdle = 0xf, StateCoupleEmotion = 0x3a, StateGrabTarget = 0x2b,
-        StateFallDamage = 0x1f, StateBanner = 0x3b;
+        StateFallDamage = 0x1f, StateBanner = 0x3b, StateMicroGameRps = 0x3c;
     /// <summary>StateBanner::vfunc_2's subs (@0x140b7eff0): 0x97 shows the banner, 0x98 takes it down.</summary>
     public const int SubBannerShow = 0x97, SubBannerHide = 0x98;
+
+    /// <summary>The last StateMicroGameRps record's StateSyncObjectMicroGameRps fields (<see cref="RpsSyncTail"/>: the
+    /// partner's object id, the card, the mode and the action), raw; kept until the next such record.</summary>
+    public byte[] RpsTail { get; private set; } = Array.Empty<byte>();
+    /// <summary>GetRpsResult (statemicrogame.cpp): -1 unless the PC is in StateMicroGameRps, else its played card
+    /// (GetPlayedCard @0x140b871c0, m_n1c).</summary>
+    public int RpsCard => Cur == StateMicroGameRps && RpsSyncTail.TryRead(RpsTail, out var t) ? t.Card : -1;
+    /// <summary>A field PC's position by object id (GetRpsPC's lookup of m_n18), null when it is not in the field.</summary>
+    public Func<int, Vector3?> ActorPosition;
 
     /// <summary>The last StateCoupleEmotion record's emotion (m_n64) and its raw StateSyncObjectCoupleEmotion fields
     /// (Ms2.Ui's CoupleEmotionState.ReadTail reads them); kept until the next such record.</summary>
@@ -1021,6 +1031,8 @@ public sealed class RemotePcStates
         // StateCoupleEmotionData::vfunc_2 (@0x140b7fbe0, statecoupleemotion.cpp:190-205): the emotion (m_n64) and the
         // StateSyncObjectCoupleEmotion fields (requester, partner, animation, end angles, start)
         if (r.State == StateCoupleEmotion) { CoupleEmotion = r.SkillId; CoupleTail = r.SpecialTail; }
+        // StateMicroGameRpsData::vfunc_2 (@0x1417c1620, state.cpp:2181-2189): the partner, card, mode and action
+        if (r.State == StateMicroGameRps) RpsTail = r.SpecialTail;
         // pActor->vfunc_59 (statemanager.cpp:637) -> PCBase::vfunc_59 (pcbase.cpp:1098-1112), the PC taken as ready (m_unk_b4):
         // in StateRide with a ridee (m_spB10) the record's state goes to the ridee's vfunc_59 and the rider keeps its own
         // (the ridee's manager takes only the ids it registered, ridee.cpp:365-374)
@@ -1068,7 +1080,14 @@ public sealed class RemotePcStates
     /// the record's m_n64).</summary>
     bool StateForces(SyncRecord r) => Cur == StateJump ? subs[StateJump] != r.Sub
         : Cur == StateCoupleEmotion ? subs[StateCoupleEmotion] != r.Sub    // StateCoupleEmotion::vfunc_28 @0x140b81f70
+        : Cur == StateMicroGameRps ? subs[StateMicroGameRps] != r.Sub || !RpsSame(r.SpecialTail)   // StateMicroGameRps::vfunc_28 @0x140b87100
         : Cur == StateEmotion && (!emotionData || emotionId != r.SkillId);
+
+    /// <summary>FUN_140b87210 -> StateMicroGameRpsData::FUN_1417c16b0: the kept data's card, mode and action are the record's
+    /// (false without data).</summary>
+    bool RpsSame(byte[] tail) =>
+        RpsSyncTail.TryRead(RpsTail, out var a) && RpsSyncTail.TryRead(tail, out var b)
+        && a.Card == b.Card && a.Mode == b.Mode && a.Action == b.Action;
 
     /// <summary>A swim gem put on this PC: the current state's vfunc_29 (SwimEffects.SwimGemEquipped).</summary>
     public void SwimGemEquipped() => SwimTubes.SwimGemEquipped(Cur, subs[Cur]);
@@ -1690,6 +1709,15 @@ public sealed class RemotePcStates
                 // statefalldamage.cpp:82-87): vfunc_68 with a zero move
                 MoveBy(Vector3.Zero, dt);
                 break;
+            case StateMicroGameRps:
+                // StateMicroGameRps::vfunc_3 (@0x140b86860): (FUN_140b88290 is MyPC's) with the partner found, SetTargetYaw
+                // toward it (FUN_140a0b080(partner, actor, +Z)'s z: atan2(dy, dx) + 90 degrees), then vfunc_68 with a zero move
+                if (RpsSyncTail.TryRead(RpsTail, out var rps) && ActorPosition?.Invoke(rps.Partner) is { } at)
+                {
+                    TargetYaw = RpsFacing(pc.Position, at);
+                    MoveBy(Vector3.Zero, dt);
+                }
+                break;
             case StateEmotion:
                 // StateEmotion::vfunc_3 (@0x1417c3fe0, stateemotionidle.cpp:300-322): no data does nothing; the learned
                 // test is MyPC's (FUN_1417b84b0); no loop goes to StateIdle, else a zero move
@@ -1823,6 +1851,7 @@ public sealed class RemotePcStates
                 break;
             case StateEmotionIdle: EmotionIdleFrame(dt); break;
             case StateCoupleEmotion: CoupleFrame?.Invoke(dt); break;
+            case StateMicroGameRps: RpsFrame(); break;
             case StateSwim:
                 // StateSwim::vfunc_9 (@0x1417fac90, stateswim.cpp:228-263), no ridee: StateSwim::vfunc_10
                 // (@0x1417fafb0, stateswim.cpp:266-270) sets m_f938 and PlayAnimation passes FUN_1416713c0().
@@ -1836,6 +1865,29 @@ public sealed class RemotePcStates
                 }
                 break;
         }
+    }
+
+    /// <summary>The yaw StateMicroGameRps::vfunc_3 turns a PC at <paramref name="actor"/> to, to face <paramref name="partner"/>
+    /// (FUN_140a0b080(partner, actor, +Z), ToEulerAnglesXYZ's z: atan2(dy, dx) in degrees plus 90).</summary>
+    public static float RpsFacing(Vector3 actor, Vector3 partner) =>
+        MathF.Atan2(partner.Y - actor.Y, partner.X - actor.X) * 180f / MathF.PI + 90f;
+
+    /// <summary>
+    /// StateMicroGameRps::vfunc_9 (@0x140b86ea0): in subs 0x99 / 0x9a FUN_140b87a40 plays the stand (the battle idle in the
+    /// battle stance) when it is not the one playing, then the face rests; in the others the action's emotion animation
+    /// (GetEmotionAnimation(m_str, 0)) through PlayAnimation(name, 1, false). Its EndOfSequence and FUN_140b87cc0 are MyPC's.
+    /// </summary>
+    void RpsFrame()
+    {
+        int sub = subs[StateMicroGameRps];
+        if (sub is 0x99 or 0x9a)
+        {
+            int key = pc.BattleStance ? ActBattleIdle : ActIdle;
+            if (!pc.IsAction(key)) { pc.PlayAction(key, pc.AnimSpeed, false); Emotion?.FaceRest(); }
+            return;
+        }
+        if (Emotion == null || !RpsSyncTail.TryRead(RpsTail, out var t) || string.IsNullOrEmpty(t.Action)) return;
+        if (Emotion.Animation(t.Action, 0) is { } anim) Emotion.Play(anim, false);
     }
 
     /// <summary>

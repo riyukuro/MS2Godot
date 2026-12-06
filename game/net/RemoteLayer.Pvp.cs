@@ -29,6 +29,18 @@ public sealed partial class RemoteLayer
         return null;
     }
 
+    /// <summary>WorldService::FUN_141bd1530 over the other players: the object id of the field's player with this character id;
+    /// null when none is here.</summary>
+    public int? ObjectOfCharacter(long characterId)
+    {
+        foreach (var r in users.Values)
+            if (r.CharacterId == characterId) return r.ObjectId;
+        return null;
+    }
+
+    /// <summary>StateMicroGameRps::GetPlayedCard of another player: the card its state 0x3c sync carries, -1 when none.</summary>
+    public int RpsCardOf(int objectId) => users.TryGetValue(objectId, out var r) && r.Pc != null ? r.Pc.States.RpsCard : -1;
+
     /// <summary>WorldService::FUN_141bd1530 over the other players, then PC::GetSubJob: the job code of the field's player with this
     /// character id; null when none is here.</summary>
     public int? SubJobOfCharacter(long characterId)

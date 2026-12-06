@@ -368,4 +368,42 @@ public class EmoticonTests
         Assert.That(Rt.ToNumber(h.Get(pc.Clip, "y")), Is.EqualTo(400 + c.PcOffset));
         Assert.That(Rt.ToNumber(h.Get(other.Clip, "y")), Is.EqualTo(400));
     }
+
+    /// <summary>
+    /// The rock paper scissors cards (FUN_140b87ad0): a PC's entity (PC::vfunc_83, made on demand) takes kind 3 and the card's
+    /// movie, started; it sits 90 above the PC's point (vfunc_6), stays over a chat balloon (vfunc_8's kind 3 exemption) and is
+    /// stopped by the state's exit (FUN_140b87cc0's vfunc_3).
+    /// </summary>
+    [Test]
+    [GameData]
+    public void ARpsCardShowsAsKindThreeOverThePc()
+    {
+        long now = 10_000;
+        var c = new EmoticonController { TickMs = () => now, PcOffset = -45 };
+        var h = Load(c);
+        var balloon = new ChatBalloonController.Entity { Active = true };
+        var a = new EmoticonController.Actor { ObjectId = 7, IsPc = true, ActorAdded = true, Distance = 100, Balloon = () => balloon };
+        Assert.That(c.PcEntity(a), Is.SameAs(c.PcEntity(a)), "made once, then kept");
+        var e = c.ShowKind(a, MicroGameRpsState.EmoticonKind, MicroGameRpsState.MovieOf(1));
+        Assert.That((e.Kind, e.Icon, e.Active), Is.EqualTo((3, "Emo_rpsgame_paper.swf", true)));
+        c.Process(At);
+        Assert.That(h.RT.Errors, Is.Empty);
+        Assert.That(e.Opened, Is.EqualTo("Emo_rpsgame_paper.swf"));
+        // Emoticon.open: a ".swf" name goes to loadSwf, a Loader in the static container (shown on its load's complete)
+        for (int i = 0; i < 3; i++) h.Player.Tick();
+        Assert.That(h.RT.Missing.Keys.Where(k => k.Contains("rpsgame")), Is.Empty);
+        var holder = h.Get(h.Get(e.Clip, "m_icon"), "staticContainer");
+        Assert.That(Rt.ToNumber(h.Get(holder, "numChildren")), Is.EqualTo(1));
+        var loader = h.Invoke(holder, "getChildAt", 0);
+        Assert.That(h.Get(h.Get(loader, "contentLoaderInfo"), "content"), Is.Not.Null, "the card's movie loads");
+        Assert.That(Rt.ToBoolean(h.Get(loader, "visible")), Is.True);
+        Assert.That(Rt.ToBoolean(h.Get(e.Clip, "visible")), Is.True, "kind 3 is shown over an active chat balloon");
+        Assert.That(Rt.ToNumber(h.Get(e.Clip, "y")), Is.EqualTo(400 + c.PcOffset - 90));
+        c.StopActor(a);
+        Assert.That((e.Active, Rt.ToBoolean(h.Get(e.Clip, "visible"))), Is.EqualTo((false, false)));
+        // another actor's stop leaves it
+        e = c.ShowKind(a, MicroGameRpsState.EmoticonKind, MicroGameRpsState.MovieOf(0));
+        c.StopActor(new EmoticonController.Actor { ObjectId = 7, IsPc = true });
+        Assert.That(e.Active, Is.True);
+    }
 }

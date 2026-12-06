@@ -62,7 +62,7 @@ public partial class Player
         public int GrabId; public string GrabNode;   // StateDataGrabTarget::vfunc_1: m_n64 and m_str70
         public int GlideSkill, GlideId; public short GlideLevel;   // StateGlideData::vfunc_1: m_n64, m_n68 and m_n6c
         public int Emotion;                          // StateEmotionData / StateEmotionIdleData::vfunc_1: m_n64
-        public byte[] CoupleTail; public int CoupleAni;   // StateSyncObjectCoupleEmotion's fields (statesyncobject.cpp:294-302)
+        public byte[] CoupleTail; public int CoupleAni;   // StateSyncObjectCoupleEmotion's fields (statesyncobject.cpp:294-302); state 0x3c's RpsSyncTail too
         public double Made; public float Time; public bool Sent; public int Cell = int.MaxValue;
         public bool InQueue;              // in the queued list until the next Flush
     }
@@ -124,7 +124,7 @@ public partial class Player
     {
         MoveState.Idle => 1, MoveState.Walk => 2, MoveState.Land => 4, MoveState.Fall => 5, MoveState.Jump => 6,
         MoveState.Ladder => 8, MoveState.Rope => 9, MoveState.Dead => 0xc, MoveState.Hit => 0xd, MoveState.Revival => 0x18, MoveState.Dash => 20, MoveState.Swim => 27, MoveState.SwimDash => 0x1c, MoveState.Climb => 29, MoveState.Hold => 0x20, MoveState.FallDamage => 0x1f, MoveState.TriggerEmotion => 0x35,
-        MoveState.Emotion => 0xb, MoveState.EmotionIdle => 0xf, MoveState.CoupleEmotion => 0x3a, MoveState.TriggerFollowNpc => 0x46, MoveState.Grab => 0x2b, MoveState.Glide => 0x1e, _ => 1,
+        MoveState.Emotion => 0xb, MoveState.EmotionIdle => 0xf, MoveState.CoupleEmotion => 0x3a, MoveState.TriggerFollowNpc => 0x46, MoveState.Grab => 0x2b, MoveState.Glide => 0x1e, MoveState.MicroGameRps => 0x3c, _ => 1,
     };
 
     /// <summary>The state's own sub id (FUN_14166cc80, mypc.cpp:2323): Walk 0x18 (statewalk.cpp:86; the gamepad 0x19 is not modelled), Swim 0x84,
@@ -149,6 +149,7 @@ public partial class Player
             MoveState.Dash => (byte)dsub,
             MoveState.EmotionIdle => EmotionIdleSubId,          // StateEmotionIdle m_n10 (0x6f, 0x70-0x72); StateEmotion's is 0
             MoveState.CoupleEmotion => (byte)Couple.Sub,        // StateCoupleEmotion m_n10 (0x93-0x96)
+            MoveState.MicroGameRps => (byte)Rps.Sub,            // StateMicroGameRps m_n10 (0x99-0x9d)
             _ => 0,
         };
     }
@@ -271,6 +272,8 @@ public partial class Player
             // StateCoupleEmotionData::vfunc_1 (statecoupleemotion.cpp:174-186): m_n64 the emotion, and the couple fields
             rec.CoupleTail = null;
             if (!skillNow && State == MoveState.CoupleEmotion && Couple.Active) { rec.Emotion = (int)Couple.Emotion; rec.CoupleTail = Couple.SyncTail(); rec.CoupleAni = Couple.Ani; }
+            // StateMicroGameRpsData::vfunc_1 (@0x1417c1590, state.cpp:2171-2179): the partner, card, mode and action
+            if (!skillNow && State == MoveState.MicroGameRps && Rps.Active) rec.CoupleTail = Rps.Tail.ToBytes();
             if (!skillNow && State == MoveState.TriggerFollowNpc) rec.Emotion = followNpc;   // StateDataTriggerFollowNpc::vfunc_1 (stateemotionidle.cpp:473-476): the npc id
             if (!skillNow && State == MoveState.Hold)
             {
@@ -313,6 +316,10 @@ public partial class Player
                 // StateCoupleEmotion::vfunc_22 (statecoupleemotion.cpp:733-753): another sub than the record's, or in 0x96
                 // another animation index
                 return current != null && (current.Sub != (byte)Couple.Sub || Couple.Sub == Ms2.Ui.Skills.CoupleEmotionState.Playing && current.CoupleAni != Couple.Ani);
+            case MoveState.MicroGameRps:
+                // StateMicroGameRps::vfunc_22 (@0x140b869c0): another sub than the record's, or other data (FUN_140b87210)
+                return current != null && (current.CoupleTail == null || !Ms2.Net.Packets.RpsSyncTail.TryRead(current.CoupleTail, out var rt)
+                    || Rps.RecordDiffers(current.Sub, rt));
             case MoveState.Swim:
                 if (Mount != null && syncClock - swimRideTick >= 1.0)
                 {

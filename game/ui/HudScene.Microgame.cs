@@ -18,8 +18,10 @@ namespace Ms2Godot.Ui;
 /// UIBannerEventListenerCoupleDance::vfunc_1 @0x140bac880) with that player's character id.
 /// The arcade mode of the dance buttons (PlayArcade mode 7) is shown by <see cref="OnPlayArcade"/>; its pick goes out as PlayArcade
 /// (<see cref="PlayArcadeDanceRequest"/>).
-/// STILL-OPEN: the character states' animation and stage machines, the PC emoticons (emo_rpsgame_paper / rock / scissors) and the
-/// open of the event window from the game menu.
+/// The own rock paper scissors state (StateMicroGameRps 0x3c, <see cref="Player.Rps"/>) follows the manager: its enter and leave,
+/// the round reset, the card (PlayCard) and the random chat line (FUN_140b877c0); the state's result, partner notice and exit come
+/// back here (<see cref="WireRpsPlayer"/>).
+/// STILL-OPEN: the couple dance state's animation and stage machine, and the open of the event window from the game menu.
 /// <para>
 /// The rock paper scissors emoticons hang on those states (statemicrogame.cpp). PlayCard (@0x140b87310) runs only at sub state 0x9a.
 /// It hides 0x4f60, keeps the card, the mode and the card's action name, and goes to 0x9b, where the PC plays that emotion. Once
@@ -76,8 +78,22 @@ public partial class HudScene
         };
         Action<MicrogameMessage> on = m.OnPacket;
         live.MicrogameReceived += on;
-        Action reset = () => { var c = EnsureMicroRps(); c.PopUp(); OpenMicroRps(); };
-        Action<RpsCardPlayed> card = _ => microRps?.Hide();
+        // ResetRound @0x140b876a0 (the state's round, then 0x4f60 popped up) and PlayCard @0x140b87310 (0x4f60 hidden once the
+        // sub and the ranges pass); without the own PC the dialog alone
+        Action reset = () =>
+        {
+            RpsReady(live)?.Rps.ResetRound();
+            var c = EnsureMicroRps(); c.PopUp(); OpenMicroRps();
+        };
+        Action<RpsCardPlayed> card = c =>
+        {
+            if (RpsReady(live) is not { } me || !me.Rps.Active) { microRps?.Hide(); return; }
+            if (me.Rps.Sub != MicroGameRpsState.SubRound || c.Mode > 3 || c.Card > 2 || c.Pick > 2) return;
+            microRps?.Hide();
+            me.Rps.PlayCard(c.Mode, c.Card, c.Pick, live.RpsGame());
+        };
+        // the own PC's state follows the manager's (vfunc_59(0x3c, partner, sub) and vfunc_59(1))
+        Action state = () => SyncRpsState(live);
         Action<DanceStartMessage> start = st =>
         {
             var c = EnsureMicroDance();
@@ -90,6 +106,7 @@ public partial class HudScene
         Action<GameEventVariable> steps = _ => OnCoupleDanceSteps();
         m.RpsRoundReset += reset;
         m.RpsCardPlay += card;
+        m.StateChanged += state;
         m.DanceStarted += start;
         m.DanceAnswered += answer;
         // PCBase::FUN_1416700b0 for the local player: its StateBanner shows the banner id, any other state takes it down
@@ -109,6 +126,7 @@ public partial class HudScene
             live.UserValues.UnregisterListener(CoupleDanceEventDialogController.StepsValueType, steps);
             m.RpsRoundReset -= reset;
             m.RpsCardPlay -= card;
+            m.StateChanged -= state;
             m.DanceStarted -= start;
             m.DanceAnswered -= answer;
             m.StateChanged -= ownBanner;
@@ -183,12 +201,88 @@ public partial class HudScene
     MicroGameRpsController EnsureMicroRps()
     {
         if (microRps != null) return microRps;
-        var c = new MicroGameRpsController { Send = p => Net.LiveSession.Instance?.SendMicrogame(p) };
+        var c = new MicroGameRpsController
+        {
+            Send = p => Net.LiveSession.Instance?.SendMicrogame(p),
+            RandChat = RpsRandomChat,
+        };
         c.Unloaded += () => FreeMovie(ref microRpsMovie);
         return microRps = c;
     }
 
     void OpenMicroRps() { if (microRpsMovie == null) OpenMovie(microRps, ref microRpsMovie); }
+
+    Player rpsPlayer;
+
+    /// <summary>The own PC with its rock paper scissors hooks, set the first time a PC is seen; null without one.</summary>
+    Player RpsReady(Net.LiveSession live)
+    {
+        if (CoupleReady(live) == null) return null;    // the player found, its partner lookup set (FindPCById)
+        if (rpsPlayer != player) WireRpsPlayer(player);
+        return player;
+    }
+
+    /// <summary>The state's reads (FUN_140b883c0's ticket, CGameRule::GetRps's game data) and what it hands back: the partner's
+    /// notice 0xd05, the result (FUN_140b87e00) and the exit (FUN_140b87cc0).</summary>
+    void WireRpsPlayer(Player me)
+    {
+        rpsPlayer = me;
+        me.RpsHasTicket = () => Net.LiveSession.Instance?.RpsTicket() == true;
+        me.RpsGame = () => Net.LiveSession.Instance?.RpsGame();
+        me.RpsPartnerLeft += () => SystemNoticeText(hudModel.Tables?.Common(MicroGameRpsState.NoticePartnerLeft) ?? "");
+        me.RpsResult += o => RpsShowResult(me, o);
+        me.RpsLeft += RpsClosed;
+    }
+
+    /// <summary>The manager's state on the own PC: entering 0x3c with the partner's object id and the sub (vfunc_59), leaving it
+    /// to idle. The state's own leave comes back through <see cref="RpsClosed"/>.</summary>
+    void SyncRpsState(Net.LiveSession live)
+    {
+        if (microgame == null || RpsReady(live) is not { } me) return;
+        bool inRps = microgame.State == MicrogameManager.StateRps;
+        if (inRps && !me.Rps.Active)
+        {
+            if (live.FieldObjectOfCharacter(microgame.Partner) is { } partner) me.EnterRps(partner, microgame.SubState);
+        }
+        else if (!inRps && me.Rps.Active) me.LeaveRps();
+    }
+
+    /// <summary>
+    /// FUN_140b87e00's shown part: FUN_140b87ad0 (@0x140b87ad0) gives each PC's emoticon kind 3 with its card's movie (the own card,
+    /// the partner's synced one; -1 shows nothing), then the line goes to chat 0x17 (GetStringByKey) and the result's notice.
+    /// </summary>
+    void RpsShowResult(Player me, RpsOutcome o)
+    {
+        if (Net.LiveSession.Instance is not { } live) return;
+        int partner = me.Rps.Partner;
+        if (World.NpcEmoticons.Live is { } emo)
+        {
+            if (MicroGameRpsState.MovieOf(o.Card) is { Length: > 0 } own) emo.ShowPcMicrogame(live.SelfObjectId, own);
+            if (MicroGameRpsState.MovieOf(live.RpsCardOf(partner)) is { Length: > 0 } theirs) emo.ShowPcMicrogame(partner, theirs);
+        }
+        if (o.MessageKey != null) live.SendChat(new UserChatRequest(MicroGameRpsState.ChatKind, MicroText(o.MessageKey), "", 0));
+        if (o.NoticeId != 0) SystemNoticeText(hudModel.Tables?.Common(o.NoticeId) ?? "");
+        if (Net.LiveSession.LiveCheck) GD.Print($"rps: result card {o.Card} partner card {live.RpsCardOf(partner)} line {o.MessageKey} notice 0x{o.NoticeId:x}");
+    }
+
+    /// <summary>vfunc_5's FUN_140b87cc0 (@0x140b87cc0): both PCs' emoticons stopped; the manager's state follows to idle.</summary>
+    void RpsClosed(int partner)
+    {
+        if (World.NpcEmoticons.Live is { } emo && Net.LiveSession.Instance is { } live)
+        {
+            emo.ClosePcMicrogame(live.SelfObjectId);
+            emo.ClosePcMicrogame(partner);
+        }
+        if (microgame?.State == MicrogameManager.StateRps) microgame.ToIdle();
+    }
+
+    /// <summary>UIMicroGameRps's onRandChat, FUN_140b877c0 (@0x140b877c0) of the own PC's state: a random play line to chat 0x17.</summary>
+    void RpsRandomChat()
+    {
+        if (Net.LiveSession.Instance is not { } live || player == null || !IsInstanceValid(player) || !player.Rps.Active) return;
+        if (MicroGameRpsState.RandomPlayMessage(live.RpsGame(), player.RpsRandom) is { } key)
+            live.SendChat(new UserChatRequest(MicroGameRpsState.ChatKind, MicroText(key), "", 0));
+    }
 
     MicroGameCoupleDanceController EnsureMicroDance()
     {

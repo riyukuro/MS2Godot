@@ -9,8 +9,9 @@ namespace Ms2.Ui.Hud;
 /// @0x140e66330 places the dialog and calls the movie's popUp, Hide @0x140e663b0 its hide. The movie's three buttons call
 /// onSelectCard(card), the bar's end onSelectTimeUp (the pick goes out, a random one when none was made, GetRandomRange(3, 0)), and
 /// a progress step onRandChat (the own player's random chat line while the round runs).
-/// STILL-OPEN: the dialog's place (UpdatePosition @0x140e664a0 reads two unrecovered constants relative to the player) and the
-/// OnRandChat player state function (FUN_140b877c0) are not ported; the owner places the dialog.
+/// onRandChat ends in the own PC state's FUN_140b877c0 (the owner's <see cref="RandChat"/>).
+/// STILL-OPEN: the dialog's place (UpdatePosition @0x140e664a0 reads two unrecovered constants relative to the player); the owner
+/// places the dialog.
 /// </summary>
 public sealed class MicroGameRpsController : UiController
 {
@@ -27,7 +28,7 @@ public sealed class MicroGameRpsController : UiController
     public Action<MicrogameSend> Send = _ => { };
     /// <summary>GetRandomRange(3, 0).</summary>
     public Func<int> RandomCard = () => Random.Shared.Next(3);
-    /// <summary>OnRandChat (the own player's chat line); the state function it ends in is not recovered.</summary>
+    /// <summary>OnRandChat: the own PC state's FUN_140b877c0 (a random play line to chat 0x17).</summary>
     public Action RandChat = () => { };
 
     /// <summary>m_nCard: the picked card, -1 for none.</summary>

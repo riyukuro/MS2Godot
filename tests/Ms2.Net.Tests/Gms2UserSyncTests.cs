@@ -21,6 +21,26 @@ public class Gms2UserSyncTests {
         Assert.That(UserSyncOut.Read(new ByteReader(kms.ToArray())).Records.Count, Is.EqualTo(1));   // KMS layout unchanged
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ARockPaperScissorsRecordCarriesItsPartnerCardModeAndAction(bool gms2) {
+        var profile = gms2 ? ProtocolProfile.Gms2 : ProtocolProfile.Kms2525;
+        // StateMicroGameRpsData::vfunc_1 (state.cpp:2171-2179): i32 partner, s8 card, s8 mode, unicode action after the sync
+        // number; the record after it still reads
+        var tail = new RpsSyncTail(0x2002, 1, 2, "rps_paper");
+        var o = new UserSyncOut { SyncNumber = 1, ServerTick = 10, ClientTick = 10 };
+        o.Records.Add((new StateSync { State = 60, SubState = 0x9b, SyncNumber = 4, SpecialTail = tail.ToBytes() }, 10));
+        o.Records.Add((new StateSync { State = 1, SubState = 1, SyncNumber = 5 }, 10));
+        var w = new ByteWriter(); o.Write(w, profile);
+        var back = UserSyncOut.Read(new ByteReader(w.ToArray()), profile);
+        Assert.That(back.Records, Has.Count.EqualTo(2));
+        Assert.That(RpsSyncTail.TryRead(back.Records[0].Record.SpecialTail, out var t), Is.True);
+        Assert.That(t, Is.EqualTo(tail));
+        Assert.That((back.Records[1].Record.State, back.Records[1].Record.SyncNumber), Is.EqualTo(((byte) 1, 5)));
+        Assert.That(RpsSyncTail.TryRead(new byte[7], out _), Is.False, "short");
+        Assert.That(RpsSyncTail.TryRead(new RpsSyncTail(1, -1, -1, "").ToBytes(), out var none) && none.Card == -1 && none.Action == "", Is.True);
+    }
+
     [Test] public void AnExplicitRecordServerTimeIsWrittenAsItIs() {
         var o = new UserSyncOut { SyncNumber = 3, ServerTick = 100, ClientTick = 200 };
         o.Records.Add((new StateSync { State = 1, Gms2ServerTick = 77 }, 150));
