@@ -401,7 +401,7 @@ public class MyInfoTests
         Assert.That(c.OnCallback("OnResetStatPoint", Array.Empty<object>()), Is.True);
         Assert.That(c.OnCallback("OnTitleChange", new object[] { 0 }), Is.False);
         Assert.That(c.OnCallback("onSymbolClick", Array.Empty<object>()), Is.False);
-        Assert.That(raised, Is.EqualTo(new[] { "OnTitleChange" }));
+        Assert.That(raised, Is.Empty, "OnTitleChange is the dialog's own (OnTitleChange @0x141a5a8d0 sends RequestUserEnv 1), not raised");
         Assert.That(toggled, Is.EqualTo(new[] { 0x4ed5 }));
     }
 

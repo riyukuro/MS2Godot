@@ -10,7 +10,8 @@ public partial class HudScene
     public bool TitleChangeScripted(int title)
     {
         if (!OpenMyInfoScripted()) return false;
-        return myInfo.OnCallback("OnTitleChange", new object[] { (double)title });
+        myInfo.OnCallback("OnTitleChange", new object[] { (double)title });    // the dialog's own callback: false (not raised), as the client's
+        return true;
     }
 
     /// <summary>The own name tag's name line: the title prefix and the name (<see cref="OwnTagName"/>).</summary>
