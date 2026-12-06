@@ -31,11 +31,13 @@ public sealed class UgcPvpControlDialogController : UiController
 
     public IReadOnlyList<byte> Flags => flags;
 
-    /// <summary>ReadPvpControl (@0x140fb5650): the dialog opened, then the six flags kept (shown by OnLoadComplete).</summary>
+    /// <summary>ReadPvpControl (@0x140fb5650): the dialog opened, then the six flags kept (shown by OnLoadComplete). The client's
+    /// movie loads after the read, so OnLoadComplete sees the new flags; here the open can load at once, so the flags are kept
+    /// first.</summary>
     public void OnControl(UgcPvpControl m)
     {
-        OpenRequested();
         flags = new[] { m.Flag0, m.Flag1, m.Flag2, m.Flag3, m.Flag4, m.Flag5 };
+        OpenRequested();
     }
 
     /// <summary>OnLoadComplete (@0x140fb54f0): UIDialog's, the drag bar and close button (the movie's own handlers), setData(six flags).</summary>

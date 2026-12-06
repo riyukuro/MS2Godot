@@ -33,8 +33,8 @@ public sealed class ArcadeTextEffectDialogController : UiController
     public Action OpenRequested = () => { };
 
     public string PendingText => text;
-    /// <summary>The texts sent to the movie ("showText" arguments), for checks.</summary>
-    public List<string> Shown { get; } = new();
+    /// <summary>The texts sent to the movie ("showText" arguments), kept only when a check sets the list.</summary>
+    public List<string> Shown { get; set; }
 
     bool Loaded => Host?.Entity != null && !IsClosed;
 
@@ -55,7 +55,7 @@ public sealed class ArcadeTextEffectDialogController : UiController
     {
         if (Host?.Entity == null) return;
         Host.Invoke(Host.Entity, "showText", text);
-        Shown.Add(text);
+        Shown?.Add(text);
         text = "";
     }
 

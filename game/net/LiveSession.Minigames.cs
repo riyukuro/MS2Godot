@@ -19,14 +19,15 @@ public partial class LiveSession
     /// <summary>CNetworkService::OnSpectateMushtopia (@0x14173d180): each read message.</summary>
     public event Action<SpectateMushtopiaMessage> SpectateMushtopiaReceived;
 
-    /// <summary>The last minigame packet received and sent (for the live checks).</summary>
-    public string LastMinigameIn { get; private set; } = "";
-    public string LastMinigameOut { get; private set; } = "";
+    /// <summary>The last minigame packet received and sent (for the live checks): the packet is kept, its text built only when read.</summary>
+    object lastMinigameIn, lastMinigameOut;
+    public string LastMinigameIn => lastMinigameIn?.ToString() ?? "";
+    public string LastMinigameOut => lastMinigameOut?.ToString() ?? "";
     public int MinigamePacketsSent { get; private set; }
 
     void NoteMinigameIn(object m)
     {
-        LastMinigameIn = m.ToString();
+        lastMinigameIn = m;
         if (LogPackets || LiveCheck) GD.Print($"live: minigame received, {m}");
     }
 
@@ -40,7 +41,7 @@ public partial class LiveSession
     {
         if (game == null) return false;
         Send(p);
-        LastMinigameOut = p.ToString();
+        lastMinigameOut = p;
         MinigamePacketsSent++;
         if (LogPackets || LiveCheck) GD.Print($"live: minigame sent, {p}");
         return true;

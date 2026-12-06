@@ -62,22 +62,16 @@ public partial class HudScene
         Action<MapleopolyMessage> marble = m => { if (BlueMarbleOpen) blueMarble.OnMessage(m); };
         Action<CardReverseMessage> cards = m => { if (CardReverseOpen) cardReverse.OnMessage(m); };
         Action<UgcPvpControl> pvp = m => EnsureUgcPvp().OnControl(m);
-        Action<int> talkOpen = id => { if (id is BlueMarbleGameDialogController.UiId or CardReverseGameDialogController.UiId) OpenInteractDialog(id == BlueMarbleGameDialogController.UiId ? "BlueMarbleGameDialog" : "CardReverseGameDialog", ""); };
-        Action<int> talkClose = id => CloseInteractDialog(id);
         live.PlayArcadeReceived += arcade;
         live.MapleopolyReceived += marble;
         live.CardReverseReceived += cards;
         live.UgcPvpControlReceived += pvp;
-        live.TalkUiOpen += talkOpen;
-        live.TalkUiClose += talkClose;
         unwatchMinigames = () =>
         {
             live.PlayArcadeReceived -= arcade;
             live.MapleopolyReceived -= marble;
             live.CardReverseReceived -= cards;
             live.UgcPvpControlReceived -= pvp;
-            live.TalkUiOpen -= talkOpen;
-            live.TalkUiClose -= talkClose;
             minigamesWatched = false;
         };
     }

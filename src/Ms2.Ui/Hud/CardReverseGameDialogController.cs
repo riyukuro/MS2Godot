@@ -42,7 +42,7 @@ public sealed class CardReverseGameDialogController : UiController
     List<Card> shuffled = new();            // m_1c8
     readonly List<string> binds = new();    // m_180
     int bindSeq;                            // m_1a0
-    int rewardItem, rewardRank;             // m_1e8, m_1ec
+    int rewardItem, rewardCount;            // m_1e8, m_1ec (the notice's count)
     int clicked = -1;                       // m_1f0
     int picksLeft;                          // m_1f4
     Card picked;                            // m_1f8
@@ -64,8 +64,6 @@ public sealed class CardReverseGameDialogController : UiController
     public IReadOnlyList<Card> Shuffled => shuffled;
     public IReadOnlyList<string> Binds => binds;
     public bool HasPicked => picked != null;
-    /// <summary>The "updateItem" objects sent to the movie, for checks: index, bindID, itemID, itemRank, itemCount, itemName.</summary>
-    public List<(int Index, string BindId, uint ItemId, uint Rank, int Count, string Name)> Updates { get; } = new();
 
     bool Loaded => Host?.Entity != null && !IsClosed;
 
@@ -110,13 +108,12 @@ public sealed class CardReverseGameDialogController : UiController
     void SendUpdate(int index, Card c)
     {
         string name = Model.Tables.StringTableText(1, c.ItemId) ?? "";
-        Updates.Add((index, c.BindId, (uint)c.ItemId, (uint)c.Rank, c.Count, name));
         Host.Invoke(Host.Entity, "updateItem", Host.Obj(
             ("index", (uint)index), ("bindID", c.BindId), ("itemID", (uint)c.ItemId), ("itemRank", (uint)c.Rank),
             ("itemCount", c.Count), ("itemName", name)));
     }
 
-    /// <summary>vfunc_79 (@0x140f26ed0, opcode 0xda).</summary>
+    /// <summary>vfunc_79 (@0x140f26e00, opcode 0xda).</summary>
     public void OnMessage(CardReverseMessage m)
     {
         switch (m.Mode)
@@ -152,21 +149,21 @@ public sealed class CardReverseGameDialogController : UiController
         deck.Clear();
         ReleaseBinds();
         rewardItem = m.Value1;
-        rewardRank = m.Value2;
+        rewardCount = m.Value2;
         int i = 0;
         foreach (var c in m.Cards ?? Array.Empty<CardReverseCard>())
         {
             var card = new Card { Index = i, ItemId = c.ItemId, Rank = c.Rank, Count = c.Count };
-            if (Loaded)
+            if (Loaded)   // the client keeps the card (m_1a8.Add) only with the movie up
             {
                 Bind(card);
                 SendUpdate(i, card);
+                deck.Add(card);
             }
-            deck.Add(card);
             i++;
         }
         if (Loaded)
-            Host.Invoke(Host.Entity, "setPlayInfoText", FormatNotice(PlayNoticeKey, Model.Tables.StringTableText(1, rewardItem) ?? "", (uint)rewardRank));
+            Host.Invoke(Host.Entity, "setPlayInfoText", FormatNotice(PlayNoticeKey, Model.Tables.StringTableText(1, rewardItem) ?? "", (uint)rewardCount));
     }
 
     /// <summary>ShuffleCards: a Fisher-Yates pass with the client's rand().</summary>

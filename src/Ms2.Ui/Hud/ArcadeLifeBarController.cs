@@ -32,8 +32,8 @@ public sealed class ArcadeLifeBarController : UiController
     public int Life => life;
     public int MaxLife => maxLife;
     public (float X, float Y) Pos => (x, y);
-    /// <summary>The "setlife" calls (life, max life), for checks.</summary>
-    public List<(int Life, int Max)> SetLifeCalls { get; } = new();
+    /// <summary>The "setlife" calls (life, max life), kept only when a check sets the list.</summary>
+    public List<(int Life, int Max)> SetLifeCalls { get; set; }
 
     bool Loaded => Host?.Entity != null && !IsClosed;
 
@@ -75,7 +75,7 @@ public sealed class ArcadeLifeBarController : UiController
     {
         if (Host?.Entity == null || maxLife == 0) return;
         Host.Invoke(Host.Entity, "setlife", life, maxLife);
-        SetLifeCalls.Add((life, maxLife));
+        SetLifeCalls?.Add((life, maxLife));
         Layout(Host.Player.StageW, Host.Player.StageH);
     }
 

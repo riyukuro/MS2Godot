@@ -50,7 +50,7 @@ public class MinigamesBDialogTests
     [GameData]
     public void TextEffectShowsTheConsecutiveWinTextAndClearsOnZero(string set)
     {
-        var c = new ArcadeTextEffectDialogController { Format = (k, n) => k + ":" + n };
+        var c = new ArcadeTextEffectDialogController { Format = (k, n) => k + ":" + n, Shown = new() };
         Load(c, out _);
         c.OnPlayArcade(new PlayArcadeMessage(PlayArcadeMessage.TextEffect, 0, 0, null, 0, 0, 0, 0, 3, 0, null, 0, false));
         c.OnPlayArcade(new PlayArcadeMessage(PlayArcadeMessage.TextEffect, 0, 0, null, 0, 0, 0, 0, 0, 0, null, 0, false));
@@ -74,7 +74,7 @@ public class MinigamesBDialogTests
     [GameData]
     public void LifeBarInitAndUpdateDriveTheMovie(string set)
     {
-        var c = new ArcadeLifeBarController();
+        var c = new ArcadeLifeBarController { SetLifeCalls = new() };
         Load(c, out _);
         c.OnPlayArcade(new PlayArcadeMessage(PlayArcadeMessage.LifeInit, 0, 0, null, 3, 3, 5, 0, 0, 0, null, 0, false));
         c.OnPlayArcade(new PlayArcadeMessage(PlayArcadeMessage.LifeUpdate, 0, 0, null, 0, 2, 5, 0, 0, 0, null, 0, false));
@@ -89,7 +89,10 @@ public class MinigamesBDialogTests
     {
         var sent = new List<byte[]>();
         var c = new UgcPvpControlDialogController { Send = p => { sent.Add(Bytes(p)); return true; } };
+        byte[] atOpen = null;
+        c.OpenRequested = () => atOpen = c.Flags.ToArray();   // the HUD's open loads the movie at once: OnLoadComplete's setData reads these
         c.OnControl(new UgcPvpControl(1, 0, 1, 0, 1, 1));
+        Assert.That(atOpen, Is.EqualTo(new byte[] { 1, 0, 1, 0, 1, 1 }), "the packet's flags are kept before the open");
         Assert.That(c.Flags, Is.EqualTo(new byte[] { 1, 0, 1, 0, 1, 1 }));
         Load(c, out _);
         Assert.That(c.OnCallback("OnStart", new object[] { 1, 0, 0, 1, 0, 1 }), Is.True);
@@ -178,6 +181,21 @@ public class MinigamesBDialogTests
         Assert.That(c.PicksLeft, Is.EqualTo(CardReverseGameDialogController.Picks));
         c.OnCallback("onShuffleButton", Array.Empty<object>());
         Assert.That(sent[^1], Is.EqualTo(new byte[] { CardReverseRequest.ShuffleCommand }));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void CardReverseDeckIsKeptOnlyWithTheMovieUp(string set)
+    {
+        var deck = new CardReverseMessage(CardReverseMessage.Deck, 15000001, 2,
+            new[] { new CardReverseCard(15000001, 3, 1), new CardReverseCard(15000001, 3, 3) }, 0, 0);
+        var c = new CardReverseGameDialogController { Send = _ => true };
+        c.OnMessage(deck);
+        Assert.That(c.Deck, Is.Empty, "no movie: vfunc_79 adds a card only inside its m_30 check");
+        Load(c, out _);
+        c.OnMessage(deck);
+        Assert.That(c.Deck, Has.Count.EqualTo(2));
+        Assert.That(c.Binds, Has.Count.EqualTo(2));
     }
 
     [TestCaseSource(nameof(Sets))]

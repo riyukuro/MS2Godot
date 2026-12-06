@@ -57,9 +57,8 @@ public sealed class ArcadeMainDialogController : UiController
     public int ScoreOf(int arcadeId) => scores.TryGetValue(arcadeId, out var v) ? v : 0;
     public int Selected => selected;
     public IReadOnlyList<ArcadeGame> Games => games;
-    /// <summary>The ranking requests started (RequestRanking past its guards) and the PlayArcade sends made after the throttle.</summary>
+    /// <summary>The ranking requests started (RequestRanking past its guards).</summary>
     public int RankingRequests { get; private set; }
-    public List<IOutPacket> Sent { get; } = new();
 
     /// <summary>The rows of the shown board: (score, name) of rank 1..10.</summary>
     public (int Score, string Name)[] BoardOf(int arcadeId) => Board(arcadeId);
@@ -211,7 +210,6 @@ public sealed class ArcadeMainDialogController : UiController
 
     void SendRaw(IOutPacket p)
     {
-        Sent.Add(p);
         Send(p);
     }
 
