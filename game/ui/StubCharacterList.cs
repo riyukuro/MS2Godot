@@ -43,7 +43,7 @@ public static class StubCharacterList
         foreach (var e in list)
         {
             if (e.Equips.Count > 0) continue;
-            palettes ??= new ColorPalettes(packs);
+            palettes ??= ColorPalettes.Of(packs);
             var (items, skin) = StarterLook.Build(packs, palettes, e.User.Gender, e.User.JobCode);
             e.Equips.AddRange(items);
             if (e.User.Skin == default && skin is { } s) e.User.Skin = s;

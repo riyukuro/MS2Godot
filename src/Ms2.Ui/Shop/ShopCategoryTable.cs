@@ -41,6 +41,13 @@ public sealed class ShopCategoryTable
 
     public static readonly ShopCategoryTable Empty = new(null);
 
+    /// <summary>The pack set's table, read once: the client loads shopcategory.xml and meratmarketcategory.xml once
+    /// (CShopCategoryTable::Load, shopcategorytable.cpp:214; Reload :318 again only when a file changed on disk), not per shop open. The rows
+    /// depend only on the pack set's files and features.</summary>
+    public static ShopCategoryTable Of(PackSet packs) => packs == null ? Empty : shared.GetValue(packs, static p => new ShopCategoryTable(p));
+
+    static readonly PackCache<ShopCategoryTable> shared = new();
+
     /// <summary>The ctor (@0x1407ca7a0, :195) and Load (:214): both files at their GetXmlPath entry (the locale folder first:
     /// meratmarketcategory.xml is only under table/kr or table/na), each &lt;ms2&gt; root and the environment FUN_14028f8d0
     /// selects under it.</summary>

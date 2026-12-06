@@ -55,7 +55,7 @@ public static class PlayerLook
 
             try
             {
-                var palettes = new ColorPalettes(packs);
+                var palettes = ColorPalettes.Of(packs);
                 var live = other != null ? (other.Items, (SkinColor?)other.Skin) : Live();
                 var (items, skin) = live ?? StarterLook.Build(packs, palettes, gender, job, rows, skinRow);
                 if (other == null && !LiveSession.Active)

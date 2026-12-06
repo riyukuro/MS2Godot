@@ -303,7 +303,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
     void BuildCreate()
     {
         var window = Screen().Window;
-        var look = new CreateLook(packs, new ColorPalettes(packs), assets.Language) { Rng = rng };
+        var look = new CreateLook(packs, ColorPalettes.Of(packs), assets.Language) { Rng = rng };
         look.Create(gender, job, true);
         create = new CharacterCreateController
         {

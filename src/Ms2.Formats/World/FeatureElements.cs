@@ -95,9 +95,13 @@ public static class FeatureElements
         return kept;
     }
 
-    /// <summary>Common::Constants with the client's row pick: each key's &lt;v&gt; by <see cref="Collect"/> (FUN_14028faa0).</summary>
+    /// <summary>Common::Constants with the client's row pick: each key's &lt;v&gt; by <see cref="Collect"/> (FUN_14028faa0).
+    /// The client loads them once (Common::Constants::LoadFiles at start, unit_1402ab440_constantsblocks.cpp:1354); one parse
+    /// per pack set here too, where every caller made its own (a shop open read table/constants.xml each time).</summary>
     public static Ms2.Formats.World.ClientConstants Constants(PackSet packs) =>
-        new(packs, root => Collect(packs, root, "v", "key"));
+        constants.GetValue(packs, static p => new(p, root => Collect(p, root, "v", "key")));
+
+    static readonly PackCache<Ms2.Formats.World.ClientConstants> constants = new();
 
     /// <summary>CFeatureManager::SelectFeatureElement: <paramref name="a"/> or <paramref name="b"/>.</summary>
     static XElement Fold(PackSet packs, XElement a, XElement b) => Fold(packs, a, b, Feature, Locale);

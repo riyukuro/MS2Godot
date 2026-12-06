@@ -377,7 +377,7 @@ public partial class CharacterListScene : LobbyFieldScene
             var visual = builder.Build(md, g == 0 ? "Male" : "Female");
             var anim = visual.GetNode<AnimationPlayer>("Model/AnimationPlayer");
             anim.GetAnimationLibrary("").AddAnimation("idle", ModelBuilder.BuildAnimation(builder.LoadKf($"{dir}/idle_a.kf"), md));
-            var equip = new EquipApplier(packs, builder) { Palettes = new ColorPalettes(packs) };
+            var equip = new EquipApplier(packs, builder) { Palettes = ColorPalettes.Of(packs) };
             equip.Apply(visual, md, g, e.Equips, e.User.Skin.Primary, e.User.Skin.Secondary);
             // the job's select pose (CHARACTER_SELECT_BORE, then CHARACTER_SELECT_BORE_IDLE for good), else the idle
             var pose = SelectPose.For(packs, e.User.JobCode, g);

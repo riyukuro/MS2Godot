@@ -19,7 +19,7 @@ public partial class HudScene
 {
     ShopCategoryTable shopCategories;
     /// <summary>TSingleton&lt;CShopCategoryTable&gt;: one table for the merat market search and the item design categories.</summary>
-    ShopCategoryTable ShopCategories => shopCategories ??= new ShopCategoryTable(assets.Packs);
+    ShopCategoryTable ShopCategories => shopCategories ??= ShopCategoryTable.Of(assets.Packs);
 
     /// <summary>UIUGCItemEditDialog's dpCategory (vfunc_65 @0x141b3ce00 BuildShopTabs(99999), FUN_141b41090
     /// uiugcitemeditdialog.cpp:1246-1266): the static tabs of shop category 99999 that are sort tabs, each with its name (string

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Ms2.Formats.Pack;
 using Ms2.Net.Packets;
@@ -16,6 +17,13 @@ public sealed class ColorPalettes
 
     readonly Dictionary<int, List<(Rgba c0, Rgba c1, Rgba c2)>> rows = new();
     readonly Dictionary<int, List<Rgba>> visible = new();
+
+    /// <summary>The pack set's palettes, read once as the client does (CItemDataTable::Load, LoadColorPalette at
+    /// itemdatatable.cpp:465, once at start): a look built per window open (the equipment window's avatar) parsed the file
+    /// again each time.</summary>
+    public static ColorPalettes Of(PackSet packs) => shared.GetValue(packs, static p => new ColorPalettes(p));
+
+    static readonly PackCache<ColorPalettes> shared = new();
 
     public ColorPalettes(PackSet packs)
     {
@@ -78,8 +86,7 @@ public static class StarterLook
         IReadOnlyDictionary<string, int> colorRows = null, int skinRow = 0)
     {
         var items = new List<EquipItem>();
-        if (!packs.Exists("Xml", "table/defaultitems.xml")) return (items, palettes.Skin(0));
-        var doc = PackXml.Parse(packs.Read("Xml", "table/defaultitems.xml"));
+        if (DefaultItems(packs) is not { } doc) return (items, palettes.Skin(0));
         var files = FilesOf(packs);
         lock (files) return Build(packs, files, doc, palettes, gender, jobCode, colorRows, skinRow);
     }
@@ -144,6 +151,14 @@ public static class StarterLook
     }
 
     static readonly PackCache<WeakReference<Ms2.Ui.Items.ItemFiles>> shared = new();
+
+    /// <summary>table/defaultitems.xml, parsed once per pack set (14 KB, only read after) as the client loads it once
+    /// (CItemDefaultData::Load, itemdefaultdata.cpp:82):
+    /// an offline look built per window open read it again each time. Null when the data has none.</summary>
+    static XDocument DefaultItems(PackSet packs) => defaultItems.GetValue(packs, static p => new StrongBox<XDocument>(
+        p.Exists("Xml", "table/defaultitems.xml") ? PackXml.Parse(p.Read("Xml", "table/defaultitems.xml")) : null)).Value;
+
+    static readonly PackCache<StrongBox<XDocument>> defaultItems = new();
 
     /// <summary>The pack set's item and model reader, shared by the calls while one holds it (a pack entry never changes; the
     /// reader caches the parsed files and is used under its own lock) and held weakly after: it keeps the whole itemdata and
