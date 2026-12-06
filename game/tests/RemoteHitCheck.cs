@@ -18,6 +18,7 @@ namespace Ms2Godot.Tests;
 ///   PCActionList::RandomIndex draws as rand() % count (actioncontainer.cpp:146), so each draw of the list plays its own
 ///   name (Damg_A, Damg_B); it stays in StateHit on the next frame.
 /// - A dead PC takes no hit (PC::vfunc_124).
+/// - A falling lift ends when the body lands, while the hit still holds (GameObjectController::Move).
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class RemoteHitCheck : Node3D
@@ -107,6 +108,16 @@ public partial class RemoteHitCheck : Node3D
                 pc.EnterHit(new StateHitData { SpeedRate = 1f, Duration = 0.25f }, true);
                 if (pc.HitState.Duration != 0.5f) fails.Add("a dead PC took a hit");
                 pc.States.SetDead(false);
+                // a short lift with a long pause: the body lands while the hit holds
+                pc.EnterHit(new StateHitData { SpeedRate = 1f, Duration = 0.4f, UpDistance = 60f, PauseTime = 1.5f }, true);
+                if (!pc.Lifted) fails.Add("the second lifting hit did not lift");
+                break;
+            case 200:
+                // GameObjectController::Move (gameobjectcontrollerphysxhelpers.cpp:245-246, 269-270, 281-282): a landing ends
+                // a falling lift, not only the state's exit
+                if (pc.States.Cur != RemotePcStates.StateHit || !pc.OnGround || pc.Lifted)
+                    fails.Add($"landed lift: state {pc.States.Cur}, on ground {pc.OnGround}, lifted {pc.Lifted}; wants StateHit, on the ground, no lift");
+                GD.Print($"remote hit: landed lift state {pc.States.Cur}, on ground {pc.OnGround}, lifted {pc.Lifted}");
                 Done(null);
                 break;
         }

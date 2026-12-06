@@ -322,6 +322,7 @@ public sealed partial class RemotePc : IRemotePc
         {
             airTime = 0;
             fallTimerRunning = false;
+            if (lift.Falling) EndLift();                       // :245-246, 269-270, 281-282: a falling lift ends on landing
             if (jumping && jumpTime > dt) jumping = false;     // StopJump; StateJump::vfunc_3 then lands
         }
         else if (fallTimerRunning) airTime += dt;
