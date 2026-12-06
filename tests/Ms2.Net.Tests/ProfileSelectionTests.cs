@@ -92,4 +92,16 @@ public class ProfileSelectionTests {
             }
         }
     }
+
+    /// <summary>The type 9 portal's request: KMS RoomDungeon u8 9 (PortalAction::SendRoomDungeon @0x140956310), GMS2 u8 10 (the GMS2
+    /// UsePortal switch's inline send @0x1404f7597). The channel writes it with its profile.</summary>
+    [Test]
+    public void RoomDungeonPortalRequestWritesTheProfilesSubCommand() {
+        foreach (var (profile, want) in new[] { (ProtocolProfile.Gms2, (byte) 10), (ProtocolProfile.Kms2525, (byte) 9) }) {
+            IOutPacket p = new RoomDungeonPortalRequest();
+            var w = new ByteWriter();
+            if (p is IProfileOutPacket pp) pp.Write(w, profile); else p.Write(w);
+            Assert.That(w.Buffer.AsSpan(0, w.Length).ToArray(), Is.EqualTo(new[] { want }), profile == ProtocolProfile.Gms2 ? "GMS2" : "KMS");
+        }
+    }
 }

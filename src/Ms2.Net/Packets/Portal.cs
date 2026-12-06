@@ -94,10 +94,13 @@ public sealed record RequestMoveFieldHome(int PortalId, int A, int B, long C, st
     }
 }
 
-/// <summary>PortalAction::SendRoomDungeon @0x140956310 (actionkeyobject.cpp:1091), a type 9 portal: RoomDungeon u8 9.</summary>
-public sealed record RoomDungeonPortalRequest : IOutPacket {
+/// <summary>PortalAction::SendRoomDungeon @0x140956310 (actionkeyobject.cpp:1091), a type 9 portal: RoomDungeon u8 9.
+/// GMS2: the GMS2 client's UsePortal switch (@0x1404f74f0, portal type at +0x160 minus 8: case 8 opens the room dialog 0x4ebe) sends
+/// the type 9 portal's request inline (@0x1404f7597) as RoomDungeon u8 10, the upstream server's EnterField; that server ignores a 9.</summary>
+public sealed record RoomDungeonPortalRequest : IProfileOutPacket {
     public Outbound Op => Outbound.RoomDungeon;
     public void Write(ByteWriter w) => w.WriteByte(9);
+    public void Write(ByteWriter w, ProtocolProfile profile) => w.WriteByte(profile.IsGms2 ? (byte) 10 : (byte) 9);
 }
 
 /// <summary>
