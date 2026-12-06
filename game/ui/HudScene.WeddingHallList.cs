@@ -78,7 +78,7 @@ public partial class HudScene
         if (Ms2Godot.Net.LiveSession.Instance is not { } live || sidePopup == null) return;
         var tickets = live.Wedding.CollectTickets(live.ServerTime);
         var halls = hudModel.Tables.WeddingHalls;
-        var p = SidePopupTalkController.WeddingParam(tickets.ToList(), halls,
+        var p = SidePopupTalkController.WeddingParam(tickets.ToList(), halls,   // perf-ok: once per ticket packet, not per frame
             id => hudModel.Tables.MapName(id) ?? "",
             time =>
             {

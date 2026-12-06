@@ -17,7 +17,7 @@ public class TalkDialogQueueTests
         public readonly List<string> Opened = new();
         public readonly List<string> Events = new();
         public HashSet<string> Here = new(StringComparer.OrdinalIgnoreCase)
-            { "JobChangeDialog", "GambleDialog", "ItemEnchantDialog", "ItemTreasureMapDialog", "ItemRemakeOptionDialog", "MaidDialog" };
+            { "JobChangeDialog", "GambleDialog", "ItemEnchantDialog", "ItemTreasureMapDialog", "ItemRemakeOptionDialog", "MaidDialog", "WeddingHallReservationDialog" };
 
         public Rig()
         {
@@ -133,7 +133,7 @@ public class TalkDialogQueueTests
         Assert.That(TalkDialogQueue.Actions.Count(a => a.Route == TalkActionRoute.Queued), Is.EqualTo(7));
         Assert.That(TalkDialogQueue.Actions.Where(a => a.Ported).Select(a => a.Name),
             Is.EquivalentTo(new[] { "JobChangeDialog", "RouletteDialog", "OpenGambleDialog", "StartGambleDialog", "CloseGambleDialog", "OpenMaidDialog", "CloseMaidDialog",
-                "BeautyShopDialog", "BeautyStyleDialog", "ItemEnchantDialog", "ItemTreasureMapDialog" }));
+                "BeautyShopDialog", "BeautyStyleDialog", "ItemEnchantDialog", "ItemTreasureMapDialog", "WeddingHallReservationDialog" }));
         Assert.That(TalkDialogQueue.Actions.All(a => a.Cite.StartsWith("uitalkcinematic.cpp:")));
         Assert.That(TalkDialogQueue.IsListed("jobchangedialog"), Is.True, "CompareNoCase");
         Assert.That(TalkDialogQueue.IsListed("ItemRemakeOptionDialog"), Is.False, "the last branch queues a name the table does not list");
