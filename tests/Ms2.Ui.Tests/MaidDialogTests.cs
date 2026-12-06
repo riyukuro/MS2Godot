@@ -224,12 +224,17 @@ public class MaidDialogTests
         Assert.That(d.C.OnCallback("OnSave", Fields()), Is.False, "no checker fails every field");
     }
 
-    /// <summary>The debug buttons send Maid 5-9 and Maid 10; Tab invokes onTabKey; OnClose closes and clears the ids.</summary>
+    /// <summary>The debug buttons send Maid 5-9 and Maid 10 only in debug mode; Tab invokes onTabKey; OnClose closes and
+    /// clears the ids.</summary>
     [Test]
     [GameData]
     public void DebugButtonsTabAndClose()
     {
         var d = new Dlg(Maid(MaidId()));
+        Assert.That(d.C.OnCallback("OnDebugMoodUp", Array.Empty<object>()), Is.True);
+        Assert.That(d.C.OnCallback("OnDebugExtendHour", Array.Empty<object>()), Is.True);
+        Assert.That(d.Sent, Is.Empty, "no debug sends outside debug mode");
+        d.C.DebugMode = () => true;
         Assert.That(d.C.OnCallback("OnDebugMoodUp", Array.Empty<object>()), Is.True);
         Assert.That(d.C.OnCallback("OnDebugExtendHour", Array.Empty<object>()), Is.True);
         Assert.That(d.Sent[0], Is.EqualTo(new MaidDebugRequest(MaidDebugRequest.MoodUp, Uid)));

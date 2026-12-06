@@ -5,7 +5,7 @@ using Ms2.Quest;
 namespace Ms2.Ui;
 
 /// <summary>
-/// HomeBlockManager (client/ms2/homeblockmanager.cpp): the home blocks the server lists (HomeBlock 0x138) and their sends
+/// HomeBlockManager (homeblockmanager.cpp): the home blocks the server lists (HomeBlock 0x138) and their sends
 /// (SendOp::HomeBlock 0xC1). Two maps like the client's: by id (m_byId, a std::map, so the list runs in id order) and by
 /// character id (m_byAccount, keyed on m_28); an insert keeps an entry already there. The UIBuddyEventDispatcher calls
 /// slot12 (added), slot13 (memo) and slot14 (removed) are <see cref="Added"/>, <see cref="MemoChanged"/> and

@@ -233,7 +233,7 @@ public sealed class MaidDialogController : UiController, IMessageBoxListener
     /// vfunc_28 (@0x1412d7520): OnClose closes; OnSave checks each argument as profile field i (FUN_1412d8e10) and on the
     /// first failure is not handled; when all pass it keeps the profile and asks box 0x79e (type 1) tagged "OnSave". The debug
     /// buttons send Maid 5-9 (affinity grade, up, reset, mood up, down) and Maid 10 with the seconds and flag (expire a day, an
-    /// hour, a minute; extend an hour, a minute).
+    /// hour, a minute; extend an hour, a minute), only in debug mode.
     /// </summary>
     public override bool OnCallback(string name, object[] args)
     {
@@ -259,18 +259,24 @@ public sealed class MaidDialogController : UiController, IMessageBoxListener
                 ShowCommon(0x79e, 1, this, SaveTag);
                 return true;
             }
-            case "ondebugaffinitygrade": Send(new MaidDebugRequest(MaidDebugRequest.AffinityGrade, MaidUid)); return true;
-            case "ondebugaffinityup": Send(new MaidDebugRequest(MaidDebugRequest.AffinityUp, MaidUid)); return true;
-            case "ondebugaffinityreset": Send(new MaidDebugRequest(MaidDebugRequest.AffinityReset, MaidUid)); return true;
-            case "ondebugmoodup": Send(new MaidDebugRequest(MaidDebugRequest.MoodUp, MaidUid)); return true;
-            case "ondebugmooddown": Send(new MaidDebugRequest(MaidDebugRequest.MoodDown, MaidUid)); return true;
-            case "ondebugexpiredday": Send(new MaidExpiryDebugRequest(MaidUid, 86400, 0)); return true;
-            case "ondebugexpiredhour": Send(new MaidExpiryDebugRequest(MaidUid, 3600, 0)); return true;
-            case "ondebugexpiredmin": Send(new MaidExpiryDebugRequest(MaidUid, 60, 0)); return true;
-            case "ondebugextendhour": Send(new MaidExpiryDebugRequest(MaidUid, 3600, 1)); return true;
-            case "ondebugextendmin": Send(new MaidExpiryDebugRequest(MaidUid, 60, 1)); return true;
+            case "ondebugaffinitygrade": DebugSend(new MaidDebugRequest(MaidDebugRequest.AffinityGrade, MaidUid)); return true;
+            case "ondebugaffinityup": DebugSend(new MaidDebugRequest(MaidDebugRequest.AffinityUp, MaidUid)); return true;
+            case "ondebugaffinityreset": DebugSend(new MaidDebugRequest(MaidDebugRequest.AffinityReset, MaidUid)); return true;
+            case "ondebugmoodup": DebugSend(new MaidDebugRequest(MaidDebugRequest.MoodUp, MaidUid)); return true;
+            case "ondebugmooddown": DebugSend(new MaidDebugRequest(MaidDebugRequest.MoodDown, MaidUid)); return true;
+            case "ondebugexpiredday": DebugSend(new MaidExpiryDebugRequest(MaidUid, 86400, 0)); return true;
+            case "ondebugexpiredhour": DebugSend(new MaidExpiryDebugRequest(MaidUid, 3600, 0)); return true;
+            case "ondebugexpiredmin": DebugSend(new MaidExpiryDebugRequest(MaidUid, 60, 0)); return true;
+            case "ondebugextendhour": DebugSend(new MaidExpiryDebugRequest(MaidUid, 3600, 1)); return true;
+            case "ondebugextendmin": DebugSend(new MaidExpiryDebugRequest(MaidUid, 60, 1)); return true;
         }
         return false;
+    }
+
+    /// <summary>CUserMaidManager::SendRequest5-10 (maidmanager.cpp:200-265) return before the send unless IsDebugMode.</summary>
+    void DebugSend(IOutPacket packet)
+    {
+        if (DebugMode()) Send(packet);
     }
 
     static readonly int[] FieldLabels = { 0x791, 0x792, 0x788, 0x789, 0x78a, 0x78b, -1, 0x78c, 0x78d, 0x78e, 0x78f, 0x790 };

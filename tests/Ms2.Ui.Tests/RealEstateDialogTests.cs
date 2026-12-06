@@ -176,6 +176,14 @@ public class RealEstateDialogTests
         Assert.That(c.ChangeHomeName("bad"), Is.False);
         Assert.That(error, Is.Not.Empty);
         Assert.That(sent, Has.Count.EqualTo(1));
+        // the split keeps empty parts: a typed name with a trailing or leading comma stays whole and its comma fails the check
+        foreach (var tag in new[] { "changeHomeName,My nest,", "changeHomeName,,My nest" })
+        {
+            error = null;
+            Assert.That(c.OnMessageBox(null, 0, tag), Is.True);
+            Assert.That(error, Is.Not.Empty, tag);
+        }
+        Assert.That(sent, Has.Count.EqualTo(1));
     }
 
     [Test]

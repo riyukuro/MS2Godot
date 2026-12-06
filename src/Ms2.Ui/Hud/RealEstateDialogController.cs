@@ -233,8 +233,8 @@ public sealed class RealEstateDialogController : UiController, IMessageBoxListen
             }
             else
             {
-                // FUN_14028cb70(tag, parts, ",", 2): the box tag carries the typed text after "changeHomeName,"
-                var parts = (tag ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+                // FUN_14028cb70(tag, parts, ",", 2) keeps empty parts: the box tag carries the typed text after "changeHomeName,"
+                var parts = (tag ?? "").Split(',');
                 if (parts.Length > 0 && parts[0] == "changeHomeName")
                 {
                     string name = parts.Length > 2 ? tag.Replace("changeHomeName,", "") : parts.ElementAtOrDefault(1) ?? "";

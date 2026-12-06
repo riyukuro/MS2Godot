@@ -74,6 +74,6 @@ public class RealEstatePacketTests {
             Assert.That(r.Available, Is.Zero, $"{file} mode {mode}");
         }
         TestContext.Out.WriteLine($"{set}: {seen} ownership answers recorded");
-        if (set == "gms2") Assert.That(seen, Is.GreaterThan(0));   // the KMS recordings hold none
+        if (set == "gms2") Assert.That(seen, Is.GreaterThan(0));   // the KMS data set holds none
     }
 }

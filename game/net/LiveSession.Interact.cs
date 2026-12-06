@@ -460,9 +460,13 @@ public partial class LiveSession
             case ResponseCubeForfeit.Mode:
             {
                 var given = ResponseCubeForfeit.Read(r);
-                HomeForfeited?.Invoke();
                 SystemNoticeSink?.Invoke(MessageBoxData.Common(given.Notice));
-                if (player != null && IsInstanceValid(player)) FieldAudio.Instance?.PlayUi(ResponseCubeForfeit.Sound);
+                // scenestategame.cpp:9968-9975: the ugc event and the sound only with a local player
+                if (player != null && IsInstanceValid(player))
+                {
+                    HomeForfeited?.Invoke();
+                    FieldAudio.Instance?.PlayUi(ResponseCubeForfeit.Sound);
+                }
                 if (LiveCheck) GD.Print($"live: ResponseCube 7 home given up reason 0x{given.Reason:x} map {given.Map} plot {given.Plot}");
                 return;
             }
