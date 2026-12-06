@@ -251,6 +251,7 @@ public partial class AnimBakeCheck : Node3D
         GetNode<Node3D>($"Npc{Away}").Position = new Vector3(6000, 0, 0);
         Body(layer);
         HungModel(BakedPlayer.Of(Skeleton(layer, Baked)).Bake);
+        FadeTwin(BakedPlayer.Of(Skeleton(layer, Baked)).Bake);
         npcs = layer;
         AddChild(new Step { Run = Session, ProcessPriority = -1 });
         AddChild(new Step { Run = Check, ProcessPriority = int.MaxValue });
@@ -360,6 +361,40 @@ public partial class AnimBakeCheck : Node3D
         foreach (var (mi, mesh, skin) in fxMeshes)
             if (mi.Mesh != mesh || mi.Skin != skin) { fails.Add($"the move to the bake took the hung effect's mesh {mi.Name}"); break; }
         if (!own.Any(o => o.mi.Mesh != o.Mesh)) fails.Add("the move to the bake took none of the body's own meshes");
+        body.QueueFree();
+    }
+
+    /// <summary>A fade on a baked body (a death fade-out) gives an opaque mesh a shadow-only twin that draws the baked
+    /// material (NodeFade.Apply); its pose is in the instance's own values, so the twin takes the mesh's bake_a/b/t when it
+    /// is made and at each clip change after, and the restore drops it from the player.</summary>
+    void FadeTwin(AnimBake bake)
+    {
+        var body = mb.Build(bake.Data, "FadeBody");
+        AddChild(body);
+        var bp = bake.Apply(body);
+        var clips = bake.Clips.Keys.OrderBy(k => k).ToList();
+        bp.Play(clips[0], AnimClock.Now, fade: 0);
+        var mi = body.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>()
+            .FirstOrDefault(m => m.HasMeta(NodeFade.Swap) && m.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off);
+        if (mi == null) { fails.Add("the baked body has no opaque shadow-casting mesh: the fade twin check cannot tell"); body.QueueFree(); return; }
+        NodeFade.Set(body, 0.5f, false);
+        bp.Update(AnimClock.Now);
+        var twin = mi.GetNodeOrNull<MeshInstance3D>("node_fade_shadow");
+        Variant Get(MeshInstance3D m, string n) => RenderingServer.InstanceGeometryGetShaderParameter(m.GetInstance(), n);
+        bool Same(string when)
+        {
+            foreach (var n in new[] { "bake_a", "bake_b", "bake_t" })
+                if (twin == null || !Get(twin, n).Equals(Get(mi, n)))
+                { fails.Add($"the fade's shadow twin {when}: {n} {(twin == null ? "(no twin)" : Get(twin, n).ToString())}, the mesh's {Get(mi, n)}"); return false; }
+            return true;
+        }
+        if (Same("when made") && clips.Count > 1)
+        {
+            bp.Play(clips[1], AnimClock.Now, fade: 0);
+            Same("after a clip change");
+        }
+        NodeFade.Set(body, 1f, true);
+        if (NodeFade.Twins.ContainsKey(mi.GetInstance())) fails.Add("the restore left the fade's shadow twin in NodeFade.Twins");
         body.QueueFree();
     }
 

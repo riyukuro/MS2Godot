@@ -1122,6 +1122,11 @@ public sealed class BakedPlayer
     int curLoop, prevLoop;
     AnimBake.Clip queued;
     static readonly StringName A = "bake_a", B = "bake_b", T = "bake_t";
+    // the shadow twins of a fade on these meshes (NodeFade.Twins), as of twinStamp, and the values last pushed
+    Rid[] twins = System.Array.Empty<Rid>();
+    int twinStamp;
+    Vector4 lastA, lastB, lastT;
+    bool pushed;
 
     public BakedPlayer(AnimBake bake, Rid[] rids) { this.bake = bake; this.rids = rids; }
 
@@ -1175,6 +1180,7 @@ public sealed class BakedPlayer
     /// run is re-based before the clock's wrap. True when a clip ended.</summary>
     public bool Update(double now)
     {
+        SyncTwins();
         if (cur == null) return false;
         if (queued != null && curLoop == AnimBake.LoopHold && speed > 0)
         {
@@ -1208,13 +1214,37 @@ public sealed class BakedPlayer
         var a = new Vector4(cur.Row * 4 + curLoop, cur.Frames, (float)phaseA, (float)RateOf(cur));
         var b = prev == null ? new Vector4(0, 1, 0, 0) : new Vector4(prev.Row * 4 + prevLoop, prev.Frames, (float)phaseB, (float)RateOf(prev));
         var t = new Vector4(Wrapped(t0A), Wrapped(t0B), Wrapped(fadeStart), prev == null ? 0f : (float)fadeLen);
-        foreach (var r in rids)
+        lastA = a; lastB = b; lastT = t; pushed = true;
+        SyncTwins();
+        Write(rids, a, b, t);
+        Write(twins, a, b, t);
+    }
+
+    static void Write(Rid[] to, Vector4 a, Vector4 b, Vector4 t)
+    {
+        foreach (var r in to)
         {
             RenderingServer.InstanceGeometrySetShaderParameter(r, A, a);
             RenderingServer.InstanceGeometrySetShaderParameter(r, B, b);
             RenderingServer.InstanceGeometrySetShaderParameter(r, T, t);
         }
-        Writes += rids.Length * 3;
+        Writes += to.Length * 3;
+    }
+
+    /// <summary>Takes the shadow twins a fade (NodeFade) made or dropped on these meshes since the last look, and gives a new
+    /// one the pose last pushed; a C# lookup per mesh, only when a twin anywhere changed.</summary>
+    void SyncTwins()
+    {
+        if (twinStamp == NodeFade.TwinStamp) return;
+        twinStamp = NodeFade.TwinStamp;
+        int n = 0;
+        foreach (var r in rids) if (NodeFade.Twins.ContainsKey(r)) n++;
+        if (n == 0 && twins.Length == 0) return;
+        var now = n == 0 ? System.Array.Empty<Rid>() : new Rid[n];
+        n = 0;
+        foreach (var r in rids) if (NodeFade.Twins.TryGetValue(r, out var tw)) now[n++] = tw;
+        twins = now;
+        if (pushed) Write(twins, lastA, lastB, lastT);
     }
 
     /// <summary>The row pair and the fraction between them of clip <paramref name="c"/> at phase <paramref name="p"/> (frames

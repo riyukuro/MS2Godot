@@ -38,6 +38,17 @@ public static class NodeFade
     static readonly StringName Fading = "node_fade_on";
     const string ShadowName = "node_fade_shadow";
 
+    /// <summary>The shadow twins alive, by the instance of the mesh each shadows: a twin of a baked mesh draws the baked
+    /// material, whose pose is in the instance's own values, so the mesh's <see cref="BakedPlayer"/> writes them to the twin
+    /// too. <see cref="TwinStamp"/> changes when one is made or dropped.</summary>
+    public static readonly Dictionary<Rid, Rid> Twins = new();
+    public static int TwinStamp;
+
+    static void DropTwin(Rid of)
+    {
+        if (Twins.Remove(of)) TwinStamp++;
+    }
+
     /// <summary>SetNodeAlpha(root, <paramref name="alpha"/>, <paramref name="force"/>).</summary>
     public static void Set(Node root, float alpha, bool force)
     {
@@ -90,6 +101,7 @@ public static class NodeFade
             if (mi.GetNodeOrNull(ShadowName) is Node twin)
             {
                 mi.CastShadow = (GeometryInstance3D.ShadowCastingSetting)twin.GetMeta(Override).AsInt32();
+                DropTwin(mi.GetInstance());
                 mi.RemoveChild(twin);
                 twin.QueueFree();
             }
@@ -106,9 +118,15 @@ public static class NodeFade
             // see the summary); the twin keeps its shadow
             if (mi.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off)
             {
-                var twin = new MeshInstance3D { Name = ShadowName, Mesh = mi.Mesh, Skin = mi.Skin, MaterialOverride = own, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly };
+                // the mesh's bound too: a baked mesh's (AnimBake.Apply) covers every pose, its own only the rest one
+                var twin = new MeshInstance3D { Name = ShadowName, Mesh = mi.Mesh, Skin = mi.Skin, MaterialOverride = own, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly,
+                                                CustomAabb = mi.CustomAabb };
                 twin.SetMeta(Override, (int)mi.CastShadow);   // the setting to restore
                 mi.AddChild(twin);
+                var of = mi.GetInstance();
+                Twins[of] = twin.GetInstance();
+                TwinStamp++;
+                twin.TreeExiting += () => DropTwin(of);   // the model freed mid-fade
                 if (mi.Skin != null && mi.GetNodeOrNull(mi.Skeleton) is Node skel) twin.Skeleton = twin.GetPathTo(skel);
                 mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             }
