@@ -254,6 +254,8 @@ public class ClubDialogTests
 
     static UiHost PopupHost(PopupMenuController c)
     {
+        // the data set is loaded by the first Rig; a filter that picks only this popup test has none yet
+        if (packs == null) { packs = TestData.Packs(DataSets.Dir()); src = TestData.Movies(packs); }
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
         p.Translate = k => k.TrimStart('$');
