@@ -34,6 +34,19 @@ public partial class LiveSession
     };
     Ms2.Ui.DtEventBoard dtEventBoard;
 
+    /// <summary>The running rock paper scissors event (GameEventRpsCli, CGameRule's rps context), kept across fields.</summary>
+    public readonly HeldEventContexts<RpsEvent> Rps = new(e => e.Id);
+
+    /// <summary>What UIRpsEventDialog reads: the held event, its user values and the packet sender; the banner minigame hooks stay at their
+    /// defaults (not in the game), see RpsEventDialogController's STILL-OPEN.</summary>
+    public Ms2.Ui.RpsBoard RpsBoard => rpsBoard ??= new Ms2.Ui.RpsBoard
+    {
+        Event = () => Rps.Current,
+        Values = UserValues,
+        Send = SendEventBox,
+    };
+    Ms2.Ui.RpsBoard rpsBoard;
+
     /// <summary>PaybackManagerClient (the merat payback state), session-lived; its table loads with the game tables.</summary>
     public PaybackManager Payback => payback ??= MakePayback();
     PaybackManager payback;

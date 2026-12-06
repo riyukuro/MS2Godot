@@ -53,6 +53,7 @@ public partial class HudScene
         0x4eb9 => Ms2Godot.Net.LiveSession.Instance?.CashAttendDialog.GetTotalUsablePoints() ?? 0,   // UICashAttendDialog::GetTotalUsablePoints
         0x4f2d => hudModel.HasLocalPlayer ? LocalJobs().ChangedMainSkills() : 0,     // JobSystemCli::ChangedMainSkills (uigamemenudialog.cpp:1329)
         0x4f43 => TimeRunNotifyCount(),                                     // UITimeRunEventDialog::GetClaimableCount (@0x140ee45c0)
+        0x4f5f => RpsNotifyCount(),                                         // UIRpsEventDialog::FUN_140e841a0 (uigamemenudialog.cpp:1375)
         0x4f33 => StampNotifyCount(),                                       // UIStampEventDialog::GetClaimableRewardCount (uigamemenudialog.cpp:1385)
         0x4f4b => Mentoring().Count(),                                       // UIMentoringDialog::Count (uigamemenudialog.cpp:1367)
         _ => 0,

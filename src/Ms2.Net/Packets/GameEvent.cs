@@ -28,6 +28,14 @@ public sealed record MesoRevivalEvent(int Id, bool Flag);
 /// title the TaskEvent promotion lines and the snowman dialog name their images and strings by.</summary>
 public sealed record SnowmanEvent(int Id, int EventId, string Title);
 
+/// <summary>One reward row of the rock paper scissors event (RpsContext::RewardData, gameeventcontext.cpp:1312): the play count that earns it
+/// (m_count) and its items (ItemEntity list).</summary>
+public sealed record RpsReward(int Count, IReadOnlyList<GuildStorageItem> Items);
+
+/// <summary>One GameEventRps (RpsContext::Read @0x1404008c0, commonfiles/gameeventcontext.cpp:1312): the event id, the title (m_strTitle), the
+/// reward rows, m_20, the key (m_48) the play count (user value 0x708) and the received list (0x709) are held under, and the end time.</summary>
+public sealed record RpsEvent(int Id, string Title, IReadOnlyList<RpsReward> Rewards, int M20, int Key, long EndTime);
+
 /// <summary>One GameEventCashAttend (gameeventcontext.cpp:497): the event id, its begin and end (unix times), the AttendGiftData table whose
 /// groups are its days, the icon item (its name is the event's name, the button's slot shows it) and the description the tooltip shows.</summary>
 public sealed record CashAttendEvent(int Id, long Begin, long End, int TableId, int IconItem, string Desc);
@@ -873,17 +881,24 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 W(r);                   // :5075: m_e0, after the context
                 return true;
             }
-            case "Rps":                 // :5210, RpsContext::Read
+            case "Rps":                 // :5210, RpsContext::Read @0x1404008c0: title, the rewards, m_20, the event id the user values are under, the end time
             {
-                r.ReadInt(); W(r);
+                int id = r.ReadInt();
+                string title = r.ReadUnicodeString();
                 int n = r.ReadInt();
+                var rewards = new List<RpsReward>(n > 0 && n < 4096 ? n : 0);
                 for (int i = 0; i < n; i++)
                 {
-                    r.ReadInt();
+                    int count = r.ReadInt();
                     int m = r.ReadInt();
-                    for (int j = 0; j < m; j++) Item(r);
+                    var items = new List<GuildStorageItem>(m > 0 && m < 4096 ? m : 0);
+                    for (int j = 0; j < m; j++) items.Add(GuildStorageItem.Read(r));
+                    rewards.Add(new RpsReward(count, items));
                 }
-                r.ReadInt(); r.ReadInt(); r.ReadLong();
+                int m20 = r.ReadInt();
+                int key = r.ReadInt();
+                long end = r.ReadLong();
+                contexts?.Add(new RpsEvent(id, title, rewards, m20, key, end));
                 return true;
             }
             case "NpcShopGivePoint":    // :5380: id, I, B, W

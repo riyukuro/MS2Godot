@@ -39,6 +39,8 @@ public static class GameMenuBindings
         0x4f43,
         // the long term attendance gift window (0x4f98): entry 64's action opens it
         0x4f98,
+        // the rock paper scissors window (0x4f5f): entry 47's action opens it, the toggle by id is the same opener
+        0x4f5f,
     };
 
     /// <summary>The m_onClick handlers the HUD answers.</summary>
@@ -52,7 +54,7 @@ public static class GameMenuBindings
         GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent,
         GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent, GameMenuActions.ToggleTimeRun,
         GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent, GameMenuActions.ToggleTimeRun, GameMenuActions.ToggleCashAttend,
-        GameMenuActions.OpenLongTermAttendGift,
+        GameMenuActions.OpenLongTermAttendGift, GameMenuActions.ToggleRps,
     };
 
     /// <summary>Entries whose click does nothing yet, by entry id, with the client handler and the reason.</summary>
@@ -72,7 +74,6 @@ public static class GameMenuBindings
         [40] = "live: the platform's live cam handler (Unk_GmNet vfunc_66) has no counterpart",
         [45] = "gallery: dialog 0x4f59 is not ported",
         [46] = "skyFortress: the sky fortress goto-map box and its answer (FUN_14193dab0) are not ported",
-        [47] = "rps: dialog 0x4f5f is not ported",
         [57] = "coupledance: dialog 0x4f71 is not ported",
         [60] = "collectitemgroupevent: dialog 0x4f81 is not ported",
         [61] = "bingoevent: dialog 0x4f83 is not ported",
@@ -133,6 +134,7 @@ public static class GameMenuBindings
         GameMenuActions.ToggleTimeRun => TimeRunEventDialogController.UiId,
         GameMenuActions.ToggleCashAttend => CashAttendDialogController.UiId,
         GameMenuActions.OpenLongTermAttendGift => LongTermAttendDialogController.UiId,
+        GameMenuActions.ToggleRps => RpsEventDialogController.UiId,
         null => def.UiId,
         _ => 0,
     };

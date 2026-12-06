@@ -405,6 +405,7 @@ public partial class HudScene : Node, IUiStageHost
         unwatchSystemMail = null;
         unwatchDtAttend?.Invoke();
         unwatchDtEvent?.Invoke();
+        unwatchRps?.Invoke();
         unwatchStampEvent?.Invoke();
         unwatchTaxiFound?.Invoke();
         unwatchTaxiFound = null;
@@ -4126,6 +4127,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (def.Action == GameMenuActions.GameEnd) ShowGameExitBox(commonStrings);   // FUN_14193d400: box 0x288, type 0x17 (uigamemenudialog.cpp:2164)
         else if (def.Action == GameMenuActions.TogglePayback) PaybackMenu();   // FUN_14193d700, uigamemenudialog.cpp:2238
         else if (def.Action == GameMenuActions.ToggleTimeRun) TimeRunMenu();   // FUN_14193c800 @0x14193c800, uigamemenudialog.cpp:2005
+        else if (def.Action == GameMenuActions.ToggleRps) RpsMenu();   // FUN_14193d250 @0x14193d250, entry 47
         else if (def.Action == GameMenuActions.OpenStampEvent) StampEventMenu();   // OpenStampEventDialog @0x14193c550, uigamemenudialog.cpp:1986
         else if (def.Action == GameMenuActions.WorldChampion) WorldChampionMode8();   // SendWorldChampionMode8 @0x14193d520, uigamemenudialog.cpp:2186
     }
@@ -4163,6 +4165,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == DailyMissionController.UiId) ToggleDailyMission();
         else if (id == WeddingDialogController.UiId) ToggleWedding();
         else if (id == QuestPostBoxDialogController.UiId) ToggleQuestPostBox();   // the quest button's OnQuest
+        else if (id == RpsEventDialogController.UiId) RpsMenu();             // entry 47 "rps"
         else if (id == TimeRunEventDialogController.UiId) TimeRunMenu();      // entry 41 "timerun"
         else if (id == StampEventDialogController.UiId) StampEventMenu();     // entry 37 "stamp"
         else if (id == CashAttendDialogController.UiId) ToggleCashAttend();    // entry 53 "cashAttend"
@@ -5770,6 +5773,7 @@ public partial class HudScene : Node, IUiStageHost
         if (systemMailMovie != null) Ms2Godot.Net.LiveSession.Instance?.SystemMailNotify.Update();   // UISystemMailNotifyDialog::vfunc_72
         TickDtAttend();                                          // UIDTAttendPopup::vfunc_72
         TickDtEvent();                                           // UIDTEventDialog::vfunc_72
+        TickRps();                                               // UIRpsEventDialog::RefreshBannerButton
         highlightMenu?.Update();                                 // UIHighlightGameMenu::vfunc_72
         TickGamePadMenu();                                       // UIGamePadMenuDialog::vfunc_72
         popupMenu?.Update();       // UIPopUpMenu::vfunc_15

@@ -378,7 +378,7 @@ public enum Outbound : ushort {
     MaidCraftItem = 0x68,       // SendOp MaidCraftItem (commonfiles/opcodes.h:409): CManufactureManager
     TreeWatering = 0xAA,        // SendOp TreeWatering (commonfiles/opcodes.h:473): StateTreeWatering
     HomeBlock = 0xC1,           // SendOp HomeBlock (commonfiles/opcodes.h:494): HomeBlockManager's list commands (KMS only)
-    Microgame = 0xA8,           // SendOp::Microgame (commonfiles/opcodes.h:471): the rock paper scissors and couple dance sends (microgamemanagercli.cpp, uimicrogamerps.cpp:998); GMS2 0xA9
+    Microgame = 0xA8,           // SendOp::Microgame (commonfiles/opcodes.h:471): the rock paper scissors and couple dance sends (microgamemanagercli.cpp, uimicrogamerps.cpp:998) and UIRpsEventDialog's open banner (u16 0) and reward (u16 10) requests (uirpseventdialog.cpp); GMS2 0xA9
     // SendOp: the trophy dialog's sends
     ResolvePenalty = 0x44,  // SendOp ResolvePenalty (commonfiles/opcodes.h:373): CPaneltyResolveCinematicComponent's send
     TakeBoat = 0x45,        // SendOp TakeBoat (commonfiles/opcodes.h:374): CTakeBoatCinematicComponent's send

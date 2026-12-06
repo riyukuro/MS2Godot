@@ -205,3 +205,16 @@ public sealed record DanceClaimReward(int EventId, int Step) : MicrogameSend(0x1
 {
     public override void Write(ByteWriter w) { base.Write(w); w.WriteInt(EventId); w.WriteInt(Step); }
 }
+/// <summary>Sub 0 from the rock paper scissors window's banner button (UIRpsEventDialog::vfunc_28 "onOpenBanner" @0x140e82a30,
+/// uirpseventdialog.cpp:230-239): u16 0 and nothing else; sent only while the avatar stands in the game's ready state.</summary>
+public sealed record RpsOpenBannerRequest() : MicrogameSend(Mode)
+{
+    public const ushort Mode = 0;
+}
+/// <summary>Sub 10 from the rock paper scissors window's reward button (UIRpsEventDialog::RequestReward @0x140e83fa0,
+/// uirpseventdialog.cpp:457-470): u16 10, i32 the reward row's index; sent only when the play count (user value 0x708) reaches the row's count.</summary>
+public sealed record RpsRewardRequest(int Index) : MicrogameSend(Mode)
+{
+    public const ushort Mode = 10;
+    public override void Write(ByteWriter w) { base.Write(w); w.WriteInt(Index); }
+}
