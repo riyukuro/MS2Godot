@@ -6,8 +6,8 @@ using NUnit.Framework;
 namespace Ms2.Net.Tests;
 
 /// <summary>GMS2 MeretMarket browse answers (Inbound 0x6E): every recorded packet of each mode the client handles reads whole.
-/// Mode 0x65 (home page, 7 identical recordings of 955 bytes) has no three product groups on GMS2: u8 1, u8 14 and 14 entries (2 empty,
-/// 4 products, 8 empty). The modes with no recording (0x0e, 0x12-0x14, 0x17-0x1a, 0x1c, 0x1f, 0x20-0x22, 0x6e, 0x72 and error 0x00) are read from the client's layout in MeretMarketAllModesTests; mode 201 has no client handler.</summary>
+/// Mode 0x65 (home page, 7 identical answers of 955 bytes) has no three product groups on GMS2: u8 1, u8 14 and 14 entries (2 empty,
+/// 4 products, 8 empty). The modes with no sample (0x0e, 0x12-0x14, 0x17-0x1a, 0x1c, 0x1f, 0x20-0x22, 0x6e, 0x72 and error 0x00) are read from the client's layout in MeretMarketAllModesTests; mode 201 has no client handler.</summary>
 public class Gms2MeretMarketBrowseTests {
     [TestCase(0x66)] [TestCase(0x67)] [TestCase(0x0b)] [TestCase(0x0c)] [TestCase(0x0d)]
     [TestCase(0x15)] [TestCase(0x16)] [TestCase(0x1b)] [TestCase(0x6b)] [TestCase(0x65)]

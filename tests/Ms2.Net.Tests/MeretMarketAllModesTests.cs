@@ -203,7 +203,7 @@ public class MeretMarketAllModesTests {
     }
 
     /// <summary>GMS2 mode 0x65 page 0 has no three product groups: u8 page, u8 value, then the category page's u8, u8 count and the
-    /// entries with their exists byte (the recorded GMS2 home page: u8 1, u8 14, 2 empty slots, 4 products, 8 empty slots). Before, the
+    /// entries with their exists byte (the GMS2 home page as sent: u8 1, u8 14, 2 empty slots, 4 products, 8 empty slots). Before, the
     /// GMS2 home page was left unread and the market's home page stayed black.</summary>
     [Test]
     public void Gms2HomePageIsTheEntryList() {

@@ -272,7 +272,7 @@ public sealed class MeretMarketBrowse {
             case 0x65: {                                    // OnMainPageProducts (:2043)
                 m.Page = r.ReadByte(); m.Value = r.ReadByte();
                 // GMS2 has no three product groups on the home page: page 0 is the category page's u8, u8 count and entries (every
-                // recorded GMS2 answer: u8 1, u8 14, 2 empty slots, 4 products, 8 empty slots).
+                // GMS2 answer seen: u8 1, u8 14, 2 empty slots, 4 products, 8 empty slots).
                 if (m.Page == 0 && !gms) {                  // ReadHomePage (:2064): three ReadHomeProductGroup (:2088), then the list
                     m.HomeGroups = new List<MeratProduct>[3];
                     for (int g = 0; g < 3; g++) {
