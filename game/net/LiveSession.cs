@@ -3182,6 +3182,7 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.GlobalPortal)) GlobalPortalReceived?.Invoke(GlobalPortalPacket.Read(p.Reader()));   // no ExpectEnd: mode 1 leaves its event id unread, as the client
             else if (game.Is(p, Inbound.RecallScroll)) RecallScrollReceived?.Invoke(RecallScrollPacket.Read(p.Reader()));
             else if (game.Is(p, Inbound.UserConditionEvent)) OnUserConditionEvent(UserConditionEventPacket.Read(p.Reader()));
+            else if (game.Is(p, Inbound.FittingDoll)) OnFittingDoll(FittingDollMessage.Read(p.Reader(), game.Profile, true));
             else if (game.Is(p, Inbound.BuddyEmote)) OnBuddyEmote(BuddyEmoteMessage.Read(p.Reader()));
             else if (game.Is(p, Inbound.BuddyBadge)) OnBuddyBadge(BuddyBadgeMessage.Read(p.Reader()));
             else if (game.Is(p, Inbound.NoticeDialog)) NoticeDialogReceived?.Invoke(NoticeDialogMessage.Read(p.Reader()));
