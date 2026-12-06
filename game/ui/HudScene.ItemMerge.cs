@@ -44,6 +44,8 @@ public partial class HudScene
             ChatLine = text => ChatLog.AddSystemLine(text, TalkKind.SystemNotice),
             Text = key => tables.Common(key) ?? key,
             ItemName = id => tables.ItemName(id) ?? "",
+            TalkActive = () => live.TalkNpcId != 0,                      // RequestResultTalk: FUN_141b213c0, a talk is open
+            TalkNpcId = () => live.TalkNpcDataId,                        // GetTalkNpcId @0x141b212f0: the npc data id
         };
         c.Unloaded += () =>
         {

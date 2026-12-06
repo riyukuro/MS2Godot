@@ -1531,10 +1531,14 @@ public partial class LiveSession : Node
     public Ms2.Ui.Hud.TalkDialogQueue TalkDialogs => talkDialogs ??= new Ms2.Ui.Hud.TalkDialogQueue();
     /// <summary>NpcTalk mode 3 sub 4 (FUN_141b1eb90): open the named dialog with its argument.</summary>
     public event Action<string, string> TalkDialogOpen;
-    /// <summary>The object id of the npc the open talk is with (0 when none): the enchant dialog's step reports carry it.</summary>
+    /// <summary>The field object id of the npc the open talk is with (0 when none). Packets that carry the talk npc take
+    /// <see cref="TalkNpcDataId"/> instead.</summary>
     public int TalkNpcId;
     /// <summary>GetTalkNpc's data row: the npc table row of <see cref="TalkNpcId"/>, null when no talk is open.</summary>
     public Ms2.Formats.World.NpcRow TalkNpcRow => TalkNpcId != 0 ? remote?.NpcRowOf(TalkNpcId) : null;
+    /// <summary>UITalkManager::GetTalkNpcId (@0x141b212f0) = CNpc::GetNpcId: the npc data id of the open talk (0 when none), the id
+    /// the enchant (uiitemenchantdialog.cpp:567, 748) and merge option (uiitemmergeoptiondialog.cpp:1033) talk reports send.</summary>
+    public int TalkNpcDataId => TalkNpcRow?.Id ?? 0;
     public void RaiseTalkDialogOpen(string dialog, string argument) => TalkDialogOpen?.Invoke(dialog, argument);
     /// <summary>The party window's and the popup menu's sends (Party 0x2C, RoomDungeon, DungeonReward, Club).</summary>
     public void SendParty(Ms2.Net.Wire.IOutPacket packet) => Send(packet);
