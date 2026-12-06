@@ -44,7 +44,7 @@ public static class GameMenuActions
     /// <summary>The levelup_package entry's handler (@0x14193c3c0, uigamemenudialog.cpp:1970): the invalid event notice, the
     /// use item notice, else the dialog.</summary>
     public const string LevelUpPackage = "FUN_14193c3c0";
-    /// <summary>The ugcshop entry's handler, ToggleDialog(0x4ec1) (@0x14193b630; it also asks CTradeManagerEx::CanStartTrade, STILL-OPEN).</summary>
+    /// <summary>The ugcshop entry's handler, ToggleDialog(0x4ec1) (@0x14193b630) once CTradeManagerEx::CanStartTrade holds.</summary>
     public const string ToggleUgcShop = "FUN_14193b630";
     /// <summary>The design entry's handler (@0x14193bbe0, uigamemenudialog.cpp:1881): close 0x4e69 when open, else open it when the ugc
     /// terms were agreed this session, else the ugc terms box (type 0x1e) whose answer 0 opens it and marks the terms agreed.</summary>

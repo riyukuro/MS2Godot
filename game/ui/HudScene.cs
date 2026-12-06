@@ -4135,7 +4135,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (def.Action == GameMenuActions.ToggleFamePointBoard) FamePointBoardMenu();   // FUN_14193cea0, uigamemenudialog.cpp:2101
         else if (def.Action == GameMenuActions.ToggleDungeonSearch) ToggleDungeonSearch();   // FUN_14193d5e0, uigamemenudialog.cpp:2213
         else if (def.Action == GameMenuActions.ToggleArena) ToggleArenaEntry();   // FUN_14193b670, uigamemenudialog.cpp:1821
-        else if (def.Action == GameMenuActions.ToggleUgcShop) ToggleMeratMarket();   // FUN_14193b630: ToggleDialog(0x4ec1)
+        else if (def.Action == GameMenuActions.ToggleUgcShop) { if (GameMenuBindings.UgcShopMayOpen(Trades)) ToggleMeratMarket(); }   // FUN_14193b630
         else if (def.Action == GameMenuActions.ToggleUgcDesign) ToggleUgcDesign();
         else if (def.Action == GameMenuActions.ToggleCashAttend) ToggleCashAttend();   // FUN_14193d560, entry 53 (ToggleDialog 0x4eb9)
         else if (def.Action == GameMenuActions.OpenLongTermAttendGift) LongTermAttendMenu();   // @0x14193c660, entry 64

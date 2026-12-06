@@ -31,7 +31,7 @@ public static class GameMenuBindings
         0x4efe,
         // the arcade window (0x4efd): entry 6
         0x4efd,
-        // entry 15 "ugcshop" (FUN_14193b630); STILL-OPEN: its CTradeManagerEx::CanStartTrade check
+        // entry 15 "ugcshop" (FUN_14193b630), after CTradeManagerEx::CanStartTrade
         0x4ec1,
         // the cash attendance window (0x4eb9): entry 53
         0x4eb9,
@@ -121,6 +121,10 @@ public static class GameMenuBindings
         if (def.Action != null) return BoundActions.Contains(def.Action) ? State.Bound : State.Unbound;
         return BoundUiIds.Contains(def.UiId) ? State.Bound : State.Unbound;
     }
+
+    /// <summary>FUN_14193b630 (uigamemenudialog.cpp:1812-1817): the ugcshop entry opens the market only when
+    /// CTradeManagerEx::CanStartTrade holds (no trade window, no partner; else its notice 0x841). No session = no trade.</summary>
+    public static bool UgcShopMayOpen(TradeBook trades) => trades == null || trades.CanStartTrade();
 
     /// <summary>The dialog an entry's handler toggles when its condition holds (0 for none), for the handlers that are one
     /// ToggleDialog behind a condition: the arena (feature 0x4e) and the attend entry.</summary>
