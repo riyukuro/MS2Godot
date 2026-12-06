@@ -75,13 +75,17 @@ public class StunSequenceEndSweepTests
 
         // every npc model (the Npc pack's kfms) that has one of the names: its kf as NpcLayer.Anim loads it
         int kfms = 0, npcSeqs = 0, npcSnareVomit = 0;
+        // the kfs of one model folder at a time: the kfms of a folder share them, and the thousands of kfs of the whole
+        // pack held at once were over a gigabyte alive beside the other fixtures' data (the run's heap is capped)
         var kfCache = new Dictionary<string, KfAnimation>(StringComparer.Ordinal);
+        string cacheFolder = null;
         foreach (var e in packs.List(Npc).Where(e => e.EndsWith(".kfm", StringComparison.OrdinalIgnoreCase)))
         {
             KfmFile kfm;
             try { kfm = KfmFile.Load(packs.Read(Npc, e)); } catch (InvalidDataException) { continue; }
             kfms++;
             string folder = e[..e.LastIndexOf('/')];
+            if (folder != cacheFolder) { kfCache.Clear(); cacheFolder = folder; }
             foreach (var q in kfm.Sequences)
             {
                 if (!names.Contains(q.Name)) continue;
