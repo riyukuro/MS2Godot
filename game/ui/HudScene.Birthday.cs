@@ -69,7 +69,7 @@ public partial class HudScene
             Halls = WeddingHallTable.Load(assets.Packs),
             LocalName = () => hudModel.HasLocalPlayer ? hudModel.Player.Name : null,
             HallName = id => hudModel.Tables.MapName(id) ?? "",
-            Attend = sn => GD.Print($"wedding billboard: invitation for wedding {sn} is not ported"),     // WeddingManager::SendInvitation, STILL-OPEN
+            Attend = WeddingEnterHall,     // WeddingManager::SendInvitation
         };
         live.WeddingBillboardReceived += c.OnTickets;
         c.Unloaded += () =>

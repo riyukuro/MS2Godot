@@ -5516,6 +5516,7 @@ public partial class HudScene : Node, IUiStageHost
     {
         PerfLog.Frame(perfState);
         TickCutSceneMovie();                                  // UICutSceneMovie's pane
+        WeddingTick();                                        // WeddingManager::RefreshTicketsIfDirty, the hall list's vfunc_72
         CinematicTick();                                      // UICutSceneCinematic's pane (0x4e52)
         MassiveEventTick();                                   // UIMassiveEvent::vfunc_15: the step countdown
         TriggerTimerTick();                                   // UITriggerTimerDialog::vfunc_72

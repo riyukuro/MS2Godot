@@ -26,6 +26,19 @@ public abstract class UiController
 
     public virtual AsObject FindEntity() => Host.Player.FindOwner(EntityMethod);
 
+    /// <summary>The first display object of the movie whose class is, or derives from, the named one (movies whose dialog class adds no public method of its own).</summary>
+    protected AsObject FindByClass(string className)
+    {
+        static bool Is(AsClass k, string n) { for (; k != null; k = k.Super) if (k.Name == n) return true; return false; }
+        Ms2.Avm2.Flash.AsDisplayObject Walk(Ms2.Avm2.Flash.AsDisplayObject o)
+        {
+            if (Is(o.Class, className)) return o;
+            if (o is Ms2.Avm2.Flash.AsContainer c) foreach (var k in c.Children) if (Walk(k) is { } r) return r;
+            return null;
+        }
+        return Host.Player.Root == null ? null : Walk(Host.Player.Root);
+    }
+
     /// <summary>
     /// Movies the movie does not import whose classes it still finds by name, loaded beside it in the client's root movie
     /// (see MovieSource.Open); none by default.

@@ -12,7 +12,7 @@ namespace Ms2.Ui.Hud;
 /// OnLoadComplete (@0x140fc2e70) registers the packet handler for recv 0x12a (<see cref="OnTickets"/>) and asks for the list
 /// (send WeddingBillboard, <see cref="WeddingBillboardRequest"/>); vfunc_67 (@0x140fc2dc0) is UIDialog's and unregisters it again. The
 /// movie's onPrev / onNext move the page inside 0 to count / 12 and show it, onRefresh asks again, onAttend sends an invitation
-/// request for the row's wedding number (WeddingManager::SendInvitation, STILL-OPEN: <see cref="Attend"/> only reports it).
+/// request for the row's wedding number (WeddingManager::SendInvitation).
 /// vfunc_43 (@0x140fc3280) places the movie at the centre, 50 up.
 /// </summary>
 public sealed class WeddingBillboardDialogController : UiController
@@ -49,7 +49,7 @@ public sealed class WeddingBillboardDialogController : UiController
     public Func<string> LocalName = () => null;
     /// <summary>The hall's map name (CStringTable::FUN_141811980(3, field id)).</summary>
     public Func<int, string> HallName = _ => "";
-    /// <summary>onAttend: WeddingManager::SendInvitation(the row's wedding number). STILL-OPEN: the invitation flow is not ported.</summary>
+    /// <summary>onAttend: WeddingManager::SendInvitation(the row's wedding number). </summary>
     public Action<ulong> Attend = _ => { };
 
     readonly List<(long Sn, WeddingHallTicket Ticket)> tickets = new();

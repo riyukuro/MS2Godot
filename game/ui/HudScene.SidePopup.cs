@@ -34,7 +34,9 @@ public partial class HudScene
             },
             SystemSound = key => { if (FieldAudio.Instance?.PlayUi(key) != true) NotApplied.Print($"side popup: system sound {key} is not played"); },
             ServerTime = () => Net.LiveSession.Instance?.ServerTime ?? 0,
-            Unapplied = name => NotApplied.Print($"side popup: {name} is not applied (the wedding hall call is not ported)"),
+            Unapplied = name => NotApplied.Print($"side popup: {name} is not applied"),
+            ToggleWeddingHallList = ToggleWeddingHallList,
+            EnterWeddingHall = WeddingEnterHall,
             EnterFieldWar = () => Net.LiveSession.Instance?.SendEnterFieldWar(),
             Table = hudModel.Tables.SidePopupTalk,
             FieldId = () => Net.LiveSession.Instance?.FieldId ?? xblockFieldId,
@@ -46,6 +48,7 @@ public partial class HudScene
         systemWhisper ??= SystemWhisper();
         unwatchSidePopup?.Invoke();
         unwatchSidePopup = null;
+        WatchWeddingManager();
         if (Net.LiveSession.Instance is { } live)
         {
             Action<Ms2.Net.Packets.TriggerSidePopup> on = p => sidePopup.ShowPopup(new SidePopupTalkParam(p.Kind, p.Name, p.Icon,

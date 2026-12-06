@@ -15,6 +15,8 @@ public sealed record SidePopupTalkParam(int Kind, string Name, string Icon, int 
     /// <summary>m_script: a table popup's string ids (stringSidePopupScript); AddPopup shows one picked at random instead of
     /// the text.</summary>
     public IReadOnlyList<int> Scripts { get; init; } = Array.Empty<int>();
+    /// <summary>m_extra: named text values the popup movie reads (the wedding hall popup's groom, bride, hall, date, npc and weddingType).</summary>
+    public IReadOnlyList<(string Key, string Value)> Extra { get; init; } = Array.Empty<(string, string)>();
 }
 
 /// <summary>
@@ -110,6 +112,37 @@ public sealed class SidePopupTalkController : UiController
     {
         base.Layout(stageW, stageH);
         if (Host.Entity != null) Host.Align(Host.Entity, 5, 0, 0);
+    }
+
+    /// <summary>onEnterWeddingHall with no wedding number (CUIService::ToggleDialog(0x4f96)) and with one (WeddingManager::SendInvitation).</summary>
+    public Action ToggleWeddingHallList;
+    public Action<ulong> EnterWeddingHall;
+
+    /// <summary>
+    /// WeddingManager::RefreshTickets (@0x141b89... weddingmanager.cpp:927): no ticket in sight shows nothing; kind 5 with 30000 in the npc slot and
+    /// the field war script as sound. One ticket: its package and hall must be known; the expire text is the start time (ticket time plus
+    /// 15 minutes), the user value the wedding number, the extras groom, bride, hall (map name of the day or night field), date, npc (the hall's
+    /// planner picture) and weddingType 1. Several tickets: npc "Chloris" and weddingType 2.
+    /// </summary>
+    public static SidePopupTalkParam WeddingParam(IReadOnlyList<KeyValuePair<ulong, Ms2.Net.Packets.WeddingHallTicket>> tickets, WeddingHallTable halls,
+        Func<int, string> hallName, Func<long, string> date)
+    {
+        if (tickets.Count == 0) return null;
+        const int Kind = 5, Npc = 30000;
+        if (tickets.Count > 1)
+            return new SidePopupTalkParam(Kind, "", "", Npc, "", FieldWarScript, "") { Extra = new[] { ("npc", "Chloris"), ("weddingType", "2") } };
+        var (id, t) = (tickets[0].Key, tickets[0].Value);
+        if (halls.Find(t.PackageId, t.HallId) is not { } hall) return null;
+        return new SidePopupTalkParam(Kind, "", "", Npc, "", FieldWarScript, "")
+        {
+            Expire = (t.Time + 15 * 60).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            UserValue = id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Extra = new[]
+            {
+                ("groom", t.Groom), ("bride", t.Bride), ("hall", hallName(halls.FieldId(t.PackageId, t.HallId, WeddingHallTable.IsNight(t.Time)))),
+                ("date", date(t.Time)), ("npc", hall.Illust ?? ""), ("weddingType", "1"),
+            },
+        };
     }
 
     /// <summary>The script CSceneStateGame::OnFieldWar sets (DAT_143ae7a20) and its icon, kind and npc slot.</summary>
@@ -250,6 +283,7 @@ public sealed class SidePopupTalkController : UiController
             ["expire"] = p.Expire,
             ["userValue"] = p.UserValue,
         };
+        foreach (var (k, v) in p.Extra) members[k] = v;        // m_extra, after the fixed members
         if (SoundState?.Invoke() is { } s) members["volume"] = (double)(s.Mute ? 0f : s.MovieVolume);
         LastPopup = members;
         var obj = Host.Obj(members.Select(kv => (kv.Key, kv.Value)).ToArray());
@@ -292,7 +326,12 @@ public sealed class SidePopupTalkController : UiController
         }
         if (name.Equals("onEnterWeddingHall", StringComparison.OrdinalIgnoreCase))
         {
-            Unapplied?.Invoke(name);
+            // @0x140e87420: the number as text; 0 toggles the hall list dialog (0x4f96), else WeddingManager::SendInvitation(number).
+            if (args.Length > 0)
+            {
+                ulong.TryParse(Convert.ToString(args[0], System.Globalization.CultureInfo.InvariantCulture), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out ulong id);
+                if (id == 0) ToggleWeddingHallList?.Invoke(); else EnterWeddingHall?.Invoke(id);
+            }
             return false;
         }
         return false;

@@ -73,6 +73,24 @@ public sealed class WeddingManagerState
 
     /// <summary>The field id (WorldService::GetFieldId) and FUN_14092f660 (the server announced no channel, DAT_1439f4a7c == 0) that mode 0x18 reads.</summary>
     public Func<int> FieldId = () => 0;
+    /// <summary>IsWeddingEnabled (weddingproxy.cpp:474): feature 0x104.</summary>
+    public Func<bool> IsEnabled = () => true;
+    /// <summary>The local player's GM grade (CollectTickets lets 50 and above see every ticket).</summary>
+    public Func<int> GmGrade = () => 0;
+
+    /// <summary>WeddingManager::CollectTickets (@0x141b896f0): the tickets an ordinary player sees are those within half an hour of now, a GM sees all.</summary>
+    public SortedDictionary<ulong, WeddingHallTicket> CollectTickets(long now)
+    {
+        var o = new SortedDictionary<ulong, WeddingHallTicket>();
+        bool gm = GmGrade() >= 50;
+        foreach (var (id, t) in Tickets)
+        {
+            if (!gm && Math.Abs((int)(now - t.Time)) > 1800) continue;
+            o[id] = t;
+        }
+        return o;
+    }
+
     public Func<bool> NoServerChannel = () => false;
     public const int WeddingTownField = 62000000;
 
