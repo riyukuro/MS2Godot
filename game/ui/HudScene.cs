@@ -2099,19 +2099,6 @@ public partial class HudScene : Node, IUiStageHost
     }
     Action<Ms2.Net.Packets.UserChatRequest> offlineChat;
 
-    /// <summary>
-    /// UIMessengerBrowser::LoadDefaultWindows (uimessenger.cpp:3149): a chat window (UIMessenger) per
-    /// table/default/DefaultMessenger&lt;i&gt;.xml, named messengerdialog&lt;i&gt;.xml, first load; then UIGroupMessengerBrowser,
-    /// the group chat bar, all over the shared log (<see cref="ChatLog"/>). LoadWindows (:3689) reads the character folder's
-    /// saved windows first (<see cref="Ms2.Ui.Hud.MessengerBrowser.SavedWindows"/>); the defaults load only when none do. A line typed is shown when it comes back as the chat packet (0x1d,
-    /// <see cref="Ms2.Ui.Hud.MessengerBrowser.OnUserChat"/>, wired with the system text); SendChat (:4208) only sends it.
-    /// The log's other lines: the welcome line (UISceneGame::vfunc_48, uiscenegame.cpp:187: s_msg_chatting_welcome, or
-    /// s_msg_chatting_welcome_pubtest2 while the public test game event runs; game events are not modelled, so the plain
-    /// one), the system notices' copies (<see cref="SystemNotice"/>) and the new items of a live session (ItemInventory mode
-    /// 7 -> the item event dispatcher's vfunc_4, uiitemenchantdialog.cpp:2146 -> UIMessengerBrowser::vfunc_5). Of mode 7
-    /// (scenestategame.cpp:2836) the item's name (FUN_140529500, only read for a score's title) and MyPC's cube gate
-    /// (FUN_141527eb0: m_15e4, set by the cube responses 0x20 / 0x21, not ported) are left out.
-    /// </summary>
     /// <summary>LoadDefaultWindows (:3149): table/default/DefaultMessenger&lt;i&gt;.xml as messengerdialog&lt;i&gt;.xml.</summary>
     static List<(System.Xml.Linq.XDocument Doc, string Name)> DefaultMessengerFiles(IReadOnlyList<System.Xml.Linq.XDocument> docs)
     {
@@ -2120,6 +2107,20 @@ public partial class HudScene : Node, IUiStageHost
         return r;
     }
 
+    /// <summary>
+    /// UIMessengerBrowser::LoadDefaultWindows (uimessenger.cpp:3149): a chat window (UIMessenger) per
+    /// table/default/DefaultMessenger&lt;i&gt;.xml, named messengerdialog&lt;i&gt;.xml, first load; then UIGroupMessengerBrowser,
+    /// the group chat bar, all over the shared log (<see cref="ChatLog"/>). LoadWindows (:3689) reads the character folder's
+    /// saved windows first (<see cref="Ms2.Ui.Hud.MessengerBrowser.SavedWindows"/>); the defaults load only when none do. A line
+    /// typed is shown when it comes back as the chat packet (0x1d, <see cref="Ms2.Ui.Hud.MessengerBrowser.OnUserChat"/>, wired
+    /// with the system text); SendChat (:4208) only sends it.
+    /// The log's other lines: the welcome line (UISceneGame::vfunc_48, uiscenegame.cpp:187: s_msg_chatting_welcome, or
+    /// s_msg_chatting_welcome_pubtest2 while the public test game event runs; game events are not modelled, so the plain
+    /// one), the system notices' copies (<see cref="SystemNotice"/>) and the new items of a live session (ItemInventory mode
+    /// 7 -> the item event dispatcher's vfunc_4, uiitemenchantdialog.cpp:2146 -> UIMessengerBrowser::vfunc_5). Of mode 7
+    /// (scenestategame.cpp:2836) the item's name (FUN_140529500, only read for a score's title) and MyPC's cube gate
+    /// (FUN_141527eb0: m_15e4, set by the cube responses 0x20 / 0x21, not ported) are left out.
+    /// </summary>
     void Chat(Control ui)
     {
         var window = ScreenMode.PixelSize(GetWindow());
