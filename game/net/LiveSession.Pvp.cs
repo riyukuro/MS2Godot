@@ -221,7 +221,7 @@ public partial class LiveSession
     }
     readonly System.Collections.Generic.HashSet<int> homeActionLogged = new();
 
-    /// <summary>TeamPvp (RecvOp 0x9A): the round state and result of the guild battle HUD; the dialog is a separate lane.</summary>
+    /// <summary>TeamPvp (RecvOp 0x9A): the round state and result of the guild battle HUD (HudScene.PvpGuildTeam).</summary>
     void OnTeamPvp(TeamPvpMessage m)
     {
         if (LiveCheck) GD.Print($"live: team pvp {(char)m.Type} {m.GetType().Name}");
