@@ -2774,6 +2774,22 @@ public partial class InventoryTests
 
     [Test]
     [GameData]
+    public void TheItemRenameBoxOpensOnlyWhileTheInventoryIsOpen()
+    {
+        // FUN_141405440 @0x141405440 (invenslot.cpp:587): the box is shown only when UIDialog::FUN_141924630 (vfunc_55() == 0) holds
+        int id = FirstItemOf("OpenCoupleEffectBox");
+        var (c, _, item, _, boxes, _) = UseSetup("OpenCoupleEffectBox", id);
+        c.InventoryClosed = () => true;
+        c.OpenItemRename(item);
+        Assert.That(boxes, Is.Empty, "a closed inventory shows no rename box");
+        c.InventoryClosed = null;
+        Assert.That(c.IsClosed, Is.False);
+        c.OpenItemRename(item);
+        Assert.That(boxes.Count, Is.EqualTo(1), "the open inventory shows it");
+    }
+
+    [Test]
+    [GameData]
     public void TheItemRenameBoxSendsNameChangeOnlyForANewValidName()
     {
         // FUN_141405440 @0x141405440 (invenslot.cpp:579) and UIInventoryDialog::FUN_14199b4e0 (uiinventorydialog.cpp:1396-1436)

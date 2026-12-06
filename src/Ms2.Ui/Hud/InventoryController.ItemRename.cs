@@ -20,10 +20,14 @@ public sealed partial class InventoryController
 
     public const int ItemRenameTextId = 0xcd2, ItemRenameSameId = 0xe7, ItemRenameMaxLength = 0xc, ItemRenameNameLimit = 0x20;
 
-    /// <summary>FUN_141405440: the rename box of the item, shown at once.</summary>
+    /// <summary>Whether the inventory dialog is closed (UIDialog::vfunc_55); null reads <see cref="UiController.IsClosed"/>.</summary>
+    public Func<bool> InventoryClosed;
+
+    /// <summary>FUN_141405440: the rename box of the item, shown at once, only while the inventory dialog is open
+    /// (UIDialog::FUN_141924630 = vfunc_55() == 0, invenslot.cpp:587); its answer is the inventory's.</summary>
     public void OpenItemRename(Item item)
     {
-        if (item == null || Model == null) return;
+        if (item == null || Model == null || (InventoryClosed?.Invoke() ?? IsClosed)) return;
         var box = MessageBoxQueue.Create(10, Model.Tables.Common(ItemRenameTextId) ?? "", null, "");
         box.Append(item.Uid);
         box.AddStringArg(ItemName(item));
