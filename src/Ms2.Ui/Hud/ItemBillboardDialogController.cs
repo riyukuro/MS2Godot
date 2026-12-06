@@ -65,8 +65,9 @@ public sealed class ItemBillboardDialogController : UiController
     public Func<int> GmLevel = () => 0;
     /// <summary>The local time of a unix second (CMsTime), year to minute.</summary>
     public Func<long, DateTime> LocalTime = t => MsTime.LocalTm(t);
-    /// <summary>CStringTable::FUN_141811980(6, JobTable::GetSubJob1(value)): the job name of the card's value.</summary>
-    public Func<int, string> JobName = v => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>The job name of the card's value; null = CStringTable(6, JobTable::GetSubJob1(value)) from the tables
+    /// (uiitembillboarddialog.cpp:265: the value is a job group, the name is its first sub job's).</summary>
+    public Func<int, string> JobName;
     /// <summary>The card the open call asked for (m_info).</summary>
     public BillboardInfo Info { get; private set; } = BillboardInfo.Empty;
     /// <summary>m_bInstall: the install form is up.</summary>
@@ -78,7 +79,14 @@ public sealed class ItemBillboardDialogController : UiController
 
     object advertiser, customer, homeButton, removeButton, installButton;
 
-    string Common(string key) => Model.Tables.Common(key) ?? "";
+    /// <summary>The string table. The client's dialog object lives with the scene and its packet handler (OnBillboardPacket mode 7) reads the
+    /// global string table, so the install result, which comes after the install form closed, is shown by a dialog that never loaded.</summary>
+    public GameTables Tables;
+
+    string Common(string key) => (Tables ?? Model?.Tables)?.Common(key) ?? "";
+    string Common(int id) => (Tables ?? Model?.Tables)?.Common(id) ?? "";
+    string CardJobName(int value) => JobName != null ? JobName(value)
+        : (Tables ?? Model?.Tables) is { } t ? t.JobNameOrEmpty(t.Skills.Jobs.GetSubJob1(value)) : "";
 
     /// <summary>
     /// OnLoadComplete (@0x140c30c20): UIDialog's, the close button and drag bar, m_content with its two movies (without them the dialog
@@ -117,7 +125,7 @@ public sealed class ItemBillboardDialogController : UiController
         SetHomeEnabled(Info.Enabled);
         long hours = (Info.End - Info.Start) / 60 / 60;
         var t = LocalTime(Info.Start);
-        string charInfo = ClientFormat.Format(Model.Tables.Common(2) ?? "", Info.Type, JobName(Info.Value));
+        string charInfo = ClientFormat.Format(Common(2), Info.Type, CardJobName(Info.Value));
         string created = ClientFormat.Format(Common("s_special_item_billboard_createTime"), t.Year, t.Month, t.Day, t.Hour, t.Minute, hours);
         SetText(customer, "m_title", Info.Title);
         SetText(customer, "m_desc", Info.Text);
@@ -233,7 +241,7 @@ public sealed class ItemBillboardDialogController : UiController
     /// <summary>The install click's checks on the read texts (<see cref="OnInstallClick"/>).</summary>
     public bool TryInstall(string title, string description, bool home)
     {
-        if (title.Length < 1 || description.Length < 1) { Notice(ClientFormat.Format(Model.Tables.Common(0x8b3) ?? "", 1)); return false; }
+        if (title.Length < 1 || description.Length < 1) { Notice(ClientFormat.Format(Common(0x8b3), 1)); return false; }
         if (title.Length > MaxTitle || description.Length > MaxDescription) return false;
         if ((CheckTitle(title) ?? CheckDescription(description)) is { } bad) { Notice(bad); return false; }
         // StringFormat(L"{0}'{1}'{2}", title, description, home): the bool is written as an int by the exe's formatter (STILL-OPEN: not seen on the wire)

@@ -162,6 +162,41 @@ public class ItemBillboardDialogTests
         Assert.That(ItemBillboardDialogController.ResultKey(1), Does.EndWith("install_fail"));
     }
 
+    /// <summary>
+    /// The install closes the form before the server answers, so the HUD hands mode 7 to a dialog that never loaded (the client's dialog
+    /// object outlives its movie and OnBillboardPacket @0x140c32020 reads the global string table). Before, the result threw on the missing
+    /// movie model and the player saw nothing.
+    /// </summary>
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_install_result_shows_without_a_loaded_form(string set)
+    {
+        var (packs, _) = Data(set);
+        var banners = new List<string>();
+        var c = new ItemBillboardDialogController { Tables = new GameTables(packs, "en"), Banner = banners.Add };
+        Assert.That(c.OnPacket(new ItemBillboardMessage.InstallResult(0)), Is.False);
+        Assert.That(banners, Has.Count.EqualTo(1));
+        Assert.That(banners[0], Is.Not.Empty.And.Not.Contains("s_special_item_billboard"), "the result text from the string table");
+    }
+
+    /// uiitembillboarddialog.cpp:265: the card's value is the owner's job group; the shown name is its first sub job's
+    /// (JobTable::GetSubJob1, then string table 6), so every job group names its own job.
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void Card_names_the_first_sub_job_of_the_job_group(string set)
+    {
+        var (packs, _) = Data(set);
+        var t = new GameTables(packs, "en");
+        var r = Open(set, c => { c.JobName = null; c.Tables = t; c.OnPacket(new ItemBillboardMessage.Info(Card())); });
+        var customer = r.Child("customerMovie", r.Child("m_content"));
+        int sub = t.Skills.Jobs.GetSubJob1(10);
+        Assert.That(sub, Is.Not.Zero, "Knight group has a first sub job");
+        string name = t.JobNameOrEmpty(sub);
+        Assert.That(name, Is.Not.Empty);
+        Assert.That(r.Text(r.Child("m_charInfo", customer)), Does.Contain(name).And.Contain("3"));
+        TestContext.Out.WriteLine($"{set}: group 10 -> sub {sub} '{name}', group key '{t.JobNameOrEmpty(10)}'");
+    }
+
     [Test]
     public void Opening_the_form_for_the_same_item_again_stays()
     {

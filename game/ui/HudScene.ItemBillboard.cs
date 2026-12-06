@@ -37,12 +37,12 @@ public partial class HudScene
         var tables = hudModel.Tables;
         var c = new ItemBillboardDialogController
         {
+            Tables = tables,
             Send = live.SendItemBillboard,
             Banner = SystemNoticeText,
             Notice = SystemNoticeText,
             GmLevel = () => ChatLog?.GmLevel() ?? 0,
             ProfilePath = (id, name) => Ms2Godot.Net.ProfileImageService.Images.Path(id, name, true),
-            JobName = v => tables.JobNameOrEmpty(v),
             LocalTime = t => Ms2.Net.MsTime.LocalTm(t),
             OpenHome = id => GD.Print($"item billboard: home of {id} is not ported (FUN_1418fd6c0, STILL-OPEN)"),
             CanInstall = () => hudModel.HasLocalPlayer,
