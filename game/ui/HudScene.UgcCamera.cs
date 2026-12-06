@@ -56,13 +56,12 @@ public partial class HudScene
     /// at the client path's user:// file; false for an empty rect or a failed write.</summary>
     bool SaveBackBuffer(string path, int left, int top, int right, int bottom)
     {
-        var img = GetViewport().GetTexture().GetImage();
+        using var img = GetViewport().GetTexture().GetImage();   // disposed on every return, the empty rect's included
         if (img == null) return false;
         int l = Math.Clamp(left, 0, img.GetWidth()), t = Math.Clamp(top, 0, img.GetHeight());
         int r = Math.Clamp(right, 0, img.GetWidth()), b = Math.Clamp(bottom, 0, img.GetHeight());
         if (r <= l || b <= t) return false;
         using var crop = img.GetRegion(new Rect2I(l, t, r - l, b - t));
-        img.Dispose();
         string file = Net.UgcFileService.Global(path);
         try { System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)); }
         catch (Exception e) { GD.PushWarning("ugc camera: " + e.Message); return false; }

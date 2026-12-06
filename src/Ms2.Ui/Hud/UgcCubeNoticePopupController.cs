@@ -30,10 +30,14 @@ public sealed class UgcCubeNoticePopupController : UiController
         Popup.OnLoaded();
     }
 
-    /// <summary>The root's place (SetPositionFloat).</summary>
+    float placedX = float.NaN, placedY = float.NaN;
+
+    /// <summary>The root's place (SetPositionFloat); an unchanged place is not set again.</summary>
     public void Place(float x, float y)
     {
         if (Host?.Entity == null) return;
+        if (x == placedX && y == placedY) return;
+        placedX = x; placedY = y;
         Host.Set(Host.Entity, "x", (double)x);
         Host.Set(Host.Entity, "y", (double)y);
     }

@@ -51,22 +51,25 @@ public sealed class UgcCubeNoticeDialogController : UiController
     public override bool OnCallback(string name, object[] args)
     {
         if (!string.Equals(name, "OnApply", StringComparison.OrdinalIgnoreCase)) return false;
-        string text = Host?.Child("m_textMessage") is { } t ? Ms2.Avm2.Rt.ToString(Host.Get(t, "text")) : "";
+        string text = Host?.Child("m_textMessage") is { } t ? Ms2.Avm2.Rt.ToString(Host.Get(t, "text")) : Message;   // OnApply keeps m_strMessage without the child
         int distance = Host?.Child("m_sliderDistance") is { } s ? (int)Ms2.Avm2.Rt.ToNumber(Host.Get(s, "value")) : Distance;
         Apply(text, distance);
         return true;
     }
 
     /// <summary>
-    /// OnApply (@0x140fafbd0, uiugccubenoticedialog.cpp:75-97): the text of m_textMessage and the value of m_sliderDistance;
-    /// a refused word shows its notice and keeps the box; else HomeAction 0xc / 1 with the cube, text and distance, and the box closes.
+    /// OnApply (@0x140fafbd0, uiugccubenoticedialog.cpp:75-97): the text of m_textMessage and the value of m_sliderDistance kept
+    /// (m_strMessage / m_nDistance, a refused word included); a refused word shows its notice and keeps the box; else HomeAction
+    /// 0xc / 1 with the cube, text and distance, and the box closes.
     /// </summary>
     public void Apply(string text, int distance)
     {
         text ??= "";
+        Message = text;
+        Distance = (byte)distance;
         var (ok, msg) = Check(text);
         if (!ok) { Notice(msg); return; }
         Send(new HomeActionCubeNoticeSet(CubeKey, text, (byte)distance));
-        Close();
+        if (Host != null) Close();
     }
 }

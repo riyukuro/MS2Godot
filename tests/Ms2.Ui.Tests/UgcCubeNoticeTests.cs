@@ -170,6 +170,28 @@ public class UgcCubeNoticeTests
         return host;
     }
 
+    /// <summary>OnApply keeps m_strMessage and m_nDistance when the box's children are missing, and keeps a refused text.</summary>
+    [Test]
+    public void ApplyWithoutTheBoxChildrenSendsTheKeptMessage()
+    {
+        var sent = new List<byte[]>();
+        var checkedTexts = new List<string>();
+        var c = new UgcCubeNoticeDialogController
+        {
+            Send = p => { sent.Add(Bytes(p)); return true; },
+            Check = t => { checkedTexts.Add(t); return t.Contains("bad") ? (false, "refused") : (true, ""); },
+        };
+        c.Open(new HomeActionPacket.CubeNoticeEdit(0x010203, "hi", 3));
+        Assert.That(c.OnCallback("OnApply", Array.Empty<object>()), Is.True);
+        Assert.That(checkedTexts.Single(), Is.EqualTo("hi"), "no m_textMessage: the kept message, not an empty one");
+        Assert.That(sent.Single(), Is.EqualTo(new byte[] { 0x0c, 0x01, 0x03, 0x02, 0x01, 0x00, 0x02, 0x00, (byte)'h', 0, (byte)'i', 0, 0x03 }));
+
+        var d = new UgcCubeNoticeDialogController { Check = t => t.Contains("bad") ? (false, "refused") : (true, "") };
+        d.Open(new HomeActionPacket.CubeNoticeEdit(1, "old", 2));
+        d.Apply("bad word", 5);
+        Assert.That((d.Message, d.Distance), Is.EqualTo(("bad word", (byte)5)), "a refused text stays the kept one");
+    }
+
     [TestCaseSource(nameof(Sets))]
     [GameData]
     public void TheEditBoxShowsTheTextAndApplySendsItOrRefusesABannedWord(string set)

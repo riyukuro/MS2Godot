@@ -21,6 +21,7 @@ public sealed partial class CubeNoticeLayer : CanvasLayer
     Viewport sizeSource;
     Vector2 size = new(1280, 720);
     float u = 1;
+    readonly Func<System.Numerics.Vector3, System.Numerics.Vector2?> project;   // made once: a method group per call allocates
 
     /// <summary>The local player (the pc FUN_1410c8e40 measures from).</summary>
     public Player Viewer;
@@ -31,8 +32,9 @@ public sealed partial class CubeNoticeLayer : CanvasLayer
         tables = GameTables.Shared(assets.Packs, GameOptions.StringLanguage);
         Name = "CubeNotices";
         Layer = 7;
+        project = Project;
     }
-    public CubeNoticeLayer() { }
+    public CubeNoticeLayer() { project = Project; }
 
     void Bind(CubeCellMap c)
     {
@@ -104,9 +106,10 @@ public sealed partial class CubeNoticeLayer : CanvasLayer
         camera ??= GetViewport().GetCamera3D();
         foreach (var (p, x) in movies)
         {
-            var (w, h) = x.Controller.Size();
-            p.Frame(hasPc, Project, 1f / u, w, h);
-            x.Movie.Visible = p.Visible;
+            // the root's size is only read for a popup Frame may place (shown and on)
+            var (w, h) = p.Shown && p.On ? x.Controller.Size() : (0, 0);
+            p.Frame(hasPc, project, 1f / u, w, h);
+            if (x.Movie.Visible != p.Visible) x.Movie.Visible = p.Visible;
             if (p.Visible) x.Controller.Place(p.Position.X, p.Position.Y);
         }
     }
