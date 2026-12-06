@@ -23,4 +23,11 @@ public partial class HudScene
 
     /// <summary>The open bill's OnSubmit (result, check box) as the movie raises it: result 0 buys, any other answers the bill without a purchase; false when no bill is open.</summary>
     public bool BeautyBillSubmit(int result) => BillOpen && billDialog.OnCallback("OnSubmit", new object[] { result, false });
+
+    /// <summary>The camera edit dialog (0x4ef2) as the live run sees it: open, m_bEnable, the drag, the last turn and the own player's facing.</summary>
+    public string CameraEditLine() => cameraEdit == null ? "none"
+        : $"open {!cameraEdit.IsClosed} enable {cameraEdit.Enable} dragging {cameraEdit.Dragging} lastTurn {cameraEdit.LastTurn:0.#} facing {OwnPlayer()?.FacingRotZ:0.#}";
+
+    public bool CameraEditOpenScripted => cameraEdit?.IsClosed == false;
+    public float? OwnFacingScripted => OwnPlayer()?.FacingRotZ;
 }
