@@ -1,0 +1,92 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Ms2.Net.Packets;
+using Ms2.Ui.Hud;
+
+namespace Ms2Godot.Ui;
+
+/// <summary>
+/// The hide and seek spectator box 0x4f91 (UIWatchAGameDialog), opened and closed by HideAndSeek mode 7 for the own PC
+/// (CSceneStateGame::OnHideAndSeek, scenestategame.cpp:5318-5340): show sets the value, the character and the flag on the
+/// dialog object, then OpenDialog; else CloseDialog. The client keeps the dialog object after its close, so the controller is
+/// made once and its movie loaded per open.
+/// </summary>
+public partial class HudScene
+{
+    WatchAGameDialogController watchAGame;
+    MovieDialog watchAGameMovie;
+    Action unwatchHideAndSeek;
+
+    /// <summary>The spectator box while it is open, for checks.</summary>
+    public WatchAGameDialogController WatchAGameDialog => watchAGame is { IsClosed: false } && watchAGameMovie != null ? watchAGame : null;
+
+    void WatchHideAndSeek()
+    {
+        UnwatchHideAndSeek();
+        if (Net.LiveSession.Instance is not { } live) return;
+        Action<HideAndSeekWatch> onWatch = w => OnWatchAGame(live, w);
+        live.HideAndSeekWatchReceived += onWatch;
+        unwatchHideAndSeek = () =>
+        {
+            live.HideAndSeekWatchReceived -= onWatch;
+            if (watchAGameMovie != null) { watchAGameMovie.Host.Unload(); watchAGameMovie.QueueFree(); }
+            watchAGameMovie = null;
+            watchAGame = null;
+        };
+    }
+
+    void UnwatchHideAndSeek()
+    {
+        unwatchHideAndSeek?.Invoke();
+        unwatchHideAndSeek = null;
+    }
+
+    WatchAGameDialogController EnsureWatchAGame(Net.LiveSession live)
+    {
+        if (watchAGame != null) return watchAGame;
+        var c = new WatchAGameDialogController
+        {
+            CameraObjects = () => (IReadOnlyList<int>)(field ?? FindField(this))?.Triggers?.CameraObjectIds() ?? Array.Empty<int>(),
+            QueueCameraStep = (id, start) => (field ?? FindField(this))?.Triggers?.QueueCameraStep(id, start),
+            OwnPc = () => player is { } me && live.OwnFieldCharacterId != null
+                ? new WatchAGameDialogController.EmotionState
+                {
+                    OnWater = me.OnWater, StateId = me.ClientStateId, HideAndSeekFlag = live.OwnHideAndSeek?.Caught == true,
+                }
+                : null,
+            Emotion = id => PlayOwnEmotionState(id),
+        };
+        c.Unloaded += () => { watchAGameMovie?.Host.Unload(); watchAGameMovie?.QueueFree(); watchAGameMovie = null; };
+        return watchAGame = c;
+    }
+
+    /// <summary>PCBase::FUN_14166ed70 (pcbase.cpp:3674): the skill row; in state 0xb with the row's anim already running nothing,
+    /// else StateEmotion with it (no packet: the state is entered locally).</summary>
+    void PlayOwnEmotionState(int id)
+    {
+        if (player is not { } me || hudModel.Tables?.Skills.GetSkillData((uint)id) is not { } row) return;
+        if (me.ClientStateId == 0xb && me.EmotionAnim == row.ParamStr) return;
+        me.EnterEmotion(row);
+    }
+
+    /// <summary>HideAndSeek mode 7 for the own PC.</summary>
+    void OnWatchAGame(Net.LiveSession live, HideAndSeekWatch w)
+    {
+        var c = EnsureWatchAGame(live);
+        if (!w.Show)
+        {
+            if (WatchAGameDialog != null) c.Close();
+            return;
+        }
+        c.SetValue(w.Value);
+        c.SetCharId(w.ObjectId);
+        c.SetFlag(w.Flag);
+        if (Net.LiveSession.LiveCheck) GD.Print($"live: watch a game open value {w.Value} flag {w.Flag}");
+        if (WatchAGameDialog != null) return;
+        if (GuideRefusesOpen(c.TypeName)) return;
+        if (watchAGameMovie != null) { watchAGameMovie.Host.Unload(); watchAGameMovie.QueueFree(); watchAGameMovie = null; }
+        watchAGameMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        uiRoot.AddChild(watchAGameMovie);
+    }
+}

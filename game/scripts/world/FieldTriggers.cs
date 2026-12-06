@@ -370,6 +370,16 @@ public sealed class FieldTriggers
         return false;
     }
 
+    /// <summary>CTriggerService::FindObjectsByModel (triggerservice.cpp:914) with the camera object's model (0x65338ec3,
+    /// triggeractioncli.cpp:469): the field's camera trigger objects in id order (the service's CRBMap).</summary>
+    public List<int> CameraObjectIds()
+    {
+        var ids = new List<int>();
+        foreach (var (id, kind) in kinds) if (kind == TriggerObjectKind.Camera) ids.Add(id);
+        ids.Sort();
+        return ids;
+    }
+
     /// <summary>CTriggerService::ClearCameraSteps (@0x1418631c0, triggerservice.cpp:801-804).</summary>
     public void ClearCameraSteps() => cameraSteps.Clear();
 

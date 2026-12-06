@@ -228,6 +228,7 @@ static class Gms2Opcodes {
         [Inbound.SyncWorld] = 0x111,        // the KMS2 0x10F + 2: 8 bytes, i64 server time (GMS2 recordings: 0x111 is always 8 bytes). Upstream SendOp names 0x112 SyncWorld; the recordings carry the 4-byte WorldTimeSync there
         [Inbound.WorldTimeSync] = 0x112,    // the KMS2 0x110 + 2: 4 bytes, i32 idle interval (GMS2 recordings: 120000 ms). Upstream SendOp has no row for it
         [Inbound.BirthdayCard] = 0x113,     // opcodes-kms2.tsv (confirmed)
+        [Inbound.HideAndSeek] = 0x12D,          // upstream SendOp HideAndSeek
         [Inbound.WeddingBillboard] = 0x12C, // upstream SendOp WeddingBillboard; the KMS2 0x12A + 2 (opcodes-kms2.tsv by-model, inside the confirmed +2 band 0x11C..0x12B)
         [Inbound.FindFields] = 0x83,        // upstream SendOp FindFields
         [Inbound.DpsStat] = 0x88,           // upstream SendOp DpsStat

@@ -256,6 +256,7 @@ public partial class HudScene : Node, IUiStageHost
         UnwatchPvp();
         UnwatchPvpTeam();
         UnwatchPvpGuildTeam();
+        UnwatchHideAndSeek();
         unwatchMinimapPing?.Invoke();
         unwatchMinimapPing = null;
         unwatchMinimapTriggers?.Invoke();
@@ -513,6 +514,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchPvp();
         WatchPvpTeam();
         WatchPvpGuildTeam();
+        WatchHideAndSeek();
         WireObserving();                                   // OnRevival's StopObserving runs on every own revival
 
         HudModel();

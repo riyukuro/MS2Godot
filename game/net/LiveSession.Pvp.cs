@@ -148,6 +148,28 @@ public partial class LiveSession
         if (m.Has1) RankList1 = m.List1;
     }
 
+    /// <summary>The own PC's hide and seek record (PC::GetHideAndSeekInfo) as the last HideAndSeek mode 0 for it left it; null
+    /// before any.</summary>
+    public Ms2.Net.Packets.HideAndSeekInfo OwnHideAndSeek { get; private set; }
+    /// <summary>HideAndSeek mode 7 for the own PC: the watch dialog's value, show and flag.</summary>
+    public event System.Action<Ms2.Net.Packets.HideAndSeekWatch> HideAndSeekWatchReceived;
+
+    /// <summary>HideAndSeek (RecvOp 0x12B, CSceneStateGame::OnHideAndSeek): mode 0 reads the record of a field PC (kept for the
+    /// own one), mode 7 is the own PC's watch dialog; another PC's watch does nothing (the MyPC cast fails, :5331-5333).</summary>
+    void OnHideAndSeek(Ms2.Net.Packets.HideAndSeekMessage m)
+    {
+        if (LiveCheck) GD.Print($"live: hide and seek {m}");
+        switch (m)
+        {
+            case Ms2.Net.Packets.HideAndSeekInfo i when i.ObjectId == selfObject:
+                OwnHideAndSeek = i;
+                break;
+            case Ms2.Net.Packets.HideAndSeekWatch w when w.ObjectId == selfObject:
+                HideAndSeekWatchReceived?.Invoke(w);
+                break;
+        }
+    }
+
     /// <summary>TeamPvp (RecvOp 0x9A): the round state and result of the guild battle HUD; the dialog is a separate lane.</summary>
     void OnTeamPvp(TeamPvpMessage m)
     {

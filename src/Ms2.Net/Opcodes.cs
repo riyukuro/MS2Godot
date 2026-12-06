@@ -230,6 +230,7 @@ public enum Inbound : ushort {
     SyncWorld = 0x10F,          // RecvOp SyncWorld (commonfiles/opcodes.h:271): CSceneStateMulti::OnServerTimePacket @0x14174fcc0 (scenestatemulti.cpp:766)
     WorldTimeSync = 0x110,      // RecvOp WorldTimeSync (commonfiles/opcodes.h:272): CNetworkService::OnWorldTimeSync @0x14153a8a0 (networkservice.cpp:806)
     BirthdayCard = 0x111,       // RecvOp BirthdayCard: CSceneStateGame::OnBirthdayCard @0x14173c7a0 (scenestategame.cpp:6683); GMS2 0x113
+    HideAndSeek = 0x12B,        // RecvOp HideAndSeek (commonfiles/opcodes.h:296): CSceneStateGame::OnHideAndSeek @0x14173e5b0 (scenestategame.cpp:5208); GMS2 0x12D
     WeddingBillboard = 0x12A,   // RecvOp WeddingBillboard: UIWeddingBillboardDialog's raw handler FUN_140fc3300 (uiweddingbillboarddialog.cpp); GMS2 value not verified
     FindFields = 0x81,          // RecvOp FindFields: CSceneStateGame::OnFindFields @0x141731610 (scenestategame.cpp:6497); GMS2 0x83
     DpsStat = 0x86,             // RecvOp DpsStat: CSceneStateGame::OnDpsStat @0x141731730 (scenestategame.cpp:4289); GMS2 0x88
