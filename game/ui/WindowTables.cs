@@ -7,10 +7,13 @@ using Ms2.Ui.WorldMap;
 namespace Ms2Godot.Ui;
 
 /// <summary>
-/// The read-only tables the guild, mail and world map windows read on their first open, one copy per pack set and language,
-/// built on the field's loading worker (<see cref="Prefetch"/>) so that first open finds them read. The client loads them at
-/// its start, not per window: CGuildXmlData::Load (guildxmldata.cpp), LoadSystemMailContent, WorldMapManager and
-/// CFieldMissionTable. A window that opens before the worker is done builds its own copy, the same rows.
+/// The tables the guild, mail and world map windows read on their first open, one copy per pack set and language, built on
+/// the field's loading worker (<see cref="Prefetch"/>) so that first open finds them read. The client loads them at its start,
+/// not per window: CGuildXmlData::Load (guildxmldata.cpp), LoadSystemMailContent, WorldMapManager and CFieldMissionTable.
+/// Each table is built once: a window that opens while the worker builds it waits for that build, and one that opens before
+/// the worker starts builds it on the main thread (the worker then finds it). A build that throws is not kept: the next
+/// call builds again, as each open did before. Nothing changes the rows after the build, except the world map tiles'
+/// Distance, which the world map window sets on the main thread at its open (BuildWorldTiles).
 /// </summary>
 static class WindowTables
 {
@@ -36,8 +39,17 @@ static class WindowTables
 
     static Set Of(PackSet packs) => sets.GetOrCreateValue(packs);
 
-    static T Get<T>(ConcurrentDictionary<string, Lazy<T>> d, string key, Func<T> make) =>
-        d.GetOrAdd(key ?? "", _ => new Lazy<T>(make, LazyThreadSafetyMode.ExecutionAndPublication)).Value;
+    static T Get<T>(ConcurrentDictionary<string, Lazy<T>> d, string key, Func<T> make)
+    {
+        key ??= "";
+        var lazy = d.GetOrAdd(key, _ => new Lazy<T>(make, LazyThreadSafetyMode.ExecutionAndPublication));
+        try { return lazy.Value; }
+        catch
+        {
+            d.TryRemove(new KeyValuePair<string, Lazy<T>>(key, lazy));   // a Lazy keeps its exception: drop it so the next call builds again
+            throw;
+        }
+    }
 
     /// <summary>CGuildXmlData's tables (LoadGuildBuff, LoadGuildEvent, LoadGuildHouse, LoadGuildNpc, LoadGuildRaid) and the guild
     /// PvP seasons (CSeasonDataTable::Load), rows by the pack set's features.</summary>
@@ -71,8 +83,18 @@ static class WindowTables
     public static FieldMissionTable Missions(PackSet packs)
     {
         var s = Of(packs);
-        if (s.Missions == null) Interlocked.CompareExchange(ref s.Missions, new Lazy<FieldMissionTable>(() => FieldMissionTable.Load(packs)), null);
-        return s.Missions.Value;
+        var lazy = Volatile.Read(ref s.Missions);
+        if (lazy == null)
+        {
+            var made = new Lazy<FieldMissionTable>(() => FieldMissionTable.Load(packs));
+            lazy = Interlocked.CompareExchange(ref s.Missions, made, null) ?? made;
+        }
+        try { return lazy.Value; }
+        catch
+        {
+            Interlocked.CompareExchange(ref s.Missions, null, lazy);   // as Get: a failed build is not kept
+            throw;
+        }
     }
 
     /// <summary>Reads the tables on a worker thread (the field's loading step): the windows' first opens find them built.
