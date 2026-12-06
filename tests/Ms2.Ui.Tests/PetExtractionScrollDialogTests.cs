@@ -107,6 +107,12 @@ public class PetExtractionScrollDialogTests
         Assert.That(badge.Record.GemType, Is.EqualTo(11), "a pet skin gem");
         Assert.That(badge.Record.GemPetId, Is.EqualTo((int)r.Pet.Id), "holding the pet's id");
         Assert.That(r.C.GetBinding("PetExtractionScrollDialog.1"), Is.Not.Null, "the badge's slot");
+        // CItemSocket::InitSlots(GetMaxSocketCount(socketDataId, rarity), 0): the badge's slots, none open (both data sets' badge has
+        // no socketDataId, so 0 here)
+        var badgeData = r.Model.Tables.Items.Get(badge.ItemId);
+        uint slots = r.Model.Tables.ItemSockets.GetMaxSocketCount(badgeData, badge.Rarity, r.Model.IsFeatureEnabled) ?? 0;
+        TestContext.Out.WriteLine($"badge {badge.ItemId} rarity {badge.Rarity}: socketDataId {badgeData?.SocketDataId} {slots} socket slots");
+        Assert.That(badge.Record.Socket.MaxSlot, Is.EqualTo((int)slots));
         Assert.That(Rt.ToBoolean(r.Host.Get(r.Clip("m_ok"), "enabled")), Is.True, "setData enables ok");
         string name = Rt.ToString(r.Host.Get(r.Host.Get(r.Clip("m_result"), "m_name"), "htmlText"));
         Assert.That(name, Does.Contain("item" + badge.ItemId), "the badge's name in its rank colour");

@@ -13,7 +13,7 @@ namespace Ms2.Ui.Hud;
 /// in the two slots of the bag named by the type name ("PetExtractionScrollDialog.0" and ".1"); onOk asks
 /// s_petextraction_conform and its yes uses the scroll with the pet's uid as the argument (OnConfirmUseScroll). The server's
 /// PetSkinBadge answer (<see cref="OnResult"/>) is a notice and the close.
-/// <para>STILL-OPEN: the made badge's sockets (CItemSocket::InitSlots of GetMaxSocketCount).</para>
+/// <para>STILL-OPEN: a badge whose max socket count comes from Lua (no socketDataId) keeps 0 slots.</para>
 /// </summary>
 public sealed class PetExtractionScrollDialogController : UiController, IDragSlotOwner
 {
@@ -96,7 +96,8 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
     /// <summary>
     /// FUN_140e71d40 (@0x140e71d40): the dropped item must be a pet item whose CPetData has enablePetExtraction; the badge is
     /// the gemPetSkinBaseItemID item at its own rank (GetItemRank), a pet skin gem holding the pet's id. Then the target is the
-    /// pet, the bag holds both and setData names them in their rarity's colour.
+    /// pet, the bag holds both and setData names them in their rarity's colour. The badge's socket gets CItemSocket::InitSlots
+    /// (@0x140620840) of GetMaxSocketCount(its socketDataId, its rarity) and no open slot, so its tooltip shows its slots.
     /// </summary>
     public void DropPet(long uid)
     {
@@ -110,6 +111,7 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
         if (!data.IsGemItem) return;                       // IsGem
         var badge = Item.Create(data, data.Rank);
         badge.Record = new EquipItem { Id = (int)gemId, Rarity = badge.Rarity, GemType = PetSkinGem, GemPetId = petId };
+        badge.Record.Socket.MaxSlot = (int)(Model.Tables.ItemSockets.GetMaxSocketCount(data, badge.Rarity, Model.IsFeatureEnabled) ?? 0);
         TargetUid = uid;
         Pet = pet;
         Badge = badge;
