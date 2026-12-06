@@ -390,6 +390,9 @@ public sealed partial class StallRecorder : Node
         readonly SafeFileHandle schedstat, stat;
         readonly string wchanPath, syscallPath;
         readonly byte[] buf = new byte[1024];
+        // State is the sampler thread's read of the main thread's files while the main thread reads them with Read:
+        // one shared buffer let either read parse the other's bytes
+        readonly byte[] stateBuf = new byte[1024];
         internal struct Sample { public long CpuNs, RunqNs, Slices, MinFlt, MajFlt; }
 
         ThreadStats(string dir)
@@ -430,10 +433,10 @@ public sealed partial class StallRecorder : Node
         /// <summary>The thread's state letter (R running or runnable, S sleeping, D uninterruptible: disk, swap, some driver waits).</summary>
         public char State()
         {
-            int n = RandomAccess.Read(stat, buf, 0);
-            int i = AfterComm(buf, n);
-            while (i < n && buf[i] == ' ') i++;
-            return i < n ? (char)buf[i] : '?';
+            int n = RandomAccess.Read(stat, stateBuf, 0);
+            int i = AfterComm(stateBuf, n);
+            while (i < n && stateBuf[i] == ' ') i++;
+            return i < n ? (char)stateBuf[i] : '?';
         }
 
         public string Wchan() { try { return File.ReadAllText(wchanPath).Trim(); } catch { return "?"; } }

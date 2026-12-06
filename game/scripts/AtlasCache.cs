@@ -65,7 +65,7 @@ public static class AtlasCache
             }
             catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
             {
-                GD.PushWarning("atlas cache: " + e.Message);
+                EngineCalls.Warn("atlas cache: " + e.Message);
             }
             return s;
         }
@@ -180,12 +180,12 @@ public static class AtlasCache
         {
             try { diff = ImageCache.Compare(k, dds); }
             catch (Exception e) { diff = "the archive's file does not convert: " + e.GetType().Name + ": " + e.Message; }
-            GD.Print($"atlas cache: {entry}: check" + (diff != null ? " DIFF " + diff : ""));
+            EngineCalls.Print($"atlas cache: {entry}: check" + (diff != null ? " DIFF " + diff : ""));
             return ToImage(k);
         }
         var image = DdsLoader.Load(dds);
         if (PerfLog.On || diff != null)
-            GD.Print($"atlas cache: {entry}: " + (diff ?? "miss") + $", archive read and decode {sw2.Elapsed.TotalMilliseconds:F1} ms");
+            EngineCalls.Print($"atlas cache: {entry}: " + (diff ?? "miss") + $", archive read and decode {sw2.Elapsed.TotalMilliseconds:F1} ms");
         return image;
     }
 
@@ -210,9 +210,9 @@ public static class AtlasCache
         var names = packs.List("Resource/Gfx").Where(n => n.EndsWith(".dds", StringComparison.OrdinalIgnoreCase))
             .Select(n => packs.FindByFileName("Resource/Gfx", n)).Where(n => n != null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var r = ImageCache.BuildAll(store, names, Piece, n => KeyOf(n, config), n => packs.Read("Resource/Gfx", n), progress,
-            (n, e) => GD.PushWarning($"atlas cache: {n}: not built ({e.GetType().Name}: {e.Message}); read from the archive"));
+            (n, e) => EngineCalls.Warn($"atlas cache: {n}: not built ({e.GetType().Name}: {e.Message}); read from the archive"));
         if (PerfLog.On || r.Done + r.Failed > 0)
-            GD.Print($"atlas cache: {r.Current} of {r.Listed} files current ({(CacheStore.CheckBodies ? "bodies" : "headers")} checked in {r.CheckMs:F0} ms)"
+            EngineCalls.Print($"atlas cache: {r.Current} of {r.Listed} files current ({(CacheStore.CheckBodies ? "bodies" : "headers")} checked in {r.CheckMs:F0} ms)"
                 + (r.Done + r.Failed > 0 ? $"; {r.Done} built" + (r.Failed > 0 ? $", {r.Failed} failed" : "") + $", {r.Bytes / 1048576.0:F0} MB, in {r.BuildMs / 1000:F1} s" : ""));
         return r.Done;
     }
