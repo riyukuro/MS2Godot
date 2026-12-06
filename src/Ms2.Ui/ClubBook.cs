@@ -37,8 +37,8 @@ public sealed class ClubBook
     public Func<string> LocalName = () => "";
     /// <summary>CFeatureManager::IsFeatureEnabled(0x56): OnClub returns at once with the feature off.</summary>
     public Func<bool> FeatureEnabled = () => true;
-    /// <summary>CClubDataTable::FindBuffByEffect(buff id, level) != null (clubBuff.xml). STILL-OPEN: the table is not loaded in this
-    /// port, so every buff counts as known.</summary>
+    /// <summary>CClubDataTable::FindBuffByEffect(buff id, level) != null (clubBuff.xml, <see cref="ClubBuffTable"/>); the scene
+    /// passes the table's, a book without one takes every buff as known.</summary>
     public Func<int, int, bool> BuffKnown = (_, _) => true;
     /// <summary>CClubCli::CheckName(name, true, error) for an invite: 0 when the name passes, 10 for the first message (0x349), any
     /// other value for the second (0x34a). STILL-OPEN: CheckName is not recovered, so every name passes.</summary>

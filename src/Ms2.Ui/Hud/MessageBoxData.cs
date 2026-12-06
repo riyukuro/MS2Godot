@@ -58,10 +58,10 @@ public sealed class MessageBoxData
     // text input (flag 2)
     public int InputType, InputMaxChars = 20, InputMaxLine, InputShowLimit;
     public string InputDefault = "", MaxLineMsg = "", CountMsg = "";
-    /// <summary>m_buff (Unk_MsgBoxBuff, +0xf8; SetBuff): the buff a club buff box (type 0x25) opens on, its id, level and name.
-    /// STILL-OPEN: FillBuffObj (buffDesc, buffIcon) and the choice list (FUN_141a05f30) need the club buff and skill tables.</summary>
+    /// <summary>m_buff (Unk_MsgBoxBuff, +0xf8; SetBuff): the buff a buff box (types 0x20, 0x24, 0x25, 0x26) shows, its
+    /// additional effect id, level, name (m_strDesc) and extra text (m_strExtra); FillBuffObj writes them.</summary>
     public int BuffId, BuffLevel;
-    public string BuffDesc = "";
+    public string BuffDesc = "", BuffExtra = "";
 
     /// <summary>m_args (a CAtlArray&lt;CStringW&gt;): the arguments a tag handler reads back, kept as text.</summary>
     public readonly List<string> Args = new();
@@ -403,6 +403,8 @@ public sealed class MessageBoxData
             }
         }
         if (Type == 0x23 && model != null) o["requireItems"] = FillRequireItems(model);
+        if (Type == 0x25 && model != null) o["dropdownList"] = FillClubBuffList(model);   // FUN_141a05f30, then FillBuffObj
+        if (Type is 0x20 or 0x24 or 0x25 or 0x26 && model != null) FillBuffObj(o, model);
         if ((Flags & 8) != 0)
         {
             if (Check0.Length > 0) o["checkbox0"] = Check0;
@@ -448,6 +450,35 @@ public sealed class MessageBoxData
             model.ItemSlots[bind] = new Items.ItemInfoSlot(bind, item, 0, 0, 0)
             { CountText = count.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             list.Add(new Dictionary<string, object> { ["binding"] = bind, ["itemCount"] = (uint)count });
+        }
+        return list;
+    }
+
+    /// <summary>FillBuffObj @0x141a05770 (uimessageboxdata.cpp:496): with the buff's level data (SkillDataTableCli
+    /// FUN_140aafef0), its name, the level's icon and the extra text; nothing without it.</summary>
+    void FillBuffObj(Dictionary<string, object> o, UiModel model)
+    {
+        if (model.Tables.Additional.GetLevel((uint)BuffId, (ushort)BuffLevel) is not { } level) return;
+        o["buffDesc"] = BuffDesc;
+        o["buffIcon"] = level.Icon ?? "";
+        o["extraBuffDesc"] = BuffExtra;
+    }
+
+    /// <summary>FUN_141a05f30 (uimessageboxdata.cpp:557): the club buff table's rows (GetAllBuffs, id order) that have level
+    /// data, each {effectID, level, buffIcon, label: the effect level's name (CStringTable::FUN_141812290 "name")}.</summary>
+    static List<object> FillClubBuffList(UiModel model)
+    {
+        var t = model.Tables;
+        var list = new List<object>();
+        foreach (var b in t.ClubBuffs.Rows)
+        {
+            uint id = (uint)b.EffectId;
+            ushort lv = (ushort)b.EffectLevel;
+            if (t.Additional.GetLevel(id, lv) is not { } level) continue;
+            list.Add(new Dictionary<string, object>
+            {
+                ["effectID"] = id, ["level"] = (int)lv, ["buffIcon"] = level.Icon ?? "", ["label"] = t.AdditionalDescription(id, lv, "name"),
+            });
         }
         return list;
     }

@@ -42,6 +42,9 @@ public partial class HudScene
                 ProfileImagePath = (id, code) => Ms2Godot.Net.ProfileImageService.Images.Path(id, code, true),
                 MyName = () => hudModel.HasLocalPlayer ? hudModel.Player.Name : "",
                 NameLimit = t.ClubNameLengthMax,                                                   // ClubNameLengthMax
+                BuffTable = t.ClubBuffs,                                                           // GetClubDataTable
+                BuffName = (id, level) => t.AdditionalDescription((uint)id, (ushort)level, "name"),  // CStringTable::FUN_141812290
+                BuffIcon = (id, level) => t.Additional.GetLevel((uint)id, (ushort)level)?.Icon,    // SkillDataTableCli level data GetIcon
                 Now = () => Ms2Godot.Net.LiveSession.Instance?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(), // GetServerTime
             };
             c.MemberPopupRequested += (x, y, member) => EnsurePopupMenu().OpenForClubMember(x, y, member);   // PopUpMenuFromClubMember

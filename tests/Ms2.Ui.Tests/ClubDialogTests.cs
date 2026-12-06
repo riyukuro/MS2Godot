@@ -50,7 +50,8 @@ public class ClubDialogTests
             C = new ClubDialogController
             {
                 Book = Book, Common = id => "t" + id, CommonKey = k => "k:" + k, ShowBox = Boxes.Add,
-                MyName = () => leader ? Me : "Mate", InputText = _ => Typed, Buffs = new[] { (7, 1) },
+                MyName = () => leader ? Me : "Mate", InputText = _ => Typed,
+                BuffTable = ClubBuffTable.Parse(System.Xml.Linq.XDocument.Parse("<ms2><clubBuff id=\"2\" additionalEffectId=\"9\" additionalEffectLevel=\"3\"/><clubBuff id=\"1\" additionalEffectId=\"7 \" additionalEffectLevel=\"1\"/></ms2>")),
             };
             C.MemberPopupRequested += (x, y, m) => Popups.Add(m);
             var (rt, p) = src.Open(C.Movie, r => r.Budget = 20_000_000);
@@ -197,17 +198,36 @@ public class ClubDialogTests
         r.C.OnCallback("onSelectCategory", new object[] { 0, "5" });
         Assert.That(r.C.OnCallback("onSettingBuff", Array.Empty<object>()), Is.False);
         var box = r.Only();
-        Assert.That(box.BuffId, Is.EqualTo(7));
-        r.Typed = "7";
+        // GetFirstBuff: the lowest table id's effect, not the file's first row
+        Assert.That((box.BuffId, box.BuffLevel), Is.EqualTo((7, 1)));
+        Assert.That(box.Extra, Is.EqualTo("clubbuff"));
+        // the movie answers with its m_extra (the picked row's index + 1) as the clicked tag, the box has no text input:
+        // the table id 2 sets the effect 9 level 3
+        r.Typed = "";
+        box.ClickedTag = "2";
         box.InvokeCallback(0, null);
-        Assert.That(r.Sent.Single(), Is.EqualTo(new ClubBuffRequest(5, 7, 1)));
+        Assert.That(r.Sent.Single(), Is.EqualTo(new ClubBuffRequest(5, 9, 3)));
+    }
+
+    [Test, GameData]
+    public void AnUnknownBuffTagSendsNothing()
+    {
+        var r = new Rig();
+        r.C.OnCallback("onSelectCategory", new object[] { 0, "5" });
+        r.C.OnCallback("onSettingBuff", Array.Empty<object>());
+        var box = r.Only();
+        box.ClickedTag = "4";
+        box.InvokeCallback(0, null);
+        box.ClickedTag = "";
+        box.InvokeCallback(0, null);
+        Assert.That(r.Sent, Is.Empty);
     }
 
     [Test, GameData]
     public void NoBuffTableMeansNoBox()
     {
         var r = new Rig();
-        r.C.Buffs = Array.Empty<(int, int)>();
+        r.C.BuffTable = ClubBuffTable.Empty;
         r.C.OnCallback("onSelectCategory", new object[] { 0, "5" });
         Assert.That(r.C.OnCallback("onSettingBuff", Array.Empty<object>()), Is.True);
         Assert.That(r.Boxes, Is.Empty);

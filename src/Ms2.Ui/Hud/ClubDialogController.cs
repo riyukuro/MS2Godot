@@ -16,9 +16,9 @@ namespace Ms2.Ui.Hud;
 /// box (type 0x25, extra "clubbuff"); onNameChange asks the new name in a box of the constant's length and renames; the
 /// OnClubMemberPopupMenu(x, y, name) right click is <see cref="MemberPopupRequested"/> (UIPopUpMenu::PopUpMenuFromClubMember
 /// @0x141a80210 on the 0x4e39 menu).</para>
-/// <para>STILL-OPEN: the club buff table (clubBuff.xml, CClubDataTable) and the buff names / icons of the skill table have no
-/// port, so the buff box's choice list (FUN_141a05f30) is not filled and <see cref="Buffs"/> is empty until a caller sets it;
-/// the box's answer is read as the number the client reads (<c>_wtoi</c> of the box text, FUN_141a02d50); vfunc_73's content-shutdown check (flag 0x31).</para>
+/// <para>The buff box opens on the club's buff, else the table's first (<see cref="BuffTable"/>, CClubDataTable); its OK answers
+/// with the clicked tag (FUN_141a02d50, MessageBoxClubBuff's m_extra: the picked row's index + 1, the table id).</para>
+/// <para>STILL-OPEN: vfunc_73's content-shutdown check (flag 0x31).</para>
 /// </summary>
 public sealed class ClubDialogController : UiController
 {
@@ -46,9 +46,9 @@ public sealed class ClubDialogController : UiController
     public Func<long> Now = () => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     /// <summary>The icon of a buff (SkillDataTableCli level data GetIcon); null when the skill table lacks it (the row has none).</summary>
     public Func<int, int, string> BuffIcon = (_, _) => null;
-    /// <summary>The club buffs the table offers (CClubDataTable::GetAllBuffs), the first of them is the box's default
-    /// (GetFirstBuff). STILL-OPEN: the table is not loaded.</summary>
-    public IReadOnlyList<(int Id, int Level)> Buffs = Array.Empty<(int, int)>();
+    /// <summary>The club buff table (GetClubDataTable, CClubDataTable): GetFirstBuff is the box's default, FindBuffById its
+    /// answer. The scene passes <see cref="GameTables.ClubBuffs"/>.</summary>
+    public ClubBuffTable BuffTable = ClubBuffTable.Empty;
     /// <summary>The buff's name (CStringTable::FUN_141812290(id, level, "name")).</summary>
     public Func<int, int, string> BuffName = (_, _) => "";
     /// <summary>Client::Constants ClubNameLengthMax (+0x9e68, the "m_nameChange" onNameChange reads; Define default 12,
@@ -126,8 +126,10 @@ public sealed class ClubDialogController : UiController
         }
         if (Is(callback, "onSettingBuff"))
         {
-            if (Book?.GetClub(clubId) is not { } club || Buffs.Count == 0) return true;
-            var (id, level) = Buffs[0];
+            // uiclubdialog.cpp:205-209: GetFirstBuff's effect is the default (the exe reads it without a null test; an empty
+            // table opens no box here)
+            if (Book?.GetClub(clubId) is not { } club || BuffTable.First is not { } first) return true;
+            var (id, level) = (first.EffectId, first.EffectLevel);
             var box = MessageBoxQueue.CreateWithCallback(CommonKey("s_club_ui_msg_buff_setting"), BuffBoxType, BuffAnswer);
             box.Extra = "clubbuff";
             box.SetButtonPreset(2);
@@ -177,14 +179,27 @@ public sealed class ClubDialogController : UiController
         return true;
     }
 
-    /// <summary>OnMsgBoxBuffConfirm (@0x140e0be00): the box's text is the buff id; the table's buff of that id sets the club's.</summary>
+    /// <summary>OnMsgBoxBuffConfirm (@0x140e0be00, uiclubdialog.cpp:298): <c>_wtoi</c> of the clicked tag (FUN_141a02d50, the
+    /// movie's m_extra: the table id of the picked row) finds the table's row (FindBuffById); its effect id and level are the
+    /// club's buff (FUN_140b163c0).</summary>
     bool BuffAnswer(int button, MessageBoxData box)
     {
         if (button != 0) return true;
-        if (int.TryParse((InputText(box) ?? "").Trim(), out int id))
-            foreach (var (bid, level) in Buffs)
-                if (bid == id) { Book?.SetBuff(clubId, bid, level); break; }
+        if (BuffTable.FindById(Wtoi(box?.ClickedTag)) is { } row) Book?.SetBuff(clubId, row.EffectId, row.EffectLevel);
         return true;
+    }
+
+    /// <summary>_wtoi: leading blanks, a sign, then the digits up to the first other character; 0 without digits.</summary>
+    static int Wtoi(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return 0;
+        int i = 0, sign = 1;
+        long v = 0;
+        while (i < s.Length && char.IsWhiteSpace(s[i])) i++;
+        if (i < s.Length && (s[i] == '-' || s[i] == '+')) { if (s[i] == '-') sign = -1; i++; }
+        for (; i < s.Length && s[i] >= '0' && s[i] <= '9'; i++)
+            v = Math.Min(v * 10 + (s[i] - '0'), (long)int.MaxValue + 1);
+        return (int)Math.Clamp(sign * v, int.MinValue, int.MaxValue);
     }
 
     /// <summary>@0x140e0bef0: the new name, trimmed of commas, empty keeps the box open; else RenameClub.</summary>

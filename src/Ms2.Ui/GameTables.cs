@@ -261,6 +261,7 @@ public sealed partial class GameTables
         additionalCache = packs.DataDir is { } dataDir ? Ms2.Ui.Skills.AdditionalCache.Open(AdditionalCacheOf(dataDir)) : null;
         Additional = NewAdditionalTable(packs, additionalCache);
         Stances = Ms2.Ui.Skills.StanceTable.Parse(Xml("table/stance.xml"));    // StanceTable::Load @0x140829730 (ms2.cpp:1812)
+        ClubBuffs = ClubBuffTable.Parse(Xml("table/clubbuff.xml"));          // CClubDataTable::Load @0x1402113c0 (ms2.cpp:1888)
         foreach (var key in ChatTextColors.Keys.ToList()) ChatTextColors[key] = Rgb(k.Color(key, Unpack(ChatTextColors[key])));
         Mentoring = r.Mentoring;
         UserConditionEvents = r.UserConditionEvents;
@@ -952,6 +953,8 @@ public sealed partial class GameTables
     readonly Ms2.Ui.Skills.AdditionalCache additionalCache;
     /// <summary>Table/stance.xml (StanceTable, stanceleveldata.cpp:137); empty without the file (the GMS2 data has none).</summary>
     public readonly Skills.StanceTable Stances = Ms2.Ui.Skills.StanceTable.Empty;
+    /// <summary>Table/clubBuff.xml (CClubDataTable, clubcommon.cpp:1410): the club buffs; empty without the file.</summary>
+    public readonly ClubBuffTable ClubBuffs = ClubBuffTable.Empty;
 
     Skills.JobPreviewTable jobPreviews;
     /// <summary>
