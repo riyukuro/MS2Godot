@@ -723,6 +723,8 @@ public sealed partial class RemoteLayer : Node3D
             MaxNotice = TamingMaxNotice,
             Retag = npcs.RetagPet,
         });
+        // UIMasteryObjectMark (0x4f3a): the tooltip over each gathering node near the player
+        field.AddChild(new LiveMasteryMarks(packs));
         // GameObjectController::GetGravity: the field's scene gravity, as the field gives the local player
         // STILL-OPEN: a field without the local player (none in a live field) falls back to the default scene gravity
         gravity = field.GetNodeOrNull<Player>("Player")?.Gravity ?? MoveConfig.SceneGravity;
