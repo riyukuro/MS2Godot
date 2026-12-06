@@ -244,6 +244,7 @@ public partial class Player : ISkillMotionOwner
         if (paused == (skillPausedAnim != null)) return;
         if (paused)
         {
+            if (skillSequence == null) return;   // no cast left to hold (the state's exit stopped the pause, stateskill.cpp:512)
             var a = CastAnim;
             if (a == null) return;
             skillPausedAnim = a;
@@ -360,8 +361,13 @@ public partial class Player : ISkillMotionOwner
         skillAttachId = 0;
         return false;
     }
-    /// <summary>The own cast's sequence is cancelled (State::vfunc_7(1)): the movement animations take the body back.</summary>
-    public void CancelSkillSequence() { skillSequence = null; skillHeld = false; skillAttachId = 0; }
+    /// <summary>The own cast's sequence is cancelled (State::vfunc_7(1)): the movement animations take the body back. The
+    /// skill state's vfunc_5 stops its pause there (StopPause, stateskill.cpp:512), so the speed scale comes back at once.</summary>
+    public void CancelSkillSequence()
+    {
+        skillSequence = null; skillHeld = false; skillAttachId = 0;
+        SetSkillPaused(false);
+    }
 
     /// <summary>Client::Constants CancelSwing_KeyIsDown (constantsblocks.cpp:859, defined 0; 1 in the KMS and the GMS2
     /// table/constants.xml): the swing cancel keeps the held move direction, else only a pressed one.</summary>

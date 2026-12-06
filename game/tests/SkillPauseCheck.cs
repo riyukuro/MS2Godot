@@ -104,6 +104,14 @@ public partial class SkillPauseCheck : Node3D
         Expect(pc.SkillSequencePosition > pos, "the released sequence did not go on");
         Expect(Flat(pc.GlobalPosition, at) > 10, $"the released rush moved only {Flat(pc.GlobalPosition, at):0}");
         GD.Print($"skill pause: rush held at {pos:0.000} s for 10 frames, then moved {Flat(pc.GlobalPosition, at):0}");
+        // a cancel while paused leaves the skill state, whose vfunc_5 stops the pause (stateskill.cpp:512): the speed scale is
+        // back in the same frame, and a pause asked with no cast left holds nothing
+        pc.SetSkillPaused(true);
+        pc.CancelSkillSequence();
+        Expect(pc.Anim.SpeedScale == before, $"cancelled while paused: speed scale {pc.Anim.SpeedScale}, was {before}");
+        pc.SetSkillPaused(true);
+        Expect(pc.Anim.SpeedScale == before, $"paused with no cast: speed scale {pc.Anim.SpeedScale}, was {before}");
+        pc.SetSkillPaused(false);
     }
 
     static float KeyTime(ActionAnims anims, string seq, string text)
