@@ -31,6 +31,7 @@ public partial class TriggerFadeCheck : Node
     readonly List<int> ids = new();
     readonly List<string> fails = new();
     int frame;
+    int lightOffDraws;   // the faded meshes' draws some light does not reach (FieldBuilder.FadeDraw.LightOff)
 
     public override void _Ready()
     {
@@ -66,6 +67,8 @@ public partial class TriggerFadeCheck : Node
             if (id >= FirstId && id <= LastId && triggers.MeshShown(id) == true && !ids.Contains(id)) ids.Add(id);
         }
         if (ids.Count == 0) fails.Add($"no drawn trigger mesh {FirstId}-{LastId} on {fd.XBlock}");
+        foreach (var (e, draws) in fb.TriggerFadeDraws)
+            if (ids.Contains((int)e.Number("TriggerObjectID"))) lightOffDraws += draws.Count(d => d.LightOff != 0);
     }
 
     static byte[] Packet(int id, bool show, int fade)
@@ -114,6 +117,20 @@ public partial class TriggerFadeCheck : Node
         return list;
     }
 
+    int LightMasked()
+    {
+        int n = 0;
+        void Walk(Node c)
+        {
+            if (c is MultiMeshInstance3D mi && mi.Name.ToString().StartsWith("trigger_fade") && !mi.IsQueuedForDeletion()
+                && mi.GetInstanceShaderParameter("ms2_light_off").VariantType != Variant.Type.Nil
+                && mi.GetInstanceShaderParameter("ms2_light_off").AsSingle() != 0f) n++;
+            for (int i = 0; i < c.GetChildCount(); i++) Walk(c.GetChild(i));
+        }
+        Walk(world);
+        return n;
+    }
+
     int Shown() => ids.Count(id => triggers.MeshShown(id) == true);
 
     public override void _Process(double delta)
@@ -141,6 +158,10 @@ public partial class TriggerFadeCheck : Node
         var start = Alphas();
         if (start.Count == 0) { fails.Add($"hide with fade {Fade}: no fading copy ({Shown()} of {ids.Count} meshes still shown)"); return; }
         base1 = start.Max();
+        // a copy draws alone, so it takes the light-off mask its draw had (as FieldFade's copy)
+        int masked = LightMasked();
+        GD.Print($"trigger fade check: {lightOffDraws} faded draws with lights off, {masked} copies carry the mask");
+        if (masked != lightOffDraws) fails.Add($"hide start: {masked} copies carry ms2_light_off, {lightOffDraws} draws have lights off");
         if (start.Any(a => Mathf.Abs(a - base1) > 1e-4f)) fails.Add("hide start: the copies' alphas differ");
         Step(0.5f);
         var half = Alphas();

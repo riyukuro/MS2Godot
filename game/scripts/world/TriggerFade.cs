@@ -30,6 +30,7 @@ public sealed partial class TriggerFade : Node
     /// <summary>The name of a fading draw's own node.</summary>
     public const string CopyName = "trigger_fade";
     static readonly StringName ReceiveParam = "ms2_receive";
+    static readonly StringName LightOffParam = "ms2_light_off";
     static readonly Basis Zero = new(Vector3.Zero, Vector3.Zero, Vector3.Zero);
 
     /// <summary>
@@ -161,6 +162,7 @@ public sealed partial class TriggerFade : Node
             one.SetInstanceColor(0, InstanceRows.Color(d.Mm, d.Index));
             var node = new MultiMeshInstance3D { Name = CopyName, Multimesh = one, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             if (d.NotReceiving) node.SetInstanceShaderParameter(ReceiveParam, 0f);
+            if (d.LightOff != 0) node.SetInstanceShaderParameter(LightOffParam, (float)d.LightOff);   // nor the lights its draw does not take (as FieldFade's copy)
             d.Parent.AddChild(node, forceReadableName: true);   // the name stays findable beside its siblings
             InstanceRows.SetTransform(d.Mm, d.Index, new Transform3D(Zero, xf.Origin));
             Switched?.Invoke(d.Mm, d.Index);
