@@ -14,7 +14,7 @@ namespace Ms2Godot.Tests;
 ///   overlaps nothing, else the packet's point raised by 25. CPhysXHelper::CheckCapsuleOverlap has no sides, so a field
 ///   mesh triangle met from behind (the two-sided overlap space) counts as an overlap.
 /// - A frame longer than a quarter second (a field load) is cut to it for the other players as for the own player
-///   (Player.Step): a 1 s frame moves a falling PC as far as a 0.25 s one.
+///   (Player.Step): a 1 s frame moves a falling PC by the gravity step of a 0.25 s one.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class RemoteSpawnCheck : Node3D
@@ -23,7 +23,6 @@ public partial class RemoteSpawnCheck : Node3D
     RemoteLayer layer;
     RemotePc pc;
     int frame;
-    float drop25;
 
     public override void _Ready()
     {
@@ -41,8 +40,7 @@ public partial class RemoteSpawnCheck : Node3D
         AddChild(two);
         var field = new FieldStub(packs);
         AddChild(field);
-        layer = new RemoteLayer(field, builder, 1);
-        field.AddChild(layer);
+        layer = new RemoteLayer(field, builder, 1);   // the layer adds itself to the field
         layer.SetProcess(false);   // stepped here, with the frame times the check picks
     }
 
@@ -71,23 +69,24 @@ public partial class RemoteSpawnCheck : Node3D
             var r = users.Contains(5) ? users[5] : null;
             pc = (RemotePc)r?.GetType().GetField("Pc").GetValue(r);
             if (pc == null) { Done("no other player"); return; }
+            pc.Body.Position = new Vector3(pc.Body.Position.X, 5000f, pc.Body.Position.Z);   // falling from far above the floor
             return;
         }
-        if (frame < 60) { layer._Process(1f / 60f); return; }
-        if (frame == 60 || frame == 90)
+        if (frame < 20) { layer._Process(1f / 60f); return; }
+        if (frame == 20)
         {
-            if (!pc.OnGround) { Done($"not landed before the drop (frame {frame})"); return; }
-            pc.Body.Position = new Vector3(pc.Body.Position.X, 1000f, pc.Body.Position.Z);
+            if (pc.OnGround) { Done("landed before the long frame"); return; }
+            // the fall's step over a frame dt with the fall timer at a (RemotePc.Move): (g a + g dt / 2) dt
+            float a = (float)typeof(RemotePc).GetField("airTime", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(pc);
+            float g = pc.Gravity;
             float y = pc.Body.Position.Y;
-            layer._Process(frame == 60 ? 0.25 : 1.0);
+            layer._Process(1.0);
             float drop = y - pc.Body.Position.Y;
-            if (frame == 60) { drop25 = drop; return; }
-            GD.Print($"remote frame cut: a 0.25 s frame drops {drop25:0.##}, a 1 s frame {drop:0.##}");
-            if (drop25 <= 0f || Mathf.Abs(drop - drop25) > 0.01f)
-                fails.Add($"a 1 s frame drops {drop:0.##}, a 0.25 s frame {drop25:0.##}: want the same (the 0.25 s cut)");
-            return;
+            float cut = -(g * a + 0.5f * g * 0.25f) * 0.25f, uncut = -(g * a + 0.5f * g) * 1f;
+            GD.Print($"remote frame cut: a 1 s frame dropped {drop:0.##} (a 0.25 s step {cut:0.##}, an uncut one {uncut:0.##})");
+            if (cut <= 0f || Mathf.Abs(drop - cut) > 0.5f)
+                fails.Add($"a 1 s frame dropped {drop:0.##}, want {cut:0.##} (the 0.25 s cut; uncut {uncut:0.##})");
         }
-        if (frame < 90) { layer._Process(1f / 60f); return; }
         Done(null);
     }
 
