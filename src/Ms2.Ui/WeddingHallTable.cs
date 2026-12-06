@@ -17,6 +17,8 @@ public sealed class WeddingHallTable
     {
         /// <summary>WeddingHallData m_nGrade: the hall class (1 to 3) the reservation coupon and the change rule compare.</summary>
         public int Grade { get; init; }
+        /// <summary>WeddingHallData::GetReservationCouponId: the coupon item of the hall class (1 to 3), 0 for any other.</summary>
+        public int ReservationCouponId => Grade switch { 1 => 0xd4, 2 => 0xd5, 3 => 0xd6, _ => 0 };
         /// <summary>The movie the hall page plays (m_strVideoPath) and the string key of its text (m_strDesc).</summary>
         public string VideoPath { get; init; }
         public string Desc { get; init; }

@@ -42,6 +42,35 @@ public sealed class WeddingTable
     readonly SortedDictionary<int, long> exps = new();
     readonly Dictionary<int, Reward> rewards = new();
     readonly SortedDictionary<int, Skill> skills = new();
+    readonly List<Maintenance> maintenance = new();
+
+    /// <summary>WeddingMaintenanceData (weddingMaintenance.xml &lt;mainternance world dayOfWeek time_range="h:m:s-h:m:s"&gt;): a weekly closed window.
+    /// The day of week counts from 1 (Sunday); the times are seconds of the day.</summary>
+    public readonly record struct Maintenance(int World, int DayOfWeek, int StartSeconds, int EndSeconds)
+    {
+        /// <summary>WeddingMaintenanceData::IsMaintenance (@0x1409077a0). A window that wraps past midnight (start after end) is on from the
+        /// start on its day and, as the client has it, from the end on the next.</summary>
+        public bool IsMaintenance(int world, long unix)
+        {
+            if (World != 0 && World != world) return false;
+            var t = Ms2.Net.MsTime.LocalTm(unix);
+            int day = (int)t.DayOfWeek + 1, now = t.Hour * 3600 + t.Minute * 60 + t.Second;
+            if (StartSeconds > EndSeconds)
+            {
+                if (day == DayOfWeek) return now > StartSeconds;
+                if (day == DayOfWeek + 1) return now >= EndSeconds;
+                return false;
+            }
+            return day == DayOfWeek && now >= StartSeconds && now < EndSeconds;
+        }
+    }
+
+    /// <summary>WeddingTable::IsMaintenance (@0x140909130): any window holds the time for the world.</summary>
+    public bool IsMaintenance(int world, long unix)
+    {
+        foreach (var m in maintenance) if (m.IsMaintenance(world, unix)) return true;
+        return false;
+    }
 
     public int GradeCount => exps.Count;
 
@@ -109,8 +138,45 @@ public sealed class WeddingTable
                 Num(v, "itemID"), Num(v, "grade"), Num(v, "count"));
             t.skills[s.Id] = s;
         }
+        t.LoadMaintenance(packs);
         return t;
     }
+
+    /// <summary>WeddingTable::LoadMaintenance (@0x140908660): the &lt;mainternance&gt; rows (the client's spelling) of table/weddingMaintenance.xml;
+    /// a row without dayOfWeek or with a time_range that is not two "h:m:s" times is left out.</summary>
+    void LoadMaintenance(PackSet packs)
+    {
+        const string path = "table/weddingmaintenance.xml";
+        if (packs == null || !packs.Exists("Xml", path)) return;
+        var root = Ms2.Formats.Text.PackXml.Parse(packs.Read("Xml", path)).Root;
+        if (root == null || root.Name.LocalName != "ms2") return;
+        foreach (var v in root.Elements("mainternance"))
+        {
+            if (!FeatureElements.IsAvailable(packs, v)) continue;
+            if (!int.TryParse((string)v.Attribute("dayOfWeek"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int day)) continue;
+            var parts = ((string)v.Attribute("time_range") ?? "").Split('-');
+            if (parts.Length != 2 || !DayTime(parts[0], out int start) || !DayTime(parts[1], out int end)) continue;
+            maintenance.Add(new Maintenance(Num(v, "world"), day, start, end));
+        }
+    }
+
+    /// <summary>Unk_DayTime::Parse: "h:m:s" as seconds of the day.</summary>
+    static bool DayTime(string text, out int seconds)
+    {
+        seconds = 0;
+        var p = text.Trim().Split(':');
+        if (p.Length != 3) return false;
+        if (!int.TryParse(p[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int h) ||
+            !int.TryParse(p[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int m) ||
+            !int.TryParse(p[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int sec)) return false;
+        seconds = h * 3600 + m * 60 + sec;
+        return true;
+    }
+
+    public int MaintenanceCount => maintenance.Count;
+
+    /// <summary>A table with maintenance windows (the tests).</summary>
+    public WeddingTable WithMaintenance(params Maintenance[] rows) { maintenance.AddRange(rows); return this; }
 
     /// <summary>A table made from rows (the tests).</summary>
     public static WeddingTable Of(IEnumerable<(int Grade, long Value)> grades, IEnumerable<(int Type, Reward Row)> rewardRows = null, IEnumerable<Skill> skillRows = null)

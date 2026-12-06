@@ -57,7 +57,8 @@ public partial class HudScene
         || string.Equals(dialog, MaidDialogTypeName, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, UnlimitedEnchantDialogController.Name, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, ItemEnchantTransformDialogController.Name, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(dialog, "WeddingInvitationDialog", StringComparison.OrdinalIgnoreCase);
+        || string.Equals(dialog, "WeddingInvitationDialog", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(dialog, "WeddingHallReservationDialog", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// What the action does to its dialog before OpenOrQueueDialog: JobChangeDialog sets the job (a job the job table has no row
@@ -87,6 +88,10 @@ public partial class HudScene
             if (World.NpcTalk.Current?.TalkingNpc is not { MaidUid: not 0 } npc) return false;
             SetMaidDialogNpc(npc.ObjectId, npc.MaidUid);
         }
+        else if (string.Equals(dialog, "WeddingHallReservationDialog", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!PrepareWeddingReservation(argument)) return false;   // no package for the talk npc: the action ends (:1229-1244)
+        }
         return true;
     }
 
@@ -114,5 +119,6 @@ public partial class HudScene
         else if (string.Equals(dialog, UnlimitedEnchantDialogController.Name, StringComparison.OrdinalIgnoreCase)) OpenUnlimitedEnchant();
         else if (string.Equals(dialog, ItemEnchantTransformDialogController.Name, StringComparison.OrdinalIgnoreCase)) OpenEnchantTransform();
         else if (string.Equals(dialog, "WeddingInvitationDialog", StringComparison.OrdinalIgnoreCase)) OpenWeddingInvitation();   // OpenOrQueueDialog's last branch (uitalkcinematic.cpp:1250)
+        else if (string.Equals(dialog, "WeddingHallReservationDialog", StringComparison.OrdinalIgnoreCase)) OpenWeddingReservation();
     }
 }

@@ -104,6 +104,7 @@ public partial class HudScene
                 case 0x19: weddingHallList?.MarkRefresh(); break;   // OnInvitationRemove: FUN_140fd90f0
                 case 0x1B: WeddingStrangerFound(m); break;          // OnHallList: the guest picker's OnStrangerFound
                 case 0x1D: WeddingInvitationOk(); break;            // OnInvitationOk
+                case 0xD or 0xF or 0x10 or 0x11 or 0x13 or 0x14 or 0x16: WeddingReservationPacket(m); break;   // the reservation requests and notices
             }
         };
         live.Wedding.Applied += applied;

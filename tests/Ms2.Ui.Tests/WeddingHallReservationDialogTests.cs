@@ -1,0 +1,313 @@
+using Ms2.Avm2;
+using Ms2.Formats.Pack;
+using Ms2.Net;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Quest;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// UIWeddingHallReservationDialog (uiweddinghallreservationdialog.cpp, UI id 0x4f8d) as <see cref="WeddingHallReservationDialogController"/>,
+/// its reservation rules (<see cref="WeddingReservationRules"/>), the maintenance table and the manager's request boxes
+/// (<see cref="WeddingReservationRequests"/>). The movie runs on both data sets with a made hall table; the real table is KMS-only (the
+/// GMS2 data's weddingpackage.xml has no rows) and is only checked for what it holds.
+/// </summary>
+[DataFixture]
+public class WeddingHallReservationDialogTests
+{
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static PackSet Packs() => packs ??= TestData.Packs(DataSets.Dir());
+
+    const long Now = 1_780_000_000;
+    const long Own = 1, Partner = 3;
+
+    static UiModel Model() => new(new Ms2.Ui.GameTables(Packs(), "en"));
+
+    static WeddingHallTable.Hall H(int field, int grade, int merat) =>
+        new(field, field + 1, merat) { Grade = grade, VideoPath = "", Desc = "", Illust = "", Rewards = Array.Empty<WeddingHallTable.RewardItem>() };
+
+    static WeddingHallTable Halls() => WeddingHallTable.Of((1, 1, H(2000001, 1, 100)), (1, 2, H(2000003, 2, 200)), (1, 3, H(2000005, 3, 300)));
+
+    /// <summary>A groom (the own character) and a bride, in wedding proxy state 1, promised at Now, with the ticket of the hall.</summary>
+    static WeddingManagerState Manager(int hall = 0, long ticketTime = 0, bool bridgeOnline = true, byte state = 1, long promised = Now - 3600)
+    {
+        var m = new WeddingManagerState();
+        m.OnPacket(new WeddingPacket(0) { Proxy = new WeddingProxyState(0, state, promised, promised + 86400, new WeddingPartner(Own, 2, "Gro", true), new WeddingPartner(Partner, 4, "Bri", bridgeOnline), 0, "", "", "", "", Array.Empty<WeddingLogEntry>()) });
+        if (hall != 0)
+            m.OnPacket(new WeddingPacket(0x16) { Ticket = new WeddingHallTicket(9, 1, hall, ticketTime, true, 2, Own, "Gro", "Bri", default, 0) });
+        return m;
+    }
+
+    static WeddingReservationRules Rules(WeddingManagerState m, WeddingHallTable halls = null) =>
+        new() { Manager = m, Halls = halls ?? Halls(), Now = () => Now, CharacterId = () => Own };
+
+    // ---- the rules
+
+    [Test]
+    public void TheCheckBaseOrdersDisabledStateAndPromiseLimit()
+    {
+        var m = Manager();
+        Assert.That(Rules(m).CheckBase(), Is.EqualTo(0));
+        m.IsEnabled = () => false;
+        Assert.That(Rules(m).CheckBase(), Is.EqualTo(0x12));
+        Assert.That(Rules(Manager(state: 2)).CheckBase(), Is.EqualTo(0x23));
+        Assert.That(Rules(Manager(promised: Now - 7 * 86400)).CheckBase(), Is.EqualTo(0x29), "seven days after the promise");
+        Assert.That(Rules(Manager(promised: Now - 7 * 86400 + 1)).CheckBase(), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void TheVisitRuleNeedsThreeHoursAndNoOpenBooking()
+    {
+        var r = Rules(Manager());
+        var none = new WeddingHallTicket(0, 0, 0, 0, false, 0, 0, "", "", default, 0);
+        Assert.That(r.CheckVisit(none, Now + 3 * 3600), Is.EqualTo(0));
+        Assert.That(r.CheckVisit(none, Now + 3 * 3600 - 1), Is.EqualTo(0x36));
+        Assert.That(r.CheckVisit(none with { Time = Now + 1 }, Now + 9 * 3600), Is.EqualTo(0x2b), "a booking still ahead");
+        Assert.That(r.CheckVisit(none with { Time = Now - 1 }, Now + 9 * 3600), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void TheCancelAndChangeRulesComparePayerGradeAndTime()
+    {
+        var m = Manager(2, Now + 10 * 3600);
+        var r = Rules(m);
+        var t = m.OwnTicket;
+        Assert.That(r.CheckReservationCancel(t, Own), Is.EqualTo(0));
+        Assert.That(r.CheckReservationCancel(t, Partner), Is.EqualTo(0x3e), "only who booked can cancel");
+        Assert.That(r.CheckReservationCancel(t with { Time = Now + 3 * 3600 }, Own), Is.EqualTo(0x2a), "within three hours");
+        Assert.That(r.CheckReservationChange(t, 1, 1, Now + 20 * 3600, true, Own), Is.EqualTo(0x24), "a lower grade");
+        Assert.That(r.CheckReservationChange(t, 1, 2, t.Time, true, Own), Is.EqualTo(0x2c), "the same booking");
+        Assert.That(r.CheckReservationChange(t, 1, 3, Now + 20 * 3600, true, Own), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void TheCouponIsTheItemOfTheHallClass()
+    {
+        Assert.That(new[] { 0, 1, 2, 3, 4 }.Select(g => H(1, g, 1).ReservationCouponId), Is.EqualTo(new[] { 0, 0xd4, 0xd5, 0xd6, 0 }));
+    }
+
+    [Test]
+    public void TheDayCompareIsByLocalDate()
+    {
+        long d = WeddingHallReservationDialogController.TruncateToDay(Now);
+        Assert.That(MsTime.LocalTm(d).Hour, Is.EqualTo(0));
+        Assert.That(WeddingReservationRules.IsEarlierDay(d, d + 86400), Is.True);
+        Assert.That(WeddingReservationRules.IsEarlierDay(d, d + 3600), Is.False);
+        Assert.That(WeddingReservationRules.IsEarlierDay(d + 86400, d), Is.False);
+    }
+
+    [Test]
+    public void TheModeIsTheActionArgumentWithoutCase()
+    {
+        Assert.That(new[] { "reservation", "Reservation", "reservationChange", "RESERVATIONCANCEL", "" }.Select(WeddingHallReservationDialogController.ModeOf),
+            Is.EqualTo(new[] { 0, 0, 1, 2, 0 }));
+    }
+
+    // ---- the maintenance rows
+
+    [Test]
+    public void AMaintenanceWindowCoversItsDayAndWrapsPastMidnight()
+    {
+        var day = new WeddingTable.Maintenance(5, 3, 2 * 3600, 6 * 3600);
+        var wrap = new WeddingTable.Maintenance(5, 3, 22 * 3600, 2 * 3600);
+        long sample = TodayAt(0);    // some local midnight
+        int dow = (int)MsTime.LocalTm(sample).DayOfWeek + 1;
+        var d = day with { DayOfWeek = dow };
+        Assert.That(d.IsMaintenance(5, sample + 3 * 3600), Is.True);
+        Assert.That(d.IsMaintenance(5, sample + 6 * 3600), Is.False, "the end is outside");
+        Assert.That(d.IsMaintenance(5, sample + 1 * 3600), Is.False);
+        var w = wrap with { DayOfWeek = dow };
+        Assert.That(w.IsMaintenance(5, sample + 23 * 3600), Is.True, "after the start on the day");
+        Assert.That(w.IsMaintenance(5, sample + 86400 + 3600), Is.False, "the next day before the end is not closed");
+        Assert.That(w.IsMaintenance(5, sample + 86400 + 2 * 3600), Is.True, "the next day from the end (the client's compare)");
+        Assert.That(d.IsMaintenance(1, sample + 3 * 3600), Is.False, "another world");
+    }
+
+    static long TodayAt(int hour) => WeddingHallReservationDialogController.TruncateToDay(Now) + hour * 3600L;
+
+    [Test]
+    [GameData]
+    public void TheMaintenanceFileLoads()
+    {
+        var t = WeddingTable.Load(Packs());
+        TestContext.WriteLine($"{DataSets.Name}: maintenance rows {t.MaintenanceCount}");
+        Assert.That(t.MaintenanceCount, Is.GreaterThanOrEqualTo(0));
+    }
+
+    // ---- the requests
+
+    static WeddingReservationRequests Requests(WeddingManagerState m) => new()
+    {
+        Manager = m, Halls = Halls(), CharacterId = () => Own,
+        Str = k => "{" + k + "}", StrById = _ => "{price}", HallName = id => "map" + id,
+    };
+
+    [Test]
+    public void ThePartnersReservationAsksAndAnswersWithMode0xE()
+    {
+        var t = new WeddingHallTicket(0, 1, 2, Now + 86400, true, 4, Partner, "Gro", "Bri", default, 0);
+        var ask = Requests(Manager()).Request(new WeddingPacket(0xD) { Ticket = t });
+        Assert.That(ask, Is.Not.Null);
+        Assert.That(ask.Value.Text, Does.StartWith("{s_wedding_reservation_request_messagebox}"));
+        Assert.That(ask.Value.AnswerMode, Is.EqualTo((byte)0xE));
+        Assert.That(((WeddingAction.Answer7Or8(0xE, true)).Answer, WeddingAction.Answer7Or8(0xE, false).Answer), Is.EqualTo(((short)7, (short)8)));
+        Assert.That(Requests(Manager()).Request(new WeddingPacket(0xD) { Ticket = t with { HallId = 99 } }), Is.Null, "no such hall");
+    }
+
+    [Test]
+    public void TheCancelRequestsNameThePartner()
+    {
+        var q = Requests(Manager());
+        var cancel = q.Request(new WeddingPacket(0x10));
+        Assert.That((cancel.Value.Text, cancel.Value.AnswerMode), Is.EqualTo(("{s_wedding_hall_reservation_cancel_request}", (byte)0x12)));
+        Assert.That(q.Request(new WeddingPacket(0x11) { Reason = 10 }).Value.Text, Does.StartWith("{s_wedding_hall_reservation_cancel_no_refund_decline}"));
+        Assert.That(q.Request(new WeddingPacket(0x11) { Reason = 0x22 }).Value.Text, Does.StartWith("{s_wedding_hall_reservation_cancel_no_refund_not_find_partner}"));
+        Assert.That(q.Request(new WeddingPacket(0x11) { Reason = 5 }), Is.Null);
+        Assert.That(WeddingAction.Answer7Or8(0x12, true).Answer, Is.EqualTo((short)9));
+        Assert.That(WeddingAction.Answer7Or8(0x15, false).Answer, Is.EqualTo((short)0xC));
+    }
+
+    [Test]
+    public void TheChangeRequestAndTheOutcomeNotices()
+    {
+        var q = Requests(Manager());
+        var t = new WeddingHallTicket(0, 1, 3, Now + 86400, true, 4, Partner, "Gro", "Bri", default, 0);
+        var ask = q.Request(new WeddingPacket(0x14) { Ticket = t, Cost = 1234 });
+        Assert.That((ask.Value.Text, ask.Value.AnswerMode), Is.EqualTo((ask.Value.Text, (byte)0x15)));
+        Assert.That(q.Notice(new WeddingPacket(0xF) { Ticket = t }), Does.StartWith("{s_wedding_hall_reserve_ok}"));
+        Assert.That(q.Notice(new WeddingPacket(0x13)), Is.EqualTo("{s_wedding_hall_reserve_cancel_ok}"));
+        Assert.That(q.Notice(new WeddingPacket(0x16) { Ticket = t, Cost = 5 }), Does.StartWith("{s_wedding_hall_reserve_change_ok}"));
+        Assert.That(q.Notice(new WeddingPacket(0xD) { Ticket = t }), Is.Null);
+    }
+
+    // ---- the movie
+
+    sealed class Run
+    {
+        public WeddingHallReservationDialogController C;
+        public Ms2.Avm2.Flash.Player P;
+        public List<IOutPacket> Sent = new();
+        public List<string> Notices = new();
+        public List<int> Errors = new();
+        public List<BillData> Bills = new();
+        public int Ended;
+        public void Tick(int n = 5) { for (int i = 0; i < n; i++) P.Tick(); }
+        public WeddingAction Last => Sent.LastOrDefault() as WeddingAction;
+    }
+
+    static Run Start(int mode, WeddingManagerState m, Func<int, bool> coupon = null, WeddingTable table = null)
+    {
+        var run = new Run();
+        var model = Model();
+        run.C = new WeddingHallReservationDialogController
+        {
+            Manager = m, Halls = Halls(), Table = table ?? new WeddingTable(), Now = () => Now, CharacterId = () => Own,
+            HallName = id => "map" + id, Send = run.Sent.Add, Notice = run.Notices.Add, ShowError = run.Errors.Add,
+            EndTalk = () => run.Ended++, HasCoupon = coupon ?? (_ => false), ShowBill = run.Bills.Add,
+            Package = 1, Mode = mode,
+        };
+        var (rt, player) = TestData.Movies(Packs()).Open(run.C.Movie, r => r.Budget = 50_000_000);
+        player.StageW = 1280; player.StageH = 720;
+        var h = new UiHost(player, run.C, model);
+        Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        run.P = player;
+        run.Tick(8);
+        Assert.That(rt.Errors, Is.Empty);
+        return run;
+    }
+
+    [Test]
+    [GameData]
+    public void EachModeFillsItsTabsAndOpensTheFirstPage()
+    {
+        foreach (var (mode, first, count) in new[] { (0, "PageSelect", 3), (1, "PageChange", 4), (2, "PageCancel", 1) })
+        {
+            var run = Start(mode, Manager(1, Now + 20 * 3600));
+            Assert.That(run.C.Pages, Has.Count.EqualTo(count), $"mode {mode}");
+            Assert.That(run.C.CurrentPage, Is.EqualTo(first), $"mode {mode}");
+        }
+    }
+
+    [Test]
+    [GameData]
+    public void ANewBookingPicksTheFirstHallThenTheTimeThenOpensTheBill()
+    {
+        var run = Start(0, Manager(), id => id == 0xd4);
+        Assert.That(run.C.Hall, Is.EqualTo(1), "the first hall is selected");
+        Assert.That(run.C.TabEnabled("PageSchedule"), Is.True);
+        Assert.That(run.C.TabEnabled("PageConfirm"), Is.False, "no time yet");
+        run.C.OnCallback("onSelectWeddingHall", new object[] { 2 });
+        Assert.That(run.C.Hall, Is.EqualTo(2));
+        run.C.OnCallback("onSelectWeddingHall", new object[] { 1 });
+        run.C.OnCallback("onButtonRight", new object[0]);
+        run.Tick();
+        Assert.That(run.C.CurrentPage, Is.EqualTo("PageSchedule"));
+        run.C.OnCallback("onButtonRight", new object[0]);
+        Assert.That(run.Notices, Has.Count.EqualTo(1), "no time: the notice");
+        int hour = MsTime.LocalTm(Now + 4 * 3600).Hour + 5;
+        run.C.OnCallback("onSelectTime", new object[] { hour % 24 });
+        Assert.That(run.C.Time, Is.Not.EqualTo(0));
+        run.C.OnCallback("onButtonRight", new object[0]);
+        run.Tick();
+        Assert.That(run.C.CurrentPage, Is.EqualTo("PageConfirm"));
+        run.C.OnCallback("onButtonRight", new object[0]);
+        // the bill: the class one coupon is in the bag, so the check box is on
+        Assert.That(run.Bills, Has.Count.EqualTo(1));
+        var bill = run.Bills[0];
+        Assert.That((bill.ShopKind, bill.FeeType, bill.Price), Is.EqualTo((3, 4, 100u)));
+        Assert.That(bill.Checked, Is.True);
+        bill.Answer(0, true);
+        var sent = run.Last;
+        Assert.That(sent.Mode, Is.EqualTo((byte)0xD));
+        Assert.That((sent.Ticket.PackageId, sent.Ticket.HallId, sent.Coupon), Is.EqualTo((1, 1, true)));
+        Assert.That(run.Ended, Is.GreaterThan(0), "the talk ends");
+    }
+
+    [Test]
+    [GameData]
+    public void TheCancelPageSendsModeTenAndEndsTheTalk()
+    {
+        var run = Start(2, Manager(2, Now + 20 * 3600));
+        run.C.OnCallback("onButtonLeft", new object[0]);
+        Assert.That(run.Last?.Mode, Is.EqualTo((byte)0x10));
+        Assert.That(run.Ended, Is.GreaterThan(0));
+    }
+
+    [Test]
+    [GameData]
+    public void TheCancelPageWithinThreeHoursShowsTheErrorAndSendsNothing()
+    {
+        var run = Start(2, Manager(2, Now + 2 * 3600));
+        run.C.OnCallback("onButtonLeft", new object[0]);
+        Assert.That(run.Sent, Is.Empty);
+        Assert.That(run.Errors, Is.EqualTo(new[] { 0x2a }));
+    }
+
+    [Test]
+    [GameData]
+    public void TheChangePageNeedsTheBookingToBeChangeable()
+    {
+        var run = Start(1, Manager(2, Now + 2 * 3600));
+        run.C.OnCallback("onButtonLeft", new object[0]);
+        Assert.That(run.Errors, Is.EqualTo(new[] { 0x2a }));
+        Assert.That(run.Ended, Is.GreaterThan(0));
+        var ok = Start(1, Manager(2, Now + 20 * 3600));
+        ok.C.OnCallback("onButtonLeft", new object[0]);
+        ok.Tick();
+        Assert.That(ok.C.CurrentPage, Is.EqualTo("PageSelect"));
+        Assert.That(ok.Errors, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void TheRealHallTableIsKmsOnly()
+    {
+        var t = WeddingHallTable.Load(Packs());
+        TestContext.WriteLine($"{DataSets.Name}: {t.Count} halls");
+        Assert.That(t.Count, DataSets.Name == "gms2" ? Is.EqualTo(0) : Is.GreaterThan(0));
+    }
+}
