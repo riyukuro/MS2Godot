@@ -3583,7 +3583,11 @@ public partial class HudScene : Node, IUiStageHost
                 break;
             case Ms2.Net.Packets.PrestigeMessage.ClaimResult c:
                 if (c.Result != 1) break;
-                if (open) { adventureLevel.RefreshLevelGuide(); gameMenu?.UpdateNotifyCount(missions ? 0x4f67 : 0x4f87); }   // :8871-8897
+                // :8871-8897: the feature's dialog is found by FindObject, open or not (0x4f67 is made at start by
+                // CreateAllDialogs); its RefreshLevelGuide, then the menu count, which a closed window updates too
+                if (!missions && adventureLevel is not Ms2.Ui.Hud.AdventureLevelOldController) break;
+                if (open) adventureLevel.RefreshLevelGuide();
+                gameMenu?.UpdateNotifyCount(missions ? 0x4f67 : 0x4f87);
                 break;
             case Ms2.Net.Packets.PrestigeMessage.MissionList ml:
                 if (!missions || ml.Result != 1 || !open) break;
