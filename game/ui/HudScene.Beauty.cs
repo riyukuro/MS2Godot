@@ -51,7 +51,8 @@ public partial class HudScene
         beautyTalk = new BeautyTalkCommand
         {
             Shop = beautyFlow, Style = beautyStyleFlow, Coloring = itemColoringFlow, Log = m => GD.Print(m),
-            TalkNpcId = () => live.TalkNpcId, Send = live.SendBeauty, EndTalk = () => live.EndTalk(),   // SendNpcTalkMode0
+            TalkNpcId = () => live.TalkNpcRow?.Id ?? 0,   // UITalkManager::GetTalkNpcId @0x141b212f0 = CNpc::GetNpcId: the npc data id, not the field object id (the enter request carries it)
+            Send = live.SendBeauty, EndTalk = () => live.EndTalk(),   // SendNpcTalkMode0
         };
         void OnRequested(BeautyReq req) => beautyFlow.OpenFor(req);
         beautyStyleFlow.CreateController = () => CreateBeautyStyle(live);
