@@ -5503,7 +5503,7 @@ public partial class LiveSession
             }
             // the item enhancement windows: enhexchange:<scroll>:<made item>, enhextract:<scroll>:<gear>:<made item>,
             // enhsocket:<scroll>:<gear>, enhrepack:<scroll>:<gear>, enhlimit:<gear>, enhtransform:<gear>:<output>, enhselect,
-            // enhcreate:<item>. Each gives what it needs through the GM item command, opens the window as the player does and logs
+            // enhcreate:<item>, enhmerge:<gear>:<crystal>. Each gives what it needs through the GM item command, opens the window as the player does and logs
             // the server's answer.
             if (step.StartsWith("enh"))
             {
@@ -5684,6 +5684,67 @@ public partial class LiveSession
                         Check("enchant select: the choice closed and the enchant window opened", !hud.EnchantSelectOpenScripted() && hud.ItemEnchantShownScripted());
                         Shot("enh_select_enchant.png");
                         hud.EnchantCloseScripted(); await frames(30);
+                        break;
+                    }
+                    case "enhmerge":      // enhmerge:<gear>:<crystal>: the inventory's button opens the window; the gear picked (the server's mode 1 lists the crystal), the crystal picked (mode 2 preview), onMerge (mode 5 result); a second merge on the merged gear asks first, the server's mode 4 choice is answered by onMergeSelectOption(true)
+                    {
+                        int gear = int.Parse(a[1]), crystal = int.Parse(a[2]);
+                        long g = await Give(gear, " --rarity 3");      // rarity 3: the price and ingredients once (CostMultiplier 1)
+                        long cr = await Give(crystal, " --amount 2");
+                        // the crystal's slot ingredients (Onyx and Chaos Onyx crystals) for two merges, and the meso
+                        foreach (var (cat, n) in new[] { (40100023, 3000), (40100024, 40) }) await Give(cat, $" --amount {n}");
+                        hud.SubmitChatLine("/player currency meso 5000000"); await frames(60);
+                        string U(long uid) => unchecked((ulong)uid).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        void Log(string what)
+                        {
+                            var m = hud.ItemMergeStateScripted();
+                            GD.Print($"live: combat merge {what}: open={m.Open} phase={m.Phase} item={m.Item} material={m.Material} materials=[{string.Join(",", m.Materials ?? System.Array.Empty<long>())}] meso={m.Meso} ingredients={m.Ingredients} merged={m.Merged}");
+                        }
+                        hud.ItemMergeInventoryScripted();
+                        await until(() => hud.ItemMergeOpenScripted() && hud.ItemMergeStateScripted().Phase >= 1, 60 * 5); await frames(60);
+                        Log("window");
+                        Check("merge: the window opened and the server's info answer set phase 1", hud.ItemMergeStateScripted() is { Open: true, Phase: 1 });
+                        for (int round = 1; round <= 2; round++)
+                        {
+                            if (round == 2) { hud.ItemMergeCallScripted("onResetDialog"); await frames(30); }
+                            GD.Print($"live: combat merge pick {g}: {(hud.ItemMergeCallScripted("onMergeItemSelect", U(g)) ? "raised" : "no window")}");
+                            await until(() => hud.ItemMergeStateScripted().Materials?.Contains(cr) == true, 60 * 5); await frames(60);
+                            Log($"round {round} item");
+                            var st = hud.ItemMergeStateScripted();
+                            Check($"merge {round}: gear {g} picked, the server's mode 1 lists crystal {cr}", st.Item == g && st.Materials.Contains(cr));
+                            if (round == 1) Shot("enh_merge_item.png");
+                            GD.Print($"live: combat merge material {cr}: {(hud.ItemMergeCallScripted("onMaterialItemSelect", U(cr)) ? "raised" : "no window")}");
+                            await until(() => hud.ItemMergeStateScripted() is { Phase: 3, Meso: > 0 }, 60 * 5); await frames(60);
+                            Log($"round {round} preview");
+                            st = hud.ItemMergeStateScripted();
+                            Check($"merge {round}: the server's mode 2 preview gave the price ({st.Meso}) and {st.Ingredients} ingredients", st.Material == cr && st.Meso > 0 && st.Ingredients > 0);
+                            if (round == 1) Shot("enh_merge_preview.png");
+                            long c0 = Count(crystal);
+                            GD.Print($"live: combat merge onMerge: {(hud.ItemMergeCallScripted("onMerge") ? "raised" : "no window")}");
+                            if (round == 2)
+                            {
+                                // the gear holds a merged option: the warn box first; its first button merges, the server answers mode 4
+                                await until(() => hud.ShownBoxScripted() != null, 60 * 3); await frames(30);
+                                var box = hud.ShownBoxScripted();
+                                GD.Print($"live: combat merge warn box: {(box != null ? "shown" : "none")}");
+                                Check("merge 2: the merged gear asks first", box != null);
+                                Shot("enh_merge_warn.png");
+                                if (box != null) hud.BagBoxAnswerScripted(box, 0, box.Extra ?? "");
+                                await until(() => hud.ItemMergeStateScripted().Phase == 5, 60 * 3);
+                                await until(() => hud.ItemMergeStateScripted().Phase == 4, 60 * 5); await frames(60);
+                                Log("choice");
+                                Check($"merge 2: the server's mode 4 put the old and new options up (phase 4), a crystal taken ({c0} -> {Count(crystal)})", hud.ItemMergeStateScripted().Phase == 4 && Count(crystal) < c0);
+                                Shot("enh_merge_choice.png");
+                                GD.Print($"live: combat merge keep new: {(hud.ItemMergeCallScripted("onMergeSelectOption", true) ? "raised" : "no window")}");
+                            }
+                            await until(() => hud.ItemMergeStateScripted().Phase == 6, 60 * 5); await frames(90);
+                            Log($"round {round} result");
+                            st = hud.ItemMergeStateScripted();
+                            Check($"merge {round}: the server's mode 5 result (phase {st.Phase}), the gear holds a merged option, a crystal taken ({c0} -> {Count(crystal)})", st.Phase == 6 && st.Merged && Count(crystal) < c0);
+                            Shot($"enh_merge_result{round}.png");
+                        }
+                        hud.ItemMergeCloseScripted(); await frames(30);
+                        Check("merge: the close button closed it", !hud.ItemMergeOpenScripted());
                         break;
                     }
                     case "enhcreate":      // left Ctrl+O opens the GM create window; a search; the create sends RequestItemCreate; the item arrives

@@ -95,4 +95,36 @@ public partial class HudScene
         live.ItemMergeReceived += On;
         unwatchItemMerge = () => live.ItemMergeReceived -= On;
     }
+    // ---- the scripted live run's hooks ----------------------------------------------------------------------------------
+
+    /// <summary>The window is open with its movie loaded.</summary>
+    public bool ItemMergeOpenScripted() => ItemMergeOpen && itemMergeMovie?.Loaded == true;
+
+    /// <summary>The inventory's merge button as the player clicks it (onClickItemMerge, its shutdown and battle checks); with the
+    /// inventory closed the window's toggle itself.</summary>
+    public void ItemMergeInventoryScripted()
+    {
+        if (inventory is { IsClosed: false }) inventory.OnCallback("onClickItemMerge", System.Array.Empty<object>());
+        else if (!ItemMergeOpen) ToggleItemMerge();
+    }
+
+    /// <summary>A movie command as the movie raises it (onMergeItemSelect uid, onMaterialItemSelect uid, onMerge,
+    /// onMergeSelectOption bool, onResetDialog).</summary>
+    public bool ItemMergeCallScripted(params object[] call)
+    {
+        if (!ItemMergeOpenScripted()) return false;
+        itemMergeMovie.Player.External?.Invoke(itemMergeMovie.Host.Id, call);
+        return true;
+    }
+
+    /// <summary>The window's state for the run's log: open, the phase, the picked item and material, the mode 1 material uids,
+    /// the preview's meso and ingredient count, and whether the picked item holds merged options.</summary>
+    public (bool Open, int Phase, long Item, long Material, long[] Materials, long Meso, int Ingredients, bool Merged) ItemMergeStateScripted() =>
+        ItemMergeOpen
+            ? (true, itemMerge.Phase, itemMerge.ItemUid, itemMerge.MaterialUid, itemMerge.MaterialUids.ToArray(), itemMerge.Proxy.Meso,
+                itemMerge.Proxy.Ingredients.Length, ItemMergeOptionDialogController.HasMergedOptions(itemMerge.Find?.Invoke(itemMerge.ItemUid)))
+            : default;
+
+    /// <summary>The window closed as its close button closes it.</summary>
+    public void ItemMergeCloseScripted() { if (ItemMergeOpen) itemMerge.Close(); }
 }
