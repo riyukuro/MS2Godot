@@ -173,6 +173,24 @@ public class ItemSlotTests
         Assert.Throws<NotImplementedException>(() => ItemSlot.Build(new(), item, false, 0x11 | 0x80, model));
     }
 
+    [Test, GameData]
+    public void WornSourceLeavesSlotsWithoutFlag20Unchanged()
+    {
+        // the slot flag sets the HUD builds without 0x20 draw the same pairs whether or not the worn source says the item is worn
+        var model = NewModel();
+        var gear = Item.Create(model.Tables.Items, 13100313, 0);
+        gear.Uid = 77;
+        foreach (int flags in new[] { 0x11, 0x401, 0x403, 0x405, 0x411, 0x415 })
+        {
+            var worn = new List<(string, object)>();
+            var plain = new List<(string, object)>();
+            ItemSlot.Build(worn, gear, true, flags, model, new ItemSlot.Sources { Wears = _ => true });
+            ItemSlot.Build(plain, gear, true, flags, model, new ItemSlot.Sources());
+            Assert.That(worn, Is.EqualTo(plain), $"flags 0x{flags:x}");
+            Assert.That(worn.Exists(p => p.Item1 == "itemEquip"), Is.False, $"flags 0x{flags:x}");
+        }
+    }
+
     [Test]
     [GameData]
     public void WornMarkNeedsAWornEquipmentItem()
