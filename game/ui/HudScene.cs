@@ -3375,9 +3375,10 @@ public partial class HudScene : Node, IUiStageHost
     /// 0xfb, adventurelevelmission.xml, the player's adventure data (the Prestige packets, <see cref="WatchPrestige"/>) and
     /// the own buff list. A reward claim sends Prestige mode 3 or 5 on a live session.
     /// </summary>
-    void OpenAdventureLevel()
+    void OpenAdventureLevel(bool? asNew = null)
     {
-        bool newDialog = hudModel.IsFeatureEnabled(Ms2.Ui.Hud.AdventureLevelTable.MissionFeature);
+        bool newDialog = asNew ?? hudModel.IsFeatureEnabled(Ms2.Ui.Hud.AdventureLevelTable.MissionFeature);
+        if (adventureLevel != null && (adventureLevel is Ms2.Ui.Hud.AdventureLevelOldController) == newDialog) adventureLevel = null;
         if (GuideRefusesOpen(newDialog ? "AdventureLevelDialog" : "AdventureLevelOldDialog")) return;
         if (adventureLevelMovie != null) { adventureLevelMovie.Host.Unload(); adventureLevelMovie.QueueFree(); adventureLevelMovie = null; }
         if (adventureLevel == null)

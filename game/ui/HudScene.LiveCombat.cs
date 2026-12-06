@@ -153,6 +153,9 @@ public partial class HudScene
             case "achieve": OpenAchieve(); return AchieveOpen;
             case "fame": OpenFamePointBoard(); return FamePointBoardOpen;
             case "dailymission": OpenDailyMission(); return DailyMissionOpen;
+            case "adventure": OpenAdventureLevel(); return AdventureLevelUp;
+            case "adventureold": OpenAdventureLevel(false); return AdventureLevelUp;     // the older 0x4f87 while feature 0xfb is on (a harness override)
+            case "levelpackage": OpenLevelUpPackage(); return LevelUpPackageOpen;
             case "wedding": OpenWedding(); return WeddingOpen;
             case "ranking": OpenGameRanking(null); return GameRankingDialog != null;        // the game menu entry 29 (ToggleDialog(0x4f24))
             case "worldchampion": WorldChampionMode8(); return Net.LiveSession.Instance != null;   // entry 52: the dialog opens on the answer

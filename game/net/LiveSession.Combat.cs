@@ -5889,6 +5889,71 @@ public partial class LiveSession
                     Check("the walk reached the barrier step (260)", seen.Contains(260));
                     break;
                 }
+                case "adventurelive":     // adventure level (new and older dialog), daily mission tabs, level-up package: each opened, one reward claimed where offered
+                {
+                    await frames(60);
+                    hud.SubmitChatLine("/player prestige 40"); await frames(120);
+                    GD.Print($"live: combat adventure: {hud.AdventureStateScripted()}");
+                    // new dialog (0x4f67)
+                    Check("the adventure level window opens", hud.OpenWindowScripted("adventure"));
+                    await frames(120);
+                    GD.Print($"live: combat adventure new: {hud.AdventureStateScripted()}");
+                    Shot("adventure-new.png");
+                    // each claimable level's button in turn until the server's claim lands (a stat point level sends nothing, as the client)
+                    int claimedBefore = hud.AdventureClaimedScripted();
+                    uint claimed = 0;
+                    for (int nth = 0; nth < 20 && hud.AdventureClaimedScripted() == claimedBefore; nth++)
+                    {
+                        claimed = hud.AdventureClaimScripted(nth);
+                        if (claimed == 0) break;
+                        await frames(90);
+                        GD.Print($"live: combat adventure claim: level {claimed}: claimed {claimedBefore} -> {hud.AdventureClaimedScripted()}");
+                    }
+                    Check("a claimed level reward is stored by the server", hud.AdventureClaimedScripted() > claimedBefore);
+                    GD.Print($"live: combat adventure after claim: {hud.AdventureStateScripted()}");
+                    Shot("adventure-claimed.png");
+                    hud.AdventureCloseScripted(); await frames(90);
+                    // the older dialog (0x4f87), forced past feature 0xfb
+                    Check("the older adventure level window opens", hud.OpenWindowScripted("adventureold"));
+                    await frames(120);
+                    GD.Print($"live: combat adventure old: {hud.AdventureStateScripted()}");
+                    Shot("adventure-old.png");
+                    hud.AdventureCloseScripted(); await frames(90);
+                    // daily missions: every tab, clicked as a player does (the movie raises onChangeIndex)
+                    Check("the daily mission window opens", hud.OpenWindowScripted("dailymission"));
+                    await frames(120);
+                    Shot("dailymission-0.png");
+                    for (int tabNo = 0; tabNo < 6; tabNo++)
+                    {
+                        if (hud.DailyTabPointScripted(tabNo) is not { } tp) { GD.Print($"live: combat dailymission tab {tabNo}: no button"); continue; }
+                        hud.MouseScripted(tp, null); await frames(6);
+                        hud.MouseScripted(tp, true); await frames(4);
+                        hud.MouseScripted(tp, false); await frames(60);
+                        GD.Print($"live: combat dailymission clicked tab {tabNo} at {tp}: {hud.DailyGroupScripted()}");
+                        Shot($"dailymission-click-{tabNo}.png");
+                    }
+                    // level-up package: a package quest started by the GM command, so the menu entry lists and the window opens
+                    hud.AdventureCloseScripted();
+                    GD.Print($"live: combat levelpackage before: {hud.LevelUpPackageStateScripted()}");
+                    int pq = live.LevelUpPackage.Ids.Count > 0 ? (int)live.LevelUpPackage.Ids[0] : 0;
+                    foreach (uint pid in live.LevelUpPackage.Ids)      // the client's rule: every package quest known, one in progress
+                    {
+                        hud.SubmitChatLine($"/quest {pid} --state Started");
+                        await until(() => live.Quests.Get((int)pid)?.State == 1, 60 * 3); await frames(10);
+                    }
+                    await frames(60);
+                    GD.Print($"live: combat levelpackage started: {hud.LevelUpPackageStateScripted()}");
+                    bool pk = hud.LevelUpPackageMenuScripted();
+                    await frames(150);
+                    GD.Print($"live: combat levelpackage window: {(pk ? "open" : "not open")}");
+                    Shot("levelpackage.png");
+                    int pc = hud.LevelUpPackageClaimScripted();
+                    GD.Print($"live: combat levelpackage claim: quest {pc}");
+                    await frames(180);
+                    GD.Print($"live: combat levelpackage after claim: quest state {live.Quests.Get(pq)?.State}, {hud.LevelUpPackageStateScripted()}");
+                    Shot("levelpackage-claimed.png");
+                    break;
+                }
                 case "jobchange":     // the game menu's jobchange entry (listed at the change level), its window, its change button
                 {
                     await frames(60);
