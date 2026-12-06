@@ -31,6 +31,8 @@ public static class GameMenuBindings
         0x4efe,
         // the arcade window (0x4efd): entry 6
         0x4efd,
+        // entry 15 "ugcshop" (FUN_14193b630); STILL-OPEN: its CTradeManagerEx::CanStartTrade check
+        0x4ec1,
     };
 
     /// <summary>The m_onClick handlers the HUD answers.</summary>
@@ -39,14 +41,13 @@ public static class GameMenuBindings
         GameMenuActions.OpenLearningQuest, GameMenuActions.ToggleSystemShop, GameMenuActions.ToggleChangeJob,
         GameMenuActions.ToggleFamePointBoard, GameMenuActions.ToggleDungeonSearch, GameMenuActions.ToggleArena,
         GameMenuActions.ToggleAttend, GameMenuActions.ToggleMentoring, GameMenuActions.SelectCharacter, GameMenuActions.GameEnd, GameMenuActions.WorldChampion,
-        GameMenuActions.LevelUpPackage, GameMenuActions.TogglePetSystem,
+        GameMenuActions.LevelUpPackage, GameMenuActions.TogglePetSystem, GameMenuActions.ToggleUgcShop,
     };
 
     /// <summary>Entries whose click does nothing yet, by entry id, with the client handler and the reason.</summary>
     public static readonly IReadOnlyDictionary<int, string> NotPorted = new Dictionary<int, string>
     {
         [14] = "maver (maview): the web browser 0x4e6a opens from a url, the entry's url source is not ported",
-        [15] = "ugcshop: dialog 0x4ec1 is not ported (FUN_14193b630 also asks CTradeManagerEx::CanStartTrade)",
         [16] = "cashshop: dialog 0x4ebc is not ported (FUN_14193b5b0 shows common box 0xa69 without the cash market flag)",
         [21] = "design: dialog 0x4e69 is not ported (FUN_14193bbe0 asks the ugc turms box when not accepted)",
         [22] = "home: the home return flow (FUN_14193b750) and the no-home dialog 0x4f3f are not ported",
@@ -118,6 +119,7 @@ public static class GameMenuBindings
     {
         GameMenuActions.ToggleArena => ArenaOpens(featureEnabled) ? FieldShortcuts.PvpArena : 0,
         GameMenuActions.ToggleAttend => 0x4eb8,
+        GameMenuActions.ToggleUgcShop => 0x4ec1,
         null => def.UiId,
         _ => 0,
     };

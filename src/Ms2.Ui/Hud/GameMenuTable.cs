@@ -44,6 +44,8 @@ public static class GameMenuActions
     /// <summary>The levelup_package entry's handler (@0x14193c3c0, uigamemenudialog.cpp:1970): the invalid event notice, the
     /// use item notice, else the dialog.</summary>
     public const string LevelUpPackage = "FUN_14193c3c0";
+    /// <summary>The ugcshop entry's handler, ToggleDialog(0x4ec1) (@0x14193b630; it also asks CTradeManagerEx::CanStartTrade, STILL-OPEN).</summary>
+    public const string ToggleUgcShop = "FUN_14193b630";
     /// <summary>The characterSelect entry's handler, SendRequestQuit (@0x14193d3d0, uigamemenudialog.cpp:2158).</summary>
     public const string SelectCharacter = "FUN_14193d3d0";
     /// <summary>The end entry's handler: the game exit box 0x288 (@0x14193d400, uigamemenudialog.cpp:2164).</summary>
@@ -95,7 +97,7 @@ public sealed class GameMenuTable
         new(12, "achievement", "$s_gamemenu_btn_achievement", "s_tooltip_gamemenu_acheivement", "", 400009, 0x4e73, 0),
         new(13, "dungeonSearch", "$s_gamemenu_btn_dungeonSearch", "s_tooltip_gamemenu_dungeonSearch", "", 400018, 0, 0, Action: "FUN_14193d5e0"),
         new(14, "maver", "$s_gamemenu_popup_maview", "s_tooltip_gamemenu_maview", "", 400015, 0x4e6a, 59),
-        new(15, "ugcshop", "$s_gamemenu_btn_ugc_shop", "s_tooltip_gamemenu_ugc_shop", "", 400016, 0x4ec1, 0, Action: "FUN_14193b630", NewBy: "CMeratMarketMan::HasBuyableAdProduct"),
+        new(15, "ugcshop", "$s_gamemenu_btn_ugc_shop", "s_tooltip_gamemenu_ugc_shop", "", 400016, 0x4ec1, 0, Action: GameMenuActions.ToggleUgcShop, NewBy: "CMeratMarketMan::HasBuyableAdProduct"),
         new(16, "cashshop", "$s_gamemenu_btn_cashshop", "s_tooltip_gamemenu_cashshop", "", 400017, 0x4ebc, 0, Action: "FUN_14193b5b0"),
         new(17, "beauty", "$s_gamemenu_popup_beauty", "s_tooltip_gamemenu_beauty", "", 400024, 0x4efe, 0),
         new(18, "blackmarket", "$s_gamemenu_popup_blackmarket", "s_tooltip_gamemenu_blackmarket", "", 400021, 0x4e97, 0),

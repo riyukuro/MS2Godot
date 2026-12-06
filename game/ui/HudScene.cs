@@ -4090,6 +4090,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (def.Action == GameMenuActions.ToggleFamePointBoard) FamePointBoardMenu();   // FUN_14193cea0, uigamemenudialog.cpp:2101
         else if (def.Action == GameMenuActions.ToggleDungeonSearch) ToggleDungeonSearch();   // FUN_14193d5e0, uigamemenudialog.cpp:2213
         else if (def.Action == GameMenuActions.ToggleArena) ToggleArenaEntry();   // FUN_14193b670, uigamemenudialog.cpp:1821
+        else if (def.Action == GameMenuActions.ToggleUgcShop) ToggleMeratMarket();   // FUN_14193b630: ToggleDialog(0x4ec1)
         else if (def.Action == GameMenuActions.ToggleAttend) ToggleAttendGift();   // FUN_14193c630, uigamemenudialog.cpp:1997
         else if (def.Action == GameMenuActions.ToggleMentoring) MentoringMenu();   // FUN_14193c930, uigamemenudialog.cpp:2052
         else if (def.Action == GameMenuActions.TogglePetSystem) { if (hudModel.IsFeatureEnabled(0x8c)) TogglePetSystem(); }   // FUN_14193c730, uigamemenudialog.cpp:2014
@@ -4137,6 +4138,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == GameRankingDialogController.UiId) ToggleGameRanking();   // entry 29 "ranking"
         else if (id == GamePadMenuController.UiId) ToggleGamePadMenu();   // key row 800004, UIGamePadMenuDialog
         else if (id == PetSystemDialogController.UiId) TogglePetSystem();     // entry 39 "pet", key row 400035
+        else if (id == Ms2.Ui.Shop.MeratMarketDialogController.UiId) ToggleMeratMarket();   // entry 15 "ugcshop"
     }
 
     // ---- character window: uimyinfodialog run by its own ActionScript, UIMyInfoDialog's C++ side as MyInfoController --
@@ -5467,6 +5469,9 @@ public partial class HudScene : Node, IUiStageHost
             case "worldmap": ToggleWorldMap(); break;
             case "shop": if (open) OpenShop(); else shop?.Close(); break;
             case "options": if (open) OpenGameOption(0); else CloseAllDialogs(); break;
+            case "meratmarket": if (open) OpenMeratMarket(); else meratMarket?.Close(); break;
+            case "meratregister": if (open) OpenMeratMarketRegister(); else meratRegister?.Close(); break;
+            case "blueprintmarket": if (open) OpenBlueprintMarket(); else blueprintMarket?.Close(); break;
         }
     }
 
@@ -5674,6 +5679,7 @@ public partial class HudScene : Node, IUiStageHost
         if (PartyWindowOpen) party.Process();      // UIPartyDialog::vfunc_15: the vote page's time, the ready marks' deadline
         ugc?.Update();             // CUgcManager::Update: the picked file's refresh
         ugcItemEdit?.Tick();       // UIUGCItemEditDialog vfunc_72: the design list refresh
+        TickMeratMarkets();
         if (blueprintCreate is { IsClosed: false } bpc) bpc.Tick();    // UIItemBlueprintCreateDialog vfunc_72: the create button's enable
         if (uploadDialog is { IsClosed: false } upload) upload.Tick();     // UIUGCImageUploadDialog::vfunc_72
         if (guild is { IsClosed: false }) guild.Tick();     // UIGuildDialog::vfunc_72 (@0x1419614e0): UpdateSkillInfo, PurgeExpiredRequests
