@@ -41,6 +41,12 @@ public class PoolThreadEngineCallTests
             "PrefetchScripts, the npc script table read ahead of the first talk check: NpcScriptTable, GameStrings and " +
             "FeatureElements (Ms2.Formats, PackSet reads: no engine); the string language (an options read) is taken on the " +
             "main thread first, and a failed read is built again on the main thread at the first use"),
+        new("ui/WindowTables.cs", "WorldMap(packs, language)", null,
+            "Prefetch, the window tables read ahead in the field's loading step: WorldMapTable, FieldMissionTable, the guild " +
+            "tables, SeasonDataTable, BanTextChecker, MailTexts, GameTables and QuestMapGraph (Ms2.Ui/Ms2.Quest/Ms2.Formats, " +
+            "PackSet reads: no engine), published through Lazy entries; the string language (an options read) is taken on the " +
+            "main thread first (Field), a failed build is dropped and built again at the window's open, and the warnings go " +
+            "through EngineCalls"),
         new("scripts/NavDebug.cs", "FieldNavigation.Load(", null,
             "Ms2.Navigation (no engine); the folder is globalized on the main thread"),
         new("ui/UiAssets.cs", "ui.Dependency(k)", null,
