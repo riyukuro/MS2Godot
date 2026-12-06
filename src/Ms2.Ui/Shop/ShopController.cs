@@ -1653,9 +1653,8 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
                             x = (float)Rt.ToNumber(Host.Get(shop, "x")) + (float)Math.Ceiling(Rt.ToNumber(Host.Get(shop, "width")));
                             y = (float)Rt.ToNumber(Host.Get(shop, "y"));
                         }
-                        // STILL-OPEN: UIInteriorPreviewDialog (0x4ee3) is not in this HUD; OpenDialog only logs it.
+                        // GetInteriorPreviewDialog(0x4ee3)->FUN_140f4ce70: the dialog opens itself (InteriorPreviewDialogController.PreviewAt)
                         OpenInteriorPreview?.Invoke(itemId, x, y);
-                        OpenDialog?.Invoke(0x4ee3);
                     }
                 }
                 return true;

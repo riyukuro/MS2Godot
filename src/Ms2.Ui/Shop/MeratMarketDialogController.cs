@@ -1,3 +1,4 @@
+using System.Globalization;
 using Ms2.Avm2;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
@@ -121,6 +122,8 @@ public sealed class MeratMarketDialogController : UiController
     /// <summary>m_2f3: the dialog was opened on a query (OpenBannerProduct, OpenBannerSeller, OpenBannerSearch, OnModelLoaded,
     /// RunQuery, SearchByText, SearchByCategory). STILL-OPEN: none of these setters is ported, so it stays false.</summary>
     bool queryOpened;
+    /// <summary>OnClickPreview (@0x141301710): GetInteriorPreviewDialog(0x4ee3)->FUN_140f4cd90(item id).</summary>
+    public Action<int> OpenInteriorPreview;
 
     // ---- state --------------------------------------------------------------------------------------------------------
     /// <summary>m_250, the current tab.</summary>
@@ -820,7 +823,7 @@ public sealed class MeratMarketDialogController : UiController
     static readonly HashSet<string> Commands = new(StringComparer.OrdinalIgnoreCase)
     {
         "OnChangeModel", "onCheckPreviewColoring", "onClickShowMyEquip", "onClickUnequipAll", "OnClickBuy", "OnClickRandomSalePick",
-        "OnClickBuyEquipAll", "OnUnEquip", "OnClickReport", "onClickBookMark", "onClickRecipe", "onClickPreview", "OnClickBasket",
+        "OnClickBuyEquipAll", "OnUnEquip", "OnClickReport", "onClickBookMark", "onClickRecipe", "OnClickBasket",
         "OnSelectItem", "onClickBanner", "onSearchItemLink", "onClickExtraButton",
     };
 
@@ -886,8 +889,22 @@ public sealed class MeratMarketDialogController : UiController
             ShowData(Ms2.Ui.Hud.MessageBoxQueue.Create(0, Ms2.Quest.ClientFormat.Format(Model.Tables.Common(0xa1e) ?? "", MeratHeldProducts.BookMarkCap), null, ""));
             return true;
         }
+        if (string.Equals(name, "onClickPreview", StringComparison.OrdinalIgnoreCase)) { OnClickPreview(args); return true; }
         if (Commands.Contains(name)) { Command(name, args); return true; }
         if (Tab is 4 or 5 or 6 or 7) { Command(name, args); return base.OnCallback(name, args); }
         return base.OnCallback(name, args);
+    }
+
+    /// <summary>
+    /// OnClickPreview (@0x141301710, uimeratmarketdialog.cpp:4030-4040; the movie's (productOID, itemID, x, y)): the key, then
+    /// the item id as text (FUN_1422b8d30: a non-string argument reads ""); a UGCMapPackage item opens the interior preview where
+    /// it last was (the movie's x and y are not read).
+    /// </summary>
+    void OnClickPreview(object[] args)
+    {
+        string id = args.Length > 1 && args[1] is string s ? s : "";
+        int itemId = uint.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint u) ? (int)u : 0;
+        if (Host?.Model?.Tables.Items.Get(itemId) is not { FunctionName: "UGCMapPackage" }) return;
+        OpenInteriorPreview?.Invoke(itemId);
     }
 }

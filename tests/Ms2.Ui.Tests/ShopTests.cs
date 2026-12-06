@@ -1460,7 +1460,7 @@ public class ShopTests
         itemData.FunctionName = "UGCMapPackage";
         Assert.That(c.OnCallback("onClickPreview", new object[] { row }), Is.True);
         Assert.That(interiorArg, Is.EqualTo(11300001));
-        Assert.That(openedDialogs, Does.Contain(0x4ee3));
+        Assert.That(openedDialogs, Does.Not.Contain(0x4ee3), "the preview opens itself (FUN_140f4ce70)");
 
         // UGCMapPackage double confirm (0x1f box) in OnMessageBox -> ConfirmUgcPurchase sends mode 4
         c.CanBuyUgcPackage = _ => true;

@@ -69,6 +69,7 @@ public partial class HudScene
             BanText = BanTextOrNull,
             OpenTab = tab,
             Command = (name, args) => GD.Print($"merat market: {name} is not in this HUD"),
+            OpenInteriorPreview = OpenInteriorPreview,
         };
         Action<int> ads = null, lists = null;
         Action<MeratProduct> registered = null, removed = null, updated = null;

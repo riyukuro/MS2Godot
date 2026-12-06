@@ -83,6 +83,7 @@ public partial class HudScene
             else GD.Print($"shop: dialog 0x{id:x} is not in this HUD");
         };
         c.OpenMaidRecipe = OpenMaidRecipeList;
+        c.OpenInteriorPreview = OpenInteriorPreviewAt;
         c.InventoryWindowPos += _ =>
         {
             if (inventory == null || inventory.IsClosed) OpenInventory();
