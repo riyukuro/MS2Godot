@@ -59,6 +59,14 @@ public sealed record AttendanceWindowOpened : IOutPacket
     public void Write(ByteWriter w) => w.WriteByte(2);
 }
 
+/// <summary>SendOp::Attendance mode 0 (UIDTAttendPopup::Request @0x140c04470, uidtattendpopup.cpp): the popup's countdown ran out, so
+/// the server is asked to check the day in.</summary>
+public sealed record AttendanceTimeRequest : IOutPacket
+{
+    public Outbound Op => Outbound.Attendance;
+    public void Write(ByteWriter w) => w.WriteByte(0);
+}
+
 /// <summary>SendOp::Attendance mode 3 (FUN_14102f080 @0x14102f080, :375-378): the merat pay attend was chosen.</summary>
 public sealed record AttendanceMeratPay : IOutPacket
 {

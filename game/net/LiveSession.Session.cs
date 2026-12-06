@@ -64,6 +64,13 @@ public partial class LiveSession
             if (LiveCheck) GD.Print($"live: WorldTimeSync idle interval {sync.IdleIntervalMs} ms");
             return true;
         }
+        if (game.Is(p, Inbound.ResponseTimeSync))
+        {
+            // UIDTAttendPopup::OnPacket @0x140c04640 (uidtattendpopup.cpp:85): its handler of opcode 0x11 reads the command byte; command 3
+            // (the time CMainSystem keeps, applied by the session) makes the popup read its visibility again.
+            dtAttendPopup?.OnTimeSync(p.Reader().ReadByte());
+            return true;
+        }
         // CNetworkService::OnNpsInfo (networkservice.cpp:1075) feeds CNPSMan, the publisher's analytics; CSceneStateMulti::OnServerTimePacket
         // (scenestatemulti.cpp:766) only stores the time for the character select scene. Neither shows anything.
         if (game.Is(p, Inbound.NpsInfo)) { NpsInfo.Read(p.Reader()); return true; }

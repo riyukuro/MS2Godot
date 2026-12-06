@@ -23,6 +23,20 @@ public partial class LiveSession
     public Ms2.Ui.AttendGiftState AttendDialog => attendDialog ??= new Ms2.Ui.AttendGiftState(Attend, UserValues, () => ServerTime, EventString);
     Ms2.Ui.AttendGiftState attendDialog;
 
+    /// <summary>
+    /// The attendance countdown popup's persistent part (<see cref="Ms2.Ui.DtAttendPopupState"/>, UIDTAttendPopup 0x4eba): made after
+    /// <see cref="AttendDialog"/> as the client's popup is told of an event after the attend gift dialog (gameeventcli.cpp:402-425).
+    /// Its time base is the last time sync command 3 (CMainSystem m_tA0).
+    /// </summary>
+    public Ms2.Ui.DtAttendPopupState DtAttendPopup => dtAttendPopup ??= new Ms2.Ui.DtAttendPopupState(Attend, AttendDialog, UserValues, () => ServerTime)
+    {
+        SyncTime = () => game?.Session.SetTime ?? 0,
+        Send = Send,
+    };
+    Ms2.Ui.DtAttendPopupState dtAttendPopup;
+    /// <summary>The popup's state when something made it (the per frame tick does not make it).</summary>
+    public Ms2.Ui.DtAttendPopupState DtAttendPopupIfMade => dtAttendPopup;
+
     /// <summary>The server's game event strings (stringgameevent.xml) by key: an event's name.</summary>
     public static Func<string, string> EventStringOf;
     string EventString(string key) => EventStringOf?.Invoke(key) ?? key;

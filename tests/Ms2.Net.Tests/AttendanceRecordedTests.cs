@@ -65,6 +65,7 @@ public class AttendanceRecordedTests
     public void TheSendsWriteTheirModes()
     {
         static byte[] Bytes(IOutPacket p) { var w = new ByteWriter(); p.Write(w); return w.Buffer.AsSpan(0, w.Length).ToArray(); }
+        Assert.That(Bytes(new AttendanceTimeRequest()), Is.EqualTo(new byte[] { 0 }), "UIDTAttendPopup::Request: mode 0");
         Assert.That(Bytes(new AttendanceWindowOpened()), Is.EqualTo(new byte[] { 2 }));
         Assert.That(Bytes(new AttendanceMeratPay()), Is.EqualTo(new byte[] { 3 }));
         Assert.That(Bytes(new AttendanceEarlyParticipation(170042, 0x0102030405060708)), Is.EqualTo(Convert.FromHexString("043A9802000807060504030201")));
