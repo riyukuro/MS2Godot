@@ -163,6 +163,7 @@ public partial class HudScene
             case "wedding": OpenWedding(); return WeddingOpen;
             case "ranking": OpenGameRanking(null); return GameRankingDialog != null;        // the game menu entry 29 (ToggleDialog(0x4f24))
             case "worldchampion": WorldChampionMode8(); return Net.LiveSession.Instance != null;   // entry 52: the dialog opens on the answer
+            case "mastery": OpenMastery(); return MasteryOpen;
             case "famemenu": FamePointBoardMenu(); return FamePointBoardOpen;    // the game menu entry: s_fame_point_board_warn2 without a tab
             // the game menu entry: it only asks the server (MentoringRequest), the window follows the server's mode 9 (OnShowDialog),
             // so the mentorinvite step (after a wait) checks it
