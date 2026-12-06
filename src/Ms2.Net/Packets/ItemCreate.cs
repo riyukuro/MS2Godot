@@ -6,7 +6,8 @@ namespace Ms2.Net.Packets;
 /// <summary>The body shared by the item create, compare and repeat requests: CCCreateItemPacket::vfunc_0 @0x1401fac20 writes i32 a, i32 b,
 /// u8 c, i32 d, i32 e, i32 f, the optional g (u8 1 + u8 g when g is not negative, else u8 0 + u8 0), i32 h, i32 i, i32 j, then for
 /// each of the five option groups a u8 count and (i32 key, i32 value) pairs for the stat options and the same again for the special
-/// ability options. BaseOption::Write is one i32. The client walks a std::map, so keys go out ascending.</summary>
+/// ability options. BaseOption::Write is one i32. The client walks a CAtlMap, whose order is its hash buckets; the server reads the pairs into a map,
+/// so the order carries nothing and the keys go out ascending here.</summary>
 public sealed record ItemCreateBody(int ItemId, int Count, byte Rarity, int D, int E, int F, int G = -1, int H = -1, int I = -1, int J = 0)
 {
     public const int Groups = 5;
@@ -24,9 +25,12 @@ public sealed record ItemCreateBody(int ItemId, int Count, byte Rarity, int D, i
         return g;
     }
 
-    public void Write(ByteWriter w)
+    public void Write(ByteWriter w) => Write(w, Count);
+
+    /// <summary>Writes the body with <paramref name="count"/> in place of <see cref="Count"/> (the compare and repeat sends force it).</summary>
+    internal void Write(ByteWriter w, int count)
     {
-        w.WriteInt(ItemId); w.WriteInt(Count); w.WriteByte(Rarity);
+        w.WriteInt(ItemId); w.WriteInt(count); w.WriteByte(Rarity);
         w.WriteInt(D); w.WriteInt(E); w.WriteInt(F);
         if (G >= 0) { w.WriteByte(1); w.WriteByte((byte) G); } else { w.WriteByte(0); w.WriteByte(0); }
         w.WriteInt(H); w.WriteInt(I); w.WriteInt(J);
@@ -55,21 +59,22 @@ public sealed record ItemCreateRequest(ItemCreateBody Body) : IOutPacket
 }
 
 /// <summary>Outbound ItemCompare: SendRequestItemCompare @0x1419b53d0 (returns when the item data for the id is missing) writes the
-/// create body (CCCompareItemPacket::vfunc_0 @0x1401fb6b0) and then an i32 compare value.</summary>
+/// create body (CCCompareItemPacket::vfunc_0 @0x1401fb6b0) and then an i32 compare value. It sets the count (packet.b) to 1 before
+/// writing (uiitemcreatedialog.cpp:489).</summary>
 public sealed record ItemCompareRequest(ItemCreateBody Body, int CompareValue) : IOutPacket
 {
     public Outbound Op => Outbound.ItemCompare;
 
-    public void Write(ByteWriter w) { Body.Write(w); w.WriteInt(CompareValue); }
+    public void Write(ByteWriter w) { Body.Write(w, 1); w.WriteInt(CompareValue); }
 }
 
 /// <summary>Outbound ItemRepeat: SendRequestItemRepeat @0x1419b54a0 builds the same packet as the compare request and sends it under
-/// ItemRepeat.</summary>
+/// ItemRepeat, the count set to 1 the same way (uiitemcreatedialog.cpp:500).</summary>
 public sealed record ItemRepeatRequest(ItemCreateBody Body, int CompareValue) : IOutPacket
 {
     public Outbound Op => Outbound.ItemRepeat;
 
-    public void Write(ByteWriter w) { Body.Write(w); w.WriteInt(CompareValue); }
+    public void Write(ByteWriter w) { Body.Write(w, 1); w.WriteInt(CompareValue); }
 }
 
 /// <summary>Outbound NameChange: the item rename. UIInventoryDialog::FUN_14199b4e0 (uiinventorydialog.cpp:1396-1436) sends the item uid

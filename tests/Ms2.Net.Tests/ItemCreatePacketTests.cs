@@ -40,14 +40,18 @@ public class ItemCreatePacketTests {
         Assert.That((r.ReadByte(), r.ReadByte()), Is.EqualTo(((byte) 1, (byte) 3)));
     }
 
-    [Test] public void CompareAndRepeatAppendTheValue() {
+    [Test] public void CompareAndRepeatSendCountOneAndAppendTheValue() {
         foreach (IOutPacketLike p in new IOutPacketLike[] { new(new ItemCompareRequest(Body(), 42), Outbound.ItemCompare), new(new ItemRepeatRequest(Body(), 42), Outbound.ItemRepeat) }) {
             var w = new ByteWriter(); p.Packet.Write(w);
             var create = new ByteWriter(); new ItemCreateRequest(Body()).Write(create);
             Assert.That(w.Length, Is.EqualTo(create.Length + 4));
             Assert.That(p.Packet.Op, Is.EqualTo(p.Op));
             var r = Reader(w);
-            for (int i = 0; i < create.Length; i++) r.ReadByte();
+            var c = Reader(create);
+            Assert.That(r.ReadInt(), Is.EqualTo(c.ReadInt()), "item id");
+            Assert.That(r.ReadInt(), Is.EqualTo(1), "the client sets the count to 1 (packet.b = 1)");
+            c.ReadInt();
+            for (int i = 8; i < create.Length; i++) Assert.That(r.ReadByte(), Is.EqualTo(c.ReadByte()), $"byte {i}");
             Assert.That(r.ReadInt(), Is.EqualTo(42));
             r.ExpectEnd("t");
         }
