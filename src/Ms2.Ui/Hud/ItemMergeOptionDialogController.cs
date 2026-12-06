@@ -32,8 +32,10 @@ public sealed class ItemMergeOptionDialogController : UiController
     public const int UiId = 0x4e68;
     public string MergeBag => TypeName + "_MergeSlotBag";
     public string MaterialBag => TypeName + "_MaterialSlotBag";
-    /// <summary>The merge and material slots (ASSlot flags), as the other item bags: 0x1401f, tooltip 0x20.</summary>
-    public const int SlotFlags = 0x1401f, TooltipFlags = 0x20;
+    /// <summary>The merge and material slots: FusionSlotBag::vfunc_16 (fusionslotbag.cpp:115) builds ItemInfoSlot flags 0x3b3, of
+    /// which 0x80 (the slot hint) and 0x200 (the result tag) are not ported in ItemSlot; the rest, with the uid (0x100) the movie's
+    /// onSelectItem reads as data.itemGUID. Tooltip 0x20.</summary>
+    public const int SlotFlags = 0x3b3 & ~(0x80 | 0x200), TooltipFlags = 0x20;
     /// <summary>The warn box of a merge over merged options (common key, box type 1); the missing-item box type.</summary>
     public const int WarnBoxType = 1;
     /// <summary>The chat kind of the missing-item line.</summary>
@@ -155,7 +157,7 @@ public sealed class ItemMergeOptionDialogController : UiController
                 materials.Clear();
                 if (p.Materials != null) materials.AddRange(p.Materials);
                 RefreshMaterialBag();
-                if (Host?.Entity != null) Host.Invoke(Host.Entity, "setSelectItem", Host.Obj(("uid", UidText(ItemUid)), ("special", Special)));
+                if (Host?.Entity != null) Host.Invoke(Host.Entity, "setSelectItem", UidText(ItemUid), Special);   // FUN_140fdd6b0: two args
                 break;
             case 2: OnPreview(p.Proxy); break;
             case 4: OnOptionChoice(p.Normal, p.Special, p.Value); break;
@@ -176,7 +178,7 @@ public sealed class ItemMergeOptionDialogController : UiController
         ItemUid = p.Uid;
         Special = true;
         if (Host?.Entity != null)
-            Host.Invoke(Host.Entity, "setPrevMergeOption", Host.Obj(("normal", p.Normal), ("special", p.Special), ("value", p.Value)));
+            Host.Invoke(Host.Entity, "setPrevMergeOption", UidText(ItemUid));   // FUN_140719530(m_nItemUid) (:829)
         OnOptionChoice(p.Normal, p.Special, p.Value);
     }
 
@@ -375,22 +377,42 @@ public sealed class ItemMergeOptionDialogController : UiController
         BindBag(MergeBag, "m_itemBag", mergeItems.Count);
     }
 
-    /// <summary>RefreshMaterialBag: the same over the material uids of mode 1.</summary>
+    /// <summary>RefreshMaterialBag (@0x1419d0ba0, :779): the material uids of mode 1 as the server sent them (m_items190), with no
+    /// fusionable test and no sort: the crystals are not fusionable themselves. A uid no longer in the inventory is skipped.</summary>
     public void RefreshMaterialBag()
     {
-        var all = new List<(Item item, int rank)>();
-        foreach (long uid in materials)
-            if (Find(uid) is { } i && Fusionable(i)) all.Add((i, SortRank(i, false)));
         materialItems.Clear();
-        materialItems.AddRange(all.OrderByDescending(a => a.rank).Select(a => a.item));
+        foreach (long uid in materials)
+            if (Find(uid) is { } i) materialItems.Add(i);
         BindBag(MaterialBag, "m_ingredientBag", materialItems.Count);
     }
 
+    /// <summary>ResetMergeItems (:631) and RefreshSelectedIngredient (:784): the bag id goes on the clip's "bag" tile list
+    /// (FUN_140accef0), not on the m_itemBag / m_ingredientBag clip itself.</summary>
     void BindBag(string bag, string child, int count)
     {
         if (Host?.Entity == null || closing) return;
-        if (Host.Child(child) is { } c) Host.Set(c, "bagId", bag);
+        if (Host.Child(child) is { } c && Host.Child("bag", c) is { } list) Host.Set(list, "bagId", bag);
         for (int i = 0; i < count; i++) Host.Push(SlotName(bag, i));
+    }
+
+    /// <summary>A click on the bag tile of the uid as the player clicks it: the tile's ButtonEvent.CLICK, which the tile list turns
+    /// into ITEM_CLICK for the movie's onSelectItem / onSelectIngredient (data.itemGUID). False with no such tile.</summary>
+    public bool ClickBagTile(long uid, bool material)
+    {
+        if (Host?.Entity == null || closing || Host.Child(material ? "m_ingredientBag" : "m_itemBag") is not { } c
+            || Host.Child("bag", c) is not { } list) return false;
+        var cls = Host.RT.GetClass("scaleform.clik.events.ButtonEvent");
+        string id = UidText(uid);
+        int count = (material ? materialItems : mergeItems).Count;
+        for (int i = 0; i < count; i++)
+        {
+            var r = Host.Invoke(list, "getRendererAt", i);
+            if (Rt.IsNullish(r) || Host.Get(r, "data") is not { } data || Rt.IsNullish(data) || Rt.ToString(Host.Get(data, "itemGUID")) != id) continue;
+            Host.Invoke(r, "dispatchEvent", Host.RT.Construct(cls, new object[] { Host.Get(cls, "CLICK"), true, false, 0, 0, false, false }));
+            return true;
+        }
+        return false;
     }
 
     public static string SlotName(string bag, int i) => bag + "." + i.ToString(CultureInfo.InvariantCulture);
@@ -418,7 +440,9 @@ public sealed class ItemMergeOptionDialogController : UiController
     {
         if (!ParseSlot(name, out var list, out int i) || Model == null) return base.GetBinding(name);
         var slot = new List<(string, object)>();
-        return ItemSlot.Build(slot, list[i], Model.HasLocalPlayer, SlotFlags, Model, Model.ItemSlotSources) ? Host.Obj(slot.ToArray()) : null;
+        if (!ItemSlot.Build(slot, list[i], Model.HasLocalPlayer, SlotFlags, Model, Model.ItemSlotSources)) return null;
+        slot.Add(("mergeStep", HasMergedOptions(list[i])));   // FusionSlotBag::FUN_14123a650: HasGroup4Options
+        return Host.Obj(slot.ToArray());
     }
 
     public override IDictionary<string, object> GetSlotTooltip(string name)

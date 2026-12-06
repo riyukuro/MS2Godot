@@ -110,6 +110,55 @@ public class ItemMergeOptionDialogTests
 
     [GameData]
     [Test]
+    public void TheBagIdGoesOnTheInnerTileList()
+    {
+        // ResetMergeItems (:631) and RefreshSelectedIngredient (:784) set bagId on the clip's "bag" tile list
+        var r = new Rig();
+        r.Add(1); r.Add(2);
+        r.C.OnPacket(new ItemMergePacket(0) { Sub = 0 });
+        r.C.SelectItem(1);
+        r.C.OnPacket(new ItemMergePacket(1) { Materials = new long[] { 2 } });
+        object Tiles(string clip) => r.Host.Child("bag", r.Host.Child(clip));
+        Assert.That(Tiles("m_itemBag"), Is.Not.Null);
+        Assert.That(Rt.ToString(r.Host.Get(Tiles("m_itemBag"), "bagId")), Is.EqualTo(r.C.MergeBag));
+        Assert.That(Rt.ToString(r.Host.Get(Tiles("m_ingredientBag"), "bagId")), Is.EqualTo(r.C.MaterialBag));
+    }
+
+    [GameData]
+    [Test]
+    public void BagSlotsCarryTheUidAndTheMergeStep()
+    {
+        // FusionSlotBag::vfunc_16 (:115): flags 0x3b3 (0x100 = itemGUID) and FUN_14123a650's mergeStep (HasGroup4Options)
+        var r = new Rig();
+        r.Add(1); r.Add(2, merged: true);
+        r.C.ResetMergeItems();
+        var slots = r.C.GetBagSlotBindings(r.C.MergeBag).Select(r.C.GetBinding).ToArray();
+        Assert.That(slots.Select(s => Rt.ToString(r.Host.Get(s, "itemGUID"))), Is.EquivalentTo(new[] { "1", "2" }));
+        var merged = slots.Single(s => Rt.ToString(r.Host.Get(s, "itemGUID")) == "2");
+        Assert.That(Rt.ToBoolean(r.Host.Get(merged, "mergeStep")), Is.True);
+    }
+
+    [GameData]
+    [Test]
+    public void ClickingTheBagTilesPicksTheItemAndTheMaterial()
+    {
+        // the tile's ButtonEvent.CLICK -> ITEM_CLICK -> onSelectItem / onSelectIngredient -> onMergeItemSelect / onMaterialItemSelect
+        var r = new Rig();
+        r.Add(1); r.Add(2);
+        r.C.OnPacket(new ItemMergePacket(0) { Sub = 0 });
+        r.C.ResetMergeItems();
+        for (int i = 0; i < 5; i++) r.Host.Player.Tick();
+        Assert.That(r.C.ClickBagTile(1, false), Is.True);
+        Assert.That(r.C.ItemUid, Is.EqualTo(1));
+        r.C.OnPacket(new ItemMergePacket(1) { Materials = new long[] { 2 } });
+        for (int i = 0; i < 5; i++) r.Host.Player.Tick();
+        Assert.That(r.C.ClickBagTile(2, true), Is.True);
+        Assert.That(r.C.MaterialUid, Is.EqualTo(2));
+        Assert.That(r.C.ClickBagTile(99, true), Is.False);
+    }
+
+    [GameData]
+    [Test]
     public void ThePriceIsTheMergeButtonsLabel()
     {
         // ShowMergePrice (:794): ASButton::FUN_1422cdfb0 sets the button's label member to the meso cost text
@@ -395,7 +444,9 @@ public class ItemMergeOptionDialogTests
         var r = new Rig();
         r.Add(1); r.Add(2, rarity: 5); r.Add(3, fusionable: false);
         r.C.OnPacket(new ItemMergePacket(1) { Materials = new long[] { 1, 2, 3, 99 } });
-        Assert.That(r.C.MaterialItems.Select(i => i.Uid), Is.EqualTo(new long[] { 2, 1 }));
+        // RefreshMaterialBag (:779) binds m_items190 as sent: no fusionable test (crystals are not fusionable), no sort
+        Assert.That(r.C.MaterialItems.Select(i => i.Uid), Is.EqualTo(new long[] { 1, 2, 3 }));
+        Assert.That(r.C.GetBagSlotBindings(r.C.MaterialBag).Count(), Is.EqualTo(3));
     }
 
     [GameData]
