@@ -985,6 +985,7 @@ public partial class LiveSession
         TimeRuns.Apply(m);
         CashAttends.Apply(m);
         LongTermAttends.Apply(m);
+        DtRewards.Apply(m);
         GD.Print($"live: GameEvent kind {m.Kind}: {m.Shutdowns.Count} shutdown events, {m.HotTimes.Count} hot times, {m.RemovedIds.Count} removed{(m.Truncated ? ", stopped at an unregistered type" : "")}");
     }
 

@@ -404,6 +404,7 @@ public partial class HudScene : Node, IUiStageHost
         unwatchSystemMail?.Invoke();
         unwatchSystemMail = null;
         unwatchDtAttend?.Invoke();
+        unwatchDtEvent?.Invoke();
         unwatchStampEvent?.Invoke();
         unwatchTaxiFound?.Invoke();
         unwatchTaxiFound = null;
@@ -590,6 +591,7 @@ public partial class HudScene : Node, IUiStageHost
         RecallScrollNotify(uiRoot);
         WatchSystemMail();
         WatchDtAttend();
+        WatchDtEvent();
         WatchStampEvent();
         HighlightMenu(uiRoot);
         WatchTaxiFound();
@@ -5767,6 +5769,7 @@ public partial class HudScene : Node, IUiStageHost
         recallNotify?.Update();                                  // UIRecallScrollNotifyDialog::vfunc_72
         if (systemMailMovie != null) Ms2Godot.Net.LiveSession.Instance?.SystemMailNotify.Update();   // UISystemMailNotifyDialog::vfunc_72
         TickDtAttend();                                          // UIDTAttendPopup::vfunc_72
+        TickDtEvent();                                           // UIDTEventDialog::vfunc_72
         highlightMenu?.Update();                                 // UIHighlightGameMenu::vfunc_72
         TickGamePadMenu();                                       // UIGamePadMenuDialog::vfunc_72
         popupMenu?.Update();       // UIPopUpMenu::vfunc_15

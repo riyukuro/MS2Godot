@@ -40,6 +40,52 @@ public readonly record struct LongTermAttendReward(int Count, GuildStorageItem I
 /// one catch up day and the number of days the event runs.</summary>
 public sealed record LongTermAttendEvent(int Id, string Tag, IReadOnlyList<LongTermAttendReward> Rewards, long Begin, long End, string Title, int Merat, int MaxAttendance);
 
+/// <summary>One reward row of a DTReward event (EventStruct::DTReward, BuildContext @0x14041b6e0 reads nine unsigned ints a..i): B is the
+/// seconds the step takes, D/E/F the item id, its count and its rarity (UIDTEventDialog::vfunc_84 @0x140f36620).</summary>
+public readonly record struct DtRewardStep(uint A, uint B, uint C, uint D, uint E, uint F, uint G, uint H, uint I);
+
+/// <summary>One GameEventDTReward (DTRewardEventContext, gameeventdtreward.cpp:93 BuildContext): the event id, the timed reward steps, the level
+/// the player must reach (the level text's second part), the first level part (<c>Shown</c>; false sets the event's flag 3), the second flag text
+/// (m_b32) and the "last" flag (m_b33) that picks the second user value list.</summary>
+public sealed record DtRewardEvent(int Id, IReadOnlyList<DtRewardStep> Rewards, bool Shown, int Level, bool B32, bool B33)
+{
+    /// <summary>BuildContext (@0x14041b6e0): the rewards text is rows split at ";" (no rows, no context), each row nine "," separated
+    /// unsigned ints (a row of another count is skipped); the level text is "shown,level", the flag text "b32", the last text the m_b33 flag.</summary>
+    public static DtRewardEvent Build(int id, string rewards, string levels, string flags, string last)
+    {
+        var rows = (rewards ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries);
+        if (rows.Length == 0) return null;
+        var steps = new List<DtRewardStep>(rows.Length);
+        foreach (var row in rows)
+        {
+            var f = row.Split(',');
+            if (f.Length != 9) continue;
+            var v = new uint[9];
+            for (int i = 0; i < 9; i++) v[i] = (uint)Atoi(f[i]);
+            steps.Add(new DtRewardStep(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8]));
+        }
+        var lv = (levels ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+        var fl = (flags ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+        return new DtRewardEvent(id, steps, lv.Length >= 1 && ParseBool(lv[0]), lv.Length >= 2 ? (ushort)Atoi(lv[1]) : 0,
+                                 fl.Length >= 1 && ParseBool(fl[0]), ParseBool(last));
+    }
+
+    /// <summary>ParseBoolW (packetlogger.cpp:183): true when the text has any of "1oOtT".</summary>
+    public static bool ParseBool(string s) => !string.IsNullOrEmpty(s) && s.IndexOfAny(new[] { '1', 'o', 'O', 't', 'T' }) >= 0;
+
+    /// <summary>_wtoi: leading blanks, a sign, then the digits.</summary>
+    static int Atoi(string s)
+    {
+        int i = 0, n = s.Length;
+        while (i < n && (s[i] == ' ' || (s[i] >= '\t' && s[i] <= '\r'))) i++;
+        bool neg = false;
+        if (i < n && (s[i] == '-' || s[i] == '+')) neg = s[i++] == '-';
+        long v = 0;
+        for (; i < n && s[i] >= '0' && s[i] <= '9'; i++) v = unchecked(v * 10 + (s[i] - '0'));
+        return unchecked((int)(neg ? -v : v));
+    }
+}
+
 /// <summary>One quest of a time run event (TimeRunEventContext::QuestContext, commonfiles/gameevent.h): the quest, the distance it earns
 /// and the day (the wire's u16 "openingDay") the quest opens on.</summary>
 public readonly record struct TimeRunQuest(int QuestId, int Distance, int Day);
@@ -430,8 +476,12 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
 
             // id, 4 x W: DTReward (gameeventdtreward.cpp:82)
             case "DTReward":
-                r.ReadInt(); W(r); W(r); W(r); W(r);
+            {
+                int id = r.ReadInt();
+                string rewards = r.ReadUnicodeString(), levels = r.ReadUnicodeString(), flags = r.ReadUnicodeString(), last = r.ReadUnicodeString();
+                if (DtRewardEvent.Build(id, rewards, levels, flags, last) is { } dt) contexts?.Add(dt);
                 return true;
+            }
             // id, 4 x W: SAHotTime and PCBangSAHotTime (gameevent.cpp:701-710): the ids and values kept
             case "SAHotTime": case "PCBangSAHotTime":
             {

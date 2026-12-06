@@ -22,6 +22,18 @@ public partial class LiveSession
     /// <summary>The running long term attendance event (CGameRule::GetLongTermAttendGift, GameEventLongTermAttendGift), kept across fields.</summary>
     public readonly HeldEventContexts<LongTermAttendEvent> LongTermAttends = new(e => e.Id);
 
+    /// <summary>The running DTReward events (CUserEventManager::AddDTReward, set by GameEventDTReward's OnStart, removed by its vfunc_6), kept across fields.</summary>
+    public readonly HeldEventContexts<DtRewardEvent> DtRewards = new(e => e.Id);
+
+    /// <summary>What UIDTEventDialog reads: the held events, their user values and the server time (the level comes from the HUD).</summary>
+    public Ms2.Ui.DtEventBoard DtEventBoard => dtEventBoard ??= new Ms2.Ui.DtEventBoard
+    {
+        Events = () => DtRewards.All,
+        Values = UserValues,
+        ServerNow = () => ServerTime,
+    };
+    Ms2.Ui.DtEventBoard dtEventBoard;
+
     /// <summary>PaybackManagerClient (the merat payback state), session-lived; its table loads with the game tables.</summary>
     public PaybackManager Payback => payback ??= MakePayback();
     PaybackManager payback;
