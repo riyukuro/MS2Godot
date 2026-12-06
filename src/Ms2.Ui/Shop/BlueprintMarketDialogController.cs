@@ -105,6 +105,8 @@ public sealed class BlueprintMarketDialogController : UiController
         search = input = sort = null;
         Products.Clear();
         SendPending = false;
+        previewId = 0;                     // vfunc_26 (@0x140bbab60): the preview id and time go with the dialog
+        previewAt = long.MinValue / 2;
     }
 
     /// <summary>ApplySearchData (@0x140bbcc60): the movie's sort and page into the condition, the text cleared, a send marked.</summary>
@@ -179,7 +181,7 @@ public sealed class BlueprintMarketDialogController : UiController
     {
         bool hasText = Text.Length > 0;
         string notice = null;
-        if (Products.Count == 0 && page == 1) notice = ClientFormat.Format(Model.Tables.Common(0xa10), Text);
+        if (hasText && Products.Count == 0 && page == 1) notice = ClientFormat.Format(Model.Tables.Common(0xa10), Text);   // only a text search names the word
         if (hasText && sort != null) Host.Set(sort, "selectedIndex", -1);   // the title text is STILL-OPEN
         var rows = FillPage(first, last, out int count);
         Host.Invoke(Host.Entity, "buildItemList", DataProvider(rows), count, true,
@@ -245,7 +247,7 @@ public sealed class BlueprintMarketDialogController : UiController
         switch (name.ToLowerInvariant())
         {
             case "onchangelist":
-                if (args.Length > 0) { ApplySearchData(args[0]); Reset = args.Length > 1 && Rt.ToBoolean(args[1]); }
+                if (args.Length > 0) { ApplySearchData(args[0]); Reset = false; }   // vfunc_28: ChangeList(data, false)
                 return true;
             case "onchangepage":
                 if (args.Length >= 2)

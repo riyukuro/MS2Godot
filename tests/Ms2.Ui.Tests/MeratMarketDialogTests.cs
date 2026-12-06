@@ -267,6 +267,110 @@ public class MeratMarketDialogTests
         Assert.That(Enumerable.Range(0, MeratMarketDialogController.TabCount).Select(MeratMarketDialogController.TabName),
             Is.EqualTo(new[] { "m_tabHome", "m_tabBlueShop", "m_tabRedShop", "m_tabDesigners", "m_tabMyShop", "m_tabBookmark", "m_tabBasket", "m_tabLimited", "m_tabSearch" }));
         Assert.That(MeratMarketDialogController.IsShopCategory(10), Is.True);
+        Assert.That(MeratMarketDialogController.IsShopCategory(12), Is.True);
         Assert.That(MeratMarketDialogController.IsShopCategory(9), Is.False);
+        // IsShopTab (@0x1406a5040): 10..12 only; the search categories of meratmarketcategory.xml (100-300, 40300, 40600) are not shop lists
+        Assert.That(MeratMarketDialogController.IsShopCategory(13), Is.False);
+        Assert.That(MeratMarketDialogController.IsShopCategory(100), Is.False);
+        Assert.That(MeratMarketDialogController.IsShopCategory(40300), Is.False);
+    }
+
+    [Test, GameData]
+    public void ACategoryAboveTheShopListsIsSearchedNotAskedAsAShopList()
+    {
+        var (_, model) = Tables();
+        var sent = new List<IOutPacket>();
+        var c = new MeratMarketDialogController { Send = sent.Add };
+        var (host, _, _) = Load(c, model);
+        c.OnCallback("onChangeTab", new object[] { 1 });
+        sent.Clear();
+        var data = host.Obj(("categoryIndex", 102), ("page", 1), ("gender", 2), ("sort", host.Obj(("sortValue", 1))), ("sortJob", host.Obj(("jobCode", 200))));
+        c.OnCallback("onChangeList", new object[] { data });
+        c.Tick();
+        Assert.That(sent.OfType<MeretMarketTabRequest>(), Is.Empty, "102 is a search category");
+        Assert.That(sent.OfType<MeretMarketSearchRequest>().Single().Cond.A, Is.EqualTo(102));
+        sent.Clear();
+        data = host.Obj(("categoryIndex", 10), ("page", 1), ("gender", 2), ("sort", host.Obj(("sortValue", 1))), ("sortJob", host.Obj(("jobCode", 200))));
+        c.OnCallback("onChangeList", new object[] { data });
+        c.Tick();
+        Assert.That(sent.OfType<MeretMarketTabRequest>().Single().Sort, Is.EqualTo(10));
+    }
+
+    [Test, GameData]
+    public void TheSearchButtonClearsTheConditionSendsTheTabIndexAndShowsTheSearchTab()
+    {
+        var (_, model) = Tables();
+        var sent = new List<IOutPacket>();
+        var c = new MeratMarketDialogController { Send = sent.Add };
+        var (host, _, _) = Load(c, model);
+        // the designers' entry of the search drop-down (tabIndex 3): OnClickSearchAll -> ApplySearchAll(bAll) -> vfunc_15 sends mode 0x68
+        // with SendMeretMarketMode104's trailer = the condition's tab index (uimeratmarketdialog.cpp:936)
+        host.Set(host.Get(host.Entity, "m_inputSearchAll"), "text", "chair");
+        var drop = host.Get(host.Entity, "m_dropDownSearchAll");
+        host.Set(drop, "selectedIndex", 2);
+        Assert.That(Ms2.Avm2.Rt.ToNumber(host.Get(host.Invoke(drop, "getItemData", 2), "tabIndex")), Is.EqualTo(3));
+        sent.Clear();
+        Assert.That(c.OnCallback("onClickSearchAll", new object[] { null }), Is.True);
+        Assert.That(c.Tab, Is.EqualTo(8), "changeTabToSearch after every press (uimeratmarketdialog.cpp:4052)");
+        c.Tick();
+        var s = sent.OfType<MeretMarketSortedSearchRequest>().Last();
+        Assert.That((s.Cond.Text, s.Sort, c.SearchTabIndex, c.SearchCurrency), Is.EqualTo(("chair", (byte)3, 3, 1)));
+        Assert.That(s.Cond.D, Is.EqualTo(0), "Clear sets the reset byte 0");
+    }
+
+    [Test, GameData]
+    public void AResaleSendsTheHeldProductsOwnUidAndNothingWithoutIt()
+    {
+        var (t, model) = Tables();
+        int itemId = new[] { 11000000, 34000002, 20000001 }.First(i => t.Items.Get(i) != null);
+        var product = new MeratProduct
+        {
+            Kind = 1, Key = new MeratKey(0, 777),
+            Ugc = new MeratUgcProduct { Uid = 555, ItemId = itemId, Price = 100, Title = "chair", SellerName = "maker", User = new MeratUgcUser(0, 1, 2, "", "maker") },
+        };
+        MeratProduct held = product;
+        Func<int, MessageBoxData, bool> answer = null;
+        var sent = new List<IOutPacket>();
+        var c = new MeratMarketRegisterDialogController
+        {
+            ResaleKey = new MeratKey(0, 777), Mode = 1, FindProduct = k => k == held?.Key ? held : null, Send = sent.Add,
+            ShowTermsBox = (_, _, _, cb) => { answer = cb; return null; },
+        };
+        var (host, errs, _) = Load(c, model);
+        Assert.That(c.IsClosed, Is.False, string.Join("; ", errs));
+        var slot = host.Obj(("productOID", "U_777"));
+        Assert.That(c.OnCallback("onClickReRegister", new object[] { slot, 0, 7u, "chair", "a chair", false }), Is.True);
+        Assert.That(answer, Is.Not.Null, "the terms box");
+        answer(0, null);
+        // SendMeretMarketMode18 (meratmarketman.cpp:495-504): FindProduct(key of the ugc id) and the product's m_n20
+        Assert.That(sent.OfType<MeretMarketResaleRequest>().Single().Product.Product, Is.EqualTo(555));
+        sent.Clear();
+        held = null;
+        answer(0, null);
+        Assert.That(sent, Is.Empty, "no held product, no send");
+    }
+
+    [Test, GameData]
+    public void TheBlueprintListResetsAndClosingForgetsThePreview()
+    {
+        var (_, model) = Tables();
+        var sent = new List<IOutPacket>();
+        var notices = new List<string>();
+        long now = 1000;
+        var c = new BlueprintMarketDialogController { Send = sent.Add, Notice = notices.Add, Clock = () => now, PreviewCooldownMs = 5000 };
+        var (host, _, _) = Load(c, model);
+        c.Tick();
+        // vfunc_28 onChangeList: ChangeList(data, false), whatever the movie passes second
+        c.OnCallback("onChangeList", new object[] { host.Invoke(host.Entity, "getSearchData"), true });
+        Assert.That(c.Reset, Is.False);
+        c.Preview(Blueprint(1));
+        Assert.That(sent.OfType<BlueprintPreviewRequest>().Count(), Is.EqualTo(1));
+        // vfunc_26 (@0x140bbab60) clears the held preview id and time with the dialog
+        c.Close();
+        Assert.That(notices, Is.Empty);
+        sent.Clear();
+        c.Preview(Blueprint(1));
+        Assert.That(notices, Is.Empty, "the preview of a closed dialog is forgotten");
+        Assert.That(sent.OfType<BlueprintPreviewRequest>().Count(), Is.EqualTo(1));
     }
 }

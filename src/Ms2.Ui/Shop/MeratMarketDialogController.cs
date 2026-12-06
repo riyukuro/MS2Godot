@@ -111,10 +111,14 @@ public sealed class MeratMarketDialogController : UiController
     };
     /// <summary>ShopKindOf (@0x14130a210): the shop kind of a tab, 5 for the tabs with no shop.</summary>
     public static int ShopKindOf(int tab) => tab is >= 0 and <= 3 ? tab : 5;
-    /// <summary>IsShopTab as the hot and new category lists (10 and 11).</summary>
-    public static bool IsShopCategory(int category) => category >= 10;
+    /// <summary>IsShopTab (@0x1406a5040, meratmarketbasketinfo.cpp:2336): the shop lists 10..12; every other category
+    /// (100-300, 40300, 40600 in meratmarketcategory.xml) is a search.</summary>
+    public static bool IsShopCategory(int category) => category is >= 10 and <= 12;
 
     string Text(string key) => key;
+
+    /// <summary>IsCurrentShopTab (@0x1412eeee0, uimeratmarketdialog.cpp:1559): the home tab, a shop tab on a shop list, the designers' tab on 10.</summary>
+    bool IsCurrentShopTab() => Tab switch { 0 => true, 1 or 2 => IsShopCategory(Category), 3 => Category == 10, _ => false };
 
     // ---- load ---------------------------------------------------------------------------------------------------------
     /// <summary>OnLoadComplete (@0x1412e9890), see the class text.</summary>
@@ -337,7 +341,11 @@ public sealed class MeratMarketDialogController : UiController
     }
 
     /// <summary>OnClickSearchAll (@0x14130e350) through ApplySearchAll (@0x141310110): the movie's text, the ban check, the condition.</summary>
-    public void SearchAll(object obj)
+    public void SearchAll(object obj) => SearchAll(obj, true);
+
+    /// <summary>ApplySearchAll (@0x141310110): <paramref name="all"/> (the search button) clears the condition (reset 0) and takes the
+    /// movie's text, currency and tab index; the list's own path (OnChangeList on the search tab) keeps the held ones.</summary>
+    void SearchAll(object obj, bool all)
     {
         if (Host?.Entity == null) return;
         var data = Host.Invoke(Host.Entity, "getSearchAllData");
@@ -360,14 +368,19 @@ public sealed class MeratMarketDialogController : UiController
             var drop = Host.Get(data, "dropDownData");
             if (!Rt.IsNullish(drop)) tabIndex = (int)Rt.ToNumber(Host.Get(drop, "tabIndex"));
         }
+        int saved = SearchCurrency;
+        if (all) { SearchSort = 0; SearchPage = 1; SearchReset = false; }   // Clear (@0x1406a35e0): m_3c 0
         Category = 1;
-        FillSearchData(obj, true);
-        SearchText = word;
-        SearchCurrency = tabIndex == 2 ? 2 : tabIndex is 1 or 3 ? 1 : 0;
-        SearchTabIndex = tabIndex;
+        FillSearchData(obj, all);
+        if (all)
+        {
+            SearchText = word;
+            SearchCurrency = tabIndex == 2 ? 2 : tabIndex is 1 or 3 ? 1 : 0;
+            SearchTabIndex = tabIndex;
+        }
+        else SearchCurrency = saved;
         SearchPage = 1;
         SearchCategory = 1;
-        SearchReset = true;
         SendPending = SearchPending = true;
     }
 
@@ -375,7 +388,7 @@ public sealed class MeratMarketDialogController : UiController
     bool ChangeList(object[] args, bool refresh)
     {
         if (args.Length == 0) return false;
-        if (Tab == 8) { SearchAll(args[0]); SearchReset = refresh; return true; }
+        if (Tab == 8) { SearchAll(args[0], false); SearchReset = refresh; return true; }
         int category = (int)Rt.ToNumber(Host.Get(args[0], "categoryIndex"));
         Category = category;
         if (IsShopCategory(category)) return true;
@@ -387,18 +400,21 @@ public sealed class MeratMarketDialogController : UiController
         return true;
     }
 
-    /// <summary>vfunc_15 (each frame): a marked send. A search is mode 0x68 with the sort, a shop category its list, any other category
+    /// <summary>vfunc_15 (each frame): a marked send. A search is mode 0x68 with the tab index, a shop category its list, any other category
     /// mode 0x1b with the condition (the page fix-up of SendMeretMarketMode27: the page stepping back by four).</summary>
     public void Tick()
     {
         if (!SendPending || Host?.Entity == null) return;
         SendPending = false;
         if (!SearchPending && IsShopCategory(SearchCategory)) { Send(new MeretMarketTabRequest((byte)ShopKindOf(Tab), (byte)SearchCategory)); return; }
+        // vfunc_15 (uimeratmarketdialog.cpp:943): mode 0x1b only for a category above 0
+        if (!SearchPending && SearchCategory <= 0) return;
         int page = SearchPage;
         var cond = new MeratSearchCond(SearchCategory, (byte)GenderCode(SearchGender), LevelMask(SearchLevel), (byte)SearchSort, SearchText,
             page, page, (byte)SearchCurrency, (byte)(SearchReset ? 1 : 0), ConditionTail);
         cond = MeratSearchCond.ForPage(cond, page, SearchBack);
-        Send(SearchPending ? new MeretMarketSortedSearchRequest(cond, (byte)SearchSort) : new MeretMarketSearchRequest(cond));
+        // SendMeretMarketMode104(m_spSearch, m_spSearch->m_48) (uimeratmarketdialog.cpp:936): the trailer is the condition's tab index
+        Send(SearchPending ? new MeretMarketSortedSearchRequest(cond, (byte)SearchTabIndex) : new MeretMarketSearchRequest(cond));
         SearchPending = false;
     }
 
@@ -445,7 +461,7 @@ public sealed class MeratMarketDialogController : UiController
                 }
                 return true;
             case "onclickrefresh":
-                if (IsShopCategory(Category) || Tab == 0) SelectCategory(ShopKindOf(Tab), 10);
+                if (IsCurrentShopTab()) SelectCategory(ShopKindOf(Tab), 10);
                 else ChangeList(args, true);
                 return true;
             case "onclickbuymerat": BuyMerat(); return true;
@@ -454,6 +470,7 @@ public sealed class MeratMarketDialogController : UiController
             case "onclickstarshop": StarShop(); return true;
             case "onclicksearchall":
                 SearchAll(args.Length > 0 ? args[0] : null);
+                Host?.Invoke(Host.Entity, "changeTabToSearch", Host.Obj());   // OnClickSearchAll (uimeratmarketdialog.cpp:4052), every press
                 return true;
         }
         if (Commands.Contains(name)) { Command(name, args); return true; }

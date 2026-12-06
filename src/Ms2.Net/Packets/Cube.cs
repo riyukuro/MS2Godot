@@ -711,8 +711,8 @@ public sealed record BlueprintUploadRequest : IOutPacket
     public void Write(ByteWriter w) => w.WriteByte(Mode);
 }
 
-/// <summary>UIBlueprintMarketDialog::RequestCube (uiblueprintmarketdialog.cpp, the preview of a blueprint product): RequestCube (0x37)
-/// with the u8 0x44 and the i64 blueprint uid; the answer is the blueprint bill (<see cref="ResponseCubeBill"/> 0x43).</summary>
+/// <summary>UIBlueprintMarketDialog::Preview (@0x140bbc870, uiblueprintmarketdialog.cpp:579-582): RequestCube (0x37) with the u8 0x44
+/// and the i64 blueprint uid. The answer being the blueprint bill (<see cref="ResponseCubeBill"/> 0x43) is inferred, not seen.</summary>
 public sealed record BlueprintPreviewRequest(long BlueprintUid) : IOutPacket
 {
     public const byte Mode = 0x44;

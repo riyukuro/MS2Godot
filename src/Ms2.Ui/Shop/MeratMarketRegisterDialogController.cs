@@ -432,11 +432,18 @@ public sealed class MeratMarketRegisterDialogController : UiController
         return true;
     }
 
-    /// <summary>SendRegisterRequest (@0x14131aa90): the fee is checked once more and becomes the request's price.</summary>
+    /// <summary>SendRegisterRequest (@0x14131aa90): the fee is checked once more and becomes the request's price. A resale goes
+    /// through SendMeretMarketMode18 (meratmarketman.cpp:495-504), which finds the held product by its ugc id and sends that
+    /// product's own uid; no held product, no send.</summary>
     void SendRegisterRequest()
     {
         if (!FeeAllowed(request.Enabled, true, out long f)) return;
         var final = request with { Price = f };
+        if (resale)
+        {
+            if (FindProduct(new MeratKey(0, final.Product)) is not { Ugc: { } u }) return;
+            final = final with { Product = u.Uid };
+        }
         Send(resale ? new MeretMarketResaleRequest(final) : new MeretMarketAddProductRequest(final));
     }
 }

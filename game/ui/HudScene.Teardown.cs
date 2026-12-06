@@ -41,6 +41,7 @@ public partial class HudScene
         unwatchInstrument = null;
         CloseWriteMusic();
         CloseConcert();
+        blueprintMarket?.Close();
         unwatchAllianceQuest?.Invoke();
         unwatchAllianceQuest = null;
         unwatchEnchantScroll?.Invoke();
