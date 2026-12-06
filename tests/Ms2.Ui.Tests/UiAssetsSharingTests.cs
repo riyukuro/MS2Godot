@@ -35,6 +35,16 @@ public class UiAssetsSharingTests
     }
 
     [Test]
+    public void TheAtlasCacheHoldsTexturesWeakly()
+    {
+        string src = Source("game", "ui", "UiAssets.cs");
+        Assert.That(src, Does.Contain("PackCache<Dictionary<string, WeakReference<Texture2D>>> atlases"));
+        Assert.That(src, Does.Not.Contain("PackCache<Dictionary<string, Texture2D>>"), "no strong pack-set texture cache beside it");
+        Assert.That(src, Does.Contain("Dictionary<(string, string, string), (string File, Rect2 Region)?> exportedImages"),
+            "an exported image keeps its atlas's file name, not the texture");
+    }
+
+    [Test]
     public void FontsAreBuiltOncePerPackSetAndTheirBytesLetGo()
     {
         string src = Source("game", "ui", "UiAssets.cs");

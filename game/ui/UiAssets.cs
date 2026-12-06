@@ -287,16 +287,20 @@ public sealed class UiAssets
     {
         if (string.IsNullOrEmpty(name)) return null;
         var key = (movie ?? "", root ?? "", name);
-        if (exportedImages.TryGetValue(key, out var hit)) return hit;
-        var found = Exported(movie, name, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
-        if (found == null && !string.IsNullOrEmpty(root) && !string.Equals(root, movie, StringComparison.OrdinalIgnoreCase))
-            found = Exported(root, name, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
-        return exportedImages[key] = found;
+        if (!exportedImages.TryGetValue(key, out var found))
+        {
+            found = Exported(movie, name, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+            if (found == null && !string.IsNullOrEmpty(root) && !string.Equals(root, movie, StringComparison.OrdinalIgnoreCase))
+                found = Exported(root, name, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+            exportedImages[key] = found;
+        }
+        return found is (var file, var region) ? (Atlas(file), region) : null;
     }
 
-    readonly Dictionary<(string, string, string), (Texture2D, Rect2)?> exportedImages = new();
+    // the atlas file, not its texture: the lookup must not keep an atlas no node draws (see Atlas)
+    readonly Dictionary<(string, string, string), (string File, Rect2 Region)?> exportedImages = new();
 
-    (Texture2D, Rect2)? Exported(string movie, string name, HashSet<string> seen)
+    (string, Rect2)? Exported(string movie, string name, HashSet<string> seen)
     {
         if (string.IsNullOrEmpty(movie) || !seen.Add(movie)) return null;
         var m = Dependency(movie);
@@ -307,9 +311,9 @@ public sealed class UiAssets
             if (!string.Equals(n, name, StringComparison.OrdinalIgnoreCase)) continue;
             if (!m.Characters.TryGetValue(id, out var c)) return (null, default);
             if (c.Kind == Ms2.Swf.CharKind.SubImage && m.Characters.TryGetValue(c.AtlasImageId ?? -1, out var atlas))
-                return (Atlas(atlas.ImageFile), new Rect2((float)c.AtlasRect.X, (float)c.AtlasRect.Y, (float)c.AtlasRect.W, (float)c.AtlasRect.H));
+                return (atlas.ImageFile, new Rect2((float)c.AtlasRect.X, (float)c.AtlasRect.Y, (float)c.AtlasRect.W, (float)c.AtlasRect.H));
             if (c.Kind == Ms2.Swf.CharKind.Image && c.ImageFile != null)
-                return (Atlas(c.ImageFile), new Rect2(0, 0, c.ImageWidth, c.ImageHeight));
+                return (c.ImageFile, new Rect2(0, 0, c.ImageWidth, c.ImageHeight));
             return (null, default);
         }
         foreach (var g in m.Imports)
@@ -317,18 +321,34 @@ public sealed class UiAssets
         return null;
     }
 
-    // the atlases of a pack set, shared by its UiAssets (the HUD's, each NPC dialog's, the message boxes'...): an atlas is
-    // decoded and uploaded once per session, and its texture is kept for every later open
-    static readonly PackCache<Dictionary<string, Texture2D>> atlases = new();
+    // The atlases of a pack set, shared by its UiAssets (the HUD's, each NPC dialog's, the message boxes'...): an atlas is
+    // decoded and uploaded once while something draws it, and every open meanwhile takes that texture. The cache holds it
+    // weakly: the nodes that draw it hold it, and once none does (the login backdrop after login, a closed dialog's own
+    // atlases) a collection lets it go, as the client unloads a closed dialog's movie heap; the next open reads it again
+    // from the install's atlas cache, as its first open did (read ahead, ReadAtlases). A null entry: the file is missing.
+    static readonly PackCache<Dictionary<string, WeakReference<Texture2D>>> atlases = new();
+
+    Dictionary<string, WeakReference<Texture2D>> SharedAtlases => atlases.GetValue(Packs, static _ => new Dictionary<string, WeakReference<Texture2D>>(StringComparer.OrdinalIgnoreCase));
+
+    // under the atlases' lock: made and still held by something (or known missing)
+    static bool Known(Dictionary<string, WeakReference<Texture2D>> shared, string file, out Texture2D tex)
+    {
+        tex = null;
+        if (!shared.TryGetValue(file, out var w)) return false;
+        if (w == null || w.TryGetTarget(out tex) && GodotObject.IsInstanceValid(tex)) return true;
+        shared.Remove(file);
+        tex = null;
+        return false;
+    }
 
     /// <summary>The DDS atlas next to a movie, e.g. "UILoginDialog_I1.dds" (<see cref="AtlasCache"/>). Null when missing.</summary>
     public Texture2D Atlas(string file)
     {
         if (string.IsNullOrEmpty(file)) return null;
-        var shared = atlases.GetValue(Packs, _ => new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase));
+        var shared = SharedAtlases;
         lock (shared)
         {
-            if (shared.TryGetValue(file, out var t)) return t;
+            if (Known(shared, file, out var t)) return t;
             Texture2D tex = null;
             try
             {
@@ -342,7 +362,7 @@ public sealed class UiAssets
             }
             catch (Exception e) { GD.PushWarning($"UI atlas {file}: {e.Message}"); }
             if (tex == null) GD.PushWarning($"UI atlas {file} not available");
-            shared[file] = tex;
+            shared[file] = tex == null ? null : new WeakReference<Texture2D>(tex);
             return tex;
         }
     }
@@ -406,7 +426,7 @@ public sealed class UiAssets
     public AtlasReads ReadAtlases(IReadOnlyList<string> files, string name)
     {
         if (files == null || files.Count == 0 || !AtlasCache.ReadsCache(Packs)) return null;
-        var shared = atlases.GetValue(Packs, _ => new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase));
+        var shared = SharedAtlases;
         var reads = new AtlasReads(Packs, name);
         lock (shared)
             lock (readGate)
@@ -414,7 +434,7 @@ public sealed class UiAssets
                 var pending = pendingReads.GetOrCreateValue(Packs);
                 foreach (var f in files)
                 {
-                    if (string.IsNullOrEmpty(f) || shared.ContainsKey(f) || pending.ContainsKey(f) || Packs.FindByFileName("Resource/Gfx", f) is not { } entry) continue;
+                    if (string.IsNullOrEmpty(f) || Known(shared, f, out _) || pending.ContainsKey(f) || Packs.FindByFileName("Resource/Gfx", f) is not { } entry) continue;
                     var r = new AtlasRead { File = f, Entry = entry, Owner = reads };
                     reads.Files.Add(r);
                     pending[f] = r;
