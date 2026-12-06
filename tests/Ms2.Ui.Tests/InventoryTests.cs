@@ -878,6 +878,36 @@ public partial class InventoryTests
 
     [Test]
     [GameData]
+    public void ThePutOnSendsTheRightClicksSkinLayer()
+    {
+        Packs();
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        var book = new ItemBook { TabOf = id => id / 10000000, BaseSlots = _ => 48 };
+        book.Apply(new ItemMessage.LoadTab(1, new[]
+        {
+            new EquipItem { Id = 11400001, Uid = 11, InventorySlot = 0, Amount = 1, Rarity = 1 },
+            new EquipItem { Id = 11400021, Uid = 13, InventorySlot = 1, Amount = 1, Rarity = 1 },                    // a skin item
+        }));
+        var (h, c, _) = Load(model, book);
+        c.View.ServerTime = () => 1000;
+        c.Wearer = () => new PcInfo { Level = 50, JobGroup = 10, Equips = new[] { new EquipItem { Id = 13000001, Uid = 2, Slot = EquipSlot.RH, Rarity = 1 } } };
+        int gear = c.Tabs.Select((t, i) => (t, i)).First(x => x.t.Tab == 1).i;
+        h.Set(h.Child("m_tab"), "selectedIndex", gear);
+        for (int i = 0; i < 3; i++) { h.Player.Tick(); c.Process(); }
+        var sent = new List<(long, byte, byte)>(); c.View.RequestEquip = (u, s, m) => sent.Add((u, s, m));
+        Assume.That(model.Tables.Items.Get(11400021)?.HasSkinType, Is.True, "11400021 is a skin item in this data");
+
+        c.OnCallback("notifySlotUse", new object[] { "InventoryDialog.1", 1 });
+        Assert.That(sent.Single().Item3, Is.Not.EqualTo((byte)0), "the right click sends a skin item with its skin layer");
+        c.PutOn(c.FindItem(13));
+        Assert.That(sent.Last(), Is.EqualTo(sent[0]), "the put on sends the right click's bytes for a skin item (layer 1, or 2 with feature 0x8e)");
+        c.PutOn(c.FindItem(11));
+        Assert.That((sent.Count, sent.Last().Item1, sent.Last().Item3), Is.EqualTo((3, 11L, (byte)0)), "a non-skin item: layer 0");
+    }
+
+    [Test]
+    [GameData]
     public void ARightClickSendsTheEquipOnly()
     {
         Packs();

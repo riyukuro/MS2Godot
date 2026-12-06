@@ -895,9 +895,15 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
             return;
         }
         if (mode != 6) { Button?.Invoke("notifySlotUse"); return; }
-        int layer = !item.Data.HasSkinType ? 0 : !Feature(0x8e) ? 1 : ActionKeyDown(0x4940d) ? 1 : 2;
-        RequestEquip(item, 0, layer);
+        RequestEquip(item, 0, PutOnLayer(item));
     }
+
+    /// <summary>FUN_1414056b0 (invenslot.cpp:601), the right click's layer for putting <paramref name="item"/> on: 0 for a non-skin
+    /// item; a skin item 1, or with feature 0x8e 2 unless action 0x4940d is held.</summary>
+    public int PutOnLayer(Item item) => !item.Data.HasSkinType ? 0 : !Feature(0x8e) ? 1 : ActionKeyDown(0x4940d) ? 1 : 2;
+
+    /// <summary>The right click's put on (InvenSlot::vfunc_14 mode 6): RequestEquipItem(item, 0, <see cref="PutOnLayer"/>, 0).</summary>
+    public void PutOn(Item item) => RequestEquipItem(item, 0, PutOnLayer(item));
 
     /// <summary>
     /// The functions with a handler of their own (RegisterItemUseFuncs, unit_140d1ae30_itemfunctiondispatch.cpp:373): UseItem

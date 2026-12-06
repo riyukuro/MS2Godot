@@ -154,7 +154,8 @@ public partial class LiveSession
             {
                 if (e.Id != itemId || worn?.Any(w => w.Uid == e.Uid) == true) continue;
                 bool shield = itemId / 100000 == 141;      // a shield goes to the left hand as the bag puts it
-                send(e.Uid, (byte)(another || shield ? Ms2.Net.Packets.EquipSlot.LH : Ms2.Net.Packets.EquipSlot.RH), 0);
+                // the layer as the bag's put on sends it: 1 for a skin item (FUN_1414056b0 without feature 0x8e, or with action 0x4940d held)
+                send(e.Uid, (byte)(another || shield ? Ms2.Net.Packets.EquipSlot.LH : Ms2.Net.Packets.EquipSlot.RH), (byte)(ItemDataOf(itemId) is { HasSkinType: true } ? 1 : 0));
                 return true;
             }
             return false;

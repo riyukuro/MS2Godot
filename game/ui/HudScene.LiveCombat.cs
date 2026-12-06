@@ -42,7 +42,8 @@ public partial class HudScene
     /// <summary>The revival dialog's "onRevival(button)" callback, as its movie raises it. False without the dialog.</summary>
     public bool ReviveScripted(int button) => RevivalOpen && revival.OnCallback("onRevival", new object[] { button });
 
-    /// <summary>The inventory's equip action on the bag item <paramref name="itemId"/> (the right click's RequestEquipItem(item, 0, 0)).
+    /// <summary>The inventory's equip action on the bag item <paramref name="itemId"/> (the right click's put on, <see cref="InventoryController.PutOn"/>:
+    /// a skin item goes out with its skin layer).
     /// False without the item or the inventory.</summary>
     public bool EquipScripted(int itemId, bool another = false)
     {
@@ -51,7 +52,7 @@ public partial class HudScene
         if (live?.Items.All.FirstOrDefault(e => e.Id == itemId && worn?.Contains(e.Uid) != true) is not { } e) return false;
         if (inventory == null || inventory.IsClosed) OpenInventory();
         if (inventory?.FindItem(e.Uid) is not { } item) return false;
-        inventory.RequestEquipItem(item, 0, 0);
+        inventory.PutOn(item);
         if (inventory is { IsClosed: false }) inventory.Close();     // the window would cover the field in the shots
         return true;
     }
