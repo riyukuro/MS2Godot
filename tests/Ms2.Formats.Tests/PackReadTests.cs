@@ -194,6 +194,11 @@ public class PackReadTests
                 var name = entry.Name.Replace('\\', '/');
                 long encoded = entry.FileHeader.EncodedFileSize, size = (long)entry.FileHeader.FileSize;
                 packs.Read(archive, name);   // the archive's index is opened once, not counted
+                // The read pool holds its large spares weakly, so a full collection from another fixture's memory pressure
+                // frees the warm one and the read below would make its buffer anew. Holding the spare here keeps it in
+                // the pool for both reads; what is measured is the same (a read that takes the pool's buffer).
+                var spare = PackSet.Buffers.Rent(checked((int)encoded));
+                PackSet.Buffers.Return(spare);
                 long before = GC.GetAllocatedBytesForCurrentThread();
                 var got = packs.Read(archive, name);
                 long read = GC.GetAllocatedBytesForCurrentThread() - before;
@@ -206,6 +211,7 @@ public class PackReadTests
                 long open = GC.GetAllocatedBytesForCurrentThread() - before;
                 Assert.That(streamed, Is.EqualTo(size), name);
                 Assert.That(open, Is.LessThan(64 * 1024), $"{archive}: {name} stream ({encoded} encoded)");
+                GC.KeepAlive(spare);
                 checkedEntries++;
             }
         }
