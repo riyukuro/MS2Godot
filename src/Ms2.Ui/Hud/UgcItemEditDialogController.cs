@@ -145,8 +145,13 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
     /// <summary>
     /// m_spAvatar: the turn and zoom of the shown model's avatar (UIAvatarBase::vfunc_27's mouse handling), which the movie's
     /// OnAvatar* calls drive; null before a model is picked and after the close (ReleaseAvatars @0x141b3e370).
+    /// STILL-OPEN: CreateAvatar sets every model's avatar locked (SetLocked(1)), so the client's left drag (mode 2) moves the
+    /// model (UIAvatarBase::vfunc_27 -> vfunc_10, uiavatarbase.cpp:561-562) instead of turning it; <see cref="AvatarControl"/> has no locked mode.
     /// </summary>
     public AvatarControl Avatar { get; private set; }
+    /// <summary>The model slot of <see cref="Avatar"/> (-1 none): the avatar's class, UIAvatarPC for 0..2, follows the shown
+    /// avatar, not m_nModel (an out-of-range model keeps the shown avatar, OnChangeModel @0x141b434c0).</summary>
+    int avatarModel = -1;
     /// <summary>UIAvatarPC::vfunc_1's CLimitCharRotate (uiugcitemeditdialog.cpp:2551); null: no limit.</summary>
     public AvatarRotateLimit RotateLimit;
     /// <summary>m_avatars: one avatar per model radio (CreateAvatar @0x141b3da90), each keeping its own turn.</summary>
@@ -277,6 +282,7 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
     {
         Array.Clear(avatars);
         Avatar = null;
+        avatarModel = -1;
     }
 
     /// <summary>vfunc_72 (@0x141b3d1b0), each frame: a design list flagged 2 calls updateDesignData.</summary>
@@ -293,8 +299,8 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
         int Arg() => (int)Rt.ToNumber(args.ElementAtOrDefault(0));
         // m_spAvatar->vfunc_27 before the dialog's own names (vfunc_28 @0x141b3c3d0, uiugcitemeditdialog.cpp:326)
         if (Avatar != null && Avatar.OnCallback(name, args ?? Array.Empty<object>())) return true;
-        if (Avatar != null && ModelIndex <= 2 && (name.Equals("OnAvatarSkinColor", StringComparison.OrdinalIgnoreCase)
-                                                  || name.Equals("OnAvatarClickPose", StringComparison.OrdinalIgnoreCase)))
+        if (avatarModel is >= 0 and <= 2 && (name.Equals("OnAvatarSkinColor", StringComparison.OrdinalIgnoreCase)
+                                           || name.Equals("OnAvatarClickPose", StringComparison.OrdinalIgnoreCase)))
         {
             PcAvatarEvent?.Invoke(name, args);  // UIAvatarPC::vfunc_27 @0x1418bac20 (uiavatarbase.cpp:990, :1001)
             return true;
@@ -331,7 +337,10 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
     {
         ModelIndex = model;
         if (model >= 0 && model < avatars.Length)
+        {
             Avatar = avatars[model] ??= new AvatarControl(RotateLimit ?? new AvatarRotateLimit(0, 360), 0, 0, AvatarControl.PlayerStartZ);
+            avatarModel = model;
+        }
         ModelChanged?.Invoke(model);
     }
 

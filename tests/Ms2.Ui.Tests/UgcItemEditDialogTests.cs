@@ -186,6 +186,12 @@ public class UgcItemEditDialogTests
         r.C.OnCallback("onChangeModel", new object[] { 3 });
         Assert.That(r.C.Avatar, Is.Not.SameAs(pc));
         Assert.That(r.C.OnCallback("OnAvatarClickPose", new object[] { 2 }), Is.False);
+        // an out-of-range model keeps the shown avatar, and its class decides the pose and skin calls
+        r.C.OnCallback("onChangeModel", new object[] { -1 });
+        Assert.That(r.C.OnCallback("OnAvatarClickPose", new object[] { 2 }), Is.False, "the cube is still shown");
+        r.C.OnCallback("onChangeModel", new object[] { 0 });
+        r.C.OnCallback("onChangeModel", new object[] { 7 });
+        Assert.That(r.C.OnCallback("OnAvatarSkinColor", new object[] { 1u, 2u }), Is.True, "the player model is still shown");
         // each model keeps its own turn
         r.C.OnCallback("onChangeModel", new object[] { 1 });
         Assert.That(r.C.Avatar, Is.SameAs(pc));
