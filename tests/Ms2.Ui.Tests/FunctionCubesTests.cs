@@ -201,6 +201,47 @@ public class FunctionCubesTests
         Assert.That(log.Events, Is.Empty);
     }
 
+    // the KMS fork's nest reply (FunctionCube 0x0B fed or played, 0x0C the bar, 0x0E the records): i64 owner, unicode id, then
+    // MyPC::ReadDailyRecords: i64 mark time, i32 count x i64, i32 count x i64
+    static FunctionCubeReply NestDone(FunctionCubes t, byte mode, long owner, string id, long[] eaten, long[] played) =>
+        FunctionCubeReply.Read(new ByteReader(Bytes(w =>
+        {
+            w.WriteByte(mode); w.WriteLong(owner); w.WriteUnicodeString(id);
+            w.WriteLong(1700000000);
+            w.WriteInt(eaten.Length); foreach (var e in eaten) w.WriteLong(e);
+            w.WriteInt(played.Length); foreach (var e in played) w.WriteLong(e);
+        })), ProtocolProfile.Kms2525, t.IsNurturing, t.Has, (o, i) => FunctionCubes.OwnNurture(t, o, i, 7));
+
+    /// <summary>FUN_14122f270 cases 0xb/0xc/0xe and FUN_14122c460: the own pc's nest reads the day's records; 0x0B sets the bar
+    /// again and says the pet ate (own home, with the fed count of NurturingEatMaxCount, or without a count when it is 0) or
+    /// played (another's home, the played count of NurturingPlayMaxCount); 0x0C only sets the bar; 0x0E only the records.
+    /// Another pc's reply or a cube that is no nest leaves the records unread.</summary>
+    [Test]
+    public void TheNestsDoneReplyReadsTheDailyRecordsAndSaysWhatThePetDid()
+    {
+        var t = new FunctionCubes();
+        var n = Place(t, Nursery);
+        var s = Place(t, Switch, key: 0x010204);
+        var log = new PetLog(t);
+        var r = NestDone(t, 0x0B, 7, n.Id, new[] { 1L, 2L }, new[] { 3L });
+        Assert.That((r.Kind, r.Records.MarkTime, r.Records.Eaten, r.Records.Played),
+            Is.EqualTo((FunctionCubeKind.NurtureDone, 1700000000L, new[] { 1L, 2L }, new[] { 3L })));
+        Assert.That(t.NurtureDone(n.Id, 0, true, 2, 1, 6, 2),
+            Is.EqualTo(new FunctionCubes.NurtureNotice("s_msg_nurturing_eat_success", 11, true, 2, 6)));
+        Assert.That(t.NurtureDone(n.Id, 0, true, 2, 1, 0, 2),
+            Is.EqualTo(new FunctionCubes.NurtureNotice("s_msg_nurturing_eat_success_nocount", 11, false, 0, 0)));
+        Assert.That(t.NurtureDone(n.Id, 0, false, 2, 1, 6, 2),
+            Is.EqualTo(new FunctionCubes.NurtureNotice("s_msg_nurturing_play_success", 11, true, 1, 2)));
+        Assert.That(t.NurtureDone(n.Id, 1, true, 2, 1, 6, 2), Is.Null, "0x0C: the bar only");
+        Assert.That(log.Events, Is.EqualTo(new[] { "set 11 0/300", "set 11 0/300", "set 11 0/300", "set 11 0/300" }));
+        Assert.That(t.NurtureDone(s.Id, 0, true, 2, 1, 6, 2), Is.Null, "no nest, no pet");
+        Assert.That(NestDone(t, 0x0C, 7, n.Id, new long[0], new long[0]).Kind, Is.EqualTo(FunctionCubeKind.NurtureUpdate));
+        Assert.That(NestDone(t, 0x0E, 7, n.Id, new[] { 5L }, new long[0]).Records.Eaten, Is.EqualTo(new[] { 5L }));
+        var other = NestDone(t, 0x0B, 8, n.Id, new[] { 1L }, new long[0]);
+        Assert.That((other.Kind, other.Owner, other.CubeId, other.Records), Is.EqualTo((FunctionCubeKind.NurtureDone, 8L, n.Id, (FunctionCubeDailyRecords)null)));
+        Assert.That(NestDone(t, 0x0B, 7, s.Id, new[] { 1L }, new long[0]).Records, Is.Null, "the switch is no nest");
+    }
+
     /// <summary>vfunc_1 on a record: another level swaps the pet (ChangePetLevel), then the fields go to the pet and its bar;
     /// the same level keeps the pet. Both servers send the nest's record in mode 3.</summary>
     [TestCase("kms")]
@@ -271,6 +312,28 @@ public class FunctionCubesTests
         Assert.That(t.Remove(5, Key), Is.True);
         Assert.That(log.Events, Is.EqualTo(new[] { "remove 11" }));
         Assert.That(n.Nurture.Pet, Is.Null);
+    }
+
+    /// <summary>CreateCube places the nest's entity at the cube's rotation (its pet faces as it); FUN_1410c2840's turn of the
+    /// cell reaches the nest through FUN_141232330 (by m_nArg, the cell key) and vfunc_5 turns the pet. Before, the cube kept
+    /// no rotation and the pet faced 0.</summary>
+    [Test]
+    public void TheCubeMapsRotationTurnsTheNestsPet()
+    {
+        var map = new CubeCellMap { InstallObjectOf = id => id == 50100001 ? (5, Nursery) : id == 50100002 ? (5, Switch) : null };
+        var turned = new List<(int, float)>();
+        map.Functions.Turned += c => turned.Add((c.CellKey, c.Rotation));
+        Assert.That(map.Place(Key, new CubeItemInfo { ItemId = 50100001 }, _ => true, 90), Is.True);
+        var n = map.Functions.Find($"4_{Key}");
+        Assert.That((n.CellKey, n.Rotation, n.Nurture.Pet != null), Is.EqualTo((Key, 90f, true)));
+        Assert.That(map.Rotate(Key, 180), Is.True);
+        Assert.That(n.Rotation, Is.EqualTo(180f));
+        Assert.That(turned, Is.EqualTo(new[] { (Key, 180f) }));
+        // another function cube's turn (vfunc_5 does nothing) and a key without a cube
+        Assert.That(map.Place(0x010204, new CubeItemInfo { ItemId = 50100002 }, _ => true), Is.True);
+        Assert.That(map.Rotate(0x010204, 270), Is.True);
+        Assert.That(map.Functions.Turn(0x7f7f7f, 90), Is.False);
+        Assert.That(turned, Has.Count.EqualTo(1));
     }
 
     [Test]

@@ -615,16 +615,20 @@ public partial class LiveSession
     /// FunctionCube (CSceneStateGame::OnFunctionCube @0x1417212a0, scenestategame.cpp:3660 → CFunctionCubeService::FUN_14122f270
     /// @0x14122f270, functioncubeobject.cpp:2411): the state records switch the field's function cubes
     /// (<see cref="Ms2.Ui.FunctionCubes.Apply(Ms2.Net.Packets.FunctionCubeReply, long, bool, bool)"/>); a nurturing cube's record is
-    /// read with its pet fields by the cube's kind. A use reply asks for a dialog, the furniture or a web link.
+    /// read with its pet fields by the cube's kind. A use reply asks for a dialog, the furniture or a web link. KMS 0x0B, 0x0C and
+    /// 0x0E (:2554-2578) of the own pc's nest carry its daily records (MyPC::ReadDailyRecords, <see cref="NurturingRecords"/>);
+    /// 0x0B and 0x0C then run FUN_14122c460 (the pet's bar, and 0x0B's eat or play notice).
     /// STILL-OPEN: the dialogs of the sub-kinds (the object store is UIObjectStoreDialog; the trigger editor, cube sub scene,
     /// home password and summon have no port), the furniture state 0x29 and the web browser; each is logged. The home-made
-    /// and nurturing modes (9, 10, 0x0b-0x0e) have no cube subclass here and are logged as read.
+    /// modes (9, 10) have no cube subclass here and are logged as read; so is 0x0D, whose notice (ShowNoticeOnce) needs the
+    /// nest's near flag m_bNotice of its update and use check (not ported).
     /// </summary>
     void OnFunctionCube(Ms2.Net.Wire.RawPacket p)
     {
         var cubes = FieldCubeCells()?.Functions;
+        // :2557-2560: no local player reads nothing past the mode; otherwise the owner and the nest decide (OwnNurture)
         var m = Ms2.Net.Packets.FunctionCubeReply.Read(p.Reader(), game.Profile, cubes == null ? null : cubes.IsNurturing,
-            cubes == null ? noCubeKnown : cubes.Has);
+            cubes == null ? noCubeKnown : cubes.Has, (owner, id) => OwnPlayer != null && Ms2.Ui.FunctionCubes.OwnNurture(cubes, owner, id, CharacterId));
         if (cubes == null) { ReadNotApplied("FunctionCube", m.Mode); return; }
         var r = cubes.Apply(m, CharacterId, OwnPlayer != null);
         switch (m.Kind)
@@ -641,10 +645,43 @@ public partial class LiveSession
                 if (LiveCheck) GD.Print($"live: function cube use {m.CubeId} owner {m.Owner}{(m.Owner == CharacterId ? " (own)" : "")} flag {m.Flag}: {r.Action}{(r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog ? $" {r.Dialog}" : "")}{(r.Cube != null ? $", state {r.Cube.State}" : ", no cube")}");
                 if (r.Action != Ms2.Ui.FunctionCubes.UseAction.None) OnFunctionCubeUse(r);
                 return;
+            case Ms2.Net.Packets.FunctionCubeKind.NurtureDone:
+            case Ms2.Net.Packets.FunctionCubeKind.NurtureUpdate:
+            case Ms2.Net.Packets.FunctionCubeKind.NurtureRecords:
+                OnNurtureRecords(cubes, m);
+                return;
             default:
                 ReadNotApplied("FunctionCube", m.Mode);
                 return;
         }
+    }
+
+    /// <summary>MyPC's daily nurturing records (m_n1648, m_list1650 the nests fed, m_list1680 the nests played with), from the
+    /// last FunctionCube 0x0B/0x0C/0x0E of the own pc's nest; null before one.</summary>
+    public Ms2.Net.Packets.FunctionCubeDailyRecords NurturingRecords { get; private set; }
+
+    /// <summary>FUN_14122f270 cases 0xb, 0xc, 0xe: ReadDailyRecords, then FUN_14122c460(0) for 0xb and (1) for 0xc; the notice
+    /// goes through ShowSystemNotice(text, 1, 1).</summary>
+    void OnNurtureRecords(Ms2.Ui.FunctionCubes cubes, Ms2.Net.Packets.FunctionCubeReply m)
+    {
+        if (m.Records is not { } rec) { ReadNotApplied("FunctionCube", m.Mode); return; }
+        NurturingRecords = rec;
+        Ms2.Ui.FunctionCubes.NurtureNotice? n = null;
+        if (m.Kind != Ms2.Net.Packets.FunctionCubeKind.NurtureRecords)
+        {
+            var k = Constants();
+            n = cubes.NurtureDone(m.CubeId, m.Kind == Ms2.Net.Packets.FunctionCubeKind.NurtureDone ? 0 : 1,
+                CubeMap.Owner == OwnAccountId, rec.Eaten.Count, rec.Played.Count,
+                (uint) (k?.Int("NurturingEatMaxCount", 6) ?? 6), (uint) (k?.Int("NurturingPlayMaxCount", 2) ?? 2));
+        }
+        string text = null;
+        if (n is { } notice && MessageBoxData.CommonByKey(notice.Key) is { Length: > 0 } f)
+        {
+            string name = NpcTalk.NpcDisplayName(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), notice.NpcId);
+            text = notice.Counted ? Ms2.Quest.ClientFormat.Format(f, name, notice.Done, notice.Max) : Ms2.Quest.ClientFormat.Format(f, name);
+            SystemNoticeSink?.Invoke(text);
+        }
+        if (LiveCheck) GD.Print($"live: function cube nurture mode {m.Mode} {m.CubeId}: fed {rec.Eaten.Count} played {rec.Played.Count}{(text != null ? $", notice '{text}'" : "")}");
     }
 
     /// <summary>A bank cube's use reply asked for its store (OpenSubKindDialog case 4, OpenObjectStore); the HUD opens it.</summary>

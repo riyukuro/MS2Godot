@@ -20,7 +20,18 @@ public enum FunctionCubeKind
     LifeSkillFail,
     /// <summary>KMS 0x0D: i64 owner, string cube id, i32 error (a nurturing cube's notice).</summary>
     NurtureError,
+    /// <summary>KMS 0x0B: i64 owner, string cube id, then the own pc's daily records (a nest was fed or played with:
+    /// FUN_14122c460(0), the bar and the success notice).</summary>
+    NurtureDone,
+    /// <summary>KMS 0x0C: as 0x0B; FUN_14122c460(1), the bar only.</summary>
+    NurtureUpdate,
+    /// <summary>KMS 0x0E: as 0x0B; the records only.</summary>
+    NurtureRecords,
 }
+
+/// <summary>MyPC::ReadDailyRecords (@0x14152ee60, mypc.cpp:4060): i64 mark time (m_n1648), i32 count x i64 (m_list1650, the
+/// nests fed today), i32 count x i64 (m_list1680, the nests played with today).</summary>
+public sealed record FunctionCubeDailyRecords(long MarkTime, IReadOnlyList<long> Eaten, IReadOnlyList<long> Played);
 
 /// <summary>
 /// One cube state record (ReadCubeState @0x141230310): string cube id, i32 state, the cube kind's own fields, u8 flag. A nurturing cube
@@ -35,7 +46,9 @@ public sealed record FunctionCubeNurture(long Time, long E0, ushort Level, ushor
 /// Inbound 0x4D (OnFunctionCube, scenestategame.cpp:3660): u8 mode, then by <see cref="Kind"/>. The KMS client's modes are 2, 3, 6, 9,
 /// 10, 0x0B, 0x0C, 0x0D and 0x0E. The GMS2 server numbers from the use mode on one lower: 2, 3, 5, 8 are the recorded ones (the use, and
 /// the life skill success); 9 (life skill fail) is the Maple2 server's number and is in no recording. A mode the profile's table does not
-/// name reads nothing more. KMS 0x0B, 0x0C and 0x0E (a nurturing cube's daily records, MyPC::ReadDailyRecords) are not read.
+/// name reads nothing more. KMS 0x0B, 0x0C and 0x0E (functioncubeobject.cpp:2554-2578) read the owner and the cube id; only when the
+/// owner is the own pc (FUN_141656a80) and the id is a nurturing cube in m_mapCubes does the client read the daily records
+/// (MyPC::ReadDailyRecords): the caller passes <c>ownNurture</c> (owner, cube id) for that, and without it the records are read.
 /// <para>Which state record is a nurturing cube's is told by the client's cube table (the cube's kind), not by the packet: the caller
 /// passes <c>isNurturing</c> (record index, cube id); without one every record is read as the base record.
 /// STILL-OPEN: the GMS2 numbers of the nurturing modes are not yet confirmed from GMS2 traffic.</para>
@@ -48,7 +61,7 @@ public sealed record FunctionCubeNurture(long Time, long E0, ushort Level, ushor
 public sealed record FunctionCubeReply(
     FunctionCubeKind Kind, byte Mode,
     IReadOnlyList<FunctionCubeState> States,
-    long Owner, string CubeId, bool Flag, long Time, int Count, int Error)
+    long Owner, string CubeId, bool Flag, long Time, int Count, int Error, FunctionCubeDailyRecords Records = null)
 {
     static readonly IReadOnlyList<FunctionCubeState> None = Array.Empty<FunctionCubeState>();
 
@@ -75,7 +88,10 @@ public sealed record FunctionCubeReply(
             6 => FunctionCubeKind.Use,
             9 => FunctionCubeKind.LifeSkillSuccess,
             10 => FunctionCubeKind.LifeSkillFail,
+            0x0B => FunctionCubeKind.NurtureDone,
+            0x0C => FunctionCubeKind.NurtureUpdate,
             0x0D => FunctionCubeKind.NurtureError,
+            0x0E => FunctionCubeKind.NurtureRecords,
             _ => FunctionCubeKind.Unknown,
         };
     }
@@ -92,8 +108,18 @@ public sealed record FunctionCubeReply(
         return new FunctionCubeState(id, state, r.ReadByte() != 0, n);
     }
 
+    /// <summary>MyPC::ReadDailyRecords: each count is read as unsigned, so one past the bytes left is bad data.</summary>
+    static IReadOnlyList<long> ReadIds(ByteReader r)
+    {
+        int count = r.ReadInt();
+        if (count < 0 || count > r.Available / 8) throw new InvalidDataException($"FunctionCube daily record count {count}");
+        var list = new long[count];
+        for (int i = 0; i < count; i++) list[i] = r.ReadLong();
+        return list;
+    }
+
     public static FunctionCubeReply Read(ByteReader r, ProtocolProfile profile, Func<int, string, bool> isNurturing = null,
-        Func<string, bool> isKnown = null)
+        Func<string, bool> isKnown = null, Func<long, string, bool> ownNurture = null)
     {
         byte mode = r.ReadByte();
         var kind = KindOf(mode, profile);
@@ -147,6 +173,20 @@ public sealed record FunctionCubeReply(
                 int error = r.ReadInt();
                 r.ExpectEnd("FunctionCube nurture error");
                 return Of(kind, mode) with { Owner = owner, CubeId = id, Error = error };
+            }
+            case FunctionCubeKind.NurtureDone:
+            case FunctionCubeKind.NurtureUpdate:
+            case FunctionCubeKind.NurtureRecords:
+            {
+                long owner = r.ReadLong();
+                string id = r.ReadUnicodeString();
+                var m = Of(kind, mode) with { Owner = owner, CubeId = id };
+                if (ownNurture != null && !ownNurture(owner, id)) return m;           // not the own pc's or no nest: the rest unread
+                long mark = r.ReadLong();
+                var eaten = ReadIds(r);
+                var played = ReadIds(r);
+                r.ExpectEnd("FunctionCube daily records");
+                return m with { Records = new FunctionCubeDailyRecords(mark, eaten, played) };
             }
             default:
                 return Of(kind, mode);

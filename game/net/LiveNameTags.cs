@@ -103,7 +103,11 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
     {
         u = UiScale.For(GetViewport().GetVisibleRect().Size);
         AddToGroup(IMovieLayer.Group);
+        AddToGroup(Group);
     }
+
+    /// <summary>The field's tag layer, for the actors other layers make (the nest pets).</summary>
+    public const string Group = "live_name_tags";
 
     /// <summary>
     /// <see cref="IMovieLayer"/>: the new viewport scale for the built tags and the ones to come.

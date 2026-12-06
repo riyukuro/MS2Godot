@@ -710,6 +710,8 @@ public sealed class CubeCellMap : ICubeCells
         if (!cubes.TryGetValue(key, out var item)) return false;
         if (!ReferenceEquals(item, MapCubeItem)) rotations[key] = degrees;
         if (traits.TryGetValue(key, out var t)) { t.Rotation = degrees; traits[key] = t; }
+        // :1598: the function cube service's FUN_141232330(key, fDist): a nest's pet turns with it
+        Functions.Turn(key, degrees);
         Changed?.Invoke(new CubeChange(CubeChangeKind.Rotated, key, item, degrees));
         return true;
     }
@@ -821,7 +823,7 @@ public sealed class CubeCellMap : ICubeCells
         // CreateCube's spNotice (:2697): the answer's notice when its flag was set, else none (a replace passes none, :2767)
         if (noticeText != null) notices[key] = new CubeNotice(noticeText, noticeType);
         else notices.Remove(key);
-        if (InstallObjectOf?.Invoke(item.ItemId) is { } o) Functions.Place(key, o.Subtype, o.Object, item.ItemId, 0, at);
+        if (InstallObjectOf?.Invoke(item.ItemId) is { } o) Functions.Place(key, o.Subtype, o.Object, item.ItemId, 0, at, rotation);
         Changed?.Invoke(new CubeChange(CubeChangeKind.Placed, key, item, rotation));
         return true;
     }

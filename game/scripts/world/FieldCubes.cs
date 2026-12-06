@@ -40,8 +40,10 @@ namespace Ms2Godot.World;
 /// The layer lives as long as the field node: a field's world is built once, added once and freed when the field is left (it is
 /// never re-parented), so a tree exit is the field's end. The run-time bodies in the NpcGroundSpace and TwoSidedSpace go with the
 /// spaces (their Rids are freed on the exit; RemoveBody ignores a Rid it no longer holds) and are not made again on a re-entry.
-/// STILL-OPEN: function cubes (install objCode with a function cube: CFunctionCubeObject, the fitting doll and tree entities,
-/// MS2FunctionCubeKFM / NIF), installs whose model does not resolve, and the shimmer meshes of a placed cube are not drawn
+/// A function cube's entity (its preset, or MS2FunctionCubeNIF of the install asset) is drawn as a preset cube's
+/// (<see cref="FunctionCubeDrawn"/>), still: its state sequences and effects are CFunctionCubeObject's.
+/// STILL-OPEN: the fitting doll and tree entities, MS2FunctionCubeKFM and actor-preset function cubes (an animated entity
+/// with its state sequences), installs whose model does not resolve, and the shimmer meshes of a placed cube are not drawn
 /// (<see cref="NotDrawn"/>); a placed cube is not in the camera fade (BGTransparencyMgr), the alpha sort (AlphaSort) or the
 /// trigger / fall-return lists; the turn is set at once, not CCubeMotionManager::AddRotate's 200 ms tween; CCloneCube is not
 /// made; the rebuilt map cube's box is built from the model entity's flat defaults, not the map entity's own property overrides; the area
@@ -177,13 +179,18 @@ public sealed partial class FieldCubes : Node
     }
 
     /// <summary>The entity CreateCube makes for the item at the cell, with FUN_1410d0e30's properties; null for a function
-    /// cube or an item with no install model.</summary>
+    /// cube this layer does not draw (<see cref="FunctionCubeDrawn"/>) or an item with no install model.</summary>
     internal FieldEntity EntityOf(int key, int itemId, float rotation, out Ms2.Ui.Items.ItemData d)
     {
         d = itemOf(itemId);
         if (d == null) { NoItem++; return null; }
-        // HasFunctionCube (:2619): the function cube entities are another path (CFunctionCubeObject), not drawn here
-        if (d.InstallObjCode != 0 && cells.InstallObjectOf?.Invoke(itemId) is { Object.Cube.Enabled: true }) { FunctionCubes++; return null; }
+        // HasFunctionCube (:2619): the function cube's entity, its preset or MS2FunctionCubeKFM / NIF (:2640-2650)
+        string library = "MS2CubeProp";
+        if (d.InstallObjCode != 0 && cells.InstallObjectOf?.Invoke(itemId) is { Object.Cube.Enabled: true } fc)
+        {
+            if (!FunctionCubeDrawn(fc.Object.Cube, d.InstallPreset)) { FunctionCubes++; return null; }
+            library = "MS2FunctionCubeNIF";
+        }
         var (x, y, z) = CubeCell.Unpack(key);
         var raw = new XEntity { Id = "cube" + key.ToString(System.Globalization.CultureInfo.InvariantCulture) };
         FlatModel flat;
@@ -191,11 +198,13 @@ public sealed partial class FieldCubes : Node
         {
             flat = flats.Get(d.InstallPreset);
             raw.ModelName = d.InstallPreset;
+            // an actor preset (a KFM) is the animated function cube path, not drawn here
+            if (flat != null && library != "MS2CubeProp" && flat.Mixins.Contains("Actor")) { FunctionCubes++; return null; }
         }
         else
         {
-            flat = flats.Get("MS2CubeProp");
-            raw.ModelName = "MS2CubeProp";
+            flat = flats.Get(library);
+            raw.ModelName = library;
         }
         if (flat == null) { NoModel++; return null; }
         var inv = System.Globalization.CultureInfo.InvariantCulture;
@@ -210,6 +219,21 @@ public sealed partial class FieldCubes : Node
         }
         if (!string.IsNullOrEmpty(d.InstallMapAttribute)) raw.Props["MapAttribute"] = d.InstallMapAttribute;
         return new FieldEntity { Raw = raw, Flat = flat };
+    }
+
+    /// <summary>
+    /// Whether this layer draws a function cube's entity as CreateCube makes it (cubemapinformationservice_3.cpp:2619-2665):
+    /// its install preset, else MS2FunctionCubeNIF named "urn:gamebryo-scenegraph:" + the install asset's stem
+    /// (FUN_1410b77e0, :1674-1700), a NIF drawn as a preset cube's. Not drawn: a fitting doll (FUN_1407072e0, objectdata.cpp:420:
+    /// ControlType 3 with UiFunction 2, its FittingDollData entity, :2624-2632), an InstallNPC cube (kind 0xb, whose entity
+    /// CreateCube makes invisible, IsVisible 0xa0b6b179 false, :2660-2663), and a KFM one (UsesKfm, objectdata.cpp:407, an
+    /// MS2FunctionCubeKFM actor; an actor preset likewise, <see cref="EntityOf"/>).
+    /// </summary>
+    internal static bool FunctionCubeDrawn(Ms2.Formats.World.ObjectData.FunctionCube cube, string preset)
+    {
+        if (cube.ControlType == 3 && cube.UiFunction == 2) return false;
+        if (cube.ControlType == 0xb) return false;
+        return !string.IsNullOrEmpty(preset) || cube.UseKfm == 0;
     }
 
     /// <summary>The group FUN_1410d0e30 puts the cube's PhysX in: the install's propCollisionGroup, 9 for 0 (fieldA8), when

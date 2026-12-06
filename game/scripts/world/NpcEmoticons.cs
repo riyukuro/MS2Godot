@@ -131,6 +131,9 @@ public sealed partial class NpcEmoticons : CanvasLayer
     // allocates its stack each time)
     readonly List<Pc> pcOrder = new();
     readonly Dictionary<ChatBalloonController.Actor, Pc> byPcBalloon = new();
+    // the spawn objects' balloons (CubeSpawnObject m_spAA8, the nest pets): their anchors, and the actors by object id
+    readonly Dictionary<ChatBalloonController.Actor, Func<Vector3>> spawnAnchors = new();
+    readonly Dictionary<int, ChatBalloonController.Actor> spawnBalloons = new();
     ChatSpeakerBalloon speakers;
     EmoticonController controller;
     MovieDialog movie;
@@ -389,6 +392,48 @@ public sealed partial class NpcEmoticons : CanvasLayer
     public void HideObjectBalloon(int objectId)
     {
         if (ObjectBalloon(objectId) is { } b) balloons.Stop(b);
+    }
+
+    /// <summary>A spawn object (CubeSpawnObject, a nest's pet) comes: its balloon actor, at OffsetNpcChatballoon (the
+    /// CubeSpawnObject constructor's m_f168, cubespawnobject.cpp:161), hung from <paramref name="anchor"/>.</summary>
+    public void AddSpawnObject(int objectId, Func<Vector3> anchor)
+    {
+        if (balloons == null) return;
+        RemoveSpawnObject(objectId);
+        var a = new ChatBalloonController.Actor { ObjectId = objectId, ActorAdded = true, Offset = constants.Float("OffsetNpcChatballoon", 210) };
+        spawnBalloons[objectId] = a;
+        spawnAnchors[a] = anchor;
+    }
+
+    /// <summary>The spawn object's teardown (PCBase::vfunc_16, pcbase.cpp:894): FUN_1418fbe30 releases its balloon.</summary>
+    public void RemoveSpawnObject(int objectId)
+    {
+        if (!spawnBalloons.Remove(objectId, out var a)) return;
+        spawnAnchors.Remove(a);
+        balloons?.RemoveNpc(a);
+    }
+
+    /// <summary>
+    /// CubeSpawnObject::FUN_140a4f3f0 (cubespawnobject.cpp:280) past its gate: the <paramref name="state"/> pick (FUN_140856fa0)
+    /// of the npc's monologues; with a first content, its balloon (vfunc_85 @0x140a4f0b0, made on first use as CNpc's) takes
+    /// the line only while it shows nothing (vfunc_8(0) hides it): the text, when not empty, through PCBase::ShowChatBalloon
+    /// (pcbase.cpp:1664: PCBase::vfunc_94 does nothing, the value words, SetText, vfunc_2), and the voice at the object
+    /// (PlayVoiceAt). False when nothing showed.
+    /// </summary>
+    public bool ShowSpawnObjectScript(int objectId, int npcId, int state)
+    {
+        if (balloons == null || monologue == null || !spawnBalloons.TryGetValue(objectId, out var a)) return false;
+        var script = talk.ScriptTable?.PickMonologue(npcId, state, monologue.Rand);
+        if (script == null || script.Contents.Count == 0) return false;
+        if (balloons.NpcBalloon(a) is not { } b || balloons.HideTest(b) == 0) return false;
+        var content = script.Contents[0];
+        if (!string.IsNullOrEmpty(content.Text))
+        {
+            ChatBalloonController.SetText(b, talk.ResolveText(content.Text));
+            balloons.Start(b);
+        }
+        if (!string.IsNullOrEmpty(content.VoiceId)) NpcTalk.PlayVoiceAt(content.VoiceId, spawnAnchors[a]());
+        return true;
     }
 
     void OnTalkPage(FieldNpcs.Placed n, int subMode)
@@ -751,6 +796,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
         }
         // GameObject m_unk_bc of the PCs: from the focus (the local player)
         foreach (var x in pcOrder) if (IsInstanceValid(x.Root)) x.Balloon.Distance = eye.DistanceTo(x.Root.GlobalPosition);
+        foreach (var (a, anchor) in spawnAnchors) a.Distance = eye.DistanceTo(anchor());
         if (profiles != null)
             foreach (var x in pcOrder)
                 if (x.Profile != null) x.Profile.Distance = x.Balloon.Distance;
@@ -810,6 +856,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
             if (!IsInstanceValid(pc.Root)) return null;
             anchor = pc.Anchor?.Invoke() ?? pc.Root.GlobalPosition;
         }
+        else if (spawnAnchors.TryGetValue(b, out var spawn)) anchor = spawn();
         else if (!byBalloon.TryGetValue(b, out var n) || !IsInstanceValid(n.Placed.Root)) return null;
         else anchor = NpcPresence.Dummy(n.Placed, "Eff_UI") ?? n.Placed.Root.GlobalPosition;
         if (camera.IsPositionBehind(anchor)) return null;

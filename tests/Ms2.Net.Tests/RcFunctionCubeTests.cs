@@ -58,6 +58,31 @@ public class RcFunctionCubeTests {
             Assert.That(FunctionCubeReply.KindOf(mode, ProtocolProfile.Kms2525), Is.EqualTo(kind), $"mode {mode}");
     }
 
+    [Test] public void KmsNurtureModesReadTheDailyRecords() {
+        // 0x0B: i64 owner, id, then ReadDailyRecords: i64 mark, i32 2 x i64, i32 1 x i64
+        foreach (var (mode, kind) in new[] { ((byte) 0x0B, FunctionCubeKind.NurtureDone), ((byte) 0x0C, FunctionCubeKind.NurtureUpdate),
+                     ((byte) 0x0E, FunctionCubeKind.NurtureRecords) }) {
+            var r = new ByteReader(RcPkt.Hex(mode.ToString("X2") + "0100000000000000" + Id8 + "A108795E00000000"
+                + "02000000" + "0A00000000000000" + "0B00000000000000" + "01000000" + "0C00000000000000"));
+            var m = FunctionCubeReply.Read(r, ProtocolProfile.Kms2525);
+            Assert.That((m.Kind, m.Owner, m.Records.MarkTime, m.Records.Eaten, m.Records.Played),
+                Is.EqualTo((kind, 1L, 0x5E7908A1L, new[] { 10L, 11L }, new[] { 12L })), $"mode {mode}");
+            Assert.That(r.Available, Is.EqualTo(0));
+        }
+    }
+
+    [Test] public void KmsNurtureModeOfAnotherPcLeavesTheRecordsUnread() {
+        var r = new ByteReader(RcPkt.Hex("0B" + "0200000000000000" + Id8 + "A108795E00000000" + "00000000" + "00000000"));
+        var m = FunctionCubeReply.Read(r, ProtocolProfile.Kms2525, ownNurture: (owner, _) => owner == 1);
+        Assert.That((m.Kind, m.Owner, m.Records), Is.EqualTo((FunctionCubeKind.NurtureDone, 2L, (FunctionCubeDailyRecords) null)));
+        Assert.That(r.Available, Is.EqualTo(16));
+    }
+
+    [Test] public void KmsNurtureRecordCountPastTheBodyIsRefused() {
+        Assert.Throws<InvalidDataException>(() => FunctionCubeReply.Read(new ByteReader(RcPkt.Hex("0E" + "0100000000000000" + Id8
+            + "A108795E00000000" + "05000000" + "0A00000000000000")), ProtocolProfile.Kms2525));
+    }
+
     [Test] public void KmsUseIsMode6() {
         var r = new ByteReader(RcPkt.Hex("06" + "0100000000000000" + Id8 + "00"));
         var m = FunctionCubeReply.Read(r, ProtocolProfile.Kms2525);

@@ -4,6 +4,7 @@ using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
+using Ms2Godot.Net;
 using Ms2Godot.Ui;
 
 namespace Ms2Godot.World;
@@ -14,8 +15,14 @@ namespace Ms2Godot.World;
 /// uislimeeventbar movie, ui id 0x4e65) run by <see cref="SlimeEventBarController"/>.
 /// <list type="bullet">
 /// <item>The pet (vfunc_124 @0x140a4ed00): the npc row's kfm ("urn:gamebryo-animation:" + m_strKfm) at the row's model scale;
-/// no row, or no kfm in the packs, draws nothing. Its model ready (vfunc_9 @0x140a4f710): at the nest entity's position plus
-/// the row's m_model.m_vOffset, facing as the nest entity, in its idle (vfunc_59(1): Idle_A).</item>
+/// no row, or no kfm in the packs, draws nothing; a row with its nametag flag gets the npc name tag (vfunc_76, through
+/// UINameTag as an npc's). Its place (vfunc_9 @0x140a4f710): at the nest entity's position plus the row's m_model.m_vOffset,
+/// facing as the nest entity (the cube's rotation, CreateCube's ptRot.z), in its idle (vfunc_59(1)); then its model's
+/// vfunc_59(1, 0, 0xa8) grows it. The states are <see cref="NurturingPetStates"/>: their animation is the actor's sequence
+/// (SetAnimState, bForce false), their balloon the npc's monologue of that state (FUN_140a4f3f0, through
+/// <see cref="NpcEmoticons.ShowSpawnObjectScript"/>), and the grow ends (EndOfSequence) when its sequence has played.</item>
+/// <item>The cube map's rotate (CubeMapInformationService::FUN_1410c2840 → FUN_141232330 → CNurturingCubeObject::vfunc_5
+/// @0x14122b9f0, <see cref="FunctionCubes.Turned"/>): the pet faces the cube's new z.</item>
 /// <item>The bar (vfunc_9): made only when the pet's owner tag is the NurturingQuestTag constant and that term tag runs then
 /// (FUN_140a4f690 @0x140a4f690), started (FUN_1419933e0) and flagged; each frame its flag follows that test (vfunc_53
 /// @0x140a4faf0); the nest's records give its values (FUN_140a4f230 @0x140a4f230). The pet's teardown releases it
@@ -25,9 +32,8 @@ namespace Ms2Godot.World;
 /// The client's model load is asynchronous, so a record may come before its bar and leave it unset; ours draws the pet and
 /// makes the bar at once (as a model that loads before the record), so every record, the pending nest's included
 /// (<see cref="FunctionCubes"/> spawns the pet before it takes the pending fields), reaches the bar.
-/// STILL-OPEN: the pet's Grow/Full/Gift/Play/Hungry/Eat states (SetAnimState and FUN_14122c460's eat and play notices, the
-/// KMS modes 0x0B, 0x0C and 0x0E), its talk balloon (FUN_140a4f3f0) and name tag (vfunc_76), and the nest entity's
-/// direction (placed cubes keep no rotation here, so the pet faces 0).
+/// STILL-OPEN: the PC's StateNurturing (state 0x40, statenurturing.cpp), which puts the pet in its interaction state (Gift,
+/// Eat, Play) and back, is not ported, so the pet only shows its idle states here.
 /// </summary>
 public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
 {
@@ -40,6 +46,10 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
         public NpcRow Row;
         public SlimeEventBarController.Actor BarActor;
         public SlimeEventBarController.Entity Bar;
+        public NurturingPetStates States;
+        public System.Numerics.Vector3 At;    // the actor's place (client space)
+        public double SequenceLeft;           // the seconds to the current sequence's end (EndOfSequence)
+        public bool Tagged, Ballooned;        // the name tag and the balloon made (their layers may come after the pet)
     }
 
     readonly SlimeEventBarController controller;
@@ -50,6 +60,7 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
     readonly Dictionary<FunctionCubes.Pet, Tracked> pets = new();
     readonly List<Tracked> dropping = new();            // Unbind's copy of the tracked pets, reused
     static readonly NodePath ModelPath = "Body/Model";
+    static readonly NodePath BodyPath = "Body";
     readonly Dictionary<SlimeEventBarController.Actor, Tracked> byActor = new();
     readonly Func<SlimeEventBarController.Actor, (float, float, float)?> project;
     FunctionCubes cubes;
@@ -65,6 +76,10 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
     public Node3D ActorParent;
     /// <summary>CGameRule::HasTermTag (gamerule.cpp:1311).</summary>
     public Func<string, bool> TermTagRunning = tag => TermTagStore.Instance.Running(tag) != null;
+    /// <summary>The field's npc balloons (the pets' balloons are spawn object balloons there).</summary>
+    public Func<NpcEmoticons> Balloons = () => NpcEmoticons.Live;
+    /// <summary>The field's name tags.</summary>
+    public Func<LiveNameTags> NameTags;
 
     /// <summary>The controller (null when the movie did not load).</summary>
     public SlimeEventBarController Controller => controller;
@@ -116,6 +131,7 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
         c.PetAdded += OnPetAdded;
         c.PetRemoved += OnPetRemoved;
         c.NurtureChanged += OnNurtureChanged;
+        c.Turned += OnTurned;
         foreach (var cube in c.All)
             if (cube.Nurture?.Pet is { } pet)
             {
@@ -132,13 +148,15 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
         cubes.PetAdded -= OnPetAdded;
         cubes.PetRemoved -= OnPetRemoved;
         cubes.NurtureChanged -= OnNurtureChanged;
+        cubes.Turned -= OnTurned;
         dropping.AddRange(pets.Values);
         foreach (var t in dropping) Drop(t);
         dropping.Clear();
         cubes = null;
     }
 
-    /// <summary>OnObjectCreated of a nest's pet: vfunc_124's row and kfm, then vfunc_9's place, idle and bar.</summary>
+    /// <summary>OnObjectCreated of a nest's pet: vfunc_124's row, kfm and name tag, then vfunc_9's place, idle and bar, then
+    /// the model's grow.</summary>
     void OnPetAdded(FunctionCubes.Cube cube, FunctionCubes.Pet pet)
     {
         if (pets.ContainsKey(pet)) return;
@@ -149,23 +167,72 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
         raw.Props["KfmAsset"] = "urn:gamebryo-animation:" + row.Kfm;
         raw.Props["InitialSequence"] = "Idle_A";
         raw.Props["Position"] = string.Create(CultureInfo.InvariantCulture, $"{at.X:R}, {at.Y:R}, {at.Z:R}");
-        raw.Props["Rotation"] = "0, 0, 0";
+        raw.Props["Rotation"] = string.Create(CultureInfo.InvariantCulture, $"0, 0, {cube.Rotation:R}");
         raw.Props["Scale"] = row.Scale.ToString("R", CultureInfo.InvariantCulture);
         var actor = Spawner.PlaceSpawned(ActorParent, new FieldEntity { Raw = raw }, row.Kfm);
         if (actor == null) return;
         var t = new Tracked
         {
             Cube = cube, Pet = pet, Actor = actor, Row = row, Model = actor.Root.GetNodeOrNull<Node3D>(ModelPath),
-            BarActor = new SlimeEventBarController.Actor { ObjectId = pet.ObjectId, Offset = offset },
+            BarActor = new SlimeEventBarController.Actor { ObjectId = pet.ObjectId, Offset = offset }, At = at,
         };
         pets[pet] = t;
         byActor[t.BarActor] = t;
+        Attach(t);
+        t.States = new NurturingPetStates
+        {
+            Gate = () => Gate(pet),
+            Anim = a => SetAnimState(t, a),
+            Balloon = a => { if (Gate(pet)) Balloons()?.ShowSpawnObjectScript(pet.ObjectId, pet.NpcId, a); },
+        };
         if (controller != null && Gate(pet) && controller.GetEntity(t.BarActor) is { } bar)
         {
             t.Bar = bar;
             bar.Start();
             bar.SetFlag(Gate(pet));
         }
+        t.States.Change(NurturingPetStates.Idle);                                 // vfunc_9: vfunc_59(1, 0, 0, 0)
+        t.States.Change(NurturingPetStates.Idle, NurturingPetStates.SubGrow);     // vfunc_12: vfunc_59(1, 0, 0xa8, 0)
+    }
+
+    /// <summary>The pet's name tag (vfunc_124's vfunc_76, for a row with its nametag flag) and balloon actor, once their
+    /// layers are there.</summary>
+    void Attach(Tracked t)
+    {
+        if (!t.Tagged && NameTagsLayer() is { } tags)
+        {
+            tags.AddNpc(t.Actor.Root, t.Actor.Root.GetNodeOrNull<Node3D>(BodyPath), t.Row);
+            t.Tagged = true;
+        }
+        if (!t.Ballooned && Balloons() is { } b)
+        {
+            b.AddSpawnObject(t.Pet.ObjectId, () => Anchor(t));
+            t.Ballooned = true;
+        }
+    }
+
+    LiveNameTags NameTagsLayer() => NameTags != null ? NameTags() : GetTree()?.GetFirstNodeInGroup(LiveNameTags.Group) as LiveNameTags;
+
+    /// <summary>CubeSpawnObject::SetAnimState (@0x140a4f2b0): PlayAnimation(m_mapAnim's name, 1, false, false); a new sequence
+    /// starts its EndOfSequence time, the one already playing goes on.</summary>
+    static void SetAnimState(Tracked t, int anim)
+    {
+        var name = NurturingPetStates.AnimName(anim);
+        if (name == null || !IsInstanceValid(t.Actor.Root)) return;
+        bool same = t.Actor.Sequence == name;
+        if (t.Actor.PlayAnimation(name) && !same) t.SequenceLeft = t.Actor.SequenceLength;
+    }
+
+    /// <summary>The pet's vfunc_10 anchor: its model's "Eff_UI" dummy, its position without one.</summary>
+    Vector3 Anchor(Tracked t) =>
+        !IsInstanceValid(t.Actor.Root) ? Vector3.Zero
+        : DummyAnchor.Point(t.Row.EffectDummies, "Eff_UI", t.Model, "Scene Root") ?? t.Actor.Root.GlobalPosition;
+
+    /// <summary>CNurturingCubeObject::vfunc_5 (@0x14122b9f0): the pet's direction z is the cube's new rotation.</summary>
+    void OnTurned(FunctionCubes.Cube cube)
+    {
+        if (cube.Nurture?.Pet is { } pet && pets.TryGetValue(pet, out var t) && IsInstanceValid(t.Actor.Root))
+            t.Actor.Pose(new Ms2.Formats.Model.Vec3(t.At.X, t.At.Y, t.At.Z), cube.Rotation);
     }
 
     void OnPetRemoved(FunctionCubes.Cube cube, FunctionCubes.Pet pet)
@@ -185,6 +252,8 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
         pets.Remove(t.Pet);
         byActor.Remove(t.BarActor);
         if (t.Bar != null) controller?.Release(t.Pet.ObjectId);
+        if (t.Ballooned) Balloons()?.RemoveSpawnObject(t.Pet.ObjectId);
+        if (t.Tagged && IsInstanceValid(t.Actor.Root)) NameTagsLayer()?.Remove(t.Actor.Root);
         if (IsInstanceValid(t.Actor.Root)) t.Actor.Root.QueueFree();
     }
 
@@ -196,7 +265,15 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
     {
         var grid = Viewer != null && IsInstanceValid(Viewer) ? Viewer.Cubes?.Cells.Functions : null;
         if (grid != cubes) { if (grid == null) Unbind(); else Bind(grid); }
-        if (controller == null || pets.Count == 0) return;
+        if (pets.Count == 0) return;
+        foreach (var t in pets.Values)
+        {
+            if (!t.Tagged || !t.Ballooned) Attach(t);
+            // the sequence's end, then the state's update (StateIdleSpawnObject::vfunc_3)
+            if (t.SequenceLeft > 0 && (t.SequenceLeft -= delta) <= 0) t.States.EndOfSequence();
+            t.States.Update();
+        }
+        if (controller == null) return;
         bool any = false;
         foreach (var t in pets.Values)
         {

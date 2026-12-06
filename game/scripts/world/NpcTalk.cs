@@ -221,6 +221,9 @@ public sealed partial class NpcTalk : Node
                 scriptsRead = System.Threading.Tasks.Task.Run(() => NewScripts(packs, language));
     }
 
+    /// <summary>FUN_1401aa6a0: the npc's "title name" from the shared script table.</summary>
+    internal static string NpcDisplayName(PackSet packs, int npcId) => Scripts(packs).NpcDisplayName(npcId);
+
     static NpcScriptTable Scripts(PackSet packs)
     {
         if (scripts is { } done) return done;

@@ -332,7 +332,7 @@ public sealed class ChatBalloonController : UiController
     /// Entity::vfunc_8 (@0x1418fb5e0) over TimerEntity's (@0x140f49540) and Entity's (@0x140f490b0), with n the actor's
     /// IsDead: 1 hides the balloon.
     /// </summary>
-    int HideTest(Entity e)
+    public int HideTest(Entity e)
     {
         if (!SceneShowsBalloons()) return 1;
         var a = e.Actor;

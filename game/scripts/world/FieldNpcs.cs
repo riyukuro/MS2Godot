@@ -212,6 +212,9 @@ public sealed class FieldNpcs
 
         /// <summary>The sequence it plays (m_currentSequenceID's name), null before the first.</summary>
         public string Sequence { get; private set; }
+        /// <summary>The length in seconds of the sequence <see cref="PlayAnimation(string, bool)"/> last started (its
+        /// EndOfSequence time), 0 before the first.</summary>
+        public double SequenceLength { get; private set; }
 
         readonly Node3D body;   // Place's "Body": the entity's z rotation turns it
         float yaw = float.NaN;  // the turn Pose last gave the body (radians)
@@ -266,6 +269,7 @@ public sealed class FieldNpcs
             if (force) player.Seek(0, true);
             else owner.Gate?.Played(player);
             Sequence = sequence;
+            SequenceLength = a.Length;
             return true;
         }
     }

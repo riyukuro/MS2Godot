@@ -15,7 +15,8 @@ namespace Ms2Godot.Tests;
 /// Check (res://tests/field_cubes.tscn) of the house's run-time cube layer (world/FieldCubes) on the house map
 /// (62000000_UGC, 625 floor cubes at z 0, x and y -24..0), built as Field builds a house (FieldBuilder.IndexCubes):
 /// a preset cube placed on the floor is drawn and a ground ray (groups 0x389) hits its body at its top; turned 90 degrees it
-/// is still hit and its node is turned; replaced by another preset it is hit; a NIF item gets its NIF shapes; removed, the
+/// is still hit and its node is turned; replaced by another preset it is hit; a NIF item gets its NIF shapes; a nurturing
+/// nest function cube is drawn (its preset), an InstallNPC one is not; removed, the
 /// ray falls to the floor under it. A placed cube at a floor key takes the floor cube's draws and shapes (a ray hits the
 /// placed body) and a remove without keep brings them back. The area rule (CubeCellMap.SetHome, area 10) turns the outer
 /// floor tiles off (a ray at (-24, -24) misses, its draws are folded) and keeps the inner ones, with three wall boxes;
@@ -29,6 +30,8 @@ public partial class FieldCubesCheck : Node3D
     const string MapName = "62000000_UGC";
     // presets with generatePhysX (a 150 cube box) and a NIF asset without, in both data sets
     const int Preset = 50100101, Preset2 = 50100151, NifItem = 50200701;
+    // a nurturing nest (a function cube with a NIF preset) and an InstallNPC function cube (a fan with a preset), in both data sets
+    const int Nest = 50400341, Maid = 50300007;
     const uint GroundGroups = 0x389;
     const float Top = 150f;   // a cube's top above its entity
 
@@ -116,6 +119,15 @@ public partial class FieldCubesCheck : Node3D
             Expect(body is { ShapeCount: > 0 }, $"NIF item shapes {body?.ShapeCount ?? 0}");
             if (body != null) Expect((body.CollisionLayer & GroundGroups) != 0, $"NIF item layer {body.CollisionLayer}");
         }));
+        int nest = Key(-11, -5, 1), maid = Key(-14, -5, 1);
+        steps.Add(("function cubes", () => { cells.Place(nest, Item(Nest), Exists, 0); cells.Place(maid, Item(Maid), Exists, 0); }, () =>
+        {
+            Expect(cubes?.NodeAt(nest) is { Visible: true }, "nest function cube drawn (its preset)");
+            var mc = Net.LiveSession.InstallObjectOf(Maid)?.Object.Cube;
+            Expect(cubes?.NodeAt(maid) == null, $"InstallNPC function cube not drawn (control type {mc?.ControlType}, enabled {mc?.Enabled})");
+        }));
+        steps.Add(("function cubes remove", () => { cells.RemoveCube(nest, true); cells.RemoveCube(maid, true); }, () =>
+            Expect(cubes?.NodeAt(nest) == null, "removed nest has no node")));
         steps.Add(("replace", () => cells.Replace(on, Item(Preset2), Exists, 0), () =>
         {
             ExpectTop(-5, -5, 1, cubes?.BodyAt(on), "replaced preset");

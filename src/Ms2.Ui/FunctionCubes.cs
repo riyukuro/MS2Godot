@@ -55,6 +55,8 @@ public sealed class FunctionCubes
         public long Owner { get; internal set; }
         /// <summary>The entity position (property 0xfd95ca52): the cube's cell times 150 (CreateCube's ptCell).</summary>
         public Vector3 Position { get; internal set; }
+        /// <summary>The entity's z rotation in degrees (property 0x68c7c29d; CreateCube's ptRot.z = fRot, FUN_1410c2840's turn).</summary>
+        public float Rotation { get; internal set; }
         /// <summary>The sequence the last state change played (vfunc_10's PlayAnimation), "" for none.</summary>
         public string Sequence { get; internal set; } = "";
         /// <summary>The sound the last state change started (vfunc_11), "" for none.</summary>
@@ -142,6 +144,9 @@ public sealed class FunctionCubes
     public Action<Cube, Pet> PetAdded, PetRemoved;
     /// <summary>A nest with a pet took a record (vfunc_1 / vfunc_14 → the pet's FUN_140a4f230(m_nE0, m_nE8)): the bar's values.</summary>
     public Action<Cube, Pet> NurtureChanged;
+    /// <summary>A nest with a pet was turned (<see cref="Turn"/>): the pet's direction z is the cube's new
+    /// <see cref="Cube.Rotation"/> (CNurturingCubeObject::vfunc_5 → the pet's vfunc_21).</summary>
+    public Action<Cube> Turned;
 
     /// <summary>FUN_1408a0190 (@0x1408a0190, ugcmapdata_1.cpp:85-92): an item subtype's object code: 3 is 1, 4 is 2, 5 to 7
     /// are 4, else 0.</summary>
@@ -159,7 +164,7 @@ public sealed class FunctionCubes
     /// the row, plays the default state as at creation (vfunc_12(m_nState, true)), and AddCube passes on the pending
     /// cube's state when a record had set one (vfunc_14 → vfunc_12(state, false)). Null when no cube was made.
     /// </summary>
-    public Cube Place(int cellKey, int itemSubtype, ObjectData obj, int itemId, long owner, Vector3 position)
+    public Cube Place(int cellKey, int itemSubtype, ObjectData obj, int itemId, long owner, Vector3 position, float rotation = 0)
     {
         if (obj == null || !obj.Cube.Enabled) return null;
         int objCode = ObjCodeOf(itemSubtype);
@@ -168,6 +173,7 @@ public sealed class FunctionCubes
         var c = new Cube
         {
             Id = id, Data = obj.Cube, CellKey = cellKey, Kind = obj.Cube.ControlType, ItemId = itemId, Owner = owner, Position = position,
+            Rotation = rotation,
             ByActionKey = obj.Cube.StateChangeAction == 1 && obj.Cube.ControlType is 3 or 9,
             ByAttack = obj.Cube.ControlType == 3 && obj.Cube.StateChangeAction == 2,
         };
@@ -261,6 +267,23 @@ public sealed class FunctionCubes
         }
     }
 
+    /// <summary>
+    /// FUN_141232330 (@0x141232330, functioncubeobject.cpp:2937-2950), from FUN_1410c2840's turn of the cube at a cell: the
+    /// first function cube of that cell key (m_nArg) takes vfunc_5(degrees). Only the nest's (CNurturingCubeObject::vfunc_5
+    /// @0x14122b9f0) does anything: its pet faces the new z (<see cref="Turned"/>). False without a cube there.
+    /// </summary>
+    public bool Turn(int cellKey, float degrees)
+    {
+        foreach (var c in cubes.Values)
+        {
+            if (c.CellKey != cellKey) continue;
+            c.Rotation = degrees;
+            if (c.Nurture?.Pet != null) Turned?.Invoke(c);
+            return true;
+        }
+        return false;
+    }
+
     /// <summary>RemoveCube (@0x141230df0): the cube of the id leaves the table (with its entity). True when one was there.
     /// The pending cube of the id stays, as in the client.</summary>
     public bool Remove(int itemSubtype, int cellKey) => Remove(Key(ObjCodeOf(itemSubtype), cellKey));
@@ -349,6 +372,33 @@ public sealed class FunctionCubes
     /// <summary>The record reader's question: is the record of this id a nurturing cube's (CNurturingCubeObject::vfunc_1
     /// reads its pet fields)? The table's kind 0xd, the cube or its pending twin.</summary>
     public bool IsNurturing(int index, string id) => (Find(id) ?? FindPending(id))?.Kind == 0xd;
+
+    /// <summary>The 0x0B/0x0C/0x0E handler's question (functioncubeobject.cpp:2562-2570): is the owner the own pc and the id a
+    /// nurturing cube in m_mapCubes (not a pending one)? Only then does the client read the daily records.</summary>
+    public static bool OwnNurture(FunctionCubes cubes, long owner, string id, long ownCharacterId) =>
+        owner == ownCharacterId && cubes?.Find(id) is { Kind: 0xd, Nurture: not null };
+
+    /// <summary>The notice FUN_14122c460 shows: the key (a common string, formatted with the pet's npc name and, unless
+    /// <see cref="Counted"/> is false, the day's count and its maximum).</summary>
+    public readonly record struct NurtureNotice(string Key, int NpcId, bool Counted, uint Done, uint Max);
+
+    /// <summary>
+    /// FUN_14122c460(nMode) (@0x14122c460): with the nest's pet, its bar again (FUN_140a4f230(m_nE0, m_nE8), <see cref="NurtureChanged"/>);
+    /// then mode 0 on the own home (the cube map's owner account is the pc's) says the pet ate, "s_msg_nurturing_eat_success_nocount"
+    /// when NurturingEatMaxCount is 0, else "s_msg_nurturing_eat_success" with the fed count (m_list1650) of the maximum; on another's
+    /// home it says it played, "s_msg_nurturing_play_success" with the played count (m_list1680) of NurturingPlayMaxCount. Mode 1
+    /// updates the bar only. Null for no notice.
+    /// </summary>
+    public NurtureNotice? NurtureDone(string id, int mode, bool ownHome, int eaten, int played, uint eatMax, uint playMax)
+    {
+        if (Find(id) is not { Nurture: { Pet: { } pet } } c) return null;
+        NurtureChanged?.Invoke(c, pet);
+        if (mode != 0) return null;
+        if (!ownHome) return new NurtureNotice("s_msg_nurturing_play_success", pet.NpcId, true, (uint) played, playMax);
+        return eatMax == 0
+            ? new NurtureNotice("s_msg_nurturing_eat_success_nocount", pet.NpcId, false, 0, 0)
+            : new NurtureNotice("s_msg_nurturing_eat_success", pet.NpcId, true, (uint) eaten, eatMax);
+    }
 
     /// <summary>The record reader's other question: has ReadCubeState a cube or a pending twin for this id (neither drops the
     /// record, functioncubeobject.cpp:2607-2612)?</summary>
