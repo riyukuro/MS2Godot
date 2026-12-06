@@ -17,11 +17,13 @@ public partial class HudScene
 
     bool ReportOpen => report != null && !report.IsClosed;
 
-    /// <summary>Open the report window on a character (OpenDialog(0x4e86) after SetCharacterTarget); an open one is retargeted.</summary>
+    /// <summary>Open the report window on a character: CClientPlatformBase::vfunc_48 (@0x140c75e70) returns when the report
+    /// dialog is already open (FUN_141924630() == 1), so an open window keeps its target; else SetCharacterTarget, the open
+    /// (FUN_141924680) and PlaySystemSound("PremiumShop_ReportSiren").</summary>
     void OpenReportCharacter(long characterId, string name)
     {
         if (string.IsNullOrEmpty(name)) return;
-        if (ReportOpen) { report.Close(); }
+        if (ReportOpen) return;
         if (reportMovie != null) { reportMovie.Host.Unload(); reportMovie.QueueFree(); reportMovie = null; }
         var c = new ReportDialogController
         {
@@ -40,5 +42,6 @@ public partial class HudScene
         reportMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         GD.Print($"report: load={reportMovie.Loaded} target={name}");
         uiRoot.AddChild(reportMovie);
+        FieldAudio.Instance?.PlayUi(ReportDialogController.SirenSound);
     }
 }

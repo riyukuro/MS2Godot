@@ -22,6 +22,8 @@ namespace Ms2.Ui.Hud;
 public sealed class ReportDialogController : UiController, IMessageBoxListener
 {
     public const int UiId = 0x4e86;
+    /// <summary>s_strReportSiren (ms2clientplatformbase.cpp:29): the system sound CClientPlatformBase::vfunc_48 plays on the open.</summary>
+    public const string SirenSound = "PremiumShop_ReportSiren";
 
     public override string Movie => "uireportdialog";
     protected override string EntityMethod => "SetMode";
