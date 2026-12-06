@@ -139,6 +139,8 @@ public partial class LiveSession
     public readonly Ms2.Ui.QuestAdditionalRewards QuestRewards = new();
     /// <summary>The game event list's LevelUpPackage (Ms2.Ui.LevelUpPackageRule, CGameRule m_b40 / m_b48): the level-up package dialog's quests.</summary>
     public readonly Ms2.Ui.LevelUpPackageRule LevelUpPackage = new();
+    /// <summary>The game event list's BlueMarble (CGameRule's blue marble event context): the board reward table of the blue marble window.</summary>
+    public readonly Ms2.Ui.BlueMarbleEventRule BlueMarble = new();
     /// <summary>The stamp events of the game event list (CGameRule::GetStampEvent).</summary>
     public readonly Ms2.Ui.StampEvents StampEvents = new();
     Func<int, bool> stampFlag;
@@ -967,6 +969,7 @@ public partial class LiveSession
         ShutdownItems.Apply(m);
         QuestRewards.Apply(m);
         LevelUpPackage.Apply(m);
+        BlueMarble.Apply(m);
         StampEvents.Apply(m);
         DungeonExtraRewards.Apply(m);
         DungeonRoomEvents.Apply(m);

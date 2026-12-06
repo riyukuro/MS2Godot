@@ -15,11 +15,17 @@ public partial class HudScene
     void OnTalkDialogOpen(string dialog, string argument)
     {
         if (string.Equals(dialog, "StartGambleDialog", StringComparison.OrdinalIgnoreCase)) { StartGamble(); return; }   // uitalkcinematic.cpp:1146: sent, not queued
+        if (string.Equals(dialog, "RouletteDialog", StringComparison.OrdinalIgnoreCase)) { StartRoulette(argument); return; }   // :1133: sent, not queued
         if (string.Equals(dialog, "CloseGambleDialog", StringComparison.OrdinalIgnoreCase)) { CloseGambleDialog(); return; }   // :1152
         if (beautyTalk != null && beautyTalk.Run(dialog, argument)) return;   // BeautyShopDialog / BeautyStyleDialog (uitalkcinematic.cpp:1186-1193): not queued
         if (string.Equals(dialog, "CloseMaidDialog", StringComparison.OrdinalIgnoreCase)) { CloseMaidDialog(); return; }   // CloseDialog(0x4e9d) (:1167)
         Ms2Godot.Net.LiveSession.Instance?.TalkDialogs.Dispatch(dialog, argument);
     }
+
+    /// <summary>RouletteDialog (uitalkcinematic.cpp:1133): BonusGame mode 0 with the atoi of the argument. The roulette window
+    /// itself (0x4e6d) and the spin the cinematic component sends (BonusGame 2) have no port yet.</summary>
+    void StartRoulette(string argument)
+        => Ms2Godot.Net.LiveSession.Instance?.SendTalk(new Ms2.Net.Packets.BonusGameRequest(Ms2.Net.Packets.BonusGameRequest.LoadCommand, Ms2.Formats.World.ReservedWords.Atoi(argument ?? "")));
 
     void BindTalkDialogs(Ms2Godot.Net.LiveSession live)
     {

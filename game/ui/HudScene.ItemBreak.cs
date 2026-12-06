@@ -43,16 +43,19 @@ public partial class HudScene
             return ItemBreakOpen && itemBreak.Id == id ? id : 0;
         }
         if (name.Equals("WeddingBillboardDialog", StringComparison.OrdinalIgnoreCase)) return OpenWeddingBillboard();
+        if (OpenMinigameDialog(name) is var mini and not 0) return mini;
         NotApplied.Print($"interact dialog '{name}' value '{value}': not ported (STILL-OPEN)");
         return 0;
     }
 
     bool InteractDialogClosed(int id) =>
-        id == WeddingBillboardDialogController.UiId ? !WeddingBillboardOpen
+        id is BlueMarbleGameDialogController.UiId or CardReverseGameDialogController.UiId or GameMakerMainDialogController.UiId ? MinigameDialogClosed(id)
+        : id == WeddingBillboardDialogController.UiId ? !WeddingBillboardOpen
         : id is not (ItemBreakDialogController.UiId or ItemBreakDialogController.DonationUiId) || !ItemBreakOpen || itemBreak.Id != id;
 
     void CloseInteractDialog(int id)
     {
+        if (id is BlueMarbleGameDialogController.UiId or CardReverseGameDialogController.UiId or GameMakerMainDialogController.UiId) { CloseMinigameDialog(id); return; }
         if (id == WeddingBillboardDialogController.UiId) { if (WeddingBillboardOpen) weddingBillboard.Close(); return; }
         if (!InteractDialogClosed(id)) itemBreak.Close();
     }

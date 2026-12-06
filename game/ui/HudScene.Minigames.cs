@@ -1,0 +1,303 @@
+using System;
+using Godot;
+using Ms2.Net.Packets;
+using Ms2.Quest;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+
+namespace Ms2Godot.Ui;
+
+/// <summary>
+/// The minigame dialogs' host: the arcade (0x4efd main window, 0x4efc life bar, 0x4f82 text effect, the 0x4ee4 score dialog the
+/// PlayArcade packet drives), the blue marble (0x4f15), the card reverse game (0x4f02), the game maker console (0x4f6f) and the
+/// UGC PvP control (0x4f64). Each dialog's controller is made on first use, as the client's Unk_SSGGetDialog finds its object,
+/// and its movie is loaded by <c>FUN_141924680</c> (no local player, no dialog).
+/// STILL-OPEN: where the client creates these dialog objects (Unk_SSGGetDialog's lookup) is not traced; the controllers here exist
+/// from the first packet or open. The PlayArcade mode 0 HUD hiding (SetHideReason(2), CUIService::FUN_141add0b0 of 0x4e3d and
+/// 0x4e51, SetMovieLayerVisible(8), the HP bar refresh), mode 14's player state flag 0x200 and mode 2's result dialog 0x4ee5
+/// (UIDarkStreamResultDialog has no controller) are engine plumbing this HUD does not have.
+/// </summary>
+public partial class HudScene
+{
+    ArcadeMainDialogController arcadeMain;       MovieDialog arcadeMainMovie;
+    ArcadeLifeBarController arcadeLife;          MovieDialog arcadeLifeMovie;
+    ArcadeTextEffectDialogController arcadeText; MovieDialog arcadeTextMovie;
+    GameMakerMainDialogController gameMaker;     MovieDialog gameMakerMovie;
+    UgcPvpControlDialogController ugcPvp;        MovieDialog ugcPvpMovie;
+    CardReverseGameDialogController cardReverse; MovieDialog cardReverseMovie;
+    BlueMarbleGameDialogController blueMarble;   MovieDialog blueMarbleMovie;
+    bool minigamesWatched;
+    Action unwatchMinigames;                     // WatchMinigames' handlers, removed as the HUD leaves the tree
+
+    bool ArcadeMainOpen => arcadeMain is { IsClosed: false } && arcadeMainMovie != null;
+    bool BlueMarbleOpen => blueMarble is { IsClosed: false } && blueMarbleMovie != null;
+    bool CardReverseOpen => cardReverse is { IsClosed: false } && cardReverseMovie != null;
+    bool GameMakerOpen => gameMaker is { IsClosed: false } && gameMakerMovie != null;
+
+    /// <summary>The movie of a controller (FUN_141924680): none without a local player; <paramref name="set"/> keeps it, and the
+    /// controller's unload frees it.</summary>
+    MovieDialog MountMini(UiController c, Func<MovieDialog> get, Action<MovieDialog> set)
+    {
+        if (!hudModel.HasLocalPlayer || get() != null) return get();
+        if (GuideRefusesOpen(c.TypeName)) return null;
+        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        set(m);
+        c.Unloaded += () =>
+        {
+            m.Host.Unload();
+            m.QueueFree();
+            if (get() == m) set(null);
+        };
+        uiRoot.AddChild(m);
+        return m;
+    }
+
+    string FormatKey(string key, params object[] args) => ClientFormat.Format(hudModel.Tables.Common(key) ?? key, args);
+
+    void WatchMinigames()
+    {
+        if (minigamesWatched || Ms2Godot.Net.LiveSession.Instance is not { } live) return;
+        minigamesWatched = true;
+        Action<PlayArcadeMessage> arcade = OnPlayArcade;
+        Action<MapleopolyMessage> marble = m => { if (BlueMarbleOpen) blueMarble.OnMessage(m); };
+        Action<CardReverseMessage> cards = m => { if (CardReverseOpen) cardReverse.OnMessage(m); };
+        Action<UgcPvpControl> pvp = m => EnsureUgcPvp().OnControl(m);
+        Action<int> talkOpen = id => { if (id is BlueMarbleGameDialogController.UiId or CardReverseGameDialogController.UiId) OpenInteractDialog(id == BlueMarbleGameDialogController.UiId ? "BlueMarbleGameDialog" : "CardReverseGameDialog", ""); };
+        Action<int> talkClose = id => CloseInteractDialog(id);
+        live.PlayArcadeReceived += arcade;
+        live.MapleopolyReceived += marble;
+        live.CardReverseReceived += cards;
+        live.UgcPvpControlReceived += pvp;
+        live.TalkUiOpen += talkOpen;
+        live.TalkUiClose += talkClose;
+        unwatchMinigames = () =>
+        {
+            live.PlayArcadeReceived -= arcade;
+            live.MapleopolyReceived -= marble;
+            live.CardReverseReceived -= cards;
+            live.UgcPvpControlReceived -= pvp;
+            live.TalkUiOpen -= talkOpen;
+            live.TalkUiClose -= talkClose;
+            minigamesWatched = false;
+        };
+    }
+
+    // ---- the arcade ------------------------------------------------------------------------------------------------------
+
+    /// <summary>CSceneStateGame::OnPlayArcade (@0x141734e00, scenestategame.cpp:8208): the score dialog's modes, then the packet
+    /// goes to the arcade window, the life bar and the text effect.</summary>
+    void OnPlayArcade(PlayArcadeMessage m)
+    {
+        switch (m.Mode)
+        {
+            case PlayArcadeMessage.Start:
+            {
+                var s = EnsureScoreDialog();
+                s.SetCur(0);
+                s.SetOffsetY(-80);
+                s.SetAlign(6);
+                if (m.Type == 3) { s.SetOffsetY(100); s.SetAlign(1); }
+                OpenScoreDialog(s);
+                break;
+            }
+            case PlayArcadeMessage.ScoreUpdate: EnsureScoreDialog().SetCur(m.Score); break;
+            case PlayArcadeMessage.ResultMode:
+            case PlayArcadeMessage.CloseScore:
+                if (ScoreDialogOpen) scoreDialog.Close();
+                break;
+            case PlayArcadeMessage.ScoreDialog:
+            {
+                var s = EnsureScoreDialog();
+                s.SetCur(0);
+                if (m.Align == 1) { s.SetOffsetY(0); s.SetAlign(1); }
+                else if (m.Align == 2) { s.SetOffsetY(-80); s.SetAlign(6); }
+                OpenScoreDialog(s);
+                break;
+            }
+        }
+        EnsureArcadeMain().OnPlayArcade(m);
+        EnsureArcadeLife().OnPlayArcade(m);
+        EnsureArcadeText().OnPlayArcade(m);
+    }
+
+    DarkStreamScoreDialogController EnsureScoreDialog() => ScoreDialogOpen ? scoreDialog : (scoreDialog = new DarkStreamScoreDialogController());
+
+    void OpenScoreDialog(DarkStreamScoreDialogController s)
+    {
+        if (scoreDialogMovie == null) OpenScoreBoardDialog(s);
+    }
+
+    ArcadeMainDialogController EnsureArcadeMain()
+    {
+        if (arcadeMain is { IsClosed: false }) return arcadeMain;
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        var c = new ArcadeMainDialogController
+        {
+            // STILL-OPEN: CGameEventValueArcadeOpen is not decoded (GameEvent.cs skips it), so the event arcades stay unlisted; the
+            // ranking source (the web "api:/rank/arcade" and the in-game ranking service) is not in this client: RankingSource stays null.
+            SeasonRegion = () => 0,
+            Player = () => live?.Me?.User == null ? null : (live.Me.Dead, live.SelfInBattle, live.FieldId ?? 0),
+            Notice = id => SystemNoticeText(hudModel.Tables.Common(id)),
+            ShowBox = MessageBoxQueue.Show,
+            Send = p => live?.SendMinigame(p),
+        };
+        c.OpenRequested = () => MountMini(c, () => arcadeMainMovie, m => arcadeMainMovie = m);
+        return arcadeMain = c;
+    }
+
+    ArcadeLifeBarController EnsureArcadeLife()
+    {
+        if (arcadeLife is { IsClosed: false }) return arcadeLife;
+        var c = new ArcadeLifeBarController();
+        c.OpenRequested = () => MountMini(c, () => arcadeLifeMovie, m => arcadeLifeMovie = m);
+        return arcadeLife = c;
+    }
+
+    ArcadeTextEffectDialogController EnsureArcadeText()
+    {
+        if (arcadeText is { IsClosed: false }) return arcadeText;
+        var c = new ArcadeTextEffectDialogController { Format = (key, n) => FormatKey(key, n) };
+        c.OpenRequested = () => MountMini(c, () => arcadeTextMovie, m => arcadeTextMovie = m);
+        return arcadeText = c;
+    }
+
+    /// <summary>The game menu entry 6 (CUIService::ToggleDialog(0x4efd)): the window opens, loads and asks for the ranking.</summary>
+    void ToggleArcadeMain()
+    {
+        if (ArcadeMainOpen) { arcadeMain.Close(); return; }
+        EnsureArcadeMain().OpenRequested();
+    }
+
+    /// <summary>UISceneGame::vfunc_49 (uiscenegame.cpp:225): the scene leave clears the arcade window's scores.</summary>
+    void CloseArcadeOnSceneLeft()
+    {
+        if (ArcadeMainOpen) arcadeMain.Close();      // a closable dialog (CloseClosableDialogs)
+        arcadeMain?.ClearScores();
+    }
+
+    // ---- the UGC PvP control, the game maker ----------------------------------------------------------------------------------
+
+    UgcPvpControlDialogController EnsureUgcPvp()
+    {
+        if (ugcPvp is { IsClosed: false }) return ugcPvp;
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        var c = new UgcPvpControlDialogController { Send = p => live?.SendMinigame(p) ?? false };
+        c.OpenRequested = () => MountMini(c, () => ugcPvpMovie, m => ugcPvpMovie = m);
+        return ugcPvp = c;
+    }
+
+    GameMakerMainDialogController EnsureGameMaker()
+    {
+        if (gameMaker is { IsClosed: false }) return gameMaker;
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        return gameMaker = new GameMakerMainDialogController
+        {
+            Send = p => live?.SendMinigame(p) ?? false,
+            ChooseFile = ChooseLuaFile,
+            ReadFile = path => { try { return System.IO.File.ReadAllText(path); } catch (Exception) { return null; } },
+        };
+    }
+
+    /// <summary>The "Lua Script" open dialog (GameMakerMainDialogController.Filter).</summary>
+    void ChooseLuaFile(Action<(string Path, string FileName)?> done)
+    {
+        var d = new FileDialog
+        {
+            FileMode = FileDialog.FileModeEnum.OpenFile, Access = FileDialog.AccessEnum.Filesystem, UseNativeDialog = false,
+            Filters = new[] { "*.lua ; Lua Script" },
+        };
+        bool answered = false;
+        void Answer((string, string)? r)
+        {
+            if (answered) return;
+            answered = true;
+            d.QueueFree();
+            done(r);
+        }
+        d.FileSelected += p => Answer((p, System.IO.Path.GetFileName(p)));
+        d.Canceled += () => Answer(null);
+        AddChild(d);
+        d.PopupCentered(new Vector2I(720, 480));
+    }
+
+    // ---- the interact objects' and talk ui dialogs --------------------------------------------------------------------------
+
+    /// <summary>The dialog of a UI interact object or NPC talk ui named BlueMarbleGameDialog, CardReverseGameDialog or
+    /// GameMakerMainDialog (CUIService::OpenDialog; an open one stays): its ui class id, or 0.</summary>
+    int OpenMinigameDialog(string name)
+    {
+        if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print($"minigame {name}: needs the live session"); return 0; }
+        if (name.Equals("BlueMarbleGameDialog", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!BlueMarbleOpen)
+            {
+                if (blueMarble is { IsClosed: false }) return 0;
+                var c = new BlueMarbleGameDialogController
+                {
+                    Send = p => live.SendMinigame(p),
+                    ShowBox = MessageBoxQueue.Show,
+                    SystemNotice = SystemNoticeText,
+                    ReplaceObjectAndValueWords = ReplaceWords,
+                    ItemCountOf = id => inventory?.BagCountOf(id) ?? 0,
+                    Rewards = () => live.BlueMarble.Rewards,
+                };
+                blueMarble = c;
+                MountMini(c, () => blueMarbleMovie, m => blueMarbleMovie = m);
+            }
+            return BlueMarbleOpen ? BlueMarbleGameDialogController.UiId : 0;
+        }
+        if (name.Equals("CardReverseGameDialog", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!CardReverseOpen)
+            {
+                var c = new CardReverseGameDialogController
+                {
+                    Send = p => live.SendMinigame(p),
+                    ShowBox = MessageBoxQueue.Show,
+                    ReplaceObjectAndValueWords = ReplaceWords,
+                    FormatNotice = (key, item, n) => FormatKey(key, item, n),
+                };
+                cardReverse = c;
+                MountMini(c, () => cardReverseMovie, m => cardReverseMovie = m);
+            }
+            return CardReverseOpen ? CardReverseGameDialogController.UiId : 0;
+        }
+        if (name.Equals("GameMakerMainDialog", StringComparison.OrdinalIgnoreCase))
+        {
+            var c = EnsureGameMaker();
+            MountMini(c, () => gameMakerMovie, m => gameMakerMovie = m);
+            return GameMakerOpen ? GameMakerMainDialogController.UiId : 0;
+        }
+        return 0;
+    }
+
+    string ReplaceWords(string s) =>
+        hudModel.Tables.ReservedWords.ReplaceValueWords(hudModel.Tables.ReservedWords.ReplaceObjectWords(s), hudModel.HasLocalPlayer ? hudModel.Player.Name : null);
+
+    bool MinigameDialogClosed(int id) => id switch
+    {
+        BlueMarbleGameDialogController.UiId => !BlueMarbleOpen,
+        CardReverseGameDialogController.UiId => !CardReverseOpen,
+        GameMakerMainDialogController.UiId => !GameMakerOpen,
+        _ => true,
+    };
+
+    void CloseMinigameDialog(int id)
+    {
+        if (id == BlueMarbleGameDialogController.UiId && BlueMarbleOpen) blueMarble.RequestClose();
+        else if (id == CardReverseGameDialogController.UiId && CardReverseOpen) cardReverse.Close();
+        else if (id == GameMakerMainDialogController.UiId && GameMakerOpen) gameMaker.Close();
+    }
+
+    // the live run's steps
+    internal bool BlueMarbleOpenScripted() => OpenMinigameDialog("BlueMarbleGameDialog") != 0;
+    internal bool CardReverseOpenScripted() => OpenMinigameDialog("CardReverseGameDialog") != 0;
+    internal bool GameMakerOpenScripted() => OpenMinigameDialog("GameMakerMainDialog") != 0;
+    internal bool ArcadeMainOpenScripted() { ToggleArcadeMain(); return ArcadeMainOpen; }
+    internal string MinigameState =>
+        $"arcade={(arcadeMain == null ? "none" : $"open={ArcadeMainOpen} region={arcadeMain.Region} games={arcadeMain.Games.Count}")} " +
+        $"life={(arcadeLife == null ? "none" : $"{arcadeLife.Life}/{arcadeLife.MaxLife}")} score={ScoreDialogText()} " +
+        $"marble={(blueMarble == null ? "none" : $"open={BlueMarbleOpen} pos={blueMarble.Position} dice={blueMarble.FreeDice} idle={blueMarble.Idle}")} " +
+        $"cards={(cardReverse == null ? "none" : $"open={CardReverseOpen} deck={cardReverse.Deck.Count} picks={cardReverse.PicksLeft}")} " +
+        $"maker={GameMakerOpen} pvp={(ugcPvp == null ? "none" : string.Join("", ugcPvp.Flags))}";
+}

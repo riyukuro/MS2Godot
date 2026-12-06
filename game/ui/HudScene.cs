@@ -4001,6 +4001,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchTrades();
         WatchStorage();
         WatchBirthday();
+        WatchMinigames();
         WatchAllianceQuest();
         WatchEnchantScroll();
         WatchBlackMarket();
@@ -4106,6 +4107,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == WeddingDialogController.UiId) ToggleWedding();
         else if (id == QuestPostBoxDialogController.UiId) ToggleQuestPostBox();   // the quest button's OnQuest
         else if (id == AttendGiftDialogController.UiId) ToggleAttendGift();    // entry 38 "attend"
+        else if (id == ArcadeMainDialogController.UiId) ToggleArcadeMain();   // entry 6 "arcade"
         else if (id == GameRankingDialogController.UiId) ToggleGameRanking();   // entry 29 "ranking"
         else if (id == GamePadMenuController.UiId) ToggleGamePadMenu();   // key row 800004, UIGamePadMenuDialog
         else if (id == PetSystemDialogController.UiId) TogglePetSystem();     // entry 39 "pet", key row 400035

@@ -125,6 +125,7 @@ public partial class HudScene
     {
         CloseDungeonLobby();
         CloseBossBar();
+        CloseArcadeOnSceneLeft();
         ClosingPhotoWindow().OnSceneLeft();
         RewardWindow().OnSceneLeft();
     }
