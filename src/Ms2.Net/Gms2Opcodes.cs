@@ -384,7 +384,7 @@ static class Gms2Opcodes {
         [Outbound.RequestCube] = 0x37,
         [Outbound.RequestHome] = 0x52,
         [Outbound.RequestReport] = 0x53,         // data/names/opcodes-kms2.tsv: send 0x52 -> 0x53 RequestReport (shift +1, confirmed)
-        [Outbound.HomeAction] = 0x90,            // upstream RecvOp.HomeAction
+        [Outbound.HomeAction] = 0x91,            // upstream RecvOp.HomeAction 0x0091 (0x90 is unhandled there)
         [Outbound.Maid] = 0x63,                  // send 0x62 -> 0x63 Maid (shift +1)
         [Outbound.MaidCraftItem] = 0x69,         // send 0x68 -> 0x69 MaidCraftItem (shift +1; upstream RequestManufacturer)
         [Outbound.TreeWatering] = 0xAB,          // send 0xaa -> 0xab TreeWatering (shift +1)

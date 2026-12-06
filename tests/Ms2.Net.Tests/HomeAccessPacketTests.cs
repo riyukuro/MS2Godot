@@ -121,7 +121,7 @@ public class HomeAccessPacketTests {
             Is.EqualTo(new HomeActionPacket.CubeNoticeEdit(0x020304, "Welcome", 3)));
         Assert.That(Bytes(new HomeActionCubeNoticeSet(0x020304, "Hi", 4)),
             Is.EqualTo(B(w => { w.WriteByte(0xc); w.WriteByte(1); w.WriteInt(0x020304); w.WriteUnicodeString("Hi"); w.WriteByte(4); })));
-        Out(Outbound.HomeAction, 0x90, 0x90);
+        Out(Outbound.HomeAction, 0x90, 0x91);   // upstream RecvOp.HomeAction 0x0091
     }
 
     /// <summary>Kind 6 sub 0 opens the portal window (ReadPortal): key, name, trigger, target type, target and the other portal
