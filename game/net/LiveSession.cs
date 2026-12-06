@@ -3353,15 +3353,11 @@ public partial class LiveSession : Node
                 else
                 {
                     // the other modes of CMeratMarketMan::OnMeretMarket (meratmarketman.cpp:338): decoded and kept for the market's later port
+                    // a body that does not read goes to Handle's catch: counted in PacketFaults and warned with its reader
                     var mr = p.Reader();
-                    MeretMarketBrowse mb = null;
-                    try { mb = MeretMarketBrowse.Read(mr, game.Profile, Items.Get); }
-                    catch (Exception e) { GD.PushWarning($"live: merat market mode 0x{p.Reader().ReadByte():x2} does not read: {e.Message}"); }
-                    if (mb != null)
-                    {
-                        if (mb.Known) { MeretMarketLast[mb.Mode] = mb; MeratHeld.Apply(mb); MeretMarketBrowseReceived?.Invoke(mb); }
-                        GD.Print($"live: merat market mode 0x{mb.Mode:x2}" + (mb.Known ? $", {mb.Products.Count} products" : ", not read") + $", {mr.Available} unread bytes");
-                    }
+                    var mb = MeretMarketBrowse.Read(mr, game.Profile, Items.Get);
+                    if (mb.Known) { MeretMarketLast[mb.Mode] = mb; MeratHeld.Apply(mb); MeretMarketBrowseReceived?.Invoke(mb); }
+                    GD.Print($"live: merat market mode 0x{mb.Mode:x2}" + (mb.Known ? $", {mb.Products.Count} products" : ", not read") + $", {mr.Available} unread bytes");
                 }
             }
             else if (game.Is(p, Inbound.ItemMerge))
