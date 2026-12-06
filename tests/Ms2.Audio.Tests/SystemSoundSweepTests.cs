@@ -71,7 +71,7 @@ public class SystemSoundSweepTests
                     var all = ev.Defs.SelectMany(i => lib.Fev.Defs[i].Entries).Where(e => e.Kind == 0).ToList();
                     if (all.Count == 0) fail = "the event has no wave";
                     foreach (var w in all)
-                        if (lib.FromWave(w) == null) fail = $"wave {w.Wave} is in no {lib.LanguageName} bank";
+                        if (lib.FromWave(w) == null) fail = $"wave {w.WaveStem} is in no {lib.LanguageName} bank";
                         else waves++;
                 }
                 checkedPaths[path] = fail == null;

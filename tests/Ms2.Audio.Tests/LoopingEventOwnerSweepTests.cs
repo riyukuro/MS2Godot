@@ -120,7 +120,7 @@ public class LoopingEventOwnerSweepTests
 
         var owners = new Dictionary<FevEvent, SortedSet<string>>(ReferenceEqualityComparer.Instance);
         foreach (var ev in fev.AllEvents)
-            if (ev.Defs.Count > 0 && ev.Loops) owners[ev] = new SortedSet<string>(StringComparer.Ordinal);
+            if (ev.Defs.Length > 0 && ev.Loops) owners[ev] = new SortedSet<string>(StringComparer.Ordinal);
         void Own(FevEvent ev, string kind) { if (ev != null && owners.TryGetValue(ev, out var s)) s.Add(kind); }
 
         // the effects with a soundEvent part of a looping event

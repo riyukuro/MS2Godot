@@ -90,7 +90,7 @@ public class EventStartDistanceTests
         int twoD = 0, simple = 0;
         foreach (var ev in fev.AllEvents)
         {
-            if (ev.Defs.Count == 0 || ev.Is3D && ev.MaxDistance > 0) continue;
+            if (ev.Defs.Length == 0 || ev.Is3D && ev.MaxDistance > 0) continue;
             if (!ev.Is3D) twoD++; else simple++;
             foreach (var r in ev.DefStartDistances)
                 Assert.That(r, Is.EqualTo((float.NegativeInfinity, float.PositiveInfinity)), ev.FullPath);
@@ -115,7 +115,7 @@ public class EventStartDistanceTests
         int count = 0, loops = 0, startNotZero = 0;
         foreach (var ev in fev.AllEvents)
         {
-            if (ev.Defs.Count == 0) continue;
+            if (ev.Defs.Length == 0) continue;
             var (from, to) = ev.DefStartDistances[0];
             if (float.IsPositiveInfinity(to) && float.IsNegativeInfinity(from)) continue;
             count++;

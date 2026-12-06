@@ -93,7 +93,7 @@ public class SoundCategorySweepTests
         var lib = new SoundLibrary(sound, File.Exists(Path.Combine(sound, "MS2Sound_Voice_Kor_def.fsb")) ? 0 : 2);
         int checkedCount = 0;
         // per top-level category, the first event whose sound is in this data's banks
-        foreach (var g in lib.Fev.AllEvents.Where(e => e.Defs.Count > 0).GroupBy(e => e.Category.Split('/')[0]))
+        foreach (var g in lib.Fev.AllEvents.Where(e => e.Defs.Length > 0).GroupBy(e => e.Category.Split('/')[0]))
             foreach (var ev in g.Take(200))
             {
                 SoundClip clip;

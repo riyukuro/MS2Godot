@@ -71,7 +71,7 @@ public class DistanceRolloffTests
         foreach (var g in fev.AllEvents.Where(e => e.Is3D && e.Rolloff?.Count == 0).GroupBy(e => e.Group).OrderBy(g => g.Key))
             TestContext.Out.WriteLine($"flat: {g.Key} {g.Count()} ({string.Join(" ", g.Take(4).Select(e => e.Name))})");
         foreach (var ev in fev.AllEvents.Where(e => e.Is3D && e.IsSimple))
-            TestContext.Out.WriteLine($"simple 3D: {ev.FullPath} mode 0x{ev.Mode:x} sounds {ev.Defs.Count} vol {ev.Volume} {ev.Rolloff}");
+            TestContext.Out.WriteLine($"simple 3D: {ev.FullPath} mode 0x{ev.Mode:x} sounds {ev.Defs.Length} vol {ev.Volume} {ev.Rolloff}");
         foreach (var ev in fev.AllEvents.Where(e => e.Rolloff?.HasOcclusion == true).GroupBy(e => e.Rolloff.ToString()).OrderByDescending(g => g.Count()).Take(12))
             TestContext.Out.WriteLine($"occlusion x{ev.Count()}: {ev.First().FullPath} {ev.First().MinDistance}..{ev.First().MaxDistance} {ev.Key}");
         foreach (var g in fev.AllEvents.Where(e => e.Is3D && e.Rolloff?.Count > 0 && e.Rolloff.Silent == float.PositiveInfinity)

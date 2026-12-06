@@ -39,10 +39,10 @@ public class EventLoopModeSweepTests
         var loopingVoices = new List<string>();
         foreach (var ev in fev.AllEvents)
         {
-            if (ev.Defs.Count == 0) continue;
+            if (ev.Defs.Length == 0) continue;
             string top = ev.Group.StartsWith("MS2Sound/Trigger", StringComparison.Ordinal) ? "Trigger" : Top(ev);
             if (!byGroup.TryGetValue(top, out var c)) byGroup[top] = c = new int[3];
-            bool all = ev.DefLoops.TrueForAll(l => l);
+            bool all = Array.TrueForAll(ev.DefLoops, l => l);
             if (!ev.Loops) { once++; c[1]++; }
             else if (all) { loops++; c[0]++; }
             else { mixed++; c[2]++; }
@@ -83,7 +83,7 @@ public class EventLoopModeSweepTests
             if (path == null) continue;
             int cut = path.LastIndexOf('/');
             var ev = lib.Fev.FindEvent(path[(cut + 1)..], path[..cut]);
-            if (ev == null || ev.Defs.Count == 0) continue;
+            if (ev == null || ev.Defs.Length == 0) continue;
             rows++;
             if (ev.Loops) looping.Add($"{key} ({path[(cut + 1)..]}{(ev.DefLoops[0] ? "" : ", its first sound plays once")})");
             else once++;

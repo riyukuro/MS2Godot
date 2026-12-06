@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Numerics;
 
 namespace Ms2.Audio;
@@ -125,6 +126,30 @@ public sealed class DistanceRolloff
     /// it is not here.
     /// </summary>
     public float PlaysTo { get; }
+
+    /// <summary>Built from the same points and settings as <paramref name="o"/>, so it answers every distance the same.</summary>
+    internal bool SameAs(DistanceRolloff o) =>
+        Model == o.Model && Bits(Min) == Bits(o.Min) && Bits(Max) == Bits(o.Max) && Bits(PanLevel) == Bits(o.PanLevel) && Bits(PlaysTo) == Bits(o.PlaysTo)
+        && Same(distance, o.distance) && Same(gain, o.gain) && Same(shape, o.shape)
+        && Same(panDistance, o.panDistance) && Same(panValue, o.panValue) && Same(panShape, o.panShape)
+        && Same(occlusionDistance, o.occlusionDistance) && Same(occlusionValue, o.occlusionValue) && Same(occlusionShape, o.occlusionShape);
+
+    static int Bits(float v) => BitConverter.SingleToInt32Bits(v);
+    static bool Same(float[] a, float[] b) => a == null ? b == null : b != null && MemoryMarshal.AsBytes(a.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(b.AsSpan()));
+    static bool Same(int[] a, int[] b) => a == null ? b == null : b != null && a.AsSpan().SequenceEqual(b);
+
+    /// <summary>A hash of what <see cref="SameAs"/> compares.</summary>
+    internal int ContentHash()
+    {
+        var h = new HashCode();
+        h.Add(Model); h.Add(BitConverter.SingleToInt32Bits(Min)); h.Add(BitConverter.SingleToInt32Bits(Max));
+        h.Add(BitConverter.SingleToInt32Bits(PanLevel)); h.Add(BitConverter.SingleToInt32Bits(PlaysTo));
+        h.AddBytes(MemoryMarshal.AsBytes(distance.AsSpan()));
+        h.AddBytes(MemoryMarshal.AsBytes(gain.AsSpan()));
+        h.Add(panDistance?.Length ?? -1);
+        h.Add(occlusionDistance?.Length ?? -1);
+        return h.ToHashCode();
+    }
 
     public RolloffModel Model { get; }
     /// <summary>The min and max distance of a rolloff other than custom.</summary>

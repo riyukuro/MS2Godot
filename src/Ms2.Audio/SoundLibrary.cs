@@ -301,7 +301,7 @@ public sealed class SoundLibrary
         string name = cut < 0 ? path : path[(cut + 1)..];
         string group = cut < 0 ? null : path[..cut];
         var ev = Fev.FindEvent(name, group);
-        if (ev == null || ev.Defs.Count == 0) return null;
+        if (ev == null || ev.Defs.Length == 0) return null;
         var def = Fev.Defs[ev.Defs[0]];
         var waves = def.Entries.Where(e => e.Kind == 0).Select(WaveSample).ToArray();
         return waves.Length == 0 ? null : new EventWaves { Event = ev, Waves = waves };
@@ -321,7 +321,7 @@ public sealed class SoundLibrary
     /// <summary><see cref="FromWave"/>'s bank and sample for <paramref name="w"/>; a null Sample when it has none.</summary>
     (Fsb5 Bank, FsbSample Sample) WaveSample(DefEntry w)
     {
-        string stem = Path.GetFileNameWithoutExtension(w.Wave);
+        string stem = w.WaveStem;
         string prefix = FevProject.VoiceSamplePrefix(VoiceLanguage);
         if (w.Bank >= 0 && w.Bank < Fev.Banks.Count)
         {
@@ -380,7 +380,7 @@ public sealed class SoundLibrary
     {
         if (string.IsNullOrEmpty(tag) || !VoiceTags().TryGetValue(tag, out var hit)) return null;
         triggerVoice ??= Fev.FindEvent(TriggerVoiceEvent, TriggerVoiceGroup);
-        return triggerVoice is { Defs.Count: > 0 } ev ? EventClip(ev, hit.Bank, hit.Sample) : Clip(hit.Bank, hit.Sample, 1f);
+        return triggerVoice is { Defs.Length: > 0 } ev ? EventClip(ev, hit.Bank, hit.Sample) : Clip(hit.Bank, hit.Sample, 1f);
     }
 
     FevEvent triggerVoice;

@@ -48,7 +48,7 @@ public class EventResolveCostTests
         {
             int cut = path.LastIndexOf('/');
             var ev = lib.Fev.FindEvent(path[(cut + 1)..], cut < 0 ? null : path[..cut]);
-            if (ev == null || ev.Defs.Count == 0) { Assert.That(lib.ResolveEvent(path), Is.Null, path); continue; }
+            if (ev == null || ev.Defs.Length == 0) { Assert.That(lib.ResolveEvent(path), Is.Null, path); continue; }
             var waves = lib.Fev.Defs[ev.Defs[0]].Entries.Where(w => w.Kind == 0).ToList();
             var expectRng = new Random(7);
             var rng = new Random(7);

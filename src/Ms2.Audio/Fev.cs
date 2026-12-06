@@ -2,12 +2,13 @@ using System.Text;
 
 namespace Ms2.Audio;
 
-/// <summary>One wave entry of a sound definition: the wave's file name in the FEV, its bank and sample index, and its weight.</summary>
-public sealed class DefEntry
+/// <summary>One wave entry of a sound definition: the wave's file stem, its bank and sample index, and its weight.</summary>
+public struct DefEntry
 {
     public int Kind;         // 0 wave, 2 silence, 3 programmer sound
-    public int Weight = 100; // percent
-    public string Wave;
+    public int Weight;       // percent
+    /// <summary>The wave's file name in the FEV without its folder and extension: the name its FSB sample carries.</summary>
+    public string WaveStem;
     public int Type;         // bank index in FevProject.Banks (0..Banks.Count-1)
     public int Bank => Type;
     public int BankIndex;    // index of the sample in its FSB bank
@@ -18,7 +19,7 @@ public sealed class SoundDef
 {
     public int NameIndex;
     public int Mode;
-    public List<DefEntry> Entries = new();
+    public DefEntry[] Entries = Array.Empty<DefEntry>();
 }
 
 /// <summary>One bank entry in the FEV project with its per-language filename suffixes (from the LANG + LGCY bank table).</summary>
@@ -153,7 +154,7 @@ public sealed class FevEvent
     /// loader 0x180014168 reads it into event+0x168 after the fields of +0x6c..+0x98, read in order). 1 on every
     /// MS2Sound.fev 3D event.</summary>
     public float PanLevel = 1f;
-    public List<int> Defs = new();
+    public int[] Defs = Array.Empty<int>();
     /// <summary>The listener distances at which the sound starts (parallel to <see cref="Defs"/>): a sound instance sits on its
     /// layer's parameter from its start (+10) over its length (+6), both fractions of the parameter's range, and FMOD starts it
     /// only while the parameter is inside. On a layer driven by "(distance)" that is a distance range checked when the event
@@ -161,12 +162,12 @@ public sealed class FevEvent
     /// 0..3750) silent when it starts 720 or more away and plays it at channel volume 1 times its curve from 715 in, and a one-shot
     /// started inside plays on past the end. Any distance (negative to positive infinity) for a sound on another layer, which
     /// nothing moves, and for a simple event's.</summary>
-    public List<(float From, float To)> DefStartDistances = new();
+    public (float From, float To)[] DefStartDistances = Array.Empty<(float From, float To)>();
     /// <summary>Whether the sound loops until the event is stopped (parallel to <see cref="Defs"/>): a sound instance's loop
     /// mode (<see cref="FevProject.LoopModeOneShot"/> plays once, the other two loop).</summary>
-    public List<bool> DefLoops = new();
+    public bool[] DefLoops = Array.Empty<bool>();
     /// <summary>The event has a looping sound, so it plays until stopped (FMOD_EVENT_INFO.lengthms is -1 for it).</summary>
-    public bool Loops => DefLoops.Contains(true);
+    public bool Loops => Array.IndexOf(DefLoops, true) >= 0;
     /// <summary>The client's category slot of <see cref="Category"/> (<see cref="SoundCategories.TryResolve"/>), resolved
     /// at the event's first play: -2 until then, -1 for none.</summary>
     internal int CategorySlot = -2;
@@ -221,7 +222,7 @@ public sealed class FevProject
     readonly List<string> groups = new();
     readonly Dictionary<string, List<FevEvent>> eventsByGroup = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<(string Group, string Name), FevEvent> eventsByGroupAndName = new(PairIgnoreCase.Instance);
-    readonly Dictionary<string, List<FevEvent>> events = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, FevEvent[]> events = new(StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyList<string> Languages => languages;
     public int DefaultLanguageIndex => defaultLanguageIndex;
@@ -266,6 +267,10 @@ public sealed class FevProject
         var p = new FevProject { d = File.ReadAllBytes(path) };
         p.Parse();
         p.d = null;
+        // the string table, the shared-value pools and the per-event scratch are only read while parsing
+        p.strr = null;
+        p.pool = null;
+        p.rolloffs = null;
         return p;
     }
 
@@ -540,6 +545,42 @@ public sealed class FevProject
     /// <summary>A fade time from the record (ms); 0 for anything past a minute, which no event has.</summary>
     static int Ms(int v) => v is > 0 and <= 60000 ? v : 0;
 
+    /// <summary>One instance per distinct string of the project (categories, wave stems) while parsing.</summary>
+    Dictionary<string, string> pool = new(StringComparer.Ordinal);
+    string Pooled(string v)
+    {
+        if (pool.TryGetValue(v, out var have)) return have;
+        pool[v] = v;
+        return v;
+    }
+
+    /// <summary>One instance per distinct curve while parsing: a rolloff never changes, and thousands of events share theirs.</summary>
+    Dictionary<DistanceRolloff, DistanceRolloff> rolloffs = new(SameRolloff.Instance);
+    sealed class SameRolloff : IEqualityComparer<DistanceRolloff>
+    {
+        public static readonly SameRolloff Instance = new();
+        public bool Equals(DistanceRolloff x, DistanceRolloff y) => x.SameAs(y);
+        public int GetHashCode(DistanceRolloff r) => r.ContentHash();
+    }
+    DistanceRolloff Shared(DistanceRolloff r)
+    {
+        if (rolloffs.TryGetValue(r, out var have)) return have;
+        rolloffs[r] = r;
+        return r;
+    }
+
+    /// <summary>The event being read's defs, loops and start distances, frozen into its arrays (<see cref="FreezeDefs"/>).</summary>
+    readonly List<int> evDefs = new();
+    readonly List<bool> evLoops = new();
+    readonly List<(float From, float To)> evStarts = new();
+    void FreezeDefs(FevEvent ev)
+    {
+        if (evDefs.Count == 0) return;
+        ev.Defs = evDefs.ToArray();
+        ev.DefLoops = evLoops.ToArray();
+        ev.DefStartDistances = evStarts.ToArray();
+    }
+
     int ParseEvent(int p, string groupPath, List<FevEvent> groupList)
     {
         int start = p;
@@ -570,6 +611,9 @@ public sealed class FevProject
         float pan = F32(p + 0x9c);
         if (pan >= 0 && pan <= 1) ev.PanLevel = pan;   // set3DPanLevel takes 0..1 only
         p = start + 0xa8;
+        evDefs.Clear();
+        evLoops.Clear();
+        evStarts.Clear();
         if (etype == 0x10)
         {
             // Simple event: u32 flags, then one 54-byte sound entry (u32 defIdx, u16 flags, f32 length, f32 start, u32 at +14 the
@@ -577,8 +621,9 @@ public sealed class FevProject
             p += 4;
             AddEventDef(ev, U32(p), U32(p + 14), -1, 0, 1);
             p += 54;
+            FreezeDefs(ev);
             // no envelopes: a custom rolloff 3D one is heard at gain 1 at every distance (DistanceRolloff)
-            if (ev.Is3D && ev.RolloffModel == RolloffModel.Custom) ev.Rolloff = new DistanceRolloff(Array.Empty<float>(), Array.Empty<float>(), panLevel: ev.PanLevel);
+            if (ev.Is3D && ev.RolloffModel == RolloffModel.Custom) ev.Rolloff = Shared(new DistanceRolloff(Array.Empty<float>(), Array.Empty<float>(), panLevel: ev.PanLevel));
         }
         else if (etype == 8)
         {
@@ -629,9 +674,10 @@ public sealed class FevProject
                 if (strr[U32(r)] != "(distance)") continue;
                 float min = F32(r + 8), max = F32(r + 12);
                 foreach (var (at, param, from, length) in defPlaces)
-                    if (ev.Is3D && param == q && max > min) ev.DefStartDistances[at] = (min + from * (max - min), min + (from + length) * (max - min));
+                    if (ev.Is3D && param == q && max > min) evStarts[at] = (min + from * (max - min), min + (from + length) * (max - min));
                 break;
             }
+            FreezeDefs(ev);
             int[] vs = null, ps = null, os = null;
             for (int q = 0; q < nParams && volumeEnvs.Count + panEnvs.Count + occlusionEnvs.Count > 0; q++)
             {
@@ -656,13 +702,13 @@ public sealed class FevProject
             // custom: the "(distance)" volume envelope, or gain 1 without one; a linear, linear square or inverse event: FMOD's
             // model on its range, times that envelope when it has one
             // a looping first sound with an end on "(distance)" is silent past it (DistanceRolloff.PlaysTo)
-            float playsTo = ev.DefLoops.Count > 0 && ev.DefLoops[0] ? ev.DefStartDistances[0].To : float.PositiveInfinity;
+            float playsTo = ev.DefLoops.Length > 0 && ev.DefLoops[0] ? ev.DefStartDistances[0].To : float.PositiveInfinity;
             if (ev.Is3D && ev.RolloffModel == RolloffModel.Custom)
-                ev.Rolloff = new DistanceRolloff(vd ?? Array.Empty<float>(), vg ?? Array.Empty<float>(), shape: vs, panLevel: ev.PanLevel * heldPan,
-                    panDistance: pd, panValue: pv, panShape: ps, occlusionDistance: od, occlusionValue: ov, occlusionShape: os, playsTo: playsTo);
+                ev.Rolloff = Shared(new DistanceRolloff(vd ?? Array.Empty<float>(), vg ?? Array.Empty<float>(), shape: vs, panLevel: ev.PanLevel * heldPan,
+                    panDistance: pd, panValue: pv, panShape: ps, occlusionDistance: od, occlusionValue: ov, occlusionShape: os, playsTo: playsTo));
             else if (ev.Is3D && ev.MaxDistance > ev.MinDistance)
-                ev.Rolloff = new DistanceRolloff(vd ?? Array.Empty<float>(), vg ?? Array.Empty<float>(), ev.RolloffModel, ev.MinDistance, ev.MaxDistance,
-                    ev.PanLevel, pd, pv, vs, ps, od, ov, os, playsTo);
+                ev.Rolloff = Shared(new DistanceRolloff(vd ?? Array.Empty<float>(), vg ?? Array.Empty<float>(), ev.RolloffModel, ev.MinDistance, ev.MaxDistance,
+                    ev.PanLevel, pd, pv, vs, ps, od, ov, os, playsTo));
         }
         else
         {
@@ -675,14 +721,14 @@ public sealed class FevProject
         for (int c = 0; c < nCats; c++)
         {
             int clen = U32(p);
-            if (c == 0 && clen > 1) cat = Encoding.UTF8.GetString(d, p + 4, clen - 1);
+            if (c == 0 && clen > 1) cat = Pooled(Encoding.UTF8.GetString(d, p + 4, clen - 1));
             p += 4 + clen;
         }
         ev.Category = cat;
         groupList.Add(ev);
         eventsByGroupAndName[(groupPath, name)] = ev;
-        if (!events.TryGetValue(ev.Name, out var list)) events[ev.Name] = list = new();
-        list.Add(ev);
+        // nearly every name is one event's: an array of one, grown on the few shared names
+        events[ev.Name] = events.TryGetValue(ev.Name, out var named) ? [.. named, ev] : [ev];
         return p;
     }
 
@@ -711,19 +757,19 @@ public sealed class FevProject
     void AddEventDef(FevEvent ev, int ord, int loopMode, int param, float start, float length)
     {
         LoopModeCounts[loopMode is >= 0 and <= 2 ? loopMode : 3]++;
-        if (ord < 0 || ord >= defs.Count || defs[ord].Entries.Count == 0) return;
+        if (ord < 0 || ord >= defs.Count || defs[ord].Entries.Length == 0) return;
         bool loops = loopMode != LoopModeOneShot;
-        int at = ev.Defs.IndexOf(ord);
+        int at = evDefs.IndexOf(ord);
         if (at < 0)
         {
-            ev.Defs.Add(ord);
-            ev.DefLoops.Add(loops);
-            ev.DefStartDistances.Add((float.NegativeInfinity, float.PositiveInfinity));
+            evDefs.Add(ord);
+            evLoops.Add(loops);
+            evStarts.Add((float.NegativeInfinity, float.PositiveInfinity));
             // a place the runtime could not hold (outside 0..1) is left as anywhere
             if (param >= 0 && start >= 0 && length > 0 && start + length <= 1.0001f && !(start == 0 && length >= 1))
-                defPlaces.Add((ev.Defs.Count - 1, param, start, length));
+                defPlaces.Add((evDefs.Count - 1, param, start, length));
         }
-        else if (loops) ev.DefLoops[at] = true;
+        else if (loops) evLoops[at] = true;
     }
 
     bool PlainName(int o, out int len)
@@ -751,6 +797,8 @@ public sealed class FevProject
     bool TryDefs(int p, int count, out int end)
     {
         end = 0;
+        // the parse's scratch: a local, so the largest definition's run is not kept once the table is read
+        var defEntries = new List<DefEntry>();
         try
         {
             for (int i = 0; i < count; i++)
@@ -759,15 +807,16 @@ public sealed class FevProject
                 var df = new SoundDef { NameIndex = U32(p), Mode = U32(p + 4) };
                 int cnt = U32(p + 8); p += 12;
                 if (df.NameIndex < 0 || df.NameIndex >= strr.Length || cnt < 0 || cnt > 20000) return false;
+                defEntries.Clear();
                 for (int k = 0; k < cnt; k++)
                 {
                     int kind = U32(p);
-                    var e = new DefEntry { Kind = kind };
+                    var e = new DefEntry { Kind = kind, Weight = 100 };
                     if (kind == 0)
                     {
                         e.Weight = U32(p + 4);
                         if (!PlainName(p, out int l)) return false;
-                        e.Wave = Encoding.ASCII.GetString(d, p + 12, l - 1);
+                        e.WaveStem = Pooled(Path.GetFileNameWithoutExtension(Encoding.ASCII.GetString(d, p + 12, l - 1)));
                         int q = p + 12 + l;
                         e.Type = U32(q); e.BankIndex = U32(q + 4); e.Length = U32(q + 8);
                         p = q + 12;
@@ -775,8 +824,9 @@ public sealed class FevProject
                     else if (kind == 2) { e.Length = U32(p + 4); p += 8; }
                     else if (kind == 3) { e.Weight = U32(p + 4); p += 8; }
                     else return false;
-                    df.Entries.Add(e);
+                    defEntries.Add(e);
                 }
+                if (defEntries.Count > 0) df.Entries = defEntries.ToArray();
                 defs.Add(df);
             }
         }
@@ -1067,7 +1117,7 @@ public sealed class FevProject
             return candidates.FirstOrDefault(e => e.Category.StartsWith(want, StringComparison.OrdinalIgnoreCase)) ?? candidates[0];
         }
         if (!events.TryGetValue(name, out var l)) return null;
-        if (l.Count == 1) return l[0];
+        if (l.Length == 1) return l[0];
         return l.FirstOrDefault(e => e.Category.StartsWith("effect", StringComparison.OrdinalIgnoreCase)) ?? l[0];
     }
 
