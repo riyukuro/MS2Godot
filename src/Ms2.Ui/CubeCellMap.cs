@@ -484,8 +484,9 @@ public sealed class CubeCellMap : ICubeCells
     public bool? TransparencySet(int key) => transparencySet.TryGetValue(key, out var v) ? v : null;
     /// <summary>SetCachedBoolProperty(0xa0b6b179) on the map cube's entity from a trigger cube event (TriggerObjectCube::vfunc_2,
     /// FUN_140b60e10, triggeractioncli.cpp:818-822): the IsVisible the pull and the mouse pick read (<see cref="TryPullableWeapon"/>);
-    /// nothing without a map cube at the key.</summary>
-    public void SetVisible(int key, bool value) { if (mapTraits.ContainsKey(key)) visibleSet[key] = value; }
+    /// nothing without a map cube at the key (a key whose map cube was removed or replaced holds another entity or none; the
+    /// trigger's entity left with it, <see cref="Remove"/>).</summary>
+    public void SetVisible(int key, bool value) { if (IsMapCubeAt(key)) visibleSet[key] = value; }
     /// <summary>SetCachedBoolProperty(0x2a7fd9f4) on the cube's entity: nothing without a cube at the key.
     /// STILL-OPEN: the client's other writers on a cube (the set item and house effects, :2949 and :5125, an alpha animation,
     /// the hardware instancing) are not ported to call it, and no port layer reads it yet.</summary>

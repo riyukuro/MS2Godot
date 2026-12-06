@@ -151,6 +151,12 @@ public class PullObjectWeaponTests
         var empty = new CubeCellMap();
         empty.SetVisible(key, true);
         Assert.That(empty.TryPullableWeapon(key, out _, out _), Is.False);
+        // a removed map cube's key keeps no flag: the trigger's entity left with the cube
+        var removed = Map(cell, Close, Weapon(pullable: false));
+        var traits = Weapon(pullable: false);
+        Assert.That(removed.RemoveCube(key), Is.True);
+        removed.SetVisible(key, true);
+        Assert.That(removed.IsVisible(key, traits), Is.False);
     }
 
     [Test]

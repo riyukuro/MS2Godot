@@ -121,6 +121,69 @@ public class WeaponCubeSweepTests
         Assert.That(minRange, Is.EqualTo(75f), "the smallest active distance");
     }
 
+    /// <summary>
+    /// Every trigger cube of every map (TriggerObjects.KindOf: MS2TriggerCube). The trigger cube event sets its entity's IsVisible
+    /// (TriggerObjectCube::vfunc_2, FUN_140b60e10, triggeractioncli.cpp:818-822), the flag the key's pull
+    /// (PullObjectWeaponAction::FUN_140959eb0, actionkeyobject.cpp:1873-1875) and the mouse pick (mouseinteract.cpp:680-683) read.
+    /// The field passes it to the map cube of the entity's cell (<see cref="CubeCellMap.SetVisible"/>), so each trigger cube must
+    /// be the map cube of its own cell (the first MS2CubeProp there): a hide then refuses exactly that weapon cube, a show takes it back.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void EveryTriggerCubeIsItsCellsMapCubeAndItsEventSwitchesThePick()
+    {
+        var packs = new PackSet(DataSets.Dir());
+        var flats = new FlatLibrary(packs);
+        int trigger = 0, notOwn = 0, weapons = 0, switched = 0, shownByEvent = 0, grouped = 0;
+        var bad = new List<string>();
+        foreach (var entry in packs.List(XBlock.Archive).Where(n => n.StartsWith("xblock/") && n.EndsWith(".xblock")).OrderBy(n => n, StringComparer.Ordinal))
+        {
+            string name = entry["xblock/".Length..^".xblock".Length];
+            FieldMap map;
+            try { map = FieldMap.Load(packs, flats, name); } catch (Exception) { continue; }
+            var cells = new CubeCellMap();
+            var owner = new Dictionary<int, FieldEntity>();
+            foreach (var e in map.Entities)
+                if (e.HasMixin("MS2CubeProp"))
+                {
+                    var at = new Vector3((float)e.Position.X, (float)e.Position.Y, (float)e.Position.Z);
+                    if (cells.AddMapCube(CubeCell.Of(at), at, CubeCellMap.MapTraits(e.Get))) owner[CubeCell.Key(at)] = e;
+                }
+            foreach (var e in map.Entities)
+            {
+                if (Ms2.Net.Packets.TriggerObjects.KindOf(e.HasMixin) != Ms2.Net.Packets.TriggerObjectKind.Cube) continue;
+                trigger++;
+                var at = new Vector3((float)e.Position.X, (float)e.Position.Y, (float)e.Position.Z);
+                int key = CubeCell.Key(at);
+                if (!owner.TryGetValue(key, out var o) || !ReferenceEquals(o, e))
+                {
+                    notOwn++;
+                    if (bad.Count < 20) bad.Add($"{name} trigger cube {e.Number("TriggerObjectID")}");
+                    continue;
+                }
+                var t = CubeCellMap.MapTraits(e.Get);
+                if (!t.Weapon) continue;
+                weapons++;
+                if (t.Group != 0) { grouped++; continue; }
+                var corner = CubeCell.Position(at);
+                var from = new Vec3(corner.X, corner.Y - 5000, corner.Z + 75);
+                if (!t.Pullable) shownByEvent++;
+                cells.SetVisible(key, false);
+                Assert.That(cells.TryPullableWeapon(key, out _, out _), Is.False, $"{name} cube {key:x}: hidden by the event");
+                Assert.That(MouseInteract.FindWeapon(cells, from, new Vec3(0, 1, 0), out _), Is.Not.EqualTo(key), $"{name} cube {key:x}: hidden from the mouse");
+                Assert.That(cells.IsWeaponCube(key), Is.True, $"{name} cube {key:x}: a hold answer still names it");
+                cells.SetVisible(key, true);
+                Assert.That(cells.TryPullableWeapon(key, out _, out _), Is.True, $"{name} cube {key:x}: shown by the event");
+                Assert.That(MouseInteract.FindWeapon(cells, from, new Vec3(0, 1, 0), out _), Is.Not.EqualTo(-1), $"{name} cube {key:x}: the mouse pick");
+                switched++;
+            }
+        }
+        TestContext.Out.WriteLine($"{DataSets.Name}: {trigger} trigger cubes, {notOwn} not their cell's map cube, {weapons} weapon cubes " +
+            $"({grouped} grouped, {switched} switched by the events, {shownByEvent} of them hidden by their own data)");
+        Assert.That(bad, Is.Empty, "trigger cubes whose cell holds another map cube");
+        Assert.That(switched, Is.GreaterThan(0), "the data has trigger weapon cubes");
+    }
+
     static readonly float[] Offsets = { -149f, -75f, -74f, 0f, 74f, 75f, 149f };
     static readonly float[] Heights = { -149f, -1f, 0f, 1f, 149f };
 
