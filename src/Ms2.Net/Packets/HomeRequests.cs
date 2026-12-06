@@ -182,10 +182,18 @@ public sealed record HomeDoctorRequest() : IOutPacket {
 }
 
 /// <summary>UIRealEstateDialog::SendRequestCubeMode2 (@0x141ab38e0, uirealestatedialog.cpp:404-425) for a character that has a home:
-/// RequestCube u8 2, i32 group, i32 index (always 0). Without a home the client opens the model house dialog instead.</summary>
+/// RequestCube u8 2, i32 group, i32 index (always 0). Without a home the client opens the model house dialog instead, whose
+/// OnHomeConcept (UIUGCModelHouseDialog::vfunc_28 @0x140faf4f0) sends the same with the plot and the picked concept.</summary>
 public sealed record HomeContractRequest(int Group, int Index) : IOutPacket {
     public Outbound Op => Outbound.RequestCube;
     public void Write(ByteWriter w) { w.WriteByte(2); w.WriteInt(Group); w.WriteInt(Index); }
+}
+
+/// <summary>MyPC::SendRequestHome (@0x14152a240, mypc.cpp:3163): RequestHome u8 3, i32 the concept. The model house dialog sends
+/// it for a concept picked without a plot.</summary>
+public sealed record HomeConceptRequest(int Concept) : IOutPacket {
+    public Outbound Op => Outbound.RequestHome;
+    public void Write(ByteWriter w) { w.WriteByte(3); w.WriteInt(Concept); }
 }
 
 /// <summary>UIRealEstateDialog::OnMessage (@0x141ab39f0, uirealestatedialog.cpp:479) for the "onExtension" box after its money checks:

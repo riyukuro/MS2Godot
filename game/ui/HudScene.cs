@@ -3234,7 +3234,7 @@ public partial class HudScene : Node, IUiStageHost
             if (live != null) live.SendTalk(new Ms2.Net.Packets.QuestLearningRequest(id));
             else GD.Print($"learning quest: start of learning quest {id} not sent (offline)");
         };
-        c.OpenModelHouse += () => GD.Print("learning quest: the model house dialog (0x4f3f) is not in this HUD yet");
+        c.OpenModelHouse += () => { if (!ModelHouseOpen) OpenModelHouse(0); };
         c.OpenRequested += OpenLearningQuestMovie;
         c.Unloaded += () =>
         {

@@ -16,6 +16,7 @@ public partial class HudScene
 {
     UgcCubeNoticeDialogController cubeNotice;   MovieDialog cubeNoticeMovie;
     UgcPortalDialogController ugcPortal;        MovieDialog ugcPortalMovie;
+    UgcModelHouseDialogController modelHouse;   MovieDialog modelHouseMovie;
     BanTextChecker ugcCubeChecker;
     Action unbindUgcCube;
 
@@ -73,6 +74,27 @@ public partial class HudScene
         c.OpenRequested = () => MountMini(c, () => ugcPortalMovie, m => ugcPortalMovie = m);
         return ugcPortal = c;
     }
+
+    /// <summary>
+    /// The model house dialog (0x4f3f): the plot window's contract without a home (FindUGCModelHouseDialog, SetPlot(group),
+    /// then OpenDialog while closed) and the learning quest's home goto (plot 0). The client keeps one dialog object, so an
+    /// open one only takes the new plot.
+    /// </summary>
+    void OpenModelHouse(int plot)
+    {
+        if (ModelHouseOpen) { modelHouse.SetPlot(plot); return; }
+        var live = Net.LiveSession.Instance;
+        var c = new UgcModelHouseDialogController
+        {
+            Send = p => { if (live == null) return false; live.SendTalk(p); return true; },
+            HasPlayer = () => hudModel.HasLocalPlayer,
+        };
+        c.SetPlot(plot);
+        modelHouse = c;
+        MountMini(c, () => modelHouseMovie, m => modelHouseMovie = m);
+    }
+
+    bool ModelHouseOpen => modelHouseMovie != null && modelHouse?.IsClosed == false;
 
     bool UgcPortalOpen => ugcPortalMovie != null && ugcPortal?.IsClosed == false;
 

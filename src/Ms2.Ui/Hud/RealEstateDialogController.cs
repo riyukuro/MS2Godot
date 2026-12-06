@@ -15,7 +15,7 @@ namespace Ms2.Ui.Hud;
 /// the sale wait); a free plot the contract button.
 /// <list type="bullet">
 /// <item>Contract asks the terms box (bit 8, 0x7fb / 0x7fc); agreed, RequestCube 2 (group, 0). A player with no home gets the
-/// model house dialog 0x4f3f instead (STILL-OPEN: UGC building windows, not in this part).</item>
+/// model house dialog 0x4f3f with the group instead (<see cref="UgcModelHouseDialogController"/>).</item>
 /// <item>Renew asks the extension box; yes checks the money and sends RequestCube 9.</item>
 /// <item>Rename asks an input box; a name CheckHomeName passes sends RequestCube 0x15.</item>
 /// <item>Sell toggles the sell dialog 0x4e82.</item>
@@ -92,8 +92,8 @@ public sealed class RealEstateDialogController : UiController, IMessageBoxListen
     /// <summary>OnReport: CUserReportData(4) of the owner (id, name, map, group) to the report dialog (FUN_140d86260()->vfunc_48).
     /// The host opens the report window; none here leaves it unanswered.</summary>
     public Action<long, string, int, int> Report;
-    /// <summary>SendRequestCubeMode2 without a home: the model house dialog 0x4f3f with the group (STILL-OPEN, the UGC building
-    /// windows).</summary>
+    /// <summary>SendRequestCubeMode2 without a home: the model house dialog 0x4f3f with the group (SetPlot, then the open while
+    /// it is closed).</summary>
     public Action<int> OpenModelHouse = _ => { };
     public Action<IOutPacket> Send = _ => { };
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;

@@ -121,6 +121,7 @@ public partial class HudScene
             UpdateBoxError = text => MessageBoxQueue.Layer?.UpdateErrorMessage(text),
             ToggleSell = ToggleRealEstateSell,
             Send = live.SendTalk,
+            OpenModelHouse = OpenModelHouse,
         };
         c.SetGroupAndMapId(group, mapId);
         var m = realEstateMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));

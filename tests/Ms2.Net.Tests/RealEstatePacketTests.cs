@@ -27,6 +27,16 @@ public class RealEstatePacketTests {
         Assert.That(ProtocolProfile.Gms2.Number(Outbound.RequestCube), Is.EqualTo(0x37));
     }
 
+    // The model house dialog's concept pick without a plot: MyPC::SendRequestHome (mypc.cpp:3163), RequestHome 3, i32 concept;
+    // with a plot it is RequestCube 2 (plot, concept).
+    [Test] public void TheModelHouseConceptWithoutAPlotIsRequestHomeThree() {
+        Assert.That(Bytes(new HomeConceptRequest(1)), Is.EqualTo(new byte[] { 3, 1, 0, 0, 0 }));
+        Assert.That(Bytes(new HomeConceptRequest(-1)), Is.EqualTo(new byte[] { 3, 0xff, 0xff, 0xff, 0xff }));
+        Assert.That(new HomeConceptRequest(0).Op, Is.EqualTo(Outbound.RequestHome));
+        Assert.That(Bytes(new HomeContractRequest(7, 2)), Is.EqualTo(Of(w => { w.WriteByte(2); w.WriteInt(7); w.WriteInt(2); })));
+        Assert.That((ProtocolProfile.Kms2525.Number(Outbound.RequestHome), ProtocolProfile.Gms2.Number(Outbound.RequestHome)), Is.EqualTo((0x51, 0x52)));
+    }
+
     [Test] public void PlotOwnerReadsAfterAZeroError() {
         var r = R(w => { w.WriteByte(0); w.WriteInt(62000001); w.WriteInt(4); w.WriteUnicodeString("Abc"); w.WriteLong(5); w.WriteLong(77); });
         Assert.That(ResponseCubePlotOwner.Read(r), Is.EqualTo(new ResponseCubePlotOwner(0, 62000001, 4, "Abc", 5, 77)));
