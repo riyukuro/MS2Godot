@@ -501,9 +501,14 @@ public abstract class UiController
         if (!IsDialog) return;
         closed = false;
         closeState = 0;
-        Host.SetVisible(Host.Entity, true);
+        if (ShownByDialogLoad) Host.SetVisible(Host.Entity, true);
         if (TweenEnabled) Host.Invoke("startOpen");
     }
+
+    /// <summary>Whether <see cref="OnLoadComplete"/> shows the entity. UIDialog::OnLoadComplete itself never does (uidialog.cpp:696-711:
+    /// FUN_141926880, vfunc_66 reads the position, m_c0 0, startOpen); false for a dialog whose movie shows itself after initData
+    /// (UIIGuideMovieDialog).</summary>
+    protected virtual bool ShownByDialogLoad => true;
 
     /// <summary>
     /// UIDialog::OnLoadComplete's open state (m_c0 0, shown) for a dialog that is not run as one here

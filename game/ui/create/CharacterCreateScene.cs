@@ -320,7 +320,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
         create.NameError += m => MessageBoxLayer.Instance?.Controller.UpdateErrorMessage(m);   // UIMessageBox::UpdateErrorMessage
         create.CreateRequested += Created;
         create.Back += () => SwitchTo(Page.Select);
-        create.GuideAsked += () => GD.Print("create: the mouse guide (0x4ea7) is not ported");
+        create.GuideAsked += OpenGuideMovie;   // OpenDialog(0x4ea7)
         RebuildPreview();
         createDialog = new MovieDialog(assets, create, new UiModel(GameTables.Shared(assets.Packs, assets.Language)), window);
         layer.AddChild(createDialog);
@@ -404,6 +404,13 @@ public partial class CharacterCreateScene : LobbyFieldScene
     public override void _Input(InputEvent e)
     {
         if (MessageBoxLayer.Instance?.Shown == true) return;   // a shown box takes the keys (UIMessageBox::vfunc_13)
+        if (GuideMovieOpen)
+        {
+            // UIIGuideMovieDialog (modal) takes the keys: Esc (vfunc_69 -> onEscapeKey) and Enter (vfunc_13, key 0x1c)
+            if (e is InputEventKey { Pressed: true, Echo: false } gk && (gk.Keycode == Key.Escape && guideMovie.EscapeKey() || gk.Keycode == Key.Enter && guideMovie.TakesKey(0x1c)))
+                GetViewport().SetInputAsHandled();
+            return;
+        }
         // UICharacterCreateDialog::vfunc_13: Enter (key 0x1c) while the page takes input -> onEnterKey; the job page's Enter
         // does nothing (CharacterCreateSelectDialog.onEnterKey returns)
         var vp = GetViewport();   // taken before the dispatch, which can change the scene

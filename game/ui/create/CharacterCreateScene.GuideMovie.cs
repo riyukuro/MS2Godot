@@ -1,0 +1,49 @@
+using Godot;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+using Ms2.Formats.World;
+
+namespace Ms2Godot.Ui.Create;
+
+/// <summary>
+/// UIIGuideMovieDialog (0x4ea7, movie uiguidemoviedialog): the character creation guide video. UICharacterCreateDialog opens it
+/// once when the account has no characters (OnShow, uicameraeditdialog.cpp:1286-1291) and its guide button opens it again
+/// (OnClickGuide, :1413).
+/// </summary>
+public partial class CharacterCreateScene
+{
+    GuideMovieDialogController guideMovie;
+    MovieDialog guideMovieDialog;
+
+    bool GuideMovieOpen => guideMovie != null && !guideMovie.IsClosed;
+
+    /// <summary>The movie's initData argument: Client::Constants charCreateGuideMoviePath.</summary>
+    string GuideMoviePath()
+    {
+        try { return Ms2Godot.World.FieldContents.Constants(uiPacks ?? packs).String("charCreateGuideMoviePath", ""); }
+        catch { return ""; }
+    }
+
+    void OpenGuideMovie()
+    {
+        if (GuideMovieOpen) return;
+        if (guideMovieDialog != null) { guideMovieDialog.Host.Unload(); guideMovieDialog.QueueFree(); guideMovieDialog = null; }
+        var c = guideMovie = new GuideMovieDialogController { MoviePath = GuideMoviePath };
+        var m = guideMovieDialog = new MovieDialog(assets, c, new UiModel(GameTables.Shared(assets.Packs, assets.Language)), Screen().Window);
+        c.Unloaded += () =>
+        {
+            m.Host.Unload();
+            m.QueueFree();
+            if (guideMovieDialog == m) guideMovieDialog = null;
+        };
+        layer.AddChild(m);
+        m.AddChild(new MovieVideo(m, uiPacks ?? packs, () => FindVideoPlayer(m)));
+    }
+
+    /// <summary>The movie's VideoPlayer (m_moviePlayer, made by initData when the path is not empty).</summary>
+    static object FindVideoPlayer(MovieDialog m)
+    {
+        var h = m.Host;
+        return h.Entity == null ? null : h.Get(h.Entity, "m_moviePlayer");
+    }
+}

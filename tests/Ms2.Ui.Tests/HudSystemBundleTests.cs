@@ -122,4 +122,40 @@ public class HudSystemBundleTests
         s.Set(0, 1, null, false);
         Assert.That(s.ConstructHelpShown, Is.False);
     }
+
+    // UIIGuideMovieDialog::OnLoadComplete (@0x1412c3c80, unit_1412c3ac0_uiiguide-moviedialog.cpp:74-79): initData(charCreateGuideMoviePath)
+    [TestCase("video/guide.usm")]
+    [TestCase("")]
+    [GameData]
+    public void GuideMovieSendsTheConstantsPathToInitData(string path)
+    {
+        var c = new GuideMovieDialogController { MoviePath = () => path };
+        var h = HudTests.Load(c, HudTests.Model());
+        Assert.That(h.RT.Errors, Is.Empty);
+        Assert.That(c.Path, Is.EqualTo(path));
+        Assert.That(c.TypeName, Is.EqualTo("GuideMovieDialog"));
+        // the movie makes its VideoPlayer from a path only
+        for (int i = 0; i < 60; i++) h.Player.Tick();
+        // the show event the movie's visible raises pops the dialog up: the VideoPlayer is made and plays the path
+        var mp = h.Get(h.Entity, "m_moviePlayer");
+        Assert.That(mp is Ms2.Avm2.AsObject, Is.EqualTo(path != ""));
+        Assert.That(h.Get(h.Entity, "m_moviePath")?.ToString() ?? "", Is.EqualTo(path));
+    }
+
+    // vfunc_69 (@0x1412c3c20): Esc invokes onEscapeKey on the movie; vfunc_13 (@0x1412c3d60) takes key 0x1c
+    [Test]
+    [GameData]
+    public void GuideMovieEscapeAsksTheMovieAndEnterIsTaken()
+    {
+        var c = new GuideMovieDialogController();
+        var h = HudTests.Load(c, HudTests.Model());
+        Assert.That(c.IsClosed, Is.False);
+        Assert.That(c.EscapeKey(), Is.True);
+        for (int i = 0; i < 30; i++) h.Player.Tick();
+        Assert.That(h.RT.Errors, Is.Empty);
+        TestContext.WriteLine("after esc: [" + string.Join(", ", h.Calls) + "] closed " + c.IsClosed);
+        Assert.That(c.TakesKey(0x1c), Is.True);
+        Assert.That(c.TakesKey(0x1d), Is.False);
+        Assert.That(c.TypeId, Is.EqualTo(0x4ea7));
+    }
 }
