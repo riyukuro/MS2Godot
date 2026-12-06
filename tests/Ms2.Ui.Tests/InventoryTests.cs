@@ -813,6 +813,36 @@ public partial class InventoryTests
 
     [Test]
     [GameData]
+    public void AScoreItemDoubleClickOpensTheScoreEditorInsteadOfRaising()
+    {
+        // InvenSlot::vfunc_13 (invenslot.cpp:800-850): a music score item (type 0xc) goes to the score dialog, not through the use request
+        var packs = Packs();
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        var t = model.Tables;
+        int id = EmotionCastTests.ItemIds(packs).FirstOrDefault(i => t.Items.Get(i)?.IsScoreItem == true);
+        if (id == 0) Assert.Inconclusive("no score item in this data");
+        var book = new ItemBook { TabOf = i => i / 10000000, BaseSlots = _ => 48 };
+        book.Apply(new ItemMessage.LoadTab(id / 10000000, new[] { new EquipItem { Id = id, Uid = 53, InventorySlot = 0, Amount = 1, Rarity = 1 } }));
+        var (h, c, _) = Load(model, book);
+        int tab = c.Tabs.Select((x, i) => (x, i)).First(x => x.x.Tab == id / 10000000).i;
+        h.Set(h.Child("m_tab"), "selectedIndex", tab);
+        for (int i = 0; i < 3; i++) { h.Player.Tick(); c.Process(); }
+        var sent = new List<(long, string)>(); c.View.RequestUse = (u, a) => sent.Add((u, a));
+        var raised = new List<string>(); c.Button += raised.Add;
+
+        c.OnCallback("notifySlotUse", new object[] { "InventoryDialog.0" });
+        Assert.That(raised, Is.EqualTo(new[] { "notifySlotUse" }), "unwired: raised as unported");
+
+        var opened = new List<long>(); c.OpenMusicScore = it => opened.Add(it.Uid);
+        raised.Clear();
+        c.OnCallback("notifySlotUse", new object[] { "InventoryDialog.0" });
+        Assert.That(opened, Is.EqualTo(new[] { 53L }));
+        Assert.That((raised.Count, sent.Count), Is.EqualTo((0, 0)));
+    }
+
+    [Test]
+    [GameData]
     public void AStickerPackItemAsksWithItsPeriodAndItsYesSendsTheUse()
     {
         // ChatEmoticonAdd @0x140d1fba0 (unit_140d1ae30_itemfunctiondispatch.cpp:1027-1064); the yes is UIMessageBox::FUN_1419fc810

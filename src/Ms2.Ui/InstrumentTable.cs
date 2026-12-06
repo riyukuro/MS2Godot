@@ -28,6 +28,8 @@ public sealed class InstrumentTable
 
     public int InstrumentCount => instruments.Count;
     public int CategoryCount => categories.Count;
+    /// <summary>Every category row (GetCategories).</summary>
+    public IEnumerable<Category> Categories => categories.Values;
 
     public Instrument? FindInstrument(int id) => instruments.TryGetValue(id, out var v) ? v : null;
     public Category? FindCategory(int id) => categories.TryGetValue(id, out var v) ? v : null;

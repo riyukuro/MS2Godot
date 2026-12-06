@@ -1,0 +1,82 @@
+using Maple2.PacketLib.Tools;
+using Ms2.Net.Packets;
+
+namespace Ms2.Ui.Hud;
+
+/// <summary>The score being sent (client Unk_WmScore, 0x28 bytes; the payload of CInstrumentManager::SendCompose, serialized by FUN_1401ffdc0
+/// @0x1401ffdc0): the blank score item, its play time, the instrument category, the title and the tabs joined by ':'. Reset by FUN_1401ffd60.</summary>
+public sealed class ScoreDraft
+{
+    public long ItemUid;
+    public int Length, Instrument;
+    public string Title = "", Mml = "";
+
+    public void Reset() { ItemUid = 0; Length = 0; Instrument = 0; Title = ""; Mml = ""; }
+
+    /// <summary>FUN_1401ffdc0: i64 uid, i32 length, i32 instrument, unicode title, string mml.</summary>
+    public byte[] ToStream()
+    {
+        var w = new ByteWriter();
+        w.WriteLong(ItemUid);
+        w.WriteInt(Length);
+        w.WriteInt(Instrument);
+        w.WriteUnicodeString(Title ?? "");
+        w.WriteString(Mml ?? "");
+        return w.ToArray();
+    }
+}
+
+public sealed partial class InstrumentManager
+{
+    public Func<int, InstrumentTable.Category?> FindCategory = _ => null;
+
+    /// <summary>PreviewScore(text, category, offset) @0x140d099c0: the editor's play. The local voice plays the text from <c>now - offset</c>;
+    /// true when the score ends after now, <paramref name="duration"/> its length from its start.</summary>
+    public bool PreviewScore(string text, int category, int offset, out int duration)
+    {
+        duration = 0;
+        if (FindCategory(category) is not { } cat) return false;
+        int slot = GetSlot(0, new Voice(LocalObjectId(), cat.GmId, cat.PercussionId));
+        int now = ClientTick();
+        int start = now - offset;
+        Sound.ProgramChange(slot, cat.GmId);
+        Sound.PlayScore(slot, 1, text, start);
+        uint end = MmlScore.EndOfText(text, cat.PercussionId, start, now);
+        duration = (int)(end - (uint)start);
+        return end > (uint)now;
+    }
+
+    /// <summary>StopPreview @0x140d09bc0: the local voice's channel is reset and its slot freed.</summary>
+    public void StopPreview()
+    {
+        if (!slotOfKey.TryGetValue(0, out int slot) || slot == NoSlot) return;
+        RemoveSlot(0, slot);
+    }
+
+    int flags;
+
+    /// <summary>AddFlags @0x140d09cf0: sets the flag bits (the score editor holds bit 1) and takes a reference when they were not all set.</summary>
+    public void AddFlags(int bits)
+    {
+        if ((flags & bits) == bits) return;
+        flags |= bits;
+        AddRef();
+    }
+
+    /// <summary>RemoveFlags @0x140d09d40.</summary>
+    public void RemoveFlags(int bits)
+    {
+        if ((flags & bits) != bits) return;
+        Release();
+        flags &= ~bits;
+    }
+
+    /// <summary>HasOtherFlags @0x140d09d90: a flag other than <paramref name="bits"/> is set.</summary>
+    public bool HasOtherFlags(int bits) => flags != 0 && (flags & ~bits) != 0;
+
+    /// <summary>SendCompose @0x140d09c10: mode 8 and the score stream.</summary>
+    public void SendCompose(ScoreDraft score) => Send(PlayInstrumentRequest.Compose(score.ToStream()));
+
+    /// <summary>SendScoreText @0x140d09c80: mode 10, the text of a written score.</summary>
+    public void SendScoreText(long itemUid) => Send(PlayInstrumentRequest.ScoreText(itemUid));
+}

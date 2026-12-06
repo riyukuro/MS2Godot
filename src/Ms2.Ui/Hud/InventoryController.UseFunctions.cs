@@ -125,6 +125,9 @@ public sealed partial class InventoryController
     public Func<Item, bool> CanOpenInstrument = _ => true;
     /// <summary>OpenInstrument's state change: the player enters the play instrument state and the instrument dialog opens. Null: the item is raised as unported.</summary>
     public Action<Item> OpenInstrument;
+    /// <summary>The score item's use (invenslot.cpp:800-850: the feature, the open play dialog and the pre-listening checks, the blocked action, then
+    /// the write dialog for a blank score or the viewer for a written one). Null: the item is raised as unported.</summary>
+    public Action<Item> OpenMusicScore;
 
     /// <summary>UIItemBillBoardDialog (0x4f4f): the install form for a billboard item (InstallBillBoard). Null: the item is raised as unported.</summary>
     public Action<Item> OpenBillboard;

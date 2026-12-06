@@ -1,0 +1,368 @@
+using Maple2.PacketLib.Tools;
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Pack;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>MML parsing, the score editor's make checks, its compose packet and the score item's flows (uiwritemusicdialog.cpp, instrumentmanager.cpp).</summary>
+[DataFixture]
+public class WriteMusicDialogTests
+{
+    static readonly PerDataSet<(PackSet, MovieSource)> dataBySet = new();
+
+    static (PackSet, MovieSource) Data()
+    {
+        if (dataBySet.Value.Item1 == null)
+        {
+            var p = TestData.Packs(DataSets.Dir());
+            dataBySet.Value = (p, TestData.Movies(p));
+        }
+        return dataBySet.Value;
+    }
+
+    static string Tx(string key) => new GameTables(Data().Item1, "en").Common(key) ?? "";
+
+    static IEnumerable<TestCaseData> Sets()
+    {
+        yield return DataSets.Name == "kms" ? new TestCaseData("restore").SetName("Restore") : new TestCaseData("gms2").SetName("Gms2");
+    }
+
+    // ---- the parser (no data) ----------------------------------------------------------------------------------------
+    [Test]
+    public void Mml_notes_rests_and_lengths_become_timed_tokens()
+    {
+        var p = new MmlParser("T120 O4 L4 C D8 R4 E.");
+        p.Parse();
+        Assert.That(p.Tokens.Count, Is.EqualTo(4));
+        Assert.That(p.Tokens[0].Type, Is.EqualTo(0));
+        Assert.That(p.Tokens[0].Pitch, Is.EqualTo(4 * 12 + 0xc));
+        Assert.That(p.Tokens[0].Time, Is.EqualTo(500.0).Within(0.001));
+        Assert.That(p.Tokens[1].Time, Is.EqualTo(250.0).Within(0.001));
+        Assert.That(p.Tokens[2].Type, Is.EqualTo(1));
+        Assert.That(p.Tokens[3].Time, Is.EqualTo(750.0).Within(0.001), "a dot adds half");
+    }
+
+    [Test]
+    public void Mml_ties_octave_shifts_and_the_fixed_tempo()
+    {
+        var p = new MmlParser("O3 C&C >C <<C");
+        p.Parse();
+        Assert.That(p.Tokens.Count, Is.EqualTo(3), "the tie merges the two C");
+        Assert.That(p.Tokens[0].Time, Is.EqualTo(1000.0).Within(0.001));
+        Assert.That(p.Tokens[1].Pitch, Is.EqualTo(4 * 12 + 0xc));
+        Assert.That(p.Tokens[2].Pitch, Is.EqualTo(2 * 12 + 0xc));
+        var f = new MmlParser("T60 C") { FixedTempo = true };
+        f.Parse();
+        Assert.That(f.Tokens[0].Time, Is.EqualTo(500.0).Within(0.001), "T is ignored with a fixed tempo");
+    }
+
+    [Test]
+    public void Mml_sharps_flats_numbers_and_events()
+    {
+        var p = new MmlParser("O4 C+ D- N10 S1 P100 M3 Y7,9 I1,2");
+        p.Parse();
+        Assert.That(p.Tokens[0].Pitch, Is.EqualTo(48 + 0xd));
+        Assert.That(p.Tokens[1].Pitch, Is.EqualTo(48 + 0xd));
+        Assert.That(p.Tokens[2].Pitch, Is.EqualTo(10 + 0xc));
+        Assert.That((p.Tokens[3].Type, p.Tokens[3].Value), Is.EqualTo((2, 0x7f)));
+        Assert.That((p.Tokens[4].Type, p.Tokens[4].Pitch, p.Tokens[4].Value), Is.EqualTo((5, 0, 100)));
+        Assert.That((p.Tokens[5].Type, p.Tokens[5].Pitch, p.Tokens[5].Value), Is.EqualTo((5, 1, 3)));
+        Assert.That((p.Tokens[6].Type, p.Tokens[6].Pitch, p.Tokens[6].Value), Is.EqualTo((2, 7, 9)));
+        Assert.That((p.Tokens[7].Type, p.Tokens[7].Pitch, p.Tokens[7].Value), Is.EqualTo((4, 1, 2)));
+    }
+
+    [Test]
+    public void A_score_text_ends_with_its_longest_line()
+    {
+        Assert.That(MmlScore.EndOfText("L4 CCCC:L1 C", 0, 1000, 1000), Is.EqualTo(3000u));
+        Assert.That(MmlScore.EndOfText("CC", 0, 0, 0), Is.EqualTo(1000u));
+    }
+
+    [Test]
+    public void The_compose_stream_holds_the_item_the_length_the_instrument_the_title_and_the_text()
+    {
+        var d = new ScoreDraft { ItemUid = 77, Length = 3000, Instrument = 4, Title = "Song", Mml = "CDE:G" };
+        var r = new ByteReader(d.ToStream());
+        Assert.That(r.ReadLong(), Is.EqualTo(77));
+        Assert.That(r.ReadInt(), Is.EqualTo(3000));
+        Assert.That(r.ReadInt(), Is.EqualTo(4));
+        Assert.That(r.ReadUnicodeString(), Is.EqualTo("Song"));
+        Assert.That(r.ReadString(), Is.EqualTo("CDE:G"));
+        d.Reset();
+        Assert.That(d.ItemUid, Is.EqualTo(0));
+    }
+
+    // ---- the dialog ----------------------------------------------------------------------------------------------------
+    sealed class Rig
+    {
+        public UiHost Host;
+        public WriteMusicDialogController C;
+        public WriteMusicSession S;
+        public InstrumentManager M;
+        public readonly List<IOutPacket> Sent = new();
+        public readonly List<string> Notices = new(), Errors = new();
+        public readonly List<MessageBoxData> Boxes = new();
+        public int Tick = 10000;
+        public string Saved;
+        public Item Blank;
+        public object Tabs(params string[] t) => new AsArray(Host.RT, t.Select(s => (object)Host.Obj(("content", s))).ToList());
+        public void Settle() { for (int i = 0; i < 60; i++) Host.Player.Tick(); }
+        public List<byte> Modes() => Sent.Select(p => { var w = new Maple2.PacketLib.Tools.ByteWriter(); p.Write(w); return w.ToArray()[0]; }).ToList();
+    }
+
+    static Item ScoreItem(long uid, string writer = "", byte state = 0, int noteMax = 100)
+    {
+        var d = new ItemData { Id = (int)uid, Type = 0xc, MusicNoteLengthMax = noteMax };
+        var it = Item.Create(d, 1);
+        it.Uid = uid;
+        it.Record = new EquipItem { Id = d.Id, Uid = uid, HasMusic = true, MusicWriter = writer, MusicTitle = writer.Length > 0 ? "Old" : "", MusicState = state };
+        return it;
+    }
+
+    static Rig Open(string set, bool read = false, string text = "", int noteMax = 100)
+    {
+        var (packs, src) = Data();
+        var r = new Rig();
+        var table = InstrumentTable.Of(
+            new[] { new InstrumentTable.Instrument(1, 7, 0, 3) },
+            new[] { new InstrumentTable.Category(7, 40, 0, 5), new InstrumentTable.Category(8, 20, 38, 4) });
+        r.M = new InstrumentManager
+        {
+            Send = r.Sent.Add,
+            LocalObjectId = () => 5,
+            ClientTick = () => r.Tick,
+            Notice = r.Notices.Add,
+            FindCategory = id => table.Categories.Where(c => c.Id == id).Cast<InstrumentTable.Category?>().FirstOrDefault(),
+        };
+        r.S = new WriteMusicSession
+        {
+            LocalName = () => "Me",
+            Notice = r.Errors.Add,
+            Common = k => k,
+            CommonById = id => "id" + id,
+            ShowBox = r.Boxes.Add,
+        };
+        r.S.Attach(r.M);
+        r.Blank = ScoreItem(900, read ? "Me" : "", noteMax: noteMax);
+        if (read) { r.S.Mode = 2; r.S.Item = r.Blank; r.S.Text = text; } else r.S.BeginWriteWithItem(r.Blank);
+        r.C = new WriteMusicDialogController { Session = r.S, Table = table, ShowBox = r.Boxes.Add };
+        r.C.PickSavePath = () => "/nonexistent-dir/never.ms2mml";
+        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var (rt, p) = src.Open(r.C.Movie, x => x.Budget = 40_000_000);
+        p.StageW = 1600; p.StageH = 1200;
+        r.Host = new UiHost(p, r.C, model);
+        Assert.That(r.Host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 30; i++) p.Tick();
+        return r;
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void Opening_a_blank_score_takes_the_editor_flag_and_closing_gives_it_back(string set)
+    {
+        var r = Open(set);
+        Assert.That(r.C.IsClosed, Is.False);
+        Assert.That(r.M.HasOtherFlags(0), Is.True, "flag 1 is held");
+        Assert.That(r.M.HasOtherFlags(1), Is.False);
+        r.C.Close();
+        r.Settle();
+        Assert.That(r.M.HasOtherFlags(0), Is.False, "the flag is released");
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void Make_checks_run_in_the_clients_order_and_each_shows_its_error(string set)
+    {
+        var r = Open(set, noteMax: 20);
+        r.C.OnClickMake("   ", 7, r.Tabs("CDEF"));
+        Assert.That(r.Boxes.Last().Msg, Is.EqualTo(Tx("s_writemusic_error_make_empty_title")));
+        r.C.OnClickMake("T", 99, r.Tabs("CDEF"));
+        Assert.That(r.Boxes.Last().Msg, Is.EqualTo(Tx("s_writemusic_error_make_invalid_instrument_type")));
+        r.C.OnClickMake("T", 7, r.Tabs(" : "));
+        Assert.That(r.Boxes.Last().Msg, Is.EqualTo(Tx("s_writemusic_error_make_empty_score")));
+        r.C.OnClickMake("T", 7, r.Tabs(new string('C', 30)));
+        Assert.That(r.Boxes.Last().Msg, Is.EqualTo(Tx("s_writemusic_error_make_maxlength")));
+        r.C.OnClickMake("T", 7, r.Tabs("C"));
+        Assert.That(r.Boxes.Last().Msg, Is.EqualTo(Tx("s_writemusic_error_make_zero_time")), "under two seconds");
+        Assert.That(r.Sent, Is.Empty);
+        r.C.CheckTitle = t => "banned";
+        r.C.OnClickMake("T", 7, r.Tabs("CDEF"));
+        Assert.That(r.Boxes.Last().Msg, Is.EqualTo("banned"));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void A_confirmed_make_sends_the_compose_packet_and_locks_until_the_answer(string set)
+    {
+        var r = Open(set);
+        r.C.OnClickMake(" Song ", 7, r.Tabs("L1 C", "L1 E"));
+        var terms = r.Boxes.Last();
+        Assert.That(terms.Msg, Is.EqualTo(Tx("s_writemusic_msg_terms")));
+        terms.Callback(0, terms);
+        Assert.That(r.Modes(), Is.EqualTo(new List<byte> { 8 }));
+        var sent = (PlayInstrumentRequest)r.Sent[0];
+        var rd = new ByteReader(sent.Body);
+        Assert.That(rd.ReadLong(), Is.EqualTo(900));
+        Assert.That(rd.ReadInt(), Is.EqualTo(2000));
+        Assert.That(rd.ReadInt(), Is.EqualTo(7));
+        Assert.That(rd.ReadUnicodeString(), Is.EqualTo("Song"));
+        Assert.That(rd.ReadString(), Is.EqualTo("L1C:L1E"));
+        Assert.That(r.C.Locked, Is.GreaterThan(0));
+        r.M.OnPacket(new InstrumentMessage.ComposeResult(8));
+        Assert.That(r.C.Locked, Is.EqualTo(0));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void A_declined_terms_box_sends_nothing(string set)
+    {
+        var r = Open(set);
+        r.C.OnClickMake("Song", 7, r.Tabs("L1 C L1 E"));
+        var terms = r.Boxes.Last();
+        terms.Callback(1, terms);
+        Assert.That(r.Sent, Is.Empty);
+        Assert.That(r.C.Draft.ItemUid, Is.EqualTo(0));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_score_made_answer_shows_the_complete_box_and_closes_on_ok(string set)
+    {
+        var r = Open(set);
+        r.C.OnClickMake("Song", 7, r.Tabs("L1 C L1 E"));
+        r.Boxes.Last().Callback(0, r.Boxes.Last());
+        r.M.OnPacket(new InstrumentMessage.ScoreMade(900, Array.Empty<byte>()));
+        var done = r.Boxes.Last();
+        Assert.That(done.Msg, Is.EqualTo("s_writemusic_complete_make"), "the session text");
+        done.Callback(0, done);
+        r.Settle();
+        Assert.That(r.C.IsClosed, Is.True);
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void Compose_results_unlock_and_result_10_returns_to_idle_and_16_shows_the_format_box(string set)
+    {
+        var r = Open(set);
+        r.C.Lock();
+        r.M.OnPacket(new InstrumentMessage.ComposeResult(10));
+        Assert.That(r.C.Locked, Is.EqualTo(0));
+        Assert.That(r.S.Mode, Is.EqualTo(0));
+        r.C.Lock();
+        r.M.OnPacket(new InstrumentMessage.ComposeResult(0x10));
+        Assert.That(r.Boxes.Last().Msg, Is.EqualTo("id" + 0x8b7));
+        r.C.Lock();
+        r.M.OnPacket(new InstrumentMessage.ComposeResult(3));
+        Assert.That(r.C.Locked, Is.GreaterThan(0), "other results leave the lock");
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_viewer_loads_the_text_into_tabs_and_draws_the_piano_roll(string set)
+    {
+        var r = Open(set, read: true, text: "L4 CDEF:L4 GAB");
+        Assert.That(r.C.PageCount, Is.GreaterThan(0));
+        Assert.That(r.C.Drawn.Count, Is.EqualTo(7), "one note rectangle per note");
+        Assert.That(r.C.Drawn.Select(d => d.Tab).Distinct().Count(), Is.EqualTo(2));
+        Assert.That(r.C.Drawn.All(d => d.Pitch >= WriteMusicDialogController.MinNote && d.Pitch <= WriteMusicDialogController.MaxNote));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void Preview_play_starts_and_stops_and_empty_or_unknown_scores_show_their_errors(string set)
+    {
+        var r = Open(set);
+        r.C.OnClickPlayStart(99, r.Tabs("CDEF"), 0);
+        Assert.That(r.Boxes.Last().Msg, Is.Empty, "the client reads a key the string table lacks: the box text is empty");
+        r.C.OnClickPlayStart(7, r.Tabs(""), 0);
+        Assert.That(r.Boxes.Last().Msg, Is.EqualTo(Tx("s_writemusic_error_play_empty_score")));
+        Assert.That(r.C.Playing, Is.False);
+        r.C.OnClickPlayStart(7, r.Tabs("L1 C"), 0);
+        Assert.That(r.C.Playing, Is.True);
+        Assert.That(r.C.EndTick - r.C.StartTick, Is.EqualTo(2000));
+        r.C.StopPlayback();
+        Assert.That(r.C.Playing, Is.False);
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void Save_and_load_round_trip_a_score_file(string set)
+    {
+        var r = Open(set);
+        var path = Path.Combine(Path.GetTempPath(), "gd-score-" + Guid.NewGuid().ToString("N") + ".ms2mml");
+        try
+        {
+            r.C.LoadText("L4 CDEF:L4 GAB");
+            Assert.That(r.C.SaveMmlFile(path), Is.True);
+            var r2 = Open(set);
+            Assert.That(r2.C.LoadMmlFile(path), Is.True);
+            r2.C.RefreshPianoRoll();
+            Assert.That(r2.C.Drawn.Count, Is.EqualTo(7));
+        }
+        finally { File.Delete(path); }
+    }
+
+    // ---- the session (the score item) ------------------------------------------------------------------------------
+    [Test]
+    public void A_blank_score_cannot_open_while_a_written_one_is_viewed_and_the_reverse()
+    {
+        var sent = new List<IOutPacket>();
+        var errors = new List<string>();
+        var m = new InstrumentManager { Send = sent.Add };
+        var s = new WriteMusicSession { LocalName = () => "Me", Notice = errors.Add, Common = k => k };
+        s.Attach(m);
+        Assert.That(s.ViewScore(ScoreItem(1, "Me")), Is.True);
+        Assert.That(sent.Select(p => ((PlayInstrumentRequest)p).Mode), Is.EqualTo(new byte[] { 10 }), "the text is requested once");
+        Assert.That(s.BeginWriteWithItem(ScoreItem(2)), Is.False);
+        Assert.That(errors.Last(), Is.EqualTo("s_writemusic_error_cant_write_when_viewscore"));
+        s.Mode = 1;
+        Assert.That(s.ViewScore(ScoreItem(3, "Me")), Is.False);
+        Assert.That(errors.Last(), Is.EqualTo("s_writemusic_error_cant_viewscore_when_write"));
+        s.Mode = 0;
+        Assert.That(s.ViewScore(ScoreItem(4, "Other")), Is.False);
+        Assert.That(errors.Last(), Is.EqualTo("s_writemusic_error_not_write_myself"));
+        Assert.That(s.ViewScore(ScoreItem(5, "Me", state: 1)), Is.False);
+        Assert.That(errors.Last(), Is.EqualTo("s_writemusic_error_cant_edit"));
+        Assert.That(s.ViewScore(ScoreItem(6, "")), Is.False);
+        Assert.That(errors.Last(), Is.EqualTo("s_writemusic_error_cant_know_writer"));
+    }
+
+    [Test]
+    public void A_cached_score_text_opens_without_a_request_and_the_answer_opens_the_dialog()
+    {
+        var sent = new List<IOutPacket>();
+        int opened = 0;
+        var m = new InstrumentManager { Send = sent.Add };
+        var s = new WriteMusicSession { LocalName = () => "Me", Common = k => k, OpenDialog = () => opened++ };
+        m.FindItem = _ => ScoreItem(1, "Me");
+        s.Attach(m);
+        s.ViewScore(ScoreItem(1, "Me"));
+        m.OnPacket(new InstrumentMessage.ScoreText(1, "CDE"));
+        Assert.That(opened, Is.EqualTo(1));
+        Assert.That(s.Text, Is.EqualTo("CDE"));
+        s.Mode = 0;
+        sent.Clear();
+        s.ViewScore(ScoreItem(1, "Me"));
+        Assert.That(sent, Is.Empty, "the cache answers");
+        Assert.That(opened, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void Editor_flags_count_references_and_report_other_flags()
+    {
+        var m = new InstrumentManager();
+        m.AddFlags(1);
+        Assert.That(m.HasOtherFlags(1), Is.False);
+        m.AddFlags(2);
+        Assert.That(m.HasOtherFlags(1), Is.True);
+        m.RemoveFlags(2);
+        m.RemoveFlags(1);
+        Assert.That(m.HasOtherFlags(0), Is.False);
+    }
+}

@@ -25,7 +25,7 @@ public interface IInstrumentSound
 /// STILL-OPEN: the distance volume (UpdateVolume), the music fade of AddRef/Release (<see cref="MusicDuck"/> reports it), the blocked place
 /// check FUN_141bdb660(3), the buddy block of IsBlocked and the end time of a score from its parsed MML (the item's play time stands in for it).
 /// </summary>
-public sealed class InstrumentManager
+public sealed partial class InstrumentManager
 {
     public const int NoSlot = 0x10;
     /// <summary>The shared percussion channel.</summary>

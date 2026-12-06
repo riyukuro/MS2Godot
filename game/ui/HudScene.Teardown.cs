@@ -39,6 +39,7 @@ public partial class HudScene
         unwatchItemBillboard = null;
         unwatchInstrument?.Invoke();
         unwatchInstrument = null;
+        CloseWriteMusic();
         unwatchAllianceQuest?.Invoke();
         unwatchAllianceQuest = null;
         unwatchEnchantScroll?.Invoke();

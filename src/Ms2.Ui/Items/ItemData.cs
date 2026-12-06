@@ -190,6 +190,8 @@ public sealed class ItemData
     /// <summary>The item's own &lt;MusicScore&gt; (ItemMusicScore::LoadElement, itemdatastruct.cpp:1883): the play time in milliseconds
     /// (GetMusicDuration of a table score), the recommended instrument category and the score file's name.</summary>
     public int MusicPlayTime, MusicRecommendCategory;
+    /// <summary>ItemMusicScore noteLengthMax (itemdatastruct.cpp:1888): the longest score text the write dialog takes (0 = none).</summary>
+    public int MusicNoteLengthMax;
     public string MusicFileName = "";
     /// <summary>ItemMaterial::Load @0x1405473c0 (itemdatastruct.cpp:1086): &lt;material attack&gt;, the CItemData +0x10c a worn
     /// weapon gives a hit sound whose attack has no attackMaterial (CMagic::PlayHitEffects, magicdata.cpp:1709).</summary>
@@ -218,6 +220,7 @@ public sealed class ItemData
         {
             Int(ms, "playTime", ref d.MusicPlayTime);
             Int(ms, "recommendCategoryId", ref d.MusicRecommendCategory);
+            Int(ms, "noteLengthMax", ref d.MusicNoteLengthMax);
             d.MusicFileName = (string)ms.Attribute("fileName") ?? "";
         }
         if (env.Element("ucc") is { } ucc) d.UccMesh = (string)ucc.Attribute("mesh") ?? "";

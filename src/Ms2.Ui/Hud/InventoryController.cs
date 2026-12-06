@@ -945,6 +945,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         var item = ToItem(e, Model.Tables.Items);
         if (item == null) return;
         var d = item.Data;
+        if (d.IsScoreItem && OpenMusicScore != null) { OpenMusicScore(item); return; }
         if (d.HasCubeTextureMesh || d.IsScoreItem) { Button?.Invoke("notifySlotUse"); return; }
         if (!d.HasFunction)
         {
