@@ -293,7 +293,9 @@ public class MeratMarketDialogTests
         data = host.Obj(("categoryIndex", 10), ("page", 1), ("gender", 2), ("sort", host.Obj(("sortValue", 1))), ("sortJob", host.Obj(("jobCode", 200))));
         c.OnCallback("onChangeList", new object[] { data });
         c.Tick();
-        Assert.That(sent.OfType<MeretMarketTabRequest>().Single().Sort, Is.EqualTo(10));
+        // ApplySearch returns at IsShopTab before RequestPending: a shop list picked on the page asks nothing here
+        Assert.That(sent, Is.Empty, "a shop category is not searched (uimeratmarketdialog.cpp ApplySearch)");
+        Assert.That(c.Category, Is.EqualTo(10));
     }
 
     [Test, GameData]
