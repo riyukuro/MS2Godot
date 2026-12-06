@@ -23,17 +23,20 @@ public partial class HudTests
     static readonly PerDataSet<MovieSource> srcBySet = new();
     static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
     static readonly PerDataSet<GameTables> tablesBySet = new();
+    static readonly object InitLock = new();
 
     internal static UiModel Model()
     {
-        if (packs == null)
-        {
-            var d = DataSets.Dir();
-            packs = TestData.Packs(d);
-            src = TestData.Movies(packs);
-            tables = new GameTables(packs, "en");
-            keys = new KeyTable(packs, "en");
-        }
+        // fixtures run in parallel: one builder per data set, and keys (set last) tells the set is complete
+        lock (InitLock)
+            if (keys == null)
+            {
+                var d = DataSets.Dir();
+                packs = TestData.Packs(d);
+                src = TestData.Movies(packs);
+                tables = new GameTables(packs, "en");
+                keys = new KeyTable(packs, "en");
+            }
         var m = new UiModel(tables) { Keys = keys };
         UiFixture.Apply(m);
         m.ServerTime = () => new DateTime(2026, 1, 1, 9, 5, 0);
