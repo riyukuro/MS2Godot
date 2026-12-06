@@ -422,7 +422,7 @@ public class MeratMarketDialogTests
         Assert.That(sent.OfType<BlueprintPreviewRequest>().Count(), Is.EqualTo(1));
     }
 
-    // ---- gd537: the held products, the register checks, the blueprint search ----------------------------------------------
+    // ---- the held products, the register checks, the blueprint search ----------------------------------------------
 
     static MeratProduct Held(long key, long uid, int category, long lookUid = 0, long musicItem = 0) => new()
     {
