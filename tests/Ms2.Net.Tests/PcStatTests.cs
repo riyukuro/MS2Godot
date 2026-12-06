@@ -27,4 +27,13 @@ public class PcStatTests {
         Assert.That(s.Values[PcStat.JumpHeight], Is.EqualTo(new long[] { 100, 100, 100 }));
         Assert.That(r.Available, Is.EqualTo(0));
     }
+
+    /// <summary>The 0x23 form's four speed values are read unsigned (pc.cpp:1653-1660 casts each ReadInt32 to unsigned before
+    /// widening), like the counted form: a value with the top bit set is a large positive number, never negative.</summary>
+    [Test] public void SpeedRowsReadUnsigned() {
+        var b = (byte[]) Gms2.Clone();
+        b[14] = 0xFF; b[15] = 0xFF; b[16] = 0xFF; b[17] = 0xFF;   // row 0 attack speed
+        var s = PcStat.Read(new ByteReader(b));
+        Assert.That(s.Values[PcStat.AttackSpeed][0], Is.EqualTo(4294967295L));
+    }
 }

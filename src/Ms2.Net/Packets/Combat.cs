@@ -249,8 +249,8 @@ public sealed record PcStat(int ObjectId, IReadOnlyDictionary<byte, long[]> Valu
         if (count == 0x23) {
             for (byte kind = 0; kind < 3; kind++) {
                 void Set(byte s, long v) { if (!d.TryGetValue(s, out var a)) d[s] = a = new long[3]; a[kind] = v; }
-                Set(Health, r.ReadLong()); Set(AttackSpeed, r.ReadInt()); Set(MovementSpeed, r.ReadInt());
-                Set(MountSpeed, r.ReadInt()); Set(JumpHeight, r.ReadInt());
+                Set(Health, r.ReadLong()); Set(AttackSpeed, (uint) r.ReadInt()); Set(MovementSpeed, (uint) r.ReadInt());
+                Set(MountSpeed, (uint) r.ReadInt()); Set(JumpHeight, (uint) r.ReadInt());
             }
         } else {
             for (int n = 0; n < count; n++) {
