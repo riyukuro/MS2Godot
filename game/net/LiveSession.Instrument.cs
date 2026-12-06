@@ -27,6 +27,31 @@ public partial class LiveSession
         InstrumentReceived.Invoke(m);
     }
 
+    /// <summary>The field data is loaded (WorldService::GetFieldData, OpenInstrument returns silently without it).</summary>
+    public bool HasFieldData => CurrentFieldData() != null;
+
+    /// <summary>WorldService::FUN_141bcada0 for the own pc (<see cref="Ms2.Ui.Hud.InstrumentOpenCheck.ConcertRegistered"/>): the concert
+    /// field (map 0x1e84c0, feature 0x60 <paramref name="concertFeature"/>), the MusicConcert field property's owner and start
+    /// (SetMusicConcert), the server tick, the own pc inside trigger box 0x65 (CFieldData::FUN_140375740), the owner in the field
+    /// (FUN_141bd1530) and the party id of both (PC::FUN_141661bc0: the owner a member of the own party).</summary>
+    public bool ConcertAllowsOwnPc(bool concertFeature)
+    {
+        int map = fieldEntry.Current?.MapId ?? 0;
+        bool concertField = Ms2.Formats.World.EffectPart.IsMusicConcert(map, concertFeature);
+        if (!concertField) return true;
+        var (owner, start) = FieldProperties.MusicConcert;
+        bool pc = selfObject >= 0 && player != null && IsInstanceValid(player);
+        bool inBox = false;
+        if (pc && triggerField != null && IsInstanceValid(triggerField) && triggerField.Triggers is { } t)
+        {
+            var p = Ms2Godot.World.FieldPortals.ToMs2(player.GlobalPosition);
+            inBox = t.Contains(0x65, new System.Numerics.Vector3((float)p.X, (float)p.Y, (float)p.Z));
+        }
+        long self = CharacterId;
+        return Ms2.Ui.Hud.InstrumentOpenCheck.ConcertRegistered(true, unchecked((uint)ServerTick), start, pc, inBox,
+            owner == self, owner == self || PcOfCharacter(owner) != null, Party.PartyId != 0, Party.Find(owner) != null);
+    }
+
     /// <summary>GetTickCountMs2 of the client session: the clock the instrument manager's start ticks count against.</summary>
     public int ClientTick => game?.Session.ElapsedMs ?? 0;
 

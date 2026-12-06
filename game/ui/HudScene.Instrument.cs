@@ -12,7 +12,7 @@ namespace Ms2Godot.Ui;
 /// item function OpenInstrument (@0x140d23c50) puts the player into the play instrument state and opens the dialog; the PlayInstrument packets
 /// (every mode) go to the manager. Live only; <see cref="WatchInstrument"/> subscribes once while the HUD lives.
 /// STILL-OPEN: the instrument sound (no MIDI / MML synth in the port: <see cref="IInstrumentSound"/> has no player), the player's play instrument
-/// state animation, the buddy block of a remote note, the field's block and content checks (FUN_141bdb660, FUN_141bcada0) and the held item test.
+/// state animation, the buddy block of a remote note; the open checks' STILL-OPEN rows are on <see cref="InstrumentOpenCheck"/>.
 /// </summary>
 public partial class HudScene
 {
@@ -65,15 +65,34 @@ public partial class HudScene
         return mgr;
     }
 
-    /// <summary>OpenInstrument's checks (@0x140d23c50): the feature, the player's state and the dialogs already open.</summary>
+    /// <summary>OpenInstrument's checks (@0x140d23c50, <see cref="InstrumentOpenCheck.Decide"/>) in the client's order: the feature, the
+    /// player's state, sub-state and held item, the map's limit, the write music and play dialogs, the pre-listening, the house
+    /// permission 3 and the concert registration. Each notice is ShowSystemNotice(text, 1, 1).</summary>
     bool CanOpenInstrument(InventoryController inv, Item item)
     {
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("instrument: needs the live session"); return false; }
         var mgr = EnsureInstrumentManager(live);
-        if (!mgr.FeatureEnabled(10)) return false;
-        if (inv.LocalPlayerDead()) { mgr.Notice("s_play_instrument_invalid_state"); return false; }
-        if (InstrumentOpen) { mgr.Notice("s_play_instrument_invalid_state"); return false; }
-        return true;
+        int state = live.OwnCurStateIdNow;
+        var f = new InstrumentOpenCheck.Facts
+        {
+            FeatureOn = mgr.FeatureEnabled(10),
+            HasPlayer = state >= 0,
+            Dead = inv.LocalPlayerDead(),
+            StateId = state,
+            SubState = live.OwnCurSubStateNow,
+            HoldsItem = live.HeldItem.Held,
+            HasFieldData = live.HasFieldData,
+            LimitContent8 = live.FieldHasLimitContent(8),
+            WriteMusicOpen = WriteMusicOpen,
+            PreListening = mgr.HasOtherFlags(0),
+            PlayDialogOpen = InstrumentOpen,
+            HouseForbids = live.CubeMap.PermissionApplies(3, live.OwnAccountId, hudModel.HasLocalPlayer, live.Party.IsMemberByAccountId),
+            ConcertAllows = live.ConcertAllowsOwnPc(hudModel.IsFeatureEnabled(0x60)),
+        };
+        var r = InstrumentOpenCheck.Decide(f);
+        if (!r.Open) ShowCastNotice(r.Notice, 0, preGate: true);
+        if (Ms2Godot.Net.LiveSession.LiveCheck && !r.Open) GD.Print($"instrument: open refused ({r.Notice.Key ?? r.Notice.StringId.ToString()})");
+        return r.Open;
     }
 
     /// <summary>OpenInstrument after the use request: the player's state 0x2f with sub-state 0x7d (StatePlayInstrument::vfunc_4 calls
