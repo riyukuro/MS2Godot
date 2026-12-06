@@ -3008,11 +3008,10 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.FindFields))
             {
                 var f = FindFields.Read(p.Reader());   // CSceneStateGame::OnFindFields (scenestategame.cpp:6497)
-                if (f.FieldIds.Count != 0)
-                    foreach (int id in f.FieldIds) StubHudData.Instance.VisitedFields.Add(id);   // DAT_143ab3058.Add
+                foreach (int id in f.FieldIds) StubHudData.Instance.VisitedFields.Add(id);   // DAT_143ab3058.Add
                 if (LiveCheck) GD.Print($"live: find fields {string.Join(",", f.FieldIds)}");
             }
-            else if (game.Is(p, Inbound.DpsStat)) { }   // CSceneStateGame::OnDpsStat (scenestategame.cpp:4289) returns unless CDPSMeterSystem records; only UIDPSDialog starts it (dpsmetersystem.cpp:835), a developer dialog whose movie retail data does not carry, so nothing records here
+            else if (game.Is(p, Inbound.DpsStat)) { }   // CSceneStateGame::OnDpsStat (scenestategame.cpp:4289) returns unless the CDPSMeterSystem meter runs; only UIDPSDialog starts it (dpsmetersystem.cpp:835), a developer dialog whose movie retail data does not carry, so the meter never runs here
             else if (game.Is(p, Inbound.PotentialAbility)) { }   // FUN_141734930 (scenestategame.cpp:3889) has an empty body: the client does nothing with it
             else if (game.Is(p, Inbound.MyInfo)) OnMyInfo(MyInfoNotice.Read(p.Reader(), selfObject));
             else if (game.Is(p, Inbound.ItemDrop)) { }   // CSceneStateGame::FUN_141717560 (scenestategame.cpp:3262) has an empty body: the client does nothing with it
