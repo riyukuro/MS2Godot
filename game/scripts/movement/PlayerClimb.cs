@@ -214,7 +214,7 @@ public partial class Player
         return f.Y < -0.999f || f.X < -0.999f;
     }
 
-    Vector3 Right3 => new Vector3(-Forward.Z, 0, Forward.X) * -1f;   // facing x up (MS2 UnitCross with +Z)
+    Vector3 Right3 => new Vector3(-Forward.Z, 0, Forward.X);   // facing x up (MS2 UnitCross with +Z, MoveRight's kRight)
 
     void ClimbUpdate(Vector2 rawInput, bool jumpPressed, float dt)
     {
@@ -254,6 +254,8 @@ public partial class Player
     void UpdateClimbPhase(Vector2 input)
     {
         if (csub is ClimbSub.TakeUp or ClimbSub.OverTop or ClimbSub.TakeDown or ClimbSub.DownLand) return;
+        // the client's move input (GameObject::FUN_14123c360) has x +1 for the left key, ours -1 (MoveInput): its sign first
+        input.X = -input.X;
         if (FacingNegYOrNegX()) input.X = -input.X;
         if (input == Vector2.Zero) csub = ClimbSub.Hang;
         else if (input.X == 0) csub = input.Y > 0 ? ClimbSub.Up : ClimbSub.Down;

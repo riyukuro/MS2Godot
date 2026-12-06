@@ -300,6 +300,12 @@ public partial class PlayerLadderCheck : Node3D
         float y0 = pc.GlobalPosition.Y;
         Expect(pc.State == Player.MoveState.Climb && y0 > 300, $"climb wall: after the climb up {pc.State} at y {y0:0.#}");
         Expect(pc.SwingFalling, $"climb wall: at y {y0:0.#} the fall test reads false");
+        // the left key, facing +Y: StateClimb::UpdatePhaseFromInput's 0x5d (MoveLeft, ClimbLCenter), not the right phase
+        pc.Input2 = new Vector2(-1, 0);
+        Steps(2);
+        Expect(Csub == "Left", $"climb wall: the left key gives the phase {Csub}, want Left");
+        pc.Input2 = Vector2.Zero;
+        Steps(5);
         CastRefused("climb wall", Player.MoveState.Climb);
     }
 
