@@ -45,7 +45,8 @@ public partial class LiveSession
     void OnHomeAction(HomeActionPacket packet)
     {
         if (packet is HomeActionPacket.UgcOx ox) { OnHomeAction(ox.Event); return; }   // the OX quiz's own handler (LiveSession.Pvp.cs)
-        // The UGC map event kinds (survey, UGC portal, ball, cube notice window, PvP control) and the notice cube's
+        if (packet is HomeActionPacket.UgcPvp pvp) { OnHomeAction(pvp.Control); return; }   // the UGC PvP control panel (LiveSession.Pvp.cs)
+        // The UGC map event kinds (survey, UGC portal, ball, cube notice window, PvP control's other sub types) and the notice cube's
         // text (kind 12 sub 0: CubeMapInformationService's cube notice) have no port; they are logged only.
         if (packet is HomeActionPacket.Other or HomeActionPacket.CubeNotice) GD.Print($"live: home action not handled {packet}");
         HomeActionReceived?.Invoke(packet);

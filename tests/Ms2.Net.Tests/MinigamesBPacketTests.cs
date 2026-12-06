@@ -177,4 +177,14 @@ public class MinigamesBPacketTests
         Assert.That(r.Available, Is.EqualTo(0));
         Assert.That(HomeActionMessage.Read(Reader(w => { w.WriteByte(14); w.WriteByte(1); })), Is.EqualTo(new HomeActionOther(14, 1)));
     }
+
+    [Test]
+    public void TheSessionsHomeActionReaderKeepsThePvpControlFlags()
+    {
+        // The session reads HomeAction with HomeActionPacket.Read: kind 14 sub 0 must reach the PvP control panel, not Other.
+        var r = Reader(w => { w.WriteByte(14); w.WriteByte(0); for (byte i = 1; i <= 6; i++) w.WriteByte(i); });
+        Assert.That(HomeActionPacket.Read(r), Is.EqualTo(new HomeActionPacket.UgcPvp(new UgcPvpControl(1, 2, 3, 4, 5, 6))));
+        Assert.That(r.Available, Is.EqualTo(0));
+        Assert.That(HomeActionPacket.Read(Reader(w => { w.WriteByte(14); w.WriteByte(3); })), Is.EqualTo(new HomeActionPacket.Other(14, 3)));
+    }
 }
