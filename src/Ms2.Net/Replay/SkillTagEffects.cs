@@ -200,10 +200,14 @@ public static class SkillTagEffects
     {
         readonly List<(double time, string key, string path)> list = new();
 
-        /// <summary>The keys of <paramref name="textKeys"/> (time order) that <paramref name="tags"/> names, and each
+        /// <summary>The keys of <paramref name="textKeys"/> that <paramref name="tags"/> names, and each
         /// EventSound key (<see cref="IsEventSoundKey"/>), loop keep key (<see cref="LoopKeepKey"/>) and pause key
         /// (<see cref="IsPauseEventKey"/>) with no path, after
-        /// the key's tag effect as TextKeyEvent takes them (:792-841, :1039-1045); none for null keys.</summary>
+        /// the key's tag effect as TextKeyEvent takes them (:792-841, :1039-1045); none for null keys. Put in time order,
+        /// keys of one time keeping their order: a body sequence's keys are the kf's then its companion xml's, joined
+        /// unsorted (NiTextKeyExtraData.cpp:69-72), and NiControllerSequence::ThrowTextKeysBetween
+        /// (NiControllerSequence.cpp:587-622) throws every key of a frame's window whatever its place in the list, so a
+        /// walk by <see cref="Next"/> must not pass over a later-listed key of an earlier time.</summary>
         public void Set(List<(double time, string text)> textKeys, IReadOnlyDictionary<string, string> tags)
         {
             list.Clear();
@@ -211,9 +215,16 @@ public static class SkillTagEffects
             foreach (var (t, k) in textKeys)
             {
                 if (k == null) continue;
-                if (tags != null && tags.TryGetValue(k, out var path)) list.Add((t, k, path));
-                if (IsEventSoundKey(k) || LoopKeepKey(k) != 0 || IsPauseEventKey(k)) list.Add((t, k, null));
+                if (tags != null && tags.TryGetValue(k, out var path)) Insert((t, k, path));
+                if (IsEventSoundKey(k) || LoopKeepKey(k) != 0 || IsPauseEventKey(k)) Insert((t, k, null));
             }
+        }
+
+        void Insert((double time, string key, string path) e)
+        {
+            int i = list.Count;
+            while (i > 0 && list[i - 1].time > e.time) i--;
+            list.Insert(i, e);
         }
 
         public int Count => list.Count;

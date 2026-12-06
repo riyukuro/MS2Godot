@@ -116,6 +116,17 @@ public class SkillSequenceSweepTests
 
         public bool Has(string seq) => find(seq).Entry != null;
 
+        /// <summary>A sequence's keys as the client joins them, unsorted: the kf's, then the xml's of that name
+        /// (NiTextKeyExtraData.cpp:69-72); null when the body has no such sequence. A new list.</summary>
+        public List<(double time, string text)> Joined(string seq)
+        {
+            var (a, e) = find(seq);
+            if (e == null) return null;
+            var keys = KfAnimation.Load(NifFile.Load(spec, packs.Read(a, e))).TextKeys;
+            if (xmlKeys.TryGetValue(xmlName(seq), out var extra)) keys.AddRange(extra);
+            return keys;
+        }
+
         public KfAnimation Get(string seq)
         {
             if (kfs.TryGetValue(seq, out var kf)) return kf;
