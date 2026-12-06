@@ -1,0 +1,115 @@
+using Ms2.Formats.World;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+
+namespace Ms2Godot.Ui;
+
+/// <summary>
+/// The build palette (UIUGCCubePaletteDialog 0x4f16, <see cref="UgcCubePaletteDialogController"/>). FUN_140ef4330
+/// (uiugccubepalettedialog.cpp:2487-2519), called from MyPC::vfunc_135 on every cube mode change (mypc.cpp:1368) and from the dead
+/// state (statedead.cpp:183), opens it while the pc is in the cube mode and its craft holds no lift (PC::FUN_141659690) and closes it
+/// otherwise; here the same test runs each frame. Its lists read the session's furnishing storage and cube stock
+/// (<see cref="Net.LiveSession.Furnishing"/>), whose item hub calls (scenestategame.cpp:2759-2794) reach its listener slots
+/// 14-16; ResponseCube 0x32 selects a cube by uid (:10699-10706), and the palette's keys come from the session's cube key reader.
+/// STILL-OPEN: the quick slot swap (CloseDialog 0x4e28 / OpenDialog), the ox quiz and home menu refreshes, the main player info's
+/// hide reason, the home info and housing point refreshes of FUN_140ef4330; the bag's item events (only the furnishing storage's
+/// reach the palette).
+/// </summary>
+public partial class HudScene
+{
+    UgcCubePaletteDialogController cubePalette;
+    MovieDialog cubePaletteMovie;
+    Net.LiveSession cubePaletteLive;
+
+    bool CubePaletteOpen => cubePaletteMovie != null && cubePalette?.IsClosed == false;
+
+    /// <summary>Per frame: FUN_140ef4330's test, then the open palette's vfunc_15.</summary>
+    void TickCubePalette()
+    {
+        var live = Net.LiveSession.Instance;
+        bool want = live != null && hudModel.HasLocalPlayer && live.CubeCraft.InCubeMode && live.CubeCraft.Current is not { HoldsLift: true };
+        if (want && !CubePaletteOpen) OpenCubePalette(live);
+        else if (!want && cubePaletteMovie != null) CloseCubePalette();
+        cubePalette?.Tick();
+    }
+
+    void OpenCubePalette(Net.LiveSession live)
+    {
+        CloseCubePalette();
+        var tables = hudModel.Tables;
+        var ctx = new CubePaletteContext
+        {
+            Tables = tables,
+            Stock = live.Furnishing,
+            HasPc = () => hudModel.HasLocalPlayer,
+            PcVip = () => 0,   // PC::FUN_141663080 reads m_n119c, set only on the Tencent build (NametagSymbols)
+            PlotMode = () => live.CubeMap?.PlotMode ?? 0,
+            PlacedById = id => player?.Cubes?.Cells?.CountCubesByItemId(id) ?? 0,
+            PlacedByIdAndOwner = (id, look) => player?.Cubes?.Cells?.CountCubesByItemIdAndOwner(id, look) ?? 0,
+            PlacedByUid = uid => player?.Cubes?.Cells?.HasInstance(uid) ?? 0,
+            Field = () => live.FieldId is int f ? FieldData.FindById(assets.Packs, f) : null,
+            GradeCleared = (id, grade) => live.Achieves.IsGradeCleared(id, grade),
+            AchieveLocks = id => live.Achieves.Find(id) is { Data.Locking: not 0 },
+            CraftMode = () => live.CubeCraft.Current?.Mode ?? 0,
+            BagItemByUid = uid => live.Inventory?.FindByUid(uid) is { } e ? InventoryController.ToItem(e, tables.Items) : null,
+            InOwnersHouse = () => live.Housing.InOwnersHouse,
+        };
+        var holder = new CubeHolder(ctx);
+        var c = cubePalette = new UgcCubePaletteDialogController
+        {
+            Ctx = ctx,
+            Holder = holder,
+            Craft = live.CubeCraft,
+            Dead = () => live.Me.Dead,
+            Building = () => live.CubeCraft.Current is { HoldsLift: true },
+            Send = live.SendCubePalette,
+            Notice = id => SystemNoticeText(tables.Common(id)),
+            NoticeKey = key => SystemNoticeText(tables.Common(key)),
+            PreviewHudOn = () => itemPreviewHudOn,
+            OpenPreview = item => OpenItemPreview(item, 0),
+            EditDialogOpen = () => ugcItemEdit is { IsClosed: false },
+            OpenEditDialog = item => OpenUgcItemEdit(item.Uid),
+            ConfirmPlacement = () => live.ConfirmPlacement(),
+            ToggleConstructHelp = () => SetConstructHelp(!ConstructHelpOpen),
+            AdventureLevel = () => hudModel.IsFeatureEnabled(StageMargins.AdventureLevelFeature),
+        };
+        holder.SelectRow = c.SelectRow;
+        cubePaletteLive = live;
+        live.Furnishing.Added += OnCubePaletteAdded;
+        live.Furnishing.Removed += OnCubePaletteRemoved;
+        live.Furnishing.Changed += OnCubePaletteCountChanged;
+        live.PaletteSelectUid = c.SelectCubeByUid;
+        live.PaletteHotKey = c.HotKey;
+        var m = cubePaletteMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        c.Unloaded += () =>
+        {
+            if (cubePaletteMovie == m) CloseCubePalette();
+        };
+        uiRoot.AddChild(m);
+    }
+
+    void OnCubePaletteAdded(FurnishingStock.Stored s) => cubePalette?.OnItemAdded(s.ItemId, s.Uid, s.Look?.Uid ?? 0);
+    void OnCubePaletteRemoved(long uid) => cubePalette?.OnItemRemoved();
+    void OnCubePaletteCountChanged(long uid) => cubePalette?.OnItemCountChanged();
+
+    void CloseCubePalette()
+    {
+        if (cubePaletteLive is { } live)
+        {
+            live.Furnishing.Added -= OnCubePaletteAdded;
+            live.Furnishing.Removed -= OnCubePaletteRemoved;
+            live.Furnishing.Changed -= OnCubePaletteCountChanged;
+            live.PaletteSelectUid = null;
+            live.PaletteHotKey = null;
+            cubePaletteLive = null;
+        }
+        var c = cubePalette;
+        var m = cubePaletteMovie;
+        cubePalette = null;
+        cubePaletteMovie = null;
+        if (c is { IsClosed: false }) c.Close();   // vfunc_67: the focus, the timer and the filter go
+        if (m == null) return;
+        m.Host.Unload();
+        m.QueueFree();
+    }
+}

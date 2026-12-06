@@ -59,6 +59,9 @@ public sealed class ItemData
     /// <summary>ItemLimit levelLimit (itemdatastruct.cpp:573; the constructor's 1, :560).</summary>
     public int LevelLimit = 1;
     public bool Vip, Wedding;                                  // "vip" -> flag6a, "wedding"
+    /// <summary>ItemLimit vipLevel (itemdatastruct.cpp:584, 0 in the ctor :562): GetVipLevel, the cube palette's lock and
+    /// sort (ugccubepalette.cpp UGCCube::IsLocked, FUN_140deff30).</summary>
+    public int VipLevel;
     /// <summary>ItemLimit transferType (:574; "globalTransferType" instead with feature 0x84 GlobalTransferType, :576),
     /// shopSell (:578) and enableBreak (:579); the ctor's 0 / false / 0 (:560).</summary>
     public int TransferType, EnableBreak;
@@ -283,6 +286,7 @@ public sealed class ItemData
         {
             Int(l, "levelLimit", ref d.LevelLimit);
             Bool(l, "vip", ref d.Vip);
+            Int(l, "vipLevel", ref d.VipLevel);
             Bool(l, "wedding", ref d.Wedding);
             Int(l, "transferType", ref d.TransferType);
             if (globalTransferType && l.Attribute("globalTransferType") != null) Int(l, "globalTransferType", ref d.TransferType);

@@ -11,6 +11,32 @@ public sealed record HeldItemReleaseRequest : IOutPacket
     public void Write(ByteWriter w) => w.WriteByte(0x12);
 }
 
+/// <summary>Unk_PCCubeCraft::SendRequestCubeMode0 (cubecraft_2.cpp:315): RequestCube (0x37) with the u8 0 and an i32, the craft
+/// mode asked for. The cube palette's RequestCubeByIndex sends 1 for a row without a cube; RequestCube sends 0 first in mode 1.</summary>
+public sealed record CubeCraftModeRequest(int Value) : IOutPacket
+{
+    public const byte Mode = 0;
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        w.WriteInt(Value);
+    }
+}
+
+/// <summary>Unk_PCCubeCraft::RequestCube (cubecraft_2.cpp:600): RequestCube (0x37) with the u8 1 and the CubeItemInfo the
+/// palette picked (FUN_1408b39c0; an empty one for none).</summary>
+public sealed record CubeCraftItemRequest(CubeItemInfo Item) : IOutPacket
+{
+    public const byte Mode = 1;
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        (Item ?? new CubeItemInfo()).Write(w);
+    }
+}
+
 /// <summary>PullObjectWeaponAction::vfunc_2 (@0x14095a730, actionkeyobject.cpp:1919-1950): RequestCube (0x37) with the u8 0x11
 /// and the cell key of the picked weapon cube (FUN_1408a03c0 of its cell). The server answers with ResponseCube 0x11 (the pc holds
 /// the item) or an error.</summary>
@@ -645,6 +671,20 @@ public sealed record LoadCubesPlots(byte Mode, IReadOnlyList<(int Plot, byte Sta
         }
         r.ExpectEnd("LoadCubes");
         return new LoadCubesPlots(mode, states, owners, sales);
+    }
+}
+
+/// <summary>ResponseCube 0x32 (scenestategame.cpp:10699-10706): i64 the item uid the palette selects (UIUGCCubePaletteDialog::SelectCubeByUid);
+/// the uid is read whether or not the palette is open.</summary>
+public sealed record ResponseCubeSelectUid(long Uid)
+{
+    public const byte Mode = 0x32;
+
+    public static ResponseCubeSelectUid Read(ByteReader r)
+    {
+        var m = new ResponseCubeSelectUid(r.ReadLong());
+        r.ExpectEnd("ResponseCube 0x32");
+        return m;
     }
 }
 

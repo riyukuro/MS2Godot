@@ -157,6 +157,32 @@ public sealed class CubeCellMap : ICubeCells
     /// FUN_1410c3600 (@0x1410c3600, :1537) compares it.</summary>
     public int PlotMode { get; private set; }
 
+    /// <summary>CountCubesByItemId (cubemapinformationservice_3.cpp): the placed cubes (field48 set, not the map's) of the id.</summary>
+    public int CountCubesByItemId(int itemId)
+    {
+        int n = 0;
+        foreach (var c in cubes.Values)
+            if (!ReferenceEquals(c, MapCubeItem) && c.ItemId == itemId) n++;
+        return n;
+    }
+
+    /// <summary>CountCubesByItemIdAndOwner (@0x1410b9c20): the same, of the cubes whose look has that id (0 without a look).</summary>
+    public int CountCubesByItemIdAndOwner(int itemId, long lookId)
+    {
+        int n = 0;
+        foreach (var c in cubes.Values)
+            if (!ReferenceEquals(c, MapCubeItem) && c.ItemId == itemId && (c.Look?.Uid ?? 0) == lookId) n++;
+        return n;
+    }
+
+    /// <summary>FUN_1410b9d80 (@0x1410b9d80): 1 when a placed cube has the instance id.</summary>
+    public int HasInstance(long uid)
+    {
+        foreach (var c in cubes.Values)
+            if (!ReferenceEquals(c, MapCubeItem) && c.InstanceId == uid) return 1;
+        return 0;
+    }
+
     /// <summary>FUN_1410b82c0 (@0x1410b82c0, :517-527): a cube is attached to the cube at the key (fc8 has a non-empty map there).</summary>
     public bool HasAttached(int key) => attached.TryGetValue(key, out var m) && m.Count != 0;
 

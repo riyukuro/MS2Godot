@@ -4105,7 +4105,7 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.FunctionCube))
                 OnFunctionCube(p);
             else if (game.Is(p, Inbound.FurnishingInventory))
-                ReadNotApplied("FurnishingInventory", Ms2.Net.Packets.FurnishingInventory.Read(p.Reader(), game.Profile).Mode);   // OnFurnishingInventory (scenestategame.cpp:9373): the cube stock has no house editor here yet
+                Furnishing.Apply(Ms2.Net.Packets.FurnishingInventory.Read(p.Reader(), game.Profile));   // OnFurnishingInventory (scenestategame.cpp:9373): the cube stock the palette counts
             else if (game.Is(p, Inbound.FurnishingStorage))
                 OnFurnishingStorage(Ms2.Net.Packets.FurnishingStorage.Read(p.Reader(), game.Profile));
             else if (game.Is(p, Inbound.Vibrate))

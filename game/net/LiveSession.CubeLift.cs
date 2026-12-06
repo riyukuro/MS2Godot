@@ -49,15 +49,32 @@ public partial class LiveSession
     /// <summary>
     /// UIUGCCubePaletteDialog::FUN_140eee630 (@0x140eee630, uiugccubepalettedialog.cpp:1623-1690), the palette's hot keys E
     /// (DIK 0x12, the remove), R (0x13, the rotate) and C (0x2e, the home action), each refused while
-    /// CGuideManager::IsActionRestricted holds its key. Deviation: the client reads them in the cube palette dialog, which
-    /// is not ported (the palette, the stock and the prices are the next housing step), so the cube mode takes them here;
-    /// with the palette they move there.
+    /// CGuideManager::IsActionRestricted holds its key; these three run on the session's cube craft. The palette's own keys go
+    /// to the open palette (<see cref="PaletteHotKey"/>, <see cref="Ms2.Ui.Hud.UgcCubePaletteDialogController.HotKey"/>):
+    /// A (0x1e, guarded) and F (0x21, guarded), then the digit row map (DIK 2-11, unguarded, :1702-1711).
+    /// STILL-OPEN: Space (0x39, the buy), W (0x11) and S (0x1f), the page keys 0x7a / 0x7f, and A's mouse mode check
+    /// (CMouseController::HasMode).
     /// </summary>
+    /// <summary>The open palette's <see cref="Ms2.Ui.Hud.UgcCubePaletteDialogController.HotKey"/>; true = taken.</summary>
+    public Func<int, bool> PaletteHotKey;
+
     void CubeEditKey(InputEventKey k)
     {
         if (k.CtrlPressed || k.AltPressed || k.ShiftPressed) return;
-        int dik = k.PhysicalKeycode switch { Key.E => 0x12, Key.R => 0x13, Key.C => 0x2e, _ => 0 };
-        if (dik == 0 || (guide != null && guide.IsActionRestricted(dik))) return;
+        int dik = k.PhysicalKeycode switch
+        {
+            Key.E => 0x12, Key.R => 0x13, Key.C => 0x2e, Key.A => 0x1e, Key.F => 0x21,
+            >= Key.Key1 and <= Key.Key9 => 2 + (int)(k.PhysicalKeycode - Key.Key1), Key.Key0 => 11,
+            _ => 0,
+        };
+        if (dik == 0) return;
+        bool digit = dik is >= 2 and <= 11;
+        if (!digit && guide != null && guide.IsActionRestricted(dik)) return;
+        if (dik is 0x1e or 0x21 || digit)
+        {
+            if (PaletteHotKey?.Invoke(dik) == true) GetViewport().SetInputAsHandled();
+            return;
+        }
         GetViewport().SetInputAsHandled();
         if (dik == 0x12) CubeRemoveKey();
         else if (dik == 0x13) CubeRotate();

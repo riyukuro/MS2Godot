@@ -11,8 +11,8 @@ namespace Ms2.Formats.World;
 /// itemdatastruct.cpp:1473-1486), with each row's money type from the price table (CPriceTable::GetHousing @0x140738d40,
 /// pricetable.cpp:78-87).
 /// <para>Read are the attributes the cube lock check and the build validator use (filter, categoryIndex, trophyID,
-/// trophyLevel, interiorLevel, setItemID, doNotInstallBlueprint) and the price table's money type, price and ugcHousingBuy
-/// (ItemHousing hasPrice). Left out: categoryTag, which nothing ported reads.</para>
+/// trophyLevel, interiorLevel, setItemID, doNotInstallBlueprint, and categoryTag for the cube palette's filters) and the price
+/// table's money type, price and ugcHousingBuy (ItemHousing hasPrice).</para>
 /// <para>Data without table/housing.xml that keeps one file per item (GMS2, <see cref="PerItemFiles"/>): the row is the
 /// &lt;housing&gt; of the environment the client picks (FeatureElements.SelectEnvironment) in the item's own file, read with
 /// the same attributes and defaults when the item is first asked for. INFERRED from the data (the GMS2 client's item reader
@@ -47,6 +47,9 @@ public sealed class HousingTable
         public bool HasPrice { get; init; }
         /// <summary>"doNotInstallBlueprint" (XmlQuery's bool, tinyxmlhelper.cpp:211-214; itemdatastruct.cpp:1486).</summary>
         public bool DoNotInstallBlueprint { get; init; }
+        /// <summary>"categoryTag" (XmlTokenList: CString::Tokenize on ",", no empty token, atoi each; itemdatastruct.cpp:1478),
+        /// the palette's sub category tags (UGCCube::HasCategoryTag, ugccubepalette.cpp) and the menus' owned-item test.</summary>
+        public IReadOnlyList<int> CategoryTags { get; init; } = Array.Empty<int>();
     }
 
     /// <summary>One price table row (Unk_PriceHousing, pricetable.cpp:121-136): ugcHousingDefaultPrice,
@@ -164,7 +167,29 @@ public sealed class HousingTable
             SetItemId = UInt(e, "setItemID", 0),
             HasPrice = p?.Buy ?? false,
             DoNotInstallBlueprint = Bool(e, "doNotInstallBlueprint", false),
+            CategoryTags = Tokens(e, "categoryTag"),
         };
+    }
+
+    static IReadOnlyList<int> Tokens(XElement e, string a)
+    {
+        var text = (string)e.Attribute(a);
+        if (string.IsNullOrEmpty(text)) return Array.Empty<int>();
+        var parts = text.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        var r = new int[parts.Length];
+        for (int i = 0; i < parts.Length; i++) r[i] = Atoi(parts[i]);
+        return r;
+    }
+
+    /// <summary>atoi: leading white space, a sign, then digits up to the first other character (0 without digits).</summary>
+    internal static int Atoi(string s)
+    {
+        int i = 0, sign = 1;
+        long v = 0;
+        while (i < s.Length && char.IsWhiteSpace(s[i])) i++;
+        if (i < s.Length && (s[i] == '+' || s[i] == '-')) { if (s[i] == '-') sign = -1; i++; }
+        while (i < s.Length && s[i] >= '0' && s[i] <= '9' && v < int.MaxValue) v = v * 10 + (s[i++] - '0');
+        return (int)Math.Clamp(sign * v, int.MinValue, int.MaxValue);
     }
 
     static int Int(XElement e, string a, int keep) =>

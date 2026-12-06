@@ -290,7 +290,7 @@ public partial class LiveSession
     /// (Unk_PCCubeCraft::SetMode / SetCurrentItem, cubecraft_2.cpp:693-715: <see cref="Ms2.Ui.CubeCraftState.SetCraftMode"/> /
     /// <see cref="Ms2.Ui.CubeCraftState.SetCraftItem"/>, which rebuild the craft's guides). Another pc's go to
     /// <see cref="RemoteLayer.SetCraftModeAnswer"/> / <see cref="RemoteLayer.SetCraftItemAnswer"/>.
-    /// STILL-OPEN: the palette's SelectCube for a changed item of the own pc (W04).</summary>
+    /// </summary>
     void OnResponseCubeCraft(ResponseCubeCraft m)
     {
         if (m == null) return;
@@ -486,6 +486,7 @@ public partial class LiveSession
             }
             case ResponseCubeHomeInfo.Mode: OnHomeInfo(ResponseCubeHomeInfo.Read(r, game.Profile)); return;
             case ResponseCubeRowSwitch.Mode: HomeRows.Apply(ResponseCubeRowSwitch.Read(r)); return;
+            case ResponseCubeSelectUid.Mode: PaletteSelectUid?.Invoke(ResponseCubeSelectUid.Read(r).Uid); return;   // :10699-10706
             case ResponseCubeRowLevel.Mode: HomeRows.Apply(ResponseCubeRowLevel.Read(r)); return;
             case ResponseCubeSaveSlot.ModeDesign:
             case ResponseCubeSaveSlot.ModeBlueprint: OnSaveSlot(ResponseCubeSaveSlot.Read(r, mode)); return;
@@ -702,11 +703,25 @@ public partial class LiveSession
     }
 
     /// <summary>The furnishing storage's stacks by uid (item id), from OnFurnishingStorage (@0x141715bd0, scenestategame.cpp:2734-2815):
-    /// 1 clears, 3 adds, 4 removes. STILL-OPEN: the storage dialog and the build palette (CubeHolderManager) that list them.</summary>
+    /// 1 clears, 3 adds, 4 removes. STILL-OPEN: the storage dialog that lists them.</summary>
     public readonly System.Collections.Generic.Dictionary<long, int> StoredFurnishing = new();
+
+    /// <summary>The furnishing storage (DAT_143ab2e20) and the cube stock (OnFurnishingInventory) the build palette lists; its
+    /// events are the item hub's calls the palette listens to.</summary>
+    public readonly Ms2.Ui.Hud.FurnishingStock Furnishing = new();
+
+    /// <summary>ResponseCube 0x32: the uid the palette selects (UIUGCCubePaletteDialog::SelectCubeByUid).</summary>
+    public Action<long> PaletteSelectUid;
+
+    /// <summary>The build palette's sends (RequestCube 0 / 1, the furnishing destroy).</summary>
+    public void SendCubePalette(Ms2.Net.Wire.IOutPacket packet)
+    {
+        if (game != null) Send(packet);
+    }
 
     void OnFurnishingStorage(Ms2.Net.Packets.FurnishingStorage m)
     {
+        Furnishing.Apply(m);
         switch (m.Mode)
         {
             case 1: StoredFurnishing.Clear(); break;
@@ -717,8 +732,8 @@ public partial class LiveSession
     }
 
     /// <summary>The destroy box's OK for a stored stack (UIUGCCubePaletteDialog::FUN_140eec330, uiugccubepalettedialog.cpp:1287-1298):
-    /// FurnishingStorage 6 with its uid; the reply's mode 4 drops it. Returns whether the request went out. STILL-OPEN: the palette
-    /// (W04) whose OnDestroyCubeItem opens the box for its selected cube.</summary>
+    /// FurnishingStorage 6 with its uid; the reply's mode 4 drops it. Returns whether the request went out (a scripted send); the palette
+    /// whose OnDestroyCubeItem opens the box for its selected cube sends it through <see cref="SendCubePalette"/>.</summary>
     public bool SendFurnishingDestroy(long uid)
     {
         if (game == null || !StoredFurnishing.ContainsKey(uid)) return false;
@@ -758,7 +773,7 @@ public partial class LiveSession
 
     /// <summary>MyPC::FUN_14152feb0 (@0x14152feb0, mypc.cpp:4151-4191) with mode 1 and no palette ask (the home menu's build mode,
     /// <see cref="HomeMenuHost.EnterCraftMode"/>): nothing for a dead pc (:4153-4154 returns 0 for modes 1 and 2); RequestSetCraftMode 1 with the palette's first cube
-    /// (the first furnishing storage stack here: the palette is W04), or without a cube (u8 0) when there is none.
+    /// (the first furnishing storage stack here: the palette's holder lives with its dialog, which opens only in the cube mode), or without a cube (u8 0) when there is none.
     /// Returns whether a request went out.
     /// STILL-OPEN: the free-build conditions and the FUN_1410cdd80 sweep with notice 0x3c, the riding stand-down
     /// (SendRequestRideMode1(0)), the state 0x20 check (FUN_141527960), the palette's first cube allowed in the current space.</summary>

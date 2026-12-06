@@ -1407,6 +1407,11 @@ public sealed partial class GameTables
     /// <summary>UGCCubeCategoryTable's interiors (GetInterior(category)->m_nRequireLevel, <see cref="CubeInteriorTable"/>),
     /// read on first use; null without packs.</summary>
     public CubeInteriorTable CubeInteriors => cubeInteriors ??= packs == null ? null : new CubeInteriorTable(packs);
+    CubeCategoryTable cubeCategories;
+    /// <summary>UGCCubeCategoryTable's menus, sorts and tabs (<see cref="CubeCategoryTable"/>, IsElementAvailable through
+    /// <see cref="FeatureElements"/>), read on first use; null without packs.</summary>
+    public CubeCategoryTable CubeCategories => cubeCategories ??= packs == null ? null
+        : new CubeCategoryTable(packs, e => FeatureElements.IsAvailable(packs, e));
 
     readonly Dictionary<int, Ms2.Formats.World.ObjectData> objectData = new();
     /// <summary>GetObjectData(objCode) (@0x140704ec0, <see cref="Ms2.Formats.World.ObjectData"/>): null for id 0, without

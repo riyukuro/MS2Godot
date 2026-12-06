@@ -428,6 +428,14 @@ public class CubePacketTests
     }
 
     [Test]
+    public void SelectUidReadsTheClientsUid()
+    {
+        // scenestategame.cpp:10699-10706: i64 the uid, nothing after it
+        Assert.That(ResponseCubeSelectUid.Read(Reader(w => w.WriteLong(0x1122334455667788))), Is.EqualTo(new ResponseCubeSelectUid(0x1122334455667788)));
+        Assert.That(() => ResponseCubeSelectUid.Read(Reader(w => { w.WriteLong(5); w.WriteByte(0); })), Throws.Exception);
+    }
+
+    [Test]
     public void RowSwitchAndLevelReadTheClientsTwoBytes()
     {
         // scenestategame.cpp:10619-10633: u8 row, u8 value; the switch is on only for exactly 1
@@ -657,5 +665,31 @@ public class CubeEditPacketTests
         Assert.That(ProtocolProfile.Kms2525.Number(Outbound.HomeAction), Is.EqualTo(0x90));
         Assert.That(ProtocolProfile.Gms2.Number(Outbound.RequestCube), Is.EqualTo(0x37));
         Assert.That(ProtocolProfile.Gms2.Number(Outbound.HomeAction), Is.EqualTo(0x91));
+    }
+
+    [TestCase("kms")]
+    [TestCase("gms2")]
+    public void PaletteCraftRequestsAreRequestCubeModes0And1(string set)
+    {
+        // Unk_PCCubeCraft::SendRequestCubeMode0 (cubecraft_2.cpp:315): u8 0, i32 value; RequestCube (:600): u8 1, CubeItemInfo
+        var profile = set == "gms2" ? ProtocolProfile.Gms2 : ProtocolProfile.Kms2525;
+        var mode = new CubeCraftModeRequest(1);
+        var item = new CubeCraftItemRequest(new CubeItemInfo { ItemId = 50200001, InstanceId = 0x1122334455667788, Count = 3 });
+        Assert.That(profile.Number(mode.Op), Is.EqualTo(0x37));
+        Assert.That(profile.Number(item.Op), Is.EqualTo(0x37));
+        var w = new ByteWriter();
+        mode.Write(w);
+        Assert.That(w.Buffer.AsSpan(0, w.Length).ToArray(), Is.EqualTo(new byte[] { 0, 1, 0, 0, 0 }));
+        w = new ByteWriter();
+        item.Write(w);
+        var r = new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray());
+        Assert.That(r.ReadByte(), Is.EqualTo(1));
+        var back = CubeItemInfo.Read(r);
+        Assert.That((back.ItemId, back.InstanceId, back.Count, back.Look), Is.EqualTo((50200001, 0x1122334455667788L, 3L, (UgcLook)null)));
+        Assert.That(r.Available, Is.EqualTo(0));
+        // no item writes an empty CubeItemInfo: id 0, uid 0, count 0, no look
+        w = new ByteWriter();
+        new CubeCraftItemRequest(null).Write(w);
+        Assert.That(w.Length, Is.EqualTo(1 + 4 + 8 + 8 + 1));
     }
 }

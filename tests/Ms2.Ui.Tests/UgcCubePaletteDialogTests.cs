@@ -1,0 +1,245 @@
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Model;
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// UIUGCCubePaletteDialog (uiugccubepalettedialog.cpp, UI 0x4f16) on the movie's own ActionScript: the load's controls and
+/// focus (OnLoadComplete @0x140eea620, FUN_140eeca50, FUN_140eefc50), the list (RefreshCubeList @0x140eed620), the 200 ms
+/// preview timer (vfunc_15 @0x140eea7c0, UpdateCubePreview @0x140eeea80), every call vfunc_28 (@0x140eeb860) takes, the
+/// tooltip (vfunc_45), the destroy box (OnDestroyCubeItem @0x140eef140) and the hot keys (FUN_140eee630), on the restored
+/// data (MS2_DATA) and the GMS2 data (MS2_GMS2_DATA).
+/// </summary>
+[DataFixture]
+public class UgcCubePaletteDialogTests
+{
+    static IEnumerable<TestCaseData> Sets()
+    {
+        yield return DataSets.Name == "kms" ? new TestCaseData("restore").SetName("Restore") : new TestCaseData("gms2").SetName("Gms2");
+    }
+
+    static readonly PerDataSet<(PackSet, MovieSource, GameTables)> dataBySet = new();
+
+    static (PackSet, MovieSource, GameTables) Data()
+    {
+        if (dataBySet.Value.Item1 == null)
+        {
+            var p = TestData.Packs(DataSets.Dir());
+            dataBySet.Value = (p, TestData.Movies(p), new GameTables(p, "en"));
+        }
+        return dataBySet.Value;
+    }
+
+    sealed class Rig
+    {
+        public UgcCubePaletteDialogController C;
+        public UiHost Host;
+        public Ms2.Avm2.Flash.Player P;
+        public List<IOutPacket> Sent = new();
+        public List<MessageBoxData> Boxes = new();
+        public List<int> Notices = new();
+        public long Now = 1000;
+        public int Help;
+        public CubeCraftState Craft;
+        public CubePaletteContext Ctx;
+    }
+
+    static Rig Open(bool indoor = true)
+    {
+        var (packs, src, tables) = Data();
+        var r = new Rig();
+        r.Craft = new CubeCraftState();
+        r.Craft.NewPc();
+        r.Craft.ModelAttached();
+        r.Craft.Set(1, 0, new CubeItemInfo(), dead: false);
+        r.Ctx = new CubePaletteContext
+        {
+            Tables = tables, HasPc = () => true, InOwnersHouse = () => false, PcVip = () => 0,
+            Field = () => new FieldData { Id = 1, IndoorMask = indoor ? 2 : 1 },
+            PlacedById = _ => 0, PlacedByIdAndOwner = (_, _) => 0, PlacedByUid = _ => 0,
+        };
+        var holder = new CubeHolder(r.Ctx);
+        var c = r.C = new UgcCubePaletteDialogController
+        {
+            Ctx = r.Ctx, Holder = holder, Craft = r.Craft, NowMs = () => r.Now, Send = r.Sent.Add, ShowBox = r.Boxes.Add,
+            Notice = r.Notices.Add, ToggleConstructHelp = () => r.Help++,
+        };
+        holder.SelectRow = c.SelectRow;
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        var (rt, p) = src.Open(c.Movie, x => x.Budget = 60_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        r.P = p;
+        r.Host = new UiHost(p, c, model);
+        Assert.That(r.Host.Load(), Is.True, c.Movie + " load: " + string.Join("; ", rt.Errors) + " missing: " + string.Join(",", rt.Missing));
+        p.Tick();
+        Assert.That(rt.Errors, Is.Empty);
+        return r;
+    }
+
+    static double Num(UiHost h, object o, string m) => Rt.ToNumber(h.Get(o, m));
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void TheLoadFillsTheControlsAndTheFirstTickListsSelectsAndAsksForTheFirstCube(string set)
+    {
+        var r = Open();
+        var h = r.Host;
+        var types = h.Child("m_cubeTypeList");
+        Assert.That(Num(h, h.Get(types, "dataProvider"), "length"), Is.GreaterThan(0), "the cube type menus");
+        Assert.That(h.Get(h.Child("m_buyCube"), "visible"), Is.EqualTo(false), "the buy button stays hidden");
+        Assert.That(r.C.FocusActive, Is.True, "state 1 focuses row 0");
+        Assert.That(r.Sent, Is.Empty);
+
+        r.C.Tick();
+        var cubes = r.C.Holder.Cubes;
+        Assert.That(cubes, Is.Not.Empty, "the table's install items for an indoor field");
+        Assert.That(Num(h, h.Get(h.Child("m_cubeList"), "dataProvider"), "length"), Is.EqualTo(cubes.Count(x => x.Data != null && x.Housing != null)));
+        Assert.That(Num(h, h.Child("m_cubeList"), "selectedIndex"), Is.EqualTo(0));
+        // the craft holds an empty item in craft mode 0: the first row is asked for with RequestCube 1 only; the list's
+        // validateNow dispatches its change event (OnItemChange 0), which asks for the same row again (the craft's
+        // m_bPending only gates the buy, FUN_140ef2fb0, so the client asks twice too)
+        Assert.That(r.Sent, Is.Not.Empty);
+        Assert.That(r.Sent, Is.All.TypeOf<CubeCraftItemRequest>());
+        Assert.That(r.Sent.Select(x => ((CubeCraftItemRequest)x).Item.ItemId), Is.All.EqualTo(cubes[0].ItemId));
+        Assert.That((r.C.FocusActive, r.C.TimerArmed), Is.EqualTo((false, true)));
+
+        // the preview waits 200 ms after the change
+        r.Now += UgcCubePaletteDialogController.PreviewDelayMs - 1;
+        r.C.Tick();
+        Assert.That(r.C.TimerArmed, Is.True);
+        r.Now += 1;
+        r.C.Tick();
+        Assert.That(r.C.TimerArmed, Is.False);
+        r.P.Tick();
+        var preview = h.Child("m_cubePreview");
+        Assert.That(h.Get(h.Child("m_itemName", preview), "text"), Is.EqualTo(cubes[0].Name));
+        Assert.That(h.Get(h.Child("m_cubeDestroy", preview), "visible"), Is.EqualTo(false), "a table cube has no look to destroy");
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void EveryCallTheClientTakesIsAnsweredAndTheBuyIsNot(string set)
+    {
+        var r = Open();
+        var c = r.C;
+        c.Tick();
+        Assume.That(c.Holder.Cubes.Count, Is.GreaterThanOrEqualTo(3));
+        r.Sent.Clear();
+
+        Assert.That(c.OnCallback("OnItemChange", new object[] { 2.0 }), Is.True);
+        Assert.That(r.Sent.OfType<CubeCraftItemRequest>().Single().Item.ItemId, Is.EqualTo(c.Holder.Cubes[2].ItemId), "row 3 is asked for");
+        Assert.That(c.TimerArmed, Is.True);
+
+        Assert.That(c.OnCallback("OnSortCategoryChange", new object[] { 2.0 }), Is.True);
+        Assert.That((c.Filter.SortType, c.FocusActive), Is.EqualTo((2, true)));
+        Assert.That(c.OnCallback("OnUseableCube", new object[] { true }), Is.True);
+        Assert.That(c.Filter.UsableOnly, Is.True);
+        Assert.That(c.OnCallback("OnOwnershipCube", new object[] { true }), Is.True);
+        Assert.That(c.Filter.OwnedOnly, Is.True);
+        c.Tick();
+        Assert.That(c.Holder.Cubes, Is.Empty, "owned only with an empty stock lists nothing");
+        Assert.That(c.OnCallback("OnOwnershipCube", new object[] { false }), Is.True);
+        Assert.That(c.OnCallback("OnUseableCube", new object[] { false }), Is.True);
+
+        Assert.That(c.OnCallback("OnSearchCubeItem", new object[] { "\"no cube is called this\"" }), Is.True);
+        c.Tick();
+        Assert.That(c.Holder.Cubes, Is.Empty);
+        Assert.That(c.OnCallback("OnSearchCubeItem", new object[] { "" }), Is.True);
+        c.Tick();
+        Assert.That(c.Holder.Cubes, Is.Not.Empty);
+
+        Assert.That(c.OnCallback("OnCubeTypeChange", new object[] { 1.0, 101.0 }), Is.True);
+        Assert.That((c.Filter.Category, c.Filter.Box, c.Filter.IsBox, c.Filter.Tag), Is.EqualTo((1, 101, true, 0)), "a box clears the tag");
+        Assert.That(r.Host.Get(r.Host.Child("m_sortCategory"), "enabled"), Is.EqualTo(false));
+        Assert.That(c.OnCallback("OnCubeTypeChange", new object[] { 1.0, 100.0 }), Is.True);
+        Assert.That(r.Host.Get(r.Host.Child("m_sortCategory"), "enabled"), Is.EqualTo(true));
+        Assert.That(c.OnCallback("OnMainCategoryChange", new object[] { 0.0 }), Is.True);
+        Assert.That(c.OnCallback("OnSubCategoryChange", new object[] { 0.0 }), Is.True);
+        Assert.That(c.Filter.Tag, Is.EqualTo(0));
+
+        Assert.That(c.OnCallback("OnDestroyCubeItem", System.Array.Empty<object>()), Is.True);
+        Assert.That(r.Boxes, Is.Empty, "no selected stack: no box");
+        Assert.That(c.OnCallback("OnClickPreview", new object[] { 0.0 }), Is.True);
+        Assert.That(c.OnCallback("OnDoubleClickCube", new object[] { 0.0 }), Is.True);
+        Assert.That(c.OnCallback("OnBuyCubeItem", new object[] { 0.0 }), Is.False, "no case of vfunc_28 takes the buy");
+
+        c.Tick();
+        var tip = c.GetUserData("getTooltipFromItemID", new object[] { 0.0 });
+        Assert.That(tip, Is.Not.Null, "the first row's tooltip");
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void TheDestroyBoxSendsTheSelectedStacksUidOnItsFirstButton(string set)
+    {
+        var r = Open();
+        var c = r.C;
+        c.Tick();
+        int id = c.Holder.Cubes[0].ItemId;
+        r.Ctx.Stock.Apply(new FurnishingStorage(3, 1, id, 0x55, 1, 0, new EquipItem { Id = id, Uid = 0x55, Rarity = 1, Amount = 2 }, 0));
+        c.Refresh(7);
+        c.Tick();
+        Assert.That(c.Holder.FindByInstanceId(0x55), Is.Not.Null, "the stored stack is listed");
+        c.Holder.SelectByInstanceId(0x55);
+        r.Sent.Clear();
+        c.OnDestroyCubeItem();
+        Assert.That(r.Boxes, Has.Count.EqualTo(1));
+        Assert.That((r.Boxes[0].ItemUid, r.Boxes[0].EnterAllowed), Is.EqualTo((0x55L, false)));
+        Assert.That(r.Boxes[0].Callback(1, r.Boxes[0]), Is.True);
+        Assert.That(r.Sent, Is.Empty, "the second button sends nothing");
+        Assert.That(r.Boxes[0].Callback(0, r.Boxes[0]), Is.True);
+        Assert.That(r.Sent.Single(), Is.EqualTo(new FurnishingDestroyRequest(0x55)));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void TheHotKeysToggleTheConstructHelpStepTheSelectionAndPickAPageRow(string set)
+    {
+        var r = Open();
+        var c = r.C;
+        var h = r.Host;
+        c.Tick();
+        Assume.That(c.Holder.Cubes.Count, Is.GreaterThanOrEqualTo(4));
+        Assert.That(c.HotKey(0x1e), Is.True);
+        Assert.That(r.Help, Is.EqualTo(1));
+        Assert.That(c.HotKey(0x04), Is.True, "the digit 3");
+        r.P.Tick();     // the TileList takes a new selectedIndex at its next validation (CLIK's _newSelectedIndex)
+        Assert.That(Num(h, h.Child("m_cubeList"), "selectedIndex"), Is.EqualTo(2));
+        Assert.That(r.Notices, Is.Empty, "a listed cube suits the field");
+        c.Holder.SelectByIndex(1);
+        r.Sent.Clear();
+        Assert.That(c.HotKey(0x21), Is.True, "F selects the next cube");
+        Assert.That(r.Sent.OfType<CubeCraftItemRequest>().Single().Item.ItemId, Is.EqualTo(c.Holder.Cubes[1].ItemId));
+        r.P.Tick();
+        Assert.That(Num(h, h.Child("m_cubeList"), "selectedIndex"), Is.EqualTo(1));
+        Assert.That(r.Sent.OfType<CubeCraftItemRequest>().Select(x => x.Item.ItemId), Is.All.EqualTo(c.Holder.Cubes[1].ItemId),
+            "the list's change event (OnItemChange 1) asks for the same row again: the craft has no answer yet");
+        Assert.That(c.HotKey(0x30), Is.False, "B is not the palette's");
+
+        // dead, or no craft: nothing is taken
+        r.C.Dead = () => true;
+        Assert.That(c.HotKey(0x1e), Is.False);
+        Assert.That(r.Help, Is.EqualTo(1));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void TheCloseDropsTheFocusTheTimerAndTheFilter(string set)
+    {
+        var r = Open();
+        var c = r.C;
+        c.OnCallback("OnUseableCube", new object[] { true });
+        c.OnCallback("OnItemChange", new object[] { 0.0 });
+        Assert.That((c.FocusActive, c.TimerArmed, c.Filter.UsableOnly), Is.EqualTo((true, true, true)));
+        c.Close();
+        Assert.That((c.FocusActive, c.TimerArmed, c.Filter.UsableOnly), Is.EqualTo((false, false, false)));
+    }
+}

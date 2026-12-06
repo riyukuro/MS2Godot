@@ -1,0 +1,669 @@
+using System.Globalization;
+using Ms2.Avm2;
+using Ms2.Net;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Quest;
+using Ms2.Ui.Items;
+
+namespace Ms2.Ui.Hud;
+
+/// <summary>
+/// UIUGCCubePaletteDialog (UI 0x4f16, uiugccubepalettedialog, client/ms2/uiugccubepalettedialog.cpp, AS class
+/// scaleform.ms2.controls.dialog.UGCCubePaletteDialog): the build mode's furnishing palette. It lists the cubes of
+/// <see cref="CubeHolder"/> for the type, category, sort, search and owned / usable filters, shows the selected one in the
+/// preview, and asks the server for the cube the player picks (RequestCube 0 / 1, Unk_PCCubeCraft). vfunc_28 answers every
+/// movie call but OnBuyCubeItem, which no case of the client takes (the buy button stays hidden and disabled,
+/// FUN_140eeca50).
+/// </summary>
+public sealed class UgcCubePaletteDialogController : UiController
+{
+    public const int UiId = 0x4f16;
+    public const string Name = "UGCCubePaletteDialog";
+    /// <summary>The sale tag's text: Common(0x98e) formatted with the percent off.</summary>
+    public const int SaleText = 0x98e;
+    /// <summary>The destroy box's text, BlockFormat(Common(0xdf), count).</summary>
+    public const int DestroyText = 0xdf;
+    /// <summary>The digit row's notices (FUN_140eef670): the item refuses this space, indoors / outdoors.</summary>
+    public const int IndoorRefusedText = 0x6f7, OutdoorRefusedText = 0x6f6;
+    /// <summary>The double click's notice for a design item already in the stock or placed.</summary>
+    public const string DesignInstalledKey = "s_construct_edit_design_install_empty_ugc";
+    /// <summary>Unk_CubeTimer: the preview waits 200 ms after the last row change.</summary>
+    public const long PreviewDelayMs = 200;
+    /// <summary>The row caps of the type list (rowCount) and the drop-down menus (menuRowCount).</summary>
+    public const int ListRows = 7, SortRows = 5, CategoryRows = 15;
+
+    public override string Movie => "uiugccubepalettedialog";
+    protected override string EntityMethod => "previewCube";
+    public override string TypeName => Name;
+
+    public CubePaletteContext Ctx;
+    public CubeHolder Holder;
+    /// <summary>The craft state of the local player (MyPC::GetActiveCubeCraft through <see cref="CubeCraftState.Active"/>).</summary>
+    public CubeCraftState Craft;
+    public Func<bool> Dead = () => false;
+    /// <summary>PC::FUN_141659690: the player is building (the palette steps aside).</summary>
+    public Func<bool> Building = () => false;
+    public Func<long> NowMs = () => Environment.TickCount64;
+    public Action<IOutPacket> Send;
+    /// <summary>FUN_141275260(id, 1, 1): a common text as a system notice.</summary>
+    public Action<int> Notice;
+    /// <summary>FUN_1412752d0(key, 1): a keyed text as a system notice.</summary>
+    public Action<string> NoticeKey;
+    /// <summary>ItemPreviewMgr::IsHudOn / OpenPreview(item, 0).</summary>
+    public Func<bool> PreviewHudOn = () => false;
+    public Action<Item> OpenPreview;
+    /// <summary>The UGC item edit dialog (0x4e69) is open; <see cref="OpenEditDialog"/> sets its item and opens it.</summary>
+    public Func<bool> EditDialogOpen = () => false;
+    public Action<Item> OpenEditDialog;
+    /// <summary>Unk_PCCubeCraft::ConfirmPlacement of the active craft.</summary>
+    public Action ConfirmPlacement;
+    /// <summary>FUN_141ade9e0 / UIService::OpenDialog(0x4e85): the toggle of the A key.</summary>
+    public Action ToggleConstructHelp;
+    public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
+    public Func<int, string> Common;
+    public Func<bool> AdventureLevel = () => false;
+
+    /// <summary>m_filter (UGCCubePalette::Filter).</summary>
+    public CubePaletteFilter Filter { get; private set; } = new();
+
+    // Unk_CubeFocus
+    bool focusActive;
+    int focusIndex, focusCube;
+    // Unk_CubeTimer
+    bool timerArmed;
+    long timerStart;
+    int timerValue;
+
+    bool Loaded => Host?.Entity != null && !IsClosed;
+    string CommonText(int id) => Common?.Invoke(id) ?? Host?.Model?.Tables?.Common(id) ?? "";
+    CubeCraftState.Craft ActiveCraft => Craft?.Active(Dead());
+    bool HasPc => Ctx?.HasPc?.Invoke() ?? false;
+    bool InOwnersHouse => Ctx?.InOwnersHouse?.Invoke() ?? false;
+
+    /// <summary>vfunc_il1 (@0x140eea4b0): not closed, a player, not building and an active craft.</summary>
+    public bool CanAct => !IsClosed && HasPc && !Building() && ActiveCraft != null;
+
+    /// <summary>OnLoadComplete (@0x140eea620): UIDialog's, then with a player in cube mode with an active craft and not
+    /// building: the recent box (FUN_140df1e00), the controls (FUN_140eeca50) and state 1.</summary>
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        if (!HasPc || ActiveCraft == null || Building() || Craft is not { InCubeMode: true }) return;
+        FillControls();
+        Refresh(1);
+    }
+
+    /// <summary>vfunc_43 (@0x140eea720): bottom right, 5 in, above the bottom bar and the adventure bar.</summary>
+    public override void Layout(double stageW, double stageH)
+    {
+        if (Host?.Entity is not { } e) return;
+        Host.Align(e, 8, 5, -(StageMargins.BottomBar + StageMargins.AdventureBar(AdventureLevel())));
+    }
+
+    /// <summary>vfunc_67 (@0x140eea550): UIDialog's close, the focus and the timer off and a new filter.</summary>
+    public override void Close()
+    {
+        base.Close();
+        focusActive = false;
+        timerArmed = false;
+        Filter = new CubePaletteFilter();
+    }
+
+    /// <summary>vfunc_15 (@0x140eea7c0), each frame: a focus rebuilds the list once, an expired timer shows its row.</summary>
+    public void Tick()
+    {
+        if (!Loaded) return;
+        if (focusActive)
+        {
+            RefreshCubeList(true);
+            focusActive = false;
+        }
+        if (timerArmed && NowMs() - timerStart >= PreviewDelayMs)
+        {
+            timerArmed = false;
+            UpdateCubePreview(timerValue);
+        }
+    }
+
+    void ArmTimer(int n)
+    {
+        timerArmed = true;
+        timerStart = NowMs();
+        timerValue = Math.Max(n, 0);
+    }
+
+    void Focus(int index, int cubeId)
+    {
+        focusActive = true;
+        focusIndex = Math.Max(index, 0);
+        focusCube = cubeId;
+    }
+
+    /// <summary>Unk_CubeFocus::GetListIndex: the focused cube's row, else the index.</summary>
+    int FocusRow()
+    {
+        if (focusCube == 0) return focusIndex;
+        var c = Holder?.FindByItemId(focusCube);
+        return c != null ? Math.Max(c.Index - 1, 0) : focusIndex;
+    }
+
+    public bool TimerArmed => timerArmed;
+    public bool FocusActive => focusActive;
+
+    /// <summary>FUN_140eefc50 (@0x140eefc50): what a change refreshes.</summary>
+    public void Refresh(int state)
+    {
+        switch (state)
+        {
+            case 1: case 5: case 6: case 7: case 8: case 9: Focus(0, 0); break;
+            case 10: Focus(0, Holder?.SelectedItemId ?? 0); break;
+            case 2:
+                if (Holder?.Selected?.Data is { HasMaidId: true }) Focus(0, Holder.SelectedItemId);
+                else ArmTimer((Holder?.SelectedIndex ?? 0) - 1);
+                break;
+            case 3: case 4: ArmTimer((Holder?.SelectedIndex ?? 0) - 1); break;
+        }
+    }
+
+    /// <summary>vfunc_28 (@0x140eeb860), after UIDialog's. The client's return value is 1 for OnItemChange, OnCubeTypeChange
+    /// and OnDoubleClickCube and 0 otherwise; here every taken call is handled.</summary>
+    public override bool OnCallback(string name, object[] args)
+    {
+        bool has = args is { Length: > 0 };
+        switch (name.ToLowerInvariant())
+        {
+            case "onitemchange":
+                if (has)
+                {
+                    int n = Rt.ToInt32(args[0]);
+                    RequestCubeByIndex(n + 1);
+                    ArmTimer(n);
+                }
+                return true;
+            case "oncubetypechange":
+                if (has)
+                {
+                    Filter.Category = (int)Rt.ToUint32(args[0]);
+                    Filter.Box = args.Length > 1 ? (int)Rt.ToUint32(args[1]) : 0;
+                    FillSortCategoryList();
+                    FillMainCategoryList(Filter.Category);
+                    FillSubCategoryList(Filter.Category, 0);
+                    Refresh(7);
+                }
+                return true;
+            case "onmaincategorychange":
+                if (has)
+                {
+                    FillSubCategoryList(Filter.Category, Rt.ToInt32(args[0]));
+                    Refresh(7);
+                }
+                return true;
+            case "onsubcategorychange":
+                if (has)
+                {
+                    Filter.Tag = (int)Rt.ToUint32(args[0]);
+                    Refresh(7);
+                }
+                return true;
+            case "onsortcategorychange":
+                if (has)
+                {
+                    Filter.SortType = (int)Rt.ToUint32(args[0]);
+                    Refresh(5);
+                }
+                return true;
+            case "onuseablecube":
+                if (has)
+                {
+                    Filter.UsableOnly = args[0] is true;
+                    Refresh(8);
+                }
+                return true;
+            case "onownershipcube":
+                if (has)
+                {
+                    Filter.OwnedOnly = args[0] is true;
+                    Refresh(9);
+                }
+                return true;
+            case "onsearchcubeitem":
+                if (has) SetSearchText(Rt.ToString(args[0]));
+                return true;
+            case "ondestroycubeitem":
+                OnDestroyCubeItem();
+                return true;
+            case "onclickpreview":
+                if (has && ItemOfRow((int)Rt.ToUint32(args[0]) + 1) is { } item && PreviewHudOn()) OpenPreview?.Invoke(item);
+                return true;
+            case "ondoubleclickcube":
+                if (has) DoubleClick((int)Rt.ToUint32(args[0]) + 1);
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>vfunc_45 (@0x140eeb500) "getTooltipFromItemID": the row's item as ASTooltip(pc, 8, 2), aligned 7, with the
+    /// preview line.</summary>
+    public override IDictionary<string, object> GetUserData(string name, object[] args)
+    {
+        if (!string.Equals(name, "getTooltipFromItemID", StringComparison.OrdinalIgnoreCase)) return base.GetUserData(name, args);
+        if (!HasPc || args is not { Length: > 0 }) return null;
+        if (ItemOfRow((int)Rt.ToUint32(args[0]) + 1) is not { } item) return null;
+        var tip = new ItemTooltip(Host.Model, 8);
+        if (!tip.Fill(item)) return null;
+        tip.Data.SetTooltipAlign(7);
+        tip.SetEnablePreview(item);
+        return tip.Data;
+    }
+
+    /// <summary>The item of a row (1-based) as vfunc_45 / OnClickPreview build it: id, rank, uid, count and look.</summary>
+    Item ItemOfRow(int index)
+    {
+        var cube = Holder?.FindByIndex(index);
+        if (cube?.Info == null || Ctx?.Tables?.Items is not { } items) return null;
+        var item = Item.Create(items, cube.ItemId, ItemTooltip.ItemRank(items, cube.ItemId));
+        if (item == null) return null;
+        item.Uid = cube.InstanceId;
+        item.SetCountClamped((int)Math.Min(cube.Info.Count, int.MaxValue));
+        SetLook(item, cube.Info.Look);
+        return item;
+    }
+
+    static void SetLook(Item item, UgcLook look)
+    {
+        if (look == null) return;
+        item.Record ??= new EquipItem { Id = item.ItemId, Uid = item.Uid, Rarity = item.Rarity, Amount = (int)item.Count };
+        item.Record.HasUgc = true;
+        item.Record.Ugc = look;
+    }
+
+    /// <summary>FUN_140eeca50 (@0x140eeca50): the filter's controls.</summary>
+    void FillControls()
+    {
+        Filter.IncludeTagged = !InOwnersHouse;
+        FillCubeTypeList();
+        FillSortCategoryList();
+        if (Host.Child("m_cubeTypeList") is { } types) Host.Set(types, "enabled", true);
+        if (Host.Child("m_buyCube") is { } buy)
+        {
+            Host.Set(buy, "enabled", false);
+            Host.Set(buy, "visible", false);
+        }
+        if (Host.Child("m_useable") is { } use)
+        {
+            Host.Set(use, "enabled", true);
+            Host.Set(use, "selected", Filter.UsableOnly);
+        }
+        if (Host.Child("m_ownership") is { } own)
+        {
+            if (InOwnersHouse) Host.Set(own, "enabled", false);
+            else
+            {
+                Host.Set(own, "enabled", true);
+                Host.Set(own, "selected", Filter.OwnedOnly);
+            }
+        }
+        bool lists = !Filter.IsBox;
+        foreach (var n in CategoryLists)
+            if (Host.Child(n) is { } l) Host.Set(l, "enabled", lists);
+    }
+
+    static readonly string[] CategoryLists = { "m_mainCategory", "m_subCategory", "m_sortCategory" };
+
+    bool Delegated(int delegator) => !InOwnersHouse || delegator != 0;
+
+    /// <summary>FillCubeTypeList (@0x140eecfe0): the type table's menus the space allows.</summary>
+    void FillCubeTypeList()
+    {
+        if (Host.Child("m_cubeTypeList") is not { } list || Ctx?.Tables?.CubeCategories is not { } t) return;
+        var dp = Host.Get(list, "dataProvider");
+        if (Rt.IsNullish(dp)) return;
+        Host.Invoke(dp, "cleanUp");
+        int n = 0;
+        foreach (var m in t.Menus)
+        {
+            if (!Delegated(m.Delegator)) continue;
+            Host.Invoke(dp, "push", new Dictionary<string, object>
+            {
+                ["label"] = Ctx.Tables.UgcCubeCategoryName(m.Name) ?? "", ["categoryID"] = (uint)m.Category, ["filter"] = m.Filter,
+            });
+            n++;
+        }
+        Host.Set(list, "rowCount", (uint)Math.Min(n, ListRows));
+        Host.Set(list, "selectedIndex", 0);
+        Invalidate(list);
+    }
+
+    void Invalidate(object list)
+    {
+        Host.Invoke(list, "invalidate");
+        Host.Invoke(list, "validateNow");
+    }
+
+    void ClearList(object list)
+    {
+        Host.Set(list, "enabled", false);
+        var dp = Host.Get(list, "dataProvider");
+        if (!Rt.IsNullish(dp)) Host.Invoke(dp, "cleanUp");
+        Invalidate(list);
+    }
+
+    /// <summary>FillSortCategoryList (@0x140eed2d0): the sort table, disabled and empty for a box.</summary>
+    void FillSortCategoryList()
+    {
+        if (Host.Child("m_sortCategory") is not { } list) return;
+        if (Filter.IsBox) { ClearList(list); return; }
+        Host.Set(list, "enabled", true);
+        var dp = Host.Get(list, "dataProvider");
+        if (Rt.IsNullish(dp) || Ctx?.Tables?.CubeCategories is not { } t) return;
+        Host.Invoke(dp, "cleanUp");
+        foreach (var s in t.Sorts)
+            Host.Invoke(dp, "push", new Dictionary<string, object>
+            {
+                ["label"] = Ctx.Tables.UgcCubeCategoryName(s.Name) ?? "", ["sortOrder"] = s.Order,
+            });
+        Host.Set(list, "menuRowCount", (uint)Math.Min(t.Sorts.Count, SortRows));
+        Host.Set(list, "selectedIndex", 0);
+        Invalidate(list);
+    }
+
+    /// <summary>FillMainCategoryList (@0x140eede00): the type's tabs the space allows.</summary>
+    void FillMainCategoryList(int type)
+    {
+        if (Host.Child("m_mainCategory") is not { } list) return;
+        if (Filter.IsBox) { ClearList(list); return; }
+        if (Ctx?.Tables?.CubeCategories?.GetTabs(type) is not { } tabs) return;
+        Host.Set(list, "enabled", true);
+        var dp = Host.Get(list, "dataProvider");
+        if (Rt.IsNullish(dp)) return;
+        Host.Invoke(dp, "cleanUp");
+        int n = 0;
+        foreach (var tab in tabs)
+        {
+            if (!Delegated(tab.Delegator)) continue;
+            Host.Invoke(dp, "push", new Dictionary<string, object> { ["label"] = Ctx.Tables.UgcCubeCategoryName(tab.Name) ?? "" });
+            n++;
+        }
+        Host.Set(list, "menuRowCount", (uint)Math.Min(n, CategoryRows));
+        Host.Set(list, "selectedIndex", 0);
+        Invalidate(list);
+    }
+
+    /// <summary>FillSubCategoryList (@0x140eee1c0): the main tab's children; the first one's category is the filter's tag.
+    /// A box clears the tag.</summary>
+    void FillSubCategoryList(int type, int main)
+    {
+        if (Host.Child("m_subCategory") is not { } list) return;
+        if (Filter.IsBox)
+        {
+            Filter.Tag = 0;
+            ClearList(list);
+            return;
+        }
+        if (Ctx?.Tables?.CubeCategories?.GetTabs(type) is not { } tabs || main < 0 || main >= tabs.Count) return;
+        Host.Set(list, "enabled", true);
+        var dp = Host.Get(list, "dataProvider");
+        if (Rt.IsNullish(dp)) return;
+        Host.Invoke(dp, "cleanUp");
+        int n = 0;
+        foreach (var c in tabs[main].Children)
+        {
+            if (!Delegated(c.Delegator)) continue;
+            if (n == 0) Filter.Tag = c.Category;
+            Host.Invoke(dp, "push", new Dictionary<string, object>
+            {
+                ["label"] = Ctx.Tables.UgcCubeCategoryName(c.Name) ?? "", ["categorylist"] = (uint)c.Category,
+            });
+            n++;
+        }
+        Host.Set(list, "menuRowCount", (uint)Math.Min(n, CategoryRows));
+        Host.Set(list, "selectedIndex", 0);
+        Invalidate(list);
+    }
+
+    /// <summary>RefreshCubeList (@0x140eed620): the holder's cubes for the filter as {itemID, iconPath, itemLock, sale,
+    /// paymentIcon, enableDBClick}; with <paramref name="select"/> the focused row is selected, asked for and previewed.</summary>
+    public void RefreshCubeList(bool select)
+    {
+        if (Holder == null || Host.Child("m_cubeList") is not { } list) return;
+        Holder.LoadCubes(Filter);
+        var dp = Host.Get(list, "dataProvider");
+        if (Rt.IsNullish(dp)) return;
+        Host.Invoke(dp, "cleanUp");
+        foreach (var c in Holder.Cubes)
+        {
+            if (c.Data == null || c.Housing == null) continue;
+            var row = new Dictionary<string, object>
+            {
+                ["itemID"] = (uint)c.ItemId, ["iconPath"] = c.IconPath, ["itemLock"] = c.IsLocked,
+            };
+            long price = c.SalePrice, origin = c.OriginPrice;
+            if (price < origin)
+                row["sale"] = ClientFormat.Format(CommonText(SaleText), (int)((1.0 - (double)price / origin) * 100.0 + 0.5));
+            if (c.Buyable) row["paymentIcon"] = c.PaymentIcon;
+            if (c.Data.HasCubeTextureMesh && !c.Info.HasUploadedLook) row["enableDBClick"] = true;
+            Host.Invoke(dp, "push", row);
+        }
+        if (select)
+        {
+            int focus = FocusRow();
+            Host.Set(list, "selectedIndex", focus);
+            Invalidate(list);
+            RequestCubeByIndex(focus + 1);
+            ArmTimer(focus);
+        }
+        else Invalidate(list);
+    }
+
+    /// <summary>UpdateCubePreview (@0x140eeea80): the row's cube in m_cubePreview, or clearPreviewCube without one. In the
+    /// owner's house the counts and the destroy button are not shown. The client puts the stock-and-placed count as
+    /// itemCount and the owned count as itemMaxCount.</summary>
+    public void UpdateCubePreview(int row)
+    {
+        if (Host?.Entity is not { } e) return;
+        var cube = Holder?.FindByIndex(row + 1);
+        if (cube == null)
+        {
+            Host.Invoke(e, "clearPreviewCube");
+            return;
+        }
+        if (cube.Data == null || cube.Housing == null) return;
+        bool hide = InOwnersHouse;
+        int have = hide ? 0 : cube.OwnedCount;
+        int placed = hide ? 0 : cube.StockAndPlacedCount;
+        var obj = new Dictionary<string, object>
+        {
+            ["itemID"] = (uint)cube.ItemId, ["itemName"] = cube.Name, ["iconPath"] = cube.IconPath, ["itemLock"] = cube.IsLocked,
+        };
+        if (!hide && (!cube.Data.HasMaidId || have > 0))
+        {
+            obj["itemCount"] = (uint)placed;
+            obj["itemMaxCount"] = (uint)have;
+        }
+        if (cube.Buyable)
+        {
+            obj["paymentIcon"] = cube.PaymentIcon;
+            long price = cube.SalePrice, origin = cube.OriginPrice;
+            obj["itemPrice"] = NumberText.Group(price.ToString(CultureInfo.InvariantCulture));
+            if (price < origin) obj["originPrice"] = NumberText.Group(origin.ToString(CultureInfo.InvariantCulture));
+        }
+        if (cube.UgcUid > 0 && !hide && (uint)placed < (uint)have) obj["destroy"] = true;
+        obj["selectedindex"] = row;
+        Host.Invoke(e, "previewCube", obj);
+    }
+
+    /// <summary>SetSearchText (@0x140eef510).</summary>
+    public void SetSearchText(string text)
+    {
+        Filter.Text = text ?? "";
+        Refresh(6);
+    }
+
+    /// <summary>OnDestroyCubeItem (@0x140eef140): the selected cube's bag / storage item in a box 0x11; the first button
+    /// (FUN_140eec330) sends FurnishingStorage 6 with its uid.</summary>
+    public void OnDestroyCubeItem()
+    {
+        if (Holder?.SelectedInfo is not { } sel || Holder.FindItemByInstanceId(sel.InstanceId) is not { } item) return;
+        var box = new MessageBoxData(0x11)
+        {
+            Msg = ClientFormat.Format(CommonText(DestroyText), item.Count), EnterAllowed = false, ItemUid = item.Uid,
+        };
+        string name = new ItemTooltip(Host.Model, 0).Name(item);
+        box.SetItemEntry(item, name, item.Rarity, (int)item.Count, -1, -1, 1, Host.Model.Tables.Items.TextColor);
+        box.SetButtonLabelIds(0x475, 0x476, 0);
+        box.Callback = (btn, _) =>
+        {
+            if (btn == 0 && Holder.SelectedInfo is { } s) Send?.Invoke(new FurnishingDestroyRequest(s.InstanceId));
+            return true;
+        };
+        ShowBox?.Invoke(box);
+    }
+
+    /// <summary>FUN_140eef560 (@0x140eef560): the cube of a row is asked for and the list's selection follows it.</summary>
+    public void SelectRow(int row)
+    {
+        RequestCubeByIndex(row);
+        if (Host.Child("m_cubeList") is not { } list) return;
+        int count = Holder?.Cubes.Count ?? 0;
+        if (count == 0) return;
+        Host.Set(list, "selectedIndex", (int)Math.Min((uint)(row - 1), (uint)(count - 1)));
+    }
+
+    /// <summary>FUN_140eef670 (@0x140eef670): a digit key picks a row of the shown page; a row the space refuses gives the
+    /// indoor / outdoor notice first (the row is still selected).</summary>
+    public void SelectPageRow(int row)
+    {
+        if (Host.Child("m_cubeList") is not { } list) return;
+        int index = Rt.ToInt32(Host.Get(list, "scrollPosition")) * 10 + row;
+        if (Holder?.RowState(index) == 3)
+            Notice?.Invoke(Ctx?.Field?.Invoke() is { IsIndoor: true } ? IndoorRefusedText : OutdoorRefusedText);
+        Host.Set(list, "selectedIndex", index - 1);
+    }
+
+    /// <summary>FUN_140eef7e0 (@0x140eef7e0): a design item without an uploaded look opens the UGC item edit dialog, unless
+    /// one of it is already in the stock or placed.</summary>
+    void DoubleClick(int index)
+    {
+        if (EditDialogOpen()) return;
+        var cube = Holder?.FindByIndex(index);
+        if (cube?.Data is not { HasCubeTextureMesh: true } || cube.Info.HasUploadedLook) return;
+        if (cube.StockAndPlacedCount > 0)
+        {
+            NoticeKey?.Invoke(DesignInstalledKey);
+            return;
+        }
+        if (Ctx?.Tables?.Items is not { } items || Item.Create(items, cube.ItemId, ItemTooltip.ItemRank(items, cube.ItemId)) is not { } item) return;
+        item.Uid = cube.InstanceId;
+        item.SetCountClamped(cube.OwnedCount);
+        SetLook(item, cube.Info.Look);
+        OpenEditDialog?.Invoke(item);
+    }
+
+    /// <summary>RequestCubeByIndex (@0x140ef41b0): the row's cube is asked for when the craft holds another one; no cube
+    /// puts the craft back in mode 1 (RequestCube 0 with 1). Nothing while a lift is held.</summary>
+    public void RequestCubeByIndex(int index)
+    {
+        if (ActiveCraft is not { } craft || craft.HoldsLift) return;
+        var info = Holder?.FindByIndex(index)?.Info;
+        if (info != null)
+        {
+            if (craft.Item?.InstanceId != info.InstanceId || (craft.Item?.ItemId ?? 0) != info.ItemId) RequestCube(craft, info);
+        }
+        else if (craft.Mode != 1) Send?.Invoke(new CubeCraftModeRequest(1));
+    }
+
+    /// <summary>Unk_PCCubeCraft::RequestCube (cubecraft_2.cpp:600): in mode 1 a RequestCube 0 with 0 first, then RequestCube 1
+    /// with the item.</summary>
+    void RequestCube(CubeCraftState.Craft craft, CubeItemInfo info)
+    {
+        if (craft.Mode == 1) Send?.Invoke(new CubeCraftModeRequest(0));
+        Send?.Invoke(new CubeCraftItemRequest(info));
+    }
+
+    /// <summary>FUN_140ef37d0 (@0x140ef37d0): the craft's cube is placed and goes to the head of the recent box.</summary>
+    public void Install()
+    {
+        if (ActiveCraft is not { } craft) return;
+        ConfirmPlacement?.Invoke();
+        if (craft.Item is { ItemId: not 0 } it) Holder?.Palette.AddHead(CubePalette.RecentBox, it.ItemId);
+    }
+
+    /// <summary>vfunc_14 (@0x140eeb130): an item came to the bag or the storage. A maid refreshes at once; otherwise the cubes of
+    /// the item (and of its look for a design item) take its uid, the craft's cube too, then state 2.</summary>
+    public void OnItemAdded(int itemId, long uid, long ugcUid)
+    {
+        if (!HasPc || Craft is not { InCubeMode: true } || ActiveCraft is not { } craft) return;
+        var d = Ctx?.Data(itemId);
+        if (d == null) return;
+        if (d.HasMaidId) { Refresh(2); return; }
+        foreach (var c in Holder.Cubes)
+        {
+            if (c.ItemId != itemId) continue;
+            if (d.HasCubeTextureMesh && c.UgcUid != ugcUid) continue;
+            c.Info.InstanceId = uid;
+        }
+        if (craft.Item is { } sel && sel.ItemId == itemId)
+        {
+            if (!d.HasCubeTextureMesh) sel.InstanceId = uid;
+            else if (sel.Look is { } look && look.Uid == ugcUid) sel.InstanceId = uid;
+        }
+        Refresh(2);
+    }
+
+    /// <summary>vfunc_15 (@0x140eeb480), the item hub's vfunc_14: an item left (the storage's mode 4, scenestategame.cpp:2769).</summary>
+    public void OnItemRemoved() => Refresh(3);
+
+    /// <summary>vfunc_16 (@0x140eeb4c0), the item hub's vfunc_15: an item's count changed (the storage's mode 7, :2794).</summary>
+    public void OnItemCountChanged() => Refresh(4);
+
+    /// <summary>FUN_140eec480 (@0x140eec480): the stock changed while the palette may act.</summary>
+    public void OnStockChanged()
+    {
+        if (CanAct) Refresh(4);
+    }
+
+    /// <summary>SelectCubeByUid (@0x140eec0b0), the craft's answer: the cube of the uid is selected. A maid rebuilds the list
+    /// first, selects its row and patches the craft's uid; then the cube is placed (FUN_140ef37d0).</summary>
+    public void SelectCubeByUid(long uid)
+    {
+        if (!HasPc || Craft is not { InCubeMode: true } || Holder?.FindItemByInstanceId(uid) is not { } item) return;
+        if (ActiveCraft is not { } craft) return;
+        if (item.Data.HasMaidId)
+        {
+            RefreshCubeList(false);
+            if (Holder.FindByInstanceId(uid) is not { } cube) return;
+            SelectRow(cube.Index);
+            if (craft.Item is { } sel && sel.ItemId == item.ItemId)
+            {
+                long look = item.Record is { HasUgc: true, Ugc: { } l } ? l.Uid : 0;
+                if (!item.Data.HasCubeTextureMesh) sel.InstanceId = uid;
+                else if (sel.Look is { } sl && sl.Uid == look) sel.InstanceId = uid;
+            }
+            Install();
+            return;
+        }
+        Holder.SelectByInstanceId(uid);
+        Install();
+    }
+
+    /// <summary>The palette's own hot keys of FUN_140eee630 (@0x140eee630, uiugccubepalettedialog.cpp:1623-1720): A toggles the construct help dialog (ToggleDialog 0x4e85), the page keys
+    /// (DIK 0x7a / 0x7f) turn the page, F selects the next cube, the digits 1-0 pick a row of the page. True = taken.</summary>
+    public bool HotKey(int dik)
+    {
+        if (!CanAct) return false;
+        switch (dik)
+        {
+            case 0x1e: ToggleConstructHelp?.Invoke(); return true;
+            case 0x7a: Holder.GoToPrevPage(); return true;
+            case 0x7f: Holder.GoToNextPage(); return true;
+            case 0x21: Holder.SelectNext(); return true;
+        }
+        if (dik is >= 2 and <= 11)
+        {
+            SelectPageRow(dik - 1);
+            return true;
+        }
+        return false;
+    }
+}
