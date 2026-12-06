@@ -17,7 +17,7 @@ public class TalkDialogQueueTests
         public readonly List<string> Opened = new();
         public readonly List<string> Events = new();
         public HashSet<string> Here = new(StringComparer.OrdinalIgnoreCase)
-            { "JobChangeDialog", "ItemEnchantDialog", "ItemTreasureMapDialog", "ItemRemakeOptionDialog" };
+            { "JobChangeDialog", "GambleDialog", "ItemEnchantDialog", "ItemTreasureMapDialog", "ItemRemakeOptionDialog" };
 
         public Rig()
         {

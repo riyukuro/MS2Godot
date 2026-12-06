@@ -18,6 +18,8 @@ public sealed class ItemEventOpenBoxController : UiController
 {
     public override string Movie => "uiitemeventopenboxdialog";
     protected override string EntityMethod => "LoadImage";
+    /// <summary>The ctor (uiitemeventopenboxdialog.cpp) never calls SetTweenEnabled: the dialog unloads at once.</summary>
+    protected override bool TweenEnabled => false;
     /// <summary>GetTypeName (@0x140e47a50).</summary>
     public override string TypeName => Name;
     public const string Name = "ItemEventOpenBoxDialog";
@@ -61,7 +63,7 @@ public sealed class ItemEventOpenBoxController : UiController
         eventDesc = description ?? "";
         banner = e.BannerPath ?? "";
         boxItemId = e.BoxItemId;
-        BindBoxItem(boxItemId);
+        if (Host?.Model != null) BindBoxItem(boxItemId);   // else OnLoadComplete binds it once the model is known
     }
 
     /// <summary>
@@ -80,6 +82,7 @@ public sealed class ItemEventOpenBoxController : UiController
             Func<object[], object> f = _ => { Host.RT.Guard("event box close", Close); return null; };
             Host.Invoke(close, "addEventListener", "buttonClick", f, false, 0, false);   // BindCloseButton
         }
+        if (boxItemId != 0 && boundSlot.Length == 0) BindBoxItem(boxItemId);
         requestButton = Host.Child("m_requestButton");
         if (requestButton != null)
         {

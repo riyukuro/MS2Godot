@@ -16,6 +16,8 @@ namespace Ms2.Ui.Hud;
 public sealed class GambleDialogController : UiController
 {
     public override string Movie => "uigambledialog";
+    /// <summary>The ctor (uigambledialog.cpp) never calls SetTweenEnabled: the dialog unloads at once.</summary>
+    protected override bool TweenEnabled => false;
     /// <summary>UIGambleDialog's ctor sets m_2c to 0xc (uigambledialog.cpp:67): the Scene layer.</summary>
     public override int LoadLayer => CommonDepth.Scene;
     protected override string EntityMethod => "alignment";
