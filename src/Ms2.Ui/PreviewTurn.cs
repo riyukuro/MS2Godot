@@ -10,13 +10,18 @@ namespace Ms2.Ui;
 /// turns the face toward the drag. A new preview starts at the spawn facing again (<see cref="Reset"/>).
 /// The press is gated by the scene (LobbyFieldScene.TurnPressBlocked, FUN_1418de260 @0x1418de260: the UI movie's cursor-over-UI
 /// sample or a shown message box) and a double-click press starts no drag; this type only holds the angle.
-/// STILL-OPEN: the client's m_bEnable is not modelled (the preview turns whenever it shows), nor the early return of a release
-/// over the UI (vfunc_35 keeps the drag then), nor a left press over the UI ending a held drag (vfunc_33).
+/// The same gate decides the other two buttons' cases: a right release over the UI returns early and keeps the drag (vfunc_35
+/// @0x1418de060), and a left press over the UI ends a held drag (vfunc_33 @0x1418de010); a left press elsewhere does nothing.
+/// STILL-OPEN: the client's m_bEnable is not modelled: UICharacterCreateDialog::vfunc_15 (uicameraeditdialog.cpp:1428) clears it
+/// while the customize panel drags an edit item, and the port has no such drag state to read (the preview turns whenever it shows).
 /// </summary>
 public sealed class PreviewTurn
 {
     /// <summary>Degrees of yaw per pixel dragged sideways: (dx / 256) * 180 (uicameraeditdialog.cpp:346).</summary>
     public const float DegreesPerPixel = 180f / 256f;
+
+    /// <summary>Godot's MouseButton.Left.</summary>
+    public const int LeftButton = 1;
 
     /// <summary>Godot's MouseButton.Right.</summary>
     public const int RightButton = 2;
@@ -32,10 +37,20 @@ public sealed class PreviewTurn
     /// <summary>The turn in radians, to set as the preview's yaw (Rotation.Y) in Godot.</summary>
     public float YawRadians => Yaw * (MathF.PI / 180f);
 
-    /// <summary>A mouse button press or release at pointer x <paramref name="x"/>; only the right button starts and ends a drag.</summary>
-    public void Button(int button, bool pressed, float x)
+    /// <summary>
+    /// A mouse button press or release at pointer x <paramref name="x"/>; <paramref name="overUi"/> is the scene's
+    /// FUN_1418de260 sample (the pointer over the UI movie, or a message box shown). A right press starts a drag unless over the UI
+    /// (vfunc_36); a right release ends it unless over the UI (vfunc_35 returns first, the drag stays held); a left press over
+    /// the UI ends a held drag (vfunc_33). Other buttons do nothing.
+    /// </summary>
+    public void Button(int button, bool pressed, float x, bool overUi = false)
     {
-        if (button != RightButton) return;
+        if (button == LeftButton)
+        {
+            if (pressed && overUi) Dragging = false;
+            return;
+        }
+        if (button != RightButton || overUi) return;
         Dragging = pressed;
         if (!pressed) return;
         pressX = x;

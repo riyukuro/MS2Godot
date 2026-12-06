@@ -89,4 +89,44 @@ public class PreviewTurnTests
         Assert.That(t.Dragging, Is.False, "the press belonged to the old preview");
         Assert.That(t.Move(310), Is.EqualTo(0f));
     }
+
+    /// <summary>vfunc_35 (@0x1418de060) returns before it clears the drag when the pointer is over the UI: the drag stays held and
+    /// a later move still turns; a release off the UI ends it.</summary>
+    [Test]
+    public void ARightReleaseOverTheUiKeepsTheDrag()
+    {
+        var t = new PreviewTurn();
+        t.Button(PreviewTurn.RightButton, true, 500);
+        t.Move(600);
+        t.Button(PreviewTurn.RightButton, false, 600, overUi: true);
+        Assert.That(t.Dragging, Is.True, "a release over the UI keeps the drag");
+        t.Move(700);
+        Assert.That(t.Yaw, Is.EqualTo(200 * Rate).Within(1e-3), "the move after it still turns from the press point");
+        t.Button(PreviewTurn.RightButton, false, 700);
+        Assert.That(t.Dragging, Is.False);
+    }
+
+    /// <summary>vfunc_33 (@0x1418de010): a left press over the UI ends a held drag; a left press off the UI does not.</summary>
+    [Test]
+    public void ALeftPressOverTheUiEndsAHeldDrag()
+    {
+        var t = new PreviewTurn();
+        t.Button(PreviewTurn.RightButton, true, 500);
+        t.Button(PreviewTurn.LeftButton, true, 500);
+        Assert.That(t.Dragging, Is.True, "a left press off the UI leaves the drag");
+        t.Button(PreviewTurn.LeftButton, false, 500, overUi: true);
+        Assert.That(t.Dragging, Is.True, "a left release does nothing");
+        t.Button(PreviewTurn.LeftButton, true, 500, overUi: true);
+        Assert.That(t.Dragging, Is.False, "a left press over the UI ends the drag");
+        Assert.That(t.Move(800), Is.EqualTo(0f), "and the angle stays");
+    }
+
+    /// <summary>vfunc_36 (@0x1418de110) returns on the over-UI gate: a right press over the UI starts no drag.</summary>
+    [Test]
+    public void ARightPressOverTheUiStartsNoDrag()
+    {
+        var t = new PreviewTurn();
+        t.Button(PreviewTurn.RightButton, true, 500, overUi: true);
+        Assert.That(t.Dragging, Is.False);
+    }
 }

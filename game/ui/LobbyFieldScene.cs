@@ -127,11 +127,15 @@ public partial class LobbyFieldScene : Field
     {
         if (e is InputEventMouseButton b)
         {
-            // only a press is gated (vfunc_36 returns on FUN_1418de260; a release or a move of a held drag is not, vfunc_35/38);
             // the window class has CS_DBLCLKS (style 0xb, windowservice.cpp:912-937), so a quick second right press arrives as
-            // WM_RBUTTONDBLCLK, which is not the press slot (vfunc_37): it starts no drag
-            if (b.Pressed && (int)b.ButtonIndex == PreviewTurn.RightButton && (b.DoubleClick || TurnPressBlocked())) return;
-            turn.Button((int)b.ButtonIndex, b.Pressed, b.Position.X);
+            // WM_RBUTTONDBLCLK, which is not the press slot (vfunc_37): it starts no drag. The over-UI gate is sampled only for
+            // the two buttons the dialog reads (vfunc_36 right press, vfunc_35 right release, vfunc_33 left press); a move of a
+            // held drag is not gated (vfunc_38)
+            int button = (int)b.ButtonIndex;
+            if (button != PreviewTurn.RightButton && button != PreviewTurn.LeftButton) return;
+            if (b.Pressed && button == PreviewTurn.RightButton && b.DoubleClick) return;
+            if (button == PreviewTurn.LeftButton && (!b.Pressed || !turn.Dragging)) return;
+            turn.Button(button, b.Pressed, b.Position.X, TurnPressBlocked());
         }
         else if (e is InputEventMouseMotion m && turn.Dragging)
         {
