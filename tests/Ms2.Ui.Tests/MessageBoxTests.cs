@@ -56,6 +56,29 @@ public class MessageBoxTests
         Assert.That(l.Timed, Is.EqualTo(new[] { "leaveInField" }));
     }
 
+    [Test]
+    [GameData]
+    public void TheHyperLinkClickOpensTheBoxLinkInTheExternalBrowser()
+    {
+        var (h, c) = Load();
+        var opened = new List<string>();
+        h.Model.OpenExternalWeb = opened.Add;
+        Assert.That(c.OnCallback("onHyperLinkClick", System.Array.Empty<object>()), Is.False, "no box: 0");
+        var box = MessageBoxQueue.Create(0, "x", new Listener(), "");
+        box.Flags |= 0x40;
+        box.LinkTitle = "help";
+        box.LinkUrl = "https://example.invalid/help";
+        var obj = box.FillObj(false);
+        Assert.That((obj["hyperLinkTitle"], obj["hyperLinkUrl"]), Is.EqualTo(("help", "https://example.invalid/help")));
+        MessageBoxQueue.Show(box);
+        h.Player.Tick();
+        Assert.That(c.OnCallback("onHyperLinkClick", System.Array.Empty<object>()), Is.True);
+        Assert.That(opened, Is.EqualTo(new[] { "https://example.invalid/help" }));
+        box.LinkUrl = "";
+        Assert.That(c.OnCallback("onHyperLinkClick", System.Array.Empty<object>()), Is.True, "an empty link is taken and opens nothing");
+        Assert.That(opened, Has.Count.EqualTo(1));
+    }
+
     static (UiHost, MessageBoxController) Load(Func<string, string> translate = null)
     {
         if (packs == null)

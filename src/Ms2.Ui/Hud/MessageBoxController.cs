@@ -509,8 +509,8 @@ public sealed class MessageBoxController : UiController
     }
 
     /// <summary>vfunc_28 @0x1419f7980: OnClick(button, sID, tag, box); OnTopMostLayer is the layer order (one layer here).
-    /// OnChangeTime and OnPopupTimerComplete are the timed boxes' countdown (CMsgBoxData); onHyperLinkClick belongs to box
-    /// types not ported. OnPopupTimerComplete's UIMsg 2002 (the extra text) goes to a listener that implements
+    /// OnChangeTime and OnPopupTimerComplete are the timed boxes' countdown (CMsgBoxData); onHyperLinkClick
+    /// (uimessagebox.cpp:535-543) opens the box's link in the external browser. OnPopupTimerComplete's UIMsg 2002 (the extra text) goes to a listener that implements
     /// IMessageBoxTimerListener; the other listeners here take no UIMsgs (STILL-OPEN).</summary>
     public override bool OnCallback(string name, object[] args)
     {
@@ -531,6 +531,13 @@ public sealed class MessageBoxController : UiController
         {
             if (data != null && args.Length >= 1)
                 data.OnChangeTime(HasRoot, (int)Avm2.Rt.ToNumber(args[0]), text => Host.Invoke(Host.Entity, "onProcessFunction", "updateMsg", text));
+            return true;
+        }
+        if (string.Equals(name, "onHyperLinkClick", StringComparison.OrdinalIgnoreCase))
+        {
+            // no box: 0; else m_data->GetLinkUrl() to FUN_1418fe1c0 (the external browser) when not empty
+            if (data == null) return false;
+            if (data.LinkUrl.Length > 0) Host?.Model?.OpenExternalWeb?.Invoke(data.LinkUrl);
             return true;
         }
         if (string.Equals(name, "OnTopMostLayer", StringComparison.OrdinalIgnoreCase)) return true;

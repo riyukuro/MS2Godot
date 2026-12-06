@@ -44,6 +44,11 @@ public sealed class MessageBoxData
     /// <summary>m_movie: the box's movie object of the click (InvokeCallback stores it).</summary>
     public object MovieBox;
 
+    /// <summary>m_strLinkTitle / m_strLinkUrl (+0x1f0 / +0x1f8): the hyper link a box with flag 0x40 shows (FillObj
+    /// uimessageboxdata.cpp:219) and opens on onHyperLinkClick (GetLinkUrl). The client sets them with flag 0x40 in
+    /// FUN_141a02a70 (@0x141a02a70), called only by the account delete boxes (uicharacterlistdialog.cpp:1846, :1857).
+    /// STILL-OPEN: that account delete flow is not ported, so no box sets a link yet.</summary>
+    public string LinkTitle = "", LinkUrl = "";
     // check boxes (flag 8)
     public string Check0 = "", Check1 = "";
     public bool Check0Enabled = true, Check1Enabled = true, Check0Selected = true, Check1Selected = true, MustCheck;
@@ -340,7 +345,7 @@ public sealed class MessageBoxData
 
     /// <summary>FillObj @0x141a034d0, for the members this port keeps: the common members, the timer (4), the input (2), the first item
     /// (1), the check boxes (8), the size (0x10) and the terms boxes' agreement (WriteAgreement @0x141a056f0, types 0x1b,
-    /// 0x1c and 0x1f); the second item, link and the other per-type members are not ported.
+    /// 0x1c and 0x1f) and the hyper link (0x40); the second item and the other per-type members are not ported.
     /// <paramref name="showModaless"/> is FUN_14151f9c0, <paramref name="rbMerat"/> is feature 0x61. <paramref name="model"/>
     /// holds the item slot bindings (CreateItemInfoSlot); without it the item block is left out.</summary>
     public Dictionary<string, object> FillObj(bool showModaless, bool rbMerat = false, UiModel model = null)
@@ -414,6 +419,11 @@ public sealed class MessageBoxData
             o["height"] = Height;
         }
         if (Type is 0x1b or 0x1c or 0x1f) o["agreement"] = Agreement;
+        if ((Flags & 0x40) != 0 && LinkTitle.Length > 0)    // uimessageboxdata.cpp:219-223
+        {
+            o["hyperLinkTitle"] = LinkTitle;
+            o["hyperLinkUrl"] = LinkUrl;
+        }
         if (rbMerat) o["rbmerat"] = true;
         // uimessageboxdata.cpp:226-230: each extra value is set on the object (FUN_1409adbe0), in the map's key order
         foreach (var kv in Values) o[kv.Key] = kv.Value;
