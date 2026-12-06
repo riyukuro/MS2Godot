@@ -113,7 +113,10 @@ public static class UiCode
         && System.Environment.GetEnvironmentVariable("MS2_GC_COMPACT_ON_LOAD") != "0";
     static bool? compactsUnderCover;
 
-    /// <summary>The collection of <see cref="CompactsUnderCover"/>, run by the field load under its loading screen; prints its
+    /// <summary>The collection of <see cref="CompactsUnderCover"/>, run by the field load under its loading screen. It is an
+    /// aggressive one: after a forced one Satori's trimmer still keeps memory committed up to the next full collection's
+    /// budget (twice the live heap, SatoriRecycler::GetTrimBudget), on average 0.6 to 0.8 GB over the heap; only an aggressive
+    /// collection gives every free granule back at once (SatoriTrimmer::TrimNow). It takes the same time. Prints its
     /// time, the managed memory and resident memory before and after, and the heap and committed memory after. (The
     /// memory info of the collection before this one says nothing about now, and Satori reports no fragmentation.)</summary>
     public static void CompactUnderCover(string field)
@@ -123,7 +126,7 @@ public static class UiCode
         long rssBefore = System.Environment.WorkingSet;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
-        System.GC.Collect(2, System.GCCollectionMode.Forced, blocking: true, compacting: true);
+        System.GC.Collect(2, System.GCCollectionMode.Aggressive, blocking: true, compacting: true);
         double ms = sw.Elapsed.TotalMilliseconds;
         var after = System.GC.GetGCMemoryInfo();
         GD.Print($"gc: compacted under the loading screen of {field} in {ms:0.0} ms: managed {heldBefore >> 20} -> {System.GC.GetTotalMemory(false) >> 20} MB, "

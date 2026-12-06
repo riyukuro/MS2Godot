@@ -108,6 +108,26 @@ stopped growing: the last hour held the same or less. Their longest pauses were 
 its own during play (about 100 ms on GMS2 data) and, on KMS data, a 142 ms wait for the threads to stop while the
 machine was loaded; the compaction took 84 to 710 ms per load (median 143 on GMS2 data, 111 on KMS).
 
+The compaction is an aggressive collection (`GCCollectionMode.Aggressive`). After a forced one Satori keeps memory
+committed up to the budget of its next full collection, twice the live heap (`SatoriRecycler::GetTrimBudget`): on
+average 0.6 to 0.8 GB over the heap right after the load. Only an aggressive collection gives every free part back at
+once (`SatoriTrimmer::TrimNow`). Measured side by side, 3 loops of the combat route (2 to 2.5 hours) per run on Godot 4.8:
+
+| data | compaction | committed after the load, mean MB | committed at loop ends MB | RSS at loop ends MB | RSS max MB | compaction median / max ms | play pauses >= 16 ms / longest ms |
+|---|---|---|---|---|---|---|---|
+| KMS | forced | 2018 | 1911 / 1938 / 1863 | 4693 / 4941 / 4926 | 5656 | 179 / 524 | 20 / 122 |
+| KMS | aggressive | 1466 | 1710 / 1820 / 1812 | 4718 / 4897 / 4935 | 5665 | 178 / 481 | 23 / 48 |
+| GMS2 | forced | 2399 | 2354 / 2359 / 2387 | 5004 / 5045 / 5230 | 5795 | 197 / 324 | 27 / 290 |
+| GMS2 | aggressive | 1614 | 2036 / 2018 / 2020 | 4946 / 4958 / 5020 | 5557 | 193 / 613 | 25 / 68 |
+
+The collection takes the same time. Play between two loads commits part of the memory again, so the loop ends hold
+0.1 to 0.35 GB less, not the whole difference. The longest aggressive compaction (613 ms) was the first field after
+the boot.
+
+Without field loads Satori does not need the compaction to stay level: a run in one field for 100 to 120 minutes
+(waves of monsters, menus, moves) grew 70 to 130 MB an hour after its first 10 to 40 minutes on Satori and stayed level
+on the stock GC; the GC's committed memory stayed level on both, the rest was native memory.
+
 A run from the editor or `dotnet build` uses the shared .NET runtime and so the stock GC. Only exports change. To run
 the test scenes (`tools/scenes/run-all.sh`) on Satori, copy the .NET folder's `dotnet`, `host/` and
 `shared/Microsoft.NETCore.App/` to a new folder, put the Satori files into its `Microsoft.NETCore.App/10.0.14/`,
