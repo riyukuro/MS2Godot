@@ -37,4 +37,6 @@ public abstract class PetSystemTab
     public virtual IEnumerable<string> BagSlotBindings(string bag) => null;
     public virtual object Binding(string name) => null;
     public virtual IDictionary<string, object> SlotTooltip(string name) => null;
+    /// <summary>m_avatar: the page's UIAvatarPet in its render target, null while it has none.</summary>
+    public PetPreviewAvatar Avatar { get; protected set; }
 }

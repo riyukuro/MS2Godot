@@ -71,6 +71,7 @@ public partial class HudScene
         c.Unloaded += ClosePetSystemMovie;
         petSystem = c;
         petSystemMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        BindPetAvatar(c, petSystemMovie);
         GD.Print($"pet window: summoned {live.Pets.SummonUid} load={petSystemMovie.Loaded}");
         uiRoot.AddChild(petSystemMovie);
     }
@@ -142,8 +143,52 @@ public partial class HudScene
         c.Unloaded += CloseOtherPetMovie;
         otherPet = c;
         otherPetMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        BindPetAvatar(c, otherPetMovie);
         GD.Print($"other pet window: owner {owner} item {pet.ItemId} load={otherPetMovie.Loaded}");
         uiRoot.AddChild(otherPetMovie);
+    }
+
+    /// <summary>
+    /// The window's preview render target: the movie's "img://&lt;id&gt;:avatar/&lt;w&gt;/&lt;h&gt;" (the m_preview clip's and the
+    /// collect page's loadRenderTarget) is the <see cref="PetAvatarView"/> of the page's <see cref="PetPreviewAvatar"/>, made at the
+    /// first load of that avatar and freed when the page drops it (unloadRenderTarget) or the movie unloads.
+    /// </summary>
+    void BindPetAvatar(PetSystemDialogController c, MovieDialog m)
+    {
+        string avatar = "img://" + m.Host.Id + ":avatar/";
+        PetAvatarView view = null;
+        foreach (var n in m.GetChildren())
+            if (n is As3View v) v.ImageLookup = url =>
+            {
+                if (!url.StartsWith(avatar, StringComparison.OrdinalIgnoreCase) || c.PreviewAvatar is not { } a) return null;
+                if (view != null && view.Avatar != a) { view.QueueFree(); view = null; }
+                if (view == null && AvatarView.SizeOf(url) is { } size
+                    && (view = PetAvatarView.Create(assets.Packs, Settings.NifXml, hudModel.Tables, a, size)) != null) AddChild(view);
+                if (c == petSystem) petPreviewView = view;
+                return view?.Image;
+            };
+        c.PreviewDropped += a => { if (view != null && view.Avatar == a) { view.QueueFree(); view = null; } };
+        c.Unloaded += () => { view?.QueueFree(); view = null; };
+    }
+
+    /// <summary>The own window's preview view, for the live check.</summary>
+    PetAvatarView petPreviewView;
+
+    /// <summary>The own window's preview: the npc model drawn, the camera distance and the turn's yaw in degrees; null without
+    /// a live view.</summary>
+    public (int Model, float Distance, float Yaw)? PetPreviewScripted() =>
+        PetSystemOpen && petPreviewView is { } v && IsInstanceValid(v) && v.Avatar != null
+            ? (v.ModelNpc, v.Distance, Mathf.RadToDeg(v.Turn.GetEuler().Y)) : null;
+
+    /// <summary>One call of the own window's movie (the avatar's mouse calls, OnChangeTab) as the movie makes it.</summary>
+    public bool PetSystemCallbackScripted(string name, params object[] args) => PetSystemOpen && petSystem.OnCallback(name, args);
+
+    /// <summary>The "petCollectGroup" link's open of the collect tab at <paramref name="group"/>.</summary>
+    public bool PetCollectScripted(int group)
+    {
+        if (!PetSystemOpen) return false;
+        petSystem.OpenCollectTab(group);
+        return true;
     }
 
     void ClosePetSystemMovie()

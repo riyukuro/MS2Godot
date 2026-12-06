@@ -91,7 +91,7 @@ public sealed class AvatarControl
     readonly AvatarRotateLimit limit;
     float ax, ay, az;           // m_kAngle: the angle when the drag started
     float bx, by, bz;           // m_kAngleBase: the avatar's angle
-    readonly float sx, sy, sz;  // the angles the control started from
+    float sx, sy, sz;           // the angles the control started from (or was last faced to)
 
     /// <summary>The avatar's angles to start from (the facing the copy of the player is created with).</summary>
     public AvatarControl(AvatarRotateLimit limit, float x, float y, float z)
@@ -116,6 +116,27 @@ public sealed class AvatarControl
         Mode = 0;
         Turned?.Invoke();
         CameraReset?.Invoke();
+    }
+
+    /// <summary>vfunc_19(angle, 1): the avatar turned back to the angle the control started from, the zoom kept.</summary>
+    public void ResetAngle()
+    {
+        bx = ax = sx; by = ay = sy; bz = az = sz;
+        Mode = 0;
+        Turned?.Invoke();
+    }
+
+    /// <summary>
+    /// vfunc_19 (@0x1418b8e20) with (0, 0, <paramref name="z"/>): m_kAngle and m_kAngleBase set to the normalized angle. The
+    /// item design preview's SetAvatarAngle (@0x141b3e780) faces each model this way when it loads; the angle is also the one
+    /// <see cref="ResetAngle"/> and <see cref="ResetCamera"/> turn back to.
+    /// </summary>
+    public void Face(float z)
+    {
+        sx = sy = 0f; sz = NormalizeAngle(z);
+        bx = ax = sx; by = ay = sy; bz = az = sz;
+        Mode = 0;
+        Turned?.Invoke();
     }
 
     /// <summary>m_nMode: 0 none, 1 turning (the right button), 2 the left button's (moving, locked views only).</summary>

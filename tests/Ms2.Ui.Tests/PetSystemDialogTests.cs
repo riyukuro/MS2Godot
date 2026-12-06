@@ -50,6 +50,7 @@ public class PetSystemDialogTests
         public readonly List<long> Unsummoned = new(), Summoned = new();
         public readonly List<MessageBoxData> Boxes = new();
         public readonly List<string> Errors = new();
+        public readonly List<string> Urls = new();
         public string Input = "";
         public Item PetItem;
         public PetIdentity Info;
@@ -79,6 +80,7 @@ public class PetSystemDialogTests
             var (rt, p) = src.Open(C.Movie, r => r.Budget = 20_000_000, C.Libraries);
             p.StageW = 1280; p.StageH = 720;
             p.Translate = k => k.TrimStart('$');
+            p.ImageSize = url => { Urls.Add(url); return url.Contains(":avatar/") ? (10, 10) : null; };
             Host = new UiHost(p, C, Model);
             Assert.That(Host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors) + " missing: " + string.Join("; ", rt.Missing.Keys.Take(20)));
             for (int i = 0; i < 10; i++) p.Tick();
@@ -186,6 +188,103 @@ public class PetSystemDialogTests
         r.C.OpenCollectTab(group);
         Assert.That(Rt.ToInt32(r.Host.Get(bar, "selectedIndex")), Is.EqualTo(2), "OpenCollectTab selects the collect tab");
         Assert.That(r.Host.RT.Errors, Is.Empty);
+    }
+
+    bool LoadedAvatar(Rig r) => r.Urls.Any(u => System.Text.RegularExpressions.Regex.IsMatch(u, $@"^img://{r.Host.Id}:avatar/[1-9]\d*/[1-9]\d*$"));
+
+    /// <summary>PetInfoPreview (tabcontentspetinfo.cpp:997-1110): vfunc_3 makes the pet's UIAvatarPet and loads the render target
+    /// "img://&lt;id&gt;:avatar/&lt;w&gt;/&lt;h&gt;" at the start angle FUN_141b48480(0xb, 0); vfunc_6 hands the OnAvatar* calls to
+    /// it (a right drag turns it, the wheel zooms); the page's leave (vfunc_2) unloads the target and drops the avatar.</summary>
+    [Test, GameData]
+    public void TheInfoPreviewDrawsThePetsAvatarAndItsCallsTurnIt()
+    {
+        var r = new Rig();
+        r.Page();
+        var a = r.C.PreviewAvatar;
+        Assert.That(a, Is.Not.Null, "the preview's avatar");
+        Assert.That(a.Row, Is.SameAs(r.Row), "of the pet's row");
+        Assert.That(a.Control.Angle.Z, Is.EqualTo(PetPreviewAvatar.StartAngle));
+        Assert.That(PetPreviewAvatar.StartAngle, Is.EqualTo(300f), "the kind 11 preview angle");
+        Assert.That(LoadedAvatar(r), Is.True, "loadRenderTarget: " + string.Join(", ", r.Urls));
+
+        int turned = 0; var zooms = new List<bool>();
+        a.Control.Turned += () => turned++;
+        a.Control.Zoom += zooms.Add;
+        Assert.That(r.C.OnCallback("OnAvatarMouseDown", new object[] { 1 }), Is.True);
+        Assert.That(r.C.OnCallback("OnAvatarMouseMove", new object[] { 40, 0, 1 }), Is.True);
+        Assert.That(turned, Is.EqualTo(1), "the right drag turns the avatar");
+        Assert.That(a.Control.Angle.Z, Is.Not.EqualTo(PetPreviewAvatar.StartAngle));
+        Assert.That(r.C.OnCallback("OnAvatarMouseWheel", new object[] { 1 }), Is.True);
+        Assert.That(zooms, Is.EqualTo(new[] { true }));
+
+        PetPreviewAvatar dropped = null;
+        r.C.PreviewDropped += x => dropped = x;
+        r.C.OnRemoveTab();
+        Assert.That(dropped, Is.SameAs(a), "the leave drops the avatar");
+        Assert.That(r.C.PreviewAvatar, Is.Null);
+        Assert.That(r.Host.RT.Errors, Is.Empty);
+    }
+
+    /// <summary>TabContentsPetCollect (tabcontentspetcollect.cpp:457-575): OnCollectAvatar makes the clicked pet's avatar and
+    /// loads the render target; a second pet goes to the same avatar (SetItemData), which turns back to the start angle
+    /// (vfunc_o178_0 @0x140caec50); a pet without pet item data makes none.</summary>
+    [Test, GameData]
+    public void TheCollectAvatarTakesTheClickedPetAndTurnsBackForTheNext()
+    {
+        var r = new Rig(features: new[] { 0x8d });
+        var t = r.Model.Tables;
+        var pets = t.Pets.Ids.Where(id => t.Pets.Find(id) is { } p && t.Items.Get((int)p.GetItemId()) is { IsPetItem: true }).Take(2).ToList();
+        if (pets.Count < 2) Assert.Ignore("fewer than two pets with pet items in this data");
+        r.Host.Set(r.Host.Child("m_buttonBar"), "selectedIndex", 2);
+        for (int i = 0; i < 5; i++) r.Host.Player.Tick();
+        Assert.That(r.C.Current, Is.SameAs(r.C.Collect));
+        Assert.That(r.C.PreviewAvatar, Is.Null, "nothing clicked yet");
+        r.Urls.Clear();
+
+        Assert.That(r.C.OnCallback("OnCollectAvatar", new object[] { pets[0] }), Is.True);
+        var a = r.C.PreviewAvatar;
+        Assert.That(a?.Row, Is.SameAs(t.Pets.Find(pets[0])));
+        for (int i = 0; i < 3; i++) r.Host.Player.Tick();     // the image loader answers on the next frames
+        Assert.That(LoadedAvatar(r), Is.True, "loadRenderTarget: " + string.Join(", ", r.Urls));
+        r.C.OnCallback("OnAvatarMouseDown", new object[] { 1 });
+        r.C.OnCallback("OnAvatarMouseMove", new object[] { 0, 40, 1 });
+        r.C.OnCallback("OnAvatarMouseMove", new object[] { 40, 0, 1 });
+        Assert.That(a.Control.Angle.Z, Is.Not.EqualTo(PetPreviewAvatar.StartAngle), "turned");
+
+        int changed = 0;
+        a.Changed += () => changed++;
+        r.C.OnCallback("OnCollectAvatar", new object[] { pets[1] });
+        Assert.That(r.C.PreviewAvatar, Is.SameAs(a), "SetItemData on the avatar kept");
+        Assert.That(a.Row, Is.SameAs(t.Pets.Find(pets[1])));
+        Assert.That(changed, Is.EqualTo(1));
+        Assert.That(a.Control.Angle, Is.EqualTo((0f, 0f, PetPreviewAvatar.StartAngle)), "back at the start angle");
+        r.C.OnCallback("OnCollectAvatar", new object[] { pets[1] });
+        Assert.That(changed, Is.EqualTo(1), "the same pet again: nothing new");
+        Assert.That(r.Host.RT.Errors, Is.Empty);
+    }
+
+    /// <summary>ApplyRideeCamera's constants (unit_1402ab440_constantsblocks.cpp:1462-1465): UgcshopRideeCameraLookat / Pos are
+    /// efd::Point3 texts, MinDistance / ZoomVelocity floats; the data sets every one.</summary>
+    [Test, GameData]
+    public void TheRideeCameraConstantsLoad()
+    {
+        Packs();
+        var t = new GameTables(packs, "en");
+        TestContext.Out.WriteLine($"lookat {t.RideeCameraLookat} pos {t.RideeCameraPos} min {t.RideeCameraMinDistance} velocity {t.RideeCameraZoomVelocity}");
+        Assert.That(t.RideeCameraPos, Is.Not.EqualTo((0f, 0f, 0f)), "the eye offset");
+        Assert.That(t.RideeCameraMinDistance, Is.GreaterThan(0f));
+        Assert.That(t.RideeCameraZoomVelocity, Is.GreaterThan(0f));
+    }
+
+    [Test]
+    public void APoint3ConstantIsThreeNumbers()
+    {
+        var def = (1f, 2f, 3f);
+        Assert.That(GameTables.Point3("10,-5,50", def), Is.EqualTo((10f, -5f, 50f)));
+        Assert.That(GameTables.Point3(" 0.5, 1 ,2 ", def), Is.EqualTo((0.5f, 1f, 2f)));
+        Assert.That(GameTables.Point3("1,2", def), Is.EqualTo(def));
+        Assert.That(GameTables.Point3("a,b,c", def), Is.EqualTo(def));
+        Assert.That(GameTables.Point3(null, def), Is.EqualTo(def));
     }
 
     [Test, GameData]

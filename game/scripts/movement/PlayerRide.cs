@@ -132,6 +132,31 @@ public sealed class Mount
         return m;
     }
 
+    /// <summary>
+    /// A kfm model with no riding row (<see cref="Data"/> null), as the pet preview's npc model: the kfm found in the model
+    /// packs (npc first), its nif beside it, built at <paramref name="scale"/>, with its sequences for <see cref="PlaySequence"/>.
+    /// Only the sequence calls work on it; the seat and effect calls need a riding row.
+    /// </summary>
+    public static Mount LoadKfm(PackSet packs, ModelBuilder mb, string kfmName, float scale)
+    {
+        if (string.IsNullOrEmpty(kfmName)) throw new InvalidDataException("no kfm");
+        var m = new Mount { packs = packs, mb = mb };
+        (m.archive, m.kfmEntry) = FindModel(packs, kfmName.ToLowerInvariant() + ".kfm");
+        if (m.kfmEntry == null) throw new FileNotFoundException($"kfm {kfmName} not in the model packs");
+        m.folder = m.kfmEntry[..m.kfmEntry.LastIndexOf('/')];
+        m.kfm = KfmFile.Load(packs.Read(m.archive, m.kfmEntry));
+        string nifEntry = $"{m.folder}/{NifFileName(m.kfm.Nif.Replace('\\', '/').TrimStart('.', '/'))}";
+        if (!mb.TextureArchives.Contains(m.archive)) mb.TextureArchives = mb.TextureArchives.Prepend(m.archive).ToArray();
+        m.md = mb.LoadModel(m.archive, nifEntry);
+        m.Visual = mb.Build(m.md, "Mount");
+        m.Visual.Scale = Vector3.One * scale;
+        m.Anim = m.Visual.GetNode<AnimationPlayer>("Model/AnimationPlayer");
+        m.Skeleton = m.Visual.GetNode<Skeleton3D>($"Model/{ModelBuilder.SkeletonName}");
+        m.model = m.Visual.GetNodeOrNull<Node3D>("Model");
+        m.actions = Actions(packs);
+        return m;
+    }
+
     /// <summary>Plays the sequence of an action type (IDLE, WALK, JUMP_UP, ...) when the mount's kfm has it.</summary>
     public void Play(string type, bool loop, bool restart = false)
     {

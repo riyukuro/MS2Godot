@@ -46,8 +46,56 @@ public partial class HudScene
         petBoxAnswer = answer;
         if (live != null) live.ItemScriptBoxResulted += answer;
         petBoxMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        BindPetBoxAvatars(c, petBoxMovie);
         GD.Print($"pet box: item {item.ItemId} load={petBoxMovie.Loaded}");
         uiRoot.AddChild(petBoxMovie);
+    }
+
+    /// <summary>
+    /// vfunc_25 @0x140e4f2e0: the card clips' render targets "img://&lt;id&gt;:avatar/&lt;w&gt;/&lt;h&gt;/&lt;card&gt;" draw the card's
+    /// avatar (<see cref="ItemPetBoxDialogController.CardAvatar"/>), one view per card, with ApplyRideeCamera's farthest distance
+    /// <see cref="ItemPetBoxDialogController.CardMinDistance"/> and no zoom (the cards take no avatar input). ClearCards drops them.
+    /// </summary>
+    void BindPetBoxAvatars(ItemPetBoxDialogController c, MovieDialog m)
+    {
+        string prefix = "img://" + m.Host.Id + ":avatar/";
+        var views = petBoxViews = new Dictionary<int, PetAvatarView>();
+        void Drop()
+        {
+            foreach (var v in views.Values) v.QueueFree();
+            views.Clear();
+        }
+        foreach (var n in m.GetChildren())
+            if (n is As3View av) av.ImageLookup = url =>
+            {
+                if (!url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+                var parts = url[prefix.Length..].Split('/');
+                if (parts.Length < 3 || !int.TryParse(parts[2], out int idx) || c.CardAvatar(idx) is not { } a) return null;
+                if (views.TryGetValue(idx, out var v) && v.Avatar != a) { v.QueueFree(); views.Remove(idx); v = null; }
+                if (v == null && AvatarView.SizeOf(url) is { } size
+                    && (v = PetAvatarView.Create(assets.Packs, Settings.NifXml, hudModel.Tables, a, size,
+                        ItemPetBoxDialogController.CardMinDistance, hudModel.Tables.RideeCameraMinDistance, 1)) != null)
+                {
+                    views[idx] = v;
+                    AddChild(v);
+                }
+                return v?.Image;
+            };
+        c.CardsCleared += Drop;
+        c.Unloaded += Drop;
+    }
+
+    Dictionary<int, PetAvatarView> petBoxViews;
+
+    /// <summary>The pet box's cards for the live check: per card its pet row and the npc model its view draws (0 without one).</summary>
+    public (int Pet, int Model)[] PetBoxCardModels()
+    {
+        if (!PetBoxOpen) return Array.Empty<(int, int)>();
+        var r = new (int, int)[petBox.Cards.Count];
+        for (int i = 0; i < r.Length; i++)
+            r[i] = ((int)(petBox.CardAvatar(i)?.Row?.Id ?? 0),
+                    petBoxViews != null && petBoxViews.TryGetValue(i, out var v) && IsInstanceValid(v) ? v.ModelNpc : 0);
+        return r;
     }
 
     void ClosePetBoxMovie()

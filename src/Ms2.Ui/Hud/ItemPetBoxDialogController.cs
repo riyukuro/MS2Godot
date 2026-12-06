@@ -11,7 +11,8 @@ namespace Ms2.Ui.Hud;
 /// the pet box of an OpenPetBox item (OpenPetBox @0x140d222f0 gives it the item id and opens it). The item's function xml names
 /// the box item tag and the preview drop boxes; the open buttons check the boxes and send the box item's use with "single" /
 /// "multi"; the server's ItemScript mode 1 shows the result slots and the pet cards.
-/// <para>STILL-OPEN: the cards' pet avatars (UIAvatarPet render targets, vfunc_25 / LoadCardRenderTarget).</para>
+/// A pet item's card carries its UIAvatarPet (<see cref="PetBoxCard"/>): the card clip loads the render target
+/// "img://&lt;id&gt;:avatar/&lt;w&gt;/&lt;h&gt;/&lt;card&gt;" (ItemPetAvatar.loadRenderTarget), which vfunc_25 fills with the card's avatar.
 /// </summary>
 public sealed class ItemPetBoxDialogController : UiController
 {
@@ -38,7 +39,7 @@ public sealed class ItemPetBoxDialogController : UiController
     readonly List<string> slotBinds = new();
     readonly HashSet<(int, int, int)> special1 = new(), special2 = new();   // m_special1, m_special2 (id, rank, count)
     readonly List<string> bagSlots = new();
-    readonly List<object> cards = new();          // m_cards: the shown cards' clips
+    readonly List<PetBoxCard> cards = new();      // m_cards: the shown pet items' cards
     object singleOpen, multiOpen, previewSingle, previewMulti, itemBox, resultItem, skipEffect;
 
     /// <summary>The bag's count of the items with a string tag (Unk_Inventory::FUN_140a5f7b0(tag, 0)).</summary>
@@ -59,8 +60,19 @@ public sealed class ItemPetBoxDialogController : UiController
     public int BoxItemId => boxItemId;
     public IReadOnlyList<string> SlotBinds => slotBinds;
     public IReadOnlyList<string> PreviewSlots => bagSlots;
-    /// <summary>The pet cards set by the last result (ShowPetCards).</summary>
-    public IReadOnlyList<object> Cards => cards;
+    /// <summary>The pet cards set by the last result (ShowPetCards): the pet items' cards only.</summary>
+    public IReadOnlyList<PetBoxCard> Cards => cards;
+    /// <summary>Raised when ClearCards drops the cards: their avatars' render targets go.</summary>
+    public event Action CardsCleared;
+
+    /// <summary>
+    /// vfunc_25 @0x140e4f2e0 (uiitempetboxdialog.cpp:281-300): the avatar of the render target's card, the url's last part
+    /// (FUN_140718170 of the extra argument) as the index into m_cards; null when out of range. The card's camera is
+    /// ApplyRideeCamera's with the farthest distance (f1c) <see cref="CardMinDistance"/>, the rest as the constants give.
+    /// </summary>
+    public PetPreviewAvatar CardAvatar(int index) => index >= 0 && index < cards.Count ? cards[index].Avatar : null;
+    /// <summary>vfunc_25's data.f1c: the card camera's farthest distance.</summary>
+    public const float CardMinDistance = 300f;
 
     /// <summary>SetBoxItemId @0x140e4fc30.</summary>
     public void SetBoxItemId(int id) => boxItemId = id;
@@ -78,7 +90,7 @@ public sealed class ItemPetBoxDialogController : UiController
     public override void Close()
     {
         base.Close();
-        cards.Clear();
+        ClearCards();
         DestroyBag();
         ReleaseSlotBinds();
         singleOpen = multiOpen = previewSingle = previewMulti = itemBox = resultItem = skipEffect = null;
@@ -334,17 +346,17 @@ public sealed class ItemPetBoxDialogController : UiController
     /// <summary>
     /// ShowPetCards @0x140e511f0: the cards cleared; one item fills m_petPreviewSingle.m_petCard1, more fill
     /// m_petPreviewMulti.m_petCardMovie.m_petCard1..10 (SetPetCardInfo); the preview is shown and played from frame 1. A pet
-    /// item's card would carry its UIAvatarPet (STILL-OPEN, no render target).
+    /// item's card carries its UIAvatarPet (<see cref="AddCard"/>).
     /// </summary>
     void ShowPetCards()
     {
-        cards.Clear();
+        ClearCards();
         if (result.Count == 0) return;
         if (result.Count == 1)
         {
             if (previewSingle == null || Host.Child("m_petCard1", previewSingle) is not { } card) return;
             SetPetCardInfo(card, result[0]);
-            cards.Add(card);
+            if (AddCard(card, result[0])) Host.SetVisible(card, true);   // c.m_clip->vfunc_3(1)
             Host.SetVisible(previewSingle, true);
             Host.Invoke(previewSingle, "gotoAndPlay", 1);
             return;
@@ -354,7 +366,7 @@ public sealed class ItemPetBoxDialogController : UiController
         {
             if (Host.Child("m_petCard" + (i + 1).ToString(CultureInfo.InvariantCulture), movie) is not { } card) continue;
             SetPetCardInfo(card, result[i]);
-            cards.Add(card);
+            AddCard(card, result[i]);
         }
         Host.SetVisible(previewMulti, true);
         Host.Invoke(previewMulti, "gotoAndPlay", 1);
@@ -371,6 +383,34 @@ public sealed class ItemPetBoxDialogController : UiController
         Host.Invoke(clip, "gotoAndStop", CardFrame(e.Rank));
     }
 
+    /// <summary>A pet item's card (IsPetItem): a new UIAvatarPet of the item (the pet row of its GetPetId; vfunc_1 makes the
+    /// model), kept in m_cards; the avatar's listener call (vfunc_o178_1 @0x140e4f610) loads the card's render target
+    /// (LoadCardRenderTarget), here at once. False for an item that is no pet.</summary>
+    bool AddCard(object clip, ItemScriptBoxItem e)
+    {
+        if (Model?.Tables.Items.Get(e.ItemId) is not { IsPetItem: true } d) return false;
+        cards.Add(new PetBoxCard(clip, new PetPreviewAvatar(Model.Tables.Pets.Find((uint)d.PetId))));
+        LoadCardRenderTarget(cards.Count - 1);
+        return true;
+    }
+
+    /// <summary>LoadCardRenderTarget @0x140e4f6d0: the card clip's loadRenderTarget with the card's index as text.</summary>
+    void LoadCardRenderTarget(int index)
+    {
+        if (index < 0 || index >= cards.Count || Host?.Entity == null) return;
+        Host.Invoke(cards[index].Clip, "loadRenderTarget", index.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>ClearCards @0x140e4f9a0: UnloadAllRenderTargets (@0x140e4f8e0, each card clip's unloadRenderTarget), the list cleared.</summary>
+    void ClearCards()
+    {
+        if (Host?.Entity != null)
+            foreach (var c in cards) Host.Invoke(c.Clip, "unloadRenderTarget");
+        bool had = cards.Count > 0;
+        cards.Clear();
+        if (had) CardsCleared?.Invoke();
+    }
+
     /// <summary>ReleaseSlotBinds @0x140e4f9e0.</summary>
     void ReleaseSlotBinds()
     {
@@ -378,3 +418,6 @@ public sealed class ItemPetBoxDialogController : UiController
         slotBinds.Clear();
     }
 }
+
+/// <summary>A shown pet item's card clip (m_clip) and its avatar (m_avatar).</summary>
+public sealed record PetBoxCard(object Clip, PetPreviewAvatar Avatar);

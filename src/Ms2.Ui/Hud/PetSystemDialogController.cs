@@ -149,6 +149,12 @@ public partial class PetSystemDialogController : UiController, IDragSlotOwner
     public Item PetItem => Pet?.Invoke();
     /// <summary>HasPetItem: a pet item with a uid above 0.</summary>
     public bool HasPetItem => PetItem is { Uid: > 0 };
+    /// <summary>The current page's avatar in its render target (the info page's preview, the collect page's); null without one.</summary>
+    public PetPreviewAvatar PreviewAvatar => page?.Avatar;
+    /// <summary>Raised when a page drops its avatar (UnloadRenderTarget, m_avatar = 0): the view of it goes.</summary>
+    public event Action<PetPreviewAvatar> PreviewDropped;
+    internal void DropPreview(PetPreviewAvatar a) { if (a != null) PreviewDropped?.Invoke(a); }
+
     /// <summary>FUN_140cbda70: the pet's PetDataTable row.</summary>
     public PetData PetRow => PetItem?.Data is { } d && Model != null ? Model.Tables.Pets.Find((uint)d.PetId) : null;
 
@@ -499,11 +505,17 @@ public sealed class PetInfoPage : PetSystemTab
     }
 
     /// <summary>vfunc_4: Basic and Inventory drop their bags (RemoveEquipSlotBag; PetInfoInventory::vfunc_2 FUN_140dbc420);
-    /// the preview unloads its render target.</summary>
-    public override void Leave() => c.ReleasePetBagSlots();
+    /// the preview unloads its render target and drops its avatar (PetInfoPreview::vfunc_2 @0x140cbbb30).</summary>
+    public override void Leave()
+    {
+        c.ReleasePetBagSlots();
+        UnloadRenderTarget();
+        DropAvatar();
+    }
 
     public override bool OnCallback(string name, object[] args)
     {
+        if (Avatar != null && Avatar.OnCallback(name, args)) return true;                                          // PetInfoPreview::vfunc_6 @0x140cbbf70
         if (name.Equals("OnChangeName", StringComparison.OrdinalIgnoreCase)) { c.OnChangeName(); return true; }    // PetInfoBasic::vfunc_6
         if (name.Equals("OnAutoItemUse", StringComparison.OrdinalIgnoreCase))                                        // PetInfoSkill::vfunc_6
         {
@@ -706,17 +718,37 @@ public sealed class PetInfoPage : PetSystemTab
 
     // ---- PetInfoPreview ----
 
-    /// <summary>PetInfoPreview::vfunc_3 (@0x140cbbb70): with the pet, setGrade(rarity). STILL-OPEN: the pet's avatar in the
-    /// render target is not ported.</summary>
+    /// <summary>PetInfoPreview::vfunc_3 (@0x140cbbb70): with the pet and its item data, the avatar (UIAvatarPet of the data, or
+    /// SetItemData on the one kept) and setGrade(rarity). The avatar's load (vfunc_o178_1 @0x140cbc2b0) loads the render target
+    /// (LoadRenderTarget @0x140cbc2f0); the port builds the model when the target is drawn, so it loads at once.</summary>
     void FillPreview()
     {
         if (Part("m_preview") is not { } preview || c.PetItem is not { } pet || pet.Data == null) return;
+        var row = c.PetRow;
+        if (Avatar != null) Avatar.SetPet(row);
+        else if (row != null)
+        {
+            Avatar = new PetPreviewAvatar(row);
+            Host.Invoke(preview, "loadRenderTarget");
+        }
         Host.Invoke(preview, "setGrade", pet.Rarity);
     }
 
-    /// <summary>PetInfoPreview::vfunc_4 (@0x140cbbe20): setGrade(-1).</summary>
+    /// <summary>PetInfoPreview::vfunc_4 (@0x140cbbe20): setGrade(-1), UnloadRenderTarget (@0x140cbc3b0), the avatar dropped.</summary>
     void ResetPreview()
     {
-        if (Part("m_preview") is { } preview) Host.Invoke(preview, "setGrade", -1);
+        if (Part("m_preview") is not { } preview) return;
+        Host.Invoke(preview, "setGrade", -1);
+        Host.Invoke(preview, "unloadRenderTarget");
+        DropAvatar();
+    }
+
+    void UnloadRenderTarget() { if (Part("m_preview") is { } preview) Host.Invoke(preview, "unloadRenderTarget"); }
+
+    void DropAvatar()
+    {
+        var a = Avatar;
+        Avatar = null;
+        c.DropPreview(a);
     }
 }

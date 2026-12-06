@@ -132,6 +132,10 @@ public sealed partial class GameTables
         UgcHomeSaleWaitingTime = (long)k.Float("UgcHomeSaleWaitingTime", UgcHomeSaleWaitingTime);
         WeddingInvitationMaxCount = (int)k.Float("WeddingInvitationMaxCount", WeddingInvitationMaxCount);
         WriteMusicDetailWebPage = k.String("WriteMusicDetailWebPage", WriteMusicDetailWebPage);
+        RideeCameraLookat = Point3(k.String("UgcshopRideeCameraLookat", null), RideeCameraLookat);
+        RideeCameraPos = Point3(k.String("UgcshopRideeCameraPos", null), RideeCameraPos);
+        RideeCameraMinDistance = k.Float("UgcshopRideeCameraMinDistance", RideeCameraMinDistance);
+        RideeCameraZoomVelocity = k.Float("UgcshopRideeCameraZoomVelocity", RideeCameraZoomVelocity);
         WriteMusicStoryBookId = k.Int("WriteMusicStoryBookID", WriteMusicStoryBookId);
         WeddingInvitationMeso = (long)k.Float("WeddingInvitationMeso", WeddingInvitationMeso);
         WeddingProposeItemId = (int)k.Float("WeddingProposeItemID", WeddingProposeItemId);
@@ -743,6 +747,24 @@ public sealed partial class GameTables
     /// <summary>ClientConstants WriteMusicDetailWebPage and WriteMusicStoryBookID (Define defaults "http://maplestory2.nexon.com/" and 0,
     /// unit_1402ab440_constantsblocks.cpp:1504-1505): the write music dialog's help page (empty hides its button) and its story book.</summary>
     public string WriteMusicDetailWebPage = "http://maplestory2.nexon.com/";
+
+    /// <summary>ClientConstants UgcshopRideeCameraLookat / Pos / MinDistance / ZoomVelocity (unit_1402ab440_constantsblocks.cpp:1462-1465,
+    /// Define defaults zero points, 0 and 100), read by ApplyRideeCamera (uiugcitemeditdialog.cpp:2290-2296): the ridee and pet
+    /// model views' target, eye offset from the target, closest zoom and zoom speed.</summary>
+    public (float X, float Y, float Z) RideeCameraLookat, RideeCameraPos;
+    public float RideeCameraMinDistance, RideeCameraZoomVelocity = 100f;
+
+    /// <summary>An efd::Point3 constant's "x,y,z" text, <paramref name="def"/> when it is missing or not three numbers.</summary>
+    internal static (float X, float Y, float Z) Point3(string text, (float X, float Y, float Z) def)
+    {
+        if (string.IsNullOrEmpty(text)) return def;
+        var p = text.Split(',');
+        return p.Length == 3
+            && float.TryParse(p[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float x)
+            && float.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float y)
+            && float.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float z) ? (x, y, z) : def;
+    }
+
     public int WriteMusicStoryBookId;
     /// <summary>ClientConstants WeddingInvitationMaxCount (Define default 70, unit_1402ab440_constantsblocks.cpp:1223; GetWeddingInvitationMaxCount
     /// @0x140900f00) and WeddingInvitationMeso (default 1000, :1226; GetWeddingInvitationMeso @0x140900da0, the price of one invitation).</summary>

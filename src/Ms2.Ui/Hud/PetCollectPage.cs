@@ -10,7 +10,8 @@ namespace Ms2.Ui.Hud;
 /// groups of petCollectGroup.xml with the pets of each and the collected grade (CPetManager GetCountByKey) of every pet.
 /// vfunc_3 (@0x140cac5c0) builds the group bar (FUN_140cac8a0), every group's list (FUN_140cacc30), the total and goes to the
 /// pending group; vfunc_4 drops the preview and calls OnLeaveTap; vfunc_5 answers the pet tooltip; vfunc_6 the avatar click.
-/// STILL-OPEN: the preview avatar (OnCollectAvatar's CreateAvatar / render target) and the tooltip's taming places
+/// The preview avatar is the clicked pet's <see cref="PetPreviewAvatar"/> in the page's render target.
+/// STILL-OPEN: the tooltip's taming places
 /// (CFieldMetaTable::GetPetFields, the map's m_b9c flag, the world map tile and the game event's battle pet spawns) are not kept.
 /// </summary>
 public sealed class PetCollectPage : PetSystemTab
@@ -60,11 +61,11 @@ public sealed class PetCollectPage : PetSystemTab
     /// <summary>vfunc_4: UnloadRenderTarget, the avatar dropped, OnLeaveTap, m_ui = 0.</summary>
     public override void Leave()
     {
-        if (root != null)
-        {
-            Host.Invoke(root, "unloadRenderTarget");
-            Host.Invoke(root, "OnLeaveTap");
-        }
+        if (root != null) Host.Invoke(root, "unloadRenderTarget");
+        var a = Avatar;
+        Avatar = null;
+        c.DropPreview(a);
+        if (root != null) Host.Invoke(root, "OnLeaveTap");
         root = null;
     }
 
@@ -187,8 +188,10 @@ public sealed class PetCollectPage : PetSystemTab
         return t.ApplyTextTooltip(tip) ? t : null;
     }
 
-    /// <summary>vfunc_6: "OnCollectAvatar"(pet) gives the preview its grade (setAvatarGrade with the count; the avatar itself
-    /// is STILL-OPEN), only for a pet with a row and pet item data; "onGotoCollect"(group) goes to the group.</summary>
+    /// <summary>vfunc_6 (@0x140cae560): "OnCollectAvatar"(pet), only for a pet with a row and pet item data, makes the
+    /// preview avatar (UIAvatarPet; SetItemData on the one kept) and gives the preview its grade (setAvatarGrade with the
+    /// count); the avatar's load (vfunc_o178_1 @0x140caec10) loads the render target, at once here. "onGotoCollect"(group)
+    /// goes to the group; any other call goes to the avatar's OnAvatar* handling (vfunc_27).</summary>
     public override bool OnCallback(string name, object[] args)
     {
         switch (name)
@@ -199,6 +202,12 @@ public sealed class PetCollectPage : PetSystemTab
                 uint pet = Rt.ToUint32(args[0]);
                 if (Tables?.Pets.Find(pet) is not { } row) return true;
                 if (Tables.Items.Get((int)row.GetItemId()) is not { } item || !item.IsPetItem) return true;
+                if (Avatar != null) Avatar.SetPet(row);
+                else
+                {
+                    Avatar = new PetPreviewAvatar(row);
+                    Host.Invoke(root, "loadRenderTarget");          // LoadRenderTarget @0x140caed40
+                }
                 Host.Invoke(root, "setAvatarGrade", c.CollectCount((int)pet));
                 return true;
             }
@@ -206,6 +215,6 @@ public sealed class PetCollectPage : PetSystemTab
                 if (root != null && args.Length >= 1) Host.Invoke(root, "gotoIndexFromGroupId", Rt.ToInt32(args[0]));
                 return true;
         }
-        return false;
+        return Avatar != null && Avatar.OnCallback(name, args);
     }
 }

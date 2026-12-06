@@ -66,6 +66,7 @@ public class ItemPetBoxDialogTests
         public readonly List<MessageBoxData> Shown = new();
         public readonly List<string> Sounds = new();
         public readonly List<int> Dialogs = new();
+        public readonly List<string> Urls = new();
 
         public Rig(int itemId)
         {
@@ -93,6 +94,7 @@ public class ItemPetBoxDialogTests
             var (rt, p) = src.Open(C.Movie, r => r.Budget = 20_000_000);
             p.StageW = 1280; p.StageH = 720;
             p.Translate = k2 => k2.TrimStart('$');
+            p.ImageSize = url => { Urls.Add(url); return url.Contains(":avatar/") ? (10, 10) : null; };
             Host = new UiHost(p, C, Model);
             Assert.That(Host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
             for (int i = 0; i < 10; i++) p.Tick();
@@ -159,7 +161,8 @@ public class ItemPetBoxDialogTests
         r.C.OnResult(new ItemScriptBoxResult(ItemScriptBoxResult.PetBoxMode, new[] { new ItemScriptBoxItem(a, 2, 1, true) }));
         Assert.That(r.C.SlotBinds, Is.EqualTo(new[] { "ItemLullu_ItemPetBoxDialog_1" }));
         Assert.That(r.Model.ItemSlots["ItemLullu_ItemPetBoxDialog_1"].Item.ItemId, Is.EqualTo(a));
-        Assert.That(r.C.Cards, Has.Count.EqualTo(1), "one pet card");
+        int pets = r.Model.Tables.Items.Get(a)?.IsPetItem == true ? 1 : 0;
+        Assert.That(r.C.Cards, Has.Count.EqualTo(pets), "a card for a pet item only (ShowPetCards: IsPetItem)");
         Assert.That(r.Sounds, Is.EqualTo(new[] { ItemPetBoxDialogController.OpenSound, ItemPetBoxDialogController.SpecialSound }));
 
         r.Sounds.Clear();
@@ -168,7 +171,7 @@ public class ItemPetBoxDialogTests
         var ten = Enumerable.Range(0, 10).Select(_ => new ItemScriptBoxItem(a, 1, 1, false)).ToList();
         r.C.OnResult(new ItemScriptBoxResult(ItemScriptBoxResult.PetBoxMode, ten));
         Assert.That(r.C.SlotBinds, Has.Count.EqualTo(10));
-        Assert.That(r.C.Cards, Has.Count.EqualTo(10));
+        Assert.That(r.C.Cards, Has.Count.EqualTo(10 * pets));
         Assert.That(r.Sounds.Take(2), Is.EqualTo(new[] { ItemPetBoxDialogController.OpenSound, ItemPetBoxDialogController.TenSound }));
         Assert.That(r.Host.RT.Errors, Is.Empty);
 
@@ -189,6 +192,45 @@ public class ItemPetBoxDialogTests
         r.Host.Player.Call(close, "dispatchEvent", new object[] { r.Host.RT.GetClass("flash.events.Event").Construct("buttonClick", false, false) });
         for (int i = 0; i < 120 && !r.C.IsClosed; i++) r.Host.Player.Tick();
         Assert.That(r.C.IsClosed, Is.True, "BindCloseButton");
+    }
+
+    /// <summary>ShowPetCards @0x140e511f0: each pet item's card gets a UIAvatarPet of the item's pet row, its clip's render
+    /// target "img://&lt;id&gt;:avatar/&lt;w&gt;/&lt;h&gt;/&lt;card&gt;" (LoadCardRenderTarget @0x140e4f6d0) answered by that card's avatar
+    /// (vfunc_25 @0x140e4f2e0); an item that is no pet gets none; the close unloads them (ClearCards @0x140e4f9a0).</summary>
+    [Test, GameData]
+    public void PetItemCardsLoadTheirAvatarsRenderTargetsByCardIndex()
+    {
+        var r = new Rig(FirstPetBox());
+        var t = r.Model.Tables;
+        var pets = ItemFunctionSweepTests.ItemIds(packs)
+            .Where(id => t.Items.Get(id) is { IsPetItem: true } d && t.Pets.Find((uint)d.PetId) != null).Take(3).ToList();
+        if (pets.Count == 0) Assert.Ignore("no pet item with a pet row in this data");
+        int notPet = ItemFunctionSweepTests.ItemIds(packs).First(id => t.Items.Get(id) is { IsPetItem: false });
+        int cleared = 0;
+        r.C.CardsCleared += () => cleared++;
+        r.Boxes = 10;
+        r.SetSkip(true);
+        r.C.OnSelectMode(1);
+        var items = pets.Select(id => new ItemScriptBoxItem(id, 1, 1, false)).Append(new ItemScriptBoxItem(notPet, 1, 1, false)).ToList();
+        r.C.OnResult(new ItemScriptBoxResult(ItemScriptBoxResult.PetBoxMode, items));
+        for (int i = 0; i < 5; i++) r.Host.Player.Tick();
+
+        Assert.That(r.C.Cards, Has.Count.EqualTo(pets.Count), "the item that is no pet has no card");
+        for (int i = 0; i < pets.Count; i++)
+        {
+            var row = r.C.CardAvatar(i)?.Row;
+            Assert.That(row, Is.SameAs(t.Pets.Find((uint)t.Items.Get(pets[i]).PetId)), $"card {i}'s avatar is its item's pet row");
+            Assert.That(r.Urls.Any(u => System.Text.RegularExpressions.Regex.IsMatch(u,
+                $@"^img://{r.Host.Id}:avatar/[1-9]\d*/[1-9]\d*/{i}$")), Is.True, $"card {i} loads its render target: {string.Join(", ", r.Urls)}");
+        }
+        Assert.That(r.C.CardAvatar(-1), Is.Null);
+        Assert.That(r.C.CardAvatar(pets.Count), Is.Null, "past the cards: no avatar");
+        Assert.That(r.C.CardAvatar(0)!.Control.Angle.Z, Is.EqualTo(PetPreviewAvatar.StartAngle), "no vfunc_19: the avatar's own start angle");
+        Assert.That(r.Host.RT.Errors, Is.Empty);
+
+        r.C.Close();
+        Assert.That(r.C.Cards, Is.Empty);
+        Assert.That(cleared, Is.EqualTo(1), "the result's ClearCards had none to drop; the close drops the cards");
     }
 
     [Test]
