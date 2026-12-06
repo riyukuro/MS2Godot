@@ -207,6 +207,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         packs.Prefetch("Resource/Exported", "Resource/Model/Map", "Resource/Model/Effect", "Resource/Model/Npc", "Resource/Model/Textures", "Resource/Image", "Resource/Model/Character", "Resource/Model/Item");   // every field's build opens these; their indexes open side by side
         World.FieldContents.Prefetch(packs);   // the npc and region spawn tables
         Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).PrefetchSkillDamage();   // the first hit reads it
+        Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).PrefetchItemTooltip();   // the first item tooltip reads them
         World.NpcTalk.PrefetchScripts(packs);   // the first talk check reads it
         // shared UI movie parses overlap the field build; then the level-up notice and the revival dialog, which open on their own in play
         Ui.UiAssets.Prefetch(packs, new[] { "gfxfontlib", "commonNameTag", "component_v1" }, "uirewardnotify", "uirevivaldialog");
@@ -885,6 +886,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     void SpawnPlayer(ModelBuilder builder, FieldMap map)
     {
         var (visual, anim, md, bodyDir) = Look.PlayerLook.Build(builder, packs);
+        if ((Net.LiveSession.Active ? Net.LiveSession.Instance.OwnLook() : Look.PlayerLook.OfflineWorn) is { Count: > 0 } worn)
+            Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).PrefetchItems(worn.Select(e => e.Id).ToArray());   // the tooltip's compare reads them
 
         player = Player.Create(visual, anim, FaceGrids);
         player.Gender = bodyDir == "male" ? 0 : 1;

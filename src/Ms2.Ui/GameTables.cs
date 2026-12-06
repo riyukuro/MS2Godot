@@ -326,7 +326,9 @@ public sealed partial class GameTables
     public static bool BuildCache(PackSet packs, string language, CacheStore cache)
     {
         var s = new GameStrings(packs, language);
-        return cache.Ensure(CachePiece, CacheConfig(packs, s.Languages), CacheBuild, () => Parse(packs, s));
+        bool built = cache.Ensure(CachePiece, CacheConfig(packs, s.Languages), CacheBuild, () => Parse(packs, s));
+        // the item descriptions: a file of their own, read by the first item tooltip (not with the tables above)
+        return Ms2.Ui.Items.ItemDescriptionTable.BuildCache(packs, s.Languages, cache) | built;
     }
 
     static ReadTables Parse(PackSet packs, GameStrings s)
@@ -1292,46 +1294,41 @@ public sealed partial class GameTables
 
     /// <summary>
     /// CStringTable::GetItemDescription (stringtable.cpp:737): the <paramref name="tag"/> text of the item's row in
-    /// korItemDescription.xml, "" without one. The rows are read as FUN_141814750 (:1113) does: each available &lt;key&gt;
-    /// (IsElementAvailable) by id, a later one replacing an earlier one (SetAt), with FUN_141815650 (:1259) keeping the
-    /// non-empty tags with "\n" turned into line breaks. The text is returned with its object words replaced
-    /// (CDesc::FUN_141813a30, :574: ReplaceObjectWords on first use). With several string languages, the first language
-    /// that has the row is used (the client loads one language's file).
+    /// korItemDescription.xml (<see cref="ItemDescriptions"/>), "" without one. The text is returned with its object words
+    /// replaced (CDesc::FUN_141813a30, :574: ReplaceObjectWords on first use); a text read once is kept.
     /// </summary>
     public string ItemDescription(int id, string tag)
     {
-        if (itemDescs == null)
-        {
-            // built whole, then published by one write: a thread that finds the field set reads every row (GameTables.Shared)
-            var built = new Dictionary<int, Dictionary<string, string>>();
-            foreach (var lang in strings?.Languages ?? Array.Empty<string>())
-            {
-                string entry = $"string/{lang}/koritemdescription.xml";
-                if (!packs.Exists("Xml", entry)) continue;
-                var file = new Dictionary<int, Dictionary<string, string>>();
-                foreach (var e in GameStrings.Parse(packs.Read("Xml", entry)).Root.Elements("key"))
-                {
-                    if (!FeatureElements.IsAvailable(packs, e)) continue;
-                    var desc = new Dictionary<string, string>(StringComparer.Ordinal);
-                    foreach (var t in ItemDescTags)
-                        if ((string)e.Attribute(t) is { Length: > 0 } v) desc[t] = v.Replace("\\n", "\n");
-                    file[ReservedWords.Atoi((string)e.Attribute("id") ?? "")] = desc;
-                }
-                foreach (var (k, v) in file) built.TryAdd(k, v);
-            }
-            itemDescs = built;
-        }
-        if (!itemDescs.TryGetValue(id, out var d) || !d.TryGetValue(tag, out var text)) return "";
-        if (text.Contains('$'))
-        {
-            d[tag] = text = ReservedWords.ReplaceObjectWords(text);
-        }
-        return text;
+        int t = Array.IndexOf(Ms2.Ui.Items.ItemDescriptionTable.Tags, tag);
+        if (t < 0) return "";
+        long key = (long)id << 3 | (uint)t;
+        lock (itemDescTexts)
+            if (itemDescTexts.TryGetValue(key, out var kept)) return kept;
+        string text = ItemDescriptions.Text(id, t) ?? "";
+        if (text.Contains('$')) text = ReservedWords.ReplaceObjectWords(text);
+        lock (itemDescTexts) return itemDescTexts.TryAdd(key, text) ? text : itemDescTexts[key];
     }
-    /// <summary>ParseItemDesc (stringtable.cpp:1247): the tags kept, with "name" (read first by FUN_141815650).</summary>
-    static readonly string[] ItemDescTags = { "name", "mainDescription", "functionDescription", "tooltipDescription", "guideDescription" };
+    readonly Dictionary<long, string> itemDescTexts = new();
+    Ms2.Ui.Items.ItemDescriptionTable itemDescriptions;
+    /// <summary>The item description rows of the string languages (<see cref="Ms2.Ui.Items.ItemDescriptionTable"/>): the install's
+    /// cache file, read on first use (the field's prefetch, <see cref="PrefetchItemTooltip"/>).</summary>
+    public Ms2.Ui.Items.ItemDescriptionTable ItemDescriptions => Once(ref itemDescriptions,
+        () => packs == null ? Ms2.Ui.Items.ItemDescriptionTable.Empty : Ms2.Ui.Items.ItemDescriptionTable.Load(packs, strings?.Languages ?? Array.Empty<string>()));
+
+    /// <summary>The tables an item tooltip reads, read once each: a thread that asks for one while another reads it waits
+    /// for that read instead of reading the files again (the field's prefetch reads them on a worker).</summary>
+    readonly object tooltipGate = new();
+    T Once<T>(ref T field, Func<T> make) where T : class
+    {
+        var v = System.Threading.Volatile.Read(ref field);
+        if (v != null) return v;
+        lock (tooltipGate)
+        {
+            if (field == null) System.Threading.Volatile.Write(ref field, make());
+            return field;
+        }
+    }
     readonly PackSet packs;
-    Dictionary<int, Dictionary<string, string>> itemDescs;
     ReservedWords reservedWords;
     /// <summary>The reserved word table for value words (CReservedWordTable), over these string tables.</summary>
     public ReservedWords ReservedWords => reservedWords ??= new ReservedWords(strings, null);
@@ -1410,8 +1407,8 @@ public sealed partial class GameTables
     Ms2.Ui.Items.ItemEnchantTransformTable enchantTransform;
     /// <summary>CItemEnchantTransformTable (GetXmlPath("Table", "ItemEnchantTransform.xml"), the locale folder first as for
     /// smartPush above), read on first use.</summary>
-    public Ms2.Ui.Items.ItemEnchantTransformTable EnchantTransform => enchantTransform ??= packs == null ? Ms2.Ui.Items.ItemEnchantTransformTable.Empty
-        : new Ms2.Ui.Items.ItemEnchantTransformTable(Xml(TablePath.Resolve(packs, "itemenchanttransform.xml") ?? "table/itemenchanttransform.xml"), e => FeatureElements.IsAvailable(packs, e));
+    public Ms2.Ui.Items.ItemEnchantTransformTable EnchantTransform => Once(ref enchantTransform, () => packs == null ? Ms2.Ui.Items.ItemEnchantTransformTable.Empty
+        : new Ms2.Ui.Items.ItemEnchantTransformTable(Xml(TablePath.Resolve(packs, "itemenchanttransform.xml") ?? "table/itemenchanttransform.xml"), e => FeatureElements.IsAvailable(packs, e)));
     Ms2.Ui.Items.EnchantScrollTable enchantScrolls;
     /// <summary>CEnchantScrollTable's scrolls (GetXmlPath("Table", "enchantScroll.xml"), the locale folder first), read on
     /// first use.</summary>
@@ -1420,19 +1417,19 @@ public sealed partial class GameTables
             TableXml("enchantscrollrecipe.xml"), id => Items.Get(id), enchantScrollRecipeFactor);
     Ms2.Ui.Items.ItemExtractionTable extraction;
     /// <summary>CItemExtractionTable (GetXmlPath("Table", "itemExtraction.xml"), the locale folder first), read on first use.</summary>
-    public Ms2.Ui.Items.ItemExtractionTable Extraction => extraction ??= packs == null ? Ms2.Ui.Items.ItemExtractionTable.Empty
-        : new Ms2.Ui.Items.ItemExtractionTable(Xml(TablePath.Resolve(packs, "itemextraction.xml") ?? "table/itemextraction.xml"));
+    public Ms2.Ui.Items.ItemExtractionTable Extraction => Once(ref extraction, () => packs == null ? Ms2.Ui.Items.ItemExtractionTable.Empty
+        : new Ms2.Ui.Items.ItemExtractionTable(Xml(TablePath.Resolve(packs, "itemextraction.xml") ?? "table/itemextraction.xml")));
     Ms2.Ui.Items.SetItemTable setItems;
     /// <summary>SetItemTable (GetXmlPath("Table", "SetItemInfo.xml"), the locale folder first), read on first use, with GMS2's
     /// table/setitemoption.xml parts.</summary>
-    public Ms2.Ui.Items.SetItemTable SetItems => setItems ??= packs == null ? Ms2.Ui.Items.SetItemTable.Empty
+    public Ms2.Ui.Items.SetItemTable SetItems => Once(ref setItems, () => packs == null ? Ms2.Ui.Items.SetItemTable.Empty
         : new Ms2.Ui.Items.SetItemTable(Xml(TablePath.Resolve(packs, "setiteminfo.xml") ?? "table/setiteminfo.xml"),
             (p, c, k) => FeatureElements.Collect(packs, p, c, k), e => FeatureElements.IsAvailable(packs, e), StatOption, k => ItemOptions.SpecialOption(k),
-            Xml(TablePath.Resolve(packs, "setitemoption.xml") ?? "table/setitemoption.xml"));
+            Xml(TablePath.Resolve(packs, "setitemoption.xml") ?? "table/setitemoption.xml")));
     HousingTable housing;
     /// <summary>CItemDataTable::GetHousing: the install items' housing rows (<see cref="HousingTable"/>), read on first use;
     /// null without packs.</summary>
-    public HousingTable Housing => housing ??= packs == null ? null : new HousingTable(packs);
+    public HousingTable Housing => Once(ref housing, () => packs == null ? null : new HousingTable(packs));
     CubeInteriorTable cubeInteriors;
     /// <summary>UGCCubeCategoryTable's interiors (GetInterior(category)->m_nRequireLevel, <see cref="CubeInteriorTable"/>),
     /// read on first use; null without packs.</summary>
@@ -1484,10 +1481,10 @@ public sealed partial class GameTables
     Ms2.Ui.Items.ItemMergeOptionTable mergeOptions;
     /// <summary>CItemMergeOptionTable (GetXmlPath("Table", "itemMergeOptionBase.xml"), the locale folder first, and the GMS2
     /// data's itemMergeOptionMaterial.xml where it has one), read on first use.</summary>
-    public Ms2.Ui.Items.ItemMergeOptionTable MergeOptions => mergeOptions ??= packs == null ? Ms2.Ui.Items.ItemMergeOptionTable.Empty
+    public Ms2.Ui.Items.ItemMergeOptionTable MergeOptions => Once(ref mergeOptions, () => packs == null ? Ms2.Ui.Items.ItemMergeOptionTable.Empty
         : new Ms2.Ui.Items.ItemMergeOptionTable(Xml(TablePath.Resolve(packs, "itemmergeoptionbase.xml") ?? "table/itemmergeoptionbase.xml"),
             (p, c, k) => FeatureElements.Collect(packs, p, c, k), ItemOptions.FindStatByName, ItemOptions.FindSpecialByName,
-            TablePath.Resolve(packs, Ms2.Ui.Items.ItemMergeOptionTable.MaterialFile) is { } material ? Xml(material) : null);
+            TablePath.Resolve(packs, Ms2.Ui.Items.ItemMergeOptionTable.MaterialFile) is { } material ? Xml(material) : null));
     Ms2.Ui.Skills.SkillTierOptionTable skillTiers;
     /// <summary>The item skill level-up tiers (LoadItemOptionSkillTier @0x14080bc00: GetXmlPath("Table",
     /// "itemOptionSkillTier.xml"), the locale folder first), read on first use.</summary>
@@ -1765,6 +1762,32 @@ public sealed partial class GameTables
         try { Skills.Skills.Load(); } catch { }
         try { SkillDamage.Load(); } catch { }
         try { SkillDescriptionText(0); Gms2SkillDescription(0, 0); } catch { }
+    });
+    /// <summary>
+    /// Reads the data of the worn items <paramref name="ids"/> on a worker (the field's prefetch, once the own look is known):
+    /// an equipment tooltip compares the hovered item with the worn one of its slot (WornEquipment.Of), and on the KMS data
+    /// each worn item's data is a whole itemdata prefix file (2.5 MB of XML for a starter look, GitHub issue #12).
+    /// </summary>
+    public System.Threading.Tasks.Task PrefetchItems(IReadOnlyList<int> ids) => System.Threading.Tasks.Task.Run(() =>
+    {
+        foreach (var id in ids)
+            try { Items.Get(id); } catch { }
+    });
+    /// <summary>
+    /// Reads the tables the first item tooltip reads, on a worker (the field's prefetch): the item descriptions (the install's
+    /// cache file), the merge option, extraction, set, housing, enchant transform and gemstone tables, and the option constants.
+    /// Read on the frame of the first hover, they took it to 290-505 ms (GitHub issue #12).
+    /// </summary>
+    public System.Threading.Tasks.Task PrefetchItemTooltip() => System.Threading.Tasks.Task.Run(() =>
+    {
+        try { _ = ItemDescriptions; } catch { }
+        try { _ = MergeOptions; } catch { }
+        try { _ = Extraction; } catch { }
+        try { _ = SetItems; } catch { }
+        try { _ = Housing; } catch { }
+        try { _ = EnchantTransform; } catch { }
+        try { GemstoneUpgrades.Find(0); } catch { }
+        try { ItemOptions.Prefetch(); } catch { }
     });
     /// <summary>CNametagSymbolTable (Table/nametagSymbol.xml), read on first use.</summary>
     public NametagSymbols NametagSymbols => nametagSymbols ??= packs == null ? NametagSymbols.Empty : new NametagSymbols(packs)

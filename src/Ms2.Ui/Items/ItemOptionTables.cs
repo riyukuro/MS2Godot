@@ -594,6 +594,15 @@ public sealed class ItemOptionTables
 
     Dictionary<int, List<Constant>> Constants() => constants ??= LoadConstants();
 
+    /// <summary>Reads the constant option rows, the GMS2 single grades (<see cref="SingleGrade"/>) and the enchant limits now:
+    /// the field's prefetch (GameTables.PrefetchItemTooltip), so the first equipment tooltip finds them read.</summary>
+    public void Prefetch()
+    {
+        Constants();
+        SingleGrade(0);
+        Limits();
+    }
+
     // built whole, then published by one write: a thread that finds it set reads every row (GameTables.Shared)
     Dictionary<int, List<Constant>> LoadConstants()
     {
