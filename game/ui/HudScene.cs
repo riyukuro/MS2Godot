@@ -4126,6 +4126,7 @@ public partial class HudScene : Node, IUiStageHost
         c.ToggleDialog += id =>
         {
             if (id == NametagSymbolSettingController.UiId) ToggleNametagSymbol();
+            else if (id == ClosetDialogController.UiId) ToggleCloset();
             else GD.Print($"character: dialog 0x{id:x} is not in this HUD");
         };
         c.OpenDialog += id => GD.Print($"character: dialog 0x{id:x} is not in this HUD");
@@ -5470,6 +5471,7 @@ public partial class HudScene : Node, IUiStageHost
         TickClosingPhoto();                                                  // UIDungeonClosingPhotoDialog::vfunc_72 (runs while closed)
         if (guildWatched) Ms2Godot.Net.LiveSession.Instance?.Guilds.Update();   // CGuildManager::FUN_1413b5e80: the guild day change
         if (inventory != null && !inventory.IsClosed) inventory.Process();     // UIInventoryDialog::vfunc_15
+        if (ClosetOpen) closet.Process((long)Time.GetTicksMsec());                     // UIClosetDialog::vfunc_72
         if (myInfo != null && !myInfo.IsClosed) myInfo.Process((long)Time.GetTicksMsec());     // UIMyInfoDialog::vfunc_15
         (notice?.Host.Controller as NoticeDialogController)?.Update((uint)Time.GetTicksMsec());     // UINoticeDialog::vfunc_72
         smartPushManager?.Update((uint)Time.GetTicksMsec());     // CSmartPushManager::UpdatePushes (mypc.cpp:2979)

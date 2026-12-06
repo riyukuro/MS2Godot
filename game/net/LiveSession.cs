@@ -3372,6 +3372,9 @@ public partial class LiveSession : Node
                 else if (o.ObjectId != selfObject) remote?.PutOff(o, WornLayer);
                 if (LiveCheck) GD.Print($"live: item put off uid {o.ItemUid} by {o.ObjectId}{(ownEquipment ? " (own equipment)" : "")}");
             }
+            else if (game.Is(p, Inbound.ItemSkinPutOn)) OnSkinPutOn(ItemSkinPutOn.Read(p.Reader(), game.Profile));      // CSceneStateGame::OnItemSkinPutOn (scenestategame.cpp:3167)
+            else if (game.Is(p, Inbound.ItemSkinPutOff)) OnSkinPutOff(ItemSkinPutOff.Read(p.Reader()));                 // CSceneStateGame::OnItemSkinPutOff (:3196)
+            else if (game.Is(p, Inbound.Wardrobe)) OnWardrobe(WardrobeMessage.Read(p.Reader()));                         // UIClosetDialog::OnPacket
             else if (game.Is(p, Inbound.Notice))
             {
                 var n = NoticeMessage.Read(p.Reader());     // CSceneStateGame::OnNotice (scenestategame.cpp:9216); no ExpectEnd: the client ignores trailing bytes

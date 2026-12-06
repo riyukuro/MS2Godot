@@ -1,0 +1,321 @@
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Pack;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>UIClosetDialog (uiclosetdialog.cpp) over its movie (needs MS2_DATA): the tab rows and slots the movie gets, the
+/// two-handed and suit mirrors, and the Save / Apply / Clear / Rename sends with their confirm boxes.</summary>
+[DataFixture]
+public class ClosetDialogTests
+{
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static (int TwoHanded, int Suit, int Other) ids { get => idsBySet.Value; set => idsBySet.Value = value; }
+    static readonly PerDataSet<(int, int, int)> idsBySet = new();
+
+    static void Packs()
+    {
+        if (packs != null) return;
+        packs = TestData.Packs(DataSets.Dir());
+        src = TestData.Movies(packs);
+    }
+
+    /// <summary>A two-handed weapon, a suit and a plain equipment item of the data (0 when the data has none).</summary>
+    static (int TwoHanded, int Suit, int Other) Items()
+    {
+        if (ids.TwoHanded != 0 || ids.Suit != 0) return ids;
+        Packs();
+        var table = new UiModel(new GameTables(packs, "en")).Tables.Items;
+        int two = 0, suit = 0, other = 0;
+        foreach (int id in ItemFunctionSweepTests.ItemIds(packs))
+        {
+            var d = table.Get(id);
+            if (d == null || d.Type != 1) continue;
+            if (two == 0 && d.EquipSubtype is >= 0x32 and <= 0x38) two = id;
+            else if (suit == 0 && d.EquipSubtype == 0x16) suit = id;
+            else if (other == 0 && d.EquipSubtype is >= 1 and < 0x16) other = id;
+            if (two != 0 && suit != 0 && other != 0) break;
+        }
+        return ids = (two, suit, other);
+    }
+
+    sealed class Env
+    {
+        public ClosetDialogController C;
+        public UiHost Host;
+        public List<IOutPacket> Sent = new();
+        public List<MessageBoxData> Boxes = new();
+        public List<string> Notices = new();
+        public Dictionary<long, Item> Owned = new();
+        public int Worn = 1;
+        public bool Battle;
+    }
+
+    static Env Open(Action<Env> setup = null)
+    {
+        Packs();
+        var e = new Env();
+        var c = new ClosetDialogController();
+        e.C = c;
+        c.Send = e.Sent.Add;
+        c.ShowBox = e.Boxes.Add;
+        c.Notice = e.Notices.Add;
+        c.FindOwnedItem = uid => e.Owned.TryGetValue(uid, out var i) ? i : null;
+        c.WornCount = _ => e.Worn;
+        c.InBattle = () => e.Battle;
+        setup?.Invoke(e);
+        if (packs.FindByFileName("Resource/Gfx", c.Movie + ".gfx") == null) Assert.Ignore("no " + c.Movie + " in this data");
+        var (rt, p) = src.Open(c.Movie, r => r.Budget = 40_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        p.Translate = k => k.TrimStart('$');
+        e.Host = new UiHost(p, c, new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true });
+        Assert.That(e.Host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 10; i++) p.Tick();
+        Assert.That(rt.Errors, Is.Empty, "movie errors");
+        return e;
+    }
+
+    static WardrobeMessage Tab(int index, int layer, string name, params WardrobeSlot[] slots) =>
+        new(WardrobeMessage.TabType, new WardrobeTab(index, layer, 0, name, slots));
+
+    static Item Make(Env e, int id, long uid)
+    {
+        var item = Item.Create(e.C.Model.Tables.Items, id, 1);
+        item.Uid = uid;
+        return item;
+    }
+
+    [Test]
+    [GameData]
+    public void OpeningWithoutATabMakesTheDefaultOneAndSendsItsName()
+    {
+        var e = Open();
+        Assert.That(e.C.Tabs[0], Is.Not.Null);
+        Assert.That(e.C.Tabs[0].Name, Is.Not.Empty);
+        Assert.That(e.Sent, Is.EqualTo(new IOutPacket[] { WardrobeRequest.RenameTab(0, e.C.Tabs[0].Name) }));
+        var bar = e.Host.Child("m_tab");
+        var dp = e.Host.Get(bar, "dataProvider");
+        Assert.That(Rt.ToInt32(e.Host.Get(dp, "length")), Is.EqualTo(1));
+        Assert.That(e.C.Selected, Is.EqualTo(0));
+        Assert.That(e.C.Layer, Is.EqualTo(0));
+    }
+
+    [Test]
+    [GameData]
+    public void ATabFromTheServerFillsTheMatchingGroups()
+    {
+        var (two, suit, _) = Items();
+        if (two == 0 || suit == 0) Assert.Ignore("no two-handed weapon or suit in this data");
+        var e = Open();
+        e.C.OnWardrobe(Tab(0, 0, "look", new WardrobeSlot(11, two, ClosetDialogController.RightHand, 1), new WardrobeSlot(12, suit, ClosetDialogController.Clothes, 2)));
+        int rh = ClosetDialogController.GroupOf(ClosetDialogController.RightHand), lh = ClosetDialogController.GroupOf(ClosetDialogController.LeftHand);
+        int cl = ClosetDialogController.GroupOf(ClosetDialogController.Clothes), pa = ClosetDialogController.GroupOf(ClosetDialogController.Pants);
+        Assert.That(e.C.Cells[rh].Item.ItemId, Is.EqualTo(two));
+        Assert.That(e.C.Cells[rh].Owned, Is.False, "the player has no such item: shown disabled");
+        Assert.That(e.C.Cells[lh].Item, Is.Not.Null, "a two-handed weapon grays the left hand");
+        Assert.That(e.C.Cells[lh].Gray, Is.True);
+        Assert.That(e.C.Cells[pa].Gray && e.C.Cells[pa].Item != null, Is.True, "a suit grays the pants");
+        Assert.That(e.C.Cells[cl].Gray, Is.False);
+    }
+
+    [Test]
+    [GameData]
+    public void AnOwnedItemIsNotDisabled()
+    {
+        var (_, _, other) = Items();
+        if (other == 0) Assert.Ignore("no equipment item in this data");
+        var e = Open();
+        e.Owned[21] = Make(e, other, 21);
+        int slot = 8;
+        e.C.OnWardrobe(Tab(0, 0, "look", new WardrobeSlot(21, other, slot, 1)));
+        Assert.That(e.C.Cells[ClosetDialogController.GroupOf(slot)].Owned, Is.True);
+    }
+
+    [Test]
+    [GameData]
+    public void TheSlotTooltipIsAskedByGroupIndex()
+    {
+        var (_, _, other) = Items();
+        if (other == 0) Assert.Ignore("no equipment item in this data");
+        var e = Open();
+        int slot = 8, g = ClosetDialogController.GroupOf(slot);
+        e.C.OnWardrobe(Tab(0, 0, "look", new WardrobeSlot(31, other, slot, 1)));
+        var notOwned = e.C.GetTooltip(new object[] { "slot", g });
+        Assert.That(notOwned, Is.Not.Null);
+        Assert.That(notOwned.ContainsKey("textBgArr"), Is.True, "a missing item carries the remove hint");
+        Assert.That(e.C.GetTooltip(new object[] { "slot", g == 0 ? 1 : 0 }), Is.Null, "an empty group has no tooltip");
+        e.Owned[31] = Make(e, other, 31);
+        e.C.OnWardrobe(Tab(0, 0, "look", new WardrobeSlot(31, other, slot, 1)));
+        Assert.That(e.C.GetTooltip(new object[] { "slot", g })!.ContainsKey("textBgArr"), Is.False);
+    }
+
+    [Test]
+    [GameData]
+    public void SavingAnEmptyTabSendsSaveForTheLayerAtOnce()
+    {
+        var e = Open();
+        e.Sent.Clear();
+        e.C.OnSave();
+        Assert.That(e.Sent, Is.EqualTo(new IOutPacket[] { WardrobeRequest.SaveTab(0, 0) }));
+        Assert.That(e.Boxes, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void SavingOverItemsAsksFirst()
+    {
+        var (_, _, other) = Items();
+        if (other == 0) Assert.Ignore("no equipment item in this data");
+        var e = Open();
+        e.C.OnWardrobe(Tab(0, 0, "look", new WardrobeSlot(41, other, 8, 1)));
+        e.Sent.Clear();
+        e.C.OnSave();
+        Assert.That(e.Boxes, Has.Count.EqualTo(1));
+        Assert.That(e.Sent, Is.Empty);
+        Assert.That(e.Boxes[0].Callback(1, e.Boxes[0]), Is.True, "the cancel button sends nothing");
+        Assert.That(e.Sent, Is.Empty);
+        Assert.That(e.Boxes[0].Callback(0, e.Boxes[0]), Is.True);
+        Assert.That(e.Sent, Is.EqualTo(new IOutPacket[] { WardrobeRequest.SaveTab(0, 0) }));
+    }
+
+    [Test]
+    [GameData]
+    public void SavingWithNothingWornOnlyTells()
+    {
+        var e = Open(x => x.Worn = 0);
+        e.Sent.Clear();
+        e.C.OnSave();
+        Assert.That(e.Boxes, Has.Count.EqualTo(1));
+        Assert.That(e.Sent, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void ClearAsksThenSendsClear()
+    {
+        var (_, _, other) = Items();
+        if (other == 0) Assert.Ignore("no equipment item in this data");
+        var e = Open();
+        e.C.OnWardrobe(Tab(0, 0, "look", new WardrobeSlot(41, other, 8, 1)));
+        e.Sent.Clear();
+        e.C.OnClear();
+        Assert.That(e.Boxes, Has.Count.EqualTo(1));
+        Assert.That(e.Sent, Is.Empty);
+        e.Boxes[0].Callback(0, e.Boxes[0]);
+        Assert.That(e.Sent, Is.EqualTo(new IOutPacket[] { WardrobeRequest.ClearTab(0) }));
+    }
+
+    [Test]
+    [GameData]
+    public void PutOnNeedsItemsAndNoBattle()
+    {
+        var (_, _, other) = Items();
+        if (other == 0) Assert.Ignore("no equipment item in this data");
+        var e = Open();
+        e.Sent.Clear();
+        e.C.OnPutOn();
+        Assert.That(e.Boxes, Has.Count.EqualTo(1), "an empty tab tells instead");
+        Assert.That(e.Sent, Is.Empty);
+        e.C.OnWardrobe(Tab(0, 1, "look", new WardrobeSlot(41, other, 8, 1)));
+        e.Battle = true;
+        e.C.OnPutOn();
+        Assert.That(e.Sent, Is.Empty);
+        Assert.That(e.Notices, Has.Count.EqualTo(1));
+        e.Battle = false;
+        e.C.OnPutOn();
+        Assert.That(e.Sent, Is.EqualTo(new IOutPacket[] { WardrobeRequest.ApplyTab(0, 1) }));
+    }
+
+    [Test]
+    [GameData]
+    public void AddTabTakesTheNameFromTheBoxAndSendsRename()
+    {
+        var e = Open();
+        e.Sent.Clear();
+        e.C.OnTabAdd();
+        Assert.That(e.Boxes, Has.Count.EqualTo(1));
+        var box = e.Boxes[0];
+        Assert.That(box.InputDefault, Is.Not.Empty);
+        box.ClickedTag = "";
+        Assert.That(box.Callback(0, box), Is.False, "an empty name keeps the box open");
+        box.ClickedTag = "Mine";
+        Assert.That(box.Callback(0, box), Is.True);
+        Assert.That(e.Sent, Is.EqualTo(new IOutPacket[] { WardrobeRequest.RenameTab(1, "Mine") }));
+        Assert.That(e.C.Tabs[1].Name, Is.EqualTo("Mine"));
+        Assert.That(e.C.Selected, Is.EqualTo(1));
+        var dp = e.Host.Get(e.Host.Child("m_tab"), "dataProvider");
+        Assert.That(Rt.ToInt32(e.Host.Get(dp, "length")), Is.EqualTo(2));
+    }
+
+    [Test]
+    [GameData]
+    public void RenameSendsOnlyAChangedName()
+    {
+        var e = Open();
+        e.Sent.Clear();
+        e.C.OnTabMenu();
+        var box = e.Boxes[0];
+        Assert.That(box.InputDefault, Is.EqualTo(e.C.Tabs[0].Name));
+        box.ClickedTag = e.C.Tabs[0].Name;
+        box.Callback(0, box);
+        Assert.That(e.Sent, Is.Empty);
+        box.ClickedTag = "Other";
+        box.Callback(0, box);
+        Assert.That(e.Sent, Is.EqualTo(new IOutPacket[] { WardrobeRequest.RenameTab(0, "Other") }));
+        Assert.That(e.C.Tabs[0].Name, Is.EqualTo("Other"));
+    }
+
+    [Test]
+    [GameData]
+    public void TheKeyIdAppliesItsTab()
+    {
+        var (_, _, other) = Items();
+        if (other == 0) Assert.Ignore("no equipment item in this data");
+        var e = Open();
+        var t = new WardrobeTab(1, 0, ClosetDialogController.FirstKeyId + 2, "k", new[] { new WardrobeSlot(51, other, 8, 1) });
+        e.C.OnWardrobe(new WardrobeMessage(WardrobeMessage.TabType, t));
+        e.Sent.Clear();
+        Assert.That(e.C.RequestById(ClosetDialogController.FirstKeyId + 2), Is.True);
+        Assert.That(e.Sent, Is.EqualTo(new IOutPacket[] { WardrobeRequest.ApplyTab(1, 0) }));
+        Assert.That(e.C.RequestById(ClosetDialogController.FirstKeyId + 5), Is.False);
+    }
+
+    [Test]
+    [GameData]
+    public void AnItemEventRefreshesOnlyItsSlotsAfterTheInterval()
+    {
+        var (two, _, _) = Items();
+        if (two == 0) Assert.Ignore("no two-handed weapon in this data");
+        var e = Open();
+        e.C.OnWardrobe(Tab(0, 0, "look", new WardrobeSlot(61, two, ClosetDialogController.RightHand, 1)));
+        Assert.That(e.C.Cells[ClosetDialogController.GroupOf(ClosetDialogController.RightHand)].Owned, Is.False);
+        e.Owned[61] = Make(e, two, 61);
+        e.C.InvalidateItem(61);
+        e.C.Process(1000);
+        Assert.That(e.C.Cells[ClosetDialogController.GroupOf(ClosetDialogController.RightHand)].Owned, Is.True);
+    }
+
+    [Test]
+    [GameData]
+    public void TheBattleStateRefusesToOpen()
+    {
+        Packs();
+        var c = new ClosetDialogController();
+        var model = new UiModel(new GameTables(packs, "en"));
+        var notices = new List<string>();
+        c.Notice = notices.Add;
+        c.InBattle = () => true;
+        Assert.That(c.CanOpen(model), Is.False);
+        Assert.That(notices, Has.Count.EqualTo(1));
+        c.InBattle = () => false;
+        Assert.That(c.CanOpen(model), Is.True);
+    }
+}

@@ -33,8 +33,8 @@ public partial class HudScene
     }
 
     /// <summary>CUIService::CloseDialog of the ids <see cref="Ms2.Ui.RideeRow.ClosedOnRide"/> names, for the windows the HUD
-    /// has: the inventory, the skill book, the other player's and the own character window. The closet (0x4f76) and the
-    /// skill preview (0x4ec3) are not ported windows.</summary>
+    /// has: the inventory, the skill book, the other player's and the own character window. The skill preview (0x4ec3) is not a
+    /// ported window.</summary>
     void CloseOnRide(int id)
     {
         switch (id)
@@ -42,6 +42,7 @@ public partial class HudScene
             case 0x4e2d: if (inventory?.IsClosed == false) inventory.Close(); break;
             case 0x4f2d: if (skillBook?.IsClosed == false) skillBook.Close(); break;
             case 0x4ec8: if (PcInfoOpen) pcInfo.Close(); break;
+            case Ms2.Ui.Hud.ClosetDialogController.UiId: if (ClosetOpen) closet.Close(); break;
             case 0x2711: if (myInfo?.IsClosed == false) myInfo.Close(); break;
         }
     }

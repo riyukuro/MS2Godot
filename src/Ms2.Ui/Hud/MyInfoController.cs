@@ -164,7 +164,13 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
             Host.SetVisible(shot, on);
         }
         // m_webGuideButton (FUN_1419260d0) is the web guide's: not here
-        if (!PcInfoDialog && Child("m_closet") is { } closet) Host.SetVisible(closet, Feature(0xe3));
+        if (!PcInfoDialog && Child("m_closet") is { } closet)
+        {
+            Host.SetVisible(closet, Feature(0xe3));
+            // the movie sends no callback for m_closet: the client adds the click itself, which opens UIClosetDialog (0x4f76)
+            Func<object[], object> open = _ => { Host.RT.Guard("closet button", () => ToggleDialog?.Invoke(0x4f76)); return null; };
+            Host.Invoke(closet, "addEventListener", "buttonClick", open, false, 0, false);
+        }
         HideFeatureButtons();
         LoadRenderTarget();
     }
