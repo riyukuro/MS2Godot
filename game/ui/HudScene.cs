@@ -274,6 +274,7 @@ public partial class HudScene : Node, IUiStageHost
         TriggerTimerUnwatch();
         PvpObserverUnwatch();
         RoomTimerUnwatch();
+        TypingGameUnwatch();
         EventFieldUnwatch();
         SidePopupUnwatch();
         unwatchWorldMap?.Invoke();
@@ -589,6 +590,7 @@ public partial class HudScene : Node, IUiStageHost
         if (unwatchRoomTimer == null) RoomTimerPane();
         if (unwatchEventField == null) EventFieldPane();
         if (unwatchSidePopup == null) SidePopupPane();
+        if (unwatchTypingGame == null) WatchTypingGame();
         if (unwatchDuelBar == null) NpcDuelHpBarPane();
         MessageBoxLayer.Ensure(this);       // the client's one message box layer (CUIService::CreateAllDialogs)
         BindBoxAnswers();
@@ -5524,6 +5526,7 @@ public partial class HudScene : Node, IUiStageHost
         GuildTeamTick();                                      // UIPvPGuildTeamDialog::vfunc_72
         PvpObserverTick();                                    // UIPvPObserverDialog::vfunc_72
         RoomTimerTick();                                      // UITimerDialog::vfunc_72
+        TypingGameTick();                                     // UITypingGameDialog::vfunc_72
         EventFieldTick();                                     // UIEnterEventFieldDialog::vfunc_72
         NpcDuelHpBarTick();                                   // UINpcDuelHPBarDialog::vfunc_72
         rewardNotify?.Update();                               // UIRewardNotify::vfunc_15: the held toasts

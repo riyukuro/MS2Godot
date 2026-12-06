@@ -50,6 +50,14 @@ public sealed record CutSceneExitTrigger(int CutSceneId) : IProfileOutPacket {
     public void Write(ByteWriter w, ProtocolProfile profile) { w.WriteByte(profile.IsGms2 ? (byte) 8 : (byte) 9); w.WriteByte(5); w.WriteInt(CutSceneId); }
 }
 
+/// <summary>UITypingGameDialog::SuccessGameProgress (@0x140ee6090) and FailGameProgress (@0x140ee6110, uitypinggamedialog.cpp:
+/// 308-325): Trigger (0x2F) with u8 9 (GMS2 8), u8 0xc and i32 1 (the sequence was typed in time) or 0 (a wrong key or the time ran out).</summary>
+public sealed record TypingGameResultTrigger(bool Success) : IProfileOutPacket {
+    public Outbound Op => Outbound.Trigger;
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(ByteWriter w, ProtocolProfile profile) { w.WriteByte(profile.IsGms2 ? (byte) 8 : (byte) 9); w.WriteByte(0xc); w.WriteInt(Success ? 1 : 0); }
+}
+
 /// <summary>UICutSceneCinematic::SendTrigger (@0x141909230): Trigger (0x2F) with the single byte 8 (GMS2 7) when a cinematic is skipped.</summary>
 public sealed record CinematicSkipTrigger : IProfileOutPacket {
     public Outbound Op => Outbound.Trigger;

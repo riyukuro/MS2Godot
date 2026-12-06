@@ -1314,6 +1314,8 @@ public partial class LiveSession : Node
     public readonly Ms2.Ui.Hud.WorldTimer FieldTimer = new();
     /// <summary>Trigger 0xf kind 1 (triggerservice.cpp:531): the trigger timer dialog (0x4e95) opens or closes.</summary>
     public event Action<TriggerDialogCommand> TriggerTimerReceived;
+    /// <summary>Trigger Ui sub 0xc (CTriggerService::OnTypingGame @0x141863030, triggerservice.cpp:769): the digit count and the time limit in ms.</summary>
+    public event Action<int, int> TypingGameReceived;
     /// <summary>Trigger Dialog kinds 2 and 5 (triggerservice.cpp:556-600), after the field timer is set: the PvP observer
     /// dialog's (0x4e96) match, for the HUD.</summary>
     public event Action<TriggerDialogCommand> PvpObserverReceived;
@@ -2255,7 +2257,7 @@ public partial class LiveSession : Node
     {
         if (LogPackets) GD.Print($"live: Trigger in {Convert.ToHexString(body, 0, Math.Min(body.Length, 24))}{(body.Length > 24 ? ".." : "")}");
         if (Ms2.Ui.Guide.TriggerGuide.Apply(body, game.Profile, GuidePane, Movie, guide,
-                z => { if (player != null && IsInstanceValid(player)) player.TurnToRotZ(z); }, c => TriggerNotApplied(TriggerObjects.Ui, c.Sub),
+                z => { if (player != null && IsInstanceValid(player)) player.TurnToRotZ(z); }, c => { if (c.Sub == TriggerObjects.UiTypingGame && TypingGameReceived != null) TypingGameReceived(c.Id, c.Value); else TriggerNotApplied(TriggerObjects.Ui, c.Sub); },
                 player != null && IsInstanceValid(player) ? player.EnterTriggerEmotion : null, TriggerFace)) return;
         if (ReadUiTrigger(body)) return;
         if (EffectNifs.ApplyTrigger(body, game.Profile)) return;     // types 0x10-0x12: WorldService m_848 and the npcs' Eff_UI nifs
@@ -2622,7 +2624,6 @@ public partial class LiveSession : Node
         Home.Clear();   // ~MyPC: m_sp1618 = 0 (mypc.cpp:897)
         OwnPassengers.Clear();   // ~MyPC drops m_mapB28 with the pc
         DropOwnSkillSets();      // ~MyPC's skill system
-        hideAndSeekRecords.Clear();
         bindPending = false;
     }
 
