@@ -261,9 +261,9 @@ public sealed class NpcBakes
                 finishSpentMs += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
                 if (!st) return null;
             }
-            if (!b.Finish(mb)) { b = null; why = "no texture or mesh"; }
+            if (!b.Finish(mb)) { b.Release(); b = null; why = "no texture or mesh"; }
         }
-        if (b != null && b.Refused != null) b = null;
+        if (b != null && b.Refused != null) { b.Release(); b = null; }
         GD.Print($"npc bake: {kfmEntry}: {(b != null ? $"baked route, {b.TexWidth}x{b.TexHeight}" : "skeleton route, " + why)}");
         return ready[kfmEntry] = b;
     }

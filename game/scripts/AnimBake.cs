@@ -782,7 +782,15 @@ public sealed class AnimBake
         meshArrays[i].Dispose();   // the mesh holds its own copy of the arrays
         meshArrays[i] = null;
         var baked = BakedCopy(mb.CharacterMaterial(m));
-        if (baked == null) { Refused = $"mesh {m.Name}: no character material"; Meshes = null; meshArrays = null; return false; }
+        if (baked == null)
+        {
+            // refused part-way: the texture, the meshes already made and the arrays not yet used are let go now (they
+            // were dropped unreleased, kept by their wrappers until the collector ran)
+            Refused = $"mesh {m.Name}: no character material";
+            mesh.Dispose();
+            Release();
+            return false;
+        }
         mesh.SurfaceSetMaterial(0, baked);
         mesh.CustomAabb = Bounds;
         Meshes[i] = mesh;
