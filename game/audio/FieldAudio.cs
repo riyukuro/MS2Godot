@@ -565,7 +565,9 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         var status = GameOptions.Current?.StatusOption;
         float v = Ms2.Formats.World.EffectSkipTable.SoundEventVolume(effectSkip, kind, ToNumerics(position), viewer is { } e ? ToNumerics(e) : null,
             volume, volumeOtherPc, status?.DisplayShowOnlyMyPet ?? false, status?.DisplayHideMyPet ?? false);
-        return v >= 0 && PlayEventAt(HitSoundTable.EventPath(id), position, 0, v);
+        if (v < 0 || !PlayEventAt(HitSoundTable.EventPath(id), position, 0, v)) return false;
+        HitSoundsPlayed++;
+        return true;
     }
 
     static System.Numerics.Vector3 ToNumerics(Vector3 v) => new(v.X, v.Y, v.Z);
@@ -1356,6 +1358,9 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     public int EffectSoundsCooling;
     /// <summary>Effect sounds not made because the "mute all" sound option is on (<see cref="PlayEffectSound"/>).</summary>
     public int EffectSoundsMuted;
+    /// <summary>Effect sounds that took a voice (<see cref="PlayEffectSound"/>) and hit sounds played (<see cref="PlayHitSound"/>),
+    /// counted for the live check's skill sweep.</summary>
+    public int EffectSoundsPlayed, HitSoundsPlayed;
     /// <summary>The field is the music concert (<see cref="EffectPart.IsMusicConcert"/>), set by Field on its build.</summary>
     public bool InMusicConcert;
 
@@ -1393,6 +1398,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         if (follow != null && follow != actor && part.ApplyNodeTransform) at = follow.GlobalPosition;
         string path = part.SoundGroup == null ? ev : part.SoundGroup + "/" + ev;
         int voice = PlayEventVoice(path, at, part.SoundStartDelayFor(owner.JobCode), 1, follow, rate);
+        if (voice != 0) EffectSoundsPlayed++;
         if (Ms2Godot.Net.LiveSession.LiveCheck) LogEffectSound(path, owner.Kind, at, voice);
         return voice;
     }

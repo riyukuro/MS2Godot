@@ -4137,6 +4137,8 @@ public partial class LiveSession
                     if (Alive(target)) dist = hud.FaceScripted(target.Position);
                     int sp0 = stats.SpCurrent, ep0 = stats.EpCurrent, c0 = live.CastsSent, d0 = live.DamagesSent, h0 = live.HitsSent,
                         s0 = live.SplashesSent, f0 = live.SkillUseFailures, n0 = hitCount.GetValueOrDefault(target), nAny0 = numbers, k0 = kills, fx0 = fx, b0 = buffs, be0 = buffEnds, bu0 = buffUpdates;
+                    var sounds = FieldAudio.Instance;
+                    int snd0 = sounds?.EffectSoundsPlayed ?? 0, hsnd0 = sounds?.HitSoundsPlayed ?? 0;
                     int spLow = sp0, epLow = ep0;
                     buffIds.Clear();
                     bool cast = hud.CastSkillScripted(sid);
@@ -4183,7 +4185,7 @@ public partial class LiveSession
                     GD.Print($"live: sweep {sid}: {(cast ? "cast" : "refused")} dist {dist:F0} sent {live.CastsSent - c0} dmg {live.DamagesSent - d0} " +
                         $"hit {live.HitsSent - h0} splash {live.SplashesSent - s0} seq [{string.Join(' ', seqs)}] fx {fx - fx0} " +
                         $"numbers {hitCount.GetValueOrDefault(target) - n0} sp {sp0}->{spLow} ep {ep0}->{epLow} buffs +{buffs - b0}/-{buffEnds - be0}/~{buffUpdates - bu0} [{string.Join(' ', buffIds)}] " +
-                        $"failed {live.SkillUseFailures - f0} kill {kills - k0} mob {(target == null ? "none" : Alive(target) ? "alive" : "gone")} cd {cdEarly} (at 10 frames), end {hud.CooldownScripted(sid)} after {Time.GetTicksMsec() - castMs} ms tgt {tgt} numbers on any npc {numbers - nAny0}");
+                        $"snd {(sounds?.EffectSoundsPlayed ?? 0) - snd0}/{(sounds?.HitSoundsPlayed ?? 0) - hsnd0} failed {live.SkillUseFailures - f0} kill {kills - k0} mob {(target == null ? "none" : Alive(target) ? "alive" : "gone")} cd {cdEarly} (at 10 frames), end {hud.CooldownScripted(sid)} after {Time.GetTicksMsec() - castMs} ms tgt {tgt} numbers on any npc {numbers - nAny0}");
                     DropDead(k0);     // the next skill gets a live mob
                 }
                 Ui.HudScene.OwnEffectKept -= Fx;
