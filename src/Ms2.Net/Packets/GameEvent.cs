@@ -95,6 +95,13 @@ public sealed record DungeonHelperBonusEvent(int Id, int Bonus);
 /// comma separated ids of the package's quests (m_d8; SetLevelUpPackage @0x14047c740 splits it into m_b48). vfunc_6 clears both.</summary>
 public sealed record LevelUpPackageEvent(int Id, int Package, string QuestIds);
 
+/// <summary>One reward of a GameEventBlueMarble (vfunc_4 @0x1403c27c0, commonfiles/gameevent.cpp:2234-2246): the round it is given for
+/// (0 is the reward of every round), the item id, its rank and the count.</summary>
+public sealed record BlueMarbleReward(int Round, int ItemId, byte Rank, int Count);
+
+/// <summary>One GameEventBlueMarble: the event id and its reward table (BlueMarbleEventContext::m_rewards, a map keyed by round).</summary>
+public sealed record BlueMarbleEvent(int Id, IReadOnlyList<BlueMarbleReward> Rewards);
+
 /// <summary>One GameEventDungeonBonusReward (vfunc_4 @0x1403bd270, commonfiles/gameevent.cpp:1019-1030): the event id and its
 /// DungeonBonusRewardCtx (Read @0x1403fda90, commonfiles/gameeventcontext.cpp:775-783): dungeon id, group type (a byte), meso rate, exp
 /// rate, item rolls and the custom drop box ids. OnStart (@0x1403bd2c0) hands the context to CGameRule::AddDungeonBonusReward, vfunc_6
@@ -233,6 +240,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
     public IReadOnlyList<StampEventEvent> StampEvents { get; init; } = Array.Empty<StampEventEvent>();
     /// <summary>The LevelUpPackage events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<LevelUpPackageEvent> LevelUpPackageEvents { get; init; } = Array.Empty<LevelUpPackageEvent>();
+    /// <summary>The BlueMarble events of a kind 0, 1 or 3 message, in packet order.</summary>
+    public IReadOnlyList<BlueMarbleEvent> BlueMarbleEvents { get; init; } = Array.Empty<BlueMarbleEvent>();
     /// <summary>The AttendGift events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<AttendGiftEvent> AttendGiftEvents { get; init; } = Array.Empty<AttendGiftEvent>();
     /// <summary>The ReturnUser events of a kind 0, 1 or 3 message, in packet order.</summary>
@@ -266,6 +275,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
         var levelUpPackages = new List<LevelUpPackageEvent>();
         var treeWaterings = new List<TreeWateringEvent>();
         var exchangeSales = new List<ExchangeScrollSaleEvent>();
+        var blueMarbles = new List<BlueMarbleEvent>();
         bool truncated = false;
         switch (kind)
         {
@@ -277,7 +287,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 for (int i = 0; i < n; i++)
                 {
                     string name = r.ReadUnicodeString();
-                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields, lapenshardSales, mentorings, userConditions, itemBoxes, levelUpPackages, treeWaterings, exchangeSales))
+                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields, lapenshardSales, mentorings, userConditions, itemBoxes, levelUpPackages, treeWaterings, exchangeSales, blueMarbles))
                     {
                         truncated = true;     // Create failed (:144-147): the client returns here
                         break;
@@ -300,7 +310,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             EventFieldPopupEvents = eventFields, LapenshardUpgradeSaleEvents = lapenshardSales, MentoringEvents = mentorings,
             UserConditionEvents = userConditions, ItemBoxEvents = itemBoxes,
             LevelUpPackageEvents = levelUpPackages, TreeWateringEvents = treeWaterings,
-            ExchangeScrollSaleEvents = exchangeSales };
+            ExchangeScrollSaleEvents = exchangeSales, BlueMarbleEvents = blueMarbles };
     }
 
     /// <summary>
@@ -320,7 +330,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                                   List<MentoringEvent> mentorings = null, List<UserConditionGameEvent> userConditions = null,
                                   List<ItemBoxEvent> itemBoxes = null, List<LevelUpPackageEvent> levelUpPackages = null,
                                   List<TreeWateringEvent> treeWaterings = null,
-                                  List<ExchangeScrollSaleEvent> exchangeSales = null)
+                                  List<ExchangeScrollSaleEvent> exchangeSales = null,
+                                  List<BlueMarbleEvent> blueMarbles = null)
     {
         switch (name)
         {
@@ -549,11 +560,13 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             case "SaleSkillUpgrade":    // :2077: id, 3 x ReadStringA (unicode), W
                 r.ReadInt(); W(r); W(r); W(r); W(r);
                 return true;
-            case "BlueMarble":          // :2234: id, i32 n x (I, I, B, I)
+            case "BlueMarble":          // :2234: id, i32 n x (round I, item id I, rank B, count I)
             {
-                r.ReadInt();
+                int id = r.ReadInt();
                 uint n = (uint)r.ReadInt();
-                for (uint i = 0; i < n; i++) { r.ReadInt(); r.ReadInt(); r.ReadByte(); r.ReadInt(); }
+                var rewards = new List<BlueMarbleReward>();
+                for (uint i = 0; i < n; i++) rewards.Add(new BlueMarbleReward(r.ReadInt(), r.ReadInt(), r.ReadByte(), r.ReadInt()));
+                blueMarbles?.Add(new BlueMarbleEvent(id, rewards));
                 return true;
             }
             case "MeratMarketNotice":   // :2312: W only, no id

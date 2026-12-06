@@ -346,24 +346,7 @@ public sealed class GameRankingDialogController : UiController
         }
     }
 
-    readonly record struct ArcadeGame(int Id, int SortingOrder, string Banner, int TargetField, bool IsEvent);
-
-    /// <summary>CArcadeDataTable::GetMainDataList: Table/arcadeGame.xml's rows by sortingOrder, then id (Unk_ArcadeMainLess,
-    /// arcademaindata.cpp:76); the table reads every row (no feature test).</summary>
-    List<ArcadeGame> ArcadeGames()
-    {
-        var list = new List<ArcadeGame>();
-        if (T?.ArcadeGameXml?.Root is not { Name.LocalName: "ms2" } root) return list;
-        var byId = new Dictionary<int, ArcadeGame>();
-        foreach (var e in root.Elements("arcadeGame"))
-        {
-            var g = new ArcadeGame(Int(e, "id"), Int(e, "sortingOrder"), (string)e.Attribute("arcadeBanner") ?? "", Int(e, "targetField"),
-                (string)e.Attribute("isEventArcade") is "1" or "true" or "True");
-            byId[g.Id] = g;   // m_mapMain.SetAt: the last row of an id
-        }
-        list.AddRange(byId.Values.OrderBy(g => g.SortingOrder).ThenBy(g => g.Id));
-        return list;
-    }
+    List<ArcadeGame> ArcadeGames() => ArcadeGame.MainList(T);
 
     /// <summary>SelectFirstCategory: with no category picked, the head category (its first sub when it has subs).</summary>
     void SelectFirstCategory()

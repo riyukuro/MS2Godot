@@ -1525,6 +1525,8 @@ public sealed partial class GameTables
     public XDocument GameRankingCategoryXml => TableXml("gamerankingcategory.xml");
     /// <summary>Table/arcadeGame.xml (CArcadeDataTable::LoadMainData, arcademaindata.cpp:103), null without data.</summary>
     public XDocument ArcadeGameXml => TableXml("arcadegame.xml");
+    /// <summary>Table/arcadeGameRecord.xml (CArcadeDataTable::LoadRecord, arcademaindata.cpp:170), null without data.</summary>
+    public XDocument ArcadeGameRecordXml => TableXml("arcadegamerecord.xml");
     /// <summary>IsElementAvailable: a row's feature and locale (<see cref="FeatureElements.IsAvailable(PackSet, XElement)"/>).</summary>
     public bool ElementAvailable(XElement e) => packs != null && FeatureElements.IsAvailable(packs, e);
 

@@ -29,6 +29,8 @@ public static class GameMenuBindings
         0x4f38,
         // the beauty list (entry 17 "beauty", key row 400024)
         0x4efe,
+        // the arcade window (0x4efd): entry 6
+        0x4efd,
     };
 
     /// <summary>The m_onClick handlers the HUD answers.</summary>
@@ -43,7 +45,6 @@ public static class GameMenuBindings
     /// <summary>Entries whose click does nothing yet, by entry id, with the client handler and the reason.</summary>
     public static readonly IReadOnlyDictionary<int, string> NotPorted = new Dictionary<int, string>
     {
-        [6] = "arcade: dialog 0x4efd is not ported",
         [14] = "maver (maview): the web browser 0x4e6a opens from a url, the entry's url source is not ported",
         [15] = "ugcshop: dialog 0x4ec1 is not ported (FUN_14193b630 also asks CTradeManagerEx::CanStartTrade)",
         [16] = "cashshop: dialog 0x4ebc is not ported (FUN_14193b5b0 shows common box 0xa69 without the cash market flag)",

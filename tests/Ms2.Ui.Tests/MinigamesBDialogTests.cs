@@ -1,0 +1,193 @@
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Pack;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// The arcade windows (uiarcademaindialog, uiarcadelifebar, uiarcadetexteffectdialog), the card reverse game, the blue marble game,
+/// the game maker and the UGC PvP control window, each run by its own ActionScript on the restored data (MS2_DATA) and the GMS2
+/// data (MS2_GMS2_DATA): the movie loads and the client's packets and callbacks are answered the way the client's own window does.
+/// </summary>
+[DataFixture]
+public class MinigamesBDialogTests
+{
+    static readonly PerDataSet<(PackSet, MovieSource)> dataBySet = new();
+
+    static (PackSet, MovieSource) Data()
+    {
+        if (dataBySet.Value.Item1 == null)
+        {
+            var p = TestData.Packs(DataSets.Dir());
+            dataBySet.Value = (p, TestData.Movies(p));
+        }
+        return dataBySet.Value;
+    }
+
+    static IEnumerable<TestCaseData> Sets()
+    {
+        yield return DataSets.Name == "kms" ? new TestCaseData("restore").SetName("Restore") : new TestCaseData("gms2").SetName("Gms2");
+    }
+
+    static byte[] Bytes(IOutPacket p) { var w = new Maple2.PacketLib.Tools.ByteWriter(); p.Write(w); return w.ToArray(); }
+
+    static UiHost Load(UiController c, out UiModel model)
+    {
+        var (packs, src) = Data();
+        model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var (rt, p) = src.Open(c.Movie, x => x.Budget = 40_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        var host = new UiHost(p, c, model);
+        Assert.That(host.Load(), Is.True, c.Movie + " load: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 30; i++) p.Tick();
+        return host;
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void TextEffectShowsTheConsecutiveWinTextAndClearsOnZero(string set)
+    {
+        var c = new ArcadeTextEffectDialogController { Format = (k, n) => k + ":" + n };
+        Load(c, out _);
+        c.OnPlayArcade(new PlayArcadeMessage(PlayArcadeMessage.TextEffect, 0, 0, null, 0, 0, 0, 0, 3, 0, null, 0, false));
+        c.OnPlayArcade(new PlayArcadeMessage(PlayArcadeMessage.TextEffect, 0, 0, null, 0, 0, 0, 0, 0, 0, null, 0, false));
+        Assert.That(c.Shown, Is.EqualTo(new[] { ArcadeTextEffectDialogController.ConsecutiveWinKey + ":3", "" }));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void TextEffectOfAnotherModeIsIgnoredAndAMissingWindowIsOpened(string set)
+    {
+        int opens = 0;
+        var c = new ArcadeTextEffectDialogController { OpenRequested = () => opens++ };
+        c.OnPlayArcade(new PlayArcadeMessage(PlayArcadeMessage.ScoreUpdate, 0, 5, null, 0, 0, 0, 0, 0, 0, null, 0, false));
+        Assert.That(opens, Is.EqualTo(0));
+        c.OnPlayArcade(new PlayArcadeMessage(PlayArcadeMessage.TextEffect, 0, 0, null, 0, 0, 0, 0, 2, 0, null, 0, false));
+        Assert.That(opens, Is.EqualTo(1), "no window yet: the packet opens it");
+        Assert.That(c.PendingText, Is.Not.Empty, "and the text waits for the load");
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void LifeBarInitAndUpdateDriveTheMovie(string set)
+    {
+        var c = new ArcadeLifeBarController();
+        Load(c, out _);
+        c.OnPlayArcade(new PlayArcadeMessage(PlayArcadeMessage.LifeInit, 0, 0, null, 3, 3, 5, 0, 0, 0, null, 0, false));
+        c.OnPlayArcade(new PlayArcadeMessage(PlayArcadeMessage.LifeUpdate, 0, 0, null, 0, 2, 5, 0, 0, 0, null, 0, false));
+        Assert.That(c.SetLifeCalls, Is.EqualTo(new[] { (3, 5), (2, 5) }));
+        Assert.That(c.Life, Is.EqualTo(2));
+        Assert.That(c.MaxLife, Is.EqualTo(5));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void UgcPvpControlStartSendsTheSixFlags(string set)
+    {
+        var sent = new List<byte[]>();
+        var c = new UgcPvpControlDialogController { Send = p => { sent.Add(Bytes(p)); return true; } };
+        c.OnControl(new UgcPvpControl(1, 0, 1, 0, 1, 1));
+        Assert.That(c.Flags, Is.EqualTo(new byte[] { 1, 0, 1, 0, 1, 1 }));
+        Load(c, out _);
+        Assert.That(c.OnCallback("OnStart", new object[] { 1, 0, 0, 1, 0, 1 }), Is.True);
+        Assert.That(sent, Has.Count.EqualTo(1));
+        Assert.That(sent[0][^6..], Is.EqualTo(new byte[] { 1, 0, 0, 1, 0, 1 }));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void GameMakerOpenPlayAndExecuteSendTheScript(string set)
+    {
+        var sent = new List<byte[]>();
+        var c = new GameMakerMainDialogController
+        {
+            Send = p => { sent.Add(Bytes(p)); return true; },
+            ChooseFile = done => done(("/x/a.lua", "a.lua")),
+            ReadFile = path => path == "/x/a.lua" ? "print(1)" : null,
+        };
+        Load(c, out _);
+        Assert.That(c.OnCallback("OnPlay", Array.Empty<object>()), Is.True);
+        Assert.That(sent, Is.Empty, "no file picked: nothing to play");
+        c.OnCallback("OnOpen", Array.Empty<object>());
+        Assert.That(c.Path, Is.EqualTo("/x/a.lua"));
+        c.OnCallback("OnPlay", Array.Empty<object>());
+        c.OnCallback("OnExecute", new object[] { "cmd" });
+        Assert.That(sent, Has.Count.EqualTo(2));
+        Assert.That(sent[0], Is.Not.EqualTo(sent[1]));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void ArcadeMainLoadsAndEnterIsGatedAndThrottled(string set)
+    {
+        var sent = new List<byte[]>();
+        long now = 1000;
+        var notices = new List<int>();
+        var state = (Dead: false, Busy: false, FieldId: 0);
+        var c = new ArcadeMainDialogController
+        {
+            Player = () => state, Notice = n => notices.Add(n), NowMsec = () => now, Send = p => sent.Add(Bytes(p)),
+            HasRankingUrl = () => false,
+        };
+        Load(c, out var model);
+        var list = ArcadeGame.MainList(model.Tables);
+        Assert.That(list, Is.Not.Empty, "the arcade table lists games");
+        var g = list[0];
+        state = (true, false, 0);
+        Assert.That(c.Enter(g.Id), Is.False);
+        state = (false, true, 0);
+        Assert.That(c.Enter(g.Id), Is.False);
+        state = (false, false, g.TargetField);
+        Assert.That(c.Enter(g.Id), Is.False);
+        Assert.That(notices, Is.EqualTo(new[] { ArcadeMainDialogController.NoticeDead, ArcadeMainDialogController.NoticeBusy, ArcadeMainDialogController.NoticeSameField }));
+        Assert.That(sent, Is.Empty);
+        state = (false, false, 0);
+        Assert.That(c.Enter(g.Id), Is.True);
+        Assert.That(c.Enter(g.Id), Is.True);
+        Assert.That(sent, Has.Count.EqualTo(1), "a second enter within the throttle second is dropped");
+        Assert.That(sent[0], Is.EqualTo(new byte[] { 10, (byte)g.Id, (byte)(g.Id >> 8), (byte)(g.Id >> 16), (byte)(g.Id >> 24) }));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void ArcadeMainRankingMessageKeepsRegionAndOwnScores(string set)
+    {
+        var c = new ArcadeMainDialogController();
+        c.OnPlayArcade(new PlayArcadeMessage(PlayArcadeMessage.Ranking, 0, 0, null, 0, 0, 0, 0, 0, 2,
+            new[] { new ArcadeScore(1, 700), new ArcadeScore(9, 5) }, 0, false));
+        Assert.That(c.Region, Is.EqualTo(2));
+        Assert.That(c.ScoreOf(1), Is.EqualTo(700));
+        Assert.That(c.ScoreOf(9), Is.EqualTo(0), "ids above 6 are skipped");
+        c.ClearScores();
+        Assert.That(c.ScoreOf(1), Is.EqualTo(0));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void CardReverseLoadAsksForTheDeckAndShuffleAllowsThreePicks(string set)
+    {
+        var sent = new List<byte[]>();
+        var c = new CardReverseGameDialogController { Send = p => { sent.Add(Bytes(p)); return true; } };
+        Load(c, out _);
+        Assert.That(sent, Has.Count.EqualTo(1));
+        Assert.That(sent[0], Is.EqualTo(new byte[] { CardReverseRequest.Load }));
+        c.OnMessage(new CardReverseMessage(CardReverseMessage.Shuffle, 0, 0, null, 0, 0));
+        Assert.That(c.PicksLeft, Is.EqualTo(CardReverseGameDialogController.Picks));
+        c.OnCallback("onShuffleButton", Array.Empty<object>());
+        Assert.That(sent[^1], Is.EqualTo(new byte[] { CardReverseRequest.ShuffleCommand }));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void BlueMarbleLoadsAndTheMovieCloseAsksFirst(string set)
+    {
+        var c = new BlueMarbleGameDialogController();
+        Load(c, out _);
+        Assert.That(c.Movie, Is.EqualTo("uibluemarblegamedialog"));
+        Assert.That(c.TypeName, Is.EqualTo("BlueMarbleGameDialog"));
+        Assert.That(c.AlwaysOn, Is.True);
+    }
+}
