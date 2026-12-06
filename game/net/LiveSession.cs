@@ -3922,7 +3922,7 @@ public partial class LiveSession : Node
             {
                 if (Clubs.FeatureEnabled())                                    // CClubClientManager::OnClub (clubcli.cpp:792): nothing is read with feature 0x56 off
                 {
-                    var m = Ms2.Net.Packets.ClubPacket.Read(p.Reader());
+                    var m = Ms2.Net.Packets.ClubPacket.Read(p.Reader(), game.Profile);
                     if (m == null || !Clubs.Apply(m)) ReadNotApplied("Club", m?.Mode ?? -1);
                     if (LiveCheck) GD.Print($"live: club mode {m?.Mode.ToString() ?? "?"} ({Clubs.ClubCount} clubs, {Clubs.Clubs.Sum(x => x.MemberCount)} members, {Clubs.InviteCount} invites)");
                 }

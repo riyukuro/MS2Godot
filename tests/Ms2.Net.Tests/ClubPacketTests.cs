@@ -159,4 +159,21 @@ public class ClubPacketTests {
         }
         TestContext.Out.WriteLine($"{set} club packets: {all.Count}, modes {string.Join(" ", modes.Select(m => $"{m.Key}x{m.Value}"))}");
     }
+    /// <summary>Mode 24 from the upstream GMS2 server: its UpdateMember writes ClubMember.WriteInfo, the proxy and then the join
+    /// time, the last online time and the offline flag (17 bytes) that the client's FUN_140b13c60 never reads. On GMS2 the
+    /// tail is read and kept raw so the member update is not refused; on KMS (the fork writes the proxy only) it is still a
+    /// layout error, and any other GMS2 leftover too.</summary>
+    [Test] public void TheGms2MemberUpdateCarriesTheMemberTailAfterTheProxy() {
+        static byte[] Body(int tail) => Bytes(w => {
+            w.WriteByte(24); w.WriteLong(9); w.WriteUnicodeString("Who"); Proxy(w, 1, 2, "Who");
+            if (tail == 17) { w.WriteLong(1234); w.WriteLong(5678); w.WriteBool(true); }
+            else for (int i = 0; i < tail; i++) w.WriteByte(0);
+        });
+        var g = ClubPacket.Read(new ByteReader(Body(17)), ProtocolProfile.Gms2);
+        Assert.That(g.Info.CharacterId, Is.EqualTo(2));
+        Assert.That(g.Gms2MemberTail, Is.EqualTo(((long) 1234, (long) 5678, (byte) 1)));
+        Assert.That(ClubPacket.Read(new ByteReader(Body(0)), ProtocolProfile.Gms2).Gms2MemberTail, Is.Null);
+        Assert.Throws<PacketLayoutException>(() => ClubPacket.Read(new ByteReader(Body(17)), ProtocolProfile.Kms2525));
+        Assert.Throws<PacketLayoutException>(() => ClubPacket.Read(new ByteReader(Body(16)), ProtocolProfile.Gms2));
+    }
 }

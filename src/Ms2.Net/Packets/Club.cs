@@ -212,11 +212,17 @@ public sealed class ClubPacket {
     public byte Type, Code, Kind, Flag;
     public int BuffId, BuffLevel, MapId;
     public long Time;
+    /// <summary>Mode 24 on GMS2: the upstream server writes the whole member record after the proxy (its ClubMember.WriteInfo:
+    /// i64 join time, i64 last online time, u8 offline), which the client's FUN_140b13c60 never reads (CInPacket stops at the
+    /// proxy). Read so the packet is not refused, kept raw and not applied: the client copies the proxy only.</summary>
+    public (long JoinTime, long LastOnlineTime, byte Offline)? Gms2MemberTail;
 
     /// <summary>The modes OnClub's switch holds.</summary>
     public static bool IsClientMode(int mode) => mode is 0 or 1 or 2 or (>= 4 and <= 10) or 12 or 13 or (>= 15 and <= 30);
 
-    public static ClubPacket Read(ByteReader r) {
+    public static ClubPacket Read(ByteReader r) => Read(r, ProtocolProfile.Kms2525);
+
+    public static ClubPacket Read(ByteReader r, ProtocolProfile profile) {
         byte mode = r.ReadByte();
         if (!IsClientMode(mode)) return null;
         var p = new ClubPacket { Mode = mode };
@@ -236,7 +242,10 @@ public sealed class ClubPacket {
             case 20: case 26: p.ClubId = r.ReadLong(); p.Name = r.ReadUnicodeString(); p.Time = r.ReadLong(); break;
             case 21: p.ClubId = r.ReadLong(); p.Name = r.ReadUnicodeString(); p.OtherName = r.ReadUnicodeString(); p.Flag = r.ReadByte(); break;
             case 23: p.ClubId = r.ReadLong(); p.Name = r.ReadUnicodeString(); p.MapId = r.ReadInt(); break;
-            case 24: p.ClubId = r.ReadLong(); p.Name = r.ReadUnicodeString(); p.Info = ClubMemberProxy.Read(r); break;
+            case 24:
+                p.ClubId = r.ReadLong(); p.Name = r.ReadUnicodeString(); p.Info = ClubMemberProxy.Read(r);
+                if (profile.IsGms2 && r.Available == 17) p.Gms2MemberTail = (r.ReadLong(), r.ReadLong(), r.ReadByte());
+                break;
             case 27: case 30: p.ClubId = r.ReadLong(); p.Name = r.ReadUnicodeString(); p.OtherName = r.ReadUnicodeString(); break;
             case 29: p.Kind = r.ReadByte(); p.Result = r.ReadInt(); break;
         }
