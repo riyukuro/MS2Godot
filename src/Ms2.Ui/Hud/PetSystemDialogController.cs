@@ -305,7 +305,8 @@ public partial class PetSystemDialogController : UiController, IDragSlotOwner
         return Host.Obj(s.ToArray());
     }
 
-    /// <summary>EquipSlot vfunc_0: ASTooltip(the player, 0x100, 2) of the pet. STILL-OPEN: SetEnablePuton(vfunc_22) on the own pet.</summary>
+    /// <summary>EquipSlot vfunc_0 (@0x140cbc7d0): ASTooltip(the player, 0x100, 2) of the pet; the own pet's SetEnablePuton
+    /// (vfunc_22, DragSlot's empty name) does nothing under flag 0x100.</summary>
     public override IDictionary<string, object> GetSlotTooltip(string name)
     {
         if (FindBag(name, out var bag, out int index)) return BagTooltip(bag, index);
@@ -313,7 +314,9 @@ public partial class PetSystemDialogController : UiController, IDragSlotOwner
         if (name != SlotBinding) return page?.SlotTooltip(name) ?? base.GetSlotTooltip(name);
         if (Model == null || !Model.HasLocalPlayer || PetItem is not { } pet) return new AsTooltip();
         var tip = new ItemTooltip(Model, TipFlags) { Localize = k => Host.Player.Translate?.Invoke(k) ?? k };
-        return tip.Fill(pet) ? tip.Data : new AsTooltip();
+        if (!tip.Fill(pet)) return new AsTooltip();
+        if (Own) tip.SetEnablePuton("");
+        return tip.Data;
     }
 
     // ---- the pages' card and consume bags (petcardslot.cpp) ------------------------------------------------------------
