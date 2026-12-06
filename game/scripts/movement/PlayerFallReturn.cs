@@ -63,6 +63,7 @@ public partial class Player
         public int GlideSkill, GlideId; public short GlideLevel;   // StateGlideData::vfunc_1: m_n64, m_n68 and m_n6c
         public int Emotion;                          // StateEmotionData / StateEmotionIdleData::vfunc_1: m_n64
         public byte[] CoupleTail; public int CoupleAni;   // StateSyncObjectCoupleEmotion's fields (statesyncobject.cpp:294-302); state 0x3c's RpsSyncTail too
+        public bool HasRps; public Ms2.Net.Packets.RpsSyncTail Rps;   // state 0x3c's fields as sent, for vfunc_22 without reading the tail back
         public double Made; public float Time; public bool Sent; public int Cell = int.MaxValue;
         public bool InQueue;              // in the queued list until the next Flush
     }
@@ -270,10 +271,10 @@ public partial class Player
             // state.cpp:600-602, 760-764): no skill id or level in its records; the 0x3b state's attached actor is above
             rec.Emotion = skillNow ? 0 : EmotionId;   // StateEmotionData::vfunc_1 (stateemotionidle.cpp:181-185), StateEmotionIdleData's the same (:631-635)
             // StateCoupleEmotionData::vfunc_1 (statecoupleemotion.cpp:174-186): m_n64 the emotion, and the couple fields
-            rec.CoupleTail = null;
+            rec.CoupleTail = null; rec.HasRps = false; rec.Rps = default;
             if (!skillNow && State == MoveState.CoupleEmotion && Couple.Active) { rec.Emotion = (int)Couple.Emotion; rec.CoupleTail = Couple.SyncTail(); rec.CoupleAni = Couple.Ani; }
             // StateMicroGameRpsData::vfunc_1 (@0x1417c1590, state.cpp:2171-2179): the partner, card, mode and action
-            if (!skillNow && State == MoveState.MicroGameRps && Rps.Active) rec.CoupleTail = Rps.Tail.ToBytes();
+            if (!skillNow && State == MoveState.MicroGameRps && Rps.Active) { rec.Rps = Rps.Tail; rec.HasRps = true; rec.CoupleTail = rec.Rps.ToBytes(); }
             if (!skillNow && State == MoveState.TriggerFollowNpc) rec.Emotion = followNpc;   // StateDataTriggerFollowNpc::vfunc_1 (stateemotionidle.cpp:473-476): the npc id
             if (!skillNow && State == MoveState.Hold)
             {
@@ -318,8 +319,7 @@ public partial class Player
                 return current != null && (current.Sub != (byte)Couple.Sub || Couple.Sub == Ms2.Ui.Skills.CoupleEmotionState.Playing && current.CoupleAni != Couple.Ani);
             case MoveState.MicroGameRps:
                 // StateMicroGameRps::vfunc_22 (@0x140b869c0): another sub than the record's, or other data (FUN_140b87210)
-                return current != null && (current.CoupleTail == null || !Ms2.Net.Packets.RpsSyncTail.TryRead(current.CoupleTail, out var rt)
-                    || Rps.RecordDiffers(current.Sub, rt));
+                return current != null && (!current.HasRps || Rps.RecordDiffers(current.Sub, current.Rps));
             case MoveState.Swim:
                 if (Mount != null && syncClock - swimRideTick >= 1.0)
                 {

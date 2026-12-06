@@ -224,10 +224,18 @@ public sealed class RemotePcStates
 
     /// <summary>The last StateMicroGameRps record's StateSyncObjectMicroGameRps fields (<see cref="RpsSyncTail"/>: the
     /// partner's object id, the card, the mode and the action), raw; kept until the next such record.</summary>
-    public byte[] RpsTail { get; private set; } = Array.Empty<byte>();
+    public byte[] RpsTail
+    {
+        get => rpsTail;
+        private set { rpsTail = value; rpsRead = RpsSyncTail.TryRead(value, out rps); }
+    }
+    byte[] rpsTail = Array.Empty<byte>();
+    // RpsTail's fields, read once when a record sets it (the frame and the record checks read these, not the bytes)
+    RpsSyncTail rps;
+    bool rpsRead;
     /// <summary>GetRpsResult (statemicrogame.cpp): -1 unless the PC is in StateMicroGameRps, else its played card
     /// (GetPlayedCard @0x140b871c0, m_n1c).</summary>
-    public int RpsCard => Cur == StateMicroGameRps && RpsSyncTail.TryRead(RpsTail, out var t) ? t.Card : -1;
+    public int RpsCard => Cur == StateMicroGameRps && rpsRead ? rps.Card : -1;
     /// <summary>A field PC's position by object id (GetRpsPC's lookup of m_n18), null when it is not in the field.</summary>
     public Func<int, Vector3?> ActorPosition;
 
@@ -1086,8 +1094,8 @@ public sealed class RemotePcStates
     /// <summary>FUN_140b87210 -> StateMicroGameRpsData::FUN_1417c16b0: the kept data's card, mode and action are the record's
     /// (false without data).</summary>
     bool RpsSame(byte[] tail) =>
-        RpsSyncTail.TryRead(RpsTail, out var a) && RpsSyncTail.TryRead(tail, out var b)
-        && a.Card == b.Card && a.Mode == b.Mode && a.Action == b.Action;
+        rpsRead && RpsSyncTail.TryRead(tail, out var b)
+        && rps.Card == b.Card && rps.Mode == b.Mode && rps.Action == b.Action;
 
     /// <summary>A swim gem put on this PC: the current state's vfunc_29 (SwimEffects.SwimGemEquipped).</summary>
     public void SwimGemEquipped() => SwimTubes.SwimGemEquipped(Cur, subs[Cur]);
@@ -1712,7 +1720,7 @@ public sealed class RemotePcStates
             case StateMicroGameRps:
                 // StateMicroGameRps::vfunc_3 (@0x140b86860): (FUN_140b88290 is MyPC's) with the partner found, SetTargetYaw
                 // toward it (FUN_140a0b080(partner, actor, +Z)'s z: atan2(dy, dx) + 90 degrees), then vfunc_68 with a zero move
-                if (RpsSyncTail.TryRead(RpsTail, out var rps) && ActorPosition?.Invoke(rps.Partner) is { } at)
+                if (rpsRead && ActorPosition?.Invoke(rps.Partner) is { } at)
                 {
                     TargetYaw = RpsFacing(pc.Position, at);
                     MoveBy(Vector3.Zero, dt);
@@ -1886,8 +1894,8 @@ public sealed class RemotePcStates
             if (!pc.IsAction(key)) { pc.PlayAction(key, pc.AnimSpeed, false); Emotion?.FaceRest(); }
             return;
         }
-        if (Emotion == null || !RpsSyncTail.TryRead(RpsTail, out var t) || string.IsNullOrEmpty(t.Action)) return;
-        if (Emotion.Animation(t.Action, 0) is { } anim) Emotion.Play(anim, false);
+        if (Emotion == null || !rpsRead || string.IsNullOrEmpty(rps.Action)) return;
+        if (Emotion.Animation(rps.Action, 0) is { } anim) Emotion.Play(anim, false);
     }
 
     /// <summary>

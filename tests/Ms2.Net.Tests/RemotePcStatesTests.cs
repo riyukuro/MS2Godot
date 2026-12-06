@@ -2105,6 +2105,27 @@ public class RemotePcStatesTests {
         Assert.That(sm.TargetYaw, Is.EqualTo(yaw), "no partner, no turn");
     }
 
+    [Test] public void RpsFramesAllocateNothing() {
+        // StateMicroGameRps::vfunc_3 / vfunc_9 run every frame: the record's partner, card and action are read once when the
+        // record comes, not from its tail bytes per frame
+        var b = new Body();
+        var e = new Emo();
+        e.Anims[("rps_paper", 0)] = "Emotion_Rps_Paper_A";
+        e.Seqs["Emotion_Rps_Paper_A"] = (1.0, false);
+        var sm = new RemotePcStates(b) { Emotion = e, ActorPosition = static id => id == 0x2002 ? new Vector3(0, 300, 0) : null };
+        sm.Spawn(); Run(sm, 0.5f);
+        sm.Push(Rec(RemotePcStates.StateMicroGameRps, 0x9b, Vector3.Zero, Vector2.Zero, 0f, tail: RpsTail(0x2002, 1, 2, "rps_paper")));
+        Run(sm, 0.2f);
+        b.Moves.Capacity = b.Moves.Count + 1000; b.MoveFlags.Capacity = b.MoveFlags.Count + 1000;
+        int card = 0;
+        long before = System.GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 300; i++) { sm.Update(1 / 60f); card += sm.RpsCard; }
+        long bytes = System.GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That((sm.Cur, card), Is.EqualTo((RemotePcStates.StateMicroGameRps, 300)));
+        Assert.That(sm.TargetYaw, Is.EqualTo(180f).Within(1e-3f));
+        Assert.That(bytes, Is.Zero, "bytes over 300 rps frames");
+    }
+
     [Test] public void ACoupleRecordKeepsItsEmotionAndTail() {
         // StateCoupleEmotionData::vfunc_2: the emotion is the record's m_n64, the StateSyncObjectCoupleEmotion fields
         // (requester i32, partner i32, animation u8, end vec3, start vec3) follow the base record
