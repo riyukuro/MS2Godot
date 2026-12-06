@@ -15,7 +15,9 @@ namespace Ms2Godot.Net;
 /// the balance box (0x38 within the wallet, else nothing); homehelper:add|remove:&lt;name&gt; (0x39 / the dialog's OnRemoveUser 0x3a);
 /// homebank and homedoctor the cooltime buttons (a second press under the cooltime sends nothing); homevisit:&lt;account id&gt; another
 /// home; homevote the vote button and its box; homeidle:&lt;frames&gt; the main thread's bytes per frame with the dialog shut and open;
-/// homeclose shuts the dialogs.
+/// homeclose shuts the dialogs; homepass:&lt;password&gt; confirms the password dialog a password cube's use opened (RequestCube 0x18);
+/// homepwvisit:&lt;account id&gt;:&lt;password&gt; visits a home that asks for the password and answers the box; homemaid the maid dialog
+/// the maid's talk opened.
 /// </summary>
 public partial class LiveSession
 {
@@ -244,6 +246,58 @@ public partial class LiveSession
                     hud.HomeInfoCloseScripted();
                     await frames(60);
                     return true;
+                case "homepass":             // homepass:<password>: the password dialog a password cube's use opened, confirmed with the text
+                {
+                    string pwd = step[9..];
+                    await until(() => hud.HomePasswordIsOpen, 60 * 6);
+                    await frames(90);
+                    shot("home_password_open.png");
+                    check("home password: the dialog opened from the cube's use", hud.HomePasswordIsOpen);
+                    if (!hud.HomePasswordIsOpen) return true;
+                    hud.HomePasswordCallScripted("OnConfirm", pwd, false);
+                    await frames(120);
+                    GD.Print($"live: home password '{pwd}': requests {Count<HomePasswordRequest>()}, box {hud.MessageBoxNow}");
+                    shot("home_password_set.png");
+                    check($"home password: the set went out ({Count<HomePasswordRequest>()})", Count<HomePasswordRequest>() == (pwd.Trim().Length == 6 ? 1 : 0));
+                    hud.HomePasswordCloseScripted();
+                    await frames(60);
+                    return true;
+                }
+                case "homepwvisit":          // homepwvisit:<account id>:<password>: a visit the home answers with the password box, the box answered
+                {
+                    var a = step.Split(':', 3);
+                    long account = long.Parse(a[1]);
+                    int entered = 0; void Entered(int map, long ms) => entered++;
+                    FieldEntered += Entered;
+                    hud.HomeInfoCloseScripted();
+                    PortalAction.PendingMove = null;
+                    Send(new RequestMoveFieldHome(0, 0, 0, account));
+                    await until(() => PortalAction.PendingMove != null, 60 * 15);
+                    await frames(90);
+                    bool asked = PortalAction.PendingMove != null;
+                    GD.Print($"live: home password visit {account}: asked {asked}, box {hud.MessageBoxNow}");
+                    shot("home_password_box.png");
+                    check("home password visit: the home asked for the password (EnterUgcMap 3)", asked);
+                    if (asked) hud.MessageBoxClickScripted(0, "," + a[2]);
+                    await until(() => entered > 0, 60 * 30);
+                    FieldEntered -= Entered;
+                    await frames(180);
+                    GD.Print($"live: home password visit {account}: sends {Count<RequestMoveFieldHome>()}, entered {entered} map {FieldId} owner {CubeMap?.Owner}");
+                    shot("home_password_visit.png");
+                    check($"home password visit: entered the home of {account} with the password", entered > 0 && CubeMap?.Owner == account);
+                    return true;
+                }
+                case "homemaid":             // after talk to the maid npc: the maid dialog its talk opened, then shut
+                {
+                    await until(() => hud.MaidDialogIsOpen, 60 * 6);
+                    await frames(120);
+                    GD.Print($"live: home maid dialog open {hud.MaidDialogIsOpen}");
+                    shot("home_maid.png");
+                    check("home maid: the maid dialog opened from the maid's talk", hud.MaidDialogIsOpen);
+                    hud.MaidDialogCloseScripted();
+                    await frames(60);
+                    return true;
+                }
             }
             return false;
         }

@@ -66,5 +66,15 @@ public partial class HudScene
         return layer.OnCallback("OnClick", new object[] { (double)button, (double)box.Id, clickTag ?? box.Extra });
     }
 
+    internal bool HomePasswordIsOpen => HomePasswordOpen;
+    internal bool MaidDialogIsOpen => MaidDialogOpen;
+
+    /// <summary>The movie's ExternalInterface call <paramref name="name"/> on the open password dialog; false when it is not open.</summary>
+    internal bool HomePasswordCallScripted(string name, params object[] args) => HomePasswordOpen && homePassword.OnCallback(name, args);
+
+    internal void HomePasswordCloseScripted() { if (HomePasswordOpen) homePassword.Close(); }
+
+    internal void MaidDialogCloseScripted() => CloseMaidDialog();
+
     internal string MessageBoxNow => MessageBoxQueue.Layer?.CurrentBox is { } b ? $"type {b.Type} tag '{b.Extra}' text '{b.Msg}'" : "none";
 }
