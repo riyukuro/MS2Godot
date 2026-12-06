@@ -13,8 +13,11 @@ namespace Ms2Godot.Ui;
 /// shows, and the pick dialogs 0x4f60 (UIMicroGameRps), 0x4f70 (UIMicroGameCoupleDance), the stage text 0x4f72
 /// (UIMicroGameCoupleDanceMessage) and the event window 0x4f71 (UICoupleDanceEventDialog). Each controller is made once; its movie
 /// loads when the dialog is shown (the client keeps the dialog objects and loads them with the scene).
+/// The banner over the local player follows the manager's banner state (<see cref="Net.LiveBanners.SetOwn"/>), and a click on any
+/// player's banner comes back as UIBanner's listeners (UIBannerEventListenerRpsGame::vfunc_1 @0x140bac2f0,
+/// UIBannerEventListenerCoupleDance::vfunc_1 @0x140bac880) with that player's character id.
 /// STILL-OPEN: the character states' animation and stage machines, the PC emoticons (emo_rpsgame_paper / rock / scissors), the
-/// banner entity's click trigger, the open of the event window from the game menu, and the mode 1 arcade send, which another bundle's
+/// open of the event window from the game menu, and the mode 1 arcade send, which another bundle's
 /// arcade packets own (see <see cref="MicroGameCoupleDanceController.PlayArcade"/>).
 /// </summary>
 public partial class HudScene
@@ -79,6 +82,14 @@ public partial class HudScene
         m.RpsCardPlay += card;
         m.DanceStarted += start;
         m.DanceAnswered += answer;
+        // PCBase::FUN_1416700b0 for the local player: its StateBanner shows the banner id, any other state takes it down
+        Action ownBanner = () => Net.LiveBanners.SetOwn(m.State == MicrogameManager.StateBanner ? m.BannerId : 0);
+        m.StateChanged += ownBanner;
+        Net.LiveBanners.Clicked = (type, characterId) =>
+        {
+            if (type == MicrogameManager.BannerRps) m.RpsChallenge(characterId);
+            else if (type == MicrogameManager.BannerDance) m.DanceChallenge(characterId);
+        };
         live.UserValues.RegisterListener(CoupleDanceEventDialogController.CountersValueType, steps);
         live.UserValues.RegisterListener(CoupleDanceEventDialogController.StepsValueType, steps);
         unwatchMicrogame = () =>
@@ -90,6 +101,9 @@ public partial class HudScene
             m.RpsCardPlay -= card;
             m.DanceStarted -= start;
             m.DanceAnswered -= answer;
+            m.StateChanged -= ownBanner;
+            Net.LiveBanners.SetOwn(0);
+            Net.LiveBanners.Clicked = null;
             foreach (var b in microgameBoxes.Values) MessageBoxQueue.Remove(b);
             microgameBoxes.Clear();
             FreeMovie(ref microRpsMovie);

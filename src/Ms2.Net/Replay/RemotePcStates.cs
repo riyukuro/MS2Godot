@@ -217,7 +217,9 @@ public sealed class RemotePcStates
     public const int StateNone = 0, StateIdle = 1, StateWalk = 2, StateLand = 4, StateFall = 5, StateJump = 6,
         StateSkill = 0x10, StateHold = 0x20, StateRide = 0x21, StateSwim = 0x1b, StateDead = 0xc, StateHit = 0xd,
         StateStun = 0x12, StateEmotion = 0xb, StateEmotionIdle = 0xf, StateCoupleEmotion = 0x3a, StateGrabTarget = 0x2b,
-        StateFallDamage = 0x1f;
+        StateFallDamage = 0x1f, StateBanner = 0x3b;
+    /// <summary>StateBanner::vfunc_2's subs (@0x140b7eff0): 0x97 shows the banner, 0x98 takes it down.</summary>
+    public const int SubBannerShow = 0x97, SubBannerHide = 0x98;
 
     /// <summary>The last StateCoupleEmotion record's emotion (m_n64) and its raw StateSyncObjectCoupleEmotion fields
     /// (Ms2.Ui's CoupleEmotionState.ReadTail reads them); kept until the next such record.</summary>
@@ -231,6 +233,38 @@ public sealed class RemotePcStates
     public Action CoupleEntered, CoupleLeft;
     public Action<float> CoupleFrame;
     public Func<int> CoupleAniOf;
+
+    /// <summary>
+    /// PCBase::FUN_1416700b0 (@0x1416700b0, pcbase.cpp:2285) as StateBanner (statebannerdata.cpp, state 0x3b) calls it: the
+    /// banner type to show over the PC (UIBanner), 0 to take it down. Entering (vfunc_4 @0x140b7f080) gives the record's
+    /// banner id, sub 0x97 gives it again and 0x98 gives 0 (vfunc_2 @0x140b7eff0, on a changed sub only), leaving (vfunc_5
+    /// @0x140b7f150) gives 0.
+    /// </summary>
+    public Action<int> BannerChanged;
+    /// <summary>StateBanner's m_spBannerData->m_nBanner (GetBannerId @0x140b7f3b0) and m_n10.</summary>
+    public int BannerId { get; private set; }
+    int bannerSub;
+    int pendingBanner;                     // the next entry's StateBannerData m_nBanner
+
+    /// <summary>StateBannerData::vfunc_2 (@0x140b7ef00): m_nBanner = atoi of the record's animation string (m_str70).</summary>
+    public static int ParseBannerId(string animation)
+    {
+        if (string.IsNullOrEmpty(animation)) return 0;
+        int i = 0, sign = 1, v = 0;
+        while (i < animation.Length && animation[i] is ' ' or '\t' or '\n' or '\v' or '\f' or '\r') i++;
+        if (i < animation.Length && animation[i] is '-' or '+') { if (animation[i] == '-') sign = -1; i++; }
+        for (; i < animation.Length && animation[i] >= '0' && animation[i] <= '9'; i++) v = unchecked(v * 10 + (animation[i] - '0'));
+        return sign * v;
+    }
+
+    /// <summary>StateBanner::vfunc_2 (@0x140b7eff0): a changed sub; 0x97 shows the banner id, 0x98 takes it down.</summary>
+    void BannerSub(int sub)
+    {
+        if (bannerSub == sub) return;
+        bannerSub = sub;
+        if (sub == SubBannerShow) BannerChanged?.Invoke(BannerId);
+        else if (sub == SubBannerHide) BannerChanged?.Invoke(0);
+    }
 
     /// <summary>FUN_14166cc40 on the couple state (vfunc_3's 0x95 to 0x96): the sub, and true when it changed (the caller runs
     /// StateCoupleEmotion::vfunc_2's first animation).</summary>
@@ -982,6 +1016,8 @@ public sealed class RemotePcStates
         if (r.State == StateGrabTarget) { pendingGrab = true; pendingGrabId = r.SkillId; pendingGrabNode = r.GrabNode; }
         // StateEmotionData::vfunc_2 (@0x1417c3850) / StateEmotionIdleData::vfunc_2 (@0x1417c5bb0): m_nEmotion = m_n64
         if (r.State is StateEmotion or StateEmotionIdle) pendingEmotion = r.SkillId;
+        // StateBannerData::vfunc_2 (@0x140b7ef00): m_nBanner = atoi(m_str70)
+        if (r.State == StateBanner) pendingBanner = ParseBannerId(r.GrabNode);
         // StateCoupleEmotionData::vfunc_2 (@0x140b7fbe0, statecoupleemotion.cpp:190-205): the emotion (m_n64) and the
         // StateSyncObjectCoupleEmotion fields (requester, partner, animation, end angles, start)
         if (r.State == StateCoupleEmotion) { CoupleEmotion = r.SkillId; CoupleTail = r.SpecialTail; }
@@ -1049,6 +1085,7 @@ public sealed class RemotePcStates
         {
             if (sub != 0) subs[Cur] = sub;
             if (sub != 0 && Cur == StateStun) { Stun.SetSub(sub); StunShow(); }   // StateStun::vfunc_2 (statestun.cpp:202-210)
+            if (sub != 0 && Cur == StateBanner) BannerSub(sub);                  // StateBanner::vfunc_2 (@0x140b7eff0)
             NotifyWeaponKey();
             return;
         }
@@ -1541,6 +1578,13 @@ public sealed class RemotePcStates
                 pc.AnimSpeed = 1f;                            // State::vfunc_4 -> State::vfunc_10
                 EmotionEnter();
                 break;
+            case StateBanner:
+                // StateBanner::vfunc_4 (@0x140b7f080): the record's data kept (a record always makes one, vfunc_27) and its
+                // banner shown; the entry's sub went through vfunc_2 first (ChangeState), which shows the same id
+                BannerId = pendingBanner;
+                bannerSub = subs[s];
+                BannerChanged?.Invoke(BannerId);
+                break;
             case StateEmotionIdle:
                 pc.AnimSpeed = 1f;
                 EmotionIdleEnter();
@@ -1583,6 +1627,12 @@ public sealed class RemotePcStates
             case StateHit:
                 HitLeft?.Invoke();                            // StateHit::vfunc_5: EndLift, then m_bC8 set
                 hitTakesRecords = true;
+                break;
+            case StateBanner:
+                // StateBanner::vfunc_5 (@0x140b7f150): m_n10 = 0 and the banner taken down
+                bannerSub = 0;
+                subs[s] = 0;
+                BannerChanged?.Invoke(0);
                 break;
             case StateEmotion:
                 // StateEmotion::vfunc_5 (@0x1417c3cb0, stateemotionidle.cpp:244-252): m_n10 0, the offsets 0 and, unless the

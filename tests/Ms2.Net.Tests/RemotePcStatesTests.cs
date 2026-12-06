@@ -2075,6 +2075,27 @@ public class RemotePcStatesTests {
         }
     }
 
+    [Test] public void TheBannerStateShowsAndTakesDownTheRecordsBanner() {
+        // StateBannerData::vfunc_2 (@0x140b7ef00): m_nBanner = atoi of the record's animation string; StateBanner::vfunc_4
+        // (@0x140b7f080) gives it to PCBase::FUN_1416700b0 (the UIBanner type), vfunc_2 (@0x140b7eff0) shows it again on sub
+        // 0x97 and takes it down on 0x98, and vfunc_5 (@0x140b7f150) takes it down when the state is left.
+        Assert.That(new[] { "1", "2", " 2x", "", null, "x" }.Select(RemotePcStates.ParseBannerId), Is.EqualTo(new[] { 1, 2, 2, 0, 0, 0 }));
+        var sm = new RemotePcStates(new Body());
+        var calls = new List<int>();
+        sm.BannerChanged = calls.Add;
+        sm.Spawn(); Run(sm, 0.5f);
+        sm.Push(Rec(RemotePcStates.StateBanner, 0, Vector3.Zero, Vector2.Zero, 0f, anim: "2")); Run(sm, 0.1f);
+        Assert.That(calls, Is.EqualTo(new[] { 2 }), "entering shows the record's banner");
+        Assert.That(sm.BannerId, Is.EqualTo(2));
+        sm.Push(Rec(RemotePcStates.StateBanner, RemotePcStates.SubBannerHide, Vector3.Zero, Vector2.Zero, 0f, anim: "2")); Run(sm, 0.1f);
+        sm.Push(Rec(RemotePcStates.StateBanner, RemotePcStates.SubBannerHide, Vector3.Zero, Vector2.Zero, 0f, anim: "2")); Run(sm, 0.1f);
+        Assert.That(calls, Is.EqualTo(new[] { 2, 0 }), "sub 0x98 takes it down once");
+        sm.Push(Rec(RemotePcStates.StateBanner, RemotePcStates.SubBannerShow, Vector3.Zero, Vector2.Zero, 0f, anim: "2")); Run(sm, 0.1f);
+        Assert.That(calls, Is.EqualTo(new[] { 2, 0, 2 }), "sub 0x97 shows it again");
+        sm.Push(Rec(RemotePcStates.StateIdle, 1, Vector3.Zero, Vector2.Zero, 0f)); Run(sm, 0.1f);
+        Assert.That(calls, Is.EqualTo(new[] { 2, 0, 2, 0 }), "leaving takes it down");
+    }
+
     [Test] public void LeavingTheCoupleStateKeepsTheFacingUnlessTheStateIsEnteredAgain() {
         // StateCoupleEmotion::vfunc_5(n) (@0x140b80d10, statecoupleemotion.cpp:474-478): the angles vfunc_4 saved come back
         // (SetRotationAndTargetYaw) only when n is 0x3a, a forced record; leaving into another state keeps the facing the

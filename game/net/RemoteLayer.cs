@@ -43,6 +43,9 @@ public sealed partial class RemoteLayer : Node3D
         /// <summary>The actor's cast record and skill state (RemoteLayer.Casts.cs), and the seconds its motion still plays.</summary>
         public ActorCast Cast;
         public Func<Vector3> Anchor;
+        /// <summary>The banner's node (UIBanner::Entity::vfunc_2 sets m_28 to "Eff_Foot_World"), taken as vfunc_10 takes
+        /// <see cref="Anchor"/>'s.</summary>
+        public Func<Vector3> FootAnchor;
         /// <summary>vf36_GetNodePosition (client space): the effect dummy of that name, else the root's position.</summary>
         public Func<string, System.Numerics.Vector3> NodePosition;
         /// <summary>The player as a damage number's target (its Eff_Damage point, UIDamageText m_strDamageNode).</summary>
@@ -116,6 +119,7 @@ public sealed partial class RemoteLayer : Node3D
     readonly LiveBuffBalloons balloons;
     readonly LiveShieldBars shields;
     readonly LiveTamingBars tamings;
+    readonly LiveBanners banners;
     readonly PackSet packs;
     readonly Dictionary<int, Remote> users = new();
     /// <summary>Per gender: the body model, its action sequences and the animation library they are in, shared by the PCs
@@ -725,6 +729,15 @@ public sealed partial class RemoteLayer : Node3D
         });
         // UIMasteryObjectMark (0x4f3a): the tooltip over each gathering node near the player
         field.AddChild(new LiveMasteryMarks(packs));
+        // UIBanner (0x4e30): the micro game banner over a player in StateBanner (PC::vfunc_87, PCBase::FUN_1416700b0)
+        field.AddChild(banners = new LiveBanners(packs)
+        {
+            Resolve = BannerTarget,
+            SelfObjectId = () => Tracker.SelfObjectId,
+            Feed = () => Hud,
+            Viewer = () => LiveSession.Instance?.OwnPlayer,
+        });
+        if (banners.Controller is { } bannerCtl) bannerCtl.CameraReady = OwnPcInField;
         // GameObjectController::GetGravity: the field's scene gravity, as the field gives the local player
         // STILL-OPEN: a field without the local player (none in a live field) falls back to the default scene gravity
         gravity = field.GetNodeOrNull<Player>("Player")?.Gravity ?? MoveConfig.SceneGravity;
@@ -1211,6 +1224,9 @@ public sealed partial class RemoteLayer : Node3D
                 && r.Ridee.Mount?.EffectPoint("Eff_UI") is { } onRidee
             ? onRidee : World.DummyAnchor.Point(dummies, "Eff_UI", model, md.RootName) ?? root.GlobalPosition;
         tags.SetAnchor(root, r.Anchor);
+        r.FootAnchor = () => Ms2.Ui.Hud.PcHudState.AnchorOnRidee(r.Pc.IsHidden, r.Ridee != null)
+                && r.Ridee.Mount?.EffectPoint(Ms2.Ui.Hud.BannerController.Node) is { } footOnRidee
+            ? footOnRidee : World.DummyAnchor.Point(dummies, Ms2.Ui.Hud.BannerController.Node, model, md.RootName) ?? root.GlobalPosition;
         r.NodePosition = node =>
         {
             var at = string.IsNullOrEmpty(node) ? root.GlobalPosition
@@ -1258,6 +1274,7 @@ public sealed partial class RemoteLayer : Node3D
                 GD.Print($"live: other player {r.Name} emotion state {s:x} sub {pc.States.Sub:x}");
         };
         pc.States.DeadLeft = pc.LeaveDead;
+        pc.States.BannerChanged = type => banners?.Set(r.ObjectId, type);   // StateBanner -> PCBase::FUN_1416700b0
         // StateCoupleEmotion: the partner (any PC, the own one too), the genders, the row, the table and the path nifs
         pc.CoupleObjectId = r.ObjectId;
         pc.CoupleGender = r.Gender;
@@ -1397,7 +1414,7 @@ public sealed partial class RemoteLayer : Node3D
                 case UserAddedEvent add:
                     if (add.User.User.CharacterId == selfCharacter) break;
                     // a replaced or leaving PC: ~PC frees its kept invincible effect m_n1060 (pc.cpp:764-768)
-                    if (users.Remove(add.User.ObjectId, out var old)) { Hud?.Remove(old.ObjectId); old.Buffs?.ClearAll(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); tags.Remove(old.Root); bars.Remove(old.Root); old.Death.Free(); FreeRidee(old); old.Pc.Free(); }
+                    if (users.Remove(add.User.ObjectId, out var old)) { Hud?.Remove(old.ObjectId); old.Buffs?.ClearAll(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); tags.Remove(old.Root); bars.Remove(old.Root); banners?.Remove(old.ObjectId); old.Death.Free(); FreeRidee(old); old.Pc.Free(); }
                     if (old != null) { TargetBar()?.Untrack(old.ObjectId); PcLeft?.Invoke(old.ObjectId); PcDestroyed?.Invoke(old.Name ?? ""); }
                     var added = users[add.User.ObjectId] = Spawn(add.User); UsersSpawned++; ArmCodi();
                     TargetBar()?.Track(added.ObjectId);
@@ -1423,7 +1440,7 @@ public sealed partial class RemoteLayer : Node3D
                         gone.Buffs?.ClearAll();                  // ~AdditionalCliList: the keep effects removed
                         remoteMagics.Remove(rem.ObjectId);
                         hitEffects.Remove(rem.ObjectId);
-                        tags.Remove(gone.Root); bars.Remove(gone.Root); gone.Death.Free(); FreeRidee(gone); gone.Pc.Free();
+                        tags.Remove(gone.Root); bars.Remove(gone.Root); banners?.Remove(gone.ObjectId); gone.Death.Free(); FreeRidee(gone); gone.Pc.Free();
                         TargetBar()?.Untrack(gone.ObjectId);      // UIUpperHpBar::vfunc_o70_2: the shown PC's bar goes
                         PcLeft?.Invoke(gone.ObjectId);
                         PcDestroyed?.Invoke(gone.Name ?? "");
