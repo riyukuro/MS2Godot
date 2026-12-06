@@ -2094,6 +2094,19 @@ public class RemotePcStatesTests {
         Assert.That(calls, Is.EqualTo(new[] { 2, 0, 2 }), "sub 0x97 shows it again");
         sm.Push(Rec(RemotePcStates.StateIdle, 1, Vector3.Zero, Vector2.Zero, 0f)); Run(sm, 0.1f);
         Assert.That(calls, Is.EqualTo(new[] { 2, 0, 2, 0 }), "leaving takes it down");
+
+        // MicrogameManagerCli enters the state with sub 0x97 (microgamemanagercli.cpp:147, :410): m_n10 is then 0x97, so a
+        // repeated 0x97 record shows nothing again, and a same-state record's new data is not taken (only the sub is).
+        calls.Clear();
+        sm.Push(Rec(RemotePcStates.StateBanner, RemotePcStates.SubBannerShow, Vector3.Zero, Vector2.Zero, 0f, anim: "1")); Run(sm, 0.1f);
+        Assert.That(calls, Is.EqualTo(new[] { 1 }), "the 0x97 entry shows the record's banner once");
+        Assert.That(sm.BannerId, Is.EqualTo(1));
+        sm.Push(Rec(RemotePcStates.StateBanner, RemotePcStates.SubBannerShow, Vector3.Zero, Vector2.Zero, 0f, anim: "2")); Run(sm, 0.1f);
+        Assert.That(calls, Is.EqualTo(new[] { 1 }), "same sub, same state: nothing");
+        Assert.That(sm.BannerId, Is.EqualTo(1), "the entry's id stays");
+        sm.Push(Rec(RemotePcStates.StateBanner, RemotePcStates.SubBannerHide, Vector3.Zero, Vector2.Zero, 0f, anim: "2")); Run(sm, 0.1f);
+        sm.Push(Rec(RemotePcStates.StateBanner, RemotePcStates.SubBannerShow, Vector3.Zero, Vector2.Zero, 0f, anim: "2")); Run(sm, 0.1f);
+        Assert.That(calls, Is.EqualTo(new[] { 1, 0, 1 }), "shown again with the entry's id, not the later record's");
     }
 
     [Test] public void LeavingTheCoupleStateKeepsTheFacingUnlessTheStateIsEnteredAgain() {
