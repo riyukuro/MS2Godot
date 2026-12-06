@@ -5179,6 +5179,18 @@ public partial class LiveSession
                         Check($"the drag ended on no slot ({slot})", slot != null && hud.BagDragEndScripted(slot));
                         await frames(30);
                         var dropBox = Box(Ms2.Ui.Hud.InventoryController.DropBox);
+                        if (dropBox == null && Box(Ms2.Ui.Hud.InventoryController.DestroyBox) is { } kept)
+                        {
+                            // An item that cannot go on the ground asks to be destroyed instead (InventoryController.CanDragOut): the box
+                            // is shut with Esc, so the item stays and the next steps find the field clear.
+                            GD.Print($"live: combat bag drop {id}: the destroy box instead: {kept.Msg}");
+                            Shot("bag_dropbox.png");
+                            bool esc = hud.EscScripted();
+                            await until(() => Ms2.Ui.Hud.MessageBoxQueue.Current() != kept, 60 * 2); await frames(30);
+                            Check($"the destroy box shuts on Esc ({Tags()})", esc && Ms2.Ui.Hud.MessageBoxQueue.Current() != kept);
+                            Check($"the bag kept the item ({n0} -> {Count(id)})", Count(id) == n0);
+                            break;
+                        }
                         Check($"the stack asks in the drop box ({Tags()}), its count {dropBox?.InputDefault}", dropBox != null && dropBox.InputDefault == n0.ToString());
                         Shot("bag_dropbox.png");
                         GD.Print($"live: combat bag drop {n}: {(hud.BagBoxAnswerScripted(dropBox, 0, $"drop,{n}") ? "answered" : "no box")}");
@@ -5538,9 +5550,11 @@ public partial class LiveSession
                         var small = st[0]; var big = st[^1]; int a0 = small.Amount, b0 = big.Amount; long total = Count(id);
                         hud.BagSlotScripted(id, live.Items.TabOf(id));
                         string src = hud.BagSlotOfUidScripted(big.Uid), dst = hud.BagSlotOfUidScripted(small.Uid);
-                        GD.Print($"live: combat bag merge {big.Uid} ({b0}) onto {small.Uid} ({a0}): {(hud.DragEndOnScripted(src, dst) ? "dropped" : "no slot")}");
+                        GD.Print($"live: combat bag merge {big.Uid} ({b0}, cell {src}) onto {small.Uid} ({a0}, cell {dst}): {(hud.DragEndOnScripted(src, dst) ? "dropped" : "no slot")}");
                         await until(() => (live.Items.Get(small.Uid)?.Amount ?? 0) != a0, 60 * 5); await frames(30);
                         int a1 = live.Items.Get(small.Uid)?.Amount ?? 0, b1 = live.Items.Get(big.Uid)?.Amount ?? 0;
+                        GD.Print($"live: combat bag merge after: {small.Uid} @{live.Items.Get(small.Uid)?.InventorySlot} cell {hud.BagSlotOfUidScripted(small.Uid)}, "
+                                 + $"{big.Uid} @{live.Items.Get(big.Uid)?.InventorySlot} cell {hud.BagSlotOfUidScripted(big.Uid)}");
                         Check($"the server stacked them: {small.Uid} {a0} -> {a1}, {big.Uid} {b0} -> {b1}, total {total} -> {Count(id)}",
                               a1 > a0 && b1 < b0 && a1 + b1 == a0 + b0 && Count(id) == total);
                         Shot($"bag_merge_{id}.png");
