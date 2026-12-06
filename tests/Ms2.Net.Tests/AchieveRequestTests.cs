@@ -21,6 +21,14 @@ public class AchieveRequestTests {
     }
 
     [Test]
+    public void TheTitleRequestWritesMode1AndTheTitle() {
+        // UIMyInfoDialog::OnTitleChange (uimyinfodialog.cpp:705-726): Encode1(1), Encode4(title); 0 takes the title off
+        Assert.That(new UserEnvTitleRequest(0).Op, Is.EqualTo(Outbound.RequestUserEnv));
+        Assert.That(Bytes(new UserEnvTitleRequest(10000001)), Is.EqualTo(new byte[] { 1, 0x81, 0x96, 0x98, 0x00 }));
+        Assert.That(Bytes(new UserEnvTitleRequest(0)), Is.EqualTo(new byte[] { 1, 0, 0, 0, 0 }));
+    }
+
+    [Test]
     public void UserEnvMode3ReadsTheCollectionGrades() {
         var w = new ByteWriter();
         w.WriteByte(3); w.WriteInt(2); w.WriteInt(30000001); w.WriteByte(1); w.WriteInt(30000002); w.WriteByte(4);

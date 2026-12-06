@@ -109,6 +109,33 @@ public class MyInfoTests
             Assert.That(Rt.ToString(h.Get(h.FindNamed("value", (AsDisplayObject)h.Child("m_defenseInfo")), "text")), Is.EqualTo("41"));
     }
 
+    [Test]
+    [GameData]
+    public void TheTitleMenuSendsOnlyAnOwnedTitleOrNone()
+    {
+        // UIMyInfoDialog::OnTitleChange (uimyinfodialog.cpp:705-726) from vfunc_28's PopUInt (:394-400): nothing without a
+        // record, 0 takes the title off, any other id only when the record's title list holds it; nothing changes locally
+        Packs();
+        var sent = new List<Ms2.Net.Wire.IOutPacket>();
+        var bare = new MyInfoController { Send = p => { sent.Add(p); return true; } };
+        bare.OnCallback("OnTitleChange", new object[] { 0u });
+        Assert.That(sent, Is.Empty, "no record: nothing");
+
+        var (_, c, me, errors) = Load(x => x.Send = p => { sent.Add(p); return true; }, m =>
+        {
+            m.Titles.Clear(); m.Titles.Add(10000001); m.Title = 0;
+            return new MyInfoController { Record = () => m.ToPcInfo(0), StatPoints = m.StatPoints };
+        });
+        Assert.That(errors, Is.Empty);
+        Assert.That(c.OnCallback("OnTitleChange", new object[] { 10000002u }), Is.False);
+        Assert.That(sent, Is.Empty, "a title the list does not hold is not sent");
+        c.OnCallback("OnTitleChange", new object[] { 10000001u });
+        c.OnCallback("OnTitleChange", new object[] { 0u });
+        Assert.That(sent, Is.EqualTo(new Ms2.Net.Wire.IOutPacket[] { new UserEnvTitleRequest(10000001), new UserEnvTitleRequest(0) }));
+        Assert.That(me.Title, Is.Zero, "the title follows the server's UserEnv mode 1, not the click");
+        Assert.That(c.Info.Title, Is.Zero);
+    }
+
     sealed class StatPointProbe
     {
         public bool Battle, Known = true, Limited;

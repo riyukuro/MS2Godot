@@ -21,10 +21,14 @@ public partial class HudScene
         hudModel.Notify(Ms2.Ui.StatusEvent.Riding);
     }
 
-    /// <summary>PC::vfunc_77 (pc.cpp:1528-1538), the own tag's name: the mount's name (string table 0x31) while riding a
-    /// row with showRideeNameTag, else the player's.</summary>
-    string OwnTagName() => hudModel.Player.Riding && hudModel.Player.Ridee is { ShowRideeNameTag: true } r
-        ? hudModel.Tables.StringTableText(0x31, r.Id) : hudModel.Player.Name;
+    /// <summary>The own tag's name line (UINameTag::Entity::FUN_141a5ff60): the title prefix "{title} " when the PC has a
+    /// title (FUN_141661c50, the live session's own title; offline none), then PC::vfunc_77 (pc.cpp:1528-1538), the mount's
+    /// name (string table 0x31) while riding a row with showRideeNameTag, else the player's.</summary>
+    string OwnTagName() => OwnTitlePrefix() + (hudModel.Player.Riding && hudModel.Player.Ridee is { ShowRideeNameTag: true } r
+        ? hudModel.Tables.StringTableText(0x31, r.Id) : hudModel.Player.Name);
+
+    string OwnTitlePrefix() => Ms2Godot.Net.LiveSession.Instance?.Me is { Title: not 0 } me
+        && hudModel.Tables.TitleName(me.Title) is { Length: > 0 } title ? title + " " : "";
 
     static void SetOwnRide(Ms2.Ui.UiModel model, Ms2.Ui.RideeRow row)
     {

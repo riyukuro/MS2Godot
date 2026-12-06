@@ -3809,9 +3809,18 @@ public partial class HudScene : Node, IUiStageHost
     Ms2.Ui.Items.ItemUse itemUse;
 
     PlayerNameTag playerNameTag;
+    int ownTagTitle;     // the title the own tag's name line shows
     /// <summary>The own tag's guild line as shown ("" without one; null before the tag). The live check's view.</summary>
     public string OwnTagGuildScripted => playerNameTag?.ShownGuild;
     Action unwatchLivePlayer;
+
+    /// <summary>UserEnv mode 0 (scenestategame.cpp:4424-4433): UIRewardNotify::FUN_141ac0ac0 @0x141ac0ac0
+    /// (uirewardnotify.cpp:483), the title toast with the title's name (FUN_141b720b0).</summary>
+    void OnTitleAdded(int id)
+    {
+        EnsureRewardNotify().ShowTitle(hudModel.Tables.TitleName(id));
+        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"live: title toast {id} '{hudModel.Tables.TitleName(id)}'");
+    }
 
     /// <summary>scenestategame.cpp:2445: an EP ball pickup's MyPC::vfunc_88()->SetEp.</summary>
     void OnOwnEpBall(long ep, long max)
@@ -3847,7 +3856,12 @@ public partial class HudScene : Node, IUiStageHost
             if (partyBook != null)
                 foreach (var e in changed) Ms2.Ui.Hud.PartyOwnStatus.Apply(partyBook, live.CharacterId, model.Player, e);
             OwnMinimapPicture(live);
-            if (changed.Contains(Ms2.Ui.StatusEvent.Name)) playerNameTag?.SetName(OwnTagName());
+            // the own title (UserEnv mode 1, PC::FUN_141661c70's FUN_141a60f00) refreshes the tag's name line too
+            if (changed.Contains(Ms2.Ui.StatusEvent.Name) || live.Me.Title != ownTagTitle)
+            {
+                ownTagTitle = live.Me.Title;
+                playerNameTag?.SetName(OwnTagName());
+            }
             playerNameTag?.SetGuild(live.Me.GuildName);   // PC::vfunc_129's tag refresh (the own FieldAddUser, the guild packets)
             if (live.Me.User is { } me) playerNameTag?.SetSymbol(live.Me.Insignia, live.Me.InsigniaShown, me.Level, me.PrestigeLevel,
                 NameTagSymbolLine.FieldOrTeam(live.FieldProperties.UserTagSymbol, live.Me.Team, live.Me.PvpPoint, live.Me.PvpMode));
@@ -3863,6 +3877,8 @@ public partial class HudScene : Node, IUiStageHost
         live.FieldProperties.UserTagSymbolApplied += Sync;   // field property 5 refreshes the own tag too (FUN_141bcabf0)
         unwatchLivePlayer += () => live.FieldProperties.UserTagSymbolApplied -= Sync;
         if (model != hudModel) return;
+        live.TitleAdded += OnTitleAdded;
+        unwatchLivePlayer += () => live.TitleAdded -= OnTitleAdded;
         SetOwnRide(model, live.OwnRidee);               // the own pc's ride as the HUD loads (MyPC::IsRiding)
         // one subscription per HUD (BuildHud makes its model once): MyPC::vfunc_120 / vfunc_121 send the riding status event
         // once per ride (mypc.cpp:3317, :3365); a second event while riding would unload the mount portrait's render target
@@ -4174,7 +4190,7 @@ public partial class HudScene : Node, IUiStageHost
             FieldKnown = () => live?.FieldDataKnown ?? false,
             FieldLimitsStatPoints = () => live?.FieldHasLimitContent(0x10) ?? false,    // uimyinfodialog.cpp:896
         };
-        if (live != null) c.Send = live.SendAttributePoint;   // the stat points and the motto (MyInfo)
+        if (live != null) c.Send = live.SendAttributePoint;   // the stat points, the motto and the title (MyInfo)
         c.OwnMotto = () => me.User?.Motto ?? "";
         c.CheckMotto = memo => (mottoChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language))
             .CheckTodayMemo(memo, out var refused) == 0 ? null : refused ?? "";

@@ -175,8 +175,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
         Remove(root);
         if (movie == null) return;
         var user = add.User;
-        string name = user.Name ?? "", prefix = "";
-        if (add.Title != 0 && tables.TitleName(add.Title) is { Length: > 0 } title) prefix = title + " ";
+        string name = user.Name ?? "", prefix = TitlePrefix(add.Title);
         string guild = GuildText(user.GuildName);
         var color = self ? myColor : pcColor;
         var node = NpcPresence.BuildTag(movie, u, prefix + name, guild, color);
@@ -304,7 +303,14 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
     {
         if (root == null || !tags.TryGetValue(root, out var t) || t.Row != null) return;
         t.Ride = ride;
-        string name = ride is { ShowRideeNameTag: true } ? tables.StringTableText(0x31, ride.Id) : t.Name;
+        NameLine(t);
+    }
+
+    /// <summary>setData's name line (UINameTag::Entity::FUN_141a5ff60): PC::vfunc_77's name (the mount's for a ride with
+    /// showRideeNameTag, pc.cpp:1528-1538) after the title prefix.</summary>
+    void NameLine(Tag t)
+    {
+        string name = t.Ride is { ShowRideeNameTag: true } ride ? tables.StringTableText(0x31, ride.Id) : t.Name;
         if (t.Node.FindClip("m_name") is { } clip) NpcPresence.SetLabel(clip, t.Title + name, null, t.Color);
     }
 
@@ -317,6 +323,27 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
     {
         if (root != null && anchor != null && tags.TryGetValue(root, out var t) && t.Row == null) t.Anchor = anchor;
     }
+
+    /// <summary>setData's title (UINameTag::Entity::FUN_141a5ff60): StringFormat("{0} {1}", FUN_141b720b0(title), name) when
+    /// FUN_141661c50 (the PC's m_n10f4) is not 0, the prefix "{title} "; "" for no title.</summary>
+    internal string TitlePrefix(int title) => title != 0 && tables.TitleName(title) is { Length: > 0 } name ? name + " " : "";
+
+    /// <summary>
+    /// UserEnv mode 1 on a player (CSceneStateGame::OnUserEnv, scenestategame.cpp:4414-4422): PC::FUN_141661c70 (pc.cpp:2651)
+    /// sets m_n10f4, then FUN_141a60f00 refreshes its UINameTag entity (setData again), so the name line takes the new title
+    /// prefix. False when the player has no tag.
+    /// </summary>
+    public bool SetTitle(Node3D root, int title)
+    {
+        if (root == null || !tags.TryGetValue(root, out var t) || t.Row != null) return false;
+        t.Title = TitlePrefix(title);
+        NameLine(t);
+        return true;
+    }
+
+    /// <summary>The text of a tag's name line (the test's view), null without a tag.</summary>
+    public string ShownName(Node3D root) =>
+        root != null && tags.TryGetValue(root, out var t) ? LineText(t.Node.FindClip("m_name")) : null;
 
     /// <summary>PCBase m_f170 (FUN_141670330) of a player's tag: added to OffsetPcNametag (PCBase::vfunc_89).</summary>
     public void SetExtraOffset(Node3D root, float offset)

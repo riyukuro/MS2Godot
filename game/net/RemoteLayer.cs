@@ -258,6 +258,14 @@ public sealed partial class RemoteLayer : Node3D
         return users.TryGetValue(objectId, out var r) && tags.SetSymbol(r.Root, symbol, shown);
     }
 
+    /// <summary>UserEnv mode 1 on another player (CSceneStateGame::OnUserEnv, scenestategame.cpp:4414-4422: FindPCById, then
+    /// PC::FUN_141661c70 and the name tag's refresh, <see cref="LiveNameTags.SetTitle"/>); false when the player is not here.</summary>
+    public bool SetTitle(int objectId, int title)
+    {
+        CatchUp(objectId, npc: false);
+        return users.TryGetValue(objectId, out var r) && tags.SetTitle(r.Root, title);
+    }
+
     /// <summary>
     /// A guild packet's name over another player's head (CGuildManager FUN_1413c7700 / FUN_1413c7810, guildmanager.cpp:3108 /
     /// :3121): the first PC of that name in the field (WorldService::FUN_141bd1420, an exact name match) takes it
@@ -279,6 +287,9 @@ public sealed partial class RemoteLayer : Node3D
         }
         return false;
     }
+
+    /// <summary>The name line another player's name tag shows (the live run's view), null when the player is not here.</summary>
+    public string ShownName(int objectId) => users.TryGetValue(objectId, out var r) ? tags.ShownName(r.Root) : null;
 
     /// <summary>The guild line another player's name tag shows (the live run's view), null when no player here has the name.</summary>
     public string ShownGuild(string name)

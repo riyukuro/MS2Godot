@@ -1154,6 +1154,9 @@ public partial class LiveSession : Node
     public int ServerTick => game?.Session.ServerTick ?? 0;
     /// <summary>UserEnv mode 8 or 9 replaced the gathering counts or the received rewards.</summary>
     public event Action MasteryEnvChanged;
+    /// <summary>UserEnv mode 0 (CSceneStateGame::OnUserEnv, scenestategame.cpp:4424-4433): a title was added to the own list;
+    /// UIRewardNotify::FUN_141ac0ac0 shows its toast.</summary>
+    public event Action<int> TitleAdded;
 
     /// <summary>The local player's record for the character window: the own FieldAddUser, Stat, AttributePoint, UserEnv,
     /// HomeCommand and own AddPlayer proxy; live only.</summary>
@@ -4086,6 +4089,13 @@ public partial class LiveSession : Node
                 else if (m != null)
                 {
                     Me.Apply(m);
+                    if (m is UserEnvMessage.TitleChanged tc && tc.ObjectId != Me.ObjectId)
+                    {
+                        // mode 1 on another PC: FindPCById, else nothing (scenestategame.cpp:4416-4421)
+                        bool tagged = remote != null && remote.SetTitle(tc.ObjectId, tc.Title);
+                        if (LiveCheck) GD.Print($"live: title {tc.Title} on player {tc.ObjectId}: {(tagged ? $"tag '{remote.ShownName(tc.ObjectId)}'" : "not here")}");
+                    }
+                    if (m is UserEnvMessage.TitleAdded ta) TitleAdded?.Invoke(ta.Id);   // mode 0: the reward notify's title toast (:4424-4433)
                     if (Mastery.Apply(m)) MasteryEnvChanged?.Invoke();
                     if (Fame.Apply(m) is var fame && fame != Ms2.Ui.FameBook.Change.None)    // modes 0xa-0xd
                     {

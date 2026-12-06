@@ -31,3 +31,12 @@ public sealed record UserEnvRequest : IOutPacket {
     public Outbound Op => Outbound.RequestUserEnv;
     public void Write(ByteWriter w) => w.WriteByte(3);
 }
+
+/// <summary>
+/// UIMyInfoDialog::OnTitleChange @0x141a5a8d0 (uimyinfodialog.cpp:705-726): RequestUserEnv u8 1, i32 title (0 = take the
+/// title off).
+/// </summary>
+public sealed record UserEnvTitleRequest(int Title) : IOutPacket {
+    public Outbound Op => Outbound.RequestUserEnv;
+    public void Write(ByteWriter w) { w.WriteByte(1); w.WriteInt(Title); }
+}

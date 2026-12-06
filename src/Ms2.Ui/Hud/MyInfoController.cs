@@ -404,6 +404,18 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
         Host.Invoke(menu, "validateNow");
     }
 
+    /// <summary>
+    /// UIMyInfoDialog::OnTitleChange @0x141a5a8d0 (uimyinfodialog.cpp:705-726): nothing without a record; title 0 takes the
+    /// title off (RequestUserEnv 1, 0); any other id is sent only when the record's title list (m_aIds) holds it. Nothing
+    /// changes here: the name tag and the menu follow the server's UserEnv mode 1.
+    /// </summary>
+    void OnTitleChange(int title)
+    {
+        if (info == null) return;
+        if (title != 0 && !info.Titles.Contains((uint)title)) return;
+        Send?.Invoke(new Ms2.Net.Packets.UserEnvTitleRequest(title));
+    }
+
     /// <summary>vfunc_85 / vfunc_99 (@0x141333bb0): setTodayMemo(motto, local).</summary>
     void Memo()
     {
@@ -1290,7 +1302,9 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
                 Button?.Invoke(name); return true;
             case "onchangetodaymemo": ChangeTodayMemo(); return true;               // (uimyinfodialog.cpp:381)
             case "onconfig": OpenDialog?.Invoke(0x4e75); Button?.Invoke(name); return false;
-            case "ontitlechange":                                                   // SendOp::RequestUserEnv mode 1
+            case "ontitlechange":                                                   // (uimyinfodialog.cpp:394-400): PopUInt
+                if (args.Length > 0) OnTitleChange((int)(uint)Rt.ToNumber(args[0]));
+                return false;
             case "onscreenshot":
                 Button?.Invoke(name); return false;
             case "onsymbolclick": ToggleDialog?.Invoke(0x4ed5); return false;
