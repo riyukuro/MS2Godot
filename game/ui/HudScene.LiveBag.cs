@@ -42,7 +42,7 @@ public partial class HudScene
     public bool BagBoxAnswerScripted(Ms2.Ui.Hud.MessageBoxData box, int button, string tag)
     {
         if (box == null || MessageBoxLayer.Instance?.Controller is not { } boxes) return false;
-        boxes.OnClick(button, box.Id, tag, null);
+        boxes.OnClick(button, box.Id, tag, boxes.MovieBox());   // the real click hands the callback the movie's box (GetInputText reads its m_textInput)
         return true;
     }
 
