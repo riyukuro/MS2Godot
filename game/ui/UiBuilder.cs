@@ -132,9 +132,9 @@ public sealed class NineCtx
 /// <summary>A shape with bitmap fills: each fill is a region of a DDS atlas drawn at the fill's position and scale (nine-sliced inside a scale-9 sprite).</summary>
 public partial class ShapeNode : Node2D
 {
-    readonly List<(Texture2D Tex, Rect2 Dest, Rect2 Src)> pieces = new();
-    /// <summary>Pieces whose fill matrix mirrors or turns the bitmap in the grid sprite's space: Fill maps texels to the shape.</summary>
-    readonly List<(Texture2D Tex, Transform2D Fill, Rect2 Src)> turned = new();
+    /// <summary>A grid shape's bitmap pieces in fill order (a later fill draws over an earlier one): Fill maps texels to the
+    /// shape; Plain when it neither mirrors nor turns the bitmap in the grid sprite's space (axis-aligned slicing).</summary>
+    readonly List<(Texture2D Tex, Transform2D Fill, Rect2 Src, bool Plain)> pieces = new();
     readonly NineCtx nine;
     readonly List<(Color Color, Vector2[] Pts)> paths = new();
 
@@ -181,9 +181,7 @@ public partial class ShapeNode : Node2D
                 // thousandth of a twip (component_v1's tooltip frame, b = -0.001) is dropped, as it moves no pixel
                 fm = Squared(fm, bm.Value.Region.Size);
                 var g = nine.Chain is { } c ? c * fm : fm;
-                if (g.X.Y == 0 && g.Y.X == 0 && g.X.X > 0 && g.Y.Y > 0)
-                    pieces.Add((bm.Value.Tex, new Rect2(fm.Origin, bm.Value.Region.Size * new Vector2(fm.X.X, fm.Y.Y)), bm.Value.Region));
-                else turned.Add((bm.Value.Tex, fm, bm.Value.Region));
+                pieces.Add((bm.Value.Tex, fm, bm.Value.Region, g.X.Y == 0 && g.Y.X == 0 && g.X.X > 0 && g.Y.Y > 0));
                 continue;
             }
             AddChild(new Sprite2D
@@ -205,12 +203,16 @@ public partial class ShapeNode : Node2D
             if (MaskShape.AxisRect(poly) is { } r) DrawRect(r, color);
             else if (Geometry2D.TriangulatePolygon(poly).Length > 0) DrawColoredPolygon(poly, color);
         }
-        if (nine == null || pieces.Count + turned.Count == 0) return;
+        if (nine == null || pieces.Count == 0) return;
         var g = nine.Grid;
         float[] xs = { float.NegativeInfinity, g.Position.X, g.End.X, float.PositiveInfinity };
         float[] ys = { float.NegativeInfinity, g.Position.Y, g.End.Y, float.PositiveInfinity };
-        foreach (var (tex, dest0, src) in pieces)
+        bool moved = false;   // a turned piece set the canvas transform
+        foreach (var (tex, fill, src, plain) in pieces)
         {
+            if (!plain) { moved = true; DrawTurned(tex, fill, src, xs, ys); continue; }
+            if (moved) { DrawSetTransformMatrix(Transform2D.Identity); moved = false; }
+            var dest0 = new Rect2(fill.Origin, src.Size * new Vector2(fill.X.X, fill.Y.Y));
             // grid sprite space (an axis-aligned chain keeps the piece a rectangle)
             Vector2 c0 = nine.ToGrid(dest0.Position), c1 = nine.ToGrid(dest0.End);
             var dest = new Rect2(Math.Min(c0.X, c1.X), Math.Min(c0.Y, c1.Y), Math.Abs(c1.X - c0.X), Math.Abs(c1.Y - c0.Y));
@@ -227,43 +229,45 @@ public partial class ShapeNode : Node2D
                     DrawTextureRectRegion(tex, d, s);
                 }
         }
-        if (turned.Count == 0) return;
-        foreach (var (tex, fill, src) in turned)
+        if (moved) DrawSetTransformMatrix(Transform2D.Identity);
+    }
+
+    /// <summary>A mirrored or turned piece: each grid cell it covers drawn through that cell's own affine map (Scale9GridInfo::Transform,
+    /// sfr_render_05e.cpp:162). Leaves the canvas transform set.</summary>
+    void DrawTurned(Texture2D tex, Transform2D fill, Rect2 src, float[] xs, float[] ys)
+    {
+        // texel to grid sprite space
+        var t = nine.Chain is { } ch ? ch * fill : new Transform2D(fill.X, fill.Y, fill.Origin + nine.Offset);
+        t = Squared(t, src.Size);
+        if (!(t.X.Y == 0 && t.Y.X == 0 || t.X.X == 0 && t.Y.Y == 0))
         {
-            // texel to grid sprite space
-            var t = nine.Chain is { } ch ? ch * fill : new Transform2D(fill.X, fill.Y, fill.Origin + nine.Offset);
-            t = Squared(t, src.Size);
-            if (!(t.X.Y == 0 && t.Y.X == 0 || t.X.X == 0 && t.Y.Y == 0))
-            {
-                // a free turn (no movie places one in a grid): the whole piece through the map of its corners
-                Vector2 Mapped(Vector2 texel) { var p = t * texel; return nine.FromGrid(new Vector2(nine.MapX(p.X), nine.MapY(p.Y))); }
-                Vector2 m0 = Mapped(Vector2.Zero);
-                DrawSetTransformMatrix(new Transform2D((Mapped(new Vector2(src.Size.X, 0)) - m0) / src.Size.X, (Mapped(new Vector2(0, src.Size.Y)) - m0) / src.Size.Y, m0));
-                DrawTextureRectRegion(tex, new Rect2(Vector2.Zero, src.Size), src);
-                continue;
-            }
-            var box = new Rect2(t * Vector2.Zero, Vector2.Zero).Expand(t * new Vector2(src.Size.X, 0)).Expand(t * new Vector2(0, src.Size.Y)).Expand(t * src.Size);
-            var inv = t.AffineInverse();
-            for (int i = 0; i < 3; i++)
-                for (int j = 0; j < 3; j++)
-                {
-                    float x0 = Math.Max(box.Position.X, xs[i]), x1 = Math.Min(box.End.X, xs[i + 1]);
-                    float y0 = Math.Max(box.Position.Y, ys[j]), y1 = Math.Min(box.End.Y, ys[j + 1]);
-                    if (x1 <= x0 || y1 <= y0) continue;
-                    // the cell's texels (a rectangle: t only mirrors or turns by quarters) and the cell's own map, texel to shape
-                    var u = new Rect2(inv * new Vector2(x0, y0), Vector2.Zero).Expand(inv * new Vector2(x1, y1));
-                    float kx = (nine.MapX(x1) - nine.MapX(x0)) / (x1 - x0), ky = (nine.MapY(y1) - nine.MapY(y0)) / (y1 - y0);
-                    Vector2 At(Vector2 texel)
-                    {
-                        var p = t * texel;
-                        return nine.FromGrid(new Vector2(nine.MapX(x0) + (p.X - x0) * kx, nine.MapY(y0) + (p.Y - y0) * ky));
-                    }
-                    Vector2 o = At(Vector2.Zero);
-                    DrawSetTransformMatrix(new Transform2D(At(Vector2.Right) - o, At(Vector2.Down) - o, o));
-                    DrawTextureRectRegion(tex, u, new Rect2(src.Position + u.Position, u.Size));
-                }
+            // a free turn (no movie places one in a grid): the whole piece through the map of its corners
+            Vector2 Mapped(Vector2 texel) { var p = t * texel; return nine.FromGrid(new Vector2(nine.MapX(p.X), nine.MapY(p.Y))); }
+            Vector2 m0 = Mapped(Vector2.Zero);
+            DrawSetTransformMatrix(new Transform2D((Mapped(new Vector2(src.Size.X, 0)) - m0) / src.Size.X, (Mapped(new Vector2(0, src.Size.Y)) - m0) / src.Size.Y, m0));
+            DrawTextureRectRegion(tex, new Rect2(Vector2.Zero, src.Size), src);
+            return;
         }
-        DrawSetTransformMatrix(Transform2D.Identity);
+        var box = new Rect2(t * Vector2.Zero, Vector2.Zero).Expand(t * new Vector2(src.Size.X, 0)).Expand(t * new Vector2(0, src.Size.Y)).Expand(t * src.Size);
+        var inv = t.AffineInverse();
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++)
+            {
+                float x0 = Math.Max(box.Position.X, xs[i]), x1 = Math.Min(box.End.X, xs[i + 1]);
+                float y0 = Math.Max(box.Position.Y, ys[j]), y1 = Math.Min(box.End.Y, ys[j + 1]);
+                if (x1 <= x0 || y1 <= y0) continue;
+                // the cell's texels (a rectangle: t only mirrors or turns by quarters) and the cell's own map, texel to shape
+                var u = new Rect2(inv * new Vector2(x0, y0), Vector2.Zero).Expand(inv * new Vector2(x1, y1));
+                float kx = (nine.MapX(x1) - nine.MapX(x0)) / (x1 - x0), ky = (nine.MapY(y1) - nine.MapY(y0)) / (y1 - y0);
+                Vector2 At(Vector2 texel)
+                {
+                    var p = t * texel;
+                    return nine.FromGrid(new Vector2(nine.MapX(x0) + (p.X - x0) * kx, nine.MapY(y0) + (p.Y - y0) * ky));
+                }
+                Vector2 o = At(Vector2.Zero);
+                DrawSetTransformMatrix(new Transform2D(At(Vector2.Right) - o, At(Vector2.Down) - o, o));
+                DrawTextureRectRegion(tex, u, new Rect2(src.Position + u.Position, u.Size));
+            }
     }
 
     /// <summary><paramref name="t"/> with the pair of terms that move a <paramref name="size"/> texel piece by under a

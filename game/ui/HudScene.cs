@@ -5927,7 +5927,10 @@ public partial class HudScene : Node, IUiStageHost
         if (openShot != null && openShot.StartsWith("chapterbook:") && frames == 200)
         {
             var part = openShot.Split(':');
-            if (int.TryParse(part[1], out int bookId)) ShowChapterBook(bookId, !(part.Length > 2 && part[2] == "prologue"));
+            // an id with no chapter book row loads an empty page (the client's OnLoadComplete sets nothing): say so
+            if (int.TryParse(part[1], out int bookId) && hudModel.Tables.ChapterBooks.Get(bookId) != null)
+                ShowChapterBook(bookId, !(part.Length > 2 && part[2] == "prologue"));
+            else GD.PushError($"--uigen-open {openShot}: no chapter book row with that id");
         }
         if (openShot == "fishingbook" && frames == 200) ToggleFishingBook();
         if (openShot == "tokenpocket" && frames == 200) ToggleTokenPocket();

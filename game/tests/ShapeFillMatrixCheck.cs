@@ -10,7 +10,8 @@ namespace Ms2Godot.Tests;
 /// through its whole matrix (x' = a*u + c*v + tx, y' = b*u + d*v + ty), mirrored and turned fills too, plain and inside a
 /// scale-9 grid. The chapter book's background is one image drawn twice in a grid, the right half mirrored (a = -20); its
 /// mirror was dropped in the grid and its seam showed, and a turned fill (a = d = 0, the login backgrounds) drew nothing.
-/// Each quadrant of a four-colour bitmap must land where the fill matrix and the grid's map put its centre.
+/// Each quadrant of a four-colour bitmap must land where the fill matrix and the grid's map put its centre; of two fills
+/// the later one draws on top.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class ShapeFillMatrixCheck : Node
@@ -27,14 +28,13 @@ public partial class ShapeFillMatrixCheck : Node
         return ImageTexture.CreateFromImage(img);
     }
 
-    static JsonObject Sym(double x, double y, double a, double b, double c, double d) => new()
+    static JsonObject Fill(double x, double y, double a, double b, double c, double d) => new()
     {
-        ["bitmaps"] = new JsonArray(new JsonObject
-        {
-            ["id"] = 1,
-            ["matrix"] = new JsonObject { ["x"] = x, ["y"] = y, ["a"] = a, ["b"] = b == 0 ? null : b, ["c"] = c == 0 ? null : c, ["d"] = d },
-        }),
+        ["id"] = 1,
+        ["matrix"] = new JsonObject { ["x"] = x, ["y"] = y, ["a"] = a, ["b"] = b == 0 ? null : b, ["c"] = c == 0 ? null : c, ["d"] = d },
     };
+
+    static JsonObject Sym(double x, double y, double a, double b, double c, double d) => new() { ["bitmaps"] = new JsonArray(Fill(x, y, a, b, c, d)) };
 
     static NineCtx Grid() => new() { Grid = new Rect2(20, 20, 24, 24), Bounds = new Rect2(0, 0, 64, 64), Sx = 2.5f, Sy = 1.5f };
 
@@ -50,6 +50,10 @@ public partial class ShapeFillMatrixCheck : Node
         ("turned fill in a grid", Sym(64, 0, 0, 80, -80, 0), Grid()),
         ("mirrored fill in a chained grid", Sym(64, 0, -80, 0, 0, 80),
             Grid().With(new Transform2D(new Vector2(1, 0), new Vector2(0, 1.25f), new Vector2(3, 5)))),
+        ("plain fill in a mirrored chained grid", Sym(0, 0, 80, 0, 0, 80),
+            Grid().With(new Transform2D(new Vector2(-1, 0), new Vector2(0, 1), new Vector2(64, 0)))),
+        // fills draw in their order: the plain fill (the last) covers the mirrored one under it
+        ("plain fill over a mirrored one in a grid", new JsonObject { ["bitmaps"] = new JsonArray(Fill(64, 0, -80, 0, 0, 80), Fill(0, 0, 80, 0, 0, 80)) }, Grid()),
     };
 
     public override async void _Ready()
@@ -65,7 +69,8 @@ public partial class ShapeFillMatrixCheck : Node
             var (name, sym, nine) = Cases[i];
             var at = new Vector2(20 + i % 4 * 190, 20 + i / 4 * 190);
             AddChild(new ShapeNode(sym, nine, Bitmap) { Position = at });
-            shapes.Add((name, at, ShapeNode.FillMatrix(sym["bitmaps"][0]["matrix"]), nine));
+            var fills = (JsonArray)sym["bitmaps"];
+            shapes.Add((name, at, ShapeNode.FillMatrix(fills[fills.Count - 1]["matrix"]), nine));   // the last fill is the one on top
         }
         for (int i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         var img = GetViewport().GetTexture().GetImage();

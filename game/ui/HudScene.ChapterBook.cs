@@ -39,7 +39,9 @@ public partial class HudScene
             GD.Print("chapter book: hidden");
         }).CallDeferred();
         chapterBookMovie = dlg = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        uiRoot.AddChild(dlg);
+        // the page loads into CommonDepth 0x23 (m_2c, uichapterbook.cpp:56), the guide event's layer, after the guide event
+        // (loaded at init): its own canvas layer, at the end of the guide's run, so the guide's tip and arrows stay under it
+        ((Node)guideEventLayer ?? uiRoot).AddChild(dlg);
         GD.Print($"chapter book: {(epilogue ? "epilogue" : "prologue")} {bookId}");
     }
 
