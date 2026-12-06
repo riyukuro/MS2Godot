@@ -142,9 +142,12 @@ public sealed class CubeCraftState
     /// PC's part does nothing on a dead pc, else sets the mode, then FUN_141659250 with the craft mode and the item. MyPC's
     /// part, when IsInCubeMode changed and the craft mode is not 2: entering sets <see cref="ConstructionUnlocked"/> from
     /// <see cref="ConstructionUnlockOnEnter"/>, leaving clears it.
-    /// <para>Dialog 0x4e85 follows <see cref="ConstructHelpShown"/>. Not ported (visuals): the palette dialog switch
-    /// FUN_140ef4330 and the enter / leave system sounds.</para></summary>
-    public void Set(int cubeMode, int craftMode, CubeItemInfo item, bool dead)
+    /// <para>Dialog 0x4e85 follows <see cref="ConstructHelpShown"/>. The system sound MyPC's part plays after the open or the close
+    /// (PlaySystemSound, mypc.cpp:1390 / :1396) is returned: <see cref="ChangeModeSound"/> on entering, <see cref="EndModeSound"/>
+    /// on leaving, null when the mode did not change or the craft mode is 2; the own pc's caller plays it (a remote pc's
+    /// PC::vfunc_135 plays nothing). Not ported (visuals): the palette dialog switch FUN_140ef4330 and FUN_141adc190 before the
+    /// open.</para></summary>
+    public string Set(int cubeMode, int craftMode, CubeItemInfo item, bool dead)
     {
         bool wasIn = InCubeMode;
         if (!dead)
@@ -156,8 +159,15 @@ public sealed class CubeCraftState
         {
             ConstructionUnlocked = InCubeMode ? ConstructionUnlockOnEnter?.Invoke() : false;
             ConstructHelpShown = InCubeMode;
+            return InCubeMode ? ChangeModeSound : EndModeSound;
         }
+        return null;
     }
+
+    /// <summary>DAT_143ae10a8 (mypc.cpp:871): the system sound of entering the cube mode.</summary>
+    public const string ChangeModeSound = "ugc_changeMode";
+    /// <summary>DAT_143ae14b8 (mypc.cpp:861): the system sound of leaving the cube mode.</summary>
+    public const string EndModeSound = "ugc_EndMode";
 
     /// <summary>The value entering the cube mode gives <see cref="ConstructionUnlocked"/>; null (or no function) = unknown.
     /// See <see cref="ConstructionUnlock"/>.</summary>

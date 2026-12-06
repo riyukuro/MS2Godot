@@ -97,11 +97,35 @@ public class HudSystemBundleTests
         Assert.That((exit, option), Is.EqualTo((1, 1)));
     }
 
-    // vfunc_43 (:104-130): the owner of a home with no helper gets (0, 0x21), everyone else (-300, 0)
+    // vfunc_43 (@0x1419061b0, :114-131): the owner of a home field with no visitor gets (0, 0x21) added to the top right place,
+    // everyone else (-300, 0); ASDisplayObject::vfunc_2 mode 6 is (stage width - width, 0)
     [TestCase(true, 0, 0x21)]
     [TestCase(false, -300, 0)]
-    public void ConstructHelpPlacementFollowsTheHomeOwner(bool ownEmpty, int y, int flags) =>
-        Assert.That(new ConstructHelpDialogController { OwnHomeWithoutHelpers = () => ownEmpty }.HelpPlacement, Is.EqualTo((y, flags)));
+    [GameData]
+    public void ConstructHelpIsPlacedTopRightByTheHomeOwner(bool ownEmpty, int dx, int dy)
+    {
+        var c = new ConstructHelpDialogController { PlotMode = () => false, ServiceReady = () => true, OwnHomeWithoutVisitors = () => ownEmpty };
+        Assert.That(c.Placement, Is.EqualTo((dx, dy)));
+        var h = HudTests.Load(c, HudTests.Model());
+        Assert.That(h.RT.Errors, Is.Empty);
+        c.Layout(h.Player.StageW, h.Player.StageH);
+        int w = (int)Rt.ToNumber(h.Get(h.Entity, "width"));
+        Assert.That(w, Is.GreaterThan(0), "the build HUD has a size");
+        Assert.That(Rt.ToNumber(h.Get(h.Entity, "x")), Is.EqualTo((int)h.Player.StageW - w + dx), "top right, plus dx");
+        Assert.That(Rt.ToNumber(h.Get(h.Entity, "y")), Is.EqualTo(dy), "top, plus dy");
+    }
+
+    // vfunc_43 (:117-119): no cube map service, no placement
+    [Test]
+    [GameData]
+    public void ConstructHelpWithoutTheServiceIsNotPlaced()
+    {
+        var c = new ConstructHelpDialogController { PlotMode = () => false, OwnHomeWithoutVisitors = () => true };
+        var h = HudTests.Load(c, HudTests.Model());
+        object x = h.Get(h.Entity, "x"), y = h.Get(h.Entity, "y");
+        c.Layout(h.Player.StageW, h.Player.StageH);
+        Assert.That((Rt.ToNumber(h.Get(h.Entity, "x")), Rt.ToNumber(h.Get(h.Entity, "y"))), Is.EqualTo((Rt.ToNumber(x), Rt.ToNumber(y))));
+    }
 
     // MyPC::vfunc_135 (@0x1415238d0, mypc.cpp:1364-1397): OpenDialog / CloseDialog(0x4e85) when IsInCubeMode changed and the craft mode is not 2
     [Test]
@@ -121,6 +145,57 @@ public class HudSystemBundleTests
         s.Set(1, 0, null, false);
         s.Set(0, 1, null, false);
         Assert.That(s.ConstructHelpShown, Is.False);
+    }
+
+    // MyPC::vfunc_135 (mypc.cpp:1385-1396): PlaySystemSound("ugc_changeMode") after the open, ("ugc_EndMode") after the close,
+    // on the same change test; nothing otherwise
+    [Test]
+    public void CubeModeChangePlaysTheEnterAndLeaveSounds()
+    {
+        var s = new CubeCraftState();
+        s.NewPc();
+        Assert.That(s.Set(1, 0, null, false), Is.EqualTo("ugc_changeMode"));
+        Assert.That(s.Set(1, 0, null, false), Is.Null, "no change");
+        Assert.That(s.Set(0, 2, null, false), Is.Null, "leaving with craft mode 2 plays nothing");
+        Assert.That(s.Set(1, 0, null, false), Is.EqualTo("ugc_changeMode"));
+        Assert.That(s.Set(0, 1, null, false), Is.EqualTo("ugc_EndMode"));
+        Assert.That(s.Set(1, 0, null, true), Is.Null, "a dead pc's mode does not change");
+    }
+
+    // MS2InputService::GetGamePadButtonIndex (@0x140d8b300): key 0x92 + NiInputGamePad::Button; Godot's SDL buttons by place
+    [TestCase(11, 0x92)] [TestCase(12, 0x93)] [TestCase(13, 0x94)] [TestCase(14, 0x95)]
+    [TestCase(9, 0x96)] [TestCase(10, 0x98)]
+    [TestCase(3, 0x9a)] [TestCase(0, 0x9b)] [TestCase(2, 0x9c)] [TestCase(1, 0x9d)]
+    [TestCase(7, 0x9e)] [TestCase(8, 0x9f)] [TestCase(6, 0xa0)] [TestCase(4, 0xa1)]
+    [TestCase(5, 0)] [TestCase(15, 0)]
+    public void PadButtonsMapToTheKeyTableSlots(int button, int key) => Assert.That(GamePadKeys.KeyOfButton(button), Is.EqualTo(key));
+
+    // vfunc_13 (@0x140c1b230): the d-pad keys move the cursor, a key bound to 0x493e2 clicks; the default pad files bind it to X on
+    // the Xbox sheet and to the south button (cross) on the PS sheet, DefaultKey.xml to Space
+    [TestCase(1, GamePadKeys.West, GamePadKeys.South)]
+    [TestCase(2, GamePadKeys.South, GamePadKeys.West)]
+    [GameData]
+    public void GamePadMenuClicksOnTheKeyBoundToTheMenuAction(int padKind, int bound, int other)
+    {
+        var m = HudTests.Model();
+        m.Keys = new KeyTable(TestData.Packs(DataSets.Dir()), "en");
+        Assert.That(m.Keys.LoadDefaultPadKeys(padKind), Is.True);
+        long clock = 1000;
+        var c = new GamePadMenuController { Table = GameMenuTable.Load(TestData.Packs(DataSets.Dir()), m.IsFeatureEnabled), EnabledBy = _ => true, Clock = () => clock };
+        Assert.That(c.KeyPressed(bound), Is.False, "nothing before the movie");
+        var h = HudTests.Load(c, m);
+        for (int steps = 0; c.PendingMenus.Count > 0 && steps < 100; steps++) { clock += GamePadMenuController.MoveMs; c.Tick(clock); }
+        for (int i = 0; i < 30; i++) h.Player.Tick();
+        Assert.That(h.RT.Errors, Is.Empty);
+        Assert.That(c.KeyPressed(bound), Is.True, "the pad's bound key clicks");
+        Assert.That(c.KeyPressed(other), Is.False, "the other face button is not the menu action on this sheet");
+        Assert.That(c.KeyPressed(0x39), Is.True, "Space, DefaultKey.xml's row of the action");
+        Assert.That(c.KeyPressed(0x1c), Is.False, "Enter is not bound to it");
+        Assert.That(c.KeyPressed(GamePadKeys.DpadDown), Is.True, "the d-pad steps the cursor");
+        Assert.That(h.RT.Errors, Is.Empty);
+        c.Close();
+        for (int i = 0; i < 120; i++) h.Player.Tick();
+        Assert.That(c.KeyPressed(bound), Is.False, "a closed bar takes nothing (vfunc_55)");
     }
 
     // UIIGuideMovieDialog::OnLoadComplete (@0x1412c3c80, unit_1412c3ac0_uiiguide-moviedialog.cpp:74-79): initData(charCreateGuideMoviePath)
@@ -235,7 +310,7 @@ public class HudSystemBundleTests
         Assert.That(c.Page, Is.EqualTo(0));
         c.MoveCursor(0x94);
         Assert.That(c.Page, Is.EqualTo(pages - 1));
-        Assert.That(c.Key(0x91), Is.False);
+        Assert.That(c.KeyPressed(0x91), Is.False);
         Assert.That(h.RT.Errors, Is.Empty);
         // a name the table knows runs its m_onClick or toggles its dialog, then the bar closes; "OnMove" does neither
         Assert.That(c.OnCallback("OnMove", System.Array.Empty<object>()), Is.True);

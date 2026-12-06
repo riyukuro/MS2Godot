@@ -231,7 +231,7 @@ public partial class LiveSession
             if (player != null && IsInstanceValid(player)) player.EnterIdleOrFall(!CubeCraft.ModelLoaded);
             EndTaxiCall();
         }
-        CubeCraft.Set(m.CubeMode, m.CraftMode, m.Item, Me.Dead);
+        if (CubeCraft.Set(m.CubeMode, m.CraftMode, m.Item, Me.Dead) is { } modeSound) FieldAudio.Instance?.PlayUi(modeSound);   // MyPC::vfunc_135
         GD.Print($"live: SetCraftMode mode {m.CubeMode} craft {m.CraftMode} item {m.Item?.ItemId ?? 0}");
     }
 

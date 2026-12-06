@@ -10,7 +10,8 @@ namespace Ms2.Ui.Hud;
 /// comes back as ExternalInterface.call(id, the entry's layer name), which runs the entry's m_onClick or toggles its dialog and
 /// then closes the menu (vfunc_28 @0x140c1afc0). The entries are the game menu's definitions (<see cref="GameMenuTable"/>).
 /// The ctor sets no open / close tween move (m_80 = 0: no transform saved or loaded) and keys while a text field has the focus (m_5c).
-/// STILL-OPEN: the pad's key codes 0x92-0x95 and action 0x493e2 are the host's to map (the key table has no pad rows here).
+/// The keys come as key table ids: the pad's buttons through <see cref="GamePadKeys"/>, the keyboard's through the host's key map.
+/// STILL-OPEN: m_hasNew (NewBy) is CMeratMarketMan::HasBuyableAdProduct, the only new mark of the table, which is not ported.
 /// </summary>
 public sealed class GamePadMenuController : UiController
 {
@@ -228,19 +229,21 @@ public sealed class GamePadMenuController : UiController
         return true;
     }
 
-    /// <summary>The d-pad keys of vfunc_13 (@0x140b1b230): 0x92 and 0x93 step the row, 0x94 and 0x95 the page. False for any other key
-    /// or without the open movie.</summary>
-    public bool Key(int key)
-    {
-        if (IsClosed || Host?.Entity == null) return false;
-        if (key is >= 0x92 and <= 0x95) { MoveCursor(key); return true; }
-        return false;
-    }
+    /// <summary>The action vfunc_13 asks for (IsActionKeyPressed(0x493e2)): the default pad and keyboard rows bind it (DefaultXboxKey
+    /// X 0x9c, DefaultPSKey 0x9b, DefaultKey Space).</summary>
+    public const long ConfirmAction = 0x493e2;
 
-    /// <summary>The action key 0x493e2 of vfunc_13: the movie's menuClick (opens the current drop-down).</summary>
-    public bool Confirm()
+    /// <summary>
+    /// vfunc_13 (@0x140c1b230) for one pressed key id: a closed dialog (vfunc_55) or one without its movie takes nothing; the pad's
+    /// d-pad keys 0x92-0x95 (<see cref="GamePadKeys"/>) step the cursor (WasKeyPressed, <see cref="MoveCursor"/>); otherwise a key
+    /// the key table binds to <see cref="ConfirmAction"/> calls the movie's menuClick (opens the current drop-down). Any other key
+    /// is left to the next handler (vfunc_13 returns 0). The base UIDialog::vfunc_13 first is the host's Esc walk.
+    /// </summary>
+    public bool KeyPressed(int key)
     {
         if (IsClosed || Host?.Entity == null) return false;
+        if (key is >= GamePadKeys.DpadUp and <= GamePadKeys.DpadRight) { MoveCursor(key); return true; }
+        if (!Host.Model.Keys.IsKeyBoundToAction(key, ConfirmAction)) return false;
         Host.Invoke("menuClick");
         return true;
     }

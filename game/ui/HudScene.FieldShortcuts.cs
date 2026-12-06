@@ -16,9 +16,12 @@ public partial class HudScene
     /// CUIService::ToggleDialog. A key bound to an action that toggles no dialog is left alone. The caller has asked
     /// <see cref="InputBlock.ActionKeys"/> (FUN_141431fc0).
     /// </summary>
-    bool FieldShortcutKey(InputEventKey k)
+    bool FieldShortcutKey(InputEventKey k) => FieldShortcutKeyId(IdOfKey(k));
+
+    /// <summary><see cref="FieldShortcutKey"/> for a key table id: a keyboard key's, or a pad button's (<see cref="GamePadKeys"/>).</summary>
+    bool FieldShortcutKeyId(int key)
     {
-        int id = FieldShortcuts.DialogOfKey(hudModel.Keys, IdOfKey(k), hudModel.IsFeatureEnabled, out long action);
+        int id = FieldShortcuts.DialogOfKey(hudModel.Keys, key, hudModel.IsFeatureEnabled, out long action);
         if (id == 0)
         {
             if (!FieldShortcuts.ArenaClosedBox(action, hudModel.IsFeatureEnabled)) return false;

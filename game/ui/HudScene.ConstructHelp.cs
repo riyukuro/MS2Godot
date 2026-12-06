@@ -42,7 +42,9 @@ public partial class HudScene
         var c = constructHelp = new ConstructHelpDialogController
         {
             PlotMode = () => live == null ? null : live.CubeMap.PlotMode == 1,
-            OwnHomeWithoutHelpers = () => live?.OwnsHome == true && live.CubeMap.Helpers.Count == 0,
+            ServiceReady = () => live != null,
+            OwnHomeWithoutVisitors = () => live != null && live.FieldId is int id && HomeOptionHost.FieldIsHome(assets.Packs, id)
+                && live.OwnsHome && live.CubeMap.Helpers.Count == 0,
         };
         c.GameExit += () => ShowGameExitBox(commonStrings);
         c.GameOption += () => OpenGameOption(0);

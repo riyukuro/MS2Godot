@@ -49,19 +49,26 @@ public partial class HudScene
         if (GamePadMenuOpen) gamePadMenu.Tick((long)Time.GetTicksMsec());
     }
 
-    /// <summary>The pad's d-pad and action key while the bar is open (vfunc_13): up and down 0x92 / 0x93, left and right 0x94 / 0x95,
-    /// the south button 0x493e2. STILL-OPEN: the key table's pad rows are not read, the Godot pad buttons stand in for them.</summary>
+    /// <summary>
+    /// One pressed key for the bar and the pad's field shortcuts, as key table ids. A pad button is its slot's id
+    /// (<see cref="Ms2.Ui.GamePadKeys"/>), read only while the pad option is on (SetGamePadEnabled turns the pad's polling on and
+    /// off, ms2inputservice.cpp:601); a keyboard key is its key id. While the bar is open its vfunc_13 (@0x140c1b230) sees the
+    /// key first, also with a text field focused (m_5c): the d-pad keys step the cursor, a key bound to 0x493e2 clicks
+    /// (<see cref="GamePadMenuController.KeyPressed"/>). A pad key it leaves goes to the field's action key rows by its binding
+    /// (ExecuteActionKey, the same gates as the keyboard's: no text focus, the action keys on, a field scene), where Start's
+    /// default row 800004 toggles the bar. Keyboard keys the bar leaves go on to the normal chain.
+    /// </summary>
     bool GamePadMenuInput(InputEvent e)
     {
-        if (!GamePadMenuOpen || e is not InputEventJoypadButton { Pressed: true } b) return false;
-        return b.ButtonIndex switch
+        if (e is InputEventJoypadButton { Pressed: true } b)
         {
-            JoyButton.DpadUp => gamePadMenu.Key(0x92),
-            JoyButton.DpadDown => gamePadMenu.Key(0x93),
-            JoyButton.DpadLeft => gamePadMenu.Key(0x94),
-            JoyButton.DpadRight => gamePadMenu.Key(0x95),
-            JoyButton.A => gamePadMenu.Confirm(),
-            _ => false,
-        };
+            if (!GameOptions.GamePad.Use) return false;
+            int id = Ms2.Ui.GamePadKeys.KeyOfButton((int)b.ButtonIndex);
+            if (id == 0) return false;
+            if (GamePadMenuOpen && gamePadMenu.KeyPressed(id)) return true;
+            return !UiFocus.IsTyping && Ms2.Ui.InputBlock.ActionKeys && MovieLayerHost.Layers.InFieldScene && FieldShortcutKeyId(id);
+        }
+        if (GamePadMenuOpen && e is InputEventKey { Pressed: true, Echo: false } k) return gamePadMenu.KeyPressed(IdOfKey(k));
+        return false;
     }
 }
