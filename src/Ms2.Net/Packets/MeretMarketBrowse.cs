@@ -269,9 +269,11 @@ public sealed class MeretMarketBrowse {
         bool gms = profile.IsGms2;
         var m = new MeretMarketBrowse { Mode = r.ReadByte() };
         switch (m.Mode) {
-            case 0x65 when !gms: {                          // OnMainPageProducts (:2043)
+            case 0x65: {                                    // OnMainPageProducts (:2043)
                 m.Page = r.ReadByte(); m.Value = r.ReadByte();
-                if (m.Page == 0) {                          // ReadHomePage (:2064): three ReadHomeProductGroup (:2088), then the list
+                // GMS2 has no three product groups on the home page: page 0 is the category page's u8, u8 count and entries (every
+                // recorded GMS2 answer: u8 1, u8 14, 2 empty slots, 4 products, 8 empty slots).
+                if (m.Page == 0 && !gms) {                  // ReadHomePage (:2064): three ReadHomeProductGroup (:2088), then the list
                     m.HomeGroups = new List<MeratProduct>[3];
                     for (int g = 0; g < 3; g++) {
                         int n = r.ReadByte(); m.HomeGroups[g] = new List<MeratProduct>(n);

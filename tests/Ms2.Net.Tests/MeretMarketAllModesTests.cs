@@ -202,6 +202,21 @@ public class MeretMarketAllModesTests {
         Assert.That((h.Page, h.Value, h.HomeGroups.Select(x => x.Count).ToArray(), h.HomeGroups[1][0].Kind, h.Products.Count), Is.EqualTo((0, 1, new[] { 1, 1, 1 }, 1, 1)));
     }
 
+    /// <summary>GMS2 mode 0x65 page 0 has no three product groups: u8 page, u8 value, then the category page's u8, u8 count and the
+    /// entries with their exists byte (the recorded GMS2 home page: u8 1, u8 14, 2 empty slots, 4 products, 8 empty slots). Before, the
+    /// GMS2 home page was left unread and the market's home page stayed black.</summary>
+    [Test]
+    public void Gms2HomePageIsTheEntryList() {
+        var d = P(0x65, w => {
+            w.WriteByte(0); w.WriteByte(10); w.WriteByte(1); w.WriteByte(5);
+            w.WriteByte(0); Entry(w, true, true); Entry(w, true, true); w.WriteByte(0); w.WriteByte(0);
+        });
+        var r = new ByteReader(d);
+        var h = MeretMarketBrowse.Read(r, Gms);
+        Assert.That((h.Known, h.Page, h.Value, h.HomeGroups, h.Count, h.Products.Count, r.Available), Is.EqualTo((true, 0, 10, (List<MeratProduct>[]) null, 5, 2, 0)));
+        Assert.That(h.Products.All(x => x.Kind == 0 && x.Premium != null), Is.True);
+    }
+
     [Test]
     public void SmallModesKeepTheirValues() {
         var rm = Read(P(0x0e, w => { w.WriteInt(0); w.WriteLong(0x7700); w.WriteLong(0x7701); }), Kms);
