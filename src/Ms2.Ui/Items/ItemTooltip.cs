@@ -181,7 +181,7 @@ public sealed partial class ItemTooltip
     /// gives the block's title when the block is not empty (CItemCustomMusicScore::IsEmpty: m_str20 empty), else the name
     /// OnItemInventory mode 7 set (m_strE0) when there is one; every other case the string table name.
     /// </summary>
-    static string MusicTitle(Item item, string name)
+    internal static string MusicTitle(Item item, string name)
     {
         if (item.Record is { HasMusic: true } rec)
         {

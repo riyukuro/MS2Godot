@@ -783,6 +783,36 @@ public partial class InventoryTests
 
     [Test]
     [GameData]
+    public void AnInstrumentItemUsesThroughItsChecksAndOpensTheDialog()
+    {
+        // OpenInstrument @0x140d23c50 (unit_140d1ae30_itemfunctiondispatch.cpp:1873): the checks first, then the use request, then the state 0x2f
+        var packs = Packs();
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        var t = model.Tables;
+        int id = EmotionCastTests.ItemIds(packs).FirstOrDefault(i => t.Items.Get(i)?.FunctionName == "OpenInstrument");
+        if (id == 0) Assert.Inconclusive("no OpenInstrument item in this data");
+        var book = new ItemBook { TabOf = i => i / 10000000, BaseSlots = _ => 48 };
+        book.Apply(new ItemMessage.LoadTab(id / 10000000, new[] { new EquipItem { Id = id, Uid = 52, InventorySlot = 0, Amount = 1, Rarity = 1 } }));
+        var (h, c, _) = Load(model, book);
+        var sent = new List<(long, string)>(); c.View.RequestUse = (u, a) => sent.Add((u, a));
+        var opened = new List<long>(); c.OpenInstrument = it => opened.Add(it.Uid);
+        var raised = new List<string>(); c.Button += raised.Add;
+        bool allowed = false;
+        c.CanOpenInstrument = _ => allowed;
+
+        var item = c.FindItem(52);
+        Assert.That(c.UseItem(item, true), Is.False, "a failed check refuses the use");
+        Assert.That((sent.Count, opened.Count, raised.Count), Is.EqualTo((0, 0, 0)));
+        allowed = true;
+        Assert.That(c.UseItem(item, true), Is.True);
+        Assert.That(sent, Is.EqualTo(new[] { (52L, "") }));
+        Assert.That(opened, Is.EqualTo(new[] { 52L }));
+        Assert.That(raised, Is.Empty, "ported: not raised as unported");
+    }
+
+    [Test]
+    [GameData]
     public void AStickerPackItemAsksWithItsPeriodAndItsYesSendsTheUse()
     {
         // ChatEmoticonAdd @0x140d1fba0 (unit_140d1ae30_itemfunctiondispatch.cpp:1027-1064); the yes is UIMessageBox::FUN_1419fc810

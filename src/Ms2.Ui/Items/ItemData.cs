@@ -187,6 +187,10 @@ public sealed class ItemData
     public string FirstSlot = "";
     /// <summary>The item's own &lt;MusicScore isCustomNote&gt; (GMS2 item files; KMS keeps the flag in musicscore.xml).</summary>
     public bool CustomNote;
+    /// <summary>The item's own &lt;MusicScore&gt; (ItemMusicScore::LoadElement, itemdatastruct.cpp:1883): the play time in milliseconds
+    /// (GetMusicDuration of a table score), the recommended instrument category and the score file's name.</summary>
+    public int MusicPlayTime, MusicRecommendCategory;
+    public string MusicFileName = "";
     /// <summary>ItemMaterial::Load @0x1405473c0 (itemdatastruct.cpp:1086): &lt;material attack&gt;, the CItemData +0x10c a worn
     /// weapon gives a hit sound whose attack has no attackMaterial (CMagic::PlayHitEffects, magicdata.cpp:1709).</summary>
     public int AttackMaterial;
@@ -210,6 +214,12 @@ public sealed class ItemData
         }
         if (env.Element("slots")?.Element("slot") is { } slot) d.FirstSlot = (string)slot.Attribute("name") ?? "";
         d.CustomNote = ((string)env.Element("MusicScore")?.Attribute("isCustomNote"))?.ToLowerInvariant() is "true" or "1";
+        if (env.Element("MusicScore") is { } ms)
+        {
+            Int(ms, "playTime", ref d.MusicPlayTime);
+            Int(ms, "recommendCategoryId", ref d.MusicRecommendCategory);
+            d.MusicFileName = (string)ms.Attribute("fileName") ?? "";
+        }
         if (env.Element("ucc") is { } ucc) d.UccMesh = (string)ucc.Attribute("mesh") ?? "";
         if (env.Element("maid") is { } maid) Int(maid, "maidID", ref d.MaidElementId);
         if (env.Element("Shop") is { } shop) Int(shop, "systemShopID", ref d.SystemShopId);   // GMS2 data only

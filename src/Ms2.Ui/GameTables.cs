@@ -436,6 +436,11 @@ public sealed partial class GameTables
     DungeonCategoryTable dungeonCategories;
     /// <summary>The sub tabs of the dungeon finder (UIDungeonCategoryTable, Table/dungeonCategory.xml), read on the first use; empty without data.</summary>
     public DungeonCategoryTable DungeonCategories => dungeonCategories ??= DungeonCategoryTable.Load(packs);
+    InstrumentTable instruments;
+    /// <summary>The instrument and instrument category tables (CInstrumentDataTable), read on the first use; empty without data.</summary>
+    public InstrumentTable Instruments => instruments ??= packs == null
+        ? InstrumentTable.Of(Array.Empty<InstrumentTable.Instrument>(), Array.Empty<InstrumentTable.Category>())
+        : InstrumentTable.Load(packs);
     DungeonRoomTable dungeonRooms;
     /// <summary>The dungeon room tables (CDungeonRoomTable: dungeonroom.cpp, dungeonrewardcoupon.cpp), read on the first use; empty without data.</summary>
     public DungeonRoomTable DungeonRooms => dungeonRooms ??= packs == null

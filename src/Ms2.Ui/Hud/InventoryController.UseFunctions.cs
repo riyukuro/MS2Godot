@@ -110,10 +110,21 @@ public sealed partial class InventoryController
                 if (OpenBillboard == null) return null;
                 OpenBillboard(item);
                 return true;
+            case "OpenInstrument":      // @0x140d23c50: the checks, the player's state 0x2f (sub-state 0x7d, the dialog), then the use request
+                if (OpenInstrument == null) return null;
+                if (!CanOpenInstrument(item)) return false;
+                if (!FunctionUse(item, "")) return false;
+                OpenInstrument(item);
+                return true;
             default:
                 return null;
         }
     }
+
+    /// <summary>OpenInstrument's checks (feature, player state, place, dialogs open), each failure shows its notice; false refuses the use.</summary>
+    public Func<Item, bool> CanOpenInstrument = _ => true;
+    /// <summary>OpenInstrument's state change: the player enters the play instrument state and the instrument dialog opens. Null: the item is raised as unported.</summary>
+    public Action<Item> OpenInstrument;
 
     /// <summary>UIItemBillBoardDialog (0x4f4f): the install form for a billboard item (InstallBillBoard). Null: the item is raised as unported.</summary>
     public Action<Item> OpenBillboard;
