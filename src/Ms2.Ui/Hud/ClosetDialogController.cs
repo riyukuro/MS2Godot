@@ -107,8 +107,13 @@ public sealed class ClosetDialogController : UiController
         return -1;
     }
 
-    /// <summary>The layer name the dropdown rows and the messages use: s_myInfo_game / _skin / _codi.</summary>
-    public string LayerName(int layer) => Model.Tables.Common(layer switch { 0 => "s_myInfo_game", 1 => "s_myInfo_skin", _ => "s_myInfo_codi" }) ?? "";
+    /// <summary>The layer name the dropdown rows and the messages use: $s_myInfo_game / _skin / _codi, Flash table keys
+    /// (GFxManager::Localize), as the dropdown rows' labels.</summary>
+    public string LayerName(int layer)
+    {
+        string key = layer switch { 0 => "$s_myInfo_game", 1 => "$s_myInfo_skin", _ => "$s_myInfo_codi" };
+        return Host.Player.Translate?.Invoke(key) ?? key;
+    }
 
     string Str(string key) => Model.Tables.Common(key) ?? "";
     string Fmt(string key, params object[] args) => ClientFormat.Format(Str(key), args);
@@ -177,7 +182,7 @@ public sealed class ClosetDialogController : UiController
         for (int i = 0; i < 3; i++)
         {
             if (i == 2 && !Model.IsFeatureEnabled(CostumeFeature)) continue;
-            rows.Add(Host.Obj(("label", "$" + (i switch { 0 => "s_myInfo_game", 1 => "s_myInfo_skin", _ => "s_myInfo_codi" })), ("tabIndex", i)));
+            rows.Add(Host.Obj(("label", i switch { 0 => "$s_myInfo_game", 1 => "$s_myInfo_skin", _ => "$s_myInfo_codi" }), ("tabIndex", i)));
         }
         return DataProvider(rows);
     }

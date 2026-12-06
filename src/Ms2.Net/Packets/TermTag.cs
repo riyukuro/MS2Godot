@@ -64,6 +64,10 @@ public sealed class TermTagStore
     public int RunningCount => running.Count;
     public int FinishedCount => finished.Count;
 
+    /// <summary>True once the login list (mode 0) arrived: before it (and on a server that never sends TermTag, as the GMS2 one) the
+    /// game rule's term tags are not known yet, so a scheduled quest is left undecided instead of refused.</summary>
+    public bool Loaded { get; private set; }
+
     /// <summary>OnPacket: mode 0 adds both lists (std::map insert keeps the first of a repeated name; only the running ones reach
     /// the game rule), 1 starts, 2 ends (Unregister, erase from running, insert into finished).</summary>
     public void Apply(TermTagMessage m)
@@ -71,6 +75,7 @@ public sealed class TermTagStore
         switch (m.Mode)
         {
             case 0:
+                Loaded = true;
                 foreach (var c in m.Finished) finished.TryAdd(c.Name, c);
                 foreach (var c in m.Running) running.TryAdd(c.Name, c);
                 break;
@@ -84,7 +89,7 @@ public sealed class TermTagStore
     }
 
     /// <summary>TermTagManagerCli::Clear (@0x140ad68a0).</summary>
-    public void Clear() { running.Clear(); finished.Clear(); }
+    public void Clear() { running.Clear(); finished.Clear(); Loaded = false; }
 
     /// <summary>CGameRule::GetTermTag / HasTermTag (gamerule.cpp:1296-1328): the running tag of the name, or null.</summary>
     public TermTagContext Running(string name) => running.TryGetValue(name, out var c) ? c : null;

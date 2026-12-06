@@ -101,10 +101,11 @@ public sealed class LiveQuestState : IQuestState, IQuestContext
     public int? MentoringRole => null;
     public bool? Vip => null;
     public bool? HasEquipment(uint[] items) => null;
-    /// <summary>CGameRule::GetTermTag (gamerule.cpp:1296-1328): the running tag the TermTag packet registered; the live game always knows
-    /// the set, a name nothing registered gives no tag.</summary>
+    /// <summary>CGameRule::GetTermTag (gamerule.cpp:1296-1328): the running tag the TermTag packet registered; once the login list arrived
+    /// the set is known and a name nothing registered gives no tag, before it (or on a server that never sends it) the answer is unknown.</summary>
     public (bool Known, TermTag Tag) TermTag(string name) =>
-        (true, Ms2.Net.Packets.TermTagStore.Instance.Running(name) is { } c ? new TermTag(c.Start, c.End, c.CheckCharacterTime) : null);
+        !Ms2.Net.Packets.TermTagStore.Instance.Loaded ? (false, null)
+            : (true, Ms2.Net.Packets.TermTagStore.Instance.Running(name) is { } c ? new TermTag(c.Start, c.End, c.CheckCharacterTime) : null);
     /// <summary>The stamp check of a type 5 quest with eventMission 2 (questmanager_2.cpp:570-575): GetStampEvent(DAT_143ab2fc0), no event
     /// gives 0, else StampEventContext::HasStamp(questId). The session's answer (LiveSession.HasStamp), given as a function so the quest
     /// tests that build this file need no UI assembly.</summary>

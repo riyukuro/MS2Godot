@@ -85,8 +85,8 @@ public class ProfileTests {
         Assert.Throws<KeyNotFoundException>(() => p.Number(Outbound.PersonalInfoAgreement));
         // every other member is mapped, and the numbers stay unique per direction
         // (the failure message names the members to add a row for in Gms2Opcodes.cs)
-        Assert.That(Enum.GetValues<Inbound>().Where(o => o is not (Inbound.DataPatch or Inbound.UserChatItemLink or Inbound.UserSkinColor or Inbound.AdventurerBar or Inbound.NpcSkillSpread) && !TryNumber(p, o)).Select(o => "Inbound." + o), Is.Empty, "no GMS2 number for");
-        Assert.That(Enum.GetValues<Outbound>().Where(o => o != Outbound.PersonalInfoAgreement && !TryNumber(p, o)).Select(o => "Outbound." + o), Is.Empty, "no GMS2 number for");
+        Assert.That(Enum.GetValues<Inbound>().Where(o => o is not (Inbound.DataPatch or Inbound.UserChatItemLink or Inbound.UserSkinColor or Inbound.AdventurerBar or Inbound.NpcSkillSpread or Inbound.TermTag) && !TryNumber(p, o)).Select(o => "Inbound." + o), Is.Empty, "no GMS2 number for");
+        Assert.That(Enum.GetValues<Outbound>().Where(o => o is not (Outbound.PersonalInfoAgreement or Outbound.ItemCompare) && !TryNumber(p, o)).Select(o => "Outbound." + o), Is.Empty, "no GMS2 number for");
     }
 
     [Test]

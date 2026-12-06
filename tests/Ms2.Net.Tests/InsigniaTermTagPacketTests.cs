@@ -42,10 +42,12 @@ public class InsigniaTermTagPacketTests {
 
     [Test] public void StartAndEndMoveTagsBetweenTheSets() {
         var store = new TermTagStore();
+        Assert.That(store.Loaded, Is.False, "no login list yet: the quest rules leave scheduled quests undecided");
         var load = new ByteWriter(); load.WriteByte(0); load.WriteInt(1); load.WriteInt(1);
         Ctx(load, 1, "old", 10, 20, false); Ctx(load, 2, "now", 100, 200, false);
         store.Apply(TermTagMessage.Read(Reader(load)));
         Assert.That((store.RunningCount, store.FinishedCount), Is.EqualTo((1, 1)));
+        Assert.That(store.Loaded, Is.True);
         Assert.That(store.GetEndTime("now"), Is.EqualTo(200));
         Assert.That(store.GetEndTime("old"), Is.EqualTo(20), "a finished tag still has its end time");
         Assert.That(store.GetEndTime("none"), Is.EqualTo(0));
@@ -63,6 +65,7 @@ public class InsigniaTermTagPacketTests {
 
         store.Clear();
         Assert.That((store.RunningCount, store.FinishedCount, store.GetEndTime("next")), Is.EqualTo((0, 0, 0L)));
+        Assert.That(store.Loaded, Is.False, "leaving the game forgets the list");
     }
 
     [Test] public void AnUnknownModeReadsNothing() {

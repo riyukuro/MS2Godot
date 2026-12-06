@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>UINameTagSymbolSettingDialog (uinametagsymbolsettingdialog.cpp) over its movie (needs MS2_DATA): the rows the table
 /// gives the player, the OK that sends Insignia, the cancel, and the table's order and hidden rule.</summary>
+[NonParallelizable]   // sets MsTime's process-wide zone
 [DataFixture]
 public class NametagSymbolSettingTests
 {

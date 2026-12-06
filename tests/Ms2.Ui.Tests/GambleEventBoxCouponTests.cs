@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>UIGambleDialog (uigambledialog.cpp), UIItemEventOpenBoxDialog (uiitemeventopenboxdialog.cpp) and UIRandomCoupon
 /// (uirandomcoupon.cpp) over their movies (needs MS2_DATA): the answers each one gives its movie's callbacks.</summary>
+[NonParallelizable]   // sets MsTime's process-wide zone
 [DataFixture]
 public class GambleEventBoxCouponTests
 {
