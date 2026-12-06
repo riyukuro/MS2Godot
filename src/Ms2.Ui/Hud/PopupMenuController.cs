@@ -681,6 +681,16 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         if (list == null || !Avm2.Rt.ToBoolean(Host.Get(list, "visible"))) ClosePopup();
     }
 
+    /// <summary>vfunc_13 (:1874): Esc with the list shown closes the menu and takes the key. The menu joins the key walk's
+    /// layer 0 at its open (AddToLayer(this, 0), :2527), so it is asked before the dialogs (layer 4) and the field's Esc.
+    /// Its ctor never sets m_5c, so a focused text field skips it (uiswfentitymanager.cpp:313).</summary>
+    public override bool EscapeKey()
+    {
+        if (closed || list == null || !Avm2.Rt.ToBoolean(Host.Get(list, "visible"))) return false;
+        ClosePopup();
+        return true;
+    }
+
     /// <summary>FUN_141a80a50 (:2385): an open menu closes on a disband (7), and on a leader change (8) that leaves the own
     /// character the leader.</summary>
     public void OnPartyMessage(PartyMessage message)

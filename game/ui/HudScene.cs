@@ -2470,6 +2470,8 @@ public partial class HudScene : Node, IUiStageHost
         // (UISwfEntity::vfunc_9), not their layer's, so their keys (Enter, Esc and the rest below) go on, as do the
         // CUIService-level Ctrl+P and the message box's.
         bool field = MovieLayerHost.Layers.InFieldScene;
+        // UIPopUpMenu::vfunc_13: the open popup menu sits in the key walk's layer 0, ahead of every dialog and the field's Esc
+        if (k.Keycode == Key.Escape && !Ms2.Ui.InputBlock.TextFieldFocused() && popupMenu?.EscapeKey() == true) return true;
         if (SkillCompactKeys(k)) return true;
         if (DynamicActionKeys(k)) return true;
         PerformanceKeys(k);                                   // CUIService::FUN_141aec690: left Ctrl+P, the key goes on

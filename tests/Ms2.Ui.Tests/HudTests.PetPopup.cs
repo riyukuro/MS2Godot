@@ -61,4 +61,26 @@ public partial class HudTests
         Assert.That(c.IsClosed, Is.True);
         Assert.That(h.RT.Errors, Is.Empty);
     }
+
+    [Test]
+    [GameData]
+    public void PopupMenuEscapeClosesTheOpenMenuAndTakesTheKey()
+    {
+        // UIPopUpMenu::vfunc_13 (uipartydialog.cpp:1874): Esc with the list shown closes the menu and returns 1, so the
+        // field's Esc (the system menu) does not run; a closed menu leaves the key to the rest
+        var m = Model();
+        var c = new PopupMenuController
+        {
+            SelfCharacterId = 12, ProfileImagePath = (_, _) => "", PlayerInField = _ => true, WorldToMovie = w => (w.X, w.Y),
+            MenuHeightOffset = () => 0,
+        };
+        var h = Load(c, m);
+        Assert.That(c.EscapeKey(), Is.False);
+        c.OpenOnFieldPet(500, true, new PopupMenuTarget { Name = "Pet", Level = 10, World = new(50, 60, 0) }, new PopupPetInfo(7, 12, "Me", 0x1111));
+        Assert.That(c.IsClosed, Is.False);
+        Assert.That(c.EscapeKey(), Is.True);
+        Assert.That(c.IsClosed, Is.True);
+        Assert.That(c.EscapeKey(), Is.False);
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
 }
