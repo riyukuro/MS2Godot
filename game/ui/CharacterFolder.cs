@@ -37,4 +37,10 @@ public sealed class CharacterFolder : ICharacterFolder
         using var f = Godot.FileAccess.Open(dir + "/" + file, Godot.FileAccess.ModeFlags.Write);
         f?.StoreString(text);
     }
+
+    public void Delete(string file)
+    {
+        string path = dir + "/" + file;
+        if (Godot.FileAccess.FileExists(path)) DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(path));
+    }
 }

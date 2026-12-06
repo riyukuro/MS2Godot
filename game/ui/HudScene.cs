@@ -2099,8 +2099,8 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>
     /// UIMessengerBrowser::LoadDefaultWindows (uimessenger.cpp:3149): a chat window (UIMessenger) per
     /// table/default/DefaultMessenger&lt;i&gt;.xml, named messengerdialog&lt;i&gt;.xml, first load; then UIGroupMessengerBrowser,
-    /// the group chat bar, all over the shared log (<see cref="ChatLog"/>). The saved windows of the character folder
-    /// (LoadWindows :3689) are not read yet. A line typed is shown when it comes back as the chat packet (0x1d,
+    /// the group chat bar, all over the shared log (<see cref="ChatLog"/>). LoadWindows (:3689) reads the character folder's
+    /// saved windows first (<see cref="Ms2.Ui.Hud.MessengerBrowser.SavedWindows"/>); the defaults load only when none do. A line typed is shown when it comes back as the chat packet (0x1d,
     /// <see cref="Ms2.Ui.Hud.MessengerBrowser.OnUserChat"/>, wired with the system text); SendChat (:4208) only sends it.
     /// The log's other lines: the welcome line (UISceneGame::vfunc_48, uiscenegame.cpp:187: s_msg_chatting_welcome, or
     /// s_msg_chatting_welcome_pubtest2 while the public test game event runs; game events are not modelled, so the plain
@@ -2109,6 +2109,14 @@ public partial class HudScene : Node, IUiStageHost
     /// (scenestategame.cpp:2836) the item's name (FUN_140529500, only read for a score's title) and MyPC's cube gate
     /// (FUN_141527eb0: m_15e4, set by the cube responses 0x20 / 0x21, not ported) are left out.
     /// </summary>
+    /// <summary>LoadDefaultWindows (:3149): table/default/DefaultMessenger&lt;i&gt;.xml as messengerdialog&lt;i&gt;.xml.</summary>
+    static List<(System.Xml.Linq.XDocument Doc, string Name)> DefaultMessengerFiles(IReadOnlyList<System.Xml.Linq.XDocument> docs)
+    {
+        var r = new List<(System.Xml.Linq.XDocument, string)>(docs.Count);
+        for (int i = 0; i < docs.Count; i++) r.Add((docs[i], $"messengerdialog{i}.xml"));
+        return r;
+    }
+
     void Chat(Control ui)
     {
         var window = ScreenMode.PixelSize(GetWindow());
@@ -2117,16 +2125,17 @@ public partial class HudScene : Node, IUiStageHost
             ChatLog.Model = hudModel;
             if (Ms2Godot.Net.LiveSession.Instance == null) ChatLog.SendPacket = offlineChat = OfflineChat;
             HookChatEmoticon();
-            var docs = hudModel.Tables.DefaultMessengers;
-            for (int i = 0; i < docs.Count; i++)
+            var saved = Ms2.Ui.Hud.MessengerBrowser.SavedWindows(CharacterFolder.ForChosen());
+            var docs = saved.Count > 0 ? saved : DefaultMessengerFiles(hudModel.Tables.DefaultMessengers);
+            foreach (var (doc, file) in docs)
             {
-                var c = new MessengerController(docs[i], $"messengerdialog{i}.xml", true, ChatLog);
+                var c = new MessengerController(doc, file, true, ChatLog);
                 WireMessengerItemPreview(c);
                 messengers.Add((new MovieDialog(assets, c, hudModel, window), c));
             }
             ChatLog.WindowCreated += OnMessengerCreated;
             ChatLog.WindowClosed += OnMessengerClosed;
-            ChatLog.OpenNewTabDialog = () => GD.Print("chat: the tab name dialog (0x4e62) is not in this HUD");
+            WireTalkPanelSetting();
             groupBrowser = NewGroupBrowser();
             groupMessenger = new MovieDialog(assets, groupBrowser, hudModel, window);   // its load opens the joined chats' windows
             if (!welcomeShown)
@@ -2397,6 +2406,7 @@ public partial class HudScene : Node, IUiStageHost
             return;
         }
         if (GamePadMenuInput(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }   // UIGamePadMenuDialog::vfunc_13
+        if (TalkPanelSettingKeys(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }   // UITalkPanelSettingDialog::vfunc_13
         if (ChatKeys(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }
         if (CartoonKeys(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }   // the story book's page keys (HudScene.CartoonBook)
         if (DialogKeys(e))

@@ -16,9 +16,10 @@ namespace Ms2.Ui.Hud;
 /// Return sends the typed line (<see cref="SubmitLine"/>): a slash command through the client's command table
 /// (<see cref="UserCommands"/>), else packet 0x11 to the selected target (<see cref="SendChat"/>, which only sends; the
 /// line shows when the server sends it back).
-/// Not ported yet: the character folder's saved windows (LoadWindows :3689, FUN_141a27570) and saving them (vfunc_4 :638);
-/// the input history; the tab name (0x4e62) and emoticon (0x4f80) dialogs the window opens, the emoticon table and the
-/// character's sticker sets its sends check; the extra components (m_2e0 / m_2f0).
+/// The window saves itself to the character folder (<see cref="SaveTransform"/>, vfunc_4 :638) where the client does, and
+/// <see cref="MessengerBrowser.SavedWindows"/> reads the saved windows back (LoadWindows :3689, FUN_141a27570); the tab
+/// settings dialog (0x4e62) is <see cref="TalkPanelSettingController"/>.
+/// Not ported yet: the extra components (m_2e0 / m_2f0).
 /// </summary>
 public sealed class MessengerController : UiController
 {
@@ -89,6 +90,7 @@ public sealed class MessengerController : UiController
     readonly SortedDictionary<int, int> subjectIndex = new(); // m_subjectIndex: list row -> type
     AsObject textInput, textOutput, buttonBar, subject, emoticonPreview;
     bool scrollEnd;                                           // m_bScrollEnd
+    bool saved = true;                                        // m_80: vfunc_84 clears it, then the window never saves
 
     /// <summary>The window as UIMessengerBrowser makes it: its option document, its name, m_184 (first load) and the browser
     /// (a window of its own when none is given); the window joins the browser's m_windows.</summary>
@@ -142,7 +144,98 @@ public sealed class MessengerController : UiController
         subject = Host.Child("m_subject") as AsObject;
         emoticonPreview = Host.Child("m_chatEmoticonPreview") as AsObject;
         Browser.Model ??= Model;
-        if (doc?.Root is { } root && root.Name.LocalName == "MessengerDialog") LoadConfig(root);
+        // vfunc_5 (:663): a document that loads no tab (vfunc_54 gives 0) runs vfunc_84, which deletes the window's file
+        if (doc?.Root is { } root && root.Name.LocalName == "MessengerDialog" && LoadConfig(root) == 0) DeleteFile();
+    }
+
+    /// <summary>vfunc_84 (:755): m_80 cleared (no more saves) and the window's file in the character folder deleted.</summary>
+    public void DeleteFile()
+    {
+        saved = false;
+        Host?.Folder?.Delete(Name);
+    }
+
+    /// <summary>
+    /// vfunc_4 (@0x141a09320, :638): with m_80 and the movie loaded (m_4c), a document of a "MessengerDialog" root the tabs
+    /// are first put in the bar's order (FUN_141a15970) and vfunc_53 fills; it is saved as the window's file (m_strName) in
+    /// the character folder. UIDialog's close and drag end reach it as the base's do.
+    /// </summary>
+    public override void SaveTransform()
+    {
+        if (!saved || Host?.Entity == null || Host.Folder == null) return;
+        var root = new XElement(TypeName);
+        SyncTabOrder();
+        if (!WriteConfig(root)) return;
+        Host.Folder.Write(Name, new XDocument(root).ToString());
+    }
+
+    /// <summary>
+    /// vfunc_53 (@0x141a098b0, :679): nothing without a tab; the align type and offsets from the window's place
+    /// (FUN_141a0f180), then width and height (GetWidthCeil / GetHeightCeil), offsetX, offsetY (floats, "%g"), alignType,
+    /// tabSelectedIndex and targetSelectedIndex, and a new &lt;Tab&gt; per tab (TalkTab::FUN_141482880); a tab that does not
+    /// write (no name) fails the save.
+    /// </summary>
+    bool WriteConfig(XElement cfg)
+    {
+        if (Tabs.Count == 0) return false;
+        UpdateAlignAndOffset();
+        cfg.SetAttributeValue("width", ((int)Math.Ceiling(Rt.ToNumber(Host.Get(Host.Entity, "width")))).ToString(CultureInfo.InvariantCulture));
+        cfg.SetAttributeValue("height", ((int)Math.Ceiling(Rt.ToNumber(Host.Get(Host.Entity, "height")))).ToString(CultureInfo.InvariantCulture));
+        cfg.SetAttributeValue("offsetX", DialogSettings.FormatG(offsetX));
+        cfg.SetAttributeValue("offsetY", DialogSettings.FormatG(offsetY));
+        cfg.SetAttributeValue("alignType", alignType.ToString(CultureInfo.InvariantCulture));
+        cfg.SetAttributeValue("tabSelectedIndex", tabSelectedIndex.ToString(CultureInfo.InvariantCulture));
+        cfg.SetAttributeValue("targetSelectedIndex", targetSelectedIndex.ToString(CultureInfo.InvariantCulture));
+        foreach (var tab in Tabs)
+        {
+            var e = new XElement("Tab");
+            cfg.Add(e);
+            if (!tab.Write(e, Browser, Model.IsFeatureEnabled)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>FUN_141a15970 (@0x141a15970, :2073): the tabs in the order of the bar's labels (GetLabelAt each row); a label
+    /// with no tab leaves the order as it is.</summary>
+    void SyncTabOrder()
+    {
+        if (buttonBar == null || Host.Get(buttonBar, "dataProvider") is not AsObject dp) return;
+        int n = (int)Rt.ToNumber(Host.Get(dp, "length"));
+        var order = new List<TalkTab>(n);
+        for (int i = 0; i < n; i++)
+        {
+            string label = Host.Get(dp, i.ToString(CultureInfo.InvariantCulture)) is AsObject row && Host.Get(row, "label") is string l ? l : "";
+            var tab = FindTab(label);
+            if (tab == null) return;
+            order.Add(tab);
+        }
+        Tabs.Clear();
+        Tabs.AddRange(order);
+    }
+
+    /// <summary>RenameTab (@0x141a0e9f0, :1127): the bar's first row labelled <paramref name="oldName"/> takes the new label
+    /// (ASButtonBar::FUN_1422e3c70) and the bar validates; the tab takes the new name.</summary>
+    public void RenameTab(string oldName, string newName)
+    {
+        if (oldName == newName) return;
+        var tab = FindTab(oldName);
+        if (tab == null) return;
+        if (buttonBar != null)
+        {
+            int i = BarIndexOf(oldName);
+            if (i >= 0 && Host.Get(buttonBar, "dataProvider") is AsObject dp && Host.Get(dp, i.ToString(CultureInfo.InvariantCulture)) is AsObject row)
+                Host.Set(row, "label", newName);
+            Validate(buttonBar);
+        }
+        tab.Name = newName;
+    }
+
+    /// <summary>vfunc_85 (@0x141a0efa0, :1189): the window takes the mouse or not (mouseEnabled and mouseChildren).</summary>
+    public void SetMouseActive(bool active)
+    {
+        if (Host?.Entity == null) return;
+        Host.Set(Host.Entity, "mouseEnabled", active);
+        Host.Set(Host.Entity, "mouseChildren", active);
     }
 
     static void Attr(XElement e, string name, ref int v)
@@ -301,14 +394,15 @@ public sealed class MessengerController : UiController
     }
 
     /// <summary>vfunc_92 (@0x141a15f60, :2154), eventAdditiveTab: while the tab name dialog is closed, a new tab of the next
-    /// free name (closable, detachable), selected; the state's new tab mode is 2 for this window and the dialog opens.
-    /// The window's save (vfunc_4) is not ported.</summary>
+    /// free name (closable, detachable), selected and saved (vfunc_4); the state's new tab mode is 2 for this window and
+    /// the dialog opens.</summary>
     public void AddAdditiveTab()
     {
         if (!Browser.IsNewTabDialogClosed()) return;
         string name = NewTabName();
         if (!CreateTab(name, 1, 1, 0)) return;
         SelectTabByName(name);
+        SaveTransform();
         Browser.NewTabMode = 2;
         Browser.NewTabWindow = this;
         Browser.OpenNewTabDialog?.Invoke();
@@ -325,7 +419,10 @@ public sealed class MessengerController : UiController
             Browser.OpenNewTabDialog?.Invoke();
         }
         else if (menu == 1 && RemoveTabByName(SelectedTabName))
+        {
             Browser.CloseEmptyWindow(Name);
+            SaveTransform();
+        }
     }
 
     /// <summary>vfunc_98 (@0x141a165c0, :2261), eventAttachTab: the tab moves to the window of that name, which selects it;
@@ -337,8 +434,13 @@ public sealed class MessengerController : UiController
         var target = Browser.FindMessengerByName(window);
         if (target == null) return;
         if (!RemoveTabByName(tab.Name)) return;
-        if (target.InsertTab(tab)) target.SelectTabByName(tab.Name);
+        if (target.InsertTab(tab))
+        {
+            target.SelectTabByName(tab.Name);
+            target.SaveTransform();
+        }
         Browser.CloseEmptyWindow(Name);
+        SaveTransform();
     }
 
     /// <summary>FUN_141a16730 (@0x141a16730, :2283), eventDetachTab: with two tabs or more, the tab leaves this window for a
@@ -350,6 +452,7 @@ public sealed class MessengerController : UiController
         if (!RemoveTabByName(tab.Name)) return;
         Browser.CreateWindowWithTabs(new[] { tab }, x, y, width, height, target);
         ReselectCurrentTab();
+        SaveTransform();
     }
 
     /// <summary>SendEmoticon (@0x141a0fe20, :1416): a usable emoticon goes out as ChatSticker 3 with this window's name and
@@ -392,6 +495,7 @@ public sealed class MessengerController : UiController
             Host.Set(buttonBar, "selectedIndex", tabSelectedIndex);
         }
         UpdateAdditiveButton();
+        SaveTransform();                                      // vfunc_4 (:785)
         scrollEnd = true;
         ReselectCurrentTab();
     }
@@ -493,6 +597,12 @@ public sealed class MessengerController : UiController
     {
         Host.Invoke(c, "invalidate");
         Host.Invoke(c, "validateNow");
+    }
+
+    /// <summary>SetBackgroundAlpha (@0x141a0ebb0, :1156): the dialog's backgroundAlpha.</summary>
+    public void SetBackgroundAlpha(uint alpha)
+    {
+        if (Host?.Entity != null) Host.Invoke("backgroundAlpha", alpha);
     }
 
     /// <summary>ReselectCurrentTab (:1121): vfunc_97 with the bar's selected label.</summary>

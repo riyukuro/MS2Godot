@@ -12,6 +12,9 @@ public interface ICharacterFolder
     /// <summary>The file's text, or null when there is none (TiXmlDocument::LoadFile fails).</summary>
     string Read(string file);
     void Write(string file, string text);
+    /// <summary>DeleteFileA on the folder's file (UIMessenger::vfunc_84, UIMessengerBrowser::FUN_141a27570); nothing when
+    /// there is none.</summary>
+    void Delete(string file) { }
 }
 
 /// <summary>

@@ -77,6 +77,9 @@ public sealed class PanelSetting
     /// <summary>A switch's value (1 = shown).</summary>
     public int this[string element, string key] => switches[element][key];
 
+    /// <summary>A switch set as the tab settings dialog reads it (FUN_141b23ab0); "all" is not recomputed there.</summary>
+    public void Set(string element, string key, int value) => switches[element][key] = value;
+
     /// <summary>
     /// FUN_141482220 (:620), the &lt;PanelSetting&gt; of a tab: "global" into the browser's s_nGlobal (kept when missing), the
     /// notice, system and screen settings, require, subject, and while s_nGlobal is set the screen setting again into the
@@ -176,7 +179,7 @@ public sealed class PanelSetting
 /// UIMessengerBrowser (uimessenger.cpp), the side all chat windows share: the log of chat lines (m_logs, at most 500), the
 /// lines not yet shown (m_pendingLogs), the windows, and the panel statics (s_nGlobal and the shared screen setting
 /// DAT_143adda48, messengerdata.cpp:600). The browser's own movie and its listener slots other than the item gain are not
-/// ported; nor is the font size rewrite of the log (FUN_141a27ad0 :3873). A user's chat line (RecvOp 0x1d) goes in
+/// ported. A user's chat line (RecvOp 0x1d) goes in
 /// through <see cref="OnUserChat"/>, the items lines link (RecvOp 0x1e) through <see cref="OnItemLinks"/>.
 /// </summary>
 public sealed class MessengerBrowser
@@ -1069,6 +1072,7 @@ public sealed class MessengerBrowser
             var w = Windows[i];
             if (w.Name != name || w.Tabs.Count != 0) continue;
             RemoveName(w.Name);
+            w.DeleteFile();                                   // vfunc_84: the window's file goes
             Windows.RemoveAt(i);
             WindowClosed?.Invoke(w);
             return;
@@ -1098,10 +1102,85 @@ public sealed class MessengerBrowser
     /// (the tab menu), 2 = rename the additive one just made.</summary>
     public int NewTabMode;
     public MessengerController NewTabWindow;
-    /// <summary>CUIService::IsDialogClosed(0x4e62), the tab name dialog; it is not ported, so it reads closed.</summary>
+    /// <summary>CUIService::IsDialogClosed(0x4e62), the tab settings dialog (<see cref="TalkPanelSettingController"/>); the
+    /// HUD answers it, closed when nothing does.</summary>
     public Func<bool> IsNewTabDialogClosed = () => true;
-    /// <summary>CUIService::OpenDialog(0x4e62), the tab name dialog (STILL-OPEN: not ported; the HUD logs it).</summary>
+    /// <summary>CUIService::OpenDialog(0x4e62), the tab settings dialog; the HUD opens it.</summary>
     public Action OpenNewTabDialog;
+
+    /// <summary>The messenger state's FUN_141482e50: the new tab mode and window cleared (the tab settings dialog's close).</summary>
+    public void ResetNewTab()
+    {
+        NewTabMode = 0;
+        NewTabWindow = null;
+    }
+
+    /// <summary>SetFontSize (@0x141a25130, :3343): every logged line's size='12' .. size='18' becomes the size
+    /// (FUN_141a27ad0 :3873), then every window redraws its tab (FUN_141a27bf0).</summary>
+    public void SetFontSize(uint size)
+    {
+        for (var n = logs.First; n != null; n = n.Next) n.Value = n.Value with { Msg = ReplaceFontSize(size, n.Value.Msg) };
+        RedrawAll();
+    }
+
+    /// <summary>SetBackgroundAlpha (@0x141a25160, :3350): each window's backgroundAlpha (UIMessenger::SetBackgroundAlpha :1156).</summary>
+    public void SetBackgroundAlpha(uint alpha)
+    {
+        foreach (var w in Windows) w?.SetBackgroundAlpha(alpha);
+    }
+
+    /// <summary>FUN_141a25210 (@0x141a25210, :3367): each window takes the mouse or not (vfunc_85); the tab settings dialog
+    /// turns them off while it is open.</summary>
+    public void SetWindowsActive(bool active)
+    {
+        foreach (var w in Windows) w?.SetMouseActive(active);
+    }
+
+    /// <summary>
+    /// FUN_141a27570 (@0x141a27570, :3809) and LoadWindows (@0x141a26a00, :3689): the character folder's
+    /// messengerdialog&lt;i&gt;.xml, i below 100, each checked: a file without a MessengerDialog or without a Tab, a tab that
+    /// does not read (no tabName) or a tab name already seen (in any file) makes all of them invalid, and then all 100 files
+    /// are deleted. The saved windows load only when they are valid and one of their tabs is additive; else the default
+    /// windows load (LoadDefaultWindows). A file that does not load is skipped. Each loaded file is given with its name.
+    /// </summary>
+    public static List<(XDocument Doc, string Name)> SavedWindows(ICharacterFolder folder)
+    {
+        var loaded = new List<(XDocument Doc, string Name)>();
+        if (folder == null) return loaded;
+        bool valid = true, any = false;
+        var names = new HashSet<string>();
+        for (int i = 0; i < 100 && valid; i++)
+        {
+            string file = "messengerdialog" + i.ToString(CultureInfo.InvariantCulture) + ".xml";
+            var doc = LoadXml(folder.Read(file));
+            if (doc == null) continue;
+            var dialog = doc.Root?.Name.LocalName == "MessengerDialog" ? doc.Root : null;
+            var tabs = dialog?.Elements("Tab").ToList();
+            if (tabs == null || tabs.Count == 0) { valid = false; break; }
+            foreach (var t in tabs)
+            {
+                string name = (string)t.Attribute("tabName") ?? "";
+                if (name.Length == 0 || !names.Add(name)) { valid = false; break; }   // TalkTab::FUN_1414827c0 fails on no name
+                if (int.TryParse((string)t.Attribute("additive"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var additive) && additive != 0)
+                    any = true;
+            }
+            loaded.Add((doc, file));
+        }
+        if (!valid)
+        {
+            for (int i = 0; i < 100; i++) folder.Delete("messengerdialog" + i.ToString(CultureInfo.InvariantCulture) + ".xml");
+            loaded.Clear();
+        }
+        else if (!any) loaded.Clear();
+        return loaded;
+    }
+
+    /// <summary>TiXmlDocument::LoadFile: null when there is no file or it does not parse.</summary>
+    static XDocument LoadXml(string text)
+    {
+        if (text == null) return null;
+        try { return XDocument.Parse(text); } catch (System.Xml.XmlException) { return null; }
+    }
     /// <summary>CUIService::ToggleDialog(0x4f80), the chat emoticon dialog (the HUD's ChatEmoticonDialogController); null does nothing.</summary>
     public Action ToggleEmoticonDialog;
     /// <summary>

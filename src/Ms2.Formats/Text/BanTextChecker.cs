@@ -353,6 +353,12 @@ public sealed class BanTextChecker
     public int CheckMailTitleText(string title, out string message) =>
         Check(title, (Checks)0xd8, default, out message, "s_ban_check_title_err_any_word");
 
+    /// <summary>CBanTextChecker::FUN_140225f70 (@0x140225f70, commonstringtable.cpp:891): CheckTextOption with the types 0xd8 and
+    /// an error package of kind 3 = 0x8bb (s_ban_check_tabname_err_any_word) and kind 4 = 0x8bc; the chat tab name check of the
+    /// talk panel setting dialog (uitalkpanelsettingdialog.cpp:288).</summary>
+    public int CheckTabName(string name, out string message) =>
+        Check(name, (Checks)0xd8, default, out message, "s_ban_check_tabname_err_any_word");
+
     /// <summary>The title package of CheckMusicTitle: kinds 5 to 8 = 0x8bd to 0x8c0.</summary>
     static readonly LimitKeys TitleLimitKeys = new("s_ban_check_title_err_min_length", "s_ban_check_title_err_max_length",
         "s_ban_check_title_err_invalid_char", "s_ban_check_title_err_invalid_char_space");
