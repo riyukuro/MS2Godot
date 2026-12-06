@@ -9,8 +9,8 @@ namespace Ms2Godot.Ui;
 /// CSceneStateGame::OnDarkStream (@0x141734ca0, scenestategame.cpp:8120) and UIDarkStreamResultDialog (0x4ee5,
 /// <see cref="DarkStreamResultDialogController"/>): mode 0 opens the score dialog 0x4ee4 with score 0, mode 1 sets its score (nothing
 /// without the dialog), mode 2 closes 0x4ee4, opens 0x4ee5, SetMode(0) and reads the result. The score dialog is the one of the field
-/// game score board (<see cref="OnShadowExpedition"/>'s FindScoreDialog); the result window closes with the other closable dialogs at the
-/// scene leave, which sends its RequestMoveField like any close (vfunc_67).
+/// game score board (<see cref="OnShadowExpedition"/>'s FindScoreDialog). The result window stays until it is closed (its movie's OnOut, or
+/// Esc closing every closable dialog); that close sends RequestMoveField mode 1 (vfunc_67). A field move does not close it here.
 /// </summary>
 public partial class HudScene
 {
@@ -38,8 +38,7 @@ public partial class HudScene
                 break;
             case DarkStreamPacket.ShowResult:
             {
-                if (ScoreDialogOpen) scoreDialog.Close();
-                if (!hudModel.HasLocalPlayer) return;
+                if (ScoreDialogOpen) scoreDialog.Close();   // mode 2 (scenestategame.cpp:8136-8145) asks for no local player
                 if (!DarkStreamResultOpen) OpenDarkStreamResult();
                 if (!DarkStreamResultOpen) return;
                 darkStreamResult.SetMode(false);

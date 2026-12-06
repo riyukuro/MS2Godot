@@ -336,9 +336,10 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
         int tab = MainTabIndex();
         if (tab == 3)
         {
-            // the selected scroll recipe uses the item (by id; the bag event of a gone item has none: -1 counts)
+            // the selected scroll recipe uses the item, by its string tag (HasStringTag) or its id (FUN_140eb6660); the bag event
+            // of a gone item has none: -1 counts
             if (!Model.IsFeatureEnabled(0x5a) || Model.Tables.EnchantScrolls.FindRecipe(selected) is not { } rec) return;
-            if (itemId < 0 || rec.Ingredients.Any(i => i.ItemId == itemId)) UpdateMagicScrollPage(selected);
+            if (itemId < 0 || ScrollUsesItem(rec, itemId, ItemData)) UpdateMagicScrollPage(selected);
             return;
         }
         if (tab != 1) return;
@@ -843,6 +844,15 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
         page.Add(("goto", warn ? "warn" : "normal"));
         page.Add(("debug", IsDebugMode()));
         Host.Invoke("setPage", Host.Obj(page.ToArray()));
+    }
+
+    /// <summary>FUN_140eb6660's ingredient test: an ingredient whose string tag the item has, or whose id is the item's.</summary>
+    public static bool ScrollUsesItem(EnchantScrollRecipe rec, int itemId, Func<int, Items.ItemData> item)
+    {
+        int tag = item(itemId) is { } d ? ItemTags.ByName(d.StringTag) : 0;
+        foreach (var i in rec.Ingredients)
+            if ((i.Tag != 0 && tag == i.Tag) || i.ItemId == itemId) return true;
+        return false;
     }
 
     /// <summary>The page's count: by the string tag, else by the item id over every rank (FUN_140a5f7b0, FUN_140a5f180(id, 0)).</summary>

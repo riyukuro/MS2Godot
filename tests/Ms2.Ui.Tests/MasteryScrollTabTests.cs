@@ -206,4 +206,19 @@ public class MasteryScrollTabTests
         r.C.ItemCountByTag = _ => 0;
         if (rec.Ingredients.Count > 0) Assert.That(r.C.MaxScrollCraftCount(rec.Id), Is.Zero, "no ingredients");
     }
+
+    [Test]
+    public void AnItemWithAnIngredientsStringTagIsTheRecipesIngredient()
+    {
+        // FUN_140eb6660: the page is redone for an item whose string tag an ingredient asks for, or whose id it is
+        string tagName = "FreeChannelChatCoupon";
+        int tag = ItemTags.ByName(tagName);
+        var rec = new EnchantScrollRecipe { Ingredients = new[] { new MasteryRecipeTable.Ingredient(0, 1, tag), new MasteryRecipeTable.Ingredient(500, 1) } };
+        var data = new Dictionary<int, ItemData> { [700] = new() { StringTag = tagName }, [800] = new() { StringTag = "" } };
+        Func<int, ItemData> item = id => data.GetValueOrDefault(id);
+        Assert.That(tag, Is.Not.Zero);
+        Assert.That(MasteryController.ScrollUsesItem(rec, 700, item), Is.True, "by the string tag");
+        Assert.That(MasteryController.ScrollUsesItem(rec, 500, item), Is.True, "by the id, no item data needed");
+        Assert.That(MasteryController.ScrollUsesItem(rec, 800, item), Is.False);
+    }
 }
