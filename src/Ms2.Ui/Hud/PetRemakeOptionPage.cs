@@ -749,21 +749,29 @@ public sealed class PetRemakeOptionPage : PetSystemTab
         c.NoticeText(Fmt(key, (int)p.Flag, p.Code));
     }
 
-    /// <summary>FUN_140b988d0: the pet's remake count follows the new roll; an item that is gone gives its notice, else the result
-    /// is shown, the lock items listed again and event 11.</summary>
+    /// <summary>FUN_140b988d0 (:1592): the pet's remake count and transfer data follow the new roll (SetRemakeCount,
+    /// CopyTransferFrom); an item that is gone gives its notice, else the result is shown, the lock items listed again and
+    /// event 11.</summary>
     void ShowNext(long uid)
     {
         if (pet?.Record != null && petNext?.Record != null && !ReferenceEquals(pet.Record, petNext.Record))
+        {
             pet.Record.RemakeCount = petNext.Record.RemakeCount;
+            pet.Record.Transfer = petNext.Record.Transfer.Copy();
+        }
         if (c.FindItem(uid) == null) { c.NoticeText(c.T("s_itemremake_error_server_not_in_inven")); return; }
         ShowRemakeResult(pet, petNext);
         RebuildIngredients();
         Notify(IngredientPicked);
     }
 
-    /// <summary>FUN_140b98ad0: a type 0 box naming the item.</summary>
-    void ShowPrevOptionItemNotExist(int itemId) =>
-        Box(Fmt("s_itemremake_error_prev_option_item_not_exist", Model.Tables.ItemName(itemId)));
+    /// <summary>FUN_140b98ad0 (:1609): a type 0 box naming the item, and the same text as a chat line of kind 0x14.</summary>
+    void ShowPrevOptionItemNotExist(int itemId)
+    {
+        string text = Fmt("s_itemremake_error_prev_option_item_not_exist", Model.Tables.ItemName(itemId));
+        Box(text);
+        c.ChatLine(text, TalkKind.SystemNotice);
+    }
 
     public override IEnumerable<string> BagSlotBindings(string bag) => null;
 }

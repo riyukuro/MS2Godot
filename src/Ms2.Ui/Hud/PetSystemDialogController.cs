@@ -106,6 +106,8 @@ public partial class PetSystemDialogController : UiController, IDragSlotOwner
     public Func<string, string> ReplaceWords = s => s;
     /// <summary>The system notice of a text already formatted (the remake errors).</summary>
     public Action<string> NoticeText = _ => { };
+    /// <summary>FUN_1412751b0(text, kind): a chat log line.</summary>
+    public Action<string, int> ChatLine = (_, _) => { };
 
     readonly List<PetSystemTab> tabs = new();
     readonly Dictionary<string, PetSlotBag> bags = new();

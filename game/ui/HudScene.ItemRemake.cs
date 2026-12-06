@@ -83,10 +83,12 @@ public partial class HudScene
         void On(ChangeAttributesPacket p, Maple2.PacketLib.Tools.ByteReader r)
         {
             // TabContentsPetRemakeOption::vfunc_9 (@0x140b94fc0): the pet window's remake tab takes the kind 2 window's answers.
+            // Each window reads the item body from the same start, so both open still read their own copy.
+            int body = r.Position;
             if (PetSystemOpen && petSystem.Current is PetRemakeOptionPage remake)
-                remake.OnPacket(p, held => ItemReader.ReadBodyCopy(r, held, live.GameProfile));
+                remake.OnPacket(p, held => ItemReader.ReadBodyCopy(new Maple2.PacketLib.Tools.ByteReader(r.Buffer, body), held, live.GameProfile));
             if (!ItemRemakeOpen) return;
-            itemRemake.OnPacket(p, held => ItemReader.ReadBodyCopy(r, held, live.GameProfile));
+            itemRemake.OnPacket(p, held => ItemReader.ReadBodyCopy(new Maple2.PacketLib.Tools.ByteReader(r.Buffer, body), held, live.GameProfile));
         }
         live.ChangeAttributesReceived += On;
         unwatchItemRemake = () => live.ChangeAttributesReceived -= On;

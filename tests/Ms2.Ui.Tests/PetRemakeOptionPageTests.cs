@@ -45,6 +45,7 @@ public class PetRemakeOptionPageTests
         public readonly List<IOutPacket> Sent = new();
         public readonly List<MessageBoxData> Boxes = new();
         public readonly List<string> Notices = new();
+        public readonly List<(string Text, int Kind)> Chats = new();
         public readonly List<long> Evolved = new();
         public readonly List<Item> Stored = new();
         public readonly Dictionary<long, Item> Items = new();
@@ -78,6 +79,7 @@ public class PetRemakeOptionPageTests
                 ServerTime = () => 1000,
                 Notice = Notices.Add,
                 NoticeText = Notices.Add,
+                ChatLine = (text, kind) => Chats.Add((text, kind)),
                 PetEvolved = Evolved.Add,
                 Store = Stored.Add,
                 Meso = () => 1_000_000,
@@ -235,6 +237,40 @@ public class PetRemakeOptionPageTests
     }
 
     [Test, GameData]
+    public void TheNewRollCarriesItsTransferDataOverToThePet()
+    {
+        // FUN_140b988d0 (tabcontentspetremakeoption.cpp:1595): CopyTransferFrom(m_petNext) beside the remake count, so a
+        // pet the roll left unbound no longer asks to bind on the next remake.
+        var r = new Rig();
+        var page = r.Picked();
+        r.Items[PetUid].Record.Transfer.Rule = 2;
+        page.OnPetRemakeOption(false);
+        Func<EquipItem, EquipItem> body = held =>
+        {
+            var e = Rig.Body(3, 30)(held);
+            e.Transfer.Rule = 0; e.Transfer.Count = 4;
+            return e;
+        };
+        page.OnPacket(new ChangeAttributesPacket(1) { ApplyUid = PetUid, HasBody = true }, body);
+        Assert.That((page.Pet.Record.Transfer.Rule, page.Pet.Record.Transfer.Count), Is.EqualTo((0, 4)));
+        Assert.That(page.Pet.Record.Transfer, Is.Not.SameAs(page.PetNext.Record.Transfer), "a copy, not the roll's block");
+        Assert.That(page.Pet.Record.RemakeCount, Is.EqualTo(3));
+    }
+
+    [Test, GameData]
+    public void AGonePrevOptionItemGivesItsBoxAndAChatLine()
+    {
+        // FUN_140b98ad0 (:1609): the box and the same text as a chat line of kind 0x14.
+        var r = new Rig();
+        var page = r.Open();
+        page.OnPacket(new ChangeAttributesPacket(6) { Result = 2, ItemId = (int)r.Row.GetItemId() }, null);
+        Assert.That(page.State, Is.EqualTo(1));
+        Assert.That(r.Chats, Has.Count.EqualTo(1));
+        Assert.That(r.Chats[0].Kind, Is.EqualTo(0x14));
+        Assert.That(r.Boxes.Last().Msg, Is.EqualTo(r.Chats[0].Text));
+    }
+
+    [Test, GameData]
     public void AnErrorAnswerGivesItsNoticeAndInputBack()
     {
         var r = new Rig();
@@ -243,6 +279,21 @@ public class PetRemakeOptionPageTests
         page.OnPacket(new ChangeAttributesPacket(5) { Flag = 1, Code = 9 }, null);
         Assert.That(r.C.InputEnabled, Is.True);
         Assert.That(r.Notices, Has.Count.EqualTo(1));
+    }
+
+    [Test, GameData]
+    public void AnErrorWithFlagZeroTakesTheSentRemakeBackToThePick()
+    {
+        var r = new Rig();
+        var page = r.Picked();
+        page.OnPetRemakeOption(false);
+        Assert.That(page.State, Is.EqualTo(4));
+        page.OnPacket(new ChangeAttributesPacket(5) { Flag = 1, Code = 9 }, null);
+        Assert.That(page.State, Is.EqualTo(4), "flag 1 keeps the state (OnRemakeError)");
+        page.OnPacket(new ChangeAttributesPacket(5) { Flag = 0, Code = 9 }, null);
+        Assert.That(page.State, Is.EqualTo(2), "state 4 and flag 0: back to the pick (OnRemakeError)");
+        page.OnPacket(new ChangeAttributesPacket(5) { Flag = 0, Code = 9 }, null);
+        Assert.That(page.State, Is.EqualTo(2), "flag 0 outside state 4 changes nothing");
     }
 
     [Test, GameData]

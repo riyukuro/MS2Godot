@@ -100,6 +100,7 @@ public partial class HudScene
         c.Store = item => StoreRemade(live, item);
         c.ReplaceWords = SidePopupWords();
         c.NoticeText = SystemNoticeText;
+        c.ChatLine = (text, kind) => ChatLog.AddSystemLine(text, kind);
         c.PetBag = () => live.Pets.Inventory;
         c.PlayingScoreUid = () => live.PlayingScoreUid;
         c.InventoryBag = () => inventory?.View;
