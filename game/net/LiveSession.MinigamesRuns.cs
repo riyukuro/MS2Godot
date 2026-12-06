@@ -144,7 +144,7 @@ public partial class LiveSession
                 await Loaded(() => hud.CoupleDanceEvent, "the couple dance event window", "minigames_danceevent.png");
                 break;
             }
-            default: GD.Print($"live: combat: unknown minigames step {step}"); break;
+            default: return false;     // the other minigame windows (marble, cards, maker, arcade, pvp) are LiveSession.Combat.cs's
         }
         return true;
     }
