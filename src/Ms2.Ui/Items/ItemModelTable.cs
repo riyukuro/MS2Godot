@@ -170,6 +170,16 @@ public sealed class ItemModelTable
     readonly PackSet packs;
     readonly Dictionary<int, Dictionary<int, Model>> files = new();
     readonly Dictionary<int, Dictionary<int, IReadOnlyList<Asset>>> assetFiles = new();
+    // GMS2 (no itemmodel/<file>.xml): one itempreset file per preset asked for (PerFileTable.ItemModel), kept per preset
+    readonly Dictionary<int, bool> kmsFiles = new();
+    readonly Dictionary<int, Model> presetModels = new();
+    readonly Dictionary<int, IReadOnlyList<Asset>> presetAssets = new();
+
+    bool KmsFile(int file)
+    {
+        if (!kmsFiles.TryGetValue(file, out var has)) kmsFiles[file] = has = packs.Exists("Xml", $"itemmodel/{file}.xml");
+        return has;
+    }
 
     public static readonly ItemModelTable Empty = new(null);
 
@@ -179,6 +189,12 @@ public sealed class ItemModelTable
     public Model Get(int preset)
     {
         int file = (int)((uint)preset / 100000);                                   // ItemModelData::FUN_14054aec0
+        if (packs != null && !KmsFile(file))
+        {
+            if (!presetModels.TryGetValue(preset, out var pm))
+                presetModels[preset] = pm = PerFileTable.ItemModel(packs, (uint)preset) is { } row ? ModelOf(row) : null;
+            return pm;
+        }
         if (!files.TryGetValue(file, out var models)) files[file] = models = Load(file);
         return models.TryGetValue(preset, out var m) ? m : null;
     }
@@ -187,6 +203,12 @@ public sealed class ItemModelTable
     public IReadOnlyList<Asset> GetAssets(int preset)
     {
         int file = (int)((uint)preset / 100000);
+        if (packs != null && !KmsFile(file))
+        {
+            if (!presetAssets.TryGetValue(preset, out var pa))
+                presetAssets[preset] = pa = PerFileTable.ItemModel(packs, (uint)preset) is { } row ? ParseAssets(row) : Array.Empty<Asset>();
+            return pa;
+        }
         if (!assetFiles.TryGetValue(file, out var byId)) assetFiles[file] = byId = LoadAssets(file);
         return byId.TryGetValue(preset, out var list) ? list : Array.Empty<Asset>();
     }
@@ -199,13 +221,16 @@ public sealed class ItemModelTable
         var doc = PerFileTable.Choose(packs.Exists("Xml", path), () => GameStrings.Parse(packs.Read("Xml", path)), () => PerFileTable.ItemModels(packs, file));    // GMS2: itempreset/
         if (doc == null) return models;
         foreach (var e in doc.Root.Elements("ItemModel"))
-        {
-            int id = ItemData.Atoi((string)e.Attribute("id") ?? "0");
-            var slots = e.Element("slots")?.Elements("slot").Select(x => x.Attribute("name") is { } n ? SlotType(n.Value) : 0).ToList()
-                ?? new List<int>();
-            models[id] = HeadOf(e.Element("customize"), slots);
-        }
+            models[ItemData.Atoi((string)e.Attribute("id") ?? "0")] = ModelOf(e);
         return models;
+    }
+
+    /// <summary>The model of an &lt;ItemModel&gt; row.</summary>
+    internal static Model ModelOf(XElement e)
+    {
+        var slots = e.Element("slots")?.Elements("slot").Select(x => x.Attribute("name") is { } n ? SlotType(n.Value) : 0).ToList()
+            ?? new List<int>();
+        return HeadOf(e.Element("customize"), slots);
     }
 
     Dictionary<int, IReadOnlyList<Asset>> LoadAssets(int file)

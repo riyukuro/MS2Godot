@@ -186,6 +186,31 @@ public static class PerFileTable
         }
     }
 
+    /// <summary>
+    /// The &lt;ItemModel id&gt; row of one GMS2 preset, the shape <see cref="ItemModels"/> gives it: the itempreset file of
+    /// <paramref name="id"/> alone (one file, where the prefix document reads every preset of the prefix: 140 files for the
+    /// first item tooltip's prefix). Null when the pack has no such preset or its file does not parse. Not kept: the
+    /// caller keeps what it builds from the row.
+    /// </summary>
+    public static XElement ItemModel(PackSet packs, long id)
+    {
+        var cache = presets.GetOrCreateValue(packs);
+        string name;
+        lock (cache)
+        {
+            cache.Index ??= PresetIndex(packs.List("Xml"));
+            if (!cache.Index.TryGetValue((int)(id / 100000), out var names)) return null;
+            int i = names.BinarySearch((id, null), PresetOrder);
+            if (i < 0) return null;
+            name = names[i].Name;
+        }
+        XElement file;
+        try { file = PackXml.Parse(packs.Read("Xml", name)).Root; } catch (System.Xml.XmlException) { return null; }
+        return file == null ? null : new XElement("ItemModel", new XAttribute("id", id.ToString(CultureInfo.InvariantCulture)), file.Elements());
+    }
+
+    static readonly Comparer<(long Id, string Name)> PresetOrder = Comparer<(long Id, string Name)>.Create((a, b) => a.Id.CompareTo(b.Id));
+
     sealed class Presets { public Dictionary<int, List<(long Id, string Name)>> Index; public readonly Dictionary<int, XDocument> Docs = new(); }
     static readonly PackCache<Presets> presets = new();
 

@@ -10,7 +10,8 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>
 /// The tables the first item tooltip reads, read the new way, are the ones the XML parse gave (GitHub issue #12): the item
-/// descriptions from their cache file and from the streamed parse, every row and tag.
+/// descriptions from their cache file and from the streamed parse, every row and tag; the GMS2 item models read one preset
+/// file at a time, every preset.
 /// </summary>
 [NonParallelizable]   // sets process-wide hooks the product reads
 [DataFixture]
@@ -101,5 +102,52 @@ public class ItemTooltipTablesTests
             (CacheStore.Of, CacheStore.Logged) = (of, logged);
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
         }
+    }
+
+    // the records hold lists, which compare by reference
+    static string Show(ItemModelTable.Asset a) =>
+        (a with { MaleDummies = [], FemaleDummies = [] }) + "|" + string.Join(";", a.MaleDummies ?? []) + "|" + string.Join(";", a.FemaleDummies ?? []);
+
+    static string Show(ItemModelTable.Model m) => m == null ? "null"
+        : (m with { DefaultColors = [], SlotTypes = [] }) + "|" + string.Join(",", m.DefaultColors ?? []) + "|" + string.Join(",", m.SlotTypes ?? []);
+
+    [Test]
+    [GameData("gms2")]
+    public void PresetRowsAreThePrefixRows()
+    {
+        var packs = new PackSet(DataSets.Dir());
+        var index = PerFileTable.PresetIndex(packs.List("Xml"));
+        Assert.That(index, Is.Not.Empty, "GMS2 data has itempreset files");
+        int presets = 0;
+        foreach (var (prefix, names) in index)
+        {
+            // a preset in two folders (GMS2: 12200212 and 12200213 under 1/17 and 1/22) is the same file twice, so either is the row
+            foreach (var g in names.GroupBy(n => n.Id).Where(g => g.Count() > 1))
+                Assert.That(g.Select(n => Convert.ToHexString(packs.Read("Xml", n.Name))).Distinct().Count(), Is.EqualTo(1), $"preset {g.Key}'s files");
+            var rows = new Dictionary<long, XElement>();
+            foreach (var e in PerFileTable.ItemModels(packs, prefix).Root.Elements("ItemModel")) rows[(long)e.Attribute("id")] = e;   // the table's rule: the later row
+            foreach (var (id, _) in names)
+            {
+                var row = PerFileTable.ItemModel(packs, id);
+                Assert.That(row != null, Is.EqualTo(rows.ContainsKey(id)), $"preset {id}");
+                if (row != null) Assert.That(XNode.DeepEquals(row, rows[id]), Is.True, $"preset {id}");
+                presets++;
+            }
+        }
+        Assert.That(PerFileTable.ItemModel(packs, 999_999_999), Is.Null);
+
+        // the table built per preset gives what it gave from the prefix document
+        var table = new ItemModelTable(packs);
+        foreach (var (prefix, names) in index)
+            foreach (var (id, _) in names)
+            {
+                var row = PerFileTable.ItemModels(packs, prefix).Root.Elements("ItemModel").First(e => (long)e.Attribute("id") == id);
+                var assets = ItemModelTable.ParseAssets(row);
+                var got = table.GetAssets((int)id);
+                Assert.That(got.Count, Is.EqualTo(assets.Count), $"preset {id} assets");
+                for (int i = 0; i < got.Count; i++) Assert.That(Show(got[i]), Is.EqualTo(Show(assets[i])), $"preset {id} asset {i}");
+                Assert.That(Show(table.Get((int)id)), Is.EqualTo(Show(ItemModelTable.ModelOf(row))), $"preset {id}");
+            }
+        TestContext.Out.WriteLine($"{presets} presets");
     }
 }
