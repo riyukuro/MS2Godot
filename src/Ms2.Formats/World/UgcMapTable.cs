@@ -127,6 +127,9 @@ public sealed class UgcMapTable
         public int InstallNpcCount { get; init; }
         /// <summary>indoorSizeType (ugcmapdata_2.cpp:273): the "{w}x{h}x{l}" size an indoor package must fit, empty when absent.</summary>
         public string IndoorSizeType { get; init; } = "";
+        /// <summary>hideEmoticon (XmlQuery bool, ugcmapdata_2.cpp:270): the sale post mark is shown only while this is false
+        /// (cubemapinformationservice_3.cpp:3206).</summary>
+        public bool HideEmoticon { get; init; }
 
         /// <summary>FUN_1408ad2c0: the contract price item is meso (FUN_14053f8c0).</summary>
         public bool IsMeso(Func<int, bool> isMeso) => isMeso != null && isMeso(ContractPriceItemCode);
@@ -157,6 +160,7 @@ public sealed class UgcMapTable
                 TriggerCount = Int(e, "triggerCount"),
                 InstallNpcCount = Int(e, "installNpcCount"),
                 IndoorSizeType = (string)e.Attribute("indoorSizeType") ?? "",
+                HideEmoticon = Bool((string)e.Attribute("hideEmoticon")),
             };
         return groups;
     }

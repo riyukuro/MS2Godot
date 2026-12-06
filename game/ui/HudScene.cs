@@ -2009,6 +2009,7 @@ public partial class HudScene : Node, IUiStageHost
         OpenHomeMenuOnEntry();
         OpenHomeInfoOnEntry();
         OpenHomeResizeOnEntry();
+        HouseMarksOnEntry();
     }
 
     static string ArgField()
@@ -5827,6 +5828,7 @@ public partial class HudScene : Node, IUiStageHost
         LapenshardShieldBarTick();           // UILapenshardShieldBar::vfunc_15
         KillCount?.Process();                // UIKillCount::vfunc_15: hidden once the combo's window passed
         GuildFlagTooltip?.Process();          // UIGuildFlagTooltip::vfunc_15: kept over its object, else taken down
+        houseMark?.Tick();                   // UIHouseMark::vfunc_15 (@0x14198c900): each mark's place, icon and popup
         ActionTooltip?.Process();            // UIActionTooltip::vfunc_15: hidden while busy, else placed
         SystemText?.Process();               // UISystemText::vfunc_15: the timed lines' expiry
         mastery?.Process(Godot.Time.GetTicksMsec());
