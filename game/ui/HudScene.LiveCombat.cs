@@ -143,6 +143,20 @@ public partial class HudScene
     /// <summary><see cref="SendMouse"/> with the left or right button.</summary>
     public void SendMouseScripted(Vector2 at, bool? press, bool right) => SendMouse(at, press, right ? MouseButton.Right : MouseButton.Left);
 
+    /// <summary>The system menu's leave button the way a click takes it (OnLeaveFieldClick @0x141b13880): the menu opened, its
+    /// "leaveInField" box with the RoomExitWaitSecond countdown, whose end sends RequestMoveField 1; whether the field has the
+    /// leave (a map type in its field data) so the box came up.</summary>
+    public bool LeaveFieldScripted()
+    {
+        if (systemMenu == null || systemMenu.IsClosed) OpenSystemMenu();
+        if (systemMenu is not { IsClosed: false } menu || menu.MapType is null) return false;
+        menu.OnLeaveFieldClick();
+        return true;
+    }
+
+    /// <summary>Shuts every dialog (the HUD's CloseAllDialogs, the Esc path's).</summary>
+    public void CloseAllDialogsScripted() => CloseAllDialogs();
+
     /// <summary>Shuts every dialog, then opens one of the everyday windows the way its menu button does (inventory: the guide's
     /// InventoryDialog occurrence, quest: the quest log toggle, sysmenu: the system menu); whether it is open. A live shot of the
     /// same window in two builds compares how the whole swf UI draws.</summary>

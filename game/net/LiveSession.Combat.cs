@@ -327,9 +327,10 @@ public partial class LiveSession
         FieldNpcs.Placed clickNpc = null;         // mclick:hold and mclick:npc's npc
         FieldNpcs.Placed talkAgainNpc = null;     // talkagain's npc, mclick:npc's
         var serverNpcs = new System.Collections.Generic.List<FieldNpcs.Placed>();
-        Action<FieldNpcs.Placed> onNpcAdded = npc => { npcs++; lastNpc = npc; serverNpcs.Add(npc); };
-        live.NpcAdded += onNpcAdded;
         var goneNpcs = new System.Collections.Generic.HashSet<int>();     // object ids removed by the server or counted dead by the kill step
+        // object ids are per field (the next field hands out the last one's ids again): an add is a new npc, alive whatever died under its id before
+        Action<FieldNpcs.Placed> onNpcAdded = npc => { npcs++; lastNpc = npc; serverNpcs.Add(npc); goneNpcs.Remove(npc.ObjectId); };
+        live.NpcAdded += onNpcAdded;
         Action<int> onNpcRemoved = id => goneNpcs.Add(id);
         live.NpcRemoved += onNpcRemoved;
         int questProgress = 0;
@@ -379,6 +380,8 @@ public partial class LiveSession
             if (await live.HomeInfoStep(step, hud, frames, until, Shot, Check)) continue;     // the home info steps (LiveSession.HomeInfoRuns.cs)
             if (await live.LinkStep(step, hud, frames, until, Shot, Check)) continue;     // the text link clicks (LiveSession.LinkRuns.cs)
             if (await live.HarnessStep(step, hud, frames, until, Shot, Check)) continue;     // place, sysshop, displayimage, trigger (LiveSession.HarnessRuns.cs)
+            if (await live.DungeonSweepStep(step, hud, frames, until, Shot, Check, () => FieldServerNpcs().Where(x => HitNpc(x.ObjectId) && Alive(x)).Select(x => x.ObjectId))) continue;     // the dungeon room sweep and the search dialog match (LiveSession.DungeonSweep.cs)
+            if (await live.DungeonMatchStep(step, hud, frames, until, Shot, Check)) continue;
             if (step.StartsWith("warp:"))
             {
                 int entered = 0; void Entered(int map, long ms) => entered++;

@@ -211,6 +211,38 @@ public partial class HudScene
         return DungeonSearchSelectOpen;
     }
 
+    /// <summary>Scripted runs: a page's room set as the picker's OK gives it (SetPageRooms), then the page's find button (OnClickFind).
+    /// False with the dialog closed.</summary>
+    public bool DungeonSearchFindScripted(int page, IEnumerable<uint> roomIds)
+    {
+        if (!DungeonSearchOpen) return false;
+        dungeonSearch.SetPageRooms(page, roomIds);
+        dungeonSearch.OnClickFind(page);
+        return true;
+    }
+
+    /// <summary>Scripted runs: a page's cancel button (SendPartyMode34). False with the dialog closed.</summary>
+    public bool DungeonSearchCancelScripted()
+    {
+        if (!DungeonSearchOpen) return false;
+        dungeonSearch.SendPartyMode34();
+        return true;
+    }
+
+    /// <summary>Scripted runs: one of the sub panel's twelve buttons (OnSubButton). False with the dialog closed.</summary>
+    public bool DungeonSearchSubScripted(int button)
+    {
+        if (!DungeonSearchOpen) return false;
+        dungeonSearch.OnSubButton(button);
+        return true;
+    }
+
+    /// <summary>Scripted runs: the ids the search dialog offers (GetAvailableRooms), empty with it closed.</summary>
+    public uint[] DungeonSearchAvailableScripted() => DungeonSearchOpen ? dungeonSearch.GetAvailableRooms().Select(r => r.Id).ToArray() : [];
+
+    /// <summary>Scripted runs: a common string table text by key ("" when missing).</summary>
+    public string CommonTextScripted(string key) => (menuModel ??= NewModel()).Tables.Common(key) ?? "";
+
     /// <summary>Scripted runs: the state of the room picker, for the log.</summary>
     public string DungeonSearchSelectText() => !DungeonSearchSelectOpen ? "closed" : $"open load={dungeonSearchSelectMovie?.Loaded}";
 

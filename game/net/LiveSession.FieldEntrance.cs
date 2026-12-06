@@ -30,8 +30,12 @@ public partial class LiveSession
     /// <summary>True once an enter state packet arrived; before it the table is not known (a server that never sends it).</summary>
     public bool DungeonEnterStatesKnown => DungeonEnterTable.Known;
 
+    /// <summary>The last FieldEntrance that was not result 0 (a refused entry: its result, limit type and id), for the scripted runs' log.</summary>
+    public (int Result, int Type, int Id)? LastFieldEntranceRefusal { get; set; }
+
     void OnFieldEntrance(FieldEntrance m)
     {
+        if (m.Result != 0) LastFieldEntranceRefusal = (m.Result, m.Type, m.Id);
         if (LiveCheck && m.Result != 0) Godot.GD.Print($"live: FieldEntrance result {m.Result} type {m.Type} id {m.Id}");
         switch (m.Result)
         {
