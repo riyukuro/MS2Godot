@@ -405,5 +405,11 @@ public class EmoticonTests
         e = c.ShowKind(a, MicroGameRpsState.EmoticonKind, MicroGameRpsState.MovieOf(0));
         c.StopActor(new EmoticonController.Actor { ObjectId = 7, IsPc = true });
         Assert.That(e.Active, Is.True);
+        // the next open's removeAll takes the last card off (unloadAndStop + removeChild) before its own loadSwf: one movie shown at a time
+        c.Process(At);
+        for (int i = 0; i < 3; i++) h.Player.Tick();
+        Assert.That(e.Opened, Is.EqualTo("Emo_rpsgame_rock.swf"));
+        Assert.That(Rt.ToNumber(h.Get(holder, "numChildren")), Is.EqualTo(1));
+        Assert.That(h.Invoke(holder, "getChildAt", 0), Is.Not.SameAs(loader));
     }
 }

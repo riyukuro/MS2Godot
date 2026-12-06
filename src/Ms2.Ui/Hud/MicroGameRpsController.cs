@@ -10,8 +10,8 @@ namespace Ms2.Ui.Hud;
 /// onSelectCard(card), the bar's end onSelectTimeUp (the pick goes out, a random one when none was made, GetRandomRange(3, 0)), and
 /// a progress step onRandChat (the own player's random chat line while the round runs).
 /// onRandChat ends in the own PC state's FUN_140b877c0 (the owner's <see cref="RandChat"/>).
-/// STILL-OPEN: the dialog's place (UpdatePosition @0x140e664a0 reads two unrecovered constants relative to the player); the owner
-/// places the dialog.
+/// The place (FUN_140e664a0, from PopUp and from vfunc_15 while the own PC is in state 0x3c) is the stage centre plus the action
+/// tooltip's two Client::Constants offsets, the Y one less 0x32.
 /// </summary>
 public sealed class MicroGameRpsController : UiController
 {
@@ -37,12 +37,42 @@ public sealed class MicroGameRpsController : UiController
     /// <summary>The card the last time-up sent.</summary>
     public int LastSent { get; private set; } = -1;
 
-    /// <summary>PopUp @0x140e66330 (the round's start): no card yet, the movie's popUp.</summary>
+    /// <summary>The Client::Constants offsets FUN_140e664a0 adds to the stage centre (+0xc768 / +0xc7c0, the action tooltip's
+    /// <see cref="ActionTooltipController.OffsetXKey"/> and <see cref="ActionTooltipController.OffsetYKey"/>).</summary>
+    public int OffsetX = ActionTooltipController.DefaultOffsetX, OffsetY = ActionTooltipController.DefaultOffsetY;
+    /// <summary>FUN_140e664a0's Y: the second offset less 0x32.</summary>
+    public const int RaiseY = 0x32;
+    /// <summary>The entity's last place (SetPositionInt).</summary>
+    public (int X, int Y) Place { get; private set; }
+    bool placed;
+
+    /// <summary>PopUp @0x140e66330 (the round's start): no card yet, placed, the movie's popUp.</summary>
     public void PopUp()
     {
         Card = -1;
         Shown = true;
-        if (Host?.Entity != null) Host.Invoke(Host.Entity, "popUp");
+        if (Host?.Entity == null) return;
+        PlaceEntity();
+        Host.Invoke(Host.Entity, "popUp");
+    }
+
+    /// <summary>vfunc_15 @0x140e66110 while the own PC is in state 0x3c (the owner hides the dialog otherwise): placed again.</summary>
+    public void Process()
+    {
+        if (Shown) PlaceEntity();
+    }
+
+    /// <summary>FUN_140e664a0: the stage's half size plus the two offsets, SetPositionInt.</summary>
+    void PlaceEntity()
+    {
+        if (Host?.Entity == null) return;
+        int x = (int)((float)Host.Player.StageW * 0.5f + OffsetX);
+        int y = (int)((float)Host.Player.StageH * 0.5f + (OffsetY - RaiseY));
+        if (placed && Place == (x, y)) return;
+        placed = true;
+        Place = (x, y);
+        Host.Set(Host.Entity, "x", (double)x);
+        Host.Set(Host.Entity, "y", (double)y);
     }
 
     /// <summary>Hide @0x140e663b0.</summary>
@@ -57,7 +87,9 @@ public sealed class MicroGameRpsController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        if (Shown && Host?.Entity != null) Host.Invoke(Host.Entity, "popUp");
+        if (!Shown || Host?.Entity == null) return;
+        PlaceEntity();
+        Host.Invoke(Host.Entity, "popUp");
     }
 
     /// <summary>vfunc_28 @0x140e66080: onSelectCard, onSelectTimeUp, onRandChat.</summary>

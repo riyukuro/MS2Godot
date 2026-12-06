@@ -186,9 +186,10 @@ public sealed class MicroGameRpsState
     /// <summary>
     /// FUN_140b87e00 (@0x140b87e00), the card emotion's end: the mode's result (mode 0..2; the client's 3 indexes past
     /// m_results) takes a random action as m_str, FUN_140b87ad0 shows the cards (the returned outcome's), then a random
-    /// message goes to chat 0x17 and the result's notice. The client picks the message index in the actions' count
-    /// (GetRandomRange(m_actions.GetCount())); with fewer messages than actions that reads past the list, so the index is
-    /// taken in the messages here. Null when the result has no action (nothing is shown).
+    /// message goes to chat 0x17 and the result's notice. The client draws the message index in the actions' count
+    /// (GetRandomRange(m_actions.GetCount())), so with more messages than actions only the first ones are shown; that is
+    /// kept. With fewer messages than actions its index can read past the list; that index wraps into the messages here.
+    /// Null when the result has no action (nothing is shown).
     /// </summary>
     public RpsOutcome? Result(RpsGameData game, Func<int, int> random)
     {
@@ -197,7 +198,8 @@ public sealed class MicroGameRpsState
         if (actions.Count == 0) return null;
         Action = actions[random(actions.Count)] ?? "";
         if (messages.Count == 0) return new RpsOutcome(Card, null, 0);
-        string message = messages[random(messages.Count)];
+        int m = random(actions.Count);
+        string message = messages[m < messages.Count ? m : m % messages.Count];
         int notice = Mode switch { RpsGameData.Draw => NoticeDraw, RpsGameData.Win => NoticeWin, _ => NoticeLose };
         return new RpsOutcome(Card, message, notice);
     }

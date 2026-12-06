@@ -50,6 +50,13 @@ public class MicrogameDialogsTests
         foreach (var m in new[] { "popUp", "hide" }) Assert.That(h.Has(h.Entity, m), Is.True, m);
         c.PopUp();
         Assert.That(c.Shown, Is.True);
+        // FUN_140e664a0: the stage centre plus OffsetActionTooltipX/Y (defaults 50, -30), the Y one less 0x32
+        Assert.That(c.Place, Is.EqualTo((960 + 50, 540 - 30 - 0x32)));
+        Assert.That(Rt.ToNumber(h.Get(h.Entity, "x")), Is.EqualTo(1010));
+        Assert.That(Rt.ToNumber(h.Get(h.Entity, "y")), Is.EqualTo(460));
+        h.Player.StageW = 1280; h.Player.StageH = 720;
+        c.Process();   // vfunc_15 places it again
+        Assert.That(c.Place, Is.EqualTo((640 + 50, 360 - 30 - 0x32)));
         Assert.That(c.OnCallback("onSelectCard", new object[] { 1 }), Is.True);
         Assert.That(c.OnCallback("onSelectTimeUp", None), Is.True);
         Assert.That(sent, Is.EqualTo(new MicrogameSend[] { new RpsPlayCard(1) }));

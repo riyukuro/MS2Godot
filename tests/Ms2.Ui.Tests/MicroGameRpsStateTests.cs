@@ -105,13 +105,14 @@ public class MicroGameRpsStateTests
         s.PlayCard(RpsGameData.Lose, 0, 0, g);
         var picks = new List<int>();
         var o = s.Result(g, n => { picks.Add(n); return n - 1; });
-        Assert.That(o, Is.EqualTo(new RpsOutcome(0, "s_lose_b", MicroGameRpsState.NoticeLose)));
+        Assert.That(o, Is.EqualTo(new RpsOutcome(0, "s_lose_a", MicroGameRpsState.NoticeLose)));
         Assert.That(s.Action, Is.EqualTo("Lose_A"));
-        // the message index is drawn in the messages' count (2), not the actions' (1)
-        Assert.That(picks, Is.EqualTo(new[] { 1, 2 }));
+        // the message index is drawn in the actions' count (1), as the client does: the second message is never picked
+        Assert.That(picks, Is.EqualTo(new[] { 1, 1 }));
 
         s = Round();
         s.PlayCard(RpsGameData.Win, 1, 0, g);
+        // two actions, one message: the client's index 1 reads past the messages; it wraps to the one message here
         Assert.That(s.Result(g, n => n - 1), Is.EqualTo(new RpsOutcome(1, "s_win", MicroGameRpsState.NoticeWin)));
         Assert.That(s.Action, Is.EqualTo("Win_B"));
 

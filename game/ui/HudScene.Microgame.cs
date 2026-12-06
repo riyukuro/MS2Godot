@@ -149,12 +149,13 @@ public partial class HudScene
         unwatchMicrogame = null;
     }
 
-    /// <summary>The per frame part: the hide checks (UIMicroGameRps::vfunc_15 / UIMicroGameCoupleDance::ShouldHide: the player left the
+    /// <summary>The per frame part: the hide checks and the dialog's place (UIMicroGameRps::vfunc_15 / UIMicroGameCoupleDance::ShouldHide: the player left the
     /// micro game state; both hides do nothing once hidden) and the event window's banner button.</summary>
     void MicrogameTick()
     {
         if (microgame == null) return;
         if (microRps != null && microgame.State != MicrogameManager.StateRps) microRps.Hide();
+        else microRps?.Process();
         if (microDance != null && microDance.Mode == 0 && microgame.State != MicrogameManager.StateDance) microDance.Hide();
         if (coupleDanceEventMovie != null) coupleDanceEvent?.RefreshBannerButton();
     }
@@ -205,6 +206,8 @@ public partial class HudScene
         {
             Send = p => Net.LiveSession.Instance?.SendMicrogame(p),
             RandChat = RpsRandomChat,
+            OffsetX = ActionTooltip?.OffsetX ?? ActionTooltipController.DefaultOffsetX,
+            OffsetY = ActionTooltip?.OffsetY ?? ActionTooltipController.DefaultOffsetY,
         };
         c.Unloaded += () => FreeMovie(ref microRpsMovie);
         return microRps = c;
