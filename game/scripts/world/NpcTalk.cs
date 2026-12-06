@@ -153,6 +153,8 @@ public sealed partial class NpcTalk : Node
 
     /// <summary>The talk's reward list (UITalkManager's CTalkRewardData, FUN_141082d60); null without the window.</summary>
     public Ms2.Ui.Hud.TalkCinematicController.TalkReward TalkRewardData => side?.Reward;
+    /// <summary>The talk window's side (UITalkCinematic), for the dialogs that change its script or page while open.</summary>
+    public TalkCinematicController Cinematic => side;
 
     /// <summary>IsDialogOpen(0x4e98), set by the HUD that has the gamble dialog.</summary>
     public Func<bool> GambleDialogOpen = () => false;

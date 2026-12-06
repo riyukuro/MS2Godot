@@ -18,10 +18,29 @@ public sealed class MaidBook
     public event Action StatusChanged;
     /// <summary>UserMaid mode 4 with the npc object id: the open maid dialog's UpdateProperty (:165-170).</summary>
     public event Action<int> PropertyChanged;
+    /// <summary>UserMaid mode 3: the open manufacture dialog's SetTitle, and FillRecipeList(0) when the affinity level
+    /// (m_nOrder) rose (maidmanager.cpp:145-153); the argument is that rise.</summary>
+    public event Action<bool> MaidUpdated;
+    /// <summary>UserMaid modes 1-3 and MaidCraftItem modes 1-3: the open manufacture status window refills
+    /// (FUN_1412dc3c0, maidmanager.cpp:180-187, manufacturemanager.cpp:280-287).</summary>
+    public event Action ManufactureChanged;
 
     public int FieldCount => field.Count;
     public int UserCount => user.Count;
     public IReadOnlyCollection<ManufactureRecord> Crafts => crafts.Values;
+    /// <summary>CManufactureManager::FUN_140d513c0: whether any manufacture record is held (the guide's maid craft line).</summary>
+    public bool HasManufacture => crafts.Count != 0;
+
+    /// <summary>CUserMaidManager's map in key order (std::map of the uid), as the status window walks it.</summary>
+    public IEnumerable<MaidRecord> UserMaids()
+    {
+        var keys = new List<long>(user.Keys);
+        keys.Sort();
+        foreach (var k in keys) yield return user[k];
+    }
+
+    /// <summary>CManufactureManager::FUN_140d51370: the manufacture record of a key.</summary>
+    public bool TryGetCraft(long id, out ManufactureRecord craft) => crafts.TryGetValue(id, out craft);
 
     /// <summary>CFieldMaidManager::OnPacket (@0x14127e250): mode 0 sets the maid by its uid, mode 1 removes the uid.</summary>
     public void Apply(FieldMaidPacket packet)
@@ -42,15 +61,19 @@ public sealed class MaidBook
             case UserMaidPacket.List l:
                 user.Clear();
                 foreach (var m in l.Maids) user[m.Uid] = m;
-                break;
+                return;
             case UserMaidPacket.Add a: user[a.Maid.Uid] = a.Maid; break;
             case UserMaidPacket.Update u:
+                bool rose = user.TryGetValue(u.Maid.Uid, out var old) && old.Level < u.Maid.Level;
                 user[u.Maid.Uid] = u.Maid;
                 StatusChanged?.Invoke();
+                MaidUpdated?.Invoke(rose);
                 break;
             case UserMaidPacket.Remove r: user.Remove(r.Uid); break;
-            case UserMaidPacket.Property p: PropertyChanged?.Invoke(p.NpcObjectId); break;
+            case UserMaidPacket.Property p: PropertyChanged?.Invoke(p.NpcObjectId); return;
+            default: return;
         }
+        ManufactureChanged?.Invoke();
     }
 
     /// <summary>CManufactureManager::OnPacket's record modes: the list replaces every record, a set keeps one by its key, a
@@ -62,10 +85,12 @@ public sealed class MaidBook
             case MaidCraftItemPacket.List l:
                 crafts.Clear();
                 foreach (var c in l.Crafts) crafts[c.Id] = c;
-                break;
+                return;
             case MaidCraftItemPacket.Set s: crafts[s.Craft.Id] = s.Craft; break;
             case MaidCraftItemPacket.Remove r: crafts.Remove(r.Id); break;
+            default: return;
         }
+        ManufactureChanged?.Invoke();
     }
 
     /// <summary>CFieldMaidManager::RemoveAllMaids: the world's unload (worldservice_1.cpp:10017) empties the field maids.</summary>

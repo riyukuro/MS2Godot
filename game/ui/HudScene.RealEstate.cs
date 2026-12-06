@@ -50,6 +50,7 @@ public partial class HudScene
         live.UgcMapHomeSet += onUgcMap;
         BindHomeAccess(live);
         BindMaid(live);
+        BindManufacture(live);
         var unbindHousingPoint = BindHousingPoint(live);
         unbindRealEstate = () =>
         {
@@ -69,6 +70,7 @@ public partial class HudScene
         unbindRealEstate = null;
         UnbindHomeAccess();
         UnbindMaid();
+        UnbindManufacture();
     }
 
     /// <summary>The game menu's buttons that are not menu rows (GameMenuController.Button).</summary>

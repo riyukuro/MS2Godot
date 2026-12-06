@@ -34,8 +34,8 @@ public partial class LiveSession
         UserMaidReceived?.Invoke(packet);
     }
 
-    /// <summary>CManufactureManager::OnPacket: the records are kept; the manufacture windows (0x4ec0, 0x4ec9) have no port, so
-    /// the result and reward modes are logged only.</summary>
+    /// <summary>CManufactureManager::OnPacket: the records are kept (the open status window 0x4ec9 refills on them); the HUD
+    /// gives the result and reward modes to the open manufacture dialog (0x4ec0).</summary>
     void OnMaidCraftItem(MaidCraftItemPacket packet)
     {
         GD.Print($"live: maid craft item {packet}");

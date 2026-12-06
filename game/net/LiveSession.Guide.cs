@@ -243,6 +243,7 @@ public partial class LiveSession
         public override int CountItemsOfType(int itemType) =>
             s.GuideHud is { } hud ? s.Items.CountOfType(itemType, s.GuideItemTypeOf(hud), ServerTime) : 0;
         /// <summary>CGuideConditionDesignItem::vfunc_3 (unit_1413a8370.cpp:332) over the inventory's items.</summary>
+        public override bool HasManufacture => s.Maids.HasManufacture;   // CManufactureManager::FUN_140d513c0
         public override bool HasDesignItem(int itemType) =>
             s.GuideHud is { } hud && s.Items.HasDesignItem(itemType, s.GuideItemTypeOf(hud), s.guideItemMesh, ServerTime);
         public override int? ContinentCode => s.FieldId is int id ? s.GuideFieldData(id)?.ContinentCode : null;

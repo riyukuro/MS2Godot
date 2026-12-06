@@ -421,6 +421,46 @@ public sealed class TalkCinematicController : UiController
         return true;
     }
 
+    /// <summary>
+    /// ModifyScript (@0x141b1a8e0, :326): with a page shown, the movie loaded and the page typed, "modifyScript" with the page's
+    /// illust (the current content's, FUN_141b1bfe0) and the new script; the sound is the voice at the talk npc. The manufacture
+    /// dialog's maid lines (UIManufactureDialog) go through it. False when nothing was shown.
+    /// </summary>
+    public bool ModifyScript(string script, string sound)
+    {
+        if (shown == null || !loaded || !talkComplete) return false;
+        if (Host?.Entity == null) return false;
+        var page = Host.Obj();
+        Illust(page, shown);
+        Host.Set(page, "script", script ?? "");
+        Host.Invoke("modifyScript", page);
+        if (!string.IsNullOrEmpty(sound)) PlayVoice?.Invoke(sound);
+        return true;
+    }
+
+    /// <summary>
+    /// ShowMaidRewardPage (@0x141b1b000, :397): with a page shown, the movie loaded and at least one item, "modifyReward" with
+    /// the title, mood, affinityExp, maidJackpot and reward1.. = the items as slots "&lt;type name&gt;_&lt;i&gt;" (0x11, 0x800).
+    /// </summary>
+    public bool ShowMaidRewardPage(IReadOnlyList<Item> items, string title, string mood, string affinityExp, bool jackpot)
+    {
+        if (shown == null || !loaded || items == null || items.Count == 0) return false;
+        if (Host?.Entity == null) return false;
+        var page = Host.Obj();
+        Host.Set(page, "title", title ?? "");
+        Host.Set(page, "mood", mood ?? "");
+        Host.Set(page, "affinityExp", affinityExp ?? "");
+        Host.Set(page, "maidJackpot", jackpot ? 1 : 0);
+        for (int i = 0; i < items.Count; i++)
+        {
+            string key = $"{TypeName}_{i}";
+            ItemSlot(items[i], key);
+            Host.Set(page, $"reward{i + 1}", key);
+        }
+        Host.Invoke("modifyReward", page);
+        return true;
+    }
+
     /// <summary>FUN_141b1b8b0 (:477): the state reset and the entity's "hide" (gotoAndPlay, asmovieclip.cpp:111).</summary>
     void Hide()
     {

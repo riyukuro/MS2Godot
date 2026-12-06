@@ -19,6 +19,7 @@ public partial class HudScene
         if (string.Equals(dialog, "CloseGambleDialog", StringComparison.OrdinalIgnoreCase)) { CloseGambleDialog(); return; }   // :1152
         if (beautyTalk != null && beautyTalk.Run(dialog, argument)) return;   // BeautyShopDialog / BeautyStyleDialog (uitalkcinematic.cpp:1186-1193): not queued
         if (string.Equals(dialog, "CloseMaidDialog", StringComparison.OrdinalIgnoreCase)) { CloseMaidDialog(); return; }   // CloseDialog(0x4e9d) (:1167)
+        if (string.Equals(dialog, "CloseManufactureDialog", StringComparison.OrdinalIgnoreCase)) { CloseManufactureDialog(); return; }   // CloseDialog(0x4ec0) (:1182)
         Ms2Godot.Net.LiveSession.Instance?.TalkDialogs.Dispatch(dialog, argument);
     }
 
@@ -57,6 +58,7 @@ public partial class HudScene
         || string.Equals(dialog, ItemTreasureMapDialogController.Name, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, ItemRemakeOptionDialogController.Bag, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, MaidDialogTypeName, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(dialog, ManufactureDialogTypeName, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, UnlimitedEnchantDialogController.Name, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, ItemEnchantTransformDialogController.Name, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, "WeddingInvitationDialog", StringComparison.OrdinalIgnoreCase)
@@ -90,6 +92,12 @@ public partial class HudScene
             if (World.NpcTalk.Current?.TalkingNpc is not { MaidUid: not 0 } npc) return false;
             SetMaidDialogNpc(npc.ObjectId, npc.MaidUid);
         }
+        else if (string.Equals(dialog, ManufactureDialogTypeName, StringComparison.OrdinalIgnoreCase))
+        {
+            // OpenManufactureDialog (:1171-1180): only for a talking maid npc; SetNpcAndManufactureId(object id, maid uid)
+            if (World.NpcTalk.Current?.TalkingNpc is not { MaidUid: not 0 } npc) return false;
+            SetManufactureNpc(npc.ObjectId, npc.MaidUid);
+        }
         else if (string.Equals(dialog, "WeddingHallReservationDialog", StringComparison.OrdinalIgnoreCase))
         {
             if (!PrepareWeddingReservation(argument)) return false;   // no package for the talk npc: the action ends (:1229-1244)
@@ -118,6 +126,10 @@ public partial class HudScene
         else if (string.Equals(dialog, MaidDialogTypeName, StringComparison.OrdinalIgnoreCase))
         {
             if (!MaidDialogOpen) OpenMaidDialog();
+        }
+        else if (string.Equals(dialog, ManufactureDialogTypeName, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!ManufactureDialogOpen) OpenManufactureDialog();
         }
         else if (string.Equals(dialog, UnlimitedEnchantDialogController.Name, StringComparison.OrdinalIgnoreCase)) OpenUnlimitedEnchant();
         else if (string.Equals(dialog, ItemEnchantTransformDialogController.Name, StringComparison.OrdinalIgnoreCase)) OpenEnchantTransform();

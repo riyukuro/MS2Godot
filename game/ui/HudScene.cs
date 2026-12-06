@@ -4209,6 +4209,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == PetSystemDialogController.UiId) TogglePetSystem();     // entry 39 "pet", key row 400035
         else if (id == Ms2.Ui.Shop.MeratMarketDialogController.UiId) ToggleMeratMarket();   // entry 15 "ugcshop"
         else if (id == UgcCameraDialogController.DialogId) ToggleUgcCamera();   // key row 400008, the menu's OnCamera
+        else if (id == ManufactureStatusController.UiId) ToggleManufactureStatus();   // key row 400019
     }
 
     // ---- character window: uimyinfodialog run by its own ActionScript, UIMyInfoDialog's C++ side as MyInfoController --
@@ -5840,6 +5841,7 @@ public partial class HudScene : Node, IUiStageHost
         ugc?.Update();             // CUgcManager::Update: the picked file's refresh
         ugcItemEdit?.Tick();       // UIUGCItemEditDialog vfunc_72: the design list refresh
         TickMeratMarkets();
+        TickManufacture();         // UIManufactureDialog and UIManufactureStatus vfunc_72
         if (blueprintCreate is { IsClosed: false } bpc) bpc.Tick();    // UIItemBlueprintCreateDialog vfunc_72: the create button's enable
         if (uploadDialog is { IsClosed: false } upload) upload.Tick();     // UIUGCImageUploadDialog::vfunc_72
         if (guild is { IsClosed: false }) guild.Tick();     // UIGuildDialog::vfunc_72 (@0x1419614e0): UpdateSkillInfo, PurgeExpiredRequests

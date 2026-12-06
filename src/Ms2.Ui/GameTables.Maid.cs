@@ -9,6 +9,11 @@ public sealed record MaidDescData(int MaidId, string Specialty, string Title, st
     string Height, string Weight, string SpecialDetail, string Like, string Hate, string Hobby, string OwnerName, string BelongTo,
     string SpecialTitle, string Background);
 
+/// <summary>MaidManufactureMsg (CMaidManufactureMsgTable::Load @0x14067f920, maid.cpp:534-565): one &lt;Message&gt; row of the
+/// string folder's MaidManufactureMessage.xml, each text through ReplaceObjectWords.</summary>
+public sealed record MaidManufactureMsgData(int MaidId, string SelectItem, string CraftRequest, string CraftCancel, string ReceiveItem,
+    string ReceiveJackpot, string NotEnoughIngredient, string Expired);
+
 /// <summary>MaidIngredient (maidgradejockpottable.cpp:153-178): an item id, or for a value that is not a number the item tag
 /// (GetTagByName) whose item GetItemId gives.</summary>
 public sealed record MaidIngredientData(int ItemId, int Tag, int Count);
@@ -60,6 +65,32 @@ public sealed partial class GameTables
             maidDescs = built;
         }
         return maidDescs.TryGetValue(maidId, out var d) ? d : null;
+    }
+
+    Dictionary<int, MaidManufactureMsgData> maidManufactureMsgs;
+    /// <summary>CMaidManufactureMsgTable::Find (@0x14067fd60): the manufacture lines of a maid id, null for none. With several
+    /// string languages the first that has the row is used. Read on first use.</summary>
+    public MaidManufactureMsgData MaidManufactureMsg(int maidId)
+    {
+        if (maidManufactureMsgs == null)
+        {
+            var built = new Dictionary<int, MaidManufactureMsgData>();
+            foreach (var lang in strings?.Languages ?? Array.Empty<string>())
+            {
+                string entry = $"string/{lang}/maidmanufacturemessage.xml";
+                if (packs == null || !packs.Exists("Xml", entry)) continue;
+                if (Xml(entry)?.Root is not { Name.LocalName: "ms2" } root) continue;
+                foreach (var e in root.Elements("Message"))
+                {
+                    string S(string n) => ReservedWords.ReplaceObjectWords((string)e.Attribute(n) ?? "");
+                    int id = Ms2.Ui.Items.ItemData.Atoi((string)e.Attribute("MaidID") ?? "");
+                    built.TryAdd(id, new MaidManufactureMsgData(id, S("SelectItem"), S("CraftRequest"), S("CraftCancel"), S("RecieveItem"),
+                        S("RecieveJackpot"), S("NotEnoughIgd"), S("Expired")));
+                }
+            }
+            maidManufactureMsgs = built;
+        }
+        return maidManufactureMsgs.TryGetValue(maidId, out var m) ? m : null;
     }
 
     /// <summary>CMaidExpTable (maid.cpp:358-405): Table/MaidExp.xml's &lt;Exp Level Exp&gt; rows. Load fails (no rows) when the

@@ -33,6 +33,8 @@ public static class GameMenuBindings
         0x4efd,
         // entry 15 "ugcshop" (FUN_14193b630), after CTradeManagerEx::CanStartTrade
         0x4ec1,
+        // the manufacture status window (0x4ec9): the key row 400019
+        0x4ec9,
         // the cash attendance window (0x4eb9): entry 53
         0x4eb9,
         // the stamp board (0x4f33): entry 37's action opens it, the toggle by id is the same opener
@@ -88,7 +90,6 @@ public static class GameMenuBindings
     /// <summary>Key rows whose dialog has no game menu entry and is not ported, by dialog id.</summary>
     public static readonly IReadOnlyDictionary<int, string> KeyOnlyNotPorted = new Dictionary<int, string>
     {
-        [0x4ec9] = "key row 400019: not ported",
     };
 
     /// <summary>Whether a key row's dialog is answered by the HUD or listed as not ported (every other id is unbound).</summary>

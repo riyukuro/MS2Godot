@@ -1574,6 +1574,7 @@ public sealed partial class GameTables
             // built whole, then published by one write: a thread that finds the field set reads every row (GameTables.Shared)
             var built = new Dictionary<int, (int SalaryType, int Salary)>();
             var salaries = new Dictionary<int, (int, int)>();
+            var npcs = new Dictionary<int, int>();
             if (TableXml("maidsalary.xml")?.Root is { Name.LocalName: "ms2" } sr)
                 foreach (var e in sr.Elements("key"))
                     salaries[Ms2.Ui.Items.ItemData.Atoi((string)e.Attribute("id") ?? "")] = (Ms2.Ui.Items.ItemData.Atoi((string)e.Attribute("SalaryType") ?? ""),
@@ -1583,10 +1584,20 @@ public sealed partial class GameTables
                 {
                     int id = Ms2.Ui.Items.ItemData.Atoi((string)e.Attribute("MaidID") ?? "");
                     built[id] = salaries.GetValueOrDefault(id);
+                    npcs[id] = Ms2.Ui.Items.ItemData.Atoi((string)e.Attribute("NPCID") ?? "");
                 }
+            maidNpcs = npcs;
             maidInfos = built;
         }
         return maidInfos.TryGetValue(maidId, out var r) ? r : null;
+    }
+
+    Dictionary<int, int> maidNpcs;
+    /// <summary>MaidInfo::npcId (maid.h:96, "NPCID", maid.cpp:437): the npc a MaidProperty row shows; null for no row.</summary>
+    public int? MaidNpcId(int maidId)
+    {
+        if (MaidInfo(maidId) is null) return null;
+        return maidNpcs.TryGetValue(maidId, out var n) ? n : null;
     }
 
     Dictionary<int, string> maidSpecialties;
