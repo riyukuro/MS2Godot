@@ -156,7 +156,7 @@ public class PetComposePageTests
 
         r.Host.Set(r.Host.Child("m_buttonBar"), "selectedIndex", 0);
         for (int i = 0; i < 5; i++) r.Host.Player.Tick();
-        Assert.That(page.Root, Is.Null, "vfunc_4 on the change");
+        Assert.That(page.Root, Is.Null, "left: the root dropped (the client keeps m_ui until vfunc_1)");
         Assert.That(page.Cards, Is.Empty);
         Assert.That(r.C.Bags, Is.Empty, "each part's bags dropped");
     }
@@ -274,16 +274,25 @@ public class PetComposePageTests
         long expArg = r.ExpData.FunctionArgInt(0, 0);
         Assert.That(page.ComputeGains(), Is.EqualTo((pb + 2 * expArg, px)));
 
-        long exp = 40 + pb + 2 * expArg + px;
-        ushort level = 3;
+        // FUN_140cb5300, checked from its result, not by a copy of its loop: the needs of the levels passed plus the exp left
+        // give the total, and under the max the exp left is short of the next level's need.
+        long total = 40 + pb + 2 * expArg + px;
         var ll = (ushort)pet.Data.LevelLimit;
-        for (long need = r.Model.Tables.PetExp.Need(level, pet.Rarity, ll); need > 0 && need <= exp; need = r.Model.Tables.PetExp.Need(level, pet.Rarity, ll))
+        var (level, exp) = page.Projected();
+        uint max = r.Model.Tables.PetMaxLevel;
+        Assert.That(level, Is.GreaterThanOrEqualTo((ushort)3));
+        long spent = 0;
+        for (ushort l = 3; l < level; l++) spent += r.Model.Tables.PetExp.Need(l, pet.Rarity, ll);
+        if (level < max)
         {
-            exp -= need;
-            level++;
+            Assert.That(spent + exp, Is.EqualTo(total), "the gains spent on the levels passed, the rest kept");
+            Assert.That(exp, Is.LessThan(r.Model.Tables.PetExp.Need(level, pet.Rarity, ll)), "stops short of the next need");
         }
-        if (level >= r.Model.Tables.PetMaxLevel) (level, exp) = ((ushort)r.Model.Tables.PetMaxLevel, 0);
-        Assert.That(page.Projected(), Is.EqualTo((level, exp)));
+        else
+        {
+            Assert.That((level, exp), Is.EqualTo(((ushort)max, 0L)), "at the max the exp is dropped");
+            Assert.That(spent, Is.LessThanOrEqualTo(total));
+        }
 
         Assert.That(r.C.OnCallback("OnPetEnchant", Array.Empty<object>()), Is.True);
         var sent = (PetComposeRequest)r.Sent.Single();

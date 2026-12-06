@@ -106,7 +106,8 @@ public sealed class PetEvolutionPage : PetSystemTab
         }
     }
 
-    /// <summary>vfunc_4 (@0x140aca7e0): the pet cleared, the lists emptied, each part's bags dropped.</summary>
+    /// <summary>vfunc_4 (@0x140aca7e0): the pet cleared, the lists emptied, each part's bags dropped. The client keeps m_ui until
+    /// vfunc_1; ours drops the root here so an answer after the tab change writes nothing into the old tab's clip.</summary>
     public override void Leave()
     {
         uidPet = 0;
@@ -397,7 +398,10 @@ public sealed class PetEvolutionPage : PetSystemTab
 
     string Meso(long n) => ClientFormat.Format(c.Id(MesoFormat), PetSystemDialogController.Num(n));
 
-    string ItemName(Item item) => new ItemTooltip(Model, 0).Name(item);
+    /// <summary>CItem::FUN_140528160 (item.cpp:2313): the item's name in its rarity's colour (the three name fields, :570, :641,
+    /// :718).</summary>
+    string ItemName(Item item) =>
+        $"<FONT color='#{Model.Tables.Items.TextColor(item.Rarity):x}'>{new ItemTooltip(Model, 0).Name(item)}</FONT>";
 
     /// <summary>FUN_140ac8a00: with the player and the pet the target's card bag; no need: notice{frame "notice", s_pet_evolution_max,
     /// bagId}; else selectPetCard{frame "select", itemName, itemLevel, meso 0, petEvolutionPoint, bagId, resultMsg, requirePoint,

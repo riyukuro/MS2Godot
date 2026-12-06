@@ -126,6 +126,7 @@ public class PetEvolutionPageTests
         public object Enchant => Host.Child("m_petEnchant", C.Evolution.Root);
         public string Text(string name) => Text(Host.Child(name, Enchant));
         public string Text(object clip) => Rt.ToString(Host.Get(Host.Child("textField", clip), "text"));
+        public string Html(string name) => Rt.ToString(Host.Get(Host.Child("textField", Host.Child(name, Enchant)), "htmlText"));
     }
 
     [Test, GameData]
@@ -144,7 +145,7 @@ public class PetEvolutionPageTests
 
         r.Host.Set(r.Host.Child("m_buttonBar"), "selectedIndex", 0);
         for (int i = 0; i < 5; i++) r.Host.Player.Tick();
-        Assert.That(page.Root, Is.Null, "vfunc_4 on the change");
+        Assert.That(page.Root, Is.Null, "left: the root dropped (the client keeps m_ui until vfunc_1)");
         Assert.That(page.Cards, Is.Empty);
         Assert.That(r.C.Bags, Is.Empty, "each part's bags dropped");
         Assert.That(r.Model.ItemSlots.ContainsKey(PetEvolutionPage.ResultSlot), Is.False, "the preview slot dropped");
@@ -164,8 +165,12 @@ public class PetEvolutionPageTests
         Assert.That(r.C.Bags[PetEvolutionPage.IngredientBag].Entries, Is.EqualTo(page.Pool));
         Assert.That(r.C.Bags[PetEvolutionPage.TargetBag].Entries, Is.EqualTo(new[] { (PetUid, 1) }));
         Assert.That(r.Sounds, Does.Contain(PetEvolutionPage.ClickSound));
-        string name = new ItemTooltip(r.Model, 0).Name(r.Items[PetUid]);
-        Assert.That(r.Text("m_itemName"), Is.EqualTo(name));
+        var it = r.Items[PetUid];
+        string plain = new ItemTooltip(r.Model, 0).Name(it);
+        string color = $"{r.Model.Tables.Items.TextColor(it.Rarity) & 0xffffff:x6}";
+        Assert.That(r.Text("m_itemName"), Is.EqualTo(plain));
+        Assert.That(r.Html("m_itemName"), Does.Contain("FONT").IgnoreCase.And.Contain(color).IgnoreCase,
+            "CItem::FUN_140528160: the name in the rarity's colour");
         Assert.That(page.BarText(1, r.Need), Is.EqualTo(ClientFormat.Format("{0}/{1}", 1, r.Need)));
 
         var pet = r.Items[PetUid];

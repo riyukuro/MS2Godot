@@ -101,7 +101,8 @@ public sealed class PetComposePage : PetSystemTab
         }
     }
 
-    /// <summary>vfunc_4 (@0x140cb4150): the gains and the pet cleared, the lists emptied, each part's bags dropped.</summary>
+    /// <summary>vfunc_4 (@0x140cb4150): the gains and the pet cleared, the lists emptied, each part's bags dropped. The client keeps
+    /// m_ui until vfunc_1; ours drops the root here so an answer after the tab change writes nothing into the old tab's clip.</summary>
     public override void Leave()
     {
         gainBase = gainBonus = 0;
@@ -114,7 +115,7 @@ public sealed class PetComposePage : PetSystemTab
         root = null;
     }
 
-    /// <summary>vfunc_1 (@0x140cb3f50): each part's bags dropped (vfunc_1 -> vfunc_2), m_ui = 0, the gains 0.</summary>
+    /// <summary>vfunc_1 (@0x140cb4050): each part's bags dropped (vfunc_1 -> vfunc_2), m_ui = 0, the gains 0.</summary>
     public override void Destroy()
     {
         DropBags();
@@ -174,7 +175,7 @@ public sealed class PetComposePage : PetSystemTab
             if (item?.Data != null && ItemTags.ByName(item.Data.StringTag) == PetExpTag) candidates.Add(item.Uid);
     }
 
-    /// <summary>RebuildPool (@0x140cb59a0): pool and selection emptied; with the pet each card but the summoned one and the pet
+    /// <summary>RebuildPool (@0x140cb5970): pool and selection emptied; with the pet each card but the summoned one and the pet
     /// (count 1), then each candidate likewise with its available count.</summary>
     void RebuildPool()
     {
