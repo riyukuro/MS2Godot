@@ -86,6 +86,8 @@ public class ChatStickerPacketTests
         Assert.That(BytesOf(ChatStickerRequest.SetFavorite(5, true)), Is.EqualTo(new byte[] { 5, 5, 0, 0, 0 }));
         Assert.That(BytesOf(ChatStickerRequest.SetFavorite(5, false)), Is.EqualTo(new byte[] { 6, 5, 0, 0, 0 }));
         Assert.That(BytesOf(ChatStickerRequest.Send(5, "a", 2)), Is.EqualTo(new byte[] { 3, 5, 0, 0, 0, 1, 0, (byte)'a', 0, 2 }));
+        // UIGroupMessenger::SendMessengerMode4 (@0x14194ade0, uigroupmessenger.cpp:905): u8 4, i32 id, the window's name, no chat type
+        Assert.That(BytesOf(ChatStickerRequest.SendInGroup(5, "a")), Is.EqualTo(new byte[] { 4, 5, 0, 0, 0, 1, 0, (byte)'a', 0 }));
     }
 
     static ByteReader Bytes(ChatStickerRequest p, out int length)
