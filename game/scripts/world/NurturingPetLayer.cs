@@ -48,6 +48,8 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
     readonly string questTag;
     readonly float offset;
     readonly Dictionary<FunctionCubes.Pet, Tracked> pets = new();
+    readonly List<Tracked> dropping = new();            // Unbind's copy of the tracked pets, reused
+    static readonly NodePath ModelPath = "Body/Model";
     readonly Dictionary<SlimeEventBarController.Actor, Tracked> byActor = new();
     readonly Func<SlimeEventBarController.Actor, (float, float, float)?> project;
     FunctionCubes cubes;
@@ -130,7 +132,9 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
         cubes.PetAdded -= OnPetAdded;
         cubes.PetRemoved -= OnPetRemoved;
         cubes.NurtureChanged -= OnNurtureChanged;
-        foreach (var t in pets.Values.ToList()) Drop(t);
+        dropping.AddRange(pets.Values);
+        foreach (var t in dropping) Drop(t);
+        dropping.Clear();
         cubes = null;
     }
 
@@ -151,7 +155,7 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
         if (actor == null) return;
         var t = new Tracked
         {
-            Cube = cube, Pet = pet, Actor = actor, Row = row, Model = actor.Root.GetNodeOrNull<Node3D>("Body/Model"),
+            Cube = cube, Pet = pet, Actor = actor, Row = row, Model = actor.Root.GetNodeOrNull<Node3D>(ModelPath),
             BarActor = new SlimeEventBarController.Actor { ObjectId = pet.ObjectId, Offset = offset },
         };
         pets[pet] = t;
