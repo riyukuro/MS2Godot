@@ -44,8 +44,9 @@ public partial class HudScene
         if (selectSuperChatMovie != null) { selectSuperChatMovie.Host.Unload(); selectSuperChatMovie.QueueFree(); selectSuperChatMovie = null; }
         var c = new SelectSuperWorldChatController
         {
-            CategoryItems = () => inventory?.CategoryItems(7) ?? Array.Empty<Ms2.Ui.Items.Item>(),
-            HaveCount = (id, rarity) => inventory?.BagCountOf(id, rarity) ?? 0,
+            // the client's one bag (Unk_Inventory), read with the inventory window closed too
+            CategoryItems = () => Ms2.Ui.Hud.InventoryController.CategoryItems(live?.Inventory, hudModel.Tables.Items, 7),
+            HaveCount = (id, rarity) => Ms2.Ui.Hud.InventoryController.BagCountOf(live?.Inventory, id, rarity),
             SelectedItemId = () => live?.OwnSuperChatId ?? 0,
             Send = r => live?.SendSuperWorldChat(r),
         };

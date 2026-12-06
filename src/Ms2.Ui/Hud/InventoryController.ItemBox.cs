@@ -1,4 +1,5 @@
 using Ms2.Quest;
+using Ms2.Net.Packets;
 using Ms2.Ui.Items;
 
 namespace Ms2.Ui.Hud;
@@ -35,13 +36,16 @@ public sealed partial class InventoryController
 
     /// <summary>Unk_Inventory::FUN_140a5f180(id, rarity) (@0x140a5f180, inventory.cpp:782): the bag count of the id; a rarity other than 0
     /// counts only the items of that rarity. STILL-OPEN: PC::CanUseItem's skip, as in <see cref="BagCountOf(int)"/>.</summary>
-    public int BagCountOf(int itemId, int rarity)
+    public int BagCountOf(int itemId, int rarity) => BagCountOf(View, itemId, rarity);
+
+    /// <summary><see cref="BagCountOf(int, int)"/> over a bag view: the client reads its one Unk_Inventory, which a dialog reaches
+    /// without the inventory window open.</summary>
+    public static int BagCountOf(InventoryView view, int itemId, int rarity)
     {
-        if (itemId == 0 || View == null) return 0;
-        if (rarity == 0) return BagCount(itemId);
+        if (itemId == 0 || view == null) return 0;
         int n = 0;
-        foreach (var c in View.Cells(View.TabOfItem(itemId)))
-            if (!c.Empty && c.ItemId == itemId && FindItem(c.Uid) is { } o && o.Rarity == rarity) n += c.Amount;
+        foreach (var c in view.Cells(view.TabOfItem(itemId)))
+            if (!c.Empty && c.ItemId == itemId && (rarity == 0 || view.FindByUid(c.Uid) is { } o && o.Rarity == rarity)) n += c.Amount;
         return n;
     }
 
@@ -55,11 +59,14 @@ public sealed partial class InventoryController
 
     /// <summary>Unk_Inventory::GetItemUidsInCategory (@0x140a609a0, inventory.cpp:998) then FindItemByUid: the items of the
     /// category's slots in slot order; none for a category outside 0..14.</summary>
-    public IEnumerable<Item> CategoryItems(int category)
+    public IEnumerable<Item> CategoryItems(int category) => CategoryItems(View, Model?.Tables.Items, category);
+
+    /// <summary><see cref="CategoryItems(int)"/> over a bag view (the client's one Unk_Inventory, the window open or not).</summary>
+    public static IEnumerable<Item> CategoryItems(InventoryView view, ItemDataTable table, int category)
     {
-        if (category < 0 || category >= 15 || View == null) yield break;
-        foreach (var c in View.Cells(category))
-            if (!c.Empty && FindItem(c.Uid) is { } item) yield return item;
+        if (category < 0 || category >= 15 || view == null || table == null) yield break;
+        foreach (var c in view.Cells(category))
+            if (!c.Empty && view.FindByUid(c.Uid) is { } e && ToItem(e, table) is { } item) yield return item;
     }
 
     /// <summary>Unk_Inventory::FUN_140a5f7b0(tag, 0) (inventory.cpp:835, GetItemCountByTag): the count of every bag item whose data
