@@ -290,7 +290,7 @@ public class UgcItemEditDialogTests
     [Test] public void TheRenameBoxStartsTheNextUpload() {
         var r = new Rig();
         r.Ready();
-        r.C.ShowRenameBox("Cap");
+        r.C.ShowRenameBox(Ms2.Ui.Items.Item.Create(r.C.Model.Tables.Items, 11100001, 1));
         Assert.That(r.Boxes, Has.Count.EqualTo(1));
         Assert.That(r.Boxes[0].Type, Is.EqualTo(0x11));
         var before = r.M.Current;
@@ -305,7 +305,7 @@ public class UgcItemEditDialogTests
         var r = new Rig();
         r.C.EditItemUid = 77;
         r.Ready();
-        r.C.ShowRenameBox("Cap");
+        r.C.ShowRenameBox(Ms2.Ui.Items.Item.Create(r.C.Model.Tables.Items, 11100001, 1));
         r.Boxes[0].InvokeCallback(0, null);
         Assert.That(r.Closed(), Is.True);
     }

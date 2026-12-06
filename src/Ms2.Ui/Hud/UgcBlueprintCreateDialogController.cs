@@ -59,10 +59,9 @@ public sealed class UgcBlueprintImageViewer : IUgcViewer
 /// </list>
 /// STILL-OPEN: the item upload's post (FUN_141882020, the SOAP item upload, through <see cref="SendItemUpload"/>), SaveIconImage (the icon's
 /// copy, <see cref="SaveIconImage"/>), the fee text's currency icon (FUN_1418fec00), the item entry's owner name (a common resource),
-/// the item-gained chat line of OnItemEditComplete (FUN_1412750f0(item, count, 0x2ba, 0x2b9), uiitemblueprintcreatedialog.cpp:5319;
-/// ChatLog.AddItemLine skips UGC items, so it is not the same line), the feature 0xe9 host, and the caller of
-/// <see cref="OnItemEditComplete"/>: CUgcManager::OnBlueprintLookChanged @0x14188e930 (ugcmanager_4.cpp:3672-3694), the UGC packet's
-/// mode 0x10 (a CUgcBlueprintImageProxy and a CUgcItemLook), which Ms2.Net does not decode yet.
+/// the made item's SetName of the common resource's +0xd8 name (uiitemblueprintcreatedialog.cpp:5314, the resource is not decoded)
+/// and the feature 0xe9 host. <see cref="OnItemEditComplete"/> is called by CUgcManager::OnBlueprintLookChanged @0x14188e930
+/// (ugcmanager_4.cpp:3672-3694, the UGC packet's mode 0x10) through the host.
 /// </summary>
 public sealed class UgcBlueprintCreateDialogController : UiController
 {
@@ -325,12 +324,16 @@ public sealed class UgcBlueprintCreateDialogController : UiController
     /// OnItemEditComplete (@0x140c36b40): the server's made item; with this dialog's own upload current and its image set, the result box
     /// (type 0x11) shows the item with the name; its first button clears the made item and closes the dialog.
     /// </summary>
+    /// <summary>The host's item-gained chat line (MessengerBrowser.AddTakeItemLine); unset, none.</summary>
+    public Action<Ms2.Ui.Items.Item, uint> ItemLine;
+
     public bool OnItemEditComplete(Ms2.Ui.Items.Item item)
     {
         if (item == null || Upload == null || Manager.Current != Upload || Upload.File == null) return false;
         MadeItem = item;
         string name = Name();
         var box = MessageBoxQueue.Create(0x11, ByKey("s_blueprint_msg_item_edit_complete"), null, "");
+        ItemLine?.Invoke(item, item.Count);   // FUN_1412750f0(item, count, 0x2ba, 0x2b9) (:5319)
         box.SetItemEntry(item, EntryName(name), 1, 0, -1, -1, 1, Model.Tables.Items.TextColor);
         box.Callback = (r, _) =>
         {

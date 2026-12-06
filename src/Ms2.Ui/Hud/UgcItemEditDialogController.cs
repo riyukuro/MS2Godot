@@ -64,8 +64,8 @@ public sealed class UgcItemViewer : IUgcViewer
 /// is wired. STILL-OPEN openers: the game menu's design button (FUN_14193bbe0, uigamemenudialog.cpp:1881: the terms box 0x1e with
 /// the cartoon and web buttons of FUN_141900c80, uicommon.cpp:1416, first), the message box answer FUN_1419fb630 (uimessagebox.cpp:1270),
 /// the cube palette (uiugccubepalettedialog.cpp:1912-1943) and the blueprint item use with ugc uid 0 (itemfunctiondispatch.cpp:999-1001).
-/// STILL-OPEN answers: <see cref="ShowRenameBox"/>'s caller CUgcManager::OnItemLookChanged (UGC modes 0xd-0xf, ugcmanager_4.cpp:3665-3667,
-/// not decoded) and ClearItemName (the result 0x7c, ugcmanager_4.cpp:3825). The make result (<see cref="OnMakeResult"/>) arrives through
+/// <see cref="ShowRenameBox"/> is called by CUgcManager::OnItemLookChanged (UGC modes 0xd-0xf, ugcmanager_4.cpp:3665-3667) through the
+/// host. STILL-OPEN answers: ClearItemName (the result 0x7c, ugcmanager_4.cpp:3825). The make result (<see cref="OnMakeResult"/>) arrives through
 /// UgcManager.ShowUploadResult.
 /// </summary>
 public sealed class UgcItemEditDialogController : UiController, IMessageBoxListener
@@ -149,8 +149,8 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
     /// <summary>m_nDirty: bit 2 the design list needs updateDesignData.</summary>
     public int Dirty;
     public bool EventSale;
-    /// <summary>The made item's name while the rename box is up.</summary>
-    public string MadeItem { get; private set; }
+    /// <summary>m_spMadeItem: the made item while the rename box is up.</summary>
+    public Ms2.Ui.Items.Item MadeItem { get; private set; }
     static long uidSeed;
 
     string ByKey(string key) => Model.Tables.Common(key) ?? "";
@@ -555,18 +555,20 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
     }
 
     /// <summary>
-    /// ShowRenameBox (@0x141b45180): only for an upload of kind 1, 2 or 7; the made item's name box (type 0x11, the cube
-    /// text for kind 2); yes starts the next upload (a failed start closes) and an edit closes, a new design starts again.
-    /// STILL-OPEN: the box's item image and SetItemEntry of the made item (the item comes with OnItemLookChanged, not decoded).
+    /// ShowRenameBox (@0x141b45180, uiugcitemeditdialog.cpp): only for an upload of kind 1, 2 or 7 with its image file (GetImage); the
+    /// made item's box (type 0x11, the cube text for kind 2) with the item entry under the name field's text; yes starts the next
+    /// upload (a failed start closes) and an edit closes, a new design starts again. STILL-OPEN: the made item's SetName of the common
+    /// resource's upload folder (the resource is not decoded).
     /// </summary>
-    public void ShowRenameBox(string itemName)
+    public void ShowRenameBox(Ms2.Ui.Items.Item item)
     {
+        if (item == null) return;
         var up = Manager.Current;
-        if (up == null || up.Kind is not (1 or 2 or 7)) return;
-        MadeItem = itemName ?? "";
+        if (up == null || up.Kind is not (1 or 2 or 7) || up.File == null) return;
+        MadeItem = item;
         string text = up.Kind == 2 ? ByKey("s_msg_ugc_item_edit_complete_cube") : Model.Tables.Common(0x2ee) ?? "";
         var box = MessageBoxQueue.CreateWithCallback(text, 0x11, OnRenameBox);
-        box.AddStringArg(MadeItem);
+        box.SetItemEntry(item, ItemName(), 1, 0, -1, -1, 1, Model.Tables.Items.TextColor);
         ShowData(box);
     }
 

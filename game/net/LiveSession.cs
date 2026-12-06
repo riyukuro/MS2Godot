@@ -702,6 +702,10 @@ public partial class LiveSession : Node
     public readonly ServerKeyTable KeyTable = new();
     /// <summary>Raised after a KeyTable packet was applied (its mode: 0 load, 7 pages).</summary>
     public event Action<int> KeyTableChanged;
+    /// <summary>OnItemLookChanged's dialog step (ugcmanager_4.cpp:3665-3667): the look mode and the own bag item with its new look.</summary>
+    public event Action<byte, EquipItem> UgcItemLookApplied;
+    /// <summary>OnBlueprintLookChanged's dialog step (ugcmanager_4.cpp:3691-3693): the own bag item with its new look.</summary>
+    public event Action<EquipItem> UgcBlueprintLookApplied;
     /// <summary>Raised for the daily reset packet (RecvOp 0x10B, no body), after the quest refresh count went back to 0.</summary>
     public event Action DailyReset;
     /// <summary>Raised after a Mentoring packet (0x10A) went through the book, with its mode.</summary>
@@ -4138,6 +4142,8 @@ public partial class LiveSession : Node
                 {
                     case UgcProfileImage pi: OnProfileImage(pi); break;
                     case UgcSetMode sm: ProfileImageService.Images.Mode = sm.Value; GD.Print($"live: ugc mode {sm.Value}"); break;
+                    case UgcItemLookChanged il: OnUgcItemLook(il); break;
+                    case UgcBlueprintLookChanged bl: OnUgcBlueprintLook(bl); break;
                     case var other: GD.Print($"live: ugc mode 0x{other.Mode:x2} (not read)"); break;
                 }
             }
@@ -4227,6 +4233,28 @@ public partial class LiveSession : Node
     /// (UIUGCEventDispatcher vfunc_1). The PC's own picture changes only when a download arrives (<see cref="PictureArrived"/>).
     /// The login server's form (object id 0) is read in the lobby (<see cref="OnLobbyProfileImage"/>).
     /// </summary>
+    /// <summary>
+    /// CUgcManager::OnItemLookChanged (@0x14188e5b0): only the local player's own item; modes 0x0d / 0x0f take the bag item
+    /// (g_143ab2a90), mode 0x0e the cube inventory item (DAT_143ab2e20). STILL-OPEN: mode 0x0e's furnishing store item and the
+    /// upload viewer's vfunc_12(uid) refresh.
+    /// </summary>
+    void OnUgcItemLook(UgcItemLookChanged m)
+    {
+        if (m.ObjectId == 0 || m.ObjectId != Me.ObjectId) return;
+        var item = m.LookMode == 0x0e ? null : Items.SetUgcLook(m.ItemUid, m.Look);
+        GD.Print($"live: ugc item look mode 0x{m.LookMode:x2} item {m.ItemId} uid {m.ItemUid} {(item != null ? "applied" : "not in the bag")}");
+        if (item != null) UgcItemLookApplied?.Invoke(m.LookMode, item);
+    }
+
+    /// <summary>CUgcManager::OnBlueprintLookChanged (@0x14188e930): the local player's own bag item takes the look.</summary>
+    void OnUgcBlueprintLook(UgcBlueprintLookChanged m)
+    {
+        if (m.ObjectId == 0 || m.ObjectId != Me.ObjectId) return;
+        var item = Items.SetUgcLook(m.ItemUid, m.Look);
+        GD.Print($"live: ugc blueprint look item {m.ItemId} uid {m.ItemUid} {(item != null ? "applied" : "not in the bag")}");
+        if (item != null) UgcBlueprintLookApplied?.Invoke(item);
+    }
+
     void OnProfileImage(UgcProfileImage pi)
     {
         var images = ProfileImageService.Images;

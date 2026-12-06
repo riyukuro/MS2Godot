@@ -353,6 +353,14 @@ public sealed class MessengerBrowser
     public void AddItemLine(Item item, uint count)
     {
         if (item?.Data == null || item.Data.IsUgcType) return;
+        AddTakeItemLine(item, count);
+    }
+
+    /// <summary>FUN_1412750f0(item, count, 0x2ba, 0x2b9) itself, with no UGC-type skip: the blueprint result
+    /// (UIItemBlueprintCreateDialog::OnItemEditComplete, uiitemblueprintcreatedialog.cpp:5319) calls it for its made item.</summary>
+    public void AddTakeItemLine(Item item, uint count)
+    {
+        if (item?.Data == null) return;
         var t = Tables;
         string name = Model != null ? new ItemTooltip(Model, 0).Name(item) : t.ItemName(item.ItemId);
         string html = ClientFormat.Format(t.Common("s_html_chat_linkable_title"), "''", t.Items.TextColor(item.Rarity),

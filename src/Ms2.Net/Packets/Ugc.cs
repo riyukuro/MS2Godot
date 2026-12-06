@@ -10,6 +10,8 @@ namespace Ms2.Net.Packets;
 /// <item>0x11 (<see cref="UgcEndpoint"/>): the web server's addresses, sent by the login server after the login result.</item>
 /// <item>0x0b (<see cref="UgcProfileImage"/>): a character's profile picture changed (OnCharacterProfileImage @0x14188e200).</item>
 /// <item>0x16 (<see cref="UgcSetMode"/>): SetMode(i32).</item>
+/// <item>0x0d / 0x0e / 0x0f (<see cref="UgcItemLookChanged"/>): an item's look changed (OnItemLookChanged @0x14188e5b0).</item>
+/// <item>0x10 (<see cref="UgcBlueprintLookChanged"/>): a blueprint item's look changed (OnBlueprintLookChanged @0x14188e930).</item>
 /// </list>
 /// Other modes are kept as their mode alone.
 /// </summary>
@@ -20,6 +22,11 @@ public abstract record UgcMessage(byte Mode) {
             case 0x11: return new UgcEndpoint(r.ReadUnicodeString(), r.ReadUnicodeString(), r.ReadUnicodeString(), r.ReadByte());
             case 0x0b: return new UgcProfileImage(r.ReadInt(), r.ReadLong(), r.ReadUnicodeString());
             case 0x16: return new UgcSetMode(r.ReadInt());
+            case 0x0d or 0x0e or 0x0f:
+                return new UgcItemLookChanged(mode, r.ReadInt(), r.ReadLong(), r.ReadInt(), r.ReadInt(), r.ReadUnicodeString(), r.ReadByte(),
+                    r.ReadLong(), r.ReadBool(), ItemReader.ReadUgcLook(r));
+            case 0x10:
+                return new UgcBlueprintLookChanged(r.ReadInt(), r.ReadLong(), r.ReadLong(), r.ReadInt(), r.ReadUnicodeString(), ItemReader.ReadUgcLook(r));
             default: r.ReadBytes(r.Available); return new UgcOther(mode);
         }
     }
@@ -37,6 +44,21 @@ public sealed record UgcEndpoint(string SoapUrl, string Host, string Region, byt
 
 /// <summary>Mode 0x0b: i32 object id (0 from the login server), i64 character id, unicode the picture's key.</summary>
 public sealed record UgcProfileImage(int ObjectId, long CharacterId, string Key) : UgcMessage(0x0b);
+
+/// <summary>
+/// Modes 0x0d (a bag item), 0x0e (a cube inventory item) and 0x0f (a mount): i32 the wearer's object id, the CUgcItemProxy
+/// (CUgcItemProxy::Read, ugcdef.cpp: i64 item uid, i32 item id, i32 count, unicode name, u8 rarity, i64 uid, bool), then the
+/// CUgcItemLook (<see cref="ItemReader.ReadUgcLook"/>). The client applies the look only for the local player's own item.
+/// </summary>
+public sealed record UgcItemLookChanged(byte LookMode, int ObjectId, long ItemUid, int ItemId, int Count, string Name, byte Rarity,
+    long ProxyUid, bool ProxyFlag, UgcLook Look) : UgcMessage(LookMode);
+
+/// <summary>
+/// Mode 0x10: i32 the wearer's object id, the CUgcBlueprintImageProxy (CUgcBlueprintImageProxy::Read @0x140892a50: i64 m_n18 the
+/// blueprint uid, i64 m_n20 the item uid, i32 m_n28 the item id, unicode name), then the CUgcItemLook.
+/// </summary>
+public sealed record UgcBlueprintLookChanged(int ObjectId, long BlueprintUid, long ItemUid, int ItemId, string Name, UgcLook Look)
+    : UgcMessage(0x10);
 
 /// <summary>Mode 0x16: CUgcManager::SetMode. In mode 1 the client takes every profile picture key as "".</summary>
 public sealed record UgcSetMode(int Value) : UgcMessage(0x16);

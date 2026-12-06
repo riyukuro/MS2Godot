@@ -2110,6 +2110,20 @@ public partial class HudScene : Node, IUiStageHost
                         GD.Print($"live: new item {item.ItemId} uid {uid}: auto-equip pending {live.AutoEquip.PendingItem}, queued {live.AutoEquip.QueuedCount}");
                 };
                 live.Items.NotifiedNew += onNew;
+                // UGC modes 0x0d-0x10 (ugcmanager_4.cpp:3665-3667, :3691-3693): an open item design dialog shows its rename box, an
+                // open blueprint dialog its result box, for the own bag item that took the new look
+                Action<byte, Ms2.Net.Packets.EquipItem> onItemLook = (mode, e) =>
+                {
+                    if (ugcItemEdit is not { IsClosed: false } d || Ms2.Ui.Hud.InventoryController.ToItem(e, hudModel.Tables.Items) is not { } item) return;
+                    d.ShowRenameBox(item);
+                };
+                Action<Ms2.Net.Packets.EquipItem> onBlueprintLook = e =>
+                {
+                    if (blueprintCreate is not { IsClosed: false } d || Ms2.Ui.Hud.InventoryController.ToItem(e, hudModel.Tables.Items) is not { } item) return;
+                    d.OnItemEditComplete(item);
+                };
+                live.UgcItemLookApplied += onItemLook;
+                live.UgcBlueprintLookApplied += onBlueprintLook;
                 var unwatchAutoEquip = WatchAutoEquip(live);
                 // OnItemInventory's answers (scenestategame.cpp:2951-3027): mode 0xd's error, mode 0xa's expand done, and mode 0xc's
                 // expand effect while the inventory is open
@@ -2127,6 +2141,8 @@ public partial class HudScene : Node, IUiStageHost
                 {
                     unwatchAutoEquip();
                     live.Items.NotifiedNew -= onNew;
+                    live.UgcItemLookApplied -= onItemLook;
+                    live.UgcBlueprintLookApplied -= onBlueprintLook;
                     live.Items.ErrorReceived -= onError;
                     live.Items.ExpandCompleted -= onExpandDone;
                     live.Items.ExtraSlotsSet -= onExtraSlots;
@@ -4402,6 +4418,7 @@ public partial class HudScene : Node, IUiStageHost
             FindItem = uid => live?.Items.Get(uid) is { } e ? Ms2.Ui.Hud.InventoryController.ToItem(e, hudModel.Tables.Items) : null,
             BanText = UgcItemNameError,   // uiitemblueprintcreatedialog.cpp:5399: FUN_140225630, the UGC item name check
             Send = p => live?.SendUgc(p),
+            ItemLine = (item, count) => ChatLog.AddTakeItemLine(item, count),
         };
         c.OpenForItem(itemUid);
         if (blueprintCreateMovie != null) { blueprintCreateMovie.Host.Unload(); blueprintCreateMovie.QueueFree(); blueprintCreateMovie = null; }

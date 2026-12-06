@@ -161,6 +161,17 @@ public sealed class ItemBook {
     readonly Dictionary<long, EquipItem> items = new();
     public IReadOnlyCollection<EquipItem> All => items.Values;
     public EquipItem Get(long uid) => items.TryGetValue(uid, out var i) ? i : null;
+
+    /// <summary>CItem::SetUgcLook for g_143ab2a90.FindItemByUid (ugcmanager_4.cpp:3661, :3690): the bag item's new look; null when
+    /// the uid is not in the bag.</summary>
+    public EquipItem SetUgcLook(long uid, UgcLook look)
+    {
+        if (look == null || !items.TryGetValue(uid, out var it)) return null;
+        it.HasUgc = true;
+        it.Ugc = look;
+        Changed?.Invoke(uid);
+        return it;
+    }
     /// <summary>The summed amount of the items with <paramref name="id"/> and <paramref name="rarity"/> across every tab (the
     /// reactor item condition, CReactor::CanUse). 0 B.</summary>
     public int CountOf(int id, int rarity) {
