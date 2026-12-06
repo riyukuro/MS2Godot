@@ -2303,6 +2303,7 @@ public partial class HudScene : Node, IUiStageHost
             if (e is InputEventKey) vp.SetInputAsHandled();
             return;
         }
+        if (GamePadMenuInput(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }   // UIGamePadMenuDialog::vfunc_13
         if (ChatKeys(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }
         if (CartoonKeys(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }   // the story book's page keys (HudScene.CartoonBook)
         if (DialogKeys(e))
@@ -4057,6 +4058,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == QuestPostBoxDialogController.UiId) ToggleQuestPostBox();   // the quest button's OnQuest
         else if (id == AttendGiftDialogController.UiId) ToggleAttendGift();    // entry 38 "attend"
         else if (id == GameRankingDialogController.UiId) ToggleGameRanking();   // entry 29 "ranking"
+        else if (id == GamePadMenuController.UiId) ToggleGamePadMenu();   // key row 800004, UIGamePadMenuDialog
     }
 
     // ---- character window: uimyinfodialog run by its own ActionScript, UIMyInfoDialog's C++ side as MyInfoController --
@@ -5483,6 +5485,7 @@ public partial class HudScene : Node, IUiStageHost
         recallNotify?.Update();                                  // UIRecallScrollNotifyDialog::vfunc_72
         if (systemMailMovie != null) Ms2Godot.Net.LiveSession.Instance?.SystemMailNotify.Update();   // UISystemMailNotifyDialog::vfunc_72
         highlightMenu?.Update();                                 // UIHighlightGameMenu::vfunc_72
+        TickGamePadMenu();                                       // UIGamePadMenuDialog::vfunc_72
         popupMenu?.Update();       // UIPopUpMenu::vfunc_15
         optionDialog?.Update();    // UIGameOptionDialog::vfunc_15 (@0x141942bf0)
         if (PartyWindowOpen) party.Process();      // UIPartyDialog::vfunc_15: the vote page's time, the ready marks' deadline

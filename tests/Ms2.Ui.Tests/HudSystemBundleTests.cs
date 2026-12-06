@@ -197,4 +197,56 @@ public class HudSystemBundleTests
         Assert.That(opened, Is.EqualTo(new[] { 0x4eea }));
         Assert.That(h.RT.Errors, Is.Empty);          // vfunc_67's startClose ran on the movie (the tween closes it later)
     }
+    // UIGamePadMenuDialog (uigamepadmenudialog.cpp): OnLoadComplete @0x140c1af40 -> UpdateAlignment @0x140c1b550, vfunc_72 @0x140c1b400
+    // hands one menu per 50 ms to the movie (FUN_140c1b620 -> addMenuEntity), then moveMenu on the first page; vfunc_28 @0x140c1afc0
+    // runs the clicked entry and closes
+    [Test]
+    [GameData]
+    public void GamePadMenuHandsItsMenusToTheMovieOneByOneAndAnEntryClickRunsItAndCloses()
+    {
+        var m = HudTests.Model();
+        var table = GameMenuTable.Load(TestData.Packs(DataSets.Dir()), m.IsFeatureEnabled);
+        long clock = 1000;
+        var c = new GamePadMenuController { Table = table, EnabledBy = _ => true, Clock = () => clock };
+        var ran = new List<GameMenuDef>();
+        var toggled = new List<int>();
+        c.MenuAction += ran.Add;
+        c.ToggleDialog += toggled.Add;
+        var h = HudTests.Load(c, m);
+        Assert.That(h.RT.Errors, Is.Empty);
+        Assert.That(GamePadMenuController.UiId, Is.EqualTo(0x4f63));
+        Assert.That(c.TypeName, Is.EqualTo("GamePadMenuDialog"));
+        Assert.That(c.IsClosed, Is.False);
+        int queued = c.PendingMenus.Count;
+        Assert.That(queued, Is.GreaterThan(0), "the gamePad set's top menus are queued by UpdateAlignment");
+        int steps = 0;
+        while (c.PendingMenus.Count > 0 && steps++ < 100) { clock += GamePadMenuController.MoveMs; c.Tick(clock); }
+        Assert.That(c.PendingMenus.Count, Is.EqualTo(0));
+        Assert.That(steps, Is.EqualTo(queued), "one menu per timer step");
+        Assert.That(c.Pages.Count, Is.GreaterThan(0));
+        for (int i = 0; i < 30; i++) h.Player.Tick();
+        Assert.That(h.RT.Errors, Is.Empty);
+        Assert.That(h.Child("m_menus") is AsContainer { Children.Count: > 0 }, Is.True, "addMenuEntity built the drop-downs");
+        // the cursor wraps at both ends of the pages and rows (MoveCursor @0x140c1c530)
+        int pages = c.Pages.Count;
+        c.MoveCursor(0x95);
+        Assert.That(c.Page, Is.EqualTo(pages > 1 ? 1 : 0));
+        c.MoveCursor(0x94);
+        Assert.That(c.Page, Is.EqualTo(0));
+        c.MoveCursor(0x94);
+        Assert.That(c.Page, Is.EqualTo(pages - 1));
+        Assert.That(c.Key(0x91), Is.False);
+        Assert.That(h.RT.Errors, Is.Empty);
+        // a name the table knows runs its m_onClick or toggles its dialog, then the bar closes; "OnMove" does neither
+        Assert.That(c.OnCallback("OnMove", System.Array.Empty<object>()), Is.True);
+        Assert.That(c.IsClosed, Is.False);
+        var entry = table.TopItems(GamePadMenuController.MenuSet).SelectMany(t => t.Children.Prepend(t))
+            .Select(i => table.Find(i.Id)).First(d => d != null && d.Action == null && d.UiId != 0);
+        Assert.That(c.OnCallback(entry.Name + "_event", System.Array.Empty<object>()), Is.True);
+        Assert.That(toggled, Is.EqualTo(new[] { entry.UiId }));
+        Assert.That(c.PendingMenus.Count, Is.EqualTo(0));
+        Assert.That(c.OnCallback("no_such_menu", System.Array.Empty<object>()), Is.False);
+        for (int i = 0; i < 120; i++) h.Player.Tick();
+        Assert.That(c.IsClosed, Is.True);
+    }
 }

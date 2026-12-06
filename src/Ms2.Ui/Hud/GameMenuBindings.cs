@@ -21,6 +21,8 @@ public static class GameMenuBindings
         0x4f04,
         // toggled for an entry's action: job change (0x4f6b, entry 54) and attend (0x4eb8, entry 38)
         0x4f6b, 0x4eb8,
+        // the pad menu bar (UIGamePadMenuDialog), key row 800004
+        0x4f63,
     };
 
     /// <summary>The m_onClick handlers the HUD answers.</summary>
@@ -72,7 +74,6 @@ public static class GameMenuBindings
     {
         [0x4e5b] = "key row 400008 (the dialog the game menu's FUN_14193e760 toggles): not ported",
         [0x4ec9] = "key row 400019: not ported",
-        [0x4f63] = "key row 800004: not ported",
     };
 
     /// <summary>Whether a key row's dialog is answered by the HUD or listed as not ported (every other id is unbound).</summary>
