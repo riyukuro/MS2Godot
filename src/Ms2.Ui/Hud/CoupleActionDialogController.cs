@@ -11,8 +11,9 @@ namespace Ms2.Ui.Hud;
 /// search filters, the favorite toggle (Emote mode 4) and the use of a clicked emotion on the selected character
 /// (onSelectEmotion, <see cref="UseEmotion"/>). It is the twin of <see cref="DynamicActionDialogController"/> without the
 /// key and isLocked members, with a grid of at least 0x1e cells and no cube mode check.
-/// STILL-OPEN: vfunc_13's Enter in the search box (SetSearchText from m_inputSearch, then the focus moves), the arrow keys
-/// FUN_140bee150, the key bind FUN_140bee5e0, OnMessage's message box (FUN_14151f200), onFocusIn / onFocusOut and the
+/// onFocusIn is an empty branch and onFocusOut only a name compare in vfunc_28 (:347-349); the arrow key helper
+/// FUN_140bee150 and the key bind FUN_140bee5e0 have no caller, and OnMessage only pops the message box (FUN_14151f200).
+/// STILL-OPEN: vfunc_13's Enter in the search box (SetSearchText from m_inputSearch, then the focus moves) and the
 /// tooltip (vfunc_49 @0x140bec760) do nothing here.
 /// </summary>
 public sealed class CoupleActionDialogController : UiController
@@ -242,7 +243,9 @@ public sealed class CoupleActionDialogController : UiController
                 if (args.Length == 0) return false;
                 SetSearchText(Rt.ToString(args[0]) ?? "");
                 return false;
-            // onFocusIn, onFocusOut: STILL-OPEN (see the class summary)
+            case "onfocusin":       // vfunc_28 :347: an empty branch
+            case "onfocusout":      // :348-349: _stricmp only
+                return false;
         }
         return false;
     }

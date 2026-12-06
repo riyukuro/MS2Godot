@@ -249,4 +249,21 @@ public class CoupleActionDialogTests
         r.C.Close();                                                        // vfunc_67: ClearNew
         Assert.That(r.List.All.All(e => !e.IsNew), Is.True);
     }
+
+    [Test]
+    [GameData]
+    public void FocusCallbacksChangeNothing()
+    {
+        // vfunc_28 (uicoupleactiondialog.cpp:347-349): onFocusIn is an empty branch, onFocusOut a name compare
+        var r = Load(r =>
+        {
+            r.Skill(1);
+            r.List.Apply(new EmoteMessage.List(new[] { E(1) }), 0);
+        });
+        var before = Ids(r.C);
+        Assert.That(r.C.OnCallback("onFocusIn", new object[] { 1u }), Is.False);
+        Assert.That(r.C.OnCallback("onFocusOut", Array.Empty<object>()), Is.False);
+        Assert.That(Ids(r.C), Is.EqualTo(before));
+        Assert.That(r.ClosedAfterTween(), Is.False);
+    }
 }
