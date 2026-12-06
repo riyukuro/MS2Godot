@@ -15,7 +15,7 @@ public sealed class SocketTransferPage : ItemSocketSystemPage
 {
     public const string SourceSlotName = "SocketTransferPage_selectedSourceSlot", TargetSlotName = "SocketTransferPage_selectedTargetSlot",
         IngredientsName = "SocketTransferPage_ingredient", SourceName = "SocketTransferPage_slots0", TargetName = "SocketTransferPage_slots1";
-    public const string SelectSourceCall = "onIndexChangeSlot0", SelectTargetCall = "onIndexChangeSlot1", ClickActionCall = "onClickAction";
+    public const string SelectSourceCall = Slot0Call, SelectTargetCall = Slot1Call;
 
     readonly List<Item> sourceItems = new();
     readonly List<Item> targetItems = new();

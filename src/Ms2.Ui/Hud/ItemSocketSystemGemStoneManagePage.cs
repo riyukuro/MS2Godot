@@ -15,7 +15,7 @@ public sealed class GemStoneManagePage : ItemSocketSystemPage
 {
     public const string EquipmentName = "GemStoneManagePage_slots0", GemsName = "GemStoneManagePage_slots1",
         SelectedName = "GemStoneManagePage_selectedSlot", SocketName = "GemStoneManagePage_socketGemStone";
-    public const string SelectEquipmentCall = "onIndexChangeSlot0", SelectGemCall = "onIndexChangeSlot1", SocketDelCall = "onClickSocketDel";
+    public const string SelectEquipmentCall = Slot0Call, SelectGemCall = Slot1Call;
     /// <summary>s_strManageSound.</summary>
     public const string ManageSound = "System_Gemstone_button_01";
 

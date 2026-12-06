@@ -17,7 +17,7 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
     public const string SourceName = "SocketUnlockPage_slots0", EquipName = "SocketUnlockPage_slots1",
         SelectedName = "SocketUnlockPage_selectedSlot", IngredientsName = "SocketUnlockPage_ingredients",
         IngredientEquipName = "SocketUnlockPage_ingredientEquipSlot";
-    public const string SelectSourceCall = "onIndexChangeSlot0", SelectIngredientCall = "onIndexChangeSlot1", ClickActionCall = "onClickAction";
+    public const string SelectSourceCall = Slot0Call, SelectIngredientCall = Slot1Call;
     /// <summary>s_strSelectSound and s_strSuccessSound.</summary>
     public const string SelectSound = "System_Gemstone_button_01", SuccessSound = "System_Gemstone_Success_01";
 

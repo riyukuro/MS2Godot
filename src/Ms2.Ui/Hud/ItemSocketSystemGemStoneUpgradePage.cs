@@ -14,7 +14,6 @@ public sealed class GemStoneUpgradePage : ItemSocketSystemPage
 {
     public const string GemsName = "GemStoneUpgradePage_gems", SelectedName = "GemStoneUpgradePage_selectedSlot",
         IngredientsName = "GemStoneUpgradePage_ingredients", NextName = "GemStoneUpgradePage_nextSlot";
-    public const string IndexChangeSlotCall = "onIndexChangeSlot", ClickActionCall = "onClickAction";
     public const string ButtonSound = "System_Gemstone_button_01", UpgradeSound = "System_Gemstone_Upgrade_01";
 
     /// <summary>A socketed gem: the gem item built from the socket, its equipment and the slot.</summary>

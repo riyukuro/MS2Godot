@@ -218,6 +218,11 @@ public sealed class ItemSocketSystemDialogController : ModalDialogController
 /// </summary>
 public abstract class ItemSocketSystemPage
 {
+    /// <summary>The callbacks the pages take (the window's vfunc_28 hands them to the current page's vfunc_3, compared as the
+    /// client's _stricmp): the bag selections of the one-bag upgrade page and of the two-bag pages, the action buttons, the
+    /// manage page's take-off and the swap page's swap and retry.</summary>
+    public const string IndexChangeSlotCall = "onIndexChangeSlot", Slot0Call = "onIndexChangeSlot0", Slot1Call = "onIndexChangeSlot1",
+        ClickActionCall = "onClickAction", SocketDelCall = "onClickSocketDel", SwapCall = "onGemstoneSwap", RetryCall = "onRetry";
     protected ItemSocketSystemDialogController Owner { get; private set; }
     internal void Attach(ItemSocketSystemDialogController owner) => Owner = owner;
     protected UiHost Host => Owner?.Host;

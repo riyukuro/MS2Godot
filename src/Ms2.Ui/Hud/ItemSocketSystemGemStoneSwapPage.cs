@@ -16,8 +16,7 @@ public sealed class GemStoneSwapPage : ItemSocketSystemPage
 {
     public const string SourceName = "GemStoneSwapPage_slots0", TargetName = "GemStoneSwapPage_slots1";
     public const string SourceGemPrefix = "GemStoneSwapPage_source_gemstone", DestGemPrefix = "GemStoneSwapPage_dest_gemstone";
-    public const string SelectSourceCall = "onIndexChangeSlot0", SelectTargetCall = "onIndexChangeSlot1",
-        SwapCall = "onGemstoneSwap", RetryCall = "onRetry";
+    public const string SelectSourceCall = Slot0Call, SelectTargetCall = Slot1Call;
     const int GemSlotCount = 4;
 
     readonly List<Item> sourceItems = new();
