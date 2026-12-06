@@ -212,8 +212,6 @@ public sealed partial class GameTables
         GuildNameLengthMax = (int)k.Float("GuildNameLengthMax", GuildNameLengthMax);
         UGCImgUploadSizeLimit = (int)k.Float("UGCImgUploadSizeLimit", UGCImgUploadSizeLimit);
         UGCImgFileCountCheck = (int)k.Float("UGCImgFileCountCheck", UGCImgFileCountCheck);
-        UgcNameLengthMin = (int)k.Float("UgcNameLengthMin", UgcNameLengthMin);
-        UgcNameLengthMax = (int)k.Float("UgcNameLengthMax", UgcNameLengthMax);
         // Common::Constants Value<__int64> TradeMinMeso / TradeMaxMeso (read whole: an integer text) and Value<int>
         // TradeRequestDuration / TradeFeePercent (unit_1402ab440_constantsblocks.cpp:891, :1007-1009)
         long whole(string key, long def) => long.TryParse(k.String(key), System.Globalization.NumberStyles.Integer,
@@ -861,9 +859,6 @@ public sealed partial class GameTables
     /// unit_1402ab440_constantsblocks.cpp:772, :773): the largest width and height a UGC image may have, and the file count
     /// at which CUgcManager::RefreshLocalFiles warns (ugcmanager_4.cpp:2794).</summary>
     public int UGCImgUploadSizeLimit = 1024, UGCImgFileCountCheck = 300;
-    /// <summary>Client::Constants UgcNameLengthMin / UgcNameLengthMax (Define defaults 3, 14: unit_1402ab440_constantsblocks.cpp:1197-1198):
-    /// the length range the UGC item edit dialog's name box shows and takes.</summary>
-    public int UgcNameLengthMin = 3, UgcNameLengthMax = 14;
     /// <summary>Client::Constants TradeRequestDuration in seconds (Define default 20: unit_1402ab440_constantsblocks.cpp:891):
     /// the timer of the trade request box (CTradeManagerEx::OnTradeRequest, trademanagerex_1.cpp:385).</summary>
     public int TradeRequestDuration = 20;
