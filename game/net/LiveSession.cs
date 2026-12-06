@@ -4841,7 +4841,7 @@ public partial class LiveSession : Node
                 GD.Print($"live: preview pet give {petItem}: {(pvHud.SubmitChatLine($"/item {petItem}") ? "sent" : "no chat window")}");
                 await Until(() => pvLive.Items.All.Count(e => e.Id == petItem) > had, 60 * 10); await Frames(30);
                 long uid = -1;
-                for (int i = 0; i < 20 && uid < 0; i++) { uid = pvHud.UseItemScripted(petItem); if (uid < 0) await Frames(15); }
+                for (int i = 0; i < 40 && uid <= 0; i++) { uid = pvHud.UseItemScripted(petItem); if (uid <= 0) await Frames(15); }
                 GD.Print($"live: preview pet use {petItem}: uid {uid} ({pvHud.UseItemWhy})");
                 await Until(() => pvHud.ShownBoxScripted() != null || pvLive.SummonedPetUid != 0, 60 * 3);
                 if (pvHud.ShownBoxScripted() is { } bindBox)     // an unbound pet asks before the summon binds it (BindConfirm)
@@ -5160,8 +5160,11 @@ public partial class LiveSession : Node
                     await Frames(90);
                 }
             }
+            for (int i = 0; i < 10 && MessageBoxLayer.Instance?.Shown == true; i++) { MessageBoxLayer.Instance.Click(0); await Frames(30); }
+            await Until(() => !bmHud.CutSceneVideoShown, 60 * 150);
             await Frames(240);
-            GD.Print("live: bm open: " + bmHud.OpenBlackMarketScripted());
+            bool bmOpen = bmHud.OpenBlackMarketScripted();
+            GD.Print($"live: bm open: {bmOpen} (guide refuses {Ms2.Ui.Guide.GuideManager.RefusesDialogOpen("BlackMarketDialog")}, notice '{bmHud.SystemNoticesScripted.Last}')");
             await Until(() => bmHud.BlackMarketDialog != null, 600); await Frames(180);
             Shot("bm_open.png");
             var book = Instance?.BlackMarket;
