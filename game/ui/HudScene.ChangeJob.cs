@@ -45,7 +45,6 @@ public partial class HudScene
         || def.EnabledBy == "UIMentoringDialog::IsAvailable" && Mentoring().IsAvailable()
         || def.EnabledBy == "UILevelUpPackageDialog::HasOpenPackageQuest" && Ms2Godot.Net.LiveSession.Instance is { } pk
            && LevelUpPackageController.HasOpenPackageQuest(pk.LevelUpPackage, QuestLogSource()?.State)
-        || def.EnabledBy == "UIPaybackDialog::IsPaybackAvailable" && PaybackAvailable();
         || def.EnabledBy == "UIPaybackDialog::IsPaybackAvailable" && PaybackAvailable()
         || def.EnabledBy == "UITimeRunEventDialog::FUN_140ee3290" && TimeRunClaimable();
 

@@ -20,7 +20,7 @@ public static class GameMenuBindings
         // the arena (0x4f04): entry 19's action and the key row 400020 name it
         0x4f04,
         // toggled for an entry's action: job change (0x4f6b, entry 54) and attend (0x4eb8, entry 38)
-        0x4f6b, 0x4eb8, 0x4eb9,
+        0x4f6b, 0x4eb8,
         // the pad menu bar (UIGamePadMenuDialog), key row 800004
         0x4f63,
         // toggled by entry 35's action once the package is open (FUN_14193c3c0)
@@ -33,6 +33,8 @@ public static class GameMenuBindings
         0x4efd,
         // entry 15 "ugcshop" (FUN_14193b630); STILL-OPEN: its CTradeManagerEx::CanStartTrade check
         0x4ec1,
+        // the cash attendance window (0x4eb9): entry 53
+        0x4eb9,
         // the stamp board (0x4f33): entry 37's action opens it, the toggle by id is the same opener
         0x4f33,
         // the time run board (0x4f43): entry 41's action opens it, the toggle by id is the same opener
@@ -56,9 +58,6 @@ public static class GameMenuBindings
         GameMenuActions.ToggleFamePointBoard, GameMenuActions.ToggleDungeonSearch, GameMenuActions.ToggleArena,
         GameMenuActions.ToggleAttend, GameMenuActions.ToggleMentoring, GameMenuActions.SelectCharacter, GameMenuActions.GameEnd, GameMenuActions.WorldChampion,
         GameMenuActions.LevelUpPackage, GameMenuActions.TogglePetSystem, GameMenuActions.ToggleUgcShop, GameMenuActions.ToggleUgcDesign,
-        GameMenuActions.TogglePayback,
-        GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent,
-        GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent, GameMenuActions.ToggleTimeRun,
         GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent, GameMenuActions.ToggleTimeRun, GameMenuActions.ToggleCashAttend,
         GameMenuActions.OpenLongTermAttendGift, GameMenuActions.ToggleRps, GameMenuActions.ToggleGallery,
     };
@@ -76,7 +75,6 @@ public static class GameMenuBindings
         [34] = "epic_restart: the epic restart event table and its SendQuest answer (FUN_14193c000) are not ported",
         [36] = "maver (adventurebar): the web browser 0x4e6a opens from a url, the entry's url source is not ported",
         [37] = "stamp: dialog 0x4f33 is not ported",
-        [39] = "pet: dialog 0x4f38 (UIPetSystemDialog) is not ported",
         [40] = "live: the platform's live cam handler (Unk_GmNet vfunc_66) has no counterpart",
         [46] = "skyFortress: the sky fortress goto-map box and its answer (FUN_14193dab0) are not ported",
         [57] = "coupledance: dialog 0x4f71 is not ported",
