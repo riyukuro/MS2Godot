@@ -244,7 +244,7 @@ public enum Inbound : ushort {
     EventReward = 0xF7,         // RecvOp EventReward (commonfiles/opcodes.h:250): UIItemEventOpenBoxDialog's answer (@0x140e47f10); GMS2 0xF9
     Gamble = 0x9C,              // RecvOp Gamble (commonfiles/opcodes.h): UIGambleDialog result packet; GMS2 0x9E
     Wardrobe = 0x123,           // RecvOp Wardrobe (commonfiles/opcodes.h): UIClosetDialog::OnPacket (uiclosetdialog.cpp); GMS2 0x125
-    TermTag = 0x137,            // RecvOp TermTag (commonfiles/opcodes.h): TermTagManagerCli::OnPacket (scenestategame.cpp:1765); no GMS2 row upstream
+    TermTag = 0x137,            // RecvOp TermTag (commonfiles/opcodes.h): TermTagManagerCli::OnPacket (scenestategame.cpp:1765); no GMS2 row upstream, and the GMS2 client has no TermTagManagerCli class
 }
 
 public enum Outbound : ushort {
@@ -383,10 +383,10 @@ public enum Outbound : ushort {
     WeddingBillboard = 0xBB, // SendOp::WeddingBillboard: UIWeddingBillboardDialog::OnLoadComplete and the refresh button (uiweddingbillboarddialog.cpp); GMS2 0xBD
     MyInfo = 0x3D,              // SendOp MyInfo: UIPCInfoDialog::OnMessage @0x14132e4d0 (uipcinfodialog.cpp:653), the motto; GMS2 0x3E
     DpsMode = 0x56,             // SendOp DpsMode: UIDPSDialog vfunc_65 @0x141928da0 / vfunc_67 @0x141928e80 (uidpsdialog.cpp); GMS2 0x57
-    RequestItemCreate = 0x15, // SendOp::RequestItemCreate (commonfiles/opcodes.h): UIItemCreateDialog::SendRequestItemCreate @0x1419b5370 (uiitemcreatedialog.cpp:473); GMS2 0x15
+    RequestItemCreate = 0x15, // SendOp::RequestItemCreate (commonfiles/opcodes.h): UIItemCreateDialog::SendRequestItemCreate @0x1419b5370 (uiitemcreatedialog.cpp:473); GMS2 0x15 from the upstream table only, the GMS2 client has no UIItemCreateDialog
     Gamble = 0x60,          // SendOp::Gamble (commonfiles/opcodes.h): UITalkCinematic StartGambleDialog (uitalkcinematic.cpp:1148); GMS2 0x61
     Insignia = 0x6B,        // SendOp::Insignia (commonfiles/opcodes.h): MyPC::SendNametag @0x14152fc20 (mypc.cpp:4326), UINameTagSymbolSettingDialog::onOk; GMS2 0x6C
-    ItemCompare = 0x8F,     // SendOp::ItemCompare (commonfiles/opcodes.h): UIItemCreateDialog::SendRequestItemCompare @0x1419b53d0; no GMS2 row upstream
+    ItemCompare = 0x8F,     // SendOp::ItemCompare (commonfiles/opcodes.h): UIItemCreateDialog::SendRequestItemCompare @0x1419b53d0; no GMS2 row upstream, and the GMS2 client has no UIItemCreateDialog to send it
     NameChange = 0x98,      // SendOp::NameChange (commonfiles/opcodes.h): item rename, uiinventorydialog.cpp:1396, invenslot.cpp:575; GMS2 0x99
     ItemRepeat = 0x9A,      // SendOp::ItemRepeat (commonfiles/opcodes.h): UIItemCreateDialog::SendRequestItemRepeat @0x1419b54a0; GMS2 0x9B
     Wardrobe = 0xB4,        // SendOp::Wardrobe (commonfiles/opcodes.h): UIClosetDialog (uiclosetdialog.cpp); GMS2 0xB6

@@ -5,6 +5,7 @@ namespace Ms2.Net;
 /// Maple2 upstream server's SendOp table (server to client, our Inbound) and RecvOp table (client to server, our Outbound),
 /// Maple2.Server.Core/Constants. A member upstream has no row for stays unmapped, so the profile throws KeyNotFoundException for it
 /// exactly as for any unknown op: Inbound.DataPatch, Inbound.UserChatItemLink, Inbound.UserSkinColor, Inbound.AdventurerBar, Inbound.NpcSkillSpread, Inbound.TermTag, Outbound.PersonalInfoAgreement and Outbound.ItemCompare.
+/// TermTag and ItemCompare are absent from the GMS2 client itself as well: it has no TermTagManagerCli and no UIItemCreateDialog class.
 /// </summary>
 static class Gms2Opcodes {
     public static readonly Dictionary<Inbound, ushort> InboundNumbers = new() {
