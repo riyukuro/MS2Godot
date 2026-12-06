@@ -104,28 +104,30 @@ public static class UiCode
     }
 
     /// <summary>Satori in its low latency mode moves no objects in its full collections, so the heap's free gaps add up over
-    /// the play (docs/satori-gc.md). A field load ends with one blocking collection that moves objects, large ones too, while
-    /// the loading screen still covers the field: the next field starts from a compact heap and its pauses fall where no frame
-    /// of play is drawn. Off in Satori's default mode (its full collections compact on their own) and on the stock GC;
-    /// <c>MS2_GC_COMPACT_ON_LOAD=0</c> turns it off.</summary>
+    /// the play (docs/satori-gc.md). A field load ends with one blocking collection that moves objects while the loading
+    /// screen still covers the field (large objects, 32 KB and up, have their own regions, which Satori never moves; the
+    /// regions of dead ones are freed and given back): the next field starts from a compact heap and its pauses fall where
+    /// no frame of play is drawn. Off in Satori's default mode (its full collections compact on their own) and on the stock
+    /// GC; <c>MS2_GC_COMPACT_ON_LOAD=0</c> turns it off.</summary>
     public static bool CompactsUnderCover => compactsUnderCover ??= GcName == "satori"
         && System.Runtime.GCSettings.LatencyMode is System.Runtime.GCLatencyMode.SustainedLowLatency or System.Runtime.GCLatencyMode.LowLatency
         && System.Environment.GetEnvironmentVariable("MS2_GC_COMPACT_ON_LOAD") != "0";
     static bool? compactsUnderCover;
 
     /// <summary>The collection of <see cref="CompactsUnderCover"/>, run by the field load under its loading screen. It is an
-    /// aggressive one: after a forced one Satori's trimmer still keeps memory committed up to the next full collection's
-    /// budget (twice the live heap, SatoriRecycler::GetTrimBudget), on average 0.6 to 0.8 GB over the heap; only an aggressive
-    /// collection gives every free granule back at once (SatoriTrimmer::TrimNow). It takes the same time. Prints its
-    /// time, the managed memory and resident memory before and after, and the heap and committed memory after. (The
-    /// memory info of the collection before this one says nothing about now, and Satori reports no fragmentation.)</summary>
+    /// aggressive one: a forced one decommits nothing itself (0.8 to 0.9 GB over the heap right after it, on average), and
+    /// Satori's trimmer then keeps memory committed up to the next full collection's budget (twice the live heap,
+    /// SatoriRecycler::GetTrimBudget); an aggressive collection gives every free granule back before the threads restart
+    /// (SatoriTrimmer::TrimNow; 0.33 GB over the heap is left). It takes the same time. (Satori has no large object heap
+    /// compaction mode: SatoriGC::SetLOHCompactionMode does nothing.) Prints its time, the managed memory and resident
+    /// memory before and after, and the heap and committed memory after. (The memory info of the collection before this one
+    /// says nothing about now, and Satori reports no fragmentation.)</summary>
     public static void CompactUnderCover(string field)
     {
         if (!CompactsUnderCover) return;
         long heldBefore = System.GC.GetTotalMemory(false);
         long rssBefore = System.Environment.WorkingSet;
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
         System.GC.Collect(2, System.GCCollectionMode.Aggressive, blocking: true, compacting: true);
         double ms = sw.Elapsed.TotalMilliseconds;
         var after = System.GC.GetGCMemoryInfo();

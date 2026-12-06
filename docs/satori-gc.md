@@ -70,10 +70,11 @@ default mode instead. The GC recorder header names the mode (`latency LowLatency
 ## Compaction under the loading screen
 
 Low latency mode leaves the heap's free gaps where they are, so a long play holds more and more memory: 2 GB more in the
-last hour of a run. In that mode every field load ends with one blocking collection that moves objects (large ones
-too) while the loading screen still covers the field (`gc: compacted under the loading screen of <field> in <ms> ms: ...`
-in the log). It takes 120 to 260 ms (median 130) and stops every thread, but no frame of play is drawn then; the
-loading screen stays up that much longer on every field load.
+last hour of a run. In that mode every field load ends with one blocking collection that moves objects (Satori never
+moves large objects, 32 KB and up, which have their own regions) while the loading screen still covers the field
+(`gc: compacted under the loading screen of <field> in <ms> ms: ...` in the log). It takes 120 to 260 ms (median 130)
+and stops every thread, but no frame of play is drawn then; the loading screen stays up that much longer on every field
+load.
 `MS2_GC_COMPACT_ON_LOAD=0` turns it off, and the game then keeps Satori's default mode too: low latency mode without the
 compaction is the one that grows.
 
@@ -108,10 +109,11 @@ stopped growing: the last hour held the same or less. Their longest pauses were 
 its own during play (about 100 ms on GMS2 data) and, on KMS data, a 142 ms wait for the threads to stop while the
 machine was loaded; the compaction took 84 to 710 ms per load (median 143 on GMS2 data, 111 on KMS).
 
-The compaction is an aggressive collection (`GCCollectionMode.Aggressive`). After a forced one Satori keeps memory
-committed up to the budget of its next full collection, twice the live heap (`SatoriRecycler::GetTrimBudget`): on
-average 0.6 to 0.8 GB over the heap right after the load. Only an aggressive collection gives every free part back at
-once (`SatoriTrimmer::TrimNow`). Measured side by side, 3 loops of the combat route (2 to 2.5 hours) per run on Godot 4.8:
+The compaction is an aggressive collection (`GCCollectionMode.Aggressive`). A forced one decommits nothing itself: on
+average 0.8 to 0.9 GB stayed committed over the heap right after the load, and Satori's trimmer then keeps memory
+committed up to the budget of its next full collection, twice the live heap (`SatoriRecycler::GetTrimBudget`). An
+aggressive collection gives every free part back before the threads restart (`SatoriTrimmer::TrimNow`): 0.33 GB over
+the heap stayed. Measured side by side, 3 loops of the combat route (2 to 2.5 hours) per run on Godot 4.8:
 
 | data | compaction | committed after the load, mean MB | committed at loop ends MB | RSS at loop ends MB | RSS max MB | compaction median / max ms | play pauses >= 16 ms / longest ms |
 |---|---|---|---|---|---|---|---|
