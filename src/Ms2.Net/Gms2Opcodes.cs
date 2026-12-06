@@ -265,6 +265,9 @@ static class Gms2Opcodes {
         [Inbound.DpsStat] = 0x88,           // upstream SendOp DpsStat
         [Inbound.MyInfo] = 0xB0,            // upstream SendOp MyInfo
         [Inbound.PotentialAbility] = 0xC0,  // upstream SendOp PotentialAbility
+        [Inbound.PlayInstrument] = 0xC9,    // opcodes-kms2.tsv (by-model, shift 2)
+        [Inbound.UgcItemTitle] = 0xFF,      // opcodes-kms2.tsv (by-model, shift 2)
+        [Inbound.PlayerHost] = 0x107,       // opcodes-kms2.tsv (by-model, shift 2)
     };
     public static readonly Dictionary<Outbound, ushort> OutboundNumbers = new() {
         [Outbound.RequestItemCreate] = 0x15,
@@ -423,5 +426,7 @@ static class Gms2Opcodes {
         [Outbound.WeddingBillboard] = 0xBD, // opcodes-kms2.tsv (confirmed)
         [Outbound.MyInfo] = 0x3E,           // upstream RecvOp MyInfo
         [Outbound.DpsMode] = 0x57,          // upstream RecvOp DpsMode
+        [Outbound.PlayInstrument] = 0x75,   // opcodes-kms2.tsv (confirmed, shift 1)
+        [Outbound.ItemBillboard] = 0x9F,    // opcodes-kms2.tsv (confirmed, shift 1)
     };
 }

@@ -268,6 +268,9 @@ public enum Inbound : ushort {
     Mapleopoly = 0xE5,          // RecvOp Mapleopoly (commonfiles/opcodes.h:233): UIBlueMarbleGameDialog (uibluemarblegamedialog.cpp); GMS2 0xE7
     SpectateMushtopia = 0x11A,  // RecvOp SpectateMushtopia (commonfiles/opcodes.h:281): CSceneStateGame::OnSpectateMushtopia @0x14173d180 (scenestategame.cpp:8719); GMS2 0x11C
     BonusGame = 0x7C,           // RecvOp BonusGame (commonfiles/opcodes.h:132): the roulette dialog (UIRouletteDialog, UI id 0x4e6d); GMS2 0x7E
+    PlayInstrument = 0xC7,      // RecvOp PlayInstrument: CInstrumentManager::OnPacket @0x140d061b0 (instrumentmanager.cpp:334), routed by CSceneStateGame::OnPlayInstrument (scenestategame.cpp:3851); GMS2 0xC9
+    UgcItemTitle = 0xFD,        // RecvOp UgcItemTitle: CSceneStateGame::OnUgcItemTitle @0x14173b220 (scenestategame.cpp:8524); GMS2 0xFF
+    PlayerHost = 0x105,         // RecvOp PlayerHost: CSceneStateGame::FUN_14173b5a0 (modes 0-5, the red envelope notices) and UIItemBillBoardDialog::OnBillboardPacket @0x140c32020 (modes 6-7, uiitembillboarddialog.cpp:303) while that dialog is open; GMS2 0x107
 }
 
 public enum Outbound : ushort {
@@ -433,4 +436,6 @@ public enum Outbound : ushort {
     SpectateMushtopia = 0xAB,   // SendOp SpectateMushtopia (commonfiles/opcodes.h:474): StateObserver::FUN_140ac4c90 @0x140ac4c90 (stateobserver.cpp:513); GMS2 0xAD
     BonusGame = 0x43,           // SendOp BonusGame (commonfiles/opcodes.h:372): UITalkManager RouletteDialog (uitalkcinematic.cpp:1133), CRouletteCinematicComponent @0x141081620 (cinematiccomponent.cpp:1215); GMS2 0x44
     Ugd = 0xAE,                 // SendOp Ugd (commonfiles/opcodes.h:477): UIGameMakerMainDialog OnPlay and OnExecute (uigamemakermaindialog.cpp), i16 0x1e then a string; GMS2 0xB0
+    PlayInstrument = 0x74,  // SendOp::PlayInstrument: CInstrumentManager (instrumentmanager.cpp:564-1082) and UIMusicConcertDialog (uimusicconcertdialog.cpp:285-371); GMS2 0x75
+    ItemBillboard = 0x9E,   // SendOp::ItemBillboard: UIItemBillBoardDialog::SendItemBillboard @0x140c33fd0 and the install form (uiitembillboarddialog.cpp:560); GMS2 0x9F
 }
