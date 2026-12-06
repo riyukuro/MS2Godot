@@ -177,6 +177,7 @@ public partial class LiveSession
     /// the move direction sends the owner to state 2 (the call ends); in the other phases the state holds the body.</summary>
     bool TaxiHoldsMove(bool moveInput)
     {
+        if (treeWatering != null) return TreeWateringHoldsMove(moveInput);    // StateTreeWatering::vfunc_8 (LiveSession.TreeWatering.cs)
         if (cashCall != null) return CashCallHoldsMove(moveInput);    // StateCashCall::vfunc_8, the same hold (LiveSession.CashCall.cs)
         if (homeCall != null) return HomeCallHoldsMove(moveInput);    // StateHomeConvenient::vfunc_8 (LiveSession.HomeConvenient.cs)
         if (taxiCall == null) return false;

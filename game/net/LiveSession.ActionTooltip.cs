@@ -26,6 +26,7 @@ public partial class LiveSession
         ActionKeyTarget.BillBoard => 0x18,
         ActionKeyTarget.Reactor => 0x1a,
         ActionKeyTarget.HoldPc => 0x1b,
+        ActionKeyTarget.TreeWatering => TreeWateringAction.ActionKey,
         _ => Ms2.Ui.Hud.ActionTooltipController.NoAction,
     };
 
@@ -75,6 +76,7 @@ public partial class LiveSession
                 }
                 return liftCaption;
             // HoldPCAction::vfunc_6 (@0x14095cad0, :2373-2378): s_action_hold_pc while a player is kept (m_n18)
+            case TreeWateringAction.ActionKey: return TreeWateringCaption();
             case 0x1b: return HoldPc.Target != 0 ? CaptionTables().Common(HoldPcAction.LabelKey) ?? "" : "";
             case 0x1a:
                 var r = polledReactor != 0 ? reactors?.Get(polledReactor) : null;

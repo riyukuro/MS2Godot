@@ -122,6 +122,32 @@ public sealed record UserConditionGameEvent(int Id, int Value, string Text);
 /// count limit), m_endTime, and the field ids it runs in (m_30).</summary>
 public sealed record ReactorEvent(int Id, int EventId, int MaxCount, long EndTime, IReadOnlyList<uint> FieldIds);
 
+/// <summary>One step of a tree watering event: the step number and the time range it runs in (TreeWateringContext::GetStep).</summary>
+public sealed record TreeWateringStep(int Step, long Begin, long End);
+
+/// <summary>One resource row of a tree watering event: an id and an ascii name.</summary>
+public sealed record TreeWateringResource(int Id, string Name);
+
+/// <summary>
+/// GameEventTreeWatering's TreeWateringContext (TreeWateringContext::Read @0x140402d20, gameevent.cpp:5651): the base id, the
+/// event id the user values are kept under (0x777 the waterings, 0x778 the bonuses), the steps, the emotion days (begin, end),
+/// the daily limit and its three neighbours, the bonus limit and its three neighbours, the resources, an int, then the tree's
+/// entity name, the water item, the two state animations and one more string. All kept; the action key reads the named ones.
+/// </summary>
+public sealed record TreeWateringEvent(int Id, int EventId, IReadOnlyList<TreeWateringStep> Steps, IReadOnlyList<(long Begin, long End)> EmotionDays,
+    int DailyLimit, int DailyValue1, byte DailyFlag, int DailyValue2, int BonusLimit, int BonusValue1, byte BonusFlag, int BonusValue2,
+    IReadOnlyList<TreeWateringResource> Resources, int Value, string TreeName, int WaterItemId, string StateWater, string StateBonus,
+    string Extra)
+{
+    /// <summary>TreeWateringContext::IsInEmotionDay: some emotion day has begin &lt; now &lt; end (server seconds).</summary>
+    public bool IsInEmotionDay(long now)
+    {
+        foreach (var d in EmotionDays)
+            if (d.Begin < now && now < d.End) return true;
+        return false;
+    }
+}
+
 /// <summary>
 /// One GameEventAttendGift (vfunc_4 @0x1403fb770, commonfiles/gameeventcontext.cpp:424-443), in packet order: the event id (GameEvent::vfunc_4),
 /// the begin and end times (m_28, m_38; CMsTime i64), the name (unicode, m_strName), the description (an ASCII string, m_strDesc),
@@ -167,6 +193,9 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
 
     /// <summary>The Reactor events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<ReactorEvent> ReactorEvents { get; init; } = Array.Empty<ReactorEvent>();
+
+    /// <summary>The TreeWatering events of a kind 0, 1 or 3 message, in packet order.</summary>
+    public IReadOnlyList<TreeWateringEvent> TreeWateringEvents { get; init; } = Array.Empty<TreeWateringEvent>();
 
     /// <summary>The MesoRevival events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<MesoRevivalEvent> MesoRevivalEvents { get; init; } = Array.Empty<MesoRevivalEvent>();
@@ -227,6 +256,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
         var userConditions = new List<UserConditionGameEvent>();
         var itemBoxes = new List<ItemBoxEvent>();
         var levelUpPackages = new List<LevelUpPackageEvent>();
+        var treeWaterings = new List<TreeWateringEvent>();
         bool truncated = false;
         switch (kind)
         {
@@ -238,7 +268,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 for (int i = 0; i < n; i++)
                 {
                     string name = r.ReadUnicodeString();
-                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields, lapenshardSales, mentorings, userConditions, itemBoxes, levelUpPackages))
+                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields, lapenshardSales, mentorings, userConditions, itemBoxes, levelUpPackages, treeWaterings))
                     {
                         truncated = true;     // Create failed (:144-147): the client returns here
                         break;
@@ -260,7 +290,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             QuestAdditionalRewardEvents = questRewards, StampEvents = stampEvents,
             EventFieldPopupEvents = eventFields, LapenshardUpgradeSaleEvents = lapenshardSales, MentoringEvents = mentorings,
             UserConditionEvents = userConditions, ItemBoxEvents = itemBoxes,
-            LevelUpPackageEvents = levelUpPackages };
+            LevelUpPackageEvents = levelUpPackages, TreeWateringEvents = treeWaterings };
     }
 
     /// <summary>
@@ -278,7 +308,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                                   List<ShutdownItemEvent> shutdownItems = null, List<QuestAdditionalRewardEvent> questRewards = null, List<StampEventEvent> stampEvents = null,
                                   List<EventFieldPopupEvent> eventFields = null, List<LapenshardUpgradeSaleEvent> lapenshardSales = null,
                                   List<MentoringEvent> mentorings = null, List<UserConditionGameEvent> userConditions = null,
-                                  List<ItemBoxEvent> itemBoxes = null, List<LevelUpPackageEvent> levelUpPackages = null)
+                                  List<ItemBoxEvent> itemBoxes = null, List<LevelUpPackageEvent> levelUpPackages = null,
+                                  List<TreeWateringEvent> treeWaterings = null)
     {
         switch (name)
         {
@@ -712,17 +743,31 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 for (uint i = 0; i < n; i++) { W(r); W(r); }
                 return true;
             }
-            case "TreeWatering":        // :5651, TreeWateringContext::Read
+            case "TreeWatering":        // :5651, TreeWateringContext::Read; all kept
             {
-                r.ReadInt(); r.ReadInt();
+                int id = r.ReadInt();
+                int eventId = r.ReadInt();
                 int n = r.ReadInt();
-                for (int i = 0; i < n; i++) { r.ReadInt(); r.ReadLong(); r.ReadLong(); }
+                var steps = new List<TreeWateringStep>(n > 0 && n < 4096 ? n : 0);
+                for (int i = 0; i < n; i++) steps.Add(new TreeWateringStep(r.ReadInt(), r.ReadLong(), r.ReadLong()));
                 n = r.ReadInt();
-                for (int i = 0; i < n; i++) { r.ReadLong(); r.ReadLong(); }
-                r.ReadInt(); r.ReadInt(); r.ReadByte(); r.ReadInt(); r.ReadInt(); r.ReadInt(); r.ReadByte(); r.ReadInt();
+                var days = new List<(long, long)>(n > 0 && n < 4096 ? n : 0);
+                for (int i = 0; i < n; i++) days.Add((r.ReadLong(), r.ReadLong()));
+                int dailyLimit = r.ReadInt(), daily1 = r.ReadInt();
+                byte dailyFlag = r.ReadByte();
+                int daily2 = r.ReadInt();
+                int bonusLimit = r.ReadInt(), bonus1 = r.ReadInt();
+                byte bonusFlag = r.ReadByte();
+                int bonus2 = r.ReadInt();
                 n = r.ReadInt();
-                for (int i = 0; i < n; i++) { r.ReadInt(); r.ReadString(); }
-                r.ReadInt(); r.ReadString(); r.ReadInt(); r.ReadString(); r.ReadString(); r.ReadString();
+                var resources = new List<TreeWateringResource>(n > 0 && n < 4096 ? n : 0);
+                for (int i = 0; i < n; i++) resources.Add(new TreeWateringResource(r.ReadInt(), r.ReadString()));
+                int value = r.ReadInt();
+                string tree = r.ReadString();
+                int waterItem = r.ReadInt();
+                string stateWater = r.ReadString(), stateBonus = r.ReadString(), extra = r.ReadString();
+                treeWaterings?.Add(new TreeWateringEvent(id, eventId, steps, days, dailyLimit, daily1, dailyFlag, daily2, bonusLimit, bonus1,
+                    bonusFlag, bonus2, resources, value, tree, waterItem, stateWater, stateBonus, extra));
                 return true;
             }
             case "BurningLevelup":      // :6042, BurningLevelupContext::Read

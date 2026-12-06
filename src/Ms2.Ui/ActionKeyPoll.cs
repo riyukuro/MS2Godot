@@ -27,6 +27,8 @@ public enum ActionKeyTarget
     /// <summary>PullObjectWeaponAction (0xd, actionkeyobject.cpp:1809-1968), in the normal map only: pull the object weapon cube
     /// in front off its cell. Polled inside the interact part, after the taxi (8) and before the interact npc (0x11).</summary>
     PullWeapon,
+    /// <summary>TreeWateringAction (0x1c, actionkeyobject.cpp:3118-3212), in the normal map only: water the event's tree.</summary>
+    TreeWatering,
 }
 
 /// <summary>
@@ -56,9 +58,9 @@ public struct ActionKeyPoll
     }
 
     /// <summary>The first action that applies, by key: interact (4 / 0x11 / 0x12), portal (0x13), talk (0x14), lift (0x15),
-    /// billboard (0x18), reactor (0x1a), hold pc (0x1b).</summary>
+    /// billboard (0x18), reactor (0x1a), hold pc (0x1b), tree watering (0x1c).</summary>
     public static ActionKeyTarget Pick(bool interact, bool portal, bool talk, bool lift, bool billBoard, bool reactor = false,
-        bool holdPc = false) =>
+        bool holdPc = false, bool treeWatering = false) =>
         interact ? ActionKeyTarget.Interact
         : portal ? ActionKeyTarget.Portal
         : talk ? ActionKeyTarget.Talk
@@ -66,6 +68,7 @@ public struct ActionKeyPoll
         : billBoard ? ActionKeyTarget.BillBoard
         : reactor ? ActionKeyTarget.Reactor
         : holdPc ? ActionKeyTarget.HoldPc
+        : treeWatering ? ActionKeyTarget.TreeWatering
         : ActionKeyTarget.None;
 
     /// <summary>The cube-mode map (m_actionsCubeMode, actionkeyobject.cpp:531-534), used while the local pc is in cube mode

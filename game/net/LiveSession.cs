@@ -2152,6 +2152,7 @@ public partial class LiveSession : Node
         UserConditions.Clear();
         ItemBoxes.Clear();
         ReactorRules.Clear();
+        TreeWaterings.Clear();
         // the adventure level, quest, item, trophy, title and key table loads among them
         entry.Replay(Handle, () =>
         {
@@ -2554,6 +2555,7 @@ public partial class LiveSession : Node
         recallCast?.Cancel();
         DropCashCall();
         DropHomeCall();
+        DropTreeWatering();
         if (player != null && IsInstanceValid(player))
         {
             player.SwimEffectsFree();
@@ -4061,12 +4063,14 @@ public partial class LiveSession : Node
                 var ge = GameEventMessage.Read(p.Reader());
                 OnGameEvent(ge);
                 ReactorRules.Apply(ge);   // GameEventManagerCli's reactor context (CGameRule)
+                TreeWaterings.Apply(ge);  // and its tree watering context (GameEventTreeWatering)
             }
             else if (game.Is(p, Inbound.GameEventUserValue)) UserValues.Apply(GameEventUserValueMessage.Read(p.Reader()));   // FUN_140930fe0 @0x140930fe0
             else if (game.Is(p, Inbound.Attendance)) OnAttendance(AttendanceMessage.Read(p.Reader()));
             else if (game.Is(p, Inbound.Gamble)) GambleReceived?.Invoke(GambleMessage.Read(p.Reader()));   // UIGambleDialog vfunc_79 @0x1419354f0
             else if (game.Is(p, Inbound.EventReward)) EventRewardReceived?.Invoke(EventRewardMessage.Read(p.Reader()));   // FUN_140e47f10 @0x140e47f10
             else if (game.Is(p, Inbound.Reactor)) OnReactor(ReactorMessage.Read(p.Reader()));
+            else if (game.Is(p, Inbound.TreeWatering)) OnTreeWatering(TreeWateringMessage.Read(p.Reader()));
             else if (game.Is(p, Inbound.ResponseCube)) OnResponseCube(p);
             else if (game.Is(p, Inbound.HomeBank)) OnHomeBank(HomeServiceUsed.Read(p.Reader()));
             else if (game.Is(p, Inbound.HomeDoctor)) OnHomeDoctor(HomeServiceUsed.Read(p.Reader()));

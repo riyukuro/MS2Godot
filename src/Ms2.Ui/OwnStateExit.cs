@@ -162,7 +162,7 @@ public sealed class OwnStateExit
         new("StateBanner", 0x3b, StateExitCause.AtOnce, "statebannerdata.cpp:115-117", "no StateBannerData: the enter goes on to StateIdle"),
         new("StateMicroGameRps", 0x3c, StateExitCause.Later, "statemicrogame.cpp:262", "its feature (minigames) is under Later; client exit: the sequence end at statemicrogame.cpp:262 -> 1"),
         new("StateReact", 0x3d, StateExitCause.Apart, "statereact.cpp:271", "reactState (SequenceEnded = EndOfSequence)"),
-        new("StateTreeWatering", 0x3e, StateExitCause.CastingBar, "unit_140ad5280_statetreewateringcontext.cpp:97-125, 148-158, 161-190, 209-219", "sub 0: the casting bar (string 0, SummonRideeDuration), no sequence; its finish enters StateIdle (no TreeWatering packet), as a hit does (vfunc_6)"),
+        new("StateTreeWatering", 0x3e, StateExitCause.CastingBar, "unit_140ad5280_statetreewateringcontext.cpp:97-125, 148-158, 161-190, 209-219", "sub 0: the casting bar (string 0, SummonRideeDuration), no sequence; its finish enters StateIdle with no TreeWatering packet (vfunc_8 sends one only for the kinds 0xa0 and 0xa1, which TreeWateringAction enters through TreeWateringState), as a hit does (vfunc_6)"),
         new("StateNurturing", 0x40, StateExitCause.Later, "statenurturing.cpp:286", "its feature (nurturing) is under Later; client exit: the frame at statenurturing.cpp:286 -> 1"),
         new("StateMicroGameCoupleDance", 0x45, StateExitCause.Later, "statemicrogame.cpp:862", "its feature (minigames) is under Later; client exit: statemicrogame.cpp:862 -> 1"),
         new("StateTriggerFollowNpc", 0x46, StateExitCause.AtOnce, "stateemotionidle.cpp:508-510", "no StateDataTriggerFollowNpc: the enter goes on to StateIdle"),

@@ -757,7 +757,9 @@ public partial class FieldContents : Node3D
                     bool onReactor = !before && !onLift && !onBoard && LiveReactorPoll(playerMs2);
                     bool onHoldPc = !before && !onLift && !onBoard && !onReactor
                         && Ms2Godot.Net.LiveSession.Instance is { } hls && hls.PollHoldPc();
-                    var polled = Ms2.Ui.ActionKeyPoll.Pick(onInteract, onPortal, onTalk, onLift, onBoard, onReactor, onHoldPc);
+                    bool onTree = !before && !onLift && !onBoard && !onReactor && !onHoldPc
+                        && Ms2Godot.Net.LiveSession.Instance is { } tws && tws.PollTreeWatering(playerMs2);
+                    var polled = Ms2.Ui.ActionKeyPoll.Pick(onInteract, onPortal, onTalk, onLift, onBoard, onReactor, onHoldPc, onTree);
                     // the hold (6) is polled inside the interact part, between gathering (4) and the taxi (8)
                     if (onInteract && Ms2Godot.Net.LiveSession.Instance is { HoldPolled: true })
                         polled = Ms2.Ui.ActionKeyTarget.Hold;
@@ -826,6 +828,7 @@ public partial class FieldContents : Node3D
             case Ms2.Ui.ActionKeyTarget.PullWeapon: if (Ms2Godot.Net.LiveSession.Instance is { } pws) pws.UseWeaponPull(); break;
             case Ms2.Ui.ActionKeyTarget.Reactor: if (!moving && Ms2Godot.Net.LiveSession.Instance is { } rls) rls.UseReactor(); break;
             case Ms2.Ui.ActionKeyTarget.HoldPc: if (Ms2Godot.Net.LiveSession.Instance is { } hps) hps.UseHoldPc(); break;
+            case Ms2.Ui.ActionKeyTarget.TreeWatering: if (Ms2Godot.Net.LiveSession.Instance is { } tus) tus.UseTreeWatering(); break;
             case Ms2.Ui.ActionKeyTarget.Hold: if (Ms2Godot.Net.LiveSession.Instance is { } hos) hos.UseHold(); break;
             // PutDownLiftableAction::vfunc_2 (@0x14095ad50): the active craft's ConfirmPlacement, which sends
             // RequestCube 10 for a free cell (see CubeCraftState.ConfirmPlacement for what stays open).

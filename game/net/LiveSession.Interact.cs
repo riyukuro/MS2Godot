@@ -177,6 +177,7 @@ public partial class LiveSession
         holdPolled = false;
         ClearPullWeapon();
         TaxiAction.Attach(null);
+        AttachTreeWateringField(null);
         AutoFindFieldLeave();   // FUN_1409f1de0 and the OnceCallbackTimer's Clear (worldservice_1.cpp:9988-9989)
         var packs = PackSet.Shared(Settings.DataDir);
         InteractObjectTable tbl = null;
@@ -203,6 +204,7 @@ public partial class LiveSession
         // the liftable target boxes loop (worldservice_1.cpp:6788-6801)
         LiftTargets.AttachField(same ? entities : null);
         TaxiAction.Attach(same ? entities : null);
+        AttachTreeWateringField(same ? entities : null);   // TreeWateringAction's FindEntityByName(tree name)
         UgcBanners.Clear();                     // WorldService::FUN_141bd0420(0xc7f9dd65), the mouse's ugc banner pick
         if (same)
             foreach (var e in entities)
@@ -1228,6 +1230,7 @@ public partial class LiveSession
         if (TaxiCalling) return TaxiStationAction.StateTaxiCall;
         if (recallCast is { IsCasting: true }) return RecallChecks.StateRecall;
         if (CashCalling) return CashCall.StateId;
+        if (TreeWateringRuns) return TreeWateringAction.StateId;
         int move;
         if (player.Mount != null) move = 0x21;
         else

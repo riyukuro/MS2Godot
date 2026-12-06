@@ -190,6 +190,7 @@ public partial class LiveSession
     /// and the taxi call's vfunc_5 run (<see cref="OwnCallHits.LeaveByHit"/>).</summary>
     void LeaveCallsByHit()
     {
+        HitTreeWatering();         // the state change's StateTreeWatering::vfunc_5
         bool taxi = taxiCall != null, cash = cashCall != null, home = homeCall != null;
         OwnCallHits.LeaveByHit(ref cashCall, ref taxiCall, ref homeCall);
         if (LiveCheck && (taxi || cash || home)) GD.Print($"live: call hit: state change left the {(taxi ? "taxi" : cash ? "cash" : "home")} call, taxi call {(TaxiCalling ? "runs" : "ended")}, cash call {(CashCalling ? "runs" : "ended")}, home call {(HomeCalling ? "runs" : "ended")}, state {OwnCurStateIdNow}");
@@ -198,6 +199,7 @@ public partial class LiveSession
     /// <summary>A damage hit that keeps the state runs its vfunc_6 (pc.cpp:952): <see cref="OwnCallHits.Kept"/>.</summary>
     void HitCalls()
     {
+        HitTreeWatering();         // StateTreeWatering::vfunc_6: the idle
         bool taxi = taxiCall is { Finished: false }, cash = cashCall is { Finished: false }, home = homeCall is { Finished: false };
         OwnCallHits.Kept(ref cashCall, ref taxiCall, ref homeCall);
         if (LiveCheck && (taxi || cash || home)) GD.Print($"live: call hit: kept-state damage hit, taxi call {(taxi ? (TaxiCalling ? "runs on" : "ended") : "none")}, cash call {(cash ? (CashCalling ? "runs on" : "ended") : "none")}, home call {(home ? (HomeCalling ? "runs on" : "ended") : "none")}, state {OwnCurStateIdNow}");
