@@ -15,6 +15,9 @@ public sealed record GameMenuDef(int Id, string Name, string Label, string Toolt
 /// <summary>The <see cref="GameMenuDef.Action"/> names the HUD answers itself (the rest are only logged).</summary>
 public static class GameMenuActions
 {
+    /// <summary>The world_champion entry's handler (@0x14193d520, uigamemenudialog.cpp:2186): the world champion reward dialog's
+    /// (0x4f68) SendWorldChampionMode8.</summary>
+    public const string WorldChampion = "SendWorldChampionMode8";
     /// <summary>The pssbshop entry's handler, ToggleShopTab(9) (@0x14193d5c0, uigamemenudialog.cpp:2209).</summary>
     public const string ToggleSystemShop = "ToggleSystemShop";
     /// <summary>The learning entry's handler.</summary>

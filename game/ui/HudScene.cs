@@ -257,6 +257,7 @@ public partial class HudScene : Node, IUiStageHost
         UnwatchPvpTeam();
         UnwatchPvpGuildTeam();
         UnwatchHideAndSeek();
+        UnwatchWorldChampion();
         unwatchMinimapPing?.Invoke();
         unwatchMinimapPing = null;
         unwatchMinimapTriggers?.Invoke();
@@ -515,6 +516,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchPvpTeam();
         WatchPvpGuildTeam();
         WatchHideAndSeek();
+        WatchWorldChampion();
         WireObserving();                                   // OnRevival's StopObserving runs on every own revival
 
         HudModel();
@@ -4016,6 +4018,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (def.Action == GameMenuActions.ToggleMentoring) MentoringMenu();   // FUN_14193c930, uigamemenudialog.cpp:2052
         else if (def.Action == GameMenuActions.SelectCharacter) SystemMenuSelectCharacter?.Invoke();   // FUN_14193d3d0: SendRequestQuit, as the system menu's OnSelectCharacter
         else if (def.Action == GameMenuActions.GameEnd) ShowGameExitBox(commonStrings);   // FUN_14193d400: box 0x288, type 0x17 (uigamemenudialog.cpp:2164)
+        else if (def.Action == GameMenuActions.WorldChampion) WorldChampionMode8();   // SendWorldChampionMode8 @0x14193d520, uigamemenudialog.cpp:2186
     }
 
     /// <summary>CUIService::ToggleDialog for a game menu entry, for the dialogs this HUD has (<see cref="GameMenuBindings.BoundUiIds"/>):

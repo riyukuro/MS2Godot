@@ -1,0 +1,52 @@
+namespace Ms2.Ui.Hud;
+
+/// <summary>
+/// UIPrizeMoneyDialog (client/ms2/uiprizemoneydialog.cpp, UI id 0x4f46, type name "PrizeMoneyDialog", movie uiprizemoneydialog):
+/// the UGC OX quiz event's two prize amounts, the total and the share of each winner. HomeAction kind 10 stage packets
+/// (FUN_140e00b40, unit_140dfef30_ugcoxevent.cpp:533) open it and set the amounts. Closable (SetFlag(1, 1)), no tween; the
+/// dialog object outlives its movie, so amounts set before the open show at the load.
+/// </summary>
+public sealed class PrizeMoneyDialogController : UiController
+{
+    public override string Movie => "uiprizemoneydialog";
+    public override string TypeName => Name;
+    public const string Name = "PrizeMoneyDialog";
+    public const int UiId = 0x4f46;
+
+    protected override string EntityMethod => "setPrizeMoney";
+    /// <summary>The ctor sets no tween.</summary>
+    protected override bool TweenEnabled => false;
+
+    /// <summary>SetPrizeMoney's two amounts (0 from the ctor).</summary>
+    public long Total { get; private set; }
+    public long PerWinner { get; private set; }
+
+    /// <summary>OnLoadComplete @0x140e78270: UIDialog's, then UpdatePrizeMoney.</summary>
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        UpdatePrizeMoney();
+    }
+
+    /// <summary>vfunc_43 @0x140e782a0: UIDialog's, then align (1, 0, 0x44).</summary>
+    public override void Layout(double stageW, double stageH)
+    {
+        base.Layout(stageW, stageH);
+        if (Host?.Entity != null) Host.Align(Host.Entity, 1, 0, 0x44);
+    }
+
+    /// <summary>SetPrizeMoney @0x140e78330: both amounts kept, then UpdatePrizeMoney.</summary>
+    public void SetPrizeMoney(long total, long perWinner)
+    {
+        Total = total;
+        PerWinner = perWinner;
+        UpdatePrizeMoney();
+    }
+
+    /// <summary>UpdatePrizeMoney @0x140e78380: with the movie, setPrizeMoney of both amounts as grouped number text (FUN_1409404f0).</summary>
+    void UpdatePrizeMoney()
+    {
+        if (Host?.Entity == null) return;
+        Host.Invoke(Host.Entity, "setPrizeMoney", AchieveTexts.Group(Total), AchieveTexts.Group(PerWinner));
+    }
+}

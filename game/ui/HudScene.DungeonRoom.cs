@@ -89,6 +89,7 @@ public partial class HudScene
         c.OpenDungeonOrRoomDialog = id => { bool ok = false; OpenDungeonRoom(d => ok = d.OpenDungeonOrRoom(id)); return ok; };
         c.OpenRoomDialog = id => OpenDungeonRoom(d => { d.OpenRoom(id); return true; });
         c.OpenBossRewardPreview = OpenBossRewardPreview;
+        c.WorldChampionReward = WorldChampionMode8;
     }
 
     /// <summary>ToggleDialog(0x4ebd): an open window closes (vfunc_67), a closed one opens as it is (no room: the first group that has rooms).</summary>

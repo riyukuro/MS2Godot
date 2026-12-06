@@ -170,6 +170,40 @@ public partial class LiveSession
         }
     }
 
+    /// <summary>The inbound WorldChampion messages, for the world champion reward dialog (its handler reads while the dialog is
+    /// closed).</summary>
+    public event System.Action<Ms2.Net.Packets.WorldChampionMessage> WorldChampionReceived;
+    /// <summary>HomeAction kind 10's stage (0xd-0xf), for the prize money dialog.</summary>
+    public event System.Action<Ms2.Net.Packets.UgcOxStage> UgcOxStageReceived;
+
+    /// <summary>The world champion reward dialog's WorldChampion requests (u8 8 the season, u8 9 the move).</summary>
+    public void SendWorldChampion(Ms2.Net.Packets.WorldChampionRequest p)
+    {
+        if (LiveCheck) GD.Print($"live: sent world champion {p.Mode}");
+        Send(p);
+    }
+
+    /// <summary>WorldChampion (RecvOp 0x11E): UIWorldChampionRewardDialog::OnPacket.</summary>
+    void OnWorldChampion(Ms2.Net.Packets.WorldChampionMessage m)
+    {
+        if (LiveCheck) GD.Print($"live: world champion {m}");
+        WorldChampionReceived?.Invoke(m);
+    }
+
+    /// <summary>HomeAction (RecvOp 0xEA, CSceneStateGame::OnHomeAction): kind 10 is the UGC OX quiz event (FUN_140dff600), its
+    /// stage sub types (FUN_140e00b40) open the prize money dialog 0x4f46 and set its amounts. STILL-OPEN: the stage's host
+    /// dialog 0x4f44 (SetRound), the massive event dialog 0x4e4c (SetStage) and the host and entrant views (FUN_140e00d90,
+    /// FUN_140e00f00, FUN_140e00fd0); the other UGC OX sub types; the kinds 4 (alarm), 5 (survey), 6 (portal cube), 7 (ball),
+    /// 11 (roll), 12 (notice cube) and 14 (PvP control). Each kind not read is logged once.</summary>
+    void OnHomeAction(Ms2.Net.Packets.HomeActionMessage m)
+    {
+        if (LiveCheck) GD.Print($"live: home action {m}");
+        if (m is Ms2.Net.Packets.UgcOxStage s) { UgcOxStageReceived?.Invoke(s); return; }
+        if (m is Ms2.Net.Packets.HomeActionOther o && homeActionLogged.Add((o.OtherKind << 8) | o.Sub))
+            GD.Print($"HomeAction kind {o.OtherKind} sub {o.Sub} not ported");
+    }
+    readonly System.Collections.Generic.HashSet<int> homeActionLogged = new();
+
     /// <summary>TeamPvp (RecvOp 0x9A): the round state and result of the guild battle HUD; the dialog is a separate lane.</summary>
     void OnTeamPvp(TeamPvpMessage m)
     {

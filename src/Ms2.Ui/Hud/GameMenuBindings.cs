@@ -28,7 +28,7 @@ public static class GameMenuBindings
     {
         GameMenuActions.OpenLearningQuest, GameMenuActions.ToggleSystemShop, GameMenuActions.ToggleChangeJob,
         GameMenuActions.ToggleFamePointBoard, GameMenuActions.ToggleDungeonSearch, GameMenuActions.ToggleArena,
-        GameMenuActions.ToggleAttend, GameMenuActions.ToggleMentoring, GameMenuActions.SelectCharacter, GameMenuActions.GameEnd,
+        GameMenuActions.ToggleAttend, GameMenuActions.ToggleMentoring, GameMenuActions.SelectCharacter, GameMenuActions.GameEnd, GameMenuActions.WorldChampion,
     };
 
     /// <summary>Entries whose click does nothing yet, by entry id, with the client handler and the reason.</summary>
@@ -55,7 +55,6 @@ public static class GameMenuBindings
         [45] = "gallery: dialog 0x4f59 is not ported",
         [46] = "skyFortress: the sky fortress goto-map box and its answer (FUN_14193dab0) are not ported",
         [47] = "rps: dialog 0x4f5f is not ported",
-        [52] = "world_champion: the mode 8 world champion request is not ported",
         [53] = "cashAttend: dialog 0x4eb9 is not ported",
         [57] = "coupledance: dialog 0x4f71 is not ported",
         [60] = "collectitemgroupevent: dialog 0x4f81 is not ported",
