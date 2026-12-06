@@ -2208,6 +2208,7 @@ public partial class LiveSession : Node
         CoupleDanceValue.Clear();
         UserConditions.Clear();
         ItemBoxes.Clear();
+        Snowmen.Clear();
         ReactorRules.Clear();
         TreeWaterings.Clear();
         // the adventure level, quest, item, trophy, title and key table loads among them
@@ -3539,6 +3540,8 @@ public partial class LiveSession : Node
                 bool found = remote != null && IsInstanceValid(remote) && remote.NpcRide(n);
                 if (LiveCheck) GD.Print($"live: npc ride {n.ObjectId} mode {n.Mode}{(n.Mode == 0 ? $" damage {n.AccumulatedDamage}" : n.Mode == 1 ? $" owner {n.Owner}" : "")}{(found ? "" : " (no npc)")}");
             }
+            else if (game.Is(p, Inbound.TaskEvent))
+                OnTaskEvent(TaskEventMessage.Read(p.Reader()));   // CSceneStateGame::FUN_141736240 (scenestategame.cpp:1890)
             else if (game.Is(p, Inbound.TermTag))
             {
                 var t = Ms2.Net.Packets.TermTagMessage.Read(p.Reader());   // TermTagManagerCli::OnPacket (@0x140ad5f00)

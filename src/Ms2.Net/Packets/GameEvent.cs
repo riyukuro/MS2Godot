@@ -24,6 +24,10 @@ public sealed record BeautyShopSaleEvent(int Id, int SaleEventId, int Rate, byte
 /// OnStart (:908-913) puts in the game rule's MesoRevivalEventContext m_18.</summary>
 public sealed record MesoRevivalEvent(int Id, bool Flag);
 
+/// <summary>One GameEventSnowman (SnowmanContext::Read @0x1403ffc00, commonfiles/gameeventcontext.cpp:1160): the event id, the context's event id and the
+/// title the TaskEvent promotion lines and the snowman dialog name their images and strings by.</summary>
+public sealed record SnowmanEvent(int Id, int EventId, string Title);
+
 /// <summary>One GameEventItemBox (ItemBoxEventContext::Read @0x1403fdf70, commonfiles/gameeventcontext.cpp:857): the event id (GameEvent::vfunc_4),
 /// the field it runs in, the box item, the title, the description, the banner path and the key (m_3c) of the per-user attend value 0x578 that
 /// says on which day the box was last opened.</summary>
@@ -241,6 +245,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
     public IReadOnlyList<ShutdownItemEvent> ShutdownItemEvents { get; init; } = Array.Empty<ShutdownItemEvent>();
     /// <summary>The ItemBox events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<ItemBoxEvent> ItemBoxEvents { get; init; } = Array.Empty<ItemBoxEvent>();
+    /// <summary>The event contexts of a kind 0, 1 or 3 message the event dialogs keep (<see cref="SnowmanEvent"/>), in packet order.</summary>
+    public IReadOnlyList<object> EventContexts { get; init; } = Array.Empty<object>();
     /// <summary>The QuestAdditionalReward events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<QuestAdditionalRewardEvent> QuestAdditionalRewardEvents { get; init; } = Array.Empty<QuestAdditionalRewardEvent>();
 
@@ -287,6 +293,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
         var treeWaterings = new List<TreeWateringEvent>();
         var exchangeSales = new List<ExchangeScrollSaleEvent>();
         var blueMarbles = new List<BlueMarbleEvent>();
+        var contexts = new List<object>();
         bool truncated = false;
         switch (kind)
         {
@@ -298,7 +305,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 for (int i = 0; i < n; i++)
                 {
                     string name = r.ReadUnicodeString();
-                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields, lapenshardSales, mentorings, userConditions, itemBoxes, levelUpPackages, treeWaterings, exchangeSales, blueMarbles, coupleDances))
+                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields, lapenshardSales, mentorings, userConditions, itemBoxes, levelUpPackages, treeWaterings, exchangeSales, blueMarbles, coupleDances, contexts))
                     {
                         truncated = true;     // Create failed (:144-147): the client returns here
                         break;
@@ -322,7 +329,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             UserConditionEvents = userConditions, ItemBoxEvents = itemBoxes,
             LevelUpPackageEvents = levelUpPackages, TreeWateringEvents = treeWaterings,
             ExchangeScrollSaleEvents = exchangeSales, BlueMarbleEvents = blueMarbles,
-            CoupleDanceEvents = coupleDances };
+            CoupleDanceEvents = coupleDances, EventContexts = contexts };
     }
 
     /// <summary>
@@ -344,7 +351,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                                   List<TreeWateringEvent> treeWaterings = null,
                                   List<ExchangeScrollSaleEvent> exchangeSales = null,
                                   List<BlueMarbleEvent> blueMarbles = null,
-                                  List<CoupleDanceEvent> coupleDances = null)
+                                  List<CoupleDanceEvent> coupleDances = null, List<object> contexts = null)
     {
         switch (name)
         {
@@ -731,7 +738,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             }
             case "Snowman":             // :5072, SnowmanContext::Read
             {
-                r.ReadInt(); r.ReadInt(); W(r);
+                int eventId = r.ReadInt(); int snowmanEventId = r.ReadInt(); string title = r.ReadUnicodeString();
+                contexts?.Add(new SnowmanEvent(eventId, snowmanEventId, title));
                 int n = (ushort)r.ReadShort();
                 for (int i = 0; i < n; i++)
                 {

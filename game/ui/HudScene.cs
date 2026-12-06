@@ -174,6 +174,7 @@ public partial class HudScene : Node, IUiStageHost
             livePortals.InteractUiDialogClose = CloseInteractDialog;
             livePortals.InteractFlagTooltipHide = HideGuildFlagTooltip;
             livePortals.InteractFlagTooltipShow = ShowGuildFlagTooltip;
+            livePortals.TaskEventSink = (m, title) => TaskEventNotices.Show(m, title, EnsureRewardNotify(), key => hudModel.Tables.Common(key), hudModel.Tables.ItemName, SystemNoticeText);
             livePortals.ReactorRewardSink = (id, grade) => EnsureRewardNotify()?.ShowItemReward(id, grade);
             livePortals.PickupRewardSink = (id, grade) => EnsureRewardNotify()?.ShowPickedItem(id, grade);
             livePortals.TalkRewardSink = (id, grade) => EnsureRewardNotify()?.ShowPickedItem(id, grade);
