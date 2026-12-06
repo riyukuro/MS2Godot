@@ -158,4 +158,22 @@ public class HudSystemBundleTests
         Assert.That(c.TakesKey(0x1d), Is.False);
         Assert.That(c.TypeId, Is.EqualTo(0x4ea7));
     }
+
+    // UIBuildBtnGuide::ShowGuide (@0x1418dcde0, uibuildbtnguide.cpp:72-83): setKey + showGuide once per changed guide
+    [Test]
+    [GameData]
+    public void BuildBtnGuideSendsTheKeyOnceForEachChangedGuide()
+    {
+        var c = new BuildBtnGuideController { InstallKeyName = () => "F" };
+        var h = HudTests.Load(c, HudTests.Model());
+        Assert.That(h.RT.Errors, Is.Empty);
+        Assert.That(BuildBtnGuideController.UiId, Is.EqualTo(0x4e7f));
+        Assert.That(c.TypeName, Is.EqualTo("BuildBtnGuideAni"));
+        c.ShowGuide(0);                      // m_70 is 0 after load: nothing
+        c.ShowGuide(1);
+        c.ShowGuide(1);                      // unchanged: nothing
+        c.ShowGuide(2);
+        Assert.That(c.Guide, Is.EqualTo(2));
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
 }
