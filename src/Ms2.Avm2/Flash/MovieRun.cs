@@ -50,7 +50,7 @@ public sealed class MovieSource
     public List<(string Name, AbcFile Abc)> Abc(string key)
     {
         key = Path.GetFileNameWithoutExtension(key);
-        return Cached(abcs, key, () => Movie(key) is { } m ? m.AbcBlocks.Select(b => (b.Name, AbcFile.Parse(b.Data))).ToList() : new());
+        return Cached(abcs, key, () => Movie(key)?.ParsedAbc() ?? new());
     }
 
     readonly Dictionary<string, JsonObject> layouts = new(StringComparer.OrdinalIgnoreCase);

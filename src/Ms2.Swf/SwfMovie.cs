@@ -50,6 +50,25 @@ public sealed class SwfMovie
     bool light;
     int glyphsOf = -1;
 
+    readonly object abcLock = new();
+    List<(string Name, Abc.AbcFile Abc)> abc;
+
+    /// <summary>
+    /// The ABC blocks parsed, once per movie (every runtime that loads this movie's code shares them; nothing changes a
+    /// parsed block). A light movie is read for its code only, so its raw blocks are released here: the parse copies
+    /// what it keeps (each body's code), the rest of a raw block is pools and traits already read.
+    /// </summary>
+    public List<(string Name, Abc.AbcFile Abc)> ParsedAbc()
+    {
+        lock (abcLock)
+        {
+            if (abc != null) return abc;
+            abc = AbcBlocks.Select(b => (b.Name, Abc.AbcFile.Parse(b.Data))).ToList();
+            if (light) AbcBlocks = new();
+            return abc;
+        }
+    }
+
     static bool LayoutOnly(int code) => code is 1 or 4 or 26 or 70 or 5 or 28 or 43 or 2 or 22 or 32 or 83 or 37 or 39 or 7 or 34
         or 74 or 78 or 11 or 33 or 46 or 84 or 18 or 45 or 19;
 
