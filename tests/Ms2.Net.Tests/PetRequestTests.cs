@@ -46,6 +46,15 @@ public class PetRequestTests
     }
 
     [Test]
+    public void ComposeWritesThePetThenEachUidAndCount()
+    {
+        // TabContentsPetCompose::SendComposeRequest @0x140cb48a0: u8 0xc, i64 the pet uid, i16 n, then (i64 uid, i32 count) per entry
+        var items = new List<(long, int)> { (2, 1), (0x0102030405060708, 3) };
+        Assert.That(Hex(new PetComposeRequest(0x1122334455667788, items), Outbound.RequestPet),
+            Is.EqualTo("0C" + "8877665544332211" + "0200" + "0200000000000000" + "01000000" + "0807060504030201" + "03000000"));
+    }
+
+    [Test]
     public void ViewOtherWritesTheOwnerAndThePetUid()
     {
         // UIPopUpMenu::SendRequestPet @0x141a86ad0: u8 0x10, i64 the owner's character id, i64 the pet uid

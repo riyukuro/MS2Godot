@@ -150,3 +150,21 @@ public sealed record PetOptionsRequest(IReadOnlyList<PetOption> Options) : IOutP
         foreach (var o in Options) { w.WriteInt(o.Type); w.WriteFloat(o.Value); w.WriteInt(o.Enabled); }
     }
 }
+
+/// <summary>Outbound RequestPet u8 0xc + i64 the pet's item uid + i16 n + n × (i64 item uid, i32 count): the compose (pet card
+/// fusion). TabContentsPetCompose::SendComposeRequest @0x140cb48a0 (tabcontentspetcompose.cpp) sums the selected counts per uid in
+/// a CRBMap and writes them in its key order (ascending uid).</summary>
+public sealed record PetComposeRequest(long PetUid, IReadOnlyList<(long Uid, int Count)> Items) : IOutPacket
+{
+    public const byte Mode = 0xc;
+
+    public Outbound Op => Outbound.RequestPet;
+
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        w.WriteLong(PetUid);
+        w.WriteShort((short)Items.Count);
+        foreach (var (uid, count) in Items) { w.WriteLong(uid); w.WriteInt(count); }
+    }
+}

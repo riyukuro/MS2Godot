@@ -4776,6 +4776,8 @@ public partial class HudScene : Node, IUiStageHost
         boxes.RemakeOptionScrollBindPet = bindPet;
         Func<int, long, bool> trainingBindPet = PetTrainingBindPet;      // HandleTrainingBindPetButton
         boxes.TrainingBindPet = trainingBindPet;
+        Func<int, long, bool> composeBindPet = PetComposeBindPet;        // HandleComposeBindPetButton
+        boxes.ComposeBindPet = composeBindPet;
         Action<long> learnEmotion = uid => inventory?.ConfirmLearnEmotion(uid);
         boxes.LearnEmotion = learnEmotion;
         Func<long, int, bool> summonBindPet = (uid, button) => inventory?.ConfirmSummonBindPet(uid, button) ?? false;   // HandleSummonBindPetButton
@@ -4820,6 +4822,7 @@ public partial class HudScene : Node, IUiStageHost
             if (boxes.UseBindGemEquipItem == gem) boxes.UseBindGemEquipItem = null;
             if (boxes.RemakeOptionScrollBindPet == bindPet) boxes.RemakeOptionScrollBindPet = null;
             if (boxes.TrainingBindPet == trainingBindPet) boxes.TrainingBindPet = null;
+            if (boxes.ComposeBindPet == composeBindPet) boxes.ComposeBindPet = null;
             if (boxes.LearnEmotion == learnEmotion) boxes.LearnEmotion = null;
             if (boxes.SummonBindPet == summonBindPet) boxes.SummonBindPet = null;
             if (boxes.UseFunctionItem == useFunctionItem) boxes.UseFunctionItem = null;

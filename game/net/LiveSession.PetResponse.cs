@@ -236,5 +236,13 @@ public partial class LiveSession
         {
             if (s.PetOwnerAt(ownerObjectId) is { } at) s.PlayPetSummonSound(at);
         }
+
+        public bool SetFusionCount(int count)
+        {
+            if (s.Me.User == null) return false;
+            s.Me.User.PetFusionCount = count;
+            return true;
+        }
+        public void PlaySystemSound(string name) => FieldAudio.Instance?.PlayUi(name);
     }
 }

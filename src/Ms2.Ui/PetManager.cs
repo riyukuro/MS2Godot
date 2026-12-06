@@ -36,6 +36,11 @@ public interface IPetResponseHost
     void PlaySummonSound(int ownerObjectId);
     /// <summary>g_143ab2a90.FindItemByUid: the own inventory's item of <paramref name="uid"/>, null when not there.</summary>
     EquipItem InventoryItem(long uid) => null;
+    /// <summary>PC::FUN_141663a70: the local player's pet compose count of the day (the character packet's PetFusionCount, read
+    /// back by FUN_141663a20); false without a local player.</summary>
+    bool SetFusionCount(int count) => true;
+    /// <summary>PlaySystemSound(name, ""): a ms2sound/sound/system sound.</summary>
+    void PlaySystemSound(string name) { }
 }
 
 /// <summary>
@@ -78,6 +83,18 @@ public sealed class PetManager
     /// </summary>
     public int GetCountByKey(int key) => counts.TryGetValue(key, out int v) ? v : 0;
 
+    /// <summary>s_strGemUpgradeSound (petmanager.cpp:58), played by the compose count answer.</summary>
+    public const string FusionSound = "System_Gemstone_Upgrade_01";
+
+    /// <summary>FUN_140c8ab80 @0x140c8ab80 (ResponsePet 0xc): with the local player its compose count (PC::FUN_141663a70), the pet
+    /// window's event 0xc (FUN_140e74640) and the gem upgrade sound.</summary>
+    void OnFusionCount(int count, IPetResponseHost h)
+    {
+        if (!h.SetFusionCount(count)) return;
+        WindowEvent?.Invoke(0xc);
+        h.PlaySystemSound(FusionSound);
+    }
+
     /// <summary>The common string ids the handlers show.</summary>
     public const int UnsummonedNotice = 0xc0c, ErrorDefaultNotice = 0x979;
 
@@ -113,7 +130,7 @@ public sealed class PetManager
             case PetResponseKind.ItemDataUpdate:
                 if (r.Item != null && h.PcExists(r.OwnerId) && h.IsLocalPc(r.OwnerId)) WindowEvent?.Invoke(7);
                 break;
-            case PetResponseKind.FusionCount: WindowEvent?.Invoke(0xc); break;
+            case PetResponseKind.FusionCount: OnFusionCount(r.Value, h); break;
             case PetResponseKind.CountList: counts.Clear(); goto case PetResponseKind.CountUpdate;   // OnPetCountList: ClearCounts first
             case PetResponseKind.CountUpdate:
                 foreach (var kv in r.Counts) counts[kv.Key] = kv.Value;

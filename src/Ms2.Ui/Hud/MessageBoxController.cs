@@ -303,6 +303,10 @@ public sealed class MessageBoxController : UiController
     /// <summary>HandleTrainingBindPetButton past the box's data (uimessagebox.cpp:1751): the button and the box's item uid, answered
     /// by <see cref="ItemPetTrainingDialogController.AnswerBindPet"/>; false keeps the box. Null: no local player (0).</summary>
     public Func<int, long, bool> TrainingBindPet;
+    /// <summary>HandleComposeBindPetButton @0x1419fd260 past the box's data (uimessagebox.cpp:1689): the button and the box's item
+    /// uid, answered by <see cref="PetSystemDialogController.AnswerBindPet{T}"/> on the compose page; false keeps the box. Null: no
+    /// local player (0, checked before the button).</summary>
+    public Func<int, long, bool> ComposeBindPet;
 
     /// <summary>CPartyManager::SendPartyMode2(answer): HandlePartyinviteButton's answer to the last invite.</summary>
     public Action<int> AnswerPartyInvite;
@@ -604,6 +608,8 @@ public sealed class MessageBoxController : UiController
             return HandleRemakeOptionScrollBindPetButton(button);
         if (tag == ItemPetTrainingDialogController.BindPetTag)             // s_143af3ce8 (uimessagebox.cpp:1028-1032)
             return HandleTrainingBindPetButton(button);
+        if (tag == PetComposePage.BindPetTag)                              // s_143af3cd8 (uimessagebox.cpp:1018-1022)
+            return data == null || (ComposeBindPet?.Invoke(button, data.ItemUid) ?? false);
         if (tag == InventoryController.LearnSkillTag)                      // s_143af3c88 (uimessagebox.cpp:968-972)
             return HandleLearnSkillButton(button);
         if (tag == InventoryController.LearnEmotionTag)                    // s_143af3ca0 (uimessagebox.cpp:983-987)

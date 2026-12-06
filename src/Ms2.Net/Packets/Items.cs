@@ -74,6 +74,9 @@ public sealed class EquipItem {
     public int PetEvolutionPoint, PetLevel;
     /// <summary>A pet item's experience (CItem m_c0, GetPetExp @0x140528b90), item.cpp:2694.</summary>
     public long PetExp;
+    /// <summary>A pet item's m_d0 (FUN_140528c60, the u8 after the pet level, item.cpp:2697): the pet's bag holds items; the
+    /// compose and evolution pools refuse such a pet.</summary>
+    public bool PetHasItems;
     /// <summary>CItem m_strE0 (FUN_140529500): the name OnItemInventory mode 7 carries when it is not empty (scenestategame.cpp:2846).</summary>
     public string NotifiedName = "";
 }
@@ -557,7 +560,7 @@ public static class ItemReader {
         }
         if ((extra & ItemExtra.Pet) != 0) {
             // item.cpp:2655: string, i64, i32, i32 pet level, u8
-            it.PetName = r.ReadUnicodeString(); it.PetExp = r.ReadLong(); it.PetEvolutionPoint = r.ReadInt(); it.PetLevel = r.ReadInt(); r.ReadBool();
+            it.PetName = r.ReadUnicodeString(); it.PetExp = r.ReadLong(); it.PetEvolutionPoint = r.ReadInt(); it.PetLevel = r.ReadInt(); it.PetHasItems = r.ReadBool();
         }
 
         ReadTransfer(r, it.Transfer);

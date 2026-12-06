@@ -64,7 +64,7 @@ public class Gms2FieldAddUserTests {
         w.WriteBool(pet);
         if (pet) {
             w.WriteInt(60000001); w.WriteLong(31); w.WriteInt(2);
-            Gms2CharacterListLayoutTests.WriteBody(w, extra: x => { x.WriteUnicodeString("Mochi"); x.WriteLong(5); x.WriteInt(1); x.WriteInt(7); x.WriteBool(false); });
+            Gms2CharacterListLayoutTests.WriteBody(w, extra: x => { x.WriteUnicodeString("Mochi"); x.WriteLong(5); x.WriteInt(1); x.WriteInt(7); x.WriteBool(true); });
         }
         w.WriteLong(1800000000); w.WriteInt(0); w.WriteByte(0);
         w.WriteInt(0); w.WriteInt(0); w.WriteShort(2);                      // Tail: two ints, then the wedding state
@@ -98,6 +98,7 @@ public class Gms2FieldAddUserTests {
         Assert.That(f.Ride, Is.Not.Null); Assert.That(f.Ride.RideId, Is.EqualTo(5)); Assert.That(f.Passengers, Is.Empty);
         Assert.That(f.HasPet); Assert.That(f.Pet.Id, Is.EqualTo(60000001)); Assert.That(f.Pet.PetName, Is.EqualTo("Mochi"));
         Assert.That(f.Pet.PetExp, Is.EqualTo(5)); Assert.That(f.Pet.PetLevel, Is.EqualTo(7));     // CItem m_c0 (GetPetExp), m_cc
+        Assert.That(f.Pet.PetHasItems, Is.True);                                                   // the u8 after the level (item.cpp:2697)
     }
 
     [Test]

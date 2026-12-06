@@ -125,7 +125,7 @@ public class PetSystemDialogTests
         Assert.That(r.Host.RT.Errors, Is.Empty);
     }
 
-    /// <summary>vfunc_65's collect tab (FUN_140e74d00: own window, feature 0x8d PetBattle) behind petInfo; its page
+    /// <summary>vfunc_65's collect tab (FUN_140e74d00: own window, feature 0x8d PetBattle) behind petInfo and petCompose; its page
     /// (TabContentsPetCollect vfunc_3) fills the group bar from GroupPets in key order behind the total row, every group's
     /// list (pets sorted, collected grade from GetCountByKey) and the total; the collect_pet tooltip; OpenCollectTab.</summary>
     [Test, GameData]
@@ -144,11 +144,11 @@ public class PetSystemDialogTests
             pet = pets.Min();
             x.Counts[(int)pet] = 3;
         });
-        Assert.That(r.C.Tabs.Select(t => t.Name), Is.EqualTo(new[] { "petInfo", "petCollect" }));
+        Assert.That(r.C.Tabs.Select(t => t.Name), Is.EqualTo(new[] { "petInfo", "petCompose", "petCollect" }));
         var bar = r.Host.Child("m_buttonBar");
-        Assert.That(Rt.ToInt32(r.Host.Get(r.Host.Get(bar, "dataProvider"), "length")), Is.EqualTo(2), "one bar row per tab");
+        Assert.That(Rt.ToInt32(r.Host.Get(r.Host.Get(bar, "dataProvider"), "length")), Is.EqualTo(3), "one bar row per tab");
 
-        r.Host.Set(bar, "selectedIndex", 1);
+        r.Host.Set(bar, "selectedIndex", 2);
         for (int i = 0; i < 5; i++) r.Host.Player.Tick();
         var page = r.C.Collect;
         Assert.That(r.C.Current, Is.SameAs(page), "the bar's change called OnChangeTab(petCollect)");
@@ -175,7 +175,7 @@ public class PetSystemDialogTests
         for (int i = 0; i < 5; i++) r.Host.Player.Tick();
         Assert.That(page.Root, Is.Null, "OnRemoveTab: vfunc_4 drops the page");
         r.C.OpenCollectTab(group);
-        Assert.That(Rt.ToInt32(r.Host.Get(bar, "selectedIndex")), Is.EqualTo(1), "OpenCollectTab selects the collect tab");
+        Assert.That(Rt.ToInt32(r.Host.Get(bar, "selectedIndex")), Is.EqualTo(2), "OpenCollectTab selects the collect tab");
         Assert.That(r.Host.RT.Errors, Is.Empty);
     }
 

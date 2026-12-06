@@ -59,8 +59,30 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
     public Func<int, int> CollectCount = _ => 0;
     /// <summary>FindNpcData(pet id) finds the npc (a pet without one is left out of the collect lists).</summary>
     public Func<uint, bool> NpcKnown = _ => true;
+    /// <summary>Unk_Inventory::GetItemUidsInCategory(tab) then FindItemByUid: the tab's items in slot order.</summary>
+    public Func<int, IEnumerable<Item>> TabItems = _ => Array.Empty<Item>();
+    /// <summary>Unk_Inventory::FindItemByUid.</summary>
+    public Func<long, Item> FindItem = _ => null;
+    /// <summary>Unk_Inventory::GetSlotCount(tab): base slots + extra slots.</summary>
+    public Func<int, int> TabSlotCount = _ => 0;
+    /// <summary>CPetManager::GetSummonUid: the summoned pet's item uid, 0 when none.</summary>
+    public Func<long> SummonUid = () => 0;
+    /// <summary>PC::FUN_141663a20: today's pet compose count of the local player (ResponsePet 0xc).</summary>
+    public Func<int> FusionCount = () => 0;
+    /// <summary>GetServerTime.</summary>
+    public Func<long> ServerTime = () => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    /// <summary>FUN_1412752d0(key, 1): the common string's system notice.</summary>
+    public Action<string> Notice = _ => { };
+    /// <summary>PlaySystemSound(name, "").</summary>
+    public Action<string> SystemSound = _ => { };
+    /// <summary>CGameRule::ApplyPetComposeSale (gamerule.cpp:2837): the value itself while the sale rate is 0. STILL-OPEN: the
+    /// "PetComposeSale" game event rule (m_e78) is not kept, so the rate stays 0.</summary>
+    public Func<long, long> ComposeSale = v => v;
+    /// <summary>CGameRule::GetPetComposeSaleRate (gamerule.cpp:2813).</summary>
+    public Func<long> ComposeSaleRate = () => 0;
 
     readonly List<PetSystemTab> tabs = new();
+    readonly Dictionary<string, PetSlotBag> bags = new();
     PetSystemTab page;
     bool closing;
     int collectGroup;                                       // m_180
@@ -74,6 +96,8 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
     /// <summary>The info page while it is the current one.</summary>
     public PetInfoPage Page => page as PetInfoPage;
     public PetCollectPage Collect => tabs.OfType<PetCollectPage>().FirstOrDefault();
+    public PetComposePage Compose => tabs.OfType<PetComposePage>().FirstOrDefault();
+    public bool IsClosing => closing;
 
     internal string T(string key) => Model?.Tables.Common(key) ?? key;
     internal string Id(int id) => Model?.Tables.Common(id) ?? "";
@@ -94,6 +118,7 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
     void BuildTabs()
     {
         if (tabs.Count > 1 || !Own || Model == null) return;
+        if (Model.IsFeatureEnabled(0x8d)) tabs.Add(new PetComposePage(this));
         if (Model.IsFeatureEnabled(0x8d)) tabs.Add(new PetCollectPage(this));
     }
 
@@ -218,11 +243,14 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
     }
 
     public override IEnumerable<string> GetBagSlotBindings(string bag) =>
-        bag == SlotBag ? new[] { SlotBinding } : page?.BagSlotBindings(bag) ?? Array.Empty<string>();
+        bag == SlotBag ? new[] { SlotBinding }
+        : bag != null && bags.TryGetValue(bag, out var b) ? b.Bindings()
+        : page?.BagSlotBindings(bag) ?? Array.Empty<string>();
 
     /// <summary>EquipSlot vfunc_8: ASSlot(2) of the pet with the flags 0x49; own: useRightClick.</summary>
     public override object GetBinding(string name)
     {
+        if (FindBag(name, out var bag, out int index)) return BagBinding(bag, index);
         if (name != SlotBinding) return page?.Binding(name) ?? base.GetBinding(name);
         if (Model == null || !Model.HasLocalPlayer || PetItem is not { } pet) return null;
         var s = new List<(string, object)>();
@@ -234,10 +262,81 @@ public class PetSystemDialogController : UiController, IDragSlotOwner
     /// <summary>EquipSlot vfunc_0: ASTooltip(the player, 0x100, 2) of the pet. STILL-OPEN: SetEnablePuton(vfunc_22) on the own pet.</summary>
     public override IDictionary<string, object> GetSlotTooltip(string name)
     {
+        if (FindBag(name, out var bag, out int index)) return BagTooltip(bag, index);
         if (name != SlotBinding) return page?.SlotTooltip(name) ?? base.GetSlotTooltip(name);
         if (Model == null || !Model.HasLocalPlayer || PetItem is not { } pet) return new AsTooltip();
         var tip = new ItemTooltip(Model, TipFlags) { Localize = k => Host.Player.Translate?.Invoke(k) ?? k };
         return tip.Fill(pet) ? tip.Data : new AsTooltip();
+    }
+
+    // ---- the pages' card and consume bags (petcardslot.cpp) ------------------------------------------------------------
+
+    public const int BagSlotFlags = 0x10401;               // PetCardSlot / PetConsumeSlot vfunc_8, then DisableDrag
+
+    public IReadOnlyDictionary<string, PetSlotBag> Bags => bags;
+
+    /// <summary>CreatePetCardSlotBag (@0x140b773a0) / CreatePetConsumeSlotBag (@0x140b77cf0): the bag registered under its name
+    /// (a bag of that name already there is replaced).</summary>
+    public void CreateBag(string name, bool consume, IReadOnlyList<(long Uid, int Count)> entries) =>
+        bags[name] = new PetSlotBag(name, consume, entries, TabSlotCount(PetSlotBag.PetTab));
+
+    /// <summary>FUN_140b77500 (a card bag) / FUN_140b77e50 (a consume bag): the bag of that name dropped when it is of that kind.</summary>
+    public void ReleaseBag(string name, bool consume)
+    {
+        if (bags.TryGetValue(name, out var b) && b.Consume == consume) bags.Remove(name);
+    }
+
+    bool FindBag(string binding, out PetSlotBag bag, out int index)
+    {
+        foreach (var b in bags.Values)
+            if ((index = b.IndexOf(binding)) >= 0) { bag = b; return true; }
+        bag = null;
+        index = -1;
+        return false;
+    }
+
+    /// <summary>PetConsumeSlot::IsUnavailable (@0x140b77be0): the item missing, holding pet items (FUN_140528c60), locked
+    /// (state 1) or the summoned pet.</summary>
+    public bool IsUnavailable(long uid) =>
+        FindItem(uid) is not { } item || item.Record?.PetHasItems == true || item.LockState == 1 || SummonUid() == uid;
+
+    /// <summary>vfunc_8 (@0x140b771f0 / @0x140b779f0): ASSlot(2) of the slot's item with the flags 0x10401 and DisableDrag (the
+    /// flag's disableDrag); the consume slot adds SetItemSeal(IsUnavailable) and the count above 1. None without the player or
+    /// the item.</summary>
+    object BagBinding(PetSlotBag bag, int index)
+    {
+        if (Model == null || !Model.HasLocalPlayer || !bag.TryEntry(index, out var e) || FindItem(e.Uid) is not { } item) return null;
+        var s = new List<(string, object)>();
+        if (!ItemSlot.Build(s, item, true, BagSlotFlags, Model, Model.ItemSlotSources)) return null;
+        if (bag.Consume)
+        {
+            s.Add(("itemSeal", IsUnavailable(e.Uid) ? 1 : 0));
+            if ((uint)e.Count > 1) s.Add(("itemCount", e.Count.ToString(CultureInfo.InvariantCulture)));
+        }
+        return Host.Obj(s.ToArray());
+    }
+
+    /// <summary>vfunc_0 (@0x140b770b0 / @0x140b778b0): ASTooltip(the player, 0x100, 2) of the slot's item.</summary>
+    IDictionary<string, object> BagTooltip(PetSlotBag bag, int index)
+    {
+        if (Model == null || !Model.HasLocalPlayer || !bag.TryEntry(index, out var e) || FindItem(e.Uid) is not { } item)
+            return new AsTooltip();
+        var tip = new ItemTooltip(Model, TipFlags) { Localize = k => Host.Player.Translate?.Invoke(k) ?? k };
+        return tip.Fill(item) ? tip.Data : new AsTooltip();
+    }
+
+    /// <summary>HandleComposeBindPetButton (@0x1419fd260) / HandleEvolutionBindPetButton (@0x1419fd4a0, uimessagebox.cpp:1689 /
+    /// 1720) past the box's data and the local player: the yes needs the box's item (else 0); on the open window a closing one
+    /// (vfunc_55) or a shown page of another kind is 0, else the page's send; 1 otherwise.</summary>
+    public static bool AnswerBindPet<T>(PetSystemDialogController c, Func<long, Item> find, int button, long itemUid, Action<T> send)
+        where T : PetSystemTab
+    {
+        if (button != 0) return true;
+        if (find(itemUid) == null) return false;
+        if (c == null || c.IsClosed) return true;
+        if (c.closing || c.page is not T p) return false;
+        send(p);
+        return true;
     }
 
     public bool IsDragSlot(string name) => name != null && name == SlotBinding;

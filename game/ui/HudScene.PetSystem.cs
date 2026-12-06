@@ -78,8 +78,22 @@ public partial class HudScene
         c.Checker = petNameChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language);
         c.CollectCount = live.Pets.GetCountByKey;
         c.NpcKnown = id => World.FieldContents.Npcs(assets.Packs).Find((int)id) != null;   // FindNpcData(pet id)
+        c.TabItems = cat => inventory?.CategoryItems(cat) ?? Array.Empty<Item>();
+        c.FindItem = uid => inventory?.FindItem(uid);
+        c.TabSlotCount = tab => inventory?.View?.Capacity(tab) ?? 0;
+        c.SummonUid = () => live.Pets.SummonUid;
+        c.FusionCount = () => live.Me?.User?.PetFusionCount ?? 0;
+        c.ServerTime = () => live.ServerTime;
+        c.Notice = SystemNotice;
+        c.SystemSound = key => FieldAudio.Instance?.PlayUi(key);
         BindBoxAnswers();
     }
+
+    /// <summary>HandleComposeBindPetButton's answer (uimessagebox.cpp:1689) on the open pet window's compose page.</summary>
+    bool PetComposeBindPet(int button, long itemUid) =>
+        hudModel.HasLocalPlayer
+        && PetSystemDialogController.AnswerBindPet<PetComposePage>(PetSystemOpen ? petSystem : null, uid => inventory?.FindItem(uid),
+            button, itemUid, p => p.SendComposeRequest(true));
 
     /// <summary>UIOtherPetSystemDialog::ShowPet(owner, pet): a closed window opens with the pet, an open one takes it.</summary>
     void ShowOtherPet(Ms2Godot.Net.LiveSession live, int owner, EquipItem e)

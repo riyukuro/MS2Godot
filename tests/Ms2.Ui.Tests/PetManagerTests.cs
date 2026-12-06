@@ -34,6 +34,9 @@ public class PetManagerTests
         public void PlaySummonSound(int owner) => Log.Add($"sound {owner}");
         public readonly Dictionary<long, EquipItem> Bag = new();
         public EquipItem InventoryItem(long uid) => Bag.GetValueOrDefault(uid);
+        public int? Fusion; public bool HasPlayer = true;
+        public bool SetFusionCount(int count) { if (!HasPlayer) return false; Fusion = count; return true; }
+        public void PlaySystemSound(string name) => Log.Add($"system {name}");
     }
 
     static PetResponse R(PetResponseKind kind, int owner = Me, int value = 0, long uid = 0, byte flag = 0, PetItemRef item = null) =>
@@ -289,6 +292,18 @@ public class PetManagerTests
         m.OnResponsePet(R(PetResponseKind.OtherPetInfo, Other, item: Unknown(5)), h);
         m.OnResponsePet(R(PetResponseKind.OtherPetInfo, Other, item: Known(33)), h);
         Assert.That(shown, Is.EqualTo(new[] { (Other, 33L) }), "a pet item the data lacks shows nothing");
+    }
+
+    [Test]
+    public void TheFusionCountIsKeptForThePlayerThenTellsTheWindowWithTheGemSound()
+    {
+        var (m, h, ev) = Window();
+        m.OnResponsePet(R(PetResponseKind.FusionCount, value: 3), h);
+        Assert.That((h.Fusion, ev.Count, h.Log.Last()), Is.EqualTo(((int?)3, 1, "system System_Gemstone_Upgrade_01")));
+        h.HasPlayer = false;
+        h.Log.Clear();
+        m.OnResponsePet(R(PetResponseKind.FusionCount, value: 4), h);
+        Assert.That((h.Fusion, ev.Count, h.Log.Count), Is.EqualTo(((int?)3, 1, 0)), "no local player: nothing");
     }
 
     [Test]
