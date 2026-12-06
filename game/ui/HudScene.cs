@@ -1425,6 +1425,7 @@ public partial class HudScene : Node, IUiStageHost
         live.EnchantBook.FindInInventory = uid => Ms2.Ui.Hud.ItemEnchantDialogController.FindHeld(uid, live.Items.Get, null, hudModel.Tables.Items);   // the protectors: the inventory only (FindItemByUid, uiitemenchantdialog.cpp:982)
         live.EnchantBook.CanEnchantItem = hudModel.Tables.ItemOptions.CanEnchant;
         BindTalkDialogs(live);
+        BindPetWindows(live);
         ChatLog.CommandHooks.ChatLine = ChatLog.AddSystemLine;
         ChatLog.CommandHooks.GmLevel = ChatLog.GmLevel;
         ChatLog.CommandHooks.CopyDebugInfo = CopyDebugInfo;   // the tester command /debuginfo (HudScene.DebugInfo.cs)
@@ -4025,6 +4026,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (def.Action == GameMenuActions.ToggleArena) ToggleArenaEntry();   // FUN_14193b670, uigamemenudialog.cpp:1821
         else if (def.Action == GameMenuActions.ToggleAttend) ToggleAttendGift();   // FUN_14193c630, uigamemenudialog.cpp:1997
         else if (def.Action == GameMenuActions.ToggleMentoring) MentoringMenu();   // FUN_14193c930, uigamemenudialog.cpp:2052
+        else if (def.Action == GameMenuActions.TogglePetSystem) { if (hudModel.IsFeatureEnabled(0x8c)) TogglePetSystem(); }   // FUN_14193c730, uigamemenudialog.cpp:2014
         else if (def.Action == GameMenuActions.SelectCharacter) SystemMenuSelectCharacter?.Invoke();   // FUN_14193d3d0: SendRequestQuit, as the system menu's OnSelectCharacter
         else if (def.Action == GameMenuActions.LevelUpPackage) LevelUpPackageMenu();   // FUN_14193c3c0, uigamemenudialog.cpp:1970
         else if (def.Action == GameMenuActions.GameEnd) ShowGameExitBox(commonStrings);   // FUN_14193d400: box 0x288, type 0x17 (uigamemenudialog.cpp:2164)
@@ -4066,6 +4068,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == AttendGiftDialogController.UiId) ToggleAttendGift();    // entry 38 "attend"
         else if (id == GameRankingDialogController.UiId) ToggleGameRanking();   // entry 29 "ranking"
         else if (id == GamePadMenuController.UiId) ToggleGamePadMenu();   // key row 800004, UIGamePadMenuDialog
+        else if (id == PetSystemDialogController.UiId) TogglePetSystem();     // entry 39 "pet", key row 400035
     }
 
     // ---- character window: uimyinfodialog run by its own ActionScript, UIMyInfoDialog's C++ side as MyInfoController --
@@ -4677,7 +4680,7 @@ public partial class HudScene : Node, IUiStageHost
         c.OpenPetBox = OpenPetBoxDialog;
         c.OpenPetTraining = OpenPetTraining;
         // CUIService::IsDialogOpen of the ported item use dialogs
-        c.IsDialogOpen = id => id == ItemGachaBoxDialogController.UiId ? GachaBoxOpen : id == EnchantScrollDialogController.UiId ? EnchantScrollOpen : id == ItemLulluBoxDialogController.UiId ? LulluBoxOpen : id == PetExtractionScrollDialogController.UiId ? PetExtractionOpen : id == ItemPetBoxDialogController.UiId ? PetBoxOpen : id == ItemPetTrainingDialogController.UiId && PetTrainingOpen;
+        c.IsDialogOpen = id => id == ItemGachaBoxDialogController.UiId ? GachaBoxOpen : id == EnchantScrollDialogController.UiId ? EnchantScrollOpen : id == ItemLulluBoxDialogController.UiId ? LulluBoxOpen : id == PetExtractionScrollDialogController.UiId ? PetExtractionOpen : id == ItemPetBoxDialogController.UiId ? PetBoxOpen : id == ItemPetTrainingDialogController.UiId ? PetTrainingOpen : id == PetSystemDialogController.UiId ? PetSystemOpen : id == OtherPetSystemDialogController.UiId && OtherPetOpen;
         // OpenDungeonItemBox (@0x140d24e70): DungeonRoomTable::GetRoom, then the record of the room's reward room
         c.DungeonRewardCount = roomId =>
         {

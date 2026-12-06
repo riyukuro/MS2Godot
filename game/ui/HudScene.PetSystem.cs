@@ -1,0 +1,144 @@
+using Godot;
+using Ms2.Net.Packets;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
+
+namespace Ms2Godot.Ui;
+
+/// <summary>
+/// The pet windows: UIPetSystemDialog (0x4f38, <see cref="PetSystemDialogController"/>), toggled by the game menu's pet entry and
+/// the pet key (action 400035), and UIOtherPetSystemDialog (0x4f41, <see cref="OtherPetSystemDialogController"/>), opened by
+/// ResponsePet 0x10 (OnOtherPetInfo's ShowPet). The pet manager's window events (FUN_140e74640) go to the open own window.
+/// Live only.
+/// </summary>
+public partial class HudScene
+{
+    PetSystemDialogController petSystem;
+    MovieDialog petSystemMovie;
+    OtherPetSystemDialogController otherPet;
+    MovieDialog otherPetMovie;
+    Action<int> petWindowAnswer;
+    Action<int, EquipItem> otherPetAnswer;
+    Ms2.Formats.Text.BanTextChecker petNameChecker;
+
+    bool PetSystemOpen => petSystem != null && !petSystem.IsClosed;
+    bool OtherPetOpen => otherPet != null && !otherPet.IsClosed;
+
+    /// <summary>The session's pet manager events, bound with the HUD (BindTalkDialogs' place): the own window's page events and
+    /// the other player's pet.</summary>
+    void BindPetWindows(Ms2Godot.Net.LiveSession live)
+    {
+        UnbindPetWindows(live);
+        petWindowAnswer = ev => { if (PetSystemOpen) petSystem.NotifyPage(ev); };
+        otherPetAnswer = (owner, e) => ShowOtherPet(live, owner, e);
+        live.Pets.WindowEvent += petWindowAnswer;
+        live.Pets.OtherPetShown += otherPetAnswer;
+    }
+
+    void UnbindPetWindows(Ms2Godot.Net.LiveSession live)
+    {
+        if (live == null) return;
+        if (petWindowAnswer != null) live.Pets.WindowEvent -= petWindowAnswer;
+        if (otherPetAnswer != null) live.Pets.OtherPetShown -= otherPetAnswer;
+        petWindowAnswer = null;
+        otherPetAnswer = null;
+    }
+
+    /// <summary>CUIService::ToggleDialog(0x4f38): open when closed, else vfunc_67.</summary>
+    void TogglePetSystem()
+    {
+        if (PetSystemOpen) petSystem.Close();
+        else OpenPetSystem();
+    }
+
+    void OpenPetSystem()
+    {
+        if (PetSystemOpen) return;
+        if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("pet window: needs the live session"); return; }
+        ClosePetSystemMovie();
+        var c = new PetSystemDialogController();
+        BindPetController(c, live);
+        // vfunc_85: Inventory.FindItemByUid(CPetManager's summoned uid)
+        c.Pet = () => live.Pets.SummonUid is var uid and not 0 && live.Items.Get(uid) is { } e ? InventoryController.ToItem(e, hudModel.Tables.Items) : null;
+        c.Info = () => live.Pets.Info;
+        c.Unsummon = live.UnsummonPet;
+        c.Summon = live.SummonPetFromWindow;
+        c.OpenItemGetOption = () => OpenItemGetOption(0);
+        c.Unloaded += ClosePetSystemMovie;
+        petSystem = c;
+        petSystemMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        GD.Print($"pet window: summoned {live.Pets.SummonUid} load={petSystemMovie.Loaded}");
+        uiRoot.AddChild(petSystemMovie);
+    }
+
+    void BindPetController(PetSystemDialogController c, Ms2Godot.Net.LiveSession live)
+    {
+        c.Send = p => { live.SendTalk(p); return true; };
+        c.Checker = petNameChecker ??= Ms2.Formats.Text.BanTextChecker.FromPacks(assets.Packs, assets.Language);
+        BindBoxAnswers();
+    }
+
+    /// <summary>UIOtherPetSystemDialog::ShowPet(owner, pet): a closed window opens with the pet, an open one takes it.</summary>
+    void ShowOtherPet(Ms2Godot.Net.LiveSession live, int owner, EquipItem e)
+    {
+        if (InventoryController.ToItem(e, hudModel.Tables.Items) is not { } pet) return;
+        string name = live.PcNameOfObject(owner);
+        if (OtherPetOpen) { otherPet.ShowPet(pet, name); return; }
+        CloseOtherPetMovie();
+        var c = new OtherPetSystemDialogController();
+        BindPetController(c, live);
+        c.ShowPet(pet, name);
+        c.Unloaded += CloseOtherPetMovie;
+        otherPet = c;
+        otherPetMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        GD.Print($"other pet window: owner {owner} item {pet.ItemId} load={otherPetMovie.Loaded}");
+        uiRoot.AddChild(otherPetMovie);
+    }
+
+    void ClosePetSystemMovie()
+    {
+        if (petSystemMovie == null) return;
+        var m = petSystemMovie;
+        petSystemMovie = null;
+        m.Host.Unload();
+        m.QueueFree();
+    }
+
+    void CloseOtherPetMovie()
+    {
+        if (otherPetMovie == null) return;
+        var m = otherPetMovie;
+        otherPetMovie = null;
+        m.Host.Unload();
+        m.QueueFree();
+    }
+
+    // ---- the scripted live run's hooks -----------------------------------------------------------------------------------
+
+    /// <summary>The own window: open, the pet's uid, the name text and the option text; null when it is not open.</summary>
+    public (long Pet, string Name, int SkillRows)? PetSystemScripted() =>
+        PetSystemOpen ? (petSystem.PetItem?.Uid ?? 0, petSystem.Info?.Invoke()?.Name, petSystem.Page?.SkillRows.Count ?? 0) : null;
+
+    public void PetSystemToggleScripted() => TogglePetSystem();
+
+    /// <summary>The rename's yes on the confirm (SendRequestPet) with <paramref name="name"/>.</summary>
+    public bool PetSystemRenameScripted(string name)
+    {
+        if (!PetSystemOpen) return false;
+        var box = new MessageBoxData(1);
+        box.AddStringArg(name);
+        return petSystem.SendRename(0, box);
+    }
+
+    /// <summary>The other player's window: open, its pet item id and owner title; null when it is not open.</summary>
+    /// <summary>RequestPet 0x10 for <paramref name="owner"/>'s pet <paramref name="petUid"/>; false without the live session.</summary>
+    public bool OtherPetRequestScripted(long owner, long petUid)
+    {
+        if (Ms2Godot.Net.LiveSession.Instance is not { } live) return false;
+        live.ViewOtherPet(owner, petUid);
+        return true;
+    }
+
+    public (int Item, string Owner)? OtherPetScripted() => OtherPetOpen ? (otherPet.PetItem?.ItemId ?? 0, otherPet.Owner) : null;
+}

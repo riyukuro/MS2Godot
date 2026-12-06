@@ -33,6 +33,9 @@ public static class GameMenuActions
     /// <summary>The individualbattle entry's handler: ToggleDialog(0x4f04) while feature 0x4e is on, else the
     /// s_pvp_arena_close_test_season_msg box (@0x14193b670, uigamemenudialog.cpp:1821-1827).</summary>
     public const string ToggleArena = "FUN_14193b670";
+    /// <summary>The pet entry's handler: ToggleDialog(0x4f38) while feature 0x8c is on (@0x14193c730,
+    /// uigamemenudialog.cpp:2014).</summary>
+    public const string TogglePetSystem = "FUN_14193c730";
     /// <summary>The attend entry's handler, ToggleDialog(0x4eb8) (@0x14193c630, uigamemenudialog.cpp:1997).</summary>
     public const string ToggleAttend = "FUN_14193c630";
     /// <summary>The mentoring entry's handler: the season, shutdown, candidate and level notices, else CloseDialog(0x4f4b) when it is
@@ -116,7 +119,7 @@ public sealed class GameMenuTable
         new(36, "maver", "$s_gamemenu_popup_adventurebar", "s_tooltip_gamemenu_adventurebar", "", 400015, 0x4e6a, 92),
         new(37, "stamp", "$s_gamemenu_popup_stampevent", "s_tooltip_gamemenu_stampevent", "", 0, 0x4f33, 0, Action: "OpenStampEventDialog"),
         new(38, "attend", "$s_gamemenu_popup_attendgift", "s_tooltip_gamemenu_attendgift", "", 0, 0x4eb8, 0, Action: GameMenuActions.ToggleAttend),
-        new(39, "pet", "$s_gamemenu_btn_pet", "s_tooltip_gamemenu_pet", "", 400035, 0x4f38, 140, Action: "FUN_14193c730"),
+        new(39, "pet", "$s_gamemenu_btn_pet", "s_tooltip_gamemenu_pet", "", 400035, 0x4f38, 140, Action: GameMenuActions.TogglePetSystem),
         new(40, "live", "$s_gamemenu_btn_live_cam", "s_tooltip_gamemenu_live_cam", "", 400015, 0x4e6a, 0, Action: "FUN_14193c780"),
         new(41, "timerun", "$s_gamemenu_btn_time_run_event", "s_tooltip_gamemenu_time_run_event", "", 0, 0x4f43, 0, Action: "FUN_14193c800", EnabledBy: "UITimeRunEventDialog::FUN_140ee3290"),
         new(42, "mentoring", "$s_gamemenu_btn_mentoring", "s_tooltip_gamemenu_mentoring", "", 0, 0x4f4b, 0, Action: "FUN_14193c930", EnabledBy: "UIMentoringDialog::IsAvailable"),

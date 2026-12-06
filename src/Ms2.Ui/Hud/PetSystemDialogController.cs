@@ -1,0 +1,503 @@
+using System.Globalization;
+using Ms2.Avm2;
+using Ms2.Formats.Text;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Quest;
+using Ms2.Ui.Items;
+
+namespace Ms2.Ui.Hud;
+
+/// <summary>
+/// The pet window (uipetsystemdialog): UIPetSystemDialog (0x4f38, uipetsystemdialog.cpp), a plain dialog with the tab bar of
+/// its pages. vfunc_65 (@0x140e735e0) builds the tabs: petInfo (TabContentsPetInfo, label 0xccd) first; compose (0xcce),
+/// evolution (0xccf), remakeOption (0xcd1) and collect (0xcd0) follow behind features 0x8d / 0x9a / 0xeb and are not ported.
+/// OnLoadComplete (@0x140e73db0) pushes one bar row per tab ({label, frame}), selects 0 (GetCollectTabIndex) and hides the web
+/// guide button; the movie's onChangeTab then calls OnRemoveTab and OnChangeTab(frame, the tab's root), which ShowTab
+/// (@0x140e74970) gives the page of that name. vfunc_28 (@0x140e74120) tries the page's callbacks before those two.
+/// <see cref="OtherPetSystemDialogController"/> is the same window on another player's pet (vfunc_84 0).
+/// </summary>
+public class PetSystemDialogController : UiController, IDragSlotOwner
+{
+    public override string Movie => "uipetsystemdialog";
+    protected override string EntityMethod => "alignment";     // Dialog's public method (onChangeTab is private)
+    public override string TypeName => "PetSystemDialog";
+    public const int UiId = 0x4f38;
+
+    /// <summary>The petInfo tab: its frame and the common string id of its label (GetStringCommon(0xccd)).</summary>
+    public const string InfoFrame = "petInfo";
+    public const int InfoLabelId = 0xccd;
+
+    /// <summary>vfunc_84: 1 the local player's pet (nPet 1), 0 another player's.</summary>
+    protected virtual int PetKind => 1;
+    public bool Own => PetKind != 0;
+
+    /// <summary>vfunc_85: the pet item of the window (own: Inventory.FindItemByUid(CPetManager's summoned uid)).</summary>
+    public Func<Item> Pet = () => null;
+    /// <summary>GetPetInfo: own the pet manager's info (CPetManager m_info), else none.</summary>
+    public Func<PetIdentity> Info = () => null;
+    /// <summary>The pet bag's used and total slots (CPetInventory GetUsedSlotCount / GetSlotCount); own only, 0 while the pet
+    /// inventory is not ported.</summary>
+    public Func<int> PetBagUsed = () => 0, PetBagSlots = () => 0;
+    public Func<IOutPacket, bool> Send = _ => false;
+    /// <summary>MyPC::SendRequestPet (unsummon) with the pet's uid (EquipSlot vfunc_13 / vfunc_14).</summary>
+    public Action<long> Unsummon = _ => { };
+    /// <summary>MyPC::FUN_14152b2d0 with a bag item's uid dropped on the pet slot (EquipSlot vfunc_18).</summary>
+    public Action<long> Summon = _ => { };
+    /// <summary>UIItemGetOptionDialog (0x4e6c) SetMode(0) then OpenDialog.</summary>
+    public Action OpenItemGetOption = () => { };
+    /// <summary>OpenDialog(0x4ef4), the auto item use options (UIItemAutoUseOptionDialog, not ported); false when it is not.</summary>
+    public Func<bool> OpenAutoItemUse = () => false;
+    public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
+    public Func<MessageBoxData, string> InputText = box => MessageBoxQueue.Layer?.InputText(box) ?? "";
+    public Action<string> UpdateBoxError = text => MessageBoxQueue.Layer?.UpdateErrorMessage(text);
+    /// <summary>CommonString GetChecker; null: the rename keeps the box (the client returns true without a checker).</summary>
+    public BanTextChecker Checker;
+
+    readonly List<PetInfoPage> tabs = new();
+    PetInfoPage page;
+    bool closing;
+
+    public PetSystemDialogController() => tabs.Add(new PetInfoPage(this));
+
+    public IReadOnlyList<PetInfoPage> Tabs => tabs;
+    public PetInfoPage Page => page;
+
+    internal string T(string key) => Model?.Tables.Common(key) ?? key;
+    internal string Id(int id) => Model?.Tables.Common(id) ?? "";
+    internal static string Num(long n) => NumberText.Group(n.ToString(CultureInfo.InvariantCulture));
+
+    /// <summary>GetPetItem(nPet) (tabcontentspetinfo.cpp): the window's pet item.</summary>
+    public Item PetItem => Pet?.Invoke();
+    /// <summary>HasPetItem: a pet item with a uid above 0.</summary>
+    public bool HasPetItem => PetItem is { Uid: > 0 };
+    /// <summary>FUN_140cbda70: the pet's PetDataTable row.</summary>
+    public PetData PetRow => PetItem?.Data is { } d && Model != null ? Model.Tables.Pets.Find((uint)d.PetId) : null;
+    public int BagUsed => Own ? PetBagUsed() : 0;
+    public int BagSlots => Own ? PetBagSlots() : (int)(PetRow?.SlotNum ?? 0);
+
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        if (Host.Child("m_buttonBar") is { } bar)
+        {
+            foreach (var t in tabs)
+                Host.Invoke(Host.Get(bar, "dataProvider"), "push", Host.Obj(("label", Id(t.LabelId)), ("frame", t.Name)));
+            Host.Invoke(bar, "invalidate");                   // vfunc_24(true)
+            Host.Invoke(bar, "validateNow");
+            Host.Set(bar, "selectedIndex", 0);                // SetSelectedIndex(GetCollectTabIndex() = 0)
+        }
+        if (Host.Child("m_webGuideButton") is { } guide) Host.SetVisible(guide, false);
+    }
+
+    /// <summary>vfunc_67: the item listener dropped, OnRemoveTab, each tab's vfunc_1.</summary>
+    public override void Close()
+    {
+        if (closing) return;
+        closing = true;
+        OnRemoveTab();
+        foreach (var t in tabs) t.Destroy();
+        page = null;
+        base.Close();
+    }
+
+    /// <summary>vfunc_28 (@0x140e74120) after UIDialog's: the page's callbacks (vfunc_6), OnRemoveTab, OnChangeTab(frame, root);
+    /// then the pet slot's notifyslotuse.</summary>
+    public override bool OnCallback(string name, object[] args)
+    {
+        if (page != null && page.OnCallback(name, args)) return true;
+        if (name.Equals("OnRemoveTab", StringComparison.OrdinalIgnoreCase)) { OnRemoveTab(); return true; }
+        if (name.Equals("OnChangeTab", StringComparison.OrdinalIgnoreCase) && args is { Length: > 0 })
+        {
+            ShowTab(args[0] as string ?? Rt.ToString(args[0]), args.Length > 1 ? args[1] : null);
+            return true;
+        }
+        if (name.Equals("notifyslotuse", StringComparison.OrdinalIgnoreCase) && args is { Length: > 0 } && IsDragSlot(args[0] as string))
+            return UsePetSlot();
+        return false;
+    }
+
+    /// <summary>OnRemoveTab: the page's vfunc_4 (the parts drop their bags).</summary>
+    public void OnRemoveTab() => page?.Leave();
+
+    /// <summary>ShowTab (@0x140e74970): the tab of that name is the page and gets the root (vfunc_3).</summary>
+    public void ShowTab(string name, object root)
+    {
+        var t = tabs.FirstOrDefault(x => x.Name == name);
+        if (t == null) return;
+        page = t;
+        page.Show(root);
+    }
+
+    /// <summary>FUN_140e74640: an event of the pet manager (1 info, 2 unsummon, 6 exp, 7 item data, 8 value, 9 level up, 0xc
+    /// fusion count, 0xd rename) goes to the page's vfunc_2, not while closing.</summary>
+    public void NotifyPage(int ev)
+    {
+        if (closing || IsClosed) return;
+        page?.Notify(ev);
+    }
+
+    // ---- the pet slot (TabContentsPetInfo::EquipSlot, "<bag>.EQUIP0") ----------------------------------------------------
+
+    public string SlotBag => Own ? "PetInfoBasic" : "OtherPetInfoBasic";
+    public string SlotBinding => SlotBag + ".EQUIP0";      // EquipSlotBag::vfunc_15
+    public const int SlotFlags = 0x49;
+    public const int TipFlags = 0x100;
+
+    /// <summary>EquipSlot vfunc_13 / vfunc_14 (the use and the right click): own only, with the local player and the pet, the
+    /// unsummon of its uid.</summary>
+    public bool UsePetSlot()
+    {
+        if (!Own || Model == null || !Model.HasLocalPlayer || PetItem is not { } pet) return false;
+        Unsummon(pet.Uid);
+        return true;
+    }
+
+    /// <summary>EquipSlot vfunc_18: a bag slot dropped on the pet slot summons its item (own, with the local player and a pet
+    /// shown).</summary>
+    public void DropOnPetSlot(long uid)
+    {
+        if (!Own || Model == null || !Model.HasLocalPlayer || PetItem == null) return;
+        Summon(uid);
+    }
+
+    public override IEnumerable<string> GetBagSlotBindings(string bag) =>
+        bag == SlotBag ? new[] { SlotBinding } : Array.Empty<string>();
+
+    /// <summary>EquipSlot vfunc_8: ASSlot(2) of the pet with the flags 0x49; own: useRightClick.</summary>
+    public override object GetBinding(string name)
+    {
+        if (name != SlotBinding) return base.GetBinding(name);
+        if (Model == null || !Model.HasLocalPlayer || PetItem is not { } pet) return null;
+        var s = new List<(string, object)>();
+        if (!ItemSlot.Build(s, pet, Model.HasLocalPlayer, SlotFlags, Model, Model.ItemSlotSources)) return null;
+        if (Own) s.Add(("useRightClick", true));
+        return Host.Obj(s.ToArray());
+    }
+
+    /// <summary>EquipSlot vfunc_0: ASTooltip(the player, 0x100, 2) of the pet. STILL-OPEN: SetEnablePuton(vfunc_22) on the own pet.</summary>
+    public override IDictionary<string, object> GetSlotTooltip(string name)
+    {
+        if (name != SlotBinding) return base.GetSlotTooltip(name);
+        if (Model == null || !Model.HasLocalPlayer || PetItem is not { } pet) return new AsTooltip();
+        var tip = new ItemTooltip(Model, TipFlags) { Localize = k => Host.Player.Translate?.Invoke(k) ?? k };
+        return tip.Fill(pet) ? tip.Data : new AsTooltip();
+    }
+
+    public bool IsDragSlot(string name) => name != null && name == SlotBinding;
+    public void RefreshSlot(string name) { if (IsDragSlot(name)) Host?.Push(name); }
+    public void SlotDropUnresolved(string name) => RefreshSlot(name);
+    public void SlotDroppedOn(string name, string source, IDragSlotOwner sourceOwner)
+    {
+        if (IsDragSlot(name) && sourceOwner is IInvenSlotOwner inv && inv.InvenSlotUid(source) is long uid) DropOnPetSlot(uid);
+        sourceOwner?.RefreshSlot(source);
+    }
+
+    // ---- the rename (PetInfoBasic::OnChangeName and its boxes) ---------------------------------------------------------
+
+    /// <summary>OnChangeName (@0x140cb9900): box type 10 with FormatStringId(0xc0a, limit / 2, limit) and a text input of
+    /// PetNameLengthMax characters, answered by <see cref="OnNameBox"/>. STILL-OPEN: the client returns first while the auto
+    /// item use dialog (0x4ef4, not ported) is open.</summary>
+    public void OnChangeName()
+    {
+        if (Model == null) return;
+        int limit = Model.Tables.PetNameLengthMax;
+        var box = MessageBoxQueue.CreateWithCallback(ClientFormat.Format(Id(0xc0a), limit / 2, limit), 10, OnNameBox);
+        box.SetInput(2, "", limit, 0, 0);
+        ShowBox(box);
+    }
+
+    /// <summary>
+    /// FUN_140cb9ba0: needs the local player. The yes: the input trimmed of ','; empty or 32+ characters keeps the box;
+    /// CheckPetName's error goes on the box's error line; without the pet info the box stays; a new name asks in box 1
+    /// (state above 0: FormatStringId(0xc19, name), else FormatStringId(0xc1a, PetChangeNameMerat, name)) with the name as its
+    /// string arg, answered by <see cref="SendRename"/>; the same name puts GetStringCommon(0xc1b) on the error line. The box
+    /// stays (false) after a yes; any other button closes it. STILL-OPEN: FUN_14151f200 before the confirm is not ported.
+    /// </summary>
+    public bool OnNameBox(int result, MessageBoxData box)
+    {
+        if (Model == null || !Model.HasLocalPlayer) return false;
+        if (result != 0) return true;
+        if (Checker == null) return true;
+        string name = (InputText(box) ?? "").Trim(',');
+        if (name.Length == 0 || name.Length >= 32) return false;
+        if (Checker.CheckPetName(name, Model.Tables.PetNameLengthMin, Model.Tables.PetNameLengthMax, out string err) != 0)
+        {
+            UpdateBoxError(err);
+            return false;
+        }
+        if (Info?.Invoke() is not { } info) return false;
+        if (info.Name != name)
+        {
+            string text = info.State > 0
+                ? ClientFormat.Format(Id(0xc19), name)
+                : ClientFormat.Format(Id(0xc1a), Model.Tables.PetChangeNameMerat, name);
+            var confirm = MessageBoxQueue.CreateWithCallback(text, 1, SendRename);
+            confirm.AddStringArg(name);
+            ShowBox(confirm);
+        }
+        else UpdateBoxError(Id(0xc1b));
+        return false;
+    }
+
+    /// <summary>SendRequestPet (@0x140cba0f0): the yes sends RequestPet 4 with the box's name; true.</summary>
+    public bool SendRename(int result, MessageBoxData box)
+    {
+        if (result == 0) Send(new PetRenameRequest(box.ArgString(0, "")));
+        return true;
+    }
+}
+
+/// <summary>
+/// TabContentsPetInfo (tabcontentspetinfo.cpp): the petInfo page and its parts in the client's order, Stat, Skill, Basic,
+/// Inventory, Preview. vfunc_3 (@0x140cbd490) keeps the root, calls "summon"(HasPetItem) (FUN_140cbd870) and resets then
+/// fills each part (vfunc_4, vfunc_3); vfunc_2 (@0x140cbd390) "summon" again and each part's vfunc_5(event); vfunc_4 each
+/// part's vfunc_2 (the bags dropped); vfunc_6 the parts' callbacks in order.
+/// </summary>
+public sealed class PetInfoPage
+{
+    readonly PetSystemDialogController c;
+    object root;
+
+    public PetInfoPage(PetSystemDialogController owner) => c = owner;
+
+    public string Name => PetSystemDialogController.InfoFrame;
+    public int LabelId => PetSystemDialogController.InfoLabelId;
+    public object Root => root;
+    UiHost Host => c.Host;
+    /// <summary>The passive and option rows the last fill pushed to m_skill's list (FillSkillList).</summary>
+    public List<IDictionary<string, object>> SkillRows { get; } = new();
+
+    object Part(string name) => root == null ? null : Host.Child(name, root);
+
+    public void Show(object ui)
+    {
+        root = ui;
+        Summon();
+        ResetBasic(); FillStat(); FillSkill(); FillBasic(); ResetInventory(); FillInventory(); ResetPreview(); FillPreview();
+    }
+
+    public void Notify(int ev)
+    {
+        if (root == null) return;
+        Summon();
+        if (ev is 0 or 1 or 2) FillStat();
+        if (ev is 0 or 1 or 2) FillSkill();
+        if (ev is 0 or 1 or 2 or 6 or 9 or 0xd) { ResetBasic(); FillBasic(); }
+        if (ev is 0 or 1 or 2) { ResetInventory(); FillInventory(); }
+        else if (ev is 3 or 4 or 5) InventoryCount();
+        if (ev is 0 or 1) { ResetPreview(); FillPreview(); }
+        else if (ev == 2) ResetPreview();
+    }
+
+    /// <summary>vfunc_4: Basic and Inventory drop their bags (RemoveEquipSlotBag); the preview unloads its render target.</summary>
+    public void Leave() { }
+
+    /// <summary>vfunc_1: each part's vfunc_1, the root dropped.</summary>
+    public void Destroy() => root = null;
+
+    public bool OnCallback(string name, object[] args)
+    {
+        if (name.Equals("OnChangeName", StringComparison.OrdinalIgnoreCase)) { c.OnChangeName(); return true; }    // PetInfoBasic::vfunc_6
+        if (name.Equals("OnAutoItemUse", StringComparison.OrdinalIgnoreCase))                                        // PetInfoSkill::vfunc_6
+        {
+            if (!c.OpenAutoItemUse()) Console.WriteLine("pet window: the auto item use options (0x4ef4) are not ported");
+            return true;
+        }
+        if (name.Equals("OnAutoItemPick", StringComparison.OrdinalIgnoreCase)) { c.OpenItemGetOption(); return true; }
+        return false;
+    }
+
+    /// <summary>FUN_140cbd870: "summon"(HasPetItem) on the page root.</summary>
+    void Summon() { if (root != null) Host.Invoke(root, "summon", c.HasPetItem); }
+
+    // ---- PetInfoStat ----
+
+    /// <summary>PetInfoStat::vfunc_3 (@0x140cbb810): m_stat shown with a pet; the pet's option text (FUN_1409e34e0) as
+    /// itemDescription, or s_word_not_option as itemGuideDescription.</summary>
+    void FillStat()
+    {
+        if (Part("m_stat") is not { } stat) return;
+        Host.SetVisible(stat, c.HasPetItem);
+        if (c.PetItem is not { } pet) return;
+        string text = new ItemTooltip(c.Model, 0).OptionDescription(pet);
+        Host.Invoke(stat, "setData", text.Length == 0
+            ? Host.Obj(("itemGuideDescription", c.T("s_word_not_option")))
+            : Host.Obj(("itemDescription", text)));
+    }
+
+    // ---- PetInfoSkill ----
+
+    const string IconDir = ".\\Data\\Resource\\Image\\skill\\icon\\";
+
+    /// <summary>PetInfoSkill::vfunc_3 (@0x140cbade0): m_skill shown with a pet; its list emptied, filled and invalidated.</summary>
+    void FillSkill()
+    {
+        if (Part("m_skill") is not { } skill) return;
+        Host.SetVisible(skill, c.HasPetItem);
+        if (Host.Child("m_scrollingList", skill) is not { } list) return;
+        var dp = Host.Get(list, "dataProvider");
+        if (!Rt.IsNullish(dp)) Host.Invoke(dp, "cleanUp");                 // FUN_1422dd1d0
+        FillSkillList(dp);
+        Host.Invoke(list, "validateNow");                                   // vfunc_24(true)
+    }
+
+    /// <summary>FillSkillList (@0x140cbb060), with the pet row: the revive row, the own pet's auto item use and pick rows (with
+    /// their buttons), then the row's passive skill (its additional effect's level: name FormatStringId(0xc18, its name),
+    /// tooltipDescription, icon); a level without data is skipped.</summary>
+    void FillSkillList(object dp)
+    {
+        SkillRows.Clear();
+        if (c.PetRow is not { } row) return;
+        Add(dp, ("buffName", "$s_petsetting_auto_revive"), ("buttonTooltip", "$s_petsetting_tooltip_revive"),
+            ("iconPath", IconDir + "pet_Buff_Tombstone.png"));
+        if (c.Own)
+        {
+            Add(dp, ("button", "onAutoItemUse"), ("buttonTooltip", "$s_petsetting_tooltip_auto_itemuse"),
+                ("buffName", "$s_petsetting_auto_itemuse"), ("buffTooltip", "$s_petsetting_auto_itemuse_desc"),
+                ("iconPath", IconDir + "pet_Buff_AutoPotion.png"));
+            Add(dp, ("button", "onAutoItemPick"), ("buttonTooltip", "$s_petsetting_tooltip_auto_itempick"),
+                ("buffName", "$s_petsetting_auto_itempick"), ("buffTooltip", "$s_petsetting_auto_itempick_desc"),
+                ("iconPath", IconDir + "pet_Buff_ItemGet.png"));
+        }
+        var t = c.Model.Tables;
+        var p = row.PassiveSkill;
+        if (p.SkillId == 0) return;
+        if (t.Additional.GetLevel((uint)p.SkillId, p.Level) is not { } rec) return;
+        Add(dp, ("buffName", ClientFormat.Format(c.Id(0xc18), t.AdditionalDescription((uint)p.SkillId, p.Level, "name"))),
+            ("buffTooltip", t.AdditionalDescription((uint)p.SkillId, p.Level, "tooltipDescription")), ("iconPath", rec.Icon));
+    }
+
+    /// <summary>AddItem: the row pushed on the list's data provider.</summary>
+    void Add(object dp, params (string, object)[] members)
+    {
+        SkillRows.Add(members.ToDictionary(m => m.Item1, m => m.Item2));
+        if (!Rt.IsNullish(dp)) Host.Invoke(dp, "push", Host.Obj(members));
+    }
+
+    // ---- PetInfoBasic ----
+
+    /// <summary>PetInfoBasic::vfunc_3 (@0x140cb8880), with the pet and its row: the name (auto sized), the rename button
+    /// (own, with a pet), the exp bar (below PetMaxLevel: the exp and the need of the level, rarity and level limit; type 1
+    /// s_word_exp_value with both grouped, else s_word_not_enchant; then setPercent; at the cap setMax), the slot background
+    /// hidden with a pet, and setData {itemLevel (type 1 s_word_petlevel), itemPetRank, dropShadowDisable 1}.</summary>
+    void FillBasic()
+    {
+        if (c.PetItem is not { } pet || c.PetRow is not { } row || Part("m_basic") is not { } basic) return;
+        var t = c.Model.Tables;
+        ushort level = (ushort)(pet.Record?.PetLevel ?? 1);
+        int rank = pet.Rarity;
+        if (Host.Child("m_name", basic) is { } name)
+        {
+            Host.Set(name, "text", new ItemTooltip(c.Model, 0).Name(pet));
+            Host.SetTextAutoSizeShrink(name);
+        }
+        if (Host.Child("m_changeName", basic) is { } change)
+        {
+            Host.Set(change, "label", c.T("s_pet_change_name"));
+            Host.Set(change, "enabled", c.Own && c.HasPetItem);       // FUN_140cba220
+        }
+        if (Host.Child("m_expBar", basic) is { } bar)
+        {
+            if (level < t.PetMaxLevel)
+            {
+                long exp = pet.Record?.PetExp ?? 0;
+                long need = t.PetExp.Need(level, rank, (ushort)pet.Data.LevelLimit);
+                Host.Invoke(bar, "setText", row.Type == 1
+                    ? ClientFormat.Format(c.T("s_word_exp_value"), PetSystemDialogController.Num(exp), PetSystemDialogController.Num(need))
+                    : c.T("s_word_not_enchant"));
+                Host.Invoke(bar, "setPercent", (double)exp, (double)need);
+            }
+            else Host.Invoke(bar, "setMax");
+        }
+        if (Host.Child("m_slotBg", basic) is { } bg) Host.SetVisible(bg, !c.HasPetItem);   // FUN_140cba1f0
+        Host.Invoke(basic, "setData", Host.Obj(
+            ("itemLevel", row.Type == 1 ? ClientFormat.Format(c.T("s_word_petlevel"), level) : ""),
+            ("itemPetRank", rank), ("dropShadowDisable", 1)));
+    }
+
+    /// <summary>PetInfoBasic::vfunc_4 (@0x140cb9240): name "", the rename button off, the bar " " at 0 / 0, the slot background
+    /// shown, the slot bag (one EQUIP slot) made and named on m_basic's bagId, setData {itemLevel "", itemPetRank 0, dropShadowDisable 1}.</summary>
+    void ResetBasic()
+    {
+        if (Part("m_basic") is not { } basic) return;
+        if (Host.Child("m_name", basic) is { } name) Host.Set(name, "text", "");
+        if (Host.Child("m_changeName", basic) is { } change)
+        {
+            Host.Set(change, "label", c.T("s_pet_change_name"));
+            Host.Set(change, "enabled", false);
+        }
+        if (Host.Child("m_expBar", basic) is { } bar)
+        {
+            Host.Invoke(bar, "setText", " ");
+            Host.Invoke(bar, "setPercent", 0.0, 0.0);
+        }
+        if (Host.Child("m_slotBg", basic) is { } bg) Host.SetVisible(bg, true);
+        Host.Set(basic, "bagId", c.SlotBag);
+        Host.Push(c.SlotBinding);
+        Host.Invoke(basic, "setData", Host.Obj(("itemLevel", ""), ("itemPetRank", 0), ("dropShadowDisable", 1)));
+    }
+
+    // ---- PetInfoInventory ----
+
+    const string BagName = "PetInfoInventory";
+
+    /// <summary>PetInfoInventory::vfunc_3 (@0x140cba2e0): own: m_inventory with a pet and a bag, else m_notInventory with
+    /// s_pet_not_inventory; another's: m_notInventory with s_pet_otherpet_inventory(slots) or s_pet_otherpet_not_inventory;
+    /// then the count text.</summary>
+    void FillInventory()
+    {
+        if (Part("m_inventory") is not { } inv) return;
+        int max = c.BagSlots;
+        var notInv = Part("m_notInventory");
+        object field = notInv == null ? null : Host.Child("textField", notInv);
+        if (c.Own && c.HasPetItem && max > 0)
+        {
+            Host.SetVisible(inv, true);
+            if (notInv != null) Host.SetVisible(notInv, false);
+        }
+        else
+        {
+            Host.SetVisible(inv, false);
+            if (notInv != null)
+            {
+                if (field != null)
+                    Host.Set(field, "text", c.Own ? c.T("s_pet_not_inventory")
+                        : max > 0 ? ClientFormat.Format(c.T("s_pet_otherpet_inventory"), max) : c.T("s_pet_otherpet_not_inventory"));
+                Host.SetVisible(notInv, true);
+            }
+        }
+        InventoryCount();
+    }
+
+    void InventoryCount()
+    {
+        if (Part("m_inventory") is { } inv && Host.Child("m_slotUseCount", inv) is { } count)
+            Host.Set(count, "text", ClientFormat.Format(c.Id(0xc11), c.BagUsed, c.BagSlots));
+    }
+
+    /// <summary>PetInfoInventory::vfunc_4 (@0x140cbaa00): the pet slot bag (CreatePetSlotBag of the slot count) named on
+    /// m_itemBag's bagId, invalidated. STILL-OPEN: the pet inventory's slots are not ported (the bag has none).</summary>
+    void ResetInventory()
+    {
+        if (Part("m_inventory") is not { } inv || Host.Child("m_itemBag", inv) is not { } bag) return;
+        Host.Set(bag, "bagId", BagName);
+        Host.Invoke(bag, "invalidate");
+    }
+
+    // ---- PetInfoPreview ----
+
+    /// <summary>PetInfoPreview::vfunc_3 (@0x140cbbb70): with the pet, setGrade(rarity). STILL-OPEN: the pet's avatar in the
+    /// render target is not ported.</summary>
+    void FillPreview()
+    {
+        if (Part("m_preview") is not { } preview || c.PetItem is not { } pet || pet.Data == null) return;
+        Host.Invoke(preview, "setGrade", pet.Rarity);
+    }
+
+    /// <summary>PetInfoPreview::vfunc_4 (@0x140cbbe20): setGrade(-1).</summary>
+    void ResetPreview()
+    {
+        if (Part("m_preview") is { } preview) Host.Invoke(preview, "setGrade", -1);
+    }
+}

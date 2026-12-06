@@ -34,15 +34,19 @@ public interface IPetResponseHost
     bool OwnPetShown(int ownerObjectId);
     /// <summary>CEffectService::FUN_1411a5110("ms2sound/sound/system", s_strPetSummonSound, "", 1, the owner's position, 1, 0).</summary>
     void PlaySummonSound(int ownerObjectId);
+    /// <summary>g_143ab2a90.FindItemByUid: the own inventory's item of <paramref name="uid"/>, null when not there.</summary>
+    EquipItem InventoryItem(long uid) => null;
 }
 
 /// <summary>
 /// CPetManager's summon part (petmanager.cpp:715-1160): m_nSummonUid, m_nAuto and OnResponsePet for the summon modes.
 /// <para>The modes it applies: 0 OnPetSummoned, 1 OnPetUnsummoned, 2 OnPetSummonSound, 0xf OnPetAutoChanged, 0x13 OnPetError, and
 /// the own pet's loot flags of 6 OnPetFlagsUpdate and 9 OnPetInfo (<see cref="Loot"/>).
-/// The rest are read and left: 4 rename, 5 potion options, 7 / 8 the counts, the rest of 9 (the pet window's info), 10 / 0xb
-/// experience and level, 0xc fusion, 0x10 another pc's pet info (the inspect window), 0x11 / 0x12 evolve, 0x14 the trap skill,
-/// 0x15 the pet item rewrite; their windows (the pet window, inventory, potion slot, taming, evolve, rename) are not ported.</para>
+/// The pet window's part (<see cref="Info"/> and <see cref="WindowEvent"/>): 9 the info, 4 the rename, 10 / 0xb / 0x12 the bag
+/// pet's experience, level and evolution point, 0x11 the item rewrite and 0xc the fusion count; 0x10 another pc's pet goes to
+/// <see cref="OtherPetShown"/>.
+/// The rest are read and left: 5 potion options, 7 / 8 the counts, 0x14 the trap skill, 0x15 the pet item rewrite; the pet's own
+/// name tag on a rename and the level up effect are not applied.</para>
 /// </summary>
 public sealed class PetManager
 {
@@ -55,6 +59,14 @@ public sealed class PetManager
     /// flags update. Unsummoning keeps them, as the client does.
     /// </summary>
     public Ms2.Formats.World.PetLoot? Loot { get; private set; }
+    /// <summary>m_info.identity: the own pet's name, experience, level and state (the rename's free flag) from ResponsePet 9 and 4;
+    /// null before the first info.</summary>
+    public PetIdentity Info { get; private set; }
+    /// <summary>UIPetSystemDialog::FUN_140e74640(event) of the open pet window (0x4f38): 1 info, 2 unsummoned, 6 experience,
+    /// 7 item rewrite, 8 evolution point, 9 level up, 0xc fusion count, 0xd renamed.</summary>
+    public event Action<int> WindowEvent;
+    /// <summary>OnOtherPetInfo's UIOtherPetSystemDialog::ShowPet(owner object id, the pet item) (petmanager.cpp:1026-1040).</summary>
+    public event Action<int, EquipItem> OtherPetShown;
 
     /// <summary>The common string ids the handlers show.</summary>
     public const int UnsummonedNotice = 0xc0c, ErrorDefaultNotice = 0x979;
@@ -81,9 +93,65 @@ public sealed class PetManager
             case PetResponseKind.SummonSound: OnPetSummonSound(r, h); break;
             case PetResponseKind.AutoChanged: Auto = r.Flag != 0 ? 1 : 0; break;    // OnPetAutoChanged @0x140c8b070: m_nAuto = ReadBool
             case PetResponseKind.Error: OnPetError(r.Value, h); break;
-            case PetResponseKind.FlagsUpdate: case PetResponseKind.Info: OnPetFlags(r, h); break;
+            case PetResponseKind.FlagsUpdate: OnPetFlags(r, h); break;
+            case PetResponseKind.Info: OnPetFlags(r, h); OnPetOptions(r, h); OnPetInfo(r, h); break;
             case PetResponseKind.OptionsUpdate: OnPetOptions(r, h); break;
+            case PetResponseKind.Renamed: OnPetRenamed(r, h); break;
+            case PetResponseKind.Experience: OnBagPet(r, h, 6, it => it.PetExp = r.Exp, i => i with { Exp = r.Exp }); break;
+            case PetResponseKind.LevelUp: OnBagPet(r, h, 9, it => it.PetLevel = (short)r.Value, i => i with { Level = (short)r.Value }); break;
+            case PetResponseKind.ItemValue: OnBagPet(r, h, 8, it => it.PetEvolutionPoint = r.Value, null); break;
+            case PetResponseKind.ItemDataUpdate:
+                if (r.Item != null && h.PcExists(r.OwnerId) && h.IsLocalPc(r.OwnerId)) WindowEvent?.Invoke(7);
+                break;
+            case PetResponseKind.FusionCount: WindowEvent?.Invoke(0xc); break;
+            case PetResponseKind.OtherPetInfo:
+                if (r.Item?.Item != null) OtherPetShown?.Invoke(r.OwnerId, r.Item.Item);
+                break;
         }
+    }
+
+    /// <summary>
+    /// OnPetInfo @0x140c89980 (petmanager.cpp:768-789), the local pc only: the identity (m_info.FUN_1401ffd00); an empty name takes
+    /// the summoned item's (FUN_140527b10, the pet name it keeps), and without that item the window is not told; then event 1.
+    /// STILL-OPEN: the pet inventory's ResetSlots (the pet bag is not ported).
+    /// </summary>
+    void OnPetInfo(PetResponse r, IPetResponseHost h)
+    {
+        if (r.Identity == null || !h.PcExists(r.OwnerId) || !h.IsLocalPc(r.OwnerId)) return;
+        Info = r.Identity;
+        if (string.IsNullOrEmpty(Info.Name))
+        {
+            if (h.InventoryItem(SummonUid) is not { } item) return;
+            Info = Info with { Name = item.PetName ?? "" };
+        }
+        WindowEvent?.Invoke(1);
+    }
+
+    /// <summary>
+    /// OnPetRenamed (petmanager.cpp:868-892) for the local pc: the summoned item found by m_nSummonUid takes the new name
+    /// (FUN_140528b00), m_info.identity the read one (CopyFrom), then event 0xd.
+    /// </summary>
+    void OnPetRenamed(PetResponse r, IPetResponseHost h)
+    {
+        if (r.Identity == null || !h.IsLocalPc(r.OwnerId)) return;
+        if (h.InventoryItem(SummonUid) is not { } item) return;
+        Info = r.Identity;
+        item.PetName = r.Identity.Name ?? "";
+        WindowEvent?.Invoke(0xd);
+    }
+
+    /// <summary>
+    /// FUN_140c8a4b0 (mode 10), OnPetLevelUp (0xb) and FUN_140c8a640 (0x12) for the local pc (petmanager.cpp:915-1011): the bag
+    /// item of the uid or nothing; its field changes (SetPetExp, SetPetLevel, FUN_140528bb0 m_c8); for the summoned uid the
+    /// identity's too; then the window event.
+    /// </summary>
+    void OnBagPet(PetResponse r, IPetResponseHost h, int ev, Action<EquipItem> edit, Func<PetIdentity, PetIdentity> info)
+    {
+        if (!h.PcExists(r.OwnerId) || !h.IsLocalPc(r.OwnerId)) return;
+        if (h.InventoryItem(r.Uid) is not { } item) return;
+        edit(item);
+        if (info != null && Info != null && h.PcSummonedUid(r.OwnerId) == r.Uid) Info = info(Info);
+        WindowEvent?.Invoke(ev);
     }
 
     /// <summary>
@@ -145,7 +213,7 @@ public sealed class PetManager
     /// <summary>
     /// OnPetUnsummoned @0x140c89d00 (petmanager.cpp:817-842): the owner or nothing; FUN_141676ab0(uid), SetPetItem(0), the
     /// equipment's refresh flag; for the local pc m_nSummonUid 0, the bag slot of the uid, InitPetInfo(0, 0, 0), the pet window's
-    /// FUN_140e74640(2) (not ported) and notice 0xc0c.
+    /// FUN_140e74640(2) and notice 0xc0c.
     /// </summary>
     void OnPetUnsummoned(PetResponse r, IPetResponseHost h)
     {
@@ -155,6 +223,7 @@ public sealed class PetManager
         SummonUid = 0;
         h.RefreshItemSlot(r.Uid);
         h.InitPetInfo(false, false, 0);
+        WindowEvent?.Invoke(2);
         h.Notice(UnsummonedNotice);
     }
 

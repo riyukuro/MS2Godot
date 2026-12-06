@@ -290,6 +290,12 @@ public sealed class BanTextChecker
     /// window's motto (UIPCInfoDialog::OnMessage, uipcinfodialog.cpp:647); the same tables as the club name, no limit scan.</summary>
     public int CheckTodayMemo(string memo, out string message) => Check(memo, (Checks)0xd8, default, out message);
 
+    /// <summary>CBanTextChecker::CheckPetName (commonstringtable.cpp:754): CheckTextWithLimit with the options (0x91, true) and the
+    /// limit (PetNameLengthMin, PetNameLengthMax, spaces allowed, trim checked, the character check on, a wide character counting
+    /// twice, punctuation allowed). The client reads the two lengths from its constants; the caller passes them.</summary>
+    public int CheckPetName(string name, int min, int max, out string message) =>
+        Check(name, (Checks)0x91, new Limit(min, max, true, false, false, true, true), out message);
+
     /// <summary>CBanTextChecker::CheckGuildName (commonstringtable.cpp:815): CheckTextWithLimit with the options (0xd9, true) and
     /// the limit (GuildNameLengthMin, GuildNameLengthMax, spaces allowed, trim checked, the character check on, a wide
     /// character counting once, punctuation allowed). The client reads the two lengths from its constants (+0x9d60,

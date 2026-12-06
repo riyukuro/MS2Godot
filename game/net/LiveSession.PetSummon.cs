@@ -74,6 +74,15 @@ public partial class LiveSession
         return outcome;
     }
 
+    /// <summary>The pet window's slot (TabContentsPetInfo::EquipSlot): a bag item dropped on it is FUN_14152b2d0 (vfunc_18), its
+    /// use or right click MyPC::SendRequestPet, the unsummon (vfunc_13 / vfunc_14).</summary>
+    public void SummonPetFromWindow(long uid) => SummonPet(uid, false);
+    public void UnsummonPet(long uid) => Send(new PetUnsummonRequest(uid));
+
+    /// <summary>UIPopUpMenu::SendRequestPet's other branch (RequestPet 0x10, the owner and the pet uid); the answer opens the other
+    /// player's pet window. STILL-OPEN: the field pet popup that sends it is not ported; the scripted run calls it.</summary>
+    public void ViewOtherPet(long ownerCharacterId, long petUid) => Send(new PetViewOtherRequest(ownerCharacterId, petUid));
+
     /// <summary>WorldService::FUN_141bdb660's kind for pets (7, mypc.cpp:3749).</summary>
     const int PetHousePermission = 7;
 

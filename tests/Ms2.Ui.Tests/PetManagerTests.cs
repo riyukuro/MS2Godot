@@ -32,6 +32,8 @@ public class PetManagerTests
         public void OpenCharge() => Log.Add("charge");
         public bool OwnPetShown(int owner) => owner == Me && Shown;
         public void PlaySummonSound(int owner) => Log.Add($"sound {owner}");
+        public readonly Dictionary<long, EquipItem> Bag = new();
+        public EquipItem InventoryItem(long uid) => Bag.GetValueOrDefault(uid);
     }
 
     static PetResponse R(PetResponseKind kind, int owner = Me, int value = 0, long uid = 0, byte flag = 0, PetItemRef item = null) =>
@@ -212,5 +214,88 @@ public class PetManagerTests
         m.OnResponsePet(OptionsOf(PetResponseKind.OptionsUpdate, Me, new PetOption(3, 30f, 7)), h);
         m.SwapOptions(0, 1);
         Assert.That(m.Options, Is.EqualTo(new[] { new PetOption(0, 0f, 0), new PetOption(3, 30f, 7) }), "Lookup of a missing key leaves Unk_PetOption()");
+    }
+
+    static PetResponse Id(PetResponseKind kind, int owner, PetIdentity identity, long uid = 0, int value = 0, long exp = 0) =>
+        new(kind, 0, owner, value, uid, exp, 0, identity, Array.Empty<PetOption>(), null, Array.Empty<KeyValuePair<int, ushort>>(), null);
+
+    static (PetManager M, Host H, List<int> Events) Window()
+    {
+        var h = new Host();
+        var m = new PetManager();
+        var events = new List<int>();
+        m.WindowEvent += events.Add;
+        m.OnResponsePet(R(PetResponseKind.Summoned, item: Known(NewUid)), h);
+        h.Bag[NewUid] = new EquipItem { Id = 50300001, Uid = NewUid, PetName = "bag name", PetLevel = 3, PetExp = 5 };
+        return (m, h, events);
+    }
+
+    [Test]
+    public void TheOwnInfoKeepsTheIdentityAndAnEmptyNameTakesTheItems()
+    {
+        var (m, h, ev) = Window();
+        m.OnResponsePet(Id(PetResponseKind.Info, Other, new PetIdentity("x", 1, 0, 2, 1, 1)), h);
+        Assert.That(m.Info, Is.Null, "another pc's info is left");
+        m.OnResponsePet(Id(PetResponseKind.Info, Me, new PetIdentity("", 9, 0, 3, 1, 1)), h);
+        Assert.That(m.Info, Is.EqualTo(new PetIdentity("bag name", 9, 0, 3, 1, 1)), "the summoned item's pet name");
+        m.OnResponsePet(Id(PetResponseKind.Info, Me, new PetIdentity("named", 9, 0, 3, 0, 1)), h);
+        Assert.That(m.Info.Name, Is.EqualTo("named"));
+        Assert.That(ev, Is.EqualTo(new[] { 1, 1 }));
+        h.Bag.Clear();
+        m.OnResponsePet(Id(PetResponseKind.Info, Me, new PetIdentity("", 0, 0, 1, 1, 1)), h);
+        Assert.That(ev, Is.EqualTo(new[] { 1, 1 }), "an empty name without the item tells the window nothing");
+    }
+
+    [Test]
+    public void TheRenameRenamesTheSummonedItemAndTellsTheWindow()
+    {
+        var (m, h, ev) = Window();
+        m.OnResponsePet(Id(PetResponseKind.Renamed, Other, new PetIdentity("theirs", 0, 0, 1, 1, 1)), h);
+        Assert.That(ev, Is.Empty, "another pc's rename");
+        m.OnResponsePet(Id(PetResponseKind.Renamed, Me, new PetIdentity("new name", 0, 0, 1, 0, 1)), h);
+        Assert.That(h.Bag[NewUid].PetName, Is.EqualTo("new name"));
+        Assert.That(m.Info.Name, Is.EqualTo("new name"));
+        Assert.That(ev, Is.EqualTo(new[] { 0xd }));
+    }
+
+    [Test]
+    public void TheBagPetsExpLevelAndValueChangeTheItemAndTheSummonedIdentity()
+    {
+        var (m, h, ev) = Window();
+        h.Uids[Me] = NewUid;
+        m.OnResponsePet(Id(PetResponseKind.Info, Me, new PetIdentity("p", 5, 0, 3, 1, 1)), h);
+        ev.Clear();
+        m.OnResponsePet(Id(PetResponseKind.Experience, Me, null, uid: NewUid, exp: 77), h);
+        m.OnResponsePet(Id(PetResponseKind.LevelUp, Me, null, uid: NewUid, value: 4), h);
+        m.OnResponsePet(Id(PetResponseKind.ItemValue, Me, null, uid: NewUid, value: 12), h);
+        m.OnResponsePet(Id(PetResponseKind.Experience, Me, null, uid: 999, exp: 1), h);
+        m.OnResponsePet(Id(PetResponseKind.Experience, Other, null, uid: NewUid, exp: 1), h);
+        Assert.That(ev, Is.EqualTo(new[] { 6, 9, 8 }), "not for a uid the bag lacks or another pc");
+        var it = h.Bag[NewUid];
+        Assert.That((it.PetExp, it.PetLevel, it.PetEvolutionPoint), Is.EqualTo((77L, 4, 12)));
+        Assert.That((m.Info.Exp, m.Info.Level), Is.EqualTo((77L, (short)4)));
+    }
+
+    [Test]
+    public void TheItemRewriteAndFusionCountTellTheWindowAndAnotherPetIsShown()
+    {
+        var (m, h, ev) = Window();
+        var shown = new List<(int, long)>();
+        m.OtherPetShown += (o, e) => shown.Add((o, e.Uid));
+        m.OnResponsePet(R(PetResponseKind.ItemDataUpdate, Other, item: Known(NewUid)), h);
+        m.OnResponsePet(R(PetResponseKind.ItemDataUpdate, Me, item: Known(NewUid)), h);
+        m.OnResponsePet(R(PetResponseKind.FusionCount), h);
+        Assert.That(ev, Is.EqualTo(new[] { 7, 0xc }));
+        m.OnResponsePet(R(PetResponseKind.OtherPetInfo, Other, item: Unknown(5)), h);
+        m.OnResponsePet(R(PetResponseKind.OtherPetInfo, Other, item: Known(33)), h);
+        Assert.That(shown, Is.EqualTo(new[] { (Other, 33L) }), "a pet item the data lacks shows nothing");
+    }
+
+    [Test]
+    public void TheUnsummonTellsTheWindow()
+    {
+        var (m, h, ev) = Window();
+        m.OnResponsePet(R(PetResponseKind.Unsummoned, uid: NewUid), h);
+        Assert.That(ev, Is.EqualTo(new[] { 2 }));
     }
 }

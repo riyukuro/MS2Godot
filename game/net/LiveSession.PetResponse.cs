@@ -182,6 +182,10 @@ public partial class LiveSession
             player != null && IsInstanceValid(player) ? player.GlobalPosition : null);
     }
 
+    /// <summary>WorldService::FindPCById(object id)->vfunc_77: the own or a field player's name; null when the player is not here.</summary>
+    public string PcNameOfObject(int objectId) =>
+        objectId != 0 && objectId == selfObject && player != null && IsInstanceValid(player) ? Me.User?.Name ?? "" : remote?.NameOfUser(objectId);
+
     sealed class PetResponseHost : IPetResponseHost
     {
         readonly LiveSession s;
@@ -203,6 +207,7 @@ public partial class LiveSession
         }
 
         public long PcSummonedUid(int objectId) => Self(objectId) ? s.Me.PetUid : 0;
+        public EquipItem InventoryItem(long uid) => uid == 0 ? null : s.Items.Get(uid);
         public void RefreshItemSlot(long uid) => s.PetItemSlotRefresh?.Invoke(uid);
 
         public int? PetTypeOfItem(long uid)

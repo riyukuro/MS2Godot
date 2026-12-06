@@ -1,0 +1,268 @@
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Pack;
+using Ms2.Formats.Text;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>The pet windows (needs MS2_DATA): UIPetSystemDialog (uipetsystemdialog, 0x4f38) with its petInfo tab
+/// (TabContentsPetInfo, tabcontentspetinfo.cpp), the rename (PetInfoBasic::OnChangeName @0x140cb9900, FUN_140cb9ba0,
+/// SendRequestPet @0x140cba0f0) and the pet slot's unsummon; UIOtherPetSystemDialog (uiotherpetsystemdialog, 0x4f41) and its
+/// ShowPet (@0x140e6d4a0, FUN_140e6d5b0, FUN_140e6d6b0).</summary>
+[DataFixture]
+public class PetSystemDialogTests
+{
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+
+    const long PetUid = 7;
+
+    static void Packs()
+    {
+        if (packs != null) return;
+        packs = TestData.Packs(DataSets.Dir());
+        src = TestData.Movies(packs);
+    }
+
+    /// <summary>A battle pet (row type 1) whose pet item names it back, with a passive skill the data has when one does.</summary>
+    static PetData BattlePet(GameTables t)
+    {
+        var pets = t.Pets.Ids.Select(t.Pets.Find)
+            .Where(p => p.Type == 1 && t.Items.Get((int)p.GetItemId()) is { IsPetItem: true } d && d.PetId == p.Id).ToList();
+        return pets.FirstOrDefault(p => p.PassiveSkill.SkillId != 0 && t.Additional.GetLevel((uint)p.PassiveSkill.SkillId, p.PassiveSkill.Level) != null)
+            ?? pets.FirstOrDefault();
+    }
+
+    sealed class Rig
+    {
+        public readonly PetSystemDialogController C;
+        public readonly UiModel Model;
+        public readonly UiHost Host;
+        public readonly PetData Row;
+        public readonly List<IOutPacket> Sent = new();
+        public readonly List<long> Unsummoned = new(), Summoned = new();
+        public readonly List<MessageBoxData> Boxes = new();
+        public readonly List<string> Errors = new();
+        public string Input = "";
+        public Item PetItem;
+        public PetIdentity Info;
+
+        public Rig(PetSystemDialogController c = null, bool withPet = true)
+        {
+            Packs();
+            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Row = BattlePet(Model.Tables);
+            if (Row == null) Assert.Ignore("no battle pet item in this data");
+            if (withPet) MakePet(3, 40);
+            C = c ?? new PetSystemDialogController();
+            if (c is not OtherPetSystemDialogController) C.Pet = () => PetItem;
+            C.Info = () => Info;
+            C.Send = p => { Sent.Add(p); return true; };
+            C.Unsummon = Unsummoned.Add;
+            C.Summon = Summoned.Add;
+            C.ShowBox = Boxes.Add;
+            C.InputText = _ => Input;
+            C.UpdateBoxError = Errors.Add;
+            C.Checker = BanTextChecker.FromPacks(packs, "en");
+            var (rt, p) = src.Open(C.Movie, r => r.Budget = 20_000_000, C.Libraries);
+            p.StageW = 1280; p.StageH = 720;
+            p.Translate = k => k.TrimStart('$');
+            Host = new UiHost(p, C, Model);
+            Assert.That(Host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors) + " missing: " + string.Join("; ", rt.Missing.Keys.Take(20)));
+            for (int i = 0; i < 10; i++) p.Tick();
+        }
+
+        public Item MakePet(int level, long exp)
+        {
+            int id = (int)Row.GetItemId();
+            var it = Item.Create(Model.Tables.Items, id, 1);
+            it.Uid = PetUid;
+            it.Record = new EquipItem { Id = id, Uid = PetUid, PetLevel = level, PetExp = exp, PetName = "pet" };
+            PetItem = it;
+            Info = new PetIdentity("pet", exp, 0, (short)level, 1, 1);
+            return it;
+        }
+
+        /// <summary>The page root the movie handed to OnChangeTab, or the tab opened by hand when the movie did not.</summary>
+        public PetInfoPage Page()
+        {
+            if (C.Page?.Root == null) Assert.Fail("the bar's selectedIndex 0 did not call OnChangeTab(petInfo)");
+            return C.Page;
+        }
+
+        public object Part(string name) => Host.Child(name, Page().Root);
+        public string Text(object o) => Host.Get(o, "text") as string ?? Rt.ToString(Host.Get(o, "text"));
+    }
+
+    [Test, GameData]
+    public void LoadsTheInfoTabAndShowsThePet()
+    {
+        var r = new Rig();
+        Assert.That(r.Host.RT.Errors, Is.Empty);
+        var page = r.Page();
+        Assert.That(page.Name, Is.EqualTo("petInfo"));
+        var basic = r.Part("m_basic");
+        Assert.That(basic, Is.Not.Null);
+        Assert.That(r.Text(r.Host.Child("m_name", basic)), Is.Not.Empty, "the pet's name");
+        Assert.That(r.Host.Get(r.Host.Child("m_changeName", basic), "enabled"), Is.EqualTo(true), "own pet: rename on");
+        Assert.That(r.Host.Get(r.Host.Child("m_slot", basic), "binding"), Is.EqualTo("PetInfoBasic.EQUIP0"), "set bagId");
+        Assert.That(r.C.GetBinding(r.C.SlotBinding), Is.Not.Null, "the pet on the slot");
+        Assert.That(page.SkillRows.Count, Is.GreaterThanOrEqualTo(3), "revive, auto use and auto pick rows");
+        Assert.That(page.SkillRows[0]["buffName"], Is.EqualTo("$s_petsetting_auto_revive"));
+        Assert.That(r.Host.Get(r.Part("m_stat"), "visible"), Is.EqualTo(true));
+        Assert.That(r.Host.RT.Errors, Is.Empty);
+    }
+
+    [Test, GameData]
+    public void WithoutAPetTheBasicResetsAndTheStatHides()
+    {
+        var r = new Rig(withPet: false);
+        var basic = r.Part("m_basic");
+        Assert.That(r.Text(r.Host.Child("m_name", basic)), Is.Empty);
+        Assert.That(r.Host.Get(r.Host.Child("m_changeName", basic), "enabled"), Is.EqualTo(false));
+        Assert.That(r.Host.Get(r.Part("m_stat"), "visible"), Is.EqualTo(false));
+        Assert.That(r.C.GetBinding(r.C.SlotBinding), Is.Null);
+        Assert.That(r.Page().SkillRows, Is.Empty);
+        r.MakePet(2, 0);
+        r.C.NotifyPage(1);
+        Assert.That(r.Text(r.Host.Child("m_name", basic)), Is.Not.Empty, "the info event fills it");
+        Assert.That(r.Host.RT.Errors, Is.Empty);
+    }
+
+    [Test, GameData]
+    public void TheRenameAsksConfirmsAndSendsTheName()
+    {
+        var r = new Rig();
+        r.C.OnCallback("OnChangeName", Array.Empty<object>());
+        Assert.That(r.Boxes, Has.Count.EqualTo(1));
+        var ask = r.Boxes[0];
+        Assert.That(ask.Type, Is.EqualTo(10));
+        Assert.That(ask.InputMaxChars, Is.EqualTo(r.Model.Tables.PetNameLengthMax));
+
+        r.Input = "pet";
+        Assert.That(ask.Callback(0, ask), Is.False, "the same name keeps the box");
+        Assert.That(r.Errors, Is.EqualTo(new[] { r.Model.Tables.Common(0xc1b) }));
+        r.Input = "";
+        Assert.That(ask.Callback(0, ask), Is.False);
+        Assert.That(r.Boxes, Has.Count.EqualTo(1));
+
+        r.Input = ",Newname,";
+        Assert.That(ask.Callback(0, ask), Is.False);
+        Assert.That(r.Boxes, Has.Count.EqualTo(2), "the confirm");
+        var confirm = r.Boxes[1];
+        Assert.That(confirm.Type, Is.EqualTo(1));
+        Assert.That(confirm.ArgString(0, ""), Is.EqualTo("Newname"), "trimmed of ','");
+        Assert.That(r.Sent, Is.Empty);
+        Assert.That(confirm.Callback(1, confirm), Is.True);
+        Assert.That(r.Sent, Is.Empty, "no sends on the no");
+        Assert.That(confirm.Callback(0, confirm), Is.True);
+        Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { new PetRenameRequest("Newname") }));
+        Assert.That(ask.Callback(1, ask), Is.True, "any other button closes the ask");
+    }
+
+    [Test, GameData]
+    public void ANameTheCheckerRefusesGoesOnTheErrorLine()
+    {
+        var r = new Rig();
+        r.C.OnChangeName();
+        var ask = r.Boxes[0];
+        r.Input = new string('a', Math.Max(1, r.Model.Tables.PetNameLengthMin - 1));
+        if (r.Model.Tables.PetNameLengthMin <= 1) Assert.Ignore("no minimum pet name length in this data");
+        Assert.That(ask.Callback(0, ask), Is.False);
+        Assert.That(r.Errors, Has.Count.EqualTo(1));
+        Assert.That(r.Errors[0], Is.Not.Empty);
+        Assert.That(r.Boxes, Has.Count.EqualTo(1), "no confirm");
+    }
+
+    [Test, GameData]
+    public void ThePetSlotsUseUnsummonsAndADropSummons()
+    {
+        var r = new Rig();
+        Assert.That(r.C.OnCallback("notifySlotUse", new object[] { r.C.SlotBinding, 1 }), Is.True);
+        Assert.That(r.Unsummoned, Is.EqualTo(new[] { PetUid }));
+        r.C.DropOnPetSlot(99);
+        Assert.That(r.Summoned, Is.EqualTo(new[] { 99L }));
+        r.Model.HasLocalPlayer = false;
+        Assert.That(r.C.UsePetSlot(), Is.False);
+    }
+
+    [Test, GameData]
+    public void TheCloseButtonClosesTheWindow()
+    {
+        var r = new Rig();
+        Assert.That(r.C.IsClosed, Is.False);
+        var close = r.Host.Child("m_close");
+        Assert.That(close, Is.Not.Null, "the movie has the X");
+        r.Host.Player.Call(close, "dispatchEvent", new object[] { r.Host.RT.GetClass("flash.events.MouseEvent").Construct("click", false, false) });
+        for (int i = 0; i < 120 && !r.C.IsClosed; i++) r.Host.Player.Tick();
+        Assert.That(r.C.IsClosed, Is.True, "m_close -> OnCloseDialog");
+        Assert.That(r.C.Page, Is.Null);
+        r.C.NotifyPage(1);
+        Assert.That(r.Host.RT.Errors, Is.Empty);
+    }
+
+    [Test, GameData]
+    public void AnotherPlayersPetShowsWithTheOwnerAndNoRename()
+    {
+        var other = new OtherPetSystemDialogController();
+        Packs();
+        var t = new GameTables(packs, "en");
+        var row = BattlePet(t);
+        if (row == null) Assert.Ignore("no battle pet item in this data");
+        int id = (int)row.GetItemId();
+        var pet = Item.Create(t.Items, id, 1);
+        pet.Uid = PetUid;
+        pet.Record = new EquipItem { Id = id, Uid = PetUid, PetLevel = 2, PetName = "theirs" };
+        other.ShowPet(pet, "Owner");
+        var r = new Rig(other);
+        Assert.That(r.C.PetItem, Is.SameAs(pet));
+        var basic = r.Part("m_basic");
+        Assert.That(r.Host.Get(r.Host.Child("m_changeName", basic), "enabled"), Is.EqualTo(false), "another's pet: no rename");
+        Assert.That(r.Host.Get(r.Host.Child("m_slot", basic), "binding"), Is.EqualTo("OtherPetInfoBasic.EQUIP0"), "set bagId");
+        Assert.That(r.Page().SkillRows.Select(x => x["buffName"]), Has.No.Member("$s_petsetting_auto_itemuse"));
+        var title = r.Host.Child("m_title");
+        if (title != null)
+            Assert.That(r.Text(title), Does.Contain("Owner"));
+
+        var next = Item.Create(t.Items, id, 1);
+        next.Uid = PetUid + 1;
+        next.Record = new EquipItem { Id = id, Uid = PetUid + 1, PetLevel = 5 };
+        other.ShowPet(null, "Nobody");
+        Assert.That(r.C.PetItem, Is.SameAs(pet), "a null pet is ignored");
+        other.ShowPet(next, null);
+        Assert.That(r.C.PetItem, Is.SameAs(next));
+        Assert.That(other.Owner, Is.Null);
+        if (title != null) Assert.That(r.Text(title), Does.Contain("Owner"), "an owner out of the field leaves the title");
+        r.C.Close();
+        Assert.That(r.C.PetItem, Is.Null, "the close drops the pet");
+        Assert.That(r.Host.RT.Errors, Is.Empty);
+    }
+
+    [Test, GameData]
+    public void EveryBattlePetsOptionTextIsBuilt()
+    {
+        Packs();
+        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var t = model.Tables;
+        int n = 0, withText = 0;
+        foreach (var p in t.Pets.Ids.Select(t.Pets.Find))
+        {
+            if (t.Items.Get((int)p.GetItemId()) is not { IsPetItem: true } d || d.PetId != p.Id) continue;
+            var it = Item.Create(t.Items, d.Id, 1);
+            it.Record = new EquipItem { Id = d.Id, Uid = 1, PetLevel = 2 };
+            string s = new ItemTooltip(model, 0).OptionDescription(it);
+            n++;
+            if (s.Length > 0) withText++;
+        }
+        TestContext.Out.WriteLine($"pet items: {n}, with option text: {withText}");
+        if (n == 0) Assert.Ignore("no pet item in this data");
+        Assert.That(new ItemTooltip(model, 0).OptionDescription(null), Is.Empty);
+    }
+}

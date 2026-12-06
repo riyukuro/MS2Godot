@@ -45,6 +45,17 @@ public class BanTextCheckerTests
     [TestCase("ugcname", 0)]                                  // the UGC table is not in the name checks
     public void Tables(string name, int expected) => Assert.That(Checker().CheckCharacterName(name, out _), Is.EqualTo(expected));
 
+    // CheckPetName (commonstringtable.cpp:754): options 0x91, the limit with spaces allowed and a wide character counting twice
+    [TestCase("Ab", 0)]
+    [TestCase("A", 1)]
+    [TestCase("Abcdefghij", 0)]
+    [TestCase("Abcdefghijk", 2)]
+    [TestCase("Ab cd", 0)]
+    [TestCase("\uac00\ub098\ub2e4\ub77c\ub9c8", 0)]          // five wide characters count as 10
+    [TestCase("\uac00\ub098\ub2e4\ub77c\ub9c8\ubc14", 2)]
+    [TestCase("Mybadword", 8)]
+    public void PetName(string name, int expected) => Assert.That(Checker().CheckPetName(name, 2, 10, out _), Is.EqualTo(expected));
+
     [Test]
     public void Messages()
     {

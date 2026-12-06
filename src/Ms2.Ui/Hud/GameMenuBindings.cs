@@ -25,6 +25,8 @@ public static class GameMenuBindings
         0x4f63,
         // toggled by entry 35's action once the package is open (FUN_14193c3c0)
         0x4f2f,
+        // the pet window (0x4f38): entry 39 and the key row 400035
+        0x4f38,
     };
 
     /// <summary>The m_onClick handlers the HUD answers.</summary>
@@ -33,7 +35,7 @@ public static class GameMenuBindings
         GameMenuActions.OpenLearningQuest, GameMenuActions.ToggleSystemShop, GameMenuActions.ToggleChangeJob,
         GameMenuActions.ToggleFamePointBoard, GameMenuActions.ToggleDungeonSearch, GameMenuActions.ToggleArena,
         GameMenuActions.ToggleAttend, GameMenuActions.ToggleMentoring, GameMenuActions.SelectCharacter, GameMenuActions.GameEnd, GameMenuActions.WorldChampion,
-        GameMenuActions.LevelUpPackage,
+        GameMenuActions.LevelUpPackage, GameMenuActions.TogglePetSystem,
     };
 
     /// <summary>Entries whose click does nothing yet, by entry id, with the client handler and the reason.</summary>
@@ -53,7 +55,6 @@ public static class GameMenuBindings
         [34] = "epic_restart: the epic restart event table and its SendQuest answer (FUN_14193c000) are not ported",
         [36] = "maver (adventurebar): the web browser 0x4e6a opens from a url, the entry's url source is not ported",
         [37] = "stamp: dialog 0x4f33 is not ported",
-        [39] = "pet: dialog 0x4f38 (UIPetSystemDialog) is not ported",
         [40] = "live: the platform's live cam handler (Unk_GmNet vfunc_66) has no counterpart",
         [41] = "timerun: dialog 0x4f43 is not ported",
         [45] = "gallery: dialog 0x4f59 is not ported",

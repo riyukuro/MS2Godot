@@ -14,12 +14,15 @@ public partial class HudScene
         CloseLulluBoxMovie();
         ClosePetBoxMovie();
         ClosePetTrainingMovie();
+        ClosePetSystemMovie();
+        CloseOtherPetMovie();
         CloseTreasureMapMovie();
         CloseJobChangeMovie();
         var live = Ms2Godot.Net.LiveSession.Instance;
         if (live != null && itemBoxAnswer != null) live.ItemBoxResulted -= itemBoxAnswer;
         itemBoxAnswer = null;
         if (live != null) UnbindTalkDialogs(live);
+        UnbindPetWindows(live);
         unwatchMastery?.Invoke();
         unwatchMastery = null;
         unwatchLapenshard?.Invoke();

@@ -51,6 +51,45 @@ public sealed record PetTransferRequest(long ItemUid) : IOutPacket
     }
 }
 
+/// <summary>Outbound RequestPet u8 4 + the pet identity with the new name: the rename. PetInfoBasic::SendRequestPet @0x140cba0f0
+/// (tabcontentspetinfo.cpp:653-665) builds a default Unk_PetIdentity (name "", i64 0, i32 0, level 1, state 1, extra 1,
+/// unit_1401f9eb0:1431), sets the name from the confirm box's string arg and writes it through FUN_1401fee50 (unicode name, i64,
+/// i32, then three i16).</summary>
+public sealed record PetRenameRequest(string Name) : IOutPacket
+{
+    public const byte Mode = 4;
+
+    public Outbound Op => Outbound.RequestPet;
+
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        w.WriteUnicodeString(Name ?? "");
+        w.WriteLong(0);
+        w.WriteInt(0);
+        w.WriteShort(1);
+        w.WriteShort(1);
+        w.WriteShort(1);
+    }
+}
+
+/// <summary>Outbound RequestPet u8 0x10 + i64 the owner's character id + i64 the pet's item uid: another player's pet window.
+/// UIPopUpMenu::SendRequestPet @0x141a86ad0 (uipartydialog.cpp:3397), the popup's menu id 0x1f9 on a pet whose owner is not the
+/// own character (the own pet opens the own window instead); the answer is ResponsePet 0x10.</summary>
+public sealed record PetViewOtherRequest(long OwnerCharacterId, long PetUid) : IOutPacket
+{
+    public const byte Mode = 0x10;
+
+    public Outbound Op => Outbound.RequestPet;
+
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        w.WriteLong(OwnerCharacterId);
+        w.WriteLong(PetUid);
+    }
+}
+
 /// <summary>Outbound RequestPet u8 0xf + bool the new auto attack state. CPetManager::SendRequestPet @0x140c8b340
 /// (petmanager.cpp:1118-1126) flips m_nAuto first and sends the flipped value (m_nAuto == 1).</summary>
 public sealed record PetAttackRequest(bool Auto) : IOutPacket

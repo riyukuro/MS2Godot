@@ -37,6 +37,23 @@ public class PetRequestTests
     }
 
     [Test]
+    public void RenameWritesTheNameInADefaultIdentity()
+    {
+        // PetInfoBasic::SendRequestPet @0x140cba0f0: u8 4, then FUN_1401fee50 of {name, i64 0, i32 0, i16 1, i16 1, i16 1}
+        Assert.That(Hex(new PetRenameRequest("AB"), Outbound.RequestPet),
+            Is.EqualTo("04" + "0200" + "41004200" + "0000000000000000" + "00000000" + "0100" + "0100" + "0100"));
+        Assert.That(Hex(new PetRenameRequest(null), Outbound.RequestPet), Is.EqualTo("04" + "0000" + "0000000000000000" + "00000000" + "010001000100"));
+    }
+
+    [Test]
+    public void ViewOtherWritesTheOwnerAndThePetUid()
+    {
+        // UIPopUpMenu::SendRequestPet @0x141a86ad0: u8 0x10, i64 the owner's character id, i64 the pet uid
+        Assert.That(Hex(new PetViewOtherRequest(0x1122334455667788, 0x0102030405060708), Outbound.RequestPet),
+            Is.EqualTo("10" + "8877665544332211" + "0807060504030201"));
+    }
+
+    [Test]
     public void RideOffPetActionsReadBackAsTheAnswersTypes()
     {
         const long uid = 0x0102030405060708;

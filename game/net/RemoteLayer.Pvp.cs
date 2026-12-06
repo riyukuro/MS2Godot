@@ -17,6 +17,9 @@ public sealed partial class RemoteLayer
         return true;
     }
 
+    /// <summary>FindPCById(object id) over the other players, then vfunc_77: the player's name; null when none is here.</summary>
+    public string NameOfUser(int objectId) => users.TryGetValue(objectId, out var r) ? r.Name ?? "" : null;
+
     /// <summary>WorldService::FUN_141bd1530 (worldservice_1.cpp:6211) over the other players, then vfunc_77: the name of the
     /// field's player with this character id; null when none is here.</summary>
     public string NameOfCharacter(long characterId)
