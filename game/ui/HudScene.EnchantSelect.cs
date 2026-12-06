@@ -1,0 +1,66 @@
+using Godot;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+
+namespace Ms2Godot.Ui;
+
+/// <summary>
+/// The enchant npc choice UIEnchantSelectDialog (0x4e91) as <see cref="EnchantSelectDialogController"/>: the inventory's enchant
+/// button toggles it (OnClickItemEnchant, uiinventorydialog.cpp:1293); a type button begins the lottery or exp npc's
+/// EnchantMasterScriptID talk without the npc and opens the enchant window in that mode. Live only.
+/// </summary>
+public partial class HudScene
+{
+    EnchantSelectDialogController enchantSelect;   // from open until the close
+    MovieDialog enchantSelectMovie;                // the movie, from open until the next open or the unload
+
+    /// <summary>CClientConstants EnchantMasterScriptID (constantsblocks: "EnchantMasterScriptID", 31).</summary>
+    const int EnchantMasterScriptId = 31;
+
+    bool EnchantSelectOpen => enchantSelect != null && !enchantSelect.IsClosed;
+
+    void UnloadEnchantSelect()
+    {
+        if (EnchantSelectOpen) enchantSelect.Close();
+        enchantSelect = null;
+        if (enchantSelectMovie == null) return;
+        enchantSelectMovie.Host.Unload();
+        enchantSelectMovie.QueueFree();
+        enchantSelectMovie = null;
+    }
+
+    /// <summary>CUIService::ToggleDialog(0x4e91).</summary>
+    void ToggleEnchantSelect()
+    {
+        if (EnchantSelectOpen) { enchantSelect.Close(); return; }
+        if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("enchant select: needs the live session"); return; }
+        if (enchantSelectMovie != null) { enchantSelectMovie.Host.Unload(); enchantSelectMovie.QueueFree(); enchantSelectMovie = null; }
+        var c = new EnchantSelectDialogController
+        {
+            TalkRefused = () => live.SelfInBattle,                                                     // PCBase::vfunc_65
+            BeginTalk = npc => live.BeginScriptTalk?.Invoke(npc, EnchantMasterScriptId) == true,
+            OpenTalkDialog = (dialog, mode) => OnTalkDialogOpen(dialog, mode),
+        };
+        c.NoticeText += SystemNoticeText;
+        enchantSelect = c;
+        enchantSelectMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        GD.Print($"enchant select: load={enchantSelectMovie.Loaded} recommend={c.RecommendShown}");
+        uiRoot.AddChild(enchantSelectMovie);
+    }
+
+    // ---- the scripted live run's hooks ----------------------------------------------------------------------------------
+
+    /// <summary>The window is open with its movie loaded.</summary>
+    public bool EnchantSelectOpenScripted() => EnchantSelectOpen && enchantSelectMovie?.Loaded == true;
+
+    /// <summary>The inventory's enchant button as the player clicks it.</summary>
+    public void EnchantSelectToggleScripted() => ToggleEnchantSelect();
+
+    /// <summary>A type button's click (1 lottery, 2 exp).</summary>
+    public bool EnchantSelectClickScripted(int button)
+    {
+        if (!EnchantSelectOpenScripted()) return false;
+        enchantSelect.OnTypeButtonClick(button);
+        return true;
+    }
+}

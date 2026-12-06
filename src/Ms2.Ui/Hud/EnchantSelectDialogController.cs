@@ -1,0 +1,77 @@
+using Ms2.Avm2;
+
+namespace Ms2.Ui.Hud;
+
+/// <summary>
+/// The enchant npc choice UIEnchantSelectDialog (uienchantselectdialog.cpp, swf "EnchantSelectDialog", UI 0x4e91), which the
+/// inventory's enchant button toggles (OnClickItemEnchant, uiinventorydialog.cpp:1293). Two buttons share one click handler
+/// (OnTypeButtonClick @0x140e29860): m_type1Button the lottery enchant (npc 0xa7dabc, mode "lottery"), m_type2Button the exp
+/// enchant (npc 0xa7dabe, mode "expMode"). The click refuses in the forced-talk battle state (vfunc_65 == 1) with
+/// s_error_talk_battle_state_force_talk; otherwise it begins the npc's EnchantMasterScriptID talk without the npc
+/// (BeginTalkWithoutNpc(script, npc, 2, 0)), opens "ItemEnchantDialog" in the mode (FUN_141b1eb90) and closes.
+/// m_recommendType2 is shown by feature 0xfc.
+/// <para>STILL-OPEN: the "dialog_open" / "dialog_close" logs (CBigDataLogSystem::SendLog "enchant") and the web guide button
+/// (FUN_1419260d0, WebGuideTable) are not ported.</para>
+/// </summary>
+public sealed class EnchantSelectDialogController : UiController
+{
+    public override string Movie => "uienchantselectdialog";
+    protected override string EntityMethod => "alignment";
+    public override string TypeName => "EnchantSelectDialog";   // GetTypeName (@0x140e29310)
+
+    public const int UiId = 0x4e91;
+    /// <summary>The lottery and exp enchant npcs (OnTypeButtonClick) and their ItemEnchantDialog modes.</summary>
+    public const int LotteryNpc = 0xa7dabc, ExpNpc = 0xa7dabe;
+    public const string LotteryMode = "lottery", ExpMode = "expMode";
+    /// <summary>CFeatureManager feature 0xfc: the recommend marker on the exp button.</summary>
+    public const int RecommendFeature = 0xfc;
+    public const string EnchantDialog = "ItemEnchantDialog";
+
+    /// <summary>PCBase::vfunc_65 == 1: the forced-talk battle state.</summary>
+    public Func<bool> TalkRefused = () => false;
+    /// <summary>FUN_140856820(npc, EnchantMasterScriptID) then BeginTalkWithoutNpc: false when the npc has no such script.</summary>
+    public Func<int, bool> BeginTalk = _ => false;
+    /// <summary>UITalkManager FUN_141b1eb90(dialog, mode): the talk's open-dialog action.</summary>
+    public Action<string, string> OpenTalkDialog;
+    /// <summary>ShowSystemNotice(text, 1, 1).</summary>
+    public event Action<string> NoticeText;
+
+    /// <summary>The recommend marker's visibility as set on load.</summary>
+    public bool RecommendShown { get; private set; }
+
+    /// <summary>OnLoadComplete (@0x140e29410): UIDialog's, the close button, both type buttons' click handlers (1 and 2), and
+    /// m_recommendType2's visibility from feature 0xfc.</summary>
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        if (Host.Child("m_close") is { } close) Click(close, Close);   // BindCloseButton: vfunc_70 -> vfunc_67
+        if (Host.Child("m_type1Button") is { } t1) Click(t1, () => OnTypeButtonClick(1));
+        if (Host.Child("m_type2Button") is { } t2) Click(t2, () => OnTypeButtonClick(2));
+        if (Host.Child("m_recommendType2") is { } rec)
+        {
+            RecommendShown = Model?.IsFeatureEnabled(RecommendFeature) == true;
+            Host.SetVisible(rec, RecommendShown);                                                    // vfunc_4
+        }
+    }
+
+    void Click(object button, Action a)
+    {
+        Func<object[], object> f = _ => { a(); return null; };
+        Host.Invoke(button, "addEventListener", "buttonClick", f, false, 0, false);   // ASButton::AddClickHandler
+    }
+
+    /// <summary>OnTypeButtonClick (@0x140e29860): button 1 the lottery npc, 2 the exp npc, any other none. In the battle state the
+    /// notice shows and the window stays; otherwise the npc's talk begins (with a script), its dialog opens in the mode, and the
+    /// window closes either way.</summary>
+    public void OnTypeButtonClick(int button)
+    {
+        (int npc, string mode) = button switch { 1 => (LotteryNpc, LotteryMode), 2 => (ExpNpc, ExpMode), _ => (0, "") };
+        if (TalkRefused())
+        {
+            NoticeText?.Invoke(Model?.Tables.Common("s_error_talk_battle_state_force_talk") ?? "");
+            return;
+        }
+        if (npc > 0 && BeginTalk(npc)) OpenTalkDialog?.Invoke(EnchantDialog, mode);
+        Close();
+    }
+}

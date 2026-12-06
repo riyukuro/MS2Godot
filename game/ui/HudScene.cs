@@ -375,6 +375,7 @@ public partial class HudScene : Node, IUiStageHost
         unwatchUnlimitedEnchant = null;
         unwatchEnchantTransform?.Invoke();
         unwatchEnchantTransform = null;
+        UnloadEnchantSelect();
         unwatchPrestige?.Invoke();
         unwatchPrestige = null;
         unwatchCouple?.Invoke();
@@ -4644,6 +4645,7 @@ public partial class HudScene : Node, IUiStageHost
             else if (id == ItemBreakDialogController.UiId) ToggleItemBreak(false);
             else if (id == ItemMergeOptionDialogController.UiId) ToggleItemMerge();
             else if (id == ItemEnchantDialogController.UiId) OpenItemEnchant();
+            else if (id == EnchantSelectDialogController.UiId) ToggleEnchantSelect();    // OnClickItemEnchant (uiinventorydialog.cpp:1293)
             else if (id == ItemRemakeOptionDialogController.UiId) OpenItemRemake();    // MyPC::FUN_141528970
             else GD.Print($"inventory: dialog 0x{id:x} is not in this HUD");
         };
@@ -4712,7 +4714,7 @@ public partial class HudScene : Node, IUiStageHost
         c.OpenExchangeScroll = OpenItemExchangeScroll;
         c.OpenExtractionScroll = OpenItemExtractionScroll;
         // CUIService::IsDialogOpen of the ported item use dialogs
-        c.IsDialogOpen = id => id == ItemGachaBoxDialogController.UiId ? GachaBoxOpen : id == EnchantScrollDialogController.UiId ? EnchantScrollOpen : id == ItemLulluBoxDialogController.UiId ? LulluBoxOpen : id == PetExtractionScrollDialogController.UiId ? PetExtractionOpen : id == ItemPetBoxDialogController.UiId ? PetBoxOpen : id == ItemPetTrainingDialogController.UiId ? PetTrainingOpen : id == PetSystemDialogController.UiId ? PetSystemOpen : id == OtherPetSystemDialogController.UiId ? OtherPetOpen : id == ItemSocketScrollDialogController.UiId ? ItemSocketScrollOpen : id == ItemRepackingScrollDialogController.UiId ? ItemRepackingScrollOpen : id == ItemExchangeScrollDialogController.UiId ? ItemExchangeScrollOpen : id == ItemExtractionScrollDialogController.UiId ? ItemExtractionScrollOpen : id == UnlimitedEnchantDialogController.UiId ? UnlimitedEnchantOpen : id == ItemEnchantTransformDialogController.UiId && EnchantTransformOpen;
+        c.IsDialogOpen = id => id == ItemGachaBoxDialogController.UiId ? GachaBoxOpen : id == EnchantScrollDialogController.UiId ? EnchantScrollOpen : id == ItemLulluBoxDialogController.UiId ? LulluBoxOpen : id == PetExtractionScrollDialogController.UiId ? PetExtractionOpen : id == ItemPetBoxDialogController.UiId ? PetBoxOpen : id == ItemPetTrainingDialogController.UiId ? PetTrainingOpen : id == PetSystemDialogController.UiId ? PetSystemOpen : id == OtherPetSystemDialogController.UiId ? OtherPetOpen : id == ItemSocketScrollDialogController.UiId ? ItemSocketScrollOpen : id == ItemRepackingScrollDialogController.UiId ? ItemRepackingScrollOpen : id == ItemExchangeScrollDialogController.UiId ? ItemExchangeScrollOpen : id == ItemExtractionScrollDialogController.UiId ? ItemExtractionScrollOpen : id == UnlimitedEnchantDialogController.UiId ? UnlimitedEnchantOpen : id == ItemEnchantTransformDialogController.UiId ? EnchantTransformOpen : id == EnchantSelectDialogController.UiId && EnchantSelectOpen;
         // OpenDungeonItemBox (@0x140d24e70): DungeonRoomTable::GetRoom, then the record of the room's reward room
         c.DungeonRewardCount = roomId =>
         {
