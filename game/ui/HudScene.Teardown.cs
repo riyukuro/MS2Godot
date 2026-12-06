@@ -35,6 +35,8 @@ public partial class HudScene
         unwatchBirthday = null;
         unwatchMinigames?.Invoke();
         unwatchMinigames = null;
+        unwatchItemBillboard?.Invoke();
+        unwatchItemBillboard = null;
         unwatchAllianceQuest?.Invoke();
         unwatchAllianceQuest = null;
         unwatchEnchantScroll?.Invoke();

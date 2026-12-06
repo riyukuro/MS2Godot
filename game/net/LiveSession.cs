@@ -3989,6 +3989,9 @@ public partial class LiveSession : Node
                 OnBirthdayCard(p);   // CSceneStateGame::OnBirthdayCard (scenestategame.cpp:6683)
             else if (game.Is(p, Inbound.WeddingBillboard))
                 OnWeddingBillboard(p);   // UIWeddingBillboardDialog's raw handler (uiweddingbillboarddialog.cpp, FUN_140fc3300)
+            else if (game.Is(p, Inbound.PlayerHost))
+                OnPlayerHost(p);   // CSceneStateGame::FUN_14173b5a0 (modes 0-5) and UIItemBillBoardDialog::OnBillboardPacket (modes 6, 7)
+            else if (game.Is(p, Inbound.UgcItemTitle)) OnUgcItemTitle(p);
             else if (game.Is(p, Inbound.Survival))
                 ReadNotApplied("Survival", Ms2.Net.Packets.SurvivalPacket.Read(p.Reader()).Mode);   // the survival season pass and medals; no client handler is named in the decompile and the survival UI is not ported
             else if (game.Is(p, Inbound.DailyReset))

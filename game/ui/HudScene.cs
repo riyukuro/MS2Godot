@@ -4025,6 +4025,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchStorage();
         WatchBirthday();
         WatchMinigames();
+        WatchItemBillboard();
         WatchAllianceQuest();
         WatchEnchantScroll();
         WatchBlackMarket();
@@ -4754,7 +4755,8 @@ public partial class HudScene : Node, IUiStageHost
         c.OpenExchangeScroll = OpenItemExchangeScroll;
         c.OpenExtractionScroll = OpenItemExtractionScroll;
         // CUIService::IsDialogOpen of the ported item use dialogs
-        c.IsDialogOpen = id => id == ItemGachaBoxDialogController.UiId ? GachaBoxOpen : id == EnchantScrollDialogController.UiId ? EnchantScrollOpen : id == ItemLulluBoxDialogController.UiId ? LulluBoxOpen : id == PetExtractionScrollDialogController.UiId ? PetExtractionOpen : id == ItemPetBoxDialogController.UiId ? PetBoxOpen : id == ItemPetTrainingDialogController.UiId ? PetTrainingOpen : id == PetSystemDialogController.UiId ? PetSystemOpen : id == OtherPetSystemDialogController.UiId ? OtherPetOpen : id == ItemSocketScrollDialogController.UiId ? ItemSocketScrollOpen : id == ItemRepackingScrollDialogController.UiId ? ItemRepackingScrollOpen : id == ItemExchangeScrollDialogController.UiId ? ItemExchangeScrollOpen : id == ItemExtractionScrollDialogController.UiId ? ItemExtractionScrollOpen : id == UnlimitedEnchantDialogController.UiId ? UnlimitedEnchantOpen : id == ItemEnchantTransformDialogController.UiId ? EnchantTransformOpen : id == EnchantSelectDialogController.UiId && EnchantSelectOpen;
+        c.IsDialogOpen = id => id == ItemGachaBoxDialogController.UiId ? GachaBoxOpen : id == EnchantScrollDialogController.UiId ? EnchantScrollOpen : id == ItemLulluBoxDialogController.UiId ? LulluBoxOpen : id == PetExtractionScrollDialogController.UiId ? PetExtractionOpen : id == ItemPetBoxDialogController.UiId ? PetBoxOpen : id == ItemPetTrainingDialogController.UiId ? PetTrainingOpen : id == PetSystemDialogController.UiId ? PetSystemOpen : id == OtherPetSystemDialogController.UiId ? OtherPetOpen : id == ItemSocketScrollDialogController.UiId ? ItemSocketScrollOpen : id == ItemRepackingScrollDialogController.UiId ? ItemRepackingScrollOpen : id == ItemExchangeScrollDialogController.UiId ? ItemExchangeScrollOpen : id == ItemExtractionScrollDialogController.UiId ? ItemExtractionScrollOpen : id == UnlimitedEnchantDialogController.UiId ? UnlimitedEnchantOpen : id == ItemEnchantTransformDialogController.UiId ? EnchantTransformOpen : (id == EnchantSelectDialogController.UiId && EnchantSelectOpen) || (id == ItemBillboardDialogController.UiId && ItemBillboardOpen);
+        c.OpenBillboard = OpenItemBillboardInstall;
         // OpenDungeonItemBox (@0x140d24e70): DungeonRoomTable::GetRoom, then the record of the room's reward room
         c.DungeonRewardCount = roomId =>
         {

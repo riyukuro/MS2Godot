@@ -106,10 +106,17 @@ public sealed partial class InventoryController
             case "ItemExtraction":      // @0x140d21ad0: only with feature 0x8f; SetScrollUid, then the open; 1 either way
                 if (OpenExtractionScroll == null) return null;
                 return !Model.IsFeatureEnabled(ExtractionFeature) || ItemUseDialog(item, ExtractionScrollDialogId, OpenExtractionScroll);
+            case "InstallBillBoard":    // @0x140d20690: the dialog (0x4f4f) checks CanInstallBillboard, then opens its form for the item; 1
+                if (OpenBillboard == null) return null;
+                OpenBillboard(item);
+                return true;
             default:
                 return null;
         }
     }
+
+    /// <summary>UIItemBillBoardDialog (0x4f4f): the install form for a billboard item (InstallBillBoard). Null: the item is raised as unported.</summary>
+    public Action<Item> OpenBillboard;
 
     /// <summary>UIItemGachaBoxDialog (0x4f8b) and UIItemLulluBoxDialog (0x4f2b), the dialogs OpenGachaBox and OpenItemBoxLullu open.</summary>
     public const int GachaBoxDialogId = 0x4f8b, LulluBoxDialogId = 0x4f2b;
