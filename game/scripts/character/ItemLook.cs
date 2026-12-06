@@ -143,11 +143,22 @@ public static class StarterLook
         return (items, palettes.Skin(skinRow));
     }
 
-    static readonly PackCache<Ms2.Ui.Items.ItemFiles> shared = new();
+    static readonly PackCache<WeakReference<Ms2.Ui.Items.ItemFiles>> shared = new();
 
-    /// <summary>The pack set's item and model reader, kept across calls (a pack entry never changes; the reader caches the
-    /// parsed files and is used under its own lock).</summary>
-    static Ms2.Ui.Items.ItemFiles FilesOf(PackSet packs) => shared.GetValue(packs, p => new Ms2.Ui.Items.ItemFiles(p));
+    /// <summary>The pack set's item and model reader, shared by the calls while one holds it (a pack entry never changes; the
+    /// reader caches the parsed files and is used under its own lock) and held weakly after: it keeps the whole itemdata and
+    /// itemmodel files of the items it was asked for (on KMS data some 20 MB), and a look is built at a character list's open
+    /// or an offline field's load, not in play (a live field dresses the player in the server's items), so the next build
+    /// after a collection reads them again.</summary>
+    static Ms2.Ui.Items.ItemFiles FilesOf(PackSet packs)
+    {
+        var held = shared.GetValue(packs, _ => new WeakReference<Ms2.Ui.Items.ItemFiles>(null));
+        lock (held)
+        {
+            if (!held.TryGetTarget(out var files)) held.SetTarget(files = new Ms2.Ui.Items.ItemFiles(packs));
+            return files;
+        }
+    }
 
     /// <summary>The item model row (&lt;ItemModel id&gt;) of a model id, as the look reads it (either data layout); null when the data has none.</summary>
     internal static XElement Model(PackSet packs, int id)
