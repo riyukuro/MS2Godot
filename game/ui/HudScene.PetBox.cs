@@ -65,7 +65,7 @@ public partial class HudScene
             foreach (var v in views.Values) v.QueueFree();
             views.Clear();
         }
-        foreach (var n in m.GetChildren())
+        foreach (var n in m.Kids())
             if (n is As3View av) av.ImageLookup = url =>
             {
                 if (!url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;

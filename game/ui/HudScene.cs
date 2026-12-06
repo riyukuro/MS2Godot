@@ -4589,7 +4589,7 @@ public partial class HudScene : Node, IUiStageHost
         const int PcModel = 1;
         string avatar = "img://" + m.Host.Id + ":avatar/";
         AvatarView view = null;
-        foreach (var n in m.GetChildren())
+        foreach (var n in m.Kids())
             if (n is As3View v) v.ImageLookup = url =>
             {
                 if (!url.StartsWith(avatar, StringComparison.OrdinalIgnoreCase) || c.ModelAvatar(PcModel) is not { } a) return null;

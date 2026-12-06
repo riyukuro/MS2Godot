@@ -150,9 +150,9 @@ public sealed class Mount
         m.md = mb.LoadModel(m.archive, nifEntry);
         m.Visual = mb.Build(m.md, "Mount");
         m.Visual.Scale = Vector3.One * scale;
-        m.Anim = m.Visual.GetNode<AnimationPlayer>("Model/AnimationPlayer");
+        m.Anim = m.Visual.GetNode<AnimationPlayer>("Model/AnimationPlayer");   // perf-ok: once per model load
         m.Skeleton = m.Visual.GetNode<Skeleton3D>($"Model/{ModelBuilder.SkeletonName}");
-        m.model = m.Visual.GetNodeOrNull<Node3D>("Model");
+        m.model = m.Visual.GetNodeOrNull<Node3D>("Model");   // perf-ok: once per model load
         m.actions = Actions(packs);
         return m;
     }
