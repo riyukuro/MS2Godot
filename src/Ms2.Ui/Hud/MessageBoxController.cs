@@ -640,6 +640,8 @@ public sealed class MessageBoxController : UiController
             return HandleAlreadyReconnectButton(button);
         if (tag == LoginRefusalBox.ExternalBlockTag || tag == LoginRefusalBox.AutoExternalBlockTag)
             return HandleExternalBlockButton(button);
+        if (tag == FieldRenameQuit.Tag)                                    // DAT_143ae79f0 (uimessagebox.cpp:903)
+            return HandleStartbypassButton(button);
         if (tag.IndexOf(',') < 0 && data?.Listener == null) UnportedTag?.Invoke(button, tag);
         return false;
     }
@@ -817,6 +819,18 @@ public sealed class MessageBoxController : UiController
     }
     /// <summary>The alreadyReconnect tag's OK: the login again.</summary>
     public event Action AlreadyReconnect;
+
+    /// <summary>GFxSceneService::GetSceneId of the scene shown now (the host's; null reads as no scene, 0).</summary>
+    public Func<int> SceneId;
+
+    /// <summary>HandleStartbypassButton @0x1419fb500 (uimessagebox.cpp:1241-1262), the field rename's quit box: the OK in the
+    /// login scene shows the 0x20f / 0xd28 box (<see cref="FieldRenameQuit"/>: no BypassKey is kept here) and returns 0; else 1.</summary>
+    bool HandleStartbypassButton(int button)
+    {
+        if (button != 0 || (SceneId?.Invoke() ?? 0) != QuitFlow.LoginSceneId) return true;
+        MessageBoxQueue.ShowMessageBox(FieldRenameQuit.NoBypassKeyText(MessageBoxData.Common), 0, null, "");
+        return false;
+    }
 
     /// <summary>HandleChangeInvalidCharNameButton @0x1419fecc0 (uimessagebox.cpp:2119-2156), the rename box's buttons
     /// (<see cref="InvalidNameRename.Answer"/>): no record, 1; a name to fix keeps the box with the error under its input

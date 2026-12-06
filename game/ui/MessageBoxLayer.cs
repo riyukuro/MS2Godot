@@ -65,6 +65,7 @@ public partial class MessageBoxLayer : CanvasLayer
         controller.GameExit += () => GameExit?.Invoke();
         controller.MaintenanceExit += () => MaintenanceExit?.Invoke();
         controller.AlreadyReconnect += () => AlreadyReconnect?.Invoke();
+        controller.SceneId = () => Ms2Godot.Flow.GameFlow.CurrentSceneId;   // HandleStartbypassButton's scene test
         controller.ExternalBlock += (url, quit) => ExternalBlock?.Invoke(url, quit);
         controller.RenameInvalidName += (id, name) => RenameInvalidName?.Invoke(id, name);
         controller.RenameInvalidNameCancelled += () => RenameInvalidNameCancelled?.Invoke();

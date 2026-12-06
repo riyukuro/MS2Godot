@@ -153,6 +153,47 @@ public class MessageBoxTests
         Assert.That(quit, Is.EqualTo(1));
     }
 
+    /// <summary>The field rename's quit box (CSceneStateGame::OnCharacterList @0x141731b20, scenestategame.cpp:6509-6529): common
+    /// string 0x27 tagged "startbypass". Its OK in the login scene (UIMessageBox::HandleStartbypassButton @0x1419fb500,
+    /// uimessagebox.cpp:1241-1262) shows the 0x20f box of common string 0xd28, as no BypassKey is kept; elsewhere it only closes.</summary>
+    [Test]
+    [GameData]
+    public void TheFieldRenameBoxOkInTheLoginSceneShowsTheDisconnectBox()
+    {
+        var (h, c) = Load();
+        int scene = Ms2.Ui.Hud.QuitFlow.LoginSceneId;
+        c.SceneId = () => scene;
+        string notice = MessageBoxData.Common(FieldRenameQuit.NoticeStringId);
+        string next = FieldRenameQuit.NoBypassKeyText(MessageBoxData.Common);
+        Assert.That(notice, Is.Not.Empty);
+        Assert.That(next, Does.Contain(MessageBoxData.Common(FieldRenameQuit.SocketErrorStringId)));
+        MessageBoxQueue.ShowCommon(FieldRenameQuit.NoticeStringId, 0, null, FieldRenameQuit.Tag);
+        h.Player.Tick();
+        Assert.That(c.CurrentBox?.Extra, Is.EqualTo(FieldRenameQuit.Tag));
+        Assert.That(c.CurrentBox.Msg, Is.EqualTo(notice));
+        Click(h, "m_button0");
+        h.Player.Tick();
+        Assert.That(c.CurrentBox, Is.Not.Null, "the OK shows the next box");
+        Assert.That(c.CurrentBox.Msg, Is.EqualTo(next));
+        Assert.That(c.CurrentBox.Extra, Is.Empty);
+        Click(h, "m_button0");
+        Assert.That(c.IsIdle, Is.True);
+
+        scene = Ms2.Ui.Hud.QuitFlow.LobbySceneId;
+        MessageBoxQueue.ShowCommon(FieldRenameQuit.NoticeStringId, 0, null, FieldRenameQuit.Tag);
+        h.Player.Tick();
+        Click(h, "m_button0");
+        Assert.That(c.IsIdle, Is.True, "outside the login scene the OK only closes the box");
+    }
+
+    [Test]
+    public void OnlyModeSevenResultOneQuitsTheField()
+    {
+        for (int mode = 0; mode < 256; mode++)
+            foreach (int result in new[] { 0, 1, 2, 6, -1 })
+                Assert.That(FieldRenameQuit.Quits((byte) mode, result), Is.EqualTo(mode == 7 && result == 1), $"mode {mode} result {result}");
+    }
+
     /// <summary>UIMessageBox::vfunc_47 (@0x1419f7f00, uimessagebox.cpp:549) called by vfunc_8: a shown box takes the move channel
     /// (no move, jump, cast or pickup key) and the attack channel (the action keys), each unless the box and every queued one
     /// have the setting that frees it (m_20c for the move channel, modaless for the attack channel).</summary>

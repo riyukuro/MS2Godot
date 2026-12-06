@@ -51,6 +51,9 @@ public partial class GameFlow : Node
     /// <summary>Returns the flow to the login scene (e.g. forced-quit notice, scenestategame.cpp:9268).</summary>
     public static void ReturnToLogin() => instance?.Go(State.Login);
 
+    /// <summary>GFxSceneService::GetSceneId of the scene shown now (<see cref="SceneIdFor"/>); 0 before the flow starts.</summary>
+    public static int CurrentSceneId => instance is { } f ? SceneIdFor(f.Current) : 0;
+
     public static void Start(SceneTree tree)
     {
         if (instance != null) return;

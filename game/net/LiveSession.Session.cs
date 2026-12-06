@@ -75,6 +75,23 @@ public partial class LiveSession
         // (scenestatemulti.cpp:766) only stores the time for the character select scene. Neither shows anything.
         if (game.Is(p, Inbound.NpsInfo)) { NpsInfo.Read(p.Reader()); return true; }
         if (game.Is(p, Inbound.SyncWorld)) { SyncWorldMessage.Read(p.Reader()); return true; }
+        if (game.Is(p, Inbound.CharacterList)) { OnFieldCharacterList(FieldCharacterList.Read(p.Reader())); return true; }
         return false;
+    }
+
+    /// <summary>CSceneStateGame::OnCharacterList @0x141731b20 (scenestategame.cpp:6509-6529), the name change item's answer in a
+    /// field: mode 7 result 1 sends RequestQuitAndDisconnect, goes to the login scene (0x6200009) and shows common string 0x27
+    /// tagged "startbypass" (<see cref="Ms2.Ui.FieldRenameQuit"/>); every other mode and result does nothing.</summary>
+    void OnFieldCharacterList(FieldCharacterList m)
+    {
+        if (!Ms2.Ui.FieldRenameQuit.Quits(m.Mode, m.Result))
+        {
+            if (LiveCheck) GD.Print($"live: field CharacterList mode {m.Mode} result {m.Result}: nothing to do");
+            return;
+        }
+        GD.Print("live: field CharacterList 7 result 1: the name changed, back to the login scene");
+        _ = SendRequestQuitAndDisconnect();
+        Ms2Godot.Flow.GameFlow.ReturnToLogin();
+        Ms2.Ui.Hud.MessageBoxQueue.ShowCommon(Ms2.Ui.FieldRenameQuit.NoticeStringId, 0, null, Ms2.Ui.FieldRenameQuit.Tag);
     }
 }
