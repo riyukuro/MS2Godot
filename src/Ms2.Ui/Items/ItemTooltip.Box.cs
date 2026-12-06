@@ -14,7 +14,7 @@ public sealed partial class ItemTooltip
     {
         var d = Tables.Items.Get(itemId);
         if (d == null || d.Type != 0x19) return;
-        int boxId = BoxId(d);
+        int boxId = BoxId(d, Tables);
         if (boxId == 0 || !model.HasLocalPlayer) return;
         var results = new List<ItemDropEntry>();
         if (!Tables.IndividualDrops.GetBoxItems(Tables.Items, boxId, model.Player.JobGroup, model.Player.Gender, true, results)) return;
@@ -24,7 +24,7 @@ public sealed partial class ItemTooltip
     /// <summary>ItemFunction::GetBoxId (itemdatastruct.cpp:1821): OpenItemBox's first word (<see cref="ItemData.OpenItemBoxId"/>); OpenItemBoxWithKey's first word,
     /// else its sixth; OpenItemBoxLullu(Simple)'s xml commonBoxId; SelectItemBox's xml individualDropBoxId, else its second
     /// word; OpenGachaBox's gacha box (first word) individualDropBoxID; else 0.</summary>
-    int BoxId(ItemData d)
+    internal static int BoxId(ItemData d, GameTables tables)
     {
         switch (d.FunctionName)
         {
@@ -32,7 +32,7 @@ public sealed partial class ItemTooltip
             case "OpenItemBoxWithKey": return d.FunctionParam1 != 0 ? d.FunctionParam1 : d.FunctionArgInt(5, 0);
             case "OpenItemBoxLullu" or "OpenItemBoxLulluSimple" when d.HasFunctionXml: return d.FunctionXmlInt("commonBoxId");
             case "SelectItemBox": return d.SelectItemBoxDropBoxId;
-            case "OpenGachaBox": return Tables.GachaBoxes.IndividualDropBoxId(d.FunctionArgInt(0, 0));
+            case "OpenGachaBox": return tables.GachaBoxes.IndividualDropBoxId(d.FunctionArgInt(0, 0));
             default: return 0;
         }
     }

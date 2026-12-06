@@ -196,6 +196,31 @@ public partial class MeratMarketDialogTests
 
     // ---- the limited tab -----------------------------------------------------------------------------------------------
 
+    /// <summary>IsLimitedProduct (@0x14130b170, uimeratmarketdialog.cpp:5710): the limit set split by SplitPackageItems (:2419); no
+    /// item is false, only plain items is true, else an equip the local player can wear (FUN_141b48a20,
+    /// uiugcitemeditdialog.cpp:2348).</summary>
+    [Test, GameData]
+    public void ALimitedProductNeedsAPlainItemOrAnEquipThePlayerWears()
+    {
+        var (t, model) = Tables();
+        var c = new MeratMarketDialogController();
+        Load(c, model);
+        int plain = OtherItem(t), male = Equip(t, 0), female = Equip(t, 1);
+        model.Player.Gender = 0;
+        Assert.That(c.IsLimitedProduct(Limit()), Is.False, "an empty set");
+        Assert.That(c.IsLimitedProduct(Limit(999999999)), Is.False, "an item without data");
+        Assert.That(c.IsLimitedProduct(Limit(plain)), Is.True, "plain items only");
+        Assert.That(c.IsLimitedProduct(Limit(male)), Is.True);
+        Assert.That(c.IsLimitedProduct(Limit(female)), Is.False, "an equip of the other gender only");
+        Assert.That(c.IsLimitedProduct(Limit(plain, female)), Is.False, "the equips decide");
+        Assert.That(c.IsLimitedProduct(Limit(female, male)), Is.True);
+        model.Player.Gender = 1;
+        Assert.That(c.IsLimitedProduct(Limit(female)), Is.True);
+        model.HasLocalPlayer = false;
+        Assert.That(c.IsLimitedProduct(Limit(female)), Is.False, "no local player");
+        Assert.That(c.IsLimitedProduct(Limit(plain)), Is.True, "plain items need no player");
+    }
+
     /// <summary>AddEventTab (@0x1412fb7e0, uimeratmarketdialog.cpp:3112) marks the game menu once (ShowHelper); FUN_14130db60
     /// (:6171) builds the limited rows of the ad products on the limited tab.</summary>
     [Test, GameData]

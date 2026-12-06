@@ -784,15 +784,16 @@ public partial class MeratMarketDialogTests
     [Test, GameData]
     public void TheAdAnswerAppendsTheLimitedTabToTheOpenMarket()
     {
-        var (_, model) = Tables();
-        var c = new MeratMarketDialogController { OpenTab = 7, IsLimitedProduct = _ => true };
+        var (t, model) = Tables();
+        var c = new MeratMarketDialogController { OpenTab = 7 };
         var (_, errs, tick) = Load(c, model);
         Assert.That(errs, Is.Empty);
         Assert.That(c.LimitedShown, Is.False, "no ads: no limited tab");
         Assert.That(c.Tab, Is.Not.EqualTo(7), "the asked limited tab needs a limited product");
         c.Held.RequestAds(2);
         c.Held.AdProductsArrived += flags => { if ((flags & 2) != 0) c.RefreshLimitedTab(c.Held.AdProducts.Count == 0); };
-        c.Held.Apply(Answer(0x67, Ad(500)));
+        int other = OtherItem(t);
+        c.Held.Apply(Answer(0x67, Ad(500, p => p.LimitProducts.Add(new MeratPremiumProduct { ItemId = other }))));
         for (int i = 0; i < 5; i++) tick();
         Assert.That(errs, Is.Empty);
         Assert.That(c.LimitedShown, Is.True);

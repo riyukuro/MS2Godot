@@ -1,6 +1,7 @@
 using Ms2.Avm2;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
+using Ms2.Ui.Items;
 
 namespace Ms2.Ui.Shop;
 
@@ -71,10 +72,6 @@ public sealed class MeratMarketDialogController : UiController
     public MeratHeldProducts Held = new();
     /// <summary>The local player and the clock of IsProductAvailable.</summary>
     public MeratBuyer Buyer = new();
-    /// <summary>IsLimitedProduct (@0x14130b170): the product's limit set holds an item the player wears (SplitPackageItems and
-    /// SplitEquipItems through FUN_141b48a20, the avatar's weapon types). STILL-OPEN: not ported, so DefaultTab never picks the
-    /// limited tab.</summary>
-    public Func<MeratPremiumProduct, bool> IsLimitedProduct = _ => false;
     /// <summary>The blue and red meret balances (GetMeratBalance, GetRedMeratBalance).</summary>
     public Func<long> BlueBalance = () => 0, RedBalance = () => 0;
     /// <summary>FUN_1409404f0: a balance as text.</summary>
@@ -243,6 +240,85 @@ public sealed class MeratMarketDialogController : UiController
         if (ads.Count == 0) return loaded[7] && (Held.AdFlags & 2) != 0 && LimitedShown;
         for (int i = 0; i < ads.Count; i++) if (MeratProductRules.IsAvailable(ads[i], false, Buyer)) return true;
         return false;
+    }
+
+    /// <summary>IsLimitedProduct (@0x14130b170, uimeratmarketdialog.cpp:5710): the limit set's items split into equips and others
+    /// (<see cref="SplitPackageItems"/>); none is false, only others is true, else an equip the local player can wear
+    /// (<see cref="SplitEquipItems"/> with no item data).</summary>
+    public bool IsLimitedProduct(MeratPremiumProduct p)
+    {
+        var equips = new List<ItemData>();
+        var others = new List<ItemData>();
+        SplitPackageItems(p, equips, others);
+        if (equips.Count == 0) return others.Count != 0;
+        var matched = new List<ItemData>();
+        SplitEquipItems(equips, matched, new List<ItemData>());
+        return matched.Count != 0;
+    }
+
+    /// <summary>SplitPackageItems (@0x1412f73d0, uimeratmarketdialog.cpp:2419): every limit product's item with data, an equip
+    /// (type 1) to <paramref name="equips"/>, a box (type 0x19) walked through its drop box (FUN_1418bf430), anything else to
+    /// <paramref name="others"/>.</summary>
+    void SplitPackageItems(MeratPremiumProduct p, List<ItemData> equips, List<ItemData> others)
+    {
+        if (p == null) return;
+        foreach (var sub in p.LimitProducts)
+        {
+            if (sub == null || Model.Tables.Items.Get(sub.ItemId) is not { } d) continue;
+            if (d.Type != 0x19) (d.IsEquipItem ? equips : others).Add(d);
+            else SplitBoxItems(0, d, equips, others);
+        }
+    }
+
+    /// <summary>FUN_1418bf500 (uiavatarbase.cpp:2209), at most 4 deep: the box's drops (ItemDropTable::GetBoxItems(box, out),
+    /// itemdroptable.cpp:1171) other than the box itself, split as <see cref="SplitPackageItems"/> does, a box inside walked
+    /// again.</summary>
+    void SplitBoxItems(int depth, ItemData box, List<ItemData> equips, List<ItemData> others)
+    {
+        if (depth > 3) return;
+        depth++;
+        int boxId = ItemTooltip.BoxId(box, Model.Tables);
+        if (boxId == 0) return;
+        var drops = new List<(ItemDropEntry Entry, bool ShowIconOnGachaUI)>();
+        Model.Tables.IndividualDrops.GetBoxItems(boxId, drops);
+        foreach (var (drop, _) in drops)
+        {
+            if (drop.ItemId == box.Id || Model.Tables.Items.Get(drop.ItemId) is not { } d) continue;
+            if (d.Type != 0x19) (d.IsEquipItem ? equips : others).Add(d);
+            else SplitBoxItems(depth, d, equips, others);
+        }
+    }
+
+    /// <summary>
+    /// SplitEquipItems (@0x1412f7590) -> FUN_141b48a20 (uiugcitemeditdialog.cpp:2348) with no item data: for the local player,
+    /// the side (nResult) is the player's gender at the first item that passes the weapon filter and has that gender, else the
+    /// other gender after any item that fails it; the items match when that side is not the other gender or every item
+    /// looked at allows both. An item that passes the filter goes to <paramref name="matched"/> when it has the player's gender
+    /// or the items match, else to <paramref name="others"/>. The filter (WeaponType::FUN_140ebb780, uimeratmarketcommon.cpp:101)
+    /// has its two weapon categories 0 in this client (the ctor's FUN_140ebb730 sets none), so it is IsJobRecommended and
+    /// IsGenderAllowed.
+    /// </summary>
+    void SplitEquipItems(List<ItemData> items, List<ItemData> matched, List<ItemData> others)
+    {
+        if (!Model.HasLocalPlayer) return;
+        int gender = Model.Player.Gender, other = gender == 0 ? 1 : 0, job = Model.Player.JobGroup;
+        bool Passes(ItemData d) => d.IsJobRecommended(job) && d.IsGenderAllowed(gender);
+        int side = 2;
+        bool allAny = true;
+        foreach (var d in items)
+        {
+            if (d == null) continue;
+            if (d.GenderLimit != 2) allAny = false;
+            if (Passes(d)) { if (gender == d.GenderLimit) { side = gender; break; } }
+            else side = other;
+        }
+        bool match = side != other || allAny;
+        foreach (var d in items)
+        {
+            if (d == null) continue;
+            if (Passes(d) && (gender == d.GenderLimit || match)) matched.Add(d);
+            else others.Add(d);
+        }
     }
 
     /// <summary>HasLimitedTab (@0x14130b330, uimeratmarketdialog.cpp:5726): an ad product available strictly that is a limited one.</summary>
