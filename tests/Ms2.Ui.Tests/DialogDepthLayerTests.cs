@@ -92,6 +92,7 @@ public class DialogDepthLayerTests
     static readonly Dictionary<Type, int> ClientLayers = new()
     {
         [typeof(BeautyShopDialogController)] = 0xc,         // uibeautyshopdialog.cpp:508
+        [typeof(ItemEditDialogController)] = 0xc,           // uiitemeditdialog.cpp:204
         [typeof(BeautyStyleDialogController)] = 0xc,        // uibeautyshopstyledialog.cpp:782
         [typeof(ItemColoringDialogController)] = 0xc,       // uiitemcoloringdialog.cpp:253
         [typeof(ItemTreasureMapDialogController)] = 0xc,    // uiitemtreasuremapdialog.cpp:89

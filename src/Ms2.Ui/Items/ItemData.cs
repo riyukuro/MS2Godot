@@ -185,9 +185,9 @@ public sealed class ItemData
     public string VariationTable = "";
     /// <summary>The name of the first &lt;slots&gt;/&lt;slot&gt; of the item itself (GMS2 data names the model slot in the item file): HR, FD, CP, or empty.</summary>
     public string FirstSlot = "";
-    /// <summary>The item's own &lt;MusicScore isCustomNote&gt; (GMS2 item files; KMS keeps the flag in musicscore.xml).</summary>
+    /// <summary>The score's &lt;MusicScore isCustomNote&gt;: the item's table/musicscore.xml row, else the item file's own (<see cref="LoadMusicScore"/>).</summary>
     public bool CustomNote;
-    /// <summary>The item's own &lt;MusicScore&gt; (ItemMusicScore::LoadElement, itemdatastruct.cpp:1883): the play time in milliseconds
+    /// <summary>The score's &lt;MusicScore&gt; (ItemMusicScore::LoadElement, itemdatastruct.cpp:1883; <see cref="LoadMusicScore"/>): the play time in milliseconds
     /// (GetMusicDuration of a table score), the recommended instrument category and the score file's name.</summary>
     public int MusicPlayTime, MusicRecommendCategory;
     /// <summary>ItemMusicScore noteLengthMax (itemdatastruct.cpp:1888): the longest score text the write dialog takes (0 = none).</summary>
@@ -204,6 +204,17 @@ public sealed class ItemData
     /// <see cref="ItemModelTable.ForItem"/>.</summary>
     public ItemModelTable.Model OwnColourHead;
 
+    /// <summary>ItemMusicScore::LoadElement (@0x14054a8c0, itemdatastruct.cpp:1883): a &lt;MusicScore&gt; row, the item's own (GMS2 item
+    /// files) or its table/musicscore.xml row (KMS, CItemDataTable::LoadMusicScore).</summary>
+    internal void LoadMusicScore(XElement ms)
+    {
+        CustomNote = ((string)ms.Attribute("isCustomNote"))?.ToLowerInvariant() is "true" or "1";
+        Int(ms, "playTime", ref MusicPlayTime);
+        Int(ms, "recommendCategoryId", ref MusicRecommendCategory);
+        Int(ms, "noteLengthMax", ref MusicNoteLengthMax);
+        MusicFileName = (string)ms.Attribute("fileName") ?? "";
+    }
+
     public static ItemData Load(int id, XElement env, bool globalTransferType = false)
     {
         var d = new ItemData { Id = id };
@@ -215,14 +226,7 @@ public sealed class ItemData
             d.StringTag = (string)b.Attribute("stringTag") ?? "";
         }
         if (env.Element("slots")?.Element("slot") is { } slot) d.FirstSlot = (string)slot.Attribute("name") ?? "";
-        d.CustomNote = ((string)env.Element("MusicScore")?.Attribute("isCustomNote"))?.ToLowerInvariant() is "true" or "1";
-        if (env.Element("MusicScore") is { } ms)
-        {
-            Int(ms, "playTime", ref d.MusicPlayTime);
-            Int(ms, "recommendCategoryId", ref d.MusicRecommendCategory);
-            Int(ms, "noteLengthMax", ref d.MusicNoteLengthMax);
-            d.MusicFileName = (string)ms.Attribute("fileName") ?? "";
-        }
+        if (env.Element("MusicScore") is { } ms) d.LoadMusicScore(ms);
         if (env.Element("ucc") is { } ucc) d.UccMesh = (string)ucc.Attribute("mesh") ?? "";
         if (env.Element("maid") is { } maid) Int(maid, "maidID", ref d.MaidElementId);
         if (env.Element("Shop") is { } shop) Int(shop, "systemShopID", ref d.SystemShopId);   // GMS2 data only
@@ -788,7 +792,26 @@ public sealed class ItemDataTable
 
     public static readonly ItemDataTable Empty = new(null);
 
-    public ItemDataTable(PackSet packs) { this.packs = packs; }
+    public ItemDataTable(PackSet packs)
+    {
+        this.packs = packs;
+        musicScores = new(LoadMusicScores, System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
+    }
+
+    /// <summary>CItemDataTable::LoadMusicScore (@0x14055ad50, itemdatatable.cpp:1186): the &lt;MusicScore id&gt; rows of
+    /// table/musicscore.xml, which GetMusicScore answers by item id (the write dialog's noteLengthMax, a score's play time and
+    /// category). The KMS data keeps them there only; the GMS2 data has no such table and the item file's own row stands.</summary>
+    readonly Lazy<Dictionary<int, XElement>> musicScores;
+
+    Dictionary<int, XElement> LoadMusicScores()
+    {
+        var rows = new Dictionary<int, XElement>();
+        if (packs == null || TablePath.Resolve(packs, "musicscore.xml") is not { } entry) return rows;
+        using var r = Ms2.Formats.Text.XmlRows.Open(packs.Read("Xml", entry));
+        foreach (var e in XDocument.Load(r).Root?.Elements("MusicScore") ?? [])
+            if (int.TryParse((string)e.Attribute("id"), out int id)) rows.TryAdd(id, e);   // std::map::insert keeps the first
+        return rows;
+    }
 
     /// <summary>FUN_14053f870: the item's data, null when unknown.</summary>
     public ItemData Get(int id)
@@ -816,7 +839,9 @@ public sealed class ItemDataTable
                             var e = (XElement)XNode.ReadFrom(r);
                             if (!int.TryParse((string)e.Attribute("id"), out int i)) continue;
                             if (FeatureElements.SelectEnvironment(packs, e) is not { } env) continue;
-                            rows.TryAdd(i, ItemData.Load(i, env, globalTransferType ??= LobbyFeatures.IsEnabled(packs, "GlobalTransferType")));   // std::map::insert keeps the first
+                            var row = ItemData.Load(i, env, globalTransferType ??= LobbyFeatures.IsEnabled(packs, "GlobalTransferType"));
+                            if (musicScores.Value.TryGetValue(i, out var ms)) row.LoadMusicScore(ms);
+                            rows.TryAdd(i, row);   // std::map::insert keeps the first
                         }
                     }
                 }

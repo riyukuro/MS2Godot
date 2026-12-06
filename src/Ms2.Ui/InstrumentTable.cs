@@ -7,8 +7,8 @@ namespace Ms2.Ui;
 /// <summary>
 /// The instrument tables the instrument manager and the play dialog read (unit_14072bdc0_instrumenttable.cpp, itemdatatable.cpp:1186):
 /// table/instrumentinfo.xml (&lt;instrument id category equipItemId soloRelayScoreCount ...&gt;) and table/instrumentcategoryinfo.xml
-/// (&lt;category id GMId percussionId defaultOctave&gt;). The score rows (CItemDataTable::LoadMusicScore, itemdatatable.cpp:1186) live in the score
-/// item's own file here (<see cref="Ms2.Ui.Items.ItemData.MusicPlayTime"/>).
+/// (&lt;category id GMId percussionId defaultOctave&gt;). The score rows (CItemDataTable::LoadMusicScore, itemdatatable.cpp:1186) are table/musicscore.xml,
+/// or the score item's own file where that table is absent; the item table applies them (<see cref="Ms2.Ui.Items.ItemData.MusicPlayTime"/>).
 /// Rows of an unavailable feature or locale are left out (<see cref="FeatureElements.IsAvailable"/>).
 /// </summary>
 public sealed class InstrumentTable

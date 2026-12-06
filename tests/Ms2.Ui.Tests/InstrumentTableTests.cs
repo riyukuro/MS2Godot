@@ -1,4 +1,6 @@
+using System.Xml.Linq;
 using Ms2.Formats.Pack;
+using Ms2.Ui.Items;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -31,6 +33,46 @@ public class InstrumentTableTests
         for (int id = 1; id < 400; id++)
             if (t.FindInstrument(id) is { } i && t.FindCategory(i.Category) == null) missing++;
         Assert.That(missing, Is.Zero);
+    }
+
+    /// <summary>
+    /// Every score item carries its music score row (CItemDataTable::LoadMusicScore @0x14055ad50, itemdatatable.cpp:1186; ItemMusicScore::LoadElement,
+    /// itemdatastruct.cpp:1883): table/musicscore.xml where the data has it (KMS keeps the rows only there), else the item file's own &lt;MusicScore&gt;.
+    /// Before the table was read, a KMS blank score had noteLengthMax 0 and the write dialog took no melody.
+    /// </summary>
+    [Test, GameData]
+    public void Every_score_item_carries_its_music_score_row()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var rows = new List<XElement>();
+        if (TablePath.Resolve(packs, "musicscore.xml") is { } table)
+            rows.AddRange(Ms2.Formats.Text.PackXml.Read(packs, "Xml", table).Root!.Elements("MusicScore"));
+        else
+            foreach (var entry in packs.List("Xml"))
+                if (entry.StartsWith("item/3/50/") || entry.StartsWith("item/3/51/"))
+                    foreach (var ms in Ms2.Formats.Text.PackXml.Read(packs, "Xml", entry).Descendants("MusicScore").Take(1))
+                    {
+                        var row = new XElement(ms);
+                        row.SetAttributeValue("id", Path.GetFileNameWithoutExtension(entry));
+                        rows.Add(row);
+                    }
+        Assert.That(rows, Is.Not.Empty, "score rows");
+        var items = new ItemDataTable(packs);
+        int custom = 0, bad = 0;
+        foreach (var r in rows)
+        {
+            int id = int.Parse((string)r.Attribute("id")!);
+            if (items.Get(id) is not { } d) continue;
+            int Attr(string n) => int.TryParse((string?)r.Attribute(n), out int v) ? v : 0;
+            bool isCustom = ((string?)r.Attribute("isCustomNote"))?.ToLowerInvariant() is "true" or "1";
+            if (isCustom) custom++;
+            if (d.MusicNoteLengthMax != Attr("noteLengthMax") || d.MusicPlayTime != Attr("playTime") || d.CustomNote != isCustom
+                || d.MusicRecommendCategory != Attr("recommendCategoryId") || d.MusicFileName != ((string?)r.Attribute("fileName") ?? ""))
+                if (bad++ < 5) TestContext.Out.WriteLine($"{id}: noteLengthMax {d.MusicNoteLengthMax} playTime {d.MusicPlayTime} custom {d.CustomNote}");
+        }
+        Assert.That(bad, Is.Zero, "score items whose row was not applied");
+        Assert.That(custom, Is.GreaterThan(0), "blank scores");
+        Assert.That(items.Get(35100001)?.MusicNoteLengthMax, Is.EqualTo(3000), "a blank score takes 3000 notes");
     }
 
     [Test]
