@@ -159,7 +159,6 @@ public sealed partial class NpcTalk : Node
 
     /// <summary>The talk window's GetLowerCutGlobalY (uitalkcinematic.cpp:731): -1 without the window.</summary>
     public int LowerCutGlobalY => side?.GetLowerCutGlobalY() ?? -1;
-
     /// <summary>The talk window's GetIllustGlobalX (uitalkcinematic.cpp:739): -1 without the window.</summary>
     public int IllustGlobalX => side?.GetIllustGlobalX() ?? -1;
 

@@ -60,6 +60,8 @@ public partial class HudScene
             CountByTag = tag => (int)Ms2.Ui.Shop.ShopController.CountItemsByTag(live.Items.All, table, tag, itemUse.Error, 0),
             Profile = live.GameProfile,
             Store = item => StoreRemade(live, item),
+            LowerCutGlobalY = () => World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
+            IllustGlobalX = () => World.NpcTalk.Current?.IllustGlobalX ?? -1,
         };
         c.NoticeText += SystemNoticeText;
         c.InventoryRefresh += InventoryButtonsAndFlags;

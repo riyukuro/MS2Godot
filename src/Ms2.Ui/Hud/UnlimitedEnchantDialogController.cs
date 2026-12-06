@@ -40,6 +40,8 @@ public sealed class UnlimitedEnchantDialogController : UiController
     /// server's errors 2 (ingredients), 3 (mesos) and 4 (system) share the notice switch.</summary>
     public const int Ok = 0, InvalidItem = 1, LackIngredient = 2, LackMeso = 3, SystemError = 4, MaxGrade = 5;
 
+    /// <summary>FindTalkCinematic(0x4e40)->GetLowerCutGlobalY and GetIllustGlobalX (vfunc_43): -1 without the talk window.</summary>
+    public Func<int> LowerCutGlobalY = () => -1, IllustGlobalX = () => -1;
     public Action<IOutPacket> Send = _ => { };
     /// <summary>FUN_1419be700: the inventory's item of the uid, else the worn one.</summary>
     public Func<long, Item> FindItem = _ => null;
@@ -299,4 +301,9 @@ public sealed class UnlimitedEnchantDialogController : UiController
         InventoryRefresh?.Invoke();
         Reselect(p.Uid);
     }
+
+    /// <summary>vfunc_43 @0x140fb61e0 (uiunlimitedenchantdialog.cpp:202-219): placed above the talk window's lower cut, beside its illustration
+    /// (<see cref="TalkCinematicController.PlaceBesideTalk"/>).</summary>
+    public override void Layout(double stageW, double stageH) =>
+        TalkCinematicController.PlaceBesideTalk(Host, LowerCutGlobalY(), IllustGlobalX());
 }

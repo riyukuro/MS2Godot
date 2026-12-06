@@ -229,4 +229,26 @@ public class UnlimitedEnchantDialogTests
         Assert.That((r.C.IsClosed, r.TalkEnds, r.C.Items.Count), Is.EqualTo((true, 1, 0)));
         Assert.That(r.Model.ItemSlots.Keys.Any(k => k.StartsWith("UnlimitedEnchantDialog", StringComparison.Ordinal)), Is.False);
     }
+
+    /// <summary>vfunc_43: above the talk window's lower cut at its illustration x - 0x50 (align 5); without the talk window,
+    /// align 1 (top centre).</summary>
+    [GameData]
+    [Test]
+    public void UnlimitedEnchantLayoutPlacesTheWindowAboveTheTalkLowerCut()
+    {
+        var r = new Rig();
+        r.Load();
+        var e = r.Host.Entity;
+        int h = (int)Math.Ceiling(Rt.ToNumber(r.Host.Get(e, "height")));
+        int w = (int)Rt.ToNumber(r.Host.Get(e, "width"));
+        r.C.LowerCutGlobalY = () => 600;
+        r.C.IllustGlobalX = () => 700;
+        r.C.Layout(1280, 720);
+        Assert.That(Rt.ToNumber(r.Host.Get(e, "x")), Is.EqualTo(700 - 0x50));
+        Assert.That(Rt.ToNumber(r.Host.Get(e, "y")), Is.EqualTo(600 - h));
+        r.C.IllustGlobalX = () => -1;
+        r.C.Layout(1280, 720);
+        Assert.That(Rt.ToNumber(r.Host.Get(e, "x")), Is.EqualTo((int)((1280 - w) * 0.5f)));
+        Assert.That(Rt.ToNumber(r.Host.Get(e, "y")), Is.EqualTo(0));
+    }
 }

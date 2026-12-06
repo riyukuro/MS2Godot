@@ -596,6 +596,23 @@ public sealed class TalkCinematicController : UiController
     }
 
     /// <summary>
+    /// The vfunc_43 of the limit break (uiunlimitedenchantdialog.cpp:202) and enchant transform (uiitemenchanttransformdialog.cpp:127)
+    /// windows: with the talk window's lower cut line and illustration x (neither -1), the entity aligned vfunc_2(5, illustX - 0x50,
+    /// line - GetHeightCeil); else vfunc_2(1, 0, 0).
+    /// </summary>
+    public static void PlaceBesideTalk(UiHost host, int lowerCutY, int illustX)
+    {
+        if (host?.Entity == null) return;
+        if (lowerCutY != -1 && illustX != -1)
+        {
+            int height = (int)Math.Ceiling(Rt.ToNumber(host.Get(host.Entity, "height")));
+            host.Align(host.Entity, 5, illustX - 0x50, lowerCutY - height);
+            return;
+        }
+        host.Align(host.Entity, 1, 0, 0);
+    }
+
+    /// <summary>
     /// CreateComponent (:700): 6 CQuestAccept, 7 CQuestComplete, 8 CQuestProgress, 4 CNext, 3 CClose, 9
     /// CSelectableDistractor, 5 CSelectableTalk, 13 CPaneltyResolve (uitalkcinematic.cpp:716), 14 CTakeBoat (:718), 18 CHomeDoctor (:717),
     /// 1 CEmpty (:722), 10 CSelectableBeauty (:714, the distractor list), 17 CRouletteSkip (:721, CClose with its own button),

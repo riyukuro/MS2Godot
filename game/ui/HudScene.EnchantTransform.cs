@@ -57,6 +57,8 @@ public partial class HudScene
             GearItems = () => BagItemsOf(live, 0, table),
             Now = () => live.GameSession?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             Money = () => hudModel.HasLocalPlayer ? hudModel.Player.Mesos : 0,
+            LowerCutGlobalY = () => World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
+            IllustGlobalX = () => World.NpcTalk.Current?.IllustGlobalX ?? -1,
         };
         c.NoticeText += SystemNoticeText;
         enchantTransform = c;

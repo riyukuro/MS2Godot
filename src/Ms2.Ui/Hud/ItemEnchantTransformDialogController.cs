@@ -54,6 +54,8 @@ public sealed class ItemEnchantTransformDialogController : UiController
     /// <summary>CContentShutdown content id that OnSubmitTransform asks.</summary>
     public const int ShutdownContent = 0x54;
 
+    /// <summary>FindTalkCinematic(0x4e40)->GetLowerCutGlobalY and GetIllustGlobalX (vfunc_43): -1 without the talk window.</summary>
+    public Func<int> LowerCutGlobalY = () => -1, IllustGlobalX = () => -1;
     public Action<IOutPacket> Send = _ => { };
     /// <summary>GetItemUidsInCategory(0) with FindItemByUid: the gear tab's items.</summary>
     public Func<IEnumerable<Item>> GearItems = () => Array.Empty<Item>();
@@ -332,4 +334,9 @@ public sealed class ItemEnchantTransformDialogController : UiController
 
     /// <summary>CItem::FUN_140528160: the item's name in its rarity's colour.</summary>
     string ColoredName(Item item) => $"<FONT color='#{Model.Tables.Items.TextColor(item.Rarity):x}'>{Tip.Name(item)}</FONT>";
+
+    /// <summary>vfunc_43 (uiitemenchanttransformdialog.cpp:127-144): placed above the talk window's lower cut, beside its illustration
+    /// (<see cref="TalkCinematicController.PlaceBesideTalk"/>).</summary>
+    public override void Layout(double stageW, double stageH) =>
+        TalkCinematicController.PlaceBesideTalk(Host, LowerCutGlobalY(), IllustGlobalX());
 }
