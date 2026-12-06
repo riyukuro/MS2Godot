@@ -33,6 +33,9 @@ public sealed class TamingBarController : UiController
     public long MaxPoint = 10000;
     /// <summary>HpBarDistance (constants +0x2c8, 400 by default), m_54 of every entity (the Entity ctor @0x140e97670).</summary>
     public float VisibleDistance = 400;
+    /// <summary>COptimizer FUN_1409f7ea0, ProgressiveLoading (DAT_143ae2b40, see <c>Ms2.Formats.Options.Optimization</c>): on,
+    /// a pet gets no bar before its model is added.</summary>
+    public bool ProgressiveLoading = true;
     /// <summary>IsUpperTargetId (@0x140930110): the object is the local player's.</summary>
     public Func<int, bool> IsUpperTarget = _ => false;
     /// <summary>The local player's object id (WorldService::GetLocalPlayer()->GetObjectId()); 0 without one.</summary>
@@ -61,6 +64,8 @@ public sealed class TamingBarController : UiController
         public long Point;
         /// <summary>CPet m_spBar: the pet's bar, made by vfunc_129.</summary>
         public Entity Bar;
+        /// <summary>GameObject m_unk_c8 (FUN_14123dbd0): the pet's model was added to the field.</summary>
+        public bool ActorAdded = true;
     }
 
     /// <summary>UITamingBar::Entity (@0x140e97670) over UIHudEntity::TimerEntity and Entity.</summary>
@@ -247,12 +252,12 @@ public sealed class TamingBarController : UiController
 
     /// <summary>
     /// CPet::vfunc_129 (@0x140b11050): the pet's bar (m_spBar), made by GetTamingBarEntity(actor id) on first use with its tamer
-    /// flag off (FUN_140e97ca0(0)). STILL-OPEN: the optimizer test that returns null first (FUN_1409f7ea0 &amp;&amp;
-    /// !FUN_14123dbd0) is not ported (as the shield bar's).
+    /// flag off (FUN_140e97ca0(0)); none while progressive loading is on and the pet's model is not added yet (COptimizer
+    /// FUN_1409f7ea0 &amp;&amp; !FUN_14123dbd0).
     /// </summary>
     public Entity BarOf(Actor a)
     {
-        if (a == null) return null;
+        if (a == null || (ProgressiveLoading && !a.ActorAdded)) return null;
         if (a.Bar != null) return a.Bar;
         a.Bar = GetEntity(a);
         a.Bar?.SetTamer(false);

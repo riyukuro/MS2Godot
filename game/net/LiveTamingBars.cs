@@ -16,8 +16,9 @@ namespace Ms2Godot.Net;
 /// <item>Distance (Entity m_54): HpBarDistance, against the pet's distance to the local player.</item>
 /// <item>Grade (CPet::SetGrade): calc_TamingPetRank of FieldAddPet's taming rank, the bar's rank frame.</item>
 /// <item>Teardown (CPet's teardown, RemoveTamingBarEntity): a pet whose node is gone releases its bar to the pool.</item>
+/// <item>Optimizer (CPet::vfunc_129's FUN_1409f7ea0 / FUN_14123dbd0): with ProgressiveLoading on, a pet not yet added gets no
+/// bar; a tracked pet has its node, so it counts as added.</item>
 /// </list>
-/// STILL-OPEN: CPet::vfunc_129's optimizer test (FUN_1409f7ea0 / FUN_14123dbd0) is not ported (never gated by it).
 /// </summary>
 public sealed partial class LiveTamingBars : CanvasLayer, IMovieLayer
 {
@@ -72,6 +73,7 @@ public sealed partial class LiveTamingBars : CanvasLayer, IMovieLayer
             MaxPoint = constants.Int("TamingPetMaxPoint", 10000),
             IsUpperTarget = id => id != 0 && id == SelfObjectId(),
             SelfObjectId = () => SelfObjectId(),
+            ProgressiveLoading = Ms2.Formats.Options.Optimization.ProgressiveLoading(System.IO.Path.GetDirectoryName(GameOptions.FilePath)),
         };
         try
         {
@@ -136,7 +138,7 @@ public sealed partial class LiveTamingBars : CanvasLayer, IMovieLayer
             Actor = new TamingBarController.Actor
             {
                 ObjectId = objectId, GradeFx = TamingBarController.CalcTamingPetRank(target.TamingRank),
-                Dead = target.Dead?.Invoke() ?? false,
+                Dead = target.Dead?.Invoke() ?? false, ActorAdded = true,
             },
             Root = target.Root, Anchor = target.Anchor, Dead = target.Dead, Height = target.Height,
         };

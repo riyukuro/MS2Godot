@@ -150,4 +150,23 @@ public class TamingBarTests
         g.C.SetKind(dead, Self);
         Assert.That(dead.Bar, Is.Null);
     }
+
+    [Test, GameData]
+    public void ProgressiveLoadingGivesNoBarBeforeThePetIsAdded()
+    {
+        // CPet::vfunc_129 (@0x140b11050): COptimizer FUN_1409f7ea0 (ProgressiveLoading) && !FUN_14123dbd0 (the model not
+        // added yet) returns null; with the option off the bar is made anyway
+        var g = New();
+        g.A.ActorAdded = false;
+        g.C.SetKind(g.A, Self);
+        Assert.That(g.A.Bar, Is.Null);
+        g.A.ActorAdded = true;
+        g.C.SetKind(g.A, Self);
+        Assert.That(g.A.Bar, Is.Not.Null, "added: the bar");
+        var other = new TamingBarController.Actor { ObjectId = 601, ActorAdded = false };
+        g.C.ProgressiveLoading = false;
+        g.C.SetKind(other, Self);
+        Assert.That(other.Bar, Is.Not.Null, "the option off");
+        Assert.That(g.H.RT.Errors, Is.Empty);
+    }
 }
