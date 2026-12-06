@@ -86,7 +86,15 @@ public partial class FieldCameraCheck : Node
                   $"blocked check near plane half {half.X:F3} x {half.Y:F3} with the live fov at 20, the client's 14.917 x 8.391");
         }
         // then a lock mode with another FOV (a cut scene's), checked the next frame
-        field.TriggerCamera.SetSetting(new CameraSetting { Fov = 20, DofNear = 250, DofFar = 18000, Position = new Vector3(0, 0, 1000), Rotation = new Vector3(90, 45, 0) });
+        var setting = new CameraSetting { Fov = 20, DofNear = 250, DofFar = 18000, Position = new Vector3(0, 0, 1000), Rotation = new Vector3(90, 45, 0) };
+        if (ShotPath() != null && cam != null)
+        {
+            // the picture is taken from the follow camera's point (near the player, MS2 axes), turned 45 degrees down along +x
+            var p = cam.GlobalPosition;
+            setting.Position = new Vector3(p.X, -p.Z, p.Y);
+            setting.Rotation = new Vector3(0, 45, 0);
+        }
+        field.TriggerCamera.SetSetting(setting);
         field.TriggerCamera.SetMode(TriggerCamera.Lock, false);
         stage = 1;
     }
