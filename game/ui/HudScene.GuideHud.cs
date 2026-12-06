@@ -21,4 +21,5 @@ public partial class HudScene : Ms2Godot.Net.IGuideHudState
     /// <summary>CItemData's type and HasCubeTextureMesh, as the inventory's arrows read them (<see cref="GuideInventoryOf"/>).</summary>
     public int ItemType(int itemId) => hudModel?.Tables.Items.Get(itemId)?.Type ?? 0;
     public bool ItemHasCubeTextureMesh(int itemId) => hudModel?.Tables.Items.Get(itemId)?.HasCubeTextureMesh ?? false;
+    public string ItemFunctionScripted(int itemId) => hudModel?.Tables.Items.Get(itemId)?.FunctionName ?? "";
 }

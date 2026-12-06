@@ -5074,6 +5074,21 @@ public partial class LiveSession
                         Shot("store_" + name + ".png");
                         break;
                     }
+                    case "storeexpand":      // the expand button (onClickExpandSlot): below the maximum its price box answered yes, the server's extend raises the capacity
+                    {
+                        int cap0 = live.Storage.Capacity;
+                        var shown0 = hud.ShownBoxScripted();
+                        GD.Print($"live: combat store expand: {(hud.StoreExpandScripted() ? "pressed" : "not open")}, capacity {cap0}, extended {live.Storage.Extended}");
+                        await frames(60);
+                        var box = hud.ShownBoxScripted();
+                        GD.Print($"live: combat store expand box \"{(box != shown0 ? box?.Msg : null)}\"");
+                        Shot("store_expand_box.png");
+                        if (box != null && box != shown0) hud.BagBoxAnswerScripted(box, 0, box.Extra);
+                        await until(() => live.Storage.Capacity != cap0, 60 * 5); await frames(60);
+                        Check($"the bank grew ({cap0} -> {live.Storage.Capacity}, extended {live.Storage.Extended})", live.Storage.Capacity > cap0);
+                        Shot("store_expand.png");
+                        break;
+                    }
                     case "storesort":
                         GD.Print($"live: combat store sort: {(hud.StoreSortScripted() ? "sent" : "not sent")}");
                         await frames(240); Shot("store_sort.png");
@@ -5278,6 +5293,43 @@ public partial class LiveSession
                             await frames(120);
                             Check($"item {id}: nothing used ({n0} -> {Count(id)})", Count(id) == n0);
                         }
+                        await frames(30);
+                        break;
+                    }
+                    case "bagtry":      // bagtry:<item id>: the sweep of item functions; the item given when missing, double clicked; what the client did (box, notice, use request, count) logged and shot, then Esc and a box's last button
+                    {
+                        int id = int.Parse(arg);
+                        if (Count(id) == 0) { hud.SubmitChatLine($"/item {id}"); await until(() => Count(id) > 0, 60 * 5); await frames(30); }
+                        long n0 = Count(id);
+                        if (n0 == 0) { GD.Print($"live: combat bag try {id}: not given"); Check($"item {id} given", false); break; }
+                        var notices = new System.Collections.Generic.List<string>();
+                        string sent = null;
+                        var send0 = live.Inventory.RequestUse;
+                        live.Inventory.RequestUse = (u, a) => { sent = $"\"{a}\""; send0?.Invoke(u, a); };
+                        int super0 = live.OwnSuperChatId, superSent0 = live.SuperChatRequestsSent;   // the super chat use goes out on its own packet; the server's answer sets the item
+                        int calls0 = live.CashCallsBegun;       // a call item's use is the call state (the bank, the market or the medic arrive at its end)
+                        boxes.Clear();
+                        var shown0 = hud.ShownBoxScripted();
+                        string slot = hud.BagSlotScripted(id, live.Items.TabOf(id));
+                        hud.WatchBagNotices(notices.Add);
+                        bool clicked = hud.BagUseScripted(slot);
+                        await frames(90);
+                        hud.WatchBagNotices(null);
+                        live.Inventory.RequestUse = send0;
+                        if (sent == null && live.SuperChatRequestsSent != superSent0) sent = "super chat";
+                        if (sent == null && live.CashCallsBegun != calls0) sent = "cash call";
+                        var box = boxes.LastOrDefault() ?? (hud.ShownBoxScripted() is { } b && b != shown0 ? b : null);
+                        string fn = hud.ItemFunctionScripted(id);
+                        GD.Print($"live: combat bag try {id} {fn}: {(clicked ? "double clicked" : "no slot")}, request {sent ?? "none"}, " +
+                            $"box \"{box?.Msg}\" [{box?.Extra}], notices [{string.Join(" | ", notices)}], count {n0} -> {Count(id)}");
+                        Shot($"bag_try_{id}.png");
+                        if (live.OwnSuperChatId != super0) GD.Print($"live: combat bag try {id} {fn}: super chat selected {live.OwnSuperChatId}");
+                        bool answered = box != null || notices.Count > 0 || sent != null || Count(id) != n0 || live.OwnSuperChatId != super0;
+                        if (hud.ShownBoxScripted() is { } open && open != shown0) hud.BagBoxAnswerScripted(open, open.Extra.Length > 0 ? 1 : 0, open.Extra);
+                        int taken = 0;      // a window the use opened takes an Esc before the bag does
+                        for (int i = 0; i < 3; i++) { if (hud.EscScripted()) taken++; await frames(20); }
+                        if (!answered && taken >= 2) GD.Print($"live: combat bag try {id} {fn}: a window opened ({taken} Esc taken)");
+                        Check($"item {id} {fn}: the client answered (box, notice, request, used or a window)", clicked && (answered || taken >= 2));
                         await frames(30);
                         break;
                     }
@@ -6653,6 +6705,24 @@ public partial class LiveSession
                 case "equip":
                     await EquipWeaponItem(int.Parse(Env("MS2_LIVE_COMBAT_WEAPON", "0")));
                     break;
+                case var wearStep when wearStep.StartsWith("wear:"):     // wear:<item id>: the item given and put on by the equip action; its slot and the own stats logged
+                {
+                    int id = int.Parse(step[5..]);
+                    string Stats() => string.Join(' ', live.Me.Stats2.Take(5));
+                    string stats0 = Stats();
+                    string sent = null;
+                    var send0 = live.Inventory.RequestEquip;
+                    live.Inventory.RequestEquip = (u, s, m) => { sent = $"slot {(Ms2.Net.Packets.EquipSlot) s} mode {m}"; send0?.Invoke(u, s, m); };
+                    var shown0 = hud.ShownBoxScripted();
+                    await EquipWeaponItem(id);
+                    await frames(60);
+                    live.Inventory.RequestEquip = send0;
+                    var box = hud.ShownBoxScripted() is { } b && b != shown0 ? b : null;
+                    GD.Print($"live: combat wear {id}: request {sent ?? "none"}, box \"{box?.Msg}\", slots [{string.Join(' ', live.Me.Equips?.Where(e => e.Id == id).Select(e => e.Slot.ToString()) ?? new string[0])}], stats {stats0} -> {Stats()}");
+                    if (box != null) hud.BagBoxAnswerScripted(box, 0, box.Extra);
+                    Shot($"wear_{id}.png");
+                    break;
+                }
                 case "equip2":     // a second copy of the weapon item, put on by the same equip action (the other hand)
                 {
                     int weapon = int.Parse(Env("MS2_LIVE_COMBAT_WEAPON", "0"));
@@ -7055,6 +7125,25 @@ public partial class LiveSession
                     bool pressed = hud.PressStatPlusScripted(1);
                     await until(() => live.Me.StatPoints.Remaining != before, 60 * 5); await frames(30);
                     GD.Print($"live: combat stat plus: window {(open ? "open" : "refused")}, pressed {pressed}, remaining {before} -> {live.Me.StatPoints.Remaining}");
+                    break;
+                }
+                case "statreset":      // the character window (opened when shut), its reset button and the yes of its box: the used points back
+                {
+                    bool open = hud.OpenMyInfoScripted();
+                    await frames(120);
+                    int used0 = live.Me.StatPoints.Used, remaining0 = live.Me.StatPoints.Remaining;
+                    var shown0 = hud.ShownBoxScripted();
+                    bool pressed = hud.PressStatResetScripted();
+                    await frames(60);
+                    var box = hud.ShownBoxScripted();
+                    GD.Print($"live: combat stat reset: window {(open ? "open" : "refused")}, pressed {pressed}, box \"{(box != shown0 ? box?.Msg : null)}\"");
+                    Shot("stat_reset_box.png");
+                    if (box != null && box != shown0) hud.BagBoxAnswerScripted(box, 0, box.Extra);
+                    await until(() => live.Me.StatPoints.Used != used0, 60 * 5); await frames(60);
+                    GD.Print($"live: combat stat reset: used {used0} -> {live.Me.StatPoints.Used}, remaining {remaining0} -> {live.Me.StatPoints.Remaining}");
+                    Check($"the stat points are back (used {used0} -> {live.Me.StatPoints.Used}, remaining {remaining0} -> {live.Me.StatPoints.Remaining})",
+                        used0 > 0 && live.Me.StatPoints.Used == 0 && live.Me.StatPoints.Remaining == remaining0 + used0);
+                    Shot("stat_reset.png");
                     break;
                 }
                 case "mailread":      // the open mail list's system tab and its first row read (the mail's read request)

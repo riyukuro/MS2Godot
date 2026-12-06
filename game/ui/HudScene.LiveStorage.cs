@@ -54,5 +54,7 @@ public partial class HudScene
 
     /// <summary>The dialog's sort button (onClickSort) and its Close.</summary>
     public bool StoreSortScripted() => StoreOpen && store.OnCallback("onClickSort", System.Array.Empty<object>());
+    /// <summary>The dialog's expand button (onClickExpandSlot); its box is answered by <see cref="BagBoxAnswerScripted"/>.</summary>
+    public bool StoreExpandScripted() => StoreOpen && store.OnCallback("onClickExpandSlot", System.Array.Empty<object>());
     public bool StoreCloseScripted() { if (!StoreOpen) return false; store.Close(); return true; }
 }

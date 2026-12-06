@@ -36,6 +36,10 @@ public partial class LiveSession
     public void SendSuperWorldChat(SuperWorldChatRequest request)
     {
         Godot.GD.Print($"live: sent SuperWorldChat {(request.Deselect ? "deselect" : "select " + request.ItemId)}");
+        SuperChatRequestsSent++;
         Send(request);
     }
+
+    /// <summary>The super chat requests sent this session, for the live check (the item use goes out on this packet, not the item use).</summary>
+    public int SuperChatRequestsSent { get; private set; }
 }

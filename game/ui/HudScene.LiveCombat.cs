@@ -456,8 +456,10 @@ public partial class HudScene
     /// screen centre is not covered by the next new learning quest. True when the dialog object exists.</summary>
     public bool LearningAutoOpenOffScripted() { learningAutoOpenOff = true; return learningQuest != null; }
 
-    /// <summary>The Escape key pressed, through the dialog key handler. True when a dialog took it.</summary>
+    /// <summary>The Escape key pressed as the real key goes: a shown message box takes it first (its layer sees the keys before the
+    /// scene, UIMessageBox::vfunc_13 @0x1419f7560), else the dialog key handler. True when a box or a dialog took it.</summary>
     public bool EscScripted() =>
+        MessageBoxLayer.Instance?.Controller is { IsIdle: false } boxes ? boxes.ProcessKey("escape") :
         DialogKeys(new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = true, Echo = false });
 
     /// <summary>Harness: the player's move input driven by the script (x right, y forward, camera relative); false without a player.</summary>

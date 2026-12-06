@@ -55,6 +55,10 @@ public partial class HudScene
     public bool PressStatPlusScripted(int row) =>
         myInfo is { IsClosed: false } && myInfo.OnCallback("onAddStatPoint", new object[] { (double)row });
 
+    /// <summary>The reset button of the stat points: the movie's OnResetStatPoint callback (its box answered by <see cref="BagBoxAnswerScripted"/>).</summary>
+    public bool PressStatResetScripted() =>
+        myInfo is { IsClosed: false } && myInfo.OnCallback("OnResetStatPoint", System.Array.Empty<object>());
+
     /// <summary>The own stat points: remaining, used and those put into <paramref name="stat"/>.</summary>
     public (int Remaining, int Used, int Stat) StatPointsScripted(int stat)
     {

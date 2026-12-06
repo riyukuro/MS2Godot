@@ -154,8 +154,12 @@ public partial class LiveSession
         cashCall = new CashCallState(new CashCallHost(this));
         cashCallStateAtBegin = Me.State;
         cashCall.Begin(kind, uid, field, ms);
+        CashCallsBegun++;
     }
     int cashCallStateAtBegin;
+
+    /// <summary>The cash calls begun this session, for the live check (a call item's use is answered by the call state).</summary>
+    public int CashCallsBegun { get; private set; }
 
     /// <summary>MyPC::vfunc_121's case 4 (mypc.cpp:3420-3425): a ride off answered with a RideOffActionCashCall starts StateCashCall
     /// with its kind, item and field.</summary>
