@@ -8,7 +8,7 @@ namespace Ms2.Formats.Tests;
 
 /// <summary>
 /// The follow camera on Cherry Blossom Hill (2000290: camera distance 1000, hangle 0, vangle 50, no fov) against the client's
-/// view matrices captured at the same spot (pc at -1488 -124): at the field distance and at the farthest zoom the eye sits
+/// view matrices at the same spot (pc at -1488 -124): at the field distance and at the farthest zoom the eye sits
 /// 1000 and 1200 behind the pc, 32.73 degrees above the look point both times (FUN_14183ce10 holds the angle at vangle past
 /// the field distance, targetcameramode.cpp:696-705; FUN_14183bfd0 places the eye, :498-531), and the zoom-out raises the eye
 /// 116.9. The fov is 40, and 52 with click-to-move on (the mouse mode's fov step defaults to 130, gameoptionstruct.cpp:1125;
@@ -40,7 +40,7 @@ public class CherryBlossomHillCameraTests
 
     [Test]
     [GameData]
-    public void TheFieldDistanceAndTheFarthestZoomMatchTheClientCapture()
+    public void TheFieldDistanceAndTheFarthestZoomMatchTheClientView()
     {
         var fd = Hill();
         Assert.That(fd.Camera.Distance, Is.EqualTo(1000f));
