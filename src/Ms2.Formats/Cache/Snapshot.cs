@@ -11,7 +11,7 @@ namespace Ms2.Formats.Cache;
 /// <summary>
 /// A binary copy of a table's object graph as the parse leaves it, so a later session loads the table instead of parsing
 /// the client's files again. Every instance field is written: primitives, enums, strings, arrays, List, HashSet,
-/// Dictionary, SortedDictionary, structs (value tuples) and classes, with shared references kept shared. Delegate fields
+/// Dictionary, SortedDictionary, SortedSet, structs (value tuples) and classes, with shared references kept shared. Delegate fields
 /// are not written; a class that has any is created with its parameterless constructor (its own defaults), and the owner
 /// sets the rest after the read. <see cref="Diff"/> compares two graphs the same way, delegates by their method and the
 /// state their closure holds, and is the cache's equivalence check against a fresh parse.
@@ -107,6 +107,10 @@ public static class Snapshot
             if (g == typeof(HashSet<>)) return Make(typeof(HashSetCodec<>), a[0]);
             if (g == typeof(Dictionary<,>)) return Make(typeof(DictionaryCodec<,>), a[0], a[1]);
             if (g == typeof(SortedDictionary<,>)) return Make(typeof(SortedDictionaryCodec<,>), a[0], a[1]);
+            if (g == typeof(SortedSet<>)) return Make(typeof(SortedSetCodec<>), a[0]);
+            // a field declared as a collection interface (IReadOnlyList<int>) writes its value by its own type, which must
+            // be one of the collections above (an int[] or List<int>); any other value type throws on the write
+            if (t.IsInterface && t.Namespace == "System.Collections.Generic") return Make(typeof(PolyCodec<>), t);
             if (t.Namespace is "System.Collections.Generic" or "System.Collections" or "System.Collections.Concurrent"
                     or "System.Collections.Immutable" or "System.Collections.Frozen")
                 throw new NotSupportedException($"snapshot: collection {t} is not supported");
@@ -527,6 +531,39 @@ public static class Snapshot
                 if (key.Diff(k, eb.Current.Key, $"{path}.key#{i}", s) is { } dk) return dk;
                 if (value.Diff(x, eb.Current.Value, $"{path}[{Show(k)}]", s) is { } dv) return dv;
                 i++;
+            }
+            return null;
+        }
+    }
+
+    sealed class SortedSetCodec<T> : RefCodec<SortedSet<T>>
+    {
+        Codec<T> elem;
+        public override void Init() => elem = (Codec<T>)For(typeof(T));
+        protected override void WriteBody(Writer w, SortedSet<T> v)
+        {
+            w.Unsigned((ulong)ComparerIndex<T>(v.Comparer, true));
+            w.Unsigned((ulong)v.Count);
+            foreach (var e in v) { if (!Exact(typeof(T))) CheckExact(typeof(T), e); elem.Write(w, e); }
+        }
+        protected override SortedSet<T> ReadBody(Reader r, int slot)
+        {
+            var v = new SortedSet<T>(ComparerAt<T>(r.Count()));
+            r.Set(slot, v);
+            int n = r.Count();
+            for (int i = 0; i < n; i++) v.Add(elem.Read(r));
+            return v;
+        }
+        protected override string DiffBody(SortedSet<T> a, SortedSet<T> b, string path, DiffState s)
+        {
+            if (!Equals(a.Comparer, b.Comparer)) return $"{path}: comparer {a.Comparer} != {b.Comparer}";
+            if (a.Count != b.Count) return $"{path}: count {a.Count} != {b.Count}";
+            int i = 0;
+            using var eb = b.GetEnumerator();
+            foreach (var x in a)
+            {
+                eb.MoveNext();
+                if (elem.Diff(x, eb.Current, $"{path}[#{i++}]", s) is { } d) return d;
             }
             return null;
         }

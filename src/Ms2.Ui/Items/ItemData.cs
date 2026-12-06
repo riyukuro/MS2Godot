@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Xml.Linq;
+using Ms2.Formats.Cache;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
 
@@ -799,7 +800,7 @@ public sealed class ItemDataTable
     readonly PackSet packs;
     bool hasItemdata;
     // read by every thread that holds the tables (GameTables.Shared): a file read twice at once keeps the first copy
-    readonly System.Collections.Concurrent.ConcurrentDictionary<int, Dictionary<int, ItemData>> files = new();
+    readonly System.Collections.Concurrent.ConcurrentDictionary<int, ItemDataFile> files = new();
 
     public static readonly ItemDataTable Empty = new(null);
 
@@ -831,37 +832,82 @@ public sealed class ItemDataTable
         int file = id / 100000;
         if (!files.TryGetValue(file, out var rows))
         {
-            rows = new();
             string entry = $"itemdata/{file:000}.xml";                 // LoadItemDataFile: "{0:03d}.xml"
             bool present = packs.Exists("Xml", entry);
             if (present) hasItemdata = true;                            // only ever set: a thread's miss never clears another's find
-            if (present)
-                using (var r = Ms2.Formats.Text.XmlRows.Open(packs.Read("Xml", entry)))
-                {
-                    // the root's <item> children, each read as its own element (no document of the whole file)
-                    r.MoveToContent();
-                    if (!r.IsEmptyElement)
-                    {
-                        r.Read();
-                        while (r.NodeType != System.Xml.XmlNodeType.EndElement && !r.EOF)
-                        {
-                            if (r.NodeType != System.Xml.XmlNodeType.Element) { r.Read(); continue; }
-                            if (r.LocalName != "item" || r.NamespaceURI.Length != 0) { r.Skip(); continue; }
-                            var e = (XElement)XNode.ReadFrom(r);
-                            if (!int.TryParse((string)e.Attribute("id"), out int i)) continue;
-                            if (FeatureElements.SelectEnvironment(packs, e) is not { } env) continue;
-                            var row = ItemData.Load(i, env, globalTransferType ??= LobbyFeatures.IsEnabled(packs, "GlobalTransferType"));
-                            if (musicScores.Value.TryGetValue(i, out var ms)) row.LoadMusicScore(ms);
-                            rows.TryAdd(i, row);   // std::map::insert keeps the first
-                        }
-                    }
-                }
-            rows = files.GetOrAdd(file, rows);
+            rows = files.GetOrAdd(file, present ? FileRows(file, entry) : Absent);
         }
-        if (rows.TryGetValue(id, out var d)) return d;
+        if (rows.Get(id) is { } d) return d;
         // a KMS miss: itemdata/ exists, so no per-item entries. The file's own presence was asked when it was read above and
         // folded into hasItemdata, so it is not asked again on each miss (a new entry name and pack lookup per call).
         return hasItemdata ? null : PerItem(id);
+    }
+
+    static readonly ItemDataFile Absent = new(new Dictionary<int, ItemData>());
+
+    /// <summary>The rows of one item file: from the install's cache store (built at setup, <see cref="BuildCache"/>), else
+    /// parsed. A first open of an item window reads the rows it shows from that store, not the whole file's XML.</summary>
+    ItemDataFile FileRows(int file, string entry)
+    {
+        var store = CacheStore.Of?.Invoke(packs);
+        if (store == null) return new ItemDataFile(ParseFile(entry));
+        var f = store.Get(Piece(file), Config(packs), Code, () => new ItemDataFile(ParseFile(entry)),
+            ItemDataFile.Write, ItemDataFile.Read, ItemDataFile.Diff, out var outcome);
+        CacheStore.Logged?.Invoke(outcome);
+        return f;
+    }
+
+    static string Piece(int file) => $"itemdata-{file:000}";
+    static string Code => CacheStore.Build(typeof(ItemDataTable).Assembly, typeof(PerFileTable).Assembly);
+    // the rows SelectEnvironment picks: by the features stamp and the data's locale (as the per-file tables)
+    static string Config(PackSet packs) => LobbyFeatures.Stamp(packs) + "|" + LobbyFeatures.LocaleOf(packs);
+
+    /// <summary>Writes the store's file of each itemdata/&lt;nnn&gt;.xml that is missing (the setup step); true when any was written.</summary>
+    public static bool BuildCache(PackSet packs, CacheStore store)
+    {
+        var t = new ItemDataTable(packs);
+        bool built = false;
+        foreach (var name in packs.List("Xml"))
+        {
+            if (!name.StartsWith("itemdata/", StringComparison.Ordinal) || !name.EndsWith(".xml", StringComparison.Ordinal)) continue;
+            var stem = name.AsSpan("itemdata/".Length, name.Length - "itemdata/".Length - 4);
+            if (stem.Length != 3 || !int.TryParse(stem, NumberStyles.None, CultureInfo.InvariantCulture, out int file)) continue;
+            built |= store.Ensure(Piece(file), Config(packs), Code, () => new ItemDataFile(t.ParseFile(name)), ItemDataFile.Write);
+        }
+        return built;
+    }
+
+    /// <summary>The cached file's rows against the parse of the file (the tests' every-row check); null when they are the same.</summary>
+    internal static string CheckFile(PackSet packs, int file, out int rows)
+    {
+        var t = new ItemDataTable(packs);
+        var parsed = new ItemDataFile(t.ParseFile($"itemdata/{file:000}.xml"));
+        var cached = ItemDataFile.Read(ItemDataFile.Write(parsed));
+        rows = cached.Count;
+        return ItemDataFile.Diff(parsed, cached);
+    }
+
+    /// <summary>LoadItemDataFile: the root's &lt;item&gt; rows with an available environment, the first row of an id kept.</summary>
+    Dictionary<int, ItemData> ParseFile(string entry)
+    {
+        var rows = new Dictionary<int, ItemData>();
+        using var r = Ms2.Formats.Text.XmlRows.Open(packs.Read("Xml", entry));
+        // the root's <item> children, each read as its own element (no document of the whole file)
+        r.MoveToContent();
+        if (r.IsEmptyElement) return rows;
+        r.Read();
+        while (r.NodeType != System.Xml.XmlNodeType.EndElement && !r.EOF)
+        {
+            if (r.NodeType != System.Xml.XmlNodeType.Element) { r.Read(); continue; }
+            if (r.LocalName != "item" || r.NamespaceURI.Length != 0) { r.Skip(); continue; }
+            var e = (XElement)XNode.ReadFrom(r);
+            if (!int.TryParse((string)e.Attribute("id"), out int i)) continue;
+            if (FeatureElements.SelectEnvironment(packs, e) is not { } env) continue;
+            var row = ItemData.Load(i, env, globalTransferType ??= LobbyFeatures.IsEnabled(packs, "GlobalTransferType"));
+            if (musicScores.Value.TryGetValue(i, out var ms)) row.LoadMusicScore(ms);
+            rows.TryAdd(i, row);   // std::map::insert keeps the first
+        }
+        return rows;
     }
 
     /// <summary>

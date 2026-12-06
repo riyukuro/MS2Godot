@@ -450,4 +450,27 @@ public class SnapshotTests
         to.CopyTo(bytes, at);
         Assert.Throws<InvalidDataException>(() => Snapshot.Read<Holder>(bytes));
     }
+
+    public sealed class Sets
+    {
+        public readonly SortedSet<int> Jobs = new();
+        public IReadOnlyList<int> Slots;
+        public IReadOnlyList<int> Listed;
+    }
+
+    [Test]
+    public void ASortedSetAndCollectionInterfaceFieldsReadBackAsWritten()
+    {
+        var a = new Sets { Slots = new[] { 3, 1, 2 }, Listed = new List<int> { 7 } };
+        a.Jobs.Add(30); a.Jobs.Add(10);
+        var b = Snapshot.Read<Sets>(Snapshot.Write(a));
+        Assert.That(b.Jobs, Is.EqualTo(new[] { 10, 30 }));
+        Assert.That(b.Slots, Is.TypeOf<int[]>().And.EqualTo(new[] { 3, 1, 2 }));
+        Assert.That(b.Listed, Is.TypeOf<List<int>>().And.EqualTo(new[] { 7 }));
+        Assert.That(Snapshot.Diff(a, b), Is.Null);
+        b.Jobs.Add(20);
+        Assert.That(Snapshot.Diff(a, b), Does.Contain("Jobs"));
+        // an interface field holding a collection the snapshot does not write is refused at the write
+        Assert.Throws<NotSupportedException>(() => Snapshot.Write(new Sets { Slots = System.Collections.Immutable.ImmutableList.Create(1) }));
+    }
 }
