@@ -108,6 +108,35 @@ public class UgcItemEditDialogTests
             C.OnCallback("onChangeIndexImage", new object[] { 0 });
         }
 
+        /// <summary>The upload's picked file (ShowRenameBox needs one, uiugcitemeditdialog OnItemEditComplete).</summary>
+        public void PickFile()
+        {
+            var up = M.Current;
+            Assert.That(up, Is.Not.Null, "an upload after the image pick");
+            Assert.That(up.Kind, Is.AnyOf(1, 2, 7));
+            if (up.File != null) return;
+            var f = new UgcUploadFile();
+            f.Set("Ugc\\a.png", "a.png", 20, 20);
+            up.File = f;
+        }
+
+        /// <summary>The first visible design with item data (ugcdesign.xml rows of the loaded set).</summary>
+        public int DesignId()
+        {
+            foreach (var d in C.Model.Tables.UgcDesigns.All)
+                if (d.Visible && C.Model.Tables.Items.Get(d.ItemId) != null) return d.ItemId;
+            Assert.Fail("no visible design with item data");
+            return 0;
+        }
+
+        /// <summary>A made item of the first design.</summary>
+        public Ms2.Ui.Items.Item MadeItem()
+        {
+            var it = Ms2.Ui.Items.Item.Create(C.Model.Tables.Items, DesignId(), 1);
+            Assert.That(it, Is.Not.Null);
+            return it;
+        }
+
         /// <summary>The close tween run out.</summary>
         public bool Closed() { for (int i = 0; i < 120 && !C.IsClosed; i++) tick(); return C.IsClosed; }
 
@@ -289,20 +318,24 @@ public class UgcItemEditDialogTests
     [GameData]
     [Test] public void ADesignRowCarriesTheSlotNameGenderCategoryAndOrder() {
         var r = new Rig();
-        var row = r.C.FillDesignEntry(new UgcDesignInfo(11100001, 1, 0, 100, true, 0, 60004, 7));
+        int id = r.DesignId();
+        var row = r.C.FillDesignEntry(new UgcDesignInfo(id, 1, 0, 100, true, 0, 60004, 7));
         Assert.That(row, Is.Not.Null);
-        var data = r.C.Model.Tables.Items.Get(11100001);
+        var data = r.C.Model.Tables.Items.Get(id);
         int gender = data.GenderLimit switch { 2 => 3, 0 => 1, 1 => 2, _ => 0 };
         Assert.That((row["itemID"], row["itemName"], row["slotMax"], row["gender"], row["category"], row["displayOrder"]),
-            Is.EqualTo(((object)11100001u, (object)r.C.Model.Tables.ItemName(11100001), (object)1, (object)gender, (object)60004, (object)7)));
+            Is.EqualTo(((object)(uint)id, (object)r.C.Model.Tables.ItemName(id), (object)1, (object)gender, (object)60004, (object)7)));
         Assert.That(row["iconData"], Is.Not.Null);
-        Assert.That(r.C.FillDesignEntry(new UgcDesignInfo(1, 1, 0, 100)), Is.Null, "an id without item data");
+        Assert.That(r.C.Model.Tables.Items.Get(1999999999), Is.Null);
+        Assert.That(r.C.FillDesignEntry(new UgcDesignInfo(1999999999, 1, 0, 100)), Is.Null, "an id without item data");
     }
 
+    [GameData]
     [Test] public void TheRenameBoxStartsTheNextUpload() {
         var r = new Rig();
         r.Ready();
-        r.C.ShowRenameBox(Ms2.Ui.Items.Item.Create(r.C.Model.Tables.Items, 11100001, 1));
+        r.PickFile();
+        r.C.ShowRenameBox(r.MadeItem());
         Assert.That(r.Boxes, Has.Count.EqualTo(1));
         Assert.That(r.Boxes[0].Type, Is.EqualTo(0x11));
         var before = r.M.Current;
@@ -317,7 +350,8 @@ public class UgcItemEditDialogTests
         var r = new Rig();
         r.C.EditItemUid = 77;
         r.Ready();
-        r.C.ShowRenameBox(Ms2.Ui.Items.Item.Create(r.C.Model.Tables.Items, 11100001, 1));
+        r.PickFile();
+        r.C.ShowRenameBox(r.MadeItem());
         r.Boxes[0].InvokeCallback(0, null);
         Assert.That(r.Closed(), Is.True);
     }
