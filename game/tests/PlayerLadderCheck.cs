@@ -66,6 +66,7 @@ namespace Ms2Godot.Tests;
 /// A jump into the ladder, then off it onto the floor: the landing sends the drop from the ladder (the jump's exit cleared the
 /// fall start, statejump.cpp:153-154).
 /// The portal move with a push running: the push ends and the pc falls from the new point.
+/// In cube mode neither a ladder nor a rope is taken; a climb frame clears the hit report.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class PlayerLadderCheck : Node3D
@@ -133,7 +134,7 @@ public partial class PlayerLadderCheck : Node3D
         if (++frames < 5) return;
         if (frames == 5)
         {
-            try { Run(); Rope(); Tops(); Casts(); ClimbWall(); ClimbCastWall(); ClimbEdge(); ClimbCastDown(); ClimbCastDownHang(); FallStart(); Portal(); SwingJumpAsk(); }
+            try { Run(); Rope(); Tops(); Casts(); ClimbWall(); ClimbCastWall(); ClimbEdge(); ClimbCastDown(); ClimbCastDownHang(); FallStart(); Portal(); CubeMode(); SwingJumpAsk(); }
             catch (System.Exception e) { fails.Add($"{e.InnerException ?? e}"); }
             return;
         }
@@ -188,6 +189,29 @@ public partial class PlayerLadderCheck : Node3D
         Expect(pc.State == Player.MoveState.Fall && Mathf.Abs(pc.GlobalPosition.Y - 300f) < 1f,
             $"portal move: {pc.State} at y {pc.GlobalPosition.Y:0.#}, want Fall at 300");
         Steps(120);
+    }
+
+    /// <summary>In cube mode PC::FUN_141659b80 (pc.cpp:3170-3171) finds no ladder or rope: neither is taken.</summary>
+    void CubeMode()
+    {
+        pc.Craft.InCubeMode = true;
+        try
+        {
+            pc.Climbs = new Climbables();
+            pc.Climbs.All.Add(new Climbables.Climb { Name = "ladder", Position = OverFloor, YawDeg = 0, Extrude = 0, Usable = true });
+            pc.Climbs.All.Add(new Climbables.Climb { Name = "rope", IsRope = true, Position = OverFloor + new Vector3(0, 0, 400), YawDeg = 0, Extrude = 0, Usable = true });
+            pc.GlobalPosition = OverFloor;
+            bool ladder = (bool)take.Invoke(pc, new object[] { 1 });
+            pc.GlobalPosition = OverFloor + new Vector3(0, 0, 400);
+            bool rope = (bool)takeRope.Invoke(pc, new object[] { 1 });
+            Expect(!ladder && !rope && pc.State is not (Player.MoveState.Ladder or Player.MoveState.Rope),
+                $"cube mode: ladder taken {ladder}, rope taken {rope}, state {pc.State}, want neither");
+        }
+        finally { pc.Craft.InCubeMode = false; }
+        pc.Climbs = new Climbables();
+        pc.GlobalPosition = new Vector3(0, 5, 0);
+        pc.ResetMotion();
+        Steps(30);
     }
 
     int savedTicks;
@@ -381,6 +405,12 @@ public partial class PlayerLadderCheck : Node3D
         float y0 = pc.GlobalPosition.Y;
         Expect(pc.State == Player.MoveState.Climb && y0 > 300, $"climb wall: after the climb up {pc.State} at y {y0:0.#}");
         Expect(pc.SwingFalling, $"climb wall: at y {y0:0.#} the fall test reads false");
+        // StateClimb::vfunc_3 ends each frame clearing the hit report (state.cpp:1078-1079)
+        var hitGroup = typeof(Player).GetField("hitGroup", BindingFlags.Instance | BindingFlags.NonPublic);
+        hitGroup.SetValue(pc, 5);
+        Steps(1);
+        Expect((int)hitGroup.GetValue(pc) == -1 && pc.State == Player.MoveState.Climb,
+            $"climb wall: the hit report's group {hitGroup.GetValue(pc)} after a climb frame ({pc.State}), want -1 (cleared)");
         // the left key, facing +Y: StateClimb::UpdatePhaseFromInput's 0x5d (MoveLeft, ClimbLCenter), not the right phase
         pc.Input2 = new Vector2(-1, 0);
         Steps(2);

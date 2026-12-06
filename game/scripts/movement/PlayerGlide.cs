@@ -114,6 +114,7 @@ public partial class Player
     /// </summary>
     Vector3 GlideUpdate(Vector3 lastMoveDir, bool hasInput, float dt)
     {
+        ClearHitReport();   // vfunc_3 clears the hit report before the row test and the move (stateglide.cpp:161-162)
         if (glideRow == null) return Vector3.Zero;
         // CalcMoveDirectionNoYaw(FUN_14123c360()) as the jump's steer (statejump.cpp:175-207)
         var d = WorldDir(new Vector2(-lastMoveDir.X, lastMoveDir.Y));

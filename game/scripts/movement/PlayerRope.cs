@@ -21,7 +21,7 @@ public partial class Player
     /// <summary>MyPC::TryUseChairOrBed for the rope (side 2 never takes one).</summary>
     bool TryRope(int side)
     {
-        if (side == 2 || Mount != null) return false;
+        if (side == 2 || Mount != null || Craft.InCubeMode) return false;   // FUN_141659b80: none in cube mode
         var r = Climbs.FindRope(GlobalPosition, side);
         if (r == null) return false;
         if (side == 1) Input2 = Vector2.Zero;

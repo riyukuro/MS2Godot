@@ -1085,7 +1085,8 @@ public partial class Player : CharacterBody3D
 
     bool TryLadder(int side)
     {
-        if (Mount != null) return false;
+        // PC::FUN_141659b80 (pc.cpp:3170-3171) finds no ladder or rope in cube mode
+        if (Mount != null || Craft.InCubeMode) return false;
         var l = Climbs.Find(GlobalPosition, side);
         if (l == null) return false;
         Enter(MoveState.Ladder);
