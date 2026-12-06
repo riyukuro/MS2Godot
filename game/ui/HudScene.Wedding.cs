@@ -11,8 +11,7 @@ namespace Ms2Godot.Ui;
 /// toggle opens it for a married character only (vfunc_65 @0x140fc73f0, else WeddingManager::ShowError(0x32)); the daily reset
 /// packet 0x10b selects the mission tab and opens it outside a dungeon (FUN_140fc81a0 @0x140fc81a0); Wedding mode 0x23 shows the
 /// own profile again (OnMode23 @0x141b85850).
-/// STILL-OPEN: the profile upload (CUgcManager::OpenWeddingProfileUpload), the type 10 profile picture download and the affinity info
-/// window (0x4f95) are not ported; their requests are logged.
+/// STILL-OPEN: the profile upload (CUgcManager::OpenWeddingProfileUpload), and the type 10 profile picture download are not ported; their requests are logged.
 /// </summary>
 public partial class HudScene
 {
@@ -63,7 +62,7 @@ public partial class HudScene
             if (Ms2Godot.Net.LiveSession.Instance is { } s) s.SendTalk(new QuestWeddingRewardRequest(id));
         };
         weddingSide.NoticeText += (text, _) => SystemNoticeText(text);
-        weddingSide.ToggleAffinityInfo += () => GD.Print("wedding: the affinity info window (0x4f95) is not ported");
+        weddingSide.ToggleAffinityInfo += ToggleWeddingAffinity;
         weddingSide.ProfileUpload += () => GD.Print("wedding: the profile picture upload is not ported");
         weddingSide.Unloaded += () =>
         {
