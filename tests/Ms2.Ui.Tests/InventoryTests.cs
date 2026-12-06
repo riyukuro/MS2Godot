@@ -1811,7 +1811,7 @@ public partial class InventoryTests
     [GameData]
     public void ABlueprintWithAUgcUidAsksBeforeItIsOpened()
     {
-        // BlueprintImport @0x140d1f6d0 (unit_140d1ae30_itemfunctiondispatch.cpp:982-1022): a ugc uid != 0 shows box 0x11 answered by FUN_140ee8000; uid 0 is not ported
+        // BlueprintImport @0x140d1f6d0 (unit_140d1ae30_itemfunctiondispatch.cpp:982-1022): a ugc uid != 0 shows box 0x11 answered by FUN_140ee8000; uid 0 with look state 2 opens the item rename box
         Packs();
         var model = NewModel();
         model.HasLocalPlayer = true;
@@ -1820,7 +1820,8 @@ public partial class InventoryTests
         if (id == 0) Assert.Ignore("no BlueprintImport item in this data");
         book.Apply(new ItemMessage.LoadTab(id / 10000000, new[] {
             new EquipItem { Id = id, Uid = 41, InventorySlot = 0, Amount = 1, Rarity = 1, HasUgc = true, Ugc = new UgcLook { Uid = 5 } },
-            new EquipItem { Id = id, Uid = 42, InventorySlot = 1, Amount = 1, Rarity = 1, HasUgc = true, Ugc = new UgcLook { Uid = 0 } } }));
+            new EquipItem { Id = id, Uid = 42, InventorySlot = 1, Amount = 1, Rarity = 1, HasUgc = true, Ugc = new UgcLook { Uid = 0 } },
+            new EquipItem { Id = id, Uid = 43, InventorySlot = 2, Amount = 1, Rarity = 1, HasUgc = true, Ugc = new UgcLook { Uid = 0, State = 2 } } }));
         var (h, c, _) = Load(model, book);
         var shown = new List<MessageBoxData>(); c.ShowBox = shown.Add;
         var sent = new List<(long, string)>(); c.View.RequestUse = (u, a) => sent.Add((u, a));
@@ -1830,7 +1831,7 @@ public partial class InventoryTests
         var answers = new List<(int, long)>();
         c.BlueprintOpenAnswer = (a, u) => { answers.Add((a, u)); return true; };
         c.UseItem(c.FindItem(42), true);
-        Assert.That((shown.Count, raised.Count), Is.EqualTo((0, 2)), "uid 0: not ported, nothing opens");
+        Assert.That((shown.Count, raised.Count), Is.EqualTo((0, 2)), "uid 0, state 0: the create dialog path is not ported, nothing opens");
         Assert.That(c.UseItem(c.FindItem(41), true), Is.True);
         Assert.That(sent, Is.Empty, "the box asks first");
         var box = shown.Single();
@@ -1838,6 +1839,12 @@ public partial class InventoryTests
         Assert.That(box.EnterAllowed, Is.False);   // FUN_141a024a0(0) (:1015)
         box.InvokeCallback(0, box);
         Assert.That(answers, Is.EqualTo(new[] { (0, 41L) }));
+        // uid 0 with the look's state 2 (CItemUgc::FUN_1406321d0 → CUgcItemLook::FUN_140893520, ugcdef.cpp:1578): the item rename box (FUN_141405440, :993)
+        Assert.That(c.UseItem(c.FindItem(43), true), Is.True);
+        var rename = shown.Last();
+        Assert.That((shown.Count, raised.Count), Is.EqualTo((2, 2)));
+        Assert.That((rename.Type, rename.Msg, rename.ArgLong(0, 0)), Is.EqualTo((10, model.Tables.Common(InventoryController.ItemRenameTextId), 43L)));
+        Assert.That(sent, Is.Empty, "the box sends the rename, not a use");
     }
 
     // ---- the bag expand (vfunc_28 "onClickSlotExpand" :959, RequestExpandSlots :1874) and the answers (OnItemInventory :2973) ----

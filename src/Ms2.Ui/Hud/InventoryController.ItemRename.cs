@@ -7,9 +7,8 @@ namespace Ms2.Ui.Hud;
 /// <summary>
 /// The item rename box. FUN_141405440 @0x141405440 (invenslot.cpp:579) opens a type 10 box of common string 0xcd2 whose answer is
 /// UIInventoryDialog::FUN_14199b4e0 (uiinventorydialog.cpp:1396-1436); the answer sends NameChange (i64 item uid, the new name).
-/// STILL-OPEN: the caller. BlueprintImport @0x140d1f6d0 opens it for a blueprint with ugc uid 0 when CItemUgc::FUN_1406321d0 holds
-/// (unit_140d1ae30_itemfunctiondispatch.cpp:993); that predicate is not recovered yet, so no item path reaches
-/// <see cref="OpenItemRename"/> and a blueprint with ugc uid 0 stays with <see cref="OwnUseFunctions"/>.
+/// The caller: BlueprintImport @0x140d1f6d0 opens it for a blueprint with ugc uid 0 when CItemUgc::FUN_1406321d0 holds
+/// (unit_140d1ae30_itemfunctiondispatch.cpp:993), the look's state byte being 2 (CUgcItemLook::FUN_140893520, ugcdef.cpp:1578).
 /// </summary>
 public sealed partial class InventoryController
 {

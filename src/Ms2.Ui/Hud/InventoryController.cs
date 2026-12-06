@@ -1205,6 +1205,8 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         if (item.Data.FunctionName == "SelectItemBox" && OpenSelectBox != null) return SelectItemBox(item);          // @0x140d22430
         if (item.Data.FunctionName == "BlueprintImport" && BlueprintOpenAnswer != null && BlueprintUgcUid(item) is long and not 0)
             return BlueprintImport(item);                                                                             // @0x140d1f6d0
+        if (item.Data.FunctionName == "BlueprintImport" && BlueprintUgcUid(item) == 0 && item.Record.Ugc.State == 2)
+        { OpenItemRename(item); return true; }                                                                        // @0x140d1f6d0 (:993): FUN_1406321d0 → FUN_141405440
         if (item.Data.FunctionName == "CallAirTaxi" && CallAirTaxi != null) { CallAirTaxi(); return true; }          // @0x140d24e10
         if (CashCallItems.IsCallItem(item.Data.FunctionName) && CashCallUse != null && CashCallUse(item.Data.FunctionName, item.Uid)) return true;   // @0x140d24cc0, @0x140d24d30, @0x140d24da0: 1 whatever the checks said
         if (item.Data.FunctionName == "RecallParty") return true;                                                     // @0x140d1df70: 1, nothing

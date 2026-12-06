@@ -195,7 +195,9 @@ public sealed partial class InventoryController
 
     /// <summary>BlueprintImport @0x140d1f6d0 (unit_140d1ae30_itemfunctiondispatch.cpp:982-1022), the blueprint with a ugc uid: box 0x11 with
     /// s_msg_item_open_blueprint and the item's name, the item uid and entry, yes / no 0x477 / 0x478, answered by FUN_140ee8000.
-    /// STILL-OPEN: a blueprint with ugc uid 0 (FUN_1406321d0 → FUN_141405440, or UIItemBlueprintCreateDialog 0x4f7b); it stays with <see cref="OwnUseFunctions"/>.
+    /// A blueprint with ugc uid 0 whose look's state is 2 (CItemUgc::FUN_1406321d0 → CUgcItemLook::FUN_140893520, m_n60 == 2,
+    /// ugcdef.cpp:1578) opens the item rename box (FUN_141405440, <see cref="OpenItemRename"/>).
+    /// STILL-OPEN: any other ugc uid 0 blueprint opens UIItemBlueprintCreateDialog 0x4f7b (OpenForItem); it stays with <see cref="OwnUseFunctions"/>.
     /// The GetItemUseDialog(0x4f29) test is the bill dialog existing, which always holds here.</summary>
     internal bool BlueprintImport(Item item)
     {
