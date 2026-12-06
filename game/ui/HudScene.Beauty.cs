@@ -26,6 +26,7 @@ public partial class HudScene
     MovieDialog beautyMovie, beautyStyleMovie, itemColoringMovie;
     long beautyPreviewUid;
     BeautyTalkCommand beautyTalk;
+    readonly BeautyShopScene beautyScene = new();   // UISceneGameBeautyShop's state (uiscenegame.cpp:401-697)
     Action unwatchBeauty;
 
     bool BeautyOpen => beautyFlow.IsOpen;
@@ -39,10 +40,12 @@ public partial class HudScene
         {
             // SendBeauty's SetSubScene(0x620001f) (scenestategame.cpp:8714); the shop's leaving returns to the field's scene
             MovieLayerHost.Layers.EnterSubScene(Ms2.Ui.SubSceneId.BeautyShop);
-            c.Closed += () => MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop);
+            c.Closed += () => { MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop); beautyScene.Leave(); };   // vfunc_49 @0x141ac8130
             ShowBeauty(c);
         };
         beautyFlow.Log = m => GD.Print(m);
+        beautyScene.Send = live.SendFunctionCube;
+        beautyScene.DialogExit = () => beautyFlow.Current?.RequestClose();   // UIBeautyShopDialog::OnMessage :651
         beautyFlow.CreateCustomize = () => CreateBeautyCustomize(live);
         beautyFlow.SendOpenRequest = uid => live.SendBeauty(new BeautyOpenRequest(uid));   // SendBeauty (scenestategame.cpp:8714)
         beautyTalk = new BeautyTalkCommand
