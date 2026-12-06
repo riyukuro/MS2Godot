@@ -175,6 +175,9 @@ public partial class FieldContents : Node3D
             // the notice cubes' signs (UIUGCCubeNoticePopup, CubeMapInformationService FUN_1410c8e40)
             try { AddChild(new CubeNoticeLayer(Ui(packs)) { Viewer = player }); }
             catch (Exception ex) { GD.PushWarning("live cube notices: " + ex.Message); }
+            // the nurturing nests' pets and their slime event bars (CNurturingCubeObject, UISlimeEventBar)
+            try { AddChild(new NurturingPetLayer(packs) { Viewer = player, Spawner = Actors, ActorParent = ActorParent }); }
+            catch (Exception ex) { GD.PushWarning("live nurturing pets: " + ex.Message); }
         }
         if (offline && fnpcs.Spawned.Count > 0)
         {

@@ -1,0 +1,221 @@
+using System.Globalization;
+using Godot;
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+using Ms2Godot.Ui;
+
+namespace Ms2Godot.World;
+
+/// <summary>
+/// The live field's nurturing nests (CNurturingCubeObject, the kind 0xd function cubes of <see cref="FunctionCubes"/>): each
+/// nest's pet (CubeSpawnObject, cubespawnobject.cpp) drawn at the nest, and the pets' slime event bars (UISlimeEventBar, the
+/// uislimeeventbar movie, ui id 0x4e65) run by <see cref="SlimeEventBarController"/>.
+/// <list type="bullet">
+/// <item>The pet (vfunc_124 @0x140a4ed00): the npc row's kfm ("urn:gamebryo-animation:" + m_strKfm) at the row's model scale;
+/// no row, or no kfm in the packs, draws nothing. Its model ready (vfunc_9 @0x140a4f710): at the nest entity's position plus
+/// the row's m_model.m_vOffset, facing as the nest entity, in its idle (vfunc_59(1): Idle_A).</item>
+/// <item>The bar (vfunc_9): made only when the pet's owner tag is the NurturingQuestTag constant and that term tag runs then
+/// (FUN_140a4f690 @0x140a4f690), started (FUN_1419933e0) and flagged; each frame its flag follows that test (vfunc_53
+/// @0x140a4faf0); the nest's records give its values (FUN_140a4f230 @0x140a4f230). The pet's teardown releases it
+/// (CubeSpawnObject's dtor → FUN_141993750).</item>
+/// <item>Offset (vfunc_9 of the bar, FUN_141670390): OffsetNpcHpbar; distance (m_54): HpBarDistance from the local player.</item>
+/// </list>
+/// The client's model load is asynchronous, so a record may come before its bar and leave it unset; ours draws the pet and
+/// makes the bar at once (as a model that loads before the record), so every record, the pending nest's included
+/// (<see cref="FunctionCubes"/> spawns the pet before it takes the pending fields), reaches the bar.
+/// STILL-OPEN: the pet's Grow/Full/Gift/Play/Hungry/Eat states (SetAnimState and FUN_14122c460's eat and play notices, the
+/// KMS modes 0x0B, 0x0C and 0x0E), its talk balloon (FUN_140a4f3f0) and name tag (vfunc_76), and the nest entity's
+/// direction (placed cubes keep no rotation here, so the pet faces 0).
+/// </summary>
+public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
+{
+    sealed class Tracked
+    {
+        public FunctionCubes.Cube Cube;
+        public FunctionCubes.Pet Pet;
+        public FieldNpcs.TriggerActor Actor;
+        public Node3D Model;
+        public NpcRow Row;
+        public SlimeEventBarController.Actor BarActor;
+        public SlimeEventBarController.Entity Bar;
+    }
+
+    readonly SlimeEventBarController controller;
+    readonly MovieDialog movie;
+    readonly NpcTable npcs;
+    readonly string questTag;
+    readonly float offset;
+    readonly Dictionary<FunctionCubes.Pet, Tracked> pets = new();
+    readonly Dictionary<SlimeEventBarController.Actor, Tracked> byActor = new();
+    readonly Func<SlimeEventBarController.Actor, (float, float, float)?> project;
+    FunctionCubes cubes;
+    Camera3D camera;
+    Field field;
+    float u = 1;
+    bool layer;
+
+    /// <summary>The local player: its cube grid's function cubes, and the distance is measured from it.</summary>
+    public Player Viewer;
+    /// <summary>Where the pets' actors are made (the field's actors and their parent).</summary>
+    public FieldNpcs Spawner;
+    public Node3D ActorParent;
+    /// <summary>CGameRule::HasTermTag (gamerule.cpp:1311).</summary>
+    public Func<string, bool> TermTagRunning = tag => TermTagStore.Instance.Running(tag) != null;
+
+    /// <summary>The controller (null when the movie did not load).</summary>
+    public SlimeEventBarController Controller => controller;
+    public int PetCount => pets.Count;
+
+    public NurturingPetLayer(Ms2.Formats.Pack.PackSet packs)
+    {
+        Name = "NurturingPets";
+        Layer = 5;                       // with the name tags and the HP bars
+        Offset = UiScale.MovieOrigin;
+        MovieLayerHost.Bind(this, CommonDepth.HpBar);
+        var constants = FieldContents.Constants(packs);
+        npcs = FieldContents.Npcs(packs);
+        questTag = constants.String("NurturingQuestTag", "");
+        offset = constants.Float("OffsetNpcHpbar", 5);
+        project = Project;
+        var c = new SlimeEventBarController { VisibleDistance = constants.Float("HpBarDistance", 400) };
+        try
+        {
+            var tables = GameTables.Shared(packs, GameOptions.StringLanguage);
+            movie = new MovieDialog(FieldContents.Ui(packs), c, new UiModel(tables), new Vector2(1280, 720));
+            AddChild(movie);
+            controller = c;
+        }
+        catch (Exception e) { GD.PushWarning("slime event bar movie: " + e.Message); movie = null; }
+    }
+
+    public NurturingPetLayer() { }
+
+    public override void _EnterTree()
+    {
+        AddToGroup(IMovieLayer.Group);
+        Resize(GetViewport().GetVisibleRect().Size);
+    }
+
+    public override void _ExitTree() => Unbind();
+
+    /// <summary><see cref="IMovieLayer"/>: the movie laid out for the new window.</summary>
+    public void Resize(Vector2 window)
+    {
+        u = UiScale.For(window);
+        movie?.Relayout(window);
+    }
+
+    void Bind(FunctionCubes c)
+    {
+        Unbind();
+        cubes = c;
+        c.PetAdded += OnPetAdded;
+        c.PetRemoved += OnPetRemoved;
+        c.NurtureChanged += OnNurtureChanged;
+        foreach (var cube in c.All)
+            if (cube.Nurture?.Pet is { } pet) OnPetAdded(cube, pet);
+    }
+
+    void Unbind()
+    {
+        if (cubes == null) return;
+        cubes.PetAdded -= OnPetAdded;
+        cubes.PetRemoved -= OnPetRemoved;
+        cubes.NurtureChanged -= OnNurtureChanged;
+        foreach (var t in pets.Values.ToList()) Drop(t);
+        cubes = null;
+    }
+
+    /// <summary>OnObjectCreated of a nest's pet: vfunc_124's row and kfm, then vfunc_9's place, idle and bar.</summary>
+    void OnPetAdded(FunctionCubes.Cube cube, FunctionCubes.Pet pet)
+    {
+        if (pets.ContainsKey(pet)) return;
+        var row = npcs.Find(pet.NpcId);
+        if (row == null || string.IsNullOrEmpty(row.Kfm) || Spawner == null || ActorParent == null || !IsInstanceValid(ActorParent)) return;
+        var at = cube.Position + row.ModelOffset;
+        var raw = new XEntity { Id = "NurturingPet_" + pet.ObjectId, ModelName = "MS2InteractActor", Name = "NurturingPet_" + pet.ObjectId };
+        raw.Props["KfmAsset"] = "urn:gamebryo-animation:" + row.Kfm;
+        raw.Props["InitialSequence"] = "Idle_A";
+        raw.Props["Position"] = string.Create(CultureInfo.InvariantCulture, $"{at.X:R}, {at.Y:R}, {at.Z:R}");
+        raw.Props["Rotation"] = "0, 0, 0";
+        raw.Props["Scale"] = row.Scale.ToString("R", CultureInfo.InvariantCulture);
+        var actor = Spawner.PlaceSpawned(ActorParent, new FieldEntity { Raw = raw }, row.Kfm);
+        if (actor == null) return;
+        var t = new Tracked
+        {
+            Cube = cube, Pet = pet, Actor = actor, Row = row, Model = actor.Root.GetNodeOrNull<Node3D>("Body/Model"),
+            BarActor = new SlimeEventBarController.Actor { ObjectId = pet.ObjectId, Offset = offset },
+        };
+        pets[pet] = t;
+        byActor[t.BarActor] = t;
+        if (controller != null && Gate(pet) && controller.GetEntity(t.BarActor) is { } bar)
+        {
+            t.Bar = bar;
+            bar.Start();
+            bar.SetFlag(Gate(pet));
+        }
+    }
+
+    void OnPetRemoved(FunctionCubes.Cube cube, FunctionCubes.Pet pet)
+    {
+        if (pets.TryGetValue(pet, out var t)) Drop(t);
+    }
+
+    /// <summary>The nest's record: the pet's FUN_140a4f230(m_nE0, m_nE8) → the bar's FUN_141993420(the marks, growth, max).</summary>
+    void OnNurtureChanged(FunctionCubes.Cube cube, FunctionCubes.Pet pet)
+    {
+        if (!pets.TryGetValue(pet, out var t) || t.Bar == null || cube.Nurture is not { } n) return;
+        t.Bar.Set((uint)pet.GaugeA, (uint)pet.GaugeB, (int)n.Growth, (int)n.MaxGrowth);
+    }
+
+    void Drop(Tracked t)
+    {
+        pets.Remove(t.Pet);
+        byActor.Remove(t.BarActor);
+        if (t.Bar != null) controller?.Release(t.Pet.ObjectId);
+        if (IsInstanceValid(t.Actor.Root)) t.Actor.Root.QueueFree();
+    }
+
+    /// <summary>FUN_140a4f690 (@0x140a4f690): the owner tag is the NurturingQuestTag constant and that term tag runs.</summary>
+    bool Gate(FunctionCubes.Pet pet) =>
+        questTag != "" && string.Equals(pet.QuestTag, questTag, StringComparison.Ordinal) && TermTagRunning(questTag);
+
+    public override void _Process(double delta)
+    {
+        var grid = Viewer != null && IsInstanceValid(Viewer) ? Viewer.Cubes?.Cells.Functions : null;
+        if (grid != cubes) { if (grid == null) Unbind(); else Bind(grid); }
+        if (controller == null || pets.Count == 0) return;
+        bool any = false;
+        foreach (var t in pets.Values)
+        {
+            if (t.Bar == null) continue;
+            // vfunc_53: the flag follows the gate
+            bool g = Gate(t.Pet);
+            if (t.Bar.GetFlag() != g) t.Bar.SetFlag(g);
+            any = true;
+        }
+        if (!any) return;
+        camera ??= GetViewport().GetCamera3D();
+        if (camera == null) return;
+        field ??= GetTree().GetFirstNodeInGroup(Field.Group) as Field;
+        var eye = Viewer != null && IsInstanceValid(Viewer) ? Viewer.GlobalPosition : camera.GlobalPosition;
+        foreach (var t in pets.Values)
+            if (t.Bar != null && IsInstanceValid(t.Actor.Root)) t.BarActor.Distance = eye.DistanceTo(t.Actor.Root.GlobalPosition);
+        layer = MovieLayerHost.Layers.IsVisible(CommonDepth.HpBar);
+        controller.Process(project);
+    }
+
+    /// <summary>UIHudEntity's projection of the pet's vfunc_10 anchor ("Eff_UI", its position without one), in whole twips
+    /// at the movie scale, and FUN_1412762d0's camera-pitch shift there.</summary>
+    (float, float, float)? Project(SlimeEventBarController.Actor a)
+    {
+        if (!layer || !byActor.TryGetValue(a, out var t) || !IsInstanceValid(t.Actor.Root)) return null;
+        var anchor = DummyAnchor.Point(t.Row.EffectDummies, "Eff_UI", t.Model, "Scene Root") ?? t.Actor.Root.GlobalPosition;
+        if (camera.IsPositionBehind(anchor)) return null;
+        var p = camera.UnprojectPosition(anchor);
+        float shift = field == null ? 0 : PlayerNameTag.PitchShift(field, anchor);
+        return ((float)(Math.Floor(p.X / u * 20.0) / 20.0), (float)(Math.Floor(p.Y / u * 20.0) / 20.0), shift);
+    }
+}

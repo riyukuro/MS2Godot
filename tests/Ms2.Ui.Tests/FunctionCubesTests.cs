@@ -149,6 +149,90 @@ public class FunctionCubesTests
         Assert.That(s.State, Is.EqualTo(1));
     }
 
+    // a nest whose row has three growth marks and an npc per level
+    static readonly ObjectData Nursery = Obj("ControlType=\"Nurturing\"",
+        "<nurturing pluralNpcID=\"11,12,13\" requiredGrowth=\"100,200,300\" nurturingQuestTag=\"Tag\"/>");
+
+    // FunctionCubePacket mode 3 on both servers: id, state, the nest's fields, u8
+    static FunctionCubeReply NestRecord(FunctionCubes t, ProtocolProfile profile, string id, long growth, short level, long c0) =>
+        Reply(profile, t, w =>
+        {
+            w.WriteByte(3); w.WriteUnicodeString(id); w.WriteInt(0);
+            w.WriteLong(1700000000); w.WriteLong(growth); w.WriteShort(level); w.WriteShort(3); w.WriteShort(0); w.WriteLong(c0);
+            w.WriteByte(1);
+        });
+
+    sealed class PetLog
+    {
+        public readonly List<string> Events = new();
+        public PetLog(FunctionCubes t)
+        {
+            t.PetAdded += (_, p) => Events.Add($"add {p.NpcId}");
+            t.PetRemoved += (_, p) => Events.Add($"remove {p.NpcId}");
+            t.NurtureChanged += (c, p) => Events.Add($"set {p.NpcId} {c.Nurture.Growth}/{c.Nurture.MaxGrowth}");
+        }
+    }
+
+    /// <summary>vfunc_2 → SpawnPet: the nest's pet is the level 1 npc with the first two marks and the row's quest tag; the
+    /// largest mark is the maximum.</summary>
+    [Test]
+    public void ANestSpawnsItsLevelOnePetWithTheGrowthMarks()
+    {
+        var t = new FunctionCubes();
+        var log = new PetLog(t);
+        var n = Place(t, Nursery);
+        var pet = n.Nurture.Pet;
+        Assert.That(pet, Is.Not.Null);
+        Assert.That((pet.NpcId, pet.GaugeA, pet.GaugeB, pet.QuestTag), Is.EqualTo((11, 100, 200, "Tag")));
+        Assert.That((n.Nurture.Level, n.Nurture.MaxGrowth), Is.EqualTo(((ushort)1, 300L)));
+        Assert.That(log.Events, Is.EqualTo(new[] { "add 11" }));
+    }
+
+    /// <summary>SpawnPet needs three marks: a row with two makes no pet, and its records only store the fields.</summary>
+    [Test]
+    public void ANestWithFewerThanThreeMarksHasNoPet()
+    {
+        var t = new FunctionCubes();
+        var log = new PetLog(t);
+        var n = Place(t, Obj("ControlType=\"Nurturing\"", "<nurturing pluralNpcID=\"11,12\" requiredGrowth=\"100,200\"/>"));
+        Set(t, NestRecord(t, ProtocolProfile.Kms2525, n.Id, 150, 2, 4));
+        Assert.That(n.Nurture.Pet, Is.Null);
+        Assert.That((n.Nurture.Growth, n.Nurture.Level), Is.EqualTo((150L, (ushort)2)));
+        Assert.That(log.Events, Is.Empty);
+    }
+
+    /// <summary>vfunc_1 on a record: another level swaps the pet (ChangePetLevel), then the fields go to the pet and its bar;
+    /// the same level keeps the pet. Both servers send the nest's record in mode 3.</summary>
+    [TestCase("kms")]
+    [TestCase("gms2")]
+    public void ANestsRecordSwapsThePetOnAnotherLevelAndSetsItsBar(string server)
+    {
+        var profile = server == "gms2" ? ProtocolProfile.Gms2 : ProtocolProfile.Kms2525;
+        var t = new FunctionCubes();
+        var n = Place(t, Nursery);
+        var first = n.Nurture.Pet;
+        var log = new PetLog(t);
+        Set(t, NestRecord(t, profile, n.Id, 120, 1, 7));
+        Assert.That(n.Nurture.Pet, Is.SameAs(first));
+        Assert.That(first.C0, Is.EqualTo(7));
+        Set(t, NestRecord(t, profile, n.Id, 230, 2, 8));
+        Assert.That(log.Events, Is.EqualTo(new[] { "set 11 120/300", "remove 11", "add 12", "set 12 230/300" }));
+        Assert.That(n.Nurture.Pet.ObjectId, Is.Not.EqualTo(first.ObjectId), "a new object id");
+        Assert.That((n.Nurture.Level, n.Nurture.MaxLevel, n.Nurture.C0), Is.EqualTo(((ushort)2, (ushort)3, 8L)));
+    }
+
+    /// <summary>The nest's dtor removes its pet.</summary>
+    [Test]
+    public void ARemovedNestRemovesItsPet()
+    {
+        var t = new FunctionCubes();
+        var n = Place(t, Nursery);
+        var log = new PetLog(t);
+        Assert.That(t.Remove(5, Key), Is.True);
+        Assert.That(log.Events, Is.EqualTo(new[] { "remove 11" }));
+        Assert.That(n.Nurture.Pet, Is.Null);
+    }
+
     [Test]
     public void TheBankOpensItsStoreOnlyInTheSecondState()
     {

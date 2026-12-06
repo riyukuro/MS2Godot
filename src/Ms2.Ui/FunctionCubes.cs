@@ -23,7 +23,8 @@ namespace Ms2.Ui;
 /// STILL-OPEN: the cube entities and their sequence playback (no placed cube has a model here; <see cref="Cube.Sequence"/>
 /// and <see cref="Cube.Sound"/> say what would play), the camera modes of UpdateCameraEffect (@0x141227950), the collision
 /// groups (FUN_141227cd0), the forbid flags' notices (FUN_141227dd0 @0x141227dd0), the home-made, nurturing and notice cube
-/// subclasses' own fields beyond the nurturing record, and the furniture state 0x29 (StateUseFurnitureData).
+/// subclasses' own fields beyond the nurturing record and pet (<see cref="Nurturing"/>), and the furniture state 0x29
+/// (StateUseFurnitureData).
 /// </summary>
 public sealed class FunctionCubes
 {
@@ -70,7 +71,45 @@ public sealed class FunctionCubes
         public bool HasModel => Data?.FirstAnimation is { } a && (a.Animation != "" || a.UsePcMove != 0);
         /// <summary>HasSkillUrl (@0x141227270): the row has a web link.</summary>
         public bool HasWebLink => Data != null && Data.WebUrl != "";
+        /// <summary>A kind 0xd cube's CNurturingCubeObject fields, null for every other kind.</summary>
+        public Nurturing Nurture { get; internal set; }
     }
+
+    /// <summary>
+    /// CNurturingCubeObject (functioncubeobject.cpp:1745-2165), the kind 0xd cube: the nest of a growing pet. The state record
+    /// carries its fields (vfunc_1 @0x14122b2e0); vfunc_2 (@0x14122b6e0) takes the row's &lt;nurturing&gt; and spawns the pet of
+    /// level 1; a record of another level swaps the pet (ChangePetLevel @0x14122ce80).
+    /// </summary>
+    public sealed class Nurturing
+    {
+        /// <summary>m_nTime, m_nE0 (the growth), m_nC0 (given to the pet, FUN_140a4f200).</summary>
+        public long Time, Growth, C0;
+        /// <summary>m_nLevel and m_nMaxLevel (1 from the ctor).</summary>
+        public ushort Level = 1, MaxLevel = 1;
+        /// <summary>m_nF4.</summary>
+        public int F4;
+        /// <summary>m_nE8: the largest requiredGrowth (vfunc_2 :1838-1843), the bar's maximum.</summary>
+        public long MaxGrowth;
+        /// <summary>m_spPet, null until a level's npc is found.</summary>
+        public Pet Pet { get; internal set; }
+    }
+
+    /// <summary>The nest's pet (CubeSpawnObject, cubespawnobject.cpp), as SpawnPet (@0x14122cbc0, :2113-2134) makes it:
+    /// a new object id, the level's npc (pluralNpcID), the first two requiredGrowth marks (300 and 500 without them) and the
+    /// row's quest tag (vfunc_124 → m_strOwner).</summary>
+    public sealed class Pet
+    {
+        public int ObjectId { get; internal set; }
+        public int NpcId { get; internal set; }
+        public int GaugeA { get; internal set; }
+        public int GaugeB { get; internal set; }
+        public string QuestTag { get; internal set; } = "";
+        /// <summary>m_pD48 (FUN_140a4f200): the nest's m_nC0.</summary>
+        public long C0 { get; internal set; }
+    }
+
+    /// <summary>DAT_1439f706c: the client's object id counter for the pets (1214 at start), one per process.</summary>
+    static int nextPetId = 1214;
 
     /// <summary>What a FunctionCube use reply (mode 6) asks the host to do.</summary>
     public enum UseAction
@@ -97,6 +136,12 @@ public sealed class FunctionCubes
 
     /// <summary>A cube was added (AddCube) or removed (RemoveCube); the host follows it (the booty popups, the action key).</summary>
     public Action<Cube> Added, Removed;
+
+    /// <summary>A nest's pet was made (SpawnPet / ChangePetLevel → OnObjectCreated) or removed (FUN_141bbb7f0: the swap and
+    /// the nest's dtor @0x14122b260, :1774-1781). The host draws the pet and its slime event bar.</summary>
+    public Action<Cube, Pet> PetAdded, PetRemoved;
+    /// <summary>A nest with a pet took a record (vfunc_1 / vfunc_14 → the pet's FUN_140a4f230(m_nE0, m_nE8)): the bar's values.</summary>
+    public Action<Cube, Pet> NurtureChanged;
 
     /// <summary>FUN_1408a0190 (@0x1408a0190, ugcmapdata_1.cpp:85-92): an item subtype's object code: 3 is 1, 4 is 2, 5 to 7
     /// are 4, else 0.</summary>
@@ -127,19 +172,93 @@ public sealed class FunctionCubes
             ByAttack = obj.Cube.ControlType == 3 && obj.Cube.StateChangeAction == 2,
         };
         SetState(c, obj.Cube.DefaultState, true);
+        if (c.Kind == 0xd)
+        {
+            c.Nurture = new Nurturing();
+            SpawnPet(c);
+        }
         AddCube(c);
         return c;
     }
 
     /// <summary>AddPendingCube: a pending cube of the kind (CreateCubeObject) under the id; replaces one of that id.</summary>
-    void AddPending(string id, int kind) => pending[id] = new Cube { Id = id, Kind = kind };
+    void AddPending(string id, int kind) =>
+        pending[id] = new Cube { Id = id, Kind = kind, Nurture = kind == 0xd ? new Nurturing() : null };
 
-    /// <summary>AddCube (@0x141230c90): the pending twin's state when it had one (TransferPendingState), then the table.</summary>
+    /// <summary>AddCube (@0x141230c90): the pending twin's state when it had one (TransferPendingState → vfunc_14), then the
+    /// table.</summary>
     void AddCube(Cube c)
     {
-        if (pending.Remove(c.Id, out var old) && old.StateSet) SetState(c, old.State, false);
+        if (pending.Remove(c.Id, out var old) && old.StateSet)
+        {
+            SetState(c, old.State, false);
+            if (c.Nurture != null && old.Nurture != null) TakeNurture(c, old.Nurture);
+        }
         cubes[c.Id] = c;
         Added?.Invoke(c);
+    }
+
+    /// <summary>
+    /// The nest's part of vfunc_2 (@0x14122b6e0, :1828-1845): m_nE8 is the largest requiredGrowth, then SpawnPet(m_nLevel):
+    /// with fewer than three requiredGrowth marks nothing; else the level's pluralNpcID makes the pet.
+    /// </summary>
+    void SpawnPet(Cube c)
+    {
+        var n = c.Nurture;
+        var row = c.Data?.Nurture;
+        if (n == null || row == null) return;
+        foreach (var v in row.RequiredGrowth.Values) if ((long)v > n.MaxGrowth) n.MaxGrowth = (long)v;
+        NewPet(c, row, n.Level);
+    }
+
+    /// <summary>SpawnPet's and ChangePetLevel's common part: three marks or more and the level's npc, else nothing.</summary>
+    bool NewPet(Cube c, ObjectData.Nurturing row, ushort level)
+    {
+        if (row.RequiredGrowth.Count < 3) return false;
+        ulong a = row.RequiredGrowth.TryGetValue(1, out var ga) ? ga : 300;
+        ulong b = row.RequiredGrowth.TryGetValue(2, out var gb) ? gb : 500;
+        if (!row.PluralNpcIds.TryGetValue((short)level, out int npc)) return false;
+        if (c.Nurture.Pet is { } old)
+        {
+            c.Nurture.Pet = null;
+            PetRemoved?.Invoke(c, old);
+        }
+        var pet = c.Nurture.Pet = new Pet { ObjectId = nextPetId++, NpcId = npc, GaugeA = (int)a, GaugeB = (int)b, QuestTag = row.QuestTag };
+        PetAdded?.Invoke(c, pet);
+        return true;
+    }
+
+    /// <summary>ChangePetLevel (@0x14122ce80): only a nest with a pet, at another level, with three marks or more; the level's
+    /// npc replaces the pet (the old one removed, FUN_141bbb7f0).</summary>
+    void ChangePetLevel(Cube c, ushort level)
+    {
+        var n = c.Nurture;
+        if (n?.Pet == null || n.Level == level || c.Data?.Nurture is not { } row) return;
+        NewPet(c, row, level);
+    }
+
+    /// <summary>vfunc_14 (@0x14122b530, :1807-1826): the pending twin's nest fields, after ChangePetLevel to its level.</summary>
+    void TakeNurture(Cube c, Nurturing src)
+    {
+        ChangePetLevel(c, src.Level);
+        Store(c, src.Time, src.Growth, src.Level, src.MaxLevel, src.F4, src.C0);
+    }
+
+    /// <summary>The fields stored after ChangePetLevel (vfunc_1 :1794-1799), then the pet's m_pD48 and bar (:1800-1804).</summary>
+    void Store(Cube c, long time, long growth, ushort level, ushort maxLevel, int f4, long c0)
+    {
+        var n = c.Nurture;
+        n.Growth = growth;
+        n.Time = time;
+        n.MaxLevel = maxLevel;
+        n.F4 = f4;
+        n.Level = level;
+        n.C0 = c0;
+        if (n.Pet is { } pet)
+        {
+            pet.C0 = c0;
+            NurtureChanged?.Invoke(c, pet);
+        }
     }
 
     /// <summary>RemoveCube (@0x141230df0): the cube of the id leaves the table (with its entity). True when one was there.
@@ -150,6 +269,12 @@ public sealed class FunctionCubes
     {
         if (!cubes.Remove(id, out var c)) return false;
         Removed?.Invoke(c);
+        if (c.Nurture?.Pet is { } pet)
+        {
+            // the nest's dtor (:1774-1781) removes its pet
+            c.Nurture.Pet = null;
+            PetRemoved?.Invoke(c, pet);
+        }
         return true;
     }
 
@@ -212,6 +337,12 @@ public sealed class FunctionCubes
         int state = s.Flag ? MoveOf(s.State) : s.State;
         if (isPending) { c.State = state; c.StateSet = true; }
         else SetState(c, state, false);
+        // CNurturingCubeObject::vfunc_1: ChangePetLevel (no pet on a pending nest), then the fields
+        if (c.Nurture != null && s.Nurture is { } r)
+        {
+            ChangePetLevel(c, r.Level);
+            Store(c, r.Time, r.E0, r.Level, r.MaxLevel, r.F4, r.C0);
+        }
         return c;
     }
 
