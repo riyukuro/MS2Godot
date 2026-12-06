@@ -35,6 +35,8 @@ public static class GameMenuBindings
         0x4ec1,
         // the stamp board (0x4f33): entry 37's action opens it, the toggle by id is the same opener
         0x4f33,
+        // the time run board (0x4f43): entry 41's action opens it, the toggle by id is the same opener
+        0x4f43,
     };
 
     /// <summary>The m_onClick handlers the HUD answers.</summary>
@@ -46,6 +48,7 @@ public static class GameMenuBindings
         GameMenuActions.LevelUpPackage, GameMenuActions.TogglePetSystem, GameMenuActions.ToggleUgcShop, GameMenuActions.ToggleUgcDesign,
         GameMenuActions.TogglePayback,
         GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent,
+        GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent, GameMenuActions.ToggleTimeRun,
     };
 
     /// <summary>Entries whose click does nothing yet, by entry id, with the client handler and the reason.</summary>
@@ -63,7 +66,6 @@ public static class GameMenuBindings
         [37] = "stamp: dialog 0x4f33 is not ported",
         [39] = "pet: dialog 0x4f38 (UIPetSystemDialog) is not ported",
         [40] = "live: the platform's live cam handler (Unk_GmNet vfunc_66) has no counterpart",
-        [41] = "timerun: dialog 0x4f43 is not ported",
         [45] = "gallery: dialog 0x4f59 is not ported",
         [46] = "skyFortress: the sky fortress goto-map box and its answer (FUN_14193dab0) are not ported",
         [47] = "rps: dialog 0x4f5f is not ported",
@@ -126,6 +128,7 @@ public static class GameMenuBindings
         GameMenuActions.ToggleUgcDesign => 0x4e69,
         GameMenuActions.TogglePayback => PaybackDialogController.UiId,
         GameMenuActions.OpenStampEvent => StampEventDialogController.UiId,
+        GameMenuActions.ToggleTimeRun => TimeRunEventDialogController.UiId,
         null => def.UiId,
         _ => 0,
     };

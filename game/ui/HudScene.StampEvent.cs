@@ -46,11 +46,12 @@ public partial class HudScene
             gameMenu?.UpdateNotifyCount(StampEventDialogController.UiId);                                   // FUN_141938ae0(0x4f33, 0)
         };
         live.EventRewardGranted += granted;
-        questListeners.Type5 = id => { if (StampEventOpen) stampEvent.OnQuestEvent(id); };
+        Action<int> type5 = id => { if (StampEventOpen) stampEvent.OnQuestEvent(id); };
+        questListeners.Type5 += type5;
         unwatchStampEvent = () =>
         {
             live.EventRewardGranted -= granted;
-            questListeners.Type5 = _ => { };
+            questListeners.Type5 -= type5;
             if (stampEventMovie != null) { stampEventMovie.Host.Unload(); stampEventMovie.QueueFree(); stampEventMovie = null; }
             stampEvent = null;
             unwatchStampEvent = null;

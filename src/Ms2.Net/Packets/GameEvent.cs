@@ -28,6 +28,25 @@ public sealed record MesoRevivalEvent(int Id, bool Flag);
 /// title the TaskEvent promotion lines and the snowman dialog name their images and strings by.</summary>
 public sealed record SnowmanEvent(int Id, int EventId, string Title);
 
+/// <summary>One quest of a time run event (TimeRunEventContext::QuestContext, commonfiles/gameevent.h): the quest, the distance it earns
+/// and the day (the wire's u16 "openingDay") the quest opens on.</summary>
+public readonly record struct TimeRunQuest(int QuestId, int Distance, int Day);
+
+/// <summary>One GameEventTimeRunEvent (TimeRunEventContext::Read @0x1403fe520, commonfiles/gameeventcontext.cpp:895): the event id
+/// (GameEvent::vfunc_4), the value, the sum of the quests' distances (m_1c, the final reward's goal), the quests (a hash map in the client; here in
+/// packet order), the final reward item and the distance rewards by their distance key (a sorted map, so ascending here).</summary>
+public sealed record TimeRunEvent(int Id, int Value, int TotalDistance, IReadOnlyList<TimeRunQuest> Quests, GuildStorageItem FinalItem,
+                                  IReadOnlyList<(int Key, GuildStorageItem Item)> Rewards)
+{
+    /// <summary>GetNextRewardKey (@0x1403fe8f0): the first reward key above <paramref name="value"/>, 0 when there is none.</summary>
+    public int NextRewardKey(int value)
+    {
+        foreach (var (key, _) in Rewards)
+            if ((uint)key > (uint)value) return key;
+        return 0;
+    }
+}
+
 /// <summary>One GameEventFinishPayback: only the event id (GameEvent::vfunc_4). A held one is what GameEventManagerCli::IsEnabled("FinishPayback")
 /// answers for the merat payback (PaybackManagerClient::IsEnabled, paybackmanagerclient.cpp:200).</summary>
 public sealed record FinishPaybackEvent(int Id);
@@ -671,12 +690,16 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             }
             case "TimeRunEvent":        // :2807, TimeRunEventContext::Read
             {
-                r.ReadInt(); r.ReadInt(); r.ReadInt();
+                int id = r.ReadInt(), value = r.ReadInt(), total = r.ReadInt();
                 uint n = (uint)r.ReadInt();
-                for (uint i = 0; i < n; i++) { r.ReadInt(); r.ReadInt(); r.ReadShort(); }
-                Item(r);
+                var quests = new List<TimeRunQuest>((int)Math.Min(n, 4096u));
+                for (uint i = 0; i < n; i++) quests.Add(new TimeRunQuest(r.ReadInt(), r.ReadInt(), (ushort)r.ReadShort()));
+                var final = GuildStorageItem.Read(r);
                 n = (uint)r.ReadInt();
-                for (uint i = 0; i < n; i++) { r.ReadInt(); Item(r); }
+                var rewards = new List<(int, GuildStorageItem)>((int)Math.Min(n, 4096u));
+                for (uint i = 0; i < n; i++) rewards.Add((r.ReadInt(), GuildStorageItem.Read(r)));
+                rewards.Sort((a, b) => ((uint)a.Item1).CompareTo((uint)b.Item1));       // CRBMap<unsigned, ...>
+                contexts?.Add(new TimeRunEvent(id, value, total, quests, final, rewards));
                 return true;
             }
             case "MassiveConstructionEvent":  // :2926: id, i32 n x I, I, i32 n x L; all kept

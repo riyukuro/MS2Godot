@@ -36,6 +36,23 @@ public sealed record StampCompleteRewardRequest() : IOutPacket {
     public void Write(ByteWriter w) => w.WriteByte(Mode);
 }
 
+/// <summary>SendOp::EventReward from the time run dialog's final reward button (UITimeRunEventDialog vfunc_28 "onClickFinalReward" @0x140ee2b30,
+/// uitimeruneventdialog.cpp): u8 3 and nothing else; sent only while the event's final reward was not claimed (attend value 0x5dc). The server's
+/// answer is the EventReward grant of mode 3.</summary>
+public sealed record TimeRunFinalRewardRequest() : IOutPacket {
+    public const byte Mode = 3;
+    public Outbound Op => Outbound.EventReward;
+    public void Write(ByteWriter w) => w.WriteByte(Mode);
+}
+
+/// <summary>SendOp::EventReward from the time run dialog's distance reward ("onClickReward"): u8 4, i32 the reward's distance key; sent only for
+/// the next unclaimed key (GetNextRewardKey of the claimed value 0x5dd). The server's answer is the EventReward grant of mode 4.</summary>
+public sealed record TimeRunRewardRequest(int Key) : IOutPacket {
+    public const byte Mode = 4;
+    public Outbound Op => Outbound.EventReward;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteInt(Key); }
+}
+
 /// <summary>RecvOp::EventReward (UIItemEventOpenBoxDialog::FUN_140e47f10 @0x140e47f10, :120-): u8 result; result 2 carries a bool
 /// (false shows the failure notice) and closes the dialog. Other results are not read.</summary>
 public sealed record EventRewardMessage(byte Result, bool Ok) {

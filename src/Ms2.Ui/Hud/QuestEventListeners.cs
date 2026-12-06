@@ -22,7 +22,8 @@ public sealed class QuestEventListeners
     public readonly List<int> Pinned = new();
 
     /// <summary>The type 5 quests' slot (vfunc_o178_10) of a start, a progress and a reward: the stamp board's listener
-    /// (UIStampEventDialog @0x140ed7cf0). The dialog neither the log nor the minimap override it.</summary>
+    /// (UIStampEventDialog @0x140ed7cf0) and the time run dialog's (UITimeRunEventDialog @0x140ee2f20), each added with += and removed with -=.
+    /// The dialog neither the log nor the minimap override it.</summary>
     public Action<int> Type5 = _ => { };
     void ForType5(int id) { if (Data(id) is { Type: 5 }) Type5(id); }
 

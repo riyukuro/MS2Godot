@@ -255,6 +255,9 @@ public sealed record QuestMentoringRewardRequest(int QuestId) : IOutPacket {
 /// <summary>Outbound 0x29 mode 0x1b (UILevelUpPackageDialog::SendQuest @0x140ea52d0, uileveluppackagedialog.cpp): u8 0x1b, i32 quest. The
 /// level-up package's reward claim for a completed package quest.</summary>
 public sealed record QuestPackageRewardRequest(int QuestId) : IOutPacket {
+/// <summary>Outbound 0x29 mode 0x1b (UITimeRunEventDialog vfunc_28 "onReceiveItem" @0x140ee2b30, uitimeruneventdialog.cpp): u8 0x1b, i32 quest id.
+/// Claims a complete time run event quest's reward.</summary>
+public sealed record QuestTimeRunRewardRequest(int QuestId) : IOutPacket {
     public Outbound Op => Outbound.Quest;
     public void Write(ByteWriter w) { w.WriteByte(0x1b); w.WriteInt(QuestId); }
 }

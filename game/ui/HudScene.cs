@@ -4121,6 +4121,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (def.Action == GameMenuActions.LevelUpPackage) LevelUpPackageMenu();   // FUN_14193c3c0, uigamemenudialog.cpp:1970
         else if (def.Action == GameMenuActions.GameEnd) ShowGameExitBox(commonStrings);   // FUN_14193d400: box 0x288, type 0x17 (uigamemenudialog.cpp:2164)
         else if (def.Action == GameMenuActions.TogglePayback) PaybackMenu();   // FUN_14193d700, uigamemenudialog.cpp:2238
+        else if (def.Action == GameMenuActions.ToggleTimeRun) TimeRunMenu();   // FUN_14193c800 @0x14193c800, uigamemenudialog.cpp:2005
         else if (def.Action == GameMenuActions.OpenStampEvent) StampEventMenu();   // OpenStampEventDialog @0x14193c550, uigamemenudialog.cpp:1986
         else if (def.Action == GameMenuActions.WorldChampion) WorldChampionMode8();   // SendWorldChampionMode8 @0x14193d520, uigamemenudialog.cpp:2186
     }
@@ -4158,6 +4159,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == DailyMissionController.UiId) ToggleDailyMission();
         else if (id == WeddingDialogController.UiId) ToggleWedding();
         else if (id == QuestPostBoxDialogController.UiId) ToggleQuestPostBox();   // the quest button's OnQuest
+        else if (id == TimeRunEventDialogController.UiId) TimeRunMenu();      // entry 41 "timerun"
         else if (id == StampEventDialogController.UiId) StampEventMenu();     // entry 37 "stamp"
         else if (id == AttendGiftDialogController.UiId) ToggleAttendGift();    // entry 38 "attend"
         else if (id == ArcadeMainDialogController.UiId) ToggleArcadeMain();   // entry 6 "arcade"
@@ -5809,6 +5811,7 @@ public partial class HudScene : Node, IUiStageHost
         ShopTick();                          // UIShopDialog::vfunc_72
         DailyMissionFrame();
         StampEventFrame();                   // NotifyGameStart's FUN_140ed7f90
+        TimeRunTick();                       // UITimeRunEventDialog::vfunc_15
         learningQuest?.Update();             // UILearningQuestDialog::vfunc_72: the new learning quest after MarkDirty
         CommunityTick();                     // UICommunityDialog::vfunc_72
         characterAbility?.Process(Time.GetTicksMsec());     // UICharacterAbilityDialog::vfunc_72: the reset button's time
