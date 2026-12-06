@@ -3385,7 +3385,7 @@ public partial class HudScene : Node, IUiStageHost
         {
             adventureLevel = newDialog ? new Ms2.Ui.Hud.AdventureLevelController() : new Ms2.Ui.Hud.AdventureLevelOldController();
             adventureLevel.Table = AdventureLevelTable();
-            adventureLevel.HasEnabledBuff = (id, level) => ownBuffs?.Buffs.Any(b => b.Enabled != 0 && b.Id == id && (level == 0 || b.Level == level)) == true;
+            adventureLevel.HasEnabledBuff = (id, level) => ownBuffs?.Buffs.Any(b => b.Enabled != 0 && b.Id == id && (level == 0 || b.Level == level)) == true;   // perf-ok: the reward rows' buff check, run when the window fills its rows, not per frame
             adventureLevel.SendClaimLevel += level =>
             {
                 if (Ms2Godot.Net.LiveSession.Instance is { } live) live.SendTalk(new Ms2.Net.Packets.PrestigeLevelRewardRequest(level));
