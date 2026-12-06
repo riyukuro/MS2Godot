@@ -240,6 +240,33 @@ public class WeddingHallReservationDialogTests
 
     [Test]
     [GameData]
+    public void TheListRefreshShowsTheHallOnceThroughTheMovieAndKeepsAMissingHallUnselected()
+    {
+        // vfunc_1 (uiweddinghallreservationpageselect.cpp:96): the page only sets the list's index and refreshes it; the movie's
+        // onSelectWeddingHall (vfunc_4 :162) shows the hall (setData) once
+        var tables = Model().Tables;
+        int itemId = new[] { tables.WeddingProposeItemId, 11600482, 20000001 }.First(id => tables.Items.Get(id) != null);
+        var one = new[] { new WeddingHallTable.RewardItem(itemId, 1, 1) };
+        var halls = WeddingHallTable.Of((1, 1, H(2000001, 1, 100) with { Rewards = one }), (1, 2, H(2000003, 2, 200) with { Rewards = one }), (1, 3, H(2000005, 3, 300)));
+        var run = Start(0, Manager(), halls: halls);
+        Assert.That(run.C.Hall, Is.EqualTo(1), "the first enabled hall, through the movie's callback");
+        Assert.That(run.C.Model.ItemSlots.Keys.Where(k => k.StartsWith("UIWeddingHallReservationPageSelect_", StringComparison.Ordinal)),
+            Is.EqualTo(new[] { "UIWeddingHallReservationPageSelect_1" }), "setData once");
+        var h = run.C.Host;
+        var list = h.Child("m_list", h.Get(h.Entity, "m_currentPage"));
+        h.Set(list, "selectedIndex", 1);
+        h.Invoke(list, "validateNow");
+        Assert.That(run.C.Hall, Is.EqualTo(2), "an index change answers onSelectWeddingHall");
+        // a kept hall the package no longer lists: the client selects no row (no first-enabled fallback)
+        run.C.Halls = WeddingHallTable.Of((1, 1, H(2000001, 1, 100)), (1, 3, H(2000005, 3, 300)));
+        run.C.AddPage("PageSelect");
+        run.Tick();
+        TestContext.Out.WriteLine($"PROBE missing hall={run.C.Hall} idx={h.Get(list, "selectedIndex")}");
+        Assert.That(run.C.Hall, Is.Not.EqualTo(1), "never the first enabled hall by the page itself");
+    }
+
+    [Test]
+    [GameData]
     public void TheSelectedHallBindsEveryRewardItem()
     {
         // FUN_140fe4fb0 (uiweddinghallreservationpageselect.cpp:268): one reward{n} per slot item, no cap

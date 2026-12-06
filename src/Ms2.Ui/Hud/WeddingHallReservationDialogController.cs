@@ -418,7 +418,7 @@ public sealed class WeddingHallReservationDialogController : UiController
     // ---- PageSelect
 
     /// <summary>The select page's vfunc_1: the package's halls as {id, label, enabled} rows (the change mode takes only a class at least the
-    /// booking's), the stored hall or the first enabled one selected.</summary>
+    /// booking's), the kept hall or, with none kept, the first enabled one selected.</summary>
     void SetupSelect()
     {
         var clip = PageClip();
@@ -428,24 +428,20 @@ public sealed class WeddingHallReservationDialogController : UiController
         bool night = WeddingHallTable.IsNight(Time);
         int floor = Mode == ModeChange ? TicketGrade() : 0;
         Host.Invoke(dp, "cleanUp");
-        int selected = -1, first = -1, index = 0;
+        int selected = -1, index = 0;
         foreach (var (id, hall) in Halls.HallsOf(Package))
         {
             bool enabled = hall.Grade >= floor;
             Host.Invoke(dp, "push", Host.Obj(("id", id), ("label", HallName(night ? hall.NightFieldId : hall.FieldId)), ("enabled", enabled)));
-            if (enabled && first < 0) first = index;
-            if (id == Hall) selected = index;
+            // a kept hall is selected by its id only (none when the package lacks it); with none kept, the first enabled one
+            if (Hall != 0 ? id == Hall : enabled && selected < 0) selected = index;
             index++;
         }
-        if (selected < 0) selected = first;
-        if (selected >= 0)
-        {
-            Host.Set(list, "selectedIndex", selected);
-            Host.Invoke(list, "invalidate");
-            Host.Invoke(list, "validateNow");
-            int at = 0;
-            foreach (var (id, _) in Halls.HallsOf(Package)) { if (at++ == selected) { SelectHall(id); break; } }
-        }
+        if (selected >= 0) Host.Set(list, "selectedIndex", selected);
+        // the list's refresh (vfunc_24) makes the movie answer onSelectWeddingHall for the selected row, which shows the hall (setData) and
+        // keeps it; the page does not select the hall itself
+        Host.Invoke(list, "invalidate");
+        Host.Invoke(list, "validateNow");
     }
 
     /// <summary>onSelectWeddingHall: the page shows the hall (setData) and the dialog keeps it (SetHall).</summary>
