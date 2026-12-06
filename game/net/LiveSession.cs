@@ -1487,6 +1487,18 @@ public partial class LiveSession : Node
     public void SendItemSocketScroll(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
     /// <summary>The socket system window's results (RecvOp ItemSocketSystem), read whole by <see cref="ItemSocketSystemPacket.Read"/>.</summary>
     public event Action<ItemSocketSystemPacket> ItemSocketSystemReceived;
+
+    /// <summary>CSceneStateGame::OnItemSocketSystem (@0x14173f550, scenestategame.cpp): with the window open or not, op 9 puts the
+    /// gem in the slot of the item's socket (SetGemInfo) and op 11 takes it out (RemoveGem); the item is the bag's or a worn
+    /// one (FUN_141425750), nothing without it or its socket.</summary>
+    void ApplySocketGem(ItemSocketSystemPacket p)
+    {
+        if (p.Op is not (ItemSocketSystemOp.EquipGemResult or ItemSocketSystemOp.UnequipGemResult)) return;
+        var item = Items.Get(p.Uid) ?? Me.Equips?.FirstOrDefault(w => w != null && w.Uid == p.Uid);
+        if (item?.Socket is not { } socket) return;
+        if (p.Op == ItemSocketSystemOp.EquipGemResult) socket.SetGemInfo(p.Slot, p.Gem);
+        else socket.RemoveGem(p.Slot);
+    }
     /// <summary>The socket system window's sends (SendOp ItemSocketSystem); live only.</summary>
     public void SendItemSocketSystem(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
     /// <summary>The transparency gem setting window's send (SendOp BadgeEquip mode 3); live only.</summary>
@@ -3386,6 +3398,7 @@ public partial class LiveSession : Node
             {
                 var ys = ItemSocketSystemPacket.Read(p.Reader());   // CSceneStateGame::OnItemSocketSystem (@0x14173f550) + UIItemSocketSystemDialog (@0x140f69b50)
                 GD.Print($"live: item socket system op {ys.Op}");
+                ApplySocketGem(ys);
                 ItemSocketSystemReceived?.Invoke(ys);
             }
             else if (game.Is(p, Inbound.ItemRepackage))

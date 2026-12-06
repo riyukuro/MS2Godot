@@ -129,4 +129,17 @@ public class ItemSocketSystemPacketTests {
         var w = new ByteWriter(); w.WriteByte(11); w.WriteLong(11); w.WriteByte(2); w.WriteLong(66); w.WriteByte(0);
         Assert.That(() => ItemSocketSystemPacket.Read(Reader(w)), Throws.Exception);
     }
+
+    // CItemSocket::SetGemInfo / RemoveGem (itemsocket.cpp:532, :564), what the scene state's op 9 / 11 does to the item
+    [Test] public void SocketGemPutInAndTakenOut() {
+        var s = new ItemSocket { MaxSlot = 3 };
+        s.Gems.Add(new SocketGem()); s.Gems.Add(new SocketGem());
+        Assert.That(s.SetGemInfo(2, new SocketGem { GemId = 40200001 }), Is.False);      // past the open slots
+        Assert.That(s.SetGemInfo(0, null), Is.False);
+        Assert.That(s.SetGemInfo(1, new SocketGem { GemId = 40200001 }), Is.True);
+        Assert.That(s.Gems[1].GemId, Is.EqualTo(40200001));
+        Assert.That(s.RemoveGem(1)?.GemId, Is.EqualTo(40200001));
+        Assert.That((s.Gems.Count, s.Gems[1]?.GemId), Is.EqualTo((2, (int?)0)));
+        Assert.That(s.RemoveGem(5), Is.Null);
+    }
 }

@@ -144,6 +144,22 @@ public sealed class ItemSocket {
         foreach (var g in Gems) if (g != null && g.GemId != 0) filled++;
         return filled < open;
     }
+
+    /// <summary>CItemSocket::SetGemInfo (itemsocket.cpp:532): the gem put in open slot <paramref name="index"/>; false for no gem
+    /// or a slot past the open ones. The stats are rebuilt from the slots where they are read.</summary>
+    public bool SetGemInfo(int index, SocketGem gem) {
+        if (gem == null || index < 0 || index >= Gems.Count) return false;
+        Gems[index] = gem;
+        return true;
+    }
+
+    /// <summary>CItemSocket::RemoveGem (itemsocket.cpp:564): the gem of open slot <paramref name="index"/> taken out, an empty gem
+    /// put in its place; null when the slot is past the open ones or holds nothing.</summary>
+    public SocketGem RemoveGem(int index) {
+        if (index < 0 || index >= Gems.Count || Gems[index] is not { } gem) return null;
+        Gems[index] = new SocketGem();
+        return gem;
+    }
 }
 
 /// <summary>TSocketGemStoneInfo: the gem id, the bind (TSocketGemStoneBind::Read :37) and the lock (TSocketGemStoneLock :51).</summary>
