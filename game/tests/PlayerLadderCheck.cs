@@ -165,11 +165,12 @@ public partial class PlayerLadderCheck : Node3D
         Take(OverFloor);
         Expect(pc.State == Player.MoveState.Ladder, $"fall start: {pc.State} after the take, want Ladder");
         Steps(15);
+        float off = pc.GlobalPosition.Y;   // the held height the fall starts at (a kept floor start would send about 0)
         SetUsable(false);
         Steps(120);
         float h = pc.LastFallHeight;
-        Expect(pc.GlobalPosition.Y < 5f && h > OverFloor.Y - 30f && h < OverFloor.Y + 30f,
-            $"fall start: off the ladder at {OverFloor.Y} onto the floor (y {pc.GlobalPosition.Y:0.#}) sent {h:0.#}, want about {OverFloor.Y}");
+        Expect(pc.GlobalPosition.Y < 5f && Mathf.Abs(h - off) < 30f,
+            $"fall start: off the ladder at y {off:0.#} onto the floor (y {pc.GlobalPosition.Y:0.#}) sent {h:0.#}, want about {off:0.#}");
     }
 
     /// <summary>The portal move (MyPC::FUN_141528e50, mypc.cpp:2738-2791) with a push running: m_pushControl.Reset() (:2758)
