@@ -211,7 +211,7 @@ public sealed partial class LapenshardUpgradeTabPage : LapenshardTabPage
     {
         if (root != null) PanelCallback(name, args);                 // the panels first, their results ignored
         if (root == null || !HasPlayer) return false;
-        if (name.Equals("OnAction", StringComparison.OrdinalIgnoreCase))
+        if (Is(name, ActionCall))
         {
             if (!Owner.CanUse()) return true;
             if (args is { Length: > 0 })
@@ -226,14 +226,14 @@ public sealed partial class LapenshardUpgradeTabPage : LapenshardTabPage
             }
             return true;
         }
-        if (name.Equals("OnFillIngredientDebug", StringComparison.OrdinalIgnoreCase))
+        if (Is(name, FillIngredientDebugCall))
         {
             // state 1, CInputKeyHandler::IsDebugMode and a source, else unanswered (0); then Lapenshard mode 6
             if (State != StateSelect || !DebugMode() || Source == null) return false;
             Owner.Send?.Invoke(new LapenshardFillIngredientDebug(Source.ItemId, SaleRateRead));
             return true;
         }
-        if (name.Equals("OnProcessingComplete", StringComparison.OrdinalIgnoreCase))
+        if (Is(name, ProcessingCompleteCall))
         {
             State = StateDone;
             Notify(0xc);

@@ -154,7 +154,7 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
         if (name.Equals("notifySlotUse", StringComparison.OrdinalIgnoreCase) && args is { Length: > 1 } && args[0] is string sn
             && Rt.ToInt32(args[1]) == 1 && (ParseItemSlot(sn, out _) || ParseSlot(sn, out _)))
             return Owner != null && Owner.Model != null && Owner.Model.HasLocalPlayer && RightClickSlot(sn);   // no local player: vfunc_14 returns 0
-        if (!name.Equals("OnUnmountEquipSlot", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!Is(name, UnmountEquipSlotCall)) return false;
         if (Owner?.Model == null || !Owner.Model.HasLocalPlayer) return false;   // vfunc_6 returns 0 without a local player
         if (!Owner.CanUse()) return true;
         int slot = args is { Length: > 0 } ? (int)Rt.ToUint32(args[0]) : 0;

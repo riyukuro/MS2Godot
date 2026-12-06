@@ -24,6 +24,14 @@ public abstract class LapenshardTabPage
     public virtual void Notify(int ev) { }
     /// <summary>vfunc_6: a callback of the page's movie (true: handled).</summary>
     public virtual bool OnCallback(string name, object[] args) => false;
+    /// <summary>The callbacks the pages take (the window's vfunc_28 hands them to the current page first, compared as the
+    /// client's _stricmp): the equip tab's vfunc_6 (@0x140c5e140), the upgrade tab's panels' vfunc_8 (@0x140c63ad0 source,
+    /// @0x140c642b0 ingredient) and the upgrade tab's vfunc_6 (@0x140c68500); uilapenshardsystemdialog.cpp:609, 1207, 1333, 1725-1758.</summary>
+    protected const string UnmountEquipSlotCall = "OnUnmountEquipSlot", SelectSourceItemCall = "OnSelectSourceItem",
+        SelectIngredientItemCall = "OnSelectIngredientItem", ActionCall = "OnAction", FillIngredientDebugCall = "OnFillIngredientDebug",
+        ProcessingCompleteCall = "OnProcessingComplete";
+    /// <summary>The client's _stricmp of a callback name.</summary>
+    protected static bool Is(string name, string call) => name.Equals(call, StringComparison.OrdinalIgnoreCase);
     /// <summary>vfunc_1: the dialog closes.</summary>
     public virtual void Destroy() { }
     /// <summary>The binding of a slot of the page's bags (null: not the page's).</summary>

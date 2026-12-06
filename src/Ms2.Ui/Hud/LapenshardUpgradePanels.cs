@@ -473,9 +473,9 @@ public sealed partial class LapenshardUpgradeTabPage
     /// <summary>The panels' vfunc_8 callbacks (the tab's vfunc_6 runs them before its own, ignoring what they return).</summary>
     void PanelCallback(string name, object[] args)
     {
-        if (name.Equals("OnSelectSourceItem", StringComparison.OrdinalIgnoreCase) && State <= 1 && args is { Length: > 0 })
+        if (Is(name, SelectSourceItemCall) && State <= 1 && args is { Length: > 0 })
             SelectSourceItem((int)Rt.ToInt32(args[0]));
-        else if (name.Equals("OnSelectIngredientItem", StringComparison.OrdinalIgnoreCase) && State == 1 && args is { Length: > 0 })
+        else if (Is(name, SelectIngredientItemCall) && State == 1 && args is { Length: > 0 })
             SelectIngredientItem((int)Rt.ToInt32(args[0]));
     }
 }
