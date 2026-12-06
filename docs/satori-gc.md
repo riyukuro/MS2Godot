@@ -78,6 +78,21 @@ load.
 `MS2_GC_COMPACT_ON_LOAD=0` turns it off, and the game then keeps Satori's default mode too: low latency mode without the
 compaction is the one that grows.
 
+The stock GC (the fallback, and the mobile builds) runs the same collection under the loading screen. Its full
+collections never move the large object heap, so the dead tables, buffers and documents a load leaves there stay as
+holes; the aggressive collection compacts them and gives the memory back. One warp out of the first town and back
+(two covered loads, same build, compaction on and off):
+
+| data | compaction | pauses under the loading screen ms | RSS MB | GC committed MB | large object heap MB (free in it) |
+|---|---|---|---|---|---|
+| KMS | on | 495, 284 | 2499 | 557 | 108 (0) |
+| KMS | off | - | 2859 | 850 | 275 (189) |
+| GMS2 | on | 354, 252 | 2489 | 568 | 105 (0) |
+| GMS2 | off | - | 2846 | 887 | 306 (2) |
+
+The pauses are longer than Satori's: the machine was loaded (load average 20 to 27 on 32 cores) and the stock GC moves
+the large objects too. No frame of play is drawn during them.
+
 The numbers come from scripted runs of 58 to 78 minutes of play on KMS data and 70 to 102 on GMS2 data (the combat
 route above twice: warps, menus, waves of monsters), two at a time side by side. Pauses count only time outside the
 loading screen; frame time is the median over the run. Host load is the median load average of the machine during the
