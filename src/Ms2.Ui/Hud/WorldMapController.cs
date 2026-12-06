@@ -296,6 +296,14 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         return f;
     }
 
+    /// <summary>
+    /// Told the tile images <see cref="BuildWorldTiles"/> queued, in the order <see cref="Process"/> hands them to the movie
+    /// (the sealed image for a field not visited, else the normal one, as <see cref="TileObject"/> gives them): the host reads
+    /// the files on a worker meanwhile, five a frame being drawn from the queue. Port-only; the client reads each tile in
+    /// its frame (GFxImageLoader::LoadProtocolImage).
+    /// </summary>
+    public Action<IReadOnlyList<string>> TilesQueued;
+
     /// <summary>SendRequestWorldmapMode0 (:1140); offline the answer comes at once.</summary>
     void SendRequestWorldmapMode0()
     {
@@ -557,6 +565,12 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
             }
             WorldMapTable.Sort(sorted, (a, b) => a.TileType == b.TileType ? a.Distance < b.Distance : a.TileType < b.TileType);
             foreach (var t in sorted) queue.AddLast(t);
+        }
+        if (TilesQueued != null)
+        {
+            var images = new List<string>(queue.Count);
+            foreach (var t in queue) images.Add(visited.Contains(t.FieldId) ? t.NormalImage : t.SealedImage);
+            TilesQueued(images);
         }
         Host.Invoke("precalculateSize", minX, maxX, minY, maxY);
         Host.Invoke("setInitalPos", cur.X, cur.Y, cur.Z, cur.Size);

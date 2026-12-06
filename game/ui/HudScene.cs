@@ -2883,6 +2883,7 @@ public partial class HudScene : Node, IUiStageHost
     Ms2.Ui.Hud.WorldMapController worldMapSide;     // kept between opens, as the client keeps the dialog (the island indices)
     static Ms2.Ui.WorldMap.WorldMapTable worldMapTable;    // WorldMapManager, read once
     static Ms2.Ui.WorldMap.FieldMissionTable fieldMissionTable;    // CFieldMissionTable, read once
+    UiAssets.ImageReadAhead worldMapTileReads;    // the open's tile files read on a worker (WorldMapController.TilesQueued)
 
     bool WorldMapOpen => worldMap != null && worldMapSide?.IsClosed == false;
     Action unwatchWorldMap;
@@ -3040,7 +3041,19 @@ public partial class HudScene : Node, IUiStageHost
             worldMapSide.ServerUnixTime = () => Ms2Godot.Net.LiveSession.Instance?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             // CGameOption etc displayEpicQuest / displayWorldQuestV2 / displayRepeatQuest: the quest log's settings
             worldMapSide.QuestDisplayOptions = () => questLogSide is { } q ? (q.DisplayEpic, q.DisplayWorld, q.DisplayRepeat) : (true, true, true);
-            worldMapSide.Unloaded += () => { worldMap?.Host.Unload(); worldMap?.QueueFree(); worldMap = null; };
+            // the tiles the open queued, read on a worker while the movie takes five a frame; the ones no frame took go at the close
+            worldMapSide.TilesQueued = images =>
+            {
+                var entries = new List<string>(images.Count);
+                foreach (var url in images) entries.Add(Ms2.Ui.ChatEmoticons.ChatEmoticonTable.ResourceImageEntry(url));
+                worldMapTileReads ??= new UiAssets.ImageReadAhead();
+                assets.PrefetchImages(entries, worldMapTileReads);
+            };
+            worldMapSide.Unloaded += () =>
+            {
+                if (worldMapTileReads != null) { assets.DropPrefetched(worldMapTileReads); worldMapTileReads = null; }
+                worldMap?.Host.Unload(); worldMap?.QueueFree(); worldMap = null;
+            };
         }
         // DAT_143ab3078, the found-taxi list the taxi tiles read (FUN_141b5ee80)
         var foundTaxis = new HashSet<uint>(data.FoundTaxis.Count);
