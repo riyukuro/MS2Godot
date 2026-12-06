@@ -459,7 +459,7 @@ public sealed class WeddingHallReservationDialogController : UiController
         var item = new List<(string, object)> { ("price", MeratText(SlotPrice(h))) };
         binder?.Clear();
         binder ??= new ItemSlotBinder(Model, "UIWeddingHallReservationPageSelect");
-        for (int i = 0; i < h.Rewards.Count && i < 5; i++)
+        for (int i = 0; i < h.Rewards.Count; i++)   // one reward{n} per slot item (FUN_140fe4fb0, no cap)
             item.Add(($"reward{i}", binder.BindNewItem(h.Rewards[i].ItemId, h.Rewards[i].Rarity, h.Rewards[i].Count)));
         Host.Invoke(clip, "setData", Host.Obj(
             ("name", HallName(night ? h.NightFieldId : h.FieldId)),

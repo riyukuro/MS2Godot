@@ -199,13 +199,13 @@ public class WeddingHallReservationDialogTests
         public WeddingAction Last => Sent.LastOrDefault() as WeddingAction;
     }
 
-    static Run Start(int mode, WeddingManagerState m, Func<int, bool> coupon = null, WeddingTable table = null)
+    static Run Start(int mode, WeddingManagerState m, Func<int, bool> coupon = null, WeddingTable table = null, WeddingHallTable halls = null)
     {
         var run = new Run();
         var model = Model();
         run.C = new WeddingHallReservationDialogController
         {
-            Manager = m, Halls = Halls(), Table = table ?? new WeddingTable(), Now = () => Now, CharacterId = () => Own,
+            Manager = m, Halls = halls ?? Halls(), Table = table ?? new WeddingTable(), Now = () => Now, CharacterId = () => Own,
             HallName = id => "map" + id, Send = run.Sent.Add, Notice = run.Notices.Add, ShowError = run.Errors.Add,
             EndTalk = () => run.Ended++, HasCoupon = coupon ?? (_ => false), ShowBill = run.Bills.Add,
             Package = 1, Mode = mode,
@@ -236,6 +236,20 @@ public class WeddingHallReservationDialogTests
         run.C.LowerCutGlobalY = () => -1;
         run.C.Layout(1280, 720);
         Assert.That((Rt.ToNumber(h.Get(h.Entity, "x")), Rt.ToNumber(h.Get(h.Entity, "y"))), Is.EqualTo(((double)(int)((1280 - (int)width) * 0.5f), 0.0)), "top centre");
+    }
+
+    [Test]
+    [GameData]
+    public void TheSelectedHallBindsEveryRewardItem()
+    {
+        // FUN_140fe4fb0 (uiweddinghallreservationpageselect.cpp:268): one reward{n} per slot item, no cap
+        var tables = Model().Tables;
+        int itemId = new[] { tables.WeddingProposeItemId, 11600482, 20000001 }.First(id => tables.Items.Get(id) != null);
+        var rewards = Enumerable.Range(0, 7).Select(_ => new WeddingHallTable.RewardItem(itemId, 1, 1)).ToArray();
+        var halls = WeddingHallTable.Of((1, 1, H(2000001, 1, 100) with { Rewards = rewards }), (1, 2, H(2000003, 2, 200)));
+        var run = Start(0, Manager(), halls: halls);
+        Assert.That(run.C.Hall, Is.EqualTo(1));
+        Assert.That(run.C.Model.ItemSlots.Keys.Count(k => k.StartsWith("UIWeddingHallReservationPageSelect_", StringComparison.Ordinal)), Is.EqualTo(7));
     }
 
     [Test]
