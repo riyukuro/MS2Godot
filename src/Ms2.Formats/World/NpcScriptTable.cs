@@ -123,7 +123,7 @@ public sealed class NpcScriptTable
 
     readonly Dictionary<int, Npc> npcs = new();
     readonly Dictionary<int, List<Script>> monologues = new();     // s_npcAlt
-    readonly Dictionary<long, string> strings = new();
+    readonly ScriptStrings strings;
     public int Count => npcs.Count;
     public IEnumerable<Npc> AllNpcs() => npcs.Values;
     public int StringCount => strings.Count;
@@ -131,6 +131,8 @@ public sealed class NpcScriptTable
     public string ScriptText(long id) => strings.TryGetValue(id, out var v) ? v : "";
     /// <summary>Every $script:N$ text.</summary>
     public IEnumerable<string> ScriptTexts => strings.Values;
+    /// <summary>The $script:N$ text of an id as loaded (null text read as empty).</summary>
+    internal bool TryScriptText(long id, out string text) => strings.TryGetValue(id, out text);
     readonly GameStrings gameText;
     ReservedWords words;
 
@@ -176,14 +178,75 @@ public sealed class NpcScriptTable
         // language's text wins, but a localisation marker it holds for a row it has no translation for (the en folder's
         // SCRIPTNPCFUNCTION_1205093910002285_NAME:[F]UnlimitedEnchant, the limit break npc's page) takes the next language's
         // real text, as GameStrings.Table does; a marker no language has a real text for is no text, never the raw key
+        var load = new Dictionary<long, string>();
         foreach (var prefix in new[] { "scriptnpc", "scriptquest" })
             foreach (var k in text.Rows(prefix))
             {
                 if (!long.TryParse((string)k.Attribute("id"), out long sid)) continue;
                 string name = (string)k.Attribute("name");
-                if (!strings.TryGetValue(sid, out string had) || (GameStrings.IsUntranslated(had) && !GameStrings.IsUntranslated(name))) strings[sid] = name;
+                if (!load.TryGetValue(sid, out string had) || (GameStrings.IsUntranslated(had) && !GameStrings.IsUntranslated(name))) load[sid] = name;
             }
-        foreach (long sid in strings.Where(kv => GameStrings.IsUntranslated(kv.Value)).Select(kv => kv.Key).ToList()) strings.Remove(sid);
+        foreach (long sid in load.Where(kv => GameStrings.IsUntranslated(kv.Value)).Select(kv => kv.Key).ToList()) load.Remove(sid);
+        strings = new ScriptStrings(load);
+    }
+
+    /// <summary>
+    /// The $script:N$ texts kept as one block of text with the ids in order beside it: no string object or table entry per
+    /// text (about 60k of them, most read only when a talk shows them). The block is UTF-8 or UTF-16, whichever is smaller
+    /// for the data's language, so a text comes back exactly as loaded; it is made only when a page asks for it.
+    /// </summary>
+    internal sealed class ScriptStrings
+    {
+        readonly long[] ids;
+        readonly int[] starts;      // ids.Length + 1 offsets into text or utf8
+        readonly char[] text;
+        readonly byte[] utf8;
+
+        public ScriptStrings(Dictionary<long, string> all)
+        {
+            ids = all.Keys.ToArray();
+            Array.Sort(ids);
+            long chars = 0, bytes = 0;
+            foreach (var v in all.Values)
+            {
+                chars += v?.Length ?? 0;
+                bytes += v == null ? 0 : System.Text.Encoding.UTF8.GetByteCount(v);
+            }
+            starts = new int[ids.Length + 1];
+            bool wide = bytes > 2 * chars;
+            if (wide) text = new char[chars]; else utf8 = new byte[bytes];
+            int at = 0;
+            for (int i = 0; i < ids.Length; i++)
+            {
+                starts[i] = at;
+                var v = all[ids[i]] ?? "";
+                if (wide) { v.CopyTo(text.AsSpan(at)); at += v.Length; }
+                else at += System.Text.Encoding.UTF8.GetBytes(v, utf8.AsSpan(at));
+            }
+            starts[ids.Length] = at;
+        }
+
+        public int Count => ids.Length;
+        internal bool Wide => text != null;
+        /// <summary>Every text, in id order, each made as it is read.</summary>
+        public IEnumerable<string> Values
+        {
+            get { for (int i = 0; i < ids.Length; i++) yield return At(i); }
+        }
+
+        public bool TryGetValue(long id, out string value)
+        {
+            int i = Array.BinarySearch(ids, id);
+            if (i < 0) { value = null; return false; }
+            value = At(i);
+            return true;
+        }
+
+        string At(int i)
+        {
+            int a = starts[i], n = starts[i + 1] - a;
+            return text != null ? new string(text, a, n) : System.Text.Encoding.UTF8.GetString(utf8, a, n);
+        }
     }
 
     /// <summary>

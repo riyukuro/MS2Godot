@@ -199,7 +199,35 @@ public sealed partial class NpcTalk : Node
     }
     public NpcTalk() { }
 
-    static NpcScriptTable Scripts(PackSet packs) => scripts ??= new NpcScriptTable(packs, new GameStrings(packs, GameOptions.StringLanguage), e => FeatureElements.IsAvailable(packs, e));
+    static System.Threading.Tasks.Task<NpcScriptTable> scriptsRead;
+    static readonly object scriptsGate = new();
+
+    static NpcScriptTable NewScripts(PackSet packs, string language) =>
+        new NpcScriptTable(packs, new GameStrings(packs, language), e => FeatureElements.IsAvailable(packs, e));
+
+    /// <summary>Builds the npc script table on a worker while the field builds: the first talk check (the talk key's
+    /// FindTalkable, the mouse pick) reads it, and its build (every script file and the script strings) takes about half a
+    /// second, so it does not run on that frame. A read that fails is built again by that check, as before.</summary>
+    public static void PrefetchScripts(PackSet packs)
+    {
+        string language = GameOptions.StringLanguage;
+        lock (scriptsGate)
+            if (scripts == null && scriptsRead == null)
+                scriptsRead = System.Threading.Tasks.Task.Run(() => NewScripts(packs, language));
+    }
+
+    static NpcScriptTable Scripts(PackSet packs)
+    {
+        if (scripts is { } done) return done;
+        System.Threading.Tasks.Task<NpcScriptTable> read;
+        lock (scriptsGate) read = scriptsRead;
+        NpcScriptTable table = null;
+        if (read != null)
+            try { table = read.GetAwaiter().GetResult(); } catch { }
+        table ??= NewScripts(packs, GameOptions.StringLanguage);
+        lock (scriptsGate) { scripts ??= table; scriptsRead = null; }
+        return scripts;
+    }
 
     /// <summary>The client's quest data (QuestDataTable), loaded once.</summary>
     public static QuestTable ClientQuests(PackSet packs)

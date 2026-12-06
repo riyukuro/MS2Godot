@@ -37,6 +37,10 @@ public class PoolThreadEngineCallTests
             "Precompiled.AssemblyDirs) and its log lines go through EngineCalls (DataCache, UiCode, Precompiled.Compile too)"),
         new("scripts/world/FieldContents.cs", "Npcs(packs); Regions(packs);", null,
             "src tables; the options (whose first load calls the engine) are read on the main thread first"),
+        new("scripts/world/NpcTalk.cs", "Task.Run(() => NewScripts(packs, language))", null,
+            "PrefetchScripts, the npc script table read ahead of the first talk check: NpcScriptTable, GameStrings and " +
+            "FeatureElements (Ms2.Formats, PackSet reads: no engine); the string language (an options read) is taken on the " +
+            "main thread first, and a failed read is built again on the main thread at the first use"),
         new("scripts/NavDebug.cs", "FieldNavigation.Load(", null,
             "Ms2.Navigation (no engine); the folder is globalized on the main thread"),
         new("ui/UiAssets.cs", "ui.Dependency(k)", null,
