@@ -32,6 +32,9 @@ public sealed class ItemData
     public bool RemakeDisable;
     /// <summary>ItemProperty rePackingLimitCount and rePackingItemConsumeCount (itemdatastruct.cpp:1140).</summary>
     public int RePackingLimitCount, RePackingItemConsumeCount;
+    /// <summary>ItemProperty rePackingScrollID (itemdatastruct.cpp:1146): the repack scroll ids split at ','; with feature 0x84
+    /// (GlobalTransferType) globalRePackingScrollID is split in after them (XmlSplit appends). Empty: any scroll.</summary>
+    public int[] RePackingScrollIds = Array.Empty<int>();
     public int SocketDataId;
     /// <summary>ItemProperty gearScore and unlimitedEnchantMaxGrade (itemdatastruct.cpp:1137-1139): the item level inputs
     /// (<see cref="ItemLevels"/>).</summary>
@@ -236,6 +239,12 @@ public sealed class ItemData
             Bool(p, "remakeDisable", ref d.RemakeDisable);
             Int(p, "rePackingLimitCount", ref d.RePackingLimitCount);
             Int(p, "rePackingItemConsumeCount", ref d.RePackingItemConsumeCount);
+            if (globalTransferType && p.Attribute("globalRePackingLimitCount") != null) Int(p, "globalRePackingLimitCount", ref d.RePackingLimitCount);
+            if (globalTransferType && p.Attribute("globalRePackingItemConsumeCount") != null)
+                Int(p, "globalRePackingItemConsumeCount", ref d.RePackingItemConsumeCount);
+            if ((string)p.Attribute("rePackingScrollID") is { Length: > 0 } scrolls) d.RePackingScrollIds = SplitIds(scrolls);
+            if (globalTransferType && (string)p.Attribute("globalRePackingScrollID") is { Length: > 0 } globalScrolls)
+                d.RePackingScrollIds = [.. d.RePackingScrollIds, .. SplitIds(globalScrolls)];
             Int(p, "socketDataId", ref d.SocketDataId);
             Int(p, "gearScore", ref d.GearScore);
             Int(p, "unlimitedEnchantMaxGrade", ref d.UnlimitedEnchantMaxGrade);
@@ -741,6 +750,8 @@ public sealed class ItemData
     }
 
     /// <summary>_wtol / atoi: the leading number, 0 when there is none.</summary>
+    /// <summary>XmlSplit(str, arr, ","): each piece at ',' as a number.</summary>
+    static int[] SplitIds(string s) => s.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(Atoi).ToArray();
     internal static int Atoi(string s) => TryScanInt(s, out long v) ? (int)v : 0;
 }
 

@@ -1402,6 +1402,33 @@ public sealed partial class GameTables
         }
         return socketScrolls.TryGetValue(id, out var r) ? r : null;
     }
+    Dictionary<int, Ms2.Ui.Items.ItemRepackingScrollData> repackingScrolls;
+    /// <summary>CItemRePackingScrollTable::GetData (itemrepackingscrolldata.cpp): Load (@0x14061d130, :83) reads
+    /// Table/itemRePackingScroll.xml's &lt;rePackingScroll&gt; rows that IsElementAvailable keeps (the locale and the feature):
+    /// id, minLv and maxLv as unsigned shorts, the rank and slot lists split at ',' (XmlTokenList), petType (XmlGetBool, tinyxmlhelper.cpp:218,
+    /// m_nPet 1 when it reads 1); the last row of an id kept (SetAt); null for no row. Read on first use.</summary>
+    public Ms2.Ui.Items.ItemRepackingScrollData RepackingScroll(int id)
+    {
+        if (repackingScrolls == null)
+        {
+            // built whole, then published by one write: a thread that finds the field set reads every row (GameTables.Shared)
+            var built = new Dictionary<int, Ms2.Ui.Items.ItemRepackingScrollData>();
+            if (TableXml("itemrepackingscroll.xml")?.Root is { Name.LocalName: "ms2" } root)
+                foreach (var e in root.Elements("rePackingScroll"))
+                {
+                    if (!FeatureElements.IsAvailable(packs, e)) continue;
+                    static uint[] List(string s) => (s ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+                        .Select(t => (uint)Ms2.Ui.Items.ItemData.Atoi(t)).ToArray();
+                    int Num(string name) => Ms2.Ui.Items.ItemData.Atoi((string)e.Attribute(name) ?? "");
+                    bool pet = Ms2.Ui.Skills.Xml.GetBool(e, "petType", false);
+                    int key = Num("id");
+                    built[key] = new Ms2.Ui.Items.ItemRepackingScrollData(key, (ushort)Num("minLv"), (ushort)Num("maxLv"),
+                        List((string)e.Attribute("rank")), List((string)e.Attribute("slot")), pet);
+                }
+            repackingScrolls = built;
+        }
+        return repackingScrolls.TryGetValue(id, out var r) ? r : null;
+    }
     Dictionary<int, (int SalaryType, int Salary)> maidInfos;
     /// <summary>CMaidInfoTable::Find (maid.cpp:447): Load (:420) reads Table/MaidProperty.xml's &lt;Property&gt; rows by MaidID,
     /// each with its salary from CPriceTable::GetSalary (pricetable.cpp:66; LoadSalary :143 reads Table/MaidSalary.xml's
