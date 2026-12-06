@@ -78,7 +78,7 @@ public sealed class ManufactureDialogController : UiController, IMessageBoxListe
     public Func<long, bool> HasMerat = _ => false;
     public Func<long, bool> HasRedMerat = _ => false;
     /// <summary>CubeMapInformationService::FUN_1410d2fb0(home, workbench type, &amp;code): whether the home has the workbench
-    /// cube and its code. STILL-OPEN: no home cube census on this side, so a workbench recipe reads as missing.</summary>
+    /// cube and its code (the count; <see cref="CubeCellMap.WorkbenchCount"/>). Unset: no cube map, so none.</summary>
     public Func<int, (bool Ok, int Code)> Workbench = _ => (false, 0);
 
     bool FeatureOn(int id) => Feature != null ? Feature(id) : Model?.IsFeatureEnabled(id) == true;

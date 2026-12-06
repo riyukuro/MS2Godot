@@ -798,6 +798,19 @@ public partial class LiveSession
     /// ones (field48 set by CreateCube, not the map's own cubes). 0 without a field.</summary>
     public int PlacedCubeCount => FieldCubeCells()?.PlacedKeys.Count ?? 0;
 
+    /// <summary>The manufacture dialog's workbench check: CubeMapInformationService::FUN_1410d2fb0(DAT_143ab2820, category)
+    /// (uimanufacturedialog.cpp:689, manufacturemanager.cpp:327) on the field's cube map: the own account's plot, the cube map's
+    /// map id (f1b0), the field's indoor flag and UGC map. Ok when the count is above 0.</summary>
+    public (bool Ok, int Code) Workbench(int category)
+    {
+        var cells = FieldCubeCells();
+        if (cells == null) return (false, 0);
+        int n = cells.WorkbenchCount(accountId, category, CubeMap?.MapId ?? 0, CurrentFieldData()?.IsIndoor == true, UgcMaps(),
+            fieldEntry.Current?.MapId ?? 0, workbenchIconOf);
+        return (n > 0, n);
+    }
+    static readonly System.Func<int, int> workbenchIconOf = id => ItemDataOf(id)?.IconCode ?? 0;
+
     Ms2.Ui.CubeCellMap FieldCubeCells() => triggerField != null && IsInstanceValid(triggerField) ? triggerField.Cubes?.Cells : null;
 
     /// <summary>The loaded field's plot tables (CubeMapInformationService fe8 / f138) for the plot window; null without a field.</summary>

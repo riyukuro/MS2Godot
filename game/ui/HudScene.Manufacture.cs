@@ -104,6 +104,7 @@ public partial class HudScene
             CountByTag = (tag, rarity) => Ms2.Ui.Shop.ShopController.CountItemsByTag(live.Items.All, t.Items, tag, item => itemUse?.Error(item) ?? 11, rarity),
             HasMerat = cost => hudModel.HasLocalPlayer && Ms2.Ui.Shop.CurrencyWallet.Merat(hudModel.Player) >= cost,
             HasRedMerat = cost => hudModel.HasLocalPlayer && hudModel.Player.RedMerat >= cost,
+            Workbench = live.Workbench,
         };
         c.SetNpcAndManufactureId(pendingManufactureNpc, pendingManufactureId);
         var m = manufactureDialogMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));

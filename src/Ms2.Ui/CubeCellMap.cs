@@ -272,6 +272,41 @@ public sealed class CubeCellMap : ICubeCells
     public long OwnerIdOf(int group, int floor) => Plots.FindOwner(group, floor)?.OwnerId ?? 0;
 
     /// <summary>
+    /// CubeMapInformationService::FUN_1410d2fb0 (@0x1410d2fb0, cubemapinformationservice_3.cpp:3525-3560): how many workbench
+    /// cubes of the category the owner's plot holds. 0 without the field's UGC map (f218 = GetUGCMap(field id), :428). The map
+    /// cubes' groups (fd8, a std::map, so the lowest group first) are walked to the first one whose owner in the cube owner
+    /// table (FindCubeOwner(f138, group, f1b0)) is <paramref name="ownerId"/> and that f218 lists; its height is the house
+    /// height indoors (f2fc), else the group's heightLimit. Every map cube key of that group counts the cells 1 to the height
+    /// above it whose cube (GetCubeAtCell: none while away) has an item of the category (GetIconCode); then the walk stops.
+    /// </summary>
+    public int WorkbenchCount(long ownerId, int category, int mapId, bool indoor, Ms2.Formats.World.UgcMapTable ugcMaps, int fieldId,
+        Func<int, int> iconCodeOf)
+    {
+        if (ugcMaps == null || !ugcMaps.HasMap(fieldId)) return 0;
+        int group = 0;
+        bool found = false;
+        foreach (var g in groupKeys.Keys)
+        {
+            if (found && g >= group) continue;
+            if (Plots.FindOwner(g, mapId) is not { } owner || owner.OwnerId != ownerId) continue;
+            if (ugcMaps.GroupOf(fieldId, g) is not { }) continue;
+            group = g;
+            found = true;
+        }
+        if (!found) return 0;
+        int height = indoor ? Height : ugcMaps.HeightLimitOf(fieldId, group);
+        int count = 0;
+        foreach (int key in groupKeys[group])
+        {
+            var c = CubeCell.Unpack(key);
+            for (int h = 1; h <= height; h++)
+                if (TryCubeItemAtKey(CubeCell.Key(c.X, c.Y, c.Z + h), out var item) && item != null && iconCodeOf(item.ItemId) == category)
+                    count++;
+        }
+        return count;
+    }
+
+    /// <summary>
     /// FUN_1410d23f0 (@0x1410d23f0, :2101-2114): the build height of (group, floor): 0 without a row in the cube owner table;
     /// indoors (f208->IsIndoor) the house height (f2fc); outdoors the f218 group's heightLimit, f218 being the field's UGC
     /// map (<see cref="Ms2.Formats.World.UgcMapTable.HeightLimitOf"/>); null outdoors without the table.
