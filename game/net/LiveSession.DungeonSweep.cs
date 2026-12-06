@@ -124,8 +124,9 @@ public partial class LiveSession
                         hud.SubmitChatLine("/kill all mob"); kills++; await frames(60 * 4); continue;
                     }
                     if (FieldId != boxField) { boxField = FieldId ?? -1; boxAt = 0; tried.Clear(); }
-                    // a shown portal into one of the room's fields not walked yet (the boss field past the first one)
-                    var next = Portals?.All.FirstOrDefault(p => p.Shown && p.HasBox && p.TargetMap != 0 && p.TargetMap != FieldId
+                    // an enabled portal into one of the room's fields not walked yet (the boss field past the first one); PortalAction
+                    // takes a portal on its glow (PortalEnable) alone, so a hidden one still moves (the Golden Tower floors' exits)
+                    var next = Portals?.All.FirstOrDefault(p => p.Glow && p.HasEntity && p.HasBox && p.TargetMap != 0 && p.TargetMap != FieldId
                         && row.Fields.Contains(p.TargetMap) && !visited.Contains(p.TargetMap));
                     if (next != null && hud.GetTree().GetFirstNodeInGroup(World.FieldContents.Group) is World.FieldContents fc && fc.StandInPortal(next.Id))
                     {
