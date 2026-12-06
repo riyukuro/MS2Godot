@@ -651,10 +651,11 @@ public class CubeEditPacketTests
     [Test]
     public void TheEditOpsHaveTheirNumbersOnKmsAndGms2()
     {
-        // commonfiles/opcodes.h: SendOp RequestCube 0x37, HomeAction 0x90; the GMS2 table keeps both numbers
+        // commonfiles/opcodes.h: SendOp RequestCube 0x37, HomeAction 0x90; the GMS2 table keeps RequestCube and sends
+        // HomeAction at 0x91, where the upstream server reads it
         Assert.That(ProtocolProfile.Kms2525.Number(Outbound.RequestCube), Is.EqualTo(0x37));
         Assert.That(ProtocolProfile.Kms2525.Number(Outbound.HomeAction), Is.EqualTo(0x90));
         Assert.That(ProtocolProfile.Gms2.Number(Outbound.RequestCube), Is.EqualTo(0x37));
-        Assert.That(ProtocolProfile.Gms2.Number(Outbound.HomeAction), Is.EqualTo(0x90));
+        Assert.That(ProtocolProfile.Gms2.Number(Outbound.HomeAction), Is.EqualTo(0x91));
     }
 }
