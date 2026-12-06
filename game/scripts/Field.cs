@@ -639,6 +639,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Restore();
         IsLoaded = true;
         LoadComplete = true;
+        NifCache.FieldLoaded();   // the props of a field left before the previous one go now, not after their lifetime
         Loaded?.Invoke();
     }
 

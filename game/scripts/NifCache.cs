@@ -25,6 +25,12 @@ namespace Ms2Godot;
 /// CNifLoadingService rule at class 5 (DependTime), the class of the field's palette textures (MS2DefaultTexturePalette,
 /// ms2scenegraphservice.cpp:177/184 -> FindTexture @0x141553eb0 / AddTexture @0x1415540f0). The render-device-lost skip
 /// (DAT_143ae1f20) has no counterpart here.
+/// <para>
+/// A field load also sweeps (<see cref="FieldLoaded"/>): the client's SceneGraphService drops a field entity's asset once no
+/// entity uses it, so the props of a field left behind do not wait out the lifetime here either. An entry of classes 3 to 5
+/// that no field holds and that was not used since the previous field load (the field before this one, and anything used
+/// while standing in it) goes at once; the previous field's stay, so a hop back to it loads from the cache.
+/// </para>
 /// </summary>
 public static class NifCache
 {
@@ -42,12 +48,14 @@ public static class NifCache
         public CacheClass Class;
         public double LastUse;
         public int Leases;          // models: the fields that use it
+        public int Field;           // the field load count at its last use (FieldLoaded)
     }
 
     static readonly Dictionary<(PackSet, string), Entry> models = new();
     static readonly Dictionary<(PackSet, string), Entry> textures = new();
     static readonly List<(PackSet, string)> dropped = new();
     static double lastSweep = double.NaN;
+    static int fieldLoads;
     static bool ticking;
 
     /// <summary>
@@ -80,7 +88,7 @@ public static class NifCache
         var e = Find(textures, packs, key, cls);
         if (e != null) return (Texture2D)e.Data;
         var t = load();
-        if (t != null) textures[(packs, key)] = new Entry { Data = t, Class = cls, LastUse = Clock() };
+        if (t != null) textures[(packs, key)] = new Entry { Data = t, Class = cls, LastUse = Clock(), Field = fieldLoads };
         return t;
     }
 
@@ -93,7 +101,7 @@ public static class NifCache
         {
             var v = load();
             if (v == null) return null;
-            models[(packs, key)] = e = new Entry { Data = v, Class = cls, LastUse = Clock() };
+            models[(packs, key)] = e = new Entry { Data = v, Class = cls, LastUse = Clock(), Field = fieldLoads };
         }
         lease?.Hold(e);
         return (T)e.Data;
@@ -112,6 +120,7 @@ public static class NifCache
         StartTicking();
         if (!d.TryGetValue((packs, key), out var e)) return null;
         e.LastUse = Clock();
+        e.Field = fieldLoads;
         if (cls < e.Class) e.Class = cls;
         return e;
     }
@@ -154,6 +163,29 @@ public static class NifCache
         }
         foreach (var k in dropped) textures.Remove(k);
         dropped.Clear();
+    }
+
+    /// <summary>
+    /// A field has loaded (Field's EndLoad): drops the entries of classes 3 to 5 that nothing holds (no field's lease, a
+    /// texture no material refers to) and that were last used before the previous field load, then counts this load. The
+    /// timed sweep is unchanged.
+    /// </summary>
+    public static void FieldLoaded()
+    {
+        int keepFrom = fieldLoads - 1;
+        foreach (var (k, e) in models)
+            if (e.Data == null || (e.Leases <= 0 && e.Class >= CacheClass.OtherSkill && e.Field < keepFrom)) dropped.Add(k);
+        foreach (var k in dropped) models.Remove(k);
+        dropped.Clear();
+        foreach (var (k, e) in textures)
+        {
+            if (e.Data is not Texture2D t || !GodotObject.IsInstanceValid(t)) { dropped.Add(k); continue; }
+            if (t.GetReferenceCount() > 1) e.Field = fieldLoads;
+            else if (e.Class >= CacheClass.OtherSkill && e.Field < keepFrom) dropped.Add(k);
+        }
+        foreach (var k in dropped) textures.Remove(k);
+        dropped.Clear();
+        fieldLoads++;
     }
 
     static bool Expired(Entry e, double now) => e.Class switch
