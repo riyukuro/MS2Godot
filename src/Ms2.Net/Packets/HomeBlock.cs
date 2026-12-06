@@ -33,7 +33,7 @@ public sealed record HomeBlockEntry(long Id, long AccountId, long CharacterId, s
 }
 
 /// <summary>
-/// HomeBlock (RecvOp 0x138, GMS2 0x13A): CSceneStateGame::OnHomeBlock @0x14173fc00 (scenestategame.cpp:5437) runs
+/// HomeBlock (RecvOp 0x138; the GMS2 client has none): CSceneStateGame::OnHomeBlock @0x14173fc00 (scenestategame.cpp:5437) runs
 /// HomeBlockManager::OnPacket (@0x140a46b90, homeblockmanager.cpp:56), a u8 mode: 4 the list (i32 count, the entries),
 /// 2 one added (an entry), 3 one removed (i64 id), 5 a memo changed (i64 id, the memo), 6 a result (i32). Another mode reads
 /// nothing.

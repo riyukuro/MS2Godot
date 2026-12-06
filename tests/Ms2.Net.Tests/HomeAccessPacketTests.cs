@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Maple2.PacketLib.Tools;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
@@ -30,7 +31,9 @@ public class HomeAccessPacketTests {
         In(Inbound.HomeAction, 0xEA, 0xEC);
         In(Inbound.HomeInvite, 0xF8, 0xFA);
         In(Inbound.PlayerHost, 0x105, 0x107);
-        In(Inbound.HomeBlock, 0x138, 0x13A);
+        Assert.That(ProtocolProfile.Kms2525.Number(Inbound.HomeBlock), Is.EqualTo((ushort) 0x138));
+        Assert.That(ProtocolProfile.Gms2.TryInbound(0x13A, out _), Is.False, "the GMS2 client has no handler past 0x131");
+        Assert.Throws<KeyNotFoundException>(() => ProtocolProfile.Gms2.Number(Inbound.HomeBlock));
         Out(Outbound.HomeBlock, 0xC1, 0xC3);
         Out(Outbound.RequestHome, 0x51, 0x52);
     }

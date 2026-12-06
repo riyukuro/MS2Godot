@@ -4,8 +4,10 @@ namespace Ms2.Net;
 /// The GMS2 opcode numbers (client version 12), keyed by the same Inbound / Outbound members the KMS2 profile uses. Source: the
 /// Maple2 upstream server's SendOp table (server to client, our Inbound) and RecvOp table (client to server, our Outbound),
 /// Maple2.Server.Core/Constants. A member upstream has no row for stays unmapped, so the profile throws KeyNotFoundException for it
-/// exactly as for any unknown op: Inbound.DataPatch, Inbound.UserChatItemLink, Inbound.UserSkinColor, Inbound.AdventurerBar, Inbound.NpcSkillSpread, Inbound.TermTag, Outbound.PersonalInfoAgreement and Outbound.ItemCompare.
+/// exactly as for any unknown op: Inbound.DataPatch, Inbound.UserChatItemLink, Inbound.UserSkinColor, Inbound.AdventurerBar, Inbound.NpcSkillSpread, Inbound.TermTag, Inbound.HomeBlock, Outbound.PersonalInfoAgreement and Outbound.ItemCompare.
 /// TermTag and ItemCompare are absent from the GMS2 client itself as well: it has no TermTagManagerCli and no UIItemCreateDialog class.
+/// HomeBlock has no GMS2 handler: the GMS2 CSceneStateGame switch (0x140c0814f, eax-9 against 0x128) ends at 0x131, so the KMS 0x138
+/// with the +2 shift lands past it and the client drops the packet.
 /// </summary>
 static class Gms2Opcodes {
     public static readonly Dictionary<Inbound, ushort> InboundNumbers = new() {
@@ -69,7 +71,6 @@ static class Gms2Opcodes {
         [Inbound.HomeInvite] = 0xFA,     // recv 0xf8 -> 0xfa HomeInvite (confirmed, shift 2; upstream InviteToHome)
         [Inbound.PlayerHost] = 0x107,    // recv 0x105 -> 0x107 PlayerHost (by-model, shift 2); upstream SendOp PlayerHost
         [Inbound.TreeWatering] = 0x11A,  // recv 0x118 -> 0x11a TreeWatering (by-model, shift 2)
-        [Inbound.HomeBlock] = 0x13A,     // recv 0x138 -> 0x13a HomeBlock (shift 2; the upstream server sends none)
         [Inbound.Mentoring] = 0x10C,
         [Inbound.DailyReset] = 0x10D,    // inferred: the Maple2 server's GMS2 list has Mentor 0x10C and SkillBookTree 0x10E with 0x10D unnamed between
         [Inbound.Survival] = 0x11B,
