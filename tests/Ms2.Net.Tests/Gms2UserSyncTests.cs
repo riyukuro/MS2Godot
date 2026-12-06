@@ -104,13 +104,58 @@ public class Gms2UserSyncTests {
 
     [Test] public void AGms2BitOneRecordReachesTheSyncRecordAsTheMarker() {
         // no recorded inbound record has bit 1 (vec3 + name), so one is built by hand and round-tripped through the GMS2 layout
-        var rec = new StateSync { State = 1, Flags = StateSync.Flag.Flag2, Flag5Vec = new System.Numerics.Vector3(1.5f, -2f, 30f), Flag5Text = "Marker_A" };
+        var rec = new StateSync { State = 1, Gms2Wire = true, Flags = StateSync.Flag.Flag2, Flag5Vec = new System.Numerics.Vector3(1.5f, -2f, 30f), Flag5Text = "Marker_A" };
         var w = new ByteWriter(); rec.WriteGms2(w);
         var back = StateSync.ReadGms2(new ByteReader(w.ToArray()));
         var r = SyncRecord.From(back, ProtocolProfile.Gms2);
         Assert.That((r.MarkerName, r.MarkerOffset, r.HoldTargetId), Is.EqualTo(("Marker_A", new System.Numerics.Vector3(1.5f, -2f, 30f), 0)));
         // the same flags mean something else on KMS (bit 1 = an i32): From does not read a marker there
         Assert.That(SyncRecord.From(new StateSync { Flags = StateSync.Flag.Flag2, Flag2Value = 3 }).MarkerName, Is.EqualTo(""));
+    }
+
+    static readonly byte[] Couple = { 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 128, 63, 0, 0, 0, 64, 0, 0, 64, 64, 0, 0, 128, 64, 0, 0, 160, 64, 0, 0, 192, 64 };
+
+    static StateSync RoundTripGms2(StateSync rec, out byte flags) {
+        var w = new ByteWriter(); rec.WriteGms2(w);
+        var bytes = w.ToArray(); flags = bytes[2];
+        var r = new ByteReader(bytes);
+        var back = StateSync.ReadGms2(r);
+        Assert.That(r.Available, Is.EqualTo(0));
+        return back;
+    }
+
+    [Test] public void KmsFormRecordsGoOutWithTheGms2FlagBits() {
+        // the GMS2 flag setter 0x14047c7f0: bit 0 skill + level, bit 1 marker, bit 2 held/attached actor, bit 3 animation, bit 5 couple
+        var glide = RoundTripGms2(new StateSync { State = 30, Flags = StateSync.Flag.Flag1 | StateSync.Flag.Flag2 | StateSync.Flag.Flag3, Flag1Value = 10000001, Flag2Value = 77, Flag3Value = 2, SyncNumber = 9 }, out var gf);
+        Assert.That((gf, glide.Flag1Value, glide.Flag3Value, glide.SyncNumber), Is.EqualTo(((byte) 1, 10000001, (short) 2, 9)));   // the glide id has no GMS2 bit
+        var marker = RoundTripGms2(new StateSync { State = 1, Flags = StateSync.Flag.Flag5 | StateSync.Flag.Animation, Flag5Vec = new System.Numerics.Vector3(1, 2, 3), Flag5Text = "M", AnimationName = "Idle_A", SyncNumber = 4 }, out var mf);
+        Assert.That((mf, marker.Flag5Text, marker.Flag5Vec.Z, marker.AnimationName, marker.SyncNumber), Is.EqualTo(((byte) 0x0A, "M", 3f, "Idle_A", 4)));
+        var attached = RoundTripGms2(new StateSync { State = 1, Flags = StateSync.Flag.Flag6, Flag6Value = 1234, Flag6Text = "Bip01", SyncNumber = 5 }, out var af);
+        Assert.That((af, attached.Flag2Value, attached.Flag2Text, attached.SyncNumber), Is.EqualTo(((byte) 4, 1234, "Bip01", 5)));
+    }
+
+    [Test] public void ACoupleRecordCarriesItsFieldsInBitFiveBeforeTheSyncNumber() {
+        var rec = new StateSync { State = 58, SyncNumber = 0x01020304, SpecialTail = Couple };
+        var w = new ByteWriter(); rec.WriteGms2(w); var bytes = w.ToArray();
+        Assert.That(bytes[2], Is.EqualTo((byte) 0x20));
+        Assert.That(bytes.AsSpan(bytes.Length - 4 - Couple.Length, Couple.Length).ToArray(), Is.EqualTo(Couple));
+        Assert.That(BitConverter.ToInt32(bytes, bytes.Length - 4), Is.EqualTo(0x01020304));
+        var back = RoundTripGms2(rec, out _);
+        Assert.That((back.SyncNumber, back.SpecialTail), Is.EqualTo((0x01020304, Couple)));
+        // read back as a GMS2 record it goes out unchanged
+        var again = new ByteWriter(); back.WriteGms2(again);
+        Assert.That(again.ToArray(), Is.EqualTo(bytes));
+    }
+
+    [Test] public void AGms2RecordWithBitFiveReadsTheSyncNumberAfterTheCoupleFields() {
+        var w = new ByteWriter();
+        w.WriteByte(1); w.WriteByte(0); w.WriteByte(0x20);
+        w.WriteShort(1); w.WriteShort(2); w.WriteShort(3); w.WriteShort(0); w.WriteByte(0);
+        w.WriteShort(0); w.WriteShort(0); w.WriteShort(0); w.WriteByte(0); w.WriteShort(0); w.WriteShort(0);
+        w.WriteBytes(Couple); w.WriteInt(77);
+        var r = new ByteReader(w.ToArray());
+        var s = StateSync.ReadGms2(r);
+        Assert.That((s.SyncNumber, s.SpecialTail, r.Available), Is.EqualTo((77, Couple, 0)));
     }
 
     static byte[] Write(UserSyncOut o) { var w = new ByteWriter(); o.Write(w, ProtocolProfile.Gms2); return w.ToArray(); }

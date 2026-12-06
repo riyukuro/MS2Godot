@@ -74,11 +74,14 @@ public sealed class StateSync {
     /// <summary>
     /// The GMS2 outbound record (UserSync 0x12 / RideSync 0x42), read off all 654k recorded ones: state, sub state, then the flags byte
     /// directly (KMS has it after the unknown fields), and the payloads it names. Bit 0: i32 + i16 before the position; the rest after
-    /// the unknown i16: bit 1 vec3 + string, bit 2 i32 + string, bit 3 string, bit 4 i32 + string. Bit 5 has no payload of its own.
-    /// Then the sync number and the state's special tail as in KMS. The caller adds the record's client tick and, GMS2 only, its server tick.
+    /// the unknown i16: bit 1 vec3 + string, bit 2 i32 + string, bit 3 string, bit 4 i32 + string, bit 5 the couple emotion's
+    /// i32, i32, u8, vec3, vec3 (StateSyncObject Read 0x14047c4d0, bit 5 at 0x14047c703, before the sync number; the GMS2 client has
+    /// no CoupleEmotion subclass, so state 58 has no tail after it). Then the sync number and the special tail of states 60, 69 and 71.
+    /// The couple payload is kept in <see cref="SpecialTail"/>, the field state 58 keeps it in on KMS. The caller adds the record's
+    /// client tick and, GMS2 only, its server tick. The flags stay the GMS2 bits (<see cref="Gms2Wire"/>).
     /// </summary>
     public static StateSync ReadGms2(ByteReader r) {
-        var s = new StateSync { State = r.ReadByte(), SubState = r.ReadByte() };
+        var s = new StateSync { State = r.ReadByte(), SubState = r.ReadByte(), Gms2Wire = true };
         s.Flags = (Flag) r.ReadByte();
         int f = (int) s.Flags;
         if ((f & 1) != 0) { s.Flag1Value = r.ReadInt(); s.Flag3Value = r.ReadShort(); }
@@ -89,10 +92,18 @@ public sealed class StateSync {
         if ((f & 4) != 0) { s.Flag2Value = r.ReadInt(); s.Flag2Text = r.ReadUnicodeString(); }
         if ((f & 8) != 0) s.AnimationName = r.ReadUnicodeString();
         if ((f & 16) != 0) { s.Flag6Value = r.ReadInt(); s.Flag6Text = r.ReadUnicodeString(); }
+        if ((f & 32) != 0) s.SpecialTail = r.ReadBytes(CoupleBytes);
         s.SyncNumber = r.ReadInt();
-        s.ReadSpecialTail(r);
+        if (s.State != 58) s.ReadSpecialTail(r);
         return s;
     }
+
+    /// <summary>The couple emotion's fields: i32, i32, u8, vec3, vec3.</summary>
+    const int CoupleBytes = 4 + 4 + 1 + 12 + 12;
+
+    /// <summary>Read by <see cref="ReadGms2"/>: <see cref="Flags"/> holds the GMS2 bits and the payload fields as that reader fills
+    /// them. A record built in the KMS form (the live movement, the guide) leaves it false and is mapped on the way out.</summary>
+    public bool Gms2Wire;
 
     void ReadSpecialTail(ByteReader r) {
         int start = r.Position;
@@ -105,11 +116,23 @@ public sealed class StateSync {
         if (r.Position > start) SpecialTail = r.Buffer.AsSpan(start, r.Position - start).ToArray();
     }
 
+    /// <summary>
+    /// The GMS2 record. A <see cref="Gms2Wire"/> record goes out as it was read. A KMS-form record has its bits mapped as the GMS2
+    /// flag setter 0x14047c7f0 sets them: bit 0 for the skill (KMS bit 0, written with the KMS bit 2 level), bit 1 for the marker
+    /// (KMS bit 4), bit 2 for the held or attached actor (KMS bit 5, i32 + node), bit 3 for the animation name, bit 5 for a state 58
+    /// couple payload (the KMS tail after the sync number). The KMS bit 1 value (the glide id) has no GMS2 bit and is not sent.
+    /// </summary>
     public void WriteGms2(ByteWriter w) {
-        int f = (int) Flags;
-        // a live hold record (state 32) carries the target in the KMS bit 5 (Flag6); GMS2 sends it in bit 2 (flags 0x05, no recording has 0x25)
-        bool hold = State == 32 && (f & 32) != 0;
-        if (hold) f = (f & ~32) | 4;
+        int k = (int) Flags;
+        bool couple = (Gms2Wire ? (k & 32) != 0 : State == 58) && SpecialTail.Length == CoupleBytes;
+        int f;
+        int bit2Value; string bit2Text;
+        if (Gms2Wire) { f = k & ~32; bit2Value = Flag2Value; bit2Text = Flag2Text; }
+        else {
+            f = ((k & (1 | 4)) != 0 ? 1 : 0) | ((k & 16) != 0 ? 2 : 0) | ((k & 32) != 0 ? 4 : 0) | (k & 8);
+            bit2Value = Flag6Value; bit2Text = Flag6Text;
+        }
+        if (couple) f |= 32;
         w.WriteByte(State); w.WriteByte(SubState); w.WriteByte((byte) f);
         if ((f & 1) != 0) { w.WriteInt(Flag1Value); w.WriteShort(Flag3Value); }
         w.WriteShort(Position.X); w.WriteShort(Position.Y); w.WriteShort(Position.Z);
@@ -118,11 +141,12 @@ public sealed class StateSync {
         w.WriteShort(Speed.X); w.WriteShort(Speed.Y); w.WriteShort(Speed.Z);
         w.WriteByte(Unknown1); w.WriteShort(Rotation2); w.WriteShort(Unknown3);
         if ((f & 2) != 0) { w.WriteFloat(Flag5Vec.X); w.WriteFloat(Flag5Vec.Y); w.WriteFloat(Flag5Vec.Z); w.WriteUnicodeString(Flag5Text ?? ""); }
-        if ((f & 4) != 0) { w.WriteInt(hold ? Flag6Value : Flag2Value); w.WriteUnicodeString((hold ? Flag6Text : Flag2Text) ?? ""); }
+        if ((f & 4) != 0) { w.WriteInt(bit2Value); w.WriteUnicodeString(bit2Text ?? ""); }
         if ((f & 8) != 0) w.WriteUnicodeString(AnimationName ?? "");
         if ((f & 16) != 0) { w.WriteInt(Flag6Value); w.WriteUnicodeString(Flag6Text ?? ""); }
+        if (couple) w.WriteBytes(SpecialTail);
         w.WriteInt(SyncNumber);
-        if (SpecialTail.Length > 0) w.WriteBytes(SpecialTail);
+        if (!couple && State is 60 or 69 or 71 && SpecialTail.Length > 0) w.WriteBytes(SpecialTail);
     }
 }
 
