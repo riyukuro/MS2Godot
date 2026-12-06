@@ -273,8 +273,9 @@ public sealed class PackSet : IDisposable
     /// <summary>The pool of the encoded bytes a read decrypts in. Not ArrayPool.Shared: that one keeps an array per thread
     /// and per core for each size, freed only by gen2 collections a minute after its last use, so a burst of reads on all
     /// cores (a field load) left ~95 MB of buffers held on a 32-core box. This one keeps at most 4 arrays of each size up
-    /// to 4 MB (under 32 MB in all); an entry encoded larger gets a new array.</summary>
-    internal static readonly ArrayPool<byte> Buffers = ArrayPool<byte>.Create(4 << 20, 4);
+    /// to 4 MB (under 32 MB in all); an entry encoded larger gets a new array. Its arrays of 128 KB and more are kept weakly
+    /// (<see cref="Cache.SparePool{T}"/>): a full collection after the load frees them, where the plain pool held them all.</summary>
+    internal static readonly ArrayPool<byte> Buffers = new Cache.SparePool<byte>(4 << 20, 4);
 
     static int FastAes(in PackIndex.Head h, Encryption flag, Span<byte> src, out bool decoded)
     {
