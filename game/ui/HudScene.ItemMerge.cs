@@ -132,6 +132,18 @@ public partial class HudScene
         return true;
     }
 
+    /// <summary>A click on the choice panel's old or new option radio (m_mold.fusionOptionSelect.oldOption / newOption, the
+    /// movie's "UIItemMergeOptionDialog_OptionGroup"); the merge button then sends onMergeSelectOption(selectedIndex == 1).</summary>
+    public bool ItemMergeChooseScripted(bool keepNew)
+    {
+        if (!ItemMergeOpenScripted()) return false;
+        var h = itemMergeMovie.Host;
+        var radio = h.Get(h.Get(h.Get(h.Entity, "m_mold"), "fusionOptionSelect"), keepNew ? "newOption" : "oldOption");
+        if (Ms2.Avm2.Rt.IsNullish(radio)) return false;
+        h.Set(radio, "selected", true);
+        return true;
+    }
+
     /// <summary>The movie's m_merging: set by onMerge, cleared when the result animation ends (onShowResult).</summary>
     public bool ItemMergeBusyScripted() =>
         ItemMergeOpenScripted() && Ms2.Avm2.Rt.ToBoolean(itemMergeMovie.Host.Get(itemMergeMovie.Host.Entity, "m_merging"));

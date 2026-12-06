@@ -380,6 +380,33 @@ public class ItemMergeOptionDialogTests
 
     [GameData]
     [Test]
+    public void AfterTheMoldAnimationTheButtonSendsTheRadioChoice()
+    {
+        // mode 4 (uiitemmergeoptiondialog.cpp:906-907): selectOption (the old option's radio selected, doMerge and
+        // doSelectOption set), then onMerge plays the mold; its end (onShowResult -> updateBag) clears doMerge while the mold
+        // is on "show", so the button's onClickMerge takes the radio branch: onMergeSelectOption(selectedIndex == 1)
+        var r = new Rig();
+        r.Add(1, merged: true); r.Add(2);
+        r.C.OnPacket(new ItemMergePacket(0) { Sub = 0 });
+        r.Picked(1, 2);
+        r.C.OnPacket(new ItemMergePacket(4) { Normal = 4, Value = 10 });
+        var h = r.Host;
+        int ticks = 0;
+        for (; ticks < 2000 && Rt.ToBoolean(h.Get(h.Entity, "m_merging")); ticks++) h.Player.Tick();
+        Assert.That(Rt.ToBoolean(h.Get(h.Entity, "m_merging")), Is.False, $"the mold animation ended ({ticks} ticks)");
+        var merge = h.Child("m_merge");
+        Assert.That(Rt.ToBoolean(h.Get(h.Get(merge, "data"), "doMerge")), Is.False, "doMerge cleared by updateBag");
+        var select = h.Get(h.Get(h.Entity, "m_mold"), "fusionOptionSelect");
+        if (Rt.IsNullish(select)) Assert.Ignore("this data's merge movie has no option choice panel (m_mold.fusionOptionSelect)");
+        Assert.That(Rt.ToBoolean(h.Get(h.Get(select, "oldOption"), "selected")), Is.True, "selectOption picks the old option");
+        h.Set(h.Get(select, "newOption"), "selected", true);
+        r.Sent.Clear();
+        h.Invoke(merge, "dispatchEvent", h.RT.Construct(h.RT.GetClass("flash.events.MouseEvent"), new object[] { "click" }));
+        Assert.That(r.Sent.Select(Hex), Is.EqualTo(new[] { Hex(ItemMergeRequest.ChoiceOf(1)) }), "the new option kept");
+    }
+
+    [GameData]
+    [Test]
     public void ResultIsPhaseSixAndClearsTheTalk()
     {
         var r = new Rig();

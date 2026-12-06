@@ -5686,7 +5686,7 @@ public partial class LiveSession
                         hud.EnchantCloseScripted(); await frames(30);
                         break;
                     }
-                    case "enhmerge":      // enhmerge:<gear>:<crystal>: the inventory's button opens the window; the gear picked (the server's mode 1 lists the crystal), the crystal picked (mode 2 preview), onMerge (mode 5 result); a second merge on the merged gear asks first, the server's mode 4 choice is answered by onMergeSelectOption(true)
+                    case "enhmerge":      // enhmerge:<gear>:<crystal>: the inventory's button opens the window; the gear picked (the server's mode 1 lists the crystal), the crystal picked (mode 2 preview), onMerge (mode 5 result); a second merge on the merged gear asks first, the server's mode 4 choice is answered by the new option's radio and the button
                     {
                         int gear = int.Parse(a[1]), crystal = int.Parse(a[2]);
                         long g = await Give(gear, " --rarity 3");
@@ -5756,7 +5756,9 @@ public partial class LiveSession
                                 Log("choice");
                                 Check($"merge 2: the server's mode 4 put the old and new options up (phase 4), a crystal taken ({c0} -> {Count(crystal)})", hud.ItemMergeStateScripted().Phase == 4 && Count(crystal) < c0);
                                 Shot("enh_merge_choice.png");
-                                GD.Print($"live: combat merge keep new: {(hud.ItemMergeCallScripted("onMergeSelectOption", true) ? "raised" : "no window")}");
+                                // the player's path: the new option's radio, then the button (its doMerge is cleared once the mold is on "show")
+                                bool chose = hud.ItemMergeChooseScripted(true);
+                                GD.Print($"live: combat merge keep new: {(chose && hud.ItemMergePressScripted() ? "radio picked, pressed" : "no window")}");
                             }
                             await until(() => hud.ItemMergeStateScripted().Phase == 6, 60 * 5); await frames(90);
                             Log($"round {round} result");
