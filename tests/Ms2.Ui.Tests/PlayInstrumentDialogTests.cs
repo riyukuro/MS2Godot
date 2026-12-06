@@ -248,6 +248,26 @@ public class PlayInstrumentDialogTests
         Assert.That(r.M.PcSub, Is.EqualTo(InstrumentManager.StateIdle));
     }
 
+    /// <summary>OnPerformEnd @0x140d098a0 (instrumentmanager.cpp:1008-1030): the local score's end (dialog, state 0x7d) runs
+    /// before the Release that lifts the music fade.</summary>
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_score_end_runs_before_the_music_fade_lifts(string set)
+    {
+        var r = Open(set);
+        var order = new List<string>();
+        r.M.MusicDuck = on => order.Add(on ? "duck" : "unduck");
+        r.M.PcStateChanged += s => order.Add("state " + s);
+        r.M.ScorePlayEnded += () => order.Add("ended");
+        r.C.OnCallback("OnSelectTab", new object[] { 1 });
+        r.C.OnCallback("OnItemDragEnd", new object[] { 1, Slot(ScoreUidA), null });
+        r.C.OnCallback("onPlayNote", Array.Empty<object>());
+        r.M.OnPacket(new InstrumentMessage.ScoreStart(0, 0, 5, default, 100, 40, 0, false, ""));
+        order.Clear();
+        r.M.OnPacket(new InstrumentMessage.Stop(0, 5, true));
+        Assert.That(order, Is.EqualTo(new[] { "ended", "state " + InstrumentManager.StateIdle, "unduck" }));
+    }
+
     /// <summary>UpdateSlotCount @0x14100f1f0: the ensemble shows one slot and empties the others; solo shows the instrument's count.
     /// SetMode ends with it (uiplayinstrumentdialog.cpp:1160).</summary>
     [TestCaseSource(nameof(Sets))]

@@ -355,7 +355,11 @@ public sealed partial class InstrumentManager
         SetPcState(StateIdle);
     }
 
-    /// <summary>OnPerformStart(owner, start, end, remote) @0x140d09710.</summary>
+    /// <summary>
+    /// OnPerformStart(owner, start, end, remote) @0x140d09710 (instrumentmanager.cpp:973-1006): for the local owner the score
+    /// starts (left at once by StopPerform when the player left state 0x2f), then the AddRef for every owner. STILL-OPEN: the
+    /// platform's vfunc_52(scoreUid, remote) and the ensemble's auto-play pane 0x4f07 SetMode(5).
+    /// </summary>
     void OnPerformStart(int owner, int start, int end, bool remote)
     {
         if (owner == LocalObjectId())
@@ -368,15 +372,22 @@ public sealed partial class InstrumentManager
         AddRef();
     }
 
-    /// <summary>OnPerformEnd(owner) @0x140d098a0.</summary>
+    /// <summary>
+    /// OnPerformEnd(owner) @0x140d098a0 (instrumentmanager.cpp:1008-1030): for the local owner the score ends (performing off,
+    /// score uid 0, the dialog's OnScorePlayEnd, state 0x7d, remote off); the Release of the score's AddRef runs last, for
+    /// every owner. STILL-OPEN: the owner's animation speed reset FUN_14165ebb0(1.0) first (it undoes PlayEvents' tempo
+    /// speed, which is not ported) and the platform's vfunc_53(scoreUid, remote).
+    /// </summary>
     void OnPerformEnd(int owner)
     {
+        if (owner == LocalObjectId())
+        {
+            Performing = false; ScoreUid = 0;
+            ScorePlayEnded?.Invoke();
+            SetPcState(StateIdle);
+            Remote = false;
+        }
         Release();
-        if (owner != LocalObjectId()) return;
-        Performing = false; ScoreUid = 0;
-        ScorePlayEnded?.Invoke();
-        SetPcState(StateIdle);
-        Remote = false;
     }
 
     /// <summary>Stop(): leave the instrument.</summary>
