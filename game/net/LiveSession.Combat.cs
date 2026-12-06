@@ -6388,6 +6388,8 @@ public partial class LiveSession
                     int kill = 0;
                     // the mesos before the first kill: a meso the player stands on is picked as it lands, before the run to the drops
                     long mesoStart = mesoDelta;
+                    // the bag the same: an item the player stands on is picked as it lands, so the run's own baseline already holds it
+                    long bagStart = BagSum(live);
                     for (; kill < most && !mine.Any(IsItem); kill++)
                     {
                         int added = npcs;
@@ -6440,7 +6442,7 @@ public partial class LiveSession
                     }
                     await until(() => BagSum(live) != bag0 || !items.Any(), 60 * 5); await frames(90);
                     live.PickupKeyHeld = false;
-                    if (!mesoOnly) Check($"the bag took the item ({bag0} -> {BagSum(live)}; held {string.Join(" ", items.Select(i => $"{i.ItemId}:{live.Items.All.Where(e => e.Id == i.ItemId).Sum(e => (long)e.Amount)}"))})", items.Count > 0 && BagSum(live) > bag0);
+                    if (!mesoOnly) Check($"the bag took the item ({bagStart} -> {bag0} -> {BagSum(live)}; held {string.Join(" ", items.Select(i => $"{i.ItemId}:{live.Items.All.Where(e => e.Id == i.ItemId).Sum(e => (long)e.Amount)}"))})", items.Count > 0 && BagSum(live) > bagStart);
                     if (mine.Any(d => d.IsMeso)) Check($"the meso count changed ({mesoDelta - mesoStart}, {mesoDelta - meso0} on the run)", mesoDelta > mesoStart);
                     Shot(tag + "_picked.png");
                     GD.Print($"live: combat bag: {(hud.OpenInventoryScripted() ? "open" : "refused")}");
