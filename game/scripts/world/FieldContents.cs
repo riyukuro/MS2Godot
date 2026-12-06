@@ -245,7 +245,13 @@ public partial class FieldContents : Node3D
 
     /// <summary>The map with only the entities read after Start: the build has placed the rest (props, cubes, actors,
     /// npc spawns, portals), and a town's full entity list is tens of MB held for the field's life.</summary>
-    static FieldMap KeptAfterBuild(FieldMap map) => new() { XBlockName = map.XBlockName, Entities = map.Entities.Where(KeptAfterBuild).ToList() };
+    static FieldMap KeptAfterBuild(FieldMap map)
+    {
+        var kept = new List<FieldEntity>();
+        foreach (var e in map.Entities)
+            if (KeptAfterBuild(e)) kept.Add(e);
+        return new FieldMap { XBlockName = map.XBlockName, Entities = kept };
+    }
 
     /// <summary>An entity a later reader of <see cref="Map"/> takes: the minimap's taxi station and map objects (HudScene
     /// IsModel: the model or a mixin of that name), its trigger marks (MinimapIcons.TriggerMarkModels) and the interact
