@@ -2209,6 +2209,7 @@ public partial class LiveSession : Node
         UserConditions.Clear();
         ItemBoxes.Clear();
         Snowmen.Clear();
+        FinishPaybacks.Clear();
         ReactorRules.Clear();
         TreeWaterings.Clear();
         // the adventure level, quest, item, trophy, title and key table loads among them
@@ -3543,6 +3544,8 @@ public partial class LiveSession : Node
             }
             else if (game.Is(p, Inbound.TaskEvent))
                 OnTaskEvent(TaskEventMessage.Read(p.Reader()));   // CSceneStateGame::FUN_141736240 (scenestategame.cpp:1890)
+            else if (game.Is(p, Inbound.Payback))
+                OnPayback(PaybackMessage.Read(p.Reader()));   // PaybackManagerClient::OnPaybackPacket (networkservice.cpp:717)
             else if (game.Is(p, Inbound.WaterGunSkill))
                 OnWaterGunSkill(WaterGunSkillMessage.Read(p.Reader()));   // CSceneStateGame::OnWaterGunSkill (scenestategame.cpp:1967)
             else if (game.Is(p, Inbound.TermTag))

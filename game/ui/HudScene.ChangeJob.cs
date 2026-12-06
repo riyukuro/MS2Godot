@@ -44,7 +44,8 @@ public partial class HudScene
         || def.EnabledBy == "UIDailyMissionDialog::FUN_140bffff0" && DailyMissionController.CanOpen(hudModel)
         || def.EnabledBy == "UIMentoringDialog::IsAvailable" && Mentoring().IsAvailable()
         || def.EnabledBy == "UILevelUpPackageDialog::HasOpenPackageQuest" && Ms2Godot.Net.LiveSession.Instance is { } pk
-           && LevelUpPackageController.HasOpenPackageQuest(pk.LevelUpPackage, QuestLogSource()?.State);
+           && LevelUpPackageController.HasOpenPackageQuest(pk.LevelUpPackage, QuestLogSource()?.State)
+        || def.EnabledBy == "UIPaybackDialog::IsPaybackAvailable" && PaybackAvailable();
 
     /// <summary>The sub job's start quest, for the menu's FUN_14193b4a0.</summary>
     int ChangeJobStartQuest() => hudModel.HasLocalPlayer ? ChangeJobs().GetStartQuestId(LocalJobs().SubJob) : 0;

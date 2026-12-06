@@ -42,6 +42,7 @@ public static class GameMenuBindings
         GameMenuActions.ToggleFamePointBoard, GameMenuActions.ToggleDungeonSearch, GameMenuActions.ToggleArena,
         GameMenuActions.ToggleAttend, GameMenuActions.ToggleMentoring, GameMenuActions.SelectCharacter, GameMenuActions.GameEnd, GameMenuActions.WorldChampion,
         GameMenuActions.LevelUpPackage, GameMenuActions.TogglePetSystem, GameMenuActions.ToggleUgcShop, GameMenuActions.ToggleUgcDesign,
+        GameMenuActions.TogglePayback,
     };
 
     /// <summary>Entries whose click does nothing yet, by entry id, with the client handler and the reason.</summary>
@@ -66,7 +67,6 @@ public static class GameMenuBindings
         [57] = "coupledance: dialog 0x4f71 is not ported",
         [60] = "collectitemgroupevent: dialog 0x4f81 is not ported",
         [61] = "bingoevent: dialog 0x4f83 is not ported",
-        [62] = "payback: dialog 0x4f93 is not ported",
         [64] = "longtermattendgift: dialog 0x4f98 is not ported",
     };
 
@@ -120,6 +120,7 @@ public static class GameMenuBindings
         GameMenuActions.ToggleAttend => 0x4eb8,
         GameMenuActions.ToggleUgcShop => 0x4ec1,
         GameMenuActions.ToggleUgcDesign => 0x4e69,
+        GameMenuActions.TogglePayback => PaybackDialogController.UiId,
         null => def.UiId,
         _ => 0,
     };

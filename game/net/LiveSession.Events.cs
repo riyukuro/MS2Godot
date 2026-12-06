@@ -12,6 +12,45 @@ public partial class LiveSession
     /// <summary>The running snowman event (CGameRule::GetSnowman), kept across fields, cleared with a new game scene.</summary>
     public readonly HeldEventContexts<SnowmanEvent> Snowmen = new(e => e.Id);
 
+    /// <summary>The running FinishPayback events (GameEventManagerCli::IsEnabled(L"FinishPayback")), kept across fields.</summary>
+    public readonly HeldEventContexts<FinishPaybackEvent> FinishPaybacks = new(e => e.Id);
+
+    /// <summary>PaybackManagerClient (the merat payback state), session-lived; its table loads with the game tables.</summary>
+    public PaybackManager Payback => payback ??= MakePayback();
+    PaybackManager payback;
+    bool? paybackFeature;
+
+    PaybackManager MakePayback()
+    {
+        var packs = Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir);
+        var tables = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage);
+        return new PaybackManager
+        {
+            Table = tables.Payback,
+            FeatureEnabled = PaybackFeature,
+            EventHeld = () => FinishPaybacks.Current != null,
+            ServerNow = () => ServerTime,
+            Text = key => tables.Common(key) ?? key,
+        };
+    }
+
+    /// <summary>Feature 0x109 (the merat payback), as UiModel.IsFeatureEnabled reads it.</summary>
+    bool PaybackFeature()
+    {
+        if (paybackFeature is { } on) return on;
+        try { on = Ms2.Ui.LobbyFeatures.IsEnabledByName(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), Ms2.Ui.FeatureTable.Names[PaybackManager.FeatureId - 1]); }
+        catch (Exception e) { GD.Print($"live: feature table unavailable ({e.Message})"); on = false; }
+        paybackFeature = on;
+        return on;
+    }
+
+    /// <summary>The Payback packet (PaybackManagerClient::OnPaybackPacket @0x140a8afb0, networkservice.cpp:717).</summary>
+    void OnPayback(PaybackMessage m)
+    {
+        Payback.OnPacket(m);
+        if (LiveCheck) GD.Print($"live: payback kind {m.Kind}: level {Payback.Level} merat {Payback.Merat}, {Payback.Products.Count} products");
+    }
+
     /// <summary>The HUD's TaskEvent lines: the message and the running snowman event's title (null without one).</summary>
     public Action<TaskEventMessage, string> TaskEventSink;
 

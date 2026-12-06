@@ -4114,6 +4114,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (def.Action == GameMenuActions.SelectCharacter) SystemMenuSelectCharacter?.Invoke();   // FUN_14193d3d0: SendRequestQuit, as the system menu's OnSelectCharacter
         else if (def.Action == GameMenuActions.LevelUpPackage) LevelUpPackageMenu();   // FUN_14193c3c0, uigamemenudialog.cpp:1970
         else if (def.Action == GameMenuActions.GameEnd) ShowGameExitBox(commonStrings);   // FUN_14193d400: box 0x288, type 0x17 (uigamemenudialog.cpp:2164)
+        else if (def.Action == GameMenuActions.TogglePayback) PaybackMenu();   // FUN_14193d700, uigamemenudialog.cpp:2238
         else if (def.Action == GameMenuActions.WorldChampion) WorldChampionMode8();   // SendWorldChampionMode8 @0x14193d520, uigamemenudialog.cpp:2186
     }
 

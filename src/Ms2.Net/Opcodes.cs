@@ -272,6 +272,7 @@ public enum Inbound : ushort {
     UgcItemTitle = 0xFD,        // RecvOp UgcItemTitle: CSceneStateGame::OnUgcItemTitle @0x14173b220 (scenestategame.cpp:8524); GMS2 0xFF
     TaskEvent = 0xF9,           // RecvOp TaskEvent (commonfiles/opcodes.h:252): CSceneStateGame::FUN_141736240 @0x141736240 (scenestategame.cpp:1890, 9280), the promotion rewards; GMS2 0xFB
     WaterGunSkill = 0x12F,      // RecvOp WaterGunSkill (commonfiles/opcodes.h:300): CSceneStateGame::OnWaterGunSkill @0x14173f280 (scenestategame.cpp:6884); no GMS2 row upstream
+    Payback = 0x12D,            // RecvOp Payback (commonfiles/opcodes.h): PaybackManagerClient::OnPaybackPacket @0x140a8afb0 (paybackmanagerclient.cpp:114, networkservice.cpp:717); no GMS2 row upstream
 }
 
 public enum Outbound : ushort {

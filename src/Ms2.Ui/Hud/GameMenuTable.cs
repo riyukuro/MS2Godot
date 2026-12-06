@@ -49,6 +49,9 @@ public static class GameMenuActions
     /// <summary>The design entry's handler (@0x14193bbe0, uigamemenudialog.cpp:1881): close 0x4e69 when open, else open it when the ugc
     /// terms were agreed this session, else the ugc terms box (type 0x1e) whose answer 0 opens it and marks the terms agreed.</summary>
     public const string ToggleUgcDesign = "FUN_14193bbe0";
+    /// <summary>The payback entry's handler: feature 0x109, the reset window and availability notices, else ToggleDialog(0x4f93)
+    /// (@0x14193d700, uigamemenudialog.cpp:2238).</summary>
+    public const string TogglePayback = "FUN_14193d700";
     /// <summary>The characterSelect entry's handler, SendRequestQuit (@0x14193d3d0, uigamemenudialog.cpp:2158).</summary>
     public const string SelectCharacter = "FUN_14193d3d0";
     /// <summary>The end entry's handler: the game exit box 0x288 (@0x14193d400, uigamemenudialog.cpp:2164).</summary>
@@ -144,7 +147,7 @@ public sealed class GameMenuTable
         new(59, "pssbshop", "$s_gamemenu_btn_pssbshop", "s_tooltip_gamemenu_pssbshop", "", 0, 0, 0, Action: GameMenuActions.ToggleSystemShop),
         new(60, "collectitemgroupevent", "$s_gamemenu_btn_collectitemgroupevent", "s_tooltip_gamemenu_collectitemgroupevent", "", 0, 0x4f81, 0),
         new(61, "bingoevent", "$s_gamemenu_btn_bingoevent", "s_tooltip_gamemenu_bingoevent", "", 0, 0x4f83, 0),
-        new(62, "payback", "$s_gamemenu_btn_payback", "s_tooltip_gamemenu_payback", "", 0, 0x4f93, 0, Action: "FUN_14193d700", EnabledBy: "UIPaybackDialog::IsPaybackAvailable"),
+        new(62, "payback", "$s_gamemenu_btn_payback", "s_tooltip_gamemenu_payback", "", 0, 0x4f93, 0, Action: GameMenuActions.TogglePayback, EnabledBy: "UIPaybackDialog::IsPaybackAvailable"),
         new(63, "wedding", "$s_gamemenu_btn_wedding", "s_tooltip_gamemenu_wedding", "", 0, 0x4f8c, 0),
         new(64, "longtermattendgift", "$s_gamemenu_popup_longtermattendgift", "s_tooltip_gamemenu_longtermattendgift", "", 0, 0x4f98, 0, Action: "OpenLongTermAttendGiftDialog"),
         new(1000, "marketgroup", "$s_gamemenu_btn_market_group", "", "", 0, 0, 0),

@@ -133,6 +133,9 @@ public sealed partial class GameTables
         PvpFfaRewardItem = k.Int("PvpFFARewardItem", PvpFfaRewardItem);
         PvpFfaAdditionRewardRate = k.Int("PvpFFAAdditionRewardRate", PvpFfaAdditionRewardRate);
         PvpOnePunchRewardItem = k.Int("PvpOnePunchRewardItem", PvpOnePunchRewardItem);
+        PaybackStartDate = k.Int("PaybackStartDate", PaybackStartDate);
+        PaybackEndDate = k.Int("PaybackEndDate", PaybackEndDate);
+        PaybackRewardMinutes = k.Int("PaybackRewardMinutes", PaybackRewardMinutes);
         PvpBtiRewardItem = k.Int("pvpBtiRewardItem", PvpBtiRewardItem);
         for (int i = 0; i < PvpFfaRewardCounts.Length; i++)
         {
@@ -713,6 +716,14 @@ public sealed partial class GameTables
     /// unit_1402ab440_constantsblocks.cpp:954-955, :1242): the field PvP reward item of the free for all (mode 2) and one punch
     /// (mode 5) modes (CPvPInfo::GetRewardItemId, pvpinfo.cpp:139) and the extra count per kill of the free for all.</summary>
     public int PvpFfaRewardItem, PvpFfaAdditionRewardRate, PvpOnePunchRewardItem;
+    /// <summary>ClientConstants PaybackStartDate, PaybackEndDate (yyyymmdd, Define default 0 = unset) and PaybackRewardMinutes (default 5;
+    /// unit_1402ab440_constantsblocks.cpp:1232-1234): the merat payback's period and the minutes after a month's midnight its reset lasts.</summary>
+    public int PaybackStartDate, PaybackEndDate, PaybackRewardMinutes = 5;
+    PaybackTable payback;
+    /// <summary>PaybackTable (Table/PaybackTable.xml and the period constants), read on first use. The caller checks feature 0x109.</summary>
+    public PaybackTable Payback => payback ??= packs == null || !packs.Exists("Xml", "table/paybacktable.xml")
+        ? new PaybackTable(null, _ => true, PaybackStartDate, PaybackEndDate, PaybackRewardMinutes)
+        : new PaybackTable(Xml("table/paybacktable.xml"), e => FeatureElements.IsAvailable(packs, e), PaybackStartDate, PaybackEndDate, PaybackRewardMinutes);
     /// <summary>ClientConstants pvpBtiRewardItem (+0x4f70, Define default 90000006, constantsblocks.cpp:961): the team PvP result's
     /// reward item (UIPvPTeamResultDialog::FUN_1413457f0).</summary>
     public int PvpBtiRewardItem = 90000006;

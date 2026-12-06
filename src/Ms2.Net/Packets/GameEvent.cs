@@ -28,6 +28,10 @@ public sealed record MesoRevivalEvent(int Id, bool Flag);
 /// title the TaskEvent promotion lines and the snowman dialog name their images and strings by.</summary>
 public sealed record SnowmanEvent(int Id, int EventId, string Title);
 
+/// <summary>One GameEventFinishPayback: only the event id (GameEvent::vfunc_4). A held one is what GameEventManagerCli::IsEnabled("FinishPayback")
+/// answers for the merat payback (PaybackManagerClient::IsEnabled, paybackmanagerclient.cpp:200).</summary>
+public sealed record FinishPaybackEvent(int Id);
+
 /// <summary>One GameEventItemBox (ItemBoxEventContext::Read @0x1403fdf70, commonfiles/gameeventcontext.cpp:857): the event id (GameEvent::vfunc_4),
 /// the field it runs in, the box item, the title, the description, the banner path and the key (m_3c) of the per-user attend value 0x578 that
 /// says on which day the box was last opened.</summary>
@@ -357,7 +361,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
         {
             // GameEvent::vfunc_4 only (gameeventbase.cpp:196), the types that don't override it or call only it
             // (FreeAirTaxi gameevent.cpp:1061, OnlinePatch gameeventlobbymap.cpp:184)
-            case "DungeonRoomShutdown": case "FieldShutdown": case "FinishPayback": case "GuildChampionship":
+            case "DungeonRoomShutdown": case "FieldShutdown": case "GuildChampionship":
             case "GuildEventFund": case "GuildVsGameOpen": case "LoginNotice": case "NpcEventDrop": case "PublicTest":
             case "Shutdown": case "ShutdownBillboard": case "ShutdownDungeonMatch": case "ShutdownNoParam":
             case "ShutdownUGCBanner": case "ShutdownUGCUpload": case "ShutdownShop": case "ShutdownNpcTalk":
@@ -365,6 +369,12 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             case "ShutdownItemSocketTarget": case "ShutdownItemSocketTargetGemStone": case "ShutdownDesignersMarket":
             case "ShutdownMusicScoreMarket": case "OnlinePatch": case "FreeAirTaxi":
                 r.ReadInt();
+                return true;
+
+            // GameEvent::vfunc_4 only (gameeventbase.cpp:196), kept: GameEventManagerCli::IsEnabled("FinishPayback") (gameeventmanagercli.cpp:121)
+            // is what PaybackManagerClient::IsEnabled asks (paybackmanagerclient.cpp:200)
+            case "FinishPayback":
+                contexts?.Add(new FinishPaybackEvent(r.ReadInt()));
                 return true;
 
             // GameEventTrafficOptimizerCli::vfunc_4 (gameeventcli.cpp:690): id, 7 x i32
