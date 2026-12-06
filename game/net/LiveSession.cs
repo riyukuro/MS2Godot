@@ -211,6 +211,8 @@ public partial class LiveSession : Node
     public int NpcModelsQueued => remote?.NpcModelsQueued ?? 0;
 
     bool ObjectInField(int id) => remote?.Tracker.HasObject(id) ?? (id == selfObject);
+    /// <summary>FindPCById's test: a player object in the field (the own one before the tracker is made).</summary>
+    bool PcInField(int id) => remote?.Tracker.HasActor(id) ?? (id == selfObject);
     /// <summary>DAT_143ab2884: the dungeon room id of the last field entry (FUN_140930ba0 of RequestFieldEnter's fifth int).</summary>
     int dungeonRoomId;
     /// <summary>DAT_143ab2884: the dungeon room id of the field entered (0 outside a dungeon).</summary>
@@ -239,6 +241,7 @@ public partial class LiveSession : Node
         Wedding.IsEnabled = WeddingFeature;                     // IsWeddingEnabled (weddingproxy.cpp:474)
         Wedding.InvitationMaxCount = () => Ms2.Ui.GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).WeddingInvitationMaxCount;   // GetWeddingInvitationMaxCount (weddingproxy.cpp:724)
         Wedding.GmGrade = () => Me.User?.GmGrade ?? 0;           // CollectTickets' GM check (weddingmanager.cpp:906)
+        LongTermAttends.Started += _ => SendEventBox(new Ms2.Net.Packets.LongTermAttendSyncRequest());   // GameEventLongTermAttendGiftCli::OnStart (gameeventcli.cpp:1191): EventReward 0x1b
         HeldItem.Changed += () => RedressOwn();   // FUN_14165f1f0: vfunc_127 / vfunc_128 put the held item on or take it off (pc.cpp:3443, :3453)
         Cinematic.Talking = () => IsTalking();   // SetCinematicKeyMode on: UITalkManager::GetTalking, then SendNpcTalkMode0
         Cinematic.EndTalk = EndTalk;

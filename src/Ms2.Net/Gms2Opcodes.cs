@@ -4,7 +4,7 @@ namespace Ms2.Net;
 /// The GMS2 opcode numbers (client version 12), keyed by the same Inbound / Outbound members the KMS2 profile uses. Source: the
 /// Maple2 upstream server's SendOp table (server to client, our Inbound) and RecvOp table (client to server, our Outbound),
 /// Maple2.Server.Core/Constants. A member upstream has no row for stays unmapped, so the profile throws KeyNotFoundException for it
-/// exactly as for any unknown op: Inbound.DataPatch, Inbound.UserChatItemLink, Inbound.UserSkinColor, Inbound.AdventurerBar, Inbound.NpcSkillSpread, Inbound.TermTag, Inbound.WaterGunSkill, Inbound.Payback, Outbound.PersonalInfoAgreement and Outbound.ItemCompare.
+/// exactly as for any unknown op: Inbound.DataPatch, Inbound.UserChatItemLink, Inbound.UserSkinColor, Inbound.AdventurerBar, Inbound.NpcSkillSpread, Inbound.TermTag, Outbound.PersonalInfoAgreement and Outbound.ItemCompare.
 /// TermTag and ItemCompare are absent from the GMS2 client itself as well: it has no TermTagManagerCli and no UIItemCreateDialog class.
 /// </summary>
 static class Gms2Opcodes {
@@ -261,6 +261,9 @@ static class Gms2Opcodes {
         [Inbound.HideAndSeek] = 0x12D,          // upstream SendOp HideAndSeek
         [Inbound.QuizEvent] = 0xC4,             // opcodes-kms2.tsv (confirmed, shift 2); upstream SendOp QuizEvent
         [Inbound.Microgame] = 0x116,            // opcodes-kms2.tsv (confirmed, shift 2); upstream SendOp Microgame
+        [Inbound.Payback] = 0x12F,              // opcodes-kms2.tsv: recv 0x12d -> 0x12f Payback (confirmed, +2; mode 0 is the 9 byte status); the gap between
+                                                // upstream SendOp MessengerBrowserStamp 0x12E and LimitBreak 0x130
+        [Inbound.WaterGunSkill] = 0x131,        // opcodes-kms2.tsv: recv 0x12f -> 0x131 WaterGunSkill (+2 band; layout fit on 2 packets only, one of them fits no mode); upstream SendOp ends at LimitBreak 0x130
         [Inbound.WeddingBillboard] = 0x12C, // upstream SendOp WeddingBillboard; the KMS2 0x12A + 2 (opcodes-kms2.tsv by-model, inside the confirmed +2 band 0x11C..0x12B)
         [Inbound.FindFields] = 0x83,        // upstream SendOp FindFields
         [Inbound.DpsStat] = 0x88,           // upstream SendOp DpsStat

@@ -38,6 +38,8 @@ public partial class HudScene
         var c = new RouletteDialogController(live.Roulette)
         {
             PlaySound = name => FieldAudio.Instance?.PlayUi(name),
+            PlayHandleSound = name => FieldAudio.Instance?.PlayUiHandle(name) ?? 0,
+            StopSound = handle => FieldAudio.Instance?.StopUi(handle),
             RewardNotice = (id, rank) => EnsureRewardNotify().ShowItemReward(id, rank),
             SendTalkEnd = live.EndTalk,
         };

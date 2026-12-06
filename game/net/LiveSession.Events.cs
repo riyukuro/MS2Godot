@@ -153,7 +153,7 @@ public partial class LiveSession
     {
         switch (m)
         {
-            case WaterGunInfo i when ObjectInField(i.ObjectId):
+            case WaterGunInfo i when PcInField(i.ObjectId):          // FindPCById (scenestategame.cpp:6892)
                 WaterGunInfos[i.ObjectId] = (i.Flag, i.Value);
                 break;
             case WaterGunSkillSet s when s.ObjectId == selfObject:

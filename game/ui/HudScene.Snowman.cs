@@ -8,7 +8,8 @@ namespace Ms2Godot.Ui;
 /// <summary>
 /// The snowman event widget, UISnowmanEventDialog (0x4f5d, movie uisnowmaneventdialog) as <see cref="SnowmanEventDialogController"/> over the
 /// session's <see cref="SnowmanBoard"/>. It has no menu entry: the game scene opens it while an event is held (uiservice.cpp:775, GetSnowman != null)
-/// and the event's start opens it (GameEventSnowmanCli::OnStart @0x140ce5470), the event's end closes it (vfunc_6). The EventReward packet's modes 12
+/// and the event's start opens it (GameEventSnowmanCli::OnStart @0x140ce5470), the event's end closes it (vfunc_6); a replaced context (kind 3)
+/// remakes the open widget on the new one. The EventReward packet's modes 12
 /// and 13 are read by the widget while it is up (FUN_140e96c50 @0x140e96c50): the reward notices of its item list. Each frame runs its 1 s tick (vfunc_72).
 /// </summary>
 public partial class HudScene
@@ -16,6 +17,7 @@ public partial class HudScene
     SnowmanEventDialogController snowman;
     MovieDialog snowmanMovie;
     Action unwatchSnowman;
+    SnowmanEvent snowmanBuilt;      // the context the open widget was made from
 
     bool SnowmanOpen => snowman != null && !snowman.IsClosed && snowmanMovie != null;
     /// <summary>Scripted runs: whether the widget is up.</summary>
@@ -23,6 +25,7 @@ public partial class HudScene
 
     void CloseSnowmanMovie()
     {
+        if (snowman != null && snowmanMovie != null) snowman.CloseAtOnce();     // vfunc_67: the value listeners come off
         if (snowmanMovie != null) { snowmanMovie.Host.Unload(); snowmanMovie.QueueFree(); snowmanMovie = null; }
         snowman = null;
     }
@@ -33,8 +36,10 @@ public partial class HudScene
         if (unwatchSnowman != null || Ms2Godot.Net.LiveSession.Instance is not { } live) return;
         Action changed = () =>
         {
-            if (live.Snowmen.Current == null) { if (SnowmanOpen) snowman.Close(); }
+            var cur = live.Snowmen.Current;
+            if (cur == null) { if (SnowmanOpen) snowman.Close(); }
             else if (!SnowmanOpen) OpenSnowman();
+            else if (!ReferenceEquals(cur, snowmanBuilt)) { CloseSnowmanMovie(); OpenSnowman(); }   // kind 3: vfunc_6 closes, OnStart opens on the new context
         };
         live.Snowmen.Changed += changed;
         Action<EventRewardGrant> granted = g =>
@@ -59,6 +64,7 @@ public partial class HudScene
         if (SnowmanOpen || Ms2Godot.Net.LiveSession.Instance is not { } live) return;
         CloseSnowmanMovie();
         var c = new SnowmanEventDialogController(live.SnowmanBoard);
+        snowmanBuilt = live.Snowmen.Current;
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {

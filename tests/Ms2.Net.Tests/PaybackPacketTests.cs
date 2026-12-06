@@ -9,10 +9,12 @@ namespace Ms2.Net.Tests;
 public class PaybackPacketTests {
     static ByteReader Reader(ByteWriter w) => new(w.Buffer.AsSpan(0, w.Length).ToArray());
 
-    [Test] public void TheKmsNumberIsMappedAndGms2HasNone() {
+    [Test] public void TheNumbersFollowTheProfiles() {
         Assert.That(ProtocolProfile.Kms2525.Number(Inbound.Payback), Is.EqualTo(0x12D));
         Assert.That(ProtocolProfile.Kms2525.Is(0x12D, Inbound.Payback), Is.True);
-        Assert.That(ProtocolProfile.Gms2.Is(0x12D, Inbound.Payback), Is.False, "the GMS2 client has no payback packet row");
+        // opcodes-kms2.tsv: recv 0x12d -> 0x12f Payback (confirmed, +2); GMS2 0x12D is HideAndSeek
+        Assert.That(ProtocolProfile.Gms2.Number(Inbound.Payback), Is.EqualTo(0x12F));
+        Assert.That(ProtocolProfile.Gms2.Is(0x12D, Inbound.Payback), Is.False);
     }
 
     [Test] public void KindZeroKeepsTheLevelAndTheMerat() {

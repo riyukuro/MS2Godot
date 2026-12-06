@@ -19,7 +19,7 @@ public partial class HudScene
     MovieDialog stampEventMovie;
     Action unwatchStampEvent;
     StampBoard stampBoard;
-    int stampAutoGameStart = -1;        // the game start whose auto open was tried
+    static int stampAutoGameStart = -1;        // the game start whose auto open was tried (static: the HUD is made again per field)
 
     bool StampEventOpen => stampEvent != null && !stampEvent.IsClosed && stampEventMovie != null;
     /// <summary>Scripted runs: whether the stamp board is up.</summary>
@@ -52,6 +52,7 @@ public partial class HudScene
         {
             live.EventRewardGranted -= granted;
             questListeners.Type5 -= type5;
+            if (stampEvent != null && stampEventMovie != null) stampEvent.CloseAtOnce();     // CloseClosableDialogs at the scene's leave
             if (stampEventMovie != null) { stampEventMovie.Host.Unload(); stampEventMovie.QueueFree(); stampEventMovie = null; }
             stampEvent = null;
             unwatchStampEvent = null;

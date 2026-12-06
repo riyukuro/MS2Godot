@@ -79,6 +79,16 @@ public class PaybackTests
         Assert.That(t.IsPaybackDay(T(2026, 11, 20), 0), Is.False);
     }
 
+    [Test]
+    public void TheMonthPeriodRunsToTheEndOfTheMonthAfterTheEndsMonth()
+    {
+        var t = Table();                                                 // the end 2026-12-05: its next month start is 2027-01-01
+        Assert.That(t.InMonthPeriod(T(2027, 1, 20)), Is.True, "GetNthMonthStart(next month start of the end, 0): the month after the end's month");
+        Assert.That(t.InMonthPeriod(T(2027, 1, 31, 23, 59, 58)), Is.True);
+        Assert.That(t.InMonthPeriod(T(2027, 1, 31, 23, 59, 59)), Is.False, "time < the last second");
+        Assert.That(t.InMonthPeriod(T(2027, 2, 1)), Is.False);
+    }
+
     [TestCase(2024, 2, 29)] [TestCase(2100, 2, 28)] [TestCase(2000, 2, 29)] [TestCase(2026, 4, 30)] [TestCase(2026, 12, 31)]
     public void TheDaysInAMonth(int year, int month, int days) => Assert.That(PaybackTable.DaysInMonth(year, month), Is.EqualTo(days));
 

@@ -3,7 +3,7 @@ using Maple2.PacketLib.Tools;
 namespace Ms2.Net.Packets;
 
 /// <summary>
-/// Inbound WaterGunSkill (RecvOp 0x12F, no GMS2 row): CSceneStateGame::OnWaterGunSkill (@0x14173f280, scenestategame.cpp:6884). u8 mode:
+/// Inbound WaterGunSkill (RecvOp 0x12F, GMS2 0x131): CSceneStateGame::OnWaterGunSkill (@0x14173f280, scenestategame.cpp:6884). u8 mode:
 /// 0 i32 object id, then WaterGunBattleInfo::Read (@0x1408fdfe0, guess/watergunbattleinfo.cpp): bool flag, i32 value (the PC's water gun
 /// battle record, PC::vfunc_116 answers the value while the flag is set and feature 0x10e is on); 1 and 2 i32 object id, i32 skill set
 /// id (the own PC's AddSkillSet / RemoveSkillSet, then ApplySkillSet). Any other mode reads nothing.

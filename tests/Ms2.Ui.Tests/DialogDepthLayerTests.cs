@@ -119,6 +119,7 @@ public class DialogDepthLayerTests
         [typeof(GambleDialogController)] = 0xc,             // UIGambleDialog ctor @0x141935200, uigambledialog.cpp:67
         [typeof(ItemEnchantTransformDialogController)] = 0xc, // uiitemenchanttransformdialog.cpp:101
         [typeof(UnlimitedEnchantDialogController)] = 0x1b,  // uiunlimitedenchantdialog.cpp:118
+        [typeof(RouletteDialogController)] = 0xc,           // uirewardnotify.cpp:859
     };
 
     /// <summary>The movie's ItemGetOptionDialog constructor calls setTopMostEnable(false): a click on it sends nothing.</summary>
@@ -166,7 +167,9 @@ public class DialogDepthLayerTests
             try { c = Make(t); movie = c.Movie; }
             catch (Exception) { continue; }
             if (string.IsNullOrEmpty(movie) || !c.IsDialogEntity) continue;
-            var (_, p) = src.Open(movie, r => r.Budget = 20_000_000);
+            Player p;
+            try { (_, p) = src.Open(movie, r => r.Budget = 20_000_000); }
+            catch (System.IO.FileNotFoundException) when (DataSets.Name == "gms2") { continue; } // a KMS-only movie (e.g. uilongtermattendgiftdialog)
             p.StageW = 1280; p.StageH = 720;
             p.HostLayer = c.LoadLayer;
             var calls = new List<string>();

@@ -49,6 +49,8 @@ public sealed class DtAttendPopupState
     public Action Close = () => { };
     /// <summary>UpdateIcon and SetTime of the open movie (OnLoadComplete and the tick).</summary>
     public Action Refresh = () => { };
+    /// <summary>SetTime of the open movie (the tick, @0x140c043b0).</summary>
+    public Action<uint> SetTime = _ => { };
     /// <summary>The send (FUN_140710590).</summary>
     public Action<Ms2.Net.Wire.IOutPacket> Send = _ => { };
     /// <summary>The attendance dialog's own opener (FUN_141924680 on it, OnClick).</summary>
@@ -164,8 +166,9 @@ public sealed class DtAttendPopupState
         if (!Due(ref tickLast, nowMs, TickMs)) return;
         var e = Current;
         if (e == null || attend.IsCheckedInToday(e)) { Close(); return; }
-        if (Remaining(e) == 0) Request(nowMs);
-        else Refresh();
+        uint remain = Remaining(e);
+        if (remain == 0) Request(nowMs);
+        else SetTime(remain);
     }
 
     /// <summary>Request @0x140c04470 (:80): at most every 5 s, with an entry that is not checked in, Attendance mode 0.</summary>

@@ -74,6 +74,13 @@ public sealed class DtEventDialogController : UiController
         foreach (var e in board.Events().ToArray()) CreateRewardItem(e);
     }
 
+    /// <summary>GameEventDTRewardCli::OnStart on the open dialog (gameeventcli.cpp:312): the new event's reward item; before the load the
+    /// load's own pass over the board adds it.</summary>
+    public void OnEventStarted(DtRewardEvent e)
+    {
+        if (Ready) CreateRewardItem(e);
+    }
+
     /// <summary>CreateRewardItem (@0x140f38430): without a local player nothing; below the event's level it waits, else it is added (vfunc_84).</summary>
     void CreateRewardItem(DtRewardEvent e)
     {

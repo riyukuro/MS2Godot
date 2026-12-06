@@ -156,6 +156,38 @@ public class TimeRunBoardTests
     }
 
     [Test]
+    public void TheLastEventStartedIsTheCurrentOne()
+    {
+        var held = new HeldEventContexts<TimeRunEvent>(e => e.Id);
+        var later = Event() with { Id = Id + 1 };
+        held.Apply(new GameEventMessage(0, new List<ShutdownInteractObjectEvent>(), new List<int>(), false) { EventContexts = new List<object> { Event(), later } });
+        Assert.That(held.Current?.Id, Is.EqualTo(Id + 1), "OnStart sets the rule's slot: the last one started wins");
+        held.Apply(new GameEventMessage(3, new List<ShutdownInteractObjectEvent>(), new List<int>(), false) { EventContexts = new List<object> { Event() } });
+        Assert.That(held.Current?.Id, Is.EqualTo(Id), "a replacement is started again");
+    }
+
+    [Test]
+    public void StartAndEndAreHeardPerContext()
+    {
+        var held = new HeldEventContexts<TimeRunEvent>(e => e.Id);
+        var log = new List<string>();
+        held.Started += e => log.Add($"start {e.Id} held={held.Current?.Id}");
+        held.Ended += e => log.Add($"end {e.Id}");
+        var later = Event() with { Id = Id + 1 };
+        held.Apply(new GameEventMessage(0, new List<ShutdownInteractObjectEvent>(), new List<int>(), false) { EventContexts = new List<object> { Event(), later } });
+        held.Apply(new GameEventMessage(1, new List<ShutdownInteractObjectEvent>(), new List<int>(), false) { EventContexts = new List<object> { Event() } });
+        held.Apply(new GameEventMessage(3, new List<ShutdownInteractObjectEvent>(), new List<int>(), false) { EventContexts = new List<object> { Event() } });
+        held.Apply(new GameEventMessage(2, new List<ShutdownInteractObjectEvent>(), new List<int> { Id + 1, 999 }, false));
+        held.Clear();
+        Assert.That(log, Is.EqualTo(new[]
+        {
+            $"start {Id} held={Id}", $"start {Id + 1} held={Id + 1}",   // raised once the context is held
+            $"end {Id}", $"start {Id} held={Id}",                         // kind 3: the old one ends before the new one starts
+            $"end {Id + 1}",                                              // kind 2: an id not held ends nothing
+        }), "an id held already starts nothing again (kind 1), and the session's own clear ends nothing");
+    }
+
+    [Test]
     public void ATypeFiveQuestIsHeardByEveryHook()
     {
         var l = new QuestEventListeners();

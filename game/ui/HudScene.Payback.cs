@@ -70,6 +70,12 @@ public partial class HudScene
         uiRoot.AddChild(m);
     }
 
+    /// <summary>CloseClosableDialogs at the scene's leave: the open window closes now, so its daily reset hook comes off the session.</summary>
+    void ClosePaybackAtLeave()
+    {
+        if (payback != null && paybackMovie != null) payback.CloseAtOnce();
+    }
+
     /// <summary>Scripted runs: the state of the window, for the log.</summary>
     public string PaybackText()
     {

@@ -105,7 +105,7 @@ public class LongTermAttendTests
     {
         Assert.That(LongTermAttendState.DaysBetweenDays(Begin, Begin), Is.EqualTo(0));
         Assert.That(LongTermAttendState.DaysBetweenDays(Begin, Begin + 3 * Day), Is.EqualTo(3));
-        Assert.That(LongTermAttendState.DaysBetweenDays(Begin, Begin + 3 * Day + 3600), Is.GreaterThanOrEqualTo(3));
+        Assert.That(LongTermAttendState.DaysBetweenDays(Begin, Begin + 3 * Day + 3600), Is.EqualTo(3), "22:13 to 23:13 UTC, 07:13 to 08:13 KST: no midnight");
     }
 
     // ---- the movie ----

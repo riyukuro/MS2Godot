@@ -278,6 +278,70 @@ public class BingoEventTests
         Assert.That(o.Rt.Errors, Is.Empty);
     }
 
+    /// <summary>Columns 0-3 checked plus the given cells, then the cell at <paramref name="click"/> marked with the free item.</summary>
+    static (Rig R, BingoEventDialogController C, Opened O) MarkOver(string set, int[] extra, int click, int lines)
+    {
+        var r = new Rig(Event());
+        var o = Open(set, r);
+        if (o == null) return (r, null, null);
+        var c = o.C;
+        var board = BingoBoard.MakeBoard(Stage);
+        var pre = Enumerable.Range(0, 4).SelectMany(BingoBoard.LineCells).Concat(extra).Select(i => board[i]).ToList();
+        Assert.That(BingoBoard.CountLines(Stage, pre), Is.EqualTo(lines));
+        c.OnState(Open14(pre, "", board[click]));
+        c.OnClickUseItem(0);
+        r.Boxes.Clear();
+        c.OnClickCell(click);
+        r.Boxes[0].Listener.OnMessageBox(null, 0, r.Boxes[0].Extra);
+        return (r, c, o);
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void TwoLinesAtOnceAreAnnouncedOncePerLine(string set)
+    {
+        var (r, c, o) = MarkOver(set, new[] { 9 }, 4, 5);              // columns 0-3 and the second row; cell 4 adds the first row and the anti diagonal
+        if (c == null) { Assert.Pass(NoMovie); return; }
+        Assert.That(c.LineDone.Count(d => d), Is.EqualTo(7));
+        Assert.That(r.Notices, Has.Count.EqualTo(2), "FUN_140bb4150 per changed line, with 6 then 7 (:1081)");
+        Assert.That(o.Rt.Errors, Is.Empty);
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void ALineCountAtTheRewardCountIsNotAnnounced(string set)
+    {
+        var (r, c, o) = MarkOver(set, new[] { 4, 9 }, 14, 7);           // cell 14 adds the third row: 8 lines, the 8 rewards
+        if (c == null) { Assert.Pass(NoMovie); return; }
+        Assert.That(c.LineDone.Count(d => d), Is.EqualTo(8));
+        Assert.That(r.Notices, Is.Empty, "FUN_140bb4150 notifies only below the reward count (nLines < rewards)");
+        Assert.That(o.Rt.Errors, Is.Empty);
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void TheMarkAnimationDrainsAndEndsWithTheLineSound(string set)
+    {
+        var r = new Rig(Event());
+        var o = Open(set, r);
+        if (o == null) { Assert.Pass(NoMovie); return; }
+        var c = o.C;
+        var board = BingoBoard.MakeBoard(Stage);
+        var all = BingoBoard.LineCells(5).Select(i => board[i]).ToList();
+        var col = BingoBoard.LineCells(0).Select(i => board[i]).ToList();     // a done column through the row's first cell
+        c.OnState(Open14(all.Take(4).Concat(col).Distinct(), "", all[4]));
+        c.OnClickUseItem(0);
+        r.Boxes.Clear();
+        c.OnClickCell(Array.IndexOf(board.ToArray(), all[4]));
+        r.Boxes[0].Listener.OnMessageBox(null, 0, r.Boxes[0].Extra);
+        Assert.That(c.PendingSteps, Is.GreaterThan(0));
+        long t = 1000;
+        for (int i = 0; i < 3000 && c.PendingSteps > 0; i++) { o.P.Tick(); c.Tick(t += 34); }
+        Assert.That(c.PendingSteps, Is.Zero, "every step pops, a cell of an earlier line too (vfunc_72 kind 2 always pops)");
+        Assert.That(c.Played.Count(s => s == BingoEventDialogController.LineSound), Is.EqualTo(1), "the queue's end plays the line sound once");
+        Assert.That(o.Rt.Errors, Is.Empty);
+    }
+
     [TestCaseSource(nameof(Sets))]
     [GameData]
     public void ANewDayClosesTheWindowWithABoxAndCloseClearsTheState(string set)
@@ -294,7 +358,7 @@ public class BingoEventTests
         c.Tick(10);
         Assert.That(r.Boxes, Has.Count.EqualTo(1));
         Assert.That(r.Boxes[0].Type, Is.EqualTo(0));
-        Assert.That(c.MessageOpen, Is.True);
+        Assert.That(c.MessageOpen, Is.False, "the day change box does not set the message flag (vfunc_72 only clears it)");
         r.Boxes[0].Callback(0, r.Boxes[0]);
         for (int i = 0; i < 200 && !c.IsClosed; i++) o.P.Tick();
         Assert.That(c.IsClosed, Is.True, "the box's answer closes the dialog");

@@ -410,8 +410,11 @@ public partial class HudScene : Node, IUiStageHost
         unwatchGallery?.Invoke();
         unwatchCollectItemGroup?.Invoke();
         unwatchBingo?.Invoke();
-        if (roulette != null && Ms2Godot.Net.LiveSession.Instance is { } rlv) rlv.Roulette.DialogOpen = null;
         unwatchStampEvent?.Invoke();
+        unwatchCashAttend?.Invoke();
+        unwatchLongTermAttend?.Invoke();
+        unwatchTimeRun?.Invoke();
+        ClosePaybackAtLeave();
         unwatchTaxiFound?.Invoke();
         unwatchTaxiFound = null;
         foreach (var (_, c) in messengers) ChatLog.Windows.Remove(c);

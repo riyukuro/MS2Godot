@@ -13,8 +13,17 @@ public sealed class RouletteBoard
     /// <summary>The dialog has twelve slots (FUN_141ac5a30).</summary>
     public const int SlotCount = 12;
 
-    /// <summary>FUN_141924630: the dialog is open (UIDialog::vfunc_55 is closed and finished, the opposite).</summary>
-    public Func<bool> DialogOpen = () => false;
+    /// <summary>FUN_141924630: the dialog is open (UIDialog::vfunc_55 is closed and finished, the opposite). Null sets it back to closed, so
+    /// a packet or a talk button between two HUDs reads "closed" instead of calling a missing hook.</summary>
+    public Func<bool> DialogOpen { get => dialogOpen; set => dialogOpen = value ?? Closed; }
+    Func<bool> dialogOpen = Closed;
+    static bool Closed() => false;
+
+    /// <summary>A HUD's teardown: the hook goes back to closed when <paramref name="owner"/> set it; a later HUD's hook stays.</summary>
+    public void Unbind(object owner)
+    {
+        if (owner != null && ReferenceEquals(dialogOpen.Target, owner)) dialogOpen = Closed;
+    }
     public Action<IOutPacket> Send = _ => { };
 
     readonly List<RouletteItem> items = new();

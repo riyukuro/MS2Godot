@@ -102,7 +102,8 @@ public sealed record DtRewardEvent(int Id, IReadOnlyList<DtRewardStep> Rewards, 
     }
 
     /// <summary>ParseBoolW (packetlogger.cpp:183): true when the text has any of "1oOtT".</summary>
-    public static bool ParseBool(string s) => !string.IsNullOrEmpty(s) && s.IndexOfAny(new[] { '1', 'o', 'O', 't', 'T' }) >= 0;
+    public static bool ParseBool(string s) => !string.IsNullOrEmpty(s) && s.IndexOfAny(TrueChars) >= 0;
+    static readonly char[] TrueChars = { '1', 'o', 'O', 't', 'T' };
 
     /// <summary>_wtoi: leading blanks, a sign, then the digits.</summary>
     static int Atoi(string s)

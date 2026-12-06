@@ -111,11 +111,11 @@ public class SnowmanEventTests
     }
 
     /// <summary>Loads the widget on the data set; null when the GMS2 data has no such movie (pinned as a FileNotFoundException).</summary>
-    static Opened Open(string set, Rig r)
+    static Opened Open(string set, Rig r, bool localPlayer = true)
     {
         var (packs, src) = SetData();
         var tables = new GameTables(packs, "en");
-        var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
+        var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = localPlayer };
         var c = new SnowmanEventDialogController(r.Board);
         if (set == "gms2")
         {
@@ -185,14 +185,29 @@ public class SnowmanEventTests
 
     [TestCaseSource(nameof(Sets))]
     [GameData]
-    public void WithoutAnEventTheMovieStaysEmptyAndAnswersTheButtons(string set)
+    public void WithoutAnEventTheMovieStaysEmptyAndTheButtonsAreNotAnswered(string set)
     {
         var r = new Rig();
         var o = Open(set, r);
         if (o == null) { Assert.Pass(NoMovie); return; }
         Assert.That(o.C.RowCount, Is.EqualTo(0));
-        Assert.That(o.C.OnCallback("OnDailyCompleteReward", new object[] { 0u }), Is.True);
+        Assert.That(o.C.OnCallback("OnDailyCompleteReward", new object[] { 0u }), Is.False, "vfunc_28 returns 0 without the event");
         Assert.That(r.Sent, Is.Empty);
+        Assert.That(o.Rt.Errors, Is.Empty);
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void TheWidgetFillsAndSendsBeforeTheLocalPlayerIsKnown(string set)
+    {
+        var r = new Rig(Event());
+        var o = Open(set, r, localPlayer: false);
+        if (o == null) { Assert.Pass(NoMovie); return; }
+        Assert.That(o.C.RowCount, Is.EqualTo(2), "init has no local player check");
+        o.C.UpdateInfo();
+        Assert.That(o.C.UpdateCount, Is.EqualTo(1));
+        Assert.That(o.C.OnCallback("OnDailyCompleteReward", new object[] { 1u }), Is.True);
+        Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { new SnowmanDailyRewardRequest(1) }));
         Assert.That(o.Rt.Errors, Is.Empty);
     }
 }

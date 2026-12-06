@@ -86,10 +86,10 @@ public sealed class PaybackDialogController : UiController
         return OpenBill(product);
     }
 
-    /// <summary>OnPaybackPacket (@0x140e6f7c0), the 0x10b handler: with the feature on, the daily reset inside the reset window closes the window.</summary>
+    /// <summary>OnPaybackPacket (@0x140e6f7c0), the 0x10b handler: an open window (FUN_141924630) closes on the daily reset inside the reset window.</summary>
     public void OnDailyReset()
     {
-        if (!payback.FeatureEnabled()) return;
+        if (IsClosed) return;
         if (!payback.IsResetWindow()) return;
         Close();
     }

@@ -36,8 +36,13 @@ public sealed class RouletteDialogController : UiController
     readonly RouletteBoard board;
     readonly List<string> binds = new();                // m_binds
 
-    /// <summary>PlaySystemSound.</summary>
+    /// <summary>PlaySystemSound (the select sounds, no handle kept).</summary>
     public Action<string> PlaySound = _ => { };
+    /// <summary>PlaySystemSound with its handle kept in m_hSound (the start sounds), and the stop by handle (CEffectService::FUN_1411a6060)
+    /// vfunc_67 calls on close.</summary>
+    public Func<string, long> PlayHandleSound = _ => 0;
+    public Action<long> StopSound = _ => { };
+    long sound;                                         // m_hSound
     /// <summary>UIRewardNotify::FUN_141abf6e0(item id, rarity) (the single spin's reward announcement).</summary>
     public Action<int, int> RewardNotice = (_, _) => { };
     /// <summary>SendNpcTalkMode0: the talk ends (the talk's NpcTalk 0).</summary>
@@ -64,6 +69,7 @@ public sealed class RouletteDialogController : UiController
     bool Loaded => !IsClosed && Host?.Entity != null;
 
     void Play(string name) { Played.Add(name); PlaySound(name); }
+    void PlayStart(string name) { Played.Add(name); sound = PlayHandleSound(name); }
 
     /// <summary>OnLoadInit (@0x141ac4d40): UIObject's, then the slots are bound.</summary>
     public override void OnLoadComplete()
@@ -102,6 +108,8 @@ public sealed class RouletteDialogController : UiController
         binds.Clear();
         if (Host?.Entity != null && !IsClosed) { Host.Invoke(Host.Entity, "hide"); Hidden++; }
         else base.Close();
+        StopSound(sound);                               // FUN_1411a6060(m_hSound)
+        sound = 0;
     }
 
     /// <summary>OnRoulettePacket mode 2 after <see cref="RouletteBoard.Apply"/>: the first spin is started and its start sound played.</summary>
@@ -110,7 +118,7 @@ public sealed class RouletteDialogController : UiController
         if (board.Spins.Count == 0) return;
         board.SpinIndex = 0;
         Spin(board.Spins[0]);
-        Play(board.Spins.Count == 1 ? StartSound : MultiStartSound);
+        PlayStart(board.Spins.Count == 1 ? StartSound : MultiStartSound);
     }
 
     void Spin(RouletteSpin s)
@@ -147,7 +155,7 @@ public sealed class RouletteDialogController : UiController
         if (index >= board.Spins.Count) return;
         var spin = board.Spins[index];
         if (board.Spins.Count == 1) RewardNotice(spin.ItemId, spin.Rarity);
-        else Play(MultiStartSound);
+        else PlayStart(MultiStartSound);
         var item = Item.Create(Model.Tables.Items, spin.ItemId, spin.Rarity);
         if (item != null) item.Count = (uint)Math.Max(spin.Count, 1);
         board.SpinIndex = ++index;

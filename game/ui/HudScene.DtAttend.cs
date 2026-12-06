@@ -32,6 +32,7 @@ public partial class HudScene
         {
             state.Open = () => { };
             state.OpenAttendDialog = () => { };
+            if (dtAttend != null && dtAttendMovie != null) dtAttend.CloseAtOnce();     // CloseClosableDialogs at the scene's leave
             if (dtAttendMovie != null) { dtAttendMovie.Host.Unload(); dtAttendMovie.QueueFree(); dtAttendMovie = null; }
             dtAttend = null;
             unwatchDtAttend = null;

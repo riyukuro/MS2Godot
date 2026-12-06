@@ -29,6 +29,7 @@ public class DtAttendPopupTests
         public bool Open;
         public int Opens, Closes, Refreshes, AttendOpens;
         public readonly List<byte[]> Sent = new();
+        public readonly List<uint> Times = new();
     }
 
     static AttendGiftEvent Event(int id, int popup = 600, byte kind = 0, int valueId = 0, int gifts = 5) =>
@@ -52,6 +53,7 @@ public class DtAttendPopupTests
             Open = () => { r.Open = true; r.Opens++; },
             Close = () => { r.Open = false; r.Closes++; },
             Refresh = () => r.Refreshes++,
+            SetTime = s => r.Times.Add(s),
             OpenAttendDialog = () => r.AttendOpens++,
             Send = p => { var w = new Maple2.PacketLib.Tools.ByteWriter(); w.WriteShort((short)(int)p.Op); p.Write(w); r.Sent.Add(w.ToArray()); },
         };
@@ -141,11 +143,13 @@ public class DtAttendPopupTests
         var r = Make();
         r.Attend.Apply(Msg(0, Event(1, popup: 600)));
         r.Popup.Tick(1000);
-        Assert.That(r.Refreshes, Is.EqualTo(1), "the first call is due");
+        Assert.That(r.Times, Has.Count.EqualTo(1), "the first call is due");
+        Assert.That(r.Times[0], Is.EqualTo(600u), "SetTime(remain) only (vfunc_72 @0x140c03fd0)");
+        Assert.That(r.Refreshes, Is.Zero, "the tick sets no slot data (UpdateIcon is the load's)");
         r.Popup.Tick(1500);
-        Assert.That(r.Refreshes, Is.EqualTo(1), "under a second later: not due");
+        Assert.That(r.Times, Has.Count.EqualTo(1), "under a second later: not due");
         r.Popup.Tick(2000);
-        Assert.That(r.Refreshes, Is.EqualTo(2));
+        Assert.That(r.Times, Has.Count.EqualTo(2));
         Value(r, 0x6a, 1, 700);
         r.Popup.Tick(3000);
         Assert.That(r.Sent, Has.Count.EqualTo(1), "time is up: the request");
@@ -166,9 +170,9 @@ public class DtAttendPopupTests
         r.Open = true;
         r.Popup.Tick(1000);
         Assert.That(r.Open, Is.False);
-        int refreshes = r.Refreshes;
+        int times = r.Times.Count;
         r.Popup.Tick(5000);
-        Assert.That(r.Refreshes, Is.EqualTo(refreshes), "closed: no tick");
+        Assert.That(r.Times, Has.Count.EqualTo(times), "closed: no tick");
     }
 
     [Test]

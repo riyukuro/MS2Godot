@@ -33,7 +33,7 @@ public sealed class StampBoard
         if (Event() is not { } e) return 0;
         string list = Values?.GetString(List(e), special ? SpecialKey : NormalKey, e.Id);
         if (list != null)
-            foreach (var part in list.Split(','))
+            foreach (var part in list.Split(',', StringSplitOptions.RemoveEmptyEntries))   // ParseIntArray: no element for ""
                 if (Ms2.Formats.World.ReservedWords.Atoi(part) == count) return 2;
         int stamped = 0;
         foreach (var s in e.Stamps)

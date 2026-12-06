@@ -142,12 +142,13 @@ public sealed class PaybackTable
     /// <summary>InPeriod @0x14071b7c0: start &lt;= time &lt; end; false when either is unset.</summary>
     public bool InPeriod(long time) => enabled && start != 0 && end != 0 && start <= time && time < end;
 
-    /// <summary>InMonthPeriod @0x14071b8d0: from the month after the start to the end of the end's month.</summary>
+    /// <summary>InMonthPeriod @0x14071b8d0: from the month after the start to the last second of the month after the end's month
+    /// (GetNthMonthStart(&amp;t, 0) is GetNextMonthStart(t) - 1, timeutil.cpp:522, of the end's next month start).</summary>
     public bool InMonthPeriod(long time)
     {
         if (!enabled || start == 0 || end == 0) return false;
         long from = NextMonthStart(start);
-        long to = NextMonthStart(end) - 1;          // GetNthMonthStart(&t, 0): the last second of the end's month
+        long to = NextMonthStart(NextMonthStart(end)) - 1;
         return from <= time && time < to;
     }
 

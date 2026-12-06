@@ -69,6 +69,16 @@ public class StampBoardTests
     }
 
     [Test]
+    public void AnEmptyClaimedListHoldsNoCount()
+    {
+        var r = Make();
+        Claimed(r, 0, StampBoard.NormalKey, "");
+        Assert.That(r.Board.RewardState(0, false), Is.EqualTo(1), "ParseIntArray gives no element for an empty string, so no 0 is claimed");
+        Claimed(r, 0, StampBoard.NormalKey, "1,,2");
+        Assert.That(r.Board.RewardState(0, false), Is.EqualTo(1), "nor for an empty element");
+    }
+
+    [Test]
     public void TheClaimedValuesAreReadFromTheListTheEventNames()
     {
         var r = Make(x => x.Ev = Event(firstList: false));

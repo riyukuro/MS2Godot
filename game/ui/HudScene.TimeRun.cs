@@ -67,6 +67,7 @@ public partial class HudScene
         {
             live.EventRewardGranted -= granted;
             questListeners.Type5 -= type5;
+            if (timeRun != null && timeRunMovie != null) timeRun.CloseAtOnce();     // CloseClosableDialogs at the scene's leave: the binders come off
             if (timeRunMovie != null) { timeRunMovie.Host.Unload(); timeRunMovie.QueueFree(); timeRunMovie = null; }
             timeRun = null;
             unwatchTimeRun = null;

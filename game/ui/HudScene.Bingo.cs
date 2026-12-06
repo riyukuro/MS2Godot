@@ -46,9 +46,10 @@ public partial class HudScene
         live.EventRewardGranted += granted;
         unwatchBingo = () =>
         {
+            unwatchBingo = null;
             live.BingoStateReceived -= state;
             live.EventRewardGranted -= granted;
-            unwatchBingo = null;
+            if (bingo == c && bingoMovie != null) c.CloseAtOnce();     // CloseClosableDialogs at the scene's leave
         };
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>

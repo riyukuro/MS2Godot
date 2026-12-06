@@ -60,6 +60,7 @@ public partial class HudScene
         {
             live.EventRewardGranted -= granted;
             questListeners.Type5 -= type5;
+            if (gallery != null && galleryMovie != null) gallery.CloseAtOnce();     // CloseClosableDialogs at the scene's leave
             if (galleryMovie != null) { galleryMovie.Host.Unload(); galleryMovie.QueueFree(); galleryMovie = null; }
             gallery = null;
             unwatchGallery = null;

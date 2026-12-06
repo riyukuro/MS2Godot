@@ -75,10 +75,10 @@ public sealed class SnowmanEventDialogController : UiController
         return Host.Obj(("itemID", (uint)i.ItemId), ("itemRank", i.Rank), ("itemCount", (uint)i.Count), ("iconPath", IconPath(i.ItemId)));
     }
 
-    /// <summary>FUN_140e954b0 (@0x140e954b0): init {snowmans, thema}.</summary>
+    /// <summary>FUN_140e954b0 (@0x140e954b0): init {snowmans, thema}; no local player check (uisnowmaneventdialog.cpp:270).</summary>
     void Init(SnowmanEvent e)
     {
-        if (!Model.HasLocalPlayer || !Ready) return;
+        if (!Ready) return;
         var rows = new List<object>(e.Snowmen.Count);
         for (int i = 0; i < e.Snowmen.Count; i++)
         {
@@ -99,7 +99,7 @@ public sealed class SnowmanEventDialogController : UiController
     /// <summary>FUN_140e965e0 (@0x140e965e0): updateInfo {snowmans: index, curSnowflakeCount, curDailyCompleteCount, curAccumCompleteCount, accumCompleteRewardReceived}.</summary>
     public void UpdateInfo()
     {
-        if (board.Event() is not { } e || !Model.HasLocalPlayer || !Ready) return;
+        if (board.Event() is not { } e || !Ready) return;
         var rows = new List<object>(e.Snowmen.Count);
         for (int i = 0; i < e.Snowmen.Count; i++)
             rows.Add(Host.Obj(("index", i), ("curSnowflakeCount", board.CurSnowflake(i)), ("curDailyCompleteCount", board.CurDaily(i)),
@@ -120,11 +120,11 @@ public sealed class SnowmanEventDialogController : UiController
         if (DtEventBoard.IsEarlierDay(lastUpdate, board.ServerNow())) UpdateInfo();
     }
 
-    /// <summary>vfunc_28 (@0x140e94cb0): the two reward buttons, with an event.</summary>
+    /// <summary>vfunc_28 (@0x140e94cb0): the two reward buttons, with an event (GetSnowman null answers nothing, uisnowmaneventdialog.cpp:166).</summary>
     public override bool OnCallback(string name, object[] args)
     {
         if (base.OnCallback(name, args)) return true;
-        if (!Model.HasLocalPlayer || args is not { Length: > 0 }) return false;
+        if (board.Event() == null || args is not { Length: > 0 }) return false;
         if (name.Equals("OnDailyCompleteReward", StringComparison.OrdinalIgnoreCase))
         {
             board.SendDaily((int)Rt.ToUint32(args[0]));

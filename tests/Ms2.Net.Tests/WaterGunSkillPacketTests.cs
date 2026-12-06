@@ -10,8 +10,9 @@ public class WaterGunSkillPacketTests {
 
     [Test] public void TheNumbersFollowTheProfiles() {
         Assert.That(ProtocolProfile.Kms2525.Number(Inbound.WaterGunSkill), Is.EqualTo(0x12F));
-        Assert.That(ProtocolProfile.Gms2.Is(0x12F, Inbound.WaterGunSkill), Is.False, "GMS2 has no WaterGunSkill row");
-        Assert.Throws<KeyNotFoundException>(() => ProtocolProfile.Gms2.Number(Inbound.WaterGunSkill));
+        // opcodes-kms2.tsv: recv 0x12f -> 0x131 WaterGunSkill (confirmed, +2); GMS2 0x12F is Payback
+        Assert.That(ProtocolProfile.Gms2.Number(Inbound.WaterGunSkill), Is.EqualTo(0x131));
+        Assert.That(ProtocolProfile.Gms2.Is(0x12F, Inbound.WaterGunSkill), Is.False);
     }
 
     [Test] public void Mode0ReadsTheFlagAndTheValue() {

@@ -54,7 +54,7 @@ public sealed class DtEventBoard
     /// <summary>FormatTimeSpan (@0x140f388c0): "{hours:02}:{minutes:02}:{seconds:02}" of a CTimeSpan (the hours are the part of the day).</summary>
     public static string FormatTimeSpan(uint seconds) => $"{seconds / 3600 % 24:00}:{seconds / 60 % 60:00}:{seconds % 60:00}";
 
-    /// <summary>IsEarlierDay (the calendar day changed between the two times).</summary>
+    /// <summary>IsEarlierDay (the calendar day changed between the two times): CMsTime days, the zone the server gave, not the PC's.</summary>
     public static bool IsEarlierDay(long earlier, long later) =>
-        DateTimeOffset.FromUnixTimeSeconds(earlier).LocalDateTime.Date < DateTimeOffset.FromUnixTimeSeconds(later).LocalDateTime.Date;
+        Ms2.Net.MsTime.LocalTm(earlier).Date < Ms2.Net.MsTime.LocalTm(later).Date;
 }

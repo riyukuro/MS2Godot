@@ -37,6 +37,7 @@ public partial class HudScene
             live.CashAttends.Changed -= dirty;
             state.Open = () => { };
             state.SystemNotice = _ => { };
+            if (cashAttend != null && cashAttendMovie != null) cashAttend.CloseAtOnce();     // CloseClosableDialogs at the scene's leave
             if (cashAttendMovie != null) { cashAttendMovie.Host.Unload(); cashAttendMovie.QueueFree(); cashAttendMovie = null; }
             cashAttend = null;
             cashAttendWatched = false;

@@ -10,14 +10,15 @@ namespace Ms2Godot.Ui;
 /// entry 64 opens it (UIGameMenuDialog::OpenLongTermAttendGiftDialog @0x14193c660, uigamemenudialog.cpp:2003: the
 /// s_longtermattendgift_dialog_invalid_event notice without an event, else ToggleDialog(0x4f98)). Once per game start, in a field without
 /// a tutorial and with an event, the client opens it and sends EventReward mode 0x1b (SendEventRewardMode27 @0x140c6ba20); the server's
-/// modes 0x19-0x1b (FUN_140c6bac0) open a closed window or update the open one.
+/// modes 0x19-0x1b (FUN_140c6bac0) open a closed window or update the open one. An event that starts sends 0x1b (the session's hook) and one
+/// that ends closes the window (GameEventLongTermAttendGiftCli, gameeventcli.cpp:1191-1204).
 /// </summary>
 public partial class HudScene
 {
     LongTermAttendDialogController longTermAttend;
     MovieDialog longTermAttendMovie;
     Action unwatchLongTermAttend;
-    int longTermAttendGameStart = -1;        // the game start whose sync was tried
+    static int longTermAttendGameStart = -1;        // the game start whose sync was tried (static: the HUD is made again per field)
 
     bool LongTermAttendOpen => longTermAttend != null && !longTermAttend.IsClosed && longTermAttendMovie != null;
     /// <summary>Scripted runs: whether the window is up.</summary>
@@ -34,9 +35,13 @@ public partial class HudScene
             longTermAttend.OnRecv(g.Mode);
         };
         live.EventRewardGranted += granted;
+        Action<Ms2.Net.Packets.LongTermAttendEvent> ended = _ => { if (LongTermAttendOpen) longTermAttend.Close(); };   // vfunc_6: CloseDialog(0x4f98) (gameeventcli.cpp:1203)
+        live.LongTermAttends.Ended += ended;
         unwatchLongTermAttend = () =>
         {
             live.EventRewardGranted -= granted;
+            live.LongTermAttends.Ended -= ended;
+            if (longTermAttend != null && longTermAttendMovie != null) longTermAttend.CloseAtOnce();     // CloseClosableDialogs at the scene's leave
             if (longTermAttendMovie != null) { longTermAttendMovie.Host.Unload(); longTermAttendMovie.QueueFree(); longTermAttendMovie = null; }
             longTermAttend = null;
             unwatchLongTermAttend = null;

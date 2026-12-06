@@ -40,6 +40,8 @@ public partial class HudScene
         var queue = live.TalkDialogs;
         live.TalkDialogOpen -= OnTalkDialogOpen;
         live.RouletteReceived -= OnRoulettePacket;
+        live.Roulette.Unbind(this);     // the board reads "closed" until the next HUD binds its own hook
+        if (roulette != null && rouletteMovie != null) roulette.CloseAtOnce();     // the binders and the spin sound go with the scene
         if (queue.Open?.Target != this) return;     // a later HUD has bound its own hooks already
         queue.Resolves = null;
         queue.Prepare = null;

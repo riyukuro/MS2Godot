@@ -38,6 +38,7 @@ public partial class HudScene
         unwatchRps = () =>
         {
             live.Rps.Changed -= changed;
+            if (rps != null && rpsMovie != null) rps.CloseAtOnce();     // CloseClosableDialogs at the scene's leave: the listeners and the daily hook come off
             if (rpsMovie != null) { rpsMovie.Host.Unload(); rpsMovie.QueueFree(); rpsMovie = null; }
             rps = null;
             unwatchRps = null;

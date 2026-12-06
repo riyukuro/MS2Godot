@@ -109,6 +109,23 @@ public class DtEventTests
         Assert.That(DtEventBoard.IsEarlierDay(Begin + 2 * Day, Begin), Is.False);
     }
 
+    [Test]
+    [NonParallelizable]   // sets the process-wide CMsTime zone
+    public void TheDayIsTheServersZoneDay()
+    {
+        const long KstMidnight = 1_699_974_000;                          // 2023-11-15 00:00 KST, 2023-11-14 15:00 UTC
+        var zone = Ms2.Net.MsTime.Save();
+        try
+        {
+            Ms2.Net.MsTime.SetTimeZone(-32400, 0);
+            Assert.That(DtEventBoard.IsEarlierDay(KstMidnight - 1800, KstMidnight + 1800), Is.True, "23:30 and 00:30 KST");
+            Assert.That(DtEventBoard.IsEarlierDay(KstMidnight + 1800, KstMidnight + 7200), Is.False);
+            Ms2.Net.MsTime.SetTimeZone(0, 0);
+            Assert.That(DtEventBoard.IsEarlierDay(KstMidnight - 1800, KstMidnight + 1800), Is.False, "14:30 and 15:30 UTC");
+        }
+        finally { Ms2.Net.MsTime.Restore(zone); }
+    }
+
     // ---- the movie ----
 
     static readonly PerDataSet<(PackSet, MovieSource)> dataBySet = new();
@@ -208,6 +225,30 @@ public class DtEventTests
         Assert.That(c.GetTooltip(new object[] { 12u }), Is.Not.Null, "the active event has an item tooltip");
         Assert.That(c.GetTooltip(new object[] { 99u }), Is.Null, "an unknown event has none");
         Assert.That(c.GetTooltip(Array.Empty<object>()), Is.Null);
+        Assert.That(o.Rt.Errors, Is.Empty);
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void AnEventStartedWhileOpenIsAddedAndAnEndedOneRemoved(string set)
+    {
+        var r = new Rig(Event(level: 1));
+        var o = Open(set, r);
+        if (o == null) { Assert.Pass("the GMS2 data has no uidteventdialog movie"); return; }
+        var c = o.C;
+        Assert.That(c.ActiveCount, Is.EqualTo(1));
+        var later = Event(id: 13, level: 1);
+        r.Held.Add(later);
+        c.OnEventStarted(later);                                   // OnStart: CreateRewardItem on the open dialog
+        Assert.That(c.IsActive(13), Is.True, "the started event is on the open list");
+        Assert.That(c.ActiveCount, Is.EqualTo(2));
+        r.Held.Remove(later);
+        c.RemoveEvent(13);                                         // vfunc_6: RemoveEvent(GetID())
+        Assert.That(c.IsActive(13), Is.False);
+        Assert.That(c.ActiveCount, Is.EqualTo(1));
+        c.CloseAtOnce();
+        c.OnEventStarted(later);
+        Assert.That(c.IsActive(13), Is.False, "a closed dialog adds nothing: its next load reads the board");
         Assert.That(o.Rt.Errors, Is.Empty);
     }
 

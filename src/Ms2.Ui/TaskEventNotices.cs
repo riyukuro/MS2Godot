@@ -7,8 +7,8 @@ namespace Ms2.Ui;
 /// The reward notify lines of a TaskEvent packet (CSceneStateGame::FUN_141736240 @0x141736240, scenestategame.cpp:9280): type 0 lists each
 /// item through FUN_141abf6e0 (<see cref="IAchieveToasts.ShowItemReward"/>); types 1-4 name an NPC portrait and a string key and list each
 /// item as an icon notice (FUN_141ac1580, effect 1) of that key formatted with the item's name; a notice flag adds one more icon notice of
-/// the bare key and a system notice of it. Type 4 takes the portrait and key from the running snowman event's title, and does nothing
-/// without that event. STILL-OPEN: the extra icon notice of an id other than 0 (the client formats a string it has not yet built: the
+/// the bare key and a system notice of it. Type 4 takes the portrait and key from the running snowman event's title; without that event
+/// the lines still show, with an empty key and portrait. STILL-OPEN: the extra icon notice of an id other than 0 (the client formats a string it has not yet built: the
 /// shadowed local key, scenestategame.cpp:9330) is not shown.
 /// </summary>
 public static class TaskEventNotices

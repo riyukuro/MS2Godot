@@ -48,7 +48,6 @@ public sealed class BingoEventDialogController : UiController, IMessageBoxListen
     bool msgOpen;
     long time;                                                          // m_time
     long tickMs;                                                        // m_tick
-    bool animating;
 
     object board5, board4, fireworkEffect, description;
     readonly object[] cells = new object[BingoBoard.CellCount], checks = new object[BingoBoard.CellCount], lines = new object[BingoBoard.LineCount];
@@ -166,7 +165,7 @@ public sealed class BingoEventDialogController : UiController, IMessageBoxListen
         p.Icon = Host.Child(icon); p.Effect = Host.Child(effect); p.Slot = Host.Child(slot);
         if (p.Use != null) Listen(p.Use, () => OnClickUseItem(which));
         if (p.Cancel != null) Listen(p.Cancel, () => OnClickCancelItem(which));
-        if (p.Slot != null && itemId != 0) SetItem(p.Slot, new GuildStorageItem(itemId, board.ItemRank(itemId), 0, false, false, false, false));
+        if (p.Slot != null && itemId != 0) SetItem(p.Slot, new GuildStorageItem(itemId, board.ItemRank(itemId), 1, false, false, false, false));
         SetPanel(p, false);
     }
 
@@ -246,7 +245,7 @@ public sealed class BingoEventDialogController : UiController, IMessageBoxListen
     /// <summary>FUN_140bb1580: the numbers shuffled by the stage, each cell's text (today's numbers in the other clip), its label and the lines.</summary>
     void BuildBoard()
     {
-        if (stage == 0 || cells.Any(c => c == null) && cells.All(c => c == null)) return;
+        if (stage == 0) return;                     // m_cells always holds 25 slots (:749); a missing cell clip is skipped below (:760)
         cardNumbers = BingoBoard.MakeBoard(stage);
         for (int i = 0; i < cardNumbers.Count; i++)
         {
@@ -463,32 +462,39 @@ public sealed class BingoEventDialogController : UiController, IMessageBoxListen
 
     // ---- the animation ----
 
-    /// <summary>FUN_140bb3050: the pen on the cell's check clip, then for every line the mark completes its five cells' flips and the line's clip; the lists take the new numbers.</summary>
+    /// <summary>FUN_140bb3050: the pen on the cell's check clip, then for every line the mark completes its five cells' flips and the line's clip; the lists take the new numbers.
+    /// The cell flips are queued only for cells with a blind, whose blind is hidden then (uibingoeventdialog.cpp:1029-1035); each line that
+    /// changed is announced with the count before the mark plus the lines changed so far (:1081). No check clip: nothing happens (:1008).</summary>
     void StartMarkAnimation(int index)
     {
+        if (checks[index] == null) return;
         bool plus = state == 2;
         steps.Enqueue(new Step { Kind = 0, Clip = checks[index], Index = index, Plus = plus });
         var next = new List<int>(checkedNumbers) { cardNumbers[index] };
         var done = BingoBoard.CalcLines(cardNumbers, next);
-        bool changed = false;
+        int before = CompletedLines, changed = 0;
         for (int i = 0; i < BingoBoard.LineCount; i++)
         {
-            if (!done[i] || lineDone[i]) continue;
-            changed = true;
+            if (done[i] == lineDone[i]) continue;
+            changed++;
             foreach (int c in BingoBoard.LineCells(i))
+            {
+                if (cells[c] == null || Host.Child("m_blind", cells[c]) is not { } blind) continue;
                 steps.Enqueue(new Step { Kind = 2, Clip = cells[c], Index = c, Plus = plus });
+                Host.SetVisible(blind, false);
+            }
             steps.Enqueue(new Step { Kind = 1, Clip = lines[i], Index = i, Plus = plus });
+            AnnounceLines(before + changed);
         }
-        if (changed) AnnounceLines(done.Count(l => l));
         checkedNumbers = next;
         lineDone = done;
     }
 
-    /// <summary>FUN_140bb4150: all twelve lines, or a line count that has a reward, is announced.</summary>
+    /// <summary>FUN_140bb4150: all twelve lines are announced, else a line count below the reward count (the loop's i == nLines).</summary>
     void AnnounceLines(int count)
     {
         if (count == BingoBoard.LineCount) SystemNotice(Localize("$s_bingo_event_complete_all_bingo"));
-        else if (board.Event() is { } ev && count >= 1 && count <= ev.Rewards.Count)
+        else if (board.Event() is { } ev && count < ev.Rewards.Count)
             SystemNotice(ClientFormat.Format(Localize("$s_bingo_event_complete_bingo"), count));
     }
 
@@ -500,7 +506,6 @@ public sealed class BingoEventDialogController : UiController, IMessageBoxListen
             var s = steps.Dequeue();
             if (s.Kind == 0 && s.Clip != null) Host.SetVisible(s.Clip, false);
         }
-        animating = false;
         if (CompletedLines == BingoBoard.LineCount) PlayFirework();
     }
 
@@ -522,22 +527,12 @@ public sealed class BingoEventDialogController : UiController, IMessageBoxListen
         if (time != 0 && DtEventBoard.IsEarlierDay(time, now))
         {
             time = now;
-            if (msgOpen) CloseBox();
-            msgOpen = true;
+            if (msgOpen) { CloseBox(); msgOpen = false; }
             ShowBox(MessageBoxQueue.CreateWithCallback(Localize("$s_bingo_event_change_day"), 0, (_, _) => { msgOpen = false; Close(); return true; }));
         }
-        if (nowMs - tickMs < 100) return;
-        if (steps.Count == 0)
-        {
-            if (!animating) return;
-            animating = false;
-            SetCellsEnabled();
-            Play(LineSound);
-            if (CompletedLines == BingoBoard.LineCount) PlayFirework();
-            return;
-        }
-        animating = true;
+        if (steps.Count == 0 || nowMs - tickMs < 100) return;
         var s = steps.Peek();
+        if (s.Clip == null) { steps.Dequeue(); return; }
         switch (s.Kind)
         {
             case 0:
@@ -545,31 +540,33 @@ public sealed class BingoEventDialogController : UiController, IMessageBoxListen
                 if (!s.Started)
                 {
                     s.Started = true;
-                    if (s.Clip != null)
-                    {
-                        Host.SetVisible(s.Clip, true);
-                        Host.Invoke(s.Clip, "gotoAndPlay", "appear");
-                        if (Host.Child("m_penIcon", s.Clip) is { } pen) Host.Invoke(pen, "gotoAndPlay", s.Plus ? "magicpencil_plus" : "magicpencil");
-                    }
-                    else steps.Dequeue();
-                    break;
+                    Host.SetVisible(s.Clip, true);
+                    Host.Invoke(s.Clip, "gotoAndPlay", "appear");
+                    if (Host.Child("m_penIcon", s.Clip) is not { } pen) { steps.Dequeue(); return; }
+                    Host.Invoke(pen, "gotoAndPlay", s.Plus ? "magicpencil_plus" : "magicpencil");
                 }
-                if (s.Kind == 0 && Label(s.Clip) == "end")
+                else if (s.Kind == 0 && Label(s.Clip) == "end" && s.Index != -1)
                 {
-                    if (s.Clip != null) Host.SetVisible(s.Clip, false);
-                    if (s.Index != -1 && cells[s.Index] != null) Host.Invoke(cells[s.Index], "gotoAndPlay", "checked");
+                    Host.SetVisible(s.Clip, false);
+                    if (cells[s.Index] != null) Host.Invoke(cells[s.Index], "gotoAndPlay", "checked");
                     steps.Dequeue();
                 }
                 else if (s.Kind == 1 && Label(s.Clip) == "checked") steps.Dequeue();
                 break;
             default:
-                if (s.Clip == null || Label(s.Clip) == "checked")
+                if (Label(s.Clip) == "checked")      // a cell already flipped by an earlier line is popped as it is
                 {
-                    if (s.Clip != null) Host.Invoke(s.Clip, "gotoAndPlay", "flip");
+                    Host.Invoke(s.Clip, "gotoAndPlay", "flip");
                     tickMs = nowMs;
-                    steps.Dequeue();
                 }
+                steps.Dequeue();
                 break;
+        }
+        if (steps.Count == 0)                       // the same tick as the last pop (:584-590)
+        {
+            SetCellsEnabled();
+            Play(LineSound);
+            if (CompletedLines == BingoBoard.LineCount) PlayFirework();
         }
     }
 
@@ -588,6 +585,5 @@ public sealed class BingoEventDialogController : UiController, IMessageBoxListen
         msgOpen = false;
         time = 0;
         tickMs = 0;
-        animating = false;
     }
 }

@@ -8,7 +8,8 @@ namespace Ms2Godot.Ui;
 /// The timed event reward list, UIDTEventDialog (0x4f01, movie uidteventdialog) as <see cref="DtEventDialogController"/> over the session's
 /// <see cref="DtEventBoard"/> (the held DTReward events and their user values). The game scene opens it when an event's level is reached
 /// (UIService.cpp:755 HasDTReward(level) adds 0x4f01 to the list the game scene opens); the dialog also opens when an event arrives or the
-/// player reaches its level while the HUD is up (the client opens it on the next scene only). Each frame runs its 1 s tick (vfunc_72).
+/// player reaches its level while the HUD is up. An event that starts is added to the open list, one that ends is removed and closes the
+/// list without a reward left (GameEventDTRewardCli::OnStart / vfunc_6, gameeventcli.cpp:306-339). Each frame runs its 1 s tick (vfunc_72).
 /// </summary>
 public partial class HudScene
 {
@@ -30,9 +31,21 @@ public partial class HudScene
         board.Level = () => PlayerLevel;
         dtEventChanged = () => { if (!DtEventOpen && board.HasReward(PlayerLevel)) OpenDtEvent(); };
         live.DtRewards.Changed += dtEventChanged;
+        Action<Ms2.Net.Packets.DtRewardEvent> started = e => { if (DtEventOpen) dtEvent.OnEventStarted(e); };   // OnStart: CreateRewardItem on the open dialog
+        Action<Ms2.Net.Packets.DtRewardEvent> ended = e =>                                                      // vfunc_6
+        {
+            if (dtEvent == null) return;
+            dtEvent.RemoveEvent(e.Id);
+            if (DtEventOpen && !board.HasReward(PlayerLevel)) dtEvent.Close();
+        };
+        live.DtRewards.Started += started;
+        live.DtRewards.Ended += ended;
         unwatchDtEvent = () =>
         {
             live.DtRewards.Changed -= dtEventChanged;
+            live.DtRewards.Started -= started;
+            live.DtRewards.Ended -= ended;
+            if (dtEvent != null && dtEventMovie != null) dtEvent.CloseAtOnce();     // CloseClosableDialogs at the scene's leave
             if (dtEventMovie != null) { dtEventMovie.Host.Unload(); dtEventMovie.QueueFree(); dtEventMovie = null; }
             dtEvent = null;
             unwatchDtEvent = null;

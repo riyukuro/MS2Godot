@@ -77,6 +77,9 @@ public class ProfileTests {
         Assert.That(ProtocolProfile.Kms2525.Number(Inbound.MassiveEvent), Is.EqualTo((ushort) 0x60));
         Assert.That(p.Number(Inbound.RoomTimer), Is.EqualTo((ushort) 0x51));      // upstream SendOp RoomTimer; KMS2 0x50
         Assert.That(ProtocolProfile.Kms2525.Number(Inbound.RoomTimer), Is.EqualTo((ushort) 0x50));
+        // opcodes-kms2.tsv rows upstream lacks: Payback and WaterGunSkill (both confirmed, +2)
+        Assert.That(p.Number(Inbound.Payback), Is.EqualTo((ushort) 0x12F));
+        Assert.That(p.Number(Inbound.WaterGunSkill), Is.EqualTo((ushort) 0x131));
         // rows upstream lacks stay unmapped
         Assert.Throws<KeyNotFoundException>(() => p.Number(Inbound.DataPatch));
         Assert.Throws<KeyNotFoundException>(() => p.Number(Inbound.UserChatItemLink));
@@ -85,7 +88,7 @@ public class ProfileTests {
         Assert.Throws<KeyNotFoundException>(() => p.Number(Outbound.PersonalInfoAgreement));
         // every other member is mapped, and the numbers stay unique per direction
         // (the failure message names the members to add a row for in Gms2Opcodes.cs)
-        Assert.That(Enum.GetValues<Inbound>().Where(o => o is not (Inbound.DataPatch or Inbound.UserChatItemLink or Inbound.UserSkinColor or Inbound.AdventurerBar or Inbound.NpcSkillSpread or Inbound.TermTag or Inbound.WaterGunSkill or Inbound.Payback) && !TryNumber(p, o)).Select(o => "Inbound." + o), Is.Empty, "no GMS2 number for");
+        Assert.That(Enum.GetValues<Inbound>().Where(o => o is not (Inbound.DataPatch or Inbound.UserChatItemLink or Inbound.UserSkinColor or Inbound.AdventurerBar or Inbound.NpcSkillSpread or Inbound.TermTag) && !TryNumber(p, o)).Select(o => "Inbound." + o), Is.Empty, "no GMS2 number for");
         Assert.That(Enum.GetValues<Outbound>().Where(o => o is not (Outbound.PersonalInfoAgreement or Outbound.ItemCompare) && !TryNumber(p, o)).Select(o => "Outbound." + o), Is.Empty, "no GMS2 number for");
     }
 

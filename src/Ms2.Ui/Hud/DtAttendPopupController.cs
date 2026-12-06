@@ -32,6 +32,7 @@ public sealed class DtAttendPopupController : UiController
         state.IsOpen = () => Host?.Entity != null && !IsClosed;
         state.Close = Close;
         state.Refresh = Refresh;
+        state.SetTime = SetTime;
         Unloaded += OnUnloaded;
     }
 

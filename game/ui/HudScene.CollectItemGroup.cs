@@ -42,10 +42,11 @@ public partial class HudScene
         live.Items.Changed += onChanged;
         unwatchCollectItemGroup = () =>
         {
+            unwatchCollectItemGroup = null;
             live.Items.Added -= onAdded;
             live.Items.Removed -= onRemoved;
             live.Items.Changed -= onChanged;
-            unwatchCollectItemGroup = null;
+            if (collectItemGroup == c && collectItemGroupMovie != null) c.CloseAtOnce();     // CloseClosableDialogs at the scene's leave
         };
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>

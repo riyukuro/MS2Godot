@@ -50,6 +50,28 @@ public class RouletteDialogTests
     }
 
     [Test]
+    public void AnUnboundHookReadsClosedInsteadOfThrowing()
+    {
+        // the HUD teardown used to set the hook to null: a BonusGame packet or a talk set 16 button before the next HUD bound threw
+        var b = new RouletteBoard { DialogOpen = null };
+        Assert.That(b.Apply(Spins(3)), Is.False, "no hook, no spins");
+        Assert.That(b.Apply(Open()), Is.True, "no hook reads closed, so mode 1 keeps the slots");
+        var hud = new HookOwner(true);
+        b.DialogOpen = hud.IsOpen;
+        b.Unbind(new HookOwner(true));
+        Assert.That(b.DialogOpen(), Is.True, "another owner's unbind keeps the hook");
+        b.Unbind(hud);
+        Assert.That(b.DialogOpen(), Is.False, "the owner's unbind sets it back to closed");
+    }
+
+    sealed class HookOwner
+    {
+        readonly bool open;
+        public HookOwner(bool open) => this.open = open;
+        public bool IsOpen() => open;
+    }
+
+    [Test]
     public void TheSendersWriteTheStartWithAtoiAndTheEnd()
     {
         var sent = new List<IOutPacket>();
@@ -139,6 +161,9 @@ public class RouletteDialogTests
         var c = o.C;
         var notices = new List<(int, int)>();
         c.RewardNotice = (id, rank) => notices.Add((id, rank));
+        var stopped = new List<long>();
+        c.PlayHandleSound = _ => 7;
+        c.StopSound = stopped.Add;
         o.Board.Apply(Spins(6));
         c.StartSpins();
         Assert.That(c.SpinCalls, Is.EqualTo(new[] { 7 }), "the slot is 1-based in the movie");
@@ -149,6 +174,7 @@ public class RouletteDialogTests
         Assert.That(notices, Has.Count.EqualTo(1));
         Assert.That(o.Sent, Is.EqualTo(new IOutPacket[] { new BonusGameRequest(BonusGameRequest.EndCommand) }));
         Assert.That(c.Hidden, Is.EqualTo(1), "Close asks the movie to hide");
+        Assert.That(stopped, Is.EqualTo(new long[] { 7 }), "Close stops the spin's start sound by its handle (vfunc_67)");
         Assert.That(c.Binds, Is.Empty);
         for (int i = 0; i < 200 && !c.IsClosed; i++) o.P.Tick();
         Assert.That(c.IsClosed, Is.True);
