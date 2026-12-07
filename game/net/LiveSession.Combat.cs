@@ -3787,7 +3787,7 @@ public partial class LiveSession
                 if ((nflags & 0x40) != 0) { Ms2.Ui.Hud.MessageBoxQueue.Next(); await frames(10); }
                 continue;
             }
-            if (step.StartsWith("killcount:"))      // killcount:<mobs>[:<npc id>]: that many mobs (MS2_LIVE_COMBAT_MOB without an id) spawned beside the player, the first one's level checked against the own (calcKillCount counts a mob of level 50 or more, or one at most 5 levels off; the step never changes the character's level: pick a mob within the gap or use a new character), then each faced and attacked in turn; checks: the kill counter shows a count of 3 or more with the movie up, then hides once 5 s pass with no kill
+            if (step.StartsWith("killcount:"))      // killcount:<mobs>[:<npc id>[:noai]]: that many mobs (MS2_LIVE_COMBAT_MOB without an id; noai: spawned without their AI, so they stand and never hit back) spawned beside the player, the first one's level checked against the own (calcKillCount counts a mob of level 50 or more, or one at most 5 levels off; the step never changes the character's level: pick a mob within the gap or use a new character), then each faced and attacked in turn; checks: the kill counter shows a count of 3 or more with the movie up, then hides once 5 s pass with no kill
             {
                 var a = step.Split(':');
                 int count = int.Parse(a[1]), mob = a.Length > 2 ? int.Parse(a[2]) : int.Parse(Env("MS2_LIVE_COMBAT_MOB", "0"));
@@ -3798,7 +3798,8 @@ public partial class LiveSession
                 var mine = new System.Collections.Generic.List<FieldNpcs.Placed>();
                 void Mine(FieldNpcs.Placed n) => mine.Add(n);
                 live.NpcAdded += Mine;
-                for (int i = 0; i < count; i++) { hud.SubmitChatLine("/npc " + mob); await frames(15); }
+                string spawn = "/npc " + mob + (a.Length > 3 && a[3] == "noai" ? " --no-ai" : "");
+                for (int i = 0; i < count; i++) { hud.SubmitChatLine(spawn); await frames(15); }
                 await until(() => mine.Count >= count, 60 * 10); await frames(60);
                 live.NpcAdded -= Mine;
                 Check($"the mobs are in the field ({mine.Count} of {count})", mine.Count >= count);
@@ -3833,7 +3834,9 @@ public partial class LiveSession
                 if (!shotShown && kc.Shown > 0) Shot("killcount_shown.png");
                 Check($"the kill counter showed {maxShown} (at least {kc.MinShow})", maxShown >= kc.MinShow);
                 Shot("killcount_end.png");
-                await until(() => kc.Shown == 0, 60 * 10); await frames(90);
+                await until(() => kc.Shown == 0, 60 * 10);
+                GD.Print($"live: combat {step}: hidden {kc.Shown == 0}, {(kc.HiddenAt != 0 ? unchecked((int)(kc.HiddenAt - kc.Kill.LastKillTick)) : -1)} ms after the last kill (window {Ms2.Ui.Hud.KillCount.WindowMs} ms), checked at {Time.GetTicksMsec()}");
+                await frames(90);
                 Check($"the kill counter hid once the combo window passed (shown {kc.Shown})", kc.Shown == 0);
                 Shot("killcount_hidden.png");
                 continue;
