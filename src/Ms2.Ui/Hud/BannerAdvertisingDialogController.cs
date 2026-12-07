@@ -90,7 +90,7 @@ public sealed class BannerAdvertisingDialogController : UiController
     {
         if (string.Equals(name, "OnClickImage", StringComparison.OrdinalIgnoreCase))
         {
-            if (!string.IsNullOrEmpty(Link)) OpenLink?.Invoke(Link);
+            if (BannerImages.IsAllowedUrl(Link)) OpenLink?.Invoke(Link);
             return true;
         }
         return false;

@@ -43,6 +43,33 @@ public sealed class BannerAdvertisingTests
 
         Assert.That(BannerImages.IsAllowedUrl("file:///etc/passwd"), Is.False);
         Assert.That(BannerImages.IsAllowedUrl("../evil.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("javascript:alert(1)"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://localhost/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://localhost./a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://sub.localhost/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://host.local/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://meta.internal/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://127.0.0.1/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://127.1/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://[::1]/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://[::ffff:127.0.0.1]/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://[::ffff:10.0.0.1]/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://[::ffff:169.254.169.254]/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://0.0.0.0/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://[::]/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://169.254.169.254/latest/meta-data"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://[fe80::1]/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://[fc00::1]/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://10.0.0.1/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://172.16.0.1/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://172.31.255.254/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://192.168.1.1/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://100.64.0.1/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://100.127.255.254/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("http://user:pass@cdn.example.com/a.png"), Is.False);
+        Assert.That(BannerImages.IsAllowedUrl("https://cdn.example.com/a.png"), Is.True);
+        Assert.That(BannerImages.IsAllowedUrl("http://172.32.0.1/a.png"), Is.True);
+        Assert.That(BannerImages.IsAllowedUrl("http://100.63.255.255/a.png"), Is.True);
         Assert.That(BannerImages.FileName("https://cdn.example.com/banner.jpg"), Does.EndWith(".jpg"));
         Assert.That(BannerImages.FileOfPath("./Custom/Download/Banner/abc123.png"), Is.EqualTo("abc123.png"));
         Assert.That(BannerImages.FileOfPath("./Custom/Download/Banner/../evil.png"), Is.Null);
@@ -144,6 +171,25 @@ public sealed class BannerAdvertisingTests
         string opened = null;
         Assert.That(getter.OpenLink(u => opened = u), Is.True);
         Assert.That(opened, Is.EqualTo("https://example.com/go"));
+
+        // Malicious or non-public Link values are rejected by both BannerUrlGetter and BannerAdvertisingDialogController
+        var evilStore = new AdBannerStore();
+        evilStore.Apply(new BannerList(new[]
+        {
+            new AdBannerData(3, "pc_evil", "pcbang", "link", "file:///etc/passwd", "https://cdn.example.com/pc.png", -1, 100, 300),
+        }));
+        using var evilGetter = new BannerUrlGetter(AdBannerStore.PcBang, images);
+        evilGetter.LoadBanner(evilStore, 0, 200);
+        string evilOpened = null;
+        Assert.That(evilGetter.OpenLink(u => evilOpened = u), Is.False);
+        Assert.That(evilOpened, Is.Null);
+
+        var evilDlg = new BannerAdvertisingDialogController { OpenLink = u => evilOpened = u };
+        evilDlg.SetBanner("https://cdn.example.com/t.png", "javascript:alert(1)");
+        evilDlg.OnCallback("OnClickImage", Array.Empty<object>());
+        evilDlg.SetBanner("https://cdn.example.com/t.png", "http://127.0.0.1/admin");
+        evilDlg.OnCallback("OnClickImage", Array.Empty<object>());
+        Assert.That(evilOpened, Is.Null);
     }
 
     [Test]

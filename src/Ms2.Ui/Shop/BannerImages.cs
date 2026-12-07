@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -37,12 +39,65 @@ public sealed class BannerImages
 
     public int InFlightCount => inFlight.Count;
 
-    /// <summary>Validates that <paramref name="url"/> is an http/https web URL.</summary>
+    /// <summary>
+    /// Validates that <paramref name="url"/> is a public http/https web URL without userinfo,
+    /// rejecting loopback, private, link-local, CGNAT, any-address, local/internal hostnames, and IPv4-mapped forms.
+    /// </summary>
     public static bool IsAllowedUrl(string url)
     {
         if (string.IsNullOrWhiteSpace(url)) return false;
-        return Uri.TryCreate(url, UriKind.Absolute, out var uri)
-            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return false;
+        if (!string.IsNullOrEmpty(uri.UserInfo)) return false;
+
+        string host = uri.DnsSafeHost;
+        if (string.IsNullOrEmpty(host)) return false;
+        string trimmed = host.TrimEnd('.').ToLowerInvariant();
+        if (trimmed.Length == 0
+            || trimmed == "localhost"
+            || trimmed.EndsWith(".localhost", StringComparison.Ordinal)
+            || trimmed.EndsWith(".local", StringComparison.Ordinal)
+            || trimmed.EndsWith(".internal", StringComparison.Ordinal))
+            return false;
+
+        if (IPAddress.TryParse(host, out var ip))
+            return IsPublicIp(ip);
+
+        return true;
+    }
+
+    static bool IsPublicIp(IPAddress ip)
+    {
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        if (IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any))
+            return false;
+        if (ip.AddressFamily == AddressFamily.InterNetwork)
+            return IsPublicIPv4(ip.GetAddressBytes());
+        if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6UniqueLocal || ip.IsIPv6Multicast)
+                return false;
+            // Deprecated IPv4-compatible IPv6 (::w.x.y.z)
+            var b = ip.GetAddressBytes();
+            bool prefixZero = true;
+            for (int i = 0; i < 12; i++) if (b[i] != 0) { prefixZero = false; break; }
+            if (prefixZero) return IsPublicIPv4(new[] { b[12], b[13], b[14], b[15] });
+            return true;
+        }
+        return false;
+    }
+
+    static bool IsPublicIPv4(byte[] b)
+    {
+        if (b[0] == 0) return false;                                 // 0.0.0.0/8
+        if (b[0] == 10) return false;                                // 10.0.0.0/8
+        if (b[0] == 100 && (b[1] & 0xc0) == 64) return false;        // 100.64.0.0/10 (CGNAT)
+        if (b[0] == 127) return false;                               // 127.0.0.0/8 (loopback)
+        if (b[0] == 169 && b[1] == 254) return false;                // 169.254.0.0/16 (link-local)
+        if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return false;   // 172.16.0.0/12 (private)
+        if (b[0] == 192 && b[1] == 168) return false;                // 192.168.0.0/16 (private)
+        if (b[0] >= 224) return false;                               // multicast / reserved
+        return true;
     }
 
     /// <summary>Maps a banner URL to a deterministic safe file name (SHA-256 prefix + image extension).</summary>

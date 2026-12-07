@@ -57,7 +57,7 @@ public sealed class BannerUrlGetter : IDisposable
     /// <summary>CBannerUrlGetter::OpenLink (@0x1409fb290, bannerurlgetter.cpp:85-93).</summary>
     public bool OpenLink(Action<string> openUrl)
     {
-        if (!string.Equals(LinkType, "link", StringComparison.Ordinal) || string.IsNullOrEmpty(Link))
+        if (!string.Equals(LinkType, "link", StringComparison.Ordinal) || !BannerImages.IsAllowedUrl(Link))
             return false;
         openUrl?.Invoke(Link);
         return true;
