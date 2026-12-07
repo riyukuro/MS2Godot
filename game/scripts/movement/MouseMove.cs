@@ -5,8 +5,9 @@ namespace Ms2Godot.Movement;
 /// <summary>
 /// Click to move (the client's mouse controller, option interface/EnableMouseControl, default off; it also needs feature
 /// 0xaf). Releasing the left button on a cube sets a target; the direction to it is taken once and walked straight, with
-/// no path finding. The move ends when the distance starts growing within 75 of the target, after 15 of growth in
-/// total, when a probe (every 100 ms from 75 up along the facing, 50 long) hits a cube, or on any keyboard direction.
+/// no path finding. The move ends when the distance starts growing within 75 of the target, after 15 of growth in a
+/// row (not counted while jumping), in cube mode 1, or on any keyboard direction. A probe (every 100 ms from 75 up along the
+/// facing, 50 long) that hits a cube makes the walk jump (the next tick), it does not end it.
 /// With feature 0xe2 "MouseInteract" a release first tries the click picks (CMouseController::FUN_140ad3550,
 /// <see cref="Ms2.Ui.MouseInteract"/>) in the client's order: talk cancel, taxi, ugc banner, weapon object, portal, interact
 /// object, npc (<see cref="World.NpcTalk.FindClickTarget"/>). The first hit is kept and walked to. Each frame (UpdateHover) the
@@ -265,9 +266,11 @@ public partial class MouseMove : Node
         mirrored = new Vector3(m.X, at.Y, m.Y);
         var d = point - player.GlobalPosition;
         d.Y = 0;
-        if (d.LengthSquared() < 1f) return;
+        // FUN_140ad23f0: SetClickPoint, m_fLastDist = 0, m_vMove toward the point; a click on the player's own spot gives no
+        // direction, so the old walk ends (the click is inside the 75 arrive ring)
+        if (d.LengthSquared() < 1f) { Stop(); return; }
         dir = d.Normalized();
-        lastDist = d.Length();
+        lastDist = 0;
         growth = 0;
         probeT = 0;
     }
@@ -299,12 +302,17 @@ public partial class MouseMove : Node
         var d = (confused ? mirrored : target) - player.GlobalPosition;
         d.Y = 0;
         float dist = d.Length();
-        if (dist > lastDist)
+        // FUN_140ad3040 (mousecontroller.cpp:724-757): cube mode 1 ends a click walk (m_nMode 2); the distance grows against a
+        // last distance that is not 0 (the first tick after a click only records it); the growth counts in every state but 6
+        // (jump) and starts again from 0 whenever the distance does not grow
+        if (player.Craft.CubeMode1) { Stop(); return; }
+        if (dist > lastDist && lastDist != 0f)
         {
             if (dist < MoveConfig.MouseArrive) { Stop(); return; }
-            growth += dist - lastDist;
+            if (player.State != Player.MoveState.Jump) growth += dist - lastDist;
             if (growth > MoveConfig.MouseGiveUp) { Stop(); return; }
         }
+        else growth = 0;
         lastDist = dist;
         probeT += (float)delta;
         if (probeT >= MoveConfig.MouseProbeEvery && player.State is Player.MoveState.Walk or Player.MoveState.Idle)
@@ -313,7 +321,12 @@ public partial class MouseMove : Node
             // the probe runs along the pc's forward direction (GetForwardDirection, mousecontroller.cpp:604), the way it walks:
             // away from the click point while confused
             if (ProbeAhead(player.GetWorld3D().DirectSpaceState, probeRay, player.GlobalPosition, confused ? -dir : dir, player.GetRid()) is { } hit &&
-                player.Cubes.CubeAt(hit.Position - hit.Normal) != null) { Stop(); return; }
+                player.Cubes.CubeAt(hit.Position - hit.Normal) != null)
+            {
+                // FUN_140ad2830: a cube ahead calls the state's vfunc_34 (StateWalk m_n28 = 1, statewalk.cpp:425), and the next walk
+                // tick jumps with it (statewalk.cpp:267-271): the click walk climbs a one cube ledge instead of stopping at it
+                player.MouseJumpRequest = true;
+            }
         }
         // the world direction as camera relative input
         var fwd = new Vector3(-Mathf.Sin(player.CameraYaw), 0, -Mathf.Cos(player.CameraYaw));

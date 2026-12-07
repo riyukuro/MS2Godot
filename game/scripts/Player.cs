@@ -126,6 +126,8 @@ public partial class Player : CharacterBody3D
     Vector2 input2, scriptKeys;
     public Vector2 MouseInput;            // click to move (MouseMove), used while there is no other direction
     public bool WalkMode, JumpHeld, ScriptDriven;
+    /// <summary>StateWalk m_n28 (statewalk.cpp:425), set by the click walk's forward probe on a cube: the next tick jumps (statewalk.cpp:267-271).</summary>
+    public bool MouseJumpRequest;
     public Vector3 CameraEuler;           // the camera mode's Euler rotation in degrees (CameraMath.Euler of the placed eye and look), for the live sync record
     public float CameraYaw;               // radians about +Y; camera forward = (-sin, 0, -cos)
     public string CurrentAnim = "";
@@ -384,7 +386,8 @@ public partial class Player : CharacterBody3D
             var k = MoveInput.Read();
             Input2 = k.Move;
             WalkMode = k.Walk;
-            JumpHeld = JumpLimit.Filter(k.Jump, Craft.HoldsLift, Craft.CubeMode1);   // the house's jump permission (Ms2.Ui.JumpLimit)
+            JumpHeld = JumpLimit.Filter(k.Jump, Craft.HoldsLift, Craft.CubeMode1) || MouseJumpRequest;   // the house's jump permission (Ms2.Ui.JumpLimit)
+            MouseJumpRequest = false;
             // Offline attack key (defaultkey.xml keyAttack = X): StateSkill::vfunc_4 (@0x1417e5350, stateskill.cpp:432)
             // enters battle stance for UserBattleDurationTick (5 s); the key is read as MyPC reads it, not while
             // Unk_PCMove::FUN_141683ef0 holds input back (Ms2.Ui.InputBlock: a focused text field, the loading screen)
