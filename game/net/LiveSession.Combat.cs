@@ -874,6 +874,74 @@ public partial class LiveSession
                 }
                 continue;
             }
+            if (step == "rankingrelog")
+            {
+                async Task OpenBoard(int bt, string shotName)
+                {
+                    if (hud.GameRankingDialog is { } prev) { prev.CloseAtOnce(); await frames(5); }
+                    Check($"ranking board {bt} opens ({shotName})", hud.OpenWindowScripted("ranking:" + bt));
+                    await frames(30);
+                    if (hud.GameRankingDialog is { } dlg)
+                    {
+                        if (dlg.LastRankInfo == null || (dlg.LastRankInfo.TryGetValue("type", out var tObj) && Convert.ToInt32(tObj) != bt))
+                        {
+                            dlg.OnCallback("onSelectMainCategory", new object[] { dlg.CategoryId });
+                            await frames(10);
+                            if (dlg.LastRankInfo == null || (dlg.LastRankInfo.TryGetValue("type", out var tObj2) && Convert.ToInt32(tObj2) != bt))
+                                dlg.OnCallback("onChangeTab", new object[] { 0 });
+                        }
+                        await until(() => dlg.LastButtonPage != null, 180);
+                        await frames(60);
+                        string rt = dlg.LastRankInfo != null && dlg.LastRankInfo.TryGetValue("rankText", out var rtv) ? rtv?.ToString() ?? "" : "";
+                        GD.Print($"live: ranking relog {shotName} board {bt}: rows={dlg.Rows.Count} page={dlg.LastButtonPage} rankText='{rt}'");
+                    }
+                    Shot(shotName);
+                }
+
+                // 1. Open two boards (Personal Trophies + Fortress Rumble)
+                await OpenBoard(2, "ranking_relog_b2.png");
+                await OpenBoard(12, "ranking_relog_b12.png");
+                hud.CloseAllDialogsScripted(); await frames(15);
+
+                // 2. Open ArcadeMainDialog, close mid-load (after 2 frames while HTTP POSTs are in flight), then reopen
+                Check("arcade main opens (mid-load close test)", hud.ArcadeMainOpenScripted());
+                await frames(2);
+                hud.MinigameCloseAllScripted();
+                await frames(60);
+                Check("arcade main reopens cleanly", hud.ArcadeMainOpenScripted());
+                await frames(120);
+                hud.ArcadeSelectGameScripted(0);
+                await frames(40);
+                GD.Print($"live: ranking relog arcade before: {hud.MinigameState} {hud.ArcadeBoardSummaryScripted()}");
+                Shot("ranking_relog_arcade_before.png");
+
+                // 3. Relog once (character select -> re-enter same character on a fresh HUD)
+                long id = live.Me.User?.CharacterId ?? 0;
+                bool listed = false; void Listed() => listed = true;
+                live.CharacterListReturned += Listed;
+                live.SendRequestQuit();
+                GD.Print($"live: ranking relog: quit sent for character {id}");
+                await until(() => listed && flow.Current == GameFlow.State.Lobby, 60 * 60);
+                live.CharacterListReturned -= Listed;
+                await until(() => flow.GetTree().CurrentScene is Ui.CharacterListScene { Controller: { Host.Entity: not null } d } && d.InputOn, 60 * 30);
+                Ui.UiBridge.Raise(Ui.Contracts.UICharacterListDialogContract.Movie, Ui.Contracts.UICharacterListDialogContract.ToHost.OnGameStart, id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                await until(() => flow.Current == GameFlow.State.Game && flow.GetTree().CurrentScene is Ui.HudScene && live.Me.User?.CharacterId == id && live.OwnPlayer != null, 60 * 90);
+                await frames(180);
+                bool back = flow.GetTree().CurrentScene is Ui.HudScene next && next != hud;
+                Check($"ranking relog returned to fresh HUD ({back})", back);
+                if (back) hud = (Ui.HudScene)flow.GetTree().CurrentScene;
+
+                // 4. Reopen ranking board + ArcadeMainDialog after relog
+                await OpenBoard(2, "ranking_relog_after_b2.png");
+                hud.CloseAllDialogsScripted(); await frames(15);
+                Check("arcade main opens after relog", hud.ArcadeMainOpenScripted());
+                await frames(120);
+                hud.ArcadeSelectGameScripted(0);
+                await frames(40);
+                GD.Print($"live: ranking relog arcade after: {hud.MinigameState} {hud.ArcadeBoardSummaryScripted()}");
+                Shot("ranking_relog_after_arcade.png");
+                continue;
+            }
             if (step == "worldchampion")      // worldchampion: the game menu's world champion entry (SendWorldChampionMode8), the server's answer waited for: a season opens the reward dialog, else the next season box or the no season notice
             {
                 WorldChampionMessage got = null;
