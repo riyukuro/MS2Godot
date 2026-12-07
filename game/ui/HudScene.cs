@@ -845,6 +845,8 @@ public partial class HudScene : Node, IUiStageHost
         c.RoomHasRevivalLimit = () => live != null && live.DungeonRoomId != 0 && dungeonRooms?.GetRoom(live.DungeonRoomId) is { DefaultRevivalLimitCount: > 0 };
         c.LeaveBoxSeconds = () => (slotConstants ??= Ms2.Ui.FeatureElements.Constants(assets.Packs)).Int("RoomExitWaitSecond", 10);
         c.Send = p => live?.SendRevival(p);
+        c.UgcOxHost = () => ugcOxHost;
+        c.ReplaceObjectAndValueWords = ReplaceWords;
         c.LeaveHome += () => GD.Print("system menu: leave home: LeaveHome is not ported");
         c.OpenGameOption += OpenGameOption;
         if (systemMenuLayer == null) AddChild(systemMenuLayer = new CanvasLayer { Layer = 11 });

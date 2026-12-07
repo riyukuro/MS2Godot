@@ -11,7 +11,8 @@ namespace Ms2Godot.Ui;
 /// otherwise; here the same test runs each frame. Its lists read the session's furnishing storage and cube stock
 /// (<see cref="Net.LiveSession.Furnishing"/>), whose item hub calls (scenestategame.cpp:2759-2794) reach its listener slots
 /// 14-16; ResponseCube 0x32 selects a cube by uid (:10699-10706), and the palette's keys come from the session's cube key reader.
-/// STILL-OPEN: the quick slot swap (CloseDialog 0x4e28 / OpenDialog), the ox quiz and home menu refreshes, the main player info's
+/// The open quiz buttons' RefreshCoolTime (:2496, :2507) runs at each change of the test.
+/// STILL-OPEN: the quick slot swap (CloseDialog 0x4e28 / OpenDialog), the home menu refresh, the main player info's
 /// hide reason, the home info and housing point refreshes of FUN_140ef4330; the bag's item events (only the furnishing storage's
 /// reach the palette).
 /// </summary>
@@ -28,8 +29,16 @@ public partial class HudScene
     {
         var live = Net.LiveSession.Instance;
         bool want = live != null && hudModel.HasLocalPlayer && live.CubeCraft.InCubeMode && live.CubeCraft.Current is not { HoldsLift: true };
-        if (want && !CubePaletteOpen) OpenCubePalette(live);
-        else if (!want && cubePaletteMovie != null) CloseCubePalette();
+        if (want && !CubePaletteOpen)
+        {
+            OpenCubePalette(live);
+            if (oxQuizMovie != null) oxQuiz?.RefreshCoolTime();   // uiugccubepalettedialog.cpp:2507
+        }
+        else if (!want && cubePaletteMovie != null)
+        {
+            CloseCubePalette();
+            if (oxQuizMovie != null) oxQuiz?.RefreshCoolTime();   // uiugccubepalettedialog.cpp:2496
+        }
         cubePalette?.Tick();
     }
 

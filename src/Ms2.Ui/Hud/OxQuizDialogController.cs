@@ -30,7 +30,8 @@ public sealed class OxQuizDialogController : UiController
     public Action<string> SystemNotice = _ => { };
     /// <summary>The content shutdown check (FUN_140dff2b0 and sub 0: the shutdown flag 0x3d).</summary>
     public Func<bool> CreateShutdown = () => false;
-    /// <summary>FUN_1418fd280 and FUN_1418fd2f0: the own player is in the OX quiz field and its quiz is running.</summary>
+    /// <summary>FUN_1418fd280 and FUN_1418fd2f0 (uicommon.cpp:353, :373): the own player is in a house of their own and the
+    /// field's map type is 3.</summary>
     public Func<bool> CoolTimeActive = () => false;
     /// <summary>GetTickCountMs2.</summary>
     public Func<long> TickMs = () => Environment.TickCount64;
@@ -54,10 +55,11 @@ public sealed class OxQuizDialogController : UiController
         UpdateCoolTime();
     }
 
-    /// <summary>vfunc_72 and RefreshCoolTime @0x140e6e610: UpdateCoolTime.</summary>
+    /// <summary>RefreshCoolTime @0x140e6e610 (the cube mode switch FUN_140ef4330 calls it, uiugccubepalettedialog.cpp:2496,
+    /// :2507): UpdateCoolTime.</summary>
     public void RefreshCoolTime() => UpdateCoolTime();
 
-    /// <summary>UpdateCoolTime @0x140e6e640: only in the OX quiz field while its quiz runs; remain = total - (tick - start) / 1000.</summary>
+    /// <summary>UpdateCoolTime @0x140e6e640: only in the own house (FUN_1418fd280) on a field of map type 3 (FUN_1418fd2f0); remain = total - (tick - start) / 1000.</summary>
     public void UpdateCoolTime()
     {
         if (!CoolTimeActive()) return;

@@ -151,17 +151,62 @@ public class SystemMenuTests
         Assert.That(SystemMenuController.LeaveButtonText(8, Common), Is.Not.Null, "no name formats with \"\" as the client's empty string");
     }
 
-    /// <summary>OnLeaveFieldClick: no field data, or the warning field, shows no box and sends nothing.</summary>
+    /// <summary>OnLeaveFieldClick: no field data shows no box and sends nothing.</summary>
     [Test]
     [GameData]
-    public void TheLeaveClickWithoutFieldDataOrOnTheWarningFieldAsksNothing()
+    public void TheLeaveClickWithoutFieldDataAsksNothing()
     {
-        foreach (int? field in new int?[] { null, SystemMenuController.LeaveWarningField })
+        var boxes = new List<MessageBoxData>();
+        var (h, c) = Load(x => { x.MapType = 5; x.LeaveText = "Leave"; x.FieldId = () => null; x.ShowBox = boxes.Add; });
+        Click(h, "m_exitRoom");
+        Assert.That(boxes, Is.Empty);
+    }
+
+    /// <summary>OnLeaveFieldClick on the UGC OX quiz field (uisystemmenudialog.cpp:331) shows ShowLeaveWarning @0x140dffb50
+    /// (unit_140dfef30_ugcoxevent.cpp:341): the host's text (object and value words replaced) or the entrants', a yes/no box of
+    /// type 1 tagged "leaveInField" with the menu as the listener; asking sends nothing, no sends nothing, and yes
+    /// (FUN_140dffdf0, :363) sends the host's HomeAction (10, 9) before RequestMoveField mode 1, the entrant only the move.</summary>
+    [Test]
+    [GameData]
+    public void TheOxQuizFieldLeaveClickWarnsAndYesLeaves()
+    {
+        foreach (bool host in new[] { true, false })
         {
             var boxes = new List<MessageBoxData>();
-            var (h, c) = Load(x => { x.MapType = 5; x.LeaveText = "Leave"; x.FieldId = () => field; x.ShowBox = boxes.Add; });
-            Click(h, "m_exitRoom");
-            Assert.That(boxes, Is.Empty, $"field {field}");
+            var sent = new List<Ms2.Net.Wire.IOutPacket>();
+            var replaced = new List<string>();
+            var (h, c) = Load(x =>
+            {
+                x.MapType = 0; x.LeaveText = "Leave";
+                x.FieldId = () => SystemMenuController.LeaveWarningField;
+                x.ShowBox = boxes.Add;
+                x.Send = sent.Add;
+                x.UgcOxHost = () => host;
+                x.ReplaceObjectAndValueWords = s => { replaced.Add(s); return "[" + s + "]"; };
+            });
+            c.OnLeaveFieldClick();
+            Assert.That(boxes, Has.Count.EqualTo(1), $"host {host}: one box");
+            var box = boxes[0];
+            string key = host ? "s_ugcox_leave_warning_host" : "s_ugcox_leave_warning_entry";
+            string text = tables.Common(key);
+            Assert.That(text, Is.Not.Null.And.Not.Empty, $"{key} is in this data set");
+            Assert.That(box.Msg, Is.EqualTo(host ? "[" + text + "]" : text), $"host {host}: the text");
+            Assert.That(replaced, Has.Count.EqualTo(host ? 1 : 0), $"host {host}: only the host's text takes the reserved words");
+            Assert.That(box.Type, Is.EqualTo(1));
+            Assert.That(box.Extra, Is.EqualTo("leaveInField"));
+            Assert.That(box.Listener, Is.SameAs(c));
+            Assert.That(box.HasCallback, Is.True);
+            Assert.That(box.HasTimer, Is.False, "the warning has no countdown");
+            Assert.That(sent, Is.Empty, $"host {host}: asking sends nothing");
+
+            Assert.That(box.InvokeCallback(1, null), Is.True);
+            Assert.That(sent, Is.Empty, $"host {host}: no sends nothing");
+            Assert.That(box.InvokeCallback(0, null), Is.True);
+            var expect = host
+                ? new[] { typeof(Ms2.Net.Packets.UgcOxRequest), typeof(Ms2.Net.Packets.RequestMoveFieldLeave) }
+                : new[] { typeof(Ms2.Net.Packets.RequestMoveFieldLeave) };
+            Assert.That(sent.Select(p => p.GetType()), Is.EqualTo(expect), $"host {host}: yes");
+            if (host) Assert.That(((Ms2.Net.Packets.UgcOxRequest)sent[0]).Sub, Is.EqualTo(Ms2.Net.Packets.UgcOxRequest.SubHostLeave));
         }
     }
 
