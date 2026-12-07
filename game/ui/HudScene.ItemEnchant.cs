@@ -25,18 +25,34 @@ public partial class HudScene
         book.Send = live.SendEnchant;
         book.Talk = () => (live.TalkNpcId != 0, live.TalkNpcDataId);   // vfunc_85 @0x1419bfca0 and OnSelectItem: GetTalkNpcId, the npc data id
         var table = hudModel.Tables.Items;
+        var countByTag = Ms2.Ui.Hud.LapenshardUpgradeTabPage.TagCounter(() => live.Items.All, table, itemUse.Error);
+        book.NeedsBindingBox = item => book.NeedsPeachyBindingBox(item, hudModel.IsFeatureEnabled(0x87),
+            hudModel.Tables.EnchantItemBindingRequireLevel, countByTag, live.Me.User?.CharacterId ?? 0);
         ShowItemEnchant(book, cat => BagItemsOf(live, cat, table), live.ItemCount,   // FUN_140a5f180: the items the character can use
-            Ms2.Ui.Hud.LapenshardUpgradeTabPage.TagCounter(() => live.Items.All, table, itemUse.Error),
+            countByTag,
             () => live.GameSession?.ServerTime ?? 0, live.EndTalkMode0,   // vfunc_67: SendNpcTalkMode0
-            () => ItemEnchantDialogController.WornLayerItems(live.Me.Equips, table, Ms2Godot.Net.LiveSession.WornLayer));
+            () => ItemEnchantDialogController.WornLayerItems(live.Me.Equips, table, Ms2Godot.Net.LiveSession.WornLayer),
+            isGms2: live.GameProfile.IsGms2,
+            saleRate: () => live.EnchantEvents.SaleEnchantRate() / 10000f + live.OwnAbilityRate(0x41),   // uiitemenchantdialog.cpp:992-993
+            eventRate: live.EnchantEvents.EnchantRateForLevel);
     }
 
     void ShowItemEnchant(Ms2.Ui.Items.ItemEnchantBook book, Func<int, IEnumerable<Ms2.Ui.Items.Item>> bag, Func<int, int, int> count, Func<int, int> countByTag,
-        Func<long> now, Action closed, Func<IEnumerable<Ms2.Ui.Items.Item>> worn = null)
+        Func<long> now, Action closed, Func<IEnumerable<Ms2.Ui.Items.Item>> worn = null, bool isGms2 = false,
+        Func<float> saleRate = null, Func<int, uint> eventRate = null)
     {
         if (itemEnchantMovie != null) { itemEnchantMovie.Host.Unload(); itemEnchantMovie.QueueFree(); itemEnchantMovie = null; }
-        var c = new ItemEnchantDialogController { Book = book, Now = now, BagItems = bag, WornItems = worn ?? (() => System.Array.Empty<Ms2.Ui.Items.Item>()), CountOf = count, CountByTag = countByTag,
-            Enchantable = hudModel.Tables.ItemOptions.InEnchantLimit, GmLevel = () => ChatLog?.GmLevel() ?? 0 };
+        var c = new ItemEnchantDialogController
+        {
+            Book = book, Now = now, BagItems = bag, WornItems = worn ?? (() => System.Array.Empty<Ms2.Ui.Items.Item>()), CountOf = count, CountByTag = countByTag,
+            Enchantable = hudModel.Tables.ItemOptions.InEnchantLimit, GmLevel = () => ChatLog?.GmLevel() ?? 0,
+            IsGms2 = isGms2,
+            Feature86 = () => hudModel.IsFeatureEnabled(0x86) ? 1 : 0,
+            SaleRate = saleRate ?? (() => 0f),
+            EventRateBonus = eventRate ?? (_ => 0u),
+            FailStackLimit = () => hudModel.Tables.EnchantFailStackUsingMaxCount,
+            ExpDivisor = it => Ms2.Ui.Items.ItemEnchantBook.ExpDivisor(it, !isGms2),
+        };
         c.NoticeText += SystemNoticeText;
         c.Closed += closed;
         c.Unloaded += () =>

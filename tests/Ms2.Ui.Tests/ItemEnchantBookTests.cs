@@ -274,4 +274,59 @@ public class ItemEnchantBookTests {
         b.SetModeByName(""); Assert.That((b.ExpMode, b.Mode), Is.EqualTo(((byte) 1, 3)));
         b.SetModeByName("other"); Assert.That((b.ExpMode, b.Mode), Is.EqualTo(((byte) 1, 3)));
     }
+
+    [Test] public void OverEnchantedIngredientCheckRunsBeforeEnchantedCheckInPeachyMode() {
+        // UIItemEnchantDialog::FUN_1419c9490 (uiitemenchantdialog.cpp:2001): Peachy mode warns when a weight-2 tag item
+        // on a 2H subtype (0x1f/0x22) pushes staged weight past ResultCount; confirming still checks EnchantLevel > 0.
+        var t = new Rig();
+        t.B.SetModeByName("expMode");
+        var baseItem = t.Add(5); baseItem.Rarity = 3; baseItem.Data.Subtype = 0x1f;
+        var staged = t.Add(6); staged.Rarity = 3;
+        var tagIng = t.Add(7, enchant: 2); tagIng.EnchantLevel = 2; tagIng.Count = 1;
+        t.B.HasStringTag = (it, tag) => ReferenceEquals(it, tagIng) && tag == 0xcd;   // rarity 3 -> 0xcd
+        t.B.Select(5);
+        t.B.Apply(new ItemEnchantMessage.Info(2, 5, new EnchantIngredient[0], 0,
+            new Dictionary<int, int>(), new EnchantRates(100, 0, 0, 0, 0), 0, 0, 0, 555, 3, 2));
+        t.B.Apply(new ItemEnchantMessage.FailStackList(1, new long[] { 6 }));
+        t.Sent.Clear();
+        Assert.That(t.B.SelectIngredient(7, 1), Is.EqualTo(EnchantStep.AskOverEnchantedIngredient));
+        Assert.That(t.Sent, Is.Empty);
+        // Confirming over-enchanted proceeds to FUN_1419c16c0 which catches EnchantLevel > 0
+        Assert.That(t.B.ConfirmOverEnchantedIngredient(), Is.EqualTo(EnchantStep.AskEnchantedIngredient));
+        Assert.That(t.Sent, Is.Empty);
+        t.B.ConfirmEnchantedIngredient();
+        Assert.That(t.Sent, Is.EqualTo(new Ms2.Net.Wire.IOutPacket[] { new ItemEnchantIngredientRequest(7, 1) }));
+    }
+
+    [Test] public void ExpDivisorMatchesClientEnchantUtilTables() {
+        var it = Item.Create(new ItemData(), 1);
+        it.Record = new EquipItem();
+        it.Record.Enchant.Level = 10; it.Record.Enchant.Charge = 0; it.Record.Enchant.Version = 0;
+        // charge == 0 -> m_rates38[11] = 3334 (item.cpp:2387)
+        Assert.That(ItemEnchantBook.ExpDivisor(it, isKms: true), Is.EqualTo(3334));
+        // charge > 0, version 0 -> KR m_rates20[11] = 2000 vs non-KR m_rates8[11] = 1000
+        it.Record.Enchant.Charge = 5000;
+        Assert.That(ItemEnchantBook.ExpDivisor(it, isKms: true), Is.EqualTo(2000));
+        Assert.That(ItemEnchantBook.ExpDivisor(it, isKms: false), Is.EqualTo(1000));
+        // charge > 0, version 1 -> m_rates38[11] = 3334
+        it.Record.Enchant.Version = 1;
+        Assert.That(ItemEnchantBook.ExpDivisor(it, isKms: false), Is.EqualTo(3334));
+        // level 15 -> next 16 out of range -> 0
+        it.Record.Enchant.Level = 15;
+        Assert.That(ItemEnchantBook.ExpDivisor(it, isKms: true), Is.EqualTo(0));
+    }
+
+    [Test] public void PeachyBindingBoxFollowsFeatureLevelTag99AndOwner() {
+        var t = new Rig(); t.B.SetModeByName("expMode");
+        var it = t.Add(5); it.Data.LevelLimit = 50; it.Record.Transfer = new ItemTransfer { HasBinding = false, BindingId = 0 };
+        t.B.Select(5);
+        t.B.Apply(new ItemEnchantMessage.Info(2, 5, new[] { new EnchantIngredient(0, 99, 5) }, 0,
+            new Dictionary<int, int>(), new EnchantRates(100, 0, 0, 0, 0), 0, 0, 0, 555, 1, 1));
+        Assert.That(t.B.NeedsPeachyBindingBox(it, true, 50, _ => 5, 100), Is.True);
+        Assert.That(t.B.NeedsPeachyBindingBox(it, false, 50, _ => 5, 100), Is.False);   // feature 0x87 off
+        Assert.That(t.B.NeedsPeachyBindingBox(it, true, 60, _ => 5, 100), Is.False);    // below require level
+        Assert.That(t.B.NeedsPeachyBindingBox(it, true, 50, _ => 4, 100), Is.False);    // short ingredient
+        it.Record.Transfer.HasBinding = true; it.Record.Transfer.BindingId = 100;
+        Assert.That(t.B.NeedsPeachyBindingBox(it, true, 50, _ => 5, 100), Is.False);    // already owned by my PC
+    }
 }

@@ -2303,6 +2303,7 @@ public partial class LiveSession : Node
         HotTimes.Clear();
         SaleEvents.Clear();
         BeautySales.Clear();
+        EnchantEvents.Clear();
         MesoRevivals.Clear();
         MasteryReduce.Clear();
         LapenshardUpgradeSales.Clear();

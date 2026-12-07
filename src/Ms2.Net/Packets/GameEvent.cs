@@ -15,6 +15,11 @@ public sealed record SpecialAbilityHotTimeEvent(int Id, bool PcBang, string Ids,
 /// (m_d0), the covered ids (m_d8; 0 covers everything) and the currency item id (m_e8) the context holds (OnStart :1439).</summary>
 public sealed record PremiumMarketSaleEvent(int Id, int Rate, IReadOnlyList<int> Ids, int Currency);
 
+/// <summary>One GameEventSaleEnchant (commonfiles/gameevent.cpp:1183): event id and sale rate (CGameRule::SetSaleEnchantRate, /10000).</summary>
+public sealed record SaleEnchantEvent(int Id, int Rate);
+/// <summary>One GameEventEnchantRate (commonfiles/gameevent.cpp:3021): event id, target enchant level (m_1c) and bonus rate percent (m_20, CGameRule::FUN_14047e370).</summary>
+public sealed record EnchantRateEvent(int Id, int Level, int Rate);
+
 /// <summary>One GameEventSaleBeautyShop (commonfiles/gameevent.cpp:787-805): the event id, the beauty shop sale event id
 /// (m_d0), the discount rate in 1/10000 (m_d4) and the flag (m_d8) that picks the game rule's list: OnStart / vfunc_6 use list
 /// 1 when it is 0 and list 0 otherwise (SetBeautyShopSaleEvent, RemoveBeautyShopSaleEvent).</summary>
@@ -584,12 +589,18 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             }
 
             // id, I: LobbyMap (gameeventlobbymap.cpp:86), CharacterCountRestricted (:148), ItemBuff (gameevent.cpp:961),
-            // SaleEnchant (:1183), UGCMapSaleCoupon (:1359), the types read as GameEventSale
+            // UGCMapSaleCoupon (:1359), the types read as GameEventSale
             // (:1952), GuildSkillSale (:3218), GuildPersonalSkillSale (:3264), GuildExp (:3318), GuildFund (:3364),
             // GuildCoin (:3410), UGCMapContractSale (:3648), UGCMapExtensionSale (:3694),
             // PetBattleExp (:4103), PetComposeSale (:4149), StarShop (:4997),
             // SalePetCrystal (:6621), ArcadeOpen (:6692, ArcadeOpenContext::Read)
-            case "LobbyMap": case "CharacterCountRestricted": case "ItemBuff": case "SaleEnchant": case "UGCMapSaleCoupon":
+            case "SaleEnchant":   // gameevent.cpp:1183: id, I rate (CGameRule::SetSaleEnchantRate)
+            {
+                int id = r.ReadInt(), rate = r.ReadInt();
+                contexts?.Add(new SaleEnchantEvent(id, rate));
+                return true;
+            }
+            case "LobbyMap": case "CharacterCountRestricted": case "ItemBuff": case "UGCMapSaleCoupon":
             case "SaleGemStoneUpgrade":
             case "SaleUGCDesign": case "GuildSkillSale": case "GuildPersonalSkillSale": case "GuildExp": case "GuildFund":
             case "GuildCoin": case "UGCMapContractSale": case "UGCMapExtensionSale":
@@ -638,9 +649,15 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 r.ReadInt(); W(r);
                 return true;
 
-            // id, I, I: SaleChat (:618), EnchantRate (:3021), PetMastery (:4048), NpcShopTalk (:5321),
+            // id, I, I: SaleChat (:618), PetMastery (:4048), NpcShopTalk (:5321),
             // NpcShopResetPriceSale (:5425)
-            case "SaleChat": case "EnchantRate": case "PetMastery": case "NpcShopTalk": case "NpcShopResetPriceSale":
+            case "EnchantRate":   // gameevent.cpp:3021: id, I level (m_1c), I rate (m_20)
+            {
+                int id = r.ReadInt(), lvl = r.ReadInt(), rate = r.ReadInt();
+                contexts?.Add(new EnchantRateEvent(id, lvl, rate));
+                return true;
+            }
+            case "SaleChat": case "PetMastery": case "NpcShopTalk": case "NpcShopResetPriceSale":
                 r.ReadInt(); r.ReadInt(); r.ReadInt();
                 return true;
 

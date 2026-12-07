@@ -5,14 +5,12 @@ namespace Ms2.Ui.Items;
 
 /// <summary>What the dialog does about a request: <see cref="Sent"/> went out; an Ask needs the player's box answer (then the
 /// matching Confirm method); the rest are refusals that send nothing.</summary>
-public enum EnchantStep { Sent, NoItem, AskRefund, Reset, AskEnchantedIngredient, AskBindingCharacter, AskProtector, AskPayback, NotReady }
+public enum EnchantStep { Sent, NoItem, AskRefund, Reset, AskOverEnchantedIngredient, AskEnchantedIngredient, AskBindingCharacter, AskProtector, AskPayback, NotReady }
 
 /// <summary>
 /// UIItemEnchantDialog's model and the client's checks before each send (client ms2/uiitemenchantdialog.cpp; UI id 0x4e92).
 /// The recv side is <see cref="ItemEnchantMessage"/> through <see cref="Apply"/>.
-/// <para>STILL-OPEN: the SWF fill (the dialog is not drawn), the over-enchanted ingredient box (FUN_1419c9490), the peachy binding rule's inputs (feature 0x87, FUN_1419c89b0), the
-/// movie's own bound of the fail stack buttons (SetFailStackInfo @0x1419c7610), and the three wiring delegates of the
-/// ingredient test (CanUseItem, OriginOrItemId, HasStringTag).</para>
+/// <para>STILL-OPEN: the failure reward page (inventory 0x4e40) and OriginOrItemId (origin id is not in item data).</para>
 /// </summary>
 public sealed class ItemEnchantBook
 {
@@ -169,17 +167,112 @@ public sealed class ItemEnchantBook
         return HasStringTag(other, flag) && other.Count == 1;
     }
 
-    /// <summary>OnSelectEquipIngredient (@0x1419c1220) with the mode 2 send (FUN_1419c16c0): an enchanted ingredient asks first.</summary>
+    /// <summary>
+    /// CItem::FUN_140528f90 (@0x140528f90, item.cpp:2363) and CItemEnchantUtil (itemenchantutil.cpp:25-60): the peachy
+    /// charge divisor for the item's next enchant level (level + 1, 1..15). Charge 0 uses table 3 (m_rates38); non-zero
+    /// charge uses version 0 -> GetEnchantRate (m_rates20 for KR / m_rates8 otherwise), version 1 -> m_rates38.
+    /// </summary>
+    static readonly int[] RatesNonKr = { 0, 10000, 10000, 10000, 5000, 5000, 5000, 2500, 2500, 2500, 2000, 1000, 250, 250, 200, 100 };
+    static readonly int[] RatesKr =    { 0, 10000, 10000, 10000, 5000, 5000, 5000, 2500, 2500, 2500, 2000, 2000, 1000, 500, 200, 100 };
+    static readonly int[] RatesV1 =    { 0, 10000, 10000, 10000, 5000, 5000, 5000, 2500, 2500, 2500, 2000, 3334, 2000, 2000, 1250, 1250 };
+
+    public static int ExpDivisor(Item item, bool isKms = true)
+    {
+        var e = item?.Record?.Enchant;
+        if (e == null) return 0;
+        int next = e.Level + 1;
+        if (next < 1 || next > 15) return 0;
+        if (e.Charge == 0) return RatesV1[next];
+        return e.Version switch
+        {
+            0 => (isKms ? RatesKr : RatesNonKr)[next],
+            1 => RatesV1[next],
+            _ => 0,
+        };
+    }
+
+    /// <summary>
+    /// UIItemEnchantDialog::FUN_1419c89b0 (@0x1419c89b0, uiitemenchantdialog.cpp:1877) and IsItemOwnedByMyPC (:1900):
+    /// Peachy binding confirm box predicate (feature 0x87, required level >= EnchantItemBindingRequireLevel, every ingredient
+    /// held with at least one tag-99 ingredient, and item not owned by my character).
+    /// </summary>
+    public bool NeedsPeachyBindingBox(Item item, bool feature87, int requireLevel, Func<int, int> countByTag, long myCharId)
+    {
+        if (!feature87 || item?.Data == null) return false;
+        if (item.Data.LevelLimit < requireLevel) return false;
+        bool hasCurrency = false;
+        foreach (var ing in Ingredients)
+        {
+            if (countByTag(ing.Tag) < ing.Count) return false;
+            if (ing.Tag == 99) hasCurrency = true;
+        }
+        if (!hasCurrency) return false;
+        var tr = item.Record?.Transfer;
+        long owner = tr != null && tr.HasBinding ? tr.BindingId : 0;
+        return owner == 0 || owner != myCharId;
+    }
+
+    /// <summary>FUN_1419c9630 (@0x1419c9630, uiitemenchantdialog.cpp:2026): an equip ingredient's slot weight (2 for a tag
+    /// material on a 2H subtype 0x1f/0x22 per CItemData::FUN_14053d510, itemdata.cpp:925; else 1; 0 for null).</summary>
+    public int IngredientWeight(Item baseItem, Item other)
+    {
+        if (other == null) return 0;
+        if (baseItem?.Data == null || baseItem.Data.EquipSubtype is not (0x1f or 0x22)) return 1;
+        return IsTagMaterial(baseItem, other) ? 2 : 1;
+    }
+
+    /// <summary>GetFailStackCount (@0x1419c9530, uiitemenchantdialog.cpp:2015): total weight of staged equip ingredients.</summary>
+    public int CurrentIngredientWeight(Item baseItem)
+    {
+        if (baseItem?.Data == null) return 0;
+        int total = 0;
+        foreach (long uid in FailStackUids) total += IngredientWeight(baseItem, Find(uid));
+        return total;
+    }
+
+    /// <summary>FUN_1419c9490 (@0x1419c9490, uiitemenchantdialog.cpp:2001): Peachy mode only; true when staging
+    /// <paramref name="other"/> pushes the total ingredient weight strictly past <see cref="ResultCount"/>.</summary>
+    public bool IsOverEnchantedIngredient(Item baseItem, Item other)
+    {
+        if (ExpMode != ExpPeachy || !Ready) return false;
+        int have = CurrentIngredientWeight(baseItem);
+        return have < ResultCount && have + IngredientWeight(baseItem, other) > ResultCount;
+    }
+
+    /// <summary>OnSelectEquipIngredient (@0x1419c1220, uiitemenchantdialog.cpp:787) and FUN_1419c16c0 (:835): checks
+    /// over-enchanted ingredient (FUN_1419c9490) first, then an enchanted ingredient (EnchantLevel &gt; 0), else sends mode 2.</summary>
     public EnchantStep SelectIngredient(long uid, byte flag)
     {
         if (!Ready) return EnchantStep.NotReady;
+        var held = Find(SelectedUid);
+        var item = Find(uid);
+        if (held == null || item == null) return EnchantStep.NoItem;
+        if (flag != 0 && IsOverEnchantedIngredient(held, item))
+        {
+            pendingOverIngredient = uid;
+            return EnchantStep.AskOverEnchantedIngredient;
+        }
+        return SelectIngredientAfterOverCheck(uid, flag);
+    }
+
+    EnchantStep SelectIngredientAfterOverCheck(long uid, byte flag)
+    {
         var item = Find(uid);
         if (item == null) return EnchantStep.NoItem;
         if (flag != 0 && item.EnchantLevel > 0) { pendingIngredient = uid; return EnchantStep.AskEnchantedIngredient; }
         Out(new ItemEnchantIngredientRequest(uid, flag));
         return EnchantStep.Sent;
     }
+
+    long pendingOverIngredient;
     long pendingIngredient;
+    /// <summary>OnConfirmOverEnchantedItemMsgBox: Yes continues to FUN_1419c16c0(uid, 1).</summary>
+    public EnchantStep ConfirmOverEnchantedIngredient()
+    {
+        long uid = pendingOverIngredient;
+        pendingOverIngredient = 0;
+        return uid != 0 ? SelectIngredientAfterOverCheck(uid, 1) : EnchantStep.NoItem;
+    }
     /// <summary>The enchanted ingredient box's Yes: mode 2 with flag 1.</summary>
     public void ConfirmEnchantedIngredient() { if (pendingIngredient != 0) Out(new ItemEnchantIngredientRequest(pendingIngredient, 1)); pendingIngredient = 0; }
 
@@ -322,5 +415,50 @@ public sealed class ItemEnchantBook
         SelectedUid = 0; State = 0; infoRead = false; Ingredients = Array.Empty<EnchantIngredient>();
         Options = new Dictionary<int, int>(); Rates = default; Protector0 = Protector1 = 0; ProtectorId0 = ProtectorId1 = 0; FailStack = 0; FailStackCount = 0;
         FailStackUids = Array.Empty<long>(); ResultItemId = 0; ResultRank = 0; ResultCount = 0;
+    }
+}
+
+/// <summary>
+/// Tracks active GameEventSaleEnchant (CGameRule::GetSaleEnchantRate @0x140478b60, gamerule.cpp:1180) and
+/// GameEventEnchantRate (CGameRule::FUN_14047e370 @0x14047e370, gamerule.cpp:2544) events for UIItemEnchantDialog.
+/// </summary>
+public sealed class ItemEnchantEvents
+{
+    readonly Dictionary<int, int> sales = new();
+    readonly Dictionary<int, (int Level, int Rate)> rates = new();
+
+    public void Clear() { sales.Clear(); rates.Clear(); }
+
+    public void Apply(GameEventMessage m)
+    {
+        if (m == null) return;
+        if (m.Kind == 2)
+        {
+            foreach (int id in m.RemovedIds) { sales.Remove(id); rates.Remove(id); }
+            return;
+        }
+        if (m.Kind == 0) Clear();
+        foreach (var ctx in m.EventContexts)
+        {
+            if (ctx is SaleEnchantEvent se) sales[se.Id] = se.Rate;
+            else if (ctx is EnchantRateEvent er) rates[er.Id] = (er.Level, er.Rate);
+        }
+    }
+
+    /// <summary>CGameRule::GetSaleEnchantRate (@0x140478b60): max active SaleEnchant rate (0 when none).</summary>
+    public uint SaleEnchantRate()
+    {
+        uint max = 0;
+        foreach (int r in sales.Values) if (r > 0 && (uint)r > max) max = (uint)r;
+        return max;
+    }
+
+    /// <summary>CGameRule::FUN_14047e370 (@0x14047e370, gamerule.cpp:2544): max active EnchantRate bonus for target enchant level.</summary>
+    public uint EnchantRateForLevel(int level)
+    {
+        uint max = 0;
+        foreach (var (lvl, rate) in rates.Values)
+            if (lvl == level && rate > 0 && (uint)rate > max) max = (uint)rate;
+        return max;
     }
 }

@@ -123,6 +123,8 @@ public partial class LiveSession
     public readonly Ms2.Ui.Shop.ShopSaleEvents SaleEvents = new();
     /// <summary>The running beauty shop sale events (GameEventSaleBeautyShop into CGameRule m_158), for the beauty shop's fee.</summary>
     public readonly Ms2.Ui.BeautyShopSales BeautySales = new();
+    /// <summary>Active SaleEnchant and EnchantRate events (CGameRule::GetSaleEnchantRate / FUN_14047e370).</summary>
+    public readonly Ms2.Ui.Items.ItemEnchantEvents EnchantEvents = new();
     /// <summary>The game rule's meso revival events and flags (CGameRule m_2f0, m_368, m_36c), the revival dialog's flat meso rule.</summary>
     public readonly Ms2.Ui.MesoRevivalRule MesoRevivals = new();
     /// <summary>The game event list's MasteryReduce rate (CGameEventValueManager MasteryReduce), the gathering cast's time and
@@ -1106,6 +1108,7 @@ public partial class LiveSession
         HotTimes.Apply(m);
         SaleEvents.Apply(m);
         BeautySales.Apply(m);
+        EnchantEvents.Apply(m);
         MesoRevivals.Apply(m);
         MasteryReduce.Apply(m);
         LapenshardUpgradeSales.Apply(m);
