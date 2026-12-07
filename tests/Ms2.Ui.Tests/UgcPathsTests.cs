@@ -184,6 +184,57 @@ public class UgcPathsTests
         finally { Directory.Delete(parent, true); Directory.Delete(real, true); }
     }
 
+    [Test]
+    public void PartFileUnderProducesUniqueSafeTempPaths()
+    {
+        string a = UgcPaths.PartFileUnder("user://ugc/profile/", "profilesavatar_12345_abc.png", 1001, 1);
+        string b = UgcPaths.PartFileUnder("user://ugc/profile/", "profilesavatar_12345_abc.png", 1001, 2);
+        string c = UgcPaths.PartFileUnder("user://ugc/profile/", "profilesavatar_12345_abc.png", 1002, 1);
+        Assert.That(a, Is.EqualTo("user://ugc/profile/profilesavatar_12345_abc.png.1001.1.part"));
+        Assert.That(new[] { a, b, c }, Is.Unique);
+        Assert.That(UgcPaths.PartFileUnder("user://ugc/profile/", "../evil.png", 1001, 1), Is.Null);
+        Assert.That(UgcPaths.PartFileUnder("user://ugc/profile/", "CON", 1001, 1), Is.Null);
+        Assert.That(UgcPaths.PartFileUnder("user://ugc/profile/", new string('a', 195), 1001, 1), Is.Null, "part suffix pushing past 200 chars is refused");
+    }
+
+    [Test]
+    public void IsValidCachedFileAcceptsOnlyNonEmptyRegularFilesWithinCap()
+    {
+        string root = TempRoot();
+        try
+        {
+            string empty = Path.Combine(root, "empty.png");
+            string ok = Path.Combine(root, "ok.png");
+            string exact = Path.Combine(root, "exact.png");
+            string big = Path.Combine(root, "big.png");
+            string sub = Path.Combine(root, "dir.png");
+            File.WriteAllBytes(empty, Array.Empty<byte>());
+            File.WriteAllBytes(ok, new byte[] { 1, 2, 3, 4 });
+            File.WriteAllBytes(exact, new byte[64]);
+            File.WriteAllBytes(big, new byte[65]);
+            Directory.CreateDirectory(sub);
+
+            Assert.That(UgcPaths.IsValidCachedFile(null, 64), Is.False);
+            Assert.That(UgcPaths.IsValidCachedFile("", 64), Is.False);
+            Assert.That(UgcPaths.IsValidCachedFile(Path.Combine(root, "missing.png"), 64), Is.False);
+            Assert.That(UgcPaths.IsValidCachedFile(empty, 64), Is.False, "0-byte target rejected");
+            Assert.That(UgcPaths.IsValidCachedFile(ok, 64), Is.True);
+            Assert.That(UgcPaths.IsValidCachedFile(exact, 64), Is.True, "exact cap accepted");
+            Assert.That(UgcPaths.IsValidCachedFile(big, 64), Is.False, "oversized target rejected");
+            Assert.That(UgcPaths.IsValidCachedFile(ok, 0), Is.False);
+            Assert.That(UgcPaths.IsValidCachedFile(sub, 64), Is.False, "directory rejected");
+
+            string link = Path.Combine(root, "link.png");
+            try
+            {
+                File.CreateSymbolicLink(link, ok);
+                Assert.That(UgcPaths.IsValidCachedFile(link, 64), Is.False, "symlink target rejected");
+            }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException) { }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     static string TempRoot()
     {
         string d = Path.Combine(Path.GetTempPath(), "ugcpaths-" + Guid.NewGuid().ToString("N"));

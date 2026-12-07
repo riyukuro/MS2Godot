@@ -28,6 +28,7 @@ public sealed partial class ProfileImageService : Node
     static GuildMarks marks;
     static WeddingProfiles wedding;
     static ProfileImageService instance;
+    static long partSeq;
     // a texture the cache lets go has its wrapper disposed (a view still showing it holds the engine texture itself)
     static readonly LruCache<string, ImageTexture> textures = new(ProfileImages.TextureCacheSize, StringComparer.OrdinalIgnoreCase, t => t?.Dispose());
     static readonly LruCache<string, ImageTexture> markTextures = new(ProfileImages.TextureCacheSize, StringComparer.OrdinalIgnoreCase, t => t?.Dispose());
@@ -112,6 +113,7 @@ public sealed partial class ProfileImageService : Node
         if (instance == this) instance = null;
         CancelAllRankings();
         CancelAllUploads();
+        CancelAllDownloads();
         lock (EngineCalls.Gate)
         {
             dropped = true;
@@ -119,6 +121,19 @@ public sealed partial class ProfileImageService : Node
         }
         decoding.Clear();
         SetProcess(false);
+    }
+
+    readonly HashSet<HttpRequest> downloadRequests = new();
+    readonly HashSet<string> ownParts = new(StringComparer.Ordinal);
+
+    void CancelAllDownloads()
+    {
+        foreach (var h in downloadRequests)
+            if (IsInstanceValid(h)) { h.CancelRequest(); h.QueueFree(); }
+        downloadRequests.Clear();
+        foreach (var p in ownParts)
+            if (FileAccess.FileExists(p)) DirAccess.RemoveAbsolute(p);
+        ownParts.Clear();
     }
 
     /// <summary>Set when the service left the tree (under <see cref="EngineCalls.Gate"/>): no worker builds an image after it.</summary>
@@ -256,14 +271,23 @@ public sealed partial class ProfileImageService : Node
     void Fetch(string host, string dir, string key, string url, string name, LruCache<string, ImageTexture> cache, Action<bool> done)
     {
         if (string.IsNullOrEmpty(host) || Ms2.Ui.UgcPaths.FileUnder(dir, name) == null) { done(false); return; }
-        string part = dir + name + ".part";
-        if (UnderUgc(dir + name) == null || UnderUgc(part) == null) { done(false); return; }
+        string part = Ms2.Ui.UgcPaths.PartFileUnder(dir, name, System.Environment.ProcessId, System.Threading.Interlocked.Increment(ref partSeq));
+        string targetGlobal = UnderUgc(dir + name);
+        if (part == null || targetGlobal == null || UnderUgc(part) == null) { done(false); return; }
         DirAccess.MakeDirRecursiveAbsolute(dir);
         var http = new HttpRequest { DownloadFile = part, Timeout = 20, BodySizeLimit = ProfileImages.MaxDownloadSize, UseThreads = true };
+        downloadRequests.Add(http);
+        ownParts.Add(part);
         AddChild(http);
         http.RequestCompleted += (result, code, _, _) =>
         {
+            downloadRequests.Remove(http);
             http.QueueFree();
+            if (!IsInstanceValid(this) || !IsInsideTree())
+            {
+                if (ownParts.Remove(part) && FileAccess.FileExists(part)) DirAccess.RemoveAbsolute(part);
+                return;
+            }
             if (result != (long)HttpRequest.Result.Success || code != 200 || !FileAccess.FileExists(part))
             {
                 Finish(null, $"download failed ({(HttpRequest.Result)result}, {code})");
@@ -274,14 +298,24 @@ public sealed partial class ProfileImageService : Node
             decoding.Add((System.Threading.Tasks.Task.Run(() => DecodeOffThread(g, into)), into, img => Finish(img, "not a picture")));
             SetProcess(true);
         };
-        if (http.Request(url) != Error.Ok) { http.QueueFree(); done(false); }
+        if (http.Request(url) != Error.Ok)
+        {
+            downloadRequests.Remove(http);
+            if (ownParts.Remove(part) && FileAccess.FileExists(part)) DirAccess.RemoveAbsolute(part);
+            http.QueueFree();
+            done(false);
+        }
 
         void Finish(Image img, string why)
         {
-            bool ok = img != null && DirAccess.RenameAbsolute(part, dir + name) == Error.Ok;
+            ownParts.Remove(part);
+            bool renamed = img != null && DirAccess.RenameAbsolute(part, dir + name) == Error.Ok;
+            // CUgcDownloadCtrl::OnFailure / Downloading (src/ms2/client/ms2/ugcmanager_2.cpp:389-430): accept an
+            // already-present readable target when a racing download finished first, gated on non-empty regular size.
+            bool ok = img != null && (renamed || Ms2.Ui.UgcPaths.IsValidCachedFile(targetGlobal, ProfileImages.MaxDownloadSize));
             if (ok) cache.Set(name, ImageTexture.CreateFromImage(img));
             img?.Dispose();
-            if (!ok && FileAccess.FileExists(part)) DirAccess.RemoveAbsolute(part);
+            if (!renamed && FileAccess.FileExists(part)) DirAccess.RemoveAbsolute(part);
             GD.Print($"ugc images: {(ok ? "downloaded" : why)} {key}");
             done(ok);
         }
