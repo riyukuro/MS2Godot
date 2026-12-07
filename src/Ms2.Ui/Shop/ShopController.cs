@@ -12,8 +12,7 @@ namespace Ms2.Ui.Shop;
 /// 6, 7, 8, 9, 11, 12, 13, 14, 15), the tabs and category tree (CShopCategoryTable), the product rows, tooltips (vfunc_49),
 /// vfunc_28 callbacks, and the buy, buyback, sell, restock and new-items flows over Outbound 0x28 (<see cref="Send"/>).
 /// <para>STILL-OPEN: the merat bill dialog's unported parts (see MarketBillDialogController), the avatar's unported previews (see ShopAvatarPreview),
-/// search ban-word check (vfunc_80), give-point event, and live state sources for fame grade, guild championship
-/// season rank table, and guild NPC levels (their buy gates refuse as the client does when state is absent).</para>
+/// search ban-word check (vfunc_80) and give-point event.</para>
 /// </summary>
 public sealed partial class ShopController : UiController, Hud.IMessageBoxListener
 {
@@ -170,16 +169,31 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
     public Func<int> GuildTotalTrophy = () => 0;
     /// <summary>CGuildMember::fc8 join timestamp in seconds, or null when local member is not found (uishopdialog.cpp:3573-3578).</summary>
     public Func<long?> GuildMemberJoinTime = () => null;
-    /// <summary>CGuildSeason::GetRankForScore(CGuildManager::GetScore) (uishopdialog.cpp:3646-3647; STILL-OPEN: defaults 0).</summary>
+    /// <summary>CGuildSeason::GetRankForScore(CGuildManager::GetScore) (uishopdialog.cpp:3646-3647, guilddef_1.cpp:142).</summary>
     public Func<int> GuildChampionshipRank = () => 0;
-    /// <summary>CStringTable(0x2d, rank) (uishopdialog.cpp:3648; STILL-OPEN).</summary>
+    /// <summary>CStringTable(0x2d, rank) (uishopdialog.cpp:3648).</summary>
     public Func<int, string> GuildChampionshipRankName = _ => "";
     /// <summary>CGuildMember::fe0 championship score, or null when local member is not found (uishopdialog.cpp:3660-3663).</summary>
     public Func<int?> GuildMemberChampionshipScore = () => null;
-    /// <summary>CGuildManager::GetNpcLevel(npcId) (uishopdialog.cpp:3685; STILL-OPEN: defaults 0).</summary>
+    /// <summary>CGuildManager::GetNpcLevel(npcId) (uishopdialog.cpp:3685, guilddef_1.cpp:2097).</summary>
     public Func<int, int> GuildNpcLevel = _ => 0;
-    /// <summary>Fame alliance grade (alliance != 0) or general fame grade (alliance == 0) (uishopdialog.cpp:3619-3622; STILL-OPEN: the session keeps no fame points, so the default 0 stands and every fame-gated product is refused).</summary>
+    /// <summary>Fame alliance grade (alliance != 0) or general fame grade (alliance == 0: max over alliances 1..9, GetGeneralFameGrade @0x1409312b0, uishopdialog.cpp:3619-3622).</summary>
     public Func<int, int> FameGradeOf = _ => 0;
+
+    /// <summary>FUN_140931250 (alliance != 0) or GetGeneralFameGrade (@0x1409312b0, unit_14092f420_accountsessionstate.cpp:958:
+    /// maximum grade over alliances 1..9) for uishopdialog.cpp:3619-3622.</summary>
+    public static int ResolveFameGrade(FameBook book, FameTable table, int alliance)
+    {
+        if (book == null || table == null) return 0;
+        if (alliance != 0) return table.GetGradeByPoint(alliance, book.GetFamePoints(alliance));
+        int best = 0;
+        for (int i = 1; i < 10; i++)
+        {
+            int g = table.GetGradeByPoint(i, book.GetFamePoints(i));
+            if (g > best) best = g;
+        }
+        return best;
+    }
 
     /// <summary>Unk_Inventory::FUN_140a5f7b0 (inventory.cpp:835): sums item counts across <paramref name="items"/>
     /// matching string tag <paramref name="tag"/> that the player can use; a nonzero <paramref name="rarity"/> counts only the items
@@ -204,7 +218,7 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         return total;
     }
 
-    /// <summary>Wires the live session's guild, inventory, pet, playing-score, and achievement state onto this controller
+    /// <summary>Wires the live session's guild, fame, inventory, pet, playing-score, and achievement state onto this controller
     /// (uishopdialog.cpp:2099, :2429-2454, :3563-3709; itemugcmesh.cpp:1091; inventory.cpp:835; achievemanager.cpp:447).</summary>
     public void BindLiveState(
         Func<GuildBook> guilds,
@@ -216,7 +230,10 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         ItemDataTable itemTable,
         Func<Item, int> itemUseError = null,
         Func<long> characterId = null,
-        Func<long> serverTime = null)
+        Func<long> serverTime = null,
+        Func<FameBook> fame = null,
+        FameTable fameTable = null,
+        Func<int, long, string> stringTableText = null)
     {
         // FUN_140a5f180(id, rank) (uishopdialog.cpp:866, :2126): the items the character can use (PC::CanUseItem), any rarity when rank is 0
         ItemCount = (id, rank) => InventoryCount.ById(items?.Invoke(), itemTable, id, rank, characterId?.Invoke() ?? 0, serverTime?.Invoke() ?? 0);
@@ -226,7 +243,11 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         IsGuildMaster = () => me?.Invoke()?.User?.Name is { } name && (guilds?.Invoke()?.IsMaster(name) ?? false);
         GuildTotalTrophy = () => guilds?.Invoke()?.TotalTrophy ?? 0;
         GuildMemberJoinTime = () => me?.Invoke()?.User?.Name is { } name && guilds?.Invoke()?.FindMemberByName(name) is { } m ? m.Fc8 : null;
+        GuildChampionshipRank = () => guilds?.Invoke() is { InGuild: true } g ? g.GetSeason().GetRankForScore(g.Score) : 0;
+        GuildChampionshipRankName = rank => stringTableText != null ? stringTableText(0x2d, rank) : Model?.Tables.StringTableText(0x2d, rank) ?? "";
         GuildMemberChampionshipScore = () => me?.Invoke()?.User?.Name is { } name && guilds?.Invoke()?.FindMemberByName(name) is { } m ? m.Fe0 : null;
+        GuildNpcLevel = npcId => guilds?.Invoke()?.NpcLevel(npcId) ?? 0;
+        FameGradeOf = alliance => ResolveFameGrade(fame?.Invoke(), fameTable ?? Model?.Tables.Fame, alliance);
         IsSummonedPet = uid => uid != 0 && me?.Invoke()?.Pet is { } pet && pet.Uid == uid;
         PlayingScoreUid = playingScoreUid ?? (() => 0);
         HasAchieve = (id, grade) => achieves?.Invoke()?.Find(id) is { } a && a.StartGrade > grade;

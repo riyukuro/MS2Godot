@@ -1928,4 +1928,74 @@ public class ShopTests
         Assert.That(SystemShopFlow.ToggleShopTab(6, c, true, () => closedShop++, () => closedInv++, sent.Add, sounds.Add, () => false), Is.EqualTo(0));
         Assert.That((sent.Count, sounds.Count, closedShop, closedInv), Is.EqualTo((0, 0, 2, 2)));
     }
+
+    [Test]
+    [GameData]
+    public void BindLiveStateWiresFameGuildChampionshipAndGuildNpcGates()
+    {
+        Packs();
+        var model = NewModel();
+        var (h, c) = Load(model);
+        var notices = new List<string>();
+        c.SystemNotice = notices.Add;
+
+        // GuildBook with an active season, championship score reaching rank 2, member score 50, and NPC kind 6 at level 3
+        var guilds = new GuildBook
+        {
+            ServerTime = () => 1_700_000_000L,
+            Seasons = new Ms2.Formats.World.SeasonDataTable(
+                System.Xml.Linq.XDocument.Parse(
+                    "<ms2><Season seasonID=\"1\" seasonName=\"s\" eventStart=\"2020-01-01-00-00-00\" eventEnd=\"2030-01-01-00-00-00\" " +
+                    "grade1=\"100\" grade2=\"200\" grade3=\"500\" grade4=\"1000\" grade5=\"2000\" grade6=\"3000\" grade7=\"4000\"/></ms2>"),
+                "GuildPvP"),
+        };
+        var info = new GuildInfo { Id = 42, Name = "TestGuild", Counters = new[] { 250, 0, 0 } };
+        info.Members.Add(new GuildMember { Name = "Hero", Fe0 = 50 });
+        info.Npcs.Add((6, 3));
+        guilds.Apply(new GuildMessage(0) { GuildId = 42, Info = info });
+
+        var me = new MyCharacter();
+        me.Apply(new FieldAddUser { ObjectId = 1, User = new UserBlock { CharacterId = 100, Name = "Hero", Level = 50, JobCode = 10 } });
+
+        // FameBook: alliance 1 points reaching at least grade 2 (from real FameTable thresholds)
+        var fame = new FameBook();
+        int a1 = model.Tables.Fame.AllianceIds.First();
+        var grades = model.Tables.Fame.Grades(a1).ToList();
+        Assert.That(grades.Count, Is.GreaterThanOrEqualTo(2));
+        int needPts = grades[1].RequirePoint;
+        fame.Apply(new UserEnvMessage.FameByAlliance(true, new Dictionary<ushort, int> { [(ushort)a1] = needPts }));
+
+        c.BindLiveState(
+            () => guilds, () => null, () => null, () => me,
+            () => Array.Empty<EquipItem>(), () => 0L, model.Tables.Items,
+            fame: () => fame, fameTable: model.Tables.Fame, stringTableText: model.Tables.StringTableText);
+
+        // Fame gate: alliance != 0 and general (alliance == 0, max over 1..9)
+        int haveGrade = grades[1].Number;
+        var fameOk = new ShopController.Product { Record = new ShopProduct { Alliance = a1, FameGrade = haveGrade } };
+        var fameGenOk = new ShopController.Product { Record = new ShopProduct { Alliance = 0, FameGrade = haveGrade } };
+        var fameHigh = new ShopController.Product { Record = new ShopProduct { Alliance = a1, FameGrade = haveGrade + 5 } };
+        Assert.That(c.CheckFameGrade(fameOk, true), Is.True, "alliance fame grade met");
+        Assert.That(c.CheckFameGrade(fameGenOk, true), Is.True, "general fame grade (max 1..9) met");
+        Assert.That(c.CheckFameGrade(fameHigh, true), Is.False, "higher fame grade refused");
+        Assert.That(notices.Count, Is.EqualTo(1));
+
+        // Guild championship rank + rank name (string table 0x2d)
+        notices.Clear();
+        var champOk = new ShopController.Product { Record = new ShopProduct { ChampionshipRank = 2, ChampionshipScore = 50 } };
+        var champTooHigh = new ShopController.Product { Record = new ShopProduct { ChampionshipRank = 3, ChampionshipScore = 50 } };
+        Assert.That(c.CheckChampionship(champOk, true), Is.True, "rank 2 and score 50 pass");
+        Assert.That(c.CheckChampionship(champTooHigh, true), Is.False, "rank 3 refused");
+        Assert.That(notices.Count, Is.EqualTo(1));
+        string expectedRankName = model.Tables.StringTableText(0x2d, 3);
+        if (expectedRankName.Length > 0) Assert.That(notices[0], Does.Contain(expectedRankName));
+
+        // Guild NPC level gate
+        notices.Clear();
+        var npcOk = new ShopController.Product { Record = new ShopProduct { GuildNpc = 6, GuildNpcLevel = 3 } };
+        var npcHigh = new ShopController.Product { Record = new ShopProduct { GuildNpc = 6, GuildNpcLevel = 4 } };
+        Assert.That(c.CheckGuildNpc(npcOk, true), Is.True, "guild NPC kind 6 level 3 passes");
+        Assert.That(c.CheckGuildNpc(npcHigh, true), Is.False, "guild NPC kind 6 level 4 refused");
+        Assert.That(notices.Count, Is.EqualTo(1));
+    }
 }
