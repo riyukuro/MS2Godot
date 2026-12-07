@@ -78,6 +78,7 @@ public sealed class PartyController : UiController
     long lastTick;                                      // m_timer: Unk_IntervalTimer's last firing (0 never)
 
     bool open;
+    bool membersInitialized;
     public bool IsOpen => open;
 
     /// <summary>The account session state test FUN_140930b40 (unit_14092f420_accountsessionstate.cpp:785: DAT_143ab2878 == 2 or
@@ -109,6 +110,7 @@ public sealed class PartyController : UiController
     public override void Close()
     {
         open = false;
+        membersInitialized = false;
         base.Close();
     }
 
@@ -178,7 +180,13 @@ public sealed class PartyController : UiController
         return true;
     }
 
-    /// <summary>RefreshAll @0x141a792b0 (:1087): the buttons, then initMembers with each member's object (flags 0x1ff).</summary>
+    /// <summary>
+    /// RefreshAll @0x141a792b0 (:1087): the buttons, then each member (flags 0x1ff). The client closes and reloads 0x4e45 across
+    /// field moves (CUIService::CloseClosableDialogs uiservice.cpp:1496, reopen list :747), so OnLoadComplete (:598) invokes
+    /// initMembers once on an empty m_container (PartyDialog.initMembers appends without clearing). Because our kept movie stays
+    /// open across field entries (<see cref="ReopenedAtFieldEnter"/>), only the first call invokes initMembers; later calls update
+    /// members in place via <see cref="UpdateMember"/>.
+    /// </summary>
     public void RefreshAll()
     {
         if (Host?.Entity == null) return;
@@ -189,9 +197,17 @@ public sealed class PartyController : UiController
         UpdateGiveUpDungeonButton();
         UpdateVotePage();
         ArrangeBottomButton();
-        var list = new List<object>();
-        foreach (var m in Party.Members) list.Add(MemberObject(m, 0x1ff));
-        Host.Invoke(Host.Entity, "initMembers", list);
+        if (!membersInitialized)
+        {
+            membersInitialized = true;
+            var list = new List<object>();
+            foreach (var m in Party.Members) list.Add(MemberObject(m, 0x1ff));
+            Host.Invoke(Host.Entity, "initMembers", list);
+        }
+        else
+        {
+            foreach (var m in Party.Members) UpdateMember(m, 0x1ff);
+        }
     }
 
     /// <summary>UpdateMember @0x141a74d50 (:416): updateMember(charSN, the flagged members).</summary>

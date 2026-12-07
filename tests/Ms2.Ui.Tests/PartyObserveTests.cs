@@ -202,11 +202,17 @@ public class PartyObserveRoomsDataTests
 
         Assert.That(Shown("m_enterDungeon"), Is.True, "outside dungeon: enter button shown while matchmaking");
         Assert.That(Shown("m_dungeonName"), Is.True, "outside dungeon: dungeon name shown");
+        int MemberCount() => Rt.ToInt32(h.Get(h.Child("m_container"), "numChildren"));
+        Assert.That(MemberCount(), Is.EqualTo(2));
 
         inDungeon = true;
         c.RefreshAll();
         Assert.That(Shown("m_enterDungeon"), Is.False, "inside dungeon (FUN_140930b40): enter button hidden");
         Assert.That(Shown("m_dungeonName"), Is.False, "inside dungeon (FUN_140930b40): dungeon name hidden");
+        Assert.That(MemberCount(), Is.EqualTo(2), "RefreshAll on an open party window must not duplicate members");
+
+        c.RefreshAll();
+        Assert.That(MemberCount(), Is.EqualTo(2), "repeated field-entry refreshes keep one slot per member");
     }
 
     [Test, GameData]
