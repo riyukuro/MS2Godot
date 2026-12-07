@@ -1109,6 +1109,14 @@ public sealed partial class NpcLayer
             i.FaceTex?.Release();
             i.Baked = bake.Apply(i.Visual);
             i.Baked.Bind(i.Skel);
+            // the boost's materials gathered before the move are the ones Apply replaced: gather the baked body's and give
+            // them the scale last written (SetColorScale, util.cpp:717, writes every render object the actor draws)
+            if (i.BoostMaterials != null)
+            {
+                i.BoostMaterials.Clear();
+                GatherBoostMaterials(i.Visual, i.BoostMaterials);
+                foreach (var m in i.BoostMaterials) m.SetShaderParameter(ShaderParam.ColorBoost, i.Boost.Scale);
+            }
             var lib = p.GetAnimationLibrary(DefaultLibrary);
             foreach (var name in lib.GetAnimationList())
             {

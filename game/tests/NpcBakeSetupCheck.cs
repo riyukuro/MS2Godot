@@ -23,6 +23,8 @@ namespace Ms2Godot.Tests;
 /// before its player has been quiet for the skeleton route's cross-fade: a one-shot played as the bake lands moves over
 /// mid-clip, and from the frame it moves its bones are an npc's of the same model left on the skeleton route (outside the
 /// cross-fades): no jump. Its clips then move no bone.</item>
+/// <item>A third npc of the model, whose colour boost ran before the move (its body's materials gathered then): a boost after
+/// the move writes the materials the baked body draws, not the ones the move replaced.</item>
 /// <item>The setup bake: it bakes the models with no current file and leaves the one made at first use; a second pass finds
 /// every file current and bakes nothing.</item>
 /// <item>A model's first use reads its file on a worker thread: the first call returns nothing, a later one the bake, read
@@ -42,7 +44,7 @@ public partial class NpcBakeSetupCheck : Node3D
     // Black Bean, Blue Rook, Celine, Stumpy, Kandura, Balrog
     static readonly int[] Bench = { 23000101, 23000400, 21420102, 24000409, 23000082, 23090005 };
     const float PoseShare = 0.01f, PoseRot = 15f;
-    const int Old = 1, Late = 2;
+    const int Old = 1, Late = 2, Boosted = 3;
 
     readonly List<string> fails = new();
     string dir;
@@ -58,6 +60,9 @@ public partial class NpcBakeSetupCheck : Node3D
     string lastOld, lastLate;
     double worstPos, worstRot;
     float posePos;
+    // the boosted npc: 0 waiting for its move, 1 hit again after it (checked the next frame), 2 checked
+    int boostStep;
+    IReadOnlyList<ShaderMaterial> boostedBefore;
 
     public override void _Ready()
     {
@@ -107,6 +112,9 @@ public partial class NpcBakeSetupCheck : Node3D
             var sw = System.Diagnostics.Stopwatch.StartNew();
             layer.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = Late, NpcId = id }));
             double spawnMs = sw.Elapsed.TotalMilliseconds;
+            var boosted = new FieldAddNpc { ObjectId = Boosted, NpcId = id };
+            boosted.Stats[0].Health = boosted.Stats[2].Health = 1_000_000;   // the own hits leave it alive
+            layer.Add(new NpcAddedEvent(0, boosted));
             attack = found;
             kfm = layer.ModelOf(Old)?.Kfm is { } name && kfms.TryGetValue(name.ToLowerInvariant(), out var ke) ? ke : null;
             GD.Print($"npc bake setup check: npc {id} ({kfm}), one-shot {attack}, the second npc built in {spawnMs:F1} ms");
@@ -118,6 +126,7 @@ public partial class NpcBakeSetupCheck : Node3D
         if (NpcLayer.BakedBodies != bodiesBefore) fails.Add("an npc took the baked route before its model's bake was made");
         if (BakedPlayer.Of(Skeleton(layer, Late)) != null) fails.Add("the npc added with no bake is baked at once");
         GetNode<Node3D>($"Npc{Late}").Position = new Vector3(300, 0, 0);
+        GetNode<Node3D>($"Npc{Boosted}").Position = new Vector3(-300, 0, 0);
         bakes = NpcBakes.Of(packs, mb);
         npcs = layer;
         AddChild(new Step { Run = Session, ProcessPriority = -1 });
@@ -156,10 +165,12 @@ public partial class NpcBakeSetupCheck : Node3D
             if (Player(npcs, Old).CurrentAnimation != $"s{npcs.SequenceId(Old, attack)}") fails.Add("the one-shot was over before the move: the check does not see a move mid-clip");
         }
         if (bp != null) Same(bp);
+        BoostAfterMove();
         if (phase == 1 && swapAt >= 0 && t >= swapAt + 1.5f)
         {
             if (NpcBakes.Baked - bakedBefore != 1) fails.Add($"{NpcBakes.Baked - bakedBefore} models baked at first use, 1 should");
-            if (NpcLayer.SwappedBodies - swappedBefore != 1) fails.Add($"{NpcLayer.SwappedBodies - swappedBefore} bodies moved, 1 should");
+            if (NpcLayer.SwappedBodies - swappedBefore != 2) fails.Add($"{NpcLayer.SwappedBodies - swappedBefore} bodies moved, 2 should");
+            if (boostStep != 2) fails.Add("the boosted npc did not move to the baked route");
             GD.Print($"npc bake setup check: {compared} frames compared from the move, {over} over {posePos:G3} / {PoseRot} deg, worst {worstPos:G3} / {worstRot:G3} deg");
             if (compared < 30) fails.Add($"only {compared} frames compared");
             Setup();
@@ -169,6 +180,53 @@ public partial class NpcBakeSetupCheck : Node3D
             Finish();
         }
         else if (phase == 1 && playAt >= 0 && swapAt < 0 && t > playAt + 5f) { fails.Add("the npc did not move to the baked route"); Finish(); }
+    }
+
+    /// <summary>The boosted npc: once it has moved to the bake, an own hit's boost goes to the materials its body draws.</summary>
+    void BoostAfterMove()
+    {
+        // the own cast's hit before the bake: the layer's next frame gathers the body's materials for the boost (the boost
+        // lasts 0.1 s, so not from _Ready: the first frame's step can be longer than that and end it before any gather)
+        if (boostStep == 0 && frame > 2 && npcs.BoostMaterialsOf(Boosted) == null && BakedPlayer.Of(Skeleton(npcs, Boosted)) == null)
+            npcs.Hit(Boosted, NpcHitKind.Cast, -1, true, Ms2.Ui.Skills.HitOwner.Pc, null);
+        if (boostStep == 0 && BakedPlayer.Of(Skeleton(npcs, Boosted)) != null)
+        {
+            boostedBefore = npcs.BoostMaterialsOf(Boosted);
+            if (boostedBefore == null || boostedBefore.Count == 0) fails.Add("the boost before the move found no character material on the body: the check cannot tell");
+            npcs.Hit(Boosted, NpcHitKind.Cast, -1, true, Ms2.Ui.Skills.HitOwner.Pc, null);
+            boostStep = 1;
+        }
+        else if (boostStep == 1)
+        {
+            boostStep = 2;
+            var drawn = new HashSet<ShaderMaterial>();
+            DrawnMaterials(npcs.RootOf(Boosted), drawn);
+            var mats = npcs.BoostMaterialsOf(Boosted);
+            float want = npcs.ColorBoostOf(Boosted) ?? 1f;
+            int stale = mats?.Count(m => !drawn.Contains(m)) ?? 0;
+            int boostedDrawn = drawn.Count(m => ModelBuilder.IsCharacterShader(m.Shader) && m.GetShaderParameter(ShaderParam.ColorBoost).AsSingle() == want);
+            GD.Print($"npc bake setup check: boost after the move: {mats?.Count ?? 0} materials, {stale} not drawn, {boostedDrawn} drawn at {want}");
+            if (mats == null || mats.Count == 0) fails.Add("the boost after the move found no material");
+            else if (stale > 0) fails.Add($"the boost after the move writes {stale} of {mats.Count} materials the baked body no longer draws");
+            if (want > 1f && boostedDrawn == 0) fails.Add($"no material the baked body draws carries the boost {want}");
+        }
+    }
+
+    /// <summary>Every shader material (and its passes) the geometry under <paramref name="n"/> draws.</summary>
+    static void DrawnMaterials(Node n, HashSet<ShaderMaterial> into)
+    {
+        if (n is GeometryInstance3D g)
+        {
+            Add(g.MaterialOverride);
+            if (g is MeshInstance3D mi && mi.Mesh != null)
+                for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++) Add(mi.GetSurfaceOverrideMaterial(s) ?? mi.Mesh.SurfaceGetMaterial(s));
+        }
+        for (int c = 0; c < n.GetChildCount(); c++) DrawnMaterials(n.GetChild(c), into);
+
+        void Add(Material m)
+        {
+            for (var p = m as ShaderMaterial; p != null; p = p.NextPass as ShaderMaterial) into.Add(p);
+        }
     }
 
     /// <summary>The moved body's clips move no bone.</summary>
