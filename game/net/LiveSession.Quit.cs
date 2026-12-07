@@ -124,6 +124,7 @@ public partial class LiveSession
         regionSkills.Clear(); RegionSkillLog.Clear(); ClearFieldEffects(); FieldProperties.Clear(); HitEffects.Clear();
         Cinematic.FieldUnloaded(); Movie.Stop();   // the pc's cutscene key layers (0x4e58, 0x4e7e) go with the character
         entry = null;
+        fieldEntry.TornDown();   // OnGameToLogin runs FUN_141bbc580 too: WorldService's field id is 0 until the next entry
         chosen = null;
         Party.ClearPartyAndRecruitment();
         Guilds.LeaveGame();

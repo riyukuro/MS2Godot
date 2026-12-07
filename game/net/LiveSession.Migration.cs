@@ -16,12 +16,12 @@ public partial class LiveSession
     /// <summary>A GameToGame is in progress: the old connection is gone and the next server's entry has not come yet.</summary>
     public bool Migrating { get; private set; }
     /// <summary>
-    /// WorldService's field id (GetFieldId, m_284): the field entry's map, except from a GameToGame until the next field entry, where
-    /// FUN_141bbc580(0, field) has set it to 0 (worldservice_1.cpp:10120) before the state change closes the dialogs. The dungeon
-    /// closing photo's close compares it with its field (uidungeonclosingphotodialog.cpp:224), so a server move opens no reward window.
+    /// WorldService's field id (GetFieldId, m_284): every field entry's map (<see cref="Ms2.Net.FieldEntry.WorldFieldId"/>, set by the
+    /// login's and the next server's entry too), except from a GameToGame until the next field entry, where FUN_141bbc580(0, field)
+    /// has set it to 0 (worldservice_1.cpp:10120) before the state change closes the dialogs. The dungeon closing photo's close
+    /// compares it with its field (uidungeonclosingphotodialog.cpp:224), so a server move opens no reward window.
     /// </summary>
-    public int WorldFieldId => worldFieldCleared ? 0 : FieldId ?? 0;
-    bool worldFieldCleared;
+    public int WorldFieldId => fieldEntry.WorldFieldId;
     /// <summary>The GameToGame moves the next server took (a scripted run counts them).</summary>
     public int Migrations { get; private set; }
 
@@ -59,7 +59,6 @@ public partial class LiveSession
         fieldEntry.TornDown();   // m_state = 6: the next server's entry is a fresh load, the cube map values go
         LeaveField();            // the same FUN_141bbc580 as LoadMap's: region skills, field properties, fishing, ...
         DropOwnPc();
-        worldFieldCleared = true;   // FUN_141bbc580(0, field): m_284 = 0 (worldservice_1.cpp:10120)
         PortalAction.Current = null;
         // CStateService::FUN_1417e25a0(0x620003b) runs FUN_14151f460(1) before the scene switch (networkservice.cpp:953):
         // no message box stays up over the move

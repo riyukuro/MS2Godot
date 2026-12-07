@@ -407,6 +407,43 @@ public class DungeonClosingPhotoDialogTests
         Assert.That(f.RewardOpened, Is.EqualTo(0));
     }
 
+    /// <summary>The field id the window compares is the entry's WorldFieldId: 0 from a GameToGame until the next entry (FUN_141bbc580(0, field),
+    /// worldservice_1.cpp:10120), the entry's map again after it (LoadMap, :3316), so a clear after a server move still opens the reward window.</summary>
+    [Test]
+    [GameData]
+    public void TheWorldFieldIdClearsAtAGameToGameAndComesBackWithTheNextEntry()
+    {
+        var entry = new Ms2.Net.FieldEntry();
+        int rewards = 0;
+        bool open = false;
+        DungeonClosingPhotoWindow w = null;
+        w = new DungeonClosingPhotoWindow
+        {
+            FieldId = () => entry.WorldFieldId,
+            FindPlayer = id => new ClosingActor(id, "A", 10),
+            Open = () => { open = true; return true; },
+            IsOpen = () => open,
+            CloseWindow = () => { open = false; w.AfterClose(); },
+            OpenReward = () => rewards++,
+        };
+        var photo = new[] { new ClosingPhotoEntry(1, 1, 0, 0) };
+        // a move to another server while the photo is up opens no reward window
+        entry.Enter(new Ms2.Net.Packets.RequestFieldEnter(0, 50000001, 0, 0, 0, 0, default, default, 0));
+        w.OnClosingPhotoPacket(0, photo);
+        Assert.That(w.PacketField, Is.EqualTo(50000001));
+        entry.TornDown();
+        Assert.That(entry.WorldFieldId, Is.Zero);
+        w.OnSceneLeft();
+        Assert.That(rewards, Is.Zero, "the GameToGame sets the field id to 0");
+        // the next server's entry sets it again: a normal clear there opens the reward window when the photo closes
+        entry.Enter(new Ms2.Net.Packets.RequestFieldEnter(0, 50000002, 0, 0, 0, 0, default, default, 0));
+        Assert.That(entry.WorldFieldId, Is.EqualTo(50000002));
+        w.OnClosingPhotoPacket(0, photo);
+        Assert.That(w.PacketField, Is.EqualTo(50000002));
+        w.CloseWindow();
+        Assert.That(rewards, Is.EqualTo(1), "a normal close after the GameToGame arrival opens the reward window");
+    }
+
     [Test]
     [GameData]
     public void TheSceneLeaveClosesAnOpenPhoto()

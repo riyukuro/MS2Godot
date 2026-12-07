@@ -31,6 +31,10 @@ public sealed class FieldEntry
     public bool Loading { get; private set; }
     /// <summary>True once the field has loaded (state 4, FUN_141bc0a70): LoadUgcMap is read only then.</summary>
     public bool Loaded { get; private set; }
+    /// <summary>WorldService's field id (GetFieldId, m_284): the taken entry's map (LoadMap sets it on every field entry,
+    /// worldservice_1.cpp:3316), cleared to 0 by <see cref="TornDown"/> (FUN_141bbc580(0, field), :10120) until the next
+    /// entry. The dungeon closing photo's close compares it with its field (uidungeonclosingphotodialog.cpp:224).</summary>
+    public int WorldFieldId { get; private set; }
     /// <summary>The portal LoadMap keeps (m_2c0, worldservice_1.cpp:3319; FUN_141bd98d0 returns it): RequestLoadUgcMap and
     /// ResponseFieldEnter carry it.</summary>
     public int Portal { get; private set; }
@@ -63,6 +67,7 @@ public sealed class FieldEntry
         if (f == null || f.Error != 0) return false;
         LoadingAlready = Loading && Current != null && Current.MapId == f.MapId;
         Current = f;
+        WorldFieldId = f.MapId;
         Entries++;
         if (LoadingAlready) return true;
         Portal = f.Portal;
@@ -94,6 +99,7 @@ public sealed class FieldEntry
     /// values go (FUN_1410b76a0, :10015). The entry and its portal stay until the next one is taken.</summary>
     public void TornDown()
     {
+        WorldFieldId = 0;
         Loading = false;
         Loaded = false;
         CubeMap.Reset(); CubeServiceCleared?.Invoke();
