@@ -76,7 +76,8 @@ public partial class HudScene
         var i = questInputs;
         int field = xblockFieldId;
         i.FieldId = field;
-        i.LocalPlayerAlive = true;
+        // FUN_1409312f0 is false for a dead local player (unit_14092f420_accountsessionstate.cpp:971-986); offline there is no player to be dead
+        i.LocalPlayerAlive = Ms2Godot.Net.LiveSession.Instance is not { } alive || !alive.Me.Dead;
         i.HasFieldData = true;
         i.DungeonClearMarked = dungeonClear.Marked;
         i.HomeConvenience = Ms2Godot.Net.LiveSession.Instance?.OwnsHome == true;     // FUN_1418fd280
@@ -252,7 +253,8 @@ public partial class HudScene
         if (!IsInstanceValid(this) || questDispatch == null) return;
         // the sub-scene 0x620001d check: a field is shown, not its loading (fieldScene is never null after the HUD opens, so
         // the move's load between SwapField and WorldLoadComplete is what keeps m_7c waiting)
-        int shown = questDispatch.Tick(fieldScene != null && IsInstanceValid(fieldScene) && !worldLoadPending);
+        // and no talk, cut scene or beauty shop over it: CStoryQuest::FUN_140d73960 needs GetSubSceneId() == 0x620001d (stringtable.cpp:248-273)
+        int shown = questDispatch.Tick(StoryTalkSubScene());
         if (shown > 0) GD.Print($"quest dispatch: {shown} box(es) shown");
         ArmQuestDispatch();
     }
