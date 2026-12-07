@@ -110,6 +110,20 @@ public static class DungeonRoomErrorNotice
         }
     }
 
+    /// <summary>
+    /// DungeonRecordManagerCli::OnRewardNotice (@0x140b20e80, dungeonrecordcli.cpp:263-282): the system notice line of a kind, null for a
+    /// kind the switch does not list. Kinds 1-3 are a common string by key; kind 4 formats
+    /// s_room_dungeon_record_notify_change_expert with CStringTable::FUN_141811980(0x14, value), the dungeon room's name.
+    /// </summary>
+    public static string RewardNoticeText(int kind, int value, Func<string, string> commonByKey, Func<int, string> roomName) => kind switch
+    {
+        1 => commonByKey("s_room_dungeon_give_reward") ?? "",
+        2 => commonByKey("s_room_dungeon_give_dungeonHelperReward") ?? "",
+        3 => commonByKey("s_room_dungeon_reward_addExtraCount") ?? "",
+        4 => ClientFormat.Format(commonByKey("s_room_dungeon_record_notify_change_expert") ?? "", roomName(value) ?? ""),
+        _ => null,
+    };
+
     /// <summary>Common string 0x9a2.</summary>
     public const string CooldownKey = "s_room_party_err_cooldown";
 

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using Ms2.Formats.Pack;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
@@ -105,10 +107,10 @@ public class DungeonRoomErrorNoticeTests
         Assert.That(n.Kind, Is.EqualTo(None));
     }
 
-    // 6 is the extra ticket purchase prompt: not applied.
+    // 6 is the extra ticket purchase prompt (ShowLackExtraTicket, tested below).
     [Test]
     [GameData]
-    public void TheLackExtraTicketCodeIsAPurchasePromptNotShownHere()
+    public void TheLackExtraTicketCodeIsAPurchasePrompt()
     {
         Assert.That(Of(6, 30000001).Kind, Is.EqualTo(Purchase));
     }
@@ -138,7 +140,7 @@ public class DungeonRoomErrorNoticeTests
     [TestCase(0x11, "box")]
     [TestCase(0x13, "notice")]
     [TestCase(4, "box")]
-    [TestCase(6, "")]
+    [TestCase(6, "")]    // room 3 is not in the room table: nothing
     [GameData]
     public void ThePartyNoticesRouteEachKind(int code, string where)
     {
@@ -148,5 +150,88 @@ public class DungeonRoomErrorNoticeTests
         Assert.That(shown.Count, Is.EqualTo(where == "box" ? 1 : 0));
         Assert.That(notices.Count, Is.EqualTo(where == "notice" ? 1 : 0));
         if (where == "box") Assert.That(shown[0], Is.Not.Empty);
+    }
+
+    // OnRewardNotice (dungeonrecordcli.cpp:263): kinds 1-3 are a key, kind 4 names the room, any other kind shows nothing.
+    [Test]
+    [GameData]
+    public void TheRewardNoticeKindsAreKeysAndTheExpertChangeNamesTheRoom()
+    {
+        var t = Tables();
+        string C(string k) => t.Common(k) ?? "";
+        string Name(int id) => "room" + id;
+        Assert.That(DungeonRoomErrorNotice.RewardNoticeText(1, 0, C, Name), Is.EqualTo(C("s_room_dungeon_give_reward")));
+        Assert.That(DungeonRoomErrorNotice.RewardNoticeText(2, 0, C, Name), Is.EqualTo(C("s_room_dungeon_give_dungeonHelperReward")));
+        Assert.That(DungeonRoomErrorNotice.RewardNoticeText(3, 0, C, Name), Is.EqualTo(C("s_room_dungeon_reward_addExtraCount")));
+        var four = DungeonRoomErrorNotice.RewardNoticeText(4, 20000001, C, Name);
+        Assert.That(four, Is.Not.Null);
+        Assert.That(four, Does.Contain("room20000001"));          // the formatted name, not the raw template
+        Assert.That(four, Is.Not.EqualTo(C("s_room_dungeon_record_notify_change_expert")));
+        Assert.That(DungeonRoomErrorNotice.RewardNoticeText(0, 0, C, Name), Is.Null);
+        Assert.That(DungeonRoomErrorNotice.RewardNoticeText(5, 0, C, Name), Is.Null);
+    }
+
+    // ShowLackExtraTicket (dungeonrecordcli.cpp:665): every room of the table, by its coupon.
+    [Test]
+    [GameData]
+    public void TheLackExtraTicketOfEveryRoomIsTheNoticeOrTheTicketBox()
+    {
+        var t = Tables();
+        var rooms = t.DungeonRooms.GetRoomsForLevel(120, uint.MaxValue);
+        Assert.That(rooms, Is.Not.Empty);
+        int box = 0, notice = 0;
+        foreach (var room in rooms)
+        {
+            var shown = new List<MessageBoxData>(); var notices = new List<string>();
+            var n = new PartyNotices { Tables = t, ShowBox = shown.Add, Notice = notices.Add };
+            n.OnRoomDungeonError(6, (int)room.Id);
+            if (t.DungeonRooms.CanBuyCouponInMeratMarket(room))
+            {
+                box++;
+                Assert.That(notices, Is.Empty, $"room {room.Id}");
+                Assert.That(shown.Count, Is.EqualTo(1), $"room {room.Id}");
+                Assert.That(shown[0].Type, Is.EqualTo(1));
+                string item = t.ItemName((int)t.DungeonRooms.CouponBaseItemId(room));
+                Assert.That(shown[0].Msg, Is.EqualTo(Ms2.Quest.ClientFormat.Format(t.Common("s_dungeonRoom_lack_extra_ticket") ?? "", item)));
+            }
+            else
+            {
+                notice++;
+                Assert.That(shown, Is.Empty, $"room {room.Id}");
+                Assert.That(notices, Is.EqualTo(new[] { t.Common(0x31) }), $"room {room.Id}");
+            }
+        }
+        TestContext.Out.WriteLine($"rooms {rooms.Count}: ticket box {box}, notice {notice}");
+    }
+
+    [Test]
+    [GameData]
+    public void TheLackExtraTicketOfAnUnknownRoomShowsNothing()
+    {
+        var shown = new List<MessageBoxData>(); var notices = new List<string>();
+        var n = new PartyNotices { Tables = Tables(), ShowBox = shown.Add, Notice = notices.Add };
+        n.OnRoomDungeonError(6, 99999999);
+        Assert.That(shown, Is.Empty);
+        Assert.That(notices, Is.Empty);
+    }
+
+    // The box's yes (CUIService::FUN_141add880, uiservice.cpp:1437): an open market searches for the item name, a closed one does nothing.
+    [Test]
+    [GameData]
+    public void TheTicketBoxYesSearchesAnOpenMarketAndNoDoesNothing()
+    {
+        var t = Tables();
+        var room = t.DungeonRooms.GetRoomsForLevel(120, uint.MaxValue).FirstOrDefault(r => t.DungeonRooms.CanBuyCouponInMeratMarket(r));
+        if (room == null) Assert.Ignore("no room with a coupon bought in the merat market");
+        var searched = new List<string>(); bool open = true; MessageBoxData shown = null;
+        var n = new PartyNotices { Tables = t, ShowBox = b => shown = b, SearchMeratMarket = searched.Add, MeratMarketOpen = () => open };
+        n.OnRoomDungeonError(6, (int)room.Id);
+        Assert.That(shown.Callback(1, shown), Is.True);
+        Assert.That(searched, Is.Empty);
+        Assert.That(shown.Callback(0, shown), Is.True);
+        Assert.That(searched, Is.EqualTo(new[] { t.ItemName((int)t.DungeonRooms.CouponBaseItemId(room)) }));
+        open = false; searched.Clear();
+        shown.Callback(0, shown);
+        Assert.That(searched, Is.Empty);
     }
 }

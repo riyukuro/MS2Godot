@@ -8,8 +8,8 @@ namespace Ms2Godot.Net;
 /// dungeonrecordcli.cpp:203). The record and rank reward tables and the boost state are kept as the client keeps them; the reward
 /// notices of kinds 1 to 3 and the three "united reward" errors (0x1F to 0x21) are shown as system notices; the errors 1 to 0x1E
 /// go to <see cref="RoomDungeonErrorReceived"/>.
-/// <para>STILL-OPEN: error 6 (ShowLackExtraTicket, a purchase prompt with the cash shop) is read and not applied; notice kind 4
-/// formats a string table entry (FUN_141811980) not ported; the game menu's refresh after an added record has no caller.</para>
+/// <para>Error 6 (ShowLackExtraTicket, dungeonrecordcli.cpp:665) goes to the HUD's notices with the others. The game menu's refresh after
+/// an added record (FUN_141938ae0(0x4f1c, 0), :259) has no effect in the client: that function returns for an id it does not list.</para>
 /// </summary>
 public partial class LiveSession
 {
@@ -54,6 +54,9 @@ public partial class LiveSession
 
     /// <summary>DungeonRecordManagerCli::OnError's codes 1-0x1E and their argument: the HUD shows the notice (<see cref="DungeonRoomErrorNotice"/>).</summary>
     public event Action<int, int> RoomDungeonErrorReceived;
+
+    /// <summary>CStringTable::FUN_141811980(0x14, id): the dungeon room's name, which reward notice kind 4 names; the HUD fills it.</summary>
+    public Func<int, string> DungeonRoomName;
 
     /// <summary>OnDungeonMatchError (@0x140e146f0): the match error of the server's DungeonMatch packet.</summary>
     public event Action<Ms2.Net.Packets.DungeonMatchError> DungeonMatchErrorReceived;
@@ -100,14 +103,9 @@ public partial class LiveSession
                 break;
             case RoomDungeonKind.RewardNotice:
             {
-                string key = m.NoticeKind switch
-                {
-                    1 => "s_room_dungeon_give_reward",
-                    2 => "s_room_dungeon_give_dungeonHelperReward",
-                    3 => "s_room_dungeon_reward_addExtraCount",
-                    _ => null,
-                };
-                if (key != null) SystemNoticeSink?.Invoke(MessageBoxData.CommonByKey(key) ?? "");
+                // DungeonRecordManagerCli::OnRewardNotice (dungeonrecordcli.cpp:263): kinds 1-4 are system notices, kind 4 names the room.
+                string text = DungeonRoomErrorNotice.RewardNoticeText(m.NoticeKind, m.NoticeValue, k => MessageBoxData.CommonByKey(k), id => DungeonRoomName?.Invoke(id));
+                if (text != null) SystemNoticeSink?.Invoke(text);
                 else ReadNotApplied("RoomDungeon", 7);
                 break;
             }
@@ -123,7 +121,7 @@ public partial class LiveSession
                     _ => null,
                 };
                 if (key != null) SystemNoticeSink?.Invoke(MessageBoxData.CommonByKey(key) ?? "");
-                else if (DungeonRoomErrorNotice.KindOf(m.Error) is not (RoomErrorKind.None or RoomErrorKind.Purchase) && RoomDungeonErrorReceived is { } shown)
+                else if (DungeonRoomErrorNotice.KindOf(m.Error) is not RoomErrorKind.None && RoomDungeonErrorReceived is { } shown)
                     shown(m.Error, m.ErrorArg);   // no HUD listening: logged as not applied below
                 else ReadNotApplied("RoomDungeonError", m.Error);
                 break;

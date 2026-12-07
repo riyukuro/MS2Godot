@@ -161,7 +161,8 @@ public sealed class PartyNotices
 
     /// <summary>
     /// DungeonRecordManagerCli::OnError (@0x140b21310, dungeonrecordcli.cpp:323) codes 1-0x1E: the plain boxes by key, the formatted
-    /// boxes of 0x11/0x12 and 4, and the notice of 0x13 (FUN_1412752d0(key, 1), shown as the system notice line). 6 (the purchase prompt) is not applied.
+    /// boxes of 0x11/0x12 and 4, and the notice of 0x13 (FUN_1412752d0(key, 1), shown as the system notice line). 6 is
+    /// <see cref="ShowLackExtraTicket"/>.
     /// </summary>
     public void OnRoomDungeonError(int code, int arg)
     {
@@ -173,7 +174,40 @@ public sealed class PartyNotices
             case RoomErrorKind.CallbackBox: ShowBox(MessageBoxQueue.CreateWithCallback(n.Text, 0, null)); break;
             case RoomErrorKind.Notice:
             case RoomErrorKind.SystemNotice: Notice(n.Text); break;
+            case RoomErrorKind.Purchase: ShowLackExtraTicket((uint)arg); break;
         }
+    }
+
+    /// <summary>The market's search by text (UIMeratMarketDialog::SearchByText): the answer yes of the ticket box gives it the item name when
+    /// the merat market is open. STILL-OPEN: the market dialog has no text search yet, so the host leaves it empty.</summary>
+    public Action<string> SearchMeratMarket = _ => { };
+
+    /// <summary>OpenDialog(0x4ec1).</summary>
+    public Action OpenMeratMarket = () => { };
+
+    /// <summary>The merat market (UIMeratMarketDialog, id 0x4ec1) is open.</summary>
+    public Func<bool> MeratMarketOpen = () => false;
+
+    /// <summary>
+    /// DungeonRecordManagerCli::ShowLackExtraTicket (@0x140b22cb0, dungeonrecordcli.cpp:665): no room, nothing; a room whose coupon cannot be
+    /// bought in the merat market, the system notice of common string 0x31; else a yes/no box of s_dungeonRoom_lack_extra_ticket with the
+    /// coupon's base item name (CUIService::FUN_141add520, uiservice.cpp:1129). Its yes (FUN_141add880, :1437) asks the open market to search for
+    /// that name; with the market closed the client does nothing.
+    /// </summary>
+    public void ShowLackExtraTicket(uint roomId)
+    {
+        var rooms = Tables?.DungeonRooms;
+        if (rooms?.GetRoom(roomId) is not { } room) return;
+        if (!rooms.CanBuyCouponInMeratMarket(room)) { Notice(Id(0x31)); return; }
+        string item = Tables.ItemName((int)rooms.CouponBaseItemId(room));
+        string text = ClientFormat.Format(Key("s_dungeonRoom_lack_extra_ticket"), item);
+        ShowBox(MessageBoxQueue.CreateWithCallback(text, 1, (result, _) =>
+        {
+            if (result != 0) return true;
+            if (item.Length == 0) OpenMeratMarket();                    // OpenDialog(0x4ec1) for an empty argument
+            else if (MeratMarketOpen()) SearchMeratMarket(item);
+            return true;
+        }));
     }
 
     /// <summary>FUN_140d73ff0(key): a plain box of the common string by key.</summary>
