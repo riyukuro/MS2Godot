@@ -1953,8 +1953,8 @@ public partial class LiveSession : Node
             // UIServerListDialog (uiserverlistdialog.cpp:368): CGameRankingCli::Clear on server selection/connect
             ProfileImageService.CancelRankings();
             ProfileImageService.CancelUploads();
-        BannerImageService.ReleaseAll();
-        AdBanners.Clear();
+            BannerImageService.ReleaseAll();
+            AdBanners.Clear();
             gameRanking?.Clear();
             UseLogin(new TcpTransport());
             var o = await new LoginClient(login) { Ticket = ticket, MachineIdPath = machinePath, Channel = (short)choice.Channel }.LoginAsync(serverHost, serverPort, user + "KR", pass, machine);
