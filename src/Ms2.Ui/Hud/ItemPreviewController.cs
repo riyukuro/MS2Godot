@@ -155,17 +155,18 @@ public sealed class ItemPreviewController : UiController
     }
 
     /// <summary>FUN_1418bf430 / FUN_1418bf500 (uiavatarbase.cpp:2199-2243): recursively walks a package item's drop box
-    /// (up to depth 10), splitting drops into equip items (FUN_14053cbc0) and other items.</summary>
+    /// (up to depth 3) via unfiltered ItemDropTable::GetBoxItems(nGroup, kDrops), splitting drops into equip items
+    /// (FUN_14053cbc0) and other items.</summary>
     void CollectPackageDrops(int depth, ItemData d, List<ItemData> equips, List<ItemData> others)
     {
-        if (depth >= 10 || d == null) return;
-        int boxId = d.OpenItemBoxId;
+        if (depth > 3 || d == null) return;
+        int boxId = ItemTooltip.BoxId(d, model.Tables);
         if (boxId == 0) return;
-        var drops = new List<ItemDropEntry>();
-        model.Tables.IndividualDrops.GetBoxItems(model.Tables.Items, boxId, 0, 2, false, drops);
+        var drops = new List<(ItemDropEntry Entry, bool ShowIconOnGachaUI)>();
+        model.Tables.IndividualDrops.GetBoxItems(boxId, drops);
         for (int i = 0; i < drops.Count; i++)
         {
-            int id = drops[i].ItemId;
+            int id = drops[i].Entry.ItemId;
             if (id == d.Id) continue;
             var child = model.Tables.Items.Get(id);
             if (child == null) continue;

@@ -400,4 +400,48 @@ public class ItemPreviewTests
         TestContext.Out.WriteLine($"item preview controller open+dress: {ms:F3} ms, {bytes} B, worn={worn.Count}, perFrameAlloc={idleAndZoomBytes} B");
         Assert.That(worn.Count, Is.EqualTo(1));
     }
+
+    [Test]
+    [GameData]
+    public void SmartDropGenderedPackageIncludesMatchingGenderAndJobEquips()
+    {
+        var r = new Rig();
+        var ids = ItemFunctionSweepTests.ItemIds(packs);
+        ItemData smartPkg = null;
+        ItemData droppedEquip = null;
+        var raw = new List<(ItemDropEntry Entry, bool ShowIconOnGachaUI)>();
+        var filtered = new List<ItemDropEntry>();
+
+        // Find a real package whose drop box has a gendered/job-specific equip dropped by filtered GetBoxItems(job=0, gender=2).
+        foreach (int id in ids)
+        {
+            var d = r.Model.Tables.Items.Get(id);
+            if (d == null || d.DoNotPreview != 0 || !ItemPreviewController.IsPackageItem(d)) continue;
+            int boxId = ItemTooltip.BoxId(d, r.Model.Tables);
+            if (boxId == 0) continue;
+            raw.Clear(); filtered.Clear();
+            r.Model.Tables.IndividualDrops.GetBoxItems(boxId, raw);
+            r.Model.Tables.IndividualDrops.GetBoxItems(r.Model.Tables.Items, boxId, 0, 2, false, filtered);
+            var filteredIds = new HashSet<int>(filtered.Select(e => e.ItemId));
+            foreach (var (entry, _) in raw)
+            {
+                if (filteredIds.Contains(entry.ItemId)) continue;
+                var child = r.Model.Tables.Items.Get(entry.ItemId);
+                if (child is { IsEquip: true }) { smartPkg = d; droppedEquip = child; break; }
+            }
+            if (smartPkg != null) break;
+        }
+        Assert.That(smartPkg, Is.Not.Null, "data set has a smart-drop package with gendered or job-specific equips");
+
+        r.Model.Player.Gender = droppedEquip.IsGenderAllowed(0) ? 0 : 1;
+        int matchJob = droppedEquip.JobLimit.FirstOrDefault(j => j != 0 && droppedEquip.IsJobAllowed(j));
+        if (matchJob == 0) matchJob = droppedEquip.RecommendJobs.FirstOrDefault(j => j != 0 && droppedEquip.IsJobAllowed(j));
+        r.Model.Player.JobGroup = matchJob != 0 ? matchJob : 10;
+
+        var c = new ItemPreviewController();
+        Assert.That(c.Open(r.Model, Item.Create(r.Model.Tables.Items, smartPkg.Id, 1), 1), Is.True, $"package {smartPkg.Id}");
+        Assert.That(c.PackageItems.Any(e => e.Id == droppedEquip.Id), Is.True,
+            $"smart-drop equip {droppedEquip.Id} from package {smartPkg.Id} must not be dropped by unfiltered CollectPackageDrops");
+        Assert.That(c.UseDefaultAvatar, Is.False);
+    }
 }
