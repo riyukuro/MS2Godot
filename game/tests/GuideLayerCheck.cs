@@ -76,8 +76,9 @@ public partial class GuideLayerDriver : Node
         MovieLayerHost.Layers.SetVisible(Ms2.Ui.CommonDepth.GuideEvent, true);
         if (!gl.Visible) failures.Add("the guide layer stays hidden with CommonDepth.GuideEvent shown");
         // the client's other CommonDepth 0x23 movies: UIChapterBook (m_2c = 0x23, uichapterbook.cpp:56), UIRandomCoupon
-        // (uirandomcoupon.cpp:81) and UIChangeJobDialog (unit_140bd7e10_uichangejobdialog.cpp:64), each loaded by UIDialog at
-        // its m_2c (LoadSwf(m_2c), uidialog.cpp:574) after the guide event (loaded at init): in the guide's layer, after it,
+        // (uirandomcoupon.cpp:81) and UIChangeJobDialog (unit_140bd7e10_uichangejobdialog.cpp:64), loaded at its m_2c by
+        // UIHeadUpDisplay::vfunc_2 (UIChapterBook and UIRandomCoupon, uiheadupdisplay.cpp:59) or UIDialog (UIChangeJobDialog,
+        // uidialog.cpp:574/580) after the guide event (loaded at init): in the guide's layer, after it,
         // so the guide's tip and arrows draw under them
         OverGuide(hud, guide, "ShowChapterBook", new object[] { 1, true }, "chapterBookMovie", "the chapter book page", failures);
         OverGuide(hud, guide, "OpenRandomCoupon", new object[] { 1, 0, 1, "coupon" }, "randomCouponMovie", "the random coupon pick", failures);
