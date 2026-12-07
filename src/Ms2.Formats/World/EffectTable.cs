@@ -183,6 +183,8 @@ public sealed class EffectPart
     public EffectAfterImageParam AfterImage;
     /// <summary>A chaoslight part's values and keys (<see cref="EffectChaosLightParam"/>); null for other parts.</summary>
     public EffectChaosLightParam ChaosLight;
+    /// <summary>A cameraMove part's values (<see cref="EffectCameraMoveParam"/>); null for other types.</summary>
+    public EffectCameraMoveParam CameraMove;
     /// <summary>A screenMasking part's values (<see cref="EffectScreenMaskParam"/>); null for other parts.</summary>
     public EffectScreenMaskParam ScreenMask;
     /// <summary>A status part's category (statuseffectparam.cpp:101-105); null for other parts.</summary>
@@ -316,6 +318,7 @@ public sealed class EffectTable
                 p.VibrateDampingTime = F((string)e.Attribute("dampingTime"));
             }
             else if (p.TypeId == EffectSkipTable.TypeScreenMasking) p.ScreenMask = EffectScreenMaskParam.Read(e);
+            else if (p.TypeId == EffectSkipTable.TypeCameraMove) p.CameraMove = EffectCameraMoveParam.Read(e);
             else if (p.TypeId == EffectSkipTable.TypeTextureOverride) p.OverrideTexture = (string)e.Attribute("texturepath") ?? "";
             else if (p.TypeId == EffectSkipTable.TypeStatus) p.StatusCategory = (string)e.Attribute("category") ?? "";   // CStatusEffectParam::vfunc_1 @0x1418010a0
             if (e.Element("attachInfo") is { } a)
@@ -440,7 +443,7 @@ public sealed class EffectTable
         }
     }
 
-    static float[] V(string s)
+    internal static float[] V(string s)
     {
         var r = new float[3];
         if (s == null) return r;

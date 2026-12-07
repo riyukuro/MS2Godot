@@ -446,6 +446,8 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
             if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeVibrate && !CameraShakes.Makes(all, part, owner)) continue;
             if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeChaosLight && (actor == null || part.ChaosLight == null)) continue;
             if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeTextureOverride && !Ms2.Formats.World.EffectTextureOverride.Makes(part, actor != null)) continue;
+            // a cameraMove part is refused for another PC's effect (CCameraMoveEffectParam::vfunc_7 @0x140afeb90); its camera path is not played
+            if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeCameraMove && !Ms2.Formats.World.EffectCameraMoveParam.Makes(part, owner)) continue;
             made++;
         }
         if (made == 0 && all.Count > 0) return null;
