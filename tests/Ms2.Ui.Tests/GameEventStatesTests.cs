@@ -27,6 +27,8 @@ public class GameEventStatesTests
         Assert.That(s.IsEnabled("Festival"), Is.False, "both removed; an unknown id changes nothing");
         s.Apply(M(3, new[] { (77, "Festival") }));
         Assert.That((s.IsEnabled("Festival"), s.IsEnabled("FinishPayback")), Is.EqualTo((true, false)), "the update replaces id 77's event");
+        s.Apply(M(3, new[] { (999, "GhostEvent") }));
+        Assert.That(s.IsEnabled("GhostEvent"), Is.False, "an update of an id not held holds nothing");
         s.Clear();
         Assert.That(s.IsEnabled("Festival"), Is.False);
     }

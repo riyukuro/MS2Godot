@@ -35,11 +35,12 @@ public sealed class GameEventStates
                 break;
             case 3:
                 foreach (var (id, name) in m.Names)
-                {
-                    Remove(id);
-                    held[id] = name;
-                    counts[name] = counts.GetValueOrDefault(name) + 1;
-                }
+                    if (held.ContainsKey(id))      // Update replaces a held event; an id not held stays unheld (gameeventmanagercli.cpp:238)
+                    {
+                        Remove(id);
+                        held[id] = name;
+                        counts[name] = counts.GetValueOrDefault(name) + 1;
+                    }
                 break;
         }
     }
