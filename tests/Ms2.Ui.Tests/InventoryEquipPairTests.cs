@@ -93,7 +93,7 @@ public class InventoryEquipPairTests
         Assert.That(w.Equip.CanEquipItem(w.Bag(r.SkinOther), 5, 1), Is.False, "a skin of another kind over the two-hander");
         Assert.That(w.LastBox, Is.EqualTo(r.T.Common(InventoryEquip.SkinMismatchBoxId)), "box 0xd2");
         var bare = new Wearer(r);
-        Assert.That(bare.Equip.CanEquipItem(bare.Bag(r.SkinOther), 5, 1), Is.True, "no game weapon in the hand: any kind (vfunc_132 0)");
+        Assert.That(bare.Equip.CanEquipItem(bare.Bag(r.SkinOther), 5, 1), Is.True, "no game weapon in the hand: any kind (category 0)");
     }
 
     [Test]
