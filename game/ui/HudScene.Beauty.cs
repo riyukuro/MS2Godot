@@ -177,6 +177,9 @@ public partial class HudScene
             BillIsOpen = () => BillOpen,
             CloseBill = () => { if (BillOpen) billDialog.Close(); },
             UpdateBill = price => { if (BillOpen) billDialog.UpdatePrice(price); },
+            AchieveLocked = (id, grade) => live.Achieves.Find(id) != null && !live.Achieves.IsBeforeStartGrade(id, grade),
+            IsPaletteColorLocked = (pal, sn) => ItemColoringPayload.IsPaletteColorLocked(
+                hudModel.Tables.ColorPalettes, (uint)pal, (uint)sn, ItemColoringPayload.AchieveLock(live.Achieves)),
         };
         c.NoticeText += SystemNoticeText;
         return c;
@@ -203,6 +206,7 @@ public partial class HudScene
             IsTopBottom = i => slots.IsTopBottom(tables.Items.Get(i.Id)),
             IsTwoHanded = i => slots.IsTwoHanded(tables.Items.Get(i.Id)),
             SlotOfId = slots.SlotOfId,
+            IsAvatarColorId = id => id == WornEquipment.AvatarColorItemId,
             NewItem = slots.NewItem,
             HasItemData = i => tables.Items.Get(i) != null,
             NextUid = () => --beautyPreviewUid,   // GenerateUniqueId is not recovered: a preview uid never meets a real one
@@ -317,10 +321,11 @@ public partial class HudScene
         uiRoot.AddChild(m);
     }
 
-    /// <summary>The item colour dialog's controller with the host-set parts. STILL-OPEN: see <see cref="ItemColoringDialogController"/>.</summary>
+    /// <summary>The item colour dialog's controller with the host-set parts (uiitemcoloringdialog.cpp:707, 1050, 1085).</summary>
     ItemColoringDialogController CreateItemColoring(Ms2Godot.Net.LiveSession live)
     {
         var achieveLock = ItemColoringPayload.AchieveLock(live.Achieves);
+        var tables = hudModel.Tables;
         ItemColoringDialogController cRef = null;
         var c = cRef = new ItemColoringDialogController
         {
@@ -328,22 +333,41 @@ public partial class HudScene
             PlayerLevel = () => live.Me.User?.Level ?? 0,
             Send = live.SendBeauty,
             ItemCount = id => live.ItemCount(id, 0),   // FUN_140a5f180(id, 0): the items the character can use
+            CouponCountOfTag = tag => (int)Ms2.Ui.Shop.ShopController.CountItemsByTag(live.Items.All, tables.Items, tag, itemUse.Error, 0),
             GuildFund = () => live.Guilds?.Info?.Fund ?? 0,
-            ItemName = id => hudModel.Tables.ItemName(id) ?? "",
+            ItemName = id => tables.ItemName(id) ?? "",
             EquippedRows = () => OwnColoringRows(live),
             FeePriceText = (fee, amount) => ColoringShop(live).PriceText(fee.Type, fee.ItemId, (uint)amount, fee.IconTag),   // GetFeePriceText @0x14134a220
             NotEnough = fee => ColoringShop(live).ShowLackCurrency(fee.Type, fee.ItemId, 0),                          // FUN_14134a2e0 @0x14134a2e0
+            OpenBillDialog = b => ShowBill(live, new BillData
+            {
+                Answer = cRef.OnBillAnswer,
+                Category = b.Category,
+                Rows = new() { (b.Detail, b.PriceText) },
+                ShopKind = 0,
+                FeeType = b.Fee?.Type ?? 0,
+                FeeItemId = b.Fee?.ItemId ?? 0,
+                FeeIconTag = b.Fee?.IconTag ?? "",
+                Price = b.Total,
+                Checked = b.CouponOffered,
+                CheckText = b.CouponLabel ?? "",
+                Warning = tables.Common(0x997) ?? "",
+            }),
+            CloseBillDialog = () => { if (BillOpen) billDialog.Close(); },
+            UpdateBillPrice = price => { if (BillOpen) billDialog.UpdatePrice(price); },
+            IsBillOpen = () => BillOpen,
             IsFeatureEnabled = hudModel.IsFeatureEnabled,
-            IsPaletteColorLocked = (pal, col) => ItemColoringPayload.IsPaletteColorLocked(hudModel.Tables.ColorPalettes, pal, col, achieveLock),
+            IsPaletteColorLocked = (pal, sn) => ItemColoringPayload.IsPaletteColorLocked(tables.ColorPalettes, pal, sn, achieveLock),
             // FUN_140f32290 / FUN_140f328a0 (unit_140f32290_charactercustomizepayloadwriters.cpp:99-176)
             CurrentItemData = () => cRef.Customize is ItemColoringOwnCustomize own
-                ? ItemColoringPayload.BuildCurrentItem(own, hudModel.Tables, hudModel.IsFeatureEnabled, achieveLock)
+                ? ItemColoringPayload.BuildCurrentItem(own, tables, hudModel.IsFeatureEnabled, achieveLock)
                 : null,
             ResetItemData = () => cRef.Customize is ItemColoringOwnCustomize own
-                ? ItemColoringPayload.BuildResetItem(own, hudModel.Tables, hudModel.IsFeatureEnabled, achieveLock)
+                ? ItemColoringPayload.BuildResetItem(own, tables, hudModel.IsFeatureEnabled, achieveLock)
                 : null,
         };
         c.NoticeText += SystemNoticeText;
+        c.Closed += () => { if (BillOpen) billDialog.Close(); };
         return c;
     }
 
@@ -373,6 +397,7 @@ public partial class HudScene
     {
         if (itemColoringMovie != null) { itemColoringMovie.Host.Unload(); itemColoringMovie.QueueFree(); itemColoringMovie = null; }
         var m = itemColoringMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        m.View.Blocked = () => BillOpen || c.InputLocked;
         c.Unloaded += () => { m.Host.Unload(); m.QueueFree(); if (itemColoringMovie == m) itemColoringMovie = null; };
         GD.Print($"item coloring: load={m.Loaded}");
         uiRoot.AddChild(m);

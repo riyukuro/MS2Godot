@@ -23,9 +23,9 @@ public static class ItemColoringPayload
         (achieveId, grade) =>
         {
             if (achieveId <= 0) return (true, false);
-            if (achieves?.Find(achieveId) is not { } a) return (false, false);
+            if (achieves?.Find(achieveId) == null) return (false, false);
             // CAchieveManager::IsBeforeStartGrade (achievemanager.cpp:447): StartGrade > grade means unlocked
-            return (true, a.StartGrade <= grade);
+            return (true, !achieves.IsBeforeStartGrade(achieveId, grade));
         };
 
     /// <summary>IsPaletteColorLocked (@0x140f02a80, client/ms2/uibeautyshopstyledialog.cpp:748-754).</summary>

@@ -14,13 +14,14 @@ public class ItemColoringOwnCustomizeTests
     sealed class Avatar : IBeautyAvatar
     {
         public readonly List<EquipItem> Items = new();
+        public readonly int[] Skin = new int[2];
         public IReadOnlyList<EquipItem> Worn => Items;
         public EquipItem Clone(EquipItem i) => i.Clone();
         public void Equip(EquipItem i) { Items.RemoveAll(w => w.Slot == i.Slot || w.Uid == i.Uid); Items.Add(i); }
         public void Unequip(EquipItem i) => Items.RemoveAll(w => w.Uid == i.Uid);
         public bool IsRealItem(EquipItem i) => true;
-        public int GetSkinColor(int n) => 0;
-        public void SetSkinColor(int n, int c) { }
+        public int GetSkinColor(int n) => (uint)n < 2 ? Skin[n] : 0;
+        public void SetSkinColor(int n, int c) { if ((uint)n < 2) Skin[n] = c; }
         public void SetSlotHidden(EquipSlot s, bool h) { }
     }
 
@@ -190,5 +191,40 @@ public class ItemColoringOwnCustomizeTests
         c.RestoreAll();
         Assert.That(a.Items[0].Color, Is.EqualTo(default(EquipColor)));
         Assert.That(c.HasChanges, Is.False);
+    }
+
+    [Test]
+    public void AvatarColorItemAppliesSkinColorsThroughPaletteAndDetail()
+    {
+        // FUN_141423760 / FUN_141423650 (itemugcmesh.cpp:560,587)
+        var a = new Avatar();
+        a.Items.Add(new EquipItem { Id = 5000, Uid = 1, Slot = EquipSlot.CL });
+        var bc = new BeautyCustomize(a) { IsAvatarColorId = id => id == WornEquipment.AvatarColorItemId };
+        var pal = ColorPaletteTable.Parse(System.Xml.Linq.XElement.Parse(
+            "<ms2><colorPalette id='1'><color ch0='0x112233' ch1='0x445566' ch2='0x778899' colorSN='5' achieveID='100' achieveGrade='2'/></colorPalette></ms2>"));
+        var c = new ItemColoringOwnCustomize(bc, pal, _ => false);
+        bc.SelectId(WornEquipment.AvatarColorItemId);
+        Assert.That(c.HasEditItem, Is.True);
+        c.ApplyPalette(1, 5);
+        Assert.That((bc.GetSkinColor(0), bc.GetSkinColor(1)), Is.EqualTo((0x112233, 0x445566)));
+        c.SetColors(0xabcdef, 0);
+        c.SetColors(0x654321, 2);
+        Assert.That((bc.GetSkinColor(0), bc.GetSkinColor(1)), Is.EqualTo((0xabcdef, 0x654321)));
+
+        // IsPaletteColorLocked & AchieveLock (@0x140f02a80, uibeautyshopstyledialog.cpp:740)
+        Assert.That(ItemColoringPayload.IsPaletteColorLocked(pal, 1, 5, (id, _) => (id == 100, true)), Is.True);
+        Assert.That(ItemColoringPayload.IsPaletteColorLocked(pal, 1, 5, (id, _) => (id == 100, false)), Is.False);
+        Assert.That(ItemColoringPayload.IsPaletteColorLocked(pal, 1, 5, (_, _) => (false, false)), Is.False, "unknown achieve is not locked");
+
+        // AchieveLock(AchieveBook) delegates to AchieveBook.IsBeforeStartGrade (achievemanager.cpp:447)
+        var table = new Dictionary<int, AchieveData>
+        {
+            [100] = new(100, 2, 1, 1, new Dictionary<int, int> { [1] = 41, [2] = 41, [3] = 41 }),
+        };
+        var book = new AchieveBook(table);
+        book.Apply(new AchieveMessage.Rows(new[] { (100, 1, new AchieveProgress(2, 0, 2, 2, false, 1, new Dictionary<int, long> { [1] = 1, [2] = 1 })) }));
+        Assert.That(ItemColoringPayload.IsPaletteColorLocked(pal, 1, 5, ItemColoringPayload.AchieveLock(book)), Is.True, "StartGrade 2 <= achieveGrade 2 is locked");
+        book.Apply(new AchieveMessage.Rows(new[] { (100, 1, new AchieveProgress(2, 0, 3, 3, false, 1, new Dictionary<int, long> { [1] = 1, [2] = 1, [3] = 1 })) }));
+        Assert.That(ItemColoringPayload.IsPaletteColorLocked(pal, 1, 5, ItemColoringPayload.AchieveLock(book)), Is.False, "StartGrade 3 > achieveGrade 2 is unlocked");
     }
 }

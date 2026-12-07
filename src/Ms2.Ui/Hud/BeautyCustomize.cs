@@ -398,11 +398,13 @@ public sealed class BeautyCustomize : IBeautyCustomize
     /// <summary>The worn item of the uid when it differs from its copy (Equipment::GetModified(uid), customize.cpp:1253), else null.</summary>
     public EquipItem GetModifiedByUid(long uid) => GetModified().TryGetValue(uid, out var i) ? i : null;
 
-    /// <summary>FUN_1414239e0: skin colour <paramref name="index"/> (0 or 1) on the avatar.</summary>
-    public int GetSkinColor(int index) => pc.GetSkinColor(index);
-
     /// <summary>The worn item currently selected as the edit item (EditItems::m_spItem's worn instance).</summary>
     public EquipItem WornEditItem() => WornByUid(EditItemUid);
+
+    /// <summary>Reads or updates the avatar's preview skin colours (FUN_1414239e0 / FUN_141423650 / FUN_141423760, itemugcmesh.cpp:560,587).</summary>
+    public int GetSkinColor(int index) => pc.GetSkinColor(index);
+    public void SetSkinColor(int index, int color) => pc.SetSkinColor(index, color);
+    public void SetSkinColors(int color0, int color1) { pc.SetSkinColor(0, color0); pc.SetSkinColor(1, color1); }
 
     /// <summary>Customize::ResetEdit @0x140cd27a0: a fresh EditItems, nothing selected.</summary>
     public void ResetEdit() { editItem = null; editDataId = 0; }

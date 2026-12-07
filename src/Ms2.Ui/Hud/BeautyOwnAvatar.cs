@@ -105,9 +105,17 @@ public sealed class BeautyOwnAvatar : IBeautyAvatar
 
     public bool IsRealItem(EquipItem item) => item != null && isCustomizeKind != null && isCustomizeKind(item.Id);
 
+    /// <summary>Notified when <see cref="SetSkinColor"/> changes a skin colour (FUN_141423650 / FUN_141423760, itemugcmesh.cpp:560,587).</summary>
+    public Action<int, int> SkinChanged;
+
     public int GetSkinColor(int index) => (uint)index < 2 ? skin[index] : 0;
 
-    public void SetSkinColor(int index, int color) { if ((uint)index < 2) skin[index] = color; }
+    public void SetSkinColor(int index, int color)
+    {
+        if ((uint)index >= 2) return;
+        skin[index] = color;
+        SkinChanged?.Invoke(skin[0], skin[1]);
+    }
 
     public void SetSlotHidden(EquipSlot slot, bool hidden) { if (hidden) hiddenSlots.Add(slot); else hiddenSlots.Remove(slot); }
 }
