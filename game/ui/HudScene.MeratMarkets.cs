@@ -33,8 +33,12 @@ public partial class HudScene
     public MeratMarketDialogController MeratMarketDialog => meratMarket is { IsClosed: false } ? meratMarket : null;
     MovieDialog meratMarketMovie;
     MeratMarketRegisterDialogController meratRegister;
+    /// <summary>The open merat market register dialog, for the live harness.</summary>
+    public MeratMarketRegisterDialogController MeratRegisterDialog => meratRegister is { IsClosed: false } ? meratRegister : null;
     MovieDialog meratRegisterMovie;
     BlueprintMarketDialogController blueprintMarket;
+    /// <summary>The open blueprint market dialog, for the live harness.</summary>
+    public BlueprintMarketDialogController BlueprintMarketDialog => blueprintMarket is { IsClosed: false } ? blueprintMarket : null;
     MovieDialog blueprintMarketMovie;
 
     Ms2.Formats.Text.BanTextChecker MarketChecker() => partyNameChecker ??= WindowTables.Checker(assets.Packs, assets.Language);

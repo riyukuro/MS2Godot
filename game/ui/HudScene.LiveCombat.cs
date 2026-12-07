@@ -189,6 +189,8 @@ public partial class HudScene
             case "mastery": OpenMastery(); return MasteryOpen;
             case "famemenu": FamePointBoardMenu(); return FamePointBoardOpen;    // the game menu entry: s_fame_point_board_warn2 without a tab
             case "meratmarket": return OpenMeratMarket() is { IsClosed: false };     // the market's open asks 0x6b, 0x16 and 0x67 (vfunc_65)
+            case "meratregister": return OpenMeratMarketRegister() is { IsClosed: false };
+            case "blueprintmarket": return OpenBlueprintMarket() is { IsClosed: false };
             // the game menu entry: it only asks the server (MentoringRequest), the window follows the server's mode 9 (OnShowDialog),
             // so the mentorinvite step (after a wait) checks it
             case "mentoring": MentoringMenu(); GD.Print("live: " + MentoringStateLines()); return true;

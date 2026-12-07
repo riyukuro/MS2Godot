@@ -1074,6 +1074,180 @@ public partial class LiveSession
                 GD.Print($"live: combat meratbrowse: {ids.Length} premium ids searched, modes kept {string.Join(" ", live.MeretMarketLast.Keys.Order().Select(k => $"0x{k:x2}"))}");
                 continue;
             }
+            if (step == "markets" || step.StartsWith("markets:"))
+            {
+                string modeTag = step.StartsWith("markets:") ? step[8..] : "kms";
+                bool full = modeTag == "kms";
+
+                // 1. Meret Market open + home tab
+                Check("meret market opens", hud.OpenWindowScripted("meratmarket"));
+                var mm = hud.MeratMarketDialog;
+                Check("meret market dialog active", mm != null && !mm.IsClosed);
+                await until(() => live.MeretMarketLast.ContainsKey(0x65) || live.MeretMarketLast.ContainsKey(0x16), 60 * 6);
+                await frames(45);
+                Shot($"{modeTag}_merat_home.png");
+
+                // 2. Blue Shop tab + search
+                mm.ChangeTab(1);
+                await frames(45);
+                mm.SearchByText("a");
+                await frames(15);
+                mm.Tick();
+                await until(() => live.MeretMarketLast.ContainsKey(0x1b) || live.MeratHeld.SearchProducts.Count > 0, 60 * 5);
+                await frames(45);
+                Shot($"{modeTag}_merat_search.png");
+
+                // 3. Avatar callbacks: drag turn, wheel zoom, skin color, pose
+                float zBefore = mm.Avatar?.Angle.Z ?? 0f;
+                Check("avatar mouse down", mm.OnCallback("OnAvatarMouseDown", new object[] { 1 }));
+                Check("avatar mouse move", mm.OnCallback("OnAvatarMouseMove", new object[] { 80, 0, 1 }));
+                Check("avatar mouse wheel", mm.OnCallback("OnAvatarMouseWheel", new object[] { 1 }));
+                Check("avatar mouse up dropped", !mm.OnCallback("OnAvatarMouseUp", System.Array.Empty<object>()));
+                Check("avatar skin color", mm.OnCallback("OnAvatarSkinColor", new object[] { 0xFFE0B896u, 0xFFC09876u }));
+                Check("avatar click pose", mm.OnCallback("OnAvatarClickPose", new object[] { 2 }));
+                Check("avatar rotated", mm.Avatar != null && mm.Avatar.Angle.Z != zBefore);
+                Check("avatar pose set", mm.AvatarPose == 2);
+                Check("avatar skin set", mm.AvatarSkinColor == (0xFFE0B896u, 0xFFC09876u));
+                await frames(45);
+                Shot($"{modeTag}_merat_avatar.png");
+
+                if (full)
+                {
+                    // 4. Buy a cheap premium item if available (via bill dialog confirm)
+                    mm.ChangeTab(1);
+                    await frames(30);
+                    var buyable = live.MeratHeld.Premium.Concat(live.MeratHeld.SearchProducts)
+                        .FirstOrDefault(p => p is { Kind: 0, Premium: { Currency: 1, SalePrice: > 0 and <= 5000 } m }
+                            && !Ms2.Ui.Shop.MeratProductRules.HasLimit(m));
+                    if (buyable != null)
+                    {
+                        Ms2.Net.Packets.MeretMarketPacket buyAns = null;
+                        Action<Ms2.Net.Packets.MeretMarketPacket> onBuy = p => buyAns ??= p;
+                        live.MeretMarketReceived += onBuy;
+                        bool billOpened = mm.OpenBuyBill(new[] { (buyable, 0L, 1) }, 1, 1);
+                        await frames(30);
+                        Shot($"{modeTag}_merat_bill.png");
+                        if (billOpened && hud.MarketBillDialog is { } bill)
+                        {
+                            bill.ClickBuy();
+                            await until(() => buyAns != null, 60 * 5);
+                            await frames(30);
+                        }
+                        live.MeretMarketReceived -= onBuy;
+                        GD.Print($"live: combat markets buy: product={buyable.Key.PremiumId} price={buyable.Premium.SalePrice} billOpened={billOpened} answer={(buyAns != null ? $"0x{buyAns.Mode:x2}" : "none")}");
+                        Shot($"{modeTag}_merat_buy.png");
+                        while (hud.ShownBoxScripted() is { } b) { hud.BagBoxAnswerScripted(b, 0, b.Extra ?? ""); await frames(15); }
+                    }
+                    else GD.Print("live: combat markets buy: no cheap unlimited premium item found in held lists");
+
+                    // 5. Spawn + compose a blank advanced music score (35100028, rarity 2), then register + cancel + remove
+                    var blankScore = live.Items.All.FirstOrDefault(i => i.Id == 35100028 && string.IsNullOrEmpty(i.MusicWriter));
+                    if (blankScore == null)
+                    {
+                        hud.SubmitChatLine("/item 35100028 -r 2");
+                        await until(() => live.Items.All.Any(i => i.Id == 35100028 && string.IsNullOrEmpty(i.MusicWriter)), 60 * 5);
+                        await frames(15);
+                        blankScore = live.Items.All.FirstOrDefault(i => i.Id == 35100028 && string.IsNullOrEmpty(i.MusicWriter));
+                    }
+                    if (blankScore != null)
+                    {
+                        string mml = "t120cdefg";
+                        int lengthMs = (int)Ms2.Ui.Hud.MmlScore.EndOfText(mml, 0, 0, 0);
+                        var draft = new Ms2.Ui.Hud.ScoreDraft { ItemUid = blankScore.Uid, Length = lengthMs, Instrument = 1, Title = "MarketTestScore", Mml = mml };
+                        live.Send(Ms2.Net.Packets.PlayInstrumentRequest.Compose(draft.ToStream()));
+                        await until(() => live.Items.All.Any(i => i.Uid == blankScore.Uid && !string.IsNullOrEmpty(i.MusicWriter)), 60 * 5);
+                        await frames(20);
+                        GD.Print($"live: combat markets compose: uid={blankScore.Uid} lengthMs={lengthMs} composed={live.Items.All.Any(i => i.Uid == blankScore.Uid && !string.IsNullOrEmpty(i.MusicWriter))}");
+                    }
+                    var reg = hud.OpenMeratMarketRegister();
+                    Check("meret register opens", reg != null && !reg.IsClosed);
+                    await frames(30);
+                    Shot($"{modeTag}_merat_register.png");
+                    if (reg != null && reg.Items.Count > 0)
+                    {
+                        Ms2.Net.Packets.MeratProduct regProd = null;
+                        Action<Ms2.Net.Packets.MeratProduct> onReg = p => regProd ??= p;
+                        live.MeratHeld.Registered += onReg;
+                        reg.OnCallback("OnChangeSelectedIndex", new object[] { 0, false, reg.Host.Obj() });
+                        await frames(15);
+                        var target = reg.Items[0];
+                        reg.OnCallback("OnClickRegister", new object[] { reg.Host.Obj(("itemGUID", target.Uid.ToString())), 0, 50u, "testscore", "test market score", false });
+                        await frames(20);
+                        if (hud.ShownBoxScripted() is { } termsBox) hud.BagBoxAnswerScripted(termsBox, 0, termsBox.Extra ?? "");
+                        await until(() => regProd != null, 60 * 5);
+                        await frames(30);
+                        live.MeratHeld.Registered -= onReg;
+                        GD.Print($"live: combat markets register: itemUid={target.Uid} registered={(regProd?.Ugc?.Uid ?? 0)}");
+                        reg.CloseAtOnce();
+                        await frames(15);
+
+                        mm.ChangeTab(4);
+                        await frames(45);
+                        Shot($"{modeTag}_merat_myshop.png");
+
+                        if (regProd?.Ugc is { Uid: > 0 } listed)
+                        {
+                            string oid = $"U_{listed.Uid}";
+                            bool stateChanged = false;
+                            Action<Ms2.Net.Packets.MeratProduct> onSt = p => { if (p?.Ugc?.Uid == listed.Uid) stateChanged = true; };
+                            live.MeratHeld.StateChanged += onSt;
+                            mm.OnCallback("onClickStopSale", new object[] { oid, 0 });
+                            await frames(15);
+                            if (hud.ShownBoxScripted() is { } stopBox) hud.BagBoxAnswerScripted(stopBox, 0, stopBox.Extra ?? "");
+                            await until(() => stateChanged, 60 * 5);
+                            await frames(20);
+                            live.MeratHeld.StateChanged -= onSt;
+
+                            bool removed = false;
+                            Action<Ms2.Net.Packets.MeratProduct> onRem = p => { if (p?.Ugc?.Uid == listed.Uid) removed = true; };
+                            live.MeratHeld.Removed += onRem;
+                            mm.OnCallback("onClickRemove", new object[] { oid, 0 });
+                            await frames(15);
+                            if (hud.ShownBoxScripted() is { } remBox) hud.BagBoxAnswerScripted(remBox, 0, remBox.Extra ?? "");
+                            await until(() => removed, 60 * 5);
+                            await frames(20);
+                            live.MeratHeld.Removed -= onRem;
+                            GD.Print($"live: combat markets myshop cleanup: uid={listed.Uid} stopped={stateChanged} removed={removed}");
+                        }
+                    }
+                    else
+                    {
+                        GD.Print($"live: combat markets register: candidates={(reg?.Items.Count ?? 0)}");
+                        reg?.CloseAtOnce();
+                    }
+                }
+                else
+                {
+                    var reg = hud.OpenMeratMarketRegister();
+                    Check("meret register opens", reg != null && !reg.IsClosed);
+                    await frames(30);
+                    Shot($"{modeTag}_merat_register.png");
+                    reg?.CloseAtOnce();
+                }
+
+                mm.CloseAtOnce();
+                await frames(20);
+
+                // 6. Blueprint Market open + search
+                var bp = hud.OpenBlueprintMarket();
+                Check("blueprint market opens", bp != null && !bp.IsClosed);
+                await frames(15);
+                bp.Tick();
+                await until(() => live.MeretMarketLast.ContainsKey(0x1c), 60 * 5);
+                await frames(45);
+                Shot($"{modeTag}_blueprint_market.png");
+                bp.SearchText("house");
+                await frames(15);
+                bp.Tick();
+                await frames(60);
+                Shot($"{modeTag}_blueprint_search.png");
+                bp.CloseAtOnce();
+                await frames(15);
+
+                GD.Print($"live: combat markets ({modeTag}): modes={string.Join(" ", live.MeretMarketLast.Keys.Order().Select(k => $"0x{k:x2}"))} faults={live.PacketFaults}");
+                Check($"markets ({modeTag}) zero packet faults", live.PacketFaults == 0);
+                continue;
+            }
             if (step.StartsWith("achievelink:"))      // achievelink:<trophy id>:<grade>: a click on the trophy's chat link and the window's tooltip (0:1 a complete grade, 0:-1 one in progress)
             {
                 var a = step[12..].Split(':');
