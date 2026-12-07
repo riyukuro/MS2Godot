@@ -1220,6 +1220,19 @@ public class AsBitmap : AsDisplayObject
     [As] public string pixelSnapping { get; set; } = "auto";
     [AsCtor] void Ctor(object[] a) { bitmapData = a.Length > 0 ? a[0] as AsBitmapData : null; }
     public override RectD LocalBounds() => bitmapData == null ? RectD.None : new RectD(0, 0, bitmapData.width, bitmapData.height);
+
+    /// <summary>
+    /// A bitmap with an image is hit inside the image's rectangle from its origin (AvmBitmap::GetTopMostMouseEntity
+    /// @0x14250f660, sfr_as3_18.cpp:5881, and AvmBitmap::PointTestLocal @0x14251c9f0, sfr_as3_18.cpp:3476); the hit goes
+    /// to its interactive parent. Without an image it takes no hit; an image whose size is unknown (0 x 0 here) has
+    /// none loaded.
+    /// </summary>
+    public override bool HitsContent(double gx, double gy)
+    {
+        if (bitmapData is not { width: > 0, height: > 0 } bd) return false;
+        var (lx, ly) = GlobalToLocal(gx, gy);
+        return lx >= 0 && ly >= 0 && lx <= bd.width && ly <= bd.height;
+    }
 }
 
 [AsClass("flash.display.FrameLabel", "flash.events.EventDispatcher")]

@@ -1389,9 +1389,12 @@ namespace Ms2.Avm2.Flash
         /// parent's space). The topmost-level objects are taken in display-list order; the client keeps them in the order
         /// they were made topmost. IsFocusAllowed (focus groups per controller) is not modelled: one controller, all allowed.
         /// </summary>
+        readonly List<AsDisplayObject> topmostLevels = new();
+
         public AsInteractiveObject GetTopMostEntity(double x, double y, bool testAll, AsDisplayObject ignoreMC)
         {
-            var topmost = new List<AsDisplayObject>();
+            var topmost = topmostLevels;
+            topmost.Clear();
             void Collect(AsDisplayObject o)
             {
                 if (o.TopmostLevel > 0 && o != Stage) topmost.Add(o);
@@ -1756,13 +1759,13 @@ namespace Ms2.Avm2.Flash
         /// DisplayObjContainer::GetTopMostMouseEntity (sfr_gfx_06d.cpp:371-380): a container with mouseChildren off is the
         /// result for any hit inside it, and a mouse-disabled result hands the hit to its parent (foundButMouseDisabled), so
         /// nothing inside a mouse-disabled container without mouse children is the target: a disabled CLIK Button (its
-        /// enabled setter turns both off) hears no click. STILL-OPEN: the client then also tries the parent's lower children
-        /// (the `continue` at :379); here the first mouse-enabled ancestor takes it. GetTopMostEntity(x, y, true) above is
-        /// that walk. Over the buttons disabled when a movie opens, the two differ mostly where a background shape or text
-        /// field lies under the button (same listeners up the chain, another event.target). Only the revival dialog's
-        /// m_btn2 and m_coupon lie over a sibling with its own click listener (m_dragBar, the dialog's drag bar, which the
-        /// client's walk reaches). The same gap holds for a mouse-disabled leaf in a container with mouse children (first
-        /// loop): the client tries its lower siblings before the ancestor.
+        /// enabled setter turns both off) hears no click. The client then also tries the parent's lower children (the
+        /// `continue` at :376-380, foundButMouseDisabled), and only when none of them takes the hit does the parent keep it
+        /// (:451-455). So when the hit passed a mouse-disabled object on its way up, the target is the client's own walk,
+        /// <see cref="GetTopMostEntity"/>(x, y, true): a list row's mouse-disabled highlight drawn over the row's item slot
+        /// (the super world chat pick list's m_effect over m_icon) leaves the click to the slot below it, not to the row,
+        /// and a click on a disabled button reaches a sibling under it with its own listener (the revival dialog's m_btn2
+        /// and m_coupon over m_dragBar). Hits that pass no mouse-disabled object keep the walk below (the same result).
         /// </summary>
         public AsInteractiveObject MouseTarget(double x, double y)
         {
@@ -1778,7 +1781,16 @@ namespace Ms2.Avm2.Flash
             // the outermost such ancestor decides
             for (var o = from; o != null; o = o.Parent)
                 if (o is AsContainer c && !c.mouseChildren && c is not AsStage) t = c.mouseEnabled ? c : MouseEnabledAbove(c);
+            if (t != null && PassedMouseDisabled(from, t) && GetTopMostEntity(x, y, true, null) is { } walked) return walked;
             return t ?? (hit != null ? Stage : null);
+        }
+
+        /// <summary>Whether a mouse-disabled interactive object lies between the hit (inclusive) and its target (exclusive).</summary>
+        static bool PassedMouseDisabled(AsDisplayObject from, AsInteractiveObject target)
+        {
+            for (var o = from; o != null && o != target; o = o.Parent)
+                if (o is AsInteractiveObject { mouseEnabled: false } and not AsStage) return true;
+            return false;
         }
 
         /// <summary>The first mouse-enabled interactive ancestor of <paramref name="o"/> below the stage, or null.</summary>
