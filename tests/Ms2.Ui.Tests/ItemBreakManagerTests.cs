@@ -113,7 +113,7 @@ public class ItemBreakManagerTests
     {
         var it = Make(1);
         m.GemsBreakable = _ => false;
-        Assert.That(m.CanBreakItem(it), Is.True, "CanBreakItem (@0x140531270) does not look at the gems; TryAddItem does");
+        Assert.That(m.CanBreakItem(it), Is.False, "CanBreakItem (@0x140531270) calls FUN_140633bf0 which checks CheckGemsBreakable (itemsocketsystemutil.cpp:2390)");
         Assert.That(m.TryAddItem(it, 3), Is.EqualTo(0));
         Assert.That((boxes.Count, boxes[0].Type, sent.Count), Is.EqualTo((1, 0, 0)));
     }
@@ -400,5 +400,61 @@ public class ItemBreakManagerTests
         Assert.That((m.MaxItemRarity, m.LastItemIndex), Is.EqualTo((3, 5)));
         inv.Remove(1);
         Assert.That((m.MaxItemRarity, m.HasBreakItems), Is.EqualTo((0, false)));
+    }
+
+    [Test]
+    public void SkinBreakRewardMatchesPrecompiledLuaAndEnableBreak()
+    {
+        // Verified against calcMeratSkinItemBreakReward in KMS and GMS2 Precompiled.m2d (luautil.cpp:994, itembreakmanager.cpp:230).
+        Assert.That(ItemBreakIngredientTable.CalcMeratSkinReward(1, 3, isNaLocale: false), Is.EqualTo((40100027, 10)));
+        Assert.That(ItemBreakIngredientTable.CalcMeratSkinReward(2, 2, isNaLocale: false), Is.EqualTo((40100027, 5)));
+        Assert.That(ItemBreakIngredientTable.CalcMeratSkinReward(3, 4, isNaLocale: false), Is.EqualTo((40100032, 4)));
+        Assert.That(ItemBreakIngredientTable.CalcMeratSkinReward(5, 3, isNaLocale: false), Is.EqualTo((40100027, 3)));
+        Assert.That(ItemBreakIngredientTable.CalcMeratSkinReward(99, 1, isNaLocale: false), Is.EqualTo((40100027, 0)));
+        Assert.That(ItemBreakIngredientTable.CalcMeratSkinReward(6, 3, isNaLocale: false), Is.Null);
+        Assert.That(ItemBreakIngredientTable.CalcMeratSkinReward(1, 3, isNaLocale: true), Is.Null, "NA locale returns empty");
+
+        // CItemSocket::CheckGemsBreakable (itemsocket.cpp:724,821)
+        var it = Make(1);
+        it.Record = new EquipItem { Socket = new ItemSocket() };
+        it.Record.Socket.Gems.Add(null);
+        Assert.That(ItemBreakManager.AreGemsBreakable(it), Is.True);
+        it.Record.Socket.Gems.Add(new SocketGem { GemId = 40200001 });
+        Assert.That(ItemBreakManager.AreGemsBreakable(it), Is.False);
+    }
+
+    [Test]
+    public void EnsureWiredRunsOncePerOwnerAndAllocatesZeroOnRepeatCalls()
+    {
+        static void WireWithClosure(ItemBreakManager b, (int MinId, int[] Calls) s)
+        {
+            s.Calls[0]++;
+            int minId = s.MinId;
+            b.HasIngredients = id => id > minId;
+        }
+        var mgr = new ItemBreakManager();
+        var owner1 = new object();
+        var owner2 = new object();
+        var calls = new[] { 0 };
+        var it = Make(77);
+        mgr.EnsureWired(owner1, (0, calls), WireWithClosure);
+        Assert.That(mgr.CanBreakItem(it), Is.True);
+
+        // Warm-up then measure repeated CanBreakItem + EnsureWired calls (0 B allocated per call, 3 rounds for Release tiered JIT).
+        for (int i = 0; i < 32; i++) mgr.EnsureWired(owner1, (0, calls), WireWithClosure).CanBreakItem(it);
+        long least = long.MaxValue;
+        for (int round = 0; round < 3; round++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 1000; i++)
+                mgr.EnsureWired(owner1, (0, calls), WireWithClosure).CanBreakItem(it);
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        Assert.That(calls[0], Is.EqualTo(1), "wire callback must run only once per owner");
+        Assert.That(least, Is.Zero, "repeated EnsureWired + CanBreakItem must allocate 0 bytes");
+
+        mgr.ClearWired(owner1);
+        mgr.EnsureWired(owner2, (0, calls), (b, s) => { s.calls[0]++; b.SummonedPetUid = () => 77; });
+        Assert.That((calls[0], mgr.CanBreakItem(it)), Is.EqualTo((2, false)));
     }
 }

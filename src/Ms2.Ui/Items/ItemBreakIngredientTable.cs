@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
+using Ms2.Ui.Hud;
 
 namespace Ms2.Ui.Items;
 
@@ -12,13 +13,26 @@ namespace Ms2.Ui.Items;
 /// </summary>
 public sealed class ItemBreakIngredientTable
 {
+    /// <summary>Precompiled Lua globals ItemBreak_luckyBagCoupon_ID and ItemBreak_freeluckyBagCoupon_ID.</summary>
+    public const int LuckyBagCouponId = 40100027, FreeLuckyBagCouponId = 40100032;
+    /// <summary>Precompiled Lua calcMeratSkinItemBreakRefundPercent (75 in both KMS and GMS2 Precompiled.m2d).</summary>
+    public const int SkinBreakRefundPercent = 75;
+
     readonly PackSet packs;
     readonly GachaBoxTable gacha;
+    readonly ItemDataTable itemData;
+    readonly bool isNaLocale;
     Dictionary<int, IReadOnlyList<(int ItemId, int Count)>> items;
 
     public static readonly ItemBreakIngredientTable Empty = new(null, GachaBoxTable.Empty);
 
-    public ItemBreakIngredientTable(PackSet packs, GachaBoxTable gacha) { this.packs = packs; this.gacha = gacha; }
+    public ItemBreakIngredientTable(PackSet packs, GachaBoxTable gacha, ItemDataTable itemData = null, bool isNaLocale = false)
+    {
+        this.packs = packs;
+        this.gacha = gacha;
+        this.itemData = itemData;
+        this.isNaLocale = isNaLocale;
+    }
 
     /// <summary>GetBreakItem (@0x14052e650): the item's row, null for none.</summary>
     public IReadOnlyList<(int ItemId, int Count)> BreakItem(int itemId) => Items().TryGetValue(itemId, out var r) ? r : null;
@@ -28,11 +42,73 @@ public sealed class ItemBreakIngredientTable
         gacha.Coin(boxId) is { } c ? new[] { c } : null;
 
     /// <summary>
-    /// GetIngredients (@0x14052e810): the item's row (<see cref="BreakItem"/>). Without a row the client gives null for an item
-    /// with no data or EnableBreak 0 or 2, and for a skin item the skin calculation (FUN_140530c90 with the grade and socket
-    /// count). STILL-OPEN: that calculation is not ported, so every item without a row gives null here.
+    /// Port of precompiled Lua <c>calcMeratSkinItemBreakReward(category, grade, value, skinType)</c> (CLua::CalcMeratSkinItemBreakReward
+    /// @0x140678e40, luautil.cpp:994). On GMS2 (NA locale) returns empty; on KMS returns the skin break reward item and count
+    /// for skinType 1..5 and 99 (count 0 for 99, still a non-empty entry).
     /// </summary>
-    public IReadOnlyList<(int ItemId, int Count)> Ingredients(int itemId, int grade, int sockets) => BreakItem(itemId);
+    public static (int ItemId, int Count)? CalcMeratSkinReward(int skinType, int grade, bool isNaLocale)
+    {
+        if (isNaLocale) return null;
+        return skinType switch
+        {
+            1 => (LuckyBagCouponId, grade == 3 ? 10 : grade >= 4 ? 20 : 1),
+            2 => (LuckyBagCouponId, grade == 1 ? 4 : grade == 2 ? 5 : grade == 3 ? 10 : grade >= 4 ? 20 : 1),
+            3 or 4 => (FreeLuckyBagCouponId, grade == 1 ? 1 : grade == 2 ? 2 : grade == 3 ? 3 : grade >= 4 ? 4 : 1),
+            5 => (LuckyBagCouponId, grade == 1 ? 1 : grade == 2 ? 2 : grade == 3 ? 3 : grade >= 4 ? 4 : 1),
+            99 => (LuckyBagCouponId, 0),
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// CItemBreakManager::HasBreakReward skin branch (itembreakmanager.cpp:303-310): true when skinType != 0 and
+    /// CalcMeratSkinItemBreakReward produces a non-empty ingredient list.
+    /// </summary>
+    public static bool HasMeratSkinBreakReward(ItemData data, int grade, bool isNaLocale) =>
+        data != null && data.SkinType != 0 && CalcMeratSkinReward(data.SkinType, grade, isNaLocale) != null;
+
+    /// <summary>
+    /// FUN_140530c90 (@0x140530c90, itembreakmanager.cpp:230-266): skin break reward calculation.
+    /// Requires feature 0x3a and skinType != 0; adds CalcMeratSkinReward plus socket-unlock refund
+    /// (GetSocketUnlockCost scaled by 75% per open socket, clamped to at least 1 per socket) merged by item id.
+    /// </summary>
+    public static IReadOnlyList<(int ItemId, int Count)> CalcSkinIngredients(
+        ItemData data, int grade, int openSockets, bool skinFeature, bool isNaLocale, ItemDataTable items)
+    {
+        if (data == null || !skinFeature || data.SkinType == 0) return null;
+        var list = new List<(int ItemId, int Count)>();
+        if (CalcMeratSkinReward(data.SkinType, grade, isNaLocale) is { } baseReward)
+            list.Add(baseReward);
+        if (openSockets > 0)
+        {
+            var extra = SocketUnlockPage.UnlockCost(grade, data.LevelLimit, data.SkinType, isNaLocale ? 1 : 0);
+            foreach (var (tag, rawCount) in extra)
+            {
+                int ingId = items != null ? items.TagItemId(tag) : 0;
+                if (ingId == 0) continue;
+                int perSocket = Math.Max(1, rawCount * SkinBreakRefundPercent / 100);
+                int amount = perSocket * openSockets;
+                int existing = list.FindIndex(x => x.ItemId == ingId);
+                if (existing >= 0) list[existing] = (ingId, list[existing].Count + amount);
+                else list.Add((ingId, amount));
+            }
+        }
+        return list.Count > 0 ? list : null;
+    }
+
+    /// <summary>
+    /// GetIngredients (@0x14052e810, item.cpp:2999-3020): the item's row (<see cref="BreakItem"/>). Without a row, returns
+    /// null when the item has no data or EnableBreak is 0 or 2; for a skin item computes <see cref="CalcSkinIngredients"/>
+    /// (FUN_140530c90, itembreakmanager.cpp:230).
+    /// </summary>
+    public IReadOnlyList<(int ItemId, int Count)> Ingredients(int itemId, int grade, int sockets, bool skinFeature = true)
+    {
+        var direct = BreakItem(itemId);
+        if (direct != null) return direct;
+        var d = itemData?.Get(itemId);
+        if (d == null || d.EnableBreak is 0 or 2) return null;
+        return d.HasSkinType ? CalcSkinIngredients(d, grade, sockets, skinFeature, isNaLocale, itemData) : null;
+    }
 
     Dictionary<int, IReadOnlyList<(int, int)>> Items() => items ??= LoadItems();
 

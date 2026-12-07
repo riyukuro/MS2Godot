@@ -59,7 +59,7 @@ public sealed partial class GameTables
         this.packs = packs;
         Items = new Items.ItemDataTable(packs);
         GachaBoxes = new Items.GachaBoxTable(packs);
-        BreakIngredients = new Items.ItemBreakIngredientTable(packs, GachaBoxes);
+        BreakIngredients = new Items.ItemBreakIngredientTable(packs, GachaBoxes, Items, Locale == "NA");
         Pets = new Items.PetDataTable(packs);
         PetExp = new Items.PetExpTable(packs);
         ItemSockets = new Items.ItemSocketTable(packs);

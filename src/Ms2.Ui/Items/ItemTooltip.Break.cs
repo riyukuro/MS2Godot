@@ -24,7 +24,7 @@ public sealed partial class ItemTooltip
     {
         var ingredients = Tables.GachaBoxes.HasBox(itemId)
             ? Tables.BreakIngredients.GachaBox(itemId)
-            : Tables.BreakIngredients.Ingredients(itemId, grade, sockets);
+            : Tables.BreakIngredients.Ingredients(itemId, grade, sockets, model.IsFeatureEnabled(0x3a));
         if (ingredients != null) SetItemBreakIngredientList(ingredients);
     }
 
