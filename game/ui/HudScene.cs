@@ -4333,6 +4333,7 @@ public partial class HudScene : Node, IUiStageHost
     void GameMenu(Control ui)
     {
         WatchAchieves();
+        WatchAdPush();
         WatchMails();
         WatchTrades();
         WatchStorage();

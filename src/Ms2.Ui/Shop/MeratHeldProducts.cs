@@ -162,7 +162,7 @@ public sealed class MeratHeldProducts
     public void CloseMarketAndClearAds()
     {
         ClearLists();
-        adProducts.Clear();
+        ClearAdProducts();
     }
 
     /// <summary>FindProduct: the held product of a key, null when none.</summary>
@@ -273,26 +273,72 @@ public sealed class MeratHeldProducts
     public void Clear()
     {
         products.Clear(); bookMarks.Clear(); bookMarkEntries.Clear(); SalesTotal = 0; SettledTotal = 0;
-        adProducts.Clear(); AdFlags = 0; SellerState = 0;
+        ClearAdProducts(); AdFlags = 0; SellerState = 0;
         sellers.Clear(); basket.Clear(); SettleSettings = Array.Empty<int>();
         ClearLists();
     }
 
     readonly List<MeratProduct> adProducts = new();
+    // CMeratMarketMan::m_lists (@0x140d59a60, meratmarketman.cpp:1526): sorted by (achieveId, achieveRank), free products first.
+    readonly SortedDictionary<(uint AchieveId, int AchieveRank), LinkedList<MeratProduct>> adBuckets = new();
 
     /// <summary>m_270: the premium products of the last 0x67 answer (AddAdProduct; OnAdProducts skips a ugc product).</summary>
     public IReadOnlyList<MeratProduct> AdProducts => adProducts;
+    /// <summary>m_lists: ad products grouped by (AchievementId, AchievementRank), free (SalePrice == 0) first.</summary>
+    public IReadOnlyDictionary<(uint AchieveId, int AchieveRank), LinkedList<MeratProduct>> AdBuckets => adBuckets;
+    /// <summary>Whether NotifyChangeMyLevel is registered (OnAdProducts :2151 when (flags &amp; 1) != 0 and ads non-empty; cleared by ClearAdProducts :1562).</summary>
+    public bool LevelWatchRegistered { get; private set; }
     /// <summary>m_nFlags: the bits of the 0x67 requests not answered yet (1 the ad push dialog, 2 the market's limited tab).</summary>
     public int AdFlags { get; private set; }
     /// <summary>OnAdProducts with the flags of its requests, before ClearFlags: the market refreshes its limited tab on flag 2
-    /// (meratmarketman.cpp:2158-2161).</summary>
+    /// (meratmarketman.cpp:2158-2161) and pushes ad bundles on flag 1 (:2160).</summary>
     public event Action<int> AdProductsArrived;
+
+    /// <summary>CMeratMarketMan::AddAdProduct (@0x140d59a60, meratmarketman.cpp:1526-1553): adds to m_270 and its
+    /// (AchievementId, AchievementRank) bucket, with free products (SalePrice == 0) inserted at the front.</summary>
+    public bool AddAdProduct(MeratProduct p)
+    {
+        if (p is not { Kind: 0, Premium: { } prem }) return false;
+        adProducts.Add(p);
+        var key = (unchecked((uint)prem.AchievementId), prem.AchievementRank);
+        if (!adBuckets.TryGetValue(key, out var list))
+        {
+            list = new LinkedList<MeratProduct>();
+            adBuckets[key] = list;
+        }
+        if (prem.SalePrice == 0) list.AddFirst(p);
+        else list.AddLast(p);
+        return true;
+    }
+
+    /// <summary>CMeratMarketMan::ClearAdProducts (@0x140d59ce0, meratmarketman.cpp:1557-1565): clears m_270, m_lists and level watch.</summary>
+    public void ClearAdProducts()
+    {
+        adProducts.Clear();
+        adBuckets.Clear();
+        LevelWatchRegistered = false;
+    }
+
+    /// <summary>CMeratMarketMan::GetVisiblePremiumProducts (@0x140d57a80, meratmarketman.cpp:1174-1201): premium products
+    /// in bucket (<paramref name="achieveId"/>, <paramref name="achieveRank"/>) allowed at <paramref name="playerLevel"/>.</summary>
+    public List<MeratProduct> GetVisiblePremiumProducts(uint achieveId, int achieveRank, int playerLevel, int levelCap)
+    {
+        var result = new List<MeratProduct>();
+        if (!adBuckets.TryGetValue((achieveId, achieveRank), out var list) || list.Count == 0) return result;
+        foreach (var p in list)
+        {
+            if (p is not { Kind: 0, Premium: { } prem }) continue;
+            if (!MeratProductRules.IsLevelAllowed(playerLevel, prem, levelCap)) continue;
+            result.Add(p);
+        }
+        return result;
+    }
 
     /// <summary>SendMeretMarketMode103 (@0x140d543c0, meratmarketman.cpp:420): the 0x67 request; the held ads are dropped
     /// (ClearAdProducts @0x140d59ce0) and the flag marked.</summary>
     public MeretMarketModeRequest RequestAds(int flag)
     {
-        adProducts.Clear();
+        ClearAdProducts();
         AdFlags |= flag;
         return new MeretMarketModeRequest(0x67);
     }
@@ -417,10 +463,12 @@ public sealed class MeratHeldProducts
                 SearchResultArrived?.Invoke(page, first, last, m.Total, more);
                 break;
             }
-            case 0x67:                                       // OnAdProducts (meratmarketman.cpp:2129-2181)
-                adProducts.Clear();
-                foreach (var p in m.Products) if (p is { Kind: not 1 }) adProducts.Add(p);
-                AdProductsArrived?.Invoke(AdFlags);
+            case 0x67:                                       // OnAdProducts (meratmarketman.cpp:2129-2178)
+                ClearAdProducts();
+                foreach (var p in m.Products) AddAdProduct(p);
+                if ((AdFlags & 1) != 0 && adProducts.Count > 0) LevelWatchRegistered = true;
+                int flags = AdFlags;
+                AdProductsArrived?.Invoke(flags);
                 AdFlags = 0;
                 break;
             case 0x6b:                                       // OnSettleSettings (meratmarketman.cpp:2476)

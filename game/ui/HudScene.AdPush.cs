@@ -1,6 +1,8 @@
+using System;
 using Godot;
 using Ms2.Net.Packets;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Shop;
 
 namespace Ms2Godot.Ui;
 
@@ -18,20 +20,79 @@ public partial class HudScene
     MovieDialog adPushLimitedMovie;
     BannerAdvertisingDialogController bannerAdvertising;
     MovieDialog bannerAdvertisingMovie;
+    AdPushCoordinator adPushFlow;
+    Action unwatchAdPush;
+
+    static MeratBuyer BuildAdPushBuyer(Net.LiveSession live) => new()
+    {
+        HasPlayer = () => live?.HasLocalPlayer == true,
+        Level = () => live?.Me.User?.Level ?? 0,
+        LevelCap = () => live?.Factors.LevelCap ?? 99,
+        JobGroup = () => live?.Me.User?.JobCode ?? 0,
+        ServerTime = () => live?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+        BeforeStartGrade = (id, grade) => live?.Achieves.Find(id) is { } a && a.StartGrade > grade,
+    };
 
     /// <summary>
-    /// Opens or refreshes the floating ad-push badge stack (UIAdPushDialog 0x4f34).
-    /// STILL-OPEN: CMeratMarketMan's automatic field-entry push loop (meratmarketman.cpp:2160, 2652, 2977, 2999)
-    /// into EnsureAdPush is deferred until limited-bundle ad products are served and pushed on field entry.
+    /// Subscribes CMeratMarketMan's four server-driven push paths into <see cref="EnsureAdPush"/>:
+    /// mode 0x67 (meratmarketman.cpp:2160), mode 0x1e buy update (:2652), achievement clear (:2977, achievemanager.cpp:569),
+    /// and level change (:2999, :1569); sends the field-entry mode 0x67 request (flag 1, unit_140e3efd0_uiadpushdialog.cpp:236)
+    /// once the local player is ready (uiservice.cpp:776).
+    /// </summary>
+    void WatchAdPush()
+    {
+        if (unwatchAdPush != null || Net.LiveSession.Instance is not { } live) return;
+        var flow = new AdPushCoordinator
+        {
+            Held = live.MeratHeld,
+            Buyer = BuildAdPushBuyer(live),
+            FieldLimitsAdPush = () => live.FieldHasLimitContent(0x80),
+            EnsureDialog = EnsureAdPush,
+            ActiveDialog = () => adPush,
+            FindPendingProduct = idx => liveShop?.Purchases is { Items: var items } && idx >= 0 && idx < items.Count ? items[idx].Product : null,
+        };
+        adPushFlow = flow;
+        Action<int> onAdProducts = flags => flow.OnAdProducts(flags);
+        Action<MeretMarketPacket> onBuy = p => flow.OnBuySucceeded(p);
+        Action<int, int> onLevel = (_, _) => flow.OnMyLevelChanged();
+        Action onOwnPc = () => adPush?.Refresh(AdPushDialogController.FlagLocalPc);
+        live.MeratHeld.AdProductsArrived += onAdProducts;
+        live.MeretMarketReceived += onBuy;
+        live.OwnLevelChanged += onLevel;
+        live.OwnPcCreated += onOwnPc;
+        unwatchAdPush = () =>
+        {
+            live.MeratHeld.AdProductsArrived -= onAdProducts;
+            live.MeretMarketReceived -= onBuy;
+            live.OwnLevelChanged -= onLevel;
+            live.OwnPcCreated -= onOwnPc;
+            adPushFlow = null;
+            unwatchAdPush = null;
+        };
+        // CUIService::FUN_141ad9e50 (uiservice.cpp:776) + UIAdPushDialog::vfunc_65 (unit_140e3efd0_uiadpushdialog.cpp:236):
+        // send SendMeretMarketMode103(1) on field entry once local PC is ready; EnsureAdPush loads the movie on the first pushable bundle.
+        HudOpen().Open(() =>
+        {
+            if (adPushFlow != flow) return;
+            live.SendTalk(live.MeratHeld.RequestAds(1));
+        });
+    }
+
+    /// <summary>
+    /// Opens or refreshes the floating ad-push badge stack (UIAdPushDialog 0x4f34), driven by
+    /// <see cref="WatchAdPush"/> (meratmarketman.cpp:2160, 2652, 2977, 2999).
     /// </summary>
     internal AdPushDialogController EnsureAdPush()
     {
         if (adPush != null) return adPush;
         menuModel ??= NewModel();
         var live = Net.LiveSession.Instance;
+        var buyer = adPushFlow?.Buyer ?? (live != null ? BuildAdPushBuyer(live) : null);
         var c = new AdPushDialogController
         {
-            ServerTime = () => live?.ServerTime ?? System.DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            ServerTime = () => live?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            LocalPlayerReady = () => live == null || live.SelfObjectId >= 0,
+            CanPush = buyer != null ? p => MeratProductRules.IsPushable(p, buyer) : null,
         };
         c.BundleActivated += bundle => { if (!bundle.Minimized) OpenAdPushLimited(bundle); };
         c.BundleRemoved += bundle => { if (adPushLimited?.Owner == bundle) CloseAdPushLimited(); };
@@ -128,6 +189,7 @@ public partial class HudScene
 
     void CleanupAdPush()
     {
+        unwatchAdPush?.Invoke();
         CloseAdPushLimited();
         bannerAdvertising?.Close();
         CloseBannerAdvertisingMovie();
