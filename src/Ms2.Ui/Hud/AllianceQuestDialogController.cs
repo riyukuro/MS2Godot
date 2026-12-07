@@ -52,8 +52,9 @@ public sealed class AllianceQuestDialogController : UiController
     /// <summary>The talk npc's scripts (GetNpcPickTalk / FindNpcTalkByTag), null for none.</summary>
     public NpcScriptTable.Npc NpcScripts;
 
-    /// <summary>A talk content's text as the client holds it, its "$script:..$" words replaced (NpcScriptTable.ObjectText); null
-    /// leaves the text as it is.</summary>
+    /// <summary>A talk content's text with its "$script:..$" object words replaced (NpcScriptTable.ObjectText or Resolve); null
+    /// leaves the text as it is. <see cref="SetNpc"/> also expands value words ($MyPCName$, $male:..,female:..$) through
+    /// CReservedWordTable::ReplaceValueWords (reservedwordtable.cpp:179-180, uitalkcinematic.cpp:1041).</summary>
     public Func<string, string> ScriptText;
     /// <summary>NpcDataTableCli::GetIllust: the npc's illust name.</summary>
     public Func<int, string> NpcIllust = _ => "";
@@ -192,6 +193,10 @@ public sealed class AllianceQuestDialogController : UiController
         {
             var page = script.Contents[0];
             text = page.Text == null ? "" : ScriptText?.Invoke(page.Text) ?? page.Text;
+            if (text.Length > 0 && Model?.Tables is { } tables)
+                text = tables.ReservedWords.ReplaceValueWords(text,
+                    Model.HasLocalPlayer ? Model.Player.Name : null,
+                    Model.HasLocalPlayer ? Model.Player.Gender : null);
             if (!string.IsNullOrEmpty(page.VoiceId) && Model.HasLocalPlayer) PlayVoice?.Invoke(page.VoiceId);
         }
         Host.Invoke("setNpc", Host.Obj(

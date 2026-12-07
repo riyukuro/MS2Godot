@@ -55,7 +55,9 @@ public partial class HudScene
             NpcId = npc?.Id ?? 0,
             NpcKind = npc?.Kind ?? 0,     // CFameTable::GetAllianceByNpc compares CNpcData::GetKind (famegradedata.cpp:839), not GetNpcType
             NpcScripts = npc == null ? null : World.NpcTalk.Current?.ScriptTable?.Find(npc.Id),
-            ScriptText = World.NpcTalk.Current?.ScriptTable is { } scripts ? scripts.ObjectText : null,
+            ScriptText = World.NpcTalk.Current?.ScriptTable is { } scripts
+                ? s => scripts.Resolve(s, live.Me.User?.Name ?? hudModel.Player.Name, live.Me.User?.Gender ?? hudModel.Player.Gender)
+                : null,
             NpcIllust = id => npc != null && id == npc.Id ? npc.Illust ?? "" : "",
             ItemCountByTag = tag => Ms2.Ui.Items.InventoryCount.ByTag(live.Items, hudModel.Tables.Items, tag, 0, live.CharacterId, live.ServerTime),   // FUN_140a5f7b0 (uialliancequestdialog.cpp:664): the items the character can use
             Send = live.SendTalk,

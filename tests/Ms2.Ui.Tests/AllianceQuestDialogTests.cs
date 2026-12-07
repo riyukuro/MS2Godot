@@ -369,13 +369,49 @@ public class AllianceQuestDialogTests
                     if (season == null) continue;
                     want = Talk(npc, season.LimitNpcScriptTag);
                 }
-                string wantLine = want is { Contents.Count: > 0 } w && w.Contents[0].Text is { } t ? scripts.ObjectText(t) : "";
+                string wantLine = want is { Contents.Count: > 0 } w && w.Contents[0].Text is { } t
+                    ? scripts.Resolve(t, o.Model.HasLocalPlayer ? o.Model.Player.Name : null, o.Model.HasLocalPlayer ? o.Model.Player.Gender : null)
+                    : "";
+                Assert.That(line, Does.Not.Contain("$male:").And.Not.Contain("$female:").And.Not.Contain("$MyPCName$"),
+                    $"npc {n.Id}: value words expanded");
                 Assert.That(line, Is.EqualTo(wantLine), $"npc {n.Id} (points {(points == null ? "top" : "0")}, level {level}): the line of {want?.Kind} {want?.Id}");
                 checkedLines++;
             }
         }
         TestContext.WriteLine($"{DataSets.Name}: {officers.Count} officer npcs, {select} with a select talk, {limitTalk} with limitFameGrade, {seasonTalk} with the season tag, {checkedLines} lines checked");
         Assert.That(checkedLines, Is.GreaterThan(0));
+        r.Reset();
+    }
+
+    /// <summary>SetNpc expands player value words ($male:...,female:...$ and $MyPCName$) by the local player's gender and name
+    /// (CReservedWordTable::ReplaceValueWords, reservedwordtable.cpp:179-180).</summary>
+    [Test, GameData]
+    public void SetNpcExpandsGenderAndPlayerValueWords()
+    {
+        var r = Rig();
+        var def = r.Names.Fame.Defs.First();
+        PassSeason(r, def.Alliance);
+        var fakeNpc = new NpcScriptTable.Npc { Id = 99990001 };
+        fakeNpc.Scripts.Add(new NpcScriptTable.Script
+        {
+            Kind = "select",
+            Id = 1,
+            Contents = { new NpcScriptTable.Content { Text = "Hello $MyPCName$, $male:Sir,female:Ma'am$!" } },
+        });
+        foreach (var (gender, want) in new[] { (0, "Hello Hero, Sir!"), (1, "Hello Hero, Ma'am!") })
+        {
+            var o = Open(r, def.Alliance);
+            o.Model.HasLocalPlayer = true;
+            o.Model.Player.Name = "Hero";
+            o.Model.Player.Gender = gender;
+            o.C.NpcScripts = fakeNpc;
+            o.C.ScriptText = s => s;
+            o.C.SetNpc();
+            var field = o.H.FindNamed("npcScript") as AsTextField;
+            var line = field == null ? "" : field.IsHtml ? field.Html ?? "" : field.Text;
+            Assert.That(line, Is.EqualTo(want), $"gender {gender}");
+            Assert.That(o.Rt.Errors, Is.Empty);
+        }
         r.Reset();
     }
 
