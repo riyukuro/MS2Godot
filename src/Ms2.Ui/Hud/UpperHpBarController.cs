@@ -38,8 +38,10 @@ public sealed class UpperHpBarController : UiController, Skills.IUpperBuffPanel
         /// <summary>CNpcData::IsBoss (npcdata.cpp:819: not friendly, class 3 or more), MyPC::vfunc_112's attacker check, and
         /// the row's corpseHitAble (CNpc::vfunc_112 drops a hit on such a corpse).</summary>
         public bool IsBoss, CorpseHitAble;
-        /// <summary>Stat 4 (HP): FUN_141670a00 the current, FUN_141670a60 the total max, FUN_141670a30 the base max.</summary>
-        public long Hp, MaxHp, BaseMaxHp;
+        /// <summary>Stat 4 (HP): FUN_141670a00 the current (m_unk_1c0[2]), FUN_141670a30 the total max (m_unk_1c0[0]) and
+        /// FUN_141670a60 the current before its last change (m_unk_508, which PCBase::SetCurrentStat @0x141670700 saves when
+        /// the value changes, pcbase.cpp:2375-2380; 0 on a new actor, pcbase.cpp:799).</summary>
+        public long Hp, MaxHp, PrevHp;
         /// <summary>CNpc FUN_141095270: the damage accumulated on an accumulated-damage npc.</summary>
         public long AccumDamage;
         /// <summary>vfunc_77 the name, vfunc_79 the level (0 for an npc with property tag 3, CNpc::vfunc_79); the type text
@@ -222,12 +224,13 @@ public sealed class UpperHpBarController : UiController, Skills.IUpperBuffPanel
     (int Stage, long Cur, long Max, string HpText, string Shield) Values(Actor a, bool accum)
     {
         // the same values as CurOf; the texts are made only here, when the bar is set or its HP changed
-        long max = a.MaxHp, cur = a.Dead ? 0 : a.Hp;
+        // *max = FUN_141670a60(4) (uiupperhpbar.cpp:61): the HP before its last change, what setHP gets as "prev"
+        long max = a.PrevHp, cur = a.Dead ? 0 : a.Hp;
         string hp = IdText64(cur), shield = "";
         int stage = 0;
         if (accum && a.IsNpc && a.Tag5)
         {
-            long total = a.AccumDamage, unit = a.BaseMaxHp;
+            long total = a.AccumDamage, unit = a.MaxHp;   // FUN_141670a30(4), uiupperhpbar.cpp:71
             stage = unit == 0 ? 0 : (int)(total / unit + 1);
             if (total > unit)
             {
@@ -253,7 +256,7 @@ public sealed class UpperHpBarController : UiController, Skills.IUpperBuffPanel
         long cur = a.Dead ? 0 : a.Hp;
         if (accum && a.IsNpc && a.Tag5)
         {
-            long total = a.AccumDamage, unit = a.BaseMaxHp;
+            long total = a.AccumDamage, unit = a.MaxHp;   // FUN_141670a30(4), uiupperhpbar.cpp:71
             cur = total > unit ? (unit == 0 ? 0 : (total - unit) % unit) : unit - total;
         }
         return cur;
@@ -302,7 +305,7 @@ public sealed class UpperHpBarController : UiController, Skills.IUpperBuffPanel
         }
         var (stage, cur, max, hp, shield) = Values(a, e.Kind == 0);
         bool timer = !(a.IsNpc && a.Tag4);
-        var args = Host.Obj(("id", IdText(a.ObjectId)), ("prev", (double)max), ("cur", (double)cur), ("max", (double)a.BaseMaxHp),
+        var args = Host.Obj(("id", IdText(a.ObjectId)), ("prev", (double)max), ("cur", (double)cur), ("max", (double)a.MaxHp),
             ("strName", a.Name), ("strType", TypeText(a)), ("level", a.Level), ("timer", timer), ("isShowTag", a.IsNpc),
             ("tagName", shield), ("jobCode", (uint)(a.IsPc ? a.SubJob : 0)), ("step", stage), ("hpText", hp));
         e.Id = a.ObjectId;

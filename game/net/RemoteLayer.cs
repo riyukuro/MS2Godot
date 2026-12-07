@@ -31,6 +31,7 @@ public sealed partial class RemoteLayer : Node3D
         /// <summary>The guild name over the head (PC::GetGuildName): FieldAddUser's, then the guild packets' (<see cref="SetGuildName"/>).</summary>
         public string GuildName = "";
         public long HpCur, HpMax; public bool InBattle; public int Emotion;         // PCBase's stat pair and battle stance (m_unk_160)
+        public long HpPrev;                       // the HP current before its last change (FUN_141670a60(4), m_unk_508): 0 at spawn
         public EquipApplier.WeaponRig Weapons;
         /// <summary>The PC's CEquipment set name (PC::vfunc_60 returns it while the weapons are not held), made once.</summary>
         public readonly Ms2.Ui.Items.SetNameWatch SetNames = new();
@@ -784,11 +785,11 @@ public sealed partial class RemoteLayer : Node3D
     /// <summary>Another PC as the target bar reads it (PC / PCBase): the name (PC::vfunc_77), the level (vfunc_79), the sub job
     /// (its job name and job code), the HP stat and death. STILL-OPEN: PC::vfunc_77's ridee name (a ride whose data shows its
     /// name tag, pc.cpp:1527-1535) is not followed; the PC's own name shows.</summary>
-    void SyncTargetBar(Remote r, long baseMax = -1)
+    void SyncTargetBar(Remote r)
     {
         if (TargetBar()?.Tracked(r.ObjectId) is not { } a) return;
         a.IsPc = true; a.IsNpc = false; a.Name = r.Name ?? ""; a.Level = r.Level; a.SubJob = r.Job;
-        a.Hp = r.HpCur; a.MaxHp = r.HpMax; if (baseMax >= 0) a.BaseMaxHp = baseMax;
+        a.Hp = r.HpCur; a.MaxHp = r.HpMax; a.PrevHp = r.HpPrev;
         a.Dead = r.Pc?.States.Dead ?? false;
     }
 
@@ -1421,7 +1422,7 @@ public sealed partial class RemoteLayer : Node3D
                     if (old != null) { TargetBar()?.Untrack(old.ObjectId); PcLeft?.Invoke(old.ObjectId); PcDestroyed?.Invoke(old.Name ?? ""); }
                     var added = users[add.User.ObjectId] = Spawn(add.User); UsersSpawned++; ArmCodi();
                     TargetBar()?.Track(added.ObjectId);
-                    SyncTargetBar(added, add.User.Stats[1].Health);
+                    SyncTargetBar(added);
                     // FieldAddUser's ride (PCBase::SetRideOnAction) and its passengers, ridden at the PC's creation
                     // (PCBase::vfunc_10 -> vfunc_120(GetRideOnAction()), pcbase.cpp:921)
                     if (add.User.Ride != null) Ms2.Ui.RidePassengers.Load(add.User.Passengers, added.Passengers);
@@ -1469,13 +1470,16 @@ public sealed partial class RemoteLayer : Node3D
                     if (!users.TryGetValue(st.Stat.ObjectId, out var su)) break;
                     if (st.Stat.TryGet(PcStat.Health, out long hpMax, out long hpCur))
                     {
+                        // PC::vfunc_90 -> SetStat(2, 4) -> PCBase::SetCurrentStat (pcbase.cpp:2375-2380): a changed
+                        // current saves the old one (m_unk_508)
+                        if (hpCur != su.HpCur) su.HpPrev = su.HpCur;
                         su.HpMax = hpMax; su.HpCur = hpCur;
                         if (su.Pvp.HasPoint) PvpPcHpChanged?.Invoke(su.CharacterId, hpCur, hpMax);
                     }
                     foreach (var (id, v) in st.Stat.Values)
                         for (int k = 0; k < 3; k++) SetStat(su, k, id, v[k]);
                     EnsureBar(su)?.Stat(su.HpCur, su.HpMax);
-                    SyncTargetBar(su, st.Stat.Values.TryGetValue(PcStat.Health, out var hpv) ? hpv[1] : -1);
+                    SyncTargetBar(su);
                     break;
                 case UserBattleEvent bat:
                     // OnUserBattle -> SetEmotion, skipped in StateWaitingSelect (GetCurStateId() != 0xe, scenestategame.cpp:3276):
@@ -1559,8 +1563,8 @@ public sealed partial class RemoteLayer : Node3D
                             // OnSplashDamageRecord run before CNpc's death block: a record of the own PC hands the target to
                             // the kill counter (UIKillCount::OnNpcKilled).
                             if (KillCountOf?.Invoke() is { } killCount
-                                && npcs.KillTarget(t.TargetId, out long killMax, out long killCur, out bool killDead, out int killLevel))
-                                killCount.OnHitRecord(dmg.Damage.OwnerId, Tracker.SelfObjectId, true, killMax, killCur, killDead,
+                                && npcs.KillTarget(t.TargetId, out long killPrev, out long killCur, out bool killDead, out int killLevel))
+                                killCount.OnHitRecord(dmg.Damage.OwnerId, Tracker.SelfObjectId, true, killPrev, killCur, killDead,
                                     OwnLevel?.Invoke() ?? 0, killLevel);
                             // the death push's record inputs (CNpc::vfunc_33 / vfunc_35); a dot (vfunc_34) has none
                             var push = kind != NpcHitKind.Dot && npcs.Contains(t.TargetId)
@@ -1600,7 +1604,7 @@ public sealed partial class RemoteLayer : Node3D
                 case SkillSyncedEvent ss: OnSkillSync(ss.Sync); break;
                 case SkillCancelledEvent sc: OnSkillCancel(sc); break;
                 case NpcHpEvent hp:
-                    npcs.SetHp(hp.ObjectId, hp.Current, hp.Max, hp.Base);
+                    npcs.SetHp(hp.ObjectId, hp.Current, hp.Max);
                     if (hp.Max > 0 && hp.Current <= 0) LiveSession.Instance?.InteractNpcs?.SetDead(hp.ObjectId, true);
                     break;
                 case NpcAttackSpeedEvent asp: npcs.SetAttackSpeed(asp.ObjectId, asp.Current); break;

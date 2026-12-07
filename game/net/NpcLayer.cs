@@ -119,7 +119,7 @@ public sealed partial class NpcLayer
         /// <summary>The npc died from an hp stat at 0 (<see cref="SetHp"/>) and no hit record has run on it since: the client's
         /// npc would still be standing for that record (see <see cref="KillTarget"/>).</summary>
         public bool StatDeath;
-        public long HpBase;                       // the HP stat's base max (FUN_141670a30(4)): the target bar's max and accumulated-damage unit
+        public long HpPrev;                       // the HP stat's current before its last change (FUN_141670a60(4), m_unk_508): 0 at spawn (pcbase.cpp:799)
         public long AttackSpeed;                  // the attack speed stat's current value (FUN_141670a00(0xd)): FieldAddNpc's, then the Stat packets'
         public string LastCastSequence;           // StateSkill m_strSequence: the last cast's sequence name (FUN_1417f0940 :2246)
         public float CastSpeed = 1f;              // StateSkill m_fSpeed: the cast's motion speed (GetMotionSpeedScale)
@@ -545,7 +545,9 @@ public sealed partial class NpcLayer
             StandInBar(i);
             i.HpMat.SetShaderParameter(ShaderParam.Fill, (float)n.Stats[2].Health / n.Stats[0].Health);
         }
-        i.HpCur = n.Stats[2].Health; i.HpMax = n.Stats[0].Health; i.HpBase = n.Stats[1].Health;
+        // CNpc::vfunc_90 (unit_14108e1e0_npcactorandvibrate.cpp:2253) sets each kind through SetStat; the current goes through
+        // PCBase::SetCurrentStat (pcbase.cpp:2375), which saves the new npc's 0 as m_unk_508 (HpPrev stays 0)
+        i.HpCur = n.Stats[2].Health; i.HpMax = n.Stats[0].Health;
         if (row.IsBoss)
         {
             // OnFieldAddNpc (scenestategame.cpp:3564): CNpc::SetOwnerEffect with the boss block's effect; the new npc has no
@@ -841,12 +843,12 @@ public sealed partial class NpcLayer
         SyncTargetBar(id, i);
     }
 
-    /// <summary>The tracked npc's HP stat (current, total and base max), death, accumulated damage and the m_delayHide case
+    /// <summary>The tracked npc's HP stat (current, total max and the current before its last change), death, accumulated damage and the m_delayHide case
     /// (CNpc IsClass4Or6 &amp;&amp; vfunc_65 = the battle emotion, uiupperhpbar.cpp UpdateHp).</summary>
     void SyncTargetBar(int id, Inst i)
     {
         if (TargetBar?.Invoke()?.Tracked(id) is not { } a) return;
-        a.Hp = i.HpCur; a.MaxHp = i.HpMax; a.BaseMaxHp = i.HpBase; a.Dead = i.Dead; a.AccumDamage = i.AccumDamage;
+        a.Hp = i.HpCur; a.MaxHp = i.HpMax; a.PrevHp = i.HpPrev; a.Dead = i.Dead; a.AccumDamage = i.AccumDamage;
         a.DelayHide = a.NpcClass is 4 or 6 && i.Battle;
     }
 
@@ -1906,12 +1908,13 @@ public sealed partial class NpcLayer
     public bool? EmotionOf(int id) => inst.TryGetValue(id, out var i) ? i.Battle : null;
 
     /// <summary>An hp update (OnStat, FUN_141992230): the bar is filled, never activated; at 0 the death sequence plays
-    /// and the body stays until it is removed.</summary>
-    public void SetHp(int id, long cur, long max, long baseMax = 0)
+    /// and the body stays until it is removed. PCBase::SetCurrentStat (@0x141670700, pcbase.cpp:2375-2380): a changed
+    /// current saves the old one (FUN_141670920 -> m_unk_508, read back by FUN_141670a60).</summary>
+    public void SetHp(int id, long cur, long max)
     {
         if (!inst.TryGetValue(id, out var i) || max <= 0) return;
+        if (cur != i.HpCur) i.HpPrev = i.HpCur;
         i.HpCur = cur; i.HpMax = max;
-        if (baseMax > 0) i.HpBase = baseMax;
         SyncTargetBar(id, i);
         if (i.Bar != null) i.Bar.Stat(cur, max);
         else if (i.HpMat == null && Combat != null && cur < max && cur > 0) StandInBar(i);
@@ -1926,15 +1929,16 @@ public sealed partial class NpcLayer
     /// <summary>
     /// What UIKillCount::OnNpcKilled (@0x1419df2a0, uikillcount.cpp:105) reads of a hit target, which PCBase::vfunc_112 hands
     /// it before the hit's death block (CNpc::vfunc_33 @0x141097c40, unit_14108e1e0_npcactorandvibrate.cpp:1843 then
-    /// :1890): the HP stat's max and current (FUN_141670a60(4) / FUN_141670a00(4)), IsDead and vfunc_78. Both servers send
+    /// :1890): the HP stat's current before its last change and its current (FUN_141670a60(4) m_unk_508 / FUN_141670a00(4)),
+    /// IsDead and vfunc_78. Both servers send
     /// the killing hp stat before the damage packet, and <see cref="SetHp"/> lays the npc down at that stat, so an npc
     /// that died from the stat with no hit record since reads as not dead here, as the client's would for the killing
     /// record. False when there is no npc of the id (not a CNpc: DynamicCast&lt;CNpc&gt; fails).
     /// </summary>
-    public bool KillTarget(int id, out long maxHp, out long curHp, out bool dead, out int level)
+    public bool KillTarget(int id, out long prevHp, out long curHp, out bool dead, out int level)
     {
-        if (!inst.TryGetValue(id, out var i)) { maxHp = curHp = 0; dead = false; level = 0; return false; }
-        maxHp = i.HpMax; curHp = i.HpCur; dead = i.Dead && !i.StatDeath; level = i.Level;
+        if (!inst.TryGetValue(id, out var i)) { prevHp = curHp = 0; dead = false; level = 0; return false; }
+        prevHp = i.HpPrev; curHp = i.HpCur; dead = i.Dead && !i.StatDeath; level = i.Level;
         return true;
     }
 

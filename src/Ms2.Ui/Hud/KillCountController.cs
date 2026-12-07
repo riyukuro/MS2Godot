@@ -61,19 +61,20 @@ public sealed class KillCountController : UiController
     /// whose owner id is the local player's object id goes on to <see cref="OnNpcKilled"/>; a pet's, a summon's or a party
     /// member's record has another owner. <paramref name="ownObjectId"/> 0: no local player.
     /// </summary>
-    public void OnHitRecord(long recordOwnerId, long ownObjectId, bool isNpc, long maxHp, long curHp, bool dead, int playerLevel, int mobLevel)
+    public void OnHitRecord(long recordOwnerId, long ownObjectId, bool isNpc, long prevHp, long curHp, bool dead, int playerLevel, int mobLevel)
     {
         if (ownObjectId == 0 || recordOwnerId != ownObjectId) return;
-        OnNpcKilled(isNpc, maxHp, curHp, dead, playerLevel, mobLevel);
+        OnNpcKilled(isNpc, prevHp, curHp, dead, playerLevel, mobLevel);
     }
 
     /// <summary>
-    /// OnNpcKilled (@0x1419df2a0, uikillcount.cpp:105): an npc (DynamicCast&lt;CNpc&gt;) whose HP stat has a max and is at 0
-    /// and that is not dead yet counts, with the local player's and the npc's vfunc_78 levels; a count that changed is shown.
+    /// OnNpcKilled (@0x1419df2a0, uikillcount.cpp:105): an npc (DynamicCast&lt;CNpc&gt;) whose HP stat was above 0 before its
+    /// last change (FUN_141670a60(4), m_unk_508) and is at 0 now (FUN_141670a00(4)), and that is not dead yet, counts, with
+    /// the local player's and the npc's vfunc_78 levels; a count that changed is shown.
     /// </summary>
-    public void OnNpcKilled(bool isNpc, long maxHp, long curHp, bool dead, int playerLevel, int mobLevel)
+    public void OnNpcKilled(bool isNpc, long prevHp, long curHp, bool dead, int playerLevel, int mobLevel)
     {
-        if (!isNpc || maxHp <= 0 || curHp != 0 || dead) return;
+        if (!isNpc || prevHp <= 0 || curHp != 0 || dead) return;
         if (Kill.RegisterKill(playerLevel, mobLevel, TickMs())) ShowKillCount();
     }
 

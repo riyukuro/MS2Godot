@@ -16,6 +16,8 @@ namespace Ms2Godot.Tests;
 /// - FieldRemoveNpc drops it.
 /// - FieldAddNpc for an object id already present raises the old npc's Removed before the new one replaces it.
 /// - the hold key's search (WorldService::FindNearestActor) finds a live npc's Hold_PointNN node and skips a dead one.
+/// - The HP stat before its last change (FUN_141670a60, the kill count's and target bar's read) is 0 at spawn and the old
+///   current after a changed SetHp.
 /// - A hit record (CNpc::vfunc_33/34/35) kills a living npc whose current hp stat is 0, whatever the total, the owner or the
 ///   hit kind; one with hp left stays alive.
 /// - A cast's hit below 0 by the own player adds the npc's colour boost (vfunc_33's AddColorBoost): the next frame writes
@@ -81,6 +83,18 @@ public partial class NpcDeadCheck : Node3D
         Check(npcs.IsDead(12), "a dot's or splash's hit on an npc at hp 0 did not kill it");
         npcs.Hit(12, NpcHitKind.Dot, -5, false, HitOwner.Pc, null);
         Check(npcs.Deaths == deaths0 + 2, $"deaths {npcs.Deaths - deaths0} from the hits, not 2");
+        // the HP before its last change (FUN_141670a60(4), m_unk_508), what the kill count and the target bar read: 0 on a
+        // new npc (pcbase.cpp:799), the old current once the current changes (SetCurrentStat, pcbase.cpp:2375-2380), kept
+        // when the same value comes again
+        npcs.Add(new NpcAddedEvent(0, WithHp(13, 40)));
+        (long Prev, long Cur) PrevCur(int obj) { npcs.KillTarget(obj, out long p, out long cur, out _, out _); return (p, cur); }
+        Check(PrevCur(13) == (0, 40), $"prev/cur {PrevCur(13)} at spawn, not (0, 40)");
+        npcs.SetHp(13, 25, 100);
+        Check(PrevCur(13) == (40, 25), $"prev/cur {PrevCur(13)} after 40 -> 25, not (40, 25)");
+        npcs.SetHp(13, 25, 100);
+        Check(PrevCur(13) == (40, 25), $"prev/cur {PrevCur(13)} after the same 25 again, not (40, 25)");
+        npcs.SetHp(13, 0, 100);
+        Check(PrevCur(13) == (25, 0), $"prev/cur {PrevCur(13)} after 25 -> 0, not (25, 0)");
         // the colour boost: 1 + scale on its first frame (remain 1), back to 1 after its 0.1 s
         npcs.Add(new NpcAddedEvent(0, WithHp(20, 100)));
         npcs.Add(new NpcAddedEvent(0, WithHp(21, 100)));

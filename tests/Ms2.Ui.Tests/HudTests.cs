@@ -1704,7 +1704,7 @@ public partial class HudTests
     public void UpperHpBarShowsTheTarget()
     {
         var m = Model();
-        var mob = new UpperHpBarController.Actor { ObjectId = 7, IsNpc = true, NpcClass = 1, Hp = 600, MaxHp = 1000, BaseMaxHp = 1000, Name = "Mob", Race = 2, Level = 3 };
+        var mob = new UpperHpBarController.Actor { ObjectId = 7, IsNpc = true, NpcClass = 1, Hp = 600, MaxHp = 1000, PrevHp = 1000, Name = "Mob", Race = 2, Level = 3 };
         var c = new UpperHpBarController { LocalTargetId = 1, FindActor = id => id == 7 ? mob : null };
         var h = Load(c, m);
         Assert.That(h.RT.Errors, Is.Empty);
@@ -1732,7 +1732,7 @@ public partial class HudTests
     {
         var a = c.Track(id);
         a.IsNpc = true; a.NpcId = 21000000 + id; a.NpcClass = npcClass; a.IsBoss = boss; a.Tag4 = tag4; a.Tag5 = tag5;
-        a.CorpseHitAble = corpseHitAble; a.Hp = 800; a.MaxHp = 1000; a.BaseMaxHp = 1000; a.Name = "npc" + id; a.Race = race; a.Level = level;
+        a.CorpseHitAble = corpseHitAble; a.Hp = 800; a.MaxHp = 1000; a.PrevHp = 1000; a.Name = "npc" + id; a.Race = race; a.Level = level;
         return a;
     }
 
@@ -1828,7 +1828,7 @@ public partial class HudTests
         var c = new UpperHpBarController { LocalTargetId = self };
         var h = Load(c, m);
         var pc = c.Track(pcId);
-        pc.IsPc = true; pc.Name = "pc50"; pc.Level = 42; pc.SubJob = subJob; pc.Hp = 700; pc.MaxHp = 1000; pc.BaseMaxHp = 1000;
+        pc.IsPc = true; pc.Name = "pc50"; pc.Level = 42; pc.SubJob = subJob; pc.Hp = 700; pc.MaxHp = 1000; pc.PrevHp = 1000;
         c.Damaged(pcId, other, self);
         Assert.That(c.Shown, Is.EqualTo(0), "another player's hit does not bring the PC up");
 
@@ -1973,7 +1973,7 @@ public partial class HudTests
             var h = Load(c, m);
             var a = c.Track(++id);
             a.FromRow(row);
-            a.Hp = 700; a.MaxHp = 1000; a.BaseMaxHp = 1000;
+            a.Hp = 700; a.MaxHp = 1000; a.PrevHp = 1000;
             if (row.AlwaysDisplayUpperHpBar) c.Spawned(a.ObjectId);
             else c.Damaged(a.ObjectId, self, self);
             Assert.That(c.Shown, Is.EqualTo(a.ObjectId), $"npc {row.Id} ({g.Key})");
