@@ -91,6 +91,12 @@ public sealed class PartyNotices
                 }
                 break;
             }
+            case PartyMatchDungeonChange { AnnouncesRoomOpen: true }:
+                // The GMS2 client's mode 0x19 matching branch (0x140b872eb-0x140b87387): the common text with no argument
+                // (0x1402452a0), chat kind 2 (0x1409d7eb0), then PlaySystemSound("Dungeon_Room_Open", "") (0x1409d90c0).
+                ChatLine(Key("s_party_create_dungeon"), PartyChat);
+                PlaySound("Dungeon_Room_Open");
+                break;
             case PartyDungeonMatchConfirm:
                 // OnPartyDungeonMatchConfirm (:1342): FUN_140d74090, the yes / no box of s_party_match_dungeon.
                 ShowBox(MessageBoxQueue.CreateWithCallback(Key("s_party_match_dungeon"), 1, (n, _) => book.AnswerDungeonRoom(n)));

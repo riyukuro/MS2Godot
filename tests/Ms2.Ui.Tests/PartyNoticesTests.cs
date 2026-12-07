@@ -1,5 +1,6 @@
 using Maple2.PacketLib.Tools;
 using Ms2.Formats.Pack;
+using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Quest;
@@ -208,6 +209,24 @@ public class PartyNoticesTests
         member.Ui.OnApplied(member.Book, new PartyDungeonRoomCreate(5));
         Assert.That(member.Boxes.Single().Msg, Is.EqualTo(ClientFormat.Format(Key("s_party_create_dungeon"), "dungeon5")));
         Assert.That(member.Sounds, Is.EqualTo(new[] { "Dungeon_Room_Open" }));
+    }
+
+    [Test]
+    [GameData]
+    public void TheGms2MatchingDungeonChangeWritesTheRoomOpenLine()
+    {
+        // The GMS2 client's mode 0x19 with matchmaking set (0x140b872eb-0x140b87387): the s_party_create_dungeon line in chat kind 2
+        // and Dungeon_Room_Open; KMS (OnPartyMatchDungeonChange @0x14162e820) and the GMS2 packet without matchmaking do neither.
+        static byte[] Body(bool matching) { var w = new ByteWriter(); w.WriteByte(0x19); w.WriteBool(matching); w.WriteInt(21001001); return w.Buffer.AsSpan(0, w.Length).ToArray(); }
+        var rec = Make(false);
+        foreach (var (profile, matching) in new[] { (ProtocolProfile.Gms2, true), (ProtocolProfile.Kms2525, true), (ProtocolProfile.Gms2, false) })
+        {
+            var m = PartyMessage.Read(new ByteReader(Body(matching)), profile);
+            rec.Book.Apply(m, Self, false);
+            rec.Ui.OnApplied(rec.Book, m);
+        }
+        Assert.That(rec.Chat, Is.EqualTo(new[] { (Key("s_party_create_dungeon"), 2) }));
+        Assert.That(rec.Sounds, Is.EqualTo(new[] { "Dungeon_Room_Open" }));
     }
 
     [Test]

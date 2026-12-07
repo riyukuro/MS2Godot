@@ -160,7 +160,10 @@ public abstract record PartyMessage(int Mode) {
             case 0x2c: return new PartyInviteSent(r.ReadUnicodeString());                                  // OnPartyInviteSent @0x1416303b0
             case 0x37: { bool registered = r.ReadBool(); return new PartySurvivalSquadRegister(registered, r.ReadBool()); }   // OnPartySurvivalSquadRegister @0x141630790
             case 0x38: return new PartyDungeonRoomCreate(r.ReadInt());                                     // OnPartyDungeonRoomCreate @0x141630a60
-            case 0x19: { bool matching = r.ReadBool(); return new PartyMatchDungeonChange(matching, r.ReadInt()); }   // OnPartyMatchDungeonChange @0x14162e820
+            case 0x19: {                                                                                   // OnPartyMatchDungeonChange @0x14162e820
+                bool matching = r.ReadBool();
+                return new PartyMatchDungeonChange(matching, r.ReadInt()) { AnnouncesRoomOpen = profile.IsGms2 && matching };
+            }
             case 2: { var u = PartyUser.Read(r, profile); return new PartyJoin(u) { Counters = ReadCounters(r) }; }            // OnPartyMemberJoin
             case 3: return new PartyLeave(r.ReadLong(), r.ReadBool());                                    // OnPartyMemberLeave
             case 4: return new PartyKick(r.ReadLong());                                                    // OnPartyMemberKick
@@ -292,7 +295,12 @@ public sealed record PartyMemberResult(long CharacterId, int Result) : PartyMess
 /// <summary>Mode 0x14, OnPartyNotice: three unicode strings (text key, sound, argument).</summary>
 public sealed record PartyNotice(string Key, string Sound, string Argument) : PartyMessage(0x14);
 /// <summary>Mode 0x19, OnPartyMatchDungeonChange: bool matchmaking, i32 dungeon id.</summary>
-public sealed record PartyMatchDungeonChange(bool Matchmaking, int DungeonId) : PartyMessage(0x19);
+public sealed record PartyMatchDungeonChange(bool Matchmaking, int DungeonId) : PartyMessage(0x19) {
+    /// <summary>The GMS2 client's mode 0x19 (OnParty @0x140b86ae0, 0x140b872c3-0x140b8738d) has a matching branch the KMS handler
+    /// lacks: with matchmaking set it writes the common s_party_create_dungeon line (no argument) in chat kind 2 and plays
+    /// Dungeon_Room_Open. True only for a GMS2 packet with matchmaking set.</summary>
+    public bool AnnouncesRoomOpen { get; init; }
+}
 /// <summary>Mode 0x15, OnPartyNoticeWithSound @0x14162e730 (partymanager.cpp:1281): a string-id text (StringIdInterface::FUN_141024e60),
 /// then the sound name.</summary>
 public sealed record PartyNoticeWithSound(StringIdText Text, string Sound) : PartyMessage(0x15);
