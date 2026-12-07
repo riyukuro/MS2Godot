@@ -2722,6 +2722,7 @@ public partial class LiveSession : Node
             return;
         }
         entry = entry with { Field = f };
+        worldFieldCleared = false;                      // the field entry sets WorldService's field id again
         dungeonRoomId = f.DungeonId;                    // FUN_140930ba0: DAT_143ab2884
         if (chosen != null) chosen.User.MapA = f.MapId;
         if (taken == Ms2.Ui.FieldEnterResult.LoadingAlready)

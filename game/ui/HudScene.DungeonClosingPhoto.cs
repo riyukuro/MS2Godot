@@ -38,7 +38,7 @@ public partial class HudScene
             FindPlayer = uid => live?.LookOfCharacter(uid) is { } look ? new ClosingActor(look.CharacterId, look.Name, look.Job) : null,
             PlayWinPose = PlayClosingPhotoWinPose,
             LocalCharacterId = () => live?.Me?.User?.CharacterId ?? 0,
-            FieldId = () => live?.FieldId ?? 0,
+            FieldId = () => live?.WorldFieldId ?? 0,       // WorldService::GetFieldId: 0 from a GameToGame on (uidungeonclosingphotodialog.cpp:224)
             Open = OpenClosingPhoto,
             IsOpen = () => ClosingPhotoOpen,
             CloseWindow = CloseClosingPhoto,
