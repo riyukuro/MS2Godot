@@ -88,9 +88,8 @@ public static class SystemShopFlow
 /// <summary>
 /// UISystemShopDialog (client/ms2/uisystemshopdialog.cpp; UI id 0x4f07, movie uisystemshopdialog): always-on helper
 /// popup for fishing (mode 4: system shop toggle, auto-fishing extend/cancel, bait slot) and instrument play (mode 5:
-/// auto-play extend/cancel).
-/// <para>STILL-OPEN: CSmartPushTable / CGameRule auto-action smart-push package catalog wiring and buff-icon block on
-/// message box 0x24 (populated via <see cref="AutoFishingPackages"/> / <see cref="AutoInstrumentPackages"/> hooks).</para>
+/// auto-play extend/cancel). Package rows come from <see cref="Hud.SmartPushTable.GetPackages"/> via
+/// <see cref="AutoFishingPackages"/> / <see cref="AutoInstrumentPackages"/>.
 /// </summary>
 public sealed class SystemShopController : UiController, Hud.IItemScrollSlotOwner
 {

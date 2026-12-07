@@ -1938,9 +1938,7 @@ public partial class HudScene : Node, IUiStageHost
 
     /// <summary>
     /// UISmartPush (0x4ef7), the strip of smart push buttons, and the CSmartPushManager that adds and removes them
-    /// (uismartpush.cpp, smartpushmanager.cpp). The field answers none of the pushes' questions yet (riding, event buffs,
-    /// fishing, instrument, nearby gathering objects: STILL-OPEN), so no button shows; the hide option and the click
-    /// are wired. Loaded once and kept across relayouts.
+    /// (uismartpush.cpp, smartpushmanager.cpp). Loaded once and kept across relayouts.
     /// </summary>
     void SmartPushStrip(Control ui)
     {
@@ -1954,6 +1952,22 @@ public partial class HudScene : Node, IUiStageHost
                 RideeType = () => player?.Mount?.Data.Type ?? 0,
                 EventBuff = t => ownBuffs?.HasEnabledWithEventBuffType(t) == true,       // additionalcli_2.cpp:407
                 AdventureReached = () => AdventureLevelTable().IsReached((uint)hudModel.Player.AdventureLevel),   // vfunc_141 = m_n1208, the prestige level
+                Instrument = () => instrumentManager is { Performing: true, Remote: false } ? (instrumentManager.Ensemble ? 2 : 1) : 0,
+                FirstUseRedMerat = id => SmartPushTable.IsFirstUseRedMerat(id, hudModel.IsFeatureEnabled(0x10c)),
+                GetAutoFishingCount = () => fishingAutoCount,
+                SetAutoFishingCount = n => { fishingAutoCount = n; if (SystemShopDialogOpen) systemShop.RefreshFishing(); },
+                ExtendAutoFishMaxCount = () => hudModel.Tables.ExtendAutoFishMaxCount,
+                GetAutoInstrumentCount = () => instrumentAutoCount,
+                SetAutoInstrumentCount = n => { instrumentAutoCount = n; if (SystemShopDialogOpen) systemShop.RefreshInstrument(); },
+                ExtendAutoInstrumentMaxCount = () => hudModel.Tables.ExtendAutoPlayInstrumentMaxCount,
+                IsSystemShopOpen = () => SystemShopDialogOpen,
+                OpenSystemShopMode5 = () => OpenSystemShopDialog(5),
+                CloseSystemShop = CloseSystemShopDialog,
+                ShowLackMerat = () => SmartPushNotices.ShowLackMeratAsk(),
+                ShowLackMeso = () => SystemNoticeText(hudModel.Tables.Common(0x34)),
+                ShowSystemNotice = SystemNoticeText,
+                ShowSimpleBox = msg => MessageBoxQueue.ShowMessageBox(msg, 0, null, ""),
+                FormatCommon = (id, args) => Ms2.Quest.ClientFormat.Format(hudModel.Tables.Common(id), args),
             })
             {
                 Strip = strip,

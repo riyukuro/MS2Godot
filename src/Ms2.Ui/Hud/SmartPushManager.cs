@@ -1,9 +1,11 @@
+using System;
+using System.Collections.Generic;
 using Ms2.Quest;
 
 namespace Ms2.Ui.Hud;
 
-/// <summary>What the push classes ask the field (smartpush.cpp vfunc_6 of each class). A null answer function leaves that
-/// question at "no": the push is not wanted.</summary>
+/// <summary>What the push classes ask the field (smartpush.cpp vfunc_2, vfunc_3, vfunc_6 of each class). A null answer
+/// function leaves that question at "no": the push is not wanted or no extra action runs.</summary>
 public sealed class SmartPushField
 {
     /// <summary>WorldService::GetLocalPlayer() != 0.</summary>
@@ -21,19 +23,74 @@ public sealed class SmartPushField
     /// <summary>The instrument manager for AutoPlayInstrument::vfunc_6 (:1830): 0 not wanted, 1 wanted, 2 wanted and the
     /// ensemble can be played (the player is in state 0x2f, performing, and not a remote performer).</summary>
     public Func<int> Instrument = () => 0;
-    /// <summary>The AutoInteraction classes' vfunc_6 (nearby gathering object, function cube): STILL-OPEN, the field's interact
-    /// objects and the home cubes are not asked here.</summary>
+    /// <summary>Direct override for AutoInteraction vfunc_6; when 0, falls back to nearby gathering / function cube probes.</summary>
     public Func<string, int> Interaction = _ => 0;
     /// <summary>IsFirstUseRedMerat(kind): the description with the red merat text.</summary>
     public Func<int, bool> FirstUseRedMerat = _ => false;
     /// <summary>CGameRule GetAutoFishingSale / GetAutoPlayInstrumentSale: the sale in hundredths of a percent, 0 = none.</summary>
     public Func<string, uint> Sale = _ => 0;
+
+    // ---- Auto-interaction detection & confirm (smartpush.cpp:1119-1455) ----
+
+    /// <summary>CSmartPushAutoInteractObject::FUN_140dd3dd0 (:1233): nearby interactable gathering object's recipe id
+    /// for mastery kind (actionValue), or 0 when none is in range.</summary>
+    public Func<int, int> FindNearbyGatheringRecipe;
+    /// <summary>CSmartPushAutoFunctionCubeObject::FUN_140dd4230 (:1261): nearby home function cube's recipe id for
+    /// mastery kind (actionValue) when not in cube mode and inside own home, or 0.</summary>
+    public Func<int, int> FindNearbyFunctionCubeRecipe;
+    /// <summary>CStringTable::FUN_141811980(0x2f, recipeId): recipe name for the confirm box.</summary>
+    public Func<int, string> RecipeName;
+    /// <summary>CalcGatheringObjectgMaxCount(recipe): max daily gather count for <paramref name="recipeId"/>.</summary>
+    public Func<int, int> RecipeMaxGatherCount;
+    /// <summary>Inventory item count by (itemId, tag) (GetItemCountByTag / FUN_140a5f180, :1144-1147).</summary>
+    public Func<uint, string, int> CountInventoryItem;
+    /// <summary>Item name for lack-item / buff-use notices (CStringTable::FUN_141811980(1, itemId)).</summary>
+    public Func<uint, string> ItemName;
+    /// <summary>CSmartPushAutoInteraction::FUN_140dd3a70 (:1176): starts StateAutoInteraction (or RideOffActionAutoInteraction
+    /// when riding) with (pushId, count, recipeId).</summary>
+    public Action<int, int, int> StartAutoInteraction;
+    /// <summary>FindBestBuffItemId(ability) (:1401, :1443): best inventory buff item id for the mastery ability, or 0.</summary>
+    public Func<int, int> FindBestBuffItemId;
+    /// <summary>Uses the confirmed buff item id (FUN_140a635f0, :1411, :1450).</summary>
+    public Action<int> UseBuffItem;
+
+    // ---- Auto-fishing & auto-play-instrument renewal (vfunc_2) & confirm (vfunc_3) ----
+
+    /// <summary>CGameRule::GetAutoFishingName (defaults to "AutoFishing").</summary>
+    public Func<string> AutoFishingPackageName = () => "AutoFishing";
+    /// <summary>CGameRule::GetAutoPlayInstrumentName (defaults to "AutoPlayInstrument").</summary>
+    public Func<string> AutoInstrumentPackageName = () => "AutoPlayInstrument";
+    /// <summary>CFishingManager::GetAutoCount / SetAutoCount.</summary>
+    public Func<int> GetAutoFishingCount = () => 0;
+    public Action<int> SetAutoFishingCount;
+    public Func<uint> ExtendAutoFishMaxCount = () => 10;
+    /// <summary>CInstrumentManager auto-play remaining count (GetVolume / SetVolume in smartpush.cpp:658,664).</summary>
+    public Func<uint> GetAutoInstrumentCount = () => 0;
+    public Action<uint> SetAutoInstrumentCount;
+    public Func<uint> ExtendAutoInstrumentMaxCount = () => 10;
+    /// <summary>UISystemShopDialog (0x4f07) open state &amp; transitions for CSmartPushAutoPlayInstrument::vfunc_2 (:685-702).</summary>
+    public Func<bool> IsSystemShopOpen = () => false;
+    public Action OpenSystemShopMode5;
+    public Action CloseSystemShop;
+    /// <summary>UIPlayInstrumentDialog::GetAutoPlay (:698).</summary>
+    public Func<bool> PlayInstrumentAutoPlay = () => false;
+    /// <summary>CanPayPackagePrice (:530, :812): whether the player can pay merat (with optional red merat first) or meso.</summary>
+    public Func<long, bool, bool> CanPayMerat;
+    public Func<long, bool> CanPayMeso;
+    /// <summary>CUIService::FUN_141add1f0 (lack merat ask) / FUN_140d73bc0(0x34) (lack meso notice).</summary>
+    public Action ShowLackMerat;
+    public Action ShowLackMeso;
+    /// <summary>ShowSystemNotice(text, 1, 1) and ShowMessageBox(text, 0, 0, "").</summary>
+    public Action<string> ShowSystemNotice;
+    public Action<string> ShowSimpleBox;
+    /// <summary>FormatCommon(stringId, args): formats common string by numeric id (0x97c/0x97d/0x97f, 0xc66, 0xc68).</summary>
+    public Func<int, object[], string> FormatCommon;
 }
 
 /// <summary>
 /// CSmartPushManager (smartpushmanager.cpp) with the CSmartPush objects it keeps: one push per table row whose content has a
 /// class (CreatePushes, :79), polled every 100 ms against the field (UpdatePushes @0x140dd8440) to add and remove the strip's
-/// buttons, and answered through the base's click (vfunc_3, smartpush.cpp:285).
+/// buttons and run each push's vfunc_2 auto-renewal (:120), and answered through each class's vfunc_3 click handler.
 /// </summary>
 public sealed class SmartPushManager
 {
@@ -42,10 +99,12 @@ public sealed class SmartPushManager
         public int Id;
         public int N1c;
         public int State;
+        public bool WasActive;
         public SmartPushTable.Data Data;
         internal SmartPushNotices.PushClass Class;
     }
 
+    readonly SmartPushTable table;
     readonly Func<string, string> common;
     readonly SmartPushNotices notices;
     readonly SmartPushField field;
@@ -61,11 +120,12 @@ public sealed class SmartPushManager
 
     public SmartPushManager(SmartPushTable table, SmartPushNotices notices, Func<string, string> commonByKey, SmartPushField field)
     {
+        this.table = table ?? SmartPushTable.Empty;
         this.notices = notices;
         common = commonByKey;
         this.field = field ?? new SmartPushField();
         var list = new List<Push>();
-        foreach (var d in (table ?? SmartPushTable.Empty).All)
+        foreach (var d in this.table.All)
         {
             var c = SmartPushNotices.ClassOf(d.Content);
             if (c == SmartPushNotices.PushClass.None) continue;                    // CreatePushes: no class, no push
@@ -79,6 +139,14 @@ public sealed class SmartPushManager
 
     public int Count => pushes.Length;
     public Push Get(int id) => byId.TryGetValue(id, out var p) ? p : null;
+
+    /// <summary>Updates m_n1c (selected package index) for the push matching <paramref name="content"/>.</summary>
+    public void SelectPackage(string content, int packageIndex)
+    {
+        for (int i = 0; i < pushes.Length; i++)
+            if (string.Equals(pushes[i].Data.Content, content, StringComparison.Ordinal))
+                pushes[i].N1c = packageIndex;
+    }
 
     /// <summary>CSmartPush::vfunc_6 of the push's class.</summary>
     public int Wanted(Push p)
@@ -101,8 +169,27 @@ public sealed class SmartPushManager
             case "AutoPlayInstrument":
                 return f.HasPlayer() ? f.Instrument() : 0;                           // :1830
         }
-        return p.Class == SmartPushNotices.PushClass.AutoInteraction && f.HasPlayer() ? f.Interaction(p.Data.Content) : 0;
+        if (p.Class == SmartPushNotices.PushClass.AutoInteraction && f.HasPlayer())
+        {
+            int direct = f.Interaction(p.Data.Content);
+            if (direct != 0) return direct;
+            return ResolveAutoInteractionRecipe(p) != 0 ? 1 : 0;                     // :1206, :1261
+        }
+        return 0;
     }
+
+    int ResolveAutoInteractionRecipe(Push p)
+    {
+        string c = p.Data.Content;
+        if (c is "AutoGathering" or "AutoMining" or "AutoGatheringBuff" or "AutoMiningBuff")
+            return field.FindNearbyGatheringRecipe?.Invoke(p.Data.ActionValue) ?? 0;
+        if (c is "AutoBreeding" or "AutoFarming" or "AutoBreedingBuff" or "AutoFarmingBuff")
+            return field.FindNearbyFunctionCubeRecipe?.Invoke(p.Data.ActionValue) ?? 0;
+        return 0;
+    }
+
+    static bool IsBuffItemContent(string content) =>
+        content is "AutoGatheringBuff" or "AutoMiningBuff" or "AutoBreedingBuff" or "AutoFarmingBuff";
 
     /// <summary>The player rides, on a ridee whose type is neither 1 nor 2 (the shared head of the riding pushes' vfunc_6).</summary>
     static bool RidesWater(SmartPushField f)
@@ -112,10 +199,11 @@ public sealed class SmartPushManager
         return t != 1 && t != 2;
     }
 
-    /// <summary>UpdatePushes: without the strip's entity nothing happens; at most once per 100 ms each push is compared with
-    /// what the field wants, and a change removes or adds its button. A failed add keeps the old state.</summary>
-    /// <summary>STILL-OPEN: the client calls push->vfunc_2() after each push of every poll (smartpushmanager.cpp:120), which
-    /// AutoFishing (:413) and AutoPlayInstrument (:647) use to renew themselves; it is not ported, so those two do not renew.</summary>
+    /// <summary>
+    /// UpdatePushes (@0x140dd8440, smartpushmanager.cpp:90-122): without the strip's entity nothing happens; at most once
+    /// per 100 ms each push is compared with what the field wants, a change removes or adds its button (failed add keeps
+    /// the old state), then push->vfunc_2() runs auto-renewal (:120). Allocates 0 bytes when idle.
+    /// </summary>
     public void Update(uint nowMs)
     {
         if (Strip == null || !Strip.Ready) return;
@@ -136,7 +224,131 @@ public sealed class SmartPushManager
                     if (!AddToStrip(p)) p.State = old;
                 }
             }
+            TickRenewal(p);                                                          // smartpushmanager.cpp:120
         }
+    }
+
+    /// <summary>CSmartPush::vfunc_2 auto-renewal for AutoFishing (:413) and AutoPlayInstrument (:647).</summary>
+    void TickRenewal(Push p)
+    {
+        string c = p.Data.Content;
+        if (c == "AutoFishing") TickAutoFishingRenewal(p);
+        else if (c == "AutoPlayInstrument") TickAutoInstrumentRenewal(p);
+    }
+
+    /// <summary>CSmartPushAutoFishing::vfunc_2 (@0x140dcf960, smartpush.cpp:413-454).</summary>
+    void TickAutoFishingRenewal(Push p)
+    {
+        if (!field.HasPlayer() || !field.FishingAllowed()) return;
+        bool hasBuff = field.EventBuff(1);
+        if (p.WasActive && !hasBuff)
+        {
+            int count = field.GetAutoFishingCount();
+            if (count > 0)
+            {
+                string pkgName = field.AutoFishingPackageName();
+                var pkg = table.GetPackage(pkgName, p.N1c);
+                if (pkg == null)
+                {
+                    field.SetAutoFishingCount?.Invoke(0);
+                    field.ShowSimpleBox?.Invoke(common("s_msg_autofishing_extend_merat_warn"));
+                    return;
+                }
+                if (CanPayPackage(pkg, p.Id, field.Sale("AutoFishing")))
+                {
+                    field.SetAutoFishingCount?.Invoke(count - 1);
+                    notices.Answer(p.Id, p.N1c, true);
+                    string dur = table.GetPackageDurationText(pkgName, p.N1c, field.FormatCommon);
+                    field.ShowSystemNotice?.Invoke(ClientFormat.Format(common("s_msg_autofishing_extend_complete"), dur));
+                }
+                else
+                {
+                    field.SetAutoFishingCount?.Invoke(0);
+                    NotifyCannotPay(pkg);
+                }
+            }
+        }
+        p.WasActive = hasBuff;
+    }
+
+    /// <summary>CSmartPushAutoPlayInstrument::vfunc_2 (@0x140dd0d50, smartpush.cpp:647-706).</summary>
+    void TickAutoInstrumentRenewal(Push p)
+    {
+        if (!field.HasPlayer()) return;
+        int instState = field.Instrument();
+        if (instState == 0) return;
+        bool ensembleOn = instState == 2;
+        if (p.WasActive && !ensembleOn)
+        {
+            uint count = field.GetAutoInstrumentCount();
+            if (count > 0)
+            {
+                string pkgName = field.AutoInstrumentPackageName();
+                var pkg = table.GetPackage(pkgName, p.N1c);
+                if (pkg != null && CanPayPackage(pkg, p.Id, field.Sale("AutoPlayInstrument")))
+                {
+                    field.SetAutoInstrumentCount?.Invoke(count - 1);
+                    notices.Answer(p.Id, p.N1c, true);
+                    string dur = table.GetPackageDurationText(pkgName, p.N1c, field.FormatCommon);
+                    field.ShowSystemNotice?.Invoke(ClientFormat.Format(common("s_msg_auto_play_instrument_extend_complete"), dur));
+                }
+                else
+                {
+                    if (PackageCurrencyKind(pkg) == 2)
+                    {
+                        field.SetAutoInstrumentCount?.Invoke(0);
+                        field.ShowLackMerat?.Invoke();
+                    }
+                    else
+                    {
+                        field.ShowLackMeso?.Invoke();
+                    }
+                }
+            }
+        }
+        else if (!p.WasActive && !ensembleOn)
+        {
+            if (field.GetAutoInstrumentCount() == 0 && field.IsSystemShopOpen())
+            {
+                field.CloseSystemShop?.Invoke();
+                field.ShowSystemNotice?.Invoke(common("s_msg_auto_play_instrument_end"));
+            }
+        }
+        else if (p.WasActive && ensembleOn)
+        {
+            if (field.PlayInstrumentAutoPlay() && !field.IsSystemShopOpen())
+                field.OpenSystemShopMode5?.Invoke();
+        }
+        p.WasActive = ensembleOn;
+    }
+
+    /// <summary>FUN_140dd06b0 / FUN_140dd1aa0 (:798): 2 for merat (or missing), 0 for meso.</summary>
+    static int PackageCurrencyKind(SmartPushTable.PricePackage pkg) =>
+        pkg == null ? 2 : pkg.Merat != 0 ? 2 : pkg.Meso != 0 ? 0 : 2;
+
+    /// <summary>CanPayPackagePrice (smartpush.cpp:530, :812): applies sale rate (price -= price * sale / 10000).</summary>
+    bool CanPayPackage(SmartPushTable.PricePackage pkg, int pushId, uint sale)
+    {
+        if (pkg == null) return false;
+        if (pkg.Merat != 0)
+        {
+            long price = pkg.Merat;
+            if (sale != 0) price -= (price * (long)sale) / 10000;
+            return field.CanPayMerat?.Invoke(price, field.FirstUseRedMerat(pushId)) ?? true;
+        }
+        if (pkg.Meso != 0)
+        {
+            long price = pkg.Meso;
+            if (sale != 0) price -= (price * (long)sale) / 10000;
+            return field.CanPayMeso?.Invoke(price) ?? true;
+        }
+        return true;
+    }
+
+    void NotifyCannotPay(SmartPushTable.PricePackage pkg)
+    {
+        if (PackageCurrencyKind(pkg) == 2) field.ShowLackMerat?.Invoke();
+        else field.ShowLackMeso?.Invoke();
     }
 
     bool AddToStrip(Push p)
@@ -190,17 +402,75 @@ public sealed class SmartPushManager
         return "";
     }
 
-    /// <summary>OnPushClicked (:125) then the push's vfunc_3. The base (smartpush.cpp:285): a free push answers at once; one
-    /// with a merat price asks first: a type 0x20 box with SetButtonPreset(1) (yes / no), Enter off (FUN_141a024a0(0)) and
-    /// the callback FUN_140dcf800, where yes (0) answers (:296-301). The toggle (:2a80) always answers with accept false.
-    /// STILL-OPEN: SetBuff(m_nActionValue, 1, "") puts the effect's buff in the box; the box record has no buff list.
-    /// STILL-OPEN: AutoFishing / AutoPlayInstrument / AutoInteraction override vfunc_3 with their package and item boxes
-    /// (the fishing and instrument managers, the inventory and the mastery tables are not wired); they answer as the base.</summary>
+    /// <summary>
+    /// OnPushClicked (smartpushmanager.cpp:125) dispatching to each push class's vfunc_3:
+    /// - Toggle: immediate Answer(false) (:2a80).
+    /// - AutoFishing (:457) / AutoPlayInstrument (:709) when packages exist: type 0x24 package confirm box.
+    /// - AutoInteraction buff items (:1375, :1417) when buff probe wired: type 1 buff item confirm box.
+    /// - AutoInteraction gather/farm (:1119) when nearby probe wired: type 0x26 count confirm box.
+    /// - Base (:285): free pushes answer immediately; priced pushes show type 0x20 yes/no box.
+    /// </summary>
     public void OnPushClicked(int id)
     {
         var p = Get(id);
         if (p == null) return;
-        if (p.Class == SmartPushNotices.PushClass.Toggle || p.Data.RequireMerat == 0) { notices.Answer(p.Id, p.N1c, false); return; }
+        if (p.Class == SmartPushNotices.PushClass.Toggle) { notices.Answer(p.Id, p.N1c, false); return; }
+
+        if (p.Data.Content == "AutoFishing" && table.GetPackageCount(field.AutoFishingPackageName()) > 0)
+        {
+            ShowAutoActionConfirm(p, field.AutoFishingPackageName(), "s_auto_action_fishing",
+                field.FormatCommon?.Invoke(0xc68, Array.Empty<object>()) ?? common("s_system_autofishing_extend"),
+                field.FirstUseRedMerat(1), field.Sale("AutoFishing"),
+                (pkgIdx, extendChecked) =>
+                {
+                    p.N1c = pkgIdx;
+                    var pkg = table.GetPackage(field.AutoFishingPackageName(), pkgIdx);
+                    if (!CanPayPackage(pkg, p.Id, field.Sale("AutoFishing")))
+                    {
+                        field.SetAutoFishingCount?.Invoke(0);
+                        NotifyCannotPay(pkg);
+                        return;
+                    }
+                    notices.Answer(p.Id, p.N1c, false);
+                    field.SetAutoFishingCount?.Invoke(extendChecked ? (int)field.ExtendAutoFishMaxCount() : 0);
+                });
+            return;
+        }
+        if (p.Data.Content == "AutoPlayInstrument" && table.GetPackageCount(field.AutoInstrumentPackageName()) > 0)
+        {
+            ShowAutoActionConfirm(p, field.AutoInstrumentPackageName(), "s_auto_action_play_instrument",
+                common("s_system_auto_play_instrument_extend"),
+                field.FirstUseRedMerat(4), field.Sale("AutoPlayInstrument"),
+                (pkgIdx, extendChecked) =>
+                {
+                    p.N1c = pkgIdx;
+                    var pkg = table.GetPackage(field.AutoInstrumentPackageName(), pkgIdx);
+                    if (!CanPayPackage(pkg, p.Id, field.Sale("AutoPlayInstrument")))
+                    {
+                        field.SetAutoInstrumentCount?.Invoke(0);
+                        NotifyCannotPay(pkg);
+                        return;
+                    }
+                    notices.Answer(p.Id, p.N1c, false);
+                    field.SetAutoInstrumentCount?.Invoke(extendChecked ? field.ExtendAutoInstrumentMaxCount() : 0);
+                });
+            return;
+        }
+        if (p.Class == SmartPushNotices.PushClass.AutoInteraction)
+        {
+            if (IsBuffItemContent(p.Data.Content) && field.FindBestBuffItemId != null)
+            {
+                ShowBuffItemConfirm(p);
+                return;
+            }
+            if (!IsBuffItemContent(p.Data.Content) && (field.FindNearbyGatheringRecipe != null || field.FindNearbyFunctionCubeRecipe != null))
+            {
+                ShowAutoInteractionConfirm(p);
+                return;
+            }
+        }
+
+        if (p.Data.RequireMerat == 0) { notices.Answer(p.Id, p.N1c, false); return; }
         var box = MessageBoxQueue.CreateWithCallback(Description(p), 0x20, (result, _) =>
         {
             if (result == 0) notices.Answer(p.Id, p.N1c, false);                       // FUN_140dcf800
@@ -208,6 +478,98 @@ public sealed class SmartPushManager
         });
         box.SetButtonPreset(1);                                                       // :296 yes / no
         box.EnterAllowed = false;                                                     // :301 FUN_141a024a0(0)
+        notices.ShowBox?.Invoke(box);
+    }
+
+    void ShowAutoActionConfirm(Push p, string packageName, string actionNameKey, string checkboxText,
+        bool firstUseRedMerat, uint saleRate, Action<int, bool> onConfirm)
+    {
+        var pkgs = table.GetPackages(packageName);
+        var box = MessageBoxQueue.CreateWithCallback("", 0x24, (result, b) =>
+        {
+            if (result != 0) return true;
+            int idx = int.TryParse(b?.ClickedTag, out int parsed) ? parsed : p.N1c;
+            bool extend = b?.Check0Selected == true;
+            onConfirm(idx, extend);
+            return true;
+        });
+        box.SetButtonPreset(1);
+        box.EnterAllowed = false;
+        box.SetCheckbox0(checkboxText ?? "", false);
+        for (int i = 0; i < pkgs.Count; i++)
+        {
+            box.Values[$"autoActionMinute{i}"] = pkgs[i].DurationMinutes;
+            box.Values[$"autoActionMerat{i}"] = pkgs[i].Merat;
+            box.Values[$"autoActionMeso{i}"] = pkgs[i].Meso;
+        }
+        box.Values["firstUseRedMerat"] = firstUseRedMerat;
+        box.Values["actionName"] = common(actionNameKey);
+        box.Values["saleRate"] = saleRate;
+        box.Values["packageCount"] = pkgs.Count;
+        notices.ShowBox?.Invoke(box);
+    }
+
+    /// <summary>CSmartPushAutoInteraction::vfunc_3 (@0x140dd2fc0, smartpush.cpp:1119-1201).</summary>
+    void ShowAutoInteractionConfirm(Push p)
+    {
+        int recipeId = ResolveAutoInteractionRecipe(p);
+        if (recipeId == 0) return;
+        int maxCount = field.RecipeMaxGatherCount?.Invoke(recipeId) ?? 0;
+        notices.GatherCounts.TryGetValue(recipeId, out int used);
+        int avail = Math.Max(0, maxCount - used);
+        if (avail == 0)
+        {
+            field.ShowSystemNotice?.Invoke(common("s_mastery_autointeraction_none_available_count"));
+            return;
+        }
+        int have = field.CountInventoryItem?.Invoke(p.Data.RequireItemId, p.Data.RequireItemTag) ?? 0;
+        if (have == 0)
+        {
+            string itemName = field.ItemName?.Invoke(p.Data.RequireItemId) ?? "";
+            field.ShowSystemNotice?.Invoke(ClientFormat.Format(common("s_mastery_autointeraction_lack_item"), itemName));
+            return;
+        }
+        int useCount = Math.Min(have, avail);
+        string lower = p.Data.Content.ToLowerInvariant();
+        string recipeName = field.RecipeName?.Invoke(recipeId) ?? "";
+        string msg = ClientFormat.Format(common($"s_mastery_{lower}_msgbox_msg"), recipeName);
+        string buffDesc = ClientFormat.Format(common($"s_mastery_{lower}_msgbox_buff"), p.Data.RequireItemId, recipeId);
+        var box = MessageBoxQueue.CreateWithCallback(msg, 0x26, (result, b) =>
+        {
+            if (result != 0) return true;
+            string raw = (b?.ClickedTag ?? "").Replace(",", "");
+            int count = int.TryParse(raw, out int parsed) && parsed > 0 ? Math.Min(parsed, useCount) : useCount;
+            field.StartAutoInteraction?.Invoke(p.Id, count, recipeId);
+            return true;
+        });
+        box.SetButtonPreset(1);
+        box.EnterAllowed = false;
+        box.Values["buffIcon"] = p.Data.ImgPath;
+        box.Values["buffDesc"] = buffDesc;
+        box.Values["maxCount"] = useCount;
+        box.Values["requireItemId"] = p.Data.RequireItemId;
+        box.Values["requireItemCount"] = p.Data.RequireItemCount;
+        notices.ShowBox?.Invoke(box);
+    }
+
+    /// <summary>CSmartPushAutoInteractObjectBuffItem / CSmartPushAutoFunctionCubeObjectBuffItem::vfunc_3 (:1375, :1417).</summary>
+    void ShowBuffItemConfirm(Push p)
+    {
+        string lower = p.Data.Content.ToLowerInvariant();
+        int itemId = field.FindBestBuffItemId(p.Data.ActionValue);
+        if (itemId == 0)
+        {
+            string btn = common($"s_mastery_{lower}_button");
+            field.ShowSimpleBox?.Invoke(ClientFormat.Format(common("s_mastery_autointeraction_lack_buff_item"), btn));
+            return;
+        }
+        string itemName = field.ItemName?.Invoke((uint)itemId) ?? "";
+        string msg = ClientFormat.Format(common("s_mastery_autointeraction_buff_use"), itemName);
+        var box = MessageBoxQueue.CreateWithCallback(msg, 1, (result, _) =>
+        {
+            if (result == 0) field.UseBuffItem?.Invoke(itemId);
+            return true;
+        });
         notices.ShowBox?.Invoke(box);
     }
 

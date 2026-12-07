@@ -40,8 +40,15 @@ public partial class HudScene
             SetBaitId = id => fishingBaitId = id,
             GetAutoFishingCount = () => fishingAutoCount,
             SetAutoFishingCount = n => { fishingAutoCount = n; if (SystemShopDialogOpen) systemShop.RefreshFishing(); },
+            AutoFishingPackages = () => MapPackages(hudModel.Tables.SmartPush.GetPackages("AutoFishing")),
+            SelectAutoFishingPackage = idx => smartPushManager?.SelectPackage("AutoFishing", idx),
+            IsFirstUseRedMeratFishing = () => Ms2.Ui.Hud.SmartPushTable.IsFirstUseRedMerat(1, hudModel.IsFeatureEnabled(0x10c)),
             GetAutoInstrumentCount = () => instrumentAutoCount,
             SetAutoInstrumentCount = n => { instrumentAutoCount = n; if (SystemShopDialogOpen) systemShop.RefreshInstrument(); },
+            AutoInstrumentPackages = () => MapPackages(hudModel.Tables.SmartPush.GetPackages("AutoPlayInstrument")),
+            SelectAutoInstrumentPackage = idx => smartPushManager?.SelectPackage("AutoPlayInstrument", idx),
+            IsFirstUseRedMeratInstrument = () => Ms2.Ui.Hud.SmartPushTable.IsFirstUseRedMerat(4, hudModel.IsFeatureEnabled(0x10c)),
+            CanPlayEnsemble = () => instrumentManager?.Ensemble == true,
         };
         c.Unloaded += () =>
         {
@@ -58,5 +65,15 @@ public partial class HudScene
     {
         fishingAutoCount = 0;
         if (SystemShopDialogOpen) systemShop.Close();
+    }
+
+    static System.Collections.Generic.IReadOnlyList<SystemShopController.AutoActionPackage> MapPackages(
+        System.Collections.Generic.IReadOnlyList<Ms2.Ui.Hud.SmartPushTable.PricePackage> rows)
+    {
+        if (rows == null || rows.Count == 0) return System.Array.Empty<SystemShopController.AutoActionPackage>();
+        var list = new System.Collections.Generic.List<SystemShopController.AutoActionPackage>(rows.Count);
+        for (int i = 0; i < rows.Count; i++)
+            list.Add(new SystemShopController.AutoActionPackage(rows[i].DurationMinutes, rows[i].Merat, rows[i].Meso));
+        return list;
     }
 }

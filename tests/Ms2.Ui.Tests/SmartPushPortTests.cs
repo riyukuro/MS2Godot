@@ -1,0 +1,260 @@
+using System;
+using System.Collections.Generic;
+using System.Xml.Linq;
+using Ms2.Formats.Pack;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+[DataFixture]
+public sealed class SmartPushPortTests
+{
+    const string PushXml = "<ms2>" +
+        "<push id='1' content='AutoFishing' actionType='additionalEffect' actionValue='70000001' requireMerat='0' imgPath='fish.png'/>" +
+        "<push id='4' content='AutoPlayInstrument' actionType='additionalEffect' actionValue='70000004' requireMerat='0' imgPath='inst.png'/>" +
+        "<push id='5' content='AutoMining' actionType='autoInteraction' actionValue='2' requireMerat='0' requireItem='30000100:pick,1,1' imgPath='mine.png'/>" +
+        "<push id='6' content='AutoFarming' actionType='autoInteraction' actionValue='3' requireMerat='0' requireItem='30000200:,1,1' imgPath='farm.png'/>" +
+        "<push id='7' content='AutoMiningBuff' actionType='autoInteraction' actionValue='2' requireMerat='0' imgPath='minebuff.png'/>" +
+        "</ms2>";
+
+    const string PackageXml = "<ms2>" +
+        "<package content='AutoFishing' id='0' duration='30' merat='100' meso='0'/>" +
+        "<package content='AutoFishing' id='1' duration='60' merat='0' meso='50000'/>" +
+        "<package content='AutoPlayInstrument' id='0' duration='90' merat='200' meso='0'/>" +
+        "</ms2>";
+
+    sealed class FakeStrip : ISmartPushStrip
+    {
+        public bool Ready => true;
+        public readonly List<int> Added = new();
+        public readonly List<int> Removed = new();
+        public bool AddPush(SmartPushView v) { Added.Add(v.Id); return true; }
+        public bool RemovePush(int id) { Removed.Add(id); return true; }
+    }
+
+    static SmartPushTable MakeTable() =>
+        new(XDocument.Parse(PushXml), _ => true, XDocument.Parse(PackageXml));
+
+    [Test]
+    public void SmartPushTable_ParsesPackagesAndFormatsDuration()
+    {
+        var t = MakeTable();
+        Assert.That(t.GetPackageCount("AutoFishing"), Is.EqualTo(2));
+        Assert.That(t.GetPackageMerat("AutoFishing", 0), Is.EqualTo(100));
+        Assert.That(t.GetPackageDurationMs("AutoFishing", 0), Is.EqualTo(30 * 60 * 1000));
+        Assert.That(t.GetPackage("AutoFishing", 1)?.Meso, Is.EqualTo(50000));
+
+        string Fmt(int id, object[] a) => id switch { 0x97f => $"{a[0]}h{a[1]}m", 0x97d => $"{a[0]}h", 0x97c => $"{a[0]}m", _ => "" };
+        Assert.That(t.GetPackageDurationText("AutoFishing", 0, Fmt), Is.EqualTo("30m"));
+        Assert.That(t.GetPackageDurationText("AutoFishing", 1, Fmt), Is.EqualTo("1h"));
+        Assert.That(t.GetPackageDurationText("AutoPlayInstrument", 0, Fmt), Is.EqualTo("1h30m"));
+
+        Assert.That(SmartPushTable.IsFirstUseRedMerat(1, true), Is.True);
+        Assert.That(SmartPushTable.IsFirstUseRedMerat(4, true), Is.True);
+        Assert.That(SmartPushTable.IsFirstUseRedMerat(5, true), Is.False);
+        Assert.That(SmartPushTable.IsFirstUseRedMerat(1, false), Is.False);
+    }
+
+    [Test]
+    public void AutoInteraction_DetectsNearbyGatheringAndFunctionCubeAndShowsConfirmBox()
+    {
+        var t = MakeTable();
+        var boxes = new List<MessageBoxData>();
+        var systemNotices = new List<string>();
+        var started = new List<(int PushId, int Count, int RecipeId)>();
+        var notices = new SmartPushNotices(t, k => k, (_, _) => "") { ShowBox = boxes.Add };
+
+        int nearbyGather = 0, nearbyCube = 0, itemCount = 3, maxGather = 5;
+        var field = new SmartPushField
+        {
+            HasPlayer = () => true,
+            FindNearbyGatheringRecipe = kind => kind == 2 ? nearbyGather : 0,
+            FindNearbyFunctionCubeRecipe = kind => kind == 3 ? nearbyCube : 0,
+            RecipeName = r => $"Ore{r}",
+            RecipeMaxGatherCount = _ => maxGather,
+            CountInventoryItem = (_, _) => itemCount,
+            ItemName = id => $"Item{id}",
+            ShowSystemNotice = systemNotices.Add,
+            StartAutoInteraction = (id, count, recipe) => started.Add((id, count, recipe)),
+        };
+
+        var strip = new FakeStrip();
+        var mgr = new SmartPushManager(t, notices, k => k switch
+        {
+            "s_mastery_automining_msgbox_msg" => "Mine {0}",
+            "s_mastery_automining_msgbox_buff" => "Use {0} for {1}",
+            "s_mastery_autointeraction_lack_item" => "Lack {0}",
+            "s_mastery_autointeraction_none_available_count" => "NoCount",
+            _ => k,
+        }, field) { Strip = strip };
+
+        mgr.Update(100);
+        Assert.That(strip.Added, Is.Empty);
+
+        nearbyGather = 401;
+        nearbyCube = 502;
+        mgr.Update(200);
+        Assert.That(strip.Added, Is.EquivalentTo(new[] { 5, 6, 7 }));
+
+        // Click AutoMining -> 0x26 box with maxCount = min(3, 5) = 3
+        mgr.OnPushClicked(5);
+        Assert.That(boxes, Has.Count.EqualTo(1));
+        Assert.That(boxes[0].Type, Is.EqualTo(0x26));
+        Assert.That(boxes[0].Values["maxCount"], Is.EqualTo(3));
+        boxes[0].ClickedTag = "2";
+        boxes[0].Callback(0, boxes[0]);
+        Assert.That(started, Is.EqualTo(new[] { (5, 2, 401) }));
+
+        // Lack item shows notice and no box
+        itemCount = 0;
+        mgr.OnPushClicked(5);
+        Assert.That(boxes, Has.Count.EqualTo(1));
+        Assert.That(systemNotices, Has.Some.EqualTo("Lack Item30000100"));
+
+        // Zero available count shows notice
+        itemCount = 3;
+        notices.GatherCounts[401] = 5;
+        mgr.OnPushClicked(5);
+        Assert.That(systemNotices, Has.Some.EqualTo("NoCount"));
+    }
+
+    [Test]
+    public void AutoFishingAndInstrument_RenewOnBuffDropAndConfirmWith0x24Box()
+    {
+        var t = MakeTable();
+        var boxes = new List<MessageBoxData>();
+        var sent = new List<(int Id, int Pkg, bool AutoRenew)>();
+        var sysNotices = new List<string>();
+        int lackMerat = 0;
+        var notices = new SmartPushNotices(t, k => k, (_, _) => "")
+        {
+            ShowBox = boxes.Add,
+            SendAnswer = (id, pkg, auto) => sent.Add((id, pkg, auto)),
+        };
+
+        bool fishBuff = true, canPay = true;
+        int fishCount = 2;
+        int instState = 2;
+        uint instCount = 1;
+        bool shopOpen = false;
+        int shopOpened = 0, shopClosed = 0;
+
+        var field = new SmartPushField
+        {
+            HasPlayer = () => true,
+            FishingAllowed = () => true,
+            EventBuff = type => type == 1 && fishBuff,
+            Instrument = () => instState,
+            GetAutoFishingCount = () => fishCount,
+            SetAutoFishingCount = n => fishCount = n,
+            GetAutoInstrumentCount = () => instCount,
+            SetAutoInstrumentCount = n => instCount = n,
+            IsSystemShopOpen = () => shopOpen,
+            OpenSystemShopMode5 = () => { shopOpen = true; shopOpened++; },
+            CloseSystemShop = () => { shopOpen = false; shopClosed++; },
+            CanPayMerat = (_, _) => canPay,
+            CanPayMeso = _ => canPay,
+            ShowLackMerat = () => lackMerat++,
+            ShowSystemNotice = sysNotices.Add,
+            FormatCommon = (id, a) => id switch { 0x97c => $"{a[0]}m", 0x97d => $"{a[0]}h", 0x97f => $"{a[0]}h{a[1]}m", 0xc68 => "Extend", _ => "" },
+        };
+
+        var mgr = new SmartPushManager(t, notices, k => k switch
+        {
+            "s_msg_autofishing_extend_complete" => "fish+{0}",
+            "s_msg_auto_play_instrument_extend_complete" => "inst+{0}",
+            "s_msg_auto_play_instrument_end" => "inst_end",
+            _ => k,
+        }, field) { Strip = new FakeStrip() };
+
+        // Click AutoFishing -> 0x24 box with 2 packages
+        mgr.OnPushClicked(1);
+        Assert.That(boxes, Has.Count.EqualTo(1));
+        Assert.That(boxes[0].Type, Is.EqualTo(0x24));
+        Assert.That(boxes[0].Values["packageCount"], Is.EqualTo(2));
+        boxes[0].ClickedTag = "0";
+        boxes[0].Check0Selected = true;
+        boxes[0].Callback(0, boxes[0]);
+        Assert.That(sent, Is.EqualTo(new[] { (1, 0, false) }));
+        Assert.That(fishCount, Is.EqualTo(10));
+
+        // Prime WasActive = true for both fishing and instrument
+        fishCount = 2;
+        mgr.Update(100);
+        Assert.That(mgr.Get(1).WasActive, Is.True);
+        Assert.That(mgr.Get(4).WasActive, Is.True);
+
+        // Both buffs drop -> vfunc_2 auto-renews both with autoRenew = true
+        fishBuff = false;
+        instState = 1;
+        mgr.Update(200);
+        Assert.That(fishCount, Is.EqualTo(1));
+        Assert.That(instCount, Is.EqualTo(0u));
+        Assert.That(sent, Has.Member((1, 0, true)));
+        Assert.That(sent, Has.Member((4, 0, true)));
+        Assert.That(sysNotices, Has.Member("fish+30m"));
+        Assert.That(sysNotices, Has.Member("inst+1h30m"));
+
+        // Insufficient merat zeroes count and calls ShowLackMerat
+        fishBuff = true;
+        mgr.Update(300);
+        fishBuff = false;
+        canPay = false;
+        mgr.Update(400);
+        Assert.That(fishCount, Is.EqualTo(0));
+        Assert.That(lackMerat, Is.EqualTo(1));
+
+        // Instrument idle with count 0 closes open system shop
+        shopOpen = true;
+        mgr.Update(500);
+        Assert.That(shopClosed, Is.EqualTo(1));
+        Assert.That(sysNotices, Has.Member("inst_end"));
+    }
+
+    [Test]
+    public void BuffItemPush_ShowsLackBoxOrType1ConfirmAndUsesItem()
+    {
+        var t = MakeTable();
+        var boxes = new List<MessageBoxData>();
+        var simpleBoxes = new List<string>();
+        var used = new List<int>();
+        var notices = new SmartPushNotices(t, k => k, (_, _) => "") { ShowBox = boxes.Add };
+
+        int bestItem = 0;
+        var field = new SmartPushField
+        {
+            HasPlayer = () => true,
+            FindBestBuffItemId = _ => bestItem,
+            ItemName = id => $"Buff{id}",
+            ShowSimpleBox = simpleBoxes.Add,
+            UseBuffItem = used.Add,
+        };
+        var mgr = new SmartPushManager(t, notices, k => k switch
+        {
+            "s_mastery_autointeraction_lack_buff_item" => "NoBuff:{0}",
+            "s_mastery_autointeraction_buff_use" => "Use:{0}",
+            "s_mastery_autominingbuff_button" => "MineBuff",
+            _ => k,
+        }, field);
+
+        mgr.OnPushClicked(7);
+        Assert.That(simpleBoxes, Is.EqualTo(new[] { "NoBuff:MineBuff" }));
+
+        bestItem = 20000999;
+        mgr.OnPushClicked(7);
+        Assert.That(boxes, Has.Count.EqualTo(1));
+        Assert.That(boxes[0].Type, Is.EqualTo(1));
+        Assert.That(boxes[0].Msg, Is.EqualTo("Use:Buff20000999"));
+        boxes[0].Callback(0, boxes[0]);
+        Assert.That(used, Is.EqualTo(new[] { 20000999 }));
+    }
+
+    [Test, GameData]
+    public void GameTables_LoadsAutoActionPricePackagesOnGameData()
+    {
+        var tables = new GameTables(TestData.Packs(DataSets.Dir()), "en");
+        Assert.That(tables.SmartPush.GetPackageCount("AutoFishing"), Is.GreaterThan(0));
+        Assert.That(tables.SmartPush.GetPackageCount("AutoPlayInstrument"), Is.GreaterThan(0));
+    }
+}

@@ -1415,7 +1415,10 @@ public sealed partial class GameTables
     /// <summary>CSmartPushTable (Table/smartPush.xml, smartpushtable.cpp:105), read on first use. GetXmlPath looks in the locale
     /// folder first, as for multicontrol above; the packs hold the file only as table/kr/smartpush.xml.</summary>
     public Hud.SmartPushTable SmartPush => smartPush ??= packs == null ? Hud.SmartPushTable.Empty
-        : new Hud.SmartPushTable(Xml(TablePath.Resolve(packs, "smartpush.xml") ?? "table/smartpush.xml"), e => FeatureElements.IsAvailable(packs, e));
+        : new Hud.SmartPushTable(
+            Xml(TablePath.Resolve(packs, "smartpush.xml") ?? "table/smartpush.xml"),
+            e => FeatureElements.IsAvailable(packs, e),
+            Xml(TablePath.Resolve(packs, "autoactionpricepackage.xml") ?? "table/autoactionpricepackage.xml"));
     Ms2.Ui.Items.ItemEnchantTransformTable enchantTransform;
     /// <summary>CItemEnchantTransformTable (GetXmlPath("Table", "ItemEnchantTransform.xml"), the locale folder first as for
     /// smartPush above), read on first use.</summary>
