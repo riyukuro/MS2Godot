@@ -250,11 +250,11 @@ public partial class Player
         // then UpdatePhaseFromInput, MoveByPhase, FUN_1417bda60
         UpdateClimbPhase(input);
         ClimbMoveByPhase(dt);
-        if (State != MoveState.Climb) return;
-        ClimbCheck();
-        if (State != MoveState.Climb) return;
-        // vfunc_3 ends with GetHitReport()->FUN_140cfaf30() (state.cpp:1078-1079): the climb's moves leave no report
+        if (State == MoveState.Climb) ClimbCheck();
+        // vfunc_3 ends with GetHitReport()->FUN_140cfaf30() (state.cpp:1078-1079), also when MoveByPhase or the check left the state:
+        // the climb's moves leave no report
         ClearHitReport();
+        if (State != MoveState.Climb) return;
         ClimbSequenceEvents();
     }
 

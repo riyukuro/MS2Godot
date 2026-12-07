@@ -621,10 +621,15 @@ public partial class PlayerLadderCheck : Node3D
             Expect(false, $"climb cast down, no key: after TakeDown ({i} frames) {pc.State}, want Climb Hang");
             return;
         }
+        // vfunc_3 clears the hit report on every frame, also the one that leaves the state (state.cpp:1078-1079)
+        var hitGroup = typeof(Player).GetField("hitGroup", BindingFlags.Instance | BindingFlags.NonPublic);
+        hitGroup.SetValue(pc, 5);
         int hang = 0;
         for (; hang < 30 && pc.State == Player.MoveState.Climb; hang++) Steps(1);
         Expect(hang == 1 && pc.State != Player.MoveState.Climb,
             $"climb cast down, no key: the climb ended after {hang} Hang frames in {pc.State}, want 1 (the first Hang frame's wall test)");
+        Expect((int)hitGroup.GetValue(pc) == -1,
+            $"climb cast down, no key: the hit report's group {hitGroup.GetValue(pc)} after the frame that left the climb ({pc.State}), want -1 (cleared)");
         Steps(120);
     }
 
