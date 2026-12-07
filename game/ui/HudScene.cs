@@ -529,6 +529,25 @@ public partial class HudScene : Node, IUiStageHost
 
     readonly List<MovieDialog> resizing = new();
 
+    /// <summary>UISwfEntityManager::ResetLayout (@0x1422d21b0, uiswfentitymanager.cpp:384): calls each loaded movie's
+    /// default layout pass (UISwfEntity::vfunc_19 -> vfunc_43) and realigns world UI layers.</summary>
+    void ResetAllUiLayouts()
+    {
+        if (!IsInsideTree()) return;
+        resizing.Clear();
+        CollectMovies(this, resizing);
+        foreach (var m in new[] { MessageBoxLayer.LayerMovie, TooltipLayer.LayerMovie })
+            if (m != null && m.IsInsideTree()) resizing.Add(m);
+        for (int i = 0; i < resizing.Count; i++) resizing[i].LayoutLoaded();
+        resizing.Clear();
+        var window = ScreenMode.PixelSize(GetWindow());
+        damageEffect?.Align(window);
+        playerNameTag?.Resize(window);
+        playerBar?.Resize(window);
+        epGauge?.Resize(window);
+        damageText?.Resize(window);
+    }
+
     /// <summary>The scene's loaded movies (GFxManager's m_mapMovies), in tree order. The field's own movies follow its
     /// viewport themselves (NpcEmoticons), so the field is not walked; the message box and tooltip layers, under the root,
     /// are added by <see cref="Relayout"/>.</summary>
@@ -556,6 +575,7 @@ public partial class HudScene : Node, IUiStageHost
         uiRoot.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         layer.AddChild(uiRoot);
         var window = GetViewport().GetVisibleRect().Size;
+        UiScale.SetOptionScale(GameOptions.Current.InterfaceOption.UIScale);
         u = UiScale.For(window);
         layer.Offset = UiScale.MovieOrigin;                                  // the movies' viewport (GFxMovie::vfunc_7)
         var constants = Ms2.Ui.FeatureElements.Constants(assets.Packs);
@@ -923,7 +943,24 @@ public partial class HudScene : Node, IUiStageHost
     void EnsureOptionHost()
     {
         if (optionDialog != null) return;
-        optionHost = new GameOptionHost(this, assets.Packs, commonStrings) { DamageEffectAlpha = a => damageEffect?.SetAlpha(a), MonsterGaugeValueShown = show => TargetBar?.SetHpTextVisible(show), OnlyMyEffectToMonster = only => TargetBar?.SetBuffFilter(only), FrameRateShown = ShowPerformance, MouseControlApplied = on => { (field ?? FindField(this))?.SetMouseControl(on); upperHudSide?.SetMouseMode(on); }, IndividualMeterShown = ShowIndividualDps, ChaosMeterShown = ShowChaosDps };
+        optionHost = new GameOptionHost(this, assets.Packs, commonStrings)
+        {
+            DamageEffectAlpha = a => damageEffect?.SetAlpha(a),
+            MonsterGaugeValueShown = show => TargetBar?.SetHpTextVisible(show),
+            OnlyMyEffectToMonster = only => TargetBar?.SetBuffFilter(only),
+            ExpValueShown = show =>
+            {
+                (expBarMovie?.Host?.Controller as Ms2.Ui.Hud.ExpBarController)?.SetPointVisible(show);
+                adventureBar?.SetPointVisible(show);
+            },
+            FrameRateShown = ShowPerformance,
+            MouseControlApplied = on => { (field ?? FindField(this))?.SetMouseControl(on); upperHudSide?.SetMouseMode(on); },
+            UiLayoutReset = ResetAllUiLayouts,
+            UiScaleApplied = _ => QueueRelayout(),
+            IsInstrumentPlaying = () => instrumentManager?.Performing == true,
+            IndividualMeterShown = ShowIndividualDps,
+            ChaosMeterShown = ShowChaosDps,
+        };
         optionHost.AgreementReminder += SetAgreementReminder;
         optionHost.HasTutorial = FieldHasTutorial;
         if (hudModel?.Keys is { } k && k != KeyTable.Empty) optionHost.Keys = k;
@@ -4167,10 +4204,11 @@ public partial class HudScene : Node, IUiStageHost
         RideeAvatarLookup(playerInfoMovie);
         ui.AddChild(playerInfoMovie);
         WatchQuickSlotState();
-        ui.AddChild(expBarMovie = new MovieDialog(assets, new Ms2.Ui.Hud.ExpBarController(), hudModel, window));
+        var expBarCtrl = new Ms2.Ui.Hud.ExpBarController { ShowPoint = GameOptions.Current.StatusOption.DisplayExpValue };
+        ui.AddChild(expBarMovie = new MovieDialog(assets, expBarCtrl, hudModel, window));
         if (Ms2Godot.Net.LiveSession.Instance == null)      // live, the Prestige packets fill it (WatchPrestige)
             p.AdventureExp = (long)Math.Round(hudModel.Tables.AdventureLevelLvUpExp * data.AdventureExpPercent / 100);
-        adventureBar = new Ms2.Ui.Hud.AdventureLevelExpBarController();
+        adventureBar = new Ms2.Ui.Hud.AdventureLevelExpBarController { ShowPoint = GameOptions.Current.StatusOption.DisplayExpValue };
         // vfunc_28 OnClickBar: ToggleDialog(0x4f67) with feature 0xfb, else the older 0x4f87
         adventureBar.BarClicked += () =>
         {

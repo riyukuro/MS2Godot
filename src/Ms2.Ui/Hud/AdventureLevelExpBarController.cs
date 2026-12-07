@@ -15,8 +15,15 @@ public sealed class AdventureLevelExpBarController : UiController
 
     public const int Feature = 0xbd;
 
-    /// <summary>CGameOption status m_bShowPoint: the percent label on the bar.</summary>
+    /// <summary>CGameOption status m_bDisplayExpValue: the percent label on the bar.</summary>
     public bool ShowPoint = true;
+
+    /// <summary>UIAdventureLevelExpBar::SetPointVisible (gameoptionstruct.cpp:1016): toggles m_point visibility.</summary>
+    public void SetPointVisible(bool visible)
+    {
+        ShowPoint = visible;
+        if (Host != null) Host.SetVisible(Host.Child("m_point"), visible);
+    }
     /// <summary>DAT_1439f8ccc: the exp bar's height (FUN_1418dd0c0 = it - 2).</summary>
     public int ExpBarHeight = 21;
 

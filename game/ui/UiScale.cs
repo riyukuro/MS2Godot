@@ -13,6 +13,13 @@ public static class UiScale
 {
     public const float DesignWidth = 1920f;
 
+    /// <summary>Active UI scale option from GameOption.Interface.UIScale (0.8..1.2, default 1.0; gameoptionstruct.cpp:398, uiservice.cpp:1191).</summary>
+    public static float OptionScale { get; private set; } = 1f;
+
+    /// <summary>Updates <see cref="OptionScale"/> (clamped to the client's 0.8..1.2 range, 1.0 if non-positive).</summary>
+    public static void SetOptionScale(float scale) =>
+        OptionScale = scale <= 0f ? 1f : Math.Clamp(scale, 0.8f, 1.2f);
+
     /// <summary>The client's viewport factor for a window width and the UI scale option (1 by default).</summary>
     public static float ViewportFactor(float width, float option = 1f)
     {
@@ -25,11 +32,17 @@ public static class UiScale
         return s * option;
     }
 
-    /// <summary>Scale at which movies are drawn.</summary>
-    public static float For(Vector2 window, float option = 1f) => 1f / ViewportFactor(window.X, option);
+    /// <summary>Scale at which movies are drawn (using <see cref="OptionScale"/>).</summary>
+    public static float For(Vector2 window) => For(window, OptionScale);
+
+    /// <summary>Scale at which movies are drawn for an explicit UI scale option.</summary>
+    public static float For(Vector2 window, float option) => 1f / ViewportFactor(window.X, option);
+
+    /// <summary>Stage size in stage units, the space movies place themselves in (using <see cref="OptionScale"/>).</summary>
+    public static Vector2 Stage(Vector2 window) => Stage(window, OptionScale);
 
     /// <summary>Stage size in stage units, the space movies place themselves in.</summary>
-    public static Vector2 Stage(Vector2 window, float option = 1f) => window / For(window, option);
+    public static Vector2 Stage(Vector2 window, float option) => window / For(window, option);
 
     /// <summary>
     /// GFxMovie::vfunc_7 (gfxmovie.cpp:146) gives every movie a viewport one pixel larger than the window on every side:
@@ -51,7 +64,10 @@ public static class UiScale
     /// Stage::stageWidthGet / stageHeightGet return the visible frame rect's size cast to SInt32, so it is truncated:
     /// 1837 x 1034 for a 1280 x 720 window.
     /// </summary>
-    public static Vector2 MovieStage(Vector2 window, float option = 1f) =>
+    public static Vector2 MovieStage(Vector2 window) => MovieStage(window, OptionScale);
+
+    /// <summary>The stage a movie sees in AS3 for an explicit UI scale option.</summary>
+    public static Vector2 MovieStage(Vector2 window, float option) =>
         ((window + new Vector2(2, 2)) / For(window, option)).Floor();
 }
 

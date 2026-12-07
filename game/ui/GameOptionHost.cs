@@ -131,7 +131,14 @@ public sealed class GameOptionHost : IGameOptionDialogHost
 
     public void SaveGameSettings() => GameOptions.Save();
     public void SaveCharacterSettings() => GameOptions.SaveCharacterSettings();
-    public void SendBuddyMode20() { }                         // no server offline
+    /// <summary>CBuddyManager::SendBuddyMode20 (@0x140ae55a0, buddymanager.cpp:243): Buddy mode 20 with auto-reject flag.</summary>
+    public Action<bool> BuddyMode20Sent;
+    public void SendBuddyMode20()
+    {
+        bool autoReject = AccountCommunity.DisableBuddyRequest;
+        if (BuddyMode20Sent != null) BuddyMode20Sent(autoReject);
+        else Net.LiveSession.Instance?.SendBuddyAutoReject(autoReject);
+    }
     public void OpenSecondaryPassword() => GD.Print("options: the secondary password dialog is not available");
 
     public GameOption.GamePad GamePad => GameOptions.GamePad;
@@ -240,14 +247,25 @@ public sealed class GameOptionHost : IGameOptionDialogHost
     public Action<bool> FrameRateShown;
     /// <summary>gameoption.cpp:1339-1342, on Apply: OpenDialog(0x4e7d) when the frame rate is shown, else CloseDialog(0x4e7d).</summary>
     public void ShowFrameRate(bool shown) => FrameRateShown?.Invoke(shown);
-    public void EnchantEffectChanged(bool on) { }             // WorldService: not ported
+    /// <summary>WorldService::FUN_141bd41d0 / FUN_141bd4260 (gameoption.cpp:1442-1448, worldservice_1.cpp:7271-7292):
+    /// toggles weapon/gear enchant effect visibility across field PCs.</summary>
+    public Action<bool> EnchantEffectToggled;
+    public void EnchantEffectChanged(bool on) => EnchantEffectToggled?.Invoke(on);
 
     public SoundFlag SoundFlag => GameOptions.SoundFlag;
-    public bool InstrumentPlaying => false;
+    /// <summary>CInstrumentManager::IsPerforming: whether the local player is currently performing an instrument.</summary>
+    public Func<bool> IsInstrumentPlaying;
+    public bool InstrumentPlaying => IsInstrumentPlaying?.Invoke() ?? false;
     /// <summary>g_bAppActive: the window has the focus (<see cref="SoundMix.AppActive"/>, set by FieldAudio's focus notification).</summary>
     public bool AppActive => SoundMix.Shared.AppActive;
     public void ApplySoundVolumes(SoundVolumes volumes) => FieldAudio.ApplyVolumes(volumes);
-    public void UpdateInstrumentVolume() { }
+    /// <summary>CGameOptionSoundDefault::vfunc_10 (@0x1412585a0): refreshes active instrument volume from SoundOption.</summary>
+    public Action InstrumentVolumeUpdated;
+    public void UpdateInstrumentVolume()
+    {
+        InstrumentVolumeUpdated?.Invoke();
+        FieldAudio.ApplyVolumes(SoundVolumes.From(Options.SoundOption, InstrumentPlaying, AppActive));
+    }
 
     // ---- the Game pages --------------------------------------------------------------------------------------------
 
@@ -331,21 +349,40 @@ public sealed class GameOptionHost : IGameOptionDialogHost
     /// at once; the HUD hooks it to the active field.</summary>
     public Action<bool> MouseControlApplied;
     public void SetMouseControl(bool on) => MouseControlApplied?.Invoke(on);
-    public void ResetUiLayout() => GD.Print("options: UI layout reset (UISwfEntityManager::ResetLayout is not ported)");
-    public void UiScaleChanged(float scale) { }   // the UI scale is read from the option at layout (UiScale)
-    /// <summary>CGameOptionStatus::vfunc_10's hosted part (gameoptionstruct.cpp:1001-1010): the target HP bar's
-    /// FUN_141b4ce20 with m_bDisplayMonsterGaugeValue and FUN_141b4ceb0 with m_bDisplayOnlyMyEffectToMonster (the npcs' buff
-    /// strips' filter). STILL-OPEN: the exp bar's switch.</summary>
+    /// <summary>UISwfEntityManager::ResetLayout (@0x1422d21b0, uiswfentitymanager.cpp:384, gameoptionstruct.cpp:243,414):
+    /// resets all loaded UI dialogs back to their default layout positions.</summary>
+    public Action UiLayoutReset;
+    public void ResetUiLayout() => UiLayoutReset?.Invoke();
+    /// <summary>CGameOptionInterface::vfunc_11 (@0x141256b50, gameoptionstruct.cpp:396-401): applies the new UI scale and
+    /// triggers entity layout refresh.</summary>
+    public Action<float> UiScaleApplied;
+    public void UiScaleChanged(float scale)
+    {
+        UiScale.SetOptionScale(scale);
+        UiScaleApplied?.Invoke(scale);
+    }
+    /// <summary>CGameOptionStatus::vfunc_10's hosted part (gameoptionstruct.cpp:1001-1016): the target HP bar's
+    /// FUN_141b4ce20 with m_bDisplayMonsterGaugeValue, FUN_141b4ceb0 with m_bDisplayOnlyMyEffectToMonster, and
+    /// UIExpBar/UIAdventureLevelExpBar::SetPointVisible with m_bDisplayExpValue.</summary>
     public void ApplyStatus(GameOption.Status state)
     {
         MonsterGaugeValueShown?.Invoke(state.DisplayMonsterGaugeValue);
         OnlyMyEffectToMonster?.Invoke(state.DisplayOnlyMyEffectToMonster);
+        ExpValueShown?.Invoke(state.DisplayExpValue);
     }
     /// <summary>The HUD's UIUpperHpBar HP-number switch, null without a HUD.</summary>
     public Action<bool> MonsterGaugeValueShown;
     /// <summary>The HUD's UIUpperHpBar buff filter switch (FUN_141b4ceb0), null without a HUD.</summary>
     public Action<bool> OnlyMyEffectToMonster;
-    public void SendRideMode(bool disableSingleRiding) { }   // no server offline
+    /// <summary>The HUD's UIExpBar &amp; UIAdventureLevelExpBar point label switch (gameoptionstruct.cpp:1013-1016).</summary>
+    public Action<bool> ExpValueShown;
+    /// <summary>MyPC::SendRequestRideMode6 (@0x14152dff0, mypc.cpp:3631, gameoption.cpp:749-754): RequestRide mode 6.</summary>
+    public Action<bool> RideModeSent;
+    public void SendRideMode(bool disableSingleRiding)
+    {
+        if (RideModeSent != null) RideModeSent(disableSingleRiding);
+        else Net.LiveSession.Instance?.SendRideOption(disableSingleRiding);
+    }
 
     /// <summary>The HUD's quick slots for the input pages (the main player info's); null without a HUD.</summary>
     public IQuickSlots QuickSlots { get; set; }

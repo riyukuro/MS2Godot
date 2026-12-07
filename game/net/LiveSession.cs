@@ -1448,6 +1448,10 @@ public partial class LiveSession : Node
         BuddySends++;
         if (CommunitySteps) LastBuddySent = packet.ToString();
     }
+    /// <summary>CBuddyManager::SendBuddyMode20 (@0x140ae55a0, buddymanager.cpp:243): Buddy mode 20 with auto-reject flag.</summary>
+    public void SendBuddyAutoReject(bool disableBuddyRequest) => SendBuddy(new BuddyAutoRejectRequest(disableBuddyRequest));
+    /// <summary>MyPC::SendRequestRideMode6 (@0x14152dff0, mypc.cpp:3631): RequestRide mode 6 with disable-single-riding flag.</summary>
+    public void SendRideOption(bool disableSingleRiding) { if (game != null) Send(new RideOptionRequest((byte)(disableSingleRiding ? 1 : 0))); }
     /// <summary>CTradeManagerEx (trademanagerex_1.cpp): the trade with another player from the Trade packets (0x82,
     /// OnTrade @0x14185bd20); live only. Its sends (Trade 0x49) go out while the game connection is up. The partner is
     /// looked up in the field's users (WorldService::FUN_141bd1530): the name and the picture key.</summary>

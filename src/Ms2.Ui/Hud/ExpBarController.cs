@@ -11,8 +11,15 @@ public sealed class ExpBarController : UiController
     public override int LoadLayer => CommonDepth.ExpBar;   // m_2c = 0xf (uiexpbar.cpp:83)
     public override string TypeName => "ExpBar";        // GetTypeName @0x141931f90 (uiexpbar.cpp:94)
 
-    /// <summary>CGameOption status m_bShowPoint: the percent label on the bar.</summary>
+    /// <summary>CGameOption status m_bDisplayExpValue: the percent label on the bar.</summary>
     public bool ShowPoint = true;
+
+    /// <summary>UIExpBar::SetPointVisible (gameoptionstruct.cpp:1013): toggles m_point visibility.</summary>
+    public void SetPointVisible(bool visible)
+    {
+        ShowPoint = visible;
+        if (Host != null) Host.SetVisible(Host.Child("m_point"), visible);
+    }
 
     /// <summary>vfunc_43 (uiexpbar.cpp:188): width = screen width x movie scale (the stage width; ASDisplayObject::SetWidthFloat
     /// sets the AS width, which the CLIK component takes as its size), then ASGameEntity::vfunc_25 = Invoke("alignment")
