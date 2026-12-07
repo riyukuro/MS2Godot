@@ -165,18 +165,24 @@ public sealed class WorldMapMissionTests
     {
         uint targetField = 2000001;
         uint sentField = 0;
+        var queued = new List<string>();
         var (_, c, _, _, boxes) = OpenMap(w =>
         {
             w.FieldId = 2000062;
+            w.VisitedFields = Array.Empty<uint>();
             w.OpenValue = "missionAttack";
             w.IsMissionAttackField = id => id == targetField;
             w.RemainingMissionAttackCount = () => 3;
             w.SendMissionAttack = id => sentField = id;
+            w.TilesQueued = images => queued.AddRange(images);
         });
 
         Assert.That(c.MissionAttack, Is.True);
         var targetTile = tableBySet.Value.FindTile(targetField);
         var otherTile = tableBySet.Value.FindTile(2000062);
+        Assert.That(queued, Does.Contain(targetTile.NormalImage), "initial BuildWorldTiles prefetches NormalImage for unvisited mission-attack tile");
+        Assert.That(queued, Does.Not.Contain(targetTile.SealedImage), "initial BuildWorldTiles does not prefetch SealedImage for mission-attack tile");
+        Assert.That(queued, Does.Contain(otherTile.SealedImage), "initial BuildWorldTiles prefetches SealedImage for non-mission-attack tile");
         Assert.That(c.TileObject(targetTile)["sealed"], Is.EqualTo(false), "mission-attack tile is unsealed");
         Assert.That(c.TileObject(otherTile)["sealed"], Is.EqualTo(true), "non-mission-attack tile stays sealed");
 

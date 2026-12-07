@@ -165,12 +165,12 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         field = GetFieldToShow();
         if (Table.FindField((uint)field) is not { } f) return;
         world = Table.WorldOfField(f.Continent);
+        // uiworldmapdialog.cpp:393-396: m_170 == "missionAttack" sets m_214 before initial tiles are built
+        if (string.Equals(OpenValue, "missionAttack", StringComparison.OrdinalIgnoreCase)) missionAttack = true;
         SendRequestWorldmapMode0();
         SetFieldSearchInfo((uint)field, missionMode);
         UpdateFieldMission();
         if (missionMode) Select((uint)field);
-        // uiworldmapdialog.cpp:393-396: m_170 == "missionAttack" sets m_214 and notifies the movie with the remaining count
-        if (string.Equals(OpenValue, "missionAttack", StringComparison.OrdinalIgnoreCase)) missionAttack = true;
         if (missionAttack) Host.Invoke("setMissionAttackMode", 1, RemainingMissionAttackCount());
     }
 
@@ -629,7 +629,11 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         if (TilesQueued != null)
         {
             var images = new List<string>(queue.Count);
-            foreach (var t in queue) images.Add(visited.Contains(t.FieldId) ? t.NormalImage : t.SealedImage);
+            foreach (var t in queue)
+            {
+                bool unsealed = missionAttack ? IsMissionAttackField(t.FieldId) : visited.Contains(t.FieldId);
+                images.Add(unsealed ? t.NormalImage : t.SealedImage);
+            }
             TilesQueued(images);
         }
         Host.Invoke("precalculateSize", minX, maxX, minY, maxY);
