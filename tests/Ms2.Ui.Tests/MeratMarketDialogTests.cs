@@ -1095,6 +1095,74 @@ public partial class MeratMarketDialogTests
     }
 
     [Test, GameData]
+    public void BlueprintMarketBuyCalculateSavedQueryReportSelfCheckAndTooltip()
+    {
+        var (t, model) = Tables();
+        var sent = new List<IOutPacket>();
+        var boxes = new List<MessageBoxData>();
+        var notices = new List<string>();
+        var reports = new List<(long, string, string)>();
+        var buys = new List<MeretMarketBuy>();
+        MarketBillParam bill = null;
+        var c = new BlueprintMarketDialogController
+        {
+            Send = sent.Add,
+            ShowData = boxes.Add,
+            Notice = notices.Add,
+            Report = (id, r, s) => reports.Add((id, r, s)),
+            OpenMarketBill = b => bill = b,
+            PlayerName = () => "Hero",
+            AccountId = () => 10,
+            CharacterId = () => 20,
+            BlueBalance = () => 5000,
+        };
+        c.Purchases.Send = b => { buys.Add(b); return true; };
+
+        // SavedId sends MeretMarketFindRequest(false, id, true) (mode 0x1d) instead of blueprint search
+        c.SetSavedQuery(7777L, "MyHouse");
+        var (h, _, _) = Load(c, model);
+        c.Tick();
+        var find = sent.OfType<MeretMarketFindRequest>().Single();
+        Assert.That((find.Premium, find.Id, find.FromBlueprintMarket), Is.EqualTo((false, 7777L, true)));
+
+        // Browse populates a blueprint product; Calculate sends BlueprintBillAskRequest (RequestCube 0x42)
+        var bpProd = Blueprint(500);
+        bpProd.Ugc.ItemId = 11400003;
+        bpProd.Ugc.Price = 300;
+        bpProd.Ugc.State = 2;
+        bpProd.Ugc.User = new MeratUgcUser(0, 99, 88, "", "Architect");
+        c.OnBrowse(new MeretMarketBrowse { Mode = 0x1c, Page = 1, PerPage = 8, Count = 1, Total = 1, Products = new List<MeratProduct> { bpProd } });
+
+        sent.Clear();
+        c.CalculateBlueprint(bpProd);
+        Assert.That(sent.OfType<BlueprintBillAskRequest>().Single().BlueprintUid, Is.EqualTo(bpProd.Ugc.Blueprint.Uid));
+
+        // Calculate on a non-blueprint UGC shows error box and sends nothing
+        sent.Clear(); boxes.Clear();
+        c.CalculateBlueprint(new MeratProduct { Kind = 1, Key = new MeratKey(0, 501), Ugc = new MeratUgcProduct { Uid = 501 } });
+        Assert.That(sent, Is.Empty);
+        Assert.That(boxes.Count, Is.EqualTo(1));
+
+        // Buy opens bill; confirming sends exact MeretMarketBuy packet
+        Assert.That(c.OnCallback("OnClickBuy", new object[] { h.Obj(("productOID", "U_500")) }), Is.True);
+        Assert.That(bill, Is.Not.Null);
+        Assert.That((bill.DialogId, bill.SourceKind, bill.Gift), Is.EqualTo((0x4f7f, 1, true)));
+        bill.Buy(bill, new Dictionary<int, long>());
+        Assert.That(buys.Count, Is.EqualTo(1));
+        Assert.That((buys[0].Kind, buys[0].UgcId, buys[0].Price, buys[0].PayType), Is.EqualTo((1, 500L, 300L, 3)));
+
+        // Self-report skipped; other seller forwarded
+        c.OnCallback("OnClickReport", new object[] { "U_500", "500", "House", "Hero" });
+        Assert.That(reports, Is.Empty);
+        c.OnCallback("OnClickReport", new object[] { "U_500", "500", "House", "Architect" });
+        Assert.That(reports.Count, Is.EqualTo(1));
+
+        // Product tooltip (vfunc_49)
+        var tip = c.GetTooltip(new object[] { "U_500" });
+        Assert.That(tip, Is.Not.Null);
+    }
+
+    [Test, GameData]
     public void FreeRelistSendsNineByteMode13IdRequest()
     {
         var (t, model) = Tables();

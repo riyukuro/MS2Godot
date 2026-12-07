@@ -325,7 +325,16 @@ public partial class HudScene
             PreviewCooldownMs = () => (live?.BlueprintPreviewCooldownSeconds ?? 0) * 1000L,
             HomeItemInfo = (name, seller) => { if (HomeInfoOpen) homeInfo.SetItemInfo(name, seller); },
             Report = OpenReportDesignItem,
+            OpenMarketBill = OpenMarketBill,
+            PlayerName = () => hudModel.HasLocalPlayer ? hudModel.Player.Name : "",
+            AccountId = () => live?.OwnAccountId ?? 0,
+            CharacterId = () => live?.CharacterId ?? 0,
+            BlueBalance = () => Ms2.Ui.Shop.CurrencyWallet.Merat(hudModel.Player),
+            EmptySlotCount = bag => live?.Inventory?.Cells(bag).Count(cell => cell.Empty) ?? 0,
+            ItemTab = id => live?.Inventory?.TabOfItem(id) ?? -1,
+            InventoryTabName = bag => inventory?.Tabs.FirstOrDefault(x => x.Tab == bag).Name is { } n ? hudModel.Tables.Common("s_inventory_tab_" + n) ?? "" : "",
         };
+        if (live != null && liveShop != null) c.Purchases = liveShop.Purchases;
         Action<Ms2.Net.Packets.MeretMarketBrowse> onBrowse = c.OnBrowse;
         if (live != null) live.MeretMarketBrowseReceived += onBrowse;
         if (blueprintMarketMovie != null) { blueprintMarketMovie.Host.Unload(); blueprintMarketMovie.QueueFree(); blueprintMarketMovie = null; }

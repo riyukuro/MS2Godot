@@ -20,9 +20,9 @@ namespace Ms2.Ui.Shop;
 /// blueprint uid (<see cref="BlueprintPreviewRequest"/>).</item>
 /// </list>
 /// The opener checks feature 0xec (vfunc_75 @0x140bbb150); Enter in the focused search input searches (vfunc_13 @0x140bbad70).
-/// STILL-OPEN: the calculate button (FUN_140ec0b50, a cost dialog), the buy button (CreateBillParam with the bill dialog's
-/// blueprint rows), the saved query path (Find 0x1d), the blind targets, the product tooltip (vfunc_49) and the icon
-/// call-back of a row.
+/// Calculate sends RequestCube 0x42 (<see cref="BlueprintBillRequest"/>, FUN_140ec0b50), Buy validates UGC state/ownership/funds
+/// and opens MarketBillDialog 0x4f17 (FUN_140ec0c70), Report skips self-reports (ReportProduct), SavedId sends MeretMarketFindRequest
+/// 0x1d, GetTooltip implements vfunc_49, and OnBlindTarget refreshes a reported row.
 /// </summary>
 public sealed class BlueprintMarketDialogController : UiController
 {
@@ -62,12 +62,23 @@ public sealed class BlueprintMarketDialogController : UiController
     public Action<string, string> HomeItemInfo = (_, _) => { };
     public Action<MessageBoxData> ShowData = d => MessageBoxQueue.Show(d);
     public Func<long> Clock = () => Environment.TickCount64;
-    /// <summary>OnClickBuy: STILL-OPEN, the host's.</summary>
+    /// <summary>OnClickBuy observer; when <see cref="OpenMarketBill"/> is set, Buy opens the bill dialog first.</summary>
     public Action<MeratProduct> Buy = _ => { };
     /// <summary>OnClickReport (uiblueprintmarketdialog.cpp:255, uimeratmarketcommon.cpp:1223): (targetId, itemName, sellerName).</summary>
     public Action<long, string, string> Report;
-    /// <summary>OnClickCalculate (FUN_140ec0b50): STILL-OPEN, the host's.</summary>
+    /// <summary>OnClickCalculate observer (FUN_140ec0b50 sends BlueprintBillRequest 0x42 first).</summary>
     public Action<MeratProduct> Calculate = _ => { };
+    /// <summary>Host hooks for bill opening, ownership check, affordability, bag room and self-report skip.</summary>
+    public Action<MarketBillParam> OpenMarketBill;
+    public Func<string> PlayerName = () => "";
+    public Func<long> AccountId = () => 0;
+    public Func<long> CharacterId = () => 0;
+    public Func<long> BlueBalance = () => 0;
+    public Func<int, int> EmptySlotCount = _ => 99;
+    public Func<int, int> ItemTab = _ => -1;
+    public Func<int, string> InventoryTabName = _ => "";
+    public Func<long, bool> IsBlindProduct = _ => false;
+    public MeratPurchaseQueue Purchases { get; set; } = new();
 
     // ---- the search condition (CMeratMarketSchCond) -----------------------------------------------------------------
     /// <summary>m_24 the sort, m_30 the page, m_44 the page group steps back, m_3c the reset flag.</summary>
@@ -79,8 +90,16 @@ public sealed class BlueprintMarketDialogController : UiController
     int a = 0xcc, kind = 3, mask = 0xfff, c, e = 8;
     /// <summary>m_nFlags bit 1: a search is to be sent at the next frame.</summary>
     public bool SendPending { get; private set; }
-    /// <summary>The saved query (Find 0x1d); STILL-OPEN, always empty here.</summary>
+    /// <summary>The saved query (SetSavedQuery, uiblueprintmarketdialog.cpp:635 -> Find 0x1d in vfunc_72).</summary>
+    public long SavedId { get; set; }
     public string SavedText { get; set; } = "";
+
+    public void SetSavedQuery(long ugcUid, string text)
+    {
+        SavedId = ugcUid;
+        SavedText = text ?? "";
+        if (Host?.Entity != null && (SavedId != 0 || SavedText.Length > 0)) SendPending = true;
+    }
 
     /// <summary>CMeratMarketSchCond::FUN_1406a3ea0 (meratmarketbasketinfo.cpp:1936): the products of the page's group of fifteen pages
     /// of m_40 (8) rows, -1 without a page.</summary>
@@ -113,7 +132,7 @@ public sealed class BlueprintMarketDialogController : UiController
         if (search == null || input == null || sort == null) { Close(); throw new InvalidOperationException("SwfLoadError: BlueprintMarketDialog m_search / m_inputSearch / m_sort"); }
         Host.Invoke(search, "addEventListener", "buttonClick", (Func<object[], object>)(_ => { Host.RT.Guard("blueprint market search", OnSearch); return null; }), false, 0, false);
         Host.Invoke(Host.Entity, "initData", Host.Obj(("sendUnitPageCount", SendUnitPageCount)));
-        if (SavedText.Length > 0) SendPending = true;
+        if (SavedId != 0 || SavedText.Length > 0) SendPending = true;
         else ApplySearchData(Host.Invoke(Host.Entity, "getSearchData"));
     }
 
@@ -123,6 +142,8 @@ public sealed class BlueprintMarketDialogController : UiController
         search = input = sort = null;
         Products.Clear();
         SendPending = false;
+        SavedId = 0;
+        SavedText = "";
         previewId = 0;                     // vfunc_26 (@0x140bbab60): the preview id and time go with the dialog
         previewAt = long.MinValue / 2;
     }
@@ -166,12 +187,20 @@ public sealed class BlueprintMarketDialogController : UiController
         SendPending = true;
     }
 
-    /// <summary>vfunc_72 (each frame): a marked search is sent. SendSearchCondition (meratmarketman.cpp:607): the page fix-up, then mode
-    /// 0x1c, or 0x69 for a text.</summary>
+    /// <summary>vfunc_72 (each frame): a marked search is sent. Saved query sends Find 0x1d (FromBlueprintMarket = true);
+    /// otherwise SendSearchCondition (meratmarketman.cpp:607): mode 0x1c, or 0x69 for a text.</summary>
     public void Tick()
     {
         if (!SendPending || Host?.Entity == null) return;
         SendPending = false;
+        if (SavedId != 0)
+        {
+            long id = SavedId;
+            SavedId = 0;
+            SavedText = "";
+            Send(new MeretMarketFindRequest(false, id, true));
+            return;
+        }
         int page = Page;
         var cond = new MeratSearchCond(a, (byte)kind, mask, (byte)Sort, Text, page, page, (byte)c, (byte)(Reset ? 1 : 0), (byte)e);
         Send(MeretMarketSearchRequest.Blueprint(MeratSearchCond.ForPage(cond, page, Back)));
@@ -225,8 +254,8 @@ public sealed class BlueprintMarketDialogController : UiController
         {
             var p = Products[i];
             if (p.Ugc?.Blueprint == null) continue;
-            var row = MeratMarketRows.Ugc(p, Model);
-            row["funcClickCalculate"] = (Func<object[], object>)(args => { Host.RT.Guard("blueprint calculate", () => OnRowClick(args, Calculate)); return null; });
+            var row = MeratMarketRows.Ugc(p, Model, isBlind: IsBlindProduct);
+            row["funcClickCalculate"] = (Func<object[], object>)(args => { Host.RT.Guard("blueprint calculate", () => OnRowClick(args, CalculateBlueprint)); return null; });
             row["funcClickModelhouse"] = (Func<object[], object>)(args => { Host.RT.Guard("blueprint model house", () => OnRowClick(args, Preview)); return null; });
             rows.Add(Host.ToAs(row));
         }
@@ -268,6 +297,108 @@ public sealed class BlueprintMarketDialogController : UiController
         Send(new BlueprintPreviewRequest(bp.Uid));
     }
 
+    /// <summary>FUN_140ec0b50 (@0x140ec0b50, uimeratmarketcommon.cpp:1119): validates blueprint and sends RequestCube 0x42.</summary>
+    public void CalculateBlueprint(MeratProduct p)
+    {
+        if (p == null || p.Kind != 1) return;
+        if (p.Ugc?.Blueprint is not { Uid: > 0 } bp)
+        {
+            ShowData(MessageBoxQueue.Create(0, Key("s_meratmarket_error_ugc_calculate_invalid_blueprint_item"), null, ""));
+            return;
+        }
+        Send(new BlueprintBillAskRequest(bp.Uid));
+        Calculate?.Invoke(p);
+    }
+
+    /// <summary>OnClickBuy (@0x140bbd990, uiblueprintmarketdialog.cpp:754) + FUN_140ec0c70 (uimeratmarketcommon.cpp:1139):
+    /// validates UGC state, own-item refusal and affordability, then opens MarketBillDialog (0x4f17).</summary>
+    public bool BuyBlueprint(MeratProduct p)
+    {
+        if (p is not { Kind: 1, Ugc: { Blueprint: not null } u }) return false;
+        if (!ValidateBlueprintBuy(u)) return false;
+        if (OpenMarketBill != null)
+        {
+            var data = Model?.Tables.Items.Get(u.ItemId);
+            var preview = data != null ? Ms2.Ui.Items.Item.Create(data, data.Rank) : null;
+            var icon = new List<(string, object)>();
+            if (preview != null && Model != null) Ms2.Ui.Items.ItemSlot.Build(icon, preview, Model.HasLocalPlayer, 0x415, Model, Model.ItemSlotSources);
+            var row = new MarketBillRow
+            {
+                ItemId = u.ItemId,
+                Name = MeratMarketRows.ProductName(p, Model),
+                Icon = icon,
+                Price = u.Price,
+                PrevPrice = u.Price,
+                PayType = 3,
+                SerialId = (int)p.Key.UgcId,
+                MarketProduct = p,
+                EnableGift = true,
+            };
+            var param = new MarketBillParam { Type = 1, DialogId = UiId, Currency = 3, SourceKind = 1, Gift = true };
+            param.Rows.Add(row);
+            param.Buy = (pa, _) => QueueBlueprintBuy(pa, false, "", "");
+            param.GiftBuy = (pa, _, name, msg) => QueueBlueprintBuy(pa, true, name, msg);
+            OpenMarketBill(param);
+        }
+        Buy?.Invoke(p);
+        return true;
+    }
+
+    bool ValidateBlueprintBuy(MeratUgcProduct u)
+    {
+        if (u.State == 4) { ShowData(MessageBoxQueue.Create(0, Model?.Tables.Common(0xa15) ?? "", null, "")); return false; }
+        if (u.State == 3) { ShowData(MessageBoxQueue.Create(0, Model?.Tables.Common(0xa0e) ?? "", null, "")); return false; }
+        if (u.User != null && ((AccountId() != 0 && u.User.AccountId == AccountId()) || (CharacterId() != 0 && u.User.CharacterId == CharacterId())))
+        {
+            ShowData(MessageBoxQueue.Create(0, Model?.Tables.Common(0xa14) ?? "", null, ""));
+            return false;
+        }
+        if (u.Price > 0 && BlueBalance() < u.Price)
+        {
+            Notice("s_err_lack_merat");
+            return false;
+        }
+        return true;
+    }
+
+    void QueueBlueprintBuy(MarketBillParam pa, bool gift, string name, string message)
+    {
+        if (pa == null || pa.Rows.Count == 0) return;
+        var row = pa.Rows[0];
+        if (row.MarketProduct?.Ugc is not { } u || !ValidateBlueprintBuy(u)) return;
+        if (!gift && row.ItemId != 0)
+        {
+            int tab = ItemTab(row.ItemId);
+            if (tab >= 0 && tab < 15 && EmptySlotCount(tab) < 1)
+            {
+                ShowData(MessageBoxQueue.Create(0, ClientFormat.Format(Model?.Tables.Common(0xa01) ?? "", InventoryTabName(tab), 1), null, ""));
+                return;
+            }
+        }
+        var buy = MeratMarketDialogController.BuildBuyPacket(row, pa.SourceKind, pa.ShopId, gift, name, message);
+        Purchases.Queue(new MeratPurchaseQueue.Pending { Buy = buy, Name = row.Name, PayType = row.PayType }, pa.SourceKind);
+        Purchases.Start(pa.SourceKind);
+    }
+
+    /// <summary>OnBlindTarget (@0x140bbdd50, uiblueprintmarketdialog.cpp:794): refreshes the blinded product's row.</summary>
+    public void OnBlindTarget(MeratKey key)
+    {
+        if (Host?.Entity == null) return;
+        var p = Products.Find(x => x != null && x.Key.Equals(key));
+        if (p == null) return;
+        var row = MeratMarketRows.Ugc(p, Model, isBlind: _ => true);
+        if (row != null) Host.Invoke(Host.Entity, "updateItemData", Host.ToAs(row));
+    }
+
+    /// <summary>vfunc_49 (@0x140bbaf20, uiblueprintmarketdialog.cpp:315): item tooltip for the blueprint product under cursor.</summary>
+    public override IDictionary<string, object> GetTooltip(object[] args)
+    {
+        if (args == null || args.Length == 0 || Model == null) return null;
+        var key = MeratMarketRows.ParseKey(Rt.ToString(args[0]) ?? "");
+        var p = Products.Find(x => x != null && x.Key.Equals(key));
+        return MeratMarketDialogController.BuildProductTooltip(p, Model, Host?.Player?.Translate);
+    }
+
     /// <summary>vfunc_28: the movie's callbacks (case-insensitive).</summary>
     public override bool OnCallback(string name, object[] args)
     {
@@ -293,11 +424,15 @@ public sealed class BlueprintMarketDialogController : UiController
                 }
                 return true;
             case "onclickbuy":
-                if (args.Length > 0 && Find(args[0]) is { } buy) Buy(buy);
+                if (args.Length > 0 && Find(args[0]) is { } buy) BuyBlueprint(buy);
                 return true;
             case "onclickreport":
                 if (args.Length >= 4)
-                    Report?.Invoke(NumberText.ParseInt64W(Rt.ToString(args[1])), Rt.ToString(args[2]) ?? "", Rt.ToString(args[3]) ?? "");
+                {
+                    string seller = Rt.ToString(args[3]) ?? "";
+                    if (!string.Equals(PlayerName(), seller, StringComparison.OrdinalIgnoreCase))
+                        Report?.Invoke(NumberText.ParseInt64W(Rt.ToString(args[1])), Rt.ToString(args[2]) ?? "", seller);
+                }
                 return true;
         }
         return base.OnCallback(name, args);
