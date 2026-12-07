@@ -106,25 +106,74 @@ public sealed class CacheStore
         var path = PathOf(piece, key);
         CacheFile.Write(path, key, body);
         var build = key.Split('|')[1];
-        foreach (var f in Directory.GetFiles(Dir, piece + "-*.bin"))
+        var files = Listing.Of(Dir).FilesOf(piece);
+        path = Path.GetFullPath(path);   // the listing's names are full paths (a store made with a relative folder)
+        lock (files)
         {
-            // the pattern also matches other pieces' files (a name that starts with this one and a dash, or one that differs
-            // in case where names match without case): those stay
-            if (f == path || Path.GetFileName(f).Length != piece.Length + 1 + 16 + 4) continue;
-            var k = CacheFile.KeyOf(f);
-            if (k != null && k.Split('|') is { Length: >= 3 } p && p[0] != piece) continue;
-            if (k == null || k.Split('|') is not { Length: >= 3 } q || q[1] != build || onlyConfig)
-                try { File.Delete(f); } catch (IOException) { }
-        }
-        // the piece's files of writes that did not finish (a process stopped between the write and the rename); those of a
-        // process still running stay
-        foreach (var f in Directory.GetFiles(Dir, piece + "-*.bin" + CacheFile.TmpMark + "*"))
-        {
-            var name = Path.GetFileName(f);
+            if (!files.Contains(path)) files.Add(path);
             int at = piece.Length + 1 + 16 + 4;
-            if (name.Length <= at + CacheFile.TmpMark.Length || !name.StartsWith(piece, StringComparison.Ordinal)
-                || !CacheFile.TmpPid(name.AsSpan(at + CacheFile.TmpMark.Length), out int pid) || !Leftover(f, pid)) continue;
-            try { File.Delete(f); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            for (int i = files.Count - 1; i >= 0; i--)
+            {
+                var f = files[i];
+                if (f == path) continue;
+                var name = Path.GetFileName(f);
+                if (name.EndsWith(".bin", StringComparison.Ordinal))
+                {
+                    // a name that differs in case where names match without case is another piece's file: it stays
+                    if (name.Length != at) continue;
+                    var k = CacheFile.KeyOf(f);
+                    if (k != null && k.Split('|') is { Length: >= 3 } p && p[0] != piece) continue;
+                    if (k == null || k.Split('|') is not { Length: >= 3 } q || q[1] != build || onlyConfig)
+                        try { File.Delete(f); files.RemoveAt(i); } catch (IOException) { }
+                    continue;
+                }
+                // the piece's files of writes that did not finish (a process stopped between the write and the rename); those
+                // of a process still running stay
+                if (name.Length <= at + CacheFile.TmpMark.Length || !name.StartsWith(piece, StringComparison.Ordinal)
+                    || !CacheFile.TmpPid(name.AsSpan(at + CacheFile.TmpMark.Length), out int pid) || !Leftover(f, pid)) continue;
+                try { File.Delete(f); files.RemoveAt(i); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+        }
+    }
+
+    /// <summary>The number of listings <see cref="Write"/> made of folder <paramref name="dir"/> (one per process).</summary>
+    public static int Listings(string dir) => Listing.Made.TryGetValue(Path.GetFullPath(dir), out int n) ? n : 0;
+
+    /// <summary>
+    /// The piece files of one folder, by piece, listed once per process at its first <see cref="Write"/>: a folder holds a
+    /// file per piece (thousands), so listing it at each write made each write cost the whole folder's listing. A write adds
+    /// its own file; a file the sweep removes leaves the list. A file another process writes into the folder later is not
+    /// seen by this process's sweeps (the next process's write of the piece removes it).
+    /// </summary>
+    sealed class Listing
+    {
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<Listing>> byDir = new();
+        internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> Made = new();
+        readonly Dictionary<string, List<string>> byPiece = new(StringComparer.OrdinalIgnoreCase);
+
+        public static Listing Of(string dir) => byDir.GetOrAdd(Path.GetFullPath(dir), d => new Lazy<Listing>(() => new Listing(d), LazyThreadSafetyMode.PublicationOnly)).Value;   // a failed listing is not kept
+
+        Listing(string dir)
+        {
+            Made.AddOrUpdate(dir, 1, (_, n) => n + 1);
+            foreach (var f in Directory.EnumerateFiles(dir))
+            {
+                // piece-<16 hex>.bin, or that and a temporary file's tail
+                var name = Path.GetFileName(f.AsSpan());
+                int bin = name.EndsWith(".bin", StringComparison.Ordinal) ? name.Length - 4 : name.LastIndexOf(".bin" + CacheFile.TmpMark, StringComparison.Ordinal);
+                if (bin < 18 || name[bin - 17] != '-') continue;
+                FilesOf(name[..(bin - 17)].ToString()).Add(f);
+            }
+        }
+
+        /// <summary>The piece's list (lock it to use it).</summary>
+        public List<string> FilesOf(string piece)
+        {
+            lock (byPiece)
+            {
+                if (!byPiece.TryGetValue(piece, out var l)) byPiece[piece] = l = new List<string>();
+                return l;
+            }
         }
     }
 

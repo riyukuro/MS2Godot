@@ -415,6 +415,44 @@ public class SnapshotTests
         finally { Directory.Delete(dir, true); }
     }
     [Test]
+    public void AStoreListsItsFolderOnceForAllItsWrites()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ms2-cachelist-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var store = new CacheStore(dir);
+            // another build's file of one piece, there before the first write
+            var staleKey = CacheStore.Key("p7", "c", "b0");
+            var stale = store.PathOf("p7", staleKey);
+            CacheFile.Write(stale, staleKey, new byte[] { 1 });
+            for (int i = 0; i < 200; i++) store.Write("p" + i, CacheStore.Key("p" + i, "c", "b1"), new byte[] { 2 });
+            // another store of the folder: a piece whose configuration is the hash of its input keeps one file
+            new CacheStore(dir).Write("p3", CacheStore.Key("p3", "c2", "b1"), new byte[] { 3 }, onlyConfig: true);
+            Assert.That(CacheStore.Listings(dir), Is.EqualTo(1), "one listing of the folder, not one per write");
+            Assert.That(File.Exists(stale), Is.False, "the other build's file went with its piece's write");
+            Assert.That(File.Exists(store.PathOf("p3", CacheStore.Key("p3", "c", "b1"))), Is.False, "the piece's other configuration, written by this process, went");
+            Assert.That(Directory.GetFiles(dir).Length, Is.EqualTo(200));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Test]
+    public void AStoreOfARelativeFolderKeepsTheFileItWrote()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ms2-cacherel-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var store = new CacheStore(Path.GetRelativePath(Environment.CurrentDirectory, dir));
+            store.Write("p", CacheStore.Key("p", "c1", "b1"), new byte[] { 1 }, onlyConfig: true);
+            store.Write("p", CacheStore.Key("p", "c2", "b1"), new byte[] { 2 }, onlyConfig: true);
+            Assert.That(store.Read("p", CacheStore.Key("p", "c2", "b1")), Is.EqualTo(new byte[] { 2 }), "the write's own file stays");
+            Assert.That(Directory.GetFiles(dir).Length, Is.EqualTo(1), "the other configuration's file went");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+    [Test]
     public void AnyCacheReadOrWriteFailureParsesTheTable()
     {
         var dir = Path.Combine(Path.GetTempPath(), "ms2-cachestore-" + Guid.NewGuid().ToString("N"));
