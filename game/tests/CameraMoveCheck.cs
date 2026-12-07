@@ -23,7 +23,8 @@ namespace Ms2Godot.Tests;
 /// - a running path's frames across the whole path allocate nothing;
 /// - every stop is FUN_140af1a90 (camera.cpp:1658-1684): an early stop in the follow mode ends the path and gives the
 ///   field's fov back, a trigger camera's lock mode started mid-path (triggeractioncli.cpp:882) takes the camera at once,
-///   a new path replaces the running one (:2216-2220) and leaving the field ends it (:866);
+///   a new path replaces the running one (:2216-2220), the shake list running empty ends it (FUN_140af1de0, :1700-1702)
+///   and leaving the field ends it (:866);
 /// - a path started during a fly-by or an action path does not place the camera until that mode is left (m_108,
 ///   :838-839; flybycameramode.cpp:112/149, actioncameramode.cpp:35/44), its time running on.
 ///   godot-mono --headless --path . res://tests/camera_move.tscn -- --field 52000100_qd --no-npcs
@@ -423,6 +424,21 @@ public partial class CameraMoveCheck : Node
         tc.StopEffects();
         yield return 0;
         Check(Mathf.Abs(camera.Fov - fov0) < 0.01f, $"after the overlapping path's stop the fov is {camera.Fov}, the field's {fov0}");
+
+        // the shake list running empty is the stop path too (FUN_140af1de0, camera.cpp:1700-1702): the path ends, the fov is back
+        Check(tc.StartMove(front, 0f, path, model), "the front path starts before a shake");
+        yield return 0;
+        var shakes = Ms2Godot.Net.CameraShakes.Effects;
+        double now = Ms2Godot.Net.CameraShakes.Now;
+        shakes.Add(new CameraVibrate(now, now + 0.1, 10f, 2f, 1f, now + 0.1), true);
+        Check(shakes.Count == 1, "the shake is queued");
+        camera.Fov = fov0 + 7f;
+        int shakeFrames = 0;
+        for (; shakeFrames < 60 && shakes.Count > 0; shakeFrames++) yield return 0;
+        Check(shakes.Count == 0, "the shake ran out");
+        Check(!tc.MoveOn, $"the shake list running empty ends the running path ({shakeFrames} frames)");
+        yield return 0;
+        Check(Mathf.Abs(camera.Fov - fov0) < 0.01f, $"after the shake's stop the fov is {camera.Fov}, the field's {fov0}");
 
         // leaving the field ends a running path (FUN_140aead90)
         Check(tc.StartMove(front, 0f, path, model), "the front path starts before the field is left");

@@ -88,8 +88,8 @@ public sealed class CameraVibrate
 /// CameraMgr's camera effects (m_effect.m_effects, camera.cpp): <see cref="Add"/> (AddEffect @0x140af0de0) queues one when the
 /// effects are on, and each frame after the mode's update <see cref="Update"/> (FUN_140af1de0 @0x140af1de0) runs only the
 /// first: while it runs the mode takes the moved eye (vfunc_3), and once it ends it is dropped (the next one runs the next
-/// frame). The list emptied resets the effect state (FUN_140af1a90; the saved setting it restores is a camera-move effect's,
-/// not ported). The queue keeps its room, so a frame allocates nothing.
+/// frame). The list emptied runs the camera manager's one stop path (FUN_140af1a90, camera.cpp:1700-1702: <see cref="Emptied"/>).
+/// The queue keeps its room, so a frame allocates nothing.
 /// </summary>
 public sealed class CameraEffects
 {
@@ -97,6 +97,11 @@ public sealed class CameraEffects
     readonly Random random;
 
     public CameraEffects(Random random = null) => this.random = random ?? Random.Shared;
+
+    /// <summary>FUN_140af1a90 (camera.cpp:1658-1684), which <see cref="Update"/> runs when it drops the last effect: the
+    /// camera manager's one stop path (the running camera move ends, the effect state is reset, a remembered setting comes back).
+    /// Null: nothing to stop.</summary>
+    public Action Emptied;
 
     /// <summary>m_244 (EnableCameraEffect, 1 at construction; the trigger action FUN_140af7be0 sets it).</summary>
     public bool EnableCameraEffect = true;
@@ -115,7 +120,8 @@ public sealed class CameraEffects
     }
 
     /// <summary>FUN_140af1de0 at game time <paramref name="time"/> on the mode's eye: true when the first effect ran and moved
-    /// the eye (the mode then takes it); a finished one is dropped and the eye is left.</summary>
+    /// the eye (the mode then takes it); a finished one is dropped and the eye is left, and the last one dropped runs
+    /// <see cref="Emptied"/> (:1700-1702).</summary>
     public bool Update(double time, ref Vector3 eye)
     {
         if (effects.Count == 0) return false;
@@ -123,6 +129,7 @@ public sealed class CameraEffects
         if (effects[0].Update(time, ref eye, random)) return eye != before;
         eye = before;
         effects.RemoveAt(0);
+        if (effects.Count == 0) Emptied?.Invoke();
         return false;
     }
 

@@ -250,9 +250,10 @@ public sealed class TriggerCamera
     /// state is reset (the end interpolation back to 0), the shake queue is emptied and, with a remembered setting, the
     /// current mode takes it (fov, near, far, rotation, position, ortho). Every stop goes through here: a trigger camera's
     /// start (triggeractioncli.cpp:882), the action path's end (actioncameramode.cpp:95), a new camera move (:2216-2220),
-    /// the move's end or lost root (:2325, :2373) and leaving the field (FUN_140aead90, :866).
+    /// the move's end or lost root (:2325, :2373), leaving the field (FUN_140aead90, :866) and the shake list running empty
+    /// (FUN_140af1de0, :1700-1702: <see cref="Ms2.Formats.World.CameraEffects.Emptied"/>, which the field points here).
     /// STILL-OPEN: the follow mode taking the remembered setting (only the lock and action modes, which keep their own
-    /// setting here, do); the shake list running empty (FUN_140af1de0, :1700-1702) does not stop here.
+    /// setting here, do).
     /// </summary>
     public void StopEffects()
     {

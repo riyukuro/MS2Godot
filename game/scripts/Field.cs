@@ -438,6 +438,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         listener.MakeCurrent();
         if (player != null) { UpdateCamera(); AttachMovementOptions(builder); }
         TriggerCamera = new World.TriggerCamera(this);
+        Net.CameraShakes.Effects.Emptied = TriggerCamera.StopEffects;   // FUN_140af1de0: the shake list run empty is FUN_140af1a90 (camera.cpp:1700-1702)
         Triggers.Bind(TriggerCamera, packs, builder?.Spec);   // the camera trigger objects' steps
         cameraMoveSpec = builder?.Spec;
         // WorldService::FUN_141bbd640 (worldservice_1.cpp:10223-10253): the field's local cameras into CameraMgr
@@ -608,6 +609,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     {
         if (Active == this) { Active = null; Net.CameraShakes.Effects.Clear(); }   // CameraMgr::FUN_140aead90 (camera.cpp:853-866)
         TriggerCamera?.StopEffects();   // FUN_140aead90's FUN_140af1a90 (:866): a running camera path lets go of this field's model
+        if (TriggerCamera != null && Net.CameraShakes.Effects.Emptied?.Target == TriggerCamera) Net.CameraShakes.Effects.Emptied = null;
         Breakables?.Detach();
         Vibrates?.Detach();
         if (Interacts != null)
