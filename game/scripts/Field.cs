@@ -73,6 +73,14 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     public World.FieldBreakables Breakables { get; private set; }
     /// <summary>The field's vibrate objects' instances and colliders, driven by the session's vibrators.</summary>
     public World.FieldVibrateDraws Vibrates { get; private set; }
+    /// <summary>WorldService::m_ac0 (ObjectSearchIndex props hidden by HideAndSeek mode 1).</summary>
+    public World.FieldSearchProps SearchProps { get; private set; }
+
+    /// <summary>WorldService::HideEntities (@0x141bda290, worldservice_1.cpp:8713-8733).</summary>
+    public int HideEntities(IReadOnlyList<byte> ids) => SearchProps?.HideEntities(ids) ?? 0;
+
+    /// <summary>Restores any props hidden by HideAndSeek mode 1.</summary>
+    public void RestoreHiddenEntities() => SearchProps?.RestoreAll();
     /// <summary>The interact objects' state draws (CInteractMeshObject::vfunc_3: visibility, actor sequence, box, state effect).</summary>
     public World.FieldInteractDraws Interacts { get; private set; }
     /// <summary>The field lifts' fades and removals (live only).</summary>
@@ -281,6 +289,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             Gravity = map.OfModel("MS2PhysXScene").Any() ? Movement.MoveConfig.FieldGravity(map) : null,   // the debris bodies' scene
         };
         AddChild(Vibrates.Fader);
+        SearchProps = new World.FieldSearchProps(fb.SearchIndexEntities, fb.SearchIndexMeshDraws, fb.SearchIndexColliders, fb.TriggerColliders, fb.VibrateColliders);
+        SearchProps.UseProps(contents.Props);
         Interacts = new World.FieldInteractDraws(fb.InteractMeshDraws, fb.Colliders, fb.InteractReactableDraws, fb.InteractColliders) { Fade = Fade, OutlineParent = fb.Visuals, Player = () => player, CubeDraws = key => fb.MapCubes.TryGetValue(key, out var c) ? c.Draws : null };
         Interacts.UseProps(contents.Props, fb.DrawnElsewhere, fb.ReactableElsewhere);   // the animated ones, built with the contents
         Fade.UseProps(contents.Props, fb.DrawnElsewhere, fb.ReactableElsewhere);       // BGTransparencyMgr fades those too
@@ -608,6 +618,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (Active == this) { Active = null; Net.CameraShakes.Effects.Clear(); }   // CameraMgr::FUN_140aead90 (camera.cpp:853-866)
         Breakables?.Detach();
         Vibrates?.Detach();
+        SearchProps?.RestoreAll();
         if (Interacts != null)
         {
             if (Net.LiveSession.Instance is { } ls) UnbindInteracts(ls, Interacts);

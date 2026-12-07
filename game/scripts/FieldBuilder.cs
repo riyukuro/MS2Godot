@@ -225,6 +225,18 @@ public sealed class FieldBuilder
     /// <summary>A vibrate object of the field load's registry (WorldService m_5e8: MS2Vibrate, Enabled, a size).</summary>
     public static bool IsVibrate(FieldEntity e) => Ms2.Ui.FieldVibrates.Registers(e);
 
+    /// <summary>WorldService::m_ac0 (worldservice_1.cpp:10310-10325): MS2MapProperties entities with a positive
+    /// ObjectSearchIndex (property 0x72803bc9), hidden by HideAndSeek mode 1 (WorldService::HideEntities).</summary>
+    public readonly Dictionary<uint, FieldEntity> SearchIndexEntities = new();
+    /// <summary>The MultiMesh instances of each searchable entity, for <see cref="World.FieldSearchProps"/>.</summary>
+    public readonly Dictionary<FieldEntity, List<(MultiMesh Mm, int Index)>> SearchIndexMeshDraws = new();
+    /// <summary>The own colliders of each searchable entity (when not already a trigger/vibrate/interact collider).</summary>
+    public readonly Dictionary<FieldEntity, TriggerCollider> SearchIndexColliders = new();
+
+    /// <summary>ObjectSearchIndex (property 0x72803bc9, worldservice_1.cpp:10322) on an MS2MapProperties entity, or 0.</summary>
+    public static uint SearchIndexOf(FieldEntity e) =>
+        e.HasMixin("MS2MapProperties") && e.Number("ObjectSearchIndex") is double n && n > 0 ? (uint)n : 0u;
+
     /// <summary>
     /// The instances (drawn and shadow-only) of every field lift (MS2Liftable), for world/FieldLiftables: a lift's
     /// SetActive fades it out and shows it again (CLiftableObject::SetActive, liftableobject.cpp:371-396).
@@ -303,6 +315,11 @@ public sealed class FieldBuilder
         if (IsLiftable(e))
         {
             if (!LiftableMeshDraws.TryGetValue(e, out var own)) LiftableMeshDraws[e] = own = new List<(MultiMesh, int)>();
+            own.Add((mm, index));
+        }
+        if (SearchIndexOf(e) != 0)
+        {
+            if (!SearchIndexMeshDraws.TryGetValue(e, out var own)) SearchIndexMeshDraws[e] = own = new List<(MultiMesh, int)>();
             own.Add((mm, index));
         }
         if (!IsTriggerDrawn(e)) return;
@@ -762,6 +779,7 @@ public sealed class FieldBuilder
                 }
 
                 var cube = IndexCube(e);
+                if (SearchIndexOf(e) is var searchIdx and > 0) SearchIndexEntities[searchIdx] = e;
 
                 // the npc ground (NpcGroundSpace) takes the server's collider for the entity: a fluid mesh none, a
                 // GeneratePhysX entity its box only (not its NIF's PhysX meshes; a GeneratePhysX entity with no Mesh, such
@@ -844,6 +862,7 @@ public sealed class FieldBuilder
                 // draws, so it keeps their shapes too
                 bool swaps = !trigger && !vibrate && !disabled && !e.Bool("GeneratePhysX")
                              && reactableModels.TryGetValue(e, out var swapTo) && ReactableTwin(e, swapTo, playedAsEffect, out _) != null;
+                bool searchable = !trigger && !vibrate && !swaps && SearchIndexOf(e) != 0;
                 int group = (int)e.Number("PropCollisionGroup");
                 // MyPC::FUN_141524a80 (mypc.cpp:2353-2366): a state sync taken while standing on a MS2CubeProp whose
                 // IsFallReturn is set and whose PropCollisionGroup is 9 or 8 carries the cube's cell. Its shapes carry the
@@ -863,14 +882,15 @@ public sealed class FieldBuilder
                 TriggerCollider tc = null;
                 FieldBody Body(int at)
                 {
-                    if (!trigger && !vibrate && !swaps) return Chunk(e.Position, at);
+                    if (!trigger && !vibrate && !swaps && !searchable) return Chunk(e.Position, at);
                     if (tc == null)
                     {
                         tc = new TriggerCollider { Group = group, Overlap = twoSided };
                         tc.Body = bodies.Create(disabled ? 0u : 1u << at, 0, at);
                         if (vibrate) VibrateColliders[e] = tc;
                         else if (trigger) TriggerColliders[e] = tc;
-                        else InteractColliders[e] = new InteractCollider { A = tc };
+                        else if (swaps) InteractColliders[e] = new InteractCollider { A = tc };
+                        else SearchIndexColliders[e] = tc;
                     }
                     return tc.Body;
                 }

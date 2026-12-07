@@ -59,8 +59,41 @@ public class HideAndSeekPacketTests {
     }
 
     [Test]
-    public void OtherModesKeepTheirMode() {
-        foreach (byte mode in new byte[] { 1, 2, 4, 5, 6 }) {
+    public void ModeOneReadsHiddenPropIds() {
+        var r = R(w => { w.WriteByte(1); w.WriteByte(3); w.WriteByte(7); w.WriteByte(12); w.WriteByte(255); });
+        var m = (HideAndSeekHideProps)HideAndSeekMessage.Read(r);
+        Assert.That(m.PropIds, Is.EqualTo(new byte[] { 7, 12, 255 }), "scenestategame.cpp:5226-5235");
+        Assert.That(r.Available, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void ModeTwoReadsLifeBar() {
+        var r = R(w => { w.WriteByte(2); w.WriteInt(42); w.WriteShort(2); w.WriteInt(1); w.WriteInt(3); w.WriteInt(5); });
+        Assert.That(HideAndSeekMessage.Read(r), Is.EqualTo(new HideAndSeekLifeBar(42, 2, 1, 3, 5)), "scenestategame.cpp:5237-5272");
+        Assert.That(r.Available, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void ModeFourReadsLifeUpdate() {
+        var r = R(w => { w.WriteByte(4); w.WriteInt(42); w.WriteInt(2); w.WriteInt(5); });
+        Assert.That(HideAndSeekMessage.Read(r), Is.EqualTo(new HideAndSeekLife(42, 2, 5)), "scenestategame.cpp:5289-5300");
+        Assert.That(r.Available, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void ModesFiveAndSixReadSkillSets() {
+        var r5 = R(w => { w.WriteByte(5); w.WriteInt(42); w.WriteInt(9001); });
+        Assert.That(HideAndSeekMessage.Read(r5), Is.EqualTo(new HideAndSeekSkillSet(5, 42, 9001, true)), "scenestategame.cpp:5302-5312");
+        Assert.That(r5.Available, Is.EqualTo(0));
+
+        var r6 = R(w => { w.WriteByte(6); w.WriteInt(42); w.WriteInt(9001); });
+        Assert.That(HideAndSeekMessage.Read(r6), Is.EqualTo(new HideAndSeekSkillSet(6, 42, 9001, false)), "scenestategame.cpp:5313-5323");
+        Assert.That(r6.Available, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void UnknownModesKeepTheirMode() {
+        foreach (byte mode in new byte[] { 9, 99 }) {
             var m = HideAndSeekMessage.Read(R(w => { w.WriteByte(mode); w.WriteInt(1); }));
             Assert.That(m, Is.EqualTo(new HideAndSeekOther(mode)), $"mode {mode}");
         }
