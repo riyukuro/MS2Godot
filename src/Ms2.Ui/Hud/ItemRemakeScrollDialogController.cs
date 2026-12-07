@@ -19,7 +19,7 @@ namespace Ms2.Ui.Hud;
 /// group 2 option names (no rows in the data); a drag source that is not an inventory slot (the client casts any MS2DragSlot
 /// to InvenSlot; only inventory slots count here).</para>
 /// </summary>
-public sealed class ItemRemakeScrollDialogController : UiController, IDragSlotOwner
+public sealed class ItemRemakeScrollDialogController : UiController, IItemScrollSlotOwner
 {
     public override string Movie => "uiitemremakescrolldialog";
     protected override string EntityMethod => "alignment";
@@ -811,6 +811,13 @@ public sealed class ItemRemakeScrollDialogController : UiController, IDragSlotOw
     public bool IsDragSlot(string name) => slotsRegistered && (name == Slot || name == IngredientSlot);
     public void RefreshSlot(string name) { if (IsDragSlot(name)) Host?.Push(name); }
     public void SlotDragStarted(string name) { }
+    public bool ScrollSlotDroppedOnBag(string source)
+    {
+        if (!IsDragSlot(source)) return false;
+        RemoveFromSlot(source);
+        return true;
+    }
+
     public void SlotDropUnresolved(string name) => RefreshSlot(name);
 
     /// <summary>ItemScrollSlot::vfunc_18: the drop fn with the dragged slot, then the source pushed (DragSlot::vfunc_10).</summary>

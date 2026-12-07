@@ -18,7 +18,7 @@ namespace Ms2.Ui.Hud;
 /// host's), CItemData::FUN_14053d460's
 /// type 0x17 branch, the notice kind 3 look, the slot's drag-out (FUN_1422aeed0 unrecovered), the inventory slot redraws.</para>
 /// </summary>
-public sealed class ItemMergeRevertDialogController : UiController, IDragSlotOwner
+public sealed class ItemMergeRevertDialogController : UiController, IItemScrollSlotOwner
 {
     public override string Movie => "uiitemmergerevertdialog";
     protected override string EntityMethod => "alignment";
@@ -183,6 +183,13 @@ public sealed class ItemMergeRevertDialogController : UiController, IDragSlotOwn
     public bool IsDragSlot(string name) => name == TypeName;
     public void RefreshSlot(string name) { if (name == TypeName) Host?.Push(name); }
     public void SlotDragStarted(string name) { }
+    public bool ScrollSlotDroppedOnBag(string source)
+    {
+        if (source != TypeName) return false;
+        RemoveFromSlot();
+        return true;
+    }
+
     public void SlotDropUnresolved(string name) => RefreshSlot(name);
 
     /// <summary>ItemScrollSlot::vfunc_14 / vfunc_17 (the remove action): the slot emptied and OnItemRemoved's FUN_140e4c440.</summary>

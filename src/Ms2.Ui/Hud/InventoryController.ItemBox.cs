@@ -22,7 +22,8 @@ public sealed partial class InventoryController
         CancelWordKey = "s_word_cancel",
         GenderWarningSound = "system_notice_error_warningGender",   // s_warningGender (inventory.cpp:224)
         ClassWarningSound = "system_notice_error_warningClass",     // s_warningClass (inventory.cpp:223)
-        LevelWarningSound = "system_notice_error_warningLevel";     // s_warningLevel (inventory.cpp:225)
+        LevelWarningSound = "system_notice_error_warningLevel",     // s_warningLevel (inventory.cpp:225)
+        BagWarningSound = "system_notice_error_warningBag";         // s_warningBag (inventory.cpp:219, invenslot.cpp:1182)
 
     /// <summary>FUN_140c3f9d0 (the multi open window): item id, rarity (the request's slot), the arguments, the count.</summary>
     public Action<int, int, string, int> OpenMultiBox;

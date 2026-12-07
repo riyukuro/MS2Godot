@@ -681,6 +681,8 @@ public sealed class MessageBoxController : UiController
         if (tokens[0] == "usestorein") return HandleUseStoreButton(false, button, MessageBoxData.WToI(tokens[1]));
         if (tokens[0] == "usestoreout") return HandleUseStoreButton(true, button, MessageBoxData.WToI(tokens[1]));
         if (tokens[0] == "swapstorein") return HandleSwapStoreInButton(button, MessageBoxData.WToI(tokens[1]));
+        if (tokens[0] == StoreDialogController.SwapStoreOutBox) return HandleSwapStoreOutButton(button, MessageBoxData.WToI(tokens[1]));
+        if (tokens[0] == StoreDialogController.DestroyStoreItemBox) return HandleDestroyStoreItemButton(button, tokens[1]);
         if (tokens[0] == "drop") return HandleDropButton(button, MessageBoxData.WToI(tokens[1]));
         if (tokens[0] == "sell") return HandleSellButton(button, MessageBoxData.WToI(tokens[1]));
         if (tokens[0] == "sellconfirm") return HandleSellConfirmButton(button, MessageBoxData.WToI(tokens[1]));
@@ -772,7 +774,7 @@ public sealed class MessageBoxController : UiController
     }
 
     /// <summary>HandleSwapStoreInButton @0x1419fe590 (uimessagebox.cpp:1974): no record, 1; the yes passes the box's item uid,
-    /// its slot (FUN_141a02c60) and the typed count on; 1. STILL-OPEN: swapstoreout- (@0x1419fe690) has no opener here.</summary>
+    /// its slot (FUN_141a02c60) and the typed count on; 1.</summary>
     bool HandleSwapStoreInButton(int button, int count)
     {
         if (data == null) return true;
@@ -780,8 +782,30 @@ public sealed class MessageBoxController : UiController
         return true;
     }
 
-    /// <summary>The swapstorein count box's yes: the item uid, the store slot and the count typed.</summary>
-    public Action<long, int, int> SwapStoreIn;
+    /// <summary>HandleSwapStoreOutButton @0x1419fe690 (uimessagebox.cpp:1990): no record, 1; the yes passes the box's item uid,
+    /// its target inventory slot (FUN_141a02c60) and the typed count on; 1.</summary>
+    bool HandleSwapStoreOutButton(int button, int count)
+    {
+        if (data == null) return true;
+        if (button == 0) SwapStoreOut?.Invoke(data.ItemUid, data.InventorySlot, count);
+        return true;
+    }
+
+    /// <summary>HandleDestroyStoreItemButton @0x1419fbd40 (uimessagebox.cpp:1382): requires checked checkbox token ("true"/"1")
+    /// and button 0; deletes the stored item via RequestItemStorage mode 10.</summary>
+    bool HandleDestroyStoreItemButton(int button, string checkedToken)
+    {
+        if (data == null) return true;
+        bool ok = checkedToken.Equals("true", StringComparison.OrdinalIgnoreCase) || checkedToken == "1";
+        if (ok && button == 0) DestroyStoreItem?.Invoke(data.ItemUid);
+        return true;
+    }
+
+    /// <summary>The swapstorein / swapstoreout- count boxes' yes: the item uid, the slot and the count typed.</summary>
+    public Action<long, int, int> SwapStoreIn, SwapStoreOut;
+
+    /// <summary>The destroy_store_item box's checked yes: the stored item uid to delete (mode 10).</summary>
+    public Action<long> DestroyStoreItem;
 
     /// <summary>The store count boxes' yes (usestorein / usestoreout): the box's item uid and the count typed.</summary>
     public Action<long, int> UseStoreIn, UseStoreOut;

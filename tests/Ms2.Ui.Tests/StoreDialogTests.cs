@@ -586,4 +586,155 @@ public class StoreDialogTests
         var dep = (StorageDepositRequest)w.Sent.Single();
         Assert.That((dep.Uid, dep.Slot, dep.Count), Is.EqualTo((60L, (short)0, 5)), "9 is more than the 8 held");
     }
+
+    sealed class DollStub : IFittingDollSlotOwner
+    {
+        public readonly List<string> Destroyed = new();
+        public int Refreshed;
+        public bool IsDragSlot(string name) => name == "FittingDoll.0";
+        public void RefreshSlot(string name) => Refreshed++;
+        public void SlotDropUnresolved(string name) { }
+        public void FittingDollDroppedOnBag(string source) => Destroyed.Add(source);
+    }
+
+    sealed class PetEquipStub : IPetEquipSlotOwner
+    {
+        public (Ms2.Ui.Items.Item Pet, long PetUid)? Entry;
+        public readonly List<long> Unequipped = new();
+        public int Refreshed;
+        public bool IsDragSlot(string name) => name == "PetInfoBasic.EQUIP0";
+        public void RefreshSlot(string name) => Refreshed++;
+        public void SlotDropUnresolved(string name) { }
+        public (Ms2.Ui.Items.Item Pet, long PetUid)? PetEquipSlot(string source) => source == "PetInfoBasic.EQUIP0" ? Entry : null;
+        public void UnequipPetFromSlot(long petUid) => Unequipped.Add(petUid);
+    }
+
+    sealed class ScrollStub : IItemScrollSlotOwner
+    {
+        public readonly List<string> Removed = new();
+        public bool IsDragSlot(string name) => name == "Scroll.0";
+        public void RefreshSlot(string name) { }
+        public void SlotDropUnresolved(string name) { }
+        public bool ScrollSlotDroppedOnBag(string source) { if (!IsDragSlot(source)) return false; Removed.Add(source); return true; }
+    }
+
+    [Test]
+    [GameData]
+    public void StoreSlotDroppedOnInventoryOpensSwapStoreOutAndAnswersWithdraw()
+    {
+        var itemId = RealId(Rig().Model);
+        var bankedSingle = Item(itemId, 71, 0, 1);
+        var bankedStack = Item(itemId, 72, 1, 5);
+        var (bag, _) = BagWith();
+        var w = BankedRig(bankedSingle, bag);
+        w.Book.Apply(new StorageMessage.Add(0, bankedStack));
+        var inv = new InventoryController { View = bag };
+        var invHost = new UiHost(TestData.Movies(new Ms2.Formats.Pack.PackSet(DataSets.Dir())).Open(inv.Movie, r => r.Budget = 20_000_000).Player, inv, w.Model);
+        invHost.Player.StageW = 1280; invHost.Player.StageH = 720; invHost.Player.Translate = k => k.TrimStart('$');
+        Assert.That(invHost.Load(), Is.True);
+        inv.Process();
+
+        // Single item dropped on inventory slot 1 sends Withdraw directly to slot 1
+        inv.SlotDroppedOn(InventoryController.SlotName(1), StoreDialogController.SlotName(0), w.C);
+        var wd1 = (StorageWithdrawRequest)w.Sent.Single();
+        Assert.That((wd1.Uid, wd1.Slot, wd1.Count), Is.EqualTo((71L, (short)1, 1)));
+        w.Sent.Clear();
+
+        // Stack dropped on inventory slot 2 opens swapstoreout- box, sends nothing until confirmed
+        inv.SlotDroppedOn(InventoryController.SlotName(2), StoreDialogController.SlotName(1), w.C);
+        Assert.That(w.Sent, Is.Empty, "swapstoreout- waits for count box answer");
+        var box = w.Boxes.Single();
+        Assert.That((box.Type, box.Extra, box.ItemUid, box.InventorySlot, box.InputDefault),
+            Is.EqualTo((5, StoreDialogController.SwapStoreOutBox, 72L, 2, "5")));
+
+        // MessageBoxController routes "swapstoreout-,3" to SwapStoreOut -> Withdraw(72, slot 2, count 3)
+        var mb = new MessageBoxController { SwapStoreOut = w.C.SwapStoreOut };
+        mb.data = box;
+        Assert.That(mb.HandleArgTag(1, StoreDialogController.SwapStoreOutBox + ",3"), Is.True);
+        Assert.That(w.Sent, Is.Empty, "cancel sends nothing");
+        Assert.That(mb.HandleArgTag(0, StoreDialogController.SwapStoreOutBox + ",3"), Is.True);
+        var wd2 = (StorageWithdrawRequest)w.Sent.Single();
+        Assert.That((wd2.Uid, wd2.Slot, wd2.Count), Is.EqualTo((72L, (short)2, 3)));
+    }
+
+    [Test]
+    [GameData]
+    public void StoreShiftClickLinksAndTransferBindingShowsDestroyBoxForDeletedOwner()
+    {
+        var itemId = RealId(Rig().Model);
+        var rec = Item(itemId, 88, 0, 1);
+        rec.Transfer.HasBinding = true;
+        rec.Transfer.BindingId = 999;
+        rec.Transfer.BindingName = "OldAlt";
+        var (bag, _) = BagWith();
+        var w = BankedRig(rec, bag);
+        w.Model.HasLocalPlayer = true;
+        w.C.SelfId = () => 1;
+        var plainBoxes = new List<string>();
+        w.C.ShowBox = (m, _) => plainBoxes.Add(m);
+        var linked = new List<long>();
+        w.C.LinkItem = it => linked.Add(it.Uid);
+        int destroyedSound = 0;
+        w.C.DestroySound = () => destroyedSound++;
+
+        // Shift+click links the stored item into chat (StoreSlot::vfunc_15, storeslot.cpp:284)
+        Assert.That(w.C.OnCallback("notifySlotShiftClick", new object[] { StoreDialogController.SlotName(0) }), Is.True);
+        Assert.That(linked, Is.EqualTo(new[] { 88L }));
+
+        // Living alt in account (DAT_143ab2a30): shows box 0xfc and sends nothing
+        w.C.AccountHasCharacter = id => id is 1 or 999;
+        Assert.That(w.C.WithdrawSlot(0), Is.True);
+        Assert.That(w.Sent, Is.Empty, "bound to living alt: never withdraws");
+        Assert.That(plainBoxes.Last(), Is.EqualTo(w.Model.Tables.Common(0xfc)));
+
+        // Deleted alt (not in DAT_143ab2a30): opens destroy_store_item box (mustCheck=true, type 0x1a)
+        w.Boxes.Clear();
+        w.C.AccountHasCharacter = id => id == 1;
+        Assert.That(w.C.WithdrawSlot(0), Is.True);
+        Assert.That(w.Sent, Is.Empty, "destroy confirm sends nothing before checked yes");
+        var delBox = w.Boxes.Single();
+        Assert.That((delBox.Type, delBox.Extra, delBox.ItemUid, delBox.MustCheck),
+            Is.EqualTo((0x1a, StoreDialogController.DestroyStoreItemBox, 88L, true)));
+
+        // MessageBoxController routes destroy_store_item: unchecked sends nothing, checked yes sends mode 10
+        var mb = new MessageBoxController { DestroyStoreItem = uid => w.C.ConfirmDestroyStoreItem(uid) };
+        mb.data = delBox;
+        Assert.That(mb.HandleArgTag(0, StoreDialogController.DestroyStoreItemBox + ",false"), Is.True);
+        Assert.That(w.Sent, Is.Empty, "unchecked destroy_store_item sends nothing");
+        Assert.That(mb.HandleArgTag(0, StoreDialogController.DestroyStoreItemBox + ",true"), Is.True);
+        var del = (StorageDeleteRequest)w.Sent.Single();
+        Assert.That((del.Uid, destroyedSound), Is.EqualTo((88L, 1)));
+    }
+
+    [Test]
+    [GameData]
+    public void InventorySlotDropDispatchesFittingDollPetEquipAndScrollOwners()
+    {
+        var w = Rig();
+        var (bag, _) = BagWith();
+        bag.SelectTab(2);
+        var inv = new InventoryController { View = bag };
+        var invHost = new UiHost(TestData.Movies(new Ms2.Formats.Pack.PackSet(DataSets.Dir())).Open(inv.Movie, r => r.Budget = 20_000_000).Player, inv, w.Model);
+        invHost.Player.StageW = 1280; invHost.Player.StageH = 720; invHost.Player.Translate = k => k.TrimStart('$');
+        Assert.That(invHost.Load(), Is.True);
+        inv.Process();
+
+        var doll = new DollStub();
+        inv.SlotDroppedOn(InventoryController.SlotName(0), "FittingDoll.0", doll);
+        Assert.That((doll.Destroyed, doll.Refreshed), Is.EqualTo((new[] { "FittingDoll.0" }, 1)));
+
+        var petItem = Ms2.Ui.Items.Item.Create(w.Model.Tables.Items, RealId(w.Model), 1);
+        var petEq = new PetEquipStub { Entry = (petItem, 555L) };
+        // Mismatching tab (bag tab 2 vs TabOfItem = 2 in BagWith? Select tab 1 first so mismatch is tested!)
+        bag.SelectTab(1);
+        inv.SlotDroppedOn(InventoryController.SlotName(0), "PetInfoBasic.EQUIP0", petEq);
+        Assert.That((petEq.Unequipped.Count, petEq.Refreshed), Is.EqualTo((0, 1)), "wrong bag tab does not unsummon pet");
+        bag.SelectTab(bag.TabOfItem(petItem.ItemId));
+        inv.SlotDroppedOn(InventoryController.SlotName(0), "PetInfoBasic.EQUIP0", petEq);
+        Assert.That(petEq.Unequipped, Is.EqualTo(new[] { 555L }), "matching bag tab unsummons pet");
+
+        var scroll = new ScrollStub();
+        inv.SlotDroppedOn(InventoryController.SlotName(0), "Scroll.0", scroll);
+        Assert.That(scroll.Removed, Is.EqualTo(new[] { "Scroll.0" }));
+    }
 }

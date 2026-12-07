@@ -17,7 +17,7 @@ namespace Ms2.Ui.Hud;
 /// GMS2 client's GetEnchantRatio is not decompiled, so here a GMS2 ratio is the rate plus value / 1000 (the KMS rule when
 /// the rate is 0).</para>
 /// </summary>
-public sealed class EnchantScrollDialogController : UiController, IDragSlotOwner
+public sealed class EnchantScrollDialogController : UiController, IItemScrollSlotOwner
 {
     public override string Movie => "uienchantscrolldialog";
     protected override string EntityMethod => "alignment";
@@ -387,6 +387,13 @@ public sealed class EnchantScrollDialogController : UiController, IDragSlotOwner
     public bool IsDragSlot(string name) => name == Slot && Book != null && Book.SlotRegistered;
     public void RefreshSlot(string name) { if (name == Slot) Host.Push(Slot); }
     public void SlotDragStarted(string name) { }
+    public bool ScrollSlotDroppedOnBag(string source)
+    {
+        if (source != Slot) return false;
+        Book?.RemoveSlotItem();
+        return true;
+    }
+
     public void SlotDropUnresolved(string name) => RefreshSlot(name);
 
     /// <summary>EnchantScrollSlot::vfunc_18 (enchantscrollslot.cpp:95): only an inventory slot's item counts; the source slot is

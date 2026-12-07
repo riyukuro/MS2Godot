@@ -21,7 +21,7 @@ namespace Ms2.Ui.Hud;
 /// <para>STILL-OPEN: vfunc_il13 (m_198 = 6) is mapped to the ready event; the platform dictionary check (vfunc_37) that
 /// gates the search is taken as 1; the open / close sounds; the search candidate list (UpdateSearchCandidates).</para>
 /// </summary>
-public class StoreDialogController : UiController, IDragSlotOwner
+public class StoreDialogController : UiController, IStoreSlotOwner
 {
     public override string Movie => "uistoredialog";
     protected override string EntityMethod => "initData";
@@ -272,18 +272,134 @@ public class StoreDialogController : UiController, IDragSlotOwner
                 SlotUse(args);
                 return true;
             case "notifyslotshiftclick":
-                Button?.Invoke(name);
-                return true;
+                return SlotShiftClick(args);
         }
         return false;
     }
 
     /// <summary>The own character id (DAT_143ab2828), the binding check's.</summary>
     public Func<long> SelfId = () => 0;
+    /// <summary>DAT_143ab2a30 (storeslot.cpp:454, :480): whether the account still owns a character with that id (true for
+    /// self by default; false means the bound owner character was deleted, enabling the destroy_store_item prompt).</summary>
+    public Func<long, bool> AccountHasCharacter;
+    /// <summary>GetGameRule()->FUN_140a6a0d0() (storeslot.cpp:441): whether account-wide skin sharing is enabled.</summary>
+    public Func<bool> SkinShareAllowed = () => false;
+    /// <summary>FUN_140d2cfc0 (storeslot.cpp:287): Shift+click on a store slot links the item into chat.</summary>
+    public Action<Item> LinkItem;
+    /// <summary>HandleDestroyStoreItemButton's sound (uimessagebox.cpp:1406): default UI material sound.</summary>
+    public Action DestroySound;
+    /// <summary>PlaySystemSound for warning sounds (s_strSystemNoticeErrorWarningBag, storeslot.cpp:269 / invenslot.cpp:1182).</summary>
+    public Action<string> WarningSound;
+    /// <summary>PCBase::IsDead of the local player (storeslot.cpp:427).</summary>
+    public Func<bool> LocalPlayerDead = () => false;
     /// <summary>The bag the withdraw lands in (g_143ab2a90's tabs); null without a live inventory.</summary>
     public Func<InventoryView> InventoryBag = () => null;
     /// <summary>CStringTable::GetInventoryTabName.</summary>
     public Func<int, string> TabName = _ => "";
+
+    /// <summary>StoreSlot::vfunc_15 (@0x141809280, storeslot.cpp:284-290): Shift+click on a store slot links the item into
+    /// chat (FUN_140d2cfc0) and pushes the slot again (DragSlot::vfunc_15).</summary>
+    bool SlotShiftClick(object[] args)
+    {
+        if (args.Length < 1 || args[0] == null || args[0] is Undefined) return true;
+        string name = Rt.ToString(args[0]);
+        if (!ParseSlot(name, out int slot)) { Button?.Invoke("notifySlotShiftClick"); return true; }
+        if (Book?.Slot(slot) is { } rec && Model != null && InventoryController.ToItem(rec, Model.Tables.Items) is { } item)
+            LinkItem?.Invoke(item);
+        RefreshSlot(name);
+        return true;
+    }
+
+    /// <summary>
+    /// StoreSlot::vfunc_26 (@0x141809ea0, storeslot.cpp:414-496): transfer-binding and deleted-character checks before
+    /// withdrawing or dragging a stored item. Returns true when a binding error/confirm box handled the slot (caller stops
+    /// without sending Withdraw). When the bound owner character is no longer in the account (DAT_143ab2a30), opens box 0x1a
+    /// tagged "destroy_store_item" (must-check checkbox 0x9d1) whose confirmed yes sends RequestItemStorage mode 10.
+    /// </summary>
+    public bool CheckTransferBinding(EquipItem rec)
+    {
+        if (rec == null || Model == null) return false;
+        if (Guide.GuideManager.Current?.IsRestricted(Guide.GuideLimit.ItemDrop) == true)
+        { NoticeText?.Invoke(Model.Tables.Common(0x88a) ?? ""); return false; }   // :419-423
+        if (!Model.HasLocalPlayer) return false;
+        if (LocalPlayerDead())
+        { ShowBox(Model.Tables.Common(0x42) ?? "", 0); return false; }           // :427-431
+        var item = InventoryController.ToItem(rec, Model.Tables.Items);
+        if (item == null) return false;
+
+        long self = SelfId();
+        Func<long, bool> hasChar = AccountHasCharacter ?? (id => id == self);
+        string msg = "";
+
+        // FUN_1406344b0 (itemsocketsystemutil.cpp:2550-2581): transfer binding (kind 1), then socket gem binding (kind 2)
+        int bindKind = 0; long ownerId = 0; string ownerName = "";
+        bool bound = (rec.Transfer.HasBinding && rec.Transfer.BindingId > 0) || item.Data.TransferType is 2 or 3 or 4;   // FUN_14053d7c0
+        if (bound && rec.Transfer.HasBinding && rec.Transfer.BindingId > 0 && rec.Transfer.BindingId != self)
+        {
+            bindKind = 1; ownerId = rec.Transfer.BindingId; ownerName = rec.Transfer.BindingName ?? "";
+        }
+        else if (rec.Socket?.Gems != null)
+        {
+            for (int i = 0; i < rec.Socket.Gems.Count; i++)
+            {
+                var g = rec.Socket.Gems[i];
+                if (g != null && g.GemId != 0 && g.HasBind && g.BindCharacterId > 0 && g.BindCharacterId != self)
+                {
+                    bindKind = 2; ownerId = g.BindCharacterId; ownerName = g.BindName ?? "";
+                    break;
+                }
+            }
+        }
+
+        if (bindKind != 0)
+        {
+            bool allow = SkinShareAllowed() && item.Data.HasSkinType;             // :441
+            bool hasGem = rec.Socket?.Gems != null && rec.Socket.Gems.Exists(g => g != null && g.GemId != 0);
+            if (allow && hasGem)
+            { ShowBox(Model.Tables.Common(0xed) ?? "", 0); return true; }         // :443-447
+            if (!allow)
+            {
+                if (ownerId > 0)
+                {
+                    if (hasChar(ownerId))
+                    {
+                        if (bindKind == 1) ShowBox(Model.Tables.Common(0xfc) ?? "", 0);       // :457
+                        else if (bindKind == 2) ShowBox(Model.Tables.Common(0xdc) ?? "", 0);  // :459
+                        return true;
+                    }
+                    if (bindKind == 1) msg = ClientFormat.Format(Model.Tables.Common(0xda) ?? "", ownerName);
+                    else if (bindKind == 2) msg = ClientFormat.Format(Model.Tables.Common(0xdd) ?? "", ownerName);
+                }
+                else return true;
+            }
+        }
+
+        // Move-disable character binding (FUN_14052a480 / FUN_14052a4f0, :477-482)
+        if (msg.Length == 0 && rec.BindingId != 0 && rec.BindingId != self && !hasChar(rec.BindingId))
+            msg = ClientFormat.Format(Model.Tables.Common("s_item_err_cannot_drop_if_moveDisable") ?? "", rec.BindingName ?? "");
+
+        if (msg.Length > 0)
+        {
+            var box = MessageBoxQueue.Create(0x1a, msg, null, DestroyStoreItemBox);
+            box.ItemUid = rec.Uid;
+            box.SetItemEntry(item, new ItemTooltip(Model, 0).Name(item), 1, rec.Amount, -1, -1, 1, Model.Tables.Items.TextColor);
+            box.SetButtonPreset(1);
+            box.MustCheck = true;
+            box.SetCheckbox0(Model.Tables.Common(0x9d1) ?? "", false);
+            ShowData(box);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>HandleDestroyStoreItemButton (@0x1419fbd40, uimessagebox.cpp:1382): deletes the stored item (RequestItemStorage
+    /// mode 10) and plays the default UI material sound.</summary>
+    public bool ConfirmDestroyStoreItem(long uid)
+    {
+        if (Sender == null || !Sender.Delete(uid)) return false;
+        DestroySound?.Invoke();
+        return true;
+    }
 
     /// <summary>
     /// NotifyDragSlot::SlotUse (notifydragslot.cpp:33) on a store slot: args = slot name, button. The double click (0) runs
@@ -299,16 +415,16 @@ public class StoreDialogController : UiController, IDragSlotOwner
     }
 
     /// <summary>
-    /// StoreSlot::vfunc_14 (storeslot.cpp:244, @0x141808d90): the store item of the slot; the binding (CItem::FUN_14052a580: an
-    /// item bound to another character: box 0xff); with the inventory window open, its tab's slot for one (the whole stack with
-    /// Shift) by FUN_140a612b0 (-1: notice 0x44 with the tab name); a stack that asks no count or Shift sends the withdraw of the
-    /// whole stack. A stack that asks a count opens the count box (ShowUseStoreCountInput). STILL-OPEN: vfunc_26's
-    /// restriction and binding boxes, Unk_Inventory::FUN_140a661e0 (a constant 1), the error sound.
+    /// StoreSlot::vfunc_14 (storeslot.cpp:244, @0x141808d90): vfunc_26 transfer-binding check first; then CItem::FUN_14052a580
+    /// (bound to another character: box 0xff); with the inventory window open, its tab's slot for one (the whole stack with
+    /// Shift) by FUN_140a612b0 (-1: notice 0x44 with the tab name + warningBag sound); a stack that asks no count or Shift sends
+    /// the withdraw of the whole stack. A stack that asks a count opens the count box (ShowUseStoreCountInput).
     /// </summary>
     public bool WithdrawSlot(int bankSlot)
     {
         var rec = Book?.Slot(bankSlot);
         if (rec == null || Sender == null || Model == null) return false;
+        if (CheckTransferBinding(rec)) return true;
         if (!StorageSender.BindingAllows(rec, SelfId()))
         {
             ShowBox(Model.Tables.Common(0xff) ?? "", 0);
@@ -321,6 +437,7 @@ public class StoreDialogController : UiController, IDragSlotOwner
         if (slot == -1)
         {
             NoticeText?.Invoke(ClientFormat.Format(Model.Tables.Common(0x44), TabName(tab)));
+            WarningSound?.Invoke(InventoryController.BagWarningSound);
             return false;
         }
         var item = InventoryController.ToItem(rec, Model.Tables.Items);
@@ -330,7 +447,9 @@ public class StoreDialogController : UiController, IDragSlotOwner
         return true;
     }
 
-    public const string UseStoreInBox = "usestorein", UseStoreOutBox = "usestoreout", SwapStoreInBox = "swapstorein";
+    public const string UseStoreInBox = "usestorein", UseStoreOutBox = "usestoreout",
+        SwapStoreInBox = "swapstorein", SwapStoreOutBox = "swapstoreout-",
+        DestroyStoreItemBox = "destroy_store_item";
 
     /// <summary>ShowSwapStoreCountInput (@0x1414045d0, invenslot.cpp:398), the deposit side: the box of ShowUseStoreCountInput
     /// with the tag swapstorein, carrying the bag item's uid and the store slot dropped on.</summary>
@@ -343,6 +462,17 @@ public class StoreDialogController : UiController, IDragSlotOwner
         ShowData(box);
     }
 
+    /// <summary>ShowSwapStoreCountInput (@0x1414045d0, invenslot.cpp:398), the withdraw side (bTake != 0): box type 5, common
+    /// string 0x2ac, tag "swapstoreout-", carrying the stored item's uid and the target inventory slot dropped on.</summary>
+    public void ShowSwapStoreOutCountInput(long uid, int count, int max, int targetInvenSlot)
+    {
+        var box = MessageBoxQueue.Create(5, Model.Tables.Common(0x2ac), null, SwapStoreOutBox);
+        box.ItemUid = uid;
+        box.InventorySlot = targetInvenSlot;
+        box.SetInput(1, count.ToString(System.Globalization.CultureInfo.InvariantCulture), InventoryController.DigitCount(max), 0, 0);
+        ShowData(box);
+    }
+
     /// <summary>HandleSwapStoreInButton's yes (@0x1419fe590): the count checked against the bag item (FUN_141a002b0), then
     /// FUN_140de2dc0(uid, the box's slot, count): the deposit request (its score / summoned-pet refusals are StorageSender.Deposit's).</summary>
     public void SwapStoreIn(long uid, int slot, int count)
@@ -350,6 +480,49 @@ public class StoreDialogController : UiController, IDragSlotOwner
         if (Sender == null || Model == null) return;
         if (uid != 0 && !CountValid(InventoryBag?.Invoke()?.FindByUid(uid), count)) return;
         Sender.Deposit(uid, slot, count);
+    }
+
+    /// <summary>HandleSwapStoreOutButton's yes (@0x1419fe690, uimessagebox.cpp:1990): validates the count against the stored
+    /// item (FUN_141a00250), then sends Withdraw(uid, targetInvenSlot, count) (FUN_140de31f0).</summary>
+    public void SwapStoreOut(long uid, int targetInvenSlot, int count)
+    {
+        if (Sender == null || Model == null) return;
+        if (uid != 0 && !CountValid(Book?.Find(uid), count)) return;
+        Sender.Withdraw(uid, targetInvenSlot, count);
+    }
+
+    /// <summary>IStoreSlotOwner: the stored item at a StoreDialog slot name, null for empty or unknown.</summary>
+    public EquipItem StoreSlotItem(string name) => ParseSlot(name, out int slot) ? Book?.Slot(slot) : null;
+
+    /// <summary>IStoreSlotOwner: withdraw (or open swapstoreout- count box) when a store slot is dropped onto inventory slot
+    /// <paramref name="targetInvenSlot"/> (InvenSlot::vfunc_18 @0x141407c80, invenslot.cpp:1170-1202).</summary>
+    public bool DropToInventory(string source, int targetInvenSlot, InventoryView bag, Action<Item> itemSound)
+    {
+        var rec = StoreSlotItem(source);
+        if (rec == null || Sender == null || Model == null || bag == null) { RefreshSlot(source); return false; }
+        if (CheckTransferBinding(rec)) return true;                                  // :1174
+        int tab = bag.TabOfItem(rec.Id);
+        int free = bag.SlotForIncoming(tab, rec, rec.Amount);                        // :1177
+        if (free == -1)
+        {
+            NoticeText?.Invoke(ClientFormat.Format(Model.Tables.Common(0x44), TabName(tab)));
+            WarningSound?.Invoke(InventoryController.BagWarningSound);
+            RefreshSlot(source);
+            return false;
+        }
+        if (!StorageSender.BindingAllows(rec, SelfId()))                             // :1187
+        {
+            ShowBox(Model.Tables.Common(0xff) ?? "", 0);
+            return false;
+        }
+        var item = InventoryController.ToItem(rec, Model.Tables.Items);
+        if (item != null && ItemTradeRules.AsksCount(item, Now()))                   // :1192-1199
+            ShowSwapStoreOutCountInput(rec.Uid, rec.Amount, (int)item.Data.SlotMax, targetInvenSlot);
+        else
+            Sender.Withdraw(rec.Uid, targetInvenSlot, rec.Amount);
+        if (item != null) itemSound?.Invoke(item);                                   // PlayItemSoundByUid :1201
+        RefreshSlot(source);
+        return true;
     }
 
     /// <summary>ShowUseStoreCountInput (@0x1414043e0, invenslot.cpp:379): a count box (type 5; Common 0x2ac out / 0x2ab in;

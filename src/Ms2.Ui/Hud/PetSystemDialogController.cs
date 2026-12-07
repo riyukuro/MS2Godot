@@ -18,7 +18,7 @@ namespace Ms2.Ui.Hud;
 /// (@0x140e74970) gives the page of that name. vfunc_28 (@0x140e74120) tries the page's callbacks before those two.
 /// <see cref="OtherPetSystemDialogController"/> is the same window on another player's pet (vfunc_84 0).
 /// </summary>
-public partial class PetSystemDialogController : UiController, IDragSlotOwner
+public partial class PetSystemDialogController : UiController, IPetEquipSlotOwner
 {
     public override string Movie => "uipetsystemdialog";
     protected override string EntityMethod => "alignment";     // Dialog's public method (onChangeTab is private)
@@ -402,6 +402,16 @@ public partial class PetSystemDialogController : UiController, IDragSlotOwner
         if (c.closing || c.page is not T p) return false;
         send(p);
         return true;
+    }
+
+    /// <summary>IPetEquipSlotOwner (invenslot.cpp:1271): returns the equipped pet when dragging the own pet equip slot.</summary>
+    public (Item Pet, long PetUid)? PetEquipSlot(string source) =>
+        Own && source == SlotBinding && Model is { HasLocalPlayer: true } && PetItem is { } pet ? (pet, pet.Uid) : null;
+
+    /// <summary>IPetEquipSlotOwner (invenslot.cpp:1276): MyPC::SendRequestPet(petUid) when dropped on matching bag tab.</summary>
+    public void UnequipPetFromSlot(long petUid)
+    {
+        if (Own && Model is { HasLocalPlayer: true }) Unsummon(petUid);
     }
 
     public bool IsDragSlot(string name) => name != null && (name == SlotBinding || PetBagIndex(name) >= 0);

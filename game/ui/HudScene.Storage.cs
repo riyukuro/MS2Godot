@@ -135,6 +135,10 @@ public partial class HudScene
         c.IsTalking = () => live.IsTalking();
         c.EndTalk = live.EndTalk;
         c.SelfId = () => live.CharacterId;
+        c.LocalPlayerDead = () => live.Me is { Dead: true };
+        c.LinkItem = ChatLog.LinkItem;
+        c.DestroySound = PlayDestroySound;
+        c.WarningSound = key => FieldAudio.Instance?.PlayUi(key);
         c.InventoryBag = () => live.Inventory;
         c.TabName = tab => inventory?.Tabs.FirstOrDefault(t => t.Tab == tab).Name is { } n ? hudModel.Tables.Common("s_inventory_tab_" + n) ?? "" : "";
         c.InventoryWindowPos += _ =>

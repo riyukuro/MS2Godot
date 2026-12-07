@@ -13,7 +13,7 @@ namespace Ms2.Ui.Hud;
 /// inventory and shows the level and exp the item's offsetExp would give; onClickConfirm uses the item with the pet's uid
 /// (asking first in box 0x11 for a pet that binds on use). ResponsePet 0xD is the done (<see cref="OnTrainingComplete"/>).
 /// </summary>
-public sealed class ItemPetTrainingDialogController : UiController, IDragSlotOwner
+public sealed class ItemPetTrainingDialogController : UiController, IItemScrollSlotOwner
 {
     public override string Movie => "uiitempettrainingdialog";
     protected override string EntityMethod => "alignment";
@@ -281,6 +281,13 @@ public sealed class ItemPetTrainingDialogController : UiController, IDragSlotOwn
     public bool IsDragSlot(string name) => slot.Length != 0 && name == slot;
     public void RefreshSlot(string name) { if (IsDragSlot(name)) Host?.Push(name); }
     public void SlotDragStarted(string name) { }
+    public bool ScrollSlotDroppedOnBag(string source)
+    {
+        if (!IsDragSlot(source)) return false;
+        RemovePet();
+        return true;
+    }
+
     public void SlotDropUnresolved(string name) => RefreshSlot(name);
 
     /// <summary>ItemScrollSlot::vfunc_18: the drop fn with the dragged inventory slot, then the source refreshed.</summary>

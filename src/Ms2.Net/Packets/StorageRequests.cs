@@ -41,6 +41,13 @@ public sealed record StorageCloseRequest(long StoreId) : IOutPacket {
     public void Write(ByteWriter w) { w.WriteByte(8); w.WriteLong(StoreId); }
 }
 
+/// <summary>Mode 10, CNetworkService::SendRequestItemStorage (@0x141538a20, networkservice.cpp:518): delete a stored
+/// item bound to a deleted character (UIMessageBox::HandleDestroyStoreItemButton, uimessagebox.cpp:1398).</summary>
+public sealed record StorageDeleteRequest(long Uid) : IOutPacket {
+    public Outbound Op => Outbound.RequestItemStorage;
+    public void Write(ByteWriter w) { w.WriteByte(10); w.WriteLong(Uid); }
+}
+
 /// <summary>Mode 0xc, CStore::RequestLoad (@0x140de2b50): the LoadRequest is the store id.</summary>
 public sealed record StorageLoadRequest(long StoreId) : IOutPacket {
     public Outbound Op => Outbound.RequestItemStorage;
@@ -155,6 +162,13 @@ public sealed class StorageSender {
     /// <summary>UIStoreDialog::ExpandSlots (@0x141b11520): the platform buys it (mode 6) or the service dialog opens.</summary>
     public void ExpandSlots() {
         if (PlatformCanBuy()) RequestExtend(); else ServiceRequested?.Invoke();
+    }
+
+    /// <summary>CNetworkService::SendRequestItemStorage (@0x141538a20, mode 10): delete a stored item that is in the bank.</summary>
+    public bool Delete(long uid) {
+        if (book.Find(uid) == null) return false;
+        Send?.Invoke(new StorageDeleteRequest(uid));
+        return true;
     }
 
     /// <summary>CStore::RequestExtend: only at store id 0.</summary>

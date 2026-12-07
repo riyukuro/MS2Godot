@@ -5047,7 +5047,10 @@ public partial class HudScene : Node, IUiStageHost
         boxes.RequestTradeAnswer = tradeAnswer; boxes.TradeIn = tradeIn;
         Action<long, int> storeIn = (uid, n) => store?.UseStoreIn(uid, n), storeOut = (uid, n) => store?.UseStoreOut(uid, n);
         Action<long, int, int> swapIn = (uid, slot, n) => store?.SwapStoreIn(uid, slot, n);
-        boxes.UseStoreIn = storeIn; boxes.UseStoreOut = storeOut; boxes.SwapStoreIn = swapIn;
+        Action<long, int, int> swapOut = (uid, slot, n) => store?.SwapStoreOut(uid, slot, n);
+        Action<long> destroyStore = uid => { if (Ms2Godot.Net.LiveSession.Instance?.Me != null) store?.ConfirmDestroyStoreItem(uid); };
+        boxes.UseStoreIn = storeIn; boxes.UseStoreOut = storeOut; boxes.SwapStoreIn = swapIn; boxes.SwapStoreOut = swapOut;
+        boxes.DestroyStoreItem = destroyStore;
         boxes.ItemCountValid = sellValid; boxes.SellItem = sellItem; boxes.SellConfirm = sellConfirm;
         boxes.DropItem = drop; boxes.DestroyItem = destroy;
         boundBoxes = boxes;
@@ -5075,6 +5078,8 @@ public partial class HudScene : Node, IUiStageHost
             if (boxes.UseStoreIn == storeIn) boxes.UseStoreIn = null;
             if (boxes.UseStoreOut == storeOut) boxes.UseStoreOut = null;
             if (boxes.SwapStoreIn == swapIn) boxes.SwapStoreIn = null;
+            if (boxes.SwapStoreOut == swapOut) boxes.SwapStoreOut = null;
+            if (boxes.DestroyStoreItem == destroyStore) boxes.DestroyStoreItem = null;
             if (boxes.ItemCountValid == sellValid) boxes.ItemCountValid = null;
             if (boxes.DropItem == drop) boxes.DropItem = null;
             if (boxes.DestroyItem == destroy) boxes.DestroyItem = null;

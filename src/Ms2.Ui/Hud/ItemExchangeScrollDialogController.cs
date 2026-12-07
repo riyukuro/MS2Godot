@@ -17,7 +17,7 @@ namespace Ms2.Ui.Hud;
 /// <para>STILL-OPEN: the made items shown on the slots copy the target's enchant level, not its merge (group 4) options
 /// (CItemStatus::CopyGroup4From: a made item here has no option record to hold them).</para>
 /// </summary>
-public sealed class ItemExchangeScrollDialogController : UiController, IDragSlotOwner
+public sealed class ItemExchangeScrollDialogController : UiController, IItemScrollSlotOwner
 {
     public override string Movie => "uiitemexchangescrolldialog";
     protected override string EntityMethod => "alignment";
@@ -561,6 +561,13 @@ public sealed class ItemExchangeScrollDialogController : UiController, IDragSlot
     public bool IsDragSlot(string name) => name != null && dragKeys.ContainsKey(name);
     public void RefreshSlot(string name) { if (IsDragSlot(name)) Host?.Push(name); }
     public void SlotDragStarted(string name) { }
+    public bool ScrollSlotDroppedOnBag(string source)
+    {
+        if (!IsDragSlot(source)) return false;
+        ClearSlot(source);
+        return true;
+    }
+
     public void SlotDropUnresolved(string name) => RefreshSlot(name);
 
     /// <summary>ItemExchangeSlot::vfunc_18 (@0x140b6c9e0): an inventory slot's held item sends ItemExchangeScroll u8 0 with the

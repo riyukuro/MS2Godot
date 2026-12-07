@@ -140,4 +140,14 @@ public class StorageRequestTests {
         r.S.RequestLoad(); r.S.RequestClose(); r.S.RequestSort();
         Assert.That(r.Sent.ConvertAll(Bytes), Is.EqualTo(new[] { Bytes(new StorageLoadRequest(0)), Bytes(new StorageCloseRequest(0)), new byte[] { 0xf } }));
     }
+
+    [Test] public void DeleteSendsModeTenWithExactUidAndRefusesUnknownItem() {
+        var r = new Rig();
+        Assert.That(r.S.Delete(99), Is.False, "unknown uid sends nothing");
+        Assert.That(r.Sent, Is.Empty);
+        r.Book.TryAdd(new EquipItem { Id = 5, Uid = 99, Amount = 1, InventorySlot = 0 });
+        Assert.That(r.S.Delete(99), Is.True);
+        var bytes = Bytes(r.Sent.Single());
+        Assert.That(bytes, Is.EqualTo(new byte[] { 10, 99, 0, 0, 0, 0, 0, 0, 0 }), "mode 10 + i64 uid (networkservice.cpp:518)");
+    }
 }

@@ -19,6 +19,32 @@ public interface IInvenSlotOwner : IDragSlotOwner
     void RequestEquipItem(Item item, int slot, int layer);
 }
 
+/// <summary>StoreSlot owner (StoreDialogController, invenslot.cpp:1170): withdraw/swapstoreout when dropped on a bag slot.</summary>
+public interface IStoreSlotOwner : IDragSlotOwner
+{
+    EquipItem StoreSlotItem(string name);
+    bool DropToInventory(string source, int targetInvenSlot, InventoryView bag, Action<Item> itemSound);
+}
+
+/// <summary>FittingDollSlot owner (invenslot.cpp:1233): destroys the fitting doll item when dropped on a bag slot.</summary>
+public interface IFittingDollSlotOwner : IDragSlotOwner
+{
+    void FittingDollDroppedOnBag(string source);
+}
+
+/// <summary>TabContentsPetInfo::EquipSlot owner (invenslot.cpp:1271): unsummons the pet when dropped on its matching bag tab.</summary>
+public interface IPetEquipSlotOwner : IDragSlotOwner
+{
+    (Item Pet, long PetUid)? PetEquipSlot(string source);
+    void UnequipPetFromSlot(long petUid);
+}
+
+/// <summary>ItemScrollSlot owner (invenslot.cpp:1281): calls ItemScrollSlot::vfunc_17 (remove from scroll slot) when dropped on a bag slot.</summary>
+public interface IItemScrollSlotOwner : IDragSlotOwner
+{
+    bool ScrollSlotDroppedOnBag(string source);
+}
+
 /// <summary>
 /// UIInventoryDialog (client/ms2/uiinventorydialog.cpp; UI id 0x4e2d), the C++ side of the inventory movie uiinventorydialog,
 /// over an <see cref="InventoryView"/> (the client's g_143ab2a90 as the dialog reads it). The movie draws the window, the tab
@@ -520,8 +546,17 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         {
             if (equips.WornSlot(source) is { } worn) WornDroppedOnBag(worn.Item, worn.Slot, worn.Kind, to, equips);
         }
+        else if (sourceOwner is IStoreSlotOwner store && store.IsDragSlot(source))
+        {
+            store.DropToInventory(source, to, View, item => ItemSound?.Invoke(item));
+        }
         else if (sourceOwner is ITradeSlotOwner trade && trade.TradeSlotDroppedOnBag(source)) { }
         else if (sourceOwner is IGemSlotOwner gems && gems.GemSlotDroppedOnBag(source, View?.ItemAt(View.Tab, to) is { } g && Model != null ? ToItem(g, Model.Tables.Items) : null)) { }
+        else if (sourceOwner is IFittingDollSlotOwner doll && doll.IsDragSlot(source))
+        {
+            doll.FittingDollDroppedOnBag(source);
+            sourceOwner.RefreshSlot(source);
+        }
         else if (sourceOwner is IItemLockSlotOwner lk && lk.LockSlotUid(source) is long old and not 0 && LockSlotDropped != null)
         {
             Item mine = View?.ItemAt(View.Tab, to) is { } e && Model != null ? ToItem(e, Model.Tables.Items) : null;
@@ -533,12 +568,21 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
             PetSlotDropped?.Invoke(petUid, to);
             sourceOwner.RefreshSlot(source);
         }
+        else if (sourceOwner is IPetEquipSlotOwner petEq && petEq.PetEquipSlot(source) is var (petItem, eqPetUid))
+        {
+            // invenslot.cpp:1271-1279: only unsummon when inventory's selected tab matches the pet item's tab
+            if (View != null && View.Tab == View.TabOfItem(petItem.ItemId))
+                petEq.UnequipPetFromSlot(eqPetUid);
+            else
+                sourceOwner.RefreshSlot(source);
+        }
         else if (sourceOwner is IItemBreakSlotOwner bk && bk.BreakSlotUid(source) is long oldB and not 0 && BreakSlotDropped != null)
         {
             Item mine = View?.ItemAt(View.Tab, to) is { } e && Model != null ? ToItem(e, Model.Tables.Items) : null;
             BreakSlotDropped(oldB, mine);
             sourceOwner.RefreshSlot(source);
         }
+        else if (sourceOwner is IItemScrollSlotOwner scroll && scroll.ScrollSlotDroppedOnBag(source)) { }
         else Button?.Invoke("notifySlotDragEnd");
     }
 
