@@ -193,7 +193,11 @@ public partial class Player
     /// record and is cleared when one is made (:2308-2314).
     /// STILL-OPEN: the other vfunc_110 call, PCBase::vfunc_68's move by a pushing platform (pcbase.cpp:1820-1823), is not ported.
     /// </summary>
-    void StateSync(float dt)
+    /// <summary>MyPC::FUN_141524a80(true) / Ridee::FUN_141706650(true) (mypc.cpp:1221-1226, ridee.cpp:906-960):
+    /// forces an immediate state sync record before firing the first attack of a skill without a sequence. Zero allocations.</summary>
+    public void ForceSyncStep() => StateSync(0f, force: true);
+
+    void StateSync(float dt, bool force = false)
     {
         if (portal is { } to)                                                       // CSceneStateGame::OnUserMoveByPortal
         {
@@ -209,7 +213,6 @@ public partial class Player
         if (current != null && !current.Sent && (int)(current.Time * 1000f) >= TrafficLimitMs) Flush();
         var g = GlobalPosition;                                                      // the feet (vfunc_18)
         var feet = new Vector3(g.X, -g.Z, g.Y);
-        bool force = false;
         if (!fallMarked && feet.Z < BoundsMin.Z)
         {
             fallMarked = true;

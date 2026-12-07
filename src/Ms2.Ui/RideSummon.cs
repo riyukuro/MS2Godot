@@ -55,9 +55,63 @@ public static class RideItemUse
     }
 
     /// <summary>Notice 0x655 (a mount action of another type, the fallback refusal), 0xe1 (expired), 0xe2 (PC bang),
-    /// 0xfe (owner bind).</summary>
+    /// 0xfe (owner bind), plus CanUseItem notices 0x55 (cooldown), 0xea (unusable), 0x2d (gender).</summary>
     public const int RefusedNotice = 0x655, ExpiredNotice = 0xe1, PcBangNotice = 0xe2, BindNotice = 0xfe;
+    public const int CooldownNotice = 0x55, UnusableNotice = 0xea, GenderNotice = 0x2d;
     public const string VipKey = "s_item_err_puton_vip", WeddingKey = "s_item_err_puton_wedding";
+    public const string LevelKey = "s_err_not_enough_level", JobKey = "s_item_err_disable_job";
+
+    /// <summary>
+    /// MyPC::FUN_1415271e0 (@0x1415271e0, mypc.cpp:4946-4959): whether a riding row can be used on the actor.
+    /// Off water: always true. On water: true when the riding row has enableSwim (CRideeData +0x88, m_basic.m_nEnableSwim),
+    /// or its type (CRideeData +0x38, m_basic.m_nType) is Battle (1) or Object (2), or the player has an active event buff
+    /// of type 3 (HasEnabledWithEventBuffType(3)). Zero allocations.
+    /// </summary>
+    public static bool SkillUsable(bool onWater, bool enableSwim, int rideType, bool hasWaterEventBuff)
+    {
+        if (!onWater) return true;
+        if (enableSwim) return true;
+        if (rideType == RideOff.TypeBattle || rideType == RideOff.TypeObject) return true;
+        if (hasWaterEventBuff) return true;
+        return false;
+    }
+
+    /// <summary>Inputs to <see cref="CanUseItem"/> (unit_140d1ae30_itemfunctiondispatch.cpp:430-490).</summary>
+    public struct CanUseFacts
+    {
+        public bool Cooling;
+        public bool ItemUsable;
+        public bool Expired;
+        public bool PcBangRefused;
+        public bool VipRefused;
+        public bool WeddingRefused;
+        public bool LevelAllowed;
+        public bool JobAllowed;
+        public bool GenderAllowed;
+        public bool BindRefused;
+    }
+
+    /// <summary>
+    /// CanUseItem (@0x140d1b610, unit_140d1ae30_itemfunctiondispatch.cpp:430-490), called by MyPC::UseRideeItem
+    /// (mypc.cpp:4643, :4676): checks cooldown (0x55), item usable/expired (0xe1 / 0xea), PC bang (0xe2), VIP (box),
+    /// wedding (box), level (notice), job (box), gender (0x2d), and owner bind (0xfe) in exact client order. Zero allocations.
+    /// </summary>
+    public static bool CanUseItem(in CanUseFacts f, out int noticeId, out string noticeKey, out bool isBox)
+    {
+        noticeId = 0;
+        noticeKey = null;
+        isBox = false;
+        if (f.Cooling) { noticeId = CooldownNotice; return false; }
+        if (!f.ItemUsable) { noticeId = f.Expired ? ExpiredNotice : UnusableNotice; return false; }
+        if (f.PcBangRefused) { noticeId = PcBangNotice; return false; }
+        if (f.VipRefused) { noticeKey = VipKey; isBox = true; return false; }
+        if (f.WeddingRefused) { noticeKey = WeddingKey; isBox = true; return false; }
+        if (!f.LevelAllowed) { noticeKey = LevelKey; return false; }
+        if (!f.JobAllowed) { noticeKey = JobKey; isBox = true; return false; }
+        if (!f.GenderAllowed) { noticeId = GenderNotice; return false; }
+        if (f.BindRefused) { noticeId = BindNotice; return false; }
+        return true;
+    }
 
     /// <summary>
     /// A kept mount action that is not type 1: notice 0x655. No riding row: nothing. The same ridee: ride off. Not riding:

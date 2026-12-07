@@ -28,11 +28,14 @@ public partial class HudScene
         Action<long, int> onRideOff = (id, emotion) => { if (CoupleReady(live) is { } h) CoupleEmotionInbound.Request(id, emotion, h, h.Me.Couple); };
         live.BuddyEmoteReceived += onEmote;
         live.CoupleAfterRideOff += onRideOff;
+        live.UseSkillAfterRideOff += CastAfterRideOffSkill;
+        live.UseGlideAfterRideOff += CastAfterRideOffGlide;
         MessageBoxLayer.CoupleEmotionAnswer = AnswerCoupleEmotion;
         Net.RemoteLayer.CouplePathLoader = LoadCouplePath;
         unwatchCouple = () =>
         {
             live.BuddyEmoteReceived -= onEmote; live.CoupleAfterRideOff -= onRideOff;
+            live.UseSkillAfterRideOff -= CastAfterRideOffSkill; live.UseGlideAfterRideOff -= CastAfterRideOffGlide;
             if (MessageBoxLayer.CoupleEmotionAnswer == AnswerCoupleEmotion) MessageBoxLayer.CoupleEmotionAnswer = null;
             Net.RemoteLayer.CouplePathLoader = null;
         };

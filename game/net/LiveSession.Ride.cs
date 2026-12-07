@@ -12,8 +12,10 @@ namespace Ms2Godot.Net;
 /// (<see cref="OwnRide"/>), other players' in <see cref="Net.RemoteLayer.OnRide"/>; the own pc's passenger map and
 /// no-boarding flag of modes 3-6 (<see cref="RidePassengers"/>), mode 3's own StateHold on another player's mount
 /// (<see cref="Player.HoldOn"/>). RecvOp NpcRide (CSceneStateGame::OnNpcRide) binds an npc to an owner actor
-/// (<see cref="Net.NpcLayer.Ride"/>). STILL-OPEN: the ridee's step on a skill use (Ridee::FUN_141706650, mypc.cpp:1219-1226). The ridee's skill set is <see cref="OwnSkillSets"/>.
-/// The own pc's ride-off-first cast (IsUnrideOnUse, mypc.cpp:2447-2470) is <see cref="RideOffForSkill"/>.
+/// (<see cref="Net.NpcLayer.Ride"/>). The ridee's forced sync on a non-sequence skill use (Ridee::FUN_141706650,
+/// mypc.cpp:1219-1226) is <see cref="Player.ForceSyncStep"/>. The ridee's skill set is <see cref="OwnSkillSets"/>.
+/// The own pc's ride-off-first cast (IsUnrideOnUse, mypc.cpp:2447-2470) is <see cref="RideOffForSkill"/>, and its follow-up
+/// cases 1 (UseSkill), 6 (TakeLR) and 0x19 (UseGlideItem) run in <see cref="OnResponseRide"/> (mypc.cpp:3374-3445).
 /// </summary>
 public partial class LiveSession
 {
@@ -82,6 +84,13 @@ public partial class LiveSession
         };
     }
 
+    /// <summary>MyPC::vfunc_121 case 1 (mypc.cpp:3374-3390): RideOffActionUseSkill follow-up cast on the HUD.</summary>
+    public event Action<RideOffUseSkill> UseSkillAfterRideOff;
+    /// <summary>MyPC::vfunc_121 case 0x19 (mypc.cpp:3391-3401): RideOffActionUseGlideItem follow-up item use on the HUD.</summary>
+    public event Action<RideOffUseGlideItem> UseGlideAfterRideOff;
+
+    Action<RideOffTakeLR> takeLrAfterRideOff;
+
     /// <summary>The own pc's PCBase m_mapB28 (passenger object id to seat) and PC m_b1224 (ResponseRide modes 3-6).</summary>
     public readonly System.Collections.Generic.Dictionary<int, int> OwnPassengers = new();
     public bool OwnNoBoarding { get; private set; }
@@ -109,11 +118,10 @@ public partial class LiveSession
                 OwnRideOn(r.RideOn);
                 break;
             case OwnRide.Step.RideOff when own:
-                // MyPC::vfunc_121: RemoveSkillSet of the ridee's skillSetId (OwnSkillSetOff), PC::vfunc_121, NotifyStatusChanged(0xc, 0),
-                // then the action's switch: Hold 7 boards the nearest mount (HoldAfterRideOff), CoupleEmotion 0x13 asks the couple
-                // emotion (CoupleAfterRideOff). STILL-OPEN: the other cases (UseSkill's cast, TakeLR's
-                // chair, Recall ...); a react ride-off reads null (no case 20 in ReadRideOffAction, rideonaction.cpp:159), so
-                // it is a plain ride off.
+                // MyPC::vfunc_121 (mypc.cpp:3348-3495): RemoveSkillSet of the ridee's skillSetId (OwnSkillSetOff), PC::vfunc_121,
+                // NotifyStatusChanged(0xc, 0), then the action's switch: cases 1 (UseSkill), 0x19 (UseGlideItem), 2 (Interact),
+                // 3 (Taxi), 4 (CashCall), 6 (TakeLR), 7 (Hold), 8 (Recall), 9/10 (Pet), 0xb (HomeCall), 0x13 (CoupleEmotion).
+                // A react ride-off reads null (no case 20 in ReadRideOffAction, rideonaction.cpp:159), so it is a plain ride off.
                 bool wasRiding = player.Mount != null;
                 OwnSkillSetOff(player.Mount?.Data?.SkillSetId ?? 0);
                 string skillEffect = r.RideOff?.Type == RemoteLayer.UnRideSkillType ? player.Mount?.Data?.RideOffBySkillEffect : null;
@@ -123,6 +131,8 @@ public partial class LiveSession
                 // otherwise), then an UnRideSkill's rideOffBySkillEffect (pcbase.cpp:3397-3401, :3423-3429). STILL-OPEN:
                 // the vfunc_25 test before the effects.
                 if (wasRiding) { PlayOwnCommonEffect(RideOffEffectKey); PlayOwnEffect(skillEffect); OwnPassengers.Clear(); }   // and ClearPassengers
+                RideOff.DispatchFollowUp(r.RideOff, UseSkillAfterRideOff, UseGlideAfterRideOff,
+                    takeLrAfterRideOff ??= lr => { if (player != null && IsInstanceValid(player)) player.TryTakeLadderOrRope(lr.Value28, lr.Value2C); });
                 if (r.RideOff?.Type == RideOffHoldRequest.ActionType) HoldAfterRideOff();
                 InteractAfterRideOff(r.RideOff); // case 2 (mypc.cpp:3402-3412)
                 RecallAfterRideOff(r.RideOff);   // case 8 (mypc.cpp:3467-3472)

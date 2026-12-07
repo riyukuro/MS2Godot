@@ -1053,6 +1053,61 @@ public partial class HudScene
         Net.LiveSession.Instance?.Inventory?.FindByUid(uid) is { } e ? Ms2.Ui.Hud.InventoryController.ToItem(e, hudModel.Tables.Items) : null;
 
     /// <summary>
+    /// MyPC::vfunc_121 case 1 (mypc.cpp:3374-3390): after riding off for a skill, tries g_143ab2a90.FUN_140a62d30(skillId)
+    /// (inventory.cpp:1310-1329, skill/ride/glide item with that skill), else builds the skill request with the queued
+    /// remap/key flags (FUN_141764e30) and casts it (vfunc_102).
+    /// </summary>
+    void CastAfterRideOffSkill(Ms2.Net.Packets.RideOffUseSkill action)
+    {
+        if (action == null || action.Value28 == 0 || GetTree().GetFirstNodeInGroup(Player.Group) is not Player me) return;
+        var w = QuickSlotWorld();
+        if (Net.LiveSession.Instance is { } live && live.Items != null)
+        {
+            foreach (var bagItem in live.Items.Values)
+            {
+                var d = hudModel.Tables.Items.Get(bagItem.Id);
+                if (d == null || d.SkillId != action.Value28) continue;
+                if (d.IsConsumable || d.IsSkillItem || d.IsRideItem)
+                {
+                    if (UseInventoryItemSkill(me, w, bagItem.Uid, (uint)action.Value28)) return;
+                }
+                break;
+            }
+        }
+        uint skillId = (uint)action.Value28;
+        int level = w.Jobs?.SkillLevel(skillId) ?? 1;
+        var req = OwnCastRequest(me, skillId, (ushort)level, action.Value30);
+        req.HasSequence = action.Flag2C;
+        FillCastWorld(w, me, false);
+        if (SkillCast.CreateRecord(w, castWorld, req).Record is { } r) UseOwnRecord(me, r);
+    }
+
+    /// <summary>
+    /// MyPC::vfunc_121 case 0x19 (mypc.cpp:3391-3401): after riding off for a glide/item skill, finds the item by uid
+    /// (FindItemByUid) and runs g_143ab2a90.FUN_140a635f0 (inventory.cpp:1379-1400).
+    /// </summary>
+    void CastAfterRideOffGlide(Ms2.Net.Packets.RideOffUseGlideItem action)
+    {
+        if (action == null || action.Value28 == 0 || GetTree().GetFirstNodeInGroup(Player.Group) is not Player me) return;
+        if (OwnItemByUid(action.Value28) is not { } item) return;
+        var w = QuickSlotWorld();
+        int skillId = QuickSlotEdit.ItemSkillId(w, item.Data);
+        if (skillId <= 0) return;
+        UseInventoryItemSkill(me, w, item.Uid, (uint)skillId);
+    }
+
+    bool UseInventoryItemSkill(Player me, SlotWorld w, long itemUid, uint skillId)
+    {
+        if (w.Tables.Skills.GetSkillLevelData(skillId, 1) is not { } row) return false;
+        var req = OwnCastRequest(me, skillId, 1, 0);
+        req.HasSequence = row.HasSequenceName;
+        req.ItemUid = itemUid;
+        FillCastWorld(w, me, false);
+        if (SkillCast.CreateRecord(w, castWorld, req).Record is not { } r) return false;
+        return UseOwnRecord(me, r);
+    }
+
+    /// <summary>
     /// UIMessageBox::HandleUseBindItemSkillButton's yes (uimessagebox.cpp:1836-1865): the item (none: 0), the skill's level 1 row
     /// (none: 0), CreateSkillRecord of a request for it at level 1 with the sequence flag of that row and the item uid (no
     /// skill swap), its bind check switched off (m_bItemSkill shares +0xac with m_bNoBindCheck), then MyPC::vfunc_102.
@@ -1176,7 +1231,12 @@ public partial class HudScene
                 StartOwnAttacks(me, r);
             delay = elapsed;
         }
-        else if (started && SkillAttackFire.FirstAttack(r) is int first and >= 0) FireOwnAttack(me, r, first);   // :1225 FireFirstAttack
+        else if (started)
+        {
+            // mypc.cpp:1221-1226: pRidee->FUN_141706650(true) when mounted, else MyPC::FUN_141524a80(true), before FireFirstAttack
+            me.ForceSyncStep();
+            if (SkillAttackFire.FirstAttack(r) is int first and >= 0) FireOwnAttack(me, r, first);   // :1225 FireFirstAttack
+        }
         CompactUsed(r);   // :1228 FUN_141767990, whether or not it was sent
         // :1230: after the send, the cast's own cooldown (FUN_141525ff0) from the sequence's text keys
         if (sent || (stateRefused && live != null)) live.Cooltimes.StartCast(r, seq, delay, now);

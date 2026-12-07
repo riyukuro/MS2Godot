@@ -18,6 +18,17 @@ public partial class Player
     float ropeStepT = -1, ropeStepDur, ropeStepPrev;   // m_timerA0
     bool ropeBegan, ropeRestart, ropeEndDone;   // ropeEndDone: this playback's EndOfSequence has run
 
+    /// <summary>MyPC::TryUseChairOrBed (@0x1415248d0, mypc.cpp:1734-1759): takes a ladder (0xbadf0a13) or rope (0xc13e30c8),
+    /// or either when type is 0 (called from MyPC::vfunc_121 case 6 RideOffActionTakeLR, mypc.cpp:3439-3445).</summary>
+    public bool TryTakeLadderOrRope(int side, int type)
+    {
+        if (type == Ms2.Ui.RideOff.LadderType || type == 0)
+            if (TryLadder(side)) return true;
+        if (type == Ms2.Ui.RideOff.RopeType || type == 0)
+            if (TryRope(side)) return true;
+        return false;
+    }
+
     /// <summary>MyPC::TryUseChairOrBed for the rope (side 2 never takes one).</summary>
     bool TryRope(int side)
     {
