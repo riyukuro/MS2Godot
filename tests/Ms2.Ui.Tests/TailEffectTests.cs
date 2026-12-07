@@ -84,6 +84,26 @@ public class TailEffectTests
         Assert.That(u.LinkAt(0).Turn, Is.EqualTo(MathF.PI / 2).Within(1e-5));
     }
 
+    /// <summary>CTailEffectObject::FUN_140acf8f0 @0x140acf8f0 (taileffectobject.cpp:289-337): zero distance or zero scale must not divide by zero into NaN/Infinity.</summary>
+    [Test]
+    public void FollowGuardsZeroDistanceAndZeroScaleAgainstNonFiniteTransforms()
+    {
+        var zeroDist = new TailEffectData { Id = 6, EffectPath = "link.xml", Distance = 0f, Speed = 0.5f };
+        var t = new TailEffectChain(new Links(), zeroDist);
+        t.SetCount(1);
+        t.Update(At(0, 0));
+        t.Update(At(100, 0));
+        Assert.That(float.IsFinite(t.LinkAt(0).At.X), Is.True, "zero distance X");
+        Assert.That(float.IsFinite(t.LinkAt(0).At.Y), Is.True, "zero distance Y");
+
+        var s = new TailEffectChain(new Links(), Row);
+        s.SetCount(1);
+        s.Update(At(0, 0, scale: 0f));
+        s.Update(At(100, 0, scale: 0f));
+        Assert.That(float.IsFinite(s.LinkAt(0).At.X), Is.True, "zero scale X");
+        Assert.That(float.IsFinite(s.LinkAt(0).At.Y), Is.True, "zero scale Y");
+    }
+
     [Test]
     public void TheCountIsClampedAndAShrinkPlaysTheEndEffectWhereTheLinksStood()
     {

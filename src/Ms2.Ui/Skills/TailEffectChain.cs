@@ -161,6 +161,8 @@ public sealed class TailEffectChain
     void Follow(in TailOwner owner)
     {
         float dist = data.Distance * owner.Scale;
+        // CTailEffectObject::FUN_140acf8f0 @0x140acf8f0 (taileffectobject.cpp:289-337): guard zero spacing/scale
+        if (dist <= 0f) return;
         float speed = data.Speed;
         Vector3 prev = owner.Position;
         for (int i = 0; i < list.Count; i++)
