@@ -137,6 +137,23 @@ public sealed class ProfileImages
     /// <summary>The upload's size range: 1 byte to under 1 MiB.</summary>
     public const int MaxUploadSize = 1 << 20;
 
+    /// <summary>
+    /// CSoapClient::UploadPendingUgc (soapclient.cpp:124-130): null when the file cannot be opened
+    /// (Exception("file.Open"), code 0), <see cref="Array.Empty{T}"/> when 0 bytes or &gt;= <see cref="MaxUploadSize"/>
+    /// (Exception("UploadFilePath", 0xd2)), else the file bytes. Pure System.IO (no engine calls, safe on worker threads).
+    /// </summary>
+    public static byte[] ReadUploadFile(string path)
+    {
+        try
+        {
+            var f = new System.IO.FileInfo(path);
+            if (!f.Exists) return null;
+            if (f.Length == 0 || f.Length >= MaxUploadSize) return Array.Empty<byte>();
+            return System.IO.File.ReadAllBytes(path);
+        }
+        catch (Exception) { return null; }
+    }
+
     /// <summary>The longest download body a picture or mark can be: one uploaded is under <see cref="MaxUploadSize"/>; a
     /// longer answer is not a picture and is cut off (no file written).</summary>
     public const int MaxDownloadSize = MaxUploadSize;

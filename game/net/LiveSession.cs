@@ -1757,6 +1757,7 @@ public partial class LiveSession : Node
         ResetReconnect();
         mentoring?.ClearRoles();
         ProfileImageService.CancelRankings();
+        ProfileImageService.CancelUploads();
         gameRanking?.Clear();
         game?.Dispose(); login?.Dispose();
         if (Instance == this) Instance = null;
@@ -1923,6 +1924,7 @@ public partial class LiveSession : Node
             if (LiveCheck) GD.Print($"live: server list {list.Servers.Count} server(s), picked {choice.ServerId} channel {choice.Channel} of {choice.Channels.Count}, login at {GameClient.EndpointText(serverHost, serverPort)}");
             // UIServerListDialog (uiserverlistdialog.cpp:368): CGameRankingCli::Clear on server selection/connect
             ProfileImageService.CancelRankings();
+            ProfileImageService.CancelUploads();
             gameRanking?.Clear();
             UseLogin(new TcpTransport());
             var o = await new LoginClient(login) { Ticket = ticket, MachineIdPath = machinePath, Channel = (short)choice.Channel }.LoginAsync(serverHost, serverPort, user + "KR", pass, machine);
@@ -1940,6 +1942,7 @@ public partial class LiveSession : Node
                 // FUN_1410268a0 / CSoapClient::FUN_14176fcf0: the download host and the upload base
                 ProfileImageService.Images.Host = ugc.Host;
                 ProfileImageService.Marks.Host = ugc.Host;
+                ProfileImageService.Wedding.Host = ugc.Host;
                 NoteServer(ugc.Host);
                 ProfileImageService.Images.UploadBase = ugc.UploadBase;
                 GD.Print($"live: web host {ugc.Host}, uploads {(ugc.UploadBase.Length > 0 ? "on" : "off")}");
@@ -4651,6 +4654,7 @@ public partial class LiveSession : Node
         player = null;
         // reconnectionmanagercli.cpp:322-327 resets the reconnect manager before this send; the leave's ResetReconnect finds no game
         ProfileImageService.CancelRankings();
+        ProfileImageService.CancelUploads();
         gameRanking?.Clear();
         game?.Reconnection.Reset();
         var g = game; game = null;

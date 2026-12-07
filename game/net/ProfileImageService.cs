@@ -21,12 +21,17 @@ public sealed partial class ProfileImageService : Node
     /// <summary>The guild mark folder (Custom/Download/Guild, GetGuildMarkPath @0x141029440).</summary>
     public const string GuildDir = "user://ugc/guild/";
 
+    /// <summary>The wedding profile folder (Custom/Download/WeddingProfile, GetWeddingProfileImagePath @0x141029090).</summary>
+    public const string WeddingDir = "user://ugc/weddingprofile/";
+
     static ProfileImages images;
     static GuildMarks marks;
+    static WeddingProfiles wedding;
     static ProfileImageService instance;
     // a texture the cache lets go has its wrapper disposed (a view still showing it holds the engine texture itself)
     static readonly LruCache<string, ImageTexture> textures = new(ProfileImages.TextureCacheSize, StringComparer.OrdinalIgnoreCase, t => t?.Dispose());
     static readonly LruCache<string, ImageTexture> markTextures = new(ProfileImages.TextureCacheSize, StringComparer.OrdinalIgnoreCase, t => t?.Dispose());
+    static readonly LruCache<string, ImageTexture> weddingTextures = new(ProfileImages.TextureCacheSize, StringComparer.OrdinalIgnoreCase, t => t?.Dispose());
 
     /// <summary>The longest upload answer read (a key and a code, ProfileImages.ParseUploadReply).</summary>
     const int MaxReplySize = 64 << 10;
@@ -40,6 +45,9 @@ public sealed partial class ProfileImageService : Node
     /// <summary>The run's guild mark paths and downloads (CUgcDownloadGuildMark); the no-guild image is read from the data on
     /// first use, the host is the profile pictures' (one DAT_143accfc0).</summary>
     public static GuildMarks Marks => marks ??= NewMarks();
+
+    /// <summary>The run's wedding profile paths and type-10 downloads (CUgcDownloadWeddingProfile, ugcmanager_2.cpp:803).</summary>
+    public static WeddingProfiles Wedding => wedding ??= NewWedding();
 
     static ProfileImages New()
     {
@@ -57,6 +65,15 @@ public sealed partial class ProfileImageService : Node
         gm.DownloadRequested += (key, url, name) =>
             instance?.Fetch(Marks.Host, GuildDir, key, url, name, markTextures, ok => Marks.Downloaded(key, ok));
         return gm;
+    }
+
+    static WeddingProfiles NewWedding()
+    {
+        var wp = new WeddingProfiles { Exists = name => name.Length > 0 && FileAccess.FileExists(WeddingDir + name) };
+        wp.NoProfile = CommonResource("DEFAULT_PROFILE_IMAGE_PATH");
+        wp.DownloadRequested += (key, url, name) =>
+            instance?.Fetch(Wedding.Host, WeddingDir, key, url, name, weddingTextures, ok => Wedding.Downloaded(key, ok));
+        return wp;
     }
 
     /// <summary>A table/commonresource.xml value, "" when it is not there.</summary>
@@ -79,6 +96,7 @@ public sealed partial class ProfileImageService : Node
         parent.AddChild(instance = new ProfileImageService { Name = "ProfileImages", ProcessMode = ProcessModeEnum.Always });
         _ = Images;
         _ = Marks;
+        _ = Wedding;
     }
 
     /// <summary>No decode is waiting at the start: processing runs only while one is (<see cref="Fetch"/> turns it on).</summary>
@@ -93,6 +111,7 @@ public sealed partial class ProfileImageService : Node
     {
         if (instance == this) instance = null;
         CancelAllRankings();
+        CancelAllUploads();
         lock (EngineCalls.Gate)
         {
             dropped = true;
@@ -110,8 +129,10 @@ public sealed partial class ProfileImageService : Node
 
     /// <summary>Downloaded files a worker decodes (<see cref="DecodeOffThread"/>), each with what takes its image on the main thread.</summary>
     readonly List<(System.Threading.Tasks.Task Work, Decoded Into, Action<Image> Then)> decoding = new();
+    /// <summary>Off-thread file reads for UGC uploads so reading disk bytes never blocks the main thread.</summary>
+    readonly List<(System.Threading.Tasks.Task<byte[]> Work, Action<byte[]> Then)> fileReads = new();
 
-    /// <summary>Hands each finished decode to its finish (main thread); processing stops when none is left.</summary>
+    /// <summary>Hands each finished decode and off-thread file read to its finish (main thread); processing stops when none is left.</summary>
     public override void _Process(double delta)
     {
         for (int i = decoding.Count - 1; i >= 0; i--)
@@ -123,7 +144,26 @@ public sealed partial class ProfileImageService : Node
             into.Image = null;
             then(img);
         }
-        if (decoding.Count == 0) SetProcess(false);
+        for (int i = fileReads.Count - 1; i >= 0; i--)
+        {
+            var (work, then) = fileReads[i];
+            if (!work.IsCompleted) continue;
+            fileReads.RemoveAt(i);
+            byte[] data = work.IsCompletedSuccessfully ? work.Result : null;
+            then(data);
+        }
+        if (decoding.Count == 0 && fileReads.Count == 0) SetProcess(false);
+    }
+
+    /// <summary>Reads a UGC upload file on a worker thread (path validated on the main thread first) and delivers its
+    /// bytes on <see cref="_Process"/>, never blocking the main thread.</summary>
+    public static void ReadUgcFileAsync(string clientPath, Action<byte[]> done)
+    {
+        if (instance == null || !instance.IsInsideTree()) { done(null); return; }
+        string g = UgcFileService.Global(clientPath);
+        if (g.Length == 0) { done(null); return; }
+        instance.fileReads.Add((System.Threading.Tasks.Task.Run(() => ReadUploadFile(g)), done));
+        instance.SetProcess(true);
     }
 
     /// <summary>The downloaded picture of a file name, or null while it is not there.</summary>
@@ -131,6 +171,9 @@ public sealed partial class ProfileImageService : Node
 
     /// <summary>The downloaded guild mark of a file name, or null while it is not there.</summary>
     public static Texture2D MarkTexture(string name) => Load(GuildDir, name, markTextures);
+
+    /// <summary>The downloaded wedding profile picture of a file name, or null while it is not there.</summary>
+    public static Texture2D WeddingTexture(string name) => Load(WeddingDir, name, weddingTextures);
 
     /// <summary>A file already in the folder (a download of this run or an earlier one): read and decoded here, at most
     /// <see cref="ProfileImages.MaxDownloadSize"/> bytes and <see cref="ProfileImages.MaxPictureSide"/> pixels each way (a
@@ -165,6 +208,10 @@ public sealed partial class ProfileImageService : Node
         }
         catch (Exception) { return null; }
     }
+
+    /// <summary>CSoapClient::UploadPendingUgc (soapclient.cpp:124-130): preserves 0-byte / &gt;= 1 MiB as empty array (0xd2)
+    /// distinct from missing/unopenable file (null).</summary>
+    static byte[] ReadUploadFile(string path) => ProfileImages.ReadUploadFile(path);
 
     /// <summary>A downloaded file's image on a worker into <paramref name="into"/>: the capped read and the header check make no
     /// engine call and run outside the gate; the image is built and handed over under <see cref="EngineCalls.Gate"/> while
@@ -240,42 +287,75 @@ public sealed partial class ProfileImageService : Node
         }
     }
 
+    readonly HashSet<HttpRequest> uploadRequests = new();
+    int uploadGen;
+
+    /// <summary>Cancels all in-flight UGC upload POST requests, drops pending off-thread file reads, and invalidates pending retry timers (logout, server switch, quit).</summary>
+    public static void CancelUploads() => instance?.CancelAllUploads();
+
+    void CancelAllUploads()
+    {
+        uploadGen++;
+        fileReads.Clear();
+        foreach (var h in uploadRequests)
+            if (IsInstanceValid(h)) { h.CancelRequest(); h.QueueFree(); }
+        uploadRequests.Clear();
+        if (decoding.Count == 0 && fileReads.Count == 0) SetProcess(false);
+    }
+
     /// <summary>
-    /// CSoapClient::UploadUgcFile in SOAP mode 2: the body posted to urq.aspx up to 3 times, 500 ms apart, while the answer
-    /// is code 5 (no answer) or 6 (not two fields); <paramref name="done"/> gets the last answer's text (UploadPendingUgc
-    /// keeps it and reads no code). False without a web host (not SOAP mode 2: UploadPendingUgc's 1).
+    /// CSoapClient::UploadUgcFile in SOAP mode 2: the body posted to urq.aspx off-thread up to 3 times, 500 ms apart,
+    /// while the answer is code 5 (no answer) or 6 (not two fields); <paramref name="done"/> gets the last answer's text
+    /// and the upload buffer reference is released as soon as the final request completes or fails.
     /// </summary>
     public static bool Post(byte[] body, Action<string> done)
     {
         var url = Images.UploadUrl;
         if (instance == null || url == null) return false;
-        instance.Post(url, body, 3, (_, text) => done(text));
+        instance.Post(url, body, 3, instance.uploadGen, (_, text) => done(text));
         return true;
     }
 
-    void Post(string url, byte[] body, int tries, Action<int, string> done)
+    void Post(string url, byte[] body, int tries, int gen, Action<int, string> done)
     {
+        if (gen != uploadGen || !IsInsideTree()) { body = null; return; }
         var http = new HttpRequest { Timeout = 20, BodySizeLimit = MaxReplySize, UseThreads = true };
+        uploadRequests.Add(http);
         AddChild(http);
+        byte[] retryBody = tries > 1 ? body : null;
         http.RequestCompleted += (result, code, _, reply) =>
         {
+            uploadRequests.Remove(http);
             http.QueueFree();
+            if (gen != uploadGen || !IsInstanceValid(this) || !IsInsideTree()) { retryBody = null; return; }
             var (c, text) = result == (long)HttpRequest.Result.Success ? ProfileImages.ParseUploadReply(reply) : (5, "");
-            if ((c == 5 || c == 6) && tries > 1)
+            if ((c == 5 || c == 6) && tries > 1 && retryBody != null)
             {
+                var nextBody = retryBody;
+                retryBody = null;
                 GD.Print($"profile images: upload answer {code} '{System.Text.Encoding.UTF8.GetString(reply ?? Array.Empty<byte>())}', trying again");
                 GetTree().CreateTimer(0.5, ignoreTimeScale: true).Timeout += () =>
                 {
-                    // the tree's timer outlives the service (the session's end): then this answer is the last one
-                    if (!IsInstanceValid(this) || !IsInsideTree()) { done(c, text); return; }
-                    Post(url, body, tries - 1, done);
+                    var sendBody = nextBody;
+                    nextBody = null;
+                    if (gen != uploadGen || !IsInstanceValid(this) || !IsInsideTree()) { sendBody = null; return; }
+                    Post(url, sendBody, tries - 1, gen, done);
                 };
                 return;
             }
+            retryBody = null;
             done(c, text);
         };
-        if (http.RequestRaw(url, new[] { "Content-Type: application/octet-stream" }, HttpClient.Method.Post, body) != Error.Ok)
-        { http.QueueFree(); done(5, ""); }
+        var err = http.RequestRaw(url, new[] { "Content-Type: application/octet-stream" }, HttpClient.Method.Post, body);
+        body = null;    // drop local ref once handed to RequestRaw (retryBody kept only if tries > 1)
+        if (err != Error.Ok)
+        {
+            retryBody = null;
+            uploadRequests.Remove(http);
+            http.QueueFree();
+            if (gen != uploadGen || !IsInstanceValid(this) || !IsInsideTree()) return;
+            done(5, "");
+        }
     }
 
     readonly HashSet<HttpRequest> rankingRequests = new();

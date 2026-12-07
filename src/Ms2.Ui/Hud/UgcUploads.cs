@@ -170,6 +170,43 @@ public sealed class GuildMarkUploadViewer : IUgcViewer
 }
 
 /// <summary>
+/// CUgcViewerWeddingProfile (ugcviewerequip.cpp:788-865, 1327): the wedding profile picture previews on the married
+/// couple window (0x4f8c).
+/// <list type="bullet">
+/// <item>vfunc_3 (@0x1418a16b0) needs a file, current upload, local player, wedding proxy state 2 (married), the file
+/// on disk and a thumbnail path; stores the file on the upload and calls UIWeddingDialog::SetProfile(thumbnail path).</item>
+/// <item>vfunc_4 (@0x1418a1970): UIWeddingDialog::SetOwnProfile; vfunc_5: m_bRefreshed; vfunc_9: 0xaa; vfunc_10: character id.</item>
+/// </list>
+/// </summary>
+public sealed class WeddingProfileUploadViewer : IUgcViewer
+{
+    readonly UgcManager manager;
+    public WeddingProfileUploadViewer(UgcManager manager, UgcUser user) { this.manager = manager; User = user; }
+
+    public UgcUser User { get; }
+    public bool Refreshed { get; private set; }
+    public bool HasContent => false;
+    public long Value => User.CharacterId;
+    /// <summary>vfunc_9 (@0x1418a1b30): 0xaa.</summary>
+    public int Id => 0xaa;
+
+    public bool Preview(UgcUploadFile file)
+    {
+        var ctrl = manager.Current;
+        if (file == null || ctrl == null || !manager.HasLocalPlayer()) return false;
+        if (manager.WeddingProxyState() != 2) return false;
+        if (!manager.Files.Exists(file.Path) || file.ThumbnailPath.Length == 0) return false;
+        ctrl.File = file;
+        if (manager.WeddingDialog?.Invoke() is not { } dlg) return false;
+        dlg.SetProfile(file.ThumbnailPath);
+        return true;
+    }
+
+    public void Restore() => manager.WeddingDialog?.Invoke()?.SetOwnProfile();
+    public void MarkRefreshed() => Refreshed = true;
+}
+
+/// <summary>
 /// CUgcUploadCtrl: one upload, its kind, dialog, picked file and viewer, and m_upload (the type, uid, name, the
 /// answer's path) with m_strResult, the file PrepareUpload chose to post.
 /// </summary>
@@ -192,13 +229,12 @@ public sealed class UgcUploadCtrl
     public long ItemUid { get; set; }
 
     /// <summary>
-    /// PrepareUpload(uid) (PrepareUploadByKind). Kinds 5 and 6 are FUN_1418a43d0 (ugcviewerequip.cpp:1579): no file gives
-    /// 0xb, else the file's thumbnail is the one posted. Only the profile and guild mark uploads prepare here; STILL-OPEN:
-    /// the other kinds' prepares.
+    /// PrepareUpload(uid) (PrepareUploadByKind, ugcviewerequip.cpp:1516-1521). Kinds 5, 6 and 10 are FUN_1418a43d0
+    /// (ugcviewerequip.cpp:1579): no file gives 0xb, else the file's thumbnail is the one posted.
     /// </summary>
     public int PrepareUpload()
     {
-        if (Kind is not (UgcManager.ProfileKind or UgcManager.GuildMarkKind)) return 0xd;
+        if (Kind is not (UgcManager.ProfileKind or UgcManager.GuildMarkKind or UgcManager.WeddingProfileKind)) return 0xd;
         if (File == null) return 0xb;
         Result = File.ThumbnailDir;
         return 0;
@@ -215,6 +251,8 @@ public sealed class UgcManager
     public const int ProfileKind = 5;
     /// <summary>The guild mark upload's kind (OpenGuildMarkUpload's SetKind(6)).</summary>
     public const int GuildMarkKind = 6;
+    /// <summary>The wedding profile upload's kind (OpenWeddingProfileUpload's SetKind(10), ugcmanager_4.cpp:792).</summary>
+    public const int WeddingProfileKind = 10;
     public const int UploadDialogId = 0x4e56;
     /// <summary>The equip / cube / mount upload's dialog (UIUGCItemEditDialog, eUI_4e69).</summary>
     public const int EquipDialogId = 0x4e69;
@@ -226,6 +264,8 @@ public sealed class UgcManager
     public const int BlueprintFeature = 0xe9;
     /// <summary>FUN_141026920(3 / 5): the image folder of the banner and profile kinds.</summary>
     public const string ImageFolder = @".\Custom\Image";
+    /// <summary>FUN_141026920(10) (stringidinterface.cpp:269): the wedding profile image folder.</summary>
+    public const string WeddingProfileFolder = @".\Custom\WeddingProfile";
     public const string ThumbnailFolder = @".\Custom\Thumbnail";
     /// <summary>ConvertThumbnail's size.</summary>
     public const int ThumbnailSize = 107;
@@ -291,6 +331,17 @@ public sealed class UgcManager
     public Func<byte[], Action<string>, bool> Post = (_, _) => false;
     /// <summary>SendUGCMode11(key): the profile picture's key to the game server.</summary>
     public Action<string> SendProfileKey;
+    /// <summary>SendUGCMode12(key) (@0x141883780, ugcmanager_4.cpp:1525): the wedding profile picture's key to the game server.</summary>
+    public Action<string> SendWeddingProfileKey;
+    /// <summary>IsWeddingEnabled (weddingproxy.cpp:474): feature 0x104, gates OpenWeddingProfileUpload.</summary>
+    public Func<bool> WeddingEnabled = () => true;
+    /// <summary>WeddingManager::GetWeddingProxy()->m_nState: must be 2 (married) to preview wedding profile.</summary>
+    public Func<int> WeddingProxyState = () => 0;
+    /// <summary>UIWeddingDialog (0x4f8c) when open, else null.</summary>
+    public Func<WeddingDialogController> WeddingDialog;
+    /// <summary>Optional off-thread file reader for <see cref="UploadPending"/> so large files never block the main thread.
+    /// When null, reads synchronously via <see cref="IUgcFiles.Read"/>.</summary>
+    public Action<string, Action<byte[]>> ReadFileAsync;
     /// <summary>SendUGCMode0: the upload failed.</summary>
     public Action SendUploadFailed;
     /// <summary>UICharacterListDialog(0x4ef1).FUN_1418ed4e0(character id, key): the lobby's upload.</summary>
@@ -329,6 +380,26 @@ public sealed class UgcManager
         var user = User();
         var ctrl = new UgcUploadCtrl { Kind = ProfileKind, User = user, Dialog = UploadDialogId };
         ctrl.Viewer = new ProfileUploadViewer(this, user);
+        Current = ctrl;
+        ToggleDialog?.Invoke(UploadDialogId);
+    }
+
+    /// <summary>
+    /// OpenWeddingProfileUpload (@0x14187fd80, ugcmanager_4.cpp:768-798): mode 1 gives notice 0x2e7; blocked action 3
+    /// stops; !IsWeddingEnabled stops; OpenExclusiveUploadDialog(0x4e56) stops when open, else closes 0x4e69 and 0x4e70.
+    /// Creates kind 10 upload with <see cref="WeddingProfileUploadViewer"/> and toggles dialog 0x4e56.
+    /// </summary>
+    public void OpenWeddingProfileUpload()
+    {
+        if (Mode() == 1) { CommonNotice?.Invoke(0x2e7); return; }
+        if (UploadBlocked()) return;
+        if (!WeddingEnabled()) return;
+        if (DialogOpen(UploadDialogId)) return;
+        CloseDialog?.Invoke(EquipDialogId);
+        CloseDialog?.Invoke(0x4e70);
+        var user = User();
+        var ctrl = new UgcUploadCtrl { Kind = WeddingProfileKind, User = user, Dialog = UploadDialogId };
+        ctrl.Viewer = new WeddingProfileUploadViewer(this, user);
         Current = ctrl;
         ToggleDialog?.Invoke(UploadDialogId);
     }
@@ -407,10 +478,11 @@ public sealed class UgcManager
 
     // ---- the folder -------------------------------------------------------------------------------------------------
 
-    /// <summary>FUN_141026920(kind): the kind's image folder (3 and 5: Custom\Image).</summary>
+    /// <summary>FUN_141026920(kind) (stringidinterface.cpp:250-272): the kind's image folder.</summary>
     public static string FolderOf(int kind) => kind switch
     {
         1 => @".\Custom\Equip", 2 => @".\Custom\Cube", 6 => @".\Custom\Guild", 8 => @".\Custom\Guild\Poster",
+        WeddingProfileKind => WeddingProfileFolder,
         _ => ImageFolder,
     };
 
@@ -631,19 +703,33 @@ public sealed class UgcManager
         if (ctrl == null) { OnUploaded(null, 0xd, ""); return; }
         string path = ctrl.Result;
         if (path.Length == 0) { OnUploaded(ctrl, 0xf, ""); return; }
-        var data = Files.Read(path);
-        if (data == null) { OnUploaded(ctrl, 0, ""); return; }
-        if (data.Length == 0 || data.Length >= 0x100000) { OnUploaded(ctrl, 0xd2, ""); return; }
-        var u = ctrl.User;
-        var body = ProfileImages.UploadBody(u.Type, ctrl.Kind, u.AccountId, u.CharacterId, ctrl.Uid, ctrl.Viewer?.Value ?? 0, data);
-        posting = true;
-        bool sent = Post(body, text =>
+        void ContinueWithBytes(byte[] data)
         {
-            posting = false;
-            Files.Delete(path);
-            OnUploaded(ctrl, 0, text ?? "");
-        });
-        if (!sent) { posting = false; OnUploaded(ctrl, 1, ""); }
+            if (ctrl != Current) { posting = false; return; }
+            if (data == null) { posting = false; OnUploaded(ctrl, 0, ""); return; }
+            if (data.Length == 0 || data.Length >= 0x100000) { posting = false; OnUploaded(ctrl, 0xd2, ""); return; }
+            var u = ctrl.User;
+            var body = ProfileImages.UploadBody(u.Type, ctrl.Kind, u.AccountId, u.CharacterId, ctrl.Uid, ctrl.Viewer?.Value ?? 0, data);
+            data = null;    // drop source file buffer before posting
+            posting = true;
+            bool sent = Post(body, text =>
+            {
+                posting = false;
+                Files.Delete(path);
+                OnUploaded(ctrl, 0, text ?? "");
+            });
+            body = null;    // caller no longer retains upload body
+            if (!sent) { posting = false; OnUploaded(ctrl, 1, ""); }
+        }
+        if (ReadFileAsync != null)
+        {
+            posting = true;
+            ReadFileAsync(path, ContinueWithBytes);
+        }
+        else
+        {
+            ContinueWithBytes(Files.Read(path));
+        }
     }
 
     /// <summary>
@@ -695,7 +781,14 @@ public sealed class UgcManager
         ShowUploadResult(n);
         if (n != 0) { SendUploadFailed?.Invoke(); return; }
         if (ServerFirst(ctrl.Kind)) { SendConfirm?.Invoke(ctrl); return; }
-        if (ctrl.Kind != ProfileKind) return;   // kind 10's SendUGCMode12: not opened here
+        if (ctrl.Kind == WeddingProfileKind)
+        {
+            // FUN_141882d80 (ugcmanager_4.cpp:1421-1426): SendUGCMode12(strPath), UnlockUpload, ClearCurrentUpload
+            SendWeddingProfileKey?.Invoke(text);
+            Unlock();
+            return;
+        }
+        if (ctrl.Kind != ProfileKind) return;
         if (InField() && HasLocalPlayer()) SendProfileKey?.Invoke(text);
         else LobbyProfile?.Invoke(ctrl.User.CharacterId, text);
         Unlock();

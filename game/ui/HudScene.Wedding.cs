@@ -9,9 +9,8 @@ namespace Ms2Godot.Ui;
 /// The married couple's window: UIWeddingDialog (0x4f8c, movie uiweddingdialog) run by its own ActionScript, its C++ side as
 /// <see cref="WeddingDialogController"/> over WeddingManager's proxy (<see cref="Ms2Godot.Net.LiveSession.Wedding"/>). The
 /// toggle opens it for a married character only (vfunc_65 @0x140fc73f0, else WeddingManager::ShowError(0x32)); the daily reset
-/// packet 0x10b selects the mission tab and opens it outside a dungeon (FUN_140fc81a0 @0x140fc81a0); Wedding mode 0x23 shows the
-/// own profile again (OnMode23 @0x141b85850).
-/// STILL-OPEN: the profile upload (CUgcManager::OpenWeddingProfileUpload), and the type 10 profile picture download are not ported; their requests are logged.
+/// packet 0x10b selects the mission tab and opens it outside a dungeon (FUN_140fc81a0 @0x140fc81a0); Wedding mode 0x23 and
+/// type-10 download completion (<see cref="Ms2Godot.Net.ProfileImageService.Wedding"/>) refresh the own profile picture.
 /// </summary>
 public partial class HudScene
 {
@@ -43,6 +42,7 @@ public partial class HudScene
         side.CharacterId = live.CharacterId;
         side.Now = () => Ms2Godot.Net.LiveSession.Instance?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         side.HasItem = id => Ms2Godot.Net.LiveSession.Instance?.FirstItemUid(id) is long uid && uid != 0;
+        side.ProfilePath = (id, key) => Ms2Godot.Net.ProfileImageService.Wedding.Path(id, key);
         side.Quests = questTable;
         side.State = log?.State;
         weddingMovie = new MovieDialog(assets, side, hudModel, ScreenMode.PixelSize(GetWindow()));
@@ -63,7 +63,7 @@ public partial class HudScene
         };
         weddingSide.NoticeText += (text, _) => SystemNoticeText(text);
         weddingSide.ToggleAffinityInfo += ToggleWeddingAffinity;
-        weddingSide.ProfileUpload += () => GD.Print("wedding: the profile picture upload is not ported");
+        weddingSide.ProfileUpload += () => Ugc().OpenWeddingProfileUpload();
         weddingSide.Unloaded += () =>
         {
             weddingMovie?.Host.Unload();
@@ -91,12 +91,15 @@ public partial class HudScene
             if (!WeddingOpen) OpenWedding();
         };
         Action onProfile = () => { if (WeddingOpen) weddingSide.SetOwnProfile(); };
+        Action<long, string> onWeddingDownload = (_, _) => { if (WeddingOpen) weddingSide.SetOwnProfile(); };
         live.DailyReset += onReset;
         live.Wedding.OwnProfileChanged += onProfile;
+        Ms2Godot.Net.ProfileImageService.Wedding.Ready += onWeddingDownload;
         unwatchWedding = () =>
         {
             live.DailyReset -= onReset;
             live.Wedding.OwnProfileChanged -= onProfile;
+            Ms2Godot.Net.ProfileImageService.Wedding.Ready -= onWeddingDownload;
         };
     }
 }

@@ -103,6 +103,10 @@ public class PoolThreadEngineCallTests
             "engine) outside the gate, then the Image built, loaded and handed over under EngineCalls.Gate while the quit has not " +
             "closed it and the service has not left (its _ExitTree disposes the images not yet taken under the same gate); " +
             "_Process hands it to the main thread, which renames the file and makes the texture"),
+        new("net/ProfileImageService.cs", "Task.Run(() => ReadUploadFile(g))", null,
+            "an off-thread UGC upload file read: the path is resolved and checked on the main thread (UgcFileService.Global) before " +
+            "the task starts; ReadUploadFile (ProfileImages.ReadUploadFile) only calls System.IO.FileInfo and File.ReadAllBytes (no engine calls), " +
+            "and _Process delivers the byte buffer back on the main thread"),
         new("net/NpcLayer.Prep.cs", "Task.Run(() => ReadModel(p))", null,
             "a field npc's model ahead of its prep step or spawn: KfmFile, NifFile and ModelData from PackSet reads (Ms2.Formats, " +
             "no engine; the load warnings are pushed by the main thread when it takes the model) and ModelBuilder.FindQuiet (PackSet " +

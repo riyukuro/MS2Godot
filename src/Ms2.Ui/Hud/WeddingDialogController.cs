@@ -13,8 +13,6 @@ namespace Ms2.Ui.Hud;
 /// (PageMessage), the wedding missions (PageMission, the type 10 quests with their wedding exp and choice rewards) and the
 /// wedding skills (PageSkill, weddingskill.xml by the affinity grade). The movie makes the page clip (m_currentPage) on a tab
 /// change and calls onAddPage / onRemovePage with its name; the page's own callbacks and tooltips go to the open page.
-/// STILL-OPEN: the profile picture upload (onChangeProfie, CUgcManager::OpenWeddingProfileUpload) and the type 10 profile download
-/// are not ported (the hooks get the request); the affinity info window (0x4f95, UIWeddingAffinityDialog) has no controller.
 /// </summary>
 public sealed class WeddingDialogController : UiController
 {
@@ -196,6 +194,13 @@ public sealed class WeddingDialogController : UiController
         PageMission => MissionTooltip(args),
         _ => null,
     };
+
+    /// <summary>SetProfile (@0x140fc7e80, uiweddingdialog.cpp:260): setProfile(path), used by CUgcViewerWeddingProfile::vfunc_3 to preview.</summary>
+    public void SetProfile(string path)
+    {
+        if (Host?.Entity == null) return;
+        Host.Invoke("setProfile", new object[] { path ?? "" });
+    }
 
     /// <summary>SetOwnProfile (@0x140fc7f30), the profile packet's answer: setProfile with the own profile path.</summary>
     public void SetOwnProfile()

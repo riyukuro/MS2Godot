@@ -177,6 +177,7 @@ public partial class LiveSession
         Migrating = false;
         LeaveGame();
         ProfileImageService.CancelRankings();
+        ProfileImageService.CancelUploads();
         gameRanking?.Clear();   // UIServerListDialog (uiserverlistdialog.cpp:368): CGameRankingCli::Clear
         ResetReconnect();
         var old = game;

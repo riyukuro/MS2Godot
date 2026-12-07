@@ -58,10 +58,11 @@ public sealed class UgcImageUploadController : UiController, IMessageBoxListener
         BuildFileList();
     }
 
-    /// <summary>IsUploadKind (@0x141b3a780) for the kinds ported: the profile kind with the profile viewer, the guild mark kind (6)
-    /// with CUgcViewerGuildMark, the blueprint kind (9, and its icon kind 0xd1) with the blueprint image viewer.</summary>
+    /// <summary>IsUploadKind (@0x141b3a780, uiugcimageuploaddialog.cpp:353-361) for the kinds ported: profile (5),
+    /// wedding profile (10), guild mark (6), blueprint (9, 0xd1).</summary>
     static bool IsUploadKind(UgcUploadCtrl ctrl) =>
         ctrl.Kind == UgcManager.ProfileKind && ctrl.Viewer is ProfileUploadViewer
+        || ctrl.Kind == UgcManager.WeddingProfileKind && ctrl.Viewer is WeddingProfileUploadViewer
         || ctrl.Kind == UgcManager.GuildMarkKind && ctrl.Viewer is GuildMarkUploadViewer
         || ctrl.Kind is UgcManager.BlueprintKind or 0xd1 && ctrl.Viewer is UgcBlueprintImageViewer;
 
