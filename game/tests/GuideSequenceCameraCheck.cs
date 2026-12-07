@@ -192,6 +192,7 @@ public partial class GuideSequenceCameraCheck : Node
                 typeof(Net.LiveSession).GetField("triggerField", Any).SetValue(session, field);
                 var gwType = typeof(Net.LiveSession).GetNestedType("LiveGuideWorld", Any) ?? throw new InvalidOperationException("LiveGuideWorld not found");
                 var gw = (GuideWorld)Activator.CreateInstance(gwType, Any, null, new object[] { session }, null);
+                typeof(Net.LiveSession).GetField("guideWorld", Any)?.SetValue(session, gw);
                 int warm = gw.CameraMode;
                 if (warm != TriggerCamera.Target) fails.Add($"camera alloc check: expected mode 2, got {warm}");
                 const int Polls = 1000;
@@ -203,6 +204,15 @@ public partial class GuideSequenceCameraCheck : Node
                 long perPoll = allocated / Polls;
                 notes.Add($"camera poll alloc: {allocated} B / {Polls} polls ({perPoll} B/poll)");
                 if (allocated > 0) fails.Add($"camera poll allocated {allocated} B across {Polls} polls ({perPoll} B/poll, expected 0)");
+
+                // Field teardown (LeaveField, worldservice_1.cpp:3320, :3353; networkservice.cpp:953) must drop cached
+                // Field/FieldTriggers/GuideCameraPort immediately without waiting for another CameraMode poll.
+                if (gwType.GetField("camField", Any).GetValue(gw) == null) fails.Add("camera cache check: camField was not populated before LeaveField");
+                typeof(Net.LiveSession).GetMethod("LeaveField", Any).Invoke(session, null);
+                if (gwType.GetField("camField", Any).GetValue(gw) != null) fails.Add("camera cache check: LeaveField left stale camField reference");
+                if (gwType.GetField("camTriggers", Any).GetValue(gw) != null) fails.Add("camera cache check: LeaveField left stale camTriggers reference");
+                if (gwType.GetField("camPort", Any).GetValue(gw) != null) fails.Add("camera cache check: LeaveField left stale camPort reference");
+                notes.Add("LeaveField cleared camera cache");
             }
             finally
             {

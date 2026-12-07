@@ -2579,6 +2579,7 @@ public partial class LiveSession : Node
     {
         if (entry == null || game == null) return;   // a field with no game connection (the login and select scenes) has no game layers
         triggerField = field;
+        ClearGuideCamera();
         fieldBuilder = builder;
         field.InCubeMode = () => CubeCraft.InCubeMode;   // WorldService::GetPlayerHeight's PC::IsInCubeMode
         FieldProperties.Lights = field;   // the field's ambient and sun light entities: stored light records apply now
@@ -2784,7 +2785,7 @@ public partial class LiveSession : Node
     /// </summary>
     void LeaveField()
     {
-        regionSkills.Clear(); RegionSkillLog.Clear(); ClearFieldEffects(); pendingTriggers.Clear(); triggerField = null;
+        regionSkills.Clear(); RegionSkillLog.Clear(); ClearFieldEffects(); pendingTriggers.Clear(); triggerField = null; ClearGuideCamera();
         EffectNifs.Clear();        // the field's load empties m_848 (WorldService::FUN_141bcda90, worldservice_1.cpp:6950)
         FieldProperties.Clear();   // ClearFieldProperties on field leave (worldservice_1.cpp:5368)
         // a trigger that moves the player with the cinematic key group on leaves it there

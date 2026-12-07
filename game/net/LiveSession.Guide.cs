@@ -20,6 +20,7 @@ namespace Ms2Godot.Net;
 public partial class LiveSession
 {
     GuideManager guide;
+    LiveGuideWorld guideWorld;
 
     /// <summary>The live guide; null before the field entry.</summary>
     public GuideManager Guide => guide;
@@ -81,14 +82,15 @@ public partial class LiveSession
         if (guide != null) return;
         try
         {
-            guide = new GuideManager(new LiveGuideWorld(this));
+            guideWorld = new LiveGuideWorld(this);
+            guide = new GuideManager(guideWorld);
             guide.Load(GuideTable.Load(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir)));
             GuideManager.Current = guide;
             // MS2_GUIDE_DEBUG=1: the manager's debug log (m_nDebug, CGuideManager::ToggleDebug @0x14138d460) from the start: every trigger, open and close
             guide.Debug = System.Environment.GetEnvironmentVariable("MS2_GUIDE_DEBUG") == "1";
             GD.Print($"live: guide {guide.EntityCount} events");
         }
-        catch (Exception e) { GD.PushWarning($"live: guide tables unavailable ({e.Message})"); guide = null; }
+        catch (Exception e) { GD.PushWarning($"live: guide tables unavailable ({e.Message})"); guide = null; guideWorld = null; }
     }
 
     string guideStatusShown;
@@ -111,8 +113,14 @@ public partial class LiveSession
         if (guide == null) return;
         SendGuideStates();
         if (GuideManager.Current == guide) GuideManager.Current = null;
+        guideWorld?.ClearCamera();
+        guideWorld = null;
         guide = null;
     }
+
+    /// <summary>Drops the guide world's cached Field/FieldTriggers/GuideCameraPort references on field leave/build
+    /// (worldservice_1.cpp:3320, :3353; networkservice.cpp:953).</summary>
+    void ClearGuideCamera() => guideWorld?.ClearCamera();
 
     /// <summary>MyPC::SendFunctionCube's guide part (mypc.cpp:2835): the saved steps when they changed since the last
     /// send. The client sends them before a portal move request (MyPC FUN_141529ae0, mypc.cpp:3075) and in
@@ -180,6 +188,8 @@ public partial class LiveSession
         Field camField;
         Ms2Godot.World.FieldTriggers camTriggers;
         Ms2Godot.World.GuideCameraPort camPort;
+
+        internal void ClearCamera() { camField = null; camTriggers = null; camPort = null; }
 
         // Separate helper so the lambda capturing f does not hoist a display class into Camera.get's fast path.
         static Ms2Godot.World.GuideCameraPort MakeCameraPort(Field f, Ms2Godot.World.FieldTriggers t) =>
