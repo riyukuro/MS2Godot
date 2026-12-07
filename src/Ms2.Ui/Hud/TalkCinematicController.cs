@@ -456,6 +456,31 @@ public sealed class TalkCinematicController : UiController
     }
 
     /// <summary>
+    /// ShowRewardPage (@0x141b1ac40, uitalkcinematic.cpp:365-395): with a page shown and the movie loaded, invokes "modifyReward"
+    /// with title, meso, exp, merat, and reward1..N item slots ("&lt;type name&gt;_&lt;i&gt;", icon type 0x11, tooltip flags 0x800).
+    /// Used by UIRouletteDialog on multi-spin rewards (uirewardnotify.cpp:969).
+    /// </summary>
+    public bool ShowRewardPage(IReadOnlyList<Item> items, string title, uint meso = 0, uint exp = 0, long merat = 0)
+    {
+        if (shown == null || !loaded) return false;
+        if (Host?.Entity == null) return false;
+        var page = Host.Obj();
+        Host.Set(page, "title", title ?? "");
+        Host.Set(page, "meso", (int)meso);
+        Host.Set(page, "exp", (int)exp);
+        Host.Set(page, "merat", (double)merat);
+        if (items != null)
+            for (int i = 0; i < items.Count; i++)
+            {
+                string key = $"{TypeName}_{i}";
+                ItemSlot(items[i], key);
+                Host.Set(page, $"reward{i + 1}", key);
+            }
+        Host.Invoke("modifyReward", page);
+        return true;
+    }
+
+    /// <summary>
     /// ShowMaidRewardPage (@0x141b1b000, :397): with a page shown, the movie loaded and at least one item, "modifyReward" with
     /// the title, mood, affinityExp, maidJackpot and reward1.. = the items as slots "&lt;type name&gt;_&lt;i&gt;" (0x11, 0x800).
     /// </summary>
