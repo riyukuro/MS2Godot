@@ -85,15 +85,16 @@ public sealed partial class InventoryController
     int BagCountSameRarity(Item item) => BagCountSameRarity(View, Model?.Tables.Items, item);
 
     /// <summary>FUN_140a5f410 (@0x140a5f410, inventory.cpp:806): the count of the same id and rarity as the reference item; 0 when the
-    /// reference fails PC::CanUseItem (:823, checked on the reference, not on each bag item). STILL-OPEN: the client also requires the
-    /// bag item's FUN_140529640 to equal the reference's and adds the reference's own count per match; the bag item amounts are summed here.</summary>
+    /// reference fails PC::CanUseItem (:823, checked on the reference, not on each bag item). A bag item of the id and rarity counts only
+    /// when its FUN_140529640 (CItem m_dc, the gacha dismantle id) equals the reference's (:824), and each match adds the reference's own
+    /// count (vfunc_4, item.cpp:789), not the bag item's.</summary>
     public static int BagCountSameRarity(InventoryView view, ItemDataTable table, Item item)
     {
         if (view == null || item == null) return 0;
         if (item.Record != null && !InventoryCount.CanUse(item.Record, table, view.CharacterId(), view.ServerTime())) return 0;
-        int n = 0;
+        int gacha = item.Record?.GachaDismantleId ?? 0, perMatch = (int)item.Count, n = 0;
         foreach (var c in view.Cells(view.TabOfItem(item.ItemId)))
-            if (!c.Empty && c.ItemId == item.ItemId && FindItem(view, table, c.Uid) is { } o && o.Rarity == item.Rarity) n += c.Amount;
+            if (!c.Empty && c.ItemId == item.ItemId && view.FindByUid(c.Uid) is { } o && o.Rarity == item.Rarity && o.GachaDismantleId == gacha) n += perMatch;
         return n;
     }
 
@@ -159,6 +160,7 @@ public sealed partial class InventoryController
     {
         int multi = item.Data.FunctionArgInt(4, 1);
         int count = Math.Clamp(BagCountSameRarity(item), 0, Model.Tables.ItemBoxMultiOpenLimitCount);
+        if ((uint)(item.Record?.GachaDismantleId ?? 0) > 0) count = 1;   // unit_140d1ae30_itemfunctiondispatch.cpp:700: a dismantle gacha item opens one at a time
         if (multi == 1 && count > 1)
         {
             var box = MessageBoxQueue.Create(0x29, Model.Tables.Common(OpenBoxMultiOpenMsgKey) ?? "", null, "");
