@@ -14,20 +14,15 @@ public static class PcBangEffect
     /// <summary>ClientConstants PCBangAdditionalEffectID (Define default 100000006, unit_1402ab440_constantsblocks.cpp:988).</summary>
     public const uint EffectId = 100000006;
 
-    /// <summary>The special ability types the effect's level data is asked for (HasSA((SAType)1) and (SAType)2).</summary>
-    public const int ExpSpecialAbility = 1, MesoSpecialAbility = 2;
+    /// <summary>The special ability type the effect's level data is asked for (HasSA((SAType)1)); the meso bonus (SAType 2) is STILL-OPEN.</summary>
+    public const int ExpSpecialAbility = 1;
 
     /// <summary>FUN_141658fa0() &amp; PCBangAdditionalEffectExp != 0 for the own effect list (null: no effects, no flag).</summary>
-    public static bool HasExpBonus(AdditionalBuffList own) => Has(own, ExpSpecialAbility);
-
-    /// <summary>FUN_141658fa0() &amp; PCBangAdditionalEffectMeso != 0 for the own effect list.</summary>
-    public static bool HasMesoBonus(AdditionalBuffList own) => Has(own, MesoSpecialAbility);
-
-    static bool Has(AdditionalBuffList own, int specialAbility)
+    public static bool HasExpBonus(AdditionalBuffList own)
     {
         if (own == null) return false;
         foreach (var b in own.Buffs)
-            if (b.Id == EffectId && b.LevelData?.SpecialAbilities is { } sa && sa.ContainsKey(specialAbility)) return true;
+            if (b.Id == EffectId && b.LevelData?.SpecialAbilities is { } sa && sa.ContainsKey(ExpSpecialAbility)) return true;
         return false;
     }
 }

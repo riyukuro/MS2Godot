@@ -507,7 +507,7 @@ public class PetSystemDialogTests
         var mid = At(2, 0);
         tip.SetStatDescription(mid);
         var row = (Dictionary<string, object>)tip.Data["statDescription"];
-        if (t.Items.Get(d.Id) != null && Ms2.Quest.ClientFormat.Format(t.Common("s_word_petlevel_sizeup"), 2).Length > 0)
+        if (Ms2.Quest.ClientFormat.Format(t.Common("s_word_petlevel_sizeup"), 2).Length > 0)
             Assert.That((string)row["text"], Is.EqualTo(Ms2.Quest.ClientFormat.Format(t.Common("s_word_petlevel_sizeup"), 2)));
         long need = t.PetExp.Need(2, mid.Rarity, (ushort)d.LevelLimit);
         tip.Fill(At(2, need / 2));

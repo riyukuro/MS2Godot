@@ -105,7 +105,6 @@ public class LevelExpTests
         Assert.That(PcBangEffect.HasExpBonus(list), Is.False, "another effect with the same abilities");
         list.Apply(Add(2, PcBangEffect.EffectId));
         Assert.That(PcBangEffect.HasExpBonus(list), Is.True);
-        Assert.That(PcBangEffect.HasMesoBonus(list), Is.False, "no meso ability on the effect");
         list.Apply(new BuffPacket(BuffPacket.Remove, 5, 2, 5, 0, null, null));
         Assert.That(PcBangEffect.HasExpBonus(list), Is.False, "OnPCBangEffectRemoved");
     }
