@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Linq;
 using Godot;
 using Ms2.Formats.Pack;
@@ -23,6 +24,7 @@ public partial class TriggerFadeCheck : Node
 {
     const int FieldId = 2000347;
     const int FirstId = 6001, LastId = 6010;
+    const uint Mask = 5;            // a light-off mask no field light uses
     const int Fade = 10;            // tenths: one second
 
     FieldTriggers triggers;
@@ -69,6 +71,44 @@ public partial class TriggerFadeCheck : Node
         if (ids.Count == 0) fails.Add($"no drawn trigger mesh {FirstId}-{LastId} on {fd.XBlock}");
         foreach (var (e, draws) in fb.TriggerFadeDraws)
             if (ids.Contains((int)e.Number("TriggerObjectID"))) lightOffDraws += draws.Count(d => d.LightOff != 0);
+        // no mesh of 6001-6010 has a masked draw on this field: give the first one a mask (the one the copy must take over)
+        if (lightOffDraws == 0 && ids.Count > 0)
+            foreach (var (e, draws) in fb.TriggerFadeDraws)
+                if ((int)e.Number("TriggerObjectID") == ids[0] && draws.Count > 0) { draws[0].LightOff = Mask; lightOffDraws = 1; break; }
+        if (lightOffDraws == 0) fails.Add("no faded trigger draw to carry a light-off mask");
+        Plumbing(map, new FieldBuilder(packs, AssetIndex.For(packs), builder));
+    }
+
+    /// <summary>
+    /// What FieldBuilder.AddFadeDraw records for an entity's own fade draws (trigger mesh, vibrate, breakable, liftable): the
+    /// light mask its draw takes, which the fading copy takes over (TriggerFade.Begin). One entity of each kind the field has
+    /// gets a draw added with a mask no field light uses; its recorded draw must carry the mask.
+    /// </summary>
+    void Plumbing(FieldMap map, FieldBuilder fb)
+    {
+        var add = typeof(FieldBuilder).GetMethod("AddFadeDraw", BindingFlags.Instance | BindingFlags.NonPublic);
+        var kinds = new (string Name, Func<FieldEntity, bool> Is, Dictionary<FieldEntity, List<FieldBuilder.FadeDraw>> Draws)[]
+        {
+            ("trigger mesh", FieldBuilder.IsTriggerMesh, fb.TriggerFadeDraws),
+            ("vibrate", FieldBuilder.IsVibrate, fb.VibrateFadeDraws),
+            ("breakable", FieldBuilder.IsBreakable, fb.BreakableFadeDraws),
+            ("liftable", FieldBuilder.IsLiftable, fb.LiftableFadeDraws),
+        };
+        var tried = new List<string>();
+        foreach (var (name, is_, draws) in kinds)
+        {
+            var e = map.Entities.FirstOrDefault(x => is_(x));
+            if (e == null) continue;
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, InstanceCount = 1 };
+            var xf = Transform3D.Identity;
+            add.Invoke(fb, new object[] { e, mm, 0, xf, null, null, false, Mask });
+            var got = draws.TryGetValue(e, out var l) ? l.LastOrDefault(d => d.Mm == mm) : null;
+            if (got == null) fails.Add($"{name}: AddFadeDraw recorded no fade draw");
+            else if (got.LightOff != Mask) fails.Add($"{name}: the recorded fade draw has light-off {got.LightOff}, want {Mask}");
+            tried.Add(name);
+        }
+        if (!tried.Contains("trigger mesh")) fails.Add("no trigger mesh entity on the field to check AddFadeDraw with");
+        GD.Print($"trigger fade check: AddFadeDraw carries the light-off mask for: {string.Join(", ", tried)}");
     }
 
     static byte[] Packet(int id, bool show, int fade)
@@ -161,7 +201,7 @@ public partial class TriggerFadeCheck : Node
         // a copy draws alone, so it takes the light-off mask its draw had (as FieldFade's copy)
         int masked = LightMasked();
         GD.Print($"trigger fade check: {lightOffDraws} faded draws with lights off, {masked} copies carry the mask");
-        if (masked != lightOffDraws) fails.Add($"hide start: {masked} copies carry ms2_light_off, {lightOffDraws} draws have lights off");
+        if (lightOffDraws == 0 || masked != lightOffDraws) fails.Add($"hide start: {masked} copies carry ms2_light_off, {lightOffDraws} draws have lights off");
         if (start.Any(a => Mathf.Abs(a - base1) > 1e-4f)) fails.Add("hide start: the copies' alphas differ");
         Step(0.5f);
         var half = Alphas();
