@@ -21,10 +21,15 @@ public sealed record FurnishingRightsRequest(string Name) : IOutPacket {
 }
 
 /// <summary>MyPC::SendHouseSetting (@0x141530720, mypc.cpp:4375-4384): RequestCube u8 0x18, u8 kind (0 public, 1 password, 2 private),
-/// the value (the password, else empty; WriteUnicodeString) and u8 flag. Not sent without the local home's map info (GetUGCMapInfo).</summary>
-public sealed record HouseSettingRequest(byte Kind, string Value, bool Flag) : IOutPacket {
+/// the value (the password, else empty; WriteUnicodeString) and u8 flag. Not sent without the local home's map info (GetUGCMapInfo).
+/// GMS2 (SetHomeOpenType @0x140894cf0, sent at 0x140894e9e) writes RequestCube u8 0x18, u8 kind and the string with no flag byte.</summary>
+public sealed record HouseSettingRequest(byte Kind, string Value, bool Flag) : IProfileOutPacket {
     public Outbound Op => Outbound.RequestCube;
-    public void Write(ByteWriter w) { w.WriteByte(0x18); w.WriteByte(Kind); w.WriteUnicodeString(Value ?? ""); w.WriteByte((byte) (Flag ? 1 : 0)); }
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(ByteWriter w, ProtocolProfile profile) {
+        w.WriteByte(0x18); w.WriteByte(Kind); w.WriteUnicodeString(Value ?? "");
+        if (!profile.IsGms2) w.WriteByte((byte) (Flag ? 1 : 0));
+    }
 }
 
 /// <summary>UIHomeOptionDialog::SendRequestCubeMode42 (@0x140fa9ad0, uihomeoptiondialog.cpp:254): RequestCube u8 0x2a, u8 row, bool on.</summary>

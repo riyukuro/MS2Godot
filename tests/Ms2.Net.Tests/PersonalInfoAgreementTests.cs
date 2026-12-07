@@ -59,6 +59,17 @@ public class HouseSettingPacketTests {
         Assert.That(b, Is.EqualTo(new byte[] { 0x18, 0, 0, 0, 1 }));
     }
 
+    /// <summary>GMS2 SetHomeOpenType (@0x140894cf0, sent at 0x140894e9e) ends after the string: no flag byte.</summary>
+    [Test] public void TheGms2HouseSettingHasNoFlagByte() {
+        var p = new HouseSettingRequest(1, "123456", true);
+        var w = new ByteWriter(); p.Write(w, ProtocolProfile.Gms2);
+        var e = new ByteWriter(); e.WriteByte(0x18); e.WriteByte(1); e.WriteUnicodeString("123456");
+        Assert.That(w.Buffer[..w.Length], Is.EqualTo(e.Buffer[..e.Length]));
+        var k = new ByteWriter(); p.Write(k, ProtocolProfile.Kms2525);
+        Assert.That(k.Buffer[..k.Length], Is.EqualTo(Bytes(p)));
+        Assert.That(k.Length, Is.EqualTo(e.Length + 1));
+    }
+
     [Test] public void SameOpcodeAsTheOtherCubeRequestsInBothProfiles() {
         Assert.That((ushort) Outbound.RequestCube, Is.EqualTo(0x37));
     }
