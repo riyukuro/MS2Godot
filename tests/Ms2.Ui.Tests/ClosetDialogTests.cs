@@ -408,4 +408,33 @@ public class ClosetDialogTests
         e.Boxes[0].Callback(0, e.Boxes[0]);
         Assert.That(keys.GetKeyAction(conflictKey), Is.EqualTo(ClosetDialogController.FirstKeyId), "yes assigns conflict key");
     }
+
+    [Test]
+    [GameData]
+    public void RepeatedOnInputKeyDoesNotAccumulateFocusOutListeners()
+    {
+        var e = Open();
+        var inputKey = e.Host.Child("m_inputKey") as AsEventDispatcher;
+        Assert.That(inputKey, Is.Not.Null);
+        var bubbleField = typeof(AsEventDispatcher).GetField("bubble", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.That(bubbleField, Is.Not.Null);
+
+        int FocusOutCount()
+        {
+            var dict = bubbleField.GetValue(inputKey) as System.Collections.IDictionary;
+            if (dict == null || !dict.Contains("focusOut")) return 0;
+            return ((System.Collections.ICollection)dict["focusOut"]!).Count;
+        }
+
+        int initial = FocusOutCount();
+        Assert.That(initial, Is.GreaterThanOrEqualTo(1), "focusOut bound once in OnLoadComplete");
+        for (int i = 0; i < 5; i++)
+        {
+            e.C.OnInputKey();
+            Assert.That(e.C.WaitingForKey, Is.True);
+            e.C.OnInputEnd();
+            Assert.That(e.C.WaitingForKey, Is.False);
+        }
+        Assert.That(FocusOutCount(), Is.EqualTo(initial), "repeated OnInputKey clicks must not leak duplicate focusOut listeners");
+    }
 }

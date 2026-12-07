@@ -131,6 +131,7 @@ public sealed class ClosetDialogController : UiController
         if (save == null || clear == null || putOn == null || inputKey == null || tabBar == null || tabAdd == null || equipLayer == null || symbol == null) return;
         Click(save, OnSave); Click(clear, OnClear); Click(putOn, OnPutOn); Click(tabAdd, OnTabAdd);
         Listen(inputKey, "focusIn", _ => OnInputKey());
+        Listen(inputKey, "focusOut", _ => OnInputEnd());
         Listen(tabBar, "clikIndexChange", _ => SelectTab(Rt.ToInt32(Host.Get(tabBar, "selectedIndex"))));
         Listen(tabBar, "listIndexChange", _ => OnTabMenu());
         Listen(equipLayer, "listIndexChange", _ => OnEquipLayer(Rt.ToInt32(Host.Get(equipLayer, "selectedIndex"))));
@@ -290,7 +291,6 @@ public sealed class ClosetDialogController : UiController
         if (Host?.Entity == null || IsClosed) return;
         if (inputKey != null)
         {
-            Listen(inputKey, "focusOut", _ => OnInputEnd());
             Host.Set(inputKey, "text", "");
             Host.Set(inputKey, "focused", false);
         }
