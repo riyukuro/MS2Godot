@@ -375,7 +375,7 @@ public sealed partial class InventoryController
             ShowCommonBox(ChangeGenderWeddingKey);
             return true;
         }
-        bool BlocksGenderChange(EquipItem e) => Model.Tables.Items.Get(e.Id) is { } d && d.GenderLimit != 2
+        bool BlocksGenderChange(Ms2.Net.Packets.EquipItem e) => Model.Tables.Items.Get(e.Id) is { } d && d.GenderLimit != 2
             && !(Model.Tables.ItemModels.Get(d.ItemPreset) is { } m && MyInfoController.FixedPartGroups.Any(m.HasSlotType));
         var wearer = Wearer?.Invoke();
         if (wearer != null && (wearer.Equips?.Any(BlocksGenderChange) == true || wearer.Outfit2?.Any(BlocksGenderChange) == true))
