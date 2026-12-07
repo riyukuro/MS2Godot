@@ -113,6 +113,7 @@ public partial class LocalCameraCheck : Node
         Scope();
         EnableLocalCamera();
         Boss();
+        PhotoStudioFreeCamera();
     }
 
     void Trigger()
@@ -313,6 +314,39 @@ public partial class LocalCameraCheck : Node
         c.SetMode(TriggerCamera.Target, false);
         Mode("boss: SetMode(2)", c, TriggerCamera.Target);
         if (c.Boss != null) fails.Add("boss: SetMode(2) kept a boss mode");
+    }
+
+    void PhotoStudioFreeCamera()
+    {
+        const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        var field = new Ms2Godot.Field();
+        var session = new Ms2Godot.Net.LiveSession();
+        try
+        {
+            var t = new FieldTriggers(new List<FieldEntity>(), new Dictionary<FieldEntity, List<(MultiMesh, int)>>());
+            var c = new TriggerCamera(new Follow());
+            t.Bind(c);
+            typeof(Ms2Godot.Field).GetProperty(nameof(Ms2Godot.Field.Triggers), Any).SetValue(field, t);
+            typeof(Ms2Godot.Field).GetProperty(nameof(Ms2Godot.Field.TriggerCamera), Any).SetValue(field, c);
+            typeof(Ms2Godot.Net.LiveSession).GetField("triggerField", Any).SetValue(session, field);
+            session.HomeOptions = () => new UgcHomeOptionData(packs, _ => "");
+
+            var ctrl = new Ms2.Ui.Hud.PhotoStudioMenuDialogController
+            {
+                FreeCameraChanged = on => session.SetPhotoStudioFreeCamera(on),
+            };
+            ctrl.SetFreeCamera(true);
+            if (!field.FreeCameraOn) fails.Add("photo studio free cam on: FreeCameraOn was false");
+            ctrl.SetFreeCamera(false);
+            if (field.FreeCameraOn) fails.Add("photo studio free cam off: FreeCameraOn still true");
+            if (field.CameraModeType != TriggerCamera.Target)
+                fails.Add($"photo studio free cam off: CameraModeType {field.CameraModeType} (want {TriggerCamera.Target})");
+            var homePending = typeof(Ms2Godot.Field).GetField("homeCameraPending", Any).GetValue(field);
+            bool homeOn = (bool)typeof(Ms2Godot.Field).GetField("homeCameraOn", Any).GetValue(field);
+            if (homePending != null || homeOn)
+                fails.Add($"photo studio free cam off: entered HomeCamera (pending={homePending != null}, on={homeOn}) instead of follow mode 2");
+        }
+        finally { session.Free(); field.Free(); }
     }
 
     /// <summary>The fields of the trigger xmls' EnableLocalCamera uses (both data sets).</summary>

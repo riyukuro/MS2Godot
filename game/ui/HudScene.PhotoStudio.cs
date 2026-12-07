@@ -45,7 +45,7 @@ public partial class HudScene
             IsFreeCameraMode = () => Field.Active?.FreeCameraOn == true,
             FreeCameraChanged = on =>
             {
-                live?.SetFreeCamera(on);
+                live?.SetPhotoStudioFreeCamera(on);
                 SetCameraModeHelp(on);
             },
             ScreenshotRequested = TakePhotoStudioScreenshot,
@@ -66,7 +66,7 @@ public partial class HudScene
         var live = Ms2Godot.Net.LiveSession.Instance;
         if (photoStudioMenu.FreeCamera)
         {
-            live?.SetFreeCamera(false);
+            live?.SetPhotoStudioFreeCamera(false);
             SetCameraModeHelp(false);
         }
         photoStudioMenu.Close();

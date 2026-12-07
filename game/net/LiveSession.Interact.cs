@@ -611,6 +611,17 @@ public partial class LiveSession
         if (!on) ApplyHomeSetting(null, null, CubeMap.Camera);
     }
 
+    /// <summary>
+    /// UIPhotoStudioMenuDialog::SetFreeCamera (@0x140e76270, uiphotostudiomenudialog.cpp:99-112):
+    /// on enters free camera (mode 6); off returns to follow mode (2) without ApplyHomeCamera.
+    /// </summary>
+    public void SetPhotoStudioFreeCamera(bool on)
+    {
+        if (triggerField == null || !GodotObject.IsInstanceValid(triggerField)) return;
+        if (on) triggerField.SetFreeCamera(true);
+        else triggerField.ResetTriggerCamera(0f);
+    }
+
     /// <summary>The built field's cube map (its player's CubeGrid), or null before the field is built.</summary>
     /// <summary>
     /// FunctionCube (CSceneStateGame::OnFunctionCube @0x1417212a0, scenestategame.cpp:3660 → CFunctionCubeService::FUN_14122f270
