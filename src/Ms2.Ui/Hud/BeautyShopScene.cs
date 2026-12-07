@@ -46,6 +46,14 @@ public sealed class BeautyShopScene
         return false;
     }
 
+    /// <summary>
+    /// A cube's sub scene (CFunctionCubeObject::OpenCubeSubScene @0x141228200, functioncubeobject.cpp:1059-1070, OpenSubKindDialog
+    /// case 5): the scene's "setCubeID" with the cube's id; no dialog is asked, so the scene opens alone and its "OnExit" goes back
+    /// to the field (<see cref="LeaveToField"/>), whose leaving sends FunctionCube mode 7 with the id (<see cref="Leave"/>). The
+    /// caller enters the sub scene (SetSubScene(0x620001f)) after it.
+    /// </summary>
+    public void EnterFromCube(string cubeId) => OnMessage("setCubeID", cubeId ?? "");
+
     /// <summary>The scene movie's "OnExit" callback (vfunc_28 @0x141ac8370, :497-513).</summary>
     public bool OnExit()
     {

@@ -589,4 +589,24 @@ public class FunctionCubesTests
         });
         Assert.That(bytes, Is.EqualTo(0));
     }
+    /// <summary>OpenSubKindDialog case 5 → OpenCubeSubScene (@0x141228200): a BeautyMirror cube's use opens the beauty scene with
+    /// "setCubeID"; no dialog is asked, so its OnExit goes back to the field and the leaving sends FunctionCube mode 7 with the id.</summary>
+    [Test]
+    public void ABeautyMirrorOpensTheSceneAndItsLeavingClosesTheCube()
+    {
+        var t = new FunctionCubes();
+        var c = Place(t, Obj("UseKfm=\"1\" ControlType=\"FunctionUI\" UseUiFunction=\"BeautyMirror\" StateChangeAction=\"ActionKey\" DefaultState=\"0\""));
+        Set(t, Update(t, c.Id, 2, 1));
+        var r = t.Apply(Use(t, 7, c.Id, true), 7);
+        Assert.That((r.Action, r.Dialog), Is.EqualTo((FunctionCubes.UseAction.OpenDialog, 5)));
+        var scene = new Ms2.Ui.Hud.BeautyShopScene();
+        var sent = new List<FunctionCubeStoreCloseRequest>();
+        scene.Send = sent.Add;
+        scene.LeaveToField = scene.Leave;
+        scene.DialogExit = () => Assert.Fail("no dialog was asked");
+        scene.EnterFromCube(r.Cube.Id);
+        Assert.That((scene.CubeId, scene.OpensDialog), Is.EqualTo((c.Id, 0)));
+        scene.OnExit();
+        Assert.That(sent, Is.EqualTo(new[] { new FunctionCubeStoreCloseRequest(c.Id) }));
+    }
 }

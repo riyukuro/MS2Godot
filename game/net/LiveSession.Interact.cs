@@ -630,8 +630,8 @@ public partial class LiveSession
     /// read with its pet fields by the cube's kind. A use reply asks for a dialog, the furniture or a web link. KMS 0x0B, 0x0C and
     /// 0x0E (:2554-2578) of the own pc's nest carry its daily records (MyPC::ReadDailyRecords, <see cref="NurturingRecords"/>);
     /// 0x0B and 0x0C then run FUN_14122c460 (the pet's bar, and 0x0B's eat or play notice).
-    /// STILL-OPEN: the dialogs of the sub-kinds (the object store is UIObjectStoreDialog; the trigger editor, cube sub scene,
-    /// home password and summon have no port), the furniture state 0x29 and the web browser; each is logged. The home-made
+    /// The sub-kinds' dialogs go through <see cref="OnFunctionCubeUse"/>. STILL-OPEN: the trigger editor (sub-kind 1) and the
+    /// furniture state 0x29, each logged. The home-made
     /// modes (9, 10) have no cube subclass here and are logged as read. 0x0D (:2581-2597) of the own pc shows the nest's error
     /// notice once per approach (<see cref="Ms2.Ui.FunctionCubes.NurtureError"/>); the use check FUN_14122bda0, which also
     /// handles m_bNotice, is not ported.
@@ -732,6 +732,9 @@ public partial class LiveSession
     /// <summary>A password cube's use reply (OpenSubKindDialog case 6, OpenHomePassword @0x1412282a0) with the cube's id; the HUD
     /// opens UIHomePasswordDialog.</summary>
     public event Action<string> HomePasswordRequested;
+    /// <summary>A cube of sub-kind 5 (BeautyMirror) asked for its sub scene (OpenSubKindDialog case 5, OpenCubeSubScene
+    /// @0x141228200): the beauty shop scene with the cube's id.</summary>
+    public event Action<string> CubeSubSceneRequested;
 
     /// <summary>A summon cube's use reply (OpenSubKindDialog case 7, OpenHomeSummon @0x141228340) with the cube's id; the HUD opens
     /// UIHomeSummonDialog.</summary>
@@ -898,7 +901,8 @@ public partial class LiveSession
     }
 
     /// <summary>The use reply's asks (FUN_14122f270 mode 6): the object store (sub-kind 4) opens through
-    /// <see cref="ObjectStoreRequested"/>. STILL-OPEN: each other one is logged only.</summary>
+    /// <see cref="ObjectStoreRequested"/>, the cube sub scene (5), home password (6) and summon (7) through their events, a web link
+    /// through <see cref="FunctionCubeWebRequested"/>. STILL-OPEN: the trigger editor (1) and the furniture state are logged only.</summary>
     void OnFunctionCubeUse(Ms2.Ui.FunctionCubes.UseResult r)
     {
         if (r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog && r.Dialog == 4 && ObjectStoreRequested != null)
@@ -913,6 +917,13 @@ public partial class LiveSession
         {
             if (LiveCheck) GD.Print($"live: function cube {r.Cube.Id} opens the home password");
             HomePasswordRequested(r.Cube.Id);
+            return;
+        }
+        // case 5 (:908-909): OpenCubeSubScene, the beauty scene 0x620001f with "setCubeID"
+        if (r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog && r.Dialog == 5 && CubeSubSceneRequested != null)
+        {
+            if (LiveCheck) GD.Print($"live: function cube {r.Cube.Id} opens the cube sub scene");
+            CubeSubSceneRequested(r.Cube.Id);
             return;
         }
         if (r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog && r.Dialog == 7 && HomeSummonRequested != null)
