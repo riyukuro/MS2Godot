@@ -36,6 +36,17 @@ public partial class UiAudio : Node
     /// null value keeps a wave that cannot be decoded). Only the short ones (<see cref="KeepsStream"/>).</summary>
     readonly Dictionary<(string, int, bool), AudioStreamWav> streams = new();
 
+    /// <summary>The HUD keys' waves (<see cref="PredecodeHud"/>) decoded on a pool thread, as the main thread's steps
+    /// (<see cref="_Process"/>, on only while some are on their way).</summary>
+    readonly System.Collections.Concurrent.ConcurrentQueue<Action> predecoded = new();
+    /// <summary>The <see cref="streams"/> keys <see cref="PredecodeHud"/> has on the pool thread.</summary>
+    readonly HashSet<(string, int, bool)> predecoding = new();
+    /// <summary><see cref="PredecodeHud"/>'s batches: a bank change or the leave makes the ones on their way stale, so their
+    /// late results are dropped and do not turn <see cref="_Process"/> off while the current batch is on its way.</summary>
+    readonly PredecodeBatches batches = new();
+    /// <summary>The UI streams <see cref="PredecodeHud"/> decoded ahead, for the checks.</summary>
+    internal int StreamsPredecoded;
+
     /// <summary>The largest PCM a kept UI stream may hold. The clicks and the dialog sounds are 9 to 22 KB; the table also
     /// has jingles and event voice lines of 1 to 33 s (up to 5.5 MB of PCM each, about 136 of the 164 MB that one
     /// character's rows would keep), mostly played once: those are decoded for each play, as the voice lines are.</summary>
@@ -71,19 +82,106 @@ public partial class UiAudio : Node
         return Instance;
     }
 
+    public override void _Ready() => SetProcess(batches.Busy);
+
     public override void _ExitTree()
     {
+        // the batch on its way stops at its next wave, and what it made is dropped now, not with the node
+        batches.Renew();
+        predecoded.Clear();
+        predecoding.Clear();
         if (Instance == this) Instance = null;
+    }
+
+    public override void _Process(double delta)
+    {
+        while (predecoded.TryDequeue(out var built)) built();
+        if (!batches.Busy) SetProcess(false);
     }
 
     /// <summary>The field audio's bank and tables (FieldAudio.Open): a new bank drops the kept clips and streams.</summary>
     internal void Bind(SoundLibrary bank, SystemSoundTable table, Ms2.Formats.World.CooltimeTable cool)
     {
-        if (bank != library) { clips.Clear(); streams.Clear(); }
+        if (bank != library) { clips.Clear(); streams.Clear(); predecoding.Clear(); batches.Renew(); }
         library = bank;
         if (table != null) systemSounds = table;
         if (cool != null) cooltimes = cool;
         Ms2.Ui.UiSound.Requested = Ms2Godot.Net.LiveSession.LiveCheck ? LogRequest : null;
+        PredecodeHud();
+    }
+
+    /// <summary>
+    /// The short waves of the HUD's own system sounds (<see cref="Ms2.Ui.UiSound.HudKeys"/>: the dialogs' open and close,
+    /// the click, the message box's, the quest updates', ...) for the local player's gender and job, decoded on a pool
+    /// thread and kept in <see cref="streams"/> as their first play would keep them, so that play does not decode in its
+    /// frame. Each field open asks again (the player's job is known from the first field's own user on); a wave kept or on
+    /// its way is not decoded twice. When the sounds start is unchanged: a play that comes first decodes the wave itself, as
+    /// before. The cool time is not used (<see cref="SoundPath"/> uses it at the play).
+    /// </summary>
+    void PredecodeHud()
+    {
+        if (library == null || systemSounds == null) return;
+        var (gender, job, off) = CurrentOwner();
+        List<(SoundClip Clip, (string, int, bool) Key)> todo = null;
+        foreach (var name in Ms2.Ui.UiSound.HudKeys)
+        {
+            var path = systemSounds.Resolve(name, gender, job, off);
+            if (path == null) continue;
+            if (!clips.TryGetValue(path, out var found)) clips[path] = found = library.ResolveEventClips(path);
+            if (found == null) continue;
+            foreach (var clip in found)
+            {
+                if (clip == null || !KeepsStream(clip)) continue;
+                var key = (clip.Name, clip.Event?.FadeIn ?? 0, clip.Loops);
+                if (!streams.ContainsKey(key) && predecoding.Add(key)) (todo ??= new()).Add((clip, key));
+            }
+        }
+        if (todo == null) return;
+        int batch = batches.Start(todo.Count);
+        SetProcess(true);
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            int made = 0;
+            foreach (var (clip, key) in todo)
+            {
+                if (batches.Stale(batch)) break;
+                made++;
+                var pcm = SafeDecode.Decode(clip, out var failure);
+                if (failure != null) EngineCalls.Warn(failure);
+                byte[] data = null;
+                int begin = 0, end = 0, rate = 0, channels = 0;
+                if (pcm != null)
+                {
+                    data = EventFadeIn.Bytes(pcm, clip.Event?.FadeIn ?? 0, clip.Loops, out begin, out end);
+                    (rate, channels) = (pcm.Rate, pcm.Channels);
+                }
+                // the step keeps the baked bytes only, not the decoded samples too
+                predecoded.Enqueue(() => KeepPredecoded(batch, clip, key, rate, channels, data, begin, end));
+            }
+            int skipped = todo.Count - made;
+            if (skipped > 0) predecoded.Enqueue(() => batches.Skip(batch, skipped));
+        });
+    }
+
+    /// <summary><see cref="PredecodeHud"/>'s main-thread step: the wave's stream into <see cref="streams"/>, unless its batch
+    /// went stale since (a bank change: the new bank's own ask decodes its waves; the leave) or a play came first.</summary>
+    void KeepPredecoded(int batch, SoundClip clip, (string, int, bool) key, int rate, int channels, byte[] data, int begin, int end)
+    {
+        if (!batches.Land(batch)) return;
+        predecoding.Remove(key);
+        if (streams.ContainsKey(key)) return;
+        streams[key] = data == null ? null : FieldAudio.EventStream(rate, channels, data, clip.Loops, begin, end);
+        StreamsPredecoded++;
+        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"audio: ui predecoded {clip.Name}");
+    }
+
+    /// <summary>The local player's gender and job group for the system sound rows (gender 0 and job 1 without one), and
+    /// whether the job sounds are off (the KR region's disableJobSound, IsJobSoundDisabled @0x141260470).</summary>
+    static (int Gender, int Job, bool JobSoundOff) CurrentOwner()
+    {
+        var me = Ms2Godot.Net.LiveSession.Instance?.Me.User;
+        return (me?.Gender ?? 0, me?.JobCode ?? 1,
+            (GameOptions.Current?.StatusOption?.RegionKr ?? false) && GameOptions.SoundFlag.DisableJobSound);
     }
 
     /// <summary>UI player <paramref name="i"/>, for the checks.</summary>
@@ -117,9 +215,7 @@ public partial class UiAudio : Node
     {
         var p = systemSounds?.Find(key, arg);
         if (p == null) return null;
-        var me = Ms2Godot.Net.LiveSession.Instance?.Me.User;
-        int gender = me?.Gender ?? 0, job = me?.JobCode ?? 1;
-        bool off = (GameOptions.Current?.StatusOption?.RegionKr ?? false) && GameOptions.SoundFlag.DisableJobSound;
+        var (gender, job, off) = CurrentOwner();
         var path = systemSounds.Resolve(key, gender, job, off, arg);
         if (path == null) return null;
         if (p.CooltimeId != 0 && cooltimes != null && !cooltimes.Use((int)p.CooltimeId, System.Environment.TickCount64)) return null;

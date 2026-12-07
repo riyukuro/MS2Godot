@@ -1681,9 +1681,16 @@ public partial class FieldAudio : Node, World.ITriggerSounds
 
     /// <summary>The stream of an event's sound: looping as the event does, with the event's fade-in baked into its start
     /// (<see cref="EventFadeIn"/>).</summary>
-    internal static AudioStreamWav EventStream(Pcm16 pcm, SoundClip clip)
+    internal static AudioStreamWav EventStream(Pcm16 pcm, SoundClip clip) =>
+        EventStream(pcm.Rate, pcm.Channels, EventFadeIn.Bytes(pcm, clip.Event?.FadeIn ?? 0, clip.Loops, out int begin, out int end), clip.Loops, begin, end);
+
+    /// <summary><see cref="EventStream(Pcm16, SoundClip)"/> of PCM whose fade-in is already baked (<see cref="EventFadeIn.Bytes"/>
+    /// on a pool thread: <paramref name="data"/>, its loop <paramref name="begin"/> and <paramref name="end"/>), by the PCM's
+    /// <paramref name="rate"/> and <paramref name="channels"/> alone, so the pool thread's result need not keep the decoded
+    /// samples for it.</summary>
+    internal static AudioStreamWav EventStream(int rate, int channels, byte[] data, bool loops, int begin, int end)
     {
-        var wav = Stream(pcm, EventFadeIn.Bytes(pcm, clip.Event?.FadeIn ?? 0, clip.Loops, out int begin, out int end), clip.Loops);
+        var wav = Stream(rate, channels, data, loops);
         wav.LoopBegin = begin;
         wav.LoopEnd = end;
         return wav;
