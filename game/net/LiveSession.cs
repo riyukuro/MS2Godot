@@ -2391,6 +2391,9 @@ public partial class LiveSession : Node
         Galleries.Clear();
         ReactorRules.Clear();
         TreeWaterings.Clear();
+        Vip.Reset();
+        PcBang.ResetSession();
+        CashMarket.Reset();
         // the adventure level, quest, item, trophy, title and key table loads among them
         entry.Replay(Handle, () =>
         {
@@ -2502,12 +2505,16 @@ public partial class LiveSession : Node
 
     /// <summary>
     /// OnPremiumClub (scenestategame.cpp:8426): mode 0 sets the premium end time of the player it names (own or shown), which the item use
-    /// checks (PC::IsVip), and refreshes the inventory buttons. The client also sets a main-player-info flag, and modes 1 and 2 feed the VIP dialog's
-    /// claimed list; the dialog is not ported (STILL-OPEN), so those are read and logged once.
+    /// checks (PC::IsVip), and refreshes the inventory buttons. Non-zero modes feed <see cref="Vip"/> (UIVIPDialog / UIVIPGoodsShopDialog).
     /// </summary>
     void OnPremiumClub(Ms2.Net.Packets.PremiumClub m)
     {
-        if (m.Kind != Ms2.Net.Packets.PremiumClubKind.Time || !m.HasPlayerId) { ReadNotApplied("PremiumClub", m.Mode); return; }
+        if (m.Kind != Ms2.Net.Packets.PremiumClubKind.Time)
+        {
+            if (!HandlePremiumClubDialog(m)) ReadNotApplied("PremiumClub", m.Mode);
+            return;
+        }
+        if (!m.HasPlayerId) { ReadNotApplied("PremiumClub", m.Mode); return; }
         if (m.PlayerId == selfObject) Me.PremiumTime = m.EndTime;
         else if (remote == null || !remote.SetPremiumTime(m.PlayerId, m.EndTime)) return;   // WorldService::FindPCById found no player: the client returns
         InventoryButtonsDirty?.Invoke();   // :8439-8441 the inventory dialog (0x4e2d)'s UpdateButtonState (bOpenBank reads IsVip)
@@ -4336,6 +4343,16 @@ public partial class LiveSession : Node
             }
             else if (game.Is(p, Inbound.PremiumClub))
                 OnPremiumClub(Ms2.Net.Packets.PremiumClub.Read(p.Reader(), game.Profile));   // OnPremiumClub (scenestategame.cpp:8426)
+            else if (game.Is(p, Inbound.SetPcBang))
+                OnSetPcBang(Ms2.Net.Packets.SetPcBang.Read(p.Reader()));   // OnSetPcbang (scenestategame.cpp:7952)
+            else if (game.Is(p, Inbound.PcBangBonus))
+                OnPcBangBonus(Ms2.Net.Packets.PcBangBonus.Read(p.Reader()));   // UIPcBangDialog::OnPacket (uipcbangdialog.cpp:269)
+            else if (game.Is(p, Inbound.Cash))
+                OnCash(Ms2.Net.Packets.CashPacket.Read(p.Reader()));   // CCashMarketMan::OnCash (cashinventorybag.cpp:304)
+            else if (game.Is(p, Inbound.SmartRecommendBilling))
+                OnSmartRecommendBilling(Ms2.Net.Packets.SmartRecommendBillingReply.Read(p.Reader()));   // UISmartRecommendBillingDialog::vfunc_79 (uismartrecommendbillingdialog.cpp:145)
+            else if (game.Is(p, Inbound.SteamCashShop))
+                OnSteamCashShop(Ms2.Net.Packets.SteamCashShop.Read(p.Reader()));   // SteamCashShop (networkservice.cpp:703)
             else if (game.Is(p, Inbound.ResponsePet))
                 OnResponsePet(p);   // CPetManager::OnResponsePet (petmanager.cpp:722): the summon modes; the pet window's modes are read and left
             else if (game.Is(p, Inbound.FunctionCube))

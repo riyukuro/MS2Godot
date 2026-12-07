@@ -277,6 +277,11 @@ public enum Inbound : ushort {
     TaskEvent = 0xF9,           // RecvOp TaskEvent (commonfiles/opcodes.h:252): CSceneStateGame::FUN_141736240 @0x141736240 (scenestategame.cpp:1890, 9280), the promotion rewards; GMS2 0xFB
     WaterGunSkill = 0x12F,      // RecvOp WaterGunSkill (commonfiles/opcodes.h:300): CSceneStateGame::OnWaterGunSkill @0x14173f280 (scenestategame.cpp:6884); GMS2 0x131 (opcodes-kms2.tsv, no upstream row)
     Payback = 0x12D,            // RecvOp Payback (commonfiles/opcodes.h): PaybackManagerClient::OnPaybackPacket @0x140a8afb0 (paybackmanagerclient.cpp:114, networkservice.cpp:717); GMS2 0x12F (opcodes-kms2.tsv, no upstream row)
+    SetPcBang = 0xB5,           // RecvOp SetPcBang (commonfiles/opcodes.h): CSceneStateGame::OnSetPcbang @0x141733f50 (scenestategame.cpp:7952); GMS2 0xB7
+    SteamCashShop = 0xED,       // RecvOp SteamCashShop (commonfiles/opcodes.h): CNetworkService::OnPacket -> IClientPlatform::vfunc_42 (networkservice.cpp:703, ms2clientplatformbase.cpp:338, ms2clientplatformtencent.cpp:163); GMS2 0xEF
+    PcBangBonus = 0xA5,         // RecvOp PcBangBonus (commonfiles/opcodes.h): UIPcBangDialog::OnPacket @0x141323f40 (uipcbangdialog.cpp:269); GMS2 0xA7
+    Cash = 0xAD,                // RecvOp Cash (commonfiles/opcodes.h): CCashMarketMan::OnCash @0x140b06020 (networkservice.cpp:694, cashinventorybag.cpp:304); GMS2 0xAF
+    SmartRecommendBilling = 0xA0, // RecvOp SmartRecommendBilling (commonfiles/opcodes.h): UISmartRecommendBillingDialog::vfunc_79 @0x14134cbd0 (uismartrecommendbillingdialog.cpp:145); GMS2 0xA2
 }
 
 public enum Outbound : ushort {
@@ -447,4 +452,8 @@ public enum Outbound : ushort {
     Ugd = 0xAE,                 // SendOp Ugd (commonfiles/opcodes.h:477): UIGameMakerMainDialog OnPlay and OnExecute (uigamemakermaindialog.cpp), i16 0x1e then a string; GMS2 0xB0
     PlayInstrument = 0x74,  // SendOp::PlayInstrument: CInstrumentManager (instrumentmanager.cpp:564-1082) and UIMusicConcertDialog (uimusicconcertdialog.cpp:285-371); GMS2 0x75
     ItemBillboard = 0x9E,   // SendOp::ItemBillboard: UIItemBillBoardDialog::SendItemBillboard @0x140c33fd0 and the install form (uiitembillboarddialog.cpp:560); GMS2 0x9F
+    PremiumClub = 0x8E,     // SendOp::PremiumClub: UIVIPDialog (uivipdialog.cpp:156, 206) and UIVIPGoodsShopDialog (uivipgoodsshopdialog.cpp:182, 536); GMS2 0x8F
+    PcBangBonus = 0x67,     // SendOp::PcBangBonus: UIPcBangDialog (uipcbangdialog.cpp:257, 389, 581, 699) and UIUpperHudDialog (uiupperhuddialog.cpp:499); GMS2 0x68
+    Cash = 0x6A,            // SendOp::Cash: CCashMarketMan::SendCashMode0..7 (cashinventorybag.cpp:332-415); GMS2 0x6B
+    SmartRecommendBilling = 0x64, // SendOp::SmartRecommendBilling: UISmartRecommendBillingDialog::vfunc_28 OnConfirm (uismartrecommendbillingdialog.cpp:201); GMS2 0x65
 }

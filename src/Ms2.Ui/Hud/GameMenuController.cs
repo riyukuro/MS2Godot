@@ -123,7 +123,7 @@ public sealed class GameMenuController : UiController
         Host.Invoke("clearMenu");
         AddEntries();
         foreach (int ui in new[] { 0x4e4d, 0x4e49, 0x4e73, 0x4f2d, 0x4efa, 0x4f53, 0x4f1e, 0x4f0c, 0x4f18, 0x4f2f, 0x4e4f, 0x4f1c,
-                                   0x4f43, 0x4eb8, 0x4eb9, 0x4f4b, Feature(0xfb) ? 0x4f67 : 0x4f87, 0x4f33, 0x4f59 })
+                                   0x4f43, 0x4f1b, 0x4eb8, 0x4eb9, 0x4f4b, Feature(0xfb) ? 0x4f67 : 0x4f87, 0x4f33, 0x4f59 })
             UpdateNotifyCount(ui);
         SetNotifyRedCircle(0x16, redCircleHome);
         SetNotifyRedCircle(7, redCircleOption);

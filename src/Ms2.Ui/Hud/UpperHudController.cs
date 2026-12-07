@@ -16,6 +16,7 @@ public sealed class UpperHudController : UiController
     /// <summary>CMouseController::HasMode, the game pad mode, PC bang grade (-1 = none), the scrolling notice.</summary>
     public bool MouseMode, GamePadMode;
     public int PcBangGrade = -1;
+    public int PcBangReceivable;
     public string Notice = "";
     public bool PartySearching, HotTime;
     public int MaidReady;
@@ -50,6 +51,8 @@ public sealed class UpperHudController : UiController
             Listen(fishingBook, "buttonClick", () => ToggleFishingBook?.Invoke());   // AddClickHandler(OnFishingBookClick)
         if (Host.Child("m_keyboardGuideButton") is { } keyboardGuide)
             Listen(keyboardGuide, "buttonClick", () => ToggleKeyboardGuide?.Invoke());   // AddClickHandler(OnKeyboardGuideClick) (:272-273)
+        if (Host.Child("m_pcBangButton") is { } pcBang)
+            Listen(pcBang, "buttonClick", () => PcBangClick?.Invoke());                  // AddClickHandler(SendPcBangBonus) (uiupperhuddialog.cpp:491)
         if (Host.Child("m_searchInput") is { } searchInput)
         {
             Listen(searchInput, "focusOut", OnSearchInputFocusOut);                 // AddFocusOutListener(FUN_141357050)
@@ -112,6 +115,9 @@ public sealed class UpperHudController : UiController
 
     /// <summary>OnFishingBookClick (@uiupperhuddialog.cpp:507): CUIService::ToggleDialog(0x4ee6), the fishing book.</summary>
     public event Action ToggleFishingBook;
+
+    /// <summary>SendPcBangBonus (@0x141356d30, uiupperhuddialog.cpp:491): closes 0x4ecf or sends PcBangBonus(0, 1).</summary>
+    public event Action PcBangClick;
 
     /// <summary>OnKeyboardGuideClick (@0x141356df0, uiupperhuddialog.cpp:513-516): CUIService::ToggleDialog(0x4f0f), UIKeyboardGuideDialog.</summary>
     public event Action ToggleKeyboardGuide;
@@ -226,10 +232,17 @@ public sealed class UpperHudController : UiController
         if (Host.FindNamed("m_clockIcon", Root) is { } icon) Host.Invoke(icon, "gotoAndStop", "clock");
     }
 
-    /// <summary>RefreshPcBang / SetPcBangState (uiupperhuddialog.cpp:795, 972): KR shows m_pcBangButton in a PC bang.</summary>
-    void RefreshPcBang()
+    /// <summary>RefreshPcBang / SetPcBangState (uiupperhuddialog.cpp:795, 972): KR shows m_pcBangButton once Info arrived.</summary>
+    public void RefreshPcBang()
     {
-        Host.SetVisible(Host.Child("m_pcBangButton"), PcBangGrade >= 0);
+        if (Host?.Entity == null) return;
+        var btn = Host.Child("m_pcBangButton");
+        Host.SetVisible(btn, PcBangGrade >= 0);
+        if (btn is AsDisplayObject pcBangBtn)
+        {
+            Host.SetChildVisible("badge", PcBangReceivable > 0, pcBangBtn);
+            Host.SetChildText("badgeCount", PcBangReceivable.ToString(), pcBangBtn);
+        }
         Host.SetVisible(Host.Child("m_pcBangButtonCn1"), false);
         Host.SetVisible(Host.Child("m_pcBangButtonCn2"), false);
     }

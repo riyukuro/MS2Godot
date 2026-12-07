@@ -438,6 +438,10 @@ public partial class HudScene : Node, IUiStageHost
         unwatchBingo?.Invoke();
         unwatchStampEvent?.Invoke();
         unwatchCashAttend?.Invoke();
+        unwatchVip?.Invoke();
+        unwatchPcBang?.Invoke();
+        unwatchCashShop?.Invoke();
+        unwatchSmartRecommend?.Invoke();
         unwatchLongTermAttend?.Invoke();
         unwatchTimeRun?.Invoke();
         ClosePaybackAtLeave();
@@ -1083,8 +1087,11 @@ public partial class HudScene : Node, IUiStageHost
         upperHudSide.ToggleTokenPocket += ToggleTokenPocket;
         upperHudSide.ToggleKeySettingSelect += ToggleKeySettingSelect;
         upperHudSide.ToggleKeyboardGuide += ToggleKeyboardGuide;
+        upperHudSide.PcBangClick += OnUpperHudPcBangClick;
         upperHud = new MovieDialog(assets, upperHudSide, model, ScreenMode.PixelSize(GetWindow()));
         ui.AddChild(upperHud);
+        WatchPcBang();
+        WatchSmartRecommend();
         WatchLivePlayer(model);     // live, the mesos of ServerEnter and the Meso packets (status event 8)
     }
 
@@ -4361,6 +4368,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchItemEventBox();
         WatchQuestEvents();
         WatchQuestDispatch();
+        WatchVip();
         var slot = new Control { Name = "GameMenuSlot", MouseFilter = Control.MouseFilterEnum.Ignore };
         ui.AddChild(slot);
         HudOpen().Open(() =>
@@ -4426,6 +4434,8 @@ public partial class HudScene : Node, IUiStageHost
         else if (def.Action == GameMenuActions.ToggleGallery) GalleryMenu();   // FUN_14193cf60 @0x14193cf60, entry 45
         else if (def.Action == GameMenuActions.OpenStampEvent) StampEventMenu();   // OpenStampEventDialog @0x14193c550, uigamemenudialog.cpp:1986
         else if (def.Action == GameMenuActions.WorldChampion) WorldChampionMode8();   // SendWorldChampionMode8 @0x14193d520, uigamemenudialog.cpp:2186
+        else if (def.Action == GameMenuActions.ToggleVip) { if (hudModel.IsFeatureEnabled(VipDialogController.FeatureId)) ToggleVip(); }   // FUN_14193bda0, uigamemenudialog.cpp:1902
+        else if (def.Action == GameMenuActions.ToggleCashShop) ToggleCashShop();   // FUN_14193b5b0, uigamemenudialog.cpp:1805
     }
 
     /// <summary>CUIService::ToggleDialog for a game menu entry, for the dialogs this HUD has (<see cref="GameMenuBindings.BoundUiIds"/>):
@@ -4477,6 +4487,8 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == Ms2.Ui.Shop.MeratMarketDialogController.UiId) ToggleMeratMarket();   // entry 15 "ugcshop"
         else if (id == UgcCameraDialogController.DialogId) ToggleUgcCamera();   // key row 400008, the menu's OnCamera
         else if (id == ManufactureStatusController.UiId) ToggleManufactureStatus();   // key row 400019
+        else if (id == VipDialogController.UiId) ToggleVip();   // entry 23 "vip", key row 400026
+        else if (id == CashShopDialogController.UiId) ToggleCashShop();   // entry 16 "cashshop", key row 400017
     }
 
     // ---- character window: uimyinfodialog run by its own ActionScript, UIMyInfoDialog's C++ side as MyInfoController --
@@ -5431,7 +5443,7 @@ public partial class HudScene : Node, IUiStageHost
         c.IsSummoned = uid => live?.Me?.Pet is { } pet && pet.Uid == uid;
         c.CharacterId = () => live?.CharacterId ?? 0;
         c.ItemUseError = item => itemUse?.Error(item) ?? 0;
-        c.OpenDialog = id => GD.Print($"inventory: dialog 0x{id:x} is not in this HUD");
+        c.OpenDialog = id => { if (id == VipDialogController.UiId) OpenVip(); else GD.Print($"inventory: dialog 0x{id:x} is not in this HUD"); };
         c.FieldIsTutorial = FieldHasTutorial;
         c.AddToQuickSlot = item => playerInfo?.AddItemFromBag(item);                           // InvenSlot::vfunc_14 case 7
         c.FindMyInfoDialog = () => myInfo is { IsClosed: false } ? myInfo : null;                // case 12: FindMyInfoDialog(0x2711)
@@ -5646,7 +5658,7 @@ public partial class HudScene : Node, IUiStageHost
     /// DAT_143aea120 = CEquipment::GetAbilityRate(0x23) (skillslot.cpp:2350, mypc.cpp:4892, :4905): the own "skillCooldown"
     /// ability total over 1000 into the cooldowns' <see cref="Ms2.Ui.Skills.SkillCooltimes.AbilityRate"/>: the kept worn
     /// part, the own buffs and the hot time sum, with the PC bang events for a PC bang grade above 0 (PC::FUN_141658f30;
-    /// the grade from the field entry: STILL-OPEN the SetPcBang packet, OnSetPcbang scenestategame.cpp:7951). No allocation.
+    /// updated by field entry and SetPcBang, OnSetPcbang scenestategame.cpp:7952). No allocation.
     /// </summary>
     void SampleAbilityRate()
     {
@@ -6293,6 +6305,9 @@ public partial class HudScene : Node, IUiStageHost
         DailyMissionFrame();
         StampEventFrame();                   // NotifyGameStart's FUN_140ed7f90
         CashAttendTick();                    // UICashAttendDialog::vfunc_15
+        VipTick();                           // UIVIPDialog::vfunc_72 & UIVIPGoodsShopDialog::vfunc_72
+        PcBangTick();                        // UIPcBangDialog::vfunc_72
+        SmartRecommendTick();                // UISmartRecommendNotifyDialog::vfunc_72
         TimeRunTick();                       // UITimeRunEventDialog::vfunc_15
         LongTermAttendFrame();               // UILongTermAttendGiftDialog::SendEventRewardMode27 (NotifyGameStart)
         learningQuest?.Update();             // UILearningQuestDialog::vfunc_72: the new learning quest after MarkDirty

@@ -181,6 +181,7 @@ public partial class LiveSession
         /// <summary>The HUD's dialog registry (its FindDialogOf); the base's null leaves the dialog conditions off,
         /// as the client's while no dialog object is there.</summary>
         public override GuideDialog FindDialog(string name) => s.FindDialogOf?.Invoke(name);
+        public override void SmartRecommend(int code) => s.OnSmartRecommendRequested(code);
 
         static readonly Ms2Godot.World.GuideCameraPort NoCamera = new(null, null);
         Field camField;
