@@ -376,6 +376,9 @@ public sealed class UiHost
 
     // ---- C++ -> AS --------------------------------------------------------------------------------------------
 
+    /// <summary>Optional observer for C++ -> AS calls (target, method, converted AS args), null in play.</summary>
+    public Action<object, string, object[]> Invoked;
+
     /// <summary>m_30->Invoke(method, args...).</summary>
     public object Invoke(string method, params object[] args) => Invoke(Entity, method, args);
 
@@ -386,6 +389,7 @@ public sealed class UiHost
         // a fresh array: the callee owns it and may keep it
         var a = args.Length == 0 ? Array.Empty<object>() : new object[args.Length];
         for (int i = 0; i < a.Length; i++) a[i] = ToAs(args[i]);
+        Invoked?.Invoke(target, method, a);
         return Player.Call(target, method, a);
     }
 

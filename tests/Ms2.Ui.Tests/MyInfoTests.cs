@@ -2043,29 +2043,38 @@ public class MyInfoTests
         Assert.That((opened.Single(), c.GemSettingSlot), Is.EqualTo((GemSettingDialogController.UiId, 4)));
     }
 
-    // vfunc_o178_1 (uimyinfodialog.cpp:1239-1254) and FUN_1418bee30: once the avatar loads, the movie gets a second initData with
-    // showActionList and the skin palette's colours followed by the player's own pair.
+    // UIMyInfoDialog::vfunc_o178_1 (uimyinfodialog.cpp:1239-1256) and UIPCInfoDialog::vfunc_o178_1 (uipcinfodialog.cpp:1850-1867):
+    // AvatarPC created by CreateAvatarFromPC (avatarpc.cpp:361-380) / CreateAvatarFromPCRecord (avatarpc.cpp:469-490) has m_nType == 0,
+    // so FUN_1418bee30 (skinColors / skinColorSelectedIndex) never runs; initData receives showActionList = true only.
     [Test]
     [GameData]
-    public void TheLoadedAvatarSendsTheSkinColorListAndShowActionList()
+    public void TheLoadedAvatarSendsInitDataWithShowActionListOnly()
     {
         Packs();
-        var own = ((uint)0xFF8A5B3C, (uint)0xFF6B4A2E);
-        var (h, c, _, errors) = Load(setup: c => c.OwnSkin = () => own);
-        Assert.That(errors, Is.Empty);
-        var rows = c.SkinColors();
-        var palette = c.Model.Tables.ColorPalettes.Rows(MyInfoController.SkinPalette);
-        TestContext.WriteLine($"skin palette rows {palette.Count} in {DataSets.Dir()}");
-        Assert.That(rows.Count, Is.EqualTo(palette.Count + 1));   // a data set without palette 10000 lists only the player's own pair
-        if (palette.Count > 0)
+        foreach (bool pcInfo in new[] { false, true })
         {
-            Assert.That(Rt.ToNumber(h.Get(rows[0], "color0")), Is.EqualTo(palette[0].Ch0));
-            Assert.That(Rt.ToNumber(h.Get(rows[0], "color1")), Is.EqualTo(palette[0].Ch2));
-            Assert.That(Rt.ToNumber(h.Get(rows[0], "realColor")), Is.EqualTo(palette[0].Visible));
+            var model = NewModel();
+            model.HasLocalPlayer = true;
+            var me = UiFixture.Character();
+            var c = new MyInfoController { PcInfoDialog = pcInfo, Record = () => me.ToPcInfo(0), StatPoints = me.StatPoints };
+            var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
+            p.StageW = 1280; p.StageH = 720;
+            p.Translate = k => k.TrimStart('$');
+            var h = new UiHost(p, c, model);
+            var initCalls = new List<object>();
+            h.Invoked = (target, method, args) =>
+            {
+                if (ReferenceEquals(target, h.Entity) && method == "initData" && args.Length > 0) initCalls.Add(args[0]);
+            };
+            Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+            for (int i = 0; i < 10; i++) { p.Tick(); c.Process(i * 16); }
+            Assert.That(rt.Errors, Is.Empty);
+
+            var avatarInit = initCalls.FirstOrDefault(arg => h.Has(arg, "showActionList"));
+            Assert.That(avatarInit, Is.Not.Null, $"initData with showActionList was not sent (PcInfoDialog={pcInfo})");
+            Assert.That(Rt.ToBoolean(h.Get(avatarInit, "showActionList")), Is.True);
+            Assert.That(h.Has(avatarInit, "skinColors"), Is.False, "character window avatar is type 0 so no skinColors");
+            Assert.That(h.Has(avatarInit, "skinColorSelectedIndex"), Is.False, "character window avatar is type 0 so no skinColorSelectedIndex");
         }
-        var last = rows[^1];
-        Assert.That(Rt.ToNumber(h.Get(last, "color0")), Is.EqualTo(own.Item1));
-        Assert.That(Rt.ToNumber(h.Get(last, "color1")), Is.EqualTo(own.Item2));
-        Assert.That(Rt.ToNumber(h.Get(last, "visibleColor")), Is.EqualTo(own.Item1));
     }
 }

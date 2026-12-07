@@ -67,7 +67,6 @@ public partial class HudScene
         c.Button += name => GD.Print($"character info: {name} is not sent (display only)");
         // GetProfileImagePath (@0x141336c90): FUN_141028be0(id, picture, 1)
         c.ProfileImagePath = pc => Ms2Godot.Net.ProfileImageService.Images.Path(pc.CharacterId, pc.Picture, true);
-        c.OwnSkin = () => OwnSkinColors(Ms2Godot.Net.LiveSession.Instance?.Me.User?.Skin);
         BindBoxAnswers();
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
@@ -79,9 +78,4 @@ public partial class HudScene
         pcInfo = c; pcInfoMovie = m;
         uiRoot.AddChild(m);
     }
-
-    /// <summary>The local player's skin pair as the ARGB words of Float3ToArgb (alpha 1), null without a character.</summary>
-    static (uint, uint)? OwnSkinColors(Ms2.Net.Packets.SkinColor? skin) => skin is { } s ? (Opaque(s.Primary), Opaque(s.Secondary)) : null;
-
-    static uint Opaque(Ms2.Net.Packets.Rgba c) => 0xFF000000u | (uint)c.R << 16 | (uint)c.G << 8 | c.B;
 }

@@ -4360,7 +4360,6 @@ public partial class HudScene : Node, IUiStageHost
         };
         if (live != null) c.Send = live.SendAttributePoint;   // the stat points, the motto and the title (MyInfo)
         c.OwnMotto = () => me.User?.Motto ?? "";
-        c.OwnSkin = () => OwnSkinColors(me.User?.Skin);
         c.CheckMotto = memo => (mottoChecker ??= WindowTables.Checker(assets.Packs, assets.Language))
             .CheckTodayMemo(memo, out var refused) == 0 ? null : refused ?? "";
         c.SystemNotice += SystemNotice;

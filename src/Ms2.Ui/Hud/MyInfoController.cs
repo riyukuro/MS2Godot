@@ -190,7 +190,7 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
     /// LoadRenderTarget (@0x141a5d5d0) from vfunc_17 (@0x141a5d410): the movie's loadRenderTarget loads
     /// "img://&lt;id&gt;:avatar/&lt;w&gt;/&lt;h&gt;" (the render view vfunc_25 @0x141a5d0c0 sets up) into m_renderTarget and
     /// takes the avatar's mouse calls once loaded. STILL-OPEN: vfunc_o178_1 (@0x141a5d450), run when the avatar's model has
-    /// loaded, also passes the skin colour list and showActionList to initData (<see cref="InitAvatarData"/>); the action and pose lists are not ported.
+    /// loaded, also passes showActionList to initData (<see cref="InitAvatarData"/>); the action and pose lists are not ported.
     /// </summary>
     void LoadRenderTarget()
     {
@@ -200,36 +200,18 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
         InitAvatarData();
     }
 
-    /// <summary>The skin colour table the list is built from (FUN_1418bee30(obj, 10000)).</summary>
-    public const int SkinPalette = 10000;
-
-    /// <summary>The local player's two skin colours as ARGB words (PC::FUN_141659220(0 / 1) through Float3ToArgb @0x141b6df90: opaque);
-    /// null when there is no local character.</summary>
-    public Func<(uint, uint)?> OwnSkin = () => null;
-
     /// <summary>
-    /// UIMyInfoDialog::vfunc_o178_1 (@0x141a5d450, uimyinfodialog.cpp:1239-1254) and UIPCInfoDialog's (@0x1413373f0, uipcinfodialog.cpp:1850),
-    /// the avatar's "loaded" event: loadRenderTarget again, then initData of an object with the skin colours of the skin palette for an
-    /// avatar of type 1 and showActionList = true for a PC avatar. FUN_1418bee30 (@0x1418bee30, uiavatarbase.cpp:2091): skinColors holds
-    /// each palette colour {color0 = ch0, color1 = ch2, realColor = visibleColor = the palette colour}, then the local player's own pair
-    /// (both its colours, realColor and visibleColor the first); skinColorSelectedIndex is always 0 (the exe never writes it).
+    /// UIMyInfoDialog::vfunc_o178_1 (@0x141a5d450, uimyinfodialog.cpp:1239-1256) and UIPCInfoDialog's (@0x1413373f0,
+    /// uipcinfodialog.cpp:1850-1867), the avatar's "loaded" event: loadRenderTarget again, then initData with
+    /// showActionList = true for a PC avatar. UIAvatarPC constructed from a PC* (uimyinfodialog.cpp:234 -> CreateAvatarFromPC,
+    /// avatarpc.cpp:361-380) or PCRecord (uipcinfodialog.cpp:275,332 -> CreateAvatarFromPCRecord, avatarpc.cpp:469-490) has
+    /// m_nType == 0, so the pAv->GetType() == 1 branch (FUN_1418bee30 skinColors/skinColorSelectedIndex) never runs here.
     /// </summary>
     void InitAvatarData()
     {
         if (Host.Entity == null || Avatar == null) return;
         Host.Invoke("loadRenderTarget");
-        Host.Invoke("initData", Host.Obj(("skinColors", SkinColors()), ("skinColorSelectedIndex", 0), ("showActionList", true)));
-    }
-
-    /// <summary>The rows of skinColors (FUN_1418bee30): see <see cref="InitAvatarData"/>.</summary>
-    public List<object> SkinColors()
-    {
-        var colors = new List<object>();
-        foreach (var c in Model.Tables.ColorPalettes.Rows(SkinPalette))
-            colors.Add(Host.Obj(("color0", c.Ch0), ("color1", c.Ch2), ("realColor", c.Visible), ("visibleColor", c.Visible)));
-        if (OwnSkin() is { } own)
-            colors.Add(Host.Obj(("color0", own.Item1), ("color1", own.Item2), ("realColor", own.Item1), ("visibleColor", own.Item1)));
-        return colors;
+        Host.Invoke("initData", Host.Obj(("showActionList", true)));
     }
 
     object TabRow(int index, string label, string frame, string tooltip) =>
