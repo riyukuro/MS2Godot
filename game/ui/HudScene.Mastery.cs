@@ -58,6 +58,9 @@ public partial class HudScene
                 IsQuestActive = id => live?.Quests.Get((int)id)?.State == 1,
                 WorldMapLink = (id, color) => MasteryQuestTable().Words.GetWorldMapLink(id, color),
                 AbilityRate = type => live?.OwnAbilityRate(type) ?? 0f,
+                HomeField = MasteryHomeField,
+                MyHome = () => MasteryHomeField() && Ms2.Ui.HomeOptionRows.CanChange(true, live.CubeMap.PlotMode == 1,
+                    live.CubeMap.Owner, live.OwnAccountId),
                 Notice = text =>
                 {
                     if (SystemText == null) return;      // ShowSystemNotice needs the system text, then shows even ""
@@ -107,9 +110,9 @@ public partial class HudScene
         }
         Action<long> onBag = _ => { if (masteryMovie != null) mastery.OnItemChanged(-1); };
         // CSceneStateGame::OnMastery (scenestategame.cpp:3920) over MasteryEvents' decisions. The client's early return
-        // without a local player is the live session's (it raises these only with the own user block). STILL-OPEN for types
-        // 5 and 6: CFunctionCubeService::FUN_141232260 (the housing cubes) and WorldService::FUN_141bc5e20(6) (the field's
-        // category 6 objects' state effects) are not ported; the item lists go to the reward notice 0x4e5d.
+        // without a local player is the live session's (it raises these only with the own user block). STILL-OPEN: types
+        // 5 and 6's CFunctionCubeService::FUN_141232260 (the homemade cubes' loop sound, not ported); the item lists go to
+        // the reward notice 0x4e5d.
         Action<MasteryMessage, uint, int, bool> onMastery = (m, gain, oldGrade, up) =>
         {
             switch (m)
@@ -121,6 +124,7 @@ public partial class HudScene
                     var u = MasteryEvents.OnExpChanged(e.Type, up);
                     if (u.Dialog) mastery.OnMasteryChanged(e.Type, u.Tabs);        // FUN_140eb4c10(nType, bGradeUp)
                     if (u.GameMenu) gameMenu?.UpdateNotifyCount(0x4f1e);           // FUN_141938190 on a grade up
+                    if (u.FieldObjects != 0) live?.InteractObjects?.RefreshStateEffects(u.FieldObjects);   // FUN_141bc5e20(6)
                     break;
                 }
                 case MasteryMessage.RewardReceived r:
@@ -176,5 +180,16 @@ public partial class HudScene
         mastery.CastingBar = CastingBar;
         masteryMovie = new MovieDialog(assets, mastery, hudModel, ScreenMode.PixelSize(GetWindow()));
         uiRoot.AddChild(masteryMovie);
+    }
+
+    int masteryHomeFieldId = int.MinValue;
+    bool masteryHomeFieldIs;
+    /// <summary>FUN_1410d2f10 for the recipe rows: the field's map type read once per field id, not once per row
+    /// (FieldData.FindById parses the row on each call).</summary>
+    bool MasteryHomeField()
+    {
+        if (Ms2Godot.Net.LiveSession.Instance?.FieldId is not int id) return false;
+        if (id != masteryHomeFieldId) (masteryHomeFieldId, masteryHomeFieldIs) = (id, HomeOptionHost.FieldIsHome(assets.Packs, id));
+        return masteryHomeFieldIs;
     }
 }

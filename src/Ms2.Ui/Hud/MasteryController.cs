@@ -18,10 +18,12 @@ namespace Ms2.Ui.Hud;
 /// Main tab 3 (UpdateMagicScrollList @0x140eb3460, UpdateMagicScrollPage @0x140eb4210, CraftMagicScroll @0x140eb5e60): the sub-tabs
 /// are the enchant, restore, fracto and protected scroll recipe types; the slot and grade filters (onChangeFilter) pick the
 /// recipes of CEnchantScrollTable; a craft sends EnchantScroll mode 4 per cast (OnCastingFinished @0x140eaf840).
-/// STILL-OPEN: the home text of the production recipes of types 5 and 6 (the house service: "my home" or "other's home") needs
-/// the house service, so only the success description shows.
-/// STILL-OPEN: OnMastery mode 0's own-field refresh for types 5 and 6 (CFunctionCubeService::FUN_141232260, the housing
-/// cubes, and WorldService::FUN_141bc5e20(6), the field's category 6 objects' state effects) and the mode 1/2 item lists for
+/// A production recipe's state text in a house field starts with "my home" or "other's home" for types 5 and 6
+/// (<see cref="HomeField"/>, <see cref="MyHome"/>). OnMastery mode 0 redoes the field's category 6 objects' state effects for
+/// the production types (<see cref="MasteryEvents.OnExpChanged"/>).
+/// STILL-OPEN: OnMastery mode 0's CFunctionCubeService::FUN_141232260 for types 5 and 6 (functioncubeobject.cpp:2925): each
+/// function cube's vfunc_4, which only the homemade cube overrides to restart its loop sound (:1199); the homemade cubes'
+/// sound is not ported. The mode 1/2 item lists for
 /// the reward notice (URewardNotify 0x4e5d); the fishing, instrument and pet taming branches of mode 0 (their notices, the
 /// fishing book 0x4ee6, the instrument dialog 0x4eec) are other systems'. The client's OnMastery returns early without a
 /// local player; the live session raises these messages only with the own user block (LiveSession.MasteryReceived).
@@ -55,6 +57,12 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     public Func<int, int, int> ItemCountRank = (_, _) => 0;
     /// <summary>FUN_140b6d330's quest test: the quest is in progress.</summary>
     public Func<uint, bool> IsQuestActive = _ => false;
+    /// <summary>CubeMapInformationService::FUN_1410d2f10 (cubemapinformationservice_3.cpp:1153): the field is a house map
+    /// (CFieldData::FUN_140374410, map type 3).</summary>
+    public Func<bool> HomeField = () => false;
+    /// <summary>CubeMapInformationService::FUN_1410d5640 (cubemapinformationservice_3.cpp:1186): a house map, the service's f330
+    /// is not 1 and its owner is the own account.</summary>
+    public Func<bool> MyHome = () => false;
     /// <summary>The habitat text's world map link (CMasteryReceipe::HabitatText).</summary>
     public Func<long, string, string> WorldMapLink = (_, name) => name;
     /// <summary>The debug mode flag (IsDebugMode) the page shows the debug button for.</summary>
@@ -881,7 +889,8 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
         Host.Invoke("setPage", Host.Obj(page.ToArray()));
     }
 
-    /// <summary>GetRecipeStateText (@0x140eb71a0): why the recipe is locked, else its success text or the craftable count.</summary>
+    /// <summary>GetRecipeStateText (@0x140eb71a0, uimasterydialog.cpp:1591): why the recipe is locked, else its success text
+    /// (in a house field after the home word) or the craftable count.</summary>
     string RecipeStateText(MasteryRecipeTable.Recipe r)
     {
         string err = HasRequiredLevel(r) ? "" : ClientFormat.Format(Common("s_mastery_need_level"), (uint)r.Level);
@@ -892,7 +901,14 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
             return err.Length != 0 ? ClientFormat.Format("{0}, {1}", err, need) : need;
         }
         if (err.Length > 0) return err;
-        if (MasteryRecipeTable.IsProduction(r)) return Table.SuccessDescription(r.Type, r.Id, true, Data.Gathering, Common);
+        if (MasteryRecipeTable.IsProduction(r))
+        {
+            string success = Table.SuccessDescription(r.Type, r.Id, true, Data.Gathering, Common);
+            if (!HomeField()) return success;
+            // uimasterydialog.cpp:1609-1615: in a house field the text is "{0} {1}", the home word empty for the other types
+            string home = r.Type is 5 or 6 ? Common(MyHome() ? "s_mastery_myhome" : "s_mastery_otherhome") : "";
+            return ClientFormat.Format("{0} {1}", home, success);
+        }
         int count = MaxCraftCount(r.Id);
         return ClientFormat.Format(Common(count == 1000 ? "s_mastery_manufacture_count_max" : "s_mastery_manufacture_count"), count);
     }
