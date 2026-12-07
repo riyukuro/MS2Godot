@@ -178,6 +178,13 @@ public partial class HudScene
             case "levelpackage": OpenLevelUpPackage(); return LevelUpPackageOpen;
             case "wedding": OpenWedding(); return WeddingOpen;
             case "ranking": OpenGameRanking(null); return GameRankingDialog != null;        // the game menu entry 29 (ToggleDialog(0x4f24))
+            default:
+                if (name.StartsWith("ranking:", StringComparison.Ordinal) && int.TryParse(name[8..], out int rankType))
+                {
+                    OpenGameRanking(rankType);
+                    return GameRankingDialog != null;
+                }
+                break;
             case "worldchampion": WorldChampionMode8(); return Net.LiveSession.Instance != null;   // entry 52: the dialog opens on the answer
             case "mastery": OpenMastery(); return MasteryOpen;
             case "famemenu": FamePointBoardMenu(); return FamePointBoardOpen;    // the game menu entry: s_fame_point_board_warn2 without a tab

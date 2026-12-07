@@ -193,6 +193,64 @@ public class MinigamesBDialogTests
         Assert.That(c.ScoreOf(1), Is.EqualTo(0));
     }
 
+    /// <summary>OnRequestRankingFromInGameRanking (uiarcademaindialog.cpp:720): opening ArcadeMainDialog queries arcade
+    /// boards 1..5 via CGameRankingCli (type 0x67, season date) and populates the selected game's ranking board.</summary>
+    [Test, GameData]
+    public void ArcadeMainFetchesInGameRankingsAndParsesXml()
+    {
+        long now = new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        var requestedSubs = new List<(int Type, int Sub, int Date)>();
+        var cli = new GameRankingClient
+        {
+            Now = () => now,
+            ZoneOffset = () => 0,
+            User = () => (1, 10L, 20L),
+            PostWeb = (reqBytes, done) =>
+            {
+                int type = BitConverter.ToInt32(reqBytes, 0);
+                int sub = BitConverter.ToInt32(reqBytes, 32);
+                int date = BitConverter.ToInt32(reqBytes, 36);
+                requestedSubs.Add((type, sub, date));
+                using var ms = new MemoryStream();
+                using var w = new BinaryWriter(ms);
+                w.Write(type);
+                w.Write(0);
+                byte[] ts = System.Text.Encoding.Unicode.GetBytes("2026-12-06 12:00:00");
+                w.Write(ts.Length); w.Write(ts);
+                w.Write(1);
+                w.Write(1); w.Write(900L + sub);
+                byte[] nm = System.Text.Encoding.Unicode.GetBytes("ArcPlayer" + sub);
+                w.Write(nm.Length); w.Write(nm);
+                w.Write(0);
+                w.Write(sub); w.Write(date); w.Write(10); w.Write(50); w.Write(90_000_000 + sub * 100);
+                w.Write(ts.Length); w.Write(ts);
+                w.Flush();
+                done(0, GameRankingCodec.Deflate(ms.ToArray()));
+            },
+        };
+
+        var c = new ArcadeMainDialogController
+        {
+            SeasonRegion = () => 4,
+            NowMsec = () => ArcadeMainDialogController.RankingRefreshMsec + 100,
+            RankingSource = ArcadeMainDialogController.CreateInGameRankingSource(cli, () => 4),
+            Send = _ => { },
+        };
+        Load(c, out _);
+        Assert.That(requestedSubs, Is.EqualTo(new[] { (0x67, 1, 4), (0x67, 2, 4), (0x67, 3, 4), (0x67, 4, 4), (0x67, 5, 4) }));
+        c.OnGameButton(0);
+        var board = c.BoardOf(c.Games[0].Id);
+        Assert.That(board[0].Name, Is.EqualTo("ArcPlayer" + c.Games[0].Id));
+        Assert.That(board[0].Score, Is.EqualTo(90_000_000 + c.Games[0].Id * 100));
+
+        // Legacy KR XML fallback parser (uiarcademaindialog.cpp:628)
+        var parsed = ArcadeMainDialogController.ParseRankingXml(
+            "<ms2><arcade id=\"2\"><info name=\"XmlHero\" score=\"5555\" rank=\"1\" /></arcade><arcade id=\"9\"><info name=\"Skip\" score=\"1\" rank=\"1\" /></arcade></ms2>");
+        Assert.That(parsed, Has.Count.EqualTo(1));
+        Assert.That(parsed[0].ArcadeId, Is.EqualTo(2));
+        Assert.That(parsed[0].Rows[0], Is.EqualTo(new ArcadeMainDialogController.RankRow(1, "XmlHero", 5555)));
+    }
+
     [TestCaseSource(nameof(Sets))]
     [GameData]
     public void CardReverseLoadAsksForTheDeckAndShuffleAllowsThreePicks(string set)

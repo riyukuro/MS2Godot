@@ -31,6 +31,9 @@ public sealed partial class ProfileImageService : Node
     /// <summary>The longest upload answer read (a key and a code, ProfileImages.ParseUploadReply).</summary>
     const int MaxReplySize = 64 << 10;
 
+    /// <summary>The longest compressed ranking answer read (CSoapClient::RequestGameRanking, irrq.aspx).</summary>
+    const int MaxRankingReplySize = 4 << 20;
+
     /// <summary>The run's paths and downloads; the default image is read from the data on first use.</summary>
     public static ProfileImages Images => images ??= New();
 
@@ -272,5 +275,45 @@ public sealed partial class ProfileImageService : Node
         };
         if (http.RequestRaw(url, new[] { "Content-Type: application/octet-stream" }, HttpClient.Method.Post, body) != Error.Ok)
         { http.QueueFree(); done(5, ""); }
+    }
+
+    /// <summary>
+    /// CSoapClient::RequestGameRanking (@0x141770670, soapclient.cpp:204-221): posts the binary request body off-thread to
+    /// m_strPath + "irrq.aspx" up to 3 times, 500 ms apart on failure, delivering (0, compressedReply) on HTTP 200 or
+    /// (0xc, null) otherwise.
+    /// </summary>
+    public static bool PostRanking(byte[] body, Action<int, byte[]> done)
+    {
+        var url = Images.RankingUrl;
+        if (instance == null || url == null) { done(0xc, null); return false; }
+        instance.PostBinary(url, body, 3, done);
+        return true;
+    }
+
+    void PostBinary(string url, byte[] body, int tries, Action<int, byte[]> done)
+    {
+        var http = new HttpRequest { Timeout = 20, BodySizeLimit = MaxRankingReplySize, UseThreads = true };
+        AddChild(http);
+        http.RequestCompleted += (result, code, _, reply) =>
+        {
+            http.QueueFree();
+            if (result == (long)HttpRequest.Result.Success && code == 200)
+            {
+                done(0, reply);
+                return;
+            }
+            if (tries > 1)
+            {
+                GetTree().CreateTimer(0.5, ignoreTimeScale: true).Timeout += () =>
+                {
+                    if (!IsInstanceValid(this) || !IsInsideTree()) { done(0xc, null); return; }
+                    PostBinary(url, body, tries - 1, done);
+                };
+                return;
+            }
+            done(0xc, null);
+        };
+        if (http.RequestRaw(url, new[] { "Content-Type: application/octet-stream" }, HttpClient.Method.Post, body) != Error.Ok)
+        { http.QueueFree(); done(0xc, null); }
     }
 }

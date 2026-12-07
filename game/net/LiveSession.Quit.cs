@@ -176,6 +176,7 @@ public partial class LiveSession
         CancelPendingMove();   // a server move waiting on the next server's entry is abandoned, not loaded over the login scene
         Migrating = false;
         LeaveGame();
+        gameRanking?.Clear();   // UIServerListDialog (uiserverlistdialog.cpp:368): CGameRankingCli::Clear
         ResetReconnect();
         var old = game;
         game = null;
@@ -197,8 +198,8 @@ public partial class LiveSession
     /// (UISceneGame::vfunc_49, uiscenegame.cpp:209-216) clears the party and its listing (CPartyManager::ClearPartyAndRecruitment,
     /// partymanager.cpp:425-441, with the battle records' party groups), the guild (CGuildManager::FUN_1413b5f90,
     /// guildmanager.cpp:236-255), the group chats (CGroupChatManager::FUN_14137e190, groupchatmanager.cpp:388) and the clubs and
-    /// club invites (CClubClientManager::ClearClubsAndInvites @0x140b14c50, uiscenegame.cpp:216); its personal rankings
-    /// (CGameRankingCli::ClearPersonal) have no port here. The client keeps the rest
+    /// club invites (CClubClientManager::ClearClubsAndInvites @0x140b14c50, uiscenegame.cpp:216) and personal rankings
+    /// (CGameRankingCli::ClearPersonal, uiscenegame.cpp:215). The client keeps the rest
     /// (the item, quest, key table, trophy and other managers): the next entry's load packets replace them.
     /// </summary>
     void LeaveCharacter()
@@ -216,6 +217,7 @@ public partial class LiveSession
         Guilds.LeaveGame();
         GroupChats.Clear();
         clubs?.Clear();
+        gameRanking?.ClearPersonal();
     }
 
     /// <summary>The map OnGameToLogin's FUN_141bbc580 starts the loading screen for (networkservice.cpp:935).</summary>

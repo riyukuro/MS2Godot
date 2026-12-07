@@ -447,6 +447,7 @@ public partial class HudScene : Node, IUiStageHost
         unbindBoxAnswers?.Invoke();
         unbindBoxAnswers = null;
         UnwatchSessionLeftovers();
+        UnwatchGameRanking();
         Ms2Godot.Net.ProfileImageService.Images.Ready -= ProfileImageReady;
         if (sizeSource != null) { sizeSource.SizeChanged -= QueueRelayout; sizeSource = null; }
         if (MovieDialog.SceneResizer == this) MovieDialog.SceneResizer = null;
@@ -5913,6 +5914,7 @@ public partial class HudScene : Node, IUiStageHost
         RoomTimerTick();                                      // UITimerDialog::vfunc_72
         EventFieldTick();                                     // UIEnterEventFieldDialog::vfunc_72
         NpcDuelHpBarTick();                                   // UINpcDuelHPBarDialog::vfunc_72
+        GameRankingTick();                                    // CGameRankingCli::Update + UIGameRankingDialog::vfunc_72
         rewardNotify?.Update();                               // UIRewardNotify::vfunc_15: the held toasts
         gameMenu?.Update();                                   // UIGameMenuDialog::vfunc_15: a dirty menu refreshed
         TickOwnQueued();                                      // StateSkill::FUN_1417f11d0: the queued press

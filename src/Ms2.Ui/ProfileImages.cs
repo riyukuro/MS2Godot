@@ -152,6 +152,9 @@ public sealed class ProfileImages
     /// <summary>Where the upload is posted: m_strPath + "urq.aspx"; null without a base (SOAP mode 1).</summary>
     public string UploadUrl => string.IsNullOrEmpty(UploadBase) ? null : UploadBase + "urq.aspx";
 
+    /// <summary>Where game ranking requests are posted (CSoapClient::RequestGameRanking, soapclient.cpp:210): m_strPath + "irrq.aspx"; null without a base.</summary>
+    public string RankingUrl => string.IsNullOrEmpty(UploadBase) ? null : UploadBase + "irrq.aspx";
+
     /// <summary>
     /// The body UploadUgcFile posts, little-endian: i32 the user's type (DAT_143ab2830, the picked server's id), i32 kind,
     /// i64 account id, i64 character id, i64 the resource uid (0 for a profile picture), i64 the upload's value

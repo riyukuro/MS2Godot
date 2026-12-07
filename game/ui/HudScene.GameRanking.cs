@@ -14,23 +14,58 @@ public partial class HudScene
 {
     GameRankingDialogController gameRanking;
     MovieDialog gameRankingMovie;
+    Action unwatchGameRanking;
 
     /// <summary>The rankings window while it is open, for checks.</summary>
     public GameRankingDialogController GameRankingDialog => gameRanking is { IsClosed: false } && gameRankingMovie != null ? gameRanking : null;
 
+    Ms2.Ui.GameRankingClient BindLiveGameRanking()
+    {
+        if (Ms2Godot.Net.LiveSession.Instance?.GameRanking is not { } cli) return null;
+        cli.RoomLookup = id => hudModel.Tables.DungeonRooms.GetRoom(id) is { } r ? (r.GroupType, (int)r.GearScore) : null;
+        cli.FormatTime = unix => Ms2.Ui.MailTexts.DateString(unix, ClientLanguageIndex());
+        cli.FormatAttackTime = (m, s) => Ms2.Quest.ClientFormat.Format(hudModel.Tables.Common(0x97e), m, s);
+        cli.PvpGradeName = grade => hudModel.Tables.StringTableText(0x2d, grade);
+        return cli;
+    }
+
     GameRankingDialogController EnsureGameRanking()
     {
         if (gameRanking != null) return gameRanking;
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        var cli = BindLiveGameRanking();
         var c = new GameRankingDialogController
         {
             Tables = hudModel.Tables,
+            RankingClient = cli,
             FeatureEnabled = hudModel.IsFeatureEnabled,
             Notice = SystemNoticeText,
             Now = GuildServerTime,
             DateText = unix => Ms2.Ui.MailTexts.DateString(unix, ClientLanguageIndex()),   // FUN_14083bdc0 with GetLanguage()
+            GuildName = () => live?.Guilds?.GuildName ?? "",
+            ProfileImagePath = (id, key) => Ms2Godot.Net.ProfileImageService.Images.Path(id, key, true),
+            ProfileImageExists = key => { var fn = Ms2.Ui.ProfileImages.FileName(key); return fn.Length == 0 || Ms2Godot.Net.ProfileImageService.Images.Exists(fn); },
+            GuildMarkPath = (id, key) => Ms2Godot.Net.ProfileImageService.Marks.Path(id, key, ""),
+            GuildMarkExists = key => { var fn = Ms2.Ui.GuildMarks.FileName(key); return fn.Length == 0 || Ms2Godot.Net.ProfileImageService.Marks.Exists(fn); },
             MemberPopup = (x, y, account, character, name) =>
                 EnsurePopupMenu().OpenForRankingMember(x, y, account, character, name, hudModel.HasLocalPlayer ? hudModel.Player : null),
         };
+        if (cli != null)
+        {
+            Action<Ms2.Ui.GameRankingPage> onRows = c.OnRowsDelivered;
+            Action onPersonal = c.OnPersonalDelivered;
+            Action<Ms2.Ui.GameRankingPage> onSearch = c.OnSearchDelivered;
+            cli.RowsArrived += onRows;
+            cli.PersonalArrived += onPersonal;
+            cli.SearchArrived += onSearch;
+            unwatchGameRanking = () =>
+            {
+                cli.RowsArrived -= onRows;
+                cli.PersonalArrived -= onPersonal;
+                cli.SearchArrived -= onSearch;
+                unwatchGameRanking = null;
+            };
+        }
         // STILL-OPEN: ArcadeOpen (CGameEventValueArcadeOpen::Get, uigamerankingdialog.cpp:705) stays at its default false until the
         // GameEvent decoder reads the ArcadeOpen event, so the isEventArcade rows get no tab; UgcRecommender (web data) is not wired.
         // STILL-OPEN: the home visit (FUN_1418fde20 kind 0x11) is not in this HUD; when it is ported it keeps the client's gate,
@@ -38,6 +73,16 @@ public partial class HudScene
         c.HomeVisitRequested += (account, character, name) => GD.Print($"ranking: home visit of {name} ({character}) is not in this HUD");
         c.Unloaded += () => { gameRankingMovie?.Host.Unload(); gameRankingMovie?.QueueFree(); gameRankingMovie = null; };
         return gameRanking = c;
+    }
+
+    void UnwatchGameRanking() => unwatchGameRanking?.Invoke();
+
+    /// <summary>CGameRankingCli::Update (worldservice_1.cpp:9831) + UIGameRankingDialog::vfunc_72 (missing mark refresh).</summary>
+    void GameRankingTick()
+    {
+        var cli = Ms2Godot.Net.LiveSession.Instance?.GameRanking;
+        if (cli is { HasPending: true }) cli.Update();
+        if (GameRankingDialog != null) gameRanking.Tick();
     }
 
     /// <summary>CUIService::ToggleDialog(0x4f24).</summary>

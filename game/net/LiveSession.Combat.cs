@@ -817,10 +817,61 @@ public partial class LiveSession
                 Shot("avatar_after.png");
                 continue;
             }
-            if (step.StartsWith("openwin:"))      // openwin:inventory|quest|sysmenu|achieve|fame|famemenu: the window opens (the others shut), then settles for a shot
+            if (step.StartsWith("openwin:"))      // openwin:inventory|quest|sysmenu|achieve|fame|famemenu|ranking[:type]: the window opens (the others shut), then settles for a shot
             {
                 Check($"the {step[8..]} window opens", hud.OpenWindowScripted(step[8..]));
                 await frames(90);
+                continue;
+            }
+            if (step == "rankingboards" || step.StartsWith("rankingboard:"))
+            {
+                var boardTypes = new List<int>();
+                if (step.StartsWith("rankingboard:"))
+                {
+                    foreach (var part in step[13..].Split(':', StringSplitOptions.RemoveEmptyEntries))
+                        if (int.TryParse(part, out int bt)) boardTypes.Add(bt);
+                }
+                else
+                {
+                    if (hud.OpenWindowScripted("ranking"))
+                    {
+                        await frames(60);
+                        if (hud.GameRankingDialog is { } d0)
+                            boardTypes.AddRange(d0.Categories.Where(c => c.Parent == 0).Select(c => c.Type).Distinct());
+                    }
+                }
+                foreach (int bt in boardTypes)
+                {
+                    if (hud.GameRankingDialog is { } prev) { prev.CloseAtOnce(); await frames(5); }
+                    Check($"ranking board {bt} opens", hud.OpenWindowScripted("ranking:" + bt));
+                    await frames(30);
+                    if (hud.GameRankingDialog is { } dlg)
+                    {
+                        // If a collapsed sub-category did not trigger onSelectMainCategory from the tree, select it directly.
+                        if (dlg.LastRankInfo == null || (dlg.LastRankInfo.TryGetValue("type", out var tObj) && Convert.ToInt32(tObj) != bt))
+                        {
+                            dlg.OnCallback("onSelectMainCategory", new object[] { dlg.CategoryId });
+                            await frames(10);
+                            if (dlg.LastRankInfo == null || (dlg.LastRankInfo.TryGetValue("type", out var tObj2) && Convert.ToInt32(tObj2) != bt))
+                                dlg.OnCallback("onChangeTab", new object[] { 0 });
+                        }
+                        await until(() => dlg.LastButtonPage != null, 180);
+                        await frames(90);
+                        string rt = dlg.LastRankInfo != null && dlg.LastRankInfo.TryGetValue("rankText", out var rtv) ? rtv?.ToString() ?? "" : "";
+                        GD.Print($"live: ranking board {bt}: cat={dlg.CategoryId} tabs={dlg.TabsOf(bt).Count} rows={dlg.Rows.Count} page={dlg.LastButtonPage} rankText='{rt}'");
+                    }
+                    Shot($"ranking_{bt}.png");
+                }
+                if (step == "rankingboards")
+                {
+                    hud.CloseAllDialogsScripted(); await frames(20);
+                    Check("arcade main opens", hud.ArcadeMainOpenScripted());
+                    await frames(180);
+                    hud.ArcadeSelectGameScripted(0);
+                    await frames(60);
+                    GD.Print($"live: ranking arcade main: {hud.MinigameState} {hud.ArcadeBoardSummaryScripted()}");
+                    Shot("ranking_arcade_main.png");
+                }
                 continue;
             }
             if (step == "worldchampion")      // worldchampion: the game menu's world champion entry (SendWorldChampionMode8), the server's answer waited for: a season opens the reward dialog, else the next season box or the no season notice

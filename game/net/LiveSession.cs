@@ -1286,6 +1286,29 @@ public partial class LiveSession : Node
     /// <summary>CClubClientManager: the clubs and club invites from the Club packets (0xF6, OnClub @0x140b158c0); live only, and
     /// only while feature 0x56 (Club) is on. Its sends (Club 0x95) go out while the game connection is up.</summary>
     public Ms2.Ui.ClubBook Clubs => clubs ??= new Ms2.Ui.ClubBook { Send = SendParty, FeatureEnabled = ClubFeature };
+    Ms2.Ui.GameRankingClient gameRanking;
+    bool? gameRankingFeature;
+    /// <summary>CGameRankingCli (gamerankingcli.cpp): web ranking cache and POST /irrq.aspx client.</summary>
+    public Ms2.Ui.GameRankingClient GameRanking => gameRanking ??= new Ms2.Ui.GameRankingClient
+    {
+        FeatureEnabled = id => id == Ms2.Ui.GameRankingClient.Feature && GameRankingFeature(),
+        Now = () => GameSession?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+        ZoneOffset = () => Ms2.Net.MsTime.CalcZoneOffset,
+        User = () => (Session.ServerId, accountId, CharacterId),
+        GuildId = () => Guilds.GuildId,
+        PostWeb = (body, done) => ProfileImageService.PostRanking(body, done),
+        PrefetchProfile = (charId, key) => ProfileImageService.Images.Path(charId, key, true),
+        PrefetchGuildMark = (guildId, key) => ProfileImageService.Marks.Path(guildId, key, ""),
+    };
+    bool GameRankingFeature()
+    {
+        if (gameRankingFeature is { } v) return v;
+        bool on = false;
+        try { on = Ms2.Ui.LobbyFeatures.IsEnabledByName(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), Ms2.Ui.FeatureTable.Names[Ms2.Ui.GameRankingClient.Feature - 1]); }
+        catch (Exception) { }
+        gameRankingFeature = on;
+        return on;
+    }
     Ms2.Ui.ClubBook clubs;
     bool? clubFeature;
     bool ClubFeature()
@@ -4127,7 +4150,11 @@ public partial class LiveSession : Node
                 if (LiveCheck) GD.Print($"live: legion battle mode {lb.Mode} rows {lb.Rows.Count} removed {lb.RemovedFieldId} (guarantees {SpawnGuarantees.Count})");
             }
             else if (game.Is(p, Inbound.InGameRank))
-                ReadNotApplied("InGameRank", Ms2.Net.Packets.InGameRankAnswer.Read(p.Reader()).Mode);   // CGameRankingCli::OnPacket (gamerankingcli.cpp:350): sets the ranking answer lifetimes; the ranking client (boards, cache) is not ported
+            {
+                var rank = Ms2.Net.Packets.InGameRankAnswer.Read(p.Reader());
+                GameRanking.OnPacket(rank);   // CGameRankingCli::OnPacket (gamerankingcli.cpp:350)
+                if (LiveCheck) GD.Print($"live: in-game rank mode {rank.Mode} (personal {GameRanking.PersonalLifetimeSeconds}s, board {GameRanking.BoardLifetimeMinutes}m)");
+            }
             else if (game.Is(p, Inbound.PremiumClub))
                 OnPremiumClub(Ms2.Net.Packets.PremiumClub.Read(p.Reader(), game.Profile));   // OnPremiumClub (scenestategame.cpp:8426)
             else if (game.Is(p, Inbound.ResponsePet))

@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
@@ -13,9 +14,8 @@ namespace Ms2.Ui.Hud;
 /// busy and same-field checks. The movie calls only the UIDialog callbacks (the buttons are ASButtons the controller listens to).
 /// The dialog object outlives its movie: the region and own scores of PlayArcade mode 9 are kept while it is closed
 /// (<see cref="OnPlayArcade"/>) and cleared at scene leave (<see cref="ClearScores"/>, UISceneGame::vfunc_49).
-/// STILL-OPEN: the ranking itself comes from a worker thread (the in-game ranking service, ids 1-5, or the web ranking
-/// "api:/rank/arcade"); neither service is in this client, so a host gives <see cref="RankingSource"/> or the boards hold only the
-/// record holders of Table/arcadeGameRecord.xml.
+/// Ranking rows come from <see cref="CreateInGameRankingSource"/> (CGameRankingCli over POST /irrq.aspx, ids 1-5) or
+/// <see cref="ParseRankingXml"/> (fallback KR XML).
 /// </summary>
 public sealed class ArcadeMainDialogController : UiController
 {
@@ -298,6 +298,106 @@ public sealed class ArcadeMainDialogController : UiController
     void Text(object parent, string name, string text)
     {
         if (Host.Child(name, parent) is { } f) Host.Set(f, "text", text);
+    }
+
+    /// <summary>
+    /// UIArcadeMainDialog::OnRequestRankingFromInGameRanking (@0x140ef87e0, uiarcademaindialog.cpp:720-764) +
+    /// RequestRanking gates (:601-607): builds keys (10, i, 0, region) for arcade ids 1..5, requests any uncached board
+    /// through <paramref name="client"/>, and delivers the collected rows without blocking the main thread.
+    /// </summary>
+    public static Action<Action<IReadOnlyList<(int ArcadeId, IReadOnlyList<RankRow> Rows)>>> CreateInGameRankingSource(
+        GameRankingClient client, Func<int> seasonRegion)
+    {
+        Action<GameRankingKey> activeHandler = null;
+        return deliver =>
+        {
+            if (client == null || deliver == null) return;
+            if (client.ContentShutdown() || !client.FeatureEnabled(GameRankingClient.Feature)) return;
+            if (activeHandler != null) { client.BoardCached -= activeHandler; activeHandler = null; }
+
+            int currentRegion = seasonRegion?.Invoke() ?? 0;
+            var toRequest = new List<GameRankingKey>();
+            var remaining = new Dictionary<GameRankingKey, int>();
+            var collected = new Dictionary<int, IReadOnlyList<RankRow>>();
+
+            for (int id = FirstArcade; id <= LastRankedArcade; id++)
+            {
+                var key = client.BuildKey(10, id, 0, currentRegion);
+                var cached = ReadRows(client, key);
+                if (cached != null)
+                {
+                    if (cached.Count > 0) collected[id] = cached;
+                }
+                else
+                {
+                    remaining[key] = id;
+                    toRequest.Add(key);
+                }
+            }
+
+            if (collected.Count > 0)
+                deliver(collected.Select(kv => (kv.Key, kv.Value)).ToList());
+
+            if (remaining.Count == 0) return;
+
+            Action<GameRankingKey> handler = null;
+            handler = arrivedKey =>
+            {
+                if (!remaining.Remove(arrivedKey, out int arcadeId)) return;
+                var rows = ReadRows(client, arrivedKey);
+                if (rows is { Count: > 0 })
+                {
+                    collected[arcadeId] = rows;
+                    deliver(collected.Select(kv => (kv.Key, kv.Value)).ToList());
+                }
+                if (remaining.Count == 0)
+                {
+                    client.BoardCached -= handler;
+                    if (ReferenceEquals(activeHandler, handler)) activeHandler = null;
+                }
+            };
+            activeHandler = handler;
+            client.BoardCached += handler;
+            foreach (var key in toRequest)
+                client.Request(client.NewParam(key));
+        };
+
+        static IReadOnlyList<RankRow> ReadRows(GameRankingClient c, GameRankingKey key)
+        {
+            var rows = new List<GameRankingRow>();
+            if (!c.Read(key, 1, rows, "", true)) return null;
+            var list = new List<RankRow>(rows.Count);
+            foreach (var r in rows) list.Add(new RankRow(r.Rank, r.Name, (int)r.Point));
+            return list;
+        }
+    }
+
+    /// <summary>
+    /// UIArcadeMainDialog::ParseRankingXml (@0x140ef80f0, uiarcademaindialog.cpp:628-656): parses the legacy KR web XML
+    /// (&lt;ms2&gt;&lt;arcade id="1..5"&gt;&lt;info name score rank/&gt;&lt;/arcade&gt;&lt;/ms2&gt;) into boards.
+    /// </summary>
+    public static IReadOnlyList<(int ArcadeId, IReadOnlyList<RankRow> Rows)> ParseRankingXml(string xml)
+    {
+        if (string.IsNullOrWhiteSpace(xml)) return Array.Empty<(int, IReadOnlyList<RankRow>)>();
+        XElement root;
+        try { root = XDocument.Parse(xml).Root; }
+        catch (System.Xml.XmlException) { return Array.Empty<(int, IReadOnlyList<RankRow>)>(); }
+        if (root == null || root.Name.LocalName != "ms2") return Array.Empty<(int, IReadOnlyList<RankRow>)>();
+        var result = new List<(int, IReadOnlyList<RankRow>)>();
+        foreach (var arcade in root.Elements("arcade"))
+        {
+            if (!int.TryParse((string)arcade.Attribute("id"), out int id) || id <= 0 || id >= 6) continue;
+            var rows = new List<RankRow>();
+            foreach (var info in arcade.Elements("info"))
+            {
+                if (!int.TryParse((string)info.Attribute("rank"), out int rank) || rank <= 0) continue;
+                int.TryParse((string)info.Attribute("score"), out int score);
+                string name = (string)info.Attribute("name") ?? "";
+                rows.Add(new RankRow(rank, name, score));
+            }
+            if (rows.Count > 0) result.Add((id, rows));
+        }
+        return result;
     }
 
     /// <summary>FUN_140763e10: a number with the thousands separators.</summary>

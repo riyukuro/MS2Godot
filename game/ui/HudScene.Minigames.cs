@@ -135,11 +135,13 @@ public partial class HudScene
     {
         if (arcadeMain is { IsClosed: false }) return arcadeMain;
         var live = Ms2Godot.Net.LiveSession.Instance;
+        var cli = BindLiveGameRanking();
+        Func<int> arcadeSeason = () => hudModel.Tables.SeasonTable("Arcade")?.Current(GuildServerTime(), Ms2.Net.MsTime.CalcZoneOffset)?.Id ?? 0;
         var c = new ArcadeMainDialogController
         {
-            // STILL-OPEN: CGameEventValueArcadeOpen is not decoded (GameEvent.cs skips it), so the event arcades stay unlisted; the
-            // ranking source (the web "api:/rank/arcade" and the in-game ranking service) is not in this client: RankingSource stays null.
-            SeasonRegion = () => 0,
+            // STILL-OPEN: CGameEventValueArcadeOpen is not decoded (GameEvent.cs skips it), so the event arcades stay unlisted.
+            SeasonRegion = arcadeSeason,
+            RankingSource = cli == null ? null : ArcadeMainDialogController.CreateInGameRankingSource(cli, arcadeSeason),
             Player = () => live?.Me?.User == null ? null : (live.Me.Dead, live.SelfInBattle, live.FieldId ?? 0),
             Notice = id => SystemNoticeText(hudModel.Tables.Common(id)),
             ShowBox = MessageBoxQueue.Show,
@@ -298,6 +300,14 @@ public partial class HudScene
     internal bool CardReverseOpenScripted() => OpenMinigameDialog("CardReverseGameDialog") != 0;
     internal bool GameMakerOpenScripted() => OpenMinigameDialog("GameMakerMainDialog") != 0;
     internal bool ArcadeMainOpenScripted() { ToggleArcadeMain(); return ArcadeMainOpen; }
+    internal bool ArcadeSelectGameScripted(int index) { if (!ArcadeMainOpen) return false; arcadeMain.OnGameButton(index); return true; }
+    internal string ArcadeBoardSummaryScripted()
+    {
+        if (arcadeMain == null || arcadeMain.Games.Count == 0) return "none";
+        int id = arcadeMain.Games[0].Id;
+        var board = arcadeMain.BoardOf(id);
+        return $"id={id} top='{board[0].Name}':{board[0].Score}";
+    }
     internal bool ArcadeInjectScripted(byte mode)
     {
         var none = new PlayArcadeMessage(mode, 0, 0, null, 0, 0, 0, 0, 0, 0, null, 0, false);
