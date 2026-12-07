@@ -98,7 +98,7 @@ public partial class HudTests
 
     /// <summary>The gift mail (scenestategame.cpp:11636-11654): a custom score gift shows the gift's title and the
     /// instrument category icon of the gift's path read as a number (GetCategoryIconById(FUN_140718170(path)));
-    /// a designed item gift shows the gift's title for an item path (GetUgcItemName with m_n30 = 1) and keeps the data icon.</summary>
+    /// a designed item gift shows the gift's title for an item path (GetUgcItemName with m_n30 = 1) and the UGC tag of its type.</summary>
     [Test]
     [GameData]
     public void TheWhisperNoticeGiftNamesACustomScoreAndADesignedItem()
@@ -123,9 +123,33 @@ public partial class HudTests
         c.OnGift("sender", ugc, 1, 1, "item/ugc/abc.png", "My Design");
         slot = (AsObject)c.LastArgs[0];
         Assert.That(h.Get(slot, "iconPath"), Is.EqualTo(t.Items.Get(ugc).IconPath), "no UGC id: the data icon stays");
+        int tag = t.Items.Get(ugc).Type == 1 ? 1 : t.Items.Get(ugc).Type is 6 or 0x16 ? 2 : t.Items.Get(ugc).Type == 9 ? 3 : 0;
+        Assert.That(h.Get(slot, "ugctag"), Is.EqualTo(tag), "GetUgcTag: FUN_14088de00 of the data, as the look has m_n30 set");
         Assert.That((string)c.LastArgs[1], Does.Contain("My Design"), "GetUgcItemName of an item path");
         c.OnGift("sender", ugc, 1, 1, "http://elsewhere/abc.png", "Other Design");
         Assert.That((string)c.LastArgs[1], Does.Not.Contain("Other Design"), "another path keeps the table name");
+    }
+
+    /// <summary>CItem::GetUgcTag (item.cpp:2065): 0 without a UGC look or with m_n30 = 0; else FUN_14088de00 of the data: 1 for an
+    /// equipment item (type 1), 2 for an install item (type 6) or a UGC type (0x16), 3 for a ride item (type 9).</summary>
+    [Test]
+    [GameData]
+    public void TheUgcTagIsTheDataKindOfAnItemWithALook()
+    {
+        var m = Model();
+        var items = m.Tables.Items;
+        var ids = ItemFunctionSweepTests.ItemIds(packs);
+        foreach (var (type, expected) in new[] { (1, 1), (6, 2), (0x16, 2), (9, 3) })
+        {
+            int id = ids.FirstOrDefault(i => items.Get(i)?.Type == type);
+            if (id == 0) continue;
+            var item = Ms2.Ui.Items.Item.Create(items, id, 1);
+            Assert.That(item.UgcTag, Is.EqualTo(0), $"type {type}: no look");
+            item.Record = new Ms2.Net.Packets.EquipItem { Id = id, HasUgc = true, Ugc = new Ms2.Net.Packets.UgcLook { Flag30 = 0 } };
+            Assert.That(item.UgcTag, Is.EqualTo(0), $"type {type}: m_n30 is 0");
+            item.Record.Ugc.Flag30 = 1;
+            Assert.That(item.UgcTag, Is.EqualTo(expected), $"type {type}");
+        }
     }
 
     [Test]

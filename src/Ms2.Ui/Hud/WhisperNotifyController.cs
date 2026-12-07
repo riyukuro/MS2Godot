@@ -125,6 +125,7 @@ public sealed class WhisperNotifyController : UiController
         if (item.Data.HasCubeTextureMesh || item.Data.IsUgcType)
         {
             var look = new Ms2.Net.Packets.UgcLook { Flag30 = 1, Url = ugcPath ?? "", ItemName = ugcTitle ?? "" };
+            item.Record = new Ms2.Net.Packets.EquipItem { Id = itemId, HasUgc = true, Ugc = look };   // the item's look: GetUgcTag reads it
             name = new ItemTooltip(Model, 0).UgcItemName(look, name);
         }
         else if (item.Data.IsScoreItem && item.Data.CustomNote)

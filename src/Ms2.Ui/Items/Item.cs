@@ -60,6 +60,9 @@ public sealed class Item
     /// </summary>
     public string IconPath => Data.IconPath;
 
-    /// <summary>GetUgcTag (:2065): 0 without UGC data.</summary>
-    public int UgcTag => 0;
+    /// <summary>GetUgcTag (:2065): with a UGC look whose m_n30 is set (CItemUgc::FUN_1406320e0), FUN_14088de00 of the data: 1 for an
+    /// equipment item (type 1), 2 for an install item (type 6) or a UGC type (0x16), 3 for a ride item (type 9); else 0.</summary>
+    public int UgcTag => Record is { HasUgc: true, Ugc.Flag30: not 0 }
+        ? (Data.Type == 1 ? 1 : Data.IsInstallItem || Data.IsUgcType ? 2 : Data.IsRideItem ? 3 : 0)
+        : 0;
 }
