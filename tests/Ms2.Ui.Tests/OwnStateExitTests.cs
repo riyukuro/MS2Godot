@@ -285,10 +285,12 @@ public class OwnStateExitTests
 
     /// <summary>State::vfunc_14 (m_n14) of every class the own pc's server state can run in: 0 where the client's ctor sets
     /// it (statestun.cpp:64, statepvpwinlose.cpp:28, stateusefurnituredata.cpp:158, statedatagrabtarget.cpp:74,
-    /// statefishingdata.cpp:185, state.cpp:1006) or the class returns 0 (stateswimdash.cpp:236), else State's 1.</summary>
+    /// statefishingdata.cpp:185, state.cpp:1006, statejumpto.cpp:39) or the class returns 0 (stateswimdash.cpp:236), else
+    /// State's 1. StatePush (0x15, statemanager.cpp:871) and StateObserver (0x3f, stateobserver.cpp:259) set it to 0 too.</summary>
     [Test] public void ServerStatesTakeHitsByTheirOwnFlag()
     {
-        var none = new HashSet<string> { "StateStun", "StatePvPWinLose", "StateUseFurniture", "StateGrabTarget", "StateFishing", "StateClimb", "StateSwimDash" };
+        var none = new HashSet<string> { "StateStun", "StatePvPWinLose", "StateUseFurniture", "StateGrabTarget", "StateFishing", "StateClimb", "StateSwimDash", "StateJumpTo" };
+        Assert.That((OwnStateExit.TakesHits(0x15), OwnStateExit.TakesHits(0x3f)), Is.EqualTo((false, false)), "StatePush, StateObserver");
         var rows = OwnStateExit.Classes.Where(r => r.Id > 0 && r.Cause is not (StateExitCause.Body or StateExitCause.NotOwn or StateExitCause.Apart)).ToList();   // the body runs the others
         Assert.That(rows.Select(r => r.Class), Is.SupersetOf(none));
         foreach (var r in rows)
