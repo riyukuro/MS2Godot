@@ -152,20 +152,7 @@ public partial class HudScene
             // choice (the client dereferences the null item at uibeautyshopdialog.cpp:1848); no local player = null, as the `if (pPc)` guard at :1845.
             WornItemId = slot => live.Me.User == null ? null
                 : (live.Me.Outfit2?.LastOrDefault(e => (int)e.Slot == slot) ?? live.Me.Equips?.LastOrDefault(e => (int)e.Slot == slot))?.Id ?? 0,
-            // WriteItemInfo @0x140f324f0 (charactercustomizepayloadwriters.cpp:128-146). STILL-OPEN: "editable" (the model head's rotation,
-            // translation and scale) has no source in the port's item model table, so it is not sent; "itemmovie" is empty as with bMovie false.
-            ItemInfo = id =>
-            {
-                var t = hudModel.Tables;
-                var d = t.Items.Get(id);
-                if (d == null) return null;
-                int group = t.ItemModels.Get(d.ItemPreset)?.FirstSlotType ?? 0;
-                return new (string, object)[]
-                {
-                    ("itemname", t.ItemName(id)), ("itemid", id.ToString()), ("iconpath", Ms2.Net.Packets.ItemIcon.Path(id, d.SlotIcon)),
-                    ("isSkinBg", group is 2 or 3), ("isHideSlot", id == WornEquipment.AvatarColorItemId), ("itemmovie", ""),
-                };
-            },
+            ItemInfo = BuildBeautyItemInfo,
             HasItemData = id => hudModel.Tables.Items.Get(id) != null,   // FUN_14053f870
             // FUN_1418c7fe0 (uibeautyshopdialog.cpp): Customize::EquipItem @0x140cd1c90 (customize.cpp:1668) checks the gender, then equips.
             // STILL-OPEN: the client equips the kept CItem with its colours; the port holds ids only, so the preview has the default colours.
@@ -289,8 +276,22 @@ public partial class HudScene
         uiRoot.AddChild(m);
     }
 
-    /// <summary>The saved-styles dialog's controller with the host-set parts. The NPC talk's "BeautyStyleDialog"
-    /// action opens it (<see cref="BeautyTalkCommand"/>, uitalkcinematic.cpp:1190). STILL-OPEN: the payment's "not enough" box and the hair apply effect are unset, so the paths that need them do nothing.</summary>
+    /// <summary>WriteItemInfo (@0x140f324f0, charactercustomizepayloadwriters.cpp:128-146) shared by BeautyShopDialog and BeautyStyleDialog.</summary>
+    IReadOnlyList<(string Name, object Value)> BuildBeautyItemInfo(int id)
+    {
+        var t = hudModel.Tables;
+        var d = t.Items.Get(id);
+        if (d == null) return null;
+        int group = t.ItemModels.Get(d.ItemPreset)?.FirstSlotType ?? 0;
+        return new (string, object)[]
+        {
+            ("itemname", t.ItemName(id)), ("itemid", id.ToString()), ("iconpath", Ms2.Net.Packets.ItemIcon.Path(id, d.SlotIcon)),
+            ("isSkinBg", group is 2 or 3), ("isHideSlot", id == WornEquipment.AvatarColorItemId), ("itemmovie", ""),
+        };
+    }
+
+    /// <summary>The saved-styles dialog's controller with the host-set parts (UIBeautyShopStyleDialog, uibeautyshopstyledialog.cpp).
+    /// The NPC talk's "BeautyStyleDialog" action opens it (<see cref="BeautyTalkCommand"/>, uitalkcinematic.cpp:1190).</summary>
     BeautyStyleDialogController CreateBeautyStyle(Ms2Godot.Net.LiveSession live)
     {
         BeautyStyleDialogController cRef = null;
@@ -299,11 +300,17 @@ public partial class HudScene
             Send = live.SendBeauty,
             Sales = live.BeautySales,
             PlayerLevel = () => live.Me.User?.Level ?? 0,
+            ItemName = id => hudModel.Tables.ItemName(id),
+            ItemInfo = BuildBeautyItemInfo,
+            CloneWorn = uid => (live.Me.Outfit2?.FirstOrDefault(e => e.Uid == uid) ?? live.Me.Equips?.FirstOrDefault(e => e.Uid == uid))?.Clone(),
+            IsEquipCap = () => live.Me.User != null
+                && ((live.Me.Outfit2?.Any(e => e.Slot == EquipSlot.CP) ?? false) || (live.Me.Equips?.Any(e => e.Slot == EquipSlot.CP) ?? false)),
             FeePriceText = (fee, amount) => ColoringShop(live).PriceText(fee.Type, fee.ItemId, (uint)amount, fee.IconTag),   // GetFeePriceText @0x14134a220
             CanPay = (fee, amount) => ColoringShop(live).CanPayFee(fee.Type, fee.ItemId, amount),                            // CanPayFee @0x14134a1d0
             NotEnoughFee = fee => ColoringShop(live).ShowLackCurrency(fee.Type, fee.ItemId, 0),                              // FUN_14134a2e0
+            NotEnough = () => { if (cRef.Shop?.Payment is { } p) ColoringShop(live).ShowLackCurrency(p.Type, p.ItemId, 0); },
             IsGenderAllowed = id => hudModel.Tables.Items.Get(id) is not { } d || live.Me.User == null || d.IsGenderAllowed(live.Me.User.Gender),
-            // Customize::EquipItem @0x140cd1c90 (FUN_140f07a60): the saved style's item is put on its slot (the port holds ids, so default colours)
+            // Customize::EquipItem @0x140cd1c90 (FUN_140f07a60): previews the saved style with its colours and appearance floats
             EquipSaved = saved =>
             {
                 var d = hudModel.Tables.Items.Get(saved.Id);
@@ -311,7 +318,9 @@ public partial class HudScene
                 if (cRef.Customize is not BeautyCustomize cust) return false;
                 var item = cust.CreateItem(saved.Id);
                 if (item == null) return false;
-                cust.Apply(item, BeautyStyleDialogController.SlotOfKind(cRef.ShopKind));
+                item.Color = saved.Color;
+                if (saved.Appearance is { Length: > 0 } app) item.Appearance = (float[])app.Clone();
+                cust.Equip(item, BeautyStyleDialogController.SlotOfKind(cRef.ShopKind));
                 return true;
             },
             SelectId = id => (cRef.Customize as BeautyCustomize)?.SelectId(id),
@@ -324,9 +333,11 @@ public partial class HudScene
             WornItemUid = slot => live.Me.User == null ? 0
                 : (live.Me.Outfit2?.LastOrDefault(e => (int)e.Slot == slot) ?? live.Me.Equips?.LastOrDefault(e => (int)e.Slot == slot))?.Uid ?? 0,
             OpenBill = data => ShowBill(live, data),
+            BillIsOpen = () => BillOpen,
+            CloseBill = () => { if (BillOpen) billDialog.Close(); },
         };
         c.ApplyTables(hudModel.Tables);
-        c.NoticeText += (text, _) => SystemNoticeText(text);   // STILL-OPEN: what the type argument of FUN_1412752d0 changes
+        c.NoticeText += (text, _) => SystemNoticeText(text);
         return c;
     }
 
@@ -334,6 +345,7 @@ public partial class HudScene
     {
         if (beautyStyleMovie != null) { beautyStyleMovie.Host.Unload(); beautyStyleMovie.QueueFree(); beautyStyleMovie = null; }
         var m = beautyStyleMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        m.View.Blocked = () => BillOpen || c.InputOff;
         c.Unloaded += () => { m.Host.Unload(); m.QueueFree(); if (beautyStyleMovie == m) beautyStyleMovie = null; };
         GD.Print($"beauty style: load={m.Loaded}");
         uiRoot.AddChild(m);

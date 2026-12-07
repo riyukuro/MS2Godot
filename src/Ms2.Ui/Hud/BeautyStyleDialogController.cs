@@ -9,15 +9,10 @@ namespace Ms2.Ui.Hud;
 /// The saved-styles window of the beauty shop, UIBeautyShopStyleDialog (client/ms2/uibeautyshopstyledialog.cpp, type name
 /// "BeautyShopStyleDialog" :797, movie uibeautyshopstyledialog). The state is the shop packet's modes (inbound 0x31,
 /// FUN_140f05a80 @0x140f05a80, :1205-1366: <see cref="BeautyStylePacket"/>): the shop (mode 2), the saved list (0xd clears,
-/// 0xe the expected count, 0xf the items), the slot extend (0x14), the save (0x10, 0x11), the delete (0x12), the apply (0x15)
-/// and the result (8). The movie callbacks onClickExtendSlot and onClickDeleteCharacterCreateItem ask first and send mode 0x13
-/// / 0x12 on yes (SendBeautyMode19 @0x140f05640, SendBeautyMode18 @0x140f056e0).
-/// <para>STILL-OPEN: the movie's item objects (FUN_140f096f0, FUN_140f09810: the calls updateItems, updateItem and
-/// removeItemAndAdd and InitData's list build), the save path FUN_140f07310 (onClickSaveCurStyle with a free slot and the
-/// callback FUN_140f05820), the bill (UIBillDialog 0x4e7b of OnClickSave), the camera dialog
-/// 0x4ef2 and the per-frame state are not recovered or ported, so the paths that need them do nothing; the Customize is the
-/// host-set <see cref="IBeautyCustomize"/>. The payment's "not enough" box (FUN_14134a2e0) is the host-set
-/// <see cref="NotEnough"/>.</para>
+/// 0xe the expected count, 0xf the items -> <see cref="InitData"/> / <see cref="BuildItems"/>), the slot extend (0x14 ->
+/// updateItems), the save (0x10, 0x11 -> updateItem), the delete (0x12 -> removeItemAndAdd), the apply (0x15) and the result (8).
+/// The movie callbacks onClickExtendSlot, onClickDeleteCharacterCreateItem, onClickSaveCurStyle and onClickSave ask/bill and
+/// send modes 0x13, 0x12, 0x10/0x11 and 0x15.
 /// </summary>
 public sealed class BeautyStyleDialogController : UiController
 {
@@ -118,6 +113,14 @@ public sealed class BeautyStyleDialogController : UiController
     public BeautyShopSales Sales = new();
     /// <summary>The bill dialog (UIBillDialog 0x4e7b) with its data. Host-set; its answer goes to <see cref="OnBillAnswer"/>.</summary>
     public Action<BillData> OpenBill;
+    /// <summary>True while the modal bill dialog is open (blocks callbacks to the style dialog).</summary>
+    public Func<bool> BillIsOpen;
+    /// <summary>Closes the open bill without an answer when this dialog closes.</summary>
+    public Action CloseBill;
+    /// <summary>WriteItemInfo (@0x140f324f0) of an item id: the movie fields (itemname, itemid, iconpath, isSkinBg, isHideSlot, itemmovie).</summary>
+    public Func<int, IReadOnlyList<(string Name, object Value)>> ItemInfo;
+    /// <summary>FUN_140f09630: the hair shop and the avatar currently wears a cap.</summary>
+    public Func<bool> IsEquipCap;
     /// <summary>The page was left (the close path, not ported here): the host runs it.</summary>
     public event Action Closed;
 
@@ -130,11 +133,15 @@ public sealed class BeautyStyleDialogController : UiController
     public readonly List<EquipItem> Saved = new();           // m_298
     /// <summary>m_2b0 / FUN_1412761e0(m_30, 1): a send awaits its answer; every mode after the list ones resets it.</summary>
     public bool Waiting;
+    /// <summary>FUN_1412761e0(m_30, 0/1): movie input locked while a save/delete/extend/apply request is in flight.</summary>
+    public bool InputOff;
     /// <summary>The saved list is complete (m_298.size() == m_294): InitData runs.</summary>
     public bool DataReady { get; private set; }
     public bool Closing;
     /// <summary>m_264: the "preview with cap" box is checked.</summary>
     public bool PreviewWithCap;
+    /// <summary>Snapshot of the last slot rows built by <see cref="BuildItems"/> (saved, empty, locked), for verification.</summary>
+    public readonly List<(int Idx, uint Merat, bool Enabled, bool Disabled)> BuiltSlots = new();
 
     public int SaleEventId => Shop?.ShopId ?? 0;
     public int ShopKind => Shop?.Category ?? 0;
@@ -165,6 +172,9 @@ public sealed class BeautyStyleDialogController : UiController
     {
         if (Closing) return;
         Closing = true;
+        Waiting = false;
+        InputOff = false;
+        CloseBill?.Invoke();
         base.Close();
         Closed?.Invoke();
     }
@@ -202,11 +212,12 @@ public sealed class BeautyStyleDialogController : UiController
                     s.Item.Slot = (EquipSlot)s.StyleSlot;   // CItem::SetSlot(i32 style slot), :1205-1366
                     Saved.Add(s.Item);
                 }
-                if (Saved.Count == ExpectedStyles) DataReady = true;   // InitData: its list build is STILL-OPEN (FUN_140f09810)
+                if (Saved.Count == ExpectedStyles) InitData();   // @0x140f06e10 (:1267-1268)
                 break;
         }
         if (Closing || Host == null) return;
         Waiting = false;
+        InputOff = false;   // FUN_1412761e0(m_30, 1) (:1272)
         switch (p.Mode)
         {
             case 0x10:
@@ -227,19 +238,123 @@ public sealed class BeautyStyleDialogController : UiController
         }
     }
 
-    /// <summary>Mode 0x14: FUN_140f08f20(extended + default); with the movie and the list there, the added slots show
-    /// "s_beauty_msg_complete_extend_style_slot" with their count (the movie's updateItems call is STILL-OPEN).</summary>
+    /// <summary>FUN_140f08160 (:1568): the shop payment's base amount.</summary>
+    uint FeeAmount => (uint)(Shop?.Payment?.Amount ?? 0);
+
+    /// <summary>FUN_140f096f0 (@0x140f096f0, uibeautyshopstyledialog.cpp:1886): builds the saved-style AS object.</summary>
+    object BuildSavedItemObj(EquipItem item, int slotIndex, uint merat)
+    {
+        var members = new List<(string, object)>();
+        if (ItemInfo?.Invoke(item.Id) is { } info) members.AddRange(info);
+        members.Add(("idx", slotIndex));
+        members.Add(("merat", merat));
+        members.Add(("enableDelete", true));
+        members.Add(("disable", !IsGenderAllowed(item.Id)));
+        members.Add(("editable", false));
+        return Host.Obj(members.ToArray());
+    }
+
+    /// <summary>FUN_140f09810 (@0x140f09810, uibeautyshopstyledialog.cpp:1900): builds an empty (enabled=true) or locked (enabled=false) slot AS object.</summary>
+    object BuildEmptySlotObj(bool enabled) => enabled
+        ? Host.Obj(("idx", -1), ("merat", 0))
+        : Host.Obj(("idx", -1), ("merat", 0), ("enabled", false));
+
+    /// <summary>SetExtendSlotVisible (@0x140f09300, uibeautyshopstyledialog.cpp:1820): m_extendSlot visibility.</summary>
+    void SetExtendSlotVisible(bool visible)
+    {
+        if (Host?.Entity != null && Host.Child("m_extendSlot") is { } btn) Host.Set(btn, "visible", visible);
+    }
+
+    /// <summary>InitData (@0x140f06e10, uibeautyshopstyledialog.cpp:1370): populates movie initData, hides cap on hair shop,
+    /// selects slot on Customize, refreshes buttons/fee, and builds the saved-style slot list.</summary>
+    public void InitData()
+    {
+        DataReady = true;
+        if (Host?.Entity == null) return;
+        bool bCap = IsEquipCap?.Invoke() ?? false;
+        bool bSale = SaleEventId > 0 && Sales.SaleIndex(SaleEventId, PlayerLevel()) == 0;
+        Host.Invoke(Host.Entity, "initData", "$s_beauty_title_my_style_hair", bCap, bSale);   // :1386
+        if (ShopKind == 1) ApplyCapPreview?.Invoke(false);   // FUN_140f079a0 (:1392-1393)
+        Customize?.SelectSlot(SlotOfKind(ShopKind));   // :1394
+        RefreshButtons();   // FUN_140f07cc0 (:1395)
+        BuildItems();   // FUN_140f07e20 (:1396)
+    }
+
+    /// <summary>FUN_140f07e20 (@0x140f07e20, uibeautyshopstyledialog.cpp:1530): builds all MaxSlotCount slots (saved items,
+    /// open empty slots, locked slots) and invokes buildItems(arr, -1) plus m_extendSlot visibility.</summary>
+    public void BuildItems()
+    {
+        BuiltSlots.Clear();
+        uint fee = FeeAmount;
+        int max = MaxSlotCount;
+        var rows = new List<object>(max);
+        for (int i = 0; i < max; i++)
+        {
+            if (i < OpenSlots)
+            {
+                if (i < Saved.Count && Saved[i] is { } item)
+                {
+                    BuiltSlots.Add(((int)item.Slot, fee, true, !IsGenderAllowed(item.Id)));
+                    if (Host?.Entity != null) rows.Add(BuildSavedItemObj(item, (int)item.Slot, fee));
+                }
+                else
+                {
+                    BuiltSlots.Add((-1, 0, true, false));
+                    if (Host?.Entity != null) rows.Add(BuildEmptySlotObj(true));
+                }
+            }
+            else
+            {
+                BuiltSlots.Add((-1, 0, false, false));
+                if (Host?.Entity != null) rows.Add(BuildEmptySlotObj(false));
+            }
+        }
+        if (Host?.Entity == null) return;
+        Host.Invoke(Host.Entity, "buildItems", new AsArray(Host.RT, rows), -1);   // :1562
+        SetExtendSlotVisible(OpenSlots < max);   // :1564
+    }
+
+    /// <summary>FUN_140f07520 (@0x140f07520, uibeautyshopstyledialog.cpp:1430): updates the movie's setFee line.</summary>
+    public void UpdateFee(BeautyPayment fee, uint price)
+    {
+        if (Host?.Entity == null) return;
+        int level = PlayerLevel();
+        bool sale = SaleEventId > 0 && Sales.SaleIndex(SaleEventId, level) == 0;
+        if (fee == null)
+        {
+            string d = Model.Tables.Common("s_beauty_fee_default");
+            Host.Invoke(Host.Entity, "setFee", d, d, sale, false);
+            return;
+        }
+        if (FeePriceText == null) return;
+        uint cut = Sales.DiscountedPrice(SaleEventId, price, level);
+        if (cut != price) Host.Invoke(Host.Entity, "setFee", AchieveTexts.Group(price), FeePriceText(fee, cut), sale, true);
+        else Host.Invoke(Host.Entity, "setFee", FeePriceText(fee, price), cut.ToString(System.Globalization.CultureInfo.InvariantCulture), sale, false);
+    }
+
+    /// <summary>Mode 0x14 (@0x140f05a80 :1225-1247): FUN_140f08f20(extended + default); with the movie and the list there,
+    /// shows "s_beauty_msg_complete_extend_style_slot" and invokes updateItems(old, emptySlots) + m_extendSlot visibility.</summary>
     void OnExtended(BeautyStylePacket p)
     {
         int old = OpenSlots;
         SetOpenSlots(p.ExtendedSlots + DefaultSlotCount);
         if (Host == null || !ListArrived) return;
         int added = Math.Max(0, OpenSlots - old);
-        if (added > 0) NoticeText?.Invoke(ClientFormat.Format(Model.Tables.Common("s_beauty_msg_complete_extend_style_slot"), added), 1);
+        if (added > 0)
+        {
+            NoticeText?.Invoke(ClientFormat.Format(Model.Tables.Common("s_beauty_msg_complete_extend_style_slot"), added), 1);
+            if (Host.Entity != null)
+            {
+                var rows = new List<object>(added);
+                for (int i = old; i < OpenSlots; i++) rows.Add(BuildEmptySlotObj(true));
+                Host.Invoke(Host.Entity, "updateItems", old, new AsArray(Host.RT, rows));   // :1244
+                SetExtendSlotVisible(OpenSlots < MaxSlotCount);
+            }
+        }
     }
 
-    /// <summary>Modes 0x10 and 0x11: the worn item by uid is copied into the new saved slot with the packet's uid, slot and time; no
-    /// worn item or copy: nothing (the client returns before the notice).</summary>
+    /// <summary>Modes 0x10 and 0x11 (:1274-1299): the worn item by uid is copied into the new saved slot with the packet's uid,
+    /// slot and time, and updateItem(index, obj) updates the movie; no worn item or copy: nothing (returns before the notice).</summary>
     void OnSaved(BeautyStylePacket p)
     {
         var copy = CloneWorn(p.Uid);
@@ -247,15 +362,20 @@ public sealed class BeautyStyleDialogController : UiController
         copy.Uid = p.NewUid;
         copy.CreationTime = p.Time;
         copy.Slot = (EquipSlot)p.Slot;   // CItem::SetSlot(byte slot)
+        int index = Saved.Count;
         Saved.Add(copy);
+        if (Host?.Entity != null) Host.Invoke(Host.Entity, "updateItem", index, BuildSavedItemObj(copy, p.Slot, FeeAmount));   // :1297
         NoticeText?.Invoke(Model.Tables.Common("s_beauty_msg_complete_save_hair_style"), 1);
     }
 
-    /// <summary>Mode 0x12: the item with the uid leaves the list (the first one), the notice shows and the selection drops.</summary>
+    /// <summary>Mode 0x12 (:1301-1324): the item with the uid leaves the list (the first one), removeItemAndAdd(index, newSize,
+    /// emptyObj) updates the movie, the notice shows and the selection drops.</summary>
     void OnRemoved(BeautyStylePacket p)
     {
         int at = Saved.FindIndex(s => s != null && s.Uid == p.Uid);
         if (at >= 0) Saved.RemoveAt(at);
+        if (at >= 0 && Host?.Entity != null)
+            Host.Invoke(Host.Entity, "removeItemAndAdd", at, Saved.Count, BuildEmptySlotObj(true));   // :1320
         NoticeText?.Invoke(Model.Tables.Common("s_beauty_msg_complete_remove_saved_hair_style"), 1);
         DropSelection();
     }
@@ -290,6 +410,7 @@ public sealed class BeautyStyleDialogController : UiController
 
     public override bool OnCallback(string name, object[] args)
     {
+        if (BillIsOpen?.Invoke() == true || InputOff) return false;
         switch (name.ToLowerInvariant())
         {
             case "onclickextendslot": ClickExtendSlot(); return true;
@@ -322,14 +443,16 @@ public sealed class BeautyStyleDialogController : UiController
         return list == null ? -1 : Rt.ToInt32(Host.Get(list, "selectedIndex"));
     }
 
-    /// <summary>FUN_140f07cc0 (@0x140f07cc0, :1509): save and reset follow the style change; the fee line is the shop's setFee. STILL-OPEN: the
-    /// fee line (FUN_140f07520) is not ported here.</summary>
+    /// <summary>FUN_140f07cc0 (@0x140f07cc0, :1509): save and reset follow the style change; the fee line is updated via
+    /// FUN_140f07520 (<see cref="UpdateFee"/>).</summary>
     void RefreshButtons()
     {
         if (Host?.Entity == null || Customize == null) return;
         bool changed = Customize.HasStyleChanges;
         if (Host.Child("m_save") is { } sv) Host.Set(sv, "enabled", changed);
         if (Host.Child("m_reset") is { } rs) Host.Set(rs, "enabled", changed);
+        var fee = GetFee(out uint price);
+        if (changed) UpdateFee(fee, price); else UpdateFee(null, 0);
     }
 
     /// <summary>OnChangeItem (@0x140f08950 then FUN_140f08ae0, :877-896): the cap preview off, the argument object's "index" picks the saved
@@ -396,13 +519,15 @@ public sealed class BeautyStyleDialogController : UiController
         SaveInFreeSlot();
     }
 
-    /// <summary>FUN_140f07310 (@0x140f07310): mode 0x10 with the uid of the item worn in the shop kind's slot; nothing without one.</summary>
+    /// <summary>FUN_140f07310 (@0x140f07310, uibeautyshopstyledialog.cpp:1407): mode 0x10 with the uid of the item worn in
+    /// the shop kind's slot and locks input (:1421); nothing without one.</summary>
     bool SaveInFreeSlot()
     {
         long uid = WornItemUid(SlotOfKind(ShopKind));
         if (uid == 0) return false;
         Send(new BeautySaveStyleRequest(uid, false));
         Waiting = true;
+        InputOff = true;
         return true;
     }
 
@@ -414,6 +539,7 @@ public sealed class BeautyStyleDialogController : UiController
         if (uid == 0) return true;
         Send(new BeautySaveStyleRequest(uid, true));
         Waiting = true;
+        InputOff = true;
         return true;
     }
 
@@ -481,6 +607,7 @@ public sealed class BeautyStyleDialogController : UiController
         Customize.RestoreSlot(SlotOfKind(ShopKind));
         Send(new BeautyApplyStyleRequest(item.Uid, (byte)item.Slot));
         Waiting = true;
+        InputOff = true;
         return true;
     }
 
@@ -502,6 +629,7 @@ public sealed class BeautyStyleDialogController : UiController
         {
             Send(new BeautyExtendStylesRequest());
             Waiting = true;
+            InputOff = true;
         }
         return true;
     }
@@ -527,6 +655,7 @@ public sealed class BeautyStyleDialogController : UiController
             if (item == null) return true;
             Send(new BeautyDeleteStyleRequest(item.Uid, (byte)data.ArgInt(0, 0)));
             Waiting = true;
+            InputOff = true;
         }
         return true;
     }
