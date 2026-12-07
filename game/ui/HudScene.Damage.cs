@@ -49,10 +49,11 @@ public partial class HudScene
         unwatchDamage = () => { World.NpcEmoticons.DamageFontAsked -= font; live.DamageNumbered -= on; live.ExpGained -= exp; live.NpcExpShown -= npcExp; live.MesoGained -= meso; live.ItemGained -= item; };
     }
     /// <summary>
-    /// The bUser of a number on another player (uidamagetext.cpp:356-372, <see cref="DamageTextNames.TargetUser"/>): the
+    /// The bUser of a number on another player (uidamagetext.cpp:356-373, <see cref="DamageTextNames.TargetUser"/>): the
     /// caster found as a PC (WorldService::FUN_141bd1200, GetTargetKind 0), the own PC or another player, then the target's
-    /// PC::vfunc_122 on it (<see cref="Ms2.Ui.Skills.SkillHit.PcHostile"/> with the field's pkMode) and the caster's
-    /// forceApplyTarget; a caster that is no PC of the field gives User.
+    /// PC::vfunc_122 on it (<see cref="Ms2.Ui.Skills.SkillHit.PcHostile"/> with the field's pkMode), the caster's
+    /// forceApplyTarget, and observer mode's observed caster override (m_bObserver / m_nObservedId, :367-372); a caster that
+    /// is no PC of the field gives User.
     /// </summary>
     bool TargetUser(Net.LiveSession live, int targetId, int casterId, bool casterMe)
     {
@@ -61,6 +62,8 @@ public partial class HudScene
         if (casterMe) caster = OwnPcRelation(live);
         else if (!live.TryPcCandidate(casterId, out caster)) return true;
         bool hostile = Ms2.Ui.Skills.SkillHit.PcHostile(target, caster, (slotField?.PkMode ?? 0) != 0);
-        return DamageTextNames.TargetUser(false, true, hostile, caster.ForceApplyTarget);
+        long casterCharId = damageText.Observer ? live.CharacterIdOfObject(casterId) : 0;
+        return DamageTextNames.TargetUser(false, true, hostile, caster.ForceApplyTarget,
+            damageText.Observer, damageText.ObservedId, casterCharId);
     }
 }

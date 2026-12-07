@@ -132,6 +132,10 @@ public partial class LiveSession
     /// <summary>The own character id while the own PC is in the field (WorldService::GetLocalPlayer, then its id), else null.</summary>
     public long? OwnFieldCharacterId => Me.User != null && selfObject >= 0 ? Me.User.CharacterId : null;
 
+    /// <summary>The character id of a field PC by its object id (PC::FUN_141656a80), 0 when the object is no PC here.</summary>
+    public long CharacterIdOfObject(int objectId) =>
+        objectId == selfObject && Me.User != null ? Me.User.CharacterId : remote?.Tracker.CharacterIdOf(objectId) ?? 0;
+
     /// <summary>CPVPManager::SendCancelRequest with the own PC's dead flag and the field (the arena join: the arena dialog's join
     /// button and the matched box's yes).</summary>
     public void SendPvpCancelRequest(Ms2.Formats.World.IndividualArenaTable arenas, System.Action<int> showCommonBox) =>

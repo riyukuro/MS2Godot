@@ -11,7 +11,7 @@ namespace Ms2Godot.Ui;
 /// The countdown's low-time effect (m_strCountdownEffect, the common resource's timeLimit) is CEffectService::FUN_1411a49c0 with
 /// no owner and kind 0 (vfunc_72 @0x141a91400, uipvpobserverdialog.cpp:147-151), removed by FUN_1411a6060 at 0:00 and in vfunc_67
 /// (:105, :143): the timer dialogs' kept field effect with no actor, its own instance.
-/// STILL-OPEN: UIDamageText's observer mode (0x4e32 SetObserver / SetObservedId) is not ported, so it is logged and not shown.
+/// While spectating, UIDamageText (0x4e32) enters observer mode (SetObserver / SetObservedId, uipvpobserverdialog.cpp:111-113, :329-331).
 /// </summary>
 public partial class HudScene
 {
@@ -51,13 +51,6 @@ public partial class HudScene
 
     PvPObserverDialogController NewPvpObserver(Net.LiveSession live)
     {
-        bool damageLogged = false;
-        void DamageText(string what)
-        {
-            if (damageLogged) return;
-            damageLogged = true;
-            NotApplied.Print($"pvp observer: damage text {what} is not applied (UIDamageText's observer mode is not ported)");
-        }
         return new PvPObserverDialogController
         {
             OwnCharacterId = () => Net.LiveSession.Instance?.OwnFieldCharacterId,
@@ -69,8 +62,8 @@ public partial class HudScene
             StartObserving = PvpObserveFighter,
             ObserveCenter = team => { WireObserving(); observing.ObserveCenter(team); },
             StopObserving = () => { WireObserving(); observing.Stop(); },
-            DamageTextObserver = on => DamageText("SetObserver"),
-            DamageTextObservedId = id => DamageText("SetObservedId"),
+            DamageTextObserver = on => damageText?.SetObserver(on),
+            DamageTextObservedId = id => damageText?.SetObservedId(id),
         };
     }
 

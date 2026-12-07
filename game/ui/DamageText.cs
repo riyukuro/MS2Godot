@@ -64,7 +64,7 @@ public sealed class DamageTarget(Node3D root, Func<Vector3> point, bool pc, Func
 /// <item>Target name: another player's number is User or Monster by its bUser (<see cref="DamageTextNames.TargetUser"/>,
 /// the PvP and pk hostility and the caster's forceApplyTarget bit 2), the own PC's always User, an npc's Monster.</item>
 /// </list>
-/// STILL-OPEN: observer mode, m_nRepeat (a dev repeat, 1).
+/// STILL-OPEN: m_nRepeat (a dev repeat, 1).
 /// </summary>
 public sealed partial class DamageText : CanvasLayer
 {
@@ -167,7 +167,20 @@ public sealed partial class DamageText : CanvasLayer
     Field field;
     Player player;
     DamageTarget self;
+    bool observer;                     // m_bObserver (UIDamageText::SetObserver @0x1419139d0, uidamagetext.cpp:564)
+    long observedId;                   // m_nObservedId (UIDamageText::SetObservedId @0x1419139f0, uidamagetext.cpp:571)
     static readonly Ms2.Formats.Options.GameOption.Battle defaultBattle = new();
+
+    /// <summary>UIDamageText::m_bObserver: skips show-distance cap and other-damage scale/alpha, and forces User target on the observed caster.</summary>
+    public bool Observer => observer;
+    /// <summary>UIDamageText::m_nObservedId: the observed fighter's character id whose outgoing PC hits use the User look.</summary>
+    public long ObservedId => observedId;
+
+    /// <summary>UIDamageText::SetObserver (@0x1419139d0, uidamagetext.cpp:564).</summary>
+    public void SetObserver(bool on) => observer = on;
+
+    /// <summary>UIDamageText::SetObservedId (@0x1419139f0, uidamagetext.cpp:571).</summary>
+    public void SetObservedId(long id) => observedId = id;
 
     // per-hit cost: the looks, the nodes, the clips and the entries are reused, so a hit allocates nothing once warm
     readonly DamageLookCache looks = new();
@@ -600,11 +613,10 @@ public sealed partial class DamageText : CanvasLayer
         string gemName = gem != 0 && FontLoaded(gem) ? fonts.Name(gem) : null;
         var look = looks.Get(kind, target, DamageTextNames.GradeName(grade), gemName, mine);
         var o = GameOptions.Current;
-        float scale = (o?.InterfaceOption?.DamageTextScaleStep ?? 100) / 100f, alpha = -1;
+        float baseScale = (o?.InterfaceOption?.DamageTextScaleStep ?? 100) / 100f;
         int form = (o?.BattleOption ?? defaultBattle).OtherDamageForm;
-        // diffScale / diffAlpha (uidamagetext.cpp:~410-419): not for the player's own damage nor a number of the player's own pet
-        if (!mine && !mySummon && (form & 1) != 0) scale *= layout.OtherScale;
-        if (!mine && !mySummon && (form & 2) != 0) alpha = layout.OtherAlpha;
+        // diffScale / diffAlpha (uidamagetext.cpp:386-398): skipped in observer mode, for own damage, or for own pet
+        var (scale, alpha) = DamageTextNames.OtherDamageStyle(mine, mySummon, observer, form, baseScale, layout.OtherScale, layout.OtherAlpha);
         var clip = Build(look, text.AsSpan(0, len), DamageLook.IsNumber(kind), "", null, scale, alpha);
         if (clip == null) return;
         var e = NewEntry(clip, t, pos);
@@ -650,9 +662,11 @@ public sealed partial class DamageText : CanvasLayer
         if (normals.Insert(true, e, layout.MaxList) is { } old) Drop(old);
     }
 
-    /// <summary>IsWithinShowDistance: the target's distance to the local player (GameObject m_unk_bc) is at most DamageDistance.</summary>
+    /// <summary>IsWithinShowDistance (@0x1419141a0, uidamagetext.cpp:715-731): always true for PCBase in observer mode;
+    /// otherwise the target's distance to the local player (GameObject m_unk_bc) is at most DamageDistance.</summary>
     bool WithinShowDistance(DamageTarget t) =>
-        player != null && !t.Gone && (t == self || t.Root.GlobalPosition.DistanceTo(player.GlobalPosition) <= layout.ShowDistance);
+        player != null && !t.Gone && (observer || t == self ||
+            DamageTextNames.WithinShowDistance(false, false, t.Root.GlobalPosition.DistanceTo(player.GlobalPosition), layout.ShowDistance));
 
     /// <summary>DamageTextFactory.damageText: the number (DamageMovie) and the ani with its slots filled.</summary>
     Clip Build(DamageLook look, ReadOnlySpan<char> value, bool isNumber, string grade, string iconPath, float scale, float alpha)
