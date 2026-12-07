@@ -386,7 +386,7 @@ public partial class Player : CharacterBody3D
             var k = MoveInput.Read();
             Input2 = k.Move;
             WalkMode = k.Walk;
-            JumpHeld = JumpLimit.Filter(k.Jump, Craft.HoldsLift, Craft.CubeMode1) || MouseJumpRequest;   // the house's jump permission (Ms2.Ui.JumpLimit)
+            JumpHeld = JumpLimit.Filter(k.Jump, Craft.HoldsLift, Craft.CubeMode1) || JumpLimit.Mouse(MouseJumpRequest);   // the house's jump permission (Ms2.Ui.JumpLimit), on the click walk's jump too (FUN_140ad2830)
             MouseJumpRequest = false;
             // Offline attack key (defaultkey.xml keyAttack = X): StateSkill::vfunc_4 (@0x1417e5350, stateskill.cpp:432)
             // enters battle stance for UserBattleDurationTick (5 s); the key is read as MyPC reads it, not while

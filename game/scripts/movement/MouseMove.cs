@@ -315,7 +315,7 @@ public partial class MouseMove : Node
         else growth = 0;
         lastDist = dist;
         probeT += (float)delta;
-        if (probeT >= MoveConfig.MouseProbeEvery && player.State is Player.MoveState.Walk or Player.MoveState.Idle)
+        if (probeT >= MoveConfig.MouseProbeEvery && player.State is Player.MoveState.Walk or Player.MoveState.Idle && !player.JumpLimit.Applies())
         {
             probeT = 0;
             // the probe runs along the pc's forward direction (GetForwardDirection, mousecontroller.cpp:604), the way it walks:

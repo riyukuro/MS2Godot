@@ -31,6 +31,11 @@ public sealed class JumpLimit
 
     bool prevHeld;
 
+    /// <summary>The jump the click walk asks for (a cube ahead, <c>MouseJumpRequest</c>): FUN_140ad2830 (mousecontroller.cpp:586)
+    /// returns before it reaches the state while the house jump restriction holds, so the request is dropped, with no notice
+    /// (the notice is the jump key's, <see cref="Filter"/>).</summary>
+    public bool Mouse(bool request) => request && !Applies();
+
     /// <summary>The jump the move states get for a held jump key this frame.</summary>
     public bool Filter(bool held, bool holdsLift, bool cubeMode1)
     {

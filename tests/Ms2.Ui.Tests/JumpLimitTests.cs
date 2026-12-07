@@ -48,4 +48,20 @@ public class JumpLimitTests
         applies();
         Assert.That(Alloc.Least(() => { for (int i = 0; i < 100; i++) applies(); }), Is.Zero);
     }
+
+    /// <summary>FUN_140ad2830 (mousecontroller.cpp:586): the click walk's jump over a cube is dropped under the house restriction,
+    /// and without the jump key's notice.</summary>
+    [Test]
+    public void TheClickWalkJumpIsDroppedUnderTheRestrictionWithoutANotice()
+    {
+        int notices = 0;
+        bool applies = true;
+        var j = new JumpLimit { Applies = () => applies, Refused = () => notices++ };
+        Assert.That(j.Mouse(true), Is.False, "no jump under the restriction");
+        Assert.That(notices, Is.Zero, "the notice is the jump key's");
+        Assert.That(j.Mouse(false), Is.False);
+        applies = false;
+        Assert.That(j.Mouse(true), Is.True, "without the restriction the click walk climbs the ledge");
+        Assert.That(j.Mouse(false), Is.False);
+    }
 }
