@@ -304,3 +304,66 @@ public sealed class BannerAdvertisingTests
         Assert.That(evicted, Is.EquivalentTo(new[] { "a", "b" }));
     }
 }
+
+[NonParallelizable]
+[DataFixture]
+public sealed class BannerAdvertisingMessageBoxTests
+{
+    [Test, GameData]
+    public void GameExitMessageBox_RefCountsBannerAdvertisingOnOpenReplaceAndClose()
+    {
+        var m = HudTests.Model();
+        int shows = 0, hides = 0;
+        var banner = new BannerAdvertisingDialogController
+        {
+            ShowRequested = () => shows++,
+            HideRequested = () => hides++,
+        };
+        var boxCtrl = new MessageBoxController
+        {
+            ShowBannerAdvertising = banner.AddRefShow,
+            HideBannerAdvertising = banner.ReleaseHide,
+        };
+
+        var prevLayer = MessageBoxQueue.Layer;
+        try
+        {
+            var host = HudTests.Load(boxCtrl, m);
+            Assert.That(host.RT.Errors, Is.Empty);
+            MessageBoxQueue.Layer = boxCtrl;
+
+            // Non-"gameexit" box never touches BannerAdvertising.
+            MessageBoxQueue.Show(MessageBoxQueue.Create(0, "Plain notice", null, "other"));
+            Assert.That((banner.RefCount, shows, hides), Is.EqualTo((0, 0, 0)));
+            MessageBoxQueue.Next();
+            Assert.That((banner.RefCount, shows, hides), Is.EqualTo((0, 0, 0)));
+
+            // Opening a "gameexit" box (uimessagebox.cpp:747) calls AddRefShow -> RefCount 1, ShowRequested once.
+            MessageBoxQueue.Show(MessageBoxQueue.Create(0x17, "Exit game?", null, MessageBoxController.GameExitTag));
+            Assert.That((banner.RefCount, shows, hides), Is.EqualTo((1, 1, 0)));
+
+            // Replacing it with another box closes current (ResetAfterClose :775 -> ReleaseHide -> RefCount 0, HideRequested once)
+            // and pushes "gameexit" back to the queue.
+            MessageBoxQueue.Show(MessageBoxQueue.Create(0, "Interrupting notice", null, "interrupt"));
+            Assert.That((banner.RefCount, shows, hides), Is.EqualTo((0, 1, 1)));
+
+            // Closing the interrupting box re-opens "gameexit" from the queue -> AddRefShow -> RefCount 1, ShowRequested twice.
+            MessageBoxQueue.Next();
+            Assert.That((banner.RefCount, shows, hides), Is.EqualTo((1, 2, 1)));
+
+            // Composing with an external holder keeps banner open when "gameexit" closes.
+            banner.AddRefShow();
+            Assert.That(banner.RefCount, Is.EqualTo(2));
+            MessageBoxQueue.Next();
+            Assert.That((banner.RefCount, shows, hides), Is.EqualTo((1, 2, 1)));
+
+            banner.ReleaseHide();
+            Assert.That((banner.RefCount, shows, hides), Is.EqualTo((0, 2, 2)));
+        }
+        finally
+        {
+            MessageBoxQueue.Clear(0);
+            MessageBoxQueue.Layer = prevLayer;
+        }
+    }
+}

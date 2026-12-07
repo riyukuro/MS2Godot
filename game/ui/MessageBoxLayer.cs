@@ -33,13 +33,21 @@ public partial class MessageBoxLayer : CanvasLayer
     /// <summary>The forced rename box's cancel (FUN_1418f20d0).</summary>
     public static event Action RenameInvalidNameCancelled;
 
+    static readonly string[] ClientLanguages = { "KR", "JP", "EN", "CN", "FR", "DE", "PT", "ES" };
+
+    UiAssets layerAssets;
+    UiModel layerModel;
     MessageBoxController controller;
     MovieDialog movie;
     As3View view;   // the box movie's view, found once when the movie is made
+    BannerAdvertisingDialogController bannerAdvertising;
+    MovieDialog bannerAdvertisingMovie;
+    As3View bannerAdvertisingView;
     Viewport sizeSource;
 
     public static MessageBoxLayer Instance => instance;
     public MessageBoxController Controller => controller;
+    public BannerAdvertisingDialogController BannerAdvertising => bannerAdvertising;
 
     /// <summary>The layer, made under the tree's root the first time it is asked for (null without client data).</summary>
     public static MessageBoxLayer Ensure(Node any)
@@ -58,10 +66,13 @@ public partial class MessageBoxLayer : CanvasLayer
 
     void Build(UiAssets assets, Window root)
     {
+        layerAssets = assets;
         if (!UiCode.Load(Settings.DataDir)) GD.PushWarning("UI code is not built for this data: the message box runs interpreted");
         var strings = new GameStrings(assets.Packs, assets.Language);
         MessageBoxData.CommonByKey = strings.Common();
         controller = new MessageBoxController { PlaySound = Ms2.Ui.UiSound.PlayName };   // PlaySystemSound (the box's sound, dialog_close)
+        controller.ShowBannerAdvertising = () => OpenBannerAdvertising();   // UIMessageBox::FUN_1419f8ec0 (uimessagebox.cpp:747)
+        controller.HideBannerAdvertising = ReleaseBannerAdvertising;        // UIMessageBox::ResetAfterClose (uimessagebox.cpp:775)
         controller.GameExit += () => GameExit?.Invoke();
         controller.MaintenanceExit += () => MaintenanceExit?.Invoke();
         controller.AlreadyReconnect += () => AlreadyReconnect?.Invoke();
@@ -86,7 +97,8 @@ public partial class MessageBoxLayer : CanvasLayer
             GameTables.Shared(assets.Packs, assets.Language).IndividualArenas, id => MessageBoxQueue.ShowCommon(id, 0, null, ""));
         controller.AnswerCoupleEmotion = (b, e, id) => CoupleEmotionAnswer?.Invoke(b, e, id);
         controller.UnportedTag += (b, t) => GD.Print($"message box: button {b} of tag {t}: its handler is not ported");
-        movie = new MovieDialog(assets, controller, new UiModel(GameTables.Shared(assets.Packs, assets.Language)), ScreenMode.PixelSize(root));
+        layerModel = new UiModel(GameTables.Shared(assets.Packs, assets.Language));
+        movie = new MovieDialog(assets, controller, layerModel, ScreenMode.PixelSize(root));
         AddChild(movie);
         controller.DrawLayerChanged += l => movie.DepthLayer = l;   // a cut scene movie draws the box with its pane (GitHub issue #65)
         // UIMessageBox::vfunc_13 @0x1419f7560 (uimessagebox.cpp:435) returns 0 with no box shown (FUN_1419f8270: m_count == 0),
@@ -120,10 +132,78 @@ public partial class MessageBoxLayer : CanvasLayer
 
     public override void _ExitTree()
     {
+        bannerAdvertising?.Close();
+        CloseBannerAdvertisingMovie();
+        bannerAdvertising = null;
         if (sizeSource != null) { sizeSource.SizeChanged -= Relayout; sizeSource = null; }
         GetTree().NodeAdded -= KeepLast;
         if (MessageBoxQueue.Layer == controller) MessageBoxQueue.Layer = null;
         if (instance == this) instance = null;
+    }
+
+    int LanguageSlot()
+    {
+        int i = Array.IndexOf(ClientLanguages, (layerAssets?.Language ?? "").ToUpperInvariant());
+        return i >= 0 ? i : 0;
+    }
+
+    /// <summary>
+    /// Opens (ref-counts) the singleton UIBannerAdvertisingDialog (0x4eca, uibanneradvertisingdialog) over the
+    /// persistent message-box layer so "gameexit" boxes across Login, CharacterList, and HudScene share one instance
+    /// (uimessagebox.cpp:747, 775).
+    /// </summary>
+    public BannerAdvertisingDialogController OpenBannerAdvertising()
+    {
+        var live = Net.LiveSession.Instance;
+        if (bannerAdvertising == null)
+        {
+            bannerAdvertising = new BannerAdvertisingDialogController
+            {
+                Store = live?.AdBanners,
+                Images = Net.BannerImageService.Images,
+                Language = LanguageSlot,
+                ServerTime = () => Net.LiveSession.Instance?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                OpenLink = WebBrowser.Navigate,
+                ShowRequested = ShowBannerAdvertisingMovie,
+                HideRequested = CloseBannerAdvertisingMovie,
+            };
+        }
+        else
+        {
+            bannerAdvertising.Store = live?.AdBanners;
+        }
+        bannerAdvertising.AddRefShow();
+        return bannerAdvertising;
+    }
+
+    /// <summary>Releases one show reference on UIBannerAdvertisingDialog (UIBannerAdvertisingDialog::FUN_1410312d0).</summary>
+    public void ReleaseBannerAdvertising() => bannerAdvertising?.ReleaseHide();
+
+    void ShowBannerAdvertisingMovie()
+    {
+        if (bannerAdvertisingMovie != null || bannerAdvertising == null || layerAssets == null || layerModel == null) return;
+        var root = GetTree()?.Root;
+        if (root == null) return;
+        bannerAdvertisingMovie = new MovieDialog(layerAssets, bannerAdvertising, layerModel, ScreenMode.PixelSize(root));
+        AddChild(bannerAdvertisingMovie);
+        bannerAdvertisingView = FindAs3View(bannerAdvertisingMovie);
+    }
+
+    void CloseBannerAdvertisingMovie()
+    {
+        bannerAdvertisingView = null;
+        if (bannerAdvertisingMovie == null) return;
+        bannerAdvertisingMovie.Host.Unload();
+        bannerAdvertisingMovie.QueueFree();
+        bannerAdvertisingMovie = null;
+    }
+
+    static As3View FindAs3View(Node parent)
+    {
+        int count = parent.GetChildCount();
+        for (int i = 0; i < count; i++)
+            if (parent.GetChild(i) is As3View v) return v;
+        return null;
     }
 
     /// <summary>The layer's movie (CUIService's one message box movie), while it is made.</summary>
@@ -137,7 +217,9 @@ public partial class MessageBoxLayer : CanvasLayer
     void Relayout()
     {
         if (movie == null || MovieDialog.SceneResizes) return;
-        MovieDialog.Restore(new[] { movie }, GetViewport().GetVisibleRect().Size);
+        var size = GetViewport().GetVisibleRect().Size;
+        if (bannerAdvertisingMovie != null) MovieDialog.Restore(new[] { movie, bannerAdvertisingMovie }, size);
+        else MovieDialog.Restore(new[] { movie }, size);
     }
 
     public bool Shown => controller?.IsIdle == false;
@@ -199,8 +281,16 @@ public partial class MessageBoxLayer : CanvasLayer
     /// </summary>
     void ForwardMouse(InputEvent e)
     {
-        if (view == null) return;
         var at = e is InputEventMouseButton b ? b.Position : ((InputEventMouseMotion)e).Position;
+        // UIBannerAdvertisingDialog (PopupModal 0x22) sits above UIMessageBox (Dialog 0x19), so check it first.
+        if (bannerAdvertisingView != null && bannerAdvertisingView.HitsShapesAt(at))
+        {
+            var vpBanner = GetViewport();
+            bannerAdvertisingView._UnhandledInput(e);
+            if (IsInstanceValid(vpBanner)) vpBanner.SetInputAsHandled();
+            return;
+        }
+        if (view == null) return;
         if (!view.HitsShapesAt(at)) return;
         var vp = GetViewport();
         view._UnhandledInput(e);

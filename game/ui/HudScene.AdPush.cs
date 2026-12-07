@@ -147,11 +147,13 @@ public partial class HudScene
 
     /// <summary>
     /// Opens the ref-counted title banner advertising dialog (UIBannerAdvertisingDialog 0x4eca).
-    /// STILL-OPEN: client callers are UIServerListDialog (uiserverlistdialog.cpp:355, 446, login lobby) and
-    /// ad-tagged UIMessageBox dialogs (uimessagebox.cpp:747, 775), which live outside HudScene and are deferred.
+    /// UIMessageBox ("gameexit" tag, uimessagebox.cpp:747, 775) is wired through <see cref="MessageBoxLayer"/>;
+    /// delegates to <see cref="MessageBoxLayer.OpenBannerAdvertising"/> when present so one ref-counted dialog is shared.
+    /// STILL-OPEN: UIServerListDialog (uiserverlistdialog.cpp:355, 446) is not ported in MS2Godot.
     /// </summary>
     internal BannerAdvertisingDialogController OpenBannerAdvertising()
     {
+        if (MessageBoxLayer.Instance is { } layer) return layer.OpenBannerAdvertising();
         if (bannerAdvertising == null)
         {
             var live = Net.LiveSession.Instance;
@@ -159,6 +161,7 @@ public partial class HudScene
             {
                 Store = live?.AdBanners,
                 Images = Net.BannerImageService.Images,
+                Language = ClientLanguageIndex,
                 ServerTime = () => live?.ServerTime ?? System.DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
                 OpenLink = WebBrowser.Navigate,
                 ShowRequested = ShowBannerAdvertisingMovie,
