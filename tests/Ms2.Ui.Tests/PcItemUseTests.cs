@@ -157,7 +157,7 @@ public class PcItemUseTests
         Assert.That(Manager(3, 0).IsInProgress, Is.True);
         Assert.That(Manager(4, 6).IsInProgress, Is.True);
         var m = Manager(2);
-        Assert.That(m.OnPacket(new WeddingPacket(2) { Result = 1 }), Is.False);
+        Assert.That(m.OnPacket(new WeddingPacket(2) { Result = 1 }), Is.True, "the result mode (ShowError) is handled but leaves the proxy state");
         Assert.That(m.OnPacket(new WeddingPacket(0x17)), Is.True, "OnInvitationClear is handled but leaves the proxy state");
         Assert.That(m.OnPacket(new WeddingPacket(0x30)), Is.False, "a mode the manager does not take");
         m.OnPacket(new WeddingPacket(1) { Proxy = null });    // OnTicketList: handled, the proxy state stays
