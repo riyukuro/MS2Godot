@@ -19,8 +19,10 @@ using Ms2.Ui.WorldMap;
 // --idle N: each dialog opened, 60 ticks to settle, then N idle ticks measured: ms, bytes and AS calls per tick (the
 // player's tick only; the Godot view sync is not in it). With --alloc the idle bytes by type, with --count (a COUNTERS
 // build) what the idle ticks call.
+// --hover N: each dialog opened and settled, then N mouse steps over the stage (move, shape test, retest, tick): ms and
+// bytes per step, over the movie's shapes and off them; with --alloc the bytes by type.
 string data = Environment.GetEnvironmentVariable("MS2_DATA");
-int n = 15; string only = null; double loop = 0; bool micro = false, count = false, alloc = false; int idle = 0;
+int n = 15; string only = null; double loop = 0; bool micro = false, count = false, alloc = false; int idle = 0, hover = 0;
 for (int i = 0; i < args.Length; i++)
     switch (args[i])
     {
@@ -33,6 +35,7 @@ for (int i = 0; i < args.Length; i++)
         case "--count": count = true; break;
         case "--alloc": alloc = true; break;
         case "--idle": idle = int.Parse(args[++i]); break;
+        case "--hover": hover = int.Parse(args[++i]); break;
     }
 var packs = new PackSet(data);
 var src = new MovieSource(k => packs.FindByFileName("Resource/Gfx", k + ".gfx") is { } e ? packs.Read("Resource/Gfx", e) : null);
@@ -159,6 +162,52 @@ if (idle > 0)
             Dictionary<string, long> m; lock (l.ByType) { m = new(l.ByType); l.ByType.Clear(); }
             long all = m.Values.Sum();
             foreach (var (k, v) in m.OrderByDescending(x => x.Value).Take(20)) Console.WriteLine($"  {v / (double)idle,9:0} B/tick {100.0 * v / Math.Max(all, 1),5:0.0}%  {k}");
+        }
+    }
+    return 0;
+}
+
+if (hover > 0)
+{
+    // the game's hover frame on one view (As3View): the motion's MouseMove, the 50 ms shape test and the retest, then the tick.
+    // The mouse walks a raster over the stage (6 px steps along rows 12 px apart), so it crosses every slot, button and gap.
+    using var l = alloc ? new AllocListener() : null;
+    foreach (var d in dialogs)
+    {
+        var c = d.Make();
+        var (rt, p) = src.Open(c.Movie, r => r.Budget = 200_000_000, c.Libraries);
+        p.StageW = 1280; p.StageH = 720;
+        var h = new UiHost(p, c, Model());
+        d.Pre?.Invoke(c); h.Load(); d.Post?.Invoke(c);
+        for (int i = 0; i < 60; i++) p.Tick();
+        int step = 0;
+        (double, double) At(int s) { int perRow = 1280 / 6, row = s / perRow % 60, col = s % perRow; return (row % 2 == 0 ? col * 6 : 1279 - col * 6, row * 12); }
+        void One(int s) { var (x, y) = At(s); p.MouseMove(x, y); p.HitTestShapes(x, y); p.MouseRetest(false); p.Tick(); }
+        for (int i = 0; i < hover; i++) One(step++);       // one pass to warm (lazy tables, JIT)
+        int e0 = rt.Errors.Count;
+        if (l != null) { Thread.Sleep(1500); lock (l.ByType) l.ByType.Clear(); l.On = true; }
+        long a0 = GC.GetAllocatedBytesForCurrentThread();
+        long overBytes = 0, offBytes = 0; int overSteps = 0;
+        var sw = Stopwatch.StartNew();
+        for (int i = 0; i < hover; i++)
+        {
+            var (x, y) = At(step);
+            long b0 = GC.GetAllocatedBytesForCurrentThread();
+            bool hit = p.HitTestShapes(x, y);
+            One(step++);
+            long b = GC.GetAllocatedBytesForCurrentThread() - b0;
+            if (hit) { overBytes += b; overSteps++; } else offBytes += b;
+        }
+        double ms = sw.Elapsed.TotalMilliseconds;
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - a0;
+        Console.WriteLine($"== {d.Name} hover: {ms / hover:0.000} ms/step, {bytes / (double)hover:0} B/step; over shapes {overSteps} steps {overBytes / Math.Max(1.0, overSteps):0} B/step, " +
+                          $"off {hover - overSteps} steps {offBytes / Math.Max(1.0, hover - overSteps):0} B/step; new errors {rt.Errors.Count - e0}");
+        if (l != null)
+        {
+            l.On = false; Thread.Sleep(1500);
+            Dictionary<string, long> m; lock (l.ByType) { m = new(l.ByType); l.ByType.Clear(); }
+            long all = m.Values.Sum();
+            foreach (var (k, v) in m.OrderByDescending(x => x.Value).Take(25)) Console.WriteLine($"  {v / (double)hover,9:0} B/step {100.0 * v / Math.Max(all, 1),5:0.0}%  {k}");
         }
     }
     return 0;
