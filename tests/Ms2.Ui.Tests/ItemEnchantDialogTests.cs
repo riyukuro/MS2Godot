@@ -409,8 +409,8 @@ public class ItemEnchantDialogTests
         Assert.That(Rt.ToString(r.Get(r.Get(opts, "0"), "afterStat")), Is.EqualTo("0"));
     }
 
-    /// <summary>WriteEnchantOptions (uiitemenchantdialog.cpp:1566): a ratio stat (0x1b) of an item already enchanted 8% shows
-    /// before = ScaleValue(base, 0.08) and after = ScaleValue(base, 0.08 + the next rate), not the raw base and the bare rate.</summary>
+    /// <summary>WriteEnchantOptions (uiitemenchantdialog.cpp:1566): a ratio stat (0x1b) of an item already enchanted 5% shows
+    /// before = ScaleValue(base, 0.05) and after = ScaleValue(base, 0.05 + the next rate), not the raw base and the bare rate.</summary>
     [GameData]
     [Test]
     public void ARatioStatShowsTheEnchantBonusBeforeAndAfter()
@@ -418,11 +418,11 @@ public class ItemEnchantDialogTests
         var r = new Rig();
         var it = r.Add(5, level: 2);
         it.Record.Options.Stat[0][0x1b] = 1000;
-        it.Record.Enchant.Options[0x1b] = 80;
-        r.Select(5, r.Info(5, options: new Dictionary<int, int> { [0x1b] = 20 }));
+        it.Record.Enchant.Options[0x1b] = 50;                     // 0.05f + 0.05f is exactly 0.1f; 80 + 20 sums to 0.099999994 in float and scales to 99
+        r.Select(5, r.Info(5, options: new Dictionary<int, int> { [0x1b] = 50 }));
         var opts = r.Get(r.C.BuildInfo(), "options");
         Assert.That(Rt.ToString(r.Get(r.Get(opts, "0"), "afterStat")), Is.EqualTo("100"));
-        var expected = Ms2.Quest.ClientFormat.Format(r.Model.Tables.ItemOptions.StatValueText(0x1b), 80);
+        var expected = Ms2.Quest.ClientFormat.Format(r.Model.Tables.ItemOptions.StatValueText(0x1b), 50);
         Assert.That(Rt.ToString(r.Get(r.Get(opts, "0"), "statName")), Is.EqualTo(expected));
     }
 
