@@ -1776,9 +1776,11 @@ public sealed partial class GameTables
     /// <summary>
     /// Reads the tables the first item tooltip reads, on a worker (the field's prefetch): the item descriptions (the install's
     /// cache file), the merge option, extraction, set, housing, enchant transform and gemstone tables, and the option constants.
-    /// Read on the frame of the first hover, they took it to 290-505 ms (GitHub issue #12).
+    /// Read on the frame of the first hover, they took it to 290-505 ms (GitHub issue #12). Only the first call reads (each
+    /// field load calls it; the tables outlive the field); a later one returns a finished task.
     /// </summary>
-    public System.Threading.Tasks.Task PrefetchItemTooltip() => System.Threading.Tasks.Task.Run(() =>
+    public System.Threading.Tasks.Task PrefetchItemTooltip() =>
+        System.Threading.Interlocked.Exchange(ref itemTooltipPrefetched, 1) != 0 ? System.Threading.Tasks.Task.CompletedTask : System.Threading.Tasks.Task.Run(() =>
     {
         try { _ = ItemDescriptions; } catch { }
         try { _ = MergeOptions; } catch { }
@@ -1789,6 +1791,7 @@ public sealed partial class GameTables
         try { GemstoneUpgrades.Find(0); } catch { }
         try { ItemOptions.Prefetch(); } catch { }
     });
+    int itemTooltipPrefetched;
     /// <summary>CNametagSymbolTable (Table/nametagSymbol.xml), read on first use.</summary>
     public NametagSymbols NametagSymbols => nametagSymbols ??= packs == null ? NametagSymbols.Empty : new NametagSymbols(packs)
     {

@@ -798,9 +798,13 @@ public sealed class ItemDataTable
     public int? WornLayer(int itemId) => Get(itemId) is { ItemPreset: not 0 } d ? (d.HasSkinType ? 1 : 0) : null;
 
     readonly PackSet packs;
-    bool hasItemdata;
-    // read by every thread that holds the tables (GameTables.Shared): a file read twice at once keeps the first copy
-    readonly System.Collections.Concurrent.ConcurrentDictionary<int, ItemDataFile> files = new();
+    volatile bool hasItemdata;
+    // read by every thread that holds the tables (GameTables.Shared; the field's prefetch reads the worn items on a worker):
+    // each file is read once, and a thread that asks for it while it is read waits for that read
+    readonly System.Collections.Concurrent.ConcurrentDictionary<int, Lazy<ItemDataFile>> files = new();
+
+    /// <summary>How many itemdata files were read (from the cache store or parsed), for the tests: once per file.</summary>
+    internal int FileLoads;
 
     public static readonly ItemDataTable Empty = new(null);
 
@@ -808,6 +812,7 @@ public sealed class ItemDataTable
     {
         this.packs = packs;
         musicScores = new(LoadMusicScores, System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
+        perItemIndex = new(() => PerItemIndex(packs.List("Xml")), System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     /// <summary>CItemDataTable::LoadMusicScore (@0x14055ad50, itemdatatable.cpp:1186): the &lt;MusicScore id&gt; rows of
@@ -829,14 +834,9 @@ public sealed class ItemDataTable
     public ItemData Get(int id)
     {
         if (packs == null || id <= 0) return null;
-        int file = id / 100000;
-        if (!files.TryGetValue(file, out var rows))
-        {
-            string entry = $"itemdata/{file:000}.xml";                 // LoadItemDataFile: "{0:03d}.xml"
-            bool present = packs.Exists("Xml", entry);
-            if (present) hasItemdata = true;                            // only ever set: a thread's miss never clears another's find
-            rows = files.GetOrAdd(file, present ? FileRows(file, entry) : Absent);
-        }
+        // the static factory and its state argument: a file already read allocates nothing (Get runs per hover and redraw)
+        var rows = files.GetOrAdd(id / 100000, static (file, self) => new Lazy<ItemDataFile>(() => self.LoadFile(file),
+            System.Threading.LazyThreadSafetyMode.ExecutionAndPublication), this).Value;
         if (rows.Get(id) is { } d) return d;
         // a KMS miss: itemdata/ exists, so no per-item entries. The file's own presence was asked when it was read above and
         // folded into hasItemdata, so it is not asked again on each miss (a new entry name and pack lookup per call).
@@ -844,6 +844,16 @@ public sealed class ItemDataTable
     }
 
     static readonly ItemDataFile Absent = new(new Dictionary<int, ItemData>());
+
+    /// <summary>LoadItemDataFile: the rows of itemdata/&lt;file&gt;.xml, empty when the pack has no such file.</summary>
+    ItemDataFile LoadFile(int file)
+    {
+        System.Threading.Interlocked.Increment(ref FileLoads);
+        string entry = $"itemdata/{file:000}.xml";                 // LoadItemDataFile: "{0:03d}.xml"
+        if (!packs.Exists("Xml", entry)) return Absent;
+        hasItemdata = true;                                         // only ever set: a thread's miss never clears another's find
+        return FileRows(file, entry);
+    }
 
     /// <summary>The rows of one item file: from the install's cache store (built at setup, <see cref="BuildCache"/>), else
     /// parsed. A first open of an item window reads the rows it shows from that store, not the whole file's XML.</summary>
@@ -903,11 +913,38 @@ public sealed class ItemDataTable
             var e = (XElement)XNode.ReadFrom(r);
             if (!int.TryParse((string)e.Attribute("id"), out int i)) continue;
             if (FeatureElements.SelectEnvironment(packs, e) is not { } env) continue;
-            var row = ItemData.Load(i, env, globalTransferType ??= LobbyFeatures.IsEnabled(packs, "GlobalTransferType"));
+            var row = ItemData.Load(i, env, GlobalTransferType());
             if (musicScores.Value.TryGetValue(i, out var ms)) row.LoadMusicScore(ms);
             rows.TryAdd(i, row);   // std::map::insert keeps the first
         }
         return rows;
+    }
+
+    /// <summary>
+    /// Whether <see cref="Get"/> of <paramref name="id"/> is already answered without reading a file: its itemdata file is read
+    /// and holds it, or the pack has itemdata files (a miss there is final), or its per-item file is read.
+    /// </summary>
+    public bool HasLoaded(int id)
+    {
+        if (packs == null || id <= 0) return true;
+        if (!files.TryGetValue(id / 100000, out var file) || !file.IsValueCreated) return false;
+        // a loaded file answers when the pack has itemdata files (its row or a final miss); else the per-item file decides
+        return hasItemdata || perItemRows.ContainsKey(id);
+    }
+
+    /// <summary>LobbyFeatures GlobalTransferType (feature 0x84), asked once: 0 not asked yet, 1 off, 2 on. An int, so a thread
+    /// never reads half of another's write.</summary>
+    int globalTransferType;
+
+    bool GlobalTransferType()
+    {
+        int v = System.Threading.Volatile.Read(ref globalTransferType);
+        if (v == 0)
+        {
+            v = LobbyFeatures.IsEnabled(packs, "GlobalTransferType") ? 2 : 1;
+            System.Threading.Volatile.Write(ref globalTransferType, v);
+        }
+        return v == 2;
     }
 
     /// <summary>
@@ -917,13 +954,12 @@ public sealed class ItemDataTable
     /// </summary>
     ItemData PerItem(int id)
     {
-        perItemIndex ??= PerItemIndex(packs.List("Xml"));
         // an id without a file is answered by the index and not kept: a lookup over an id range would otherwise keep one row per id
-        if (!perItemIndex.TryGetValue(id, out var entry)) return null;
+        if (!perItemIndex.Value.TryGetValue(id, out var entry)) return null;
         if (perItemRows.TryGetValue(id, out var d)) return d;
         if (GameStrings.Parse(packs.Read("Xml", entry))?.Root is { } root
             && FeatureElements.SelectEnvironment(packs, root) is { } env)
-            d = ItemData.Load(id, env, globalTransferType ??= LobbyFeatures.IsEnabled(packs, "GlobalTransferType"));
+            d = ItemData.Load(id, env, GlobalTransferType());
         d?.FillGms2File();
         d?.FillEquipSubtype();
         d?.FillBoxType();
@@ -936,14 +972,14 @@ public sealed class ItemDataTable
     /// names hold itemdata/ files.</summary>
     internal static Dictionary<int, string> PerItemIndex(IEnumerable<string> names) => PerItemFiles.Index(names);
 
-    internal int PerItemIndexCount => perItemIndex?.Count ?? 0;
+    internal int PerItemIndexCount => perItemIndex.IsValueCreated ? perItemIndex.Value.Count : 0;
 
     /// <summary>The rank of a per-item file's item, by its constant option code (GameTables sets it to
     /// <see cref="ItemOptionTables.SingleGrade"/>); null leaves the rank 0.</summary>
     public Func<int, int> Gms2RankOf;
-    Dictionary<int, string> perItemIndex;
+    // indexed once, on the first thread that asks; another that asks meanwhile waits for it
+    readonly Lazy<Dictionary<int, string>> perItemIndex;
     readonly System.Collections.Concurrent.ConcurrentDictionary<int, ItemData> perItemRows = new();
-    bool? globalTransferType;
 
     Dictionary<int, uint> textColors;
 

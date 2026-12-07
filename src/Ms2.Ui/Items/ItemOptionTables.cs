@@ -40,11 +40,28 @@ public sealed class ItemOptionTables
 
     readonly PackSet packs;
     readonly Dictionary<string, string> statValueNames, specialValueNames;
-    Def[] stats, specials;
-    Dictionary<int, Random> randoms;
-    Dictionary<int, Variation> variations;
-    Dictionary<int, EnchantLimit> limits;
-    Dictionary<int, List<Constant>> constants;
+    // Each table is read once, on the first thread that asks; a thread that asks while it is read waits for that read (the
+    // field's prefetch reads some of them on a worker while a hover may ask on the main thread). One Lazy per table, so a
+    // wait on one table never waits on another's read.
+    readonly Lazy<Def[]> stats, specials;
+    readonly Lazy<Dictionary<int, Random>> randoms;
+    readonly Lazy<Dictionary<int, Variation>> variations;
+    readonly Lazy<Dictionary<int, EnchantLimit>> limits;
+    readonly Lazy<Dictionary<int, List<Constant>>> constants;
+    readonly Lazy<Dictionary<int, int>> singleGrades;
+    readonly Lazy<HashSet<string>> exclusiveNames;
+
+    /// <summary>The tables, for <see cref="Loads"/>.</summary>
+    internal enum Table { Stats, Specials, Randoms, Variations, Limits, Constants, SingleGrades, ExclusiveNames }
+
+    /// <summary>How many times each table was read (by <see cref="Table"/>), for the tests: at most once each.</summary>
+    internal readonly int[] Loads = new int[8];
+
+    Lazy<T> Once<T>(Table table, Func<T> load) => new(() =>
+    {
+        Interlocked.Increment(ref Loads[(int)table]);
+        return load();
+    }, LazyThreadSafetyMode.ExecutionAndPublication);
 
     public static readonly ItemOptionTables Empty = new(null, new(), new());
 
@@ -55,6 +72,14 @@ public sealed class ItemOptionTables
         this.packs = packs;
         this.statValueNames = statValueNames;
         this.specialValueNames = specialValueNames;
+        stats = Once(Table.Stats, LoadStats);
+        specials = Once(Table.Specials, LoadSpecials);
+        randoms = Once(Table.Randoms, LoadRandoms);
+        variations = Once(Table.Variations, LoadVariations);
+        limits = Once(Table.Limits, LoadLimits);
+        constants = Once(Table.Constants, LoadConstants);
+        singleGrades = Once(Table.SingleGrades, LoadSingleGrades);
+        exclusiveNames = Once(Table.ExclusiveNames, LoadExclusiveNames);
     }
 
     XElement Root(string path) => packs != null && packs.Exists("Xml", path) ? GameStrings.Parse(packs.Read("Xml", path)).Root : null;
@@ -108,15 +133,16 @@ public sealed class ItemOptionTables
             if (common.TryGetValue("s_word_stat_" + TextKey(DefaultStats[i].Option) + "_v", out var v)) valueNames.TryAdd((1000 + i).ToString(), v);
     }
 
-    Def[] Stats()
+    Def[] Stats() => stats.Value;
+
+    Def[] LoadStats()
     {
-        if (stats != null) return stats;
         var path = packs == null ? null : TablePath.Resolve(packs, "statstringtable.xml");
-        if (path != null) return stats = Defs(path, 0x23, statValueNames);
+        if (path != null) return Defs(path, 0x23, statValueNames);
         var d = new Def[0x23];
         for (int i = 0; i < DefaultStats.Length; i++)
             d[i] = new Def(DefaultStats[i].Option, DefaultStats[i].ValueType, statValueNames.TryGetValue((1000 + i).ToString(), out var t) ? t : "");
-        return stats = d;
+        return d;
     }
     /// <summary>
     /// LoadSpecialAbilityStringTable (specialability.cpp:131): the rows of table/specialAbilityStringTable.xml. A pack without
@@ -128,13 +154,14 @@ public sealed class ItemOptionTables
     /// uses; that attribute is dropped as having no KMS ability); STILL-OPEN: the other 53 rows are not used in the GMS2 data
     /// and keep the KMS valueType unchecked.
     /// </summary>
-    Def[] Specials()
+    Def[] Specials() => specials.Value;
+
+    Def[] LoadSpecials()
     {
-        if (specials != null) return specials;
         const string path = "table/specialabilitystringtable.xml";
         var root = Root(path);
         if (root == null && packs != null && !packs.Exists("Xml", path)) root = Ms2.Ui.Skills.Gms2SpecialAbilities.DefaultTable().Root;
-        return specials = Defs(root, 0xcf, specialValueNames);
+        return Defs(root, 0xcf, specialValueNames);
     }
 
     /// <summary>FindStatByName (stat.cpp): the stat whose option name equals <paramref name="name"/> (case-insensitive),
@@ -200,9 +227,8 @@ public sealed class ItemOptionTables
     /// option's &lt;v&gt; children pass the same filter; a v without a name, or whose name is neither a stat nor a special
     /// ability, is dropped.
     /// </summary>
-    Dictionary<int, Random> Randoms() => randoms ??= LoadRandoms();
+    Dictionary<int, Random> Randoms() => randoms.Value;
 
-    // built whole, then published by one write: a thread that finds it set reads every row (GameTables.Shared)
     Dictionary<int, Random> LoadRandoms()
     {
         var randoms = new Dictionary<int, Random>();
@@ -307,9 +333,8 @@ public sealed class ItemOptionTables
 
     /// <summary>LoadItemOptionVariation (itemoptiondata_3.cpp:942): every &lt;option&gt; of Table/itemOptionVariation.xml by
     /// "id" (std::map insert keeps the first), no feature filter.</summary>
-    Dictionary<int, Variation> Variations() => variations ??= LoadVariations();
+    Dictionary<int, Variation> Variations() => variations.Value;
 
-    // built whole, then published by one write: a thread that finds it set reads every row (GameTables.Shared)
     Dictionary<int, Variation> LoadVariations()
     {
         var variations = new Dictionary<int, Variation>();
@@ -353,21 +378,17 @@ public sealed class ItemOptionTables
 
     static readonly int[] ExclusiveStats = { 0x17, 0x18, 0, 2, 3, 1, 0xf, 0xd, 0x1f };
     static readonly int[] ExclusiveSpecials = { 0x1b, 0x1a, 9, 0xb, 0xc, 0x23 };
-    HashSet<string> exclusiveNames;
-
     /// <summary>CItemOptionTable::FindOptionNameList (@0x1405f6e40, itemoptiondata_3.cpp:667) is not null: the name is in the one
     /// exclusive group FUN_1405f78f0 (:817) builds, the names of the stats 0x17, 0x18, 0, 2, 3, 1, 0xf, 0xd, 0x1f and of the
     /// specials 0x1b, 0x1a, 9, 0xb, 0xc, 0x23 (a CString map, so the case counts).</summary>
-    public bool IsExclusiveOptionName(string name)
+    public bool IsExclusiveOptionName(string name) => exclusiveNames.Value.Contains(name ?? "");
+
+    HashSet<string> LoadExclusiveNames()
     {
-        if (exclusiveNames == null)
-        {
-            var names = new HashSet<string>(StringComparer.Ordinal);
-            foreach (int s in ExclusiveStats) names.Add(StatOptionName(s));
-            foreach (int s in ExclusiveSpecials) names.Add(SpecialOption(s));
-            exclusiveNames = names;
-        }
-        return exclusiveNames.Contains(name ?? "");
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (int s in ExclusiveStats) names.Add(StatOptionName(s));
+        foreach (int s in ExclusiveSpecials) names.Add(SpecialOption(s));
+        return names;
     }
 
     /// <summary>ItemOptionRandom::GetPickCount (itemoptiondata_2.cpp:2021) of the item's random option at
@@ -487,9 +508,8 @@ public sealed class ItemOptionTables
 
     /// <summary>CItemEnchantLimitTable::Load (itemenchantlimittable.cpp:150): the &lt;limit&gt; elements of
     /// Table/enchantLimitTable.xml picked per "slot" (FUN_14028faa0), by slot.</summary>
-    Dictionary<int, EnchantLimit> Limits() => limits ??= LoadLimits();
+    Dictionary<int, EnchantLimit> Limits() => limits.Value;
 
-    // built whole, then published by one write: a thread that finds it set reads every row (GameTables.Shared)
     Dictionary<int, EnchantLimit> LoadLimits()
     {
         var limits = new Dictionary<int, EnchantLimit>();
@@ -565,8 +585,6 @@ public sealed class ItemOptionTables
     /// the filter: an empty name is skipped, a stat name (FindStatByName) or else a special name (FUN_14081d260) keeps its
     /// "value" when it is not 0.
     /// </summary>
-    Dictionary<int, int> singleGrades;
-
     /// <summary>
     /// The rank of a GMS2 item, whose file has no rank attribute: the grade of its constant option code when the code's
     /// rows (itemoption/constant/ and itemoption/rank/, feature on) all have one grade; else 0, as for a code without rows
@@ -575,35 +593,36 @@ public sealed class ItemOptionTables
     /// INFERRED from the data: over the 31428 ids both data sets have, the one grade is the KMS rank for 23469 of 23663
     /// items. STILL-OPEN: the GMS2 client's reader is packed, so unread.
     /// </summary>
-    public int SingleGrade(int code)
+    public int SingleGrade(int code) => singleGrades.Value.TryGetValue(code, out int grade) && grade > 0 ? grade : 0;
+
+    Dictionary<int, int> LoadSingleGrades()
     {
-        if (singleGrades == null)
-        {
-            var grades = new Dictionary<int, int>();
-            if (packs != null && !packs.Exists("Xml", "table/itemoptionconstant.xml"))
-                foreach (var e in Gms2Rows("itemoption/constant/").Concat(Gms2Rows("itemoption/rank/")))
-                {
-                    int c = Int(e, "code"), g = Int(e, "grade");
-                    if (c == 0 || !FeatureOn(e)) continue;
-                    grades[c] = !grades.TryGetValue(c, out int had) || had == g ? g : -1;   // -1: several grades
-                }
-            singleGrades = grades;
-        }
-        return singleGrades.TryGetValue(code, out int grade) && grade > 0 ? grade : 0;
+        var grades = new Dictionary<int, int>();
+        if (packs != null && !packs.Exists("Xml", "table/itemoptionconstant.xml"))
+            foreach (var e in Gms2Rows("itemoption/constant/").Concat(Gms2Rows("itemoption/rank/")))
+            {
+                int c = Int(e, "code"), g = Int(e, "grade");
+                if (c == 0 || !FeatureOn(e)) continue;
+                grades[c] = !grades.TryGetValue(c, out int had) || had == g ? g : -1;   // -1: several grades
+            }
+        return grades;
     }
 
-    Dictionary<int, List<Constant>> Constants() => constants ??= LoadConstants();
+    Dictionary<int, List<Constant>> Constants() => constants.Value;
 
-    /// <summary>Reads the constant option rows, the GMS2 single grades (<see cref="SingleGrade"/>) and the enchant limits now:
-    /// the field's prefetch (GameTables.PrefetchItemTooltip), so the first equipment tooltip finds them read.</summary>
+    /// <summary>
+    /// Reads now the option tables the first equipment tooltip reads: the stat and special ability names and the enchant
+    /// limits (the field's prefetch, GameTables.PrefetchItemTooltip). The constant options are not read: only a socket's gem
+    /// line reads them, not the first gear hover. The GMS2 single grades are read with the worn items' data
+    /// (GameTables.PrefetchItems), whose per-item files ask for them.
+    /// </summary>
     public void Prefetch()
     {
-        Constants();
-        SingleGrade(0);
+        Stats();
+        Specials();
         Limits();
     }
 
-    // built whole, then published by one write: a thread that finds it set reads every row (GameTables.Shared)
     Dictionary<int, List<Constant>> LoadConstants()
     {
         var constants = new Dictionary<int, List<Constant>>();

@@ -161,7 +161,8 @@ public sealed class ItemDescriptionTable
 
     const string CachePiece = "itemdescription";
 
-    static string CacheConfig(PackSet packs, IReadOnlyList<string> languages) => $"{string.Join(",", languages)}|{LobbyFeatures.Stamp(packs)}";
+    static string CacheConfig(PackSet packs, IReadOnlyList<string> languages) =>
+        $"{string.Join(",", languages)}|{LobbyFeatures.Stamp(packs)}|{LobbyFeatures.LocaleOf(packs)}";   // the feature filter reads both
 
     static string CacheBuild => CacheStore.Build(typeof(ItemDescriptionTable).Assembly, typeof(XmlRows).Assembly);
 

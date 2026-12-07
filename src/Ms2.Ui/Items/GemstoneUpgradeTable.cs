@@ -23,11 +23,20 @@ public sealed class GemstoneUpgradeTable
     }
 
     readonly PackSet packs;
-    Dictionary<int, Row> rows;
+    // read once, on the first thread that asks; another that asks meanwhile waits for that read (the field's prefetch reads it
+    // on a worker while a hover may ask on the main thread)
+    readonly Lazy<Dictionary<int, Row>> rows;
+
+    /// <summary>How many times the table was read, for the tests: at most once.</summary>
+    internal int Loads;
 
     public static readonly GemstoneUpgradeTable Empty = new(null);
 
-    public GemstoneUpgradeTable(PackSet packs) { this.packs = packs; }
+    public GemstoneUpgradeTable(PackSet packs)
+    {
+        this.packs = packs;
+        rows = new(LoadRows, LazyThreadSafetyMode.ExecutionAndPublication);
+    }
 
     /// <summary>FindData (:233): the row of an item id, null when none.</summary>
     public Row Find(int itemId) => Rows().TryGetValue(itemId, out var r) ? r : null;
@@ -41,11 +50,11 @@ public sealed class GemstoneUpgradeTable
     /// <summary>The gem ids that have a row.</summary>
     public IEnumerable<int> ItemIds => Rows().Keys;
 
-    Dictionary<int, Row> Rows() => rows ??= LoadRows();
+    Dictionary<int, Row> Rows() => rows.Value;
 
-    // built whole, then published by one write: a thread that finds it set reads every row (GameTables.Shared)
     Dictionary<int, Row> LoadRows()
     {
+        Interlocked.Increment(ref Loads);
         var rows = new Dictionary<int, Row>();
         XDocument doc = null;
         if (packs != null && TablePath.Resolve(packs, "itemgemstoneupgrade.xml") is { } gp) doc = GameStrings.Parse(packs.Read("Xml", gp));   // GetXmlPath("Table", ...)
