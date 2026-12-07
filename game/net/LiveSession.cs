@@ -65,6 +65,9 @@ public partial class LiveSession : Node
     /// <summary>A live session is running: the field's offline npcs, mobs and portal walking stay off; the server's replace them.</summary>
     public static bool Active => Instance != null;
 
+    /// <summary>The other players' enchant glow after the option changed (the own player's goes through PlayerLook).</summary>
+    public int RefreshRemoteEnchantGlows(bool on) => remote?.RefreshEnchantGlows(on) ?? 0;
+
     readonly byte[] machine = new byte[16];
     TcpTransport login, game;
     Func<bool> inGame;

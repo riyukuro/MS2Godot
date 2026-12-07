@@ -66,7 +66,7 @@ public static class PlayerLook
                 }
                 if (dress != null) items = dress(items);
                 if (skinOverride != null) skin = skinOverride;
-                var equip = new EquipApplier(packs, builder) { Palettes = palettes };
+                var equip = new EquipApplier(packs, builder) { Palettes = palettes, EnchantGlow = true };
                 equip.Apply(visual, md, gender, items, skin?.Primary, skin?.Secondary);
                 visual.SetMeta(FaceTexture.FaceItemMeta, equip.FaceItem(visual));
                 dressers.AddOrUpdate(visual, new Dresser(equip, builder, packs));
@@ -123,6 +123,16 @@ public static class PlayerLook
             player.SetFace(FaceTexture.For(visual, d.Builder, d.Packs, player.Gender));
         }
         return true;
+    }
+
+    /// <summary>The enchant glow option's toggle on every body <see cref="Build"/> dressed that is still alive
+    /// (WorldService FUN_141bd41d0 / FUN_141bd4260, worldservice_1.cpp:7271-7292, over the field's PCs; EquipApplier.RefreshEnchantGlow).</summary>
+    public static int RefreshEnchantGlows(bool on)
+    {
+        int n = 0;
+        foreach (var (visual, d) in dressers)
+            if (GodotObject.IsInstanceValid(visual) && d.Equip.RefreshEnchantGlow(visual, on)) n++;
+        return n;
     }
 
     /// <summary>PC::FUN_1416591e0 / FUN_141656780 (pc.cpp:1836-1905): updates the own player's 3D skin colour pair live.</summary>
