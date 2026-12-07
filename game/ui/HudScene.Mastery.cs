@@ -57,6 +57,7 @@ public partial class HudScene
                     live.CharacterId, MasteryNow()),   // FUN_140a5f7b0 (uimasterydialog.cpp:862): the items the character can use
                 IsQuestActive = id => live?.Quests.Get((int)id)?.State == 1,
                 WorldMapLink = (id, color) => MasteryQuestTable().Words.GetWorldMapLink(id, color),
+                AbilityRate = type => live?.OwnAbilityRate(type) ?? 0f,
                 Notice = text =>
                 {
                     if (SystemText == null) return;      // ShowSystemNotice needs the system text, then shows even ""

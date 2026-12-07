@@ -18,8 +18,6 @@ namespace Ms2.Ui.Hud;
 /// Main tab 3 (UpdateMagicScrollList @0x140eb3460, UpdateMagicScrollPage @0x140eb4210, CraftMagicScroll @0x140eb5e60): the sub-tabs
 /// are the enchant, restore, fracto and protected scroll recipe types; the slot and grade filters (onChangeFilter) pick the
 /// recipes of CEnchantScrollTable; a craft sends EnchantScroll mode 4 per cast (OnCastingFinished @0x140eaf840).
-/// STILL-OPEN: the equipment's ability rate (CEquipment::GetAbilityRate, types 3 to 6 adjust the reward count, types 7 to 10 the
-/// mastery points shown) is not tracked, so it is 0 here and the numbers are the unadjusted ones.
 /// STILL-OPEN: the home text of the production recipes of types 5 and 6 (the house service: "my home" or "other's home") needs
 /// the house service, so only the success description shows.
 /// STILL-OPEN: OnMastery mode 0's own-field refresh for types 5 and 6 (CFunctionCubeService::FUN_141232260, the housing
@@ -61,6 +59,9 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     public Func<long, string, string> WorldMapLink = (_, name) => name;
     /// <summary>The debug mode flag (IsDebugMode) the page shows the debug button for.</summary>
     public Func<bool> IsDebugMode = () => false;
+    /// <summary>CEquipment::GetAbilityRate(type) (uimasterydialog.cpp:1640-1654, :1739-1751): production reward count
+    /// (types 3-6 -> abilities 0x43, 0x47, 0x44, 0x48) and manufacturing mastery points (types 7-10 -> 0x45, 0x46, 0x49, 0x4a).</summary>
+    public Func<int, float> AbilityRate = _ => 0f;
     /// <summary>ShowSystemNotice(text, 1, 1) (FUN_1412751f0): the craft result's notice, also a chat line.</summary>
     public Action<string> Notice;
     /// <summary>The count the box's text input holds (GetInputText @0x141a04da0); "" without the box's movie.</summary>
@@ -803,14 +804,36 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     static string IngredientCountText(Func<string, string> common, int have, uint need) =>
         ClientFormat.Format(common(have < need ? "s_common_cur_max_ingredient_lack" : "s_common_cur_max_ingredient"), (uint)have, need);
 
-    /// <summary>CalcAdjustedItemCount (@0x140eb79b0): the reward count; the equipment ability rate is 0 (STILL-OPEN).</summary>
-    int AdjustedCount(MasteryRecipeTable.Recipe r, MasteryRecipeTable.Reward rew) =>
-        MasteryRecipeTable.IsProductionType(r.Type)
+    /// <summary>CalcAdjustedItemCount (@0x140eb79b0, uimasterydialog.cpp:1627-1657): reward count scaled by the production
+    /// equipment ability rate (types 3->0x43, 5->0x44, 4->0x47, 6->0x48), capped at +100%, via FUN_1406198a0.</summary>
+    public int AdjustedCount(MasteryRecipeTable.Recipe r, MasteryRecipeTable.Reward rew)
+    {
+        int count = MasteryRecipeTable.IsProductionType(r.Type)
             ? (int)MasteryRecipeTable.LuaGatheringRewardItemCount((uint)rew.Count, r.RequireMastery, MyMastery(r.Type))
             : rew.Count;
+        if (!Model.HasLocalPlayer) return count;
+        int ability = YieldAbilityType(r.Type);
+        float stat = ability != 0 ? AbilityRate(ability) : 0f;
+        return ScaleByRate(count, 1f + MathF.Min(stat, 1f));
+    }
 
-    /// <summary>FUN_140eb8120 (@0x140eb8120): the mastery points a craft gives; the equipment bonus is 0 (STILL-OPEN).</summary>
-    int RewardMasteryPoints(MasteryRecipeTable.Recipe r) => Model.HasLocalPlayer ? Table.Factor(r.Id, Data.Get(r.Type)) : 0;
+    /// <summary>FUN_140eb8120 (@0x140eb8120, uimasterydialog.cpp:1729-1754): mastery points scaled by the manufacturing
+    /// equipment ability rate (types 7->0x45, 8->0x46, 9->0x49, 10->0x4a) via ScaleByRate (gamerule.cpp:366).</summary>
+    public int RewardMasteryPoints(MasteryRecipeTable.Recipe r)
+    {
+        if (r == null || !Model.HasLocalPlayer) return 0;
+        int value = Table.Factor(r.Id, Data.Get(r.Type));
+        int ability = MasteryPointAbilityType(r.Type);
+        float bonus = ability != 0 ? AbilityRate(ability) : 0f;
+        return ScaleByRate(value, 1f + bonus);
+    }
+
+    /// <summary>SAType for CalcAdjustedItemCount (@0x140eb79b0): 3->0x43, 5->0x44, 4->0x47, 6->0x48.</summary>
+    public static int YieldAbilityType(int masteryType) => masteryType switch { 3 => 0x43, 5 => 0x44, 4 => 0x47, 6 => 0x48, _ => 0 };
+    /// <summary>SAType for FUN_140eb8120 (@0x140eb8120): 7->0x45, 8->0x46, 9->0x49, 10->0x4a.</summary>
+    public static int MasteryPointAbilityType(int masteryType) => masteryType switch { 7 => 0x45, 8 => 0x46, 9 => 0x49, 10 => 0x4a, _ => 0 };
+    /// <summary>FUN_1406198a0 (itemremakescrolldata.cpp:933) / ScaleByRate (gamerule.cpp:366): (int)(value * (double)rate + 1e-6).</summary>
+    public static int ScaleByRate(int value, float rate) => (int)(value * (double)rate + 1e-6);
 
     /// <summary>UpdateRecipePage (@0x140eb1770): the page of a recipe; kept, only the ingredient counts are refreshed.</summary>
     void UpdateRecipePage(int id, bool keep)

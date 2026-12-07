@@ -5549,18 +5549,12 @@ public partial class HudScene : Node, IUiStageHost
             hudModel.Notify(Ms2.Ui.StatusEvent.SkillTier);
     }
 
-    int ownWornCooldown, ownWornPushResist, ownWornRideSameSpeed, ownWornRideSpeed, ownWornSwimSpeed, ownWornMeratFee, ownWornMesoFee, ownWornLevel, ownWeaponMaterial;
+    int ownWornCooldown, ownWornPushResist, ownWornLevel, ownWeaponMaterial;
+    Dictionary<int, int> ownWornAbilities;
 
-    /// <summary>The kept worn part of the abilities <see cref="Ms2Godot.Net.LiveSession.OwnAbilityRate"/> reads, 0 for any other.</summary>
-    int OwnWorn(int type) => type switch
-    {
-        Ms2Godot.Player.RunXSameSpeedAbility => ownWornRideSameSpeed,
-        Ms2.Net.Replay.OwnMoveSpeed.SwimSpeedAbility => ownWornSwimSpeed,
-        Ms2Godot.Player.RunXSpeedAbility => ownWornRideSpeed,
-        RevivalPaidInputs.MeratFeeAbility => ownWornMeratFee,
-        RevivalPaidInputs.MesoFeeAbility => ownWornMesoFee,
-        _ => 0,
-    };
+    /// <summary>The kept worn part of any ability <see cref="Ms2Godot.Net.LiveSession.OwnAbilityRate"/> reads (CEquipment::m_abilities),
+    /// 0 when none is worn.</summary>
+    int OwnWorn(int type) => ownWornAbilities != null && ownWornAbilities.TryGetValue(type, out int v) ? v : 0;
     object ownWornEquips;
     int ownWornSlotDisable;     // the own buffs' itemSlotDisable the kept worn sums were taken with
 
@@ -5583,15 +5577,11 @@ public partial class HudScene : Node, IUiStageHost
         var buffs = ownBuffs;
         ownWornSlotDisable = buffs?.ItemSlotDisable ?? 0;
         var worn = Ms2.Ui.Items.WornEquipment.Abilities(info, t.Items, t.ItemModels, canUse, buffs != null ? buffs.IsItemSlotDisabled : null, t.SetItems);
+        ownWornAbilities = worn;
         ownWeaponMaterial = Ms2.Ui.Items.WornEquipment.Of(info, t.Items)?.WeaponMaterial(canUse) ?? 0;
         FieldAudio.OwnWeaponMaterial(ownWeaponMaterial);   // its hit sounds decode ahead
         ownWornCooldown = worn != null && worn.TryGetValue(0x23, out int v) ? v : 0;
         ownWornPushResist = worn != null && worn.TryGetValue(0x27, out int r) ? r : 0;
-        ownWornRideSameSpeed = worn != null && worn.TryGetValue(Ms2Godot.Player.RunXSameSpeedAbility, out int rs) ? rs : 0;
-        ownWornRideSpeed = worn != null && worn.TryGetValue(Ms2Godot.Player.RunXSpeedAbility, out int rx) ? rx : 0;
-        ownWornSwimSpeed = worn != null && worn.TryGetValue(Ms2.Net.Replay.OwnMoveSpeed.SwimSpeedAbility, out int sw) ? sw : 0;
-        ownWornMeratFee = worn != null && worn.TryGetValue(RevivalPaidInputs.MeratFeeAbility, out int mf) ? mf : 0;
-        ownWornMesoFee = worn != null && worn.TryGetValue(RevivalPaidInputs.MesoFeeAbility, out int sf) ? sf : 0;
         for (int i = 0; i < ownWornTiers.Length; i++)
             ownWornTiers[i] = worn != null && worn.TryGetValue(Ms2.Ui.Skills.SkillTierOptionTable.FirstAbility + i, out int tv) ? tv : 0;
     }

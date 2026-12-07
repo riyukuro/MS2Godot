@@ -372,4 +372,58 @@ public class MasteryControllerTests
         }
         Assert.That(rt.Errors, Is.Empty);
     }
+
+    [Test]
+    [GameData]
+    public void EquipmentAbilityRateScalesProductionYieldAndCraftMasteryPoints()
+    {
+        var d = DataSets.Dir();
+        var tables = new GameTables(new PackSet(d), "en");
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        var data = new MasteryData();
+        var rates = new Dictionary<int, float>();
+        var c = new MasteryController
+        {
+            Table = tables.MasteryRecipes,
+            Data = data,
+            World = () => model,
+            AbilityRate = type => rates.GetValueOrDefault(type),
+        };
+        var layout = new JsonObject
+        {
+            ["movie"] = "t", ["stage"] = new JsonObject { ["width"] = 800, ["height"] = 600 },
+            ["symbols"] = new JsonObject(), ["root"] = new JsonObject(),
+        };
+        new UiHost(new Player(new Runtime(), layout), c, model);
+
+        // Production types 3..6 -> abilities 0x43, 0x47, 0x44, 0x48 (capped at +100%, uimasterydialog.cpp:1640-1656)
+        foreach (var (mType, saType) in new[] { (3, 0x43), (4, 0x47), (5, 0x44), (6, 0x48) })
+        {
+            Assert.That(MasteryController.YieldAbilityType(mType), Is.EqualTo(saType));
+            var rec = tables.MasteryRecipes.Recipes(mType).FirstOrDefault(r => r.Rewards.Count > 0 && r.Rewards[0].Count > 0);
+            if (rec == null) continue;
+            var rew = new Ms2.Ui.Items.MasteryRecipeTable.Reward(rec.Rewards[0].ItemId, rec.Rewards[0].Rank, 10);
+            data.Exp[mType] = rec.RequireMastery;
+            rates.Clear();
+            int baseCount = c.AdjustedCount(rec, rew);
+            rates[saType] = 0.5f;
+            Assert.That(c.AdjustedCount(rec, rew), Is.EqualTo(MasteryController.ScaleByRate(baseCount, 1.5f)));
+            rates[saType] = 2.5f;
+            Assert.That(c.AdjustedCount(rec, rew), Is.EqualTo(MasteryController.ScaleByRate(baseCount, 2.0f)), "yield bonus capped at 1.0");
+        }
+
+        // Manufacturing types 7..10 -> abilities 0x45, 0x46, 0x49, 0x4a (uimasterydialog.cpp:1739-1753)
+        foreach (var (mType, saType) in new[] { (7, 0x45), (8, 0x46), (9, 0x49), (10, 0x4a) })
+        {
+            Assert.That(MasteryController.MasteryPointAbilityType(mType), Is.EqualTo(saType));
+            var rec = tables.MasteryRecipes.Recipes(mType).FirstOrDefault(r => tables.MasteryRecipes.Factor(r.Id, r.RequireMastery) > 0);
+            if (rec == null) continue;
+            data.Exp[mType] = rec.RequireMastery;
+            rates.Clear();
+            int basePts = c.RewardMasteryPoints(rec);
+            Assert.That(basePts, Is.GreaterThan(0));
+            rates[saType] = 0.25f;
+            Assert.That(c.RewardMasteryPoints(rec), Is.EqualTo(MasteryController.ScaleByRate(basePts, 1.25f)));
+        }
+    }
 }
