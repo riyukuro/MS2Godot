@@ -26,14 +26,13 @@ public sealed class VipGoodsShopDialogController : UiController
 
     readonly VipState state;
     readonly List<string> bindIds = new();
+    bool subscribed;
     int visibleGoodsCount;
     ulong lastTickMs;
 
     public VipGoodsShopDialogController(VipState state)
     {
         this.state = state;
-        state.GoodsListChanged += OnGoodsListChanged;
-        state.GoodsPurchased += OnGoodsPurchased;
         Unloaded += OnUnloaded;
     }
 
@@ -67,14 +66,27 @@ public sealed class VipGoodsShopDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Subscribe();
         Send(PremiumClubRequest.LoadGoods());
         if (state.GoodsReady) RefreshGoodsList();
     }
 
+    void Subscribe()
+    {
+        if (subscribed) return;
+        subscribed = true;
+        state.GoodsListChanged += OnGoodsListChanged;
+        state.GoodsPurchased += OnGoodsPurchased;
+    }
+
     void OnUnloaded()
     {
-        state.GoodsListChanged -= OnGoodsListChanged;
-        state.GoodsPurchased -= OnGoodsPurchased;
+        if (subscribed)
+        {
+            subscribed = false;
+            state.GoodsListChanged -= OnGoodsListChanged;
+            state.GoodsPurchased -= OnGoodsPurchased;
+        }
         ReleaseBindIds();
     }
 

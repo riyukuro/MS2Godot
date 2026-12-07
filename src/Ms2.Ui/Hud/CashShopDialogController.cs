@@ -26,16 +26,13 @@ public sealed class CashShopDialogController : UiController
 
     readonly CashMarketState state;
     readonly List<int> basket = new();
+    bool subscribed;
     int cash;
     int page = 1;
 
     public CashShopDialogController(CashMarketState state)
     {
         this.state = state;
-        state.SaleListChanged += OnSaleListChanged;
-        state.BalanceChanged += OnBalanceChanged;
-        state.InventoryPageChanged += OnInventoryPageChanged;
-        state.BuySucceeded += OnBuySucceeded;
         Unloaded += OnUnloaded;
     }
 
@@ -56,6 +53,7 @@ public sealed class CashShopDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Subscribe();
         cash = 0;
         page = 1;
         UpdatePageControls();
@@ -65,8 +63,20 @@ public sealed class CashShopDialogController : UiController
         Send(CashRequest.InventoryPage(page));
     }
 
+    void Subscribe()
+    {
+        if (subscribed) return;
+        subscribed = true;
+        state.SaleListChanged += OnSaleListChanged;
+        state.BalanceChanged += OnBalanceChanged;
+        state.InventoryPageChanged += OnInventoryPageChanged;
+        state.BuySucceeded += OnBuySucceeded;
+    }
+
     void OnUnloaded()
     {
+        if (!subscribed) return;
+        subscribed = false;
         state.SaleListChanged -= OnSaleListChanged;
         state.BalanceChanged -= OnBalanceChanged;
         state.InventoryPageChanged -= OnInventoryPageChanged;

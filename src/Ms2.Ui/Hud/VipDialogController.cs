@@ -24,14 +24,13 @@ public sealed class VipDialogController : UiController
     public override string TypeName => "VIPDialog";
 
     readonly VipState state;
+    bool subscribed;
     long lastVipEnd;
     bool lastIsVip;
 
     public VipDialogController(VipState state)
     {
         this.state = state;
-        state.ClaimedListChanged += OnClaimedListChanged;
-        state.BenefitClaimed += OnBenefitClaimed;
         Unloaded += OnUnloaded;
     }
 
@@ -57,6 +56,7 @@ public sealed class VipDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Subscribe();
         UpdateRemainTime();
         RefreshBenefitList();
         Send(PremiumClubRequest.LoadClaimedItems());
@@ -64,8 +64,18 @@ public sealed class VipDialogController : UiController
         lastIsVip = IsVip;
     }
 
+    void Subscribe()
+    {
+        if (subscribed) return;
+        subscribed = true;
+        state.ClaimedListChanged += OnClaimedListChanged;
+        state.BenefitClaimed += OnBenefitClaimed;
+    }
+
     void OnUnloaded()
     {
+        if (!subscribed) return;
+        subscribed = false;
         state.ClaimedListChanged -= OnClaimedListChanged;
         state.BenefitClaimed -= OnBenefitClaimed;
     }

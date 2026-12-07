@@ -28,16 +28,13 @@ public sealed class PcBangDialogController : UiController
     readonly List<object> rows = new();
     readonly List<object> getButtons = new();
     object giftList;
+    bool subscribed;
     ulong lastPlayTimeTickMs;
     ulong lastReceivableTickMs;
 
     public PcBangDialogController(PcBangState state)
     {
         this.state = state;
-        state.Changed += OnStateChanged;
-        state.StatusUpdated += OnStatusUpdated;
-        state.Played += OnPlayed;
-        state.RewardReceived += OnRewardReceived;
         Unloaded += OnUnloaded;
     }
 
@@ -61,6 +58,7 @@ public sealed class PcBangDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Subscribe();
         rows.Clear();
         getButtons.Clear();
         for (int i = 0; i < PlayBonusRowCount; i++)
@@ -83,12 +81,26 @@ public sealed class PcBangDialogController : UiController
         Host.Invoke(target, "addEventListener", "buttonClick", fn, false, 0, false);
     }
 
+    void Subscribe()
+    {
+        if (subscribed) return;
+        subscribed = true;
+        state.Changed += OnStateChanged;
+        state.StatusUpdated += OnStatusUpdated;
+        state.Played += OnPlayed;
+        state.RewardReceived += OnRewardReceived;
+    }
+
     void OnUnloaded()
     {
-        state.Changed -= OnStateChanged;
-        state.StatusUpdated -= OnStatusUpdated;
-        state.Played -= OnPlayed;
-        state.RewardReceived -= OnRewardReceived;
+        if (subscribed)
+        {
+            subscribed = false;
+            state.Changed -= OnStateChanged;
+            state.StatusUpdated -= OnStatusUpdated;
+            state.Played -= OnPlayed;
+            state.RewardReceived -= OnRewardReceived;
+        }
         rows.Clear();
         getButtons.Clear();
         giftList = null;
