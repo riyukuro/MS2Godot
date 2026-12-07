@@ -207,6 +207,7 @@ public partial class HudScene
         var c = homeResize = new HomeResizeDialogController
         {
             HasPlayer = () => hudModel.HasLocalPlayer,
+            Shutdown = () => live.ContentShutdown.IsShutdown(99),   // uihomeresizedialog.cpp:131
             Area = () => live.CubeMap?.Area ?? 0,
             Height = () => live.CubeMap?.Height ?? 0,
             Table = HousingExtend,

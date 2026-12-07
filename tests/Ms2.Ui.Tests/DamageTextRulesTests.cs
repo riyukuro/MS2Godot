@@ -77,6 +77,34 @@ public class DamageTextRulesTests
         Assert.That(DamageTextNames.TargetKindName(DamageTextNames.TargetKind(false), false), Is.EqualTo("Monster"), "an npc target");
     }
 
+    /// <summary>
+    /// UIDamageText observer mode (SetObserver / SetObservedId, uidamagetext.cpp:367-372, 386-398, 720-721):
+    /// 1) bUser becomes User when m_bObserver is true and a PC caster's character id matches m_nObservedId (even if hostile or forceApplyTarget bit 2);
+    /// 2) IsWithinShowDistance always passes in observer mode regardless of distance;
+    /// 3) diffScale and diffAlpha from OtherDamageForm are skipped in observer mode.
+    /// </summary>
+    [Test]
+    public void ObserverModeOverridesTargetDistanceAndOtherDamageStyle()
+    {
+        // bUser override: hostile PC caster normally yields Monster, but matching observedId under observer mode forces User
+        Assert.That(DamageTextNames.TargetUser(false, true, true, 0, observer: false, observedId: 500, casterCharacterId: 500), Is.False);
+        Assert.That(DamageTextNames.TargetUser(false, true, true, 0, observer: true, observedId: 500, casterCharacterId: 500), Is.True);
+        Assert.That(DamageTextNames.TargetUser(false, true, false, 2, observer: true, observedId: 500, casterCharacterId: 500), Is.True);
+        Assert.That(DamageTextNames.TargetUser(false, true, true, 0, observer: true, observedId: 500, casterCharacterId: 600), Is.False);
+        Assert.That(DamageTextNames.TargetUser(false, true, true, 0, observer: true, observedId: 0, casterCharacterId: 0), Is.False);
+
+        // IsWithinShowDistance: observer mode ignores distance cap
+        Assert.That(DamageTextNames.WithinShowDistance(observer: false, targetMe: false, distance: 3000f, showDistance: 1500f), Is.False);
+        Assert.That(DamageTextNames.WithinShowDistance(observer: true, targetMe: false, distance: 3000f, showDistance: 1500f), Is.True);
+        Assert.That(DamageTextNames.WithinShowDistance(observer: false, targetMe: true, distance: 3000f, showDistance: 1500f), Is.True);
+
+        // OtherDamageStyle: observer mode skips diffScale (bit 1) and diffAlpha (bit 2)
+        var normalOther = DamageTextNames.OtherDamageStyle(mine: false, mySummon: false, observer: false, otherForm: 3, baseScale: 1f, otherScale: 0.7f, otherAlpha: 0.5f);
+        Assert.That(normalOther, Is.EqualTo((0.7f, 0.5f)));
+        var observerOther = DamageTextNames.OtherDamageStyle(mine: false, mySummon: false, observer: true, otherForm: 3, baseScale: 1f, otherScale: 0.7f, otherAlpha: 0.5f);
+        Assert.That(observerOther, Is.EqualTo((1f, -1f)));
+    }
+
     [Test]
     public void FactoryPicks()
     {

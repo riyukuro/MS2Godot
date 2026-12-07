@@ -110,6 +110,7 @@ public partial class HudScene
             {
                 MesoBook = live.MesoMarket,
                 Table = t.BlackMarket,
+                ContentShutdown = () => live.ContentShutdown.IsShutdown(7),   // uiblackmarketdialog.cpp:154
                 ServerTime = () => live.GameSession?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
                 OwnAccountId = () => Ms2Godot.Flow.Session.Chosen?.User?.AccountId ?? 0,
                 FeatureEnabled = hudModel.IsFeatureEnabled,

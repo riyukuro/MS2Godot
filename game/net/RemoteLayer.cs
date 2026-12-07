@@ -1706,12 +1706,11 @@ public sealed partial class RemoteLayer : Node3D
     /// WorldService::FUN_141bc3560's tomb loop (worldservice_1.cpp:9319-9375), run from the world tick only while an area is
     /// registered: every other PC's standing tomb, at its node's place in client space (z up, unrotated: PC::FUN_14165cac0 places
     /// it at the PC); each hit sends the Tombstone request (0x2A). A tomb is skipped while its PC is hostile to the local player
-    /// (TombTagPass.HostileInField of the field's pkMode, read once per field), after the tomb's hit sound
+    /// (PC::vfunc_122 @0x14165f5d0 via <see cref="PcHostileToOwn(Remote)"/>), after the tomb's hit sound
     /// (<see cref="PlayTagHitSound"/>).
     /// </summary>
     void RunTombTags()
     {
-        bool hostile = Ms2.Ui.Hud.TombTagPass.HostileInField(FieldPkMode());
         int n = 0;
         foreach (var (id, r) in users)
         {
@@ -1719,7 +1718,7 @@ public sealed partial class RemoteLayer : Node3D
             if (tomb == null || !IsInstanceValid(tomb) || !tomb.IsInsideTree() || tomb.State == null) continue;
             if (n == tombTargets.Length) Array.Resize(ref tombTargets, n * 2);
             var g = tomb.GlobalPosition;
-            tombTargets[n++] = new Ms2.Ui.Hud.TombTarget(id, hostile, tomb.State, new System.Numerics.Vector3(g.X, -g.Z, g.Y), System.Numerics.Vector3.Zero);
+            tombTargets[n++] = new Ms2.Ui.Hud.TombTarget(id, PcHostileToOwn(r), tomb.State, new System.Numerics.Vector3(g.X, -g.Z, g.Y), System.Numerics.Vector3.Zero);
         }
         int hits = TombTags.Run(new ReadOnlySpan<Ms2.Ui.Hud.TombTarget>(tombTargets, 0, n), tombHits);
         Array.Clear(tombTargets, 0, n);

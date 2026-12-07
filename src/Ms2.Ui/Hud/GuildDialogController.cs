@@ -1953,7 +1953,7 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
 
     /// <summary>ShowChampionGuildConfirm (@0x141974930, :2878): FormatStringId(0x3fa, the season's name, the guild's name) in a type
     /// 0x1f box tagged checkChampionGuild, button preset 2, check box common 0x9d0 set, no agreement.</summary>
-    void ShowChampionGuildConfirm()
+    public void ShowChampionGuildConfirm()
     {
         var box = MessageBoxQueue.Create(0x1f, ClientFormat.Format(Common(0x3fa), Book.GetSeason().Name ?? "", Book.GuildName), this, "checkChampionGuild");
         box.SetButtonPreset(2);

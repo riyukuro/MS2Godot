@@ -84,17 +84,43 @@ public static class DamageTextNames
     };
 
     /// <summary>
-    /// A hit's bUser (UIDamageText::FUN_141911e90, uidamagetext.cpp:356-372), the <see cref="TargetKindName"/> flag: User when
-    /// the target is the own PC; else, for a PC caster, User only when the target is not hostile to it
+    /// A hit's bUser (UIDamageText::FUN_141911e90, uidamagetext.cpp:356-373), the <see cref="TargetKindName"/> flag: User when
+    /// the target is the own PC; else, for a PC caster, User when the target is not hostile to it
     /// (pTarget->vfunc_122(pCaster) == 0, <paramref name="hostile"/>) and the caster's forceApplyTarget
-    /// (AdditionalCliList::GetForceApplyTarget, additionalcli_2.cpp:593) has no bit 2; any other caster gives User.
-    /// STILL-OPEN: the observer's observed PC (m_bObserver, :366-371), as observer mode is not ported.
+    /// (AdditionalCliList::GetForceApplyTarget, additionalcli_2.cpp:593) has no bit 2 — unless observer mode
+    /// (<paramref name="observer"/>, m_bObserver) is on and the PC caster's character id matches
+    /// <paramref name="observedId"/> (m_nObservedId, uidamagetext.cpp:367-372), which forces User; any other caster gives User.
     /// </summary>
-    public static bool TargetUser(bool targetMe, bool casterPc, bool hostile, int casterForceApplyTarget)
+    public static bool TargetUser(bool targetMe, bool casterPc, bool hostile, int casterForceApplyTarget,
+        bool observer = false, long observedId = 0, long casterCharacterId = 0)
     {
         if (targetMe) return true;
         if (!casterPc) return true;
-        return !hostile && (casterForceApplyTarget & 2) == 0;
+        bool user = !hostile && (casterForceApplyTarget & 2) == 0;
+        if (observer && observedId != 0 && casterCharacterId == observedId) user = true;
+        return user;
+    }
+
+    /// <summary>
+    /// UIDamageText::IsWithinShowDistance (@0x1419141a0, uidamagetext.cpp:715-731) for a PCBase target: observer mode
+    /// (<paramref name="observer"/>, m_bObserver) always returns true (:720-721); otherwise the target must be the local
+    /// player or within <paramref name="showDistance"/> (DamageDistance).
+    /// </summary>
+    public static bool WithinShowDistance(bool observer, bool targetMe, float distance, float showDistance) =>
+        observer || targetMe || distance <= showDistance;
+
+    /// <summary>
+    /// UIDamageText::FUN_141911e90's diffScale / diffAlpha (uidamagetext.cpp:386-398): skipped while observer mode
+    /// (<paramref name="observer"/>, m_bObserver) is active, or for the player's own damage or own pet; otherwise
+    /// OtherDamageForm bit 1 scales by <paramref name="otherScale"/> and bit 2 sets alpha to <paramref name="otherAlpha"/>.
+    /// </summary>
+    public static (float Scale, float Alpha) OtherDamageStyle(bool mine, bool mySummon, bool observer, int otherForm,
+        float baseScale, float otherScale, float otherAlpha)
+    {
+        if (observer || mine || mySummon) return (baseScale, -1f);
+        float scale = (otherForm & 1) != 0 ? baseScale * otherScale : baseScale;
+        float alpha = (otherForm & 2) != 0 ? otherAlpha : -1f;
+        return (scale, alpha);
     }
 
     /// <summary>FUN_141914890 (@0x141914890): the value of a gain, type 0 exp and 1 meso the number, 2 item "+" and the count.</summary>

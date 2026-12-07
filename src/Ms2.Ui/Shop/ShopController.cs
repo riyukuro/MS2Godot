@@ -77,8 +77,11 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
     public Func<long, bool> IsSummonedPet = _ => false;
     /// <summary>FUN_140c8dab0(GetInstrumentManager()) (uishopdialog.cpp:2100): uid of the score currently playing.</summary>
     public Func<long> PlayingScoreUid = () => 0;
-    /// <summary>CContentShutdown::Get(10) (uishopdialog.cpp:2080): shop content shutdown flag.</summary>
-    public bool ShopShutdown;
+    bool shopShutdown;
+    /// <summary>CContentShutdown::Get(10) (uishopdialog.cpp:2080): live shop content shutdown lookup.</summary>
+    public Func<bool> ShopShutdownCheck;
+    /// <summary>CContentShutdown::Get(10) (uishopdialog.cpp:2080): shop content shutdown flag (live when <see cref="ShopShutdownCheck"/> is set).</summary>
+    public bool ShopShutdown { get => shopShutdown || ShopShutdownCheck?.Invoke() == true; set => shopShutdown = value; }
     /// <summary>CGameEventValueSaleItemsRestricted (uishopdialog.cpp:2109): item restricted from selling.</summary>
     public Func<int, bool> IsSaleRestricted = _ => false;
     /// <summary>ShowSystemNotice(text, 1, 1) (uishopdialog.cpp:1767, :1864, :2085).</summary>
