@@ -320,7 +320,9 @@ public partial class HudScene
     /// <summary>The item colour dialog's controller with the host-set parts. STILL-OPEN: see <see cref="ItemColoringDialogController"/>.</summary>
     ItemColoringDialogController CreateItemColoring(Ms2Godot.Net.LiveSession live)
     {
-        var c = new ItemColoringDialogController
+        var achieveLock = ItemColoringPayload.AchieveLock(live.Achieves);
+        ItemColoringDialogController cRef = null;
+        var c = cRef = new ItemColoringDialogController
         {
             Sales = live.BeautySales,
             PlayerLevel = () => live.Me.User?.Level ?? 0,
@@ -331,6 +333,15 @@ public partial class HudScene
             EquippedRows = () => OwnColoringRows(live),
             FeePriceText = (fee, amount) => ColoringShop(live).PriceText(fee.Type, fee.ItemId, (uint)amount, fee.IconTag),   // GetFeePriceText @0x14134a220
             NotEnough = fee => ColoringShop(live).ShowLackCurrency(fee.Type, fee.ItemId, 0),                          // FUN_14134a2e0 @0x14134a2e0
+            IsFeatureEnabled = hudModel.IsFeatureEnabled,
+            IsPaletteColorLocked = (pal, col) => ItemColoringPayload.IsPaletteColorLocked(hudModel.Tables.ColorPalettes, pal, col, achieveLock),
+            // FUN_140f32290 / FUN_140f328a0 (unit_140f32290_charactercustomizepayloadwriters.cpp:99-176)
+            CurrentItemData = () => cRef.Customize is ItemColoringOwnCustomize own
+                ? ItemColoringPayload.BuildCurrentItem(own, hudModel.Tables, hudModel.IsFeatureEnabled, achieveLock)
+                : null,
+            ResetItemData = () => cRef.Customize is ItemColoringOwnCustomize own
+                ? ItemColoringPayload.BuildResetItem(own, hudModel.Tables, hudModel.IsFeatureEnabled, achieveLock)
+                : null,
         };
         c.NoticeText += SystemNoticeText;
         return c;

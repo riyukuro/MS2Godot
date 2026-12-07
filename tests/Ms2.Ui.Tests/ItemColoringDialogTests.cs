@@ -312,4 +312,180 @@ public class ItemColoringDialogTests
         Assert.That(left, Is.EqualTo(1), "RequestClose with the save button off leaves");
         Assert.That(r.Closed, Is.EqualTo(0), "through Left, not a direct close");
     }
+
+    sealed class TestAvatar : IBeautyAvatar
+    {
+        public readonly List<EquipItem> Items = new();
+        public IReadOnlyList<EquipItem> Worn => Items;
+        public EquipItem Clone(EquipItem item) => new()
+        {
+            Id = item.Id, Uid = item.Uid, Slot = item.Slot, Rarity = item.Rarity, Amount = item.Amount,
+            Color = item.Color, Appearance = item.Appearance?.ToArray(),
+        };
+        public void Equip(EquipItem item)
+        {
+            Items.RemoveAll(x => x.Uid == item.Uid || x.Slot == item.Slot);
+            Items.Add(item);
+        }
+        public void Unequip(EquipItem item) => Items.RemoveAll(x => x.Uid == item.Uid);
+        public readonly int[] Skin = new int[2];
+        public bool IsRealItem(EquipItem item) => item.Uid > 0;
+        public int GetSkinColor(int index) => (uint)index < 2 ? Skin[index] : 0;
+        public void SetSkinColor(int index, int color) { if ((uint)index < 2) Skin[index] = color; }
+        public void SetSlotHidden(EquipSlot slot, bool hidden) { }
+    }
+
+    /// <summary>
+    /// PreviewItem (@0x1419b02c0, client/ms2/uiitemcoloringdialog.cpp:986-990) calls FUN_140f32290 -> buildCurrentItem to
+    /// populate the dye swatch list, and OnClickReset (:508-509) calls FUN_140f328a0(n=6) -> buildResetItem to restore the
+    /// swatch selection. Without CurrentItemData / ResetItemData wired, selecting a worn item leaves the swatch list empty.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void PreviewItemPopulatesColorListAndResetRestoresSelection()
+    {
+        Packs();
+        var tables = new GameTables(packs, "en");
+        // Find a real dyeable item in this dataset (works on both KMS and GMS2 tables)
+        Ms2.Ui.Items.ItemData dyeItem = null;
+        Ms2.Ui.Items.ItemModelTable.Model dyeModel = null;
+        IReadOnlyList<Ms2.Ui.Items.ColorPaletteTable.Color> rows = null;
+        for (int id = 11400001; id <= 11400500 && dyeItem == null; id++)
+        {
+            var d = tables.Items.Get(id);
+            if (d == null) continue;
+            var m = tables.ItemModels.ForItem(d);
+            if (m is not { ColorEnabled: true } || m.Palette == 0) continue;
+            var r = tables.ColorPalettes.Rows(m.Palette);
+            if (r.Count < 2) continue;
+            dyeItem = d; dyeModel = m; rows = r;
+        }
+        Assert.That(dyeItem, Is.Not.Null, "dataset must have at least one dyeable item with >= 2 palette colours");
+
+        static Rgba FromWord(uint w) => new((byte)w, (byte)(w >> 8), (byte)(w >> 16), (byte)(w >> 24));
+        var c0 = rows![0];
+        var c1 = rows[1];
+        const long uid = 420001;
+        var avatar = new TestAvatar();
+        avatar.Items.Add(new EquipItem
+        {
+            Id = dyeItem!.Id,
+            Uid = uid,
+            Slot = EquipSlot.CL,
+            Amount = 1,
+            Color = new EquipColor(FromWord(c0.Ch0), FromWord(c0.Ch1), FromWord(c0.Ch2), c0.ColorSN, c0.PaletteId),
+        });
+        var cust = new BeautyCustomize(avatar);
+        var own = new ItemColoringOwnCustomize(cust, tables.ColorPalettes, _ => dyeModel!.FirstSlotType == 2);
+
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        var ctrl = new ItemColoringDialogController
+        {
+            Customize = own,
+            ItemName = id => tables.ItemName(id) ?? ("item" + id),
+            FeePriceText = (_, a) => "p" + a,
+            EquippedRows = () => new[] { new ColoringRow(uid, dyeItem.Id, tables.ItemName(dyeItem.Id) ?? "dye", "") },
+        };
+        var (rt, p) = src.Open(ctrl.Movie, r => r.Budget = 20_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        p.Translate = k => k.TrimStart('$');
+        var host = new UiHost(p, ctrl, model);
+        Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 10; i++) p.Tick();
+
+        ctrl.OnPacket(Rig.Open());
+        for (int i = 0; i < 5; i++) p.Tick();
+
+        ctrl.SelectItem(uid, 0);
+        for (int i = 0; i < 5; i++) p.Tick();
+
+        var colorPanel = host.Child("m_customColorDetail") ?? host.Child("m_customColor");
+        Assert.That(colorPanel, Is.Not.Null, "movie has colour picker panel");
+        var colorList = host.Get(colorPanel, "m_colorList");
+        Assert.That(colorList, Is.Not.Null, "colour panel has m_colorList");
+        var dp = host.Get(colorList, "dataProvider");
+        Assert.That(dp, Is.Not.Null, "buildCurrentItem populates m_colorList.dataProvider");
+        int count = (int)Rt.ToNumber(host.Get(dp, "length"));
+        Assert.That(count, Is.GreaterThanOrEqualTo(rows.Count), "all palette swatches are listed");
+        Assert.That((int)Rt.ToNumber(host.Get(colorList, "selectedIndex")), Is.EqualTo(0), "matches worn colour index 0");
+
+        // Select a second palette swatch via m_colorList (firing OnChangeColor from Flash) and verify reset restores index 0
+        host.Set(colorList, "selectedIndex", 1);
+        for (int i = 0; i < 5; i++) p.Tick();
+        Assert.That(own.IsEditItemColorChanged, Is.True, "selecting swatch 1 dyes the edit item via OnChangeColor");
+        Assert.That((int)Rt.ToNumber(host.Get(colorList, "selectedIndex")), Is.EqualTo(1));
+
+        ctrl.OnCallback("OnClickReset", Array.Empty<object>());
+        for (int i = 0; i < 5; i++) p.Tick();
+        Assert.That(own.IsEditItemColorChanged, Is.False,
+            $"reset restores the original colour (c0={c0}, c1={c1}, edit={own.EditItem?.Color}, idx={Rt.ToNumber(host.Get(colorList, "selectedIndex"))})");
+        Assert.That((int)Rt.ToNumber(host.Get(colorList, "selectedIndex")), Is.EqualTo(0), "buildResetItem restores selection");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// FUN_140f32290 (unit_140f32290_charactercustomizepayloadwriters.cpp:103-107) -> FUN_140f327a0 -> FUN_140f33570:
+    /// an avatar colour item (WornEquipment.AvatarColorItemId = 0x9a1d21) selected via SelectId has EditItemUid == 0
+    /// and EditItem == null, and must still build both buildCurrentItem and buildResetItem payloads from skin colours 0 and 1.
+    /// GMS2 data has no item 10100001 (companion: <see cref="Gms2AvatarColorItemReturnsNullWhenItemAbsent"/>).
+    /// </summary>
+    [GameData("kms")]
+    [Test]
+    public void AvatarColorItemBuildsCurrentAndResetPayloadsWithoutWornItem()
+    {
+        Packs();
+        var tables = new GameTables(packs, "en");
+        var data = tables.Items.Get(Ms2.Ui.Items.WornEquipment.AvatarColorItemId);
+        Assert.That(data, Is.Not.Null, "KMS dataset has avatar colour item 0x9a1d21");
+        var model = tables.ItemModels.ForItem(data);
+        Assert.That(model, Is.Not.Null);
+        var rows = tables.ColorPalettes.Rows(model!.Palette);
+        Assert.That(rows.Count, Is.GreaterThanOrEqualTo(2), "avatar colour palette has swatches");
+
+        var pick = rows[1];
+        var avatar = new TestAvatar();
+        avatar.Skin[0] = unchecked((int)pick.Ch0);
+        avatar.Skin[1] = unchecked((int)pick.Ch1);
+        var cust = new BeautyCustomize(avatar) { IsAvatarColorId = id => id == Ms2.Ui.Items.WornEquipment.AvatarColorItemId };
+        cust.SelectId(Ms2.Ui.Items.WornEquipment.AvatarColorItemId);
+        var own = new ItemColoringOwnCustomize(cust, tables.ColorPalettes, _ => false);
+
+        Assert.That(own.EditItemUid, Is.EqualTo(0));
+        Assert.That(own.EditItem, Is.Null);
+        Assert.That(own.EditItemId, Is.EqualTo(Ms2.Ui.Items.WornEquipment.AvatarColorItemId));
+
+        var current = ItemColoringPayload.BuildCurrentItem(own, tables);
+        Assert.That(current, Is.Not.Null, "BuildCurrentItem must succeed for avatar colour item with EditItemUid == 0");
+        Assert.That(current!["color0"], Is.EqualTo(pick.Ch0));
+        Assert.That(current["color2"], Is.EqualTo(pick.Ch1));
+        Assert.That(current["colorSelectedIndex"], Is.EqualTo(1));
+        var list = current["color"] as List<Dictionary<string, object>>;
+        Assert.That(list, Is.Not.Null);
+        Assert.That(list!.Count, Is.EqualTo(rows.Count));
+        Assert.That(current["optionflag"], Is.EqualTo(0));
+
+        var reset = ItemColoringPayload.BuildResetItem(own, tables);
+        Assert.That(reset, Is.Not.Null, "BuildResetItem must succeed for avatar colour item with EditItemUid == 0");
+        Assert.That(reset!["color0"], Is.EqualTo(pick.Ch0));
+        Assert.That(reset["color2"], Is.EqualTo(pick.Ch1));
+        Assert.That(reset["colorSelectedIndex"], Is.EqualTo(1));
+    }
+
+    /// <summary>GMS2 companion for <see cref="AvatarColorItemBuildsCurrentAndResetPayloadsWithoutWornItem"/>:
+    /// GMS2 data has no item 10100001 (CreateLookTests), so BuildCurrentItem/BuildResetItem return null cleanly.</summary>
+    [GameData("gms2")]
+    [Test]
+    public void Gms2AvatarColorItemReturnsNullWhenItemAbsent()
+    {
+        Packs();
+        var tables = new GameTables(packs, "en");
+        Assert.That(tables.Items.Get(Ms2.Ui.Items.WornEquipment.AvatarColorItemId), Is.Null);
+        var avatar = new TestAvatar();
+        var cust = new BeautyCustomize(avatar) { IsAvatarColorId = id => id == Ms2.Ui.Items.WornEquipment.AvatarColorItemId };
+        cust.SelectId(Ms2.Ui.Items.WornEquipment.AvatarColorItemId);
+        var own = new ItemColoringOwnCustomize(cust, tables.ColorPalettes, _ => false);
+
+        Assert.That(ItemColoringPayload.BuildCurrentItem(own, tables), Is.Null);
+        Assert.That(ItemColoringPayload.BuildResetItem(own, tables), Is.Null);
+    }
 }

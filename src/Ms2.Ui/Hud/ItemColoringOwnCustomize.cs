@@ -29,6 +29,10 @@ public sealed class ItemColoringOwnCustomize : IItemColoringCustomize
     public bool HasEditItem => cust.EditItemUid != 0;
     public long EditItemUid => cust.EditItemUid;
     public int EditItemId => cust.EditItemId;
+    /// <summary>The worn item currently selected on the underlying <see cref="BeautyCustomize"/>.</summary>
+    public EquipItem EditItem => cust.WornEditItem();
+    /// <summary>Avatar skin colour channel (0 or 1) for avatar-colour items.</summary>
+    public int GetSkinColor(int index) => cust.GetSkinColor(index);
     public bool HasChanges => cust.HasChanges;
     public bool IsEditItemColorChanged => cust.IsEditItemColorChanged;
     public void SelectUid(long uid) => cust.SelectUid(uid);

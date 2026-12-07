@@ -1,0 +1,243 @@
+using Ms2.Net.Packets;
+using Ms2.Ui.Items;
+
+namespace Ms2.Ui.Hud;
+
+/// <summary>
+/// The AS3 colour payloads for <see cref="ItemColoringDialogController"/> (buildCurrentItem / buildResetItem):
+/// FUN_140f32290, FUN_140f328a0, GetItemColors, FUN_140f33950, FUN_140f33d80 and FUN_140f33400
+/// (unnamed/unit_140f32290_charactercustomizepayloadwriters.cpp:99-509), plus achievement-locked colour checks
+/// FUN_140f026f0 / FUN_140f02790 / IsPaletteColorLocked (client/ms2/uibeautyshopstyledialog.cpp:685-754).
+/// </summary>
+public static class ItemColoringPayload
+{
+    /// <summary>Pack an EquipColor channel Rgba(B, G, R, A) back into the ARGB uint word used by ColorPaletteTable and AS3.</summary>
+    static uint Word(Rgba c) => (uint)(c.B | (c.G << 8) | (c.R << 16) | (c.A << 24));
+
+    /// <summary>
+    /// FUN_140f02790 (@0x140f02790, client/ms2/uibeautyshopstyledialog.cpp:694-706): returns (Found, Locked).
+    /// When achieveId == 0, returns (true, false). When achieveId &gt; 0 and Find(achieveId) is null, returns (false, false)
+    /// (colour hidden from the list). Otherwise Locked is !IsBeforeStartGrade(achieveId, grade).
+    /// </summary>
+    public static Func<int, int, (bool Found, bool Locked)> AchieveLock(AchieveBook achieves) =>
+        (achieveId, grade) =>
+        {
+            if (achieveId <= 0) return (true, false);
+            if (achieves?.Find(achieveId) is not { } a) return (false, false);
+            // CAchieveManager::IsBeforeStartGrade (achievemanager.cpp:447): StartGrade > grade means unlocked
+            return (true, a.StartGrade <= grade);
+        };
+
+    /// <summary>IsPaletteColorLocked (@0x140f02a80, client/ms2/uibeautyshopstyledialog.cpp:748-754).</summary>
+    public static bool IsPaletteColorLocked(ColorPaletteTable palettes, uint palette, uint colorSN,
+        Func<int, int, (bool Found, bool Locked)> achieveLock = null)
+    {
+        if (palettes == null || palette == 0) return false;
+        var row = palettes.BySN((int)palette, (int)colorSN);
+        if (row == null || row.AchieveId <= 0 || achieveLock == null) return false;
+        var (found, locked) = achieveLock(row.AchieveId, row.AchieveGrade);
+        return found && locked;
+    }
+
+    /// <summary>
+    /// UIItemColoringDialog::PreviewItem (@0x1419b02c0, client/ms2/uiitemcoloringdialog.cpp:986-990):
+    /// FUN_140f32290(obj, spData, m_268, nFlags=3, n=0xf, bColor=false).
+    /// </summary>
+    public static IDictionary<string, object> BuildCurrentItem(ItemColoringOwnCustomize cust, GameTables tables,
+        Func<int, bool> featureEnabled = null, Func<int, int, (bool Found, bool Locked)> achieveLock = null)
+    {
+        if (cust == null || tables == null) return null;
+        int itemId = cust.EditItemId;
+        if (itemId == 0) return null;
+        bool isAvatarColor = itemId == WornEquipment.AvatarColorItemId;
+        var worn = isAvatarColor ? null : cust.EditItem;
+        if (!isAvatarColor && worn == null) return null;
+        var data = tables.Items.Get(itemId);
+        if (data == null) return null;
+        var model = tables.ItemModels.ForItem(data);
+        var obj = new Dictionary<string, object>();
+        // nFlags & 1 (unit_140f32290_charactercustomizepayloadwriters.cpp:101-113)
+        if (isAvatarColor)
+        {
+            // FUN_140f327a0 -> FUN_140f33570: avatar colour item reads skin colours directly without a worn EquipItem
+            uint c1 = unchecked((uint)cust.GetSkinColor(0));
+            uint c2 = unchecked((uint)cust.GetSkinColor(1));
+            WriteColorPayload(obj, c1, c2, itemId, model, model?.Palette ?? 0, tables.ColorPalettes, 0xf, featureEnabled, achieveLock);
+        }
+        else if (model is { ColorEnabled: true })
+        {
+            WriteEditItemColors(obj, worn, cust, model, tables.ColorPalettes, 0xf, featureEnabled, achieveLock);
+        }
+        // nFlags & 2 (unit_140f32290_charactercustomizepayloadwriters.cpp:114-121): dye workshop has no morph options
+        obj["option"] = new Dictionary<string, object>();
+        obj["optionflag"] = 0;
+        return obj;
+    }
+
+    /// <summary>
+    /// UIItemColoringDialog::OnClickReset (@0x1419acfb0, client/ms2/uiitemcoloringdialog.cpp:508-509):
+    /// FUN_140f328a0(m_268, obj, n=6).
+    /// </summary>
+    public static IDictionary<string, object> BuildResetItem(ItemColoringOwnCustomize cust, GameTables tables,
+        Func<int, bool> featureEnabled = null, Func<int, int, (bool Found, bool Locked)> achieveLock = null)
+    {
+        if (cust == null || tables == null) return null;
+        int itemId = cust.EditItemId;
+        if (itemId == 0) return null;
+        bool isAvatarColor = itemId == WornEquipment.AvatarColorItemId;
+        var worn = isAvatarColor ? null : cust.EditItem;
+        if (!isAvatarColor && worn == null) return null;
+        var data = tables.Items.Get(itemId);
+        if (data == null) return null;
+        var model = tables.ItemModels.ForItem(data);
+        if (model == null) return null;
+        var obj = new Dictionary<string, object>();
+        if (isAvatarColor)
+        {
+            uint c1 = unchecked((uint)cust.GetSkinColor(0));
+            uint c2 = unchecked((uint)cust.GetSkinColor(1));
+            WriteColorPayload(obj, c1, c2, itemId, model, model.Palette, tables.ColorPalettes, 6, featureEnabled, achieveLock);
+        }
+        else
+        {
+            WriteEditItemColors(obj, worn, cust, model, tables.ColorPalettes, 6, featureEnabled, achieveLock);
+        }
+        return obj;
+    }
+
+    /// <summary>FUN_140f328a0 (@0x140f328a0) + GetItemColors (@0x140f337a0, :161-176, :351-372).</summary>
+    static void WriteEditItemColors(IDictionary<string, object> obj, EquipItem worn, ItemColoringOwnCustomize cust,
+        ItemModelTable.Model model, ColorPaletteTable palettes, int nFlags,
+        Func<int, bool> featureEnabled, Func<int, int, (bool Found, bool Locked)> achieveLock)
+    {
+        uint c1, c2;
+        if (worn.Id == WornEquipment.AvatarColorItemId)
+        {
+            c1 = unchecked((uint)cust.GetSkinColor(0));
+            c2 = unchecked((uint)cust.GetSkinColor(1));
+        }
+        else
+        {
+            c1 = Word(worn.Color.Primary);
+            c2 = Word(worn.Color.Tertiary);
+        }
+        WriteColorPayload(obj, c1, c2, worn.Id, model, model.Palette, palettes, nFlags, featureEnabled, achieveLock);
+    }
+
+    /// <summary>FUN_140f33d80 (@0x140f33d80, unit_140f32290_charactercustomizepayloadwriters.cpp:445-509).</summary>
+    internal static void WriteColorPayload(IDictionary<string, object> obj, uint color1, uint color2, int itemId,
+        ItemModelTable.Model model, int paletteId, ColorPaletteTable palettes, int nFlags,
+        Func<int, bool> featureEnabled, Func<int, int, (bool Found, bool Locked)> achieveLock)
+    {
+        if (model == null) return;
+        int bDetail = model.ColorEnabled ? 1 : 0;              // FUN_14053ec70()->FUN_140547190()
+        int bColor2 = model.FirstSlotType != 3 ? 1 : 0;        // GetFirstGroupType() != 3
+        var colors = new List<Dictionary<string, object>>();
+        int selected = -1;
+        bool build = (nFlags & 1) != 0;
+        bool lockFeature = featureEnabled?.Invoke(0xb7) == true;
+
+        var paletteRows = palettes?.Rows(paletteId) ?? Array.Empty<ColorPaletteTable.Color>();
+        if (paletteRows.Count > 0)
+            AppendPalette(colors, ref selected, color1, color2, itemId, model, paletteId, paletteRows, build, lockFeature, achieveLock);
+
+        bool buildHair = (nFlags & 8) != 0;
+        if (lockFeature)
+        {
+            int selected2 = -1;
+            int hairPalette = ItemColoringOwnCustomize.HairPalette;   // FUN_140f02bc0() = 100000000
+            var hairRows = palettes?.Rows(hairPalette) ?? Array.Empty<ColorPaletteTable.Color>();
+            if (hairRows.Count > 0)
+                AppendPalette(colors, ref selected2, color1, color2, itemId, model, hairPalette, hairRows, buildHair, lockFeature, achieveLock);
+            if (selected == -1 && selected2 >= 0)
+                selected = selected2 + paletteRows.Count;
+        }
+
+        if ((nFlags & 2) != 0)
+        {
+            int detail = bDetail != 0 && selected == -1 ? 1 : 0;
+            obj["color0"] = color1;
+            obj["color2"] = color2;
+            obj["colorDetail"] = detail;
+            obj["colorSelectedIndex"] = selected;
+        }
+        if ((nFlags & 4) != 0)
+        {
+            obj["colorDetailEnable"] = bDetail;
+            obj["color2enable"] = bColor2;
+        }
+        if ((nFlags & 1) != 0)
+        {
+            obj["colorSelectedIndex"] = selected;
+            obj["color"] = colors;
+            if (model.MultiColor)
+            {
+                var multi = new List<Dictionary<string, object>>(model.DefaultColors.Count);
+                for (int i = 0; i < model.DefaultColors.Count; i++)
+                    multi.Add(new Dictionary<string, object> { ["label"] = i, ["idx"] = model.DefaultColors[i] });
+                obj["multiColorCount"] = model.DefaultColors.Count;
+                obj["multiColorList"] = multi;
+            }
+        }
+    }
+
+    /// <summary>FUN_140f33950 (@0x140f33950) + FUN_140f33400 (@0x140f33400, :300-318, :376-441).</summary>
+    static void AppendPalette(List<Dictionary<string, object>> arr, ref int selected, uint color1, uint color2,
+        int itemId, ItemModelTable.Model model, int paletteId, IReadOnlyList<ColorPaletteTable.Color> rows,
+        bool build, bool lockFeature, Func<int, int, (bool Found, bool Locked)> achieveLock)
+    {
+        bool avatarColor = itemId == WornEquipment.AvatarColorItemId;
+        bool eyeItem = model.FirstSlotType == 2;                     // CItemData::FUN_14053d020()
+        bool alt = paletteId == ItemColoringOwnCustomize.HairPalette && eyeItem;
+        int index1 = avatarColor ? 1 : 2;
+        int match = 0;
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var c = rows[i];
+            if (c == null) continue;
+            uint a = alt ? c.Eye0 : c.Ch0;
+            uint b = alt ? c.Eye2 : (index1 == 1 ? c.Ch1 : c.Ch2);
+            bool add = true;
+            if (build)
+            {
+                var row = new Dictionary<string, object>
+                {
+                    ["realColor"] = a,
+                    ["visibleColor"] = c.Show2Color ? a : c.Visible,
+                    ["ch2Color"] = b,
+                    ["colorSN"] = c.ColorSN,
+                    ["paletteID"] = (uint)c.PaletteId,
+                };
+                if (c.Show2Color)
+                {
+                    row["realColor2"] = b;
+                    row["visibleColor2"] = b;
+                }
+                if (lockFeature && c.AchieveId > 0)
+                {
+                    add = false;
+                    if (achieveLock != null)
+                    {
+                        var (found, locked) = achieveLock(c.AchieveId, c.AchieveGrade);
+                        if (found)
+                        {
+                            add = true;
+                            row["colorLock"] = locked;
+                        }
+                    }
+                }
+                if (add) arr.Add(row);
+            }
+            if (add)
+            {
+                if (a == color1 && b == color2)
+                {
+                    selected = match;
+                    if (!build) break;
+                }
+                match++;
+            }
+        }
+    }
+}

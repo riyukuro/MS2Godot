@@ -486,7 +486,7 @@ public sealed class ItemColoringDialogController : UiController
         if (c == null) return;
         c.SelectUid(uid);
         if (!c.HasEditItem) return;
-        var data = CurrentItemData?.Invoke();
+        var data = CurrentItemData != null ? CurrentItemData() : DefaultCurrentItemData();
         if (data != null)
         {
             if (c.TryGetEditSlotColor(out uint pal, out uint col)) PaletteColor = (pal, col);
@@ -495,6 +495,16 @@ public sealed class ItemColoringDialogController : UiController
         RefreshButtons();
         SelectedIndex = index;
     }
+
+    IDictionary<string, object> DefaultCurrentItemData() =>
+        Customize is ItemColoringOwnCustomize own && Model?.Tables != null
+            ? ItemColoringPayload.BuildCurrentItem(own, Model.Tables, IsFeatureEnabled)
+            : null;
+
+    IDictionary<string, object> DefaultResetItemData() =>
+        Customize is ItemColoringOwnCustomize own && Model?.Tables != null
+            ? ItemColoringPayload.BuildResetItem(own, Model.Tables, IsFeatureEnabled)
+            : null;
 
     /// <summary>PreviewPaletteColor (@0x1419aeea0), PreviewDetailColor (@0x1419aef10).</summary>
     public void PreviewPaletteColor(uint palette, uint color) => Customize?.ApplyPalette(palette, color);
@@ -717,7 +727,7 @@ public sealed class ItemColoringDialogController : UiController
                 if (Customize is { } c)
                 {
                     c.RestoreUid(c.EditItemUid);
-                    var data = ResetItemData?.Invoke();
+                    var data = ResetItemData != null ? ResetItemData() : DefaultResetItemData();
                     if (data != null) Host.Invoke(Host.Entity, "buildResetItem", data);
                 }
                 return true;
