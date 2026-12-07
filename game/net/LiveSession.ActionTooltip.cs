@@ -29,6 +29,7 @@ public partial class LiveSession
         ActionKeyTarget.HoldPc => 0x1b,
         ActionKeyTarget.TreeWatering => TreeWateringAction.ActionKey,
         ActionKeyTarget.Fishing => 5,
+        ActionKeyTarget.FittingDoll => 0xe,   // FittingDollAction::vfunc_5 (@0x14095ba40, actionkeyobject.cpp:2126)
         _ => Ms2.Ui.Hud.ActionTooltipController.NoAction,
     };
 
@@ -103,6 +104,19 @@ public partial class LiveSession
                     reactorCaption = reactors?.Caption(polledReactor, t.Common) ?? "";
                 }
                 return reactorCaption;
+            case 0xe:
+            {
+                var doll = PolledFittingDollUid != 0 ? FittingDolls.Get(PolledFittingDollUid) : null;
+                if (doll == null) return "";
+                if (PolledFittingDollUid != fittingDollCaptionUid || doll.ItemId != fittingDollCaptionItem || fittingDollCaption == null)
+                {
+                    fittingDollCaptionUid = PolledFittingDollUid;
+                    fittingDollCaptionItem = doll.ItemId;
+                    var t = CaptionTables();
+                    fittingDollCaption = Ms2.Ui.Hud.FittingDollStore.ActionCaption(t.Common(0x646) ?? "", t.ItemName(doll.ItemId));
+                }
+                return fittingDollCaption;
+            }
         }
         return "";
     }
@@ -121,6 +135,9 @@ public partial class LiveSession
     string functionCubeCaptionId;
     int functionCubeCaptionItem;
     string functionCubeCaption;
+    long fittingDollCaptionUid;
+    int fittingDollCaptionItem;
+    string fittingDollCaption;
 
     /// <summary>The current action's vfunc_12: the interact npc's, the interact object's and the billboard's position, the
     /// polled reactor's (ReactorAction::vfunc_12 @0x14095fb80); none for the actions that keep ActionKeyObject's.</summary>
@@ -137,13 +154,19 @@ public partial class LiveSession
             case 0x1a:
                 if (polledReactor == 0 || reactors?.Get(polledReactor) is not { } r) return null;
                 return new Vec3(r.Position.X, r.Position.Y, r.Position.Z);
+            case 0xe:
+                if (PolledFittingDollUid == 0 || FittingDolls.Get(PolledFittingDollUid) is not { } fd) return null;
+                return new Vec3(fd.Position.X, fd.Position.Y, fd.Position.Z);
         }
         return null;
     }
 
-    /// <summary>The current action's vfunc_10, the refresh ask (actionkeyobject.cpp:556-560): HoldAction's m_n18 and
-    /// FunctionCubeAction's m_n20 (vfunc_10 @0x14095b690, actionkeyobject.cpp:2027).</summary>
-    public bool ActionKeyRefreshAsked(int code) => code == 6 && Hold.Refresh || code == FunctionCubeActionState.ActionKey && functionCubeAction.Changed;
+    /// <summary>The current action's vfunc_10, the refresh ask (actionkeyobject.cpp:556-560): HoldAction's m_n18,
+    /// FunctionCubeAction's m_n20 (vfunc_10 @0x14095b690, :2027), and FittingDollAction's m_n18 (@0x14095bbf0).</summary>
+    public bool ActionKeyRefreshAsked(int code) =>
+        (code == 6 && Hold.Refresh)
+        || (code == FunctionCubeActionState.ActionKey && functionCubeAction.Changed)
+        || (code == 0xe && FittingDollRefresh);
 
     /// <summary>The current action's vfunc_7 (the title the tooltip compares): InteractAction's object id
     /// (@0x140958c50, the billboard keeps it), ReactorAction's "reactor" (@0x14095faa0); "" for the rest.</summary>

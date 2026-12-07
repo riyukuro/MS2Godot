@@ -805,10 +805,11 @@ public partial class FieldContents : Node3D
                     // key 1: FunctionCubeAction (actionkeyobject.cpp:515, 2040) comes first in Unk_ActionKeyManager::m_actions
                     bool onFunctionCube = LiveFunctionCubePoll(playerMs2);
                     bool onInteract = !onFunctionCube && LiveInteractPoll(playerMs2);
-                    bool onPortal = !onFunctionCube && !onInteract && LivePortalPoll();
-                    bool onTalk = !onFunctionCube && !onInteract && !onPortal && talk != null && Ms2Godot.Net.LiveSession.Instance is { } tls
+                    bool onFittingDoll = !onFunctionCube && !onInteract && Ms2Godot.Net.LiveSession.Instance is { } fdls && fdls.PollFittingDoll(playerMs2);
+                    bool onPortal = !onFunctionCube && !onInteract && !onFittingDoll && LivePortalPoll();
+                    bool onTalk = !onFunctionCube && !onInteract && !onFittingDoll && !onPortal && talk != null && Ms2Godot.Net.LiveSession.Instance is { } tls
                         && talk.PollTalkAction(false, tls.OwnCurStateIdNow);
-                    bool before = onFunctionCube || onInteract || onPortal || onTalk;
+                    bool before = onFunctionCube || onInteract || onFittingDoll || onPortal || onTalk;
                     bool onLift = !before && LiveLiftPoll(playerMs2);
                     bool onBoard = !before && !onLift && LiveInteractBillBoardPoll(playerMs2);
                     bool onReactor = !before && !onLift && !onBoard && LiveReactorPoll(playerMs2);
@@ -816,7 +817,8 @@ public partial class FieldContents : Node3D
                         && Ms2Godot.Net.LiveSession.Instance is { } hls && hls.PollHoldPc();
                     bool onTree = !before && !onLift && !onBoard && !onReactor && !onHoldPc
                         && Ms2Godot.Net.LiveSession.Instance is { } tws && tws.PollTreeWatering(playerMs2);
-                    var polled = Ms2.Ui.ActionKeyPoll.Pick(onInteract, onPortal, onTalk, onLift, onBoard, onReactor, onHoldPc, onTree, onFunctionCube);
+                    var polled = Ms2.Ui.ActionKeyPoll.Pick(onInteract, onPortal, onTalk, onLift, onBoard, onReactor, onHoldPc, onTree,
+                        functionCube: onFunctionCube, fittingDoll: onFittingDoll);
                     // the hold (6) is polled inside the interact part, between gathering (4) and the taxi (8)
                     if (onInteract && Ms2Godot.Net.LiveSession.Instance is { HoldPolled: true })
                         polled = Ms2.Ui.ActionKeyTarget.Hold;
@@ -898,6 +900,7 @@ public partial class FieldContents : Node3D
                 break;
             case Ms2.Ui.ActionKeyTarget.Talk: talk?.UseTalkAction(); break;
             case Ms2.Ui.ActionKeyTarget.Fishing: if (Ms2Godot.Net.LiveSession.Instance is { } fs) fs.UseFishingCast(); break;
+            case Ms2.Ui.ActionKeyTarget.FittingDoll: if (Ms2Godot.Net.LiveSession.Instance is { } fds) fds.UseFittingDoll(); break;
         }
     }
 

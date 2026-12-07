@@ -162,6 +162,36 @@ public sealed class FittingDollDialogController : UiController
         }
         base.Close();
     }
+
+    /// <summary>Slot binding keys exposed to the movie's bag (prefix "{TypeName}."). Host's <see cref="CreateBag"/> populates Model.ItemSlots.</summary>
+    public override IEnumerable<string> GetBagSlotBindings(string bag)
+    {
+        if (bag != TypeName || Model == null) return Array.Empty<string>();
+        string prefix = TypeName + ".";
+        var list = new List<string>();
+        foreach (var k in Model.ItemSlots.Keys)
+            if (k.StartsWith(prefix, StringComparison.Ordinal)) list.Add(k);
+        return list;
+    }
+
+    public override object GetBinding(string name)
+    {
+        if (name != null && name.StartsWith(TypeName + ".", StringComparison.Ordinal)
+            && Model != null && Model.ItemSlots.TryGetValue(name, out var slot))
+            return slot.Value(Host, Model, Model.ItemSlotSources);
+        return base.GetBinding(name);
+    }
+
+    public override IDictionary<string, object> GetSlotTooltip(string name)
+    {
+        if (name != null && name.StartsWith(TypeName + ".", StringComparison.Ordinal)
+            && Model != null && Model.ItemSlots.TryGetValue(name, out var slot) && slot.Item != null)
+        {
+            var tip = new Items.ItemTooltip(Model, 0x20) { Localize = k => Host.Player.Translate?.Invoke(k) ?? k };
+            return tip.Fill(slot.Item) ? tip.Data : new AsTooltip();
+        }
+        return base.GetSlotTooltip(name);
+    }
 }
 
 /// <summary>A doll result's system notice: a common string id (StringId &gt; 0), or a string key (Key), with the result as the

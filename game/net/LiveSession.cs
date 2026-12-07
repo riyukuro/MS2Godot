@@ -2704,6 +2704,8 @@ public partial class LiveSession : Node
         remote.PcLeft += id => FieldPcLeft?.Invoke(id);
         remote.PcDestroyed += name => FieldPcDestroyed?.Invoke(name);
         remote.PvpPcHpChanged += (id, hp, max) => FieldPvpHpChanged?.Invoke(id, hp, max);
+        EnsureFittingDollResolver();
+        fittingDollLayer = new FittingDollLayer(field, builder, FittingDolls);
         var kinds = Kinds();
         var dropLayer = drops = new DropLayer(field, builder, entry.Enter.CharacterId, kinds.Known,
             id => kinds.ExtraOf(id) is { } x && x.HasFlag(ItemExtra.Pet), kinds.IconPath);

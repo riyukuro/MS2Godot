@@ -44,7 +44,7 @@ public partial class LiveSession
         try { return FieldContents.Constants(PackSet.Shared(Settings.DataDir)); } catch { return null; }
     }
 
-    void ClearFieldEffects() { OneTimeEffectLog.Clear(); pendingBackground = null; pendingHomeSetting = null; }
+    void ClearFieldEffects() { OneTimeEffectLog.Clear(); pendingBackground = null; pendingHomeSetting = null; FittingDolls.Clear(); PolledFittingDollUid = 0; }
 
     /// <summary>A ChangeBackground that came before the field was built; null when none.</summary>
     string pendingBackground;
