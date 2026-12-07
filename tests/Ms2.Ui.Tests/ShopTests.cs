@@ -2053,4 +2053,28 @@ public class ShopTests
         Assert.That(sent, Is.Empty, "event period before sale start sends nothing");
         Assert.That(notices, Is.EqualTo(new[] { model.Tables.Common(0xa17) }));
     }
+
+    [Test]
+    [GameData]
+    public void OpenPositionSavesAlignedYBeforeStartOpenTweenShiftsIt()
+    {
+        // UIDialog::OnLoadComplete (uidialog.cpp:701-704) calls vfunc_66 (saving m_d8) BEFORE startOpen shifts y by
+        // startOffsetY (+25 stage units = ~18 px at 1280x720). Reading OpenPosition() at frame 0 (before the tween ends)
+        // must return the aligned y, not the tween-shifted y, and PlaceBesideInventory must place both dialogs at that y.
+        Packs();
+        var model = NewModel();
+        var c = new ShopController { Categories = new ShopCategoryTable(Packs()), Npcs = new Ms2.Formats.World.NpcTable(Packs()) };
+        var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        p.Translate = k => k.TrimStart('$');
+        var h = new UiHost(p, c, model);
+        c.ReadShopInfo(Header());
+        Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        var (x0, y0) = c.OpenPosition();
+        double tweenY = Rt.ToNumber(h.Get(h.Entity, "y"));
+        Assert.That(tweenY, Is.GreaterThan(y0 + 10.0), "startOpen shifts entity y downward for the open tween");
+        for (int i = 0; i < 60; i++) p.Tick();
+        double settledY = Rt.ToNumber(h.Get(h.Entity, "y"));
+        Assert.That(y0, Is.EqualTo(settledY).Within(0.5), "OpenPosition (m_d8) matches settled aligned y, not startOpen offset");
+    }
 }

@@ -87,6 +87,7 @@ public partial class HudScene
         };
         c.OpenMaidRecipe = OpenMaidRecipeList;
         c.OpenInteriorPreview = OpenInteriorPreviewAt;
+        c.OpenInventoryState = () => (inventory, inventory != null && !inventory.IsClosed);
         c.InventoryWindowPos += _ =>
         {
             if (inventory == null || inventory.IsClosed) OpenInventory();

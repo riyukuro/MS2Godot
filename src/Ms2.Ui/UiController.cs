@@ -304,8 +304,23 @@ public abstract class UiController
         SetPosition(x - width, y);
     }
 
-    /// <summary>UIDialog::vfunc_66 (uidialog.cpp:597): the dialog's position as it opens, which it remembers (m_d8).</summary>
-    public (float X, float Y) OpenPosition() => Position();
+    /// <summary>m_d8 (UIDialog::vfunc_66 @0x141924cb0, uidialog.cpp:597): the dialog's position as it opens, saved before
+    /// startOpen shifts y by startOffsetY, cleared in vfunc_67 (uidialog.cpp:607).</summary>
+    (float X, float Y) openPos;
+    bool hasOpenPos;
+
+    /// <summary>UIDialog::FUN_1419265c0 (@0x1419265c0, uidialog.cpp:1042): the remembered open position m_d8 (or the current
+    /// position when not yet saved).</summary>
+    public (float X, float Y) OpenPosition() => hasOpenPos ? openPos : Position();
+
+    /// <summary>UIDialog::vfunc_66 (@0x141924cb0, uidialog.cpp:597): remembers m_d8 before startOpen runs (uidialog.cpp:701).
+    /// Subclasses such as UIShopDialog override this to place beside another window before the open tween starts.</summary>
+    protected virtual void OnOpenPosition()
+    {
+        if (Host?.Entity == null) return;
+        openPos = Position();
+        hasOpenPos = true;
+    }
 
     /// <summary>
     /// The settings file's other members (a subclass's vfunc_53 after UIDialog's: UIQuestDialog writes its tab filters).
@@ -472,12 +487,14 @@ public abstract class UiController
         if (!TweenEnabled || closeAtOnce)
         {
             SaveTransform();
+            openPos = default; hasOpenPos = false;    // UIDialog::vfunc_67 (uidialog.cpp:614): m_d8 = ZERO
             closed = true;
             if (closeState != 2) { closeState = 2; Unloaded?.Invoke(); }
             return;
         }
         Host.Invoke("stopTweens");
         if (!closed) SaveTransform();
+        openPos = default; hasOpenPos = false;        // UIDialog::vfunc_67 (uidialog.cpp:614): m_d8 = ZERO
         closeState = 1;
         Host.Invoke("startClose");
         closed = true;
@@ -511,10 +528,11 @@ public abstract class UiController
     /// </summary>
     public virtual void SetEntityVisible(bool visible) { }
 
-    /// <summary>UIDialog::OnLoadComplete (uidialog.cpp:696): open (m_c0 0), shown, and startOpen when the tween is on (m_c4).</summary>
+    /// <summary>UIDialog::OnLoadComplete (uidialog.cpp:696): vfunc_66 (open position m_d8), open (m_c0 0), shown, and startOpen when the tween is on (m_c4).</summary>
     public virtual void OnLoadComplete()
     {
         if (!IsDialog) return;
+        OnOpenPosition();                             // UIDialog::vfunc_66 (uidialog.cpp:701) before startOpen (:704)
         closed = false;
         closeState = 0;
         if (ShownByDialogLoad) Host.SetVisible(Host.Entity, true);

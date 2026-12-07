@@ -800,6 +800,22 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         return true;
     }
 
+    /// <summary>The inventory dialog and its open flag for UIShopDialog::vfunc_66 (@0x141af2cb0, uishopdialog.cpp:626):
+    /// queried inside <see cref="OnOpenPosition"/> before startOpen shifts y.</summary>
+    public Func<(UiController Inventory, bool Open)> OpenInventoryState;
+
+    /// <summary>UIShopDialog::vfunc_66 (@0x141af2cb0, uishopdialog.cpp:626): saves m_d8 and places shop &amp; inventory
+    /// side-by-side before startOpen runs (uidialog.cpp:701-704).</summary>
+    protected override void OnOpenPosition()
+    {
+        base.OnOpenPosition();
+        if (OpenInventoryState != null)
+        {
+            var (inv, open) = OpenInventoryState();
+            PlaceBesideInventory(inv, open);
+        }
+    }
+
     /// <summary>
     /// vfunc_66 (@0x141af2cb0, uishopdialog.cpp:626) after UIDialog's (the shop's position as it opens): with the inventory
     /// (0x4e2d) open, the two placed side by side, the shop on the left (FUN_141275c30; a gacha shop's inventory 180 lower);
