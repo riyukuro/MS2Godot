@@ -130,8 +130,17 @@ public partial class HudScene
                     && Ms2Godot.Movement.RideData.Load(assets.Packs, c.Data.RideeId)?.UiRow is { } rideeRow)
                     built = RideeAvatarView.Create(assets.Packs, Settings.NifXml, rideeRow, size);
                 else if (c.AvatarControl != null)
+                {
+                    Ms2Godot.Net.CharacterLook defaultLook = null;
+                    if (c.UseDefaultAvatar)
+                    {
+                        var palettes = Look.ColorPalettes.Of(assets.Packs);
+                        var (defItems, defSkin) = Look.StarterLook.Build(assets.Packs, palettes, c.AvatarGender, 10, new Dictionary<string, int>(), 0);
+                        defaultLook = new Ms2Godot.Net.CharacterLook(0, "", (byte)c.AvatarGender, 10, defItems, defSkin ?? default);
+                    }
                     built = AvatarView.Create(assets.Packs, Settings.NifXml, size, c.AvatarControl,
-                        Ms2.Ui.Shop.ShopController.PreviewMinDistance, own => c.Dress(own));
+                        Ms2.Ui.Shop.ShopController.PreviewMinDistance, own => c.Dress(own), other: defaultLook);
+                }
                 break;
             case ItemPreviewController.AvatarKind.Cube:
                 if (c.Data != null && c.AvatarControl != null)

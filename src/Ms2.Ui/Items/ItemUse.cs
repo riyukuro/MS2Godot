@@ -89,7 +89,7 @@ public sealed class ItemUse
         if (expired && !item.Data.IsPetItem && !item.Data.HasMaidId) return false;
         if (item.Data.IsScoreItem && item.Record is { } r)
         {
-            bool emptyCustom = item.Data.CustomNote && r.HasMusic && r.MusicWriter.Length == 0;   // FUN_140525730 (item.cpp:813)
+            bool emptyCustom = item.Data.CustomNote && r.HasMusic && string.IsNullOrEmpty(r.MusicWriter);   // FUN_140525730 (item.cpp:813)
             if (!emptyCustom && r.RemainUses < 1) return false;                                   // FUN_140527340 (item.cpp:371)
             if (item.Data.CustomNote)                                                             // FUN_140525680 (item.cpp:780)
             {

@@ -91,8 +91,12 @@ public sealed class ItemPreviewController : UiController
     public IReadOnlyList<ItemData> PackageItems => packageItems;
     /// <summary>Resolved package non-equip action/pet data (ItemPreview::m_spPackageData).</summary>
     public ItemData PackageActionData { get; private set; }
-    /// <summary>Whether ResolvePackage fell back to a default gender avatar (pbDefault, itempreview.cpp:126, :540).</summary>
+    /// <summary>Whether the PC preview falls back to a default gender avatar (UIAvatarPC(nAvatarGender, true),
+    /// itempreview.cpp:126, :539-550) because a package matched nothing or an equip item disallows player gender/job.</summary>
     public bool UseDefaultAvatar { get; private set; }
+    /// <summary>Gender for default UIAvatarPC(nAvatarGender, true) (itempreview.cpp:544-547): opposite of player gender
+    /// when the resolved item disallows the player's gender, else the player's gender.</summary>
+    public int AvatarGender { get; private set; }
     /// <summary>Whether the PC avatar keeps the player's worn equipment (FUN_140d3e450 bShowEquip, itempreview.cpp:533:
     /// false for gem subtype 5).</summary>
     public bool ShowPlayerEquip { get; private set; } = true;
@@ -166,7 +170,14 @@ public sealed class ItemPreviewController : UiController
         Avatar = AvatarFor(resolvedData, model.Tables);
         if (Avatar == AvatarKind.Pc)
         {
+            int playerGender = model.Player.Gender;
+            int playerJob = model.Player.JobGroup;
             if (resolvedData.IsGemItem && resolvedData.GemSubtype == 5) ShowPlayerEquip = false;   // FUN_140d3e450 :533
+            // FUN_140d3e450 (itempreview.cpp:539-550): default UIAvatarPC(nAvatarGender, true) when package matched
+            // nothing or single equip item is disallowed for the player's gender or job.
+            if (!UseDefaultAvatar && resolvedData.IsEquip && (!resolvedData.IsGenderAllowed(playerGender) || !resolvedData.IsJobAllowed(playerJob)))
+                UseDefaultAvatar = true;
+            AvatarGender = resolvedData.IsGenderAllowed(playerGender) ? playerGender : (playerGender == 1 ? 0 : 1);
             AvatarControl = new AvatarControl(RotateLimit ?? new AvatarRotateLimit(0f, 360f), 0f, 0f, 0f);
         }
         else if (Avatar == AvatarKind.Cube)

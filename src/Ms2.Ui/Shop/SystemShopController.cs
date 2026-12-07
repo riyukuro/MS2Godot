@@ -92,7 +92,7 @@ public static class SystemShopFlow
 /// <para>STILL-OPEN: CSmartPushTable / CGameRule auto-action smart-push package catalog wiring and buff-icon block on
 /// message box 0x24 (populated via <see cref="AutoFishingPackages"/> / <see cref="AutoInstrumentPackages"/> hooks).</para>
 /// </summary>
-public sealed class SystemShopController : UiController
+public sealed class SystemShopController : UiController, Hud.IItemScrollSlotOwner
 {
     public override string Movie => "uisystemshopdialog";
     protected override string EntityMethod => "setShop";
@@ -370,6 +370,19 @@ public sealed class SystemShopController : UiController
         Host?.Push(TypeName);
         return true;
     }
+
+    // ---- IDragSlotOwner / IItemScrollSlotOwner (uisystemshopdialog.h:39, invenslot.cpp:1281) ----
+
+    public bool IsDragSlot(string name) => string.Equals(name, TypeName, StringComparison.Ordinal) && BaitItem != null;
+    public void RefreshSlot(string name) { if (string.Equals(name, TypeName, StringComparison.Ordinal)) Host?.Push(TypeName); }
+    public void SlotDragStarted(string name) { }
+    public bool ScrollSlotDroppedOnBag(string source)
+    {
+        if (!string.Equals(source, TypeName, StringComparison.Ordinal)) return false;
+        OnBaitRemoved();
+        return true;
+    }
+    public void SlotDropUnresolved(string name) => RefreshSlot(name);
 
     /// <summary>Bait slot data binding ("SystemShopDialog", flags 0x11, uisystemshopdialog.cpp:412/:417).</summary>
     public override object GetBinding(string name)

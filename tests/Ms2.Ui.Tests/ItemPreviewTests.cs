@@ -517,4 +517,28 @@ public class ItemPreviewTests
         Assert.That(zoom.Distance, Is.EqualTo(780f).Within(1e-3f));
         Assert.That(alloc, Is.EqualTo(0));
     }
+
+    [Test]
+    [GameData]
+    public void OppositeGenderEquipUsesDefaultOppositeGenderAvatar()
+    {
+        var r = new Rig();
+        var femaleOnly = ItemFunctionSweepTests.ItemIds(packs)
+            .Select(id => r.Model.Tables.Items.Get(id))
+            .FirstOrDefault(d => d is { IsEquip: true, DoNotPreview: 0 } && !d.IsGenderAllowed(0) && d.IsGenderAllowed(1));
+        Assert.That(femaleOnly, Is.Not.Null, "data set has a female-only equip item");
+
+        // Male player previewing a female-only item -> UseDefaultAvatar=true, AvatarGender=1 (female).
+        r.Model.Player.Gender = 0;
+        r.Model.Player.JobGroup = 10;
+        var c = new ItemPreviewController();
+        Assert.That(c.Open(r.Model, Item.Create(r.Model.Tables.Items, femaleOnly.Id, 1), 1), Is.True);
+        Assert.That((c.UseDefaultAvatar, c.AvatarGender), Is.EqualTo((true, 1)));
+
+        // Female player previewing the same female-only item -> UseDefaultAvatar=false, AvatarGender=1.
+        r.Model.Player.Gender = 1;
+        var c2 = new ItemPreviewController();
+        Assert.That(c2.Open(r.Model, Item.Create(r.Model.Tables.Items, femaleOnly.Id, 1), 1), Is.True);
+        Assert.That((c2.UseDefaultAvatar, c2.AvatarGender), Is.EqualTo((false, 1)));
+    }
 }

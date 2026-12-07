@@ -234,5 +234,13 @@ public partial class InventoryTests
         me.Level = (ushort)Math.Max(levelItem.LevelLimit, 1);
         Assert.That(c.RequestUseItem(c.FindItem(12), "arg1"), Is.True, "eligible level allowed");
         Assert.That((sent.Last(), itemSounds.Last()), Is.EqualTo(((12L, "arg1"), 12L)));
+
+        // Null MusicWriter on a synthetic custom score record must not throw NullReferenceException.
+        if (customScoreItem != null)
+        {
+            var synthetic = Item.Create(t.Items, customScoreItem.Id, 1);
+            synthetic.Record = new EquipItem { Id = customScoreItem.Id, HasMusic = true, MusicWriter = null, RemainUses = 0, MusicState = 0 };
+            Assert.That(ItemUse.IsUsable(synthetic, false), Is.True, "null MusicWriter counts as empty custom score");
+        }
     }
 }

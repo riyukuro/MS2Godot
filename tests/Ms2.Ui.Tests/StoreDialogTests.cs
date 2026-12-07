@@ -736,6 +736,20 @@ public class StoreDialogTests
         var scroll = new ScrollStub();
         inv.SlotDroppedOn(InventoryController.SlotName(0), "Scroll.0", scroll);
         Assert.That(scroll.Removed, Is.EqualTo(new[] { "Scroll.0" }));
+
+        // SystemShopController bait slot implements IItemScrollSlotOwner (uisystemshopdialog.h:39)
+        var sysShop = new Ms2.Ui.Shop.SystemShopController();
+        int baitId = 42;
+        sysShop.CanUseBait = _ => true;
+        sysShop.SetBaitId = id => baitId = id;
+        var lureData = ItemSweep.All(new Ms2.Formats.Pack.PackSet(DataSets.Dir()), w.Model.Tables.Items)
+            .First(d => Ms2.Ui.Items.ItemTags.ByName(d.StringTag) == 100);
+        var baitItem = Ms2.Ui.Items.Item.Create(w.Model.Tables.Items, lureData.Id, 1);
+        Assert.That(sysShop.OnBaitDropped(baitItem), Is.True);
+        Assert.That(sysShop.IsDragSlot(sysShop.TypeName), Is.True);
+        inv.SlotDroppedOn(InventoryController.SlotName(0), sysShop.TypeName, sysShop);
+        Assert.That(sysShop.BaitItem, Is.Null, "dropping bait slot onto bag removes bait");
+        Assert.That(baitId, Is.EqualTo(0));
     }
 
     [Test]
