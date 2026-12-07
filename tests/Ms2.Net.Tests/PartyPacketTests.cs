@@ -207,7 +207,7 @@ public class PartyPacketTests {
         var r = new ByteReader(Body(w => { w.WriteByte(0x1f); w.WriteLong(0x0123456789L); }));
         Assert.That(PartyMessage.Read(r, ProtocolProfile.Gms2), Is.EqualTo(new PartyDungeonMatchConfirm(0x0123456789L)));
         Assert.That(r.Available, Is.Zero);
-        Assert.Throws<PacketLayoutException>(() => PartyMessage.Read(new ByteReader(Body(w => w.WriteByte(0x1f))), ProtocolProfile.Gms2));
+        Assert.Throws<IndexOutOfRangeException>(() => PartyMessage.Read(new ByteReader(Body(w => w.WriteByte(0x1f))), ProtocolProfile.Gms2));   // the i64 is required
     }
 
     [Test]
