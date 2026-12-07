@@ -6,7 +6,7 @@ using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
 
-[TestFixture]
+[DataFixture]
 public sealed class SceneGameHotkeysTests
 {
     [Test]
@@ -140,5 +140,62 @@ public sealed class SceneGameHotkeysTests
     {
         string name = SceneGameHotkeys.FormatScreenshotFileName(new DateTime(2026, 12, 7, 9, 5, 3), 4);
         Assert.That(name, Is.EqualTo("20261207_090503_04.jpg"));
+    }
+
+    [Test]
+    public void UiHidden_RestoresMoviesVisibleOnCutSceneTalkAndOtherSubScenes()
+    {
+        // EnterUiHidden -> EnterCutScene (b538): UISceneGameScreenShot::vfunc_49 restores SetMoviesVisible(1)
+        var layers = new MovieLayers();
+        layers.EnterUiHidden();
+        Assert.That(layers.MoviesVisible, Is.False);
+        layers.EnterCutScene();
+        Assert.That(layers.MoviesVisible, Is.True);
+        Assert.That(layers.CurrentSubScene, Is.EqualTo(SubSceneId.CutScene));
+        Assert.That(layers.IsVisible(CommonDepth.SystemText), Is.True);
+        Assert.That(layers.IsVisible(CommonDepth.ChatBalloon), Is.True);
+        Assert.That(layers.IsVisible(CommonDepth.Dialog), Is.False);
+        layers.LeaveCutScene();
+        Assert.That(layers.CurrentSubScene, Is.EqualTo(SubSceneId.Field));
+        Assert.That(layers.IsVisible(CommonDepth.Dialog), Is.True);
+
+        // EnterUiHidden -> EnterTalk: restores MoviesVisible and talk layers
+        layers.EnterUiHidden();
+        Assert.That(layers.MoviesVisible, Is.False);
+        layers.EnterTalk();
+        Assert.That(layers.MoviesVisible, Is.True);
+        Assert.That(layers.CurrentSubScene, Is.EqualTo(SubSceneId.Talk));
+        Assert.That(layers.IsVisible(CommonDepth.CinematicDialog), Is.True);
+        layers.LeaveTalk();
+        Assert.That(layers.CurrentSubScene, Is.EqualTo(SubSceneId.Field));
+
+        // EnterUiHidden -> EnterSubScene(BeautyShop): restores MoviesVisible
+        layers.EnterUiHidden();
+        Assert.That(layers.MoviesVisible, Is.False);
+        layers.EnterSubScene(SubSceneId.BeautyShop);
+        Assert.That(layers.MoviesVisible, Is.True);
+        Assert.That(layers.CurrentSubScene, Is.EqualTo(SubSceneId.BeautyShop));
+    }
+
+    [Test, GameData]
+    public void UiHiddenAndCutScene_ComposeWithTriggerVisibleUi()
+    {
+        // Trigger-hidden UI stays hidden via AS3 root visible, while Ctrl+T-hidden UI comes back on EnterCutScene
+        var m = HudTests.Model();
+        var exp = new ExpBarController();
+        HudTests.Load(exp, m);
+        var movies = new UiController[] { exp };
+        Assert.That(TriggerVisibleUi.Visible(exp), Is.EqualTo(1));
+
+        TriggerVisibleUi.Apply(0, exp.TypeName, movies, null);
+        Assert.That(TriggerVisibleUi.Visible(exp), Is.EqualTo(0));
+
+        var layers = new MovieLayers();
+        layers.EnterUiHidden();
+        Assert.That(layers.MoviesVisible, Is.False);
+        layers.EnterCutScene();
+        Assert.That(layers.MoviesVisible, Is.True);
+        Assert.That(layers.IsVisible(CommonDepth.SystemText), Is.True);
+        Assert.That(TriggerVisibleUi.Visible(exp), Is.EqualTo(0), "trigger-hidden UI must remain hidden");
     }
 }

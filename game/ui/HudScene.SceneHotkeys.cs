@@ -107,6 +107,7 @@ public partial class HudScene
     void ResetSceneHotkeys()
     {
         MovieLayerHost.Layers.LeaveUiHidden();
+        MovieLayerHost.Layers.SetMoviesVisible(true);
         if (MovieLayerHost.Layers.VisibleStep != 0) MovieLayerHost.Layers.SetVisibleStep(0);
         if (cursorHiddenByHotkey)
         {

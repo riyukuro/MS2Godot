@@ -181,6 +181,7 @@ public sealed class MovieLayers
     /// </summary>
     public void EnterTalk()
     {
+        LeaveUiHidden();
         InTalk = true;
         ShowTalkLayers();
     }
@@ -226,8 +227,14 @@ public sealed class MovieLayers
     /// </summary>
     public int OtherSubScene { get; private set; }
 
-    /// <summary>GFxSceneService::SetSubScene(<paramref name="id"/>) for one of the sub scenes that has no layer effect here.</summary>
-    public void EnterSubScene(int id) => OtherSubScene = id;
+    /// <summary>GFxSceneService::SetSubScene(<paramref name="id"/>) for one of the sub scenes that has no layer effect here.
+    /// Leaving <see cref="SubSceneId.UiHidden"/> restores global movie visibility (UISceneGameScreenShot::vfunc_49, uiscenegame.cpp:1727-1744).</summary>
+    public void EnterSubScene(int id)
+    {
+        if (OtherSubScene == SubSceneId.UiHidden && id != SubSceneId.UiHidden)
+            SetMoviesVisible(true);
+        OtherSubScene = id;
+    }
 
     /// <summary>The sub scene <paramref name="id"/> is left for the field's: nothing when another sub scene replaced it meanwhile.</summary>
     public void LeaveSubScene(int id) { if (OtherSubScene == id) OtherSubScene = 0; }
@@ -253,6 +260,7 @@ public sealed class MovieLayers
     public void EnterCutScene()
     {
         if (InCutScene) return;
+        LeaveUiHidden();
         InCutScene = true;
         ShowCutSceneLayers();
     }
