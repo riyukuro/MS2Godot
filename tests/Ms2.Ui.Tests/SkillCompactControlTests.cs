@@ -362,6 +362,29 @@ public class SkillCompactControlTests
         Assert.That(w.Boxes.Last().Msg, Is.EqualTo(MessageBoxData.Common(0x855)));
     }
 
+    /// <summary>CKeyTable::FUN_1414319f0 (key set 2 with the pad option on): ShowHotKey displays the pad binding and
+    /// onHotKeyFocusIn unbinds the pad binding while leaving the keyboard binding intact (uiskillcompactcontroldialog.cpp:389-394).</summary>
+    [Test]
+    [GameData]
+    public void WithGamepadKeySetShowHotKeyAndFocusInUseTheGamepadBindingOnly()
+    {
+        const int KeyboardKey = 0x1e;   // A
+        const int PadKey = GamePadKeys.South;
+        var w = Load();
+        w.Model.Keys.SetBinding(KeyboardKey, 2, SkillCompactControlController.FirstTabKeyAction, 0, 0);
+        w.Model.Keys.SetBinding(PadKey, 2, SkillCompactControlController.FirstTabKeyAction, 0, 2);
+        w.C.KeySet = 2;
+        w.C.OnSkillMacro(Tabs(new SkillMacroTab("a", SkillCompactControlController.FirstTabKeyAction, new[] { 1 })));
+
+        string shown = Rt.ToString(w.H.Get(w.H.Child("m_hotKey"), "label"));
+        Assert.That(shown, Is.EqualTo(w.Model.Keys.GetKeyName(PadKey)), "ShowHotKey shows the gamepad binding");
+
+        w.C.OnCallback("onHotKeyFocusIn", Array.Empty<object>());
+        Assert.That(w.Model.Keys.GetKeyAction(PadKey), Is.EqualTo(0L), "onHotKeyFocusIn unbinds the gamepad key");
+        Assert.That(w.Model.Keys.GetKeyAction(KeyboardKey), Is.EqualTo(SkillCompactControlController.FirstTabKeyAction),
+            "onHotKeyFocusIn leaves the keyboard binding intact");
+    }
+
     /// <summary>FindActiveComboPrefixKey(0) and FindActiveKey(0) over the pad (IsKeyDownGated with the shoulder rule), and
     /// FUN_141430cb0's list.</summary>
     [Test]
