@@ -29,6 +29,10 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     {
         // close the pool side first: a decode that finishes after this point makes no engine call (see poolGate)
         lock (poolGate) poolClosed = true;
+        // the reader stops before its next list or clip; what waits for it or for the main thread is dropped now, not with the node
+        toPredecode.Clear();
+        predecoded.Clear();
+        playedFirst.Clear();
         PlayDecodes.Report("field leave");
         CarryMusic();
         UnchainAll();
@@ -1486,8 +1490,8 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         return clip == null ? 0 : PlayClipVoice(clip, position, delay, volume, follow, keep: true, rate);
     }
 
-    /// <summary>The event clips <see cref="Predecode"/> has on the pool threads, by their <see cref="decoded"/> key.</summary>
-    readonly HashSet<(string, int, bool)> predecoding = new();
+    /// <summary>The clips <see cref="PredecodeWork"/> handed to the main thread and <see cref="_Process"/> has not taken yet.</summary>
+    int predecodePending;
     /// <summary>Event clips <see cref="Predecode"/> decoded on the pool threads and kept for their first play.</summary>
     public int SoundsPredecoded;
     /// <summary><see cref="Predecode"/>'s main-thread steps (run in <see cref="_Process"/>); apart from the music's
@@ -1496,60 +1500,149 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     readonly System.Collections.Concurrent.ConcurrentQueue<Action> predecoded = new();
 
     /// <summary>
-    /// The soundEvent parts' sounds of the effect files <paramref name="xmls"/> as the own PC of job code
+    /// The soundEvent parts' sounds of the effect files <paramref name="xmls"/> as an owner of job code
     /// <paramref name="jobCode"/> plays them (<see cref="PlayEffectSound"/>'s event), decoded ahead on the pool threads
-    /// (<see cref="Predecode"/>): an effect the own PC plays without a skill (a level-up, the job change) otherwise reads and
-    /// decodes its sound in the frame its packet comes.
+    /// (<see cref="Predecode"/>): an effect the own PC plays without a skill (a level-up, the job change) or an npc's first
+    /// cast, hit or death otherwise reads and decodes its sound in that frame. The files are read and their parts listed on
+    /// <see cref="PredecodeWork"/>'s pool thread too (<see cref="Ms2.Formats.World.EffectTable.SoundEvents"/>, under the
+    /// table's lock), and the events looked up there; the main thread only copies the file names.
     /// </summary>
     public void PredecodeEffectSounds(Ms2.Formats.World.EffectTable table, IEnumerable<string> xmls, int jobCode)
     {
-        if (table == null || library == null) return;
+        if (table == null || library == null || xmls == null) return;
+        var files = new List<string>();
         foreach (var xml in xmls)
-        {
-            if (string.IsNullOrEmpty(xml) || table.Get(xml) is not { } parts) continue;
-            foreach (var part in parts)
-            {
-                if (part.Type != "soundEvent" || part.SoundEvent == null) continue;
-                string ev = part.SoundEventFor(jobCode, GameOptions.SoundFlag.DisableJobSound);
-                if (!string.IsNullOrEmpty(ev)) Predecode(part.SoundGroup == null ? ev : part.SoundGroup + "/" + ev);
-            }
-        }
+            if (!string.IsNullOrEmpty(xml)) files.Add(xml);
+        if (files.Count == 0) return;
+        bool jobOff = GameOptions.SoundFlag.DisableJobSound;
+        PredecodeEvents(into => table.SoundEvents(files, jobCode, jobOff, into, new HashSet<string>(StringComparer.OrdinalIgnoreCase)));
     }
+
+    /// <summary>The events <see cref="PredecodeEvents"/>' lists named, and their pool time (ms), for the live check (written
+    /// by <see cref="PredecodeWork"/>'s thread only).</summary>
+    public int EventsListed { get; private set; }
+    double eventListMs;
+
+    /// <summary>The most PCM <see cref="Predecode"/> reads ahead for one field (by the bank sample's length, rate and
+    /// channels): a field's npcs name 100-200 sound waves, most of them short.</summary>
+    public const long PredecodeBudgetBytes = 48L << 20;
+    /// <summary>The most clips <see cref="Predecode"/> reads ahead for one field.</summary>
+    public const int PredecodeBudgetClips = 600;
+    /// <summary>The event lists waiting for <see cref="PredecodeWork"/>, read on one pool thread in turn.</summary>
+    readonly System.Collections.Concurrent.ConcurrentQueue<Action<List<string>>> toPredecode = new();
+    int predecodeRunning;
+    /// <summary>The clips a play decoded on the main thread first (<see cref="PlayClipVoice"/>), which
+    /// <see cref="PredecodeWork"/> no longer reads.</summary>
+    readonly System.Collections.Concurrent.ConcurrentDictionary<(string, int, bool), byte> playedFirst = new();
+    // PredecodeWork's own state: its thread only (one reader at a time, predecodeRunning)
+    readonly List<string> predecodeList = new();
+    readonly HashSet<string> predecodePaths = new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<(string, int, bool)> predecodeKeys = new();
+    long predecodeBytes;
+    /// <summary>The clips <see cref="Predecode"/> has queued for this field (written by <see cref="PredecodeWork"/>'s thread).</summary>
+    public int SoundsQueued;
+    /// <summary>The clips <see cref="Predecode"/> left to their first play: over the budget (written by
+    /// <see cref="PredecodeWork"/>'s thread).</summary>
+    public int SoundsOverBudget;
+    /// <summary>The pool time of <see cref="Predecode"/>'s decodes (ms), for the live check.</summary>
+    double predecodePoolMs;
 
     /// <summary>
     /// Every clip the event <paramref name="path"/> can pick (<see cref="SoundLibrary.ResolveEventClips"/>), its bank payload
     /// read and decoded on a pool thread and its fade-in baked there, then its stream built on the main thread
     /// (<see cref="_Process"/>, <see cref="predecoded"/>) into <see cref="decoded"/>, where <see cref="PlayClipVoice"/> finds it: the same wave the
-    /// play would decode itself. A play that comes first decodes the clip itself, as before.
+    /// play would decode itself. A play that comes first decodes the clip itself, as before. The event is looked up (its
+    /// bank opened the first time) on the pool thread too; the main thread only queues the path.
     /// </summary>
     public void Predecode(string path)
     {
-        var clips = library?.ResolveEventClips(path);
-        if (clips == null) return;
-        foreach (var clip in clips)
+        if (!string.IsNullOrEmpty(path)) PredecodeEvents(into => into.Add(path));
+    }
+
+    /// <summary>
+    /// Queues <paramref name="list"/> for <see cref="PredecodeWork"/>, which runs it on its pool thread (it adds sound event
+    /// paths and reads data files only: no engine call), then looks up and decodes every path's clips in turn. The clips are
+    /// read one at a time on one pool thread (the field's load keeps the others), up to <see cref="PredecodeBudgetClips"/> and
+    /// <see cref="PredecodeBudgetBytes"/> per field; once the field leaves (<see cref="_ExitTree"/>) the rest are dropped.
+    /// </summary>
+    void PredecodeEvents(Action<List<string>> list)
+    {
+        if (library == null || list == null) return;
+        toPredecode.Enqueue(list);
+        if (System.Threading.Interlocked.CompareExchange(ref predecodeRunning, 1, 0) == 0)
+            System.Threading.Tasks.Task.Run(PredecodeWork);
+    }
+
+    /// <summary><see cref="PredecodeEvents"/>' pool thread: the waiting lists in turn, until none wait or the field leaves.</summary>
+    void PredecodeWork()
+    {
+        for (;;)
         {
-            if (clip == null) continue;
-            var key = (clip.Name, clip.Event?.FadeIn ?? 0, clip.Loops);
-            if (decoded.ContainsKey(key) || !predecoding.Add(key)) continue;
-            System.Threading.Tasks.Task.Run(() =>
-            {
-                var pcm = SafeDecode.Decode(clip, out var failure);
-                if (failure != null) EngineCalls.Warn(failure);
-                if (pcm == null) { predecoded.Enqueue(() => predecoding.Remove(key)); return; }
-                var data = EventFadeIn.Bytes(pcm, clip.Event?.FadeIn ?? 0, clip.Loops, out int begin, out int end);
-                var stereo = Player3DOutput.Channels(pcm);
-                predecoded.Enqueue(() =>
-                {
-                    predecoding.Remove(key);
-                    if (decoded.ContainsKey(key)) return;
-                    var wav = Stream(pcm, data, clip.Loops);
-                    wav.LoopBegin = begin;
-                    wav.LoopEnd = end;
-                    decoded[key] = (wav, stereo);
-                    SoundsPredecoded++;
-                });
-            });
+            while (!System.Threading.Volatile.Read(ref poolClosed) && toPredecode.TryDequeue(out var list)) PredecodeList(list);
+            System.Threading.Volatile.Write(ref predecodeRunning, 0);
+            // a list queued after the loop's last look: this thread takes it again unless another has started
+            if (System.Threading.Volatile.Read(ref poolClosed) || toPredecode.IsEmpty
+                || System.Threading.Interlocked.CompareExchange(ref predecodeRunning, 1, 0) != 0) return;
         }
+    }
+
+    /// <summary>One list's paths: each event's clips (<see cref="SoundLibrary.ResolveEventClips"/>, the bank opened the
+    /// first time) not read yet, not played first and inside the budget, decoded in turn.</summary>
+    void PredecodeList(Action<List<string>> list)
+    {
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        predecodeList.Clear();
+        try { list(predecodeList); }
+        catch (Exception ex) { EngineCalls.Warn("audio: sound list: " + ex.Message); return; }
+        EventsListed += predecodeList.Count;
+        eventListMs += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        foreach (var path in predecodeList)
+        {
+            if (System.Threading.Volatile.Read(ref poolClosed)) return;
+            if (string.IsNullOrEmpty(path) || !predecodePaths.Add(path)) continue;
+            SoundClip[] clips;
+            try { clips = library.ResolveEventClips(path); }
+            catch (Exception ex) { EngineCalls.Warn($"audio: predecode {path}: {ex.Message}"); continue; }
+            if (clips == null) continue;
+            foreach (var clip in clips)
+            {
+                if (clip == null) continue;
+                var key = (clip.Name, clip.Event?.FadeIn ?? 0, clip.Loops);
+                if (playedFirst.ContainsKey(key) || predecodeKeys.Contains(key)) continue;
+                long bytes = (long)(clip.Seconds * clip.Frequency * Math.Max(1, clip.Channels) * 2);
+                if (predecodeKeys.Count >= PredecodeBudgetClips || predecodeBytes + bytes > PredecodeBudgetBytes) { SoundsOverBudget++; continue; }
+                predecodeKeys.Add(key);
+                predecodeBytes += bytes;
+                SoundsQueued++;
+                if (System.Threading.Volatile.Read(ref poolClosed)) return;
+                PredecodeOne(clip, key);
+            }
+        }
+    }
+
+    void PredecodeOne(SoundClip clip, (string, int, bool) key)
+    {
+        if (playedFirst.ContainsKey(key)) return;
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        var pcm = SafeDecode.Decode(clip, out var failure);
+        if (failure != null) EngineCalls.Warn(failure);
+        if (pcm == null) return;
+        var data = EventFadeIn.Bytes(pcm, clip.Event?.FadeIn ?? 0, clip.Loops, out int begin, out int end);
+        var stereo = Player3DOutput.Channels(pcm);
+        int rate = pcm.Rate, channels = pcm.Channels;
+        double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        System.Threading.Interlocked.Increment(ref predecodePending);
+        // the closure keeps the baked bytes only, not the decoded samples too
+        predecoded.Enqueue(() =>
+        {
+            int pending = System.Threading.Interlocked.Decrement(ref predecodePending);
+            predecodePoolMs += ms;
+            if (decoded.ContainsKey(key)) return;
+            decoded[key] = (EventStream(rate, channels, data, clip.Loops, begin, end), stereo);
+            SoundsPredecoded++;
+            if (Ms2Godot.Net.LiveSession.LiveCheck && pending == 0)
+                GD.Print($"audio: predecoded {SoundsPredecoded} clips, {System.Threading.Volatile.Read(ref predecodeBytes) >> 10} KB of PCM, {predecodePoolMs:F0} ms on the pool, {SoundsOverBudget} over the budget, {EventsListed} events listed in {eventListMs:F0} ms on the pool, at {audioClock:F1} s");
+        });
     }
 
     /// <summary><see cref="PlayEventVoice"/> of an event clip already resolved. With <paramref name="keep"/> the decoded wave is kept
@@ -1563,7 +1656,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         {
             var pcm = PlayDecodes.Decode(clip, keep ? "3d" : "3d once");
             sound = pcm == null ? default : (EventStream(pcm, clip), Player3DOutput.Channels(pcm));   // a looping event loops until stopped
-            if (keep) decoded[key] = sound;
+            if (keep) { decoded[key] = sound; playedFirst.TryAdd(key, 0); }
         }
         var wav = sound.Wav;
         if (wav == null) return 0;
@@ -1666,17 +1759,6 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         LoopMode = loop ? AudioStreamWav.LoopModeEnum.Forward : AudioStreamWav.LoopModeEnum.Disabled,
         LoopBegin = 0,
         LoopEnd = data.Length / (2 * channels),
-    };
-
-    static AudioStreamWav Stream(Pcm16 pcm, byte[] data, bool loop) => new()
-    {
-        Format = AudioStreamWav.FormatEnum.Format16Bits,
-        Stereo = pcm.Channels == 2,
-        MixRate = pcm.Rate,
-        Data = data,
-        LoopMode = loop ? AudioStreamWav.LoopModeEnum.Forward : AudioStreamWav.LoopModeEnum.Disabled,
-        LoopBegin = 0,
-        LoopEnd = pcm.Frames,
     };
 
     /// <summary>The stream of an event's sound: looping as the event does, with the event's fade-in baked into its start

@@ -151,7 +151,9 @@ public sealed class SoundLibrary
     /// <summary>
     /// The one library of a (Data/Sound folder, voice language) pair for the process. The client loads MS2Sound.fev once,
     /// at CSoundService init (@0x1417aee20, soundservice.cpp:515-561) with EventSystem::setLanguage(szLanguage) (:550),
-    /// and keeps it for every field; banks opened through it stay with it. Main thread only, as every caller is.
+    /// and keeps it for every field; banks opened through it stay with it. Main thread only (the table of libraries); a
+    /// library itself is read on the pool threads too (the field audio's predecode reader), its lazy caches under
+    /// <see cref="gate"/>.
     /// </summary>
     public static SoundLibrary Shared(string soundDir, int voiceLanguage = 0)
     {
@@ -160,8 +162,19 @@ public sealed class SoundLibrary
         return shared[key] = new SoundLibrary(soundDir, LoadSharedFev(soundDir), voiceLanguage);
     }
 
-    Dictionary<string, string> Files() =>
-        files ??= Directory.GetFiles(dir, "*.fsb").ToDictionary(f => Path.GetFileName(f), f => f, StringComparer.OrdinalIgnoreCase);   // the data is Windows-cased
+    /// <summary>The lock of the lazy caches <see cref="banks"/> and <see cref="eventWaves"/> (<see cref="files"/> and
+    /// <see cref="voiceTags"/> are made once and published whole): the main thread and the field audio's predecode reader both resolve events. A bank file is
+    /// opened and an event's waves found outside it, so a play on the main thread never waits for another bank's open; when
+    /// two threads open the same one, the first kept wins and the other is dropped.</summary>
+    readonly object gate = new();
+
+    Dictionary<string, string> Files()
+    {
+        var known = System.Threading.Volatile.Read(ref files);
+        if (known != null) return known;
+        var made = Directory.GetFiles(dir, "*.fsb").ToDictionary(f => Path.GetFileName(f), f => f, StringComparer.OrdinalIgnoreCase);   // the data is Windows-cased
+        return System.Threading.Interlocked.CompareExchange(ref files, made, null) ?? made;
+    }
 
     /// <summary>True when the FSB file for <paramref name="name"/> in <paramref name="voiceLanguage"/> exists on disk.</summary>
     public bool HasBankForVoice(string name, int voiceLanguage) =>
@@ -174,19 +187,30 @@ public sealed class SoundLibrary
     /// </summary>
     public Fsb5 Bank(string name, bool allowFallback = true)
     {
-        if (banks.TryGetValue(name, out var b)) return b;
+        lock (gate)
+            if (banks.TryGetValue(name, out var b)) return b;
         var map = Files();
         string primary = Fev.BankFileNameForVoice(name, VoiceLanguage);
-        if (map.TryGetValue(primary, out var p)) return banks[name] = new Fsb5(p);
+        if (map.TryGetValue(primary, out var p)) return KeepBank(name, new Fsb5(p));
         if (allowFallback)
         {
             string defName = Fev.BankFileName(name, null);
             if (!defName.Equals(primary, StringComparison.OrdinalIgnoreCase) && map.TryGetValue(defName, out p))
-                return banks[name] = new Fsb5(p);
+                return KeepBank(name, new Fsb5(p));
             string bare = name + ".fsb";
-            if (map.TryGetValue(bare, out p)) return banks[name] = new Fsb5(p);
+            if (map.TryGetValue(bare, out p)) return KeepBank(name, new Fsb5(p));
         }
         throw new FileNotFoundException($"bank not found: {primary} (for {name}, language {LanguageName})");
+    }
+
+    /// <summary><paramref name="opened"/> kept as <paramref name="name"/>'s bank, unless another thread kept one first.</summary>
+    Fsb5 KeepBank(string name, Fsb5 opened)
+    {
+        lock (gate)
+        {
+            if (banks.TryGetValue(name, out var first)) return first;
+            return banks[name] = opened;
+        }
     }
 
     static SoundClip Clip(Fsb5 bank, FsbSample s, float vol) => new()
@@ -299,7 +323,14 @@ public sealed class SoundLibrary
     EventWaves EventWavesOf(string path)
     {
         if (string.IsNullOrEmpty(path)) return null;
-        if (!eventWaves.TryGetValue(path, out var found)) eventWaves[path] = found = FindEventWaves(path);
+        lock (gate)
+            if (eventWaves.TryGetValue(path, out var known)) return known;
+        var found = FindEventWaves(path);
+        lock (gate)
+        {
+            if (eventWaves.TryGetValue(path, out var first)) return first;
+            eventWaves[path] = found;
+        }
         return found;
     }
 
@@ -434,10 +465,18 @@ public sealed class SoundLibrary
 
     Dictionary<string, (Fsb5 Bank, FsbSample Sample)> VoiceTags()
     {
-        if (voiceTags != null) return voiceTags;
-        voiceTags = new Dictionary<string, (Fsb5, FsbSample)>(StringComparer.OrdinalIgnoreCase);
+        var known = System.Threading.Volatile.Read(ref voiceTags);
+        if (known != null) return known;
+        var made = TagTable();
+        return System.Threading.Interlocked.CompareExchange(ref voiceTags, made, null) ?? made;
+    }
+
+    /// <summary><see cref="VoiceTags"/>' table, built by the first caller (and kept unless another thread kept one first).</summary>
+    Dictionary<string, (Fsb5 Bank, FsbSample Sample)> TagTable()
+    {
+        var table = new Dictionary<string, (Fsb5, FsbSample)>(StringComparer.OrdinalIgnoreCase);
         // CSoundService::OpenVoiceStreams (soundservice.cpp:809-833) & BuildTagTable (:753-764): case 1 (jp) returns early.
-        if (VoiceLanguage != 0 && VoiceLanguage != 2 && VoiceLanguage != 3) return voiceTags;
+        if (VoiceLanguage != 0 && VoiceLanguage != 2 && VoiceLanguage != 3) return table;
         string prefix = FevProject.VoiceSamplePrefix(VoiceLanguage);
         foreach (var bankName in new[] { "MS2Sound_Voice8", "MS2Sound_Voice9" })
         {
@@ -449,10 +488,10 @@ public sealed class SoundLibrary
                 string key = prefix.Length > 0 && s.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
                     ? s.Name[prefix.Length..]
                     : s.Name;
-                voiceTags[key] = (bank, s);
+                table[key] = (bank, s);
             }
         }
-        return voiceTags;
+        return table;
     }
 
     /// <summary>A bank sample by its name in the bank, for sounds the client plays without an event.</summary>

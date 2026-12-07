@@ -23,10 +23,14 @@ public class PoolThreadEngineCallTests
             "DecodeSegment, every music segment made ready (the cue's, the next one's, an outgoing voice's): MpegStream, MpegFrameRun, " +
             "SafeDecode and ToBytes are Ms2.Audio (no engine); the warnings and the stream builds run under poolGate while " +
             "poolClosed is unset (_ExitTree sets it); the segment goes to the main thread"),
-        new("audio/FieldAudio.cs", "SoundsPredecoded++", null,
-            "Predecode, an effect event's clip read ahead: the bank read, MpegDecoder, the fade-in bytes (EventFadeIn) and the " +
-            "channel correlation (Player3DOutput.Channels) are Ms2.Audio (no engine); the warning goes through EngineCalls, and " +
-            "the stream is built on the main thread (its own queue, drained in _Process)"),
+        new("audio/FieldAudio.cs", "Task.Run(PredecodeWork)", null,
+            "PredecodeEvents' one reader of the sounds read ahead (PredecodeWork, PredecodeList, PredecodeOne; it stops once " +
+            "_ExitTree sets poolClosed): the lists it runs (the effect files' EffectTable.SoundEvents, the file read and parse " +
+            "under the table's lock, Ms2.Formats), the event lookup (SoundLibrary.ResolveEventClips, the bank file opened by " +
+            "Fsb5 the first time, its caches under the library's gate), the bank read, MpegDecoder, the fade-in bytes " +
+            "(EventFadeIn) and the channel correlation (Player3DOutput.Channels) are Ms2.Formats and Ms2.Audio (no engine); its " +
+            "own state is its thread's only, the clips played first are a concurrent map; the warnings go through EngineCalls, " +
+            "and the stream is built on the main thread (its own queue, drained in _Process)"),
         new("audio/UiAudio.cs", "KeepPredecoded(batch, clip, key, rate, channels, data, begin, end)", null,
             "PredecodeHud, the HUD's own short system sounds read ahead: SafeDecode (MpegDecoder) and the fade-in bytes " +
             "(EventFadeIn) are Ms2.Audio (no engine); the batch's generation (PredecodeBatches, Ms2.Audio) is read with Volatile; " +

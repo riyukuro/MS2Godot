@@ -13,7 +13,7 @@ namespace Ms2.Audio.Tests;
 [DataFixture]
 public class EventResolveCostTests
 {
-    static string SoundDir()
+    internal static string SoundDir()
     {
         var data = DataSets.Dir();
         var dir = Path.Combine(data, "Sound");
@@ -22,7 +22,7 @@ public class EventResolveCostTests
     }
 
     /// <summary>The sound event paths of the effect files every groundeffect/*.xml names, in their order, once each.</summary>
-    static List<string> FootstepEvents()
+    internal static List<string> FootstepEvents()
     {
         var packs = AudioData.DataPacks();
         string Read(string p) { try { return Encoding.UTF8.GetString(packs.Read("Xml", p)); } catch (Exception) { return null; } }

@@ -105,4 +105,27 @@ public class EffectSoundOwnerTests
         Assert.That(Played(femaleWizard with { Kind = 3, TargetIsMyPc = false }), Is.EqualTo(new[] { "03200005" }),
             "another PC's cast: no voice (onlyCasterMyPC)");
     }
+
+    /// <summary>
+    /// The sound events an effect file's soundEvent parts name for an owner's job code, as the sound reader lists them ahead
+    /// of the first play: every part's (both genders' voices, the owner filters are the play's), each path once.
+    /// </summary>
+    [Test, GameData]
+    public void TheSoundEventsOfAFileAreListedOncePerJob()
+    {
+        var d = DataSets.Dir();
+        using var packs = new PackSet(d);
+        var table = new EffectTable(packs);
+        string[] Events(int job, bool off)
+        {
+            var into = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            table.SoundEvents(new[] { FireTornadoCast, FireTornadoCast, "CH/Skill/NoSuchFile.xml" }, job, off, into, seen);
+            Assert.That(into, Is.Unique);
+            return into.Select(p => p[(p.LastIndexOf('/') + 1)..]).ToArray();
+        }
+        Assert.That(Events(30, false), Is.EquivalentTo(new[] { "03200005", "90120008", "91120008" }), "the Wizard's voices");
+        Assert.That(Events(30, true), Is.EquivalentTo(new[] { "03200005", "90300007", "91300007" }), "disableJobSound");
+        Assert.That(Events(40, false), Is.EquivalentTo(new[] { "03200005" }), "a job without a voice entry");
+    }
 }

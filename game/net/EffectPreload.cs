@@ -126,8 +126,15 @@ public sealed partial class EffectPreload : Node
 
     public void AddFile(string xml, int casterKind)
     {
-        if (!string.IsNullOrEmpty(xml) && listed.Add(xml)) queue.Enqueue(new FilePrep(xml, casterKind));
+        if (string.IsNullOrEmpty(xml) || !listed.Add(xml)) return;
+        queue.Enqueue(new FilePrep(xml, casterKind));
+        if (casterKind != Ms2.Audio.SoundMusicEffectState.CasterMyPc) npcFiles.Add(xml);
     }
+
+    readonly List<string> npcFiles = new();
+    /// <summary>The listed effect files of the field's npcs (every caster but the own PC), in listing order: the field's
+    /// audio decodes their sounds ahead (<see cref="FieldAudio.PredecodeEffectSounds"/>).</summary>
+    public IReadOnlyList<string> NpcFiles => npcFiles;
 
     /// <summary>An npc's own effects as NpcLayer plays them (its keep and create effects at the spawn, its regen effect, the
     /// damage effect of a hit and the dead effect), then its skills at the row's levels (the &lt;skill ids&gt; and

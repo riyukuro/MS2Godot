@@ -235,6 +235,28 @@ public sealed class EffectTable
         lock (cache) return GetLocked(xmlPath);   // the map's lock (m_lock, :561): a loader thread may read it too
     }
 
+    /// <summary>
+    /// The sound events of the soundEvent parts of the effect files <paramref name="xmls"/> as an owner of job code
+    /// <paramref name="jobCode"/> plays them (<see cref="EffectPart.SoundEventFor"/>): "group/event", or the event when the
+    /// part has no group; each once, in file and part order, added to <paramref name="into"/> when <paramref name="seen"/>
+    /// takes it. Reads the files as <see cref="Get"/> does, so a worker thread may call it.
+    /// </summary>
+    public void SoundEvents(IEnumerable<string> xmls, int jobCode, bool jobSoundDisabled, ICollection<string> into, ISet<string> seen)
+    {
+        foreach (var xml in xmls)
+        {
+            if (Get(xml) is not { } parts) continue;
+            foreach (var part in parts)
+            {
+                if (part.Type != "soundEvent" || part.SoundEvent == null) continue;
+                string ev = part.SoundEventFor(jobCode, jobSoundDisabled);
+                if (string.IsNullOrEmpty(ev)) continue;
+                string path = part.SoundGroup == null ? ev : part.SoundGroup + "/" + ev;
+                if (seen.Add(path)) into.Add(path);
+            }
+        }
+    }
+
     List<EffectPart> GetLocked(string xmlPath)
     {
         if (cache.TryGetValue(xmlPath, out var l)) return l;
