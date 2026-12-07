@@ -160,7 +160,9 @@ public sealed class MarketBillDialogController : ModalDialogController
             o.Add(("gift", Param.Gift));
             if (Param.Extra.Length > 0) o.Add(("additionalInfoDescText", Param.Extra));
         }
-        o.Add(("dp", rows));
+        var dp = Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
+        foreach (var row in rows) Host.Invoke(dp, "push", row);
+        o.Add(("dp", dp));
         o.Add(("mode", ModeName(Param.Type)));
         Host.Invoke(Host.Entity, "initData", Host.Obj(o.ToArray()));
         FillTexts();
@@ -229,8 +231,8 @@ public sealed class MarketBillDialogController : ModalDialogController
         Dirty = false;
     }
 
-    /// <summary>FUN_1409b4620(name): the text field member of the dialog's movie; its text and visibility.</summary>
-    void SetText(string name, string text) { if (Host.Child(name) is { } t) Host.Set(t, "text", text); }
+    /// <summary>FUN_1409b4620(name): the text field member of the dialog's movie; SetTextHTMLW (uimarketbilldialog.cpp:605) and visibility.</summary>
+    void SetText(string name, string text) { if (Host.Child(name) is { } t) Host.Set(t, "htmlText", text); }
     void SetShown(string name, bool shown) { if (Host.Child(name) is { } t) Host.Set(t, "visible", shown); }
 
     public override bool OnCallback(string name, object[] args)

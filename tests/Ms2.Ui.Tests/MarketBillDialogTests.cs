@@ -34,14 +34,16 @@ public class MarketBillDialogTests
         public List<string> Notices = new(), Gifts = new();
         public UiHost Host;
         public Player P;
+        public Runtime Rt;
         public void Settle() { for (int i = 0; i < 60; i++) P.Tick(); }
 
-        public Rig(int rows = 2)
+        public Rig(int rows = 2, Action<MarketBillParam> configure = null)
         {
             Packs();
             var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
             for (int i = 0; i < rows; i++)
                 Param.Rows.Add(new MarketBillRow { ItemId = 11300001, Name = "row" + i, Price = 100 * (i + 1), PayType = 3, SerialId = 7000 + i, Icon = new() });
+            configure?.Invoke(Param);
             Param.Buy = (_, _) => Bought++;
             Param.GiftBuy = (_, _, n, m) => Gifts.Add(n + "|" + m);
             C.Text = k => k;
@@ -53,6 +55,7 @@ public class MarketBillDialogTests
             p.StageW = 1280; p.StageH = 720;
             p.Translate = k => k.TrimStart('$');
             P = p;
+            Rt = rt;
             Host = new UiHost(p, C, model);
             Assert.That(Host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
             for (int i = 0; i < 10; i++) p.Tick();
@@ -113,5 +116,21 @@ public class MarketBillDialogTests
         r.Param.Rows[0].PrevPrice = 100; r.Param.Rows[0].Price = 150;
         r.C.UpdateTotalPrice(0);
         Assert.That(r.C.Prices[3], Is.EqualTo(350));
+    }
+
+    [GameData]
+    [Test]
+    public void InitDataPassesDataProviderAndRespectsGiftButtonVisibility()
+    {
+        var noGift = new Rig(1, p => { p.Type = 1; p.DialogId = 0x4ec1; p.Gift = false; p.HasUgc = false; });
+        Assert.That(noGift.Rt.Errors, Is.Empty, "initData must not throw AS3 TypeError on dp");
+        Assert.That(noGift.Host.Child("m_btnGift"), Is.Not.Null);
+        Assert.That(Ms2.Avm2.Rt.ToBoolean(noGift.Host.Get(noGift.Host.Child("m_btnGift"), "visible")), Is.False,
+            "Gift button must be hidden when Param.Gift is false");
+
+        var withGift = new Rig(1, p => { p.Type = 1; p.DialogId = 0x4ec1; p.Gift = true; p.HasUgc = true; });
+        Assert.That(withGift.Rt.Errors, Is.Empty);
+        Assert.That(Ms2.Avm2.Rt.ToBoolean(withGift.Host.Get(withGift.Host.Child("m_btnGift"), "visible")), Is.True,
+            "Gift button must be visible when Param.Gift is true");
     }
 }
