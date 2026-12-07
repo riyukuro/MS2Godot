@@ -1,7 +1,9 @@
+using System.Xml.Linq;
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Pack;
 using Ms2.Formats.Text;
+using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui.Hud;
@@ -563,5 +565,496 @@ public class PetSystemDialogTests
         Assert.That(count, Is.EqualTo(3), "the old port gave a pet no group 2 rows");
         Assert.That(ItemOptionTables.DisplayOrder(ItemOptionTables.StatSpecialKey(0x17)), Is.EqualTo(1u));
         Assert.That(ItemOptionTables.DisplayOrder(0x42), Is.Zero, "a key outside the table orders 0");
+    }
+
+    /// <summary>FUN_1409c9170 (astooltip.cpp:1257-1264): with flag 0x10000 a pet's kind 2 block gets the option count row
+    /// s_pet_item_option_count (FUN_14072fd00 answers 1), even without options; another flag set has none.</summary>
+    [Test, GameData]
+    public void APetsStatusBlockHasTheOptionCountRowWithFlag10000()
+    {
+        Packs();
+        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var t = model.Tables;
+        var d = t.Pets.Ids.Select(t.Pets.Find).Select(p => t.Items.Get((int)p.GetItemId())).FirstOrDefault(x => x is { IsPetItem: true });
+        if (d == null) Assert.Ignore("no pet item in this data");
+        var it = Item.Create(t.Items, d.Id, 1);
+        it.Record = new EquipItem { Id = d.Id, Uid = 1, PetLevel = 2 };
+        string row = Ms2.Quest.ClientFormat.Format(t.Common("s_tooltip_itemoption_stat_row"), Ms2.Quest.ClientFormat.Format(t.Common("s_pet_item_option_count"), 1));
+        if (row.Length == 0) Assert.Ignore("no pet option count text in this data");
+        var with = new ItemTooltip(model, 0x10000);
+        with.Fill(it);
+        Assert.That((string)with.Data["itemStatus"], Does.Contain(row));
+        var without = new ItemTooltip(model, 0x80);
+        without.Fill(it);
+        Assert.That(without.Data.TryGetValue("itemStatus", out var plain) ? (string)plain : "", Does.Not.Contain(row));
+    }
+
+    /// <summary>FUN_1409cc090 (astooltip.cpp:1549-1559) and CItem::FUN_14052a060 (item.cpp:2127): every pet item at every rank
+    /// 1..6 in both data sets resolves its pick count from the data set's random table (KMS: table/itemoptionrandom.xml by
+    /// RandomCode(d, rank); GMS2: itemoption/option/random/*.xml by d.RandomId and grade, null when RandomId is 0) and renders
+    /// the compact tooltip's option count as s_pet_item_option_count without a socket row.</summary>
+    [Test, GameData]
+    public void APetsCompactBlockCountsItsOptionsAsPetOptions()
+    {
+        Packs();
+        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var t = model.Tables;
+        bool kms = packs.Exists("Xml", "table/itemoptionrandom.xml");
+        var kmsRandoms = new Dictionary<int, (int Pick, bool RarePickOne)>();
+        var gms2Picks = new Dictionary<(int Code, int Grade), int>();
+        if (kms)
+        {
+            foreach (var e in GameStrings.Parse(packs.Read("Xml", "table/itemoptionrandom.xml")).Root.Elements("option"))
+            {
+                string feature = (string)e.Attribute("feature") ?? "";
+                if (feature.Length != 0 && !LobbyFeatures.IsEnabledByName(packs, feature)) continue;
+                int code = ItemData.Atoi((string)e.Attribute("code") ?? "0");
+                if (code == 0 || kmsRandoms.ContainsKey(code)) continue;
+                kmsRandoms[code] = (ItemData.Atoi((string)e.Attribute("pickCount") ?? "0"), ItemData.Atoi((string)e.Attribute("isRarePickOne") ?? "0") != 0);
+            }
+        }
+        else
+        {
+            foreach (var name in packs.List("Xml").Where(n => n.StartsWith("itemoption/option/random/", StringComparison.Ordinal) && n.EndsWith(".xml", StringComparison.Ordinal))
+                         .OrderBy(n => n, StringComparer.Ordinal))
+            {
+                foreach (var e in GameStrings.Parse(packs.Read("Xml", name)).Root.Elements("option"))
+                {
+                    string feature = (string)e.Attribute("feature") ?? "";
+                    if (feature.Length != 0 && !LobbyFeatures.IsEnabledByName(packs, feature)) continue;
+                    int code = ItemData.Atoi((string)e.Attribute("code") ?? "0");
+                    if (code == 0) continue;
+                    int grade = ItemData.Atoi((string)e.Attribute("grade") ?? "0");
+                    var parts = ((string)e.Attribute("optionNumPick") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                    gms2Picks.TryAdd((code, grade), parts.Length == 0 ? 0 : ItemData.Atoi(parts[^1]));
+                }
+            }
+        }
+
+        int pets = 0, pairs = 0, withTable = 0, withoutTable = 0;
+        foreach (var d in t.Pets.Ids.Select(t.Pets.Find).Select(p => t.Items.Get((int)p.GetItemId())).Where(x => x is { IsPetItem: true }))
+        {
+            pets++;
+            int additional = 0;
+            if (d.HasAdditionalEffect)
+            {
+                for (int j = 0; j < d.AdditionalEffectIds.Count && j < d.AdditionalEffectLevels.Count; j++)
+                {
+                    uint aid = (uint)ItemData.Atoi(d.AdditionalEffectIds[j]);
+                    ushort alv = d.AdditionalEffectLevels[j];
+                    var lv = t.Additional.GetLevel(aid, alv);
+                    if (lv != null && lv.VisibleItemOption && !string.IsNullOrEmpty(t.AdditionalDescription(aid, alv, "name")))
+                        additional++;
+                }
+            }
+            for (int rank = 1; rank <= 6; rank++)
+            {
+                pairs++;
+                var it = Item.Create(t.Items, d.Id, rank);
+                int? expectedPick;
+                if (kms)
+                {
+                    int code = ItemOptionTables.RandomCode(d, it.Rarity);
+                    if (code != 0 && kmsRandoms.TryGetValue(code, out var row))
+                        expectedPick = row.RarePickOne && it.Rarity == 2 ? 1 : row.RarePickOne && it.Rarity == 1 ? 0 : row.Pick;
+                    else
+                        expectedPick = null;
+                }
+                else
+                {
+                    expectedPick = d.RandomId != 0 && gms2Picks.TryGetValue((d.RandomId, it.Rarity), out int n) ? n : null;
+                }
+                if (expectedPick != null) withTable++; else withoutTable++;
+                int? actualPick = t.ItemOptions.PickCount(d, it.Rarity);
+                Assert.That(actualPick, Is.EqualTo(expectedPick), $"pet item {d.Id} rank {rank} (randomId {d.RandomId}, constantId {d.ConstantId})");
+
+                it.Record = new EquipItem { Id = d.Id, Uid = 1, PetLevel = 2 };
+                var tip = new ItemTooltip(model, 0x800);
+                tip.Fill(it);
+                int skip = 0;
+                foreach (int s in it.Record.Options.Stat[0].Keys) if (d.HasStat(s)) skip = s == 0x1b || s == 0x1c ? 2 : 1;
+                int total = it.Record.Options.Stat[0].Count + it.Record.Options.Special[0].Count - skip + (expectedPick ?? 0) + additional;
+                string status = tip.Data.TryGetValue("itemStatus", out var v) ? (string)v : "";
+                if (total >= 1)
+                {
+                    string count = Ms2.Quest.ClientFormat.Format(t.Common("s_pet_item_option_count"), total);
+                    Assert.That(status, Does.Contain(count), $"pet item {d.Id} rank {rank}");
+                    Assert.That(status, Does.Not.Contain(Ms2.Quest.ClientFormat.Format(t.Common("s_itemsocketsystem_socket_maxcount"), 1)));
+                }
+                else
+                {
+                    Assert.That(status, Is.Empty, $"pet item {d.Id} rank {rank} has no options");
+                }
+            }
+        }
+        TestContext.Out.WriteLine($"pet items: {pets}, (pet, rank) pairs: {pairs}, with table: {withTable}, without table: {withoutTable}");
+        Assert.That(pets, Is.GreaterThan(0), "expected pet items in this data");
+        Assert.That(withTable, Is.GreaterThan(0), "expected pet ranks with random option tables in this data");
+    }
+
+    /// <summary>GMS2 pet pick counts (itemoption/option/random/itemoptionrandom_pet_60.xml): battle pet 61000002 (RandomId 61000019)
+    /// resolves grades 1..5 to pick counts 0..4 and formats compact tooltips with s_pet_item_option_count(1..4), while non-battle
+    /// pet 60000001 (RandomId 0, ConstantId 1) has no random option table and gets null at every rank. KMS companion:
+    /// <see cref="APetsCompactBlockCountsItsOptionsAsPetOptions"/> (runs on both KMS and GMS2).</summary>
+    [Test, GameData("gms2")]
+    public void Gms2PetPickCountFollowsRandomIdAndSkipsNonBattlePets()
+    {
+        Packs();
+        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var t = model.Tables;
+        var slime = t.Items.Get(61000002);
+        Assert.That(slime, Is.Not.Null);
+        Assert.That(slime.IsPetItem, Is.True);
+        Assert.That(slime.RandomId, Is.EqualTo(61000019));
+        Assert.That(t.ItemOptions.PickCount(slime, 1), Is.EqualTo(0));
+        for (int rank = 2; rank <= 5; rank++)
+        {
+            int expected = rank - 1;
+            Assert.That(t.ItemOptions.PickCount(slime, rank), Is.EqualTo(expected), $"Slime rank {rank}");
+            var it = Item.Create(t.Items, slime.Id, rank);
+            it.Record = new EquipItem { Id = slime.Id, Uid = 1, PetLevel = 2 };
+            var tip = new ItemTooltip(model, 0x800);
+            tip.Fill(it);
+            string expectedCount = Ms2.Quest.ClientFormat.Format(t.Common("s_pet_item_option_count"), expected);
+            Assert.That((string)tip.Data["itemStatus"], Does.Contain(expectedCount), $"Slime compact tooltip rank {rank}");
+        }
+        Assert.That(t.ItemOptions.PickCount(slime, 6), Is.Null);
+
+        var nonBattle = t.Items.Get(60000001);
+        Assert.That(nonBattle, Is.Not.Null);
+        Assert.That(nonBattle.IsPetItem, Is.True);
+        Assert.That(nonBattle.RandomId, Is.Zero);
+        for (int rank = 1; rank <= 6; rank++)
+            Assert.That(t.ItemOptions.PickCount(nonBattle, rank), Is.Null, $"non-battle pet 60000001 rank {rank}");
+        var nbItem = Item.Create(t.Items, nonBattle.Id, 2);
+        nbItem.Record = new EquipItem { Id = nonBattle.Id, Uid = 2, PetLevel = 1 };
+        var nbTip = new ItemTooltip(model, 0x800);
+        nbTip.Fill(nbItem);
+        Assert.That(nbTip.Data.TryGetValue("itemStatus", out var nbStatus) ? (string)nbStatus : "", Is.Empty);
+    }
+
+    /// <summary>CItemOptionTable::GetRandomOptionRange / GetRandomSpecialOptionRange / IsHighRollValue / IsHighRollSpecialValue
+    /// (itemoptiondata_3.cpp:582, :597, :614, :639) and FormatRandomOptionValue / FormatRandomSpecialOptionValue (astooltip.cpp:704,
+    /// :711, :742, :749): KMS pets have RandomId == 0 and resolve random option ranges and high-roll highlights through
+    /// CItemData::FUN_14053eff0(rarity) (0x3a2c941..0x3a2c944). Verifies pet 61000002 at rank 4 (stat hp and special ability, across
+    /// ItemTooltip.Fill, RemakeOptionText and RemakeHighRollText) and sweeps every KMS pet item across ranks 2..6. GMS2 companion:
+    /// <see cref="Gms2ItemFileTests.EveryGms2RandomOptionValueHasARange"/> (GMS2 variation tables have no highStat, so IsHighRoll is
+    /// always false there).</summary>
+    [Test, GameData("kms")]
+    public void KmsPetRandomOptionsHighlightMaxAndHighRolls()
+    {
+        Packs();
+        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var t = model.Tables;
+        var o = t.ItemOptions;
+
+        var variations = new Dictionary<int, (int High, int First, int Last)>();
+        foreach (var e in GameStrings.Parse(packs.Read("Xml", "table/itemoptionvariation.xml")).Root.Elements("option"))
+        {
+            int id = ItemData.Atoi((string)e.Attribute("id") ?? "0");
+            if (variations.ContainsKey(id)) continue;
+            var vals = e.Elements("v").Select(v => ItemData.Atoi((string)v.Attribute("stat") ?? "0")).ToList();
+            variations[id] = (ItemData.Atoi((string)e.Attribute("highStat") ?? "0"), vals.Count > 0 ? vals[0] : 0, vals.Count > 0 ? vals[^1] : 0);
+        }
+        var randomEntries = new Dictionary<int, List<(int Stat, int Special, int StatId)>>();
+        foreach (var e in GameStrings.Parse(packs.Read("Xml", "table/itemoptionrandom.xml")).Root.Elements("option"))
+        {
+            string feature = (string)e.Attribute("feature") ?? "";
+            if (feature.Length != 0 && !LobbyFeatures.IsEnabledByName(packs, feature)) continue;
+            int code = ItemData.Atoi((string)e.Attribute("code") ?? "0");
+            if (code == 0 || randomEntries.ContainsKey(code)) continue;
+            var list = new List<(int, int, int)>();
+            foreach (var v in e.Elements("v"))
+            {
+                string vf = (string)v.Attribute("feature") ?? "";
+                if (vf.Length != 0 && !LobbyFeatures.IsEnabledByName(packs, vf)) continue;
+                string name = (string)v.Attribute("name") ?? "";
+                if (name.Length == 0) continue;
+                int sid = ItemData.Atoi((string)v.Attribute("statID") ?? "0");
+                int st = o.FindStatByName(name);
+                if (st != -1) { list.Add((st, 0, sid)); continue; }
+                int sp = o.FindSpecialByName(name);
+                if (sp != 0) list.Add((-1, sp, sid));
+            }
+            randomEntries[code] = list;
+        }
+
+        // Pet 61000002 (Slime, LevelLimit 50, ConstantId 61000019, RandomId 0) at rank 4 (0x3a2c943): hp stat 4 has range (17, 170), highStat 119.
+        var slime = t.Items.Get(61000002);
+        Assert.That(slime, Is.Not.Null);
+        Assert.That(slime.IsPetItem, Is.True);
+        Assert.That(slime.RandomId, Is.Zero);
+        Assert.That(slime.LevelLimit, Is.GreaterThanOrEqualTo(50));
+        Assert.That(o.RandomOptionRange(slime, 4, 4, 0), Is.EqualTo((17, 170)));
+
+        string FormatStat(int stat, int val) => o.IsStatRate(stat)
+            ? Ms2.Quest.ClientFormat.Format(o.StatValueText(stat), val / 10.0f)
+            : Ms2.Quest.ClientFormat.Format(o.StatValueText(stat), val);
+        string FormatSpecial(int special, int val) => o.IsSpecialRate(special)
+            ? Ms2.Quest.ClientFormat.Format(o.SpecialValueText(special), val / 10.0f)
+            : Ms2.Quest.ClientFormat.Format(o.SpecialValueText(special), val);
+        string RowBest(string s) => Ms2.Quest.ClientFormat.Format(t.Common("s_tooltip_itemoption_stat_row_best"), s);
+        string RowPlain(string s) => Ms2.Quest.ClientFormat.Format(t.Common("s_tooltip_itemoption_stat_row"), s);
+        string MaxWrap(string s) => Ms2.Quest.ClientFormat.Format(t.Common("s_word_stat_max"), s);
+
+        Item MakeRank4Pet(int stat, int special, int val)
+        {
+            var it = Item.Create(t.Items, slime.Id, 4);
+            it.Record = new EquipItem { Id = slime.Id, Uid = 1, PetLevel = 2 };
+            if (stat != -1) it.Record.Options.Stat[2][stat] = val;
+            else it.Record.Options.Special[2][special] = val;
+            return it;
+        }
+
+        // Stat MAX (170), high (120 >= 119), normal (50 < 119) through ItemTooltip.Fill, RemakeOptionText and RemakeHighRollText
+        var tip = new ItemTooltip(model, 0);
+        var maxHp = MakeRank4Pet(4, 0, 170);
+        tip.Fill(maxHp);
+        string maxHpText = FormatStat(4, 170);
+        Assert.That((string)tip.Data["itemStatus"], Does.Contain(RowBest(MaxWrap(maxHpText))), "rank-4 pet MAX hp row");
+        Assert.That(tip.RemakeOptionText(maxHp, 2, true, out int remakeCount), Does.Contain(RowBest(
+            Ms2.Quest.ClientFormat.Format(t.Common("s_itemremake_option_with_range"), MaxWrap(maxHpText), 17, 170))));
+        Assert.That(remakeCount, Is.EqualTo(1));
+        tip.RemakeHighRollText(maxHp, out bool bestMaxHp);
+        Assert.That(bestMaxHp, Is.True);
+
+        var highHp = MakeRank4Pet(4, 0, 120);
+        tip.Fill(highHp);
+        string highHpText = FormatStat(4, 120);
+        Assert.That((string)tip.Data["itemStatus"], Does.Contain(RowBest(highHpText)), "rank-4 pet high-roll hp row");
+        Assert.That((string)tip.Data["itemStatus"], Does.Not.Contain(MaxWrap(highHpText)));
+        Assert.That(tip.RemakeOptionText(highHp, 2, true, out _), Does.Contain(RowBest(
+            Ms2.Quest.ClientFormat.Format(t.Common("s_itemremake_option_with_range"), highHpText, 17, 170))));
+        tip.RemakeHighRollText(highHp, out bool bestHighHp);
+        Assert.That(bestHighHp, Is.True, "RemakeHighRollText must pass item.Rarity to IsHighRoll for stat");
+
+        var normHp = MakeRank4Pet(4, 0, 50);
+        tip.Fill(normHp);
+        string normHpText = FormatStat(4, 50);
+        Assert.That((string)tip.Data["itemStatus"], Does.Contain(RowPlain(normHpText)), "rank-4 pet normal hp row");
+        Assert.That((string)tip.Data["itemStatus"], Does.Not.Contain(RowBest(normHpText)));
+        tip.RemakeHighRollText(normHp, out bool bestNormHp);
+        Assert.That(bestNormHp, Is.False);
+
+        // Special option on rank 4 (0x3a2c943): pick one with distinct First < High < Last
+        var spEntry = randomEntries[0x3a2c943].First(x => x.Stat == -1 && variations.TryGetValue(x.StatId, out var vv) && vv.High > vv.First && vv.Last > vv.High);
+        var spVar = variations[spEntry.StatId];
+        Assert.That(o.RandomOptionRange(slime, 4, -1, spEntry.Special), Is.EqualTo((spVar.First, spVar.Last)));
+
+        var maxSp = MakeRank4Pet(-1, spEntry.Special, spVar.Last);
+        tip.Fill(maxSp);
+        Assert.That((string)tip.Data["itemStatus"], Does.Contain(RowBest(MaxWrap(FormatSpecial(spEntry.Special, spVar.Last)))));
+        tip.RemakeHighRollText(maxSp, out bool bestMaxSp);
+        Assert.That(bestMaxSp, Is.True);
+
+        var highSp = MakeRank4Pet(-1, spEntry.Special, spVar.High);
+        tip.Fill(highSp);
+        string highSpText = FormatSpecial(spEntry.Special, spVar.High);
+        Assert.That((string)tip.Data["itemStatus"], Does.Contain(RowBest(highSpText)));
+        Assert.That((string)tip.Data["itemStatus"], Does.Not.Contain(MaxWrap(highSpText)));
+        tip.RemakeHighRollText(highSp, out bool bestHighSp);
+        Assert.That(bestHighSp, Is.True, "RemakeHighRollText must pass item.Rarity to IsHighRoll for special");
+
+        var normSp = MakeRank4Pet(-1, spEntry.Special, spVar.First);
+        tip.Fill(normSp);
+        Assert.That((string)tip.Data["itemStatus"], Does.Contain(RowPlain(FormatSpecial(spEntry.Special, spVar.First))));
+        tip.RemakeHighRollText(normSp, out bool bestNormSp);
+        Assert.That(bestNormSp, Is.False);
+
+        // Whole-list sweep over every KMS pet item across ranks 2..6
+        int pets = 0, rangeChecks = 0, highChecks = 0;
+        foreach (var d in t.Pets.Ids.Select(t.Pets.Find).Select(p => t.Items.Get((int)p.GetItemId())).Where(x => x is { IsPetItem: true }))
+        {
+            pets++;
+            for (int rank = 2; rank <= 6; rank++)
+            {
+                int code = ItemOptionTables.RandomCode(d, rank);
+                if (code == 0 || !randomEntries.TryGetValue(code, out var entries))
+                {
+                    Assert.That(o.RandomOptionRange(d, rank, 4, 0), Is.EqualTo((0, 0)), $"pet {d.Id} rank {rank} has no random table");
+                    continue;
+                }
+                bool checkedHigh = false;
+                var seen = new HashSet<(int, int)>();
+                foreach (var (st, sp, sid) in entries)
+                {
+                    if (!seen.Add((st, sp))) continue;
+                    var expectedRange = variations.TryGetValue(sid, out var vv) ? (vv.First, vv.Last) : (0, 0);
+                    Assert.That(o.RandomOptionRange(d, rank, st, sp), Is.EqualTo(expectedRange), $"pet {d.Id} rank {rank} stat {st} special {sp}");
+                    rangeChecks++;
+                    if (!checkedHigh && vv.High > 0 && vv.Last > vv.First)
+                    {
+                        var it = Item.Create(t.Items, d.Id, rank);
+                        it.Record = new EquipItem { Id = d.Id, Uid = 1, PetLevel = 2 };
+                        if (st != -1) it.Record.Options.Stat[2][st] = vv.High;
+                        else it.Record.Options.Special[2][sp] = vv.High;
+                        tip.RemakeHighRollText(it, out bool best);
+                        bool expectBest = (ushort)d.LevelLimit >= 50 && (vv.First == vv.Last || vv.High > vv.First);
+                        Assert.That(best, Is.EqualTo(expectBest), $"pet {d.Id} lv {d.LevelLimit} rank {rank} stat {st} special {sp} high {vv.High}");
+                        highChecks++;
+                        checkedHigh = true;
+                    }
+                }
+            }
+        }
+        TestContext.Out.WriteLine($"KMS pets swept: {pets}, range checks: {rangeChecks}, high-roll checks: {highChecks}");
+        Assert.That(pets, Is.GreaterThan(100));
+        Assert.That(rangeChecks, Is.GreaterThan(1000));
+        Assert.That(highChecks, Is.GreaterThan(100));
+    }
+
+    /// <summary>Whole-list regression check across every non-pet item in both data sets: CItemData::FUN_14053eff0(rank)
+    /// (RandomCode(d, rank)) equals d.RandomId for every non-pet item at every rank 1..6, and PickCount, RandomOptionRange and
+    /// IsHighRoll resolve through the item's own RandomId identically to the non-rank path.</summary>
+    [Test, GameData]
+    public void EveryNonPetItemResolvesRandomOptionsIdenticallyToRandomId()
+    {
+        Packs();
+        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var t = model.Tables;
+        var o = t.ItemOptions;
+        bool kms = packs.Exists("Xml", "table/itemoptionrandom.xml");
+
+        // Gather every item id in this data set (KMS: itemdata/<NNN>.xml; GMS2: per-item files).
+        var allIds = new List<int>();
+        var perItem = ItemDataTable.PerItemIndex(packs.List("Xml"));
+        if (perItem.Count > 0)
+        {
+            allIds.AddRange(perItem.Keys);
+        }
+        else
+        {
+            foreach (var entry in packs.List("Xml").Where(n => n.StartsWith("itemdata/", StringComparison.OrdinalIgnoreCase) && n.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+                         .OrderBy(n => n, StringComparer.Ordinal))
+            {
+                var root = GameStrings.Parse(packs.Read("Xml", entry))?.Root;
+                if (root == null) continue;
+                foreach (var e in root.Elements("item"))
+                    if (int.TryParse((string)e.Attribute("id"), out int id)) allIds.Add(id);
+            }
+        }
+
+        var kmsRandoms = new Dictionary<int, (int Pick, bool RarePickOne, List<(int Stat, int Special, int StatId)> Values)>();
+        var kmsVariations = new Dictionary<int, (int High, int First, int Last)>();
+        var gms2Picks = new Dictionary<(int Code, int Grade), int>();
+        if (kms)
+        {
+            foreach (var e in GameStrings.Parse(packs.Read("Xml", "table/itemoptionvariation.xml")).Root.Elements("option"))
+            {
+                int id = ItemData.Atoi((string)e.Attribute("id") ?? "0");
+                if (kmsVariations.ContainsKey(id)) continue;
+                var vals = e.Elements("v").Select(v => ItemData.Atoi((string)v.Attribute("stat") ?? "0")).ToList();
+                kmsVariations[id] = (ItemData.Atoi((string)e.Attribute("highStat") ?? "0"), vals.Count > 0 ? vals[0] : 0, vals.Count > 0 ? vals[^1] : 0);
+            }
+            foreach (var e in GameStrings.Parse(packs.Read("Xml", "table/itemoptionrandom.xml")).Root.Elements("option"))
+            {
+                string feature = (string)e.Attribute("feature") ?? "";
+                if (feature.Length != 0 && !LobbyFeatures.IsEnabledByName(packs, feature)) continue;
+                int code = ItemData.Atoi((string)e.Attribute("code") ?? "0");
+                if (code == 0 || kmsRandoms.ContainsKey(code)) continue;
+                var values = new List<(int, int, int)>();
+                foreach (var v in e.Elements("v"))
+                {
+                    string vf = (string)v.Attribute("feature") ?? "";
+                    if (vf.Length != 0 && !LobbyFeatures.IsEnabledByName(packs, vf)) continue;
+                    string name = (string)v.Attribute("name") ?? "";
+                    if (name.Length == 0) continue;
+                    int sid = ItemData.Atoi((string)v.Attribute("statID") ?? "0");
+                    int st = o.FindStatByName(name);
+                    if (st != -1) { values.Add((st, 0, sid)); continue; }
+                    int sp = o.FindSpecialByName(name);
+                    if (sp != 0) values.Add((-1, sp, sid));
+                }
+                kmsRandoms[code] = (ItemData.Atoi((string)e.Attribute("pickCount") ?? "0"), ItemData.Atoi((string)e.Attribute("isRarePickOne") ?? "0") != 0, values);
+            }
+        }
+        else
+        {
+            foreach (var name in packs.List("Xml").Where(n => n.StartsWith("itemoption/option/random/", StringComparison.Ordinal) && n.EndsWith(".xml", StringComparison.Ordinal))
+                         .OrderBy(n => n, StringComparer.Ordinal))
+            {
+                foreach (var e in GameStrings.Parse(packs.Read("Xml", name)).Root.Elements("option"))
+                {
+                    string feature = (string)e.Attribute("feature") ?? "";
+                    if (feature.Length != 0 && !LobbyFeatures.IsEnabledByName(packs, feature)) continue;
+                    int code = ItemData.Atoi((string)e.Attribute("code") ?? "0");
+                    if (code == 0) continue;
+                    int grade = ItemData.Atoi((string)e.Attribute("grade") ?? "0");
+                    var parts = ((string)e.Attribute("optionNumPick") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                    gms2Picks.TryAdd((code, grade), parts.Length == 0 ? 0 : ItemData.Atoi(parts[^1]));
+                }
+            }
+        }
+
+        int nonPet = 0, withRandom = 0, withoutRandom = 0, highChecked = 0;
+        var tip = new ItemTooltip(model, 0);
+        foreach (int id in allIds)
+        {
+            var d = t.Items.Get(id);
+            if (d == null || d.IsPetItem) continue;
+            nonPet++;
+            for (int rank = 1; rank <= 6; rank++)
+                Assert.That(ItemOptionTables.RandomCode(d, rank), Is.EqualTo(d.RandomId), $"non-pet {d.Id} rank {rank}");
+
+            if (kms)
+            {
+                (int Pick, bool RarePickOne, List<(int Stat, int Special, int StatId)> Values) row = default;
+                bool hasRow = d.RandomId != 0 && kmsRandoms.TryGetValue(d.RandomId, out row);
+                if (hasRow) withRandom++; else withoutRandom++;
+                for (int rank = 1; rank <= 6; rank++)
+                {
+                    int? expectedPick = !hasRow ? null
+                        : row.RarePickOne && rank == 2 ? 1
+                        : row.RarePickOne && rank == 1 ? 0
+                        : row.Pick;
+                    Assert.That(o.PickCount(d, rank), Is.EqualTo(expectedPick), $"KMS non-pet {d.Id} rank {rank}");
+                }
+                if (!hasRow)
+                {
+                    Assert.That(o.RandomOptionRange(d, 4, 4, 0), Is.EqualTo((0, 0)));
+                    continue;
+                }
+                bool checkedHigh = false;
+                var seen = new HashSet<(int, int)>();
+                foreach (var (st, sp, sid) in row.Values)
+                {
+                    if (!seen.Add((st, sp))) continue;
+                    var expectedRange = kmsVariations.TryGetValue(sid, out var vv) ? (vv.First, vv.Last) : (0, 0);
+                    Assert.That(o.RandomOptionRange(d, 1, st, sp), Is.EqualTo(expectedRange), $"KMS non-pet {d.Id} rank 1");
+                    Assert.That(o.RandomOptionRange(d, 4, st, sp), Is.EqualTo(expectedRange), $"KMS non-pet {d.Id} rank 4");
+                    if (!checkedHigh && vv.High > 0)
+                    {
+                        bool oldHigh = o.IsHighRoll(d, st, sp, vv.High);
+                        var it = Item.Create(t.Items, d.Id, 4);
+                        it.Record = new EquipItem { Id = d.Id, Uid = 1 };
+                        if (st != -1) it.Record.Options.Stat[2][st] = vv.High;
+                        else it.Record.Options.Special[2][sp] = vv.High;
+                        tip.RemakeHighRollText(it, out bool rankBest);
+                        Assert.That(rankBest, Is.EqualTo(oldHigh), $"KMS non-pet {d.Id} high-roll agreement");
+                        highChecked++;
+                        checkedHigh = true;
+                    }
+                }
+            }
+            else
+            {
+                bool hasAny = false;
+                for (int rank = 1; rank <= 6; rank++)
+                {
+                    int? expectedPick = d.RandomId != 0 && gms2Picks.TryGetValue((d.RandomId, rank), out int n) ? n : null;
+                    if (expectedPick != null) hasAny = true;
+                    Assert.That(o.PickCount(d, rank), Is.EqualTo(expectedPick), $"GMS2 non-pet {d.Id} rank {rank}");
+                }
+                if (hasAny) withRandom++; else withoutRandom++;
+                if (d.RandomId == 0)
+                {
+                    Assert.That(o.RandomOptionRange(d, 4, 4, 0), Is.EqualTo((0, 0)));
+                    Assert.That(o.IsHighRoll(d, 4, 0, 100), Is.False);
+                }
+            }
+        }
+        TestContext.Out.WriteLine($"non-pet items: {nonPet}, with random table: {withRandom}, without: {withoutRandom}, high-roll agreements: {highChecked}");
+        Assert.That(nonPet, Is.GreaterThan(10000));
+        Assert.That(withRandom, Is.GreaterThan(1000));
     }
 }
