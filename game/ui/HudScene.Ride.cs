@@ -60,10 +60,16 @@ public partial class HudScene
         return true;
     }
 
-    /// <summary>CQuestNavigator::CanShowBeam (questnavigator.cpp:468-481) past its sub scene test: a local player; a riding
-    /// one only when its mount's default rider has useRidingNavi (<see cref="Ms2.Ui.RidingUi.RidingBeam"/>).</summary>
+    /// <summary>CQuestNavigator::CanShowBeam (@0x140c9af60, questnavigator.cpp:467-482): the field sub-scene (0x620001d),
+    /// a local player; while riding, only when the mount's default rider sets useRidingNavi; otherwise not hidden
+    /// (GameObject::FUN_14123c660 == 0).</summary>
     bool QuestBeamAllowed() =>
-        player != null && (player.Mount == null || Ms2.Ui.RidingUi.RidingBeam(player.Mount.Data?.UiRow));
+        Ms2.Ui.Hud.QuestNavigationFinders.CanShowBeam(
+            MovieLayerHost.Layers.InFieldSubScene && Ms2Godot.Net.LiveSession.Instance?.Cinematic.KeyMode != true,
+            player != null && Godot.GodotObject.IsInstanceValid(player),
+            player?.Mount != null,
+            player?.Mount?.Data?.UiRow,
+            player?.IsHidden == true);
 
     /// <summary>The riding HUD as a live run checks it: the model's ride, and whether the main player info, the exp bar
     /// and the game menu show, and what the own tag says.</summary>

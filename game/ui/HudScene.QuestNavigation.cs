@@ -1,5 +1,6 @@
 using Godot;
 using Ms2.Formats.Model;
+using Ms2.Formats.Nif;
 using Ms2.Formats.World;
 using Ms2.Quest;
 using Ms2.Ui.Hud;
@@ -8,14 +9,11 @@ namespace Ms2Godot.Ui;
 
 /// <summary>
 /// CQuestNavigator (questnavigator.cpp) and UIQuestNavigation (uiquestnavigation.cpp) in the field's HUD: the navigator
-/// keeps the tracked quest and its trace, the movie draws the markers over the player, the quest npcs, interact objects and
-/// the portal on the path. Both start when the field's contents are up (the client's NotifyCreateMyPC, the object notifies,
-/// NotifyCompleteMyPC), and each frame runs the navigator (FUN_140c99ee0) and then the movie (vfunc_15).
-/// <para>
-/// STILL-OPEN: the beam effect is not drawn from the
-/// navigator (the offline beam is <see cref="World.QuestGuide"/>); an interact object counts as active (CInteractObject m_nState == 1) whatever its
-/// server state; an npc's anchor is its root raised by its model height, not its "Eff_UI" node.
-/// </para>
+/// keeps the tracked quest, its trace and its 3D guide beam (Eff_Quest_Navigation.nif, OnCompleteMyPC :262 / FUN_140c99ee0 :215 /
+/// RemoveNavigationEffect :200), the movie draws the markers over the player, the quest npcs (anchored at their "Eff_UI" dummy,
+/// NpcNavigationEntity::vfunc_7 :294), active interact objects (CInteractObject::vfunc_7, m_nState == 1) and the portal on the path.
+/// Both start when the field's contents are up (the client's NotifyCreateMyPC, the object notifies, NotifyCompleteMyPC), and each
+/// frame runs the navigator (FUN_140c99ee0) and then the movie (vfunc_15).
 /// </summary>
 public partial class HudScene
 {
@@ -43,6 +41,10 @@ public partial class HudScene
     // the trace's portals: live the server's registered portals with their CPortal shown flag, offline the field's own
     readonly QuestNavigationPortals questNavigationPortals = new();
     MovieDialog questNavigationMovie;
+    // CQuestNavigator::m_10 (questnavigator.cpp:268): Eff_Quest_Navigation.nif attached to the field, culled until BeamShown
+    Net.EffectInstance questNavigationBeam;
+    Func<string, bool> questNavigationPropActive;
+    const string QuestBeamArchive = "Resource/Model/Effect", QuestBeamEntry = "etc/eff_quest_navigation.nif";
 
     void QuestNavigationSlot(Control ui) =>
         ui.AddChild(questNavigationSlot = new Control { Name = "uiquestnavigation", MouseFilter = Control.MouseFilterEnum.Ignore });
@@ -80,13 +82,14 @@ public partial class HudScene
             PlayerPosition = () => QuestNavigationPlayer() is { } p ? new QuestNavigationController.Point((float)p.X, (float)p.Y, (float)p.Z) : null,
             NpcDead = id => questNavigationNpcs.TryGetValue(id, out var n) ? QuestNavigationNpcDead(id, n) : null,
             NpcAnchor = id => questNavigationNpcs.TryGetValue(id, out var n) ? NpcAnchorOf(n) : null,
-            PropActive = name => questNavigationProps.ContainsKey(name) ? true : null,
+            PropActive = QuestNavigationPropActive,
             PropPosition = name => questNavigationProps.TryGetValue(name, out var e) ? new QuestNavigationController.Point((float)e.Position.X, (float)e.Position.Y, (float)e.Position.Z) : null,
             PortalPosition = id => questNavigationPortals.PositionOf(id) is { } p ? new QuestNavigationController.Point((float)p.X, (float)p.Y, (float)p.Z) : null,
             PortalShown = questNavigationPortals.ShownOf,
             Project = ProjectQuestNavigation,
             NpcNametagOffset = World.FieldContents.Constants(assets.Packs).Float("OffsetNpcNametag", 5),
         };
+        questNavigationPropActive = name => QuestNavigationPropActive(name) == true;
         // NotifyCreateMyPC: the tracked quest back; the quest guide lists its entities with the navigator's state
         // (SetQuestNavigationState), so a tracked id the restore dropped is listed again without the top slot
         int trackedBefore = questNavigationTracked;
@@ -125,7 +128,8 @@ public partial class HudScene
                 questNavigationPortals.Add(p.Id, p.TargetField, () => portal.Position, () => portal.Visible);
                 c.AddPortal(p.Id);
             }
-        // NotifyCompleteMyPC: the player's marker, the beam and the context
+        // NotifyCompleteMyPC: the player's marker, the beam (Eff_Quest_Navigation.nif, questnavigator.cpp:262-282) and the context
+        CreateQuestNavigationBeam();
         c.CompleteMyPc();
         nav.OnCompleteMyPc();
 
@@ -167,23 +171,65 @@ public partial class HudScene
         }
     }
 
-    /// <summary>The frame: the navigator's trace, then the movie's markers from its result and context.</summary>
+    /// <summary>The frame: the navigator's trace, the 3D beam pose (FUN_140c99ee0, questnavigator.cpp:227-236), then the movie's markers.</summary>
     void QuestNavigationTick()
     {
         if (questNavigator == null) return;
         // IsShown each frame: a portal the server or a quest mask shows or hides after the field is up
         questNavigationPortals.Sync();
         questNavigator.Frame();
+        UpdateQuestNavigationBeam();
         questNavigation.Tick(questNavigator.Result, questNavigator.Context);
     }
+
+    /// <summary>CQuestNavigator::OnCompleteMyPC (@0x140c9a1c0, questnavigator.cpp:262-282): load Eff_Quest_Navigation.nif onto the field, culled.</summary>
+    void CreateQuestNavigationBeam()
+    {
+        RemoveQuestNavigationBeam();
+        field ??= FindField(this);
+        if (field == null) return;
+        try
+        {
+            var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), assets.Packs);
+            var scene = EffectScene.Load(NifFile.Load(builder.Spec, assets.Packs.Read(QuestBeamArchive, QuestBeamEntry)));
+            questNavigationBeam = new Net.EffectInstance(scene, builder, 1e7f, 1) { Name = "QuestNavigationBeam", FileSpace = Transform3D.Identity, Visible = false };
+            field.AddChild(questNavigationBeam);
+        }
+        catch (Exception ex) { GD.PushWarning("quest navigation beam: " + ex.Message); }
+    }
+
+    /// <summary>CQuestNavigator::FUN_140c99ee0 (@0x140c99ee0, questnavigator.cpp:224-236): show/hide beam and pose at local player facing the trace yaw.</summary>
+    void UpdateQuestNavigationBeam()
+    {
+        if (questNavigationBeam == null || !IsInstanceValid(questNavigationBeam)) return;
+        bool show = questNavigator.BeamShown && player != null && IsInstanceValid(player);
+        if (questNavigationBeam.Visible != show) questNavigationBeam.Visible = show;
+        if (show)
+        {
+            questNavigationBeam.GlobalPosition = player.GlobalPosition;
+            questNavigationBeam.Rotation = new Vector3(0, Mathf.DegToRad((float)questNavigator.Result.BeamYawDeg), 0);
+        }
+    }
+
+    /// <summary>CQuestNavigator::RemoveNavigationEffect (@0x140c99e30, questnavigator.cpp:200-211): detach and free the beam.</summary>
+    void RemoveQuestNavigationBeam()
+    {
+        if (questNavigationBeam != null && IsInstanceValid(questNavigationBeam)) questNavigationBeam.QueueFree();
+        questNavigationBeam = null;
+    }
+
+    /// <summary>Whether the live 3D quest guide beam is currently visible (for live checks / inspection).</summary>
+    internal bool QuestNavigationBeamVisible => questNavigationBeam != null && IsInstanceValid(questNavigationBeam) && questNavigationBeam.Visible;
 
     void CloseQuestNavigation()
     {
         unwatchQuestNavigation?.Invoke();
         unwatchQuestNavigation = null;
+        RemoveQuestNavigationBeam();
         questNavigation?.Unload();
         questNavigator = null;
         questNavigation = null;
+        questNavigationPropActive = null;
         if (questNavigationMovie != null && IsInstanceValid(questNavigationMovie)) questNavigationMovie.QueueFree();
         questNavigationMovie = null;
     }
@@ -275,10 +321,22 @@ public partial class HudScene
         return (p.X, p.Y, p.Z);
     }
 
+    /// <summary>NpcNavigationEntity::vfunc_7 (@0x140e79010, uiquestnavigation.cpp:294-305): the npc's "Eff_UI" dummy
+    /// world position (FUN_141675150("Eff_UI")->GetWorldTranslate()), else its root position (vfunc_18).</summary>
     static QuestNavigationController.Point NpcAnchorOf(World.FieldNpcs.Placed n)
     {
-        var p = World.FieldPortals.ToMs2(n.Position);
-        return new QuestNavigationController.Point((float)p.X, (float)p.Y, (float)p.Z + n.Height);
+        var world = World.DummyAnchor.Point(n.Row?.EffectDummies, "Eff_UI", n.Model, "Scene Root") ?? n.Position;
+        var p = World.FieldPortals.ToMs2(world);
+        return new QuestNavigationController.Point((float)p.X, (float)p.Y, (float)p.Z);
+    }
+
+    /// <summary>CInteractObject::vfunc_7 (@0x141404070, interactobject.cpp:1806: m_nState == 1; CInteractGatheringObject::vfunc_7
+    /// @0x141402940, :1512): live through LiveInteractObjects.IsReactable, offline any xblock interact object in the field.</summary>
+    bool? QuestNavigationPropActive(string name)
+    {
+        if (Ms2Godot.Net.LiveSession.Instance?.InteractObjects is { } io)
+            return io.ByName(name) is { } o ? io.IsReactable(o) : null;
+        return questNavigationProps.ContainsKey(name) ? true : null;
     }
 
     /// <summary>WorldService::FindNearestNpcById over the quest's npc ids: the closest live npc of the field by the 3D distance
@@ -299,11 +357,11 @@ public partial class HudScene
         return best;
     }
 
-    /// <summary>WorldService::FindNearestInteractObject over the quest's interact ids (planar, <see cref="QuestNavigationFinders"/>).</summary>
+    /// <summary>WorldService::FindNearestInteractObject over the quest's interact ids (planar, active only, <see cref="QuestNavigationFinders"/>).</summary>
     (double X, double Y, double Z, float Dist)? QuestNavigationNearestInteract(HashSet<int> ids)
     {
         if (ids.Count == 0 || QuestNavigationPlayer() is not { } me) return null;
-        return QuestNavigationFinders.NearestInteract(questNavigationProps, ids, me.X, me.Y);
+        return QuestNavigationFinders.NearestInteract(questNavigationProps, ids, me.X, me.Y, questNavigationPropActive);
     }
 
     /// <summary>WorldService::FindNearestLiftableObject over the quest's liftable ids: the closest lift still in state 0.</summary>

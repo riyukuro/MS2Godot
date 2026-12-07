@@ -372,4 +372,28 @@ public class QuestNavigationTests
         Assert.That(Alloc.Least(() => { for (int i = 0; i < 100; i++) c.Tick(r, null); }), Is.EqualTo(0), "bytes over 100 frames");
         Assert.That(h.RT.Errors, Is.Empty);
     }
+
+    [Test]
+    public void NearestInteractSkipsInactiveObjectsAndCanShowBeamChecksSubSceneAndHidden()
+    {
+        // WorldService::FindNearestInteractObject (worldservice_1.cpp:7479) skips objects where CInteractObject::vfunc_7 (m_nState == 1) is 0
+        var props = new Dictionary<string, (int RowId, Ms2.Formats.Model.Vec3 Position)>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["near_inactive"] = (10000123, new Ms2.Formats.Model.Vec3(10, 0, 0)),
+            ["far_active"] = (10000123, new Ms2.Formats.Model.Vec3(100, 0, 0)),
+        };
+        var ids = new HashSet<int> { 10000123 };
+        var hit = QuestNavigationFinders.NearestInteract(props, ids, 0, 0, name => name == "far_active");
+        Assert.That(hit, Is.Not.Null);
+        Assert.That(hit.Value.X, Is.EqualTo(100));
+        Assert.That(QuestNavigationFinders.NearestInteract(props, ids, 0, 0, _ => false), Is.Null);
+
+        // CQuestNavigator::CanShowBeam (questnavigator.cpp:467-482): field sub-scene 0x620001d, player present, ridee useRidingNavi, not hidden
+        Assert.That(QuestNavigationFinders.CanShowBeam(inFieldSubScene: false, hasPlayer: true, riding: false, ridee: null, playerHidden: false), Is.False);
+        Assert.That(QuestNavigationFinders.CanShowBeam(inFieldSubScene: true, hasPlayer: false, riding: false, ridee: null, playerHidden: false), Is.False);
+        Assert.That(QuestNavigationFinders.CanShowBeam(inFieldSubScene: true, hasPlayer: true, riding: false, ridee: null, playerHidden: true), Is.False);
+        Assert.That(QuestNavigationFinders.CanShowBeam(inFieldSubScene: true, hasPlayer: true, riding: false, ridee: null, playerHidden: false), Is.True);
+        Assert.That(QuestNavigationFinders.CanShowBeam(inFieldSubScene: true, hasPlayer: true, riding: true, ridee: new RideeRow(1, 0, false, false, false, false, false), playerHidden: false), Is.False);
+        Assert.That(QuestNavigationFinders.CanShowBeam(inFieldSubScene: true, hasPlayer: true, riding: true, ridee: new RideeRow(1, 0, false, false, false, false, true), playerHidden: true), Is.True);
+    }
 }
