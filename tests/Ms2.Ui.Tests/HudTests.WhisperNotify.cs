@@ -122,7 +122,7 @@ public partial class HudTests
         Assume.That(ugc, Is.Not.Zero, "a designed item in this data");
         c.OnGift("sender", ugc, 1, 1, "item/ugc/abc.png", "My Design");
         slot = (AsObject)c.LastArgs[0];
-        Assert.That(h.Get(slot, "iconPath"), Is.EqualTo(t.Items.Get(ugc).IconPath), "no UGC id: the data icon stays");
+        Assert.That(h.Get(slot, "iconPath"), Is.EqualTo(t.Items.Get(ugc).IconPath), "STILL-OPEN: the look's local icon path (CItem::GetIconPath, item.cpp:2323) is not ported, the data icon shows");
         int tag = t.Items.Get(ugc).Type == 1 ? 1 : t.Items.Get(ugc).Type is 6 or 0x16 ? 2 : t.Items.Get(ugc).Type == 9 ? 3 : 0;
         Assert.That(h.Get(slot, "ugctag"), Is.EqualTo(tag), "GetUgcTag: FUN_14088de00 of the data, as the look has m_n30 set");
         Assert.That((string)c.LastArgs[1], Does.Contain("My Design"), "GetUgcItemName of an item path");

@@ -14,9 +14,10 @@ namespace Ms2.Ui.Hud;
 /// <para>The callers: a received whisper (UIMessengerBrowser, uimessenger.cpp:2884, <see cref="AddWhisper"/>), a gift mail
 /// (scenestategame.cpp:11630, <see cref="AddGiftItem"/>) and the boss notice the side popup has no popup for
 /// (uisidepopuptalk_1.cpp:273, <see cref="SystemWhisperNotice"/>).</para>
-/// <para>A gift of a designed item keeps the item's own icon as the client does: the new gift item has no UGC id
-/// (CItem::HasUgcId, item.cpp:1350), so AddGiftItem never starts the look's download and updateItemIcon (vfunc_ugc_2) is not
-/// raised for it.</para>
+/// <para>A gift of a designed item has no UGC id (CItem::HasUgcId, item.cpp:1350), so AddGiftItem never starts the look's download
+/// and updateItemIcon (vfunc_ugc_2) is not raised for it. Its icon path is CItem::GetIconPath's, which for a look with m_n30 set
+/// and no m_n18 / m_n60 (item.cpp:2323) is the look's local path (GetLookLocalPath: GetDownloadFilePath for an "item/" or
+/// "blueprint/" url). STILL-OPEN: that local path is not ported (<see cref="Item.IconPath"/>), so the data's icon shows.</para>
 /// </summary>
 public sealed class WhisperNotifyController : UiController
 {
