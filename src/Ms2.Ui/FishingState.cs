@@ -225,6 +225,10 @@ public sealed class FishingState
     public bool Fishing { get; private set; }
     public long RodUid { get; private set; }
     public int RodItemId { get; set; }
+    /// <summary>CFishingManager::GetBaitId / SetBaitId (@0x140cdbe60 / @0x140cdbe40, fishingmanager.cpp:1072-1082).</summary>
+    public int BaitId { get; set; }
+    /// <summary>CFishingManager::GetAutoCount / SetAutoCount (@0x140cdbdd0 / @0x140cdbdf0, fishingmanager.cpp:1055-1068).</summary>
+    public int AutoCount { get; set; }
     public bool Great { get; private set; }
     /// <summary>m_nBiteEnd: the server tick the bite ends at; 0 when none.</summary>
     public int BiteEnd { get; private set; }
@@ -433,12 +437,71 @@ public sealed class FishingState
         && (pcSub == SubIdle || pcSub == SubBore) && guideSub == FloatIdle
         && nowMs - waitStart >= WaitTimerMs;
 
-    /// <summary>FUN_140cdd030 (@0x140cdd030) as far as the state goes: not fishing, the bite, rod and sub-states forgotten.</summary>
+    /// <summary>
+    /// CFishingManager::CanUseBait (@0x140cdbbd0, fishingmanager.cpp:1033-1052): local player present, item not expired,
+    /// PCBang/VIP/Wedding limits satisfied, level and job allowed.
+    /// </summary>
+    public static bool CanUseBait(bool hasPlayer, bool notExpired, bool isPcBangItem, bool playerPcBang,
+        bool isVipItem, bool playerVip, bool hasWeddingLimit, bool playerMarried, bool levelOk, bool jobOk)
+    {
+        if (!hasPlayer || !notExpired) return false;
+        if (isPcBangItem && !playerPcBang) return false;
+        if (isVipItem && !playerVip) return false;
+        if (hasWeddingLimit && !playerMarried) return false;
+        return levelOk && jobOk;
+    }
+
+    /// <summary>
+    /// CFishingManager::FUN_140cdbe80 (@0x140cdbe80, fishingmanager.cpp:1086-1099): returns the first additional buff id of
+    /// the current bait item's skill, or 0 when no bait/data/skill/additional exists.
+    /// </summary>
+    public static int BaitBuffId(int baitId, Func<int, Items.ItemData> itemData, Func<int, int, int> firstSkillAdditionalId)
+    {
+        if (baitId == 0 || itemData == null || firstSkillAdditionalId == null) return 0;
+        var data = itemData(baitId);
+        if (data == null || data.SkillId == 0) return 0;
+        return firstSkillAdditionalId(data.SkillId, data.SkillLevel);
+    }
+
+    /// <summary>
+    /// CFishingManager::Update (:985-995): every 1000 ms while fishing and auto-fishing with a bait selected, returns true
+    /// when the player does not currently have the bait's buff active.
+    /// </summary>
+    public bool ShouldAutoUseBait(long nowMs, ref long lastCheckMs, bool hasBaitBuff)
+    {
+        if (lastCheckMs != 0 && nowMs - lastCheckMs < 1000) return false;
+        lastCheckMs = nowMs;
+        return Fishing && AutoFishing && BaitId != 0 && !hasBaitBuff;
+    }
+
+    /// <summary>
+    /// CFishingManager::Update (fishingmanager.cpp:985-995) once its 1000 ms tick passes: the bait's buff (FUN_140cdbe80,
+    /// <see cref="BaitBuffId"/>) is asked of the own list first (AdditionalCliList::FUN_140970020(nBuff, 0, 0, 1),
+    /// <paramref name="buffOn"/>); while it is on nothing else is looked up and 0 comes back. Else the skill of the bait's data,
+    /// which FUN_14092f4e0 is given once the bag holds the bait (FUN_140a5e2e0) and CanUseBait passes (the caller's steps).
+    /// A buff id of 0 is asked like any other (no effect has it), so a bait without a skill gives 0 and nothing is used.
+    /// </summary>
+    public static int AutoBaitSkill(int baitId, Func<int, Items.ItemData> itemData, Func<int, int, int> firstSkillAdditionalId, Func<uint, bool> buffOn)
+    {
+        int buff = BaitBuffId(baitId, itemData, firstSkillAdditionalId);
+        if (buffOn != null && buffOn((uint)buff)) return 0;
+        return baitId != 0 && itemData?.Invoke(baitId) is { } d ? d.SkillId : 0;
+    }
+
+    /// <summary>
+    /// FUN_140cdd030 (fishingmanager.cpp:1323-1327): the auto count was above 0 when the last end came, so its
+    /// s_msg_autofishing_extend_cancel notice shows (the client asks m_nAutoCount before it zeroes it).
+    /// </summary>
+    public bool LastStopCancelledAutoExtend { get; private set; }
+
+    /// <summary>FUN_140cdd030 (@0x140cdd030) as far as the state goes: not fishing, the bite, rod, auto count and sub-states forgotten.</summary>
     public void End()
     {
+        LastStopCancelledAutoExtend = AutoCount > 0;
         Fishing = false;
         RodUid = 0;
         RodItemId = 0;
+        AutoCount = 0;
         Great = false;
         BiteEnd = 0;
         AutoFishing = false;

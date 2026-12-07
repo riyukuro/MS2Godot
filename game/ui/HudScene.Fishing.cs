@@ -28,7 +28,8 @@ public partial class HudScene
 
     bool FishingFloatOpen => fishingFloat != null && !fishingFloat.IsClosed;
 
-    /// <summary>The scene's hooks of the session's fishing: the float game's result for OnCastingFinished, the rod item function.</summary>
+    /// <summary>The scene's hooks of the session's fishing: the float game's result for OnCastingFinished, the rod item function,
+    /// and the 1000 ms auto-fishing bait use check (CFishingManager::Update :985-995).</summary>
     void HookFishing(Ms2Godot.Net.LiveSession live)
     {
         live.FishingMessageReceived += OnFishingMessage;
@@ -36,6 +37,7 @@ public partial class HudScene
         live.FishingFloatCloseRequested += CloseFishingFloat;
         live.FishingFloatResult = () => FishingFloatOpen ? fishingFloat.GetResult() : null;
         live.FishingReelSound += OnFishingReelSound;
+        live.AutoFishingBaitCheck = TryUseAutoFishingBait;
     }
 
     /// <summary>FUN_1411a6060(m_nReelSound): the reel sound stops (the session raises only the stops).</summary>
@@ -53,6 +55,7 @@ public partial class HudScene
         live.FishingFloatCloseRequested -= CloseFishingFloat;
         live.FishingFloatResult = null;
         live.FishingReelSound -= OnFishingReelSound;
+        live.AutoFishingBaitCheck = null;
         OnFishingReelSound(false);
         for (int i = 0; i < fishingLoopHandles.Length; i++) { FieldAudio.Instance?.StopUi(fishingLoopHandles[i]); fishingLoopHandles[i] = 0; }
     }
@@ -111,6 +114,12 @@ public partial class HudScene
                 break;
             case FishingMessage.Prepare:
                 FieldAudio.Instance?.PlayUi("System_Fishing_Throw");   // FUN_140cdce70 :1311 (the session drops a rod the bag lacks first)
+                if (!SystemShopDialogOpen) OpenSystemShopDialog(4);    // FUN_140cdce70 :1312-1319: a shown pane (FUN_141924630) keeps its mode
+                break;
+            case FishingMessage.Stop:
+                if (Ms2Godot.Net.LiveSession.Instance?.Fishing.LastStopCancelledAutoExtend ?? GetFishingAutoCount() > 0)
+                    SystemNoticeText(tables.Common("s_msg_autofishing_extend_cancel") ?? "");   // FUN_140cdd030 :1325-1326
+                CloseSystemShopDialog();                               // FUN_140cdd030 :1327, :1338-1339
                 break;
             case FishingMessage.Bite:
                 OnFishingBite();

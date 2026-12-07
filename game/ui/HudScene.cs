@@ -1979,8 +1979,8 @@ public partial class HudScene : Node, IUiStageHost
                 FishingAllowed = () => Ms2Godot.Net.LiveSession.Instance?.Fishing.Fishing == true,                // CFishingManager::FUN_140954150
                 Instrument = () => instrumentManager is { Performing: true, Remote: false } ? (instrumentManager.Ensemble ? 2 : 1) : 0,
                 FirstUseRedMerat = id => SmartPushTable.IsFirstUseRedMerat(id, hudModel.IsFeatureEnabled(0x10c)),
-                GetAutoFishingCount = () => fishingAutoCount,
-                SetAutoFishingCount = n => { fishingAutoCount = n; if (SystemShopDialogOpen) systemShop.RefreshFishing(); },
+                GetAutoFishingCount = GetFishingAutoCount,                                // the one count SystemShop mode 4 shows
+                SetAutoFishingCount = SetFishingAutoCount,
                 ExtendAutoFishMaxCount = () => hudModel.Tables.ExtendAutoFishMaxCount,
                 GetAutoInstrumentCount = () => instrumentAutoCount,
                 SetAutoInstrumentCount = n => { instrumentAutoCount = n; if (SystemShopDialogOpen) systemShop.RefreshInstrument(); },

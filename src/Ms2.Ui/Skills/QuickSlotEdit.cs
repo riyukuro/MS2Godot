@@ -281,6 +281,18 @@ public static class QuickSlotEdit
     }
 
     /// <summary>The first bag item that matches (Unk_Inventory's lookups walk the bag; the first match is kept).</summary>
+    /// <summary>
+    /// Unk_Inventory::FindItemBySkillId(skill, 0) (inventory.cpp:570) as FUN_140a62d30 (inventory.cpp:1313) asks it: the first bag
+    /// item whose data has the skill, is not a lapenshard and the player can use (<see cref="SlotWorld.CanUse"/>); null for 0.
+    /// </summary>
+    public static EquipItem BagItemOfSkill(SlotWorld w, uint skill)
+    {
+        if (skill == 0 || !w.HasPc) return null;
+        foreach (var i in w.Inventory)
+            if (w.ItemData(i.Id) is { } d && d.SkillId != 0 && d.SkillId == (int)skill && !d.IsLapenshard && w.CanUse(i)) return i;
+        return null;
+    }
+
     static EquipItem FindItem(SlotWorld w, Func<EquipItem, bool> match)
     {
         foreach (var i in w.Inventory) if (match(i)) return i;

@@ -2131,6 +2131,15 @@ public partial class LiveSession
                 bool Left() => !live.Fishing.Fishing && GodotObject.IsInstanceValid(live.player) && live.player.State != Player.MoveState.Fishing && live.player.FishingRodId == 0 && !hud.FishingFloatOpenScripted;
                 string Where() => GodotObject.IsInstanceValid(live.player) ? $"state {live.player.State}, fishing {live.Fishing.Fishing}, rod {live.player.FishingRodId}, float dialog {(hud.FishingFloatOpenScripted ? "open" : "shut")}" : "no player";
                 long objects0 = 0, objects1 = 0;
+                int BagCount(int id) => (int)live.Items.All.Where(e => e.Id == id).Sum(e => Math.Max(1L, (long)e.Amount));
+                if (how == "bait")     // bait:<bait item>:<auto fishing buff>[:<secs>]: the bait given and picked, the auto fishing buff put on
+                {
+                    int baitId = int.Parse(xp[2]);
+                    if (BagCount(baitId) == 0) { hud.SubmitChatLine($"/item {baitId} -a 3"); await until(() => BagCount(baitId) > 0, 60 * 5); await frames(30); }
+                    live.Fishing.BaitId = baitId;
+                    hud.SubmitChatLine($"/buff {xp[3]} -d 900");
+                    await frames(60);
+                }
                 for (int rep = 0; rep < reps; rep++)
                 {
                     if (rep == 0 && how == "loop") { await frames(30); objects0 = ObjectsAfterGc(); }
@@ -2217,6 +2226,36 @@ public partial class LiveSession
                             }
                             Check($"{step}: the float game opened ({Where()})", hud.FishingFloatOpenScripted);
                             Shot("fishexit_float_open.png");
+                            live.FishingStop();
+                            break;
+                        }
+                        case "bait":     // a catch with the auto buff on turns auto fishing on (the result's flag); then CFishingManager::Update's 1000 ms bait tick is watched
+                        {
+                            int baitId = int.Parse(xp[2]), secs = xp.Length > 4 ? int.Parse(xp[4]) : 20;
+                            // taken before the catch: the first 1000 ms tick after auto turns on already uses the bait
+                            var before = new HashSet<uint>(live.OwnBuffList?.Buffs.Select(b => b.Id) ?? Enumerable.Empty<uint>());
+                            int count0 = BagCount(baitId);
+                            await until(() => live.PollFishingCast() && xfc.CurrentAction == Ms2.Ui.ActionKeyTarget.Fishing, 60 * 20);
+                            for (int f = 0, last = -9999; f < 60 * 120 && !live.Fishing.AutoFishing && live.Fishing.Fishing; f++)
+                            {
+                                await frames(1);
+                                if (f - last > 60 * 6 && live.Fishing.BiteEnd == 0 && live.PollFishingCast()) { last = f; await PressActionKey(frames); }
+                            }
+                            Check($"{step}: a catch with the auto fishing buff on turned auto fishing on (auto {live.Fishing.AutoFishing}, {Where()})", live.Fishing.AutoFishing && live.Fishing.Fishing);
+                            int uses = Math.Max(0, count0 - BagCount(baitId)), prev = BagCount(baitId);
+                            GD.Print($"live: combat {step}: auto on: bait {count0} -> {prev} in the bag");
+                            string added = "";
+                            for (int sec = 0; sec < secs && live.Fishing.Fishing; sec++)
+                            {
+                                await frames(60);
+                                int now = BagCount(baitId);
+                                if (now < prev) uses += prev - now;
+                                prev = now;
+                                added = string.Join(" ", live.OwnBuffList?.Buffs.Where(b => !before.Contains(b.Id)).Select(b => b.Id) ?? Enumerable.Empty<uint>());
+                                GD.Print($"live: combat {step}: second {sec + 1}: bait {now} in the bag, uses {uses}, new buffs [{added}], auto {live.Fishing.AutoFishing}, fishing {live.Fishing.Fishing}");
+                            }
+                            Check($"{step}: the bait was used once with its buff off and not again while the buff stayed on ({count0} -> {prev}, new buffs [{added}])", uses == 1 && added.Length > 0);
+                            Shot("fishexit_bait_on.png");
                             live.FishingStop();
                             break;
                         }

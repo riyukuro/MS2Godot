@@ -44,10 +44,15 @@ public partial class LiveSession
     long fishingStopSentFor;
     long fishingWaitStart;     // the clock the float was put down or changed cell at (the fish line's wait timer); 0 without a float
     long fishingResultStart;   // the clock of the last result (m_resultTimer); 0 when none
+    long fishingBaitTick;      // CFishingManager::m_tick (fishingmanager.cpp:985, 1000 ms auto-fishing bait check)
     int fishingWaitCell;
     readonly LiveFishingVisuals fishingVisuals = new();
     readonly List<int> fishingCubeMarkEffects = new();
     bool fishingEndingLocal;
+
+    /// <summary>CFishingManager::Update (:985-995): HUD hook that checks the bait buff, validates CanUseBait, and uses the
+    /// bait item's skill when auto-fishing.</summary>
+    public Action<int> AutoFishingBaitCheck;
 
     /// <summary>The fishing map's poll (FishingAction::vfunc_1 @0x14095cf80 → FUN_140cdb250): the cast key applies.</summary>
     public bool PollFishingCast()
@@ -374,11 +379,16 @@ public partial class LiveSession
         return outcome is Ms2.Ui.RideOff.Outcome.Sent or Ms2.Ui.RideOff.Outcome.NotRiding;
     }
 
-    /// <summary>Update (:928) once per frame, plus zero-allocation sync of fishing guides and lines.</summary>
+    /// <summary>Update (:928) once per frame, plus zero-allocation sync of fishing guides, lines, and auto-fishing bait.</summary>
     void TickFishing()
     {
         if (Fishing.Guides.Count > 0 || fishingVisuals.ActiveVisualCount > 0)
             fishingVisuals.Sync(triggerField, Fishing, CharacterId, player, remote);
+        if (Fishing.Fishing && Fishing.AutoFishing && Fishing.BaitId != 0
+            && Fishing.ShouldAutoUseBait(System.Environment.TickCount64, ref fishingBaitTick, false))
+        {
+            AutoFishingBaitCheck?.Invoke(Fishing.BaitId);
+        }
         if (Fishing.BiteEnd == 0 && Fishing.RodUid == 0) return;
         bool rodThere = Fishing.RodUid == 0 || Items.Get(Fishing.RodUid) != null;
         switch (Fishing.Tick(ServerTick, rodThere, out var cube))

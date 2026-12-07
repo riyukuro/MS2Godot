@@ -12,8 +12,8 @@ namespace Ms2.Ui.Hud;
 /// <remarks>
 /// The book sends nothing: it only reads the client's fishing state. STILL-OPEN: IsFishKnown is true in the client's debug
 /// mode (CInputKeyHandler::IsDebugMode), which is <see cref="DebugMode"/> here, off.
-/// STILL-OPEN: the descriptions keep their "$map:{id}$" words as the client's GetDescription leaves them; the movie's text
-/// handling is not ported past ReplaceBoldWords.
+/// Habitat "$map:{id}$" tokens are resolved by <see cref="ReplaceBoldWords"/> (wired to BoldWords.ReplaceBoldWords in
+/// HudScene.FishingBook).
 /// OnFishingResult (fishingmanager.cpp:1382: result timer, CloseDialog 0x4ee7, guide trigger 0x16, reward notify, result
 /// sounds, PlaySplashEffect, m_record.AddAttempt) and mode 7 (m_bFishing = 0) are handled by LiveSession.Fishing and
 /// HudScene.Fishing.

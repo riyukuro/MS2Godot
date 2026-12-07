@@ -278,6 +278,29 @@ public partial class HudScene
         var held = w.Weapon is { } h ? weaponActions.FindAction(h.Right, h.Left) : null;
         CastOwn(w, skillId, held, 0);
     }
+    /// <summary>
+    /// FUN_14092f4e0 (unit_14092f420_accountsessionstate.cpp:314-335) as CFishingManager::Update calls it for the bait's skill
+    /// (fishingmanager.cpp:993): Unk_Inventory::FUN_140a62d30 (inventory.cpp:1310-1329) first, a bag item of the skill
+    /// (<see cref="QuickSlotEdit.BagItemOfSkill"/>) refused by the guide's item limit (IsRestricted(8), notice 2184 =
+    /// <c>ShortcutsRestrictedNotice</c>), else a consumable, skill or ride item casts the skill at level 1 with its uid
+    /// (<see cref="UseInventoryItemSkill"/>); when that gives 0, a skill the job knows (<see cref="ClickedSlotSkill"/>).
+    /// </summary>
+    void UseSkillById(uint skillId)
+    {
+        if (GetTree().GetFirstNodeInGroup(Player.Group) is not Player me) return;
+        var w = QuickSlotWorld();
+        if (QuickSlotEdit.BagItemOfSkill(w, skillId) is { } item && w.ItemData(item.Id) is { } d)
+        {
+            if (hudModel?.Keys?.ShortcutsRestricted?.Invoke() == true) hudModel.Keys.ShortcutsRestrictedNotice?.Invoke();
+            else if ((d.IsConsumable || d.IsSkillItem || d.IsRideItem) && UseInventoryItemSkill(me, w, item.Uid, skillId)) return;
+        }
+        if (QuickSlotEdit.UseSkill(w, skillId))
+        {
+            var held = w.Weapon is { } h ? weaponActions.FindAction(h.Right, h.Left) : null;
+            CastOwn(w, skillId, held, 0);
+        }
+    }
+
     SlotWorld castKeyWorld;
     WeaponAction castKeyHeld;
     Func<int> castAttackSkill;

@@ -448,6 +448,92 @@ public class FishingTests
         Assert.That((s.Record.TryCount, s.Record.SuccessCount, s.Record.Counts.Count), Is.EqualTo((0, 0, 0)));
     }
 
+    [Test]
+    public void AutoFishingBaitValidationBuffLookupAndTickFollowClient()
+    {
+        // CanUseBait (@0x140cdbbd0, fishingmanager.cpp:1033-1052)
+        Assert.That(FishingState.CanUseBait(true, true, false, false, false, false, false, false, true, true), Is.True);
+        Assert.That(FishingState.CanUseBait(false, true, false, false, false, false, false, false, true, true), Is.False, "no player");
+        Assert.That(FishingState.CanUseBait(true, false, false, false, false, false, false, false, true, true), Is.False, "expired");
+        Assert.That(FishingState.CanUseBait(true, true, true, false, false, false, false, false, true, true), Is.False, "pcbang required");
+        Assert.That(FishingState.CanUseBait(true, true, false, false, true, false, false, false, true, true), Is.False, "vip required");
+        Assert.That(FishingState.CanUseBait(true, true, false, false, false, false, true, false, true, true), Is.False, "wedding required");
+        Assert.That(FishingState.CanUseBait(true, true, false, false, false, false, false, false, false, true), Is.False, "level");
+        Assert.That(FishingState.CanUseBait(true, true, false, false, false, false, false, false, true, false), Is.False, "job");
+
+        // BaitBuffId (FUN_140cdbe80 @0x140cdbe80, fishingmanager.cpp:1086-1099)
+        var baitData = new Items.ItemData { Id = 30000100, SkillId = 70001, SkillLevel = 2 };
+        Assert.That(FishingState.BaitBuffId(0, _ => baitData, (_, _) => 999), Is.EqualTo(0));
+        Assert.That(FishingState.BaitBuffId(30000100, _ => baitData, (sid, slv) => sid == 70001 && slv == 2 ? 55501 : 0), Is.EqualTo(55501));
+
+        // Update 1000 ms bait tick (:985-995) and AutoCount reset on Stop
+        var s = new FishingState { BaitId = 30000100, AutoCount = 5 };
+        s.Apply(new FishingMessage.Prepare(10));
+        s.Apply(new FishingMessage.AutoFishing(true));
+        long last = 0;
+        Assert.That(s.ShouldAutoUseBait(1000, ref last, hasBaitBuff: false), Is.True);
+        Assert.That(s.ShouldAutoUseBait(1500, ref last, hasBaitBuff: false), Is.False, "throttled under 1000 ms");
+        Assert.That(s.ShouldAutoUseBait(2000, ref last, hasBaitBuff: true), Is.False, "buff already active");
+        Assert.That(s.ShouldAutoUseBait(3000, ref last, hasBaitBuff: false), Is.True);
+        s.Apply(new FishingMessage.Stop());
+        Assert.That(s.AutoCount, Is.EqualTo(0), "Stop clears AutoCount");
+    }
+
+    [Test]
+    public void AStopWithAutoCountsLeftReportsTheAutoExtendCancel()
+    {
+        // FUN_140cdd030 (fishingmanager.cpp:1323-1327): the s_msg_autofishing_extend_cancel notice is chosen while AutoCount
+        // is still above 0, before the state is zeroed.
+        var s = new FishingState { AutoCount = 3 };
+        s.Apply(new FishingMessage.Prepare(10));
+        s.Apply(new FishingMessage.Stop());
+        Assert.That((s.LastStopCancelledAutoExtend, s.AutoCount), Is.EqualTo((true, 0)));
+        s.Apply(new FishingMessage.Prepare(10));
+        s.Apply(new FishingMessage.Stop());
+        Assert.That(s.LastStopCancelledAutoExtend, Is.False, "no auto counts left: no notice");
+    }
+
+    [Test]
+    public void TheAutoBaitUsesTheBaitSkillOnlyWhileItsBuffIsOff()
+    {
+        // Update (fishingmanager.cpp:985-995): AdditionalCliList::FUN_140970020(nBuff, 0, 0, 1) on -> nothing;
+        // off -> FUN_14092f4e0(bait SkillId). A bait with buff 0 still asks the list (no early return).
+        var bait = new Items.ItemData { Id = 30000100, SkillId = 70001, SkillLevel = 2 };
+        System.Func<int, Items.ItemData> data = id => id == bait.Id ? bait : null;
+        System.Func<int, int, int> first = (sid, slv) => sid == 70001 && slv == 2 ? 55501 : 0;
+        Assert.That(FishingState.AutoBaitSkill(bait.Id, data, first, b => b == 55501), Is.EqualTo(0), "buff on");
+        Assert.That(FishingState.AutoBaitSkill(bait.Id, data, first, _ => false), Is.EqualTo(70001), "buff off");
+        Assert.That(FishingState.AutoBaitSkill(0, data, first, _ => false), Is.EqualTo(0), "no bait");
+        var noSkill = new Items.ItemData { Id = 30000101 };
+        Assert.That(FishingState.AutoBaitSkill(noSkill.Id, _ => noSkill, first, _ => false), Is.EqualTo(0), "bait without a skill");
+    }
+
+    [Test]
+    public void TheAutoBaitTickAllocatesNothingWhileTheBuffIsOn()
+    {
+        // The 1000 ms tick of Update (:985-995) with the bait buff active: 0 B per tick.
+        var bait = new Items.ItemData { Id = 30000100, SkillId = 70001, SkillLevel = 2 };
+        System.Func<int, Items.ItemData> data = id => id == bait.Id ? bait : null;
+        System.Func<int, int, int> first = (sid, slv) => 55501;
+        System.Func<uint, bool> on = b => b == 55501;
+        var s = new FishingState { BaitId = bait.Id, AutoCount = 5 };
+        s.Apply(new FishingMessage.Prepare(10));
+        s.Apply(new FishingMessage.AutoFishing(true));
+        long last = 0, now = 0;
+        int used = 0;
+        long alloc = Alloc.Least(() =>
+        {
+            for (int i = 0; i < 120; i++)
+            {
+                now += 1000;
+                if (s.ShouldAutoUseBait(now, ref last, hasBaitBuff: false))
+                    used += FishingState.AutoBaitSkill(s.BaitId, data, first, on);
+            }
+        });
+        Assert.That(alloc, Is.EqualTo(0), "the auto bait tick must allocate 0 bytes");
+        Assert.That(used, Is.EqualTo(0), "the buff is on: no bait skill");
+    }
+
     // StateFishingFloat::GetGridCell (@0x140ddc3c0): 75 toward the sign of x and y, then the 150 unit cell
     [Test]
     public void TheFloatGridCellRoundsXAndYToTheNearestCubeCentre()
