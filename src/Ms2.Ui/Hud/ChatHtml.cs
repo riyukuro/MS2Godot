@@ -27,7 +27,7 @@ public static class ChatHtml
         /// <summary>The local player's name (vfunc_77); null without one.</summary>
         public string LocalName;
         public Func<int, bool> FeatureEnabled = _ => false;
-        /// <summary>CClubClientManager::GetClubName. STILL-OPEN: the club manager is not ported, so "".</summary>
+        /// <summary>CClubClientManager::GetClubName (@0x140b15150, texttohtml.cpp:571); wired to <see cref="ClubBook.GetClubName"/>.</summary>
         public Func<long, string> ClubName = _ => "";
     }
 

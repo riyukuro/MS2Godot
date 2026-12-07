@@ -6,8 +6,7 @@ namespace Ms2Godot.Ui;
 
 /// <summary>
 /// The club dialog: UIClubDialog (0x4f25, movie uiclubdialog) over CClubClientManager's state. Live, the book is the session's
-/// (the Club packets) and the sends go out; offline, an empty book. The C++ side is kept between opens. STILL-OPEN: the club
-/// buff choice (the buff table is not read).
+/// (the Club packets) and the sends go out; offline, an empty book. The C++ side is kept between opens.
 /// </summary>
 public partial class HudScene
 {

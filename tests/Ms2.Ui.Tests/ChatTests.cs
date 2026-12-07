@@ -1,3 +1,5 @@
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
 using Ms2.Net.Packets;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
@@ -132,5 +134,72 @@ public class ChatTests
         Assert.That(ChatHtml.HasImage(t, Msg(5, img: 1)), Is.False);
         Assert.That(ChatHtml.HasImage(t, Msg(0, img: 0)), Is.False);
         Assert.That(ChatHtml.Line(new ChatHtml.Context(), Msg(0x15), "x", 12), Is.EqualTo(""));
+    }
+
+    [Test]
+    public void BindClubsWiresClubChatAndLookup()
+    {
+        var clubs = new ClubBook();
+        clubs.AddClub(new ClubInfo { Id = 77, Name = "StarClub", State = 2 });
+        clubs.AddClub(new ClubInfo { Id = 88, Name = "StagedClub", State = 1 });
+        var b = new MessengerBrowser();
+        b.BindClubs(clubs);
+
+        Assert.That(b.ClubName(77), Is.EqualTo("StarClub"));
+        Assert.That(b.ClubName(99), Is.EqualTo(""));
+        Assert.That(b.ClubIdByName("StarClub"), Is.EqualTo(77));
+        Assert.That(b.ClubIdByName("StagedClub"), Is.EqualTo(0), "only established clubs (state 2) resolve by name");
+        Assert.That(b.HasClub(77), Is.True);
+        Assert.That(b.HasClub(88), Is.True);
+        Assert.That(b.HasClub(99), Is.False);
+
+        // ChatHtml.Line for type 0x14 (texttohtml.cpp:571) passes ClubName(m.ClubId) as format arg {3}
+        var sent = new List<UserChatRequest>();
+        b.SendPacket = sent.Add;
+        b.Model = new UiModel(GameTables.Empty) { HasLocalPlayer = true };
+        var win = new MessengerController(null, "w", true, b);
+        _ = new UiHost(new Player(new Runtime(), new System.Text.Json.Nodes.JsonObject { ["movie"] = "test" }), win, b.Model);
+        win.SendChat(0x14, "hello club", "", 77);
+        Assert.That(sent, Has.Count.EqualTo(1));
+        Assert.That((sent[0].Kind, sent[0].Message, sent[0].Value), Is.EqualTo((0x14, "hello club", 77L)));
+        Assert.That(b.TalkTarget, Is.EqualTo("StarClub"));
+
+        // Unknown club id sends nothing and leaves TalkTarget unchanged
+        win.SendChat(0x14, "no club", "", 99);
+        Assert.That(sent, Has.Count.EqualTo(1));
+        Assert.That(b.TalkTarget, Is.EqualTo("StarClub"));
+
+        b.BindClubs(null);
+        Assert.That((b.ClubName(77), b.ClubIdByName("StarClub"), b.HasClub(77)), Is.EqualTo(("", 0L, false)));
+    }
+}
+
+[DataFixture]
+public class ChatTestsClubHtml
+{
+    [Test, GameData]
+    public void ClubChatType14RendersClubNameAndClearsOnUnbind()
+    {
+        var tables = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en");
+        var clubs = new ClubBook();
+        clubs.AddClub(new ClubInfo { Id = 77, Name = "StarClub", State = 2 });
+        var b = new MessengerBrowser { Model = new UiModel(tables) { HasLocalPlayer = true } };
+        b.BindClubs(clubs);
+
+        var msg = new ChatMessage(11, 22, "Alice", false, 0, "hello club", 0x14, false, 0, "", 77, 0, 0);
+        string boundLine = ChatHtml.Line(new ChatHtml.Context { Tables = tables, ClubName = b.ClubName }, msg, "hello club", 12);
+        Assert.That(boundLine, Does.Contain("StarClub"));
+
+        b.OnUserChat(msg);
+        Assert.That(b.Logs, Has.Count.EqualTo(1));
+        Assert.That(b.Logs.Last().Msg, Does.Contain("StarClub").And.Contain("hello club"));
+
+        b.BindClubs(null);
+        string unboundLine = ChatHtml.Line(new ChatHtml.Context { Tables = tables, ClubName = b.ClubName }, msg, "hello club", 12);
+        Assert.That(unboundLine, Does.Not.Contain("StarClub"));
+
+        b.OnUserChat(msg);
+        Assert.That(b.Logs, Has.Count.EqualTo(2));
+        Assert.That(b.Logs.Last().Msg, Does.Not.Contain("StarClub"));
     }
 }

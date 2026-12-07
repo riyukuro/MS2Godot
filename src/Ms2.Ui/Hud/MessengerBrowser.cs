@@ -648,10 +648,21 @@ public sealed class MessengerBrowser
     public Func<bool> IsInGuild = () => false;
     /// <summary>CGuildManager::HasMemberPermission(name, permission). STILL-OPEN: not ported, so none.</summary>
     public Func<string, int, bool> HasGuildPermission = (_, _) => false;
-    /// <summary>CClubClientManager::GetClubIdByName; 0 = no such club. STILL-OPEN: the club manager is not ported.</summary>
+    /// <summary>CClubClientManager::GetClubIdByName (@0x140b14fc0, uimessenger.cpp:4400); 0 = no such established club.</summary>
     public Func<string, long> ClubIdByName = _ => 0;
-    /// <summary>CClubClientManager::GetClub(id) is not null. STILL-OPEN: not ported, so no club.</summary>
+    /// <summary>CClubClientManager::GetClub(id) is not null (@0x140b14d80, uimessenger.cpp:4341).</summary>
     public Func<long, bool> HasClub = _ => false;
+
+    /// <summary>
+    /// Wires the club chat lookups to <see cref="ClubBook"/> (CClubClientManager::GetClubName in texttohtml.cpp:571,
+    /// GetClub in uimessenger.cpp:4341, GetClubIdByName in uimessenger.cpp:4400); null resets them to empty/none.
+    /// </summary>
+    public void BindClubs(ClubBook clubs)
+    {
+        ClubName = clubs != null ? clubs.GetClubName : _ => "";
+        ClubIdByName = clubs != null ? clubs.GetClubIdByName : _ => 0;
+        HasClub = clubs != null ? clubs.HasClub : _ => false;
+    }
     /// <summary>MyPC FUN_1416639e0 (pc.cpp:2324, m_n11f0): the local player's selected super chat item id, 0 for none; set by the
     /// SuperWorldChat packet (networkservice.cpp:1204) and the field entry (scenestategame.cpp:11157). The HUD wires it to the session.</summary>
     public Func<int> SuperChatItemId = () => 0;
