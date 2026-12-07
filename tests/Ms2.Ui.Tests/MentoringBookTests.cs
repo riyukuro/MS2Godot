@@ -77,6 +77,17 @@ public class MentoringBookTests
     }
 
     [Test]
+    public void FieldRemoveUserDropsThatPlayersRoleOnly()
+    {
+        // CSceneStateGame::OnFieldRemoveUser destroys the PC with the object id, and its role with it
+        var r = new Rig();
+        r.Book.AddUser(7, 4);
+        r.Book.AddUser(8, 1);
+        r.Book.OnFieldRemoveUser(FieldRemoveUser.Read(new ByteReader(new byte[] { 8, 0, 0, 0 })));
+        Assert.That((r.Book.LocalRole(), r.Book.RoleOf(8)), Is.EqualTo(((byte) 4, (byte) 0)));
+    }
+
+    [Test]
     public void Mode1SetsTheRoleOfAPlayerTheFieldHolds()
     {
         var r = new Rig();

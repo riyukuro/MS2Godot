@@ -120,6 +120,8 @@ public sealed class MentoringBook
     public void AddUser(int objectId, byte role) => roles[objectId] = role;
     /// <summary>A player left the field: its role goes with its object.</summary>
     public void Forget(int objectId) => roles.Remove(objectId);
+    /// <summary>CSceneStateGame::OnFieldRemoveUser (scenestategame.cpp:2387-2398): the PC with that object id is destroyed, its role with it.</summary>
+    public void OnFieldRemoveUser(FieldRemoveUser p) => Forget(p.ObjectId);
 
     /// <summary>GetDaysBetween (timeutil.cpp @0x14086b7d0): the whole days between two times in seconds, whichever comes first.</summary>
     static long DaysBetween(long a, long b) => Math.Abs(b - a) / 86400;
