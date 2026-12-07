@@ -207,6 +207,9 @@ public sealed class CreateLook
     /// CItemExtraData::InitColorsFromPalette (GetPaletteColorOrRandom): the model's default row when it names one inside
     /// the palette, else a random row.
     /// </summary>
+    /// <summary>The item whose palette the picker uses for <paramref name="id"/>: the skin item's is the skin owner's (GMS2 has no avatar colour item).</summary>
+    public int PaletteOwner(int id) => id == SkinItem ? SkinOwner : id;
+
     public int NewRow(int id)
     {
         var (pal, def) = Palette(id);
@@ -308,7 +311,7 @@ public sealed class CreateLook
     public List<EquipItem> Equips()
     {
         var list = new List<EquipItem>();
-        foreach (var (slot, id) in Items) list.Add(new EquipItem { Id = id, Slot = slot, Color = ColorOf(slot) });
+        foreach (var (slot, id) in Items) list.Add(new EquipItem { Id = id, Slot = slot, Color = ColorOf(slot), Appearance = ValuesOf(id).Appearance(slot) });   // the floats of the create request: the pony's parts and the cap read them
         return list;
     }
 

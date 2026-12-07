@@ -342,7 +342,7 @@ public sealed class CharacterCreateController : UiController
     static (string, object)[] With((string, object)[] a, (string, object) b) => a.Append(b).ToArray();
 
     /// <summary>The colour a worn item shows (FUN_141424580 then FUN_1414248a0: the palette row's visibleColor).</summary>
-    uint VisibleColor(int id, int row) => (uint)CreateLook.Argb(Look.Visible(Look.Palette(id).Palette, row));
+    uint VisibleColor(int id, int row) => (uint)CreateLook.Argb(Look.Visible(Look.Palette(Look.PaletteOwner(id)).Palette, row));
 
     /// <summary>buildCurrentItems: each shown item's category line (name, id, colour), then the skin's.</summary>
     void BuildCurrentItems()
@@ -400,7 +400,7 @@ public sealed class CharacterCreateController : UiController
     {
         var list = new List<object>();
         int select = 0;
-        var (pal, _) = Look.Palette(id);
+        var (pal, _) = Look.Palette(Look.PaletteOwner(id));
         if (pal > 0)
         {
             int cur = 0;
@@ -465,7 +465,7 @@ public sealed class CharacterCreateController : UiController
     {
         if (!customize || index < 0) return;
         // Customize::EditItems::ApplyColor: the edit item's palette row (the skin row for the avatar colour item)
-        if (editItem == CreateLook.SkinItem) { if (index < Look.PaletteRows(Look.Palette(CreateLook.SkinItem).Palette).Count) Look.SkinRow = index; }
+        if (editItem == CreateLook.SkinItem) { if (index < Look.PaletteRows(Look.Palette(Look.SkinOwner).Palette).Count) Look.SkinRow = index; }
         else if (editSlot is { } slot && Look.Palette(editItem).Palette > 0 && index < Look.PaletteRows(Look.Palette(editItem).Palette).Count) Look.Rows[slot] = index;
         else return;
         LookChanged?.Invoke();
