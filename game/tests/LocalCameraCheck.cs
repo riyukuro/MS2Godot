@@ -114,6 +114,7 @@ public partial class LocalCameraCheck : Node
         EnableLocalCamera();
         Boss();
         PhotoStudioFreeCamera();
+        MovieVideoBus();
     }
 
     void Trigger()
@@ -347,6 +348,20 @@ public partial class LocalCameraCheck : Node
                 fails.Add($"photo studio free cam off: entered HomeCamera (pending={homePending != null}, on={homeOn}) instead of follow mode 2");
         }
         finally { session.Free(); field.Free(); }
+    }
+
+    void MovieVideoBus()
+    {
+        var def = new Ms2Godot.Ui.MovieVideo(null, null, () => null);
+        var movie = new Ms2Godot.Ui.MovieVideo(null, null, () => null, SoundBuses.Movie);
+        try
+        {
+            if (def.Player.SoundBus != null)
+                fails.Add($"MovieVideo default SoundBus: got {def.Player.SoundBus} (want null/Master for non-0x3ee dialog videos)");
+            if (movie.Player.SoundBus != SoundBuses.Movie)
+                fails.Add($"MovieVideo explicit SoundBus: got {movie.Player.SoundBus} (want {SoundBuses.Movie})");
+        }
+        finally { def.Free(); movie.Free(); }
     }
 
     /// <summary>The fields of the trigger xmls' EnableLocalCamera uses (both data sets).</summary>

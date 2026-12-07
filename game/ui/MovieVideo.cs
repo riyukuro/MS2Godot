@@ -24,11 +24,13 @@ public partial class MovieVideo : Node2D
     public VideoPlayerNode Player => player;
 
     /// <param name="find">The VideoPlayer object, or null while there is none.</param>
-    public MovieVideo(MovieDialog dialog, PackSet packs, Func<object> find)
+    /// <param name="soundBus">Optional audio bus (<see cref="SoundBuses.Movie"/> only for UIVideoContents 0x3ee,
+    /// uiservice.cpp:1241-1246, uiupperhuddialog.cpp:1144-1158; null keeps non-0x3ee dialog videos on Master).</param>
+    public MovieVideo(MovieDialog dialog, PackSet packs, Func<object> find, StringName soundBus = null)
     {
         this.dialog = dialog; this.packs = packs; this.find = find;
         Name = "MovieVideo";
-        player.SoundBus = SoundBuses.Movie;   // UIVideoContents::SetVideoMuted (0x3ee, uiupperhuddialog.cpp:1144-1158)
+        player.SoundBus = soundBus;
         AddChild(player);
     }
 
