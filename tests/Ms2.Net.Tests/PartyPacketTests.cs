@@ -182,6 +182,25 @@ public class PartyPacketTests {
         Assert.Throws<PacketLayoutException>(() => PartyMessage.Read(new ByteReader(Body(w => { w.WriteByte(0x1f); w.WriteByte(1); }))));
     }
 
+    // CPartyManager opens the chaos meter (0x4f23, under its option) at a party info of 2+ members (partymanager.cpp:1137-1138) and at every
+    // member join, the party window open or not (OnPartyMemberJoin @0x14162cc40, :1011-1012); a lone party info and an online member do not
+    [Test]
+    public void TheChaosMeterIsAskedAtAPartyOfTwoAndEveryJoin() {
+        var book = new PartyBook();
+        int asked = 0;
+        book.ChaosMeterAsked += () => asked++;
+        book.Apply(new PartyInfo(false, 1, 11, new[] { new PartyInfoMember(false, User(11, "Me")) }, false, 0), 11, false);
+        Assert.That(asked, Is.Zero, "a party of one");
+        book.Apply(new PartyJoin(User(12, "B")), 11, false);
+        Assert.That(asked, Is.EqualTo(1), "a join with the window closed");
+        book.Apply(new PartyJoin(User(13, "C")), 11, true);
+        Assert.That(asked, Is.EqualTo(2), "a join with the window open");
+        book.Apply(new PartyOnline(User(14, "D")), 11, true);
+        Assert.That(asked, Is.EqualTo(2), "an online member");
+        book.Apply(new PartyInfo(false, 2, 11, new[] { new PartyInfoMember(false, User(11, "Me")), new PartyInfoMember(false, User(12, "B")) }, false, 0), 11, false);
+        Assert.That(asked, Is.EqualTo(3), "a party info of two");
+    }
+
     [Test]
     public void TheGms2MatchConfirmReadsItsValue() {
         // The GMS2 client's OnParty mode 0x1f reads an i64 (vtable +0x20 at 0x140b874e7) before it opens the box.

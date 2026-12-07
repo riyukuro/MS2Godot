@@ -8,7 +8,8 @@ namespace Ms2Godot.Ui;
 /// <summary>
 /// The chaos damage meter, UIChaosDPSDialog (0x4f23, movie uichaosdpsdialog), over the session's battle record manager (group 2).
 /// It opens from the options' Apply while the chaos meter is on and the player is in a party (CGameOptionInterface::vfunc_10,
-/// gameoptionstruct.cpp:376-384) and from the game scene's open list under the same two conditions (uiservice.cpp:751-754); its own
+/// gameoptionstruct.cpp:376-384), from the game scene's open list under the same two conditions at every field entry (uiservice.cpp:751-754),
+/// and from the party manager's party info of 2+ members and member join (partymanager.cpp:1012, 1138); its own
 /// frame update closes it when the saved option, the party or feature 0xbe stops holding (@0x140e06630); the party book's member
 /// removal drops a row (partymanager.cpp:962-965, RemoveMemberAt); its onNotice text goes to the party chat (CommandChat kind 7).
 /// </summary>
@@ -27,6 +28,13 @@ public partial class HudScene
     void ChaosDpsOnEntry()
     {
         if (ChaosMeterOn() && partyBook?.IsInParty == true) OpenChaosDps();
+    }
+
+    /// <summary>The party manager's OpenDialog(0x4f23) (<see cref="PartyBook.ChaosMeterAsked"/>: a party info of 2+ members, a member join)
+    /// under IsChaosDamageMeterOn.</summary>
+    void ChaosDpsOnPartyOpen()
+    {
+        if (ChaosMeterOn()) OpenChaosDps();
     }
 
     /// <summary>The options' Apply (gameoptionstruct.cpp:376-384): OpenDialog(0x4f23) while the meter is on and in a party; CloseDialog when it is off.</summary>

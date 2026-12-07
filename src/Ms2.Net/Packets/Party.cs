@@ -438,6 +438,9 @@ public sealed partial class PartyBook {
 
     /// <summary>OpenDialog(0x4e45): OnPartyInfo with more than one member, or a join while the window is closed (FUN_141924680).</summary>
     public event Action Opened;
+    /// <summary>OpenDialog(0x4f23) while the chaos meter is on: OnPartyInfo with more than one member (partymanager.cpp:1137-1138) and every
+    /// member join (OnPartyMemberJoin @0x14162cc40, :1011-1012); the listener tests the meter option.</summary>
+    public event Action ChaosMeterAsked;
     /// <summary>CloseDialog(0x4e45): a disband, or the own leave / kick.</summary>
     public event Action Closed;
     /// <summary>UIPartyDialog::AddMember (the record's flags 0x1ff).</summary>
@@ -590,7 +593,7 @@ public sealed partial class PartyBook {
                 }
                 Matchmaking = info.Matchmaking; DungeonId = info.DungeonId;
                 SearchBits = info.SearchBits; SurvivalSquadRegistered = info.SurvivalSquad;     // :1129, :1130
-                if (IsInParty) Opened?.Invoke();
+                if (IsInParty) { Opened?.Invoke(); ChaosMeterAsked?.Invoke(); }
                 if (info.Announce && members.Count > 1) Note(0x31b);                              // :1141
                 ApplyInfoRecruit(info.Recruit);
                 break;
@@ -603,6 +606,7 @@ public sealed partial class PartyBook {
                 var m = new PartyMember { User = join.User, Counters = join.Counters, Index = members.Count };
                 members.Add(m);
                 if (windowOpen) MemberAdded?.Invoke(m); else Opened?.Invoke();
+                ChaosMeterAsked?.Invoke();                                      // :1011-1012
                 BattleRecords?.AddPartyMemberRecord(m.CharacterId);             // :1013
                 Note(0x31c, m.User.Name);                                       // :1016
                 break;

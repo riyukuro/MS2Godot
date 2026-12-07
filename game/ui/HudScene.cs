@@ -576,8 +576,8 @@ public partial class HudScene : Node, IUiStageHost
         ScreenMask();
         NoticeTab(uiRoot, constants);
         PerformanceOnEntry();                                              // the open list's 0x4e7d (uiservice.cpp:744)
-        IndividualDpsOnEntry();
-        ChaosDpsOnEntry();                                                 // the open list's 0x4f23 (uiservice.cpp:751)                                            // the open list's 0x4edf (uiservice.cpp:749)
+        IndividualDpsOnEntry();                                            // the open list's 0x4edf (uiservice.cpp:749)
+        ChaosDpsOnEntry();                                                 // the open list's 0x4f23 (uiservice.cpp:751)
         QuestNavigationSlot(uiRoot);
         SmartPushStrip(uiRoot);
         Minimap(uiRoot);
@@ -2031,6 +2031,7 @@ public partial class HudScene : Node, IUiStageHost
         OpenHomeInfoOnEntry();
         OpenHomeResizeOnEntry();
         HouseMarksOnEntry();
+        ChaosDpsOnEntry();          // the open list's 0x4f23 runs at every field entry (uiservice.cpp:751-754)
     }
 
     static string ArgField()

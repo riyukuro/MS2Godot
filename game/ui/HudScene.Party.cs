@@ -198,14 +198,14 @@ public partial class HudScene
         Action<PartyVote> voteEnded = v => votes.OnEnded(book, v);
         book.Opened += opened; book.Closed += closed; book.MemberAdded += added; book.MemberRemoved += removed;
         book.MemberUpdated += updated; book.MembersRefreshed += refreshed; book.ChiefChanged += chief; book.Applied += applied;
-        book.VoteStarted += voteStarted; book.VoteEnded += voteEnded; book.Noted += noted;
+        book.VoteStarted += voteStarted; book.VoteEnded += voteEnded; book.Noted += noted; book.ChaosMeterAsked += ChaosDpsOnPartyOpen;
         unwatchParty = () =>
         {
             Ms2.Ui.Hud.SceneChange.SceneLeft -= OnSceneLeft;
             Ms2.Ui.Hud.SceneChange.SceneLeft -= CloseHomeMenuOnLeave;
             book.Opened -= opened; book.Closed -= closed; book.MemberAdded -= added; book.MemberRemoved -= removed;
             book.MemberUpdated -= updated; book.MembersRefreshed -= refreshed; book.ChiefChanged -= chief; book.Applied -= applied;
-            book.VoteStarted -= voteStarted; book.VoteEnded -= voteEnded; book.Noted -= noted;
+            book.VoteStarted -= voteStarted; book.VoteEnded -= voteEnded; book.Noted -= noted; book.ChaosMeterAsked -= ChaosDpsOnPartyOpen;
             if (live != null) { live.PartyWindowOpen = () => false; live.DungeonMatchErrorReceived -= matchError; live.RoomDungeonErrorReceived -= notices.OnRoomDungeonError; live.DungeonWaitingReceived -= OnDungeonWaiting; live.ShadowExpeditionReceived -= OnShadowExpedition; live.DarkStreamReceived -= OnDarkStream; UnhookFishing(live); live.DungeonRewardReceived -= OnDungeonReward; live.DungeonRewardOpenRequested -= OnDungeonRewardOpenRequested; live.DungeonClosingPhotoReceived -= OnDungeonClosingPhoto; }
             ChatLog.PartyLinks = null;
         };
