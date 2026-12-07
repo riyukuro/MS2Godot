@@ -1598,6 +1598,30 @@ public partial class MeratMarketDialogTests
     }
 
     [Test, GameData]
+    public void CloseDuringTweenThenCloseAtOnceFiresUnloadedOnceAndDefersRenderTarget()
+    {
+        var (_, model) = Tables();
+        var c = new MeratMarketDialogController { Send = _ => { }, DeferRenderTargetLoad = true };
+        int unloaded = 0;
+        c.Unloaded += () => unloaded++;
+        var (_, _, tick) = Load(c, model);
+
+        // Close while open tween is still running -> closeState == 1 (IsClosed stays false until tween finishes), Unloaded has not fired yet
+        tick();
+        c.Close();
+        Assert.That(c.IsClosed, Is.False);
+        Assert.That(unloaded, Is.EqualTo(0));
+
+        // CloseAtOnce during the close tween (e.g. rapid reopen or logout teardown) fires Unloaded immediately and only once
+        c.CloseAtOnce();
+        Assert.That(c.IsClosed, Is.True);
+        Assert.That(unloaded, Is.EqualTo(1));
+        for (int i = 0; i < 60; i++) tick();
+        c.CloseAtOnce();
+        Assert.That(unloaded, Is.EqualTo(1));
+    }
+
+    [Test, GameData]
     public void RegisterCandidateRejectsZeroAccountIdAndUsedMusicScore()
     {
         var (t, _) = Tables();

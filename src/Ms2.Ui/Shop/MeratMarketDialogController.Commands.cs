@@ -300,13 +300,16 @@ public sealed partial class MeratMarketDialogController
 
     // ---- avatars & preview (uimeratmarketdialog.cpp:2611, 3530, 3573, 3584, 3678, 3771, 3793) --------------------------
 
+    /// <summary>True when the host invokes loadRenderTarget once after attaching ImageLookup (avoids a duplicate call in InitAvatars).</summary>
+    public bool DeferRenderTargetLoad;
+
     /// <summary>InitAvatars (@0x1412f7e40, uimeratmarketdialog.cpp:2611): initializes preview model state (slot 0 = my PC).</summary>
     void InitAvatars()
     {
         ModelIndex = 0;
         PreviewColoring = false;
         AvatarPreview = new ShopAvatarPreview(Model?.Tables.ItemModels) { Gender = PlayerGender, Now = Buyer.ServerTime };
-        if (Host?.Entity != null) Host.Invoke(Host.Entity, "loadRenderTarget");
+        if (!DeferRenderTargetLoad && Host?.Entity != null) Host.Invoke(Host.Entity, "loadRenderTarget");
     }
 
     void ResetPreviewState()

@@ -90,6 +90,7 @@ public partial class HudScene
             PcBangGrade = () => live?.Me.User?.PcBangGrade ?? 0,
             SendChatCommand = cmd => live?.SendChat(new Ms2.Net.Packets.UserChatRequest(0, cmd, "", 0)),
             BringDialogToFront = () => { if (meratMarketMovie != null) uiRoot.MoveChild(meratMarketMovie, -1); },
+            DeferRenderTargetLoad = true,
         };
         Action<int> ads = null, lists = null;
         Action<MeratProduct> registered = null, removed = null, updated = null;
@@ -159,6 +160,7 @@ public partial class HudScene
         // request drops the held ads first, so BuildTabs adds no limited tab from an earlier answer and the answer appends it once
         if (!string.IsNullOrEmpty(searchText)) c.SearchByText(searchText);
         c.Open();
+        if (meratMarket != null && meratMarketMovie != null) meratMarket.CloseAtOnce();
         if (meratMarketMovie != null) { meratMarketMovie.Host.Unload(); meratMarketMovie.QueueFree(); meratMarketMovie = null; }
         BindBoxAnswers();
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
@@ -230,6 +232,7 @@ public partial class HudScene
     {
         string prefix = "img://" + m.Host.Id + ":avatar/";
         AvatarView view = null;
+        Action refresh = null;
         var avatar = new Ms2.Ui.Hud.AvatarControl(avatarLimit ??= Ms2.Ui.Hud.AvatarRotateLimit.FromConstants(assets.Packs), 0, 0, Ms2.Ui.Hud.AvatarControl.PlayerStartZ);
         for (int i = 0; i < m.GetChildCount(); i++)
             if (m.GetChild(i) is As3View v) v.ImageLookup = url =>
@@ -239,15 +242,21 @@ public partial class HudScene
                     && (view = AvatarView.Create(assets.Packs, Settings.NifXml, size, avatar, ShopController.PreviewMinDistance,
                         own => c.AvatarPreview?.Dress(own, null) ?? own)) != null)
                 {
-                    AddChild(view);
+                    m.AddChild(view);
                     var shown = view;
-                    c.PreviewChanged += shown.Refresh;
+                    refresh = shown.Refresh;
+                    c.PreviewChanged += refresh;
                 }
                 return view?.Image;
             };
-        // MovieDialog loads synchronously in its constructor before ImageLookup is attached; re-trigger loadRenderTarget now.
+        // MovieDialog loads synchronously in its constructor before ImageLookup is attached; trigger loadRenderTarget once now.
         if (m.Host?.Entity != null) m.Host.Invoke(m.Host.Entity, "loadRenderTarget");
-        c.Unloaded += () => { view?.QueueFree(); view = null; };
+        c.Unloaded += () =>
+        {
+            if (refresh != null) { c.PreviewChanged -= refresh; refresh = null; }
+            view?.QueueFree();
+            view = null;
+        };
     }
 
     /// <summary>UIMeratMarketRegisterDialog (0x4ec5): the item listing dialog.</summary>
@@ -285,6 +294,7 @@ public partial class HudScene
             held.StateChanged += onChanged;
             c.Unloaded += () => { held.Registered -= onRegistered; held.StateChanged -= onChanged; };
         }
+        if (meratRegister != null && meratRegisterMovie != null) meratRegister.CloseAtOnce();
         if (meratRegisterMovie != null) { meratRegisterMovie.Host.Unload(); meratRegisterMovie.QueueFree(); meratRegisterMovie = null; }
         BindBoxAnswers();
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
@@ -374,6 +384,7 @@ public partial class HudScene
         if (live != null && liveShop != null) c.Purchases = liveShop.Purchases;
         Action<Ms2.Net.Packets.MeretMarketBrowse> onBrowse = c.OnBrowse;
         if (live != null) live.MeretMarketBrowseReceived += onBrowse;
+        if (blueprintMarket != null && blueprintMarketMovie != null) blueprintMarket.CloseAtOnce();
         if (blueprintMarketMovie != null) { blueprintMarketMovie.Host.Unload(); blueprintMarketMovie.QueueFree(); blueprintMarketMovie = null; }
         BindBoxAnswers();
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
