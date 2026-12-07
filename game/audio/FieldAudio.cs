@@ -1592,7 +1592,14 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         if (followed3d[slot] != null) following3d--;
         followed3d[slot] = follow;
         fadeOutMs3d[slot] = ev?.FadeOut ?? 0;
-        if (follow != null) { followOffset3d[slot] = position - follow.GlobalPosition; following3d++; }
+        if (follow != null)
+        {
+            // an empty bone node left idle is not posed for the frames after this one: held from the voice's start, not from the
+            // first FollowVoices (which may run before this call in the frame)
+            if (follow is Ms2Godot.Net.EffectBoneNode3D bone) bone.Hold();
+            followOffset3d[slot] = position - follow.GlobalPosition;
+            following3d++;
+        }
         v.Stream = wav;
         v.PitchScale = rate;   // a reused voice is set back to 1 by the next sound
         LastPitchScale = v.PitchScale;

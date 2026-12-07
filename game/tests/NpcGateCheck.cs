@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Ms2.Formats.Pack;
+using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Net.Replay;
 using Ms2Godot.Net;
@@ -46,6 +47,10 @@ public partial class NpcGateCheck : Node3D
     int phase, frame, poseFrames, deadClears = -1;
     bool baked;
     float phaseAt;
+    FieldAudio audio;
+    int voice;
+    ulong voiceFrame;
+    bool voiceSeen;
 
     public override void _Ready()
     {
@@ -68,6 +73,9 @@ public partial class NpcGateCheck : Node3D
         gate = new OffscreenAnimation();
         var layer = new NpcLayer(packs, builder, table, this) { GateOf = () => gate };
         AddChild(gate);
+        audio = new FieldAudio();
+        AddChild(audio);
+        if (!audio.Open(Settings.DataDir, packs)) { fails.Add("no sound bank"); return; }
         // the first hostile mob with a model, an idle and a one-shot attack (a second add of an object id replaces the first)
         foreach (var row in table.Rows.Where(r => r.Id >= 21000000 && r.Id < 21100000 && r.Friendly == 0).OrderBy(r => r.Id).Take(40))
         {
@@ -126,6 +134,12 @@ public partial class NpcGateCheck : Node3D
                 if (released.Count == 0) fails.Add("no effect part is on a bone node of EffectAttach's");
                 phase = 1; phaseAt = t;
                 break;
+            case 9 when Engine.GetProcessFrames() > voiceFrame && !voiceSeen:
+                // the frame after the voice started, where NpcLayer's own frame decides whether the skeleton is posed (it runs
+                // before FieldAudio's pass, which holds a followed node): the bone node is not idle
+                voiceSeen = true;
+                if (released[0].Node.Idle(Engine.GetProcessFrames())) fails.Add("the empty bone node a voice follows is idle on the frame after it started: NpcLayer skips posing its skeleton");
+                break;
             case 2 when t >= phaseAt + 0.5f:
                 // the one-shot on the stopped mob and its twin on the same frame
                 Expect(Subject, true, "out of view on its idle, before the one-shot");
@@ -154,7 +168,7 @@ public partial class NpcGateCheck : Node3D
                 string cur = npcs.CurrentAnimation(Subject);
                 if (cur != Player(npcs, Twin).CurrentAnimation) fails.Add($"the read gives {cur}, the twin plays {Player(npcs, Twin).CurrentAnimation}");
                 Same("the stopped mob after a read");
-                phase = 6; phaseAt = t;
+                phase = 8; phaseAt = t;
                 break;
         }
         npcs.Process((float)delta);
@@ -198,6 +212,33 @@ public partial class NpcGateCheck : Node3D
                 }
                 Same("the one-shot");
                 poseFrames++;
+                break;
+            case 8:
+            {
+                // a sound that starts following the stopped mob's empty bone node, on a frame after FieldAudio's own pass (this
+                // runs after every node's): the node is held from the start, so the next frame's pass finds the mob running
+                Expect(Released, true, "stopped before the voice starts");
+                var root = npcs.RootOf(Released);
+                var bone = EffectAttach.SoundParent(root, released[0].Bone) as EffectBoneNode3D;
+                voice = bone == null ? 0 : audio.PlayEventVoice(DropEffects.SoundGroup + "/09200002", bone.GlobalPosition, 0, 1, bone);
+                if (voice == 0) { fails.Add("no voice follows the empty bone node"); phase = 6; break; }
+                voiceFrame = Engine.GetProcessFrames();
+                phase = 9;
+                break;
+            }
+            case 9 when Engine.GetProcessFrames() > voiceFrame:
+                Expect(Released, false, "a voice follows its empty bone node, the frame after it started");
+                phase = 10;
+                break;
+            case 10 when Engine.GetProcessFrames() >= voiceFrame + 3:
+                Expect(Released, false, "a voice follows its empty bone node, while it plays");
+                audio.StopEffectSound(voice, false);
+                voiceFrame = Engine.GetProcessFrames();
+                phase = 11;
+                break;
+            case 11 when Engine.GetProcessFrames() >= voiceFrame + 4:
+                Expect(Released, true, "the voice stopped: the mob stops again");
+                phase = 6;
                 break;
             case 6:
                 // the camera takes in all of them: the stopped one runs again, from its twin's pose
