@@ -42,6 +42,15 @@ public class TalkNpcIdSiteTests
         Assert.That(hooks, Does.Contain("HudScene.ItemMerge.cs:TalkNpcId"), "the merge option dialog's talk hook was not found");
     }
 
+    /// <summary>The wedding reservation's pre-open step (uitalkcinematic.cpp:1234) looks the planner up by GetTalkNpcId.</summary>
+    [Test]
+    public void TheWeddingPlannerIsLookedUpByTheNpcDataId()
+    {
+        var text = File.ReadAllText(Path.Combine(GameDir(), "ui", "HudScene.WeddingReservation.cs"));
+        Assert.That(text, Does.Contain("PackageByPlanner(live.TalkNpcDataId)"));
+        Assert.That(text, Does.Not.Contain("PackageByPlanner(live.TalkNpcId)"));
+    }
+
     [Test]
     public void TheDataIdComesFromTheTalkRow()
     {

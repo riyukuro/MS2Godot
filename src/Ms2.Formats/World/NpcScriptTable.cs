@@ -104,6 +104,23 @@ public sealed class NpcScriptTable
             return 3;
         }
 
+        /// <summary>GetTalkButtonSet (@0x140857990, talkscript.cpp:866) by the talk's flags: flag 8 gives 5, then the page's own set; with
+        /// no npc data 0; 9 with choices, 4 before the last page, and on the last page 3 for flags 2 or 0x20 (FUN_140855cd0), 7 / 6 / 8 by
+        /// the script id for flag 4, 3 for flag 0x10, else 0 (no buttons, the talk closes). Flag 1 (the npc type group) is not modelled.</summary>
+        public int ButtonSetByFlags(int flags, int page, bool npcKnown)
+        {
+            if (page < 0 || page >= Contents.Count) return 0;
+            var c = Contents[page];
+            if ((flags & 8) != 0) return 5;
+            if (c.ButtonSet != 0) return c.ButtonSet;
+            if (!npcKnown) return 0;
+            if (c.Distractors.Count > 0) return 9;
+            if (!IsLastPage(page)) return 4;
+            if ((flags & (2 | 0x20)) != 0) return 3;
+            if ((flags & 4) != 0) return Id >= 300 ? 7 : Id >= 100 && Id < 200 ? 6 : 8;
+            return (flags & 0x10) != 0 ? 3 : 0;
+        }
+
         /// <summary>The script the talk moves on to after its last page through gotoConditionTalkID: no condition table exists offline, so
         /// the first listed script the npc has (with a page), null when there is none.</summary>
         public Script GotoConditionTarget(Npc npc) =>

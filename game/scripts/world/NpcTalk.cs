@@ -362,13 +362,16 @@ public sealed partial class NpcTalk : Node
     /// <summary>The sandbox: drop a quest's record (the emoticon shots step one quest through its states).</summary>
     public void SandboxForget(int questId) { if (live == null) Records.Forget(questId); }
 
+    /// <summary>The own character's level: the live user's (LevelSource), the stub's offline.</summary>
+    int PlayerLevel() => live != null ? live.Me.User?.Level ?? StubHudData.Instance.Player.Level : StubHudData.Instance.Player.Level;
+
     /// <summary>The complete talk's reward figures (FUN_140761ba0 ... FUN_140761ea0, FUN_140761c60) from the quest table.</summary>
     TalkCinematicController.QuestReward RewardOf(int quest)
     {
         var t = ClientQuests(packs);
         var d = t.Quest(quest);
         if (d == null) return null;
-        var ctx = new QuestRewards.Context(StubHudData.Instance.Player.Level, 0);
+        var ctx = new QuestRewards.Context(PlayerLevel(), 0);
         var r = new TalkCinematicController.QuestReward
         {
             Exp = t.Rewards.Exp(d, ctx),
@@ -766,8 +769,8 @@ public sealed partial class NpcTalk : Node
         player.Input2 = Vector2.Zero;
         if (npc != null) Sound(npc.Row.SoundStart, npc.Position);   // CNpc::PlayStartSound (FUN_141b1ff80: only with the npc found)
         var model = new UiModel(tables);
-        model.Player.Level = StubHudData.Instance.Player.Level;
-        model.Player.JobGroup = StubHudData.Instance.Player.Job;     // the complete talk's reward items (FUN_140748050)
+        model.Player.Level = PlayerLevel();
+        model.Player.JobGroup = live != null ? live.Me.User?.JobCode ?? 0 : StubHudData.Instance.Player.Job;     // the complete talk's reward items (FUN_140748050)
         window = new MovieDialog(ui, side, model, size);
         layer.AddChild(window);
         Talks++;
@@ -894,17 +897,11 @@ public sealed partial class NpcTalk : Node
         side.OnServerPage(ContentOf(script.Contents[page]), ButtonsWithoutNpc());
     }
 
-    /// <summary>GetTalkButtonSet (talkscript.cpp:866) for a talk without an npc: the page's own set, 9 with choices, 4 before
-    /// the last page, then 7 / 6 / 8 by the quest script's id (flag 4).</summary>
-    int ButtonsWithoutNpc()
-    {
-        var c = script.Contents[page];
-        if (c.ButtonSet != 0) return c.ButtonSet;
-        if (FieldContents.Npcs(packs).Find(specialNpc) == null) return 0;
-        if (c.Distractors.Count > 0) return 9;
-        if (page + 1 < script.Contents.Count) return 4;
-        return script.Id >= 300 ? 7 : script.Id >= 100 && script.Id < 200 ? 6 : 8;
-    }
+    /// <summary>GetTalkButtonSet (talkscript.cpp:866, @0x140857990) for a talk without an npc: flag 8 gives 5, then the page's own
+    /// set; with no npc data 0; 9 with choices, 4 before the last page, and on the last page by the flags in order: 3 for flags 2 or
+    /// 0x20 (FUN_140855cd0), 7 / 6 / 8 by the quest script's id for flag 4, 3 for flag 0x10, else 0 (no buttons, the talk closes).</summary>
+    int ButtonsWithoutNpc() => script.ButtonSetByFlags(flags, page, FieldContents.Npcs(packs).Find(specialNpc) != null);
+
 
     // ---- live -------------------------------------------------------------------------------------------------------
 
