@@ -1912,7 +1912,7 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         if (price <= 0) return 1;
         int maxBuy = MaxBuyCount(p);
         long have = p.Record.Currency == 1
-            ? (p.Record.CurrencyItemTag != 0 ? ItemTagCount(p.Record.CurrencyItemTag) : ItemCount(p.Record.CurrencyItemId, Model?.Tables?.Items is { } tbl ? ItemTooltip.ItemRank(tbl, p.Record.CurrencyItemId) : 0))   // GetItemRank(m_8c): the currency item's rank, not the product's
+            ? (p.Record.CurrencyItemTag != 0 ? ItemTagCount(p.Record.CurrencyItemTag) : ItemCount(p.Record.CurrencyItemId, Model?.Tables?.Items?.Get(p.Record.CurrencyItemId)?.Rank ?? 0))   // GetItemRank(m_8c): the currency item's own rank, 0 when it has none or no data (itemdata.cpp:2084-2090), not the product's and not the tooltip's 1
             : GetCurrencyAmount(CurrencyOf(p.Record.Currency), price, p.Record.CurrencyItemId);
         long afford = have / price;
         return (int)(afford < maxBuy ? afford : maxBuy);

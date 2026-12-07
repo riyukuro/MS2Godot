@@ -1702,6 +1702,31 @@ public class ShopTests
 
     [Test]
     [GameData]
+    public void ACurrencyItemWithoutARankIsCountedAtRankZero()
+    {
+        // GetItemRank (itemdata.cpp:2084-2090) is the item's own rank: 0 for an unranked item, not the tooltip's default 1.
+        // Blue Star Shop shape: the currency item is unranked and the bag holds it at rarity 1 (4 owned) and rarity 3 (6 owned),
+        // price 2: rank 0 counts every rarity, so 10 / 2; the tooltip's default rank 1 would count only the 4.
+        Packs();
+        var model = NewModel();
+        var (h, c) = Load(model);
+        model.Tables.Items.Get(20000028).Rank = 0;
+        var inv = new List<EquipItem>
+        {
+            new() { Id = 20000028, Uid = 11L, Amount = 6, Rarity = 3 },
+            new() { Id = 20000028, Uid = 12L, Amount = 4, Rarity = 1 },
+        };
+        c.BindLiveState(() => null, () => null, () => null, () => null, () => inv, () => 0L, model.Tables.Items);
+        var prod = new ShopController.Product
+        {
+            Record = new ShopProduct { Serial = 52, ItemId = 20000029, Currency = 1, CurrencyItemId = 20000028, Price = 2, Bundle = 1 },
+            Item = Item.Create(model.Tables.Items, 20000029, 1),
+        };
+        Assert.That(c.MaxAffordableCount(prod), Is.EqualTo(5), "every rarity counts at rank 0: (4 + 6) / 2");
+    }
+
+    [Test]
+    [GameData]
     public void BindLiveStateWiresGuildFundTagCountSummonedPetPlayingScoreAndGates()
     {
         Packs();
