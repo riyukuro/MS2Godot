@@ -234,10 +234,15 @@ public sealed class PcBangDialogController : UiController
             var b = state.PlayBonuses[i];
             if (Host.Child("itemSlot", row) is { } slot)
             {
-                var data = Model.Tables.Items.Get(b.ItemId);
-                Host.Set(slot, "iconPath", data?.IconPath ?? "");
-                Host.Set(slot, "itemGrade", (int)b.Rank);
-                Host.Set(slot, "itemCount", b.Count);
+                // FUN_140d00360 (unit_140cff310_gfxutilwrappers.cpp:318): ASSlot::SetItemById + setSlotData.
+                var slotFields = new List<(string, object)>();
+                if (ItemSlot.BuildById(slotFields, b.ItemId, b.Rank, (uint)b.Count, Model, Model.ItemSlotSources))
+                {
+                    var slotObj = Host.Obj();
+                    for (int k = 0; k < slotFields.Count; k++)
+                        Host.Set(slotObj, slotFields[k].Item1, slotFields[k].Item2);
+                    Host.Invoke(slot, "setSlotData", slotObj);
+                }
             }
             if (row is AsDisplayObject rowObj)
             {
@@ -308,19 +313,16 @@ public sealed class PcBangDialogController : UiController
         {
             var data = Model.Tables.Items.Get(g.ItemId);
             if (data == null) continue;
-            var fields = new List<(string, object)>
-            {
+            var obj = Host.Obj(
                 ("id", (uint)g.GiftId),
                 ("label", Model.Tables.ItemName(g.ItemId) ?? ""),
                 ("itemGrade", (int)g.Rank),
                 ("iconPath", data.IconPath ?? ""),
-                ("itemPcBang", data.PCBang ? 1 : 0),
-            };
+                ("itemPcBang", data.PCBang ? 1 : 0));
             int lockState = ItemUsableState(data);
-            if (lockState == 2) fields.Add(("disable", 1));
-            else if (lockState == 1) fields.Add(("itemLock", 1));
-            else if (lockState == 3) fields.Add(("itemConditionLock", 1));
-            var obj = Host.Obj(fields.ToArray());
+            if (lockState == 2) Host.Set(obj, "disable", 1);
+            else if (lockState == 1) Host.Set(obj, "itemLock", 1);
+            else if (lockState == 3) Host.Set(obj, "itemConditionLock", 1);
             if (!Rt.IsNullish(dp)) Host.Invoke(dp, "push", obj);
             else listRows.Add(obj);
         }

@@ -190,8 +190,7 @@ public sealed class VipDialogController : UiController
         {
             var data = Model.Tables.Items.Get(b.ItemId);
             if (data == null) continue;
-            var fields = new List<(string, object)>
-            {
+            var obj = Host.Obj(
                 ("id", (uint)b.Id),
                 ("label", Model.Tables.ItemName(b.ItemId) ?? ""),
                 ("itemGrade", b.ItemRank),
@@ -199,13 +198,11 @@ public sealed class VipDialogController : UiController
                 ("iconPath", data.IconPath ?? ""),
                 ("itemPcBang", data.PCBang ? 1 : 0),
                 ("itemVIP", data.Vip ? 1 : 0),
-                ("disableButton", state.IsBenefitClaimable(b.Id, vip) ? 0 : 1),
-            };
+                ("disableButton", state.IsBenefitClaimable(b.Id, vip) ? 0 : 1));
             int lockState = ItemUsableState(data);
-            if (lockState == 2) fields.Add(("disable", 1));
-            else if (lockState == 1) fields.Add(("itemLock", 1));
-            else if (lockState == 3) fields.Add(("itemConditionLock", 1));
-            var obj = Host.Obj(fields.ToArray());
+            if (lockState == 2) Host.Set(obj, "disable", 1);
+            else if (lockState == 1) Host.Set(obj, "itemLock", 1);
+            else if (lockState == 3) Host.Set(obj, "itemConditionLock", 1);
             if (!Rt.IsNullish(dp)) Host.Invoke(dp, "push", obj);
             else rows.Add(obj);
         }

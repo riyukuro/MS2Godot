@@ -206,7 +206,7 @@ public partial class LiveSession
             {
                 var offer = new Ms2.Ui.SmartRecommendItem(1, sampleItem, 1, 1, "Recommended", "Recommended item", "Buy", 1, 1000, 0, 1, 0);
                 hud.OpenSmartRecommendNotifyItem(offer);
-                await frames(15);
+                await frames(30);
                 shot("smart_recommend_notify.png");
                 hud.OpenSmartRecommendBilling(offer);
                 await frames(15);

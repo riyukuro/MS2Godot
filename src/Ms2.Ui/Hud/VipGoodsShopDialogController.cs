@@ -197,18 +197,16 @@ public sealed class VipGoodsShopDialogController : UiController
         {
             int disableType = (g.HasSalesPeriod && g.SalesStartDate > now) ? 1 : 0;
             int remaining = g.HasBuyLimit ? state.RemainingOf(g.Id) : 0;
-            var fields = new List<(string, object)>
-            {
+            var obj = Host.Obj(
                 ("id", (uint)g.Id),
                 ("label", Model.Tables.Vip.GoodsName(g.Id)),
                 ("disableType", disableType),
                 ("originalPrice", g.SalePrice == g.Price ? 0.0 : (double)g.Price),
                 ("salePriceText", PriceTextOf(g, shortForm: true)),
                 ("salePrice", (double)g.SalePrice),
-                ("saleTag", g.SaleTag),
-            };
+                ("saleTag", g.SaleTag));
             if (g.HasSalesPeriod)
-                fields.Add(("salesDuration", SalesPeriodText(g)));
+                Host.Set(obj, "salesDuration", SalesPeriodText(g));
             if (g.HasBuyLimit && remaining > 0)
             {
                 string key = g.BuyLimitResetType switch
@@ -220,7 +218,7 @@ public sealed class VipGoodsShopDialogController : UiController
                     _ => "",
                 };
                 if (key.Length > 0)
-                    fields.Add(("buyLimit", ClientFormat.Format(Model.Tables.Common(key) ?? "", remaining)));
+                    Host.Set(obj, "buyLimit", ClientFormat.Format(Model.Tables.Common(key) ?? "", remaining));
             }
             for (int j = 0; j < g.BonusItemIds.Count; j++)
             {
@@ -232,10 +230,9 @@ public sealed class VipGoodsShopDialogController : UiController
                 string bindId = $"{TypeName}_{bindIds.Count + 1}";
                 Model.ItemSlots[bindId] = new ItemInfoSlot(bindId, item, 0, BonusSlotIconType, 0);
                 bindIds.Add(bindId);
-                fields.Add(($"bonusItemBindID{j + 1}", bindId));
-                fields.Add(($"bonusItemName{j + 1}", Model.Tables.ItemName(itemId) ?? ""));
+                Host.Set(obj, $"bonusItemBindID{j + 1}", bindId);
+                Host.Set(obj, $"bonusItemName{j + 1}", Model.Tables.ItemName(itemId) ?? "");
             }
-            var obj = Host.Obj(fields.ToArray());
             if (!Rt.IsNullish(dp)) Host.Invoke(dp, "push", obj);
             else rows.Add(obj);
         }
