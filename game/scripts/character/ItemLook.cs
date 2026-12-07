@@ -8,15 +8,16 @@ using Ms2.Formats.Text;
 namespace Ms2Godot.Look;
 
 /// <summary>
-/// Colour palettes from Xml.m2d table/colorpalette.xml: &lt;colorPalette id&gt; holds &lt;color ch0 ch1 ch2&gt; rows (ARGB hex),
-/// looked up by row index. Item dyes use ch0..ch2 as the three override colours; skin colours use ch0 and ch2.
+/// The client's colour palettes (Ms2.Ui.Items.ColorPaletteTable: table/colorpalette.xml, with the GMS2 table/na/colorpalette_achieve.xml
+/// read over it): &lt;colorPalette id&gt; holds &lt;color ch0 ch1 ch2&gt; rows (ARGB hex), looked up by row index. Item dyes use
+/// ch0..ch2 as the three override colours; skin colours use ch0 and ch2.
 /// </summary>
 public sealed class ColorPalettes
 {
     public const int SkinPalette = 10000;      // the palette the client lists skin colours from
 
-    readonly Dictionary<int, List<(Rgba c0, Rgba c1, Rgba c2)>> rows = new();
-    readonly Dictionary<int, List<Rgba>> visible = new();
+    readonly Ms2.Ui.Items.ColorPaletteTable table;
+    readonly System.Collections.Concurrent.ConcurrentDictionary<int, IReadOnlyList<(Rgba c0, Rgba c1, Rgba c2)>> converted = new();
 
     /// <summary>The pack set's palettes, read once as the client does (CItemDataTable::Load, LoadColorPalette at
     /// itemdatatable.cpp:465, once at start): a look built per window open (the equipment window's avatar) parsed the file
@@ -25,43 +26,39 @@ public sealed class ColorPalettes
 
     static readonly PackCache<ColorPalettes> shared = new();
 
-    public ColorPalettes(PackSet packs)
+    public ColorPalettes(PackSet packs) => table = new Ms2.Ui.Items.ColorPaletteTable(packs);
+
+    static Rgba FromArgb(uint v) => new((byte)v, (byte)(v >> 8), (byte)(v >> 16), (byte)(v >> 24));
+
+    static (Rgba c0, Rgba c1, Rgba c2) Triple(Ms2.Ui.Items.ColorPaletteTable.Color c) => (FromArgb(c.Ch0), FromArgb(c.Ch1), FromArgb(c.Ch2));
+
+    static (Rgba c0, Rgba c1, Rgba c2)? GetOf(IReadOnlyList<Ms2.Ui.Items.ColorPaletteTable.Color> list, int index) =>
+        list.Count == 0 ? null : Triple(list[index >= 0 && index < list.Count ? index : 0]);
+
+    static Rgba VisibleOf(IReadOnlyList<Ms2.Ui.Items.ColorPaletteTable.Color> list, int index) =>
+        index >= 0 && index < list.Count ? FromArgb(list[index].Visible) : default;
+
+    // the colour as the equip colour: its index is the row's colorSN (ItemColorEx m_nColor, the id the client sends and looks the
+    // colour up by, GetPaletteColorBySN), the row index for a row without one
+    static EquipColor? EquipOf(IReadOnlyList<Ms2.Ui.Items.ColorPaletteTable.Color> list, int palette, int index)
     {
-        if (!packs.Exists("Xml", "table/colorpalette.xml")) return;
-        var doc = PackXml.Parse(packs.Read("Xml", "table/colorpalette.xml"));
-        foreach (var p in doc.Root.Elements("colorPalette"))
-        {
-            if (!int.TryParse((string)p.Attribute("id"), out int id)) continue;
-            rows[id] = p.Elements("color").Select(c => (Hex((string)c.Attribute("ch0")), Hex((string)c.Attribute("ch1")), Hex((string)c.Attribute("ch2")))).ToList();
-            // ItemColorEx m_n38 (CItemDataTable palette load): the palette attribute, ch0 without one
-            visible[id] = p.Elements("color").Select(c => string.IsNullOrEmpty((string)c.Attribute("palette"))
-                ? Hex((string)c.Attribute("ch0")) : Hex((string)c.Attribute("palette"))).ToList();
-        }
+        if (list.Count == 0) return null;
+        int i = index >= 0 && index < list.Count ? index : 0;
+        var c = list[i];
+        return new EquipColor(FromArgb(c.Ch0), FromArgb(c.Ch1), FromArgb(c.Ch2), c.ColorSN != -1 ? c.ColorSN : i, palette);
     }
 
-    static Rgba Hex(string s)
-    {
-        if (string.IsNullOrEmpty(s)) return default;
-        if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) s = s[2..];
-        uint v = uint.Parse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-        return new Rgba((byte)v, (byte)(v >> 8), (byte)(v >> 16), (byte)(v >> 24));
-    }
-
-    public (Rgba c0, Rgba c1, Rgba c2)? Get(int palette, int index)
-    {
-        if (!rows.TryGetValue(palette, out var list) || list.Count == 0) return null;
-        return list[index >= 0 && index < list.Count ? index : 0];
-    }
+    public (Rgba c0, Rgba c1, Rgba c2)? Get(int palette, int index) => GetOf(table.Rows(palette), index);
 
     /// <summary>The rows of a palette (empty when unknown).</summary>
-    public IReadOnlyList<(Rgba c0, Rgba c1, Rgba c2)> Rows(int palette) => rows.TryGetValue(palette, out var list) ? list : Array.Empty<(Rgba, Rgba, Rgba)>();
+    public IReadOnlyList<(Rgba c0, Rgba c1, Rgba c2)> Rows(int palette) =>
+        converted.GetOrAdd(palette, p => table.Rows(p).Select(Triple).ToList());
 
     /// <summary>The colour a palette row shows in the UI (ItemColorEx m_n38, the visibleColor of buildColors).</summary>
-    public Rgba Visible(int palette, int index) =>
-        visible.TryGetValue(palette, out var list) && index >= 0 && index < list.Count ? list[index] : default;
+    public Rgba Visible(int palette, int index) => VisibleOf(table.Rows(palette), index);
 
-    public EquipColor? Equip(int palette, int index) =>
-        Get(palette, index) is { } c ? new EquipColor(c.c0, c.c1, c.c2, index, palette) : null;
+    /// <summary>The colour of a palette row as the equip colour.</summary>
+    public EquipColor? Equip(int palette, int index) => EquipOf(table.Rows(palette), palette, index);
 
     /// <summary>The skin colour pair at a row of the skin palette (ch0 lit, ch2 shade).</summary>
     public SkinColor? Skin(int index) => Get(SkinPalette, index) is { } c ? new SkinColor(c.c0, c.c2) : null;

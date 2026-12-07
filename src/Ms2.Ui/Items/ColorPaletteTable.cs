@@ -8,8 +8,8 @@ namespace Ms2.Ui.Items;
 /// CItemDataTable's colour palettes (LoadColorPalette, commonfiles/itemdatatable.cpp:1134): each &lt;colorPalette id&gt;'s
 /// &lt;color&gt; rows as ItemColorEx, keyed by colorSN (CColorPaletteInfo::AddColor :303, a later row with the same colorSN
 /// replacing an earlier one). The KMS client loads table/colorpalette.xml (:465), which has no stringKey; the GMS2 data
-/// adds table/na/colorpalette_achieve.xml, the same palettes with each colour's stringKey (and the achievement colours),
-/// so that file is read in its place when it exists.
+/// adds table/na/colorpalette_achieve.xml, some of the same palettes with each colour's stringKey and the achievement colours,
+/// read over the base file (a palette id in both takes the later file's rows).
 /// </summary>
 public sealed class ColorPaletteTable
 {
@@ -37,19 +37,23 @@ public sealed class ColorPaletteTable
 
     public ColorPaletteTable(PackSet packs)
     {
-        string file = packs.Exists("Xml", "table/na/colorpalette_achieve.xml") ? "table/na/colorpalette_achieve.xml"
-            : packs.Exists("Xml", "table/colorpalette.xml") ? "table/colorpalette.xml" : null;
-        if (file == null) return;
-        Load(PackXml.Parse(packs.Read("Xml", file)).Root);
+        // the base file first, then the GMS2 file over it: LoadColorPalette replaces a palette id it meets again (spInfo->Clear), and
+        // the na file holds only some palettes (2, 3, 4, 5, 10 and the achievement hair colours 100000000), so the skin palettes
+        // (1, 10000) and the rest stay the base file's
+        if (packs.Exists("Xml", "table/colorpalette.xml")) Load(PackXml.Parse(packs.Read("Xml", "table/colorpalette.xml")).Root);
+        if (packs.Exists("Xml", "table/na/colorpalette_achieve.xml")) Load(PackXml.Parse(packs.Read("Xml", "table/na/colorpalette_achieve.xml")).Root);
     }
 
-    /// <summary>A table of the &lt;ms2&gt; root <paramref name="root"/> (a colorpalette file's document root).</summary>
-    public static ColorPaletteTable Parse(System.Xml.Linq.XElement root)
+    /// <summary>A table of the &lt;ms2&gt; roots <paramref name="roots"/> (colorpalette files' document roots, later over earlier).</summary>
+    public static ColorPaletteTable Parse(params System.Xml.Linq.XElement[] roots)
     {
         var t = new ColorPaletteTable();
-        t.Load(root);
+        foreach (var root in roots) t.Load(root);
         return t;
     }
+
+    /// <summary>The palette ids.</summary>
+    public IEnumerable<int> Ids => palettes.Keys;
 
     void Load(System.Xml.Linq.XElement root)
     {
