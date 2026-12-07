@@ -37,6 +37,7 @@ public partial class MessageBoxLayer : CanvasLayer
 
     UiAssets layerAssets;
     UiModel layerModel;
+    Window layerRoot;
     MessageBoxController controller;
     MovieDialog movie;
     As3View view;   // the box movie's view, found once when the movie is made
@@ -67,6 +68,7 @@ public partial class MessageBoxLayer : CanvasLayer
     void Build(UiAssets assets, Window root)
     {
         layerAssets = assets;
+        layerRoot = root;
         if (!UiCode.Load(Settings.DataDir)) GD.PushWarning("UI code is not built for this data: the message box runs interpreted");
         var strings = new GameStrings(assets.Packs, assets.Language);
         MessageBoxData.CommonByKey = strings.Common();
@@ -135,6 +137,7 @@ public partial class MessageBoxLayer : CanvasLayer
         bannerAdvertising?.Close();
         CloseBannerAdvertisingMovie();
         bannerAdvertising = null;
+        layerRoot = null;
         if (sizeSource != null) { sizeSource.SizeChanged -= Relayout; sizeSource = null; }
         GetTree().NodeAdded -= KeepLast;
         if (MessageBoxQueue.Layer == controller) MessageBoxQueue.Layer = null;
@@ -167,6 +170,7 @@ public partial class MessageBoxLayer : CanvasLayer
                 ShowRequested = ShowBannerAdvertisingMovie,
                 HideRequested = CloseBannerAdvertisingMovie,
             };
+            bannerAdvertising.Unloaded += CloseBannerAdvertisingMovie;
         }
         else
         {
@@ -182,7 +186,7 @@ public partial class MessageBoxLayer : CanvasLayer
     void ShowBannerAdvertisingMovie()
     {
         if (bannerAdvertisingMovie != null || bannerAdvertising == null || layerAssets == null || layerModel == null) return;
-        var root = GetTree()?.Root;
+        var root = GetTree()?.Root ?? layerRoot;
         if (root == null) return;
         bannerAdvertisingMovie = new MovieDialog(layerAssets, bannerAdvertising, layerModel, ScreenMode.PixelSize(root));
         AddChild(bannerAdvertisingMovie);
