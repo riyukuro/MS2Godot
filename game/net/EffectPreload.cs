@@ -122,16 +122,38 @@ public sealed partial class EffectPreload : Node
 
     public void AddSkill(int id, int level, int casterKind)
     {
-        if (id <= 0 || !listedSkills.Add((id, level))) return;
+        if (id <= 0) return;
+        bool own = casterKind == Ms2.Audio.SoundMusicEffectState.CasterMyPc;
+        if ((own ? ownSkillSet : npcSkillSet).Add((id, level))) (own ? ownSkills : npcSkills).Add((id, level));
+        if (!listedSkills.Add((id, level))) return;
         foreach (var f in SkillFiles(skills, id, Math.Max(1, level))) AddFile(f, casterKind);
     }
 
     public void AddFile(string xml, int casterKind)
     {
-        if (string.IsNullOrEmpty(xml) || !listed.Add(xml)) return;
+        if (string.IsNullOrEmpty(xml)) return;
+        if (casterKind == Ms2.Audio.SoundMusicEffectState.CasterMyPc && ownFileSet.Add(xml)) ownFiles.Add(xml);
+        if (!listed.Add(xml)) return;
         queue.Enqueue(new FilePrep(xml, casterKind));
         if (casterKind != Ms2.Audio.SoundMusicEffectState.CasterMyPc) npcFiles.Add(xml);
     }
+
+    readonly HashSet<(int, int)> ownSkillSet = new(), npcSkillSet = new();
+    readonly List<(int Skill, int Level)> ownSkills = new(), npcSkills = new();
+    readonly List<int> npcDefences = new();
+    /// <summary>The own PC's listed skills and levels (<see cref="AddBook"/>), in listing order: the field's audio decodes the
+    /// hit sounds of their attacks ahead (<see cref="FieldAudio.PredecodeHitSounds"/>).</summary>
+    public IReadOnlyList<(int Skill, int Level)> OwnSkills => ownSkills;
+    /// <summary>The listed skills and levels of the field's npcs, in listing order (their attacks' hit sounds on the own PC).</summary>
+    public IReadOnlyList<(int Skill, int Level)> NpcSkills => npcSkills;
+    /// <summary>The distinct defenceMaterial of the listed npcs, in listing order (the hit sounds of the own PC's attacks on them).</summary>
+    public IReadOnlyList<int> NpcDefences => npcDefences;
+
+    readonly HashSet<string> ownFileSet = new();
+    readonly List<string> ownFiles = new();
+    /// <summary>The listed effect files of the own PC's skills, in listing order, also those an npc listed first: the field's
+    /// audio decodes their sounds ahead with the PC's job (<see cref="FieldAudio.PredecodeOwnSounds"/>).</summary>
+    public IReadOnlyList<string> OwnFiles => ownFiles;
 
     readonly List<string> npcFiles = new();
     /// <summary>The listed effect files of the field's npcs (every caster but the own PC), in listing order: the field's
@@ -146,6 +168,7 @@ public sealed partial class EffectPreload : Node
     public void AddNpc(int npcId)
     {
         if (!listedNpcs.Add(npcId) || npcTable.Find(npcId) is not { } row) return;
+        if (!npcDefences.Contains(row.DefenceMaterial)) npcDefences.Add(row.DefenceMaterial);
         int kind = row.IsBoss ? Ms2.Audio.SoundMusicEffectState.CasterBoss : Ms2.Audio.SoundMusicEffectState.CasterNpc;
         AddFile(row.KeepEffect, kind);
         AddFile(row.CreateEffect, kind);

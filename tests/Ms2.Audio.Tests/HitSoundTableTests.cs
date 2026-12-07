@@ -43,6 +43,16 @@ public class HitSoundTableTests
     }
 
     [Test]
+    public void APairListsEverySoundItCanPick()
+    {
+        var t = HitSoundTable.Parse(Xml);
+        Assert.That(t.Ids(1, 1), Is.EqualTo(new[] { 10100101, 10100102 }));
+        Assert.That(t.Ids(2, 3), Is.EqualTo(new[] { 7 }));
+        Assert.That(t.Ids(1, 2), Is.Empty, "no sounds for the pair");
+        Assert.That(t.Ids(9, 9), Is.Empty, "before the first hitSound");
+    }
+
+    [Test]
     public void TheEventPathIsTheAttackHitCategoryAndTheEightDigitName()
     {
         Assert.That(HitSoundTable.EventPath(1234), Is.EqualTo("ms2sound/sound/attack/hit/00001234"));

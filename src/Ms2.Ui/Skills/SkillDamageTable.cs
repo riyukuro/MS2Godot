@@ -526,6 +526,20 @@ public sealed class SkillDamageTable
         return motions[motion][attack];
     }
 
+    /// <summary>
+    /// Adds the attackMaterial of every attack of every motion of the skill's level to <paramref name="into"/> (the hit sound's
+    /// material, <see cref="NpcHitSound.AttackMaterial"/>); nothing for an unknown skill or level. It reads the whole table the
+    /// first time (<see cref="Get"/>'s), so the sound reader calls it on a pool thread.
+    /// </summary>
+    public void AttackMaterials(int skillId, int level, ICollection<int> into)
+    {
+        if (skillId == 0 || level < 0 || level > ushort.MaxValue) return;
+        if (!All().Levels.TryGetValue(Key((uint)skillId, (ushort)level), out var motions)) return;
+        foreach (var motion in motions)
+            foreach (var attack in motion)
+                if (attack != null && !into.Contains(attack.AttackMaterial)) into.Add(attack.AttackMaterial);
+    }
+
     /// <summary>The skill ids read.</summary>
     public IEnumerable<uint> SkillIds => All().Skills.Keys;
 

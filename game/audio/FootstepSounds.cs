@@ -16,6 +16,8 @@ public partial class FootstepSounds : Node
     /// <summary>The sound bank; null plays the steps' effect files only.</summary>
     public SoundLibrary Library { get => library; set => library = value; }
     readonly GroundEffectTable table;
+    /// <summary>The ground effect files and their sounds (safe to read on a pool thread: <see cref="FieldAudio.PredecodeFootsteps"/>).</summary>
+    public GroundEffectTable Table => table;
     readonly Node3D body;
     readonly Dictionary<string, (AudioStreamWav Wav, StereoChannels Stereo)> decoded = new();   // with a stereo clip's channels (Player3DOutput.Channels)
     readonly AudioStreamPlayer3D[] voices = new AudioStreamPlayer3D[4];
@@ -69,8 +71,15 @@ public partial class FootstepSounds : Node
             if (clip == null) continue;
             if (!decoded.TryGetValue(clip.Name, out var sound))
             {
-                var pcm = PlayDecodes.Decode(clip, "footstep");
-                decoded[clip.Name] = sound = pcm == null ? default : (new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format16Bits, Stereo = pcm.Channels == 2, MixRate = pcm.Rate, Data = pcm.ToBytes() }, Player3DOutput.Channels(pcm));
+                // the field's sound reader decoded it ahead (FieldAudio.PredecodeFootsteps): the same stream, made once
+                if (GetParent() is FieldAudio ahead && ahead.TryPredecoded(clip, out sound)) decoded[clip.Name] = sound;
+                else
+                {
+                    var pcm = PlayDecodes.Decode(clip, "footstep");
+                    decoded[clip.Name] = sound = pcm == null ? default : (new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format16Bits, Stereo = pcm.Channels == 2, MixRate = pcm.Rate, Data = pcm.ToBytes() }, Player3DOutput.Channels(pcm));
+                    // the reader need not decode it again
+                    (GetParent() as FieldAudio)?.PlayedFirst(clip, clip.Event?.FadeIn ?? 0, clip.Loops);
+                }
             }
             var wav = sound.Wav;
             if (wav == null) continue;

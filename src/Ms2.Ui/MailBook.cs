@@ -109,6 +109,9 @@ public sealed class MailBook
         if (v > 0 && !HasTutorial()) receiveSound = true;
     }
 
+    /// <summary>The system sound key of a new mail (FUN_1408e48f0; the data spells it so).</summary>
+    public const string ReceiveSound = "mail_recieve";
+
     /// <summary>
     /// FUN_1408e48f0: the receive sound ("mail_recieve") waits for the field (WorldService::FUN_141bcfbd0: state 4 and
     /// m_2b4) and is not played on sub scenes 0x6200041 / 0x620007f (GFxSceneService::FUN_1422b9ea0); the delete sound
@@ -120,7 +123,7 @@ public sealed class MailBook
         {
             if (!fieldReady) return;
             receiveSound = false;
-            if (!subScene) Sound?.Invoke("mail_recieve");
+            if (!subScene) Sound?.Invoke(ReceiveSound);
         }
         if (deleteSound)
         {

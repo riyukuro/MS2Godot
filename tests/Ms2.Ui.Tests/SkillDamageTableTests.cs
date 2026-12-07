@@ -145,6 +145,29 @@ public class SkillDamageTableTests
     }
 
     [Test]
+    public void TheAttackMaterialsOfALevelAreEveryAttacksOnce()
+    {
+        // the hit sounds a skill's attacks can play (CDamageRecord::GetAttackMaterial), read ahead by the sound reader: every
+        // motion's attacks of that level, an attack without the attribute as 0 (the worn weapon's), each material once
+        var t = Table(@"<ms2><skill id=""5""><basic/><level value=""1""><motion>
+            <attack><damage attackMaterial=""3""/></attack><attack><damage attackMaterial=""3""/></attack></motion>
+            <motion><attack><damage value=""1""/></attack><attack><damage attackMaterial=""7""/></attack></motion></level>
+            <level value=""2""><motion><attack><damage attackMaterial=""9""/></attack></motion></level></skill></ms2>");
+        var into = new List<int> { 7 };
+        t.AttackMaterials(5, 1, into);
+        Assert.That(into, Is.EqualTo(new[] { 7, 3, 0 }), "added once, after what the list had");
+        var two = new List<int>();
+        t.AttackMaterials(5, 2, two);
+        Assert.That(two, Is.EqualTo(new[] { 9 }));
+        var none = new List<int>();
+        t.AttackMaterials(5, 3, none);
+        t.AttackMaterials(6, 1, none);
+        t.AttackMaterials(0, 1, none);
+        t.AttackMaterials(5, -1, none);
+        Assert.That(none, Is.Empty, "an unknown level or skill adds nothing");
+    }
+
+    [Test]
     public void HasDamageIsValueConstantRateOrMaxHpRateAboveZero()
     {
         // HasDamage @0x1407e0f40 (:384); constDamageByTargetSP is not among them

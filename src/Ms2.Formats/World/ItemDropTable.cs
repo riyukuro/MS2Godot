@@ -137,6 +137,21 @@ public sealed class ItemDropTable
 
     /// <summary>Every style row, for the data checks.</summary>
     public IEnumerable<DropStyle> Styles => styles.Values;
+
+    /// <summary>
+    /// The sound ids every style's drop and pick play (<see cref="DropStyle.DropSoundId"/>, <see cref="DropStyle.GetSoundId"/>,
+    /// events of <see cref="DropEffects.SoundGroup"/>), each once in id order: a short list the field's sound reader decodes ahead.
+    /// </summary>
+    public List<string> SoundIds()
+    {
+        var ids = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in styles.Values)
+        {
+            if (!string.IsNullOrEmpty(s.DropSoundId)) ids.Add(s.DropSoundId);
+            if (!string.IsNullOrEmpty(s.GetSoundId)) ids.Add(s.GetSoundId);
+        }
+        return new List<string>(ids);
+    }
     /// <summary>Every asset row (item id, style type, minimum amount), for the data checks.</summary>
     public IEnumerable<(int ItemId, int TypeId, uint Min)> AssetRows => assets.SelectMany(a => a.Value.Select(r => (a.Key, r.TypeId, r.Min)));
     /// <summary>The grade keys of the grade nifs, pet grade nifs and grade effects, for the data checks.</summary>

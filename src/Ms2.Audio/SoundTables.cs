@@ -184,6 +184,10 @@ public sealed class HitSoundTable
         return ids[(int)(rand() % (uint)ids.Count)];
     }
 
+    /// <summary>Every id <see cref="Get"/> can pick for the pair (none for a pair without ids).</summary>
+    public IReadOnlyList<int> Ids(int attack, int defence) =>
+        map.TryGetValue((attack, defence), out var ids) ? ids : Array.Empty<int>();
+
     /// <summary>CEffectService::PlayHitSound @0x1411a5580 (effectservice.cpp:1355): the sound event of a hit sound id, in the
     /// category "ms2sound/sound/attack/hit" under its 8-digit name.</summary>
     public static string EventPath(int id) => "ms2sound/sound/attack/hit/" + id.ToString("D8", System.Globalization.CultureInfo.InvariantCulture);
@@ -305,13 +309,17 @@ public sealed class GroundEffectTable
     readonly Func<string, string> readText;
     readonly Dictionary<string, Dictionary<string, List<Block>>> grounds = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, List<string>> effectSounds = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Guards the two caches: the field's sound reader lists the grounds' sounds on a pool thread while the steps
+    /// read them on the main thread. A file is parsed outside the lock; a second parse of the same file keeps the first's.</summary>
+    readonly object gate = new();
 
     /// <param name="readXmlPack">reads an Xml.m2d entry by its lower-case path (e.g. "groundeffect/grass.xml"); null when missing</param>
     public GroundEffectTable(Func<string, string> readXmlPack) { readText = readXmlPack; }
 
     Dictionary<string, List<Block>> Ground(string name)
     {
-        if (grounds.TryGetValue(name, out var g)) return g;
+        Dictionary<string, List<Block>> g;
+        lock (gate) if (grounds.TryGetValue(name, out g)) return g;
         g = null;
         var text = readText("groundeffect/" + name.ToLowerInvariant() + ".xml");
         if (text != null)
@@ -335,7 +343,11 @@ public sealed class GroundEffectTable
                 g[type] = blocks;
             }
         }
-        grounds[name] = g;
+        lock (gate)
+        {
+            if (grounds.TryGetValue(name, out var first)) return first;
+            grounds[name] = g;
+        }
         return g;
     }
 
@@ -345,14 +357,34 @@ public sealed class GroundEffectTable
     public List<string> SoundsOf(string file)
     {
         if (string.IsNullOrEmpty(file)) return NoSounds;
-        if (effectSounds.TryGetValue(file, out var l)) return l;
+        List<string> l;
+        lock (gate) if (effectSounds.TryGetValue(file, out l)) return l;
         l = new();
         var text = readText("effect/" + file.ToLowerInvariant().Replace('\\', '/'));
         if (text != null)
             foreach (var e in XDocument.Parse(text.TrimStart('\uFEFF')).Descendants("effect"))
                 if (string.Equals((string)e.Attribute("type"), "soundEvent", StringComparison.OrdinalIgnoreCase) && e.Attribute("event") != null)
                     l.Add(((string)e.Attribute("group") ?? "") + "/" + (string)e.Attribute("event"));
-        return effectSounds[file] = l;
+        lock (gate)
+        {
+            if (effectSounds.TryGetValue(file, out var first)) return first;
+            return effectSounds[file] = l;
+        }
+    }
+
+    /// <summary>
+    /// Every sound event path the steps on <paramref name="groundNames"/> can play (each ground's every action and block,
+    /// every file's soundEvent parts), each once into <paramref name="into"/>: the field's sound reader decodes them ahead.
+    /// Safe on a pool thread beside the steps.
+    /// </summary>
+    public void SoundsOfGrounds(IEnumerable<string> groundNames, ICollection<string> into, ISet<string> seen)
+    {
+        foreach (var name in groundNames)
+            foreach (var (_, blocks) in Actions(name))
+                foreach (var files in blocks)
+                    foreach (var f in files)
+                        foreach (var ev in SoundsOf(f))
+                            if (seen.Add(ev)) into.Add(ev);
     }
 
     /// <summary>The sound event paths a step of the given action plays on the given ground (none for a ground with no file).</summary>

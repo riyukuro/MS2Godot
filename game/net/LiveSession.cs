@@ -3282,7 +3282,7 @@ public partial class LiveSession : Node
                     OwnBuff(null);
                     foreach (var b in u.Buffs) OwnBuff(BuffPacket.FromAdd(b) with { FromList = true });
                 }
-                if (self && u.Book != null) { SkillBook = u.Book; triggerFieldOf(this)?.EffectPreloader?.AddBook(SkillBook); SkillBookChanged?.Invoke(-1); }
+                if (self && u.Book != null) { SkillBook = u.Book; ListOwnBook(); SkillBookChanged?.Invoke(-1); }
                 Mentoring.AddUser(u.ObjectId, u.User.MentorRole);   // PC::FUN_14165ffc0(proxy.m_180), scenestategame.cpp:11155, before OnObjectCreated (:11214)
                 if (self) OwnPcCreated?.Invoke();
                 if (self || LiveCheck) GD.Print($"live: FieldAddUser object {u.ObjectId} {(self ? "SELF" : "other")} char {u.User.CharacterId} '{u.User.Name}' pos {u.Position}");
@@ -4046,7 +4046,7 @@ public partial class LiveSession : Node
                     // PC::GetJobGroupId / GetSubJob read the job system the book just went into (pc.cpp:1269-1277); the
                     // NotifyStatusChanged(4) of modes 0/2/7 (:7463/:7485/:7506) is the HUD's redraw through Me.Changed
                     Ms2.Ui.PlayerStateLive.ApplyJob(Me, j.Book, CaptionTables().Skills.Jobs);
-                    triggerFieldOf(this)?.EffectPreloader?.AddBook(SkillBook); SkillBookChanged?.Invoke(j.Mode);
+                    ListOwnBook(); SkillBookChanged?.Invoke(j.Mode);
                 }
                 if (selfJob && j.Mode == 2) MarkQuestAvailableDirty();   // NotifyChangeMyJob (scenestategame.cpp:7486): CQuestManager FUN_1416ca760
                 if (selfJob && j.Mode is 0 or 2 or 7) guide?.OnJobChanged(Me.User?.Job ?? 0);   // NotifyStatusChanged(4) with the sub job (scenestategame.cpp:7463/7485/7506)

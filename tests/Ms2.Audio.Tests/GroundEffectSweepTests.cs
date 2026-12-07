@@ -117,6 +117,52 @@ public class GroundEffectSweepTests
         }
     }
 
+    /// <summary>
+    /// The sounds the field's sound reader decodes ahead for a field's grounds (GroundEffectTable.SoundsOfGrounds): every
+    /// sound any step on them can pick, each once, read on a pool thread while steps read the same table.
+    /// </summary>
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    public void TheGroundsSoundsAreEveryStepsPickOnce(string env)
+    {
+        var packs = Packs(env);
+        var grounds = Grounds(packs);
+        var table = Table(packs);
+        var listed = new List<string>();
+        using (var stop = new System.Threading.CancellationTokenSource())
+        {
+            // steps on the main thread while the pool lists: the caches are filled by both
+            var steps = System.Threading.Tasks.Task.Run(() =>
+            {
+                var rng = new Random(5);
+                var into = new List<string>();
+                while (!stop.IsCancellationRequested)
+                    foreach (var g in grounds)
+                    {
+                        table.PickFiles(g, "run0", rng, into);
+                        foreach (var f in into) _ = table.SoundsOf(f);
+                    }
+            });
+            table.SoundsOfGrounds(grounds, listed, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+            stop.Cancel();
+            steps.Wait();
+        }
+        Assert.That(listed, Is.Unique);
+        Assert.That(listed, Is.Not.Empty);
+        var fresh = Table(packs);
+        var rng = new Random(9);
+        foreach (var g in grounds)
+            foreach (var (action, _) in fresh.Actions(g))
+                for (int i = 0; i < 20; i++)
+                    foreach (var ev in fresh.Pick(g, action, rng))
+                        Assert.That(listed, Does.Contain(ev).IgnoreCase, $"{g}/{action}");
+        var one = new List<string>();
+        fresh.SoundsOfGrounds(new[] { "default", "default", "nosuchground" }, one, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        Assert.That(one, Is.Unique.And.Not.Empty);
+        TestContext.Out.WriteLine($"{env}: {grounds.Count} grounds, {listed.Count} sound events; default {one.Count}");
+    }
+
     // a ground row with one empty and one visual block, and a two-file pool
     static GroundEffectTable Fake() => new(p => p switch
     {

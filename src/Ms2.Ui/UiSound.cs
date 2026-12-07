@@ -26,7 +26,8 @@ public static class UiSound
     /// The system sound keys the HUD's own frame plays: any dialog's open and close (<see cref="UiController.OpenSound"/>,
     /// uidialog.cpp:75), every CLIK Button's click (button_click; skillslot.cpp:276; its button_over row names no sound), the message box's
     /// (<see cref="Hud.MessageBoxData.SoundName"/>; uimessageboxdata.cpp:53-54), the quest updates' (<see cref="Hud.QuestSounds"/>),
-    /// the talk dialog's next key (<see cref="Hud.TalkCinematicController.NextKeySound"/>) and a whisper's (<see cref="Hud.MessengerBrowser.WhisperSound"/>). The game decodes their
+    /// the talk dialog's next key (<see cref="Hud.TalkCinematicController.NextKeySound"/>), a whisper's (<see cref="Hud.MessengerBrowser.WhisperSound"/>),
+    /// a new mail's (<see cref="MailBook.ReceiveSound"/>) and the found taxi's (<see cref="TaxiFoundOpen.Sound"/>). The game decodes their
     /// short waves ahead at each field open so their first play does not decode in its frame; the rest of the table
     /// (about 260-290 short rows, 22-31 MB of PCM) stays decoded at its first play.
     /// </summary>
@@ -36,6 +37,7 @@ public static class UiSound
         Hud.MessageBoxData.SoundName(3), Hud.MessageBoxData.SoundName(2),
         Hud.QuestSounds.Accept, Hud.QuestSounds.Progressed, Hud.QuestSounds.Completed, Hud.QuestSounds.Reward,
         Hud.TalkCinematicController.NextKeySound, Hud.MessengerBrowser.WhisperSound,
+        MailBook.ReceiveSound, TaxiFoundOpen.Sound,
     };
 
     /// <summary>The id of the dialog whose open or close sound is being requested (null for every other request), for the

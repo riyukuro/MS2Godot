@@ -472,6 +472,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             var common = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage);
             Audio.PredecodeEffectSounds(Ms2.Formats.World.EffectTable.For(packs),
                 System.Linq.Enumerable.Select(Net.EffectPreload.OwnCommonEffectKeys, common.CommonResource), own.Me.User?.JobCode ?? 0);
+            // the guide arrow's loop sound (GuideEventController.UpdateArrowSound), and the item drops' and picks' sounds
+            Audio.PredecodeEffectSounds(Ms2.Formats.World.EffectTable.For(packs),
+                new[] { common.CommonResource(Ms2.Ui.Hud.GuideEventController.ArrowSoundKey) }, 0);
+            Audio.PredecodeDropSounds(packs);
         }
         // the sounds of the field's npcs' effects (their spawn, hit, dead and skill effects, EffectPreload.NpcFiles), decoded
         // ahead on the pool threads so an npc's first cast, hit or death does not decode its sound in that frame; the files are
@@ -481,6 +485,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             int files = EffectPreloader.NpcFiles.Count;
             Audio.PredecodeNpcSounds(EffectPreloader);
+            Audio.PredecodeHitSounds(EffectPreloader);   // and the hit sounds of the own PC's and the npcs' attacks on each other
+            if (Net.LiveSession.Instance?.Me.User is { } me)
+                Audio.PredecodeOwnSounds(EffectPreloader, me.JobCode, me.Gender);   // and the own skills' sounds and attack voice
             GD.Print($"MS2Godot npc sounds queued: {files} effect files, {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms");
         }
         // feature 0x60 is FeatureTable.Names[0x5f], "MusicConcert" (CFieldData::FUN_1403756f0)

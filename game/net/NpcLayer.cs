@@ -566,6 +566,7 @@ public sealed partial class NpcLayer
         Spawned++;
         Preload?.AddNpc(n.NpcId);                 // an npc the field's list did not name: its skill effects build a few ms per frame
         FieldAudio.Instance?.PredecodeNpcSounds(Preload);   // and its effects' sounds decode ahead on the pool threads
+        FieldAudio.Instance?.PredecodeHitSounds(Preload);   // and the hit sounds of its attacks and of the own PC's on it
         Added?.Invoke(i.Talk);
         TrackForTargetBar(n.ObjectId, i, row);
         // CNpc::vfunc_10 at OnObjectCreated, after the packet's vfunc_125(0): a hidden (dead) npc gets neither row effect

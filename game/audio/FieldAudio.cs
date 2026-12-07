@@ -49,6 +49,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     SoundLibrary library;
     SystemSoundTable systemSounds;
     HitSoundTable hitSounds;
+    PackSet dataPacks;
     EventSoundTable eventSounds;
     PitchSoundTable pitchSounds;
     TriggerVoiceTable triggerVoices;
@@ -277,6 +278,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         {
             systemSounds = SystemSounds(packs);
             hitSounds = HitSounds(packs);
+            dataPacks = packs;
             eventSounds = EventSounds(packs);
             pitchSounds = PitchSounds(packs);
             triggerVoices = TriggerVoices(packs);
@@ -1274,6 +1276,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
             a.Ambient = new AmbientSounds(a.library);
             a.AddChild(a.Ambient);
             a.Ambient.Build(map);
+            a.PredecodeFootsteps(map);
             GD.Print($"audio: {a.Ambient.Count} ambient sound entities, {AmbientSounds.Live} ambient players live, {Live3dPlayers} 3d players live");
             return a;
         }
@@ -1518,6 +1521,32 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         PredecodeEvents(into => table.SoundEvents(files, jobCode, jobOff, into, new HashSet<string>(StringComparer.OrdinalIgnoreCase)));
     }
 
+    static readonly object dropSoundGate = new();
+    static PackSet dropSoundPacks;
+    static string[] dropSoundEvents;
+
+    /// <summary>
+    /// The item drops' and picks' sounds (<see cref="ItemDropTable.SoundIds"/>, about ten events), decoded ahead so a field's
+    /// first drop or pick does not decode its sound in that frame. The item table is read on the pool thread, once per pack set.
+    /// </summary>
+    public void PredecodeDropSounds(PackSet packs)
+    {
+        if (packs == null || library == null) return;
+        PredecodeEvents(into =>
+        {
+            string[] events;
+            lock (dropSoundGate) events = dropSoundPacks == packs ? dropSoundEvents : null;
+            if (events == null)
+            {
+                var ids = new ItemDropTable(packs).SoundIds();
+                events = new string[ids.Count];
+                for (int i = 0; i < ids.Count; i++) events[i] = DropEffects.SoundGroup + "/" + ids[i];
+                lock (dropSoundGate) { dropSoundPacks = packs; dropSoundEvents = events; }
+            }
+            into.AddRange(events);
+        });
+    }
+
     /// <summary>The <see cref="Ms2Godot.Net.EffectPreload.NpcFiles"/> already handed to <see cref="PredecodeNpcSounds"/>.</summary>
     int npcFilesQueued;
 
@@ -1537,10 +1566,166 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         PredecodeEffectSounds(preload.Table, added, 0);
     }
 
+    /// <summary>
+    /// The own PC's step and landing sounds on the field's grounds, decoded ahead (<see cref="Predecode"/>) so its first step
+    /// or jump on a ground does not decode in that frame: every MapAttribute the field's entities name, and "default" (a
+    /// shape without an entity, <see cref="FootstepSounds.Ground"/>), each ground's every action and effect file
+    /// (<see cref="GroundEffectTable.SoundsOfGrounds"/>). The entities are read and the ground files parsed on a pool thread;
+    /// <see cref="FootstepSounds"/> takes the streams from here (<see cref="TryPredecoded"/>).
+    /// </summary>
+    void PredecodeFootsteps(Ms2.Formats.World.FieldMap map)
+    {
+        if (Footsteps?.Table is not { } table || library == null || map == null) return;
+        var entities = map.Entities.ToArray();
+        PredecodeEvents(into =>
+        {
+            var grounds = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "default" };
+            foreach (var e in entities)
+                if (e.Get("MapAttribute") is { Length: > 0 } m) grounds.Add(m);
+            table.SoundsOfGrounds(grounds, into, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        });
+    }
+
+    /// <summary>A step's clip <see cref="Predecode"/> read: the stream <see cref="FootstepSounds"/> makes itself (no fade-in,
+    /// no loop), else false.</summary>
+    internal bool TryPredecoded(SoundClip clip, out (AudioStreamWav Wav, StereoChannels Stereo) sound)
+    {
+        sound = default;
+        int fade = clip.Event?.FadeIn ?? 0;
+        return fade <= 0 && !clip.Loops && decoded.TryGetValue((clip.Name, fade, false), out sound);
+    }
+
+    int ownFilesQueued;
+
+    /// <summary>
+    /// The own PC's sounds a first cast would otherwise decode in its frame: <see cref="PredecodeEffectSounds"/> of the own
+    /// skills' effect files <paramref name="preload"/> listed since the last call (its skill book at the field's load and at
+    /// a book change, <see cref="Ms2Godot.Net.EffectPreload.OwnFiles"/>) with the PC's <paramref name="jobCode"/>, and its
+    /// skill motions' "skill_action" voice (StateSkill::TextKeyEvent, HudScene's own cast; <see cref="PlayEventVoice"/>'s path
+    /// for the PC's <paramref name="gender"/> and job).
+    /// </summary>
+    public void PredecodeOwnSounds(Ms2Godot.Net.EffectPreload preload, int jobCode, int gender)
+    {
+        if (preload == null) return;
+        var added = Slice(preload.OwnFiles, ref ownFilesQueued);
+        if (added.Length > 0) PredecodeEffectSounds(preload.Table, added, jobCode);
+        bool off = (GameOptions.Current?.StatusOption?.RegionKr ?? false) && GameOptions.SoundFlag.DisableJobSound;
+        if (eventSounds?.VoicePath(EventSoundTable.SkillAction, gender, jobCode, true, SoundMusicEffectState.CasterMyPc, off) is { } voice)
+            Predecode(voice);
+    }
+
     /// <summary>The events <see cref="PredecodeEvents"/>' lists named, and their pool time (ms), for the live check (written
     /// by <see cref="PredecodeWork"/>'s thread only).</summary>
     public int EventsListed { get; private set; }
     double eventListMs;
+
+    /// <summary>
+    /// Runs <paramref name="work"/> on a pool thread (it reads data tables only: no engine call), then <paramref name="done"/>
+    /// with its result and pool time (ms) on the main thread (<see cref="predecoded"/>, drained in <see cref="_Process"/>).
+    /// Once the field leaves (<see cref="poolClosed"/>) the work is skipped, and a result made after it is never read; a work
+    /// that throws warns and hands nothing.
+    /// </summary>
+    void OnPool<T>(Func<T> work, Action<T, double> done) where T : class
+    {
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            T result = null;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            try { if (!System.Threading.Volatile.Read(ref poolClosed)) result = work(); }
+            catch (Exception ex) { EngineCalls.Warn("audio: sound list: " + ex.Message); }
+            double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+            if (result != null) predecoded.Enqueue(() => done(result, ms));
+        });
+    }
+
+    int ownSkillsQueued, npcSkillsQueued, defencesQueued;
+    /// <summary>The hit-sound inputs <see cref="PredecodeHitSounds"/> has: the listed npcs' defence materials, the own PC's
+    /// attack materials (its skills' attacks, 0 as the worn weapon's) and the npcs' attack materials.</summary>
+    readonly HashSet<int> hitDefences = new(), hitOwnAttacks = new(), hitNpcAttacks = new();
+    /// <summary>The hit sound ids handed to <see cref="Predecode"/>.</summary>
+    readonly HashSet<int> hitIdsQueued = new();
+    /// <summary>The own PC's worn weapon's attackMaterial (<see cref="OwnWeaponMaterial"/>), kept across fields.</summary>
+    static int hitWeapon;
+    bool ownAttackOfWeapon;
+
+    /// <summary>
+    /// The hit sounds (table/hitSound.xml, <see cref="PlayHitSound"/>) the field's fights can play, decoded ahead
+    /// (<see cref="Predecode"/>), bounded by what <paramref name="preload"/> listed: an npc's attack on the own PC
+    /// (its skills' attackMaterial against the PC's defence material 1, RemoteLayer.CombatSounds), the own PC's cast on an
+    /// npc (its skills' attackMaterial, 0 taking the worn weapon's, against each listed npc's defenceMaterial,
+    /// OwnTagMagics.HitSounds) and a splash's (material 1, owner 0, against each npc's, NpcLayer.PlayHitSound). Each call takes
+    /// the skills and npcs listed since the last one; their attack materials are read on a pool thread
+    /// (<see cref="Ms2.Ui.Skills.SkillDamageTable.AttackMaterials"/> reads the skill tables the first time), the pairs and
+    /// their ids on the main thread. Another PC's attacks and the dots' materials are not read ahead.
+    /// </summary>
+    public void PredecodeHitSounds(Ms2Godot.Net.EffectPreload preload)
+    {
+        if (preload == null || hitSounds == null || library == null || dataPacks == null) return;
+        var own = Slice(preload.OwnSkills, ref ownSkillsQueued);
+        var npc = Slice(preload.NpcSkills, ref npcSkillsQueued);
+        var defences = Slice(preload.NpcDefences, ref defencesQueued);
+        if (own.Length == 0 && npc.Length == 0 && defences.Length == 0) return;
+        if (own.Length == 0 && npc.Length == 0) { HitSoundInputs(Array.Empty<int>(), Array.Empty<int>(), defences); return; }
+        var damage = Ms2.Ui.GameTables.Shared(dataPacks, GameOptions.StringLanguage).SkillDamage;
+        OnPool(() =>
+        {
+            var ownMats = new List<int>();
+            var npcMats = new List<int>();
+            foreach (var (id, level) in own) damage.AttackMaterials(id, level, ownMats);
+            foreach (var (id, level) in npc) damage.AttackMaterials(id, level, npcMats);
+            return new[] { ownMats, npcMats };
+        }, (mats, ms) =>
+        {
+            eventListMs += ms;
+            HitSoundInputs(mats[0], mats[1], defences);
+        });
+    }
+
+    /// <summary>
+    /// The own PC's worn weapon's attackMaterial (HudScene's worn refresh): the material of its attacks of material 0
+    /// (<see cref="PredecodeHitSounds"/>), kept across fields; a new one queues its hit sounds against the field's listed npcs.
+    /// </summary>
+    public static void OwnWeaponMaterial(int material)
+    {
+        if (material == hitWeapon) return;
+        hitWeapon = material;
+        if (Instance is { ownAttackOfWeapon: true } audio) audio.HitSoundInputs(new[] { 0 }, Array.Empty<int>(), Array.Empty<int>());
+    }
+
+    static T[] Slice<T>(IReadOnlyList<T> list, ref int queued)
+    {
+        if (list == null || list.Count <= queued) return Array.Empty<T>();
+        var added = new T[list.Count - queued];
+        for (int i = 0; i < added.Length; i++) added[i] = list[queued + i];
+        queued = list.Count;
+        return added;
+    }
+
+    /// <summary>Adds hit-sound inputs and queues the ids of the pairs they make that no earlier call queued.</summary>
+    void HitSoundInputs(IReadOnlyList<int> ownMats, IReadOnlyList<int> npcMats, IReadOnlyList<int> defences)
+    {
+        foreach (int a in npcMats)
+            if (hitNpcAttacks.Add(a)) QueueHitPair(a, Ms2.Ui.Skills.CombatVoice.PcDefenceMaterial);
+        foreach (int m in ownMats)
+        {
+            int a = m;
+            if (a == 0) { ownAttackOfWeapon = true; a = hitWeapon; }
+            if (hitOwnAttacks.Add(a))
+                foreach (int d in hitDefences) QueueHitPair(a, d);
+        }
+        foreach (int d in defences)
+        {
+            if (!hitDefences.Add(d)) continue;
+            QueueHitPair(1, d);
+            foreach (int a in hitOwnAttacks) QueueHitPair(a, d);
+        }
+    }
+
+    void QueueHitPair(int attack, int defence)
+    {
+        foreach (int id in hitSounds.Ids(attack, defence))
+            if (id != 0 && hitIdsQueued.Add(id)) Predecode(HitSoundTable.EventPath(id));
+    }
 
     /// <summary>The most PCM <see cref="Predecode"/> reads ahead for one field (by the bank sample's length, rate and
     /// channels): a field's npcs name 100-200 sound waves, most of them short.</summary>
@@ -1550,7 +1735,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     /// <summary>The event lists waiting for <see cref="PredecodeWork"/>, read on one pool thread in turn.</summary>
     readonly System.Collections.Concurrent.ConcurrentQueue<Action<List<string>>> toPredecode = new();
     int predecodeRunning;
-    /// <summary>The clips a play decoded on the main thread first (<see cref="PlayClipVoice"/>), which
+    /// <summary>The clips a play decoded on the main thread first (<see cref="PlayClipVoice"/>, the steps), which
     /// <see cref="PredecodeWork"/> no longer reads.</summary>
     readonly System.Collections.Concurrent.ConcurrentDictionary<(string, int, bool), byte> playedFirst = new();
     // PredecodeWork's own state: its thread only (one reader at a time, predecodeRunning)
@@ -1663,6 +1848,10 @@ public partial class FieldAudio : Node, World.ITriggerSounds
                 GD.Print($"audio: predecoded {SoundsPredecoded} clips, {System.Threading.Volatile.Read(ref predecodeBytes) >> 10} KB of PCM, {predecodePoolMs:F0} ms on the pool, {SoundsOverBudget} over the budget, {EventsListed} events listed in {eventListMs:F0} ms on the pool, at {audioClock:F1} s");
         });
     }
+
+    /// <summary>A clip a play decoded on the main thread before <see cref="PredecodeWork"/> came to it: the reader skips it
+    /// (the main thread keeps the play's own stream).</summary>
+    internal void PlayedFirst(SoundClip clip, int fadeIn, bool loops) => playedFirst.TryAdd((clip.Name, fadeIn, loops), 0);
 
     /// <summary><see cref="PlayEventVoice"/> of an event clip already resolved. With <paramref name="keep"/> the decoded wave is kept
     /// for the next play of that clip; without it (a voice line) it is decoded for this play only. <paramref name="rate"/> is the

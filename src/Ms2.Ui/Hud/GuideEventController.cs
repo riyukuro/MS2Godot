@@ -95,6 +95,9 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         CheckSummaryExpiry();
     }
 
+    /// <summary>The common resource key of the guide arrow's loop effect (m_strTutorialSoundArrow).</summary>
+    public const string ArrowSoundKey = "tutorial_Sound_arrow";
+
     /// <summary>
     /// UpdateArrowSound (@0x14195be30), every 300 ms (m_timer): the loop effect plays while the movie reports an arrow
     /// and no scene gate holds (FUN_1422b9ea0, the scene service's busy state; the cut scenes it reports are not ported,
@@ -114,7 +117,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
             loopEffect = 0;
         }
         else if (PlayLoopEffect != null)
-            loopEffect = PlayLoopEffect(Model.Tables.CommonResource("tutorial_Sound_arrow"));
+            loopEffect = PlayLoopEffect(Model.Tables.CommonResource(ArrowSoundKey));
     }
     uint arrowSoundTick;                          // m_timer
     int loopEffect;                               // m_sound: the loop effect's handle
