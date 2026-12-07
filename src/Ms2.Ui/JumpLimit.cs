@@ -17,6 +17,15 @@ public sealed class JumpLimit
 
     /// <summary>WorldService::FUN_141bdb660(0): the permission holds for the own pc.</summary>
     public Func<bool> Applies = () => false;
+
+    /// <summary>The own pc's <see cref="Applies"/>: the field's cube map permission 0 (CubeMapInfo.PermissionApplies with a
+    /// local pc) for the own account, a party member's account counted by <paramref name="party"/>. Read every physics tick
+    /// the jump key is held, so the party test's delegate is made once here, not per call: 0 B per call.</summary>
+    public static Func<bool> HousePermission(Func<Ms2.Net.CubeMapInfo> map, Func<long> ownAccount, Ms2.Net.Packets.PartyBook party)
+    {
+        Func<long, bool> member = party.IsMemberByAccountId;
+        return () => map().PermissionApplies(0, ownAccount(), true, member);
+    }
     /// <summary>The notice and its sound.</summary>
     public Action Refused;
 

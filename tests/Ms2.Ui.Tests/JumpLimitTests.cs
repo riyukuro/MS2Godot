@@ -35,4 +35,17 @@ public class JumpLimitTests
         Assert.That(j.Filter(true, true, false), Is.False, "a held lift: still no jump");
         Assert.That(notices, Is.Zero);
     }
+
+    /// <summary>The own wiring's test runs each physics tick the jump key is held (Player.Step): no allocation per call.</summary>
+    [Test]
+    public void TheHousePermissionTestAllocatesNothing()
+    {
+        var map = new Ms2.Net.CubeMapInfo();
+        var party = new Ms2.Net.Packets.PartyBook();
+        Func<Ms2.Net.CubeMapInfo> m = () => map;
+        Func<long> own = () => 7;
+        var applies = JumpLimit.HousePermission(m, own, party);
+        applies();
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 100; i++) applies(); }), Is.Zero);
+    }
 }
