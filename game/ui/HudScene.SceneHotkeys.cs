@@ -44,25 +44,21 @@ public partial class HudScene
     }
 
     /// <summary>
-    /// TakeScreenshotJpg(0, 0) (@0x141850100, textureutil.cpp:1025-1068): saves the viewport image as a JPEG under
-    /// user://screenshot/YYYYMMDD_HHMMSS_NN.jpg, increments the session counter, and posts the formatted 0x577
-    /// (s_word_screenshot) line to the chat log (MS2_SCREENSHOT_NOTIFY(0, kDone) -> FUN_1412751b0(kText, 0x14)).
+    /// TakeScreenshotJpg(0, 0) (@0x141850100, textureutil.cpp:1025-1068): snapshots the viewport image on the main thread,
+    /// encodes and writes the JPEG off-thread under user://screenshot/YYYYMMDD_HHMMSS_NN.jpg, and posts the formatted
+    /// 0x577 (s_word_screenshot) line back to the chat log on the main thread (MS2_SCREENSHOT_NOTIFY(0, kDone) ->
+    /// FUN_1412751b0(kText, 0x14)).
     /// </summary>
     internal string TakeGameScreenshot()
     {
         try
         {
             string dir = ProjectSettings.GlobalizePath("user://screenshot");
-            Directory.CreateDirectory(dir);
-            string file = Path.Combine(dir, SceneGameHotkeys.FormatScreenshotFileName(DateTime.Now, screenshotCounter));
-            var tex = GetViewport()?.GetTexture();
-            using var img = tex?.GetImage();
-            if (img == null || img.IsEmpty()) return "";
-            if (img.SaveJpg(file) != Error.Ok) return "";
-            screenshotCounter++;
-            string fmt = hudModel?.Tables?.Common("s_word_screenshot");
-            string msg = string.IsNullOrEmpty(fmt) ? file : ClientFormat.Format(fmt, file);
-            ChatLog.AddSystemLine(msg, 0x14);
+            int n = System.Threading.Interlocked.Increment(ref screenshotCounter) - 1;
+            string file = Path.Combine(dir, SceneGameHotkeys.FormatScreenshotFileName(DateTime.Now, n));
+            var img = GetViewport()?.GetTexture()?.GetImage();
+            if (img == null || img.IsEmpty()) { img?.Dispose(); return ""; }
+            System.Threading.Tasks.Task.Run(() => SaveScreenshotOffThread(dir, file, img));
             return file;
         }
         catch (Exception ex)
@@ -70,6 +66,41 @@ public partial class HudScene
             GD.PushWarning("screenshot: " + ex.Message);
             return "";
         }
+    }
+
+    void SaveScreenshotOffThread(string dir, string file, Image img)
+    {
+        string warn = null;
+        try
+        {
+            Directory.CreateDirectory(dir);
+            lock (EngineCalls.Gate)
+            {
+                if (EngineCalls.Closed) return;
+                var err = img.SaveJpg(file);
+                img.Dispose();
+                img = null;
+                if (err == Error.Ok)
+                    Callable.From(() => OnScreenshotSaved(file)).CallDeferred();
+            }
+        }
+        catch (Exception ex)
+        {
+            warn = ex.Message;
+            lock (EngineCalls.Gate)
+            {
+                if (!EngineCalls.Closed) { img?.Dispose(); img = null; }
+            }
+        }
+        if (warn != null) EngineCalls.Warn("screenshot: " + warn);
+    }
+
+    void OnScreenshotSaved(string file)
+    {
+        if (!IsInstanceValid(this) || !IsInsideTree()) return;
+        string fmt = hudModel?.Tables?.Common("s_word_screenshot");
+        string msg = string.IsNullOrEmpty(fmt) ? file : ClientFormat.Format(fmt, file);
+        ChatLog?.AddSystemLine(msg, 0x14);
     }
 
     /// <summary>Restores global movie visibility, visibility step and cursor visibility when leaving the HUD scene.</summary>
