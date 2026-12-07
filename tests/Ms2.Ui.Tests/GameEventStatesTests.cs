@@ -61,7 +61,14 @@ public class GameEventStatesTests
             if (GameEventStates.MarksQuestAvailableDirty(type)) questDirty++;
         };
 
-        s.Apply(M(0, new[] { (41, "Festival") }));       // add -> type 0 -> marks dirty
+        // GameEventManagerCli::Packet0 (gameeventmanagercli.cpp:131-149) adds without posting NotifyGameEventChanged
+        s.Apply(M(0, new[] { (10, "Initial") }));
+        Assert.That(s.IsEnabled("Initial"), Is.True);
+        Assert.That(log, Is.Empty, "Packet0 bulk list must not fire Changed");
+        Assert.That(questDirty, Is.EqualTo(0));
+
+        // GameEventManagerCli::Packet1 (gameeventmanagercli.cpp:152-164) posts NotifyGameEventChanged(id, name, 0) when Add succeeds
+        s.Apply(M(1, new[] { (41, "Festival") }));       // add -> type 0 -> marks dirty
         s.Apply(M(1, new[] { (41, "Festival") }));       // duplicate id -> Add returns false -> no notify
         s.Apply(M(2, Array.Empty<(int, string)>(), 41)); // remove -> type 1 -> ignored by OnNotifyGameEventChanged
         s.Apply(M(2, Array.Empty<(int, string)>(), 99)); // unknown id -> no notify

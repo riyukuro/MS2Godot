@@ -41,11 +41,13 @@ public sealed class GameEventStates
         {
             case 0:
             case 1:
+                // GameEventManagerCli::Packet0 (gameeventmanagercli.cpp:131-149) adds without notifying;
+                // Packet1 (:152-164) posts NotifyGameEventChanged(id, strName, 0) when Add returns true.
                 foreach (var (id, name) in m.Names)
                     if (held.TryAdd(id, name))
                     {
                         counts[name] = counts.GetValueOrDefault(name) + 1;
-                        Changed?.Invoke(id, name, 0);
+                        if (m.Kind == 1) Changed?.Invoke(id, name, 0);
                     }
                 break;
             case 2:
