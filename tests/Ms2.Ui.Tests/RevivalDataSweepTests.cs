@@ -255,5 +255,13 @@ public class RevivalDataSweepTests
         h.Set(box, "selected", false);
         c.OnRevival(2);
         Assert.That(sent, Is.EqualTo(new[] { "Revival:0200" }), "an unticked box sends coupon 0, not 0201");
+
+        // FUN_141abc9d0 (uirevivaldialog.cpp:609-611): a movie without its m_coupon gives 0, whatever the dialog last set
+        h.Set(box, "selected", true);
+        h.Set(h.Entity, "m_coupon", null);   // the frame or movie without the box
+        Assert.That((h.Child("m_coupon"), c.CouponEnabled, c.CouponSelected), Is.EqualTo(((object)null, true, true)));
+        sent.Clear();
+        c.OnRevival(2);
+        Assert.That(sent, Is.EqualTo(new[] { "Revival:0200" }), "no m_coupon in the movie: coupon 0");
     }
 }

@@ -333,10 +333,12 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
 
     /// <summary>FUN_141abc9d0 (@0x141abc9d0, uirevivaldialog.cpp:605-615): the movie's m_coupon box, enabled and selected; a
     /// click in the movie changes the box itself, so the box is read, not the last state the dialog set. Without the movie
-    /// (the client returns 0 there) the state the dialog set stands in.</summary>
+    /// (the client returns 0 there) the state the dialog set stands in; a movie without the box (the btn1 frame) gives false,
+    /// as the client's missing m_coupon does (:609-611).</summary>
     bool CouponChecked()
     {
-        if (CouponBox() is { } box) return Rt.ToBoolean(Host.Get(box, "enabled")) && Rt.ToBoolean(Host.Get(box, "selected"));
+        if (Host?.Entity != null)
+            return CouponBox() is { } box && Rt.ToBoolean(Host.Get(box, "enabled")) && Rt.ToBoolean(Host.Get(box, "selected"));
         return CouponEnabled && CouponSelected;
     }
 
