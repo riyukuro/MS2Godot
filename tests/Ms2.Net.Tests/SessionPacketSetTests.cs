@@ -20,7 +20,7 @@ public class SessionPacketSetTests
     public sealed record InboundRow(Inbound Op, ushort KmsOpcode, ushort? Gms2Opcode, string ClientCite, string Modes);
     public sealed record OutboundRow(Outbound Op, ushort KmsOpcode, ushort? Gms2Opcode, string ClientCite, string Modes);
 
-    /// <summary>The session packets the server sends (RecvOp, 33 ops).</summary>
+    /// <summary>The session packets the server sends (RecvOp, 34 ops).</summary>
     public static readonly InboundRow[] InboundInventory =
     {
         new(Inbound.RequestVersion,        0x01,  0x01,  "networkservice.cpp:835 @0x14153ad10",    "patch 0/1/2 + mismatch"),
@@ -48,6 +48,7 @@ public class SessionPacketSetTests
         new(Inbound.CharacterCreate,       0x46,  0x47,  "uicameraeditdialog.cpp:1608",            "u8 kind + wstr msg"),
         new(Inbound.Gvg,                   0x6D,  0x6F,  "networkservice.cpp:811 @0x14153a8f0",    "kinds 1,7,25,34,42,43"),
         new(Inbound.RelocateWorld,         0x72,  0x74,  "networkservice.cpp:957 @0x14153c0c0",    "modes 0,2(ok/err),4"),
+        new(Inbound.Ah,                    0x93,  0x95,  "networkservice.cpp:689 @0x141539880, ms2clientplatformbase.cpp:300-301 @0x140c75b20, antihackmanager.cpp:79 @0x1409a3410", "body unread (anti-hack no-op)"),
         new(Inbound.DynamicChannel,        0xA7,  0xA9,  "networkservice.cpp:977 @0x14153c4b0",    "modes 0,1"),
         new(Inbound.WaitingTicketUpdate,   0xB4,  0xB6,  "scenestatemulti.cpp:733 @0x14174f8d0",   "i32 waiting"),
         new(Inbound.CharMaxCount,          0xB8,  0xBA,  "networkservice.cpp:1069 @0x14153e050",   "i32 limit, i32 rows"),
@@ -101,7 +102,7 @@ public class SessionPacketSetTests
     [Test]
     public void WholeSessionInventoryMatchesKmsAndGms2OpcodeProfiles()
     {
-        Assert.That(InboundInventory, Has.Length.EqualTo(33));
+        Assert.That(InboundInventory, Has.Length.EqualTo(34));
         Assert.That(OutboundInventory, Has.Length.EqualTo(21));
 
         var seenIn = new HashSet<Inbound>();

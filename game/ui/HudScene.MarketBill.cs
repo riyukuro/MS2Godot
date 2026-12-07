@@ -14,6 +14,8 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     MarketBillDialogController marketBill;
+    /// <summary>The open market bill dialog, for the live harness.</summary>
+    public MarketBillDialogController MarketBillDialog => MarketBillOpen ? marketBill : null;
     MovieDialog marketBillMovie;
 
     bool MarketBillOpen => marketBill != null && !marketBill.IsClosed;

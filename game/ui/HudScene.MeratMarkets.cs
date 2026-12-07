@@ -33,12 +33,18 @@ public partial class HudScene
     public MeratMarketDialogController MeratMarketDialog => meratMarket is { IsClosed: false } ? meratMarket : null;
     MovieDialog meratMarketMovie;
     MeratMarketRegisterDialogController meratRegister;
+    /// <summary>The open merat market register dialog, for the live harness.</summary>
+    public MeratMarketRegisterDialogController MeratRegisterDialog => meratRegister is { IsClosed: false } ? meratRegister : null;
     MovieDialog meratRegisterMovie;
     BlueprintMarketDialogController blueprintMarket;
+    /// <summary>The open blueprint market dialog, for the live harness.</summary>
+    public BlueprintMarketDialogController BlueprintMarketDialog => blueprintMarket is { IsClosed: false } ? blueprintMarket : null;
     MovieDialog blueprintMarketMovie;
 
-    string BanTextOrNull(string text) =>
-        (partyNameChecker ??= WindowTables.Checker(assets.Packs, assets.Language)).CheckCharacterName(text, out var msg, false) == 0 ? null : msg;
+    Ms2.Formats.Text.BanTextChecker MarketChecker() => partyNameChecker ??= WindowTables.Checker(assets.Packs, assets.Language);
+    string BanMarketSearchOrNull(string text) => MarketChecker().CheckMarketSearchText(text, out var msg) == 0 ? null : (msg ?? "");
+    string BanMarketDescOrNull(string text) => MarketChecker().CheckMarketDescription(text, out var msg) == 0 ? null : (msg ?? "");
+    string BanMarketNameOrNull(string text) => MarketChecker().CheckMarketProductName(text, hudModel.Tables.UgcTagLengthMax, out var msg) == 0 ? null : (msg ?? "");
 
     bool MarketFeature(int id) => hudModel.IsFeatureEnabled(id);
 
@@ -83,7 +89,7 @@ public partial class HudScene
             CharacterId = () => live?.CharacterId ?? 0,
             Categories = ShopCategories,
             Jobs = () => MarketJobDropdown(t),
-            BanText = BanTextOrNull,
+            BanText = BanMarketSearchOrNull,
             OpenTab = tab,
             Report = OpenReportDesignItem,
             Notice = SystemNoticeText,
@@ -103,6 +109,11 @@ public partial class HudScene
             SendChatCommand = cmd => live?.SendChat(new Ms2.Net.Packets.UserChatRequest(0, cmd, "", 0)),
             OpenRandomCouponPick = (mode, a, coupon, text, prod) => OpenRandomCoupon(mode, a, coupon, text, prod),
             BringDialogToFront = () => { if (meratMarketMovie != null) uiRoot.MoveChild(meratMarketMovie, -1); },
+            RotateLimit = avatarLimit ??= Ms2.Ui.Hud.AvatarRotateLimit.FromConstants(assets.Packs),
+            PlayerSkinColor = () => live?.Me.User is { Skin: var sk }
+                ? (0xFF000000u | ((uint)sk.Primary.R << 16) | ((uint)sk.Primary.G << 8) | sk.Primary.B,
+                   0xFF000000u | ((uint)sk.Secondary.R << 16) | ((uint)sk.Secondary.G << 8) | sk.Secondary.B)
+                : null,
             DeferRenderTargetLoad = true,
         };
         Action<int> ads = null, lists = null;
@@ -250,7 +261,9 @@ public partial class HudScene
         string prefix = "img://" + m.Host.Id + ":avatar/";
         AvatarView view = null;
         Action refresh = null;
-        var avatar = new Ms2.Ui.Hud.AvatarControl(avatarLimit ??= Ms2.Ui.Hud.AvatarRotateLimit.FromConstants(assets.Packs), 0, 0, Ms2.Ui.Hud.AvatarControl.PlayerStartZ);
+        Action<uint, uint> onSkin = null;
+        Action<int> onPose = null;
+        var avatar = c.Avatar ?? new Ms2.Ui.Hud.AvatarControl(avatarLimit ??= Ms2.Ui.Hud.AvatarRotateLimit.FromConstants(assets.Packs), 0, 0, Ms2.Ui.Hud.AvatarControl.PlayerStartZ);
         for (int i = 0; i < m.GetChildCount(); i++)
             if (m.GetChild(i) is As3View v) v.ImageLookup = url =>
             {
@@ -262,7 +275,11 @@ public partial class HudScene
                     m.AddChild(view);
                     var shown = view;
                     refresh = shown.Refresh;
+                    onSkin = shown.SetSkinColor;
+                    onPose = shown.SetPose;
                     c.PreviewChanged += refresh;
+                    c.AvatarSkinColorChanged += onSkin;
+                    c.AvatarPoseChanged += onPose;
                 }
                 return view?.Image;
             };
@@ -271,6 +288,8 @@ public partial class HudScene
         c.Unloaded += () =>
         {
             if (refresh != null) { c.PreviewChanged -= refresh; refresh = null; }
+            if (onSkin != null) { c.AvatarSkinColorChanged -= onSkin; onSkin = null; }
+            if (onPose != null) { c.AvatarPoseChanged -= onPose; onPose = null; }
             view?.QueueFree();
             view = null;
         };
@@ -289,8 +308,8 @@ public partial class HudScene
             Candidates = () => CollectRegisterCandidates(live, t.Items),
             CanList = item => MeratMarketRegisterDialogController.CanRegisterItem(item, t.Items, MarketFeature),
             CostTable = () => live?.MeratHeld.CostTable,
-            BanDescription = BanTextOrNull,
-            BanName = BanTextOrNull,
+            BanDescription = BanMarketDescOrNull,
+            BanName = BanMarketNameOrNull,
             HasFunds = fee => Ms2.Ui.Shop.CurrencyWallet.Merat(hudModel.Player) >= fee,
             Mode = mode,
             ResaleKey = resaleKey,
@@ -384,7 +403,7 @@ public partial class HudScene
         var c = new BlueprintMarketDialogController
         {
             Send = p => live?.SendTalk(p),
-            BanText = BanTextOrNull,
+            BanText = BanMarketSearchOrNull,
             Notice = ShowSystemText,
             PreviewCooldownMs = () => (live?.BlueprintPreviewCooldownSeconds ?? 0) * 1000L,
             HomeItemInfo = (name, seller) => { if (HomeInfoOpen) homeInfo.SetItemInfo(name, seller); },

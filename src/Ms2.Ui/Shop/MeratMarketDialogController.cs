@@ -30,7 +30,7 @@ namespace Ms2.Ui.Shop;
 /// <c>MeratMarketDialogController.Commands.cs</c>.</item>
 /// </list>
 /// STILL-OPEN: banner image download URL (FUN_14102a0b0), UGC terms box (region 1 only), refresh button cooldown gate (platform
-/// vfunc_43), big-data log, and FUN_1418bee30(data, 10000).
+/// vfunc_43), and big-data log.
 /// </summary>
 public sealed partial class MeratMarketDialogController : UiController
 {
@@ -180,6 +180,8 @@ public sealed partial class MeratMarketDialogController : UiController
             ("arrTab", ToArray(tabs)),
             ("selectedTabIndex", Tab),
             ("unitPageCount", UnitPageCount),
+            ("skinColors", ToArray(BuildSkinColors())),
+            ("skinColorSelectedIndex", 0),
             ("myModelIndex", 0),
             ("modelCount", 5),
             ("equipContCount", 7),
@@ -895,16 +897,9 @@ public sealed partial class MeratMarketDialogController : UiController
     }
 
     // ---- callbacks (vfunc_28, @0x1412ea0e0) -------------------------------------------------------------------------------
-    /// <summary>The names the client answers with a flow of its own, listed in STILL-OPEN: each is handed to <see cref="Command"/>.</summary>
-    static readonly HashSet<string> Commands = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "OnChangeModel", "onCheckPreviewColoring", "onClickShowMyEquip", "onClickUnequipAll", "OnClickBuy", "OnClickRandomSalePick",
-        "OnClickBuyEquipAll", "OnUnEquip", "onClickBookMark", "onClickRecipe", "OnClickBasket",
-        "OnSelectItem", "onClickBanner", "onSearchItemLink", "onClickExtraButton",
-    };
-
     public override bool OnCallback(string name, object[] args)
     {
+        if (HandleAvatarCallback(name, args)) return true;
         switch (name.ToLowerInvariant())
         {
             case "onchangetab":

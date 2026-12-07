@@ -401,6 +401,29 @@ public sealed class BanTextChecker
         return Check(text, (Checks)0xdf, new Limit(1, 200, true, false, false, false, false), out message);
     }
 
+    /// <summary>CBanTextChecker::FUN_1402261e0 (@0x1402261e0, commonstringtable.cpp:958): CheckTypes(0xf8, true);
+    /// the meret/blueprint market search text.</summary>
+    public int CheckMarketSearchText(string text, out string message) => Check(text, (Checks)0xf8, default, out message);
+
+    /// <summary>CBanTextChecker::CheckMarketDescription (@0x140226100, commonstringtable.cpp:994): at most 200 characters,
+    /// then CheckTypes(0xf8, true); allows spaces and normal punctuation.</summary>
+    public int CheckMarketDescription(string description, out string message)
+    {
+        message = null;
+        if (description != null && description.Length > 200) return 2;
+        return Check(description, (Checks)0xf8, default, out message);
+    }
+
+    /// <summary>CBanTextChecker::CheckMarketProductName (@0x140226160, commonstringtable.cpp:1002): at most tagMax * 3 + 10
+    /// characters, then CheckTypes(0xf8, true).</summary>
+    public int CheckMarketProductName(string name, int tagMax, out string message)
+    {
+        message = null;
+        int limit = tagMax * 3 + 10;
+        if (name != null && name.Length > limit) return 2;
+        return Check(name, (Checks)0xf8, default, out message);
+    }
+
     /// <summary>A common string by key (stringcommon.xml), or null.</summary>
     public string CommonString(string key) => commonString?.Invoke(key);
 
