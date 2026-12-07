@@ -17,8 +17,6 @@ public partial class HudTests
 {
     static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
     static readonly PerDataSet<PackSet> packsBySet = new();
-    static KeyTable keys { get => keysBySet.Value; set => keysBySet.Value = value; }
-    static readonly PerDataSet<KeyTable> keysBySet = new();
     static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
     static readonly PerDataSet<MovieSource> srcBySet = new();
     static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
@@ -27,17 +25,23 @@ public partial class HudTests
 
     internal static UiModel Model()
     {
-        // fixtures run in parallel: one builder per data set, and keys (set last) tells the set is complete
+        // fixtures run in parallel: one builder per data set (tables set last), and each model gets its own KeyTable
+        // because UiFixture.Apply calls KeyTable.Apply -> BackupKeys, which mutates the KeyTable in place.
+        PackSet p;
+        GameTables t;
         lock (InitLock)
-            if (keys == null)
+        {
+            if (tables == null)
             {
                 var d = DataSets.Dir();
                 packs = TestData.Packs(d);
                 src = TestData.Movies(packs);
                 tables = new GameTables(packs, "en");
-                keys = new KeyTable(packs, "en");
             }
-        var m = new UiModel(tables) { Keys = keys };
+            p = packs;
+            t = tables;
+        }
+        var m = new UiModel(t) { Keys = new KeyTable(p, "en") };
         UiFixture.Apply(m);
         m.ServerTime = () => new DateTime(2026, 1, 1, 9, 5, 0);
         return m;
@@ -81,6 +85,15 @@ public partial class HudTests
         Assert.That(m.Tables.NextExp(21), Is.GreaterThan(m.Tables.NextExp(1)));
         Assert.That(m.Tables.JobName(100), Is.EqualTo("Knight"));
         Assert.That(m.Tables.Common("s_tooltip_rest_exp"), Does.Contain("{1:.2f}"));
+    }
+
+    [Test]
+    [GameData]
+    public void ParallelModelCallsIsolateTheirKeyTables()
+    {
+        var tables = new KeyTable[16];
+        System.Threading.Tasks.Parallel.For(0, tables.Length, i => tables[i] = Model().Keys);
+        Assert.That(tables.Distinct().Count(), Is.EqualTo(tables.Length), "each Model() call owns its own KeyTable");
     }
 
     [Test]
