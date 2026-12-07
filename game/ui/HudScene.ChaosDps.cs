@@ -59,7 +59,7 @@ public partial class HudScene
             MeterOn = ChaosMeterOn,
             FeatureEnabled = () => hudModel.IsFeatureEnabled(0xbe),
             ClearMeterOption = () => { if (GameOptions.Current.InterfaceOption is { } o) o.EnableChaosDamageMeter = false; },
-            PartyChat = text => live.SendChat(new UserChatRequest(7, text, "", 0)),
+            PartyChat = text => ChatLog.SendUserChat(new UserChatRequest(7, text, "", 0)),
         };
         if (live.GameSession is { } gs) c.ServerNow = () => DateTimeOffset.FromUnixTimeSeconds(gs.ServerTime).LocalDateTime;
         var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));

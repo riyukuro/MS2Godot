@@ -858,8 +858,12 @@ public sealed class MessengerBrowser
         int type = m.Type;
         long charId = m.CharacterId;
         text = RemoveChatTags(text);
-        // another player's line is shown as typed, but for the item links its input built (PlayerText.Chat)
-        if (!m.Common && PlayerText.IsPlayerChatType(type)) text = PlayerText.Chat(text);
+        // another player's line is shown as typed, except for client-built item links / emoticons (PlayerText.Chat)
+        // and party/chaos DPS meter notices on party chat (type 7: UIPartyDPSDialog / UIChaosDPSDialog onNotice,
+        // uipartydialog.cpp:1342-1368, uichaosdpsdialog.cpp:238-264), whose template <b> tags render bold as in retail
+        // UIMessengerBrowser::vfunc_84 (uimessenger.cpp:2837,2957).
+        if (!m.Common && PlayerText.IsPlayerChatType(type) && !(type == 7 && PlayerText.IsDpsNotice(text, t)))
+            text = PlayerText.Chat(text);
         if (text.Length == 0) return;
         if (IsBlinded(name)) return;
         switch (type)

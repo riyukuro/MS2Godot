@@ -46,7 +46,7 @@ public partial class HudScene
             PartyChat = text =>
             {
                 if (live == null) { GD.Print($"party dps: notice ({text.Length} chars), offline: not sent"); return; }
-                live.SendChat(new UserChatRequest(7, text, "", 0));
+                ChatLog.SendUserChat(new UserChatRequest(7, text, "", 0));
             },
         };
         if (live?.GameSession is { } gs) c.ServerNow = () => DateTimeOffset.FromUnixTimeSeconds(gs.ServerTime).LocalDateTime;

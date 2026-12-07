@@ -97,4 +97,34 @@ public static class UgcPaths
     /// <summary>The file name a download writes to <paramref name="dir"/>: <paramref name="name"/> when it is a plain name, else
     /// null (nothing is written).</summary>
     public static string FileUnder(string dir, string name) => SafeFileName(name) ? dir + name : null;
+
+    /// <summary>The temporary download file under <paramref name="dir"/> for <paramref name="name"/>, unique per process and
+    /// download sequence so concurrent fetches sharing user://ugc/ do not clobber each other's .part file; null when either
+    /// <paramref name="name"/> or the resulting part name is not a plain safe file name.</summary>
+    public static string PartFileUnder(string dir, string name, int processId, long sequence)
+    {
+        if (!SafeFileName(name)) return null;
+        string part = $"{name}.{processId}.{sequence}.part";
+        return SafeFileName(part) ? dir + part : null;
+    }
+
+    /// <summary>
+    /// True when <paramref name="globalPath"/> is an existing regular (non-directory, non-link) file with a non-zero
+    /// byte length at most <paramref name="maxBytes"/>; metadata-only so the main thread can validate a pre-existing
+    /// download target on a racing rename failure without reading file bytes (CUgcDownloadCtrl::OnFailure / Downloading,
+    /// src/ms2/client/ms2/ugcmanager_2.cpp:389-430).
+    /// </summary>
+    public static bool IsValidCachedFile(string globalPath, int maxBytes)
+    {
+        if (string.IsNullOrEmpty(globalPath) || maxBytes <= 0) return false;
+        try
+        {
+            var f = new FileInfo(globalPath);
+            if (!f.Exists || f.LinkTarget != null) return false;
+            if ((f.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0) return false;
+            long len = f.Length;
+            return len > 0 && len <= maxBytes;
+        }
+        catch (Exception) { return false; }
+    }
 }

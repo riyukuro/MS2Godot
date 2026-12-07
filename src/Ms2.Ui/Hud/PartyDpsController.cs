@@ -163,7 +163,7 @@ public class PartyDpsController : UiController
         for (int i = 0; i < ranking.Count && i < ShownRows; i++)
         {
             var m = ranking[i];
-            text.Append(ClientFormat.Format(row, i + 1, m.User.Name, MeterText(records, GroupId, m.CharacterId, Mode)));
+            text.Append(ClientFormat.Format(row, i + 1, PlayerText.Escape(m.User.Name), MeterText(records, GroupId, m.CharacterId, Mode)));
         }
         text.Append(CommonKeyF(KeyPrefix + "_notice_history_total_time", records.ElapsedTimeText(GroupId)));
         return text.ToString();

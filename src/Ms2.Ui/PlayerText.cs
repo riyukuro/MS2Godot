@@ -1,5 +1,7 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using Ms2.Ui.Hud;
 
 namespace Ms2.Ui;
 
@@ -93,4 +95,116 @@ public static class PlayerText
     /// the server's own text and keep their markup.</summary>
     public static bool IsPlayerChatType(int type) =>
         type is 0 or 1 or 2 or 3 or 4 or 7 or 8 or 0xb or 0xc or 0x10 or 0x12 or 0x14 or 0x17 or 0x19;
+
+    const int MaxDpsNoticeLength = 2048;
+    static readonly Regex FormatSlot = new(@"\{(?<idx>[0-9]+)(?::[^}]*)?\}", RegexOptions.CultureInvariant);
+    static readonly ConditionalWeakTable<GameTables, Regex[]> dpsNoticeMatchers = new();
+
+    /// <summary>
+    /// True when <paramref name="text"/> is a complete Party DPS or Chaos DPS chat summary built from
+    /// s_partydps_notice_history_* or s_chaosdps_notice_history_* in <paramref name="tables"/>
+    /// (UIPartyDPSDialog::vfunc_28, uipartydialog.cpp:1342-1368; UIChaosDPSDialog::vfunc_28,
+    /// uichaosdpsdialog.cpp:238-264; sent via CommandChat kind 7 and rendered bold by UIMessengerBrowser::vfunc_84,
+    /// uimessenger.cpp:2837,2957). Only bare &lt;b&gt;/&lt;/b&gt; tags at exact template positions can match, and every
+    /// dynamic slot forbids '&lt;' and '&gt;', so arbitrary or injected markup stays escaped.
+    /// </summary>
+    public static bool IsDpsNotice(string text, GameTables tables)
+    {
+        if (tables == null || string.IsNullOrEmpty(text) || text.Length > MaxDpsNoticeLength
+            || !text.Contains("<b>", StringComparison.OrdinalIgnoreCase))
+            return false;
+        var matchers = dpsNoticeMatchers.GetValue(tables, BuildDpsNoticeMatchers);
+        foreach (var rx in matchers)
+        {
+            try { if (rx.IsMatch(text)) return true; }
+            catch (RegexMatchTimeoutException) { }
+        }
+        return false;
+    }
+
+    /// <summary>Core matcher over one (prefix, row, totalTime) template triple; null/malformed templates never match.</summary>
+    public static bool IsDpsNotice(string text, string prefixTemplate, string rowTemplate, string totalTemplate)
+    {
+        if (string.IsNullOrEmpty(text) || text.Length > MaxDpsNoticeLength
+            || !text.Contains("<b>", StringComparison.OrdinalIgnoreCase))
+            return false;
+        var rx = BuildDpsNoticeRegex(prefixTemplate, rowTemplate, totalTemplate);
+        if (rx == null) return false;
+        try { return rx.IsMatch(text); }
+        catch (RegexMatchTimeoutException) { return false; }
+    }
+
+    static Regex[] BuildDpsNoticeMatchers(GameTables tables)
+    {
+        var list = new List<Regex>(2);
+        string prev = null;
+        foreach (string key in new[] { "s_partydps", "s_chaosdps" })
+        {
+            string p = tables.Common(key + "_notice_history_prefix");
+            string r = tables.Common(key + "_notice_history_row");
+            string tt = tables.Common(key + "_notice_history_total_time");
+            string sig = $"{p}\0{r}\0{tt}";
+            if (sig == prev) continue;
+            prev = sig;
+            if (BuildDpsNoticeRegex(p, r, tt) is { } rx) list.Add(rx);
+        }
+        return list.ToArray();
+    }
+
+    static Regex BuildDpsNoticeRegex(string prefixTemplate, string rowTemplate, string totalTemplate)
+    {
+        if (string.IsNullOrEmpty(prefixTemplate) || string.IsNullOrEmpty(rowTemplate) || string.IsNullOrEmpty(totalTemplate))
+            return null;
+        if (!OnlyPlainBoldTags(prefixTemplate) || !OnlyPlainBoldTags(rowTemplate) || !OnlyPlainBoldTags(totalTemplate))
+            return null;
+        string p = TemplateToRegex(prefixTemplate.Trim(), static slot => slot switch
+        {
+            0 or 1 or 2 => "[0-9]{1,2}",
+            3 => @"[^<>\r\n]{1,64}",
+            _ => null,
+        });
+        string r = TemplateToRegex(rowTemplate.Trim(), static slot => slot switch
+        {
+            0 => "(?:10|[1-9])",
+            1 => @"[^<>\r\n]{1,64}",
+            2 => @"[0-9.,%\-\s]{0,32}",
+            _ => null,
+        });
+        string tt = TemplateToRegex(totalTemplate.Trim(), static slot => slot == 0 ? "[0-9]{2,}:[0-9]{2}:[0-9]{2}" : null);
+        if (p == null || r == null || tt == null) return null;
+        return new Regex($@"\A{p}\s*(?:{r}\s*){{0,{PartyDpsController.ShownRows}}}{tt}\z",
+            RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
+    }
+
+    static bool OnlyPlainBoldTags(string template)
+    {
+        for (int i = 0; i < template.Length; i++)
+        {
+            if (template[i] == '<')
+            {
+                if (template.AsSpan(i).StartsWith("<b>", StringComparison.OrdinalIgnoreCase)) { i += 2; continue; }
+                if (template.AsSpan(i).StartsWith("</b>", StringComparison.OrdinalIgnoreCase)) { i += 3; continue; }
+                return false;
+            }
+            if (template[i] == '>') return false;
+        }
+        return true;
+    }
+
+    static string TemplateToRegex(string template, Func<int, string> slotPattern)
+    {
+        var sb = new StringBuilder(template.Length * 2);
+        int pos = 0;
+        foreach (Match m in FormatSlot.Matches(template))
+        {
+            if (m.Index > pos) sb.Append(Regex.Escape(template[pos..m.Index]));
+            if (!int.TryParse(m.Groups["idx"].ValueSpan, out int idx)) return null;
+            string pat = slotPattern(idx);
+            if (pat == null) return null;
+            sb.Append(pat);
+            pos = m.Index + m.Length;
+        }
+        if (pos < template.Length) sb.Append(Regex.Escape(template[pos..]));
+        return sb.ToString();
+    }
 }
