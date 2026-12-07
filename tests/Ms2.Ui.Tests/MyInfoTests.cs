@@ -1955,7 +1955,8 @@ public class MyInfoTests
         Assert.That(area, Is.Not.Null);
         var b = area.GetBounds(null);
         TestContext.WriteLine($"urls: {string.Join(", ", urls)}; area {b.X},{b.Y} {b.W}x{b.H}");
-        Assert.That(urls.Count(u => System.Text.RegularExpressions.Regex.IsMatch(u, $@"^img://{h.Id}:avatar/[1-9]\d*/[1-9]\d*$")), Is.EqualTo(1));
+        // and once more from the avatar's loaded event (vfunc_o178_1 @0x141a5d450 calls LoadRenderTarget before its initData)
+        Assert.That(urls.Count(u => System.Text.RegularExpressions.Regex.IsMatch(u, $@"^img://{h.Id}:avatar/[1-9]\d*/[1-9]\d*$")), Is.EqualTo(2));
         Assert.That(c.Avatar, Is.Not.Null);
         // FUN_1418b9e40 reads the copy's facing 90 back as -90: 270 (GitHub issue #14)
         Assert.That(c.Avatar.Angle, Is.EqualTo((0f, 0f, 270f)));
@@ -2040,5 +2041,31 @@ public class MyInfoTests
         Assert.That((opened.Count, c.GemSettingSlot), Is.EqualTo((0, -1)));
         c.OnCallback("OnConfig", new object[] { 1.0 });
         Assert.That((opened.Single(), c.GemSettingSlot), Is.EqualTo((GemSettingDialogController.UiId, 4)));
+    }
+
+    // vfunc_o178_1 (uimyinfodialog.cpp:1239-1254) and FUN_1418bee30: once the avatar loads, the movie gets a second initData with
+    // showActionList and the skin palette's colours followed by the player's own pair.
+    [Test]
+    [GameData]
+    public void TheLoadedAvatarSendsTheSkinColorListAndShowActionList()
+    {
+        Packs();
+        var own = ((uint)0xFF8A5B3C, (uint)0xFF6B4A2E);
+        var (h, c, _, errors) = Load(setup: c => c.OwnSkin = () => own);
+        Assert.That(errors, Is.Empty);
+        var rows = c.SkinColors();
+        var palette = c.Model.Tables.ColorPalettes.Rows(MyInfoController.SkinPalette);
+        TestContext.WriteLine($"skin palette rows {palette.Count} in {DataSets.Dir()}");
+        Assert.That(rows.Count, Is.EqualTo(palette.Count + 1));   // a data set without palette 10000 lists only the player's own pair
+        if (palette.Count > 0)
+        {
+            Assert.That(Rt.ToNumber(h.Get(rows[0], "color0")), Is.EqualTo(palette[0].Ch0));
+            Assert.That(Rt.ToNumber(h.Get(rows[0], "color1")), Is.EqualTo(palette[0].Ch2));
+            Assert.That(Rt.ToNumber(h.Get(rows[0], "realColor")), Is.EqualTo(palette[0].Visible));
+        }
+        var last = rows[^1];
+        Assert.That(Rt.ToNumber(h.Get(last, "color0")), Is.EqualTo(own.Item1));
+        Assert.That(Rt.ToNumber(h.Get(last, "color1")), Is.EqualTo(own.Item2));
+        Assert.That(Rt.ToNumber(h.Get(last, "visibleColor")), Is.EqualTo(own.Item1));
     }
 }
