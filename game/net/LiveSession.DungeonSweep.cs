@@ -32,7 +32,8 @@ public partial class LiveSession
             if (string.IsNullOrWhiteSpace(line) || line.StartsWith('#')) continue;
             var c = line.Split('\t');
             if (c.Length < 2 || !uint.TryParse(c[0], out uint room) || !int.TryParse(c[1], out int first)) continue;
-            int[] fields = c.Length > 2 ? c[2].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray() : new[] { first };
+            int[] fields = c.Length > 2 ? c[2].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray() : [];
+            if (fields.Length == 0) fields = [first];
             rows.Add(new SweepRow(room, first, fields, c.Length > 3 ? c[3] : ""));
         }
         return rows;

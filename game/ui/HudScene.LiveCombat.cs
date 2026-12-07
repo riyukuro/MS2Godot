@@ -149,7 +149,9 @@ public partial class HudScene
     public bool LeaveFieldScripted()
     {
         if (systemMenu == null || systemMenu.IsClosed) OpenSystemMenu();
-        if (systemMenu is not { IsClosed: false } menu || menu.MapType is null) return false;
+        if (systemMenu is not { IsClosed: false } menu) return false;
+        // the leave button OnLoadInit gives the map types with a leave entry (SystemMenuController.HasLeaveEntry; a home, type 3, leaves through LeaveHome)
+        if (menu.MapType is not int t || !Ms2.Ui.Hud.SystemMenuController.HasLeaveEntry(t) || t == 3) return false;
         menu.OnLeaveFieldClick();
         return true;
     }
