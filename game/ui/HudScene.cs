@@ -1403,7 +1403,7 @@ public partial class HudScene : Node, IUiStageHost
             live.MessengerBrowserStamped += onStamp;
             WatchCommunityPopup(live);
             var unwireSuperChat = WireSuperChat(live);
-            unwatchChat = () => { live.UserChat -= onChat; live.UserChatItemLink -= onLinks; live.MessengerBrowserStamped -= onStamp; ChatLog.SendPacket = null; ChatLog.SendSticker = null; ChatLog.ChatBalloon = null; ChatLog.BindClubs(null); unwireSuperChat(); };
+            unwatchChat = () => { live.UserChat -= onChat; live.UserChatItemLink -= onLinks; live.MessengerBrowserStamped -= onStamp; ChatLog.SendPacket = null; ChatLog.SendSticker = null; ChatLog.ChatBalloon = null; ChatLog.OpenUserMenu = null; ChatLog.BindClubs(null); unwireSuperChat(); };
         }
     }
     Action unwatchGemErrors, unwatchNotices, unwatchChat;
@@ -1480,6 +1480,8 @@ public partial class HudScene : Node, IUiStageHost
         };
         ChatLog.IsInParty = () => live.Party.IsInParty;
         ChatLog.BindClubs(live.Clubs);
+        ChatLog.OpenUserMenu = (x, y, account, character, name, history) =>
+            EnsurePopupMenu().OpenForChatUser(x, y, account, character, name, history, hudModel.HasLocalPlayer ? hudModel.Player : null);
         live.MasteryTable = hudModel.Tables.MasteryRecipes;   // OnMastery's grade of an exp value
         // FUN_140d2e2b0's held containers: the bag (g_143ab2a90.FindItemByUid)
         ChatLog.FindHeldItem = uid => live.Inventory?.FindByUid(uid) is { } e ? Ms2.Ui.Hud.InventoryController.ToItem(e, hudModel.Tables.Items) : null;

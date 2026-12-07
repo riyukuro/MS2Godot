@@ -6,9 +6,11 @@ namespace Ms2Godot.Ui;
 
 /// <summary>
 /// The report window: UIReportDialog (0x4e86, movie uireportdialog) with its C++ side as <see cref="ReportDialogController"/>.
-/// The popup menu's Report item (0x1f5) opens it for a character (CClientPlatformBase::vfunc_48 @0x140c75e70,
-/// ms2clientplatformbase.cpp:368); its send goes out as RequestReport through the live session.
-/// STILL-OPEN: openers for chat lines, wall posters, design items, real estate pages and pets (their owning dialogs are not ported).
+/// Dispatches all six CClientPlatformBase::vfunc_48 (@0x140c75e70, ms2clientplatformbase.cpp:366-402) categories:
+/// 0 character, 1 chat line, 2 wall poster, 3 design item, 4 home / real estate page, and 7 pet; its send goes out as
+/// RequestReport through the live session.
+/// STILL-OPEN: world-side wall poster banner entity (UgcBannerObject / UIUGCBannerDialog) that triggers PopupMenuController's
+/// case-2 opener belongs to Housing &amp; UGC.
 /// </summary>
 public partial class HudScene
 {
@@ -17,13 +19,12 @@ public partial class HudScene
 
     bool ReportOpen => report != null && !report.IsClosed;
 
-    /// <summary>Open the report window on a character: CClientPlatformBase::vfunc_48 (@0x140c75e70) returns when the report
-    /// dialog is already open (FUN_141924630() == 1), so an open window keeps its target; else SetCharacterTarget, the open
-    /// (FUN_141924680) and PlaySystemSound("PremiumShop_ReportSiren").</summary>
-    void OpenReportCharacter(long characterId, string name)
+    /// <summary>CClientPlatformBase::vfunc_48 (@0x140c75e70, ms2clientplatformbase.cpp:366-402): returns when the report
+    /// dialog is already open (FUN_141924630() == 1); otherwise applies the target for cases 0/1/2/3/4/7, opens the dialog
+    /// (FUN_141924680) and plays PlaySystemSound("PremiumShop_ReportSiren").</summary>
+    void OpenReport(UserReportData data)
     {
-        if (string.IsNullOrEmpty(name)) return;
-        if (ReportOpen) return;
+        if (data == null || ReportOpen) return;
         if (reportMovie != null) { reportMovie.Host.Unload(); reportMovie.QueueFree(); reportMovie = null; }
         var c = new ReportDialogController
         {
@@ -35,13 +36,26 @@ public partial class HudScene
             },
             Buddies = CommunityBook(),
         };
+        if (!c.ApplyReport(data)) return;
         c.SystemNotice += text => SystemNoticeText(text);
         c.Unloaded += () => { reportMovie?.Host.Unload(); reportMovie?.QueueFree(); reportMovie = null; };
-        c.SetCharacterTarget(characterId, name);
         report = c;
         reportMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        GD.Print($"report: load={reportMovie.Loaded} target={name}");
+        GD.Print($"report: load={reportMovie.Loaded} type={data.Type} target={data.Target}");
         uiRoot.AddChild(reportMovie);
         FieldAudio.Instance?.PlayUi(ReportDialogController.SirenSound);
+    }
+
+    /// <summary>ReportProduct (@0x140ec1340, uimeratmarketcommon.cpp:1223-1256): refuses own product with common notice 0x8ae,
+    /// else opens the design item report (case 3).</summary>
+    void OpenReportDesignItem(long targetId, string itemName, string sellerName)
+    {
+        string localName = hudModel.HasLocalPlayer ? hudModel.Player.Name : "";
+        if (!UserReportData.TryDesignItem(localName, targetId, itemName, sellerName, out var data))
+        {
+            SystemNoticeText(hudModel.Tables.Common(UserReportData.SelfProductNotice));
+            return;
+        }
+        OpenReport(data);
     }
 }

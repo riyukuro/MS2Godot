@@ -5,6 +5,42 @@ using Ms2.Net.Wire;
 namespace Ms2.Ui.Hud;
 
 /// <summary>
+/// CUserReportData (ms2clientplatformbase.h:26, ms2clientplatformbase.cpp:366-399): the target record passed to
+/// CClientPlatformBase::vfunc_48 (@0x140c75e70) to open UIReportDialog (0x4e86).
+/// Types: 0 character, 1 chat line, 2 wall poster, 3 design item, 4 home / real estate page, 7 pet.
+/// </summary>
+public sealed record UserReportData(int Type, string Target, long Id = 0, string Extra = "", int Arg1 = 0, int Arg2 = 0, string Url = "")
+{
+    public const int TypeCharacter = 0, TypeChat = 1, TypeWallPoster = 2, TypeDesignItem = 3, TypeRealEstate = 4, TypePet = 7;
+
+    /// <summary>Common string notice shown when a player tries to report their own market product (uimeratmarketcommon.cpp:1255).</summary>
+    public const int SelfProductNotice = 0x8ae;
+
+    public static UserReportData Character(long characterId, string target) => new(TypeCharacter, target ?? "", Id: characterId);
+    public static UserReportData Chat(string target, string chat) => new(TypeChat, target ?? "", Extra: chat ?? "");
+    public static UserReportData WallPoster(long posterId, int bannerId, string url, string target) =>
+        new(TypeWallPoster, target ?? "", Id: posterId, Arg1: bannerId, Url: url ?? "");
+    public static UserReportData DesignItem(long itemId, string itemName, string target) =>
+        new(TypeDesignItem, target ?? "", Id: itemId, Extra: itemName ?? "");
+    public static UserReportData RealEstate(long pageId, string target, int mapId, int group) =>
+        new(TypeRealEstate, target ?? "", Id: pageId, Arg1: mapId, Arg2: group);
+    public static UserReportData Pet(string ownerName, string petName) => new(TypePet, ownerName ?? "", Extra: petName ?? "");
+
+    /// <summary>ReportProduct (@0x140ec1340, uimeratmarketcommon.cpp:1223-1256): refuses self-report (notice 0x8ae),
+    /// else returns a type-3 design item report.</summary>
+    public static bool TryDesignItem(string localPlayerName, long itemId, string itemName, string sellerName, out UserReportData report)
+    {
+        if (!string.IsNullOrEmpty(localPlayerName) && string.Equals(localPlayerName, sellerName, StringComparison.OrdinalIgnoreCase))
+        {
+            report = null;
+            return false;
+        }
+        report = DesignItem(itemId, itemName, sellerName);
+        return true;
+    }
+}
+
+/// <summary>
 /// The C++ side of the report form, UIReportDialog (client/ms2/uireportdialog.cpp, UI id 0x4e86, type name "ReportDialog"; ctor
 /// @0x141ab8920 enables the tween), for its movie uireportdialog: a player reports a character, a chat line, a wall poster, a
 /// design item, a real estate page or a pet. The opener sets the target first (SetCharacterTarget @0x141ab9aa0, SetChatTarget
@@ -16,8 +52,7 @@ namespace Ms2.Ui.Hud;
 /// page), closes the dialog on a send (a refusal is the 0x8ac box) and for reportAndBan blocks the target
 /// (BlockReportedTarget @0x141aba110). OnCancel closes.
 /// <para>STILL-OPEN: the blind list (BlindManager::BlockId, Block) and the design item / wall poster notices have no port; the
-/// block of those kinds is the <see cref="TargetBlocked"/> event. Which callers open the dialog for a wall poster, a design
-/// item or a real estate page is not ported either (no such window); character, chat line and pet are reachable.</para>
+/// block of those kinds is the <see cref="TargetBlocked"/> event.</para>
 /// </summary>
 public sealed class ReportDialogController : UiController, IMessageBoxListener
 {
@@ -118,6 +153,24 @@ public sealed class ReportDialogController : UiController, IMessageBoxListener
 
     /// <summary>SetPetTarget (@0x141ab9ce0).</summary>
     public void SetPetTarget(string name, string petName) { ClearTarget(); target = name ?? ""; pet = petName ?? ""; kind = 6; }
+
+    /// <summary>CClientPlatformBase::vfunc_48 (@0x140c75e70, ms2clientplatformbase.cpp:366-399): applies a
+    /// <see cref="UserReportData"/> target by its type (0 character, 1 chat, 2 wall poster, 3 design item, 4 real estate, 7 pet);
+    /// false for unsupported types (case 8 / default).</summary>
+    public bool ApplyReport(UserReportData report)
+    {
+        if (report == null) return false;
+        switch (report.Type)
+        {
+            case UserReportData.TypeCharacter: SetCharacterTarget(report.Id, report.Target); return true;
+            case UserReportData.TypeChat: SetChatTarget(report.Target, report.Extra); return true;
+            case UserReportData.TypeWallPoster: SetWallPosterTarget(report.Id, report.Arg1, report.Url, report.Target); return true;
+            case UserReportData.TypeDesignItem: SetDesignItemTarget(report.Id, report.Extra, report.Target); return true;
+            case UserReportData.TypeRealEstate: SetRealEstateTarget(report.Id, report.Target, report.Arg1, report.Arg2); return true;
+            case UserReportData.TypePet: SetPetTarget(report.Target, report.Extra); return true;
+            default: return false;
+        }
+    }
 
     bool NoMovie => Host?.Entity == null;
 

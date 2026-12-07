@@ -20,8 +20,8 @@ namespace Ms2.Ui.Shop;
 /// blueprint uid (<see cref="BlueprintPreviewRequest"/>).</item>
 /// </list>
 /// The opener checks feature 0xec (vfunc_75 @0x140bbb150); Enter in the focused search input searches (vfunc_13 @0x140bbad70).
-/// STILL-OPEN: the calculate button (FUN_140ec0b50, a cost dialog), the buy and report buttons (CreateBillParam with the bill dialog's
-/// blueprint rows; ReportProduct), the saved query path (Find 0x1d), the blind targets, the product tooltip (vfunc_49) and the icon
+/// STILL-OPEN: the calculate button (FUN_140ec0b50, a cost dialog), the buy button (CreateBillParam with the bill dialog's
+/// blueprint rows), the saved query path (Find 0x1d), the blind targets, the product tooltip (vfunc_49) and the icon
 /// call-back of a row.
 /// </summary>
 public sealed class BlueprintMarketDialogController : UiController
@@ -62,9 +62,10 @@ public sealed class BlueprintMarketDialogController : UiController
     public Action<string, string> HomeItemInfo = (_, _) => { };
     public Action<MessageBoxData> ShowData = d => MessageBoxQueue.Show(d);
     public Func<long> Clock = () => Environment.TickCount64;
-    /// <summary>OnClickBuy and OnClickReport: STILL-OPEN, the host's.</summary>
+    /// <summary>OnClickBuy: STILL-OPEN, the host's.</summary>
     public Action<MeratProduct> Buy = _ => { };
-    public Action<MeratProduct> Report = _ => { };
+    /// <summary>OnClickReport (uiblueprintmarketdialog.cpp:255, uimeratmarketcommon.cpp:1223): (targetId, itemName, sellerName).</summary>
+    public Action<long, string, string> Report;
     /// <summary>OnClickCalculate (FUN_140ec0b50): STILL-OPEN, the host's.</summary>
     public Action<MeratProduct> Calculate = _ => { };
 
@@ -295,7 +296,8 @@ public sealed class BlueprintMarketDialogController : UiController
                 if (args.Length > 0 && Find(args[0]) is { } buy) Buy(buy);
                 return true;
             case "onclickreport":
-                if (args.Length > 0 && Find(args[0]) is { } rep) Report(rep);
+                if (args.Length >= 4)
+                    Report?.Invoke(NumberText.ParseInt64W(Rt.ToString(args[1])), Rt.ToString(args[2]) ?? "", Rt.ToString(args[3]) ?? "");
                 return true;
         }
         return base.OnCallback(name, args);

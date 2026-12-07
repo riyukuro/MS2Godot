@@ -1213,6 +1213,17 @@ public sealed class MessengerController : UiController
     {
         if (Model?.HasLocalPlayer != true) return null;
         if (name == "whisper") { WhisperTo(args.Length > 0 ? Rt.ToString(args[0]) : ""); return null; }
+        if (string.Equals(name, "menu", StringComparison.OrdinalIgnoreCase))   // uimessenger.cpp:4674-4698
+        {
+            string who = args.Length > 0 ? Rt.ToString(args[0]) ?? "" : "";
+            long account = args.Length > 1 ? NumberText.ParseInt64W(Rt.ToString(args[1])) : 0;
+            long charId = args.Length > 2 ? NumberText.ParseInt64W(Rt.ToString(args[2])) : 0;
+            float x = args.Length > 3 ? (float)Rt.ToNumber(args[3]) : 0;
+            float y = args.Length > 4 ? (float)Rt.ToNumber(args[4]) : 0;
+            if (!string.IsNullOrEmpty(who) && Model.Player.Name != who)
+                Browser.OpenUserMenu?.Invoke(x, y, account, charId, who, Browser.FormatReportHistory(Browser.ServerTime()));
+            return null;
+        }
         if (name == "hyperLinkLeft")                                  // :4756, HandlePartyLink; nothing returned
         {
             Browser.PartyLinks?.Handle(args.Length > 0 ? Rt.ToString(args[0]) : "");

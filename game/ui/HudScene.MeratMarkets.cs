@@ -68,6 +68,7 @@ public partial class HudScene
             Categories = ShopCategories,
             BanText = BanTextOrNull,
             OpenTab = tab,
+            Report = OpenReportDesignItem,
             Command = (name, args) => GD.Print($"merat market: {name} is not in this HUD"),
             OpenInteriorPreview = OpenInteriorPreview,
         };
@@ -205,6 +206,7 @@ public partial class HudScene
             Notice = ShowSystemText,
             PreviewCooldownMs = () => (live?.BlueprintPreviewCooldownSeconds ?? 0) * 1000L,
             HomeItemInfo = (name, seller) => { if (HomeInfoOpen) homeInfo.SetItemInfo(name, seller); },
+            Report = OpenReportDesignItem,
         };
         Action<Ms2.Net.Packets.MeretMarketBrowse> onBrowse = c.OnBrowse;
         if (live != null) live.MeretMarketBrowseReceived += onBrowse;

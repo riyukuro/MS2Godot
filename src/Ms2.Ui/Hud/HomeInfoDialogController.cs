@@ -74,8 +74,7 @@ public interface IHomeInfoHost
 /// its budget, the build helper list). Every amount it shows comes from the server (the cube map service's balance from
 /// ResponseCube 0x35, the cooldowns from the times the server sent); the budget box only checks the typed amounts against the own
 /// wallet before it sends, and a refusal sends nothing and changes nothing.
-/// <para>STILL-OPEN: OnReport's CUserReportData (type 4) goes to the platform's report dialog, which is not ported (the call
-/// answers as the client does, nothing is sent). The address's CAddressTable form (<see cref="IHomeInfoHost.AddressText"/>).</para>
+/// <para>STILL-OPEN: the address's CAddressTable form (<see cref="IHomeInfoHost.AddressText"/>).</para>
 /// </summary>
 public class HomeInfoDialogController : UiController
 {
@@ -98,6 +97,8 @@ public class HomeInfoDialogController : UiController
     /// <summary>GetStringCommon(id) (and BlockFormat(id) with no argument).</summary>
     public Func<int, string> Common = MessageBoxData.Common;
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
+    /// <summary>OnReport (@0x1418fcee0, uicommon.cpp:310-328): reports the home's owner account and home name (CUserReportData type 4).</summary>
+    public Action<long, string> Report;
     /// <summary>The movie's <c>setMyHome</c> / <c>setMinimize</c> (ASDialog::Invoke); null for the entity.</summary>
     public Action<string, object[]> CallMovie;
 
@@ -246,9 +247,13 @@ public class HomeInfoDialogController : UiController
         return false;
     }
 
-    /// <summary>OnReport (@0x1418fcee0, uicommon.cpp:310): a home owned by another account is reported (1), else 0. STILL-OPEN: the
-    /// report (CUserReportData 4) is not sent; see the class.</summary>
-    bool OnReport() => host.CubeMap is { } m && m.Owner != 0 && m.Owner != host.OwnAccount;
+    /// <summary>OnReport (@0x1418fcee0, uicommon.cpp:310-328): a home owned by another account is reported (1), else 0.</summary>
+    bool OnReport()
+    {
+        if (host.CubeMap is not { } m || m.Owner == 0 || m.Owner == host.OwnAccount) return false;
+        Report?.Invoke(m.Owner, m.Name ?? "");
+        return true;
+    }
 
     /// <summary>
     /// OnBalance (@0x1412c7810): the meso / merat box (type 8, common 0xbb9) with one input whose limit is the grouped length of

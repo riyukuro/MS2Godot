@@ -92,6 +92,9 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     /// <summary>OpenForUserEntry's menu type (m_110) from UIGroupMessenger::OpenMemberPopupMenu: 6, which ReportUser
     /// (uipartydialog.cpp:3306) reads with the chat history (CUserReportData 1).</summary>
     public const int GroupMemberMenuKind = 6;
+    /// <summary>UIMessenger::vfunc_45 "menu" (@0x141a0a900, uimessenger.cpp:4692,4695): flags 0x635e, menu type 4 (m_110),
+    /// which ReportUser (uipartydialog.cpp:3306) reads with the chat history (CUserReportData 1).</summary>
+    public const int ChatUserFlags = 0x635e, ChatUserMenuKind = 4;
     /// <summary>The rankings window's member menu flags (uigamerankingdialog.cpp:278): 2.</summary>
     public const int RankingMemberFlags = 2;
     /// <summary>UIMailListDialog::vfunc_28 "onRClickMailSender" (@0x1419e37d0, uimaillistdialog.cpp:992): mode 3, flags 0x50
@@ -364,10 +367,38 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     {
         ClosePopup();
         if (self == null) return;
-        ReportHistory = history ?? "";
         ApplyMenuInfo(PartySlotMode, 0, "");
+        ReportHistory = history ?? "";
         MenuKind = GroupMemberMenuKind;                                 // m_110 = nType (FUN_141a7f090)
         if (!OpenFromCharName(x, y, accountId, characterId, name, GroupMemberFlags)) ResetState();
+    }
+
+    /// <summary>
+    /// UIMessenger::vfunc_45 "menu" (@0x141a0a900, uimessenger.cpp:4674-4698) -> UIPopUpMenu::OpenForCharacter
+    /// (@0x141a805f0, uipartydialog.cpp:2317): info (x, y, mode 3, flags 0x635e, type 0, ""), chat history (m_108), menu type 4.
+    /// </summary>
+    public void OpenForChatUser(float x, float y, long accountId, long characterId, string name, string history, PlayerState self)
+    {
+        ClosePopup();
+        if (self == null) return;
+        ApplyMenuInfo(PartySlotMode, 0, "");
+        ReportHistory = history ?? "";
+        MenuKind = ChatUserMenuKind;                                    // m_110 = 4 (uimessenger.cpp:4695)
+        if (!OpenFromCharName(x, y, accountId, characterId, name, ChatUserFlags)) ResetState();
+    }
+
+    /// <summary>
+    /// UIPopUpMenu::ReportUser (@0x141a85760, uipartydialog.cpp:3285-3368): builds the <see cref="UserReportData"/> for the
+    /// open popup target: chat when m_110 is 4 or 6 (case 1), pet when m_110 is 0xf (case 7), else character (case 0).
+    /// Wall poster popup (FUN_141a7ff60, case 2) is STILL-OPEN with UgcBannerObject / UIUGCBannerDialog. Returns null without
+    /// a target name.
+    /// </summary>
+    public UserReportData BuildReport()
+    {
+        if (target == null || string.IsNullOrEmpty(target.Name)) return null;
+        if (MenuKind is ChatUserMenuKind or GroupMemberMenuKind) return UserReportData.Chat(target.Name, ReportHistory);
+        if (MenuKind == PetMenuKind && Pet != null) return UserReportData.Pet(Pet.OwnerName, target.Name);
+        return UserReportData.Character(target.CharacterId, target.Name);
     }
 
     /// <summary>m_108 of the last <see cref="OpenForGroupMember"/>: the chat's last lines, newest first, the tags stripped.</summary>
@@ -533,6 +564,7 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         entityKey = 0;
         BuddyId = 0;                                                    // m_d0 = 0
         Pet = null;                                                     // m_1a8: the info's (empty but for a pet)
+        ReportHistory = "";                                             // m_108
         MenuKind = 0;
     }
 
@@ -710,6 +742,9 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         mode = 0;
         menuType = 0;
         target = null;
+        Pet = null;
+        ReportHistory = "";
+        MenuKind = 0;
         items.Clear();
     }
 

@@ -376,9 +376,8 @@ public partial class HudScene
             c.CloseCharacterInfo += () => { if (PcInfoOpen) pcInfo.Close(); };   // RequestCloseDialog(0x4ec8)
             c.ItemClicked += (id, t) =>
             {
-                // STILL-OPEN: ReportUser on a pet menu (m_110 0xf) builds a pet report, CUserReportData(7) of m_1a8, not ported
-                if (id == PopupMenuController.Report && popupMenu?.Pet != null) GD.Print("popup menu: the pet report (CUserReportData 7) is not ported");
-                else if (id == PopupMenuController.Report && t != null) OpenReportCharacter(t.CharacterId, t.Name);   // 0x1f5 -> UIReportDialog
+                // UIPopUpMenu::ReportUser (@0x141a85760, uipartydialog.cpp:3285-3368): cases 0 char, 1 chat, 2 poster, 7 pet
+                if (id == PopupMenuController.Report && popupMenu?.BuildReport() is { } rep) OpenReport(rep);
                 else GD.Print($"popup menu: item {id} ({menuModel.Tables.PopupMenuName(id)}) for {t?.Name}: its handler is not ported");
             };
             if (popupLayer == null) AddChild(popupLayer = new CanvasLayer { Layer = 11 });

@@ -133,6 +133,7 @@ public partial class HudScene
             ToggleSell = ToggleRealEstateSell,
             Send = live.SendTalk,
             OpenModelHouse = OpenModelHouse,
+            Report = (ownerId, ownerName, mapId, group) => OpenReport(UserReportData.RealEstate(ownerId, ownerName, mapId, group)),
         };
         c.SetGroupAndMapId(group, mapId);
         var m = realEstateMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));

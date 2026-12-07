@@ -959,9 +959,33 @@ public sealed class MessengerBrowser
     readonly LinkedList<ReportLog> reports = new();               // m_reports
     /// <summary>GetServerTime for the report lines.</summary>
     public Func<long> ServerTime = () => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    /// <summary>UIMessenger::vfunc_45 "menu" (@0x141a0a900, uimessenger.cpp:4674-4698): x, y, account, character, name,
+    /// formatted report history; opens UIPopUpMenu (0x4e39) with menu type 4.</summary>
+    public Action<float, float, long, long, string, string> OpenUserMenu;
 
     public IReadOnlyList<(long Time, string Line)> TimedLogs => timedLogs;
     public IReadOnlyCollection<ReportLog> Reports => reports;
+
+    /// <summary>
+    /// UIMessengerBrowser::FUN_141a254c0 (@0x141a254c0, uimessenger.cpp:3405-3423): walks m_timedLogs backward from the last
+    /// entry before <paramref name="since"/> (lower_bound reverse), stripping tags and appending "[%2d:%2d:%2d] %s\n" until the
+    /// next line would push length past 2000 characters.
+    /// </summary>
+    public string FormatReportHistory(long since)
+    {
+        int upper = 0;
+        while (upper < timedLogs.Count && timedLogs[upper].Time < since) upper++;
+        var sb = new System.Text.StringBuilder();
+        for (int i = upper - 1; i >= 0; i--)
+        {
+            var (t, raw) = timedLogs[i];
+            string stripped = Ms2.Formats.World.ReservedWords.StripTags(raw ?? "");
+            if (sb.Length + stripped.Length > 2000) break;
+            var dt = DateTimeOffset.FromUnixTimeSeconds(t).LocalDateTime;
+            sb.AppendFormat(CultureInfo.InvariantCulture, "[{0,2}:{1,2}:{2,2}] {3}\n", dt.Hour, dt.Minute, dt.Second, stripped);
+        }
+        return sb.ToString();
+    }
 
     /// <summary>
     /// FUN_141a271b0 (:3772): a user line of kind 1, 2, 3, 0x18, 4, 0x15, 0x16, 0x17 or 0x1a ([Normal], [Party], [Guild],

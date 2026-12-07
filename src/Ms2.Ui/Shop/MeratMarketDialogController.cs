@@ -93,7 +93,9 @@ public sealed class MeratMarketDialogController : UiController
     /// the star shop.</summary>
     public Action BuyMerat = () => { }, StarShop = () => { };
     public Action<int> RefreshMerat = _ => { };
-    /// <summary>The call-backs the client answers with a flow of its own (a row's buy, report, recipe, preview, basket, bookmark, the
+    /// <summary>OnClickReport (uimeratmarketdialog.cpp:813, uimeratmarketcommon.cpp:1223): (targetId, itemName, sellerName).</summary>
+    public Action<long, string, string> Report;
+    /// <summary>The call-backs the client answers with a flow of its own (a row's buy, recipe, preview, basket, bookmark, the
     /// avatar and my shop / basket / bookmark / limited commands): the method name and the arguments.</summary>
     public Action<string, object[]> Command = (_, _) => { };
     /// <summary>CMeratMarketMan::GetBookMarkCount (@0x140d56e40) for onClickBookMark's cap.</summary>
@@ -823,7 +825,7 @@ public sealed class MeratMarketDialogController : UiController
     static readonly HashSet<string> Commands = new(StringComparer.OrdinalIgnoreCase)
     {
         "OnChangeModel", "onCheckPreviewColoring", "onClickShowMyEquip", "onClickUnequipAll", "OnClickBuy", "OnClickRandomSalePick",
-        "OnClickBuyEquipAll", "OnUnEquip", "OnClickReport", "onClickBookMark", "onClickRecipe", "OnClickBasket",
+        "OnClickBuyEquipAll", "OnUnEquip", "onClickBookMark", "onClickRecipe", "OnClickBasket",
         "OnSelectItem", "onClickBanner", "onSearchItemLink", "onClickExtraButton",
     };
 
@@ -857,6 +859,10 @@ public sealed class MeratMarketDialogController : UiController
                 return true;
             case "onchangecategoryonly":
                 if (args.Length > 0) Category = (int)Rt.ToNumber(args[0]);
+                return true;
+            case "onclickreport":
+                if (args.Length >= 4)
+                    Report?.Invoke(NumberText.ParseInt64W(Rt.ToString(args[1])), Rt.ToString(args[2]) ?? "", Rt.ToString(args[3]) ?? "");
                 return true;
             case "onchangepage":
                 // BuildPage (@0x1412f6a50): the held rows of the page; the rows are STILL-OPEN

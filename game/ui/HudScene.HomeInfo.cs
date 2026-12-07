@@ -98,7 +98,10 @@ public partial class HudScene
             id => { if (id == HomeInfoDialogController.EditUiId) OpenHomeInfoEdit(); },
             id => { if (id == HomeInfoDialogController.VisitorsBookUiId) ToggleVisitorsBook(); },
             id => SystemNoticeText(MessageBoxData.Common(id)));
-        var c = homeInfo = new HomeInfoDialogController(host);
+        var c = homeInfo = new HomeInfoDialogController(host)
+        {
+            Report = (ownerId, ownerName) => OpenReport(UserReportData.RealEstate(ownerId, ownerName, 0, 0)),
+        };
         var m = homeInfoMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
