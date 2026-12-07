@@ -1211,8 +1211,15 @@ public sealed partial class NpcTalk : Node
 
     TalkVoice talkVoice;
 
-    int StartTalkVoice(string voice) =>
-        TalkNpcNow() is { } npc && !string.IsNullOrEmpty(voice) ? FieldAudio.Instance?.PlayEventVoice(voice, npc.Position, 0, 1, null) ?? 0 : 0;
+    /// <summary>ShowPage's PlayVoiceAt (uitalkcinematic.cpp:455-469): at the talk npc's position, or the local player's for a talk
+    /// without an npc (UITalkManager::FUN_141b213c0), where the client plays it at WorldService::GetLocalPlayer().</summary>
+    int StartTalkVoice(string voice)
+    {
+        if (string.IsNullOrEmpty(voice)) return 0;
+        if (TalkNpcNow() is { } npc) return FieldAudio.Instance?.PlayEventVoice(voice, npc.Position, 0, 1, null) ?? 0;
+        if (withoutNpc && player != null && IsInstanceValid(player)) return FieldAudio.Instance?.PlayEventVoice(voice, player.GlobalPosition, 0, 1, null) ?? 0;
+        return 0;
+    }
 
     static void StopTalkVoice(int voice) => FieldAudio.Instance?.FadeOutEffectSound(voice);
 
