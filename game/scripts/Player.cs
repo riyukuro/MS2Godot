@@ -704,7 +704,7 @@ public partial class Player : CharacterBody3D
 
     void Enter(MoveState s)
     {
-        if (DeadFlag && s is not (MoveState.Dead or MoveState.Revival)) return;   // PC::vfunc_124 (pc.cpp:1199), PlayerDeath; its HP-0 refusal (pc.cpp:1201) is open, as the Player holds no HP
+        if (DeadFlag && s is not (MoveState.Dead or MoveState.Revival or MoveState.Observer)) return;   // PC::vfunc_124 (pc.cpp:1199-1202), PlayerDeath; its HP-0 refusal (pc.cpp:1201) is open, as the Player holds no HP
         var old = State;
         // the fall start (FUN_141676060(ZERO) clears it, pcbase.cpp:3644-3653): StateJump::vfunc_5 clears it unless the next
         // state is the fall, the land or the skill state (statejump.cpp:153-154; the skill is no MoveState here), and

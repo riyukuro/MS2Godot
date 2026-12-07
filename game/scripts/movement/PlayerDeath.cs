@@ -138,11 +138,16 @@ public partial class Player
     /// <summary>The hide reason of the field's HideMyPC property (field property 3).</summary>
     public const int HideReasonField = 1;
 
-    /// <summary>UIHudEntity::Entity::vfunc_8 (uihudentity.cpp:200-210, called with IsDead from UINameTag::Entity::vfunc_8,
-    /// uinametag.cpp:334): a body hidden by vfunc_23(1) (GameObject m_unk_b0, FUN_14123c660) that is not dead has no name
-    /// tag, unless it rides a ridee that is shown (a hideRider mount alone keeps the tag).</summary>
-    public bool HidesNameTag => Visual is { Visible: false } && !DeadFlag && State != MoveState.Dead
-        && Mount?.Visual is not { Visible: true };
+    /// <summary>UIHudEntity::Entity::vfunc_8 (uihudentity.cpp:195-213, called with IsDead from UINameTag::Entity::vfunc_8,
+    /// uinametag.cpp:320-334): StateObserver (0x3f) always hides the name tag even while dead; otherwise a living body hidden
+    /// by vfunc_23(1) (without a visible ridee) or buff-hidden (FUN_141674bc0) hides its name tag while a dead one keeps it.
+    /// OnRevival clears IsDead before entering StateRevival 0x18 (scenestategame.cpp:7397-7401), so StateRevival is not dead
+    /// even while DeadFlag is still waiting on the HP PlayerStat.</summary>
+    public bool HidesNameTag => Ms2.Ui.Hud.PcNameTagRules.Hidden(
+        ClientStateId,
+        (DeadFlag && State != MoveState.Revival) || State == MoveState.Dead,
+        Visual is { Visible: false } && Mount?.Visual is not { Visible: true },
+        BuffHidden);
 
     /// <summary>The own buff list's IsHidden (FUN_141674bc0): UIHudEntity::Entity::vfunc_8 takes the name tag away for it too,
     /// whatever the body alpha (the list tells it, <see cref="Ms2.Ui.Skills.IBuffBody.SetListHidden"/>).</summary>
