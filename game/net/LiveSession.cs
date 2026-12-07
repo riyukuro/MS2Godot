@@ -2550,6 +2550,13 @@ public partial class LiveSession : Node
         {
             switch (type)
             {
+                case TriggerObjects.TargetLookCenterCamera:
+                {
+                    var lc = TriggerObjects.ReadLookCenterCamera(r);
+                    var cam = triggerField != null && GodotObject.IsInstanceValid(triggerField) ? triggerField.TriggerCamera : null;
+                    cam?.ApplyLookCenter(lc, (uint)Time.GetTicksMsec());
+                    return true;
+                }
                 case TriggerObjects.Dialog:
                 {
                     var d = TriggerObjects.ReadDialog(r);

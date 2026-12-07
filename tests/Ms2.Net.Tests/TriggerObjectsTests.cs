@@ -162,8 +162,8 @@ public class TriggerObjectsTests
     [Test]
     public void EveryClientTypeIsAppliedLoggedOrIgnoredAsTheClientsSwitch()
     {
-        var applied = new byte[] { 2, 3, 5, 7, 9, 0xf, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15 };
-        var notPorted = new byte[] { 6, 0xc, 0x16, 0x17, 0x18, 0x19 };
+        var applied = new byte[] { 2, 3, 5, 6, 7, 9, 0xf, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15 };
+        var notPorted = new byte[] { 0xc, 0x16, 0x17, 0x18, 0x19 };
         for (int t = 0; t < 0x20; t++)
         {
             byte b = (byte)t;

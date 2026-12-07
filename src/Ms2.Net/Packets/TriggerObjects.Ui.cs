@@ -60,6 +60,11 @@ public readonly record struct TriggerPvpSide(long CharacterId, int Hp, int MaxHp
 /// center camera's team after the second side (m_nCenter, uipvpobserverdialog.h:56: MyPC FUN_14152a640's team camera).</summary>
 public sealed record TriggerPvpMatch(TriggerPvpSide First, TriggerPvpSide Second, int CenterTeam);
 
+/// <summary>Trigger type 6 (CTriggerService::OnTargetLookCenterCamera @0x141861c20, triggerservice.cpp:451-492):
+/// sub 0 sets center + outer/inner radius and enters mode 0x13; sub 1 sets inner-radius check; sub 2 sets fixed yaw and radian.</summary>
+public sealed record TriggerLookCenterCamera(byte Sub, Vector3 Center = default, float OuterRadius = 0f, float InnerRadius = 0f,
+    bool Flag = false, float Radian = 0f);
+
 /// <summary>Trigger type 0x13 (OnSidePopupTalk @0x1418629b0, triggerservice.cpp:683-705): the UISidePopupTalk (0x4f57)
 /// parameters. Name, Icon, Sound and Script are narrow strings, Text a wide one (a server string key).</summary>
 public sealed record TriggerSidePopup(byte Kind, int NpcOrDuration, string Name, string Icon, string Sound, string Script, string Text);
@@ -94,8 +99,23 @@ public static partial class TriggerObjects
     };
 
     /// <summary>The client types the client applies and this port does not: they are logged once per type.</summary>
-    public static bool NotPorted(byte clientType) => clientType is TargetLookCenterCamera or TextPopup or BoxResult
+    public static bool NotPorted(byte clientType) => clientType is TextPopup or BoxResult
         or RandomTargetSequence or RandomTargetFlicker or RandomTarget3;
+
+    /// <summary>The body of a type 6 packet after its type byte (OnTargetLookCenterCamera @0x141861c20, triggerservice.cpp:451-492).</summary>
+    public static TriggerLookCenterCamera ReadLookCenterCamera(ByteReader r)
+    {
+        byte sub = r.ReadByte();
+        return sub switch
+        {
+            0 => new TriggerLookCenterCamera(0,
+                new Vector3(r.ReadFloat(), r.ReadFloat(), r.ReadFloat()),
+                r.ReadUInt(), r.ReadUInt()),
+            1 => new TriggerLookCenterCamera(1, Flag: r.ReadBool()),
+            2 => new TriggerLookCenterCamera(2, Flag: r.ReadBool(), Radian: r.ReadFloat()),
+            _ => new TriggerLookCenterCamera(sub),
+        };
+    }
 
     public const byte UiGuideTrigger = 1, UiShowSummary = 2, UiHideSummary = 3, UiStartMovie = 4, UiStopMovie = 5,
         UiEmotions = 7, UiEmotion = 8, UiFaceEmotion = 9, UiTurn = 0xa, UiLookAt = 0xb, UiTypingGame = 0xc;

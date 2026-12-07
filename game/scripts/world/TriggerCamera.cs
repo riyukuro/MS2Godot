@@ -96,7 +96,8 @@ public interface ILocalCameraFollow
 /// </summary>
 public sealed class TriggerCamera
 {
-    public const int Target = 2, FlyBy = 3, Lock = 4, Action = 5, LocalTarget = 0x10, BossTarget = Ms2.Ui.BossTargetCamera.ModeId;
+    public const int Target = 2, FlyBy = 3, Lock = 4, Action = 5, LocalTarget = 0x10, BossTarget = Ms2.Ui.BossTargetCamera.ModeId,
+        LookCenter = Ms2.Ui.TargetLookCenterCamera.ModeId;
 
     readonly ITargetCamera target;
     int mode = Target;          // the current mode's type (GetModeType, camera.h:248)
@@ -112,6 +113,7 @@ public sealed class TriggerCamera
     System.Func<int, System.Numerics.Vector3, bool> localBoxContains;   // localTarget.BoxContains, made once in Bind: AutoCheck runs per frame
     Ms2.Ui.LocalTargetCamera local;
     Ms2.Ui.BossTargetCamera boss;
+    Ms2.Ui.TargetLookCenterCamera lookCenter;
     System.Numerics.Vector3 move;   // m_138, the frame's camera move input (FUN_140a38d00)
     bool keepDistance;          // the follow mode's m_bc (FUN_14183cc80)
     bool starting;              // StartLocal's SetMode, which a FUN_140aed1e0 (the setup's start) follows
@@ -160,6 +162,8 @@ public sealed class TriggerCamera
     public Ms2.Ui.LocalTargetCamera Local => mode == LocalTarget ? local : null;
     /// <summary>The running boss target mode while the mode is <see cref="BossTarget"/>.</summary>
     public Ms2.Ui.BossTargetCamera Boss => mode == BossTarget ? boss : null;
+    /// <summary>The running look-center target mode while the mode is <see cref="LookCenter"/> (0x13).</summary>
+    public Ms2.Ui.TargetLookCenterCamera LookCenterMode => mode == LookCenter ? lookCenter : null;
     /// <summary>The place of a field object by its object id (FindObjectById, then its entity's position), in MS2 axes;
     /// null when there is none. The boss target mode reads its boss through it.</summary>
     public System.Func<int, System.Numerics.Vector3?> ObjectPosition;
@@ -189,9 +193,9 @@ public sealed class TriggerCamera
     /// <summary>The mode set after the current fly-by, applied on the next <see cref="Update"/> (0: none).</summary>
     public int PendingMode => pendingMode;
     /// <summary>The current mode's setting (the follow mode's own while it is current).</summary>
-    public CameraSetting Current => mode == Target ? target.Setting : mode == LocalTarget ? LocalSetting() : mode == BossTarget ? BossSetting() : modeSetting;
+    public CameraSetting Current => mode == Target ? target.Setting : mode == LocalTarget ? LocalSetting() : mode == BossTarget ? BossSetting() : mode == LookCenter ? LookCenterSetting() : modeSetting;
     /// <summary>The current mode's setting while it is not the follow mode.</summary>
-    public CameraSetting? Shown => mode == Target ? null : mode == LocalTarget ? LocalSetting() : mode == BossTarget ? BossSetting() : modeSetting;
+    public CameraSetting? Shown => mode == Target ? null : mode == LocalTarget ? LocalSetting() : mode == BossTarget ? BossSetting() : mode == LookCenter ? LookCenterSetting() : modeSetting;
 
     // the local mode's m_setting: its fov and the shown camera (vfunc_39 puts it there)
     CameraSetting LocalSetting() => new()
@@ -202,6 +206,7 @@ public sealed class TriggerCamera
 
     // the boss mode's m_setting: the fov and depth of field it was handed, the shown camera (vfunc_39 puts it there)
     CameraSetting BossSetting() => ToSetting(boss.Setting);
+    CameraSetting LookCenterSetting() => ToSetting(lookCenter.Setting);
 
     static Vector3 V(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
     static System.Numerics.Vector3 N(Vector3 v) => new(v.X, v.Y, v.Z);
@@ -275,7 +280,7 @@ public sealed class TriggerCamera
     /// </summary>
     public void SetMode(int nMode, bool keep)
     {
-        if (nMode is not (Target or Lock or Action or LocalTarget or BossTarget)) return;
+        if (nMode is not (Target or Lock or Action or LocalTarget or BossTarget or LookCenter)) return;
         if ((flyBy || mode == FlyBy) && (nMode == LocalTarget || mode == LocalTarget) && !starting) return;   // STILL-OPEN: no fly-by with the local mode
         // a fly-by from the boss mode (a trigger camera's start or end on its field) flies from its shown camera like any mode's
         if ((flyBy || mode == FlyBy) && nMode == BossTarget) return;     // STILL-OPEN: no fly-by into the boss mode (the map camera clears it first)
@@ -312,6 +317,7 @@ public sealed class TriggerCamera
             setting = target.Setting;
             local = null;
             boss = null;
+            lookCenter = null;
             // m_1b8: the depth of field is handed back only to the follow mode (m_spMode == m_spTargetMode, :2176-2183)
             Effects.FollowModeSet(setting.DofNear, setting.DofFar);
             return;
@@ -324,6 +330,7 @@ public sealed class TriggerCamera
             Ms2.Ui.LocalCameraPrev prev;
             if (mode == LocalTarget) prev = local.AsPrev();
             else if (mode == BossTarget) prev = boss.AsPrev();
+            else if (mode == LookCenter) prev = lookCenter.AsPrev();
             else if (mode == Target) prev = follow.LocalPrev;
             else
             {
@@ -335,7 +342,17 @@ public sealed class TriggerCamera
             local = new Ms2.Ui.LocalTargetCamera(prev);
             local.Aborted = Cycle.Reset;   // FUN_140d4f830 -> FUN_140aeb920
             boss = null;
+            lookCenter = null;
             mode = LocalTarget;
+            return;
+        }
+        if (nMode == LookCenter)
+        {
+            var prev = mode == LocalTarget ? local.AsPrev() : mode == BossTarget ? boss.AsPrev() : mode == LookCenter ? lookCenter.AsPrev() : follow?.LocalPrev ?? default;
+            lookCenter = new Ms2.Ui.TargetLookCenterCamera(new Ms2.Ui.LocalCameraSetting(setting.Fov, setting.DofNear, setting.DofFar, N(setting.Position), N(setting.Rotation)), prev, LooseConstants);
+            local = null;
+            boss = null;
+            mode = LookCenter;
             return;
         }
         if (nMode == BossTarget)
@@ -343,15 +360,17 @@ public sealed class TriggerCamera
             // case 0x12 (camera.cpp:2160): a new CBossTargetCamera handed m_setting (vfunc_11 .. vfunc_3, :2172-2177), then
             // its vfunc_6(1) (:2190)
             // over the current mode (CCameraMode::FUN_140afdaa0 copies its distance, zoom range and heights)
-            var prev = mode == LocalTarget ? local.AsPrev() : mode == BossTarget ? boss.AsPrev() : follow?.LocalPrev ?? default;
+            var prev = mode == LocalTarget ? local.AsPrev() : mode == BossTarget ? boss.AsPrev() : mode == LookCenter ? lookCenter.AsPrev() : follow?.LocalPrev ?? default;
             boss = new Ms2.Ui.BossTargetCamera(new Ms2.Ui.LocalCameraSetting(setting.Fov, setting.DofNear, setting.DofFar, N(setting.Position), N(setting.Rotation)), prev, LooseConstants);
             local = null;
+            lookCenter = null;
             mode = BossTarget;
             boss.Start(localTarget?.Position, BossPosition());
             return;
         }
         local = null;
         boss = null;
+        lookCenter = null;
         mode = nMode == Action ? Action : Lock;
         modeSetting = setting;
     }
@@ -375,7 +394,20 @@ public sealed class TriggerCamera
             if (local.PendingMode != 0) { pendingMode = local.PendingMode; local.PendingMode = 0; }
         }
         else if (mode == BossTarget) boss.Frame(dt, move, localTarget?.Position, BossPosition());
+        else if (mode == LookCenter) lookCenter.Frame(dt, localTarget?.Position, (uint)Time.GetTicksMsec());
         move = default;   // FUN_140a38d90(0) after the mode's frame
+    }
+
+    /// <summary>CTriggerService::OnTargetLookCenterCamera (@0x141861c20, triggerservice.cpp:451-492): sub 0 enters
+    /// mode 0x13 if not active and sets center/radii; subs 1 and 2 configure the active mode 0x13.</summary>
+    public void ApplyLookCenter(Ms2.Net.Packets.TriggerLookCenterCamera cmd, uint nowMs)
+    {
+        if (cmd.Sub == 0 && mode != LookCenter)
+        {
+            SetSetting(Current);
+            SetMode(LookCenter, true);
+        }
+        if (mode == LookCenter) lookCenter?.ApplyCommand(cmd, nowMs);
     }
 
     System.Numerics.Vector3? BossPosition() => boss is { BossId: not 0 } b ? ObjectPosition?.Invoke(b.BossId) : null;
