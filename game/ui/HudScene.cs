@@ -849,6 +849,7 @@ public partial class HudScene : Node, IUiStageHost
     public void Escape()
     {
         if (assets == null) return;
+        ExitItemPreviewHud();
         if (Ms2.Ui.Hud.FieldEsc.CutScenePanesKey(                                       // the movie pane's layer (2) is asked before the cinematic's (4)
                 () => Ms2Godot.Net.LiveSession.Instance?.Movie.AskExitOnEsc() == true,  // UICutSceneMovie::vfunc_13: box 0x88c
                 () => CinematicEscape(Input.IsKeyPressed(Key.Shift)))) return;          // UICutSceneCinematic's key handler

@@ -52,6 +52,40 @@ public class HudTeardownCensusTests
         Assert.That(missing, Is.Empty, "unwatch fields no teardown reaches");
     }
 
+    [Test]
+    public void ItemPreviewHudCursorExitsOnEscapeAndHudTeardown()
+    {
+        var ui = UiDir();
+        var texts = Directory.GetFiles(ui, "HudScene*.cs").Select(File.ReadAllText).ToList();
+        var bodies = new Dictionary<string, List<string>>();
+        foreach (var t in texts)
+        {
+            var heads = Head.Matches(t).ToList();
+            for (int i = 0; i < heads.Count; i++)
+            {
+                int end = i + 1 < heads.Count ? heads[i + 1].Index : t.Length;
+                (bodies.TryGetValue(heads[i].Groups[1].Value, out var l) ? l : bodies[heads[i].Groups[1].Value] = new()).Add(t[heads[i].Index..end]);
+            }
+        }
+        var reached = new HashSet<string>();
+        var queue = new Queue<string>(new[] { "_ExitTree" });
+        while (queue.Count > 0)
+        {
+            var name = queue.Dequeue();
+            if (!reached.Add(name) || !bodies.TryGetValue(name, out var list)) continue;
+            foreach (var body in list)
+                foreach (Match c in Regex.Matches(body, @"\b(\w+)\s*\("))
+                    if (bodies.ContainsKey(c.Groups[1].Value)) queue.Enqueue(c.Groups[1].Value);
+        }
+        string exitText = string.Join("\n", reached.Where(bodies.ContainsKey).SelectMany(n => bodies[n]));
+        string escapeText = string.Join("\n", bodies.GetValueOrDefault("Escape") ?? new List<string>());
+        string previewText = File.ReadAllText(Path.Combine(ui, "HudScene.ItemPreview.cs"));
+
+        Assert.That(exitText, Does.Contain("ExitItemPreviewHud("), "_ExitTree must unlock ItemPreview cursor on field change / logout / teardown");
+        Assert.That(escapeText, Does.Contain("ExitItemPreviewHud("), "Escape must unlock ItemPreview cursor");
+        Assert.That(previewText, Does.Not.Contain("itemPreviewHudOn = now;"), "cursor null check must run before mutating HUD mode state");
+    }
+
     static string UiDir()
     {
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)

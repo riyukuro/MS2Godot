@@ -444,4 +444,51 @@ public class ItemPreviewTests
             $"smart-drop equip {droppedEquip.Id} from package {smartPkg.Id} must not be dropped by unfiltered CollectPackageDrops");
         Assert.That(c.UseDefaultAvatar, Is.False);
     }
+
+    [Test]
+    [GameData]
+    public void ItemPreviewHudModePairsLockUnlockOnExitAndNullCursor()
+    {
+        var r = new Rig();
+        var cursor = new MouseCursorController();
+        var (rt, p) = src.Open(cursor.Movie, x => x.Budget = 20_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        var host = new UiHost(p, cursor, r.Model);
+        host.Load();
+        for (int i = 0; i < 5 && !cursor.Ready; i++) p.Tick();
+        Assert.That(cursor.Ready, Is.True);
+
+        var hud = new ItemPreviewHudMode();
+        // Null cursor must not mutate Active (itempreview.cpp:933-936).
+        hud.Set(true, null);
+        Assert.That(hud.Active, Is.False);
+        hud.Set(false, cursor);
+        Assert.That(cursor.GetCursorType(), Is.EqualTo(MouseCursorController.Hand));
+
+        // Normal lock on key down.
+        hud.Set(true, cursor);
+        Assert.That((hud.Active, cursor.GetCursorType()), Is.EqualTo((true, MouseCursorController.Preview)));
+        cursor.ChangeType(MouseCursorController.Hand);
+        Assert.That(cursor.GetCursorType(), Is.EqualTo(MouseCursorController.Preview), "locked while active");
+
+        // Exit (Esc / field change / logout / HUD teardown) unlocks and restores Hand.
+        hud.Exit(cursor);
+        Assert.That((hud.Active, cursor.GetCursorType()), Is.EqualTo((false, MouseCursorController.Hand)));
+        cursor.ChangeType(MouseCursorController.Interact);
+        Assert.That(cursor.GetCursorType(), Is.EqualTo(MouseCursorController.Interact), "cursor is unlocked after Exit");
+        cursor.ChangeType(MouseCursorController.Hand);
+
+        // Repeat Exit or Set(false) is a no-op (no double Unlock).
+        hud.Exit(cursor);
+        hud.Set(false, cursor);
+        Assert.That((hud.Active, cursor.GetCursorType()), Is.EqualTo((false, MouseCursorController.Hand)));
+
+        // Exit with null cursor still resets Active cleanly.
+        hud.Set(true, cursor);
+        Assert.That(hud.Active, Is.True);
+        hud.Exit(null);
+        Assert.That(hud.Active, Is.False);
+        cursor.Unlock();
+        Assert.That(rt.Errors, Is.Empty);
+    }
 }

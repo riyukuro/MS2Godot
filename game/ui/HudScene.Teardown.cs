@@ -19,6 +19,8 @@ public partial class HudScene
         CloseTreasureMapMovie();
         CloseJobChangeMovie();
         CloseGambleMovie();
+        ExitItemPreviewHud();
+        FreeItemPreviewView();
         var live = Ms2Godot.Net.LiveSession.Instance;
         if (live != null) live.SetVisibleUiOf -= ApplySetVisibleUi;
         if (live != null && itemBoxAnswer != null) live.ItemBoxResulted -= itemBoxAnswer;

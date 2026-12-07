@@ -5,6 +5,36 @@ using Ms2.Ui.Items;
 namespace Ms2.Ui.Hud;
 
 /// <summary>
+/// ItemPreviewMgr::SetHudMode (@0x140d406d0, itempreview.cpp:929-947) cursor state machine: checks the cursor exists
+/// before mutating <see cref="Active"/>, pairs <see cref="MouseCursorController.Lock"/> and
+/// <see cref="MouseCursorController.Unlock"/> on every transition, and exposes <see cref="Exit"/> for Esc, field change,
+/// logout, and HUD teardown so a locked preview cursor never outlives the scene.
+/// </summary>
+public sealed class ItemPreviewHudMode
+{
+    public bool Active { get; private set; }
+
+    public void Set(bool on, MouseCursorController cursor)
+    {
+        if (on == Active) return;
+        if (cursor == null) return;
+        Active = on;
+        if (on) { cursor.ChangeType(MouseCursorController.Preview); cursor.Lock(); }
+        else { cursor.Unlock(); cursor.ChangeType(MouseCursorController.Hand); }
+    }
+
+    /// <summary>Clears preview HUD mode on Esc, field change, logout, or HUD teardown.</summary>
+    public void Exit(MouseCursorController cursor)
+    {
+        if (!Active) return;
+        Active = false;
+        if (cursor == null) return;
+        cursor.Unlock();
+        cursor.ChangeType(MouseCursorController.Hand);
+    }
+}
+
+/// <summary>
 /// The item preview window, UIItemPreviewDialog (client/ms2/uiitempreviewdialog.cpp, UI id 0x4ec2, type name "ItemPreviewDialog",
 /// movie uiitempreviewdialog) with the opening checks of ItemPreviewMgr::OpenPreview (@0x140d40120, itempreview.cpp:849)
 /// and ItemPreview::InitWithItem / CreatePreviewItem / ApplyItemToAvatar (itempreview.cpp:80-662).

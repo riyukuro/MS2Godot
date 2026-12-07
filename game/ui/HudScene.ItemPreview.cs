@@ -21,21 +21,21 @@ public partial class HudScene
     /// <summary>The itemPreview guide action (guideentity_1.cpp:134), the key ItemPreviewMgr's HUD mode follows
     /// (UISceneGamePlay::vfunc_15, uiscenegame.cpp:1126-1127).</summary>
     const int ItemPreviewAction = 0x49406;
-    bool itemPreviewHudOn;
+    readonly ItemPreviewHudMode itemPreviewHud = new();
+    bool itemPreviewHudOn => itemPreviewHud.Active;
 
     /// <summary>
-    /// UISceneGamePlay::vfunc_15 (@0x141aca3b0, uiscenegame.cpp:1126-1127) and ItemPreviewMgr::SetHudMode (@0x140d406d0,
-    /// itempreview.cpp:929-947): toggles preview cursor type 4 + lock on edge transitions (zero per-frame allocations).
+    /// ItemPreviewMgr::SetHudMode (@0x140d406d0, itempreview.cpp:929-947): toggles preview cursor type 4 + lock on edge
+    /// transitions only when the cursor exists (zero per-frame allocations).
     /// </summary>
-    void TickItemPreviewHud()
-    {
-        bool now = hudModel?.Keys is { } keys && keys.IsActionKeyDown(ItemPreviewAction, static dik => KeyIdDown(dik));
-        if (now == itemPreviewHudOn) return;
-        itemPreviewHudOn = now;
-        if (MouseCursorLayer.Cursor is not { } cursor) return;
-        if (now) { cursor.ChangeType(Ms2.Ui.MouseCursorController.Preview); cursor.Lock(); }
-        else { cursor.Unlock(); cursor.ChangeType(Ms2.Ui.MouseCursorController.Hand); }
-    }
+    void SetItemPreviewHud(bool on) => itemPreviewHud.Set(on, MouseCursorLayer.Cursor);
+
+    /// <summary>Unlocks the preview cursor and clears preview HUD mode on Esc, field change, logout, or HUD teardown.</summary>
+    void ExitItemPreviewHud() => itemPreviewHud.Exit(MouseCursorLayer.Cursor);
+
+    /// <summary>UISceneGamePlay::vfunc_15 (@0x141aca3b0, uiscenegame.cpp:1126-1127).</summary>
+    void TickItemPreviewHud() =>
+        SetItemPreviewHud(hudModel?.Keys is { } keys && keys.IsActionKeyDown(ItemPreviewAction, static dik => KeyIdDown(dik)));
 
     /// <summary>ItemPreviewMgr::IsHudOn's state, for the scripted checks.</summary>
     public bool ItemPreviewHudOnScripted => itemPreviewHudOn;
