@@ -358,4 +358,112 @@ public class PlayerTextTests
         Assert.That(htmlFields, Is.Not.Empty, "the chat field keeps the live img://emoticon:101001 tag in htmlText");
         Assert.That(h.RT.Errors, Is.Empty);
     }
+
+    /// <summary>
+    /// UIPartyDPSDialog::vfunc_28 (uipartydialog.cpp:1342-1368) and UIChaosDPSDialog::vfunc_28 (uichaosdpsdialog.cpp:238-264)
+    /// format s_partydps_notice_history_* / s_chaosdps_notice_history_* (containing &lt;b&gt;...&lt;/b&gt;) and send them via
+    /// CommandChat kind 7 (party chat). UIMessengerBrowser::vfunc_84 (uimessenger.cpp:2837,2957) preserves &lt;b&gt; tags so the
+    /// chat field renders them bold with no literal &lt;b&gt; tags, while arbitrary &lt;b&gt; or other HTML in player chat stays escaped.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void PartyAndChaosDpsNoticeRendersBoldInPartyChatNotLiteralTags()
+    {
+        var (c, h, m, _, _) = HudTests.ChatWindow();
+        var t = m.Tables;
+        string mode0 = t.Common(BattleRecordManager.ModeKey(0));
+
+        // Build real Party DPS and Chaos DPS notice lines from the active GameTables (both KMS and GMS2 data sets)
+        string BuildNotice(string prefixKey) =>
+            Ms2.Quest.ClientFormat.Format(t.Common(prefixKey + "_notice_history_prefix"), 12, 51, 32, mode0)
+            + Ms2.Quest.ClientFormat.Format(t.Common(prefixKey + "_notice_history_row"), 1, "Alpha", "12,345")
+            + Ms2.Quest.ClientFormat.Format(t.Common(prefixKey + "_notice_history_row"), 2, "Beta", "0")
+            + Ms2.Quest.ClientFormat.Format(t.Common(prefixKey + "_notice_history_total_time"), "00:00:51");
+
+        foreach (string key in new[] { "s_partydps", "s_chaosdps" })
+        {
+            string notice = BuildNotice(key);
+            Assert.That(notice, Does.Contain("<b>").And.Contain("</b>"), key + " template carries bold tags");
+
+            // 1. Party chat (type 7): bold renders as HTML <B>, no literal <b> or </b> in visible text
+            c.Browser.OnUserChat(Line(7, notice, "Alpha"));
+            c.Browser.Process();
+            for (int i = 0; i < 5; i++) h.Player.Tick();
+
+            Assert.That(FindText(h.Player.Root, "<b>"), Is.Null, key + ": literal <b> must not appear in party chat");
+            Assert.That(FindText(h.Player.Root, "</b>"), Is.Null, key + ": literal </b> must not appear in party chat");
+            var field = FindText(h.Player.Root, "12,345");
+            Assert.That(field, Is.Not.Null, key + ": DPS summary must be drawn in chat");
+            Assert.That(field.htmlText, Does.Contain("<B>").Or.Contain("<b>"), key + ": bold tag preserved in htmlText");
+            int idx = field.Text.IndexOf("1. Alpha", StringComparison.Ordinal);
+            Assert.That(idx, Is.GreaterThanOrEqualTo(0), key + ": ranked row visible");
+            Assert.That(Rt.ToBoolean(field.getTextFormat(idx, idx + "1. Alpha".Length).bold), Is.True, key + ": ranked row rendered bold");
+        }
+
+        // 2. Arbitrary <b>bold</b> in party chat (type 7) stays escaped (shown literally, not bold)
+        c.Browser.OnUserChat(Line(7, "plain <b>NotBold</b> text", "Alpha"));
+        c.Browser.Process();
+        for (int i = 0; i < 5; i++) h.Player.Tick();
+        var rawBold = FindText(h.Player.Root, "<b>NotBold</b>");
+        Assert.That(rawBold, Is.Not.Null, "arbitrary <b> in party chat must stay escaped");
+
+        // 3. Same DPS notice sent on normal chat (type 0) stays escaped
+        string nonPartyNotice = BuildNotice("s_partydps");
+        c.Browser.OnUserChat(Line(0, nonPartyNotice, "Gamma"));
+        c.Browser.Process();
+        for (int i = 0; i < 5; i++) h.Player.Tick();
+        Assert.That(FindText(h.Player.Root, "<b>"), Is.Not.Null, "DPS notice markup outside party chat must stay escaped");
+
+        // 4. Forged DPS notice injecting an anchor or image tag inside a member name stays escaped
+        string forged = Ms2.Quest.ClientFormat.Format(t.Common("s_partydps_notice_history_prefix"), 12, 51, 32, mode0)
+            + Ms2.Quest.ClientFormat.Format(t.Common("s_partydps_notice_history_row"), 1, Markup, "99")
+            + Ms2.Quest.ClientFormat.Format(t.Common("s_partydps_notice_history_total_time"), "00:00:10");
+        c.Browser.OnUserChat(Line(7, forged, "Alpha"));
+        c.Browser.Process();
+        for (int i = 0; i < 5; i++) h.Player.Tick();
+        Assert.That(Foreign(h.Player.Root), Is.Empty, "forged DPS notice must never create a live link");
+
+        // 5. Player typing a DPS notice string into chat input escapes < and > on the send side (FUN_141842320)
+        string typed = MessengerController.Escape(BuildNotice("s_partydps"));
+        Assert.That(typed, Does.Not.Contain("<b>").And.Contain("&lt;b&gt;"));
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    [Test]
+    public void IsDpsNoticeAcceptsOnlyExactTemplateBoldStructure()
+    {
+        const string p = "<b>Meter - {3}</b> [{0:02d}:{1:02d}:{2:02d}]";
+        const string r = "[<b>{0}. {1}</b> — {2}]";
+        const string tt = " <b>Elapsed Time:</b> {0}";
+
+        // 0 rows, 1 row, 10 rows (with and without leading space before total_time)
+        Assert.That(PlayerText.IsDpsNotice("<b>Meter - Total Damage</b> [12:01:02]<b>Elapsed Time:</b> 00:00:10", p, r, tt), Is.True);
+        Assert.That(PlayerText.IsDpsNotice("<b>Meter - Total Damage</b> [12:01:02][<b>1. Hero</b> — 12,345] <b>Elapsed Time:</b> 00:00:10", p, r, tt), Is.True);
+        var tenRows = string.Concat(Enumerable.Range(1, 10).Select(i => $"[<b>{i}. P{i}</b> — {i * 100}]"));
+        Assert.That(PlayerText.IsDpsNotice($"<b>Meter - DPS</b> [01:02:03]{tenRows}<b>Elapsed Time:</b> 00:01:23", p, r, tt), Is.True);
+
+        // 11 rows, arbitrary <b>, injected link/img/font, trailing text, or non-plain template rejected
+        var elevenRows = tenRows + "[<b>11. P11</b> — 1100]";
+        Assert.That(PlayerText.IsDpsNotice($"<b>Meter - DPS</b> [01:02:03]{elevenRows}<b>Elapsed Time:</b> 00:01:23", p, r, tt), Is.False);
+        Assert.That(PlayerText.IsDpsNotice("<b>bold</b>", p, r, tt), Is.False);
+        Assert.That(PlayerText.IsDpsNotice("<b>Meter - Total Damage</b> [12:01:02][<b>1. <a href='event:externalWeb,x'>x</a></b> — 0]<b>Elapsed Time:</b> 00:00:10", p, r, tt), Is.False);
+        Assert.That(PlayerText.IsDpsNotice("<b>Meter - Total Damage</b> [12:01:02][<b>1. Hero</b> — 0]<b>Elapsed Time:</b> 00:00:10 <img src='x'/>", p, r, tt), Is.False);
+        Assert.That(PlayerText.IsDpsNotice("<b>Meter - Total Damage</b> [12:01:02]<b>Elapsed Time:</b> 00:00:10", "<b onclick='x'>Meter - {3}</b> [{0:02d}:{1:02d}:{2:02d}]", r, tt), Is.False);
+    }
+
+    [Test]
+    [GameData]
+    public void IsDpsNoticeMatchesAllSevenModesOnBothDataSets()
+    {
+        var t = HudTests.Model().Tables;
+        foreach (string key in new[] { "s_partydps", "s_chaosdps" })
+            for (int mode = 0; mode < 7; mode++)
+            {
+                string modeName = t.Common(BattleRecordManager.ModeKey(mode));
+                string notice = Ms2.Quest.ClientFormat.Format(t.Common(key + "_notice_history_prefix"), 9, 8, 7, modeName)
+                    + Ms2.Quest.ClientFormat.Format(t.Common(key + "_notice_history_row"), 1, "Hero", mode is 4 or 5 ? "75.00%" : "1,234")
+                    + Ms2.Quest.ClientFormat.Format(t.Common(key + "_notice_history_total_time"), "00:02:03");
+                Assert.That(PlayerText.IsDpsNotice(notice, t), Is.True, $"{key} mode {mode}: {notice}");
+            }
+    }
 }
