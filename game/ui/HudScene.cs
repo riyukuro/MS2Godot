@@ -1952,6 +1952,7 @@ public partial class HudScene : Node, IUiStageHost
                 RideeType = () => player?.Mount?.Data.Type ?? 0,
                 EventBuff = t => ownBuffs?.HasEnabledWithEventBuffType(t) == true,       // additionalcli_2.cpp:407
                 AdventureReached = () => AdventureLevelTable().IsReached((uint)hudModel.Player.AdventureLevel),   // vfunc_141 = m_n1208, the prestige level
+                FishingAllowed = () => Ms2Godot.Net.LiveSession.Instance?.Fishing.Fishing == true,                // CFishingManager::FUN_140954150
                 Instrument = () => instrumentManager is { Performing: true, Remote: false } ? (instrumentManager.Ensemble ? 2 : 1) : 0,
                 FirstUseRedMerat = id => SmartPushTable.IsFirstUseRedMerat(id, hudModel.IsFeatureEnabled(0x10c)),
                 GetAutoFishingCount = () => fishingAutoCount,
@@ -1963,6 +1964,9 @@ public partial class HudScene : Node, IUiStageHost
                 IsSystemShopOpen = () => SystemShopDialogOpen,
                 OpenSystemShopMode5 = () => OpenSystemShopDialog(5),
                 CloseSystemShop = CloseSystemShopDialog,
+                CanPayMerat = (price, firstUseRed) => SmartPushManager.CanPayMeratBalance(
+                    hudModel.Player, hudModel.HasLocalPlayer, hudModel.IsFeatureEnabled(Ms2.Ui.Feature.RedMerat), price, firstUseRed),
+                CanPayMeso = price => SmartPushManager.CanPayMesoBalance(hudModel.Player, hudModel.HasLocalPlayer, price),
                 ShowLackMerat = () => SmartPushNotices.ShowLackMeratAsk(),
                 ShowLackMeso = () => SystemNoticeText(hudModel.Tables.Common(0x34)),
                 ShowSystemNotice = SystemNoticeText,

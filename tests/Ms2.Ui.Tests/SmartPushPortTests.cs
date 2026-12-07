@@ -271,6 +271,85 @@ public sealed class SmartPushPortTests
         Assert.That(used, Is.EqualTo(new[] { 20000999 }));
     }
 
+    [Test]
+    public void MoneyPath_FailsClosedOnNullWalletAndNeverFallsThroughOnEmptyPackagesOrNullProbes()
+    {
+        // Empty package table + null probes: AutoFishing, AutoPlayInstrument, AutoMining, AutoMiningBuff must send nothing
+        var noPkgTable = new SmartPushTable(XDocument.Parse(PushXml), _ => true);
+        var boxes = new List<MessageBoxData>();
+        var sent = new List<(int Id, int Pkg, bool AutoRenew)>();
+        var notices = new SmartPushNotices(noPkgTable, k => k, (_, _) => "")
+        {
+            ShowBox = boxes.Add,
+            SendAnswer = (id, pkg, auto) => sent.Add((id, pkg, auto)),
+        };
+        var mgrNoPkg = new SmartPushManager(noPkgTable, notices, k => k, new SmartPushField { HasPlayer = () => true });
+        mgrNoPkg.OnPushClicked(1); // AutoFishing with 0 packages
+        mgrNoPkg.OnPushClicked(4); // AutoPlayInstrument with 0 packages
+        mgrNoPkg.OnPushClicked(5); // AutoMining with null nearby probes
+        mgrNoPkg.OnPushClicked(7); // AutoMiningBuff with null buff probe
+        Assert.That(boxes, Is.Empty);
+        Assert.That(sent, Is.Empty);
+
+        // Null CanPayMerat / CanPayMeso fails closed on both click confirm and vfunc_2 auto-renewal
+        var pkgTable = MakeTable();
+        int lackMerat = 0, lackMeso = 0, fishCount = 2;
+        bool fishBuff = true;
+        var notices2 = new SmartPushNotices(pkgTable, k => k, (_, _) => "")
+        {
+            ShowBox = boxes.Add,
+            SendAnswer = (id, pkg, auto) => sent.Add((id, pkg, auto)),
+        };
+        var fieldNullWallet = new SmartPushField
+        {
+            HasPlayer = () => true,
+            FishingAllowed = () => true,
+            EventBuff = t => t == 1 && fishBuff,
+            GetAutoFishingCount = () => fishCount,
+            SetAutoFishingCount = n => fishCount = n,
+            ShowLackMerat = () => lackMerat++,
+            ShowLackMeso = () => lackMeso++,
+            FormatCommon = (_, _) => "",
+        };
+        var mgrNull = new SmartPushManager(pkgTable, notices2, k => k, fieldNullWallet) { Strip = new FakeStrip() };
+        mgrNull.OnPushClicked(1);
+        Assert.That(boxes, Has.Count.EqualTo(1));
+        boxes[0].ClickedTag = "true,1"; // merat package (index 0)
+        boxes[0].Callback(0, boxes[0]);
+        Assert.That(sent, Is.Empty);
+        Assert.That(lackMerat, Is.EqualTo(1));
+        Assert.That(fishCount, Is.EqualTo(0));
+
+        boxes[0].ClickedTag = "true,2"; // meso package (index 1)
+        boxes[0].Callback(0, boxes[0]);
+        Assert.That(sent, Is.Empty);
+        Assert.That(lackMeso, Is.EqualTo(1));
+
+        // vfunc_2 auto-renewal with null wallet also refuses and zeroes count
+        fishCount = 2;
+        mgrNull.SelectPackage("AutoFishing", 0);
+        mgrNull.Update(100);
+        fishBuff = false;
+        mgrNull.Update(200);
+        Assert.That(sent, Is.Empty);
+        Assert.That(lackMerat, Is.EqualTo(2));
+        Assert.That(fishCount, Is.EqualTo(0));
+
+        // CanPayMeratBalance / CanPayMesoBalance check red merat first, then CurrencyWallet.Merat, and fail closed without player
+        var player = new PlayerState { Mesos = 50000, RedMerat = 100 };
+        player.MeratWallet[0] = 40;
+        player.MeratWallet[2] = 20; // total wallet merat = 60
+        Assert.That(SmartPushManager.CanPayMeratBalance(player, false, true, 50, true), Is.False);
+        Assert.That(SmartPushManager.CanPayMeratBalance(player, true, true, 100, true), Is.True, "red merat covers 100 when firstUseRedMerat + feature on");
+        Assert.That(SmartPushManager.CanPayMeratBalance(player, true, false, 100, true), Is.False, "RedMerat feature off ignores red merat");
+        Assert.That(SmartPushManager.CanPayMeratBalance(player, true, true, 100, false), Is.False, "firstUseRedMerat false ignores red merat");
+        Assert.That(SmartPushManager.CanPayMeratBalance(player, true, false, 60, false), Is.True, "wallet sum covers 60");
+        Assert.That(SmartPushManager.CanPayMeratBalance(player, true, false, 61, false), Is.False);
+        Assert.That(SmartPushManager.CanPayMesoBalance(player, false, 50000), Is.False);
+        Assert.That(SmartPushManager.CanPayMesoBalance(player, true, 50000), Is.True);
+        Assert.That(SmartPushManager.CanPayMesoBalance(player, true, 50001), Is.False);
+    }
+
     [Test, GameData]
     public void GameTables_LoadsAutoActionPricePackagesOnGameData()
     {

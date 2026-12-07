@@ -326,7 +326,24 @@ public sealed class SmartPushManager
     static int PackageCurrencyKind(SmartPushTable.PricePackage pkg) =>
         pkg == null ? 2 : pkg.Merat != 0 ? 2 : pkg.Meso != 0 ? 0 : 2;
 
-    /// <summary>CanPayPackagePrice (smartpush.cpp:530, :812): applies sale rate (price -= price * sale / 10000).</summary>
+    /// <summary>
+    /// CSmartPushAutoFishing::CanPayPackagePrice (@0x140dd07b0, smartpush.cpp:559-584) /
+    /// CSmartPushAutoPlayInstrument::CanPayPackagePrice (@0x140dd1ba0, :812-837) merat check via
+    /// CClientPlatformBase::vfunc_41 (ms2clientplatformbase.cpp:328, red merat when Feature.RedMerat is on)
+    /// and vfunc_40 (:316, CurrencyWallet.Merat). Fails closed when there is no local player.
+    /// </summary>
+    public static bool CanPayMeratBalance(PlayerState player, bool hasPlayer, bool redMeratFeature, long price, bool firstUseRedMerat)
+    {
+        if (!hasPlayer || player == null) return false;
+        if (firstUseRedMerat && redMeratFeature && player.RedMerat >= price) return true;
+        return Shop.CurrencyWallet.Merat(player) >= price;
+    }
+
+    /// <summary>Meso balance check (DAT_143ab2898 >= nPrice, smartpush.cpp:581, :834); fails closed without a local player.</summary>
+    public static bool CanPayMesoBalance(PlayerState player, bool hasPlayer, long price) =>
+        hasPlayer && player != null && player.Mesos >= price;
+
+    /// <summary>CanPayPackagePrice (smartpush.cpp:559, :812): applies sale rate (price -= price * sale / 10000); fails closed when wallet probe is null.</summary>
     bool CanPayPackage(SmartPushTable.PricePackage pkg, int pushId, uint sale)
     {
         if (pkg == null) return false;
@@ -334,13 +351,13 @@ public sealed class SmartPushManager
         {
             long price = pkg.Merat;
             if (sale != 0) price -= (price * (long)sale) / 10000;
-            return field.CanPayMerat?.Invoke(price, field.FirstUseRedMerat(pushId)) ?? true;
+            return field.CanPayMerat?.Invoke(price, field.FirstUseRedMerat(pushId)) ?? false;
         }
         if (pkg.Meso != 0)
         {
             long price = pkg.Meso;
             if (sale != 0) price -= (price * (long)sale) / 10000;
-            return field.CanPayMeso?.Invoke(price) ?? true;
+            return field.CanPayMeso?.Invoke(price) ?? false;
         }
         return true;
     }
@@ -416,8 +433,9 @@ public sealed class SmartPushManager
         if (p == null) return;
         if (p.Class == SmartPushNotices.PushClass.Toggle) { notices.Answer(p.Id, p.N1c, false); return; }
 
-        if (p.Data.Content == "AutoFishing" && table.GetPackageCount(field.AutoFishingPackageName()) > 0)
+        if (p.Data.Content == "AutoFishing")
         {
+            if (table.GetPackageCount(field.AutoFishingPackageName()) == 0) return;
             ShowAutoActionConfirm(p, field.AutoFishingPackageName(), "s_auto_action_fishing",
                 field.FormatCommon?.Invoke(0xc68, Array.Empty<object>()) ?? common("s_system_autofishing_extend"),
                 field.FirstUseRedMerat(1), field.Sale("AutoFishing"),
@@ -436,8 +454,9 @@ public sealed class SmartPushManager
                 });
             return;
         }
-        if (p.Data.Content == "AutoPlayInstrument" && table.GetPackageCount(field.AutoInstrumentPackageName()) > 0)
+        if (p.Data.Content == "AutoPlayInstrument")
         {
+            if (table.GetPackageCount(field.AutoInstrumentPackageName()) == 0) return;
             ShowAutoActionConfirm(p, field.AutoInstrumentPackageName(), "s_auto_action_play_instrument",
                 common("s_system_auto_play_instrument_extend"),
                 field.FirstUseRedMerat(4), field.Sale("AutoPlayInstrument"),
@@ -458,16 +477,15 @@ public sealed class SmartPushManager
         }
         if (p.Class == SmartPushNotices.PushClass.AutoInteraction)
         {
-            if (IsBuffItemContent(p.Data.Content) && field.FindBestBuffItemId != null)
+            if (IsBuffItemContent(p.Data.Content))
             {
-                ShowBuffItemConfirm(p);
-                return;
+                if (field.FindBestBuffItemId != null) ShowBuffItemConfirm(p);
             }
-            if (!IsBuffItemContent(p.Data.Content) && (field.FindNearbyGatheringRecipe != null || field.FindNearbyFunctionCubeRecipe != null))
+            else if (field.FindNearbyGatheringRecipe != null || field.FindNearbyFunctionCubeRecipe != null)
             {
                 ShowAutoInteractionConfirm(p);
-                return;
             }
+            return;
         }
 
         if (p.Data.RequireMerat == 0) { notices.Answer(p.Id, p.N1c, false); return; }

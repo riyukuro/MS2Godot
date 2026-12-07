@@ -439,8 +439,14 @@ public class MessageBoxTests
     {
         // CSmartPush::vfunc_3 (smartpush.cpp:296-301): yes / no; only yes answers (FUN_140dcf800)
         var (h, c) = Load();
-        var (m, _, _, sent, boxes) = SmartPushTests.Mgr();
-        m.OnPushClicked(2);                       // the AutoMining row costs 300 merat
+        var t = new SmartPushTable(System.Xml.Linq.XDocument.Parse(
+            "<ms2><push id='2' content='SafeWaterRiding' actionType='additionalEffect' actionValue='70000002' requireMerat='300' imgPath='w.png'/></ms2>"),
+            _ => true);
+        var sent = new List<(int, int, bool)>();
+        var boxes = new List<MessageBoxData>();
+        var n = new SmartPushNotices(t, k => k, (_, _) => "") { SendAnswer = (i, k, a) => sent.Add((i, k, a)), ShowBox = boxes.Add };
+        var m = new SmartPushManager(t, n, k => k, new SmartPushField());
+        m.OnPushClicked(2);                       // SafeWaterRiding costs 300 merat: base vfunc_3 0x20 box
         Assert.That(boxes.Count, Is.EqualTo(1));
         MessageBoxQueue.Show(boxes[0]);
         h.Player.Tick();

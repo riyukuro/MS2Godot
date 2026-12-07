@@ -211,13 +211,23 @@ public class SmartPushTests
     [Test]
     public void ClickAnswersAFreePushAndAsksForAPricedOne()
     {
-        var (m, _, _, sent, boxes) = Mgr();
-        m.Get(6).N1c = 4;
-        m.OnPushClicked(6);                      // RequireMerat 0: vfunc_5(false) (smartpush.cpp:290)
-        Assert.That(sent, Is.EqualTo(new[] { (6, 4, false) }));
+        // Base CSmartPush::vfunc_3 (SafeRiding free, SafeWaterRiding priced) and Toggle (SafeWaterRidingToggle)
+        var t = new SmartPushTable(XDocument.Parse("<ms2>" +
+            "<push id='1' content='SafeRiding' actionType='additionalEffect' actionValue='70000001' requireMerat='0' imgPath='x.png'/>" +
+            "<push id='2' content='SafeWaterRiding' actionType='additionalEffect' actionValue='70000002' requireMerat='300' imgPath='w.png'/>" +
+            "<push id='5' content='SafeWaterRidingToggle' actionType='additionalEffect' actionValue='70000005'/>" +
+            "</ms2>"), _ => true);
+        var sent = new List<(int, int, bool)>();
+        var boxes = new List<MessageBoxData>();
+        var n = new SmartPushNotices(t, k => k, (_, _) => "") { SendAnswer = (i, c, a) => sent.Add((i, c, a)), ShowBox = boxes.Add };
+        var m = new SmartPushManager(t, n, k => k, new SmartPushField());
+
+        m.Get(1).N1c = 4;
+        m.OnPushClicked(1);                      // RequireMerat 0: vfunc_5(false) (smartpush.cpp:290)
+        Assert.That(sent, Is.EqualTo(new[] { (1, 4, false) }));
         m.OnPushClicked(5);                      // the toggle (:2a80) answers whatever it costs
         Assert.That(sent.Count, Is.EqualTo(2));
-        m.OnPushClicked(2);                      // AutoMining row costs 300 merat: STILL-OPEN class box, base path used
+        m.OnPushClicked(2);                      // SafeWaterRiding costs 300 merat: type 0x20 confirm box
         Assert.That(sent.Count, Is.EqualTo(2));
         Assert.That(boxes.Count, Is.EqualTo(1));
         Assert.That(boxes[0].Type, Is.EqualTo(0x20));
