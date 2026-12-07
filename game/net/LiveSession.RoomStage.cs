@@ -53,7 +53,12 @@ public partial class LiveSession
         if (!m.Create) { SetStage(null); GD.Print("live: dungeon stage cleared"); StageChanged?.Invoke(); return; }
         var t = Ms2.Ui.GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage);
         var stage = new RoomStageDungeonCli(unchecked((uint)m.RoomId), m.Stage, m.Flag, t.DungeonRooms, t.DungeonMissions);
-        stage.GaveUp += () => SystemNoticeSink?.Invoke(MessageBoxData.CommonByKey("s_party_notify_dungeon_giveup") ?? "");   // OnGiveUp (@0x140c9d670): FUN_1412751b0 type 0x14
+        // OnGiveUp (@0x140c9d670, roomstagedungeoncli.cpp:201-204): FUN_1412751b0(text, 0x14), a system chat line only, no banner
+        stage.GaveUp += () =>
+        {
+            string text = MessageBoxData.CommonByKey("s_party_notify_dungeon_giveup");
+            if (!string.IsNullOrEmpty(text)) Ms2Godot.Ui.HudScene.ChatLog.AddSystemLine(text, TalkKind.SystemNotice);
+        };
         SetStage(stage);
         GD.Print($"live: dungeon stage created room {m.RoomId} stage {m.Stage} flag {m.Flag} known room {stage.Room != null}");
         StageChanged?.Invoke();
