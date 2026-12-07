@@ -59,6 +59,7 @@ public partial class LiveSession
         int passed = 0;
         foreach (var row in rows)
         {
+            if (!IsInstanceValid(hud)) { check($"{step}: the hud was freed (disconnected) before row {row.Room}", false); break; }
             var t0 = DateTime.UtcNow;
             int? home = FieldId;
             GD.Print($"live: dsweep row {row.Room} begin (type {row.Type}, from field {home})");
@@ -185,8 +186,12 @@ public partial class LiveSession
             }
             finally
             {
+                // the handlers go first: a lost session frees the hud, and the calls below must not keep them hung on the session
+                RoomDungeonErrorReceived -= OnErr; DungeonMatchErrorReceived -= OnMatchErr; RoomTimerReceived -= OnTimer;
+                ShadowExpeditionReceived -= OnScore; DungeonRewardReceived -= OnReward; DungeonClosingPhotoReceived -= OnPhoto; FieldEntered -= OnField;
                 // 5. leave: the system menu's leave field box, its countdown, RequestMoveField 1; a GM warp home when that fails
-                if (FieldId != home)
+                if (!IsInstanceValid(hud)) { if (broke == "") broke = "session: the hud was freed (disconnected)"; }
+                else if (FieldId != home)
                 {
                     int? at = FieldId;
                     bool asked = hud.LeaveFieldScripted();
@@ -200,8 +205,6 @@ public partial class LiveSession
                     }
                     hud.CloseAllDialogsScripted();
                 }
-                RoomDungeonErrorReceived -= OnErr; DungeonMatchErrorReceived -= OnMatchErr; RoomTimerReceived -= OnTimer;
-                ShadowExpeditionReceived -= OnScore; DungeonRewardReceived -= OnReward; DungeonClosingPhotoReceived -= OnPhoto; FieldEntered -= OnField;
                 string result = broke == "" ? "pass" : "fail";
                 if (broke == "") passed++;
                 string photo = photos > 0 ? $"{photos} result {photoResult}" : "none";
