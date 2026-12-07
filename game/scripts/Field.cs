@@ -474,13 +474,14 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
                 System.Linq.Enumerable.Select(Net.EffectPreload.OwnCommonEffectKeys, common.CommonResource), own.Me.User?.JobCode ?? 0);
         }
         // the sounds of the field's npcs' effects (their spawn, hit, dead and skill effects, EffectPreload.NpcFiles), decoded
-        // ahead on a pool thread so an npc's first cast, hit or death does not decode its sound in that frame (the files are
-        // read and their events looked up on that thread too); an npc plays its effects' plain events (job code 0)
+        // ahead on the pool threads so an npc's first cast, hit or death does not decode its sound in that frame; the files are
+        // read on the pool too, and an npc that spawns later queues its own files (NpcLayer)
         if (Audio != null && EffectPreloader != null && packs != null)
         {
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            Audio.PredecodeEffectSounds(Ms2.Formats.World.EffectTable.For(packs), EffectPreloader.NpcFiles, 0);
-            GD.Print($"MS2Godot npc sounds queued: {EffectPreloader.NpcFiles.Count} effect files, {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms");
+            int files = EffectPreloader.NpcFiles.Count;
+            Audio.PredecodeNpcSounds(EffectPreloader);
+            GD.Print($"MS2Godot npc sounds queued: {files} effect files, {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms");
         }
         // feature 0x60 is FeatureTable.Names[0x5f], "MusicConcert" (CFieldData::FUN_1403756f0)
         if (Audio != null && packs != null)

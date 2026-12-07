@@ -39,6 +39,8 @@ public sealed partial class EffectPreload : Node
     readonly PackSet packs;
     readonly ModelBuilder mb;
     readonly EffectTable table;
+    /// <summary>The effect table its files are read from (shared per pack set, <see cref="EffectTable.For"/>).</summary>
+    public EffectTable Table => table;
     readonly NifCache.Lease lease;
     readonly SkillTable skills;
     readonly NpcTable npcTable;

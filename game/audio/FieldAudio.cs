@@ -1518,6 +1518,25 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         PredecodeEvents(into => table.SoundEvents(files, jobCode, jobOff, into, new HashSet<string>(StringComparer.OrdinalIgnoreCase)));
     }
 
+    /// <summary>The <see cref="Ms2Godot.Net.EffectPreload.NpcFiles"/> already handed to <see cref="PredecodeNpcSounds"/>.</summary>
+    int npcFilesQueued;
+
+    /// <summary>
+    /// <see cref="PredecodeEffectSounds"/> of the npc effect files <paramref name="preload"/> listed since the last call: the
+    /// field's npcs at its load, then an npc the field's list did not name as it spawns (NpcLayer, after
+    /// <see cref="Ms2Godot.Net.EffectPreload.AddNpc"/>), so its first cast or hit does not decode the sound in that frame either. An npc
+    /// plays its effects' plain events (job code 0). Nothing runs when no file was added.
+    /// </summary>
+    public void PredecodeNpcSounds(Ms2Godot.Net.EffectPreload preload)
+    {
+        var files = preload?.NpcFiles;
+        if (files == null || files.Count <= npcFilesQueued) return;
+        var added = new string[files.Count - npcFilesQueued];
+        for (int i = 0; i < added.Length; i++) added[i] = files[npcFilesQueued + i];
+        npcFilesQueued = files.Count;
+        PredecodeEffectSounds(preload.Table, added, 0);
+    }
+
     /// <summary>The events <see cref="PredecodeEvents"/>' lists named, and their pool time (ms), for the live check (written
     /// by <see cref="PredecodeWork"/>'s thread only).</summary>
     public int EventsListed { get; private set; }

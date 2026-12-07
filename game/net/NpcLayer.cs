@@ -565,6 +565,7 @@ public sealed partial class NpcLayer
         ActorAdded?.Invoke(n.ObjectId);            // WorldService::OnActorAdded: the field's effect nif of this id (m_848)
         Spawned++;
         Preload?.AddNpc(n.NpcId);                 // an npc the field's list did not name: its skill effects build a few ms per frame
+        FieldAudio.Instance?.PredecodeNpcSounds(Preload);   // and its effects' sounds decode ahead on the pool threads
         Added?.Invoke(i.Talk);
         TrackForTargetBar(n.ObjectId, i, row);
         // CNpc::vfunc_10 at OnObjectCreated, after the packet's vfunc_125(0): a hidden (dead) npc gets neither row effect
