@@ -89,6 +89,32 @@ public abstract class UiController
     /// minimap). The always-on ones never block the Esc and guide gates (FUN_141adcbb0's walk skips them).</summary>
     public virtual bool AlwaysOn => false;
 
+    /// <summary>
+    /// The narrowest stage, in stage units, the movie's dialog fits on; 0 when the movie places itself on any stage. A
+    /// movie authored as one full-screen dialog centers that dialog on the stage (Align CENTER), so on a stage narrower
+    /// than the dialog both of its edges are drawn off the window. The client draws every game movie with the one UI
+    /// scale option (FUN_141276490's second argument, set back to 1 for the mini-game sub-scenes by UISceneGamePlay
+    /// vfunc_49, uiscenegame.cpp:1043), and so clips such a dialog too; this is a deviation from it, see
+    /// <see cref="StageOption"/>.
+    /// </summary>
+    public virtual float MinStageWidth => 0f;
+
+    /// <summary>
+    /// The UI scale option the movie is drawn with, given the window width, the client's viewport factor for it at
+    /// option 1 (FUN_141276490) and the player's UI scale option (GameOption Interface.UIScale): that option, or for a
+    /// movie with a <see cref="MinStageWidth"/> whose stage would be narrower at it, the option whose stage is that wide.
+    /// The option scales the stage the same way the client's UI scale option does (the viewport factor times the
+    /// option), so the movie is drawn smaller as a whole and lays itself out as authored; nothing is moved. The movie's
+    /// stage is the viewport (window + 2) at that scale, truncated (Stage.stageWidth); half a stage unit more keeps the
+    /// truncated width at the full minimum.
+    /// </summary>
+    public float StageOption(float windowW, float viewportFactor, float baseOption = 1f)
+    {
+        if (MinStageWidth <= 0f) return baseOption;
+        float w = (windowW + 2f) * viewportFactor;
+        return w * baseOption >= MinStageWidth ? baseOption : (MinStageWidth + 0.5f) / w;
+    }
+
     /// <summary>UIDialog IsFlagSet(1): the dialog is not closable. Esc passes it by (UIDialog::vfunc_13, uidialog.cpp:848) and
     /// so do the field Esc's open-dialog test and CloseAllDialogs (FUN_141274df0, CUIService::IsDialogClosable,
     /// uiservice.cpp:1001). The ctors that set it override this.</summary>

@@ -30,6 +30,13 @@ public sealed class BlueMarbleGameDialogController : UiController
     /// <summary>The ctor: SetTweenEnabled(1), SetFlag(0, 1).</summary>
     protected override bool TweenEnabled => true;
     public override bool AlwaysOn => true;
+    /// <summary>
+    /// The movie is one 1920 x 1200 dialog (its background is the stage's full 1920 x 1200) that alignment() centers on
+    /// the stage, with the lap reward panel 20 units from its left edge and the exit button at its right edge. On a stage
+    /// narrower than 1880 (a 1280 x 720 window gives 1837) the panel starts left of the window, so the movie is drawn
+    /// with a stage at least 1920 wide.
+    /// </summary>
+    public override float MinStageWidth => 1920f;
 
     int position, freeDice, consumeItemId, consumeItemCount;   // m_nPosition, m_nFreeDice, m_nConsumeItemId, m_nConsumeItemCount
     bool idle = true;                                           // m_bIdle
