@@ -141,7 +141,7 @@ public partial class HudScene
             InviteLine = name => { ChatLog.AddInvitePartyLine(name); return true; },    // FindMessengerBrowser(0x4e61) is always up here
             DungeonName = id => tables.FieldEnteranceName(id),
             OpenMeratMarket = () => OpenMeratMarket(),                                          // CUIService::FUN_141add880 (uiservice.cpp:1437)
-            MeratMarketOpen = () => MeratMarketDialog != null,
+            SearchMeratMarket = search => OpenMeratMarketSearch(search),                        // UIMeratMarketDialog::SearchByText (uimeratmarketdialog.cpp:6551)
         };
         if (live != null) live.DungeonRoomName = id => tables.FieldEnteranceName(id);          // CStringTable::FUN_141811980(0x14, id): reward notice kind 4
         Action<Ms2.Net.Packets.DungeonMatchError> matchError = notices.OnDungeonMatchError;
