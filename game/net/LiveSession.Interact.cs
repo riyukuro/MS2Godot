@@ -632,8 +632,9 @@ public partial class LiveSession
     /// 0x0B and 0x0C then run FUN_14122c460 (the pet's bar, and 0x0B's eat or play notice).
     /// STILL-OPEN: the dialogs of the sub-kinds (the object store is UIObjectStoreDialog; the trigger editor, cube sub scene,
     /// home password and summon have no port), the furniture state 0x29 and the web browser; each is logged. The home-made
-    /// modes (9, 10) have no cube subclass here and are logged as read; so is 0x0D, whose notice (ShowNoticeOnce) needs the
-    /// nest's near flag m_bNotice of its update and use check (not ported).
+    /// modes (9, 10) have no cube subclass here and are logged as read. 0x0D (:2581-2597) of the own pc shows the nest's error
+    /// notice once per approach (<see cref="Ms2.Ui.FunctionCubes.NurtureError"/>); the use check FUN_14122bda0, which also
+    /// handles m_bNotice, is not ported.
     /// </summary>
     void OnFunctionCube(Ms2.Net.Wire.RawPacket p)
     {
@@ -662,6 +663,13 @@ public partial class LiveSession
             case Ms2.Net.Packets.FunctionCubeKind.NurtureRecords:
                 OnNurtureRecords(cubes, m);
                 return;
+            case Ms2.Net.Packets.FunctionCubeKind.NurtureError:
+            {
+                // :2584-2589: the own pc's character id against the owner, then the nest of the id → ShowErrorNotice
+                string text = OwnPlayer != null && m.Owner == CharacterId ? ShowNurtureNotice(cubes.NurtureError(m.CubeId, m.Error)) : null;
+                if (LiveCheck) GD.Print($"live: function cube nurture error {m.Error} {m.CubeId} owner {m.Owner}{(m.Owner == CharacterId ? " (own)" : "")}: {(text != null ? $"notice '{text}'" : "no notice")}");
+                return;
+            }
             default:
                 ReadNotApplied("FunctionCube", m.Mode);
                 return;
@@ -686,14 +694,36 @@ public partial class LiveSession
                 CubeMap.Owner == OwnAccountId, rec.Eaten.Count, rec.Played.Count,
                 (uint) (k?.Int("NurturingEatMaxCount", 6) ?? 6), (uint) (k?.Int("NurturingPlayMaxCount", 2) ?? 2));
         }
-        string text = null;
-        if (n is { } notice && MessageBoxData.CommonByKey(notice.Key) is { Length: > 0 } f)
+        string text = ShowNurtureNotice(n);
+        if (LiveCheck) GD.Print($"live: function cube nurture mode {m.Mode} {m.CubeId}: fed {rec.Eaten.Count} played {rec.Played.Count}{(text != null ? $", notice '{text}'" : "")}");
+    }
+
+    /// <summary>A nest notice's text (the common string, with the npc name and the counts when asked) through
+    /// ShowSystemNotice(text, 1, 1); null when none.</summary>
+    string ShowNurtureNotice(Ms2.Ui.FunctionCubes.NurtureNotice? n)
+    {
+        if (n is not { } notice || MessageBoxData.CommonByKey(notice.Key) is not { Length: > 0 } f) return null;
+        string text = f;
+        if (notice.Named)
         {
             string name = NpcTalk.NpcDisplayName(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), notice.NpcId);
             text = notice.Counted ? Ms2.Quest.ClientFormat.Format(f, name, notice.Done, notice.Max) : Ms2.Quest.ClientFormat.Format(f, name);
-            SystemNoticeSink?.Invoke(text);
         }
-        if (LiveCheck) GD.Print($"live: function cube nurture mode {m.Mode} {m.CubeId}: fed {rec.Eaten.Count} played {rec.Played.Count}{(text != null ? $", notice '{text}'" : "")}");
+        SystemNoticeSink?.Invoke(text);
+        return text;
+    }
+
+    /// <summary>The near constant of the nests' update (m_near, MasteryObjectInteractionDistance), read once.</summary>
+    float? nestNear;
+
+    /// <summary>FunctionCubeService::OnTick's nest part (CNurturingCubeObject::vfunc_3, <see cref="Ms2.Ui.FunctionCubes.TickNests"/>):
+    /// only with the own pc in the field.</summary>
+    void TickNests()
+    {
+        if (player == null || !IsInstanceValid(player) || FieldCubeCells()?.Functions is not { } cubes) return;
+        nestNear ??= Constants()?.Float("MasteryObjectInteractionDistance", 300f) ?? 300f;
+        var g = player.GlobalPosition;
+        cubes.TickNests(new System.Numerics.Vector3(g.X, -g.Z, g.Y), nestNear.Value);   // FieldPortals.ToMs2
     }
 
     /// <summary>A bank cube's use reply asked for its store (OpenSubKindDialog case 4, OpenObjectStore); the HUD opens it.</summary>

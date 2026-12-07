@@ -23,7 +23,7 @@ namespace Ms2.Ui;
 /// STILL-OPEN: the cube entities and their sequence playback (no placed cube has a model here; <see cref="Cube.Sequence"/>
 /// and <see cref="Cube.Sound"/> say what would play), the camera modes of UpdateCameraEffect (@0x141227950), the collision
 /// groups (FUN_141227cd0), the forbid flags' notices (FUN_141227dd0 @0x141227dd0), the home-made, nurturing and notice cube
-/// subclasses' own fields beyond the nurturing record and pet (<see cref="Nurturing"/>), and the furniture state 0x29
+/// subclasses' own fields beyond the nurturing record, pet and near flags (<see cref="Nurturing"/>), and the furniture state 0x29
 /// (StateUseFurnitureData).
 /// </summary>
 public sealed class FunctionCubes
@@ -94,6 +94,11 @@ public sealed class FunctionCubes
         public long MaxGrowth;
         /// <summary>m_spPet, null until a level's npc is found.</summary>
         public Pet Pet { get; internal set; }
+        /// <summary>m_bNear: the own pc was nearer than the near constant at the last update (vfunc_3, <see cref="TickNests"/>).</summary>
+        public bool Near { get; internal set; }
+        /// <summary>m_bNotice: set when the pc comes near, cleared when it walks away or a notice shows (ShowNoticeOnce
+        /// @0x14122d2a0): one error notice per approach.</summary>
+        public bool Notice { get; internal set; }
     }
 
     /// <summary>The nest's pet (CubeSpawnObject, cubespawnobject.cpp), as SpawnPet (@0x14122cbc0, :2113-2134) makes it:
@@ -131,6 +136,8 @@ public sealed class FunctionCubes
 
     readonly Dictionary<string, Cube> cubes = new(StringComparer.Ordinal);
     readonly Dictionary<string, Cube> pending = new(StringComparer.Ordinal);
+    /// <summary>The nests among <see cref="cubes"/>, so the per-frame near check walks only them.</summary>
+    readonly List<Cube> nests = new();
 
     public int Count => cubes.Count;
     public int PendingCount => pending.Count;
@@ -200,7 +207,9 @@ public sealed class FunctionCubes
             SetState(c, old.State, false);
             if (c.Nurture != null && old.Nurture != null) TakeNurture(c, old.Nurture);
         }
+        if (cubes.TryGetValue(c.Id, out var was) && was.Nurture != null) nests.Remove(was);
         cubes[c.Id] = c;
+        if (c.Nurture != null) nests.Add(c);
         Added?.Invoke(c);
     }
 
@@ -291,6 +300,7 @@ public sealed class FunctionCubes
     public bool Remove(string id)
     {
         if (!cubes.Remove(id, out var c)) return false;
+        if (c.Nurture != null) nests.Remove(c);
         Removed?.Invoke(c);
         if (c.Nurture?.Pet is { } pet)
         {
@@ -379,8 +389,53 @@ public sealed class FunctionCubes
         owner == ownCharacterId && cubes?.Find(id) is { Kind: 0xd, Nurture: not null };
 
     /// <summary>The notice FUN_14122c460 shows: the key (a common string, formatted with the pet's npc name and, unless
-    /// <see cref="Counted"/> is false, the day's count and its maximum).</summary>
-    public readonly record struct NurtureNotice(string Key, int NpcId, bool Counted, uint Done, uint Max);
+    /// <see cref="Counted"/> is false, the day's count and its maximum). <see cref="Named"/> false: the common string as it is.</summary>
+    public readonly record struct NurtureNotice(string Key, int NpcId, bool Counted, uint Done, uint Max, bool Named = true);
+
+    /// <summary>
+    /// FunctionCubeService::OnTick (@0x141230950, :2347-2353) runs vfunc_3 of every cube; the nest's part
+    /// (CNurturingCubeObject::vfunc_3 @0x14122b870, :1847-1870), with a local player: near is the pc (<paramref name="pc"/>,
+    /// MS2 coordinates) closer than <paramref name="near"/> (the m_near constant); a change sets m_bNear and m_bNotice to it.
+    /// No allocation.
+    /// STILL-OPEN: the day reset of the same update (FUN_14122d190: m_nF4 0, m_nTime the server time) and MyPC's
+    /// IsDailyRecordStale / ResetDailyRecords.
+    /// </summary>
+    public void TickNests(Vector3 pc, float near)
+    {
+        for (int i = 0; i < nests.Count; i++)
+        {
+            var n = nests[i].Nurture;
+            bool now = Vector3.Distance(pc, nests[i].Position) < near;
+            if (n.Near == now) continue;
+            n.Near = now;
+            n.Notice = now;
+        }
+    }
+
+    /// <summary>
+    /// FUN_14122f270 mode 0x0D (:2581-2597, the caller checks the own pc and owner) → ShowErrorNotice (@0x14122c7b0): the nest of
+    /// the id, error 1 "s_error_nurturing_invalid_item" (as it is), 2 "s_error_nurturing_eat_maxcount", 3
+    /// "s_error_nurturing_play_maxcount" and 4 "s_error_nurturing_invalid_play" (formatted with the level's npc, GetPetNpcId
+    /// @0x14122c410: pluralNpcID of m_nLevel, else 0); shown once (ShowNoticeOnce @0x14122d2a0): only with m_bNotice, which
+    /// it clears. Null for no notice.
+    /// </summary>
+    public NurtureNotice? NurtureError(string id, int error)
+    {
+        if (Find(id) is not { Kind: 0xd, Nurture: { } n } c) return null;
+        string key = error switch
+        {
+            1 => "s_error_nurturing_invalid_item",
+            2 => "s_error_nurturing_eat_maxcount",
+            3 => "s_error_nurturing_play_maxcount",
+            4 => "s_error_nurturing_invalid_play",
+            _ => null,
+        };
+        if (key == null || !n.Notice) return null;
+        n.Notice = false;
+        if (error == 1) return new NurtureNotice(key, 0, false, 0, 0, Named: false);
+        int npc = c.Data?.Nurture?.PluralNpcIds.TryGetValue((short)n.Level, out int v) == true ? v : 0;
+        return new NurtureNotice(key, npc, false, 0, 0);
+    }
 
     /// <summary>
     /// FUN_14122c460(nMode) (@0x14122c460): with the nest's pet, its bar again (FUN_140a4f230(m_nE0, m_nE8), <see cref="NurtureChanged"/>);
