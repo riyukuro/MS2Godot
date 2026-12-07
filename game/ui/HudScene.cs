@@ -5506,12 +5506,12 @@ public partial class HudScene : Node, IUiStageHost
         var p = hudModel.Player;
         // PC::GetWeaponAction: the action PC::UpdateWeaponAction (pc.cpp:2838) picks for the own hands, offline the fixture
         // character's. Its hands are the layer 5 item, else FUN_141655ee0(slot, 1), the layer 0 item for a PC with no clone;
-        // the equips here are layer 0, the held item layer 5.
+        // the equips hold layers 0 and 1 (WornEquips.Hand takes the layer 0 one), the held item is layer 5.
         // STILL-OPEN: the equips are FieldAddUser's (no ItemPutOn / ItemPutOff yet), so a weapon
         // change does not reach the slots.
         weaponActions ??= assets.Table("table/weaponaction.xml") is { } wa ? Ms2.Ui.Skills.WeaponActionTable.Load(wa) : Ms2.Ui.Skills.WeaponActionTable.Empty;
         var me = live != null ? live.Me : OfflineMe();
-        Ms2.Net.Packets.EquipItem Hand(int slot) => me.Equips?.FirstOrDefault(e => (int)e.Slot == slot);
+        Ms2.Net.Packets.EquipItem Hand(int slot) => Ms2.Net.Packets.WornEquips.Hand(me.Equips, slot, Ms2Godot.Net.LiveSession.WornLayer);
         var world = new Ms2.Ui.Skills.SlotWorld
         {
             Tables = tables, ItemData = hudModel.Tables.Items.Get, Jobs = slotJobs, HasPc = hudModel.HasLocalPlayer,

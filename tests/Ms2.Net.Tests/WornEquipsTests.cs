@@ -18,6 +18,16 @@ public class WornEquipsTests {
         Assert.That(g.Select(e => e.Uid), Is.EquivalentTo(new long[] { 2, 3 }));
     }
 
+    [Test] public void TheHandIsTheLayerZeroItemOfTheSlotNotItsSkin() {
+        // a layer 1 skin over the right hand weapon, listed after it (as PutOn inserts it), and listed before it
+        IReadOnlyList<EquipItem> after = new[] { It(15000001, 1, EquipSlot.RH), It(25000001, 2, EquipSlot.RH) };
+        IReadOnlyList<EquipItem> before = new[] { It(25000001, 2, EquipSlot.RH), It(15000001, 1, EquipSlot.RH) };
+        Assert.That(WornEquips.Hand(after, (int)EquipSlot.RH, Layer)?.Uid, Is.EqualTo(1));
+        Assert.That(WornEquips.Hand(before, (int)EquipSlot.RH, Layer)?.Uid, Is.EqualTo(1));
+        Assert.That(WornEquips.Hand(new[] { It(25000001, 2, EquipSlot.RH) }, (int)EquipSlot.RH, Layer), Is.Null);
+        Assert.That(WornEquips.Hand(after, (int)EquipSlot.LH, Layer), Is.Null);
+    }
+
     [Test] public void AnOutfitLayerItemSitsAfterTheGearSoItIsTheOneShown() {
         var (g, o) = Lists(It(11, 1, EquipSlot.CL));
         WornEquips.PutOn(ref g, ref o, new ItemPutOn(5, 2, It(14, 4, EquipSlot.CL)), Layer);

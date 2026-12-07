@@ -48,6 +48,18 @@ public static class WornEquips
         return item.Slot;
     }
 
+    /// <summary>The worn item of a hand slot that PC::UpdateWeaponAction (pc.cpp:2838-2964) and GetNormalAttackSkillId read when
+    /// no held item fills it: FUN_141655ee0(slot, 1), the layer 0 item of the slot. The gear list holds layers 0 and 1 (a
+    /// layer 1 weapon skin sits after the weapon), so the first item of the slot whose layer is 0; null when there is none.
+    /// An item without a model preset (<paramref name="wornLayer"/> null) counts as layer 0, as the put-on keeps it.</summary>
+    public static EquipItem Hand(IReadOnlyList<EquipItem> equips, int slot, Func<int, int?> wornLayer)
+    {
+        if (equips == null) return null;
+        for (int k = 0; k < equips.Count; k++)
+            if ((int)equips[k].Slot == slot && (wornLayer(equips[k].Id) ?? 0) == 0) return equips[k];
+        return null;
+    }
+
     /// <summary>Whether an item of that uid is worn (PC::FUN_141655b80 finds it), with or without a model preset.</summary>
     public static bool IsWorn(IReadOnlyList<EquipItem> equips, IReadOnlyList<EquipItem> outfit2, long uid) =>
         (equips ?? Array.Empty<EquipItem>()).Concat(outfit2 ?? Array.Empty<EquipItem>()).Any(e => e.Uid == uid);
