@@ -1106,16 +1106,12 @@ public sealed partial class NpcTalk : Node
         }
         if (side == null)
         {
-            if (reload) OpenWindow(npc, buttonSet, talkQuests.ToList());     // ReloadScript's SetSubScene(0x6200031) (:1570), modes 8 and 9 only
-            else
-            {
-                // mode 2 (FUN_141b204d0 @0x141b204d0, :1542-1560) shows the page in the window as it is: the take-boat page unloaded
-                // it (UITalkCinematic::vfunc_3, m_nLoaded = 0), ShowPage returns 0 and the talk ends with NpcTalk 0, no window
-                GD.Print($"talk: type {flags} script {scriptId} page {page}: the window is unloaded, the talk ends");
-                liveTalking = null;
-                live.TalkNpcId = 0;
-                live.SendTalk(new NpcTalkEndRequest());
-            }
+            // mode 2 (FUN_141b204d0 @0x141b204d0, :1542-1560) shows the page in the window as it is: the take-boat page unloaded
+            // it (UITalkCinematic::vfunc_3, m_nLoaded = 0), ShowPage returns 0 and the talk ends with NpcTalk 0, no window
+            GD.Print($"talk: type {flags} script {scriptId} page {page}: the window is unloaded, the talk ends");
+            liveTalking = null;
+            live.TalkNpcId = 0;
+            live.SendTalk(new NpcTalkEndRequest());
             return;
         }
         side.Flags = flags;
@@ -1134,14 +1130,12 @@ public sealed partial class NpcTalk : Node
     {
         if (script == null) { GD.Print($"talk: reload of script {scriptId}: not in the client's scripts, nothing opens"); return; }
         if (page >= script.Contents.Count) { GD.Print($"talk: reload of script {scriptId} page {page}: past the script's {script.Contents.Count} page(s), nothing shown"); return; }
-        if (window != null && side is { IsLoaded: true, Talking: true })
-        {
-            side.Flags = flags;
-            side.QuestIds.Clear(); side.QuestIds.AddRange(talkQuests);
-            return;
-        }
-        if (window != null) { keepTalkingAfterTeardown = true; Teardown(); }
-        OpenWindow(npc, buttonSet, talkQuests.ToList());
+        TalkReload.Apply(
+            ref script, ref specialNpc, page, script.Contents.Count,
+            window != null, side?.IsLoaded ?? false, side?.Talking ?? false,
+            () => { side.Flags = flags; side.QuestIds.Clear(); side.QuestIds.AddRange(talkQuests); },
+            () => { keepTalkingAfterTeardown = true; Teardown(); },
+            () => OpenWindow(npc, buttonSet, talkQuests.ToList()));
     }
 
     /// <summary>FUN_141b70ea0 for an illust path (./Data/Resource/Image/...): the image is in the data.</summary>

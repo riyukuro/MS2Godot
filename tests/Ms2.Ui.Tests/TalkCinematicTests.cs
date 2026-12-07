@@ -1081,4 +1081,33 @@ public class TalkCinematicTests
         Assert.That(Rt.ToString(h.Get(h.FindNamed("m_lNpc"), "illust")), Does.EndWith("maid_smile.dds"));
         Assert.That(rt.Errors, Is.Empty);
     }
+
+    /// <summary>
+    /// UITalkManager::ReloadScript (uitalkcinematic.cpp:983-1002, :1570-1575): tearing down a hidden/pending-teardown talk
+    /// window before reopening must keep the newly found script and special npc override (unloading the dialog via vfunc_3
+    /// does not clear UITalkManager::m_spScript or m_nSpecialNpc).
+    /// </summary>
+    [Test]
+    public void ReloadScriptOverHiddenWindowPreservesScriptAndSpecialNpcAcrossTeardown()
+    {
+        string script = "reloaded_script";
+        int specialNpc = 11000042;
+        bool toreDown = false;
+        string openedScript = null;
+        int openedSpecial = 0;
+
+        var action = TalkReload.Apply(
+            ref script, ref specialNpc, page: 0, pageCount: 1,
+            hasWindow: true, loaded: true, talking: false,
+            updateInPlace: () => Assert.Fail("hidden window must teardown and reopen"),
+            teardown: () => { toreDown = true; script = null; specialNpc = 0; },
+            open: () => { openedScript = script.ToUpperInvariant(); openedSpecial = specialNpc; });
+
+        Assert.That(action, Is.EqualTo(TalkReloadAction.TeardownAndOpen));
+        Assert.That(toreDown, Is.True);
+        Assert.That(openedScript, Is.EqualTo("RELOADED_SCRIPT"));
+        Assert.That(openedSpecial, Is.EqualTo(11000042));
+        Assert.That(script, Is.EqualTo("reloaded_script"));
+        Assert.That(specialNpc, Is.EqualTo(11000042));
+    }
 }
