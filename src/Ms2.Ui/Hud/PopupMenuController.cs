@@ -94,6 +94,9 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     public const int GroupMemberMenuKind = 6;
     /// <summary>The rankings window's member menu flags (uigamerankingdialog.cpp:278): 2.</summary>
     public const int RankingMemberFlags = 2;
+    /// <summary>UIMailListDialog::vfunc_28 "onRClickMailSender" (@0x1419e37d0, uimaillistdialog.cpp:992): mode 3, flags 0x50
+    /// (block + report), type 0, an empty info string.</summary>
+    public const int MailSenderFlags = 0x50;
     /// <summary>FUN_141a8ab90's Unk_PopupMenuInfo for a PC clicked in the field (uipartydialog.cpp:3776): mode 1 (placed beside
     /// the PC on screen), flags 0x3f3fe, type 1, an empty info string; PopUpMenu's own type 10.</summary>
     public const int FieldPcMode = 1, FieldPcFlags = 0x3f3fe, FieldPcType = 1;
@@ -378,6 +381,16 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         if (self == null) return;
         ApplyMenuInfo(PartySlotMode, 0, "");
         if (!OpenFromCharName(x, y, accountId, characterId, name, RankingMemberFlags)) ResetState();
+    }
+
+    /// <summary>UIMailListDialog::vfunc_28 "onRClickMailSender" (@0x1419e37d0, uimaillistdialog.cpp:989-993): FUN_141a7f090 with
+    /// the info (x, y, mode 3, flags 0x50 = block + report, type 0, ""), sender name, character id 0, account 0, menu type 0.</summary>
+    public void OpenForMailSender(float x, float y, string sender, PlayerState self)
+    {
+        ClosePopup();
+        if (self == null) return;
+        ApplyMenuInfo(PartySlotMode, 0, "");
+        if (!OpenFromCharName(x, y, 0, 0, sender, MailSenderFlags)) ResetState();
     }
 
     /// <summary>OpenFromCharName (:2537) through FUN_141a834e0 (:2686) with nMode 2 and nDir 1: the header is the name only (no

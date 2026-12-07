@@ -3,6 +3,7 @@ using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui.Items;
+using Ms2.Ui.Shop;
 
 namespace Ms2.Ui.Hud;
 
@@ -11,13 +12,13 @@ namespace Ms2.Ui.Hud;
 /// uimaillistdialog. The list is the player's mails (<see cref="MailBook"/>, CUserMail): tab 1 the player mails (kinds 1..3),
 /// any other tab the system mails (kinds 100..0x70) and the ad mails (200), 14 rows a page. The mail sends (read, take,
 /// delete; SendOp::Mail 0x2D) go through <see cref="Send"/>.
-/// STILL-OPEN: the send dialog (0x4e4a, onSendMail and onReply, with CBlockManager's block check 0xb), the sender popup
-/// (0x4e39, onRClickMailSender), the ad bill (0x4f17, onBuyAd and its tooltip FUN_1419e8b70), the wedding ticket of kind
-/// 0x70 (WeddingManager::ReadTicketMail) and the token price text (FUN_1419e9400 = FUN_1418fec00(GetPayType(type))) are
-/// not ported; they come out as events or are left out as noted below.
+/// STILL-OPEN: CBlockManager's block check 0xb on send/reply, the ad bill item tooltip (FUN_1419e8b70),
+/// the wedding ticket of kind 0x70 (WeddingManager::ReadTicketMail) and the token price text
+/// (FUN_1419e9400 = FUN_1418fec00(GetPayType(type))) are not ported; they are left out as noted below.
 /// </summary>
 public sealed class MailListController : UiController
 {
+    public const int UiId = 0x4e49;
     public override string Movie => "uimaillistdialog";
     protected override string EntityMethod => "setMailInfo";
     /// <summary>GetTypeName (@0x1419e3630).</summary>
@@ -53,11 +54,17 @@ public sealed class MailListController : UiController
     public event Action<string> SystemNotice;
     /// <summary>onSendMail: OpenDialog(0x4e4a) after the block check (STILL-OPEN).</summary>
     public event Action SendRequested;
-    /// <summary>ReplyToMail: SetReplyMail on the send dialog, then ToggleDialog(0x4e4a) (STILL-OPEN).</summary>
+    /// <summary>ReplyToMail: SetReplyMail on the send dialog, then ToggleDialog(0x4e4a).</summary>
     public event Action<MailInfo> ReplyRequested;
-    /// <summary>onRClickMailSender on a kind-1 mail: the popup 0x4e39 at (x, y) with the sender (STILL-OPEN).</summary>
+    /// <summary>onRClickMailSender on a kind-1 mail: UIPopUpMenu 0x4e39 at (x, y) with the sender (uimaillistdialog.cpp:989).</summary>
     public event Action<string, float, float> SenderMenuRequested;
-    /// <summary>onBuyAd: OnBuyAd (@0x1419e8080), the market bill 0x4f17 (STILL-OPEN).</summary>
+    /// <summary>CClientPlatformBase::vfunc_40(price) (@0x140c75be0, ms2clientplatformbase.cpp:316): GetMeratBalance() &gt;= price.</summary>
+    public Func<long, bool> HasMerat = _ => false;
+    /// <summary>CUIService::FUN_141add1f0 (uimaillistdialog.cpp:1279,1343): lack-merat prompt.</summary>
+    public Action LackMerat;
+    /// <summary>onBuyAd: UIMarketBillDialog 0x4f17 opened with the ad mail's bill param (uimaillistdialog.cpp:1304).</summary>
+    public event Action<MarketBillParam> OpenMarketBill;
+    /// <summary>onBuyAd raw notification (kept alongside <see cref="OpenMarketBill"/>).</summary>
     public event Action<MailInfo> BuyAdRequested;
 
     public MailListController(MailBook book) => Book = book;
@@ -673,10 +680,81 @@ public sealed class MailListController : UiController
                 }
                 return false;
             case "onbuyad":
-                if (any && Book.Find(U64Arg(0)) is { } ad) BuyAdRequested?.Invoke(ad);
+                if (any)
+                {
+                    long adId = U64Arg(0);
+                    if (Book.Find(adId) is { } ad) BuyAdRequested?.Invoke(ad);
+                    OnBuyAd(adId);
+                }
                 return false;
         }
         return false;
+    }
+
+    /// <summary>
+    /// UIMailListDialog::OnBuyAd (@0x1419e8080, uimaillistdialog.cpp:1265-1306) and FUN_1419e8620 (@0x1419e8620, :1310-1321):
+    /// checks the player's blue merat balance (CClientPlatformBase::vfunc_40) against the ad's sale price (FUN_1406925a0),
+    /// shows lack-merat (CUIService::FUN_141add1f0) if short, else builds a fixed-price currency-3 <see cref="MarketBillParam"/>
+    /// with one row per valid ad item and opens the market bill dialog (0x4f17).
+    /// </summary>
+    public bool OnBuyAd(long mailId)
+    {
+        if (Book.Find(mailId) is not { } mail) return false;
+        long price = mail.AdSalePrice;
+        if (!HasMerat(price))
+        {
+            LackMerat?.Invoke();
+            return false;
+        }
+        const int currency = 3;
+        var param = new MarketBillParam
+        {
+            Type = 3,
+            DialogId = UiId,
+            Currency = currency,
+            Fixed = true,
+            FixedPrice = price,
+            Buy = (_, _) => ConfirmBuyAd(mailId),
+        };
+        var items = Model?.Tables?.Items;
+        for (int i = 0; i < 5; i++)
+        {
+            if (mail.Ads[i] is not { } ad) continue;
+            if (items?.Get(ad.ItemId) is not { } data) continue;
+            // ASBillData::SetIconFromItem (@0x1409ab990, asbilldata.cpp:141-149): iconPath + itemGrade
+            var icon = new List<(string, object)> { ("iconPath", data.IconPath), ("itemGrade", ad.Rarity) };
+            param.Rows.Add(new MarketBillRow
+            {
+                ItemId = ad.ItemId,
+                Icon = icon,
+                Name = Model.Tables.ItemName(ad.ItemId) ?? "",
+                Price = ad.SalePrice,
+                PrevPrice = ad.SalePrice,
+                PayType = currency,
+            });
+        }
+        OpenMarketBill?.Invoke(param);
+        return true;
+    }
+
+    /// <summary>
+    /// UIMailListDialog::FUN_1419e88b0 (@0x1419e88b0, uimaillistdialog.cpp:1325-1351): market bill buy callback for ad mail.
+    /// Sends <see cref="MailBuyAdRequest"/> (SendOp::Mail mode 0xc) only while the dialog is open, the mail exists and still has
+    /// something claimable (CMailInfo::FUN_140690b80), and merat covers its sale price; if short of merat, calls LackMerat and sends nothing.
+    /// </summary>
+    bool ConfirmBuyAd(long mailId)
+    {
+        if (IsClosed || Host?.Entity == null) return true;
+        if (Book.Find(mailId) is not { } mail) return true;
+        if (!mail.HasClaimable(ServerTime())) return true;
+        long price = mail.AdSalePrice;
+        if (!HasMerat(price))
+        {
+            LackMerat?.Invoke();
+            return false;
+        }
+        Send(new MailBuyAdRequest(mail.Id));
+        return true;
     }
 
     /// <summary>CreateMessageBox(1, text, 0, "") with the ids as its string arg and the answer, then FUN_140d73c60.</summary>

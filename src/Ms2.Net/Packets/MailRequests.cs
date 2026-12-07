@@ -28,6 +28,13 @@ public sealed record MailCollectRequest(long Id) : IOutPacket {
     public void Write(ByteWriter w) { w.WriteByte(0xb); w.WriteLong(Id); }
 }
 
+/// <summary>UIMailListDialog::FUN_1419e88b0 (@0x1419e88b0, uimaillistdialog.cpp:1346-1349): buy an ad mail (u8 0xc, i64 mail id),
+/// sent from the market bill dialog's buy confirm after checking the ad is still claimable and merat covers its sale price.</summary>
+public sealed record MailBuyAdRequest(long Id) : IOutPacket {
+    public Outbound Op => Outbound.Mail;
+    public void Write(ByteWriter w) { w.WriteByte(0xc); w.WriteLong(Id); }
+}
+
 /// <summary>
 /// Delete mails (u8 0xd, i32 count, count × i64 mail id): FUN_1419e7940 (uimaillistdialog.cpp:1133) for the checked list,
 /// SendMailMode13 (:1161) and FUN_1419e6410 (:1011) for one mail (count 1).

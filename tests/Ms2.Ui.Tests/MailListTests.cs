@@ -5,6 +5,7 @@ using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Shop;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -360,5 +361,99 @@ public class MailListTests
         var (gx, gy) = field.LocalToGlobal(box.x + box.width / 2, 2 + (box.y - first.y) + box.height / 2);
         h.Player.Click(gx, gy);
         Assert.That(opened, Is.EqualTo(new[] { url }));
+    }
+
+    /// <summary>onRClickMailSender on a kind-1 mail opens UIPopUpMenu (0x4e39) with flags 0x50 (block + report,
+    /// uimaillistdialog.cpp:989-993); a system mail raises nothing.</summary>
+    [Test]
+    [GameData]
+    public void SenderPopupOpensWithBlockAndReportItems()
+    {
+        var book = Book(M(1, 10, 5), M(101, 11, 5));
+        var (h, c, _) = Load(book);
+        var popup = new PopupMenuController { SelfCharacterId = 1 };
+        var (_, pp) = src.Open(popup.Movie, r => r.Budget = 20_000_000);
+        pp.StageW = 1280; pp.StageH = 720; pp.Translate = k => k.TrimStart('$');
+        var ph = new UiHost(pp, popup, h.Model);
+        Assert.That(ph.Load(), Is.True);
+        c.SenderMenuRequested += (name, x, y) => popup.OpenForMailSender(x, y, name, h.Model.Player);
+
+        c.OnCallback("onRClickMailSender", new object[] { "11", "sys", 50.0, 60.0 });
+        Assert.That(popup.IsClosed, Is.True, "system mail does not open sender menu");
+
+        c.OnCallback("onRClickMailSender", new object[] { "10", "s10", 50.0, 60.0 });
+        Assert.That(popup.IsClosed, Is.False);
+        Assert.That(popup.Target.Name, Is.EqualTo("s10"));
+        Assert.That(popup.Items, Is.EqualTo(new[] { PopupMenuController.Block, PopupMenuController.Report }));
+    }
+
+    /// <summary>UIMailListDialog::OnBuyAd (@0x1419e8080, uimaillistdialog.cpp:1265-1351): merat gate on open and confirm,
+    /// fixed currency-3 bill rows, claimable/open guards, and MailBuyAdRequest (mode 0xc) only when every check passes.</summary>
+    [Test]
+    [GameData]
+    public void BuyAdChecksMeratBuildsBillAndSendsOnConfirm()
+    {
+        var adMail = new MailInfo
+        {
+            Kind = 200, Id = 55, Sender = "shop", Title = "ad", SentTime = 10, ExpireTime = 100_000,
+            AdName = "Bundle", AdEnd = 5000, AdSold = 0,
+        };
+        var book = Book(adMail);
+        var (h, c, sent) = Load(book);
+        int anyItemId = ItemFunctionSweepTests.ItemIds(packs).First(id => tables.Items.Get(id) != null);
+        adMail.Ads[0] = new MailAd(anyItemId, 1, 1, 0, 0, 300, 250);
+        c.ServerTime = () => 1000;
+        long merats = 100;
+        int lackCount = 0;
+        var bills = new List<MarketBillParam>();
+        c.HasMerat = p => merats >= p;
+        c.LackMerat = () => lackCount++;
+        c.OpenMarketBill += bills.Add;
+        sent.Clear();
+
+        // Short of merat on open: triggers LackMerat, opens no bill, sends nothing
+        c.OnCallback("onBuyAd", new object[] { "55" });
+        Assert.That((lackCount, bills.Count, sent.Count), Is.EqualTo((1, 0, 0)));
+
+        // Enough merat: opens fixed currency-3 bill with row details, sends nothing yet
+        merats = 500;
+        c.OnCallback("onBuyAd", new object[] { "55" });
+        Assert.That((lackCount, bills.Count, sent.Count), Is.EqualTo((1, 1, 0)));
+        var param = bills[0];
+        Assert.That((param.Type, param.DialogId, param.Currency, param.Fixed, param.FixedPrice),
+            Is.EqualTo((3, MailListController.UiId, 3, true, 250L)));
+        Assert.That(param.Rows, Has.Count.EqualTo(1));
+        Assert.That((param.Rows[0].ItemId, param.Rows[0].Price, param.Rows[0].PayType), Is.EqualTo((anyItemId, 250L, 3)));
+        Assert.That(param.Rows[0].Icon, Is.Not.Empty);
+        Assert.That(ShopController.FormatCurrencyName(tables, 3), Is.Not.Empty);
+        Assert.That(ShopController.FormatCurrencyPrice(tables, false, 3, 250), Does.Contain("250"));
+
+        // Confirm rejected if merat dropped before clicking Buy
+        merats = 100;
+        param.Buy(param, new Dictionary<int, long>());
+        Assert.That((lackCount, sent.Count), Is.EqualTo((2, 0)));
+
+        // Confirm rejected if ad was sold or expired
+        merats = 500;
+        adMail.AdSold = 1;
+        param.Buy(param, new Dictionary<int, long>());
+        Assert.That(sent, Is.Empty);
+        adMail.AdSold = 0;
+        adMail.AdEnd = 500;
+        param.Buy(param, new Dictionary<int, long>());
+        Assert.That(sent, Is.Empty);
+
+        // Confirm succeeds when open, claimable, and funded -> sends MailBuyAdRequest(55)
+        adMail.AdEnd = 5000;
+        param.Buy(param, new Dictionary<int, long>());
+        Assert.That(sent, Is.EqualTo(new IOutPacket[] { new MailBuyAdRequest(55) }));
+
+        // Confirm rejected after mail dialog closes (tick close tween to unload)
+        sent.Clear();
+        c.Close();
+        for (int i = 0; i < 300 && !c.IsClosed; i++) h.Player.Tick();
+        Assert.That(c.IsClosed, Is.True);
+        param.Buy(param, new Dictionary<int, long>());
+        Assert.That(sent, Is.Empty);
     }
 }

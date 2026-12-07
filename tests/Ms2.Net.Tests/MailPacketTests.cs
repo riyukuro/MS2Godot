@@ -16,6 +16,7 @@ public class MailPacketTests {
         Assert.That(Bytes(new MailListRequest()), Is.EqualTo(new byte[] { 0 }));
         Assert.That(Bytes(new MailReadRequest(0x0102)), Is.EqualTo(new byte[] { 2, 2, 1, 0, 0, 0, 0, 0, 0 }));
         Assert.That(Bytes(new MailCollectRequest(3)), Is.EqualTo(new byte[] { 0xb, 3, 0, 0, 0, 0, 0, 0, 0 }));
+        Assert.That(Bytes(new MailBuyAdRequest(9)), Is.EqualTo(new byte[] { 0xc, 9, 0, 0, 0, 0, 0, 0, 0 }));
         Assert.That(Bytes(new MailDeleteRequest(new long[] { 4, 5 })),
             Is.EqualTo(new byte[] { 0xd, 2, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0 }));
         Assert.That(Bytes(new MailReadListRequest(new long[] { 6 })), Is.EqualTo(new byte[] { 0x12, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0 }));

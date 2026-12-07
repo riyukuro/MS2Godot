@@ -55,7 +55,9 @@ public partial class HudScene
             Text = key => tables.Common(key) ?? key,
             TextId = id => tables.Common(id) ?? "",
             Notice = SystemNoticeText,
-            PriceText = (kind, amount) => liveShop?.CurrencyPriceText(kind, amount) ?? amount.ToString(),
+            PriceText = (kind, amount) => ShopController.FormatCurrencyPrice(tables, hudModel.IsFeatureEnabled(Feature.RedMerat), kind, amount),
+            CurrencyName = kind => ShopController.FormatCurrencyName(tables, kind),
+            PlayerName = () => hudModel.HasLocalPlayer ? hudModel.Player.Name : "",
         };
         c.SetParam(param);
         c.Unloaded += () =>

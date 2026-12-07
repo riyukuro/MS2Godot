@@ -8,10 +8,9 @@ namespace Ms2Godot.Ui;
 
 /// <summary>
 /// The mail list: UIMailListDialog (0x4e49, movie uimaillistdialog) over CUserMail's mails. Live, the book is the session's
-/// (the Mail packets, 0x54) and its sends go out (Mail 0x2D: the list, read, take and delete requests). Offline, an empty book,
-/// and the sends are logged. The C++ side is kept between opens, as the client keeps the dialog (its page and check marks are
-/// reset at each load). The sender popup (0x4e39) and the ad bill (0x4f17) are not in this HUD:
-/// their requests are logged (STILL-OPEN).
+/// (the Mail packets, 0x54) and its sends go out (Mail 0x2D: the list, read, take, buy-ad and delete requests). Offline, an empty
+/// book, and the sends are logged. The C++ side is kept between opens, as the client keeps the dialog (its page and check marks are
+/// reset at each load).
 /// </summary>
 public partial class HudScene
 {
@@ -145,12 +144,14 @@ public partial class HudScene
                     if (Ms2Godot.Net.LiveSession.Instance is { } s) s.SendMail(packet);
                     else GD.Print($"mail: offline, not sent: {packet}");
                 },
+                HasMerat = price => hudModel.HasLocalPlayer && Ms2.Ui.Shop.CurrencyWallet.Merat(hudModel.Player) >= price,
+                LackMerat = () => SmartPushNotices.ShowLackMeratAsk(),
             };
             c.SystemNotice += text => SystemNoticeText(text);
             c.SendRequested += () => OpenMailSend(null);
             c.ReplyRequested += m => OpenMailSend(m);
-            c.SenderMenuRequested += (name, x, y) => GD.Print($"mail: sender menu for {name} (0x4e39 is not in this HUD)");
-            c.BuyAdRequested += m => GD.Print($"mail: buy ad {m.Id} (the bill 0x4f17 is not in this HUD)");
+            c.SenderMenuRequested += (name, x, y) => EnsurePopupMenu().OpenForMailSender(x, y, name, hudModel.HasLocalPlayer ? hudModel.Player : null);
+            c.OpenMarketBill += OpenMarketBill;
             c.Unloaded += () => { mailMovie?.Host.Unload(); mailMovie?.QueueFree(); mailMovie = null; };
             mail = c;
         }

@@ -1182,12 +1182,37 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
 
     /// <summary>FUN_1418fec90 (uicommon.cpp:912) for a ui currency: an item price s_common_payitem, else s_common_payment with the
     /// currency's icon (9 is the red merat's only with feature 0x43, else the merat's).</summary>
-    public string CurrencyPriceText(int currency, long amount, int itemId = 0)
+    public string CurrencyPriceText(int currency, long amount, int itemId = 0) =>
+        FormatCurrencyPrice(Model.Tables, Model.IsFeatureEnabled(Feature.RedMerat), currency, amount, itemId);
+
+    /// <summary>Static form of <see cref="CurrencyPriceText"/> (FUN_1418fec90, uicommon.cpp:912) for dialogs like the market bill
+    /// opened without a shop controller.</summary>
+    public static string FormatCurrencyPrice(GameTables tables, bool redMerat, int currency, long amount, int itemId = 0)
     {
-        if (currency == 2) return Common("s_common_payitem", Number(amount), (uint)itemId);
-        var (icon, vspace) = CurrencyIcon(currency, itemId, Model.IsFeatureEnabled(Feature.RedMerat));
-        return icon.Length > 0 ? Common("s_common_payment", Number(amount), icon, vspace) : "";
+        string num = amount.ToString("N0", CultureInfo.InvariantCulture);
+        if (currency == 2) return Ms2.Quest.ClientFormat.Format(tables.Common("s_common_payitem") ?? "", num, (uint)itemId);
+        var (icon, vspace) = CurrencyIcon(currency, itemId, redMerat);
+        return icon.Length > 0 ? Ms2.Quest.ClientFormat.Format(tables.Common("s_common_payment") ?? "", num, icon, vspace) : "";
     }
+
+    /// <summary>GetCurrencyName (@0x1418fe6c0, uicommon.cpp:785) with FUN_1418fe5d0 (@0x1418fe5d0, uicommon.cpp:762;
+    /// commonstringtable.cpp:4055-4058): 3 merat (0x98a..0x98d by kind), 1 meso, 9 red merat, 0 cash, 0xf star point.</summary>
+    public static string FormatCurrencyName(GameTables tables, int currency, int meratKind = 0) => currency switch
+    {
+        3 => meratKind switch
+        {
+            0 => tables.Common("s_common_meratname_cash") ?? "",
+            1 => tables.Common("s_common_meratname_free") ?? "",
+            2 => tables.Common("s_common_meratname_market") ?? "",
+            3 => tables.Common("s_common_meratname_event") ?? "",
+            _ => "",
+        },
+        1 => tables.Common("s_common_mesoname") ?? "",
+        9 => tables.Common("s_common_meratname_red") ?? "",
+        0 => tables.Common("s_common_cashname") ?? "",
+        0xf => tables.Common("s_common_starpointname") ?? "",
+        _ => "",
+    };
 
     /// <summary>The bill dialog of a star item is to be opened (OpenDialog 0x4f17 after SetParam).</summary>
     public event Action<MarketBillParam> OpenMarketBill;
