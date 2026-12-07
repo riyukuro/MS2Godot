@@ -1,6 +1,7 @@
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Pack;
+using Ms2.Net.Packets;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
 using NUnit.Framework;
@@ -47,16 +48,19 @@ public class MasteryScrollTabTests
 
     sealed class Rig
     {
-        public readonly MasteryController C = new() { Table = Tables().MasteryRecipes, Data = new MasteryData() };
-        public readonly UiModel Model = new(Tables()) { HasLocalPlayer = true };
+        public readonly MasteryController C;
+        public readonly UiModel Model;
         public readonly List<MessageBoxData> Boxes = new();
         public readonly List<string> Notices = new();
         public readonly List<int> Sent = new();
         public UiHost Host;
         public Runtime RT;
 
-        public Rig(bool load = true)
+        public Rig(bool load = true, GameTables t = null)
         {
+            t ??= Tables();
+            C = new() { Table = t.MasteryRecipes, Data = new MasteryData() };
+            Model = new(t) { HasLocalPlayer = true };
             foreach (int f in new[] { 0x5a, 0x7c, 0x7d, 0x7e, 0x7f }) Model.Features.Add(f);
             Model.Player.Mesos = 1_000_000_000;
             C.ShowBox = Boxes.Add;
@@ -220,5 +224,59 @@ public class MasteryScrollTabTests
         Assert.That(MasteryController.ScrollUsesItem(rec, 700, item), Is.True, "by the string tag");
         Assert.That(MasteryController.ScrollUsesItem(rec, 500, item), Is.True, "by the id, no item data needed");
         Assert.That(MasteryController.ScrollUsesItem(rec, 800, item), Is.False);
+    }
+
+    /// <summary>Tables with one scroll recipe (scroll 900001 of item 20399999, one ingredient by id): neither data set ships
+    /// Table/enchantScrollRecipe.xml, so the mode 4 refresh test gives its own.</summary>
+    static GameTables OneRecipeTables(out int recipeId, out int ingredientId)
+    {
+        Tables();
+        var t = new GameTables(packs, "en");
+        const int scrollItem = 20399999;
+        recipeId = 900001;
+        ingredientId = 30000001;
+        var scrollData = new ItemData { FunctionName = "EnchantScroll" };
+        scrollData.FunctionArgs.Add("900001");
+        var scrollDoc = System.Xml.Linq.XDocument.Parse(
+            "<ms2><scroll id='900001' scrollType='1' minLv='1' maxLv='70' grade='4' slot='1' rank='4'/></ms2>");
+        var recipeDoc = System.Xml.Linq.XDocument.Parse(
+            $"<ms2><recipe id='900001' recipeType='1' slot='1' rewardScroll='{scrollItem},4,1' requireMeso='100' requireItem1='{ingredientId},1,2'/></ms2>");
+        t.enchantScrolls = new EnchantScrollTable(scrollDoc, _ => true, recipeDoc, id => id == scrollItem ? scrollData : t.Items.Get(id));
+        Assert.That(t.EnchantScrolls.FindRecipe(recipeId), Is.Not.Null);
+        return t;
+    }
+
+    [Test]
+    [GameData]
+    public void Mode4RewardRaisesEventAndRefreshesOnlyOnMagicScrollTab()
+    {
+        // CSceneStateGame::OnEnchantScroll mode 4 (scenestategame.cpp:8100-8115): the reward items are raised
+        var book = new EnchantScrollBook();
+        var got = new List<(int ItemId, int Count)>();
+        book.Rewarded += w => got.AddRange(w.Items);
+        book.Apply(new EnchantScrollMessage.Reward(new[] { (20399999, 2) }));
+        Assert.That(got, Is.EqualTo(new[] { (20399999, 2) }));
+
+        var r = new Rig(load: true, t: OneRecipeTables(out int recipeId, out int ingredientId));
+        int reads = 0;
+        r.C.ItemCount = id => { if (id == ingredientId) reads++; return 0; };
+        r.C.ItemCountByTag = _ => 0;
+        r.OpenTab3(0);
+        r.C.OnCallback("onSelectList", new object[] { recipeId });
+        Assert.That(reads, Is.GreaterThan(0), "the selected scroll page counted its ingredient");
+
+        // FUN_140eb4ba0 (uimasterydialog.cpp:1172-1177) on tab 3: UpdateMagicScrollPage of the selected recipe again
+        int before = reads;
+        r.C.RefreshMagicScrollPage();
+        Assert.That(reads, Is.GreaterThan(before), "tab 3 rebuilds the page");
+        Assert.That(r.RT.Errors, Is.Empty);
+
+        // on another main tab it returns at once (:1174)
+        r.Host.Invoke(r.Host.Child("m_mainTab"), "setSelectedButtonByIndex", 0);
+        r.C.OnCallback("onSelectCategory", new object[] { 0 });
+        before = reads;
+        r.C.RefreshMagicScrollPage();
+        Assert.That(reads, Is.EqualTo(before), "another tab does not rebuild the scroll page");
+        Assert.That(r.RT.Errors, Is.Empty);
     }
 }

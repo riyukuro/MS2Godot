@@ -140,8 +140,12 @@ public sealed class FunctionCubes
     readonly List<Cube> nests = new();
 
     public int Count => cubes.Count;
+    /// <summary>Bumped whenever a function cube is added or removed, for zero-alloc change detection.</summary>
+    public int Version { get; private set; }
     public int PendingCount => pending.Count;
     public IEnumerable<Cube> All => cubes.Values;
+    /// <summary>The cubes as the concrete value collection: a <c>foreach</c> over it does not box its enumerator.</summary>
+    public Dictionary<string, Cube>.ValueCollection Values => cubes.Values;
 
     /// <summary>A cube was added (AddCube) or removed (RemoveCube); the host follows it (the booty popups, the action key).</summary>
     public Action<Cube> Added, Removed;
@@ -210,6 +214,7 @@ public sealed class FunctionCubes
         if (cubes.TryGetValue(c.Id, out var was) && was.Nurture != null) nests.Remove(was);
         cubes[c.Id] = c;
         if (c.Nurture != null) nests.Add(c);
+        Version++;
         Added?.Invoke(c);
     }
 
@@ -301,6 +306,7 @@ public sealed class FunctionCubes
     {
         if (!cubes.Remove(id, out var c)) return false;
         if (c.Nurture != null) nests.Remove(c);
+        Version++;
         Removed?.Invoke(c);
         if (c.Nurture?.Pet is { } pet)
         {

@@ -209,6 +209,7 @@ public partial class LiveSession
     /// </summary>
     void LeaveCharacter()
     {
+        FishingFieldLeft();   // OnGameToLogin's FUN_141bbc580 (networkservice.cpp:935) → CFishingManager::FUN_140cdac20
         DropOwnPc();
         Me = new MyCharacter();
         WireMe();

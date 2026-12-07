@@ -121,6 +121,9 @@ public partial class Player : ISkillMotionOwner
         // the hold attack's cast (StateHold::FUN_1417cce10 → vfunc_102 → vfunc_59(0x10)) leaves the hold with StateHold::vfunc_5
         // (stateholddata.cpp:188-201: the entry direction back, no mode 4 on an npc); its end goes back (FUN_1417f0070)
         else if (State == MoveState.Hold) Enter(MoveState.Idle);
+        // a skill key in StateFishing (its vfunc_8's FUN_1417b9460, statefishingdata.cpp:381 → vfunc_102 → vfunc_59(0x10)) leaves
+        // it with StateFishing::vfunc_5 (:225-246): the rod off, mode 1 sent while fishing, the cast bar and the float dialog closed
+        else if (State == MoveState.Fishing) Enter(MoveState.Idle);
         if (Mount != null) Mount.PlayCast(key, speed);
         else
         {

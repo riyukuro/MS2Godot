@@ -7,8 +7,9 @@ namespace Ms2.Ui.Items;
 /// Table/enchantScroll.xml's &lt;ms2&gt;&lt;scroll&gt; rows: an unavailable row (IsElementAvailable: feature and locale) is skipped,
 /// a row <see cref="EnchantScroll.Read"/> rejects is skipped, and a later row of an id replaces the earlier one (SetAt).
 /// FindScroll (@0x14034e360, :290) looks an id up; null for none.
-/// <para>STILL-OPEN: the recipes (LoadRecipes @0x14034e0d0, the mastery craft) and GetMinKey / GetMaxKey's m_map are not
-/// read here.</para>
+/// <para>LoadRecipes (@0x14034e0d0) reads Table/enchantScrollRecipe.xml's &lt;recipe&gt; rows into
+/// <see cref="FindRecipe"/> / <see cref="FindRecipes"/> / <see cref="HasRecipe"/>. STILL-OPEN: GetMinKey / GetMaxKey's
+/// m_map is not read here.</para>
 /// </summary>
 public sealed class EnchantScrollTable
 {

@@ -22,6 +22,8 @@ public sealed partial class RemoteLayer : Node3D
     sealed class Remote
     {
         public RemotePc Pc; public Node3D Root, Visual;
+        /// <summary>The fishing rod StateFishing put in its hand (a child of <see cref="Visual"/>, freed with it).</summary>
+        public Node3D FishingRod;
         /// <summary>The buff list's body (its tails).</summary>
         public PcBuffBody Body;
         public string Name, Motto;
@@ -1308,7 +1310,9 @@ public sealed partial class RemoteLayer : Node3D
                 GD.Print($"live: other player {r.Name} emotion state {s:x} sub {pc.States.Sub:x}");
         };
         pc.States.DeadLeft = pc.LeaveDead;
-        pc.States.BannerChanged = type => banners?.Set(r.ObjectId, type);   // StateBanner -> PCBase::FUN_1416700b0
+        pc.States.BannerChanged = type => banners?.Set(r.ObjectId, type);
+        pc.States.FishingEntered = rod => AttachFishingRod(r, rod);
+        pc.States.FishingLeft = () => DetachFishingRod(r);   // StateBanner -> PCBase::FUN_1416700b0
         // StateCoupleEmotion: the partner (any PC, the own one too), the genders, the row, the table and the path nifs
         pc.CoupleObjectId = r.ObjectId;
         pc.CoupleGender = r.Gender;
@@ -1811,5 +1815,41 @@ public sealed partial class RemoteLayer : Node3D
         UpdateFieldHides(now);
         FillForceZones();   // FUN_141bc8420's npc zones
         combat.Process(dt);
+    }
+
+    /// <summary>Looks up a remote PC by character id for CFishingGuideObject line/visibility sync (zero allocation).</summary>
+    public bool TryFishingPc(long characterId, out Node3D root, out int fishingSub)
+    {
+        foreach (var r in users.Values)
+        {
+            if (r.CharacterId != characterId || r.Root == null || !IsInstanceValid(r.Root)) continue;
+            root = r.Root;
+            fishingSub = r.Pc.States.Cur == Ms2.Net.Replay.RemotePcStates.StateFishing ? r.Pc.States.Sub : 0;
+            return true;
+        }
+        root = null;
+        fishingSub = 0;
+        return false;
+    }
+
+    /// <summary>OnStateFishingData (@0x14173b080): updates a remote PC's fishing state/sub when known.</summary>
+    public void SetRemoteFishingState(int objectId, int state, int sub, int rodItemId)
+    {
+        if (users.TryGetValue(objectId, out var r) && r.Pc != null)
+            r.Pc.States.EnterFishingFromPacket(state, sub, rodItemId);
+    }
+
+    /// <summary>StateFishing::vfunc_4 (statefishingdata.cpp:201-222): the rod of the state data in the remote pc's hand.</summary>
+    static void AttachFishingRod(Remote r, int rodItemId)
+    {
+        DetachFishingRod(r);
+        if (rodItemId > 0 && r.Visual != null && IsInstanceValid(r.Visual)) r.FishingRod = LiveFishingVisuals.AttachRod(r.Visual, out _);
+    }
+
+    /// <summary>StateFishing::vfunc_5 (statefishingdata.cpp:236-240): vfunc_128(rod, 0) takes it off.</summary>
+    static void DetachFishingRod(Remote r)
+    {
+        if (r.FishingRod != null && IsInstanceValid(r.FishingRod)) r.FishingRod.QueueFree();
+        r.FishingRod = null;
     }
 }

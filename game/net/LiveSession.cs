@@ -3245,6 +3245,7 @@ public partial class LiveSession : Node
         DrainGame();   // each packet on its own: one that throws is warned and the next is handled (LiveSession.PacketFault.cs)
         if (game == null) return;   // a GameToGame let the connection go: the next server's comes with the migration
         TickFishing();   // CFishingManager::Update (LiveSession.Fishing.cs)
+        TickFishingFloat(delta);   // StateFishingFloat (LiveSession.FishingFloat.cs)
         TickMagicGuide(delta);   // StateSkillMagicControl / StatePcGuideObjectController (LiveSession.MagicGuide.cs)
         guide?.OwnPcTick();   // MyPC::vfunc_53 (mypc.cpp:2976): only once the own pc is in the entered field
         TickNametag();        // MyPC::SendNametag, the end of MyPC::vfunc_53 (mypc.cpp:3007)

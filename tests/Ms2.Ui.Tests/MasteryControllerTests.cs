@@ -266,4 +266,164 @@ public class MasteryControllerTests
         Assert.That(new MasteryController { Table = tables.MasteryRecipes, Data = data }.TotalClaimableRewardLevels(), Is.EqualTo(0),
                     "no model at all");
     }
+
+    /// <summary>
+    /// CMasteryManager::GetTotalClaimableRewardLevels (masterymanager.cpp:78) counts the housing grades (FUN_140930e10) with the
+    /// types; main tab 2's housing sub-tab lists with UIMasteryDialog_renderer_housing (FUN_140eb2c40) and its slot shows the
+    /// item tooltip ("housingSlot", uimasterydialog.cpp GetTooltip).
+    /// </summary>
+    [Test]
+    [GameData]
+    public void TheHousingGradesCountAndTheHousingTabUsesItsRendererAndTooltip()
+    {
+        var d = DataSets.Dir();
+        var p = new PackSet(d);
+        var tables = new GameTables(p, "en");
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        var data = new MasteryData();
+        var none = new MasteryController { Table = tables.MasteryRecipes, Data = data, World = () => model };
+        var two = new MasteryController { Table = tables.MasteryRecipes, Data = data, World = () => model, HousingClaimable = () => 2 };
+        Assert.That(two.TotalClaimableRewardLevels(), Is.EqualTo(none.TotalClaimableRewardLevels() + 2), "the housing grades count");
+
+        var ms = TestData.Movies(p);
+        var (rt, pl) = ms.Open(two.Movie, r => r.Budget = 40_000_000, two.Libraries);
+        var host = new UiHost(pl, two, model);
+        Assert.That(host.Load(), Is.True, string.Join("; ", rt.Errors));
+        for (int i = 0; i < 10; i++) pl.Tick();
+        host.Invoke(host.Child("m_mainTab"), "setSelectedButtonByIndex", 2);
+        two.OnCallback("onSelectCategory", new object[] { 2 });
+        host.Set(host.Child("m_subTab"), "selectedIndex", 0);
+        two.OnCallback("onSelectMastery", new object[] { 0 });
+        Assert.That(Rt.ToString(host.Get(host.Child("m_objectList"), "itemRenderer")), Does.Contain("renderer_housing"));
+        int item = tables.Housing.Rows.First().ItemId;
+        Assert.That(two.GetTooltip(new object[] { "housingSlot", (uint)item }), Is.Not.Null, "the housing slot's item tooltip");
+    }
+
+    [Test]
+    [GameData]
+    public void MainTab2PopulatesHousingCategoriesFurniturePageAndPetTaming()
+    {
+        var d = DataSets.Dir();
+        var p = new PackSet(d);
+        var tables = new GameTables(p, "en");
+        var ms = TestData.Movies(p);
+        var interior = new Ms2.Formats.World.MasteryInteriorTable(p);
+        var housing = new HousingState();
+        housing.Apply(new Ms2.Net.Packets.ResponseCubeHousingGrade(true, 0, 2, 50, Array.Empty<int>()));
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        model.Features.Add(0xdb);
+        model.Features.Add(0x8d);
+        var data = new MasteryData();
+        var c = new MasteryController
+        {
+            Table = tables.MasteryRecipes,
+            Data = data,
+            MasteryInterior = () => interior,
+            Housing = () => housing,
+            HousingItems = () => tables.Housing,
+            HousingClaimable = () => housing.ClaimableGrades(interior, tables.Items.Get, model.Player.JobGroup),
+        };
+        var (rt, pl) = ms.Open(c.Movie, r => r.Budget = 40_000_000, c.Libraries);
+        var host = new UiHost(pl, c, model);
+        Assert.That(host.Load(), Is.True, string.Join("; ", rt.Errors));
+        for (int i = 0; i < 10; i++) pl.Tick();
+
+        // TotalClaimableRewardLevels includes housing claimable grades
+        Assert.That(c.TotalClaimableRewardLevels(), Is.GreaterThanOrEqualTo(c.HousingClaimable()));
+
+        // Switch to main tab 2, sub-tab 0 (housing, slot 8)
+        var mainTab = host.Child("m_mainTab");
+        host.Invoke(mainTab, "setSelectedButtonByIndex", 2);
+        c.OnCallback("onSelectCategory", new object[] { 2 });
+        var subTab = host.Child("m_subTab");
+        host.Set(subTab, "selectedIndex", 0);
+        c.OnCallback("onSelectMastery", new object[] { 0 });
+
+        var list = host.Child("m_objectList");
+        Assert.That(c.MainTabIndex(), Is.EqualTo(2), "main tab 2");
+        Assert.That(c.SubTabIndex(), Is.EqualTo(0), "sub tab 0");
+        var ir = host.Get(list, "itemRenderer");
+        Assert.That(Rt.ToString(ir), Does.Contain("UIMasteryDialog_renderer_housing").Or.Contain("renderer_housing"),
+            $"itemRenderer={ir}, itemRendererName={host.Get(list, "itemRendererName")}, rowHeight={host.Get(list, "rowHeight")}, dpLen={host.Get(host.Get(list, "dataProvider"), "length")}");
+        if (model.IsFeatureEnabled(0xdb) && tables.CubeInteriors is { BonusCategories.Count: > 0 } ci)
+        {
+            int cat = ci.BonusCategories[0];
+            var rows = tables.Housing.ByCategory(cat);
+            c.OnCallback("onSelectList", new object[] { cat });
+            // Housing item sort & unlock check
+            var unlockedMerat = new Ms2.Formats.World.HousingTable.Row { ItemId = 1, CategoryIndex = cat, MoneyType = 3, Price = 999, InteriorLevel = 99 };
+            var lockedHigh = new Ms2.Formats.World.HousingTable.Row { ItemId = 2, CategoryIndex = cat, MoneyType = 1, Price = 10, InteriorLevel = 99 };
+            Assert.That(c.IsHousingItemUnlocked(unlockedMerat), Is.True, "moneyType 3 is always unlocked");
+            Assert.That(c.IsHousingItemUnlocked(lockedHigh), Is.False, "grade below interiorLevel is locked");
+            Assert.That(c.CompareHousingItems(unlockedMerat, lockedHigh), Is.LessThan(0), "unlocked sorts before locked");
+            if (rows.Count > 0)
+            {
+                var tip = c.GetTooltip(new object[] { "housingSlot", (uint)rows[0].ItemId });
+                Assert.That(tip, Is.Not.Null, "housingSlot tooltip fills item tooltip");
+            }
+        }
+
+        // Switch to sub-tab 1 (pet taming, slot 9, type 0xb) when feature 0x8d is enabled
+        if (model.IsFeatureEnabled(0x8d))
+        {
+            host.Set(subTab, "selectedIndex", 1);
+            c.OnCallback("onSelectMastery", new object[] { 1 });
+            Assert.That(Rt.ToString(host.Get(list, "itemRenderer")), Does.Contain("UIMasteryDialog_renderer_mastery"));
+        }
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void EquipmentAbilityRateScalesProductionYieldAndCraftMasteryPoints()
+    {
+        var d = DataSets.Dir();
+        var tables = new GameTables(new PackSet(d), "en");
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        var data = new MasteryData();
+        var rates = new Dictionary<int, float>();
+        var c = new MasteryController
+        {
+            Table = tables.MasteryRecipes,
+            Data = data,
+            World = () => model,
+            AbilityRate = type => rates.GetValueOrDefault(type),
+        };
+        var layout = new JsonObject
+        {
+            ["movie"] = "t", ["stage"] = new JsonObject { ["width"] = 800, ["height"] = 600 },
+            ["symbols"] = new JsonObject(), ["root"] = new JsonObject(),
+        };
+        new UiHost(new Player(new Runtime(), layout), c, model);
+
+        // Production types 3..6 -> abilities 0x43, 0x47, 0x44, 0x48 (capped at +100%, uimasterydialog.cpp:1640-1656)
+        foreach (var (mType, saType) in new[] { (3, 0x43), (4, 0x47), (5, 0x44), (6, 0x48) })
+        {
+            Assert.That(MasteryController.YieldAbilityType(mType), Is.EqualTo(saType));
+            var rec = tables.MasteryRecipes.Recipes(mType).FirstOrDefault(r => r.Rewards.Count > 0 && r.Rewards[0].Count > 0);
+            if (rec == null) continue;
+            var rew = new Ms2.Ui.Items.MasteryRecipeTable.Reward(rec.Rewards[0].ItemId, rec.Rewards[0].Rank, 10);
+            data.Exp[mType] = rec.RequireMastery;
+            rates.Clear();
+            int baseCount = c.AdjustedCount(rec, rew);
+            rates[saType] = 0.5f;
+            Assert.That(c.AdjustedCount(rec, rew), Is.EqualTo(MasteryController.ScaleByRate(baseCount, 1.5f)));
+            rates[saType] = 2.5f;
+            Assert.That(c.AdjustedCount(rec, rew), Is.EqualTo(MasteryController.ScaleByRate(baseCount, 2.0f)), "yield bonus capped at 1.0");
+        }
+
+        // Manufacturing types 7..10 -> abilities 0x45, 0x46, 0x49, 0x4a (uimasterydialog.cpp:1739-1753)
+        foreach (var (mType, saType) in new[] { (7, 0x45), (8, 0x46), (9, 0x49), (10, 0x4a) })
+        {
+            Assert.That(MasteryController.MasteryPointAbilityType(mType), Is.EqualTo(saType));
+            var rec = tables.MasteryRecipes.Recipes(mType).FirstOrDefault(r => tables.MasteryRecipes.Factor(r.Id, r.RequireMastery) > 0);
+            if (rec == null) continue;
+            data.Exp[mType] = rec.RequireMastery;
+            rates.Clear();
+            int basePts = c.RewardMasteryPoints(rec);
+            Assert.That(basePts, Is.GreaterThan(0));
+            rates[saType] = 0.25f;
+            Assert.That(c.RewardMasteryPoints(rec), Is.EqualTo(MasteryController.ScaleByRate(basePts, 1.25f)));
+        }
+    }
 }

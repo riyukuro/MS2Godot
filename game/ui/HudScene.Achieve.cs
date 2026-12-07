@@ -36,7 +36,7 @@ public partial class HudScene
     /// <summary>
     /// FUN_141938ae0 (uigamemenudialog.cpp:1318) for the ids this HUD has: 0x4e49 is CUserMail::GetUnreadCount, the
     /// unread mails; 0x4e73 is CAchieveManager::GetRewardTotal(0), the trophies whose reward can be taken; 0x4f1e is
-    /// CMasteryManager::GetTotalClaimableRewardLevels (without FUN_140930e10's housing grades, whose tab is not ported).
+    /// CMasteryManager::GetTotalClaimableRewardLevels + FUN_140930e10 housing grades.
     /// STILL-OPEN: the client leaves the count as it was when there is no local player
     /// (the early return before setNotifyCount); here the count is still set.
     /// </summary>

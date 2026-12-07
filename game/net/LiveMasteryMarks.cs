@@ -8,13 +8,12 @@ using Ms2Godot.World;
 namespace Ms2Godot.Net;
 
 /// <summary>
-/// The live field's UIMasteryObjectMark (the uimasteryobjectmark movie, ui id 0x4f3a): the tooltip over each gathering node near
-/// the local player, run by <see cref="MasteryObjectMarkController"/>. CInteractGatheringObject::vfunc_1 (@0x141402430,
-/// interactobject.cpp:1443) registers every gathering object it makes with the mark (AddNodeMark); <see cref="Sync"/> does that
-/// from the field's <see cref="LiveInteractObjects"/>. The mastery and its recipes are the session's; the craft precheck
-/// (CMasteryManager::FUN_140b6d470) is the mastery dialog's, given by <see cref="Insufficient"/>.
-/// STILL-OPEN: the homemade cube marks (see the controller) and FUN_1408a1360's level test (every node counts as on the
-/// player's level).
+/// The live field's UIMasteryObjectMark (the uimasteryobjectmark movie, ui id 0x4f3a): the tooltip over each gathering node
+/// and homemade breeding/farming cube near the local player, run by <see cref="MasteryObjectMarkController"/>.
+/// CInteractGatheringObject::vfunc_1 (@0x141402430, interactobject.cpp:1443) registers gathering nodes (AddNodeMark) and
+/// CHomemadeCubeObject::vfunc_13 (functioncubeobject.cpp:1230) registers homemade cubes (AddCubeMark); <see cref="Sync"/>
+/// mirrors both from the field's <see cref="LiveInteractObjects"/> and <see cref="FunctionCubes"/> with FUN_1408a1360's
+/// same-level test.
 /// </summary>
 public sealed partial class LiveMasteryMarks : CanvasLayer, IMovieLayer
 {
@@ -22,7 +21,9 @@ public sealed partial class LiveMasteryMarks : CanvasLayer, IMovieLayer
     readonly MovieDialog movie;
     readonly Dictionary<LiveInteractObject, MasteryObjectMarkController.Node> nodes = new();
     readonly Dictionary<string, LiveInteractObject> byName = new();
+    readonly Dictionary<string, MasteryObjectMarkController.Cube> cubes = new();
     readonly Func<MasteryObjectMarkController.Node, MasteryObjectMarkController.Screen?> project;
+    readonly Func<MasteryObjectMarkController.Cube, MasteryObjectMarkController.Screen?> projectCube;
     Camera3D camera;
     Field field;
     float u = 1;
@@ -42,6 +43,7 @@ public sealed partial class LiveMasteryMarks : CanvasLayer, IMovieLayer
         MovieLayerHost.Bind(this, CommonDepth.ChatBalloon);     // m_2c = 7
         var constants = FieldContents.Constants(packs);
         project = Project;
+        projectCube = ProjectCube;
         try
         {
             var tables = GameTables.Shared(packs, GameOptions.StringLanguage);
@@ -51,11 +53,21 @@ public sealed partial class LiveMasteryMarks : CanvasLayer, IMovieLayer
                 Table = tables.MasteryRecipes,
                 OffsetX = constants.Float("GatheringObjectMarkOffsetX", 0),
                 OffsetY = constants.Float("GatheringObjectMarkOffsetY", 0),
+                CubeOffsetX = constants.Float("BreedingObjectMarkOffsetX", 0),
+                CubeOffsetY = constants.Float("BreedingObjectMarkOffsetY", 0),
                 TooltipDistance = constants.Float("MasteryObjectInteractionDistance", 150),
                 PlayerPosition = PlayerPosition,
                 FindNode = FindNode,
                 Project = project,
                 Usable = Usable,
+                SameLevel = SameLevelNode,
+                FindCube = FindCube,
+                ProjectCube = projectCube,
+                CubeUsable = CubeUsable,
+                HideCubeMarks = () => LiveSession.Instance?.OwnPlayer?.Cubes?.Cells.PlotMode == 1,
+                InCubeMode = () => LiveSession.Instance?.CubeCraft.InCubeMode == true,
+                LocalAccountId = () => LiveSession.Instance?.OwnAccountId ?? 0,
+                ItemName = id => tables.ItemName(id) ?? "",
                 Insufficient = id => Insufficient(id),
                 Gathered = () => LiveSession.Instance?.InteractObjects?.GatherCounts ?? Empty,
                 ObjectName = id => tables.ReservedWords.Lookup("stringinteractobjectaction", id),
@@ -125,28 +137,74 @@ public sealed partial class LiveMasteryMarks : CanvasLayer, IMovieLayer
         return false;
     }
 
+    bool SameLevelNode(MasteryObjectMarkController.Node n) =>
+        PlayerPosition() is { } p && MasteryObjectMarkController.IsSameLevel(p.Z, n.Z);
+
+    FunctionCubes LiveCubes => LiveSession.Instance?.OwnPlayer?.Cubes?.Cells.Functions;
+
+    MasteryObjectMarkController.Cube FindCube(string id)
+    {
+        if (LiveCubes?.Find(id) is not { Kind: 7 or 8 } fc || !cubes.TryGetValue(id, out var c)) return null;
+        return RefreshCube(fc, c);
+    }
+
+    static MasteryObjectMarkController.Cube RefreshCube(FunctionCubes.Cube fc, MasteryObjectMarkController.Cube c)
+    {
+        c.X = fc.Position.X; c.Y = fc.Position.Y; c.Z = fc.Position.Z;
+        c.ItemId = fc.ItemId;
+        c.RecipeId = fc.Data?.RecipeId ?? 0;
+        c.ForbidExceptOwner = fc.Data?.ForbidExceptOwner ?? 0;
+        c.OwnerAccountId = fc.Owner;
+        c.State = fc.State;
+        return c;
+    }
+
+    /// <summary>CHomemadeCubeObject::FUN_141229080 (functioncubeobject.cpp:1373): state != 1, not plot mode 1, owner allowed.</summary>
+    bool CubeUsable(MasteryObjectMarkController.Cube c)
+    {
+        if (c.State == 1) return false;
+        if (LiveSession.Instance?.OwnPlayer?.Cubes?.Cells.PlotMode == 1) return false;
+        if (c.ForbidExceptOwner == 1 && c.OwnerAccountId != (LiveSession.Instance?.OwnAccountId ?? 0)) return false;
+        return true;
+    }
+
     LiveInteractObjects syncedObjects;
     int syncedVersion;
+    FunctionCubes syncedCubes;
+    int syncedCubesVersion;
 
-    /// <summary>AddNodeMark for each gathering object made since the last frame, the field load's ones included (vfunc_1 runs for
-    /// every CInteractGatheringObject the field makes); a gone one's entry is dropped with its object. The list is walked only
-    /// when it changed.</summary>
+    /// <summary>AddNodeMark / AddCubeMark for each gathering node and homemade cube (kind 7/8) added since the last frame;
+    /// lists are walked only when their versions change.</summary>
     void Sync()
     {
         var objects = Objects;
-        if (objects == null) return;
-        if (objects == syncedObjects && objects.Version == syncedVersion) return;
-        syncedObjects = objects;
-        syncedVersion = objects.Version;
-        var all = objects.All;
-        for (int i = 0; i < all.Count; i++)
+        if (objects != null && (objects != syncedObjects || objects.Version != syncedVersion))
         {
-            var o = all[i];
-            if (!o.HasMasteryMark || nodes.ContainsKey(o)) continue;
-            var n = Refresh(o, new MasteryObjectMarkController.Node { Name = o.Name });
-            nodes[o] = n;
-            byName[o.Name] = o;
-            controller.AddNodeMark(n);
+            syncedObjects = objects;
+            syncedVersion = objects.Version;
+            var all = objects.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var o = all[i];
+                if (!o.HasMasteryMark || nodes.ContainsKey(o)) continue;
+                var n = Refresh(o, new MasteryObjectMarkController.Node { Name = o.Name });
+                nodes[o] = n;
+                byName[o.Name] = o;
+                controller.AddNodeMark(n);
+            }
+        }
+        var fcs = LiveCubes;
+        if (fcs != null && (fcs != syncedCubes || fcs.Version != syncedCubesVersion))
+        {
+            syncedCubes = fcs;
+            syncedCubesVersion = fcs.Version;
+            foreach (var fc in fcs.Values)
+            {
+                if (fc.Kind is not (7 or 8) || string.IsNullOrEmpty(fc.Id) || cubes.ContainsKey(fc.Id)) continue;
+                var c = RefreshCube(fc, new MasteryObjectMarkController.Cube { Id = fc.Id });
+                cubes[fc.Id] = c;
+                controller.AddCubeMark(c);
+            }
         }
     }
 
@@ -154,33 +212,42 @@ public sealed partial class LiveMasteryMarks : CanvasLayer, IMovieLayer
     {
         if (controller == null) return;
         Sync();
-        if (controller.Nodes.Count == 0) return;
+        if (controller.Nodes.Count == 0 && controller.Cubes.Count == 0) return;
         camera ??= GetViewport().GetCamera3D();
         if (camera == null) return;
         field ??= GetTree().GetFirstNodeInGroup(Field.Group) as Field;
         layer = MovieLayerHost.Layers.IsVisible(CommonDepth.ChatBalloon);
         controller.Process();
-        if (nodes.Count > controller.Nodes.Count) Prune();
+        if (nodes.Count > controller.Nodes.Count || cubes.Count > controller.Cubes.Count) Prune();
     }
 
-    /// <summary>A mark the controller removed (its object left the field) takes its entry here with it.</summary>
+    /// <summary>A mark the controller removed (its object/cube left the field) takes its entry here with it.</summary>
     void Prune()
     {
         List<LiveInteractObject> drop = null;
         foreach (var (o, n) in nodes)
             if (!controller.Nodes.ContainsKey(n.Name)) (drop ??= new()).Add(o);
-        if (drop == null) return;
-        foreach (var o in drop) { nodes.Remove(o); byName.Remove(o.Name); }
+        if (drop != null)
+            foreach (var o in drop) { nodes.Remove(o); byName.Remove(o.Name); }
+        List<string> dropCubes = null;
+        foreach (var id in cubes.Keys)
+            if (!controller.Cubes.ContainsKey(id)) (dropCubes ??= new()).Add(id);
+        if (dropCubes != null)
+            foreach (var id in dropCubes) cubes.Remove(id);
     }
 
     /// <summary>The projection of the point 200 over the node, in stage units, and FUN_1412762d0's camera-pitch shift at the node.</summary>
-    MasteryObjectMarkController.Screen? Project(MasteryObjectMarkController.Node n)
+    MasteryObjectMarkController.Screen? Project(MasteryObjectMarkController.Node n) => ProjectPoint(n.X, n.Y, n.Z);
+
+    MasteryObjectMarkController.Screen? ProjectCube(MasteryObjectMarkController.Cube c) => ProjectPoint(c.X, c.Y, c.Z);
+
+    MasteryObjectMarkController.Screen? ProjectPoint(float x, float y, float z)
     {
         if (!layer || camera == null) return null;
-        var world = FieldBuilder.ToGodotPoint(new Vec3(n.X, n.Y, n.Z + MasteryObjectMarkController.MarkHeight));
+        var world = FieldBuilder.ToGodotPoint(new Vec3(x, y, z + MasteryObjectMarkController.MarkHeight));
         if (camera.IsPositionBehind(world)) return null;
         var p = camera.UnprojectPosition(world);
-        float shift = field == null ? 0 : PlayerNameTag.PitchShift(field, FieldBuilder.ToGodotPoint(new Vec3(n.X, n.Y, n.Z)));
+        float shift = field == null ? 0 : PlayerNameTag.PitchShift(field, FieldBuilder.ToGodotPoint(new Vec3(x, y, z)));
         return new MasteryObjectMarkController.Screen(p.X / u, p.Y / u, shift);
     }
 }

@@ -70,6 +70,8 @@ public sealed class EnchantScrollBook
     public event Action CloseRequested;
     /// <summary>The source slot or this slot needs a redraw (DragSlot::vfunc_10).</summary>
     public event Action SlotChanged;
+    /// <summary>Mode 4 (scenestategame.cpp:8100-8115): reward items for UIRewardNotify and UIMasteryDialog::FUN_140eb4ba0.</summary>
+    public event Action<EnchantScrollMessage.Reward> Rewarded;
 
     readonly EnchantScrollReadContext context = new();
 
@@ -93,6 +95,7 @@ public sealed class EnchantScrollBook
             case EnchantScrollMessage.Open o: Open(o); break;
             case EnchantScrollMessage.Preview p: Preview(p); break;
             case EnchantScrollMessage.Result r: Result(r); break;
+            case EnchantScrollMessage.Reward w: Rewarded?.Invoke(w); break;
         }
     }
 

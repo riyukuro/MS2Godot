@@ -53,8 +53,8 @@ public abstract record EnchantScrollMessage {
     /// null when the uid is not in the inventory (the body is then unread, :277). Other codes carry nothing.</summary>
     public sealed record Result(int Code, long ItemUid, EquipItem Item) : EnchantScrollMessage;
 
-    /// <summary>Mode 4 (scenestategame.cpp:8100): the reward list for UIRewardNotify (i32 count, then i32 item id and u16 per
-    /// entry), then the mastery dialog's refresh. STILL-OPEN: neither is ported; the list is read and dropped.</summary>
+    /// <summary>Mode 4 (scenestategame.cpp:8100-8115): the reward list for UIRewardNotify (i32 count, then i32 item id and u16 per
+    /// entry), followed by UIMasteryDialog::FUN_140eb4ba0() (magic scroll page refresh).</summary>
     public sealed record Reward(IReadOnlyList<(int ItemId, int Count)> Items) : EnchantScrollMessage;
 
     /// <summary>Another mode: the client reads nothing more.</summary>

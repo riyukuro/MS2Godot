@@ -252,4 +252,21 @@ public class FishingBookTests
         d.Receive(List(), true, out ch);
         Assert.That((ch, d.Count, d.Find(9) == null, d.Find(4) != null), Is.EqualTo((true, 1, true, true)));
     }
+
+    [Test]
+    [GameData]
+    public void HabitatMapTokensInDescriptionAreResolvedByReplaceBoldWords()
+    {
+        var p = Packs();
+        var strings = new Ms2.Formats.World.GameStrings(p, "en");
+        var qt = Ms2.Quest.QuestTable.Load(p, strings.Languages, LobbyFeatures.LocaleOf(p), _ => true);
+        var (host, c) = Open();
+        host.Model.HasLocalPlayer = true;
+        c.ReplaceBoldWords = qt.Words.ReplaceBoldWords;
+        uint fishWithMap = tables.Fish.IdsByHabitat(0, true).First(id => tables.Fish.MapList(id, _ => true).Contains("$map:"));
+        var obj = c.FishObject(fishWithMap);
+        string desc = Rt.ToString(M(host, obj, "desc"));
+        Assert.That(desc, Does.Not.Contain("$map:"), "BoldWords.ReplaceBoldWords must resolve $map:{id}$ tokens");
+        Assert.That(desc, Is.Not.Empty);
+    }
 }
