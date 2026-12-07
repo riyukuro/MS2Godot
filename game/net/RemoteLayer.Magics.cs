@@ -575,9 +575,10 @@ public sealed partial class RemoteLayer
         if (UpdateMagicPlayerPos() is not System.Numerics.Vector3 pos) return;
         var live = LiveSession.Instance;
         var own = live?.OwnPvp ?? default;   // PC::vfunc_116 and HasPvPPoint of the own CPvPInfo
+        int ownTeam = live?.OwnPcTeam ?? 1;
         float above = OwnGroundDistance();
         var me = new HitCandidate { Id = Tracker.SelfObjectId, Position = pos, Body = SkillHit.PlayerBody(pos, magicPlayer.FacingRotZ),
-            Ground = above == float.MaxValue ? default : pos - new System.Numerics.Vector3(0, 0, above), Kind = HitKind.Pc, Team = own.PcTeam, PvPPoint = own.HasPoint,
+            Ground = above == float.MaxValue ? default : pos - new System.Numerics.Vector3(0, 0, above), Kind = HitKind.Pc, Team = ownTeam, PvPPoint = own.HasPoint,
             PartyId = live?.Party?.PartyId ?? 0, GuildName = live?.Me.GuildName };
         var stat = Ms2Godot.Ui.StubHudData.Instance.Player;   // the own Stat's hp pair (LiveSession.ApplyStat)
         SkillHit.OwnPcStats(ref me, stat.HpCurrent, stat.HpMax, live?.OwnBuffList, live?.OwnCurStateIdNow ?? 0, live?.Me.Dead ?? false);

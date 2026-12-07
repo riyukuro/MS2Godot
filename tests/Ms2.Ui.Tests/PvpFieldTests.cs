@@ -41,6 +41,23 @@ public class PvpFieldTests
     }
 
     [Test]
+    public void WaterGunBattleTeamAppliesBehindFeatureAndAfterPvpPoint()
+    {
+        // PC::vfunc_116 (pc.cpp:4490-4507): HasPvPPoint > feature 0x10e + WaterGunBattleInfo flag > 1
+        var none = new PvpInfo(0, 0, 0);
+        Assert.That(none.TeamWith(waterGunFeature: true, waterGunFlag: true, waterGunValue: 5), Is.EqualTo(5));
+        Assert.That(none.TeamWith(waterGunFeature: false, waterGunFlag: true, waterGunValue: 5), Is.EqualTo(1), "feature 0x10e off");
+        Assert.That(none.TeamWith(waterGunFeature: true, waterGunFlag: false, waterGunValue: 5), Is.EqualTo(1), "water gun flag false");
+        Assert.That(new PvpInfo(101, 0, 1).TeamWith(waterGunFeature: true, waterGunFlag: true, waterGunValue: 5), Is.EqualTo(101), "PvP point takes priority");
+
+        var red = new HitCandidate { Id = 1, Kind = HitKind.Pc, Team = none.TeamWith(true, true, 5), PvPPoint = none.HasPoint };
+        var blue = new HitCandidate { Id = 2, Kind = HitKind.Pc, Team = none.TeamWith(true, true, 6), PvPPoint = none.HasPoint };
+        var red2 = new HitCandidate { Id = 3, Kind = HitKind.Pc, Team = none.TeamWith(true, true, 5), PvPPoint = none.HasPoint };
+        Assert.That(SkillHit.PcHostile(red, blue, false), Is.True, "different water gun teams are hostile");
+        Assert.That(SkillHit.PcHostile(red, red2, false), Is.False, "same water gun team is friendly");
+    }
+
+    [Test]
     public void PvpPointsDecideHostilityOffPkFields()
     {
         static HitCandidate Pc(int id, PvpInfo p) => new() { Id = id, Kind = HitKind.Pc, Team = p.PcTeam, PvPPoint = p.HasPoint };

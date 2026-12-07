@@ -3301,7 +3301,11 @@ public partial class LiveSession : Node
                 if (self || LiveCheck) GD.Print($"live: FieldAddUser object {u.ObjectId} {(self ? "SELF" : "other")} char {u.User.CharacterId} '{u.User.Name}' pos {u.Position}");
             }
             else if (game.Is(p, Inbound.FieldRemoveUser))
-                Mentoring.OnFieldRemoveUser(FieldRemoveUser.Read(p.Reader()));   // CSceneStateGame::OnFieldRemoveUser (scenestategame.cpp:2387-2398): the PC and its role go together
+            {
+                var removed = FieldRemoveUser.Read(p.Reader());
+                WaterGunInfos.Remove(removed.ObjectId);
+                Mentoring.OnFieldRemoveUser(removed);   // CSceneStateGame::OnFieldRemoveUser (scenestategame.cpp:2387-2398): the PC and its role go together
+            }
             else if (game.Is(p, Inbound.FieldAddItem))
             {
                 var item = FieldAddItem.Read(p.Reader(), game.Profile);

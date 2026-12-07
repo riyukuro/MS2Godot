@@ -6,6 +6,9 @@ namespace Ms2.Ui.Skills;
 /// </summary>
 public readonly record struct PvpInfo(int Point, byte Team, byte Mode)
 {
+    /// <summary>Feature 0x10e (WaterGunBattle, pc.cpp:4501).</summary>
+    public const int WaterGunFeatureId = 0x10e;
+
     /// <summary>CPvPInfo::HasPoint @0x140743550: 0 &lt; m_nPoint (PC::HasPvPPoint).</summary>
     public bool HasPoint => 0 < Point;
     /// <summary>CPvPInfo::IsMode1 @0x140743590 (commonfiles/pvpinfo.cpp:48).</summary>
@@ -23,8 +26,19 @@ public readonly record struct PvpInfo(int Point, byte Team, byte Mode)
 
     /// <summary>
     /// PC::vfunc_116 (pc.cpp:4490), the PC's team for the hit filter and the interaction kind: the point when it has one, else 1.
-    /// STILL-OPEN: the hide-and-seek sides (0xc9 / 0xca) and the water gun battle team (feature 0x10e) come before the 1; neither
-    /// event is ported, so no PC has them.
+    /// For water gun battle teams (feature 0x10e), call <see cref="TeamWith"/>.
+    /// STILL-OPEN: the hide-and-seek sides (0xc9 / 0xca) come between HasPvPPoint and water gun battle.
     /// </summary>
     public int PcTeam => HasPoint ? Point : 1;
+
+    /// <summary>
+    /// PC::vfunc_116 (pc.cpp:4490-4507): HasPvPPoint takes priority; otherwise when feature 0x10e (WaterGunBattle) is enabled and
+    /// the PC's WaterGunBattleInfo flag is true, its water gun team value is returned; else 1.
+    /// </summary>
+    public int TeamWith(bool waterGunFeature, bool waterGunFlag, int waterGunValue)
+    {
+        if (HasPoint) return Point;
+        if (waterGunFeature && waterGunFlag) return waterGunValue;
+        return 1;
+    }
 }

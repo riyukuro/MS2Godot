@@ -147,10 +147,32 @@ public partial class LiveSession
         if (LiveCheck) GD.Print($"live: task event type {m.Type} id {m.Id} rank {m.Rank}: {m.Items.Count} items{(m.Notice ? ", notice" : "")}{(m.Type == TaskEventMessage.Snowman ? $" snowman {title ?? "(none)"}" : "")}");
     }
 
-    /// <summary>The water gun battle records of the field's PCs (PC::GetWaterGunInfo, WaterGunBattleInfo), by object id; cleared with the PC.
-    /// STILL-OPEN: the value is PC::vfunc_116's answer (the PvP point slot the hostility checks read, behind feature 0x10e) and nothing
-    /// here reads it yet; neither server sends WaterGunSkill.</summary>
+    /// <summary>The water gun battle records of the field's PCs (PC::GetWaterGunInfo, WaterGunBattleInfo), by object id; cleared
+    /// on FieldRemoveUser and field change. Consumed by <see cref="PcTeamOf"/> (PC::vfunc_116, pc.cpp:4501-4505) behind feature 0x10e.</summary>
     public readonly Dictionary<int, (bool Flag, int Value)> WaterGunInfos = new();
+    bool? waterGunFeature;
+
+    bool WaterGunFeatureEnabled()
+    {
+        if (waterGunFeature is { } on) return on;
+        try { on = Ms2.Ui.LobbyFeatures.IsEnabledByName(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), Ms2.Ui.FeatureTable.Names[Ms2.Ui.Skills.PvpInfo.WaterGunFeatureId - 1]); }
+        catch (Exception e) { GD.Print($"live: water gun feature table unavailable ({e.Message})"); on = false; }
+        waterGunFeature = on;
+        return on;
+    }
+
+    /// <summary>PC::vfunc_116 (pc.cpp:4490-4507) for a PC in the field: its PvP point when set, else its WaterGunBattleInfo team
+    /// value when feature 0x10e is enabled and its flag is true, else 1.</summary>
+    public int PcTeamOf(int objectId, Ms2.Ui.Skills.PvpInfo pvp)
+    {
+        if (pvp.HasPoint) return pvp.Point;
+        if (WaterGunInfos.Count > 0 && WaterGunInfos.TryGetValue(objectId, out var wg) && wg.Flag && WaterGunFeatureEnabled())
+            return wg.Value;
+        return 1;
+    }
+
+    /// <summary>PC::vfunc_116 for the local player.</summary>
+    public int OwnPcTeam => PcTeamOf(selfObject, OwnPvp);
 
     /// <summary>CSceneStateGame::OnWaterGunSkill (@0x14173f280, scenestategame.cpp:6884): mode 0 stores a field PC's record (a missing PC
     /// does nothing), modes 1 and 2 add or remove a skill set of the own PC and apply what is left, as the ridee's skill set does
