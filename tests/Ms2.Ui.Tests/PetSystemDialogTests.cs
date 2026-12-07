@@ -1,7 +1,9 @@
+using System.Xml.Linq;
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Pack;
 using Ms2.Formats.Text;
+using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui.Hud;
@@ -587,31 +589,91 @@ public class PetSystemDialogTests
         Assert.That(without.Data.TryGetValue("itemStatus", out var plain) ? (string)plain : "", Does.Not.Contain(row));
     }
 
-    /// <summary>FUN_1409cc090 (astooltip.cpp:1549-1559) and CItem::FUN_14052a060 (item.cpp:2127): a pet's compact block counts its
-    /// options (the kind 0 rows plus the random option's pick count, which a pet takes from its rank's random code) as
-    /// s_pet_item_option_count in white and has no socket row.</summary>
+    /// <summary>FUN_1409cc090 (astooltip.cpp:1549-1559) and CItem::FUN_14052a060 (item.cpp:2127): every pet item at every rank
+    /// 1..6 in both data sets resolves its pick count from the data set's random table (KMS: table/itemoptionrandom.xml by
+    /// RandomCode(d, rank); GMS2: itemoption/option/random/*.xml by d.RandomId and grade, null when RandomId is 0) and renders
+    /// the compact tooltip's option count as s_pet_item_option_count without a socket row.</summary>
     [Test, GameData]
     public void APetsCompactBlockCountsItsOptionsAsPetOptions()
     {
         Packs();
         var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
         var t = model.Tables;
-        int tested = 0;
-        foreach (var d in t.Pets.Ids.Select(t.Pets.Find).Select(p => t.Items.Get((int)p.GetItemId())).Where(x => x is { IsPetItem: true, HasAdditionalEffect: false } && x.ConstantId != 0))
+        bool kms = packs.Exists("Xml", "table/itemoptionrandom.xml");
+        var kmsRandoms = new Dictionary<int, (int Pick, bool RarePickOne)>();
+        var gms2Picks = new Dictionary<(int Code, int Grade), int>();
+        if (kms)
         {
-            for (int rank = 2; rank <= 6; rank++)
+            foreach (var e in GameStrings.Parse(packs.Read("Xml", "table/itemoptionrandom.xml")).Root.Elements("option"))
             {
+                string feature = (string)e.Attribute("feature") ?? "";
+                if (feature.Length != 0 && !LobbyFeatures.IsEnabledByName(packs, feature)) continue;
+                int code = ItemData.Atoi((string)e.Attribute("code") ?? "0");
+                if (code == 0 || kmsRandoms.ContainsKey(code)) continue;
+                kmsRandoms[code] = (ItemData.Atoi((string)e.Attribute("pickCount") ?? "0"), ItemData.Atoi((string)e.Attribute("isRarePickOne") ?? "0") != 0);
+            }
+        }
+        else
+        {
+            foreach (var name in packs.List("Xml").Where(n => n.StartsWith("itemoption/option/random/", StringComparison.Ordinal) && n.EndsWith(".xml", StringComparison.Ordinal))
+                         .OrderBy(n => n, StringComparer.Ordinal))
+            {
+                foreach (var e in GameStrings.Parse(packs.Read("Xml", name)).Root.Elements("option"))
+                {
+                    string feature = (string)e.Attribute("feature") ?? "";
+                    if (feature.Length != 0 && !LobbyFeatures.IsEnabledByName(packs, feature)) continue;
+                    int code = ItemData.Atoi((string)e.Attribute("code") ?? "0");
+                    if (code == 0) continue;
+                    int grade = ItemData.Atoi((string)e.Attribute("grade") ?? "0");
+                    var parts = ((string)e.Attribute("optionNumPick") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                    gms2Picks.TryAdd((code, grade), parts.Length == 0 ? 0 : ItemData.Atoi(parts[^1]));
+                }
+            }
+        }
+
+        int pets = 0, pairs = 0, withTable = 0, withoutTable = 0;
+        foreach (var d in t.Pets.Ids.Select(t.Pets.Find).Select(p => t.Items.Get((int)p.GetItemId())).Where(x => x is { IsPetItem: true }))
+        {
+            pets++;
+            int additional = 0;
+            if (d.HasAdditionalEffect)
+            {
+                for (int j = 0; j < d.AdditionalEffectIds.Count && j < d.AdditionalEffectLevels.Count; j++)
+                {
+                    uint aid = (uint)ItemData.Atoi(d.AdditionalEffectIds[j]);
+                    ushort alv = d.AdditionalEffectLevels[j];
+                    var lv = t.Additional.GetLevel(aid, alv);
+                    if (lv != null && lv.VisibleItemOption && !string.IsNullOrEmpty(t.AdditionalDescription(aid, alv, "name")))
+                        additional++;
+                }
+            }
+            for (int rank = 1; rank <= 6; rank++)
+            {
+                pairs++;
                 var it = Item.Create(t.Items, d.Id, rank);
-                int code = ItemOptionTables.RandomCode(d, it.Rarity);
-                if (code == 0 || t.ItemOptions.RandomHas(code, 0, 0) == null) continue;
-                int picks = t.ItemOptions.PickCount(d, it.Rarity) ?? -1;
-                Assert.That(picks, Is.GreaterThanOrEqualTo(0), $"pet item {d.Id} rank {rank}: its random option {code:x} has a pick count");
+                int? expectedPick;
+                if (kms)
+                {
+                    int code = ItemOptionTables.RandomCode(d, it.Rarity);
+                    if (code != 0 && kmsRandoms.TryGetValue(code, out var row))
+                        expectedPick = row.RarePickOne && it.Rarity == 2 ? 1 : row.RarePickOne && it.Rarity == 1 ? 0 : row.Pick;
+                    else
+                        expectedPick = null;
+                }
+                else
+                {
+                    expectedPick = d.RandomId != 0 && gms2Picks.TryGetValue((d.RandomId, it.Rarity), out int n) ? n : null;
+                }
+                if (expectedPick != null) withTable++; else withoutTable++;
+                int? actualPick = t.ItemOptions.PickCount(d, it.Rarity);
+                Assert.That(actualPick, Is.EqualTo(expectedPick), $"pet item {d.Id} rank {rank} (randomId {d.RandomId}, constantId {d.ConstantId})");
+
                 it.Record = new EquipItem { Id = d.Id, Uid = 1, PetLevel = 2 };
                 var tip = new ItemTooltip(model, 0x800);
                 tip.Fill(it);
                 int skip = 0;
                 foreach (int s in it.Record.Options.Stat[0].Keys) if (d.HasStat(s)) skip = s == 0x1b || s == 0x1c ? 2 : 1;
-                int total = it.Record.Options.Stat[0].Count + it.Record.Options.Special[0].Count - skip + picks;
+                int total = it.Record.Options.Stat[0].Count + it.Record.Options.Special[0].Count - skip + (expectedPick ?? 0) + additional;
                 string status = tip.Data.TryGetValue("itemStatus", out var v) ? (string)v : "";
                 if (total >= 1)
                 {
@@ -619,10 +681,55 @@ public class PetSystemDialogTests
                     Assert.That(status, Does.Contain(count), $"pet item {d.Id} rank {rank}");
                     Assert.That(status, Does.Not.Contain(Ms2.Quest.ClientFormat.Format(t.Common("s_itemsocketsystem_socket_maxcount"), 1)));
                 }
-                tested++;
+                else
+                {
+                    Assert.That(status, Is.Empty, $"pet item {d.Id} rank {rank} has no options");
+                }
             }
         }
-        TestContext.Out.WriteLine($"pet item ranks with a random option: {tested}");
-        if (tested == 0) Assert.Ignore("no pet item with a random option in this data");
+        TestContext.Out.WriteLine($"pet items: {pets}, (pet, rank) pairs: {pairs}, with table: {withTable}, without table: {withoutTable}");
+        Assert.That(pets, Is.GreaterThan(0), "expected pet items in this data");
+        Assert.That(withTable, Is.GreaterThan(0), "expected pet ranks with random option tables in this data");
+    }
+
+    /// <summary>GMS2 pet pick counts (itemoption/option/random/itemoptionrandom_pet_60.xml): battle pet 61000002 (RandomId 61000019)
+    /// resolves grades 1..5 to pick counts 0..4 and formats compact tooltips with s_pet_item_option_count(1..4), while non-battle
+    /// pet 60000001 (RandomId 0, ConstantId 1) has no random option table and gets null at every rank. KMS companion:
+    /// <see cref="APetsCompactBlockCountsItsOptionsAsPetOptions"/> (runs on both KMS and GMS2).</summary>
+    [Test, GameData("gms2")]
+    public void Gms2PetPickCountFollowsRandomIdAndSkipsNonBattlePets()
+    {
+        Packs();
+        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var t = model.Tables;
+        var slime = t.Items.Get(61000002);
+        Assert.That(slime, Is.Not.Null);
+        Assert.That(slime.IsPetItem, Is.True);
+        Assert.That(slime.RandomId, Is.EqualTo(61000019));
+        Assert.That(t.ItemOptions.PickCount(slime, 1), Is.EqualTo(0));
+        for (int rank = 2; rank <= 5; rank++)
+        {
+            int expected = rank - 1;
+            Assert.That(t.ItemOptions.PickCount(slime, rank), Is.EqualTo(expected), $"Slime rank {rank}");
+            var it = Item.Create(t.Items, slime.Id, rank);
+            it.Record = new EquipItem { Id = slime.Id, Uid = 1, PetLevel = 2 };
+            var tip = new ItemTooltip(model, 0x800);
+            tip.Fill(it);
+            string expectedCount = Ms2.Quest.ClientFormat.Format(t.Common("s_pet_item_option_count"), expected);
+            Assert.That((string)tip.Data["itemStatus"], Does.Contain(expectedCount), $"Slime compact tooltip rank {rank}");
+        }
+        Assert.That(t.ItemOptions.PickCount(slime, 6), Is.Null);
+
+        var nonBattle = t.Items.Get(60000001);
+        Assert.That(nonBattle, Is.Not.Null);
+        Assert.That(nonBattle.IsPetItem, Is.True);
+        Assert.That(nonBattle.RandomId, Is.Zero);
+        for (int rank = 1; rank <= 6; rank++)
+            Assert.That(t.ItemOptions.PickCount(nonBattle, rank), Is.Null, $"non-battle pet 60000001 rank {rank}");
+        var nbItem = Item.Create(t.Items, nonBattle.Id, 2);
+        nbItem.Record = new EquipItem { Id = nonBattle.Id, Uid = 2, PetLevel = 1 };
+        var nbTip = new ItemTooltip(model, 0x800);
+        nbTip.Fill(nbItem);
+        Assert.That(nbTip.Data.TryGetValue("itemStatus", out var nbStatus) ? (string)nbStatus : "", Is.Empty);
     }
 }

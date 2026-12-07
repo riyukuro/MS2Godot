@@ -50,6 +50,8 @@ public sealed class ItemOptionTables
     readonly Lazy<Dictionary<int, List<Constant>>> constants;
     readonly Lazy<Dictionary<int, int>> singleGrades;
     readonly Lazy<HashSet<string>> exclusiveNames;
+    // Set inside Gms2Randoms() before randoms.Value is published by LazyThreadSafetyMode.ExecutionAndPublication.
+    bool gms2Randoms;
 
     /// <summary>The tables, for <see cref="Loads"/>.</summary>
     internal enum Table { Stats, Specials, Randoms, Variations, Limits, Constants, SingleGrades, ExclusiveNames }
@@ -267,6 +269,7 @@ public sealed class ItemOptionTables
     /// </summary>
     Dictionary<int, Random> Gms2Randoms(Dictionary<int, Random> into)
     {
+        gms2Randoms = true;
         foreach (var e in Gms2Rows("itemoption/option/random/"))
         {
             if (!FeatureOn(e)) continue;
@@ -362,6 +365,22 @@ public sealed class ItemOptionTables
         return rank switch { 2 => 0x3a2c941, 3 => 0x3a2c942, 4 => 0x3a2c943, 5 or 6 => 0x3a2c944, _ => 0 };
     }
 
+    /// <summary>
+    /// CItemOptionTable::GetRandom(CItemData::FUN_14053eff0(rank)) (@0x14053eff0, itemdata.cpp:1633; item.cpp:2127;
+    /// itemoptiondata_3.cpp:582, :597, :614, :639): resolves the random option table for <paramref name="d"/> at
+    /// <paramref name="rank"/>. KMS tables key pets by <see cref="RandomCode(ItemData, int)"/> (0x3a2c941..0x3a2c944);
+    /// GMS2 per-grade files key every item (including pets) by <see cref="ItemData.RandomId"/> so a pet with RandomId 0
+    /// gets no table.
+    /// </summary>
+    bool TryGetRandom(ItemData d, int rank, out Random r)
+    {
+        r = null;
+        if (d == null) return false;
+        var map = Randoms();
+        int code = gms2Randoms ? d.RandomId : RandomCode(d, rank);
+        return code != 0 && map.TryGetValue(code, out r);
+    }
+
     /// <summary>ItemOptionRandom::HasStat / HasSpecialStat (@0x1405d74d0, @0x1405d7550, itemoptiondata_2.cpp:2179, :2185) of the
     /// random option <paramref name="code"/> (GetRandom): the option has a value of the stat (or, with <paramref name="stat"/>
     /// -1, the special); null without the option.</summary>
@@ -393,10 +412,10 @@ public sealed class ItemOptionTables
 
     /// <summary>ItemOptionRandom::GetPickCount (itemoptiondata_2.cpp:2021) of the item's random option at
     /// <paramref name="rank"/>; null without the option (GetRandom, a map find). The option is the one of CItem::FUN_14052a060
-    /// (@0x14052a060): GetRandom(CItemData::FUN_14053eff0(rarity)), a pet's by its rank (<see cref="RandomCode(ItemData, int)"/>).</summary>
+    /// (@0x14052a060, item.cpp:2127): GetRandom(CItemData::FUN_14053eff0(rarity)), resolved through <see cref="TryGetRandom"/>.</summary>
     public int? PickCount(ItemData d, int rank)
     {
-        if (!Randoms().TryGetValue(RandomCode(d, rank), out var r)) return null;
+        if (!TryGetRandom(d, rank, out var r)) return null;
         if (r.PickByGrade != null) return r.PickByGrade.TryGetValue(rank, out int n) ? n : null;     // GMS2 (Gms2Randoms)
         if (r.RarePickOne)
         {
