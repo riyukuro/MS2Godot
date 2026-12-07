@@ -105,7 +105,7 @@ public partial class UiAudio : Node
     {
         if (library == null || SoundPath(key, arg) is not { } path) return false;
         if (!clips.TryGetValue(path, out var found)) clips[path] = found = library.ResolveEventClips(path);
-        var clip = found == null ? null : found[Random.Shared.Next(found.Length)];
+        var clip = found == null ? null : found[library.PickWave(path)];
         if (clip == null) return false;
         PlayClip(clip, keep: KeepsStream(clip));
         if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"audio: event {path} -> {clip.Name} volume {clip.Volume:F2}{(clip.Loops ? " loops" : "")}");
