@@ -798,7 +798,7 @@ public sealed class EquipApplier
     EquipColor? DyeOf(EquipItem item, XElement im)
     {
         var c = item.Color;
-        if (c.Primary.A != 0 || c.Secondary.A != 0 || c.Tertiary.A != 0) return c;
+        if (c.IsDyed) return c;                // a colour set by hand has alpha 0 (EquipColor.IsDyed)
         // a preset that names no palette: the item's own customize (GMS2's item files; ItemModelTable.ForItem)
         // (only the per-item layout has such rows: the KMS itemdata files are not parsed again here)
         var cust = Ms2.Ui.Items.ItemFiles.ColourHead(im, () => packs.Exists("Xml", $"itemdata/{item.Id / 100000}.xml") ? null : shared.Files(packs).Item(item.Id));

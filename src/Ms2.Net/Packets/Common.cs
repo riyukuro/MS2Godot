@@ -13,7 +13,15 @@ public readonly record struct Vector3S(short X, short Y, short Z) {
 public readonly record struct Rgba(byte B, byte G, byte R, byte A);
 
 /// <summary>The 20 byte equip color: three colors, an index (-1 for none) and a palette id.</summary>
-public readonly record struct EquipColor(Rgba Primary, Rgba Secondary, Rgba Tertiary, int Index, int PaletteId);
+public readonly record struct EquipColor(Rgba Primary, Rgba Secondary, Rgba Tertiary, int Index, int PaletteId)
+{
+    /// <summary>Whether the record carries a dye of its own. A palette row's colours come with an alpha; a colour set by hand
+    /// (CItemExtraData::SetSlotRgbComponent @0x140599ea0, the picker's 0xRRGGBB value) keeps alpha 0 and clears the index to -1 and the
+    /// palette to 0, and the client draws it as it is (alpha is not read, util.cpp:245). An all-zero record is no dye.</summary>
+    public bool IsDyed => Primary.A != 0 || Secondary.A != 0 || Tertiary.A != 0
+        || (Index == -1 && PaletteId == 0 && (Rgb(Primary) | Rgb(Secondary) | Rgb(Tertiary)) != 0);
+    static int Rgb(Rgba c) => c.R | c.G | c.B;
+}
 
 /// <summary>Thrown when a packet does not parse to its last byte.</summary>
 public sealed class PacketLayoutException : Exception {
