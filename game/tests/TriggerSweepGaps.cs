@@ -28,9 +28,6 @@ public static class TriggerSweepGaps
         ["set_breakable"] = "the moving platforms' move cycle is not ported (another lane's work); the packet reads clean",
         ["shadow_expedition_open_boss_gauge"] = "the Maple2 server writes the title as a one-byte string; the client reads it wide (FieldGameScoreBoardCli open, @0x140f9c3a0 uishadowexpeditionbossbar.cpp:107, calls stream slot 8, ReadUnicodeString): a server writer bug",
         ["wedding_broken"] = "the Maple2 server only logs it: a server gap",
-        ["wedding_mutual_agree"] = "the Wedding mode is read and not applied (WeddingManager::OnPacket, scenestategame.cpp:1955) (mode 30)",
-        ["wedding_mutual_cancel"] = "the Wedding mode is read and not applied (WeddingManager::OnPacket, scenestategame.cpp:1955) (mode 31)",
-        ["wedding_set_user_emotion"] = "the Wedding mode is read and not applied (WeddingManager::OnPacket, scenestategame.cpp:1955) (mode 39)",
         ["widget_action"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
     };
 
