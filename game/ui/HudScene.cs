@@ -251,6 +251,7 @@ public partial class HudScene : Node, IUiStageHost
             if (livePortals.SystemNoticeSink == (Action<string>)SystemNoticeText) livePortals.SystemNoticeSink = null;
             if (livePortals.CastingBar == CastingBar) livePortals.CastingBar = null;
             if (livePortals.TaxiKey == (Action)TaxiKey) livePortals.TaxiKey = null;
+            livePortals.CashCallFeature = null; livePortals.CashCallMerats = null;   // the exited scene's model stays out of the next scene's call
             if (livePortals.InteractUiDialog == (Func<string, string, int>)OpenInteractDialog)
             {
                 livePortals.InteractUiDialog = null;
@@ -1011,16 +1012,7 @@ public partial class HudScene : Node, IUiStageHost
                 && !data.FeaturesOff.Contains(Ms2.Ui.FeatureTable.Names[id - 1]))
                 model.Features.Add(id);
         model.Player.Mesos = data.Mesos;
-        model.Player.Merats = data.Merets;
-        // OnServerEnter (scenestategame.cpp:2087-2104): 4 merat wallet kinds (FUN_1409304d0), the red merat balance, then
-        // the token currencies 4, 5, 6, 7, 0xc, 0xd, 0xe, 0xf, 0x10 (DAT_143ab28b0..28f0)
-        if (data.Wallet is { Length: >= 14 } w)
-        {
-            System.Array.Copy(w, model.Player.MeratWallet, 4);
-            model.Player.RedMerat = w[4];
-            int[] tokens = { 4, 5, 6, 7, 0xc, 0xd, 0xe, 0xf, 0x10 };
-            for (int i = 0; i < tokens.Length; i++) model.Player.Tokens[tokens[i]] = w[5 + i];
-        }
+        SeedWallet(model.Player);
         upperHudSide = new Ms2.Ui.Hud.UpperHudController { MouseMode = GameOptions.MouseControl.Value, GamePadMode = GameOptions.GamePad.Use,
             BuildCommit = GatePath != null ? "" : ShortBuildCommit() };
         upperHudSide.GamePadClick += use => GameOptions.SetGamepadEnabled(GameOptions.GamePad, use, use);
@@ -2979,8 +2971,10 @@ public partial class HudScene : Node, IUiStageHost
         {
             if (Ms2Godot.Net.LiveSession.Instance is { } live)
             {
-                live.CashCallFeature ??= id => hudModel.IsFeatureEnabled(id);
-                live.CashCallMerats ??= () => hudModel.HasLocalPlayer ? Ms2.Ui.Shop.CurrencyWallet.Merat(hudModel.Player) : 0;
+                // the session outlives a HUD scene (character select, then enter again): each scene points the call's reads at its own
+                // model, and its exit takes them back
+                live.CashCallFeature = id => hudModel.IsFeatureEnabled(id);
+                live.CashCallMerats = () => hudModel.HasLocalPlayer ? Ms2.Ui.Shop.CurrencyWallet.Merat(hudModel.Player) : 0;
             }
             Ms2Godot.Net.LiveSession.Instance?.StartCashCall(field);
         };
@@ -3840,6 +3834,21 @@ public partial class HudScene : Node, IUiStageHost
         };
     }
 
+    /// <summary>OnServerEnter (scenestategame.cpp:2087-2104): the 4 merat wallet kinds (FUN_1409304d0), the red merat balance, then
+    /// the token currencies 4, 5, 6, 7, 0xc, 0xd, 0xe, 0xf, 0x10 (DAT_143ab28b0..28f0). Live, the four merat kinds are the session
+    /// character's (ServerEnter, then every Meret since, even one that came before this scene), so a window built late reads the
+    /// last value; offline they are the stub's.</summary>
+    void SeedWallet(Ms2.Ui.PlayerState p)
+    {
+        if (Ms2Godot.Net.LiveSession.Instance is { } live) p.SeedMerats(live.Me);
+        else if (data.Wallet is { Length: >= 4 } offline) { System.Array.Copy(offline, p.MeratWallet, 4); p.Merats = Ms2.Ui.Shop.CurrencyWallet.Merat(p); }
+        else p.Merats = data.Merets;
+        if (data.Wallet is not { Length: >= 14 } w) return;
+        p.RedMerat = w[4];
+        int[] tokens = { 4, 5, 6, 7, 0xc, 0xd, 0xe, 0xf, 0x10 };
+        for (int i = 0; i < tokens.Length; i++) p.Tokens[tokens[i]] = w[5 + i];
+    }
+
     /// <summary>The HUD movies' model: the tables, features, key tables and the player.</summary>
     void HudModel()
     {
@@ -3884,6 +3893,7 @@ public partial class HudScene : Node, IUiStageHost
         if (Ms2Godot.Net.LiveSession.Instance is { } setOwner) hudModel.SkillSets = setOwner.OwnSkillSets;
         var p = hudModel.Player;
         p.Name = data.Player.Name; p.Level = data.Player.Level;
+        SeedWallet(p);
         // jobCode is the sub job (uimainplayerinfo.cpp:1405): 100 Knight, 200 Berserker ... 1100 Soul Binder; the stub
         // numbers its jobs 1, 10, 20 ... 100
         p.SubJob = data.Player.Job <= 1 ? 100 : (data.Player.Job / 10 + 1) * 100;

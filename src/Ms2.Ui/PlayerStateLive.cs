@@ -35,6 +35,16 @@ public static class PlayerStateLive
         me.ApplyJob(row?.JobGroupId ?? 0, row?.GetSubJob(book.Rank) ?? 0);
     }
 
+    /// <summary>The own character's four account merat wallet kinds into a window model's player (FUN_1409304d0: ServerEnter's, then
+    /// every Meret since, scenestategame.cpp:2088-2105, :7032), so a model built after the enter reads the same GetMeratBalance as
+    /// one built before it. The red merat balance and the tokens are apart (<see cref="MyCharacter"/> keeps only the four).</summary>
+    public static void SeedMerats(this PlayerState p, MyCharacter me)
+    {
+        if (me == null) return;
+        System.Array.Copy(me.MeratWallet, p.MeratWallet, 4);
+        p.Merats = me.MeratBalance;
+    }
+
     /// <summary>Copies <paramref name="me"/> into <paramref name="p"/>; returns the status events whose values changed (the
     /// events the client's handlers send, UIStatusEventDispatcher::NotifyStatusChanged). Before the own FieldAddUser the
     /// user block is <paramref name="chosen"/>, the character list entry the session entered with (the client's PC is built

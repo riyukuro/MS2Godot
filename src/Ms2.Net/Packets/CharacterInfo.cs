@@ -747,10 +747,26 @@ public sealed class MyCharacter {
     /// <summary>The meso balance (DAT_143ab2898): ServerEnter (scenestategame.cpp:2087), then Meso (OnMeso, :7006-7009).</summary>
     public long Meso;
 
+    /// <summary>The four account merat wallet kinds (g_143ab2a78[0..3]): ServerEnter stores them (FUN_1409304d0, scenestategame.cpp:2088-2105),
+    /// then Meret (OnMeret, :7032) updates them in place. Kept here, not on a window's model, so a window built after the enter
+    /// (or after an early Meret) reads the last value.</summary>
+    public readonly long[] MeratWallet = new long[4];
+
+    /// <summary>GetMeratBalance (unit_14092f420_accountsessionstate.cpp:570,643): the four wallet kinds summed; the red merat is apart.</summary>
+    public long MeratBalance => MeratWallet[0] + MeratWallet[1] + MeratWallet[2] + MeratWallet[3];
+
     public void Apply(ServerEnter e) {
         if (e == null) return;
         Exp = e.Exp; RestExp = e.RestExp; Meso = e.Meso;
+        System.Array.Clear(MeratWallet);
+        if (e.Wallet is { Length: >= 4 } w) System.Array.Copy(w, MeratWallet, 4);
         Changed?.Invoke();
+    }
+
+    /// <summary>OnMeret (scenestategame.cpp:7032): FUN_1409304d0 stores the four kinds. No Changed here: the HUD's currency feed
+    /// is the one that raises the merat status event.</summary>
+    public void Apply(MeretUpdate m) {
+        MeratWallet[0] = m.Meret; MeratWallet[1] = m.ExtraMeret; MeratWallet[2] = m.GameMeret; MeratWallet[3] = m.ExtraGameMeret;
     }
 
     /// <summary>OnMeso (scenestategame.cpp:7006): the new balance; returns the change (new - old, :7008).</summary>

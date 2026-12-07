@@ -18,7 +18,7 @@ public partial class LiveSession
     /// The facts of <see cref="CashCall.Start"/> as far as the port knows them.
     /// FUN_141527160(0x2a) is <see cref="OwnPcState.CanEnterCall"/> on the own state. STILL-OPEN: a FreeAirTaxi game event
     /// (CGameRule::AddFreeAirTaxiEvent, gameevent.cpp:1065) is read but not kept, so no free air taxi runs; the JP region (not this
-    /// data's). GetMeratBalance (cashcallmanager.cpp:124) is <see cref="CashCallMerats"/>.
+    /// data's). GetMeratBalance (cashcallmanager.cpp:124) is <see cref="CashCallMerats"/> while a HUD scene is up, else the session character's wallet.
     /// </summary>
     CashCallFacts CashCallFactsNow(int field)
     {
@@ -40,7 +40,7 @@ public partial class LiveSession
             AirTaxiUid = RecallChecks.FirstByTag(TagRows(items), CashCall.AirTaxiTag),
             AdvancedUid = RecallChecks.FirstByTag(TagRows(items), CashCall.AdvancedAirTaxiTag),
             AdvancedTickets = CashCall.CountByTag(items, CashCall.AdvancedAirTaxiTag),
-            MeratBalance = CashCallMerats?.Invoke() ?? 0,
+            MeratBalance = CashCallMerats?.Invoke() ?? Me.MeratBalance,
             MeratAirTaxiPrice = Constants()?.Int("MeratAirTaxiPrice", (int)CashCall.DefaultMeratAirTaxiPrice) ?? CashCall.DefaultMeratAirTaxiPrice,
         };
     }

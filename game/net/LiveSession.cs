@@ -3255,7 +3255,7 @@ public partial class LiveSession : Node
                 if (LiveCheck) GD.Print($"live: meso {m.Balance} ({delta:+#;-#;0}, kind {m.Kind})");
                 MesoChanged?.Invoke(delta, m.Kind);
             }
-            else if (game.Is(p, Inbound.Meret)) MeretReceived?.Invoke(MeretUpdate.Read(p.Reader()));
+            else if (game.Is(p, Inbound.Meret)) { var m = MeretUpdate.Read(p.Reader()); Me.Apply(m); MeretReceived?.Invoke(m); }
             else if (game.Is(p, Inbound.MeretUse)) MeretUseReceived?.Invoke(MeretUseUpdate.Read(p.Reader()));
             else if (game.Is(p, Inbound.CurrencyToken)) CurrencyTokenReceived?.Invoke(CurrencyTokenUpdate.Read(p.Reader()));
             else if (game.Is(p, Inbound.PlaySystemSound)) SystemSoundReceived?.Invoke(SystemSound.Read(p.Reader()));
