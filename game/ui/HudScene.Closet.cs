@@ -58,8 +58,10 @@ public partial class HudScene
             };
         }
         if (!c.CanOpen(hudModel)) return;
+        if (hudModel.Keys != null) hudModel.Keys.ClosetTabName = c.TabNameForKeyId;
         c.Unloaded += () =>
         {
+            if (hudModel?.Keys != null && hudModel.Keys.ClosetTabName == c.TabNameForKeyId) hudModel.Keys.ClosetTabName = null;
             closetMovie?.Host.Unload(); closetMovie?.QueueFree(); closetMovie = null;
         };
         closet = c;

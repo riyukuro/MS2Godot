@@ -355,4 +355,57 @@ public class ClosetDialogTests
         c.InBattle = () => false;
         Assert.That(c.CanOpen(model), Is.True);
     }
+
+    [Test]
+    [GameData]
+    public void ShortcutKeyInputAssignsRefusesNonRebindableAndConfirmsConflict()
+    {
+        var e = Open();
+        var keys = new KeyTable(packs, "en");
+        keys.LoadDefaultKeys();
+        keys.ClosetTabName = e.C.TabNameForKeyId;
+        e.Host.Model.Keys = keys;
+        e.Sent.Clear();
+
+        // Pick an unassigned rebindable key and a key already bound to a non-category-12 action (e.g. inventory)
+        int freeKey = 0, conflictKey = 0;
+        for (int k = 2; k < 0xd0; k++)
+        {
+            if (!KeyTable.IsKeyRebindable(k) || !keys.TryGetBinding(k, out var b)) continue;
+            if (freeKey == 0 && b.Code == 0) freeKey = k;
+            else if (conflictKey == 0 && b.Code != 0 && !keys.IsListedInCategory12(b.Code)) conflictKey = k;
+            if (freeKey != 0 && conflictKey != 0) break;
+        }
+        Assert.That((freeKey, conflictKey), Is.Not.EqualTo((0, 0)), "default key table has both an unassigned and a bound key");
+
+        // Non-rebindable key (Escape = 1) shows box 0x84c and sends nothing
+        e.C.OnInputKey();
+        Assert.That(e.C.WaitingForKey, Is.True);
+        Assert.That(e.C.OnKeyInput(1), Is.True);
+        Assert.That((e.C.WaitingForKey, e.Sent.Count, e.Boxes.Last().Msg),
+            Is.EqualTo((false, 0, e.Host.Model.Tables.Common(0x84c))));
+
+        // Unassigned key assigns immediately, updates KeyTable and sends WardrobeRequest.SetKeyId (mode 4)
+        e.C.OnInputKey();
+        Assert.That(e.C.OnKeyInput(freeKey), Is.True);
+        Assert.That(e.C.WaitingForKey, Is.False);
+        Assert.That(e.C.Tabs[0].KeyId, Is.EqualTo(ClosetDialogController.FirstKeyId));
+        Assert.That(keys.GetKeyAction(freeKey), Is.EqualTo(ClosetDialogController.FirstKeyId));
+        Assert.That(e.Sent, Is.EqualTo(new IOutPacket[] { WardrobeRequest.SetKeyId(0, ClosetDialogController.FirstKeyId) }));
+
+        // Conflict key opens confirm box 0x84f; cancel restores previous key, yes binds conflictKey
+        e.Sent.Clear(); e.Boxes.Clear();
+        e.C.OnInputKey();
+        Assert.That(keys.GetKeyAction(freeKey), Is.EqualTo(0L), "OnInputKey clears old binding while capturing");
+        Assert.That(e.C.OnKeyInput(conflictKey), Is.True);
+        Assert.That(e.Boxes, Has.Count.EqualTo(1), "conflict asks confirmation (box 0x84f)");
+        e.Boxes[0].Callback(1, e.Boxes[0]);
+        Assert.That(keys.GetKeyAction(freeKey), Is.EqualTo(ClosetDialogController.FirstKeyId), "cancel restores previous key");
+
+        e.Boxes.Clear();
+        e.C.OnInputKey();
+        Assert.That(e.C.OnKeyInput(conflictKey), Is.True);
+        e.Boxes[0].Callback(0, e.Boxes[0]);
+        Assert.That(keys.GetKeyAction(conflictKey), Is.EqualTo(ClosetDialogController.FirstKeyId), "yes assigns conflict key");
+    }
 }

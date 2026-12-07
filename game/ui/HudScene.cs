@@ -2568,6 +2568,7 @@ public partial class HudScene : Node, IUiStageHost
         // UIPopUpMenu::vfunc_13: the open popup menu sits in the key walk's layer 0, ahead of every dialog and the field's Esc
         if (k.Keycode == Key.Escape && !Ms2.Ui.InputBlock.TextFieldFocused() && popupMenu?.EscapeKey() == true) return true;
         if (SkillCompactKeys(k)) return true;
+        if (ClosetOpen && closet.WaitingForKey && IdOfKey(k) is var closetDik and not 0 && closet.OnKeyInput(closetDik)) return true;
         if (DynamicActionKeys(k)) return true;
         if (CoupleActionKeys(k)) return true;
         PerformanceKeys(k);                                   // CUIService::FUN_141aec690: left Ctrl+P, the key goes on
@@ -4463,13 +4464,24 @@ public partial class HudScene : Node, IUiStageHost
         void Changed() => c.MarkChanged((long)Time.GetTicksMsec());
         void EquipChanged() => c.MarkDirty((long)Time.GetTicksMsec());
         void OtherStatsChanged() => c.OtherStatsChanged((long)Time.GetTicksMsec());
+        void OnCodiActivated(long _, long __) => c.OnActiveMyCodiTabNotify();
+        void OnCodiActiveChanged(bool _) => c.OnActiveCodiTabChanged();
+        c.CodiAvatarRefresh = EquipChanged;
         me.Changed += Changed; me.StatPoints.Changed += Changed; me.EquipChanged += EquipChanged; me.OtherStatsChanged += OtherStatsChanged;
-        if (live != null) { live.AchievesChanged += Changed; live.OwnMottoChanged += c.TodayMemoChanged; }
+        if (live != null)
+        {
+            live.AchievesChanged += Changed; live.OwnMottoChanged += c.TodayMemoChanged;
+            live.OwnCodiTabActivated += OnCodiActivated; live.OwnCodiTabActiveChanged += OnCodiActiveChanged;
+        }
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
             me.Changed -= Changed; me.StatPoints.Changed -= Changed; me.EquipChanged -= EquipChanged; me.OtherStatsChanged -= OtherStatsChanged;
-            if (live != null) { live.AchievesChanged -= Changed; live.OwnMottoChanged -= c.TodayMemoChanged; }
+            if (live != null)
+            {
+                live.AchievesChanged -= Changed; live.OwnMottoChanged -= c.TodayMemoChanged;
+                live.OwnCodiTabActivated -= OnCodiActivated; live.OwnCodiTabActiveChanged -= OnCodiActiveChanged;
+            }
             m.Host.Unload();
             m.QueueFree();
             if (myInfoMovie == m) myInfoMovie = null;
@@ -5462,7 +5474,7 @@ public partial class HudScene : Node, IUiStageHost
         // an item in the slot the own buffs disable adds nothing (IsItemSlotDisabled, equipment.cpp:3005)
         var buffs = ownBuffs;
         ownWornSlotDisable = buffs?.ItemSlotDisable ?? 0;
-        var worn = Ms2.Ui.Items.WornEquipment.Abilities(info, t.Items, t.ItemModels, canUse, buffs != null ? buffs.IsItemSlotDisabled : null);
+        var worn = Ms2.Ui.Items.WornEquipment.Abilities(info, t.Items, t.ItemModels, canUse, buffs != null ? buffs.IsItemSlotDisabled : null, t.SetItems);
         ownWeaponMaterial = Ms2.Ui.Items.WornEquipment.Of(info, t.Items)?.WeaponMaterial(canUse) ?? 0;
         ownWornCooldown = worn != null && worn.TryGetValue(0x23, out int v) ? v : 0;
         ownWornPushResist = worn != null && worn.TryGetValue(0x27, out int r) ? r : 0;

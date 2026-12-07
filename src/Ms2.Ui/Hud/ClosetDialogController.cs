@@ -130,6 +130,7 @@ public sealed class ClosetDialogController : UiController
         tabBar = Host.Child("m_tab"); tabAdd = Host.Child("m_tabAdd"); equipLayer = Host.Child("m_equipLayer"); symbol = Host.Child("m_symbol");
         if (save == null || clear == null || putOn == null || inputKey == null || tabBar == null || tabAdd == null || equipLayer == null || symbol == null) return;
         Click(save, OnSave); Click(clear, OnClear); Click(putOn, OnPutOn); Click(tabAdd, OnTabAdd);
+        Listen(inputKey, "focusIn", _ => OnInputKey());
         Listen(tabBar, "clikIndexChange", _ => SelectTab(Rt.ToInt32(Host.Get(tabBar, "selectedIndex"))));
         Listen(tabBar, "listIndexChange", _ => OnTabMenu());
         Listen(equipLayer, "listIndexChange", _ => OnEquipLayer(Rt.ToInt32(Host.Get(equipLayer, "selectedIndex"))));
@@ -261,6 +262,133 @@ public sealed class ClosetDialogController : UiController
         for (int i = 0; i < KeyIdCount; i++)
             if (!tabs.Any(t => t is { } x && x.KeyId == FirstKeyId + i)) return FirstKeyId + i;
         return 0;
+    }
+
+    // ---- shortcut key input (uiclosetdialog.cpp:540-620, :1078-1126, :1265-1366) ----------------------------------------
+
+    /// <summary>KeyTable priority/layout used by AssignKey (GetKeyTable()->FUN_1414319f0(), 0 = keyboard).</summary>
+    public Func<int> KeyLayout = () => 0;
+    /// <summary>CKeyTable::FUN_14142a8b0(nId): optional notification that an action's binding changed.</summary>
+    public Action<long> NotifyKeyChanged;
+
+    ClosetTab pendingKeyTab, pendingSwapTab;
+    int pendingKey, pendingSwapKey;
+    bool pendingKeyBusy;
+
+    /// <summary>Whether the closet shortcut input is waiting for a key press (m_pendingKey active and not awaiting a
+    /// swap confirmation box).</summary>
+    public bool WaitingForKey => pendingKeyTab != null && !pendingKeyBusy;
+
+    /// <summary>UIClosetDialog::TabName (stringtable.cpp:820): tab name for closet key id 0xdbba1..0xdbbaa.</summary>
+    public string TabNameForKeyId(long keyId) =>
+        tabs.FirstOrDefault(t => t is { HasInfo: true } x && x.KeyId == keyId)?.Name ?? "";
+
+    /// <summary>UIClosetDialog::OnInputKey (@0x140bdea60, uiclosetdialog.cpp:1078-1109): clears the key input text,
+    /// records the current tab and its existing key for rollback, and unassigns the old key while waiting for a press.</summary>
+    public void OnInputKey()
+    {
+        if (Host?.Entity == null || IsClosed) return;
+        if (inputKey != null)
+        {
+            Listen(inputKey, "focusOut", _ => OnInputEnd());
+            Host.Set(inputKey, "text", "");
+            Host.Set(inputKey, "focused", false);
+        }
+        ClearPendingKey();
+        var tab = TabAt(Selected);
+        if (tab == null) return;
+        pendingKeyTab = tab;
+        int layout = KeyLayout();
+        int oldKey = Model?.Keys?.FindKeyByActionAndPriority(KeyOf(tab), layout) ?? 0;
+        pendingSwapTab = tab;
+        pendingSwapKey = oldKey;
+        if (oldKey != 0) AssignKey(oldKey, 0);
+    }
+
+    /// <summary>UIClosetDialog::OnInputEnd (@0x140bdee80, uiclosetdialog.cpp:1111-1120): cancels pending capture unless a
+    /// swap confirmation box is currently open (m_pendingKey->IsBusy()).</summary>
+    public void OnInputEnd()
+    {
+        if (Host?.Entity == null) return;
+        if (pendingKeyTab != null && !pendingKeyBusy) ClearPendingKey();
+    }
+
+    void ClearPendingKey() { pendingKeyTab = null; pendingKey = 0; pendingKeyBusy = false; }
+
+    /// <summary>UIClosetDialog::vfunc_13 (@0x140bdb1e0, uiclosetdialog.cpp:540-615): handles a keyboard key press while
+    /// waiting for a closet shortcut assignment. Returns true when consumed.</summary>
+    public bool OnKeyInput(int key)
+    {
+        if (!WaitingForKey || key == 0 || Model?.Keys is not { } keys) return false;
+        int index = Selected;
+        if (index < 0 || TabAt(index) == null) return false;
+        if (!KeyTable.IsKeyRebindable(key))
+        {
+            ClearPendingKey();
+            ShowBox(MessageBoxQueue.Create(0, Model.Tables.Common(0x84c) ?? "", null, ""));
+            return true;
+        }
+        int id = KeyOf(TabAt(index));
+        if (keys.IsKeyUnassigned(key))
+        {
+            if (AssignKey(key, id)) { SelectTab(index); ClearPendingKey(); }
+            return true;
+        }
+        long existing = keys.GetKeyAction(key);
+        if (keys.IsListedInCategory12(existing))
+        {
+            if (AssignKey(key, id)) { SelectTab(index); ClearPendingKey(); }
+            return true;
+        }
+        pendingKeyBusy = true;
+        pendingKey = key;
+        string label = keys.GetKeyActionLabel(key);
+        var box = MessageBoxQueue.CreateWithCallback(ClientFormat.Format(Model.Tables.Common(0x84f) ?? "", label), 1, OnKeyConfirmed);
+        box.Append(index);
+        ShowBox(box);
+        return true;
+    }
+
+    /// <summary>UIClosetDialog::OnKeyConfirmed (@0x140bdfe00, uiclosetdialog.cpp:1265-1288): yes assigns the pressed key
+    /// to the tab; no restores the tab's previous key.</summary>
+    public bool OnKeyConfirmed(int result, MessageBoxData box)
+    {
+        if (Host?.Entity == null || pendingKeyTab == null) return true;
+        int index = box.ArgInt(0, -1);
+        var tab = TabAt(index);
+        if (tab == null) { ClearPendingKey(); return true; }
+        int id = KeyOf(tab);
+        if (result == 0)
+        {
+            AssignKey(pendingKey, id);
+            SelectTab(index);
+        }
+        else if (pendingSwapKey != 0)
+        {
+            AssignKey(pendingSwapKey, id);
+            SelectTab(index);
+        }
+        ClearPendingKey();
+        return true;
+    }
+
+    /// <summary>UIClosetDialog::AssignKey (@0x140be03a0, uiclosetdialog.cpp:1338-1366): binds key to closet action id in
+    /// CKeyTable (SetKeyBindingAndSync, type 2), and when id differs from the current tab's stored KeyId sends
+    /// WardrobeRequest.SetKeyId (mode 4) and updates the tab's KeyId.</summary>
+    public bool AssignKey(int key, long id)
+    {
+        if (Model?.Keys is not { } keys) return false;
+        int layout = KeyLayout();
+        if (!keys.SetKeyBindingAndSync(key, 2, id, 0, layout)) return false;
+        NotifyKeyChanged?.Invoke(id);
+        var tab = TabAt(Selected);
+        if (tab == null || !tab.HasInfo) return false;
+        if (id != tab.KeyId)
+        {
+            Send(WardrobeRequest.SetKeyId(tab.Index, (int)id));
+            tab.KeyId = (int)id;
+        }
+        return true;
     }
 
     void OnEquipLayer(int index)

@@ -10,12 +10,15 @@ namespace Ms2.Ui.Items;
 public sealed partial class WornEquipment
 {
     readonly Dictionary<int, Item>[] layers;
+    readonly Dictionary<int, bool>[] shown;
 
-    WornEquipment(Dictionary<int, Item>[] layers) { this.layers = layers; }
+    WornEquipment(Dictionary<int, Item>[] layers, Dictionary<int, bool>[] shown) { this.layers = layers; this.shown = shown; }
 
-    /// <summary>The record's equipment; null when the record has no equipment lists.</summary>
-    public static WornEquipment Of(PcInfo record, ItemDataTable items) =>
-        Layers(record, items) is { } m ? new WornEquipment(m) : null;
+    /// <summary>The record's equipment; null when the record has no equipment lists. When <paramref name="models"/> is
+    /// passed, multi-slot items (two-handed weapons, suits) populate every slot they cover with m_bShown true only on their
+    /// primary slot (CEquipment::PutOn, equipment.cpp:2164, :2191).</summary>
+    public static WornEquipment Of(PcInfo record, ItemDataTable items, ItemModelTable models = null) =>
+        LayersWithShown(record, items, models) is var (m, sh) && m != null ? new WornEquipment(m, sh) : null;
 
     /// <summary>
     /// The record's m_mapEquip0 / 1 / 2 (PC::vfunc_126, pc.cpp:4171): per layer, the item at its slot (CItem m_68, the
@@ -24,41 +27,71 @@ public sealed partial class WornEquipment
     /// property.flag08, layer 3, is never loaded: ItemProperty::Load, itemdatastruct.cpp:1122). Null when the record has no
     /// equipment lists.
     /// </summary>
-    public static Dictionary<int, Item>[] Layers(PcInfo record, ItemDataTable items)
+    public static Dictionary<int, Item>[] Layers(PcInfo record, ItemDataTable items) =>
+        LayersWithShown(record, items, null).Layers;
+
+    static (Dictionary<int, Item>[] Layers, Dictionary<int, bool>[] Shown) LayersWithShown(PcInfo record, ItemDataTable items, ItemModelTable models)
     {
-        if (record?.Equips == null) return null;
+        if (record?.Equips == null) return (null, null);
         var m = new[] { new Dictionary<int, Item>(), new Dictionary<int, Item>(), new Dictionary<int, Item>() };
+        var sh = new[] { new Dictionary<int, bool>(), new Dictionary<int, bool>(), new Dictionary<int, bool>() };
         void Add(EquipItem e, bool outfit2)
         {
             var it = Hud.InventoryController.ToItem(e, items);
             if (it == null || (int)e.Slot == 0) return;
             int layer = outfit2 ? 2 : it.Data.HasSkinType ? 1 : 0;
-            m[layer][(int)e.Slot] = it;
+            int primary = (int)e.Slot;
+            m[layer][primary] = it;
+            sh[layer][primary] = true;                                              // equipment.cpp:2191 (i == 0)
+            if (models == null) return;
+            var slotTypes = models.Get(it.Data.ItemPreset)?.SlotTypes;
+            if (slotTypes != null && slotTypes.Count > 1)
+            {
+                for (int i = 0; i < slotTypes.Count; i++)
+                {
+                    int s = slotTypes[i];
+                    if (s == 0 || s == primary || m[layer].ContainsKey(s)) continue;
+                    m[layer][s] = it;
+                    sh[layer][s] = false;                                           // equipment.cpp:2191 (i != 0 -> m_bShown = 0)
+                }
+            }
         }
         foreach (var e in record.Equips) Add(e, false);
         if (record.Outfit2 != null) foreach (var e in record.Outfit2) Add(e, true);
-        return m;
+        return (m, sh);
     }
 
     /// <summary>CEquipment::GetItemAt: the item at a slot of a layer, null when none.</summary>
     public Item At(int slot, int layer) =>
         layer >= 0 && layer < layers.Length && layers[layer].TryGetValue(slot, out var it) ? it : null;
 
-    /// <summary>CEquipment::FUN_1411e1fc0(list, 2): the worn items of every layer but 2, each once (the item's m_bShown slot;
-    /// here one entry per item at its slot).</summary>
+    /// <summary>CEquipmentSlot::m_bShown (@0x1411e16d0, equipment.cpp:1668): whether the item at (slot, layer) is the shown
+    /// primary slot (false for secondary slots of multi-slot items or empty slots).</summary>
+    public bool IsSlotShown(int slot, int layer) =>
+        layer >= 0 && layer < shown.Length && shown[layer].TryGetValue(slot, out bool s) && s;
+
+    /// <summary>CEquipment::FUN_1411e1fc0(list, 2): the worn items of every layer but 2, each once (only slots with
+    /// m_bShown != 0, equipment.cpp:892).</summary>
     public IEnumerable<Item> Shown()
     {
         for (int layer = 0; layer < layers.Length; layer++)
         {
             if (layer == 2) continue;
-            foreach (var it in layers[layer].Values) yield return it;
+            foreach (var (slot, it) in layers[layer])
+                if (IsSlotShown(slot, layer)) yield return it;
         }
     }
 
-    /// <summary>CEquipment::CollectShownItemsInLayer(list, layer): the worn items of one layer. STILL-OPEN: the per-slot
-    /// shown flag (m_bShown, equipment.cpp:866) is not kept; every worn item counts as shown.</summary>
-    public IReadOnlyCollection<Item> InLayer(int layer) =>
-        layer >= 0 && layer < layers.Length ? layers[layer].Values : Array.Empty<Item>();
+    /// <summary>CEquipment::CollectShownItemsInLayer(list, layer) (@0x1411e1ce0, equipment.cpp:866-876): the worn items of
+    /// one layer whose per-slot m_bShown flag is set.</summary>
+    public IReadOnlyCollection<Item> InLayer(int layer)
+    {
+        if (layer < 0 || layer >= layers.Length) return Array.Empty<Item>();
+        var list = new List<Item>(layers[layer].Count);
+        foreach (var (slot, it) in layers[layer])
+            if (IsSlotShown(slot, layer)) list.Add(it);
+        return list;
+    }
 
     /// <summary>
     /// CEquipment::CountItemsInLayer (@0x1411e2440, equipment.cpp:952): the worn items of a layer (<see cref="Layers"/>: 0 game,
@@ -202,7 +235,7 @@ public sealed partial class WornEquipment
     /// game rule (hot time) terms are in <see cref="AbilityTotal(int, int, AdditionalBuffList, SpecialAbilityHotTimes, bool)"/>. Null when the record has no equipment lists.
     /// </summary>
     public static Dictionary<int, int> Abilities(PcInfo record, ItemDataTable items, ItemModelTable models, Func<Item, bool> canUse,
-                                                 Func<int, bool> slotDisabled = null)
+                                                 Func<int, bool> slotDisabled = null, SetItemTable setItems = null)
     {
         if (record?.Equips == null) return null;
         var sum = new Dictionary<int, int>();
@@ -211,15 +244,79 @@ public sealed partial class WornEquipment
             if (k is < 0 or >= 0xcf || v == 0) return;
             sum[k] = (sum.TryGetValue(k, out var x) ? x : 0) + v;
         }
+        // CEquipment::FUN_1411e76c0 (equipment.cpp:2934-3051): count set pieces per (setId, setLayer) for usable
+        // level-allowed worn items in layers 0 (Game -> setLayer 1) and 1 (Skin -> setLayer 2); layer 2 (Outfit2 -> setLayer 3)
+        // passes bActive = false so it never adds stat/special bonuses (equipment.cpp:2980, setiteminfo_2.cpp:128).
+        Dictionary<(int SetId, int SetLayer), int> setCounts = setItems != null ? new() : null;
         foreach (var e in record.Equips)
         {
             var it = Hud.InventoryController.ToItem(e, items);
             if (it == null || (int)e.Slot == 0 || !canUse(it) || !it.Data.IsLevelAllowed(record.Level)) continue;
+            if (setCounts != null)
+            {
+                int setLayer = it.Data.HasSkinType ? 2 : 1;                                  // GetSetItemLayer(i)
+                var sets = setItems.SetsOf(it.Data.OriginOrItemId);
+                for (int si = 0; si < sets.Count; si++)
+                {
+                    var key = (sets[si].Id, setLayer);
+                    setCounts[key] = (setCounts.TryGetValue(key, out int cnt) ? cnt : 0) + 1;
+                }
+            }
             if (slotDisabled != null && slotDisabled(ItemSlot(it.Data, e.Slot, models))) continue;
             if ((e.Slot == EquipSlot.PA && it.Data.EquipSubtype == 0x16) || (e.Slot == EquipSlot.LH && IsTwoHanded(it.Data, models)))
                 continue;
             foreach (var g in e.Options.Special) foreach (var (k, v) in g) Add(k, v);
             foreach (var (k, v) in e.LimitBreak.Special) Add(k, v);
+        }
+        // CSetItemManager::Refresh (@0x1407b0750, setiteminfo_2.cpp:225-270) + GetSpecialAbility (@0x1407b0cb0, :313)
+        if (setCounts != null && setCounts.Count > 0)
+        {
+            foreach (var ((setId, _), count) in setCounts)
+            {
+                var set = setItems.Get(setId);
+                if (set == null) continue;
+                foreach (var part in set.Parts.Values)
+                {
+                    if (part.Count > count) continue;
+                    foreach (var (k, v) in part.Specials) Add(k, v);
+                }
+            }
+        }
+        return sum;
+    }
+
+    /// <summary>CSetItemManager::GetSpecialAbility (@0x1407b0cb0, setiteminfo_2.cpp:313): computes only the active
+    /// set-item special ability totals for worn items in layers 0 and 1 (equipment.cpp:745, :2999-3004).</summary>
+    public static Dictionary<int, int> SetAbilities(PcInfo record, ItemDataTable items, SetItemTable setItems, Func<Item, bool> canUse)
+    {
+        var sum = new Dictionary<int, int>();
+        if (record?.Equips == null || setItems == null) return sum;
+        var counts = new Dictionary<(int SetId, int SetLayer), int>();
+        foreach (var e in record.Equips)
+        {
+            var it = Hud.InventoryController.ToItem(e, items);
+            if (it == null || (int)e.Slot == 0 || !canUse(it) || !it.Data.IsLevelAllowed(record.Level)) continue;
+            int setLayer = it.Data.HasSkinType ? 2 : 1;
+            var sets = setItems.SetsOf(it.Data.OriginOrItemId);
+            for (int si = 0; si < sets.Count; si++)
+            {
+                var key = (sets[si].Id, setLayer);
+                counts[key] = (counts.TryGetValue(key, out int cnt) ? cnt : 0) + 1;
+            }
+        }
+        foreach (var ((setId, _), count) in counts)
+        {
+            var set = setItems.Get(setId);
+            if (set == null) continue;
+            foreach (var part in set.Parts.Values)
+            {
+                if (part.Count > count) continue;
+                foreach (var (k, v) in part.Specials)
+                {
+                    if (k is < 0 or >= 0xcf || v == 0) continue;
+                    sum[k] = (sum.TryGetValue(k, out int cur) ? cur : 0) + v;
+                }
+            }
         }
         return sum;
     }
@@ -230,26 +327,22 @@ public sealed partial class WornEquipment
         d.EquipSubtype is 0x1f or 0x22 && worn != 0 ? (int)worn : models.Get(d.ItemPreset)?.FirstSlotType ?? 0;
 
     /// <summary>
-    /// CEquipment::GetAbilityTotal @0x1411e1160 (equipment.cpp:740): the worn items' <see cref="Abilities"/> of
-    /// <paramref name="type"/> plus the own buffs' <see cref="AdditionalBuffList.SpecialAbility"/>, without the game rule
-    /// term (the overload over a kept worn total adds it). STILL-OPEN: the set items' term (GetSetItems()->GetSpecialAbility),
-    /// 0 without the set item table.
+    /// CEquipment::GetAbilityTotal @0x1411e1160 (equipment.cpp:740-746): the worn items' <see cref="Abilities"/> (including
+    /// set-item special abilities when <paramref name="setItems"/> is supplied, GetSetItems()->GetSpecialAbility) of
+    /// <paramref name="type"/> plus the own buffs' <see cref="AdditionalBuffList.SpecialAbility"/>.
     /// </summary>
     public static int AbilityTotal(int type, PcInfo record, ItemDataTable items, ItemModelTable models, Func<Item, bool> canUse,
-                                   AdditionalBuffList buffs)
+                                   AdditionalBuffList buffs, SetItemTable setItems = null)
     {
-        int n = Abilities(record, items, models, canUse) is { } worn && worn.TryGetValue(type, out int v) ? v : 0;
+        int n = Abilities(record, items, models, canUse, null, setItems) is { } worn && worn.TryGetValue(type, out int v) ? v : 0;
         return n + (buffs?.SpecialAbility(type) ?? 0);
     }
 
     /// <summary>
-    /// CEquipment::GetAbilityTotal @0x1411e1160 (equipment.cpp:740-746) over a worn total kept like m_abilities
-    /// (<paramref name="worn"/>, taken from <see cref="Abilities"/> when the equipment changes): plus the own buffs'
-    /// <see cref="AdditionalBuffList.SpecialAbility"/> and the game rule's hot time sum (CGameRule::FUN_1404774a0, with
-    /// the PC bang events when PC::FUN_141658f30, <paramref name="pcBang"/>). STILL-OPEN: the set items' term
-    /// (GetSetItems()->GetSpecialAbility) is 0 here. No set row in the KMS2 or KMS2_DEV SetItemInfo carries
-    /// improve_riding_speed (0xae) or improve_riding_run_speed (0xa5): 0 of 1039 / 1025 sets, 66 / 60 special values in
-    /// all. So the ride speeds are right without the term; other types still need it. No allocation.
+    /// CEquipment::GetAbilityTotal @0x1411e1160 (equipment.cpp:740-746) over a kept worn+set total
+    /// (<paramref name="worn"/>, taken from <see cref="Abilities"/> with <see cref="SetItemTable"/> when the equipment
+    /// changes): plus the own buffs' <see cref="AdditionalBuffList.SpecialAbility"/> and the game rule's hot time sum
+    /// (CGameRule::FUN_1404774a0, with the PC bang events when PC::FUN_141658f30, <paramref name="pcBang"/>). No allocation.
     /// </summary>
     public static int AbilityTotal(int worn, int type, AdditionalBuffList buffs, SpecialAbilityHotTimes rule, bool pcBang) =>
         worn + (buffs?.SpecialAbility(type) ?? 0) + (rule?.Total(type, pcBang) ?? 0);

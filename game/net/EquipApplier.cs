@@ -360,35 +360,41 @@ public sealed class EquipApplier
 
     /// <summary>
     /// CEquipment::FUN_1411e5c10 (@0x1411e5c10, equipment.cpp:2794-2917), which FUN_1411e6ab0 (equipment.cpp:1716-1726) runs
-    /// each time the character's models are on: a cap (slot CP) whose item model's customize has capAttach
-    /// (ItemModelHead::Load @0x140546a90, itemdatastruct.cpp:944; IsCapAttach @0x1405471b0) sits on the worn hair (slot HR).
-    /// <list type="number">
-    /// <item>Each root of each cap model takes the local transform {scale: the capscale of the hair's first model part
-    /// (ModelPart +0x40, itemdatastruct.cpp:311); rotation: FromEulerAnglesXYZ of the hair's customize capTransform rotation, as
-    /// stored (radians); translate: its position}. The cap record's rotation (degrees) and position (CCapExtraData +0x80 and
-    /// +0x74, the item's appearance floats 9-11 and 6-8) replace those when not zero. A hair without a capTransform leaves the
-    /// roots as they are.</item>
-    /// <item>From each root a ray goes along the root's world -Z, starting 400 units out on +Z (kOrigin = T - kDir * 400), and
-    /// picks the hair's meshes (FUN_141424d00 @0x141424d00, itemugcmesh.cpp:846: front faces only, triangles, world
-    /// coordinates; NiCollisionUtils::IntersectTriangle). The root moves to the hit nearest to the ray's origin, keeping its
-    /// world rotation and scale (SetLocalFromWorldTransform). A hair with meshes and no hit puts the root back at the
-    /// hair's capTransform, without the record's override; a hair with no mesh leaves step 1's transform.</item>
-    /// </list>
-    /// The pick here tests every mesh of the hair's models (the client walks the meshes under the hair's roots), posed as
-    /// drawn: a skinned mesh through its skeleton's current pose.
-    /// GMS2's item files keep the flag and the transform as customize/CP@attach and customize/CP/transform (the layout of
-    /// that data; there is no GMS2 client to cite).
-    /// STILL-OPEN: a cap without capAttach (FUN_1411ef2e0, equipment.cpp:2450: the record's position and rotation, the
-    /// capscale through vfunc_22, the record's "Editable Mesh" morph weight) keeps its own transform.
+    /// each time the character's models are on:
+    /// - A cap without capAttach (equipment.cpp:2824-2836, FUN_1411ef2e0 @0x1411ef2e0, :2450) multiplies its first model's
+    ///   roots on the right by kDelta from CCapExtraData m_kCapPos[0] / m_kCapRot[0] (Appearance[6..11]), applies hair
+    ///   capscale (vfunc_22), and sets the "Editable Mesh" blend shape weight to m_f58 (Appearance[12]).
+    /// - A cap with capAttach sits on the worn hair (slot HR) using capTransform and a ray pick against the hair meshes.
     /// </summary>
     void PlaceCap(BuiltLook look)
     {
         look.Cap = null;
         if (!look.Parts.TryGetValue(EquipSlot.CP, out var cap) || cap.CapScale == null) return;
         if (!look.Parts.TryGetValue(EquipSlot.HR, out var hair) || hair.CapScale is not { } fScale) return;
-        if (!CapAttach(FindItem(cap.Item.Id)?.Element("customize"))) return;
-        var capTransform = CapTransformOf(FindItem(hair.Item.Id)?.Element("customize"));
         var roots = cap.Roots.Where(r => GodotObject.IsInstanceValid(r.Node)).GroupBy(r => r.Key).ToList();
+        if (!CapAttach(FindItem(cap.Item.Id)?.Element("customize")))
+        {
+            // CEquipment::FUN_1411ef2e0 (@0x1411ef2e0, equipment.cpp:2450, :2824-2836)
+            var delta = ModelBuilder.ToGodot(CapPlacementMath.LocalDelta(cap.Item.Appearance));
+            float morph = CapPlacementMath.MorphWeight(cap.Item.Appearance);
+            var scaleXform = new Transform3D(Basis.Identity.Scaled(new Vector3(fScale, fScale, fScale)), Vector3.Zero);
+            foreach (var g in roots)
+            {
+                foreach (var r in g)
+                {
+                    var cur = r.Prefix.AffineInverse() * LocalOf(r) * r.Rel.AffineInverse();
+                    var next = cur * delta * scaleXform;
+                    SetLocal(r, r.Prefix * next * r.Rel);
+                }
+            }
+            if (morph != 0f)
+                foreach (var (mi, _) in cap.Picks)
+                    if (GodotObject.IsInstanceValid(mi) && mi.FindBlendShapeByName(CapPlacementMath.MorphMeshName) is int bs and >= 0)
+                        mi.SetBlendShapeValue(bs, morph);
+            look.Cap = new CapPlacement { Roots = roots.Count };
+            return;
+        }
+        var capTransform = CapTransformOf(FindItem(hair.Item.Id)?.Element("customize"));
         var done = look.Cap = new CapPlacement { Roots = roots.Count, HairTransform = capTransform != null };
         if (capTransform is { } ct)
         {

@@ -1683,17 +1683,27 @@ public partial class LiveSession : Node
     /// <summary>DAT_143ab2820, the account id of the login.</summary>
     public long OwnAccountId => accountId;
 
+    /// <summary>NotifyActiveMyCodiTab (scenestategame.cpp:8686): fired when ItemUse mode 5 activates the own codi tab.</summary>
+    public event Action<long, long> OwnCodiTabActivated;
+    /// <summary>NotifyChangeActiveMyCodiTab (equipment.cpp:2052): fired when the own codi tab active state flips.</summary>
+    public event Action<bool> OwnCodiTabActiveChanged;
+    bool? ownCodiActive;
+
     /// <summary>ItemUse mode 5, CSceneStateGame::OnActiveCodiTab (scenestategame.cpp:8662, 0x14173c2d0): the player's layer
-    /// period (SetLayerPeriod); for the own player the completion box (<see cref="CodiTab.CompleteKey"/>).
-    /// The own body follows the layer switch the new period gives (<see cref="RedressOwn"/>, as RemoteLayer.ActiveCodiTab for the others).
-    /// STILL-OPEN: the NotifyActiveMyCodiTab post (scenestategame.cpp:8686), which the equipment window's avatar follows
-    /// (UIMyInfoDialog::OnActiveMyCodiTabNotify, uimyinfodialog.cpp:1030); and the own layer's timer flip at the period's end
-    /// (CEquipment::FUN_1411ebde0, which RemoteLayer's CodiTick follows for the others).</summary>
+    /// period (SetLayerPeriod); for the own player updates CodiStart/CodiEnd, redresses, shows the completion box
+    /// (<see cref="CodiTab.CompleteKey"/>), posts <see cref="OwnCodiTabActivated"/> (NotifyActiveMyCodiTab :8686), and
+    /// fires <see cref="OwnCodiTabActiveChanged"/> if the active state changed.</summary>
     void ActiveCodiTab(CodiTab t)
     {
         if (t.ActorId != selfObject) { remote?.ActiveCodiTab(t); return; }
+        long now = ServerTime;
+        bool wasActive = ownCodiActive ?? WornEquips.OutfitShown(CodiFeature(), Me.CodiStart, Me.CodiEnd, now);
         Me.CodiStart = t.Start; Me.CodiEnd = t.End;
+        bool nowActive = WornEquips.OutfitShown(CodiFeature(), Me.CodiStart, Me.CodiEnd, now);
+        ownCodiActive = nowActive;
         RedressOwn();
+        OwnCodiTabActivated?.Invoke(t.Start, t.End);
+        if (nowActive != wasActive) OwnCodiTabActiveChanged?.Invoke(nowActive);
         string key = t.CompleteKey(out int days);
         if (key == null) return;
         string text = Ms2.Ui.Hud.MessageBoxData.CommonByKey(key) ?? "";
@@ -2183,6 +2193,15 @@ public partial class LiveSession : Node
         if (ownSetNameClock < 0.5f) return;
         ownSetNameClock = 0;
         OwnSetItemsChanged();
+        // CEquipment::FUN_1411ebde0 (equipment.cpp:2087-2090): detect own codi tab period activation/expiry every 500 ms.
+        bool codiNow = WornEquips.OutfitShown(CodiFeature(), Me.CodiStart, Me.CodiEnd, ServerTime);
+        if (ownCodiActive is bool prev && prev != codiNow)
+        {
+            ownCodiActive = codiNow;
+            RedressOwn();
+            OwnCodiTabActiveChanged?.Invoke(codiNow);
+        }
+        else if (ownCodiActive == null) ownCodiActive = codiNow;
     }
 
     /// <summary>FUN_14053f870: the item's data; null when unknown or the item data is missing.</summary>

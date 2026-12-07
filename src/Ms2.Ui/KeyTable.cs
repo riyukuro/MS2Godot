@@ -637,9 +637,26 @@ public sealed class KeyTable : IKeyTable
     /// <summary>GetSettingList (:2226): the category's rows; null for none.</summary>
     public IReadOnlyList<KeySetting> GetSettingList(int category) => settings.TryGetValue(category, out var l) ? l : null;
 
-    /// <summary>CStringTable::FUN_1418125b0 (stringtable.cpp:799) for an action id: ids 0x56057c1..90299999 from table 4
-    /// (skillName), the rest from table 5 (keyName). (The compact-config and closet ids 0xaae61.., 0xdbba1.. add player text;
-    /// no key setting row uses them.)</summary>
+    /// <summary>Optional lookup for closet tab names (0xdbba1..0xdbbaa, stringtable.cpp:816-824).</summary>
+    public Func<long, string> ClosetTabName;
+
+    /// <summary>CGameOptionInputDefault::IsKeyUnassigned (uiclosetdialog.cpp:549): true when no action is bound to key.</summary>
+    public bool IsKeyUnassigned(int key) => GetKeyAction(key) == 0;
+
+    /// <summary>CKeyTable::GetKeyActionLabel (@0x14142d7e0, keytable.cpp:1404-1414): display label of the action bound
+    /// to <paramref name="key"/> (for quick slot keys, "{action}[{keyName}]").</summary>
+    public string GetKeyActionLabel(int key)
+    {
+        long action = GetKeyAction(key);
+        if (action == 0) return "";
+        string label = ActionName(action);
+        if (action >= FirstQuickSlotAction && action < FirstQuickSlotAction + QuickSlotActionCount)
+            return Ms2.Quest.ClientFormat.Format("{0}[{1}]", label, GetKeyName(key) ?? "");
+        return label;
+    }
+
+    /// <summary>CStringTable::FUN_1418125b0 (stringtable.cpp:799-825) for an action id: ids 0x56057c1..90299999 from table 4
+    /// (skillName), closet ids 0xdbba1..0xdbbaa formatted with <see cref="ClosetTabName"/>, the rest from table 5 (keyName).</summary>
     public string ActionName(long id)
     {
         var key = id.ToString(CultureInfo.InvariantCulture);
@@ -647,6 +664,13 @@ public sealed class KeyTable : IKeyTable
         {
             skillNames ??= strings?.Table("skillname", "name") ?? new();
             return skillNames.TryGetValue(key, out var s) ? s : "";
+        }
+        if (id >= 0xdbba1 && id <= 0xdbbaa)
+        {
+            string extra = ClosetTabName?.Invoke(id) ?? "";
+            if (names.TryGetValue(key, out var fmt) && !string.IsNullOrEmpty(fmt))
+                return Ms2.Quest.ClientFormat.Format(fmt, extra);
+            return extra.Length > 0 ? extra : key;
         }
         return names.TryGetValue(key, out var n) ? n : "";
     }

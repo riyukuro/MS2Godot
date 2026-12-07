@@ -1178,6 +1178,28 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
         return true;
     }
 
+    /// <summary>CodiAvatarRefresh: host hook to re-dress the character window's 3D avatar when the active codi tab
+    /// changes (UIMyInfoDialog::OnActiveMyCodiTabNotify @0x141a5c1a0, uimyinfodialog.cpp:1030).</summary>
+    public Action CodiAvatarRefresh;
+
+    /// <summary>UIMyInfoDialog::OnActiveMyCodiTabNotify (@0x141a5c1a0, uimyinfodialog.cpp:1030): updates the codi tab
+    /// period label (FUN_141a5b6c0) and refreshes the paper-doll avatar.</summary>
+    public void OnActiveMyCodiTabNotify()
+    {
+        if (IsClosed || Host?.Entity == null) return;
+        CodiPeriod();
+        CodiAvatarRefresh?.Invoke();
+    }
+
+    /// <summary>UIMyInfoDialog::FUN_141a5c220 (@0x141a5c220, uimyinfodialog.cpp:1037): updates the codi tab state and
+    /// refreshes the paper-doll avatar when the codi tab period expires or activates.</summary>
+    public void OnActiveCodiTabChanged()
+    {
+        if (IsClosed || Host?.Entity == null) return;
+        if (tab == 3) CodiPeriod();
+        CodiAvatarRefresh?.Invoke();
+    }
+
     /// <summary>FUN_141a5b6c0 (@0x141a5b6c0) for the codi tab: state 1 "s_char_info_codi_tab_period_fmt" of the time left
     /// (days / hours / minutes, or "s_item_word_s_shortly"), state 3 "s_char_info_codi_tab_expired", else empty, as
     /// m_equip.m_period's html text. (The refresh timer m_268 / m_274 is not here.)</summary>

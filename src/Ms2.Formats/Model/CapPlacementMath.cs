@@ -1,0 +1,50 @@
+using Ms2.Formats.Nif;
+
+namespace Ms2.Formats.Model;
+
+/// <summary>
+/// Non-capAttach cap transform math from CEquipment::FUN_1411ef2e0 (@0x1411ef2e0, equipment.cpp:2450-2482) and
+/// CEquipment::FUN_1411e5c10 (@0x1411e5c10, equipment.cpp:2824-2836):
+/// for a cap whose customize does not set capAttach, the first model's roots multiply their local transform on the
+/// right by kDelta (rotate = FromEulerAnglesXYZ(rotDeg), translate = pos, scale = 1) using CCapExtraData m_kCapPos[0]
+/// (Appearance[6..8]) and m_kCapRot[0] (Appearance[9..11]), every cap model applies the hair's capscale (vfunc_22), and
+/// each root's "Editable Mesh" morph weight takes m_f58 (Appearance[12]).
+/// </summary>
+public static class CapPlacementMath
+{
+    public const string MorphMeshName = "Editable Mesh";
+
+    /// <summary>
+    /// Computes the Gamebryo local delta transform kDelta of CEquipment::FUN_1411ef2e0 (equipment.cpp:2466-2478) from a
+    /// cap item's Appearance floats (indices 6..8 = position, 9..11 = rotation in degrees) relative to previous
+    /// (oldPos, oldRot). Returns identity when appearance has fewer than 12 floats.
+    /// </summary>
+    public static Xform LocalDelta(float[] appearance, Vec3 oldPos = default, Vec3 oldRotDeg = default)
+    {
+        if (appearance == null || appearance.Length < 12) return Xform.Identity;
+        var pos = new Vec3(appearance[6], appearance[7], appearance[8]);
+        var rotDeg = new Vec3(appearance[9], appearance[10], appearance[11]);
+        var newMat = DummyWorld.EulerXyz(rotDeg.X, rotDeg.Y, rotDeg.Z);
+        var oldMat = DummyWorld.EulerXyz(oldRotDeg.X, oldRotDeg.Y, oldRotDeg.Z);
+        // Orthogonal inverse is transpose; kDelta.m_Rotate = kOld.Inverse() * kNew, kDelta.m_Translate = -kOldPos + kPos.
+        var oldT = new[] { oldMat[0], oldMat[3], oldMat[6], oldMat[1], oldMat[4], oldMat[7], oldMat[2], oldMat[5], oldMat[8] };
+        var deltaRot = new double[9];
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++)
+                deltaRot[i * 3 + j] = oldT[i * 3] * newMat[j] + oldT[i * 3 + 1] * newMat[3 + j] + oldT[i * 3 + 2] * newMat[6 + j];
+        var deltaPos = new Vec3(pos.X - oldPos.X, pos.Y - oldPos.Y, pos.Z - oldPos.Z);
+        return new Xform(deltaPos, deltaRot, 1.0);
+    }
+
+    /// <summary>CCapExtraData m_f58 (Appearance[12], itemextradata.cpp:794, equipment.cpp:2833): "Editable Mesh" morph weight.</summary>
+    public static float MorphWeight(float[] appearance) =>
+        appearance != null && appearance.Length >= 13 ? appearance[12] : 0f;
+
+    /// <summary>Applies kDelta on the right (spRoot->GetLocalTransform() * kDelta, equipment.cpp:2478) and multiplies
+    /// scale by hairCapScale (vfunc_22, equipment.cpp:2827).</summary>
+    public static Xform ApplyToRoot(Xform rootLocal, Xform delta, float hairCapScale)
+    {
+        var combined = rootLocal.Compose(delta);
+        return new Xform(combined.T, combined.R, combined.S * hairCapScale);
+    }
+}
