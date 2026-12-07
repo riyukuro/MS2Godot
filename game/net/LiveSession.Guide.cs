@@ -169,6 +169,16 @@ public partial class LiveSession
         /// <summary>The HUD's dialog registry (its FindDialogOf); the base's null leaves the dialog conditions off,
         /// as the client's while no dialog object is there.</summary>
         public override GuideDialog FindDialog(string name) => s.FindDialogOf?.Invoke(name);
+
+        /// <summary>The field's trigger objects and camera manager as SequenceCamera uses them (<see cref="Ms2Godot.World.GuideCameraPort"/>):
+        /// the mode type is CameraMgr::GetModeType, which the action waits on to return to 2.</summary>
+        Ms2Godot.World.GuideCameraPort Camera =>
+            s.triggerField != null && GodotObject.IsInstanceValid(s.triggerField)
+                ? new Ms2Godot.World.GuideCameraPort(s.triggerField.Triggers, () => s.triggerField.CameraModeType)
+                : new Ms2Godot.World.GuideCameraPort(null, null);
+        public override int CameraMode => Camera.ModeType;
+        public override void CameraInterpolation(float time) => Camera.Reset(time);
+        public override void QueueCameraSteps(IReadOnlyList<int> cameraIds) => Camera.QueueSteps(cameraIds);
         public override void GuideLog(string text) => GD.Print(text);
         public override void Send(Ms2.Net.Wire.IOutPacket packet) { GD.Print($"live: guide sends {packet.GetType().Name}{(packet is Ms2.Net.Packets.GuideServerTriggerEvent t ? " " + t.EventId : "")}"); s.Send(packet); }
 

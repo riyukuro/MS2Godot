@@ -1502,7 +1502,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     /// <summary>The current camera mode's type (vfunc_1): the free camera, the home camera, else the trigger camera's mode
     /// (the follow mode 2 when it runs none).</summary>
-    int CameraModeType =>
+    public int CameraModeType =>
         freeCameraOn ? ToolCameraMode.ModeId : homeCameraOn ? HomeCameraMode.ModeId : TriggerCamera?.ModeType ?? World.TriggerCamera.Target;
 
     /// <summary>
