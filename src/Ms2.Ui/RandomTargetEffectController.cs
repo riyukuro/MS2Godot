@@ -57,6 +57,14 @@ public sealed class RandomTargetEffectController
     /// <summary>CRandomTargetEffectController::StartSequence (@0x140aab5b0, randomtargeteffect.cpp:277-294).</summary>
     public void StartSequence(IReadOnlyList<int> objectIds, string effectName, uint nowMs)
     {
+        if (Host != null)
+        {
+            for (int i = 0; i < idsA.Count; i++)
+            {
+                Host.SetVisible(idsA[i], false);
+                Host.Destroy(idsA[i]);
+            }
+        }
         idsA.Clear();
         if (objectIds != null)
             for (int i = 0; i < objectIds.Count; i++) idsA.Add(objectIds[i]);
@@ -78,6 +86,14 @@ public sealed class RandomTargetEffectController
     /// <summary>CRandomTargetEffectController::StartFlicker (@0x140aab720, randomtargeteffect.cpp:297-320).</summary>
     public void StartFlicker(IReadOnlyList<int> objectIds, string effectName, uint nowMs)
     {
+        if (Host != null)
+        {
+            for (int i = 0; i < idsB.Count; i++)
+            {
+                Host.SetVisible(idsB[i], false);
+                Host.Destroy(idsB[i]);
+            }
+        }
         idsB.Clear();
         if (objectIds != null)
             for (int i = 0; i < objectIds.Count; i++) idsB.Add(objectIds[i]);

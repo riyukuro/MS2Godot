@@ -102,4 +102,31 @@ public class RandomTargetEffectTests
         Assert.That(ctrl.Mode, Is.EqualTo(0));
         Assert.That(host.Active, Is.Empty);
     }
+
+    [Test]
+    public void ReEnteringStartSequenceOrStartFlickerWithoutStopDestroysPriorEffects()
+    {
+        var host = new FakeHost();
+        var ctrl = new RandomTargetEffectController { Host = host };
+
+        ctrl.StartSequence(new[] { 10, 20 }, "fx_a", 1000);
+        Assert.That(host.Active.Keys, Is.EquivalentTo(new[] { 10, 20 }));
+
+        // Second StartSequence without Stop must destroy 10 and 20 so they do not leak in host
+        ctrl.StartSequence(new[] { 30 }, "fx_b", 1200);
+        Assert.That(host.Active.Keys, Is.EquivalentTo(new[] { 30 }));
+        Assert.That(host.Log, Does.Contain("destroy:10"));
+        Assert.That(host.Log, Does.Contain("destroy:20"));
+
+        // Second StartFlicker without Stop must destroy prior flicker targets
+        ctrl.StartFlicker(new[] { 40, 50 }, "fx_c", 1300);
+        ctrl.StartFlicker(new[] { 60 }, "fx_d", 1400);
+        Assert.That(host.Active.ContainsKey(40), Is.False);
+        Assert.That(host.Active.ContainsKey(50), Is.False);
+        Assert.That(host.Log, Does.Contain("destroy:40"));
+        Assert.That(host.Log, Does.Contain("destroy:50"));
+
+        ctrl.Stop(1500);
+        Assert.That(host.Active, Is.Empty);
+    }
 }
