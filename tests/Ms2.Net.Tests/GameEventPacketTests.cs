@@ -554,4 +554,29 @@ public class GameEventPacketTests
         Assert.That(m.Truncated, Is.True);
         Assert.That(m.Names, Is.EqualTo(new[] { (77, "FinishPayback") }));
     }
+
+    [Test]
+    public void BattlePetSpawnKeepsItsIdModeAndXmlValues()
+    {
+        // GameEventBattlePetSpawn::vfunc_4 (@0x1403cca30, commonfiles/gameevent.cpp:4759-4765): id, u8 mode (0 spawn, 1 improve),
+        // unicode XML values string; kept in EventContexts alongside following entries
+        const string spawnXml = "<v targetFieldIDs=\"2000001,2000002\" spawnProbabilities=\"100,200\" spawnCounts=\"1,2\" spawnPetIDs=\"50000001\"/>";
+        const string improveXml = "<v targetFieldIDs=\"2000001\" improveProbabilities=\"500\"/>";
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(0); w.WriteInt(3);
+            w.WriteUnicodeString("BattlePetSpawn"); w.WriteInt(81); w.WriteByte(0); w.WriteUnicodeString(spawnXml);
+            w.WriteUnicodeString("BattlePetSpawn"); w.WriteInt(82); w.WriteByte(1); w.WriteUnicodeString(improveXml);
+            Shutdown(w, 9, (2000003, 4));
+        }));
+        Assert.That(m.Truncated, Is.False);
+        Assert.That(m.EventContexts, Has.Count.EqualTo(2));
+        Assert.That(m.EventContexts.OfType<BattlePetSpawnEvent>().ToArray(), Is.EqualTo(new[]
+        {
+            new BattlePetSpawnEvent(81, 0, spawnXml),
+            new BattlePetSpawnEvent(82, 1, improveXml),
+        }));
+        Assert.That(m.Names, Is.EqualTo(new[] { (81, "BattlePetSpawn"), (82, "BattlePetSpawn"), (9, GameEventMessage.ShutdownInteractObjectName) }));
+        Assert.That(m.Shutdowns.Select(x => x.Id), Is.EqualTo(new[] { 9 }), "the entry after BattlePetSpawn is still read");
+    }
 }
