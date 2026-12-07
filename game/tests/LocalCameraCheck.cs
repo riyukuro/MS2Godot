@@ -115,6 +115,7 @@ public partial class LocalCameraCheck : Node
         Boss();
         PhotoStudioFreeCamera();
         MovieVideoBus();
+        LookCenterFieldMode();
     }
 
     void Trigger()
@@ -362,6 +363,31 @@ public partial class LocalCameraCheck : Node
                 fails.Add($"MovieVideo explicit SoundBus: got {movie.Player.SoundBus} (want {SoundBuses.Movie})");
         }
         finally { def.Free(); movie.Free(); }
+    }
+
+    void LookCenterFieldMode()
+    {
+        const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        var field = new Ms2Godot.Field();
+        try
+        {
+            var f = new Follow();
+            var c = new TriggerCamera(f);
+            typeof(Ms2Godot.Field).GetProperty(nameof(Ms2Godot.Field.TriggerCamera), Any).SetValue(field, c);
+            if (Ms2Godot.Field.UsesTriggerCameraYaw(c))
+                fails.Add("look-center before enter: UsesTriggerCameraYaw should be false");
+            c.ApplyLookCenter(new Ms2.Net.Packets.TriggerLookCenterCamera(0, new System.Numerics.Vector3(100, 200, 0), 500f, 100f), 1000);
+            if (field.CameraModeType != TriggerCamera.LookCenter)
+                fails.Add($"look-center CameraModeType: got {field.CameraModeType} (want {TriggerCamera.LookCenter})");
+            if (field.CameraModeId != TriggerCamera.LookCenter)
+                fails.Add($"look-center CameraModeId: got {field.CameraModeId} (want {TriggerCamera.LookCenter})");
+            if (!Ms2Godot.Field.UsesTriggerCameraYaw(c))
+                fails.Add("look-center active: UsesTriggerCameraYaw should be true");
+            c.SetMode(TriggerCamera.Target, false);
+            if (field.CameraModeId != TriggerCamera.Target || Ms2Godot.Field.UsesTriggerCameraYaw(c))
+                fails.Add("look-center after exit: did not return to follow mode 2");
+        }
+        finally { field.Free(); }
     }
 
     /// <summary>The fields of the trigger xmls' EnableLocalCamera uses (both data sets).</summary>

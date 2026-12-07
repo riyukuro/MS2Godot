@@ -1216,10 +1216,16 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Shake();
     }
 
-    /// <summary>The camera mode CameraMgr runs: 2, the follow mode, or 17 (0x11), the home mode, which
-    /// the fall-return report carries as its camera field (<see cref="HomeCameraMode.ModeId"/>).</summary>
+    /// <summary>The camera mode CameraMgr runs: 2 (follow), 6 (free), 17 (0x11 home), 18 (0x12 boss target),
+    /// or 19 (0x13 look-center), which fall-return / auto-target / UI checks read.</summary>
     public int CameraModeId => freeCameraOn ? ToolCameraMode.ModeId : homeCameraOn ? HomeCameraMode.ModeId
-        : TriggerCamera?.Boss != null ? World.TriggerCamera.BossTarget : 2;
+        : TriggerCamera?.Boss != null ? World.TriggerCamera.BossTarget
+        : TriggerCamera?.LookCenterMode != null ? World.TriggerCamera.LookCenter : 2;
+
+    /// <summary>True while a CTargetCameraMode trigger sub-mode (LocalTarget, BossTarget, LookCenter) drives the camera
+    /// so Field._Process clears zoomInput and derives player.CameraYaw from the shown camera.</summary>
+    internal static bool UsesTriggerCameraYaw(World.TriggerCamera tc) =>
+        tc?.Local != null || tc?.Boss != null || tc?.LookCenterMode != null;
 
     /// <summary>WorldService::GetPlayerHeight as a camera mode is made or re-targeted (<see cref="Ms2.Formats.World.TargetCameraZoom.ExtraDistanceOf"/>).</summary>
     float ExtraDistance() => Ms2.Formats.World.TargetCameraZoom.ExtraDistanceOf(extraDistanceConst, fieldData, InCubeMode?.Invoke() ?? false);
@@ -1816,9 +1822,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
                 if (Input.IsKeyPressed(Key.Down)) zoom.Pitch = Mathf.Clamp(pitch0 - step, 0.15f, 1.57f);
             }
             TriggerCamera?.Update((float)delta, zoomInput);
-            bool localOrBoss = TriggerCamera?.Local != null || TriggerCamera?.Boss != null;
-            // the local mode's zoom steps took the wheel (FUN_140a38d00); the boss mode has no wheel zoom
-            if (localOrBoss) zoomInput = 0;
+            bool targetSubMode = UsesTriggerCameraYaw(TriggerCamera);
+            // the local mode's zoom steps took the wheel (FUN_140a38d00); the boss and look-center modes have no wheel zoom
+            if (targetSubMode) zoomInput = 0;
             if (TriggerCamera?.Shown is { } s)
             {
                 // a lock or fly-by mode (CameraMgr::Update, camera.cpp:819-825) places the camera; the follow mode waits
@@ -1852,7 +1858,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
                 if (triggerCameraShown) { camera.Fov = modeFov; RasterOrigin(); triggerCameraShown = false; }
                 UpdateCamera(delta);
             }
-            if (localOrBoss)
+            if (targetSubMode)
             {
                 // STILL-OPEN: what the client's move input reads of the camera in the local mode; here the shown camera's
                 // turn, as the follow mode's (Show) gives it, read after this frame's placement (not the last frame's)
