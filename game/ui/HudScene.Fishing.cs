@@ -33,6 +33,7 @@ public partial class HudScene
     {
         live.FishingMessageReceived += OnFishingMessage;
         live.FishingFloatRequested += OpenFishingFloat;
+        live.FishingFloatCloseRequested += CloseFishingFloat;
         live.FishingFloatResult = () => FishingFloatOpen ? fishingFloat.GetResult() : null;
         live.FishingReelSound += OnFishingReelSound;
     }
@@ -49,6 +50,7 @@ public partial class HudScene
     {
         live.FishingMessageReceived -= OnFishingMessage;
         live.FishingFloatRequested -= OpenFishingFloat;
+        live.FishingFloatCloseRequested -= CloseFishingFloat;
         live.FishingFloatResult = null;
         live.FishingReelSound -= OnFishingReelSound;
         OnFishingReelSound(false);
@@ -142,10 +144,17 @@ public partial class HudScene
     /// <summary>One of a constants text list's common string keys, picked at random (FUN_140cddc70: GetRandomRange, GetStringCommonByKey).</summary>
     string FishingRandomText(string[] keys) => keys.Length == 0 ? "" : hudModel.Tables.Common(keys[fishingRandom.Next(keys.Length)]) ?? "";
 
-    /// <summary>The bite (Fishing mode 9, FUN_140cdd1f0 @0x140cdd1f0, :1347): without a cube at the float's cell nothing; else the cast bar
-    /// 0x4e72 for the cube's bite time (StartCastingText with the session's listener, a random fishingStartCastingBarText, no time, active
-    /// bar), a random fishingStartBalloonText over the local pc, the reel sound started again, then the start sound.
-    /// STILL-OPEN: the pc and guide states 0x76 / 0x7b (FUN_140cdc9d0); m_bCountdown is only ever 0 (:530), so the cube's time is used.</summary>
+    /// <summary>The bite (Fishing mode 9, FUN_140cdd1f0 @0x140cdd1f0, :1347): PC/guide states 0x76/0x7b are set by the
+    /// session; without a cube at the float's cell nothing; else the cast bar 0x4e72 for the cube's bite time (StartCastingText
+    /// with the session's listener, a random fishingStartCastingBarText, no time, active bar), a random fishingStartBalloonText
+    /// over the local pc, the reel sound started again, then the start sound. m_bCountdown is only ever 0 (:530), so the cube's
+    /// time is used.</summary>
+    /// <summary>StateFishing::vfunc_5 (statefishingdata.cpp:241-244): the own pc's exit closes the float dialog when it is open.</summary>
+    void CloseFishingFloat()
+    {
+        if (FishingFloatOpen) fishingFloat.Close();
+    }
+
     void OnFishingBite()
     {
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;

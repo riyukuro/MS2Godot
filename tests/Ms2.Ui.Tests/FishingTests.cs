@@ -358,4 +358,133 @@ public class FishingTests
         Assert.That(FishingState.HasFishingSpot(pos, 0f, c => c == (1, 0, 1) ? FishingState.FluidCubeKind : null), Is.True);
         Assert.That(FishingState.HasFishingSpot(pos, 180f, c => c == (1, 2, 1) ? FishingState.FluidCubeKind : null), Is.True);
     }
+
+    [Test]
+    public void StateFishingSubStatesAnimationsGuidesLineAndZeroAllocTick()
+    {
+        // Animations (StateFishing::vfunc_9 @0x140ddb010, StateFishingFloat::vfunc_9 @0x140ddc240)
+        Assert.That(FishingState.FishingAnim(FishingState.SubStart), Is.EqualTo("Fishing_Start_A"));
+        Assert.That(FishingState.FishingAnim(FishingState.SubIdle), Is.EqualTo("Fishing_Idle_A"));
+        Assert.That(FishingState.FishingAnim(FishingState.SubBore, true), Is.EqualTo("Fishing_Bore_A"));
+        Assert.That(FishingState.FishingAnim(FishingState.SubBore, false), Is.EqualTo("Fishing_Bore_B"));
+        Assert.That(FishingState.FishingAnim(FishingState.SubReelIn), Is.EqualTo("Fishing_Reel_In_A"));
+        Assert.That(FishingState.FishingAnim(FishingState.SubEnd), Is.EqualTo("Fishing_End_A"));
+        Assert.That(FishingState.FloatAnim(FishingState.FloatIdle), Is.EqualTo("float_Idle_A"));
+        Assert.That(FishingState.FloatAnim(FishingState.FloatFishing), Is.EqualTo("float_Fishing_A"));
+        Assert.That(FishingState.FloatAnim(FishingState.FloatEnd), Is.EqualTo("float_End_A"));
+
+        // Sub-state gating on CanCast (FUN_140cdb250 :881-887: pcSub 0x76/0x77 and guideSub 0x7a)
+        var s = new FishingState { FloatPosition = new Vector3(300, 450, 600) };
+        int cell = s.FloatCell;
+        s.Apply(new FishingMessage.Prepare(7));
+        s.EnterState(19000001);
+        s.Apply(new FishingMessage.Cubes(false, new[] { new FishingMessage.Cube(cell, 20000001, 33, 10, 3) }));
+        Assert.That(s.PcSub, Is.EqualTo(FishingState.SubStart));
+        Assert.That(s.CanCast(5000, 1000, 0), Is.False, "0x75 start blocks cast");
+        Assert.That(s.OnSequenceEnded(), Is.EqualTo(FishingState.SequenceOutcome.ShowGuideAndCheckAuto));
+        Assert.That(s.PcSub, Is.EqualTo(FishingState.SubIdle));
+        Assert.That(s.CanCast(5000, 1000, 0), Is.True, "0x76 + 0x7a allows cast");
+        Assert.That(s.TickBore(10f, 10f), Is.True);
+        Assert.That(s.PcSub, Is.EqualTo(FishingState.SubBore));
+        Assert.That(s.CanCast(5000, 1000, 0), Is.True, "0x77 + 0x7a allows cast");
+        s.SetSubStates(FishingState.SubIdle, FishingState.FloatFishing);
+        Assert.That(s.CanCast(5000, 1000, 0), Is.False, "guide 0x7b blocks cast");
+        s.SetSubStates(FishingState.SubReelIn, FishingState.FloatIdle);
+        Assert.That(s.CanCast(5000, 1000, 0), Is.False, "pc 0x78 blocks cast");
+        s.SetSubStates(FishingState.SubEnd, FishingState.FloatEnd);
+        Assert.That(s.OnSequenceEnded(), Is.EqualTo(FishingState.SequenceOutcome.CheckAutoCast));
+        Assert.That((s.PcSub, s.GuideSub), Is.EqualTo((FishingState.SubIdle, FishingState.FloatIdle)));
+
+        // Fishing line control points (CFishingGuideObject::FUN_1410a5690 @0x1410a5690, cubecraft_1.cpp:1206-1233)
+        var rod = new Vector3(0, 0, 100);
+        var flt = new Vector3(300, 0, 0);
+        Assert.That(FishingState.BuildLineControlPoints(FishingState.SubStart, rod, flt, out _, out _, out _, out _), Is.False);
+        Assert.That(FishingState.BuildLineControlPoints(FishingState.SubIdle, rod, flt, out var p0, out var p1, out var p2, out var p3), Is.True);
+        Assert.That(p0, Is.EqualTo(new Vector3(300, 0, 200)), "slack control point 0");
+        Assert.That(p3, Is.EqualTo(new Vector3(600, 0, 100)), "slack control point 3");
+        Assert.That(FishingState.BuildLineControlPoints(FishingState.SubReelIn, rod, flt, out p0, out p1, out p2, out p3), Is.True);
+        Assert.That((p0, p1, p2, p3), Is.EqualTo((rod, rod, flt, flt)), "taut while reeling");
+
+        // Remote + local fishing guide tracking (GuideObject type 1)
+        var remoteCreate = new GuideObjectMessage.Create(GuideObjectMessage.TypeFishing, 9001, 555, new System.Numerics.Vector3(100, 200, 300), Vector3.Zero, 0, null);
+        Assert.That(s.ApplyGuide(remoteCreate, ownCharacterId: 111, out bool ownChanged), Is.True);
+        Assert.That(ownChanged, Is.False);
+        Assert.That(s.Guides.ContainsKey(9001), Is.True);
+        Assert.That(s.FindGuideByOwner(555)?.Position, Is.EqualTo(new Vector3(100, 200, 300)));
+        var remoteRemove = new GuideObjectMessage.Remove(9001, 555);
+        Assert.That(s.ApplyGuide(remoteRemove, ownCharacterId: 111, out ownChanged), Is.True);
+        Assert.That(s.Guides.ContainsKey(9001), Is.False);
+
+        // Allocation guard: per-frame line evaluation + bore tick must allocate 0 bytes
+        long alloc = Alloc.Least(() =>
+        {
+            for (int i = 0; i < 120; i++)
+            {
+                FishingState.BuildLineControlPoints(FishingState.SubIdle, rod, flt, out p0, out p1, out p2, out p3);
+                for (int seg = 0; seg <= 12; seg++)
+                    FishingState.EvaluateLinePoint(p0, p1, p2, p3, seg / 12f);
+                s.TickBore(0.016f, 10f);
+            }
+        });
+        Assert.That(alloc, Is.EqualTo(0), "fishing state/line per-frame math must allocate 0 bytes");
+    }
+
+    // StateFishingFloat::GetGridCell (@0x140ddc3c0): 75 toward the sign of x and y, then the 150 unit cell
+    [Test]
+    public void TheFloatGridCellRoundsXAndYToTheNearestCubeCentre()
+    {
+        Assert.That(FishingState.FloatGridCell(new Vector3(74f, 76f, 149f)), Is.EqualTo((0, 1, 0)));
+        Assert.That(FishingState.FloatGridCell(new Vector3(-74f, -76f, 151f)), Is.EqualTo((0, -1, 1)));
+        Assert.That(FishingState.FloatGridCell(new Vector3(0f, 0f, 0f)), Is.EqualTo((0, 0, 0)));
+    }
+
+    // FUN_140ddc4b0 (@0x140ddc4b0, statefishingdata.cpp:648-652): 30 ahead of the float, the owner's height + 150
+    [Test]
+    public void TheFloatProbeStartsAheadOfTheFloatAboveTheOwner()
+    {
+        var o = FishingState.FloatProbeOrigin(new Vector3(300f, 600f, 40f), new Vector3(0f, 1f, 0f), 200f);
+        Assert.That(o, Is.EqualTo(new Vector3(300f, 630f, 350f)));
+    }
+
+    // FUN_140ddc4b0 (:654-671): miss refuses, a hit with no entity allows, an entity hit needs water and a fishing cube
+    [Test]
+    public void TheFloatStepNeedsWaterOverAFishingCube()
+    {
+        var s = new FishingState();
+        var cube = FishingState.FloatGridCell(new Vector3(450f, 300f, 0f));
+        s.Apply(new FishingMessage.Cubes(false, new[] { new FishingMessage.Cube(CubeCell.Key(cube.X, cube.Y, cube.Z), 20000001, 33, 10, 3) }));
+        var floatPos = new Vector3(450f, 260f, 55f);
+        Assert.That(s.FloatProbeAllows(floatPos, false, false, 0, default, out var place), Is.False, "a miss refuses");
+        Assert.That(place, Is.Null);
+        Assert.That(s.FloatProbeAllows(floatPos, true, false, 0, new Vector3(450f, 300f, 0f), out place), Is.True, "no entity allows");
+        Assert.That(place, Is.Null);
+        Assert.That(s.FloatProbeAllows(floatPos, true, true, 0, new Vector3(450f, 300f, 0f), out _), Is.False, "ground refuses");
+        Assert.That(s.FloatProbeAllows(floatPos, true, true, FishingState.FloatWaterKind, new Vector3(900f, 300f, 0f), out _),
+            Is.False, "water with no fishing cube refuses");
+        Assert.That(s.FloatProbeAllows(floatPos, true, true, FishingState.FloatWaterKind, new Vector3(450f, 300f, 0f), out place),
+            Is.True, "water over a fishing cube allows");
+        Assert.That(place, Is.Null, "same cell height: no place");
+    }
+
+    // FUN_140ddc4b0 (:666-667): a hit whose +55 cell height differs from the float's +5 sets the float on the water
+    [Test]
+    public void AFloatOnAnotherHeightIsSetOnTheWater()
+    {
+        var s = new FishingState();
+        var hit = new Vector3(450f, 300f, 140f);
+        var cube = FishingState.FloatGridCell(hit);
+        s.Apply(new FishingMessage.Cubes(false, new[] { new FishingMessage.Cube(CubeCell.Key(cube.X, cube.Y, cube.Z), 20000001, 33, 10, 3) }));
+        Assert.That(s.FloatProbeAllows(new Vector3(450f, 260f, 55f), true, true, FishingState.FloatWaterKind, hit, out var place), Is.True);
+        Assert.That(place, Is.EqualTo(new Vector3(450f, 300f, 195f)));
+    }
+
+    [Test]
+    public void MovingTheOwnFloatMovesItsGuideEntry()
+    {
+        var s = new FishingState();
+        s.ApplyGuide(new GuideObjectMessage.Create(GuideObjectMessage.TypeFishing, 7, 42, new Vector3(10, 20, 30), Vector3.Zero, 0, null), 42, out _);
+        s.MoveOwnFloat(42, new Vector3(110f, 20f, 30f));
+        Assert.That(s.FloatPosition, Is.EqualTo(new Vector3(110f, 20f, 30f)));
+        Assert.That(s.FindGuideByOwner(42).Position, Is.EqualTo(new Vector3(110f, 20f, 30f)));
+    }
 }

@@ -218,9 +218,28 @@ public sealed class RemotePcStates
     public const int StateNone = 0, StateIdle = 1, StateWalk = 2, StateLand = 4, StateFall = 5, StateJump = 6,
         StateSkill = 0x10, StateHold = 0x20, StateRide = 0x21, StateSwim = 0x1b, StateDead = 0xc, StateHit = 0xd,
         StateStun = 0x12, StateEmotion = 0xb, StateEmotionIdle = 0xf, StateCoupleEmotion = 0x3a, StateGrabTarget = 0x2b,
-        StateFallDamage = 0x1f, StateBanner = 0x3b, StateMicroGameRps = 0x3c;
+        StateFallDamage = 0x1f, StateBanner = 0x3b, StateMicroGameRps = 0x3c, StateFishing = 0x2d;
+    /// <summary>StateFishing sub-states (statefishingdata.cpp:205,314,370,406,410).</summary>
+    public const int SubFishingStart = 0x75, SubFishingIdle = 0x76, SubFishingBore = 0x77, SubFishingReelIn = 0x78, SubFishingEnd = 0x79;
     /// <summary>StateBanner::vfunc_2's subs (@0x140b7eff0): 0x97 shows the banner, 0x98 takes it down.</summary>
     public const int SubBannerShow = 0x97, SubBannerHide = 0x98;
+
+    /// <summary>StateFishing's rod item id (StateFishingData::vfunc_2 @0x140dda390, statefishingdata.cpp:174-178: m_nRod from m_str70).</summary>
+    public int FishingRodId { get; private set; }
+    int pendingFishingRod;
+    /// <summary>StateFishing::vfunc_4 / vfunc_5 (@0x140dda570 / @0x140dda770): equip and unequip rod on remote PC.</summary>
+    public Action<int> FishingEntered;
+    public Action FishingLeft;
+
+    /// <summary>
+    /// OnStateFishingData (scenestategame.cpp:8510-8520) on a remote pc: vfunc_59(state, new StateFishingData(rod), sub), so the
+    /// fishing state's vfunc_4 reads <paramref name="rodItemId"/> (StateFishingData m_str70) as a StateSync's would.
+    /// </summary>
+    public void EnterFishingFromPacket(int state, int sub, int rodItemId)
+    {
+        if (state == StateFishing) pendingFishingRod = rodItemId;
+        ChangeState(state, sub, force: true);
+    }
 
     /// <summary>The last StateMicroGameRps record's StateSyncObjectMicroGameRps fields (<see cref="RpsSyncTail"/>: the
     /// partner's object id, the card, the mode and the action), raw; kept until the next such record.</summary>
@@ -1041,6 +1060,8 @@ public sealed class RemotePcStates
         if (r.State is StateEmotion or StateEmotionIdle) pendingEmotion = r.SkillId;
         // StateBannerData::vfunc_2 (@0x140b7ef00): m_nBanner = atoi(m_str70)
         if (r.State == StateBanner) pendingBanner = ParseBannerId(r.GrabNode);
+        // StateFishingData::vfunc_2 (@0x140dda390, statefishingdata.cpp:174-178): m_nRod = ParseUInt(m_str70)
+        if (r.State == StateFishing) pendingFishingRod = ParseBannerId(r.GrabNode);
         // StateCoupleEmotionData::vfunc_2 (@0x140b7fbe0, statecoupleemotion.cpp:190-205): the emotion (m_n64) and the
         // StateSyncObjectCoupleEmotion fields (requester, partner, animation, end angles, start)
         if (r.State == StateCoupleEmotion) { CoupleEmotion = r.SkillId; CoupleTail = r.SpecialTail; }
@@ -1093,6 +1114,7 @@ public sealed class RemotePcStates
     /// the record's m_n64).</summary>
     bool StateForces(SyncRecord r) => Cur == StateJump ? subs[StateJump] != r.Sub
         : Cur == StateCoupleEmotion ? subs[StateCoupleEmotion] != r.Sub    // StateCoupleEmotion::vfunc_28 @0x140b81f70
+        : Cur == StateFishing ? subs[StateFishing] != r.Sub                // StateFishing::vfunc_22 @0x140ddb4e0 (statefishingdata.cpp:418-425)
         : Cur == StateMicroGameRps ? subs[StateMicroGameRps] != r.Sub || !RpsSame(r.SpecialTail)   // StateMicroGameRps::vfunc_28 @0x140b87100
         : Cur == StateEmotion && (!emotionData || emotionId != r.SkillId);
 
@@ -1628,6 +1650,13 @@ public sealed class RemotePcStates
                 coupleSavedRotZ = pc.RotationZ;
                 CoupleEntered?.Invoke();
                 break;
+            case StateFishing:
+                // StateFishing::vfunc_4 (@0x140dda570, statefishingdata.cpp:201-222): rod from m_str70, sub 0x75 when unset
+                pc.AnimSpeed = 1f;
+                if (subs[StateFishing] == 0) subs[StateFishing] = SubFishingStart;
+                FishingRodId = pendingFishingRod;
+                FishingEntered?.Invoke(FishingRodId);
+                break;
         }
     }
 
@@ -1706,6 +1735,12 @@ public sealed class RemotePcStates
                 ShadowVisible?.Invoke(true);
                 pc.RotationZ = grabDir;
                 break;
+            case StateFishing:
+                // StateFishing::vfunc_5 (@0x140dda770, statefishingdata.cpp:225-259): unequip rod and clear sub
+                FishingRodId = 0;
+                subs[StateFishing] = 0;
+                FishingLeft?.Invoke();
+                break;
         }
     }
 
@@ -1718,8 +1753,9 @@ public sealed class RemotePcStates
             case StateLand:
             case StateDead:
             case StateFallDamage:
-                // StateIdle::vfunc_3 / StateLand::vfunc_3 / StateDead::vfunc_3 / StateFallDamage::vfunc_3 (@0x1417c7fb0,
-                // statefalldamage.cpp:82-87): vfunc_68 with a zero move
+            case StateFishing:
+                // StateIdle::vfunc_3 / StateLand::vfunc_3 / StateDead::vfunc_3 / StateFallDamage::vfunc_3 / StateFishing::vfunc_3
+                // (statefishingdata.cpp:300): vfunc_68 with a zero move
                 MoveBy(Vector3.Zero, dt);
                 break;
             case StateMicroGameRps:
@@ -1850,6 +1886,21 @@ public sealed class RemotePcStates
         switch (Cur)
         {
             case StateIdle: IdleFrame(); break;
+            case StateFishing:
+            {
+                // StateFishing::vfunc_9 (@0x140ddb010, statefishingdata.cpp:385-415)
+                string seq = Sub switch
+                {
+                    SubFishingStart => "Fishing_Start_A",
+                    SubFishingIdle => "Fishing_Idle_A",
+                    SubFishingBore => "Fishing_Bore_A",
+                    SubFishingReelIn => "Fishing_Reel_In_A",
+                    SubFishingEnd => "Fishing_End_A",
+                    _ => "",
+                };
+                if (seq.Length != 0) pc.PlaySequence(seq, pc.AnimSpeed);
+                break;
+            }
             case StateWalk: WalkFrame(); break;
             case StateLand: LandFrame(); break;
             case StateFall:

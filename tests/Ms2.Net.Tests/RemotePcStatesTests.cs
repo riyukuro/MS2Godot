@@ -183,6 +183,46 @@ public class RemotePcStatesTests {
         Assert.That(z.Queued, Is.EqualTo(10));          // no record with a time: nothing is erased
     }
 
+    [Test] public void AFishingRecordPlaysTheFishingSequenceAndAnIdleOneEndsIt() {
+        // StateFishing (0x2d): vfunc_9 (@0x140ddb010, statefishingdata.cpp:385-415) plays Fishing_Idle_A in sub 0x76; the
+        // next idle record (state 1) leaves it (vfunc_22 @0x140ddb4e0, :418-425)
+        var b = new Body();
+        var sm = new RemotePcStates(b);
+        sm.Spawn(); Run(sm, 0.1f);
+        sm.SequenceEnded(RemotePcStates.ActJumpLand);
+        sm.Push(Rec(0x2d, 0x76, Vector3.Zero, Vector2.Zero, 0.05f, anim: "32000001"));
+        Run(sm, 0.05f);
+        Assert.That(sm.Cur, Is.EqualTo(0x2d));
+        Assert.That(b.Sequences, Is.Not.Empty);
+        Assert.That(b.Sequences[^1], Is.EqualTo("Fishing_Idle_A"));
+        sm.Push(Rec(1, 1, Vector3.Zero, Vector2.Zero, 0.05f));
+        Run(sm, 0.05f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateIdle));
+    }
+
+    [Test] public void TheFishingRodComesFromTheRecordOrTheFishingDataPacket() {
+        // StateFishingData::vfunc_2 (statefishingdata.cpp:174-178): m_nRod from m_str70; vfunc_4 / vfunc_5 equip and unequip it.
+        // OnStateFishingData (scenestategame.cpp:8510-8520) gives a remote pc the same state data with rod 32000001.
+        var b = new Body();
+        var sm = new RemotePcStates(b);
+        var rods = new List<int>();
+        int left = 0;
+        sm.FishingEntered = rod => rods.Add(rod);
+        sm.FishingLeft = () => left++;
+        sm.Spawn(); Run(sm, 0.1f);
+        sm.SequenceEnded(RemotePcStates.ActJumpLand);
+        sm.Push(Rec(0x2d, 0x76, Vector3.Zero, Vector2.Zero, 0.05f, anim: "32000001"));
+        Run(sm, 0.05f);
+        Assert.That((sm.FishingRodId, rods.Count), Is.EqualTo((32000001, 1)));
+        sm.Push(Rec(1, 1, Vector3.Zero, Vector2.Zero, 0.05f));
+        Run(sm, 0.05f);
+        Assert.That((sm.FishingRodId, left), Is.EqualTo((0, 1)));
+        sm.EnterFishingFromPacket(RemotePcStates.StateFishing, RemotePcStates.SubFishingStart, 32000001);
+        Assert.That((sm.Cur, sm.FishingRodId, rods.Count), Is.EqualTo((RemotePcStates.StateFishing, 32000001, 2)));
+        sm.EnterFishingFromPacket(RemotePcStates.StateIdle, 0, 32000001);
+        Assert.That((sm.Cur, sm.FishingRodId, left), Is.EqualTo((RemotePcStates.StateIdle, 0, 2)));
+    }
+
     [Test] public void QueuePlaysEachRecordOnceOverItsTime() {
         // FUN_1417dc230: the front record counts down by the frame and plays once; a shorter one gives way to the next
         var b = new Body();

@@ -59,7 +59,7 @@ public partial class Player
         public byte CamMode;                         // m_n54: CameraMgr::GetModeType when the record is made (mypc.cpp:2331)
         public bool Skill;                           // made in the own cast's skill state (0x10, PlayerSkill)
         public int HoldId; public string HoldNode;   // StateHoldData::vfunc_1: m_n90 and m_str98
-        public int GrabId; public string GrabNode;   // StateDataGrabTarget::vfunc_1: m_n64 and m_str70
+        public int GrabId; public string GrabNode;   // StateDataGrabTarget::vfunc_1: m_n64 and m_str70; StateFishingData::vfunc_1: m_str70 = rod id
         public int GlideSkill, GlideId; public short GlideLevel;   // StateGlideData::vfunc_1: m_n64, m_n68 and m_n6c
         public int Emotion;                          // StateEmotionData / StateEmotionIdleData::vfunc_1: m_n64
         public byte[] CoupleTail; public int CoupleAni;   // StateSyncObjectCoupleEmotion / RpsSyncTail / StateSyncObjectWeddingEmotion tail
@@ -128,7 +128,7 @@ public partial class Player
     {
         MoveState.Idle => 1, MoveState.Walk => 2, MoveState.Land => 4, MoveState.Fall => 5, MoveState.Jump => 6,
         MoveState.Ladder => 8, MoveState.Rope => 9, MoveState.Dead => 0xc, MoveState.Hit => 0xd, MoveState.Revival => 0x18, MoveState.Dash => 20, MoveState.Swim => 27, MoveState.SwimDash => 0x1c, MoveState.Climb => 29, MoveState.Hold => 0x20, MoveState.FallDamage => 0x1f, MoveState.TriggerEmotion => 0x35,
-        MoveState.Emotion => 0xb, MoveState.EmotionIdle => 0xf, MoveState.CoupleEmotion => 0x3a, MoveState.TriggerFollowNpc => 0x46, MoveState.Grab => 0x2b, MoveState.Glide => 0x1e, MoveState.MicroGameRps => 0x3c, MoveState.WeddingEmotion => 0x47, MoveState.Observer => 0x3f, _ => 1,
+        MoveState.Emotion => 0xb, MoveState.EmotionIdle => 0xf, MoveState.CoupleEmotion => 0x3a, MoveState.TriggerFollowNpc => 0x46, MoveState.Grab => 0x2b, MoveState.Glide => 0x1e, MoveState.MicroGameRps => 0x3c, MoveState.WeddingEmotion => 0x47, MoveState.Observer => 0x3f, MoveState.Fishing => 0x2d, _ => 1,
     };
 
     /// <summary>The state's own sub id (FUN_14166cc80, mypc.cpp:2323): Walk 0x18 (statewalk.cpp:86; the gamepad 0x19 is not modelled), Swim 0x84,
@@ -154,6 +154,7 @@ public partial class Player
             MoveState.EmotionIdle => EmotionIdleSubId,          // StateEmotionIdle m_n10 (0x6f, 0x70-0x72); StateEmotion's is 0
             MoveState.CoupleEmotion => (byte)Couple.Sub,        // StateCoupleEmotion m_n10 (0x93-0x96)
             MoveState.MicroGameRps => (byte)Rps.Sub,            // StateMicroGameRps m_n10 (0x99-0x9d)
+            MoveState.Fishing => (byte)FishingSub,              // StateFishing m_n10 (0x75-0x79)
             _ => 0,
         };
     }
@@ -269,6 +270,8 @@ public partial class Player
             if (!skillNow && State == MoveState.Glide) { rec.GlideSkill = GlideSkill; rec.GlideId = GlideRowId; rec.GlideLevel = GlideLevel; }
             // StateDataGrabTarget::vfunc_1 (statedatagrabtarget.cpp:54-59): m_n64 the grabber, m_str70 its node
             if (!skillNow && State == MoveState.Grab) { rec.GrabId = grabTargetId; rec.GrabNode = grabNode; }
+            // StateFishingData::vfunc_1 (@0x140dda310, statefishingdata.cpp:167-171): m_str70 is the rod item id
+            if (!skillNow && State == MoveState.Fishing) { rec.GrabNode = FishingRodSyncText; }
             // StateSkill takes no state data (PlayCastStartEffect's vfunc_59(0x10, NULL, 0, 1), State::vfunc_4 / vfunc_26,
             // state.cpp:600-602, 760-764): no skill id or level in its records; the 0x3b state's attached actor is above
             rec.Emotion = skillNow ? 0 : EmotionId;   // StateEmotionData::vfunc_1 (stateemotionidle.cpp:181-185), StateEmotionIdleData's the same (:631-635)
@@ -333,6 +336,9 @@ public partial class Player
             case MoveState.Observer:
                 // StateObserver::vfunc_22 (@0x140ac4040, stateobserver.cpp:326-334): observed target changed
                 return current != null && current.ObserverTarget != ObserverTargetId;
+            case MoveState.Fishing:
+                // StateFishing::vfunc_22 (@0x140ddb4e0, statefishingdata.cpp:418-425): sub state changed
+                return current != null && current.Sub != (byte)FishingSub;
             case MoveState.Swim:
                 if (Mount != null && syncClock - swimRideTick >= 1.0)
                 {
@@ -429,6 +435,11 @@ public partial class Player
             // FUN_140836250 sets bit 0 for a non-zero m_n64 and the animation bit for a non-empty m_str70
             if (q.GrabId != 0) { rec.Flags |= Ms2.Net.Packets.StateSync.Flag.Flag1; rec.Flag1Value = q.GrabId; }
             if (!string.IsNullOrEmpty(q.GrabNode)) { rec.Flags |= Ms2.Net.Packets.StateSync.Flag.Animation; rec.AnimationName = q.GrabNode; }
+        }
+        if (!q.Skill && q.State == MoveState.Fishing && !string.IsNullOrEmpty(q.GrabNode))
+        {
+            rec.Flags |= Ms2.Net.Packets.StateSync.Flag.Animation;
+            rec.AnimationName = q.GrabNode;
         }
         if (!q.Skill && q.State == MoveState.Glide)
         {

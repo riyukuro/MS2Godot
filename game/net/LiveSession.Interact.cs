@@ -313,8 +313,9 @@ public partial class LiveSession
     /// <see cref="Ms2.Ui.CubeCraftState.RemoveGuide"/>: a removed guide of the own pc with an active craft sends SendCraftModeOff
     /// and shows common text 0xbb2 (:12326-12333). Sync (mode 2) moves the guide to the record's point
     /// (<see cref="Ms2.Ui.CubeCraftState.ApplyGuideSync"/>).
-    /// The skill magic guides (type 2, every mode) go to <see cref="OnMagicGuideObject"/> first.
-    /// STILL-OPEN: other pcs' construction guides, the fishing guide of other pcs (the own one is OnFishingGuide), the construction guide's mode 3 (release), model
+    /// The skill magic guides (type 2, every mode) go to <see cref="OnMagicGuideObject"/> first; fishing guides (type 1,
+    /// local and remote PCs) go to <see cref="OnFishingGuide"/>.
+    /// STILL-OPEN: other pcs' construction guides, the construction guide's mode 3 (release), model
     /// and flight/camera (the guide stays where the server first put it).</summary>
     void OnGuideObject(GuideObjectMessage m)
     {

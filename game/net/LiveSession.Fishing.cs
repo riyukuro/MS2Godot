@@ -8,9 +8,8 @@ namespace Ms2Godot.Net;
 /// CFishingManager's session side (fishingmanager.cpp): the Fishing packet's modes (FUN_140cd9840 @0x140cd9840, :546) go to
 /// <see cref="Fishing"/> and to the HUD (<see cref="FishingMessageReceived"/>); the per-frame Update (@0x140cdb920, :928) is
 /// <see cref="TickFishing"/>; the casts and stops are the sends of FUN_140cdae30 / SendFishingMode1 / SendFishingMode10 and the float
-/// game's result (OnCastingFinished @0x140cdab60). The own fishing guide (type 1) gives the float's position the cell key is made of.
-/// <para>STILL-OPEN: the fishing states' animations of StateFishingData (the state is kept per player, no visual),
-/// the float line and cube marks, the auto fishing bait use (every 1000 ms) and m_record.AddAttempt.</para>
+/// game's result (OnCastingFinished @0x140cdab60). Fishing guides (type 1) for both local and remote PCs are tracked in
+/// <see cref="Fishing"/> and rendered with lines and rod equip by <see cref="LiveFishingVisuals"/>.
 /// </summary>
 public partial class LiveSession
 {
@@ -20,6 +19,8 @@ public partial class LiveSession
     public event Action<FishingMessage> FishingMessageReceived;
     /// <summary>A great bite ended with a cube at the float's cell: the HUD opens the float game over it (Update :960-1003).</summary>
     public event Action<FishingMessage.Cube> FishingFloatRequested;
+    /// <summary>The own pc left StateFishing: StateFishing::vfunc_5 (statefishingdata.cpp:241-244) closes the float dialog (0x4ee7).</summary>
+    public event Action FishingFloatCloseRequested;
     /// <summary>The float dialog's getResult while it is open; null while it is closed (OnCastingFinished sends only when open).</summary>
     public Func<bool?> FishingFloatResult;
     /// <summary>StateFishingData (OnStateFishingData @0x14173b080): the object id, the state and the sub state of a known player.</summary>
@@ -39,15 +40,71 @@ public partial class LiveSession
         public void OnCastingCancelled() { }
     }
 
-    long fishingGuideId;
     long fishingStartAt;   // the Environment.TickCount64 a cast was sent at; 0 while no start timer runs
     long fishingStopSentFor;
     long fishingWaitStart;     // the clock the float was put down or changed cell at (the fish line's wait timer); 0 without a float
     long fishingResultStart;   // the clock of the last result (m_resultTimer); 0 when none
     int fishingWaitCell;
+    readonly LiveFishingVisuals fishingVisuals = new();
+    bool fishingEndingLocal;
 
     /// <summary>The fishing map's poll (FishingAction::vfunc_1 @0x14095cf80 → FUN_140cdb250): the cast key applies.</summary>
-    public bool PollFishingCast() => Fishing.CanCast(System.Environment.TickCount64, fishingWaitStart, fishingResultStart);
+    public bool PollFishingCast()
+    {
+        int pcSub = player != null && IsInstanceValid(player) && player.State == Player.MoveState.Fishing
+            ? player.FishingSub
+            : (Fishing.PcSub == 0 ? Ms2.Ui.FishingState.SubIdle : Fishing.PcSub);
+        int guideSub = Fishing.GuideSub == 0 ? Ms2.Ui.FishingState.FloatIdle : Fishing.GuideSub;
+        return Fishing.CanCast(System.Environment.TickCount64, fishingWaitStart, fishingResultStart, pcSub, guideSub);
+    }
+
+    /// <summary>CFishingManager::FUN_140cdc9d0 (@0x140cdc9d0, fishingmanager.cpp:1237-1250): transitions local PC and guide sub-states.</summary>
+    public void SetFishingStates(int pcSub, int guideSub)
+    {
+        Fishing.SetSubStates(pcSub, guideSub);
+        if (player != null && IsInstanceValid(player) && player.State == Player.MoveState.Fishing && pcSub != 0)
+            player.SetFishingSub(pcSub);
+        if (Fishing.FindGuideByOwner(CharacterId) is { } g && guideSub != 0)
+            g.SubState = guideSub;
+    }
+
+    void WirePlayerFishing(Player p)
+    {
+        p.FishingGuidePosition = () => Fishing.FloatPosition;
+        p.FishingEquipRod = rodId => fishingVisuals.EquipOwnRod(p, rodId);
+        p.FishingUnequipRod = fishingVisuals.UnequipOwnRod;
+        p.FishingStateExited = OnPlayerFishingExited;
+        p.FishingSequenceEnded = OnPlayerFishingSequenceEnded;
+    }
+
+    void OnPlayerFishingExited()
+    {
+        FishingFloatCloseRequested?.Invoke();
+        if (fishingEndingLocal) return;
+        // StateFishing::vfunc_5 (@0x140dda770, statefishingdata.cpp:228-246): leaving StateFishing while fishing sends mode 1
+        if (Fishing.Fishing) FishingStop();
+        CastingBar?.Cancel();
+        FishingReelSound?.Invoke(false);
+    }
+
+    void OnPlayerFishingSequenceEnded(int endedSub)
+    {
+        if (endedSub == Ms2.Ui.FishingState.SubStart)
+        {
+            Fishing.SetSubStates(Ms2.Ui.FishingState.SubIdle, 0);
+            if (Fishing.FindGuideByOwner(CharacterId) is { } g) g.Visible = true;
+            if (OwnEventBuff(1) && Fishing.Fishing) Send(FishingRequest.Start(Fishing.FloatCell));
+        }
+        else if (endedSub == Ms2.Ui.FishingState.SubEnd)
+        {
+            SetFishingStates(Ms2.Ui.FishingState.SubIdle, Ms2.Ui.FishingState.FloatIdle);
+            if (Fishing.Fishing && (Fishing.AutoFishing || OwnEventBuff(1))) Send(FishingRequest.Start(Fishing.FloatCell));
+        }
+        else if (endedSub == Ms2.Ui.FishingState.SubBore)
+        {
+            Fishing.SetSubStates(Ms2.Ui.FishingState.SubIdle, 0);
+        }
+    }
 
     /// <summary>FishingAction::vfunc_2 (@0x14095cfb0 → SendFishingMode9 @0x140cdb1e0): mode 9 with the float's cell key.</summary>
     public void UseFishingCast()
@@ -81,13 +138,20 @@ public partial class LiveSession
     public event Action<bool> FishingReelSound;
 
     /// <summary>The field is left (WorldService::FUN_141bbc580, worldservice_1.cpp:10132 → FUN_140cdac20 @0x140cdac20, :747): fishing ends
-    /// as FUN_140cdd030 ends it, without a send. The own guide goes with the field.</summary>
+    /// as FUN_140cdd030 ends it, without a send. All guides, lines and equipped rod clear with the field.</summary>
     void FishingFieldLeft()
     {
-        fishingGuideId = 0;
         Fishing.FloatPosition = null;
+        Fishing.ClearGuides();
+        fishingVisuals.Clear();
         fishingWaitStart = 0; fishingWaitCell = 0;
         fishingStopSentFor = 0;
+        if (player != null && IsInstanceValid(player) && player.State == Player.MoveState.Fishing)
+        {
+            fishingEndingLocal = true;
+            try { player.LeaveFishing(); }
+            finally { fishingEndingLocal = false; }
+        }
         if (!Fishing.Fishing) return;
         Fishing.End();
         CastingBar?.Cancel();
@@ -101,19 +165,45 @@ public partial class LiveSession
         var m = FishingBook.Receive(reader, feature, out var changed);
         if (m == null) return;
         // FUN_140cdce70 (:1300): a rod the bag does not hold (FindItemByUid) starts nothing
-        if (m is FishingMessage.Prepare prep && Items.Get(prep.RodUid) == null) return;
+        Ms2.Net.Packets.EquipItem rodItem = null;
+        if (m is FishingMessage.Prepare prep && (rodItem = Items.Get(prep.RodUid)) == null) return;
         bool wasFishing = Fishing.Fishing;
         Fishing.Apply(m);
         if (changed) FishingReceived?.Invoke(m);
         switch (m)
         {
             case FishingMessage.Prepare:
+                if (rodItem != null)
+                {
+                    Fishing.EnterState(rodItem.Id);
+                    if (player != null && IsInstanceValid(player))
+                    {
+                        WirePlayerFishing(player);
+                        float boreSec = 10f;
+                        try { boreSec = World.FieldContents.Constants(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir)).Float("fisherBoreDuration", 10000f) / 1000f; } catch { }
+                        player.EnterFishing(rodItem.Id, boreSec);
+                    }
+                }
+                break;
+            case FishingMessage.Bite:
+                SetFishingStates(Ms2.Ui.FishingState.SubIdle, Ms2.Ui.FishingState.FloatFishing);   // FUN_140cdd1f0 :1349
                 break;
             case FishingMessage.Result:
                 fishingResultStart = System.Environment.TickCount64;   // OnFishingResult :1384, m_resultTimer.Start(2000)
+                SetFishingStates(Ms2.Ui.FishingState.SubEnd, Ms2.Ui.FishingState.FloatEnd);        // OnFishingResult :1387
                 break;
             case FishingMessage.Stop:
                 fishingStopSentFor = 0;
+                if (player != null && IsInstanceValid(player) && player.State == Player.MoveState.Fishing)
+                {
+                    fishingEndingLocal = true;
+                    try { player.LeaveFishing(); }
+                    finally { fishingEndingLocal = false; }
+                }
+                else
+                {
+                    fishingVisuals.UnequipOwnRod();
+                }
                 CastingBar?.Cancel();
                 FishingReelSound?.Invoke(false);   // FUN_140cdd030 :1333
                 break;
@@ -128,20 +218,27 @@ public partial class LiveSession
         if (LiveCheck) GD.Print($"live: fishing {m.GetType().Name} fishing={Fishing.Fishing}{(wasFishing != Fishing.Fishing ? " (changed)" : "")}");
     }
 
-    /// <summary>OnStateFishingData: only a known player takes the state (FindPCById); the visual states are not ported.</summary>
+    /// <summary>OnStateFishingData (@0x14173b080): updates the fishing state/sub on the local or remote PC when known.</summary>
     void OnStateFishingData(StateFishingDataPacket m)
     {
-        bool known = m.ObjectId == (int)CharacterId || remote?.HasCharacter(m.ObjectId) == true;
+        bool isSelf = m.ObjectId == selfObject || m.ObjectId == (int)CharacterId;
+        bool known = isSelf || remote?.HasCharacter(m.ObjectId) == true;
         if (!known) return;
         FishingPlayerStates[m.ObjectId] = (m.State, m.SubState);
+        // OnStateFishingData (scenestategame.cpp:8510-8520): vfunc_59(state, new StateFishingData(rod), sub) for any state,
+        // so a state 1 puts the own pc back in StateIdle (its StateFishing::vfunc_5 runs)
+        if (isSelf && m.State == Ms2.Ui.FishingState.StateFishingId) SetFishingStates(m.SubState, 0);
+        else if (isSelf && m.State == 1 && player != null && IsInstanceValid(player)) player.LeaveFishing();
+        else if (!isSelf) remote?.SetRemoteFishingState(m.ObjectId, m.State, m.SubState, StateFishingDataPacket.RodItemId);
         StateFishingDataReceived?.Invoke(m);
         if (LiveCheck) GD.Print($"live: state fishing data {m.ObjectId} state {m.State} sub {m.SubState}");
     }
 
-    /// <summary>The float game's end by the player (SendFishingMode10 @0x140cdb2d0): mode 10, the cast bar off, the reel sound stops.</summary>
+    /// <summary>The float game's end by the player (SendFishingMode10 @0x140cdb2d0): mode 10, states 0x76/0x7a, cast bar off, reel sound off.</summary>
     public void FishingFailMinigame()
     {
         Send(FishingRequest.FailMinigame());
+        SetFishingStates(Ms2.Ui.FishingState.SubIdle, Ms2.Ui.FishingState.FloatIdle);   // fishingmanager.cpp:719
         CastingBar?.Cancel();
         FishingReelSound?.Invoke(false);
     }
@@ -234,14 +331,17 @@ public partial class LiveSession
         return outcome is Ms2.Ui.RideOff.Outcome.Sent or Ms2.Ui.RideOff.Outcome.NotRiding;
     }
 
-    /// <summary>Update (:928) once per frame.</summary>
+    /// <summary>Update (:928) once per frame, plus zero-allocation sync of fishing guides and lines.</summary>
     void TickFishing()
     {
+        if (Fishing.Guides.Count > 0 || fishingVisuals.ActiveVisualCount > 0)
+            fishingVisuals.Sync(triggerField, Fishing, CharacterId, player, remote);
         if (Fishing.BiteEnd == 0 && Fishing.RodUid == 0) return;
         bool rodThere = Fishing.RodUid == 0 || Items.Get(Fishing.RodUid) != null;
         switch (Fishing.Tick(ServerTick, rodThere, out var cube))
         {
             case Ms2.Ui.FishingState.Step.OpenFloat:
+                SetFishingStates(Ms2.Ui.FishingState.SubReelIn, Ms2.Ui.FishingState.FloatFishing);   // Update :937
                 FishingReelSound?.Invoke(false);
                 FishingFloatRequested?.Invoke(cube);
                 break;
@@ -260,31 +360,12 @@ public partial class LiveSession
         }
     }
 
-    /// <summary>OnGuideObject type 1 (the fishing guide): the own guide's position is the float's. Returns true for a create of this type
-    /// (nothing else takes it); a remove or sync is left to the other handlers after the float is updated.</summary>
+    /// <summary>OnGuideObject type 1 (the fishing guide) for local and remote PCs: tracks all fishing guides in
+    /// <see cref="Fishing"/>, updates the float position/wait timer for our own guide, and returns true for a create of type 1.</summary>
     bool OnFishingGuide(GuideObjectMessage m)
     {
-        switch (m)
-        {
-            case GuideObjectMessage.Create c when c.Type == GuideObjectMessage.TypeFishing:
-                if (c.OwnerUid != CharacterId) return true;
-                fishingGuideId = c.GuideId;
-                Fishing.FloatPosition = new System.Numerics.Vector3(c.Position.X, c.Position.Y, c.Position.Z);
-                FishingFloatMoved();
-                return true;
-            case GuideObjectMessage.Remove rm when rm.GuideId == fishingGuideId && fishingGuideId != 0:
-                fishingGuideId = 0;
-                Fishing.FloatPosition = null;
-                FishingFloatMoved();
-                return false;
-            case GuideObjectMessage.Sync sy when sy.GuideId == fishingGuideId && fishingGuideId != 0 && sy.Records.Count > 0:
-            {
-                var pos = sy.Records[^1].Position;
-                Fishing.FloatPosition = new System.Numerics.Vector3(pos.X, pos.Y, pos.Z);
-                FishingFloatMoved();
-                return false;
-            }
-        }
-        return false;
+        bool matched = Fishing.ApplyGuide(m, CharacterId, out bool ownChanged);
+        if (ownChanged) FishingFloatMoved();
+        return matched && m is GuideObjectMessage.Create;
     }
 }

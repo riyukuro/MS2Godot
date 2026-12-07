@@ -26,6 +26,80 @@ public sealed class FishingState
     /// <summary>Common string notice ids of CFishingManager::FUN_140cdae30 (@0x140cdae30, fishingmanager.cpp:792-825).</summary>
     public const int NoticeInvalidCube = 0xbdd, NoticeNoWater = 0xbde, NoticeInvalidItem = 0xbdf, NoticeRide = 0xbe4, NoticeNoFishingField = 0xbe6;
 
+    /// <summary>StateFishing (0x2d, statefishingdata.cpp:549) and StateFishingFloat (0x2e, :676) state ids.</summary>
+    public const int StateFishingId = 0x2d, StateFishingFloatId = 0x2e;
+    /// <summary>StateFishing sub-states (statefishingdata.cpp:205,314,370,406,410).</summary>
+    public const int SubStart = 0x75, SubIdle = 0x76, SubBore = 0x77, SubReelIn = 0x78, SubEnd = 0x79;
+    /// <summary>StateFishingFloat sub-states (statefishingdata.cpp:574,613-618).</summary>
+    public const int FloatIdle = 0x7a, FloatFishing = 0x7b, FloatEnd = 0x7c;
+
+    /// <summary>StateFishing::vfunc_9 (@0x140ddb010, statefishingdata.cpp:385-415): animation sequence name for a sub-state.</summary>
+    public static string FishingAnim(int sub, bool boreAlt = true) => sub switch
+    {
+        SubStart => "Fishing_Start_A",
+        SubIdle => "Fishing_Idle_A",
+        SubBore => boreAlt ? "Fishing_Bore_A" : "Fishing_Bore_B",
+        SubReelIn => "Fishing_Reel_In_A",
+        SubEnd => "Fishing_End_A",
+        _ => "",
+    };
+
+    /// <summary>StateFishingFloat::vfunc_9 (@0x140ddc240, statefishingdata.cpp:610-619): float guide sequence name.</summary>
+    public static string FloatAnim(int sub) => sub switch
+    {
+        FloatIdle => "float_Idle_A",
+        FloatFishing => "float_Fishing_A",
+        FloatEnd => "float_End_A",
+        _ => "",
+    };
+
+    /// <summary>
+    /// CFishingGuideObject::FUN_1410a5690 (@0x1410a5690, cubecraft_1.cpp:1206-1233): builds the 4 Catmull-Rom spline control
+    /// points between the player's "End_Point01" (<paramref name="rodTip"/>) and the float's "End_Point01"
+    /// (<paramref name="floatTip"/>). Returns false while casting (<see cref="SubStart"/> 0x75, line hidden).
+    /// </summary>
+    public static bool BuildLineControlPoints(int pcSub, Vector3 rodTip, Vector3 floatTip,
+        out Vector3 p0, out Vector3 p1, out Vector3 p2, out Vector3 p3)
+    {
+        if (pcSub == SubStart)
+        {
+            p0 = p1 = p2 = p3 = Vector3.Zero;
+            return false;
+        }
+        var diff = floatTip - rodTip;
+        bool slack = pcSub != SubReelIn && pcSub != SubEnd;
+        p0 = slack ? new Vector3(floatTip.X, floatTip.Y, floatTip.Z - 2f * diff.Z) : rodTip;
+        p1 = rodTip;
+        p2 = floatTip;
+        p3 = slack ? new Vector3(rodTip.X + 2f * diff.X, rodTip.Y + 2f * diff.Y, rodTip.Z) : floatTip;
+        return true;
+    }
+
+    /// <summary>Evaluates a uniform Catmull-Rom spline segment between p1 and p2 at t in [0, 1] without allocation.</summary>
+    public static Vector3 EvaluateLinePoint(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float t)
+    {
+        float t2 = t * t;
+        float t3 = t2 * t;
+        return 0.5f * ((2f * p1)
+            + (-p0 + p2) * t
+            + (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2
+            + (-p0 + 3f * p1 - 3f * p2 + p3) * t3);
+    }
+
+    /// <summary>A tracked fishing guide object (CFishingGuideObject, type 1) for a local or remote PC.</summary>
+    public sealed class GuideEntry
+    {
+        public long GuideId;
+        public long OwnerUid;
+        public Vector3 Position;
+        public Vector3 Direction;
+        public int SubState = FloatIdle;
+        public bool Visible;
+    }
+
+    /// <summary>What <see cref="OnSequenceEnded"/> asks the host to run (StateFishing::EndOfSequence @0x140ddac60).</summary>
+    public enum SequenceOutcome { None, ShowGuideAndCheckAuto, CheckAutoCast }
+
     /// <summary>
     /// CFishingManager::CanFishInCurrentState (@0x140cdc810, fishingmanager.cpp:1186-1220): StateIdle (1) except sub states
     /// 6..9, StateWalk (2), StateEmotion (0xb), StateEmotionIdle (0xf), or StateRide (0x21) with the ridee in state 1 or 2.
@@ -97,16 +171,144 @@ public sealed class FishingState
     }
 
     readonly Dictionary<int, FishingMessage.Cube> cubes = new();
+    readonly Dictionary<long, GuideEntry> guides = new();
     public bool Fishing { get; private set; }
     public long RodUid { get; private set; }
+    public int RodItemId { get; set; }
     public bool Great { get; private set; }
     /// <summary>m_nBiteEnd: the server tick the bite ends at; 0 when none.</summary>
     public int BiteEnd { get; private set; }
     public bool AutoFishing { get; private set; }
+    /// <summary>The own PC's StateFishing sub-state (0x75..0x79; 0 when not entered).</summary>
+    public int PcSub { get; private set; }
+    /// <summary>The own fishing guide's StateFishingFloat sub-state (0x7a..0x7c; 0 when no guide).</summary>
+    public int GuideSub { get; private set; }
+    /// <summary>StateFishing m_nAC: alternates between Fishing_Bore_A (true) and Fishing_Bore_B (false).</summary>
+    public bool BoreAlt { get; private set; } = true;
+    float boreElapsed;
     /// <summary>The own fishing guide's last position (the float), null while there is no guide.</summary>
     public Vector3? FloatPosition;
 
     public IReadOnlyDictionary<int, FishingMessage.Cube> Cubes => cubes;
+    /// <summary>All active fishing guides (own and remote PCs) keyed by guide object id.</summary>
+    public IReadOnlyDictionary<long, GuideEntry> Guides => guides;
+    /// <summary>The guides as the concrete value collection: a per-frame <c>foreach</c> over it does not box its enumerator.</summary>
+    public Dictionary<long, GuideEntry>.ValueCollection GuideValues => guides.Values;
+
+    /// <summary>CFishingManager::FUN_140cdc9d0 (@0x140cdc9d0, fishingmanager.cpp:1237-1250): updates own PC and guide sub-states.</summary>
+    public void SetSubStates(int pcSub, int guideSub)
+    {
+        if (pcSub != 0) PcSub = pcSub;
+        if (guideSub != 0) GuideSub = guideSub;
+        if (pcSub != SubIdle) boreElapsed = 0f;
+    }
+
+    /// <summary>StateFishing::vfunc_4 (@0x140dda570): enters fishing at sub 0x75 with the rod item id.</summary>
+    public void EnterState(int rodItemId)
+    {
+        RodItemId = rodItemId;
+        PcSub = SubStart;
+        if (GuideSub == 0) GuideSub = FloatIdle;
+        BoreAlt = true;
+        boreElapsed = 0f;
+    }
+
+    /// <summary>StateFishing::vfunc_8 (@0x140ddaf00, statefishingdata.cpp:360-382): transitions 0x76 -> 0x77 after boreDurationSec.</summary>
+    public bool TickBore(float dt, float boreDurationSec)
+    {
+        if (PcSub != SubIdle || boreDurationSec <= 0f) { boreElapsed = 0f; return false; }
+        boreElapsed += dt;
+        if (boreElapsed >= boreDurationSec)
+        {
+            PcSub = SubBore;
+            boreElapsed = 0f;
+            BoreAlt = !BoreAlt;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>StateFishing::EndOfSequence (@0x140ddac60, statefishingdata.cpp:304-357) for the local player.</summary>
+    public SequenceOutcome OnSequenceEnded()
+    {
+        switch (PcSub)
+        {
+            case SubStart:
+                PcSub = SubIdle;
+                return SequenceOutcome.ShowGuideAndCheckAuto;
+            case SubEnd:
+                PcSub = SubIdle;
+                GuideSub = FloatIdle;
+                return SequenceOutcome.CheckAutoCast;
+            case SubBore:
+                PcSub = SubIdle;
+                return SequenceOutcome.None;
+            default:
+                return SequenceOutcome.None;
+        }
+    }
+
+    /// <summary>
+    /// Tracks GuideObject type 1 (CFishingGuideObject) for all PCs (local and remote): Create registers the guide, Sync updates
+    /// its position, Remove drops it. Returns true for any TypeFishing Create, and for Remove/Sync matching a tracked fishing guide.
+    /// </summary>
+    public bool ApplyGuide(GuideObjectMessage m, long ownCharacterId, out bool ownChanged)
+    {
+        ownChanged = false;
+        switch (m)
+        {
+            case GuideObjectMessage.Create c when c.Type == GuideObjectMessage.TypeFishing:
+            {
+                var pos = new Vector3(c.Position.X, c.Position.Y, c.Position.Z);
+                var dir = new Vector3(c.Direction.X, c.Direction.Y, c.Direction.Z);
+                var entry = new GuideEntry { GuideId = c.GuideId, OwnerUid = c.OwnerUid, Position = pos, Direction = dir, SubState = FloatIdle };
+                guides[c.GuideId] = entry;
+                if (c.OwnerUid == ownCharacterId)
+                {
+                    FloatPosition = pos;
+                    GuideSub = FloatIdle;
+                    ownChanged = true;
+                }
+                return true;
+            }
+            case GuideObjectMessage.Remove rm when guides.TryGetValue(rm.GuideId, out var removed):
+            {
+                guides.Remove(rm.GuideId);
+                if (removed.OwnerUid == ownCharacterId)
+                {
+                    FloatPosition = null;
+                    GuideSub = 0;
+                    ownChanged = true;
+                }
+                return true;
+            }
+            case GuideObjectMessage.Sync sy when guides.TryGetValue(sy.GuideId, out var synced) && sy.Records.Count > 0:
+            {
+                var last = sy.Records[^1];
+                var pos = new Vector3(last.Position.X, last.Position.Y, last.Position.Z);
+                synced.Position = pos;
+                if (last.SubState != 0) synced.SubState = last.SubState;
+                if (synced.OwnerUid == ownCharacterId)
+                {
+                    FloatPosition = pos;
+                    ownChanged = true;
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Clears all tracked guides (field unload).</summary>
+    public void ClearGuides() => guides.Clear();
+
+    /// <summary>Finds the active fishing guide for an owner character uid, or null.</summary>
+    public GuideEntry FindGuideByOwner(long ownerUid)
+    {
+        foreach (var g in guides.Values)
+            if (g.OwnerUid == ownerUid) return g;
+        return null;
+    }
 
     /// <summary>The cell key of a point: the cube map's (FUN_1408a13d0, <see cref="CubeCell.Key(Vector3)"/>).</summary>
     public static int CellKey(Vector3 p) => CubeCell.Key(p);
@@ -114,27 +316,85 @@ public sealed class FishingState
     /// <summary>FUN_140cdc950 (@0x140cdc950): the cell key of the own guide's float; 0 without a guide.</summary>
     public int FloatCell => FloatPosition is { } p ? CellKey(p - new Vector3(0, 0, FloatDrop)) : 0;
 
+    /// <summary>The float's steering speed: StateFishingFloat::vfunc_3 (@0x140ddbff0, statefishingdata.cpp:583-595) steps by
+    /// FUN_141671920()->m_f8, the guide's m_unk_180.m_z = 3.5 (CGuideObject ctor, cubecraft_1.cpp:347), in m/s as the pc's
+    /// run speed: 350 units a second.</summary>
+    public const float FloatSpeed = 350f;
+    /// <summary>FUN_140ddc4b0 (@0x140ddc4b0, statefishingdata.cpp:635-672): the probe starts 30 units ahead of the float, 150
+    /// above the owner's feet, straight down on groups 0x301; a water hit lifts the float 55 above it; the float's own cell
+    /// is taken 5 above its feet.</summary>
+    public const float FloatProbeAhead = 30f, FloatProbeUp = 150f, FloatSurfaceLift = 55f, FloatFootLift = 5f;
+    public const uint FloatProbeGroups = 0x301;
+    /// <summary>The collision group kind (entity property 0xada5c5d2) a probe hit must have: 8, the water group.</summary>
+    public const int FloatWaterKind = 8;
+
+    /// <summary>StateFishingFloat::GetGridCell (@0x140ddc3c0, statefishingdata.cpp:617-624): the point moved 75 toward the
+    /// sign of its x and y, then FUN_1408a1430 (<see cref="CubeCell.Of"/>): the cube whose centre is nearest.</summary>
+    public static (int X, int Y, int Z) FloatGridCell(Vector3 p)
+        => CubeCell.Of(new Vector3(p.X + (p.X > 0f ? 75f : -75f), p.Y + (p.Y > 0f ? 75f : -75f), p.Z));
+
+    /// <summary>FUN_140ddc4b0 (:648-652): the probe ray's start for a step of the float at <paramref name="floatPos"/> in the
+    /// unit direction <paramref name="dir"/>; <paramref name="ownerZ"/> is the owner pc's feet height.</summary>
+    public static Vector3 FloatProbeOrigin(Vector3 floatPos, Vector3 dir, float ownerZ)
+        => new(floatPos.X + dir.X * FloatProbeAhead, floatPos.Y + dir.Y * FloatProbeAhead, ownerZ + FloatProbeUp);
+
+    /// <summary>
+    /// FUN_140ddc4b0 (@0x140ddc4b0, statefishingdata.cpp:635-672) after its ray: a miss refuses the step; a hit on nothing with
+    /// an entity allows it; an entity hit needs the water kind (<see cref="FloatWaterKind"/>) and a fishing cube (FindCube) at
+    /// the hit's <see cref="FloatGridCell"/>, else refuses; when the float's cell height (its feet + 5) differs from the
+    /// hit's + 55, <paramref name="place"/> is that lifted point (vfunc_19, the float set on the water's height). The zero
+    /// direction (:637) and a guide whose owner is not the local pc (:641-643) are the caller's: both allow the step.
+    /// </summary>
+    public bool FloatProbeAllows(Vector3 floatPos, bool hit, bool hitEntity, int hitKind, Vector3 hitPoint, out Vector3? place)
+    {
+        place = null;
+        if (!hit) return false;
+        if (!hitEntity) return true;
+        if (hitKind != FloatWaterKind) return false;
+        var lifted = new Vector3(hitPoint.X, hitPoint.Y, hitPoint.Z + FloatSurfaceLift);
+        var cell = FloatGridCell(hitPoint);
+        if (!cubes.ContainsKey(CubeCell.Key(cell.X, cell.Y, cell.Z))) return false;
+        if (FloatGridCell(new Vector3(floatPos.X, floatPos.Y, floatPos.Z + FloatFootLift)).Z != FloatGridCell(lifted).Z) place = lifted;
+        return true;
+    }
+
+    /// <summary>The own float's new point after a step or a place: <see cref="FloatPosition"/> and its guide entry.</summary>
+    public void MoveOwnFloat(long ownCharacterId, Vector3 pos)
+    {
+        FloatPosition = pos;
+        if (FindGuideByOwner(ownCharacterId) is { } g) g.Position = pos;
+    }
+
     /// <summary>The fish line's wait timer (Unk_FishLine, fishingmanager.cpp:292, :361) and the result timer (:1384).</summary>
     public const int WaitTimerMs = 1000, ResultTimerMs = 2000;
 
     /// <summary>
-    /// FishingAction::vfunc_1 (FUN_140cdb250 @0x140cdb250, :867-889): a cube with a fish at the float's cell, the result timer not
-    /// running, no bite pending, and the float's wait timer expired. <paramref name="waitStart"/> is the clock the float was put
-    /// down or changed cell at (0: no float), <paramref name="resultStart"/> the clock of the last result (0: none).
-    /// STILL-OPEN: the pc's state (0x76 / 0x77) and the guide's state (0x7a) tests, which need the fishing states' ports.
+    /// FishingAction::vfunc_1 (FUN_140cdb250 @0x140cdb250, fishingmanager.cpp:867-889): a cube with a fish at the float's cell,
+    /// the result timer not running, no bite pending, PC sub-state in 0x76/0x77, guide sub-state 0x7a, and the float's wait
+    /// timer expired. When <see cref="PcSub"/> / <see cref="GuideSub"/> are 0 (state machine not entered), defaults to idle.
     /// </summary>
     public bool CanCast(long nowMs, long waitStart, long resultStart) =>
-        Fishing && FloatPosition != null && waitStart != 0 && cubes.TryGetValue(FloatCell, out var c) && c.FishId != 0
-        && !(resultStart != 0 && nowMs - resultStart < ResultTimerMs) && BiteEnd == 0 && nowMs - waitStart >= WaitTimerMs;
+        CanCast(nowMs, waitStart, resultStart, PcSub == 0 ? SubIdle : PcSub, GuideSub == 0 ? FloatIdle : GuideSub);
 
-    /// <summary>FUN_140cdd030 (@0x140cdd030) as far as the state goes: not fishing, the bite and the rod forgotten.</summary>
+    /// <summary>FUN_140cdb250 (@0x140cdb250, :867-889) with explicit PC and guide sub-states (requires pcSub 0x76/0x77 and guideSub 0x7a).</summary>
+    public bool CanCast(long nowMs, long waitStart, long resultStart, int pcSub, int guideSub) =>
+        Fishing && FloatPosition != null && waitStart != 0 && cubes.TryGetValue(FloatCell, out var c) && c.FishId != 0
+        && !(resultStart != 0 && nowMs - resultStart < ResultTimerMs) && BiteEnd == 0
+        && (pcSub == SubIdle || pcSub == SubBore) && guideSub == FloatIdle
+        && nowMs - waitStart >= WaitTimerMs;
+
+    /// <summary>FUN_140cdd030 (@0x140cdd030) as far as the state goes: not fishing, the bite, rod and sub-states forgotten.</summary>
     public void End()
     {
         Fishing = false;
         RodUid = 0;
+        RodItemId = 0;
         Great = false;
         BiteEnd = 0;
         AutoFishing = false;
+        PcSub = 0;
+        GuideSub = 0;
+        boreElapsed = 0f;
     }
 
     /// <summary>The state a mode changes: 0 starts fishing with the rod (FUN_140cdce70 :Fishing = true, no bite), 1 ends, 4 fills the cubes

@@ -2097,6 +2097,156 @@ public partial class LiveSession
                 await frames(60);
                 continue;
             }
+            if (step.StartsWith("fishexit:"))      // fishexit:<rod>:<how>[:<args>]: the rod used until the server prepares the cast and the float arrives, then one StateFishing (0x2d) exit, checked as the client leaves it (the own state back to Idle, fishing over, the rod off, the float dialog shut); the stop is Esc's / the rod's second use (FishingStop, SendFishingMode1): move (the four arrow keys keep the state and steer the float, StateFishingFloat::vfunc_8 :597-607, then the stop), jump (the jump key keeps the state and the float, then the stop), skill:<skill id>|key (the skill cast, or the first skill key pressed: StateFishing::vfunc_8's FUN_1417b9460), hit:<npc id>:<skill id> (the npc spawned and made to cast the skill on the pc, StateFishing::vfunc_6), float[:<secs>] (casts until the float game opens, then the stop: the float dialog closes with the state), warp:<map id> (the field left), logout (the forced quit's return to the login scene; ends the run), loop:<n> (n casts each left with the stop, the object count after a GC printed after the first and the last)
+            {
+                var xp = step[9..].Split(':');
+                int rodId = int.Parse(xp[0]);
+                string how = xp[1];
+                int reps = how == "loop" ? int.Parse(xp[2]) : 1;
+                var xfc = flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) as FieldContents;
+                if (!GodotObject.IsInstanceValid(live.player) || xfc == null) { Check($"{step}: the player and the field", false); continue; }
+                if (!live.Items.All.Any(e => e.Id == rodId)) { hud.SubmitChatLine($"/item {rodId}"); await until(() => live.Items.All.Any(e => e.Id == rodId), 60 * 5); await frames(30); }
+                async Task<bool> Prepare()
+                {
+                    foreach (var face in new[] { new Vector3(1, 0, 0), new Vector3(-1, 0, 0), new Vector3(0, 0, 1), new Vector3(0, 0, -1) })
+                    {
+                        live.player.Face(face);
+                        await frames(20);
+                        for (int t = 0; t < 20 && hud.UseItemScripted(rodId) < 0; t++) await frames(10);
+                        await until(() => live.Fishing.Fishing, 60 * 4);
+                        if (live.Fishing.Fishing) break;
+                    }
+                    if (!live.Fishing.Fishing) return false;
+                    await until(() => live.Fishing.FloatPosition != null && live.Fishing.Cubes.Count > 0 && live.player.State == Player.MoveState.Fishing, 60 * 10);
+                    await frames(30);
+                    return live.player.State == Player.MoveState.Fishing;
+                }
+                async Task ArrowKey(Key key, int hold)
+                {
+                    Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
+                    await frames(hold);
+                    Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
+                }
+                long ObjectsAfterGc() { System.GC.Collect(); System.GC.WaitForPendingFinalizers(); System.GC.Collect(); return (long)Performance.GetMonitor(Performance.Monitor.ObjectCount); }
+                bool Left() => !live.Fishing.Fishing && GodotObject.IsInstanceValid(live.player) && live.player.State != Player.MoveState.Fishing && live.player.FishingRodId == 0 && !hud.FishingFloatOpenScripted;
+                string Where() => GodotObject.IsInstanceValid(live.player) ? $"state {live.player.State}, fishing {live.Fishing.Fishing}, rod {live.player.FishingRodId}, float dialog {(hud.FishingFloatOpenScripted ? "open" : "shut")}" : "no player";
+                long objects0 = 0, objects1 = 0;
+                for (int rep = 0; rep < reps; rep++)
+                {
+                    if (rep == 0 && how == "loop") { await frames(30); objects0 = ObjectsAfterGc(); }
+                    bool ready = await Prepare();
+                    if (!ready) { Check($"{step}: cast {rep + 1}: the server prepared the cast ({Where()})", false); break; }
+                    if (reps == 1) Shot($"fishexit_{how}_0.png");
+                    string why = how;
+                    switch (how)
+                    {
+                        case "move":     // StateFishing::vfunc_8 (:360-382) has no move exit; the keys are the float's move target in 0x7a
+                        {
+                            var f0 = live.Fishing.FloatPosition;
+                            float most = 0f;
+                            Key mostKey = Key.None;
+                            foreach (var key in new[] { Key.Up, Key.Left, Key.Down, Key.Right })
+                            {
+                                var a = live.Fishing.FloatPosition;
+                                await ArrowKey(key, 30);
+                                await frames(10);
+                                float d = a is { } p0 && live.Fishing.FloatPosition is { } p1 ? System.Numerics.Vector3.Distance(p0, p1) : 0f;
+                                GD.Print($"live: combat {step}: {key} moved the float {d:0} to {live.Fishing.FloatPosition} (cell {live.Fishing.FloatCell}), {Where()}");
+                                if (d > most) { most = d; mostKey = key; }
+                                if (!live.Fishing.Fishing || live.player.State != Player.MoveState.Fishing) break;
+                            }
+                            Check($"{step}: the move keys kept StateFishing ({Where()})", live.Fishing.Fishing && live.player.State == Player.MoveState.Fishing);
+                            Check($"{step}: the move keys steered the float (most {most:0} by {mostKey}, {f0} -> {live.Fishing.FloatPosition})", most > 0f);
+                            Shot("fishexit_move_steered.png");
+                            why += $" (steered {most:0} by {mostKey}), then the stop";
+                            live.FishingStop();
+                            break;
+                        }
+                        case "jump":     // the jump key through the engine input (MoveInput reads C / Alt each frame); StateFishing has no jump exit
+                        {
+                            var f0 = live.Fishing.FloatPosition;
+                            await ArrowKey(Key.C, 6);
+                            await frames(60);
+                            Check($"{step}: the jump key kept StateFishing and the float ({Where()}, float {f0} -> {live.Fishing.FloatPosition})",
+                                live.Fishing.Fishing && live.player.State == Player.MoveState.Fishing && live.Fishing.FloatPosition == f0);
+                            why += ", then the stop";
+                            live.FishingStop();
+                            break;
+                        }
+                        case "loop": live.FishingStop(); break;
+                        case "skill" when xp[2] == "key":     // the first skill key a press casts from (the number row, then QWER / ASDF key ids)
+                        {
+                            // a key whose skill is not learnt is refused before any cast (FUN_141764e30, skillslot.cpp:2084) and keeps
+                            // the state: the next key is pressed until one casts and fishing ends
+                            int used = 0;
+                            var refused = new List<int>();
+                            foreach (int dik in new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 16, 17, 18, 19, 30, 31, 32, 33 })
+                            {
+                                if (!hud.CastKeyPressScripted(dik)) continue;
+                                await frames(20);
+                                if (!live.Fishing.Fishing) { used = dik; break; }
+                                refused.Add(dik);
+                            }
+                            why += $" key id {used} (still fishing after keys [{string.Join(' ', refused)}])";
+                            break;
+                        }
+                        case "skill": why += $" {(hud.CastSkillScripted(uint.Parse(xp[2])) ? "cast" : "refused")}"; break;
+                        case "hit":
+                        {
+                            int nid = int.Parse(xp[2]), added = npcs;
+                            hud.SubmitChatLine("/npc " + nid);
+                            await until(() => npcs > added && lastNpc?.Row?.Id == nid, 60 * 5);
+                            var hn = lastNpc;
+                            await frames(60);
+                            int hits0 = live.LiveOwnHits;
+                            why += $" npc {hn?.ObjectId} {(hud.SubmitChatLine($"/mob-attack {xp[3]} -o {hn?.ObjectId}") ? "attack sent" : "no chat window")}";
+                            // a record of no damage keeps the state (PC::vfunc_33 runs vfunc_6 only for a total below 0 or a push,
+                            // pc.cpp:921); the skill's points land one after another, so the first one of damage is waited for
+                            await until(() => !live.Fishing.Fishing, 60 * 15);
+                            why += $", {live.LiveOwnHits - hits0} record(s) on the own player";
+                            break;
+                        }
+                        case "float":
+                        {
+                            int secs = xp.Length > 2 ? int.Parse(xp[2]) : 90;
+                            await until(() => live.PollFishingCast() && xfc.CurrentAction == Ms2.Ui.ActionKeyTarget.Fishing, 60 * 20);
+                            for (int f = 0, last = -9999; f < 60 * secs && !hud.FishingFloatOpenScripted; f++)
+                            {
+                                await frames(1);
+                                if (f - last > 60 * 6 && live.Fishing.BiteEnd == 0 && live.PollFishingCast()) { last = f; await PressActionKey(frames); }
+                            }
+                            Check($"{step}: the float game opened ({Where()})", hud.FishingFloatOpenScripted);
+                            Shot("fishexit_float_open.png");
+                            live.FishingStop();
+                            break;
+                        }
+                        case "warp": hud.SubmitChatLine("/warp " + xp[2]); break;
+                        case "logout":
+                            GD.Print($"live: combat {step}: before the quit, {Where()}");
+                            _ = live.SendRequestQuitAndDisconnect();
+                            live.ReturnToLoginScene();
+                            await frames(30);
+                            Check($"{step}: the return to the login scene ended fishing (fishing {live.Fishing.Fishing}, float {live.Fishing.FloatPosition?.ToString() ?? "none"}, guides cleared, own pc {(GodotObject.IsInstanceValid(live.player) ? "kept" : "dropped")})",
+                                !live.Fishing.Fishing && live.Fishing.FloatPosition == null && !GodotObject.IsInstanceValid(live.player));
+                            flow.GetTree().Quit(0);
+                            return;
+                    }
+                    await until(Left, 60 * (how == "warp" ? 30 : 6));
+                    bool left = Left();
+                    GD.Print($"live: combat {step}: cast {rep + 1}: {why}: {Where()}");
+                    if (reps == 1 || !left) { Check($"{step}: the {how} exit left StateFishing ({Where()})", left); Shot($"fishexit_{how}_1.png"); }
+                    if (!left) break;
+                    await frames(60);
+                    if (rep == 0 && how == "loop") objects1 = ObjectsAfterGc();
+                }
+                if (how == "loop")
+                {
+                    long objects2 = ObjectsAfterGc();
+                    GD.Print($"live: combat {step}: objects before {objects0}, after the first cast {objects1}, after cast {reps} {objects2}");
+                    Check($"{step}: {reps} casts left the object count where the first one did ({objects1} -> {objects2})", objects1 > 0 && objects2 <= objects1);
+                }
+                continue;
+            }
             if (step.StartsWith("mastery:craft:") || step.StartsWith("mastery:scroll:"))      // mastery:craft:<recipe id> / mastery:scroll:<recipe id>: the mastery dialog's craft box for the recipe answered (the count it holds, 1), the cast, the craft sent (Mastery 2 / EnchantScroll 4) and the answer
             {
                 bool scroll = step.StartsWith("mastery:scroll:");
