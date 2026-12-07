@@ -1424,7 +1424,8 @@ public sealed partial class GameTables
     /// smartPush above), read on first use.</summary>
     public Ms2.Ui.Items.ItemEnchantTransformTable EnchantTransform => Once(ref enchantTransform, () => packs == null ? Ms2.Ui.Items.ItemEnchantTransformTable.Empty
         : new Ms2.Ui.Items.ItemEnchantTransformTable(Xml(TablePath.Resolve(packs, "itemenchanttransform.xml") ?? "table/itemenchanttransform.xml"), e => FeatureElements.IsAvailable(packs, e)));
-    Ms2.Ui.Items.EnchantScrollTable enchantScrolls;
+    /// <summary>Internal so a test can give a table when the data set ships no Table/enchantScrollRecipe.xml.</summary>
+    internal Ms2.Ui.Items.EnchantScrollTable enchantScrolls;
     /// <summary>CEnchantScrollTable's scrolls (GetXmlPath("Table", "enchantScroll.xml"), the locale folder first), read on
     /// first use.</summary>
     public Ms2.Ui.Items.EnchantScrollTable EnchantScrolls => enchantScrolls ??= packs == null ? Ms2.Ui.Items.EnchantScrollTable.Empty

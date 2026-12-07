@@ -25,6 +25,7 @@ public partial class HudScene
         enchantScrollWatched = true;
         var book = live.ScrollBook;
         book.OpenRequested += OpenEnchantScroll;
+        book.Rewarded += OnEnchantScrollReward;
         // FUN_140f3c6c0 runs on the dialog object whether the window is open or not (OnEnchantScroll, scenestategame.cpp:8084):
         // a result after the window closed still refreshes the bag slot, shows the box or the code's notice.
         var results = new EnchantScrollResults(book)
@@ -37,6 +38,7 @@ public partial class HudScene
         unwatchEnchantScroll = () =>      // the session and its book outlive this HUD
         {
             book.OpenRequested -= OpenEnchantScroll;
+            book.Rewarded -= OnEnchantScrollReward;
             results.Detach();
             // The window goes with the HUD (vfunc_67, uienchantscrolldialog.cpp:136): its handlers leave the book and the
             // book's IsOpen clears, so the next scroll use opens the window again (FUN_140f3b920's OpenDialog, :199).
@@ -45,6 +47,16 @@ public partial class HudScene
             if (enchantScrollMovie != null) { enchantScrollMovie.Host.Unload(); enchantScrollMovie.QueueFree(); enchantScrollMovie = null; }
             enchantScrollWatched = false;
         };
+    }
+
+    /// <summary>CSceneStateGame::OnEnchantScroll mode 4 (@0x141734950, scenestategame.cpp:8100-8115): shows each reward item
+    /// on UIRewardNotify (0x4e5d) and refreshes UIMasteryDialog's magic scroll page (FUN_140eb4ba0 @0x140eb4ba0).</summary>
+    void OnEnchantScrollReward(EnchantScrollMessage.Reward reward)
+    {
+        var notify = EnsureRewardNotify();
+        foreach (var (itemId, count) in reward.Items)
+            notify.ShowItemReward(itemId, count);
+        mastery?.RefreshMagicScrollPage();
     }
 
     /// <summary>CUIService::OpenDialog(0x4ee0): the movie loads, and its OnLoadComplete runs UpdateScrollInfo.</summary>

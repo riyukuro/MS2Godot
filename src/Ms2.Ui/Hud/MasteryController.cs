@@ -1086,6 +1086,14 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
         Host.Invoke("setPage", Host.Obj(page.ToArray()));
     }
 
+    /// <summary>UIMasteryDialog::FUN_140eb4ba0 (@0x140eb4ba0, uimasterydialog.cpp:1172-1177): called by CSceneStateGame::OnEnchantScroll
+    /// mode 4 (scenestategame.cpp:8114) to refresh the currently selected magic scroll page when main tab 3 is active.</summary>
+    public void RefreshMagicScrollPage()
+    {
+        if (MainTabIndex() != 3) return;
+        UpdateMagicScrollPage(selected);
+    }
+
     /// <summary>FUN_140eb6660's ingredient test: an ingredient whose string tag the item has, or whose id is the item's.</summary>
     public static bool ScrollUsesItem(EnchantScrollRecipe rec, int itemId, Func<int, Items.ItemData> item)
     {
