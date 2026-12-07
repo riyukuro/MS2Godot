@@ -63,6 +63,7 @@ public partial class NpcBakeSetupCheck : Node3D
     // the boosted npc: 0 waiting for its move, 1 hit again after it (checked the next frame), 2 checked
     int boostStep;
     IReadOnlyList<ShaderMaterial> boostedBefore;
+    MeshInstance3D faceMesh;   // the boosted npc's mesh the face layer is shown on
 
     public override void _Ready()
     {
@@ -188,7 +189,13 @@ public partial class NpcBakeSetupCheck : Node3D
         // the own cast's hit before the bake: the layer's next frame gathers the body's materials for the boost (the boost
         // lasts 0.1 s, so not from _Ready: the first frame's step can be longer than that and end it before any gather)
         if (boostStep == 0 && frame > 2 && npcs.BoostMaterialsOf(Boosted) == null && BakedPlayer.Of(Skeleton(npcs, Boosted)) == null)
+        {
+            // a face emotion layer on the body when it moves (the layer is put back after the move: the boost tracks it)
+            faceMesh ??= ShownCharacterMesh(npcs.RootOf(Boosted));
+            if (faceMesh == null) fails.Add("the boosted npc has no character mesh to show a face layer on: the check cannot tell");
+            else if (!npcs.FaceTextureOf(Boosted).Show(faceMesh.Name, "", "")) fails.Add("the face layer did not show on the body before the move");
             npcs.Hit(Boosted, NpcHitKind.Cast, -1, true, Ms2.Ui.Skills.HitOwner.Pc, null);
+        }
         if (boostStep == 0 && BakedPlayer.Of(Skeleton(npcs, Boosted)) != null)
         {
             boostedBefore = npcs.BoostMaterialsOf(Boosted);
@@ -209,7 +216,26 @@ public partial class NpcBakeSetupCheck : Node3D
             if (mats == null || mats.Count == 0) fails.Add("the boost after the move found no material");
             else if (stale > 0) fails.Add($"the boost after the move writes {stale} of {mats.Count} materials the baked body no longer draws");
             if (want > 1f && boostedDrawn == 0) fails.Add($"no material the baked body draws carries the boost {want}");
+            // the face layer put back after the move is a material the body draws, and the boost writes it
+            if (faceMesh != null)
+            {
+                var face = faceMesh.GetSurfaceOverrideMaterial(0) as ShaderMaterial;
+                bool tracked = face != null && mats != null && mats.Contains(face);
+                GD.Print($"npc bake setup check: face layer after the move: on the mesh {(face != null)}, tracked by the boost {tracked}, ColorBoost {face?.GetShaderParameter(ShaderParam.ColorBoost).AsSingle()}");
+                if (face == null) fails.Add("the face layer is not on its mesh after the move: the check cannot tell");
+                else if (!tracked) fails.Add("the face layer on the moved body is not among the materials the boost writes");
+                else if (want > 1f && face.GetShaderParameter(ShaderParam.ColorBoost).AsSingle() != want) fails.Add($"the face layer on the moved body is at {face.GetShaderParameter(ShaderParam.ColorBoost).AsSingle()}, the boost is {want}");
+            }
         }
+    }
+
+    /// <summary>The first shown mesh under <paramref name="n"/> whose first surface is drawn with a character shader.</summary>
+    static MeshInstance3D ShownCharacterMesh(Node n)
+    {
+        if (n is MeshInstance3D mi && mi.Visible && mi.GetActiveMaterial(0) is ShaderMaterial sm && ModelBuilder.IsCharacterShader(sm.Shader)) return mi;
+        for (int c = 0; c < n.GetChildCount(); c++)
+            if (ShownCharacterMesh(n.GetChild(c)) is { } found) return found;
+        return null;
     }
 
     /// <summary>Every shader material (and its passes) the geometry under <paramref name="n"/> draws.</summary>

@@ -1109,14 +1109,6 @@ public sealed partial class NpcLayer
             i.FaceTex?.Release();
             i.Baked = bake.Apply(i.Visual);
             i.Baked.Bind(i.Skel);
-            // the boost's materials gathered before the move are the ones Apply replaced: gather the baked body's and give
-            // them the scale last written (SetColorScale, util.cpp:717, writes every render object the actor draws)
-            if (i.BoostMaterials != null)
-            {
-                i.BoostMaterials.Clear();
-                GatherBoostMaterials(i.Visual, i.BoostMaterials);
-                foreach (var m in i.BoostMaterials) m.SetShaderParameter(ShaderParam.ColorBoost, i.Boost.Scale);
-            }
             var lib = p.GetAnimationLibrary(DefaultLibrary);
             foreach (var name in lib.GetAnimationList())
             {
@@ -1128,6 +1120,15 @@ public sealed partial class NpcLayer
             gate?.SetPoseFree(p);
             Mirror(i, 0f, AnimClock.Now, hold: false);
             i.FaceTex?.Restore();
+            // the boost's materials gathered before the move are the ones Apply replaced: gather the baked body's and give
+            // them the scale last written (SetColorScale, util.cpp:717, writes every render object the actor draws). After the
+            // face's restore: an emotion layer it puts back is the material the face draws, and the one the boost must track
+            if (i.BoostMaterials != null)
+            {
+                i.BoostMaterials.Clear();
+                GatherBoostMaterials(i.Visual, i.BoostMaterials);
+                foreach (var m in i.BoostMaterials) m.SetShaderParameter(ShaderParam.ColorBoost, i.Boost.Scale);
+            }
             BakedBodies++;
             SwappedBodies++;
         }
@@ -1823,6 +1824,9 @@ public sealed partial class NpcLayer
 
     /// <summary>The colour boost last written to the npc's body (1 before any); null when there is no npc of the id.</summary>
     public float? ColorBoostOf(int id) => inst.TryGetValue(id, out var i) ? i.Boost.Scale : null;
+
+    /// <summary>The npc's face texture layer (the one its face emotion shows through); null when there is no npc of the id.</summary>
+    public Ms2Godot.Look.FaceTexture FaceTextureOf(int id) => inst.TryGetValue(id, out var i) ? i.FaceTex : null;
 
     /// <summary>The npc's character-shader materials the boost writes to (gathered on the first boost); null before it.</summary>
     public IReadOnlyList<ShaderMaterial> BoostMaterialsOf(int id) => inst.TryGetValue(id, out var i) ? i.BoostMaterials : null;
