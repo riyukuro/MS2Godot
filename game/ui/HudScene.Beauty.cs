@@ -66,6 +66,14 @@ public partial class HudScene
             Send = live.SendBeauty, EndTalk = () => live.EndTalk(),   // SendNpcTalkMode0
         };
         void OnRequested(BeautyReq req) => beautyFlow.OpenFor(req);
+        void OnCubeSubScene(string cubeId)   // OpenCubeSubScene (functioncubeobject.cpp:1059-1070): setCubeID, then SetSubScene(0x620001f)
+        {
+            if (beautyFlow.IsOpen || beautySceneMovie != null) return;   // the scene is up already
+            beautyScene.EnterFromCube(cubeId);
+            MovieLayerHost.Layers.EnterSubScene(Ms2.Ui.SubSceneId.BeautyShop);
+            ShowBeautySceneMovie();   // no dialog: the scene's own movie, whose OnExit is LeaveToField
+            SetCameraEdit(true);
+        }
         beautyStyleFlow.CreateController = () => CreateBeautyStyle(live);
         beautyStyleFlow.Show = ShowBeautyStyle;
         beautyStyleFlow.Log = m => GD.Print(m);
@@ -92,6 +100,7 @@ public partial class HudScene
         }
         void OnOwnSkinColor() => beautyFlow.Current?.OnItemEvent();   // hub slot 0 -> vfunc_25 (uibeautyshopdialog.cpp:896-925), no item stored
         live.BeautyRequested += OnRequested;
+        live.CubeSubSceneRequested += OnCubeSubScene;
         live.OwnItemUpdated += OnOwnItem;
         live.OwnSkinColor += OnOwnSkinColor;
         live.Me.OwnItemPutOn += OnOwnPutOn;
@@ -99,11 +108,15 @@ public partial class HudScene
         unwatchBeauty = () =>
         {
             live.BeautyRequested -= OnRequested;
+            live.CubeSubSceneRequested -= OnCubeSubScene;
             live.OwnItemUpdated -= OnOwnItem;
             live.OwnSkinColor -= OnOwnSkinColor;
             live.Me.OwnItemPutOn -= OnOwnPutOn;
             live.BeautyPacketReceived -= OnBeautyPacket;
             beautyFlow.Shutdown();
+            // vfunc_52 / vfunc_56 (uiscenegame.cpp:481-485, 300-309): leaving the field runs vfunc_49, so a cube's scene
+            // sends its close here too; a second Leave after the flow's own is a no-op
+            beautyScene.Leave();
             CloseBeautySceneMovie();
             MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop);
             SetCameraEdit(false);

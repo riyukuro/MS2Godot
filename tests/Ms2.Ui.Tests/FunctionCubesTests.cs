@@ -508,4 +508,128 @@ public class FunctionCubesTests
         Assert.That(dialogs, Is.GreaterThan(0), "the bank and trigger tool items");
         Assert.That(furniture, Is.GreaterThan(0));
     }
+    // FunctionCubePacket.NurturingError (KMS mode 0x0D, GMS2 12): i64 owner, unicode id, i32 error
+    static FunctionCubeReply NestError(FunctionCubes t, long owner, string id, int error, ProtocolProfile profile = null)
+    {
+        profile ??= ProtocolProfile.Kms2525;
+        return Reply(profile, t, w => { w.WriteByte((byte)(profile.IsGms2 ? 12 : 0x0D)); w.WriteLong(owner); w.WriteUnicodeString(id); w.WriteInt(error); });
+    }
+
+    /// <summary>CNurturingCubeObject::vfunc_3 (@0x14122b870): coming nearer than the constant sets m_bNear and m_bNotice; the
+    /// 0x0D error notice (ShowErrorNotice → ShowNoticeOnce) shows once and clears it; walking away and back sets it again.</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ANestErrorShowsOncePerApproach(bool gms2)
+    {
+        var t = new FunctionCubes();
+        var n = Place(t, Nursery);
+        var far = At + new Vector3(400, 0, 0);
+        var near = At + new Vector3(200, 0, 0);
+        var m = NestError(t, 7, n.Id, 2, gms2 ? ProtocolProfile.Gms2 : ProtocolProfile.Kms2525);
+        Assert.That((m.Kind, m.Owner, m.CubeId, m.Error), Is.EqualTo((FunctionCubeKind.NurtureError, 7L, n.Id, 2)));
+        t.TickNests(far, 300);
+        Assert.That(t.NurtureError(n.Id, m.Error), Is.Null, "never near: no notice");
+        t.TickNests(near, 300);
+        Assert.That((n.Nurture.Near, n.Nurture.Notice), Is.EqualTo((true, true)));
+        Assert.That(t.NurtureError(n.Id, m.Error),
+            Is.EqualTo(new FunctionCubes.NurtureNotice("s_error_nurturing_eat_maxcount", 11, false, 0, 0)), "the level 1 npc names the pet");
+        Assert.That(t.NurtureError(n.Id, 3), Is.Null, "once per approach");
+        t.TickNests(near, 300);
+        Assert.That(t.NurtureError(n.Id, 3), Is.Null, "staying near does not set it again");
+        t.TickNests(far, 300);
+        Assert.That((n.Nurture.Near, n.Nurture.Notice), Is.EqualTo((false, false)));
+        t.TickNests(near, 300);
+        Assert.That(t.NurtureError(n.Id, 1),
+            Is.EqualTo(new FunctionCubes.NurtureNotice("s_error_nurturing_invalid_item", 0, false, 0, 0, Named: false)), "error 1 is the string as it is");
+    }
+
+    /// <summary>ShowErrorNotice's cases: 3 and 4 name the pet; an unknown error shows nothing and keeps m_bNotice; a cube that is
+    /// not a nest, or no cube, shows nothing.</summary>
+    [Test]
+    public void ANestErrorKeysAndOthers()
+    {
+        var t = new FunctionCubes();
+        var n = Place(t, Nursery);
+        var b = Place(t, Bank, key: Key + 1);
+        t.TickNests(At, 300);
+        Assert.That(t.NurtureError(n.Id, 9), Is.Null);
+        Assert.That(t.NurtureError(b.Id, 2), Is.Null);
+        Assert.That(t.NurtureError("nope", 2), Is.Null);
+        Assert.That(t.NurtureError(n.Id, 4)?.Key, Is.EqualTo("s_error_nurturing_invalid_play"), "the unknown error kept the flag");
+        t.TickNests(At + new Vector3(1000, 0, 0), 300);
+        t.TickNests(At, 300);
+        Assert.That(t.NurtureError(n.Id, 3)?.Key, Is.EqualTo("s_error_nurturing_play_maxcount"));
+    }
+
+    /// <summary>A removed nest leaves the near check; a nest placed again under the same id is the one checked.</summary>
+    [Test]
+    public void ARemovedNestIsNotTicked()
+    {
+        var t = new FunctionCubes();
+        var n = Place(t, Nursery);
+        Assert.That(t.Remove(n.Id), Is.True);
+        t.TickNests(At, 300);
+        Assert.That(n.Nurture.Near, Is.False);
+        var again = Place(t, Nursery);
+        t.TickNests(At, 300);
+        Assert.That((again.Nurture.Near, n.Nurture.Near), Is.EqualTo((true, false)));
+    }
+
+    /// <summary>The per-frame near check allocates nothing.</summary>
+    [Test]
+    public void TheNestTickAllocatesNothing()
+    {
+        var t = new FunctionCubes();
+        for (int i = 0; i < 8; i++) Place(t, Nursery, key: Key + i);
+        Place(t, Bank, key: Key + 100);
+        t.TickNests(At, 300);
+        long bytes = Alloc.Least(() =>
+        {
+            for (int i = 0; i < 100; i++) t.TickNests(i % 2 == 0 ? At : At + new Vector3(1000, 0, 0), 300);
+        });
+        Assert.That(bytes, Is.EqualTo(0));
+    }
+    /// <summary>OpenSubKindDialog case 5 → OpenCubeSubScene (@0x141228200): a BeautyMirror cube's use opens the beauty scene with
+    /// "setCubeID"; no dialog is asked, so its OnExit goes back to the field and the leaving sends FunctionCube mode 7 with the id.</summary>
+    [Test]
+    public void ABeautyMirrorOpensTheSceneAndItsLeavingClosesTheCube()
+    {
+        var t = new FunctionCubes();
+        var c = Place(t, Obj("UseKfm=\"1\" ControlType=\"FunctionUI\" UseUiFunction=\"BeautyMirror\" StateChangeAction=\"ActionKey\" DefaultState=\"0\""));
+        Set(t, Update(t, c.Id, 2, 1));
+        var r = t.Apply(Use(t, 7, c.Id, true), 7);
+        Assert.That((r.Action, r.Dialog), Is.EqualTo((FunctionCubes.UseAction.OpenDialog, 5)));
+        var scene = new Ms2.Ui.Hud.BeautyShopScene();
+        var sent = new List<FunctionCubeStoreCloseRequest>();
+        scene.Send = sent.Add;
+        scene.LeaveToField = scene.Leave;
+        scene.DialogExit = () => Assert.Fail("no dialog was asked");
+        scene.EnterFromCube(r.Cube.Id);
+        Assert.That((scene.CubeId, scene.OpensDialog), Is.EqualTo((c.Id, 0)));
+        scene.OnExit();
+        Assert.That(sent, Is.EqualTo(new[] { new FunctionCubeStoreCloseRequest(c.Id) }));
+    }
+
+    /// <summary>Leaving the field in a mirror's scene (vfunc_52 @0x141ac8310 / vfunc_56 @0x141ac78f0, uiscenegame.cpp:481-485,
+    /// 300-309) runs vfunc_49 without the Exit button: the cube closes once, and the hud teardown takes that path.</summary>
+    [Test]
+    public void LeavingTheFieldInAMirrorSceneClosesTheCubeOnce()
+    {
+        var scene = new Ms2.Ui.Hud.BeautyShopScene();
+        var sent = new List<FunctionCubeStoreCloseRequest>();
+        scene.Send = sent.Add;
+        scene.EnterFromCube("4_100_200_300");
+        scene.Leave();
+        scene.Leave();
+        Assert.That(sent, Is.EqualTo(new[] { new FunctionCubeStoreCloseRequest("4_100_200_300") }));
+        Assert.That(scene.CubeId, Is.Empty);
+
+        var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "MS2Godot.sln"))) dir = dir.Parent;
+        Assert.That(dir, Is.Not.Null);
+        string beauty = File.ReadAllText(Path.Combine(dir!.FullName, "game", "ui", "HudScene.Beauty.cs"));
+        var m = Regex.Match(beauty, @"unwatchBeauty = \(\) =>\s*\{(?<body>.*?)\n        \};", RegexOptions.Singleline);
+        Assert.That(m.Success, Is.True);
+        Assert.That(m.Groups["body"].Value, Does.Contain("beautyScene.Leave()"), "the hud teardown closes a cube's scene");
+    }
 }

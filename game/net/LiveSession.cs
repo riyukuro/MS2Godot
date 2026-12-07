@@ -3232,6 +3232,7 @@ public partial class LiveSession : Node
         TickCubeGuideMark();
         Portals?.Tick((uint)game.Session.ServerTick);
         FieldCubeCells()?.TickAway(game.Session.ServerTick);   // CubeMapInformationService::OnTick's FUN_1410c9db0 (:4852)
+        TickNests();            // FunctionCubeService::OnTick (functioncubeobject.cpp:2347-2353): the nests' vfunc_3
         TickQuestRecount();     // CQuestManager::UpdateQuests (questmanager_2.cpp:690-692)
         TickQuestAutoStart();   // CQuestManager::UpdateQuests (questmanager_2.cpp:694-696)
         TickCombatEffects();
