@@ -60,6 +60,11 @@ public partial class PetSystemDialogController : UiController, IDragSlotOwner
 
     /// <summary>GetPetManager()->GetCountByKey: the collected count (grade) of a pet id, 0 when none.</summary>
     public Func<int, int> CollectCount = _ => 0;
+    /// <summary>CFieldMetaTable::GetPetFields (fieldmetatable.cpp:389): the fields a pet is found in, in table order.</summary>
+    public Func<uint, IEnumerable<uint>> PetFields = _ => Array.Empty<uint>();
+    /// <summary>The tooltip's map test (tabcontentspetcollect.cpp:396-410): the field has a map row with its map search flag on and
+    /// the world map has a tile for the field or its outdoor field (GetParentField, FindMapTileByKey).</summary>
+    public Func<uint, bool> FieldOnWorldMap = _ => false;
     /// <summary>FindNpcData(pet id) finds the npc (a pet without one is left out of the collect lists).</summary>
     public Func<uint, bool> NpcKnown = _ => true;
     /// <summary>Unk_Inventory::GetItemUidsInCategory(tab) then FindItemByUid: the tab's items in slot order.</summary>

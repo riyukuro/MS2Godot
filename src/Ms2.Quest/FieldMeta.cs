@@ -24,6 +24,8 @@ public sealed class FieldMeta
     public readonly Dictionary<int, List<int>> NpcFields = new();
     /// <summary>m_interact (fieldmetatable.cpp:311, GetInteractFields): interact object id -> the fields it is in.</summary>
     public readonly Dictionary<int, List<int>> InteractFields = new();
+    /// <summary>m_pet (fieldmetatable.cpp:327, GetPetFields @0x1406fb060): pet id -> the fields it is found in, in file order.</summary>
+    public readonly Dictionary<int, List<int>> PetFields = new();
     /// <summary>m_liftable (fieldmetatable.cpp:349, GetLiftableFields): liftable id -> the fields it is in.</summary>
     public readonly Dictionary<int, List<int>> LiftableFields = new();
     /// <summary>m_fieldNpcs (fieldmetatable.cpp:205): field id -> the npcs standing in it, in file order.</summary>
@@ -115,8 +117,9 @@ public sealed class FieldMeta
                 }
                 case "interactObject":
                 case "liftable":
+                case "pet":
                 {
-                    var into = r.LocalName == "liftable" ? m.LiftableFields : m.InteractFields;
+                    var into = r.LocalName == "liftable" ? m.LiftableFields : r.LocalName == "pet" ? m.PetFields : m.InteractFields;
                     int id = Int(r, "id");
                     ForChildren(r, "field", f =>
                     {

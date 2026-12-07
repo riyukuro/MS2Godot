@@ -180,6 +180,18 @@ public class PetSystemDialogTests
         Assert.That(tip, Is.Not.Null);
         Assert.That(tip["tooltipAlign"], Is.EqualTo(5));
         Assert.That((string)tip["text"], Does.StartWith("<FONT color='#"));
+        Assert.That((string)tip["text"], Does.Not.Contain(r.Model.Tables.Common("s_pet_collect_pet_tooltip_capture_place") ?? "\0"), "no field: no place line");
+
+        // :396-425: the pet's fields the world map shows, by name, joined by ", " (a field the map does not show is left out)
+        uint[] fields = Enumerable.Range(2000000, 2000).Select(i => (uint)i).Where(f => !string.IsNullOrEmpty(r.Model.Tables.StringTableText(3, f))).Take(3).ToArray();
+        if (fields.Length < 3) Assert.Ignore("no map names in this data");
+        r.C.PetFields = p => p == pet ? fields : Array.Empty<uint>();
+        r.C.FieldOnWorldMap = f => f != fields[1];
+        string places = r.Model.Tables.StringTableText(3, fields[0]) + ", " + r.Model.Tables.StringTableText(3, fields[2]);
+        string placeLine = Ms2.Quest.ClientFormat.Format(r.Model.Tables.Common("s_pet_collect_pet_tooltip_capture_place") ?? "", places);
+        tip = r.C.GetUserData("getTooltip", new object[] { "collect_pet", pet });
+        Assert.That((string)tip["text"], Does.Contain(placeLine));
+        Assert.That((string)tip["text"], Does.Not.Contain(r.Model.Tables.StringTableText(3, fields[1]) + ", "));
 
         Assert.That(r.C.OnCallback("OnCollectAvatar", new object[] { pet }), Is.True);
         r.Host.Set(bar, "selectedIndex", 0);
