@@ -3010,9 +3010,11 @@ public partial class LiveSession
                 await frames(30);
                 continue;
             }
-            if (step.StartsWith("rideitem:"))      // rideitem:<item id>: the item into the bag (the server's GM item command), used as from a quickslot (the summon cast, then RequestRide), then used again to ride off
+            if (step.StartsWith("rideitem:"))      // rideitem:<item id>[:stay]: the item into the bag (the server's GM item command), used as from a quickslot (the summon cast, then RequestRide), then used again to ride off; with stay the pc stays on the mount for the next steps
             {
-                int itemId = int.Parse(step[9..]);
+                var ra = step[9..].Split(':');
+                int itemId = int.Parse(ra[0]);
+                bool stay = ra.Length > 1 && ra[1] == "stay";
                 if (hud.ClearShotScripted()) GD.Print("live: combat level-up guide closed for the shots");
                 long Uid() { foreach (var e in live.Items.All) if (e.Id == itemId) return e.Uid; return 0; }
                 if (Uid() == 0) { hud.SubmitChatLine($"/item {itemId}"); await until(() => Uid() != 0, 60 * 5); }
@@ -3029,6 +3031,7 @@ public partial class LiveSession
                 Shot($"rideitem_{itemId}_run.png");
                 hud.DriveEnd();
                 await frames(30);
+                if (stay) continue;
                 live.UseRideeItem(uid);
                 await until(() => live.OwnRidee == null, 60 * 8);
                 await frames(60);
