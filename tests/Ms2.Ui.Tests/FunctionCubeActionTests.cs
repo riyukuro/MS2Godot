@@ -171,4 +171,27 @@ public sealed class FunctionCubeActionTests
         });
         Assert.That(allocated, Is.EqualTo(0L), "FunctionCubeActionState.Poll + ActionKeyPoll.Pick must allocate 0 bytes");
     }
+
+    [Test]
+    public void FieldContentsFunctionCubePollUsesRideeAwarePosition()
+    {
+        // actionkeyobject.cpp:2040 uses PCBase::FUN_1416767d0 (pcbase.cpp:3235, ridee-aware position) just like LiveLiftPoll/LiveReactorPoll.
+        string dir = AppContext.BaseDirectory;
+        string path = null;
+        while (dir != null)
+        {
+            string candidate = Path.Combine(dir, "game", "scripts", "world", "FieldContents.cs");
+            if (File.Exists(candidate)) { path = candidate; break; }
+            dir = Path.GetDirectoryName(dir);
+        }
+        Assert.That(path, Is.Not.Null, "game/scripts/world/FieldContents.cs found from test root");
+        string src = File.ReadAllText(path);
+        Assert.That(src, Does.Contain("bool onFunctionCube = LiveFunctionCubePoll(playerMs2);"), "action-key poll must call LiveFunctionCubePoll");
+        int idx = src.IndexOf("public bool LiveFunctionCubePoll(", StringComparison.Ordinal);
+        Assert.That(idx, Is.GreaterThan(0), "LiveFunctionCubePoll helper exists");
+        int end = src.IndexOf('\n', idx + 260);
+        string body = end > idx ? src[idx..end] : src[idx..];
+        Assert.That(body, Does.Contain("player.Mount?.Visual"), "LiveFunctionCubePoll must use ridee visual when mounted");
+        Assert.That(body, Does.Contain("ls.PollFunctionCube("), "LiveFunctionCubePoll must forward ridee-aware position to PollFunctionCube");
+    }
 }

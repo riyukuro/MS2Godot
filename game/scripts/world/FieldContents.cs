@@ -802,8 +802,8 @@ public partial class FieldContents : Node3D
                 }
                 else
                 {
-                    // key 1: FunctionCubeAction (actionkeyobject.cpp:515) comes first in Unk_ActionKeyManager::m_actions
-                    bool onFunctionCube = Ms2Godot.Net.LiveSession.Instance is { } fcs && fcs.PollFunctionCube(playerMs2);
+                    // key 1: FunctionCubeAction (actionkeyobject.cpp:515, 2040) comes first in Unk_ActionKeyManager::m_actions
+                    bool onFunctionCube = LiveFunctionCubePoll(playerMs2);
                     bool onInteract = !onFunctionCube && LiveInteractPoll(playerMs2);
                     bool onPortal = !onFunctionCube && !onInteract && LivePortalPoll();
                     bool onTalk = !onFunctionCube && !onInteract && !onPortal && talk != null && Ms2Godot.Net.LiveSession.Instance is { } tls
@@ -918,6 +918,15 @@ public partial class FieldContents : Node3D
     {
         if (offline || moving || Ms2Godot.Net.LiveSession.Instance is not { } ls) return;
         ls.UsePortal();
+    }
+
+    /// <summary>Live: the function cube poll (key 1, actionkeyobject.cpp:2040) from the player's point, or the ridee's when
+    /// riding (PCBase::FUN_1416767d0, pcbase.cpp:3235).</summary>
+    public bool LiveFunctionCubePoll(Ms2.Formats.Model.Vec3 at)
+    {
+        if (offline || player == null || moving || Ms2Godot.Net.LiveSession.Instance is not { } ls) return false;
+        var ridee = player.Mount?.Visual;
+        return ls.PollFunctionCube(ridee != null && IsInstanceValid(ridee) ? FieldPortals.ToMs2(ridee.GlobalPosition) : at);
     }
 
     /// <summary>Live: the interact poll at the player's point; the npc search measures from the ridee when riding
