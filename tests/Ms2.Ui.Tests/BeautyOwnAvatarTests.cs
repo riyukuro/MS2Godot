@@ -68,12 +68,17 @@ public class BeautyOwnAvatarTests
     }
 
     [Test]
-    public void SkinColoursComeFromTheUserBlockAndAreSettable()
+    public void SkinColoursComeFromTheUserBlockAndNotifyOnChange()
     {
         var a = new BeautyOwnAvatar(Me((100, 1, EquipSlot.HR)), Layer);
+        var seen = new List<(int, int)>();
+        a.SkinChanged = (c0, c1) => seen.Add((c0, c1));
         Assert.That(a.GetSkinColor(0), Is.Not.EqualTo(a.GetSkinColor(1)));
-        a.SetSkinColor(1, 77);
-        Assert.That(a.GetSkinColor(1), Is.EqualTo(77));
+        Assert.That(UserSkinColor.UnpackRgb(a.GetSkinColor(0)), Is.EqualTo(new Rgba(1, 2, 3, 4)));
+        Assert.That(UserSkinColor.UnpackRgb(a.GetSkinColor(1)), Is.EqualTo(new Rgba(5, 6, 7, 8)));
+        a.SetSkinColor(1, 0x112233);
+        Assert.That(a.GetSkinColor(1), Is.EqualTo(0x112233));
+        Assert.That(seen, Is.EqualTo(new[] { (a.GetSkinColor(0), 0x112233) }));
     }
 
     [Test]

@@ -124,6 +124,14 @@ public static class PlayerLook
         return true;
     }
 
+    /// <summary>PC::FUN_1416591e0 / FUN_141656780 (pc.cpp:1836-1905): updates the own player's 3D skin colour pair live.</summary>
+    public static bool SetSkinColor(Player player, SkinColor skin)
+    {
+        var visual = player?.Visual;
+        if (visual == null || !GodotObject.IsInstanceValid(visual) || !dressers.TryGetValue(visual, out var d)) return false;
+        return d.Equip.SetSkinColor(visual, skin.Primary, skin.Secondary);
+    }
+
     /// <summary>The character whose items and skin the last live look was built with (0 offline or with none).</summary>
     public static long LiveLookOf { get; private set; }
 

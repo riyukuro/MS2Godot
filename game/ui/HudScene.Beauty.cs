@@ -200,7 +200,10 @@ public partial class HudScene
         var slots = new BeautyItemSlots(tables.Items.Get, tables.ItemModels.Get);
         var avatar = new BeautyOwnAvatar(live.Me, Ms2Godot.Net.LiveSession.WornLayer,
             id => WornEquipment.IsCustomizeKind(tables.Items.Get(id), tables.ItemModels))
-        { TakenOff = live.AutoEquip.ExcludeFromAutoEquip };
+        {
+            TakenOff = live.AutoEquip.ExcludeFromAutoEquip,
+            SkinChanged = (c0, c1) => live.PreviewOwnSkinColor(new SkinColor(UserSkinColor.UnpackRgb(c0), UserSkinColor.UnpackRgb(c1))),
+        };
         return new BeautyCustomize(avatar)
         {
             IsTopBottom = i => slots.IsTopBottom(tables.Items.Get(i.Id)),

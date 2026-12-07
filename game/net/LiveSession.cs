@@ -1047,6 +1047,12 @@ public partial class LiveSession : Node
         OwnBuffList?.ApplyAlphaBlending();   // PC::vfunc_127 / vfunc_128's FUN_141656710 (pc.cpp:1410, :1425): the new models take the buff alpha
     }
 
+    /// <summary>PC::FUN_1416591e0 / FUN_141656780 (pc.cpp:1836-1905): re-tints the live own player's 3D skin meshes.</summary>
+    public void PreviewOwnSkinColor(SkinColor skin)
+    {
+        if (player != null && GodotObject.IsInstanceValid(player)) Look.PlayerLook.SetSkinColor(player, skin);
+    }
+
     bool? codiFeature;
     /// <summary>Feature 0x8e (the outfit tab's period, FUN_1411df7d0), as UiModel.IsFeatureEnabled reads it.</summary>
     bool CodiFeature()
@@ -3335,7 +3341,17 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.UserSkinColor))
             {
                 var c = UserSkinColor.Read(p.Reader());   // CSceneStateGame::OnUserSkinColor (scenestategame.cpp:3239)
-                if (c.ObjectId == selfObject && selfObject > 0) OwnSkinColor?.Invoke();   // :3252-3257: only the own player raises the item event hub's slot 0
+                var skin = c.Skin;
+                if (c.ObjectId == selfObject && selfObject > 0)
+                {
+                    if (Me?.User != null) Me.User.Skin = skin;
+                    PreviewOwnSkinColor(skin);
+                    OwnSkinColor?.Invoke();   // :3252-3257: only the own player raises the item event hub's slot 0
+                }
+                else
+                {
+                    remote?.SetSkinColor(c.ObjectId, skin);
+                }
                 if (LiveCheck) GD.Print($"live: skin colour object {c.ObjectId}");
             }
             else if (game.Is(p, Inbound.BindItem))

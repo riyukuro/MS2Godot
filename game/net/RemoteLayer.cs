@@ -627,6 +627,14 @@ public sealed partial class RemoteLayer : Node3D
         return null;
     }
 
+    /// <summary>CSceneStateGame::OnUserSkinColor (@0x141717340, scenestategame.cpp:3239-3258) for another player on the field.</summary>
+    public bool SetSkinColor(int objectId, Ms2.Net.Packets.SkinColor skin)
+    {
+        if (!users.TryGetValue(objectId, out var r)) return false;
+        r.Skin = skin;
+        return r.Visual != null && GodotObject.IsInstanceValid(r.Visual) && equip.SetSkinColor(r.Visual, skin.Primary, skin.Secondary);
+    }
+
     readonly NxController.FaceGrids faceGrids;   // the field's, shared with the player's controller
 
     /// <summary>The npc layer's talk test (UITalkManager::GetTalking) and the local player's client position, for the talk look.</summary>
