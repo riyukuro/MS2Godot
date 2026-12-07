@@ -141,6 +141,21 @@ public class QuestNavigatorTests
     }
 
     [Test]
+    public void AFieldQuestIsTrackedWithoutTheTrackingFlag()
+    {
+        // CQuest::GetTrackingState (questmanager_1.cpp:203-207, questdata.cpp:1693-1701): a type 8 quest counts as tracked
+        var table = Table(@"<quest id=""80001""><basic questType=""8"" useNavi=""1""/><complete npc=""90""/></quest>");
+        var state = new State();
+        var rec = Active(80001);
+        state.List.Add(rec);
+        var nav = new QuestNavigator(table, state);
+        nav.OnQuestAccepted(rec);
+        Assert.That(nav.Result.QuestId, Is.EqualTo(80001), "the field quest is selected on accept");
+        nav.OnQuestTracking(rec);
+        Assert.That(nav.Result.QuestId, Is.EqualTo(80001), "and stays selected when its tracking change comes");
+    }
+
+    [Test]
     public void SameFieldTakesTheClosestKind()
     {
         var (nav, state, _) = Navigator(2);

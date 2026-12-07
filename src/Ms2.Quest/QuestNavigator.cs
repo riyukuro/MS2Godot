@@ -75,8 +75,9 @@ public sealed class QuestNavigator
         this.quests = quests;
     }
 
-    /// <summary>CQuest::GetTrackingState: a forced quest is always tracked, else the record's flag.</summary>
-    int TrackingState(QuestRecord r) => table.Quest(r.Id) is { ForceRegist: true } ? 1 : r.Tracking;
+    /// <summary>CQuest::GetTrackingState (questmanager_1.cpp:203-207, questdata.cpp:1693-1701): a forced quest or a field quest (type 8) is
+    /// always tracked, else the record's flag.</summary>
+    int TrackingState(QuestRecord r) => table.ForceRegist(r.Id) ? 1 : r.Tracking;
 
     bool UseNavi(int questId) => table.Quest(questId) is { UseNavi: true };
 
