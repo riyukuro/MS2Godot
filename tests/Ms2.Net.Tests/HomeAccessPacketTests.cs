@@ -196,9 +196,14 @@ public class HomeAccessPacketTests {
     /// <summary>GMS2's password dialog close (@0x140a08f80) writes mode 6 (0x140a08fc8); KMS keeps 7.</summary>
     [Test] public void TheGms2PasswordCloseIsModeSix() {
         var p = new HomePasswordCloseRequest("c1");
-        var w = new ByteWriter(); p.Write(w, ProtocolProfile.Gms2);
-        Assert.That(w.Buffer.AsSpan(0, w.Length).ToArray(), Is.EqualTo(B(x => { x.WriteByte(6); x.WriteUnicodeString("c1"); })));
-        var k = new ByteWriter(); p.Write(k, ProtocolProfile.Kms2525);
-        Assert.That(k.Buffer.AsSpan(0, k.Length).ToArray(), Is.EqualTo(Bytes(p)));
+        Assert.That(Wire(p, ProtocolProfile.Gms2), Is.EqualTo(B(x => { x.WriteByte(6); x.WriteUnicodeString("c1"); })));
+        Assert.That(Wire(p, ProtocolProfile.Kms2525), Is.EqualTo(B(x => { x.WriteByte(7); x.WriteUnicodeString("c1"); })));
+    }
+
+    /// <summary>The bytes the transport writes for the profile (TcpTransport: a profile-aware packet writes its profile's shape).</summary>
+    static byte[] Wire(IOutPacket p, ProtocolProfile profile) {
+        var w = new ByteWriter();
+        if (p is IProfileOutPacket pp) pp.Write(w, profile); else p.Write(w);
+        return w.Buffer.AsSpan(0, w.Length).ToArray();
     }
 }

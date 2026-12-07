@@ -62,12 +62,17 @@ public class HouseSettingPacketTests {
     /// <summary>GMS2 SetHomeOpenType (@0x140894cf0, sent at 0x140894e9e) ends after the string: no flag byte.</summary>
     [Test] public void TheGms2HouseSettingHasNoFlagByte() {
         var p = new HouseSettingRequest(1, "123456", true);
-        var w = new ByteWriter(); p.Write(w, ProtocolProfile.Gms2);
         var e = new ByteWriter(); e.WriteByte(0x18); e.WriteByte(1); e.WriteUnicodeString("123456");
-        Assert.That(w.Buffer[..w.Length], Is.EqualTo(e.Buffer[..e.Length]));
-        var k = new ByteWriter(); p.Write(k, ProtocolProfile.Kms2525);
-        Assert.That(k.Buffer[..k.Length], Is.EqualTo(Bytes(p)));
-        Assert.That(k.Length, Is.EqualTo(e.Length + 1));
+        Assert.That(Wire(p, ProtocolProfile.Gms2), Is.EqualTo(e.Buffer[..e.Length]));
+        e.WriteByte(1);
+        Assert.That(Wire(p, ProtocolProfile.Kms2525), Is.EqualTo(e.Buffer[..e.Length]));
+    }
+
+    /// <summary>The bytes the transport writes for the profile (TcpTransport: a profile-aware packet writes its profile's shape).</summary>
+    static byte[] Wire(Ms2.Net.Wire.IOutPacket p, ProtocolProfile profile) {
+        var w = new ByteWriter();
+        if (p is Ms2.Net.Wire.IProfileOutPacket pp) pp.Write(w, profile); else p.Write(w);
+        return w.Buffer[..w.Length];
     }
 
     [Test] public void SameOpcodeAsTheOtherCubeRequestsInBothProfiles() {
