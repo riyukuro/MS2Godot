@@ -480,6 +480,14 @@ public sealed class TalkCinematicController : UiController
         return true;
     }
 
+    /// <summary>PlayFireworkEffect (@0x141b1be50, :555): the movie's "onFireworkEffect" (the enchant success, uiitemenchantdialog.cpp:772).</summary>
+    public bool PlayFireworkEffect()
+    {
+        if (Host?.Entity == null) return false;
+        Host.Invoke("onFireworkEffect");
+        return true;
+    }
+
     /// <summary>
     /// ShowMaidRewardPage (@0x141b1b000, :397): with a page shown, the movie loaded and at least one item, "modifyReward" with
     /// the title, mood, affinityExp, maidJackpot and reward1.. = the items as slots "&lt;type name&gt;_&lt;i&gt;" (0x11, 0x800).

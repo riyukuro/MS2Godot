@@ -21,15 +21,20 @@ public sealed class EquipmentSlots
     public const int OwnSlotGroup = 0x13;
 
     readonly Item[,] items = new Item[SlotCount, LayerCount];
+    /// <summary>CEquipmentSlot::m_bShown per layer: set for the slot of the item's first model group only (equipment.cpp:2191).</summary>
+    readonly bool[,] shown = new bool[SlotCount, LayerCount];
 
     /// <summary>
     /// The record's equipment as the client applies it: each worn item (the equip list, then the variant-2 outfit list at layer
     /// 2) through <see cref="Apply"/> in list order, at its packet slot, its layer as <see cref="WornEquipment.Layers"/> gives
     /// it. Null when the record has no equipment lists.
     /// </summary>
-    public static EquipmentSlots Of(PcInfo record, ItemDataTable items, ItemModelTable models)
+    public static EquipmentSlots Of(PcInfo record, ItemDataTable items, ItemModelTable models) =>
+        record?.Equips == null ? null : Of(record.Equips, record.Outfit2, items, models);
+
+    /// <summary><see cref="Of(PcInfo, ItemDataTable, ItemModelTable)"/> over the equip list and the variant-2 outfit list.</summary>
+    public static EquipmentSlots Of(IEnumerable<EquipItem> equips, IEnumerable<EquipItem> outfit2, ItemDataTable items, ItemModelTable models)
     {
-        if (record?.Equips == null) return null;
         var s = new EquipmentSlots();
         void Add(EquipItem e, bool outfit2)
         {
@@ -38,26 +43,41 @@ public sealed class EquipmentSlots
             int layer = outfit2 ? 2 : it.Data.HasSkinType ? 1 : 0;
             s.Apply(it, (int)e.Slot, layer, models.Get(it.Data.ItemPreset)?.SlotTypes);
         }
-        foreach (var e in record.Equips) Add(e, false);
-        if (record.Outfit2 != null) foreach (var e in record.Outfit2) Add(e, true);
+        if (equips != null) foreach (var e in equips) if (e != null) Add(e, false);
+        if (outfit2 != null) foreach (var e in outfit2) if (e != null) Add(e, true);
         return s;
     }
 
     /// <summary>
     /// FUN_1411ec190's loop: for each of the model's group types, the slot FUN_141420990 gives (the type itself; 0x13 the item's
-    /// own slot; 0 skipped) gets the item at the layer, a later item replacing an earlier one. STILL-OPEN: an 0x13 group of an
+    /// own slot; 0 skipped) gets the item at the layer, a later item replacing an earlier one; the slot is marked shown for the
+    /// first group only (m_bShown[layer] = i == 0, equipment.cpp:2191). STILL-OPEN: an 0x13 group of an
     /// item with no slot of its own (m_68 0) takes FUN_141420b30's slot; a worn record item always has its slot, so it is
     /// skipped here.
     /// </summary>
     public void Apply(Item item, int ownSlot, int layer, IReadOnlyList<int> groupTypes)
     {
         if (item == null || groupTypes == null || layer < 0 || layer >= LayerCount) return;
-        foreach (int type in groupTypes)
+        for (int i = 0; i < groupTypes.Count; i++)
         {
+            int type = groupTypes[i];
             int slot = type == OwnSlotGroup ? ownSlot : type;
             if (slot <= 0 || slot >= SlotCount) continue;   // FUN_141420990's 0, and m_slots.Lookup's miss
             items[slot, layer] = item;
+            shown[slot, layer] = i == 0;
         }
+    }
+
+    /// <summary>
+    /// CEquipment::CollectShownItemsInLayer (@0x1411e1ce0, equipment.cpp:866-876): the item of each slot at the layer whose
+    /// shown flag is set, in m_slots order (a CRBMap keyed by the slot index: 0 to 19). So each worn item once, by its first
+    /// model group's slot; an item whose first group takes no slot, or whose first slot a later item took, is not in it.
+    /// </summary>
+    public IEnumerable<Item> ShownInLayer(int layer)
+    {
+        if (layer < 0 || layer >= LayerCount) yield break;
+        for (int slot = 0; slot < SlotCount; slot++)
+            if (items[slot, layer] is { } item && shown[slot, layer]) yield return item;
     }
 
     /// <summary>CEquipment::GetItemAt(slot, layer): the item in the slot at the layer, null when none.</summary>

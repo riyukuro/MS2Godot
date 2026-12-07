@@ -31,7 +31,7 @@ public partial class HudScene
         ShowItemEnchant(book, cat => BagItemsOf(live, cat, table), live.ItemCount,   // FUN_140a5f180: the items the character can use
             countByTag,
             () => live.GameSession?.ServerTime ?? 0, live.EndTalkMode0,   // vfunc_67: SendNpcTalkMode0
-            () => ItemEnchantDialogController.WornLayerItems(live.Me.Equips, table, Ms2Godot.Net.LiveSession.WornLayer),
+            () => ItemEnchantDialogController.WornLayerItems(live.Me.Equips, table, hudModel.Tables.ItemModels),
             isGms2: live.GameProfile.IsGms2,
             saleRate: () => live.EnchantEvents.SaleEnchantRate() / 10000f + live.OwnAbilityRate(0x41),   // uiitemenchantdialog.cpp:992-993
             eventRate: live.EnchantEvents.EnchantRateForLevel);
@@ -54,6 +54,8 @@ public partial class HudScene
             ExpDivisor = it => Ms2.Ui.Items.ItemEnchantBook.ExpDivisor(it, !isGms2),
         };
         c.NoticeText += SystemNoticeText;
+        c.PlaySystemSound += key => FieldAudio.Instance?.PlayUi(key);
+        c.Talk = () => World.NpcTalk.Current?.Cinematic;   // FindTalkCinematic(0x4e40)
         c.Closed += closed;
         c.Unloaded += () =>
         {

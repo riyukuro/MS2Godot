@@ -33,7 +33,7 @@ public partial class HudScene
             Gms2 = live.GameProfile.IsGms2,
             FindItem = uid => ItemEnchantDialogController.FindHeld(uid, live.Items.Get, live.Me.Equips, table),   // FUN_1419be700
             BagItems = cat => BagItemsOf(live, cat, table),
-            WornItems = () => ItemEnchantDialogController.WornLayerItems(live.Me.Equips, table, Ms2Godot.Net.LiveSession.WornLayer),
+            WornItems = () => ItemEnchantDialogController.WornLayerItems(live.Me.Equips, table, hudModel.Tables.ItemModels),   // CollectShownItemsInLayer(0)
             CountByTag = (tag, rarity) => (int)Ms2.Ui.Shop.ShopController.CountItemsByTag(live.Items.All, table, tag, itemUse.Error, rarity),
             Meso = () => hudModel.HasLocalPlayer ? hudModel.Player.Mesos : 0,
             AbilityRate = () => live.OwnAbilityRate(0xa9),                                                        // GetAbilityRate(0xa9)
