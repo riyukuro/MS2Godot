@@ -1068,4 +1068,17 @@ public class TalkCinematicTests
         Assert.That(tv.Count, Is.EqualTo(0));
         Assert.That(stopped, Is.Empty);
     }
+
+    /// <summary>The server's NpcTalk mode 4 (ModifyScript, uitalkcinematic.cpp:326-362): the packet's illust name replaces the page's
+    /// illust, on the left and speaking.</summary>
+    [Test]
+    [GameData]
+    public void ModifyScriptWithAnIllustNameReplacesThePageIllust()
+    {
+        var (h, c, p, rt) = Load(Choices(), 9, setup: x => x.FileExists = f => f.EndsWith("guard_normal.dds") || f.EndsWith("maid_smile.dds"));
+        Assert.That(c.ModifyScript("Another line.", null, "maid_smile"), Is.True);
+        for (int i = 0; i < 60; i++) p.Tick();
+        Assert.That(Rt.ToString(h.Get(h.FindNamed("m_lNpc"), "illust")), Does.EndWith("maid_smile.dds"));
+        Assert.That(rt.Errors, Is.Empty);
+    }
 }

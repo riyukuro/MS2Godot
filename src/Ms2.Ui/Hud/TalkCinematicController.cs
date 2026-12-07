@@ -432,14 +432,23 @@ public sealed class TalkCinematicController : UiController
     /// <summary>
     /// ModifyScript (@0x141b1a8e0, :326): with a page shown, the movie loaded and the page typed, "modifyScript" with the page's
     /// illust (the current content's, FUN_141b1bfe0) and the new script; the sound is the voice at the talk npc. The manufacture
-    /// dialog's maid lines (UIManufactureDialog) go through it. False when nothing was shown.
+    /// dialog's maid lines (UIManufactureDialog) go through it, and the server's NpcTalk mode 4, whose illust name replaces the page's
+    /// illust (<paramref name="illustName"/>, :326-362). False when nothing was shown.
     /// </summary>
-    public bool ModifyScript(string script, string sound)
+    public bool ModifyScript(string script, string sound, string illustName = null)
     {
         if (shown == null || !loaded || !talkComplete) return false;
         if (Host?.Entity == null) return false;
         var page = Host.Obj();
-        Illust(page, shown);
+        if (string.IsNullOrEmpty(illustName)) Illust(page, shown);
+        else
+        {
+            // uitalkcinematic.cpp:341-346: the packet's illust name replaces the page's illust, on the left and speaking
+            var illust = Host.Obj();
+            Host.Set(illust, "lNpc", IllustPath(illustName));
+            Host.Set(illust, "lNpcSpeak", 1);
+            Host.Set(page, "illust", illust);
+        }
         Host.Set(page, "script", script ?? "");
         Host.Invoke("modifyScript", page);
         if (!string.IsNullOrEmpty(sound)) PlayVoice?.Invoke(sound);

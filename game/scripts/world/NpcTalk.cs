@@ -1010,6 +1010,11 @@ public sealed partial class NpcTalk : Node
                 talkQuests.Clear();
                 LivePage(r.Flags, null, r.ScriptId, r.Page, r.ButtonSet, reload: true);
                 return;
+            case NpcTalkMessage.ModifyScript ms:
+                // uitalkcinematic.cpp:1035-1045: the reserved words of the new text replaced, then the open window's ModifyScript
+                // (nothing without a shown page); the sound is the voice at the talk npc
+                side?.ModifyScript(Scripts(packs).Resolve(ms.Script, PlayerName, player?.Gender), ms.Voice, ms.Illust);
+                return;
             case NpcTalkMessage.Close:
                 {
                     // ResetTalk (uitalkcinematic.cpp:1507-1528): CNpc::CloseTalkUi after the talk is over (m_nTalking 0 first)
