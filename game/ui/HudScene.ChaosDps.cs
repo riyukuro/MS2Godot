@@ -74,7 +74,9 @@ public partial class HudScene
         uiRoot.AddChild(m);
     }
 
-    /// <summary>The party book's RemoveMemberAt: an open chaos meter drops its last row under ten members.</summary>
+    /// <summary>The party book's RemoveMemberAt (partymanager.cpp:962-965): drop a row on removal. CPartyManager::OnPartyInfo
+    /// (:1106-1139) never closes 0x4f23 (only 0x4e45 UIPartyDialog), so PartyBook.Closed must not close ChaosDps and reset
+    /// its selected Mode; real party exit closes it via TickChaosDps -> ShouldClose.</summary>
     void WatchChaosDps()
     {
         if (partyBook == null || unwatchChaosDps != null) return;

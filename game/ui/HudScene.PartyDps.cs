@@ -79,7 +79,9 @@ public partial class HudScene
     /// <summary>Live runs: the movie's own mode button (onTextToggle).</summary>
     public bool PartyDpsNextModeScripted() => PartyDpsOpen && partyDps.OnCallback("onTextToggle", System.Array.Empty<object>());
 
-    /// <summary>The party book's RemoveMemberAt: an open meter drops its last row under ten members.</summary>
+    /// <summary>The party book's RemoveMemberAt (partymanager.cpp:956): drop a row on removal. CPartyManager::OnPartyInfo
+    /// (:1106-1139) never closes 0x4e8c (only 0x4e45 UIPartyDialog), so PartyBook.Closed must not close PartyDps; real party
+    /// exit closes it via TickPartyDps -> ShouldClose.</summary>
     void WatchPartyDps()
     {
         if (partyBook == null || unwatchPartyDps != null) return;

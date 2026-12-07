@@ -142,4 +142,50 @@ public class ChaosDpsDialogTests
         c.Update(10_100);
         Assert.That((c.Closing, c.Ranking.First().CharacterId), Is.EqualTo((false, 3L)));
     }
+
+    /// <summary>
+    /// PartyInfo mode 9 (CPartyManager::OnPartyInfo, partymanager.cpp:1106-1139) closes only 0x4e45 (UIPartyDialog),
+    /// never 0x4f23 (UIChaosDPSDialog): an open ChaosDps stays open across PartyInfo (Closed -> Opened -> ChaosMeterAsked),
+    /// keeps the player's selected Mode, and refreshes/trims excess m_members rows in place.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void PartyInfoMode9KeepsChaosDpsOpenPreservesModeAndTrimsRowsInPlace()
+    {
+        var e = new Env(members: 4);
+        var c = Dialog(e);
+        var membersClip = c.Host.Child("m_members");
+        Assert.That(membersClip, Is.Not.Null);
+        Assert.That((int)Rt.ToNumber(c.Host.Get(membersClip, "numChildren")), Is.EqualTo(3), "4 members -> 1 top + 3 m_members");
+
+        // Switch mode via onTextToggle twice (Mode 0 -> 2)
+        Assert.That(c.OnCallback("onTextToggle", Array.Empty<object>()), Is.True);
+        Assert.That(c.OnCallback("onTextToggle", Array.Empty<object>()), Is.True);
+        Assert.That(c.Mode, Is.EqualTo(2));
+
+        bool closedFired = false, openedFired = false, chaosAsked = false;
+        e.Book.Closed += () => closedFired = true;
+        e.Book.Opened += () => openedFired = true;
+        e.Book.ChaosMeterAsked += () => chaosAsked = true;
+
+        // GameToGame PartyInfo (mode 9) while already in a party fires Closed -> Opened -> ChaosMeterAsked
+        var two = new[]
+        {
+            new PartyInfoMember(false, new PartyUser { CharacterId = 1, Name = "M1", Level = 70, Job = 10 }),
+            new PartyInfoMember(false, new PartyUser { CharacterId = 2, Name = "M2", Level = 70, Job = 20 }),
+        };
+        e.Book.Apply(new PartyInfo(false, 7, 1, two, false, 0), 1, true);
+
+        Assert.That((closedFired, openedFired, chaosAsked), Is.EqualTo((true, true, true)));
+        Assert.That((c.Closing, c.IsClosed), Is.EqualTo((false, false)), "PartyInfo mode 9 must not close ChaosDps");
+        Assert.That(c.Mode, Is.EqualTo(2), "ChaosDps must preserve selected Mode across PartyInfo mode 9");
+        Assert.That(c.Ranking.Count, Is.EqualTo(2), "Opened refreshes ranking in place");
+        Assert.That((int)Rt.ToNumber(c.Host.Get(membersClip, "numChildren")), Is.EqualTo(1), "2 members -> 1 top + 1 m_members");
+        Assert.That(c.Host.RT.Errors, Is.Empty);
+
+        // HudScene.ChaosDps must not hook PartyBook.Closed (which would close & reload ChaosDps and reset Mode)
+        var root = Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, "..", "..", "..", "..", ".."));
+        var hudSrc = File.ReadAllText(Path.Combine(root, "game", "ui", "HudScene.ChaosDps.cs"));
+        Assert.That(hudSrc, Does.Not.Contain("book.Closed +="), "HudScene.ChaosDps must not close on PartyBook.Closed");
+    }
 }

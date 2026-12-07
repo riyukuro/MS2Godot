@@ -38,7 +38,9 @@ public class PartyDpsController : UiController
     readonly BattleRecordManager records;
     /// <summary>m_members: the last ranking (RebuildRanking), the notice's rows.</summary>
     readonly List<PartyMember> ranking = new();
+    readonly HashSet<long> seenRankingIds = new();
     ulong? lastTick;                                    // m_tick
+    bool watchingOpened;
     /// <summary>The close has started (the close tween may still run): the frame update asks for it once.</summary>
     public bool Closing { get; private set; }
 
@@ -58,6 +60,19 @@ public class PartyDpsController : UiController
     {
         this.party = party;
         this.records = records;
+        Unloaded += UnwatchPartyOpened;
+    }
+
+    void OnPartyOpened()
+    {
+        if (!IsClosed && !Closing) RebuildRanking();
+    }
+
+    void UnwatchPartyOpened()
+    {
+        if (!watchingOpened) return;
+        watchingOpened = false;
+        party.Opened -= OnPartyOpened;
     }
 
     /// <summary>The record manager's group the meter reads: the party group (1); the chaos meter's is 2.</summary>
@@ -104,6 +119,11 @@ public class PartyDpsController : UiController
         base.OnLoadComplete();
         lastTick = null;
         Closing = false;
+        if (!watchingOpened)
+        {
+            watchingOpened = true;
+            party.Opened += OnPartyOpened;
+        }
         records.StartGroupIfInactive(GroupId);
         OnTextToggle();
         RebuildRanking();
@@ -200,8 +220,10 @@ public class PartyDpsController : UiController
         ("meterValue", MeterValue(m.CharacterId, Mode)), ("meterText", MeterText(records, GroupId, m.CharacterId, Mode)));
 
     /// <summary>
-    /// RebuildRanking (@0x141a7b540): setTime of the elapsed time; with members, the ranking rebuilt and sorted, the last's
-    /// value as setBottomMeterValue, UpdateMember for the first ten, and SetMyRank for the local player's row at any rank.
+    /// RebuildRanking (@0x141a7b540, client/ms2/uipartydialog.cpp:1287): setTime of the elapsed time; with members, the
+    /// ranking rebuilt (deduplicated by CharacterId) and sorted, excess m_members rows trimmed via RemoveMember (e.g. after
+    /// PartyInfo mode 9 replaces a party with fewer members while the meter stays open), the last's value as
+    /// setBottomMeterValue, UpdateMember for the first ten, and SetMyRank for the local player's row at any rank.
     /// </summary>
     public void RebuildRanking()
     {
@@ -209,9 +231,17 @@ public class PartyDpsController : UiController
         Host.Invoke("setTime", (object)records.ElapsedTimeText(GroupId));
         if (party.Members.Count == 0) return;
         ranking.Clear();
-        foreach (var m in party.Members) if (m != null) ranking.Add(m);
+        seenRankingIds.Clear();
+        foreach (var m in party.Members)
+            if (m != null && seenRankingIds.Add(m.CharacterId)) ranking.Add(m);
         if (ranking.Count == 0) return;
         Sort();
+        int want = Math.Max(0, Math.Min(ranking.Count, ShownRows) - 1);
+        if (Host.Child("m_members") is { } container)
+        {
+            int have = (int)Rt.ToNumber(Host.Get(container, "numChildren"));
+            for (int k = have; k > want; k--) Host.Invoke("RemoveMember");
+        }
         Host.Invoke("setBottomMeterValue", MeterValue(ranking[^1].CharacterId, Mode));
         long self = SelfCharacterId();
         for (int i = 0; i < ranking.Count; i++)

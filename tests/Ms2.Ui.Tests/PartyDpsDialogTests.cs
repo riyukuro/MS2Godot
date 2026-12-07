@@ -192,4 +192,45 @@ public class PartyDpsDialogTests
         c.Update(5_000);
         Assert.That(c.Closing, Is.True);
     }
+
+    /// <summary>
+    /// CPartyManager::OnPartyInfo (partymanager.cpp:1106-1139) closes only 0x4e45 (UIPartyDialog), never 0x4e8c
+    /// (UIPartyDPSDialog): PartyInfo mode 9 while in a party leaves PartyDps open, preserves its Mode, and trims
+    /// excess m_members rows in place.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void PartyInfoMode9LeavesPartyDpsOpenPreservesModeAndTrimsRowsInPlace()
+    {
+        var e = new Env(4);
+        var c = Dialog(e);
+        var membersClip = c.Host.Child("m_members");
+        Assert.That(membersClip, Is.Not.Null);
+        Assert.That(Rt.ToInt32(c.Host.Get(membersClip, "numChildren")), Is.EqualTo(3));
+
+        Assert.That(c.OnCallback("onTextToggle", Array.Empty<object>()), Is.True);
+        Assert.That(c.Mode, Is.EqualTo(1));
+
+        bool closedFired = false, openedFired = false;
+        e.Book.Closed += () => closedFired = true;
+        e.Book.Opened += () => openedFired = true;
+
+        var two = new[]
+        {
+            new PartyInfoMember(false, new PartyUser { CharacterId = 1, Name = "M1", Level = 70, Job = 10 }),
+            new PartyInfoMember(false, new PartyUser { CharacterId = 2, Name = "M2", Level = 70, Job = 20 }),
+        };
+        e.Book.Apply(new PartyInfo(false, 7, 1, two, false, 0), 1, true);
+
+        Assert.That((closedFired, openedFired), Is.EqualTo((true, true)));
+        Assert.That((c.Closing, c.IsClosed), Is.EqualTo((false, false)), "PartyInfo mode 9 must leave PartyDps open");
+        Assert.That(c.Mode, Is.EqualTo(1));
+        Assert.That(c.Ranking.Count, Is.EqualTo(2));
+        Assert.That(Rt.ToInt32(c.Host.Get(membersClip, "numChildren")), Is.EqualTo(1));
+        Assert.That(c.Host.RT.Errors, Is.Empty);
+
+        var root = Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, "..", "..", "..", "..", ".."));
+        var hudSrc = File.ReadAllText(Path.Combine(root, "game", "ui", "HudScene.PartyDps.cs"));
+        Assert.That(hudSrc, Does.Not.Contain("book.Closed +="), "HudScene.PartyDps must not close on PartyBook.Closed");
+    }
 }
