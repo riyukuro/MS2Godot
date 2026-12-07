@@ -211,4 +211,38 @@ public class ArrayRuleTests
         Assert.That(argsPreserved, Is.True, "nested sort must not clobber the outer comparator's pair array");
         Assert.That(Ids(rt, a), Is.EqualTo(new[] { 0, 12, 3, 9, 6, 1, 10, 7, 4, 13, 8, 5, 11, 2 }));
     }
+
+    /// <summary>Array::AS3sort (@0x1423ffba0, sfr_as3_03.cpp:2073) replaces the backing array with the sorted snapshot, so mutating
+    /// the receiver's length inside a compare callback neither throws ArgumentOutOfRangeException nor leaves stale elements.</summary>
+    [Test]
+    public void SortCopyBackHandlesLengthChangeInComparator()
+    {
+        var rt = new Runtime();
+        Runtime.Current = rt;
+        var sort = Name.Public("sort");
+        var pop = Name.Public("pop");
+        var push = Name.Public("push");
+
+        // Shrinking receiver via pop() during compare must not throw.
+        var shrunk = new AsArray(rt, new object[] { 4, 1, 3, 2 }, rt.ArrayClass);
+        bool popped = false;
+        var popCmp = new AsPlainFunction(rt, new NativeMethod("popCmp", (_, pair) =>
+        {
+            if (!popped) { popped = true; rt.CallProperty(shrunk, pop, Array.Empty<object>()); }
+            return Rt.Box(Rt.ToInt32(pair[0]) - Rt.ToInt32(pair[1]));
+        }));
+        rt.CallProperty(shrunk, sort, new object[] { popCmp });
+        Assert.That(shrunk.Items.Select(Rt.ToInt32), Is.EqualTo(new[] { 1, 2, 3, 4 }));
+
+        // Growing receiver via push() during compare must not leave stale trailing elements.
+        var grown = new AsArray(rt, new object[] { 4, 1, 3, 2 }, rt.ArrayClass);
+        bool pushed = false;
+        var pushCmp = new AsPlainFunction(rt, new NativeMethod("pushCmp", (_, pair) =>
+        {
+            if (!pushed) { pushed = true; rt.CallProperty(grown, push, new object[] { 99 }); }
+            return Rt.Box(Rt.ToInt32(pair[0]) - Rt.ToInt32(pair[1]));
+        }));
+        rt.CallProperty(grown, sort, new object[] { pushCmp });
+        Assert.That(grown.Items.Select(Rt.ToInt32), Is.EqualTo(new[] { 1, 2, 3, 4 }));
+    }
 }

@@ -199,7 +199,13 @@ static class Builtins
                 for (int i = 0; i < e.Length; i++) idx[i] = Rt.Box(e[i].I);
                 return New(s, idx);
             }
-            for (int i = 0; i < e.Length; i++) l[i] = e[i].V;
+            if (l.Count == e.Length)
+                for (int i = 0; i < e.Length; i++) l[i] = e[i].V;
+            else
+            {
+                l.Clear();
+                for (int i = 0; i < e.Length; i++) l.Add(e[i].V);
+            }
             return s;
         }
     }
