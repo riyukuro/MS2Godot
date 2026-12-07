@@ -122,6 +122,26 @@ public class LivePortalTests
         }
     }
 
+    /// <summary>PortalAction::vfunc_1 @0x140955280 / vfunc_2 @0x140955580: a key portal just used stays latched while the pc stands in
+    /// its box, so a second key press there sends nothing (a refused request is not repeated) until the latch is cleared
+    /// (MovedByPortal, mypc.cpp:2772).</summary>
+    [Test]
+    public void ARefusedKeyPortalIsNotRepeatedWhileTheLatchHolds()
+    {
+        var (host, action, portals) = Field(Xblock(7));
+        portals.Apply(Add(7));
+        Assert.That(action.Poll(Origin), Is.True);
+        action.Use();
+        Assert.That(host.Sent, Has.Count.EqualTo(1));
+        Assert.That(action.Poll(Origin), Is.True);
+        action.Use();
+        Assert.That(host.Sent, Has.Count.EqualTo(1), "the latch keeps the portal just used: no second request");
+        action.MovedByPortal();
+        Assert.That(action.Poll(Origin), Is.True);
+        action.Use();
+        Assert.That(host.Sent, Has.Count.EqualTo(2), "a cleared latch sends the retry");
+    }
+
     /// <summary>MyPC::FUN_141528e50 (mypc.cpp:2772): the own pc's UserMoveByPortal clears the last-used latch. Standing on in the
     /// touch portal just used does nothing; after a server move onto it the same portal is entered again.</summary>
     [Test]

@@ -130,13 +130,17 @@ public partial class LiveSession
                         && row.Fields.Contains(p.TargetMap) && !visited.Contains(p.TargetMap));
                     if (next != null && hud.GetTree().GetFirstNodeInGroup(World.FieldContents.Group) is World.FieldContents fc && fc.StandInPortal(next.Id))
                     {
-                        int at = FieldId ?? -1, sends = PortalSends;
+                        int at = FieldId ?? -1;
                         // the server checks the box against the position its last sync gave (MoveFieldHandler), which follows a
                         // put-down by up to a second or two: the request waits for it, and a refused one is tried again in place
                         for (int tryNo = 0; tryNo < 3 && FieldId == at; tryNo++)
                         {
                             if (tryNo > 0) fc.StandInPortal(next.Id);
                             await frames(60 * 3);
+                            if (FieldId != at) break;
+                            // DAT_143ab288c = 0 (mypc.cpp:2772): the latch of the portal used last (a refused try, or an auto-enter portal
+                            // that fired while the put-down was still syncing) would keep Poll from picking it again
+                            PortalAction.MovedByPortal();
                             if (fc.LivePortalPoll()) fc.LivePortalUse();
                             await until(() => FieldId != at, 60 * 8);
                         }
