@@ -14,17 +14,23 @@ public sealed class GuideCameraPort
 {
     readonly FieldTriggers triggers;
     readonly System.Func<int> modeType;
+    readonly System.Action<float> reset;
 
-    public GuideCameraPort(FieldTriggers triggers, System.Func<int> modeType)
+    public GuideCameraPort(FieldTriggers triggers, System.Func<int> modeType, System.Action<float> reset = null)
     {
         this.triggers = triggers;
         this.modeType = modeType;
+        this.reset = reset;
     }
 
     /// <summary>CameraMgr::GetModeType; 2 (the follow mode) without a field.</summary>
     public int ModeType => triggers == null ? TriggerCamera.Target : modeType?.Invoke() ?? TriggerCamera.Target;
 
-    public void Reset(float seconds) => triggers?.ResetCamera(seconds);
+    public void Reset(float seconds)
+    {
+        if (reset != null) reset(seconds);
+        else triggers?.ResetCamera(seconds);
+    }
 
     public void QueueSteps(IReadOnlyList<int> ids) => triggers?.QueueCameraSteps(ids, true);
 }

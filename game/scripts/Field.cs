@@ -1506,6 +1506,22 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         freeCameraOn ? ToolCameraMode.ModeId : homeCameraOn ? HomeCameraMode.ModeId : TriggerCamera?.ModeType ?? World.TriggerCamera.Target;
 
     /// <summary>
+    /// CTriggerService::FUN_141863460 (@0x141863460, triggerservice.cpp:857-881) -> CameraMgr::SetMode(2, bFade)
+    /// (camera.cpp:1997-2065): replaces whichever mode is active — including free (mode 6) and home (mode 0x11) camera
+    /// modes — with the follow mode (2), then resets the trigger camera.
+    /// </summary>
+    public void ResetTriggerCamera(float seconds)
+    {
+        freeCameraPending = false;
+        freeCameraOn = false;
+        homeCameraPending = null;
+        homeCameraOn = false;
+        shownCam = null;
+        camBlending = false;
+        Triggers?.ResetCamera(seconds);
+    }
+
+    /// <summary>
     /// CameraMgr::SetTarget (@0x140aeaf40, camera.cpp:882-900): FUN_1416781a0(0) on the old target, the target kept, the current
     /// mode's vfunc_24, then FUN_1416781a0(mode type) on the new target. FUN_1416781a0 (pcbase.cpp:2163) is the pc's m_unk_c00,
     /// which a remote pc's sync also sets (<see cref="Ms2.Net.Replay.RemotePcStates.SetCameraMode"/>); the own pc's is read

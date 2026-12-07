@@ -2368,7 +2368,7 @@ public partial class LiveSession : Node
     void OnCameraInterpolation(CameraInterpolation m)
     {
         bool on = triggerField != null && GodotObject.IsInstanceValid(triggerField) && triggerField.Triggers != null;
-        if (on) triggerField.Triggers.ResetCamera(m.Seconds);
+        if (on) triggerField.ResetTriggerCamera(m.Seconds);
         if (LiveCheck) GD.Print($"live: camera reset over {m.Seconds:0.##} s{(on ? "" : " (no field yet, nothing to reset)")}");
     }
 

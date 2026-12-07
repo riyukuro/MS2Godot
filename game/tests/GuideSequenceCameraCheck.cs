@@ -138,6 +138,44 @@ public partial class GuideSequenceCameraCheck : Node
             w.Tick += 250; g.Tick();
             if (g.IsRestricted(GuideLimit.PlayerControl)) fails.Add("no field: PlayerControl still held after one tick");
         }
+
+        // CTriggerService::FUN_141863460 (triggerservice.cpp:857-881) -> CameraMgr::SetMode(2, bFade) (camera.cpp:1997-2065):
+        // SequenceCamera starting while free camera (mode 6) or home camera (mode 17) is active resets out of it and returns to mode 2.
+        foreach (var (flagField, modeLabel, expectedMode) in new[]
+        {
+            ("freeCameraOn", "free camera", ToolCameraMode.ModeId),
+            ("homeCameraOn", "home camera", HomeCameraMode.ModeId),
+        })
+        {
+            var field = new Ms2Godot.Field();
+            try
+            {
+                var t = new FieldTriggers(map.Entities, new Dictionary<FieldEntity, List<(MultiMesh, int)>>());
+                var c = new TriggerCamera(new Follow());
+                t.Bind(c);
+                const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+                typeof(Ms2Godot.Field).GetProperty(nameof(Ms2Godot.Field.Triggers), Any).SetValue(field, t);
+                typeof(Ms2Godot.Field).GetProperty(nameof(Ms2Godot.Field.TriggerCamera), Any).SetValue(field, c);
+                typeof(Ms2Godot.Field).GetField(flagField, Any).SetValue(field, true);
+                if (field.CameraModeType != expectedMode)
+                    fails.Add($"{modeLabel}: expected initial mode {expectedMode}, got {field.CameraModeType}");
+                var w = new World { Port = new GuideCameraPort(t, () => field.CameraModeType, field.ResetTriggerCamera) };
+                var g = Manager(w, 0, "8014,8001");
+                int frames = 0;
+                while (g.IsRestricted(GuideLimit.PlayerControl) && frames++ < 200)
+                {
+                    c.Update(0.05f);
+                    w.Tick += 250;
+                    g.Tick();
+                }
+                if (g.IsRestricted(GuideLimit.PlayerControl) || g.IsRestricted(GuideLimit.CubeKeyAll))
+                    fails.Add($"{modeLabel}: soft-locked after {frames} frames (mode {field.CameraModeType})");
+                else if (field.CameraModeType != TriggerCamera.Target)
+                    fails.Add($"{modeLabel}: finished in mode {field.CameraModeType}, expected {TriggerCamera.Target}");
+                notes.Add($"{modeLabel}: done after {frames} frames");
+            }
+            finally { field.Free(); }
+        }
     }
 
     void Done()

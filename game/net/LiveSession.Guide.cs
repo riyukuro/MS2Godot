@@ -180,7 +180,7 @@ public partial class LiveSession
         /// the mode type is CameraMgr::GetModeType, which the action waits on to return to 2.</summary>
         Ms2Godot.World.GuideCameraPort Camera =>
             s.triggerField != null && GodotObject.IsInstanceValid(s.triggerField)
-                ? new Ms2Godot.World.GuideCameraPort(s.triggerField.Triggers, () => s.triggerField.CameraModeType)
+                ? new Ms2Godot.World.GuideCameraPort(s.triggerField.Triggers, () => s.triggerField.CameraModeType, s.triggerField.ResetTriggerCamera)
                 : new Ms2Godot.World.GuideCameraPort(null, null);
         public override int CameraMode => Camera.ModeType;
         public override void CameraInterpolation(float time) => Camera.Reset(time);
