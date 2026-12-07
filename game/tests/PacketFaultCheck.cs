@@ -62,6 +62,17 @@ public partial class PacketFaultCheck : Node
         Check(bytes == 0, $"{bytes} bytes for {n} packets on the normal path");
         Check(ls.PacketFaults == 1 && game.Incoming.IsEmpty, "the normal packets warned or were left");
 
+        // a Meret market body that does not read (N13a): a truncated browse body, then an empty one, are packet faults
+        // like any other packet's, and the packet after them still runs
+        ushort market = game.Profile.Number(Inbound.MeretMarket);
+        game.Incoming.Enqueue(new RawPacket(market, new byte[] { 0x0d, 1 }));
+        game.Incoming.Enqueue(new RawPacket(market, System.Array.Empty<byte>()));
+        game.Incoming.Enqueue(new RawPacket(sound, Sound("after_market", 0)));
+        drain();
+        Check(ls.PacketFaults == 3, $"meret market faults: {ls.PacketFaults}, want 3");
+        Check(ls.LastPacketFault.Contains("MeretMarketPacket.Read"), $"the empty market body's warning was \"{ls.LastPacketFault}\"");
+        Check(heard.Count == 2 && heard[1] == "after_market", "the packet after a bad Meret market body did not run");
+
         // the warned path's cost, for the report: one bad packet
         game.Incoming.Enqueue(new RawPacket(sound, Sound("abc", 2)));
         before = System.GC.GetAllocatedBytesForCurrentThread();
