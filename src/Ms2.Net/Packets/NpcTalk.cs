@@ -360,6 +360,20 @@ public sealed record QuestSkyFortressRequest : IOutPacket {
     public void Write(ByteWriter w) => w.WriteByte(0xE);
 }
 
+/// <summary>Outbound 0x29 mode 0xF (CQuestManager::SendQuestMode15 @0x1416d0c90, questmanager_2.cpp:1766-1784): u8 0xF, i32 field id.
+/// Moves to a sky-fortress mission-attack field when confirmed on the world map.</summary>
+public sealed record QuestMissionAttackRequest(int FieldId) : IOutPacket {
+    public Outbound Op => Outbound.Quest;
+    public void Write(ByteWriter w) { w.WriteByte(0xF); w.WriteInt(FieldId); }
+}
+
+/// <summary>Outbound 0x29 mode 0x1A (UIWorldMapDialog::SendQuest @0x141b5cbc0, uiworldmapdialog.cpp:1783-1792): u8 0x1A, i32 next round.
+/// Claims the current exploration-goal reward round once enough field missions are complete.</summary>
+public sealed record QuestFieldMissionRewardRequest(int Round) : IOutPacket {
+    public Outbound Op => Outbound.Quest;
+    public void Write(ByteWriter w) { w.WriteByte(0x1A); w.WriteInt(Round); }
+}
+
 /// <summary>Outbound 0x29 mode 0x14 (CQuestManager::SendQuestMode20 @0x1416d0ea0, questmanager_2.cpp:1795, the yes answer of the quest dispatch box, s_quest_dispatch_yes stringtable.cpp:265): u8 0x14, i32 id, i16 count.</summary>
 public sealed record QuestDispatchYesRequest(int Id, short Count) : IOutPacket {
     public Outbound Op => Outbound.Quest;

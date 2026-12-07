@@ -132,6 +132,8 @@ public sealed class QuestBook {
     public int RefreshCount { get; private set; }
     /// <summary>CQuestManager::ResetRefreshCount (@0x1416ca830, questmanager_2.cpp:766), on the daily reset packet: the refresh count back to 0.</summary>
     public void ResetRefreshCount() => RefreshCount = 0;
+    /// <summary>CQuestManager::SendQuestMode15 (questmanager_2.cpp:1779): m_refreshCount++ before sending mode 0xf.</summary>
+    public void IncrementRefreshCount() => RefreshCount++;
     public QuestRecord Get(int id) => quests.TryGetValue(id, out var q) ? q : null;
     /// <summary>Raised after a message changed the book; the argument is the quest id, or 0 when the whole book changed.</summary>
     public event Action<int> Changed;

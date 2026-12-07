@@ -227,6 +227,7 @@ public sealed partial class QuestTable
     readonly Dictionary<int, List<uint>> allianceQuests = new();        // m_318: the alliance (type 9) quests by alliance, quest id order
     readonly List<uint> remoteAcceptQuests = new();                     // m_1d8: the remoteAccept useRemote="cinematic" quests, quest id order
     readonly Dictionary<uint, List<uint>> fieldMissionQuests = new();   // m_1f8: a field mission's first field -> its quests
+    readonly Dictionary<uint, List<uint>> missionAttackQuests = new();  // m_240: a type-8 mission attack quest's first field -> its quests (questdata.cpp:2461-2468)
     // m_148[2]: an item id -> the quests (id order; a code naming it twice adds it twice) with a condition of type 3 (kind 0) or 0xad (kind 1) naming it
     readonly Dictionary<uint, List<uint>>[] itemKeyQuests = { new(), new() };
     readonly Dictionary<int, (int Count, int Kind)> groupPicks = new(); // m_3d8: QuestGroupTable.xml
@@ -722,6 +723,7 @@ public sealed partial class QuestTable
         // and m_360 (:2413-2414) each quest with usePostbox (m_33)
         autoStartQuests.Clear();
         fieldMissionQuests.Clear();
+        missionAttackQuests.Clear();
         postboxQuests.Clear();
         allianceQuests.Clear();
         remoteAcceptQuests.Clear();
@@ -739,6 +741,11 @@ public sealed partial class QuestTable
             {
                 if (!fieldMissionQuests.TryGetValue(d.Fields[0], out var f)) fieldMissionQuests[d.Fields[0]] = f = new List<uint>();
                 f.Add(id);
+            }
+            else if (d.Type == 8 && d.Fields.Length > 0)                  // questdata.cpp:2461-2468 m_240
+            {
+                if (!missionAttackQuests.TryGetValue(d.Fields[0], out var m)) missionAttackQuests[d.Fields[0]] = m = new List<uint>();
+                m.Add(id);
             }
         }
         foreach (var keys in itemKeyQuests) keys.Clear();
@@ -800,6 +807,27 @@ public sealed partial class QuestTable
     /// quest id order (BuildIndexes adds them in its m_quests walk); empty for an alliance without any.</summary>
     public IReadOnlyList<uint> QuestIdsByAlliance(int alliance) =>
         allianceQuests.TryGetValue(alliance, out var l) ? l : Array.Empty<uint>();
+
+    /// <summary>QuestDataTable::FUN_14074d360 (@0x14074d360, questdata.cpp:1993): m_240, the type-8 mission-attack quests whose
+    /// first field is <paramref name="fieldId"/>, in quest id order; empty for any other field.</summary>
+    public IReadOnlyList<uint> MissionAttackQuestsByField(int fieldId) =>
+        missionAttackQuests.TryGetValue((uint)fieldId, out var l) ? l : Array.Empty<uint>();
+
+    /// <summary>CQuestManager::FUN_1416d0800 (@0x1416d0800, questmanager_2.cpp:1707-1719): the alliance (m_4c) of the first
+    /// active type-8 quest on <paramref name="fieldId"/>, or 0 when none is active. Non-zero is CQuestManager::FUN_1416d0e60
+    /// (@0x1416d0e60, :1788-1791).</summary>
+    public int MissionAttackAlliance(int fieldId, Func<uint, bool> isQuestActive)
+    {
+        if (isQuestActive == null) return 0;
+        var ids = MissionAttackQuestsByField(fieldId);
+        for (int i = 0; i < ids.Count; i++)
+        {
+            uint qid = ids[i];
+            if (!isQuestActive(qid)) continue;
+            if (quests.TryGetValue(qid, out var data)) return data.Alliance;
+        }
+        return 0;
+    }
 
     /// <summary>QuestDataTable::FUN_14074e0d0 (questdata.cpp @0x14074e0d0): m_360, the postbox quests in quest id order.</summary>
     public IReadOnlyList<uint> PostboxQuestIds => postboxQuests;

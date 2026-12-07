@@ -42,6 +42,11 @@ public partial class HudScene
             if (!(ItemBreakOpen && itemBreak.Id == id)) ToggleItemBreak(donation);
             return ItemBreakOpen && itemBreak.Id == id ? id : 0;
         }
+        if (name.Equals("WorldmapDialog", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!WorldMapOpen) OpenWorldMap(value);
+            return WorldMapOpen ? WorldMapController.UiId : 0;
+        }
         if (name.Equals("WeddingBillboardDialog", StringComparison.OrdinalIgnoreCase)) return OpenWeddingBillboard();
         if (OpenMinigameDialog(name) is var mini and not 0) return mini;
         NotApplied.Print($"interact dialog '{name}' value '{value}': not ported (STILL-OPEN)");

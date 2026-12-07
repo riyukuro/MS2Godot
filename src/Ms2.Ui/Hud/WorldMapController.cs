@@ -58,6 +58,22 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     public FieldMissions Missions;
     /// <summary>CFieldMissionTable: the exploration rewards by round.</summary>
     public FieldMissionTable MissionRewards;
+    /// <summary>CommonResource icon keys for stat and skill point exploration rewards (commonresource.cpp:138-140, :320-325).</summary>
+    public const string StatPointIconKey = "stat_point_icon_path", SkillPointIconKey = "skill_point_icon_path", SkillPoint2IconKey = "skill_point2_icon_path";
+
+    /// <summary>SendQuest (@0x141b5cbc0, uiworldmapdialog.cpp:1783-1792): sends SendOp::Quest mode 0x1a with GetNextRound(). Null sends nothing.</summary>
+    public Action<Ms2.Net.Wire.IOutPacket> SendQuest;
+    /// <summary>UIDialog m_170 open value: "missionAttack" sets m_214 (uiworldmapdialog.cpp:393-396). Cleared on Close.</summary>
+    public string OpenValue;
+    /// <summary>m_214: opened in Sky Fortress mission-attack mode.</summary>
+    public bool MissionAttack => missionAttack;
+    /// <summary>CQuestManager::FUN_1416d0e60 (@0x1416d0e60, questmanager_2.cpp:1788): whether <c>fieldId</c> has an active mission-attack quest.</summary>
+    public Func<uint, bool> IsMissionAttackField = _ => false;
+    /// <summary>CQuestManager::GetRemainingMissionAttackCount (@0x1416d0e20, questmanager_2.cpp:1759): remaining daily mission-attack moves.</summary>
+    public Func<int> RemainingMissionAttackCount = () => 0;
+    /// <summary>CQuestManager::SendQuestMode15 (@0x1416d0c90, questmanager_2.cpp:1766): called by OnMissionAttackConfirm on yes.</summary>
+    public Action<uint> SendMissionAttack;
+
     /// <summary>
     /// CQuestManager m_group: the last exploration round rewarded (the server's quest packet), 0 for none; and
     /// CountCompletedQuests80, the field missions completed (state 2 in m_quests80). Both 0 without the server.
@@ -153,6 +169,9 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         SetFieldSearchInfo((uint)field, missionMode);
         UpdateFieldMission();
         if (missionMode) Select((uint)field);
+        // uiworldmapdialog.cpp:393-396: m_170 == "missionAttack" sets m_214 and notifies the movie with the remaining count
+        if (string.Equals(OpenValue, "missionAttack", StringComparison.OrdinalIgnoreCase)) missionAttack = true;
+        if (missionAttack) Host.Invoke("setMissionAttackMode", 1, RemainingMissionAttackCount());
     }
 
     /// <summary>vfunc_67 (:298): the island indices are kept for the next open; the queue and the search are dropped.</summary>
@@ -167,6 +186,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         visited.Clear();
         missionMode = false;
         missionAttack = false;
+        OpenValue = null;
         TaxiMode = 0;                 // m_194 = 0
         KeyInput.MoveAndSkill(true, UiId);   // vfunc_47(m_194 == 0)
     }
@@ -260,12 +280,12 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     }
 
     /// <summary>
-    /// SetFieldMissionReward (:1707): an item reward is a new item of the reward's id and rank (FUN_140523c40) with its
-    /// count, bound as the dialog's type name (CreateItemInfoSlot with no index, icon type or flags), and the text
-    /// s_fieldmission_reward. STILL-OPEN: the stat point (type 2) and skill point (type 3) rewards bind a slot-text slot
-    /// (FUN_141415560: CommonResource m_1d0 or GetPath(subJob), the tip s_fieldmission_stat_reward /
-    /// s_fieldmission_skill_reward, the value as the count), which ItemInfoSlot does not build; only their text
-    /// (s_fieldmission_point_reward) is set.
+    /// SetFieldMissionReward (@0x141b5c2b0, uiworldmapdialog.cpp:1707-1751):
+    /// type 1 binds a new item of the reward's id, rank and count as the dialog's type name (CreateItemInfoSlot with no index,
+    /// icon type or flags) and sets s_fieldmission_reward;
+    /// type 3 (skill point) binds an icon/text ItemInfoSlot (FUN_141415560) with CommonResource::GetPath(subJobLevel), tip
+    /// s_fieldmission_skill_reward, flags 1, tip align 4, value as count, and s_fieldmission_point_reward;
+    /// type 2 (stat point) binds the same with CommonResource::m_strStatPointIconPath (+0x1d0) and s_fieldmission_stat_reward.
     /// </summary>
     void SetFieldMissionReward(int round, Dictionary<string, object> o)
     {
@@ -281,8 +301,48 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
             o["binding"] = TypeName;
             o["reward"] = Common("s_fieldmission_reward");
         }
-        else if (reward.Type is 2 or 3)
+        else if (reward.Type == 3)
+        {
+            string icon = Model.Tables.CommonResource(reward.SubJobLevel == 2 ? SkillPoint2IconKey : SkillPointIconKey);
+            string tip = ClientFormat.Format(Common("s_fieldmission_skill_reward"), reward.Value);
+            string count = reward.Value.ToString(CultureInfo.InvariantCulture);
+            Model.ItemSlots.Remove(TypeName);                                               // DestroyItemInfoSlot
+            Model.ItemSlots[TypeName] = new Items.ItemInfoSlot(TypeName, icon, tip, 1, 4, count);   // FUN_141415560
+            o["binding"] = TypeName;
             o["reward"] = Common("s_fieldmission_point_reward");
+        }
+        else if (reward.Type == 2)
+        {
+            string icon = Model.Tables.CommonResource(StatPointIconKey);
+            string tip = ClientFormat.Format(Common("s_fieldmission_stat_reward"), reward.Value);
+            string count = reward.Value.ToString(CultureInfo.InvariantCulture);
+            Model.ItemSlots.Remove(TypeName);                                               // DestroyItemInfoSlot
+            Model.ItemSlots[TypeName] = new Items.ItemInfoSlot(TypeName, icon, tip, 1, 4, count);   // FUN_141415560
+            o["binding"] = TypeName;
+            o["reward"] = Common("s_fieldmission_point_reward");
+        }
+    }
+
+    /// <summary>The bound exploration reward slot's tooltip (ItemInfoSlot vfunc_0: text tooltip for stat/skill point slots,
+    /// item tooltip for item rewards).</summary>
+    public override IDictionary<string, object> GetSlotTooltip(string name)
+    {
+        if (name != TypeName || !Model.ItemSlots.TryGetValue(name, out var slot)) return null;
+        if (slot.Item == null) return slot.TextTooltip() ?? new AsTooltip();
+        if (!Model.HasLocalPlayer) return new AsTooltip();
+        var tip = new Items.ItemTooltip(Model, slot.Flags);
+        return tip.Fill(slot.Item) ? tip.Data : new AsTooltip();
+    }
+
+    /// <summary>
+    /// UIWorldMapDialog::SendQuest (@0x141b5cbc0, uiworldmapdialog.cpp:1783-1792): when CQuestManager::IsRoundTargetReached
+    /// holds for a valid next round, sends SendOp::Quest mode 0x1a with GetNextRound().
+    /// </summary>
+    void SendFieldMissionReward()
+    {
+        int next = NextRound;
+        if (next > 0 && CompletedMissions >= next)
+            SendQuest?.Invoke(new QuestFieldMissionRewardRequest(next));
     }
 
     /// <summary>GetFieldToShow (:843): the field, else its parent, else the manager's selected field.</summary>
@@ -743,7 +803,8 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         o["normalImage"] = t.NormalImage;
         o["sealedImage"] = t.SealedImage;
         o["usingShadow"] = t.World == 105;     // WorldMapShadowUsingContinent (constantsblocks.cpp:1566, not in constants.xml)
-        o["sealed"] = !visited.Contains(t.FieldId);
+        // uiworldmapdialog.cpp:1944-1957: in mission-attack mode (m_214), only fields with an active mission-attack quest are unsealed
+        o["sealed"] = missionAttack ? !IsMissionAttackField(t.FieldId) : !visited.Contains(t.FieldId);
         if (t.TileType == 1) o["tracing"] = skyFortress ? 1 : 0;
     }
 
@@ -899,6 +960,8 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         if (tag == "onTaxi") { TakeTaxi((int)taxiTarget); return true; }
         if (tag == "onPortal") { MoveByPortal((int)portalTarget); return true; }
         if (tag == "onCashTaxi") { TakeCashTaxi((int)taxiTarget); return true; }
+        // OnMissionAttackConfirm (@0x141b5af30, uiworldmapdialog.cpp:1492-1499): yes sends Quest mode 0xf for m_1c4
+        if (tag == "missionAttack") { SendMissionAttack?.Invoke(selected); return true; }
         return true;     // :774: any yes answer is handled, whatever the tag
     }
 
@@ -1569,9 +1632,12 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
                 SetFieldSearchInfo(key, Bool(args, 1));
                 Select(key);
                 if (Host.Child("m_fieldSearch") is { } input) Host.Set(input, "text", "");
+                // uiworldmapdialog.cpp:654-656: mission attack confirmation prompt when m_214 is set and the tile has an active mission-attack quest
+                if (missionAttack && IsMissionAttackField(key))
+                    ShowBox(MessageBoxQueue.Create(1, Fill(Common("s_worldmap_mission_attack_msg"), MapName(key)), this, "missionAttack"));
                 // :659-664: a tile with a dungeon room (MapTile +0x70, the tile's "dungeon" attribute) opens the room dialog on it
                 if (Table.FindTile(key) is { Dungeon: not 0 } roomTile) OpenRoomDialog?.Invoke(roomTile.Dungeon);
-                // STILL-OPEN: the mission attack prompt (:652-657, CQuestManager::FUN_1416d0e60) and Ctrl's /MoveField chat command (:665-671)
+                // STILL-OPEN: Ctrl's /MoveField chat command (:665-671)
                 return true;
             }
             case "onclicksearchinfo":
@@ -1615,10 +1681,48 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
                 if (args.Length > 0) OnBoss(UInt(args, 0));
                 return true;
             case "onportal": OnPortal(args); return true;
-            // the mission reward (SendQuest :1782, the Quest packet 0x1a once the round's target is reached) spends: not here
+            // UIWorldMapDialog::SendQuest (@0x141b5cbc0, uiworldmapdialog.cpp:706-709, :1783-1792): SendOp::Quest mode 0x1a
             case "onclickmissionreward":
+                SendFieldMissionReward();
                 return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// CQuestManager::CanEnterSkyFortress (@0x1416d09d0, questmanager_2.cpp:1723-1745) and SendQuestMode15 (@0x1416d0c90,
+    /// :1766-1785): checks content shutdown 0x53 (notice 0x2f7), Sky Fortress require quest (s_sky_fortress_warn_quest),
+    /// same-field / non-sky-fortress-and-not-returnable (s_sky_fortress_warn_field), active mission-attack quest on target,
+    /// and daily refresh limit (s_sky_fortress_warn_attack); on pass, increments refresh count and sends Quest mode 0xf.
+    /// </summary>
+    public static bool TrySendMissionAttack(int targetFieldId, int currentFieldId, bool shutdown53, bool requireQuestRewarded,
+        string requireQuestName, bool canLeaveCurrentField, bool hasMissionAttackQuest, int refreshCount, int maxAttackCount,
+        Func<int, string> commonById, Func<string, string> commonByKey, Action<string> systemNotice, Action incrementRefresh,
+        Action<Ms2.Net.Wire.IOutPacket> send)
+    {
+        if (shutdown53)
+        {
+            systemNotice?.Invoke(commonById?.Invoke(0x2f7) ?? "");
+            return false;
+        }
+        if (!requireQuestRewarded)
+        {
+            systemNotice?.Invoke(ClientFormat.Format(commonByKey?.Invoke("s_sky_fortress_warn_quest") ?? "", requireQuestName ?? ""));
+            return false;
+        }
+        if (currentFieldId == targetFieldId || (currentFieldId != 62000000 && !canLeaveCurrentField))
+        {
+            systemNotice?.Invoke(commonByKey?.Invoke("s_sky_fortress_warn_field") ?? "");
+            return false;
+        }
+        if (!hasMissionAttackQuest) return false;
+        if (refreshCount >= maxAttackCount)
+        {
+            systemNotice?.Invoke(commonByKey?.Invoke("s_sky_fortress_warn_attack") ?? "");
+            return false;
+        }
+        incrementRefresh?.Invoke();
+        send?.Invoke(new QuestMissionAttackRequest(targetFieldId));
+        return true;
     }
 }

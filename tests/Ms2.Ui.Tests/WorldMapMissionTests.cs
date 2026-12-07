@@ -1,0 +1,225 @@
+using System.Xml.Linq;
+using Maple2.PacketLib.Tools;
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Pack;
+using Ms2.Net;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Quest;
+using Ms2.Ui.Hud;
+using Ms2.Ui.WorldMap;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// World Map exploration reward claim (UIWorldMapDialog::SendQuest, uiworldmapdialog.cpp:1783), stat-point and skill-point
+/// reward slots (SetFieldMissionReward, :1707, :1724-1749), and Sky Fortress mission-attack mode and confirmation prompt
+/// (m_214, :393-396, :654-656, :1492-1499, :1944-1950; CQuestManager::SendQuestMode15, questmanager_2.cpp:1766-1792).
+/// </summary>
+[DataFixture]
+public sealed class WorldMapMissionTests
+{
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static readonly PerDataSet<WorldMapTable> tableBySet = new();
+    static readonly PerDataSet<FieldMissionTable> missionsBySet = new();
+    static readonly PerDataSet<FieldMissions> fieldMissionsBySet = new();
+
+    static PackSet Packs()
+    {
+        if (packsBySet.Value == null)
+        {
+            var p = TestData.Packs(DataSets.Dir());
+            var meta = FieldMeta.Load(p);
+            var names = new GameTables(p, "en");
+            srcBySet.Value = TestData.Movies(p);
+            tableBySet.Value = WorldMapTable.Load(p, names.MapName, id => meta.ParentFields.TryGetValue(id, out int parent) ? parent : null);
+            missionsBySet.Value = FieldMissionTable.Load(p);
+            var fm = new FieldMissions("KR", _ => true);
+            fm.AddQuests(XDocument.Parse("<ms2><quest><basic questID=\"990001\" questType=\"4\"/><dispatch><field id=\"2000001\"/></dispatch></quest></ms2>"));
+            fm.BuildIndex();
+            fieldMissionsBySet.Value = fm;
+            packsBySet.Value = p;
+        }
+        return packsBySet.Value;
+    }
+
+    static (UiHost Host, WorldMapController Controller, UiModel Model, List<IOutPacket> Sent, List<MessageBoxData> Boxes) OpenMap(
+        Action<WorldMapController> configure = null)
+    {
+        var p = Packs();
+        var model = new UiModel(new GameTables(p, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(p, f) };
+        var sent = new List<IOutPacket>();
+        var boxes = new List<MessageBoxData>();
+        var c = new WorldMapController
+        {
+            Table = tableBySet.Value,
+            FieldId = 2000001,
+            MissionRewards = missionsBySet.Value,
+            Missions = fieldMissionsBySet.Value,
+            SendQuest = sent.Add,
+            ShowBox = boxes.Add,
+            HasPlayer = () => true,
+        };
+        configure?.Invoke(c);
+        var (_, player) = srcBySet.Value.Open(c.Movie, r => r.Budget = 200_000_000);
+        player.StageW = 1280; player.StageH = 720;
+        var host = new UiHost(player, c, model);
+        Assert.That(host.Load(), Is.True);
+        return (host, c, model, sent, boxes);
+    }
+
+    [Test]
+    [GameData]
+    public void ExplorationClaimSendsQuestMode1aOnlyWhenTargetReached()
+    {
+        var (_, c, _, sent, _) = OpenMap();
+        int firstRound = c.MissionRewards.GetNextRound(0);
+        Assert.That(firstRound, Is.GreaterThan(0));
+
+        c.MissionGroup = 0;
+        c.CompletedMissions = firstRound - 1;
+        Assert.That(c.OnCallback("onClickMissionReward", Array.Empty<object>()), Is.True);
+        Assert.That(sent, Is.Empty, "below target sends nothing");
+
+        c.CompletedMissions = firstRound;
+        Assert.That(c.OnCallback("onClickMissionReward", Array.Empty<object>()), Is.True);
+        Assert.That(sent, Has.Count.EqualTo(1));
+        Assert.That(sent[0], Is.InstanceOf<QuestFieldMissionRewardRequest>());
+        var req = (QuestFieldMissionRewardRequest)sent[0];
+        Assert.That(req.Op, Is.EqualTo(Outbound.Quest));
+        Assert.That(req.Round, Is.EqualTo(firstRound));
+        var w = new ByteWriter();
+        req.Write(w);
+        var r = new ByteReader(w.ToArray());
+        Assert.That(r.ReadByte(), Is.EqualTo(0x1a));
+        Assert.That(r.ReadInt(), Is.EqualTo(firstRound));
+
+        // After the last round is claimed, GetNextRound returns 0 and clicking sends nothing
+        c.MissionGroup = c.MissionRewards.GetMaxRound();
+        c.CompletedMissions = c.MissionGroup + 100;
+        sent.Clear();
+        c.OnCallback("onClickMissionReward", Array.Empty<object>());
+        Assert.That(sent, Is.Empty, "last round already claimed sends nothing");
+    }
+
+    [Test]
+    [GameData]
+    public void StatAndSkillPointMissionRewardsBindItemInfoSlotsWithIconsAndTooltips()
+    {
+        var (_, c, model, _, _) = OpenMap();
+        int statRound = 0;
+        foreach (var (round, reward) in c.MissionRewards.Rewards)
+            if (reward.Type == 2 && statRound == 0) statRound = round;
+        Assert.That(statRound, Is.GreaterThan(0), "fieldMission.xml has a stat-point reward round");
+
+        // Stat point reward (type 2 from live fieldMission.xml): CommonResource stat_point_icon_path + text tooltip + binding
+        c.MissionGroup = c.MissionRewards.GetPrevRound(statRound);
+        var statData = c.FieldMissionData();
+        Assert.That(statData, Is.Not.Null);
+        Assert.That(statData.TryGetValue("binding", out var statBind), Is.True);
+        Assert.That(statBind, Is.EqualTo(c.TypeName));
+        Assert.That(model.ItemSlots.TryGetValue(c.TypeName, out var statSlot), Is.True);
+        Assert.That(statSlot.Item, Is.Null);
+        Assert.That(statSlot.SlotText, Is.EqualTo(model.Tables.CommonResource(WorldMapController.StatPointIconKey)));
+        Assert.That(statSlot.SlotText, Is.Not.Empty);
+        Assert.That(statSlot.Flags, Is.EqualTo(1));
+        Assert.That(statSlot.TipAlign, Is.EqualTo(4));
+        Assert.That(statSlot.CountText, Is.EqualTo(c.MissionRewards.GetReward(statRound).Value.ToString()));
+        var statTip = c.GetSlotTooltip(c.TypeName);
+        Assert.That(statTip, Is.Not.Null);
+        Assert.That(statTip["text"], Is.Not.Empty);
+
+        // Skill point rewards (type 3, subJobLevel 0 -> skill_point_icon_path and subJobLevel 1 -> skill_point2_icon_path)
+        c.MissionRewards = FieldMissionTable.Parse(XDocument.Parse(
+            "<ms2><round mission=\"5\" type=\"skillpoint\" value=\"2\" subJobLevel=\"0\"/><round mission=\"10\" type=\"skillpoint\" value=\"3\" subJobLevel=\"1\"/></ms2>"));
+
+        c.MissionGroup = 0;
+        var sp1Data = c.FieldMissionData();
+        Assert.That(sp1Data["binding"], Is.EqualTo(c.TypeName));
+        var sp1Slot = model.ItemSlots[c.TypeName];
+        Assert.That(sp1Slot.SlotText, Is.EqualTo(model.Tables.CommonResource(WorldMapController.SkillPointIconKey)));
+        Assert.That(sp1Slot.SlotText, Is.Not.Empty);
+        Assert.That(sp1Slot.CountText, Is.EqualTo("2"));
+        var sp1Tip = c.GetSlotTooltip(c.TypeName);
+        Assert.That(sp1Tip, Is.Not.Null);
+        Assert.That(sp1Tip["text"], Is.Not.Empty);
+
+        c.MissionGroup = 5;
+        var sp2Data = c.FieldMissionData();
+        Assert.That(sp2Data["binding"], Is.EqualTo(c.TypeName));
+        var sp2Slot = model.ItemSlots[c.TypeName];
+        Assert.That(sp2Slot.SlotText, Is.EqualTo(model.Tables.CommonResource(WorldMapController.SkillPoint2IconKey)));
+        Assert.That(sp2Slot.SlotText, Is.Not.Empty);
+        Assert.That(sp2Slot.CountText, Is.EqualTo("3"));
+        var sp2Tip = c.GetSlotTooltip(c.TypeName);
+        Assert.That(sp2Tip, Is.Not.Null);
+        Assert.That(sp2Tip["text"], Is.Not.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void MissionAttackTileUnsealsAndConfirmsWithQuestMode0f()
+    {
+        uint targetField = 2000001;
+        uint sentField = 0;
+        var (_, c, _, _, boxes) = OpenMap(w =>
+        {
+            w.FieldId = 2000062;
+            w.OpenValue = "missionAttack";
+            w.IsMissionAttackField = id => id == targetField;
+            w.RemainingMissionAttackCount = () => 3;
+            w.SendMissionAttack = id => sentField = id;
+        });
+
+        Assert.That(c.MissionAttack, Is.True);
+        var targetTile = tableBySet.Value.FindTile(targetField);
+        var otherTile = tableBySet.Value.FindTile(2000062);
+        Assert.That(c.TileObject(targetTile)["sealed"], Is.EqualTo(false), "mission-attack tile is unsealed");
+        Assert.That(c.TileObject(otherTile)["sealed"], Is.EqualTo(true), "non-mission-attack tile stays sealed");
+
+        // Clicking a non-mission-attack tile opens no prompt
+        c.OnCallback("OnMouseClickTile", new object[] { 2000062u, false });
+        Assert.That(boxes, Is.Empty);
+
+        // Clicking a mission-attack tile opens the yes/no confirmation prompt (uiworldmapdialog.cpp:654-656)
+        c.OnCallback("OnMouseClickTile", new object[] { targetField, false });
+        Assert.That(boxes, Has.Count.EqualTo(1));
+        var box = boxes[0];
+        Assert.That(box.Type, Is.EqualTo(1));
+        Assert.That(box.Extra, Is.EqualTo("missionAttack"));
+        Assert.That(box.Listener, Is.SameAs(c));
+
+        // Clicking No does not send
+        Assert.That(c.OnMessageBox(null, 1, "missionAttack"), Is.False);
+        Assert.That(sentField, Is.EqualTo(0u));
+
+        // Clicking Yes dispatches SendMissionAttack with the selected field
+        c.OnCallback("OnMouseClickTile", new object[] { targetField, false });
+        Assert.That(c.OnMessageBox(null, 0, "missionAttack"), Is.True);
+        Assert.That(sentField, Is.EqualTo(targetField));
+
+        // Verify TrySendMissionAttack checks and Quest mode 0x0f packet layout
+        var packets = new List<IOutPacket>();
+        var notices = new List<string>();
+        int refreshes = 0;
+        Assert.That(WorldMapController.TrySendMissionAttack(2000001, 62000000, false, true, "Req", false, true, 0, 5,
+            id => $"id:{id}", k => k, notices.Add, () => refreshes++, packets.Add), Is.True);
+        Assert.That(refreshes, Is.EqualTo(1));
+        Assert.That(packets, Has.Count.EqualTo(1));
+        var w = new ByteWriter();
+        packets[0].Write(w);
+        var r = new ByteReader(w.ToArray());
+        Assert.That(r.ReadByte(), Is.EqualTo(0x0f));
+        Assert.That(r.ReadInt(), Is.EqualTo(2000001));
+
+        // Limit reached refuses with s_sky_fortress_warn_attack and sends nothing
+        packets.Clear();
+        Assert.That(WorldMapController.TrySendMissionAttack(2000001, 62000000, false, true, "Req", false, true, 5, 5,
+            id => $"id:{id}", k => k, notices.Add, () => refreshes++, packets.Add), Is.False);
+        Assert.That(packets, Is.Empty);
+        Assert.That(notices, Contains.Item("s_sky_fortress_warn_attack"));
+    }
+}

@@ -3030,7 +3030,7 @@ public partial class HudScene : Node, IUiStageHost
     /// files, fielddata, the map names). Offline there is no server: the icon request is answered with no icons and every
     /// field but this one shows sealed (the visited fields are the server's).
     /// </summary>
-    void OpenWorldMap()
+    void OpenWorldMap(string openValue = null)
     {
         if (GuideRefusesOpen("WorldMapDialog")) return;
         if (worldMap != null) { worldMap.Host.Unload(); worldMap.QueueFree(); worldMap = null; }
@@ -3089,6 +3089,7 @@ public partial class HudScene : Node, IUiStageHost
         worldMapSide.Party = partyBook;
         worldMapSide.SelfCharacterId = () => Ms2Godot.Net.LiveSession.Instance?.CharacterId ?? 0;
         worldMapSide.CurrentChannel = () => Ms2Godot.Net.LiveSession.Instance?.CurrentChannel ?? 0;
+        worldMapSide.OpenValue = openValue;
         // RequestWorldmap and its answer (live); offline the icon request is answered at once with no icons. FUN_1414738f0:
         // the channel class table's count for groups 0-7, 0 for any other
         worldMapSide.BossTooltipCount = hudModel.Tables.WorldmapBossTooltipCount;
@@ -3098,6 +3099,7 @@ public partial class HudScene : Node, IUiStageHost
         {
             worldMapSide.SendRequestWorldmap = (m, radio, w) => session.SendTalk(m == 0
                 ? new Ms2.Net.Packets.RequestWorldmapIcons(radio, w) : new Ms2.Net.Packets.RequestWorldmapAdditional(w));
+            worldMapSide.SendQuest = session.SendTalk;
             worldMapSide.ChannelLimit = group => (uint)group < 8 && group < session.ClassTable.Count ? session.ClassTable[group] : 0;
             Action<Ms2.Net.Packets.Worldmap> onWorldmap = WorldmapPacket;
             session.WorldmapReceived += onWorldmap;
@@ -3108,6 +3110,7 @@ public partial class HudScene : Node, IUiStageHost
         else
         {
             worldMapSide.SendRequestWorldmap = null;
+            worldMapSide.SendQuest = null;
             worldMapSide.ChannelLimit = _ => 0;
         }
         // AddQuestIcons: the character's quest records (live, or the shot fixture's) over the quest tables; the level the filters
@@ -3133,11 +3136,36 @@ public partial class HudScene : Node, IUiStageHost
                 : r.Complete ? Ms2.Formats.World.QuestMaskTable.QuestStatus.Completed : Ms2.Formats.World.QuestMaskTable.QuestStatus.Active;
             worldMapSide.Quests = worldMapQuests;
         }
-        // CQuestManager m_group and CountCompletedQuests80, read by UpdateFieldMission at the load
+        // CQuestManager m_group and CountCompletedQuests80, read by UpdateFieldMission at the load, plus mission-attack hooks
         if (Ms2Godot.Net.LiveSession.Instance is { } live)
         {
             worldMapSide.MissionGroup = live.Quests.Group;
             worldMapSide.CompletedMissions = live.Quests.CompletedFieldMissions();
+            var qtable = questLog?.Table;
+            int maxAttack = Ms2.Ui.FeatureElements.Constants(assets.Packs).Int("FameContentsMissionAttackCount", 5);
+            worldMapSide.IsMissionAttackField = fid => qtable != null && qtable.MissionAttackAlliance((int)fid, id => live.Quests.Get((int)id)?.State == 1) != 0;
+            worldMapSide.RemainingMissionAttackCount = () => maxAttack - live.Quests.RefreshCount;
+            worldMapSide.SendMissionAttack = fid =>
+            {
+                int reqQuest = FameTextsNow().Table.GetSeasonRequireQuest(1);
+                bool reqDone = reqQuest == 0 || live.Quests.Get(reqQuest)?.State == 2;
+                string reqName = qtable?.QuestName(reqQuest) ?? "";
+                var qi = QuestInputs();
+                bool canLeave = qi.Flag1439f4a7c && qi.ServiceType == 0 && qi.LocalPlayerAlive && qi.HasFieldData;   // FUN_1409312f0
+                bool hasMission = qtable != null && qtable.MissionAttackAlliance((int)fid, id => live.Quests.Get((int)id)?.State == 1) != 0;
+                // STILL-OPEN: CContentShutdown flag 0x53 is not kept on LiveSession (passed as false)
+                WorldMapController.TrySendMissionAttack((int)fid, live.FieldId ?? 0, false, reqDone, reqName,
+                    canLeave, hasMission, live.Quests.RefreshCount, maxAttack,
+                    hudModel.Tables.Common, hudModel.Tables.Common,
+                    text => { if (!string.IsNullOrEmpty(text)) SystemNoticeText(text); },
+                    live.Quests.IncrementRefreshCount, live.SendTalk);
+            };
+        }
+        else
+        {
+            worldMapSide.IsMissionAttackField = _ => false;
+            worldMapSide.RemainingMissionAttackCount = () => 0;
+            worldMapSide.SendMissionAttack = null;
         }
         worldMap = new MovieDialog(assets, worldMapSide, model, ScreenMode.PixelSize(GetWindow()));
         uiRoot.AddChild(worldMap);
