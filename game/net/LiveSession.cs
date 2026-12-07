@@ -2962,6 +2962,13 @@ public partial class LiveSession : Node
         player.ServerStateHold = ServerStateHoldsBody;
         player.ServerStateRuns = ServerStateRuns;
         player.ServerState = () => ServerStateRuns() ? Me.State : 0;
+        player.JumpLimit.Applies = () => CubeMap.PermissionApplies(0, OwnAccountId, true, Party.IsMemberByAccountId);
+        player.JumpLimit.Refused = () =>
+        {
+            string text = Ms2.Ui.Hud.MessageBoxData.Common(Ms2.Ui.JumpLimit.NoticeId);   // BlockFormat(0x60)
+            if (!string.IsNullOrEmpty(text)) SystemNoticeSink?.Invoke(text);
+            FieldAudio.Instance?.PlayUi(Ms2.Ui.Skills.CastNotice.NotThisPlaceSound);
+        };
         player.SwimTubes.Start = StartOwnSwimEffect;
         player.SwimTubes.Stop = StopKeptEffect;
         player.SwimTubes.Scope = OwnSwimEffectScope;

@@ -53,6 +53,8 @@ public partial class Player : CharacterBody3D
         public readonly bool Carries => InCubeMode && HasGuide2;
     }
     public CraftStance Craft;
+    /// <summary>The house's jump restriction on the jump key and its notice (the live session sets it).</summary>
+    public readonly Ms2.Ui.JumpLimit JumpLimit = new();
     float battleTimer = -1f;              // offline battle stance timeout (UserBattleDurationTick = 5000 ms); < 0 = indefinite
     bool prevAttackKey;
     public const float DefaultBattleStanceSeconds = 5f;
@@ -382,7 +384,7 @@ public partial class Player : CharacterBody3D
             var k = MoveInput.Read();
             Input2 = k.Move;
             WalkMode = k.Walk;
-            JumpHeld = k.Jump;
+            JumpHeld = JumpLimit.Filter(k.Jump, Craft.HoldsLift, Craft.CubeMode1);   // the house's jump permission (Ms2.Ui.JumpLimit)
             // Offline attack key (defaultkey.xml keyAttack = X): StateSkill::vfunc_4 (@0x1417e5350, stateskill.cpp:432)
             // enters battle stance for UserBattleDurationTick (5 s); the key is read as MyPC reads it, not while
             // Unk_PCMove::FUN_141683ef0 holds input back (Ms2.Ui.InputBlock: a focused text field, the loading screen)
