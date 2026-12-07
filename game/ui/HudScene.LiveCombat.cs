@@ -177,6 +177,11 @@ public partial class HudScene
             case "adventureold": OpenAdventureLevel(false); return AdventureLevelUp;     // the older 0x4f87 while feature 0xfb is on (a harness override)
             case "levelpackage": OpenLevelUpPackage(); return LevelUpPackageOpen;
             case "wedding": OpenWedding(); return WeddingOpen;
+            case "levelupguide": OpenLevelUpGuide(); return LevelUpGuideOpenScripted;
+            case "dictionary": OpenGameDictionary(); return gameDictionaryMovie != null && gameDictionary?.IsClosed == false;
+            case "keyboardguide": OpenKeyboardGuide(); return KeyboardGuideOpen;
+            case "constructhelp": SetConstructHelp(true); return ConstructHelpOpen;
+            case "camerahelp": SetCameraModeHelp(true); return cameraModeHelpMovie != null && cameraModeHelp?.IsClosed == false;
             case "ranking": OpenGameRanking(null); return GameRankingDialog != null;        // the game menu entry 29 (ToggleDialog(0x4f24))
             default:
                 if (name.StartsWith("ranking:", StringComparison.Ordinal) && int.TryParse(name[8..], out int rankType))
