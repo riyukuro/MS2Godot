@@ -4519,6 +4519,7 @@ public partial class LiveSession : Node
     public static async Task AutoDrive(GameFlow flow)
     {
         if (System.Environment.GetEnvironmentVariable("MS2_LIVE_AUTO") != "1") return;
+        if (int.TryParse(System.Environment.GetEnvironmentVariable("MS2_LIVE_RELOGIN"), out int relogins) && relogins > 0) { await ReloginDrive(flow, relogins); return; }
         var tree = flow.GetTree();
         // wall-clock waits (LiveWait): the counts are frames at 60 a second, whatever the frame rate is (vsync off runs uncapped)
         Task Frames(int n) => LiveWait.Frames(tree, n);
