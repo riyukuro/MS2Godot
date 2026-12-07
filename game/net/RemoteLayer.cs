@@ -587,6 +587,14 @@ public sealed partial class RemoteLayer : Node3D
         return true;
     }
 
+    /// <summary>SetPcBang (0xB5 / GMS2 0xB7) for another player (PC::FUN_141658ed0, scenestategame.cpp:7952): false when no such player is shown.</summary>
+    public bool SetPcBangGrade(int objectId, byte grade)
+    {
+        if (!users.TryGetValue(objectId, out var r)) return false;
+        r.PcBangGrade = grade;
+        return true;
+    }
+
     /// <summary>The other players shown now (the own PC is not among them).</summary>
     public IEnumerable<Pc> Pcs => users.Values.Select(PcOf);
 

@@ -4292,6 +4292,10 @@ public partial class LiveSession : Node
             }
             else if (game.Is(p, Inbound.PremiumClub))
                 OnPremiumClub(Ms2.Net.Packets.PremiumClub.Read(p.Reader(), game.Profile));   // OnPremiumClub (scenestategame.cpp:8426)
+            else if (game.Is(p, Inbound.SetPcBang))
+                OnSetPcBang(Ms2.Net.Packets.SetPcBang.Read(p.Reader()));   // OnSetPcbang (scenestategame.cpp:7952)
+            else if (game.Is(p, Inbound.SteamCashShop))
+                OnSteamCashShop(Ms2.Net.Packets.SteamCashShop.Read(p.Reader()));   // SteamCashShop (networkservice.cpp:703)
             else if (game.Is(p, Inbound.ResponsePet))
                 OnResponsePet(p);   // CPetManager::OnResponsePet (petmanager.cpp:722): the summon modes; the pet window's modes are read and left
             else if (game.Is(p, Inbound.FunctionCube))

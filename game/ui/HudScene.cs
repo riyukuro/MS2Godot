@@ -5503,7 +5503,7 @@ public partial class HudScene : Node, IUiStageHost
     /// DAT_143aea120 = CEquipment::GetAbilityRate(0x23) (skillslot.cpp:2350, mypc.cpp:4892, :4905): the own "skillCooldown"
     /// ability total over 1000 into the cooldowns' <see cref="Ms2.Ui.Skills.SkillCooltimes.AbilityRate"/>: the kept worn
     /// part, the own buffs and the hot time sum, with the PC bang events for a PC bang grade above 0 (PC::FUN_141658f30;
-    /// the grade from the field entry: STILL-OPEN the SetPcBang packet, OnSetPcbang scenestategame.cpp:7951). No allocation.
+    /// updated by field entry and SetPcBang, OnSetPcbang scenestategame.cpp:7952). No allocation.
     /// </summary>
     void SampleAbilityRate()
     {

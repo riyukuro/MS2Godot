@@ -276,6 +276,8 @@ public enum Inbound : ushort {
     TaskEvent = 0xF9,           // RecvOp TaskEvent (commonfiles/opcodes.h:252): CSceneStateGame::FUN_141736240 @0x141736240 (scenestategame.cpp:1890, 9280), the promotion rewards; GMS2 0xFB
     WaterGunSkill = 0x12F,      // RecvOp WaterGunSkill (commonfiles/opcodes.h:300): CSceneStateGame::OnWaterGunSkill @0x14173f280 (scenestategame.cpp:6884); GMS2 0x131 (opcodes-kms2.tsv, no upstream row)
     Payback = 0x12D,            // RecvOp Payback (commonfiles/opcodes.h): PaybackManagerClient::OnPaybackPacket @0x140a8afb0 (paybackmanagerclient.cpp:114, networkservice.cpp:717); GMS2 0x12F (opcodes-kms2.tsv, no upstream row)
+    SetPcBang = 0xB5,           // RecvOp SetPcBang (commonfiles/opcodes.h): CSceneStateGame::OnSetPcbang @0x141733f50 (scenestategame.cpp:7952); GMS2 0xB7
+    SteamCashShop = 0xED,       // RecvOp SteamCashShop (commonfiles/opcodes.h): CNetworkService::OnPacket -> IClientPlatform::vfunc_42 (networkservice.cpp:703, ms2clientplatformbase.cpp:338, ms2clientplatformtencent.cpp:163); GMS2 0xEF
 }
 
 public enum Outbound : ushort {

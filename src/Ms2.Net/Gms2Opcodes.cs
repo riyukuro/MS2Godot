@@ -279,6 +279,8 @@ static class Gms2Opcodes {
         [Inbound.PotentialAbility] = 0xC0,  // upstream SendOp PotentialAbility
         [Inbound.PlayInstrument] = 0xC9,    // upstream SendOp PlayInstrument
         [Inbound.UgcItemTitle] = 0xFF,      // opcodes-kms2.tsv (inferred, by-model, shift 2; no upstream name)
+        [Inbound.SetPcBang] = 0xB7,         // upstream SendOp SetPcBang
+        [Inbound.SteamCashShop] = 0xEF,     // upstream SendOp SteamCashShop
     };
     public static readonly Dictionary<Outbound, ushort> OutboundNumbers = new() {
         [Outbound.RequestItemCreate] = 0x15,
