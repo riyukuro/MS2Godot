@@ -497,6 +497,7 @@ public sealed partial class RemoteLayer : Node3D
         RefreshWeapons(r);
         if (equip.FaceItem(r.Visual) != faceBefore) SetRemoteFace(r);   // a new face item: its group (PC::vfunc_69)
         r.Buffs?.ApplyAlphaBlending();   // PC::vfunc_127 / vfunc_128's FUN_141656710 (pc.cpp:1410, :1425): the new models take the buff alpha
+        tags?.SetGear(r.Root, r.Equips);   // FUN_141656710 -> FUN_141a60f00 (pc.cpp:1458): refresh the enchant insignia on PutOn/PutOff/ItemUpdated
     }
 
     /// <summary>The PC's face emotion on its built model: PCBase::FUN_14166f380 with the group of PC::vfunc_69's face item

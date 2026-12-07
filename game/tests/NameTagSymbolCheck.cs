@@ -118,6 +118,13 @@ public partial class NameTagSymbolCheck : Node3D
                            new EquipItem { Id = 2, Slot = (EquipSlot)2, Rarity = 6, Enchant = new ItemEnchant { Level = 9 } } },
             }, false);
             Check(tags.ShownMark(eRoot) == "nametag_mark_legendary", $"an enchant symbol with a +12 rarity 5 item shows {tags.ShownMark(eRoot)}");
+            // PC::vfunc_127 / vfunc_128 -> FUN_141656710 -> FUN_141a60f00 (pc.cpp:1458): later equip/unequip updates the enchant mark
+            Check(tags.SetGear(eRoot, new[] { new EquipItem { Id = 3, Slot = (EquipSlot)1, Rarity = 6, Enchant = new ItemEnchant { Level = 15 } } })
+                && tags.ShownMark(eRoot) == "nametag_mark_artifact",
+                $"SetGear to +15 rarity 6 shows {tags.ShownMark(eRoot)}");
+            Check(tags.SetGear(eRoot, System.Array.Empty<EquipItem>()) && tags.ShownMark(eRoot) == null,
+                $"SetGear to empty equips shows {tags.ShownMark(eRoot)}");
+            Check(!tags.SetGear(new Node3D(), System.Array.Empty<EquipItem>()), "a root with no tag took gear");
             var bareEnchant = new Node3D { Name = "Plain" }; var bareEnchantModel = new Node3D { Name = "Model" };
             AddChild(bareEnchant); bareEnchant.AddChild(bareEnchantModel);
             tags.AddPc(bareEnchant, bareEnchantModel, "Model", new FieldAddUser

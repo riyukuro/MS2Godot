@@ -26,7 +26,6 @@ namespace Ms2Godot.Ui;
 /// (<see cref="NametagSymbols.BestEnchant"/>) gives "symbol" = enchant, "grade" = its enchant level and "rank" = its rarity;
 /// setSymbol takes the mark class nametag_mark_&lt;excellent|legendary|artifact&gt; of the rank (4, 5, 6; another rank has no
 /// class, so the mark stays) and the level as its text. Without such an item no symbol is set and m_symbol hides.
-/// STILL-OPEN: another player's line is built from the worn items of its FieldAddUser; a later equipment change is not followed.
 /// </summary>
 public sealed class NameTagSymbolLine
 {

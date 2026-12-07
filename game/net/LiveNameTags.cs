@@ -18,7 +18,7 @@ namespace Ms2Godot.Net;
 /// and its shown flag) with the level for "level" symbols; shown by DisplayFriendlyName. Colour per frame (PC::vfunc_53,
 /// pc.cpp:4455-4466, <see cref="Ms2.Ui.Hud.PcTagColors.Of"/>): NameTagColorPC, NameTagColorMyPC for the local player,
 /// NameTagColorPCHostile for a player the local player's vfunc_122 finds hostile (<see cref="Hostile"/>), NameTagColorParty for
-/// a member of the local player's party. Not ported: the enchant symbol (FUN_141661e40, the equipment's grade).</item>
+/// a member of the local player's party.</item>
 /// <item>Place (UIHudEntity::Entity::vfunc_6 / vfunc_10): the actor's Eff_UI dummy, its screen point in stage units, moved
 /// down by OffsetNpcNametag or OffsetPcNametag and FUN_1412762d0 (the camera-pitch shift); fully opaque up to 700 from the
 /// viewer, fading to 40% at 1500, hidden beyond (m_54) and behind the camera.</item>
@@ -214,6 +214,18 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
     {
         if (root == null || !tags.TryGetValue(root, out var t) || t.Row != null) return false;
         t.Insignia = symbol; t.InsigniaShown = shown;
+        Symbol(t);
+        return true;
+    }
+
+    /// <summary>
+    /// Another PC's worn items changed (PC::vfunc_127 / vfunc_128 -> FUN_141656710 -> FUN_141a60f00, pc.cpp:1458, and
+    /// OnItemUpdate): the enchant insignia reads the updated worn items. False when the player has no tag.
+    /// </summary>
+    public bool SetGear(Node3D root, IEnumerable<Ms2.Net.Packets.EquipItem> equips)
+    {
+        if (root == null || !tags.TryGetValue(root, out var t) || t.Row != null) return false;
+        t.Gear = ShownGear?.Invoke(equips);
         Symbol(t);
         return true;
     }
