@@ -66,6 +66,17 @@ public class DungeonLobbyTests
     }
 
     [Test]
+    public void TheLobbyAndTheMetersAreAlwaysOnDialogs()
+    {
+        // ctors SetFlag(0, 1): UIDungeonLobby @0x140e176a0, UIPartyDPSDialog @0x141a7b050, UIChaosDPSDialog @0x140e05460
+        var book = new PartyBook();
+        var records = new BattleRecordManager();
+        Assert.That(new DungeonLobbyController().AlwaysOn, Is.True, "lobby");
+        Assert.That(new PartyDpsController(book, records).AlwaysOn, Is.True, "party meter");
+        Assert.That(new ChaosDpsController(book, records).AlwaysOn, Is.True, "chaos meter");
+    }
+
+    [Test]
     public void ThePacketSetsTheRoomAndTheSecondValue()
     {
         var c = new DungeonLobbyController();

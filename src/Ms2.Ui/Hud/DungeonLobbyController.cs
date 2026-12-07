@@ -25,6 +25,8 @@ public sealed class DungeonLobbyController : UiController
     protected override string EntityMethod => "alignment";
     /// <summary>GetTypeName (@0x140e178e0, :61).</summary>
     public override string TypeName => "DungeonLobby";
+    /// <summary>UIDungeonLobby's ctor (@0x140e176a0, uidungeonlobby.cpp:50) sets SetFlag(0, 1): an always-on dialog.</summary>
+    public override bool AlwaysOn => true;
 
     /// <summary>m_nRoomId (+0x178) and the second value (+0x17c): <see cref="OnRoomPacket"/> sets them before the dialog opens.</summary>
     public int RoomId { get; private set; }
