@@ -25,6 +25,9 @@ public sealed class AdditionalLevelData
     /// <summary>&lt;Basic maxBuffCount&gt; (m_nMaxBuffCount, additionalactionadditional.cpp:1063; 1 without it, :854): the
     /// overlap cap AdditionalCustomCli's ctor (additionalcli_1.cpp:710) clamps its count to.</summary>
     public uint MaxBuffCount = 1;
+    /// <summary>&lt;Basic tailEffect&gt; (m_nTailEffect, additionalactionadditional.cpp:1087): the Table/tailEffect.xml row a
+    /// PC holding the effect trails (PC::AddAdditionalTailEffect @0x141663ef0, additionalcli_2.cpp:205); 0 for none.</summary>
+    public int TailEffect;
     /// <summary>&lt;Basic eventBuffType&gt; (m_nEventBuffType, :1053): 3 marks the adventure level's current ability
     /// (CAdventureLevelTableHelper::FindCurrent).</summary>
     public uint EventBuffType;
@@ -235,6 +238,7 @@ public sealed class AdditionalLevelData
             lv.CoolDownTime = Xml.Float(basic, "coolDownTime");
             lv.CostumeSetId = Xml.UInt(basic, "costumeSetID");
             if (basic.Attribute("maxBuffCount") != null) lv.MaxBuffCount = Xml.UInt(basic, "maxBuffCount");
+            lv.TailEffect = Xml.Int(basic, "tailEffect");
             lv.EventBuffType = Xml.UInt(basic, "eventBuffType");
             lv.Group = Xml.Int(basic, "group");
             lv.InvokeEvent = Xml.Int(basic, "invokeEvent");

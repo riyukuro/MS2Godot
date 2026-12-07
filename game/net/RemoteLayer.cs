@@ -22,6 +22,8 @@ public sealed partial class RemoteLayer : Node3D
     sealed class Remote
     {
         public RemotePc Pc; public Node3D Root, Visual;
+        /// <summary>The buff list's body (its tails).</summary>
+        public PcBuffBody Body;
         public string Name, Motto;
         /// <summary>The minimap's view of it, made once.</summary>
         public ShownPc Shown;
@@ -1187,11 +1189,12 @@ public sealed partial class RemoteLayer : Node3D
             // FUN_140973680's PC part (additionalcli_2.cpp:1196-1204): the PK field, a map of type 3, or the PC's PvP points
             UpperBar = TargetBar, DuelBar = () => DuelBarOf?.Invoke(),
             OwnerPcOnTargetBar = () => FieldPkMode() != 0 || HitMapType() == 3 || r.Pvp.HasPoint,
-            Body = new PcBuffBody(this, r),
+            Body = r.Body = new PcBuffBody(this, r),
             Stances = stances ??= Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).Stances,
             StanceBar = StanceBarLive, StanceUpperTargetId = UpperTargetLive,
         };
         r.Death.BuffsDisableRevival = () => r.Buffs.IsDisableRevivalHere;
+        pc.BodyShownSet = on => r.Body?.Tails?.Set.SetVisible(on);   // PC::vfunc_23's tail loop (pc.cpp:4647-4653)
         // the HUD entity parts' PC tests, on each change of their inputs (the state change below, the dead flag, a hide
         // reason, a ride on or off, the buff list's hide)
         pc.States.DeadChanged = () => FeedHud(r);
@@ -1359,6 +1362,12 @@ public sealed partial class RemoteLayer : Node3D
 
     /// <summary>The field's RegionSkills node, the effect service the kept actor effects go through.</summary>
     World.RegionSkills RegionFx => GetParent()?.GetNodeOrNull<World.RegionSkills>(RegionSkillsName);
+    /// <summary>The field's effect service (<see cref="RegionFx"/>) for the PCs' tails.</summary>
+    internal World.RegionSkills EffectService => RegionFx;
+    Ms2.Ui.Skills.TailEffectTable tailTable;
+    /// <summary>A PC's tails on this field's effect service, its effects played for <paramref name="casterKind"/>; Table/tailEffect.xml
+    /// is read on the first.</summary>
+    public PcTails NewTails(int casterKind) => new(this, casterKind, tailTable ??= Ms2.Ui.Skills.TailEffectTable.Load(packs));
     static readonly NodePath RegionSkillsName = "RegionSkills";
     static readonly NodePath FieldContentsPath = "FieldContents";
 
@@ -1420,7 +1429,7 @@ public sealed partial class RemoteLayer : Node3D
                 case UserAddedEvent add:
                     if (add.User.User.CharacterId == selfCharacter) break;
                     // a replaced or leaving PC: ~PC frees its kept invincible effect m_n1060 (pc.cpp:764-768)
-                    if (users.Remove(add.User.ObjectId, out var old)) { Hud?.Remove(old.ObjectId); old.Buffs?.ClearAll(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); tags.Remove(old.Root); bars.Remove(old.Root); banners?.Remove(old.ObjectId); old.Death.Free(); FreeRidee(old); old.Pc.Free(); }
+                    if (users.Remove(add.User.ObjectId, out var old)) { Hud?.Remove(old.ObjectId); old.Buffs?.ClearAll(); old.Body?.Tails?.Set.Clear(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); tags.Remove(old.Root); bars.Remove(old.Root); banners?.Remove(old.ObjectId); old.Death.Free(); FreeRidee(old); old.Pc.Free(); }
                     if (old != null) { TargetBar()?.Untrack(old.ObjectId); PcLeft?.Invoke(old.ObjectId); PcDestroyed?.Invoke(old.Name ?? ""); }
                     var added = users[add.User.ObjectId] = Spawn(add.User); UsersSpawned++; ArmCodi();
                     TargetBar()?.Track(added.ObjectId);
@@ -1444,6 +1453,7 @@ public sealed partial class RemoteLayer : Node3D
                         Hud?.Remove(gone.ObjectId);
                         if (gone.Pvp.HasPoint) PvpPcLeft?.Invoke(gone.CharacterId);   // ~PC, pc.cpp:759-761
                         gone.Buffs?.ClearAll();                  // ~AdditionalCliList: the keep effects removed
+                        gone.Body?.Tails?.Set.Clear();           // ~PC's tail loop (pc.cpp:785-789)
                         remoteMagics.Remove(rem.ObjectId);
                         hitEffects.Remove(rem.ObjectId);
                         tags.Remove(gone.Root); bars.Remove(gone.Root); banners?.Remove(gone.ObjectId); gone.Death.Free(); FreeRidee(gone); gone.Pc.Free();

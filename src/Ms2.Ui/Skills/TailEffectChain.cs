@@ -1,0 +1,252 @@
+using System.Numerics;
+
+namespace Ms2.Ui.Skills;
+
+/// <summary>The effect service and scene side of a tail's links (a link is the client's NiNode holding one kept effect).</summary>
+public interface ITailLinks
+{
+    /// <summary>FUN_140acee90's new NiNode under the world effect root (CEffectService::GetLeastLoadedRoot) with the link
+    /// effect kept on it (FUN_1411a49c0, the request's node slot set, SetActor of the owner) and shown or hidden at once
+    /// (FUN_1411a68f0(handle, <paramref name="visible"/>)): the link's id, never 0.</summary>
+    int Spawn(string effect, int ownerId, bool visible);
+    /// <summary>SetWorldTranslate / SetWorldRotate / SetLocalFromWorldTransform: the link's node at <paramref name="at"/> (client
+    /// space), turned by <paramref name="turn"/> radians about +z (right-handed), at <paramref name="scale"/>.</summary>
+    void Place(int link, Vector3 at, float turn, float scale);
+    /// <summary>SetNodeAlpha(node, alpha, false).</summary>
+    void SetAlpha(int link, float alpha);
+    /// <summary>FUN_1411a68f0(handle, visible).</summary>
+    void SetVisible(int link, bool visible);
+    /// <summary>FUN_1411a6060 (the kept effect stopped at once), then DetachFromParent of the node.</summary>
+    void Stop(int link);
+    /// <summary>InsertEffect of <paramref name="effect"/> at <paramref name="at"/> with no rotation and the link's scale, owned
+    /// by nothing.</summary>
+    void InsertAt(string effect, Vector3 at, float scale);
+}
+
+/// <summary>The owner's root (FUN_141b6ef70 of its entity) as the tail reads it each frame, in client space.</summary>
+public readonly record struct TailOwner(int ObjectId, Vector3 Position, float Turn, float Scale);
+
+/// <summary>
+/// CTailEffectObject (taileffectobject.cpp) as CTailEffectObjectFromAdditional makes it (taileffectobjectfromadditional.cpp):
+/// a row of link effects behind the owner, each <see cref="TailEffectData.Distance"/> times the owner's scale behind the one
+/// before it, pulled after it when it falls more than one unit further back.
+/// - <see cref="SetCount"/> (@0x140ad00e0) clamps the wanted count to 0..30; <see cref="Update"/> (@0x140ad0200) adds or
+///   removes links to match it (FUN_140acf820 @0x140acf820), then moves them (FUN_140acf8f0 @0x140acf8f0). An additional
+///   tail's vfunc_1 (@0x140ad5eb0) is false, so a dead owner keeps its links (the default tail's vfunc_1 @0x140ad0250 would
+///   drop them).
+/// - A new link (FUN_140acee90 @0x140acee90) stands spacing behind the last link (or the owner's root when there is none),
+///   along that node's forward axis (ToEulerAnglesXYZ times -57.2957764 into FUN_140a01250: (sin z, -cos z, 0)), with its
+///   rotation and the owner's scale, at the tail's alpha and shown as the tail is.
+/// - A removed link (FUN_140acf570 @0x140acf570) is the last one: its effect stopped, the end effect inserted where it stood
+///   (not when the tail is being destroyed), the node detached.
+/// - The move (FUN_140acf8f0): each link, from the first, against the node before it (the root for the first, the updated
+///   node after that): a link farther than spacing + 1 steps (length - spacing) / spacing * speed toward it, turned to face it
+///   (FUN_140a0b080's z: atan2 of the gap plus 90 degrees, as FromEulerAnglesXYZ(0, 0, -z)), at the owner's scale. The step
+///   is per frame, not per second, as the client's is.
+/// STILL-OPEN: the class 0x6200044 owner's branch (links under the owner's own root, never moved) is not taken: no tail is
+/// made for that class here. The PC's default tail (PC ctor's TailEffectDefaultID 101, PC::SetTailEffect from
+/// AvatarPC, avatarpc.cpp:607) is not ported.
+/// </summary>
+public sealed class TailEffectChain
+{
+    readonly ITailLinks links;
+    TailEffectData data;
+    struct Link { public int Id; public Vector3 At; public float Turn, Scale; }
+    readonly List<Link> list = new();
+    float alpha = 1f;
+    bool visible = true, destroyed;
+    int count;
+
+    public TailEffectChain(ITailLinks links, TailEffectData data)
+    {
+        this.links = links;
+        this.data = data;
+    }
+
+    /// <summary>m_nCount, the wanted link count.</summary>
+    public int Count => count;
+    /// <summary>The links made now.</summary>
+    public int LinkCount => list.Count;
+    public bool Visible => visible;
+    public float Alpha => alpha;
+    /// <summary>A link's place, turn and scale, first link first (for the checks).</summary>
+    public (Vector3 At, float Turn, float Scale) LinkAt(int i) => (list[i].At, list[i].Turn, list[i].Scale);
+
+    /// <summary>SetCount @0x140ad00e0.</summary>
+    public void SetCount(int n) => count = Math.Clamp(n, 0, 30);
+
+    /// <summary>FUN_140ad01d0 @0x140ad01d0: the count 0 and every link removed.</summary>
+    public void Clear()
+    {
+        count = 0;
+        RemoveAll();
+    }
+
+    /// <summary>~CTailEffectObject @0x140acee20: m_bDestroyed set, then FUN_140ad01d0 (the links go without their end effects).</summary>
+    public void Destroy()
+    {
+        destroyed = true;
+        Clear();
+    }
+
+    /// <summary>Update @0x140ad0200 for an additional tail (vfunc_1 false).</summary>
+    public void Update(in TailOwner owner)
+    {
+        if (data == null) return;
+        bool grow = count > list.Count;
+        int steps = Math.Abs(count - list.Count);
+        for (int i = 0; i < steps; i++)
+        {
+            if (grow) Append(owner);
+            else RemoveLast();
+        }
+        Follow(owner);
+    }
+
+    /// <summary>FUN_140acfda0 (show) / FUN_140acfeb0 (hide): nothing when already so.</summary>
+    public void SetVisible(bool on)
+    {
+        if (visible == on) return;
+        visible = on;
+        foreach (var l in list) links.SetVisible(l.Id, on);
+    }
+
+    /// <summary>SetAlpha @0x140acffc0: nothing when nearly equal (IsNearlyEqual, 1e-6).</summary>
+    public void SetAlpha(float a)
+    {
+        if (MathF.Abs(alpha - a) <= 1e-6f) return;
+        alpha = a;
+        foreach (var l in list) links.SetAlpha(l.Id, a);
+    }
+
+    /// <summary>The client's forward axis of a turn (FUN_140a01250: (sin z, -cos z, 0)).</summary>
+    public static Vector3 Forward(float turn) => new(MathF.Sin(turn), -MathF.Cos(turn), 0f);
+
+    void Append(in TailOwner owner)
+    {
+        float spacing = data.Distance * owner.Scale;
+        int id = links.Spawn(data.EffectPath, owner.ObjectId, visible);
+        Vector3 basePos = owner.Position;
+        float baseTurn = owner.Turn;
+        if (list.Count > 0)
+        {
+            var last = list[^1];
+            basePos = last.At;
+            baseTurn = last.Turn;
+        }
+        var l = new Link { Id = id, At = basePos + Forward(baseTurn) * spacing * -1f, Turn = baseTurn, Scale = owner.Scale };
+        links.Place(id, l.At, l.Turn, l.Scale);
+        links.SetAlpha(id, alpha);
+        list.Add(l);
+    }
+
+    void RemoveLast()
+    {
+        if (list.Count == 0) return;
+        var l = list[^1];
+        links.Stop(l.Id);
+        if (!destroyed && data != null) links.InsertAt(data.EndEffectPath, l.At, l.Scale);
+        list.RemoveAt(list.Count - 1);
+    }
+
+    /// <summary>FUN_140acf7b0 @0x140acf7b0.</summary>
+    void RemoveAll()
+    {
+        for (int i = list.Count; i > 0; i--) RemoveLast();
+    }
+
+    void Follow(in TailOwner owner)
+    {
+        float dist = data.Distance * owner.Scale;
+        float speed = data.Speed;
+        Vector3 prev = owner.Position;
+        for (int i = 0; i < list.Count; i++)
+        {
+            var cur = list[i];
+            var gap = prev - cur.At;
+            float length = gap.Length();
+            if (dist - length >= -1f) { prev = cur.At; continue; }
+            var dir = gap / length;
+            float step = (length - dist) / dist * speed;
+            cur.Turn = MathF.Atan2(gap.Y, gap.X) + MathF.PI / 2f;
+            cur.At += dir * step;
+            cur.Scale = owner.Scale;
+            list[i] = cur;
+            links.Place(cur.Id, cur.At, cur.Turn, cur.Scale);
+            prev = cur.At;
+        }
+    }
+}
+
+/// <summary>
+/// PC::m_mapTail1280, the PC's tails from its additional effects by effect id (pc.cpp):
+/// - <see cref="Add"/>: AddAdditionalTailEffect @0x141663ef0 (:2422-2437): nothing without the level's tail row or when the
+///   id has one; else a new tail at the effect's overlap count.
+/// - <see cref="SetCount"/>: FUN_1416640d0 (:2440-2446), the modify's new overlap count.
+/// - <see cref="Remove"/>: RemoveAdditionalTailEffect @0x141664160 (:2449-2458): FUN_140ad01d0 and the entry gone.
+/// - <see cref="Update"/>: PC::Update's loop (:4480-4484); <see cref="SetAlpha"/>: vfunc_42's (:4564-4568);
+///   <see cref="SetVisible"/>: vfunc_23's (!hidden, :4647-4653); <see cref="Clear"/>: ~PC's (:785-789).
+/// </summary>
+public sealed class BuffTailSet
+{
+    readonly ITailLinks links;
+    readonly Func<int, TailEffectData> rowOf;
+    readonly Dictionary<uint, TailEffectChain> tails = new();
+    float alpha = 1f;
+    bool visible = true;
+
+    public BuffTailSet(ITailLinks links, Func<int, TailEffectData> rowOf)
+    {
+        this.links = links;
+        this.rowOf = rowOf;
+    }
+
+    public int Count => tails.Count;
+    public TailEffectChain Of(uint additionalId) => tails.GetValueOrDefault(additionalId);
+
+    public void Add(uint additionalId, int tailId, int overlapCount)
+    {
+        if (tailId == 0 || rowOf(tailId) is not { } row || tails.ContainsKey(additionalId)) return;
+        var t = new TailEffectChain(links, row);
+        // a tail made while the PC is faded or hidden: the client's new tail starts at 1 and shown and takes the PC's alpha and
+        // hide on the next vfunc_42 / vfunc_23; the port hands the last ones on at once
+        t.SetAlpha(alpha);
+        t.SetVisible(visible);
+        t.SetCount(overlapCount);
+        tails[additionalId] = t;
+    }
+
+    public void SetCount(uint additionalId, int overlapCount)
+    {
+        if (tails.TryGetValue(additionalId, out var t)) t.SetCount(overlapCount);
+    }
+
+    public void Remove(uint additionalId)
+    {
+        if (!tails.Remove(additionalId, out var t)) return;
+        t.Clear();
+    }
+
+    public void Update(in TailOwner owner)
+    {
+        foreach (var t in tails.Values) t.Update(owner);
+    }
+
+    public void SetAlpha(float a)
+    {
+        alpha = a;
+        foreach (var t in tails.Values) t.SetAlpha(a);
+    }
+
+    public void SetVisible(bool on)
+    {
+        visible = on;
+        foreach (var t in tails.Values) t.SetVisible(on);
+    }
+
+    public void Clear()
+    {
+        foreach (var t in tails.Values) t.Clear();
+        tails.Clear();
+    }
+}

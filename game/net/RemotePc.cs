@@ -633,7 +633,7 @@ public sealed partial class RemotePc : IRemotePc
     /// StateDead::vfunc_4's body part (statedead.cpp:107-146) for another PC: the revive in place (<paramref name="inPlace"/>)
     /// shows the body (vfunc_23(0)) and plays MODEPVP_DEAD (0x40) entry <paramref name="reviveAnim"/> once (PlayAnimation
     /// with rate 1); the normal death hides the body (vfunc_23(1): the entity's IsVisible cleared) and plays DEAD (0x34,
-    /// vfunc_123); both then turn the shadow off (vfunc_31(false)). STILL-OPEN: vfunc_23's tails are not ported.
+    /// vfunc_123); both then turn the shadow off (vfunc_31(false)). vfunc_23's tail loop runs through <see cref="BodyShownSet"/>.
     /// </summary>
     public void EnterDead(bool inPlace, int reviveAnim)
     {
@@ -656,7 +656,11 @@ public sealed partial class RemotePc : IRemotePc
     public void SetBodyShown(bool shown)
     {
         if (Visual.Visible != shown) Visual.Visible = shown;
+        BodyShownSet?.Invoke(shown);
     }
+
+    /// <summary>The rest of PC::vfunc_23(!shown) (pc.cpp:4640-4653): the tails shown or hidden.</summary>
+    public System.Action<bool> BodyShownSet;
 
     /// <summary>PCBase m_unk_c08, the hide reasons (bit 2: a hideRider mount).</summary>
     int hideReasons;

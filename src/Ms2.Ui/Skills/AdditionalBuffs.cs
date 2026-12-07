@@ -221,6 +221,14 @@ public interface IBuffBody
     /// <summary>PCBase::vfunc_52 (pcbase.cpp:1064-1081): the list's scale multiplier is the actor's m_fScaleA8, and the actor's
     /// scale eases to it over <paramref name="dt"/> (<see cref="BuffScale.Ease"/>); the Run_ rate (vfunc_97) follows the target.</summary>
     void SetScale(float multiplier, float dt);
+    /// <summary>PC::AddAdditionalTailEffect @0x141663ef0 (pc.cpp:2422-2437): the PC's tail of Table/tailEffect.xml row
+    /// <paramref name="tailId"/> for effect <paramref name="additionalId"/> at <paramref name="overlapCount"/> links (nothing
+    /// when the id has one). None by default (an owner that is not a PC).</summary>
+    void AddTail(uint additionalId, int tailId, int overlapCount) { }
+    /// <summary>PC::FUN_1416640d0 (:2440-2446): the effect's tail takes the new overlap count.</summary>
+    void SetTailCount(uint additionalId, int overlapCount) { }
+    /// <summary>PC::RemoveAdditionalTailEffect @0x141664160 (:2449-2458): the effect's tail cleared and dropped.</summary>
+    void RemoveTail(uint additionalId) { }
 }
 
 /// <summary>The actor scale easing of PCBase::vfunc_52 (pcbase.cpp:1064-1081).</summary>
@@ -1027,6 +1035,7 @@ public sealed class AdditionalBuffList
         if (OwnerIsMyPc) StartStance(b);
         StartIfNotListed(b);
         AddBuffUI(b);
+        if (b.LevelData.TailEffect != 0 && Body is { IsPc: true } pc) pc.AddTail(b.Id, b.LevelData.TailEffect, b.OverlapCount);   // (additionalcli_2.cpp:205-206)
         if (OwnerIsMyPc) OwnEffectAdded?.Invoke((int) b.Id, b.Level);   // CGuildManager FUN_1413bce40 (additionalcli_2.cpp:216)
         Strip?.QueueSlotRefresh(0xd);
         if (b.LevelData.ShieldUiType != 0) KeepShield(b);
@@ -1042,6 +1051,7 @@ public sealed class AdditionalBuffList
         map.Remove(key);
         Bump();
         RemoveBuffUI(b);
+        if (b.LevelData.TailEffect != 0 && Body is { IsPc: true } pc) pc.RemoveTail(b.Id);   // (additionalcli_2.cpp:255-256)
         Strip?.QueueSlotRefresh(0xd);
         if (b.LevelData.ShieldUiType != 0 && ShieldBuff == b) ShieldBuff = null;     // (:269-273), after RemoveBuffUI
         dirty = true;   // SetDirty (:274)
@@ -1105,6 +1115,7 @@ public sealed class AdditionalBuffList
         {
             StartIfNotListed(b);
             UpdateBuffUI(b);
+            if (b.LevelData.TailEffect != 0 && Body is { IsPc: true } pc) pc.SetTailCount(b.Id, b.OverlapCount);   // (additionalcli_2.cpp:294-295)
             if (OwnerIsMyPc)
             {
                 OwnEffectAdded?.Invoke((int) b.Id, b.Level);   // CGuildManager FUN_1413bce40 (additionalcli_2.cpp:301)
@@ -1140,6 +1151,15 @@ public sealed class AdditionalBuffList
     /// <summary>The effects went with the field (the client's MyPC and its list are made anew in the next field, whose entry list
     /// plays no start effect): the keep effect ids are forgotten, not stopped, and the next update keeps them anew; the stun
     /// is cleared as the new list's is.</summary>
+    /// <summary>The held effects' tails made again on a new body (the next field's PC, whose list's entries each run
+    /// AdditionalCliList::Add's AddAdditionalTailEffect, additionalcli_2.cpp:205-206).</summary>
+    public void AddHeldTails()
+    {
+        if (Body is not { IsPc: true } pc) return;
+        foreach (var b in map.Values)
+            if (b.LevelData?.TailEffect is int t && t != 0) pc.AddTail(b.Id, t, b.OverlapCount);
+    }
+
     public void ForgetEffects()
     {
         foreach (var b in map.Values) b.KeepEffect = 0;

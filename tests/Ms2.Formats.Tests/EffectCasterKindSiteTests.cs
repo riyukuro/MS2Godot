@@ -67,6 +67,10 @@ public class EffectCasterKindSiteTests
             "the magic owner's path segment effects (CMagic::FUN_141462900, magicdata.cpp:1287-1305): ownRayEffects 1, remoteRayEffects 3, the npc magics' by their owner's NpcLayer.CasterKind"),
         new("net/RemoteLayer.Magics.cs", "shown.Add((e.Key, fx.SpawnOn(e.File, layer.NodeOf(e.TargetId), casterKind)", "casterKind",
             "the magic owner's target keep effect on its target (CMagic::FUN_141464b40, magicdata.cpp:2150: FUN_141bd19d0 of the owner): ownTargetKeepEffects 1, remoteTargetKeepEffects 3, the npc magics' by their owner's NpcLayer.CasterKind"),
+        new("net/PcTails.cs", "h = fx.SpawnOn(effect, node, casterKind)", "casterKind",
+            "a PC's additional tail link (CTailEffectObject FUN_140acee90 @0x140acee90: SetActor of the owner PC): the own PC 1, another PC 3, from PcBuffBody / OwnBody.AddTail"),
+        new("net/PcTails.cs", "fx.Insert(effect, new Xform(new Vec3(at.X, at.Y, at.Z), Xform.Identity.R, scale), true, 0, casterKind)", "casterKind",
+            "a tail link's end effect where it stood (FUN_140acf570 @0x140acf570): the owner PC's kind as the link's"),
         // other PCs: PCBase::vfunc_58 3
         // a mount's loopEffect: Ridee::vfunc_12 (@0x141704c80, ridee.cpp:527-534) passes GetObjectKind of the ridee, which
         // Ridee::vfunc_58 (ridee.cpp:539-545) takes from its rider (the own PC 1, another PC 3)

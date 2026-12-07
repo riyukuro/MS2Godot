@@ -528,6 +528,12 @@ public partial class LiveSession : Node
 
     /// <summary>The own PC's body as its buff list's alpha pass sets it (the list's Body).</summary>
     public Ms2.Ui.Skills.IBuffBody OwnBuffBody => ownBuffBody ??= new OwnBody(this);
+    /// <summary>The own PC's tails (PC::m_mapTail1280), made with the first; they go with the field's PC (~PC).</summary>
+    PcTails ownTails;
+    /// <summary>The field went: the next field's PC makes the held effects' tails again.</summary>
+    bool ownTailsAgain;
+    /// <summary>The own PC's tails (for the checks); null before the first.</summary>
+    internal PcTails OwnTails => ownTails;
     Ms2.Ui.Skills.IBuffBody ownBuffBody;
 
     sealed class OwnBody : Ms2.Ui.Skills.IBuffBody
@@ -543,8 +549,25 @@ public partial class LiveSession : Node
         public void SetHideReason3(bool on) => P?.SetHideReason(RemoteLayer.BuffHideReason, on);
         // GameObject::vfunc_42 / PC::vfunc_42 (gameobject.cpp:885, pc.cpp:4546): the PC's own node and its equipment; the ridee is
         // its own object and keeps its alpha
-        public void SetAlpha(float alpha) => NodeFade.Set(P?.Visual, alpha, true);
+        public void SetAlpha(float alpha)
+        {
+            NodeFade.Set(P?.Visual, alpha, true);
+            s.ownTails?.Set.SetAlpha(alpha);   // PC::vfunc_42's tail loop (pc.cpp:4564-4568)
+        }
         public void SetListHidden(bool hidden) { if (P is { } p) p.BuffHidden = hidden; }
+        public void AddTail(uint additionalId, int tailId, int overlapCount)
+        {
+            if (s.ownTails == null)
+            {
+                if (s.remote == null || P is not { } p) return;
+                s.ownTails = s.remote.NewTails(Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+                s.ownTails.Set.SetVisible(p.Visual?.Visible ?? true);
+                p.BodyShownSet = on => s.ownTails?.Set.SetVisible(on);   // PC::vfunc_23's tail loop (pc.cpp:4647-4653)
+            }
+            s.ownTails.Set.Add(additionalId, tailId, overlapCount);
+        }
+        public void SetTailCount(uint additionalId, int overlapCount) => s.ownTails?.Set.SetCount(additionalId, overlapCount);
+        public void RemoveTail(uint additionalId) => s.ownTails?.Set.Remove(additionalId);
         public bool IsBattleRiding => P?.Mount?.Data.Type == Ms2.Ui.RideOff.TypeBattle;   // PCBase::IsBattleRiding (pcbase.cpp:3182-3187)
         float ratio = 1f;
         public void SetScale(float multiplier, float dt)
@@ -621,6 +644,8 @@ public partial class LiveSession : Node
         var list = OwnBuffList;
         list?.SumIfDirty();
         list?.UpdateBody((float)GetProcessDeltaTime());   // FUN_140972770 (additionalcli_2.cpp:453): the body alpha, hide reason 3 and the name tag
+        if (ownTailsAgain && remote != null && player != null && IsInstanceValid(player)) { ownTailsAgain = false; list?.AddHeldTails(); }
+        if (ownTails != null && player != null && IsInstanceValid(player)) ownTails.Tick(player.Visual, SelfObjectId);   // PC::Update's tail loop (pc.cpp:4478-4484)
         if (player == null || !IsInstanceValid(player) || Me.DeathOnlyStates || OwnBuffStun() is not { } s || !OwnStunMayEnter()) return;
         list?.LatchStun(s.Stun);   // :829
         // :831 vfunc_59(0x12): riding, it goes to the ridee, which has no StateStun (pcbase.cpp:1107-1110,
@@ -2685,7 +2710,7 @@ public partial class LiveSession : Node
         // updates on the map's unload (worldservice_1.cpp:10021)
         // the field's effects go with it: the own buffs' keep effect ids are forgotten, kept anew in the next field; the own
         // removes still queued play their held stop effects first, in this field (its effect ids are its own)
-        field.TreeExiting += () => { if (remote == layer) layer.OwnRemovals.FieldLeft(); if (remote == layer) { remote = null; PcHud.Clear(); mentoring?.ClearRoles(); } guide?.StopAndUpdate(); OwnBuffList?.ForgetEffects(); TargetBar?.UntrackAll(); };
+        field.TreeExiting += () => { if (remote == layer) layer.OwnRemovals.FieldLeft(); if (remote == layer) { remote = null; PcHud.Clear(); mentoring?.ClearRoles(); } guide?.StopAndUpdate(); OwnBuffList?.ForgetEffects(); ownTails = null; ownTailsAgain = true; TargetBar?.UntrackAll(); };
         AddReactorLayer(field, builder);
         // the field is whole: the entry's answer (the login's comes through the flow as well; only one goes out)
         field.Loaded += FieldLoaded;

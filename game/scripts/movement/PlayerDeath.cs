@@ -37,7 +37,7 @@ public partial class Player
     /// field camera keeps following the player's position (Field.UpdateCamera) with the body hidden, and zoom and rotation
     /// stay live.
     /// Both cases turn the shadow off (vfunc_31(false)); leaving StateDead turns it on (StateDead::vfunc_5, statedead.cpp:182).
-    /// STILL-OPEN: vfunc_23's tails and random target effect are not hidden. The live session (LiveSession.OwnDeathState) raises the guide trigger for a revival-blocked death and plays the MyPC death effect:
+    /// STILL-OPEN: vfunc_23's random target effect is not hidden (its tails are, <see cref="BodyShownSet"/>). The live session (LiveSession.OwnDeathState) raises the guide trigger for a revival-blocked death and plays the MyPC death effect:
     /// dead_Start_MyPC once at the body's place, dead_Start_MyPC_PvP (in place) kept on the body until <see cref="DeadExit"/>.
     /// </summary>
     public void EnterDead(bool reviveInPlace, int reviveAnim)
@@ -96,7 +96,11 @@ public partial class Player
     void SetBodyShown(bool shown)
     {
         if (Visual != null && Visual.Visible != shown) Visual.Visible = shown;
+        BodyShownSet?.Invoke(shown);
     }
+
+    /// <summary>The rest of PC::vfunc_23(!shown) (pc.cpp:4640-4653): the tails shown or hidden.</summary>
+    public Action<bool> BodyShownSet;
 
     /// <summary>PC::vfunc_23(!shown) from a state of the own pc (StateTaxiCall's 0x67 hide and its vfunc_5 show,
     /// statetaxicalldata.cpp:268, @0x1417fd600).</summary>

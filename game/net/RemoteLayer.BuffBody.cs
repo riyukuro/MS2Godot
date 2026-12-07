@@ -22,7 +22,24 @@ public sealed partial class RemoteLayer
             r.Pc.SetHideReason(BuffHideReason, on);
             layer.tags.SetHidden(r.Root, r.Pc.BarCulled);
         }
-        public void SetAlpha(float alpha) => NodeFade.Set(r.Visual, alpha, true);
+        public void SetAlpha(float alpha)
+        {
+            NodeFade.Set(r.Visual, alpha, true);
+            Tails?.Set.SetAlpha(alpha);   // PC::vfunc_42's tail loop (pc.cpp:4564-4568)
+        }
+        /// <summary>PC::m_mapTail1280, made with the first tail.</summary>
+        public PcTails Tails;
+        public void AddTail(uint additionalId, int tailId, int overlapCount)
+        {
+            if (Tails == null)
+            {
+                Tails = layer.NewTails(Ms2.Audio.SoundMusicEffectState.CasterOtherPc);
+                Tails.Set.SetVisible(r.Visual.Visible);
+            }
+            Tails.Set.Add(additionalId, tailId, overlapCount);
+        }
+        public void SetTailCount(uint additionalId, int overlapCount) => Tails?.Set.SetCount(additionalId, overlapCount);
+        public void RemoveTail(uint additionalId) => Tails?.Set.Remove(additionalId);
         public bool IsBattleRiding => r.Ridee?.Mount?.Data.Type == Ms2.Ui.RideOff.TypeBattle;   // PCBase::IsBattleRiding (pcbase.cpp:3182-3187)
         public void SetListHidden(bool hidden)
         {
