@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using Ms2.Net.Packets;
+using Ms2.Ui.Shop;
 
 namespace Ms2.Ui.Hud;
 
@@ -13,11 +14,13 @@ public sealed class AdPushEntityLimitedBundle
 {
     public const int EntityKind = 1;
 
-    public AdPushEntityLimitedBundle(int id, MeratProduct product, bool minimized = false)
+    public AdPushEntityLimitedBundle(int id, MeratProduct product, bool minimized = false, int index = 0, int groupSize = 1)
     {
         Id = id;
         Product = product ?? throw new ArgumentNullException(nameof(product));
         Minimized = minimized;
+        Index = index;
+        GroupSize = groupSize;
     }
 
     public int Id { get; }
@@ -25,6 +28,10 @@ public sealed class AdPushEntityLimitedBundle
     public bool IsTick => true;
     public MeratProduct Product { get; private set; }
     public bool Minimized { get; private set; }
+    /// <summary>m_n4c: position index within the pushed bundle batch (unit_140e3efd0_uiadpushdialog.cpp:451).</summary>
+    public int Index { get; }
+    /// <summary>m_n50: total bundles in the pushed batch (:450).</summary>
+    public int GroupSize { get; }
     public long EndTime { get; private set; }
     public bool ShowRemain { get; private set; }
     public string RemainText { get; private set; } = "";
@@ -74,7 +81,7 @@ public sealed class AdPushEntityLimitedBundle
         if (item?.Premium == null || Product.Premium == null) return false;
         if (Product.Premium.Id != item.Premium.Id) return false;
         Product = item;
-        if (item.Premium.LimitCount > 0 && item.Premium.RemainCount <= 0)
+        if (MeratProductRules.IsSoldOut(item.Premium))
         {
             Remove();
             return true;
@@ -148,6 +155,10 @@ public sealed class AdPushDialogController : UiController
 
     /// <summary>Current server time in unix seconds.</summary>
     public Func<long> ServerTime = () => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    /// <summary>Whether the local player is ready (MyPC::FUN_14123bea0, unit_140e3efd0_uiadpushdialog.cpp:492).</summary>
+    public Func<bool> LocalPlayerReady;
+    /// <summary>Optional CMeratMarketMan::IsPushableProduct gate (unit_140e3efd0_uiadpushdialog.cpp:441-446).</summary>
+    public Func<MeratProduct, bool> CanPush;
     /// <summary>Requests limited ad list on open (SendMeretMarketMode103(1), :236).</summary>
     public Action RequestAdList;
     /// <summary>Raised when an entity activates and is ready to show its badge or maximized offer dialog.</summary>
@@ -163,15 +174,20 @@ public sealed class AdPushDialogController : UiController
         Refresh(FlagLoaded);
     }
 
-    /// <summary>UIAdPushDialog::AddBundle (@0x140e40790, :437-456): registers a limited bundle deduplicated by product id.</summary>
-    public AdPushEntityLimitedBundle AddBundle(MeratProduct product, bool minimized = false)
+    /// <summary>UIAdPushDialog::AddBundle (@0x140e406c0, :437-456): registers a limited bundle deduplicated by product id.</summary>
+    public AdPushEntityLimitedBundle AddBundle(MeratProduct product, bool minimized = false) =>
+        AddBundle(product, 0, 1, minimized);
+
+    /// <summary>UIAdPushDialog::AddBundle (@0x140e406c0, :437-456): registers a limited bundle (type 3) deduplicated by product id.</summary>
+    public AdPushEntityLimitedBundle AddBundle(MeratProduct product, int index, int groupSize, bool minimized = false)
     {
-        if (product?.Premium == null) return null;
-        int sn = product.Premium.Id;
+        if (product is not { Kind: 0, Premium: { Type: 3 } prem }) return null;
+        if (CanPush != null && !CanPush(product)) return null;
+        int sn = prem.Id;
         if (sn > 0 && !productIds.Add(sn)) return null;
 
         int id = nextEntityId++;
-        var entity = new AdPushEntityLimitedBundle(id, product, minimized);
+        var entity = new AdPushEntityLimitedBundle(id, product, minimized, index, groupSize);
         entity.Expired += OnEntityExpired;
         pending[id] = entity;
         if ((RefreshFlags & AllReadyFlags) == AllReadyFlags)
@@ -183,6 +199,8 @@ public sealed class AdPushDialogController : UiController
     public bool Refresh(uint flags)
     {
         RefreshFlags |= flags;
+        if ((RefreshFlags & FlagLocalPc) == 0 && LocalPlayerReady?.Invoke() == true)
+            RefreshFlags |= FlagLocalPc;
         if ((RefreshFlags & AllReadyFlags) < AllReadyFlags) return false;
         if (pending.Count == 0) return true;
 

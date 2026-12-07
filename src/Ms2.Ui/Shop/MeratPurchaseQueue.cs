@@ -18,6 +18,7 @@ public sealed class MeratPurchaseQueue
     public sealed class Pending
     {
         public MeretMarketBuy Buy;
+        public MeratProduct Product; // CPendingBuyBase::m_spItem (meratmarketman.cpp:2633)
         public string Name = "";
         public int Premium;         // vfunc_5: a premium (shop) product
         public int PayType;         // vfunc_3

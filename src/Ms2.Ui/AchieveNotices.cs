@@ -55,6 +55,8 @@ public sealed class AchieveNotices
     /// <summary>FindMainPlayerInfo(0x4e5f) is not null: OnPacket calls FUN_1419f0bb0 only then, so without the window the
     /// trophy's last line percentage stays.</summary>
     public Func<bool> HasPlayerInfo = () => true;
+    /// <summary>CMeratMarketMan::PushAdProducts(achieveId, grade) (achievemanager.cpp:569): runs before the type-8 early return.</summary>
+    public Action<int, int> PushAdProducts;
     /// <summary>NotifySystem::Post(NotifyClearAchieve(id)): the clear's listeners (UIDynamicActionDialog::FUN_14192c660
     /// refreshes; CQuestManager::FUN_1416ca780 marks the available quests dirty, which the port computes on its own).</summary>
     public event Action<int> Cleared;
@@ -70,6 +72,7 @@ public sealed class AchieveNotices
         if (a == null) return;
         int grade = a.State != 3 ? a.CurGrade - 1 : a.CurGrade;
         if (grade < 1) grade = 1;
+        PushAdProducts?.Invoke(a.Id, grade);                       // achievemanager.cpp:569
         if (a.Data.Type == 8) return;
         Toasts()?.ShowAchieve(Texts.Name(a.Id), a.Data.IconPath, a.Data.Type);
         // pData->GetGrade(nGrade)->m_reward: the grade is the trophy's own; a missing grade reads as no reward here

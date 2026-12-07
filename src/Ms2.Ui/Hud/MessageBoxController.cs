@@ -256,6 +256,14 @@ public sealed class MessageBoxController : UiController
     /// <summary>Feature 0x61 (FillObj's rbmerat member).</summary>
     public bool RbMerat;
 
+    /// <summary>s_143af3ba8 (uimessagebox.cpp:62): opening / closing a "gameexit" box ref-counts UIBannerAdvertisingDialog (0x4eca).</summary>
+    public const string GameExitTag = "gameexit";
+
+    /// <summary>UIBannerAdvertisingDialog::FUN_141031260 (AddRefShow, uimessagebox.cpp:747-749) when a "gameexit" box opens.</summary>
+    public Action ShowBannerAdvertising;
+    /// <summary>UIBannerAdvertisingDialog::FUN_1410312d0 (ReleaseHide, uimessagebox.cpp:775-777) when a "gameexit" box closes.</summary>
+    public Action HideBannerAdvertising;
+
     /// <summary>HandleGameexitButton @0x1419fb480, button 0: SendRequestQuitAndDisconnect, then PostQuitMessage(0).</summary>
     public event Action GameExit;
 
@@ -453,14 +461,16 @@ public sealed class MessageBoxController : UiController
         return box.Callback != null && data.Callback != null && box.Callback == data.Callback;
     }
 
-    /// <summary>FUN_1419f8ec0: the layer comes to the front, the box's sound plays, FillObj goes to the movie's open, and the
-    /// layer shows.</summary>
+    /// <summary>FUN_1419f8ec0: the layer comes to the front, the box's sound plays, "gameexit" ref-counts the banner
+    /// advertising dialog (uimessagebox.cpp:745-750), FillObj goes to the movie's open, and the layer shows.</summary>
     void Open(MessageBoxData box)
     {
         count = 1;
         data = box;
         if (box.Sound.Length > 0) PlaySound(box.Sound);
         if (data == null) return;
+        if (string.Equals(data.Extra, GameExitTag, StringComparison.Ordinal))
+            ShowBannerAdvertising?.Invoke();
         Host.Invoke(Host.Entity, "open", data.FillObj(MessageBoxQueue.AllModaless(), RbMerat, Host.Model));
         SetShown(true);
     }
@@ -487,7 +497,7 @@ public sealed class MessageBoxController : UiController
         if (!MessageBoxQueue.AllModaless() || !data.Modaless) KeyInput.Attack(release, TypeId);
     }
 
-    /// <summary>ResetAfterClose @0x1419f9110.</summary>
+    /// <summary>ResetAfterClose @0x1419f9110: hides, releases the banner advertising ref for "gameexit" (uimessagebox.cpp:773-778), and resets.</summary>
     void ResetAfterClose()
     {
         if (!IsIdle)
@@ -495,6 +505,8 @@ public sealed class MessageBoxController : UiController
             SetShown(false);
             PlaySound("dialog_close");
         }
+        if (data != null && string.Equals(data.Extra, GameExitTag, StringComparison.Ordinal))
+            HideBannerAdvertising?.Invoke();
         data?.ReleaseItems(Host?.Model);     // the record's last reference goes with m_data (~CMsgBoxDataItem's DestroyItemInfoSlot)
         data = null;
         count = 0;

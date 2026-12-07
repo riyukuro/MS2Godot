@@ -279,17 +279,18 @@ public sealed class BannerAdvertisingTests
         Assert.That(ctrl.ImagePath, Is.EqualTo(BannerImages.BannerPath(url1)));
 
         // Re-SetBanner unsubscribes from prior pending URL, and ReleaseHide calls Close() before HideRequested
-        string afterFirst = ctrl.ImagePath;
         ctrl.HideRequested = () =>
         {
-            // If Close() ran first, Ready is already unsubscribed before HideRequested unloads the host
+            // If Close() ran first, Ready is already unsubscribed and display state cleared before HideRequested unloads host
             images.Completed(BannerAdvertisingDialogController.UgcKind, url2, true);
-            unsubscribedBeforeHide = ctrl.ImagePath == afterFirst;
+            unsubscribedBeforeHide = ctrl.ImagePath.Length == 0 && ctrl.PendingUrl.Length == 0;
         };
         ctrl.SetBanner(url2, "https://example.com/t2");
         ctrl.ReleaseHide();
         Assert.That(unsubscribedBeforeHide, Is.True, "Close() must run before HideRequested unloads host");
-        Assert.That(ctrl.ImagePath, Is.EqualTo(afterFirst));
+        Assert.That(ctrl.ImagePath, Is.Empty);
+        Assert.That(ctrl.PendingUrl, Is.Empty);
+        Assert.That(ctrl.Link, Is.Empty);
     }
 
     [Test]
@@ -302,5 +303,206 @@ public sealed class BannerAdvertisingTests
         cache.Clear();
         Assert.That(cache.Count, Is.EqualTo(0));
         Assert.That(evicted, Is.EquivalentTo(new[] { "a", "b" }));
+    }
+}
+
+[NonParallelizable]
+[DataFixture]
+public sealed class BannerAdvertisingMessageBoxTests
+{
+    [Test, GameData]
+    public void GameExitMessageBox_RefCountsBannerAdvertisingOnOpenReplaceAndClose()
+    {
+        var m = HudTests.Model();
+        int shows = 0, hides = 0;
+        var banner = new BannerAdvertisingDialogController
+        {
+            ShowRequested = () => shows++,
+            HideRequested = () => hides++,
+        };
+        var boxCtrl = new MessageBoxController
+        {
+            ShowBannerAdvertising = banner.AddRefShow,
+            HideBannerAdvertising = banner.ReleaseHide,
+        };
+
+        var prevLayer = MessageBoxQueue.Layer;
+        try
+        {
+            var host = HudTests.Load(boxCtrl, m);
+            Assert.That(host.RT.Errors, Is.Empty);
+            MessageBoxQueue.Layer = boxCtrl;
+
+            // Non-"gameexit" box never touches BannerAdvertising.
+            MessageBoxQueue.Show(MessageBoxQueue.Create(0, "Plain notice", null, "other"));
+            Assert.That((banner.RefCount, shows, hides), Is.EqualTo((0, 0, 0)));
+            MessageBoxQueue.Next();
+            Assert.That((banner.RefCount, shows, hides), Is.EqualTo((0, 0, 0)));
+
+            // Opening a "gameexit" box (uimessagebox.cpp:747) calls AddRefShow -> RefCount 1, ShowRequested once.
+            MessageBoxQueue.Show(MessageBoxQueue.Create(0x17, "Exit game?", null, MessageBoxController.GameExitTag));
+            Assert.That((banner.RefCount, shows, hides), Is.EqualTo((1, 1, 0)));
+
+            // Replacing it with another box closes current (ResetAfterClose :775 -> ReleaseHide -> RefCount 0, HideRequested once)
+            // and pushes "gameexit" back to the queue.
+            MessageBoxQueue.Show(MessageBoxQueue.Create(0, "Interrupting notice", null, "interrupt"));
+            Assert.That((banner.RefCount, shows, hides), Is.EqualTo((0, 1, 1)));
+
+            // Closing the interrupting box re-opens "gameexit" from the queue -> AddRefShow -> RefCount 1, ShowRequested twice.
+            MessageBoxQueue.Next();
+            Assert.That((banner.RefCount, shows, hides), Is.EqualTo((1, 2, 1)));
+
+            // Composing with an external holder keeps banner open when "gameexit" closes.
+            banner.AddRefShow();
+            Assert.That(banner.RefCount, Is.EqualTo(2));
+            MessageBoxQueue.Next();
+            Assert.That((banner.RefCount, shows, hides), Is.EqualTo((1, 2, 1)));
+
+            banner.ReleaseHide();
+            Assert.That((banner.RefCount, shows, hides), Is.EqualTo((0, 2, 2)));
+        }
+        finally
+        {
+            MessageBoxQueue.Clear(0);
+            MessageBoxQueue.Layer = prevLayer;
+        }
+    }
+
+    [Test, GameData]
+    public void GameExitMessageBox_EarlyCloseResetsPendingUrlSoSecondOpenLoadsBanner()
+    {
+        var m = HudTests.Model();
+        const string url = "https://cdn.example.com/early-close-title.png";
+        const string link = "https://example.com/title-promo";
+        var store = new AdBannerStore();
+        store.Apply(new BannerList(new[]
+        {
+            new AdBannerData(AdBannerStore.Title, "t_early", "title", "link", link, url, -1, 100, 500),
+        }));
+        bool onDisk = false;
+        var images = new BannerImages { Exists = _ => onDisk };
+        UiHost bannerHost = null;
+        int shows = 0, hides = 0;
+        var banner = new BannerAdvertisingDialogController
+        {
+            Store = store,
+            Images = images,
+            ServerTime = () => 200,
+        };
+        banner.ShowRequested = () =>
+        {
+            shows++;
+            bannerHost = HudTests.Load(banner, m);
+            Assert.That(bannerHost.RT.Errors, Is.Empty);
+        };
+        banner.HideRequested = () =>
+        {
+            hides++;
+            bannerHost = null;
+        };
+
+        var boxCtrl = new MessageBoxController
+        {
+            ShowBannerAdvertising = banner.AddRefShow,
+            HideBannerAdvertising = banner.ReleaseHide,
+        };
+
+        var prevLayer = MessageBoxQueue.Layer;
+        try
+        {
+            var host = HudTests.Load(boxCtrl, m);
+            Assert.That(host.RT.Errors, Is.Empty);
+            MessageBoxQueue.Layer = boxCtrl;
+
+            // 1. Open "gameexit" while title banner is uncached -> PendingUrl set, ImagePath empty.
+            MessageBoxQueue.Show(MessageBoxQueue.Create(0x17, "Exit game?", null, MessageBoxController.GameExitTag));
+            Assert.That((banner.RefCount, shows, hides), Is.EqualTo((1, 1, 0)));
+            Assert.That(banner.PendingUrl, Is.EqualTo(url));
+            Assert.That(banner.ImagePath, Is.Empty);
+
+            // 2. Close "gameexit" BEFORE download finishes -> state cleared and unsubscribed.
+            MessageBoxQueue.Next();
+            Assert.That((banner.RefCount, shows, hides), Is.EqualTo((0, 1, 1)));
+            Assert.That(banner.PendingUrl, Is.Empty);
+            Assert.That(banner.ImagePath, Is.Empty);
+            Assert.That(banner.Link, Is.Empty);
+
+            // Download completes while closed -> no subscriber leak, ImagePath remains empty.
+            onDisk = true;
+            images.Completed(BannerAdvertisingDialogController.UgcKind, url, true);
+            Assert.That(banner.ImagePath, Is.Empty);
+
+            // 3. Re-open "gameexit" -> LoadTitleBanner runs again, finds cached image, sets ImagePath/Link.
+            MessageBoxQueue.Show(MessageBoxQueue.Create(0x17, "Exit game?", null, MessageBoxController.GameExitTag));
+            Assert.That((banner.RefCount, shows, hides), Is.EqualTo((1, 2, 1)));
+            Assert.That(banner.ImagePath, Is.EqualTo(BannerImages.BannerPath(url)));
+            Assert.That(banner.Link, Is.EqualTo(link));
+
+            MessageBoxQueue.Next();
+            Assert.That((banner.RefCount, shows, hides), Is.EqualTo((0, 2, 2)));
+        }
+        finally
+        {
+            MessageBoxQueue.Clear(0);
+            MessageBoxQueue.Layer = prevLayer;
+        }
+    }
+
+    [Test, GameData]
+    public void GameExitMessageBox_ExternalBannerCloseFreesMovieAndAllowsCleanReopen()
+    {
+        var m = HudTests.Model();
+        int shows = 0, hides = 0;
+        bool movieAlive = false;
+        var banner = new BannerAdvertisingDialogController();
+        banner.ShowRequested = () =>
+        {
+            if (movieAlive) return;
+            shows++;
+            movieAlive = true;
+        };
+        banner.HideRequested = () =>
+        {
+            hides++;
+            movieAlive = false;
+        };
+
+        var boxCtrl = new MessageBoxController
+        {
+            ShowBannerAdvertising = banner.AddRefShow,
+            HideBannerAdvertising = banner.ReleaseHide,
+        };
+
+        var prevLayer = MessageBoxQueue.Layer;
+        try
+        {
+            var host = HudTests.Load(boxCtrl, m);
+            Assert.That(host.RT.Errors, Is.Empty);
+            MessageBoxQueue.Layer = boxCtrl;
+
+            // Open "gameexit" -> movie created, RefCount 1.
+            MessageBoxQueue.Show(MessageBoxQueue.Create(0x17, "Exit game?", null, MessageBoxController.GameExitTag));
+            Assert.That((banner.RefCount, shows, hides, movieAlive), Is.EqualTo((1, 1, 0, true)));
+
+            // External banner.Close() must invoke HideRequested (freeing movie) and zero RefCount.
+            banner.Close();
+            Assert.That((banner.RefCount, shows, hides, movieAlive), Is.EqualTo((0, 1, 1, false)));
+
+            // Closing "gameexit" afterwards must not drive RefCount negative or double-fire HideRequested.
+            MessageBoxQueue.Next();
+            Assert.That((banner.RefCount, shows, hides, movieAlive), Is.EqualTo((0, 1, 1, false)));
+
+            // Opening "gameexit" again must fire ShowRequested and recreate the movie cleanly.
+            MessageBoxQueue.Show(MessageBoxQueue.Create(0x17, "Exit game?", null, MessageBoxController.GameExitTag));
+            Assert.That((banner.RefCount, shows, hides, movieAlive), Is.EqualTo((1, 2, 1, true)));
+
+            MessageBoxQueue.Next();
+            Assert.That((banner.RefCount, shows, hides, movieAlive), Is.EqualTo((0, 2, 2, false)));
+        }
+        finally
+        {
+            MessageBoxQueue.Clear(0);
+            MessageBoxQueue.Layer = prevLayer;
+        }
     }
 }

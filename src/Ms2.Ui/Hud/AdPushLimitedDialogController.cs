@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Ms2.Avm2;
+using Ms2.Net.Packets;
 using Ms2.Ui.Shop;
 
 namespace Ms2.Ui.Hud;
@@ -33,6 +35,8 @@ public sealed class AdPushLimitedDialogController : UiController
 
     /// <summary>Raised on onClickBuy (UIAdPushLimitedDialog::OnClickBuy @0x140e039c0, :416-462).</summary>
     public event Action<AdPushEntityLimitedBundle> BuyRequested;
+    /// <summary>Raised on onClickBuy with parsed ASClickOutData product key and optional priceType (:423-434).</summary>
+    public event Action<AdPushEntityLimitedBundle, MeratKey, int?> BuyClick;
     /// <summary>Raised on onClickMinMax (AdPushLimitedDialog.setMinMax).</summary>
     public event Action<AdPushEntityLimitedBundle, bool> MinimizeToggled;
 
@@ -124,7 +128,12 @@ public sealed class AdPushLimitedDialogController : UiController
     {
         if (string.Equals(name, "onClickBuy", StringComparison.OrdinalIgnoreCase))
         {
-            if (Owner != null) BuyRequested?.Invoke(Owner);
+            if (Owner != null)
+            {
+                var (oid, priceType) = ParseClickOutData(args);
+                BuyRequested?.Invoke(Owner);
+                BuyClick?.Invoke(Owner, oid, priceType);
+            }
             return true;
         }
         if (string.Equals(name, "onClickMinMax", StringComparison.OrdinalIgnoreCase))
@@ -135,6 +144,38 @@ public sealed class AdPushLimitedDialogController : UiController
             return true;
         }
         return false;
+    }
+
+    (MeratKey Oid, int? PriceType) ParseClickOutData(object[] args)
+    {
+        if (args == null || args.Length == 0 || Rt.IsNullish(args[0])) return (default, null);
+        object arg = args[0];
+        if (arg is string s) return (MeratMarketRows.ParseKey(s), null);
+        if (Host == null) return (default, null);
+        MeratKey oid = default;
+        var rawOid = Host.Get(arg, "productOID");
+        if (!Rt.IsNullish(rawOid)) oid = MeratMarketRows.ParseKey(Rt.ToString(rawOid) ?? "");
+        else
+        {
+            var data = Host.Get(arg, "data");
+            if (!Rt.IsNullish(data))
+            {
+                var inner = Host.Get(data, "productOID");
+                if (!Rt.IsNullish(inner)) oid = MeratMarketRows.ParseKey(Rt.ToString(inner) ?? "");
+            }
+        }
+        // ASClickOutData (uimeratmarketcommon.cpp:740-745, 1454-1469; uiadpushlimiteddialog.cpp:424, 433-434):
+        // the buy button's priceType lives under arg.buyBtnData.priceType (fallback to flat arg.priceType).
+        int? priceType = null;
+        var buyBtn = Host.Get(arg, "buyBtnData");
+        object pt = !Rt.IsNullish(buyBtn) ? Host.Get(buyBtn, "priceType") : null;
+        if (Rt.IsNullish(pt)) pt = Host.Get(arg, "priceType");
+        if (!Rt.IsNullish(pt))
+        {
+            int v = (int)Rt.ToNumber(pt);
+            if (v is 1 or 2) priceType = v;
+        }
+        return (oid, priceType);
     }
 
     /// <summary>UIAdPushLimitedDialog::vfunc_26 / vfunc_67 (@0x140e02590, :156-165): drops banner hook and state.</summary>

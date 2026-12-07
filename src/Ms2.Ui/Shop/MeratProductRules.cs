@@ -46,6 +46,23 @@ public static class MeratProductRules
         return !IsEventPeriod(p, now);
     }
 
+    /// <summary>CMeratMarketMan::IsPushableProduct (@0x140d5b370, meratmarketman.cpp:1766-1780): premium product with
+    /// ValueF4 != 0, level allowed (FUN_140ebfdd0), achievement allowed (FUN_140ebfb90), and not sold out / off sale /
+    /// in event period.</summary>
+    public static bool IsPushable(MeratProduct product, MeratBuyer buyer)
+    {
+        if (product is not { Kind: 0, Premium: { } p }) return false;
+        if (p.ValueF4 == 0) return false;
+        if (buyer != null)
+        {
+            if (buyer.HasPlayer() && !IsLevelAllowed(buyer.Level(), p, buyer.LevelCap())) return false;
+            if (p.AchievementId != 0 && !buyer.BeforeStartGrade(p.AchievementId, p.AchievementRank)) return false;
+        }
+        long now = buyer?.ServerTime() ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (IsSoldOut(p) || !IsSelling(p, now) || IsEventPeriod(p, now)) return false;
+        return true;
+    }
+
     /// <summary>The buyer checks of a premium product: FUN_140ebfdd0 (the level), IsJobAllowed (CheckJobLimit 0xb5) and
     /// FUN_140ebfb90 (the achievement grade), as IsProductAvailable and UIMeratMarketDialog::FillBannerProducts (@0x1412fa370)
     /// run them.</summary>

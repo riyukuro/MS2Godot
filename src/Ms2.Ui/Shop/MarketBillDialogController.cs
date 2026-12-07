@@ -42,6 +42,8 @@ public sealed class MarketBillParam
     public int ShopId;                  // m_nShopId
     public int SourceKind;              // m_nSourceKind
     public string Extra = "";           // m_str70: additionalInfoDescText
+    public Ms2.Net.Packets.MeratProduct FixedProduct;   // TMeratMarketBillDataParam::m_spE8 (uimeratmarketcommon.cpp:603, 771)
+    public string MovieName = "";       // TMeratMarketBillDataParam::m_strMovie (uiadpushlimiteddialog.cpp:471)
     public readonly List<MarketBillRow> Rows = new();
     /// <summary>m_dgBuy(param, price map), m_dgGift(param, price map, name, message), m_dgCancel(param).</summary>
     public Action<MarketBillParam, IReadOnlyDictionary<int, long>> Buy;
@@ -94,12 +96,13 @@ public sealed class MarketBillDialogController : ModalDialogController
     {
         Param = p;
         Total = 0;
-        Prices.Clear(); RandomPaybacks.Clear();
+        Prices.Clear(); Paybacks.Clear(); RandomPaybacks.Clear();
         if (p != null && p.Fixed)
         {
             Prices[p.Currency] = p.FixedPrice;
             Total = p.FixedPrice;
-            Paybacks[p.FixedPaybackType] = p.FixedPayback;
+            if (p.FixedPaybackType != 0 && p.FixedPaybackType != 0x11 && p.FixedPayback > 0)
+                Paybacks[p.FixedPaybackType] = p.FixedPayback;
         }
     }
 

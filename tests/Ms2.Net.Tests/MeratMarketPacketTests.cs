@@ -47,4 +47,56 @@ public class MeratMarketPacketTests
         Assert.That(MeratSearchCond.ForPage(cond, 7, false), Is.EqualTo(cond with { Page = 7, PageCopy = 7 }));
         Assert.That(MeratSearchCond.ForPage(cond, 7, true), Is.EqualTo(cond with { Page = 3, PageCopy = 7 }));
     }
+
+    [Test]
+    public void LimitedBundleBuyPacketMatchesClientLayoutForKmsAndGms2Opcodes()
+    {
+        var buy = new MeretMarketBuy
+        {
+            Kind = 1,
+            PremiumId = 5001,
+            UgcId = 0,
+            Quantity = 1,
+            Option = 0,
+            BookmarkId = 0,
+            Index = 0,
+            Total = 1,
+            ShopId = 0,
+            Gift = 0,
+            Receiver = "",
+            Message = "",
+            Price = 500,
+            StarPoint = true,
+            PayType = 3,
+        };
+        var req = new MeretMarketBuyRequest(buy);
+        Assert.That(ProtocolProfile.Kms2525.Number(req.Op), Is.EqualTo(0x39));
+        Assert.That(ProtocolProfile.Gms2.Number(req.Op), Is.EqualTo(0x3A));
+
+        var wk = new ByteWriter();
+        req.Write(wk, ProtocolProfile.Kms2525);
+        var kms = wk.Buffer.AsSpan(0, wk.Length).ToArray();
+
+        var wg = new ByteWriter();
+        req.Write(wg, ProtocolProfile.Gms2);
+        var gms = wg.Buffer.AsSpan(0, wg.Length).ToArray();
+
+        // Mode 0x1e + BuyPacket: KMS includes 4 trailing ints (16 bytes); GMS2 stops right after PayType.
+        Assert.That(kms[0], Is.EqualTo(0x1e));
+        Assert.That(gms[0], Is.EqualTo(0x1e));
+        Assert.That(kms.Length, Is.EqualTo(gms.Length + 16));
+        Assert.That(kms.AsSpan(0, gms.Length).ToArray(), Is.EqualTo(gms));
+
+        var rk = new ByteReader(kms, 1);
+        var backKms = MeretMarketBuy.Read(rk, ProtocolProfile.Kms2525);
+        rk.ExpectEnd("KMS limited bundle buy");
+        Assert.That((backKms.Kind, backKms.PremiumId, backKms.Quantity, backKms.Total, backKms.Price, backKms.StarPoint, backKms.PayType),
+            Is.EqualTo((1, 5001, 1, 1, 500L, true, 3)));
+
+        var rg = new ByteReader(gms, 1);
+        var backGms = MeretMarketBuy.Read(rg, ProtocolProfile.Gms2);
+        rg.ExpectEnd("GMS2 limited bundle buy");
+        Assert.That((backGms.Kind, backGms.PremiumId, backGms.Quantity, backGms.Total, backGms.Price, backGms.StarPoint, backGms.PayType),
+            Is.EqualTo((1, 5001, 1, 1, 500L, true, 3)));
+    }
 }

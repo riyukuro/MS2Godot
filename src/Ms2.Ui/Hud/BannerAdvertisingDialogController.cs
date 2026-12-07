@@ -45,6 +45,7 @@ public sealed class BannerAdvertisingDialogController : UiController
     public Action HideRequested;
 
     bool loaded;
+    bool shown;
     BannerImages subscribedImages;
 
     /// <summary>UIBannerAdvertisingDialog::vfunc_43 (@0x141030fe0, :642-647): anchors bottom-right with (-20, -20).</summary>
@@ -127,28 +128,35 @@ public sealed class BannerAdvertisingDialogController : UiController
     /// <summary>UIBannerAdvertisingDialog::FUN_141031260 (@0x141031260, :673-677): ref-counted open.</summary>
     public void AddRefShow()
     {
-        if (RefCount == 0) ShowRequested?.Invoke();
+        if (RefCount == 0)
+        {
+            shown = true;
+            ShowRequested?.Invoke();
+        }
         RefCount++;
     }
 
     /// <summary>UIBannerAdvertisingDialog::FUN_1410312d0 (@0x1410312d0, :680): ref-counted close.</summary>
     public void ReleaseHide()
     {
+        if (RefCount <= 0) return;
         RefCount--;
-        if (RefCount <= 0)
-        {
-            RefCount = 0;
-            Close();
-            HideRequested?.Invoke();
-        }
+        if (RefCount == 0) Close();
     }
 
-    /// <summary>UIBannerAdvertisingDialog::vfunc_67 (@0x141030fb0, :639): clears RefCount and unsubscribes on close.</summary>
+    /// <summary>UIBannerAdvertisingDialog::vfunc_67 (@0x141030fb0, :639): clears RefCount, banner download/display
+    /// state (so a later open re-queries OnLoadInit, uiattendgiftdialog.cpp:650-662), unsubscribes, and notifies HideRequested.</summary>
     public override void Close()
     {
+        bool notifyHide = shown || RefCount > 0 || loaded;
+        shown = false;
         Unsubscribe();
         loaded = false;
         RefCount = 0;
+        PendingUrl = "";
+        ImagePath = "";
+        Link = "";
         if (Host != null) base.Close();
+        if (notifyHide) HideRequested?.Invoke();
     }
 }
