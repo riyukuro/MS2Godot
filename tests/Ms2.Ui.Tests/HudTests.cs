@@ -3442,6 +3442,22 @@ public partial class HudTests
 
     [Test]
     [GameData]
+    public void MessengerLinkTextGoesIntoTheLogInputAndTheGroupMessengersInput()
+    {
+        // FUN_140d2cca0 (chatlinkhelpers.cpp:540, a trophy's OnUseLink): the link text into the chat log's input, then the group messenger's
+        var (c, h, m, _, _) = ChatWindow();
+        var input = (AsObject)h.Child("m_textInput");
+        var groups = new List<string>();
+        c.Browser.GroupLink = groups.Add;
+        h.Set(h.Get(input, "textField"), "text", "got");
+        c.Browser.LinkText("<a href='event:achieve,1,2'><FONT color='#ffff00'>[Trophy]</FONT></a>");
+        Assert.That(Rt.ToString(h.Get(input, "text")), Is.EqualTo("got[Trophy] "));
+        Assert.That(groups, Is.EqualTo(new[] { "<a href='event:achieve,1,2'><FONT color='#ffff00'>[Trophy]</FONT></a>" }));
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
     public void MessengerListingLinkIsKindSixByItsNumberIntoTheLogInputOnly()
     {
         // FUN_140d2cf00 / FUN_140d2e090: a black market listing's item, not held, linked by the listing's number (kind 6,

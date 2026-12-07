@@ -32,4 +32,19 @@ public class GameEventStatesTests
         s.Clear();
         Assert.That(s.IsEnabled("Festival"), Is.False);
     }
+
+    [Test]
+    public void HasAnswersForAHeldIdNotAName()
+    {
+        // GameEventManagerCli::Find (the type 2 require of CAchieve::CheckRequire, achievecondition.cpp:266)
+        var s = new GameEventStates();
+        Assert.That(s.Has(41), Is.False);
+        s.Apply(M(0, new[] { (41, "Festival") }));
+        Assert.That((s.Has(41), s.Has(42)), Is.EqualTo((true, false)));
+        s.Apply(M(2, Array.Empty<(int, string)>(), 41));
+        Assert.That(s.Has(41), Is.False);
+        s.Apply(M(0, new[] { (41, "Festival") }));
+        s.Clear();
+        Assert.That(s.Has(41), Is.False);
+    }
 }

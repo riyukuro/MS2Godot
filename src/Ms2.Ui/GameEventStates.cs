@@ -13,6 +13,10 @@ public sealed class GameEventStates
     readonly Dictionary<int, string> held = new();
     readonly Dictionary<string, int> counts = new();
 
+    /// <summary>GameEventManagerCli::Find (gameeventmanagercli.cpp): whether the event of this id is held (CAchieve::CheckRequire
+    /// type 2, achievecondition.cpp:266-285).</summary>
+    public bool Has(int id) => held.ContainsKey(id);
+
     public bool IsEnabled(string name) => name != null && counts.TryGetValue(name, out int n) && n > 0;
 
     public void Clear()

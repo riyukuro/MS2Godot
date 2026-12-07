@@ -489,6 +489,14 @@ public sealed class MessengerBrowser
         GroupLink?.Invoke(link);
     }
 
+    /// <summary>FUN_140d2cca0 (chatlinkhelpers.cpp:540): a link text (a trophy's) put in the chat log's input (m_pLog,
+    /// FUN_141a24fb0), then in the group messenger's (m_pMessenger, FUN_141953660, <see cref="GroupLink"/>).</summary>
+    public void LinkText(string link)
+    {
+        AppendToInput(link);
+        GroupLink?.Invoke(link);
+    }
+
     /// <summary>The game state's m_pMessenger, UIGroupMessengerBrowser::FUN_141953660: the link in the current group
     /// window's input; null without the group messenger.</summary>
     public Action<string> GroupLink;

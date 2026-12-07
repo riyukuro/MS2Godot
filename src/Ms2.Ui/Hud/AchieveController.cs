@@ -46,16 +46,17 @@ public sealed class AchieveController : UiController
     public Func<long, bool> QuestRewarded = _ => false;
     /// <summary>DungeonRoomTable::GetRoom (condition type 0xc5).</summary>
     public Func<long, DungeonRoomData> Room = _ => null;
-    /// <summary>The game event tests of CAchieve::CheckRequire / CanRewardRequire. STILL-OPEN: no game events.</summary>
+    /// <summary>The game event tests of CAchieve::CheckRequire / CanRewardRequire (achievecondition.cpp:266): IsEnabled of the
+    /// require's event name and Find of its id (GameEventStates).</summary>
     public Func<string, bool> EventEnabled = _ => false;
     public Func<long, bool> EventFound = _ => false;
     /// <summary>DAT_143ab30e0.Lookup(id) != 0 (types 8 / 10, the item collection). STILL-OPEN: false.</summary>
     public Func<long, bool> ItemCollected = _ => false;
-    /// <summary>CFishingManager FUN_140cdc380 (type 0xd1). STILL-OPEN: false.</summary>
+    /// <summary>CFishingManager FUN_140cdc380 (type 0xd1, fishingmanager.cpp:1142): a catch record of the fish or of its companion.</summary>
     public Func<long, bool> FishCollected = _ => false;
     /// <summary>CPetManager::GetCountByKey(id) != 0 (type 0x10a), the counts of ResponsePet 7 / 8; false offline.</summary>
     public Func<long, bool> PetCollected = _ => false;
-    /// <summary>GetMyCharacter()->GetRecord()->GetRoomValue5c(id) != 0 (type 0xc5). STILL-OPEN: false.</summary>
+    /// <summary>GetMyCharacter()->GetRecord()->GetRoomValue5c(id) != 0 (type 0xc5): the room's total clears.</summary>
     public Func<long, bool> DungeonCleared = _ => false;
 
     /// <summary>FUN_140710590: send a packet.</summary>
@@ -66,7 +67,8 @@ public sealed class AchieveController : UiController
     public event Action<string> PlaySound;
     /// <summary>FUN_141924680: <see cref="ShowTrophy"/> on a closed dialog opens it.</summary>
     public event Action Open;
-    /// <summary>OnUseLink: FUN_140d2cca0(id, rank). STILL-OPEN.</summary>
+    /// <summary>OnUseLink: FUN_140d2cca0(id, rank) (uiachievedialog.cpp:263): the trophy's chat link (FUN_140d2d440) put in the chat
+    /// log's input and the group messenger's.</summary>
     public event Action<uint, uint> UseLink;
 
     /// <summary>m_178: the selected tree row (an index of GetRows); ctor 0.</summary>

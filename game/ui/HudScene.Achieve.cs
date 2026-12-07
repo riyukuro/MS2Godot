@@ -199,6 +199,7 @@ public partial class HudScene
         if (achieve == null || achieve.Book != book)
         {
             achieveCategories ??= AchieveCategory.Load(assets.Packs);
+            achieveCategories.EventEnabled = name => Ms2Godot.Net.LiveSession.Instance?.EventStates.IsEnabled(name) == true;   // GameEventManagerCli::IsEnabled
             AchieveTextsFor(book);
             var c = new AchieveController(book, achieveTexts, achieveCategories)
             {
@@ -210,6 +211,10 @@ public partial class HudScene
                 Colors = (palette, sn) => hudModel.Tables.ColorPalettes.BySN((int)palette, (int)sn),
                 ItemCollected = id => live != null && live.CollectionGrades.ContainsKey((uint)id),   // DAT_143ab30e0.Lookup(id) != 0: the one-key CAtlMap::Lookup returns the pair, so a present id, any grade
                 PetCollected = id => live != null && live.Pets.GetCountByKey((int)id) != 0,
+                FishCollected = id => live != null && live.FishingBook.Has(hudModel.Tables.Fish, (uint)id),               // FUN_140cdc380
+                DungeonCleared = id => live != null && live.DungeonRecords.Peek((uint)id)?.TotalClears is > 0,           // GetRoomValue5c(id) != 0 (no record: 0)
+                EventEnabled = name => live?.EventStates.IsEnabled(name) == true,                                       // GameEventManagerCli::IsEnabled
+                EventFound = id => live?.EventStates.Has((int)id) == true,                                              // GameEventManagerCli::Find
                 Send = packet =>
                 {
                     if (Ms2Godot.Net.LiveSession.Instance is { } s) s.SendAchieve(packet);
@@ -219,7 +224,11 @@ public partial class HudScene
             c.SystemNotice += id => SystemText?.ShowMessage(achieveTexts.Common(id), SystemTextController.Warning, 0);
             c.PlaySound += key => FieldAudio.Instance?.PlayUi(key);
             c.Open += OpenAchieve;
-            c.UseLink += (type, id) => GD.Print($"trophy: link {type}/{id} is not in this HUD");
+            c.UseLink += (id, rank) =>
+            {
+                // FUN_140d2cca0: the trophy's link (FUN_140d2d440) into the chat log's input, then the group messenger's
+                if (Ms2Godot.Net.LiveSession.Instance?.Achieves?.Notices is { } notices) ChatLog?.LinkText(notices.AchieveLink((int)id, (int)rank));
+            };
             c.Unloaded += () => { achieveMovie?.Host.Unload(); achieveMovie?.QueueFree(); achieveMovie = null; };
             achieve = c;
         }
