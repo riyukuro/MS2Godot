@@ -938,11 +938,12 @@ public partial class LiveSession
             // CMIS FUN_1410c3160(nE) / FUN_1410c3120(nD) in both modes (:2249-2250, :2295-2296); 0 without the house info
             homeUgcMap = m.Home?.PlotNumber ?? 0;
             homeUgcGroup = m.Home?.PlotMapId ?? 0;
-            UgcMapHomeSet?.Invoke();
         }
         if (m?.Home is { } home && fieldEntry.Loaded) ApplyHomeSetting(home.Background, home.Lighting, home.Camera);   // :2241 Unk_UhSetting::Apply
         bool first = !fieldEntry.Answered;
         var answer = fieldEntry.LoadUgcMap(m, Send);
+        // Fire UgcMapHomeSet after fieldEntry.LoadUgcMap updates CubeMap.Owner/Name so subscribers (e.g. minimap ReportVisible) read the new plot owner
+        if (m != null && fieldEntry.Loaded) UgcMapHomeSet?.Invoke();
         GD.Print($"live: LoadUgcMap mode {m.Mode} map {m.MapId}{(m.Home != null ? ", with the house info" : "")}"
             + (answer != null ? ", field entry answered" : fieldEntry.Loaded ? ", waiting for the cubes" : ", field not loaded: dropped"));
         FieldAnswered(answer, first);

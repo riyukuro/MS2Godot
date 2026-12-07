@@ -262,9 +262,13 @@ public sealed class MinimapCallbacksAndTooltipsTests
         };
 
         // ReportVisible starts false and flips to true on SetReportVisible (late UgcMapHomeSet update)
+        var reportBtn = host.Child("m_report") as AsDisplayObject;
+        Assert.That(reportBtn, Is.Not.Null, "uiminimapdialog has m_report button");
         Assert.That(c.ReportVisible, Is.False);
+        Assert.That(reportBtn.IsVisible, Is.False, "m_report hidden when ReportVisible is false");
         c.SetReportVisible(true);
         Assert.That(c.ReportVisible, Is.True);
+        Assert.That(reportBtn.IsVisible, Is.True, "m_report visible after SetReportVisible(true)");
 
         // Clicking OnReport opens UIReportDialog targeting the real estate plot and sends ReportKind.RealEstate
         Assert.That(c.OnCallback("OnReport", Array.Empty<object>()), Is.True);
