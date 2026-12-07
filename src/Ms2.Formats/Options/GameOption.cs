@@ -844,6 +844,12 @@ public sealed class GameOption
         /// <summary>m_bInformRankDuelMatchingObserve, reset false (FUN_141261780, gameoptionstruct.cpp:3253): the rank duel dialog's
         /// observe check box (UIRankPvPDialog's observeCheck click); Pvp 0x19 shows the observe box only with it on.</summary>
         public bool InformRankDuelMatchingObserve;
+        /// <summary>m_nLastCheckDontAskOpenBoxMessage (m_n10Time), reset 0 (gameoptionstruct.cpp:3255): server time when the
+        /// player ticked "do not ask again" on OpenItemBox's confirm box (itemfunctiondispatch.cpp:635, :742).</summary>
+        public long LastCheckDontAskOpenBoxMessage;
+        /// <summary>m_nLastCheckDontAskCurrencyOverflow (m_n18Time), reset 0 (gameoptionstruct.cpp:3256): server time when the
+        /// player ticked "do not ask again" on OpenItemBoxSingle's currency overflow box (itemfunctiondispatch.cpp:672, :758).</summary>
+        public long LastCheckDontAskCurrencyOverflow;
         /// <summary>m_nTracingQuestID, reset 0: the quest the navigator traces.</summary>
         public uint TracingQuestId;
 
@@ -855,17 +861,25 @@ public sealed class GameOption
         {
             Xml.ReadBool(d, "etc", "informGuildArenaMatching", ref InformGuildArenaMatching);   // LoadGameOptionEtc :3268
             Xml.ReadBool(d, "etc", "informRankDuelMatchingObserve", ref InformRankDuelMatchingObserve);   // :3269
+            ulong openBox = (ulong)LastCheckDontAskOpenBoxMessage;
+            Xml.ReadUInt64(d, "etc", "lastCheckDontAskOpenBoxMessage", ref openBox);            // :3271
+            LastCheckDontAskOpenBoxMessage = unchecked((long)openBox);
+            ulong overflow = (ulong)LastCheckDontAskCurrencyOverflow;
+            Xml.ReadUInt64(d, "etc", "lastCheckDontAskCurrencyOverflow", ref overflow);         // :3272
+            LastCheckDontAskCurrencyOverflow = unchecked((long)overflow);
             ulong v = TracingQuestId;
             Xml.ReadUInt64(d, "etc", "tracingQuestID", ref v);
             TracingQuestId = unchecked((uint)v);
         }
 
-        /// <summary>SaveGameOptionEtc (@0x1412619e0): the guild championship flag first, the rank duel observe flag, then the traced
-        /// quest.</summary>
+        /// <summary>SaveGameOptionEtc (@0x1412619e0): the guild championship flag, the rank duel observe flag, the 7-day
+        /// box/overflow timestamps, then the traced quest.</summary>
         public void Save(XDocument d)
         {
             Xml.WriteBool(d, "etc", "informGuildArenaMatching", InformGuildArenaMatching);
             Xml.WriteBool(d, "etc", "informRankDuelMatchingObserve", InformRankDuelMatchingObserve);
+            Xml.WriteString(d, "etc", "lastCheckDontAskOpenBoxMessage", LastCheckDontAskOpenBoxMessage.ToString(CultureInfo.InvariantCulture));
+            Xml.WriteString(d, "etc", "lastCheckDontAskCurrencyOverflow", LastCheckDontAskCurrencyOverflow.ToString(CultureInfo.InvariantCulture));
             Xml.WriteString(d, "etc", "tracingQuestID", TracingQuestId.ToString(CultureInfo.InvariantCulture));
         }
     }

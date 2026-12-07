@@ -91,6 +91,22 @@ public partial class LiveSession
         return StartRecall(RecallChecks.Guild(f, Guilds.InGuild, members, out int notice), uid, notice);
     }
 
+    /// <summary>RecallWedding (@0x140d228e0, itemfunctiondispatch.cpp:1371) for the scroll <paramref name="uid"/>:
+    /// <see cref="RecallChecks.Wedding"/> over WeddingManager's IsInProgress and ApplyPartner (partner online), then the
+    /// cast or ride off (or the not-married box).</summary>
+    public bool RecallWedding(long uid)
+    {
+        var f = RecallFactsNow();
+        bool partnerOnline = Wedding.Proxy != null && Ms2.Ui.Hud.WeddingManagerState.Self(Wedding.Proxy, CharacterId).Online;
+        var outcome = RecallChecks.Wedding(f, Wedding.IsInProgress, partnerOnline, out int notice, out string boxKey);
+        if (boxKey != null)
+        {
+            MessageBoxQueue.ShowMessageBox(MessageBoxData.CommonByKey(boxKey) ?? "", 0, null, "");
+            return false;
+        }
+        return StartRecall(outcome, uid, notice);
+    }
+
     /// <summary>
     /// onPartyRecall (uipartydialog.cpp:664-688): <see cref="RecallChecks.PartyButton"/>, then the first usable "party_call" item
     /// (FindItemByTag(0x14)) starts StateRecall with its uid (StartRecallState, :964).

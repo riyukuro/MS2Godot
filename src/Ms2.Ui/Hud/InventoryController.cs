@@ -1223,10 +1223,13 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
             return BlueprintImport(item);                                                                             // @0x140d1f6d0
         if (item.Data.FunctionName == "BlueprintImport" && BlueprintUgcUid(item) == 0 && item.Record.Ugc.State == 2)
         { OpenItemRename(item); return true; }                                                                        // @0x140d1f6d0 (:993): FUN_1406321d0 → FUN_141405440
+        if (item.Data.FunctionName == "BlueprintImport" && BlueprintUgcUid(item) == 0 && OpenBlueprintCreate != null)
+        { if (!IsDialogOpen(BlueprintCreateDialogId)) OpenBlueprintCreate(item.Uid); return true; }                   // @0x140d1f6d0 (:999): UIItemBlueprintCreateDialog(0x4f7b)->OpenForItem
         if (item.Data.FunctionName == "CallAirTaxi" && CallAirTaxi != null) { CallAirTaxi(); return true; }          // @0x140d24e10
         if (CashCallItems.IsCallItem(item.Data.FunctionName) && CashCallUse != null && CashCallUse(item.Data.FunctionName, item.Uid)) return true;   // @0x140d24cc0, @0x140d24d30, @0x140d24da0: 1 whatever the checks said
         if (item.Data.FunctionName == "RecallParty") return true;                                                     // @0x140d1df70: 1, nothing
         if (item.Data.FunctionName == "RecallGuild" && RecallGuild != null) return RecallGuild(item);                 // @0x140d226b0
+        if (item.Data.FunctionName == "RecallWedding" && RecallWedding != null) return RecallWedding(item);           // @0x140d228e0
         if (item.Data.FunctionName == "ChatEmoticonAdd") return ChatEmoticonAdd(item);                               // @0x140d1fba0
         if (OwnUse(item) is bool own) return own;                                                                    // InventoryController.UseFunctions
         if (OwnUseFunctions.Contains(item.Data.FunctionName)) { Button?.Invoke("notifySlotUse"); return true; }
@@ -1306,10 +1309,12 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     public Func<string, long, bool> CashCallUse;
 
     /// <summary>RecallGuild (@0x140d226b0, unit_140d1ae30_itemfunctiondispatch.cpp:1346): the guild recall's checks, then
-    /// StateRecall with the scroll (<see cref="RecallChecks.Guild"/>); its result is UseItem's. Null: raised as unported.
-    /// STILL-OPEN: RecallWedding (@0x140d228e0) stays raised: the wedding manager (the Wedding packet's proxy state and
-    /// partner) is not ported, and its checks (<see cref="RecallChecks.Wedding"/>) read them.</summary>
+    /// StateRecall with the scroll (<see cref="RecallChecks.Guild"/>); its result is UseItem's. Null: raised as unported.</summary>
     public Func<Item, bool> RecallGuild;
+
+    /// <summary>RecallWedding (@0x140d228e0, unit_140d1ae30_itemfunctiondispatch.cpp:1371): the wedding recall's checks,
+    /// then StateRecall with the scroll (<see cref="RecallChecks.Wedding"/>); its result is UseItem's. Null: raised as unported.</summary>
+    public Func<Item, bool> RecallWedding;
 
     /// <summary>RequestUseItem's functions that skip the player state check (checkState 0, inventory.cpp:1205-1207).</summary>
     public static readonly HashSet<string> NoStateCheckFunctions = new(StringComparer.Ordinal) { "OpenItemBox", "OpenItemBoxLullu", "OpenItemBoxLulluSimple" };

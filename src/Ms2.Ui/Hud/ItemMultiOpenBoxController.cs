@@ -1,5 +1,6 @@
 using Ms2.Net.Packets;
 using Ms2.Quest;
+using Ms2.Ui.Items;
 
 namespace Ms2.Ui.Hud;
 
@@ -8,8 +9,10 @@ namespace Ms2.Ui.Hud;
 /// RequestItemBox, up to ItemBoxMultiOpenMaxCount (not the 1000 limit) at a time, and counts them as the answers (ItemBox 0xAC) come back. The state is
 /// <see cref="ItemMultiOpenBox"/>; the host calls <see cref="Tick"/> each frame (vfunc_15 @0x140c3f8a0) and
 /// <see cref="OnItemBox"/> for each answer (OnOpenResult @0x140c3fa80).
-/// STILL-OPEN: the item info slot (CreateItemInfoSlot / the movie's setItem, OnLoadComplete @0x140c3f600), the inventory
-/// dialog's flag AddFlags(2) on close (vfunc_67), the movie's close tween.
+/// OnLoadComplete (@0x140c3f600, :97-111) binds the box item's ItemInfoSlot (CreateItemInfoSlot(GetTypeName(), item, 0, 1, 0)
+/// and setItem(GetTypeName())); vfunc_67 (@0x140c3f4c0, :70-79) destroys the slot and marks the inventory dialog's expand
+/// flag (AddFlags(2)).
+/// STILL-OPEN: the movie's close tween.
 /// </summary>
 public sealed class ItemMultiOpenBoxController : ModalDialogController
 {
@@ -22,8 +25,13 @@ public sealed class ItemMultiOpenBoxController : ModalDialogController
     public readonly ItemMultiOpenBox State;
     /// <summary>The server time in ms (GetTickCountMs2 is the client's own tick; both only order the due times).</summary>
     public Func<long> NowMs = () => Environment.TickCount64;
-    /// <summary>Unk_Inventory::FUN_140a5e2e0(m_180): the box is still in the bag.</summary>
+    /// <summary>Unk_Inventory::FUN_140a5e2e0(m_180): the first usable bag item of the box id (binds the slot icon and
+    /// arms the 500 ms send timer, uiitemmultiopenboxdialog.cpp:101-109). When null, falls back to <see cref="InBag"/>.</summary>
+    public Func<int, Item> FindItemById;
+    /// <summary>Fallback presence test when <see cref="FindItemById"/> is not wired.</summary>
     public Func<int, bool> InBag = _ => false;
+    /// <summary>Unk_McInventoryDialog::AddFlags(2) on close (vfunc_67 @0x140c3f4c0, uiitemmultiopenboxdialog.cpp:72).</summary>
+    public Action RefreshInventory;
     /// <summary>FUN_140710590: the packet is sent.</summary>
     public Action<ItemBoxRequest> Send = _ => { };
     /// <summary>ShowMessageBox(common string, 0): the box shown for results 3 and 4.</summary>
@@ -39,7 +47,18 @@ public sealed class ItemMultiOpenBoxController : ModalDialogController
         base.OnLoadComplete();
         countText = Host.Child("m_count");
         ShowCount();
-        State.Loaded(NowMs(), InBag(State.BoxId));
+        Item item = FindItemById?.Invoke(State.BoxId);
+        if (item != null)
+        {
+            Model.ItemSlots.Remove(TypeName);                                       // DestroyItemInfoSlot(GetTypeName()), :104
+            Model.ItemSlots[TypeName] = new ItemInfoSlot(TypeName, item, 0, 1, 0);  // CreateItemInfoSlot(GetTypeName(), item, 0, 1, 0), :105
+            Host.Invoke(Host.Entity, "setItem", TypeName);                          // m_30->Invoke("setItem", GetTypeName()), :107
+            State.Loaded(NowMs(), true);
+        }
+        else
+        {
+            State.Loaded(NowMs(), FindItemById == null && InBag(State.BoxId));
+        }
     }
 
     /// <summary>FUN_140c3fca0 (@0x140c3fca0): the "m_count" text, s_item_multi_open_box_count (used, total).</summary>
@@ -78,9 +97,12 @@ public sealed class ItemMultiOpenBoxController : ModalDialogController
         }
     }
 
-    /// <summary>vfunc_67 (@0x140c3f4c0): the box state cleared, the movie closed.</summary>
+    /// <summary>vfunc_67 (@0x140c3f4c0, uiitemmultiopenboxdialog.cpp:70-79): destroys the bound ItemInfoSlot, marks the
+    /// inventory dialog's flag (AddFlags(2)), clears state, and closes the movie.</summary>
     public override void Close()
     {
+        Model?.ItemSlots.Remove(TypeName);   // DestroyItemInfoSlot(GetTypeName()), :71
+        RefreshInventory?.Invoke();          // pInventory->AddFlags(2), :72-74
         State.Close();
         countText = null;
         base.Close();

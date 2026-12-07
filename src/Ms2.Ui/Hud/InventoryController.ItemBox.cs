@@ -6,13 +6,12 @@ namespace Ms2.Ui.Hud;
 
 /// <summary>
 /// The item box use handlers of RegisterItemUseFuncs (unit_140d1ae30_itemfunctiondispatch.cpp): OpenItemBox @0x140d259d0,
-/// its confirm boxes and OpenItemBoxContents, and SelectItemBox @0x140d22430. Nothing is sent or used up here before the
-/// server answers: the plain use goes through <see cref="RequestUseItem"/>, the multi open to the window of
-/// <see cref="OpenMultiBox"/>.
-/// STILL-OPEN: the 7-day "do not ask again" timers (m_n10Time / m_n18Time, game option save; the boxes always ask),
-/// UseItemCheckCapacity (the capacity box is never shown: the confirm goes straight to OpenItemBoxContents), content flag 0x6e (shutdown, FUN_140d1d3f0),
-/// the xml "notifyBox" common string of the confirm (ItemData does not parse the xml function form; the default key is
-/// used), the item's m_dc (FUN_140529640, a count over 0 forces a single open: read as 0), the ShutdownDropBox list, the multi-count box's spBox->FUN_141a024a0(0) call.
+/// its confirm and currency-capacity boxes (UseItemCheckCapacity @0x140d1c550, OpenItemBoxSingle @0x140d1d060, 7-day
+/// "do not ask again" timers m_n10Time / m_n18Time), OpenItemBoxContents, BlueprintImport @0x140d1f6d0, and SelectItemBox
+/// @0x140d22430. Nothing is sent or used up here before the server answers: the plain use goes through
+/// <see cref="RequestUseItem"/>, the multi open to the window of <see cref="OpenMultiBox"/>.
+/// STILL-OPEN: content flag 0x6e (shutdown, FUN_140d1d3f0), the xml "notifyBox" common string of the confirm (ItemData does
+/// not parse the xml function form; the default key is used), the ShutdownDropBox list, the multi-count box's spBox->FUN_141a024a0(0) call.
 /// </summary>
 public sealed partial class InventoryController
 {
@@ -130,10 +129,84 @@ public sealed partial class InventoryController
         return true;
     }
 
-    /// <summary>OpenItemBox(item, count) @0x140d1cbd0: the confirm box 0x1a (item entry, button preset 1, checkbox 0x29e unchecked);
-    /// its button 0 is OnOpenItemBoxConfirm.</summary>
+    /// <summary>The character option "etc" 7-day "do not ask again" timestamps: m_n10Time (open box confirm,
+    /// itemfunctiondispatch.cpp:635, :742) and m_n18Time (currency overflow confirm, :672, :758). Null/0 always asks.</summary>
+    public Func<long> DontAskOpenBoxTime = () => 0;
+    public Action<long> SaveDontAskOpenBoxTime;
+    public Func<long> DontAskCurrencyOverflowTime = () => 0;
+    public Action<long> SaveDontAskCurrencyOverflowTime;
+
+    /// <summary>UIItemBlueprintCreateDialog UI class id (0x4f7b, itemfunctiondispatch.cpp:999).</summary>
+    public const int BlueprintCreateDialogId = 0x4f7b;
+    /// <summary>BlueprintImport @0x140d1f6d0 (itemfunctiondispatch.cpp:999): opens UIItemBlueprintCreateDialog(0x4f7b)->OpenForItem(uid)
+    /// when a blueprint has ugc uid 0 and is not in the rename state (FUN_1406321d0 == 0).</summary>
+    public Action<long> OpenBlueprintCreate;
+
+    /// <summary>IsBoxNotAgainChecked (@0x140d1c470, itemfunctiondispatch.cpp:544): splits ClickedTag ("&lt;button&gt;,&lt;checked&gt;")
+    /// on ',' and parses the second field as a boolean ("true" / "1").</summary>
+    public static bool IsBoxNotAgainChecked(MessageBoxData box)
+    {
+        if (string.IsNullOrEmpty(box?.ClickedTag)) return false;
+        int comma = box.ClickedTag.IndexOf(',');
+        if (comma < 0) return false;
+        string second = box.ClickedTag[(comma + 1)..].Trim();
+        return second.Equals("true", StringComparison.OrdinalIgnoreCase) || second == "1";
+    }
+
+    /// <summary>IsOlderThanDays (@0x14086bcf0, timeutil.cpp:541): time + days * 86400 &lt; now. A never-set timestamp (0)
+    /// always counts as older (matches real Unix server times where 0 + 7*86400 &lt; now).</summary>
+    public static bool IsOlderThanDays(long lastTime, long now, int days) =>
+        lastTime <= 0 || lastTime + days * 86400L < now;
+
+    /// <summary>
+    /// UseItemCheckCapacity (@0x140d1c550, itemfunctiondispatch.cpp:554-598): resolves the box's drop items (OpenItemBox
+    /// arg 0, OpenItemBoxWithKey arg 5) for the local player's gender and job, and checks whether any currency-tab drop
+    /// (TokenCurrency.PayTypeOfItem != 0x11, in TokenCaps, != 0x10) would exceed its cap (max(min, max) + amount &gt; cap).
+    /// Returns true with the overflowing currency item's name and overflow amount.
+    /// </summary>
+    public bool UseItemCheckCapacity(Item item, out string itemName, out long overflow)
+    {
+        itemName = "";
+        overflow = 0;
+        if (item?.Data == null || Model == null) return false;
+        var d = item.Data;
+        int boxId = d.FunctionName == "OpenItemBox" ? d.OpenItemBoxId
+            : d.FunctionName == "OpenItemBoxWithKey" ? d.FunctionArgInt(5, 0) : 0;
+        if (boxId == 0) return false;
+        var record = Wearer?.Invoke();
+        int gender = record?.Gender ?? 0;
+        int job = record?.JobGroup ?? 0;
+        var drops = new List<ItemDropEntry>();
+        Model.Tables.IndividualDrops.GetBoxItems(Model.Tables.Items, boxId, job, gender, false, drops);
+        for (int i = 0; i < drops.Count; i++)
+        {
+            var entry = drops[i];
+            if (Model.Tables.Items.Get(entry.ItemId) == null) continue;
+            int tab = TokenCurrency.PayTypeOfItem(entry.ItemId);
+            if (tab == 0x11 || tab == 0x10) continue;
+            if (!Model.Tables.TokenCaps.TryGetValue(tab, out long cap)) continue;
+            Model.Player.Tokens.TryGetValue(tab, out long amount);
+            long count = Math.Max(1, entry.Count);
+            if (count + amount > cap)
+            {
+                overflow = count + amount - cap;
+                itemName = Model.Tables.ItemName(entry.ItemId);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>OpenItemBox(item, count) @0x140d1cbd0 (itemfunctiondispatch.cpp:633-663): skips the confirm box when
+    /// DontAskOpenBoxTime (m_n10Time) was set within 7 days, going straight to <see cref="OpenItemBoxSingle"/>; else shows
+    /// confirm box 0x1a (item entry, button preset 1, checkbox 0x29e unchecked) whose button 0 is OnOpenItemBoxConfirm.</summary>
     void OpenItemBoxAsk(Item item, int count)
     {
+        if (!IsOlderThanDays(DontAskOpenBoxTime(), View.ServerTime(), 7))
+        {
+            OpenItemBoxSingle(item);
+            return;
+        }
         int have = BagCount(item.ItemId);
         string text = Model.Tables.Common(OpenBoxKey) ?? "";
         if (count > 1) text = ClientFormat.Format(Model.Tables.Common(OpenBoxMultiKey) ?? "", have, count);
@@ -146,12 +219,42 @@ public sealed partial class InventoryController
         ShowBox(box);
     }
 
-    /// <summary>OnOpenItemBoxConfirm @0x140d1da90: button 0 only; the item found by uid goes straight to
-    /// <see cref="OpenItemBoxContents"/> (the client's capacity check, UseItemCheckCapacity and its box, is STILL-OPEN).
-    /// STILL-OPEN: the checked box saves the 7-day timer.</summary>
+    /// <summary>OpenItemBoxSingle (@0x140d1d060, itemfunctiondispatch.cpp:667-689): warns with common string 0x2a7 when
+    /// <see cref="UseItemCheckCapacity"/> detects a currency cap overflow and DontAskCurrencyOverflowTime (m_n18Time) is
+    /// older than 7 days; otherwise proceeds to <see cref="OpenItemBoxContents"/>.</summary>
+    void OpenItemBoxSingle(Item item)
+    {
+        if (UseItemCheckCapacity(item, out string tabName, out _) && IsOlderThanDays(DontAskCurrencyOverflowTime(), View.ServerTime(), 7))
+        {
+            string text = ClientFormat.Format(Model.Tables.Common(0x2a7) ?? "", tabName);
+            var box = MessageBoxQueue.Create(0x1a, text, null, "");
+            box.Callback = (button, b) => OnOpenItemBoxCapacity(button, b);
+            box.ItemUid = item.Uid;
+            box.SetItemEntry(item, ItemName(item), 1, 0, -1, -1, 1, Model.Tables.Items.TextColor);
+            box.SetButtonPreset(2);
+            box.SetCheckbox0(MessageBoxData.Common(0x29e), false);
+            ShowBox(box);
+            return;
+        }
+        OpenItemBoxContents(item, "");
+    }
+
+    /// <summary>OnOpenItemBoxConfirm (@0x140d1da90, itemfunctiondispatch.cpp:738-749): button 0 saves m_n10Time if
+    /// "do not ask again" is checked, then finds the item and calls <see cref="OpenItemBoxSingle"/>.</summary>
     bool OnOpenItemBoxConfirm(int button, MessageBoxData box)
     {
         if (button != 0) return true;
+        if (IsBoxNotAgainChecked(box)) SaveDontAskOpenBoxTime?.Invoke(View.ServerTime());
+        if (FindItem(box.ItemUid) is { } item) OpenItemBoxSingle(item);
+        return true;
+    }
+
+    /// <summary>OnOpenItemBoxCapacity (@0x140d1db60, itemfunctiondispatch.cpp:753-764): button 0 saves m_n18Time if
+    /// "do not ask again" is checked, then finds the item and calls <see cref="OpenItemBoxContents"/>.</summary>
+    bool OnOpenItemBoxCapacity(int button, MessageBoxData box)
+    {
+        if (button != 0) return true;
+        if (IsBoxNotAgainChecked(box)) SaveDontAskCurrencyOverflowTime?.Invoke(View.ServerTime());
         if (FindItem(box.ItemUid) is { } item) OpenItemBoxContents(item, "");
         return true;
     }

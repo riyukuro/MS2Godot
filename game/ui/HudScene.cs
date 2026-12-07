@@ -5204,7 +5204,7 @@ public partial class HudScene : Node, IUiStageHost
         c.OpenExchangeScroll = OpenItemExchangeScroll;
         c.OpenExtractionScroll = OpenItemExtractionScroll;
         // CUIService::IsDialogOpen of the ported item use dialogs
-        c.IsDialogOpen = id => id == ItemGachaBoxDialogController.UiId ? GachaBoxOpen : id == EnchantScrollDialogController.UiId ? EnchantScrollOpen : id == ItemLulluBoxDialogController.UiId ? LulluBoxOpen : id == PetExtractionScrollDialogController.UiId ? PetExtractionOpen : id == ItemPetBoxDialogController.UiId ? PetBoxOpen : id == ItemPetTrainingDialogController.UiId ? PetTrainingOpen : id == PetSystemDialogController.UiId ? PetSystemOpen : id == OtherPetSystemDialogController.UiId ? OtherPetOpen : id == ItemSocketScrollDialogController.UiId ? ItemSocketScrollOpen : id == ItemRepackingScrollDialogController.UiId ? ItemRepackingScrollOpen : id == ItemExchangeScrollDialogController.UiId ? ItemExchangeScrollOpen : id == ItemExtractionScrollDialogController.UiId ? ItemExtractionScrollOpen : id == UnlimitedEnchantDialogController.UiId ? UnlimitedEnchantOpen : id == ItemEnchantTransformDialogController.UiId ? EnchantTransformOpen : (id == EnchantSelectDialogController.UiId && EnchantSelectOpen) || (id == ItemBillboardDialogController.UiId && ItemBillboardOpen) || (id == PlayInstrumentDialogController.UiId && InstrumentOpen) || (id == WriteMusicDialogController.UiId && WriteMusicOpen) || (id == MusicConcertDialogController.UiId && ConcertOpen) || (id == InteriorBuildDialogController.UiId && InteriorBuildOpen);
+        c.IsDialogOpen = id => id == ItemGachaBoxDialogController.UiId ? GachaBoxOpen : id == EnchantScrollDialogController.UiId ? EnchantScrollOpen : id == ItemLulluBoxDialogController.UiId ? LulluBoxOpen : id == PetExtractionScrollDialogController.UiId ? PetExtractionOpen : id == ItemPetBoxDialogController.UiId ? PetBoxOpen : id == ItemPetTrainingDialogController.UiId ? PetTrainingOpen : id == PetSystemDialogController.UiId ? PetSystemOpen : id == OtherPetSystemDialogController.UiId ? OtherPetOpen : id == ItemSocketScrollDialogController.UiId ? ItemSocketScrollOpen : id == ItemRepackingScrollDialogController.UiId ? ItemRepackingScrollOpen : id == ItemExchangeScrollDialogController.UiId ? ItemExchangeScrollOpen : id == ItemExtractionScrollDialogController.UiId ? ItemExtractionScrollOpen : id == UnlimitedEnchantDialogController.UiId ? UnlimitedEnchantOpen : id == ItemEnchantTransformDialogController.UiId ? EnchantTransformOpen : (id == EnchantSelectDialogController.UiId && EnchantSelectOpen) || (id == ItemBillboardDialogController.UiId && ItemBillboardOpen) || (id == PlayInstrumentDialogController.UiId && InstrumentOpen) || (id == WriteMusicDialogController.UiId && WriteMusicOpen) || (id == MusicConcertDialogController.UiId && ConcertOpen) || (id == InteriorBuildDialogController.UiId && InteriorBuildOpen) || (id == InventoryController.BlueprintCreateDialogId && blueprintCreate is { IsClosed: false });
         c.OpenBillboard = OpenItemBillboardInstall;
         c.CanOpenInstrument = item => CanOpenInstrument(c, item);
         c.OpenInstrument = OpenInstrumentItem;
@@ -5229,9 +5229,15 @@ public partial class HudScene : Node, IUiStageHost
                 .CheckItemName(name, hudModel.Tables.UgcNameLengthMin, hudModel.Tables.UgcNameLengthMax, out var msg) == 0 ? null : msg ?? "";
         if (live != null) c.SendItemRename = live.SendItemRename;
         c.BlueprintOpenAnswer = (answer, uid) => liveHome?.Bill.OnBlueprintOpenBox(answer, uid) ?? true;   // FUN_140ee8000
+        c.OpenBlueprintCreate = uid => OpenBlueprintCreate(uid);                                             // BlueprintImport uid-0 (0x4f7b)
+        c.DontAskOpenBoxTime = () => GameOptions.Etc.LastCheckDontAskOpenBoxMessage;
+        c.SaveDontAskOpenBoxTime = t => { GameOptions.Etc.LastCheckDontAskOpenBoxMessage = t; GameOptions.SaveCharacterSettings(); };
+        c.DontAskCurrencyOverflowTime = () => GameOptions.Etc.LastCheckDontAskCurrencyOverflow;
+        c.SaveDontAskCurrencyOverflowTime = t => { GameOptions.Etc.LastCheckDontAskCurrencyOverflow = t; GameOptions.SaveCharacterSettings(); };
         c.SelectBoxOpen = () => SelectItemBoxOpen;
         c.OpenMultiBox = OpenItemMultiOpen;
         c.RecallGuild = item => Ms2Godot.Net.LiveSession.Instance?.RecallGuild(item.Uid) ?? false;   // RecallGuild @0x140d226b0
+        c.RecallWedding = item => Ms2Godot.Net.LiveSession.Instance?.RecallWedding(item.Uid) ?? false;   // RecallWedding @0x140d228e0
         c.CashCallUse = (function, uid) => Ms2Godot.Net.LiveSession.Instance?.CashCallItemUse(function, uid) ?? false;   // CallMedic, CallBlackMarket, OpenBank
         c.CallAirTaxi = () => { if (!WorldMapOpen) OpenWorldMap(); };   // CallAirTaxi @0x140d24e10: the world map 0x4e42 opens when closed
         c.LockSlotDropped = (uid, mine) => itemLock?.DroppedOnInventory(uid, mine);
