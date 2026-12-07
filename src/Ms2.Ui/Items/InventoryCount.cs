@@ -41,6 +41,39 @@ public static class InventoryCount
         return 0;
     }
 
+    /// <summary><see cref="ById(IEnumerable{EquipItem}, ItemDataTable, int, int, long, long)"/> over the live item book with its struct
+    /// enumerator: 0 B per call (the IEnumerable overload boxes the book's enumerator, 40 B), for the per frame readers.</summary>
+    public static int ById(ItemBook book, ItemDataTable table, int itemId, int rarity, long characterId, long now)
+    {
+        if (itemId == 0 || book == null) return 0;
+        if (table?.Get(itemId) == null) return 0;
+        int count = 0;
+        foreach (var e in book.Values)
+        {
+            if (e == null || e.Id != itemId) continue;
+            if (rarity != 0 && e.Rarity != rarity) continue;
+            if (!CanUse(e, table, characterId, now)) continue;
+            count += Math.Max(e.Amount, 0);
+        }
+        return count;
+    }
+
+    /// <summary><see cref="ByTag(IEnumerable{EquipItem}, ItemDataTable, int, int, long, long)"/> over the live item book with its struct
+    /// enumerator: 0 B per call.</summary>
+    public static int ByTag(ItemBook book, ItemDataTable table, int tag, int rarity, long characterId, long now)
+    {
+        if (tag == 0 || book == null || table == null) return 0;
+        int count = 0;
+        foreach (var e in book.Values)
+        {
+            if (e == null || table.Get(e.Id) is not { } data || ItemTags.ByName(data.StringTag) != tag) continue;
+            if (!CanUse(e, table, characterId, now)) continue;
+            if (rarity != 0 && e.Rarity != rarity) continue;
+            count += Math.Max(e.Amount, 0);
+        }
+        return count;
+    }
+
     /// <summary>Unk_Inventory::GetItemCountByFilter (@0x140a5eda0, inventory.cpp:743): <see cref="ById"/> with the filter's third
     /// word: <paramref name="skipLocked"/> also skips a locked item (CItem::FUN_140528e20, <see cref="ItemTradeRules.IsLocked"/>:
     /// lock state 1, or 0 with the unlock time still ahead). The exchange scroll's key sets it (uiitemexchangescrolldialog.cpp:266).</summary>

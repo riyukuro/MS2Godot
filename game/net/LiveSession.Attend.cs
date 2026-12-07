@@ -62,7 +62,7 @@ public partial class LiveSession
     public int ItemCount(int itemId, int rarity)
     {
         if (ItemDataOf(0) == null && itemData == null) return 0;
-        return Ms2.Ui.Items.InventoryCount.ById(Items.All, itemData, itemId, rarity, CharacterId, ServerTime);
+        return Ms2.Ui.Items.InventoryCount.ById(Items, itemData, itemId, rarity, CharacterId, ServerTime);
     }
 
     /// <summary>The live run's raw GameEvent add (kind 0) of one AttendGift event (gameeventcontext.cpp:424-443): the server's debug

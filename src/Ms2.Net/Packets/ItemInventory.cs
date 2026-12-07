@@ -160,6 +160,9 @@ public static class Gms2InventoryTab {
 public sealed class ItemBook {
     readonly Dictionary<long, EquipItem> items = new();
     public IReadOnlyCollection<EquipItem> All => items.Values;
+    /// <summary>The same items as <see cref="All"/> with the concrete collection type: a foreach over it uses the struct enumerator
+    /// (0 B), where one over <see cref="All"/> passed as an IEnumerable boxes the enumerator (40 B per call).</summary>
+    public Dictionary<long, EquipItem>.ValueCollection Values => items.Values;
     public EquipItem Get(long uid) => items.TryGetValue(uid, out var i) ? i : null;
 
     /// <summary>CItem::SetUgcLook for g_143ab2a90.FindItemByUid (ugcmanager_4.cpp:3661, :3690): the bag item's new look; null when
