@@ -107,12 +107,48 @@ public class SessionLeaveSiteTests
         Assert.That(move.Split('\n')[2], Does.Contain("abandoned()").And.Contain("return;"), "ServerMove checks the abandon first");
         Assert.That(Block(field, "void Fire()"), Does.Contain("moveAbandoned()"));
         var quit = File.ReadAllText(Path.Combine(game, "net", "LiveSession.Quit.cs"));
-        Assert.That(Block(quit, "public void ReturnToLoginScene()"), Does.Contain("moveTicket++"));
+        Assert.That(Block(quit, "public void ReturnToLoginScene()"), Does.Contain("CancelPendingMove();"));
+        Assert.That(Block(quit, "void CancelPendingMove()"), Does.Contain("moveTicket++").And.Contain("moveCts?.Cancel();"));
         var mig = File.ReadAllText(Path.Combine(game, "net", "LiveSession.Migration.cs"));
         Assert.That(mig, Does.Contain("ServerMove(GetTree(), m.FieldId, () => !Migrating, () => ticket != moveTicket)"));
         var flow = File.ReadAllText(Path.Combine(game, "flow", "GameFlow.cs"));
         Assert.That(Block(flow, "public void Go(State next)"), Does.Contain("if (next != State.Loading) AbandonLoading();"));
         Assert.That(Block(flow, "void AbandonLoading()"), Does.Contain("loadingFrames = -1;").And.Contain("FramePostDraw -="));
+    }
+
+    /// <summary>
+    /// The connect and entry of a server move (MigrateAsync) and of the return to character select (ReturnAsync) run for
+    /// seconds; a return to the login scene, the session's exit or the next move gives them up. They carry their move's
+    /// ticket and a token that is cancelled then: a late entry's connection is let go (no entry taken over the login scene or
+    /// a newer session, no field loaded) and a late failure shows no box and runs no second return or give-up. Before, both
+    /// ran on the session's exit token only, so a late success overwrote the next session's connection and a late failure
+    /// raised the disconnect box (or the give-up's quit) over the login scene.
+    /// </summary>
+    [Test]
+    public void GivenUpMovesTakeAndShowNothing()
+    {
+        var game = GameDir();
+        var mig = File.ReadAllText(Path.Combine(game, "net", "LiveSession.Migration.cs"));
+        Assert.That(Block(mig, "void OnGameToGame("), Does.Contain("int ticket = NextMove(out var moveCt);").And.Contain("MigrateAsync(m, ticket, moveCt);"));
+        var quit = File.ReadAllText(Path.Combine(game, "net", "LiveSession.Quit.cs"));
+        Assert.That(Block(quit, "void OnGameToLogin("), Does.Contain("int ticket = NextMove(out var moveCt);").And.Contain("ReturnAsync(m, ticket, moveCt);"));
+        var live = File.ReadAllText(Path.Combine(game, "net", "LiveSession.cs"));
+        Assert.That(Block(live, "public override void _ExitTree()"), Does.Contain("CancelPendingMove();"));
+        foreach (var (text, header, taken) in new[] { (mig, "async Task MigrateAsync(", "if (Stale()) { t.Dispose(); return; }"),
+                                                     (quit, "async System.Threading.Tasks.Task ReturnAsync(", "if (Stale()) { next.Dispose(); return; }") })
+        {
+            var body = Block(text, header);
+            Assert.That(body, Does.Contain("bool Stale() => ct.IsCancellationRequested || ticket != moveTicket;").And.Contain(taken), header);
+            Assert.That(body, Does.Not.Contain("exitCts").And.Not.Contain("ct: exit"), header + " runs on the move's token");
+            var catches = Regex.Matches(body, @"catch \((?<type>[\w.]+)[^)]*\)[^{]*\{(?<first>[^\n]*\n[^\n]*)");
+            Assert.That(catches, Is.Not.Empty, header);
+            foreach (Match c in catches)
+            {
+                if (c.Groups["type"].Value.EndsWith("OperationCanceledException", StringComparison.Ordinal)) continue;
+                Assert.That(c.Groups["first"].Value, Does.Contain("Stale()"), header + ": " + c.Value);
+            }
+        }
+        Assert.That(Block(mig, "async Task MigrateAsync("), Does.Contain("ServerMove(GetTree(), entry.Field.MapId, abandoned: () => ticket != moveTicket)"));
     }
 
     /// <summary>The text from <paramref name="header"/> to the brace that closes the block it opens.</summary>

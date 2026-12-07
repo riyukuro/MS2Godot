@@ -1690,6 +1690,7 @@ public partial class LiveSession : Node
         Field.Built -= OnFieldBuilt;
         ProfileImageService.Images.Arrived -= PictureArrived;
         exitCts.Cancel();
+        CancelPendingMove();
         StopGuide();
         Ms2.Ui.FieldMoveCover.Lower();        // no field move outlives the session
         Ms2.Net.Packets.TermTagStore.Instance.Clear();   // CSceneStateMulti::OnLeave (scenestatemulti.cpp:370)

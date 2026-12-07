@@ -70,9 +70,9 @@ public partial class LiveSession
         gameGeneration++;   // the old transport's late events are not this move's
         old?.Dispose();
         Migrating = true;
-        int ticket = ++moveTicket;
+        int ticket = NextMove(out var moveCt);
         Ms2Godot.World.FieldContents.ServerMove(GetTree(), m.FieldId, () => !Migrating, () => ticket != moveTicket);
-        _ = MigrateAsync(m, exitCts.Token);
+        _ = MigrateAsync(m, ticket, moveCt);
     }
 
     /// <summary>
@@ -93,9 +93,13 @@ public partial class LiveSession
     /// loading screen (UILoadingProgress::SetMoveChannelMessage, "s_reconnect_to_server" with the attempt number); after the
     /// sixth attempt, RestoreServerAddress (kind 0x11 only: once more to the saved address, "s_reconnect_to_server_fail") and
     /// else the 0x20f/7 message box and TerminateProcess (<see cref="GiveUp"/>). The restore of kind 0x11 is not done here.
+    /// The move is <paramref name="ticket"/>: a return to the login scene, the session's exit or the next move cancels
+    /// <paramref name="ct"/> and takes the next ticket, and from then this move takes nothing, loads nothing and shows nothing
+    /// (a late entry's connection goes, a late failure is not this session's).
     /// </summary>
-    async Task MigrateAsync(GameToGame m, System.Threading.CancellationToken exit)
+    async Task MigrateAsync(GameToGame m, int ticket, System.Threading.CancellationToken ct)
     {
+        bool Stale() => ct.IsCancellationRequested || ticket != moveTicket;
         string targetHost = GameClient.HostOf(m.Address, host);
         ushort targetPort = m.Port;
         NoteServer(targetHost);
@@ -106,9 +110,9 @@ public partial class LiveSession
             try
             {
                 GD.Print($"live: GameToGame connects to {GameClient.EndpointText(targetHost, targetPort)} (attempt {attempt + 1})");
-                var (e, t) = await GameClient.EnterEndpointAsync(targetHost, targetPort, m.Token, accountId, machine, ct: exit, requestGlobalFactor: !Factors.Applied);
-                // the session left the tree while the entry ran: nothing is taken, the connection goes
-                if (exit.IsCancellationRequested) { t.Dispose(); return; }
+                var (e, t) = await GameClient.EnterEndpointAsync(targetHost, targetPort, m.Token, accountId, machine, ct: ct, requestGlobalFactor: !Factors.Applied);
+                // the move was given up while the entry ran: nothing is taken, the connection goes
+                if (Stale()) { t.Dispose(); return; }
                 (entry, game) = (e, t);
                 NoteGameEndpoint(targetHost, targetPort);
                 AttachGameReconnect(game);
@@ -116,13 +120,14 @@ public partial class LiveSession
                 GD.Print($"live: GameToGame entry after {moveClock.ElapsedMilliseconds} ms ({attempt + 1} attempt(s))");
                 TakeEntry();
                 // the loading screen was for the GameToGame's field (DAT_143ab2890); the field built is the entry's
-                if (entry.Field.MapId != m.FieldId) Ms2Godot.World.FieldContents.ServerMove(GetTree(), entry.Field.MapId);
+                if (entry.Field.MapId != m.FieldId) Ms2Godot.World.FieldContents.ServerMove(GetTree(), entry.Field.MapId, abandoned: () => ticket != moveTicket);
                 FieldMoveStarted?.Invoke(entry.Field);
                 Migrating = false;
                 return;
             }
             catch (MoveRefusedException e)
             {
+                if (Stale()) return;
                 GD.Print($"live: GameToGame key refused, move error {e.Error}");
                 ReturnToLoginScene();
                 Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(Ms2.Ui.FieldMoveError.Text(e.Error, Ms2.Ui.Hud.MessageBoxData.CommonByKey), 0, null, "");
@@ -130,17 +135,20 @@ public partial class LiveSession
             }
             catch (System.Net.Sockets.SocketException e) when (attempt < ReconnectRetries)
             {
+                if (Stale()) return;
                 GD.PushWarning($"live: GameToGame connect attempt {attempt + 1} failed: {e.Message}");
                 int left = ReconnectWaitMs - (int)clock.ElapsedMilliseconds;
-                try { if (left > 0) await Task.Delay(left, exit); }
+                try { if (left > 0) await Task.Delay(left, ct); }
                 catch (OperationCanceledException) { return; }
+                if (Stale()) return;
             }
-            catch (OperationCanceledException) when (exit.IsCancellationRequested)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 return;
             }
             catch (System.Net.Sockets.SocketException e)
             {
+                if (Stale()) return;
                 GD.PushWarning($"live: GameToGame connect attempt {attempt + 1} failed: {e.Message}");
                 // CSceneStateMove::OnUpdate (scenestatemove.cpp:95-110): kind 0x11 restores the saved server address once before giving up
                 if (savedAddress.TryRestore(m.Kind, ref restored, out targetHost, out targetPort))
@@ -156,6 +164,7 @@ public partial class LiveSession
             }
             catch (Exception e)
             {
+                if (Stale()) return;   // the session's teardown (a disposed socket) or a later move: not this session's disconnect
                 GD.PushWarning($"live: GameToGame failed: {e.Message}");
                 ShowDisconnect(DisconnectCode(e));
                 return;

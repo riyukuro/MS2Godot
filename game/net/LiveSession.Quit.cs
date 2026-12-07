@@ -50,11 +50,15 @@ public partial class LiveSession
         game = null;
         gameGeneration++;
         old?.Dispose();
-        _ = ReturnAsync(m, exitCts.Token);
+        int ticket = NextMove(out var moveCt);
+        _ = ReturnAsync(m, ticket, moveCt);
     }
 
-    async System.Threading.Tasks.Task ReturnAsync(GameToLogin m, System.Threading.CancellationToken exit)
+    /// <summary>The return as move <paramref name="ticket"/> (<see cref="NextMove"/>): once given up (the login scene, the
+    /// session's exit, another move) it switches, fills and shows nothing, and a late connection goes.</summary>
+    async System.Threading.Tasks.Task ReturnAsync(GameToLogin m, int ticket, System.Threading.CancellationToken ct)
     {
+        bool Stale() => ct.IsCancellationRequested || ticket != moveTicket;
         try
         {
             // the packet's endpoint, as OnGameToLogin stores it (networkservice.cpp:928-937); the launch host only for 0.0.0.0
@@ -62,22 +66,22 @@ public partial class LiveSession
             NoteServer(to);
             GD.Print($"live: return connects to {GameClient.EndpointText(to, m.Port)}");
             var (o, next) = await LoginClient.ReturnWithRetriesAsync(to, m.Port, m.Token, accountId, machine,
-                onMoveResult: () => Callable.From(() => { if (!exit.IsCancellationRequested) { Session.Characters = new(); Ms2.Ui.FieldMoveCover.Lower(); ReturnedToCharacterSelect?.Invoke(); } }).CallDeferred(),
-                ct: exit,
+                onMoveResult: () => Callable.From(() => { if (!Stale()) { Session.Characters = new(); Ms2.Ui.FieldMoveCover.Lower(); ReturnedToCharacterSelect?.Invoke(); } }).CallDeferred(),
+                ct: ct,
                 onAttempt: n =>
                 {
                     if (n < 2) return;   // the first connect is vfunc_4's (scenestategame.cpp:2023), which sets no text
                     string line = RetryLine(n - 1);
                     GD.Print($"live: return attempt {n}: {line}");
-                    Callable.From(() => { if (!exit.IsCancellationRequested) World.FieldContents.MoveChannelMessage(line); }).CallDeferred();
+                    Callable.From(() => { if (!Stale()) World.FieldContents.MoveChannelMessage(line); }).CallDeferred();
                 });
-            if (exit.IsCancellationRequested) { next.Dispose(); return; }
+            if (Stale()) { next.Dispose(); return; }
             login?.Dispose();
             UseLogin(next);
             // deferred like the scene switch, so it runs after it: the switch empties the list, this fills it
             Callable.From(() =>
             {
-                if (exit.IsCancellationRequested) return;
+                if (Stale()) return;
                 Session.Characters = System.Linq.Enumerable.ToList(o.Characters);
                 if (o.CharacterLimit > 0) CharacterLimit = o.CharacterLimit;
                 if (o.CharacterRows > 0) CharacterRows = o.CharacterRows;
@@ -88,17 +92,19 @@ public partial class LiveSession
         }
         catch (MoveRefusedException e)
         {
+            if (Stale()) return;
             // the client's box over a login loading screen with no connection is a soft-lock (as MigrateAsync): the login scene
             ReturnToLoginScene();
             Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(Ms2.Ui.FieldMoveError.Text(e.Error, Ms2.Ui.Hud.MessageBoxData.CommonByKey), 0, null, "");
         }
         catch (ReconnectGaveUpException)
         {
-            if (!exit.IsCancellationRequested) GiveUp();
+            if (!Stale()) GiveUp();
         }
-        catch (System.OperationCanceledException) when (exit.IsCancellationRequested) { }
+        catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (System.Exception e)
         {
+            if (Stale()) return;   // the session's teardown (a disposed socket) or a later move: not this session's disconnect
             GD.PushWarning($"live: return to character select failed: {e.Message}");
             ShowDisconnect(DisconnectCode(e));
         }
@@ -118,8 +124,28 @@ public partial class LiveSession
         return 0;
     }
 
-    /// <summary>The server move in progress (OnGameToGame); a return to the login scene abandons it (FieldContents.ServerMove).</summary>
+    /// <summary>The server move in progress (OnGameToGame, OnGameToLogin); a return to the login scene abandons it (FieldContents.ServerMove).</summary>
     int moveTicket;
+    /// <summary>Cancels the move in progress's connect and entry (linked to the session's exit).</summary>
+    System.Threading.CancellationTokenSource moveCts;
+
+    /// <summary>A new server move: the one in progress is given up (its connect cancelled, its ticket stale).</summary>
+    int NextMove(out System.Threading.CancellationToken ct)
+    {
+        CancelPendingMove();
+        moveCts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(exitCts.Token);
+        ct = moveCts.Token;
+        return moveTicket;
+    }
+
+    /// <summary>The server move in progress, if any, is given up: nothing it waits on loads over what comes next.</summary>
+    void CancelPendingMove()
+    {
+        moveTicket++;
+        moveCts?.Cancel();
+        moveCts?.Dispose();
+        moveCts = null;
+    }
 
     /// <summary>
     /// The game state's leave, the same on every way out of it (CSceneStateGame::OnLeave @0x14170bfd0, scenestategame.cpp:1309-1323,
@@ -144,7 +170,7 @@ public partial class LiveSession
     /// </summary>
     public void ReturnToLoginScene()
     {
-        moveTicket++;   // a server move waiting on the next server's entry is abandoned, not loaded over the login scene
+        CancelPendingMove();   // a server move waiting on the next server's entry is abandoned, not loaded over the login scene
         Migrating = false;
         LeaveGame();
         ResetReconnect();
