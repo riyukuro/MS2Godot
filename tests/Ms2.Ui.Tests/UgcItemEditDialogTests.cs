@@ -536,4 +536,71 @@ public class UgcItemEditDialogTests
         Assert.That(r.C.Open(), Is.False);
         Assert.That(r.Common, Does.Contain(0x2e7));
     }
+
+    /// <summary>FUN_141b3fb60 (uiugcitemeditdialog.cpp:1020-1083) dresses a PC only through the design's model; an equip item without
+    /// one (itemPreset 0 or no model row) leaves the own items as they are, never a throw.</summary>
+    [GameData]
+    [Test] public void ADesignWithoutAModelLeavesThePcsOwnItems() {
+        var r = new Rig();
+        var t = r.C.Model.Tables;
+        int badId = 0; Ms2.Ui.Items.ItemData badData = null;
+        foreach (var id in ItemFunctionSweepTests.ItemIds(packs))
+            if (t.Items.Get(id) is { IsEquip: true } d && t.ItemModels.ForItem(d) == null) { badId = id; badData = d; break; }
+        if (badId == 0) Assert.Ignore("every equip item has a model in this data set");
+        r.C.Design = id => id == badId ? new UgcDesignInfo(badId, 1, 0, 100) : null;
+        r.C.Gender = () => badData.GenderLimit == 2 ? 0 : badData.GenderLimit;
+        r.C.OnCallback("onChangeModel", new object[] { 1 });
+        Assert.That(r.C.OnChangeIndexDesign(r.Row(badId)), Is.True);
+        var own = new List<Ms2.Net.Packets.EquipItem> { new() { Id = 1, Uid = 1, Slot = Ms2.Net.Packets.EquipSlot.SH } };
+        Assert.That(r.C.DressPc(own), Is.SameAs(own));
+    }
+
+    /// <summary>OnChangeModel (@0x141b434c0, uiugcitemeditdialog.cpp:1665-1678): back on a model made before, SetItem(m_spItem)
+    /// dresses it and faces it again; ClearDesign (@0x141b40220) is SetItem(0), the PC back to its own items.</summary>
+    [GameData]
+    [Test] public void AModelShownAgainWearsThePickedDesignAndAClearTakesItOff() {
+        var r = new Rig();
+        var t = r.C.Model.Tables;
+        r.C.Design = id => t.UgcDesigns.Get(id)?.Info;
+        int id = 0; Ms2.Ui.Items.ItemData data = null;
+        foreach (var row in t.UgcDesigns.All)
+            if (t.Items.Get(row.ItemId) is { IsEquip: true } d && t.ItemModels.Get(d.ItemPreset)?.FirstSlotType == 7)
+            { id = row.ItemId; data = d; break; }
+        Assert.That(id, Is.Not.EqualTo(0), "a slot-7 equip design");
+        r.C.Gender = () => data.GenderLimit == 2 ? 0 : data.GenderLimit;
+        var worn = new List<int>();
+        r.C.ItemWorn = worn.Add;
+        r.C.OnCallback("onChangeModel", new object[] { 1 });
+        Assert.That(r.C.Avatar.Angle.Z, Is.EqualTo(270f));
+        r.C.OnCallback("onChangeModel", new object[] { 3 });
+        Assert.That(r.C.OnChangeIndexDesign(r.Row(id)), Is.True);
+        worn.Clear();
+        r.C.OnCallback("onChangeModel", new object[] { 1 });
+        Assert.That(worn, Is.EqualTo(new[] { id }), "model 1 shown again wears the picked design");
+        Assert.That(r.C.Avatar.Angle.Z, Is.EqualTo(90f), "and faces the design's start angle (slot 7)");
+        worn.Clear();
+        r.C.OnCallback("onChangeIndexDropDownGender", Array.Empty<object>());
+        Assert.That(worn, Is.EqualTo(new[] { 0 }), "ClearDesign takes the design off");
+    }
+
+    /// <summary>Only UIAvatarPC::vfunc_1 (@0x1418ba9f0) installs CLimitCharRotate; the cube (@0x1418bd9a0) and the mount
+    /// (@0x1418be280) keep m_spRotLimit empty, so UIAvatarBase::vfunc_12 (uiavatarbase.cpp:280-286) pitches them freely.</summary>
+    [GameData]
+    [Test] public void OnlyThePcModelsTakeTheCharTurnLimit() {
+        foreach (int model in new[] { 3, 4 })
+        {
+            var r = new Rig();
+            r.C.RotateLimit = new AvatarRotateLimit(340f, 20f);
+            r.C.OnCallback("onChangeModel", new object[] { model });
+            r.C.OnCallback("OnAvatarMouseDown", new object[] { 1 });
+            r.C.OnCallback("OnAvatarMouseMove", new object[] { 0, -200, 1 });
+            Assert.That(r.C.Avatar.Angle.Y, Is.EqualTo(70f).Within(0.01f), $"model {model} has no char turn limit");
+        }
+        var pc = new Rig();
+        pc.C.RotateLimit = new AvatarRotateLimit(340f, 20f);
+        pc.C.OnCallback("onChangeModel", new object[] { 0 });   // model 1 is made by the open, before the limit is set
+        pc.C.OnCallback("OnAvatarMouseDown", new object[] { 1 });
+        pc.C.OnCallback("OnAvatarMouseMove", new object[] { 0, -200, 1 });
+        Assert.That(pc.C.Avatar.Angle.Y, Is.Not.EqualTo(70f).Within(0.01f), "the PC model keeps the limit");
+    }
 }

@@ -61,7 +61,8 @@ public sealed class UgcItemViewer : IUgcViewer
 /// when it loads (<see cref="OnAvatarLoaded"/>), and the local player's model wears the picked design (<see cref="DressPc"/>); the movie's
 /// render target is loaded once a model is made (LoadRenderTarget @0x141b3cd10). STILL-OPEN: the default bodies of models 0 and 2, the
 /// cube (3) and mount (4) models, the dialog's own camera (ResetCamera @0x141b3f180, SetCameraPosition), the image painted on the model,
-/// the capture and the screenshot, the
+/// the thumbnail render and the screenshot, the model switch a picked design or a cleared one asks
+/// for (FUN_141b3fb60's ChangeModel @0x141b42b20 by GetModelIndexForItem, ChangeModel(1) on no item), the
 /// edit item rows of FillEditItemEntry (buildDesignItems(items, -1, false)), SetDesignPrice's sale text, the sale rate of GetDesignPrice (CGameRule), the
 /// voucher box's layout (FUN_140d74b20), the item upload's post (SendItemUpload ->
 /// FUN_141882020 for the item kinds: the SOAP body of an equip, cube or mount), the guide trigger and the make sound.
@@ -133,7 +134,7 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
     /// <summary>The models 0..2 are UIAvatarPC (CreateAvatar @0x141b3da90): its OnAvatarSkinColor (the two colours) and
     /// OnAvatarClickPose (SetPose) go to the host's avatar.</summary>
     public Action<string, object[]> PcAvatarEvent;
-    /// <summary>A design was picked (FUN_141b3fb60): the avatar wears it.</summary>
+    /// <summary>A design was picked (FUN_141b3fb60): the avatar wears it; 0 when the design is cleared (SetItem(0)).</summary>
     public Action<int> ItemWorn;
     /// <summary>m_spEditItem: the item being edited (an upload of one's own item); 0 for a new design.</summary>
     public long EditItemUid;
@@ -334,7 +335,10 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
     /// <summary>
     /// OnChangeModel (@0x141b434c0): m_nModel kept; the model's avatar made once (CreateAvatar @0x141b3da90, models 0..4) and
     /// shown (ShowAvatar @0x141b3e410), so the mouse calls turn that model. A new avatar's model is loaded at once (the host's
-    /// views build it in the same call), so its load answer (<see cref="OnAvatarLoaded"/>) follows here.
+    /// views build it in the same call), so its load answer (<see cref="OnAvatarLoaded"/>) follows here. An avatar made before is
+    /// shown again and, with a picked design, SetItem(m_spItem) puts it on and faces it again (the worn call and the load answer).
+    /// Only the PC models take the char turn limit: UIAvatarPC::vfunc_1 (@0x1418ba9f0) installs CLimitCharRotate, the cube
+    /// (UIAvatarCube::vfunc_1 @0x1418bd9a0) and the mount (UIAvatarRidee::vfunc_1 @0x1418be280) leave m_spRotLimit empty.
     /// </summary>
     void OnChangeModel(int model)
     {
@@ -342,12 +346,18 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
         if (model >= 0 && model < avatars.Length)
         {
             bool made = avatars[model] == null;
-            Avatar = avatars[model] ??= new AvatarControl(RotateLimit ?? new AvatarRotateLimit(0, 360), 0, 0, AvatarControl.PlayerStartZ);
+            var limit = AvatarKind(model) == 1 && RotateLimit is { } pc ? pc : new AvatarRotateLimit(0, 360);
+            Avatar = avatars[model] ??= new AvatarControl(limit, 0, 0, AvatarControl.PlayerStartZ);
             avatarModel = model;
             if (made)
             {
                 OnAvatarLoaded(model);
                 LoadRenderTarget();
+            }
+            else if (ItemId != 0)
+            {
+                ItemWorn?.Invoke(ItemId);
+                OnAvatarLoaded(model);
             }
         }
         ModelChanged?.Invoke(model);
@@ -406,8 +416,8 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
         if (ItemId == 0 || AvatarKind(avatarModel) != 1) return own;
         var d = Model.Tables.Items.Get(ItemId);
         if (d == null || !d.IsEquip || !d.IsGenderAllowed(Gender())) return own;
-        var slots = Model.Tables.ItemModels.ForItem(d).SlotTypes;
-        if (slots.Count == 0) return own;
+        var slots = Model.Tables.ItemModels.ForItem(d)?.SlotTypes;
+        if (slots == null || slots.Count == 0) return own;
         var worn = new List<Ms2.Net.Packets.EquipItem>(own?.Count + 1 ?? 1);
         if (own != null)
             foreach (var e in own)
@@ -539,11 +549,12 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
         ClearDesign();
     }
 
-    /// <summary>ClearDesign (@0x141b40220): no image, no item.</summary>
+    /// <summary>ClearDesign (@0x141b40220): no image, no item (SetItem(0): the PC model back to its own items, vfunc_2).</summary>
     void ClearDesign()
     {
         SelectImage(-1);
         ItemId = 0; ItemUid = 0;
+        ItemWorn?.Invoke(0);
     }
 
     /// <summary>SelectKindAndImage (@0x141b40ab0): RefreshLocalFiles(kind), the first page, the image selected.</summary>
@@ -741,10 +752,11 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
         return true;
     }
 
-    /// <summary>Restart (@0x141b40270): the item cleared and the movie's restart.</summary>
+    /// <summary>Restart (@0x141b40270): the item cleared (SetItem(0), as <see cref="ClearDesign"/>) and the movie's restart.</summary>
     void Restart()
     {
         ItemId = 0; ItemUid = 0;
+        ItemWorn?.Invoke(0);
         Host.Invoke(Host.Entity, "restart");
     }
 
