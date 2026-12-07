@@ -811,6 +811,12 @@ public sealed partial class GameTables
     /// <summary>StringManager category 4 (StringIndividualArena.xml): the arena names and details by string id, read on first use.</summary>
     public IReadOnlyDictionary<int, string> IndividualArenaTexts => individualArenaTexts ??= packs == null || strings == null
         ? new Dictionary<int, string>() : IndividualArenaTable.Texts(strings.Table(IndividualArenaTable.StringFile, "name"));
+    IReadOnlyDictionary<int, string> pvpTexts;
+    /// <summary>StringManager category 3 (stringPVP.xml, stringidinterfacebase.cpp:221): PvP notice strings by PVPStringId, read on first use.</summary>
+    public IReadOnlyDictionary<int, string> PvpTexts => pvpTexts ??= packs == null || strings == null
+        ? new Dictionary<int, string>() : Ms2.Formats.Text.PvpStringIds.Texts(strings.Table(Ms2.Formats.Text.PvpStringIds.StringFile, "name"));
+    /// <summary>StringManager::GetText(StringXmlCategory(3), PVPStringId(id)) (stringidinterface.cpp:114).</summary>
+    public string Pvp(int id) => PvpTexts.TryGetValue(id, out var text) ? text ?? "" : "";
     /// <summary>ClientConstants IngredientFeeReduceLimit (+0x90fc, default 0.5, constantsblocks.cpp:1146): the cap of a remake
     /// ingredient discount (GetDiscountedIngredientCount @0x140616d40).</summary>
     public float IngredientFeeReduceLimit = 0.5f;

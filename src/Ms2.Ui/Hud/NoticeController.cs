@@ -45,8 +45,8 @@ public sealed class NoticeController
     public Action<string, string> MessageBox;
     /// <summary>PlaySystemSound(FUN_14016a600(text, 0), ""). STILL-OPEN: no system sound player here.</summary>
     public Action<string> SystemSound;
-    /// <summary>Kind 5 flags 0x40: SendRequestQuitAndDisconnect and CStateService FUN_1417e25a0(0x6200009). STILL-OPEN:
-    /// neither is ported; the sink gets the call before the box.</summary>
+    /// <summary>Kind 5 flags 0x40: SendRequestQuitAndDisconnect and CStateService FUN_1417e25a0(0x6200009); wired in
+    /// HudScene.NewNotices and invoked before the box.</summary>
     public Action ForcedQuit;
     /// <summary>The flags 0x80 box's FUN_140d86260()->vfunc_58(0x289, 0). STILL-OPEN: not identified.</summary>
     public Action MaintenanceExit;
@@ -56,15 +56,22 @@ public sealed class NoticeController
 
     /// <summary>
     /// StringIdInterface::FUN_141024e60 (stringidinterface.cpp:101). Formatted: kind 1 is the common string of the id
-    /// (StringManager FUN_14084f9c0, StringXmlCategory 1), kind 2 is "", kind 3 a PVP string (STILL-OPEN: not loaded here,
-    /// so ""); each argument goes in through Unk_TextFormat, then ReplaceObjectAndValueWords. Not formatted: kind 0 is the
-    /// text, kind 5 GetStringCommonByKey(text), anything else "".
+    /// (StringManager FUN_14084f9c0, StringXmlCategory 1), kind 2 is "", kind 3 a PVP string
+    /// (StringManager::GetText(StringXmlCategory(3), PVPStringId(id)), stringidinterface.cpp:114); each argument goes in
+    /// through Unk_TextFormat, then ReplaceObjectAndValueWords. Not formatted: kind 0 is the text, kind 5
+    /// GetStringCommonByKey(text), anything else "".
     /// </summary>
     public string Text(StringIdText t)
     {
         if (t.Formatted)
         {
-            string format = t.Kind switch { 1 => ServerStringKey(t.Id) is { } key ? Tables.Common(key) ?? "" : "", 2 => null, _ => "" };
+            string format = t.Kind switch
+            {
+                1 => ServerStringKey(t.Id) is { } key ? Tables.Common(key) ?? "" : "",
+                2 => null,
+                3 => Tables.Pvp(t.Id),
+                _ => "",
+            };
             if (format == null) return "";
             string s = Ms2.Formats.Text.ArgumentFormat.Format(format, t.Args);
             return ReplaceValueWords(Tables.ReservedWords.ReplaceObjectWords(s));
