@@ -391,12 +391,15 @@ public partial class HudScene
         uiRoot.AddChild(m);
     }
 
-    /// <summary>The item edit dialog's controller. STILL-OPEN: see <see cref="ItemEditDialogController"/>.</summary>
+    /// <summary>The item edit dialog's controller (UIItemEditDialog, uiitemeditdialog.cpp:241-402): Customize commit sends
+    /// and camera edit 0x4ef2 wired via <see cref="ItemEditDialogController.WireCustomizeSends"/> and <see cref="SetCameraEdit"/>.</summary>
     ItemEditDialogController CreateItemEdit(Ms2Godot.Net.LiveSession live) => new()
     {
+        Send = p => live?.SendBeauty(p),
         Talking = () => live?.IsTalking() ?? false,   // vfunc_67: SendNpcTalkMode0 while a talk is open (uiitemeditdialog.cpp:226-227)
         EndTalk = () => live?.EndTalk(),
-        CameraEnable = CameraEditEnable,   // m_1a8->SetEnableFlagIfHidden (vfunc_15 @0x1419bcd90)
+        CameraEditOpen = SetCameraEdit,               // m_1a8 = FindCameraEditDialog(0x4ef2) (uiitemeditdialog.cpp:252)
+        CameraEnable = CameraEditEnable,              // m_1a8->SetEnableFlagIfHidden (vfunc_15 @0x1419bcd90)
     };
 
     void ShowItemEdit(ItemEditDialogController c)

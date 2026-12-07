@@ -158,6 +158,7 @@ public partial class LiveSession
     {
         if (gameLeft) return;
         gameLeft = true;
+        ProfileImageService.CancelUploads();
         StopCombatEffects();
         LeaveCharacter();
         ResetCubeService();
@@ -176,8 +177,8 @@ public partial class LiveSession
         CancelPendingMove();   // a server move waiting on the next server's entry is abandoned, not loaded over the login scene
         Migrating = false;
         LeaveGame();
+        ProfileImageService.CancelUploads();   // LeaveGame skips its own when the game was already left
         ProfileImageService.CancelRankings();
-        ProfileImageService.CancelUploads();
         BannerImageService.ReleaseAll();
         AdBanners.Clear();
         gameRanking?.Clear();   // UIServerListDialog (uiserverlistdialog.cpp:368): CGameRankingCli::Clear

@@ -974,12 +974,19 @@ public sealed class LiveInteractObjects : ICastingEventListener
     bool HasRequiredMastery(LiveInteractObject obj) =>
         obj.Row != null && (obj.Row.MasteryType == 0 || host.MasteryGrade(obj.Row.MasteryType) >= obj.Row.MasteryValue);
 
-    /// <summary>CInteractObject::vfunc_4 (@0x1413fd740, interactobject.cpp:391-419): all gates to send interact packets. A
-    /// shut-down object (the game event list, :401) shows common string 0x2f7 and is refused.</summary>
+    /// <summary>UIItemBillBoardDialog::GetBillboardOwner (interactobject.cpp:1677): owner id of the currently open
+    /// billboard card dialog, or 0 when closed. Checked by CInteractBillBoardObject::vfunc_4 (@0x141403390).</summary>
+    public Func<long> OpenBillboardOwner;
+
+    /// <summary>CInteractObject::vfunc_4 (@0x1413fd740, interactobject.cpp:391-419; CInteractBillBoardObject::vfunc_4
+    /// @0x141403390, interactobject.cpp:1670): all gates to send interact packets. A shut-down object (the game event list,
+    /// :401) shows common string 0x2f7 and is refused.</summary>
     public bool CanUse(LiveInteractObject obj)
     {
         if (obj == null || obj.Row == null || obj.State != 1 || !host.HasPlayer) return false;
         if (obj.Kind == InteractObjectMessage.KindWatchTower) return false;
+        if (obj.Kind == InteractObjectMessage.KindBillBoard && OpenBillboardOwner?.Invoke() is long cur && cur != 0 && cur == obj.BoardOwner)
+            return false;
         if (host.IsInteractObjectShutdown(host.FieldId, obj.Row.Id))
         {
             host.SystemNotice(host.Common(ShutdownNotice));

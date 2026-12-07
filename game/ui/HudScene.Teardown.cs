@@ -45,6 +45,7 @@ public partial class HudScene
         unwatchInstrument = null;
         CloseWriteMusic();
         CloseConcert();
+        ugc?.CancelAll();
         meratMarket?.CloseAtOnce();
         meratRegister?.CloseAtOnce();
         blueprintMarket?.CloseAtOnce();

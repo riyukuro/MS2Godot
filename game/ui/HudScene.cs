@@ -1447,9 +1447,13 @@ public partial class HudScene : Node, IUiStageHost
             {
                 if (m is Ms2.Net.Packets.UgcUploadAccepted a) Ugc().OnUploadAccepted(a.Kind, a.Uid, a.Name);
                 else if (m is Ms2.Net.Packets.UgcUploadPath p) Ugc().OnUploadPath(p.Kind, p.Uid, p.Path);
+                else if (m is Ms2.Net.Packets.UgcUploadError e) Ugc().OnUploadError(e.Kind, e.Error);
             };
+            Action<Ms2.Net.Packets.ResponseCubeBlueprintUpload> onBlueprintCreated = bp =>
+                Ugc().OnBlueprintCreated(bp.Ok, bp.ItemUid, bp.BlueprintUid);
             live.UgcUploadAnswer += onUgcAnswer;
-            unwatchGemErrors = () => { live.GemEquipError -= onGemError; live.CharNameChecked -= onCharName; live.MagicCasterRemoved -= onCasterRemoved; live.UgcUploadAnswer -= onUgcAnswer; };
+            live.BlueprintUploadCreated += onBlueprintCreated;
+            unwatchGemErrors = () => { live.GemEquipError -= onGemError; live.CharNameChecked -= onCharName; live.MagicCasterRemoved -= onCasterRemoved; live.UgcUploadAnswer -= onUgcAnswer; live.BlueprintUploadCreated -= onBlueprintCreated; };
             Notices = NewNotices(live);
             Action<Ms2.Net.Packets.NoticeMessage> onNotice = Notices.OnNotice;
             live.Notice += onNotice;
@@ -4643,6 +4647,7 @@ public partial class HudScene : Node, IUiStageHost
             Mode = () => Ms2Godot.Net.ProfileImageService.Images.Mode,
             CommonNotice = id => ShowSystemText(Ms2.Ui.Hud.MessageBoxData.Common(id)),     // FUN_141275260(id, 1, 1)
             Notice = ShowSystemText,                                                         // ShowSystemNotice(text, 1, 1)
+            LackMeratAsk = () => SmartPushNotices.ShowLackMeratAsk(),                         // CUIService::FUN_141add1f0
             Box = (id, listener, tag) => Ms2.Ui.Hud.MessageBoxQueue.ShowCommon(id, 0, listener, tag),   // FUN_140d73bc0(id, 0, ..)
             TextBox = text => Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(text, 0, null, ""),
             DialogOpen = id => id == Ms2.Ui.Hud.UgcManager.UploadDialogId ? uploadDialog is { IsClosed: false }
@@ -4670,6 +4675,8 @@ public partial class HudScene : Node, IUiStageHost
             User = () => Ms2Godot.Net.LiveSession.Instance?.UgcUser ?? default,
             Post = Ms2Godot.Net.ProfileImageService.Post,
             ReadFileAsync = Ms2Godot.Net.ProfileImageService.ReadUgcFileAsync,
+            CancelPosts = Ms2Godot.Net.ProfileImageService.CancelUploads,
+            FindItemId = uid => Ms2Godot.Net.LiveSession.Instance?.Items.Get(uid)?.Id ?? 0,
             SendProfileKey = key => Ms2Godot.Net.LiveSession.Instance?.SendUgc(new Ms2.Net.Packets.UgcProfileImageRequest(key)),
             SendWeddingProfileKey = key => Ms2Godot.Net.LiveSession.Instance?.SendUgc(new Ms2.Net.Packets.UgcWeddingProfileImageRequest(key)),
             WeddingEnabled = () => Ms2Godot.Net.LiveSession.Instance?.Wedding.IsEnabled() ?? true,
@@ -4678,8 +4685,7 @@ public partial class HudScene : Node, IUiStageHost
             SendUploadFailed = () => Ms2Godot.Net.LiveSession.Instance?.SendUgc(new Ms2.Net.Packets.UgcUploadFailedRequest()),
             GuildId = () => GuildState().GuildId,
             GuildDialog = () => guild,
-            SendUpload = c => Ms2Godot.Net.LiveSession.Instance?.SendUgc(new Ms2.Net.Packets.UgcUploadRequest(c.ItemUid, UgcHead(c),
-                (c.Viewer as Ms2.Ui.Hud.GuildMarkUploadViewer)?.GuildId ?? 0)),
+            SendUpload = SendUgcMode1,
             SendConfirm = c => Ms2Godot.Net.LiveSession.Instance?.SendUgc(new Ms2.Net.Packets.UgcConfirmRequest(UgcHead(c))),
             LobbyProfile = (id, key) => GD.Print($"ugc: the lobby's profile key for {id} is not in the field"),
             SaveBuffer = SaveBackBuffer,
@@ -4690,6 +4696,27 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>CUgcUpload::Write's fields of an upload: the kind, its user, uid, name, type and the web host's answer path.</summary>
     static Ms2.Net.Packets.UgcUploadHead UgcHead(Ms2.Ui.Hud.UgcUploadCtrl c) =>
         new((byte)c.Kind, c.User.Type, c.User.AccountId, c.User.CharacterId, c.Uid, c.Name, (byte)c.UploadType, c.Path);
+
+    /// <summary>CUgcManager::SendUGCMode1 (@0x141883170, ugcmanager_4.cpp:1441): dispatches viewer vfunc_6 packet layout by viewer kind.</summary>
+    static void SendUgcMode1(Ms2.Ui.Hud.UgcUploadCtrl c)
+    {
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        if (live == null || c == null) return;
+        var head = UgcHead(c);
+        switch (c.Viewer)
+        {
+            case Ms2.Ui.Hud.UgcItemViewer iv:
+                live.SendUgc(new Ms2.Net.Packets.UgcItemUploadRequest(c.ItemUid, head, iv.ItemUid, iv.ItemId, iv.Count, iv.Name,
+                    iv.Rarity, iv.Price, iv.Flags == 1));
+                break;
+            case Ms2.Ui.Hud.UgcBlueprintImageViewer bv:
+                live.SendUgc(new Ms2.Net.Packets.UgcBlueprintUploadRequest(c.ItemUid, head, bv.N18, bv.ItemUid, bv.ItemId, bv.Name));
+                break;
+            case Ms2.Ui.Hud.GuildMarkUploadViewer gm:
+                live.SendUgc(new Ms2.Net.Packets.UgcUploadRequest(c.ItemUid, head, gm.GuildId));
+                break;
+        }
+    }
 
     void ShowSystemText(string text) => SystemText?.ShowMessage(text, Ms2.Ui.Hud.SystemTextController.Warning, 0);
 
@@ -4782,13 +4809,20 @@ public partial class HudScene : Node, IUiStageHost
         {
             Design = id => hudModel.Tables.UgcDesigns.Get(id)?.Info,
             Designs = UgcDesignInfos,
+            ContentKind = id => hudModel.Tables.Items.Get(id) is not { } d ? 0
+                : d.IsEquip ? 1 : d.IsInstallItem ? 2 : d.IsRideItem ? 7 : 0,   // GetContentKind (@0x141b432f0, uiugcitemeditdialog.cpp:1635)
             BanText = UgcItemNameError,   // uiugcitemeditdialog.cpp:1763
             EmptySlotCount = tab => EmptyBagCells(live?.Inventory, tab),   // FUN_140ebcc20 (uimeratmarketcommon.cpp:425-453)
             ItemTab = id => live?.Inventory?.TabOfItem(id) ?? -1,
             InventoryTabName = InventoryTabName,
             Categories = UgcItemCategories,
             EditItemUid = editItemUid,
+            SendItemUpload = Ugc().SendItemUpload,   // CUgcManager::SendItemUpload (@0x141881b90, ugcmanager_4.cpp:1110)
+            LackCurrency = UgcItemLackCurrency,   // FUN_1418ff110(price type, price, true)'s notice (uiugcitemeditdialog.cpp:1111-1153)
+            Voucher = () => BagFirstByTag(5) is { } v ? hudModel.Tables.ItemName(v.ItemId) ?? "" : null,   // the first tag-5 item (FUN_141b40300)
+            VoucherCount = () => BagCountOfTag(5),   // GetItemCountByTag(5, 0) (uiugcitemeditdialog.cpp:1121)
             Gender = () => hudModel.HasLocalPlayer ? hudModel.Player.Gender : -1,   // the local player's gender (CreateAvatar, GetGenderList)
+            JobGroup = () => hudModel.HasLocalPlayer ? hudModel.Player.JobGroup : 10,   // GetModelIndexForItem (@0x141b42b20, uiugcitemeditdialog.cpp:1569)
             RotateLimit = avatarLimit ??= Ms2.Ui.Hud.AvatarRotateLimit.FromConstants(assets.Packs),   // UIAvatarPC::vfunc_1 (:2551)
         };
         if (!c.Open()) return null;
@@ -4807,41 +4841,47 @@ public partial class HudScene : Node, IUiStageHost
         return c;
     }
 
-    /// <summary>The item design dialog's preview, for the live check: the drawn view, null before one is made.</summary>
-    public AvatarView UgcItemEditView { get; private set; }
+    /// <summary>ShowLackCurrencyMessage (uicommon.cpp:1068) of an item design's price type, nOpt 1 (FUN_1418ff110 for 3 and 10).</summary>
+    void UgcItemLackCurrency(int currency)
+    {
+        switch (currency)
+        {
+            case 1: ShowSystemText(MessageBoxData.Common(0x34)); break;   // FUN_141275260(0x34, 1, 1)
+            case 3: case 10: SmartPushNotices.ShowLackMeratAsk(); break;   // CUIService::ShowLackMeratAsk
+            case 9: ShowSystemText(hudModel.Tables.Common("s_err_lack_redmerat")); break;
+        }
+    }
+    /// <summary>The item design dialog's 5-model preview, for the live check: the drawn view, null before one is made.</summary>
+    public UgcItemEditPreview UgcItemEditView { get; private set; }
 
     /// <summary>
-    /// The item design dialog's render target (LoadRenderTarget @0x141b3cd10: "img://&lt;movie&gt;:avatar/&lt;w&gt;/&lt;h&gt;"): the paper
-    /// doll view (<see cref="AvatarView"/>) of the local player's model (radio 1, UIAvatarPC of the local player in CreateAvatar
-    /// @0x141b3da90) turned by that model's avatar and dressed in the picked design over the own items
-    /// (<see cref="Ms2.Ui.Hud.UgcItemEditDialogController.DressPc"/>, FUN_141b3fb60). ShowAvatar (@0x141b3e410) moves the one view to the
-    /// shown model: another radio hides the copy (its model is STILL-OPEN, see the controller), and the local player's radio picked
-    /// after the target was loaded without it asks for the target again. Nothing runs per frame but the view's own zoom.
+    /// The item design dialog's render target (LoadRenderTarget @0x141b3cd10: "img://&lt;movie&gt;:avatar/&lt;w&gt;/&lt;h&gt;"):
+    /// <see cref="UgcItemEditPreview"/> manages all 5 preview models (0 default own-gender body, 1 local player PC, 2 default
+    /// opposite-gender body, 3 cube, 4 mount), UGC texture preview, and two-frame thumbnail capture; closing frees the
+    /// render target and model nodes while ModelBuilder.Ui reuses cached NIFs on repeat opens.
     /// </summary>
     void BindUgcItemEditAvatar(Ms2.Ui.Hud.UgcItemEditDialogController c, MovieDialog m)
     {
-        const int PcModel = 1;
         string avatar = "img://" + m.Host.Id + ":avatar/";
-        AvatarView view = null;
+        UgcItemEditPreview view = null;
         foreach (var n in m.Kids())
             if (n is As3View v) v.ImageLookup = url =>
             {
-                if (!url.StartsWith(avatar, StringComparison.OrdinalIgnoreCase) || c.ModelAvatar(PcModel) is not { } a) return null;
+                if (!url.StartsWith(avatar, StringComparison.OrdinalIgnoreCase)) return null;
                 if (view == null && AvatarView.SizeOf(url) is { } size
-                    && (view = AvatarView.Create(assets.Packs, Settings.NifXml, size, a, dress: own => c.DressPc(own))) != null)
+                    && (view = UgcItemEditPreview.Create(assets.Packs, Settings.NifXml, hudModel.Tables, size, c)) != null)
                 {
                     AddChild(view);
                     UgcItemEditView = view;
+                    if (c.ModelIndex >= 0) view.ShowModel(c.ModelIndex);
                 }
-                if (view != null) view.ModelShown = c.ModelIndex == PcModel;
                 return view?.Image;
             };
-        c.ModelChanged = model =>
-        {
-            if (view != null) view.ModelShown = model == PcModel;
-            else if (model == PcModel && c.ViewLoaded) m.Host.Invoke(m.Host.Entity, "loadRenderTarget");
-        };
-        c.ItemWorn = _ => view?.Refresh();
+        c.ModelChanged = model => view?.ShowModel(model);
+        c.ItemWorn = id => view?.RefreshItem(id);
+        c.PreviewTexture = file => view == null || view.ApplyPreviewTexture(file.Path);
+        c.RestoreTexture = () => view?.RestorePreviewTexture();
+        c.CaptureRenderTarget = (l, t, r, b, path) => view != null && view.CaptureRect(l, t, r, b, path);
         c.Unloaded += () => { view?.QueueFree(); view = null; UgcItemEditView = null; };
     }
 
@@ -4864,6 +4904,8 @@ public partial class HudScene : Node, IUiStageHost
             FindItem = uid => live?.Items.Get(uid) is { } e ? Ms2.Ui.Hud.InventoryController.ToItem(e, hudModel.Tables.Items) : null,
             BanText = UgcItemNameError,   // uiitemblueprintcreatedialog.cpp:5399: FUN_140225630, the UGC item name check
             Send = p => live?.SendUgc(p),
+            SendItemUpload = _ => Ugc().StartUpload(),   // FUN_141882020 (uiitemblueprintcreatedialog.cpp:5436)
+            SaveIconImage = p => Ugc().SaveIconImage(p),   // SaveIconImage (@0x14186cc30, ugcmanager_1.cpp:1013)
             ItemLine = (item, count) => ChatLog.AddTakeItemLine(item, count),
         };
         c.OpenForItem(itemUid);

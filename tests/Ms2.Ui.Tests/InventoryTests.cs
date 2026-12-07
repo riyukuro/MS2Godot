@@ -1933,7 +1933,7 @@ public partial class InventoryTests
         var answers = new List<(int, long)>();
         c.BlueprintOpenAnswer = (a, u) => { answers.Add((a, u)); return true; };
         c.UseItem(c.FindItem(42), true);
-        Assert.That((shown.Count, raised.Count), Is.EqualTo((0, 2)), "uid 0, state 0: the create dialog path is not ported, nothing opens");
+        Assert.That((shown.Count, raised.Count), Is.EqualTo((0, 2)), "uid 0, state 0: nothing opens while no create dialog is wired");
         Assert.That(c.UseItem(c.FindItem(41), true), Is.True);
         Assert.That(sent, Is.Empty, "the box asks first");
         var box = shown.Single();
@@ -1947,6 +1947,36 @@ public partial class InventoryTests
         Assert.That((shown.Count, raised.Count), Is.EqualTo((2, 2)));
         Assert.That((rename.Type, rename.Msg, rename.ArgLong(0, 0)), Is.EqualTo((10, model.Tables.Common(InventoryController.ItemRenameTextId), 43L)));
         Assert.That(sent, Is.Empty, "the box sends the rename, not a use");
+    }
+
+    [Test]
+    [GameData]
+    public void ABlueprintWithoutAUgcUidOpensTheBlueprintCreateDialog()
+    {
+        // BlueprintImport @0x140d1f6d0 (unit_140d1ae30_itemfunctiondispatch.cpp:997-1002): uid 0 with look state != 2 opens
+        // UIItemBlueprintCreateDialog 0x4f7b through OpenForItem (@0x140c36fe0); state 2 still opens the rename box (:993)
+        Packs();
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        var book = new ItemBook { TabOf = id => id / 10000000, BaseSlots = _ => 48 };
+        int id = Enumerable.Range(20000000, 40000000).FirstOrDefault(i => model.Tables.Items.Get(i)?.FunctionName == "BlueprintImport");
+        if (id == 0) Assert.Ignore("no BlueprintImport item in this data");
+        book.Apply(new ItemMessage.LoadTab(id / 10000000, new[] {
+            new EquipItem { Id = id, Uid = 42, InventorySlot = 0, Amount = 1, Rarity = 1, HasUgc = true, Ugc = new UgcLook { Uid = 0 } },
+            new EquipItem { Id = id, Uid = 43, InventorySlot = 1, Amount = 1, Rarity = 1, HasUgc = true, Ugc = new UgcLook { Uid = 0, State = 2 } } }));
+        var (h, c, _) = Load(model, book);
+        var shown = new List<MessageBoxData>(); c.ShowBox = shown.Add;
+        var sent = new List<(long, string)>(); c.View.RequestUse = (u, a) => sent.Add((u, a));
+        var raised = new List<string>(); c.Button += raised.Add;
+        var opened = new List<long>();
+        c.BlueprintOpenAnswer = (a, u) => true;
+        c.OpenBlueprintCreate = opened.Add;
+        Assert.That(c.UseItem(c.FindItem(42), true), Is.True);
+        Assert.That(opened, Is.EqualTo(new[] { 42L }));
+        Assert.That((shown.Count, raised.Count, sent.Count), Is.EqualTo((0, 0, 0)), "no box, no slot-use event, no RequestUse");
+        Assert.That(c.UseItem(c.FindItem(43), true), Is.True);
+        Assert.That(opened, Is.EqualTo(new[] { 42L }), "state 2 renames instead");
+        Assert.That(shown.Single().Type, Is.EqualTo(10));
     }
 
     // ---- the bag expand (vfunc_28 "onClickSlotExpand" :959, RequestExpandSlots :1874) and the answers (OnItemInventory :2973) ----

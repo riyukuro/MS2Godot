@@ -132,6 +132,14 @@ public sealed partial class GameTables
         UgcHomeSaleWaitingTime = k.Long("UgcHomeSaleWaitingTime", UgcHomeSaleWaitingTime);
         WeddingInvitationMaxCount = k.Int("WeddingInvitationMaxCount", WeddingInvitationMaxCount);
         WriteMusicDetailWebPage = k.String("WriteMusicDetailWebPage", WriteMusicDetailWebPage);
+        CharCameraLookat = Point3(k.String("UgcshopCharCameraLookat", null), CharCameraLookat);
+        CharCameraPos = Point3(k.String("UgcshopCharCameraPos", null), CharCameraPos);
+        CharCameraMinDistance = k.Float("UgcshopCharCameraMinDistance", CharCameraMinDistance);
+        CharCameraZoomVelocity = k.Float("UgcshopCharCameraZoomVelocity", CharCameraZoomVelocity);
+        CubeCameraLookat = Point3(k.String("UgcshopCubeCameraLookat", null), CubeCameraLookat);
+        CubeCameraPos = Point3(k.String("UgcshopCubeCameraPos", null), CubeCameraPos);
+        CubeCameraMinDistance = k.Float("UgcshopCubeCameraMinDistance", CubeCameraMinDistance);
+        CubeCameraZoomVelocity = k.Float("UgcshopCubeCameraZoomVelocity", CubeCameraZoomVelocity);
         RideeCameraLookat = Point3(k.String("UgcshopRideeCameraLookat", null), RideeCameraLookat);
         RideeCameraPos = Point3(k.String("UgcshopRideeCameraPos", null), RideeCameraPos);
         RideeCameraMinDistance = k.Float("UgcshopRideeCameraMinDistance", RideeCameraMinDistance);
@@ -748,6 +756,13 @@ public sealed partial class GameTables
     /// <summary>ClientConstants WriteMusicDetailWebPage and WriteMusicStoryBookID (Define defaults "http://maplestory2.nexon.com/" and 0,
     /// unit_1402ab440_constantsblocks.cpp:1504-1505): the write music dialog's help page (empty hides its button) and its story book.</summary>
     public string WriteMusicDetailWebPage = "http://maplestory2.nexon.com/";
+
+    /// <summary>ClientConstants UgcshopCharCameraLookat / Pos / MinDistance / ZoomVelocity and the UgcshopCubeCamera ones
+    /// (unit_1402ab440_constantsblocks.cpp:1454-1461, Define defaults zero points, 0 and 100), read by ApplyCharCamera and
+    /// ApplyCubeCamera (uiugcitemeditdialog.cpp:2270-2286): the character and cube model views' target, eye offset from the
+    /// target, closest zoom and zoom speed.</summary>
+    public (float X, float Y, float Z) CharCameraLookat, CharCameraPos, CubeCameraLookat, CubeCameraPos;
+    public float CharCameraMinDistance, CharCameraZoomVelocity = 100f, CubeCameraMinDistance, CubeCameraZoomVelocity = 100f;
 
     /// <summary>ClientConstants UgcshopRideeCameraLookat / Pos / MinDistance / ZoomVelocity (unit_1402ab440_constantsblocks.cpp:1462-1465,
     /// Define defaults zero points, 0 and 100), read by ApplyRideeCamera (uiugcitemeditdialog.cpp:2290-2296): the ridee and pet

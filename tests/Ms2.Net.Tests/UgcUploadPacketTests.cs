@@ -70,4 +70,90 @@ public class UgcUploadPacketTests
         Assert.That((m.Kind, m.Uid, m.Path), Is.EqualTo(((byte)6, 0x2aL, "a/b")));
         Assert.That(r.Available, Is.EqualTo(0));
     }
+
+    [Test]
+    public void ItemUploadRequestWritesItemProxyLayout()
+    {
+        // SendUGCMode1 (@0x141883170) + CUgcItemProxy::Write (@0x14088ee00, ugcdef.cpp:345)
+        var head = new UgcUploadHead(1, 1, 0x64, 0xc8, 0, "", 0, "");
+        var pkt = new UgcItemUploadRequest(0, head, 0x55, 11300001, 2, "Hi", 1, 500, true);
+        var w = new ByteWriter();
+        pkt.Write(w);
+        var r = new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray());
+        Assert.That(r.ReadByte(), Is.EqualTo((byte)1));       // mode 1
+        Assert.That(r.ReadLong(), Is.EqualTo(0L));            // m_itemUid
+        Assert.That(r.ReadByte(), Is.EqualTo((byte)1));       // head kind
+        Assert.That(r.ReadShort(), Is.EqualTo((short)2));     // head m_n1c
+        Assert.That(r.ReadInt(), Is.EqualTo(1));              // user type
+        Assert.That(r.ReadLong(), Is.EqualTo(0x64L));         // account
+        Assert.That(r.ReadLong(), Is.EqualTo(0xc8L));         // character
+        Assert.That(r.ReadUnicodeString(), Is.EqualTo(""));
+        Assert.That(r.ReadUnicodeString(), Is.EqualTo(""));
+        Assert.That(r.ReadLong(), Is.EqualTo(0L));            // upload uid
+        Assert.That(r.ReadUnicodeString(), Is.EqualTo(""));   // upload name
+        Assert.That(r.ReadByte(), Is.EqualTo((byte)0));       // upload type
+        Assert.That(r.ReadByte(), Is.EqualTo((byte)0xff));    // upload state
+        Assert.That(r.ReadUnicodeString(), Is.EqualTo(""));   // upload path
+        // CUgcItemProxy::Write
+        Assert.That(r.ReadLong(), Is.EqualTo(0x55L));         // proxy itemUid
+        Assert.That(r.ReadInt(), Is.EqualTo(11300001));       // itemId
+        Assert.That(r.ReadInt(), Is.EqualTo(2));              // count
+        Assert.That(r.ReadUnicodeString(), Is.EqualTo("Hi")); // name
+        Assert.That(r.ReadByte(), Is.EqualTo((byte)1));       // rarity
+        Assert.That(r.ReadLong(), Is.EqualTo(500L));          // price
+        Assert.That(r.ReadBool(), Is.True);                   // useVoucher
+        Assert.That(r.Available, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void BlueprintUploadRequestWritesBlueprintProxyLayout()
+    {
+        // SendUGCMode1 (@0x141883170) + CUgcBlueprintImageProxy::Write (@0x140892980, ugcdef.cpp:1435)
+        var head = new UgcUploadHead(9, 1, 0x64, 0xc8, 0, "", 0, "");
+        var pkt = new UgcBlueprintUploadRequest(0x99, head, 0x77, 0x99, 35200000, "Bp");
+        var w = new ByteWriter();
+        pkt.Write(w);
+        var r = new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray());
+        Assert.That(r.ReadByte(), Is.EqualTo((byte)1));
+        Assert.That(r.ReadLong(), Is.EqualTo(0x99L));
+        Assert.That(r.ReadByte(), Is.EqualTo((byte)9));
+        r.ReadShort(); r.ReadInt(); r.ReadLong(); r.ReadLong();
+        r.ReadUnicodeString(); r.ReadUnicodeString();
+        r.ReadLong(); r.ReadUnicodeString(); r.ReadByte(); r.ReadByte(); r.ReadUnicodeString();
+        Assert.That(r.ReadLong(), Is.EqualTo(0x77L));
+        Assert.That(r.ReadLong(), Is.EqualTo(0x99L));
+        Assert.That(r.ReadInt(), Is.EqualTo(35200000));
+        Assert.That(r.ReadUnicodeString(), Is.EqualTo("Bp"));
+        Assert.That(r.Available, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void ModeZeroReadsErrorCode()
+    {
+        var r = Reader("00017C");
+        var m = UgcMessage.Read(r) as UgcUploadError;
+        Assert.That(m, Is.Not.Null);
+        Assert.That((m.Kind, m.Error), Is.EqualTo(((byte)1, (byte)0x7c)));
+        Assert.That(r.Available, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void ResponseCube3fReadsBlueprintUploadAccept()
+    {
+        var w = new ByteWriter();
+        w.WriteByte(1);
+        w.WriteLong(0x111);
+        w.WriteLong(0x222);
+        w.WriteInt(63000001);
+        w.WriteInt(5);
+        w.WriteInt(6);
+        w.WriteLong(0);
+        w.WriteInt(1);
+        w.WriteLong(0x64);
+        w.WriteLong(0xc8);
+        w.WriteUnicodeString("Home");
+        var r = new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray());
+        var m = ResponseCubeBlueprintUpload.Read(r);
+        Assert.That((m.Ok, m.ItemUid, m.BlueprintUid, m.FieldId, m.Name), Is.EqualTo((true, 0x111L, 0x222L, 63000001, "Home")));
+    }
 }

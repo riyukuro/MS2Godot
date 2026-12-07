@@ -26,6 +26,8 @@ public sealed class ItemEditFlow
         customize.SelectSlot(ItemEditDialogController.EditSlot);   // OnLoadComplete @0x1419bca20
         var c = CreateController();
         c.Customize = customize;
+        if (customize is BeautyCustomize bc && c.Send != null)
+            ItemEditDialogController.WireCustomizeSends(bc, c.Send);
         c.Left += () => c.Close();
         c.Closed += () => { if (Current == c) Current = null; };
         Current = c;

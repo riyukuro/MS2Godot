@@ -22,6 +22,7 @@ public abstract record UgcMessage(byte Mode) {
     public static UgcMessage Read(ByteReader r) {
         byte mode = r.ReadByte();
         switch (mode) {
+            case 0x00: return new UgcUploadError(r.ReadByte(), r.ReadByte());
             case 0x11: return new UgcEndpoint(r.ReadUnicodeString(), r.ReadUnicodeString(), r.ReadUnicodeString(), r.ReadByte());
             case 0x0b: return new UgcProfileImage(r.ReadInt(), r.ReadLong(), r.ReadUnicodeString());
             case 0x16: return new UgcSetMode(r.ReadInt());
@@ -78,6 +79,9 @@ public sealed record UgcBlueprintLookChanged(int ObjectId, long BlueprintUid, lo
 
 /// <summary>Mode 0x16: CUgcManager::SetMode. In mode 1 the client takes every profile picture key as "".</summary>
 public sealed record UgcSetMode(int Value) : UgcMessage(0x16);
+
+/// <summary>Mode 0: CUgcManager::FUN_14188f450 (@0x14188f450, ugcmanager_4.cpp:3805): u8 upload kind, u8 error code.</summary>
+public sealed record UgcUploadError(byte Kind, byte Error) : UgcMessage(0x00);
 
 /// <summary>Mode 2: u8 the upload kind, i64 the uid the game server gave it, unicode its name (OnUploadAccepted @0x14188dd70
 /// reads the name with ReadUnicodeStringA).</summary>
@@ -177,6 +181,47 @@ public readonly record struct UgcUploadHead(byte Kind, int UserType, long Accoun
 public sealed record UgcUploadRequest(long ItemUid, UgcUploadHead Head, long GuildId) : IOutPacket {
     public Outbound Op => Outbound.Ugc;
     public void Write(ByteWriter w) { w.WriteByte(1); w.WriteLong(ItemUid); Head.Write(w); w.WriteLong(GuildId); }
+}
+
+/// <summary>
+/// SendUGCMode1 (@0x141883170, ugcmanager_4.cpp:1441) for item kinds 1 (equip), 2 (cube) and 7 (mount): u8 1, i64 m_itemUid,
+/// <see cref="UgcUploadHead"/>, then CUgcItemProxy::Write (@0x14088ee00, ugcdef.cpp:345): i64 itemUid, i32 itemId, i32 count,
+/// unicode name, u8 rarity, i64 price, bool useVoucher (m_nFlags == 1).
+/// </summary>
+public sealed record UgcItemUploadRequest(long ItemUid, UgcUploadHead Head, long ProxyItemUid, int ItemId, int Count,
+    string Name, byte Rarity, long Price, bool UseVoucher) : IOutPacket {
+    public Outbound Op => Outbound.Ugc;
+    public void Write(ByteWriter w) {
+        w.WriteByte(1);
+        w.WriteLong(ItemUid);
+        Head.Write(w);
+        w.WriteLong(ProxyItemUid);
+        w.WriteInt(ItemId);
+        w.WriteInt(Count);
+        w.WriteUnicodeString(Name ?? "");
+        w.WriteByte(Rarity);
+        w.WriteLong(Price);
+        w.WriteBool(UseVoucher);
+    }
+}
+
+/// <summary>
+/// SendUGCMode1 (@0x141883170, ugcmanager_4.cpp:1441) for blueprint image kind 9: u8 1, i64 m_itemUid,
+/// <see cref="UgcUploadHead"/>, then CUgcBlueprintImageProxy::Write (@0x140892980, ugcdef.cpp:1435): i64 blueprintUid,
+/// i64 itemUid, i32 itemId, unicode name.
+/// </summary>
+public sealed record UgcBlueprintUploadRequest(long ItemUid, UgcUploadHead Head, long BlueprintUid, long ProxyItemUid,
+    int ItemId, string Name) : IOutPacket {
+    public Outbound Op => Outbound.Ugc;
+    public void Write(ByteWriter w) {
+        w.WriteByte(1);
+        w.WriteLong(ItemUid);
+        Head.Write(w);
+        w.WriteLong(BlueprintUid);
+        w.WriteLong(ProxyItemUid);
+        w.WriteInt(ItemId);
+        w.WriteUnicodeString(Name ?? "");
+    }
 }
 
 /// <summary>SendUGCMode3 (@0x1418832a0): the posted upload confirmed to the game server (u8 3, the <see cref="UgcUploadHead"/>

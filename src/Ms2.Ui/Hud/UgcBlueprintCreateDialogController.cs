@@ -177,8 +177,8 @@ public sealed class UgcBlueprintCreateDialogController : UiController
         addIcon = addImage = create = input = null;
         Type = 0;
         // The client's vfunc_26 (:5297) clears the current upload whatever it is; here only this dialog's own upload is cleared, so
-        // an upload another dialog started meanwhile is kept (a deliberate deviation).
-        if (Upload != null && Manager.Current == Upload) Manager.SetCurrentUpload(null);
+        // an upload another dialog started meanwhile is kept (a deliberate deviation). Cancel any in-flight upload belonging to it.
+        if (Upload != null && Manager.Current == Upload) Manager.CancelAll();
         Upload = null; Viewer = null; MadeItem = null; Icon = Image = null;
         Fee = default; ItemId = 0; Ready = 0; Dirty = 0;
         CloseImageUploadDialog();
@@ -302,6 +302,7 @@ public sealed class UgcBlueprintCreateDialogController : UiController
     {
         if (result == 1) return true;
         if (Upload == null || Viewer == null) return true;
+        if (Image != null) Upload.File = Image;   // ensure kind 9 posts the picked banner image even if icon was picked second
         Viewer.Name = Name();
         var item = Upload.ItemUid > 0 ? FindItem(Upload.ItemUid) : null;
         if (item != null)

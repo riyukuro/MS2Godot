@@ -36,6 +36,17 @@ public interface IUgcFiles
     /// <summary>FUN_141b6e360, the Open File dialog in <paramref name="dir"/> with <paramref name="filter"/>: the picked path,
     /// or "" when cancelled. The client's dialog is modal; the host's answers later.</summary>
     void PickImage(string dir, string filter, Action<string> picked);
+    /// <summary>CUgcImageConverter::ConvertTexture (@0x14186a5b0, ugcmanager_1.cpp:447): converts <paramref name="src"/> to a
+    /// <paramref name="size"/> x <paramref name="size"/> DXT5 .dds (or RGBA8 .png when <paramref name="png"/>) at <paramref name="dst"/>; 0 or error.</summary>
+    int ConvertTexture(string src, string dst, int size, bool png) => 0x3d;
+    /// <summary>CUgcImageConverter::ConvertBanner (@0x14186ac50, ugcmanager_1.cpp:575): scales <paramref name="src"/> to fit within
+    /// <paramref name="maxWidth"/> x <paramref name="maxHeight"/> and saves RGBA8 .png at <paramref name="dst"/>; 0 or error.</summary>
+    int ConvertBanner(string src, string dst, int maxWidth, int maxHeight) => 0x3d;
+    /// <summary>CUgcImageConverter::ConvertIcon (@0x14186a7a0, ugcmanager_1.cpp:483) and SaveIconImage (@0x14186cc30, :1013):
+    /// converts <paramref name="src"/> to a <paramref name="size"/> x <paramref name="size"/> RGBA8 .png at <paramref name="dst"/>; 0 or error.</summary>
+    int ConvertIcon(string src, string dst, int size) => MakeThumbnail(src, dst, size);
+    /// <summary>CUgcCompress::Compress (@0x141869620, ugcmanager_1.cpp:141): zlib-deflates <paramref name="src"/> into <paramref name="dst"/> (.m2u); 0 or error.</summary>
+    int CompressM2u(string src, string dst) => 0x53;
 }
 
 /// <summary>
@@ -227,17 +238,112 @@ public sealed class UgcUploadCtrl
     public string Result { get; set; } = "";
     /// <summary>m_itemId: the item a blueprint upload edits (0 for a new blueprint).</summary>
     public long ItemUid { get; set; }
+    /// <summary>m_spImage (CUgcUploadCtrl::GetImage @0x1418a4100): chained 48x48 icon upload (kind 0xc9 item, 0xd1 blueprint)
+    /// built by FUN_1418a3db0 (ugcviewerequip.cpp:1528) and posted before this upload by UploadPendingUgc (soapclient.cpp:108).</summary>
+    public UgcUploadCtrl ChainedImage { get; set; }
 
     /// <summary>
-    /// PrepareUpload(uid) (PrepareUploadByKind, ugcviewerequip.cpp:1516-1521). Kinds 5, 6 and 10 are FUN_1418a43d0
-    /// (ugcviewerequip.cpp:1579): no file gives 0xb, else the file's thumbnail is the one posted.
+    /// PrepareUpload(uid) (@0x1418a3b80, ugcviewerequip.cpp:1484) for kinds 5 and 6 (parameterless overload kept for callers
+    /// that do not supply <see cref="IUgcFiles"/>).
     /// </summary>
-    public int PrepareUpload()
+    public int PrepareUpload() => PrepareUpload(null, null, false);
+
+    /// <summary>
+    /// PrepareUpload(uid) (@0x1418a3b80, ugcviewerequip.cpp:1484): PrepareUploadByKind (@0x1418a3c20), then FUN_1418a3db0
+    /// (@0x1418a3db0, :1528) to attach the chained 48x48 icon upload when the capture file exists on disk.
+    /// </summary>
+    public int PrepareUpload(IUgcFiles files, string captureFile, bool isCn = false)
     {
-        if (Kind is not (UgcManager.ProfileKind or UgcManager.GuildMarkKind or UgcManager.WeddingProfileKind)) return 0xd;
-        if (File == null) return 0xb;
-        Result = File.ThumbnailDir;
+        ChainedImage = null;
+        int r = PrepareUploadByKind(files, isCn);
+        if (r != 0) return r;
+        PrepareChainedIcon(files, captureFile);
         return 0;
+    }
+
+    /// <summary>
+    /// PrepareUploadByKind (@0x1418a3c20, ugcviewerequip.cpp:1501):
+    /// <list type="bullet">
+    /// <item>Kinds 1, 2, 3, 7 (FUN_1418a4470 @0x1418a4470): ConvertTexture (512x512 DXT5 .dds, or PNG on CN) then CUgcCompress::Compress (.m2u) and delete temp .dds.</item>
+    /// <item>Kind 9 (FUN_1418a4780 @0x1418a4780): ConvertBanner (fit 384x240 RGBA8 .png).</item>
+    /// <item>Kinds 0xc9, 0xd1 (FUN_1418a4690 @0x1418a4690): ConvertIcon (48x48 RGBA8 .png).</item>
+    /// <item>Kinds 5, 6, 8, 10 (FUN_1418a43d0 @0x1418a43d0): the 107x107 thumbnail path.</item>
+    /// </list>
+    /// </summary>
+    public int PrepareUploadByKind(IUgcFiles files, bool isCn = false)
+    {
+        switch (Kind)
+        {
+            case UgcManager.ProfileKind:
+            case UgcManager.GuildMarkKind:
+            case 8:
+            case UgcManager.WeddingProfileKind:
+                if (File == null) return 0xb;
+                Result = File.ThumbnailDir;
+                return 0;
+            case 1:
+            case 2:
+            case 3:
+            case 7:
+            {
+                if (File == null) return 0xb;
+                if (files == null) return 0xd;
+                int size = UgcUploadFormat.ItemTextureSize;   // IUgcViewer::vfunc_9 (@0x1418a71a0, ugcviewerequip.cpp:1364): 0x200
+                string ddsPath = UgcManager.UploadDdsPath;
+                int r = files.ConvertTexture(File.Path, ddsPath, size, isCn);
+                if (r != 0) return r;
+                string m2uPath = UgcManager.UploadM2uPath;
+                r = files.CompressM2u(ddsPath, m2uPath);
+                files.Delete(ddsPath);
+                if (r != 0) return r;
+                Result = m2uPath;
+                return 0;
+            }
+            case UgcManager.BlueprintKind:
+            {
+                if (File == null) return 0xb;
+                if (files == null) return 0xd;
+                string dst = UgcManager.ConvertFolder + "\\" + File.Title + ".png";   // FUN_14102a720 (ugcimagepath.cpp:638)
+                int r = files.ConvertBanner(File.Path, dst, UgcUploadFormat.BannerMaxWidth, UgcUploadFormat.BannerMaxHeight);
+                if (r != 0) return r;
+                Result = dst;
+                return 0;
+            }
+            case UgcManager.ItemIconKind:
+            case UgcManager.BlueprintIconKind:
+            {
+                if (File == null) return 0xb;
+                if (files == null) return 0xd;
+                string dst = UgcManager.UploadIconPath;   // GetUploadIconPath (ugcimagepath.cpp:615)
+                int r = files.ConvertIcon(File.Path, dst, UgcUploadFormat.IconSize);
+                if (r != 0) return r;
+                Result = dst;
+                return 0;
+            }
+            default:
+                return 0xd;
+        }
+    }
+
+    /// <summary>FUN_1418a3db0 (@0x1418a3db0, ugcviewerequip.cpp:1528): for kinds 1, 2, 7, 9, when the icon capture file exists,
+    /// builds the chained icon upload (0xd1 for blueprint, 0xc9 for item) and prepares its 48x48 PNG.</summary>
+    void PrepareChainedIcon(IUgcFiles files, string captureFile)
+    {
+        if (Kind is not (1 or 2 or 7 or UgcManager.BlueprintKind)) return;
+        if (files == null || string.IsNullOrEmpty(captureFile) || !files.Exists(captureFile)) return;
+        var iconFile = new UgcUploadFile();
+        iconFile.Set(captureFile, "upload_i.png", 0, 0);
+        var chained = new UgcUploadCtrl
+        {
+            Kind = Kind == UgcManager.BlueprintKind ? UgcManager.BlueprintIconKind : UgcManager.ItemIconKind,
+            User = User,
+            Uid = Uid,
+            Name = Name,
+            UploadType = UploadType,
+            File = iconFile,
+            Viewer = Viewer,
+        };
+        if (chained.PrepareUploadByKind(files, false) == 0) ChainedImage = chained;
     }
 }
 
@@ -260,6 +366,8 @@ public sealed class UgcManager
     public const int BlueprintDialogId = 0x4f7b;
     /// <summary>The blueprint upload kind (the upload dialog's m_188 9; its icon file is kind 0xd1 on the viewer's image).</summary>
     public const int BlueprintKind = 9;
+    /// <summary>Chained 48x48 icon upload kinds (FUN_1418a3db0, ugcviewerequip.cpp:1540): 0xc9 item, 0xd1 blueprint.</summary>
+    public const int ItemIconKind = 0xc9, BlueprintIconKind = 0xd1;
     /// <summary>The feature table's id 0xe9 (the blueprint create dialog's upload).</summary>
     public const int BlueprintFeature = 0xe9;
     /// <summary>FUN_141026920(3 / 5): the image folder of the banner and profile kinds.</summary>
@@ -267,6 +375,11 @@ public sealed class UgcManager
     /// <summary>FUN_141026920(10) (stringidinterface.cpp:269): the wedding profile image folder.</summary>
     public const string WeddingProfileFolder = @".\Custom\WeddingProfile";
     public const string ThumbnailFolder = @".\Custom\Thumbnail";
+    /// <summary>GetUploadDdsPath / GetUploadM2uPath / GetUploadIconPath (ugcimagepath.cpp:607-649): the conversion staging folder.</summary>
+    public const string ConvertFolder = @".\Custom\Convert";
+    public const string UploadDdsPath = @".\Custom\Convert\upload.dds";
+    public const string UploadM2uPath = @".\Custom\Convert\upload.m2u";
+    public const string UploadIconPath = @".\Custom\Convert\upload_i.png";
     /// <summary>ConvertThumbnail's size.</summary>
     public const int ThumbnailSize = 107;
     /// <summary>The extensions the scan takes (m_extensions).</summary>
@@ -288,6 +401,8 @@ public sealed class UgcManager
 
     /// <summary>A post is out (<see cref="Post"/> has not answered yet).</summary>
     bool posting;
+    /// <summary>Incremented whenever an upload is unlocked, cancelled, or closed so stale async callbacks are dropped.</summary>
+    int uploadGen;
     /// <summary>m_bInit: set by SetInitialized (@0x14187f1f0) during a frame's preview refresh, closing the dialog.</summary>
     bool initialized;
 
@@ -299,6 +414,8 @@ public sealed class UgcManager
     public Action<int> CommonNotice;
     /// <summary>ShowSystemNotice(text).</summary>
     public Action<string> Notice;
+    /// <summary>CUIService::FUN_141add1f0 = ShowLackMeratAsk (uiservice.cpp:1101).</summary>
+    public Action LackMeratAsk;
     /// <summary>A box of common string id (FUN_140d73bc0), with the listener and tag; null listener = none.</summary>
     public Action<int, IMessageBoxListener, string> Box;
     /// <summary>A box of a text (CommonByKey / FormatStringId).</summary>
@@ -357,6 +474,15 @@ public sealed class UgcManager
     public Action<UgcUploadCtrl> SendUpload;
     /// <summary>SendUGCMode3 (@0x1418832a0): the posted upload confirmed to the game server.</summary>
     public Action<UgcUploadCtrl> SendConfirm;
+    /// <summary>Cancels any in-flight HTTP upload posts (bound to ProfileImageService.CancelUploads on the host).</summary>
+    public Action CancelPosts;
+    /// <summary>CN region flag for ConvertTexture (FUN_1418a4470, ugcviewerequip.cpp:1595).</summary>
+    public Func<bool> IsRegionCn = () => false;
+    /// <summary>FindItemId(itemUid): item template id for ResponseCube 0x3f blueprint creation (FUN_14188ff10, ugcmanager_4.cpp:3956).</summary>
+    public Func<long, int> FindItemId = _ => 0;
+    /// <summary>CommonResource UGC_ICON_CAPTURE_FILE_FULL_PATH (commonresource.cpp:108), defaulting to <see cref="UploadIconPath"/>.</summary>
+    public string CaptureFilePath =>
+        Tables?.CommonResource("UGC_ICON_CAPTURE_FILE_FULL_PATH") is { Length: > 0 } p ? p : UploadIconPath;
     /// <summary>SaveBufferToFileW(path, D3DXIFF_PNG, target, rect, 0): the back buffer's left, top, right, bottom written as a
     /// PNG at the client path; false when it is not written.</summary>
     public Func<string, int, int, int, int, bool> SaveBuffer = (_, _, _, _, _) => false;
@@ -648,36 +774,65 @@ public sealed class UgcManager
         });
     }
 
+    /// <summary>
+    /// SaveIconImage (@0x14186cc30, ugcmanager_1.cpp:1013): requires a local player (else 0xc), deletes any prior capture file,
+    /// and saves a 48x48 RGBA8 PNG of <paramref name="srcPath"/> at <see cref="CaptureFilePath"/>. Returns 0 or error code.
+    /// </summary>
+    public int SaveIconImage(string srcPath)
+    {
+        if (!HasLocalPlayer()) return 0xc;
+        if (string.IsNullOrEmpty(srcPath) || !Files.Exists(srcPath)) return 0x16;
+        string dst = CaptureFilePath;
+        if (Files.Exists(dst)) Files.Delete(dst);
+        int r = Files.ConvertIcon(srcPath, dst, UgcUploadFormat.IconSize);
+        return r == 0 ? 0 : 0x16;
+    }
+
     // ---- the upload -------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// StartUpload (FUN_141882020, :1162): no upload 0xd, no file 0xb, no local player 0xc, locked already 4.
+    /// SendItemUpload (@0x141881b90, ugcmanager_4.cpp:1110): fills the item proxy fields on the current item viewer
+    /// (kinds 1 equip, 2 cube, 7 mount) and starts the upload via <see cref="StartUpload"/>. Returns 1 when started, 0 else.
+    /// </summary>
+    public int SendItemUpload(int kind, int count, string name, long price, int flags)
+    {
+        if (kind is not (1 or 2 or 7)) return 0;
+        var ctrl = Current;
+        if (ctrl == null || ctrl.Viewer == null || ctrl.Kind != kind) return 0;
+        if (ctrl.Viewer is not UgcItemViewer viewer || viewer.Kind != kind) return 0;
+        viewer.Count = count;
+        viewer.Name = name ?? "";
+        viewer.Rarity = 1;
+        viewer.Price = price;
+        viewer.Flags = flags;
+        return StartUpload() == 0 ? 1 : 0;
+    }
+
+    /// <summary>
+    /// StartUpload (FUN_141882020, ugcmanager_4.cpp:1162): no upload 0xd, no file 0xb, no local player 0xc, locked already 4.
     /// <list type="bullet">
-    /// <item>A kind the game server takes first (<see cref="ServerFirst"/>): a blocked upload 0x7a, else SendUGCMode1 and 0,
-    /// with no result shown; the server's mode 2 answer goes to <see cref="OnUploadAccepted"/>. Only the guild mark's viewer
-    /// writes its proxy here; STILL-OPEN: the other server-first kinds' viewers (they keep PrepareUpload's 0xd).</item>
+    /// <item>A kind the game server takes first (<see cref="ServerFirst"/>) with a supported viewer (guild mark, item, blueprint):
+    /// a blocked upload 0x7a, else SendUGCMode1 and 0, with no result shown; the server's mode 2 answer goes to
+    /// <see cref="OnUploadAccepted"/>.</item>
     /// <item>Else: uid 0, name "", type 1; a blocked upload 0x7a; PrepareUpload's error; then UploadPendingUgc. A nonzero
-    /// result goes to ShowUploadResult now; the post's own answers go to <see cref="OnUploaded"/>. (The client's
-    /// ShowUploadResult(0) after its synchronous upload finds the upload already cleared.)</item>
+    /// result goes to ShowUploadResult now; the post's own answers go to <see cref="OnUploaded"/>.</item>
     /// </list>
-    /// The client's server-first 0x7a returns with the upload still locked, so no later upload starts until the dialog's
-    /// unlock; here it goes to ShowUploadResult, which unlocks.
     /// </summary>
     public int StartUpload()
     {
-        // the client's post is synchronous, so nothing can start while it is out; here an upload agreed again before the
-        // answer would take ShowUploadResult(4)'s unlock and drop the answer: it is refused with no result shown
-        if (posting) return 4;
+        // Deviation (ugcmanager_4.cpp:1172-1174 LockForUpload's 4, shown by SendItemUpload :1149-1153 and ShowUploadResult
+        // :1302-1331): the client unlocks and clears on a second agreed upload while one is locked. Here the first one may
+        // already be paid (Mode 1 out, waiting for Mode 2/4) or posting, so a second one is refused with no result shown.
+        if (posting || Locked) return 4;
         var ctrl = Current;
         int r;
         if (ctrl == null) r = 0xd;
         else if (ctrl.File == null) r = 0xb;
         else if (!HasLocalPlayer()) r = 0xc;
-        else if (Locked) r = 4;
         else
         {
             Locked = true;
-            if (ServerFirst(ctrl.Kind) && ctrl.Viewer is GuildMarkUploadViewer)
+            if (ServerFirst(ctrl.Kind) && ctrl.Viewer is GuildMarkUploadViewer or UgcItemViewer or UgcBlueprintImageViewer)
             {
                 if (UploadBlocked()) r = 0x7a;
                 else { SendUpload?.Invoke(ctrl); return 0; }
@@ -685,7 +840,7 @@ public sealed class UgcManager
                 return r;
             }
             ctrl.Uid = 0; ctrl.Name = ""; ctrl.UploadType = 1;
-            r = UploadBlocked() ? 0x7a : ctrl.PrepareUpload();
+            r = UploadBlocked() ? 0x7a : ctrl.PrepareUpload(Files, CaptureFilePath, IsRegionCn());
             if (r == 0) UploadPending();
         }
         if (r != 0) ShowUploadResult(r);
@@ -693,43 +848,63 @@ public sealed class UgcManager
     }
 
     /// <summary>
-    /// UploadPendingUgc (soapclient.cpp:99): no upload 0xd; no file to post 0xf; a file that does not open is
-    /// Exception("file.Open"), whose code is 0; empty or 1 MB and more 0xd2; outside SOAP mode 2 1. The post's answer text
-    /// is the result and the posted file is deleted; the error is 0 whatever code the answer had. Then FUN_141882d80.
+    /// UploadPendingUgc (soapclient.cpp:99-195): posts the chained icon upload first (if present: kind 0xc9 or 0xd1), then the
+    /// main upload, deleting each staged file once posted; keeps the last answer text. Empty or >= 1 MB gives 0xd2; missing
+    /// file gives 0; outside SOAP mode 2 gives 1. Cancels immediately if <see cref="uploadGen"/> advanced (close/logout).
     /// </summary>
     void UploadPending()
     {
         var ctrl = Current;
         if (ctrl == null) { OnUploaded(null, 0xd, ""); return; }
-        string path = ctrl.Result;
-        if (path.Length == 0) { OnUploaded(ctrl, 0xf, ""); return; }
-        void ContinueWithBytes(byte[] data)
+        var queue = new List<UgcUploadCtrl>(2);
+        if (ctrl.ChainedImage != null) queue.Add(ctrl.ChainedImage);
+        queue.Add(ctrl);
+        int gen = uploadGen;
+        PostNext(ctrl, queue, 0, gen, "");
+    }
+
+    /// <summary>
+    /// One step of UploadPendingUgc's loop (soapclient.cpp:108-195): the staged file is read off the main thread
+    /// (<see cref="ReadFileAsync"/>; <see cref="IUgcFiles.Read"/> only when no host is wired) and posted. A cancel
+    /// (<see cref="uploadGen"/> advanced) or another current upload drops the step before and after the read.
+    /// </summary>
+    void PostNext(UgcUploadCtrl root, List<UgcUploadCtrl> queue, int index, int gen, string lastText)
+    {
+        if (gen != uploadGen) return;   // cancelled: Unlock already cleared posting
+        if (root != Current) { posting = false; return; }
+        if (index >= queue.Count)
         {
-            if (ctrl != Current) { posting = false; return; }
-            if (data == null) { posting = false; OnUploaded(ctrl, 0, ""); return; }
-            if (data.Length == 0 || data.Length >= 0x100000) { posting = false; OnUploaded(ctrl, 0xd2, ""); return; }
-            var u = ctrl.User;
-            var body = ProfileImages.UploadBody(u.Type, ctrl.Kind, u.AccountId, u.CharacterId, ctrl.Uid, ctrl.Viewer?.Value ?? 0, data);
-            data = null;    // drop source file buffer before posting
-            posting = true;
-            bool sent = Post(body, text =>
-            {
-                posting = false;
-                Files.Delete(path);
-                OnUploaded(ctrl, 0, text ?? "");
-            });
-            body = null;    // caller no longer retains upload body
-            if (!sent) { posting = false; OnUploaded(ctrl, 1, ""); }
+            posting = false;
+            OnUploaded(root, 0, lastText);
+            return;
         }
-        if (ReadFileAsync != null)
+        var item = queue[index];
+        string path = item.Result;
+        if (string.IsNullOrEmpty(path)) { posting = false; OnUploaded(root, 0xf, ""); return; }
+        posting = true;
+        if (ReadFileAsync != null) ReadFileAsync(path, data => PostRead(root, queue, index, gen, path, data));
+        else PostRead(root, queue, index, gen, path, Files.Read(path));
+    }
+
+    void PostRead(UgcUploadCtrl root, List<UgcUploadCtrl> queue, int index, int gen, string path, byte[] data)
+    {
+        if (gen != uploadGen) return;
+        if (root != Current) { posting = false; return; }
+        if (data == null) { posting = false; OnUploaded(root, 0, ""); return; }
+        if (data.Length == 0 || data.Length >= UgcUploadFormat.MaxUploadBytes) { posting = false; OnUploaded(root, 0xd2, ""); return; }
+        var item = queue[index];
+        var u = item.User;
+        var body = ProfileImages.UploadBody(u.Type, item.Kind, u.AccountId, u.CharacterId, item.Uid, item.Viewer?.Value ?? 0, data);
+        data = null;    // the file buffer is not kept while the post runs
+        bool sent = Post(body, text =>
         {
-            posting = true;
-            ReadFileAsync(path, ContinueWithBytes);
-        }
-        else
-        {
-            ContinueWithBytes(Files.Read(path));
-        }
+            Files.Delete(path);
+            if (gen != uploadGen) return;
+            if (root != Current) { posting = false; return; }
+            PostNext(root, queue, index + 1, gen, text ?? "");
+        });
+        body = null;    // the post holds the only reference
+        if (!sent) { posting = false; OnUploaded(root, 1, ""); }
     }
 
     /// <summary>
@@ -746,12 +921,84 @@ public sealed class UgcManager
         else
         {
             ctrl.Uid = uid; ctrl.Name = name ?? ""; ctrl.UploadType = 1;
-            r = ctrl.PrepareUpload();
+            r = ctrl.PrepareUpload(Files, CaptureFilePath, IsRegionCn());
             if (r == 0) { UploadPending(); return 0; }
         }
         ShowUploadResult(r);
         return r;
     }
+
+    /// <summary>
+    /// CUgcManager::FUN_14188f450 (@0x14188f450, ugcmanager_4.cpp:3805-3870; OnUgc mode 0): shows the error box/notice,
+    /// clears the item name on 0x7c, closes upload dialogs on 0x8b or default, and unlocks the upload (UnlockUpload,
+    /// :1236-1247: m_bLocked only), so the open dialog keeps its upload for a retry.
+    /// </summary>
+    public void OnUploadError(byte kind, byte error)
+    {
+        switch (error)
+        {
+            case 0x13: Box?.Invoke(0x34, null, ""); break;
+            case 0x79: Box?.Invoke(0x443, null, ""); break;
+            case 0x7a: Box?.Invoke(0x446, null, ""); break;
+            case 0x7b: Box?.Invoke(0x8b5, null, ""); break;
+            case 0x7c:
+                ItemEditDialog()?.ClearItemName();
+                Box?.Invoke(0x8ba, null, "");
+                break;
+            case 0x7d: Box?.Invoke(0x8b7, null, ""); break;
+            case 0x81: Box?.Invoke(0x43, null, ""); break;
+            case 0x82: TextBox?.Invoke(Tables?.Common("s_err_lack_price") ?? ""); break;
+            case 0x83: LackMeratAsk?.Invoke(); break;   // CUIService::FUN_141add1f0 = ShowLackMeratAsk (uiservice.cpp:1101)
+            case 0x84: TextBox?.Invoke(Tables?.Common("s_err_warehouse") ?? ""); break;
+            case 0x85: TextBox?.Invoke(Tables?.Common("s_ugc_itemedit_error_change_price") ?? ""); break;
+            case 0x87:   // ShowSystemNotice(FUN_14028dee0(0x688, PropertyProtectionTime, BlockFormat(0x5a8)), 1, 1)
+                if (Tables != null)
+                    Notice?.Invoke(Ms2.Quest.ClientFormat.Format(Tables.Common(0x688), Tables.PropertyProtectionTime, Ms2.Quest.ClientFormat.Format(Tables.Common(0x5a8))));
+                break;
+            case 0x8a: break;
+            case 0x8b:
+                CloseDialog?.Invoke(EquipDialogId);
+                CloseDialog?.Invoke(0x4e70);
+                CloseDialog?.Invoke(BlueprintDialogId);
+                break;
+            case 0x8e: TextBox?.Invoke(Tables?.Common("s_ugc_uic_error") ?? ""); break;
+            default:
+                CloseDialog?.Invoke(EquipDialogId);
+                CloseDialog?.Invoke(0x4e70);
+                CloseDialog?.Invoke(BlueprintDialogId);
+                CommonNotice?.Invoke(0x6d7);
+                break;
+        }
+        UnlockOnly();
+    }
+
+    /// <summary>
+    /// CUgcManager::FUN_14188ff10 (@0x14188ff10, ugcmanager_4.cpp:3931; ResponseCube mode 0x3f): when accepted, fills the
+    /// current blueprint viewer proxy with the newly created blueprint item and starts the UGC upload; on failure closes
+    /// dialog 0x4f7b and shows "error add blueprint".
+    /// </summary>
+    public bool OnBlueprintCreated(bool ok, long itemUid, long blueprintUid)
+    {
+        if (ok && Current is { Viewer: UgcBlueprintImageViewer viewer } ctrl)
+        {
+            int itemId = FindItemId(itemUid);
+            if (itemId != 0)
+            {
+                viewer.N18 = blueprintUid;
+                viewer.ItemUid = itemUid;
+                viewer.ItemId = itemId;
+                ctrl.ItemUid = itemUid;
+                StartUpload();
+                return true;
+            }
+        }
+        CloseDialog?.Invoke(BlueprintDialogId);
+        Notice?.Invoke("error add blueprint");
+        return false;
+    }
+
+    /// <summary>Cancels any in-flight upload posts and unlocks/clears the current upload (logout, scene teardown).</summary>
+    public void CancelAll() => Unlock();
 
     /// <summary>
     /// OnUgc mode 4: CheckUploadResponse (@0x14188e0d0): no upload 0xd, another kind 0x5b, another uid 0x5c, shown by
@@ -811,19 +1058,23 @@ public sealed class UgcManager
         }
     }
 
-    /// <summary>UnlockUpload and ClearCurrentUpload.</summary>
-    void Unlock() { Locked = false; Current = null; }
+    /// <summary>UnlockUpload alone (ugcmanager_4.cpp:1236-1247): unlocked, the current upload kept; cancels any in-flight post.</summary>
+    void UnlockOnly() { uploadGen++; posting = false; Locked = false; CancelPosts?.Invoke(); }
+
+    /// <summary>UnlockUpload and ClearCurrentUpload; cancels any in-flight HTTP upload posts.</summary>
+    void Unlock() { uploadGen++; posting = false; Locked = false; Current = null; CancelPosts?.Invoke(); }
 
     /// <summary>
     /// OnUploadResult(dialog) @0x141880ec0 (:960), as the upload dialog closes: FUN_1418a3af0 restores the viewer when the
-    /// upload is of that dialog and not of type 3; with no prepared upload out (type 0) it unlocks and clears.
+    /// upload is of that dialog and not of type 3; with no prepared upload out (type 0) or an in-flight post belonging to
+    /// the closing dialog, it cancels posts, unlocks and clears.
     /// </summary>
     public void OnUploadResult(int dialog)
     {
         var ctrl = Current;
         if (ctrl == null) return;
         if (ctrl.Dialog == dialog && ctrl.Viewer != null && ctrl.UploadType != 3) ctrl.Viewer.Restore();
-        if (ctrl.UploadType == 0) Unlock();
+        if (ctrl.UploadType == 0 || (ctrl.Dialog == dialog && posting)) Unlock();
     }
 
     /// <summary>GetUploadResultMessage (:594): "" for 0 and 0x7a, else BlockFormat(0x461, n).</summary>

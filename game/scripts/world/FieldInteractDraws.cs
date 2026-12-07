@@ -59,7 +59,10 @@ public sealed class FieldInteractDraws
     IRegionSkillEffects effects;
     FieldNpcs spawner;
     Node3D spawnParent;
-    readonly Dictionary<LiveInteractObject, FieldNpcs.TriggerActor> spawnedActors = new();   // the mode 9 objects' actors
+    FieldBuilder meshBuilder;
+    readonly Dictionary<LiveInteractObject, FieldNpcs.TriggerActor> spawnedActors = new();   // the mode 9 actor objects
+    readonly Dictionary<LiveInteractObject, (Node3D NodeA, Node3D NodeB)> spawnedMeshes = new();   // the mode 9 mesh objects (e.g. billboards)
+    readonly Dictionary<ModelMesh, (Mesh Mesh, Material Glow)> spawnedMeshCache = new();
     readonly Dictionary<LiveInteractObject, List<Node>> outlined = new();   // the highlighted objects' outline copies
     readonly Dictionary<int, List<Node>> outlinedCubes = new();             // the highlighted map weapon cubes' (cell key)
     readonly List<Node> playerOutline = new();                              // the local player's, in black
@@ -94,6 +97,8 @@ public sealed class FieldInteractDraws
     public int Boxes => boxes.Count;
     /// <summary>The spawned objects' actors drawn now.</summary>
     public int SpawnedActors => spawnedActors.Count;
+    /// <summary>The spawned mesh objects (e.g. field billboards) drawn now.</summary>
+    public int SpawnedMeshes => spawnedMeshes.Count;
 
     /// <summary>The field's BGTransparencyMgr: a swap or a hide drops the entity's fade there before its draws switch, so a
     /// fade ending later does not put back a draw the state took away.</summary>
@@ -141,13 +146,14 @@ public sealed class FieldInteractDraws
         foreach (var twin in reactableProps.Values) props.SetShown(twin, false);
     }
 
-    /// <summary>Where the spawned objects' actors are made (<see cref="FieldNpcs.PlaceSpawned"/>) and drawn. Call before
+    /// <summary>Where the spawned objects' actors and meshes are made and drawn. Call before
     /// <see cref="Bind(LiveInteractObjects, IReadOnlyDictionary{FieldEntity, FieldNpcs.TriggerActor})"/>, which applies the
     /// objects added while the field loaded.</summary>
-    public void SpawnWith(FieldNpcs npcs, Node3D parent)
+    public void SpawnWith(FieldNpcs npcs, Node3D parent, FieldBuilder builder = null)
     {
         spawner = npcs;
         spawnParent = parent;
+        meshBuilder = builder;
     }
 
     /// <summary>The effects go through the field's effect service (as the trigger objects' do).</summary>
@@ -177,6 +183,13 @@ public sealed class FieldInteractDraws
         particles.Clear();
         foreach (var a in spawnedActors.Values) if (GodotObject.IsInstanceValid(a.Root)) a.Root.QueueFree();
         spawnedActors.Clear();
+        foreach (var (na, nb) in spawnedMeshes.Values)
+        {
+            if (na != null && GodotObject.IsInstanceValid(na)) na.QueueFree();
+            if (nb != null && GodotObject.IsInstanceValid(nb)) nb.QueueFree();
+        }
+        spawnedMeshes.Clear();
+        spawnedMeshCache.Clear();
         foreach (var l in outlined.Values) Free(l);
         outlined.Clear();
         foreach (var l in outlinedCubes.Values) Free(l);
@@ -204,9 +217,10 @@ public sealed class FieldInteractDraws
     /// <summary>The FieldProps twin drawing the entity's reactable model, or null.</summary>
     public FieldEntity ReactableProp(FieldEntity e) => e != null && props != null && reactableProps.TryGetValue(e, out var twin) ? twin : null;
 
-    /// <summary>Whether the object's entity is drawn: its mesh instances or its actor (null: neither is drawn here).</summary>
+    /// <summary>Whether the object's entity is drawn: its mesh instances, spawned mesh, or its actor (null: neither is drawn here).</summary>
     public bool? Drawn(LiveInteractObject o) =>
-        o?.Entity == null ? null : Shown(o.Entity) ?? (ActorOf(o, out var a) ? a.Visible : null);
+        o?.Entity == null ? null : Shown(o.Entity) ?? (spawnedMeshes.TryGetValue(o, out var sm)
+            ? (sm.NodeA?.Visible == true || sm.NodeB?.Visible == true) : ActorOf(o, out var a) ? a.Visible : null);
 
     /// <summary>The object's actor: a placed interact actor of its entity, or the actor its add made; null when it has none.</summary>
     public FieldNpcs.TriggerActor Actor(LiveInteractObject o) => ActorOf(o, out var a) ? a : null;
@@ -304,6 +318,11 @@ public sealed class FieldInteractDraws
         o.ShownState = 3;
         if (outlined.ContainsKey(o)) Highlight(o, false);
         if (spawnedActors.Remove(o, out var spawned) && GodotObject.IsInstanceValid(spawned.Root)) spawned.Root.QueueFree();
+        if (spawnedMeshes.Remove(o, out var sm))
+        {
+            if (sm.NodeA != null && GodotObject.IsInstanceValid(sm.NodeA)) sm.NodeA.QueueFree();
+            if (sm.NodeB != null && GodotObject.IsInstanceValid(sm.NodeB)) sm.NodeB.QueueFree();
+        }
     }
 
     /// <summary>
@@ -367,6 +386,11 @@ public sealed class FieldInteractDraws
         if (reactables.TryGetValue(o.Entity, out var b) && b.Target.Shown) CopyInstances(b.Target, copies);
         if (props != null && ownProps.Contains(o.Entity)) CopyMeshes(props.NodeOf(o.Entity), outlineColour, copies);
         if (ReactableProp(o.Entity) is { } twin) CopyMeshes(props.NodeOf(twin), outlineColour, copies);
+        if (spawnedMeshes.TryGetValue(o, out var sm))
+        {
+            if (sm.NodeA != null && sm.NodeA.Visible) CopyMeshes(sm.NodeA, outlineColour, copies);
+            if (sm.NodeB != null && sm.NodeB.Visible) CopyMeshes(sm.NodeB, outlineColour, copies);
+        }
         if (ActorOf(o, out var a)) CopyMeshes(a.Root, outlineColour, copies);
     }
 
@@ -446,14 +470,21 @@ public sealed class FieldInteractDraws
     /// </summary>
     void Spawn(LiveInteractObject o)
     {
-        if (spawner == null || spawnParent == null) return;
-        // the old actor goes whatever the new add draws, matched as the objects' names are (OrdinalIgnoreCase): the model
-        // holds one object per name, so another listed under it is the one this add replaced
+        // the old spawned node goes whatever the new add draws, matched as the objects' names are (OrdinalIgnoreCase)
         LiveInteractObject replaced = null;
         foreach (var other in spawnedActors.Keys)
             if (other != o && string.Equals(other.Name, o.Name, StringComparison.OrdinalIgnoreCase)) { replaced = other; break; }
+        if (replaced == null)
+            foreach (var other in spawnedMeshes.Keys)
+                if (other != o && string.Equals(other.Name, o.Name, StringComparison.OrdinalIgnoreCase)) { replaced = other; break; }
         if (replaced != null) Remove(replaced);
-        if (o.AssetType != 2 || string.IsNullOrEmpty(o.Anim)) return;
+
+        if (o.AssetType == 1)
+        {
+            SpawnMesh(o);
+            return;
+        }
+        if (spawner == null || spawnParent == null || o.AssetType != 2 || string.IsNullOrEmpty(o.Anim)) return;
         var raw = new XEntity { Id = o.Name, ModelName = "MS2InteractActor", Name = o.Name };
         raw.Props["KfmAsset"] = "urn:gamebryo-animation:" + o.Anim;
         raw.Props["InitialSequence"] = o.AssetA;
@@ -465,6 +496,51 @@ public sealed class FieldInteractDraws
         if (actor == null) return;
         o.Entity = e;
         spawnedActors[o] = actor;
+    }
+
+    /// <summary>
+    /// SSG_INTERACT_ADD (scenestategame.cpp:6350-6395) for an MS2InteractMesh (including CInteractBillBoardObject kind 8
+    /// field balloons): resolves AssetA and AssetB ("urn:gamebryo-scenegraph:...") via <see cref="FieldBuilder.ScenegraphModel"/>
+    /// and places their meshes under <see cref="OutlineParent"/> (Visuals, MS2 Z-up space).
+    /// </summary>
+    void SpawnMesh(LiveInteractObject o)
+    {
+        var parent = OutlineParent ?? spawnParent;
+        if (meshBuilder == null || parent == null || !GodotObject.IsInstanceValid(parent)) return;
+        var raw = new XEntity { Id = o.Name, ModelName = "MS2InteractMesh", Name = o.Name };
+        raw.Props["NifAsset"] = o.AssetA ?? "";
+        raw.Props["reactableAssetName"] = o.AssetB ?? "";
+        raw.Props["Position"] = Fields(o.Position);
+        raw.Props["Rotation"] = Fields(o.Rotation);
+        raw.Props["Scale"] = (o.Scale > 0f ? o.Scale : 1f).ToString("R", CultureInfo.InvariantCulture);
+        var e = new FieldEntity { Raw = raw };
+        var xf = ModelBuilder.ToGodot(e.Transform);
+        var meA = meshBuilder.ScenegraphModel(o.AssetA);
+        var meB = !string.IsNullOrEmpty(o.AssetB) && !string.Equals(o.AssetB, o.AssetA, StringComparison.OrdinalIgnoreCase)
+            ? meshBuilder.ScenegraphModel(o.AssetB) : null;
+        if (meA == null && meB == null) return;
+        Node3D nodeA = meA != null ? BuildSpawnedMeshNode(o.Name + "_A", meA, xf) : null;
+        Node3D nodeB = meB != null ? BuildSpawnedMeshNode(o.Name + "_B", meB, xf) : null;
+        if (nodeA != null) parent.AddChild(nodeA);
+        if (nodeB != null) { nodeB.Visible = false; parent.AddChild(nodeB); }
+        o.Entity = e;
+        spawnedMeshes[o] = (nodeA, nodeB);
+    }
+
+    Node3D BuildSpawnedMeshNode(string name, FieldBuilder.ModelEntry me, Transform3D xf)
+    {
+        var node = new Node3D { Name = name, Transform = xf };
+        foreach (var (mesh, local) in me.Meshes)
+        {
+            if (mesh.Shimmer) continue;
+            if (!spawnedMeshCache.TryGetValue(mesh, out var built))
+                spawnedMeshCache[mesh] = built = (meshBuilder.BuildFieldMesh(mesh), meshBuilder.GlowOf(mesh));
+            var mi = new MeshInstance3D { Mesh = built.Mesh, Transform = local };
+            node.AddChild(mi);
+            if (built.Glow != null)
+                node.AddChild(new MeshInstance3D { Mesh = built.Mesh, Transform = local, Layers = GlowPass.Bit, MaterialOverride = built.Glow, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        }
+        return node;
     }
 
     static string Fields(Vec3 v) => string.Create(CultureInfo.InvariantCulture, $"{v.X:R}, {v.Y:R}, {v.Z:R}");
@@ -514,6 +590,12 @@ public sealed class FieldInteractDraws
             if (propA) props.SetShown(o.Entity, wantA);
             if (twin != null) props.SetShown(twin, wantB);
             if (outlined.ContainsKey(o)) Highlight(o, true);   // the outline follows the drawn model
+        }
+        if (spawnedMeshes.TryGetValue(o, out var sm))
+        {
+            bool useB = sm.NodeB != null && o.ShowsAssetB;
+            if (sm.NodeA != null && GodotObject.IsInstanceValid(sm.NodeA)) sm.NodeA.Visible = visible && !useB;
+            if (sm.NodeB != null && GodotObject.IsInstanceValid(sm.NodeB)) sm.NodeB.Visible = visible && useB;
         }
         if (ActorOf(o, out var a)) a.Visible = visible;
     }

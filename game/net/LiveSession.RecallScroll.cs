@@ -29,6 +29,14 @@ public partial class LiveSession
     /// <summary>CFieldDataCli::IsIndoor (fielddata.cpp:757) of the current field; false when the field is not known.</summary>
     public bool CurrentFieldIsIndoor => CurrentFieldData()?.IsIndoor ?? false;
 
+    /// <summary>The current field data's massiveEventField == 1 (fielddata.cpp:676); false when the field is not known.</summary>
+    public bool CurrentFieldIsMassiveEvent => CurrentFieldData()?.MassiveEventField == 1;
+
+    /// <summary>The field enter's field type and instance type (DAT_143ab2878 / DAT_143ab287c, RequestFieldEnter, scenestategame.cpp:2341-2342),
+    /// read by FUN_140930b10 / FUN_140930b70 (unit_14092f420_accountsessionstate.cpp:778-801); 0 before the first field enter.</summary>
+    public byte CurrentFieldType => entry?.Field?.FieldType ?? 0;
+    public byte CurrentInstanceType => entry?.Field?.InstanceType ?? 0;
+
     /// <summary>CFieldDataCli::HasLimitContent(mask) @0x140375660 (fielddata.cpp:836) of the current field; false when the field
     /// is not known, as the client's callers do on a null field data.</summary>
     public bool FieldHasLimitContent(uint mask) => CurrentFieldData()?.HasLimitContent(mask) ?? false;

@@ -1,6 +1,7 @@
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Pack;
+using Ms2.Formats.World;
 using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
@@ -244,5 +245,177 @@ public class ItemBillboardDialogTests
         var c = new ItemBillboardDialogController();
         Assert.That(c.OpenInstall(5), Is.True);
         Assert.That(c.OpenInstall(5), Is.True, "before the load the form is only prepared again");
+    }
+
+    static BillboardInstallEnv ClearEnv() => new()
+    {
+        HasLocalPlayer = true,
+        HasFieldData = true,
+        PlayerStateId = BillboardInstallEnv.IdleStateId,
+        SubSceneId = BillboardInstallEnv.FieldSubSceneId,
+        PlayerPos = new System.Numerics.Vector3(300, 300, 150),
+        CubeAtCell = c => c == (2, 2, 0) ? (true, true, 0) : (false, false, 0),
+    };
+
+    [Test]
+    public void CanInstallBillboardChecksAllSpatialAndStateGates()
+    {
+        // UIItemBillBoardDialog::CanInstallBillboard (@0x140c323f0, uiitembillboarddialog.cpp:367-513)
+        var notices = new List<string>();
+        Assert.That(ItemBillboardDialogController.CanInstallBillboard(ClearEnv(), null, notices.Add), Is.True);
+        Assert.That(notices, Is.Empty);
+
+        // Non-idle state -> invalid_state
+        var e = ClearEnv(); e.PlayerStateId = 2;
+        Assert.That(ItemBillboardDialogController.CanInstallBillboard(e, null, notices.Add), Is.False);
+        Assert.That(notices[^1], Is.EqualTo("s_msg_item_install_bill_board_invalid_state"));
+
+        // Non-field sub-scene -> invalid_state
+        e = ClearEnv(); e.SubSceneId = 0x620001f;
+        Assert.That(ItemBillboardDialogController.CanInstallBillboard(e, null, notices.Add), Is.False);
+        Assert.That(notices[^1], Is.EqualTo("s_msg_item_install_bill_board_invalid_state"));
+
+        // Indoor / restricted field -> cant_install
+        e = ClearEnv(); e.FieldDisallowsBillboard = true;
+        Assert.That(ItemBillboardDialogController.CanInstallBillboard(e, null, notices.Add), Is.False);
+        Assert.That(notices[^1], Is.EqualTo("s_msg_item_install_bill_board_cant_install"));
+
+        // Shutdown event -> shutdown notice
+        e = ClearEnv(); e.BillboardShutdown = true;
+        Assert.That(ItemBillboardDialogController.CanInstallBillboard(e, null, notices.Add), Is.False);
+        Assert.That(notices[^1], Is.EqualTo("s_banner_billboard_shutdown"));
+
+        // Interact object within 230 units -> cant_install; at 250 units -> allowed
+        e = ClearEnv(); e.InteractPositions = new[] { new System.Numerics.Vector3(500, 300, 150) };
+        Assert.That(ItemBillboardDialogController.CanInstallBillboard(e, null, notices.Add), Is.False);
+        e = ClearEnv(); e.InteractPositions = new[] { new System.Numerics.Vector3(600, 300, 150) };
+        Assert.That(ItemBillboardDialogController.CanInstallBillboard(e, null, notices.Add), Is.True);
+
+        // Portal at cell center -> cant_install
+        e = ClearEnv(); e.HasPortalAt = _ => true;
+        Assert.That(ItemBillboardDialogController.CanInstallBillboard(e, null, notices.Add), Is.False);
+
+        // Friendly NPC cell center within 230 units -> cant_install
+        e = ClearEnv(); e.FriendlyNpcPositions = new[] { new System.Numerics.Vector3(450, 300, 150) };
+        Assert.That(ItemBillboardDialogController.CanInstallBillboard(e, null, notices.Add), Is.False);
+
+        // Missing ground cube or non-solid below -> cant_install
+        e = ClearEnv(); e.CubeAtCell = _ => (false, false, 0);
+        Assert.That(ItemBillboardDialogController.CanInstallBillboard(e, null, notices.Add), Is.False);
+        e = ClearEnv(); e.CubeAtCell = c => c == (2, 2, 0) ? (true, false, 0) : (false, false, 0);
+        Assert.That(ItemBillboardDialogController.CanInstallBillboard(e, null, notices.Add), Is.False);
+
+        // Salable plot neighbour (m_nCount = CubeSalableGroup) in 3x3 at z-1 -> cant_install
+        e = ClearEnv(); e.CubeAtCell = c => c == (2, 2, 0) ? (true, true, 0) : c == (3, 2, 0) ? (true, true, 1) : (false, false, 0);
+        Assert.That(ItemBillboardDialogController.CanInstallBillboard(e, null, notices.Add), Is.False);
+
+        // Restricted entity tag within 230 units -> cant_install
+        e = ClearEnv(); e.RestrictedEntityPositions = new[] { new System.Numerics.Vector3(350, 300, 150) };
+        Assert.That(ItemBillboardDialogController.CanInstallBillboard(e, null, notices.Add), Is.False);
+    }
+
+    static FieldEntity Entity(string model, double x, string mixin = null)
+    {
+        var raw = new XEntity { ModelName = model };
+        raw.Props["Position"] = $"{x}, 300, 150";
+        var flat = new FlatModel { Name = model };
+        if (mixin != null) flat.Mixins.Add(mixin);
+        return new FieldEntity { Raw = raw, Flat = flat };
+    }
+
+    [Test]
+    public void ASalablePlotCubeBesideTheCellRefusesTheBillboardAndPlainGroundUnderAWallDoesNot()
+    {
+        // UIItemBillBoardDialog::CanInstallBillboard 3x3 at z-1 (uiitembillboarddialog.cpp:465-489): m_nCount is the cube's
+        // CubeSalableGroup, so a plot cube refuses and plain ground with a wall standing on it is allowed.
+        var notices = new List<string>();
+        var cells = new CubeCellMap();
+        cells.AddMapCube(CubeCell.Key(2, 2, 0), new CubeTraits { Kind = 1 });
+        cells.AddMapCube(CubeCell.Key(3, 2, 0), new CubeTraits { Kind = 1 });
+        cells.AddMapCube(CubeCell.Key(3, 2, 1), new CubeTraits { Kind = 2, Wall = 1 });
+        var e = ClearEnv(); e.CubeAtCell = BillboardInstallEnv.CubeLookup(cells);
+        Assert.That(ItemBillboardDialogController.CanInstallBillboard(e, null, notices.Add), Is.True, "plain ground under a wall");
+        Assert.That(notices, Is.Empty);
+
+        cells.AddMapCube(CubeCell.Key(1, 2, 0), new CubeTraits { Kind = 1, Group = 7 });
+        Assert.That(ItemBillboardDialogController.CanInstallBillboard(e, null, notices.Add), Is.False, "salable plot neighbour");
+        Assert.That(notices, Is.EqualTo(new[] { "s_msg_item_install_bill_board_cant_install" }));
+    }
+
+    [Test]
+    public void TheRestrictedEntityModelsWithin230RefuseTheBillboard()
+    {
+        // FUN_141bcfd30 over DAT_142e03614/694/46c/5dc/72c (uiitembillboarddialog.cpp:491-509): taxi station, ugc banner, portal,
+        // liftable and breakable entities near the cell centre refuse; any other model does not.
+        Assert.That(BillboardInstallEnv.RestrictedEntityModels.Select(m => m.Tag),
+            Is.EqualTo(new[] { 0x85359406u, 0xc7f9dd65u, 0x012cd8b5u, 0x032767ddu, 0xd3b04f05u }));
+        var entities = new[]
+        {
+            Entity("MS2TaxiStation", 350), Entity("ugcbanner_01", 360, MouseInteract.UgcBannerMixin), Entity("Portal", 370),
+            Entity("ms2liftable", 380), Entity("crate_01", 390, "MS2Breakable"), Entity("MS2MapProperties", 330), Entity("tree_01", 340, "MS2Placeable"),
+        };
+        var pos = BillboardInstallEnv.RestrictedPositionsOf(entities);
+        Assert.That(pos.Select(p => p.X), Is.EqualTo(new[] { 350f, 360f, 370f, 380f, 390f }));
+
+        var notices = new List<string>();
+        var e = ClearEnv(); e.RestrictedEntityPositions = BillboardInstallEnv.RestrictedPositionsOf(new[] { Entity("crate_01", 400, "MS2Breakable") });
+        Assert.That(ItemBillboardDialogController.CanInstallBillboard(e, null, notices.Add), Is.False);
+        e = ClearEnv(); e.RestrictedEntityPositions = BillboardInstallEnv.RestrictedPositionsOf(new[] { Entity("tree_01", 400, "MS2Placeable") });
+        Assert.That(ItemBillboardDialogController.CanInstallBillboard(e, null, notices.Add), Is.True);
+        Assert.That(notices, Is.EqualTo(new[] { "s_msg_item_install_bill_board_cant_install" }));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void ActiveBillboardOwnerSuppressesInteractOnSameOwnerBillboard(string set)
+    {
+        // CInteractBillBoardObject::vfunc_4 (@0x141403390, interactobject.cpp:1670)
+        var r = Open(set, c => Assert.That(c.OnPacket(new ItemBillboardMessage.Info(Card())), Is.True));
+        Assert.That(r.C.ActiveBillboardOwner, Is.EqualTo(Card().Owner));
+        var host = new LiveInteractObjectsTests.Host();
+        var tbl = new InteractObjectTable(new Dictionary<int, InteractObjectRow>
+        {
+            [8] = new InteractObjectRow { Id = 8, Type = InteractObjectMessage.KindBillBoard, InteractionDistance = 200 },
+        });
+        var interacts = new LiveInteractObjects(host, tbl)
+        {
+            OpenBillboardOwner = () => r.C.ActiveBillboardOwner,
+        };
+        interacts.Attach(Array.Empty<FieldEntity>());
+        interacts.Apply(new InteractObjectMessage
+        {
+            Mode = InteractObjectMessage.ModeAdd,
+            Name = "bb1",
+            State = 1,
+            Kind = InteractObjectMessage.KindBillBoard,
+            RowId = 8,
+            Model = "MS2InteractMesh",
+            AssetA = "test_balloon_a",
+            AssetB = "test_balloon_b",
+            BoardOwner = Card().Owner,
+        });
+        interacts.Apply(new InteractObjectMessage
+        {
+            Mode = InteractObjectMessage.ModeAdd,
+            Name = "bb2",
+            State = 1,
+            Kind = InteractObjectMessage.KindBillBoard,
+            RowId = 8,
+            Model = "MS2InteractMesh",
+            AssetA = "test_balloon_a",
+            AssetB = "test_balloon_b",
+            BoardOwner = Card().Owner + 1,
+        });
+        var bb1 = interacts.ByName("bb1");
+        var bb2 = interacts.ByName("bb2");
+        Assert.That(bb1, Is.Not.Null);
+        Assert.That(bb2, Is.Not.Null);
+        Assert.That((bb1.Spawned, bb1.AssetType, bb1.AssetA, bb1.AssetB),
+            Is.EqualTo((true, (byte)1, "urn:gamebryo-scenegraph:test_balloon_a", "urn:gamebryo-scenegraph:test_balloon_b")));
+        Assert.That(interacts.CanUse(bb1), Is.False, "same owner billboard suppressed while dialog open");
+        Assert.That(interacts.CanUse(bb2), Is.True, "different owner billboard stays usable");
+        r.C.Close();
+        Assert.That(r.C.ActiveBillboardOwner, Is.EqualTo(0L));
+        Assert.That(interacts.CanUse(bb1), Is.True, "usable again once dialog closed");
     }
 }

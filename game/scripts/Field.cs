@@ -384,7 +384,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         BindReactionDoors(map, contents.ReactionActors);   // the doors and curtains that open for a player in their box
         if (Net.LiveSession.Instance is { } lsInteract)   // the objects contents.Start attached, then each state change
         {
-            Interacts.SpawnWith(contents.Actors, contents.ActorParent);   // the chests the server spawns (mode 9)
+            Interacts.SpawnWith(contents.Actors, contents.ActorParent, fb);   // mode 9 chests & billboard balloons
             Interacts.Bind(lsInteract.InteractObjects, contents.InteractActors);
             BindInteracts(lsInteract, Interacts);
         }

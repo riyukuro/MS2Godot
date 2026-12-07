@@ -842,9 +842,12 @@ public partial class LiveSession : Node
     public event Action<SkillMacroPacket> SkillMacro;
     /// <summary>CSceneStateGame::OnCheckCharNameResult (scenestategame.cpp:4698): the name change check's answer.</summary>
     public event Action<CheckCharNameResult> CharNameChecked;
-    /// <summary>OnUgc modes 2 (<see cref="UgcUploadAccepted"/>) and 4 (<see cref="UgcUploadPath"/>): the game server's answers
-    /// to an upload it takes first.</summary>
+    /// <summary>OnUgc modes 0 (<see cref="UgcUploadError"/>), 2 (<see cref="UgcUploadAccepted"/>) and 4 (<see cref="UgcUploadPath"/>):
+    /// the game server's answers to an upload it takes first.</summary>
     public event Action<UgcMessage> UgcUploadAnswer;
+    /// <summary>ResponseCube mode 0x3f (<see cref="ResponseCubeBlueprintUpload"/>): new blueprint item created for upload
+    /// (CUgcManager::FUN_14188ff10, ugcmanager_4.cpp:3931).</summary>
+    public event Action<ResponseCubeBlueprintUpload> BlueprintUploadCreated;
     /// <summary>UIMessageBox::HandleChangeCharNameButton's send (uimessagebox.cpp:2109): SendOp CheckCharName.</summary>
     public void CheckCharName(string name, long itemUid) => Send(new CheckCharNameRequest(name, itemUid));
     /// <summary>The compact tabs of the last SkillMacro mode 2 (CSkillSystem::FUN_141767ae0 @0x141767ae0, m_lstCompact), or of
@@ -4422,6 +4425,7 @@ public partial class LiveSession : Node
                     case UgcSetMode sm: ProfileImageService.Images.Mode = sm.Value; GD.Print($"live: ugc mode {sm.Value}"); break;
                     case UgcItemLookChanged il: OnUgcItemLook(il); break;
                     case UgcBlueprintLookChanged bl: OnUgcBlueprintLook(bl); break;
+                    case UgcUploadError ue: GD.Print($"live: ugc upload error kind {ue.Kind} err 0x{ue.Error:x2}"); UgcUploadAnswer?.Invoke(ue); break;
                     case UgcUploadAccepted ua: GD.Print($"live: ugc upload accepted kind {ua.Kind} uid {ua.Uid}"); UgcUploadAnswer?.Invoke(ua); break;
                     case UgcUploadPath up: GD.Print($"live: ugc upload stored kind {up.Kind} uid {up.Uid} path {up.Path}"); UgcUploadAnswer?.Invoke(up); break;
                     case UgcGetCostTable ct:

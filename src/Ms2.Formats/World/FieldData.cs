@@ -147,9 +147,10 @@ public sealed class FieldData
     /// <summary>The entry limits and the other C16 properties of CFieldData::vfunc_1 (@0x140374530, fielddata.cpp:651-750),
     /// with the ctor's defaults (all 0, fielddata.cpp:543-556): &lt;property enterAdminLevel&gt; (int, :668),
     /// enterMinLevel / enterMaxLevel (shorts read as an int and cut, XmlQueryInt @0x140876760, :673-674),
-    /// recoveryFullHP (:676), limitContent (unsigned: QueryUnsignedAttribute, tinyxml.cpp:607, :697) and exploreType
+    /// massiveEventField (:676, UIItemBillBoardDialog::CanInstallBillboard refuses on 1, uiitembillboarddialog.cpp:385-386),
+    /// recoveryFullHP (:677), limitContent (unsigned: QueryUnsignedAttribute, tinyxml.cpp:607, :697) and exploreType
     /// (XmlGetExploreType @0x140375a40: an int, kept on a failure, :701).</summary>
-    public int EnterAdminLevel, RecoveryFullHP, ExploreType;
+    public int EnterAdminLevel, MassiveEventField, RecoveryFullHP, ExploreType;
     public short EnterMinLevel, EnterMaxLevel;
     public uint LimitContent;
     /// <summary>&lt;drop dropRank&gt; (unsigned, fielddata.cpp:724) and globalDropBoxID (XmlTokenList into a vector of
@@ -293,6 +294,7 @@ public sealed class FieldData
         o.MapLevel = QueryInt(env.Element("drop"), "maplevel", 0);
         o.EnterAdminLevel = QueryInt(prop, "enterAdminLevel", 0);
         o.EnterMinLevel = (short)QueryInt(prop, "enterMinLevel", 0); o.EnterMaxLevel = (short)QueryInt(prop, "enterMaxLevel", 0);
+        o.MassiveEventField = QueryInt(prop, "massiveEventField", 0);
         o.RecoveryFullHP = QueryInt(prop, "recoveryFullHP", 0);
         o.LimitContent = QueryUnsigned(prop, "limitContent", 0);
         o.ExploreType = QueryInt(prop, "exploreType", 0);

@@ -1,6 +1,9 @@
+using Maple2.PacketLib.Tools;
 using Ms2.Quest;
 using Ms2.Avm2;
+using Ms2.Net;
 using Ms2.Net.Packets;
+using Ms2.Net.Wire;
 
 namespace Ms2.Ui.Hud;
 
@@ -44,11 +47,15 @@ public sealed class ItemEditDialogController : UiController
     // ---- host-set parts -----------------------------------------------------------------------------------------------
     /// <summary>m_198: the own-avatar Customize with slot 6 selected (OnLoadComplete @0x1419bca20).</summary>
     public IBeautyCustomize Customize;
+    /// <summary>SendOp::Beauty for Customize commit sends (SendColors/SendAdded/SendModified/SendRemoved, customize.cpp:1421-1495).</summary>
+    public Action<IOutPacket> Send;
     public Action<MessageBoxData> ShowData = d => MessageBoxQueue.Show(d);
     /// <summary>The guide text <c>initData</c> receives (Constants m_cc50, not recovered).</summary>
     public Func<string> GuideText = () => "";
     /// <summary>The hair-apply effect a worn-item change plays (FUN_14151f200 / the effect id of vfunc_24, not recovered).</summary>
     public Action PlayApplyEffect;
+    /// <summary>The camera edit dialog 0x4ef2 (m_1a8): opened at load and closed on close (uiitemeditdialog.cpp:252, 229).</summary>
+    public Action<bool> CameraEditOpen;
     /// <summary>The camera edit dialog 0x4ef2 (m_1a8): SetEnableFlagIfHidden(!IsDragging) every frame.</summary>
     public Action<bool> CameraEnable;
     /// <summary>The scene was left (the field camera, the sub scene 0x620001d): the host's end of <see cref="Leave"/>.</summary>
@@ -64,11 +71,52 @@ public sealed class ItemEditDialogController : UiController
     public bool Saving;
     public bool Closing;
 
+    /// <summary>
+    /// CItem::WriteItemBody (@0x140525590, item.cpp:799 -> CItemExtraData::vfunc_5 @0x1405991e0, itemextradata.cpp:193):
+    /// writes EquipColorInfo (20 bytes) followed by the slot's appearance floats (HR 14, FD 4, CP 13, others 0).
+    /// </summary>
+    internal static void WriteItemBody(ByteWriter w, EquipItem item)
+    {
+        if (item == null) return;
+        w.WriteEquipColor(item.Color);
+        int n = CreateItem.AppearanceLength(item.Slot);
+        var app = item.Appearance;
+        for (int i = 0; i < n; i++) w.WriteFloat(app != null && i < app.Length ? app[i] : 0f);
+    }
+
+    /// <summary>
+    /// Connects Customize::Equipment's commit sends (SendColors @0x140cd0b30, SendAdded @0x140cd0ca0, SendModified @0x140cd0ea0,
+    /// SendRemoved @0x140cd0fd0; customize.cpp:1421-1495) for UIItemEditDialog (IItemCustomizeEventListener defaults:
+    /// GetShopId = 0, UseFreeTry = 0, IsSendEnabled = 1, BeautyShopContext = 0; uiitemeditdialog.cpp:241, uibeautyshopstyledialog.h:34).
+    /// </summary>
+    public static void WireCustomizeSends(BeautyCustomize customize, Action<IOutPacket> send)
+    {
+        if (customize == null || send == null) return;
+        customize.SendColors = (c0, c1) => send(new BeautyColorsRequest(0, c0, c1, 0));
+        customize.SendAdded = item =>
+        {
+            if (item == null) return;
+            var snap = item.Clone();
+            send(new BeautyAddedRequest(0, 0, snap.Id, 0, w => WriteItemBody(w, snap)));
+        };
+        customize.SendModified = item =>
+        {
+            if (item == null) return;
+            var snap = item.Clone();
+            send(new BeautyModifiedRequest(0, 0, snap.Uid, w => WriteItemBody(w, snap)));
+        };
+        customize.SendRemoved = item =>
+        {
+            if (item != null) send(new BeautyRemovedRequest(item.Uid));
+        };
+    }
+
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
         Closing = false;
         SetButtonsEnabled(false);
+        CameraEditOpen?.Invoke(true);   // m_1a8 = FindCameraEditDialog(0x4ef2) (uiitemeditdialog.cpp:252)
         if (Host?.Entity != null) Host.Invoke(Host.Entity, "initData", GuideText?.Invoke() ?? "");
     }
 
@@ -81,6 +129,7 @@ public sealed class ItemEditDialogController : UiController
         base.Close();
         if (Talking()) EndTalk();
         Saving = false;
+        CameraEditOpen?.Invoke(false);
         Closed?.Invoke();
     }
 
