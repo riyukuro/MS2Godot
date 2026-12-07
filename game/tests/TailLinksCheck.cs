@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using System.Reflection;
 using Godot;
 using Ms2.Audio;
 using Ms2.Formats.Pack;
+using Ms2.Net.Packets;
 using Ms2.Ui.Skills;
 using Ms2Godot.Net;
 using Ms2Godot.World;
@@ -20,6 +22,7 @@ namespace Ms2Godot.Tests;
 /// </summary>
 public partial class TailLinksCheck : Node3D
 {
+    const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
     readonly List<string> fails = new();
     void Check(bool ok, string what) { if (!ok) fails.Add(what); }
 
@@ -81,7 +84,80 @@ public partial class TailLinksCheck : Node3D
         Check(skills.PartsOutOfView == outBefore, $"remote far tail culled: PartsOutOfView +{skills.PartsOutOfView - outBefore}");
         remoteTails.Set.Clear();
 
+        CheckOwnTailLifecycle(packs, builder);
+
         Done();
+    }
+
+    void CheckOwnTailLifecycle(PackSet packs, ModelBuilder builder)
+    {
+        var add = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Additional;
+        var ls = new LiveSession();
+        AddChild(ls);
+        ((System.Threading.CancellationTokenSource)typeof(LiveSession).GetField("exitCts", Private).GetValue(ls)).Cancel();
+        var list = new AdditionalBuffList(add.GetLevel) { Body = ls.OwnBuffBody };
+        ls.OwnBuffList = list;
+        var remoteField = typeof(LiveSession).GetField("remote", Private);
+        var playerField = typeof(LiveSession).GetField("player", Private);
+        var tickBuffs = typeof(LiveSession).GetMethod("TickOwnBuffs", Private);
+        var dropOwnPc = typeof(LiveSession).GetMethod("DropOwnPc", Private);
+
+        static BuffPacket AddBuff(int key, int count) =>
+            new(BuffPacket.Add, 1, key, 1, 0, new BuffState(0, uint.MaxValue, 10300262, 1, count, 1), 0);
+
+        // 3a. Early buff before remote/player bind: AddTail sets ownTailsAgain, attached at bind on next TickOwnBuffs
+        list.Apply(AddBuff(1, 1));
+        Check(ls.OwnTails == null, "early buff: OwnTails should be null before remote/player bind");
+
+        var field1 = new FieldStub(packs);
+        AddChild(field1);
+        var layer1 = new RemoteLayer(field1, builder, 1);
+        var visual = new Node3D { Name = "Visual" };
+        var player = new Player { Name = "Player", Visual = visual };
+        player.AddChild(visual);
+        AddChild(player);
+        remoteField.SetValue(ls, layer1);
+        playerField.SetValue(ls, player);
+
+        tickBuffs.Invoke(ls, null);
+        Check(ls.OwnTails != null && ls.OwnTails.Set.Of(10300262)?.Count == 1 && ls.OwnTails.LinkNodes == 1,
+            $"early buff at bind: OwnTails={ls.OwnTails != null}, count={ls.OwnTails?.Set.Of(10300262)?.Count}, links={ls.OwnTails?.LinkNodes}");
+
+        // 3b. ClearAll() removes own tails so re-adding the same buff id takes the new overlap count
+        list.ClearAll();
+        Check(ls.OwnTails == null, "ClearAll: OwnTails was not cleared");
+        list.Apply(AddBuff(2, 3));
+        tickBuffs.Invoke(ls, null);
+        Check(ls.OwnTails != null && ls.OwnTails.Set.Of(10300262)?.Count == 3 && ls.OwnTails.LinkNodes == 3,
+            $"after ClearAll re-add: count={ls.OwnTails?.Set.Of(10300262)?.Count}, links={ls.OwnTails?.LinkNodes}");
+
+        // 3c. DropOwnPc() clears own tails (~PC / SetMyPC(0))
+        dropOwnPc.Invoke(ls, null);
+        Check(ls.OwnTails == null, "DropOwnPc: OwnTails was not cleared");
+
+        // 3d. Overlapping field exit: old field1 TreeExiting must not clear or duplicate new field2's ownTails
+        var field2 = new FieldStub(packs);
+        AddChild(field2);
+        var layer2 = new RemoteLayer(field2, builder, 1);
+        remoteField.SetValue(ls, layer2);
+        playerField.SetValue(ls, player);
+        list.ClearAll();
+        list.Apply(AddBuff(3, 1));
+        tickBuffs.Invoke(ls, null);
+        var tails2 = ls.OwnTails;
+        Check(tails2 != null && tails2.LinkNodes == 1, $"field2 setup: tails2={tails2 != null}, links={tails2?.LinkNodes}");
+        ls.OnFieldTreeExiting(layer1);
+        Check(ReferenceEquals(ls.OwnTails, tails2) && tails2.LinkNodes == 1,
+            $"old field exit clobbered new field tails: same={ReferenceEquals(ls.OwnTails, tails2)}, links={ls.OwnTails?.LinkNodes}");
+        tickBuffs.Invoke(ls, null);
+        Check(ReferenceEquals(ls.OwnTails, tails2) && tails2.LinkNodes == 1,
+            $"old field exit caused duplicate links on next tick: links={ls.OwnTails?.LinkNodes}");
+
+        // Clean up
+        ls.OnFieldTreeExiting(layer2);
+        Check(ls.OwnTails == null, "current field exit: OwnTails was not cleared");
+        playerField.SetValue(ls, null);
+        remoteField.SetValue(ls, null);
     }
 
     void Done()

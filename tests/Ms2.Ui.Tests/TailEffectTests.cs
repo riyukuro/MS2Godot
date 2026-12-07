@@ -150,6 +150,7 @@ public class TailEffectTests
         public void AddTail(uint additionalId, int tailId, int overlapCount) => Log.Add($"add {additionalId} {tailId} {overlapCount}");
         public void SetTailCount(uint additionalId, int overlapCount) => Log.Add($"count {additionalId} {overlapCount}");
         public void RemoveTail(uint additionalId) => Log.Add($"remove {additionalId}");
+        public void ClearTails() => Log.Add("clear");
     }
 
     static readonly AdditionalLevelData Tailed = new() { Level = 1, TailEffect = 1001, MaxBuffCount = 5 };
@@ -173,7 +174,46 @@ public class TailEffectTests
         var npc = new Body { Pc = false };
         var l2 = new AdditionalBuffList(Level) { Body = npc };
         l2.Apply(Add(1, 1, 2));
+        l2.ClearAll();
         Assert.That(npc.Log, Is.Empty, "the client's DynamicCast<PC>");
+    }
+
+    sealed class WiredBody : IBuffBody
+    {
+        public readonly BuffTailSet Tails;
+        public WiredBody(ITailLinks links) => Tails = new BuffTailSet(links, id => id == 1001 ? Row : null);
+        public bool IsPc => true;
+        public bool IsLocalPlayer => true;
+        public bool IsDead => false;
+        public bool HiddenFromLocal => false;
+        public void SetShadow(bool on) { }
+        public void SetListHidden(bool hidden) { }
+        public void SetHideReason3(bool on) { }
+        public void SetAlpha(float alpha) { }
+        public void SetScale(float multiplier, float dt) { }
+        public void AddTail(uint additionalId, int tailId, int overlapCount) => Tails.Add(additionalId, tailId, overlapCount);
+        public void SetTailCount(uint additionalId, int overlapCount) => Tails.SetCount(additionalId, overlapCount);
+        public void RemoveTail(uint additionalId) => Tails.Remove(additionalId);
+        public void ClearTails() => Tails.Clear();
+    }
+
+    [Test]
+    public void ClearAllClearsTailsSoReAddingSameEffectTakesTheNewOverlapCount()
+    {
+        var body = new Body();
+        var list = new AdditionalBuffList(Level) { Body = body };
+        list.Apply(Add(1, 1, 2));
+        list.ClearAll();
+        Assert.That(body.Log, Is.EqualTo(new[] { "add 1 1001 2", "clear" }));
+
+        var wired = new WiredBody(new Links());
+        var l2 = new AdditionalBuffList(Level) { Body = wired };
+        l2.Apply(Add(1, 1, 2));
+        Assert.That(wired.Tails.Of(1)?.Count, Is.EqualTo(2));
+        l2.ClearAll();
+        Assert.That(wired.Tails.Count, Is.EqualTo(0));
+        l2.Apply(Add(1, 1, 4));
+        Assert.That(wired.Tails.Of(1)?.Count, Is.EqualTo(4), "re-added after ClearAll uses the new overlap count");
     }
 
     [Test]

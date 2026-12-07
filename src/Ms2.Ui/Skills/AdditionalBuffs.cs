@@ -229,6 +229,8 @@ public interface IBuffBody
     void SetTailCount(uint additionalId, int overlapCount) { }
     /// <summary>PC::RemoveAdditionalTailEffect @0x141664160 (:2449-2458): the effect's tail cleared and dropped.</summary>
     void RemoveTail(uint additionalId) { }
+    /// <summary>~PC (pc.cpp:785-789): every additional tail cleared and dropped.</summary>
+    void ClearTails() { }
 }
 
 /// <summary>The actor scale easing of PCBase::vfunc_52 (pcbase.cpp:1064-1081).</summary>
@@ -1143,6 +1145,7 @@ public sealed class AdditionalBuffList
             RemoveBuffUI(b);
         }
         map.Clear();
+        if (Body is { IsPc: true } pc) pc.ClearTails();
         Bump();
         ShieldBuff = null;      // (:470)
         dirty = true;   // SetDirty (:471)

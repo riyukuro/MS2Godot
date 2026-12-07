@@ -559,7 +559,9 @@ public partial class LiveSession : Node
         {
             if (s.ownTails == null)
             {
-                if (s.remote == null || P is not { } p) return;
+                // AdditionalCliList::Add (additionalcli_2.cpp:205-206): if the buff arrives before the field's layer
+                // and local player bind, keep it pending and attach on bind (AddHeldTails).
+                if (s.remote == null || P is not { } p) { s.ownTailsAgain = true; return; }
                 s.ownTails = s.remote.NewTails(Ms2.Audio.SoundMusicEffectState.CasterMyPc);
                 s.ownTails.Set.SetVisible(p.Visual?.Visible ?? true);
                 p.BodyShownSet = on => s.ownTails?.Set.SetVisible(on);   // PC::vfunc_23's tail loop (pc.cpp:4647-4653)
@@ -568,6 +570,12 @@ public partial class LiveSession : Node
         }
         public void SetTailCount(uint additionalId, int overlapCount) => s.ownTails?.Set.SetCount(additionalId, overlapCount);
         public void RemoveTail(uint additionalId) => s.ownTails?.Set.Remove(additionalId);
+        public void ClearTails()   // ~PC (pc.cpp:785-789)
+        {
+            s.ownTails?.Set.Clear();
+            s.ownTails = null;
+            s.ownTailsAgain = false;
+        }
         public bool IsBattleRiding => P?.Mount?.Data.Type == Ms2.Ui.RideOff.TypeBattle;   // PCBase::IsBattleRiding (pcbase.cpp:3182-3187)
         float ratio = 1f;
         public void SetScale(float multiplier, float dt)
@@ -2710,11 +2718,28 @@ public partial class LiveSession : Node
         // updates on the map's unload (worldservice_1.cpp:10021)
         // the field's effects go with it: the own buffs' keep effect ids are forgotten, kept anew in the next field; the own
         // removes still queued play their held stop effects first, in this field (its effect ids are its own)
-        field.TreeExiting += () => { if (remote == layer) layer.OwnRemovals.FieldLeft(); if (remote == layer) { remote = null; PcHud.Clear(); mentoring?.ClearRoles(); } guide?.StopAndUpdate(); OwnBuffList?.ForgetEffects(); ownTails = null; ownTailsAgain = true; TargetBar?.UntrackAll(); };
+        field.TreeExiting += () => OnFieldTreeExiting(layer);
         AddReactorLayer(field, builder);
         // the field is whole: the entry's answer (the login's comes through the flow as well; only one goes out)
         field.Loaded += FieldLoaded;
         GD.Print("live: remote layer ready");
+    }
+
+    internal void OnFieldTreeExiting(RemoteLayer layer)
+    {
+        if (remote == layer)
+        {
+            layer.OwnRemovals.FieldLeft();
+            remote = null;
+            PcHud.Clear();
+            mentoring?.ClearRoles();
+            ownTails?.Set.Clear();   // ~PC (pc.cpp:785-789): old field's own tails go with its layer only
+            ownTails = null;
+            ownTailsAgain = true;
+        }
+        guide?.StopAndUpdate();
+        OwnBuffList?.ForgetEffects();
+        TargetBar?.UntrackAll();
     }
 
     /// <summary>SetMyPC(0) of a field change (RequestFieldEnter in game, GameToGame): the own PC's running invincible ends with
@@ -2746,6 +2771,9 @@ public partial class LiveSession : Node
         Home.Clear();   // ~MyPC: m_sp1618 = 0 (mypc.cpp:897)
         OwnPassengers.Clear();   // ~MyPC drops m_mapB28 with the pc
         DropOwnSkillSets();      // ~MyPC's skill system
+        ownTails?.Set.Clear();   // ~PC (pc.cpp:785-789) / WorldService::FUN_141bbc580 (worldservice_1.cpp:10104)
+        ownTails = null;
+        ownTailsAgain = false;
         bindPending = false;
     }
 

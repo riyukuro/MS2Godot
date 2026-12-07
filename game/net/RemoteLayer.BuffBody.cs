@@ -40,6 +40,7 @@ public sealed partial class RemoteLayer
         }
         public void SetTailCount(uint additionalId, int overlapCount) => Tails?.Set.SetCount(additionalId, overlapCount);
         public void RemoveTail(uint additionalId) => Tails?.Set.Remove(additionalId);
+        public void ClearTails() => Tails?.Set.Clear();   // ~PC (pc.cpp:785-789)
         public bool IsBattleRiding => r.Ridee?.Mount?.Data.Type == Ms2.Ui.RideOff.TypeBattle;   // PCBase::IsBattleRiding (pcbase.cpp:3182-3187)
         public void SetListHidden(bool hidden)
         {
