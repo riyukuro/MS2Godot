@@ -32,8 +32,8 @@ namespace Ms2Godot.World;
 /// The client's model load is asynchronous, so a record may come before its bar and leave it unset; ours draws the pet and
 /// makes the bar at once (as a model that loads before the record), so every record, the pending nest's included
 /// (<see cref="FunctionCubes"/> spawns the pet before it takes the pending fields), reaches the bar.
-/// STILL-OPEN: the PC's StateNurturing (state 0x40, statenurturing.cpp), which puts the pet in its interaction state (Gift,
-/// Eat, Play) and back, is not ported, so the pet only shows its idle states here.
+/// The PC's StateNurturing (state 0x40, statenurturing.cpp) puts the nearest nest pet into StateInterActionSpawnObject
+/// (0x19, Gift/Eat/Play) via <see cref="SetPetInteraction"/> and back to Idle (0xa2) via <see cref="SetPetIdle"/>.
 /// </summary>
 public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
 {
@@ -57,6 +57,8 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
     readonly NpcTable npcs;
     readonly string questTag;
     readonly float offset;
+    /// <summary>The active field's nurturing pet layer (null when no field is loaded).</summary>
+    public static NurturingPetLayer Live { get; private set; }
     readonly Dictionary<FunctionCubes.Pet, Tracked> pets = new();
     readonly List<Tracked> dropping = new();            // Unbind's copy of the tracked pets, reused
     static readonly NodePath ModelPath = "Body/Model";
@@ -111,11 +113,30 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
 
     public override void _EnterTree()
     {
+        Live = this;
         AddToGroup(IMovieLayer.Group);
         Resize(GetViewport().GetVisibleRect().Size);
     }
 
-    public override void _ExitTree() => Unbind();
+    public override void _ExitTree()
+    {
+        if (ReferenceEquals(Live, this)) Live = null;
+        Unbind();
+    }
+
+    /// <summary>StateNurturing::vfunc_4 (@0x140ac09e0, statenurturing.cpp:228-232): spPet->vfunc_59(0x19, 0, sub, 0).</summary>
+    public void SetPetInteraction(FunctionCubes.Pet pet, int sub)
+    {
+        if (pet != null && pets.TryGetValue(pet, out var t))
+            t.States.Change(NurturingPetStates.Interaction, sub);
+    }
+
+    /// <summary>StateNurturing::vfunc_5 (@0x140ac0f80, statenurturing.cpp:257-262): spPet->vfunc_59(1, 0, 0xa2, 0).</summary>
+    public void SetPetIdle(FunctionCubes.Pet pet)
+    {
+        if (pet != null && pets.TryGetValue(pet, out var t))
+            t.States.Change(NurturingPetStates.Idle, NurturingPetStates.SubIdle);
+    }
 
     /// <summary><see cref="IMovieLayer"/>: the movie laid out for the new window.</summary>
     public void Resize(Vector2 window)

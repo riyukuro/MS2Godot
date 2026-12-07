@@ -29,6 +29,7 @@ public partial class LiveSession
         ActionKeyTarget.HoldPc => 0x1b,
         ActionKeyTarget.TreeWatering => TreeWateringAction.ActionKey,
         ActionKeyTarget.Fishing => 5,
+        ActionKeyTarget.Nurturing => NurturingState.ActionKey,
         _ => Ms2.Ui.Hud.ActionTooltipController.NoAction,
     };
 
@@ -52,6 +53,7 @@ public partial class LiveSession
                     functionCubeCaption = functionCubeAction.Caption(FieldCubeCells()?.Functions, t.Common, t.ItemName);
                 }
                 return functionCubeCaption;
+            case NurturingState.ActionKey: return NurturingCaption();
             case 4: return InteractObjects?.GatheringCaption() ?? "";
             case 6: return HoldCaption(CaptionTables());
             case 0x11:

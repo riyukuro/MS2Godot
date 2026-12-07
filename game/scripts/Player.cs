@@ -17,7 +17,7 @@ public partial class Player : CharacterBody3D
     public static readonly StringName Group = "player";   // one interned name: a string here made a new tracked StringName at each lookup
     public Player() { AddToGroup(Group); }
 
-    public enum MoveState { Idle, Walk, Jump, Fall, Land, Swim, Ladder, Rope, Climb, Dash, Dead, Revival, Hit, Hold, FallDamage, TriggerEmotion, Emotion, EmotionIdle, CoupleEmotion, TriggerFollowNpc, SwimDash, Grab, Glide, MicroGameRps, WeddingEmotion, Observer, PlayInstrument }
+    public enum MoveState { Idle, Walk, Jump, Fall, Land, Swim, Ladder, Rope, Climb, Dash, Dead, Revival, Hit, Hold, FallDamage, TriggerEmotion, Emotion, EmotionIdle, CoupleEmotion, TriggerFollowNpc, SwimDash, Grab, Glide, MicroGameRps, WeddingEmotion, Observer, PlayInstrument, Nurturing }
 
     public Node3D Visual;                 // the character root (faces +Z)
     /// <summary>The body's gender (0 male, 1 female) and its model root node name, for the player's effect dummies.</summary>
@@ -640,6 +640,10 @@ public partial class Player : CharacterBody3D
             case MoveState.PlayInstrument:
                 PlayInstrumentUpdate(dt);
                 break;
+
+            case MoveState.Nurturing:
+                NurturingUpdate(hasInput, dt);
+                break;
         }
         prevRawInput = rawInput;
         skillHeldLastFrame = skill;
@@ -736,6 +740,7 @@ public partial class Player : CharacterBody3D
         if (old == MoveState.WeddingEmotion) WeddingEmotionExit();            // StateWeddingEmotion::vfunc_5
         if (old == MoveState.Observer && s != MoveState.Observer) ObserverExit(s);   // StateObserver::vfunc_5 (stateobserver.cpp:293-301)
         if (old == MoveState.PlayInstrument) PlayInstrumentExit();            // StatePlayInstrument::vfunc_5
+        if (old == MoveState.Nurturing) NurturingExit();                      // StateNurturing::vfunc_5
         // StateDead::vfunc_5 (statedead.cpp:181) on any exit: the body shown and the shadow on, also when the dead flag was
         // cleared without a revival (the live link off or lost) and the next state is an ordinary one
         if (old == MoveState.Dead && s != MoveState.Dead) { SetBodyShown(true); FieldShadows.SetShadowEnabled(this, true); DeadExit?.Invoke(); }

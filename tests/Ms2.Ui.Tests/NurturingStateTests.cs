@@ -1,0 +1,168 @@
+using System.Numerics;
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// StateNurturing (PC state 0x40, statenurturing.cpp:162-420), NurturingCubeAction (actionkeyobject.cpp:2685-2755),
+/// and CNurturingCubeObject near notice / 0x0D ShowErrorNotice (functioncubeobject.cpp:1847-2208).
+/// </summary>
+public class NurturingStateTests
+{
+    static ObjectData NestObj(string tag = "NurturingQuestTag")
+    {
+        var obj = new ObjectData
+        {
+            Cube = new ObjectData.FunctionCube
+            {
+                Enabled = true,
+                ControlType = 0xd,
+                Nurture = new ObjectData.Nurturing { QuestTag = tag },
+            },
+        };
+        obj.Cube.Nurture.RequiredGrowth[1] = 300;
+        obj.Cube.Nurture.RequiredGrowth[2] = 500;
+        obj.Cube.Nurture.RequiredGrowth[3] = 1000;
+        obj.Cube.Nurture.PluralNpcIds[1] = 29000101;
+        obj.Cube.Nurture.PluralNpcIds[2] = 29000102;
+        return obj;
+    }
+
+    static FunctionCubes.Cube PlaceNest(FunctionCubes cubes, int cellKey, Vector3 pos, ushort level = 1, ushort maxLevel = 2, long growth = 0)
+    {
+        var c = cubes.Place(cellKey, 3, NestObj(), 50400341, 100L, pos);
+        cubes.Apply(new FunctionCubeState(c.Id, 0, false, new FunctionCubeNurture(0, growth, level, maxLevel, 0, 0)));
+        return c;
+    }
+
+    [Test]
+    public void AnimationsCastLabelsAndActionCaptionsMatchClientTables()
+    {
+        // statenurturing.cpp:314-340
+        Assert.That(NurturingState.ActionAnimation(NurturingState.SubGift), Is.EqualTo("Functobj_Gift_A01"));
+        Assert.That(NurturingState.ActionAnimation(NurturingState.SubEat), Is.EqualTo("Functobj_Feed_A01"));
+        Assert.That(NurturingState.ActionAnimation(NurturingState.SubPlay), Is.EqualTo("Functobj_Play_A01"));
+        Assert.That(NurturingState.ActionAnimation(0), Is.EqualTo("Object_React_C"));
+
+        Assert.That(NurturingState.CastLabelKey(NurturingState.SubGift), Is.EqualTo("s_action_nurturing_gifting"));
+        Assert.That(NurturingState.CastLabelKey(NurturingState.SubEat), Is.EqualTo("s_action_nurturing_eating"));
+        Assert.That(NurturingState.CastLabelKey(NurturingState.SubPlay), Is.EqualTo("s_action_nurturing_playing"));
+
+        // actionkeyobject.cpp:2731-2744
+        Assert.That(NurturingState.ActionCaptionKey(giftReady: true, ownHome: true), Is.EqualTo("s_action_nurturing_gift"));
+        Assert.That(NurturingState.ActionCaptionKey(giftReady: false, ownHome: true), Is.EqualTo("s_action_nurturing_eat"));
+        Assert.That(NurturingState.ActionCaptionKey(giftReady: false, ownHome: false), Is.EqualTo("s_action_nurturing_play"));
+    }
+
+    static (string Key, int NpcId)? KeyNpc(FunctionCubes.NurtureNotice? n) => n is { } v ? (v.Key, v.NpcId) : null;
+
+    [Test]
+    public void NearFlagArmsAndShowsErrorNoticeOncePerApproach()
+    {
+        var cubes = new FunctionCubes();
+        var nest = PlaceNest(cubes, 10, new Vector3(100, 100, 0));
+
+        // Out of range: m_bNear = 0, m_bNotice = 0 -> 0x0D error produces no notice
+        cubes.TickNests(new Vector3(600, 100, 0), 300f);
+        Assert.That((nest.Nurture.Near, nest.Nurture.Notice), Is.EqualTo((false, false)));
+        Assert.That(cubes.NurtureError(nest.Id, 1), Is.Null);
+
+        // Approach within range: m_bNear = 1, m_bNotice = 1 -> 0x0D error fires once and disarms
+        cubes.TickNests(new Vector3(150, 100, 0), 300f);
+        Assert.That((nest.Nurture.Near, nest.Nurture.Notice), Is.EqualTo((true, true)));
+        Assert.That(KeyNpc(cubes.NurtureError(nest.Id, 1)), Is.EqualTo(("s_error_nurturing_invalid_item", 0)));
+        Assert.That(nest.Nurture.Notice, Is.False);
+        Assert.That(cubes.NurtureError(nest.Id, 2), Is.Null, "ShowNoticeOnce suppresses repeat while still near");
+
+        // Leave and re-approach: re-arms m_bNotice for error 2, 3, 4
+        cubes.TickNests(new Vector3(600, 100, 0), 300f);
+        cubes.TickNests(new Vector3(150, 100, 0), 300f);
+        Assert.That(KeyNpc(cubes.NurtureError(nest.Id, 2)), Is.EqualTo(("s_error_nurturing_eat_maxcount", 29000101)));
+        cubes.TickNests(new Vector3(600, 100, 0), 300f);
+        cubes.TickNests(new Vector3(150, 100, 0), 300f);
+        Assert.That(KeyNpc(cubes.NurtureError(nest.Id, 3)), Is.EqualTo(("s_error_nurturing_play_maxcount", 29000101)));
+        cubes.TickNests(new Vector3(600, 100, 0), 300f);
+        cubes.TickNests(new Vector3(150, 100, 0), 300f);
+        Assert.That(KeyNpc(cubes.NurtureError(nest.Id, 4)), Is.EqualTo(("s_error_nurturing_invalid_play", 29000101)));
+    }
+
+    [Test]
+    public void EnterCollectsUsableCubesOnSameLayerAndCompletesWithMode5()
+    {
+        var cubes = new FunctionCubes();
+        var near = PlaceNest(cubes, 1, new Vector3(120, 0, 0), level: 1, maxLevel: 2, growth: 100);
+        var far = PlaceNest(cubes, 2, new Vector3(240, 0, 0), level: 1, maxLevel: 2, growth: 100);
+        var wrongLayer = PlaceNest(cubes, 3, new Vector3(110, 0, 160), level: 1, maxLevel: 2, growth: 100);
+        var outOfRange = PlaceNest(cubes, 4, new Vector3(500, 0, 0), level: 1, maxLevel: 2, growth: 100);
+
+        var st = new NurturingState();
+        st.Enter(NurturingState.SubEat, new Vector3(100, 0, 0), 300f, cubes, _ => true, out var target, out var mode4);
+        Assert.That(st.Active, Is.True);
+        Assert.That(target, Is.SameAs(near), "nearest usable cube on the same Z layer is the target");
+        Assert.That(mode4, Is.EquivalentTo(new[] { near.Id, far.Id }));
+        Assert.That(mode4, Does.Not.Contain(wrongLayer.Id));
+        Assert.That(mode4, Does.Not.Contain(outOfRange.Id));
+
+        // Before OnCastingFinished, TryComplete returns false
+        Assert.That(st.TryComplete(_ => true, out _), Is.False);
+
+        // OnCastingFinished -> TryComplete filters still-usable cubes for mode 5
+        st.OnCastingFinished();
+        Assert.That(st.TryComplete(c => c == near, out var mode5), Is.True);
+        Assert.That(mode5, Is.EqualTo(new[] { near.Id }));
+
+        // Exit returns target and resets cleanly
+        var exited = st.Exit();
+        Assert.That(exited, Is.SameAs(near));
+        Assert.That((st.Active, st.Sub, st.CastFinished, st.TargetCube, st.ActiveCubes.Count),
+            Is.EqualTo((false, 0, false, (FunctionCubes.Cube)null, 0)));
+    }
+
+    [Test]
+    public void ActionSubAndCanUseFollowGiftEatPlayPriority()
+    {
+        var cubes = new FunctionCubes();
+        var giftNest = PlaceNest(cubes, 1, Vector3.Zero, level: 2, maxLevel: 2, growth: 1000);
+        var growNest = PlaceNest(cubes, 2, Vector3.Zero, level: 1, maxLevel: 2, growth: 100);
+
+        Assert.That(FunctionCubes.NurturingActionSub(giftNest, ownHome: true), Is.EqualTo(NurturingState.SubGift));
+        Assert.That(FunctionCubes.NurturingActionSub(growNest, ownHome: true), Is.EqualTo(NurturingState.SubEat));
+        Assert.That(FunctionCubes.NurturingActionSub(growNest, ownHome: false), Is.EqualTo(NurturingState.SubPlay));
+
+        // Visiting home: refused with error 4 if already played this cube
+        cubes.TickNests(Vector3.Zero, 300f);
+        bool ok = FunctionCubes.CanUseNurturing(growNest, "NurturingQuestTag", true, ownHome: false, hasFeedItem: false,
+            eatenToday: 0, eatMax: 6, playedThisCube: true, playedToday: 0, playMax: 2, out var notice);
+        Assert.That(ok, Is.False);
+        Assert.That(KeyNpc(notice), Is.EqualTo(("s_error_nurturing_invalid_play", 29000101)));
+
+        // ActionKeyPoll places Nurturing (3) ahead of Interact (4)
+        Assert.That(ActionKeyPoll.Pick(interact: true, portal: false, talk: false, lift: false, billBoard: false, nurturing: true),
+            Is.EqualTo(ActionKeyTarget.Nurturing));
+    }
+
+    [Test]
+    public void PerFrameUpdateAllocatesZeroBytes()
+    {
+        var cubes = new FunctionCubes();
+        var nest = PlaceNest(cubes, 1, new Vector3(100, 0, 0));
+        var st = new NurturingState();
+        var p = new Vector3(120, 0, 0);
+        st.Enter(NurturingState.SubEat, p, 300f, cubes, null, out _, out _);
+
+        // Warm up
+        cubes.TickNests(p, 300f);
+        st.TryComplete(null, out _);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+        {
+            cubes.TickNests(p, 300f);
+            st.TryComplete(null, out _);
+        }
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(bytes, Is.Zero, "per-frame nurturing near check and state tick must not allocate");
+    }
+}

@@ -128,7 +128,7 @@ public partial class Player
     {
         MoveState.Idle => 1, MoveState.Walk => 2, MoveState.Land => 4, MoveState.Fall => 5, MoveState.Jump => 6,
         MoveState.Ladder => 8, MoveState.Rope => 9, MoveState.Dead => 0xc, MoveState.Hit => 0xd, MoveState.Revival => 0x18, MoveState.Dash => 20, MoveState.Swim => 27, MoveState.SwimDash => 0x1c, MoveState.Climb => 29, MoveState.Hold => 0x20, MoveState.FallDamage => 0x1f, MoveState.TriggerEmotion => 0x35,
-        MoveState.Emotion => 0xb, MoveState.EmotionIdle => 0xf, MoveState.CoupleEmotion => 0x3a, MoveState.TriggerFollowNpc => 0x46, MoveState.Grab => 0x2b, MoveState.Glide => 0x1e, MoveState.MicroGameRps => 0x3c, MoveState.WeddingEmotion => 0x47, MoveState.Observer => 0x3f, MoveState.PlayInstrument => 0x2f, _ => 1,
+        MoveState.Emotion => 0xb, MoveState.EmotionIdle => 0xf, MoveState.CoupleEmotion => 0x3a, MoveState.TriggerFollowNpc => 0x46, MoveState.Grab => 0x2b, MoveState.Glide => 0x1e, MoveState.MicroGameRps => 0x3c, MoveState.WeddingEmotion => 0x47, MoveState.Observer => 0x3f, MoveState.PlayInstrument => 0x2f, MoveState.Nurturing => 0x40, _ => 1,
     };
 
     /// <summary>The state's own sub id (FUN_14166cc80, mypc.cpp:2323): Walk 0x18 (statewalk.cpp:86; the gamepad 0x19 is not modelled), Swim 0x84,
@@ -155,6 +155,7 @@ public partial class Player
             MoveState.CoupleEmotion => (byte)Couple.Sub,        // StateCoupleEmotion m_n10 (0x93-0x96)
             MoveState.MicroGameRps => (byte)Rps.Sub,            // StateMicroGameRps m_n10 (0x99-0x9d)
             MoveState.PlayInstrument => (byte)PlayInstrument.Sub, // StatePlayInstrument m_n10 (0x7d-0x81)
+            MoveState.Nurturing => (byte)Nurturing.Sub,         // StateNurturing m_n10 (0xa5-0xa7)
             _ => 0,
         };
     }

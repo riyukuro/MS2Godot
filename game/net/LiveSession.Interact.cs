@@ -641,7 +641,7 @@ public partial class LiveSession
     /// furniture state 0x29, each logged. The home-made
     /// modes (9, 10) have no cube subclass here and are logged as read. 0x0D (:2581-2597) of the own pc shows the nest's error
     /// notice once per approach (<see cref="Ms2.Ui.FunctionCubes.NurtureError"/>); the use check FUN_14122bda0, which also
-    /// handles m_bNotice, is not ported.
+    /// handles m_bNotice, is <see cref="Ms2.Ui.FunctionCubes.CanUseNurturing"/>.
     /// </summary>
     void OnFunctionCube(Ms2.Net.Wire.RawPacket p)
     {

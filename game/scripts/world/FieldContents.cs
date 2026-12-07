@@ -802,13 +802,15 @@ public partial class FieldContents : Node3D
                 }
                 else
                 {
-                    // key 1: FunctionCubeAction (actionkeyobject.cpp:515, 2040) comes first in Unk_ActionKeyManager::m_actions
+                    // key 1: FunctionCubeAction (actionkeyobject.cpp:515, 2040) comes first in Unk_ActionKeyManager::m_actions,
+                    // then key 3: NurturingCubeAction (actionkeyobject.cpp:2685)
                     bool onFunctionCube = LiveFunctionCubePoll(playerMs2);
-                    bool onInteract = !onFunctionCube && LiveInteractPoll(playerMs2);
-                    bool onPortal = !onFunctionCube && !onInteract && LivePortalPoll();
-                    bool onTalk = !onFunctionCube && !onInteract && !onPortal && talk != null && Ms2Godot.Net.LiveSession.Instance is { } tls
+                    bool onNurturing = !onFunctionCube && Ms2Godot.Net.LiveSession.Instance is { } nls && nls.PollNurturing(playerMs2);
+                    bool onInteract = !onFunctionCube && !onNurturing && LiveInteractPoll(playerMs2);
+                    bool onPortal = !onFunctionCube && !onNurturing && !onInteract && LivePortalPoll();
+                    bool onTalk = !onFunctionCube && !onNurturing && !onInteract && !onPortal && talk != null && Ms2Godot.Net.LiveSession.Instance is { } tls
                         && talk.PollTalkAction(false, tls.OwnCurStateIdNow);
-                    bool before = onFunctionCube || onInteract || onPortal || onTalk;
+                    bool before = onFunctionCube || onNurturing || onInteract || onPortal || onTalk;
                     bool onLift = !before && LiveLiftPoll(playerMs2);
                     bool onBoard = !before && !onLift && LiveInteractBillBoardPoll(playerMs2);
                     bool onReactor = !before && !onLift && !onBoard && LiveReactorPoll(playerMs2);
@@ -816,7 +818,7 @@ public partial class FieldContents : Node3D
                         && Ms2Godot.Net.LiveSession.Instance is { } hls && hls.PollHoldPc();
                     bool onTree = !before && !onLift && !onBoard && !onReactor && !onHoldPc
                         && Ms2Godot.Net.LiveSession.Instance is { } tws && tws.PollTreeWatering(playerMs2);
-                    var polled = Ms2.Ui.ActionKeyPoll.Pick(onInteract, onPortal, onTalk, onLift, onBoard, onReactor, onHoldPc, onTree, onFunctionCube);
+                    var polled = Ms2.Ui.ActionKeyPoll.Pick(onInteract, onPortal, onTalk, onLift, onBoard, onReactor, onHoldPc, onTree, onFunctionCube, onNurturing);
                     // the hold (6) is polled inside the interact part, between gathering (4) and the taxi (8)
                     if (onInteract && Ms2Godot.Net.LiveSession.Instance is { HoldPolled: true })
                         polled = Ms2.Ui.ActionKeyTarget.Hold;
@@ -882,6 +884,7 @@ public partial class FieldContents : Node3D
         switch (target)
         {
             case Ms2.Ui.ActionKeyTarget.FunctionCube: if (Ms2Godot.Net.LiveSession.Instance is { } fcs) fcs.UseFunctionCube(); break;
+            case Ms2.Ui.ActionKeyTarget.Nurturing: if (Ms2Godot.Net.LiveSession.Instance is { } nus) nus.UseNurturing(); break;
             case Ms2.Ui.ActionKeyTarget.Interact:
             case Ms2.Ui.ActionKeyTarget.BillBoard: LiveInteractUse(playerMs2); break;
             case Ms2.Ui.ActionKeyTarget.Portal: LivePortalUse(); break;

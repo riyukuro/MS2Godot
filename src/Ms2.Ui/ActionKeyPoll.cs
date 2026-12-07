@@ -34,6 +34,8 @@ public enum ActionKeyTarget
     /// <summary>FishingAction (5, actionkeyobject.cpp:827-838), the only action of the fishing map (m_actionsFishing) the poll uses
     /// while the pc is fishing (GetActiveActionMap @0x140953770): it sends Fishing mode 9 with the float's cell.</summary>
     Fishing,
+    /// <summary>NurturingCubeAction (3, actionkeyobject.cpp:2685-2755): feed, play with, or claim gift from a nearby nurturing nest.</summary>
+    Nurturing,
 }
 
 /// <summary>
@@ -62,11 +64,12 @@ public struct ActionKeyPoll
         return true;
     }
 
-    /// <summary>The first action that applies, by key: function cube (1), interact (4 / 0x11 / 0x12), portal (0x13),
+    /// <summary>The first action that applies, by key: function cube (1), nurturing (3), interact (4 / 0x11 / 0x12), portal (0x13),
     /// talk (0x14), lift (0x15), billboard (0x18), reactor (0x1a), hold pc (0x1b), tree watering (0x1c).</summary>
     public static ActionKeyTarget Pick(bool interact, bool portal, bool talk, bool lift, bool billBoard, bool reactor = false,
-        bool holdPc = false, bool treeWatering = false, bool functionCube = false) =>
+        bool holdPc = false, bool treeWatering = false, bool functionCube = false, bool nurturing = false) =>
         functionCube ? ActionKeyTarget.FunctionCube
+        : nurturing ? ActionKeyTarget.Nurturing
         : interact ? ActionKeyTarget.Interact
         : portal ? ActionKeyTarget.Portal
         : talk ? ActionKeyTarget.Talk
