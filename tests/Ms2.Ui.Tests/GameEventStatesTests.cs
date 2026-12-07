@@ -47,4 +47,54 @@ public class GameEventStatesTests
         s.Clear();
         Assert.That(s.Has(41), Is.False);
     }
+
+    [Test]
+    public void GameEventChangedNotifiesAddUpdateAndIgnoresRemoveForQuestAutoStart()
+    {
+        // CQuestManager::OnNotifyGameEventChanged (questmanager_2.cpp:756-762) + GameEventManagerCli (gameeventmanagercli.cpp:163, :184, :201)
+        var s = new GameEventStates();
+        var log = new List<(int Id, string Name, int Type)>();
+        int questDirty = 0;
+        s.Changed += (id, name, type) =>
+        {
+            log.Add((id, name, type));
+            if (GameEventStates.MarksQuestAvailableDirty(type)) questDirty++;
+        };
+
+        s.Apply(M(0, new[] { (41, "Festival") }));       // add -> type 0 -> marks dirty
+        s.Apply(M(1, new[] { (41, "Festival") }));       // duplicate id -> Add returns false -> no notify
+        s.Apply(M(2, Array.Empty<(int, string)>(), 41)); // remove -> type 1 -> ignored by OnNotifyGameEventChanged
+        s.Apply(M(2, Array.Empty<(int, string)>(), 99)); // unknown id -> no notify
+        s.Apply(M(3, new[] { (77, "UpdateEv") }));       // update -> type 2 -> marks dirty
+
+        Assert.That(log, Is.EqualTo(new[] { (41, "Festival", 0), (41, "Festival", 1), (77, "UpdateEv", 2) }));
+        Assert.That(questDirty, Is.EqualTo(2));
+        Assert.That(GameEventStates.MarksQuestAvailableDirty(0), Is.True);
+        Assert.That(GameEventStates.MarksQuestAvailableDirty(1), Is.False);
+        Assert.That(GameEventStates.MarksQuestAvailableDirty(2), Is.True);
+    }
+
+    [Test]
+    public void AchieveClearedNotifiesNonType8GradeOrStateCompletion()
+    {
+        // CAchieveManager::NotifyClear (achievemanager.cpp:569, :588) -> NotifyClearAchieve -> CQuestManager::FUN_1416ca780 (questmanager_2.cpp:742)
+        var normal = new AchieveData(21100001, 2, 1, 1, new Dictionary<int, int> { [1] = 1, [2] = 1 }) { MaxGrade = 2 };
+        var hiddenType8 = new AchieveData(81100001, 8, 1, 1, new Dictionary<int, int> { [1] = 1 }) { MaxGrade = 1 };
+        var book = new AchieveBook(new Dictionary<int, AchieveData> { [normal.Id] = normal, [hiddenType8.Id] = hiddenType8 });
+        var cleared = new List<int>();
+        book.Cleared += cleared.Add;
+
+        book.Apply(new AchieveMessage.Reload());
+        // Progress without grade/state change does not fire Cleared
+        book.Apply(new AchieveMessage.Update(normal.Id, new AchieveProgress(2, 1, 1, 1, false, 5, new Dictionary<int, long> { [1] = 5 })));
+        Assert.That(cleared, Is.Empty);
+        // Advancing CurGrade fires Cleared
+        book.Apply(new AchieveMessage.Update(normal.Id, new AchieveProgress(2, 1, 2, 1, false, 10, new Dictionary<int, long> { [1] = 10 })));
+        // Completing to state 3 fires Cleared
+        book.Apply(new AchieveMessage.Update(normal.Id, new AchieveProgress(3, 1, 2, 1, false, 20, new Dictionary<int, long> { [1] = 10, [2] = 20 })));
+        // Type 8 trophy returns early before NotifyClearAchieve (achievemanager.cpp:569)
+        book.Apply(new AchieveMessage.Update(hiddenType8.Id, new AchieveProgress(3, 1, 1, 1, false, 1, new Dictionary<int, long> { [1] = 1 })));
+
+        Assert.That(cleared, Is.EqualTo(new[] { normal.Id, normal.Id }));
+    }
 }

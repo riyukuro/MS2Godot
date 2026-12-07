@@ -405,6 +405,10 @@ public sealed class AchieveBook
     /// </summary>
     public AchieveNotices Notices;
 
+    /// <summary>CAchieveManager::NotifyClear (@0x140936ec0, achievemanager.cpp:569, :588): NotifyClearAchieve posted on
+    /// a non-type-8 trophy's grade advance or state-3 completion (CQuestManager::FUN_1416ca780, questmanager_2.cpp:354, :742).</summary>
+    public event Action<int> Cleared;
+
     /// <summary>
     /// OnPacket (@0x140936a50). True when the client refreshes the character window and the game menu's count (mode 2 on a
     /// trophy the player has whose type is not 8: UIMyInfoDialog::FUN_141a5a560, UIGameMenuDialog::FUN_141937ea0). Mode 2
@@ -436,6 +440,7 @@ public sealed class AchieveBook
                 if (oldGrade != a.CurGrade || (oldState != 3 && a.State == 3))
                 {
                     Notices?.NotifyClear(a);
+                    if (a.Data.Type != 8) Cleared?.Invoke(a.Id);
                     RebuildTally();
                 }
                 if (a.Data.Type == 8) return false;

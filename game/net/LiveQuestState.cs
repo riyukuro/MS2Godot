@@ -81,8 +81,12 @@ public sealed class LiveQuestState : IQuestState, IQuestContext
     public int? GuildLevel => null;
     public int? GuildNpcLevel => null;
     public long? GuildMemberTime => null;
-    public bool? AchievementDone(uint id) => null;
-    public bool? AchievementGradeCleared(uint id, int grade) => null;
+    /// <summary>CQuestManager::vfunc_o10_1 (@0x1416c9760, questmanager_2.cpp:398-404): trophy held with state 3; null when unset.</summary>
+    public Func<uint, bool?> AchievementDoneSource { get; init; }
+    /// <summary>CQuestManager::vfunc_o10_0 (@0x1416c9810, questmanager_2.cpp:408-411): CAchieveManager::IsGradeCleared; null when unset.</summary>
+    public Func<uint, int, bool?> AchievementGradeClearedSource { get; init; }
+    public bool? AchievementDone(uint id) => AchievementDoneSource?.Invoke(id);
+    public bool? AchievementGradeCleared(uint id, int grade) => AchievementGradeClearedSource?.Invoke(id, grade);
     /// <summary>vfunc_o10_13 (questmanager_2.cpp:501): the grade of the alliance's fame points, GetGradeByPoint(alliance,
     /// GetFamePoints(alliance)); null when no fame source is given.</summary>
     public Func<int, int?> FameGradeSource { get; init; }

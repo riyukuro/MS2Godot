@@ -7,14 +7,11 @@ namespace Ms2Godot.Net;
 
 /// <summary>
 /// CQuestManager's auto start (questmanager_2.cpp): m_availableDirty, set by NotifyChangeMyLevel (MarkLevelAndAvailableDirty
-/// :727), NotifyChangeMyJob (FUN_1416ca760 :735), NotifyCompleteMyPC (FUN_1416ca7a0 :749) and the quest complete packet
+/// :727), NotifyChangeMyJob (FUN_1416ca760 :735), NotifyClearAchieve (FUN_1416ca780 :742), NotifyCompleteMyPC (FUN_1416ca7a0
+/// :749), NotifyGameEventChanged (OnNotifyGameEventChanged :756, ignoring remove type 1) and the quest complete packet
 /// (OnQuest mode 4, :1045-1046), is cleared by UpdateQuests (:694-696) before FUN_1416d3250 sends Quest mode 8 with the auto
 /// start quests the character may take (<see cref="QuestRules.AutoStartQuests"/>). The flag is 0 from the ctor (:369).
-/// <para>
-/// STILL-OPEN: NotifyClearAchieve (:742) and NotifyGameEventChanged (:756) also set the flag; the session tracks neither
-/// achievements nor game events yet, so those two do not. NotifyCompleteMyPC is the own FieldAddUser (the MyPC built,
-/// its level known), not the field answer, which comes first.
-/// </para>
+/// NotifyCompleteMyPC is the own FieldAddUser (the MyPC built, its level known), not the field answer, which comes first.
 /// </summary>
 public partial class LiveSession
 {
@@ -25,12 +22,18 @@ public partial class LiveSession
     /// (NotifyChangeMyJob), the own pc loaded (NotifyCompleteMyPC).</summary>
     void MarkQuestAvailableDirty() => questAvailableDirty = true;
 
-    /// <summary>OnQuest mode 4 sets the flag (questmanager_2.cpp:1045-1046): watched from the first field entry on.</summary>
+    /// <summary>OnQuest mode 4 (:1045-1046), NotifyClearAchieve (:354, :742) and NotifyGameEventChanged (:356, :756) set
+    /// m_availableDirty: watched from the first field entry on.</summary>
     void WatchQuestAutoStart()
     {
         if (questAutoStartWatched) return;
         questAutoStartWatched = true;
         Quests.Rewarded += _ => questAvailableDirty = true;
+        Achieves.Cleared += _ => questAvailableDirty = true;
+        EventStates.Changed += (_, _, type) =>
+        {
+            if (Ms2.Ui.GameEventStates.MarksQuestAvailableDirty(type)) questAvailableDirty = true;
+        };
     }
 
     /// <summary>UpdateQuests' m_availableDirty part (questmanager_2.cpp:694-696), then FUN_1416d3250 (@0x1416d3250): only in
@@ -66,6 +69,8 @@ public partial class LiveSession
             FameGradeSource = a => Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Fame.GetGradeByPoint(a, Fame.GetFamePoints(a)),
             MasteryGradeSource = t => MasteryGradeOf(t),
             HelperRewardSource = DungeonRecords.HelperRewardFlag, DungeonEnterStateSource = QuestDungeonEnterState,
+            AchievementDoneSource = id => Achieves.Find((int)id)?.State == 3,
+            AchievementGradeClearedSource = (id, g) => Achieves.IsGradeCleared((int)id, g),
             StampSource = HasStamp,
         };
     }
