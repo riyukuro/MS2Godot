@@ -168,6 +168,25 @@ public partial class MeratMarketDialogTests
         Assert.That(sent, Is.Empty);
     }
 
+    /// <summary>buildUGCItems (uimeratmarketregisterdialog.cpp:788): CreateItemSlotBag with ASSlot flags 0x1d15, whose 0x1000
+    /// (asitemslot.cpp:1366) sets itemCategory, the equipment kind's name; the list fills without a runtime error.</summary>
+    [Test, GameData]
+    public void TheRegisterDialogListsTheItemsWithTheirCategory()
+    {
+        var (t, model) = Tables();
+        var item = Ms2.Ui.Items.Item.Create(t.Items, 13100313, 0);
+        item.Uid = 7;
+        var c = new MeratMarketRegisterDialogController { Candidates = () => new[] { item }, ShowData = _ => { }, PlaySound = _ => { } };
+        var (host, errs, _) = Load(c, model);
+        Assert.That(errs, Is.Empty);
+        Assert.That(c.IsClosed, Is.False);
+        Assert.That(c.Items.Count, Is.EqualTo(1));
+        Assert.That(c.SlotCount, Is.GreaterThanOrEqualTo(1));
+        var slot = c.GetBinding(MeratMarketRegisterDialogController.SlotName(0));
+        Assert.That(slot, Is.Not.Null);
+        Assert.That(host.Get(slot, "itemCategory"), Is.EqualTo(t.SlotName(item.Data.EquipSubtype)));
+    }
+
     [Test, GameData]
     public void TheRegisterDialogHasTheSlotFlagsOfTheClient()
     {

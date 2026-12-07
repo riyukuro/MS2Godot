@@ -4,14 +4,15 @@ namespace Ms2.Ui.Items;
 /// ASSlot's item path (ms2/client/ms2/asitemslot.cpp): the members ASSlot::FUN_1409c3860 (:1262) sets on a slot object
 /// for an item, in its order, as (name, value) pairs for <see cref="UiHost.Obj"/>. Ported: 1 (the item) and 0x10 (the count),
 /// which ItemInfoSlot's item slots use (ItemSlotBinder: 0x11), and the rest of the inventory's 0x1c01f (InvenSlot::vfunc_8,
-/// invenslot.cpp:1601): 2, 4, 8, 0x2000, 0x4000, 0x8000, 0x10000, 0x20000, 0x40000; 0x400 (the npc shop's rows, 0x415); 0x20 (the worn mark: the limit break bag's 0x525); 0x800 (the item name: the trade slots' 0x1c81f); and 0x100 (the uid: the item preview's 0xd01). Any other flag throws until its branch is. The branches that read
+/// invenslot.cpp:1601): 2, 4, 8, 0x2000, 0x4000, 0x8000, 0x10000, 0x20000, 0x40000; 0x400 (the npc shop's rows, 0x415); 0x20 (the worn mark: the limit break bag's 0x525); 0x800 (the item name: the trade slots' 0x1c81f); 0x100 (the uid: the item preview's 0xd01); and 0x1000 (the
+/// category name: the Meret market register dialog's 0x1d15, uimeratmarketregisterdialog.cpp:788). Any other flag throws until its branch is. The branches that read
 /// state not ported here take it from <see cref="Sources"/>; a null source sets nothing.
 /// </summary>
 public static class ItemSlot
 {
     /// <summary>The flags <see cref="Build"/> handles.</summary>
     /// <remarks>0x40 is not tested by FUN_1409c3860 (asitemslot.cpp:1262-1384); EquipSlot / GemSlot pass it (0x49).</remarks>
-    public const int Ported = 0x1 | 0x2 | 0x4 | 0x8 | 0x10 | 0x20 | 0x40 | 0x100 | 0x400 | 0x800 | 0x2000 | 0x4000 | 0x8000 | 0x10000 | 0x20000 | 0x40000;
+    public const int Ported = 0x1 | 0x2 | 0x4 | 0x8 | 0x10 | 0x20 | 0x40 | 0x100 | 0x400 | 0x800 | 0x1000 | 0x2000 | 0x4000 | 0x8000 | 0x10000 | 0x20000 | 0x40000;
     /// <summary>The feature FUN_1409c3860 tests for pet ranks (CFeatureManager::IsFeatureEnabled(0x8c)).</summary>
     public const int PetRankFeature = 0x8c;
 
@@ -116,6 +117,7 @@ public static class ItemSlot
         if ((flags & 0x10) != 0) slot.Add(("itemCount", data.IsStackable ? item.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) : ""));
         // (0x80 SetSlotHintString: not ported, it throws above)
         if ((flags & 0x100) != 0) slot.Add(("itemGUID", MailTexts.IdText(item.Uid)));   // SetItemGUID(FUN_141b71910(uid)) (:1361)
+        if ((flags & 0x1000) != 0) slot.Add(("itemCategory", CategoryName(item.ItemId, model)));   // SetItemCategory (:1366)
         if ((flags & 0x2000) != 0) slot.Add(("dropShadowDisable", 1));              // DisableDropShadow (:1372)
         if ((flags & 0x4000) != 0 && sources?.QuestMark is { } quest)              // SetItemQuestMark (:1175)
             switch (quest(item))
@@ -164,6 +166,17 @@ public static class ItemSlot
         Season(slot, data, model.Tables.GachaBoxes);                               // SetItemSeason
         slot.Add(("itemPiece", data.IsPieceItem ? 1 : 0));                         // SetItemPiece
         return true;
+    }
+
+    /// <summary>CStringTable::FUN_141812f60 (@0x141812f60, stringtable.cpp:886): "" without item data, the empty common
+    /// string (GetStringCommon(0)) for an item without an equipment kind (GetEquipSubtype 0: not equipment), else the kind's
+    /// name in string table 8 (slotName, FUN_141811980(8, kind)).</summary>
+    public static string CategoryName(int itemId, UiModel model)
+    {
+        var data = model.Tables.Items.Get(itemId);
+        if (data == null) return "";
+        int kind = data.EquipSubtype;
+        return kind == 0 ? model.Tables.Common(0) : model.Tables.SlotName(kind);
     }
 
     /// <summary>FUN_1409c2af0 (:1032): only for an item with a skill (not a lapenshard) and a cooldown.</summary>

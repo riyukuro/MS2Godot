@@ -1337,9 +1337,13 @@ public class ShopTests
         var sent = new List<IOutPacket>();
         c.Send = sent.Add;
 
-        // Switching to group 2 before new products arrive sends mode 13 and disables shop
+        // Switching to group 2 before new products arrive sends mode 13 and disables shop. It goes out twice, as in the
+        // client: buildCategoryList with no tab sets the list's selectedIndex, whose change event calls OnChangeCategory
+        // (vfunc_28 @0x141af5730: RefreshItems, then FillNewProducts @0x141afc9d0 sends while the list is incomplete), and
+        // UpdateProductList (@0x141b03700) with no tab calls RefreshItems once more.
         Assert.That(c.OnCallback("OnChangeTab", new object[] { 2 }), Is.True);
-        Assert.That(sent, Is.EqualTo(new[] { new ShopRequestNewItemsRequest() }));
+        Assert.That(sent, Is.EqualTo(new[] { new ShopRequestNewItemsRequest(), new ShopRequestNewItemsRequest() }));
+        Assert.That(rt.Errors, Is.Empty);
         Assert.That(c.ShopEnabled, Is.False);
 
         // Cmd 13 with mismatched shopId is ignored
