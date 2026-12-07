@@ -64,6 +64,9 @@ public partial class PetSystemDialogController : UiController, IPetEquipSlotOwne
     public Func<int, int> CollectCount = _ => 0;
     /// <summary>CFieldMetaTable::GetPetFields (fieldmetatable.cpp:389): the fields a pet is found in, in table order.</summary>
     public Func<uint, IEnumerable<uint>> PetFields = _ => Array.Empty<uint>();
+    /// <summary>CGameEventValueBattlePetSpawn::GetFields (@0x140426bc0, gameeventvalue.cpp:1139): the active battle pet spawn
+    /// event fields for a pet, in insertion order.</summary>
+    public Func<uint, IEnumerable<uint>> EventPetFields = _ => Array.Empty<uint>();
     /// <summary>The tooltip's map test (tabcontentspetcollect.cpp:396-410): the field has a map row with its map search flag on and
     /// the world map has a tile for the field or its outdoor field (GetParentField, FindMapTileByKey).</summary>
     public Func<uint, bool> FieldOnWorldMap = _ => false;

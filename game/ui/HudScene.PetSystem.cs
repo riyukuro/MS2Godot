@@ -85,6 +85,7 @@ public partial class HudScene
         c.Checker = petNameChecker ??= WindowTables.Checker(assets.Packs, assets.Language);
         c.CollectCount = live.Pets.GetCountByKey;
         c.PetFields = pet => PetMapFields().TryGetValue((int)pet, out var l) ? l.Select(f => (uint)f) : Enumerable.Empty<uint>();
+        c.EventPetFields = live.BattlePetSpawns.GetFields;
         c.FieldOnWorldMap = field => WindowTables.WorldMap(assets.Packs, assets.Language).Search.ContainsKey(field);
         c.NpcKnown = id => World.FieldContents.Npcs(assets.Packs).Find((int)id) != null;   // FindNpcData(pet id)
         c.TabItems = BagCategory;

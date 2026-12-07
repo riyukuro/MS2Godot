@@ -48,6 +48,8 @@ public partial class LiveSession
     public readonly GameEventStates EventStates = new();
     /// <summary>CGameEventValueFestival's running festivals (GameEventFestival), kept across fields.</summary>
     public readonly HeldEventContexts<FestivalEvent> Festivals = new(e => e.Id);
+    /// <summary>CGameEventValueBattlePetSpawn's active battle pet spawn events (GameEventBattlePetSpawn), kept across fields.</summary>
+    public readonly BattlePetSpawnEvents BattlePetSpawns = new();
 
     /// <summary>The running time run event (CGameRule::GetTimeRunEvent, set by TimeRunEvent's OnStart and cleared by its vfunc_6), kept across fields.</summary>
     public readonly HeldEventContexts<TimeRunEvent> TimeRuns = new(e => e.Id);
