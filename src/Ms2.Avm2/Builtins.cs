@@ -168,15 +168,28 @@ static class Builtins
         Runtime.Method(t, "sortOn", (s, a) =>
         {
             var l = Me(s).Items;
-            var fields = A(a, 0) is AsArray fa ? fa.Items.Select(Rt.ToString).ToArray() : new[] { Rt.ToString(A(a, 0)) };
+            var fArg = A(a, 0);
             var optsV = A(a, 1);
-            var opts = new int[fields.Length];
-            if (optsV is AsArray oa) { if (oa.Items.Count == fields.Length) for (int i = 0; i < opts.Length; i++) opts[i] = Rt.ToInt32(oa.Items[i]); }
-            else if (!Rt.IsNullish(optsV)) Array.Fill(opts, Rt.ToInt32(optsV));
-            var e = Collect(l, 0);
-            var by = new ByFields(rt, fields, opts);
-            int first = opts.Length > 0 ? opts[0] : 0;
-            return SortUnique(e, ref by, first) ? CopyBack(s, l, e, first) : null;
+            if (fArg is AsArray fa && fa.Items.Count != 1)
+            {
+                int n = fa.Items.Count;
+                var names = n == 0 ? Array.Empty<Name>() : new Name[n];
+                for (int i = 0; i < n; i++) names[i] = Name.Public(Rt.ToString(fa.Items[i]));
+                var opts = n == 0 ? Array.Empty<int>() : new int[n];
+                if (optsV is AsArray oa) { if (oa.Items.Count == n) for (int i = 0; i < n; i++) opts[i] = Rt.ToInt32(oa.Items[i]); }
+                else if (!Rt.IsNullish(optsV)) Array.Fill(opts, Rt.ToInt32(optsV));
+                var e = Collect(l, 0);
+                var by = new ByFields(rt, names, opts);
+                int first = n > 0 ? opts[0] : 0;
+                return SortUnique(e, ref by, first) ? CopyBack(s, l, e, first) : null;
+            }
+            var single = fArg is AsArray fa1 ? fa1.Items[0] : fArg;
+            var name0 = Name.Public(Rt.ToString(single));
+            int opt0 = optsV is AsArray oa1 ? (oa1.Items.Count == 1 ? Rt.ToInt32(oa1.Items[0]) : 0)
+                : Rt.IsNullish(optsV) ? 0 : Rt.ToInt32(optsV);
+            var e0 = Collect(l, 0);
+            var by0 = new ByFields(rt, name0, opt0);
+            return SortUnique(e0, ref by0, opt0) ? CopyBack(s, l, e0, opt0) : null;
         });
         object CopyBack(object s, List<object> l, SortEntry[] e, int opts)
         {
@@ -354,15 +367,12 @@ static class Builtins
     readonly struct ByFields : ISortLess
     {
         readonly Runtime rt;
+        readonly Name name0;
+        readonly int opt0;
         readonly Name[] names;
         readonly int[] opts;
-        public ByFields(Runtime rt, string[] fields, int[] opts)
-        {
-            this.rt = rt;
-            this.opts = opts;
-            names = new Name[fields.Length];
-            for (int i = 0; i < fields.Length; i++) names[i] = Name.Public(fields[i]);
-        }
+        public ByFields(Runtime rt, Name name, int opt) { this.rt = rt; name0 = name; opt0 = opt; names = null; opts = null; }
+        public ByFields(Runtime rt, Name[] names, int[] opts) { this.rt = rt; name0 = default; opt0 = 0; this.names = names; this.opts = opts; }
 
         bool Find(object o, in Name n, out object v)
         {
@@ -376,22 +386,24 @@ static class Builtins
             return !Rt.IsUndef(v);
         }
 
+        int CompareField(object x, object y, in Name n, int f)
+        {
+            if (!Find(x, n, out var vx) || !Find(y, n, out var vy)) return 0;
+            if ((f & 16) != 0)
+            {
+                double d = Rt.ToNumber(vx) - Rt.ToNumber(vy);
+                int r = double.IsNaN(d) || d >= 2147483648.0 || d <= -2147483649.0 ? int.MinValue : (int)d;
+                return (f & 2) != 0 ? unchecked(-r) : r;
+            }
+            return CompareStrings(Rt.ToString(vx), Rt.ToString(vy), (f & 2) != 0, (f & 1) != 0, (f & 0x400) != 0);
+        }
+
         int Compare(object x, object y)
         {
+            if (names == null) return CompareField(x, y, name0, opt0);
             int result = 0;
             for (int i = 0; i < names.Length && result == 0; i++)
-            {
-                if (!Find(x, names[i], out var vx) || !Find(y, names[i], out var vy)) continue;
-                int f = opts[i], r;
-                if ((f & 16) != 0)
-                {
-                    double d = Rt.ToNumber(vx) - Rt.ToNumber(vy);
-                    r = double.IsNaN(d) || d >= 2147483648.0 || d <= -2147483649.0 ? int.MinValue : (int)d;
-                    result = (f & 2) != 0 ? unchecked(-r) : r;
-                }
-                else
-                    result = CompareStrings(Rt.ToString(vx), Rt.ToString(vy), (f & 2) != 0, (f & 1) != 0, (f & 0x400) != 0);
-            }
+                result = CompareField(x, y, names[i], opts[i]);
             return result;
         }
 

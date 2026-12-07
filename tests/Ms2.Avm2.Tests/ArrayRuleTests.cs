@@ -86,4 +86,62 @@ public class ArrayRuleTests
         Assert.That(rt.CallProperty(d, Name.Public("sort"), new object[] { 16 | 4 }), Is.Null);
         Assert.That(d.Items, Is.EqualTo(new object[] { 3, 1, 3 }), "the sorted copy is dropped, the array keeps its order");
     }
+
+    /// <summary>Array.sortOn (@0x142400500, sfr_as3_03.cpp:2350) with a single field allocates only the SortEntry[] buffer (no
+    /// intermediate string[], int[], or Name[] arrays and no LINQ).</summary>
+    [Test]
+    public void SortOnSingleFieldAllocatesOnlyEntries()
+    {
+        var rt = new Runtime();
+        Runtime.Current = rt;
+        var sortOn = Name.Public("sortOn");
+        var args = new object[] { "k", 16 };
+        var warm = Records(rt, 12, i => i % 2);
+        rt.CallProperty(warm, sortOn, args);
+
+        var a = Records(rt, 12, i => i % 2);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        rt.CallProperty(a, sortOn, args);
+        long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.That(Ids(rt, a), Is.EqualTo(new[] { 8, 6, 2, 10, 4, 0, 9, 1, 7, 5, 3, 11 }));
+        Assert.That(alloc, Is.LessThanOrEqualTo(432), "12-item single-field sortOn should allocate only SortEntry[12] (~408 B)");
+    }
+
+    /// <summary>Array.sortOn (@0x142400500, sfr_as3_03.cpp:2350): multi-field tie-breaking and options-array length mismatch falling
+    /// back to default (0 = string ascending) for all fields.</summary>
+    [Test]
+    public void SortOnMultiFieldAndOptionLengthMismatch()
+    {
+        var rt = new Runtime();
+        Runtime.Current = rt;
+        var sortOn = Name.Public("sortOn");
+
+        // Primary key k numeric asc, secondary key id numeric desc.
+        var a = Records(rt, 12, i => i % 2);
+        var fields = new AsArray(rt, new object[] { "k", "id" }, rt.ArrayClass);
+        var opts = new AsArray(rt, new object[] { 16, 16 | 2 }, rt.ArrayClass);
+        rt.CallProperty(a, sortOn, new object[] { fields, opts });
+        Assert.That(Ids(rt, a), Is.EqualTo(new[] { 10, 8, 6, 4, 2, 0, 11, 9, 7, 5, 3, 1 }));
+
+        // Options array length mismatch (1 option for 2 fields) ignores options -> string ascending on both ("10" < "2").
+        var b = Records(rt, 12, i => i % 2);
+        var badOpts = new AsArray(rt, new object[] { 16 }, rt.ArrayClass);
+        rt.CallProperty(b, sortOn, new object[] { fields, badOpts });
+        Assert.That(Ids(rt, b), Is.EqualTo(new[] { 0, 10, 2, 4, 6, 8, 1, 11, 3, 5, 7, 9 }));
+
+        // Single-field with matching 1-element options array vs mismatched 2-element options array.
+        var items = new object[]
+        {
+            Gen.NewObject(rt, new object[] { "k", 10, "id", 10 }),
+            Gen.NewObject(rt, new object[] { "k", 2, "id", 2 }),
+        };
+        var c1 = new AsArray(rt, items, rt.ArrayClass);
+        rt.CallProperty(c1, sortOn, new object[] { "k", new AsArray(rt, new object[] { 16 }, rt.ArrayClass) });
+        Assert.That(Ids(rt, c1), Is.EqualTo(new[] { 2, 10 }));
+
+        var c2 = new AsArray(rt, items, rt.ArrayClass);
+        rt.CallProperty(c2, sortOn, new object[] { "k", new AsArray(rt, new object[] { 16, 2 }, rt.ArrayClass) });
+        Assert.That(Ids(rt, c2), Is.EqualTo(new[] { 10, 2 }), "mismatched options array falls back to string ascending");
+    }
 }
