@@ -125,6 +125,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     public Func<bool> InCubeMode;
     /// <summary>An object's place in MS2 axes, or null when it is not in the field (WorldService::FindObjectById).</summary>
     public Func<int, System.Numerics.Vector3?> ObjectPosition;
+    /// <summary>An object's MS2 position and facing Z rotation in degrees (WorldService::FUN_141bd1200, LocalCamera NPC target).</summary>
+    public Func<int, (System.Numerics.Vector3 Position, float RotZ)?> ObjectPose;
+    /// <summary>WorldService::FUN_141bd9e60 / FUN_141bda050: fade other PCs and NPCs except skipId for LocalCamera NPC target.</summary>
+    public Action<bool, float, int> FadeOthersForLocalCamera;
     (System.Numerics.Vector3 Offset, System.Numerics.Vector3 Up)? homeCameraPending;   // ApplyHomeCamera before the player stands
     bool homeCameraOn;
     ToolCameraMode freeCamera = new();   // CToolCameraMode (mode 6), the home menu's free camera; a new one at each entry
@@ -421,7 +425,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         listener.MakeCurrent();
         if (player != null) { UpdateCamera(); AttachMovementOptions(builder); }
         TriggerCamera = new World.TriggerCamera(this);
-        Triggers.Bind(TriggerCamera, packs);   // the camera trigger objects' steps
+        Triggers.Bind(TriggerCamera, packs, builder?.Spec);   // the camera trigger objects' steps
         // WorldService::FUN_141bbd640 (worldservice_1.cpp:10223-10253): the field's local cameras into CameraMgr
         TriggerCamera.Setups.AddRange(Ms2.Ui.LocalCameraSetup.All(map.Entities));
         // WorldService (worldservice_1.cpp:6951-6952): with useFileSetting, LoadMapLocalTargetCamera reads the field's camera
@@ -431,6 +435,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         TriggerCamera.Bind(this, this);
         TriggerCamera.LooseConstants = (looseFinalConst, looseNowConst, looseUpdateConst);
         TriggerCamera.ObjectPosition = id => ObjectPosition?.Invoke(id);   // made once a field: the boss mode reads its boss per frame
+        TriggerCamera.ObjectPose = id => ObjectPose?.Invoke(id);
+        TriggerCamera.FadeOthers = (enter, dur, skipId) => FadeOthersForLocalCamera?.Invoke(enter, dur, skipId);
         // WorldService::OnObjectCreated (worldservice_1.cpp:3130-3134): FUN_140aec4c0 loads the map camera (LoadMapCamera) and
         // FUN_140aec8a0(false) applies it; only a bosstarget file changes the mode (Ms2.Ui.BossTargetCamera)
         Ms2.Formats.World.BossTargetCameraData bossCameraData = null;
@@ -1558,8 +1564,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         other?.SetCameraMode(CameraModeType);
     }
 
-    /// <summary>The camera's target is not the own player (the spectate's watched pc, or none).</summary>
-    public bool CameraOffOwnPlayer => cameraTargetNone || cameraTargetOther != null;
+    /// <summary>The camera's target is not the own player (the spectate's watched pc, LocalCamera NPC target m_ae0, or none).</summary>
+    public bool CameraOffOwnPlayer => cameraTargetNone || cameraTargetOther != null || TriggerCamera?.HasNpcTarget == true;
 
     /// <summary>CameraMgr::SetTarget(0, 0): no target (FUN_1416781a0(0) on the old one); the follow camera holds where it is
     /// and the listener stays.</summary>

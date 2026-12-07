@@ -2617,6 +2617,7 @@ public partial class LiveSession : Node
         field.InCubeMode = () => CubeCraft.InCubeMode;   // WorldService::GetPlayerHeight's PC::IsInCubeMode
         FieldProperties.Lights = field;   // the field's ambient and sun light entities: stored light records apply now
         if (field.TriggerCamera != null) field.TriggerCamera.LocalCamerasOn = FieldProperties.LocalCamerasOn;   // CameraMgr m_24c is not the field's: the list's kind 10 may have come first
+        if (field.Triggers != null) field.Triggers.EndNpcTalk = EndTalkMode0;   // TriggerObjectCamera::vfunc_3 mode 4 (triggeractioncli.cpp:946-947)
         FieldProperties.Scene = field;    // its MS2PhysXScene: a stored gravity record applies now
         foreach (var body in pendingTriggers) ApplyTrigger(field, body, game.Profile);
         pendingTriggers.Clear();
@@ -2634,6 +2635,7 @@ public partial class LiveSession : Node
         remote.SelfPassengers = OwnPassengers;
         remote.PetAdded = OnFieldPetAdded;
         remote.Numbered = (n, npc, pc) => DamageNumbered?.Invoke(n, npc, pc);
+        remote.BindLocalCamera(field);
         expOrbs = BuildExpOrbs(field);
         remote.NpcExpShown = (npc, exp) => { StartExpOrb(npc, exp); NpcExpShown?.Invoke(npc, exp); };
         remote.NpcAdded = npc => NpcAdded?.Invoke(npc);

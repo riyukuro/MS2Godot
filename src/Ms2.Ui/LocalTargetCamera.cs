@@ -184,6 +184,30 @@ public static class LocalCameraModes
     /// (0x10, a subclass) or the boss target mode (0x12, CBossTargetCamera derives CTargetCameraMode, bosstargetcamera.cpp:135).
     /// Any other previous mode takes the constructor's other branch (the manager's camera and the client constants).</summary>
     public static bool BuildsOverTargetMode(int mode) => mode is Target or LocalTarget or BossTarget;
+
+    /// <summary>
+    /// CLocalTargetCameraMode's constructor branch for a non-CTargetCameraMode previous mode (e.g. Lock 4 or FlyBy 3,
+    /// @0x140d4dce0, localtargetcameramode.cpp:119-129): m_d8 and m_c0 take the active camera pose, m_9c/m_a0/m_a4 take
+    /// Client::Constants CameraFinalLoose / CameraCurrentLoose / CameraUpdateLoose, and m_1ec keeps <paramref name="mode"/>.
+    /// </summary>
+    public static LocalCameraPrev FromNonTarget(int mode, in LocalCameraSetting setting,
+        (float Final, float Now, float Update) loose, float nearest = 150f, float farthest = 1000f)
+    {
+        var pose = new CameraPose(setting.Position, setting.Rotation);
+        return new LocalCameraPrev
+        {
+            Type = mode,
+            Setting = setting,
+            Center = Vector3.Zero,
+            Shown = pose,
+            Placed = pose,
+            LooseFinal = loose.Final,
+            LooseNow = loose.Now,
+            LooseUpdate = loose.Update,
+            Nearest = nearest,
+            Farthest = farthest,
+        };
+    }
 }
 
 /// <summary>

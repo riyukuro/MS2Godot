@@ -151,8 +151,27 @@ public partial class LocalCameraCheck : Node
         c.SetSetting(new CameraSetting { Fov = 40, Position = new Vector3(1, 2, 3) });
         c.SetMode(TriggerCamera.Lock, false);
         c.EnterLocal(700, 0, true);
-        Mode("700 enter from the lock mode", c, TriggerCamera.Lock);
+        Mode("700 enter from the lock mode", c, TriggerCamera.LocalTarget);
+        c.EnterLocal(700, 0, false);
+        Mode("700 leave back to lock mode", c, TriggerCamera.Lock);
         c.SetMode(TriggerCamera.Target, false);
+
+        // NPC target (objectId != 0): targets the NPC's position, sets HasNpcTarget, fades others, and restores on leave
+        var npcPos = new System.Numerics.Vector3(200, 300, 1500);
+        var fades = new List<(bool Enter, int SkipId)>();
+        c.ObjectPose = id => id == 42 ? (npcPos, 90f) : null;
+        c.FadeOthers = (enter, _, skip) => fades.Add((enter, skip));
+        c.EnterLocal(700, 42, true);
+        Mode("700 npc target enter", c, TriggerCamera.LocalTarget);
+        if (!c.HasNpcTarget || c.NpcTargetId != 42) fails.Add("700 npc target: HasNpcTarget/NpcTargetId not set");
+        Frames(c, s.InterpolationTime + 0.1f);
+        if (c.Local is { } npcLocal && MathF.Abs((npcLocal.Placed.Position - (npcPos + s.OffsetPosition)).Length() - s.TargetDistance) > 0.5f)
+            fails.Add("700 npc target: camera did not frame the NPC position");
+        c.EnterLocal(700, 42, false);
+        Mode("700 npc target leave", c, TriggerCamera.Target);
+        if (c.HasNpcTarget || c.NpcTargetId != 0) fails.Add("700 npc target leave: target not cleared");
+        if (fades.Count != 2 || !fades[0].Enter || fades[0].SkipId != 42 || fades[1].Enter || fades[1].SkipId != 42)
+            fails.Add($"700 npc target fades: expected enter/leave skip 42, got {fades.Count}");
 
         f.Taken = null;
         c.EnterLocal(700, 0, true);

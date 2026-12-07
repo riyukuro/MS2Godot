@@ -79,22 +79,20 @@ public interface ILocalCameraFollow
 /// CFlyByCameraMode, flybycameramode.cpp) between them. A mode keeps the setting it last applied, and a new one starts
 /// from the previous one's (CCameraMode::FUN_140afdaa0, cameramode.cpp:277-292).
 /// <see cref="Shown"/> is what the camera shows while the mode is not the follow one.
-/// The action camera (mode 5, CActionCameraMode) runs without a camera path scene (<see cref="ActionFrame"/>); the effect state is
-/// <see cref="Effects"/>.
-/// STILL-OPEN: a camera path scene (FUN_140aefb20) and the other modes; the depth of
-/// field's drawing (the state is kept, FUN_1411780e0 gives the DoF post effect its near and far; the port has no such
-/// effect), the orthographic projection, what reads the effects flag (m_244, FUN_140aed0f0: the camera effects of a scene);
+/// The action camera (mode 5, CActionCameraMode) runs an <see cref="Ms2.Formats.World.ActionCameraPath"/> when a camera
+/// NIF exists (<see cref="ActionFrame"/>); the effect state is <see cref="Effects"/> (depth of field near/far is read by
+/// <see cref="Ms2Bloom.DofRange"/> when the graphic option advancedEffect is on).
+/// STILL-OPEN: the orthographic projection; what reads the effects flag (m_244, FUN_140aed0f0: the camera effects of a scene);
 /// the PC's FUN_1416781a0 on a mode change; the fly-by's mid-point helper FUN_14121f910.
 /// The local camera mode (0x10, CLocalTargetCameraMode) runs over the field's local camera setups (<see cref="Setups"/>):
-/// the trigger's LocalCamera packet enters and leaves an Operate 2 setup (<see cref="EnterLocal"/>), and each frame the
-/// auto check enters an Operate 1 or 3 setup the player stands in (<see cref="AutoCheck"/>).
+/// the trigger's LocalCamera packet enters and leaves an Operate 2 setup (<see cref="EnterLocal"/>), from any mode (including
+/// Lock or FlyBy via <see cref="Ms2.Ui.LocalCameraModes.FromNonTarget"/>) and with an optional NPC target (<c>objectId != 0</c>,
+/// camera.cpp:1166-1190), and each frame the auto check enters an Operate 1 or 3 setup the player stands in (<see cref="AutoCheck"/>).
 /// The packet's enter also runs from a local mode (the new one is built over it, <see cref="Ms2.Ui.LocalTargetCamera.AsPrev"/>).
-/// STILL-OPEN (local mode): entering from the lock or fly-by mode (the constructor's non-target branch), which does nothing
-/// here; leaving a local mode that was entered from another local mode (its m_1ec is 0x10, so FUN_140aed260 and the move
-/// back's SetPendingMode set the local mode again with no setup started, the default Unk_CameraSetup of camera.cpp:529),
-/// where the mode stays; a fly-by toward or from the local mode;
-/// the camera's target an NPC (the packet's object id: SetTarget(npc), FUN_141bdb5a0, FUN_141bd9e60, m_27c); the order of
-/// the auto check (WorldService's update, worldservice_1.cpp:9778) against CameraMgr::Update, taken as before it.
+/// STILL-OPEN (local mode): leaving a local mode that was entered from another local mode (its m_1ec is 0x10, so FUN_140aed260
+/// and the move back's SetPendingMode set the local mode again with no setup started, the default Unk_CameraSetup of camera.cpp:529),
+/// where the mode stays; a fly-by toward or from the local mode; the order of the auto check (WorldService's update,
+/// worldservice_1.cpp:9778) against CameraMgr::Update, taken as before it.
 /// </summary>
 public sealed class TriggerCamera
 {
@@ -118,6 +116,41 @@ public sealed class TriggerCamera
     bool keepDistance;          // the follow mode's m_bc (FUN_14183cc80)
     bool starting;              // StartLocal's SetMode, which a FUN_140aed1e0 (the setup's start) follows
     float keptDistance;         // g_143aef240
+    Ms2.Formats.World.ActionCameraPath actionPath;   // m_effect camera path scene (FUN_140aefb20)
+    float actionTime;           // CActionCameraMode::m_fTime
+    float actionSavedFov;       // m_effect.m_fFOV restored at the path's end (actioncameramode.cpp:84)
+    NpcLocalTarget npcTarget;   // reused ILocalCameraTarget adapter for objectId != 0 (no per-frame alloc)
+
+    sealed class NpcLocalTarget : Ms2.Ui.ILocalCameraTarget
+    {
+        readonly TriggerCamera owner;
+        public NpcLocalTarget(TriggerCamera owner) => this.owner = owner;
+        public System.Numerics.Vector3? Position => owner.NpcTargetPosition();
+        public bool IsPc => false;
+        public System.Numerics.Vector3 Rotation
+        {
+            get => owner.ObjectPose?.Invoke(owner.NpcTargetId) is { } p ? new System.Numerics.Vector3(0, 0, p.RotZ) : default;
+            set { }
+        }
+        public bool LocalCamerasOn => owner.LocalCamerasOn;
+        public bool BoxContains(int boxId, System.Numerics.Vector3 p) => owner.localTarget?.BoxContains(boxId, p) ?? false;
+    }
+
+    System.Numerics.Vector3? NpcTargetPosition() =>
+        NpcTargetId == 0 ? null : ObjectPose?.Invoke(NpcTargetId)?.Position ?? ObjectPosition?.Invoke(NpcTargetId);
+
+    Ms2.Ui.ILocalCameraTarget ActiveLocalTarget => NpcTargetId != 0 ? (npcTarget ??= new NpcLocalTarget(this)) : localTarget;
+
+    /// <summary>CameraMgr::m_27c: true while LocalCamera is targeting an NPC (objectId != 0, camera.cpp:1175).</summary>
+    public bool HasNpcTarget { get; private set; }
+    /// <summary>The NPC object id targeted by the active LocalCamera packet (0 when targeting the local player).</summary>
+    public int NpcTargetId { get; private set; }
+    /// <summary>The pose (MS2 position and facing Z rotation in degrees) of a field object by id (WorldService::FUN_141bd1200).</summary>
+    public System.Func<int, (System.Numerics.Vector3 Position, float RotZ)?> ObjectPose;
+    /// <summary>WorldService::FUN_141bdb5a0(1/0): sets m_ae0 while LocalCamera targets an NPC.</summary>
+    public System.Action<bool> SetCameraOffOwnPlayer;
+    /// <summary>WorldService::FUN_141bd9e60 (enter, fade duration, skipId) / FUN_141bda050 (leave, 1.0f, skipId).</summary>
+    public System.Action<bool, float, int> FadeOthers;
 
     /// <summary>m_entitySetups: the field's local camera setups (WorldService::FUN_141bbd640 at the field load).</summary>
     public readonly List<Ms2.Ui.LocalCameraSetup> Setups = new();
@@ -199,7 +232,21 @@ public sealed class TriggerCamera
     {
         Effects.StopEffects();
         Shakes.Clear();
+        actionPath = null;
+        actionTime = 0f;
         if (Effects.Remembered && mode is Lock or Action) modeSetting = saved;
+    }
+
+    /// <summary>
+    /// CameraMgr::FUN_140aefb20 (@0x140aefb20, camera.cpp:2384-2440): binds a loaded <see cref="Ms2.Formats.World.ActionCameraPath"/>
+    /// to the active camera effect state, saving the current FOV so <see cref="ActionFrame"/> restores it on completion.
+    /// </summary>
+    public void SetActionPath(Ms2.Formats.World.ActionCameraPath path)
+    {
+        actionPath = path;
+        actionTime = 0f;
+        actionSavedFov = Current.Fov;
+        if (path != null && path.EndInterpolation >= 0f) Effects.EndInterpolation = path.EndInterpolation;
     }
 
     /// <summary>FUN_140aed720 (camera.h:264): m_setting = setting.</summary>
@@ -229,7 +276,7 @@ public sealed class TriggerCamera
     public void SetMode(int nMode, bool keep)
     {
         if (nMode is not (Target or Lock or Action or LocalTarget or BossTarget)) return;
-        if ((flyBy || mode == FlyBy) && (nMode == LocalTarget || mode == LocalTarget)) return;   // STILL-OPEN: no fly-by with the local mode
+        if ((flyBy || mode == FlyBy) && (nMode == LocalTarget || mode == LocalTarget) && !starting) return;   // STILL-OPEN: no fly-by with the local mode
         // a fly-by from the boss mode (a trigger camera's start or end on its field) flies from its shown camera like any mode's
         if ((flyBy || mode == FlyBy) && nMode == BossTarget) return;     // STILL-OPEN: no fly-by into the boss mode (the map camera clears it first)
         if (nMode == LocalTarget && mode == LocalTarget && !starting) return;   // STILL-OPEN: the local mode again with no setup (class summary)
@@ -273,9 +320,19 @@ public sealed class TriggerCamera
         {
             // the follow mode's vfunc_7 (targetcameramode.cpp:162-166): g_143aef240 = m_bc ? m_50 : 0
             if (mode == Target) keptDistance = keepDistance ? follow.FollowDistance : 0;
-            // the constructor over the current mode (the follow one, or the local one it replaces), then vfunc_11 .. vfunc_5
-            // of m_setting (that mode's own, so they change nothing) and vfunc_6(1)
-            local = new Ms2.Ui.LocalTargetCamera(mode == LocalTarget ? local.AsPrev() : mode == BossTarget ? boss.AsPrev() : follow.LocalPrev);
+            // CLocalTargetCameraMode ctor (localtargetcameramode.cpp:80-131): CTargetCameraMode branch vs non-target branch (Lock/FlyBy/Action)
+            Ms2.Ui.LocalCameraPrev prev;
+            if (mode == LocalTarget) prev = local.AsPrev();
+            else if (mode == BossTarget) prev = boss.AsPrev();
+            else if (mode == Target) prev = follow.LocalPrev;
+            else
+            {
+                var cur = Current;
+                var ls = new Ms2.Ui.LocalCameraSetting(cur.Fov, cur.DofNear, cur.DofFar, N(cur.Position), N(cur.Rotation));
+                float near = follow?.LocalPrev.Nearest ?? 150f, far = follow?.LocalPrev.Farthest ?? 1000f;
+                prev = Ms2.Ui.LocalCameraModes.FromNonTarget(mode, ls, LooseConstants, near, far);
+            }
+            local = new Ms2.Ui.LocalTargetCamera(prev);
             local.Aborted = Cycle.Reset;   // FUN_140d4f830 -> FUN_140aeb920
             boss = null;
             mode = LocalTarget;
@@ -311,10 +368,10 @@ public sealed class TriggerCamera
             RunNextCameraStep?.Invoke();
         }
         if (mode == FlyBy) FlyFrame(dt);
-        else if (mode == Action) ActionFrame();
+        else if (mode == Action) ActionFrame(dt);
         else if (mode == LocalTarget)
         {
-            local.Frame(dt, zoom, localTarget);
+            local.Frame(dt, zoom, ActiveLocalTarget);
             if (local.PendingMode != 0) { pendingMode = local.PendingMode; local.PendingMode = 0; }
         }
         else if (mode == BossTarget) boss.Frame(dt, move, localTarget?.Position, BossPosition());
@@ -378,22 +435,40 @@ public sealed class TriggerCamera
     }
 
     /// <summary>
-    /// CActionCameraMode::vfunc_8 (@0x140945060, actioncameramode.cpp:60-97) over a camera path scene that has run out
-    /// (m_fMaxTime 0, the state a mode 5 object whose camera file is missing is in; the data has no such file): the frame ends
-    /// the mode. With an end interpolation time (m_20) a fly-by (kind 0, linear) from the mode's setting to the follow mode's
-    /// is set, then the follow mode is the pending mode and the effects stop (the next <see cref="Update"/> sets the mode and
-    /// runs the next camera step).
-    /// STILL-OPEN: a scene with a duration (the camera nif's animation and fov controllers, FUN_140aefb20); the owner's fov
-    /// taking the effect's m_fFOV at the end; the stay-locked end (pending mode 4).
+    /// CActionCameraMode::vfunc_8 (@0x140945060, actioncameramode.cpp:60-97): advances m_fTime along the loaded
+    /// <see cref="Ms2.Formats.World.ActionCameraPath"/>, sampling its camera node position, Euler rotation and optional FOV.
+    /// When m_fTime reaches m_fMaxTime (or immediately when no camera path was loaded): restores m_fFOV, transitions to Lock
+    /// (mode 4) if <see cref="Ms2.Formats.World.ActionCameraPath.StayLocked"/> is set, else flies to Target (mode 2) over
+    /// <see cref="Ms2.Ui.CameraEffectState.EndInterpolation"/> and stops the camera effects.
     /// </summary>
-    void ActionFrame()
+    void ActionFrame(float dt)
     {
-        if (Effects.EndInterpolation != 0f)
+        actionTime += dt;
+        float maxTime = actionPath?.MaxTime ?? 0f;
+        float now = MathF.Min(actionTime, maxTime);
+        if (actionPath != null && actionPath.HasCamera)
         {
-            var fb = new CameraFlyBy { Kind = 0, Duration = Effects.EndInterpolation, From = modeSetting, To = target.Setting };
-            SetFlyBy(fb, 1, 1f);
+            var (pos, rot, fov) = actionPath.Sample(now);
+            modeSetting.Position = V(pos);
+            modeSetting.Rotation = V(rot);
+            if (fov is { } f) modeSetting.Fov = f;
         }
-        pendingMode = Target;
+        if (now < maxTime) return;
+        if (actionPath != null && actionSavedFov > 0f) modeSetting.Fov = actionSavedFov;
+        if (actionPath?.StayLocked == true)
+        {
+            SetSetting(modeSetting);
+            pendingMode = Lock;
+        }
+        else
+        {
+            if (Effects.EndInterpolation != 0f)
+            {
+                var fb = new CameraFlyBy { Kind = 0, Duration = Effects.EndInterpolation, From = modeSetting, To = target.Setting };
+                SetFlyBy(fb, 1, 1f);
+            }
+            pendingMode = Target;
+        }
         StopEffects();
     }
 
@@ -416,18 +491,33 @@ public sealed class TriggerCamera
         if (wasTarget) keepDistance = true;
         if (enter)
         {
-            if (!Ms2.Ui.LocalCameraModes.BuildsOverTargetMode(mode) || follow == null) return true;   // STILL-OPEN: from the lock or fly-by mode
+            if (mode == Target && follow == null) return true;
+            NpcTargetId = 0;
+            HasNpcTarget = false;
+            if (objectId != 0)
+            {
+                if (ObjectPose?.Invoke(objectId) != null || ObjectPosition?.Invoke(objectId) != null)
+                {
+                    NpcTargetId = objectId;
+                    SetCameraOffOwnPlayer?.Invoke(true);
+                }
+                FadeOthers?.Invoke(true, s.InterpolationTime, objectId);
+                HasNpcTarget = true;
+            }
             StartLocal(s);
-            // STILL-OPEN: objectId != 0 (the camera's target an NPC)
         }
         else
         {
+            HasNpcTarget = false;
+            NpcTargetId = 0;
             Cycle.Reset();   // m_27c = false, FUN_140aeb920 (camera.cpp:1180-1181)
             if (mode == LocalTarget) EnterLocalLeave();
             // SetTarget(player, 1): m_spMode->vfunc_24, the follow mode's when it is current
             if (mode == Target) follow?.Retarget(keepDistance && keptDistance != 0 ? keptDistance : null);
             else RetargetBoss();
+            SetCameraOffOwnPlayer?.Invoke(false);
             if (wasTarget) keepDistance = false;
+            FadeOthers?.Invoke(false, 1f, objectId);
         }
         return true;
     }
@@ -465,7 +555,7 @@ public sealed class TriggerCamera
         starting = true;
         SetMode(LocalTarget, true);
         starting = false;
-        local?.Start(s, localTarget);
+        local?.Start(s, ActiveLocalTarget);
     }
 
     static CameraSetting ToSetting(in Ms2.Ui.LocalCameraSetting s) => new()

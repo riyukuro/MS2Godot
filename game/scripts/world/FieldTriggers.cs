@@ -82,7 +82,11 @@ public sealed class FieldTriggers
     ITriggerSounds sounds;
     TriggerCamera camera;
     PackSet cameraPacks;        // the data the camera objects' action camera files are read from
+    Ms2.Formats.Nif.NifSpec cameraSpec;
     readonly LinkedList<(int Id, bool Start)> cameraSteps = new();   // m_listCamera
+
+    /// <summary>UITalkManager::SendNpcTalkMode0 (triggeractioncli.cpp:946-947): ends an open NPC talk when mode 4 starts.</summary>
+    public Action EndNpcTalk;
 
     /// <summary>A drawn trigger actor: its entity, whether it is drawn (IsVisible) and the sequence it plays.</summary>
     public interface IActor
@@ -184,10 +188,11 @@ public sealed class FieldTriggers
 
     /// <summary>Binds the field's camera manager (CameraMgr), which the camera objects' steps drive; its pending mode runs
     /// the next step.</summary>
-    public void Bind(TriggerCamera c, PackSet packs = null)
+    public void Bind(TriggerCamera c, PackSet packs = null, Ms2.Formats.Nif.NifSpec spec = null)
     {
         camera = c;
         cameraPacks = packs;
+        cameraSpec = spec;
         c.RunNextCameraStep = RunNextCameraStep;
     }
 
@@ -479,6 +484,8 @@ public sealed class FieldTriggers
         camera.Shakes.EnableCameraEffect = e.Bool("EnableCameraEffect", true);
         if (e.Bool("FixedLocationAfterEffect")) camera.RememberSetting(set);
         int mode = path.Length == 0 ? TriggerCamera.Lock : TriggerCamera.Action;
+        var actionData = mode == TriggerCamera.Action && cameraPacks != null ? ActionCameraData.Get(cameraPacks, path) : null;
+        var actionPath = actionData != null && cameraSpec != null ? ActionCameraPath.Load(cameraPacks, actionData, cameraSpec) : null;
         if (speed != 0f)
         {
             var fb = camera.MakeFlyBy(speed, set);
@@ -490,9 +497,24 @@ public sealed class FieldTriggers
             if (set.Rotation.X > 180f) set.Rotation.X -= 360f;
             if (set.Rotation.Y > 180f) set.Rotation.Y -= 360f;
             if (set.Rotation.Z > 180f) set.Rotation.Z -= 360f;
+            if (actionPath != null && actionPath.HasCamera)
+            {
+                // triggeractioncli.cpp:916-937: when speed == 0 and the mode-5 NIF has a NiCamera, initialize setting from t = 0
+                var (p0, r0, _) = actionPath.Sample(0f);
+                set.Position = new Vector3(p0.X, p0.Y, p0.Z);
+                set.Rotation = new Vector3(r0.X, r0.Y, r0.Z);
+            }
             camera.SetSetting(set);
         }
         camera.Effects.EndInterpolation = dur;
+        if (mode == TriggerCamera.Action && actionData != null)
+        {
+            // triggeractioncli.cpp:939-943: data's InterpolationTime < 0 takes the trigger object's EndInterpolationTime
+            var effectivePath = actionPath ?? ActionCameraPath.FromSampler(0f, actionData.StayLocked,
+                actionData.InterpolationTime < 0f ? dur : actionData.InterpolationTime, null);
+            camera.SetActionPath(effectivePath);
+        }
+        if (mode == TriggerCamera.Lock) EndNpcTalk?.Invoke();   // triggeractioncli.cpp:946-947: SendNpcTalkMode0
         camera.SetMode(mode, false);
         if (mode == TriggerCamera.Lock && Mathf.IsZeroApprox(speed)) RunNextCameraStep();
     }
