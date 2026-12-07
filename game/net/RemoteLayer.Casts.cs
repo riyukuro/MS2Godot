@@ -23,14 +23,14 @@ public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
     /// only a PC's cast moves by it, an npc's controller move goes to CNpc::vfunc_68, which does nothing.
     /// The record's extra (an actor id and its node) is StateSkill's m_nB0 / m_strB8: the cast's end holds that actor
     /// (StateHold, 0x20) instead of going to StateIdle.
-    /// With the actor found, CEffectService::SetTick(serial) (:3340) before the cast plays: the seed of its random parts' pick
+    /// With the actor found (FUN_141bd1200: MyPC, PC, CNpc or CPet; a field pet is in the npc layer), CEffectService::SetTick(serial) (:3340) before the cast plays: the seed of its random parts' pick
     /// (<see cref="Ms2.Formats.World.EffectRandom.Tick"/>).
     /// STILL-OPEN: the pet effect (bEffect, :3343-3347) is not ported; SetTick waits for CSkillRecord::Init, which is taken
     /// to pass.
     /// </summary>
     void OnSkillUse(SkillUse u)
     {
-        if (users.ContainsKey(u.ActorId) || u.ActorId == Tracker.SelfObjectId) Ms2.Formats.World.EffectRandom.Tick = unchecked((uint)u.Serial);
+        if (users.ContainsKey(u.ActorId) || u.ActorId == Tracker.SelfObjectId || npcs.Has(u.ActorId)) Ms2.Formats.World.EffectRandom.Tick = unchecked((uint)u.Serial);
         if (users.TryGetValue(u.ActorId, out var r)) r.Cast.Use(u.CastUid, u.Motion);
         PlayCast(u.ActorId, u.SkillId, u.Level, u.Motion, new System.Numerics.Vector3(u.Position.X, u.Position.Y, u.Position.Z), u.Rotation.Z,
             new System.Numerics.Vector3(u.Direction.X, u.Direction.Y, u.Direction.Z), u.Speed, u.HasExtra ? u.Extra : 0, u.HasExtra ? u.ExtraText ?? "" : "", u.CastUid);
