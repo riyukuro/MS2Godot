@@ -47,6 +47,22 @@ public partial class LiveSession
         if (LogPackets) GD.Print($"live: PcBangBonus mode={m.Mode} kind={m.Kind} grade={PcBang.PcBangGrade} bonuses={PcBang.PlayBonuses.Count} gifts={PcBang.Gifts.Count}");
     }
 
+    /// <summary>Raised when CGuideActionSmartRecommend requests opening UISmartRecommendNotifyDialog (0x4e9e).</summary>
+    public event Action<int> SmartRecommendRequested;
+    /// <summary>Raised when RecvOp::SmartRecommendBilling (0xA0 KMS / 0xA2 GMS2) arrives.</summary>
+    public event Action<SmartRecommendBillingReply> SmartRecommendBillingReceived;
+
+    internal void OnSmartRecommendRequested(int code) => SmartRecommendRequested?.Invoke(code);
+
+    /// <summary>Sends outbound SmartRecommendBillingRequest (SendOp 0x64 KMS / 0x65 GMS2).</summary>
+    public void SendSmartRecommendBilling(IOutPacket packet) { if (packet != null) Send(packet); }
+
+    void OnSmartRecommendBilling(SmartRecommendBillingReply m)
+    {
+        SmartRecommendBillingReceived?.Invoke(m);
+        if (LogPackets) GD.Print($"live: SmartRecommendBilling accepted={m.Accepted}");
+    }
+
     /// <summary>Raised when NotifyPcBang fires (OnSetPcbang scenestategame.cpp:7969, UIPcBangDialog::OnPacketInfo/Played).</summary>
     public event Action PcBangChanged;
 

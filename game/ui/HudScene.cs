@@ -437,6 +437,7 @@ public partial class HudScene : Node, IUiStageHost
         unwatchVip?.Invoke();
         unwatchPcBang?.Invoke();
         unwatchCashShop?.Invoke();
+        unwatchSmartRecommend?.Invoke();
         unwatchLongTermAttend?.Invoke();
         unwatchTimeRun?.Invoke();
         ClosePaybackAtLeave();
@@ -1047,6 +1048,7 @@ public partial class HudScene : Node, IUiStageHost
         upperHud = new MovieDialog(assets, upperHudSide, model, ScreenMode.PixelSize(GetWindow()));
         ui.AddChild(upperHud);
         WatchPcBang();
+        WatchSmartRecommend();
         WatchLivePlayer(model);     // live, the mesos of ServerEnter and the Meso packets (status event 8)
     }
 
@@ -6158,6 +6160,7 @@ public partial class HudScene : Node, IUiStageHost
         CashAttendTick();                    // UICashAttendDialog::vfunc_15
         VipTick();                           // UIVIPDialog::vfunc_72 & UIVIPGoodsShopDialog::vfunc_72
         PcBangTick();                        // UIPcBangDialog::vfunc_72
+        SmartRecommendTick();                // UISmartRecommendNotifyDialog::vfunc_72
         TimeRunTick();                       // UITimeRunEventDialog::vfunc_15
         LongTermAttendFrame();               // UILongTermAttendGiftDialog::SendEventRewardMode27 (NotifyGameStart)
         learningQuest?.Update();             // UILearningQuestDialog::vfunc_72: the new learning quest after MarkDirty

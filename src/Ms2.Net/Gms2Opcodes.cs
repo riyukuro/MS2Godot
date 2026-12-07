@@ -283,6 +283,7 @@ static class Gms2Opcodes {
         [Inbound.SteamCashShop] = 0xEF,     // upstream SendOp SteamCashShop
         [Inbound.PcBangBonus] = 0xA7,       // upstream SendOp PcBangBonus
         [Inbound.Cash] = 0xAF,              // upstream SendOp Cash
+        [Inbound.SmartRecommendBilling] = 0xA2, // upstream SendOp SmartRecommendBilling
     };
     public static readonly Dictionary<Outbound, ushort> OutboundNumbers = new() {
         [Outbound.RequestItemCreate] = 0x15,
@@ -449,5 +450,6 @@ static class Gms2Opcodes {
         [Outbound.PremiumClub] = 0x8F,      // upstream RecvOp PremiumClub
         [Outbound.PcBangBonus] = 0x68,      // upstream RecvOp PcBangBonus
         [Outbound.Cash] = 0x6B,             // upstream RecvOp Cash
+        [Outbound.SmartRecommendBilling] = 0x65, // upstream RecvOp SmartRecommendBilling
     };
 }

@@ -478,6 +478,9 @@ public sealed partial class GameTables
     VipTable vip;
     /// <summary>CVIPTable (commonfiles/vipgoods.cpp): VIP goods, benefit items, benefit effects and goods names; empty without data.</summary>
     public VipTable Vip => vip ??= packs == null ? VipTable.Empty : VipTable.Load(packs, strings?.Languages);
+    SmartRecommendShopTable smartRecommend;
+    /// <summary>CSmartRecommendShopTable (smartrecommendshoptable.cpp): table/smartrecommendshop.xml; empty without rows.</summary>
+    public SmartRecommendShopTable SmartRecommend => smartRecommend ??= SmartRecommendShopTable.Load(packs);
     InstrumentTable instruments;
     /// <summary>The instrument and instrument category tables (CInstrumentDataTable), read on the first use; empty without data.</summary>
     public InstrumentTable Instruments => instruments ??= packs == null
