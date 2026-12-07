@@ -268,6 +268,16 @@ public partial class Player : CharacterBody3D
     /// (CTriggerService FUN_1418642e0, triggerservice.cpp:1072-1083) passes it.</summary>
     public void TurnToRotZ(float rotZ) => targetYawDeg = rotZ;
 
+    /// <summary>
+    /// MyPC::vfunc_22(ZERO) (@0x1415213b0, mypc.cpp:987; UISceneGameCinematicCutScene::vfunc_48, uiscenegame.cpp:778):
+    /// zeroes horizontal velocity without clearing an active click-walk destination (so held click-walk resumes after the cutscene).
+    /// </summary>
+    public void ZeroMotion()
+    {
+        kVel = Vector3.Zero;
+        Velocity = new Vector3(0, Velocity.Y, 0);
+    }
+
     /// <summary>GameObject::vfunc_21 then PCBase::SetTargetYaw with the same z (MS2 Z rotation, degrees), as the local camera
     /// mode turns its player target (localtargetcameramode.cpp:267-269, 291-293): the facing and the yaw to turn to at once.</summary>
     public void SetRotZ(float rotZ)

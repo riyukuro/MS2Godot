@@ -48,8 +48,12 @@ public interface ICinematicPane
 /// The key group holds the move channel of the key input layers (<see cref="KeyLayer"/>, <see cref="SetCinematicKeyMode"/>).
 /// The voices are the host's: <see cref="SoundLength"/> (FindTriggerVoice / GetSoundLength) sets how long a talk lasts and whether
 /// its voice plays, <see cref="PlayVoice"/> plays a talk's or a balloon's and <see cref="StopVoice"/> stops the talk's at its end.
-/// STILL-OPEN: the sub scene's own key table, the player's stop on entering it (vfunc_22 with the zero vector), the player action
-/// state reset of SkipCinematic (FUN_1409536d0) and the NotifyCutSceneCinematicSkip notice.
+/// Entering the cinematic sub-scene (UISceneGameCinematicCutScene::vfunc_48 @0x141ac9520, uiscenegame.cpp:774-786) zeroes
+/// the local player's velocity (<see cref="StopPlayer"/>: <c>pPlayer-&gt;vfunc_22(ZERO)</c>), locks the move key channel
+/// (<see cref="KeyLayer"/>), and clears world interactability (<see cref="WorldInteractable"/>: <c>WorldService::FUN_141bd3c00</c>);
+/// leaving (vfunc_49 @0x141ac9620, :789-797) restores both. <see cref="SkipCinematic"/> resets the active action key
+/// (<see cref="ResetActionKey"/>: <c>ActionKeyManager::FUN_1409536d0</c>, uicutscenecinematic.cpp:486-487) and posts
+/// <see cref="Skipped"/> (<c>NotifyCutSceneCinematicSkip</c>).
 /// </summary>
 public sealed class CutSceneCinematic
 {
@@ -123,6 +127,10 @@ public sealed class CutSceneCinematic
     public MovieLayers Layers;
     /// <summary>NotifyCutSceneCinematicSkip, posted by SkipCinematic.</summary>
     public event Action Skipped;
+    /// <summary>UISceneGameCinematicCutScene::vfunc_48 (uiscenegame.cpp:778): <c>pPlayer-&gt;vfunc_22(ZERO)</c>, zeroes the local player's velocity on entering the cinematic sub-scene.</summary>
+    public Action StopPlayer;
+    /// <summary>UICutSceneCinematic::SkipCinematic (uicutscenecinematic.cpp:486-487): <c>ActionKeyManager::FUN_1409536d0()</c>.</summary>
+    public Action ResetActionKey;
 
     // ---- the talk queue and the balloons' groups --------------------------------------------------------------------------
 
@@ -264,8 +272,12 @@ public sealed class CutSceneCinematic
     void ChangeSubScene(bool on)
     {
         KeyMode = on;
+        if (on) StopPlayer?.Invoke();   // UISceneGameCinematicCutScene::vfunc_48 (uiscenegame.cpp:778): pPlayer->vfunc_22(ZERO)
         if (!on) { BoxOverCutScene(false); LeaveSubScene(); }      // the skip box is no longer drawn over the sub scene's hidden layers
         KeyInput.Move(!on, KeyLayer);
+        // WorldService::FUN_141bd3c00(false/true) (uiscenegame.cpp:780,793 -> worldservice_1.cpp:7169-7178 ->
+        // GameObject::vfunc_47 gameobject.cpp:966-972) toggles CMeshUpdateGate frame-skipping (/EnableSkipFrame,
+        // usercommandcli.cpp:1164-1168); MS2Godot does not throttle actor mesh updates via CMeshUpdateGate.
         if (on) Layers?.EnterCutScene(); else Layers?.LeaveCutScene();   // GitHub issue #61: the HUD hides in the sub scene
         KeyModeChanged?.Invoke(on);
     }
@@ -344,10 +356,12 @@ public sealed class CutSceneCinematic
     /// left (<see cref="MessageBoxController.DrawOverCutScene"/>).</summary>
     void BoxOverCutScene(bool on) => MessageBoxQueue.Layer?.DrawOverCutScene(this, on);
 
-    /// <summary>SkipCinematic: the Trigger packet (only for skip state 1 or 2), the notice, and the prompt goes.</summary>
+    /// <summary>SkipCinematic (@0x141909100, uicutscenecinematic.cpp:482-494): the Trigger packet (only for skip state 1 or 2),
+    /// the local player's active action-key reset (FUN_1409536d0), NotifyCutSceneCinematicSkip, and the prompt goes.</summary>
     public void SkipCinematic()
     {
         if (SkipState is 1 or 2) SendTrigger();
+        ResetActionKey?.Invoke();
         Skipped?.Invoke();
         skipped = true;
         Pane?.SetSkipVisible(false);

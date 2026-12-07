@@ -246,6 +246,8 @@ public partial class LiveSession : Node
         HeldItem.Changed += () => RedressOwn();   // FUN_14165f1f0: vfunc_127 / vfunc_128 put the held item on or take it off (pc.cpp:3443, :3453)
         Cinematic.Talking = () => IsTalking();   // SetCinematicKeyMode on: UITalkManager::GetTalking, then SendNpcTalkMode0
         Cinematic.EndTalk = EndTalk;
+        Cinematic.StopPlayer = () => { if (player != null && IsInstanceValid(player)) player.ZeroMotion(); };   // UISceneGameCinematicCutScene::vfunc_48 (uiscenegame.cpp:778)
+        Cinematic.ResetActionKey = () => InteractObjects?.OnCastingCancelled();   // UICutSceneCinematic::SkipCinematic (uicutscenecinematic.cpp:486-487)
         FieldProperties.UserTagSymbolApplied += () => remote?.RefreshFieldSymbols();   // FieldPropertyUserTagSymbolCli::vfunc_4
         FieldProperties.HideMyPCApplied += OnHideMyPC;   // FieldPropertyHideMyPCCli::vfunc_4 / vfunc_5
         FieldProperties.LockMyPCApplied += OnLockMyPC;   // FieldPropertyLockMyPCCli::vfunc_4 / vfunc_5

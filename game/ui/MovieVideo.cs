@@ -28,6 +28,7 @@ public partial class MovieVideo : Node2D
     {
         this.dialog = dialog; this.packs = packs; this.find = find;
         Name = "MovieVideo";
+        player.SoundBus = SoundBuses.Movie;   // UIVideoContents::SetVideoMuted (0x3ee, uiupperhuddialog.cpp:1144-1158)
         AddChild(player);
     }
 

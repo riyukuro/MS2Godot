@@ -9,7 +9,8 @@ namespace Ms2Godot.Ui;
 /// model (<see cref="CutSceneCinematic"/>, the session's) holds the state and timed lists; the movie runs on the generated route
 /// (<see cref="CutSceneCinematicController"/>), made on the first Cinematic packet. The environment is the HUD's: the trigger
 /// strings, the npc names, the voice, the skip box, the sends, and the field's chat balloons for the balloon talks.
-/// STILL-OPEN: the key group's effect on the sub scene's input.
+/// Key group gating hides the field sub-scene (<see cref="MovieLayerHost.Layers"/>), blocking field shortcut keys and
+/// large-minimap Tab while in sub-scene 0x6200041 so only <see cref="CinematicEscape"/> runs.
 /// </summary>
 public partial class HudScene
 {

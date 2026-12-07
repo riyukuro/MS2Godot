@@ -47,7 +47,8 @@ public partial class HudScene
         if (minimapSide == null || e is not InputEventKey { Echo: false } k) return;
         if (!hudModel.Keys.IsKeyBoundToAction(IdOfKey(k), FieldShortcuts.MinimapExtendViewAction)) return;
         bool typing = UiFocus.IsTyping || InputBlock.TextFieldFocused();
-        minimapSide.TabKeyPoll(k.Pressed && !FieldMoveCover.Up, !k.Pressed, typing, true);
+        bool inField = MovieLayerHost.Layers.InFieldScene;
+        minimapSide.TabKeyPoll(k.Pressed && !FieldMoveCover.Up && inField, !k.Pressed, typing, true);
     }
 
     bool appFocused = true;

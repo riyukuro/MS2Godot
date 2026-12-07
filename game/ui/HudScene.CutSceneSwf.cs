@@ -20,8 +20,9 @@ namespace Ms2Godot.Ui;
 /// CUIService::FUN_141adbf70, uiservice.cpp:1241-1246), and the window's focus loss mutes it without the focus gain unmuting it
 /// (windowservice.cpp:801-831). The cut scene movie never reads that mute: its volume is set once, when it plays (:397, :413), so a
 /// cut scene after an alt-tab is audible in the client and here.
-/// STILL-OPEN: SetSoundFade (@0x14190f270: the music categories 2 and 1 fade out for the movie and back in after, :198-213), the
-/// start offset.
+/// Sound fade during cut scenes (SetSoundFade @0x14190f270, uicutscenemovie.cpp:197-213) is driven by
+/// <see cref="Ms2.Ui.Hud.CutSceneMovie.SoundFade"/> (<see cref="FieldAudio.CutSceneSoundFade"/>).
+/// STILL-OPEN: a non-zero start offset (no client caller passes one).
 /// </summary>
 public partial class HudScene
 {

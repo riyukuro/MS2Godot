@@ -20,8 +20,10 @@ namespace Ms2Godot;
 /// uses streams the file from its own reader thread rather than load it in the frame that starts it; the picture and sound start
 /// from the beginning in the frame after the read is done (a movie of the learning quest dialog, opened by the quest reload of a job
 /// change, took 150-200 ms of that frame on the main thread when it was read there).
-/// STILL-OPEN: the sound is not on <see cref="SoundBuses.Movie"/> (its gain is the volume alone); the movie's second audio
-/// track (VideoPlayer::SubAudio); pause and seek (the sound does not follow them).
+/// STILL-OPEN: the movie's second audio track (VideoPlayer::SubAudio); pause and seek (the sound does not follow them).
+/// <see cref="SoundBus"/> routes <see cref="AudioStreamPlayer.Bus"/> when set (e.g. <see cref="SoundBuses.Movie"/> for
+/// HUD <c>UIVideoContents</c> players; unset/Master for <c>UICutSceneMovie</c>, whose volume is set once at Play and not
+/// muted by <c>SetVideoMuted</c>, uiserv/uiupperhuddialog.cpp:1144-1158).
 /// </summary>
 public partial class VideoPlayerNode : Node2D
 {
@@ -54,6 +56,9 @@ public partial class VideoPlayerNode : Node2D
     /// <summary>The movie's volume 0..1, read when <see cref="Play(UsmVideo, bool)"/> starts a movie (the client sets it once before Play).
     /// 0 plays no sound.</summary>
     public float SoundVolume { get; set; }
+    /// <summary>Optional audio bus for the movie's <see cref="AudioStreamPlayer"/> (e.g. <see cref="SoundBuses.Movie"/> for
+    /// HUD videos; null uses Master so cutscene movies keep their own volume across focus loss).</summary>
+    public StringName SoundBus { get; set; }
     /// <summary>The movie's sound is playing.</summary>
     public bool SoundPlaying => soundPlayer != null && GodotObject.IsInstanceValid(soundPlayer) && soundPlayer.Playing;
     /// <summary>The sound player's volume in dB (harness), or null without one.</summary>
@@ -174,6 +179,7 @@ public partial class VideoPlayerNode : Node2D
             Stream = new AudioStreamGenerator { MixRate = stream.Rate, BufferLength = SoundBuffer },
             VolumeDb = Mathf.LinearToDb(SoundVolume),
         };
+        if (SoundBus != null) soundPlayer.Bus = SoundBus;
         AddChild(soundPlayer);
         soundPlayer.Play();
         soundOut = (AudioStreamGeneratorPlayback)soundPlayer.GetStreamPlayback();

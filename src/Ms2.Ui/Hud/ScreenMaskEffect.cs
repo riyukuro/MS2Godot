@@ -12,8 +12,8 @@ namespace Ms2.Ui.Hud;
 /// @0x140dbd9c0: fade start and hold become 0, the duration the fade end, loop off), which then fades the mask out over
 /// the fade end. The remove of a one-time effect is that request (CEffectService::FUN_1411a6060 calls vfunc_5, which calls
 /// ApplyEffect::FUN_1409a3f80 and so vfunc_3).
-/// STILL-OPEN: the shader blends the texture's own alpha with the strength; here the mask is the texture's colour (black.tga
-/// is solid black) at the strength as its alpha.
+/// The node (<c>ScreenMaskEffectNode</c>) multiplies the mask texture's own alpha by <see cref="Blend"/> via
+/// <c>SelfModulate.A</c>, matching ScreenMaskingRenderStep's blend of the texture with the mask constant.
 /// </summary>
 public sealed class ScreenMaskEffect
 {
