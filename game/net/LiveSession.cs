@@ -2961,6 +2961,7 @@ public partial class LiveSession : Node
         player.CallRuns = CallRuns;
         player.ServerStateHold = ServerStateHoldsBody;
         player.ServerStateRuns = ServerStateRuns;
+        player.ServerState = () => ServerStateRuns() ? Me.State : 0;
         player.SwimTubes.Start = StartOwnSwimEffect;
         player.SwimTubes.Stop = StopKeptEffect;
         player.SwimTubes.Scope = OwnSwimEffectScope;

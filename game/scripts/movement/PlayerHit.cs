@@ -44,6 +44,10 @@ public partial class Player : IHitBody, IPushBody
     /// statics (statehit.cpp:184-187); the field loads them from table/constants.xml.</summary>
     public static EscapeHitMethods EscapeHit = new();
 
+    /// <summary>The id of the state the server put the own pc into while it runs here (Me.State under OwnStateExit.Runs),
+    /// else 0; null off the live session.</summary>
+    public Func<int> ServerState;
+
     /// <summary>The client state the own PC is in for a hit's tests: StateSkill (0x10) while the own cast's sequence holds the
     /// body, else the move state's id.</summary>
     public int ClientStateId => skillSequence != null ? HitReaction.StateSkill : StateId(State);
@@ -71,7 +75,11 @@ public partial class Player : IHitBody, IPushBody
     /// and StateHit keep 1, StateHold sets 1 (stateholddata.cpp:148) and StateTriggerEmotion's, StateEmotion's and
     /// StateEmotionIdle's ctors leave it (stateemotionidle.cpp:369-375, :197-200, :647-649), as StateCoupleEmotion's does (statecoupleemotion.cpp:400-405) and StateMicroGameRps's (@0x140b866d0); jump, fall, land, swim, ladder, rope, climb, dash, dead and revival set 0 in their ctors.
     /// </summary>
-    public bool StateTakesHits => skillSequence != null ? Push.Speed > 0f : State switch
+    /// A state the server put the own pc into and that runs here (<see cref="ServerState"/>) answers with its own m_n14
+    /// (<see cref="Ms2.Ui.OwnStateExit.TakesHits"/>): StateStun keeps the body's Idle but takes no hit but a push.
+    public bool StateTakesHits => skillSequence != null ? Push.Speed > 0f
+        : ServerState?.Invoke() is int server && server != 0 ? Ms2.Ui.OwnStateExit.TakesHits(server)
+        : State switch
     {
         MoveState.Idle => Ms2.Ui.OwnCallHits.TakesHits(OnWater, CallRuns?.Invoke() == true),   // a call state keeps m_n14 = 1 on water
         MoveState.Walk or MoveState.Hit or MoveState.Hold or MoveState.TriggerEmotion or MoveState.Emotion or MoveState.EmotionIdle or MoveState.CoupleEmotion or MoveState.MicroGameRps => true,

@@ -282,4 +282,16 @@ public class OwnStateExitTests
         var all = Enumerable.Range(1, 2000).Select(OwnStateExit.SpawnDelayMs).ToList();
         Assert.That((all.Min() >= 100, all.Max() <= 399, all.Distinct().Count() > 250), Is.EqualTo((true, true, true)));
     }
+
+    /// <summary>State::vfunc_14 (m_n14) of every class the own pc's server state can run in: 0 where the client's ctor sets
+    /// it (statestun.cpp:64, statepvpwinlose.cpp:28, stateusefurnituredata.cpp:158, statedatagrabtarget.cpp:74,
+    /// statefishingdata.cpp:185, state.cpp:1006) or the class returns 0 (stateswimdash.cpp:236), else State's 1.</summary>
+    [Test] public void ServerStatesTakeHitsByTheirOwnFlag()
+    {
+        var none = new HashSet<string> { "StateStun", "StatePvPWinLose", "StateUseFurniture", "StateGrabTarget", "StateFishing", "StateClimb", "StateSwimDash" };
+        var rows = OwnStateExit.Classes.Where(r => r.Id > 0 && r.Cause is not (StateExitCause.Body or StateExitCause.NotOwn or StateExitCause.Apart)).ToList();   // the body runs the others
+        Assert.That(rows.Select(r => r.Class), Is.SupersetOf(none));
+        foreach (var r in rows)
+            Assert.That(OwnStateExit.TakesHits(r.Id), Is.EqualTo(!none.Contains(r.Class)), $"{r.Class} 0x{r.Id:x}");
+    }
 }

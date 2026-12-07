@@ -629,6 +629,16 @@ public sealed class OwnStateExit
     /// MyCharacter.State), which replaced the body's StateIdle or StateSwim; the body only stands, falls or lands for it.</summary>
     public bool Runs(int current) => State != 0 && current == State;
 
+    /// <summary>
+    /// State::vfunc_14 (m_n14, 1 from State's ctor, state.cpp:569) of a state class the server put the own pc into: the
+    /// ctors of StateStun (0x12, statestun.cpp:64), StatePvPWinLose (0x28, statepvpwinlose.cpp:28), StateUseFurniture (0x29,
+    /// stateusefurnituredata.cpp:158), StateGrabTarget (0x2b, statedatagrabtarget.cpp:74) and StateFishing (0x2d,
+    /// statefishingdata.cpp:185) and StateClimb (0x1d, state.cpp:1006) set it to 0 and StateSwimDash (0x1c) returns 0
+    /// (stateswimdash.cpp:236-239), so PC::vfunc_33 (pc.cpp:925-945) enters StateHit from them only on a push; StateTalk
+    /// (0x16), StateSummon (0x26), StateRecall (0x2c) and the others keep 1.
+    /// </summary>
+    public static bool TakesHits(int id) => id is not (0x12 or 0x1c or 0x1d or 0x28 or 0x29 or 0x2b or 0x2d);
+
     /// <summary>The face the enter played, once.</summary>
     public string TakeFace()
     {

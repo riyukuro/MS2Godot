@@ -17,6 +17,7 @@ namespace Ms2Godot.Tests;
 /// - SkillDamage mode 7 of another grabber does not let it go, its own grabber's does (StateIdle) with the entry direction
 ///   back;
 /// - a grabber that dies drops the pc into StateFall;
+/// - a server state running on the body's Idle takes hits by its own m_n14: StateStun none, StateTalk yes;
 /// - a grab in the own cast ends the cast (vfunc_59(0x2b) leaves StateSkill) and plays STUN.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -77,6 +78,15 @@ public partial class PlayerGrabCheck : Node3D
     void HoldAndRelease()
     {
         Steps(30);
+        // a server state that runs on the body's Idle answers with its own m_n14: StateStun (0x12) 0, StateTalk (0x16) 1
+        Expect(pc.StateTakesHits, "the idle pc on land takes no hits");
+        pc.ServerState = () => 0x12;
+        Expect(!pc.StateTakesHits, "a stunned pc takes hits (StateStun m_n14 0)");
+        pc.ServerState = () => 0x16;
+        Expect(pc.StateTakesHits, "a talking pc takes no hits (StateTalk m_n14 1)");
+        pc.ServerState = () => 0;
+        Expect(pc.StateTakesHits, "the idle pc on land takes no hits once the server state is left");
+        pc.ServerState = null;
         float entry = pc.Visual.RotationDegrees.Y;
         target = new HoldTarget
         {
