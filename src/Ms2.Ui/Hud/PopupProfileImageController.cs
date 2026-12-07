@@ -1,3 +1,5 @@
+using Ms2.Formats.World;
+
 namespace Ms2.Ui.Hud;
 
 /// <summary>
@@ -83,6 +85,25 @@ public sealed class PopupProfileImageController : UiController
     public PopupProfileImageController()
     {
         Manager = new PopupProfileImageMan { TickMs = () => TickMs(), Stop = StopByCharacter };
+    }
+
+    /// <summary>
+    /// Reads PassengerProfileImage* constants from table/constants.xml (placeholder/clientconstants.h:178-183).
+    /// PassengerProfileImageLifeTime, PassengerProfileImageShowCooldown and PassengerProfileImageShowCooldownParty are
+    /// Common::Constants::Value&lt;MS2Tick&gt; stored in seconds and converted to ms by UIPopupProfileImage::Entity::Entity
+    /// (client/ms2/uipopupprofileimage.cpp:62, FUN_141a8fc10) and CPopupProfileImageMan (popupprofileimagedata.cpp:324,
+    /// FUN_141697bc0).
+    /// </summary>
+    public void ApplyConstants(ClientConstants constants)
+    {
+        if (constants == null) return;
+        LifeTime = (int)(constants.Float("PassengerProfileImageLifeTime", 10f) * 1000f);
+        ShowRange = constants.Float("PassengerProfileImageShowRange", 750f);
+        Size = constants.Int("PassengerProfileImageSize", 50);
+        Manager.LifeTime = LifeTime;
+        Manager.ShowNumber = constants.Int("PassengerProfileImageShowNumber", 3);
+        Manager.ShowCooldown = (int)(constants.Float("PassengerProfileImageShowCooldown", 300f) * 1000f);
+        Manager.ShowCooldownParty = (int)(constants.Float("PassengerProfileImageShowCooldownParty", 600f) * 1000f);
     }
 
     /// <summary>UIPopupProfileImage::Entity (@0x141a8f3a0) over UIHudEntity::TimerEntity and Entity.</summary>

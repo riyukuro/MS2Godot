@@ -621,16 +621,9 @@ public sealed partial class NpcEmoticons : CanvasLayer
     {
         profiles = new PopupProfileImageController
         {
-            LifeTime = (int)constants.Float("PassengerProfileImageLifeTime", 10000),
-            ShowRange = constants.Float("PassengerProfileImageShowRange", 750),
-            Size = (int)constants.Float("PassengerProfileImageSize", 50),
             SubScene = () => MovieLayerHost.Layers.OtherSubScene,
         };
-        var man = profiles.Manager;
-        man.LifeTime = profiles.LifeTime;
-        man.ShowNumber = (int)constants.Float("PassengerProfileImageShowNumber", 3);
-        man.ShowCooldown = (int)constants.Float("PassengerProfileImageShowCooldown", 300000);
-        man.ShowCooldownParty = (int)constants.Float("PassengerProfileImageShowCooldownParty", 600000);
+        profiles.ApplyConstants(constants);
         if (HudScene.GateTickMs != null) profiles.TickMs = HudScene.GateTickMs;
         try
         {

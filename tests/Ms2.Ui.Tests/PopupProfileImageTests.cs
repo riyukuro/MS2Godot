@@ -221,4 +221,63 @@ public class PopupProfileImageTests
         Assert.That(c.ModelLoaded(e2.Actor), Is.SameAs(e2), "one entity per PC");
         Assert.That(h.RT.Errors, Is.Empty);
     }
+
+    /// <summary>PassengerProfileImageLifeTime / ShowCooldown / ShowCooldownParty are Value&lt;MS2Tick&gt; stored in seconds
+    /// in table/constants.xml (placeholder/clientconstants.h:179,181,182; client/ms2/uipopupprofileimage.cpp:62,
+    /// popupprofileimagedata.cpp:324). ApplyConstants converts them to ms so a 3s lifetime stays open for 3000 ms, not 3 ms.</summary>
+    [Test]
+    [GameData]
+    public void TableConstantsConvertSecondsToMillisecondsForLifeTimeAndCooldowns()
+    {
+        Tables();
+        var k = FeatureElements.Constants(packs);
+        long now = 1000;
+        var c = new PopupProfileImageController { TickMs = () => now };
+        c.ApplyConstants(k);
+
+        int wantLifeMs = (int)(k.Float("PassengerProfileImageLifeTime", 10f) * 1000f);
+        int wantCoolMs = (int)(k.Float("PassengerProfileImageShowCooldown", 300f) * 1000f);
+        int wantPartyCoolMs = (int)(k.Float("PassengerProfileImageShowCooldownParty", 600f) * 1000f);
+
+        Assert.That(c.LifeTime, Is.EqualTo(wantLifeMs).And.GreaterThanOrEqualTo(1000));
+        Assert.That(c.Manager.LifeTime, Is.EqualTo(wantLifeMs));
+        Assert.That(c.Manager.ShowCooldown, Is.EqualTo(wantCoolMs).And.GreaterThanOrEqualTo(1000));
+        Assert.That(c.Manager.ShowCooldownParty, Is.EqualTo(wantPartyCoolMs).And.GreaterThanOrEqualTo(1000));
+
+        var h = Load(c);
+        var e = c.ModelLoaded(Pc(7, 70));
+        c.Process(At);
+        Assert.That(e.Active, Is.True);
+        Assert.That(e.Opens, Is.EqualTo(1));
+
+        // 500 ms later it must still be open (the old code read 3 s as 3 ms and closed it on the very next frame)
+        now = 1500;
+        c.Process(At);
+        Assert.That(e.Active, Is.True);
+        Assert.That(e.Closes, Is.EqualTo(0));
+
+        now = 1000 + c.LifeTime;
+        c.Process(At);
+        Assert.That(e.Active, Is.False);
+        Assert.That(e.Closes, Is.GreaterThanOrEqualTo(1));
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    /// <summary>NpcEmoticons.BuildProfiles delegates PassengerProfileImage* constants to ApplyConstants instead of
+    /// reading Value&lt;MS2Tick&gt; seconds as raw milliseconds.</summary>
+    [Test]
+    public void NpcEmoticonsBuildProfilesConvertsMs2TickConstants()
+    {
+        string dir = AppContext.BaseDirectory;
+        while (dir != null && !File.Exists(Path.Combine(dir, "game", "scripts", "world", "NpcEmoticons.cs")))
+            dir = Path.GetDirectoryName(dir);
+        Assert.That(dir, Is.Not.Null, "repo root containing game/scripts/world/NpcEmoticons.cs");
+        string srcText = File.ReadAllText(Path.Combine(dir!, "game", "scripts", "world", "NpcEmoticons.cs"));
+        int start = srcText.IndexOf("void BuildProfiles(", StringComparison.Ordinal);
+        Assert.That(start, Is.GreaterThanOrEqualTo(0));
+        int end = srcText.IndexOf("public string ProfileImageLine()", start, StringComparison.Ordinal);
+        string body = srcText.Substring(start, end - start);
+        Assert.That(body, Does.Contain("ApplyConstants(constants)"));
+        Assert.That(body, Does.Not.Contain("constants.Float(\"PassengerProfileImageLifeTime\""));
+    }
 }
