@@ -187,7 +187,7 @@ public sealed partial class InventoryController
             if (tab == 0x11 || tab == 0x10) continue;
             if (!Model.Tables.TokenCaps.TryGetValue(tab, out long cap)) continue;
             Model.Player.Tokens.TryGetValue(tab, out long amount);
-            long count = Math.Max(1, entry.Count);
+            long count = Math.Max(1, Math.Max(entry.Count, entry.MaxCount));
             if (count + amount > cap)
             {
                 overflow = count + amount - cap;

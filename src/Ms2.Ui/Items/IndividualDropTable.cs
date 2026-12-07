@@ -6,7 +6,7 @@ namespace Ms2.Ui.Items;
 
 /// <summary>One entry GetBoxItems and GetUniqueBoxItems emit (ItemDropResult, itemdroptable.cpp:945); <paramref name="Tradable"/> is the row's
 /// tradableCountDeduction (IsTradableCountDeduction, ItemDropData::Load :220).</summary>
-public sealed record ItemDropEntry(int ItemId, int Count, int Rank, int Enchant, int Tooltip, bool Tradable = false);
+public sealed record ItemDropEntry(int ItemId, int Count, int Rank, int Enchant, int Tooltip, bool Tradable = false, int MaxCount = 0);
 
 /// <summary>
 /// ItemDropTable's individual boxes (ms2/commonfiles/itemdroptable.cpp), the part the select-item-box dialog lists.
@@ -26,7 +26,7 @@ public sealed record ItemDropEntry(int ItemId, int Count, int Rank, int Enchant,
 /// </summary>
 public sealed class IndividualDropTable
 {
-    sealed record Item(int ItemId, int ItemId2, int Rank, int Enchant, int Count, int Tooltip, bool Tradable, bool ShowIconOnGachaUI = true);
+    sealed record Item(int ItemId, int ItemId2, int Rank, int Enchant, int Count, int Tooltip, bool Tradable, bool ShowIconOnGachaUI = true, int MaxCount = 0);
     sealed record Group(bool SmartGender, int SmartDropRate, List<Item> Items);
 
     readonly PackSet packs;
@@ -65,7 +65,8 @@ public sealed class IndividualDropTable
                         min,
                         ItemData.Atoi((string)v.Attribute("showTooltip") ?? "0"),
                         Bool(v, "tradableCountDeduction"),
-                        GachaIcon(v)));
+                        GachaIcon(v),
+                        max));
                 }
                 if (items.Count == 0) continue;
                 groups.Add(new Group(ItemData.Atoi((string)g.Attribute("isApplySmartGenderDrop") ?? "0") != 0,
@@ -99,7 +100,8 @@ public sealed class IndividualDropTable
                     at = list.Count - 1;
                 }
                 int min = e.Attribute("minCount") != null ? Int(e, "minCount") : 1;
-                list[at].Value.Items.Add(new Item(Int(e, "item"), Int(e, "item2"), 0, Int(e, "enchantLevel"), min, Int(e, "showTooltip"), Bool(e, "tradableCountDeduction"), GachaIcon(e)));
+                int max = Math.Max(min, Int(e, "maxCount"));
+                list[at].Value.Items.Add(new Item(Int(e, "item"), Int(e, "item2"), 0, Int(e, "enchantLevel"), min, Int(e, "showTooltip"), Bool(e, "tradableCountDeduction"), GachaIcon(e), max));
             }
         foreach (var (box, list) in groupsOf) into[box] = list.Select(g => g.Value).ToList();
         return into;
@@ -140,8 +142,8 @@ public sealed class IndividualDropTable
                 if (skipHidden && i.Tooltip == 2) continue;
                 if (g.SmartGender && !data.IsGenderAllowed(gender)) continue;
                 if (g.SmartDropRate > 0 && !data.IsJobRecommended(job)) continue;
-                output.Add(new ItemDropEntry(i.ItemId, i.Count, i.Rank, i.Enchant, i.Tooltip, i.Tradable));
-                if (i.ItemId2 != 0) output.Add(new ItemDropEntry(i.ItemId2, i.Count, i.Rank, i.Enchant, i.Tooltip, i.Tradable));
+                output.Add(new ItemDropEntry(i.ItemId, i.Count, i.Rank, i.Enchant, i.Tooltip, i.Tradable, i.MaxCount));
+                if (i.ItemId2 != 0) output.Add(new ItemDropEntry(i.ItemId2, i.Count, i.Rank, i.Enchant, i.Tooltip, i.Tradable, i.MaxCount));
             }
         return true;
     }
@@ -170,11 +172,11 @@ public sealed class IndividualDropTable
                 if (data == null || seen.Contains(i.ItemId) || i.Tooltip == 2) continue;
                 if (g.SmartGender && !data.IsGenderAllowed(gender)) continue;
                 if (g.SmartDropRate > 0 && !data.IsJobRecommended(job)) continue;
-                output.Add(new ItemDropEntry(i.ItemId, 1, i.Rank, i.Enchant, i.Tooltip, i.Tradable));
+                output.Add(new ItemDropEntry(i.ItemId, 1, i.Rank, i.Enchant, i.Tooltip, i.Tradable, i.MaxCount));
                 seen.Add(i.ItemId);
                 if (i.ItemId2 != 0)
                 {
-                    output.Add(new ItemDropEntry(i.ItemId2, i.Count, i.Rank, i.Enchant, i.Tooltip, i.Tradable));
+                    output.Add(new ItemDropEntry(i.ItemId2, i.Count, i.Rank, i.Enchant, i.Tooltip, i.Tradable, i.MaxCount));
                     seen.Add(i.ItemId2);
                 }
             }
@@ -192,8 +194,8 @@ public sealed class IndividualDropTable
         foreach (var g in groups)
             foreach (var i in g.Items)
             {
-                output.Add((new ItemDropEntry(i.ItemId, i.Count, i.Rank, i.Enchant, i.Tooltip, i.Tradable), i.ShowIconOnGachaUI));
-                if (i.ItemId2 != 0) output.Add((new ItemDropEntry(i.ItemId2, i.Count, i.Rank, i.Enchant, i.Tooltip, i.Tradable), true));
+                output.Add((new ItemDropEntry(i.ItemId, i.Count, i.Rank, i.Enchant, i.Tooltip, i.Tradable, i.MaxCount), i.ShowIconOnGachaUI));
+                if (i.ItemId2 != 0) output.Add((new ItemDropEntry(i.ItemId2, i.Count, i.Rank, i.Enchant, i.Tooltip, i.Tradable, i.MaxCount), true));
             }
         return true;
     }

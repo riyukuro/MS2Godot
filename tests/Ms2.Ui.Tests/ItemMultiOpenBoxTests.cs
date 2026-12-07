@@ -240,6 +240,52 @@ public class ItemMultiOpenBoxTests
 
     [GameData]
     [Test]
+    public void UseItemCheckCapacityChecksMaxCountNotJustMinCount()
+    {
+        var packs = new PackSet(DataSets.Dir());
+        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        ItemData rangedBox = null;
+        int payType = 0;
+        ItemDropEntry rangedEntry = null;
+        var drops = new List<ItemDropEntry>();
+        foreach (var d in ItemSweep.All(packs, model.Tables.Items))
+        {
+            if (d.FunctionName != "OpenItemBox" || d.OpenItemBoxId == 0) continue;
+            drops.Clear();
+            model.Tables.IndividualDrops.GetBoxItems(model.Tables.Items, d.OpenItemBoxId, 10, 0, false, drops);
+            foreach (var e in drops)
+            {
+                if (e.MaxCount <= e.Count) continue;
+                int pay = TokenCurrency.PayTypeOfItem(e.ItemId);
+                if (pay is not (0x11 or 0x10) && model.Tables.TokenCaps.TryGetValue(pay, out long cap) && cap > e.Count)
+                { rangedBox = d; payType = pay; rangedEntry = e; break; }
+            }
+            if (rangedBox != null) break;
+        }
+        Assert.That(rangedBox, Is.Not.Null, "data set has an OpenItemBox with a currency drop where maxCount > minCount");
+
+        long tokenCap = model.Tables.TokenCaps[payType];
+        // amount + minCount == cap (fits minCount), but amount + maxCount > cap (overflows maxCount).
+        model.Player.Tokens[payType] = tokenCap - Math.Max(1, rangedEntry.Count);
+        var book = new ItemBook { TabOf = _ => 2, BaseSlots = _ => 48 };
+        book.Apply(new ItemMessage.LoadTab(2, new[] { new EquipItem { Id = rangedBox.Id, Uid = 502, InventorySlot = 0, Amount = 1, Rarity = 1 } }));
+        var c = new InventoryController
+        {
+            View = new InventoryView(book),
+            Wearer = () => new PcInfo { Gender = 0, JobGroup = 10, Level = 70 },
+        };
+        var (_, p) = TestData.Movies(packs).Open(c.Movie, r => r.Budget = 20_000_000);
+        p.StageW = 1280; p.StageH = 720; p.Translate = k => k.TrimStart('$');
+        Assert.That(new UiHost(p, c, model).Load(), Is.True);
+
+        var item = c.FindItem(502);
+        Assert.That(c.UseItemCheckCapacity(item, out _, out long over), Is.True,
+            $"box {rangedBox.Id} drop {rangedEntry.ItemId} (min={rangedEntry.Count}, max={rangedEntry.MaxCount}) must overflow on maxCount");
+        Assert.That(over, Is.EqualTo(rangedEntry.MaxCount - Math.Max(1, rangedEntry.Count)));
+    }
+
+    [GameData]
+    [Test]
     public void BlueprintUidZeroAndRecallWeddingDispatchCleanly()
     {
         var packs = new PackSet(DataSets.Dir());
