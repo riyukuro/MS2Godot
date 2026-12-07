@@ -19,6 +19,82 @@ public sealed class FishingState
 
     /// <summary>The float's cell is the cube cell (<see cref="CubeCell"/>) of the point this far under the float (FUN_140cdc950).</summary>
     public const float FloatDrop = 75f;
+    /// <summary>CFieldData::FUN_140374410 (@0x140374410, fielddata.cpp:637): m_nMapType 3 refuses fishing (notice 0xbe6).</summary>
+    public const int NoFishingMapType = 3;
+    /// <summary>FUN_1408a01e0 (@0x1408a01e0, ugcmapdata_1.cpp:100): CubeType "Fluid" is 0x40 (fishing water cube).</summary>
+    public const int FluidCubeKind = 0x40;
+    /// <summary>Common string notice ids of CFishingManager::FUN_140cdae30 (@0x140cdae30, fishingmanager.cpp:792-825).</summary>
+    public const int NoticeInvalidCube = 0xbdd, NoticeNoWater = 0xbde, NoticeInvalidItem = 0xbdf, NoticeRide = 0xbe4, NoticeNoFishingField = 0xbe6;
+
+    /// <summary>
+    /// CFishingManager::CanFishInCurrentState (@0x140cdc810, fishingmanager.cpp:1186-1220): StateIdle (1) except sub states
+    /// 6..9, StateWalk (2), StateEmotion (0xb), StateEmotionIdle (0xf), or StateRide (0x21) with the ridee in state 1 or 2.
+    /// </summary>
+    public static bool CanFishInState(int stateId, int subStateId, int rideeStateId = 0)
+    {
+        if (stateId == 1) return subStateId is not (6 or 7 or 8 or 9);
+        if (stateId is 2 or 0xb or 0xf) return true;
+        if (stateId == 0x21) return rideeStateId is 1 or 2;
+        return false;
+    }
+
+    /// <summary>
+    /// CFishingManager::FUN_140cdd7b0 (@0x140cdd7b0, fishingmanager.cpp:1426-1483): searches the 7x7 cells around the player's
+    /// cell (offset 75 cm down, then +/-75 cm on X/Y by sign) in the facing quadrant for an open-top Fluid (0x40) cube within
+    /// 0..2 cells below kBase.z. <paramref name="cubeKindAt"/> returns the cube's <see cref="CubeTraits.Kind"/> or null when empty.
+    /// </summary>
+    public static bool HasFishingSpot(Vector3 pcPos, float rotZDeg, Func<(int X, int Y, int Z), int?> cubeKindAt)
+    {
+        if (cubeKindAt == null) return false;
+        var at = new Vector3(pcPos.X, pcPos.Y, pcPos.Z - FloatDrop);
+        var ahead = new Vector3(at.X > 0f ? FloatDrop : -FloatDrop, at.Y > 0f ? FloatDrop : -FloatDrop, 0f);
+        var baseCell = CubeCell.Of(at + ahead);
+        float rot = rotZDeg % 360f;
+        if (rot < 0f) rot += 360f;
+        bool sideAxis = (45f < rot && rot <= 135f) || (225f < rot && rot <= 315f);
+        for (int i = 0; i < 7; i++)
+        {
+            for (int j = 0; j < 7; j++)
+            {
+                if (sideAxis) { if (j == 0 || j == 6) continue; }
+                else { if (i == 0 || i == 6) continue; }
+
+                if (!((rot <= 315f && 45f < rot) || j < 3)) continue;
+                else if (!(rot <= 45f || 135f < rot || 3 < i)) continue;
+                else if (!(rot <= 135f || 225f < rot || 3 < j)) continue;
+                else if (!(rot <= 225f || 315f < rot || i < 3)) continue;
+
+                int cx = baseCell.X - 3 + i;
+                int cy = baseCell.Y - 3 + j;
+                if (cubeKindAt((cx, cy, baseCell.Z + 1)) != null) continue;
+                for (int n = 0; n < 3; n++)
+                {
+                    if (cubeKindAt((cx, cy, baseCell.Z - n)) is int kind)
+                    {
+                        if (kind == FluidCubeKind) return true;
+                        break;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// CFishingManager::FUN_140cdae30 (@0x140cdae30, fishingmanager.cpp:792-831) cast prechecks in client order:
+    /// no-fishing field (0xbe6), missing rod (0xbdf), state or standing ground check (0xbdd), fishing spot check (0xbde),
+    /// dismount check when riding (0xbe4). Returns 0 when the cast may be sent.
+    /// </summary>
+    public static int CastPrecheckNotice(bool noFishingField, bool hasRod, bool stateAllows, bool groundAllows,
+        bool hasSpot, bool riding, Func<bool> tryDismount)
+    {
+        if (noFishingField) return NoticeNoFishingField;
+        if (!hasRod) return NoticeInvalidItem;
+        if (!stateAllows || !groundAllows) return NoticeInvalidCube;
+        if (!hasSpot) return NoticeNoWater;
+        if (riding && (tryDismount == null || !tryDismount())) return NoticeRide;
+        return 0;
+    }
 
     readonly Dictionary<int, FishingMessage.Cube> cubes = new();
     public bool Fishing { get; private set; }

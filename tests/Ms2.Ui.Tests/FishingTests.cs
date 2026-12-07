@@ -304,4 +304,58 @@ public class FishingTests
     [GameData]
     public void GetResultIsFalseWithoutTheMovie()
         => Assert.That(new FishingFloatDialogController().GetResult(), Is.False);
+
+    [Test]
+    public void CastPrecheckFollowsClientOrderAndChecksStateSpotAndDismount()
+    {
+        // CanFishInCurrentState (@0x140cdc810, fishingmanager.cpp:1186-1220)
+        Assert.That(FishingState.CanFishInState(1, 1), Is.True);
+        foreach (int sub in new[] { 6, 7, 8, 9 })
+            Assert.That(FishingState.CanFishInState(1, sub), Is.False, $"idle sub {sub} blocked");
+        Assert.That(FishingState.CanFishInState(2, 0), Is.True);
+        Assert.That(FishingState.CanFishInState(0xb, 0), Is.True);
+        Assert.That(FishingState.CanFishInState(0xf, 0), Is.True);
+        Assert.That(FishingState.CanFishInState(0x21, 0, rideeStateId: 1), Is.True);
+        Assert.That(FishingState.CanFishInState(0x21, 0, rideeStateId: 2), Is.True);
+        Assert.That(FishingState.CanFishInState(0x21, 0, rideeStateId: 6), Is.False);
+        Assert.That(FishingState.CanFishInState(6, 0), Is.False, "jumping blocked");
+
+        // CastPrecheckNotice order (FUN_140cdae30 @0x140cdae30, fishingmanager.cpp:792-831)
+        int dismountCalls = 0;
+        Func<bool> okDismount = () => { dismountCalls++; return true; };
+        Func<bool> failDismount = () => { dismountCalls++; return false; };
+        Assert.That(FishingState.CastPrecheckNotice(true, false, false, false, false, true, okDismount), Is.EqualTo(FishingState.NoticeNoFishingField));
+        Assert.That(FishingState.CastPrecheckNotice(false, false, false, false, false, true, okDismount), Is.EqualTo(FishingState.NoticeInvalidItem));
+        Assert.That(FishingState.CastPrecheckNotice(false, true, false, true, false, true, okDismount), Is.EqualTo(FishingState.NoticeInvalidCube));
+        Assert.That(FishingState.CastPrecheckNotice(false, true, true, false, false, true, okDismount), Is.EqualTo(FishingState.NoticeInvalidCube));
+        Assert.That(FishingState.CastPrecheckNotice(false, true, true, true, false, true, okDismount), Is.EqualTo(FishingState.NoticeNoWater));
+        Assert.That(dismountCalls, Is.EqualTo(0), "dismount runs only after spot check");
+        Assert.That(FishingState.CastPrecheckNotice(false, true, true, true, true, true, failDismount), Is.EqualTo(FishingState.NoticeRide));
+        Assert.That(dismountCalls, Is.EqualTo(1));
+        Assert.That(FishingState.CastPrecheckNotice(false, true, true, true, true, true, okDismount), Is.EqualTo(0));
+        Assert.That(dismountCalls, Is.EqualTo(2));
+        Assert.That(FishingState.CastPrecheckNotice(false, true, true, true, true, false, failDismount), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void HasFishingSpotChecksFacingQuadrantOpenTopAndFluidDepth()
+    {
+        // Player at (150, 150, 300): kAt = (150, 150, 225), kAhead = (75, 75, 0) -> kBase = (1, 1, 1)
+        var pos = new Vector3(150f, 150f, 300f);
+        // Facing +X (rotZ = 90): checks i in 4..6 (cx = 2..4), j in 1..5 (cy = -1..3)
+        Assert.That(FishingState.HasFishingSpot(pos, 90f, c => c == (2, 1, 1) ? FishingState.FluidCubeKind : null), Is.True);
+        Assert.That(FishingState.HasFishingSpot(pos, 270f, c => c == (2, 1, 1) ? FishingState.FluidCubeKind : null), Is.False, "water behind player");
+        // Blocked top cell (z + 1) hides the fluid cube below
+        Assert.That(FishingState.HasFishingSpot(pos, 90f, c => c == (2, 1, 2) ? 1 : c == (2, 1, 1) ? FishingState.FluidCubeKind : null), Is.False);
+        // Non-fluid cube above fluid cube stops vertical scan
+        Assert.That(FishingState.HasFishingSpot(pos, 90f, c => c == (2, 1, 1) ? 1 : c == (2, 1, 0) ? FishingState.FluidCubeKind : null), Is.False);
+        // Fluid cube 2 cells down (n = 2) with air above succeeds; 3 cells down fails
+        Assert.That(FishingState.HasFishingSpot(pos, 90f, c => c == (2, 1, -1) ? FishingState.FluidCubeKind : null), Is.True);
+        Assert.That(FishingState.HasFishingSpot(pos, 90f, c => c == (2, 1, -2) ? FishingState.FluidCubeKind : null), Is.False);
+        // Negative rotZ wraps cleanly: -90 == 270 (-X: cx in -2..0)
+        Assert.That(FishingState.HasFishingSpot(pos, -90f, c => c == (0, 1, 1) ? FishingState.FluidCubeKind : null), Is.True);
+        // Facing -Y (0 deg: cy in -2..0) and +Y (180 deg: cy in 2..4)
+        Assert.That(FishingState.HasFishingSpot(pos, 0f, c => c == (1, 0, 1) ? FishingState.FluidCubeKind : null), Is.True);
+        Assert.That(FishingState.HasFishingSpot(pos, 180f, c => c == (1, 2, 1) ? FishingState.FluidCubeKind : null), Is.True);
+    }
 }

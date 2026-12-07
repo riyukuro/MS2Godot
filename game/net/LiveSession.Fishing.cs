@@ -9,8 +9,7 @@ namespace Ms2Godot.Net;
 /// <see cref="Fishing"/> and to the HUD (<see cref="FishingMessageReceived"/>); the per-frame Update (@0x140cdb920, :928) is
 /// <see cref="TickFishing"/>; the casts and stops are the sends of FUN_140cdae30 / SendFishingMode1 / SendFishingMode10 and the float
 /// game's result (OnCastingFinished @0x140cdab60). The own fishing guide (type 1) gives the float's position the cell key is made of.
-/// <para>STILL-OPEN: the no-fishing-field, water ray, spot (FUN_140cdd7b0) and dismount checks of the cast (the server's error modes
-/// answer them with the same notices), the fishing states' animations of StateFishingData (the state is kept per player, no visual),
+/// <para>STILL-OPEN: the fishing states' animations of StateFishingData (the state is kept per player, no visual),
 /// the float line and cube marks, the auto fishing bait use (every 1000 ms) and m_record.AddAttempt.</para>
 /// </summary>
 public partial class LiveSession
@@ -161,20 +160,78 @@ public partial class LiveSession
         else FishingStop();
     }
 
-    /// <summary>FUN_140cdae30 (@0x140cdae30, :826): the local player, not fishing, the start timer over and a rod; the checks
-    /// that need the world (see the class remarks) are the server's. Sends mode 0 with the rod's uid and starts the timer.</summary>
+    /// <summary>FUN_140cdae30 (@0x140cdae30, fishingmanager.cpp:792-831): local player, not fishing, start timer expired,
+    /// then the prechecks in client order (no-fishing field 0xbe6, rod 0xbdf, state + ground ray 0xbdd, fluid spot 0xbde,
+    /// dismount 0xbe4). Sends mode 0 with the rod's uid and starts the 1000 ms start timer.</summary>
     public void FishingCast(Ms2.Ui.Items.Item rod)
     {
         if (game == null || Fishing.Fishing) return;
+        if (player == null || !IsInstanceValid(player)) return;
         long now = System.Environment.TickCount64;
         if (fishingStartAt != 0 && now - fishingStartAt < FishingStartTimerMs) return;
-        if (rod == null)
+        bool noFishingField = CurrentFieldData()?.MapType == Ms2.Ui.FishingState.NoFishingMapType;
+        bool riding = player.Mount != null;
+        int curState = riding ? 0x21 : player.ClientStateId;
+        int curSub = player.MoveSubStateId;
+        int rideeState = riding ? player.MoveStateId : 0;
+        bool stateAllows = Ms2.Ui.FishingState.CanFishInState(curState, curSub, rideeState);
+        bool groundAllows = stateAllows && StandingGroundAllowsFishing();
+        var g = player.GlobalPosition;
+        var ms2Pos = new System.Numerics.Vector3(g.X, -g.Z, g.Y);
+        var cells = player.Cubes.Cells;
+        bool hasSpot = stateAllows && groundAllows && Ms2.Ui.FishingState.HasFishingSpot(
+            ms2Pos, player.FacingRotZ, cell => cells.TryCubeAtCell(cell, out var t) ? t.Kind : null);
+        int notice = Ms2.Ui.FishingState.CastPrecheckNotice(
+            noFishingField, rod != null, stateAllows, groundAllows, hasSpot, riding, TryDismountForFishing);
+        if (notice != 0)
         {
-            SystemNoticeSink?.Invoke(Ms2.Ui.Hud.MessageBoxData.Common(0xbdf));
+            SystemNoticeSink?.Invoke(Ms2.Ui.Hud.MessageBoxData.Common(notice));
             return;
         }
         Send(FishingRequest.Cast(rod.Uid));
         fishingStartAt = now;
+    }
+
+    readonly RayQuery fishingGroundRay = RayQuery.CastRay();
+
+    /// <summary>CFishingManager::FUN_140cdc520 (@0x140cdc520, fishingmanager.cpp:1157-1183): downward ray from 10 cm above the
+    /// player's feet must hit non-Fluid (not WaterGroup / not CubeType 0x40) ground.</summary>
+    bool StandingGroundAllowsFishing()
+    {
+        if (player == null || !IsInstanceValid(player) || !player.IsInsideTree()) return false;
+        if (player.OnWater) return false;
+        var world = player.GetWorld3D();
+        if (world == null) return false;
+        var from = player.GlobalPosition + new Vector3(0f, 10f, 0f);
+        var q = fishingGroundRay.Query;
+        q.From = from;
+        q.To = from + new Vector3(0f, -200f, 0f);
+        if (!RayQuery.Cast(world.DirectSpaceState, q, out var hit, out _)) return false;
+        // the field's colliders are FieldBody objects, not nodes: the hit shape's PropCollisionGroup comes from its tag
+        var collider = GodotObject.InstanceFromId(hit.ColliderId);
+        if (ColliderTags.EntityGroup(collider, ColliderTags.Of(collider, hit.Shape)) == Movement.MoveConfig.WaterGroup)
+            return false;
+        var hitPos = hit.Position;
+        var hitNormal = hit.Normal;
+        if (player.Cubes.CubeAt(hitPos - hitNormal) is { } cell && player.Cubes.Cells.TryCubeAtCell(cell, out var traits)
+            && traits.Kind == Ms2.Ui.FishingState.FluidCubeKind)
+            return false;
+        return true;
+    }
+
+    /// <summary>CFishingManager::FUN_140cdae30 (:821): pPC->SendRequestRideMode1(0) when mounted before casting.</summary>
+    bool TryDismountForFishing()
+    {
+        if (player?.Mount == null) return true;
+        var ride = player.Mount.Data;
+        var outcome = Ms2.Ui.RideOff.Request(true, ride != null, ride?.Type ?? 0, ride?.EnableRideOffUI ?? false,
+            0, false, new RideOffSkillRequest(new RideOffAction(0, 0)), Send);
+        if (outcome == Ms2.Ui.RideOff.Outcome.CantRide)
+        {
+            SystemNoticeSink?.Invoke(Ms2.Ui.Hud.MessageBoxData.Common(Ms2.Ui.RideOff.CantRideNoticeId));
+            return false;
+        }
+        return outcome is Ms2.Ui.RideOff.Outcome.Sent or Ms2.Ui.RideOff.Outcome.NotRiding;
     }
 
     /// <summary>Update (:928) once per frame.</summary>
