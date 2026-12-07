@@ -465,9 +465,7 @@ public sealed class CharacterCreateController : UiController
     {
         if (!customize || index < 0) return;
         // Customize::EditItems::ApplyColor: the edit item's palette row (the skin row for the avatar colour item)
-        if (editItem == CreateLook.SkinItem) { if (index < Look.PaletteRows(Look.Palette(Look.SkinOwner).Palette).Count) Look.SkinRow = index; }
-        else if (editSlot is { } slot && Look.Palette(editItem).Palette > 0 && index < Look.PaletteRows(Look.Palette(editItem).Palette).Count) Look.Rows[slot] = index;
-        else return;
+        if (!Look.ApplyColor(editItem, editSlot, index)) return;
         LookChanged?.Invoke();
         curItemId = editItem;
     }

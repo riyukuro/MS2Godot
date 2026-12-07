@@ -1,9 +1,7 @@
 using System.Xml.Linq;
-using Godot;
 using Ms2.Formats.Pack;
 using Ms2.Net.Packets;
 using Ms2Godot.Look;
-using Ms2Godot.Net;
 using Ms2.Formats.Text;
 
 namespace Ms2Godot.Ui.Create;
@@ -16,7 +14,7 @@ namespace Ms2Godot.Ui.Create;
 /// whose genderLimit is 2 goes to both genders' lists; an overall (subtype 22) in the top list (CL) is in the bottom list
 /// (PA) as well (TDefaultItems::AddSlotItem). The skin is the avatar colour item 10100001 and its palette.
 /// </summary>
-public sealed class CreateLook
+public sealed partial class CreateLook
 {
     public const int SkinItem = 0x9a1d21;              // CItemData::IsAvatarColorItem (10100001)
 
@@ -50,11 +48,10 @@ public sealed class CreateLook
     readonly Dictionary<int, ItemCustomize> customizes = new();
     public Random Rng = new();
 
-    public CreateLook(PackSet packs, ColorPalettes palettes, string lang = null)
+    public CreateLook(PackSet packs, ColorPalettes palettes, string lang)
     {
         this.packs = packs; this.palettes = palettes;
         files = new(packs); itemTable = new(packs);
-        lang ??= GameOptions.StringLanguage;
         var names = Load($"string/{lang}/itemname.xml");
         if (names != null)
             foreach (var k in names.Root.Elements("key"))
@@ -295,6 +292,26 @@ public sealed class CreateLook
         return slot;
     }
 
+    /// <summary>
+    /// Customize::EditItems::ApplyColor (the create dialog's onChangeColor): the palette row <paramref name="index"/> of the edit item
+    /// (the skin row for the avatar colour item, else the row of the slot the item is worn in). The client picks by array index and
+    /// filters nothing (the GMS2 hair palette's achievement colours included). False when the item has no palette or the index is
+    /// outside it.
+    /// </summary>
+    public bool ApplyColor(int item, EquipSlot? slot, int index)
+    {
+        if (index < 0) return false;
+        if (item == SkinItem)
+        {
+            if (index >= PaletteRows(Palette(SkinOwner).Palette).Count) return false;
+            SkinRow = index;
+            return true;
+        }
+        if (slot is not { } s || Palette(item).Palette <= 0 || index >= PaletteRows(Palette(item).Palette).Count) return false;
+        Rows[s] = index;
+        return true;
+    }
+
     public int RowOf(EquipSlot slot) => Rows.TryGetValue(slot, out int r) ? r : -1;
 
     public EquipColor ColorOf(EquipSlot slot)
@@ -329,27 +346,4 @@ public sealed class CreateLook
     }
 
     public static int Argb(Rgba c) => c.A << 24 | c.R << 16 | c.G << 8 | c.B;
-
-    /// <summary>The root node's name in the last built body's file (the effect dummies' "Scene Root" parent).</summary>
-    public string RootName { get; private set; }
-
-    /// <summary>The preview body: the gender's body NIF with idle, dressed through EquipApplier with the skin colour.</summary>
-    public (Node3D Visual, AnimationPlayer Anim) Build(ModelBuilder builder)
-    {
-        string dir = Gender == 0 ? "male" : "female";
-        var md = builder.LoadModel($"{dir}/{(Gender == 0 ? "m_body.nif" : "f_body.nif")}");
-        RootName = md.RootName;
-        var visual = builder.Build(md, Gender == 0 ? "Male" : "Female");
-        var anim = visual.GetNode<AnimationPlayer>("Model/AnimationPlayer");
-        var lib = anim.GetAnimationLibrary("");
-        lib.AddAnimation("idle", ModelBuilder.BuildAnimation(builder.LoadKf($"{dir}/idle_a.kf"), md));
-        try
-        {
-            var equip = new EquipApplier(packs, builder) { Palettes = palettes };
-            var skin = Skin;
-            equip.Apply(visual, md, Gender, Equips(), skin?.Primary, skin?.Secondary);
-        }
-        catch (Exception ex) { GD.PushWarning("create look: " + ex.Message); }
-        return (visual, anim);
-    }
 }
