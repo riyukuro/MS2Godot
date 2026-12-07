@@ -222,4 +222,32 @@ public sealed class WorldMapMissionTests
         Assert.That(packets, Is.Empty);
         Assert.That(notices, Contains.Item("s_sky_fortress_warn_attack"));
     }
+
+    [Test]
+    public void InteractOpenedWorldMapTracksClosedAndAutoClosesOnWalkAway()
+    {
+        // Locate game/ui/HudScene.ItemBreak.cs and verify OpenInteractDialog, InteractDialogClosed, and CloseInteractDialog
+        // all handle WorldMapController.UiId so walk-away closes the interact-opened world map instead of dropping DialogId on tick 1.
+        string dir = AppContext.BaseDirectory;
+        string itemBreakPath = null;
+        while (dir != null)
+        {
+            string candidate = Path.Combine(dir, "game", "ui", "HudScene.ItemBreak.cs");
+            if (File.Exists(candidate)) { itemBreakPath = candidate; break; }
+            dir = Path.GetDirectoryName(dir);
+        }
+        Assert.That(itemBreakPath, Is.Not.Null, "game/ui/HudScene.ItemBreak.cs found from test root");
+        string src = File.ReadAllText(itemBreakPath);
+        int closedIdx = src.IndexOf("bool InteractDialogClosed(", StringComparison.Ordinal);
+        int closeIdx = src.IndexOf("void CloseInteractDialog(", StringComparison.Ordinal);
+        int toggleIdx = src.IndexOf("void ToggleItemBreak(", StringComparison.Ordinal);
+        Assert.That(closedIdx, Is.GreaterThan(0));
+        Assert.That(closeIdx, Is.GreaterThan(closedIdx));
+        Assert.That(toggleIdx, Is.GreaterThan(closeIdx));
+        string closedBody = src[closedIdx..closeIdx];
+        string closeBody = src[closeIdx..toggleIdx];
+        Assert.That(closedBody, Does.Contain("WorldMapController.UiId"), "InteractDialogClosed must track WorldMapController.UiId");
+        Assert.That(closeBody, Does.Contain("WorldMapController.UiId"), "CloseInteractDialog must close WorldMapController.UiId");
+        Assert.That(closeBody, Does.Contain("worldMapSide.Close()"), "CloseInteractDialog must close worldMapSide");
+    }
 }

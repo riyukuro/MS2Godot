@@ -26,11 +26,8 @@ public partial class HudScene
     /// A UI interact object's dialog (CInteractUIObject::vfunc_2, interactobject.cpp:1045-1056): GetUISwfEntity finds it by
     /// its type name, trimmed, without case (uiswfentitymanager.cpp:693-727), a non-empty value is given to it (m_170) and
     /// CUIService::OpenDialog opens it (an open one stays). The swf names the interact rows use are ItemBreakDialog,
-    /// ItemBreakDonationDialog, WorldmapDialog with "missionAttack", BlueMarbleGameDialog, CardReverseGameDialog and
-    /// WeddingBillboardDialog. Returns its ui class id, or 0 when nothing opens.
-    /// STILL-OPEN: the world map's mission attack mode (m_214 from m_170 "missionAttack", uiworldmapdialog.cpp:393-396, with
-    /// CQuestManager's mission attack fields and SendQuestMode15) and the blue marble and card reverse
-    /// dialogs are not ported: those names open nothing.
+    /// ItemBreakDonationDialog, WorldmapDialog with "missionAttack", BlueMarbleGameDialog, CardReverseGameDialog,
+    /// GameMakerMainDialog and WeddingBillboardDialog. Returns its ui class id, or 0 when nothing opens.
     /// </summary>
     int OpenInteractDialog(string swf, string value)
     {
@@ -54,12 +51,14 @@ public partial class HudScene
     }
 
     bool InteractDialogClosed(int id) =>
-        id is BlueMarbleGameDialogController.UiId or CardReverseGameDialogController.UiId or GameMakerMainDialogController.UiId ? MinigameDialogClosed(id)
+        id == WorldMapController.UiId ? !WorldMapOpen
+        : id is BlueMarbleGameDialogController.UiId or CardReverseGameDialogController.UiId or GameMakerMainDialogController.UiId ? MinigameDialogClosed(id)
         : id == WeddingBillboardDialogController.UiId ? !WeddingBillboardOpen
         : id is not (ItemBreakDialogController.UiId or ItemBreakDialogController.DonationUiId) || !ItemBreakOpen || itemBreak.Id != id;
 
     void CloseInteractDialog(int id)
     {
+        if (id == WorldMapController.UiId) { if (WorldMapOpen) worldMapSide.Close(); return; }
         if (id is BlueMarbleGameDialogController.UiId or CardReverseGameDialogController.UiId or GameMakerMainDialogController.UiId) { CloseMinigameDialog(id); return; }
         if (id == WeddingBillboardDialogController.UiId) { if (WeddingBillboardOpen) weddingBillboard.Close(); return; }
         if (!InteractDialogClosed(id)) itemBreak.Close();
