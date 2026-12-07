@@ -363,4 +363,225 @@ public sealed class AdPushDialogTests
         Assert.That(bad.Known, Is.False);
         Assert.DoesNotThrow(() => held.Apply(bad));
     }
+
+    static MeratProduct MakeLimitedBundle(int id, long salePrice = 500, byte currency = 1, bool flag108 = false,
+        int jobFlags = 0xfff, short minLevel = 1, short maxLevel = 99, byte pcCafe = 0,
+        int achieveId = 0, int achieveRank = 0, int limitCount = 10, int soldCount = 0,
+        bool hasPoint = false, int point = 0, params int[] subItemIds)
+    {
+        var prem = new MeratPremiumProduct
+        {
+            Id = id,
+            Type = 3,
+            Name = $"Limited {id}",
+            Price = salePrice + 100,
+            SalePrice = salePrice,
+            Currency = currency,
+            Flag108 = flag108,
+            ValueF4 = 1,
+            Value104 = 3600,
+            JobFlags = jobFlags,
+            MinLevel = minLevel,
+            MaxLevel = maxLevel,
+            PcCafe = pcCafe,
+            AchievementId = achieveId,
+            AchievementRank = achieveRank,
+            LimitCount = limitCount,
+            SoldCount = soldCount,
+            HasPoint = hasPoint,
+            Point = point,
+        };
+        int subSn = 1;
+        foreach (int itemId in subItemIds)
+        {
+            prem.LimitProducts.Add(new MeratPremiumProduct
+            {
+                Id = id * 100 + subSn++,
+                ItemId = itemId,
+                Grade = 1,
+                Quantity = 1,
+                Name = $"Sub {itemId}",
+            });
+        }
+        return new MeratProduct { Kind = 0, Key = new MeratKey(id, 0), Premium = prem };
+    }
+
+    [Test, GameData]
+    public void AdPushLimitedBuyFlow_PaidBundleRequiresConfirmNoDoubleClickAndMatchesClientBytes()
+    {
+        var model = HudTests.Model();
+        var sent = new List<MeretMarketBuy>();
+        var notices = new List<string>();
+        var boxes = new List<string>();
+        long blue = 1000, red = 0, meso = 0;
+        var queue = new MeratPurchaseQueue { Send = b => { sent.Add(b); return true; }, Notice = notices.Add };
+        MarketBillParam openedBill = null;
+        bool billOpen = false;
+        var buyer = new MeratBuyer { HasPlayer = () => true, Level = () => 50, LevelCap = () => 99, JobGroup = () => 10, ServerTime = () => 1000 };
+        var flow = new AdPushLimitedBuyFlow
+        {
+            Model = model,
+            Buyer = buyer,
+            Purchases = queue,
+            BlueBalance = () => blue,
+            RedBalance = () => red,
+            MesoBalance = () => meso,
+            IsStarPointEventActive = () => true,
+            OpenMarketBill = p => { openedBill = p; billOpen = true; },
+            IsMarketBillOpen = () => billOpen,
+            ItemTab = _ => 0,
+            EmptySlotCount = _ => 5,
+            InventoryTabName = _ => "Equip",
+            Notice = notices.Add,
+            ShowMessageBox = boxes.Add,
+        };
+
+        var product = MakeLimitedBundle(5001, salePrice: 500, currency: 1, hasPoint: true, point: 25, subItemIds: new[] { 11300001, 11300002 });
+        var bundle = new AdPushEntityLimitedBundle(1, product);
+
+        // Clicking buy on a paid bundle opens UIMarketBillDialog (0x4f17) and sends NOTHING before confirm.
+        Assert.That(flow.OnClickBuy(bundle), Is.True);
+        Assert.That(sent, Is.Empty, "paid bundle must not send before bill confirmation");
+        Assert.That(openedBill, Is.Not.Null);
+        Assert.That(openedBill.Fixed, Is.True);
+        Assert.That(openedBill.FixedPrice, Is.EqualTo(500));
+        Assert.That(openedBill.Currency, Is.EqualTo(3));
+        Assert.That(openedBill.DialogId, Is.EqualTo(AdPushLimitedDialogController.UiId));
+        Assert.That(openedBill.SourceKind, Is.EqualTo(1));
+        Assert.That(openedBill.Gift, Is.False);
+        Assert.That(openedBill.FixedProduct, Is.SameAs(product));
+        Assert.That(openedBill.FixedPaybackType, Is.EqualTo(0xf));
+        Assert.That(openedBill.FixedPayback, Is.EqualTo(25));
+        Assert.That(openedBill.Rows, Has.Count.EqualTo(2));
+
+        // Double-clicking buy while bill is open does not open a second bill or send anything.
+        Assert.That(flow.OnClickBuy(bundle), Is.False);
+        Assert.That(sent, Is.Empty);
+
+        // Confirm through the loaded uimarketbilldialog movie: sends exactly once; double-click confirm sends no repeat.
+        var billCtrl = new MarketBillDialogController { Notice = notices.Add, Text = k => k, TextId = _ => "{0}" };
+        billCtrl.SetParam(openedBill);
+        var billHost = HudTests.Load(billCtrl, model);
+        Assert.That(billHost.RT.Errors, Is.Empty, "uimarketbilldialog must load cleanly with limited-bundle fixed param");
+        billCtrl.OnCallback("onClickBuy", Array.Empty<object>());
+        billCtrl.OnCallback("onClickBuy", Array.Empty<object>());
+        Assert.That(sent, Has.Count.EqualTo(1));
+        Assert.That(sent[0].Kind, Is.EqualTo(1));
+        Assert.That(sent[0].PremiumId, Is.EqualTo(5001));
+        Assert.That(sent[0].UgcId, Is.EqualTo(0));
+        Assert.That(sent[0].Quantity, Is.EqualTo(1));
+        Assert.That(sent[0].Option, Is.EqualTo(0));
+        Assert.That(sent[0].Index, Is.EqualTo(0));
+        Assert.That(sent[0].Total, Is.EqualTo(1));
+        Assert.That(sent[0].Price, Is.EqualTo(500));
+        Assert.That(sent[0].PayType, Is.EqualTo(3));
+        Assert.That(sent[0].StarPoint, Is.True);
+        Assert.That(sent[0].Gift, Is.EqualTo(0));
+
+        // Double-clicking buy on UIAdPushLimitedDialog while purchase is in-flight sends no repeat.
+        billOpen = false;
+        Assert.That(flow.OnClickBuy(bundle), Is.False);
+        Assert.That(sent, Has.Count.EqualTo(1));
+    }
+
+    [Test, GameData]
+    public void AdPushLimitedBuyFlow_RefusesEveryInvalidCaseAndSendsNothing()
+    {
+        var model = HudTests.Model();
+        var sent = new List<MeretMarketBuy>();
+        var notices = new List<string>();
+        var boxes = new List<string>();
+        long blue = 1000, red = 1000, meso = 1000;
+        int emptySlots = 5;
+        int playerLevel = 50, playerJob = 10, pcBang = 0;
+        bool hasAchieve = false;
+        int lackMeratCalls = 0;
+        var queue = new MeratPurchaseQueue { Send = b => { sent.Add(b); return true; }, Notice = notices.Add };
+        MarketBillParam openedBill = null;
+        var buyer = new MeratBuyer { HasPlayer = () => true, Level = () => playerLevel, LevelCap = () => 99, JobGroup = () => playerJob, ServerTime = () => 1000 };
+        var flow = new AdPushLimitedBuyFlow
+        {
+            Model = model,
+            Buyer = buyer,
+            Purchases = queue,
+            BlueBalance = () => blue,
+            RedBalance = () => red,
+            MesoBalance = () => meso,
+            PcBangGrade = () => pcBang,
+            HasAchieve = (_, _) => hasAchieve,
+            OpenMarketBill = p => openedBill = p,
+            ItemTab = _ => 0,
+            EmptySlotCount = _ => emptySlots,
+            InventoryTabName = _ => "Equip",
+            Notice = notices.Add,
+            ShowMessageBox = boxes.Add,
+            ShowLackMerat = () => lackMeratCalls++,
+        };
+
+        // 1. Insufficient server balance before open (blue meret, red meret, meso).
+        blue = 499;
+        Assert.That(flow.OnClickBuy(new AdPushEntityLimitedBundle(1, MakeLimitedBundle(6001, salePrice: 500, currency: 1, subItemIds: 11300001))), Is.False);
+        Assert.That(lackMeratCalls, Is.EqualTo(1));
+        blue = 1000;
+        red = 100;
+        Assert.That(flow.OnClickBuy(new AdPushEntityLimitedBundle(1, MakeLimitedBundle(6002, salePrice: 500, currency: 2, subItemIds: 11300001))), Is.False);
+        red = 1000;
+        meso = 100;
+        Assert.That(flow.OnClickBuy(new AdPushEntityLimitedBundle(1, MakeLimitedBundle(6003, salePrice: 500, currency: 0, subItemIds: 11300001))), Is.False);
+        meso = 1000;
+
+        // 2. Invalid currency or negative price or non-type-3 or unknown OID.
+        Assert.That(flow.OnClickBuy(new AdPushEntityLimitedBundle(1, MakeLimitedBundle(6004, salePrice: 500, currency: 99, subItemIds: 11300001))), Is.False);
+        Assert.That(flow.OnClickBuy(new AdPushEntityLimitedBundle(1, MakeLimitedBundle(6005, salePrice: -10, currency: 1, subItemIds: 11300001))), Is.False);
+        var nonType3 = MakeLimitedBundle(6006, salePrice: 500, subItemIds: 11300001);
+        nonType3.Premium.Type = 1;
+        Assert.That(flow.OnClickBuy(new AdPushEntityLimitedBundle(1, nonType3)), Is.False);
+        Assert.That(flow.OnClickBuy(new AdPushEntityLimitedBundle(1, MakeLimitedBundle(6007, salePrice: 500, subItemIds: 11300001)), clickedOid: new MeratKey(9999, 0)), Is.False);
+
+        // 3. Buyer restrictions: wrong job, wrong level, PC bang, achievement, sold out.
+        Assert.That(flow.OnClickBuy(new AdPushEntityLimitedBundle(1, MakeLimitedBundle(6008, jobFlags: 0x004, subItemIds: 11300001))), Is.False);
+        Assert.That(flow.OnClickBuy(new AdPushEntityLimitedBundle(1, MakeLimitedBundle(6009, minLevel: 60, maxLevel: 70, subItemIds: 11300001))), Is.False);
+        Assert.That(flow.OnClickBuy(new AdPushEntityLimitedBundle(1, MakeLimitedBundle(6010, pcCafe: 1, subItemIds: 11300001))), Is.False);
+        Assert.That(flow.OnClickBuy(new AdPushEntityLimitedBundle(1, MakeLimitedBundle(6011, achieveId: 123, achieveRank: 1, subItemIds: 11300001))), Is.False);
+        Assert.That(flow.OnClickBuy(new AdPushEntityLimitedBundle(1, MakeLimitedBundle(6012, limitCount: 2, soldCount: 2, subItemIds: 11300001))), Is.False);
+        Assert.That(openedBill, Is.Null);
+        Assert.That(sent, Is.Empty);
+
+        // 4. Balance drops between bill open and confirm -> confirm refuses and sends NOTHING.
+        var okBundle = new AdPushEntityLimitedBundle(1, MakeLimitedBundle(6013, salePrice: 500, currency: 1, subItemIds: new[] { 11300001, 11300002 }));
+        Assert.That(flow.OnClickBuy(okBundle), Is.True);
+        Assert.That(openedBill, Is.Not.Null);
+        blue = 100;
+        Assert.That(flow.ConfirmFixedPurchase(openedBill, new Dictionary<int, long> { [3] = 500 }), Is.False);
+        Assert.That(sent, Is.Empty);
+
+        // 5. Bag full on confirm -> shows message box 0xa01 and sends NOTHING.
+        blue = 1000;
+        emptySlots = 1; // needs 2 slots in tab 0
+        Assert.That(flow.ConfirmFixedPurchase(openedBill, new Dictionary<int, long> { [3] = 500 }), Is.False);
+        Assert.That(boxes, Has.Count.EqualTo(1));
+        Assert.That(sent, Is.Empty);
+
+        // 6. Empty sub-product rows refused on confirm (uimeratmarketcommon.cpp:551).
+        emptySlots = 5;
+        openedBill.Rows.Clear();
+        Assert.That(flow.ConfirmFixedPurchase(openedBill, new Dictionary<int, long> { [3] = 500 }), Is.False);
+        Assert.That(sent, Is.Empty);
+
+        // 7. Free hidden bundle (Flag108 && SalePrice == 0, uiadpushlimiteddialog.cpp:435-456):
+        // bag full refuses; valid sends once with Price == 0; double-click while running does not repeat.
+        var freeHidden = new AdPushEntityLimitedBundle(2, MakeLimitedBundle(6020, salePrice: 0, currency: 3, flag108: true, subItemIds: new[] { 11300001, 11300002 }));
+        emptySlots = 1;
+        Assert.That(flow.OnClickBuy(freeHidden, clickedPriceType: 2), Is.False);
+        Assert.That(sent, Is.Empty);
+
+        emptySlots = 5;
+        Assert.That(flow.OnClickBuy(freeHidden, clickedPriceType: 2), Is.True);
+        Assert.That(sent, Has.Count.EqualTo(1));
+        Assert.That((sent[0].Kind, sent[0].PremiumId, sent[0].Price, sent[0].PayType), Is.EqualTo((1, 6020, 0L, 9)));
+
+        // Repeat click while running is blocked.
+        Assert.That(flow.OnClickBuy(freeHidden, clickedPriceType: 2), Is.False);
+        Assert.That(sent, Has.Count.EqualTo(1));
+    }
 }

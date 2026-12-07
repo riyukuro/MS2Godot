@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Godot;
 using Ms2.Net.Packets;
 using Ms2.Ui.Hud;
@@ -21,6 +22,7 @@ public partial class HudScene
     BannerAdvertisingDialogController bannerAdvertising;
     MovieDialog bannerAdvertisingMovie;
     AdPushCoordinator adPushFlow;
+    AdPushLimitedBuyFlow adPushBuyFlow;
     Action unwatchAdPush;
 
     static MeratBuyer BuildAdPushBuyer(Net.LiveSession live) => new()
@@ -105,11 +107,40 @@ public partial class HudScene
         return c;
     }
 
+    AdPushLimitedBuyFlow EnsureAdPushBuyFlow(Net.LiveSession live)
+    {
+        if (live == null) return null;
+        WatchShop();
+        if (liveShop == null) return null;
+        return adPushBuyFlow ??= new AdPushLimitedBuyFlow
+        {
+            Model = hudModel,
+            Buyer = adPushFlow?.Buyer ?? BuildAdPushBuyer(live),
+            Purchases = liveShop.Purchases,
+            FindAdProduct = live.MeratHeld.FindAdProduct,
+            SalePrice = live.SaleEvents.SalePrice,
+            OpenMarketBill = OpenMarketBill,
+            IsMarketBillOpen = () => MarketBillOpen,
+            BlueBalance = () => CurrencyWallet.Merat(hudModel.Player),
+            RedBalance = () => hudModel.Player.RedMerat,
+            MesoBalance = () => hudModel.Player.Mesos,
+            PcBangGrade = () => live.Me.User?.PcBangGrade ?? 0,
+            HasAchieve = (id, rank) => live.Achieves.Find(id) is { } a && a.StartGrade > rank,
+            TaggedAchieveTitle = (id, grade, fmt) => achieveTexts?.TaggedTitle(id, grade, fmt) ?? "",
+            IsStarPointEventActive = () => hudModel.Player.StarPointEvent,
+            EmptySlotCount = bag => live.Inventory?.Cells(bag).Count(cell => cell.Empty) ?? 0,
+            ItemTab = id => live.Inventory?.TabOfItem(id) ?? -1,
+            InventoryTabName = bag => inventory?.Tabs.FirstOrDefault(x => x.Tab == bag).Name is { } n ? hudModel.Tables.Common("s_inventory_tab_" + n) ?? "" : "",
+            Notice = SystemNoticeText,
+            ShowMessageBox = text => MessageBoxQueue.Show(MessageBoxQueue.Create(0, text, null, "")),
+            ShowLackMerat = () => SmartPushNotices.ShowLackMeratAsk(),
+        };
+    }
+
     /// <summary>
-    /// Opens the maximized limited bundle window (UIAdPushLimitedDialog 0x4f35) for <paramref name="bundle"/>.
-    /// STILL-OPEN: <see cref="AdPushLimitedDialogController.BuyRequested"/> (UIAdPushLimitedDialog::OnClickBuy,
-    /// uiadpushlimiteddialog.cpp:345-415) is deferred because <see cref="Ms2.Ui.Shop.MarketBillParam"/> does not yet
-    /// carry ad-push limited-bundle checkout params; leaving it unwired keeps the money path fail-safe.
+    /// Opens the maximized limited bundle window (UIAdPushLimitedDialog 0x4f35) for <paramref name="bundle"/>, wiring
+    /// <see cref="AdPushLimitedDialogController.BuyClick"/> (UIAdPushLimitedDialog::OnClickBuy,
+    /// uiadpushlimiteddialog.cpp:416-487) into <see cref="AdPushLimitedBuyFlow"/> when live (offline stays fail-safe).
     /// </summary>
     internal void OpenAdPushLimited(AdPushEntityLimitedBundle bundle)
     {
@@ -118,9 +149,11 @@ public partial class HudScene
         menuModel ??= NewModel();
         var live = Net.LiveSession.Instance;
         var c = new AdPushLimitedDialogController();
-        c.SetOwner(bundle, live?.AdBanners, Net.BannerImageService.Images, 0,
+        c.SetOwner(bundle, live?.AdBanners, Net.BannerImageService.Images, ClientLanguageIndex(),
             live?.ServerTime ?? System.DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         c.MinimizeToggled += (_, minimized) => { if (minimized) CloseAdPushLimited(); };
+        if (live != null)
+            c.BuyClick += (b, oid, priceType) => EnsureAdPushBuyFlow(live)?.OnClickBuy(b, oid, priceType);
         var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
@@ -193,6 +226,7 @@ public partial class HudScene
     void CleanupAdPush()
     {
         unwatchAdPush?.Invoke();
+        adPushBuyFlow = null;
         CloseAdPushLimited();
         bannerAdvertising?.Close();
         CloseBannerAdvertisingMovie();

@@ -42,6 +42,8 @@ public sealed class MarketBillParam
     public int ShopId;                  // m_nShopId
     public int SourceKind;              // m_nSourceKind
     public string Extra = "";           // m_str70: additionalInfoDescText
+    public Ms2.Net.Packets.MeratProduct FixedProduct;   // TMeratMarketBillDataParam::m_spE8 (uimeratmarketcommon.cpp:603, 771)
+    public string MovieName = "";       // TMeratMarketBillDataParam::m_strMovie (uiadpushlimiteddialog.cpp:471)
     public readonly List<MarketBillRow> Rows = new();
     /// <summary>m_dgBuy(param, price map), m_dgGift(param, price map, name, message), m_dgCancel(param).</summary>
     public Action<MarketBillParam, IReadOnlyDictionary<int, long>> Buy;
@@ -94,12 +96,13 @@ public sealed class MarketBillDialogController : ModalDialogController
     {
         Param = p;
         Total = 0;
-        Prices.Clear(); RandomPaybacks.Clear();
+        Prices.Clear(); Paybacks.Clear(); RandomPaybacks.Clear();
         if (p != null && p.Fixed)
         {
             Prices[p.Currency] = p.FixedPrice;
             Total = p.FixedPrice;
-            Paybacks[p.FixedPaybackType] = p.FixedPayback;
+            if (p.FixedPaybackType != 0 && p.FixedPaybackType != 0x11 && p.FixedPayback > 0)
+                Paybacks[p.FixedPaybackType] = p.FixedPayback;
         }
     }
 
@@ -257,31 +260,37 @@ public sealed class MarketBillDialogController : ModalDialogController
 
     static string Str(object v) => v == null || v is Undefined ? "" : Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
-    /// <summary>onClickBuy: the basket mode cancels; a blocked buy shows the block notice; else m_dgBuy and the close.</summary>
+    /// <summary>onClickBuy: the basket mode cancels; a blocked buy shows the block notice; else m_dgBuy once and close.</summary>
     public void ClickBuy()
     {
-        if (Param == null) return;
+        if (IsClosed || CloseAsked || Param == null) return;
         if (Mode == 4) { Cancel(); return; }
         if (BuyBlocked() is { } blocked) { Notice(blocked); return; }
-        Param.Buy?.Invoke(Param, Prices);
+        var p = Param;
+        Param = null;
+        p.Buy?.Invoke(p, Prices);
         Close();
     }
 
-    /// <summary>Cancel (the basket's onClickBuy): m_dgCancel, then the close.</summary>
+    /// <summary>Cancel (the basket's onClickBuy): m_dgCancel once, then the close.</summary>
     public void Cancel()
     {
-        if (Param == null) return;
-        Param.Cancel?.Invoke(Param);
+        if (IsClosed || CloseAsked || Param == null) return;
+        var p = Param;
+        Param = null;
+        p.Cancel?.Invoke(p);
         Close();
     }
 
-    /// <summary>onClickGiftOk: an empty name is the notice 0xa6d, the own name 0xa6e; else m_dgGift and the close.</summary>
+    /// <summary>onClickGiftOk: an empty name is the notice 0xa6d, the own name 0xa6e; else m_dgGift once and close.</summary>
     public void ClickGiftOk(string name, string message)
     {
-        if (Param == null) return;
+        if (IsClosed || CloseAsked || Param == null) return;
         if (name.Length == 0) { Notice(TextId?.Invoke(0xa6d) ?? ""); return; }
         if (string.Equals(name, PlayerName(), StringComparison.OrdinalIgnoreCase)) { Notice(TextId?.Invoke(0xa6e) ?? ""); return; }
-        Param.GiftBuy?.Invoke(Param, Prices, name, message);
+        var p = Param;
+        Param = null;
+        p.GiftBuy?.Invoke(p, Prices, name, message);
         Close();
     }
 

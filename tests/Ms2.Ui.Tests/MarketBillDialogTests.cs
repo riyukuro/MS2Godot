@@ -133,4 +133,42 @@ public class MarketBillDialogTests
         Assert.That(Ms2.Avm2.Rt.ToBoolean(withGift.Host.Get(withGift.Host.Child("m_btnGift"), "visible")), Is.True,
             "Gift button must be visible when Param.Gift is true");
     }
+
+    [GameData]
+    [Test]
+    public void DoubleClickBuyAndGiftInvokeCallbackOnlyOnce()
+    {
+        var r = new Rig();
+        r.C.OnCallback("onClickBuy", Array.Empty<object>());
+        r.C.OnCallback("onClickBuy", Array.Empty<object>());
+        Assert.That(r.Bought, Is.EqualTo(1), "double-click on buy during close tween must not send twice");
+
+        var g = new Rig();
+        g.C.OnCallback("onClickGiftOk", new object[] { "Friend", "hi" });
+        g.C.OnCallback("onClickGiftOk", new object[] { "Friend", "hi" });
+        Assert.That(g.Gifts, Has.Count.EqualTo(1), "double-click on gift ok during close tween must not send twice");
+    }
+
+    [GameData]
+    [Test]
+    public void FixedParamClearsStalePaybacksAndIgnoresZeroPaybackType()
+    {
+        var r = new Rig(1, p =>
+        {
+            p.DialogId = AdPushLimitedDialogController.UiId;
+            p.Fixed = true;
+            p.FixedPrice = 500;
+            p.Currency = 3;
+            p.FixedPaybackType = 0xf;
+            p.FixedPayback = 50;
+        });
+        Assert.That(r.C.Paybacks.ContainsKey(0xf), Is.True);
+        Assert.That(r.C.Paybacks[0xf], Is.EqualTo(50));
+
+        // Setting a second fixed param with no star point payback clears prior Paybacks and inserts no bogus key 0.
+        r.C.SetParam(new MarketBillParam { Fixed = true, FixedPrice = 250, Currency = 3 });
+        Assert.That(r.C.Total, Is.EqualTo(250));
+        Assert.That(r.C.Prices[3], Is.EqualTo(250));
+        Assert.That(r.C.Paybacks, Is.Empty);
+    }
 }
