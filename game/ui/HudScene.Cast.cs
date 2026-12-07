@@ -2060,7 +2060,7 @@ public partial class HudScene
     {
         unwatchOwnSkill?.Invoke();
         if (Net.LiveSession.Instance is not { } live) return;
-        live.SkillRows = id => hudModel?.Tables.Skills.GetSkillData(id);
+        sinks.Own(v => live.SkillRows = v, () => live.SkillRows, (Func<uint, SkillData>)(id => hudModel?.Tables.Skills.GetSkillData(id)));
         _ = hudModel?.Tables.MagicPaths;   // read now, not in the frame of the first own attack (LoadMagicPath runs at the table load)
         Action<long, int> on = (uid, state) =>
         {

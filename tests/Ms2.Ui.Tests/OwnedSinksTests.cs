@@ -30,4 +30,34 @@ public class OwnedSinksTests
         next.ReleaseAll();
         Assert.That(s.Sink, Is.Null);
     }
+
+    [Test]
+    public void ReleaseAllClearsEverySinkOfTheScene()
+    {
+        var s = new Session();
+        Func<bool> run = () => true;
+        Func<bool> state = null;
+        Action<int> a = _ => { };
+        var owner = new OwnedSinks();
+        owner.Own(v => s.Sink = v, () => s.Sink, a);
+        owner.Own(v => state = v, () => state, run);
+        owner.ReleaseAll();
+        Assert.That(s.Sink, Is.Null);
+        Assert.That(state, Is.Null, "a Func sink is released the same way");
+    }
+
+    [Test]
+    public void ReleasingTwiceKeepsALaterOwnersCallback()
+    {
+        var s = new Session();
+        Action<int> a = _ => { }, b = _ => { };
+        var old = new OwnedSinks();
+        old.Own(v => s.Sink = v, () => s.Sink, a);
+        old.ReleaseAll();
+        var next = new OwnedSinks();
+        next.Own(v => s.Sink = v, () => s.Sink, b);
+        old.ReleaseAll();
+        Assert.That(s.Sink, Is.SameAs(b), "the second release of the old scene is a no-op");
+        Assert.That(old.Count, Is.Zero);
+    }
 }

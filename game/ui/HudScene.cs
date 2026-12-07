@@ -304,6 +304,8 @@ public partial class HudScene : Node, IUiStageHost
         UnwatchObserving();
         unwatchMinimapNpcs?.Invoke();
         unwatchMinimapNpcs = null;
+        unwatchMinimapPortals?.Invoke();
+        unwatchMinimapPortals = null;
         if (Ms2Godot.Net.LiveSession.Instance is { } liveChannel) { liveChannel.ChannelsChanged -= ChannelsChanged; liveChannel.GameToGameFailed -= OnGameToGameFailed; if (liveChannel.ChannelNoticeSink == (Action<int, int>)ChannelNotice) liveChannel.ChannelNoticeSink = null; }
         UnwatchReconnect();
         RevivalUnwatch();
@@ -1220,7 +1222,7 @@ public partial class HudScene : Node, IUiStageHost
             }
             live.FindDialogOf = guideDialogLookup;      // the guide's dialog conditions over the HUD's dialogs
             live.SetVisibleUiOf = (state, names) => Ms2.Ui.Hud.TriggerVisibleUi.Apply(state, names, MovieDialog.Live, ChatLog);
-            live.OwnSkillStateRunsOf = OwnSkillStateRuns;      // the guide's state id while the own cast runs (this HUD)
+            sinks.Own(v => live.OwnSkillStateRunsOf = v, () => live.OwnSkillStateRunsOf, (Func<bool>)OwnSkillStateRuns);      // the guide's state id while the own cast runs (this HUD)
             live.GuideKeysOf = () => hudModel?.Keys;           // the guide's key conditions (this HUD's key table, which HudModel replaces)
             live.GuideKeyDownOf = GuideKeyDown;
             live.GuideHud = this;                              // the guide's tab, menu and home reads over this HUD
@@ -2951,7 +2953,7 @@ public partial class HudScene : Node, IUiStageHost
         c.SendPacket = p =>
         {
             if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
-            live.TaxiAfterRideOff = a => c.AfterRideOff(a);      // the answer's ride off starts the call (mypc.cpp:3414-3419)
+            sinks.Own(v => live.TaxiAfterRideOff = v, () => live.TaxiAfterRideOff, (Action<Ms2.Net.Packets.RideOffAction>)(a => c.AfterRideOff(a)));      // the answer's ride off starts the call (mypc.cpp:3414-3419)
             live.SendRideOffRequest(p);
         };
         c.SystemNotice = id => Ms2Godot.Net.LiveSession.Instance?.SystemNoticeSink?.Invoke(Ms2.Ui.Hud.MessageBoxData.Common(id));

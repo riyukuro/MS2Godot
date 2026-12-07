@@ -1,0 +1,63 @@
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+
+namespace Ms2.Formats.Tests;
+
+/// <summary>
+/// The HUD scene's session watches: every <c>Action unwatch…</c> field of the HudScene partials is invoked by a method that the
+/// scene's _ExitTree reaches (directly, or through the teardown helpers it calls), so the live session, which outlives every HUD
+/// scene, never keeps a freed scene's handlers. A field that is released only by its own reopen path (the minimap portals' rebuild)
+/// is not enough: a logout to character select leaves it.
+/// </summary>
+public class HudTeardownCensusTests
+{
+    static readonly Regex Field = new(@"^\s*(?:System\.)?Action\s+((?:unwatch\w+\s*,?\s*)+);", RegexOptions.Multiline);
+    static readonly Regex Head = new(@"^    (?:(?:public|private|internal|protected|static|override|async)\s+)*[\w<>\[\]\.?,]+\s+(\w+)\s*\([^;{]*\)\s*(?:\{|=>)?\s*$", RegexOptions.Multiline);
+
+    [Test]
+    public void EveryUnwatchFieldIsInvokedByAMethodThatTheExitTreeReaches()
+    {
+        var ui = UiDir();
+        var texts = Directory.GetFiles(ui, "HudScene*.cs").Select(File.ReadAllText).ToList();
+        var fields = texts.SelectMany(t => Field.Matches(t)).SelectMany(m => Regex.Matches(m.Groups[1].Value, @"unwatch\w+").Select(x => x.Value)).Distinct().ToList();
+        Assert.That(fields.Count, Is.GreaterThan(50), "the census found the fields");
+
+        // method name -> its bodies (a method can be declared in several partials with different overloads)
+        var bodies = new Dictionary<string, List<string>>();
+        foreach (var t in texts)
+        {
+            var heads = Head.Matches(t).ToList();
+            for (int i = 0; i < heads.Count; i++)
+            {
+                int end = i + 1 < heads.Count ? heads[i + 1].Index : t.Length;
+                (bodies.TryGetValue(heads[i].Groups[1].Value, out var l) ? l : bodies[heads[i].Groups[1].Value] = new()).Add(t[heads[i].Index..end]);
+            }
+        }
+        Assert.That(bodies.ContainsKey("_ExitTree"), Is.True);
+
+        var reached = new HashSet<string>();
+        var queue = new Queue<string>(new[] { "_ExitTree" });
+        while (queue.Count > 0)
+        {
+            var name = queue.Dequeue();
+            if (!reached.Add(name) || !bodies.TryGetValue(name, out var list)) continue;
+            foreach (var body in list)
+                foreach (Match c in Regex.Matches(body, @"\b(\w+)\s*\("))
+                    if (bodies.ContainsKey(c.Groups[1].Value)) queue.Enqueue(c.Groups[1].Value);
+        }
+        var text = string.Join("\n", reached.Where(bodies.ContainsKey).SelectMany(n => bodies[n]));
+        // a watch can also release itself when the scene leaves the tree: TreeExiting += () => unwatchX?.Invoke();
+        text += "\n" + string.Join("\n", texts.SelectMany(t => t.Split('\n')).Where(l => l.Contains("TreeExiting +=")));
+        var missing = fields.Where(f => !Regex.IsMatch(text, @"\b" + f + @"\s*(\?\.Invoke\(\)|\()")).ToList();
+        Assert.That(missing, Is.Empty, "unwatch fields no teardown reaches");
+    }
+
+    static string UiDir()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+            if (Directory.Exists(Path.Combine(d.FullName, "src", "Ms2.Formats")) && File.Exists(Path.Combine(d.FullName, "game", "project.godot")))
+                return Path.Combine(d.FullName, "game", "ui");
+        Assert.Ignore("source tree not found");
+        return null!;
+    }
+}
