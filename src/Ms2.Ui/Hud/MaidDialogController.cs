@@ -27,6 +27,7 @@ public sealed class MaidDialogController : UiController, IMessageBoxListener
     public override string Movie => "uimaiddialog";
     protected override string EntityMethod => "setData";
     public override string TypeName => "MaidDialog";
+    public override int LoadLayer => CommonDepth.Scene;     // m_2c = 0xc (uimaiddialog.cpp:111), visible during NpcTalk
 
     /// <summary>m_nMaidId: the npc's object id (SetMaid's first argument).</summary>
     public int NpcObjectId { get; private set; }

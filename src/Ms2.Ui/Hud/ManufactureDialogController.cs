@@ -30,6 +30,7 @@ public sealed class ManufactureDialogController : UiController, IMessageBoxListe
     public override string Movie => "uimanufacturedialog";
     protected override string EntityMethod => "setTitle";
     public override string TypeName => "ManufactureDialog";
+    public override int LoadLayer => CommonDepth.Scene;     // m_2c = 0xc (uimanufacturedialog.cpp:234), visible during NpcTalk
 
     /// <summary>m_nNpcId: the maid npc's object id.</summary>
     public int NpcObjectId { get; private set; }

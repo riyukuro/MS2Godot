@@ -193,4 +193,17 @@ public class ManufactureDialogTests
         c.Close();
         Assert.That(c.Model.ItemSlots.ContainsKey("ManufactureStatusPanel_.1"), Is.False);
     }
+
+    [Test]
+    public void ManufactureAndMaidDialogsStayVisibleInTalkScene()
+    {
+        var layers = new MovieLayers();
+        layers.EnterTalk();
+        var manu = new ManufactureDialogController();
+        var maid = new MaidDialogController();
+        Assert.That(manu.LoadLayer, Is.EqualTo(CommonDepth.Scene), "uimanufacturedialog.cpp:234 m_2c = 0xc");
+        Assert.That(maid.LoadLayer, Is.EqualTo(CommonDepth.Scene), "uimaiddialog.cpp:111 m_2c = 0xc");
+        Assert.That(layers.IsVisible(manu.LoadLayer), Is.True, "must remain visible while UITalkCinematic is open");
+        Assert.That(layers.IsVisible(maid.LoadLayer), Is.True, "must remain visible while UITalkCinematic is open");
+    }
 }
