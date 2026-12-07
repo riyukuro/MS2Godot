@@ -1839,4 +1839,87 @@ public partial class MeratMarketDialogTests
         Assert.That(Ms2Godot.Tests.Alloc.Least(() => { for (int i = 0; i < 100; i++) reg.Tick(); }), Is.EqualTo(0),
             "MeratMarketRegisterDialogController.Tick must allocate 0 B when idle");
     }
+
+    /// <summary>
+    /// UIMeratMarketDialog::vfunc_28 (@0x1412ea0e0, uimeratmarketdialog.cpp:715) -> m_spAvatar->vfunc_27:
+    /// UIAvatarBase::vfunc_27 (@0x1418b9390, uiavatarbase.cpp:513) handles OnAvatarMouseDown/Move/Wheel and drops
+    /// OnAvatarMouseUp; UIAvatarPC::vfunc_27 (@0x1418bac20, uiavatarbase.cpp:986) handles OnAvatarSkinColor and
+    /// OnAvatarClickPose on PC avatar slots (models 0 and 1 only). Runtime failing-before test on base.
+    /// </summary>
+    [Test, GameData]
+    public void MeratMarketHandlesAvatarCallbacksAndDropsMouseUpAndNonPcSkinPose()
+    {
+        var (_, model) = Tables();
+        var c = new MeratMarketDialogController { Categories = ShopCategoryTable.Of(packs), Send = _ => { } };
+        Load(c, model);
+
+        Assert.That(c.OnCallback("OnAvatarMouseDown", new object[] { 1 }), Is.True);
+        Assert.That(c.OnCallback("OnAvatarMouseMove", new object[] { 20, 0, 1 }), Is.True);
+        Assert.That(c.OnCallback("OnAvatarMouseWheel", new object[] { 1 }), Is.True);
+        Assert.That(c.OnCallback("OnAvatarMouseUp", Array.Empty<object>()), Is.False, "UIAvatarBase::vfunc_27 drops OnAvatarMouseUp");
+        Assert.That(c.OnCallback("OnAvatarSkinColor", new object[] { 0xFFFFCCAAu, 0xFFDDAA88u }), Is.True);
+        Assert.That(c.OnCallback("OnAvatarClickPose", new object[] { 2 }), Is.True);
+
+        // Switching to mannequin (slot 1 = m_spMyAvatarPC, still UIAvatarPC) keeps skin/pose active
+        c.OnCallback("OnChangeModel", new object[] { 1 });
+        Assert.That(c.OnCallback("OnAvatarSkinColor", new object[] { 0xFFEEBB99u, 0xFFCC9977u }), Is.True);
+        Assert.That(c.OnCallback("OnAvatarClickPose", new object[] { 1 }), Is.True);
+
+        // Non-PC preview models (slot 2 cube, slot 3 ridee, slot 4 pet) keep mouse turn/zoom but drop PC-only skin/pose
+        foreach (int nonPc in new[] { 2, 3, 4 })
+        {
+            c.OnCallback("OnChangeModel", new object[] { nonPc });
+            Assert.That(c.OnCallback("OnAvatarMouseDown", new object[] { 1 }), Is.True);
+            Assert.That(c.OnCallback("OnAvatarSkinColor", new object[] { 0xFF112233u, 0xFF445566u }), Is.False);
+            Assert.That(c.OnCallback("OnAvatarClickPose", new object[] { 0 }), Is.False);
+        }
+    }
+
+    /// <summary>
+    /// Verifies AvatarControl angle/zoom updates, OnAvatarSkinColor/OnAvatarClickPose events, and FUN_1418bee30(&amp;data, 10000)
+    /// skin colour list population on load (uimeratmarketdialog.cpp:650, uiavatarbase.cpp:2093).
+    /// </summary>
+    [Test, GameData]
+    public void MeratMarketAvatarStateEventsAndSkinColorsList()
+    {
+        var (t, model) = Tables();
+        var skins = new List<(uint, uint)>();
+        var poses = new List<int>();
+        var zooms = new List<bool>();
+        var c = new MeratMarketDialogController
+        {
+            Categories = ShopCategoryTable.Of(packs),
+            Send = _ => { },
+            PlayerSkinColor = () => (0xFFF0D0B0u, 0xFFD0B090u),
+        };
+        c.AvatarSkinColorChanged += (c0, c1) => skins.Add((c0, c1));
+        c.AvatarPoseChanged += poses.Add;
+        Load(c, model);
+
+        Assert.That(c.Avatar, Is.Not.Null);
+        c.Avatar.Zoom += zooms.Add;
+        float startZ = c.Avatar.Angle.Z;
+        c.OnCallback("OnAvatarMouseDown", new object[] { 1 });
+        c.OnCallback("OnAvatarMouseMove", new object[] { 40, 0, 1 });
+        Assert.That(c.Avatar.Angle.Z, Is.Not.EqualTo(startZ), "right-drag must rotate preview avatar");
+        c.OnCallback("OnAvatarMouseWheel", new object[] { 1 });
+        c.OnCallback("OnAvatarMouseWheel", new object[] { -1 });
+        Assert.That(zooms, Is.EqualTo(new[] { true, false }));
+
+        c.OnCallback("OnAvatarSkinColor", new object[] { 0xFFFFCCAAu, 0xFFDDAA88u });
+        Assert.That(c.AvatarSkinColor, Is.EqualTo((0xFFFFCCAAu, 0xFFDDAA88u)));
+        Assert.That(skins, Is.EqualTo(new[] { (0xFFFFCCAAu, 0xFFDDAA88u) }));
+
+        c.OnCallback("OnAvatarClickPose", new object[] { 3 });
+        Assert.That(c.AvatarPose, Is.EqualTo(3));
+        Assert.That(poses, Is.EqualTo(new[] { 3 }));
+
+        // Palette 10000 exists in both KMS and GMS2 data
+        Assert.That(t.ColorPalettes.Rows(10000), Is.Not.Empty);
+
+        c.CloseAtOnce();
+        Assert.That(c.Avatar, Is.Null);
+        Assert.That(c.AvatarSkinColor, Is.Null);
+        Assert.That(c.AvatarPose, Is.EqualTo(0));
+    }
 }

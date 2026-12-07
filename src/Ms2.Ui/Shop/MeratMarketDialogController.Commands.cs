@@ -72,8 +72,22 @@ public sealed partial class MeratMarketDialogController
     public readonly Dictionary<int, (Item Item, MeratProduct Product, long SellerId)> PreviewEquip = new();
     /// <summary>Optional avatar preview helper (same ItemPreview dressing used by ShopController.Avatar.cs).</summary>
     public ShopAvatarPreview AvatarPreview { get; private set; }
+    /// <summary>UIAvatarPC::vfunc_1's CLimitCharRotate; null: no limit.</summary>
+    public AvatarRotateLimit RotateLimit;
+    /// <summary>Local player's skin colours as packed ARGB words (Float3ToArgb @0x141b6df90) for FUN_1418bee30(&amp;data, 10000).</summary>
+    public Func<(uint Color0, uint Color1)?> PlayerSkinColor = () => null;
+    /// <summary>Active preview avatar turn and zoom control (UIAvatarBase::vfunc_27 @0x1418b9390); null while closed.</summary>
+    public AvatarControl Avatar { get; private set; }
+    /// <summary>Selected preview skin colour pair from OnAvatarSkinColor (UIAvatarPC::vfunc_27 @0x1418bac20); null before selection.</summary>
+    public (uint Color0, uint Color1)? AvatarSkinColor { get; private set; }
+    /// <summary>Selected preview pose index from OnAvatarClickPose (UIAvatarPC::SetPose @0x1418bd860).</summary>
+    public int AvatarPose { get; private set; }
     /// <summary>Raised when preview items or active model change so HUD AvatarView refreshes.</summary>
     public event Action PreviewChanged;
+    /// <summary>Raised on OnAvatarSkinColor (color0, color1) for PC avatar slots (models 0 and 1).</summary>
+    public event Action<uint, uint> AvatarSkinColorChanged;
+    /// <summary>Raised on OnAvatarClickPose (pose index) for PC avatar slots (models 0 and 1).</summary>
+    public event Action<int> AvatarPoseChanged;
 
     MeratRowEnv RowEnv() => new() { Model = Model, Now = Buyer.ServerTime(), SalePrice = SalePrice };
     string Common(int id, params object[] args) => ClientFormat.Format(Model?.Tables.Common(id) ?? "", args);
@@ -303,11 +317,33 @@ public sealed partial class MeratMarketDialogController
     /// <summary>True when the host invokes loadRenderTarget once after attaching ImageLookup (avoids a duplicate call in InitAvatars).</summary>
     public bool DeferRenderTargetLoad;
 
+    /// <summary>FUN_1418bee30 (@0x1418bee30, uiavatarbase.cpp:2093, called from OnLoadComplete uimeratmarketdialog.cpp:650
+    /// with nSkinTable = 10000): populates skinColors from palette 10000 plus the local player's current skin colour.</summary>
+    List<object> BuildSkinColors()
+    {
+        var rows = Model?.Tables.ColorPalettes.Rows(10000);
+        var list = new List<object>((rows?.Count ?? 0) + 1);
+        if (rows != null)
+        {
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var c = rows[i];
+                list.Add(Host.Obj(("color0", c.Ch0), ("color1", c.Ch2), ("realColor", c.Visible), ("visibleColor", c.Visible)));
+            }
+        }
+        if (PlayerSkinColor?.Invoke() is { } own)
+            list.Add(Host.Obj(("color0", own.Color0), ("color1", own.Color1), ("realColor", own.Color0), ("visibleColor", own.Color0)));
+        return list;
+    }
+
     /// <summary>InitAvatars (@0x1412f7e40, uimeratmarketdialog.cpp:2611): initializes preview model state (slot 0 = my PC).</summary>
     void InitAvatars()
     {
         ModelIndex = 0;
         PreviewColoring = false;
+        AvatarSkinColor = null;
+        AvatarPose = 0;
+        Avatar = new AvatarControl(RotateLimit ?? new AvatarRotateLimit(0, 360), 0, 0, AvatarControl.PlayerStartZ);
         AvatarPreview = new ShopAvatarPreview(Model?.Tables.ItemModels) { Gender = PlayerGender, Now = Buyer.ServerTime };
         if (!DeferRenderTargetLoad && Host?.Entity != null) Host.Invoke(Host.Entity, "loadRenderTarget");
     }
@@ -320,6 +356,46 @@ public sealed partial class MeratMarketDialogController
         PreviewEquip.Clear();
         AvatarPreview?.ShowMyEquip();
         AvatarPreview = null;
+        Avatar = null;
+        AvatarSkinColor = null;
+        AvatarPose = 0;
+    }
+
+    /// <summary>
+    /// UIMeratMarketDialog::vfunc_28 (@0x1412ea0e0, uimeratmarketdialog.cpp:715) -> m_spAvatar->vfunc_27:
+    /// UIAvatarBase::vfunc_27 (@0x1418b9390, uiavatarbase.cpp:513) handles OnAvatarMouseDown, OnAvatarMouseWheel,
+    /// OnAvatarMouseMove (drops OnAvatarMouseUp); UIAvatarPC::vfunc_27 (@0x1418bac20, uiavatarbase.cpp:986) handles
+    /// OnAvatarSkinColor (:990) and OnAvatarClickPose (:1001) when the active preview avatar is a UIAvatarPC
+    /// (InitAvatars uimeratmarketdialog.cpp:2624,2647: slots 0 = m_spAvatarPC and 1 = m_spMyAvatarPC).
+    /// </summary>
+    bool HandleAvatarCallback(string name, object[] args)
+    {
+        if (Avatar == null || !name.StartsWith("OnAvatar", StringComparison.OrdinalIgnoreCase)) return false;
+        var a = args ?? Array.Empty<object>();
+        if (Avatar.OnCallback(name, a)) return true;
+        if (ModelIndex is not (0 or 1)) return false;
+        if (name.Equals("OnAvatarSkinColor", StringComparison.OrdinalIgnoreCase))
+        {
+            if (a.Length >= 2)
+            {
+                uint c0 = (uint)Rt.ToNumber(a[0]);
+                uint c1 = (uint)Rt.ToNumber(a[1]);
+                AvatarSkinColor = (c0, c1);
+                AvatarSkinColorChanged?.Invoke(c0, c1);
+            }
+            return true;
+        }
+        if (name.Equals("OnAvatarClickPose", StringComparison.OrdinalIgnoreCase))
+        {
+            if (a.Length >= 1)
+            {
+                int pose = (int)Rt.ToNumber(a[0]);
+                AvatarPose = pose;
+                if (pose >= 0) AvatarPoseChanged?.Invoke(pose);
+            }
+            return true;
+        }
+        return false;
     }
 
     void OnChangeModel(object[] args)

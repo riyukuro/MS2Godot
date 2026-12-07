@@ -26,7 +26,7 @@ public static class PlayerLook
     /// none of the command line's or the flow's overrides.
     /// </summary>
     public static (Node3D visual, AnimationPlayer anim, ModelData body, string bodyDir) Build(ModelBuilder builder, PackSet packs,
-        Func<IReadOnlyList<EquipItem>, IReadOnlyList<EquipItem>> dress = null, CharacterLook other = null)
+        Func<IReadOnlyList<EquipItem>, IReadOnlyList<EquipItem>> dress = null, CharacterLook other = null, SkinColor? skinOverride = null)
     {
         int gender = 1, job = 10, skinRow = 0;
         var rows = new Dictionary<string, int>();
@@ -65,6 +65,7 @@ public static class PlayerLook
                     OfflineWorn = items; OfflineGender = gender; OfflineJob = job;
                 }
                 if (dress != null) items = dress(items);
+                if (skinOverride != null) skin = skinOverride;
                 var equip = new EquipApplier(packs, builder) { Palettes = palettes };
                 equip.Apply(visual, md, gender, items, skin?.Primary, skin?.Secondary);
                 visual.SetMeta(FaceTexture.FaceItemMeta, equip.FaceItem(visual));

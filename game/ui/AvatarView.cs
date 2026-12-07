@@ -46,6 +46,8 @@ public sealed partial class AvatarView : Node
     object dressedWith;
     Ms2.Net.Packets.MyCharacter me;
     Ms2Godot.Net.CharacterLook otherLook;
+    Ms2.Net.Packets.SkinColor? skinOverride;
+    int currentPose;
     AnimationPlayer anim;
     ModelBuilder builder;
     ModelData md;
@@ -151,7 +153,7 @@ public sealed partial class AvatarView : Node
     void Dress(PackSet packs, string nifXml)
     {
         builder = ModelBuilder.Ui(packs, nifXml);
-        (var visual, anim, md, bodyDir) = Look.PlayerLook.Build(builder, packs, dress, otherLook);
+        (var visual, anim, md, bodyDir) = Look.PlayerLook.Build(builder, packs, dress, otherLook, skinOverride);
         copy = visual;
         copy.Visible = !modelHidden;
         emotion = null; anims = null; face = null; faceGroup = null; playing = null;
@@ -181,6 +183,7 @@ public sealed partial class AvatarView : Node
                 Dress(packs, nifXml);
                 old?.QueueFree();
                 Turn();
+                if (currentPose != 0) ApplyPose(currentPose);
             }
             catch (Exception ex) { GD.PushWarning("avatar view: refresh: " + ex.Message); }
         }).CallDeferred();
@@ -315,6 +318,42 @@ public sealed partial class AvatarView : Node
         face?.SetBattle(true, Ms);
         string held = rig != null && Ms2.Ui.Items.WeaponStance.HoldsWeapons(true, true, rig.RightHand) ? rig.Prefix : "";
         if (Ms2.Ui.Items.WeaponStance.WinPose(held, n => anims.Sequence(n, false) != null) is { } pose) PlaySequence(pose, false);
+    }
+
+    /// <summary>UIAvatarPC::FUN_1418bca10 (@0x1418bca10, uiavatarbase.cpp:997,1407) with FUN_141b6dea0 (@0x141b6dea0,
+    /// util.cpp:245): applies the preview skin colours (packed ARGB 0xAARRGGBB) and rebuilds the preview copy.</summary>
+    public void SetSkinColor(uint color0, uint color1)
+    {
+        var primary = new Ms2.Net.Packets.Rgba((byte)color0, (byte)(color0 >> 8), (byte)(color0 >> 16), 0xFF);
+        var secondary = new Ms2.Net.Packets.Rgba((byte)color1, (byte)(color1 >> 8), (byte)(color1 >> 16), 0xFF);
+        skinOverride = new Ms2.Net.Packets.SkinColor(primary, secondary);
+        Refresh();
+    }
+
+    /// <summary>UIAvatarPC::SetPose / ApplyPose (@0x1418bd860 / @0x1418bcd80, uiavatarbase.cpp:1007,1471,1683;
+    /// FUN_1418bca60 :1416; StateIdle stateidle.cpp:405): 0 = Idle_A, 1 = Idle_B, 2 = battle/win pose (state 0xe, 0x55),
+    /// 3 = Emotion_MusicStart_A (state 1, 0x16).</summary>
+    public void SetPose(int pose)
+    {
+        if (pose < 0) return;
+        currentPose = pose;
+        ApplyPose(pose);
+    }
+
+    void ApplyPose(int pose)
+    {
+        if (copy == null || anim == null) return;
+        if (pose == 2) { PlayWinPose(); return; }
+        var rig = Ms2Godot.Net.EquipApplier.RigOf(copy);
+        rig?.SetState(false, false);
+        face?.SetBattle(false, Ms);
+        if (pose == 1 || pose == 3)
+        {
+            anims ??= Movement.ActionAnims.Body(packs, builder, md, anim, bodyDir);
+            string seq = pose == 1 ? "Idle_B" : "Emotion_MusicStart_A";
+            if (PlaySequence(seq, true) != null) return;
+        }
+        if (anim.HasAnimation("idle")) { anim.Play("idle"); playing = "idle"; }
     }
 
     /// <summary>PCBase::PlayAnimation(name, 1, bForce, false) on the avatar: the kf's own cycle, from its start; without bForce
