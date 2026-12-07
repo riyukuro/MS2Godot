@@ -1386,23 +1386,28 @@ namespace Ms2.Avm2.Flash
         /// the level (the Stage). Points stay in stage coordinates here (the client hands each object a point in its
         /// parent's space). The topmost-level objects are taken in display-list order; the client keeps them in the order
         /// they were made topmost. IsFocusAllowed (focus groups per controller) is not modelled: one controller, all allowed.
+        /// The client keeps a list of them (TopmostLevelCharacters, :3336); here they are looked for in the tree, and only
+        /// when some object has a topmost level (no movie sets one, so a mouse move walks the tree once).
         /// </summary>
         readonly List<AsDisplayObject> topmostLevels = new();
 
         public AsInteractiveObject GetTopMostEntity(double x, double y, bool testAll, AsDisplayObject ignoreMC)
         {
-            var topmost = topmostLevels;
-            topmost.Clear();
-            void Collect(AsDisplayObject o)
+            if (AsDisplayObject.TopmostLevelCount > 0)
             {
-                if (o.TopmostLevel > 0 && o != Stage) topmost.Add(o);
-                if (o is AsContainer c) foreach (var k in c.Children) Collect(k);
-            }
-            Collect(Stage);
-            for (int i = topmost.Count - 1; i >= 0; i--)
-            {
-                var d = topMostDescr.Set(ignoreMC, testAll);
-                if (TopMostMouseEntity(topmost[i], x, y, d) == TopMostResult.Found) return d.Result;
+                var topmost = topmostLevels;
+                topmost.Clear();
+                void Collect(AsDisplayObject o)
+                {
+                    if (o.TopmostLevel > 0 && o != Stage) topmost.Add(o);
+                    if (o is AsContainer c) foreach (var k in c.Children) Collect(k);
+                }
+                Collect(Stage);
+                for (int i = topmost.Count - 1; i >= 0; i--)
+                {
+                    var d = topMostDescr.Set(ignoreMC, testAll);
+                    if (TopMostMouseEntity(topmost[i], x, y, d) == TopMostResult.Found) return d.Result;
+                }
             }
             var ld = topMostDescr.Set(ignoreMC, testAll);
             return TopMostMouseEntity(Stage, x, y, ld) == TopMostResult.Found ? ld.Result : null;
@@ -1765,11 +1770,11 @@ namespace Ms2.Avm2.Flash
         /// highlight over its item slot leaves the click to the slot and a disabled button leaves it to the sibling under it;
         /// a shape from the movie data is never the result itself (ShapeObject::GetTopMostMouseEntity, sfr_as3_18.cpp:3452
         /// returns Continue), so an interactive child under a row's drawn frame takes the click (:381-385, :451). When the
-        /// walk finds no entity but the point is on something the movie draws, the stage takes the event (activeEntitySafe,
-        /// sfr_as3_17.cpp:7265); off everything, null.
+        /// walk finds no entity the result is null, as the client's top-most entity (MovieImpl::ProcessMouse, :3621): no hover
+        /// on the stage; the events that need a target take the stage then (activeEntitySafe / topmostEntitySafe,
+        /// sfr_as3_17.cpp:7265, in <see cref="MouseButton"/> and <see cref="MouseMove"/>).
         /// </summary>
-        public AsInteractiveObject MouseTarget(double x, double y)
-            => GetTopMostEntity(x, y, true, null) ?? (TopMost(x, y, true) != null ? Stage : null);
+        public AsInteractiveObject MouseTarget(double x, double y) => GetTopMostEntity(x, y, true, null);
 
         AsInteractiveObject over;
         /// <summary>MouseState::IsMouseInsideEntityLast (sfr_as3_17.cpp:7038-7069, :7246, :7271): whether a release notes the

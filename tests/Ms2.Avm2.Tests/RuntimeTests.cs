@@ -1044,6 +1044,22 @@ public class RuntimeTests
     }
 
     [Test]
+    public void ASimpleButtonWithoutAHitStateTakesNoMouse()
+    {
+        // Button::GetTopMostMouseEntity (sfr_gfx_05c.cpp:241) tests only the hit state; without one nothing is found and the mouse state's
+        // top-most entity stays NULL (MovieImpl::GetTopMostEntity, sfr_gfx_01i.cpp:3317, :3621): no hover on the stage.
+        var (rt, p) = Empty();
+        var b = (AsSimpleButton)rt.GetClass("flash.display.SimpleButton").Construct();
+        var up = (AsShape)rt.GetClass("flash.display.Shape").Construct();
+        up.graphics.beginFill(0); up.graphics.drawRect(0, 0, 100, 30);
+        b.upState = up;
+        p.Stage.addChild(b);
+        Assert.That(p.MouseTarget(50, 15), Is.Null, "up state drawn, no hit state");
+        b.hitTestState = up;
+        Assert.That(p.MouseTarget(50, 15), Is.SameAs(b), "with a hit state");
+    }
+
+    [Test]
     public void DropTargetIsTheTopmostEntityUnderTheMouseOtherThanTheDraggedSprite()
     {
         // Sprite::dropTargetGet -> MovieImpl::GetTopMostEntity(mouse, 0, testAll true, ignore the dragged sprite)

@@ -137,7 +137,22 @@ public class AsDisplayObject : AsEventDispatcher
     public bool ExecutionAborted;
     /// <summary>Free slot for the renderer (its node for this object).</summary>
     public object Tag;
-    public int TopmostLevel { get => rare?.TopmostLevel ?? 0; set { if (value != 0 || rare != null) Rare.TopmostLevel = value; } }
+    public int TopmostLevel
+    {
+        get => rare?.TopmostLevel ?? 0;
+        set
+        {
+            var old = TopmostLevel;
+            if (old == value) return;
+            Rare.TopmostLevel = value;
+            if (old == 0) System.Threading.Interlocked.Increment(ref topmostLevelCount);
+            else if (value == 0) System.Threading.Interlocked.Decrement(ref topmostLevelCount);
+        }
+    }
+    static int topmostLevelCount;
+    /// <summary>How many objects (of every movie) have a topmost level: none lets the mouse walk skip looking for them. An object
+    /// dropped while it has one keeps the count up, which only costs that look.</summary>
+    internal static int TopmostLevelCount => System.Threading.Volatile.Read(ref topmostLevelCount);
 
     [AsCtor] void Ctor(object[] a) { }
 
