@@ -425,7 +425,7 @@ public sealed class DungeonRoomInfoPanel
     /// <summary>
     /// RefreshFindHelper (@0x1412b0110, :799): hides the helper widgets, shows the clear count of a single-round room, then, with
     /// feature 0x93: the find helper button and status for a beginner, the change-to-expert button, the helper coin info, and the find
-    /// member button of the helper room (1004); m_dungeonHelpEvent shows while <see cref="DungeonRoomHooks.HelperBonus"/> is not 0 (:841, an unsigned test).
+    /// member button of the helper room (1004) with the helper reward count, both only when the helper reward is claimable (:838-860); m_dungeonHelpEvent shows while <see cref="DungeonRoomHooks.HelperBonus"/> is not 0 (:841, an unsigned test).
     /// </summary>
     void RefreshFindHelper()
     {
@@ -451,15 +451,16 @@ public sealed class DungeonRoomInfoPanel
         {
             Show(helpCoinInfo, true);
             Show(helpEvent, Hooks.HelperBonus?.Invoke() is int bonus && bonus != 0);   // (unsigned)GetBonus() > 0: any bonus but 0
+            // the find member button and the helper reward count belong to the claimable branch only (:843-860)
+            var helperRoom = owner.Table.GetRoom1004();
+            if (helperRoom == null) return;
+            Show(findMember, true);
+            tooltips["m_findMemberButton"] = F("s_dungeonRoom_findMember_button_tooltip", (int) helperRoom.RewardCount);
+            var rewardCount = Host.Child("rewardCount", helpCoinInfo);
+            SetHtml(rewardCount, F("s_dungeonRoom_helper_reward_count", WeeklyRewardCountText(0x3eb)));
+            var icon = Host.Child("m_dungeonHelperIcon", helpCoinInfo);
+            if (icon != null && rewardCount != null) SetPos(icon, (int) (Num(rewardCount, "x") + Num(Field(rewardCount), "textWidth") + 10), 0);
         }
-        var helperRoom = owner.Table.GetRoom1004();
-        if (helperRoom == null) return;
-        Show(findMember, true);
-        tooltips["m_findMemberButton"] = F("s_dungeonRoom_findMember_button_tooltip", (int) helperRoom.RewardCount);
-        var rewardCount = Host.Child("rewardCount", helpCoinInfo);
-        SetHtml(rewardCount, F("s_dungeonRoom_helper_reward_count", WeeklyRewardCountText(0x3eb)));
-        var icon = Host.Child("m_dungeonHelperIcon", helpCoinInfo);
-        if (icon != null && rewardCount != null) SetPos(icon, (int) (Num(rewardCount, "x") + Num(Field(rewardCount), "textWidth") + 10), 0);
     }
 
     // ---- enter buttons ----

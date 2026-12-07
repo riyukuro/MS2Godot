@@ -689,6 +689,26 @@ public class DungeonRoomPanelTests
 
     [Test]
     [GameData]
+    public void TheFindMemberButtonShowsOnlyWithTheHelperRewardClaimable()
+    {
+        // RefreshFindHelper (uidungeonroomdialog.cpp:838-860): the find member button and the helper reward count sit in the claimable
+        // branch; a beginner (not claimable) gets the find helper button and no find member button
+        var room = Room(r => r.GroupType > 0 && r.DungeonHelperRequireClearCount > 0 && r.DungeonHelperRequireClearCount < 200, "a helper reward room");
+        int need = room.DungeonHelperRequireClearCount;
+        var beginner = Make(room, before: x => x.Model.Features.Add(0x93));
+        Assert.That(Visible(beginner, Child(beginner, "m_findHelperButton")), Is.True, "the beginner branch ran");
+        Assert.That(Visible(beginner, Child(beginner, "m_findMemberButton")), Is.False, "no find member for a beginner");
+        var claimable = Make(room, before: x =>
+        {
+            x.Model.Features.Add(0x93);
+            AddRecord(x, Rec(room.Id) with { TotalClears = need, Flags = 1 });
+        });
+        Assert.That(Visible(claimable, Child(claimable, "m_helpCoinInfo")), Is.True, "the reward is claimable");
+        Assert.That(Visible(claimable, Child(claimable, "m_findMemberButton")), Is.True, "find member in the claimable branch");
+    }
+
+    [Test]
+    [GameData]
     public void FindHelperNeedsTheLeaderAndRoomInThePartyAndSendsItsRoom()
     {
         var room = Room(r => r.GroupType > 0 && r.MaxUserCount > 1, "a party room");
