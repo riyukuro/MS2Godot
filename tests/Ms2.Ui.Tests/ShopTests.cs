@@ -1677,6 +1677,31 @@ public class ShopTests
 
     [Test]
     [GameData]
+    public void ItemCurrencyIsCountedAtTheCurrencyItemsRankNotTheProductsRank()
+    {
+        // CNpcShopProductCli::GetMaxAffordableCount (npcshopproductbase.cpp:465): count(currency id, GetItemRank(currency id)).
+        Packs();
+        var model = NewModel();
+        var (h, c) = Load(model);
+        model.Tables.Items.Get(20000028).Rank = 3;      // the currency item's rank
+        var productItem = model.Tables.Items.Get(20000029);
+        productItem.Rank = 1;                           // a different rank on the product
+        var inv = new List<EquipItem>
+        {
+            new() { Id = 20000028, Uid = 11L, Amount = 12, Rarity = 3 },
+            new() { Id = 20000028, Uid = 12L, Amount = 5, Rarity = 1 },
+        };
+        c.BindLiveState(() => null, () => null, () => null, () => null, () => inv, () => 0L, model.Tables.Items);
+        var prod = new ShopController.Product
+        {
+            Record = new ShopProduct { Serial = 51, ItemId = 20000029, Currency = 1, CurrencyItemId = 20000028, Price = 2, Bundle = 1 },
+            Item = Item.Create(model.Tables.Items, 20000029, 1),
+        };
+        Assert.That(c.MaxAffordableCount(prod), Is.EqualTo(6), "12 owned at the currency's rank / price 2; the 5 of another rank do not count");
+    }
+
+    [Test]
+    [GameData]
     public void BindLiveStateWiresGuildFundTagCountSummonedPetPlayingScoreAndGates()
     {
         Packs();

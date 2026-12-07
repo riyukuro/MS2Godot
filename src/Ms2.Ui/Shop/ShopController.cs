@@ -218,8 +218,8 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         Func<long> characterId = null,
         Func<long> serverTime = null)
     {
-        // FUN_140a5f180(id, 0) (uishopdialog.cpp:866, :2126): the items the character can use (PC::CanUseItem)
-        ItemCount = (id, _) => InventoryCount.ById(items?.Invoke(), itemTable, id, 0, characterId?.Invoke() ?? 0, serverTime?.Invoke() ?? 0);
+        // FUN_140a5f180(id, rank) (uishopdialog.cpp:866, :2126): the items the character can use (PC::CanUseItem), any rarity when rank is 0
+        ItemCount = (id, rank) => InventoryCount.ById(items?.Invoke(), itemTable, id, rank, characterId?.Invoke() ?? 0, serverTime?.Invoke() ?? 0);
         ItemTagCount = tag => CountItemsByTag(items?.Invoke(), itemTable, tag, itemUseError);
         GuildFund = () => guilds?.Invoke()?.Info?.Fund ?? 0;
         IsInGuild = () => guilds?.Invoke()?.InGuild ?? false;
@@ -1912,7 +1912,7 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         if (price <= 0) return 1;
         int maxBuy = MaxBuyCount(p);
         long have = p.Record.Currency == 1
-            ? (p.Record.CurrencyItemTag != 0 ? ItemTagCount(p.Record.CurrencyItemTag) : ItemCount(p.Record.CurrencyItemId, p.Item?.Data?.Rank ?? 0))
+            ? (p.Record.CurrencyItemTag != 0 ? ItemTagCount(p.Record.CurrencyItemTag) : ItemCount(p.Record.CurrencyItemId, Model?.Tables?.Items is { } tbl ? ItemTooltip.ItemRank(tbl, p.Record.CurrencyItemId) : 0))   // GetItemRank(m_8c): the currency item's rank, not the product's
             : GetCurrencyAmount(CurrencyOf(p.Record.Currency), price, p.Record.CurrencyItemId);
         long afford = have / price;
         return (int)(afford < maxBuy ? afford : maxBuy);
