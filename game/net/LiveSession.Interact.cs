@@ -859,6 +859,14 @@ public partial class LiveSession
         if (game != null) Send(new CraftModeStartRequest(1, new CubeItemInfo { ItemId = itemId, InstanceId = uid, Count = 1 }));
     }
 
+    /// <summary>RequestCube mode 1 (<see cref="CubeCraftItemRequest"/>) for <paramref name="itemId"/> after the palette has opened.</summary>
+    public void SendCraftSelect(int itemId)
+    {
+        long uid = 0;
+        foreach (var (u, id) in StoredFurnishing) if (id == itemId) { uid = u; break; }
+        if (game != null) Send(new CubeCraftItemRequest(new CubeItemInfo { ItemId = itemId, InstanceId = uid, Count = 1 }));
+    }
+
     /// <summary>MyPC::FUN_14152feb0 (@0x14152feb0, mypc.cpp:4151-4191) with mode 1 and no palette ask (the home menu's build mode,
     /// <see cref="HomeMenuHost.EnterCraftMode"/>): nothing for a dead pc (:4153-4154 returns 0 for modes 1 and 2); RequestSetCraftMode 1 with the palette's first cube
     /// (the first furnishing storage stack here: the palette's holder lives with its dialog, which opens only in the cube mode), or without a cube (u8 0) when there is none.

@@ -4033,7 +4033,12 @@ public partial class LiveSession
                 (int, int, int)? cell = a.Length == 4 ? (int.Parse(a[1]), int.Parse(a[2]), int.Parse(a[3])) : null;
                 live.SendCraftModeStart(itemId);
                 await until(() => live.CubeCraft.InCubeMode, 60 * 10); await frames(60);
-                Check($"the build mode with item {itemId} (cube mode {live.CubeCraft.CubeMode}, uid {live.CubeCraft.Current?.Item?.InstanceId ?? 0})", live.CubeCraft.InCubeMode);
+                if (live.CubeCraft.Current?.Item?.ItemId != itemId)
+                {
+                    live.SendCraftSelect(itemId);
+                    await until(() => live.CubeCraft.Current?.Item?.ItemId == itemId, 60 * 5);
+                }
+                Check($"the build mode with item {itemId} (cube mode {live.CubeCraft.CubeMode}, item {live.CubeCraft.Current?.Item?.ItemId ?? 0}, uid {live.CubeCraft.Current?.Item?.InstanceId ?? 0})", live.CubeCraft.InCubeMode && live.CubeCraft.Current?.Item?.ItemId == itemId);
                 int key = live.PlaceHeldCube(cell);
                 GD.Print($"live: combat {step}: place sent on cell 0x{key:x}");
                 await frames(180);
