@@ -1535,7 +1535,7 @@ namespace Ms2.Avm2.Flash
                         if (holder != null && ActsAsButton(holder)) { d.Result = holder; return TopMostResult.Found; }
                         // AS3: the hit area does not count when a child interactive object was hit
                         if (c is AsSprite { HitAreaObject: { } ha } && (d.Result == null || d.Result == c))
-                            return TopMostMouseEntity(ha, gx, gy, d);
+                            return HitAreaTopMost(c, ha, gx, gy, d);
                     }
                     if (te == TopMostResult.Found && d.TestAll) return te;
                 }
@@ -1573,11 +1573,23 @@ namespace Ms2.Avm2.Flash
             if (sp.HitAreaObject is { } ha)
             {
                 if (d.Result == null || d.Result == sp || d.Result is not AsInteractiveObject)
-                    return TopMostMouseEntity(ha, gx, gy, d);
+                    return HitAreaTopMost(sp, ha, gx, gy, d);
                 return res;
             }
             d.Result = sp;
             return TopMostResult.Found;
+        }
+
+        /// <summary>
+        /// The hit area's walk for a hit in its holder (sfr_gfx_06d.cpp:423-425, sfr_gfx_05b.cpp:1389-1390). A hit area that
+        /// is the holder itself or holds it (a dropdown sets its own child's hitArea to itself) is already being walked: its
+        /// visibility, bounds and masks passed and the holder inside it was hit, so the holder takes the hit; walking the area
+        /// again would come back here without end.
+        /// </summary>
+        TopMostResult HitAreaTopMost(AsContainer holder, AsDisplayObject ha, double gx, double gy, TopMostDescr d)
+        {
+            if (ha == holder || IsAncestorOf(ha, holder)) { d.Result = holder; return TopMostResult.Found; }
+            return TopMostMouseEntity(ha, gx, gy, d);
         }
 
         /// <summary>

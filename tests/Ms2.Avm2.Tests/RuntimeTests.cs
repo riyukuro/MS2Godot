@@ -1041,6 +1041,18 @@ public class RuntimeTests
         Assert.That(p.MouseTarget(250, 15), Is.Null, "outside the dropdown");
         panel.mouseChildren = false;
         Assert.That(p.MouseTarget(50, 15), Is.SameAs(panel), "a parent with mouseChildren off takes it");
+        panel.mouseChildren = true;
+        // the holder's own drawing under the point: the walk is already inside its hit area (an ancestor), so the holder
+        // takes the hit without walking the area again
+        dummy.graphics.beginFill(0); dummy.graphics.drawRect(0, 0, 50, 20);
+        Assert.That(p.MouseTarget(20, 10), Is.SameAs(dummy), "a drawn holder inside its own hit area");
+        var self = (AsSprite)rt.GetClass("flash.display.Sprite").Construct();
+        self.graphics.beginFill(0); self.graphics.drawRect(0, 0, 40, 40);
+        self.buttonMode = true;
+        self.x = 300;
+        self.hitArea = self;
+        p.Stage.addChild(self);
+        Assert.That(p.MouseTarget(320, 20), Is.SameAs(self), "a sprite that is its own hit area");
     }
 
     [Test]
