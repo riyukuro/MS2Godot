@@ -188,4 +188,13 @@ public class HomeAccessPacketTests {
         Assert.That(Bytes(new HomePasswordCloseRequest("c1")), Is.EqualTo(B(w => { w.WriteByte(7); w.WriteUnicodeString("c1"); })));
         Assert.That(Bytes(new HomeSummonRequest("c1", "Mira")), Is.EqualTo(B(w => { w.WriteByte(0x1e); w.WriteUnicodeString("c1"); w.WriteUnicodeString("Mira"); })));
     }
+
+    /// <summary>GMS2's password dialog close (@0x140a08f80) writes mode 6 (0x140a08fc8); KMS keeps 7.</summary>
+    [Test] public void TheGms2PasswordCloseIsModeSix() {
+        var p = new HomePasswordCloseRequest("c1");
+        var w = new ByteWriter(); p.Write(w, ProtocolProfile.Gms2);
+        Assert.That(w.Buffer.AsSpan(0, w.Length).ToArray(), Is.EqualTo(B(x => { x.WriteByte(6); x.WriteUnicodeString("c1"); })));
+        var k = new ByteWriter(); p.Write(k, ProtocolProfile.Kms2525);
+        Assert.That(k.Buffer.AsSpan(0, k.Length).ToArray(), Is.EqualTo(Bytes(p)));
+    }
 }

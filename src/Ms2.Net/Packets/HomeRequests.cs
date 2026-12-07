@@ -246,10 +246,12 @@ public sealed record HomePasswordRequest(byte Mode, string Password) : IOutPacke
 }
 
 /// <summary>UIHomePasswordDialog::vfunc_67 (@0x1412c8d30, uihomepassworddialog.cpp:71-78), the dialog's close: FunctionCube u8 7 and
-/// the cube id the server named (SetPassword, WriteUnicodeStringA).</summary>
-public sealed record HomePasswordCloseRequest(string CubeId) : IOutPacket {
+/// the cube id the server named (SetPassword, WriteUnicodeStringA). GMS2 (@0x140a08f80) writes mode 6 (`mov byte [rax],6` at
+/// 0x140a08fc8) before the same string.</summary>
+public sealed record HomePasswordCloseRequest(string CubeId) : IProfileOutPacket {
     public Outbound Op => Outbound.FunctionCube;
-    public void Write(ByteWriter w) { w.WriteByte(7); w.WriteUnicodeString(CubeId ?? ""); }
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(ByteWriter w, ProtocolProfile profile) { w.WriteByte((byte) (profile.IsGms2 ? 6 : 7)); w.WriteUnicodeString(CubeId ?? ""); }
 }
 
 /// <summary>UIHomeSummonDialog::Summon (@0x141299be0, unit_141299650_uihomesummondialog.cpp:121-143) for a name of 2+ characters:
