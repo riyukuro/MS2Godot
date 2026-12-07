@@ -23,6 +23,16 @@ public sealed class KfAnimation
     /// NiAlphaController::Update writes the value with NiMaterialProperty::SetAlpha, in place of the nif's stored alpha.
     /// </summary>
     public Dictionary<string, Func<double, double>> MaterialAlpha = new(StringComparer.Ordinal);
+    /// <summary>
+    /// The texture index the sequence's NiFlipController evaluators give, by the name of the object that holds the
+    /// NiTexturingProperty and the map the bound controller sets (the evaluator's Controller ID: GetCtlrID is the affected
+    /// map as a number, NiFlipController.cpp:243-251; 0 base, 2 detail, 4 glow). The pose handler binds each to that
+    /// object's NiFlipController with that ID (NiMultiTargetPoseHandler::AddInterpControllerInfos,
+    /// NiMultiTargetPoseHandler.cpp:1056; FillInfo, :1176-1183), and NiFlipController::UpdateValue sets the map's texture to
+    /// the controller's source (int)(value + 0.01), the last one past the end (NiFlipController.cpp:167-210). The sources are
+    /// the nif's (<see cref="ModelMesh.FlipMaps"/>). Empty for a sequence without one, as most are.
+    /// </summary>
+    public Dictionary<(string Node, int Map), Func<double, double>> TextureFlip = new();
     public List<(double time, string text)> TextKeys = new();
 
     const long Invalid = 0xFFFF;
@@ -38,6 +48,16 @@ public sealed class KfAnimation
         public float[] Time, V;
         public double[] Fwd, Bwd;
         public int Dim;
+        public bool Step;   // step keys (interpolation 5): only the flip path reads them as steps, see StepAt
+    }
+
+    /// <summary>A step key group's value at t: a span holds its first key's value until the next key's time (NiStepFloatKey
+    /// interpolates to key 0 below u = 1).</summary>
+    static double StepAt(Keys k, double t)
+    {
+        var time = k.Time; int last = time.Length - 1, i = 0;
+        while (i < last && t >= time[i + 1]) i++;
+        return k.V[i * k.Dim];
     }
 
     /// <summary>The keyed value at t, written to o (key width; no allocation, the per-frame path).</summary>
@@ -203,6 +223,7 @@ public sealed class KfAnimation
             if (it == 3) tbc.Add(k.Struct("TBC"));
         }
         if (keys == null) return null;
+        keys.Step = it == 5;
         if (it == 3) TbcTangents(keys, tbc);
         return keys;
     }
@@ -413,8 +434,25 @@ public sealed class KfAnimation
     /// null for any other evaluator, or for one without a valid value (no keys and FLT_MAX / -FLT_MAX), which does not update.
     /// </summary>
     public static Func<double, double> MaterialAlphaOf(NifFile kf, NifStruct e)
+        => kf.StrField(e, "Property Type") == "NiMaterialProperty" && kf.StrField(e, "Controller Type") == "NiAlphaController" ? FloatOf(kf, e) : null;
+
+    /// <summary>
+    /// The map an NiFlipController evaluator on an NiTexturingProperty drives (its Controller ID as a number) and its
+    /// value, the texture index (keyed, step keys held to the next key, constant or B-spline); null for any other evaluator,
+    /// one whose ID is no number, or one without a valid value.
+    /// </summary>
+    public static (int Map, Func<double, double> Index)? TextureFlipOf(NifFile kf, NifStruct e)
     {
-        if (kf.StrField(e, "Property Type") != "NiMaterialProperty" || kf.StrField(e, "Controller Type") != "NiAlphaController") return null;
+        if (kf.StrField(e, "Property Type") != "NiTexturingProperty" || kf.StrField(e, "Controller Type") != "NiFlipController") return null;
+        if (!int.TryParse(kf.StrField(e, "Controller ID"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int map)) return null;
+        return FloatOf(kf, e, step: true) is { } f ? (map, f) : null;
+    }
+
+    /// <summary>The value of a float evaluator (keyed, constant or B-spline); null for any other, or for one without a valid
+    /// value (no keys and FLT_MAX / -FLT_MAX), which does not update. With <paramref name="step"/> step keys hold their value
+    /// to the next key (the flip index); without, they are read as linear, as the transform and alpha paths always have.</summary>
+    static Func<double, double> FloatOf(NifFile kf, NifStruct e, bool step = false)
+    {
         var B = kf.Blocks;
         switch (e.Type)
         {
@@ -427,7 +465,8 @@ public sealed class KfAnimation
             {
                 long di = e.IntOr("Data", -1);
                 var keys = di >= 0 ? KeyGroup(B[(int)di].Struct("Data"), Scalar) : null;
-                return keys != null ? t => Lerp1(keys, t) : null;
+                if (keys == null) return null;
+                return step && keys.Step ? t => StepAt(keys, t) : t => Lerp1(keys, t);
             }
             case "NiBSplineFloatEvaluator" or "NiBSplineCompFloatEvaluator":
             {
@@ -453,10 +492,19 @@ public sealed class KfAnimation
         }
     }
 
-    public static KfAnimation Load(NifFile kf)
+    /// <summary>
+    /// Reads one NiSequenceData from <paramref name="kf"/>. When <paramref name="sequenceName"/> is given (the KFM
+    /// sequence's name), picks the sequence of that name as NiActorManager::AddSequenceData (NiActorManager.cpp:293-329) /
+    /// NiSequenceData::CreateSequenceDataFromFile (NiSequenceData.cpp:99-112) does (exact match first, then case-insensitive,
+    /// falling back to the first sequence when absent or unmatched).
+    /// </summary>
+    public static KfAnimation Load(NifFile kf, string sequenceName = null)
     {
         var B = kf.Blocks;
-        var seq = B.First(b => b.Type == "NiSequenceData");
+        var seq = (!string.IsNullOrEmpty(sequenceName)
+            ? B.FirstOrDefault(b => b.Type == "NiSequenceData" && string.Equals(kf.StrField(b, "Name"), sequenceName, StringComparison.Ordinal))
+              ?? B.FirstOrDefault(b => b.Type == "NiSequenceData" && string.Equals(kf.StrField(b, "Name"), sequenceName, StringComparison.OrdinalIgnoreCase))
+            : null) ?? B.First(b => b.Type == "NiSequenceData");
         var anim = new KfAnimation { Name = kf.StrField(seq, "Name"), Duration = seq.Float("Duration"), Cycle = (int)seq.IntOr("Cycle Type", 0) };
         foreach (var ei in seq.Ints("Evaluators"))
         {
@@ -466,6 +514,7 @@ public sealed class KfAnimation
             var ch = ChannelOf(kf, e);
             if (ch != null) anim.Channels[node] = ch;
             else if (MaterialAlphaOf(kf, e) is { } alpha) anim.MaterialAlpha[node] = alpha;
+            else if (TextureFlipOf(kf, e) is { } flip) anim.TextureFlip[(node, flip.Map)] = flip.Index;
         }
         long tki = seq.Int("Text Keys");
         if (tki >= 0)

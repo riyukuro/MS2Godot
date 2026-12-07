@@ -260,6 +260,14 @@ public sealed class ModelMesh
     public string FlipSlot;               // texture slot an NiFlipController cycles (base, dark, ...), or null
     public string[] FlipFrames;           // its source file names, played evenly over FlipPeriod seconds, looping
     public float FlipPeriod;
+    /// <summary>The NiFlipControllers on the mesh's NiTexturingProperty by the map each sets (its affected map: 0 base, 1 dark,
+    /// 2 detail, 3 gloss, 4 glow, ..., NiFlipController.cpp:163-197), those the nif marks manager controlled (flag 0x20, as
+    /// the exporter leaves a controller a kf sequence drives; the pose handler sets it too): their sources, in order, are what a kf
+    /// sequence's flip evaluator indexes (<see cref="KfAnimation.TextureFlip"/>). A sequence binds an evaluator to the
+    /// controller of that type whose GetCtlrID, the affected map as a number (NiFlipController.cpp:230-236), is the
+    /// evaluator's Controller ID (NiMultiTargetPoseHandler::AddInterpControllerInfos, NiMultiTargetPoseHandler.cpp:1079-1131),
+    /// and makes it manager controlled, so its own Update does nothing (:133-136). Null when there is none.</summary>
+    public Dictionary<int, string[]> FlipMaps;
     public List<UvAnim> UvAnims = new();  // NiTextureTransformControllers: translate, rotate or scale of one map
     /// <summary>The active CLAMP NiTextureTransformControllers. Not APP_INIT, so a field model's app time is past their stop
     /// when the field is entered, and each holds its last key: a constant on the map's transform (ModelBuilder).</summary>
@@ -835,6 +843,16 @@ public sealed class ModelData
                 // ChaosLightEffect::AddLayers: any NiTextureTransformController on the glow map, active or not
                 if (cb.Type == "NiTextureTransformController" && cb.IntOr("Shader Map", 0) == 0 && cb.IntOr("Texture Slot", -1) == 4)
                     mesh.GlowMapDriven = true;
+                // a manager-controlled flipbook (flag 0x20, as the exporter leaves the controllers a kf sequence drives):
+                // NiFlipController::Update (NiFlipController.cpp:143-148) returns immediately when manager-controlled, so it
+                // never free-runs on its own clock (do not fall through to FlipSlot/FlipFrames/FlipPeriod)
+                if (cb.Type == "NiFlipController" && (cb.IntOr("Flags", 0) & 0x20) != 0)
+                {
+                    // an empty source stays in its place (null), as the controller's texture array keeps it
+                    var sources = cb.Ints("Sources").Select(x => x >= 0 ? nif.StrField(B[(int)x], "File Name") : null).ToArray();
+                    if (sources.Length > 0) (mesh.FlipMaps ??= new())[(int)cb.IntOr("Texture Slot", -1)] = sources;
+                    continue;
+                }
                 long flags = cb.IntOr("Flags", 0);
                 int cycle = (int)((flags >> 1) & 3);
                 if ((flags & 8) == 0 || cycle is not (0 or 2)) continue;   // inactive, or REVERSE
