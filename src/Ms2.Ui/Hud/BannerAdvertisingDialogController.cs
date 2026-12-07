@@ -45,6 +45,7 @@ public sealed class BannerAdvertisingDialogController : UiController
     public Action HideRequested;
 
     bool loaded;
+    BannerImages subscribedImages;
 
     /// <summary>UIBannerAdvertisingDialog::vfunc_43 (@0x141030fe0, :642-647): anchors bottom-right with (-20, -20).</summary>
     public override void Layout(double stageW, double stageH)
@@ -62,11 +63,38 @@ public sealed class BannerAdvertisingDialogController : UiController
     /// <summary>UIBannerAdvertisingDialog::FUN_141031320 (@0x141031320, :683-688): records link and resolves/requests image.</summary>
     public void SetBanner(string imageUrl, string link)
     {
+        Unsubscribe();
         Link = link ?? "";
         PendingUrl = imageUrl ?? "";
         if (Images == null || string.IsNullOrEmpty(PendingUrl)) return;
+        string cached = Images.CachedPath(PendingUrl);
+        if (cached.Length > 0) { SetImage(cached); return; }
+        if (!BannerImages.IsAllowedUrl(PendingUrl)) return;
+        Subscribe(Images);
         string path = Images.Request(UgcKind, PendingUrl);
-        if (path.Length > 0) SetImage(path);
+        if (path.Length > 0) { Unsubscribe(); SetImage(path); }
+    }
+
+    void OnImageReady(int kind, string url, string path)
+    {
+        if (kind != UgcKind || !string.Equals(url, PendingUrl, StringComparison.Ordinal)) return;
+        Unsubscribe();
+        SetImage(path);
+    }
+
+    void Subscribe(BannerImages src)
+    {
+        if (subscribedImages == src) return;
+        Unsubscribe();
+        subscribedImages = src;
+        subscribedImages.Ready += OnImageReady;
+    }
+
+    void Unsubscribe()
+    {
+        if (subscribedImages == null) return;
+        subscribedImages.Ready -= OnImageReady;
+        subscribedImages = null;
     }
 
     /// <summary>CUgcDownloadBannerAdvertise::ProcessResult (@0x141872f40, ugcmanager_2.cpp:1059-1067): applies downloaded image path.</summary>
@@ -110,14 +138,15 @@ public sealed class BannerAdvertisingDialogController : UiController
         if (RefCount <= 0)
         {
             RefCount = 0;
-            HideRequested?.Invoke();
             Close();
+            HideRequested?.Invoke();
         }
     }
 
-    /// <summary>UIBannerAdvertisingDialog::vfunc_67 (@0x141030fb0, :639): clears RefCount on close.</summary>
+    /// <summary>UIBannerAdvertisingDialog::vfunc_67 (@0x141030fb0, :639): clears RefCount and unsubscribes on close.</summary>
     public override void Close()
     {
+        Unsubscribe();
         loaded = false;
         RefCount = 0;
         if (Host != null) base.Close();

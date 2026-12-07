@@ -249,6 +249,49 @@ public sealed class BannerAdvertisingTests
         Assert.That(clicked, Is.EqualTo("https://example.com/t"));
     }
 
+    [Test, GameData]
+    public void BannerAdvertisingDialog_SubscribesToAsyncReadyUnsubscribesOnCloseAndClosesBeforeHideRequested()
+    {
+        var m = HudTests.Model();
+        const string url1 = "https://cdn.example.com/async1.png";
+        const string url2 = "https://cdn.example.com/async2.png";
+        var store = new AdBannerStore();
+        store.Apply(new BannerList(new[]
+        {
+            new AdBannerData(AdBannerStore.Title, "t1", "title", "link", "https://example.com/t", url1, -1, 100, 300),
+        }));
+        var images = new BannerImages { Exists = _ => false };
+        bool unsubscribedBeforeHide = false;
+        var ctrl = new BannerAdvertisingDialogController
+        {
+            Store = store,
+            Images = images,
+            ServerTime = () => 200,
+        };
+
+        ctrl.AddRefShow();
+        var host = HudTests.Load(ctrl, m);
+        Assert.That(host.RT.Errors, Is.Empty);
+        Assert.That(ctrl.ImagePath, Is.Empty, "uncached banner starts empty until Ready fires");
+
+        images.Completed(BannerAdvertisingDialogController.UgcKind, url1, true);
+        Assert.That(host.RT.Errors, Is.Empty);
+        Assert.That(ctrl.ImagePath, Is.EqualTo(BannerImages.BannerPath(url1)));
+
+        // Re-SetBanner unsubscribes from prior pending URL, and ReleaseHide calls Close() before HideRequested
+        string afterFirst = ctrl.ImagePath;
+        ctrl.HideRequested = () =>
+        {
+            // If Close() ran first, Ready is already unsubscribed before HideRequested unloads the host
+            images.Completed(BannerAdvertisingDialogController.UgcKind, url2, true);
+            unsubscribedBeforeHide = ctrl.ImagePath == afterFirst;
+        };
+        ctrl.SetBanner(url2, "https://example.com/t2");
+        ctrl.ReleaseHide();
+        Assert.That(unsubscribedBeforeHide, Is.True, "Close() must run before HideRequested unloads host");
+        Assert.That(ctrl.ImagePath, Is.EqualTo(afterFirst));
+    }
+
     [Test]
     public void LruCache_ClearEvictsAllEntries()
     {
