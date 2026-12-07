@@ -1756,4 +1756,27 @@ public partial class MeratMarketDialogTests
         Assert.That(errs2.Where(e => !e.Contains("TreeViewDataProvider")), Is.Empty);
         Assert.That(errs, Is.Empty);
     }
+
+    [Test, GameData]
+    public void MarketControllersIdleTickAllocatesZeroBytes()
+    {
+        var (_, model) = Tables();
+        var market = new MeratMarketDialogController { Categories = ShopCategoryTable.Of(packs), Send = _ => { } };
+        Load(market, model);
+        market.Tick();
+        Assert.That(Ms2Godot.Tests.Alloc.Least(() => { for (int i = 0; i < 100; i++) market.Tick(); }), Is.EqualTo(0),
+            "MeratMarketDialogController.Tick must allocate 0 B when idle");
+
+        var bp = new BlueprintMarketDialogController { Send = _ => { } };
+        Load(bp, model);
+        bp.Tick();
+        Assert.That(Ms2Godot.Tests.Alloc.Least(() => { for (int i = 0; i < 100; i++) bp.Tick(); }), Is.EqualTo(0),
+            "BlueprintMarketDialogController.Tick must allocate 0 B when idle");
+
+        var reg = new MeratMarketRegisterDialogController { Send = _ => { }, PlaySound = _ => { } };
+        Load(reg, model);
+        reg.Tick();
+        Assert.That(Ms2Godot.Tests.Alloc.Least(() => { for (int i = 0; i < 100; i++) reg.Tick(); }), Is.EqualTo(0),
+            "MeratMarketRegisterDialogController.Tick must allocate 0 B when idle");
+    }
 }
