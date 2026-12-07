@@ -1258,7 +1258,6 @@ namespace Ms2.Avm2.Flash
         /// <summary>The topmost display object under a stage point (hit areas, mouseEnabled and hit-test-disabled honoured).</summary>
         public AsDisplayObject TopMost(double x, double y, bool testAll)
         {
-            redirectArea = null;
             // A hit area takes part where it sits, even hidden (DisplayObjContainer::GetTopMostMouseEntity,
             // sfr_gfx_06d.cpp:302). Only when its holder acts as a button does a hit in it go to the holder (:381-388);
             // otherwise it is a plain child (a pinned item tooltip's close button, its hit area, takes its own click).
@@ -1271,7 +1270,6 @@ namespace Ms2.Avm2.Flash
                 if (holder == null) return HitIn(o);
                 if (!ActsAsButton(holder)) return HitIn(o, area: true);
                 if (!IsAncestorOf(o, holder) || HitIn(o, area: true) == null) return null;
-                redirectArea = (AsSprite)o;
                 return holder;
             }
             AsDisplayObject HitIn(AsDisplayObject o, bool area = false)
@@ -1311,9 +1309,6 @@ namespace Ms2.Avm2.Flash
             }
             return Hit(Stage);
         }
-
-        /// <summary>The hit area that gave its holder the last <see cref="TopMost"/> hit, or null.</summary>
-        AsSprite redirectArea;
 
         static bool IsAncestorOf(AsDisplayObject ancestor, AsDisplayObject o)
         {
@@ -1380,8 +1375,11 @@ namespace Ms2.Avm2.Flash
             public AsInteractiveObject Result;
             public AsDisplayObject IgnoreMC;
             public bool TestAll;
-            public TopMostDescr Copy() => (TopMostDescr)MemberwiseClone();
+            public TopMostDescr Set(AsDisplayObject ignoreMC, bool testAll) { Result = null; IgnoreMC = ignoreMC; TestAll = testAll; return this; }
         }
+
+        /// <summary>The walk's descriptor, reused: the walk runs no script, so one walk at a time.</summary>
+        readonly TopMostDescr topMostDescr = new();
 
         /// <summary>
         /// MovieImpl::GetTopMostEntity (sfr_gfx_01i.cpp:3317): the topmost-level objects first, the last one on top, then
@@ -1403,10 +1401,10 @@ namespace Ms2.Avm2.Flash
             Collect(Stage);
             for (int i = topmost.Count - 1; i >= 0; i--)
             {
-                var d = new TopMostDescr { IgnoreMC = ignoreMC, TestAll = testAll };
+                var d = topMostDescr.Set(ignoreMC, testAll);
                 if (TopMostMouseEntity(topmost[i], x, y, d) == TopMostResult.Found) return d.Result;
             }
-            var ld = new TopMostDescr { IgnoreMC = ignoreMC, TestAll = testAll };
+            var ld = topMostDescr.Set(ignoreMC, testAll);
             return TopMostMouseEntity(Stage, x, y, ld) == TopMostResult.Found ? ld.Result : null;
         }
 
@@ -1501,7 +1499,9 @@ namespace Ms2.Avm2.Flash
         {
             var kids = c.Children;
             int n = kids.Count;
-            TopMostDescr saved = null;
+            // savedDescr (:356): only its result differs from the walk's descriptor
+            AsInteractiveObject savedResult = null;
+            bool saved = false;
             bool foundButMouseDisabled = false;
             for (int i = n - 1; i >= 0; i--)
             {
@@ -1520,12 +1520,12 @@ namespace Ms2.Avm2.Flash
                     }
                 }
                 else if (te == TopMostResult.Continue && d.Result != null)
-                    saved = d.Copy();
+                { saved = true; savedResult = d.Result; }
 
                 // a hit in button mode is ours (or the hit area holder's)
                 if (ActsAsButton(c) || (holder != null && ActsAsButton(holder)))
                 {
-                    if (te == TopMostResult.Found || saved != null)
+                    if (te == TopMostResult.Found || saved)
                     {
                         if (holder != null && ActsAsButton(holder)) { d.Result = holder; return TopMostResult.Found; }
                         // AS3: the hit area does not count when a child interactive object was hit
@@ -1544,9 +1544,9 @@ namespace Ms2.Avm2.Flash
                     }
                 }
             }
-            if (saved != null)
+            if (saved)
             {
-                d.Result = saved.Result;
+                d.Result = savedResult;
                 return TopMostResult.Found;
             }
             if (foundButMouseDisabled) { d.Result = c; return TopMostResult.Found; }
@@ -1755,51 +1755,20 @@ namespace Ms2.Avm2.Flash
         }
 
         /// <summary>
-        /// The interactive object that receives a mouse event for a hit (mouseEnabled / mouseChildren applied). As in
-        /// DisplayObjContainer::GetTopMostMouseEntity (sfr_gfx_06d.cpp:371-380): a container with mouseChildren off is the
-        /// result for any hit inside it, and a mouse-disabled result hands the hit to its parent (foundButMouseDisabled), so
-        /// nothing inside a mouse-disabled container without mouse children is the target: a disabled CLIK Button (its
-        /// enabled setter turns both off) hears no click. The client then also tries the parent's lower children (the
-        /// `continue` at :376-380, foundButMouseDisabled), and only when none of them takes the hit does the parent keep it
-        /// (:451-455). So when the hit passed a mouse-disabled object on its way up, the target is the client's own walk,
-        /// <see cref="GetTopMostEntity"/>(x, y, true): a list row's mouse-disabled highlight drawn over the row's item slot
-        /// (the super world chat pick list's m_effect over m_icon) leaves the click to the slot below it, not to the row,
-        /// and a click on a disabled button reaches a sibling under it with its own listener (the revival dialog's m_btn2
-        /// and m_coupon over m_dragBar). Hits that pass no mouse-disabled object keep the walk below (the same result).
+        /// The interactive object that receives a mouse event at a stage point: the client's own walk,
+        /// MovieImpl::GetTopMostEntity with testAll (<see cref="GetTopMostEntity"/>; the mouse state's top-most entity,
+        /// sfr_gfx_01i.cpp:3621). DisplayObjContainer::GetTopMostMouseEntity (sfr_gfx_06d.cpp:362-455) applies mouseChildren
+        /// and mouseEnabled on the way: a container with mouseChildren off is the result for any hit inside it (:373-374); a
+        /// mouse-disabled result hands the hit to its parent but the parent's lower children are tried first
+        /// (foundButMouseDisabled, :376-380, kept only when none of them takes it, :451-455), so a list row's mouse-disabled
+        /// highlight over its item slot leaves the click to the slot and a disabled button leaves it to the sibling under it;
+        /// a shape from the movie data is never the result itself (ShapeObject::GetTopMostMouseEntity, sfr_as3_18.cpp:3452
+        /// returns Continue), so an interactive child under a row's drawn frame takes the click (:381-385, :451). When the
+        /// walk finds no entity but the point is on something the movie draws, the stage takes the event (activeEntitySafe,
+        /// sfr_as3_17.cpp:7265); off everything, null.
         /// </summary>
         public AsInteractiveObject MouseTarget(double x, double y)
-        {
-            var hit = TopMost(x, y, true);
-            // a hit area that gave its holder the hit: the flags from the area down to the holder do not apply, those
-            // above the area do (sfr_gfx_06d.cpp:383-386, then :365-371 in the area's parents)
-            var area = redirectArea != null && redirectArea.IsHitAreaOf == hit ? redirectArea : null;
-            var from = area != null ? area.Parent : hit;
-            AsInteractiveObject t = area != null && hit is AsInteractiveObject { mouseEnabled: true } hi ? hi : null;
-            for (var o = from; o != null; o = o.Parent)
-                if (o is AsInteractiveObject io && io is not AsStage) { if (t == null && io.mouseEnabled) t = io; }
-            // an ancestor with mouseChildren=false takes the event, or when mouse-disabled its first mouse-enabled ancestor;
-            // the outermost such ancestor decides
-            for (var o = from; o != null; o = o.Parent)
-                if (o is AsContainer c && !c.mouseChildren && c is not AsStage) t = c.mouseEnabled ? c : MouseEnabledAbove(c);
-            if (t != null && PassedMouseDisabled(from, t) && GetTopMostEntity(x, y, true, null) is { } walked) return walked;
-            return t ?? (hit != null ? Stage : null);
-        }
-
-        /// <summary>Whether a mouse-disabled interactive object lies between the hit (inclusive) and its target (exclusive).</summary>
-        static bool PassedMouseDisabled(AsDisplayObject from, AsInteractiveObject target)
-        {
-            for (var o = from; o != null && o != target; o = o.Parent)
-                if (o is AsInteractiveObject { mouseEnabled: false } and not AsStage) return true;
-            return false;
-        }
-
-        /// <summary>The first mouse-enabled interactive ancestor of <paramref name="o"/> below the stage, or null.</summary>
-        static AsInteractiveObject MouseEnabledAbove(AsDisplayObject o)
-        {
-            for (var a = o.Parent; a != null && a is not AsStage; a = a.Parent)
-                if (a is AsInteractiveObject io && io.mouseEnabled) return io;
-            return null;
-        }
+            => GetTopMostEntity(x, y, true, null) ?? (TopMost(x, y, true) != null ? Stage : null);
 
         AsInteractiveObject over;
         /// <summary>MouseState::IsMouseInsideEntityLast (sfr_as3_17.cpp:7038-7069, :7246, :7271): whether a release notes the

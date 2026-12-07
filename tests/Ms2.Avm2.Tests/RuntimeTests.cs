@@ -941,7 +941,10 @@ public class RuntimeTests
 
         Assert.That(p.MouseTarget(70, 20), Is.SameAs(arrow), "the arrow left of the hit area");
         Assert.That(p.MouseTarget(120, 20), Is.SameAs(row), "the hit area");
-        Assert.That(p.MouseTarget(160, 10), Is.SameAs(row), "a label in the hit area gives the row");
+        // TextField::GetTopMostMouseEntity (sfr_gfx_03e.cpp:1324): the mouse walk runs with every object counting (avm2,
+        // sfr_gfx_01i.cpp:3136), so a label is its own result, an interactive object the hit area then leaves alone; its
+        // click still bubbles through the row
+        Assert.That(p.MouseTarget(160, 10), Is.SameAs(label), "a label in the hit area is the label");
         Assert.That(p.MouseTarget(330, 20), Is.Null, "a plain drawing outside the hit area takes nothing");
         arrow.x = 120;
         Assert.That(p.MouseTarget(130, 20), Is.SameAs(arrow), "a button over the hit area is still the button");
