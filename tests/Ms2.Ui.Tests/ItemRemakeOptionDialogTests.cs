@@ -554,4 +554,40 @@ public class ItemRemakeOptionDialogTests
         Assert.That(ItemRemakeOptionDialogController.LockItemLevel(it, _ => true), Is.Zero, "a pet's level is 0");
         Assert.That(ItemRemakeOptionDialogController.CanLockOptions(it, t.ItemModels, on.Contains), Is.True);
     }
+
+    /// <summary>
+    /// UIItemRemakeOptionDialog::FUN_14129dd50 (unit_14129cfa0_itemremakeoptiondialog.cpp:402) populates m_itemBag through
+    /// ItemEnchantSlotBag::vfunc_16 (0x535, itemcustomizecontroller_2.cpp:170) so RemakeOptionAni.onSelectItem receives
+    /// l2.data.itemGUID when a tile is clicked.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void ClickingABagSlotSendsSelectRequestWithItemGuid()
+    {
+        var r = new Rig();
+        r.AddGood(77);
+        r.Open();
+        r.C.FillBag();
+        for (int i = 0; i < 10; i++) r.Host.Player.Tick();
+
+        var binding = r.C.GetBinding(ItemRemakeOptionDialogController.BagName(77));
+        Assert.That(binding, Is.Not.Null);
+        Assert.That(Rt.ToString(r.Host.Get(binding, "itemGUID")), Is.EqualTo("77"), "bag slot binding must carry itemGUID (iconType 0x535)");
+
+        var ani = r.Host.Child("m_enchantAni");
+        var bag = r.Host.Child("m_itemBag", ani);
+        Assert.That(bag, Is.Not.Null);
+        object tile = r.Host.Player.Call(bag, "getRendererAt", new object[] { 0 });
+        Assert.That(tile, Is.Not.Null, "m_itemBag renders the remakeable item tile");
+
+        r.Sent.Clear();
+        var click = r.Host.RT.GetClass("flash.events.MouseEvent").Construct("click", true, false);
+        r.Host.Player.Call(tile, "dispatchEvent", new object[] { click });
+        for (int i = 0; i < 5; i++) r.Host.Player.Tick();
+
+        var req = r.Sent.OfType<ChangeAttributesRequest>().SingleOrDefault();
+        Assert.That(req, Is.Not.Null, "clicking a tile in m_itemBag must send ChangeAttributesRequest.Select");
+        Assert.That(req, Is.EqualTo(ChangeAttributesRequest.Select(77)));
+        Assert.That(r.Host.RT.Errors, Is.Empty);
+    }
 }

@@ -33,8 +33,11 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
     public const string Bag = "ItemEnchantDialog", EquipBag = "ItemEnchantDialog.equip";
     public const string SelectedSlot = "ItemEnchantDialog.selectedItem", ResultSlot = "ItemEnchantDialog.resultItem",
         EquipIngredientSlot = "ItemEnchantDialog.equip_ingredient", IngredientPrefix = "ItemEnchantDialog.ingredient.";
-    /// <summary>BindItemSlot's ItemInfoSlot icon type (0x405) and tooltip flags (0x20).</summary>
+    /// <summary>BindItemSlot's ItemInfoSlot icon type (0x405, uiitemenchantdialog.cpp:1703) and tooltip flags (0x20).</summary>
     public const int SlotFlags = 0x405;
+    /// <summary>ItemEnchantSlotBag::vfunc_16 (client/ms2/itemcustomizecontroller_2.cpp:170, @0x141414fd0): bag slot icon
+    /// type (0x535, includes bit 0x100 for itemGUID required by EnchantAni::onSelectItem).</summary>
+    public const int BagSlotFlags = 0x535;
     public const int ProtectorBoxType = 0x1a;
     /// <summary>The ingredient fee per missing unit of a tag 0x60 ingredient (s_itemenchant_fee).</summary>
     public const int FeePerUnit = 1000;
@@ -172,7 +175,7 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
     {
         if (Host?.Entity == null || closing) return;
         DropBag(Bag + ".", EquipBag);
-        foreach (var i in EnchantableItems()) Bind(BagName(i.Uid), i, SlotFlags);
+        foreach (var i in EnchantableItems()) Bind(BagName(i.Uid), i, BagSlotFlags);
         bagChild ??= Host.Child("m_itemBag", Ani);
         if (bagChild != null) Host.Set(bagChild, "bagId", Bag);
     }
@@ -186,7 +189,7 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
         long now = Now();
         foreach (int cat in new[] { 0, 3 })
             foreach (var i in BagItems(cat))
-                if (Book.IsIngredientCandidate(i, now)) Bind(EquipName(i.Uid), i, SlotFlags);
+                if (Book.IsIngredientCandidate(i, now)) Bind(EquipName(i.Uid), i, BagSlotFlags);
         equipBagChild ??= Host.Child("m_ingredientBag", Ani);
         if (equipBagChild != null) Host.Set(equipBagChild, "bagId", EquipBag);
     }

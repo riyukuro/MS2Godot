@@ -34,6 +34,10 @@ public sealed class ItemRemakeOptionDialogController : UiController, IDragSlotOw
     public const int RemakeMode = 2;
     /// <summary>BindItemToSlot's CreateItemInfoSlot icon type (0x405) and tooltip flags (0x2020).</summary>
     public const int SlotFlags = 0x405, TipFlags = 0x2020;
+    /// <summary>ItemEnchantSlotBag::vfunc_16 (client/ms2/itemcustomizecontroller_2.cpp:170, @0x141414fd0; called by
+    /// UIItemRemakeOptionDialog::FUN_14129dd50, unit_14129cfa0_itemremakeoptiondialog.cpp:402): bag slot icon type (0x535,
+    /// includes bit 0x100 for itemGUID required by RemakeOptionAni::onSelectItem).</summary>
+    public const int BagSlotFlags = 0x535;
     /// <summary>The fee per missing unit of a tag 0x60 ingredient (s_itemenchant_fee).</summary>
     public const int FeePerUnit = 1000;
     /// <summary>The meso tag (CItem::FUN_140526320: a stringTag of 0x60).</summary>
@@ -176,7 +180,7 @@ public sealed class ItemRemakeOptionDialogController : UiController, IDragSlotOw
         foreach (var i in uids)                                                   // FUN_141414d60
         {
             string n = BagName(i.Uid);
-            Model.ItemSlots[n] = new ItemInfoSlot(n, i, 0, SlotFlags, 0);
+            Model.ItemSlots[n] = new ItemInfoSlot(n, i, 0, BagSlotFlags, 0);
             bagSlots.Add(n);
         }
         if (Host.Child("m_itemBag", Ani) is { } bag) Host.Set(bag, "bagId", Bag);

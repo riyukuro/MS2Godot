@@ -662,4 +662,39 @@ public class ItemEnchantDialogTests
         Assert.That(r.C.OnCallback("onForceEnchant", new object[] { 1 }), Is.True);
         Assert.That(r.Sent.OfType<ItemEnchantDebugRequest>().Select(x => x.Mode), Is.EqualTo(new byte[] { 0x0f }));
     }
+
+    /// <summary>
+    /// ItemEnchantSlotBag::vfunc_16 (client/ms2/itemcustomizecontroller_2.cpp:170, @0x141414fd0) binds enchant bag slots
+    /// with iconType 0x535 (bit 0x100 writes itemGUID, asitemslot.cpp:1361). Clicking a grid tile in m_itemBag runs
+    /// EnchantAni.onSelectItem which sends ExternalInterface.call(id, "onSelectItem", l2.data.itemGUID, false).
+    /// </summary>
+    [GameData]
+    [Test]
+    public void ClickingABagSlotSendsSelectRequestWithItemGuid()
+    {
+        var r = new Rig();
+        r.Add(55);
+        r.C.BindEnchantable();
+        for (int i = 0; i < 10; i++) r.Host.Player.Tick();
+
+        var binding = r.C.GetBinding(ItemEnchantDialogController.BagName(55));
+        Assert.That(binding, Is.Not.Null);
+        Assert.That(Rt.ToString(r.Host.Get(binding, "itemGUID")), Is.EqualTo("55"), "bag slot binding must carry itemGUID (iconType 0x535)");
+
+        var ani = r.Host.Child("m_enchantAni");
+        var bag = r.Host.Child("m_itemBag", ani);
+        Assert.That(bag, Is.Not.Null);
+        object tile = r.Host.Player.Call(bag, "getRendererAt", new object[] { 0 });
+        Assert.That(tile, Is.Not.Null, "m_itemBag renders the enchantable item tile");
+
+        r.Sent.Clear();
+        var click = r.Host.RT.GetClass("flash.events.MouseEvent").Construct("click", true, false);
+        r.Host.Player.Call(tile, "dispatchEvent", new object[] { click });
+        for (int i = 0; i < 5; i++) r.Host.Player.Tick();
+
+        var req = r.Sent.OfType<ItemEnchantSelectRequest>().SingleOrDefault();
+        Assert.That(req, Is.Not.Null, "clicking a tile in m_itemBag must send ItemEnchantSelectRequest");
+        Assert.That(req!.Uid, Is.EqualTo(55));
+        Assert.That(r.Host.RT.Errors, Is.Empty);
+    }
 }
