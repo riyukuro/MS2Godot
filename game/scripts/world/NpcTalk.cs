@@ -263,6 +263,8 @@ public sealed partial class NpcTalk : Node
         FameGradeSource = a => GameTables.Shared(packs, GameOptions.StringLanguage).Fame.GetGradeByPoint(a, live.Fame.GetFamePoints(a)),
         MasteryGradeSource = t => live.MasteryGradeOf(t),
         HelperRewardSource = live.DungeonRecords.HelperRewardFlag, DungeonEnterStateSource = live.QuestDungeonEnterState,
+        AchievementDoneSource = id => live.Achieves.Find((int)id)?.State == 3,
+        AchievementGradeClearedSource = (id, g) => live.Achieves.IsGradeCleared((int)id, g),
         StampSource = live.HasStamp,
     };
 
