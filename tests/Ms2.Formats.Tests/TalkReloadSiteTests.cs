@@ -16,7 +16,11 @@ public class TalkReloadSiteTests
         Assert.That(text, Does.Contain("LivePage(n.Flags, n.QuestId, n.ScriptId, n.Page, n.ButtonSet, reload: false);"));
         Assert.That(text, Does.Contain("LivePage(r.Flags, r.QuestId, r.ScriptId, r.Page, r.ButtonSet, reload: true);"));
         Assert.That(text, Does.Contain("LivePage(r.Flags, null, r.ScriptId, r.Page, r.ButtonSet, reload: true);"));
-        Assert.That(text, Does.Match(@"if \(side == null\)\s*\{\s*if \(reload\) OpenWindow\("));
+        Assert.That(text, Does.Contain("if (reload) { ReloadScript(npc, scriptId, buttonSet); return; }"),
+            "modes 8 and 9 go to ReloadScript before the page is shown; only it opens the window again");
+        Assert.That(text, Does.Contain("() => OpenWindow(npc, buttonSet, talkQuests.ToList()));"));
+        Assert.That(text, Does.Match(@"(?s)if \(side == null\)\s*\{(?:(?!OpenWindow).)*?live\.SendTalk\(new NpcTalkEndRequest\(\)\);\s*return;\s*\}\s*side\.Flags = flags;"),
+            "a mode 2 page with the window unloaded ends the talk, no window");
     }
 
     static string GameDir()

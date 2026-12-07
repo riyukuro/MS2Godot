@@ -17,13 +17,14 @@ public class PictureDownloadSiteTests
     {
         var svc = Read("ProfileImageService.cs");
         var requests = Regex.Matches(svc, @"new HttpRequest \{[^}]*\}");
-        Assert.That(requests, Has.Count.EqualTo(2));
+        Assert.That(requests, Has.Count.EqualTo(3), "the picture download, the upload answer and the ranking answer");
         foreach (Match r in requests)
         {
             Assert.That(r.Value, Does.Contain("BodySizeLimit = "), r.Value);
             Assert.That(r.Value, Does.Contain("UseThreads = true"), r.Value);
         }
         Assert.That(svc, Does.Contain("BodySizeLimit = ProfileImages.MaxDownloadSize"));
+        Assert.That(svc, Does.Contain("BodySizeLimit = MaxRankingReplySize"));
     }
 
     [Test]
