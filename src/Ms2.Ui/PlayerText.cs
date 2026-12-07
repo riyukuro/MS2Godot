@@ -34,12 +34,27 @@ public static class PlayerText
         @"\G<a\s+href\s*=\s*(?<q>['""])event:(?<kind>[A-Za-z]+),(?<args>[^'""<>]*)\k<q>\s*>(?<text>[^<]*)</a>",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    /// <summary>Chat emoticon image tag built by UIMessenger::TypeEmoticon (@0x141a10010, client/ms2/uimessenger.cpp:1448)
+    /// and UIGroupMessenger::SendEmoticonImage (@0x14194afc0, client/ms2/uigroupmessenger.cpp:936):
+    /// &lt;img src='img://emoticon:&lt;id&gt;' vspace='...' [width='...' height='...'] /&gt;
+    /// (GFxImageLoader::Protocol::Parse type 5, gfxui/gfximageloader.h:9).</summary>
+    static readonly Regex ChatEmoticon = new(
+        @"\G<img src='img://emoticon:(?<id>[0-9]{1,10})' vspace='(?<vs>-?[0-9]{1,3})'(?: width='(?<w>[0-9]{1,3})' height='(?<h>[0-9]{1,3})')? {1,2}/>",
+        RegexOptions.CultureInvariant);
+
+    static bool ValidEmoticonBounds(Match m) =>
+        uint.TryParse(m.Groups["id"].ValueSpan, out _)
+        && int.TryParse(m.Groups["vs"].ValueSpan, out int vs) && vs is >= -100 and <= 100
+        && (!m.Groups["w"].Success || (int.TryParse(m.Groups["w"].ValueSpan, out int w) && w <= 256
+                                       && int.TryParse(m.Groups["h"].ValueSpan, out int h) && h <= 256));
+
     /// <summary>
     /// A chat line's text (after the P, BR, TEXTFORMAT and FONT tags are removed): every "&lt;" and "&gt;" is escaped except
     /// those of a whole item, achievement, bill or meret market anchor, "&lt;A HREF="event:itemTooltip,..."&gt;[name]&lt;/A&gt;",
-    /// whose target is one of those four events and whose text holds no tag. That anchor is kept byte for byte, so the
-    /// link colouring, the tooltip click and the server's own uid check still read it. Any other tag, anchor or event is
-    /// shown as the text it was typed as.
+    /// whose target is one of those four events and whose text holds no tag, or a chat emoticon sticker tag,
+    /// "&lt;img src='img://emoticon:&lt;id&gt;' vspace='...' [width='...' height='...'] /&gt;". Those tags are kept byte for
+    /// byte, so link colouring, tooltip clicks, server uid checks and inline chat stickers still work. Any other tag, anchor,
+    /// image protocol or event is shown as the text it was typed as.
     /// </summary>
     public static string Chat(string html)
     {
@@ -55,6 +70,13 @@ public static class PlayerText
                 {
                     sb.Append(m.Value);
                     i += m.Length - 1;
+                    continue;
+                }
+                var img = ChatEmoticon.Match(html, i);
+                if (img.Success && ValidEmoticonBounds(img))
+                {
+                    sb.Append(img.Value);
+                    i += img.Length - 1;
                     continue;
                 }
                 sb.Append("&lt;");

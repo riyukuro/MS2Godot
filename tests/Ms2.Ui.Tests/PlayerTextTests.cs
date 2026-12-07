@@ -263,4 +263,99 @@ public class PlayerTextTests
         Assert.That(seen[0], Does.Not.Contain("<a ").And.Not.Contain("<img"));
         Assert.That(seen[0], Does.Contain("&lt;a href='event:externalWeb").And.Contain("&lt;img src='x'&gt;"));
     }
+
+    /// <summary>UIMessenger::TypeEmoticon (@0x141a10010, client/ms2/uimessenger.cpp:1448) and
+    /// UIGroupMessenger::SendEmoticonImage (@0x14194afc0, client/ms2/uigroupmessenger.cpp:936) send an inline
+    /// img://emoticon:&lt;id&gt; tag. PlayerText.Chat keeps only those exact single-quoted client forms with bounded
+    /// dimensions unescaped and escapes every non-client img form, attribute, oversized size, or nested tag.</summary>
+    [Test]
+    public void ChatKeepsEmoticonStickerTagsAndEscapesOtherImages()
+    {
+        string sized = "<img src='img://emoticon:101001' vspace='-3' width='48' height='48' />";
+        string unsized = "<img src='img://emoticon:200' vspace='-3'  />";
+        Assert.That(PlayerText.Chat(sized), Is.EqualTo(sized));
+        Assert.That(PlayerText.Chat(unsized), Is.EqualTo(unsized));
+        Assert.That(PlayerText.Chat("hi " + sized + " <img src='http://other.example/x.png' />"),
+            Is.EqualTo("hi " + sized + " &lt;img src='http://other.example/x.png' /&gt;"));
+
+        foreach (var bad in new[]
+        {
+            "<img src='img://icon:item/1.png' />",
+            "<img src='img://ugc:1/2.png' />",
+            "<img src='img://emoticon:abc' vspace='-3' />",
+            "<img src='img://emoticon:100/../../x' vspace='-3' />",
+            "<img src='img://emoticon:100' onerror='x' />",
+            "<img src='img://emoticon:100' vspace='bad' />",
+            "<img src='img://emoticon:100\"' />",
+            "<img src='img://emoticon:101001'>",
+            "<img src='img://emoticon:101001' />",
+            "<IMG SRC=\"img://emoticon:42\" vspace=\"0\" width=\"32\" height=\"32\">",
+            "<img src=\"img://emoticon:42\" vspace=\"-3\" width=\"48\" height=\"48\" />",
+            "<img src='img://emoticon:101001' vspace='-3' width='48' width='9999' />",
+            "<img src='img://emoticon:101001' height='48' width='48' vspace='-3' />",
+            "<img src='img://emoticon:101001' vspace='-3' width='-50' height='-50' />",
+            "<img src='img://emoticon:101001' vspace='-3' width='999' height='999' />",
+            "<img src='img://emoticon:101001' vspace='999' />",
+            "<img src='img://emoticon:101001' vspace='-101' />",
+            "<img src='img://emoticon:101001' vspace='-3' width='257' height='48' />",
+            "<img src='img://emoticon:9999999999' vspace='-3'  />",
+            "<img src='img://emoticon:101001' vspace='-3\"' />",
+            "<img src='img://emoticon:100' vspace='-3' <script>>",
+        })
+        {
+            Assert.That(PlayerText.Chat(bad), Does.Not.Contain("<img").And.Not.Contain("<IMG").And.Not.Contain("<"), bad);
+        }
+
+        // Nested anchor wrapping an emoticon tag: the anchor must be escaped so zero live <a> links survive
+        string wrapped = "<a href='event:itemTooltip,1'><img src='img://emoticon:100' vspace='-3'  /></a>";
+        string escapedWrapped = PlayerText.Chat(wrapped);
+        Assert.That(escapedWrapped, Does.Not.Contain("<a").And.Not.Contain("</a>"));
+        Assert.That(escapedWrapped, Does.Contain("&lt;a href='event:itemTooltip,1'&gt;")
+            .And.Contain("<img src='img://emoticon:100' vspace='-3'  />")
+            .And.Contain("&lt;/a&gt;"));
+    }
+
+    /// <summary>Every emoticon entry in ChatEmoticonTable emits a tag via TypeEmoticon/SendEmoticonImage that
+    /// PlayerText.Chat passes unescaped across both KMS and GMS2 data sets.</summary>
+    [Test]
+    [GameData]
+    public void ChatKeepsEveryClientEmoticonTableTagUnescaped()
+    {
+        var table = HudTests.Model().Tables.ChatEmoticonData;
+        var all = table.Emoticons.ToList();
+        Assert.That(all, Is.Not.Empty);
+        foreach (var emo in all)
+        {
+            string size = emo.Width != 0 || emo.Height != 0 ? $"width='{emo.Width}' height='{emo.Height}'" : "";
+            string tag = $"<img src='img://emoticon:{emo.Id}' vspace='{emo.VSpace}' {size} />";
+            Assert.That(PlayerText.Chat(tag), Is.EqualTo(tag), $"emoticon {emo.Id}");
+        }
+    }
+
+    /// <summary>An emoticon sticker sent in a player's chat line stays an inline img tag in the chat window rather than
+    /// showing raw &lt;img src='img://emoticon:...'&gt; markup as text.</summary>
+    [Test]
+    [GameData]
+    public void ChatEmoticonStickerRendersAsInlineImageNotRawTag()
+    {
+        var (c, h, _, _, _) = HudTests.ChatWindow();
+        string sticker = "<img src='img://emoticon:101001' vspace='-3' width='48' height='48' />";
+        c.Browser.OnUserChat(Line(0, sticker));
+        c.Browser.Process();
+        for (int i = 0; i < 5; i++) h.Player.Tick();
+
+        var rawTag = FindText(h.Player.Root, "<img");
+        Assert.That(rawTag, Is.Null, "the emoticon sticker tag must not be escaped into visible text");
+
+        var htmlFields = new List<AsTextField>();
+        void Walk(AsDisplayObject o)
+        {
+            if (o is AsTextField t && t.IsHtml && (t.htmlText ?? "").Contains("img://emoticon:101001", StringComparison.Ordinal))
+                htmlFields.Add(t);
+            if (o is AsContainer k) foreach (var ch in k.Children) Walk(ch);
+        }
+        Walk(h.Player.Root);
+        Assert.That(htmlFields, Is.Not.Empty, "the chat field keeps the live img://emoticon:101001 tag in htmlText");
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
 }
