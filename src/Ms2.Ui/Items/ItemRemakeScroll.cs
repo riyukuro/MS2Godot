@@ -22,7 +22,8 @@ public static class ItemRemakeScroll
     /// no scroll 10, no data 2, remakeDisable 7, no option record 3; an item list that does not hold the item id 8, else a pet
     /// scroll (onlyPet) on a non-pet 1, else a slot list that does not hold the equip subtype 4; a rank not listed 5; a
     /// levelLimit outside minLv-maxLv 6; addOpValue 0 11. Then the group 2 options: none 3; each stat and special must be in
-    /// the item's random option (GetRandom of FUN_14053eff0 at the item's rarity: HasStat, HasSpecialStat), else 3; and on an
+    /// the item's random option (GetRandom of FUN_14053eff0 at the item's rarity, itemremakescrolldata.cpp:324, :333, :346:
+    /// HasStat, HasSpecialStat via <see cref="ItemOptionTables.RandomHas(ItemData, int, int, int)"/>), else 3; and on an
     /// armour piece (FUN_14053d600) more than one of them in the exclusive group (FindOptionNameList) is 3. Else 0.
     /// STILL-OPEN: the client dereferences a missing random option (GetRandom null) without a check; here that is 3.
     /// </summary>
@@ -49,7 +50,6 @@ public static class ItemRemakeScroll
         if (level < scroll.LevelMin || level > scroll.LevelMax) return WrongLevel;
         if (scroll.OptionValue == 0) return NoOptionValue;
         bool exclusive = IsArmor(d);
-        int code = ItemOptionTables.RandomCode(d, item.Rarity);
         if (options.Stat.Length <= 2) return NoOption;
         var specials = options.Special[2];
         var stats = options.Stat[2];
@@ -57,12 +57,12 @@ public static class ItemRemakeScroll
         int count = 0;
         foreach (int stat in stats.Keys)
         {
-            if (tables.RandomHas(code, stat, 0) != true) return NoOption;
+            if (tables.RandomHas(d, item.Rarity, stat, 0) != true) return NoOption;
             if (exclusive && tables.IsExclusiveOptionName(tables.StatOptionName(stat))) count++;
         }
         foreach (int special in specials.Keys)
         {
-            if (tables.RandomHas(code, -1, special) != true) return NoOption;
+            if (tables.RandomHas(d, item.Rarity, -1, special) != true) return NoOption;
             if (exclusive && tables.IsExclusiveOptionName(tables.SpecialOption(special))) count++;
         }
         return count > 1 ? NoOption : Ok;
