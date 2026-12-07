@@ -146,4 +146,93 @@ public partial class InventoryTests
         c.UpdateButtonState();
         Assert.That(Enabled(h, "m_openBank"), Is.False, "no states (offline): 0");
     }
+
+    [Test]
+    [GameData]
+    public void RequestUseItemEnforcesGenderJobLevelAndUsableChecksWithoutSending()
+    {
+        Packs();
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        var all = allItemsBySet.Value ??= ItemSweep.All(Packs(), model.Tables.Items);
+        var genderItem = all.FirstOrDefault(d => !d.PCBang && !d.Vip && !d.Wedding && !d.IsGenderAllowed(0) && d.IsGenderAllowed(1));
+        var jobEquipItem = all.FirstOrDefault(d => !d.PCBang && !d.Vip && !d.Wedding && d.Type == 1 && d.IsGenderAllowed(0) && !d.IsJobAllowed(10));
+        var jobOtherItem = all.FirstOrDefault(d => !d.PCBang && !d.Vip && !d.Wedding && d.Type != 1 && d.IsGenderAllowed(0) && !d.IsJobAllowed(10));
+        var levelItem = all.FirstOrDefault(d => !d.PCBang && !d.Vip && !d.Wedding && d.IsGenderAllowed(0) && d.IsJobAllowed(10) && d.LevelLimit > 10);
+        var customScoreItem = all.FirstOrDefault(d => !d.PCBang && !d.Vip && !d.Wedding && d.IsScoreItem && d.CustomNote && d.IsGenderAllowed(0) && d.IsJobAllowed(10) && d.LevelLimit <= 10);
+        Assert.That(genderItem, Is.Not.Null, "data has a female-only item");
+        Assert.That(jobEquipItem, Is.Not.Null, "data has a job-restricted equip item");
+        Assert.That(levelItem, Is.Not.Null, "data has a level-gated item");
+
+        var items = new List<EquipItem>
+        {
+            Bag(genderItem.Id, 10, 0, 1),
+            Bag(jobEquipItem.Id, 11, 1, 1),
+            Bag(levelItem.Id, 12, 2, 1),
+        };
+        if (jobOtherItem != null) items.Add(Bag(jobOtherItem.Id, 13, 3, 1));
+        if (customScoreItem != null)
+        {
+            var zeroUses = Bag(customScoreItem.Id, 14, 4, 1);
+            zeroUses.HasMusic = true; zeroUses.MusicWriter = "bard"; zeroUses.MusicState = 0; zeroUses.RemainUses = 0;
+            items.Add(zeroUses);
+            var badState = Bag(customScoreItem.Id, 15, 5, 1);
+            badState.HasMusic = true; badState.MusicWriter = "bard"; badState.MusicState = 2; badState.RemainUses = 5;
+            items.Add(badState);
+            var okEmpty = Bag(customScoreItem.Id, 16, 6, 1);
+            okEmpty.HasMusic = true; okEmpty.MusicWriter = ""; okEmpty.MusicState = 0; okEmpty.RemainUses = 0;
+            items.Add(okEmpty);
+        }
+
+        var book = new ItemBook { TabOf = _ => 2, BaseSlots = _ => 48 };
+        book.Apply(new ItemMessage.LoadTab(2, items.ToArray()));
+        var (_, c, _) = Load(model, book);
+        var boxes = new List<string>(); c.ShowBox = b => boxes.Add(b.Msg);
+        var sounds = new List<string>(); c.WarningSound += sounds.Add;
+        var itemSounds = new List<long>(); c.ItemSound += it => itemSounds.Add(it.Uid);
+        var sent = new List<(long Uid, string Arg)>(); c.View.RequestUse = (u, a) => sent.Add((u, a));
+        var me = new PcInfo { Gender = 0, JobGroup = 10, Level = 5 };
+        c.Wearer = () => me;
+        var t = model.Tables;
+
+        // Gender mismatch: error 2 -> warningGender + box 45, nothing sent, no material sound
+        Assert.That(c.RequestUseItem(c.FindItem(10), ""), Is.False, "wrong gender refused");
+        Assert.That((sent.Count, itemSounds.Count, sounds.LastOrDefault(), boxes.LastOrDefault()),
+            Is.EqualTo((0, 0, InventoryController.GenderWarningSound, t.Common(InventoryController.GenderKey))));
+
+        // Job mismatch (equip type 1): error 3 -> warningClass + box 232 (EquipJobKey), nothing sent
+        Assert.That(c.RequestUseItem(c.FindItem(11), ""), Is.False, "wrong job equip refused");
+        Assert.That((sent.Count, itemSounds.Count, sounds.LastOrDefault(), boxes.LastOrDefault()),
+            Is.EqualTo((0, 0, InventoryController.ClassWarningSound, t.Common(InventoryController.EquipJobKey))));
+
+        // Job mismatch (non-equip): error 3 -> warningClass + box 233 (DisabledJobKey), nothing sent
+        if (jobOtherItem != null)
+        {
+            Assert.That(c.RequestUseItem(c.FindItem(13), ""), Is.False, "wrong job non-equip refused");
+            Assert.That((sent.Count, itemSounds.Count, sounds.LastOrDefault(), boxes.LastOrDefault()),
+                Is.EqualTo((0, 0, InventoryController.ClassWarningSound, t.Common(InventoryController.DisabledJobKey))));
+        }
+
+        // Level too low: error 1 -> warningLevel + box 224 (LowLevelKey), nothing sent
+        Assert.That(c.RequestUseItem(c.FindItem(12), ""), Is.False, "low level refused");
+        Assert.That((sent.Count, itemSounds.Count, sounds.LastOrDefault(), boxes.LastOrDefault()),
+            Is.EqualTo((0, 0, InventoryController.LevelWarningSound, t.Common(InventoryController.LowLevelKey))));
+
+        // Score item CItem::FUN_140528980 (error 10): silent refusal (no box, no sound, nothing sent)
+        if (customScoreItem != null)
+        {
+            int boxesBefore = boxes.Count, soundsBefore = sounds.Count;
+            Assert.That(c.RequestUseItem(c.FindItem(14), ""), Is.False, "non-empty custom score with 0 uses refused");
+            Assert.That(c.RequestUseItem(c.FindItem(15), ""), Is.False, "custom score with state 2 refused");
+            Assert.That((sent.Count, boxes.Count, sounds.Count), Is.EqualTo((0, boxesBefore, soundsBefore)),
+                "error 10 sends nothing and shows no box or warning sound");
+            Assert.That(c.RequestUseItem(c.FindItem(16), ""), Is.True, "empty custom score with state 0 allowed");
+            Assert.That(sent.Last(), Is.EqualTo((16L, "")));
+        }
+
+        // Once player meets level, level item sends exact (uid, arg) and plays material sound
+        me.Level = (ushort)Math.Max(levelItem.LevelLimit, 1);
+        Assert.That(c.RequestUseItem(c.FindItem(12), "arg1"), Is.True, "eligible level allowed");
+        Assert.That((sent.Last(), itemSounds.Last()), Is.EqualTo(((12L, "arg1"), 12L)));
+    }
 }

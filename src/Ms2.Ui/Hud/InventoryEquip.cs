@@ -27,6 +27,8 @@ public sealed class InventoryEquip
     public Action<string> SystemNotice = _ => { };
     /// <summary>FUN_141275260(id, 1, 1): the system notice of a common string, by its id.</summary>
     public Action<int> SystemNoticeId = _ => { };
+    /// <summary>PlaySystemSound for FUN_140a65e30 warning sounds (s_warningLevel/Gender/Class, inventory.cpp:1633-1643).</summary>
+    public Action<string> WarningSound = _ => { };
     /// <summary>The message box layer's show.</summary>
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
 
@@ -71,12 +73,15 @@ public sealed class InventoryEquip
         var use = PlayerItemUse();
         // GetItemRequirementError (:1594) error 6: FUN_140a65e30's box 226 (0xe2, :1646)
         if (use != null && d.PCBang && !use.InPcBang) { ShowCommonBox(InventoryController.PcBangBoxId); return 0; }
-        if (record != null && !d.IsGenderAllowed(record.Gender)) { ShowCommonBox(InventoryController.GenderKey); return 0; }
+        if (record != null && !d.IsGenderAllowed(record.Gender))
+        { WarningSound(InventoryController.GenderWarningSound); ShowCommonBox(InventoryController.GenderKey); return 0; }
         if (record != null && !d.IsJobAllowed(record.JobGroup))
-        { ShowCommonBox(d.Type == 1 ? InventoryController.EquipJobKey : InventoryController.DisabledJobKey); return 0; }
-        if (record != null && !d.IsLevelAllowed(record.Level)) { ShowCommonBox(InventoryController.LowLevelKey); return 0; }
+        { WarningSound(InventoryController.ClassWarningSound); ShowCommonBox(d.Type == 1 ? InventoryController.EquipJobKey : InventoryController.DisabledJobKey); return 0; }
+        if (record != null && !d.IsLevelAllowed(record.Level))
+        { WarningSound(InventoryController.LevelWarningSound); ShowCommonBox(InventoryController.LowLevelKey); return 0; }
         // :1598-1599 error 7, the VIP box for both (FUN_140a65e30 :1647)
         if (use != null && (d.Vip && !use.IsVip || d.Wedding && !use.WeddingInProgress)) { ShowCommonBox(InventoryController.VipKey); return 0; }
+        if (!ItemUse.IsUsable(item, expired)) return 0;   // error 10 (:1584, :1648)
         var models = model.Tables.ItemModels;
         var worn = WornEquipment.Of(record, model.Tables.Items) ?? WornEquipment.Of(new PcInfo { Equips = new List<EquipItem>() }, model.Tables.Items);
         bool CanUse(Item w) => ItemLevels.Usable(w, now) && (record?.CodiActive == true || !IsLayer2(w));

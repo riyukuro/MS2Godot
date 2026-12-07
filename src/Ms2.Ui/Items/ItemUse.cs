@@ -75,12 +75,30 @@ public sealed class ItemUse
     }
 
     /// <summary>
-    /// CItem::FUN_140528980 (item.cpp:1717): an expired item that is not a pet needs a maid id.
-    /// STILL-OPEN: the music score checks (a custom-note score item, FUN_140525680 / FUN_140525730, with no uses left
-    /// (m_a0) or a score whose state m_n38 is not 0 or 1) need the item's music score, which is not ported; such an
-    /// item counts as usable.
+    /// CItem::FUN_140528980 (@0x140528980, item.cpp:1717-1737): an expired item that is not a pet needs a maid id; a
+    /// music score item (IsScoreItem) needs either an empty custom score (FUN_140525730, item.cpp:813) or remaining uses
+    /// >= 1 (m_a0, FUN_140527340, item.cpp:371), and a custom-note score (FUN_140525680, item.cpp:780) needs its music
+    /// block with state m_n38 equal to 0 or 1. Items without a packet record (offline/shop catalogue rows) skip the
+    /// packet-only score checks.
     /// </summary>
-    public bool Usable(Item item) => !(IsExpired(item) && !item.Data.IsPetItem && !item.Data.HasMaidId);
+    public bool Usable(Item item) => IsUsable(item, IsExpired(item));
+
+    /// <summary>CItem::FUN_140528980 (@0x140528980, item.cpp:1717-1737) with precomputed expiry.</summary>
+    public static bool IsUsable(Item item, bool expired)
+    {
+        if (expired && !item.Data.IsPetItem && !item.Data.HasMaidId) return false;
+        if (item.Data.IsScoreItem && item.Record is { } r)
+        {
+            bool emptyCustom = item.Data.CustomNote && r.HasMusic && r.MusicWriter.Length == 0;   // FUN_140525730 (item.cpp:813)
+            if (!emptyCustom && r.RemainUses < 1) return false;                                   // FUN_140527340 (item.cpp:371)
+            if (item.Data.CustomNote)                                                             // FUN_140525680 (item.cpp:780)
+            {
+                if (!r.HasMusic) return false;
+                if (r.MusicState != 0 && r.MusicState != 1) return false;                         // m_n38 (item.cpp:1733)
+            }
+        }
+        return true;
+    }
 
     /// <summary>GetItemUsableState (uihelpers.cpp:480): 2 disable for codes 2, 3, 5, 6 and 10; 1 lock for 1 and 9; 3
     /// condition lock for 7; else 0 (0 without an item).</summary>

@@ -1235,30 +1235,56 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     }
 
     /// <summary>
-    /// Unk_Inventory::RequestUseItem (inventory.cpp:1201): a dead local player gets box 66
+    /// Unk_Inventory::RequestUseItem (@0x140a61db0, inventory.cpp:1201-1226): a dead local player gets box 66
     /// (<see cref="MyInfoController.DeadKey"/>) unless the function is one of <see cref="NoStateCheckFunctions"/>;
-    /// FUN_140a65e30's GetItemUseError (expired without a maid id: box 225; a PC bang item outside one: box 226; a VIP item
-    /// without VIP or a wedding item outside a wedding: the s_item_err_puton_vip box, from <see cref="PlayerItemUse"/>'s states);
-    /// then the use request with the argument and the item's material sound. STILL-OPEN: GetItemRequirementError's gender, job
-    /// and level tests (errors 2, 3, 1) and the item test (error 10) are not run here.
+    /// FUN_140a65e30 (@0x140a65e30, inventory.cpp:1630-1652) runs GetItemUseError (@0x140a65770, :1578) and
+    /// GetItemRequirementError (@0x140a65860, :1590) — expired without maid id (5 -> box 225), PC bang (6 -> box 226),
+    /// gender (2 -> s_warningGender + box 45), job (3 -> s_warningClass + box 232 for type 1 else 233), level
+    /// (1 -> s_warningLevel + box 224), VIP / wedding (7 -> s_item_err_puton_vip), and CItem::FUN_140528980
+    /// (10 -> silent refusal); then the use request with the argument and the item's material sound.
     /// Returns whether it was sent. The exemption is for the item box handlers (<see cref="OwnUseFunctions"/> holds them),
     /// which reach this later with their own argument; plain uses never have those functions.
     /// </summary>
     public bool RequestUseItem(Item item, string argument)
     {
-        if (!NoStateCheckFunctions.Contains(item.Data.FunctionName) && LocalPlayerDead()) { ShowCommonBox(MyInfoController.DeadKey); return false; }   // :1205-1211
-        bool expired = item.ExpiryTime > 0 && item.ExpiryTime <= View.ServerTime();
-        if (expired && !item.Data.HasMaidId) { ShowCommonBox(ExpiredKey); return false; }       // GetItemUseError 5 (an expired pet)
-        // GetItemRequirementError (:1594, :1598-1599): error 6 box 226 (0xe2), error 7 the VIP box for a VIP or a wedding item
-        if (PlayerItemUse?.Invoke() is { } use)
+        if (item?.Data == null || View == null) return false;
+        if (!NoStateCheckFunctions.Contains(item.Data.FunctionName))
         {
-            var d = item.Data;
-            if (d.PCBang && !use.InPcBang) { ShowCommonBox(PcBangBoxId); return false; }
-            if (d.Vip && !use.IsVip || d.Wedding && !use.WeddingInProgress) { ShowCommonBox(VipKey); return false; }
+            if (Model != null && !Model.HasLocalPlayer) return false;                                     // :1208-1209 player == nullptr
+            if (LocalPlayerDead()) { ShowCommonBox(MyInfoController.DeadKey); return false; }             // :1210
         }
+        if (HasUseError(item)) return false;                                                              // :1212 FUN_140a65e30
         View.RequestUse?.Invoke(item.Uid, argument);
         ItemSound?.Invoke(item);      // the material sound, inventory.cpp:1223
         return true;
+    }
+
+    /// <summary>
+    /// Unk_Inventory::FUN_140a65e30 (@0x140a65e30, inventory.cpp:1630-1652) over GetItemUseError (:1578) and
+    /// GetItemRequirementError (:1590): returns true (and shows the matching box / plays the warning sound) when the item
+    /// must not be used or equipped. Without a wearer record (<see cref="Wearer"/> null), the gender/job/level checks are
+    /// skipped (matches FUN_140a65e30 treating GetItemRequirementError's error 11 as non-blocking).
+    /// </summary>
+    internal bool HasUseError(Item item)
+    {
+        var d = item.Data;
+        bool expired = item.ExpiryTime > 0 && item.ExpiryTime <= View.ServerTime();
+        if (expired && !d.HasMaidId) { ShowCommonBox(ExpiredKey); return true; }                          // error 5 (:1581, :1645)
+        var use = PlayerItemUse?.Invoke();
+        var record = Wearer?.Invoke();
+        if (use != null && d.PCBang && !use.InPcBang) { ShowCommonBox(PcBangBoxId); return true; }        // error 6 (:1594, :1646)
+        if (record != null && !d.IsGenderAllowed(record.Gender))
+        { WarningSound?.Invoke(GenderWarningSound); ShowCommonBox(GenderKey); return true; }              // error 2 (:1595, :1636-1638)
+        if (record != null && !d.IsJobAllowed(record.JobGroup))
+        { WarningSound?.Invoke(ClassWarningSound); ShowCommonBox(d.Type == 1 ? EquipJobKey : DisabledJobKey); return true; } // error 3 (:1596, :1639-1643)
+        if (record != null && !d.IsLevelAllowed(record.Level))
+        { WarningSound?.Invoke(LevelWarningSound); ShowCommonBox(LowLevelKey); return true; }             // error 1 (:1597, :1633-1635)
+        if (use != null && (d.Vip && !use.IsVip || d.Wedding && !use.WeddingInProgress))
+        { ShowCommonBox(VipKey); return true; }                                                           // error 7 (:1598-1599, :1647)
+        if (use != null && d.IsEmotionItem && use.EmotionLearned?.Invoke(d.SkillId, d.SkillLevel) == true)
+            return false;                                                                                 // error 9 (:1600-1602: GetItemUseError returns 9 before FUN_140528980; FUN_140a65e30 returns 0)
+        if (!ItemUse.IsUsable(item, expired)) return true;                                                // error 10 (:1584, :1648: silent refusal)
+        return false;
     }
 
     /// <summary>InvenSlot::vfunc_14 case 7: the main player info's <see cref="MainPlayerInfoController.AddItemFromBag"/>. Null:
@@ -1653,6 +1679,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         PlayerItemUse = () => PlayerItemUse?.Invoke(),
         SystemNotice = key => SystemNotice?.Invoke(key), ShowBox = box => ShowBox(box),
         SystemNoticeId = id => NoticeText?.Invoke(Model?.Tables.Common(id) ?? ""),
+        WarningSound = key => WarningSound?.Invoke(key),
     };
     InventoryEquip equip;
 
