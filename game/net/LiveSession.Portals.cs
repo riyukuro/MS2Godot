@@ -174,6 +174,8 @@ public partial class LiveSession
         public void OpenDungeonRoomDialogWithMode(int portalId, int mode) => s.OpenDungeonRoomDialogWithMode?.Invoke(portalId, mode);
         public void OpenDungeonRoomDialogRoom(int portalId) => s.OpenDungeonRoomDialogRoom?.Invoke(portalId);
         public void CloseDungeonRoomDialog() => s.CloseDungeonRoomDialog?.Invoke();
+        /// <summary>MyPC::SendFunctionCube (@0x1415293b0, mypc.cpp:2835) via FUN_141529ae0 (:3075): flushes changed guide states before portal moves.</summary>
+        public void BeforeFieldMove() => s.SendGuideStates();
     }
 
     /// <summary>MyPC's box listener (MyPC::OnMessage) for the portal move boxes.</summary>

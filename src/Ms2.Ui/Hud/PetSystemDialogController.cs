@@ -23,6 +23,8 @@ public partial class PetSystemDialogController : UiController, IDragSlotOwner
     public override string Movie => "uipetsystemdialog";
     protected override string EntityMethod => "alignment";     // Dialog's public method (onChangeTab is private)
     public override string TypeName => "PetSystemDialog";
+    /// <summary>UIPetSystemDialog::vfunc_82 (@0x140e74420, uipetsystemdialog.cpp:203): current page's vfunc_8, -1 without one.</summary>
+    public override int GuideSubIndex => page?.TabSubIndex ?? -1;
     public const int UiId = 0x4f38;
 
     /// <summary>The petInfo tab: its frame and the common string id of its label (GetStringCommon(0xccd)).</summary>
@@ -483,6 +485,8 @@ public sealed class PetInfoPage : PetSystemTab
     public PetInfoPage(PetSystemDialogController owner) : base(owner) { }
 
     public override string Name => PetSystemDialogController.InfoFrame;
+    /// <summary>TabContentsPetInfo::vfunc_8 (@0x140cbd860, tabcontentspetinfo.cpp:1365).</summary>
+    public override int TabSubIndex => 0;
     public override int LabelId => PetSystemDialogController.InfoLabelId;
     /// <summary>The passive and option rows the last fill pushed to m_skill's list (FillSkillList).</summary>
     public List<IDictionary<string, object>> SkillRows { get; } = new();

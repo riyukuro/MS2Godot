@@ -362,7 +362,7 @@ public partial class HudScene : Node, IUiStageHost
         StanceBar?.Hide();                  // (uiservice.cpp:898): UIStanceBar::vfunc_3
         KillCount?.Reset();                 // UIKillCount::vfunc_3 (@0x1419df1f0): nothing shown
         GuideEvent?.Hide();                 // UIGuideEvent::vfunc_3 (:877): the tips are dropped with the scene
-        if (Ms2Godot.Net.LiveSession.Instance is { } liveSession) { liveSession.GuidePane = null; liveSession.FindDialogOf = null; liveSession.SetVisibleUiOf = null; liveSession.DungeonRoomOf = null; liveSession.LimitAchieveName = null; liveSession.LimitEffectName = null; liveSession.DungeonRecords.Rooms = null;
+        if (Ms2Godot.Net.LiveSession.Instance is { } liveSession) { liveSession.GuidePane = null; liveSession.FindDialogOf = null; liveSession.OpenDialogById = null; liveSession.OpenDialogByName = null; liveSession.SetVisibleUiOf = null; liveSession.DungeonRoomOf = null; liveSession.LimitAchieveName = null; liveSession.LimitEffectName = null; liveSession.DungeonRecords.Rooms = null;
             liveSession.GuideKeysOf = null; liveSession.GuideKeyDownOf = null; if (liveSession.GuideHud == this) liveSession.GuideHud = null; if (liveSession.TargetBar == TargetBar) liveSession.TargetBar = null; if (liveSession.StanceBar == StanceBar) liveSession.StanceBar = null; if (liveSession.KillCount == KillCount) liveSession.KillCount = null; }
         unwatchNotices?.Invoke();
         unwatchNotices = null;
@@ -1184,6 +1184,12 @@ public partial class HudScene : Node, IUiStageHost
             // the inventory's own state the kind 2-6 arrows ask
             InventoryOf = GuideInventoryOf,
             InventoryTabOf = GuideInventoryTabOf,
+            // arrow kinds 7-12 (uiguideeventarrow.cpp:582-587): minimap marks, house mark, party camera, messenger, cube palette
+            MinimapMarkerPos = GuideMinimapMarkerPos,
+            HouseMarkPos = GuideHouseMarkPos,
+            PartyCameraPos = GuidePartyCameraPos,
+            MessengerFirstWindow = GuideMessengerFirstWindow,
+            CubeTypeRowPos = GuideCubeTypeRowPos,
             // the arrow loop effect: CEffectService FUN_1411a49c0 of a target with no object (uiguideeventarrow.cpp:347-352)
             // and FUN_1411a6060 on the stop, through the field's effect service. The client's ids are global; a field's
             // service numbers its own from 1 again, so the stop goes only to the service the id came from (a field move
@@ -1221,6 +1227,8 @@ public partial class HudScene : Node, IUiStageHost
                 guideDialogLookup = name => Ms2.Ui.Guide.GuideDialogLookup.Resolve(name, open);
             }
             live.FindDialogOf = guideDialogLookup;      // the guide's dialog conditions over the HUD's dialogs
+            live.OpenDialogById = OpenGuideDialogById;
+            live.OpenDialogByName = OpenGuideDialogByName;
             live.SetVisibleUiOf = (state, names) => Ms2.Ui.Hud.TriggerVisibleUi.Apply(state, names, MovieDialog.Live, ChatLog);
             sinks.Own(v => live.OwnSkillStateRunsOf = v, () => live.OwnSkillStateRunsOf, (Func<bool>)OwnSkillStateRuns);      // the guide's state id while the own cast runs (this HUD)
             live.GuideKeysOf = () => hudModel?.Keys;           // the guide's key conditions (this HUD's key table, which HudModel replaces)
@@ -1260,8 +1268,12 @@ public partial class HudScene : Node, IUiStageHost
     /// uiguideeventarrow.cpp:719): the id's type name. The other ids the guide's tables name this way come with the
     /// arrow kinds that ask them (the minimap's marks, the party camera, the messenger, the cube palette).
     /// </summary>
-    public Ms2.Ui.Guide.GuideDialog FindGuideDialogOf(int id) =>
-        id == 0x4e2d ? FindGuideDialog("InventoryDialog") : null;
+    public Ms2.Ui.Guide.GuideDialog FindGuideDialogOf(int id)
+    {
+        if (id == 0x4f2d)
+            return FindGuideDialog("SkillBookTreeDialog_jobchange01") ?? FindGuideDialog("SkillBookTreeDialog");
+        return GuideDialogNamesById.TryGetValue(id, out var name) ? FindGuideDialog(name) : null;
+    }
 
     /// <summary>
     /// The inventory the item arrows ask (UIInventoryDialog: GetItemsInCategory(GetSelectedTab) with each item's
@@ -1536,14 +1548,14 @@ public partial class HudScene : Node, IUiStageHost
     }
 
     /// <summary>
-    /// UIDialog::vfunc_73's guide test (uidialog.cpp:668), run by vfunc_65 before a closed dialog opens: while a running
-    /// guide event holds the dialog of the type name shut (<see cref="Ms2.Ui.Guide.GuideManager.RefusesDialogOpen"/>) the
-    /// open is refused with notice 2187 (FUN_141275260(0x88b, 1, 1)). STILL-OPEN: the system menu dialog has no type name
-    /// in the port and is not tested; the HUD movies made at the field entry are not either.
+    /// UIDialog::vfunc_73's guide and tutorial test (uidialog.cpp:668), run by vfunc_65 before a closed dialog opens: while a
+    /// running guide event holds the dialog of the type name shut, or while the field has tutorialType != 0 and the dialog
+    /// cleared m_168 (<see cref="Ms2.Ui.Guide.GuideManager.RefusesDialogOpen"/>), the open is refused with notice 2187
+    /// (FUN_141275260(0x88b, 1, 1)).
     /// </summary>
     bool GuideRefusesOpen(string typeName)
     {
-        if (!Ms2.Ui.Guide.GuideManager.RefusesDialogOpen(typeName)) return false;
+        if (!Ms2.Ui.Guide.GuideManager.RefusesDialogOpen(typeName, FieldHasTutorial())) return false;
         SystemNotice(Ms2.Ui.Guide.GuideManager.DialogLimitNotice);
         return true;
     }
@@ -1594,11 +1606,16 @@ public partial class HudScene : Node, IUiStageHost
     /// minimap image and camera (mapxblock/&lt;xblock&gt;.xml &lt;minimap&gt;), the marks BuildEntities sends (uiminimapentity.cpp:2900:
     /// the npcs, then the portals, the taxi, the named interact objects and the map objects), and the local player.
     /// </summary>
-    /// <summary>WorldService::HasTutorial (worldservice_1.cpp:5448): the field's tutorialType is not 0.</summary>
+    string cachedTutorialXBlock;
+    bool cachedFieldHasTutorial;
+
+    /// <summary>WorldService::HasTutorial (worldservice_1.cpp:5448): the field's tutorialType is not 0 (cached per xblock).</summary>
     bool FieldHasTutorial()
     {
-        try { return FieldData.FindByXBlock(assets.Packs, xblock)?.HasTutorialType ?? false; }
-        catch (Exception e) { GD.PushWarning("field data: " + e.Message); return false; }
+        if (string.Equals(cachedTutorialXBlock, xblock, StringComparison.OrdinalIgnoreCase)) return cachedFieldHasTutorial;
+        cachedTutorialXBlock = xblock;
+        try { return cachedFieldHasTutorial = FieldData.FindByXBlock(assets.Packs, xblock)?.HasTutorialType ?? false; }
+        catch (Exception e) { GD.PushWarning("field data: " + e.Message); return cachedFieldHasTutorial = false; }
     }
 
     void OpenMinimap(World.FieldContents fc)

@@ -22,6 +22,8 @@ namespace Ms2.Ui.Hud;
 public sealed partial class LapenshardUpgradeTabPage : LapenshardTabPage
 {
     public override string Name => "upgrade";
+    /// <summary>UILapenshardUpgradeTab::vfunc_8 (uilapenshardsystemdialog.cpp:1767).</summary>
+    public override int TabSubIndex => 0;
     public override string LabelKey => "s_lapenshard_tabname_upgrade";
 
     public const int StateStart = 0, StateSelect = 1, StateRequested = 2, StateResult = 3, StateDone = 4;

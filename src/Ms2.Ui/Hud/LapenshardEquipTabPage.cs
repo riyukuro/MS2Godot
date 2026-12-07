@@ -24,6 +24,8 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
     public const int WornSlotFlags = 0x49, WornSlotNotRedFlags = 0x400, WornSlotShadowFlags = 0x2000;
 
     public override string Name => "equip";
+    /// <summary>UILapenshardEquipTab::vfunc_8 (uilapenshardsystemdialog.cpp:634).</summary>
+    public override int TabSubIndex => 1;
     public override string LabelKey => "s_lapenshard_tabname_equip";
 
     UiHost host;

@@ -592,12 +592,21 @@ public sealed class GuideManager
     public const string ItemPutOnOffNotice = "s_tutorial_itemputonoff_limit";
 
     /// <summary>
-    /// UIDialog::vfunc_73's first test (uidialog.cpp:668): the open of a dialog of the type name is refused while a running
-    /// event holds it shut; the caller then shows <see cref="DialogLimitNotice"/> (FUN_141275260(0x88b, 1, 1)). False
-    /// without a guide. STILL-OPEN: the test's other half, WorldService::HasTutorial with the dialog's m_168 cleared
-    /// (FUN_141926960, set by uidialog.cpp:1119), has no tutorial state here.
+    /// UIDialog::FUN_141926960 (@0x141926960, uidialog.cpp:200, :1112): m_168 defaults to true on every UIDialog; only
+    /// UILongTermAttendGiftDialog clears it (FUN_141926980(false), uilongtermattendgiftdialog.cpp:232).
     /// </summary>
-    public static bool RefusesDialogOpen(string typeName) => Current?.IsDialogLimited(typeName) == true;
+    public static bool AllowsInTutorial(string typeName) =>
+        !string.Equals(typeName, "LongTermAttendGiftDialog", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// UIDialog::vfunc_73's guide and tutorial test (uidialog.cpp:668): the open of a dialog of the type name is refused
+    /// while a running event holds it shut, or while WorldService::HasTutorial is set and the dialog cleared m_168
+    /// (<see cref="AllowsInTutorial"/>); the caller then shows <see cref="DialogLimitNotice"/> (FUN_141275260(0x88b, 1, 1)).
+    /// </summary>
+    public static bool RefusesDialogOpen(string typeName) => RefusesDialogOpen(typeName, false);
+
+    public static bool RefusesDialogOpen(string typeName, bool hasTutorial) =>
+        Current?.IsDialogLimited(typeName) == true || (hasTutorial && !AllowsInTutorial(typeName));
 
     // ---- the listeners (guideentity_1b.cpp @0x14138e990..0x14138ec70) ------------------------------------------------
 

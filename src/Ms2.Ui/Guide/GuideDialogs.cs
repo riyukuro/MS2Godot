@@ -29,13 +29,14 @@ public sealed class GuideControllerDialog : GuideDialog
     /// too, as the client's unloaded dialog does).</summary>
     public override bool Hidden => controller == null || controller.IsClosed;
 
-    /// <summary>vfunc_82, the dialog's sub index (its tab); STILL-OPEN: the dialogs do not report one, so the guide's
-    /// subIndex conditions read 0.</summary>
-    public override int SubIndex => 0;
+    /// <summary>UIDialog::vfunc_82 (@0x141925bf0, uidialog.cpp:914): the controller's sub index (-1 by default).</summary>
+    public override int SubIndex => controller?.GuideSubIndex ?? -1;
 
-    /// <summary>FUN_141924680 opens it; the port's dialogs open on their own toggles, so the OpenDialog action does
-    /// nothing with one closed (the client's opens a dialog that is loaded but hidden).</summary>
-    public override void Open() { }
+    /// <summary>Optional open callback wired by a host for FUN_141924680 (CGuideActionOpenDialog::vfunc_3, guideaction.cpp:389).</summary>
+    public Action OnOpen;
+
+    /// <summary>FUN_141924680 opens the dialog when closed.</summary>
+    public override void Open() => OnOpen?.Invoke();
 
     /// <summary>The movie's entity as a node, kept while the entity stays the same (a reload makes a new one).</summary>
     public override GuideNode Root

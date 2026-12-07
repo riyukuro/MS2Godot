@@ -50,6 +50,8 @@ public sealed class PetEvolutionPage : PetSystemTab
     public PetEvolutionPage(PetSystemDialogController owner) : base(owner) { }
 
     public override string Name => Frame;
+    /// <summary>TabContentsPetEvolution::vfunc_8 (tabcontentspetevolution.cpp:862).</summary>
+    public override int TabSubIndex => 4;
     public override int LabelId => Label;
 
     public long UidPet => uidPet;

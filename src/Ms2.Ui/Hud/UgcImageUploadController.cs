@@ -24,6 +24,8 @@ public sealed class UgcImageUploadController : UiController, IMessageBoxListener
     public override string Movie => "uiugcimageuploaddialog";
     protected override string EntityMethod => "buildUGCFiles";
     public override string TypeName => "UGCImageUploadDialog";
+    /// <summary>UIUGCImageUploadDialog::vfunc_82 (@0x141b3a5e0, uiugcimageuploaddialog.cpp:297): the upload kind.</summary>
+    public override int GuideSubIndex => OpenKind;
 
     /// <summary>vfunc_48: the dialog's UI id.</summary>
     public int DialogId => UgcManager.UploadDialogId;

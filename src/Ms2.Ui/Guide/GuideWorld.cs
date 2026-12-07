@@ -264,8 +264,8 @@ public abstract class GuideDialog
     public abstract bool Hidden { get; }
     /// <summary>FUN_141924630: open.</summary>
     public virtual bool IsOpen => !Hidden;
-    /// <summary>vfunc_82: the dialog's sub index.</summary>
-    public virtual int SubIndex => 0;
+    /// <summary>vfunc_82 (uidialog.cpp:914): the dialog's sub index (-1 by default).</summary>
+    public virtual int SubIndex => -1;
     /// <summary>FUN_141924680: opens it.</summary>
     public virtual void Open() { }
     /// <summary>GetDisplayObject: the movie's root; null when it has none.</summary>

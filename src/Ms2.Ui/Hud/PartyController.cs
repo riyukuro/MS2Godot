@@ -314,6 +314,34 @@ public sealed class PartyController : UiController
         return m.ObserveRole;   // pMember->role (:1072)
     }
 
+    /// <summary>
+    /// UIGuideEventArrowDialog::GetPartyDialogPosition (@0x14195f3a0, uiguideeventarrow.cpp:837-848), UIPartyDialog::FUN_141a75680
+    /// (@0x141a75680, uipartydialog.cpp:496-517) and GetCameraButtonPos (@0x141a75520, :479-493): while the local player is dead
+    /// in a globalSplit field, finds the first other party member whose movie getCameraButtonPos(charSN) returns a non-zero
+    /// offset and returns (root.x + x, root.y + y).
+    /// </summary>
+    public (double X, double Y)? GuideCameraButtonPosition()
+    {
+        if (IsClosed || Host?.Entity == null || Party == null) return null;
+        if (!LocalPlayerDead()) return null;
+        if (Field == null || !Field.GlobalSplit) return null;
+        double rx = Ms2.Avm2.Rt.ToNumber(Host.Get(Host.Entity, "x"));
+        double ry = Ms2.Avm2.Rt.ToNumber(Host.Get(Host.Entity, "y"));
+        var members = Party.Members;
+        for (int i = 0; i < members.Count; i++)
+        {
+            var m = members[i];
+            if (m.CharacterId == SelfCharacterId) continue;
+            var ret = Host.Invoke(Host.Entity, "getCameraButtonPos", Id(m.CharacterId));
+            if (Ms2.Avm2.Rt.IsNullish(ret)) continue;
+            double x = Ms2.Avm2.Rt.ToNumber(Host.Get(ret, "x"));
+            double y = Ms2.Avm2.Rt.ToNumber(Host.Get(ret, "y"));
+            if ((x == 0 && y == 0) || double.IsNaN(x) || double.IsNaN(y)) continue;
+            return (rx + x, ry + y);
+        }
+        return null;
+    }
+
     /// <summary>ASPartyVotePage::OnInit @0x141a73a70 (:310) on m_partyVote: the page hidden, its yes / no buttons' clicks.</summary>
     void VotePageInit()
     {

@@ -25,6 +25,8 @@ public sealed class PetCollectPage : PetSystemTab
     public PetCollectPage(PetSystemDialogController owner) : base(owner) { }
 
     public override string Name => Frame;
+    /// <summary>TabContentsPetCollect::vfunc_8 (tabcontentspetcollect.cpp:555).</summary>
+    public override int TabSubIndex => 2;
     public override int LabelId => Label;
     /// <summary>m_nGroup: the group the next Show goes to.</summary>
     public int Group => group;

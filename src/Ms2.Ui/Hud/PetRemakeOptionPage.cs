@@ -54,6 +54,8 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     public PetRemakeOptionPage(PetSystemDialogController owner) : base(owner) { }
 
     public override string Name => Frame;
+    /// <summary>TabContentsPetRemakeOption::vfunc_8 (@0x140b94fa0, tabcontentspetremakeoption.cpp:855).</summary>
+    public override int TabSubIndex => 3;
     public override int LabelId => Label;
 
     public long UidPet => uidPet;

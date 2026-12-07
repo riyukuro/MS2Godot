@@ -9,13 +9,8 @@ namespace Ms2Godot.Net;
 /// <summary>
 /// The live session's guide (CGuideManager, FUN_1409331e0): made with the field entry, its occurrences and triggers raised
 /// from the packets as the client's packet handlers raise them, its update run each frame (the client's game loop runs
-/// Tick from CSceneStateGame's update), and its saved steps sent when they changed (MyPC::SendFunctionCube, the quit and
-/// portal-move sends; a fire-and-forget, like the client's).
-/// <para>
-/// STILL-OPEN: the client also sends the steps before a portal move request (MyPC FUN_141529ae0, mypc.cpp:3075); that
-/// request is not sent live yet, so the steps go out only at the session's end, the analogue of the exit box's
-/// SendRequestQuitAndDisconnect.
-/// </para>
+/// Tick from CSceneStateGame's update), and its saved steps sent when they changed (MyPC::SendFunctionCube, mypc.cpp:2835,
+/// flushed before portal/field moves in FUN_141529ae0 :3075 and at session stop / quit; a fire-and-forget, like the client's).
 /// </summary>
 public partial class LiveSession
 {
@@ -48,6 +43,9 @@ public partial class LiveSession
     public Func<int, bool> GuideKeyDownOf { get; set; }
     /// <summary>The HUD's dialog state the guide's tab and menu conditions read; null before the HUD runs.</summary>
     public IGuideHudState GuideHud { get; set; }
+    /// <summary>CUIService::OpenDialog(id) and by-name open for CGuideActionOpenDialog::vfunc_3 (guideaction.cpp:377-392).</summary>
+    public Action<int> OpenDialogById { get; set; }
+    public Action<string> OpenDialogByName { get; set; }
 
     /// <summary>The guide's field data (WorldService::GetFieldData) of a field id, kept for the last id asked: the guide asks each tick.</summary>
     Ms2.Formats.World.FieldData GuideFieldData(int id)
@@ -363,6 +361,13 @@ public partial class LiveSession
             if (!HasPlayer || s.InteractObjects == null) return null;
             var p = PlayerPosition;
             return s.InteractObjects.NearestOfRow(new Ms2.Formats.Model.Vec3(p.X, p.Y, p.Z), interactId);
+        }
+
+        /// <summary>CGuideActionOpenDialog::vfunc_3 (@0x141383070, guideaction.cpp:379-391): CUIService::OpenDialog(id) or open closed dialog by name.</summary>
+        public override void OpenDialog(int id) => s.OpenDialogById?.Invoke(id);
+        public override void OpenDialog(string name)
+        {
+            if (FindDialog(name) is { IsOpen: false }) s.OpenDialogByName?.Invoke(name);
         }
     }
 }

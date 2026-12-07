@@ -17,6 +17,8 @@ public abstract class PetSystemTab
 
     /// <summary>The movie frame (the bar row's "frame").</summary>
     public abstract string Name { get; }
+    /// <summary>TabContents::vfunc_8 (tabcontentspet*.cpp): the sub index UIPetSystemDialog::vfunc_82 returns to guide conditions.</summary>
+    public virtual int TabSubIndex => -1;
     /// <summary>The bar row's label string id.</summary>
     public abstract int LabelId { get; }
     public object Root => root;

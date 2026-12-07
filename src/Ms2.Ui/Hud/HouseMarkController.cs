@@ -98,6 +98,10 @@ public sealed class HouseMarkController : UiController
     public IReadOnlyDictionary<int, Mark> Marks => marks;
     public int PendingCount => pending.Count;
 
+    /// <summary>UIHouseMark::FindEntity (@0x14198ce50, uihousemark.cpp:682): the mark's world position for a guide arrow
+    /// (UIGuideEventArrowDialog::GetHouseMarkPosition, uiguideeventarrow.cpp:819-834), null when absent.</summary>
+    public Vec3? FindPosition(int group) => marks.TryGetValue(group, out var m) ? m.Position : null;
+
     /// <summary>OnLoadComplete (@0x14198cac0): vfunc_8(1), the movie shown.</summary>
     public override void OnLoadComplete() => Host.SetVisible(Host.Entity, true);
 

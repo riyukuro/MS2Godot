@@ -160,6 +160,28 @@ public sealed partial class MinimapController : UiController
         return null;
     }
 
+    /// <summary>
+    /// UIGuideEventArrowDialog::GetMinimapMarkerPosition (@0x14195eee0, uiguideeventarrow.cpp:796-816) and FUN_14195f7b0
+    /// (:781-793): kind 7 ("minimapMyPc") locates the local player's clip, kind 8 ("minimapPortalID") locates the portal
+    /// mark matching <paramref name="portalId"/>, and returns (getGlobalX(clip), getGlobalY(clip)); null when either is 0.
+    /// </summary>
+    public (double X, double Y)? GuideMarkerPosition(int kind, int portalId)
+    {
+        if (IsClosed || Host?.Entity == null) return null;
+        AsObject clip = null;
+        if (kind == 7) clip = playerClip;
+        else if (kind == 8)
+        {
+            for (int i = 0; i < Marks.Count; i++)
+                if (Marks[i].HasPortal && Marks[i].PortalId == portalId) { clip = Marks[i].Clip; break; }
+        }
+        if (clip == null) return null;
+        double x = Rt.ToNumber(Host.Invoke("getGlobalX", clip));
+        double y = Rt.ToNumber(Host.Invoke("getGlobalY", clip));
+        if (x == 0 || y == 0 || double.IsNaN(x) || double.IsNaN(y)) return null;
+        return (x, y);
+    }
+
     /// <summary>The movie's m_forceMinimize and whether its min/max button is enabled, as initData set them; null before
     /// the movie.</summary>
     public (bool Forced, bool MinMaxEnabled)? MovieForceState()

@@ -56,6 +56,9 @@ public interface IPortalHost
     void OpenDungeonRoomDialogRoom(int portalId);
     /// <summary>PortalAction::vfunc_3 @0x140955990 (:853): CloseDialog(0x4ebd) when that dialog is open.</summary>
     void CloseDungeonRoomDialog();
+    /// <summary>MyPC::SendFunctionCube (@0x1415293b0, mypc.cpp:2835) called by FUN_141529ae0 (:3075) after the portal lock
+    /// passes: flushes changed guide states before the RequestMoveField packet goes out.</summary>
+    void BeforeFieldMove() { }
 }
 
 /// <summary>
@@ -525,8 +528,9 @@ public sealed class PortalAction
     }
 
     /// <summary>
-    /// MyPC::FUN_141529ae0: a lock still running shows box 0xb0c and stops the send; an ended lock is removed.
-    /// STILL-OPEN: the cube function send and the state reset after it (SendFunctionCube, m_kStateCtl.vfunc_0).
+    /// MyPC::FUN_141529ae0 (@0x141529ae0, mypc.cpp:3064-3078): a lock still running shows box 0xb0c and stops the send; an
+    /// ended lock is removed; then SendFunctionCube (:2835) flushes changed guide states via <see cref="IPortalHost.BeforeFieldMove"/>.
+    /// STILL-OPEN: the furniture exit send in SendFunctionCube (state 0x29) and m_kStateCtl.vfunc_0 reset.
     /// </summary>
     bool CheckLock(int map, int a, int b, long c)
     {
@@ -536,6 +540,7 @@ public sealed class PortalAction
             if (l.Until > host.ServerTime) { host.ShowCommonBox(0xb0c, 0, ""); return false; }
             if (l.Until != 0) Locks.Remove(map, a, b, c);
         }
+        host.BeforeFieldMove();
         return true;
     }
 

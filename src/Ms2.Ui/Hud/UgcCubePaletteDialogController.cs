@@ -313,6 +313,31 @@ public sealed class UgcCubePaletteDialogController : UiController
 
     bool Delegated(int delegator) => !InOwnersHouse || delegator != 0;
 
+    /// <summary>
+    /// UIUGCCubePaletteDialog::GetCubeTypeRowPosition (@0x140eec4d0, uiugccubepalettedialog.cpp:1327-1356): for a cube
+    /// category id, walks the menu table and returns root + m_cubeTypeList + getRendererAt(i) position when the row matches
+    /// and is visible in the list; null otherwise (UIGuideEventArrowDialog::GetCubeTypePosition, uiguideeventarrow.cpp:863).
+    /// </summary>
+    public (double X, double Y)? GetCubeTypeRowPosition(int typeId)
+    {
+        if (IsClosed || Host?.Entity == null || typeId == -1) return null;
+        var menus = Ctx?.Tables?.CubeCategories?.Menus;
+        if (menus == null || menus.Count == 0) return null;
+        var list = Host.Child("m_cubeTypeList");
+        if (list == null) return null;
+        for (int i = 0; i < menus.Count; i++)
+        {
+            var m = menus[i];
+            if (!Delegated(m.Delegator) || m.Category != typeId) continue;
+            var row = Host.Invoke(list, "getRendererAt", i);
+            if (Rt.IsNullish(row)) return null;
+            double x = Rt.ToNumber(Host.Get(Host.Entity, "x")) + Rt.ToNumber(Host.Get(list, "x")) + Rt.ToNumber(Host.Get(row, "x"));
+            double y = Rt.ToNumber(Host.Get(Host.Entity, "y")) + Rt.ToNumber(Host.Get(list, "y")) + Rt.ToNumber(Host.Get(row, "y"));
+            return (x, y);
+        }
+        return null;
+    }
+
     /// <summary>FillCubeTypeList (@0x140eecfe0): the type table's menus the space allows.</summary>
     void FillCubeTypeList()
     {

@@ -288,6 +288,19 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     /// FindTabIndexByName + GetButtonAt): (the bar's x and y, the button's x and y). Null when the inventory holds
     /// no tab of the name.</summary>
     public Func<string, (double TabsX, double TabsY, double ButtonX, double ButtonY)?> InventoryTabOf;
+    /// <summary>UIMinimapDialog's marker global stage position for kind 7 ("minimapMyPc") and kind 8 ("minimapPortalID", param = portalId)
+    /// (GetMinimapMarkerPosition @0x14195eee0, uiguideeventarrow.cpp:796-816); null when absent or zero.</summary>
+    public Func<int, int, (double X, double Y)?> MinimapMarkerPos;
+    /// <summary>UIHouseMark::FindEntity projected to stage coordinates without pitch shift for kind 9 ("houseMark", param = group)
+    /// (GetHouseMarkPosition @0x14195f270, uiguideeventarrow.cpp:819-834); null when absent or behind camera.</summary>
+    public Func<int, (double X, double Y)?> HouseMarkPos;
+    /// <summary>UIPartyDialog::FUN_141a75680 for kind 10 ("partyCamera") (GetPartyDialogPosition @0x14195f3a0, uiguideeventarrow.cpp:837-848).</summary>
+    public Func<(double X, double Y)?> PartyCameraPos;
+    /// <summary>UIMessengerBrowser::GetFirstWindow root node for kind 11 ("messenger") (GetMessengerTargetPosition @0x14195f530, uiguideeventarrow.cpp:851-860).</summary>
+    public Func<GuideNode> MessengerFirstWindow;
+    /// <summary>UIUGCCubePaletteDialog::GetCubeTypeRowPosition for kind 12 ("cubeType", param = childIndex)
+    /// (GetCubeTypePosition @0x14195f5a0, uiguideeventarrow.cpp:863-871).</summary>
+    public Func<int, (double X, double Y)?> CubeTypeRowPos;
     /// <summary>The loop effect while an arrow shows (UpdateArrowSound): the effect's name plays and a handle comes
     /// back (CEffectService FUN_1411a49c0, a target with no object), and the handle stops it (FUN_1411a6060). The host
     /// wires the field's effect service; null leaves the arrows silent.</summary>
@@ -686,16 +699,14 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     /// <summary>
     /// UIGuideEventArrowDialog (@0x14195e040): an arrow at a dialog's control. The kind is customPosType's
     /// (<see cref="ArrowKindOf"/>); a kind's own lookups fail while their dialog is not there, as the client's do.
-    /// STILL-OPEN: the kinds past the port's sources (the minimap marks 7-8, the house mark, the party camera, the
-    /// messenger, the cube palette) and the focus dialog gate (FUN_141960510, the m_scenes list — no table fills it,
-    /// so it always passes).
+    /// STILL-OPEN: the focus dialog gate (FUN_141960510, the m_scenes list — no table fills it, so it always passes).
     /// </summary>
     sealed class PaneDialogArrow : PaneArrow
     {
         readonly GuideDialogArrow dialog;
         public PaneDialogArrow(GuideEventController pane, GuideDialogArrow arrow) : base(pane, arrow) => dialog = arrow;
 
-        /// <summary>vfunc_2 (@0x14195e0e0): the gates, then the kind's place plus the offset.</summary>
+        /// <summary>vfunc_2 (@0x14195e0e0, uiguideeventarrow.cpp:566-591): the gates, then the kind's place plus the offset.</summary>
         public override (double X, double Y)? Position()
         {
             if (Pane.DialogArrowBlocked?.Invoke() == true) return null;
@@ -706,10 +717,29 @@ public sealed class GuideEventController : UiController, IGuideEventPane
                 1 => SkillSlotPosition(),
                 >= 2 and <= 5 => InventoryItemPosition(kind),
                 6 => InventoryTabPosition(),
-                _ => null,      // the minimap, house, party, messenger and cube kinds (STILL-OPEN above)
+                7 or 8 => Pane.MinimapMarkerPos?.Invoke(kind, dialog.PosValue),
+                9 => HouseMarkPosition(),
+                10 => Pane.PartyCameraPos?.Invoke(),
+                11 => MessengerTargetPosition(),
+                12 => dialog.ChildIndex != -1 ? Pane.CubeTypeRowPos?.Invoke(dialog.ChildIndex) : null,
+                _ => null,
             };
             if (p == null) return null;
             return (p.Value.X + dialog.Offset.X, p.Value.Y + dialog.Offset.Y);
+        }
+
+        /// <summary>GetHouseMarkPosition (@0x14195f270, uiguideeventarrow.cpp:819-834): FUN_141274f80 gate first, then the mark's projected stage point.</summary>
+        (double X, double Y)? HouseMarkPosition()
+        {
+            if (Pane.ArrowBlocked?.Invoke() == true) return null;
+            return Pane.HouseMarkPos?.Invoke(dialog.PosValue);
+        }
+
+        /// <summary>GetMessengerTargetPosition (@0x14195f530, uiguideeventarrow.cpp:851-860): element path walk over the first messenger window.</summary>
+        (double X, double Y)? MessengerTargetPosition()
+        {
+            var root = Pane.MessengerFirstWindow?.Invoke();
+            return root != null ? ElementPathPosition(root) : null;
         }
 
         /// <summary>GetTargetPosition (@0x14195e320): the dialog by id, else by name; the game menu takes its own path

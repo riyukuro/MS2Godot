@@ -11,6 +11,8 @@ public abstract class LapenshardTabPage
 {
     /// <summary>TabInfo::m_strName: the body frame the tab strip row selects ("equip", "upgrade").</summary>
     public abstract string Name { get; }
+    /// <summary>UILapenshardTab::vfunc_8 (uilapenshardsystemdialog.cpp:634, :1767): sub index returned by UILapenshardSystemDialog::vfunc_82.</summary>
+    public virtual int TabSubIndex => -1;
     /// <summary>The common-string key of TabInfo::m_strLabel.</summary>
     public abstract string LabelKey { get; }
     /// <summary>vfunc_3: the page was created over the body frame's first child.</summary>
@@ -65,6 +67,8 @@ public sealed class LapenshardSystemController : ModalDialogController, IDragSlo
     public override string Movie => "uilapenshardsystemdialog";
     protected override string EntityMethod => "alignment";
     public override string TypeName => "LapenshardSystemDialog";       // GetTypeName (@0x140c612a0)
+    /// <summary>UILapenshardSystemDialog::vfunc_82 (@0x140c61ea0, uilapenshardsystemdialog.cpp:788): current page's vfunc_8, -1 without one.</summary>
+    public override int GuideSubIndex => page?.TabSubIndex ?? -1;
 
     public const int UiId = 0x4f6d;
     public override int TypeId => UiId;

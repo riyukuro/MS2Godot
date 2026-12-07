@@ -45,6 +45,8 @@ public sealed class PetComposePage : PetSystemTab
     public PetComposePage(PetSystemDialogController owner) : base(owner) { }
 
     public override string Name => Frame;
+    /// <summary>TabContentsPetCompose::vfunc_8 (tabcontentspetcompose.cpp:711).</summary>
+    public override int TabSubIndex => 1;
     public override int LabelId => Label;
 
     public long UidPet => uidPet;
