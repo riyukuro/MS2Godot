@@ -484,6 +484,33 @@ public class SnapshotTests
     }
 
     [Test]
+    public void StoresOfAFolderInTwoCasesKeepTheFileTheyWrote()
+    {
+        // a case-insensitive file system (Windows): the folders "Cx" and "cx" are one folder and share one listing; here they
+        // are two folders, so the listed file of the first is the one the second one's write must recognise as its own
+        var root = Path.Combine(Path.GetTempPath(), "ms2-cachecase-" + Guid.NewGuid().ToString("N"));
+        var upper = Path.Combine(root, "Cx");
+        var lower = Path.Combine(root, "cx");
+        Directory.CreateDirectory(upper);
+        Directory.CreateDirectory(lower);
+        CacheStore.UseListedPathComparer(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var key = CacheStore.Key("p", "c1", "b1");
+            var a = new CacheStore(upper);
+            var b = new CacheStore(lower);
+            a.Write("p", key, new byte[] { 1 }, onlyConfig: true);
+            b.Write("p", key, new byte[] { 1 }, onlyConfig: true);
+            Assert.That(File.Exists(a.PathOf("p", key)), Is.True, "the same file in another case is the file just written, not another configuration's");
+        }
+        finally
+        {
+            CacheStore.UseListedPathComparer(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Test]
     public void AStoreOfARelativeFolderKeepsTheFileItWrote()
     {
         var dir = Path.Combine(Path.GetTempPath(), "ms2-cacherel-" + Guid.NewGuid().ToString("N"));

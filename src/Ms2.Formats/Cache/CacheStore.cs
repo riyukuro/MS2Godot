@@ -110,12 +110,12 @@ public sealed class CacheStore
         path = Path.GetFullPath(path);   // the listing's names are full paths (a store made with a relative folder)
         lock (files)
         {
-            if (!files.Contains(path)) files.Add(path);
+            if (!files.Contains(path, Listing.PathComparer)) files.Add(path);
             int at = piece.Length + 1 + 16 + 4;
             for (int i = files.Count - 1; i >= 0; i--)
             {
                 var f = files[i];
-                if (f == path) continue;
+                if (Listing.PathComparer.Equals(f, path)) continue;
                 var name = Path.GetFileName(f);
                 if (name.EndsWith(".bin", StringComparison.Ordinal))
                 {
@@ -137,6 +137,9 @@ public sealed class CacheStore
     }
 
     /// <summary>The number of listings <see cref="Write"/> made of folder <paramref name="dir"/> (one per process).</summary>
+    /// <summary>Test hook: listed paths compare with the given comparer (a case-insensitive file system), listings made so far forgotten.</summary>
+    internal static void UseListedPathComparer(StringComparer c) => Listing.UseComparer(c);
+
     public static int Listings(string dir) => Listing.Made.TryGetValue(Listing.DirKey(dir), out int n) ? n : 0;
 
     /// <summary>
@@ -148,9 +151,17 @@ public sealed class CacheStore
     sealed class Listing
     {
         // a folder is the same folder with or without a trailing separator, and in any case on Windows
-        static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Entry> byDir = new(PathComparer);
-        internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> Made = new(PathComparer);
+        internal static StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        static System.Collections.Concurrent.ConcurrentDictionary<string, Entry> byDir = new(PathComparer);
+        internal static System.Collections.Concurrent.ConcurrentDictionary<string, int> Made = new(PathComparer);
+
+        /// <summary>Test hook: the comparer of listed paths (a case-insensitive file system), with no listing made yet.</summary>
+        internal static void UseComparer(StringComparer c)
+        {
+            PathComparer = c;
+            byDir = new(c);
+            Made = new(c);
+        }
         sealed class Entry { public volatile Listing Value; }
         readonly Dictionary<string, List<string>> byPiece = new(StringComparer.OrdinalIgnoreCase);
 
