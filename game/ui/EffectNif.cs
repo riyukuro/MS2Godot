@@ -84,15 +84,16 @@ public static class EffectNif
 /// </summary>
 public partial class SeparateNode3D : Node3D
 {
-    readonly bool translate, rotate, scale;
+    static readonly Transform3D YUp = EffectNif.ZUp.AffineInverse();
+    readonly bool translate, rotate, scale, yUpParent;
 
     /// <summary>Goes once it holds no child (an effect part's holder ended): the client's SeparateNode is the part's root and
     /// goes with it.</summary>
     public bool FreeWhenEmpty;
 
-    public SeparateNode3D(bool translate, bool rotate, bool scale)
+    public SeparateNode3D(bool translate, bool rotate, bool scale, bool yUpParent = false)
     {
-        this.translate = translate; this.rotate = rotate; this.scale = scale;
+        this.translate = translate; this.rotate = rotate; this.scale = scale; this.yUpParent = yUpParent;
         Name = "SeparateNode";
         TopLevel = true;
         ProcessPriority = 1000;     // after the animations that move the parent
@@ -111,7 +112,8 @@ public partial class SeparateNode3D : Node3D
     void Follow()
     {
         if (GetParent() is not Node3D parent || !parent.IsInsideTree()) return;
-        var gb = EffectNif.ZUp.AffineInverse() * parent.GlobalTransform;     // the parent's Gamebryo world
+        // A Y-up parent's Godot world is ZUp * gb * YUp, so gb = YUp * parent * ZUp; a Z-up parent's is ZUp * gb.
+        var gb = yUpParent ? YUp * parent.GlobalTransform * EffectNif.ZUp : YUp * parent.GlobalTransform;
         var basis = Basis.Identity;
         if (rotate) basis = gb.Basis.Orthonormalized();
         if (scale) basis = basis.Scaled(Vector3.One * gb.Basis.Scale.X);

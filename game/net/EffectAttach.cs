@@ -33,6 +33,11 @@ public static class EffectAttach
     /// owner, which types 2-4 need.</summary>
     public static readonly StringName PcMeta = "ms2_pc";
 
+    /// <summary>Set on a bare Y-up world NiNode that owns an effect directly without a character model (a tail link node
+    /// from CTailEffectObject::FUN_140acee90 @0x140acee90, taileffectobject.cpp:165-225): CNifEffect::AttachToModelNode
+    /// @0x14154bdd0 (nifeffectparam.cpp:1079-1113) falls back to m_hNode itself when GetObjectByName returns null.</summary>
+    public static readonly StringName PlainNodeMeta = "ms2_plain_node";
+
     static readonly StringName MeshMeta = "mesh";
     static readonly StringName PointNodeName = "fx_" + EffectAttachRule.WeaponPointNode;
     static readonly NodePath PointNodePath = "fx_" + EffectAttachRule.WeaponPointNode;
@@ -62,6 +67,28 @@ public static class EffectAttach
         var model = sk?.GetParentOrNull<Node3D>();
         string name = part.ParentNode ?? "";
         int kind = part.AttachKind;
+        if (kind == 1 && model == null && actor.HasMeta(PlainNodeMeta))
+        {
+            // CTailEffectObject::FUN_140acee90 @0x140acee90 (taileffectobject.cpp:165-225) attaches a bare NiNode under
+            // GetLeastLoadedRoot() as m_spNode; CNifEffect::AttachToModelNode @0x14154bdd0 (nifeffectparam.cpp:1079-1113)
+            // falls back to m_hNode when GetObjectByName finds no child.
+            Node3D plainHost = actor;
+            Transform3D plainPlace;
+            if (EffectAttachRule.Separate(part))
+            {
+                var sep = new Ui.SeparateNode3D(part.UpdateTranslate, part.UpdateRotation, part.UpdateScale, yUpParent: true) { FreeWhenEmpty = true };
+                actor.AddChild(sep);
+                plainHost = sep;
+                plainPlace = YUp;
+            }
+            else
+            {
+                // actor is already Y-up (unlike a model root which carries EffectNif.ZUp)
+                plainPlace = EffectAttachRule.Relative(part) ? actor.GlobalTransform.AffineInverse() : Transform3D.Identity;
+            }
+            hung = new Hung(plainHost, plainPlace, true, EffectHang.ModelRoot, actor.Name);
+            return true;
+        }
         int bone = -1;
         Dummies rows = null;
         EffectDummy dummy = null;

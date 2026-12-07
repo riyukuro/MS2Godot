@@ -32,6 +32,7 @@ public partial class BossFxPerfCheck : Node3D
     ModelBuilder builder;
     RegionSkills skills;
     BuffTailSet tails;
+    Links tailLinks;
     TailEffectTable table;
     TextureOverrideEffect overrideFx;
     int frame, phase, tailCount;
@@ -47,14 +48,28 @@ public partial class BossFxPerfCheck : Node3D
         readonly Dictionary<int, (Node3D Node, int Handle)> links = new();
         int next = 1;
         public Links(RegionSkills fx) => this.fx = fx;
-        public int Spawn(string effect, int ownerId, bool visible)
+        public int Spawn(string effect, int ownerId, bool visible, System.Numerics.Vector3 at, float turn, float scale)
         {
             var node = new Node3D { Name = "TailLink" };
+            node.SetMeta(EffectAttach.PlainNodeMeta, true);
             fx.AddChild(node);
+            node.GlobalTransform = new Transform3D(new Basis(Vector3.Up, turn).Scaled(new Vector3(scale, scale, scale)), new Vector3(at.X, at.Z, -at.Y));
             int h = fx.SpawnOn(effect, node, 0);
             if (h != 0 && !visible) fx.SetVisible(h, false);
             links[next] = (node, h);
             return next++;
+        }
+        public int CountEffects()
+        {
+            int n = 0;
+            foreach (var l in links.Values) if (GodotObject.IsInstanceValid(l.Node)) n += CountInstances(l.Node);
+            return n;
+        }
+        static int CountInstances(Node node)
+        {
+            int n = node is EffectInstance ? 1 : 0;
+            for (int i = 0; i < node.GetChildCount(); i++) n += CountInstances(node.GetChild(i));
+            return n;
         }
         public void Place(int link, System.Numerics.Vector3 at, float turn, float scale)
         {
@@ -117,7 +132,8 @@ public partial class BossFxPerfCheck : Node3D
         // the first tail row with an effect
         int id = 0;
         for (int i = 1; i < 100000 && id == 0; i++) if (table.Find(i) is { } d && d.EffectPath != "") id = i;
-        tails = new BuffTailSet(new Links(skills), table.Find);
+        tailLinks = new Links(skills);
+        tails = new BuffTailSet(tailLinks, table.Find);
         if (id != 0) tails.Add(1, id, tailCount);
         GD.Print($"boss fx perf: override {(overrideFx != null ? overrideFx.Swapped : -1)} surfaces, tail row {id} x{tailCount}");
     }
@@ -154,7 +170,7 @@ public partial class BossFxPerfCheck : Node3D
         GD.Print($"boss fx perf: {name} effects {(phase == 0 ? "off" : "on")}, {Window} frames: frame median {P(frameMs, 0.5):0.000} p95 {P(frameMs, 0.95):0.000} ms, " +
                  $"render cpu median {P(cpuMs, 0.5):0.000} gpu median {P(gpuMs, 0.5):0.000} ms, {bytes / Window} B/frame main thread, " +
                  $"ObjectCount {objects} ({objects - objects0:+0;-0} over the window)" +
-                 (phase == 1 ? $", tails Update {tailTicks * 1000.0 / Stopwatch.Frequency / Window:0.0000} ms/frame {tailBytes / Window} B/frame, links {tails.Of(1)?.LinkCount}" : ""));
+                 (phase == 1 ? $", tails Update {tailTicks * 1000.0 / Stopwatch.Frequency / Window:0.0000} ms/frame {tailBytes / Window} B/frame, links {tails.Of(1)?.LinkCount}, linkFx {tailLinks?.CountEffects()}" : ""));
         frameMs.Clear(); cpuMs.Clear(); gpuMs.Clear();
         frame = 0;
         if (++phase == 1) { EffectsOn(); return; }

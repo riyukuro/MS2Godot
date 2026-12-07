@@ -15,7 +15,11 @@ public class TailEffectTests
     {
         public readonly List<string> Log = new();
         int next = 1;
-        public int Spawn(string effect, int ownerId, bool visible) { Log.Add($"spawn {effect} {ownerId} {visible}"); return next++; }
+        public int Spawn(string effect, int ownerId, bool visible, Vector3 at, float turn, float scale)
+        {
+            Log.Add($"spawn {effect} {ownerId} {visible} {at.X:0.##} {at.Y:0.##} {at.Z:0.##}");
+            return next++;
+        }
         public void Place(int link, Vector3 at, float turn, float scale) { }
         public void SetAlpha(int link, float alpha) => Log.Add($"alpha {link} {alpha}");
         public void SetVisible(int link, bool visible) => Log.Add($"visible {link} {visible}");
@@ -38,7 +42,7 @@ public class TailEffectTests
         // turn 0: forward (0, -1, 0), so behind is +y
         Assert.That(t.LinkAt(0).At, Is.EqualTo(new Vector3(100, 230, 0)));
         Assert.That(t.LinkAt(1).At, Is.EqualTo(new Vector3(100, 260, 0)));
-        Assert.That(links.Log, Is.EqualTo(new[] { "spawn link.xml 9 True", "alpha 1 1", "spawn link.xml 9 True", "alpha 2 1" }));
+        Assert.That(links.Log, Is.EqualTo(new[] { "spawn link.xml 9 True 100 230 0", "alpha 1 1", "spawn link.xml 9 True 100 260 0", "alpha 2 1" }));
 
         // a quarter turn: forward (1, 0, 0), behind is -x, at the owner's scale
         var u = new TailEffectChain(new Links(), Row);
@@ -127,7 +131,7 @@ public class TailEffectTests
         links.Log.Clear();
         t.SetCount(3);
         t.Update(At(0, 0));
-        Assert.That(links.Log, Is.EqualTo(new[] { "spawn link.xml 9 False", "alpha 3 0.5" }));
+        Assert.That(links.Log, Is.EqualTo(new[] { "spawn link.xml 9 False 0 90 0", "alpha 3 0.5" }));
     }
 
     sealed class Body : IBuffBody

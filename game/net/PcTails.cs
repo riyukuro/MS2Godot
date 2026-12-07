@@ -17,6 +17,7 @@ namespace Ms2Godot.Net;
 public sealed class PcTails : ITailLinks
 {
     readonly RemoteLayer layer;
+    readonly World.RegionSkills directFx;
     readonly int casterKind;
     public readonly BuffTailSet Set;
     readonly Dictionary<int, (Node3D Node, int Handle)> links = new();
@@ -29,12 +30,21 @@ public sealed class PcTails : ITailLinks
         Set = new BuffTailSet(this, table.Find);
     }
 
+    /// <summary>Direct effect-service constructor for scene checks without a network layer.</summary>
+    internal PcTails(World.RegionSkills fx, int casterKind, TailEffectTable table)
+    {
+        directFx = fx;
+        this.casterKind = casterKind;
+        Set = new BuffTailSet(this, table.Find);
+    }
+
     /// <summary>The links alive now (for the checks).</summary>
     public int LinkNodes => links.Count;
     /// <summary>A link's node (for the checks); null for none.</summary>
     public Node3D LinkNode(int link) => links.TryGetValue(link, out var l) ? l.Node : null;
 
-    World.RegionSkills Fx => layer != null && GodotObject.IsInstanceValid(layer) ? layer.EffectService : null;
+    World.RegionSkills Fx => directFx != null && GodotObject.IsInstanceValid(directFx) ? directFx
+        : layer != null && GodotObject.IsInstanceValid(layer) ? layer.EffectService : null;
 
     /// <summary>PC::Update's loop (pc.cpp:4480-4484) with the owner at <paramref name="visual"/>.</summary>
     public void Tick(Node3D visual, int objectId)
@@ -46,15 +56,19 @@ public sealed class PcTails : ITailLinks
         Set.Update(owner);
     }
 
-    public int Spawn(string effect, int ownerId, bool visible)
+    public int Spawn(string effect, int ownerId, bool visible, System.Numerics.Vector3 at, float turn, float scale)
     {
         int id = nextLink++;
         var fx = Fx;
         var node = new Node3D { Name = "TailLink" };
+        // CTailEffectObject::FUN_140acee90 @0x140acee90 (taileffectobject.cpp:165-225): bare NiNode under GetLeastLoadedRoot()
+        node.SetMeta(EffectAttach.PlainNodeMeta, true);
         int h = 0;
         if (fx != null)
         {
             fx.AddChild(node);
+            // Place before SpawnOn so EffectSkipMgr::IsOutOfView @0x1411b86e0 and sound events see the link's position, not (0, 0, 0)
+            node.GlobalTransform = new Transform3D(new Basis(Vector3.Up, turn).Scaled(new Vector3(scale, scale, scale)), new Vector3(at.X, at.Z, -at.Y));
             h = fx.SpawnOn(effect, node, casterKind);
             if (h != 0 && !visible) fx.SetVisible(h, false);
         }

@@ -32,6 +32,7 @@ public sealed class TailEffectTable
     public static readonly TailEffectTable Empty = new();
 
     public int Count => rows.Count;
+    public IEnumerable<TailEffectData> All => rows.Values;
 
     public static TailEffectTable Load(PackSet packs)
     {

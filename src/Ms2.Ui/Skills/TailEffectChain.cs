@@ -5,10 +5,12 @@ namespace Ms2.Ui.Skills;
 /// <summary>The effect service and scene side of a tail's links (a link is the client's NiNode holding one kept effect).</summary>
 public interface ITailLinks
 {
-    /// <summary>FUN_140acee90's new NiNode under the world effect root (CEffectService::GetLeastLoadedRoot) with the link
-    /// effect kept on it (FUN_1411a49c0, the request's node slot set, SetActor of the owner) and shown or hidden at once
-    /// (FUN_1411a68f0(handle, <paramref name="visible"/>)): the link's id, never 0.</summary>
-    int Spawn(string effect, int ownerId, bool visible);
+    /// <summary>FUN_140acee90's new NiNode under the world effect root (CEffectService::GetLeastLoadedRoot), placed at
+    /// (<paramref name="at"/>, <paramref name="turn"/>, <paramref name="scale"/>) before starting the link effect
+    /// (FUN_1411a49c0, the request's node slot set, SetActor of the owner; EffectSkipMgr::IsOutOfView @0x1411b86e0 checks
+    /// distance at the placement, not origin) and shown or hidden at once (FUN_1411a68f0(handle, <paramref name="visible"/>)):
+    /// the link's id, never 0.</summary>
+    int Spawn(string effect, int ownerId, bool visible, Vector3 at, float turn, float scale);
     /// <summary>SetWorldTranslate / SetWorldRotate / SetLocalFromWorldTransform: the link's node at <paramref name="at"/> (client
     /// space), turned by <paramref name="turn"/> radians about +z (right-handed), at <paramref name="scale"/>.</summary>
     void Place(int link, Vector3 at, float turn, float scale);
@@ -125,7 +127,6 @@ public sealed class TailEffectChain
     void Append(in TailOwner owner)
     {
         float spacing = data.Distance * owner.Scale;
-        int id = links.Spawn(data.EffectPath, owner.ObjectId, visible);
         Vector3 basePos = owner.Position;
         float baseTurn = owner.Turn;
         if (list.Count > 0)
@@ -134,7 +135,9 @@ public sealed class TailEffectChain
             basePos = last.At;
             baseTurn = last.Turn;
         }
-        var l = new Link { Id = id, At = basePos + Forward(baseTurn) * spacing * -1f, Turn = baseTurn, Scale = owner.Scale };
+        Vector3 at = basePos + Forward(baseTurn) * spacing * -1f;
+        int id = links.Spawn(data.EffectPath, owner.ObjectId, visible, at, baseTurn, owner.Scale);
+        var l = new Link { Id = id, At = at, Turn = baseTurn, Scale = owner.Scale };
         links.Place(id, l.At, l.Turn, l.Scale);
         links.SetAlpha(id, alpha);
         list.Add(l);
