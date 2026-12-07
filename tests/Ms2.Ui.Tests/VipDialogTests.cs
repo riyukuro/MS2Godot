@@ -27,6 +27,36 @@ public class VipDialogTests
         Assert.That(GameMenuBindings.DialogOf(vip, _ => false), Is.Zero);
     }
 
+    [Test, GameData]
+    public void GameMenuRefreshMenuQueriesVipNotifyCount()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var src = TestData.Movies(packs);
+        var tables = GameTables.Shared(packs, "en");
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        var asked = new List<int>();
+        var menu = new GameMenuController
+        {
+            Table = GameMenuTable.Load(packs, _ => true),
+            NotifyCount = id => { asked.Add(id); return 0; },
+        };
+        var (rt, player) = src.Open(menu.Movie, x => x.Budget = 40_000_000);
+        player.StageW = 1280; player.StageH = 720;
+        var host = new UiHost(player, menu, model);
+        Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        try
+        {
+            asked.Clear();
+            menu.RefreshMenu();
+            Assert.That(asked, Does.Contain(VipDialogController.UiId),
+                "GameMenuController.RefreshMenu must query notify count for UIVIPDialog (0x4f1b)");
+        }
+        finally
+        {
+            host.Unload();
+        }
+    }
+
     [Test]
     public void PremiumClubOutboundPacketFormatsAllFourModes()
     {

@@ -4265,6 +4265,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchItemEventBox();
         WatchQuestEvents();
         WatchQuestDispatch();
+        WatchVip();
         var slot = new Control { Name = "GameMenuSlot", MouseFilter = Control.MouseFilterEnum.Ignore };
         ui.AddChild(slot);
         HudOpen().Open(() =>
@@ -5300,7 +5301,7 @@ public partial class HudScene : Node, IUiStageHost
         c.IsSummoned = uid => live?.Me?.Pet is { } pet && pet.Uid == uid;
         c.CharacterId = () => live?.CharacterId ?? 0;
         c.ItemUseError = item => itemUse?.Error(item) ?? 0;
-        c.OpenDialog = id => GD.Print($"inventory: dialog 0x{id:x} is not in this HUD");
+        c.OpenDialog = id => { if (id == VipDialogController.UiId) OpenVip(); else GD.Print($"inventory: dialog 0x{id:x} is not in this HUD"); };
         c.FieldIsTutorial = FieldHasTutorial;
         c.AddToQuickSlot = item => playerInfo?.AddItemFromBag(item);                           // InvenSlot::vfunc_14 case 7
         c.FindMyInfoDialog = () => myInfo is { IsClosed: false } ? myInfo : null;                // case 12: FindMyInfoDialog(0x2711)

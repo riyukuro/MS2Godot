@@ -23,12 +23,20 @@ public partial class HudScene
 
     VipState ActiveVipState => Ms2Godot.Net.LiveSession.Instance?.Vip ?? offlineVip;
 
+    /// <summary>UIVIPDialog::GetClaimableBenefitCount (@0x140fb8680, uivipdialog.cpp:212, uigamemenudialog.cpp:1355).</summary>
+    int VipNotifyCount()
+    {
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        bool isVip = live != null && live.Me.PremiumTime > live.ServerTime;
+        return ActiveVipState.GetClaimableBenefitCount(hudModel.Tables.Vip, isVip);
+    }
+
     void WatchVip()
     {
         if (vipWatched) return;
         vipWatched = true;
         var state = ActiveVipState;
-        Action dirty = () => gameMenu?.MarkDirty();
+        Action dirty = () => gameMenu?.UpdateNotifyCount(VipDialogController.UiId);
         state.ClaimedListChanged += dirty;
         unwatchVip = () =>
         {

@@ -14,6 +14,7 @@ public partial class HudScene
 {
     PcBangDialogController pcBangDialog;
     MovieDialog pcBangMovie;
+    Godot.Timer pcBangReceivableTimer;
     bool pcBangWatched;
     Action unwatchPcBang;
     readonly PcBangState offlinePcBang = new();
@@ -31,6 +32,7 @@ public partial class HudScene
         var state = ActivePcBangState;
         Action syncUpperHud = () =>
         {
+            SyncPcBangReceivableTimer(state);
             if (upperHudSide == null) return;
             upperHudSide.PcBangGrade = state.PcBangGrade;
             upperHudSide.PcBangReceivable = state.ReceivableCount;
@@ -62,6 +64,13 @@ public partial class HudScene
             if (pcBangDialog != null && pcBangMovie != null) pcBangDialog.CloseAtOnce();
             if (pcBangMovie != null) { pcBangMovie.Host.Unload(); pcBangMovie.QueueFree(); pcBangMovie = null; }
             pcBangDialog = null;
+            if (pcBangReceivableTimer != null)
+            {
+                pcBangReceivableTimer.Timeout -= OnPcBangReceivableTimeout;
+                pcBangReceivableTimer.Stop();
+                pcBangReceivableTimer.QueueFree();
+                pcBangReceivableTimer = null;
+            }
             pcBangWatched = false;
             unwatchPcBang = null;
         };
@@ -114,6 +123,39 @@ public partial class HudScene
         pcBangMovie = m;
         GD.Print($"pcbang dialog: load={m.Loaded}");
         uiRoot.AddChild(m);
+    }
+
+    /// <summary>
+    /// UIPcBangDialog::vfunc_72 (@0x141323d60, uipcbangdialog.cpp:238-242): m_receivableTimer(10000) runs outside the
+    /// dialog-open check so the upper HUD receivable badge increments every 10s while closed; driven by a Godot.Timer
+    /// instead of _Process polling.
+    /// </summary>
+    void SyncPcBangReceivableTimer(PcBangState state)
+    {
+        if (state.IsPcBang)
+        {
+            if (!IsInsideTree()) return;
+            if (pcBangReceivableTimer == null)
+            {
+                pcBangReceivableTimer = new Godot.Timer { WaitTime = 10.0, OneShot = false };
+                pcBangReceivableTimer.Timeout += OnPcBangReceivableTimeout;
+                AddChild(pcBangReceivableTimer);
+            }
+            if (pcBangReceivableTimer.IsStopped()) pcBangReceivableTimer.Start();
+        }
+        else if (pcBangReceivableTimer != null && !pcBangReceivableTimer.IsStopped())
+        {
+            pcBangReceivableTimer.Stop();
+        }
+    }
+
+    void OnPcBangReceivableTimeout()
+    {
+        if (!IsInstanceValid(this)) return;
+        var state = ActivePcBangState;
+        if (!state.IsPcBang) { pcBangReceivableTimer?.Stop(); return; }
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        state.UpdateReceivable((uint)Math.Max(0, live?.ServerTick ?? 0));
     }
 
     void PcBangTick()

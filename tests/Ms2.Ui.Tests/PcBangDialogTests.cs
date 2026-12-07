@@ -157,6 +157,33 @@ public class PcBangDialogTests
         }
     }
 
+    [Test]
+    public void PcBangReceivableTimerUpdatesWhileDialogIsClosed()
+    {
+        var state = new PcBangState();
+        uint tick = 1000;
+        var info = new PcBangBonus(
+            PcBangBonusKind.Info, 0, 1, 1000, 0, 0x00, 0,
+            new[]
+            {
+                new PcBangPlayBonus(20000001, 1, 1, 0, 60_000, 0),
+                new PcBangPlayBonus(20000002, 1, 1, 0, 120_000, 0),
+            },
+            Array.Empty<PcBangGiftItem>(),
+            Show: false, PlayedIndex: 0, RewardGiftId: 0, NoticeCode: 0);
+        state.Apply(info, featurePcBangEnabled: true, serverTick: tick);
+        Assert.That(state.ReceivableCount, Is.EqualTo(0));
+
+        // Dialog is not loaded (closed), yet 10s receivable timer still updates ReceivableCount.
+        var c = new PcBangDialogController(state) { ServerTick = () => tick };
+        tick = 70_000; // 69s elapsed -> row 0 (60s) reached
+        c.Tick(10_000);
+        Assert.That(state.ReceivableCount, Is.EqualTo(1));
+        tick = 130_000; // 129s elapsed -> row 1 (120s) reached
+        c.Tick(20_000);
+        Assert.That(state.ReceivableCount, Is.EqualTo(2));
+    }
+
     static void WriteBonus(ByteWriter w, int itemId, short rank, int count, int giftId, int reqMs, int extra)
     {
         WriteItem(w, itemId, rank, count);
