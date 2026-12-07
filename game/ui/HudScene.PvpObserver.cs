@@ -89,9 +89,19 @@ public partial class HudScene
         if (pvpObserverMovie != null && pvpObserver is { IsClosed: false }) pvpObserver.Update();
     }
 
+    /// <summary>Closes any open PvP observer dialog and clears UIDamageText observer mode on field exit or HUD teardown
+    /// (UIPvPObserverDialog::vfunc_67, uipvpobserverdialog.cpp:108-115).</summary>
+    void ResetPvpObserverForFieldExit()
+    {
+        if (pvpObserverMovie != null && pvpObserver is { IsClosed: false }) pvpObserver.Close();
+        damageText?.SetObserver(false);
+        damageText?.SetObservedId(0);
+    }
+
     void PvpObserverUnwatch()
     {
         unwatchPvpObserver?.Invoke();
         unwatchPvpObserver = null;
+        ResetPvpObserverForFieldExit();
     }
 }

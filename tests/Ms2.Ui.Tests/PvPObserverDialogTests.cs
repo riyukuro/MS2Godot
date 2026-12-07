@@ -359,4 +359,31 @@ public class PvPObserverDialogTests
         Assert.That(log, Is.EqualTo(new[] { "camera own 1", "damage shown", "close", "damage hidden", "open", "team 3" }));
         Assert.That((o.Observed, o.Dialog.CenterCamera, o.Dialog.Name), Is.EqualTo(((ObservedPc)null, true, "")));
     }
+
+    /// <summary>UIPvPObserverDialog::vfunc_67 (uipvpobserverdialog.cpp:108-115): Close and CloseAtSceneLeave clear
+    /// UIDamageText observer mode and observed id.</summary>
+    [Test, GameData]
+    public void CloseAndSceneLeaveResetDamageTextObserver()
+    {
+        var e = Open();
+        Assert.That(e.C.OnTrigger(Match(TriggerDialogCommand.PvpObserver, A, B)), Is.True);
+        Assert.That(e.C.Spectating, Is.True);
+        Assert.That(e.Log, Does.Contain("damage observer True"));
+        Assert.That(e.Log, Does.Contain($"damage id {B}"));
+
+        // Close resets observer mode and observed id
+        e.Log.Clear();
+        e.C.Close();
+        Assert.That(e.Log, Does.Contain("damage observer False"));
+        Assert.That(e.Log, Does.Contain("damage id 0"));
+
+        // Reopen as spectator, then CloseAtSceneLeave (SwapField -> CloseClosableDialogs) resets both
+        Reopen(e);
+        Assert.That(e.C.OnTrigger(Match(TriggerDialogCommand.PvpObserver, A, B)), Is.True);
+        Assert.That(e.C.Spectating, Is.True);
+        e.Log.Clear();
+        Assert.That(e.C.CloseAtSceneLeave(), Is.True);
+        Assert.That(e.Log, Does.Contain("damage observer False"));
+        Assert.That(e.Log, Does.Contain("damage id 0"));
+    }
 }
