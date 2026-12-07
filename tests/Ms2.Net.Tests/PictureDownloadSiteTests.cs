@@ -31,9 +31,14 @@ public class PictureDownloadSiteTests
     {
         var svc = Read("ProfileImageService.cs");
         Assert.That(svc, Does.Not.Contain("Image.LoadFromFile"), "a download is decoded by its header's kind, not its name");
-        Assert.That(svc, Does.Contain("Task.Run(() => DecodeOffThread(g))"));
-        Assert.That(svc, Does.Contain("lock (EngineCalls.Gate) return EngineCalls.Closed ? null : Decode(bytes);"),
-            "the worker builds the image only under the engine gate, before the quit closes it");
+        Assert.That(svc, Does.Contain("Task.Run(() => DecodeOffThread(g, into))"));
+        var worker = Block(svc, "void DecodeOffThread(string path, Decoded into)");
+        var gated = Block(worker, "lock (EngineCalls.Gate)");
+        Assert.That(gated, Does.Contain("if (dropped || EngineCalls.Closed) return;"),
+            "the worker builds the image only under the engine gate, before the quit closes it or the service leaves");
+        Assert.That(gated, Does.Contain("into.Image = Decode(bytes, kind);"), "the image is handed over under the gate");
+        Assert.That(gated, Does.Not.Contain("ReadCapped").And.Not.Contain("PictureKind"),
+            "the file read and the header check stay outside the gate");
         Assert.That(svc, Does.Not.Contain("ContinueWith"), "the main thread takes the image in _Process, no deferred call from a worker");
         Assert.That(svc, Does.Contain("UgcImageInfo.Decodable(bytes, ProfileImages.MaxPictureSide)"));
         Assert.That(svc, Does.Contain("f.Length <= ProfileImages.MaxDownloadSize"));
@@ -48,6 +53,41 @@ public class PictureDownloadSiteTests
             Assert.That(Regex.IsMatch(text, @"static readonly Dictionary<string, [^>]*ImageTexture"), Is.False, file);
             Assert.That(text, Does.Contain("LruCache<string,"), file);
         }
+    }
+
+    [Test]
+    public void ATextureTheCacheLetsGoIsDisposed()
+    {
+        var svc = Read("ProfileImageService.cs");
+        foreach (var name in new[] { "textures", "markTextures" })
+            Assert.That(svc, Does.Contain($"LruCache<string, ImageTexture> {name} = new(ProfileImages.TextureCacheSize, StringComparer.OrdinalIgnoreCase, t => t?.Dispose());"), name);
+        Assert.That(Read("UgcFileService.cs"), Does.Contain("textures = new(64, StringComparer.Ordinal, c => c.Texture?.Dispose());"));
+    }
+
+    [Test]
+    public void TheServiceLeavingDropsItsDecodes()
+    {
+        var svc = Read("ProfileImageService.cs");
+        Assert.That(svc, Does.Contain("public override void _Ready() => SetProcess(false);"), "no idle _Process before the first download");
+        var exit = Block(svc, "public override void _ExitTree()");
+        var gated = Block(exit, "lock (EngineCalls.Gate)");
+        Assert.That(gated, Does.Contain("dropped = true;"));
+        Assert.That(gated, Does.Contain("d.Into.Image?.Dispose();"), "an image decoded and not yet taken is disposed");
+        Assert.That(exit, Does.Contain("decoding.Clear();"));
+    }
+
+    /// <summary>The braced block following the first <paramref name="header"/> in <paramref name="text"/>.</summary>
+    static string Block(string text, string header)
+    {
+        int at = text.IndexOf(header, StringComparison.Ordinal);
+        Assert.That(at, Is.GreaterThanOrEqualTo(0), header);
+        int open = text.IndexOf('{', at), depth = 0;
+        for (int i = open; i < text.Length; i++)
+        {
+            if (text[i] == '{') depth++;
+            else if (text[i] == '}' && --depth == 0) return text.Substring(open, i - open + 1);
+        }
+        return text.Substring(open);
     }
 
     [Test]

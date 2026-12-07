@@ -193,8 +193,9 @@ public sealed class UgcFileService : IUgcFiles
     /// the thumbnails are 107): a header that claims more is not decoded.</summary>
     public const int MaxImageSide = 4096;
 
-    /// <summary>The movies' Custom textures kept: the ones used longest ago go first.</summary>
-    static readonly Ms2.Ui.LruCache<string, (long Write, ImageTexture Texture)> textures = new(64, StringComparer.Ordinal);
+    /// <summary>The movies' Custom textures kept: the ones used longest ago go first, and one pushed out, read again or
+    /// gone from disk has its wrapper disposed (a movie still showing it holds the engine texture itself).</summary>
+    static readonly Ms2.Ui.LruCache<string, (long Write, ImageTexture Texture)> textures = new(64, StringComparer.Ordinal, c => c.Texture?.Dispose());
 
     /// <summary>An image file whose header reads (PNG, DDS, JPEG) at no more than <see cref="MaxImageSide"/> each way.</summary>
     static bool Decodable(string global)

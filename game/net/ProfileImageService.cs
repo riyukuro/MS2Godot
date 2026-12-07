@@ -24,8 +24,9 @@ public sealed partial class ProfileImageService : Node
     static ProfileImages images;
     static GuildMarks marks;
     static ProfileImageService instance;
-    static readonly LruCache<string, ImageTexture> textures = new(ProfileImages.TextureCacheSize, StringComparer.OrdinalIgnoreCase);
-    static readonly LruCache<string, ImageTexture> markTextures = new(ProfileImages.TextureCacheSize, StringComparer.OrdinalIgnoreCase);
+    // a texture the cache lets go has its wrapper disposed (a view still showing it holds the engine texture itself)
+    static readonly LruCache<string, ImageTexture> textures = new(ProfileImages.TextureCacheSize, StringComparer.OrdinalIgnoreCase, t => t?.Dispose());
+    static readonly LruCache<string, ImageTexture> markTextures = new(ProfileImages.TextureCacheSize, StringComparer.OrdinalIgnoreCase, t => t?.Dispose());
 
     /// <summary>The longest upload answer read (a key and a code, ProfileImages.ParseUploadReply).</summary>
     const int MaxReplySize = 64 << 10;
@@ -77,23 +78,46 @@ public sealed partial class ProfileImageService : Node
         _ = Marks;
     }
 
+    /// <summary>No decode is waiting at the start: processing runs only while one is (<see cref="Fetch"/> turns it on).</summary>
+    public override void _Ready() => SetProcess(false);
+
+    /// <summary>
+    /// The service leaves (the quit): the images decoded and not yet taken are disposed, and a worker that has not built its
+    /// image yet builds none (it checks <see cref="dropped"/> under <see cref="EngineCalls.Gate"/>, where it also hands its
+    /// image over, so each image is either seen here or never made).
+    /// </summary>
     public override void _ExitTree()
     {
         if (instance == this) instance = null;
+        lock (EngineCalls.Gate)
+        {
+            dropped = true;
+            if (!EngineCalls.Closed) foreach (var d in decoding) { d.Into.Image?.Dispose(); d.Into.Image = null; }
+        }
+        decoding.Clear();
+        SetProcess(false);
     }
 
+    /// <summary>Set when the service left the tree (under <see cref="EngineCalls.Gate"/>): no worker builds an image after it.</summary>
+    bool dropped;
+
+    /// <summary>A worker's decoded image, handed over under <see cref="EngineCalls.Gate"/>.</summary>
+    sealed class Decoded { public Image Image; }
+
     /// <summary>Downloaded files a worker decodes (<see cref="DecodeOffThread"/>), each with what takes its image on the main thread.</summary>
-    readonly List<(System.Threading.Tasks.Task<Image> Work, Action<Image> Then)> decoding = new();
+    readonly List<(System.Threading.Tasks.Task Work, Decoded Into, Action<Image> Then)> decoding = new();
 
     /// <summary>Hands each finished decode to its finish (main thread); processing stops when none is left.</summary>
     public override void _Process(double delta)
     {
         for (int i = decoding.Count - 1; i >= 0; i--)
         {
-            var (work, then) = decoding[i];
+            var (work, into, then) = decoding[i];
             if (!work.IsCompleted) continue;
             decoding.RemoveAt(i);
-            then(work.IsCompletedSuccessfully ? work.Result : null);
+            var img = into.Image;
+            into.Image = null;
+            then(img);
         }
         if (decoding.Count == 0) SetProcess(false);
     }
@@ -138,21 +162,32 @@ public sealed partial class ProfileImageService : Node
         catch (Exception) { return null; }
     }
 
-    /// <summary>A downloaded file's image on a worker: the capped read and the header check make no engine call; the image is
-    /// built under <see cref="EngineCalls.Gate"/> while the quit has not closed it (null after).</summary>
-    static Image DecodeOffThread(string path)
+    /// <summary>A downloaded file's image on a worker into <paramref name="into"/>: the capped read and the header check make no
+    /// engine call and run outside the gate; the image is built and handed over under <see cref="EngineCalls.Gate"/> while
+    /// the quit has not closed it and the service has not left (none after).</summary>
+    void DecodeOffThread(string path, Decoded into)
     {
         var bytes = ReadCapped(path);
-        if (bytes == null) return null;
-        lock (EngineCalls.Gate) return EngineCalls.Closed ? null : Decode(bytes);
+        if (bytes == null) return;
+        var kind = PictureKind(bytes);
+        if (kind == UgcImageInfo.Kind.None) return;
+        lock (EngineCalls.Gate)
+        {
+            if (dropped || EngineCalls.Closed) return;
+            into.Image = Decode(bytes, kind);
+        }
     }
 
-    /// <summary>A downloaded picture's image: a PNG or JPEG whose header claims no more than
-    /// <see cref="ProfileImages.MaxPictureSide"/> pixels each way, else null (nothing decoded).</summary>
-    static Image Decode(byte[] bytes)
+    /// <summary>The kind of a downloaded picture: PNG or JPEG whose header claims no more than
+    /// <see cref="ProfileImages.MaxPictureSide"/> pixels each way, else None (nothing is decoded).</summary>
+    static UgcImageInfo.Kind PictureKind(byte[] bytes) =>
+        UgcImageInfo.Decodable(bytes, ProfileImages.MaxPictureSide) is var kind && kind is UgcImageInfo.Kind.Png or UgcImageInfo.Kind.Jpeg ? kind : UgcImageInfo.Kind.None;
+
+    /// <summary>A downloaded picture's image (<see cref="PictureKind"/>), else null (nothing decoded).</summary>
+    static Image Decode(byte[] bytes) => PictureKind(bytes) is var kind && kind != UgcImageInfo.Kind.None ? Decode(bytes, kind) : null;
+
+    static Image Decode(byte[] bytes, UgcImageInfo.Kind kind)
     {
-        var kind = UgcImageInfo.Decodable(bytes, ProfileImages.MaxPictureSide);
-        if (kind is not (UgcImageInfo.Kind.Png or UgcImageInfo.Kind.Jpeg)) return null;
         var img = new Image();
         var err = kind == UgcImageInfo.Kind.Png ? img.LoadPngFromBuffer(bytes) : img.LoadJpgFromBuffer(bytes);
         if (err == Error.Ok && !img.IsEmpty()) return img;
@@ -184,7 +219,8 @@ public sealed partial class ProfileImageService : Node
                 return;
             }
             string g = ProjectSettings.GlobalizePath(part);
-            decoding.Add((System.Threading.Tasks.Task.Run(() => DecodeOffThread(g)), img => Finish(img, "not a picture")));
+            var into = new Decoded();
+            decoding.Add((System.Threading.Tasks.Task.Run(() => DecodeOffThread(g, into)), into, img => Finish(img, "not a picture")));
             SetProcess(true);
         };
         if (http.Request(url) != Error.Ok) { http.QueueFree(); done(false); }

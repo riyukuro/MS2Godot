@@ -98,10 +98,11 @@ public class PoolThreadEngineCallTests
             "and loads the Image under EngineCalls.Gate while the quit has not closed it (its warning goes through EngineCalls); a " +
             "preload that left the tree has the worker dispose its images under the same gate; the textures are made on the main " +
             "thread (ModelBuilder.Dds)"),
-        new("net/ProfileImageService.cs", "Task.Run(() => DecodeOffThread(g))", null,
+        new("net/ProfileImageService.cs", "Task.Run(() => DecodeOffThread(g, into))", null,
             "a downloaded profile picture or guild mark: the capped file read (System.IO) and the header check (UgcImageInfo, no " +
-            "engine), then the Image built and loaded under EngineCalls.Gate while the quit has not closed it; _Process hands it " +
-            "to the main thread, which renames the file and makes the texture"),
+            "engine) outside the gate, then the Image built, loaded and handed over under EngineCalls.Gate while the quit has not " +
+            "closed it and the service has not left (its _ExitTree disposes the images not yet taken under the same gate); " +
+            "_Process hands it to the main thread, which renames the file and makes the texture"),
         new("net/NpcLayer.Prep.cs", "Task.Run(() => ReadModel(p))", null,
             "a field npc's model ahead of its prep step or spawn: KfmFile, NifFile and ModelData from PackSet reads (Ms2.Formats, " +
             "no engine; the load warnings are pushed by the main thread when it takes the model) and ModelBuilder.FindQuiet (PackSet " +

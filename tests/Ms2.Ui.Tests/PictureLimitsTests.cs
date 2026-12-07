@@ -104,6 +104,24 @@ public class PictureLimitsTests
     }
 
     [Test]
+    public void TheCacheHandsBackWhatItLetsGo()
+    {
+        var gone = new List<string>();
+        var c = new LruCache<string, string>(2, StringComparer.Ordinal, gone.Add);
+        c.Set("a", "A1");
+        c.Set("b", "B1");
+        c.Set("c", "C1");                                    // a pushed out
+        Assert.That(gone, Is.EqualTo(new[] { "A1" }));
+        c.Set("b", "B1");                                    // the same value again: still held
+        Assert.That(gone, Is.EqualTo(new[] { "A1" }));
+        c.Set("b", "B2");                                    // replaced
+        Assert.That(gone, Is.EqualTo(new[] { "A1", "B1" }));
+        Assert.That(c.Remove("c") && !c.Remove("c"));
+        Assert.That(gone, Is.EqualTo(new[] { "A1", "B1", "C1" }));
+        Assert.That(c.TryGetValue("b", out var b) && b == "B2" && c.Count == 1);
+    }
+
+    [Test]
     public void TheCacheIsBoundedWhateverComesIn()
     {
         var c = new LruCache<string, int>(ProfileImages.TextureCacheSize);
