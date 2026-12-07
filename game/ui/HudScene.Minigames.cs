@@ -73,6 +73,7 @@ public partial class HudScene
             live.MapleopolyReceived -= marble;
             live.CardReverseReceived -= cards;
             live.UgcPvpControlReceived -= pvp;
+            arcadeMain?.OnUnload();
             minigamesWatched = false;
         };
     }
@@ -137,16 +138,20 @@ public partial class HudScene
         var live = Ms2Godot.Net.LiveSession.Instance;
         var cli = BindLiveGameRanking();
         Func<int> arcadeSeason = () => hudModel.Tables.SeasonTable("Arcade")?.Current(GuildServerTime(), Ms2.Net.MsTime.CalcZoneOffset)?.Id ?? 0;
+        Action detachRanking = null;
+        var rankingSource = cli == null ? null : ArcadeMainDialogController.CreateInGameRankingSource(cli, arcadeSeason, out detachRanking);
         var c = new ArcadeMainDialogController
         {
             // STILL-OPEN: CGameEventValueArcadeOpen is not decoded (GameEvent.cs skips it), so the event arcades stay unlisted.
             SeasonRegion = arcadeSeason,
-            RankingSource = cli == null ? null : ArcadeMainDialogController.CreateInGameRankingSource(cli, arcadeSeason),
+            RankingSource = rankingSource,
+            DetachRankingSource = detachRanking,
             Player = () => live?.Me?.User == null ? null : (live.Me.Dead, live.SelfInBattle, live.FieldId ?? 0),
             Notice = id => SystemNoticeText(hudModel.Tables.Common(id)),
             ShowBox = MessageBoxQueue.Show,
             Send = p => live?.SendMinigame(p),
         };
+        c.Unloaded += c.OnUnload;
         c.OpenRequested = () => MountMini(c, () => arcadeMainMovie, m => arcadeMainMovie = m);
         return arcadeMain = c;
     }

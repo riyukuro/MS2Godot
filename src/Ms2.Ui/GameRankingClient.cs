@@ -1141,6 +1141,7 @@ public sealed class GameRankingClient
     readonly Dictionary<GameRankingKey, GameRankingParam> inFlight = new();
     readonly Dictionary<GameRankingKey, GameRankingResponse> responses = new();
     readonly Dictionary<GameRankingKey, GameRankingResponse> personal = new();
+    readonly List<GameRankingKey> pendingCached = new();
     GameRankingResponse pendingRows;
     GameRankingResponse pendingPersonal;
     GameRankingPage pendingSearch;
@@ -1183,7 +1184,7 @@ public sealed class GameRankingClient
     public event Action PersonalArrived;
     /// <summary>DeliverSearch (@0x140b2cc10): a search page arrived.</summary>
     public event Action<GameRankingPage> SearchArrived;
-    /// <summary>Raised when any board response is stored in cache (used by UIArcadeMainDialog's multi-board fetch).</summary>
+    /// <summary>Raised in <see cref="Update"/> on the main thread when a board response is stored in cache (used by UIArcadeMainDialog's multi-board fetch).</summary>
     public event Action<GameRankingKey> BoardCached;
 
     /// <summary>Fast zero-allocation check for per-frame ticks (whether <see cref="Update"/> has pending deliveries).</summary>
@@ -1191,7 +1192,7 @@ public sealed class GameRankingClient
     {
         get
         {
-            lock (gate) return pendingRows != null || pendingPersonal != null || pendingSearch != null;
+            lock (gate) return pendingRows != null || pendingPersonal != null || pendingSearch != null || pendingCached.Count > 0;
         }
     }
 
@@ -1233,6 +1234,7 @@ public sealed class GameRankingClient
             pendingRows = null;
             pendingPersonal = null;
             pendingSearch = null;
+            pendingCached.Clear();
         }
     }
 
@@ -1463,7 +1465,6 @@ public sealed class GameRankingClient
         var response = GameRankingCodec.ParseResponse(param.Key.Type, raw, ZoneOffset());
         if (response == null) return;
 
-        bool cachedBoard = false;
         if (!string.IsNullOrEmpty(param.Search))
         {
             // ReceiveSearch (@0x140b2c340, gamerankingcli.cpp:745-762)
@@ -1496,27 +1497,32 @@ public sealed class GameRankingClient
                 {
                     responses[param.Key] = response;
                     pendingRows = response;
-                    cachedBoard = true;
+                    pendingCached.Add(param.Key);
                 }
             }
         }
-        if (cachedBoard) BoardCached?.Invoke(param.Key);
     }
 
     /// <summary>
-    /// CGameRankingCli::Update (@0x140b2a9b0, gamerankingcli.cpp:312-319): delivers pending rows, personal rank and search
-    /// page to listeners when feature 0x3f is enabled.
+    /// CGameRankingCli::Update (@0x140b2a9b0, gamerankingcli.cpp:312-319): delivers pending rows, personal rank, search
+    /// page, and cached-board notifications to listeners on the main thread when feature 0x3f is enabled.
     /// </summary>
     public void Update()
     {
         if (!FeatureEnabled(Feature)) return;
         GameRankingResponse rowsResp, personalResp;
         GameRankingPage searchPage;
+        GameRankingKey[] cachedKeys = null;
         lock (gate)
         {
             rowsResp = pendingRows; pendingRows = null;
             personalResp = pendingPersonal; pendingPersonal = null;
             searchPage = pendingSearch; pendingSearch = null;
+            if (pendingCached.Count > 0)
+            {
+                cachedKeys = pendingCached.ToArray();
+                pendingCached.Clear();
+            }
         }
         if (rowsResp != null)
         {
@@ -1525,5 +1531,10 @@ public sealed class GameRankingClient
         }
         if (personalResp != null) PersonalArrived?.Invoke();
         if (searchPage != null) SearchArrived?.Invoke(searchPage);
+        if (cachedKeys != null && BoardCached is { } onCached)
+        {
+            for (int i = 0; i < cachedKeys.Length; i++)
+                onCached(cachedKeys[i]);
+        }
     }
 }

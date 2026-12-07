@@ -233,15 +233,21 @@ public class MinigamesBDialogTests
         {
             SeasonRegion = () => 4,
             NowMsec = () => ArcadeMainDialogController.RankingRefreshMsec + 100,
-            RankingSource = ArcadeMainDialogController.CreateInGameRankingSource(cli, () => 4),
+            RankingSource = ArcadeMainDialogController.CreateInGameRankingSource(cli, () => 4, out var detach),
+            DetachRankingSource = detach,
             Send = _ => { },
         };
         Load(c, out _);
         Assert.That(requestedSubs, Is.EqualTo(new[] { (0x67, 1, 4), (0x67, 2, 4), (0x67, 3, 4), (0x67, 4, 4), (0x67, 5, 4) }));
+        // BoardCached delivers only when Update() runs on the main thread
+        Assert.That(cli.HasPending, Is.True);
         c.OnGameButton(0);
-        var board = c.BoardOf(c.Games[0].Id);
-        Assert.That(board[0].Name, Is.EqualTo("ArcPlayer" + c.Games[0].Id));
-        Assert.That(board[0].Score, Is.EqualTo(90_000_000 + c.Games[0].Id * 100));
+        int firstId = c.Games[0].Id;
+        Assert.That(c.BoardOf(firstId)[0].Name, Is.Not.EqualTo("ArcPlayer" + firstId));
+        cli.Update();
+        var board = c.BoardOf(firstId);
+        Assert.That(board[0].Name, Is.EqualTo("ArcPlayer" + firstId));
+        Assert.That(board[0].Score, Is.EqualTo(90_000_000 + firstId * 100));
 
         // Legacy KR XML fallback parser (uiarcademaindialog.cpp:628)
         var parsed = ArcadeMainDialogController.ParseRankingXml(
@@ -249,6 +255,82 @@ public class MinigamesBDialogTests
         Assert.That(parsed, Has.Count.EqualTo(1));
         Assert.That(parsed[0].ArcadeId, Is.EqualTo(2));
         Assert.That(parsed[0].Rows[0], Is.EqualTo(new ArcadeMainDialogController.RankRow(1, "XmlHero", 5555)));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void ArcadeMainDetachesRankingSourceOnUnloadAndDeliversOnlyViaUpdate(string set)
+    {
+        long now = new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        var pending = new List<(int Sub, int Date, Action<int, byte[]> Done)>();
+        var cli = new GameRankingClient
+        {
+            Now = () => now,
+            ZoneOffset = () => 0,
+            User = () => (1, 10L, 20L),
+            PostWeb = (reqBytes, done) =>
+            {
+                int sub = BitConverter.ToInt32(reqBytes, 32);
+                int date = BitConverter.ToInt32(reqBytes, 36);
+                pending.Add((sub, date, done));
+            },
+        };
+        int boardCachedFires = 0;
+        cli.BoardCached += _ => boardCachedFires++;
+
+        var source = ArcadeMainDialogController.CreateInGameRankingSource(cli, () => 4, out var detach);
+        var c = new ArcadeMainDialogController
+        {
+            SeasonRegion = () => 4,
+            NowMsec = () => ArcadeMainDialogController.RankingRefreshMsec + 100,
+            RankingSource = source,
+            DetachRankingSource = detach,
+            Send = _ => { },
+        };
+        var h = Load(c, out _);
+        Assert.That(pending, Has.Count.EqualTo(5));
+        c.OnGameButton(0);
+
+        byte[] MakeReply(int sub, int date)
+        {
+            using var ms = new MemoryStream();
+            using var w = new BinaryWriter(ms);
+            w.Write(0x67);
+            w.Write(0);
+            byte[] ts = System.Text.Encoding.Unicode.GetBytes("2026-12-06 12:00:00");
+            w.Write(ts.Length); w.Write(ts);
+            w.Write(1);
+            w.Write(1); w.Write(900L + sub);
+            byte[] nm = System.Text.Encoding.Unicode.GetBytes("ArcLate" + sub);
+            w.Write(nm.Length); w.Write(nm);
+            w.Write(0);
+            w.Write(sub); w.Write(date); w.Write(10); w.Write(50); w.Write(95_000_000 + sub * 100);
+            w.Write(ts.Length); w.Write(ts);
+            w.Flush();
+            return GameRankingCodec.Deflate(ms.ToArray());
+        }
+
+        // Complete reply 0: BoardCached must NOT fire inside ReceiveWeb before cli.Update()
+        pending[0].Done(0, MakeReply(pending[0].Sub, pending[0].Date));
+        Assert.That(boardCachedFires, Is.EqualTo(0));
+        Assert.That(cli.HasPending, Is.True);
+
+        // Close and unload the dialog BEFORE cli.Update() and remaining replies arrive
+        c.CloseAtOnce();
+        c.OnUnload();
+        h.Unload();
+
+        // Complete remaining replies (and a failed reply) and flush Update()
+        pending[1].Done(0xc, null);
+        for (int i = 2; i < pending.Count; i++)
+            pending[i].Done(0, MakeReply(pending[i].Sub, pending[i].Date));
+        cli.Update();
+
+        // BoardCached fired for the 4 succeeded boards, but detached controller was never updated and no AS3 errors occurred
+        Assert.That(boardCachedFires, Is.EqualTo(4));
+        for (int id = ArcadeMainDialogController.FirstArcade; id <= ArcadeMainDialogController.LastRankedArcade; id++)
+            Assert.That(c.BoardOf(id)[0].Name, Is.Not.EqualTo("ArcLate" + id));
+        Assert.That(h.RT.Errors, Is.Empty);
     }
 
     [TestCaseSource(nameof(Sets))]

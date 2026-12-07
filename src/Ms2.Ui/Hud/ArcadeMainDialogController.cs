@@ -82,6 +82,8 @@ public sealed class ArcadeMainDialogController : UiController
     /// <summary>The ranking worker (OnRequestRankingFromInGameRanking / OnRequestRanking): starts the request and calls the delivery
     /// with the boards (arcade id, rows) when it is done. Null = no ranking service.</summary>
     public Action<Action<IReadOnlyList<(int ArcadeId, IReadOnlyList<RankRow> Rows)>>> RankingSource;
+    /// <summary>Detaches any active ranking callback subscription when the dialog unloads (so failed requests or early close never leak).</summary>
+    public Action DetachRankingSource;
     /// <summary>The ranking address (m_strUrl, "api:/rank/arcade" expanded) is not empty.</summary>
     public Func<bool> HasRankingUrl = () => true;
     /// <summary>FUN_141924680: opens this dialog.</summary>
@@ -156,6 +158,7 @@ public sealed class ArcadeMainDialogController : UiController
     /// <summary>vfunc_26 (@0x140ef6750): UIDialog's, then the buttons, rank view, empty view and enter dropped.</summary>
     public void OnUnload()
     {
+        DetachRankingSource?.Invoke();
         for (int i = 0; i < GameCount; i++) buttons[i] = null;
         rankView = emptyView = enter = null;
     }
@@ -275,7 +278,7 @@ public sealed class ArcadeMainDialogController : UiController
     /// tables 0x20 and 0x21), the ten rows (name, score, rank icon frame i+1), the own best score and the banner.</summary>
     void ShowBoard()
     {
-        if (selected < 0 || selected >= games.Count) return;
+        if (Host?.Entity == null || IsClosed || selected < 0 || selected >= games.Count) return;
         var g = games[selected];
         if (g.Id <= 0 || g.Id >= 6 || rankView == null) return;
         var t = Model.Tables;
@@ -306,9 +309,25 @@ public sealed class ArcadeMainDialogController : UiController
     /// through <paramref name="client"/>, and delivers the collected rows without blocking the main thread.
     /// </summary>
     public static Action<Action<IReadOnlyList<(int ArcadeId, IReadOnlyList<RankRow> Rows)>>> CreateInGameRankingSource(
-        GameRankingClient client, Func<int> seasonRegion)
+        GameRankingClient client, Func<int> seasonRegion) =>
+        CreateInGameRankingSource(client, seasonRegion, out _);
+
+    /// <summary>
+    /// Overload returning a <paramref name="detach"/> delegate that immediately unsubscribes any in-flight
+    /// <see cref="GameRankingClient.BoardCached"/> listener when the dialog closes or unloads.
+    /// </summary>
+    public static Action<Action<IReadOnlyList<(int ArcadeId, IReadOnlyList<RankRow> Rows)>>> CreateInGameRankingSource(
+        GameRankingClient client, Func<int> seasonRegion, out Action detach)
     {
         Action<GameRankingKey> activeHandler = null;
+        detach = () =>
+        {
+            if (activeHandler != null && client != null)
+            {
+                client.BoardCached -= activeHandler;
+                activeHandler = null;
+            }
+        };
         return deliver =>
         {
             if (client == null || deliver == null) return;
