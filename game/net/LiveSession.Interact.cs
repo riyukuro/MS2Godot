@@ -696,8 +696,9 @@ public partial class LiveSession
     /// UIHomeSummonDialog.</summary>
     public event Action<string> HomeSummonRequested;
 
-    /// <summary>A web-link cube's use reply (FUN_14122f270 mode 6, functioncubeobject.cpp:2480-2492): (url, openType 0/1/2).</summary>
-    public event Action<string, int> FunctionCubeWebRequested;
+    /// <summary>A web-link cube's use reply (FUN_14122f270 mode 6, functioncubeobject.cpp:2459-2487): the cube to resolve via
+    /// <see cref="Ms2.Ui.FunctionCubes.ResolveWebUrl"/>.</summary>
+    public event Action<Ms2.Ui.FunctionCubes.Cube> FunctionCubeWebRequested;
 
     /// <summary>The FunctionCube sends of the object store window (its close, mode 7).</summary>
     public void SendFunctionCube(Ms2.Net.Wire.IOutPacket packet)
@@ -879,10 +880,10 @@ public partial class LiveSession
             HomeSummonRequested(r.Cube.Id);
             return;
         }
-        if (r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenWeb && FunctionCubeWebRequested != null && r.Cube?.Data is { WebUrl.Length: > 0 } web)
+        if (r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenWeb && FunctionCubeWebRequested != null && r.Cube != null)
         {
-            if (LiveCheck) GD.Print($"live: function cube {r.Cube.Id} opens web type {web.WebOpenType}");
-            FunctionCubeWebRequested(web.WebUrl, web.WebOpenType);
+            if (LiveCheck) GD.Print($"live: function cube {r.Cube.Id} opens web type {r.Cube.Data?.WebOpenType}");
+            FunctionCubeWebRequested(r.Cube);
             return;
         }
         GD.Print($"live: function cube {r.Cube.Id} asks {r.Action}{(r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog ? $" {r.Dialog}" : "")}, not applied");

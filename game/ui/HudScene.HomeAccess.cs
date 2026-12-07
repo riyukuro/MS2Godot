@@ -26,12 +26,12 @@ public partial class HudScene
         UnbindHomeAccess();
         Action<string> onPassword = OpenHomePassword;
         Action<string> onSummon = OpenHomeSummon;
-        Action<string, int> onWeb = (url, openType) =>
+        Action<Ms2.Ui.FunctionCubes.Cube> onWeb = cube =>
         {
-            // functioncubeobject.cpp:2480-2492: 0 system browser (FUN_1418fe220), 1/2 in-game browser gated by features 0x3b / 0x5c
-            if (openType == 0) OS.ShellOpen(url);
-            else if (openType == 1 && hudModel.IsFeatureEnabled(0x3b)) WebBrowser.Navigate(url);
-            else if (openType == 2 && hudModel.IsFeatureEnabled(0x5c)) WebBrowser.Navigate(url);
+            // functioncubeobject.cpp:2459-2487: 0 external browser (FUN_1418fe220), 1/2 in-game browser gated by features 0x3b / 0x5c
+            if (Ms2.Ui.FunctionCubes.ResolveWebUrl(cube, hudModel.IsFeatureEnabled, out int openType) is not { } url) return;
+            if (openType == 0) WebBrowser.OpenExternal(url);
+            else WebBrowser.Navigate(url);
         };
         live.HomePasswordRequested += onPassword;
         live.HomeSummonRequested += onSummon;
