@@ -247,8 +247,12 @@ public sealed class GameOptionHost : IGameOptionDialogHost
     public Action<bool> FrameRateShown;
     /// <summary>gameoption.cpp:1339-1342, on Apply: OpenDialog(0x4e7d) when the frame rate is shown, else CloseDialog(0x4e7d).</summary>
     public void ShowFrameRate(bool shown) => FrameRateShown?.Invoke(shown);
-    /// <summary>WorldService::FUN_141bd41d0 / FUN_141bd4260 (gameoption.cpp:1442-1448, worldservice_1.cpp:7271-7292):
-    /// toggles weapon/gear enchant effect visibility across field PCs.</summary>
+    /// <summary>
+    /// WorldService::FUN_141bd41d0 / FUN_141bd4260 (gameoption.cpp:1442-1448, worldservice_1.cpp:7271-7292):
+    /// toggles weapon/gear enchant effect visibility across field PCs.
+    /// STILL-OPEN: field PC equipment enchant glow effects (CEquipment::FUN_1411e6e70 / FUN_1411ea320) are not
+    /// ported yet, so HudScene has no subscriber for EnchantEffectToggled.
+    /// </summary>
     public Action<bool> EnchantEffectToggled;
     public void EnchantEffectChanged(bool on) => EnchantEffectToggled?.Invoke(on);
 
@@ -259,13 +263,13 @@ public sealed class GameOptionHost : IGameOptionDialogHost
     /// <summary>g_bAppActive: the window has the focus (<see cref="SoundMix.AppActive"/>, set by FieldAudio's focus notification).</summary>
     public bool AppActive => SoundMix.Shared.AppActive;
     public void ApplySoundVolumes(SoundVolumes volumes) => FieldAudio.ApplyVolumes(volumes);
-    /// <summary>CGameOptionSoundDefault::vfunc_10 (@0x1412585a0): refreshes active instrument volume from SoundOption.</summary>
+    /// <summary>
+    /// CGameOptionSoundDefault::vfunc_10 (@0x1412585a0): refreshes active instrument volume from SoundOption.
+    /// SoundDefaultPage.Save() already calls ApplySoundVolumes immediately prior, so this only notifies the
+    /// synth/instrument player. STILL-OPEN: synth/instrument volume subscriber lands with the synth player.
+    /// </summary>
     public Action InstrumentVolumeUpdated;
-    public void UpdateInstrumentVolume()
-    {
-        InstrumentVolumeUpdated?.Invoke();
-        FieldAudio.ApplyVolumes(SoundVolumes.From(Options.SoundOption, InstrumentPlaying, AppActive));
-    }
+    public void UpdateInstrumentVolume() => InstrumentVolumeUpdated?.Invoke();
 
     // ---- the Game pages --------------------------------------------------------------------------------------------
 
@@ -354,12 +358,12 @@ public sealed class GameOptionHost : IGameOptionDialogHost
     public Action UiLayoutReset;
     public void ResetUiLayout() => UiLayoutReset?.Invoke();
     /// <summary>CGameOptionInterface::vfunc_11 (@0x141256b50, gameoptionstruct.cpp:396-401): applies the new UI scale and
-    /// triggers entity layout refresh.</summary>
+    /// triggers entity layout refresh only when the clamped scale actually changed.</summary>
     public Action<float> UiScaleApplied;
     public void UiScaleChanged(float scale)
     {
-        UiScale.SetOptionScale(scale);
-        UiScaleApplied?.Invoke(scale);
+        if (UiScale.SetOptionScale(scale))
+            UiScaleApplied?.Invoke(UiScale.OptionScale);
     }
     /// <summary>CGameOptionStatus::vfunc_10's hosted part (gameoptionstruct.cpp:1001-1016): the target HP bar's
     /// FUN_141b4ce20 with m_bDisplayMonsterGaugeValue, FUN_141b4ceb0 with m_bDisplayOnlyMyEffectToMonster, and

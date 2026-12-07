@@ -931,4 +931,27 @@ public class GameOptionDialogTests
         // the least of up to 5 rounds (Alloc.Least): a round can take the loop's one-time JIT cost, not per frame
         Assert.That(Alloc.Least(() => { for (int i = 0; i < 100; i++) d.Update(); }), Is.EqualTo(0));
     }
+
+    [Test]
+    public void GameOptionHost_GatesUiScaleRelayoutAndAvoidsDuplicateApplyVolumes()
+    {
+        string gameDir = null;
+        for (var d = new System.IO.DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+            if (System.IO.Directory.Exists(System.IO.Path.Combine(d.FullName, "src", "Ms2.Formats"))
+                && System.IO.File.Exists(System.IO.Path.Combine(d.FullName, "game", "project.godot")))
+            { gameDir = System.IO.Path.Combine(d.FullName, "game"); break; }
+        if (gameDir == null) Assert.Ignore("source tree not found");
+
+        string uiScaleSrc = System.IO.File.ReadAllText(System.IO.Path.Combine(gameDir, "ui", "UiScale.cs"));
+        string hostSrc = System.IO.File.ReadAllText(System.IO.Path.Combine(gameDir, "ui", "GameOptionHost.cs"));
+
+        Assert.That(uiScaleSrc, Does.Contain("public static bool SetOptionScale(float scale)"),
+            "UiScale.SetOptionScale must report whether OptionScale actually changed");
+        Assert.That(hostSrc, Does.Contain("if (UiScale.SetOptionScale(scale))"),
+            "GameOptionHost.UiScaleChanged must gate UiScaleApplied on an actual scale change");
+
+        int applyVolumesCount = System.Text.RegularExpressions.Regex.Matches(hostSrc, @"FieldAudio\.ApplyVolumes\(").Count;
+        Assert.That(applyVolumesCount, Is.EqualTo(1),
+            "UpdateInstrumentVolume must not duplicate FieldAudio.ApplyVolumes (already called by SoundOptionPage.Save)");
+    }
 }

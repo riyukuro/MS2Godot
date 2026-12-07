@@ -193,6 +193,19 @@ public sealed class GameOption
 
         public Interface Clone() => (Interface)MemberwiseClone();
 
+        /// <summary>
+        /// Clamps <paramref name="scale"/> to the client's 0.8..1.2 range (1.0 when non-positive) and updates
+        /// <paramref name="current"/>, returning true only when the value actually changed
+        /// (CUIService::FUN_141adbe00 / CGameOptionInterface::vfunc_11, gameoptionstruct.cpp:396-401).
+        /// </summary>
+        public static bool TryUpdateScale(ref float current, float scale)
+        {
+            float next = scale <= 0f ? 1f : Math.Clamp(scale, 0.8f, 1.2f);
+            if (MathF.Abs(next - current) < 1e-5f) return false;
+            current = next;
+            return true;
+        }
+
         public void Save(XDocument d)
         {
             Xml.WriteBool(d, "interface", "EnableCloseAllDlg", EnableCloseAllDlg);

@@ -13,12 +13,15 @@ public static class UiScale
 {
     public const float DesignWidth = 1920f;
 
-    /// <summary>Active UI scale option from GameOption.Interface.UIScale (0.8..1.2, default 1.0; gameoptionstruct.cpp:398, uiservice.cpp:1191).</summary>
-    public static float OptionScale { get; private set; } = 1f;
+    static float optionScale = 1f;
 
-    /// <summary>Updates <see cref="OptionScale"/> (clamped to the client's 0.8..1.2 range, 1.0 if non-positive).</summary>
-    public static void SetOptionScale(float scale) =>
-        OptionScale = scale <= 0f ? 1f : Math.Clamp(scale, 0.8f, 1.2f);
+    /// <summary>Active UI scale option from GameOption.Interface.UIScale (0.8..1.2, default 1.0; gameoptionstruct.cpp:398, uiservice.cpp:1191).</summary>
+    public static float OptionScale => optionScale;
+
+    /// <summary>Updates <see cref="OptionScale"/> (clamped to the client's 0.8..1.2 range, 1.0 if non-positive);
+    /// returns true only when the clamped scale actually changed (CGameOptionInterface::vfunc_11, gameoptionstruct.cpp:396-401).</summary>
+    public static bool SetOptionScale(float scale) =>
+        Ms2.Formats.Options.GameOption.Interface.TryUpdateScale(ref optionScale, scale);
 
     /// <summary>The client's viewport factor for a window width and the UI scale option (1 by default).</summary>
     public static float ViewportFactor(float width, float option = 1f)
