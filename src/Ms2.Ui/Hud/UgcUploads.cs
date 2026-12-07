@@ -829,7 +829,6 @@ public sealed class UgcManager
         if (ctrl == null) r = 0xd;
         else if (ctrl.File == null) r = 0xb;
         else if (!HasLocalPlayer()) r = 0xc;
-        else if (Locked) r = 4;
         else
         {
             Locked = true;

@@ -177,9 +177,8 @@ public partial class LiveSession
         CancelPendingMove();   // a server move waiting on the next server's entry is abandoned, not loaded over the login scene
         Migrating = false;
         LeaveGame();
-        ProfileImageService.CancelUploads();
+        ProfileImageService.CancelUploads();   // LeaveGame skips its own when the game was already left
         ProfileImageService.CancelRankings();
-        ProfileImageService.CancelUploads();
         gameRanking?.Clear();   // UIServerListDialog (uiserverlistdialog.cpp:368): CGameRankingCli::Clear
         ResetReconnect();
         var old = game;

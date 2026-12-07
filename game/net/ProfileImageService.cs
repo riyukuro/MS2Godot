@@ -327,7 +327,7 @@ public sealed partial class ProfileImageService : Node
         {
             uploadRequests.Remove(http);
             http.QueueFree();
-            if (gen != uploadGen || !IsInstanceValid(this) || !IsInsideTree()) return;
+            if (gen != uploadGen || !IsInstanceValid(this) || !IsInsideTree()) { retryBody = null; return; }
             var (c, text) = result == (long)HttpRequest.Result.Success ? ProfileImages.ParseUploadReply(reply) : (5, "");
             if ((c == 5 || c == 6) && tries > 1 && retryBody != null)
             {
