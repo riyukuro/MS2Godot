@@ -82,6 +82,22 @@ public sealed partial class ProfileImageService : Node
         if (instance == this) instance = null;
     }
 
+    /// <summary>Downloaded files a worker decodes (<see cref="DecodeOffThread"/>), each with what takes its image on the main thread.</summary>
+    readonly List<(System.Threading.Tasks.Task<Image> Work, Action<Image> Then)> decoding = new();
+
+    /// <summary>Hands each finished decode to its finish (main thread); processing stops when none is left.</summary>
+    public override void _Process(double delta)
+    {
+        for (int i = decoding.Count - 1; i >= 0; i--)
+        {
+            var (work, then) = decoding[i];
+            if (!work.IsCompleted) continue;
+            decoding.RemoveAt(i);
+            then(work.IsCompletedSuccessfully ? work.Result : null);
+        }
+        if (decoding.Count == 0) SetProcess(false);
+    }
+
     /// <summary>The downloaded picture of a file name, or null while it is not there.</summary>
     public static Texture2D Texture(string name) => Load(Dir, name, textures);
 
@@ -116,7 +132,16 @@ public sealed partial class ProfileImageService : Node
         catch (Exception) { return null; }
     }
 
-    /// <summary>A downloaded picture's image (any thread): a PNG or JPEG whose header claims no more than
+    /// <summary>A downloaded file's image on a worker: the capped read and the header check make no engine call; the image is
+    /// built under <see cref="EngineCalls.Gate"/> while the quit has not closed it (null after).</summary>
+    static Image DecodeOffThread(string path)
+    {
+        var bytes = ReadCapped(path);
+        if (bytes == null) return null;
+        lock (EngineCalls.Gate) return EngineCalls.Closed ? null : Decode(bytes);
+    }
+
+    /// <summary>A downloaded picture's image: a PNG or JPEG whose header claims no more than
     /// <see cref="ProfileImages.MaxPictureSide"/> pixels each way, else null (nothing decoded).</summary>
     static Image Decode(byte[] bytes)
     {
@@ -152,8 +177,8 @@ public sealed partial class ProfileImageService : Node
                 return;
             }
             string g = ProjectSettings.GlobalizePath(part);
-            System.Threading.Tasks.Task.Run(() => Decode(ReadCapped(g))).ContinueWith(t =>
-                Callable.From(() => Finish(t.IsCompletedSuccessfully ? t.Result : null, "not a picture")).CallDeferred());
+            decoding.Add((System.Threading.Tasks.Task.Run(() => DecodeOffThread(g)), img => Finish(img, "not a picture")));
+            SetProcess(true);
         };
         if (http.Request(url) != Error.Ok) { http.QueueFree(); done(false); }
 

@@ -31,7 +31,10 @@ public class PictureDownloadSiteTests
     {
         var svc = Read("ProfileImageService.cs");
         Assert.That(svc, Does.Not.Contain("Image.LoadFromFile"), "a download is decoded by its header's kind, not its name");
-        Assert.That(svc, Does.Contain("Task.Run(() => Decode(ReadCapped(g)))"));
+        Assert.That(svc, Does.Contain("Task.Run(() => DecodeOffThread(g))"));
+        Assert.That(svc, Does.Contain("lock (EngineCalls.Gate) return EngineCalls.Closed ? null : Decode(bytes);"),
+            "the worker builds the image only under the engine gate, before the quit closes it");
+        Assert.That(svc, Does.Not.Contain("ContinueWith"), "the main thread takes the image in _Process, no deferred call from a worker");
         Assert.That(svc, Does.Contain("UgcImageInfo.Decodable(bytes, ProfileImages.MaxPictureSide)"));
         Assert.That(svc, Does.Contain("f.Length <= ProfileImages.MaxDownloadSize"));
     }
