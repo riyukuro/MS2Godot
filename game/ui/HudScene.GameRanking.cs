@@ -47,6 +47,7 @@ public partial class HudScene
             ProfileImageExists = key => { var fn = Ms2.Ui.ProfileImages.FileName(key); return fn.Length == 0 || Ms2Godot.Net.ProfileImageService.Images.Exists(fn); },
             GuildMarkPath = (id, key) => Ms2Godot.Net.ProfileImageService.Marks.Path(id, key, ""),
             GuildMarkExists = key => { var fn = Ms2.Ui.GuildMarks.FileName(key); return fn.Length == 0 || Ms2Godot.Net.ProfileImageService.Marks.Exists(fn); },
+            ImageVersion = () => Ms2Godot.Net.ProfileImageService.Images.Version + Ms2Godot.Net.ProfileImageService.Marks.Version,
             MemberPopup = (x, y, account, character, name) =>
                 EnsurePopupMenu().OpenForRankingMember(x, y, account, character, name, hudModel.HasLocalPlayer ? hudModel.Player : null),
         };

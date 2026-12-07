@@ -428,4 +428,77 @@ public class GameRankingDialogTests
         Assert.That(text, Does.Contain("LeaderA").And.Contain("HelperB"));
         Assert.That(rt.Errors, Is.Empty);
     }
+
+    /// <summary>Tick gates missing-mark disk checks behind ImageVersion (ProfileImages.Version + GuildMarks.Version) so idle frames make zero Exists calls.</summary>
+    [Test, GameData]
+    public void TickSkipsExistsChecksUntilImageVersionChanges()
+    {
+        Setup();
+        var marks = new GuildMarks();
+        int v0 = marks.Version;
+        marks.Host = "http://cdn.example";
+        Assert.That(marks.Version, Is.EqualTo(v0 + 1));
+        marks.NoGuild = "default.png";
+        Assert.That(marks.Version, Is.EqualTo(v0 + 2));
+        marks.Download(77L, "data/guild/mark/77/m.png");
+        marks.Downloaded("data/guild/mark/77/m.png", true);
+        Assert.That(marks.Version, Is.EqualTo(v0 + 3));
+
+        long now = new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        const string ts = "2026-12-06 12:00:00";
+        var cli = new GameRankingClient
+        {
+            Now = () => now,
+            ZoneOffset = () => 0,
+            User = () => (1, 10L, 20L),
+            GuildId = () => 77L,
+            PostWeb = (reqBytes, done) =>
+            {
+                int type = BitConverter.ToInt32(reqBytes, 0);
+                if (type == 0x0e)
+                    done(0, ZlibReply(0x0e, 0, ts, w =>
+                    {
+                        w.Write(1);
+                        w.Write(1); w.Write(77L); WriteWide(w, "MapleGuild"); WriteWide(w, "data/guild/mark/77/m.png"); WriteWide(w, "Leader");
+                        w.Write(1200); w.Write(1); w.Write(2); w.Write(3);
+                    }));
+                else if (type == 0x0c)
+                    done(0, ZlibReply(0x0c, 0, ts, w => w.Write(1)));
+            },
+        };
+
+        bool markReady = false;
+        int existsCalls = 0;
+        int markPathCalls = 0;
+        int version = 10;
+        var c = Make();
+        c.Now = () => now;
+        c.ZoneOffset = () => 0;
+        c.RankingClient = cli;
+        c.GuildName = () => "MapleGuild";
+        c.GuildMarkPath = (_, _) => { markPathCalls++; return markReady ? "./Custom/Download/Guild/mark.png" : ""; };
+        c.GuildMarkExists = _ => { existsCalls++; return markReady; };
+        c.ImageVersion = () => version;
+        cli.RowsArrived += c.OnRowsDelivered;
+        cli.PersonalArrived += c.OnPersonalDelivered;
+
+        var (_, rt) = Load(c);
+        int guild = c.Categories.First(x => x.Type == 1).Id;
+        c.OnCallback("onSelectMainCategory", new object[] { guild });
+        c.OnCallback("onChangeTab", new object[] { 0 });
+        cli.Update();
+
+        existsCalls = 0;
+        int beforeTickPaths = markPathCalls;
+        for (int i = 0; i < 5; i++) c.Tick();
+        Assert.That(existsCalls, Is.EqualTo(1), "Tick must check Exists only once while ImageVersion is unchanged");
+        Assert.That(markPathCalls, Is.EqualTo(beforeTickPaths));
+
+        // Bumping version with markReady = true triggers the refresh once
+        markReady = true;
+        version++;
+        c.Tick();
+        Assert.That(markPathCalls, Is.EqualTo(beforeTickPaths + 1));
+        Assert.That(rt.Errors, Is.Empty);
+    }
 }

@@ -21,9 +21,14 @@ public sealed class GuildMarks
     public const string Folder = "./Custom/Download/Guild";
 
     /// <summary>CommonResource m_strNoGuild (table/commonresource.xml DEFAULT_GUILD_MARK_IMAGE_PATH).</summary>
-    public string NoGuild { get; set; } = "";
+    public string NoGuild { get => noGuild; set { noGuild = value; Version++; } }
+    string noGuild = "";
     /// <summary>DAT_143accfc0: the host the downloads come from (Ugc mode 0x11); "" before the login server sent it.</summary>
-    public string Host { get; set; } = "";
+    public string Host { get => host; set { host = value; Version++; } }
+    string host = "";
+    /// <summary>Counts every change <see cref="Path"/>'s answer can follow (a download finished, the default image or the host set):
+    /// a caller that polls per frame skips disk checks while this stays unchanged.</summary>
+    public int Version { get; private set; }
     /// <summary>_waccess on GetDownloadFilePath(6, key): whether the file of this name is in the download folder.</summary>
     public Func<string, bool> Exists = _ => false;
     /// <summary>A download to start: the key, its url and the file name to keep it under.</summary>
@@ -73,6 +78,7 @@ public sealed class GuildMarks
     public void Downloaded(string key, bool ok)
     {
         if (key == null || !pending.Remove(key, out var ids)) return;
+        Version++;      // a failed one too: matches ProfileImages.Version
         if (!ok) return;
         foreach (var id in ids) Ready?.Invoke(id, key);
     }

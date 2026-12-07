@@ -88,6 +88,8 @@ public sealed class GameRankingDialogController : UiController
     public event Action<long, long, string> HomeVisitRequested;
     /// <summary>onRankingMemberPopupMenu: the popup 0x4e39 at (x, y) for the account, character and name.</summary>
     public Action<float, float, long, long, string> MemberPopup = (_, _, _, _, _) => { };
+    /// <summary>Monotonic image/mark download version (ProfileImages.Version + GuildMarks.Version): skips per-frame exists checks while unchanged.</summary>
+    public Func<int> ImageVersion;
 
     /// <summary>The tables, for SelectCategory before the movie is loaded (the dialog object outlives its movie).</summary>
     public GameTables Tables;
@@ -97,6 +99,7 @@ public sealed class GameRankingDialogController : UiController
     readonly Dictionary<int, List<Tab>> tabs = new();
     readonly List<GameRankingRow> rows = new();
     readonly List<(bool IsGuild, string Image)> missingMarks = new();
+    int lastImageVersion = int.MinValue;
     bool categoriesLoaded;
 
     /// <summary>m_nCategory, m_nTab and m_nPage.</summary>
@@ -217,10 +220,16 @@ public sealed class GameRankingDialogController : UiController
     }
 
     /// <summary>UIGameRankingDialog::vfunc_72 (@0x140e2dd60, uigamerankingdialog.cpp:422): once every missing profile/guild
-    /// image of the displayed rows has arrived on disk, refresh the current page.</summary>
+    /// image of the displayed rows has arrived on disk, refresh the current page. Skips exists checks while <see cref="ImageVersion"/> is unchanged.</summary>
     public void Tick()
     {
         if (Host?.Entity == null || IsClosed || missingMarks.Count == 0) return;
+        if (ImageVersion != null)
+        {
+            int v = ImageVersion();
+            if (v == lastImageVersion) return;
+            lastImageVersion = v;
+        }
         foreach (var (isGuild, image) in missingMarks)
             if (!(isGuild ? GuildMarkExists(image) : ProfileImageExists(image))) return;
         missingMarks.Clear();
@@ -751,6 +760,7 @@ public sealed class GameRankingDialogController : UiController
             if (r.RankPoint != 0) obj["rankPoint"] = MailTexts.IdText(r.RankPoint);
             Host.Invoke(dp, "push", Host.ToAs(obj));
         }
+        if (missingMarks.Count > 0) lastImageVersion = int.MinValue;
         Host.Invoke(items, "invalidate");
         Host.Invoke(items, "validateNow");
     }
