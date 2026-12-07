@@ -20,7 +20,7 @@ public enum RoomErrorKind
     Notice,
     /// <summary>ShowSystemNotice(text, 1, 1).</summary>
     SystemNotice,
-    /// <summary>ShowLackExtraTicket(arg): a purchase prompt of the cash shop; not applied here.</summary>
+    /// <summary>ShowLackExtraTicket(arg): a purchase prompt of the cash shop, handled by <see cref="PartyNotices.ShowLackExtraTicket"/>.</summary>
     Purchase,
 }
 
