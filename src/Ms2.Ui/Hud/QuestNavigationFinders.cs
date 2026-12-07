@@ -1,12 +1,21 @@
 using System;
 using System.Collections.Generic;
 using Ms2.Formats.Model;
+using Ms2.Formats.World;
 
 namespace Ms2.Ui.Hud;
 
 /// <summary>The quest navigator's nearest-object searches and beam gate that need no scene (WorldService, CQuestNavigator).</summary>
 public static class QuestNavigationFinders
 {
+    /// <summary>
+    /// CInteractObject::vfunc_1 (@0x1413fd350, interactobject.cpp:365-366; FUN_141b70dd0, util.cpp:1068-1075):
+    /// lowercase entity data-file GUID matching LiveInteractObjects.ByName (CQuestNavigator::TraceQuestTarget ->
+    /// WorldService::FindNearestInteractObject, questnavigator.cpp:346, worldservice_1.cpp:7479-7482;
+    /// InteractNavigationEntity, uiquestnavigation.cpp:317-364). Falls back to editor name offline when Raw.Id is absent.
+    /// </summary>
+    public static string InteractKey(FieldEntity e) =>
+        !string.IsNullOrEmpty(e?.Raw?.Id) ? e.Raw.Id.ToLowerInvariant() : e?.Name;
     /// <summary>
     /// WorldService::FindNearestInteractObject (@0x141bd4ed0, worldservice_1.cpp:7469-7499): over the field's interact
     /// objects whose row id is in <paramref name="ids"/>, skipping inactive objects (CInteractObject::vfunc_7 @0x141404070,

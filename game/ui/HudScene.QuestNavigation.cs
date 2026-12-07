@@ -106,11 +106,13 @@ public partial class HudScene
                 AddQuestNavigationNpc(n.ObjectId, n);
         foreach (var e in fc.Map?.Entities ?? Enumerable.Empty<FieldEntity>())
         {
-            if (!e.HasMixin("MS2InteractObject") || string.IsNullOrEmpty(e.Name)) continue;
+            if (!Ms2.Ui.LiveInteractObjects.IsInteractEntity(e)) continue;
+            string key = QuestNavigationFinders.InteractKey(e);
+            if (string.IsNullOrEmpty(key)) continue;
             int rowId = (int)e.Number("interactID");
             if (rowId <= 0) continue;
-            questNavigationProps[e.Name] = (rowId, e.Position);
-            c.AddInteract(e.Name, rowId, MinimapIcons.InteractRowOf(assets.Packs, rowId).type);
+            questNavigationProps[key] = (rowId, e.Position);
+            c.AddInteract(key, rowId, MinimapIcons.InteractRowOf(assets.Packs, rowId).type);
         }
         // OnAddLiftable: a marker for every lift bound to its field entity (NotifyAddLiftable at BindEntity); those attached
         // before this open now, the later ones as they bind; the lift state and position for the markers

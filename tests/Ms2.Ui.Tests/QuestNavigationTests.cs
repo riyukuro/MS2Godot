@@ -1,7 +1,10 @@
 using System.Text;
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
+using Ms2.Formats.Model;
 using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
 using Ms2.Quest;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
@@ -395,5 +398,61 @@ public class QuestNavigationTests
         Assert.That(QuestNavigationFinders.CanShowBeam(inFieldSubScene: true, hasPlayer: true, riding: false, ridee: null, playerHidden: false), Is.True);
         Assert.That(QuestNavigationFinders.CanShowBeam(inFieldSubScene: true, hasPlayer: true, riding: true, ridee: new RideeRow(1, 0, false, false, false, false, false), playerHidden: false), Is.False);
         Assert.That(QuestNavigationFinders.CanShowBeam(inFieldSubScene: true, hasPlayer: true, riding: true, ridee: new RideeRow(1, 0, false, false, false, false, true), playerHidden: true), Is.True);
+    }
+
+    [Test]
+    [GameData]
+    public void InteractKeyMatchesLiveInteractObjectsByNameOnRealFields()
+    {
+        // CInteractObject::vfunc_1 (interactobject.cpp:365-366; util.cpp:1068-1075), CQuestNavigator::TraceQuestTarget
+        // (questnavigator.cpp:346), InteractNavigationEntity (uiquestnavigation.cpp:317-364): interact objects are keyed
+        // by lowercase entity data-file GUID (Raw.Id), not editor Name, so LiveInteractObjects.ByName finds them.
+        var p = packs ??= TestData.Packs(DataSets.Dir());
+        var flats = new FlatLibrary(p);
+        var table = InteractObjectTable.Load(p);
+        int totalChecked = 0;
+
+        foreach (var xblock in new[] { "52000104_QD", "02000001_TW_Tria" })
+        {
+            var map = FieldMap.Load(p, flats, xblock);
+            var registered = LiveInteractObjects.Registered(map.Entities, table);
+            Assert.That(registered, Is.Not.Empty, $"{xblock} should have interact objects");
+
+            var host = new LiveInteractObjectsTests.Host();
+            var live = new LiveInteractObjects(host, table);
+            live.Attach(map.Entities);
+            live.Apply(new InteractObjectMessage { Mode = InteractObjectMessage.ModeAllState, State = 1 });
+
+            var props = new Dictionary<string, (int RowId, Vec3 Position)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in map.Entities)
+            {
+                if (!LiveInteractObjects.IsInteractEntity(e)) continue;
+                string key = QuestNavigationFinders.InteractKey(e);
+                if (string.IsNullOrEmpty(key)) continue;
+                int rowId = (int)e.Number("interactID");
+                if (rowId <= 0) continue;
+                props[key] = (rowId, e.Position);
+            }
+
+            foreach (var (entity, row, name) in registered)
+            {
+                string key = QuestNavigationFinders.InteractKey(entity);
+                Assert.That(key, Is.EqualTo(name), $"{xblock} {entity.Name} key should match LiveInteractObjects");
+                Assert.That(live.ByName(key), Is.Not.Null, $"{xblock} LiveInteractObjects.ByName({key})");
+                Assert.That(props.ContainsKey(name), Is.True, $"{xblock} props should contain {name}");
+                totalChecked++;
+            }
+
+            var reactable = registered.First(r => live.IsReactable(live.ByName(r.Name)));
+            var hit = QuestNavigationFinders.NearestInteract(
+                props,
+                new HashSet<int> { reactable.Row.Id },
+                0,
+                0,
+                k => live.ByName(k) is { } o && live.IsReactable(o));
+            Assert.That(hit, Is.Not.Null, $"{xblock} NearestInteract should find active row {reactable.Row.Id}");
+        }
+
+        Assert.That(totalChecked, Is.GreaterThanOrEqualTo(10));
     }
 }
