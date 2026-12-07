@@ -78,4 +78,17 @@ public class FieldMissionsReadTests
         }
         Assert.That(own.CountFormat, Is.EqualTo(dom));
     }
+
+    /// <summary>
+    /// The GMS2 field mission files hold an empty-locale block and an NA block with other goals; the client reads the NA
+    /// block (FUN_14028f8d0), so field 02000001's mission goal is the talk of that block, not the empty block's taxi ride.
+    /// </summary>
+    [Test]
+    [GameData("gms2")]
+    public void TheGms2MissionsReadTheNaBlock()
+    {
+        var m = FieldMissions.Load(Packs(), new[] { "en" }, "NA", _ => true);
+        Assert.That(m.Quest(72000002)?.Conditions.Select(c => c.Type), Is.EqualTo(new[] { "talk_in" }));
+        Assert.That(m.Quest(72000025)?.Conditions.Select(c => c.Type).First(), Is.EqualTo("npc"));
+    }
 }

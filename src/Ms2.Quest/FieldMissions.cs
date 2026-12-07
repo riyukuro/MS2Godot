@@ -54,7 +54,7 @@ public sealed class FieldMissions
             // only field missions are indexed; the marker is ASCII, so it is in the bytes exactly when it is in the UTF-8 text
             var bytes = packs.Read("Xml", entry);
             if (bytes.AsSpan().IndexOf(QuestType4) < 0) continue;
-            try { m.AddQuests(Parse(Encoding.UTF8.GetString(bytes))); } catch (System.Xml.XmlException) { }
+            try { m.AddQuests(Parse(Encoding.UTF8.GetString(bytes)), packs); } catch (System.Xml.XmlException) { }
         }
         m.BuildIndex();
 
@@ -137,15 +137,25 @@ public sealed class FieldMissions
     }
 
     /// <summary>
-    /// One quest file: its &lt;environment&gt; blocks that pass (FUN_14028f8d0: locale and feature) and their &lt;quest&gt;
-    /// elements. A quest already read keeps its first definition (m_quests.insert). Conditions whose type the client does
-    /// not know would be dropped (CConditionCommonData::Load); every type the field missions use is a known one.
+    /// One quest file: the one &lt;environment&gt; block the client uses (FUN_14028f8d0, commonutil.cpp:1064: of the blocks
+    /// that pass on locale and feature, <see cref="PickEnvironment"/>) and its &lt;quest&gt; elements; a file without
+    /// &lt;environment&gt; blocks is read whole. A quest already read keeps its first definition (m_quests.insert).
+    /// Conditions whose type the client does not know would be dropped (CConditionCommonData::Load); every type the field
+    /// missions use is a known one. <paramref name="packs"/> gives the feature levels when two blocks name different
+    /// features (null: every feature is level 0).
     /// </summary>
-    public void AddQuests(XDocument doc)
+    public void AddQuests(XDocument doc, PackSet packs = null)
     {
         var root = doc.Root;
         if (root == null) return;
-        var blocks = root.Elements("environment").Any() ? root.Elements("environment").Where(Available) : new[] { root };
+        XElement picked = null;
+        bool hasEnvironment = false;
+        foreach (var e in root.Elements("environment"))
+        {
+            hasEnvironment = true;
+            if (Available(e)) picked = picked == null ? e : PickEnvironment(packs, picked, e);
+        }
+        var blocks = !hasEnvironment ? new[] { root } : picked == null ? Array.Empty<XElement>() : new[] { picked };
         foreach (var env in blocks)
             foreach (var q in env.Elements("quest"))
             {
@@ -161,6 +171,26 @@ public sealed class FieldMissions
                 firstField[id] = fields.Length > 0 ? fields[0] : 0;
                 hasField[id] = fields.Length > 0;
             }
+    }
+
+    /// <summary>
+    /// CFeatureManager::SelectFeatureElement, the fold of FUN_14028f8d0 over the available blocks: of two features the
+    /// higher level wins (equal levels: the ordinally greater name, SelectHigherLevelFeatureName); of one feature the
+    /// client's locale wins, else the empty one, else the kept block <paramref name="a"/>.
+    /// </summary>
+    XElement PickEnvironment(PackSet packs, XElement a, XElement b)
+    {
+        string fa = (string)a.Attribute("feature") ?? "", fb = (string)b.Attribute("feature") ?? "";
+        if (fa != fb)
+        {
+            int la = packs == null ? 0 : Ms2.Ui.LobbyFeatures.LevelOf(packs, fa), lb = packs == null ? 0 : Ms2.Ui.LobbyFeatures.LevelOf(packs, fb);
+            return la > lb || (la == lb && string.CompareOrdinal(fa, fb) > 0) ? a : b;
+        }
+        string xa = (string)a.Attribute("locale") ?? "", xb = (string)b.Attribute("locale") ?? "";
+        if (string.Equals(xa, xb, StringComparison.OrdinalIgnoreCase)) return a;
+        if (string.Equals(xa, locale, StringComparison.OrdinalIgnoreCase)) return a;
+        if (string.Equals(xb, locale, StringComparison.OrdinalIgnoreCase)) return b;
+        return xa == "" ? a : xb == "" ? b : a;
     }
 
     readonly Dictionary<int, int> firstField = new();
@@ -215,6 +245,9 @@ public sealed class FieldMissions
 
     /// <summary>QuestDataTable::CollectQuestsByType(4) (questdata.cpp:1875): the number of field mission quests.</summary>
     public int QuestCount => quests.Count;
+
+    /// <summary>A field mission quest as read, null when none.</summary>
+    public Mission Quest(int id) => quests.TryGetValue(id, out var q) ? q : null;
 
     /// <summary>The quest ids of a field's missions (GetQuestIdsByMap), empty when none.</summary>
     public IReadOnlyList<int> QuestIds(int mapId) => byMap.TryGetValue(mapId, out var l) ? l : Array.Empty<int>();

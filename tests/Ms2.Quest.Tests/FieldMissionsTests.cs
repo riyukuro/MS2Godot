@@ -159,4 +159,27 @@ public class FieldMissionsTests
         Assert.That(FieldMissions.Goal("0"), Is.EqualTo(0), "a written 0 stays 0");
         Assert.That(FieldMissions.Goal("-"), Is.EqualTo(1), "no digits: the read fails");
     }
+
+    /// <summary>
+    /// A quest file's environment blocks give one block, as the client's FUN_14028f8d0 (commonutil.cpp:1064) picks it: of
+    /// the available blocks the client's locale wins over the empty one, whichever comes first; of two features the higher
+    /// level wins (no level table: the ordinally greater name).
+    /// </summary>
+    [Test]
+    public void TheClientsLocaleBlockIsTheOneRead()
+    {
+        var m = new FieldMissions("NA", _ => true);
+        m.AddQuests(XDocument.Parse(@"<ms2><environment><quest>
+            <basic questID=""9201"" questType=""4"" /><progressMap progressMap=""500"" /><condition type=""taxiuse"" value=""1"" /></quest></environment>
+            <environment locale=""NA""><quest>
+            <basic questID=""9201"" questType=""4"" /><progressMap progressMap=""500"" /><condition type=""talk_in"" value=""1"" /></quest></environment></ms2>"));
+        m.AddQuests(XDocument.Parse(@"<ms2><environment locale=""NA"" feature=""A""><quest>
+            <basic questID=""9202"" questType=""4"" /><progressMap progressMap=""500"" /><condition type=""run"" value=""1"" /></quest></environment>
+            <environment feature=""B""><quest>
+            <basic questID=""9202"" questType=""4"" /><progressMap progressMap=""500"" /><condition type=""swim"" value=""1"" /></quest></environment></ms2>"));
+        m.BuildIndex();
+        Assert.That(m.Quest(9201).Conditions.Select(c => c.Type), Is.EqualTo(new[] { "talk_in" }));
+        Assert.That(m.Quest(9202).Conditions.Select(c => c.Type), Is.EqualTo(new[] { "swim" }));
+        Assert.That(m.QuestIds(500), Is.EqualTo(new[] { 9201, 9202 }));
+    }
 }
