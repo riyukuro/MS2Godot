@@ -106,6 +106,8 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
 
     string Common(int id) => Book.Common(id);
     string CommonKey(string k) => Book.CommonKey(k);
+    /// <summary>GFxManager::Localize of a "$s_" key (the Flash table).</summary>
+    internal string Localize(string key) => Host?.Player?.Translate?.Invoke(key) ?? key;
     static string Grp(long n) => Thousands(n);
     AsObject Root => Host?.Entity;
 
@@ -795,7 +797,7 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
         public void UpdateMerat()
         {
             if (page == null || single) return;
-            Host.Invoke("UpdateMerat", (object)ClientFormat.Format("{0}  {1}", d.CommonKey("s_mesoMarket_myMerat"), Grp(d.Model?.Player.Merats ?? 0)));
+            Host.Invoke("UpdateMerat", (object)ClientFormat.Format("{0}  {1}", d.Localize("$s_mesoMarket_myMerat"), Grp(d.Model?.Player.Merats ?? 0)));
         }
 
         /// <summary>UpdateMyToken (@0x140f1a5a0), only the single page: m_myToken's html of the meso market tokens.</summary>
