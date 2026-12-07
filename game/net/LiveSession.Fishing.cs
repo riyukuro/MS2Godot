@@ -337,10 +337,12 @@ public partial class LiveSession
         fishingStartAt = now;
     }
 
-    readonly RayQuery fishingGroundRay = RayQuery.CastRay();
+    /// <summary>CPhysXHelper::RayCastFixedDirection (physxhelper.cpp:454) casts on the down-ray groups 0x389.</summary>
+    readonly RayQuery fishingGroundRay = RayQuery.CastRay(Movement.MoveConfig.DownRayGroups);
 
     /// <summary>CFishingManager::FUN_140cdc520 (@0x140cdc520, fishingmanager.cpp:1157-1183): downward ray from 10 cm above the
-    /// player's feet must hit non-Fluid (not WaterGroup / not CubeType 0x40) ground.</summary>
+    /// player's feet must hit an entity that is not water (WaterGroup / CubeType 0x40); the decision is
+    /// <see cref="Ms2.Ui.FishingState.StandingGroundAllows"/>.</summary>
     bool StandingGroundAllowsFishing()
     {
         if (player == null || !IsInstanceValid(player) || !player.IsInsideTree()) return false;
@@ -354,14 +356,13 @@ public partial class LiveSession
         if (!RayQuery.Cast(world.DirectSpaceState, q, out var hit, out _)) return false;
         // the field's colliders are FieldBody objects, not nodes: the hit shape's PropCollisionGroup comes from its tag
         var collider = GodotObject.InstanceFromId(hit.ColliderId);
-        if (ColliderTags.EntityGroup(collider, ColliderTags.Of(collider, hit.Shape)) == Movement.MoveConfig.WaterGroup)
-            return false;
+        var tag = ColliderTags.Of(collider, hit.Shape);
         var hitPos = hit.Position;
         var hitNormal = hit.Normal;
-        if (player.Cubes.CubeAt(hitPos - hitNormal) is { } cell && player.Cubes.Cells.TryCubeAtCell(cell, out var traits)
-            && traits.Kind == Ms2.Ui.FishingState.FluidCubeKind)
-            return false;
-        return true;
+        int? cubeKind = player.Cubes.CubeAt(hitPos - hitNormal) is { } cell && player.Cubes.Cells.TryCubeAtCell(cell, out var traits)
+            ? traits.Kind : null;
+        // kHit.m_hitEntity (:1165): the hit shape belongs to a field entity
+        return Ms2.Ui.FishingState.StandingGroundAllows(true, tag.Ground != null, ColliderTags.EntityGroup(collider, tag), cubeKind);
     }
 
     /// <summary>CFishingManager::FUN_140cdae30 (:821): pPC->SendRequestRideMode1(0) when mounted before casting.</summary>

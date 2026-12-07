@@ -592,4 +592,44 @@ public class FishingTests
         Assert.That(s.FloatPosition, Is.EqualTo(new Vector3(110f, 20f, 30f)));
         Assert.That(s.FindGuideByOwner(42).Position, Is.EqualTo(new Vector3(110f, 20f, 30f)));
     }
+
+    // FUN_140cdc520 (fishingmanager.cpp:1157-1183): the standing ground needs a hit on an entity, not water and not a Fluid cube
+    [Test]
+    public void StandingGroundNeedsAHitEntityThatIsNotWater()
+    {
+        Assert.That(FishingState.StandingGroundAllows(false, false, 0, null), Is.False, "a miss refuses");
+        Assert.That(FishingState.StandingGroundAllows(true, false, 0, null), Is.False, "a hit with no entity refuses (:1165)");
+        Assert.That(FishingState.StandingGroundAllows(true, true, FishingState.FloatWaterKind, null), Is.False, "the water group refuses");
+        Assert.That(FishingState.StandingGroundAllows(true, true, 0, FishingState.FluidCubeKind), Is.False, "a Fluid cube refuses");
+        Assert.That(FishingState.StandingGroundAllows(true, true, 0, null), Is.True, "ground with no cube allows");
+        Assert.That(FishingState.StandingGroundAllows(true, true, 0, 1), Is.True, "a solid cube allows");
+    }
+
+    // The float's per-frame step (TickFishingFloat): guide lookup, probe origin, probe check and move allocate 0 bytes
+    [Test]
+    public void TheFloatStepAllocatesNothing()
+    {
+        var s = new FishingState();
+        var hitPoint = new Vector3(450f, 300f, 140f);
+        var cube = FishingState.FloatGridCell(hitPoint);
+        s.Apply(new FishingMessage.Cubes(false, new[] { new FishingMessage.Cube(CubeCell.Key(cube.X, cube.Y, cube.Z), 20000001, 33, 10, 3) }));
+        s.ApplyGuide(new GuideObjectMessage.Create(GuideObjectMessage.TypeFishing, 7, 42, new Vector3(450f, 260f, 55f), Vector3.Zero, 0, null), 42, out _);
+        s.ApplyGuide(new GuideObjectMessage.Create(GuideObjectMessage.TypeFishing, 8, 43, new Vector3(0f, 0f, 0f), Vector3.Zero, 0, null), 42, out _);
+        var dir = new Vector3(0f, 1f, 0f);
+        int allowed = 0;
+        long alloc = Alloc.Least(() =>
+        {
+            for (int i = 0; i < 120; i++)
+            {
+                var g = s.FindGuideByOwner(42);
+                var origin = FishingState.FloatProbeOrigin(g.Position, dir, 0f);
+                if (s.FloatProbeAllows(g.Position, true, true, FishingState.FloatWaterKind, hitPoint, out var place)) allowed++;
+                s.MoveOwnFloat(42, place ?? origin);
+                s.MoveOwnFloat(42, new Vector3(450f, 260f, 55f));
+            }
+        });
+        Assert.That(alloc, Is.EqualTo(0), "the float's per-frame step must allocate 0 bytes");
+        Assert.That(allowed, Is.GreaterThan(0));
+        Assert.That(s.FindGuideByOwner(42).Position, Is.EqualTo(new Vector3(450f, 260f, 55f)));
+    }
 }

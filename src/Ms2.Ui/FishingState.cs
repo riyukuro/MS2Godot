@@ -23,6 +23,12 @@ public sealed class FishingState
     public const int NoFishingMapType = 3;
     /// <summary>FUN_1408a01e0 (@0x1408a01e0, ugcmapdata_1.cpp:100): CubeType "Fluid" is 0x40 (fishing water cube).</summary>
     public const int FluidCubeKind = 0x40;
+    /// <summary>CFishingManager::FUN_140cdc520 (@0x140cdc520, fishingmanager.cpp:1157-1183) after its down ray from the
+    /// pc's feet + 10 (groups 0x389): fishing needs a hit on an entity (kHit.m_hitEntity, :1165) that is not the water group
+    /// (<see cref="FloatWaterKind"/>, FUN_141bcafa0 at :1179) and not a Fluid cube (<see cref="FluidCubeKind"/>, :1170-1171);
+    /// <paramref name="cubeKind"/> is the CubeType of the cube under the hit, null when there is none.</summary>
+    public static bool StandingGroundAllows(bool hit, bool hitEntity, int hitGroup, int? cubeKind)
+        => hit && hitEntity && hitGroup != FloatWaterKind && cubeKind != FluidCubeKind;
     /// <summary>Common string notice ids of CFishingManager::FUN_140cdae30 (@0x140cdae30, fishingmanager.cpp:792-825).</summary>
     public const int NoticeInvalidCube = 0xbdd, NoticeNoWater = 0xbde, NoticeInvalidItem = 0xbdf, NoticeRide = 0xbe4, NoticeNoFishingField = 0xbe6;
     /// <summary>CommonResource keys for fishing effects (commonresource.cpp:212-215).</summary>
