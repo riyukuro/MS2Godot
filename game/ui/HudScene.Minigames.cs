@@ -142,7 +142,7 @@ public partial class HudScene
         var rankingSource = cli == null ? null : ArcadeMainDialogController.CreateInGameRankingSource(cli, arcadeSeason, out detachRanking);
         var c = new ArcadeMainDialogController
         {
-            // STILL-OPEN: CGameEventValueArcadeOpen is not decoded (GameEvent.cs skips it), so the event arcades stay unlisted.
+            ArcadeOpen = id => live?.IsArcadeOpen(id) == true,
             SeasonRegion = arcadeSeason,
             RankingSource = rankingSource,
             DetachRankingSource = detachRanking,

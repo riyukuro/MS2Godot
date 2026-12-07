@@ -579,4 +579,19 @@ public class GameEventPacketTests
         Assert.That(m.Names, Is.EqualTo(new[] { (81, "BattlePetSpawn"), (82, "BattlePetSpawn"), (9, GameEventMessage.ShutdownInteractObjectName) }));
         Assert.That(m.Shutdowns.Select(x => x.Id), Is.EqualTo(new[] { 9 }), "the entry after BattlePetSpawn is still read");
     }
+
+    [Test]
+    public void ArcadeOpenDecodesEventAndArcadeId()
+    {
+        // GameEventArcadeOpen (gameevent.cpp:6692 -> ArcadeOpenContext::Read @0x140405c90, gameeventcontext.cpp:2225)
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(0); w.WriteInt(2);
+            w.WriteUnicodeString("ArcadeOpen"); w.WriteInt(501); w.WriteInt(6);
+            w.WriteUnicodeString("ArcadeOpen"); w.WriteInt(502); w.WriteInt(7);
+        }));
+        Assert.That(m.Truncated, Is.False);
+        Assert.That(m.EventContexts.OfType<ArcadeOpenEvent>().ToArray(),
+            Is.EqualTo(new[] { new ArcadeOpenEvent(501, 6), new ArcadeOpenEvent(502, 7) }));
+    }
 }

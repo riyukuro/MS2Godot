@@ -86,6 +86,17 @@ public partial class LiveSession
     /// <summary>The running gallery events (CGameRule::GetGallery), kept across fields.</summary>
     public readonly HeldEventContexts<GalleryEvent> Galleries = new(e => e.Id);
 
+    /// <summary>CGameEventValueArcadeOpen (gameeventvalue.cpp:1771): running ArcadeOpen events, kept across fields.</summary>
+    public readonly HeldEventContexts<ArcadeOpenEvent> ArcadeOpens = new(e => e.Id);
+
+    /// <summary>CGameEventValueArcadeOpen::Get (@0x140429930, gameeventvalue.cpp:1771): true while an ArcadeOpen event for arcadeId runs.</summary>
+    public bool IsArcadeOpen(int arcadeId)
+    {
+        foreach (var e in ArcadeOpens.All)
+            if (e.ArcadeId == arcadeId) return true;
+        return false;
+    }
+
     /// <summary>The running collect item group events (CGameEventValueCollectItemGroup), kept across fields.</summary>
     public readonly HeldEventContexts<CollectItemGroupEvent> CollectItemGroups = new(e => e.Id);
 

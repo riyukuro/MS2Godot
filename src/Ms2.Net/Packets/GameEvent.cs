@@ -141,6 +141,10 @@ public sealed record TimeRunEvent(int Id, int Value, int TotalDistance, IReadOnl
 /// answers for the merat payback (PaybackManagerClient::IsEnabled, paybackmanagerclient.cpp:200).</summary>
 public sealed record FinishPaybackEvent(int Id);
 
+/// <summary>One GameEventArcadeOpen (gameevent.cpp:6692 -> ArcadeOpenContext::Read @0x140405c90, gameeventcontext.cpp:2225):
+/// event id and opened arcade id (CGameEventValueArcadeOpen::Get, gameeventvalue.cpp:1771).</summary>
+public sealed record ArcadeOpenEvent(int Id, int ArcadeId);
+
 /// <summary>One GameEventFestival: the event id, then FestivalContext::Read (gameeventcontext.cpp:2105) two bytes, m_18 and m_1c (the
 /// use type the festival items' itemUseType names). CGameEventValueFestival keeps the held ones by id.</summary>
 public sealed record FestivalEvent(int Id, int Value, int UseType);
@@ -593,15 +597,21 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             // (:1952), GuildSkillSale (:3218), GuildPersonalSkillSale (:3264), GuildExp (:3318), GuildFund (:3364),
             // GuildCoin (:3410), UGCMapContractSale (:3648), UGCMapExtensionSale (:3694),
             // PetBattleExp (:4103), PetComposeSale (:4149), StarShop (:4997),
-            // SalePetCrystal (:6621), ArcadeOpen (:6692, ArcadeOpenContext::Read)
+            // SalePetCrystal (:6621)
             case "LobbyMap": case "CharacterCountRestricted": case "ItemBuff": case "SaleEnchant": case "UGCMapSaleCoupon":
             case "SaleGemStoneUpgrade":
             case "SaleUGCDesign": case "GuildSkillSale": case "GuildPersonalSkillSale": case "GuildExp": case "GuildFund":
             case "GuildCoin": case "UGCMapContractSale": case "UGCMapExtensionSale":
             case "PetBattleExp": case "PetComposeSale": case "StarShop":
-            case "SalePetCrystal": case "ArcadeOpen":
+            case "SalePetCrystal":
                 r.ReadInt(); r.ReadInt();
                 return true;
+            case "ArcadeOpen":   // :6692, ArcadeOpenContext::Read (@0x140405c90, gameeventcontext.cpp:2225): id, i32 arcadeId
+            {
+                int id = r.ReadInt();
+                contexts?.Add(new ArcadeOpenEvent(id, r.ReadInt()));
+                return true;
+            }
             case "AdventureLevelBonusExpRate":   // :5876-5895 (vfunc_4 @0x1403d1890): id, I rate
             {
                 int id = r.ReadInt();
