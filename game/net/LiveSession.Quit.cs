@@ -48,6 +48,7 @@ public partial class LiveSession
         ResetReconnect();
         var old = game;
         game = null;
+        gameGeneration++;
         old?.Dispose();
         _ = ReturnAsync(m, exitCts.Token);
     }
@@ -149,6 +150,7 @@ public partial class LiveSession
         ResetReconnect();
         var old = game;
         game = null;
+        gameGeneration++;   // a late give-up or session end of the dropped transport does not run a second leave
         old?.Dispose();
         Ms2.Ui.FieldMoveCover.Lower();
         GameFlow.ReturnToLogin();

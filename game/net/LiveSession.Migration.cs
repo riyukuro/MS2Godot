@@ -67,6 +67,7 @@ public partial class LiveSession
         ResetReconnect();
         var old = game;
         game = null;
+        gameGeneration++;   // the old transport's late events are not this move's
         old?.Dispose();
         Migrating = true;
         int ticket = ++moveTicket;

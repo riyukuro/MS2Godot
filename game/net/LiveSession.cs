@@ -4502,6 +4502,7 @@ public partial class LiveSession : Node
         if (player != null && IsInstanceValid(player)) { player.Live = false; player.DeadFlag = false; }
         player = null;
         var g = game; game = null;
+        gameGeneration++;
         var l = login; login = null;
         // The client queues the packet and marks the socket to disconnect (networkservice.cpp:507-512): the send is not awaited here;
         // the connection closes once the packet is written.

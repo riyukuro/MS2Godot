@@ -65,17 +65,32 @@ public class SessionLeaveSiteTests
 
     /// <summary>
     /// A migrate disposes the old transport and attaches the new one; a late event of the old one (its give-up, its progress
-    /// hide) must not act on the live session. Every deferred handler AttachGameReconnect adds checks the transport is
-    /// still the session's.
+    /// hide) must not act on the live session. Every deferred handler AttachGameReconnect adds checks the session generation
+    /// it was attached in. The give-up and the session end do not also ask that <c>game</c> is still the transport: on the
+    /// frame the transport gives up it is closed, _Process lets it go (game = null) and returns on code 0, and the deferred
+    /// give-up is then the only way to the disconnect box and the login scene (it was dropped by a <c>game != g</c> check).
+    /// Every way out of a game session takes the next generation; _Process's close does not.
     /// </summary>
     [Test]
     public void StaleTransportEventsAreDropped()
     {
-        var text = File.ReadAllText(Path.Combine(GameDir(), "net", "LiveSession.Reconnect.cs"));
+        var game = GameDir();
+        var text = File.ReadAllText(Path.Combine(game, "net", "LiveSession.Reconnect.cs"));
         var attach = Block(text, "void AttachGameReconnect(");
+        Assert.That(attach, Does.Contain("int gen = ++gameGeneration;"));
         var guards = Regex.Matches(attach, @"if \(exitCts\.IsCancellationRequested[^)]*\) return;");
-        Assert.That(guards, Is.Not.Empty);
-        foreach (Match g in guards) Assert.That(g.Value, Does.Contain("game != g"), g.Value);
+        Assert.That(guards, Has.Count.EqualTo(4));
+        foreach (Match g in guards) Assert.That(g.Value, Does.Contain("gen != gameGeneration"), g.Value);
+        foreach (var ev in new[] { "g.SessionEnded +=", "g.ReconnectGaveUp +=" })
+            Assert.That(Block(attach, ev), Does.Not.Contain("game != g"), ev + " must not depend on game still being the transport");
+        var quit = File.ReadAllText(Path.Combine(game, "net", "LiveSession.Quit.cs"));
+        Assert.That(Block(quit, "public void ReturnToLoginScene("), Does.Contain("gameGeneration++"));
+        Assert.That(Block(quit, "void OnGameToLogin("), Does.Contain("gameGeneration++"));
+        Assert.That(Block(File.ReadAllText(Path.Combine(game, "net", "LiveSession.Migration.cs")), "void OnGameToGame("), Does.Contain("gameGeneration++"));
+        var live = File.ReadAllText(Path.Combine(game, "net", "LiveSession.cs"));
+        Assert.That(Block(live, "public System.Threading.Tasks.Task SendRequestQuitAndDisconnect()"), Does.Contain("gameGeneration++"));
+        var closed = live.Split('\n').Single(l => l.Contains("if (game.IsClosed)", StringComparison.Ordinal));
+        Assert.That(closed, Does.Not.Contain("gameGeneration"), "the closed transport's own give-up must still run");
     }
 
     /// <summary>

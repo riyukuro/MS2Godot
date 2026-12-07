@@ -16,16 +16,26 @@ public partial class LiveSession
     /// <summary>UIReconnectTopLayerNotify (0x4f78): raised on the main thread when the reconnect notice hides.</summary>
     public event Action ReconnectProgressHidden;
 
+    /// <summary>
+    /// The game session's generation: a new game connection (<see cref="AttachGameReconnect"/>) and every way out of it (the
+    /// server moves, the return to the login scene, the quit's disconnect) take the next one. A transport's deferred events act
+    /// only while their generation is current. The give-up and the session end are not tied to <c>game</c> still being the
+    /// transport: _Process lets a closed transport go (game = null) in the same frame, before those deferred calls run, and
+    /// leaves the box and the login scene to them (OnGameConnectionLost returns on code 0).
+    /// </summary>
+    int gameGeneration;
+
     /// <summary>Binds a newly opened game transport's reconnection identity and main-thread UI/scene callbacks.</summary>
     void AttachGameReconnect(TcpTransport g)
     {
         if (g == null) return;
+        int gen = ++gameGeneration;
         UpdateReconnectIdentity(g);
         g.ReconnectProgress += (attempt, max) =>
         {
             Callable.From(() =>
             {
-                if (exitCts.IsCancellationRequested || game != g) return;
+                if (exitCts.IsCancellationRequested || gen != gameGeneration || game != g) return;
                 if (LiveCheck) GD.Print($"live: reconnect progress {attempt}/{max}");
                 ReconnectProgress?.Invoke(attempt, max);
             }).CallDeferred();
@@ -34,7 +44,7 @@ public partial class LiveSession
         {
             Callable.From(() =>
             {
-                if (exitCts.IsCancellationRequested || game != g) return;
+                if (exitCts.IsCancellationRequested || gen != gameGeneration || game != g) return;
                 ReconnectProgressHidden?.Invoke();
             }).CallDeferred();
         };
@@ -42,7 +52,7 @@ public partial class LiveSession
         {
             Callable.From(() =>
             {
-                if (exitCts.IsCancellationRequested || game != g) return;
+                if (exitCts.IsCancellationRequested || gen != gameGeneration) return;
                 OnReconnectSessionEnded();
             }).CallDeferred();
         };
@@ -50,7 +60,7 @@ public partial class LiveSession
         {
             Callable.From(() =>
             {
-                if (exitCts.IsCancellationRequested || game != g) return;
+                if (exitCts.IsCancellationRequested || gen != gameGeneration) return;
                 OnReconnectGaveUp(code);
             }).CallDeferred();
         };
