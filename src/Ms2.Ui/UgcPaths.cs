@@ -13,27 +13,34 @@ public static class UgcPaths
     public const string Root = "user://ugc/";
 
     /// <summary>
-    /// The user:// path of a client path under ".\Custom" (folders lower-cased as the client names them, any case; the file
-    /// name kept), else the path as it is (a file the user picked). A <paramref name="folder"/> path is all folder names.
-    /// A Custom path with a "." or ".." part, an empty part inside it, a ':' or a control character is refused: "".
+    /// The user:// path of a client path under ".\Custom" or of one under <see cref="Root"/> already (folders lower-cased as
+    /// the client names them, any case; the file name kept), else the path as it is (a file the user picked). A
+    /// <paramref name="folder"/> path is all folder names, the Custom folder itself included; a file path ends in a file
+    /// name. A Custom path with a "." or ".." part, an empty part inside it, a ':' or a control character is refused: "", and
+    /// so is a user:// or res:// path elsewhere with a ".." part or a '\'.
     /// </summary>
     public static string Local(string path, bool folder = false)
     {
         if (string.IsNullOrEmpty(path)) return "";
         var p = path.Replace('\\', '/');
         while (p.StartsWith("./", StringComparison.Ordinal)) p = p[2..];
-        if (!p.StartsWith("custom/", StringComparison.OrdinalIgnoreCase)) return path;
-        p = p["custom/".Length..];
-        if (!SafeRelative(p)) return "";
+        if (p.StartsWith("custom/", StringComparison.OrdinalIgnoreCase)) p = p["custom/".Length..];
+        else if (p.StartsWith(Root, StringComparison.OrdinalIgnoreCase)) p = p[Root.Length..];
+        else if (p.StartsWith("user://", StringComparison.OrdinalIgnoreCase) || p.StartsWith("res://", StringComparison.OrdinalIgnoreCase))
+            return path.Contains('\\') || Array.IndexOf(p.Split('/'), "..") >= 0 ? "" : path;
+        else return path;
+        if (!SafeRelative(p, allowEmpty: folder) || (!folder && p.EndsWith('/'))) return "";
         int slash = folder ? p.Length : p.LastIndexOf('/');
         return Root + (slash >= 0 ? p[..slash].ToLowerInvariant() + p[slash..] : p);
     }
 
     /// <summary>True for a path made of plain names under its folder: no "." or ".." part, no empty part but a trailing
-    /// one (a folder's "/"), no ':' (a drive or a stream) and no control character.</summary>
-    public static bool SafeRelative(string p)
+    /// one (a folder's "/"), no ':' (a drive or a stream) and no control character. The empty path (the folder itself) only
+    /// when <paramref name="allowEmpty"/>.</summary>
+    public static bool SafeRelative(string p, bool allowEmpty = false)
     {
         if (p == null || p.StartsWith('/')) return false;
+        if (p.Length == 0) return allowEmpty;
         var parts = p.Split('/');
         for (int i = 0; i < parts.Length; i++)
         {
@@ -41,6 +48,36 @@ public static class UgcPaths
             if (!SafeName(parts[i])) return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// The full path of <paramref name="candidate"/> when it is <paramref name="rootDir"/> or under it and no part of it under
+    /// the root is a link (a symbolic link or junction, a dangling one included, could point anywhere); else null. A
+    /// part that does not exist yet (a file to be written) is no link. The root itself may be a link (the user's choice of
+    /// where the data folder lives).
+    /// </summary>
+    public static string ResolveUnder(string rootDir, string candidate)
+    {
+        if (string.IsNullOrWhiteSpace(rootDir) || string.IsNullOrWhiteSpace(candidate)) return null;
+        try
+        {
+            char[] seps = { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar };
+            string root = Path.GetFullPath(rootDir).TrimEnd(seps);
+            string full = Path.GetFullPath(candidate);
+            var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            string trimmed = full.TrimEnd(seps);
+            if (string.Equals(trimmed, root, cmp)) return full;
+            if (!trimmed.StartsWith(root + Path.DirectorySeparatorChar, cmp)) return null;
+            string cur = root;
+            foreach (var part in trimmed[(root.Length + 1)..].Split(seps, StringSplitOptions.RemoveEmptyEntries))
+            {
+                cur = Path.Combine(cur, part);
+                if (new FileInfo(cur).LinkTarget != null) return null;
+                if ((File.Exists(cur) || Directory.Exists(cur)) && (File.GetAttributes(cur) & FileAttributes.ReparsePoint) != 0) return null;
+            }
+            return full;
+        }
+        catch (Exception) { return null; }
     }
 
     /// <summary>True for one plain file name: not empty, at most 200 characters, not "." or "..", no '/', '\', ':' or control

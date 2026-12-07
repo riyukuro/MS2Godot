@@ -19,13 +19,27 @@ public sealed class UgcFileService : IUgcFiles
     /// path is all folder names. A Custom path that would leave the folder is "" (<see cref="Ms2.Ui.UgcPaths.Local"/>).</summary>
     public static string Local(string path, bool folder = false) => Ms2.Ui.UgcPaths.Local(path, folder);
 
-    /// <summary>The file system path of a client path; "" for a refused one, which every file call here treats as no file.</summary>
+    /// <summary>The file system path of a client path; "" for a refused one, which every file call here treats as no file. A
+    /// path under ".\Custom" is "" too when a link inside the folder would lead it elsewhere (<see cref="GlobalUnderRoot"/>).</summary>
     public static string Global(string path, bool folder = false)
     {
         var l = Local(path, folder);
         if (l.Length == 0) return "";
+        if (l.StartsWith(Ms2.Ui.UgcPaths.Root, StringComparison.Ordinal)) return InRoot(l);
         return l.StartsWith("user://", StringComparison.Ordinal) || l.StartsWith("res://", StringComparison.Ordinal) ? ProjectSettings.GlobalizePath(l) : l;
     }
+
+    /// <summary>The file system path of a client path under ".\Custom" (the files this service writes, deletes or hands to
+    /// the shell); "" for any other path, a refused one, or one that a symbolic link or junction inside the folder would
+    /// lead elsewhere (<see cref="Ms2.Ui.UgcPaths.ResolveUnder"/>).</summary>
+    public static string GlobalUnderRoot(string path, bool folder = false)
+    {
+        var l = Local(path, folder);
+        return l.StartsWith(Ms2.Ui.UgcPaths.Root, StringComparison.Ordinal) ? InRoot(l) : "";
+    }
+
+    static string InRoot(string local) =>
+        Ms2.Ui.UgcPaths.ResolveUnder(ProjectSettings.GlobalizePath(Ms2.Ui.UgcPaths.Root), ProjectSettings.GlobalizePath(local)) ?? "";
 
     public IEnumerable<UgcFileEntry> List(string folder)
     {
@@ -67,7 +81,7 @@ public sealed class UgcFileService : IUgcFiles
     /// </summary>
     public int MakeThumbnail(string src, string dst, int size)
     {
-        string from = Global(src), to = Global(dst);
+        string from = Global(src), to = GlobalUnderRoot(dst);
         if (from.Length == 0) return 0x3d;
         if (to.Length == 0) return 0x49;
         if (!Decodable(from)) return 0x3d;
@@ -83,7 +97,7 @@ public sealed class UgcFileService : IUgcFiles
 
     public void DeleteFiles(string folder)
     {
-        string g = Global(folder, true);
+        string g = GlobalUnderRoot(folder, true);
         if (g.Length == 0) return;
         var dir = new System.IO.DirectoryInfo(g);
         if (!dir.Exists) return;
@@ -92,7 +106,7 @@ public sealed class UgcFileService : IUgcFiles
 
     public bool Copy(string src, string dst)
     {
-        string from = Global(src), to = Global(dst);
+        string from = Global(src), to = GlobalUnderRoot(dst);
         if (from.Length == 0 || to.Length == 0 || System.IO.File.Exists(to)) return false;
         try
         {
@@ -111,26 +125,33 @@ public sealed class UgcFileService : IUgcFiles
 
     public void Delete(string path)
     {
-        try { if (Global(path) is { Length: > 0 } g) System.IO.File.Delete(g); }
+        try { if (GlobalUnderRoot(path) is { Length: > 0 } g) System.IO.File.Delete(g); }
         catch (Exception) { }
     }
 
     /// <summary>explorer on the folder: the system's file manager (the folder made first, as explorer opens a missing one
-    /// at its default). Only a folder under ".\Custom": nothing else is handed to the shell.</summary>
+    /// at its default). Only a folder under ".\Custom" (<see cref="GlobalUnderRoot"/>): nothing else is handed to the shell.</summary>
     public void OpenFolder(string folder)
     {
-        if (!Local(folder, true).StartsWith(Ms2.Ui.UgcPaths.Root, StringComparison.Ordinal)) return;
-        string g = Global(folder, true);
+        string g = GlobalUnderRoot(folder, true);
+        if (g.Length == 0) return;
         System.IO.Directory.CreateDirectory(g);
         OS.ShellOpen(g);
     }
 
-    /// <summary>mspaint on the file: the system's default program for it. Only a file under ".\Custom" (the upload list's):
-    /// nothing else is handed to the shell.</summary>
+    /// <summary>mspaint on the file: the system's default program for it. Only an image file under ".\Custom" (the upload
+    /// list's, <see cref="GlobalUnderRoot"/>): the client starts mspaint, which only opens pictures, where the system's
+    /// default program for another kind of file could run it. Nothing else is handed to the shell.</summary>
     public void OpenInEditor(string path)
     {
-        if (Local(path).StartsWith(Ms2.Ui.UgcPaths.Root, StringComparison.Ordinal)) OS.ShellOpen(Global(path));
+        string g = GlobalUnderRoot(path);
+        if (g.Length == 0 || !EditorImage(g) || !System.IO.File.Exists(g)) return;
+        OS.ShellOpen(g);
     }
+
+    /// <summary>The image kinds <see cref="OpenInEditor"/> hands to the shell (the ones mspaint opens that the upload list holds).</summary>
+    public static bool EditorImage(string path) =>
+        System.IO.Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".dds" or ".bmp";
 
     /// <summary>
     /// FUN_141b6e360: an Open File dialog in the client's folder (".\" is user://) for the filter's extensions; the pick's
@@ -193,8 +214,8 @@ public sealed class UgcFileService : IUgcFiles
     public static Texture2D TextureOfPath(string path)
     {
         string l = Local(path);
-        if (!l.StartsWith(Ms2.Ui.UgcPaths.Root, StringComparison.Ordinal)) return null;
-        string g = ProjectSettings.GlobalizePath(l);
+        string g = GlobalUnderRoot(path);
+        if (g.Length == 0) return null;
         var f = new System.IO.FileInfo(g);
         if (!f.Exists) { textures.Remove(l); return null; }
         long write = f.LastWriteTimeUtc.Ticks;

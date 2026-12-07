@@ -26,7 +26,7 @@ public class UgcFileSiteTests
                 bool ok = rel switch
                 {
                     // the folder made under the root two lines up, the file checked on the same line
-                    "net/UgcFileService.cs" => lines[i].Contains("UgcPaths.Root") || Window(lines, i, 8).Contains("UgcPaths.Root"),
+                    "net/UgcFileService.cs" => Window(lines, i, 4).Contains("= GlobalUnderRoot("),
                     // WebPage.Target: http and https only
                     "ui/WebBrowser.cs" => File.ReadAllText(path).Contains("WebPage.Target(url)"),
                     // the founders' page and the refusal box's two fixed nexon addresses
@@ -52,12 +52,55 @@ public class UgcFileSiteTests
         Assert.That(Regex.Matches(ugc, @"Image\.LoadFromFile\(Global\(").Count, Is.EqualTo(0), "an image load on an unchecked Global(...)");
     }
 
+    /// <summary>
+    /// The shell, the writes and the deletes take only a Custom path through GlobalUnderRoot, which checks it with
+    /// UgcPaths.ResolveUnder (no link inside the folder leads elsewhere); the editor gets image files only. Before, a
+    /// "user://ugc/.." path passed their StartsWith(Root) check and a link inside the folder was followed.
+    /// </summary>
+    [Test]
+    public void TheShellWritesAndDeletesStayUnderTheCustomRoot()
+    {
+        var game = GameDir();
+        var ugc = File.ReadAllText(Path.Combine(game, "net", "UgcFileService.cs")).Replace("\r\n", "\n");
+        Assert.That(Block(ugc, "public static string GlobalUnderRoot("), Does.Contain("StartsWith(Ms2.Ui.UgcPaths.Root, StringComparison.Ordinal) ? InRoot(l) : \"\""));
+        Assert.That(Block(ugc, "public static string Global("), Does.Contain("return InRoot(l);"), "Custom reads are checked for links too");
+        Assert.That(ugc, Does.Contain("Ms2.Ui.UgcPaths.ResolveUnder(ProjectSettings.GlobalizePath(Ms2.Ui.UgcPaths.Root), ProjectSettings.GlobalizePath(local))"));
+        Assert.That(Block(ugc, "public void OpenFolder("), Does.Contain("string g = GlobalUnderRoot(folder, true);").And.Contain("if (g.Length == 0) return;"));
+        Assert.That(Block(ugc, "public void OpenInEditor("), Does.Contain("string g = GlobalUnderRoot(path);").And.Contain("!EditorImage(g)"));
+        Assert.That(Regex.Match(ugc, @"public static bool EditorImage\(string path\) =>\s*\n\s*(.*);").Groups[1].Value,
+            Is.EqualTo(@"System.IO.Path.GetExtension(path).ToLowerInvariant() is "".png"" or "".jpg"" or "".jpeg"" or "".dds"" or "".bmp"""));
+        Assert.That(Block(ugc, "public static Texture2D TextureOfPath("), Does.Contain("string g = GlobalUnderRoot(path);"));
+        Assert.That(Block(ugc, "public void DeleteFiles("), Does.Contain("GlobalUnderRoot(folder, true)"));
+        Assert.That(Block(ugc, "public void Delete("), Does.Contain("GlobalUnderRoot(path)"));
+        Assert.That(Block(ugc, "public bool Copy("), Does.Contain("to = GlobalUnderRoot(dst)"));
+        Assert.That(Block(ugc, "public int MakeThumbnail("), Does.Contain("to = GlobalUnderRoot(dst)"));
+        var cam = File.ReadAllText(Path.Combine(game, "ui", "HudScene.UgcCamera.cs"));
+        Assert.That(Block(cam, "bool SaveBackBuffer("), Does.Contain("Net.UgcFileService.GlobalUnderRoot(path)"));
+        var svc = File.ReadAllText(Path.Combine(game, "net", "ProfileImageService.cs"));
+        Assert.That(Block(svc, "static Texture2D Load("), Does.Contain("string g = UnderUgc(dir + name);").And.Contain("if (g == null) return null;"));
+        Assert.That(Block(svc, "void Fetch("), Does.Contain("if (UnderUgc(dir + name) == null || UnderUgc(part) == null) { done(false); return; }"));
+    }
+
     [Test]
     public void DownloadsWriteOnlyPlainNames()
     {
         var svc = File.ReadAllText(Path.Combine(GameDir(), "net", "ProfileImageService.cs"));
         Assert.That(svc, Does.Contain("if (!Ms2.Ui.UgcPaths.SafeFileName(name)) return null;"));
         Assert.That(svc, Does.Contain("Ms2.Ui.UgcPaths.FileUnder(dir, name) == null"));
+    }
+
+    /// <summary>The text from <paramref name="header"/> to the end of its brace block.</summary>
+    static string Block(string text, string header)
+    {
+        int start = text.IndexOf(header, StringComparison.Ordinal);
+        Assert.That(start, Is.GreaterThanOrEqualTo(0), header);
+        int open = text.IndexOf('{', start), depth = 0;
+        for (int i = open; i < text.Length; i++)
+        {
+            if (text[i] == '{') depth++;
+            else if (text[i] == '}' && --depth == 0) return text[start..(i + 1)];
+        }
+        return text[start..];
     }
 
     static string Window(string[] lines, int i, int back) => string.Join("\n", lines[Math.Max(0, i - back)..(i + 1)]);

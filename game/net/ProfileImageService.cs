@@ -113,13 +113,19 @@ public sealed partial class ProfileImageService : Node
         if (!Ms2.Ui.UgcPaths.SafeFileName(name)) return null;
         if (cache.TryGetValue(name, out var t)) return t;
         if (!FileAccess.FileExists(dir + name)) return null;
-        string g = ProjectSettings.GlobalizePath(dir + name);
+        string g = UnderUgc(dir + name);
+        if (g == null) return null;
         using var img = Decode(ReadCapped(g));
         if (img == null) { DirAccess.RemoveAbsolute(dir + name); return null; }
         var tex = ImageTexture.CreateFromImage(img);
         cache.Set(name, tex);
         return tex;
     }
+
+    /// <summary>The file system path of a user:// file in a download folder; null when a symbolic link or junction under
+    /// user://ugc/ would lead it elsewhere (<see cref="Ms2.Ui.UgcPaths.ResolveUnder"/>): nothing is read or written there.</summary>
+    static string UnderUgc(string userPath) =>
+        Ms2.Ui.UgcPaths.ResolveUnder(ProjectSettings.GlobalizePath(Ms2.Ui.UgcPaths.Root), ProjectSettings.GlobalizePath(userPath));
 
     /// <summary>The file's bytes, null when it does not read or is longer than a picture can be.</summary>
     static byte[] ReadCapped(string path)
@@ -164,8 +170,9 @@ public sealed partial class ProfileImageService : Node
     void Fetch(string host, string dir, string key, string url, string name, LruCache<string, ImageTexture> cache, Action<bool> done)
     {
         if (string.IsNullOrEmpty(host) || Ms2.Ui.UgcPaths.FileUnder(dir, name) == null) { done(false); return; }
-        DirAccess.MakeDirRecursiveAbsolute(dir);
         string part = dir + name + ".part";
+        if (UnderUgc(dir + name) == null || UnderUgc(part) == null) { done(false); return; }
+        DirAccess.MakeDirRecursiveAbsolute(dir);
         var http = new HttpRequest { DownloadFile = part, Timeout = 20, BodySizeLimit = ProfileImages.MaxDownloadSize, UseThreads = true };
         AddChild(http);
         http.RequestCompleted += (result, code, _, _) =>

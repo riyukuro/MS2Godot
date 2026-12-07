@@ -78,4 +78,116 @@ public class UgcPathsTests
         Assert.That(ProfileImages.FileName(key), Is.EqualTo(""));
         Assert.That(GuildMarks.FileName(key), Is.EqualTo(""));
     }
+
+    /// <summary>A path under user://ugc/ already is held to the Custom rules too: before, only "custom/" was checked and
+    /// "user://ugc/../../etc" passed the callers' StartsWith(Root) check.</summary>
+    [TestCase("user://ugc/../../etc")]
+    [TestCase(@"user://ugc/..\..\a.png")]
+    [TestCase("USER://UGC/image/../../a.png")]
+    [TestCase("user://ugc/image//a.png")]
+    [TestCase("user://ugc/C:a.png")]
+    public void AUserUgcPathThatLeavesTheFolderIsRefused(string path)
+    {
+        Assert.That(UgcPaths.Local(path), Is.EqualTo(""));
+        Assert.That(UgcPaths.Local(path, true), Is.EqualTo(""));
+    }
+
+    [Test]
+    public void AUserUgcPathMapsLikeACustomOne()
+    {
+        Assert.That(UgcPaths.Local("user://ugc/Image/Pic.png"), Is.EqualTo("user://ugc/image/Pic.png"));
+        Assert.That(UgcPaths.Local("user://ugc/thumbnail/", true), Is.EqualTo("user://ugc/thumbnail/"));
+    }
+
+    /// <summary>Other user:// and res:// paths stay as they are unless they climb out (a ".." part) or carry a '\'.</summary>
+    [Test]
+    public void OtherEnginePathsWithAClimbAreRefused()
+    {
+        Assert.That(UgcPaths.Local("user://settings/x.cfg"), Is.EqualTo("user://settings/x.cfg"));
+        Assert.That(UgcPaths.Local("user://../x"), Is.EqualTo(""));
+        Assert.That(UgcPaths.Local("res://a/../../x"), Is.EqualTo(""));
+        Assert.That(UgcPaths.Local(@"user://a\b"), Is.EqualTo(""));
+    }
+
+    /// <summary>The Custom folder itself is a folder, not a file: a file path must end in a file name.</summary>
+    [Test]
+    public void TheFolderItselfIsNoFile()
+    {
+        Assert.That(UgcPaths.Local("./Custom/"), Is.EqualTo(""));
+        Assert.That(UgcPaths.Local("./Custom/", true), Is.EqualTo("user://ugc/"));
+        Assert.That(UgcPaths.Local("./Custom/Image/"), Is.EqualTo(""));
+        Assert.That(UgcPaths.Local("./Custom/Image/", true), Is.EqualTo("user://ugc/image/"));
+        Assert.That(UgcPaths.SafeRelative(""), Is.False);
+        Assert.That(UgcPaths.SafeRelative("", allowEmpty: true), Is.True);
+    }
+
+    [Test]
+    public void ResolveUnderKeepsPlainPathsUnderTheRoot()
+    {
+        string root = TempRoot();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "image"));
+            File.WriteAllText(Path.Combine(root, "image", "a.png"), "x");
+            Assert.That(UgcPaths.ResolveUnder(root, Path.Combine(root, "image", "a.png")), Is.EqualTo(Path.Combine(root, "image", "a.png")));
+            Assert.That(UgcPaths.ResolveUnder(root, Path.Combine(root, "image", "new.png")), Is.EqualTo(Path.Combine(root, "image", "new.png")), "a file not written yet");
+            Assert.That(UgcPaths.ResolveUnder(root, Path.Combine(root, "later", "b.png")), Is.Not.Null, "a folder not made yet");
+            Assert.That(UgcPaths.ResolveUnder(root, root + Path.DirectorySeparatorChar), Is.Not.Null, "the root itself");
+            Assert.That(UgcPaths.ResolveUnder(root, Path.Combine(root, "..", "x.png")), Is.Null, "a climb out");
+            Assert.That(UgcPaths.ResolveUnder(root, root + "-other" + Path.DirectorySeparatorChar + "x.png"), Is.Null, "a sibling with the root's name as prefix");
+            Assert.That(UgcPaths.ResolveUnder(root, Path.GetTempPath()), Is.Null);
+            Assert.That(UgcPaths.ResolveUnder(root, ""), Is.Null);
+            if (!OperatingSystem.IsWindows())
+                Assert.That(UgcPaths.ResolveUnder(root, Path.Combine(root.ToUpperInvariant(), "image", "a.png")), Is.Null, "case counts where the file system's does");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    /// <summary>A link inside the folder (to a file or a folder, a dangling one included) could point anywhere: refused.</summary>
+    [Test]
+    public void ResolveUnderRefusesLinksInsideTheRoot()
+    {
+        string root = TempRoot(), outside = TempRoot();
+        try
+        {
+            File.WriteAllText(Path.Combine(outside, "secret.txt"), "x");
+            Directory.CreateDirectory(Path.Combine(root, "image"));
+            try
+            {
+                File.CreateSymbolicLink(Path.Combine(root, "image", "escape.png"), Path.Combine(outside, "secret.txt"));
+                Directory.CreateSymbolicLink(Path.Combine(root, "profile"), outside);
+                File.CreateSymbolicLink(Path.Combine(root, "image", "dangling.png"), Path.Combine(outside, "none.png"));
+            }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException) { Assert.Ignore("no symbolic links here: " + e.Message); }
+            Assert.That(UgcPaths.ResolveUnder(root, Path.Combine(root, "image", "escape.png")), Is.Null, "a file link");
+            Assert.That(UgcPaths.ResolveUnder(root, Path.Combine(root, "profile")), Is.Null, "a folder link");
+            Assert.That(UgcPaths.ResolveUnder(root, Path.Combine(root, "profile", "secret.txt")), Is.Null, "a file under a folder link");
+            Assert.That(UgcPaths.ResolveUnder(root, Path.Combine(root, "profile", "new.png")), Is.Null, "a new file under a folder link");
+            Assert.That(UgcPaths.ResolveUnder(root, Path.Combine(root, "image", "dangling.png")), Is.Null, "a dangling link");
+            Assert.That(UgcPaths.ResolveUnder(root, Path.Combine(root, "image", "plain.png")), Is.Not.Null);
+        }
+        finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
+    }
+
+    /// <summary>The root itself may be a link (where the user keeps the data folder): the paths under it are checked from there.</summary>
+    [Test]
+    public void ALinkedRootIsTheUsersChoice()
+    {
+        string real = TempRoot(), parent = TempRoot();
+        string root = Path.Combine(parent, "ugc");
+        try
+        {
+            try { Directory.CreateSymbolicLink(root, real); }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException) { Assert.Ignore("no symbolic links here: " + e.Message); }
+            Assert.That(UgcPaths.ResolveUnder(root, Path.Combine(root, "image", "a.png")), Is.EqualTo(Path.Combine(root, "image", "a.png")));
+        }
+        finally { Directory.Delete(parent, true); Directory.Delete(real, true); }
+    }
+
+    static string TempRoot()
+    {
+        string d = Path.Combine(Path.GetTempPath(), "ugcpaths-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(d);
+        return d;
+    }
 }
