@@ -161,23 +161,40 @@ public readonly record struct WeddingGuest(short Kind, long AccountId, long Char
 }
 
 /// <summary>
-/// The other SendOp::Wedding bodies the wedding windows and the manager's message boxes send (weddingmanager.cpp): 0x1A + u64 wedding sn
-/// (SendInvitation(id): enter a hall list entry, @0x141b843a0 area), 0x1B + name (the guest finder, UIWeddingGuestDialog onFind), 0x1C + i32
-/// count + guests (UIWeddingInvitationDialog::SendInvitation), 0xD / 0x14 + ticket (+ bool coupon for 0xD) (SendReservation /
-/// SendReservationChange), 0x10 (SendReservationCancel), and the answers 0xE / 0x12 / 0x11 / 0x15 + i16.
+/// The other SendOp::Wedding bodies the wedding windows and the manager's message boxes send (weddingmanager.cpp):
+/// 0x03 + name (SendPropose, :984), 0x04 + i16 answer + i64 proposerId (OnProposeAnswer, :741), 0x05 + i64 targetId
+/// (OnProposeSentAnswer, :727), 0x09 + i16 answer (OnDivorceAnswer, :480), 0x1E + u8 type + bool accept
+/// (OnNicknameAnswer/OnLastStepAnswer/OnActingAnswer, :791/:812/:826), 0x1A + u64 wedding sn (SendInvitation(id)),
+/// 0x1B + name (the guest finder, UIWeddingGuestDialog onFind), 0x1C + i32 count + guests (UIWeddingInvitationDialog::SendInvitation),
+/// 0xD / 0x14 + ticket (+ bool coupon for 0xD) (SendReservation / SendReservationChange), 0x10 (SendReservationCancel),
+/// and the answers 0xE / 0x12 / 0x11 / 0x15 + i16.
 /// </summary>
 public sealed record WeddingAction(byte Mode) : IOutPacket
 {
-    public const byte EnterHall = 0x1A, FindGuest = 0x1B, SendInvitation = 0x1C, Reservation = 0xD, ReservationChange = 0x14, ReservationCancel = 0x10,
+    public const byte Propose = 0x03, ProposeAnswer = 0x04, ProposeCancel = 0x05, DivorceAnswer = 0x09, MutualAgree = 0x1E,
+        EnterHall = 0x1A, FindGuest = 0x1B, SendInvitation = 0x1C, Reservation = 0xD, ReservationChange = 0x14, ReservationCancel = 0x10,
         ReservationAnswer = 0xE, ReservationCancelAnswer = 0x12, NoRefundAnswer = 0x11, ReservationChangeAnswer = 0x15;
     public ulong WeddingSn { get; init; }
+    public long CharacterId { get; init; }
     public string Name { get; init; } = "";
     public IReadOnlyList<WeddingGuest> Guests { get; init; } = Array.Empty<WeddingGuest>();
     public WeddingHallTicket Ticket { get; init; }
     public bool Coupon { get; init; }
     public short Answer { get; init; }
+    public byte AgreeType { get; init; }
+    public bool AgreeAccept { get; init; }
     public Outbound Op => Outbound.Wedding;
 
+    /// <summary>WeddingManager::SendPropose (@0x141b862d0, weddingmanager.cpp:984): u8 3, unicode target name.</summary>
+    public static WeddingAction ProposeTo(string name) => new(Propose) { Name = name ?? "" };
+    /// <summary>WeddingManager::OnProposeAnswer (@0x141b89bd0, weddingmanager.cpp:741): u8 4, i16 answer (1 accept, 2 decline, 6 timeout), i64 proposerId.</summary>
+    public static WeddingAction ReplyPropose(short answer, long proposerId) => new(ProposeAnswer) { Answer = answer, CharacterId = proposerId };
+    /// <summary>WeddingManager::OnProposeSentAnswer (@0x141b89ac0, weddingmanager.cpp:727): u8 5, i64 targetId.</summary>
+    public static WeddingAction CancelPropose(long targetId) => new(ProposeCancel) { CharacterId = targetId };
+    /// <summary>WeddingManager::OnDivorceAnswer (@0x141b89f40, weddingmanager.cpp:480): u8 9, i16 (0xd yes, 0xe no).</summary>
+    public static WeddingAction ReplyDivorce(bool yes) => new(DivorceAnswer) { Answer = (short)(yes ? 0x0d : 0x0e) };
+    /// <summary>WeddingManager::OnNicknameAnswer / OnLastStepAnswer / OnActingAnswer (weddingmanager.cpp:791,812,826): u8 0x1e, u8 type, bool accept.</summary>
+    public static WeddingAction ReplyMutualAgree(byte type, bool accept) => new(MutualAgree) { AgreeType = type, AgreeAccept = accept };
     public static WeddingAction Enter(ulong sn) => new(EnterHall) { WeddingSn = sn };
     public static WeddingAction Find(string name) => new(FindGuest) { Name = name };
     public static WeddingAction Invite(IReadOnlyList<WeddingGuest> guests) => new(SendInvitation) { Guests = guests };
@@ -201,6 +218,11 @@ public sealed record WeddingAction(byte Mode) : IOutPacket
         w.WriteByte(Mode);
         switch (Mode)
         {
+            case Propose: w.WriteUnicodeString(Name ?? ""); break;
+            case ProposeAnswer: w.WriteShort(Answer); w.WriteLong(CharacterId); break;
+            case ProposeCancel: w.WriteLong(CharacterId); break;
+            case DivorceAnswer: w.WriteShort(Answer); break;
+            case MutualAgree: w.WriteByte(AgreeType); w.WriteBool(AgreeAccept); break;
             case EnterHall: w.WriteLong((long)WeddingSn); break;
             case FindGuest: w.WriteUnicodeString(Name ?? ""); break;
             case SendInvitation:

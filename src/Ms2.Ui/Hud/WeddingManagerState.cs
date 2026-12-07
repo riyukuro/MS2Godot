@@ -9,7 +9,8 @@ namespace Ms2.Ui.Hud;
 /// The state is the manager's, not the field user's wedding state (FieldAddUser): the latter only tells the other players' clients.
 /// The whole proxy is kept for the wedding dialog (<see cref="WeddingDialogController"/>): the partners, the marriage time, the affinity.
 /// The wedding hall tickets (m_ticket, the invitation tickets map, the already invited pairs) and the packet modes that fill them are here too;
-/// the dialogs that show them are the Wedding*DialogController classes. STILL-OPEN: the propose / divorce / step modes (3, 8, 0x1E, 0x1F, 0x27).
+/// the dialogs and flow controllers (<see cref="WeddingFlowController"/>) consume <see cref="Applied"/> for all wedding modes
+/// (0x01, 0x02, 0x03, 0x06, 0x08, 0x0D, 0x0F, 0x10, 0x11, 0x13, 0x14, 0x16, 0x17, 0x18, 0x19, 0x1B, 0x1D, 0x1E, 0x1F, 0x27).
 /// </summary>
 public sealed class WeddingManagerState
 {
@@ -110,10 +111,42 @@ public sealed class WeddingManagerState
     /// <summary>m_strTarget: the name the last propose or a notice names.</summary>
     public string Target { get; set; } = "";
 
+    /// <summary>m_nStep / m_nStepMax (weddingmanager.cpp:188,351,366,495): ceremony nickname retry step state.</summary>
+    public int Step { get; set; }
+    public const int StepMax = 3;
+    /// <summary>m_strPartner (weddingmanager.cpp:352): partner name sent by mode 0x1E result 3.</summary>
+    public string StepPartner { get; set; } = "";
+
+    /// <summary>IsGenderPairAllowed (@0x1409005d0, weddingproxy.cpp:488): same gender disallowed when feature 0x105 is enabled.</summary>
+    public static bool IsGenderPairAllowed(byte genderA, byte genderB, bool blockSameGenderFeature) =>
+        !(blockSameGenderFeature && genderA == genderB);
+
+    /// <summary>WeddingProxy::CheckPropose (@0x140900610, weddingproxy.cpp:495-511) &amp; IsProposeCooldownOver (:696-703):
+    /// state 1 -> 0x17, state 2 -> 0x18, states 3/4 -> 0x19, state 5 within cooldown days -> 0x1a, else 0.</summary>
+    public static int CheckProposeProxy(WeddingProxyState p, int cooltimeDays, long now)
+    {
+        if (p == null) return 0;
+        switch (p.State)
+        {
+            case 1: return 0x17;
+            case 2: return 0x18;
+            case 3:
+            case 4: return 0x19;
+            case 5:
+                // WeddingProxy::IsProposeCooldownOver (@0x140900e00, weddingproxy.cpp:700) -> IsOlderThanDays (@0x14086bcf0, timeutil.cpp:543):
+                // strict time + days * 86400 < now required for cooldown to be over
+                if (p.N28 + cooltimeDays * 86400L >= now) return 0x1a;
+                break;
+        }
+        return 0;
+    }
+
+    /// <summary>WeddingManager::GetPartnerName (@0x141b8a670, weddingmanager.cpp:504): the other partner's name, "" when none.</summary>
+    public string PartnerName(long characterId) => Self(Proxy, characterId).Name ?? "";
+
     /// <summary>
-    /// The packet modes this class applied, raised after the state is set: 1 ticket list, 2 result (&gt;= 0x12 and 0xF-0x11 only), 0x17 clear,
-    /// 0x18 invitation ticket, 0x19 invitation removed, 0x1B guest found, 0x1D invitation ok, 0x13 reserve cancel ok, 0xF / 0x16 reserve ok,
-    /// 0xD / 0x14 the partner's reservation requests, 0x10 / 0x11 the cancel requests. The scene shows the boxes and notices from it.
+    /// The packet modes this class applied, raised after the state is set. The scene and <see cref="WeddingFlowController"/>
+    /// show the boxes, notices and emotions from it.
     /// </summary>
     public event Action<WeddingPacket> Applied;
 
@@ -138,15 +171,23 @@ public sealed class WeddingManagerState
             case 0x23:
                 OwnProfileChanged?.Invoke();
                 return true;
-            case 0 or 6:
+            case 0:
                 if (packet.Proxy == null) return false;
                 ProxyState = packet.Proxy.State;
                 Proxy = packet.Proxy;
                 return true;
+            case 6:         // OnProposeAccepted (@0x141b842b0, weddingmanager.cpp:249): updates proxy, then closes box, stops anim, notices
+                if (packet.Proxy == null) return false;
+                ProxyState = packet.Proxy.State;
+                Proxy = packet.Proxy;
+                break;
             case 1:         // OnTicketList (weddingmanager.cpp:236)
                 OwnTicket = packet.Ticket;
                 invited.Clear();
                 foreach (var pair in packet.Invited) invited.Add((pair.Key, pair.Value));
+                break;
+            case 0x03:      // OnPropose (@0x141b83f90, weddingmanager.cpp:600)
+                Target = packet.Name ?? "";
                 break;
             case 0x17:      // OnInvitationClear
                 Tickets.Clear();
@@ -165,10 +206,17 @@ public sealed class WeddingManagerState
             case 0x13:      // OnReserveCancelOk: m_ticket.Reset()
                 OwnTicket = Empty;
                 break;
-            case 0x2:
-                if (packet.Result < 0x12 && packet.Result is not (0xF or 0x10 or 0x11)) return false;
+            case 0x1E:      // OnMode1e (@0x141b85920, weddingmanager.cpp:342)
+                if (packet.Result == 3)
+                {
+                    Step = 0;
+                    StepPartner = packet.Name ?? "";
+                }
                 break;
-            case 0x1B or 0x1D or 0xD or 0x14 or 0x10 or 0x11:
+            case 0x1F:      // OnMode1f (@0x141b85a20, weddingmanager.cpp:359)
+                if (packet.Result == 3) Step = StepMax + 1;
+                break;
+            case 0x02 or 0x08 or 0x27 or 0x1B or 0x1D or 0xD or 0x14 or 0x10 or 0x11:
                 break;
             default:
                 return false;

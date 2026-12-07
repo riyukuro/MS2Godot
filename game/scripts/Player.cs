@@ -17,7 +17,7 @@ public partial class Player : CharacterBody3D
     public static readonly StringName Group = "player";   // one interned name: a string here made a new tracked StringName at each lookup
     public Player() { AddToGroup(Group); }
 
-    public enum MoveState { Idle, Walk, Jump, Fall, Land, Swim, Ladder, Rope, Climb, Dash, Dead, Revival, Hit, Hold, FallDamage, TriggerEmotion, Emotion, EmotionIdle, CoupleEmotion, TriggerFollowNpc, SwimDash, Grab, Glide, MicroGameRps }
+    public enum MoveState { Idle, Walk, Jump, Fall, Land, Swim, Ladder, Rope, Climb, Dash, Dead, Revival, Hit, Hold, FallDamage, TriggerEmotion, Emotion, EmotionIdle, CoupleEmotion, TriggerFollowNpc, SwimDash, Grab, Glide, MicroGameRps, WeddingEmotion }
 
     public Node3D Visual;                 // the character root (faces +Z)
     /// <summary>The body's gender (0 male, 1 female) and its model root node name, for the player's effect dummies.</summary>
@@ -629,6 +629,10 @@ public partial class Player : CharacterBody3D
             case MoveState.MicroGameRps:
                 RpsUpdate(dt);
                 break;
+
+            case MoveState.WeddingEmotion:
+                WeddingEmotionUpdate(dt);
+                break;
         }
         prevRawInput = rawInput;
         skillHeldLastFrame = skill;
@@ -637,7 +641,7 @@ public partial class Player : CharacterBody3D
         if (skill && SkillAttachPlace()) wallHit = false;
         // the couple state places the body itself (SyncWithPartner) and stands still otherwise; the follow npc state stands where its npc is
         else if (State is not (MoveState.Ladder or MoveState.Rope or MoveState.Climb or MoveState.Revival or MoveState.Hold or MoveState.TriggerEmotion or MoveState.CoupleEmotion
-                          or MoveState.TriggerFollowNpc or MoveState.Grab))
+                          or MoveState.TriggerFollowNpc or MoveState.Grab or MoveState.WeddingEmotion))
         {
             // StateMicroGameRps::vfunc_8 takes no input outside 0x9d; vfunc_3 faces the partner
             if (hasInput && State is not (MoveState.Dash or MoveState.MicroGameRps)) targetYawDeg = Mathf.RadToDeg(Mathf.Atan2(dir.X, dir.Z));
@@ -721,6 +725,7 @@ public partial class Player : CharacterBody3D
         if (old is MoveState.Emotion or MoveState.EmotionIdle) EmotionExit(old, s);   // also when 0xb is entered again (bForce)
         if (old == MoveState.CoupleEmotion) CoupleExit(s);                     // StateCoupleEmotion::vfunc_5, also into 0x3a again
         if (old == MoveState.MicroGameRps) RpsExit();                         // StateMicroGameRps::vfunc_5
+        if (old == MoveState.WeddingEmotion) WeddingEmotionExit();            // StateWeddingEmotion::vfunc_5
         // StateDead::vfunc_5 (statedead.cpp:181) on any exit: the body shown and the shadow on, also when the dead flag was
         // cleared without a revival (the live link off or lost) and the next state is an ordinary one
         if (old == MoveState.Dead && s != MoveState.Dead) { SetBodyShown(true); FieldShadows.SetShadowEnabled(this, true); DeadExit?.Invoke(); }

@@ -77,12 +77,12 @@ public class WeddingManagerTicketTests
     }
 
     [Test]
-    public void OnlyTheErrorsAndTheReservationResultsOfModeTwoAreApplied()
+    public void ModeTwoAppliesErrorsReservationAndProposalResults()
     {
         var m = new WeddingManagerState();
         Assert.That(m.OnPacket(new WeddingPacket(2) { Result = 0x25 }), Is.True);
         Assert.That(m.OnPacket(new WeddingPacket(2) { Result = 0x10 }), Is.True);
-        Assert.That(m.OnPacket(new WeddingPacket(2) { Result = 5 }), Is.False);
+        Assert.That(m.OnPacket(new WeddingPacket(2) { Result = 5 }), Is.True);
     }
 
     [Test]

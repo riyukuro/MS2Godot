@@ -66,6 +66,8 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     public const int Trade = 500, Report = 0x1f5, InviteToGroupChat = 0x1f6, VisitHouse = 0x1f7, InviteToMyHome = 0x1f8, GrantFurnishingRights = 0x1fb;
     public const int InviteToGuild = 0x2bd;
     public const int CoupleAction = 0x1fc;
+    /// <summary>UIPopUpMenu::AddProposeMenu (uipartydialog.cpp:2447,3090): 0x321 Propose.</summary>
+    public const int Propose = 0x321;
     /// <summary>The pet items: 0x1f9 the pet window (SendRequestPet), 0x1fa the unsummon (FUN_141a86b80).</summary>
     public const int ViewPet = 0x1f9, UnsummonPet = 0x1fa;
 
@@ -117,6 +119,11 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     /// <summary>OpenCoupleActionDialog (:3435), the couple action item (0x1fc): the dialog 0x4f4e opened when closed, then
     /// SetSelectedCharacter(m_a8), the target's character id.</summary>
     public event Action<long> OpenCoupleAction;
+    /// <summary>IsWeddingEnabled (weddingproxy.cpp:474): feature 0x104, gates AddProposeMenu and ShowProposeConfirm.</summary>
+    public Func<bool> WeddingEnabled = () => true;
+    /// <summary>UIPopUpMenu::OnProposeMsgBox (@0x141a7e100, uipartydialog.cpp:1955): confirmed Yes on s_wedding_msg_box_propose_confirm,
+    /// invokes WeddingManager::SendPropose(name).</summary>
+    public event Action<string> ProposeTarget;
     /// <summary>CameraMgr::FUN_140af0700 (camera.cpp:1553) times GetMovieScale: a world point (MS2 axes) to the movie's
     /// position; null when it does not project (no camera, or WorldPtToScreenPt3 fails).</summary>
     public Func<System.Numerics.Vector3, (float X, float Y)?> WorldToMovie = _ => null;
@@ -650,6 +657,7 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         if ((flags & 0x80) != 0 && kind == 2 && online) Add(InviteToGroupChat);                           // FUN_141a84980 (:3018)
         if ((flags & 0x100) != 0 && kind == 2 && OtherCharacter(id)) Add(VisitHouse);                     // FUN_141a849c0 (:3025)
         if ((flags & 0x200) != 0 && kind == 2 && OtherCharacter(id)) Add(InviteToMyHome);                 // AddRequestHomeMenu: FUN_1418fd5d0
+        if ((flags & 0x10000) != 0 && WeddingEnabled() && kind == 2) Add(Propose);                        // AddProposeMenu (:2744-2745, :3090-3097)
         if ((flags & 8) != 0 && kind != 1 && (id != 0 || t.ByName)) AddBuddyItem(t.ByName ? Buddies.FindByName(t.Name) : Buddies.FindByAccount(id));             // FUN_141a847c0 (:2963)
         if ((flags & 4) != 0) AddPartyItems(kind, t.Name, online);
         if ((flags & 0x4000) != 0 && kind != 1 && Guild is { InGuild: true } g && g.FindMemberByName(t.Name) == null)
@@ -657,7 +665,7 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         if ((flags & 0x2000) != 0 && kind == 2 && OtherCharacter(id) && InOwnHome() && Registered(GrantFurnishingRights))
             Add(GrantFurnishingRights);                                                                    // AddRequestCubeMenu: FUN_1418fd670
         if ((flags & 0x10) != 0 && kind != 1 && (id != 0 || t.ByName)) AddBlockItems(t.ByName ? Buddies.FindByName(t.Name) : Buddies.FindByAccount(id));         // FUN_141a84860 (:2984)
-        // STILL-OPEN: 0x10000 AddProposeMenu, 0x20000 FUN_141a84cb0 (the home block items) and 0x1000 (the home action
+        // STILL-OPEN: 0x20000 FUN_141a84cb0 (the home block items) and 0x1000 (the home action
         // items under feature 0x39) list nothing here
         if ((flags & 0x400) != 0 && kind == PetTargetKind) Add(ViewPet);                                   // AddRequestPetMenu (:3043)
         if ((flags & 0x800) != 0 && kind == PetTargetKind) Add(UnsummonPet);                               // FUN_141a84a90 (:3050)
@@ -870,6 +878,18 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
                 break;
             case CoupleAction:                                          // OpenCoupleActionDialog (:3435)
                 OpenCoupleAction?.Invoke(charId);
+                break;
+            case Propose:                                               // ShowProposeConfirm (@0x141a86f50, :3490-3498)
+                if (name.Length != 0 && WeddingEnabled())
+                {
+                    var box = MessageBoxQueue.CreateWithCallback(Model?.Tables.Common("s_wedding_msg_box_propose_confirm") ?? "", 1, (button, d) =>
+                    {
+                        if (button == 0) ProposeTarget?.Invoke(d.ArgString(0, ""));
+                        return true;
+                    });
+                    box.AddStringArg(name);
+                    ShowBox(box);
+                }
                 break;
             case ViewPet:                                               // SendRequestPet (:3397)
                 if (Pet == null) break;

@@ -138,9 +138,10 @@ public sealed partial class GameTables
         RideeCameraZoomVelocity = k.Float("UgcshopRideeCameraZoomVelocity", RideeCameraZoomVelocity);
         WriteMusicStoryBookId = k.Int("WriteMusicStoryBookID", WriteMusicStoryBookId);
         WeddingInvitationMeso = (long)k.Float("WeddingInvitationMeso", WeddingInvitationMeso);
-        WeddingProposeItemId = (int)k.Float("WeddingProposeItemID", WeddingProposeItemId);
-        WeddingPromiseLimitDay = (int)k.Float("WeddingPromiseLimitDay", WeddingPromiseLimitDay);
-        WeddingHallModifyLimitHour = (int)k.Float("WeddingHallModifyLimitHour", WeddingHallModifyLimitHour);
+        WeddingProposeItemId = k.Int("WeddingProposeItemID", WeddingProposeItemId);
+        WeddingProposeCooltime = k.Int("WeddingProposeCooltime", WeddingProposeCooltime);
+        WeddingPromiseLimitDay = k.Int("WeddingPromiseLimitDay", WeddingPromiseLimitDay);
+        WeddingHallModifyLimitHour = k.Int("WeddingHallModifyLimitHour", WeddingHallModifyLimitHour);
         PvpFfaRewardItem = k.Int("PvpFFARewardItem", PvpFfaRewardItem);
         PvpFfaAdditionRewardRate = k.Int("PvpFFAAdditionRewardRate", PvpFfaAdditionRewardRate);
         PvpOnePunchRewardItem = k.Int("PvpOnePunchRewardItem", PvpOnePunchRewardItem);
@@ -775,6 +776,9 @@ public sealed partial class GameTables
     /// <summary>ClientConstants WeddingProposeItemID (Define default 11600482, unit_1402ab440_constantsblocks.cpp:1222): the propose item
     /// WeddingManager::ShowError names for result 0x1f.</summary>
     public int WeddingProposeItemId = 11600482;
+    /// <summary>ClientConstants WeddingProposeCooltime (Define default 2 days, unit_1402ab440_constantsblocks.cpp:1224): the days after
+    /// divorce before another proposal is allowed (WeddingProxy::IsProposeCooldownOver @0x140900610).</summary>
+    public int WeddingProposeCooltime = 2;
     /// <summary>ClientConstants WeddingPromiseLimitDay and WeddingHallModifyLimitHour (Define defaults 7 and 3,
     /// unit_1402ab440_constantsblocks.cpp:1229-1230): WeddingProxy's hall reservation limits.</summary>
     public int WeddingPromiseLimitDay = 7, WeddingHallModifyLimitHour = 3;
@@ -1208,6 +1212,10 @@ public sealed partial class GameTables
         return dynamicActions.TryGetValue(skillId, out var r) ? r : null;
     }
     Dictionary<uint, string[]> dynamicActions;
+
+    /// <summary>WeddingEmotionTable (Table/weddingEmotion.xml, weddingemotiondata.cpp:68), loaded on first use.</summary>
+    public WeddingEmotionTable WeddingEmotions => weddingEmotions ??= WeddingEmotionTable.Load(packs);
+    WeddingEmotionTable weddingEmotions;
 
     /// <summary>The chat emoticon tables (ChatEmoticonCachedData, chatemoticontable.cpp), loaded on first use.</summary>
     public Ms2.Ui.ChatEmoticons.ChatEmoticonTable ChatEmoticonData => chatEmoticons ??= Ms2.Ui.ChatEmoticons.ChatEmoticonTable.Load(packs, strings?.Languages);

@@ -20,6 +20,7 @@ public partial class HudScene
 {
     WeddingHallListDialogController weddingHallList;
     MovieDialog weddingHallListMovie;
+    WeddingFlowController weddingFlow;
     Action unwatchWedding2;
 
     bool WeddingHallListOpen => weddingHallList != null && !weddingHallList.IsClosed && weddingHallListMovie != null;
@@ -88,20 +89,71 @@ public partial class HudScene
         if (p != null) sidePopup.ShowPopup(p);
     }
 
-    /// <summary>The manager's packet results the scene shows (WeddingManager::OnResult, OnInvitationRemove).</summary>
+    /// <summary>WeddingManager::SendPropose (@0x141b862d0, weddingmanager.cpp:970) wired for PopupMenu &amp; scripts.</summary>
+    void WeddingSendPropose(string name) => EnsureWeddingFlow()?.SendPropose(name);
+
+    WeddingFlowController EnsureWeddingFlow()
+    {
+        if (Ms2Godot.Net.LiveSession.Instance is not { } live) return null;
+        if (weddingFlow != null && ReferenceEquals(weddingFlow.Manager, live.Wedding)) return weddingFlow;
+        return weddingFlow = new WeddingFlowController
+        {
+            Manager = live.Wedding,
+            HasLocalPlayer = () => GetTree().GetFirstNodeInGroup(Player.Group) is Player,
+            CharacterId = () => live.CharacterId,
+            LocalGender = () => live.Me.User?.Gender ?? (byte)hudModel.Player.Gender,
+            BlockSameGender = () => hudModel.IsFeatureEnabled(0x105),
+            FindFieldUserByName = name => live.OtherUserInFieldByName(name) is { } u ? (u.CharacterId, u.Gender) : null,
+            FindFieldUserGender = charId => live.OtherUserInField(charId)?.Gender,
+            UsableItemCount = itemId => live.ItemCount(itemId, 0),
+            ProposeItemId = () => hudModel.Tables.WeddingProposeItemId,
+            ProposeCooltimeDays = () => hudModel.Tables.WeddingProposeCooltime,
+            Now = () => live.ServerTime,
+            IsBuddyFriend = charId => live.Buddies.FindByAccount(charId)?.IsFriend == true,
+            CurrentStateId = () => GetTree().GetFirstNodeInGroup(Player.Group) is Player me ? me.MoveStateId : 0,
+            Str = key => hudModel.Tables.Common(key) ?? "",
+            StrById = id => hudModel.Tables.Common(id) ?? "",
+            ShowError = WeddingShowError,
+            SystemNotice = SystemNoticeText,
+            ScreenNotice = SystemNoticeText,
+            // WeddingManager::OnProposeAccepted (@0x141b842b0, weddingmanager.cpp:254): FUN_1412751b0(..., 0x14) chat line only
+            ChatNotice = (text, kind) => ChatLog.AddSystemLine(text, kind),
+            ShowBox = box => { BindBoxAnswers(); MessageBoxQueue.Show(box); },
+            NextBox = MessageBoxQueue.Next,
+            ReadBoxInput = box => MessageBoxQueue.Layer?.InputText(box) ?? "",
+            Send = live.SendBirthdayWedding,
+            FacePartner = name =>
+            {
+                if (GetTree().GetFirstNodeInGroup(Player.Group) is not Player me) return;
+                if (live.OtherUserInFieldByName(name) is { } u && live.PcOfCharacter(u.CharacterId) is { } partner
+                    && live.PcCameraPosition(partner.ObjectId) is { } pos)
+                    me.FaceWorldPoint(pos);
+            },
+            EnterEmotionState = payload =>
+            {
+                if (GetTree().GetFirstNodeInGroup(Player.Group) is Player me)
+                    me.EnterWeddingEmotion(payload, hudModel.Tables.WeddingEmotions);
+            },
+            ExitEmotionState = () =>
+            {
+                if (GetTree().GetFirstNodeInGroup(Player.Group) is Player me)
+                    me.ExitWeddingEmotionToIdle();
+            },
+        };
+    }
+
+    /// <summary>The manager's packet results the scene shows (WeddingManager::OnResult, OnPropose, OnDivorceRequest, OnMode1e/1f/27, OnInvitationRemove).</summary>
     void WatchWeddingManager()
     {
         unwatchWedding2?.Invoke();
         unwatchWedding2 = null;
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
+        var flow = EnsureWeddingFlow();
         Action<WeddingPacket> applied = m =>
         {
+            if (flow != null && flow.HandlePacket(m)) return;
             switch (m.Mode)
             {
-                case 2 when m.Result >= 0x12: WeddingShowError(m.Result); break;
-                case 2 when m.Result is 0xF: SystemNotice("s_wedding_result_send_wedding_hall_reservation"); break;
-                case 2 when m.Result is 0x10: SystemNotice("s_wedding_result_send_wedding_hall_reservation_change"); break;
-                case 2 when m.Result is 0x11: SystemNotice("s_wedding_result_send_wedding_hall_reservation_cancel"); break;
                 case 0x19: weddingHallList?.MarkRefresh(); break;   // OnInvitationRemove: FUN_140fd90f0
                 case 0x1B: WeddingStrangerFound(m); break;          // OnHallList: the guest picker's OnStrangerFound
                 case 0x1D: WeddingInvitationOk(); break;            // OnInvitationOk

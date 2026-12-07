@@ -210,4 +210,34 @@ public class RcWeddingTests {
         Assert.That(ProtocolProfile.Kms2525.Number(Inbound.Wedding), Is.EqualTo((ushort) 0x128));
         Assert.That(ProtocolProfile.Gms2.Number(Inbound.Wedding), Is.EqualTo((ushort) 0x12A));
     }
+
+    [Test] public void StateSyncWeddingEmotionTailRoundTripsOnBothProfiles() {
+        var cases = new[] {
+            StateSync.WeddingEmotionTail(useTable: false, loop: false, durationSec: 0, emotionCode: 0, keepHeldItem: false),
+            StateSync.WeddingEmotionTail(useTable: true, loop: true, durationSec: 12, emotionCode: 42, keepHeldItem: true),
+            Array.Empty<byte>(), // fallback writes 2 zero bytes so UserSync never drops State 71
+        };
+        foreach (var tail in cases) {
+            var s = new StateSync {
+                State = 71, Flags = tail.Length == 2 ? StateSync.Flag.Animation : StateSync.Flag.None,
+                AnimationName = tail.Length == 2 ? "Emotion_HandKiss_A" : null,
+                SyncNumber = 123, SpecialTail = tail,
+            };
+            byte[] expected = tail.Length > 0 ? tail : new byte[] { 0, 0 };
+
+            var kw = new ByteWriter();
+            s.Write(kw);
+            var kr = new ByteReader(kw.ToArray());
+            var kback = StateSync.Read(kr);
+            Assert.That(kr.Available, Is.EqualTo(0));
+            Assert.That(kback.SpecialTail, Is.EqualTo(expected));
+
+            var gw = new ByteWriter();
+            s.WriteGms2(gw);
+            var gr = new ByteReader(gw.ToArray());
+            var gback = StateSync.ReadGms2(gr);
+            Assert.That(gr.Available, Is.EqualTo(0));
+            Assert.That(gback.SpecialTail, Is.EqualTo(expected));
+        }
+    }
 }

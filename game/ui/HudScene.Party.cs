@@ -369,6 +369,8 @@ public partial class HudScene
             c.PlaySound = key => FieldAudio.Instance?.PlayUi(key);
             c.OpenMyInfo += () => { if (myInfo == null || myInfo.IsClosed) OpenMyInfo(); };     // OpenDialog(0x2711)
             c.OpenCoupleAction += OpenCoupleActionDialog;           // 0x1fc: UICoupleActionDialog (0x4f4e)
+            c.WeddingEnabled = () => Ms2Godot.Net.LiveSession.Instance?.Wedding.IsEnabled() ?? true;
+            c.ProposeTarget += WeddingSendPropose;                  // 0x321: UIPopUpMenu::OnProposeMsgBox -> WeddingManager::SendPropose
             c.OpenOwnPet += OpenPetSystem;                          // 0x1f9 on the own pet: OpenDialog(0x4f38)
             // 0x1fa: MyPC::SendRequestPet of the summoned pet uid, which returns when the bag no longer holds the item
             c.UnsummonOwnPet += () =>

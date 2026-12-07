@@ -69,6 +69,21 @@ public sealed class StateSync {
         if (Flags.HasFlag(Flag.Flag6)) { w.WriteInt(Flag6Value); w.WriteUnicodeString(Flag6Text ?? ""); }
         w.WriteInt(SyncNumber);
         if (SpecialTail.Length > 0) w.WriteBytes(SpecialTail);
+        else if (State == 71) { w.WriteBool(false); w.WriteBool(false); }
+    }
+
+    /// <summary>
+    /// StateSyncObjectWeddingEmotion::vfunc_1 (@0x140836e50, commonfiles/statesyncobject.cpp:346-357) and
+    /// StateWeddingEmotionData::vfunc_1 (@0x140ac64d0, client/ms2/stateweddingemotiondata.cpp:60-77):
+    /// bool useTable, bool loop, [int durationSec if loop], [int emotionCode, bool keepHeldItem if useTable].
+    /// </summary>
+    public static byte[] WeddingEmotionTail(bool useTable, bool loop, int durationSec, int emotionCode, bool keepHeldItem) {
+        var w = new ByteWriter();
+        w.WriteBool(useTable);
+        w.WriteBool(loop);
+        if (loop) w.WriteInt(durationSec);
+        if (useTable) { w.WriteInt(emotionCode); w.WriteBool(keepHeldItem); }
+        return w.ToArray();
     }
 
     /// <summary>
@@ -146,7 +161,10 @@ public sealed class StateSync {
         if ((f & 16) != 0) { w.WriteInt(Flag6Value); w.WriteUnicodeString(Flag6Text ?? ""); }
         if (couple) w.WriteBytes(SpecialTail);
         w.WriteInt(SyncNumber);
-        if (!couple && State is 60 or 69 or 71 && SpecialTail.Length > 0) w.WriteBytes(SpecialTail);
+        if (!couple && State is 60 or 69 or 71) {
+            if (SpecialTail.Length > 0) w.WriteBytes(SpecialTail);
+            else if (State == 71) { w.WriteBool(false); w.WriteBool(false); }
+        }
     }
 }
 
