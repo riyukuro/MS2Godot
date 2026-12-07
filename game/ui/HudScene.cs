@@ -246,6 +246,7 @@ public partial class HudScene : Node, IUiStageHost
         KeyInput.ReleaseAll();
         keySides.Clear();
         ResetSceneHotkeys();
+        CleanupAdPush();
         UnhookCubePalette();             // the build palette's movie goes with the scene; the session's hooks into it go here
         // the same for the world map's tile reads: a map still open here has no close to drop the ones no frame took, and the
         // read-ahead store is the pack set's (shared by every scene), so they would stay held
@@ -6113,6 +6114,7 @@ public partial class HudScene : Node, IUiStageHost
         TickChaosDps();                                                      // UIChaosDPSDialog::vfunc_72
         TickIndividualDps();                                                 // UIIndividualDPSDialog::vfunc_72
         TickPerformance();                                                   // CMainSystem::OnTick's rate, UIPerformanceDialog::vfunc_72
+        TickAdPush();                                                        // UIAdPushDialog::vfunc_72
         TickDungeonRoom();                                                   // UIDungeonRoomDialog's list
         TickDungeonSearchSetting();                                          // UIDungeonSearchSettingDialog's list
         TickDungeonSearchSelect();                                           // UIDungeonSearchSelectDialog's list
