@@ -2508,6 +2508,15 @@ public partial class InventoryTests
             $"a worn gendered item ({gendered.Id}): box 0x2f3, nothing sent");
         worn.RemoveAt(1);
 
+        // CEquipment::CollectShownItems (equipment.cpp:850) walks all 6 layers: a gendered outfit in the second layer blocks too
+        int sentBefore = sent.Count, boxesBefore = boxes.Count;
+        c.Wearer = () => new PcInfo { Level = 50, JobGroup = 10, Equips = worn,
+            Outfit2 = new List<EquipItem> { new() { Id = gendered.Id, Uid = 4, Slot = EquipSlot.CL, Rarity = 1 } } };
+        Assert.That(c.UseItem(item, true), Is.True);
+        Assert.That((boxes.Count, boxes[^1].Type, boxes[^1].Msg, sent.Count),
+            Is.EqualTo((boxesBefore + 1, 0, Ms2.Quest.ClientFormat.Format(t.Common(0x2f3)), sentBefore)), "a gendered item in the second layer: box 0x2f3, nothing sent");
+        c.Wearer = () => new PcInfo { Level = 50, JobGroup = 10, Equips = worn };
+
         c.WeddingState = () => 2;
         model.FeatureEnabledByName = null;
         model.Features.Remove(0x104);

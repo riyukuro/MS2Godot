@@ -365,7 +365,7 @@ public sealed partial class InventoryController
     /// scene). MyPC::FUN_14152e7f0 (mypc.cpp:3940): a shown worn item that is not a fixed body part (CItem::HasAnyEquipSlotOf,
     /// item.cpp:1373: no model group of g_ItemFunctionFlags) and whose data gender (m_n13c) is not 2 is box BlockFormat(0x2f3).
     /// Else the <see cref="UseFunctionBox"/> of FormatStringId(0x2f2, the player's name), Enter not answering it. Returns 1
-    /// on every path; the yes sends the plain use. The worn items are the record's equips; which of them CollectShownItems
+    /// on every path; the yes sends the plain use. The worn items are the record's equips and its second outfit layer (CollectShownItems walks all 6 layers, equipment.cpp:850); which of them CollectShownItems
     /// (equipment.cpp:850) skips as not shown is not modelled.
     /// </summary>
     bool ChangeGender(Item item)
@@ -375,8 +375,10 @@ public sealed partial class InventoryController
             ShowCommonBox(ChangeGenderWeddingKey);
             return true;
         }
-        if (Wearer?.Invoke()?.Equips is { } worn && worn.Any(e => Model.Tables.Items.Get(e.Id) is { } d && d.GenderLimit != 2
-                && !(Model.Tables.ItemModels.Get(d.ItemPreset) is { } m && MyInfoController.FixedPartGroups.Any(m.HasSlotType))))
+        bool BlocksGenderChange(EquipItem e) => Model.Tables.Items.Get(e.Id) is { } d && d.GenderLimit != 2
+            && !(Model.Tables.ItemModels.Get(d.ItemPreset) is { } m && MyInfoController.FixedPartGroups.Any(m.HasSlotType));
+        var wearer = Wearer?.Invoke();
+        if (wearer != null && (wearer.Equips?.Any(BlocksGenderChange) == true || wearer.Outfit2?.Any(BlocksGenderChange) == true))
         {
             ShowBox(MessageBoxQueue.Create(0, ClientFormat.Format(Model.Tables.Common(0x2f3) ?? ""), null, ""));
             return true;
