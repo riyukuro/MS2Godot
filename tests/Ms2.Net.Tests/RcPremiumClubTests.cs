@@ -50,8 +50,22 @@ public class RcPremiumClubTests {
         Assert.That(m.BenefitIds, Is.EqualTo(new[] { 0x12D }));
     }
 
+    [Test] public void GoodsListAndPurchasedModes() {
+        var list = Gms2("03 02000000 E9030000 01000000 EA030000 00000000");
+        Assert.That(list.Kind, Is.EqualTo(PremiumClubKind.GoodsList));
+        Assert.That(list.Goods, Is.EqualTo(new[] { (1001, 1), (1002, 0) }));
+
+        var bought = Gms2("04 E9030000");
+        Assert.That(bought.Kind, Is.EqualTo(PremiumClubKind.GoodsPurchased));
+        Assert.That(bought.PurchasedGoodsId, Is.EqualTo(1001));
+
+        Assert.Throws<PacketLayoutException>(() => Gms2("03 00000000 00"));
+        Assert.Throws<PacketLayoutException>(() => Gms2("04 E9030000 00"));
+        Assert.Throws<InvalidDataException>(() => Gms2("03 FFFF0000 E9030000 01000000"));
+    }
+
     [Test] public void UnknownModeReadsNothingMore() {
-        var m = Gms2("03 00000000");
+        var m = Gms2("05 00000000");
         Assert.That(m.Kind, Is.EqualTo(PremiumClubKind.Unknown));
     }
 

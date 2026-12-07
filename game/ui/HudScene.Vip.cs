@@ -34,6 +34,7 @@ public partial class HudScene
             if (vipDialog != null && vipMovie != null) vipDialog.CloseAtOnce();
             if (vipMovie != null) { vipMovie.Host.Unload(); vipMovie.QueueFree(); vipMovie = null; }
             vipDialog = null;
+            CloseVipGoodsShopAtLeave();
             vipWatched = false;
             unwatchVip = null;
         };
@@ -60,7 +61,7 @@ public partial class HudScene
             VipEndTime = () => live?.Me.PremiumTime ?? 0,
             ServerTime = () => live?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             ShowClaimedBox = benefit => ShowVipClaimedBox(tables, benefit),
-            ToggleGoodsShop = () => ToggleVipGoodsShopHook(),
+            ToggleGoodsShop = ToggleVipGoodsShopHook,
         };
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>

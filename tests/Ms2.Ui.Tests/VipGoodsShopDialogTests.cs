@@ -1,0 +1,86 @@
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Shop;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// UIVIPGoodsShopDialog (uivipgoodsshopdialog, 0x4f1d, uivipgoodsshopdialog.cpp): loads on both KMS restore and GMS2
+/// data sets, requests remaining counts (mode 3), enforces VIPServicePeriodLimitDay without opening the bill, opens
+/// MarketBillDialog with mode 4 purchase callback, and displays the purchase confirmation box.
+/// </summary>
+[DataFixture]
+public class VipGoodsShopDialogTests
+{
+    [Test, GameData]
+    public void VipGoodsShopOpensRequestsLimitsChecksCapAndOpensBill()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var src = TestData.Movies(packs);
+        var tables = GameTables.Shared(packs, "en");
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        var state = new VipState();
+        var sent = new List<IOutPacket>();
+        var openedBills = new List<MarketBillParam>();
+        var boxes = new List<string>();
+        var purchasedBoxes = new List<(string Title, string Msg)>();
+        long now = 1_700_000_000;
+        long vipEnd = 0;
+
+        var c = new VipGoodsShopDialogController(state)
+        {
+            Send = p => sent.Add(p),
+            VipEndTime = () => vipEnd,
+            ServerTime = () => now,
+            VipPeriodLimitDays = () => 90,
+            OpenMarketBill = p => openedBills.Add(p),
+            ShowBox = m => boxes.Add(m),
+            ShowPurchasedBox = (t, m) => purchasedBoxes.Add((t, m)),
+        };
+        var (rt, player) = src.Open(c.Movie, x => x.Budget = 40_000_000);
+        player.StageW = 1280; player.StageH = 720;
+        var host = new UiHost(player, c, model);
+        Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        try
+        {
+            for (int i = 0; i < 10; i++) player.Tick();
+            Assert.That(sent, Is.EqualTo(new IOutPacket[] { PremiumClubRequest.LoadGoods() }));
+
+            var unlimited = tables.Vip.Goods.First(g => !g.HasBuyLimit && (!g.HasSalesPeriod || g.SalesEndDate >= now));
+            state.ApplyGoodsRemaining(Array.Empty<(int, int)>());
+            var visible = c.VisibleGoods(now);
+            Assert.That(visible.Select(g => g.Id), Does.Contain(unlimited.Id));
+
+            // Rejected case: VIP duration exceeds VIPServicePeriodLimitDay -> shows limit box, opens no bill, sends nothing.
+            vipEnd = now + 100L * 86400L;
+            sent.Clear();
+            Assert.That(c.OnCallback("onClickBuyGoods", new object[] { unlimited.Id }), Is.True);
+            Assert.That(boxes.Count, Is.EqualTo(1));
+            Assert.That(openedBills, Is.Empty);
+            Assert.That(sent, Is.Empty);
+
+            // Allowed case: opens MarketBillParam, confirming sends PremiumClub mode 4.
+            vipEnd = now + 5L * 86400L;
+            Assert.That(c.OnCallback("onClickBuyGoods", new object[] { unlimited.Id }), Is.True);
+            Assert.That(openedBills.Count, Is.EqualTo(1));
+            Assert.That(openedBills[0].DialogId, Is.EqualTo(VipGoodsShopDialogController.UiId));
+            Assert.That(openedBills[0].Rows[0].Price, Is.EqualTo(unlimited.SalePrice));
+            Assert.That(sent, Is.Empty, "opening the bill must not send before confirm");
+
+            openedBills[0].Buy(openedBills[0], new Dictionary<int, long> { [unlimited.PayType] = unlimited.SalePrice });
+            Assert.That(sent, Is.EqualTo(new IOutPacket[] { PremiumClubRequest.PurchaseGoods(unlimited.Id) }));
+
+            // Server mode 4 reply shows the purchased confirmation box.
+            state.ApplyGoodsPurchased(unlimited.Id);
+            Assert.That(purchasedBoxes.Count, Is.EqualTo(1));
+            Assert.That(c.GetTooltip(new object[] { "effectIcon" }), Is.Not.Null);
+        }
+        finally
+        {
+            host.Unload();
+        }
+    }
+}

@@ -18,7 +18,7 @@ public partial class LiveSession
     /// <summary>Sends an outbound PremiumClub request (SendOp 0x8E KMS / 0x8F GMS2).</summary>
     public void SendPremiumClub(IOutPacket packet) { if (packet != null) Send(packet); }
 
-    /// <summary>Routes PremiumClub non-zero modes (1 = claimed list, 2 = claimed item) to <see cref="Vip"/>.</summary>
+    /// <summary>Routes PremiumClub non-zero modes (1-4) to <see cref="Vip"/>.</summary>
     bool HandlePremiumClubDialog(PremiumClub m)
     {
         switch (m.Kind)
@@ -28,6 +28,12 @@ public partial class LiveSession
                 return true;
             case PremiumClubKind.Claimed:
                 if (m.BenefitIds.Count > 0) Vip.ApplyBenefitClaimed(m.BenefitIds[0]);
+                return true;
+            case PremiumClubKind.GoodsList:
+                Vip.ApplyGoodsRemaining(m.Goods);
+                return true;
+            case PremiumClubKind.GoodsPurchased:
+                Vip.ApplyGoodsPurchased(m.PurchasedGoodsId);
                 return true;
             default:
                 return false;
