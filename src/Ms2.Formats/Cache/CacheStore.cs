@@ -124,7 +124,7 @@ public sealed class CacheStore
                     var k = CacheFile.KeyOf(f);
                     if (k != null && k.Split('|') is { Length: >= 3 } p && p[0] != piece) continue;
                     if (k == null || k.Split('|') is not { Length: >= 3 } q || q[1] != build || onlyConfig)
-                        try { File.Delete(f); files.RemoveAt(i); } catch (IOException) { }
+                        try { File.Delete(f); files.RemoveAt(i); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                     continue;
                 }
                 // the piece's files of writes that did not finish (a process stopped between the write and the rename); those
@@ -137,7 +137,7 @@ public sealed class CacheStore
     }
 
     /// <summary>The number of listings <see cref="Write"/> made of folder <paramref name="dir"/> (one per process).</summary>
-    public static int Listings(string dir) => Listing.Made.TryGetValue(Path.GetFullPath(dir), out int n) ? n : 0;
+    public static int Listings(string dir) => Listing.Made.TryGetValue(Listing.DirKey(dir), out int n) ? n : 0;
 
     /// <summary>
     /// The piece files of one folder, by piece, listed once per process at its first <see cref="Write"/>: a folder holds a
@@ -147,11 +147,24 @@ public sealed class CacheStore
     /// </summary>
     sealed class Listing
     {
-        static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<Listing>> byDir = new();
-        internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> Made = new();
+        // a folder is the same folder with or without a trailing separator, and in any case on Windows
+        static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Entry> byDir = new(PathComparer);
+        internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> Made = new(PathComparer);
+        sealed class Entry { public volatile Listing Value; }
         readonly Dictionary<string, List<string>> byPiece = new(StringComparer.OrdinalIgnoreCase);
 
-        public static Listing Of(string dir) => byDir.GetOrAdd(Path.GetFullPath(dir), d => new Lazy<Listing>(() => new Listing(d), LazyThreadSafetyMode.PublicationOnly)).Value;   // a failed listing is not kept
+        internal static string DirKey(string dir) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir));
+
+        /// <summary>The folder's listing, made once: the first writers of a setup build come from parallel workers at once,
+        /// and they wait for the one listing; a listing that failed is not kept (the next write lists again).</summary>
+        public static Listing Of(string dir)
+        {
+            var key = DirKey(dir);
+            var e = byDir.GetOrAdd(key, static _ => new Entry());
+            if (e.Value is { } ready) return ready;
+            lock (e) return e.Value ??= new Listing(key);
+        }
 
         Listing(string dir)
         {

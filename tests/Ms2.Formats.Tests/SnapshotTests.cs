@@ -438,6 +438,52 @@ public class SnapshotTests
     }
 
     [Test]
+    public void FirstWritesFromManyThreadsListTheFolderOnce()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ms2-cachelistmt-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var store = new CacheStore(dir);
+            // a folder big enough that its listing outlasts the threads' start (a setup build's folder holds thousands)
+            for (int i = 0; i < 4000; i++) File.WriteAllBytes(store.PathOf("q" + i, "k"), new byte[] { 1 });
+            // the setup build's first writes come from Parallel.ForEach workers at once
+            const int n = 16;
+            using var start = new Barrier(n);
+            var threads = new Thread[n];
+            for (int t = 0; t < n; t++)
+            {
+                int me = t;
+                threads[t] = new Thread(() => { start.SignalAndWait(); store.Write("w" + me, CacheStore.Key("w" + me, "c", "b1"), new byte[] { 2 }); });
+                threads[t].Start();
+            }
+            foreach (var t in threads) t.Join();
+            Assert.That(CacheStore.Listings(dir), Is.EqualTo(1), "one listing of the folder, not one per first writer");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Test]
+    public void AFolderWithATrailingSeparatorSharesItsListing()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ms2-cachelistsep-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var a = new CacheStore(dir);
+            var b = new CacheStore(dir + Path.DirectorySeparatorChar);
+            b.Write("x", CacheStore.Key("x", "c", "b1"), new byte[] { 0 });   // the second store's folder is listed first
+            a.Write("p", CacheStore.Key("p", "c1", "b1"), new byte[] { 1 }, onlyConfig: true);
+            // the second store's write of the piece sees the first store's file (one listing) and removes it
+            b.Write("p", CacheStore.Key("p", "c2", "b1"), new byte[] { 2 }, onlyConfig: true);
+            Assert.That(CacheStore.Listings(dir), Is.EqualTo(1));
+            Assert.That(CacheStore.Listings(dir + Path.DirectorySeparatorChar), Is.EqualTo(1), "the same folder's listing");
+            Assert.That(Directory.GetFiles(dir).Length, Is.EqualTo(2), "the other configuration's file of p went");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Test]
     public void AStoreOfARelativeFolderKeepsTheFileItWrote()
     {
         var dir = Path.Combine(Path.GetTempPath(), "ms2-cacherel-" + Guid.NewGuid().ToString("N"));
