@@ -30,6 +30,7 @@ public partial class HudScene
             var state = new Ms2Godot.Net.LiveQuestState(live.Quests, table, live.GameSession, live.CharacterId, live.Me.User.Level, field,
                                                         f => meta.ParentFields.TryGetValue(f, out int p) ? p : null)
             { JobGroup = live.Me.User.JobCode, SubJobSource = () => live.Me.User?.Job, FameGradeSource = FameGradeNow, MasteryGradeSource = t => live.MasteryGradeOf(t), HelperRewardSource = live.DungeonRecords.HelperRewardFlag, DungeonEnterStateSource = live.QuestDungeonEnterState,
+              AchievementDoneSource = id => live.Achieves.Find((int)id)?.State == 3, AchievementGradeClearedSource = (id, g) => live.Achieves.IsGradeCleared((int)id, g),
               StampSource = live.HasStamp };
             return new QuestRules(table, state).PostboxQuests();
         }

@@ -2834,6 +2834,8 @@ public partial class HudScene : Node, IUiStageHost
                         SubJobSource = () => live.Me.User?.Job,
                         FameGradeSource = a => FameGradeNow(a),
                         MasteryGradeSource = t => live.MasteryGradeOf(t),
+                        AchievementDoneSource = id => live.Achieves.Find((int)id)?.State == 3,
+                        AchievementGradeClearedSource = (id, g) => live.Achieves.IsGradeCleared((int)id, g),
                         StampSource = live.HasStamp,
                     }
                     : new NoQuestState(data.Player.Level);
@@ -2855,6 +2857,7 @@ public partial class HudScene : Node, IUiStageHost
         var state = new Ms2Godot.Net.LiveQuestState(live.Quests, questTable, live.GameSession, live.CharacterId, PlayerLevel,
                                                     live.FieldId, null)
         { JobGroup = live.Me.User?.JobCode, SubJobSource = () => live.Me.User?.Job, FameGradeSource = a => FameGradeNow(a), MasteryGradeSource = t => live.MasteryGradeOf(t), HelperRewardSource = live.DungeonRecords.HelperRewardFlag, DungeonEnterStateSource = live.QuestDungeonEnterState,
+          AchievementDoneSource = id => live.Achieves.Find((int)id)?.State == 3, AchievementGradeClearedSource = (id, g) => live.Achieves.IsGradeCleared((int)id, g),
           StampSource = live.HasStamp };
         return Ms2.Ui.Items.ItemTooltip.QuestItemLinks(questTable, state, item);
     }
