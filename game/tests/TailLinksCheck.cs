@@ -26,7 +26,11 @@ public partial class TailLinksCheck : Node3D
     readonly List<string> fails = new();
     void Check(bool ok, string what) { if (!ok) fails.Add(what); }
 
-    public override void _Ready() => Run();
+    public override void _Ready()
+    {
+        try { Run(); }
+        catch (System.Exception ex) { Check(false, $"exception: {ex}"); Done(); }
+    }
 
     static int CountEffectInstances(Node n)
     {
@@ -99,7 +103,7 @@ public partial class TailLinksCheck : Node3D
         ls.OwnBuffList = list;
         var remoteField = typeof(LiveSession).GetField("remote", Private);
         var playerField = typeof(LiveSession).GetField("player", Private);
-        var tickBuffs = typeof(LiveSession).GetMethod("TickOwnBuffs", Private);
+        var tickBuffs = typeof(LiveSession).GetMethod("OwnBuffUpdate", Private);
         var dropOwnPc = typeof(LiveSession).GetMethod("DropOwnPc", Private);
 
         static BuffPacket AddBuff(int key, int count) =>
@@ -116,6 +120,8 @@ public partial class TailLinksCheck : Node3D
         var player = new Player { Name = "Player", Visual = visual };
         player.AddChild(visual);
         AddChild(player);
+        player.SetProcess(false);
+        player.SetPhysicsProcess(false);
         remoteField.SetValue(ls, layer1);
         playerField.SetValue(ls, player);
 
