@@ -64,6 +64,7 @@ public partial class Player
         public int Emotion;                          // StateEmotionData / StateEmotionIdleData::vfunc_1: m_n64
         public byte[] CoupleTail; public int CoupleAni;   // StateSyncObjectCoupleEmotion's fields (statesyncobject.cpp:294-302); state 0x3c's RpsSyncTail too
         public bool HasRps; public Ms2.Net.Packets.RpsSyncTail Rps;   // state 0x3c's fields as sent, for vfunc_22 without reading the tail back
+        public long ObserverTarget;                  // StateObserverData::vfunc_1 (stateobserver.cpp:240-244): m_str70 as target id
         public double Made; public float Time; public bool Sent; public int Cell = int.MaxValue;
         public bool InQueue;              // in the queued list until the next Flush
     }
@@ -125,7 +126,7 @@ public partial class Player
     {
         MoveState.Idle => 1, MoveState.Walk => 2, MoveState.Land => 4, MoveState.Fall => 5, MoveState.Jump => 6,
         MoveState.Ladder => 8, MoveState.Rope => 9, MoveState.Dead => 0xc, MoveState.Hit => 0xd, MoveState.Revival => 0x18, MoveState.Dash => 20, MoveState.Swim => 27, MoveState.SwimDash => 0x1c, MoveState.Climb => 29, MoveState.Hold => 0x20, MoveState.FallDamage => 0x1f, MoveState.TriggerEmotion => 0x35,
-        MoveState.Emotion => 0xb, MoveState.EmotionIdle => 0xf, MoveState.CoupleEmotion => 0x3a, MoveState.TriggerFollowNpc => 0x46, MoveState.Grab => 0x2b, MoveState.Glide => 0x1e, MoveState.MicroGameRps => 0x3c, _ => 1,
+        MoveState.Emotion => 0xb, MoveState.EmotionIdle => 0xf, MoveState.CoupleEmotion => 0x3a, MoveState.TriggerFollowNpc => 0x46, MoveState.Grab => 0x2b, MoveState.Glide => 0x1e, MoveState.MicroGameRps => 0x3c, MoveState.Observer => 0x3f, _ => 1,
     };
 
     /// <summary>The state's own sub id (FUN_14166cc80, mypc.cpp:2323): Walk 0x18 (statewalk.cpp:86; the gamepad 0x19 is not modelled), Swim 0x84,
@@ -274,6 +275,8 @@ public partial class Player
             if (!skillNow && State == MoveState.CoupleEmotion && Couple.Active) { rec.Emotion = (int)Couple.Emotion; rec.CoupleTail = Couple.SyncTail(); rec.CoupleAni = Couple.Ani; }
             // StateMicroGameRpsData::vfunc_1 (@0x1417c1590, state.cpp:2171-2179): the partner, card, mode and action
             if (!skillNow && State == MoveState.MicroGameRps && Rps.Active) { rec.Rps = Rps.Tail; rec.HasRps = true; rec.CoupleTail = rec.Rps.ToBytes(); }
+            // StateObserverData::vfunc_1 (@0x140ac3b90, stateobserver.cpp:240-244): m_str70 carries the observed character id
+            rec.ObserverTarget = !skillNow && State == MoveState.Observer ? ObserverTargetId : 0;
             if (!skillNow && State == MoveState.TriggerFollowNpc) rec.Emotion = followNpc;   // StateDataTriggerFollowNpc::vfunc_1 (stateemotionidle.cpp:473-476): the npc id
             if (!skillNow && State == MoveState.Hold)
             {
@@ -319,6 +322,9 @@ public partial class Player
             case MoveState.MicroGameRps:
                 // StateMicroGameRps::vfunc_22 (@0x140b869c0): another sub than the record's, or other data (FUN_140b87210)
                 return current != null && (!current.HasRps || Rps.RecordDiffers(current.Sub, current.Rps));
+            case MoveState.Observer:
+                // StateObserver::vfunc_22 (@0x140ac4040, stateobserver.cpp:326-334): observed target changed
+                return current != null && current.ObserverTarget != ObserverTargetId;
             case MoveState.Swim:
                 if (Mount != null && syncClock - swimRideTick >= 1.0)
                 {
@@ -339,6 +345,9 @@ public partial class Player
         current.Sent = true;
         current.InQueue = true;
     }
+
+    /// <summary>MyPC::FUN_14152e0c0 (@0x14152e0c0, mypc.cpp:3641): flushes queued state sync records before sending a mode change.</summary>
+    public void FlushStateSync() => Flush();
 
     /// <summary>
     /// StateLocalController::vfunc_0 (state.cpp:483-505): the queued records go out in one packet. The server reads only
@@ -419,6 +428,12 @@ public partial class Player
             if (q.GlideSkill != 0) { rec.Flags |= Ms2.Net.Packets.StateSync.Flag.Flag1; rec.Flag1Value = q.GlideSkill; }
             if (q.GlideId != 0) { rec.Flags |= Ms2.Net.Packets.StateSync.Flag.Flag2; rec.Flag2Value = q.GlideId; }
             if (q.GlideLevel != 0) { rec.Flags |= Ms2.Net.Packets.StateSync.Flag.Flag3; rec.Flag3Value = q.GlideLevel; }
+        }
+        if (!q.Skill && q.State == MoveState.Observer && q.ObserverTarget != 0)
+        {
+            // StateObserverData::vfunc_1 (@0x140ac3b90, stateobserver.cpp:240-244): m_str70 as target id string
+            rec.Flags |= Ms2.Net.Packets.StateSync.Flag.Animation;
+            rec.AnimationName = q.ObserverTarget.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
         if (q.CoupleTail != null) rec.SpecialTail = q.CoupleTail;
         if (q.Emotion != 0)

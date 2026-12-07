@@ -136,6 +136,14 @@ public partial class LiveSession
     public long CharacterIdOfObject(int objectId) =>
         objectId == selfObject && Me.User != null ? Me.User.CharacterId : remote?.Tracker.CharacterIdOf(objectId) ?? 0;
 
+    /// <summary>Fills <paramref name="into"/> with observable other-player proxies for StateObserver (0 B allocation).</summary>
+    public void FillObservableProxies(System.Collections.Generic.List<Ms2.Ui.Hud.ObservableProxy> into) =>
+        remote?.FillObservableProxies(into);
+
+    /// <summary>Client-space position (z up) of another field player by character id (StateObserver::FUN_140ac48e0), null when absent.</summary>
+    public System.Numerics.Vector3? PcClientPositionOfCharacter(long characterId) =>
+        remote?.ClientPositionOfCharacter(characterId);
+
     /// <summary>CPVPManager::SendCancelRequest with the own PC's dead flag and the field (the arena join: the arena dialog's join
     /// button and the matched box's yes).</summary>
     public void SendPvpCancelRequest(Ms2.Formats.World.IndividualArenaTable arenas, System.Action<int> showCommonBox) =>

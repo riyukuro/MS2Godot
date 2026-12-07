@@ -275,6 +275,7 @@ public partial class HudScene : Node, IUiStageHost
         UnwatchPvp();
         UnwatchPvpTeam();
         UnwatchPvpGuildTeam();
+        UnwatchStateObserver();
         UnwatchHideAndSeek();
         UnwatchWorldChampion();
         UnwatchQuiz();
@@ -576,6 +577,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchPvp();
         WatchPvpTeam();
         WatchPvpGuildTeam();
+        WatchStateObserver();
         WatchHideAndSeek();
         WatchWorldChampion();
         WatchQuiz();
@@ -1086,7 +1088,7 @@ public partial class HudScene : Node, IUiStageHost
     /// </summary>
     void ActionTooltipPane(Control ui, ClientConstants constants)
     {
-        int Code() => GetTree().GetFirstNodeInGroup(World.FieldContents.Group) is World.FieldContents fc
+        int Code() => !observerActionKeysDisabled && GetTree().GetFirstNodeInGroup(World.FieldContents.Group) is World.FieldContents fc
             && Ms2Godot.Net.LiveSession.Instance is { } ls ? ls.ActionKeyCode(fc.CurrentAction) : ActionTooltipController.NoAction;
         ActionTooltip = new ActionTooltipController
         {
@@ -1972,6 +1974,7 @@ public partial class HudScene : Node, IUiStageHost
     /// </summary>
     public void SwapField()
     {
+        ExitStateObserverCleanly();                  // StateObserver::vfunc_5 on field unload
         TargetBar?.RemoveAllBuffDisplays();          // FUN_141adb900 -> UIUpperHpBar FUN_141b4d0a0
         damageText?.ClearAll();                      // FUN_141ad9dc0 -> UIDamageText::ClearAll
         RoomTimerMapChange();
@@ -2478,6 +2481,8 @@ public partial class HudScene : Node, IUiStageHost
             return;
         }
         if (GlideKeyExit(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }   // StateGlide's vfunc_37 exit
+        if (e is InputEventKey obsKey && !UiFocus.IsTyping && !Ms2.Ui.InputBlock.TextFieldFocused() && HandleStateObserverKey(obsKey)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }
+        if (stateObserver.Active) return;
         // StateHold::vfunc_8 polls the keys (State::vfunc_8) before its hold attack (FUN_1417cce10) on the hold it ran in
         int holdId = player?.HoldTargetId ?? 0;
         string holdNode = holdId != 0 ? player.HoldNode : null;
@@ -2572,7 +2577,7 @@ public partial class HudScene : Node, IUiStageHost
         PerformanceKeys(k);                                   // CUIService::FUN_141aec690: left Ctrl+P, the key goes on
         if (field && PartyDpsKeys(k)) return true;
         if (ItemOptionCreateKeys(k, field)) return true;          // UIItemOptionCreateDialog::vfunc_13 Enter/Tab, HandleDebugHotkeys left Ctrl+O
-        bool actions = Ms2.Ui.InputBlock.ActionKeys;   // FUN_141431fc0
+        bool actions = Ms2.Ui.InputBlock.ActionKeys && !observerActionKeysDisabled;   // FUN_141431fc0
         if (WorldMapOpen && k.Keycode == Key.Enter && worldMapSide.EnterKey()) return true;
         if (gameDictionary?.IsClosed == false && k.Keycode == Key.Enter && gameDictionary.EnterKey()) return true;
         if (GameRankingDialog != null && k.Keycode == Key.Enter && gameRanking.EnterKey()) return true;   // UIGameRankingDialog::vfunc_13
@@ -6018,6 +6023,7 @@ public partial class HudScene : Node, IUiStageHost
         TickItemPreviewHud();                                 // UISceneGamePlay::vfunc_15: ItemPreviewMgr::SetHudMode from the itemPreview key
         TickAutoEquip();                                      // MyPC::vfunc_53: Unk_Inventory::ProcessAutoEquipQueue
         TickObserving();                                      // MyPC's per-frame spectate check (mypc.cpp:2982-2988)
+        TickStateObserver();                                  // StateObserver::vfunc_3 (stateobserver.cpp:304-316)
         ChatLog.Process();                                    // UIMessengerBrowser::vfunc_15
         if (CommunityPopup is { IsOpen: true }) CommunityPopup.Tick(delta);   // UICommunityPopup::vfunc_15
         foreach (var (_, c) in messengers) c.Process();      // UIMessenger::vfunc_15

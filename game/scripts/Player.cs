@@ -17,7 +17,7 @@ public partial class Player : CharacterBody3D
     public static readonly StringName Group = "player";   // one interned name: a string here made a new tracked StringName at each lookup
     public Player() { AddToGroup(Group); }
 
-    public enum MoveState { Idle, Walk, Jump, Fall, Land, Swim, Ladder, Rope, Climb, Dash, Dead, Revival, Hit, Hold, FallDamage, TriggerEmotion, Emotion, EmotionIdle, CoupleEmotion, TriggerFollowNpc, SwimDash, Grab, Glide, MicroGameRps }
+    public enum MoveState { Idle, Walk, Jump, Fall, Land, Swim, Ladder, Rope, Climb, Dash, Dead, Revival, Hit, Hold, FallDamage, TriggerEmotion, Emotion, EmotionIdle, CoupleEmotion, TriggerFollowNpc, SwimDash, Grab, Glide, MicroGameRps, Observer }
 
     public Node3D Visual;                 // the character root (faces +Z)
     /// <summary>The body's gender (0 male, 1 female) and its model root node name, for the player's effect dummies.</summary>
@@ -441,7 +441,7 @@ public partial class Player : CharacterBody3D
         SkillSteer = skillInput;
         ReadSwingInput(skill && !DeathHoldsMove, skillInput, JumpHeld);   // the swing cancel's input, before the skill holds it
         if (skill) { input2 = Vector2.Zero; MouseInput = Vector2.Zero; JumpHeld = false; }   // the skill state (PlayerSkill)
-        if (DeathHoldsMove) { Input2 = Vector2.Zero; MouseInput = Vector2.Zero; JumpHeld = false; }    // StateDead / StateRevival (PlayerDeath)
+        if (DeathHoldsMove || State == MoveState.Observer) { Input2 = Vector2.Zero; MouseInput = Vector2.Zero; JumpHeld = false; }    // StateDead / StateRevival / StateObserver
         // StateTaxiCall (0x25, statetaxicalldata.cpp:302-315): in phase 0x65 a move input leaves for the walk state, in the other phases the state holds the body
         // a click-move target (MouseMove) is kept: CMouseController::FUN_140ad23f0 sets it in any state and StateTaxiCall::vfunc_8 returns
         // before reading the move direction outside 0x65, so it neither reads nor clears it and it survives to idle
@@ -629,15 +629,20 @@ public partial class Player : CharacterBody3D
             case MoveState.MicroGameRps:
                 RpsUpdate(dt);
                 break;
+
+            case MoveState.Observer:
+                ObserverUpdate();
+                break;
         }
         prevRawInput = rawInput;
         skillHeldLastFrame = skill;
 
         // a cast attached to an actor (a hold attack) stands on the actor's node instead of moving (StateSkill::FUN_1417efbe0)
         if (skill && SkillAttachPlace()) wallHit = false;
-        // the couple state places the body itself (SyncWithPartner) and stands still otherwise; the follow npc state stands where its npc is
+        // the couple state places the body itself (SyncWithPartner) and stands still otherwise; the follow npc state stands where its npc is;
+        // StateObserver (0x3f) moves the owner position via StateObserverController.FollowTarget without physics integration
         else if (State is not (MoveState.Ladder or MoveState.Rope or MoveState.Climb or MoveState.Revival or MoveState.Hold or MoveState.TriggerEmotion or MoveState.CoupleEmotion
-                          or MoveState.TriggerFollowNpc or MoveState.Grab))
+                          or MoveState.TriggerFollowNpc or MoveState.Grab or MoveState.Observer))
         {
             // StateMicroGameRps::vfunc_8 takes no input outside 0x9d; vfunc_3 faces the partner
             if (hasInput && State is not (MoveState.Dash or MoveState.MicroGameRps)) targetYawDeg = Mathf.RadToDeg(Mathf.Atan2(dir.X, dir.Z));
@@ -659,7 +664,7 @@ public partial class Player : CharacterBody3D
         // MyPC::vfunc_53 (mypc.cpp:2946-2950) calls PCBase::SendFallDamage every frame after PC::vfunc_53, in any state: it
         // sends once the body is on the ground (FUN_141671a30, IsOnGround: Down, not jumping, not on a lift) with a fall
         // start set (pcbase.cpp:4350-4373); StateHit holds it until a lifting hit's arrive time (pcbase.cpp:4360)
-        if (Grounded && !jumping && !lift.Active && !FallDamageHeld) SendFallDamage();
+        if (Grounded && !jumping && !lift.Active && !FallDamageHeld && State != MoveState.Observer) SendFallDamage();
         // PC::vfunc_53 (pc.cpp:4436-4445) runs PCBase::vfunc_53 first, whose state update (pcbase.cpp:3732) moves the
         // controller; only then does it test m_timer970 and call vfunc_93(bExpired), whose down ray (pcbase.cpp:2466-2474)
         // runs every frame. So the 200 ms refresh reads the hit report and the ground left by this frame's move.
@@ -721,6 +726,7 @@ public partial class Player : CharacterBody3D
         if (old is MoveState.Emotion or MoveState.EmotionIdle) EmotionExit(old, s);   // also when 0xb is entered again (bForce)
         if (old == MoveState.CoupleEmotion) CoupleExit(s);                     // StateCoupleEmotion::vfunc_5, also into 0x3a again
         if (old == MoveState.MicroGameRps) RpsExit();                         // StateMicroGameRps::vfunc_5
+        if (old == MoveState.Observer && s != MoveState.Observer) ObserverExit(s);   // StateObserver::vfunc_5 (stateobserver.cpp:293-301)
         // StateDead::vfunc_5 (statedead.cpp:181) on any exit: the body shown and the shadow on, also when the dead flag was
         // cleared without a revival (the live link off or lost) and the next state is an ordinary one
         if (old == MoveState.Dead && s != MoveState.Dead) { SetBodyShown(true); FieldShadows.SetShadowEnabled(this, true); DeadExit?.Invoke(); }
