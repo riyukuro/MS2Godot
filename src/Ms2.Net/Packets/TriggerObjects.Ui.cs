@@ -65,6 +65,10 @@ public sealed record TriggerPvpMatch(TriggerPvpSide First, TriggerPvpSide Second
 public sealed record TriggerLookCenterCamera(byte Sub, Vector3 Center = default, float OuterRadius = 0f, float InnerRadius = 0f,
     bool Flag = false, float Radian = 0f);
 
+/// <summary>Trigger types 0x17-0x19 (WorldService::FUN_141bdad00 @0x141bdad00, worldservice_1.cpp:8894-8924):
+/// 0x17 StartSequence (ids, effect), 0x18 StartFlicker (ids, effect), 0x19 Stop.</summary>
+public sealed record TriggerRandomTargetEffect(byte ClientType, IReadOnlyList<int> ObjectIds, string EffectName);
+
 /// <summary>Trigger type 0x13 (OnSidePopupTalk @0x1418629b0, triggerservice.cpp:683-705): the UISidePopupTalk (0x4f57)
 /// parameters. Name, Icon, Sound and Script are narrow strings, Text a wide one (a server string key).</summary>
 public sealed record TriggerSidePopup(byte Kind, int NpcOrDuration, string Name, string Icon, string Sound, string Script, string Text);
@@ -99,8 +103,19 @@ public static partial class TriggerObjects
     };
 
     /// <summary>The client types the client applies and this port does not: they are logged once per type.</summary>
-    public static bool NotPorted(byte clientType) => clientType is TextPopup or BoxResult
-        or RandomTargetSequence or RandomTargetFlicker or RandomTarget3;
+    public static bool NotPorted(byte clientType) => clientType is TextPopup or BoxResult;
+
+    /// <summary>The body of a type 0x17, 0x18, or 0x19 packet after its type byte (WorldService::FUN_141bdad00, worldservice_1.cpp:8894-8924).</summary>
+    public static TriggerRandomTargetEffect ReadRandomTargetEffect(byte clientType, ByteReader r)
+    {
+        if (clientType is not (RandomTargetSequence or RandomTargetFlicker))
+            return new TriggerRandomTargetEffect(clientType, Array.Empty<int>(), "");
+        int n = r.ReadInt();
+        var ids = new List<int>(Math.Max(0, Math.Min(n, 256)));
+        for (int i = 0; i < n; i++) ids.Add(r.ReadInt());
+        string name = r.ReadString();
+        return new TriggerRandomTargetEffect(clientType, ids, name);
+    }
 
     /// <summary>The body of a type 6 packet after its type byte (OnTargetLookCenterCamera @0x141861c20, triggerservice.cpp:451-492).</summary>
     public static TriggerLookCenterCamera ReadLookCenterCamera(ByteReader r)

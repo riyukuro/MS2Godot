@@ -24,7 +24,6 @@ public static class TriggerSweepGaps
         ["guild_vs_game_log_won_by_default"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
         ["guild_vs_game_result"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
         ["guild_vs_game_score_by_user"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
-        ["random_additional_effect"] = "Trigger types 0x17-0x19 (the random-target effects) are not ported (TriggerObjects.NotPorted)",
         ["room_expire"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
         ["score_board_create"] = "the Maple2 server writes the title as a one-byte string; the client reads it wide (FieldGameScoreBoardCli open, @0x140f9c3a0 uishadowexpeditionbossbar.cpp:107, calls stream slot 8, ReadUnicodeString): a server writer bug",
         ["set_breakable"] = "the moving platforms' move cycle is not ported (another lane's work); the packet reads clean",

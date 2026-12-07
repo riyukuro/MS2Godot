@@ -2219,6 +2219,7 @@ public partial class LiveSession : Node
     {
         Busy = true;
         regionSkills.Clear(); RegionSkillLog.Clear(); ClearFieldEffects(); FieldProperties.Clear();   // a new field: no region skill object or field property survives it
+        RandomTargetEffects.Stop(0); randomTargetHost?.Clear(); randomTargetHost = null; RandomTargetEffects.Host = null;
         var from = login;
         try
         {
@@ -2374,6 +2375,9 @@ public partial class LiveSession : Node
     readonly List<byte[]> pendingTriggers = new();       // Trigger packets that came before the field was built
     /// <summary>WorldService m_848: the field's trigger effect nifs by object id (Trigger types 0x10-0x12).</summary>
     public readonly Ms2.Ui.FieldEffectNifs EffectNifs = new();
+    /// <summary>WorldService m_aa0: CRandomTargetEffectController (Trigger types 0x17-0x19, worldservice_1.cpp:8894-8924).</summary>
+    public readonly Ms2.Ui.RandomTargetEffectController RandomTargetEffects = new();
+    RandomTargetEffectHost randomTargetHost;
 
     /// <summary>
     /// Trigger (RecvOp 0x4E): CSceneStateGame::OnTrigger (@0x141721270, scenestategame.cpp:3653) hands it to
@@ -2585,6 +2589,14 @@ public partial class LiveSession : Node
                     return true;
                 }
                 case TriggerObjects.DuelHpBar: { var bar = TriggerObjects.ReadDuelHpBar(r); if (DuelHpBarReceived != null) DuelHpBarReceived(bar); else TriggerNotApplied(type, bar.Show ? (byte)1 : (byte)0); return true; }
+                case TriggerObjects.RandomTargetSequence:
+                case TriggerObjects.RandomTargetFlicker:
+                case TriggerObjects.RandomTarget3:
+                {
+                    var rt = TriggerObjects.ReadRandomTargetEffect(type, r);
+                    RandomTargetEffects.Apply(rt, (uint)Time.GetTicksMsec());
+                    return true;
+                }
                 default: return false;
             }
         }
@@ -2645,6 +2657,11 @@ public partial class LiveSession : Node
         remote.PetAdded = OnFieldPetAdded;
         remote.Numbered = (n, npc, pc) => DamageNumbered?.Invoke(n, npc, pc);
         remote.BindLocalCamera(field);
+        randomTargetHost?.Clear();
+        randomTargetHost = new RandomTargetEffectHost(
+            id => id == selfObject && player != null && IsInstanceValid(player) ? player : remote?.NodeOf(id),
+            SpawnKeptEffect, StopKeptEffect);
+        RandomTargetEffects.Host = randomTargetHost;
         expOrbs = BuildExpOrbs(field);
         remote.NpcExpShown = (npc, exp) => { StartExpOrb(npc, exp); NpcExpShown?.Invoke(npc, exp); };
         remote.NpcAdded = npc => NpcAdded?.Invoke(npc);
@@ -3135,6 +3152,7 @@ public partial class LiveSession : Node
     public override void _Process(double delta)
     {
         FieldProperties.StepLights((float)delta);   // WorldService::UpdateAmbientLight/UpdateDirectionalLight (worldservice_1.cpp:9736-9737)
+        RandomTargetEffects.Update((uint)Time.GetTicksMsec());   // CRandomTargetEffectController::Update (worldservice_1.cpp:9918)
         TickTimeScale();   // before the game check: a ramp started in the game still ends when the link is gone
         if (game == null) { PumpLogin(); return; }
         DrainGame();   // each packet on its own: one that throws is warned and the next is handled (LiveSession.PacketFault.cs)
