@@ -13,9 +13,11 @@ public sealed record SurvivalMedalType(int EquippedId, IReadOnlyList<SurvivalMed
 /// Inbound Survival: u8 mode. Mode 0x17 is the pass stats: i64 account id, i32, u8 gold pass active, i64 exp, i32 level, i32 silver level
 /// reward claimed, i32 gold level reward claimed, i64 exp gained (41 bytes). Mode 0x1E is the medal list: u8 type count, per type i32
 /// equipped id, i32 count, count × (i32 id, i64 expiry). Mode 0x16 is recorded with a 46-byte body of zeros except one byte (1 or 4) after
-/// a zero i32; its meaning is not known and the body is kept raw. Any other mode reads nothing more. STILL-OPEN: no client handler is
-/// named for this opcode, so the field names are the Maple2 server's, the unnamed i32 after the account id and the mode 0x16 body are
-/// unknown, and the other server commands (results, last standing, kill notices, matching) are not recorded.
+/// a zero i32; the GMS2 client's mode 0x16 reader (in 0x14057ff20, 0x140580be4-0x140580c4e) takes i32, i32, i64, a unicode string and
+/// seven i32, which is those 46 bytes with an empty string and the 1 or 4 as the second i32. The body is kept raw: nothing here consumes
+/// it (the survival UI is not ported). Any other mode reads nothing more. STILL-OPEN: the field names are the Maple2 server's, the unnamed
+/// i32 after the account id and the meaning of the mode 0x16 fields are unknown, and the other server commands (results, last standing,
+/// kill notices, matching) have no layout yet.
 /// </summary>
 public sealed record SurvivalPacket(byte Mode)
 {
