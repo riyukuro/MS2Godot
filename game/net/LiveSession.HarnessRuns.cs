@@ -35,6 +35,7 @@ public partial class LiveSession
         if (step.StartsWith("sysshop:", StringComparison.Ordinal)) { await SysShopStep(step, hud, frames, until, shot, check); return true; }
         if (step.StartsWith("displayimage:", StringComparison.Ordinal)) { await DisplayImageStep(step, hud, frames, until, shot, check); return true; }
         if (step.StartsWith("trigger:", StringComparison.Ordinal)) { await TriggerStep(step, hud, frames, until, shot, check); return true; }
+        if (step.StartsWith("cashpremium", StringComparison.Ordinal)) { await CashPremiumStep(step, hud, frames, until, shot, check); return true; }
         return false;
     }
 

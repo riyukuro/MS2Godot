@@ -19,6 +19,8 @@ public partial class HudScene
     bool VipDialogOpen => vipDialog != null && !vipDialog.IsClosed && vipMovie != null;
     public bool VipDialogOpenScripted => VipDialogOpen;
 
+    public int FirstVipBenefitItemId() => hudModel?.Tables.Vip.BenefitItems.Count > 0 ? hudModel.Tables.Vip.BenefitItems[0].ItemId : 0;
+
     VipState ActiveVipState => Ms2Godot.Net.LiveSession.Instance?.Vip ?? offlineVip;
 
     void WatchVip()

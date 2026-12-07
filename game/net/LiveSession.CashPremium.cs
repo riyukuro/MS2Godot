@@ -119,4 +119,112 @@ public partial class LiveSession
     {
         if (LogPackets) GD.Print($"live: SteamCashShop mode={m.Mode} kind={m.Kind} (base platform no-op)");
     }
+
+    int vipClaimedReplies, vipGoodsReplies, pcBangInfoReplies, cashBalanceReplies, cashSaleReplies, cashInvReplies, setPcBangReplies;
+
+    async System.Threading.Tasks.Task CashPremiumStep(string step, Ui.HudScene hud,
+        Func<int, System.Threading.Tasks.Task> frames, Func<Func<bool>, int, System.Threading.Tasks.Task> until,
+        Action<string> shot, Action<string, bool> check)
+    {
+        bool isGms2 = game?.Profile.IsGms2 ?? false;
+        Action onClaimed = () => vipClaimedReplies++;
+        Action onGoods = () => vipGoodsReplies++;
+        Action onPcBang = () => pcBangInfoReplies++;
+        Action<int> onCashBal = _ => cashBalanceReplies++;
+        Action onCashSale = () => cashSaleReplies++;
+        Action<int> onCashInv = _ => cashInvReplies++;
+        Action onSetPcBang = () => setPcBangReplies++;
+        Vip.ClaimedListChanged += onClaimed;
+        Vip.GoodsListChanged += onGoods;
+        PcBang.Changed += onPcBang;
+        CashMarket.BalanceChanged += onCashBal;
+        CashMarket.SaleListChanged += onCashSale;
+        CashMarket.InventoryPageChanged += onCashInv;
+        PcBangChanged += onSetPcBang;
+        try
+        {
+            await until(() => player != null && GodotObject.IsInstanceValid(player), 60 * 20);
+            await frames(30);
+
+            // 1. UIVIPDialog (0x4f1b): open -> sends PremiumClub(1), server replies mode 1.
+            int c0 = vipClaimedReplies;
+            hud.ToggleVip();
+            await until(() => hud.VipDialogOpenScripted && vipClaimedReplies > c0, 60 * 5);
+            await frames(15);
+            shot("vip.png");
+            check("vip dialog open", hud.VipDialogOpenScripted);
+            check("vip mode 1 reply", vipClaimedReplies > c0);
+
+            // 2. UIVIPGoodsShopDialog (0x4f1d): open -> sends PremiumClub(3), server replies mode 3.
+            int g0 = vipGoodsReplies;
+            hud.ToggleVipGoodsShop();
+            await until(() => hud.VipGoodsShopOpenScripted && vipGoodsReplies > g0, 60 * 5);
+            await frames(15);
+            shot("vip_goods.png");
+            check("vip goods dialog open", hud.VipGoodsShopOpenScripted);
+            check("vip mode 3 reply", vipGoodsReplies > g0);
+            hud.ToggleVipGoodsShop();
+            hud.ToggleVip();
+            await frames(15);
+
+            if (!isGms2)
+            {
+                // 3a. SetPcBang (0xB5): toggle via GM command so the field player receives SetPcBang live.
+                int sp0 = setPcBangReplies;
+                hud.SubmitChatLine("/pcbang 1");
+                await until(() => setPcBangReplies > sp0, 60 * 5);
+                check("setpcbang received", setPcBangReplies > sp0 && (Me.User?.PcBangGrade ?? 0) == 1);
+
+                // 3b. UIPcBangDialog (0x4ecf): click upper HUD button -> sends PcBangBonus(0, 1) -> server replies Info(show=1).
+                int p0 = pcBangInfoReplies;
+                hud.OnUpperHudPcBangClick();
+                await until(() => hud.PcBangDialogOpenScripted && pcBangInfoReplies > p0, 60 * 5);
+                await frames(15);
+                shot("pcbang.png");
+                check("pcbang dialog open", hud.PcBangDialogOpenScripted);
+                check("pcbang info reply", pcBangInfoReplies > p0);
+                hud.OnUpperHudPcBangClick();
+                await frames(15);
+                hud.SubmitChatLine("/pcbang 0");
+                await frames(15);
+
+                // 4. UICashShopDialog (0x4ebc): open -> sends Cash(1), Cash(0), Cash(5, 1) -> server answers all 3.
+                int b0 = cashBalanceReplies, s0 = cashSaleReplies, i0 = cashInvReplies;
+                hud.ToggleCashShop();
+                await until(() => hud.CashShopOpenScripted && cashBalanceReplies > b0 && cashSaleReplies > s0 && cashInvReplies > i0, 60 * 5);
+                await frames(15);
+                shot("cashshop.png");
+                check("cashshop dialog open", hud.CashShopOpenScripted);
+                check("cashshop replies 0/1/5", cashBalanceReplies > b0 && cashSaleReplies > s0 && cashInvReplies > i0);
+                hud.ToggleCashShop();
+                await frames(15);
+            }
+
+            // 5. UISmartRecommendNotifyDialog + UISmartRecommendBillingDialog (client-only synthetic offer since smartrecommendshop.xml is empty).
+            var sampleItem = hud.FirstVipBenefitItemId();
+            if (sampleItem > 0)
+            {
+                var offer = new Ms2.Ui.SmartRecommendItem(1, sampleItem, 1, 1, "Recommended", "Recommended item", "Buy", 1, 1000, 0, 1, 0);
+                hud.OpenSmartRecommendNotifyItem(offer);
+                await frames(15);
+                shot("smart_recommend_notify.png");
+                hud.OpenSmartRecommendBilling(offer);
+                await frames(15);
+                shot("smart_recommend_billing.png");
+            }
+
+            GD.Print($"live: cashpremium done (gms2={isGms2}, vip1={vipClaimedReplies}, vip3={vipGoodsReplies}, pcbang={pcBangInfoReplies}, setPcBang={setPcBangReplies}, cash={cashBalanceReplies}/{cashSaleReplies}/{cashInvReplies}, faults={PacketFaults})");
+            check("0 packet faults", PacketFaults == 0);
+        }
+        finally
+        {
+            Vip.ClaimedListChanged -= onClaimed;
+            Vip.GoodsListChanged -= onGoods;
+            PcBang.Changed -= onPcBang;
+            CashMarket.BalanceChanged -= onCashBal;
+            CashMarket.SaleListChanged -= onCashSale;
+            CashMarket.InventoryPageChanged -= onCashInv;
+            PcBangChanged -= onSetPcBang;
+        }
+    }
 }
