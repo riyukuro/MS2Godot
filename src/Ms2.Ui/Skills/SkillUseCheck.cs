@@ -25,8 +25,7 @@ public sealed class UseCheckWorld
     public Func<uint, ushort, bool> EmotionLearned = (_, _) => false;
     /// <summary>AdditionalCliList::HasEnabledWithId (additionalcli_2.cpp:758).</summary>
     public Func<uint, bool> HasEnabledEffect = _ => false;
-    /// <summary>Unk_MyPCConfig::m_8.Get(CContentShutdown::Content 0x36) is set (mypc.cpp:2494).
-    /// STILL-OPEN: nothing stores the content shutdown flags, so this stays false.</summary>
+    /// <summary>Unk_MyPCConfig::m_8.Get(CContentShutdown::Content 0x36) is set (mypc.cpp:2494).</summary>
     public bool ContentShutdown36;
     /// <summary>g_143ab2a90.FindItemByUid (Unk_Inventory::FindItemByUid): the item id of the uid's item, 0 when there is none.</summary>
     public Func<long, int> ItemIdOfUid = _ => 0;
@@ -62,8 +61,7 @@ public static class SkillUseCheck
     /// main types 17-19 (SkillData::FUN_1407e9ef0, notice 0x2f7); a record with an item uid whose item is found and listed by
     /// the ShutdownSkillItem events (:2499-2511, notice 0x2f7; g_143ab2a90.FUN_140a661e0 always answers 1); a required effect
     /// not enabled.
-    /// STILL-OPEN: the motion's m_fB8 without a physics body (:2489; the own body always has one here), and the content
-    /// shutdown flags (no store: <see cref="UseCheckWorld.ContentShutdown36"/> stays false).
+    /// STILL-OPEN: the motion's m_fB8 without a physics body (:2489; the own body always has one here).
     /// </summary>
     public static Result Check(CastRecord r, UseCheckWorld w, out RideOffAction rideOff)
     {

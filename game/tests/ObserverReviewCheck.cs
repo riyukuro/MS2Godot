@@ -45,6 +45,7 @@ public partial class ObserverReviewDriver : Node
         {
             CheckObserverPendingLocalCamera();
             CheckObserverReviveFromDead();
+            CheckContentShutdownWiring();
             CheckHideAndSeekSwapFieldGuard();
             CheckDamageTextObserverReset();
         }
@@ -143,6 +144,69 @@ public partial class ObserverReviewDriver : Node
         enter.Invoke(pc, new object[] { Player.MoveState.Idle });
         Expect(pc.State == Player.MoveState.Idle && pc.BodyVisible && shadow.Enabled && pc.ShadowShown && !pc.HidesNameTag,
             $"HudScene post-revive Idle (Stat-before-Revival) visibility mismatch: state={pc.State}, body={pc.BodyVisible}, shadowEn={shadow.Enabled}, shadowVis={pc.ShadowShown}, hideTag={pc.HidesNameTag}");
+    }
+
+    void CheckContentShutdownWiring()
+    {
+        var live = new Net.LiveSession();
+        var player = Get(hud, "player") as Player ?? GetTree().GetFirstNodeInGroup(Player.Group) as Player;
+
+        // 1. ShopShutdown must read live from ContentShutdown(10), not a stale ctor snapshot
+        var shop = Method(hud, "CreateShopController")?.Invoke(hud, new object[] { live }) as Ms2.Ui.Shop.ShopController;
+        Expect(shop != null, "CreateShopController returned null");
+        if (shop != null)
+        {
+            Expect(!shop.ShopShutdown, "ShopShutdown should be false initially");
+            live.ContentShutdown.Apply(new ushort[] { 10 });
+            Expect(shop.ShopShutdown, "ShopShutdown stayed false after OnGvg kind 7 enabled content 10 (stale snapshot)");
+            live.ContentShutdown.Clear();
+            Expect(!shop.ShopShutdown, "ShopShutdown stayed true after clearing content 10");
+        }
+
+        // 2. TalkUiGate.ContentShutdown wired to live.ContentShutdown.IsShutdown (Store 0xc, BlackMarket 7)
+        Method(hud, "BindTalkUiGate")?.Invoke(hud, new object[] { live });
+        live.ContentShutdown.Apply(new ushort[] { 7, 0xc });
+        Expect(live.TalkUi.ContentShutdown(7) && live.TalkUi.ContentShutdown(0xc),
+            $"TalkUiGate.ContentShutdown unwired: 7={live.TalkUi.ContentShutdown(7)}, 0xc={live.TalkUi.ContentShutdown(0xc)}");
+        Method(hud, "UnbindTalkUiGate")?.Invoke(hud, new object[] { live });
+        Expect(!live.TalkUi.ContentShutdown(7), "UnbindTalkUiGate did not reset TalkUiGate.ContentShutdown");
+
+        // 3. UseCheckWorld.ContentShutdown36 wired to live.ContentShutdown.IsShutdown(0x36)
+        if (player != null)
+        {
+            live.ContentShutdown.Apply(new ushort[] { 0x36 });
+            var skillXml = System.Xml.Linq.XElement.Parse("<skill id=\"999001\"><basic mainType=\"17\"/><level value=\"1\"/></skill>");
+            var skillData = Ms2.Ui.Skills.SkillData.Load(skillXml, (e, n, _) => System.Linq.Enumerable.ToList(e.Elements(n)));
+            var rec = new Ms2.Ui.Skills.CastRecord { Skill = skillData, Level = skillData.GetLevelData(1) };
+            bool allowed = (bool)(Method(hud, "OwnUseAllowed")?.Invoke(hud, new object[] { player, live, rec }) ?? true);
+            var world = Get(hud, "ownUseCheck") as Ms2.Ui.Skills.UseCheckWorld;
+            Expect(!allowed && world is { ContentShutdown36: true },
+                $"OwnUseAllowed did not wire UseCheckWorld.ContentShutdown36: allowed={allowed}, flag={world?.ContentShutdown36}");
+            live.ContentShutdown.Clear();
+        }
+
+        // 4. InventoryController.MergeShutdown wired to LiveSession.ContentShutdown.IsShutdown(0x39)
+        var instProp = typeof(Net.LiveSession).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public);
+        var prevInst = instProp?.GetValue(null);
+        try
+        {
+            Method(hud, "OpenInventory")?.Invoke(hud, null);
+            var inv = Get(hud, "inventory") as Ms2.Ui.Hud.InventoryController;
+            Expect(inv != null, "OpenInventory did not create InventoryController");
+            if (inv != null)
+            {
+                instProp?.SetValue(null, live);
+                live.ContentShutdown.Apply(new ushort[] { 0x39 });
+                Expect(inv.MergeShutdown(), "InventoryController.MergeShutdown unwired for content 0x39");
+                live.ContentShutdown.Clear();
+                Expect(!inv.MergeShutdown(), "InventoryController.MergeShutdown stayed true after clear");
+            }
+        }
+        finally
+        {
+            instProp?.SetValue(null, prevInst);
+            live.Free();
+        }
     }
 
     void CheckHideAndSeekSwapFieldGuard()

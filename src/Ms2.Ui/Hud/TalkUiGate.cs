@@ -37,7 +37,7 @@ public sealed class TalkUiGate
 
     /// <summary>GuideManager::IsDialogLimited by the type name (<see cref="GuideManager.RefusesDialogOpen"/>).</summary>
     public Func<string, bool> DialogLimited = GuideManager.RefusesDialogOpen;
-    /// <summary>CContentShutdown::Get(content). STILL-OPEN: no content shutdown state is kept, so nothing is shut down.</summary>
+    /// <summary>CContentShutdown::Get(content) (uistatuseventlistener.cpp:563, uiblackmarketdialog.cpp:154).</summary>
     public Func<int, bool> ContentShutdown = _ => false;
     /// <summary>The bank dialog is open (UIStoreDialog::CanUse without its talking test: a running talk ended the start before).</summary>
     public Func<bool> StoreOpen = () => false;

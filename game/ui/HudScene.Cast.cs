@@ -1027,6 +1027,7 @@ public partial class HudScene
         w.Riding = me.Mount != null;
         w.OnWater = me.OnWater;
         w.NoFly = ownBuffs?.NoFly == true;      // FUN_140970a00 (mypc.cpp:2472)
+        w.ContentShutdown36 = live?.ContentShutdown.IsShutdown(0x36) == true;   // mypc.cpp:2494
         var held = live?.HeldItem;
         w.HeldFlag = held?.CastFlag == true;
         w.HasHeldItem = held is { Held: true } && held.ItemId != 0;

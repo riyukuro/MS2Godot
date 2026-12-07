@@ -67,4 +67,57 @@ public class ContentShutdownTests
         s.Clear();
         Assert.That(s.IsShutdown(LapenshardOpenGate.ShutdownContent), Is.False);
     }
+
+    [Test]
+    public void ContentShutdownStateDrivesShopTalkUiGateMergeAndSkillUseCheckLive()
+    {
+        var s = new ContentShutdownState();
+
+        // ShopController.ShopShutdown reads live via ShopShutdownCheck (uishopdialog.cpp:2080)
+        var shop = new Ms2.Ui.Shop.ShopController { ShopShutdownCheck = () => s.IsShutdown(10) };
+        Assert.That(shop.ShopShutdown, Is.False);
+        s.Apply(new ushort[] { 10 });
+        Assert.That(shop.ShopShutdown, Is.True);
+        s.Clear();
+        Assert.That(shop.ShopShutdown, Is.False);
+
+        // TalkUiGate: Store (0xc, uistatuseventlistener.cpp:563) and BlackMarket (7, uiblackmarketdialog.cpp:154)
+        var notices = new System.Collections.Generic.List<string>();
+        var gate = new TalkUiGate
+        {
+            DialogLimited = _ => false,
+            ContentShutdown = s.IsShutdown,
+            Notice = notices.Add,
+        };
+        s.Apply(new ushort[] { TalkUiGate.StoreContent, TalkUiGate.BlackMarketContent });
+        Assert.That(gate.Start(0x4e47), Is.False);
+        Assert.That(gate.Start(0x4e97), Is.False);
+        Assert.That(notices, Is.EqualTo(new[]
+        {
+            Ms2.Formats.Text.CommonStringIds.Key(TalkUiGate.ShutdownNotice),
+            Ms2.Formats.Text.CommonStringIds.Key(TalkUiGate.ShutdownNotice),
+        }));
+        s.Clear();
+        Assert.That(gate.Start(0x4e47), Is.True);
+        Assert.That(gate.Start(0x4e97), Is.True);
+
+        // InventoryController.MergeShutdown (0x39, uiinventorydialog.cpp:922)
+        var inv = new InventoryController { MergeShutdown = () => s.IsShutdown(0x39) };
+        Assert.That(inv.MergeShutdown(), Is.False);
+        s.Apply(new ushort[] { 0x39 });
+        Assert.That(inv.MergeShutdown(), Is.True);
+        s.Clear();
+        Assert.That(inv.MergeShutdown(), Is.False);
+
+        // SkillUseCheck ContentShutdown36 (0x36, mypc.cpp:2494) on mainType 17
+        var skillXml = System.Xml.Linq.XElement.Parse("<skill id=\"1001\"><basic mainType=\"17\"/><level value=\"1\"/></skill>");
+        var skillData = Ms2.Ui.Skills.SkillData.Load(skillXml, (e, n, _) => System.Linq.Enumerable.ToList(e.Elements(n)));
+        var rec = new Ms2.Ui.Skills.CastRecord { Skill = skillData, Level = skillData.GetLevelData(1) };
+        s.Apply(new ushort[] { 0x36 });
+        Assert.That(Ms2.Ui.Skills.SkillUseCheck.Check(rec, new Ms2.Ui.Skills.UseCheckWorld { ContentShutdown36 = s.IsShutdown(0x36) }, out _),
+            Is.EqualTo(Ms2.Ui.Skills.SkillUseCheck.Result.ShutdownRefused));
+        s.Clear();
+        Assert.That(Ms2.Ui.Skills.SkillUseCheck.Check(rec, new Ms2.Ui.Skills.UseCheckWorld { ContentShutdown36 = s.IsShutdown(0x36) }, out _),
+            Is.EqualTo(Ms2.Ui.Skills.SkillUseCheck.Result.Ok));
+    }
 }
