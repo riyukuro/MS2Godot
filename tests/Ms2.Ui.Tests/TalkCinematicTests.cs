@@ -347,6 +347,26 @@ public class TalkCinematicTests
     }
 
     /// <summary>
+    /// After the take-boat page unloaded the window (UITalkCinematic::vfunc_3, m_nLoaded = 0), the server's mode 2 reply is shown in
+    /// that window (FUN_141b204d0, uitalkcinematic.cpp:1542-1560 -> ShowCurrentPage :1636): ShowPage returns 0 and the talk ends with
+    /// NpcTalk 0. Only modes 8 and 9 (ReloadScript, :1570) open the window again.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void AModeTwoReplyAfterTheTakeBoatPageEndsTheTalkInsteadOfShowingAPage()
+    {
+        var (h, c, p, rt) = Load(new() { Script = "All aboard?" }, 14);
+        bool ended = false;
+        c.SendEnd += () => ended = true;
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That(c.IsLoaded, Is.False, "the take-boat page unloaded the window");
+        bool shown = c.OnServerPage(new() { Script = "Next page" }, 4);
+        Assert.That(shown, Is.False, "ShowPage returns 0 with m_nLoaded 0");
+        Assert.That(ended, Is.True, "NpcTalk mode 0");
+        Assert.That(c.Talking, Is.False);
+    }
+
+    /// <summary>
     /// Every boat npc (environment kind 82, the Maple2 server's GetButton gives its job talk set 14) through the take-boat page:
     /// UITalkManager::FindTalkScript's job talk (flag 1, GetNpcPickTalk(npc, 1)) has a first page, which shows with the 0x669
     /// button and whose next leaves for the field's sub scene, then sends mode 2 and TakeBoat with that npc

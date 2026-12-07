@@ -1001,14 +1001,14 @@ public sealed partial class NpcTalk : Node
                     return;
                 }
             case NpcTalkMessage.Next n:
-                LivePage(n.Flags, n.QuestId, n.ScriptId, n.Page, n.ButtonSet);
+                LivePage(n.Flags, n.QuestId, n.ScriptId, n.Page, n.ButtonSet, reload: false);
                 return;
             case NpcTalkMessage.Reload r:
-                LivePage(r.Flags, r.QuestId, r.ScriptId, r.Page, r.ButtonSet);
+                LivePage(r.Flags, r.QuestId, r.ScriptId, r.Page, r.ButtonSet, reload: true);
                 return;
             case NpcTalkMessage.ReloadNoQuest r:
                 talkQuests.Clear();
-                LivePage(r.Flags, null, r.ScriptId, r.Page, r.ButtonSet);
+                LivePage(r.Flags, null, r.ScriptId, r.Page, r.ButtonSet, reload: true);
                 return;
             case NpcTalkMessage.Close:
                 {
@@ -1061,12 +1061,12 @@ public sealed partial class NpcTalk : Node
     }
 
     /// <summary>
-    /// Modes 2 / 8 / 9 (FUN_141b204d0 @0x141b204d0, ReloadScript): the quest list becomes the packet's id (mode 9 clears it), the
+    /// Modes 2 / 8 / 9 (FUN_141b204d0 @0x141b204d0, ReloadScript; only 8 and 9 open the window again, <paramref name="reload"/>): the quest list becomes the packet's id (mode 9 clears it), the
     /// script is found again and ShowCurrentPage (uitalkcinematic.cpp:1636-1663) shows its page. With no script it opens the npc's
     /// talk ui (not ported, see OnLiveTalk) or returns 0, and the talk ends (SendNpcTalkMode0); a page past the script's end
     /// returns 1: nothing is shown and nothing is sent.
     /// </summary>
-    void LivePage(int newFlags, int? quest, int scriptId, int newPage, int buttonSet)
+    void LivePage(int newFlags, int? quest, int scriptId, int newPage, int buttonSet, bool reload)
     {
         flags = newFlags; page = newPage;
         if (quest is { } q) { talkQuests.Clear(); talkQuests.Add(q); }
@@ -1100,7 +1100,16 @@ public sealed partial class NpcTalk : Node
         }
         if (side == null)
         {
-            OpenWindow(npc, buttonSet, talkQuests.ToList());
+            if (reload) OpenWindow(npc, buttonSet, talkQuests.ToList());     // ReloadScript's SetSubScene(0x6200031) (:1570), modes 8 and 9 only
+            else
+            {
+                // mode 2 (FUN_141b204d0 @0x141b204d0, :1542-1560) shows the page in the window as it is: the take-boat page unloaded
+                // it (UITalkCinematic::vfunc_3, m_nLoaded = 0), ShowPage returns 0 and the talk ends with NpcTalk 0, no window
+                GD.Print($"talk: type {flags} script {scriptId} page {page}: the window is unloaded, the talk ends");
+                liveTalking = null;
+                live.TalkNpcId = 0;
+                live.SendTalk(new NpcTalkEndRequest());
+            }
             return;
         }
         side.Flags = flags;
