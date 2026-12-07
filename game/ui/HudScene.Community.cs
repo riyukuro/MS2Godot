@@ -50,15 +50,15 @@ public partial class HudScene
         else community.Close();
     }
 
-    /// <summary>OnReport (@0x1418fcee0, uicommon.cpp:175-193): plot owner report (CUserReportData type 4, kind 2) when
-    /// standing on another player's plot. STILL-OPEN: UIReportDialog's type-4 house-plot report is not ported.</summary>
+    /// <summary>OnReport (@0x1418fcee0, uicommon.cpp:310-328): plot owner report (CUserReportData type 4, kind 2) when
+    /// standing on another player's plot -> CClientPlatformBase::vfunc_48 (ms2clientplatformbase.cpp:366-402) calls
+    /// UIReportDialog::FUN_141ab9c50(owner, name, 0, 0) and opens UIReportDialog.</summary>
     bool ReportCurrentPlotOwner()
     {
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return false;
         long owner = live.CubeMap?.Owner ?? 0;
-        if (owner == 0 || owner == live.OwnAccountId) return false;
-        NotApplied.Print($"minimap: OnReport plot owner {owner} (CUserReportData type 4): not ported (STILL-OPEN)");
-        return false;
+        if (!MinimapController.IsPlotReportable(owner, live.OwnAccountId)) return false;
+        return OpenReportRealEstate(owner, live.CubeMap?.Name ?? "");
     }
 
     BuddyBook CommunityBook() => Ms2Godot.Net.LiveSession.Instance is { } live ? live.Buddies : (offlineBuddies ??= new BuddyBook());

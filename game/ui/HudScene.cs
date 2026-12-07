@@ -1650,7 +1650,8 @@ public partial class HudScene : Node, IUiStageHost
         c.WorldMap += ToggleWorldMap;       // OnWorldMap (uiminimapentity.cpp:1253): ToggleDialog(0x4e42)
         c.MorePlayers += ToggleCommunityFromMinimap;    // OnMorePlayers (uiminimapentity.cpp:1256-1263): SetTab(0) if closed, ToggleDialog(0x4e4d)
         c.PopupMenu += (x, y, charId) => EnsurePopupMenu().OpenForFieldPlayerById(x, y, charId, hudModel.Player);   // OnPopupMenu (:1282-1292)
-        c.Report = ReportCurrentPlotOwner;              // OnReport (:1301-1302, uicommon.cpp:175-193)
+        c.ReportVisible = live != null && Ms2.Ui.Hud.MinimapController.IsPlotReportable(live.CubeMap?.Owner ?? 0, live.OwnAccountId); // BuildUIData (uiminimapentity.cpp:3467-3470)
+        c.Report = ReportCurrentPlotOwner;              // OnReport (:1301-1302, uicommon.cpp:310-328)
         try { MinimapMarks(fc, c); }
         catch (Exception e) { GD.PushWarning("minimap marks: " + e.Message); }
         try { MinimapNpcs(fc, c, model); }

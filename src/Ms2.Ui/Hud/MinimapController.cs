@@ -587,8 +587,20 @@ public sealed partial class MinimapController : UiController
 
     /// <summary>m_1fa: when set, OnPopupMenu does nothing (uiminimapentity.cpp:1283).</summary>
     public bool PopupDisabled;
-    /// <summary>Whether the house report button is visible in BuildUIData.</summary>
+    /// <summary>Whether the house report button is visible in BuildUIData (uiminimapentity.cpp:3467-3470: owner != 0 &amp;&amp; owner != ownAccountId).</summary>
     public bool ReportVisible;
+    /// <summary>UIMinimapDialog::BuildUIData (uiminimapentity.cpp:3468-3470) &amp; OnReport (uicommon.cpp:312-315): a plot is
+    /// reportable when its owner account id is non-zero and differs from the local account id.</summary>
+    public static bool IsPlotReportable(long ownerAccountId, long ownAccountId) => ownerAccountId != 0 && ownerAccountId != ownAccountId;
+
+    /// <summary>Updates <see cref="ReportVisible"/> and re-runs <see cref="BuildUIData"/> when the movie is loaded so the
+    /// house report button reflects a late LoadUgcMap / UgcMapHomeSet update.</summary>
+    public void SetReportVisible(bool visible)
+    {
+        if (ReportVisible == visible) return;
+        ReportVisible = visible;
+        if (Host?.Entity != null) BuildUIData();
+    }
     /// <summary>OnToggleMode (uiminimapentity.cpp:1239-1245, FUN_141a458d0 -> vfunc_63): fired after Minimize changes.</summary>
     public event Action<bool> ToggleModeChanged;
     /// <summary>OnCheckIcon (uiminimapentity.cpp:1264-1273): fired after a known m_showAttrs entry changes.</summary>
@@ -597,7 +609,7 @@ public sealed partial class MinimapController : UiController
     public event Action MorePlayers;
     /// <summary>OnPopupMenu (uiminimapentity.cpp:1282-1292, ShowPlayerMenu @0x141a45790 :2589-2600): (x, y, characterId).</summary>
     public event Action<float, float, long> PopupMenu;
-    /// <summary>OnReport (uiminimapentity.cpp:1301-1302, uicommon.cpp:175-193): returns true when plot-owner report opened.</summary>
+    /// <summary>OnReport (uiminimapentity.cpp:1301-1302, uicommon.cpp:310-328): returns true when plot-owner report opened.</summary>
     public Func<bool> Report;
 
     /// <summary>BuildField (uiminimapentity.cpp:2697): removeField, then createFieldEntity(0, image name).</summary>
@@ -968,7 +980,7 @@ public sealed partial class MinimapController : UiController
                     PopupMenu?.Invoke((float)Num(args[0]), (float)Num(args[1]), charId);
                 return true;
             case "OnReport":
-                // uiminimapentity.cpp:1301-1302 -> OnReport() (uicommon.cpp:175-193)
+                // uiminimapentity.cpp:1301-1302 -> OnReport() (uicommon.cpp:310-328)
                 return Report?.Invoke() ?? false;
         }
         return false;

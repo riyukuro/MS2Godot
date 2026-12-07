@@ -3,6 +3,8 @@ using Ms2.Avm2.Flash;
 using Ms2.Formats.Model;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
 
@@ -217,5 +219,61 @@ public sealed class MinimapCallbacksAndTooltipsTests
         var pingTip = pingFn(new object[] { "tooltip" }) as AsObject;
         Assert.That(pingTip, Is.Not.Null);
         Assert.That(Rt.ToString(host.Get(pingTip, "text")), Is.EqualTo("Scout"));
+    }
+
+    [Test]
+    [GameData]
+    public void MinimapReportVisibleAndOnReportOpensRealEstateReportDialog()
+    {
+        // BuildUIData (uiminimapentity.cpp:3467-3470) & OnReport (uicommon.cpp:310-328): owner != 0 && owner != ownAccountId
+        Assert.That(MinimapController.IsPlotReportable(0, 100), Is.False);
+        Assert.That(MinimapController.IsPlotReportable(100, 100), Is.False);
+        Assert.That(MinimapController.IsPlotReportable(200, 100), Is.True);
+
+        var sent = new List<IOutPacket>();
+        var boxes = new List<MessageBoxData>();
+        ReportDialogController opened = null;
+        var c = new MinimapController
+        {
+            ImageName = "map/minimap/02000001.dds",
+            LocalPlayer = () => (default, 0f, false),
+            Viewport = View,
+            ReportVisible = false,
+        };
+        var (host, model) = OpenMinimap(c);
+        c.Report = () =>
+        {
+            if (!MinimapController.IsPlotReportable(200, 100)) return false;
+            var r = new ReportDialogController
+            {
+                Common = id => "t" + id,
+                Send = sent.Add,
+                ShowBox = boxes.Add,
+                NextBox = () => { },
+            };
+            r.SetRealEstateTarget(200, "NeighborPlot", 0, 0);
+            var (_, rp) = srcBySet.Value.Open(r.Movie, rt => rt.Budget = 20_000_000);
+            rp.StageW = 1280; rp.StageH = 720;
+            rp.Translate = k => k.TrimStart('$');
+            var rhost = new UiHost(rp, r, model);
+            Assert.That(rhost.Load(), Is.True);
+            opened = r;
+            return true;
+        };
+
+        // ReportVisible starts false and flips to true on SetReportVisible (late UgcMapHomeSet update)
+        Assert.That(c.ReportVisible, Is.False);
+        c.SetReportVisible(true);
+        Assert.That(c.ReportVisible, Is.True);
+
+        // Clicking OnReport opens UIReportDialog targeting the real estate plot and sends ReportKind.RealEstate
+        Assert.That(c.OnCallback("OnReport", Array.Empty<object>()), Is.True);
+        Assert.That(opened, Is.Not.Null);
+        Assert.That(opened.Mode, Is.EqualTo("OnSelectRealStatePage"));
+        Assert.That(opened.OnCallback("onReport", new object[] { "OnSelectRealStateItem", 1, "bad plot", true, false, false, false, false }), Is.True);
+        Assert.That(boxes, Has.Count.EqualTo(1));
+        opened.OnMessageBox(null, 0, "report");
+        var req = sent.OfType<ReportRequest>().Single();
+        Assert.That((req.Kind, req.Target, req.Id, req.PageArg1, req.PageArg2), Is.EqualTo((ReportKind.RealEstate, "NeighborPlot", 200L, 0, 0)));
     }
 }

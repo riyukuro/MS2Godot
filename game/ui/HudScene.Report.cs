@@ -22,9 +22,9 @@ public partial class HudScene
     /// <summary>CClientPlatformBase::vfunc_48 (@0x140c75e70, ms2clientplatformbase.cpp:366-402): returns when the report
     /// dialog is already open (FUN_141924630() == 1); otherwise applies the target for cases 0/1/2/3/4/7, opens the dialog
     /// (FUN_141924680) and plays PlaySystemSound("PremiumShop_ReportSiren").</summary>
-    void OpenReport(UserReportData data)
+    bool OpenReport(UserReportData data)
     {
-        if (data == null || ReportOpen) return;
+        if (data == null || ReportOpen) return false;
         if (reportMovie != null) { reportMovie.Host.Unload(); reportMovie.QueueFree(); reportMovie = null; }
         var c = new ReportDialogController
         {
@@ -36,7 +36,7 @@ public partial class HudScene
             },
             Buddies = CommunityBook(),
         };
-        if (!c.ApplyReport(data)) return;
+        if (!c.ApplyReport(data)) return false;
         c.SystemNotice += text => SystemNoticeText(text);
         c.Unloaded += () => { reportMovie?.Host.Unload(); reportMovie?.QueueFree(); reportMovie = null; };
         report = c;
@@ -44,7 +44,13 @@ public partial class HudScene
         GD.Print($"report: load={reportMovie.Loaded} type={data.Type} target={data.Target}");
         uiRoot.AddChild(reportMovie);
         FieldAudio.Instance?.PlayUi(ReportDialogController.SirenSound);
+        return true;
     }
+
+    /// <summary>OnReport (uicommon.cpp:310-328) -> CClientPlatformBase::vfunc_48 (ms2clientplatformbase.cpp:366-402):
+    /// UIReportDialog::FUN_141ab9c50(owner, name, 0, 0) for another player's house plot.</summary>
+    bool OpenReportRealEstate(long ownerAccountId, string name)
+        => OpenReport(UserReportData.RealEstate(ownerAccountId, name ?? "", 0, 0));
 
     /// <summary>ReportProduct (@0x140ec1340, uimeratmarketcommon.cpp:1223-1256): refuses own product with common notice 0x8ae,
     /// else opens the design item report (case 3).</summary>
