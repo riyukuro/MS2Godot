@@ -71,19 +71,18 @@ public sealed partial class BannerImageService : Node
             }
         }
         activeRequests.Clear();
-        lock (EngineCalls.Gate)
+        decodeGate.Cancel(leavingTree, EngineCalls.Gate, () =>
         {
-            if (leavingTree) dropped = true;
             if (!EngineCalls.Closed)
             {
                 foreach (var d in decoding) { d.Into.Image?.Dispose(); d.Into.Image = null; }
             }
-        }
+        });
         decoding.Clear();
         SetProcess(false);
     }
 
-    bool dropped;
+    readonly BannerDecodeGate decodeGate = new();
     readonly List<HttpRequest> activeRequests = new();
     sealed class Decoded { public Image Image; }
     readonly List<(System.Threading.Tasks.Task Work, Decoded Into, Action<Image> Then)> decoding = new();
@@ -132,17 +131,14 @@ public sealed partial class BannerImageService : Node
         catch (Exception) { return null; }
     }
 
-    void DecodeOffThread(string path, Decoded into)
+    void DecodeOffThread(string path, int gen, Decoded into)
     {
         var bytes = ReadCapped(path);
         if (bytes == null) return;
         var kind = PictureKind(bytes);
         if (kind == UgcImageInfo.Kind.None) return;
-        lock (EngineCalls.Gate)
-        {
-            if (dropped || EngineCalls.Closed) return;
-            into.Image = Decode(bytes, kind);
-        }
+        decodeGate.TryDecode(gen, EngineCalls.Gate, static () => EngineCalls.Closed,
+            () => Decode(bytes, kind), img => into.Image = img);
     }
 
     static UgcImageInfo.Kind PictureKind(byte[] bytes) =>
@@ -175,12 +171,18 @@ public sealed partial class BannerImageService : Node
             BodySizeLimit = BannerImages.MaxDownloadSize,
             UseThreads = true,
         };
+        int gen = decodeGate.Current(EngineCalls.Gate);
         activeRequests.Add(http);
         AddChild(http);
         http.RequestCompleted += (result, code, _, _) =>
         {
             activeRequests.Remove(http);
             http.QueueFree();
+            if (decodeGate.IsStale(gen, EngineCalls.Gate) || !IsInstanceValid(this) || !IsInsideTree())
+            {
+                if (FileAccess.FileExists(part)) DirAccess.RemoveAbsolute(part);
+                return;
+            }
             if (result != (long)HttpRequest.Result.Success || code != 200 || !FileAccess.FileExists(part))
             {
                 Finish(null);
@@ -188,7 +190,7 @@ public sealed partial class BannerImageService : Node
             }
             string g = ProjectSettings.GlobalizePath(part);
             var into = new Decoded();
-            decoding.Add((System.Threading.Tasks.Task.Run(() => DecodeOffThread(g, into)), into, Finish));
+            decoding.Add((System.Threading.Tasks.Task.Run(() => DecodeOffThread(g, gen, into)), into, Finish));
             SetProcess(true);
         };
         if (http.Request(url) != Error.Ok)
@@ -200,6 +202,12 @@ public sealed partial class BannerImageService : Node
 
         void Finish(Image img)
         {
+            if (decodeGate.IsStale(gen, EngineCalls.Gate) || !IsInstanceValid(this) || !IsInsideTree())
+            {
+                img?.Dispose();
+                if (FileAccess.FileExists(part)) DirAccess.RemoveAbsolute(part);
+                return;
+            }
             bool ok = img != null && DirAccess.RenameAbsolute(part, Dir + name) == Error.Ok;
             if (ok) textures.Set(name, ImageTexture.CreateFromImage(img));
             img?.Dispose();

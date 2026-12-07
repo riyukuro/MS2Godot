@@ -104,10 +104,10 @@ public sealed class BannerImages
         return "";
     }
 
-    /// <summary>Reports completion of a requested download; raises <see cref="Ready"/> on success.</summary>
+    /// <summary>Reports completion of a requested download; raises <see cref="Ready"/> on success only if still in-flight (not cleared by logout).</summary>
     public void Completed(int kind, string url, bool ok)
     {
-        inFlight.Remove((kind, url));
+        if (!inFlight.Remove((kind, url))) return;
         if (ok)
         {
             string path = BannerPath(url);
@@ -117,4 +117,53 @@ public sealed class BannerImages
 
     /// <summary>Releases all in-flight tracking on logout.</summary>
     public void Clear() => inFlight.Clear();
+}
+
+/// <summary>
+/// Generation gate coordinating off-thread image decodes with logout (<c>CancelAndDrop(leavingTree: false)</c>) and
+/// tree exit (<c>CancelAndDrop(leavingTree: true)</c>) under a caller-supplied lock (e.g. <c>EngineCalls.Gate</c>).
+/// Ensures a worker that finishes reading bytes after logout never allocates or leaks a decoded image wrapper.
+/// </summary>
+public sealed class BannerDecodeGate
+{
+    int generation;
+    bool dropped;
+
+    /// <summary>Reads the current decode generation under <paramref name="gate"/>.</summary>
+    public int Current(object gate)
+    {
+        lock (gate) return generation;
+    }
+
+    /// <summary>Returns true when <paramref name="gen"/> is stale or the gate has been permanently dropped.</summary>
+    public bool IsStale(int gen, object gate)
+    {
+        lock (gate) return dropped || gen != generation;
+    }
+
+    /// <summary>Advances the generation, optionally marks dropped, and runs <paramref name="disposeQueued"/> under <paramref name="gate"/>.</summary>
+    public void Cancel(bool permanent, object gate, Action disposeQueued)
+    {
+        lock (gate)
+        {
+            generation++;
+            if (permanent) dropped = true;
+            disposeQueued?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="decode"/> under <paramref name="gate"/> only if <paramref name="gen"/> is still current,
+    /// not dropped, and <paramref name="closed"/> returns false. Returns false without calling <paramref name="decode"/>
+    /// when stale or closed.
+    /// </summary>
+    public bool TryDecode<T>(int gen, object gate, Func<bool> closed, Func<T> decode, Action<T> store)
+    {
+        lock (gate)
+        {
+            if (dropped || closed() || gen != generation) return false;
+            store(decode());
+            return true;
+        }
+    }
 }

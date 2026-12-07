@@ -59,6 +59,65 @@ public sealed class BannerAdvertisingTests
 
         images.Clear();
         Assert.That(images.InFlightCount, Is.EqualTo(0));
+
+        // Stale completion after logout (Clear) must not raise Ready
+        int readyBefore = ready.Count;
+        images.Completed(0xcd, "https://cdn.example.com/b1.png", true);
+        Assert.That(ready.Count, Is.EqualTo(readyBefore));
+    }
+
+    [Test]
+    public void BannerDecodeGate_PreventsImageLeaksAcrossLogoutRace()
+    {
+        var decodeGate = new BannerDecodeGate();
+        var engineGate = new object();
+        int liveImages = 0;
+
+        for (int iter = 0; iter < 50; iter++)
+        {
+            int gen = decodeGate.Current(engineGate);
+            object stored = null;
+            using var workerStarted = new System.Threading.ManualResetEventSlim(false);
+            using var allowDecode = new System.Threading.ManualResetEventSlim(false);
+
+            var work = System.Threading.Tasks.Task.Run(() =>
+            {
+                workerStarted.Set();
+                allowDecode.Wait();
+                decodeGate.TryDecode(gen, engineGate, static () => false, () =>
+                {
+                    System.Threading.Interlocked.Increment(ref liveImages);
+                    return new object();
+                }, img => stored = img);
+            });
+
+            workerStarted.Wait();
+            // Logout races with the worker still in ReadCapped (leavingTree: false)
+            decodeGate.Cancel(permanent: false, engineGate, () =>
+            {
+                if (stored != null)
+                {
+                    System.Threading.Interlocked.Decrement(ref liveImages);
+                    stored = null;
+                }
+            });
+            allowDecode.Set();
+            work.Wait();
+            Assert.That(stored, Is.Null, "stale worker must not publish an image after logout");
+        }
+        Assert.That(liveImages, Is.EqualTo(0), "no Image wrapper may leak across logout");
+
+        // Fresh session after non-permanent logout can still decode
+        int nextGen = decodeGate.Current(engineGate);
+        object fresh = null;
+        Assert.That(decodeGate.TryDecode(nextGen, engineGate, static () => false, () => new object(), img => fresh = img), Is.True);
+        Assert.That(fresh, Is.Not.Null);
+
+        // Permanent drop (_ExitTree) blocks even matching generation
+        decodeGate.Cancel(permanent: true, engineGate, null);
+        Assert.That(decodeGate.IsStale(nextGen, engineGate), Is.True);
+        int afterDropGen = decodeGate.Current(engineGate);
+        Assert.That(decodeGate.TryDecode(afterDropGen, engineGate, static () => false, () => new object(), _ => { }), Is.False);
     }
 
     [Test]
