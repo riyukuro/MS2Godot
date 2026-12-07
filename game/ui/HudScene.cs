@@ -2977,7 +2977,11 @@ public partial class HudScene : Node, IUiStageHost
         };
         c.StartCashCall = field =>
         {
-            if (Ms2Godot.Net.LiveSession.Instance is { } live) live.CashCallFeature ??= id => hudModel.IsFeatureEnabled(id);
+            if (Ms2Godot.Net.LiveSession.Instance is { } live)
+            {
+                live.CashCallFeature ??= id => hudModel.IsFeatureEnabled(id);
+                live.CashCallMerats ??= () => hudModel.HasLocalPlayer ? Ms2.Ui.Shop.CurrencyWallet.Merat(hudModel.Player) : 0;
+            }
             Ms2Godot.Net.LiveSession.Instance?.StartCashCall(field);
         };
     }

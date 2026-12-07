@@ -17,8 +17,8 @@ public partial class LiveSession
     /// <summary>
     /// The facts of <see cref="CashCall.Start"/> as far as the port knows them.
     /// FUN_141527160(0x2a) is <see cref="OwnPcState.CanEnterCall"/> on the own state. STILL-OPEN: a FreeAirTaxi game event
-    /// (CGameRule::AddFreeAirTaxiEvent, gameevent.cpp:1065) is read but not kept, so no free air taxi runs; GetMeratBalance and the JP
-    /// region (not this data's).
+    /// (CGameRule::AddFreeAirTaxiEvent, gameevent.cpp:1065) is read but not kept, so no free air taxi runs; the JP region (not this
+    /// data's). GetMeratBalance (cashcallmanager.cpp:124) is <see cref="CashCallMerats"/>.
     /// </summary>
     CashCallFacts CashCallFactsNow(int field)
     {
@@ -40,6 +40,7 @@ public partial class LiveSession
             AirTaxiUid = RecallChecks.FirstByTag(TagRows(items), CashCall.AirTaxiTag),
             AdvancedUid = RecallChecks.FirstByTag(TagRows(items), CashCall.AdvancedAirTaxiTag),
             AdvancedTickets = CashCall.CountByTag(items, CashCall.AdvancedAirTaxiTag),
+            MeratBalance = CashCallMerats?.Invoke() ?? 0,
             MeratAirTaxiPrice = Constants()?.Int("MeratAirTaxiPrice", (int)CashCall.DefaultMeratAirTaxiPrice) ?? CashCall.DefaultMeratAirTaxiPrice,
         };
     }
@@ -92,6 +93,10 @@ public partial class LiveSession
 
     /// <summary>CFeatureManager::IsFeatureEnabled for the cash call (the HUD sets it).</summary>
     public Func<int, bool> CashCallFeature;
+
+    /// <summary>GetMeratBalance for the merat call's price check (cashcallmanager.cpp:124; the HUD sets it). Before, the facts had no
+    /// balance, so the merat air taxi to a field not visited was always refused after the box's yes.</summary>
+    public Func<long> CashCallMerats;
 
     /// <summary>g_143ab2a90.FUN_140a5f7b0(tag, 0) over the bag (<see cref="CashCall.CountByTag"/>).</summary>
     public int TicketCount(int tag) => CashCall.CountByTag(BagItemsByTag(ServerTime), tag);
