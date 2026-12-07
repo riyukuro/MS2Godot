@@ -1810,23 +1810,26 @@ namespace Ms2.Avm2.Flash
         {
             // no listener on the target or its ancestors (the capture and bubble path): nothing would see it (as Send)
             if (t == null || !t.willTrigger(type)) return;
+            // the state goes to the guard as an argument: a lambda capturing the parameters was a closure made on every call,
+            // before the listener test above (the compiler makes it at the method's start), so one per mouse move
+            RT.Guard(type, null, (p: this, t, type, related, delta, button), static s => s.p.SendMouseEv(s.t, s.type, s.related, s.delta, s.button));
+        }
+
+        void SendMouseEv(AsInteractiveObject t, string type, AsObject related, int delta, int button)
+        {
             var (lx, ly) = t.GlobalToLocal(MouseX, MouseY);
-            bool bubbles = type is not ("rollOver" or "rollOut");
-            RT.Guard(type, () =>
+            mouseEventClass ??= RT.GetClass("flash.events.MouseEvent");
+            if (!mouseEventExLooked) { mouseEventExLooked = true; mouseEventExClass = RT.GetClass("scaleform.gfx.MouseEventEx"); }
+            var e = (AsMouseEvent)(mouseEventExClass ?? mouseEventClass).Construct(type);
+            e.bubbles = type is not ("rollOver" or "rollOut"); e.cancelable = false;
+            e.localX = lx; e.localY = ly; e.StageX = MouseX; e.StageY = MouseY; e.buttonDown = MouseDown; e.relatedObject = related; e.delta = delta; e.ButtonIdx = button;
+            e.altKey = AltKeyDown; e.ctrlKey = CtrlKeyDown; e.shiftKey = ShiftKeyDown;       // the event's KeysState (GetKeyModifiers)
+            if (mouseEventExClass != null)
             {
-                mouseEventClass ??= RT.GetClass("flash.events.MouseEvent");
-                if (!mouseEventExLooked) { mouseEventExLooked = true; mouseEventExClass = RT.GetClass("scaleform.gfx.MouseEventEx"); }
-                var e = (AsMouseEvent)(mouseEventExClass ?? mouseEventClass).Construct(type);
-                e.bubbles = bubbles; e.cancelable = false;
-                e.localX = lx; e.localY = ly; e.StageX = MouseX; e.StageY = MouseY; e.buttonDown = MouseDown; e.relatedObject = related; e.delta = delta; e.ButtonIdx = button;
-                e.altKey = AltKeyDown; e.ctrlKey = CtrlKeyDown; e.shiftKey = ShiftKeyDown;       // the event's KeysState (GetKeyModifiers)
-                if (mouseEventExClass != null)
-                {
-                    RT.SetProperty(e, Name.Public("mouseIdx"), Rt.Box(0));
-                    RT.SetProperty(e, Name.Public("buttonIdx"), Rt.Box(button));
-                }
-                t.Dispatch(e);
-            });
+                RT.SetProperty(e, Name.Public("mouseIdx"), Rt.Box(0));
+                RT.SetProperty(e, Name.Public("buttonIdx"), Rt.Box(button));
+            }
+            t.Dispatch(e);
         }
 
         /// <summary>

@@ -63,6 +63,24 @@ public class StageSnapshotAllocTests
     }
 
     [Test]
+    public void MouseMovesOverTheSameSpriteAllocateNothing()
+    {
+        // a move that changes no target sends only mouseMove; with no listener that is nothing at all (the event test
+        // returned at once, but the event's closure was made at the method's start: 72 B per move)
+        var (rt, p) = Empty();
+        var leaf = Sprite(rt);
+        leaf.graphics.beginFill(0xffffff); leaf.graphics.drawRect(0, 0, 40, 40);
+        p.Stage.addChild(leaf);
+        const int n = 100;
+        void Moves() { for (int i = 0; i < n; i++) { p.MouseMove(5 + (i & 7), 10); p.MouseMove(30, 5 + (i & 7)); p.MouseMove(200 + (i & 7), 200); } }
+        Moves();
+        long bytes = Alloc.Least(Moves);
+        TestContext.WriteLine($"{3 * n} mouse moves, two over the sprite and one off it (a target change each way): {bytes} B");
+        Assert.That(rt.Errors, Is.Empty);
+        Assert.That(bytes, Is.Zero);
+    }
+
+    [Test]
     public void AChildAddedOrRemovedByAListenerDoesNotChangeTheWalk()
     {
         var (rt, p) = Empty();
@@ -92,7 +110,7 @@ public class StageSnapshotAllocTests
         Assert.That(rt.Errors, Is.Empty);
     }
 
-    // Release: 0 B per cycle (1896 B when each level copied its children with ToList) and 720 B per move (808 B with a
-    // new List for the rollOver chain)
-    const long MaxCycleBytes = 100, MaxHoverBytes = 780;
+    // Release: 0 B per cycle (1896 B when each level copied its children with ToList) and 0 B per move (808 B with a
+    // new List for the rollOver chain, 720 B while each mouse event made a closure before its listener test)
+    const long MaxCycleBytes = 100, MaxHoverBytes = 100;
 }
