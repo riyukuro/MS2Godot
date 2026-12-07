@@ -69,7 +69,7 @@ public partial class FootstepSounds : Node
             if (clip == null) continue;
             if (!decoded.TryGetValue(clip.Name, out var sound))
             {
-                var pcm = SafeDecode.Decode(clip);
+                var pcm = PlayDecodes.Decode(clip, "footstep");
                 decoded[clip.Name] = sound = pcm == null ? default : (new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format16Bits, Stereo = pcm.Channels == 2, MixRate = pcm.Rate, Data = pcm.ToBytes() }, Player3DOutput.Channels(pcm));
             }
             var wav = sound.Wav;

@@ -29,6 +29,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     {
         // close the pool side first: a decode that finishes after this point makes no engine call (see poolGate)
         lock (poolGate) poolClosed = true;
+        PlayDecodes.Report("field leave");
         CarryMusic();
         UnchainAll();
         if (Instance == this) Instance = null;
@@ -1560,7 +1561,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         var key = (clip.Name, clip.Event?.FadeIn ?? 0, clip.Loops);
         if (!keep || !decoded.TryGetValue(key, out var sound))
         {
-            var pcm = SafeDecode.Decode(clip);
+            var pcm = PlayDecodes.Decode(clip, keep ? "3d" : "3d once");
             sound = pcm == null ? default : (EventStream(pcm, clip), Player3DOutput.Channels(pcm));   // a looping event loops until stopped
             if (keep) decoded[key] = sound;
         }

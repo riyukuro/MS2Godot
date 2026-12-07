@@ -26,7 +26,9 @@ public sealed class SoundClip
     }
 
     /// <summary>The clip's <see cref="Mp3"/> is <paramref name="s"/>'s payload in <paramref name="bank"/>, read when first asked for.</summary>
-    internal void PayloadFrom(Fsb5 bank, FsbSample s) { mp3 = null; payloadBank = bank; payloadSample = s; }
+    internal void PayloadFrom(Fsb5 bank, FsbSample s) { mp3 = null; payloadBank = bank; payloadSample = s; BankFile = bank.FileName; }
+    /// <summary>The file name of the bank the clip's payload is in (null for a clip made from its mp3 alone).</summary>
+    public string BankFile { get; private set; }
     public int Frequency;
     public int Channels;
     public double Seconds;

@@ -23,7 +23,7 @@ public partial class FieldAudio
     {
         key ??= path;
         if (library?.ResolveEvent(path) is not { } clip) return 0;
-        var pcm = SafeDecode.Decode(clip);
+        var pcm = PlayDecodes.Decode(clip, "ui handle");
         if (pcm == null) return 0;
         var player = new AudioStreamPlayer { Stream = EventStream(pcm, clip), VolumeDb = Mathf.LinearToDb(clip.Volume), Bus = SoundBuses.Of(clip.Category) };
         AddChild(player);

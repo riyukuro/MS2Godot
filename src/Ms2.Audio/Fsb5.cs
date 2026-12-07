@@ -27,6 +27,8 @@ public sealed class Fsb5
     static readonly int[] Rates = { 4000, 8000, 11000, 11025, 16000, 22050, 24000, 32000, 44100, 48000, 96000 };
 
     public string Path { get; }
+    /// <summary>The bank's file name (MS2Sound_Mob.fsb, ...).</summary>
+    public string FileName { get; }
     public int Mode { get; private set; }
     public IReadOnlyList<FsbSample> Samples => samples;
     FsbSample[] samples;
@@ -35,6 +37,7 @@ public sealed class Fsb5
     public Fsb5(string path)
     {
         Path = path;
+        FileName = System.IO.Path.GetFileName(path);
         using var f = File.OpenRead(path);
         var r = new BinaryReader(f);
         if (Encoding.ASCII.GetString(r.ReadBytes(4)) != "FSB5") throw new InvalidDataException("not an FSB5 file: " + path);

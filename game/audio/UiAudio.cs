@@ -137,13 +137,13 @@ public partial class UiAudio : Node
             var key = (clip.Name, clip.Event?.FadeIn ?? 0, clip.Loops);
             if (!streams.TryGetValue(key, out wav))
             {
-                var pcm = SafeDecode.Decode(clip);
+                var pcm = PlayDecodes.Decode(clip, "ui");
                 streams[key] = wav = pcm == null ? null : FieldAudio.EventStream(pcm, clip);
             }
         }
         else
         {
-            var pcm = SafeDecode.Decode(clip);
+            var pcm = PlayDecodes.Decode(clip, "ui once");
             wav = pcm == null ? null : FieldAudio.EventStream(pcm, clip);
         }
         if (wav == null) return null;
