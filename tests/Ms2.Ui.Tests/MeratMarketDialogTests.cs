@@ -1213,6 +1213,66 @@ public partial class MeratMarketDialogTests
         Assert.That(selTip, Is.Not.Null);
     }
 
+    /// <summary>CMeratMarketMan::OnRandomCouponPick (@0x140d5e970, meratmarketman.cpp:2581, mode 0x72) updates the
+    /// held type 7 (payback) / type 8 (discount) product, computes GetPaybackPrice / GetSellDayText, drives
+    /// UIRandomCoupon (SetProduct + SetPick), and onButtonShow calls UIMeratMarketDialog::OnProductSelected.</summary>
+    [Test, GameData]
+    public void RandomCouponPickUpdatesProductDrivesCouponAndRefreshesMarketRow()
+    {
+        var (_, model) = Tables();
+        var picks = new List<(int Mode, int A, int Coupon, string Text, MeratProduct Product)>();
+        var coupon = new RandomCouponController { PlaySound = _ => { } };
+        var market = new MeratMarketDialogController
+        {
+            Categories = ShopCategoryTable.Of(packs),
+            OpenRandomCouponPick = (mode, a, kind, text, prod) =>
+            {
+                picks.Add((mode, a, kind, text, prod));
+                coupon.SetProduct(prod);
+                coupon.SetPick(mode, a, kind, text);
+            },
+        };
+        coupon.ProductSelected = p => { if (p is MeratProduct mp) market.OnProductSelected(mp); };
+        Load(market, model);
+
+        var p7 = new MeratProduct
+        {
+            Kind = 0, Key = new MeratKey(7001, 0),
+            Premium = new MeratPremiumProduct { Id = 7001, Type = 7, ItemId = 11400003, Grade = 1, Currency = 1, Price = 1000, SalePrice = 800, JobFlags = 0xfff },
+        };
+        var p8 = new MeratProduct
+        {
+            Kind = 0, Key = new MeratKey(8001, 0),
+            Premium = new MeratPremiumProduct { Id = 8001, Type = 8, ItemId = 11400003, Grade = 1, Currency = 1, Price = 1000, SalePrice = 1000, JobFlags = 0xfff },
+        };
+        var p2 = new MeratProduct
+        {
+            Kind = 0, Key = new MeratKey(2001, 0),
+            Premium = new MeratPremiumProduct { Id = 2001, Type = 2, ItemId = 11400003, Grade = 1, Currency = 1, Price = 500, SalePrice = 500, JobFlags = 0xfff },
+        };
+        market.Held.Apply(new MeretMarketBrowse { Mode = 0x65, Page = 0, Products = new List<MeratProduct> { p7, p8, p2 } });
+        market.Held.RandomPickArrived += market.OnRandomCouponPick;
+
+        // Type 7 payback: SalePrice=800, Rate=25 => payback = 200, mode 1
+        market.Held.Apply(new MeretMarketBrowse { Mode = 0x72, RandomPick = new MeratRandomPick(7001, 1, 25, 2, 1700000000) });
+        Assert.That(picks, Has.Count.EqualTo(1));
+        Assert.That((picks[0].Mode, picks[0].A, picks[0].Coupon), Is.EqualTo((1, 200, 2)));
+        Assert.That((p7.Premium.RandomSale, p7.Premium.RandomRate, p7.Premium.RandomCount), Is.EqualTo((1, 25, 2)));
+        Assert.That(coupon.Product, Is.SameAs(p7));
+        Assert.DoesNotThrow(() => coupon.OnCallback("onButtonShow", Array.Empty<object>()));
+        Assert.That(coupon.ButtonShown, Is.True);
+
+        // Type 8 discount: mode 2 with raw rate 35
+        market.Held.Apply(new MeretMarketBrowse { Mode = 0x72, RandomPick = new MeratRandomPick(8001, 1, 35, 3, 1700000000) });
+        Assert.That(picks, Has.Count.EqualTo(2));
+        Assert.That((picks[1].Mode, picks[1].A, picks[1].Coupon), Is.EqualTo((2, 35, 3)));
+        Assert.That(coupon.Product, Is.SameAs(p8));
+
+        // Non-7/8 product ignored
+        market.Held.Apply(new MeretMarketBrowse { Mode = 0x72, RandomPick = new MeratRandomPick(2001, 1, 10, 1, 1700000000) });
+        Assert.That(picks, Has.Count.EqualTo(2));
+    }
+
     [Test, GameData]
     public void FreeRelistSendsNineByteMode13IdRequest()
     {

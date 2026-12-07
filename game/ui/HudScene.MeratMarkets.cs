@@ -89,6 +89,7 @@ public partial class HudScene
             RequireAchieveTooltipText = (id, grade) => achieveTexts?.RequireText(id, grade) ?? "",
             PcBangGrade = () => live?.Me.User?.PcBangGrade ?? 0,
             SendChatCommand = cmd => live?.SendChat(new Ms2.Net.Packets.UserChatRequest(0, cmd, "", 0)),
+            OpenRandomCouponPick = (mode, a, coupon, text, prod) => OpenRandomCoupon(mode, a, coupon, text, prod),
             BringDialogToFront = () => { if (meratMarketMovie != null) uiRoot.MoveChild(meratMarketMovie, -1); },
             DeferRenderTargetLoad = true,
         };
@@ -101,6 +102,7 @@ public partial class HudScene
         Action<int, int, int, int, bool> searchArrived = null;
         Action<MeratBasketEntry, int> basketAdded = null;
         Action<int> basketRemoved = null;
+        Action<MeratRandomPick> randomPick = null;
         if (live != null)
         {
             c.BookMarkCount = () => live.MeratHeld.BookMarkCount;
@@ -137,6 +139,7 @@ public partial class HudScene
             searchArrived = (page, first, last, total, end) => { if (!c.IsClosed) c.ShowSearchPage(page, first, last, total, end); };
             basketAdded = (e, idx) => { if (!c.IsClosed) c.OnBasketAdded(e, idx); };
             basketRemoved = idx => { if (!c.IsClosed) c.OnBasketRemoved(idx); };
+            randomPick = pick => { if (!c.IsClosed) c.OnRandomCouponPick(pick); };
             live.MeratHeld.ListsArrived += lists;
             live.MeratHeld.Registered += registered;
             live.MeratHeld.Removed += removed;
@@ -153,6 +156,7 @@ public partial class HudScene
             live.MeratHeld.SearchResultArrived += searchArrived;
             live.MeratHeld.BasketAdded += basketAdded;
             live.MeratHeld.BasketRemoved += basketRemoved;
+            live.MeratHeld.RandomPickArrived += randomPick;
         }
         c.ShowHelperMark = on => gameMenu?.SetEventMark(on);
         c.CloseRegisterDialog = () => { if (meratRegister is { IsClosed: false }) meratRegister.Close(); };
@@ -186,6 +190,7 @@ public partial class HudScene
                 live.MeratHeld.SearchResultArrived -= searchArrived;
                 live.MeratHeld.BasketAdded -= basketAdded;
                 live.MeratHeld.BasketRemoved -= basketRemoved;
+                live.MeratHeld.RandomPickArrived -= randomPick;
                 // OnDialogClosed(0x4ec1) (meratmarketman.cpp:1602): the page lists cleared and the pending buys finished
                 live.MeratHeld.ClearLists();
                 liveShop?.Purchases.MarketClosed();

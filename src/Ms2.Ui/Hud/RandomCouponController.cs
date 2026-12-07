@@ -7,8 +7,6 @@ namespace Ms2.Ui.Hud;
 /// product (SetProduct); the movie's setPaybackPick / setSalePick play it (OnLoadComplete @0x140bfe650); "onButtonShow" gives the
 /// picked product to the market's OnProductSelected, "onHide" hides it (vfunc_3: ResetPick). Esc plays the movie's "playClose" once
 /// its button is shown (vfunc_13 @0x140bfe930).
-/// STILL-OPEN: the market's own opener (UIMeratMarketDialog::OnRandomCouponPick, the consumer of the market's random pick packet,
-/// is not ported) and OnProductSelected.
 /// </summary>
 public sealed class RandomCouponController : UiController
 {

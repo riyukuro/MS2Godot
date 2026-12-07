@@ -966,6 +966,50 @@ public sealed partial class MeratMarketDialogController
         }
     }
 
+    /// <summary>Opens UIRandomCoupon (0x4f99) with (mode, value, couponKind, sellDayText, product) from mode 0x72
+    /// (CMeratMarketMan::OnRandomCouponPick, meratmarketman.cpp:2581).</summary>
+    public Action<int, int, int, string, MeratProduct> OpenRandomCouponPick;
+
+    /// <summary>CMeratMarketMan::OnRandomCouponPick (@0x140d5e970, meratmarketman.cpp:2581, mode 0x72): updates the
+    /// held type 7 (payback) or type 8 (discount) product and hands it to UIRandomCoupon.</summary>
+    public void OnRandomCouponPick(MeratRandomPick pick)
+    {
+        if (pick == null || Held == null) return;
+        var product = Held.FindProduct(new MeratKey(pick.ProductId, 0));
+        if (product == null || product.Kind != 0 || product.Premium is not { Type: 7 or 8 } prem) return;
+        prem.RandomSale = pick.Sale;
+        prem.RandomRate = pick.Rate;
+        prem.RandomCount = pick.Count;
+        prem.RandomSaleDay = pick.SaleDay;
+        string sellDay = FormatRandomSellDay(prem.RandomSaleDay);
+        if (prem.Type == 7)
+        {
+            long payback = ComputePaybackPrice(prem.SalePrice, prem.RandomRate);
+            OpenRandomCouponPick?.Invoke(1, (int)payback, pick.Count, sellDay, product);
+        }
+        else
+        {
+            OpenRandomCouponPick?.Invoke(2, pick.Rate, pick.Count, sellDay, product);
+        }
+    }
+
+    /// <summary>CDBPremiumProduct::GetPaybackPrice (@0x1406a0270) / FUN_1406a6150 (meratmarketbasketinfo.cpp:871,2683).</summary>
+    public static long ComputePaybackPrice(long salePrice, int rate)
+    {
+        if (salePrice <= 0 || rate <= 0) return 0;
+        long pct = Math.Min((long)rate, 100L);
+        return salePrice * pct / 100;
+    }
+
+    /// <summary>CDBPremiumProduct::GetSellDayText (@0x1406a02c0, meratmarketbasketinfo.cpp:881).</summary>
+    string FormatRandomSellDay(long saleDay)
+    {
+        if (saleDay == 0) return "";
+        var tm = Ms2.Net.MsTime.LocalTm(saleDay);
+        string fmt = CommonKey("s_meratmarket_tooltip_sell_day");
+        return string.IsNullOrEmpty(fmt) ? "" : ClientFormat.Format(fmt, tm.Year, tm.Month, tm.Day);
+    }
+
     /// <summary>OnProductSelected (@0x14130ea00, uimeratmarketdialog.cpp:6335): called by UIRandomCoupon onButtonShow.</summary>
     public void OnProductSelected(MeratProduct p)
     {
