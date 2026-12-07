@@ -587,20 +587,22 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
 
     void ShowTerms() => ShowTermsBox(0, Text(0x9da), Text(0x9db), OnTermsAnswer);
 
-    /// <summary>FUN_141319100 (@0x141319100): yes sends the request.</summary>
+    /// <summary>FUN_141319100 (@0x141319100): yes sends the request once (consumes pending request so double-click cannot resend).</summary>
     bool OnTermsAnswer(int button, MessageBoxData box)
     {
-        if (button == 0 && request != null) SendRegisterRequest();
+        var pending = request;
+        request = null;
+        if (button == 0 && pending != null) SendRegisterRequest(pending);
         return true;
     }
 
     /// <summary>SendRegisterRequest (@0x14131aa90): the fee is checked once more and becomes the request's price. A resale goes
     /// through SendMeretMarketMode18 (meratmarketman.cpp:495-504), which finds the held product by its ugc id and sends that
     /// product's own uid; no held product, no send.</summary>
-    void SendRegisterRequest()
+    void SendRegisterRequest(MeratAddProduct pending)
     {
-        if (!FeeAllowed(request.Enabled, true, out long f)) return;
-        var final = request with { Price = f };
+        if (!FeeAllowed(pending.Enabled, true, out long f)) return;
+        var final = pending with { Price = f };
         if (resale)
         {
             if (FindProduct(new MeratKey(0, final.Product)) is not { Ugc: { } u }) return;

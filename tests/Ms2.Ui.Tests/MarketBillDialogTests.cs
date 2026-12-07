@@ -133,4 +133,39 @@ public class MarketBillDialogTests
         Assert.That(Ms2.Avm2.Rt.ToBoolean(withGift.Host.Get(withGift.Host.Child("m_btnGift"), "visible")), Is.True,
             "Gift button must be visible when Param.Gift is true");
     }
+
+    [GameData]
+    [Test]
+    public void DoubleClickOnBuyOrGiftSendsOnlyOnce()
+    {
+        var buyRig = new Rig();
+        buyRig.C.OnCallback("onClickBuy", Array.Empty<object>());
+        buyRig.C.OnCallback("onClickBuy", Array.Empty<object>());
+        Assert.That(buyRig.Bought, Is.EqualTo(1), "second buy click during close tween must not repeat");
+
+        var giftRig = new Rig();
+        giftRig.C.OnCallback("onClickGiftOk", new object[] { "Friend", "hi" });
+        giftRig.C.OnCallback("onClickGiftOk", new object[] { "Friend", "hi" });
+        Assert.That(giftRig.Gifts, Is.EqualTo(new[] { "Friend|hi" }), "second gift click during close tween must not repeat");
+    }
+
+    [GameData]
+    [Test]
+    public void ClicksDuringExternalCloseTweenAreIgnored()
+    {
+        var buyRig = new Rig();
+        buyRig.C.Close();
+        Assert.That(buyRig.C.IsClosed, Is.False);
+        buyRig.C.OnCallback("onClickBuy", Array.Empty<object>());
+        buyRig.C.OnCallback("onClickGiftOk", new object[] { "Friend", "hi" });
+        Assert.That(buyRig.Bought, Is.EqualTo(0), "buy click during external close tween must not send");
+        Assert.That(buyRig.Gifts, Is.Empty, "gift click during external close tween must not send");
+
+        int cancelled = 0;
+        var cancelRig = new Rig(1, p => { p.Type = 4; p.Cancel = _ => cancelled++; });
+        cancelRig.C.Close();
+        Assert.That(cancelRig.C.IsClosed, Is.False);
+        cancelRig.C.OnCallback("onClickBuy", Array.Empty<object>());
+        Assert.That(cancelled, Is.EqualTo(0), "basket cancel click during external close tween must not fire");
+    }
 }

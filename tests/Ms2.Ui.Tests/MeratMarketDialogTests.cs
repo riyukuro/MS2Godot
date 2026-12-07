@@ -1922,4 +1922,76 @@ public partial class MeratMarketDialogTests
         Assert.That(c.AvatarSkinColor, Is.Null);
         Assert.That(c.AvatarPose, Is.EqualTo(0));
     }
+
+    /// <summary>
+    /// Money/confirm paths send only after confirm and never repeat on double-click of the confirm box:
+    /// UIMeratMarketRegisterDialog::FUN_141319100 (@0x141319100) and UIMeratMarketDialog MyShop cancel/relist/remove confirms.
+    /// </summary>
+    [Test, GameData]
+    public void RegisterAndMyShopConfirmCallbacksDoNotRepeatOnDoubleClick()
+    {
+        var (_, model) = Tables();
+        var item = Ms2.Ui.Items.Item.Create(new Ms2.Ui.Items.ItemData { Id = 11000000, Type = 0x16 }, 0);
+        item.Uid = 77;
+        var (reg, _, regSent, terms) = Register(model, item);
+        reg.OnCallback("onClickRegister", RegisterArgs(reg, 77));
+        Assert.That(regSent, Is.Empty, "must not send before terms confirm");
+        Assert.That(terms(), Is.Not.Null);
+        terms()(0, null);
+        terms()(0, null);
+        Assert.That(regSent.OfType<MeretMarketAddProductRequest>().Count(), Is.EqualTo(1),
+            "double-clicking OK on register terms box must send only once");
+
+        // Cancel on terms box sends nothing even if followed by a stray OK
+        regSent.Clear();
+        reg.OnCallback("onClickRegister", RegisterArgs(reg, 77));
+        terms()(1, null);
+        terms()(0, null);
+        Assert.That(regSent, Is.Empty, "cancelling register terms must consume pending request");
+
+        // MyShop cancel sale (0x0f), free relist (0x13), and remove sale (0x0e) confirm boxes
+        var marketSent = new List<IOutPacket>();
+        var marketBoxes = new List<MessageBoxData>();
+        var market = new MeratMarketDialogController
+        {
+            Categories = ShopCategoryTable.Of(packs),
+            Send = marketSent.Add,
+            ShowData = marketBoxes.Add,
+        };
+        Load(market, model);
+        market.ChangeTab(4);
+        var selling = new MeratProduct
+        {
+            Kind = 1,
+            Key = new MeratKey(0, 501),
+            Ugc = new MeratUgcProduct { Uid = 501, State = 2, ItemId = 11000000 },
+        };
+        var expired = new MeratProduct
+        {
+            Kind = 1,
+            Key = new MeratKey(0, 502),
+            Ugc = new MeratUgcProduct { Uid = 502, State = 3, SellKind = 3, ItemId = 11000000 },
+        };
+        market.Held.Apply(new MeretMarketBrowse { Mode = 0x0b, Products = new List<MeratProduct> { selling, expired } });
+        marketSent.Clear();
+
+        market.OnCallback("onClickStopSale", new object[] { "U_501", 0 });
+        Assert.That(marketSent, Is.Empty);
+        var cancelBox = marketBoxes.Last();
+        cancelBox.Callback(0, cancelBox);
+        cancelBox.Callback(0, cancelBox);
+        Assert.That(marketSent.OfType<MeretMarketProductRequest>().Count(p => p.Mode == 0x0f), Is.EqualTo(1));
+
+        market.OnCallback("onClickReSale", new object[] { "U_502" });
+        var relistBox = marketBoxes.Last();
+        relistBox.Callback(0, relistBox);
+        relistBox.Callback(0, relistBox);
+        Assert.That(marketSent.OfType<MeretMarketIdRequest>().Count(p => p.Mode == 0x13), Is.EqualTo(1));
+
+        market.OnCallback("onClickRemove", new object[] { "U_502", 1 });
+        var removeBox = marketBoxes.Last();
+        removeBox.Callback(0, removeBox);
+        removeBox.Callback(0, removeBox);
+        Assert.That(marketSent.OfType<MeretMarketProductRequest>().Count(p => p.Mode == 0x0e), Is.EqualTo(1));
+    }
 }

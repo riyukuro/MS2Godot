@@ -257,31 +257,37 @@ public sealed class MarketBillDialogController : ModalDialogController
 
     static string Str(object v) => v == null || v is Undefined ? "" : Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
-    /// <summary>onClickBuy: the basket mode cancels; a blocked buy shows the block notice; else m_dgBuy and the close.</summary>
+    /// <summary>onClickBuy: the basket mode cancels; a blocked buy shows the block notice; else m_dgBuy once and close.</summary>
     public void ClickBuy()
     {
-        if (Param == null) return;
+        if (IsClosed || CloseAsked || Param == null) return;
         if (Mode == 4) { Cancel(); return; }
         if (BuyBlocked() is { } blocked) { Notice(blocked); return; }
-        Param.Buy?.Invoke(Param, Prices);
+        var p = Param;
+        Param = null;
+        p.Buy?.Invoke(p, Prices);
         Close();
     }
 
-    /// <summary>Cancel (the basket's onClickBuy): m_dgCancel, then the close.</summary>
+    /// <summary>Cancel (the basket's onClickBuy): m_dgCancel once, then the close.</summary>
     public void Cancel()
     {
-        if (Param == null) return;
-        Param.Cancel?.Invoke(Param);
+        if (IsClosed || CloseAsked || Param == null) return;
+        var p = Param;
+        Param = null;
+        p.Cancel?.Invoke(p);
         Close();
     }
 
-    /// <summary>onClickGiftOk: an empty name is the notice 0xa6d, the own name 0xa6e; else m_dgGift and the close.</summary>
+    /// <summary>onClickGiftOk: an empty name is the notice 0xa6d, the own name 0xa6e; else m_dgGift once and close.</summary>
     public void ClickGiftOk(string name, string message)
     {
-        if (Param == null) return;
+        if (IsClosed || CloseAsked || Param == null) return;
         if (name.Length == 0) { Notice(TextId?.Invoke(0xa6d) ?? ""); return; }
         if (string.Equals(name, PlayerName(), StringComparison.OrdinalIgnoreCase)) { Notice(TextId?.Invoke(0xa6e) ?? ""); return; }
-        Param.GiftBuy?.Invoke(Param, Prices, name, message);
+        var p = Param;
+        Param = null;
+        p.GiftBuy?.Invoke(p, Prices, name, message);
         Close();
     }
 

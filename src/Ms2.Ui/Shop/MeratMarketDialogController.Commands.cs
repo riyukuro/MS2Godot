@@ -575,8 +575,11 @@ public sealed partial class MeratMarketDialogController
         string oid = Rt.ToString(args[0]) ?? "";
         var key = MeratMarketRows.ParseKey(oid);
         if (Held.Find(key) is not { Ugc.State: 2 }) return;
+        bool answered = false;
         ShowData(MessageBoxQueue.CreateWithCallback(Common(0xa2b), 1, (btn, _) =>
         {
+            if (answered) return true;
+            answered = true;
             if (btn == 0 && Held.Find(key) is { Ugc: { } u }) Send(new MeretMarketProductRequest(0x0f, key, u.Uid));
             return true;
         }));
@@ -591,8 +594,11 @@ public sealed partial class MeratMarketDialogController
         if (BlockedAction(0x21) is { } blocked) { Notice(blocked); return; }
         if (u.SellKind == 3)
         {
+            bool answered = false;
             ShowData(MessageBoxQueue.CreateWithCallback(Common(0xa37), 1, (btn, _) =>
             {
+                if (answered) return true;
+                answered = true;
                 // CMeratMarketMan::SendMeretMarketMode19 (@0x140d54960, meratmarketman.cpp:513-524): u8 0x13 + i64 listing uid (9 bytes)
                 if (btn == 0 && Held.Find(key) is { Ugc: { } cur }) Send(new MeretMarketIdRequest(0x13, cur.Uid));
                 return true;
@@ -612,8 +618,11 @@ public sealed partial class MeratMarketDialogController
         var key = MeratMarketRows.ParseKey(oid);
         if (Held.Find(key) is not { Ugc: { } u }) return;
         if (u.State == 2) { ShowData(MessageBoxQueue.Create(0, Common(0xa03), null, "")); return; }
+        bool answered = false;
         ShowData(MessageBoxQueue.CreateWithCallback(Common(0xa2c), 1, (btn, _) =>
         {
+            if (answered) return true;
+            answered = true;
             if (btn == 0 && Held.Find(key) is { Ugc: { } cur }) Send(new MeretMarketProductRequest(0x0e, key, cur.Uid));
             return true;
         }));
