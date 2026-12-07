@@ -31,7 +31,7 @@ public sealed class PremiumProduct {
     public int BuyLimitMax;
     int Field90;             // u8
     public int MinLevel, MaxLevel;    // i16
-    public int JobMask;
+    public int JobMask = 0xfff;     // CDBPremiumProduct::Reset (meratmarketbasketinfo.cpp:325)
     public int ItemId;
     public int Grade;               // u8
     public int ItemCount, ItemDays, ItemBonus;

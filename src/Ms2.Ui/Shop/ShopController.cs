@@ -179,6 +179,10 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
     public Func<int, int> GuildNpcLevel = _ => 0;
     /// <summary>Fame alliance grade (alliance != 0) or general fame grade (alliance == 0: max over alliances 1..9, GetGeneralFameGrade @0x1409312b0, uishopdialog.cpp:3619-3622).</summary>
     public Func<int, int> FameGradeOf = _ => 0;
+    /// <summary>PC::FUN_141658f10 (pc.cpp:1820): the local player's PC bang grade for FUN_140ebfe30 (uimeratmarketcommon.cpp:874).</summary>
+    public Func<int> PcBangGrade = () => 0;
+    /// <summary>CFeatureManager::GetLevelCap (uimeratmarketcommon.cpp:842): the upper bound when MaxLevel is 0.</summary>
+    public Func<int> LevelCap = () => 99;
 
     /// <summary>FUN_140931250 (alliance != 0) or GetGeneralFameGrade (@0x1409312b0, unit_14092f420_accountsessionstate.cpp:958:
     /// maximum grade over alliances 1..9) for uishopdialog.cpp:3619-3622.</summary>
@@ -248,6 +252,7 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         GuildMemberChampionshipScore = () => me?.Invoke()?.User?.Name is { } name && guilds?.Invoke()?.FindMemberByName(name) is { } m ? m.Fe0 : null;
         GuildNpcLevel = npcId => guilds?.Invoke()?.NpcLevel(npcId) ?? 0;
         FameGradeOf = alliance => ResolveFameGrade(fame?.Invoke(), fameTable ?? Model?.Tables.Fame, alliance);
+        PcBangGrade = () => me?.Invoke()?.User?.PcBangGrade ?? 0;
         IsSummonedPet = uid => uid != 0 && me?.Invoke()?.Pet is { } pet && pet.Uid == uid;
         PlayingScoreUid = playingScoreUid ?? (() => 0);
         HasAchieve = (id, grade) => achieves?.Invoke()?.Find(id) is { } a && a.StartGrade > grade;
@@ -1289,9 +1294,8 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
     /// <summary>
     /// The confirm callback of the bill (FUN_140ebded0 / FUN_140ebef60, uimeratmarketcommon.cpp:543 / :685): the payment map must be
     /// payable (FUN_140ebc590: a lack notice per currency, nothing sent), a buy (not a gift) needs the bag room per tab (FUN_140ebcc20,
-    /// message 0xa01) and each product CanBuyPremiumProduct (meratmarketman.cpp:1745: level, achievement, sold out; a product with a
-    /// job limit or a PC bang level is refused as STILL-OPEN data, the premium product's selling and event period likewise when set).
-    /// Nothing is queued unless every check passes.
+    /// message 0xa01) and each product CanBuyPremiumProduct (meratmarketman.cpp:1745: job, level, PC bang, achievement, sold out,
+    /// selling window, event period). Nothing is queued unless every check passes.
     /// </summary>
     void QueueMeratBuys(MarketBillParam pa, bool gift, string name, string message)
     {
@@ -1346,31 +1350,59 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         return true;
     }
 
-    /// <summary>CMeratMarketMan::CanBuyPremiumProduct (:1745) with its notices; false for what the client data here cannot decide.</summary>
+    /// <summary>CMeratMarketMan::CanBuyPremiumProduct (@0x140d5b280, meratmarketman.cpp:1745) with its notices:
+    /// IsJobAllowed (uimeratmarketcommon.cpp:899), IsLevelAllowed (:830), PC bang grade (FUN_140ebfe30, :867),
+    /// achievement (FUN_140ebfb90, :814), and sold-out / selling window / event period (:1756).</summary>
     bool CanBuyMerat(PremiumProduct p)
     {
-        if (p.JobMask != 0 || p.PcBangLevel != 0) return false;                         // IsJobAllowed / PC bang level: STILL-OPEN
-        if (p.StartDate != 0 || p.EndDate != 0 || p.EventStart != 0 || p.EventEnd != 0) return false;   // IsSelling / IsEventPeriod: STILL-OPEN
-        int level = Pc.Level;
-        if (level != 0 && ((ushort)p.MinLevel != 0 || (ushort)p.MaxLevel != 0))             // IsLevelAllowed (:830)
+        if (Model == null || !Model.HasLocalPlayer) return false;
+        // IsJobAllowed (uimeratmarketcommon.cpp:899, CheckJobLimit @0x1406a59f0 meratmarketbasketinfo.cpp:2584)
+        if ((p.JobMask & MeratProductRules.JobBit(Pc.JobGroup)) == 0)
         {
-            int min = (ushort)p.MinLevel == 0 ? 1 : (ushort)p.MinLevel, max = (ushort)p.MaxLevel;
-            if (level < min || (max != 0 && max < level))
+            var jobNames = new List<string>();
+            for (int i = 0; i < 12; i++)                                                  // FUN_140222a70 (unit_1402226b0_featureenumhelpers.cpp:136)
+            {
+                if ((p.JobMask & (1 << i)) == 0) continue;
+                int groupId = i == 0 ? 1 : i * 10;
+                int subJob = Model.Tables.Skills?.Jobs?.GetSubJob1(groupId) ?? 0;
+                string jName = Model.Tables.StringTableText(6, subJob);
+                if (!string.IsNullOrEmpty(jName)) jobNames.Add(jName);
+            }
+            SystemNotice?.Invoke(Common("s_meratmarket_error_buy_limit_job_detail", string.Join(", ", jobNames)));
+            return false;
+        }
+        int level = Pc.Level;
+        if (level != 0 && ((ushort)p.MinLevel != 0 || (ushort)p.MaxLevel != 0))           // IsLevelAllowed (uimeratmarketcommon.cpp:830)
+        {
+            int min = (ushort)p.MinLevel == 0 ? 1 : (ushort)p.MinLevel;
+            int maxRaw = (ushort)p.MaxLevel;
+            int max = maxRaw == 0 ? LevelCap() : maxRaw;
+            if (level < min || max < level)
             {
                 string key = "s_meratmarket_error_buy_limit_";
-                SystemNotice?.Invoke((ushort)p.MinLevel > 0 && max > 0
-                    ? (min == max ? Common(key + "level_only", min) : Common(key + "level_range", min, max))
-                    : (ushort)p.MinLevel > 0 ? Common(key + "level_min", min) : Common(key + "level_max", max));
+                SystemNotice?.Invoke((ushort)p.MinLevel > 0 && maxRaw > 0
+                    ? (min == maxRaw ? Common(key + "level_only", min) : Common(key + "level_range", min, maxRaw))
+                    : (ushort)p.MinLevel > 0 ? Common(key + "level_min", min) : Common(key + "level_max", maxRaw));
                 return false;
             }
         }
-        if (p.AchieveId != 0 && !HasAchieve(p.AchieveId, p.AchieveGrade))                // FUN_140ebfb90
+        if (p.PcBangLevel != 0)                                                           // FUN_140ebfe30 (uimeratmarketcommon.cpp:867)
+        {
+            int grade = PcBangGrade();
+            if (grade == 0) { SystemNotice?.Invoke(Common("s_meratmarket_error_buy_not_pcbang")); return false; }
+            if (p.PcBangLevel > grade) { SystemNotice?.Invoke(Common("s_meratmarket_error_buy_low_pcbang_level")); return false; }
+        }
+        if (p.AchieveId != 0 && !HasAchieve(p.AchieveId, p.AchieveGrade))                 // FUN_140ebfb90 (uimeratmarketcommon.cpp:814)
         {
             SystemNotice?.Invoke(Common(0x5c, TaggedAchieveTitle(p.AchieveId, p.AchieveGrade, Common(0x308))));
             return false;
         }
+        long now = ServerTime();
+        bool selling = (p.StartDate == 0 && p.EndDate == 0) || (now >= p.StartDate && now <= p.EndDate);
+        bool eventPeriod = !(p.EventStart == 0 && p.EventEnd == 0) && now >= p.EventStart && now <= p.EventEnd && !selling;
         if (MeratBuyLimitReached(p) || (p.Type == 3 && p.LimitCount != 0 && p.SoldCount >= p.LimitCount)
-            || (p.Type == 6 && p.LimitCount != 0 && p.HomeSoldCount >= p.LimitCount))
+            || (p.Type == 6 && p.LimitCount != 0 && p.HomeSoldCount >= p.LimitCount)
+            || !selling || eventPeriod)
         {
             SystemNotice?.Invoke(Common(0xa17));
             return false;

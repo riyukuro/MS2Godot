@@ -358,6 +358,7 @@ public class ShopTests
     {
         Packs();
         var model = NewModel();
+        model.Player.JobGroup = 20;
         var (h, c) = Load(model);
         var ok = new PremiumProduct { Id = 7101, Type = 2, ItemId = 11400003, Grade = 1, Currency = 1, Price = 500, SalePrice = 400 };
         var full = new PremiumProduct { Id = 7102, Type = 1, ItemId = 11300001, Currency = 1, Price = 100, SalePrice = 100, BuyLimit = 1, BuyLimitMax = 1, BuyCount = 1 };
@@ -409,6 +410,7 @@ public class ShopTests
     {
         Packs();
         var model = NewModel();
+        model.Player.JobGroup = 20;
         var (h, c) = Load(model);
         prem ??= new PremiumProduct { Id = 7201, Type = 2, ItemId = 11400003, Grade = 1, Currency = 1, Price = 500, SalePrice = 400 };
         c.ReadMeratStart(1);
@@ -1997,5 +1999,58 @@ public class ShopTests
         Assert.That(c.CheckGuildNpc(npcOk, true), Is.True, "guild NPC kind 6 level 3 passes");
         Assert.That(c.CheckGuildNpc(npcHigh, true), Is.False, "guild NPC kind 6 level 4 refused");
         Assert.That(notices.Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    [GameData]
+    public void CanBuyMeratChecksJobMaskPcBangGradeAndSaleDatesLikeClient()
+    {
+        // Matching job bit (Knight = 10 -> bit 2), PC bang grade 2, and inside sale window all pass
+        var okPrem = new PremiumProduct
+        {
+            Id = 7401, Type = 2, ItemId = 11400003, Grade = 1, Currency = 1, Price = 500, SalePrice = 400,
+            JobMask = 2, PcBangLevel = 2, StartDate = 1000, EndDate = 2000, EventStart = 500, EventEnd = 999,
+        };
+        var (c, _, model, bill, sent, notices, _) = MeratBill(okPrem, s => { s.ServerTime = () => 1500; s.PcBangGrade = () => 2; });
+        model.Player.JobGroup = 10;
+        bill.Buy(bill, new Dictionary<int, long>());
+        Assert.That(sent.Count, Is.EqualTo(1), "matching job, PC bang grade and sale date send one buy packet");
+        Assert.That(notices, Is.Empty);
+
+        // Wrong job bit: refused with s_meratmarket_error_buy_limit_job_detail and nothing sent
+        (c, _, model, bill, sent, notices, _) = MeratBill(
+            new PremiumProduct { Id = 7402, Type = 2, ItemId = 11400003, Currency = 1, Price = 500, SalePrice = 400, JobMask = 2 });
+        model.Player.JobGroup = 20;
+        bill.Buy(bill, new Dictionary<int, long>());
+        Assert.That(sent, Is.Empty);
+        Assert.That(notices.Count, Is.EqualTo(1));
+
+        // PC bang grade 0 -> s_meratmarket_error_buy_not_pcbang; grade 1 < 2 -> s_meratmarket_error_buy_low_pcbang_level
+        foreach (var (grade, key) in new[] { (0, "s_meratmarket_error_buy_not_pcbang"), (1, "s_meratmarket_error_buy_low_pcbang_level") })
+        {
+            (c, _, model, bill, sent, notices, _) = MeratBill(
+                new PremiumProduct { Id = 7403, Type = 2, ItemId = 11400003, Currency = 1, Price = 500, SalePrice = 400, PcBangLevel = 2 },
+                s => s.PcBangGrade = () => grade);
+            bill.Buy(bill, new Dictionary<int, long>());
+            Assert.That(sent, Is.Empty, $"pcBang grade {grade} sends nothing");
+            Assert.That(notices, Is.EqualTo(new[] { model.Tables.Common(key) }));
+        }
+
+        // Outside selling window (before StartDate or after EndDate) and during EventPeriod -> notice 0xa17 and nothing sent
+        foreach (long now in new[] { 999L, 2001L })
+        {
+            (c, _, model, bill, sent, notices, _) = MeratBill(
+                new PremiumProduct { Id = 7404, Type = 2, ItemId = 11400003, Currency = 1, Price = 500, SalePrice = 400, StartDate = 1000, EndDate = 2000 },
+                s => s.ServerTime = () => now);
+            bill.Buy(bill, new Dictionary<int, long>());
+            Assert.That(sent, Is.Empty, $"server time {now} outside [1000..2000] sends nothing");
+            Assert.That(notices, Is.EqualTo(new[] { model.Tables.Common(0xa17) }));
+        }
+        (c, _, model, bill, sent, notices, _) = MeratBill(
+            new PremiumProduct { Id = 7405, Type = 2, ItemId = 11400003, Currency = 1, Price = 500, SalePrice = 400, StartDate = 2000, EndDate = 3000, EventStart = 1000, EventEnd = 1999 },
+            s => s.ServerTime = () => 1500);
+        bill.Buy(bill, new Dictionary<int, long>());
+        Assert.That(sent, Is.Empty, "event period before sale start sends nothing");
+        Assert.That(notices, Is.EqualTo(new[] { model.Tables.Common(0xa17) }));
     }
 }
