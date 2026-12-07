@@ -112,7 +112,7 @@ public static class MoveConfig
 
     // CMouseController: arrival when the distance grows and is under 75, give up after 15 of growth; the obstacle
     // ray (75 up, 50 ahead) every 100 ms
-    public const float MouseArrive = 75f, MouseGiveUp = 15f, MouseProbeUp = 75f, MouseProbeLen = 50f, MouseProbeEvery = 0.1f;
+    public const float MouseArrive = Ms2.Ui.ClickWalkTracker.ArriveDist, MouseGiveUp = Ms2.Ui.ClickWalkTracker.GiveUpGrowth, MouseProbeUp = 75f, MouseProbeLen = 50f, MouseProbeEvery = 0.1f;
 
     // PCBase::FUN_141675ed0: standing on an entity whose PropCollisionGroup is 8 = water (swim state)
     public const int WaterGroup = 8;

@@ -35,7 +35,8 @@ public partial class MouseMove : Node
     /// <summary>m_vDir (SetClickPoint @0x140ad4000): the target mirrored through the player where the move started, on the
     /// ground plane; the give-up distance is measured to it while the own buffs confuse (<see cref="Ms2.Ui.ConfusionMove"/>).</summary>
     Vector3 mirrored;
-    float lastDist, growth, probeT;
+    Ms2.Ui.ClickWalkTracker walk;
+    float probeT;
     // m_spCurrent: the kept pick and what its vfunc_3 compares
     Ms2.Ui.MousePick pick;
     World.FieldNpcs.Placed clickedNpc;    // CMouseInteractNpc m_nNpcId
@@ -270,8 +271,7 @@ public partial class MouseMove : Node
         // direction, so the old walk ends (the click is inside the 75 arrive ring)
         if (d.LengthSquared() < 1f) { Stop(); return; }
         dir = d.Normalized();
-        lastDist = 0;
-        growth = 0;
+        walk.Reset();
         probeT = 0;
     }
 
@@ -302,18 +302,8 @@ public partial class MouseMove : Node
         var d = (confused ? mirrored : target) - player.GlobalPosition;
         d.Y = 0;
         float dist = d.Length();
-        // FUN_140ad3040 (mousecontroller.cpp:724-757): cube mode 1 ends a click walk (m_nMode 2); the distance grows against a
-        // last distance that is not 0 (the first tick after a click only records it); the growth counts in every state but 6
-        // (jump) and starts again from 0 whenever the distance does not grow
-        if (player.Craft.CubeMode1) { Stop(); return; }
-        if (dist > lastDist && lastDist != 0f)
-        {
-            if (dist < MoveConfig.MouseArrive) { Stop(); return; }
-            if (player.State != Player.MoveState.Jump) growth += dist - lastDist;
-            if (growth > MoveConfig.MouseGiveUp) { Stop(); return; }
-        }
-        else growth = 0;
-        lastDist = dist;
+        // FUN_140ad3040 (mousecontroller.cpp:724-757), Ms2.Ui.ClickWalkTracker: cube mode 1, arriving and the growing distance end the walk
+        if (walk.Step(dist, player.Craft.CubeMode1, player.State == Player.MoveState.Jump)) { Stop(); return; }
         probeT += (float)delta;
         if (probeT >= MoveConfig.MouseProbeEvery && player.State is Player.MoveState.Walk or Player.MoveState.Idle && !player.JumpLimit.Applies())
         {
