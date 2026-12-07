@@ -381,6 +381,8 @@ public partial class HudScene : Node, IUiStageHost
         unwatchEventWidgets = null;
         unwatchItemMerge?.Invoke();
         unwatchItemMerge = null;
+        unwatchPhotoStudio?.Invoke();
+        unwatchPhotoStudio = null;
         unwatchItemRemake?.Invoke();
         unwatchItemRemake = null;
         unwatchItemSocketSystem?.Invoke();
@@ -637,6 +639,7 @@ public partial class HudScene : Node, IUiStageHost
         if (unwatchEventField == null) EventFieldPane();
         if (unwatchSidePopup == null) SidePopupPane();
         if (unwatchDuelBar == null) NpcDuelHpBarPane();
+        if (unwatchPhotoStudio == null) WatchPhotoStudio();
         MessageBoxLayer.Ensure(this);       // the client's one message box layer (CUIService::CreateAllDialogs)
         BindBoxAnswers();
         TooltipLayer.Ensure(this);          // and its one tooltip movie (GFxManager LoadTooltipMovie)

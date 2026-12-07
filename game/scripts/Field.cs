@@ -125,6 +125,11 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     public Func<bool> InCubeMode;
     /// <summary>An object's place in MS2 axes, or null when it is not in the field (WorldService::FindObjectById).</summary>
     public Func<int, System.Numerics.Vector3?> ObjectPosition;
+    World.FieldWeather fieldWeather;
+    string defaultMapEffectId;
+    PackSet weatherPacks;
+    ModelBuilder weatherBuilder;
+    IReadOnlyList<FieldEntity> weatherEntities;
     /// <summary>An object's MS2 position and facing Z rotation in degrees (WorldService::FUN_141bd1200, LocalCamera NPC target).</summary>
     public Func<int, (System.Numerics.Vector3 Position, float RotZ)?> ObjectPose;
     /// <summary>WorldService::FUN_141bd9e60 / FUN_141bda050: fade other PCs and NPCs except skipId for LocalCamera NPC target.</summary>
@@ -292,7 +297,15 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         AddChild(World.FieldEffects.Build(packs, builder, fb.EffectEntities, portalEffects));
         if (fb.PortalsNotFollowing > 0) GD.Print($"MS2Godot portals: {fb.PortalsNotFollowing} without an effect model, drawn by their load IsVisible");
         AddChild(World.FieldEffects.BuildParticles(builder, fb.ParticleEntities, fb.StaticParticleModels));
-        if (World.FieldWeather.Create(packs, builder, fd?.MapEffectId, map.Entities, () => player?.GlobalPosition) is { } weather) AddChild(weather);
+        weatherPacks = packs;
+        weatherBuilder = builder;
+        weatherEntities = map.Entities;
+        defaultMapEffectId = fd?.MapEffectId;
+        if (World.FieldWeather.Create(packs, builder, defaultMapEffectId, weatherEntities, () => player?.GlobalPosition) is { } weather)
+        {
+            fieldWeather = weather;
+            AddChild(weather);
+        }
         if (taxis.Count > 0) AddChild(World.TaxiStations.Start(packs, builder, taxis, taxiField));
         var regionSkills = new World.RegionSkills(packs, builder) { Lease = models };   // WorldService's region skill objects (OnRegionSkill 0x4C)
         AddChild(regionSkills);
@@ -1228,6 +1241,29 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// nothing else of FUN_140b6bd30 needs a port.
     /// </summary>
     public void ApplyHomeCamera(System.Numerics.Vector3 offset, System.Numerics.Vector3 up) => homeCameraPending = (offset, up);
+
+    /// <summary>
+    /// FieldPropertyWeatherCli::vfunc_4/vfunc_5 (fieldpropertycli.cpp:197-199) and CEffectService::FUN_1411a7e80
+    /// (effectservice.cpp:1934-1966): swaps the field's weather sky object to the CommonResource effect XML for
+    /// weather 1..7, or restores the field's default <c>mapEffectId</c> when <paramref name="weather"/> is 0.
+    /// </summary>
+    public void ApplyWeatherProperty(byte weather)
+    {
+        if (fieldWeather != null && GodotObject.IsInstanceValid(fieldWeather))
+        {
+            fieldWeather.QueueFree();
+            fieldWeather = null;
+        }
+        if (weatherPacks == null || weatherBuilder == null) return;
+        string effectId = defaultMapEffectId;
+        if (Ms2.Ui.Hud.FieldProperties.WeatherEffectKey(weather) is { } key)
+            effectId = Ms2.Ui.GameTables.Shared(weatherPacks, GameOptions.StringLanguage).CommonResource(key);
+        if (World.FieldWeather.Create(weatherPacks, weatherBuilder, effectId, weatherEntities, () => player?.GlobalPosition) is { } next)
+        {
+            fieldWeather = next;
+            AddChild(next);
+        }
+    }
 
     /// <summary>The free camera is on (CameraMgr mode 6 is the running mode).</summary>
     public bool FreeCameraOn => freeCameraOn || freeCameraPending;

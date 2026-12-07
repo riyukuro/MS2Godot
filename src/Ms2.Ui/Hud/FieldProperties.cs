@@ -30,8 +30,11 @@ namespace Ms2.Ui.Hud;
 /// Kind 4 holds the own player while it is registered (<see cref="LocksMyPC"/>): its apply adds state flag 0x400 to the local
 /// player and its unapply removes it (FieldPropertyLockMyPCCli::vfunc_4 @0x140b27820 and vfunc_5 @0x140b27860,
 /// fieldpropertycli.cpp:177-191), so PCBase::vfunc_63 is 0 and the move gate (<see cref="MoveGate"/>) is closed.
-/// STILL-OPEN: the other kinds' effects (music concert, photo studio); the sight range's war fog and npc visibility (FUN_141bd6810's rest); the weather's world
-/// effect (CEffectService::FUN_1411a7e80).
+/// Kind 7 sets the field's weather area effect through <see cref="WeatherApplied"/> (FieldPropertyWeatherCli::vfunc_4
+/// @0x140b278d0 and vfunc_5 @0x140b27900, fieldpropertycli.cpp:197-199; CEffectService::FUN_1411a7e80, effectservice.cpp:1934-1966).
+/// Kind 11 opens/closes UIPhotoStudioMenuDialog (0x4f8f) through <see cref="PhotoStudioApplied"/> (FieldPropertyPhotoStudioCli::vfunc_4
+/// @0x140b27d00 and vfunc_5 @0x140b27d30, fieldpropertycli.cpp:248-250).
+/// STILL-OPEN: the sight range's war fog and npc visibility (FUN_141bd6810's rest).
 /// </summary>
 public sealed class FieldProperties
 {
@@ -96,12 +99,26 @@ public sealed class FieldProperties
         }
     }
 
-    /// <summary>The kinds whose apply this port has (each FieldPropertyXCli::vfunc_4 above, fieldpropertycli.cpp): the gravity
-    /// (1), the music concert (2: <see cref="MusicConcertApplied"/>), the hide (3), the lock of the own player (4), the tag symbols (5), the sight range (6), the two lights (8, 9) and the local cameras (10). The others
-    /// are read and kept but do nothing here: the weather (7:
-    /// FieldPropertyWeatherCli::vfunc_4, fieldpropertycli.cpp:197, changes the effect service's weather; <see cref="Weather"/>
-    /// holds the value and nothing applies it yet, FieldWeather's STILL-OPEN) and the photo studio (11).</summary>
-    public static bool Applies(byte kind) => kind is 1 or 2 or 3 or 4 or 5 or 6 or 8 or 9 or 10;
+    /// <summary>The kinds whose apply this port has (each FieldPropertyXCli::vfunc_4 above, fieldpropertycli.cpp): gravity (1),
+    /// music concert (2), hide (3), lock own player (4), tag symbols (5), sight range (6), weather (7), ambient/directional
+    /// lights (8, 9), local cameras (10), and photo studio (11).</summary>
+    public static bool Applies(byte kind) => kind is >= 1 and <= 11;
+
+    /// <summary>
+    /// CEffectService::FUN_1411a7e80 (@0x1411a7e80, effectservice.cpp:1934-1966) CommonResource keys for weather types 1..7
+    /// (commonresource.h:147-153); null for 0 (restore field's default mapEffectId) or any out-of-range value.
+    /// </summary>
+    public static string WeatherEffectKey(byte weather) => weather switch
+    {
+        1 => "EFFECT_WEATHER_SNOW",
+        2 => "EFFECT_WEATHER_HEABY_SNOW",
+        3 => "EFFECT_WEATHER_RAIN",
+        4 => "EFFECT_WEATHER_HEABY_RAIN",
+        5 => "EFFECT_WEATHER_SANDSTORM",
+        6 => "EFFECT_WEATHER_CHERRYBLOSSOM",
+        7 => "EFFECT_WEATHER_LEAF_FALL",
+        _ => null,
+    };
 
     /// <summary>A record's vfunc_4, for the kinds the port applies.</summary>
     void ApplyOne(FieldProperty p)
@@ -112,7 +129,9 @@ public sealed class FieldProperties
         if (p is FieldProperty.HideMyPC) HideMyPCApplied?.Invoke(true);
         if (p is FieldProperty.LockMyPC) LockMyPCApplied?.Invoke(true);
         if (p is FieldProperty.MusicConcert) MusicConcertApplied?.Invoke(true);
+        if (p is FieldProperty.Weather w) WeatherApplied?.Invoke(w.Value);
         if (p is FieldProperty.EnableLocalCamera e) SetLocalCameras(e.Value);
+        if (p is FieldProperty.PhotoStudio) PhotoStudioApplied?.Invoke(true);
     }
 
     /// <summary>A record's vfunc_5, for the kinds the port unapplies (the lights and kind 5 keep FieldProperty's empty one).</summary>
@@ -121,7 +140,9 @@ public sealed class FieldProperties
         if (p is FieldProperty.HideMyPC) HideMyPCApplied?.Invoke(false);
         if (p is FieldProperty.LockMyPC) LockMyPCApplied?.Invoke(false);
         if (p is FieldProperty.MusicConcert) MusicConcertApplied?.Invoke(false);
+        if (p is FieldProperty.Weather) WeatherApplied?.Invoke(0);
         if (p is FieldProperty.EnableLocalCamera) SetLocalCameras(true);
+        if (p is FieldProperty.PhotoStudio) PhotoStudioApplied?.Invoke(false);
     }
 
     /// <summary>CameraMgr::FUN_140aeb900 (@0x140aeb900, camera.cpp:1003): m_24c = b.</summary>
@@ -205,6 +226,12 @@ public sealed class FieldProperties
 
     /// <summary>The weather kind 7 set (0 without one).</summary>
     public byte Weather => Find(7) is FieldProperty.Weather w ? w.Value : (byte)0;
+    /// <summary>Kind 7 (FieldPropertyWeatherCli): weather value 1..7 on apply (vfunc_4 @0x140b278d0), 0 on unapply (vfunc_5 @0x140b27900).</summary>
+    public event Action<byte> WeatherApplied;
+    /// <summary>Kind 11 (FieldPropertyPhotoStudioCli) is registered: UIPhotoStudioMenuDialog (0x4f8f) is open.</summary>
+    public bool IsPhotoStudio => Find(11) is FieldProperty.PhotoStudio;
+    /// <summary>Kind 11 (FieldPropertyPhotoStudioCli): true on apply (OpenDialog 0x4f8f @0x140b27d00), false on unapply (CloseDialog 0x4f8f @0x140b27d30).</summary>
+    public event Action<bool> PhotoStudioApplied;
 
     /// <summary>Kind 5 (FieldPropertyUserTagSymbolCli): the name tag symbols of team 1 and team 2; null without one.</summary>
     public (string Team1, string Team2)? UserTagSymbol => Find(5) is FieldProperty.UserTagSymbol s ? (s.A, s.B) : null;

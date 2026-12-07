@@ -251,6 +251,7 @@ public partial class LiveSession : Node
         FieldProperties.UserTagSymbolApplied += () => remote?.RefreshFieldSymbols();   // FieldPropertyUserTagSymbolCli::vfunc_4
         FieldProperties.HideMyPCApplied += OnHideMyPC;   // FieldPropertyHideMyPCCli::vfunc_4 / vfunc_5
         FieldProperties.LockMyPCApplied += OnLockMyPC;   // FieldPropertyLockMyPCCli::vfunc_4 / vfunc_5
+        FieldProperties.WeatherApplied += OnWeatherPropertyChanged;   // FieldPropertyWeatherCli::vfunc_4 / vfunc_5
         FieldProperties.LocalCamerasChanged += OnLocalCamerasChanged;   // FieldPropertyEnableLocalCameraCli::vfunc_4 / vfunc_5
         BattleRecords.CharacterIdOf = id => remote?.Tracker.CharacterIdOf(id) ?? (id == selfObject ? CharacterId : 0);
         BattleRecords.NpcClassOf = id => remote?.NpcClassOf(id) ?? 0;
@@ -2414,6 +2415,14 @@ public partial class LiveSession : Node
         if (LiveCheck) GD.Print($"live: camera reset over {m.Seconds:0.##} s{(on ? "" : " (no field yet, nothing to reset)")}");
     }
 
+    /// <summary>Field property 7's apply or unapply (FieldPropertyWeatherCli, fieldpropertycli.cpp:197-199;
+    /// CEffectService::FUN_1411a7e80, effectservice.cpp:1934-1966): swaps the field's weather sky object.</summary>
+    void OnWeatherPropertyChanged(byte weather)
+    {
+        if (triggerField != null && GodotObject.IsInstanceValid(triggerField))
+            triggerField.ApplyWeatherProperty(weather);
+    }
+
     /// <summary>Field property 10's apply or unapply (CameraMgr::FUN_140aeb900): the field's local cameras on or off. Before the
     /// field is built there is no camera yet; <see cref="OnFieldBuilt"/> gives it the value then.</summary>
     void OnLocalCamerasChanged(bool on)
@@ -2641,6 +2650,7 @@ public partial class LiveSession : Node
         field.InCubeMode = () => CubeCraft.InCubeMode;   // WorldService::GetPlayerHeight's PC::IsInCubeMode
         FieldProperties.Lights = field;   // the field's ambient and sun light entities: stored light records apply now
         if (field.TriggerCamera != null) field.TriggerCamera.LocalCamerasOn = FieldProperties.LocalCamerasOn;   // CameraMgr m_24c is not the field's: the list's kind 10 may have come first
+        if (FieldProperties.Weather != 0) field.ApplyWeatherProperty(FieldProperties.Weather);   // FieldPropertyWeatherCli: stored weather applies now
         if (field.Triggers != null) field.Triggers.EndNpcTalk = EndTalkMode0;   // TriggerObjectCamera::vfunc_3 mode 4 (triggeractioncli.cpp:946-947)
         FieldProperties.Scene = field;    // its MS2PhysXScene: a stored gravity record applies now
         foreach (var body in pendingTriggers) ApplyTrigger(field, body, game.Profile);

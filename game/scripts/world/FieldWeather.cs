@@ -15,11 +15,11 @@ namespace Ms2Godot.World;
 /// (CEffectService::OnInit, effectservice.cpp:2263-2285: CommonResource weatherSnowSoft .. weatherLeafFall, index 1..7) to the
 /// world effect root. Each tick FUN_1411aab90 (effectservice.cpp:2443) puts it 1500 units ahead of the camera, translation
 /// only, so the systems keep the world axes and fall straight down whichever way the camera looks.
+/// Run-time weather overrides from FieldProperty 7 (FieldPropertyWeatherCli, fieldpropertycli.cpp:197-199;
+/// CEffectService::FUN_1411a7e80, effectservice.cpp:1934-1966) swap this node via <see cref="Field.ApplyWeatherProperty"/>.
 /// STILL-OPEN: the map effect's other parts (monochrome saturation, postShimmer), the game-event field effect that replaces
-/// mapEffectId (CGameEventValueFieldEffect), the weather a field property sets at run time (FieldPropertyWeather,
-/// fieldpropertycli.cpp:197; FUN_1411a7e80, effectservice.cpp:1934-1966: LiveSession.FieldProperties.Weather holds the
-/// value, nothing applies it yet), and world-space particles: our systems simulate in the effect's own space, so the emitted
-/// flakes move with the camera. The rain drop system that SetSkyObject turns on for fallType 3-4 (SetRainEnabled,
+/// mapEffectId (CGameEventValueFieldEffect), and world-space particles: our systems simulate in the effect's own space, so
+/// the emitted flakes move with the camera. The rain drop system that SetSkyObject turns on for fallType 3-4 (SetRainEnabled,
 /// effectservice.cpp:1898-1910) is <see cref="FieldRain"/>, a node of its own in world space.
 /// </summary>
 public sealed partial class FieldWeather : Node3D
