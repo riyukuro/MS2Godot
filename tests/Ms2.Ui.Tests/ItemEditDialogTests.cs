@@ -1,6 +1,7 @@
 using Ms2.Avm2.Flash;
 using Ms2.Avm2;
 using Ms2.Formats.Pack;
+using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui.Hud;
@@ -253,5 +254,73 @@ public class ItemEditDialogTests
         var talk = new BeautyTalkCommand { Edit = flow, TalkNpcId = () => 5, EndTalk = () => ended++, Send = sent.Add };
         Assert.That(talk.Run(BeautyTalkCommand.ShopDialog, "mirror"), Is.True);
         Assert.That((flow.IsOpen, ended, sent), Is.EqualTo((true, 1, new[] { new BeautyEnterRequest(5, 3) })));
+    }
+
+    sealed class FakeAvatar : IBeautyAvatar
+    {
+        public readonly Dictionary<EquipSlot, EquipItem> WornMap = new();
+        public int Color0 = 0x112233, Color1 = 0x445566;
+        public IReadOnlyList<EquipItem> Worn => WornMap.Values.ToList();
+        public EquipItem Clone(EquipItem item) => item.Clone();
+        public void Equip(EquipItem item) => WornMap[item.Slot] = item;
+        public void Unequip(EquipItem item) => WornMap.Remove(item.Slot);
+        public bool IsRealItem(EquipItem item) => item.Uid > 0;
+        public int GetSkinColor(int index) => index == 0 ? Color0 : Color1;
+        public void SetSkinColor(int index, int color) { if (index == 0) Color0 = color; else Color1 = color; }
+        public void SetSlotHidden(EquipSlot slot, bool hidden) { }
+    }
+
+    [Test] [GameData] public void OnSaveCommitsSlotSixAndSendsBeautyModifiedPacket() {
+        Packs();
+        var avatar = new FakeAvatar();
+        var cap = new EquipItem
+        {
+            Id = 11300001, Uid = 0x123456789L, Slot = EquipSlot.CP,
+            Color = new EquipColor(new Rgba(1, 2, 3, 4), new Rgba(5, 6, 7, 8), new Rgba(9, 10, 11, 12), 0x0d0e0f10, 7),
+            Appearance = new float[] { 1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f, 9f, 10f, 11f, 12f, 13f },
+        };
+        avatar.WornMap[EquipSlot.CP] = cap;
+        var sent = new List<IOutPacket>();
+        var camEvents = new List<bool>();
+        var cust = new BeautyCustomize(avatar) { SlotOfId = _ => EquipSlot.CP };
+        var flow = new ItemEditFlow
+        {
+            CreateCustomize = () => cust,
+            CreateController = () => new ItemEditDialogController
+            {
+                Send = sent.Add,
+                CameraEditOpen = camEvents.Add,
+            },
+        };
+        Assert.That(flow.Open(), Is.True);
+        var (rt, p) = src.Open(flow.Current.Movie, r => r.Budget = 20_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        Assert.That(new UiHost(p, flow.Current, new UiModel(new GameTables(packs, "en"))).Load(), Is.True, string.Join("; ", rt.Errors));
+        Assert.That(camEvents, Is.EqualTo(new[] { true }), "OnLoadComplete opens camera edit 0x4ef2");
+
+        // Modify the worn cap on slot 6 and commit via OnSave (UIItemEditDialog::OnSave @0x1419bd920)
+        var edited = cap.Clone();
+        edited.Appearance = new float[] { 10f, 20f, 30f, 4f, 5f, 6f, 7f, 8f, 9f, 10f, 11f, 12f, 13f };
+        avatar.Equip(edited);
+        flow.Current.OnSave();
+
+        Assert.That(sent, Has.Count.EqualTo(1));
+        Assert.That(sent[0], Is.InstanceOf<BeautyModifiedRequest>());
+        var w = new ByteWriter();
+        ((IProfileOutPacket)sent[0]).Write(w, ProtocolProfile.Kms2525);
+        var r = new ByteReader(w.Buffer[..w.Length]);
+        Assert.That(r.ReadByte(), Is.EqualTo((byte)5), "SendModified mode 5");
+        Assert.That(r.ReadByte(), Is.EqualTo((byte)0), "UIItemEditDialog GetShopId = 0");
+        Assert.That(r.ReadByte(), Is.EqualTo((byte)0), "UIItemEditDialog UseFreeTry = 0");
+        Assert.That(r.ReadLong(), Is.EqualTo(0x123456789L), "edited item uid");
+        // 20-byte EquipColor + 13 CP appearance floats (52 bytes) = 72 bytes
+        Assert.That(r.Available, Is.EqualTo(20 + 13 * 4));
+        r.ReadBytes(20);
+        Assert.That(r.ReadFloat(), Is.EqualTo(10f));
+        Assert.That(r.ReadFloat(), Is.EqualTo(20f));
+        Assert.That(r.ReadFloat(), Is.EqualTo(30f));
+
+        flow.Current.Close();
+        Assert.That(camEvents, Is.EqualTo(new[] { true, false }), "Close shuts camera edit 0x4ef2");
     }
 }
