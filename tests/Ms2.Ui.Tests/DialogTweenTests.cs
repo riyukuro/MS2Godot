@@ -27,6 +27,7 @@ public class DialogTweenTests
         (typeof(ItemMergeOptionDialogController), "UIItemMergeOptionDialog @0x1419ccd00 uiitemmergeoptiondialog.cpp:314"),
         (typeof(ItemPreviewController), "UIItemPreviewDialog @0x1412d5890 uiitempreviewdialog.cpp:64"),
         (typeof(MailSendDialogController), "UIMailSendDialog @0x1419ec180 uimaillistdialog.cpp:1356"),
+        (typeof(PhotoStudioMenuDialogController), "UIPhotoStudioMenuDialog @0x140e75ea0 uiphotostudiomenudialog.cpp:34"),
         (typeof(RevivalDialogController), "UIRevivalDialog @0x141aba6a0 uirevivaldialog.cpp:152"),
         (typeof(TriggerTimerDialogController), "UITriggerTimerDialog @0x141b330c0 uitriggertimerdialog.cpp:43"),
     };

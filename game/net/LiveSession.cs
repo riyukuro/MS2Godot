@@ -2219,6 +2219,7 @@ public partial class LiveSession : Node
     public async Task<EnterResult> EnterAsync(CharacterEntry chosen)
     {
         Busy = true;
+        triggerField = null;
         regionSkills.Clear(); RegionSkillLog.Clear(); ClearFieldEffects(); FieldProperties.Clear();   // a new field: no region skill object or field property survives it
         RandomTargetEffects.Stop(0); randomTargetHost?.Clear(); randomTargetHost = null; RandomTargetEffects.Host = null;
         var from = login;

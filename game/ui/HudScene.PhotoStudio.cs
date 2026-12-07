@@ -42,7 +42,7 @@ public partial class HudScene
         var live = Ms2Godot.Net.LiveSession.Instance;
         var c = photoStudioMenu = new PhotoStudioMenuDialogController
         {
-            IsFreeCameraMode = () => Field.Active?.FreeCameraOn == true,
+            IsFreeCameraMode = () => live?.CameraModeId == 1,
             FreeCameraChanged = on =>
             {
                 live?.SetPhotoStudioFreeCamera(on);

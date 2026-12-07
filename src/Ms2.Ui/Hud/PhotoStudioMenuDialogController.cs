@@ -49,6 +49,7 @@ public sealed class PhotoStudioMenuDialogController : UiController
         var btn = ChildButton != null ? ChildButton("m_freeCamera") : Host?.Child("m_freeCamera");
         if (btn == null) return;
         bool selected = IsFreeCameraMode();
+        FreeCamera = selected;
         if (SetMember != null) SetMember(btn, "selected", selected);
         else Host?.Set(btn, "selected", selected);
     }

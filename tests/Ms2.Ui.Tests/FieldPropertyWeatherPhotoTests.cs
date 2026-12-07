@@ -88,6 +88,32 @@ public class FieldPropertyWeatherPhotoTests
         Assert.That(ctrl.FreeCamera, Is.False);
     }
 
+    [Test]
+    public void PhotoStudioInitialFreeCameraStateSyncsWithFirstToggle()
+    {
+        var freeChanges = new List<bool>();
+        var btn = new object();
+        object lastSelected = null;
+
+        var ctrl = new PhotoStudioMenuDialogController
+        {
+            IsFreeCameraMode = () => true,
+            FreeCameraChanged = freeChanges.Add,
+            CallMovie = (_, _) => { },
+            ChildButton = name => name == "m_freeCamera" ? btn : null,
+            SetMember = (_, member, value) => { if (member == "selected") lastSelected = value; },
+        };
+
+        ctrl.OnLoadComplete();
+        Assert.That(lastSelected, Is.EqualTo(true));
+        Assert.That(ctrl.FreeCamera, Is.True);
+
+        // First click when already active must toggle OFF, not redundantly ON
+        Assert.That(ctrl.OnCallback("OnFreeCamera", Array.Empty<object>()), Is.True);
+        Assert.That(ctrl.FreeCamera, Is.False);
+        Assert.That(freeChanges, Is.EqualTo(new[] { false }));
+    }
+
     /// <summary>Every weather type 1..7 maps to a CommonResource key whose XML exists and holds a weather part on both data sets.</summary>
     [Test, GameData]
     public void EveryWeatherTypeResolvesToAnEffectXmlWithWeatherPart()

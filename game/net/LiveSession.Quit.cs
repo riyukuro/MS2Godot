@@ -209,6 +209,7 @@ public partial class LiveSession
         Me = new MyCharacter();
         WireMe();
         cooltimes = null;
+        triggerField = null;
         regionSkills.Clear(); RegionSkillLog.Clear(); ClearFieldEffects(); FieldProperties.Clear(); HitEffects.Clear();
         RandomTargetEffects.Stop(0); randomTargetHost?.Clear(); randomTargetHost = null; RandomTargetEffects.Host = null;
         Cinematic.FieldUnloaded(); Movie.Stop();   // the pc's cutscene key layers (0x4e58, 0x4e7e) go with the character
