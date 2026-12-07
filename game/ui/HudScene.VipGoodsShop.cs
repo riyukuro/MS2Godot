@@ -49,6 +49,8 @@ public partial class HudScene
                 ShopController.FormatCurrencyPrice(tables, hudModel.IsFeatureEnabled(Feature.RedMerat), payType, amount),
             OpenMarketBill = OpenMarketBill,
             ShowBox = text => MessageBoxQueue.ShowMessageBox(text, 0, null, ""),
+            ShowLackMeratAsk = () => SmartPushNotices.ShowLackMeratAsk(),
+            SystemNotice = SystemNoticeText,
             ShowPurchasedBox = (title, msg) =>
             {
                 var box = MessageBoxQueue.Create(0x10, msg, null, "");

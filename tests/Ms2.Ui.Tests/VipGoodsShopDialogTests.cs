@@ -62,8 +62,10 @@ public class VipGoodsShopDialogTests
             Assert.That(openedBills, Is.Empty);
             Assert.That(sent, Is.Empty);
 
-            // Allowed case: opens MarketBillParam, confirming sends PremiumClub mode 4.
+            // Allowed case: opens MarketBillParam, confirming sends PremiumClub mode 4 when balance suffices.
             vipEnd = now + 5L * 86400L;
+            model.Player.Merats = Math.Max(unlimited.SalePrice, 100_000);
+            model.Player.RedMerat = Math.Max(unlimited.SalePrice, 100_000);
             Assert.That(c.OnCallback("onClickBuyGoods", new object[] { unlimited.Id }), Is.True);
             Assert.That(openedBills.Count, Is.EqualTo(1));
             Assert.That(openedBills[0].DialogId, Is.EqualTo(VipGoodsShopDialogController.UiId));
@@ -121,6 +123,56 @@ public class VipGoodsShopDialogTests
             openedBills[0].Buy(openedBills[0], pay);
             Assert.That(sent, Is.EqualTo(new IOutPacket[] { PremiumClubRequest.PurchaseGoods(unlimited.Id) }),
                 "double-clicking Buy must send PremiumClub mode 4 at most once");
+        }
+        finally
+        {
+            host.Unload();
+        }
+    }
+
+    [Test, GameData]
+    public void InsufficientBalanceRefusesPurchaseWithoutSending()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var src = TestData.Movies(packs);
+        var tables = GameTables.Shared(packs, "en");
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        var state = new VipState();
+        var sent = new List<IOutPacket>();
+        var openedBills = new List<MarketBillParam>();
+        long now = 1_700_000_000;
+        var priced = tables.Vip.Goods.First(g => g.SalePrice > 0 && !g.HasBuyLimit && (!g.HasSalesPeriod || g.SalesEndDate >= now));
+
+        var c = new VipGoodsShopDialogController(state)
+        {
+            Send = p => sent.Add(p),
+            VipEndTime = () => 0,
+            ServerTime = () => now,
+            OpenMarketBill = p => openedBills.Add(p),
+        };
+        var (rt, player) = src.Open(c.Movie, x => x.Budget = 40_000_000);
+        player.StageW = 1280; player.StageH = 720;
+        var host = new UiHost(player, c, model);
+        Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        try
+        {
+            for (int i = 0; i < 10; i++) player.Tick();
+            sent.Clear();
+            Assert.That(c.OnCallback("onClickBuyGoods", new object[] { priced.Id }), Is.True);
+            Assert.That(openedBills.Count, Is.EqualTo(1));
+
+            // 0 Meret / 0 RedMeret must refuse locally (FUN_140ebc590 -> FUN_1418ff110) and send nothing.
+            model.Player.Merats = 0;
+            model.Player.RedMerat = 0;
+            openedBills[0].Buy(openedBills[0], new Dictionary<int, long> { [3] = priced.SalePrice });
+            openedBills[0].Buy(openedBills[0], new Dictionary<int, long> { [9] = priced.SalePrice });
+            Assert.That(sent, Is.Empty, "unaffordable Meret/RedMeret purchase must send no PremiumClub mode 4");
+
+            // Once funded, confirming sends PremiumClub mode 4.
+            model.Player.Merats = priced.SalePrice;
+            model.Player.RedMerat = priced.SalePrice;
+            openedBills[0].Buy(openedBills[0], new Dictionary<int, long> { [priced.PayType] = priced.SalePrice });
+            Assert.That(sent, Is.EqualTo(new IOutPacket[] { PremiumClubRequest.PurchaseGoods(priced.Id) }));
         }
         finally
         {

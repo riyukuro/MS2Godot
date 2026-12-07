@@ -56,6 +56,12 @@ public sealed class VipGoodsShopDialogController : UiController
     public Action<string> ShowBox = _ => { };
     /// <summary>Shows the purchased VIP goods confirmation box (mode 4, uivipgoodsshopdialog.cpp:292-304).</summary>
     public Action<string, string> ShowPurchasedBox = (_, _) => { };
+    /// <summary>Optional balance override; when null, checks Model.Player via CurrencyWallet (FUN_1418ff110).</summary>
+    public Func<int, long, bool> CanAfford;
+    /// <summary>CUIService::ShowLackMeratAsk (@0x141add210, uicommon.cpp:1086) for Meret/BlueMeret shortfall.</summary>
+    public Action ShowLackMeratAsk = () => { };
+    /// <summary>ShowSystemNotice (uicommon.cpp:1103) for RedMeret/Meso shortfall.</summary>
+    public Action<string> SystemNotice = _ => { };
 
     /// <summary>OnLoadComplete (@0x140fb9e10, uivipgoodsshopdialog.cpp:176): sends PremiumClub mode 3.</summary>
     public override void OnLoadComplete()
@@ -284,9 +290,10 @@ public sealed class VipGoodsShopDialogController : UiController
             DialogId = UiId,
             Currency = payType,
             Gift = false,
-            Buy = (p, _) =>
+            Buy = (p, pay) =>
             {
                 if (buySent) return;
+                if (!CheckPayment(pay)) return;
                 buySent = true;
                 Send(PremiumClubRequest.PurchaseGoods(g.Id));
             },
@@ -335,6 +342,49 @@ public sealed class VipGoodsShopDialogController : UiController
             });
         }
         OpenMarketBill(param);
+    }
+
+    /// <summary>
+    /// FUN_140ebc590 (@0x140ebc590, uimeratmarketcommon.cpp:350) -> FUN_1418ff110 (@0x1418ff110, uicommon.cpp:1160):
+    /// checks every non-zero currency entry against the player's server wallet and posts ShowLackCurrencyMessage on shortfall.
+    /// </summary>
+    bool CheckPayment(IReadOnlyDictionary<int, long> pay)
+    {
+        if (pay == null) return true;
+        foreach (var (payType, amount) in pay)
+        {
+            if (amount <= 0) continue;
+            if (CanAfford != null)
+            {
+                if (!CanAfford(payType, amount)) return false;
+                continue;
+            }
+            if (Model == null || !Model.HasLocalPlayer) return false;
+            if (CurrencyWallet.Amount(Model.Player, payType, amount, () => 0, () => 0) < amount)
+            {
+                ShowLackCurrency(payType);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    void ShowLackCurrency(int payType)
+    {
+        // ShowLackCurrencyMessage (@0x1418ff710, uicommon.cpp:1068) with nOpt = 1 for currencies 3 and 10 (FUN_1418ff110).
+        switch (payType)
+        {
+            case 3:
+            case 10:
+                ShowLackMeratAsk();
+                break;
+            case 9:
+                SystemNotice(Model?.Tables.Common("s_err_lack_redmerat") ?? "");
+                break;
+            case 1:
+                SystemNotice(Model?.Tables.Common(0x34) ?? "");
+                break;
+        }
     }
 
     string PriceTextOf(VipGoods g, bool shortForm)
