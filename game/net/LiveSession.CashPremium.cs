@@ -67,7 +67,12 @@ public partial class LiveSession
     public event Action PcBangChanged;
 
     /// <summary>Sends an outbound PremiumClub request (SendOp 0x8E KMS / 0x8F GMS2).</summary>
-    public void SendPremiumClub(IOutPacket packet) { if (packet != null) Send(packet); }
+    public void SendPremiumClub(IOutPacket packet)
+    {
+        if (packet == null) return;
+        if (packet is PremiumClubRequest { Mode: 4 }) vipPurchaseSends++;
+        Send(packet);
+    }
 
     /// <summary>Routes PremiumClub non-zero modes (1-4) to <see cref="Vip"/>.</summary>
     bool HandlePremiumClubDialog(PremiumClub m)
@@ -120,7 +125,7 @@ public partial class LiveSession
         if (LogPackets) GD.Print($"live: SteamCashShop mode={m.Mode} kind={m.Kind} (base platform no-op)");
     }
 
-    int vipClaimedReplies, vipGoodsReplies, pcBangInfoReplies, cashBalanceReplies, cashSaleReplies, cashInvReplies, setPcBangReplies;
+    int vipClaimedReplies, vipGoodsReplies, vipPurchaseSends, vipPurchasedReplies, pcBangInfoReplies, cashBalanceReplies, cashSaleReplies, cashInvReplies, setPcBangReplies;
 
     async System.Threading.Tasks.Task CashPremiumStep(string step, Ui.HudScene hud,
         Func<int, System.Threading.Tasks.Task> frames, Func<Func<bool>, int, System.Threading.Tasks.Task> until,
@@ -129,6 +134,7 @@ public partial class LiveSession
         bool isGms2 = game?.Profile.IsGms2 ?? false;
         Action onClaimed = () => vipClaimedReplies++;
         Action onGoods = () => vipGoodsReplies++;
+        Action<int> onPurchased = _ => vipPurchasedReplies++;
         Action onPcBang = () => pcBangInfoReplies++;
         Action<int> onCashBal = _ => cashBalanceReplies++;
         Action onCashSale = () => cashSaleReplies++;
@@ -136,6 +142,7 @@ public partial class LiveSession
         Action onSetPcBang = () => setPcBangReplies++;
         Vip.ClaimedListChanged += onClaimed;
         Vip.GoodsListChanged += onGoods;
+        Vip.GoodsPurchased += onPurchased;
         PcBang.Changed += onPcBang;
         CashMarket.BalanceChanged += onCashBal;
         CashMarket.SaleListChanged += onCashSale;
@@ -163,6 +170,25 @@ public partial class LiveSession
             shot("vip_goods.png");
             check("vip goods dialog open", hud.VipGoodsShopOpenScripted);
             check("vip mode 3 reply", vipGoodsReplies > g0);
+
+            // 2b. Double-click Buy on UIMarketBillDialog: sends at most one PremiumClub(4, goodsId) (1 when funded, 0 when short).
+            int buyId = hud.ScriptedClickBuyFirstVipGoods();
+            if (buyId > 0)
+            {
+                await until(() => hud.MarketBillOpenScripted, 60 * 3);
+                await frames(10);
+                int ps0 = vipPurchaseSends, pr0 = vipPurchasedReplies;
+                hud.ScriptedMarketBillDoubleClickBuy();
+                await until(() => vipPurchasedReplies > pr0, 60 * 3);
+                await frames(15);
+                int deltaSent = vipPurchaseSends - ps0;
+                int deltaReply = vipPurchasedReplies - pr0;
+                GD.Print($"live: vip goods double-click goods={buyId} sent={deltaSent} reply={deltaReply} meret={Me.MeratBalance}");
+                check("vip goods double click sends <= 1", deltaSent <= 1);
+                if (deltaSent == 1)
+                    check("vip mode 4 reply received once", deltaReply == 1);
+            }
+
             hud.ToggleVipGoodsShop();
             hud.ToggleVip();
             await frames(15);
@@ -220,6 +246,7 @@ public partial class LiveSession
         {
             Vip.ClaimedListChanged -= onClaimed;
             Vip.GoodsListChanged -= onGoods;
+            Vip.GoodsPurchased -= onPurchased;
             PcBang.Changed -= onPcBang;
             CashMarket.BalanceChanged -= onCashBal;
             CashMarket.SaleListChanged -= onCashSale;

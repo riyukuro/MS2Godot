@@ -17,6 +17,17 @@ public partial class HudScene
     bool VipGoodsShopOpen => vipGoodsShop != null && !vipGoodsShop.IsClosed && vipGoodsShopMovie != null;
     public bool VipGoodsShopOpenScripted => VipGoodsShopOpen;
 
+    public int ScriptedClickBuyFirstVipGoods()
+    {
+        if (!VipGoodsShopOpen) return 0;
+        long now = Ms2Godot.Net.LiveSession.Instance?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var visible = vipGoodsShop.VisibleGoods(now);
+        if (visible.Count == 0) return 0;
+        int id = visible[0].Id;
+        vipGoodsShop.OnCallback("onClickBuyGoods", new object[] { id });
+        return id;
+    }
+
     partial void ToggleVipGoodsShopHook() => ToggleVipGoodsShop();
 
     partial void VipGoodsShopTickHook()

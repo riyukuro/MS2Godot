@@ -17,6 +17,14 @@ public partial class HudScene
     MovieDialog marketBillMovie;
 
     bool MarketBillOpen => marketBill != null && !marketBill.IsClosed;
+    public bool MarketBillOpenScripted => MarketBillOpen;
+
+    public void ScriptedMarketBillDoubleClickBuy()
+    {
+        if (marketBill == null) return;
+        marketBill.OnCallback("onClickBuy", Array.Empty<object>());
+        marketBill.OnCallback("onClickBuy", Array.Empty<object>());
+    }
 
     /// <summary>Takes the purchase queue off the session's link-lost event (the session outlives this HUD across a server
     /// change): run when the HUD leaves the tree.</summary>
