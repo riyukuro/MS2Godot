@@ -39,6 +39,7 @@ public partial class HudScene
             {
                 BoundModel = hudModel,
                 Config = hudModel.Tables.Mentoring,
+                IsShutdown = id => Ms2Godot.Net.LiveSession.Instance?.ContentShutdown.IsShutdown(id) == true,
                 Notice = SystemNoticeText,                                   // FUN_141275260(text, 1, 1)
                 ToggleShopTab = ToggleShopTab,
                 PartyInvite = name => PartySend(new Ms2.Net.Packets.PartyInviteRequest(name)),   // CPartyManager::SendPartyMode1
@@ -79,6 +80,7 @@ public partial class HudScene
             {
                 Checker = CommunityChecker(),
                 FeatureEnabled = hudModel.IsFeatureEnabled,
+                IsShutdown = id => Ms2Godot.Net.LiveSession.Instance?.ContentShutdown.IsShutdown(id) == true,
                 Notice = SystemNoticeText,
                 ChatLine = (text, kind) => ChatLog.AddSystemLine(text, kind),           // FUN_1412751b0(text, kind)
                 BuddyQuery = (query, kind, name, id) => CommunityQuery().OnQuery(query, kind, name, id),   // UICommunityQueryDialog::OnMessage

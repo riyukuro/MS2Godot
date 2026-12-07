@@ -173,6 +173,7 @@ public partial class HudScene
                 MaxLevel = () => t.GuildAccumExp.Count == 0 ? 0 : t.GuildAccumExp.Keys.Last(),
                 InformArena = () => GameOptions.Etc.InformGuildArenaMatching,   // CGameOption::GetEtc m_bInformGuildArenaMatching
                 SetInformArena = on => { GameOptions.Etc.InformGuildArenaMatching = on; GameOptions.SaveCharacterSettings(); },   // :1073
+                PvpShutdown = () => Ms2Godot.Net.LiveSession.Instance?.ContentShutdown.IsShutdown(0x19) == true,   // uiguilddialog.cpp:1021
                 RegistCountsMembers = () => Ms2Godot.Net.LiveSession.Instance?.GameProfile.IsGms2 == true,   // the GMS2 OnRegistPVP's member count
             };
             c.MemberPopupRequested += (x, y, member) => EnsurePopupMenu().OpenForGuildMember(x, y, member);   // PopUpMenuFromGuildMember

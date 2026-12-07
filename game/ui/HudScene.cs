@@ -3518,9 +3518,8 @@ public partial class HudScene : Node, IUiStageHost
     /// rewarded (GMS2: its one quest); otherwise the system notice names the quest (<see cref="Ms2.Ui.Hud.LapenshardOpenGate"/>).</summary>
     bool LapenshardRefusesOpen(Ms2Godot.Net.LiveSession live)
     {
-        // STILL-OPEN: the session does not keep the OnGvg content shutdown list (kind 7), so no content reads as shut down here.
         var v = Ms2.Ui.Hud.LapenshardOpenGate.Check(hudModel.Tables.LapenShardOpenQuestID, id => live?.Quests.Get(id)?.State == 2,
-            hudModel.Player.JobGroup, Ms2.Ui.InputKeyHandler.DebugMode);
+            hudModel.Player.JobGroup, Ms2.Ui.InputKeyHandler.DebugMode, id => live?.ContentShutdown.IsShutdown(id) == true);
         if (v.Open) return false;
         if (v.NoticeId != 0)
             SystemNoticeText(Ms2.Ui.Hud.MessageBoxData.Common(v.NoticeId));

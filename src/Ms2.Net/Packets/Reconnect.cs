@@ -223,4 +223,30 @@ public static class GvgOptions {
         }
         return found;
     }
+
+    /// <summary>The content shutdown flags of the last kind 7 entry (CNetworkService::OnGvg @0x14153a8f0,
+    /// networkservice.cpp:817 -> CContentShutdown::Decode @0x1402c4c00, contentshutdown.cpp:26-30: each entry clears and
+    /// replaces the list, so the last one stays), or null when the packet has none. Stops at an unknown kind.</summary>
+    public static GvgEntry.ContentShutdown FindContentShutdown(ByteReader r) {
+        GvgEntry.ContentShutdown found = null;
+        int count = r.ReadInt();
+        for (int i = 0; i < count; i++) {
+            switch (r.ReadInt()) {
+                case KindLaunchFlag: r.ReadByte(); break;
+                case KindContentShutdown: {
+                    int n = r.ReadUShort();
+                    var flags = n == 0 ? Array.Empty<ushort>() : new ushort[n];
+                    for (int k = 0; k < n; k++) flags[k] = r.ReadUShort();
+                    found = new GvgEntry.ContentShutdown(flags);
+                    break;
+                }
+                case KindSocketOptions: for (int k = 0; k < 4; k++) r.ReadInt(); break;
+                case KindGroupState: r.ReadShort(); r.ReadInt(); r.ReadInt(); break;
+                case KindDungeonRates: r.ReadFloat(); r.ReadFloat(); break;
+                case KindReconnectionOptions: ReconnectionOptions.Read(r); break;
+                default: return found;
+            }
+        }
+        return found;
+    }
 }

@@ -21,7 +21,8 @@ public partial class HudScene
 
     Ms2.Ui.GameRankingClient BindLiveGameRanking()
     {
-        if (Ms2Godot.Net.LiveSession.Instance?.GameRanking is not { } cli) return null;
+        if (Ms2Godot.Net.LiveSession.Instance is not { GameRanking: { } cli } live) return null;
+        cli.ContentShutdown = () => live.ContentShutdown.IsShutdown(GameRankingDialogController.ShutdownContent);
         cli.RoomLookup = id => hudModel.Tables.DungeonRooms.GetRoom(id) is { } r ? (r.GroupType, (int)r.GearScore) : null;
         cli.FormatTime = unix => Ms2.Ui.MailTexts.DateString(unix, ClientLanguageIndex());
         cli.FormatAttackTime = (m, s) => Ms2.Quest.ClientFormat.Format(hudModel.Tables.Common(0x97e), m, s);
@@ -38,6 +39,7 @@ public partial class HudScene
         {
             Tables = hudModel.Tables,
             RankingClient = cli,
+            ContentShutdown = () => Ms2Godot.Net.LiveSession.Instance?.ContentShutdown.IsShutdown(GameRankingDialogController.ShutdownContent) == true,
             FeatureEnabled = hudModel.IsFeatureEnabled,
             Notice = SystemNoticeText,
             Now = GuildServerTime,

@@ -1,0 +1,70 @@
+using Maple2.PacketLib.Tools;
+using Ms2.Net.Packets;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// CNetworkService::OnGvg kind 7 (networkservice.cpp:817) and CContentShutdown (commonfiles/contentshutdown.cpp:26-52):
+/// FindContentShutdown decodes the last kind 7 entry, ContentShutdownState tracks valid content ids in (0, 117), clears
+/// previous flags on re-apply, and gates dialogs such as UILapenshardSystemDialog (0x5b KMS / 0x5d GMS2).
+/// </summary>
+public class ContentShutdownTests
+{
+    static ByteReader R(System.Action<ByteWriter> f) { var w = new ByteWriter(); f(w); return new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()); }
+
+    [Test]
+    public void FindContentShutdownDecodesLastKindSevenEntryAcrossMixedGroups()
+    {
+        var r = R(w =>
+        {
+            w.WriteInt(4);
+            w.WriteInt(GvgOptions.KindLaunchFlag); w.WriteBool(true);
+            w.WriteInt(GvgOptions.KindContentShutdown); w.WriteShort(1); w.WriteShort(7);
+            w.WriteInt(GvgOptions.KindDungeonRates); w.WriteFloat(1.5f); w.WriteFloat(2.0f);
+            w.WriteInt(GvgOptions.KindContentShutdown); w.WriteShort(2); w.WriteShort(0x32); w.WriteShort(0x5b);
+        });
+        var found = GvgOptions.FindContentShutdown(r);
+        Assert.That(found, Is.Not.Null);
+        Assert.That(found.DisabledContents, Is.EqualTo(new ushort[] { 0x32, 0x5b }));
+    }
+
+    [Test]
+    public void ContentShutdownStateAppliesReplacesAndBoundsChecks()
+    {
+        var s = new ContentShutdownState();
+        Assert.That(s.IsShutdown(0x5b), Is.False);
+        Assert.That(s.IsShutdown(0), Is.False);
+        Assert.That(s.IsShutdown(ContentShutdownState.End), Is.False);
+        Assert.That(s.IsShutdown(-1), Is.False);
+
+        // Out-of-range ids (0, 117, 500) are ignored as CContentShutdown::Set requires (0, 117)
+        s.Apply(new ushort[] { 0, 7, 0x32, 0x5b, 117, 500 });
+        Assert.That(s.IsShutdown(7), Is.True);
+        Assert.That(s.IsShutdown(0x32), Is.True);
+        Assert.That(s.IsShutdown(0x5b), Is.True);
+        Assert.That(s.IsShutdown(0), Is.False);
+        Assert.That(s.IsShutdown(117), Is.False);
+        Assert.That(s.IsShutdown(10), Is.False);
+
+        // Second Decode clears previous flags first (contentshutdown.cpp:27)
+        s.Apply(new ushort[] { 0x5d });
+        Assert.That(s.IsShutdown(7), Is.False);
+        Assert.That(s.IsShutdown(0x5b), Is.False);
+        Assert.That(s.IsShutdown(0x5d), Is.True);
+
+        // Integration with LapenshardOpenGate (KMS 0x5b & GMS2 0x5d)
+        var gms = LapenshardOpenGate.Check(new[] { 0 }, _ => true, 1, false, s.IsShutdown);
+        Assert.That(gms.Open, Is.False);
+        Assert.That(gms.NoticeId, Is.EqualTo(LapenshardOpenGate.Gms2ShutdownNotice));
+
+        s.Apply(new ushort[] { LapenshardOpenGate.ShutdownContent });
+        var kms = LapenshardOpenGate.Check(new[] { 1, 2 }, _ => true, 1, false, s.IsShutdown);
+        Assert.That(kms.Open, Is.False);
+        Assert.That(kms.NoticeId, Is.EqualTo(LapenshardOpenGate.ShutdownNotice));
+
+        s.Clear();
+        Assert.That(s.IsShutdown(LapenshardOpenGate.ShutdownContent), Is.False);
+    }
+}

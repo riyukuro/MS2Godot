@@ -54,6 +54,7 @@ public partial class HudScene
         var c = new ItemEnchantTransformDialogController
         {
             Send = live.SendTransferEnchant,
+            Shutdown = () => live.ContentShutdown.IsShutdown(ItemEnchantTransformDialogController.ShutdownContent),   // uiitemenchanttransformdialog.cpp:337
             GearItems = () => BagItemsOf(live, 0, table),
             Now = () => live.GameSession?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             Money = () => hudModel.HasLocalPlayer ? hudModel.Player.Mesos : 0,

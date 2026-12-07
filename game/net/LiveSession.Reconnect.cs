@@ -122,20 +122,25 @@ public partial class LiveSession
     /// <summary>WindowService uMsg 0x465's unhandled branch (windowservice.cpp:482-553): scene 0x6200009, then the disconnect box.</summary>
     void ShowDisconnect(int code)
     {
+        ContentShutdown.Clear();
         ReturnToLoginScene();   // its ResetReconnect hides the progress notice
         string text = Ms2.Ui.DisconnectNotice.FormatDisconnect(code, Ms2.Ui.Hud.MessageBoxData.Common);
         if (!string.IsNullOrEmpty(text)) Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(text, 0, null, "");
     }
 
+    /// <summary>OnGvg kind 7 (CContentShutdownManager::FUN_140cca720, networkservice.cpp:817): server content shutdown flags.</summary>
+    public readonly Ms2.Ui.ContentShutdownState ContentShutdown = new();
+
     /// <summary>OnGvg kind 34's third value (DAT_143ab2974, networkservice.cpp:829): the blueprint market's preview cool-down in
     /// seconds (UIBlueprintMarketDialog::Preview @0x140bbc870 waits it times 1000 ms); 0 until the server sends it.</summary>
     public int BlueprintPreviewCooldownSeconds { get; private set; }
 
-    /// <summary>CNetworkService::OnGvg (@0x14153a8f0, networkservice.cpp:811-832): ClientSession already applied kind 43 to the socket; kind 42
-    /// sets the dungeon record's rates (OnRates, :819); kind 34 keeps its values (DAT_143ab2964 / 2970 / 2974, :829); the rest is
-    /// decoded for the live check log only.</summary>
+    /// <summary>CNetworkService::OnGvg (@0x14153a8f0, networkservice.cpp:811-832): ClientSession already applied kind 43 to the socket;
+    /// kind 7 updates <see cref="ContentShutdown"/> (:817); kind 42 sets the dungeon record's rates (OnRates, :819); kind 34 keeps
+    /// its values (DAT_143ab2964 / 2970 / 2974, :829); the rest is decoded for the live check log only.</summary>
     void OnGvg(Ms2.Net.Wire.RawPacket p)
     {
+        if (GvgOptions.FindContentShutdown(p.Reader()) is { } shutdown) ContentShutdown.Apply(shutdown.DisabledContents);
         if (GvgOptions.FindDungeonRates(p.Reader()) is { } rates) DungeonRecords.OnRates(rates.RateA, rates.RateB);
         if (GvgOptions.FindGroupState(p.Reader()) is { } group) BlueprintPreviewCooldownSeconds = group.Value2;
         if (!LiveCheck) return;
