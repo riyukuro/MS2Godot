@@ -1680,6 +1680,10 @@ public partial class FieldText : Node2D
     readonly List<FilterVals> filtersSeen = new();
     readonly record struct FilterVals(bool Glow, uint Color, double BlurX, double BlurY, double Angle, double Distance, double Strength);
 
+    /// <summary>The key of each placement's filters (a symbol's placement is shared by every field placed from it: a new tooltip's
+    /// fields no longer write the same filters out again).</summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<JsonArray, string> PlaceFiltersKeys = new();
+
     string FiltersKey()
     {
         if (tf.Filters is not AsArray a)
@@ -1688,7 +1692,7 @@ public partial class FieldText : Node2D
             if (filtersScript || !ReferenceEquals(place, filtersPlace) || (place != null && filtersKey == null))
             {
                 filtersScript = false; filtersPlace = place; filtersSeen.Clear();
-                filtersKey = place?.ToJsonString();
+                filtersKey = place == null ? null : PlaceFiltersKeys.GetValue(place, static p => p.ToJsonString());
             }
             return filtersKey;
         }

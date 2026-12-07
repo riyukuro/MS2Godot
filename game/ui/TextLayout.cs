@@ -671,8 +671,8 @@ public partial class TextNode
     /// </summary>
     (float Ascent, float Advance) LineMove(int start, int end, int total)
     {
-        var (asc, _, adv) = ClientLine(start, end, total, i => SizeAt(i));
-        var (fasc, _, fadv) = ClientLine(start, end, total, _ => FieldSize, false);
+        var (asc, _, adv) = ClientLine(start, end, total, sizeAt ??= SizeAt);
+        var (fasc, _, fadv) = ClientLine(start, end, total, fieldSize ??= _ => FieldSize, false);
         return ((asc - fasc) / Label.Scale.Y, (adv - fadv) / Label.Scale.Y);
     }
 

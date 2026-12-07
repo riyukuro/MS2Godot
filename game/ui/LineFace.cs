@@ -31,7 +31,7 @@ public partial class LineFace : Node2D
         if (!text.FaceByLine && !overFace) return;
         var label = text.Label;
         var ls = label.LabelSettings;
-        if (ls?.Font == null || string.IsNullOrEmpty(label.Text)) return;
+        if (ls?.Font == null || string.IsNullOrEmpty(text.EngineText)) return;
         var font = ls.Font;
         var ts = TextServerManager.GetPrimaryInterface();
         var canvas = GetCanvasItem();

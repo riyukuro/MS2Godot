@@ -296,8 +296,7 @@ public partial class TextNode : Node2D
     public TextNode(UiScope scope, JsonNode def, Rect2 bounds, string kind, double sx, double sy, NineCtx nine = null)
     {
         Def = def;
-        ExportedImage = src => scope.Assets.ExportedImage(scope.MovieKey, scope.RootKey, src);
-        LoadedImage = scope.Assets.EmoticonImage;
+        imageScope = scope;
         Readable = (bool?)Def["readable"] == true;
         Bounds = bounds;
         if (nine != null) Bounds = nine.Map(Bounds);
@@ -796,21 +795,24 @@ public partial class TextNode : Node2D
 
     Dictionary<HtmlImage, ImageBox> images;
 
+    // the scope the IMG urls are looked up in (a field asks only when its html has an IMG; two delegates per new field were not needed)
+    UiScope imageScope;
+
     /// <summary>The IMG url's image: (texture or null, region) when an exported name, null when none.</summary>
-    public Func<string, (Texture2D Tex, Rect2 Region)?> ExportedImage;
+    (Texture2D Tex, Rect2 Region)? ExportedImage(string src) => imageScope?.Assets.ExportedImage(imageScope.MovieKey, imageScope.RootKey, src);
 
     /// <summary>
     /// The IMG url's image when it is no exported name: the movie's image loader (GFxImageLoader::LoadProtocolImage,
     /// gfxui/gfximageloader.cpp:171). Only its emoticon type is given here (<see cref="UiAssets.EmoticonImage"/>, the chat
     /// line's "img://emoticon:&lt;id&gt;"). STILL-OPEN: the loader's other url types inside a text field (icon, ugc, keepMem).
     /// </summary>
-    public Func<string, Texture2D> LoadedImage;
+    Texture2D LoadedImage(string src) => imageScope?.Assets.EmoticonImage(src);
 
     ImageBox Box(HtmlImage im)
     {
-        if (ExportedImage?.Invoke(im.Src) is { } found && found.Region.Size.X > 0 && found.Region.Size.Y > 0)
+        if (ExportedImage(im.Src) is { } found && found.Region.Size.X > 0 && found.Region.Size.Y > 0)
             return Box(im, found.Tex, found.Region);
-        if (LoadedImage?.Invoke(im.Src) is { } loaded && loaded.GetWidth() > 0 && loaded.GetHeight() > 0)
+        if (LoadedImage(im.Src) is { } loaded && loaded.GetWidth() > 0 && loaded.GetHeight() > 0)
             return Box(im, loaded, new Rect2(Vector2.Zero, loaded.GetSize()));
         return new ImageBox(null, default, im.Width, im.Height, 0);
     }
