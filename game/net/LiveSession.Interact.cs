@@ -462,6 +462,13 @@ public partial class LiveSession
                 if (LiveCheck) GD.Print($"live: ResponseCube 5 plot {released.Plot} block {released.Block}{(removed ? ", owner removed" : "")}");
                 return;
             }
+            case ResponseCubeBlueprintUpload.Mode:
+            {
+                var bp = ResponseCubeBlueprintUpload.Read(r);
+                GD.Print($"live: ResponseCube 0x3f ok={bp.Ok} item={bp.ItemUid} bp={bp.BlueprintUid}");
+                BlueprintUploadCreated?.Invoke(bp);
+                return;
+            }
             case ResponseCubeContract.Mode:
                 // scenestategame.cpp:9936-9944: only with a local player
                 if (player == null || !IsInstanceValid(player)) return;

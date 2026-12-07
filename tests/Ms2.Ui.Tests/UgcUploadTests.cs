@@ -13,7 +13,7 @@ public class UgcUploadTests
         public readonly Dictionary<string, (int, int)?> Sizes = new();
         public readonly HashSet<string> OnDisk = new();
         public readonly Dictionary<string, byte[]> Data = new();
-        public readonly List<string> Thumbnails = new(), Deleted = new(), Cleared = new(), Edited = new();
+        public readonly List<string> Thumbnails = new(), Deleted = new(), Cleared = new(), Edited = new(), Calls = new();
 
         public IEnumerable<UgcFileEntry> List(string folder) => Entries;
         // ".\Custom\Thumbnail\a.png" and ".\Custom\Thumbnail/a.png" are one file
@@ -22,10 +22,39 @@ public class UgcUploadTests
         public long? WriteTime(string path) => null;
         public (int Width, int Height)? ImageSize(string path) => Sizes.TryGetValue(path, out var s) ? s : null;
         public int MakeThumbnail(string src, string dst, int size) { Thumbnails.Add($"{src}>{dst}@{size}"); OnDisk.Add(N(dst)); return 0; }
+        public int ConvertTexture(string src, string dst, int size, bool png)
+        {
+            Calls.Add($"ConvertTexture:{src}>{dst}@{size}:png={png}");
+            OnDisk.Add(N(dst));
+            Data[N(dst)] = UgcUploadFormat.BuildDds(size, size, UgcUploadFormat.GetMipLevels(size, size), true, new byte[16]);
+            return 0;
+        }
+        public int ConvertBanner(string src, string dst, int maxWidth, int maxHeight)
+        {
+            Calls.Add($"ConvertBanner:{src}>{dst}@{maxWidth}x{maxHeight}");
+            OnDisk.Add(N(dst));
+            Data[N(dst)] = new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G', 0x0d, 0x0a, 0x1a, 0x0a };
+            return 0;
+        }
+        public int ConvertIcon(string src, string dst, int size)
+        {
+            Calls.Add($"ConvertIcon:{src}>{dst}@{size}");
+            OnDisk.Add(N(dst));
+            Data[N(dst)] = new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G', 0x0d, 0x0a, 0x1a, 0x0a, (byte)size };
+            return 0;
+        }
+        public int CompressM2u(string src, string dst)
+        {
+            Calls.Add($"CompressM2u:{src}>{dst}");
+            if (!Data.TryGetValue(N(src), out var raw)) return 0x53;
+            OnDisk.Add(N(dst));
+            Data[N(dst)] = UgcUploadFormat.CompressZlib(raw);
+            return 0;
+        }
         public void DeleteFiles(string folder) => Cleared.Add(folder);
         public bool Copy(string src, string dst) => false;
         public byte[] Read(string path) => Data.TryGetValue(N(path), out var d) ? d : null;
-        public void Delete(string path) => Deleted.Add(path);
+        public void Delete(string path) { Deleted.Add(path); OnDisk.Remove(N(path)); }
         public void OpenFolder(string folder) { }
         public void OpenInEditor(string path) => Edited.Add(path);
         public void PickImage(string dir, string filter, Action<string> picked) => picked("");
@@ -361,5 +390,299 @@ public class UgcUploadTests
         Assert.That(m.StartUpload(), Is.EqualTo(0x7a));
         Assert.That(sent, Is.Empty);
         Assert.That(m.Locked, Is.False);
+    }
+
+    [Test]
+    public void ItemUploadRunsServerPacketThenChainedIconThenM2uThenConfirm()
+    {
+        // CUgcManager::SendItemUpload (@0x141881b90, ugcmanager_4.cpp:1110), PrepareUploadByKind (ugcviewerequip.cpp:1501),
+        // UploadPendingUgc (soapclient.cpp:99): SendUGCMode1 -> Mode 2 -> HTTP icon (0xc9) -> HTTP m2u (kind 1) -> SendUGCMode3 -> Mode 4.
+        var (m, files) = Manager();
+        var events = new List<string>();
+        var pendingAnswers = new Queue<Action<string>>();
+        var postedBodies = new List<byte[]>();
+        m.SendUpload = c =>
+        {
+            var iv = (UgcItemViewer)c.Viewer;
+            events.Add($"mode1:kind={c.Kind},id={iv.ItemId},count={iv.Count},name={iv.Name},price={iv.Price},flags={iv.Flags}");
+        };
+        m.SendConfirm = c => events.Add($"mode3:uid={c.Uid},path={c.Path}");
+        m.Post = (body, done) =>
+        {
+            postedBodies.Add(body);
+            // UploadBody writes i32 kind at byte offset 4
+            int kind = BitConverter.ToInt32(body, 4);
+            long extra = BitConverter.ToInt64(body, 32);
+            events.Add($"http:kind=0x{kind:x},extra={extra}");
+            pendingAnswers.Enqueue(done);
+            return true;
+        };
+
+        Assert.That(m.OpenEquipUpload(), Is.True);
+        files.Add("shirt.png", 1, (512, 512), folder: UgcManager.FolderOf(1));
+        m.RefreshLocalFiles(1);
+        m.Current.Kind = 1;
+        m.Current.Viewer = new UgcItemViewer(m, 1, 11300001, 42);
+        m.Current.File = m.GetFile(0);
+        // Capture file exists on disk (e.g. from thumbnail capture) so chained icon upload 0xc9 runs first
+        files.OnDisk.Add(UgcManager.UploadIconPath);
+        files.Data[UgcManager.UploadIconPath] = new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G', 0x0d, 0x0a, 0x1a, 0x0a };
+
+        Assert.That(m.SendItemUpload(1, 2, "MyShirt", 500, 1), Is.EqualTo(1));
+        Assert.That(events, Is.EqualTo(new[] { "mode1:kind=1,id=11300001,count=2,name=MyShirt,price=500,flags=1" }));
+        Assert.That(postedBodies, Is.Empty, "no HTTP post before server mode 2");
+
+        Assert.That(m.OnUploadAccepted(1, 0x1234, "guid"), Is.EqualTo(0));
+        // Chained 48x48 icon posted first, with Viewer.Value == ItemId (11300001, ugcviewerequip.cpp:1305)
+        Assert.That(events, Has.Count.EqualTo(2));
+        Assert.That(events[1], Is.EqualTo("http:kind=0xc9,extra=11300001"));
+        Assert.That(files.Calls, Does.Contain($"ConvertTexture:{UgcManager.FolderOf(1)}\\shirt.png>{UgcManager.UploadDdsPath}@512:png=False"));
+        Assert.That(files.Calls, Does.Contain($"CompressM2u:{UgcManager.UploadDdsPath}>{UgcManager.UploadM2uPath}"));
+        Assert.That(files.Deleted, Does.Contain(UgcManager.UploadDdsPath), "temp .dds deleted after .m2u compress");
+
+        // Icon HTTP upload completes -> main .m2u upload starts
+        pendingAnswers.Dequeue()("itemicon/ms2/01/11300001/4660.png");
+        Assert.That(events, Has.Count.EqualTo(3));
+        Assert.That(events[2], Is.EqualTo("http:kind=0x1,extra=11300001"));
+        // Verify payload starts with RFC 1950 zlib stream (after 48-byte UploadBody header)
+        Assert.That(UgcUploadFormat.IsZlib(postedBodies[1].AsSpan(48)), Is.True);
+
+        // Main HTTP upload completes -> SendUGCMode3 confirm with main answer path
+        pendingAnswers.Dequeue()("item/ms2/01/11300001/4660.m2u");
+        Assert.That(events, Has.Count.EqualTo(4));
+        Assert.That(events[3], Is.EqualTo("mode3:uid=4660,path=item/ms2/01/11300001/4660.m2u"));
+        Assert.That(m.Locked, Is.True);
+
+        Assert.That(m.OnUploadPath(1, 0x1234, "item/ms2/01/11300001/4660.m2u"), Is.EqualTo(0));
+        Assert.That((m.Locked, m.Current), Is.EqualTo((false, (UgcUploadCtrl)null)));
+    }
+
+    [Test]
+    public void BlueprintUploadSavesIconThenUploadsChainedIconAndBannerPng()
+    {
+        // SaveIconImage (@0x14186cc30, ugcmanager_1.cpp:1013) + FUN_14188ff10 (ugcmanager_4.cpp:3931) + ConvertBanner (384x240 PNG)
+        var (m, files) = Manager();
+        var events = new List<string>();
+        var answers = new Queue<Action<string>>();
+        m.FindItemId = uid => uid == 9001 ? 35200000 : 0;
+        m.SendUpload = c =>
+        {
+            var bv = (UgcBlueprintImageViewer)c.Viewer;
+            events.Add($"mode1:kind={c.Kind},bp={bv.N18},item={bv.ItemUid},id={bv.ItemId},name={bv.Name}");
+        };
+        m.SendConfirm = c => events.Add($"mode3:uid={c.Uid},path={c.Path}");
+        m.Post = (body, done) =>
+        {
+            int kind = BitConverter.ToInt32(body, 4);
+            long extra = BitConverter.ToInt64(body, 32);
+            events.Add($"http:kind=0x{kind:x},extra={extra}");
+            answers.Enqueue(done);
+            return true;
+        };
+
+        files.Add("icon.png", 1, (128, 128));
+        files.Add("banner.png", 2, (800, 600));
+        Assert.That(m.SaveIconImage(UgcManager.ImageFolder + "\\icon.png"), Is.EqualTo(0));
+        Assert.That(files.Calls, Does.Contain($"ConvertIcon:{UgcManager.ImageFolder}\\icon.png>{UgcManager.UploadIconPath}@48"));
+
+        var viewer = new UgcBlueprintImageViewer(m) { Name = "Cozy" };
+        var ctrl = new UgcUploadCtrl { Kind = UgcManager.BlueprintKind, Dialog = UgcManager.BlueprintDialogId, Viewer = viewer, User = m.User() };
+        m.RefreshLocalFiles(UgcManager.BlueprintKind);
+        ctrl.File = m.GetFile(0);   // banner.png (newest)
+        m.SetCurrentUpload(ctrl);
+
+        Assert.That(m.OnBlueprintCreated(true, 9001, 777), Is.True);
+        Assert.That(events, Is.EqualTo(new[] { "mode1:kind=9,bp=777,item=9001,id=35200000,name=Cozy" }));
+
+        Assert.That(m.OnUploadAccepted(9, 555, "bp555"), Is.EqualTo(0));
+        Assert.That(files.Calls, Does.Contain($"ConvertBanner:{UgcManager.ImageFolder}\\banner.png>{UgcManager.ConvertFolder}\\banner.png@384x240"));
+        Assert.That(events[1], Is.EqualTo("http:kind=0xd1,extra=777"));
+
+        answers.Dequeue()("blueprint/ms2/01/555/555_icon.png");
+        Assert.That(events[2], Is.EqualTo("http:kind=0x9,extra=777"));
+
+        answers.Dequeue()("blueprint/ms2/01/555/555.png");
+        Assert.That(events[3], Is.EqualTo("mode3:uid=555,path=blueprint/ms2/01/555/555.png"));
+    }
+
+    [Test]
+    public void DialogCloseAndLogoutCancelInFlightUploadAndDropLateCallback()
+    {
+        var (m, files) = Manager();
+        int cancelled = 0, confirmed = 0;
+        Action<string> lateAnswer = null;
+        m.CancelPosts = () => cancelled++;
+        m.SendUpload = _ => { };
+        m.SendConfirm = _ => confirmed++;
+        m.Post = (_, done) => { lateAnswer = done; return true; };
+
+        Assert.That(m.OpenEquipUpload(), Is.True);
+        files.Add("a.png", 1, (512, 512), folder: UgcManager.FolderOf(1));
+        m.RefreshLocalFiles(1);
+        m.Current.Kind = 1;
+        m.Current.Viewer = new UgcItemViewer(m, 1, 11300001, 1);
+        m.Current.File = m.GetFile(0);
+        Assert.That(m.SendItemUpload(1, 1, "A", 0, 0), Is.EqualTo(1));
+        Assert.That(m.OnUploadAccepted(1, 10, "10"), Is.EqualTo(0));
+        Assert.That(lateAnswer, Is.Not.Null);
+
+        // Dialog closes mid-upload: cancels HTTP post and unlocks; late answer sends no confirm
+        m.OnUploadResult(UgcManager.EquipDialogId);
+        Assert.That((cancelled, m.Locked, m.Current), Is.EqualTo((1, false, (UgcUploadCtrl)null)));
+        lateAnswer("item/ms2/01/11300001/10.m2u");
+        Assert.That(confirmed, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void ItemDesignUploadAsksTheGameServerFirstWithTheItemIdAsItsValue()
+    {
+        // StartUpload (FUN_141882020, ugcmanager_4.cpp:1160-1215): an item viewer of a server-first kind goes to SendUGCMode1
+        // first; the viewer's value is the item id (CUgcViewerEquip, ugcviewerequip.cpp:1305); the Mode 2 answer posts.
+        var (m, files) = Manager();
+        int sent = 0, posts = 0;
+        m.SendUpload = _ => sent++;
+        m.Post = (_, _) => { posts++; return true; };
+        Assert.That(m.OpenEquipUpload(), Is.True);
+        files.Add("shirt.png", 1, (512, 512), folder: UgcManager.FolderOf(1));
+        m.RefreshLocalFiles(1);
+        m.Current.Kind = 1;
+        var viewer = new UgcItemViewer(m, 1, 11300001, 42);
+        m.Current.Viewer = viewer;
+        m.Current.File = m.GetFile(0);
+        Assert.That(viewer.Value, Is.EqualTo(11300001));
+        Assert.That(m.StartUpload(), Is.EqualTo(0));
+        Assert.That((sent, posts, m.Locked), Is.EqualTo((1, 0, true)));
+        Assert.That(m.OnUploadAccepted(1, 10, "10"), Is.EqualTo(0));
+        Assert.That(posts, Is.EqualTo(1));
+    }
+
+    /// <summary>An item design upload over a 512x512 file, with the Mode 1 sends counted.</summary>
+    static (UgcManager, FakeFiles, List<string> Mode1) ItemUpload()
+    {
+        var (m, files) = Manager();
+        var mode1 = new List<string>();
+        m.SendUpload = c => mode1.Add(((UgcItemViewer)c.Viewer).Name);
+        Assert.That(m.OpenEquipUpload(), Is.True);
+        files.Add("shirt.png", 1, (512, 512), folder: UgcManager.FolderOf(1));
+        m.RefreshLocalFiles(1);
+        m.Current.Kind = 1;
+        m.Current.Viewer = new UgcItemViewer(m, 1, 11300001, 42);
+        m.Current.File = m.GetFile(0);
+        return (m, files, mode1);
+    }
+
+    [Test]
+    public void ServerUploadErrorsKeepTheItemUploadForARetry()
+    {
+        // FUN_14188f450 (ugcmanager_4.cpp:3805-3870) ends with UnlockUpload (:1236-1247: m_bLocked = 0 only), so a banned
+        // name (0x7c) or a lack of mesos (0x13) leaves the design dialog's upload in place and Make sends Mode 1 again.
+        var (m, _, mode1) = ItemUpload();
+        int closes = 0;
+        m.CloseDialog = _ => closes++;
+        var current = m.Current;
+        foreach (byte error in new byte[] { 0x7c, 0x13 })
+        {
+            Assert.That(m.SendItemUpload(1, 1, "Name" + error, 0, 0), Is.EqualTo(1));
+            m.OnUploadError(1, error);
+            Assert.That((m.Locked, m.Current), Is.EqualTo((false, current)));
+        }
+        Assert.That(m.SendItemUpload(1, 1, "Retry", 0, 0), Is.EqualTo(1));
+        Assert.That(mode1, Is.EqualTo(new[] { "Name124", "Name19", "Retry" }));
+        Assert.That(closes, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void LackOfMeratAndPropertyProtectionErrorsDoNotCloseTheDialogs()
+    {
+        // FUN_14188f450: 0x83 is CUIService::FUN_141add1f0 (ShowLackMeratAsk, uiservice.cpp:1101) and 0x87 a system notice
+        // of 0x688 (ugcmanager_4.cpp:3840-3851); only 0x8b and the default close 0x4e69 / 0x4e70 / 0x4f7b.
+        var (m, _, _) = ItemUpload();
+        int closes = 0, defaults = 0;
+        var notices = new List<string>();
+        m.CloseDialog = _ => closes++;
+        m.CommonNotice = _ => defaults++;
+        m.Notice = notices.Add;
+        m.OnUploadError(1, 0x83);
+        m.OnUploadError(1, 0x87);
+        Assert.That((closes, defaults, notices.Count), Is.EqualTo((0, 0, 1)));
+        Assert.That(m.Current, Is.Not.Null);
+        m.OnUploadError(1, 0x99);
+        Assert.That((closes, defaults), Is.EqualTo((3, 1)));
+    }
+
+    [Test]
+    public void LackOfMeratErrorAsksToBuyMerat()
+    {
+        var (m, _, _) = ItemUpload();
+        int asks = 0;
+        m.LackMeratAsk = () => asks++;
+        m.OnUploadError(1, 0x83);
+        Assert.That(asks, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void ASecondMakeWhileTheUploadIsLockedSendsNothingAndKeepsIt()
+    {
+        // A second Make before Mode 2 (or between Mode 3 and Mode 4) is refused with no result: the client would take
+        // ShowUploadResult(4)'s unlock and clear (ugcmanager_4.cpp:1149-1153, 1172-1174, 1302-1331) and drop the paid upload.
+        var (m, _, mode1) = ItemUpload();
+        int results = 0;
+        m.SendUploadFailed = () => results++;
+        var current = m.Current;
+        Assert.That(m.SendItemUpload(1, 1, "A", 0, 0), Is.EqualTo(1));
+        Assert.That(m.SendItemUpload(1, 1, "A", 0, 0), Is.EqualTo(0));
+        Assert.That((m.Locked, m.Current, mode1.Count), Is.EqualTo((true, current, 1)));
+        m.Post = (_, done) => { done("item/ms2/01/11300001/10.m2u"); return true; };
+        Assert.That(m.OnUploadAccepted(1, 10, "10"), Is.EqualTo(0));
+        Assert.That(m.SendItemUpload(1, 1, "A", 0, 0), Is.EqualTo(0));   // waiting for Mode 4
+        Assert.That((m.Locked, m.Current, mode1.Count, results), Is.EqualTo((true, current, 1, 0)));
+        Assert.That(m.OnUploadPath(1, 10, "item/ms2/01/11300001/10.m2u"), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void TheStagedFileIsReadOffTheMainThreadAndACancelledReadIsDropped()
+    {
+        // UploadPendingUgc (soapclient.cpp:108-195) reads the staged file; here through ReadFileAsync, never IUgcFiles.Read
+        // on the main thread, and a read that lands after a cancel posts nothing.
+        var (m, _, _) = ItemUpload();
+        var reads = new List<string>();
+        Action<byte[]> pending = null;
+        int posts = 0;
+        m.ReadFileAsync = (path, done) => { reads.Add(path); pending = done; };
+        m.Post = (_, _) => { posts++; return true; };
+        Assert.That(m.SendItemUpload(1, 1, "A", 0, 0), Is.EqualTo(1));
+        Assert.That(m.OnUploadAccepted(1, 10, "10"), Is.EqualTo(0));
+        Assert.That((reads, posts), Is.EqualTo((new List<string> { UgcManager.UploadM2uPath }, 0)));
+        m.CancelAll();
+        pending(new byte[] { 0x78, 0x9c, 1 });
+        Assert.That(posts, Is.EqualTo(0));
+
+        var (m2, _, _) = ItemUpload();
+        m2.ReadFileAsync = (path, done) => pending = done;
+        m2.Post = (_, _) => { posts++; return true; };
+        m2.SendItemUpload(1, 1, "B", 0, 0);
+        m2.OnUploadAccepted(1, 11, "11");
+        Assert.That(posts, Is.EqualTo(0));
+        pending(new byte[] { 0x78, 0x9c, 1 });
+        Assert.That(posts, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void UploadFormatHelpersMatchClientSizesAndHeaders()
+    {
+        // ConvertBanner (ugcmanager_1.cpp:588-600): fit inside 384x240 preserving aspect ratio
+        Assert.That(UgcUploadFormat.FitBanner(200, 100), Is.EqualTo((200, 100)));
+        Assert.That(UgcUploadFormat.FitBanner(768, 480), Is.EqualTo((384, 240)));
+        Assert.That(UgcUploadFormat.FitBanner(1000, 200), Is.EqualTo((384, 76)));
+        Assert.That(UgcUploadFormat.FitBanner(200, 480), Is.EqualTo((100, 240)));
+        // GetMipLevels (ugcmanager_1.cpp:740)
+        Assert.That(UgcUploadFormat.GetMipLevels(512, 512), Is.EqualTo(10));
+        // BuildDds 128-byte DXT5 header + RFC 1950 zlib stream
+        var dds = UgcUploadFormat.BuildDds(512, 512, 10, true, new byte[32]);
+        Assert.That(dds.Length, Is.EqualTo(128 + 32));
+        Assert.That(System.Text.Encoding.ASCII.GetString(dds, 0, 4), Is.EqualTo("DDS "));
+        Assert.That(System.Text.Encoding.ASCII.GetString(dds, 84, 4), Is.EqualTo("DXT5"));
+        var z = UgcUploadFormat.CompressZlib(dds);
+        Assert.That(UgcUploadFormat.IsZlib(z), Is.True);
     }
 }

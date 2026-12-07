@@ -95,6 +95,81 @@ public sealed class UgcFileService : IUgcFiles
         return img.SavePng(to) == Error.Ok ? 0 : 0x49;
     }
 
+    /// <summary>
+    /// CUgcImageConverter::ConvertTexture (@0x14186a5b0, ugcmanager_1.cpp:447): resizes to <paramref name="size"/> x
+    /// <paramref name="size"/> and saves a DXT5 .dds with full mipmaps (or RGBA8 .png when <paramref name="png"/>).
+    /// </summary>
+    public int ConvertTexture(string src, string dst, int size, bool png)
+    {
+        string from = Global(src), to = GlobalUnderRoot(dst);
+        if (from.Length == 0) return 0x3d;
+        if (to.Length == 0) return 0x4a;
+        if (!Decodable(from)) return 0x3d;
+        using var img = Image.LoadFromFile(from);
+        if (img == null || img.IsEmpty()) return 0x3d;
+        if (System.IO.File.Exists(to)) System.IO.File.Delete(to);
+        if (img.IsCompressed() && img.Decompress() != Error.Ok) return 0x3f;
+        img.Convert(Image.Format.Rgba8);
+        if (size > 0 && (img.GetWidth() != size || img.GetHeight() != size))
+            img.Resize(size, size, Image.Interpolation.Trilinear);
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(to)!);
+        if (png) return img.SavePng(to) == Error.Ok ? 0 : 0x49;
+        int w = img.GetWidth(), h = img.GetHeight();
+        img.GenerateMipmaps();
+        // D3DFMT_DXT5 always (ugcmanager_1.cpp:462): Compress(S3Tc, Generic) would pick DXT1 for an opaque image
+        if (img.CompressFromChannels(Image.CompressMode.S3Tc, Image.UsedChannels.Rgba) != Error.Ok) return 0x49;
+        if (img.GetFormat() != Image.Format.Dxt5) return 0x49;
+        int mipCount = img.HasMipmaps() ? UgcUploadFormat.GetMipLevels(w, h) : 1;
+        var dds = UgcUploadFormat.BuildDds(w, h, mipCount, true, img.GetData());
+        try { System.IO.File.WriteAllBytes(to, dds); return 0; }
+        catch (Exception) { return 0x49; }
+    }
+
+    /// <summary>
+    /// CUgcImageConverter::ConvertBanner (@0x14186ac50, ugcmanager_1.cpp:575): proportionally scales inside
+    /// <paramref name="maxWidth"/> x <paramref name="maxHeight"/> and saves RGBA8 .png.
+    /// </summary>
+    public int ConvertBanner(string src, string dst, int maxWidth, int maxHeight)
+    {
+        string from = Global(src), to = GlobalUnderRoot(dst);
+        if (from.Length == 0) return 0x3d;
+        if (to.Length == 0) return 0x4a;
+        if (!Decodable(from)) return 0x3d;
+        using var img = Image.LoadFromFile(from);
+        if (img == null || img.IsEmpty()) return 0x3d;
+        if (System.IO.File.Exists(to)) System.IO.File.Delete(to);
+        if (img.IsCompressed() && img.Decompress() != Error.Ok) return 0x3f;
+        img.Convert(Image.Format.Rgba8);
+        var (w, h) = UgcUploadFormat.FitBanner(img.GetWidth(), img.GetHeight(), maxWidth, maxHeight);
+        if (w <= 0 || h <= 0) return 0x3d;
+        if (img.GetWidth() != w || img.GetHeight() != h)
+            img.Resize(w, h, Image.Interpolation.Trilinear);
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(to)!);
+        return img.SavePng(to) == Error.Ok ? 0 : 0x49;
+    }
+
+    /// <summary>CUgcImageConverter::ConvertIcon (@0x14186a7a0, ugcmanager_1.cpp:483) and SaveIconImage (@0x14186cc30, :1013):
+    /// 48x48 RGBA8 .png.</summary>
+    public int ConvertIcon(string src, string dst, int size) => MakeThumbnail(src, dst, size);
+
+    /// <summary>CUgcCompress::Compress (@0x141869620, ugcmanager_1.cpp:141): RFC 1950 zlib stream saved as .m2u.</summary>
+    public int CompressM2u(string src, string dst)
+    {
+        string from = Global(src), to = GlobalUnderRoot(dst);
+        if (from.Length == 0 || !System.IO.File.Exists(from)) return 0x53;
+        if (to.Length == 0) return 0x51;
+        try
+        {
+            if (System.IO.File.Exists(to)) System.IO.File.Delete(to);
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(to)!);
+            var raw = System.IO.File.ReadAllBytes(from);
+            var m2u = UgcUploadFormat.CompressZlib(raw);
+            System.IO.File.WriteAllBytes(to, m2u);
+            return 0;
+        }
+        catch (Exception) { return 0x55; }
+    }
+
     public void DeleteFiles(string folder)
     {
         string g = GlobalUnderRoot(folder, true);

@@ -783,6 +783,36 @@ public sealed record BlueprintUploadRequest : IOutPacket
     public void Write(ByteWriter w) => w.WriteByte(Mode);
 }
 
+/// <summary>
+/// Inbound ResponseCube mode 0x3f (CUgcManager::FUN_14188ff10 @0x14188ff10, ugcmanager_4.cpp:3931; CSceneStateGame
+/// scenestategame.cpp:10835): u8 ok; when ok != 0, i64 itemUid then CBlueprintItemData::Read (@0x140892750, ugcdef.cpp:1385:
+/// i64 blueprintUid, i32 fieldId, i32 plotX, i32 plotY, i64 unknown30, i32 unknown38, i64 accountId, i64 characterId, unicode name).
+/// </summary>
+public sealed record ResponseCubeBlueprintUpload(bool Ok, long ItemUid, long BlueprintUid, int FieldId, int PlotX, int PlotY,
+    long Extra30, int Extra38, long AccountId, long CharacterId, string Name)
+{
+    public const byte Mode = 0x3f;
+
+    /// <summary>Reads after the leading mode byte 0x3f.</summary>
+    public static ResponseCubeBlueprintUpload Read(ByteReader r)
+    {
+        bool ok = r.ReadByte() != 0;
+        if (!ok) return new ResponseCubeBlueprintUpload(false, 0, 0, 0, 0, 0, 0, 0, 0, 0, "");
+        long itemUid = r.ReadLong();
+        long blueprintUid = r.ReadLong();
+        int fieldId = r.ReadInt();
+        int plotX = r.ReadInt();
+        int plotY = r.ReadInt();
+        long extra30 = r.ReadLong();
+        int extra38 = r.ReadInt();
+        long accountId = r.ReadLong();
+        long characterId = r.ReadLong();
+        string name = r.ReadUnicodeString();
+        r.ExpectEnd("ResponseCube 0x3f");
+        return new ResponseCubeBlueprintUpload(true, itemUid, blueprintUid, fieldId, plotX, plotY, extra30, extra38, accountId, characterId, name);
+    }
+}
+
 /// <summary>UIBlueprintMarketDialog::Preview (@0x140bbc870, uiblueprintmarketdialog.cpp:579-582): RequestCube (0x37) with the u8 0x44
 /// and the i64 blueprint uid. The answer being the blueprint bill (<see cref="ResponseCubeBill"/> 0x43) is inferred, not seen.</summary>
 public sealed record BlueprintPreviewRequest(long BlueprintUid) : IOutPacket

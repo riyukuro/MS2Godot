@@ -26,13 +26,20 @@ public sealed class UgcItemViewer : IUgcViewer
     public int Kind { get; }
     public int ItemId { get; }
     public long ItemUid { get; }
+    /// <summary>CUgcItemProxy fields filled by CUgcManager::SendItemUpload (@0x141881b90, ugcmanager_4.cpp:1141-1148).</summary>
+    public int Count { get; set; }
+    public string Name { get; set; } = "";
+    public byte Rarity { get; set; } = 1;
+    public long Price { get; set; }
+    public int Flags { get; set; }
     /// <summary>The host's avatar side of the preview; its false is a refused preview.</summary>
     public Func<UgcUploadFile, bool> ShowOnAvatar = _ => true;
     public Action RestoreAvatar;
     public bool Refreshed { get; private set; }
 
     public bool HasContent => ItemId != 0;
-    public long Value => ItemUid;
+    /// <summary>CUgcViewerEquip / Cube / Ridee::vfunc_10 (@0x1418a7100, @0x1418a7110, @0x1418a7150): the item template id.</summary>
+    public long Value => (uint)ItemId;
 
     public bool Preview(UgcUploadFile file)
     {
@@ -64,14 +71,13 @@ public sealed class UgcItemViewer : IUgcViewer
 /// the thumbnail render and the screenshot, the model switch a picked design or a cleared one asks
 /// for (FUN_141b3fb60's ChangeModel @0x141b42b20 by GetModelIndexForItem, ChangeModel(1) on no item), the
 /// edit item rows of FillEditItemEntry (buildDesignItems(items, -1, false)), SetDesignPrice's sale text, the sale rate of GetDesignPrice (CGameRule), the
-/// voucher box's layout (FUN_140d74b20), the item upload's post (SendItemUpload ->
-/// FUN_141882020 for the item kinds: the SOAP body of an equip, cube or mount), the guide trigger and the make sound.
+/// voucher box's layout (FUN_140d74b20), the guide trigger and the make sound.
 /// Openers: the inventory's double click on a cube texture item (invenslot.cpp:788-795, the host's InventoryController.OpenUgcItemEdit)
 /// the game menu's design button (FUN_14193bbe0, uigamemenudialog.cpp:1881, the host's ToggleUgcDesign with the terms box 0x1e) and the
 /// cube palette's edit (uiugccubepalettedialog.cpp:1912-1943) are wired. STILL-OPEN openers: the message box answer FUN_1419fb630 (uimessagebox.cpp:1266; no caller in the recovered source) and the blueprint item use with ugc uid 0 (itemfunctiondispatch.cpp:999-1001).
 /// <see cref="ShowRenameBox"/> is called by CUgcManager::OnItemLookChanged (UGC modes 0xd-0xf, ugcmanager_4.cpp:3665-3667) through the
-/// host. STILL-OPEN answers: ClearItemName (the result 0x7c, ugcmanager_4.cpp:3825). The make result (<see cref="OnMakeResult"/>) arrives through
-/// UgcManager.ShowUploadResult.
+/// host, and the upload's 0x7c answer clears the typed name (<see cref="ClearItemName"/>, ugcmanager_4.cpp:3825). The make result
+/// (<see cref="OnMakeResult"/>) arrives through UgcManager.ShowUploadResult.
 /// </summary>
 public sealed class UgcItemEditDialogController : UiController, IMessageBoxListener
 {
@@ -116,8 +122,10 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
     public Func<string> Voucher = () => null;
     /// <summary>The vouchers of the player (GetItemCountByTag(5)).</summary>
     public Func<int> VoucherCount = () => 0;
-    /// <summary>FUN_1418ff110(price type, price, true): the player has the money (its notice is the host's).</summary>
-    public Func<int, long, bool> HasFunds = (_, _) => true;
+    /// <summary>FUN_1418ff110(price type, price, true) replaced; null checks the local player's money (<see cref="CanPay"/>).</summary>
+    public Func<int, long, bool> HasFunds;
+    /// <summary>ShowLackCurrencyMessage(price type, ..., nOpt 1 for merat) (uicommon.cpp:1068): the host's notice of a shortfall.</summary>
+    public Action<int> LackCurrency;
     /// <summary>SendItemUpload (kind, count, name, price, meret flag): 1 sent, 0 refused.</summary>
     public Func<int, int, string, long, int, int> SendItemUpload = (_, _, _, _, _) => 0;
     /// <summary>The screenshot mode (FUN_140d86260 vfunc_2 is 1) and SaveScreenshot(kind).</summary>
@@ -692,6 +700,20 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
     }
 
     /// <summary>
+    /// FUN_1418ff110 (uicommon.cpp): HasEnoughCurrency (@0x1418ff1f0, uicommon.cpp:971) of the local player in the design's converted
+    /// price type (1 meso, 3 merat, 9 red merat, 10 red merat or merat; ConvertPriceType @0x14088da20; others hold nothing), else
+    /// <see cref="LackCurrency"/>. No local player pays nothing.
+    /// </summary>
+    bool CanPay(int currency, long amount)
+    {
+        if (HasFunds != null) return HasFunds(currency, amount);
+        if (Host?.Model is not { HasLocalPlayer: true } m) return false;
+        if (Ms2.Ui.Shop.CurrencyWallet.Amount(m.Player, currency, amount, () => 0, () => 0) >= amount) return true;
+        LackCurrency?.Invoke(currency);
+        return false;
+    }
+
+    /// <summary>
     /// FUN_141b40300 (@0x141b40300): no design, an unknown design or a price other than the design's total gives its box; with the
     /// meret flag at least one voucher, and the rest of the count paid; else the money for the total; then SendItemUpload.
     /// A sent upload plays the make sound.
@@ -708,12 +730,18 @@ public sealed class UgcItemEditDialogController : UiController, IMessageBoxListe
         {
             int vouchers = VoucherCount();
             if (vouchers == 0) return false;
-            if (vouchers < count && !HasFunds(design.PriceType, Price(design, count - vouchers))) return false;
+            if (vouchers < count && !CanPay(design.PriceType, Price(design, count - vouchers))) return false;
         }
-        else if (!HasFunds(design.PriceType, total)) return false;
+        else if (!CanPay(design.PriceType, total)) return false;
         if (SendItemUpload(Kind, count, ItemName(), total, meret) != 1) return false;
         MadeSound?.Invoke();
         return true;
+    }
+
+    /// <summary>ClearItemName (ugcmanager_4.cpp:3827, OnUgc error 0x7c): clears m_inputItemName text.</summary>
+    public void ClearItemName()
+    {
+        if (Host?.Entity != null && Host.Child("m_inputItemName") is { } input) Host.Set(input, "text", "");
     }
 
     /// <summary>OnMakeResult (@0x141b450d0): 0 gives notice 0x464; another result its message as a notice when it has one; a result

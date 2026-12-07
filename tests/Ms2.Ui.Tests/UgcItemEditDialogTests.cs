@@ -66,6 +66,7 @@ public class UgcItemEditDialogTests
             Packs();
             var tables = new GameTables(packs, "en");
             var model = new UiModel(tables) { HasLocalPlayer = true };
+            model.Player.Mesos = 1_000_000;
             M = new UgcManager(Fs, tables)
             {
                 HasLocalPlayer = () => true, InField = () => true, User = () => new UgcUser(1, 100, 200),
@@ -81,8 +82,8 @@ public class UgcItemEditDialogTests
                     return b;
                 },
                 Notice = Notices.Add,
-                Design = id => id == 11100001 ? new UgcDesignInfo(id, 1, 0, 100) : null,
-                Designs = () => new[] { new UgcDesignInfo(11100001, 1, 0, 100) },
+                Design = id => id == 11100001 ? new UgcDesignInfo(id, 1, 1, 100) : null,
+                Designs = () => new[] { new UgcDesignInfo(11100001, 1, 1, 100) },
                 ContentKind = _ => 1,
                 SendItemUpload = (k, c, n, p, m) => { Sent.Add((k, c, n, p, m)); return 1; },
                 MadeSound = () => Sounds++,
@@ -368,6 +369,37 @@ public class UgcItemEditDialogTests
         Assert.That(r.C.Send(total, 1), Is.True);
         Assert.That(r.Sent, Has.Count.EqualTo(1));
         Assert.That(r.Sent[0].Meret, Is.EqualTo(1));
+    }
+
+    [GameData]
+    [Test] public void APlayerWithoutTheMoneyIsNotSentAMake() {
+        var r = new Rig();
+        r.Ready();
+        int count = r.Count;
+        if (count == 0) Assert.Ignore("the movie's count starts at 0");
+        r.C.Design = id => new UgcDesignInfo(id, 1, 3, 100);   // merat
+        r.C.Model.Player.Mesos = 1_000_000; r.C.Model.Player.Merats = 0;
+        Assert.That(r.C.Send(100L * count, 0), Is.False, "no merat");
+        Assert.That(r.Sent, Is.Empty);
+        r.C.Model.Player.Merats = 100L * count;
+        Assert.That(r.C.Send(100L * count, 0), Is.True);
+        Assert.That(r.Sent, Has.Count.EqualTo(1));
+    }
+
+    [GameData]
+    [Test] public void AShortfallShowsItsCurrencysNotice() {
+        var r = new Rig();
+        r.Ready();
+        int count = r.Count;
+        if (count == 0) Assert.Ignore("the movie's count starts at 0");
+        var lack = new List<int>();
+        r.C.LackCurrency = lack.Add;
+        r.C.Model.Player.Mesos = 0;
+        Assert.That(r.C.Send(100L * count, 0), Is.False);
+        r.C.VoucherCount = () => 0;
+        Assert.That(r.C.Send(100L * count, 1), Is.False, "the meret flag without a voucher asks nothing");
+        Assert.That(lack, Is.EqualTo(new[] { 1 }));
+        Assert.That(r.Sent, Is.Empty);
     }
 
     [GameData]
