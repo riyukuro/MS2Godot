@@ -352,9 +352,6 @@ public sealed class ItemOptionTables
         return variations;
     }
 
-    /// <summary>CItemData::FUN_14053eff0 (itemdata.cpp:1633) for a non-pet item: its randomID.</summary>
-    static int RandomCode(ItemData d) => d.RandomId;
-
     /// <summary>CItemData::FUN_14053eff0 (@0x14053eff0, itemdata.cpp:1633): a pet's random option code by
     /// <paramref name="rank"/> (2 to 0x3a2c941, 3 to 0x3a2c942, 4 to 0x3a2c943, 5 and 6 to 0x3a2c944, else 0; 0 without a
     /// constantID), any other item's randomID.</summary>
@@ -438,12 +435,13 @@ public sealed class ItemOptionTables
     (int First, int Last) VariationRange(int id) =>
         Variations().TryGetValue(id, out var v) && v.Stats.Count > 0 ? (v.Stats[0], v.Stats[^1]) : (0, 0);
 
-    /// <summary>GetRandomOptionRange / GetRandomSpecialOptionRange (itemoptiondata_3.cpp:575, :590): the variation range of
-    /// the stat (or, with <paramref name="stat"/> -1, the special) in the item's random option at
-    /// <paramref name="rank"/>; (0, 0) when none. A GMS2 option has no statID: see <see cref="Gms2Range"/>.</summary>
+    /// <summary>GetRandomOptionRange / GetRandomSpecialOptionRange (itemoptiondata_3.cpp:575, :582, :590, :597): the variation
+    /// range of the stat (or, with <paramref name="stat"/> -1, the special) in the item's random option at
+    /// <paramref name="rank"/> (GetRandom of FUN_14053eff0(nRank), resolved through <see cref="TryGetRandom"/>); (0, 0) when
+    /// none. A GMS2 option has no statID: see <see cref="Gms2Range"/>.</summary>
     public (int First, int Last) RandomOptionRange(ItemData d, int rank, int stat, int special)
     {
-        if (d == null || !Randoms().TryGetValue(RandomCode(d), out var r)) return (0, 0);
+        if (!TryGetRandom(d, rank, out var r)) return (0, 0);
         if (r.Grades != null) return Gms2Range(d, r, rank, stat, special);
         return VariationRange(StatId(r, stat, special));
     }
@@ -510,13 +508,15 @@ public sealed class ItemOptionTables
 
     readonly Dictionary<string, Dictionary<string, double[]>> gms2Variations = new();
 
-    /// <summary>IsHighRollValue / IsHighRollSpecialValue (itemoptiondata_3.cpp:606, :631): the value is in the top band of
-    /// its variation row; the item must be level 50 or more. Always false on GMS2 data: the threshold is the row's highStat,
-    /// and no GMS2 variation file (table/itemoptionvariation_&lt;x&gt;.xml) has one, nor a statID to find a row by.</summary>
-    public bool IsHighRoll(ItemData d, int stat, int special, int value)
+    /// <summary>IsHighRollValue / IsHighRollSpecialValue (itemoptiondata_3.cpp:606, :614, :631, :639): the value is in the top
+    /// band of its variation row for the item's random option at <paramref name="rank"/> (GetRandom of FUN_14053eff0(rarity),
+    /// resolved through <see cref="TryGetRandom"/>); the item must be level 50 or more. Always false on GMS2 data: the
+    /// threshold is the row's highStat, and no GMS2 variation file (table/itemoptionvariation_&lt;x&gt;.xml) has one, nor a
+    /// statID to find a row by.</summary>
+    public bool IsHighRoll(ItemData d, int rank, int stat, int special, int value)
     {
         if (d == null || (ushort)d.LevelLimit < 50) return false;
-        if (!Randoms().TryGetValue(RandomCode(d), out var r)) return false;
+        if (!TryGetRandom(d, rank, out var r)) return false;
         int id = StatId(r, stat, special);
         int high = Variations().TryGetValue(id, out var v) ? v.HighStat : 0;
         if (high == 0) return false;
@@ -525,6 +525,11 @@ public sealed class ItemOptionTables
         if (range.First >= value) return false;
         return value >= high;
     }
+
+    /// <summary>Forwarding overload of <see cref="IsHighRoll(ItemData, int, int, int, int)"/> using the item data's default
+    /// rank for callers whose item rarity does not change the random option code.</summary>
+    public bool IsHighRoll(ItemData d, int stat, int special, int value) =>
+        IsHighRoll(d, d?.Rank ?? 0, stat, special, value);
 
     /// <summary>CItemEnchantLimitTable::Load (itemenchantlimittable.cpp:150): the &lt;limit&gt; elements of
     /// Table/enchantLimitTable.xml picked per "slot" (FUN_14028faa0), by slot.</summary>

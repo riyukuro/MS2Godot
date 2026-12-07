@@ -63,7 +63,7 @@ public sealed partial class ItemTooltip
         var range = o.RandomOptionRange(item.Data, item.Rarity, stat, special);
         if (range.Last == value)
             return ClientFormat.Format(Common("s_tooltip_itemoption_stat_row_best"), ClientFormat.Format(Common("s_word_stat_max"), text));   // 0x48d
-        if (o.IsHighRoll(item.Data, stat, special, value))
+        if (o.IsHighRoll(item.Data, item.Rarity, stat, special, value))
             return ClientFormat.Format(Common("s_tooltip_itemoption_stat_row_best"), text);
         return StatusRow(text);
     }

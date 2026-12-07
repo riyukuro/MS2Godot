@@ -73,7 +73,7 @@ public sealed partial class ItemTooltip
             string shown = range.Length == 0 ? value
                 : rate ? ClientFormat.Format(rangeR, value, (float)(r.First / 10.0), (float)(r.Last / 10.0))
                 : ClientFormat.Format(range, value, r.First, r.Last);
-            bool high = isBest || o.IsHighRoll(item.Data, stat, special, v);
+            bool high = isBest || o.IsHighRoll(item.Data, item.Rarity, stat, special, v);
             text.Append(ClientFormat.Format(high ? rowBest : row, shown));
             count++;
         }
@@ -138,13 +138,13 @@ public sealed partial class ItemTooltip
             if (stat != -1)
             {
                 if (!options.Stat[2].TryGetValue(stat, out int v)) continue;
-                if (o.IsHighRoll(item.Data, stat, 0, v)) best = true;
+                if (o.IsHighRoll(item.Data, item.Rarity, stat, 0, v)) best = true;
                 text.Append(RandomOptionRow(item, 2, stat, 0, v, StatValue(stat, v)));
                 continue;
             }
             int special = o.FindSpecialByName(name);
             if (special == 0 || !options.Special[2].TryGetValue(special, out int sv)) continue;
-            if (o.IsHighRoll(item.Data, -1, special, sv)) best = true;
+            if (o.IsHighRoll(item.Data, item.Rarity, -1, special, sv)) best = true;
             text.Append(RandomOptionRow(item, 2, -1, special, sv, SpecialValue(special, sv, item.Data)));
         }
         return text.Length == 0 ? "" : ClientFormat.Format(Common("s_tooltip_itemoption_kinds_random_nohead"), text.ToString());
