@@ -55,11 +55,15 @@ public sealed class ProfileImages
 
     readonly Dictionary<string, List<long>> pending = new(StringComparer.Ordinal);
 
-    /// <summary>FUN_141027490 (@0x141027490): a key of 5 parts split on "/" gives "{1}{2}_{3}_{4}", any other "".</summary>
+    /// <summary>FUN_141027490 (@0x141027490): a key of 5 parts split on "/" gives "{1}{2}_{3}_{4}", any other "". The key is
+    /// the server's (another player's upload): a name that is not one plain file name (<see cref="UgcPaths.SafeFileName"/>, a
+    /// part with '\' or ':') is "" too, where the client would join it into its download folder as it is.</summary>
     public static string FileName(string key)
     {
         var parts = (key ?? "").Split('/');
-        return parts.Length == 5 ? parts[1] + parts[2] + "_" + parts[3] + "_" + parts[4] : "";
+        if (parts.Length != 5) return "";
+        string name = parts[1] + parts[2] + "_" + parts[3] + "_" + parts[4];
+        return UgcPaths.SafeFileName(name) ? name : "";
     }
 
     /// <summary>GetProfileImagePath (@0x141028a90): an empty key with <paramref name="useDefault"/> gives the default image,

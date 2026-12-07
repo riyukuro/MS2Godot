@@ -63,6 +63,7 @@ public partial class HudScene
         if (r <= l || b <= t) return false;
         using var crop = img.GetRegion(new Rect2I(l, t, r - l, b - t));
         string file = Net.UgcFileService.Global(path);
+        if (file.Length == 0) return false;   // a Custom path that leaves the folder
         try { System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)); }
         catch (Exception e) { GD.PushWarning("ugc camera: " + e.Message); return false; }
         return crop.SavePng(file) == Error.Ok;

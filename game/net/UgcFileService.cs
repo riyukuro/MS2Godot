@@ -16,40 +16,35 @@ public sealed class UgcFileService : IUgcFiles
     public UgcFileService(Node host) { this.host = host; }
 
     /// <summary>The user:// path of a client path under ".\Custom", else the path as it is; a <paramref name="folder"/>
-    /// path is all folder names.</summary>
-    public static string Local(string path, bool folder = false)
-    {
-        if (string.IsNullOrEmpty(path)) return "";
-        var p = path.Replace('\\', '/');
-        while (p.StartsWith("./", StringComparison.Ordinal)) p = p[2..];
-        if (!p.StartsWith("custom/", StringComparison.OrdinalIgnoreCase)) return path;
-        p = p["custom/".Length..];
-        int slash = folder ? p.Length : p.LastIndexOf('/');
-        // the folders as the client names them, any case; the file name kept
-        return "user://ugc/" + (slash >= 0 ? p[..slash].ToLowerInvariant() + p[slash..] : p);
-    }
+    /// path is all folder names. A Custom path that would leave the folder is "" (<see cref="Ms2.Ui.UgcPaths.Local"/>).</summary>
+    public static string Local(string path, bool folder = false) => Ms2.Ui.UgcPaths.Local(path, folder);
 
-    /// <summary>The file system path of a client path.</summary>
+    /// <summary>The file system path of a client path; "" for a refused one, which every file call here treats as no file.</summary>
     public static string Global(string path, bool folder = false)
     {
         var l = Local(path, folder);
+        if (l.Length == 0) return "";
         return l.StartsWith("user://", StringComparison.Ordinal) || l.StartsWith("res://", StringComparison.Ordinal) ? ProjectSettings.GlobalizePath(l) : l;
     }
 
     public IEnumerable<UgcFileEntry> List(string folder)
     {
-        var dir = new System.IO.DirectoryInfo(Global(folder, true));
+        string g = Global(folder, true);
+        if (g.Length == 0) yield break;
+        var dir = new System.IO.DirectoryInfo(g);
         if (!dir.Exists) yield break;
         foreach (var e in dir.EnumerateFileSystemInfos())
             yield return new UgcFileEntry(e.Name, e.LastWriteTimeUtc.ToFileTimeUtc(), e.CreationTimeUtc.ToFileTimeUtc(),
                 (e.Attributes & System.IO.FileAttributes.Directory) != 0);
     }
 
-    public bool Exists(string path) => path.Length > 0 && (System.IO.File.Exists(Global(path)) || System.IO.Directory.Exists(Global(path)));
+    public bool Exists(string path) => Global(path) is { Length: > 0 } g && (System.IO.File.Exists(g) || System.IO.Directory.Exists(g));
 
     public long? WriteTime(string path)
     {
-        var f = new System.IO.FileInfo(Global(path));
+        string g = Global(path);
+        if (g.Length == 0) return null;
+        var f = new System.IO.FileInfo(g);
         return f.Exists ? f.LastWriteTimeUtc.ToFileTimeUtc() : null;
     }
 
@@ -57,7 +52,9 @@ public sealed class UgcFileService : IUgcFiles
     {
         try
         {
-            using var s = System.IO.File.OpenRead(Global(path));
+            string g = Global(path);
+            if (g.Length == 0) return null;
+            using var s = System.IO.File.OpenRead(g);
             return UgcImageInfo.Size(s);
         }
         catch (Exception) { return null; }
@@ -70,9 +67,11 @@ public sealed class UgcFileService : IUgcFiles
     /// </summary>
     public int MakeThumbnail(string src, string dst, int size)
     {
-        var img = Image.LoadFromFile(Global(src));
+        string from = Global(src), to = Global(dst);
+        if (from.Length == 0) return 0x3d;
+        if (to.Length == 0) return 0x49;
+        var img = Image.LoadFromFile(from);
         if (img == null || img.IsEmpty()) return 0x3d;
-        string to = Global(dst);
         if (System.IO.File.Exists(to)) System.IO.File.Delete(to);
         if (img.IsCompressed() && img.Decompress() != Error.Ok) return 0x3f;
         img.Convert(Image.Format.Rgba8);
@@ -83,19 +82,21 @@ public sealed class UgcFileService : IUgcFiles
 
     public void DeleteFiles(string folder)
     {
-        var dir = new System.IO.DirectoryInfo(Global(folder, true));
+        string g = Global(folder, true);
+        if (g.Length == 0) return;
+        var dir = new System.IO.DirectoryInfo(g);
         if (!dir.Exists) return;
         foreach (var f in dir.EnumerateFiles()) f.Delete();
     }
 
     public bool Copy(string src, string dst)
     {
-        string to = Global(dst);
-        if (System.IO.File.Exists(to)) return false;
+        string from = Global(src), to = Global(dst);
+        if (from.Length == 0 || to.Length == 0 || System.IO.File.Exists(to)) return false;
         try
         {
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(to)!);
-            System.IO.File.Copy(Global(src), to, false);
+            System.IO.File.Copy(from, to, false);
             return true;
         }
         catch (Exception) { return false; }
@@ -103,27 +104,32 @@ public sealed class UgcFileService : IUgcFiles
 
     public byte[] Read(string path)
     {
-        try { return System.IO.File.ReadAllBytes(Global(path)); }
+        try { return Global(path) is { Length: > 0 } g ? System.IO.File.ReadAllBytes(g) : null; }
         catch (Exception) { return null; }
     }
 
     public void Delete(string path)
     {
-        try { System.IO.File.Delete(Global(path)); }
+        try { if (Global(path) is { Length: > 0 } g) System.IO.File.Delete(g); }
         catch (Exception) { }
     }
 
     /// <summary>explorer on the folder: the system's file manager (the folder made first, as explorer opens a missing one
-    /// at its default).</summary>
+    /// at its default). Only a folder under ".\Custom": nothing else is handed to the shell.</summary>
     public void OpenFolder(string folder)
     {
+        if (!Local(folder, true).StartsWith(Ms2.Ui.UgcPaths.Root, StringComparison.Ordinal)) return;
         string g = Global(folder, true);
         System.IO.Directory.CreateDirectory(g);
         OS.ShellOpen(g);
     }
 
-    /// <summary>mspaint on the file: the system's default program for it.</summary>
-    public void OpenInEditor(string path) => OS.ShellOpen(Global(path));
+    /// <summary>mspaint on the file: the system's default program for it. Only a file under ".\Custom" (the upload list's):
+    /// nothing else is handed to the shell.</summary>
+    public void OpenInEditor(string path)
+    {
+        if (Local(path).StartsWith(Ms2.Ui.UgcPaths.Root, StringComparison.Ordinal)) OS.ShellOpen(Global(path));
+    }
 
     /// <summary>
     /// FUN_141b6e360: an Open File dialog in the client's folder (".\" is user://) for the filter's extensions; the pick's
@@ -170,7 +176,7 @@ public sealed class UgcFileService : IUgcFiles
     public static Texture2D TextureOfPath(string path)
     {
         string l = Local(path);
-        if (!l.StartsWith("user://ugc/", StringComparison.Ordinal)) return null;
+        if (!l.StartsWith(Ms2.Ui.UgcPaths.Root, StringComparison.Ordinal)) return null;
         string g = ProjectSettings.GlobalizePath(l);
         var f = new System.IO.FileInfo(g);
         if (!f.Exists) { textures.Remove(l); return null; }

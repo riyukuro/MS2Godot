@@ -86,7 +86,7 @@ public sealed partial class ProfileImageService : Node
 
     static Texture2D Load(string dir, string name, Dictionary<string, ImageTexture> cache)
     {
-        if (string.IsNullOrEmpty(name) || name.Contains('/') || name.Contains("..")) return null;
+        if (!Ms2.Ui.UgcPaths.SafeFileName(name)) return null;
         if (cache.TryGetValue(name, out var t)) return t;
         if (!FileAccess.FileExists(dir + name)) return null;
         var img = Image.LoadFromFile(ProjectSettings.GlobalizePath(dir + name));
@@ -98,7 +98,7 @@ public sealed partial class ProfileImageService : Node
     /// whether the file is in. No <paramref name="host"/> (the caller's, which built <paramref name="url"/>): failed at once.</summary>
     void Fetch(string host, string dir, string key, string url, string name, Action<bool> done)
     {
-        if (string.IsNullOrEmpty(host)) { done(false); return; }
+        if (string.IsNullOrEmpty(host) || Ms2.Ui.UgcPaths.FileUnder(dir, name) == null) { done(false); return; }
         DirAccess.MakeDirRecursiveAbsolute(dir);
         string part = dir + name + ".part";
         var http = new HttpRequest { DownloadFile = part, Timeout = 20 };
