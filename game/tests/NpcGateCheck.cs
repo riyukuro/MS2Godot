@@ -40,8 +40,9 @@ public partial class NpcGateCheck : Node3D
     NpcLayer npcs;
     OffscreenAnimation gate;
     Camera3D cam;
-    string attack, oneShotName, releasedBone;
-    Node3D releasedPart;
+    string attack, oneShotName;
+    // the released mob's effect parts, one on each bone's shared node (EffectAttach's), and where each node was at the release
+    readonly List<(string Bone, Node3D Part, EffectBoneNode3D Node, Vector3 At)> released = new();
     int phase, frame, poseFrames, deadClears = -1;
     bool baked;
     float phaseAt;
@@ -112,12 +113,17 @@ public partial class NpcGateCheck : Node3D
                 npcs.Die(DeadOne, true);
                 var sk = Skeleton(npcs, Hung);
                 sk.AddChild(new BoneAttachment3D { BoneName = sk.GetBoneName(0) });
-                // an effect part on a bone's shared node (EffectAttach.BoneNode, here through a sound's parent node)
+                // an effect part on every bone's shared node (EffectAttach.BoneNode, here through a sound's parent node): which bone
+                // moves on the idle is not known beforehand, and one that does not move would not tell a node left where it was
                 var rsk = Skeleton(npcs, Released);
-                releasedBone = rsk.GetBoneName(System.Math.Max(0, rsk.FindBone("Bip01 R Hand")));
-                releasedPart = new Node3D { Name = "part" };
-                EffectAttach.SoundParent(npcs.RootOf(Released), releasedBone)?.AddChild(releasedPart);
-                if (releasedPart.GetParent() is not EffectBoneNode3D) fails.Add("the effect part is not on a bone node of EffectAttach's");
+                for (int b = 0; b < rsk.GetBoneCount(); b++)
+                {
+                    string bone = rsk.GetBoneName(b);
+                    var part = new Node3D { Name = "part" };
+                    if (EffectAttach.SoundParent(npcs.RootOf(Released), bone) is EffectBoneNode3D node) { node.AddChild(part); released.Add((bone, part, node, default)); }
+                    else part.Free();
+                }
+                if (released.Count == 0) fails.Add("no effect part is on a bone node of EffectAttach's");
                 phase = 1; phaseAt = t;
                 break;
             case 2 when t >= phaseAt + 0.5f:
@@ -172,7 +178,13 @@ public partial class NpcGateCheck : Node3D
                 Expect(DeadOne, false, "dead, out of view");
                 Expect(Hung, false, "a node on its skeleton, out of view");
                 Expect(Released, false, "an effect part on a bone, out of view");
-                releasedPart.Free();   // the effect ends: its part leaves the shared node, the node stays
+                // the effect ends: its parts leave the shared nodes, the nodes stay (each where it is now)
+                for (int k = 0; k < released.Count; k++)
+                {
+                    var r = released[k];
+                    released[k] = (r.Bone, null, r.Node, r.Node.GlobalPosition);
+                    r.Part.Free();
+                }
                 phase = 2; phaseAt = t;
                 break;
             case 3:
@@ -201,18 +213,34 @@ public partial class NpcGateCheck : Node3D
         }
     }
 
-    /// <summary>The released mob's bone node taken again by a new effect is at the pose the mob shows now (its stopped player
-    /// pays what it owes first), though nothing posed the skeleton for it while it was empty.</summary>
+    /// <summary>The released mob's bone nodes taken again by a new effect are at the pose the mob shows now (its stopped player
+    /// pays what it owes first), though nothing posed the skeleton for them while they were empty. Each node is read at once
+    /// (as a caller reads it), before anything poses the skeleton; the check must see a node that was left behind, so a bone
+    /// that moved since the release is required.</summary>
     void Retaken()
     {
         var root = npcs.RootOf(Released);
         var sk = Skeleton(npcs, Released);
-        var node = EffectAttach.SoundParent(root, releasedBone);
+        var got = new Vector3[released.Count];
+        for (int k = 0; k < released.Count; k++)
+        {
+            var node = EffectAttach.SoundParent(root, released[k].Bone);
+            if (node != released[k].Node) { fails.Add($"the bone node of {released[k].Bone} is not the one kept"); return; }
+            got[k] = node.GlobalPosition;
+        }
         OffscreenAnimation.SettleSkeleton(sk);
-        var want = sk.GlobalTransform * sk.GetBoneGlobalPose(sk.FindBone(releasedBone));
-        float d = node.GlobalPosition.DistanceTo(want.Origin);
-        GD.Print($"npc gate check: the empty bone node taken again is {d:G3} from the pose");
-        if (node is not EffectBoneNode3D || d > 0.01f) fails.Add($"the bone node taken again is {d} from the pose drawn now");
+        float worst = 0, moved = 0;
+        string at = null;
+        for (int k = 0; k < released.Count; k++)
+        {
+            var want = sk.GlobalTransform * sk.GetBoneGlobalPose(sk.FindBone(released[k].Bone));
+            float d = got[k].DistanceTo(want.Origin);
+            if (d > worst) { worst = d; at = released[k].Bone; }
+            moved = Math.Max(moved, released[k].At.DistanceTo(want.Origin));
+        }
+        GD.Print($"npc gate check: {released.Count} empty bone nodes taken again: worst {worst:G3} from the pose (bone {at}), a bone moved {moved:G3} since the release");
+        if (moved < 0.05f) fails.Add($"no bone moved since the release ({moved}): the check cannot tell a node left where it was");
+        if (worst > 0.01f) fails.Add($"the bone node of {at} taken again is {worst} from the pose drawn now");
     }
 
     /// <summary>Each bone's frame as an effect reads it (EffectAttach.FrameOf) on the subject, the first read of a stopped one,
