@@ -37,6 +37,10 @@ public sealed partial class RemotePc
         face.SetGroup(group, FaceMs);
     }
 
+    /// <summary>The trigger's Ui sub 9 on this PC (CTriggerService::FUN_1418641e0, triggerservice.cpp:1060-1067): a name turns the
+    /// text keys off and plays it, an empty one rests the face (<see cref="FaceEmotion.Trigger"/>).</summary>
+    public void TriggerFace(string name) => FaceEmotion?.Trigger(name, FaceMs);
+
     /// <summary>PCBase::FUN_14166f940 (pcbase.cpp:1574-1584), first in PCBase::vfunc_53.</summary>
     void TickFace() => FaceEmotion?.Tick(FaceMs);
 

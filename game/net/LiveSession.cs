@@ -2557,13 +2557,15 @@ public partial class LiveSession : Node
     readonly HashSet<int> triggersNotApplied = new();
 
     /// <summary>The trigger's Ui sub 9 (FUN_1418641e0, triggerservice.cpp:1052-1068): the face emotion of the object of that id
-    /// (WorldService::FUN_141bd1200), the own pc's or an npc's (<see cref="NpcLayer.TriggerFace"/>); no object of the id does
-    /// nothing. STILL-OPEN: other pcs (they have no face emotion yet); they are logged as not applied.</summary>
+    /// (WorldService::FUN_141bd1200, worldservice_1.cpp:6153: any field object cast to PCBase): the own pc's, another player's
+    /// (<see cref="RemoteLayer.TriggerUserFace"/>) or an npc's (<see cref="NpcLayer.TriggerFace"/>); no object of the id does
+    /// nothing (the client returns, :1057-1058).</summary>
     void TriggerFace(int objectId, string name)
     {
         if (objectId == selfObject && player != null && IsInstanceValid(player)) player.TriggerFace(name);
+        else if (remote != null && remote.TriggerUserFace(objectId, name)) { if (LiveCheck) GD.Print($"live: trigger face pc {objectId} '{name}' now '{remote.UserFace(objectId)?.Current ?? "no face"}'"); }
         else if (remote != null && remote.TriggerNpcFace(objectId, name)) { if (LiveCheck) { GD.Print($"live: trigger face npc {objectId} '{name}'"); NpcFaceProbe(objectId, name); } }
-        else TriggerNotApplied(TriggerObjects.Ui, TriggerObjects.UiFaceEmotion);
+        else if (LiveCheck) GD.Print($"live: trigger face {objectId} '{name}': no object of the id");
     }
 
     /// <summary>Live check only: waits out the npc's texture wait, logs the frame the face shows and the mesh it is on, and with

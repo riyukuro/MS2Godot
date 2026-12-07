@@ -11,7 +11,6 @@ public static class TriggerSweepGaps
     {
         ["create_field_game"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
         ["create_widget"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
-        ["face_emotion"] = "other pcs' faces are not ported (LiveSession.TriggerFace); the names Trigger_Talk01_A, 02_A and 03_A have no entry in the face group on either data set, so they change nothing (the client's result there is not traced)",
         ["field_game_constant"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
         ["field_war_end"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
         ["give_exp"] = "the Maple2 server only logs it: a server gap",
@@ -39,7 +38,6 @@ public static class TriggerSweepGaps
     /// stay listed while their packets read clean.</summary>
     public static readonly HashSet<string> Semantic = new()
     {
-        "face_emotion",
         "set_breakable",
     };
 }
