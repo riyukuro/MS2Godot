@@ -60,6 +60,29 @@ public partial class SkillCompactPadDriver : Node
                 GameOptions.GamePad.Use = true;
                 padPoll.Invoke(hud, null);
                 Check(sc.KeySet == 2, $"SkillCompactPadKeys did not sync KeySet to 2 while not capturing (got {sc.KeySet})");
+
+                // Window focus loss clears heldPrefix and disables pad polling while unfocused
+                var heldField = typeof(SkillCompactControlController).GetField("heldPrefix", Private)!;
+                heldField.SetValue(sc, Ms2.Ui.GamePadKeys.L1);
+                hud._Notification((int)Node.NotificationApplicationFocusOut);
+                Check(sc.HeldPrefix == 0, $"ApplicationFocusOut did not clear HeldPrefix (got {sc.HeldPrefix})");
+
+                // While unfocused, even if CapturingKey is active and heldPrefix were set, SkillCompactPadKeys must not poll
+                var appFocusedField = typeof(HudScene).GetField("appFocused", Private)!;
+                Check(appFocusedField.GetValue(hud) is false, "ApplicationFocusOut did not set appFocused=false");
+                sc.OnSkillMacro(Ms2.Net.Packets.SkillMacroPacket.Read(new Maple2.PacketLib.Tools.ByteReader(
+                    Ms2.Net.Packets.SkillMacroPacket.Write(0, new[] { new Ms2.Net.Packets.SkillMacroTab("a", 0, new[] { 1 }) }))));
+                sc.OnCallback("onHotKeyFocusIn", System.Array.Empty<object>());
+                Check(sc.CapturingKey, "expected CapturingKey after onHotKeyFocusIn");
+                heldField.SetValue(sc, Ms2.Ui.GamePadKeys.L1);
+                padPoll.Invoke(hud, null);
+                Check(sc.HeldPrefix == Ms2.Ui.GamePadKeys.L1, "SkillCompactPadKeys polled while window was unfocused");
+
+                // WMWindowFocusOut also clears heldPrefix; FocusIn restores appFocused
+                hud._Notification((int)Node.NotificationWMWindowFocusOut);
+                Check(sc.HeldPrefix == 0, $"WMWindowFocusOut did not clear HeldPrefix (got {sc.HeldPrefix})");
+                hud._Notification((int)Node.NotificationApplicationFocusIn);
+                Check(appFocusedField.GetValue(hud) is true, "ApplicationFocusIn did not restore appFocused=true");
             }
         }
         finally

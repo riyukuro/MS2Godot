@@ -385,6 +385,42 @@ public class SkillCompactControlTests
             "onHotKeyFocusIn leaves the keyboard binding intact");
     }
 
+    /// <summary>A held shoulder prefix is cleared on field focus loss (onHotKeyFocusOut, uiskillcompactcontroldialog.cpp:399-408),
+    /// onResetHotKey, and window focus loss (ClearHeldPrefix), so re-focusing never binds a stale shoulder button.</summary>
+    [Test]
+    [GameData]
+    public void HeldPrefixIsClearedOnFieldFocusLossResetAndWindowFocusLoss()
+    {
+        const int L1 = GamePadKeys.L1;
+        var w = Load();
+        w.C.KeySet = 2;
+        w.C.OnSkillMacro(Tabs(new SkillMacroTab("a", 0, new[] { 1 })));
+
+        // Hold L1, lose field focus, re-focus, and poll with no buttons held: L1 must not bind
+        w.C.OnCallback("onHotKeyFocusIn", Array.Empty<object>());
+        Assert.That(w.C.OnPadKeys(L1, 0), Is.False);
+        Assert.That(w.C.HeldPrefix, Is.EqualTo(L1));
+        w.C.OnCallback("onHotKeyFocusOut", Array.Empty<object>());
+        Assert.That(w.C.HeldPrefix, Is.EqualTo(0), "onHotKeyFocusOut clears heldPrefix");
+        w.C.OnCallback("onHotKeyFocusIn", Array.Empty<object>());
+        Assert.That(w.C.OnPadKeys(0, 0), Is.False);
+        Assert.That(w.Model.Keys.GetKeyAction(L1), Is.EqualTo(0L), "stale L1 must not bind after re-focus");
+
+        // ClearHeldPrefix (OS window focus loss) drops HeldPrefix
+        Assert.That(w.C.OnPadKeys(L1, 0), Is.False);
+        Assert.That(w.C.HeldPrefix, Is.EqualTo(L1));
+        w.C.ClearHeldPrefix();
+        Assert.That(w.C.HeldPrefix, Is.EqualTo(0), "ClearHeldPrefix clears heldPrefix");
+        Assert.That(w.C.OnPadKeys(0, 0), Is.False);
+        Assert.That(w.Model.Keys.GetKeyAction(L1), Is.EqualTo(0L));
+
+        // onResetHotKey drops HeldPrefix
+        Assert.That(w.C.OnPadKeys(L1, 0), Is.False);
+        Assert.That(w.C.HeldPrefix, Is.EqualTo(L1));
+        w.C.OnCallback("onResetHotKey", Array.Empty<object>());
+        Assert.That(w.C.HeldPrefix, Is.EqualTo(0), "onResetHotKey clears heldPrefix");
+    }
+
     /// <summary>FindActiveComboPrefixKey(0) and FindActiveKey(0) over the pad (IsKeyDownGated with the shoulder rule), and
     /// FUN_141430cb0's list.</summary>
     [Test]

@@ -50,11 +50,20 @@ public partial class HudScene
         minimapSide.TabKeyPoll(k.Pressed && !FieldMoveCover.Up, !k.Pressed, typing, true);
     }
 
-    /// <summary>The window lost the focus (g_bAppActive 0): the held large map is let go (vfunc_13's first branch), and no side of
-    /// a Ctrl, Shift, Alt or Windows key stays held (its release goes to the other window).</summary>
+    bool appFocused = true;
+
+    /// <summary>The window lost the focus (g_bAppActive 0): the held large map is let go (vfunc_13's first branch), no side of
+    /// a Ctrl, Shift, Alt or Windows key stays held (its release goes to the other window), and the compact skill control's
+    /// held pad prefix is dropped (CKeyTable::FindActiveKey / FindActiveComboPrefixKey, keytable.cpp:1648, :1672).</summary>
     public override void _Notification(int what)
     {
-        if (what == NotificationApplicationFocusOut || what == NotificationWMWindowFocusOut) keySides.Clear();
+        if (what == NotificationApplicationFocusIn || what == NotificationWMWindowFocusIn) appFocused = true;
+        if (what == NotificationApplicationFocusOut || what == NotificationWMWindowFocusOut)
+        {
+            appFocused = false;
+            keySides.Clear();
+            skillCompact?.ClearHeldPrefix();
+        }
         if (what == NotificationApplicationFocusOut) minimapSide?.TabKeyPoll(false, false, false, false);
     }
 

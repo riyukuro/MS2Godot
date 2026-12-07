@@ -105,6 +105,7 @@ public sealed class SkillCompactControlController : UiController, IMessageBoxLis
     public override void Close()
     {
         base.Close();
+        heldPrefix = 0;
         HotKeyCapture?.Invoke(false);
         PushConfigs();
         Save?.Invoke(Snapshot());
@@ -298,6 +299,8 @@ public sealed class SkillCompactControlController : UiController, IMessageBoxLis
     int heldPrefix;
     /// <summary>The shoulder key waiting to be let go (for the checks).</summary>
     public int HeldPrefix => heldPrefix;
+    /// <summary>Drops any held shoulder prefix (field focus loss, window focus loss: g_bAppActive == 0).</summary>
+    public void ClearHeldPrefix() => heldPrefix = 0;
 
     /// <summary>
     /// vfunc_13 @0x140f9e700 (uiskillcompactcontroldialog.cpp:208-268), the pad's side, polled each frame while the capture
@@ -405,6 +408,7 @@ public sealed class SkillCompactControlController : UiController, IMessageBoxLis
         else BindKeyToTab(prev.Key, GetTabKeyId(prev.Tab));
         ShowHotKey(cur.Tab);
         cur.Clear();
+        heldPrefix = 0;
         HotKeyCapture?.Invoke(false);
         return true;
     }
@@ -451,6 +455,7 @@ public sealed class SkillCompactControlController : UiController, IMessageBoxLis
             case "onhotkeyfocusin":
             {
                 cur.Clear();
+                heldPrefix = 0;
                 cur.Tab = current;
                 int key = Keys.FindKeyByActionAndPriority(GetTabKeyId(current), KeySet);
                 prev.Clear();
@@ -464,6 +469,7 @@ public sealed class SkillCompactControlController : UiController, IMessageBoxLis
                 if (cur.State == 0)
                 {
                     cur.Clear();
+                    heldPrefix = 0;
                     HotKeyCapture?.Invoke(false);
                 }
                 break;
@@ -485,6 +491,7 @@ public sealed class SkillCompactControlController : UiController, IMessageBoxLis
                     BuildSkillList(current);
                 }
                 cur.Clear();
+                heldPrefix = 0;
                 cur.Tab = current;
                 BindKeyToTab(Keys.FindKeyByActionAndPriority(GetTabKeyId(current), 0), 0);
                 ShowHotKey(current);
