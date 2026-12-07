@@ -112,6 +112,18 @@ public partial class SkillPauseCheck : Node3D
         pc.SetSkillPaused(true);
         Expect(pc.Anim.SpeedScale == before, $"paused with no cast: speed scale {pc.Anim.SpeedScale}, was {before}");
         pc.SetSkillPaused(false);
+        // a sequence that ends on its own (the animation stops with no cancel) leaves the state the same way: the pause is
+        // released with it (vfunc_5 runs on every exit, not only a cancel)
+        Expect(Play(table, ShieldRush, 1, 0, "Knight_ShieldRush_A"), "Knight_ShieldRush_A did not play (end case)");
+        for (int i = 0; i < 5; i++) Frame();
+        pc.SetSkillPaused(true);
+        Expect(pc.Anim.SpeedScale == 0, $"end case: paused speed scale {pc.Anim.SpeedScale}");
+        pc.Anim.Stop();
+        Frame();
+        Expect(pc.SkillSequence == null, "end case: the stopped sequence still counts as playing");
+        Expect(pc.Anim.SpeedScale == before, $"the sequence ended while paused: speed scale {pc.Anim.SpeedScale}, was {before}");
+        pc.SetSkillPaused(false);
+        pc.Anim.SpeedScale = before;
     }
 
     static float KeyTime(ActionAnims anims, string seq, string text)

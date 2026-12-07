@@ -359,6 +359,7 @@ public partial class Player : ISkillMotionOwner
         skillSequence = null;
         skillHeld = false;
         skillAttachId = 0;
+        SetSkillPaused(false);   // every exit of the skill state stops its pause (StateSkill::vfunc_5, stateskill.cpp:512)
         return false;
     }
     /// <summary>The own cast's sequence is cancelled (State::vfunc_7(1)): the movement animations take the body back. The
