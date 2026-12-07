@@ -359,6 +359,10 @@ public sealed class UiHost
         if (name != null && bindings.TryGetValue(name, out var l)) l.RemoveAll(b => ReferenceEquals(b.Fn, fn));
     }
 
+    /// <summary>The first object a binding named <paramref name="name"/> was created with (a slot's display object); null when none.</summary>
+    public object BindingScope(string name) =>
+        bindings.TryGetValue(name, out var l) ? l.Select(b => b.Scope).FirstOrDefault(sc => !Rt.IsNullish(sc)) : null;
+
     public IEnumerable<string> BindingNames => bindings.Where(b => b.Value.Count > 0).Select(b => b.Key);
 
     /// <summary>Calls every setter bound to <paramref name="name"/> with the controller's value (null clears the slot).</summary>

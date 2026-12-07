@@ -173,7 +173,8 @@ public partial class LiveSession
         // until open; its pet, name and skill rows); rename:<name> (the rename's yes, until the window's name is it); other (RequestPet
         // 0x10 for the own summoned pet, until the other pet window opens); close (both pet windows); unsummon (the summoned pet
         // away); train:<pet item id> and extract:<pet item id> (that bag pet dropped on the open training or extraction window,
-        // then its confirm, until the window closes or completes).
+        // then its confirm, until the window closes or completes); tip:bag:<pet item id>, tip:pet and tip:other (the mouse over the pet's
+        // slot in the open bag, own pet window or other player's pet window, until its tooltip shows; a shot).
         async Task RunPetUiStep(string s)
         {
             var parts = s.Split(':', 2);
@@ -272,6 +273,43 @@ public partial class LiveSession
                     GD.Print($"live: petui after extraction: {hud.PetExtractionScripted()?.ToString() ?? "closed"} badges {had} -> {live.Items.All.Count(e => e.Id == badge)}");
                     Check("petui: the extraction answered (the window closed, a badge more)", hud.PetExtractionScripted() == null && live.Items.All.Count(e => e.Id == badge) > had);
                     Shot("petui_extracted.png");
+                    break;
+                }
+                case "tip":      // tip:bag:<pet item id> | tip:pet | tip:other: the mouse over that pet's slot, until a tooltip shows (a shot)
+                {
+                    var tw = arg.Split(':');
+                    string slot = tw[0] switch
+                    {
+                        "bag" => hud.BagSlotScripted(int.Parse(tw[1]), live.Items.TabOf(int.Parse(tw[1]))),
+                        "pet" => hud.PetSystemScripted() != null ? hud.PetWindowSlotScripted(false) : null,
+                        "other" => hud.OtherPetScripted() != null ? hud.PetWindowSlotScripted(true) : null,
+                        _ => null
+                    };
+                    await frames(30);
+                    Vector2? at = slot == null ? null : hud.SlotScreenPointScripted(tw[0], slot);
+                    Check($"petui: tip {arg}: the slot {slot} has a screen point", at != null);
+                    if (at is not { } pt) break;
+                    Input.WarpMouse(new Vector2(20, 20)); await frames(10);
+                    Input.WarpMouse(pt);
+                    Input.ParseInputEvent(new InputEventMouseMotion { Position = pt, GlobalPosition = pt });
+                    await until(() => Ms2Godot.Ui.HudScene.OpenTooltipsScripted() > 0, 60 * 5); await frames(40);
+                    GD.Print($"live: petui tip {arg}: slot {slot} at {pt}, tooltips open {Ms2Godot.Ui.HudScene.OpenTooltipsScripted()}");
+                    Check($"petui: tip {arg}: the slot's tooltip shows", Ms2Godot.Ui.HudScene.OpenTooltipsScripted() > 0);
+                    Shot($"petui_tip_{tw[0]}.png");
+                    Input.WarpMouse(new Vector2(20, 20)); await frames(30);
+                    break;
+                }
+                case "collecttip":      // collecttip:<pet item id>: the collect tab, the tooltip of that pet's card pinned (a shot)
+                {
+                    int itemId = int.Parse(arg);
+                    uint petId = ItemDataOf(itemId) is { IsPetItem: true } d ? (uint)d.PetId : 0;
+                    if (hud.PetSystemScripted() == null) hud.PetSystemToggleScripted();
+                    await until(() => hud.PetSystemScripted() is { Name: not null }, 60 * 10); await frames(60);
+                    string r = hud.PinPetCollectTipScripted(petId);
+                    await frames(60);
+                    GD.Print($"live: petui collecttip {itemId} (pet {petId}): {r}");
+                    Check($"petui: collecttip {itemId}: the card's tooltip shows", Ms2Godot.Ui.HudScene.OpenTooltipsScripted() > 0);
+                    Shot("petui_collecttip.png");
                     break;
                 }
                 default: GD.Print($"live: petui: unknown step {s}"); break;
