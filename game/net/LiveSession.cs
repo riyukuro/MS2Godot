@@ -2438,10 +2438,11 @@ public partial class LiveSession : Node
         if (LogPackets) GD.Print($"live: Trigger in {Convert.ToHexString(body, 0, Math.Min(body.Length, 24))}{(body.Length > 24 ? ".." : "")}");
         if (Ms2.Ui.Guide.TriggerGuide.Apply(body, game.Profile, GuidePane, Movie, guide,
                 z => { if (player != null && IsInstanceValid(player)) player.TurnToRotZ(z); },
-                c => { if (c.Sub == TriggerObjects.UiTypingGame && TypingGameReceived != null) TypingGameReceived(c.Id, c.Value); else TriggerNotApplied(TriggerObjects.Ui, c.Sub); },
+                c => TriggerNotApplied(TriggerObjects.Ui, c.Sub),
                 player != null && IsInstanceValid(player) ? player.EnterTriggerEmotion : null, TriggerFace,
                 z => { if (player != null && IsInstanceValid(player)) player.FaceRotZ(z); },
-                (pt, immediate) => { if (player != null && IsInstanceValid(player)) player.LookAtPointMs2(pt, immediate); })) return;
+                (pt, immediate) => { if (player != null && IsInstanceValid(player)) player.LookAtPointMs2(pt, immediate); },
+                TypingGameReceived)) return;
         if (ReadUiTrigger(body)) return;
         if (EffectNifs.ApplyTrigger(body, game.Profile)) return;     // types 0x10-0x12: WorldService m_848 and the npcs' Eff_UI nifs
         if (body.Length > 0 && TriggerObjects.ClientType(body[0], game.Profile) is var ct && (TriggerObjects.NotPorted(ct) || TriggerObjects.ClientIgnores(ct)))
