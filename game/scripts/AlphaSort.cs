@@ -171,11 +171,15 @@ public static class CharacterAlphaSort
         int bakedRead;
         public Transform3D BonePose(int bone)
         {
+            if ((uint)bone >= (uint)Pose.Length) return Transform3D.Identity;
             if (Read[bone] != frame)
             {
-                // a baked npc's skeleton is not posed each frame: the bone comes from its bake at the clock (the drawn pose)
+                // a baked npc's skeleton is not posed each frame: the bone comes from its bake at the clock (the drawn pose),
+                // falling back to the skeleton's pose before the baked player has started a clip (BakedPlayer.Pose skips cur == null too)
                 if (bakedRead != frame) { baked = BakedPlayer.Of(Skel); bakedRead = frame; }
-                Pose[bone] = baked != null ? baked.BoneGlobal(bone, AnimClock.Now) : Skel.GetBoneGlobalPose(bone);
+                Pose[bone] = baked != null && baked.CanPoseBone(bone)
+                    ? baked.BoneGlobal(bone, AnimClock.Now)
+                    : Skel.GetBoneGlobalPose(bone);
                 Read[bone] = frame; PoseReads++;
             }
             return Pose[bone];
@@ -243,8 +247,9 @@ public static class CharacterAlphaSort
             if (m.BoneBounds is { Count: > 0 } bb)
             {
                 var bones = new int[bb.Count];
+                int boneCount = skel.GetBoneCount();
                 bool all = true;
-                for (int i = 0; i < bb.Count && all; i++) all = (bones[i] = skelBone(bb[i].Bone)) >= 0;
+                for (int i = 0; i < bb.Count && all; i++) all = (uint)(bones[i] = skelBone(bb[i].Bone)) < (uint)boneCount;
                 if (all)
                 {
                     it.Bones = bones;

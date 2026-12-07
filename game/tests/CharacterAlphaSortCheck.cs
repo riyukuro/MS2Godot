@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
 using Godot;
 using Ms2.Formats.Pack;
 
@@ -107,6 +109,88 @@ public partial class CharacterAlphaSortCheck : Node3D
         int held = CharacterAlphaSort.OffsetWrites - ow;
         GD.Print($"char alpha sort: held 5 frames, {held} offsets written");
         if (held != 0) fails.Add($"{held} offsets written over 5 frames with nothing moving");
+
+        // unstarted BakedPlayer (cur == null before Play/Mirror, as when entering a field with baked mount NPCs):
+        // BonePose falls back to the skeleton's pose instead of throwing in BakedPlayer.Frames
+        var unstartedSkel = skels.First();
+        new BakedPlayer(null, System.Array.Empty<Rid>()).Bind(unstartedSkel);
+        camera.Position += new Vector3(1f, 0f, 0f);
+        await Frames(1);
+        for (int i = 0; i < CharacterAlphaSort.Count; i++)
+        {
+            var (node, sk, _) = CharacterAlphaSort.At(i);
+            if (sk != unstartedSkel || !IsAncestorOf(node)) continue;
+            float want = CharacterAlphaSort.FreshOffset(i), got = node.SortingOffset;
+            if (got != want) fails.Add($"unstarted baked player: {node.Name} offset {got}, expected {want}");
+        }
+
+        // per-frame BonePose interop probe: bounds are checked against cached Pose.Length, never Skel.GetBoneCount()
+        var posesType = typeof(CharacterAlphaSort).GetNestedType("Poses", BindingFlags.NonPublic);
+        var bonePoseMethod = posesType?.GetMethod("BonePose", BindingFlags.Public | BindingFlags.Instance);
+        if (bonePoseMethod == null) fails.Add("interop probe: CharacterAlphaSort.Poses.BonePose not found");
+        else
+        {
+            int boneCountCalls = CountCalls(bonePoseMethod, typeof(Skeleton3D), nameof(Skeleton3D.GetBoneCount));
+            int bonePoseCalls = CountCalls(bonePoseMethod, typeof(Skeleton3D), nameof(Skeleton3D.GetBoneGlobalPose));
+            GD.Print($"char alpha sort: BonePose IL calls: GetBoneCount={boneCountCalls}, GetBoneGlobalPose={bonePoseCalls}");
+            if (bonePoseCalls != 1) fails.Add($"interop probe: expected 1 Skeleton3D.GetBoneGlobalPose call in BonePose, found {bonePoseCalls}");
+            if (boneCountCalls != 0) fails.Add($"interop probe: BonePose calls Skeleton3D.GetBoneCount {boneCountCalls} time(s); must use cached Pose.Length");
+        }
+    }
+
+    static int CountCalls(MethodBase method, Type calleeType, string calleeName)
+    {
+        var single = new Dictionary<byte, OpCode>();
+        var multi = new Dictionary<byte, OpCode>();
+        foreach (var f in typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static))
+        {
+            if (f.GetValue(null) is not OpCode op) continue;
+            ushort v = unchecked((ushort)op.Value);
+            if (v < 0x100) single[(byte)v] = op;
+            else if ((v & 0xff00) == 0xfe00) multi[(byte)(v & 0xff)] = op;
+        }
+        var il = method.GetMethodBody()?.GetILAsByteArray();
+        if (il == null) return -1;
+        int count = 0;
+        for (int i = 0; i < il.Length;)
+        {
+            byte b = il[i++];
+            OpCode op = b == 0xfe ? multi[il[i++]] : single[b];
+            switch (op.OperandType)
+            {
+                case OperandType.InlineNone: break;
+                case OperandType.ShortInlineBrTarget:
+                case OperandType.ShortInlineI:
+                case OperandType.ShortInlineVar: i += 1; break;
+                case OperandType.InlineVar: i += 2; break;
+                case OperandType.InlineBrTarget:
+                case OperandType.InlineField:
+                case OperandType.InlineI:
+                case OperandType.InlineSig:
+                case OperandType.InlineString:
+                case OperandType.InlineTok:
+                case OperandType.InlineType:
+                case OperandType.ShortInlineR: i += 4; break;
+                case OperandType.InlineMethod:
+                {
+                    int token = BitConverter.ToInt32(il, i);
+                    i += 4;
+                    var resolved = method.Module.ResolveMethod(token);
+                    if (resolved != null && resolved.DeclaringType == calleeType && resolved.Name == calleeName)
+                        count++;
+                    break;
+                }
+                case OperandType.InlineI8:
+                case OperandType.InlineR: i += 8; break;
+                case OperandType.InlineSwitch:
+                {
+                    int n = BitConverter.ToInt32(il, i);
+                    i += 4 + n * 4;
+                    break;
+                }
+            }
+        }
+        return count;
     }
 
     /// <summary>A run on a display draws every frame, so FramePreDraw (the game's caller) runs the update; a headless run draws

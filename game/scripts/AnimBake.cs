@@ -1282,10 +1282,14 @@ public sealed class BakedPlayer
     /// <summary>The frame pair of the playing clip at <paramref name="now"/>.</summary>
     public (int A, int B, float F) FramesAt(double now) => Frames(cur, curLoop, PhaseA(now));
 
+    /// <summary>True when a clip is playing and <paramref name="bone"/> is in the bake's bone table (guards <see cref="BoneGlobal"/> before the first Play/Mirror).</summary>
+    public bool CanPoseBone(int bone) => cur != null && bake != null && (uint)bone < (uint)bake.BoneEntry.Length;
+
     /// <summary>Bone <paramref name="bone"/>'s skeleton-space transform at <paramref name="now"/>, the fade included (as the
     /// shader blends: the two clips' transforms, not their local poses; <see cref="AnimBake.Blend"/>).</summary>
     public Transform3D BoneGlobal(int bone, double now)
     {
+        if (!CanPoseBone(bone)) return Transform3D.Identity;
         int e = bake.BoneEntry[bone];
         var (a0, a1, af) = Frames(cur, curLoop, PhaseA(now));
         var x = bake.EntryPose(e, a0, a1, af);
