@@ -88,6 +88,21 @@ public sealed class MouseCursorController : UiController, ITooltipMovie
         if (cursor != null) Host.Invoke(cursor, "changeType", (uint)type);
     }
 
+    /// <summary>ItemPreviewMgr::SetHudMode cursor type (Unk_MouseCursorType(4), itempreview.cpp:939).</summary>
+    public const int Preview = 4;
+
+    /// <summary>ASMouseCursor::FUN_1422cedb0 (@0x1422cedb0, asmousecursor.cpp:82-87): locks the shown cursor type.</summary>
+    public void Lock()
+    {
+        if (cursor != null) Host.Invoke(cursor, "lock");
+    }
+
+    /// <summary>ASMouseCursor::Unlock (@0x1422cee00, asmousecursor.cpp:91-96): unlocks the cursor type.</summary>
+    public void Unlock()
+    {
+        if (cursor != null) Host.Invoke(cursor, "unlock");
+    }
+
     /// <summary>ASMouseCursor::SetText @0x1422ceea0 (:109-115): the clip's setText, the hint beside the cursor.</summary>
     public void SetText(string text)
     {

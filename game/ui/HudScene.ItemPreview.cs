@@ -7,12 +7,14 @@ namespace Ms2Godot.Ui;
 
 /// <summary>
 /// The item preview window: UIItemPreviewDialog (0x4ec2) as <see cref="ItemPreviewController"/>, opened by ItemPreviewMgr::OpenPreview
-/// (the shop's preview and the chat item links'). STILL-OPEN: the avatar in the render target and everything listed on the controller.
+/// (the shop's preview and the chat item links'), with its 3D avatar / cube / pet / ridee render target and HUD preview
+/// cursor (ItemPreviewMgr::SetHudMode, itempreview.cpp:929-947).
 /// </summary>
 public partial class HudScene
 {
     ItemPreviewController itemPreview;   // from open until the close
     MovieDialog itemPreviewMovie;        // the movie, from open until the unload
+    Node itemPreviewView;                // AvatarView, CubeAvatarView, PetAvatarView, or RideeAvatarView
 
     bool ItemPreviewOpen => itemPreview != null && !itemPreview.IsClosed;
 
@@ -22,13 +24,18 @@ public partial class HudScene
     bool itemPreviewHudOn;
 
     /// <summary>
-    /// UISceneGamePlay::vfunc_15 (@0x141aca3b0, uiscenegame.cpp:1126-1127): ItemPreviewMgr::SetHudMode(1) while the
-    /// itemPreview action is down, else SetHudMode(0). IsHudOn reads what it sets (m_bHudOn, itempreview.cpp:915).
-    /// STILL-OPEN: the HUD mode's mouse cursor (ItemPreviewMgr::SetHudMode, itempreview.cpp:929-947).
+    /// UISceneGamePlay::vfunc_15 (@0x141aca3b0, uiscenegame.cpp:1126-1127) and ItemPreviewMgr::SetHudMode (@0x140d406d0,
+    /// itempreview.cpp:929-947): toggles preview cursor type 4 + lock on edge transitions (zero per-frame allocations).
     /// </summary>
-    void TickItemPreviewHud() =>
-        itemPreviewHudOn = hudModel?.Keys is { } keys && keys.IsActionKeyDown(ItemPreviewAction,
-            static dik => KeyIdDown(dik));
+    void TickItemPreviewHud()
+    {
+        bool now = hudModel?.Keys is { } keys && keys.IsActionKeyDown(ItemPreviewAction, static dik => KeyIdDown(dik));
+        if (now == itemPreviewHudOn) return;
+        itemPreviewHudOn = now;
+        if (MouseCursorLayer.Cursor is not { } cursor) return;
+        if (now) { cursor.ChangeType(Ms2.Ui.MouseCursorController.Preview); cursor.Lock(); }
+        else { cursor.Unlock(); cursor.ChangeType(Ms2.Ui.MouseCursorController.Hand); }
+    }
 
     /// <summary>ItemPreviewMgr::IsHudOn's state, for the scripted checks.</summary>
     public bool ItemPreviewHudOnScripted => itemPreviewHudOn;
@@ -51,23 +58,93 @@ public partial class HudScene
         c.PreviewItem = item => OpenItemPreview(item, 0);
     }
 
-    /// <summary>ItemPreviewMgr::OpenPreview (@0x140d40120): the checks, then the window.</summary>
+    void FreeItemPreviewView()
+    {
+        if (itemPreviewView != null) { itemPreviewView.QueueFree(); itemPreviewView = null; }
+    }
+
+    /// <summary>ItemPreviewMgr::OpenPreview (@0x140d40120): the checks, the window, and its 3D avatar/cube/pet/ridee render target.</summary>
     void OpenItemPreview(Item item, int arg)
     {
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        long alloc0 = System.GC.GetAllocatedBytesForCurrentThread();
         if (ItemPreviewOpen) itemPreview.Close();
+        FreeItemPreviewView();
         if (itemPreviewMovie != null) { itemPreviewMovie.Host.Unload(); itemPreviewMovie.QueueFree(); itemPreviewMovie = null; }
         var live = Ms2Godot.Net.LiveSession.Instance;
-        var c = new ItemPreviewController { Notice = SystemNoticeText };
+        var c = new ItemPreviewController
+        {
+            Notice = SystemNoticeText,
+            RotateLimit = avatarLimit ??= Ms2.Ui.Hud.AvatarRotateLimit.FromConstants(assets.Packs),
+        };
         if (live?.GameSession is { } gs) c.Now = () => gs.ServerTime;
         if (!c.Open(hudModel, item, arg)) return;
         c.Unloaded += () =>
         {
+            FreeItemPreviewView();
             itemPreviewMovie?.Host.Unload(); itemPreviewMovie?.QueueFree(); itemPreviewMovie = null;
         };
         itemPreview = c;
         itemPreviewMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        GD.Print($"item preview: load={itemPreviewMovie.Loaded}");
+        HookItemPreviewAvatar(itemPreviewMovie, c);
+        double openMs = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        long openBytes = System.GC.GetAllocatedBytesForCurrentThread() - alloc0;
+        GD.Print($"item preview: load={itemPreviewMovie.Loaded} avatar={c.Avatar} openMs={openMs:F2} allocBytes={openBytes}");
         uiRoot.AddChild(itemPreviewMovie);
+    }
+
+    /// <summary>Binds "img://&lt;movie&gt;:avatar/&lt;w&gt;/&lt;h&gt;" to AvatarView (or RideeAvatarView for mounts), CubeAvatarView,
+    /// or PetAvatarView matching ItemPreview::InitWithItem (itempreview.cpp:141-146).</summary>
+    void HookItemPreviewAvatar(MovieDialog m, ItemPreviewController c)
+    {
+        if (m.View == null) return;
+        string prefix = "img://" + m.Host.Id + ":avatar/";
+        m.View.ImageLookup = url =>
+        {
+            if (!url.StartsWith(prefix, System.StringComparison.OrdinalIgnoreCase)) return null;
+            if (itemPreviewView == null && AvatarView.SizeOf(url) is { } size)
+                itemPreviewView = BuildItemPreviewView(c, size);
+            return itemPreviewView switch
+            {
+                AvatarView av => av.Image,
+                CubeAvatarView cv => cv.Image,
+                PetAvatarView pv => pv.Image,
+                RideeAvatarView rv => rv.Image,
+                _ => null,
+            };
+        };
+    }
+
+    Node BuildItemPreviewView(ItemPreviewController c, Vector2I size)
+    {
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        long alloc0 = System.GC.GetAllocatedBytesForCurrentThread();
+        Node built = null;
+        switch (c.Avatar)
+        {
+            case ItemPreviewController.AvatarKind.Pc:
+                if (c.Data?.IsRideItem == true && c.Data.RideeId > 0
+                    && assets.Packs.Exists("Xml", $"riding/{c.Data.RideeId:D8}.xml")
+                    && Ms2Godot.Movement.RideData.Load(assets.Packs, c.Data.RideeId)?.UiRow is { } rideeRow)
+                    built = RideeAvatarView.Create(assets.Packs, Settings.NifXml, rideeRow, size);
+                else if (c.AvatarControl != null)
+                    built = AvatarView.Create(assets.Packs, Settings.NifXml, size, c.AvatarControl,
+                        Ms2.Ui.Shop.ShopController.PreviewMinDistance, own => c.Dress(own));
+                break;
+            case ItemPreviewController.AvatarKind.Cube:
+                if (c.Data != null && c.AvatarControl != null)
+                    built = CubeAvatarView.Create(assets.Packs, Settings.NifXml, c.Data, c.AvatarControl, size);
+                break;
+            case ItemPreviewController.AvatarKind.Pet:
+                if (c.PetAvatar != null)
+                    built = PetAvatarView.Create(assets.Packs, Settings.NifXml, hudModel.Tables, c.PetAvatar, size);
+                break;
+        }
+        if (built != null) AddChild(built);
+        double viewMs = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        long viewBytes = System.GC.GetAllocatedBytesForCurrentThread() - alloc0;
+        GD.Print($"item preview view: kind={c.Avatar} node={built?.GetType().Name ?? "none"} size={size.X}x{size.Y} buildMs={viewMs:F2} allocBytes={viewBytes}");
+        return built;
     }
 
     /// <summary>

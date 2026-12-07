@@ -264,4 +264,140 @@ public class ItemPreviewTests
         Assert.That(failed, Is.Empty);
         Assert.That(kinds.GetValueOrDefault("Pc"), Is.GreaterThan(0));
     }
+
+    [Test]
+    [GameData]
+    public void PackageBeautyCouponAndGemItemsResolveTheirPreviewAvatarAndDressList()
+    {
+        var r = new Rig();
+        var ids = ItemFunctionSweepTests.ItemIds(packs);
+
+        // 1. Package item: resolves drop-box equips and Dress replaces conflicting worn slots.
+        ItemData pkg = null;
+        foreach (int id in ids)
+        {
+            var d = r.Model.Tables.Items.Get(id);
+            if (d == null || d.DoNotPreview != 0 || !ItemPreviewController.IsPackageItem(d)) continue;
+            var probe = new ItemPreviewController();
+            if (probe.Open(r.Model, Item.Create(r.Model.Tables.Items, id, 1), 1) && probe.PackageItems.Count > 0)
+            {
+                pkg = d;
+                var own = new List<Ms2.Net.Packets.EquipItem>
+                {
+                    new() { Id = r.Item.ItemId, Slot = Ms2.Net.Packets.EquipSlot.CL, Rarity = 1, Amount = 1 },
+                };
+                var dressed = probe.Dress(own);
+                Assert.That(probe.Avatar, Is.EqualTo(ItemPreviewController.AvatarKind.Pc));
+                Assert.That(probe.AvatarControl, Is.Not.Null);
+                Assert.That(dressed.Count, Is.GreaterThanOrEqualTo(1));
+                Assert.That(dressed.Any(e => probe.PackageItems.Any(p => p.Id == e.Id)), Is.True, "package equips applied");
+                // AvatarControl receives mouse/wheel events directly when AvatarEvent is unset.
+                bool zoomed = false;
+                probe.AvatarControl.Zoom += _ => zoomed = true;
+                Assert.That(probe.OnCallback("OnAvatarMouseWheel", new object[] { 120 }), Is.True);
+                Assert.That(zoomed, Is.True);
+                break;
+            }
+        }
+        Assert.That(pkg, Is.Not.Null, "expected at least one previewable equip package in data");
+
+        // 2. Beauty coupon (ItemChangeBeauty): resolves coupon item and opens PC avatar.
+        var beauty = ids.Select(id => r.Model.Tables.Items.Get(id))
+            .FirstOrDefault(d => d is { DoNotPreview: 0 } && d.FunctionName == "ItemChangeBeauty"
+                && d.FunctionArgs.Count > 0 && d.FunctionArgInt(0, 0) is > 0 and var pid
+                && r.Model.Tables.BeautyCoupons.CouponsOf((uint)pid).Length > 0);
+        if (beauty != null)
+        {
+            var c = new ItemPreviewController();
+            var srcItem = Item.Create(r.Model.Tables.Items, beauty.Id, 1);
+            Assert.That(c.Open(r.Model, srcItem, 1), Is.True, $"beauty coupon {beauty.Id}");
+            Assert.That(c.Avatar, Is.EqualTo(ItemPreviewController.AvatarKind.Pc));
+            Assert.That(c.Shown, Is.Not.SameAs(srcItem), "CreatePreviewItem resolves coupon item");
+        }
+
+        // 3. Gem subtype 5: PC avatar with ShowPlayerEquip == false (strips worn gear).
+        var gem5 = ids.Select(id => r.Model.Tables.Items.Get(id))
+            .FirstOrDefault(d => d is { DoNotPreview: 0, IsGemItem: true, GemSubtype: 5 });
+        if (gem5 != null)
+        {
+            var c = new ItemPreviewController();
+            Assert.That(c.Open(r.Model, Item.Create(r.Model.Tables.Items, gem5.Id, 1), 1), Is.True, $"gem {gem5.Id}");
+            Assert.That(c.Avatar, Is.EqualTo(ItemPreviewController.AvatarKind.Pc));
+            Assert.That(c.ShowPlayerEquip, Is.False);
+            var dressed = c.Dress(new[] { new Ms2.Net.Packets.EquipItem { Id = r.Item.ItemId, Slot = Ms2.Net.Packets.EquipSlot.CP } });
+            Assert.That(dressed, Is.Empty, "gem subtype 5 does not show player's own equip");
+        }
+
+        // 4. Pet-skin gem (type 11): FUN_141b494f0 resolves pet row -> AvatarKind.Pet + PetAvatar.
+        var anyGem = ids.Select(id => r.Model.Tables.Items.Get(id)).FirstOrDefault(d => d is { DoNotPreview: 0, IsGemItem: true });
+        var anyPetItem = ids.Select(id => r.Model.Tables.Items.Get(id))
+            .FirstOrDefault(d => d is { IsPetItem: true } && d.PetId > 0 && r.Model.Tables.Pets.Find((uint)d.PetId) != null);
+        if (anyGem != null && anyPetItem != null)
+        {
+            var skinGem = Item.Create(r.Model.Tables.Items, anyGem.Id, 1);
+            skinGem.Record = new Ms2.Net.Packets.EquipItem { Id = anyGem.Id, GemType = ItemPreviewController.GemPetSkinType, GemPetId = anyPetItem.PetId };
+            var c = new ItemPreviewController();
+            Assert.That(c.Open(r.Model, skinGem, 1), Is.True);
+            Assert.That(c.Avatar, Is.EqualTo(ItemPreviewController.AvatarKind.Pet));
+            Assert.That(c.PetAvatar, Is.Not.Null);
+        }
+    }
+
+    [Test]
+    [GameData]
+    public void MouseCursorLockHoldsPreviewCursorUntilUnlocked()
+    {
+        var r = new Rig();
+        var cursor = new MouseCursorController();
+        var (rt, p) = src.Open(cursor.Movie, x => x.Budget = 20_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        var host = new UiHost(p, cursor, r.Model);
+        host.Load();
+        for (int i = 0; i < 5 && !cursor.Ready; i++) p.Tick();
+        Assert.That(cursor.Ready, Is.True, "initializeClass(root, cursor)");
+        Assert.That(MouseCursorController.Preview, Is.EqualTo(4));
+
+        cursor.ChangeType(MouseCursorController.Preview);
+        cursor.Lock();
+        Assert.That(cursor.GetCursorType(), Is.EqualTo(MouseCursorController.Preview));
+
+        cursor.ChangeType(MouseCursorController.Hand);
+        Assert.That(cursor.GetCursorType(), Is.EqualTo(MouseCursorController.Preview), "locked cursor ignores ChangeType");
+
+        cursor.Unlock();
+        cursor.ChangeType(MouseCursorController.Hand);
+        Assert.That(cursor.GetCursorType(), Is.EqualTo(MouseCursorController.Hand));
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void PreviewAvatarZoomAllocatesZeroBytesPerFrameAndLogsOpenCost()
+    {
+        var r = new Rig();
+        var zoom = new AvatarZoom(320f, 140f, 900f, 1200f, 5);
+        zoom.Start(true);
+        // Warm up JIT before measuring allocations.
+        zoom.Update(1f / 60f);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 120; i++) zoom.Update(1f / 60f);
+        long idleAndZoomBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(idleAndZoomBytes, Is.EqualTo(0), "AvatarZoom.Update must allocate 0 bytes per frame");
+
+        // Measure controller Open + Dress cost (warm).
+        var warm = new ItemPreviewController();
+        warm.Open(r.Model, r.Item, 1);
+        warm.Dress(Array.Empty<Ms2.Net.Packets.EquipItem>());
+
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        long a0 = GC.GetAllocatedBytesForCurrentThread();
+        var c = new ItemPreviewController();
+        Assert.That(c.Open(r.Model, r.Item, 1), Is.True);
+        var worn = c.Dress(Array.Empty<Ms2.Net.Packets.EquipItem>());
+        double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - a0;
+        TestContext.Out.WriteLine($"item preview controller open+dress: {ms:F3} ms, {bytes} B, worn={worn.Count}, perFrameAlloc={idleAndZoomBytes} B");
+        Assert.That(worn.Count, Is.EqualTo(1));
+    }
 }

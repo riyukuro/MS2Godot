@@ -1,19 +1,20 @@
 using Ms2.Avm2;
+using Ms2.Net.Packets;
 using Ms2.Ui.Items;
 
 namespace Ms2.Ui.Hud;
 
 /// <summary>
 /// The item preview window, UIItemPreviewDialog (client/ms2/uiitempreviewdialog.cpp, UI id 0x4ec2, type name "ItemPreviewDialog",
-/// movie uiitempreviewdialog) with the opening checks of ItemPreviewMgr::OpenPreview (@0x140d40120, itempreview.cpp:849). The
-/// window shows the item on an avatar rendered into the movie's render target; the avatar itself is the host's
-/// (<see cref="AvatarEvent"/>, <see cref="ZoomIn"/>, <see cref="ZoomOut"/>), this class holds the item state and drives the movie:
-/// the message, the item's equipment slot and its tooltip, and initData.
-/// <para>STILL-OPEN: the avatar's model (FUN_140d3e450's UIAvatarPC with the player's or the other gender's look, CreateCubeAvatar,
-/// CreatePetAvatar, the camera setup and the worn-item list; <see cref="Avatar"/> is only which one the client makes), the
-/// package resolve (ResolvePackage), the beauty coupon's package item and the gem's data row (FUN_141b494f0) and gem
-/// (CreatePreviewItem's CreateGem), the skin colour palette of initData (FUN_1418bee30 for an AvatarPC of type 1), the
-/// HUD mode's mouse cursor (ItemPreviewMgr::SetHudMode) and the top-most layer.</para>
+/// movie uiitempreviewdialog) with the opening checks of ItemPreviewMgr::OpenPreview (@0x140d40120, itempreview.cpp:849)
+/// and ItemPreview::InitWithItem / CreatePreviewItem / ApplyItemToAvatar (itempreview.cpp:80-662).
+/// Resolves package items (ResolvePackage @0x141b48f90, uiugcitemeditdialog.cpp:2431), beauty coupons (ItemChangeBeauty,
+/// itempreview.cpp:229-247), and gems including pet-skin gems (FUN_141b494f0 @0x141b494f0, uiugcitemeditdialog.cpp:2487),
+/// drives the 3D avatar control (<see cref="AvatarControl"/> / <see cref="PetAvatar"/>), and builds the preview equipment
+/// list (<see cref="Dress"/>) for the host's 3D render target (<see cref="AvatarKind"/>: Pc, Cube, Pet).
+/// STILL-OPEN: ItemPreview::SetupCameraForItem camera presets per slot (FUN_141b48480 table has no recovered body),
+/// action/skill/emotion animation triggers on the preview PC avatar (FUN_1418bced0 / FUN_1418bce80 / FUN_1418bcfc0),
+/// and the top-most layer flag.
 /// </summary>
 public sealed class ItemPreviewController : UiController
 {
@@ -30,6 +31,8 @@ public sealed class ItemPreviewController : UiController
     /// <summary>FUN_1412d6330's slot: UIEquipIconContainer::EquipItem(0x81, ...) with an ASSlot(2) built by FUN_1409c3860(item,
     /// the local player, 0xd01).</summary>
     public const int EquipSlotIndex = 0x81, EquipSlotFlags = 0xd01;
+    /// <summary>GEM_PETSKIN (itemgem.h): pet skin gem subtype resolved by FUN_141b494f0.</summary>
+    public const int GemPetSkinType = 11;
 
     /// <summary>The avatar ItemPreview::InitWithItem (@0x140d3bc90, itempreview.cpp:116) makes for the shown data.</summary>
     public enum AvatarKind { None, Pc, Cube, Pet }
@@ -39,9 +42,11 @@ public sealed class ItemPreviewController : UiController
     /// <summary>The avatar: a zoom command (ItemPreview::AvatarZoomIn / AvatarZoomOut), the cube's apply
     /// (ApplyPreviewToCube) and the movie's other avatar events; true when the host handled the event.</summary>
     public Action ZoomIn = () => { }, ZoomOut = () => { }, ApplyToCube = () => { };
-    public Func<string, object[], bool> AvatarEvent = (_, _) => false;
+    public Func<string, object[], bool> AvatarEvent;
     /// <summary>The server time (CItem::IsExpired).</summary>
     public Func<long> Now = () => 0;
+    /// <summary>Rotation limit from Client::Constants (AvatarRotateLimit.FromConstants).</summary>
+    public AvatarRotateLimit RotateLimit;
     public event Action Closed;
 
     /// <summary>ItemPreviewMgr::m_nArg (GetArg): the caller's mode (the shop passes 1).</summary>
@@ -50,14 +55,30 @@ public sealed class ItemPreviewController : UiController
     public Item Source { get; private set; }
     /// <summary>ItemPreview::m_spPreview (GetPreviewItem): the item shown, null when nothing is.</summary>
     public Item Shown { get; private set; }
-    /// <summary>ItemPreview::GetPreviewData: the shown item's data row.</summary>
-    public ItemData Data => Shown?.Data;
+    /// <summary>ItemPreview::GetPreviewData (@0x140d3ce10, itempreview.cpp:270): resolved m_spData, else Shown.Data.</summary>
+    public ItemData Data => resolvedData ?? Shown?.Data;
+    /// <summary>The resolved package equip items (ItemPreview::m_packageItems, itempreview.cpp:129).</summary>
+    public IReadOnlyList<ItemData> PackageItems => packageItems;
+    /// <summary>Resolved package non-equip action/pet data (ItemPreview::m_spPackageData).</summary>
+    public ItemData PackageActionData { get; private set; }
+    /// <summary>Whether ResolvePackage fell back to a default gender avatar (pbDefault, itempreview.cpp:126, :540).</summary>
+    public bool UseDefaultAvatar { get; private set; }
+    /// <summary>Whether the PC avatar keeps the player's worn equipment (FUN_140d3e450 bShowEquip, itempreview.cpp:533:
+    /// false for gem subtype 5).</summary>
+    public bool ShowPlayerEquip { get; private set; } = true;
     /// <summary>ItemPreview::m_spAvatar's kind; None: the client makes no avatar, so its listener never sends initData.</summary>
     public AvatarKind Avatar { get; private set; }
+    /// <summary>Avatar drag/zoom state for Pc and Cube views (zero per-frame allocations).</summary>
+    public AvatarControl AvatarControl { get; private set; }
+    /// <summary>Pet preview state for Pet views (reuses PetAvatarView).</summary>
+    public PetPreviewAvatar PetAvatar { get; private set; }
     /// <summary>The message the window shows (m_message), "" before the movie is up.</summary>
     public string Message { get; private set; } = "";
     /// <summary>The equipment slot's object (the slot FUN_1409c3860 built), null before the movie shows it.</summary>
     public IReadOnlyList<(string, object)> EquipSlot { get; private set; }
+
+    readonly List<ItemData> packageItems = new();
+    ItemData resolvedData;
     bool closing;
     UiModel model;
 
@@ -78,28 +99,262 @@ public sealed class ItemPreviewController : UiController
     /// <summary>CItem::IsExpired (item.cpp:1303): an expiry time set and not after the server time.</summary>
     public bool IsExpired(Item item) => item.ExpiryTime > 0 && item.ExpiryTime <= Now();
 
-    /// <summary>ItemPreview::InitWithItem (@0x140d3bc90): the avatar for the data, and the shown item is a copy of the asked one.
-    /// The package, gem and beauty-coupon paths are not ported, so those items show nothing (false).</summary>
+    /// <summary>IsPackageItem (@0x141b49b50, uiugcitemeditdialog.cpp:2538): Type == 0x19 and not UGCMapPackage.</summary>
+    public static bool IsPackageItem(ItemData d) => d != null && d.Type == 0x19 && d.FunctionName != "UGCMapPackage";
+
+    /// <summary>
+    /// ItemPreview::InitWithItem (@0x140d3bc90, itempreview.cpp:116-163): resolves package items (ResolvePackage),
+    /// pet-skin gems (FUN_141b494f0), and beauty coupons (CreatePreviewItem), picks AvatarKind (Pc / Cube / Pet / None),
+    /// and prepares the avatar control state.
+    /// </summary>
     bool InitWithItem(Item item)
     {
-        var data = item.Data;
-        if (data.FunctionName == "ItemChangeBeauty" || data.IsGemItem) return false;
-        Avatar = AvatarFor(data);
+        var itemData = item.Data;
+        packageItems.Clear();
+        resolvedData = null;
+        PackageActionData = null;
+        UseDefaultAvatar = false;
+        ShowPlayerEquip = true;
+        AvatarControl = null;
+        PetAvatar = null;
+
+        if (IsPackageItem(itemData))
+        {
+            if (!ResolvePackage(itemData)) { packageItems.Clear(); resolvedData = null; PackageActionData = null; }
+        }
+        else if (itemData.IsGemItem)
+        {
+            resolvedData = ResolveGemData(item);
+        }
+        resolvedData ??= itemData;
+
+        // CreatePreviewItem (@0x140d3c760, itempreview.cpp:221-265)
+        var preview = CreatePreviewItem(item);
+        if (preview == null) return false;
+
+        // FUN_140d3de80 (:452): beauty coupon only gets PC avatar when its package has items (verified by CreatePreviewItem)
+        Avatar = AvatarFor(resolvedData, model.Tables);
+        if (Avatar == AvatarKind.Pc)
+        {
+            if (resolvedData.IsGemItem && resolvedData.GemSubtype == 5) ShowPlayerEquip = false;   // FUN_140d3e450 :533
+            AvatarControl = new AvatarControl(RotateLimit ?? new AvatarRotateLimit(0f, 360f), 0f, 0f, 0f);
+        }
+        else if (Avatar == AvatarKind.Cube)
+        {
+            AvatarControl = new AvatarControl(new AvatarRotateLimit(0f, 360f), 0f, 0f, 0f);
+        }
+        else if (Avatar == AvatarKind.Pet)
+        {
+            var petRow = resolvedData.PetId != 0 ? model.Tables.Pets.Find((uint)resolvedData.PetId) : null;
+            PetAvatar = new PetPreviewAvatar(petRow);
+        }
+
         Source = item;
-        Shown = item;
+        Shown = preview;
         return true;
+    }
+
+    /// <summary>FUN_1418bf430 / FUN_1418bf500 (uiavatarbase.cpp:2199-2243): recursively walks a package item's drop box
+    /// (up to depth 10), splitting drops into equip items (FUN_14053cbc0) and other items.</summary>
+    void CollectPackageDrops(int depth, ItemData d, List<ItemData> equips, List<ItemData> others)
+    {
+        if (depth >= 10 || d == null) return;
+        int boxId = d.OpenItemBoxId;
+        if (boxId == 0) return;
+        var drops = new List<ItemDropEntry>();
+        model.Tables.IndividualDrops.GetBoxItems(model.Tables.Items, boxId, 0, 2, false, drops);
+        for (int i = 0; i < drops.Count; i++)
+        {
+            int id = drops[i].ItemId;
+            if (id == d.Id) continue;
+            var child = model.Tables.Items.Get(id);
+            if (child == null) continue;
+            if (child.Type != 0x19)
+            {
+                if (child.IsEquip) equips.Add(child);
+                else others.Add(child);
+            }
+            else
+            {
+                CollectPackageDrops(depth + 1, child, equips, others);
+            }
+        }
+    }
+
+    /// <summary>ResolvePackage (@0x141b48f90, uiugcitemeditdialog.cpp:2431-2483): collects package drops, filters equip
+    /// items by the player's gender and job (matched vs others), and selects previewable package action/pet items via
+    /// FindPreviewablePackageItem (@0x141b49860, :2513).</summary>
+    bool ResolvePackage(ItemData data)
+    {
+        var equips = new List<ItemData>();
+        var others = new List<ItemData>();
+        CollectPackageDrops(0, data, equips, others);
+        if (equips.Count == 0 && others.Count == 0) return false;
+
+        int gender = model.Player.Gender;
+        int job = model.Player.JobGroup;
+        var matched = new List<ItemData>();
+        var unmatched = new List<ItemData>();
+        for (int i = 0; i < equips.Count; i++)
+        {
+            var e = equips[i];
+            if (e.IsGenderAllowed(gender) && e.IsJobAllowed(job)) matched.Add(e);
+            else unmatched.Add(e);
+        }
+
+        if (matched.Count > 0 || unmatched.Count > 0)
+        {
+            UseDefaultAvatar = matched.Count == 0;
+            var selected = UseDefaultAvatar ? unmatched : matched;
+            packageItems.AddRange(selected);
+            if (selected.Count > 0) resolvedData = selected[0];
+            if (others.Count > 0 && !UseDefaultAvatar)
+            {
+                var pkg = FindPreviewablePackageItem(others, skipPet: true);
+                if (pkg != null) { resolvedData = pkg; PackageActionData = pkg; }
+            }
+        }
+        else
+        {
+            var pkg = FindPreviewablePackageItem(others, skipPet: false);
+            if (pkg != null)
+            {
+                if (IsActionItem(pkg)) PackageActionData = pkg;
+                resolvedData = pkg;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>FindPreviewablePackageItem (@0x141b49860, uiugcitemeditdialog.cpp:2513-2534): first previewable emotion,
+    /// ride, type-0x17, skill, or (when !skipPet) pet item in the package's non-equip drops.</summary>
+    static ItemData FindPreviewablePackageItem(List<ItemData> others, bool skipPet)
+    {
+        for (int i = 0; i < others.Count; i++)
+        {
+            var d = others[i];
+            if (d == null || d.DoNotPreview != 0) continue;
+            if (d.Type == 0x18 || d.IsRideItem || d.Type == 0x17 || d.IsSkillItem) return d;
+            if (!skipPet && d.IsPetItem) return d;
+        }
+        return null;
+    }
+
+    /// <summary>FUN_141b494f0 (@0x141b494f0, uiugcitemeditdialog.cpp:2487-2509): for a pet-skin gem (type 11), looks up
+    /// the pet in CPetDataTable and returns the pet's ItemData row so InitWithItem opens a Pet avatar.</summary>
+    ItemData ResolveGemData(Item item)
+    {
+        var d = item.Data;
+        if (!d.IsGemItem) return null;
+        int gemType = item.Record is { GemType: not 0 } ? item.Record.GemType : d.GemSubtype;
+        if (gemType != GemPetSkinType) return null;
+        int petId = item.Record is { GemPetId: not 0 } ? item.Record.GemPetId : d.Param1;
+        if (petId <= 0) return null;
+        var pet = model.Tables.Pets.Find((uint)petId);
+        if (pet == null) return null;
+        return model.Tables.Items.Get((int)pet.GetItemId());
+    }
+
+    /// <summary>ItemPreview::CreatePreviewItem (@0x140d3c760, itempreview.cpp:221-265): for ItemChangeBeauty, resolves
+    /// the first coupon item from the beauty shop package (FUN_1406e5af0); for gems, clones with gem type/id populated;
+    /// otherwise clones the item.</summary>
+    Item CreatePreviewItem(Item item)
+    {
+        var d = item.Data;
+        if (d.FunctionName == "ItemChangeBeauty")
+        {
+            if (d.FunctionArgs.Count == 0) return null;
+            int packageId = d.FunctionArgInt(0, 0);
+            if (packageId == 0) return null;
+            var coupons = model.Tables.BeautyCoupons.CouponsOf((uint)packageId);
+            for (int i = 0; i < coupons.Length; i++)
+            {
+                if (model.Tables.Items.Get((int)coupons[i]) is { } entry)
+                {
+                    var created = Item.Create(model.Tables.Items, entry.Id, Math.Max(1, entry.Rank));
+                    if (created != null) return created;
+                }
+            }
+            return null;
+        }
+        if (d.IsGemItem)
+        {
+            var copy = Item.Create(model.Tables.Items, d.Id, item.Rarity);
+            if (copy == null) return null;
+            copy.Uid = item.Uid;
+            copy.Record = item.Record != null ? item.Record.Clone() : new EquipItem { Id = d.Id, Uid = item.Uid, Rarity = item.Rarity, Amount = 1 };
+            if (copy.Record.GemType == 0) { copy.Record.GemType = (byte)d.GemSubtype; copy.Record.GemId = d.Param1; }
+            return copy;
+        }
+        return item;
+    }
+
+    /// <summary>
+    /// ItemPreview::ApplyItemToAvatar (@0x140d3eb30, itempreview.cpp:594-662): produces the equipment list for the 3D PC
+    /// avatar by starting from the player's own equipment (or empty when !ShowPlayerEquip), unequipping any slots covered
+    /// by the preview item(s) (with 0x13 OH mapping to slot 5 RH), and equipping the preview item(s).
+    /// </summary>
+    public List<EquipItem> Dress(IReadOnlyList<EquipItem> own)
+    {
+        var worn = new List<EquipItem>();
+        if (ShowPlayerEquip && own != null)
+            for (int i = 0; i < own.Count; i++) worn.Add(own[i]);
+        if (model == null || Shown == null) return worn;
+        var models = model.Tables.ItemModels;
+
+        void ApplyOne(ItemData d, EquipItem sourceRec, int rarity)
+        {
+            if (d == null || !d.IsEquip) return;
+            var m = models.Get(d.ItemPreset);
+            int primarySlot = 0;
+            if (m != null && m.SlotTypes.Count > 0)
+            {
+                for (int i = 0; i < m.SlotTypes.Count; i++)
+                {
+                    int t = m.SlotTypes[i] == 0x13 ? 5 : m.SlotTypes[i];
+                    if (primarySlot == 0) primarySlot = t;
+                    for (int w = worn.Count - 1; w >= 0; w--)
+                        if ((int)worn[w].Slot == t) worn.RemoveAt(w);
+                }
+            }
+            if (primarySlot == 0) return;
+            var eq = sourceRec != null ? sourceRec.Clone() : new EquipItem { Id = d.Id, Rarity = rarity, Amount = 1 };
+            eq.Slot = (EquipSlot)primarySlot;
+            worn.Add(eq);
+        }
+
+        if (packageItems.Count > 0)
+        {
+            for (int i = 0; i < packageItems.Count; i++) ApplyOne(packageItems[i], null, Math.Max(1, packageItems[i].Rank));
+        }
+        else if (Shown.Data.IsEquip)
+        {
+            ApplyOne(Shown.Data, Shown.Record, Shown.Rarity);
+        }
+        return worn;
     }
 
     /// <summary>InitWithItem's choice (itempreview.cpp:141-146): FUN_140d3de80's kinds get the PC avatar (FUN_140d3e450), an
     /// install item the cube (CreateCubeAvatar), a pet the pet (CreatePetAvatar); anything else none.</summary>
-    public static AvatarKind AvatarFor(ItemData d) =>
-        WearsOnPc(d) ? AvatarKind.Pc : d.IsInstallItem ? AvatarKind.Cube : d.IsPetItem ? AvatarKind.Pet : AvatarKind.None;
+    public static AvatarKind AvatarFor(ItemData d) => AvatarFor(d, null);
+
+    static AvatarKind AvatarFor(ItemData d, GameTables tables) =>
+        WearsOnPc(d, tables) ? AvatarKind.Pc : d.IsInstallItem ? AvatarKind.Cube : d.IsPetItem ? AvatarKind.Pet : AvatarKind.None;
 
     /// <summary>ItemPreview::FUN_140d3de80 (itempreview.cpp:452): an equipment item (FUN_14053cbc0), type 0x18 (FUN_14053ce40),
     /// a skill item, type 0x17 (FUN_14053cd50), a ride item, a gem of subtype 5, 8 or 6 (FUN_14053e900), or an ItemChangeBeauty
-    /// coupon whose package has items (InitWithItem refuses those here, so it is left out).</summary>
-    static bool WearsOnPc(ItemData d) =>
-        d.IsEquip || d.Type == 0x18 || d.IsSkillItem || d.Type == 0x17 || d.IsRideItem || d.GemSubtype is 5 or 8 or 6;
+    /// coupon whose package has items.</summary>
+    static bool WearsOnPc(ItemData d, GameTables tables)
+    {
+        if (d.IsEquip || d.Type == 0x18 || d.IsSkillItem || d.Type == 0x17 || d.IsRideItem || d.GemSubtype is 5 or 8 or 6)
+            return true;
+        if (d.FunctionName == "ItemChangeBeauty" && tables != null && d.FunctionArgs.Count > 0)
+        {
+            int packageId = d.FunctionArgInt(0, 0);
+            return packageId != 0 && tables.BeautyCoupons.CouponsOf((uint)packageId).Length > 0;
+        }
+        return false;
+    }
 
     /// <summary>FUN_141b48710 (uiugcitemeditdialog.cpp:2300): type 0x18, a skill item, type 0x17 or a ride item.</summary>
     static bool IsActionItem(ItemData d) => d.Type == 0x18 || d.IsSkillItem || d.Type == 0x17 || d.IsRideItem;
@@ -192,7 +447,9 @@ public sealed class ItemPreviewController : UiController
             case "onavatarmousemove":
             case "onavatarskincolor":
             case "onavatarclickpose":
-                return AvatarEvent(name, args);
+                if (AvatarEvent != null && AvatarEvent(name, args)) return true;
+                if (Avatar == AvatarKind.Pet && PetAvatar != null) return PetAvatar.OnCallback(name, args);
+                return AvatarControl != null && AvatarControl.OnCallback(name, args);
             default:
                 return base.OnCallback(name, args);
         }
@@ -205,6 +462,11 @@ public sealed class ItemPreviewController : UiController
         closing = true;
         UnloadRenderTarget();
         Source = Shown = null;
+        resolvedData = null;
+        PackageActionData = null;
+        packageItems.Clear();
+        AvatarControl = null;
+        PetAvatar = null;
         base.Close();
         Closed?.Invoke();
     }
