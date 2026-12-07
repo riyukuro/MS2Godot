@@ -3452,7 +3452,7 @@ public partial class HudScene : Node, IUiStageHost
         var upgrade = new Ms2.Ui.Hud.LapenshardUpgradeTabPage
         {
             Mesos = () => hudModel.HasLocalPlayer ? hudModel.Player.Mesos : 0,   // DAT_143ab2898
-            CountItems = (id, rank) => live?.Items.CountOf(id, rank) ?? 0,
+            CountItems = (id, rank) => live?.ItemCount(id, rank) ?? 0,   // FUN_140a5f180: the items the character can use
             CountByTag = Ms2.Ui.Hud.LapenshardUpgradeTabPage.TagCounter(() => live?.Items.All, hudModel.Tables.Items, itemUse.Error),
             SaleRate = () => live?.LapenshardUpgradeSales.Rate ?? 0,
         };

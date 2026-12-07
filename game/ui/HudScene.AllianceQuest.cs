@@ -57,7 +57,7 @@ public partial class HudScene
             NpcScripts = npc == null ? null : World.NpcTalk.Current?.ScriptTable?.Find(npc.Id),
             ScriptText = World.NpcTalk.Current?.ScriptTable is { } scripts ? scripts.ObjectText : null,
             NpcIllust = id => npc != null && id == npc.Id ? npc.Illust ?? "" : "",
-            ItemCountByTag = tag => live.Items.All.Where(i => ItemTags.ByName(hudModel.Tables.Items.Get(i.Id)?.StringTag) == tag).Sum(i => i.Amount),
+            ItemCountByTag = tag => Ms2.Ui.Items.InventoryCount.ByTag(live.Items, hudModel.Tables.Items, tag, 0, live.CharacterId, live.ServerTime),   // FUN_140a5f7b0 (uialliancequestdialog.cpp:664): the items the character can use
             Send = live.SendTalk,
             EndTalk = live.EndTalk,
         };

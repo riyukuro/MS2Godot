@@ -1515,17 +1515,12 @@ public partial class LiveSession
 
         /// <summary>CInteractObject::CheckItemRequirement (interactobject.cpp:515-533): rank 0 is the item's own rank
         /// (GetItemRank); the first bag item of that code and rarity (Unk_Inventory::FUN_140a5e5c0, inventory.cpp:671) must
-        /// hold the consume count. STILL-OPEN: PC::CanUseItem on that item.</summary>
+        /// hold the consume count. The find skips an item the character cannot use (PC::CanUseItem, inventory.cpp:685).</summary>
         public bool HasRequiredItem(uint code, int rank, uint consume)
         {
             if (code == 0) return true;
             int rarity = rank != 0 ? rank : s.ItemRank?.Invoke((int)code) ?? 0;
-            foreach (var it in s.Items.All)
-            {
-                if ((uint)it.Id != code || it.Rarity != rarity) continue;
-                return (uint)it.Amount >= consume;
-            }
-            return false;
+            return s.FirstItemByIdAndRarity((int)code, rarity) is { } it && (uint)it.Amount >= consume;
         }
 
         /// <summary>AdditionalCliList::FUN_140970020(id, level, 0, 1) on the local player's buff list (interactobject.cpp:586): an

@@ -25,7 +25,7 @@ public partial class HudScene
         book.Send = live.SendEnchant;
         book.Talk = () => (live.TalkNpcId != 0, live.TalkNpcDataId);   // vfunc_85 @0x1419bfca0 and OnSelectItem: GetTalkNpcId, the npc data id
         var table = hudModel.Tables.Items;
-        ShowItemEnchant(book, cat => BagItemsOf(live, cat, table), (id, rank) => CountItems(live, id, rank),
+        ShowItemEnchant(book, cat => BagItemsOf(live, cat, table), live.ItemCount,   // FUN_140a5f180: the items the character can use
             Ms2.Ui.Hud.LapenshardUpgradeTabPage.TagCounter(() => live.Items.All, table, itemUse.Error),
             () => live.GameSession?.ServerTime ?? 0, live.EndTalkMode0,   // vfunc_67: SendNpcTalkMode0
             () => ItemEnchantDialogController.WornLayerItems(live.Me.Equips, table, Ms2Godot.Net.LiveSession.WornLayer));
@@ -70,15 +70,5 @@ public partial class HudScene
         if (live.Inventory == null) yield break;
         foreach (var cell in live.Inventory.Cells(tab))
             if (!cell.Empty && live.Items.Get(cell.Uid) is { } e && InventoryController.ToItem(e, table) is { } item) yield return item;
-    }
-
-    static int CountItems(Ms2Godot.Net.LiveSession live, int id, int rank)
-    {
-        int n = 0;
-        if (live.Inventory == null) return 0;
-        for (int tab = 0; tab < ItemBook.Tabs; tab++)
-            foreach (var cell in live.Inventory.Cells(tab))
-                if (!cell.Empty && cell.ItemId == id && (rank == 0 || live.Items.Get(cell.Uid)?.Rarity == rank)) n += cell.Amount;
-        return n;
     }
 }

@@ -54,7 +54,7 @@ public partial class LiveSession
         /// <summary>FUN_140b7a5e0 is 0: the player's state is 1. STILL-OPEN: FUN_141675ed0 and the sub scene check.</summary>
         public bool CanReact => s.InteractPlayerStateId() == 1;
         public long CharacterId => s.CharacterId;
-        public int ItemCount(int code, int rank) => s.Items.CountOf(code, rank);
+        public int ItemCount(int code, int rank) => s.ItemCount(code, rank);   // FUN_140a5f180 (reactor.cpp:489): the items the character can use
         public int ItemRank(int code) => s.ItemRank?.Invoke(code) ?? 1;
     }
 

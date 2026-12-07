@@ -51,7 +51,7 @@ public partial class HudScene
             WornItems = layer => WornItemsOfLayer(live, table, layer),
             FindItem = uid => ItemEnchantDialogController.FindHeld(uid, live.Items.Get, live.Me.Equips, table),   // FUN_141425750
             InInventory = uid => live.Items.Get(uid) != null,                                                      // FUN_1414258e0
-            CountOf = (id, rank) => CountItems(live, id, rank),
+            CountOf = live.ItemCount,   // FUN_140a5f180 (itemsocketsystempagesbase.cpp:800): the items the character can use
             CountByTag = LapenshardUpgradeTabPage.TagCounter(() => live.Items.All, table, itemUse.Error),
             Meso = () => hudModel.HasLocalPlayer ? hudModel.Player.Mesos : 0,
             GmLevel = () => ChatLog?.GmLevel() ?? 0,

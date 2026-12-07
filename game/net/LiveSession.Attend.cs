@@ -57,6 +57,13 @@ public partial class LiveSession
         return Ms2.Ui.Items.InventoryCount.FirstUidById(Items.All, itemData, itemId, CharacterId, ServerTime);
     }
 
+    /// <summary>Unk_Inventory::FUN_140a5e5c0(id, rarity) (@0x140a5e5c0, inventory.cpp:671): the bag's first usable item of the id and exactly the rarity; null for none.</summary>
+    public EquipItem FirstItemByIdAndRarity(int itemId, int rarity)
+    {
+        if (ItemDataOf(0) == null && itemData == null) return null;
+        return Ms2.Ui.Items.InventoryCount.FirstByIdAndRarity(Items, itemData, itemId, rarity, CharacterId, ServerTime);
+    }
+
     /// <summary>Unk_Inventory::FUN_140a5f180(id, rarity) (@0x140a5f180, inventory.cpp:782): the bag count of the id the character can
     /// use (PC::CanUseItem); a rarity other than 0 counts only that rarity. The client's one bag, the inventory window open or not.</summary>
     public int ItemCount(int itemId, int rarity)

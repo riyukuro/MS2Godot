@@ -74,6 +74,17 @@ public static class InventoryCount
         return count;
     }
 
+    /// <summary>Unk_Inventory::FUN_140a5e5c0 (@0x140a5e5c0, inventory.cpp:671, the interact object's and the reactor row's item find):
+    /// the first item of the id and exactly the rarity in its bag that the character can use (PC::CanUseItem, <see cref="CanUse"/>),
+    /// in bag order; null for id 0, an id without data or none. STILL-OPEN: the category bound (FUN_14053fd90 outside 0..14).</summary>
+    public static EquipItem FirstByIdAndRarity(ItemBook book, ItemDataTable table, int itemId, int rarity, long characterId, long now)
+    {
+        if (itemId == 0 || book == null || table?.Get(itemId) == null) return null;
+        foreach (var e in book.Values)
+            if (e != null && e.Id == itemId && e.Rarity == rarity && CanUse(e, table, characterId, now)) return e;
+        return null;
+    }
+
     /// <summary>Unk_Inventory::GetItemCountByFilter (@0x140a5eda0, inventory.cpp:743): <see cref="ById"/> with the filter's third
     /// word: <paramref name="skipLocked"/> also skips a locked item (CItem::FUN_140528e20, <see cref="ItemTradeRules.IsLocked"/>:
     /// lock state 1, or 0 with the unlock time still ahead). The exchange scroll's key sets it (uiitemexchangescrolldialog.cpp:266).</summary>

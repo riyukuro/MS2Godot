@@ -53,8 +53,8 @@ public partial class HudScene
                     live.CharacterId, MasteryNow()),
                 ItemCountRank = (id, rank) => live == null ? 0 : Ms2.Ui.Items.InventoryCount.ById(live.Items.All, hudModel.Tables.Items, id, rank,
                     live.CharacterId, MasteryNow()),
-                ItemCountByTag = tag => live == null ? 0 : live.Items.All
-                    .Where(i => ItemTags.ByName(hudModel.Tables.Items.Get(i.Id)?.StringTag) == tag).Sum(i => i.Amount),
+                ItemCountByTag = tag => live == null ? 0 : Ms2.Ui.Items.InventoryCount.ByTag(live.Items, hudModel.Tables.Items, tag, 0,
+                    live.CharacterId, MasteryNow()),   // FUN_140a5f7b0 (uimasterydialog.cpp:862): the items the character can use
                 IsQuestActive = id => live?.Quests.Get((int)id)?.State == 1,
                 WorldMapLink = (id, color) => MasteryQuestTable().Words.GetWorldMapLink(id, color),
                 Notice = text =>
