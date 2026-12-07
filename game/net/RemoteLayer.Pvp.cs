@@ -92,12 +92,45 @@ public sealed partial class RemoteLayer
     /// is here.</summary>
     public (string Name, int Job)? NameJobOfObject(int objectId) => users.TryGetValue(objectId, out var r) ? (r.Name ?? "", r.Job) : null;
 
+    /// <summary>
+    /// WorldService::FUN_141bc9fb0 over other players for StateObserver (stateobserver.cpp:154-207): fills
+    /// <paramref name="into"/> without allocating. Positions are in client space (z up).
+    /// </summary>
+    public void FillObservableProxies(System.Collections.Generic.List<Ms2.Ui.Hud.ObservableProxy> into)
+    {
+        foreach (var r in users.Values)
+        {
+            if (r.Root == null || !IsInstanceValid(r.Root)) continue;
+            var g = r.Root.GlobalPosition;
+            into.Add(new Ms2.Ui.Hud.ObservableProxy(r.CharacterId, r.ObjectId, r.Name ?? "", r.Pc?.States.Cur ?? 0,
+                new System.Numerics.Vector3(g.X, -g.Z, g.Y)));
+        }
+    }
+
+    /// <summary>Live client-space position (z up) of another player by character id (WorldService::FUN_141bd1530 -> vfunc_18); null when absent.</summary>
+    public System.Numerics.Vector3? ClientPositionOfCharacter(long characterId)
+    {
+        foreach (var r in users.Values)
+        {
+            if (r.CharacterId != characterId || r.Root == null || !IsInstanceValid(r.Root)) continue;
+            var g = r.Root.GlobalPosition;
+            return new System.Numerics.Vector3(g.X, -g.Z, g.Y);
+        }
+        return null;
+    }
+
     /// <summary>~PC (pc.cpp:759-761): a leaving player whose CPvPInfo has a point hands its character id to
     /// CPVPManager::ForwardToEntries (FUN_14101c0b0: its team table row goes offline).</summary>
     public Action<long> PvpPcLeft;
 
     /// <summary>The PvP info of another player (the live run's view); null when there is no such player.</summary>
     public Ms2.Ui.Skills.PvpInfo? PvpOf(int objectId) => users.TryGetValue(objectId, out var r) ? r.Pvp : null;
+
+    /// <summary>Zero-allocation snapshot for UIMinimapDialog::RefreshOtherPlayer (uiminimapentity.cpp:3127-3184).</summary>
+    public (bool Found, int StateId, Ms2.Ui.Skills.PvpInfo Pvp, bool BuffHidden) MinimapPcInfo(int objectId) =>
+        users.TryGetValue(objectId, out var r)
+            ? (true, r.Pc?.States.Cur ?? 0, r.Pvp, r.Buffs?.IsHidden ?? false)
+            : default;
 
     /// <summary>Another player of the field by name (the live run's view): its object id, root, the own relation and its
     /// name tag colour now; null when there is none.</summary>

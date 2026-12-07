@@ -9,6 +9,9 @@ namespace Ms2Godot;
 public partial class Player
 {
     string deadSequence;    // the sequence StateDead::vfunc_4 picked: DEAD, or the revive-in-place MODEPVP_DEAD entry
+    bool deadReviveInPlace; // true while StateDead keeps the body visible (statedead.cpp:129-134)
+    /// <summary>True when StateDead was entered with revive-in-place (body stays shown while shadow is disabled).</summary>
+    public bool DeadReviveInPlace => deadReviveInPlace;
 
     /// <summary>
     /// PC::vfunc_124 (pc.cpp:1199) refuses every state but death and revival (and observer 0x3f): set by the live session from
@@ -47,6 +50,7 @@ public partial class Player
         CancelSkillSequence();          // vfunc_59 leaves StateSkill (State::vfunc_5)
         StopInteractAnim();
         deadSequence = reviveInPlace ? Anims?.NameAt(Act.ModePvpDead, reviveAnim) : Anims?.Name(Act.Dead, WeaponPrefix);
+        deadReviveInPlace = reviveInPlace;
         Enter(MoveState.Dead);
         kVel = Vector3.Zero;
         SetBodyShown(reviveInPlace);
@@ -67,6 +71,7 @@ public partial class Player
     {
         if (RideeRefuses(0x18)) return;   // riding: the ridee has no StateRevival (pcbase.cpp:1107-1110, ridee.cpp:365-374)
         deadSequence = null;
+        deadReviveInPlace = false;
         SetBodyShown(true);
         FieldShadows.SetShadowEnabled(this, true);   // StateDead::vfunc_5
         CancelSkillSequence();
@@ -86,6 +91,7 @@ public partial class Player
     {
         if (State is not (MoveState.Dead or MoveState.Revival)) return;
         deadSequence = null;
+        deadReviveInPlace = false;
         SetBodyShown(true);
         FieldShadows.SetShadowEnabled(this, true);   // StateDead::vfunc_5
         Enter(MoveState.Idle);
@@ -132,11 +138,16 @@ public partial class Player
     /// <summary>The hide reason of the field's HideMyPC property (field property 3).</summary>
     public const int HideReasonField = 1;
 
-    /// <summary>UIHudEntity::Entity::vfunc_8 (uihudentity.cpp:200-210, called with IsDead from UINameTag::Entity::vfunc_8,
-    /// uinametag.cpp:334): a body hidden by vfunc_23(1) (GameObject m_unk_b0, FUN_14123c660) that is not dead has no name
-    /// tag, unless it rides a ridee that is shown (a hideRider mount alone keeps the tag).</summary>
-    public bool HidesNameTag => Visual is { Visible: false } && !DeadFlag && State != MoveState.Dead
-        && Mount?.Visual is not { Visible: true };
+    /// <summary>UIHudEntity::Entity::vfunc_8 (uihudentity.cpp:195-213, called with IsDead from UINameTag::Entity::vfunc_8,
+    /// uinametag.cpp:320-334): StateObserver (0x3f) always hides the name tag even while dead; otherwise a living body hidden
+    /// by vfunc_23(1) (without a visible ridee) or buff-hidden (FUN_141674bc0) hides its name tag while a dead one keeps it.
+    /// OnRevival clears IsDead before entering StateRevival 0x18 (scenestategame.cpp:7397-7401), so StateRevival is not dead
+    /// even while DeadFlag is still waiting on the HP PlayerStat.</summary>
+    public bool HidesNameTag => Ms2.Ui.Hud.PcNameTagRules.Hidden(
+        ClientStateId,
+        (DeadFlag && State != MoveState.Revival) || State == MoveState.Dead,
+        Visual is { Visible: false } && Mount?.Visual is not { Visible: true },
+        BuffHidden);
 
     /// <summary>The own buff list's IsHidden (FUN_141674bc0): UIHudEntity::Entity::vfunc_8 takes the name tag away for it too,
     /// whatever the body alpha (the list tells it, <see cref="Ms2.Ui.Skills.IBuffBody.SetListHidden"/>).</summary>

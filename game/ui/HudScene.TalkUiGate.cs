@@ -14,6 +14,7 @@ public partial class HudScene
         var gate = live.TalkUi;
         gate.StoreOpen = () => StoreOpen;
         gate.OwnDead = () => live.Me is { Dead: true };
+        gate.ContentShutdown = live.ContentShutdown.IsShutdown;
         gate.Notice = SystemNotice;
         gate.Box = id => MessageBoxQueue.ShowMessageBox(Ms2.Formats.Text.CommonStringIds.Key(id) is { } key ? hudModel.Tables.Common(key) : "", 0, null, "");
     }
@@ -23,6 +24,7 @@ public partial class HudScene
         var gate = live.TalkUi;
         gate.StoreOpen = () => false;
         gate.OwnDead = () => false;
+        gate.ContentShutdown = _ => false;
         gate.Notice = _ => { };
         gate.Box = _ => { };
     }

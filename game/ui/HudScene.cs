@@ -277,6 +277,7 @@ public partial class HudScene : Node, IUiStageHost
         UnwatchPvp();
         UnwatchPvpTeam();
         UnwatchPvpGuildTeam();
+        UnwatchStateObserver();
         UnwatchHideAndSeek();
         UnwatchWorldChampion();
         UnwatchQuiz();
@@ -598,6 +599,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchPvp();
         WatchPvpTeam();
         WatchPvpGuildTeam();
+        WatchStateObserver();
         WatchHideAndSeek();
         WatchWorldChampion();
         WatchQuiz();
@@ -1126,7 +1128,7 @@ public partial class HudScene : Node, IUiStageHost
     /// </summary>
     void ActionTooltipPane(Control ui, ClientConstants constants)
     {
-        int Code() => GetTree().GetFirstNodeInGroup(World.FieldContents.Group) is World.FieldContents fc
+        int Code() => !observerActionKeysDisabled && GetTree().GetFirstNodeInGroup(World.FieldContents.Group) is World.FieldContents fc
             && Ms2Godot.Net.LiveSession.Instance is { } ls ? ls.ActionKeyCode(fc.CurrentAction) : ActionTooltipController.NoAction;
         ActionTooltip = new ActionTooltipController
         {
@@ -1707,6 +1709,7 @@ public partial class HudScene : Node, IUiStageHost
             Send = live != null ? live.SendMinimapPing : null,
             CharacterName = MinimapPingName,
             Relation = MinimapRelation,
+            OtherPlayerVisibility = MinimapOtherPlayerVisibility,
             SystemSound = key => FieldAudio.Instance?.PlayUi(key),
         };
         WireMinimapDungeons(c);
@@ -1800,6 +1803,27 @@ public partial class HudScene : Node, IUiStageHost
             for (int i = 0; i < members.Count; i++)
                 if (string.Equals(members[i].Name, name, StringComparison.OrdinalIgnoreCase)) return MinimapController.PlayerRelation.Guild;
         return live.Buddies.IsFriend(characterId) ? MinimapController.PlayerRelation.Buddy : MinimapController.PlayerRelation.Normal;
+    }
+
+    /// <summary>UIMinimapDialog::RefreshOtherPlayer's PK, PvP, Hide &amp; Seek, and StateObserver (0x3f) visibility rules (uiminimapentity.cpp:3127-3184).</summary>
+    MinimapController.OtherPlayerVisibilityResult MinimapOtherPlayerVisibility(long characterId, int objectId)
+    {
+        var live = Net.LiveSession.Instance;
+        bool hasLocal = live != null && live.SelfObjectId >= 0;
+        int pkMode = slotField?.PkMode ?? 0;
+        bool isParty = hasLocal && live.Party.PartyId != 0 && live.Party.Find(characterId) != null;
+        var ownPvp = hasLocal ? live.OwnPvp : default;
+        int hsTeam = hasLocal ? (live.OwnHideAndSeek?.Team ?? 0) : 0;
+        var (found, stateId, otherPvp, buffHidden) = live != null ? live.MinimapPcInfo(objectId) : default;
+        int rank = 0;
+        bool hasRank = false;
+        if (hasLocal && found && (ownPvp.IsMode2 || ownPvp.IsOnePunchMode))
+        {
+            rank = live.PvpRanking.RankOf(characterId);
+            if (rank > 0) hasRank = live.PvpRanking.At(rank)?.HasRank == true;
+        }
+        return MinimapController.EvaluateOtherPlayerVisibility(
+            hasLocal, pkMode, isParty, ownPvp, hsTeam, found, stateId, otherPvp, buffHidden, rank, hasRank);
     }
 
     /// <summary>
@@ -2037,6 +2061,9 @@ public partial class HudScene : Node, IUiStageHost
     /// </summary>
     public void SwapField()
     {
+        ExitStateObserverCleanly();                  // StateObserver::vfunc_5 on field unload
+        RestoreHideAndSeekHud();                     // HideAndSeek mode 2/3 & hidden props cleanup on field leave
+        ResetPvpObserverForFieldExit();              // UIPvPObserverDialog::vfunc_67: clear UIDamageText observer mode on field leave
         TargetBar?.RemoveAllBuffDisplays();          // FUN_141adb900 -> UIUpperHpBar FUN_141b4d0a0
         damageText?.ClearAll();                      // FUN_141ad9dc0 -> UIDamageText::ClearAll
         RoomTimerMapChange();
@@ -2543,6 +2570,8 @@ public partial class HudScene : Node, IUiStageHost
             return;
         }
         if (GlideKeyExit(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }   // StateGlide's vfunc_37 exit
+        if (e is InputEventKey obsKey && !UiFocus.IsTyping && !Ms2.Ui.InputBlock.TextFieldFocused() && HandleStateObserverKey(obsKey)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }
+        if (stateObserver.Active) return;
         // StateHold::vfunc_8 polls the keys (State::vfunc_8) before its hold attack (FUN_1417cce10) on the hold it ran in
         int holdId = player?.HoldTargetId ?? 0;
         string holdNode = holdId != 0 ? player.HoldNode : null;
@@ -2641,7 +2670,7 @@ public partial class HudScene : Node, IUiStageHost
         if (MovieLayerHost.Layers.CurrentSubScene == SubSceneId.UiHidden) return false;   // UISceneGameScreenShot::vfunc_13
         if (field && PartyDpsKeys(k)) return true;
         if (ItemOptionCreateKeys(k, field)) return true;          // UIItemOptionCreateDialog::vfunc_13 Enter/Tab, HandleDebugHotkeys left Ctrl+O
-        bool actions = Ms2.Ui.InputBlock.ActionKeys;   // FUN_141431fc0
+        bool actions = Ms2.Ui.InputBlock.ActionKeys && !observerActionKeysDisabled;   // FUN_141431fc0
         if (WorldMapOpen && k.Keycode == Key.Enter && worldMapSide.EnterKey()) return true;
         if (gameDictionary?.IsClosed == false && k.Keycode == Key.Enter && gameDictionary.EnterKey()) return true;
         if (GameRankingDialog != null && k.Keycode == Key.Enter && gameRanking.EnterKey()) return true;   // UIGameRankingDialog::vfunc_13
@@ -3581,9 +3610,8 @@ public partial class HudScene : Node, IUiStageHost
     /// rewarded (GMS2: its one quest); otherwise the system notice names the quest (<see cref="Ms2.Ui.Hud.LapenshardOpenGate"/>).</summary>
     bool LapenshardRefusesOpen(Ms2Godot.Net.LiveSession live)
     {
-        // STILL-OPEN: the session does not keep the OnGvg content shutdown list (kind 7), so no content reads as shut down here.
         var v = Ms2.Ui.Hud.LapenshardOpenGate.Check(hudModel.Tables.LapenShardOpenQuestID, id => live?.Quests.Get(id)?.State == 2,
-            hudModel.Player.JobGroup, Ms2.Ui.InputKeyHandler.DebugMode);
+            hudModel.Player.JobGroup, Ms2.Ui.InputKeyHandler.DebugMode, id => live?.ContentShutdown.IsShutdown(id) == true);
         if (v.Open) return false;
         if (v.NoticeId != 0)
             SystemNoticeText(Ms2.Ui.Hud.MessageBoxData.Common(v.NoticeId));
@@ -5217,6 +5245,7 @@ public partial class HudScene : Node, IUiStageHost
             ActionKeyDown = ActionKeyDown,
             SlotWorld = QuickSlotWorld,
             FunctionShutdown = id => Ms2Godot.Net.LiveSession.Instance?.ShutdownItems.IsFunctionShutdown(id) == true,
+            MergeShutdown = () => Ms2Godot.Net.LiveSession.Instance?.ContentShutdown.IsShutdown(0x39) == true,   // uiinventorydialog.cpp:922
             LinkItem = ChatLog.LinkItem,                  // InvenSlot::vfunc_15: Shift+click links the item into the chat input
             // the GMS2 client's tab list puts survival first on a mapType 15/16 field (@0x140d87010); the KMS2 client has no such tab
             Gms2SurvivalField = Ms2.Ui.LobbyFeatures.LocaleOf(assets.Packs) == "NA" ? () => CurrentFieldMapType() is 15 or 16 : null,
@@ -6127,6 +6156,7 @@ public partial class HudScene : Node, IUiStageHost
         TickItemPreviewHud();                                 // UISceneGamePlay::vfunc_15: ItemPreviewMgr::SetHudMode from the itemPreview key
         TickAutoEquip();                                      // MyPC::vfunc_53: Unk_Inventory::ProcessAutoEquipQueue
         TickObserving();                                      // MyPC's per-frame spectate check (mypc.cpp:2982-2988)
+        TickStateObserver();                                  // StateObserver::vfunc_3 (stateobserver.cpp:304-316)
         ChatLog.Process();                                    // UIMessengerBrowser::vfunc_15
         if (CommunityPopup is { IsOpen: true }) CommunityPopup.Tick(delta);   // UICommunityPopup::vfunc_15
         foreach (var (_, c) in messengers) c.Process();      // UIMessenger::vfunc_15

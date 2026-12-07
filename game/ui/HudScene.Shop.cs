@@ -63,6 +63,7 @@ public partial class HudScene
         };
         if (live != null)
         {
+            c.ShopShutdownCheck = () => live.ContentShutdown.IsShutdown(10);   // uishopdialog.cpp:2080
             c.BindLiveState(
                 () => live.Guilds, () => live.Achieves, () => achieveTexts, () => live.Me,
                 () => live.Items.All, () => live.PlayingScoreUid, hudModel.Tables.Items, itemUse.Error,

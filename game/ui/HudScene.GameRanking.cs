@@ -21,7 +21,8 @@ public partial class HudScene
 
     Ms2.Ui.GameRankingClient BindLiveGameRanking()
     {
-        if (Ms2Godot.Net.LiveSession.Instance?.GameRanking is not { } cli) return null;
+        if (Ms2Godot.Net.LiveSession.Instance is not { GameRanking: { } cli } live) return null;
+        cli.ContentShutdown = () => live.ContentShutdown.IsShutdown(GameRankingDialogController.ShutdownContent);
         cli.RoomLookup = id => hudModel.Tables.DungeonRooms.GetRoom(id) is { } r ? (r.GroupType, (int)r.GearScore) : null;
         cli.FormatTime = unix => Ms2.Ui.MailTexts.DateString(unix, ClientLanguageIndex());
         cli.FormatAttackTime = (m, s) => Ms2.Quest.ClientFormat.Format(hudModel.Tables.Common(0x97e), m, s);
@@ -38,6 +39,7 @@ public partial class HudScene
         {
             Tables = hudModel.Tables,
             RankingClient = cli,
+            ContentShutdown = () => Ms2Godot.Net.LiveSession.Instance?.ContentShutdown.IsShutdown(GameRankingDialogController.ShutdownContent) == true,
             FeatureEnabled = hudModel.IsFeatureEnabled,
             Notice = SystemNoticeText,
             Now = GuildServerTime,
@@ -69,11 +71,42 @@ public partial class HudScene
         }
         // STILL-OPEN: ArcadeOpen (CGameEventValueArcadeOpen::Get, uigamerankingdialog.cpp:705) stays at its default false until the
         // GameEvent decoder reads the ArcadeOpen event, so the isEventArcade rows get no tab; UgcRecommender (web data) is not wired.
-        // STILL-OPEN: the home visit (FUN_1418fde20 kind 0x11) is not in this HUD; when it is ported it keeps the client's gate,
-        // onMoveHome acts only when FUN_1418fd330(character id) != 0 (uigamerankingdialog.cpp:340).
-        c.HomeVisitRequested += (account, character, name) => GD.Print($"ranking: home visit of {name} ({character}) is not in this HUD");
+        c.HomeVisitRequested += RequestRankingHomeVisit;
         c.Unloaded += () => { gameRankingMovie?.Host.Unload(); gameRankingMovie?.QueueFree(); gameRankingMovie = null; };
         return gameRanking = c;
+    }
+
+    /// <summary>
+    /// UIGameRankingDialog onMoveHome (uigamerankingdialog.cpp:335-349,1384-1394) -> FUN_1418fd330 + FUN_1418fde20
+    /// kind 0x11 -> SendRequestMoveFieldMode2(0, 0, 0, accountId, "") (uicommon.cpp:384-422,593-597,619-630).
+    /// </summary>
+    void RequestRankingHomeVisit(long account, long character, string name)
+    {
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        bool hasLocal = hudModel.HasLocalPlayer && live != null;
+        bool inHome = live?.FieldId is int id && HomeOptionHost.FieldIsHome(assets.Packs, id);
+        bool plotMode1 = live?.CubeMap.PlotMode == 1;
+        bool returnable = live?.FieldId is int fid
+            ? Ms2.Formats.World.FieldData.FindById(assets.Packs, fid)?.HomeReturnable ?? true : false;
+        var state = new HomeVisitState(
+            HasLocalPlayer: hasLocal,
+            OwnCharId: live?.CharacterId ?? 0,
+            IsDead: live?.Me.Dead == true,
+            InHomeField: inHome,
+            IsPlotMode1: plotMode1,
+            FieldHomeReturnable: returnable,
+            HoldsLift: live?.CubeCraft.Current is { HoldsLift: true },
+            CurStateId: live?.OwnCurStateIdNow ?? 0,
+            CurSubState: live?.OwnCurSubStateNow ?? -1);
+        HomeVisitGate.TryRequestRankingVisit(
+            state, account, character, name,
+            code => hudModel.Tables.Common(code),
+            msg => SystemText?.ShowMessage(msg, SystemTextController.Warning, 0),
+            acc =>
+            {
+                if (hudModel.HasLocalPlayer && Ms2Godot.Net.LiveSession.Instance is { } l)
+                    l.PortalAction.SendMode2(0, 0, 0, acc, "");
+            });
     }
 
     void UnwatchGameRanking()

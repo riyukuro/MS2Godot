@@ -1077,4 +1077,24 @@ public class MessageBoxTests
         }
         finally { movie.Stop(); layers.LeaveCutScene(); }
     }
+
+    /// <summary>UIMessageBox::HandleGuildArenaJoinButton (@0x1419fc710, uimessagebox.cpp:935,1494-1499):
+    /// "guildArenaJoin" yes calls SendGuildArenaJoin (CGuildManager::SendPVPMode3); no sends nothing.</summary>
+    [Test]
+    [GameData]
+    public void GuildArenaJoinBoxYesSendsPvpMode3()
+    {
+        var (h, c) = Load();
+        int sent = 0;
+        c.SendGuildArenaJoin = () => sent++;
+        var box = MessageBoxQueue.Create(1, "Join guild arena?", null, MessageBoxController.GuildArenaJoinTag);
+        MessageBoxQueue.Show(box);
+        h.Player.Tick();
+        Click(h, "m_button1");
+        Assert.That(sent, Is.EqualTo(0));
+        MessageBoxQueue.Show(box);
+        h.Player.Tick();
+        Click(h, "m_button0");
+        Assert.That(sent, Is.EqualTo(1));
+    }
 }

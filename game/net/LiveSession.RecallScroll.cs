@@ -54,9 +54,8 @@ public partial class LiveSession
     }
 
     /// <summary>
-    /// The recall checks' facts as far as the port knows them.
-    /// STILL-OPEN: CContentShutdown (the server's content shutdown flags) is not kept, so 0x1a reads as on; the state id is
-    /// the own pc's current one (<see cref="OwnCurStateId"/>), 0x2c while <see cref="RecallCast"/> runs.
+    /// The recall checks' facts: CContentShutdown 0x1a from <see cref="ContentShutdown"/>, and the own pc's current state id
+    /// (<see cref="OwnCurStateId"/>), 0x2c while <see cref="RecallCast"/> runs.
     /// </summary>
     RecallFacts RecallFactsNow()
     {
@@ -67,6 +66,7 @@ public partial class LiveSession
         if (Portals != null) foreach (var p in Portals.All) portalUsers += p.Extra;
         return new RecallFacts
         {
+            Shutdown = ContentShutdown.IsShutdown(0x1a),
             HasPlayer = has,
             Dead = Me.Dead,
             StateId = state,

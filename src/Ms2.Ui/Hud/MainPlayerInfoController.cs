@@ -56,8 +56,8 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
         if (Host?.Entity != null) Host.Invoke(Host.Entity, "appendMessage", new object[] { message, type });
     }
 
-    object PlayerInfo => Host.Child("m_playerInfo");
-    object Slot => Host.Child("m_slot");
+    object PlayerInfo => Host?.Child("m_playerInfo");
+    object Slot => Host?.Child("m_slot");
 
     /// <summary>OnLoadComplete (uimainplayerinfo.cpp:506).</summary>
     public override void OnLoadComplete()
@@ -113,22 +113,43 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
         SyncSlotMode();
     }
 
-    /// <summary>m_nSlotMode: 1 while riding a mount with useRidingUI (the riding slots), else 0.</summary>
+    /// <summary>m_nSlotMode: 1 while riding a mount with useRidingUI or in Hide and Seek seeker slot mode, else 0.</summary>
     int slotMode;
     /// <summary>m_nHideMask: the hide reasons (<see cref="SetHideReason"/>).</summary>
     uint hideMask;
+    /// <summary>The hide reason of Hide and Seek hider / arcade mode (scenestategame.cpp:5263, :5284, :8226).</summary>
+    public const uint ArcadeHideReason = 2;
     /// <summary>The hide reason of a mount whose hidePCInfo is 2 (FUN_1419f16b0's SetHideReason(4, bShow)).</summary>
     public const uint RideHideReason = 4;
+    /// <summary>The hide reason of StateObserver 0x3f (stateobserver.cpp:411, :431).</summary>
+    public const uint ObserverHideReason = 8;
+
+    /// <summary>Current hide-reason bitmask (m_nHideMask), for checks.</summary>
+    public uint HideMask => hideMask;
+    /// <summary>Current slot mode (m_nSlotMode: 0 normal, 1 riding / hide-and-seek), for checks.</summary>
+    public int SlotMode => slotMode;
 
     /// <summary>SyncSlotMode @0x1419f18f0 (uimainplayerinfo.cpp:1058-1063): m_slot.onSlotModeChange(m_nSlotMode).</summary>
     void SyncSlotMode() => Host.Invoke(Slot, "onSlotModeChange", slotMode);
+
+    /// <summary>SetHideAndSeekSlotMode @0x1419f2720 (uimainplayerinfo.cpp:1246-1258): toggles slot mode 1/0, syncs slot mode,
+    /// and notifies m_playerInfo.onHideAndSeek(hideAndSeek).</summary>
+    public void SetHideAndSeekSlotMode(bool hideAndSeek)
+    {
+        if (PlayerInfo is not { } pi) return;
+        int mode = hideAndSeek ? 1 : 0;
+        if (slotMode == mode) return;
+        slotMode = mode;
+        SyncSlotMode();
+        Host.Invoke(pi, "onHideAndSeek", hideAndSeek);
+    }
 
     /// <summary>SetHideReason @0x1419f1d10 (uimainplayerinfo.cpp:1107-1118): the reason's bit is set when hidden and
     /// cleared when shown; the dialog shows (UIDialog::vfunc_8(1)) only with no reason left.</summary>
     public void SetHideReason(uint mask, bool show)
     {
         if (!show) hideMask |= mask; else hideMask &= ~mask;
-        Host.SetVisible(Host.Entity, hideMask == 0);
+        if (Host?.Entity != null) Host.SetVisible(Host.Entity, hideMask == 0);
     }
 
     // ---- the buff strip ----

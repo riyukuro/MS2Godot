@@ -82,11 +82,13 @@ public sealed class TombTagPass
 
     /// <summary>
     /// The local player's slot 122 test on another PC in a field of <paramref name="pkMode"/>: PC::vfunc_122 @0x14165f5d0
-    /// (pc.cpp:3112) is hostile in a pk field, else PCBase::vfunc_122 (pcbase.cpp:2784) compares the teams, which here are the
-    /// same; the rule SkillHit.FilterTarget uses for PCs.
-    /// STILL-OPEN: the pk field's exceptions (the same guild id, FUN_141661bc0; either side's pvp on/off) and the team
-    /// compare are not fed, as in LiveNameTags.
+    /// (pc.cpp:3112) is hostile in a pk field unless same party/guild or either side has PvP on/off buff, else
+    /// PCBase::vfunc_122 (pcbase.cpp:2784) compares the PvP teams (<see cref="SkillHit.PcHostile"/>).
     /// </summary>
+    public static bool IsHostile(in HitCandidate own, in HitCandidate other, int pkMode) =>
+        SkillHit.PcHostile(own, other, pkMode != 0);
+
+    /// <summary>Coarse field-only fallback when no PC relation candidates exist (pkMode != 0).</summary>
     public static bool HostileInField(int pkMode) => pkMode != 0;
 
     /// <summary>

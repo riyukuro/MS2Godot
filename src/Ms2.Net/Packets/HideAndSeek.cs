@@ -3,11 +3,11 @@ using Maple2.PacketLib.Tools;
 
 namespace Ms2.Net.Packets;
 
-/// <summary>Inbound HideAndSeek: u8 mode, then a mode's body. Modes 0 (a player's record), 3 (the end), 7 (the watch dialog) and 8
-/// (the result dialog) are read; the others (1 hidden props, 2 life bar, 4 life, 5/6 skill sets) keep only their mode.</summary>
+/// <summary>Inbound HideAndSeek: u8 mode, then a mode's body (modes 0-8, scenestategame.cpp:5210-5368).</summary>
 public abstract record HideAndSeekMessage(byte Mode)
 {
-    public const byte InfoMode = 0, EndMode = 3, WatchMode = 7, ResultMode = 8;
+    public const byte InfoMode = 0, HidePropsMode = 1, LifeBarMode = 2, EndMode = 3, LifeMode = 4,
+        AddSkillSetMode = 5, RemoveSkillSetMode = 6, WatchMode = 7, ResultMode = 8;
 
     public static HideAndSeekMessage Read(ByteReader r)
     {
@@ -15,7 +15,12 @@ public abstract record HideAndSeekMessage(byte Mode)
         return mode switch
         {
             InfoMode => HideAndSeekInfo.ReadBody(r),
+            HidePropsMode => HideAndSeekHideProps.ReadBody(r),
+            LifeBarMode => new HideAndSeekLifeBar(r.ReadInt(), r.ReadUShort(), r.ReadInt(), r.ReadInt(), r.ReadInt()),
             EndMode => new HideAndSeekEnd(r.ReadInt()),
+            LifeMode => new HideAndSeekLife(r.ReadInt(), r.ReadInt(), r.ReadInt()),
+            AddSkillSetMode => new HideAndSeekSkillSet(AddSkillSetMode, r.ReadInt(), r.ReadInt(), true),
+            RemoveSkillSetMode => new HideAndSeekSkillSet(RemoveSkillSetMode, r.ReadInt(), r.ReadInt(), false),
             WatchMode => new HideAndSeekWatch(r.ReadInt(), r.ReadInt(), r.ReadBool(), r.ReadBool()),
             ResultMode => new HideAndSeekResult(r.ReadInt(), r.ReadInt(), r.ReadInt(), r.ReadInt(), r.ReadInt()),
             _ => new HideAndSeekOther(mode),
@@ -43,10 +48,36 @@ public sealed record HideAndSeekInfo(int ObjectId, bool InGame, bool Caught, boo
     }
 }
 
+/// <summary>Mode 1 (scenestategame.cpp:5226-5235): u8 count, count x u8 ObjectSearchIndex prop ids passed to
+/// WorldService::HideEntities (@0x141bda290, worldservice_1.cpp:8713).</summary>
+public sealed record HideAndSeekHideProps(byte[] PropIds) : HideAndSeekMessage(HidePropsMode)
+{
+    internal static HideAndSeekHideProps ReadBody(ByteReader r)
+    {
+        int count = r.ReadByte();
+        var ids = count == 0 ? System.Array.Empty<byte>() : new byte[count];
+        for (int i = 0; i < count; i++) ids[i] = r.ReadByte();
+        return new HideAndSeekHideProps(ids);
+    }
+}
+
+/// <summary>Mode 2 (scenestategame.cpp:5237-5272): i32 player object id, u16 type (2 seeker, else hider), i32 init, i32 life,
+/// i32 max. For the own PC only: configures UIMainPlayerInfo (slot mode 1 for type 2, hide reason 2 otherwise), positions and
+/// opens UIArcadeLifeBar (0x4efc), and unloads/hides UIUpperHpBar (0x4e3d).</summary>
+public sealed record HideAndSeekLifeBar(int ObjectId, ushort Type, int Init, int Life, int Max) : HideAndSeekMessage(LifeBarMode);
+
 /// <summary>Mode 3 (scenestategame.cpp:5274-5287): i32 the player's id. For the own PC only: the main player info leaves its hide and
 /// seek slot mode (SetHideAndSeekSlotMode(false), SetHideReason(2, true)) and the life bar 0x4efc closes. The arcade games end with it
 /// too.</summary>
 public sealed record HideAndSeekEnd(int ObjectId) : HideAndSeekMessage(EndMode);
+
+/// <summary>Mode 4 (scenestategame.cpp:5289-5300): i32 player object id, i32 life, i32 max. For the own PC only:
+/// UIArcadeLifeBar::SetLife.</summary>
+public sealed record HideAndSeekLife(int ObjectId, int Life, int Max) : HideAndSeekMessage(LifeMode);
+
+/// <summary>Modes 5 and 6 (scenestategame.cpp:5302-5323): i32 player object id, i32 skillSetId. For the own PC only:
+/// AddSkillSet (mode 5) or RemoveSkillSet (mode 6) followed by ApplySkillSet.</summary>
+public sealed record HideAndSeekSkillSet(byte OpMode, int ObjectId, int SkillSetId, bool Add) : HideAndSeekMessage(OpMode);
 
 /// <summary>Mode 7 (scenestategame.cpp:5318-5340): i32 the player's id, i32 the value, bool show, bool the fold flag. For the
 /// own PC only: show sets the watch dialog's value, character and flag and opens it (0x4f91), else closes it.</summary>
@@ -56,5 +87,5 @@ public sealed record HideAndSeekWatch(int ObjectId, int Value, bool Show, bool F
 /// dialog keeps and never reads, i32 the reward count. For the own PC only: UIHideAndSeekResultDialog::SetResult, then OpenDialog 0x4f92.</summary>
 public sealed record HideAndSeekResult(int ObjectId, int Round, int ItemId, int Unused, int Count) : HideAndSeekMessage(ResultMode);
 
-/// <summary>The modes not read here.</summary>
+/// <summary>Unknown HideAndSeek mode.</summary>
 public sealed record HideAndSeekOther(byte OtherMode) : HideAndSeekMessage(OtherMode);

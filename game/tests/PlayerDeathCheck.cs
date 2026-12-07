@@ -102,7 +102,7 @@ public partial class PlayerDeathCheck : Node3D
             {
                 case 5: Dead(); break;
                 case 30: Shot("dead.png"); TombHeld(); Revival(); break;
-                case 60: Shot("revival.png"); TombGone(); AfterRevival(); InPlace(); FlagHold(); FlagCleared(); FallDamage(); Bar(); Effects(); Finish(); break;
+                case 60: Shot("revival.png"); TombGone(); AfterRevival(); InPlace(); FlagHold(); FlagCleared(); FallDamage(); ObserverExitVisibility(); ObserverNameTag(); Bar(); Effects(); Finish(); break;
             }
         }
         catch (System.Exception e) { fails.Add($"{e.InnerException ?? e}"); Finish(); }
@@ -346,6 +346,128 @@ public partial class PlayerDeathCheck : Node3D
         GD.Print($"player death: fall damage '{seq}': entered {entered}, held {held}, synced {synced}, walked {walked}, idle at the end {idled}, dead kept {deadKept}");
         Expect(entered && held && synced && walked && idled && deadKept,
             $"fall damage: entered {entered}, held {held}, synced {synced}, walked {walked}, idle at the end {idled}, dead kept {deadKept}");
+    }
+
+    /// <summary>StateObserver (0x3f) exit preserves dead, field-hidden, and buff-alpha-0 ghost body/shadow state.</summary>
+    void ObserverExitVisibility()
+    {
+        // Dead player entering and leaving observer keeps body hidden and shadow disabled
+        pc.DeadFlag = true;
+        pc.EnterDead(false, 1);
+        pc.EnterObserver(10);
+        pc.LeaveObserver();
+        bool deadBodyHidden = !pc.BodyVisible;
+        bool deadShadowOff = shadow != null && !shadow.Enabled;
+        pc.DeadFlag = false;
+        pc.LeaveDeath();
+
+        // Field-hidden player keeps body hidden and shadow Off while shadow Enabled restores
+        pc.SetHideReason(Player.HideReasonField, true);
+        pc.EnterObserver(10);
+        pc.LeaveObserver();
+        bool fieldBodyHidden = !pc.BodyVisible;
+        bool fieldShadowHidden = shadow != null && shadow.Enabled && !pc.ShadowShown;
+        pc.SetHideReason(Player.HideReasonField, false);
+
+        // Buff alpha-0 ghost keeps body hidden and shadow disabled
+        pc.SetHideReason(Net.RemoteLayer.BuffHideReason, true);
+        FieldShadows.SetShadowEnabled(pc, false);
+        pc.EnterObserver(10);
+        pc.LeaveObserver();
+        bool ghostBodyHidden = !pc.BodyVisible;
+        bool ghostShadowOff = shadow != null && !shadow.Enabled && !pc.ShadowShown;
+        pc.SetHideReason(Net.RemoteLayer.BuffHideReason, false);
+        FieldShadows.SetShadowEnabled(pc, true);
+
+        // Revive-in-place dead player keeps body visible and shadow disabled on observer exit
+        pc.DeadFlag = true;
+        pc.EnterDead(true, 1);
+        pc.EnterObserver(10);
+        pc.LeaveObserver();
+        bool inPlaceKept = pc.BodyVisible && shadow != null && !shadow.Enabled;
+        pc.DeadFlag = false;
+        pc.LeaveDeath();
+
+        // Direct 0x3f -> 0x18 revival while DeadFlag is still true (Inbound.Revival before PlayerStat)
+        pc.DeadFlag = true;
+        pc.EnterDead(false, 1);
+        pc.EnterObserver(10);
+        pc.EnterRevival();
+        bool revFlagDuring = pc.State == Player.MoveState.Revival && pc.BodyVisible && shadow != null && shadow.Enabled && pc.ShadowShown;
+        pc.DeadFlag = false;
+        for (int i = 0; i < 120 && pc.State == Player.MoveState.Revival; i++) Steps(1);
+        bool revFlagAfter = pc.State == Player.MoveState.Idle && pc.BodyVisible && shadow != null && shadow.Enabled && pc.ShadowShown;
+
+        // Direct 0x3f -> 0x18 revival after DeadFlag was already cleared (PlayerStat before Inbound.Revival)
+        pc.DeadFlag = true;
+        pc.EnterDead(false, 1);
+        pc.EnterObserver(10);
+        pc.DeadFlag = false;
+        pc.EnterRevival();
+        bool revClearDuring = pc.State == Player.MoveState.Revival && pc.BodyVisible && shadow != null && shadow.Enabled && pc.ShadowShown;
+        for (int i = 0; i < 120 && pc.State == Player.MoveState.Revival; i++) Steps(1);
+        bool revClearAfter = pc.State == Player.MoveState.Idle && pc.BodyVisible && shadow != null && shadow.Enabled && pc.ShadowShown;
+
+        // Alive normal player restores body and shadow
+        pc.EnterObserver(10);
+        pc.LeaveObserver();
+        bool aliveRestored = pc.BodyVisible && shadow != null && shadow.Enabled && pc.ShadowShown;
+
+        GD.Print($"player death: observer exit: dead({deadBodyHidden},{deadShadowOff}) inPlace({inPlaceKept}) field({fieldBodyHidden},{fieldShadowHidden}) ghost({ghostBodyHidden},{ghostShadowOff}) revFlag({revFlagDuring},{revFlagAfter}) revClear({revClearDuring},{revClearAfter}) alive({aliveRestored})");
+        Expect(deadBodyHidden && deadShadowOff && inPlaceKept && fieldBodyHidden && fieldShadowHidden && ghostBodyHidden && ghostShadowOff && revFlagDuring && revFlagAfter && revClearDuring && revClearAfter && aliveRestored,
+            $"observer exit: dead({deadBodyHidden},{deadShadowOff}) inPlace({inPlaceKept}) field({fieldBodyHidden},{fieldShadowHidden}) ghost({ghostBodyHidden},{ghostShadowOff}) revFlag({revFlagDuring},{revFlagAfter}) revClear({revClearDuring},{revClearAfter}) alive({aliveRestored})");
+    }
+
+    /// <summary>UIHudEntity::Entity::vfunc_8 (uihudentity.cpp:195-213): StateObserver (0x3f) hides own nameplate even while dead.</summary>
+    void ObserverNameTag()
+    {
+        pc.DeadFlag = true;
+        pc.EnterDead(false, 1);
+        bool deadShowsTag = !pc.HidesNameTag;
+        pc.EnterObserver(10);
+        bool deadEnteredObs = pc.State == Player.MoveState.Observer;
+        bool deadObserverHidesTag = pc.HidesNameTag;
+        pc.LeaveObserver();
+        bool deadLeftToDead = pc.State == Player.MoveState.Dead;
+        bool deadAfterLeaveShowsTag = !pc.HidesNameTag;
+        pc.DeadFlag = false;
+        pc.LeaveDeath();
+
+        pc.EnterObserver(10);
+        bool aliveObserverHidesTag = pc.HidesNameTag;
+        pc.LeaveObserver();
+        bool aliveAfterLeaveShowsTag = !pc.HidesNameTag;
+
+        pc.BuffHidden = true;
+        bool buffHiddenHidesTag = pc.HidesNameTag;
+        pc.BuffHidden = false;
+
+        // Revive straight from StateObserver while DeadFlag is still true (Inbound.Revival before PlayerStat)
+        pc.DeadFlag = true;
+        pc.EnterDead(false, 1);
+        pc.EnterObserver(10);
+        pc.EnterRevival();
+        bool revTagDuringFlag = !pc.HidesNameTag && pc.BodyVisible && shadow != null && shadow.Enabled;
+        pc.BuffHidden = true;
+        bool revBuffHidesTag = pc.HidesNameTag;
+        pc.BuffHidden = false;
+        pc.DeadFlag = false;
+        for (int i = 0; i < 120 && pc.State == Player.MoveState.Revival; i++) Steps(1);
+        bool revTagAfterFlag = pc.State == Player.MoveState.Idle && !pc.HidesNameTag && pc.BodyVisible && shadow != null && shadow.Enabled;
+
+        // Revive straight from StateObserver when DeadFlag already cleared before EnterRevival
+        pc.DeadFlag = true;
+        pc.EnterDead(false, 1);
+        pc.EnterObserver(10);
+        pc.DeadFlag = false;
+        pc.EnterRevival();
+        bool revTagDuringClear = !pc.HidesNameTag && pc.BodyVisible && shadow != null && shadow.Enabled;
+        for (int i = 0; i < 120 && pc.State == Player.MoveState.Revival; i++) Steps(1);
+        bool revTagAfterClear = pc.State == Player.MoveState.Idle && !pc.HidesNameTag && pc.BodyVisible && shadow != null && shadow.Enabled;
+
+        GD.Print($"player death: observer nametag: deadShows {deadShowsTag}, deadEnteredObs {deadEnteredObs}, deadObsHides {deadObserverHidesTag}, deadLeftToDead {deadLeftToDead}, deadLeaveShows {deadAfterLeaveShowsTag}, aliveObsHides {aliveObserverHidesTag}, aliveLeaveShows {aliveAfterLeaveShowsTag}, buffHides {buffHiddenHidesTag}, revFlag({revTagDuringFlag},{revBuffHidesTag},{revTagAfterFlag}), revClear({revTagDuringClear},{revTagAfterClear})");
+        Expect(deadShowsTag && deadEnteredObs && deadObserverHidesTag && deadLeftToDead && deadAfterLeaveShowsTag && aliveObserverHidesTag && aliveAfterLeaveShowsTag && buffHiddenHidesTag && revTagDuringFlag && revBuffHidesTag && revTagAfterFlag && revTagDuringClear && revTagAfterClear,
+            $"observer nametag: revFlag({revTagDuringFlag},{revBuffHidesTag},{revTagAfterFlag}), revClear({revTagDuringClear},{revTagAfterClear})");
     }
 
     void Finish()
