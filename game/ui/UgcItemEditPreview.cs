@@ -408,7 +408,7 @@ public sealed partial class UgcItemEditPreview : Node
                     Material copy = null;
                     if (baseMat is ShaderMaterial sm)
                     {
-                        var dup = (ShaderMaterial)sm.Duplicate();
+                        var dup = MaterialCopy.Of(sm);
                         dup.SetShaderParameter(BaseTexParam, tex);
                         copy = dup;
                     }
