@@ -407,6 +407,8 @@ public sealed class QuestDialogController : UiController
     {
         var m = new List<(string, object)>();
         if (root) { m.Add(("type", n.Type)); m.Add(("nodes", Nodes(n, startable))); return Host.Obj(m.ToArray()); }
+        // a chapter whose text the data lacks: AddQuestNode pushes the empty object it made for it (uiquestdialog.cpp:1305-1318)
+        if (string.IsNullOrEmpty(n.Renderer)) return Host.Obj();
         switch (n.Renderer)
         {
             case "qd_renderer_questList" when startable:
