@@ -402,9 +402,13 @@ public sealed class GameRankingResponse
     public int Rank { get; internal set; }
     public bool IsPercent => SupportsPercent && Kind == 2;   // MyRankPercent::IsPercent (@0x140b4b6a0)
 
+    /// <summary>Fixed cap on cached rank-0 negative search misses per board response (the client's ATL CAtlMap m_names is unbounded, gamerankingcli.cpp:1760-1775).</summary>
+    public const int MaxNegativeSearches = 64;
+
     readonly SortedDictionary<int, IGameRankingItem> ranks = new();
     readonly Dictionary<string, IGameRankingItem> names = new(StringComparer.Ordinal);
     readonly Func<IGameRankingItem> emptyFactory;
+    Queue<string> negativeSearches;
 
     public int Count => ranks.Count;
 
@@ -463,10 +467,19 @@ public sealed class GameRankingResponse
     /// </summary>
     public void Merge(string name, GameRankingResponse other)
     {
-        if (!Searchable || other == null || names.ContainsKey(name)) return;
+        if (!Searchable || string.IsNullOrEmpty(name) || other == null || names.ContainsKey(name)) return;
         if (other.ranks.Count == 0)
         {
-            if (emptyFactory != null) names[name] = emptyFactory();
+            if (emptyFactory == null) return;
+            negativeSearches ??= new Queue<string>();
+            while (negativeSearches.Count >= MaxNegativeSearches)
+            {
+                string oldest = negativeSearches.Dequeue();
+                if (names.TryGetValue(oldest, out var existing) && existing.Rank == 0)
+                    names.Remove(oldest);
+            }
+            names[name] = emptyFactory();
+            negativeSearches.Enqueue(name);
         }
         else
         {
@@ -1136,6 +1149,8 @@ public sealed class GameRankingClient
     public const int ShutdownContent = 0x32;
     /// <summary>Default answer lifetimes (DAT_1439f4d94 = 120 s, DAT_1439f4d98 = 60 min; InGameRank.cs:8).</summary>
     public const int DefaultPersonalSeconds = 120, DefaultBoardMinutes = 60;
+    /// <summary>Fixed caps on cached board/personal responses with expired-first then oldest-first eviction (the client's ATL CAtlMap m_responses/m_personal are unbounded, gamerankingcli.cpp:766-776).</summary>
+    public const int MaxCachedBoards = 128, MaxCachedPersonal = 128;
 
     readonly object gate = new();
     readonly Dictionary<GameRankingKey, GameRankingParam> inFlight = new();
@@ -1195,6 +1210,10 @@ public sealed class GameRankingClient
             lock (gate) return pendingRows != null || pendingPersonal != null || pendingSearch != null || pendingCached.Count > 0;
         }
     }
+
+    /// <summary>Current cached board and personal response counts (bounded by <see cref="MaxCachedBoards"/> / <see cref="MaxCachedPersonal"/>).</summary>
+    public int CachedBoardCount { get { lock (gate) return responses.Count; } }
+    public int CachedPersonalCount { get { lock (gate) return personal.Count; } }
 
     /// <summary>CGameRankingCli::OnPacket (@0x140b2ab70, gamerankingcli.cpp:350): updates answer lifetimes on mode 0x1f.</summary>
     public void OnPacket(InGameRankAnswer answer)
@@ -1485,22 +1504,54 @@ public sealed class GameRankingClient
         }
         else
         {
+            long now = Now();
             lock (gate)
             {
                 if (gen != generation || (isPersonal && pGen != personalGeneration)) return;
                 if (isPersonal)
                 {
-                    personal[param.Key] = response;
+                    StoreResponse(personal, MaxCachedPersonal, param.Key, response, now);
                     pendingPersonal = response;
                 }
                 else
                 {
-                    responses[param.Key] = response;
+                    StoreResponse(responses, MaxCachedBoards, param.Key, response, now);
                     pendingRows = response;
                     pendingCached.Add(param.Key);
                 }
             }
         }
+    }
+
+    void StoreResponse(Dictionary<GameRankingKey, GameRankingResponse> map, int cap, GameRankingKey key, GameRankingResponse response, long now)
+    {
+        if (!map.ContainsKey(key) && map.Count >= cap)
+        {
+            List<GameRankingKey> expired = null;
+            foreach (var kv in map)
+                if (!kv.Value.IsValid(now, PersonalLifetimeSeconds, BoardLifetimeMinutes))
+                    (expired ??= new()).Add(kv.Key);
+            if (expired != null)
+                foreach (var k in expired) map.Remove(k);
+            while (map.Count >= cap)
+            {
+                bool found = false;
+                GameRankingKey oldestKey = default;
+                long oldestTime = long.MaxValue;
+                foreach (var kv in map)
+                {
+                    if (!found || kv.Value.Time < oldestTime)
+                    {
+                        found = true;
+                        oldestKey = kv.Key;
+                        oldestTime = kv.Value.Time;
+                    }
+                }
+                if (!found) break;
+                map.Remove(oldestKey);
+            }
+        }
+        map[key] = response;
     }
 
     /// <summary>

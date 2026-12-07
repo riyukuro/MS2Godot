@@ -424,4 +424,82 @@ public class GameRankingClientTests
         cli.Update();
         Assert.That(boardCachedCount, Is.EqualTo(0));
     }
+
+    /// <summary>Board, personal, and negative-search caches stay bounded, sweeping expired entries first and then evicting oldest-first.</summary>
+    [Test]
+    public void CacheAndNegativeSearchCapsEvictExpiredThenOldestEntries()
+    {
+        var baseTime = new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero);
+        long now = baseTime.ToUnixTimeSeconds();
+        var cli = new GameRankingClient
+        {
+            Now = () => now,
+            ZoneOffset = () => 0,
+            User = () => (1, 100L, 200L),
+        };
+
+        // Insert MaxCachedBoards + 10 distinct board keys with strictly increasing response timestamps
+        int totalBoards = GameRankingClient.MaxCachedBoards + 10;
+        for (int i = 0; i < totalBoards; i++)
+        {
+            string ts = baseTime.AddSeconds(i).ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+            var key = new GameRankingKey(0x18, 0, 20260101 + i);
+            byte[] reply = GameRankingCodec.Deflate(BuildReply(0x18, 0, ts, w =>
+            {
+                w.Write(1);
+                w.Write(1); w.Write(100L + i); WriteWide(w, "BoardHero" + i); WriteWide(w, "");
+                w.Write(1000 + i); w.Write(0); w.Write(0); w.Write(0);
+            }));
+            cli.ReceiveWeb(cli.NewParam(key), 0, reply);
+        }
+        Assert.That(cli.CachedBoardCount, Is.EqualTo(GameRankingClient.MaxCachedBoards));
+        for (int i = 0; i < 10; i++)
+            Assert.That(cli.Query(new GameRankingKey(0x18, 0, 20260101 + i), 1, false), Is.Null, $"oldest board {i} should be evicted");
+        Assert.That(cli.Query(new GameRankingKey(0x18, 0, 20260101 + totalBoards - 1), 1, false)?.Total, Is.EqualTo(1));
+
+        // Expired-first sweep: advance clock so earlier boards expire, insert one new board, verify expired ones are swept
+        cli.Clear();
+        for (int i = 0; i < GameRankingClient.MaxCachedBoards; i++)
+        {
+            // First 5 boards are 2 hours old (expired), rest are fresh
+            string ts = (i < 5 ? baseTime.AddHours(-2) : baseTime.AddSeconds(i)).ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+            var key = new GameRankingKey(0x18, 0, 20260501 + i);
+            byte[] reply = GameRankingCodec.Deflate(BuildReply(0x18, 0, ts, w => w.Write(0)));
+            cli.ReceiveWeb(cli.NewParam(key), 0, reply);
+        }
+        var extraKey = new GameRankingKey(0x18, 0, 20269999);
+        cli.ReceiveWeb(cli.NewParam(extraKey), 0, GameRankingCodec.Deflate(BuildReply(0x18, 0, baseTime.AddMinutes(1).ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture), w => w.Write(0))));
+        Assert.That(cli.CachedBoardCount, Is.EqualTo(GameRankingClient.MaxCachedBoards - 4), "all 5 expired boards swept when adding 1 new board");
+        Assert.That(cli.Query(new GameRankingKey(0x18, 0, 20260501 + 5), 1, false), Is.Not.Null, "fresh board kept");
+
+        // Personal cache cap: MaxCachedPersonal + 10 distinct personal keys
+        int totalPersonal = GameRankingClient.MaxCachedPersonal + 10;
+        for (int i = 0; i < totalPersonal; i++)
+        {
+            string ts = baseTime.AddSeconds(i).ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+            var key = new GameRankingKey(0x16, 0, 20260101 + i);
+            cli.ReceiveWeb(cli.NewParam(key, targetId: 200L), 0, GameRankingCodec.Deflate(BuildReply(0x16, 0, ts, w => w.Write(i + 1))));
+        }
+        Assert.That(cli.CachedPersonalCount, Is.EqualTo(GameRankingClient.MaxCachedPersonal));
+        Assert.That(cli.QueryPrevious(new GameRankingKey(0x16, 0, 20260101), false), Is.Null);
+        Assert.That(cli.QueryPrevious(new GameRankingKey(0x16, 0, 20260101 + totalPersonal - 1), false)?.Rank, Is.EqualTo(totalPersonal));
+
+        // Negative search cache cap on one response: oldest negative misses evicted, positive rows preserved
+        var board = GameRankingCodec.ParseResponse(0x18, BuildReply(0x18, 0, "2026-12-06 12:00:00", w =>
+        {
+            w.Write(2);
+            w.Write(1); w.Write(1L); WriteWide(w, "RealOne"); WriteWide(w, ""); w.Write(500); w.Write(0); w.Write(0); w.Write(0);
+            w.Write(2); w.Write(2L); WriteWide(w, "RealTwo"); WriteWide(w, ""); w.Write(400); w.Write(0); w.Write(0); w.Write(0);
+        }), 0);
+        var emptyResp = GameRankingCodec.ParseResponse(0x18, BuildReply(0x18, 0, "2026-12-06 12:00:00", w => w.Write(0)), 0);
+        int totalMisses = GameRankingResponse.MaxNegativeSearches + 10;
+        for (int i = 0; i < totalMisses; i++)
+            board.Merge("Miss" + i, emptyResp);
+        for (int i = 0; i < 10; i++)
+            Assert.That(board.Search("Miss" + i), Is.Null, $"oldest negative miss {i} should be evicted");
+        Assert.That(board.Search("Miss10")?.GetFirstItem()?.Rank, Is.EqualTo(0));
+        Assert.That(board.Search("Miss" + (totalMisses - 1))?.GetFirstItem()?.Rank, Is.EqualTo(0));
+        Assert.That(board.Search("RealOne")?.GetFirstItem()?.Rank, Is.EqualTo(1));
+        Assert.That(board.Search("RealTwo")?.GetFirstItem()?.Rank, Is.EqualTo(2));
+    }
 }
