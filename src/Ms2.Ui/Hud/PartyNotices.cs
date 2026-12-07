@@ -178,21 +178,20 @@ public sealed class PartyNotices
         }
     }
 
-    /// <summary>The market's search by text (UIMeratMarketDialog::SearchByText): the answer yes of the ticket box gives it the item name when
-    /// the merat market is open. STILL-OPEN: the market dialog has no text search yet, so the host leaves it empty.</summary>
+    /// <summary>CUIService::FUN_141add880 (@0x141add880, uiservice.cpp:1444-1447) -> UIMeratMarketDialog::SearchByText
+    /// (@0x14130fa80, uimeratmarketdialog.cpp:6551-6560): searches in the open market or opens 0x4ec1 on tab 8 with the query
+    /// (RunQuery @0x141308de0, uimeratmarketdialog.cpp:5216-5231).</summary>
     public Action<string> SearchMeratMarket = _ => { };
 
     /// <summary>OpenDialog(0x4ec1).</summary>
     public Action OpenMeratMarket = () => { };
 
-    /// <summary>The merat market (UIMeratMarketDialog, id 0x4ec1) is open.</summary>
-    public Func<bool> MeratMarketOpen = () => false;
-
     /// <summary>
-    /// DungeonRecordManagerCli::ShowLackExtraTicket (@0x140b22cb0, dungeonrecordcli.cpp:665): no room, nothing; a room whose coupon cannot be
-    /// bought in the merat market, the system notice of common string 0x31; else a yes/no box of s_dungeonRoom_lack_extra_ticket with the
-    /// coupon's base item name (CUIService::FUN_141add520, uiservice.cpp:1129). Its yes (FUN_141add880, :1437) asks the open market to search for
-    /// that name; with the market closed the client does nothing.
+    /// DungeonRecordManagerCli::ShowLackExtraTicket (@0x140b22cb0, dungeonrecordcli.cpp:665-678): no room, nothing; a room whose coupon
+    /// cannot be bought in the merat market, the system notice of common string 0x31; else a yes/no box of
+    /// s_dungeonRoom_lack_extra_ticket with the coupon's base item name (CUIService::FUN_141add520, uiservice.cpp:1129-1138). Its yes
+    /// (FUN_141add880, :1437-1451) opens 0x4ec1 for an empty argument, else calls FindMeratMarketDialog(0x4ec1)->SearchByText(item),
+    /// whose RunQuery (uimeratmarketdialog.cpp:5224-5230) opens 0x4ec1 on tab 8 when closed.
     /// </summary>
     public void ShowLackExtraTicket(uint roomId)
     {
@@ -201,13 +200,7 @@ public sealed class PartyNotices
         if (!rooms.CanBuyCouponInMeratMarket(room)) { Notice(Id(0x31)); return; }
         string item = Tables.ItemName((int)rooms.CouponBaseItemId(room));
         string text = ClientFormat.Format(Key("s_dungeonRoom_lack_extra_ticket"), item);
-        ShowBox(MessageBoxQueue.CreateWithCallback(text, 1, (result, _) =>
-        {
-            if (result != 0) return true;
-            if (item.Length == 0) OpenMeratMarket();                    // OpenDialog(0x4ec1) for an empty argument
-            else if (MeratMarketOpen()) SearchMeratMarket(item);
-            return true;
-        }));
+        Shop.MeratMarketDialogController.ShowAskOpenMeretMarket(text, item, ShowBox, OpenMeratMarket, SearchMeratMarket);
     }
 
     /// <summary>FUN_140d73ff0(key): a plain box of the common string by key.</summary>

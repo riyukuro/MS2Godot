@@ -215,23 +215,23 @@ public class DungeonRoomErrorNoticeTests
         Assert.That(notices, Is.Empty);
     }
 
-    // The box's yes (CUIService::FUN_141add880, uiservice.cpp:1437): an open market searches for the item name, a closed one does nothing.
+    // The box's yes (CUIService::FUN_141add880, uiservice.cpp:1437-1451 -> UIMeratMarketDialog::SearchByText / RunQuery,
+    // uimeratmarketdialog.cpp:5216-5231, 6551-6560): searches for the item name (opening 0x4ec1 on tab 8 even when closed); no does nothing.
     [Test]
     [GameData]
-    public void TheTicketBoxYesSearchesAnOpenMarketAndNoDoesNothing()
+    public void TheTicketBoxYesSearchesMarketEvenWhenClosedAndNoDoesNothing()
     {
         var t = Tables();
         var room = t.DungeonRooms.GetRoomsForLevel(120, uint.MaxValue).FirstOrDefault(r => t.DungeonRooms.CanBuyCouponInMeratMarket(r));
         if (room == null) Assert.Ignore("no room with a coupon bought in the merat market");
-        var searched = new List<string>(); bool open = true; MessageBoxData shown = null;
-        var n = new PartyNotices { Tables = t, ShowBox = b => shown = b, SearchMeratMarket = searched.Add, MeratMarketOpen = () => open };
+        var searched = new List<string>(); int opened = 0; MessageBoxData shown = null;
+        var n = new PartyNotices { Tables = t, ShowBox = b => shown = b, OpenMeratMarket = () => opened++, SearchMeratMarket = searched.Add };
         n.OnRoomDungeonError(6, (int)room.Id);
         Assert.That(shown.Callback(1, shown), Is.True);
         Assert.That(searched, Is.Empty);
+        Assert.That(opened, Is.EqualTo(0));
         Assert.That(shown.Callback(0, shown), Is.True);
         Assert.That(searched, Is.EqualTo(new[] { t.ItemName((int)t.DungeonRooms.CouponBaseItemId(room)) }));
-        open = false; searched.Clear();
-        shown.Callback(0, shown);
-        Assert.That(searched, Is.Empty);
+        Assert.That(opened, Is.EqualTo(0));
     }
 }
