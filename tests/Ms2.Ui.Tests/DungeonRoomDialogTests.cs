@@ -288,6 +288,21 @@ public class DungeonRoomDialogTests
 
     [Test]
     [GameData]
+    public void APartyMemberWithZeroDoesNotHoldTheMinimum()
+    {
+        // GetMinMemberLevel / GetMinMemberGearScore (partymanager.cpp:861-888): `if (level == 0) level = l;` lets a later member replace a 0
+        var book = new PartyBook();
+        PartyUser U(long id, short level, int gear) => new() { AccountId = id + 100, CharacterId = id, Name = "n" + id, MapId = 2000001, Level = level, Channel = 1, GearScore = gear };
+        book.Apply(new PartyInfo(false, 9, 1, new[]
+        {
+            new PartyInfoMember(false, U(1, 0, 0)), new PartyInfoMember(false, U(2, 40, 800)), new PartyInfoMember(false, U(3, 60, 500)),
+        }, false, 0), 1, false);
+        var e = Make(book: book, level: 70, load: false);
+        Assert.That(e.C.GetPartyLevel(), Is.EqualTo(((ushort)40, 500u)));
+    }
+
+    [Test]
+    [GameData]
     public void ThePartyPacketsRefreshAndTheClosedDialogForgetsItsRoom()
     {
         int type = TypeWithRooms();

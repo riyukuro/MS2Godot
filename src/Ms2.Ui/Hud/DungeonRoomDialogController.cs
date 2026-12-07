@@ -380,25 +380,9 @@ public sealed class DungeonRoomDialogController : UiController
     }
 
     /// <summary>GetPartyLevel (@0x1412bab90): (0, 0) without a player; in a party the lowest level and gear score of the online members
-    /// (CPartyManager::GetMinMemberLevel / GetMinMemberGearScore, the first online member starting the minimum); else the player's.</summary>
-    public (ushort Level, uint GearScore) GetPartyLevel()
-    {
-        if (LocalPlayer() is not { } me) return (0, 0);
-        if (book == null || !book.IsInParty) return me;
-        ushort level = 0;
-        uint gear = 0;
-        bool first = true;
-        foreach (var m in book.Members)
-        {
-            if (m.Offline) continue;
-            ushort l = (ushort)m.User.Level;
-            uint gs = (uint)m.User.GearScore;
-            if (first) { level = l; gear = gs; first = false; continue; }
-            if (l < level) level = l;
-            if (gs < gear) gear = gs;
-        }
-        return (level, gear);
-    }
+    /// (CPartyManager::GetMinMemberLevel / GetMinMemberGearScore, partymanager.cpp:861-888: a minimum of 0 takes the member's value, so a
+    /// member's 0 does not stick); else the player's.</summary>
+    public (ushort Level, uint GearScore) GetPartyLevel() => DungeonPartyRules.ListLevel(book, LocalPlayer) ?? (0, 0);
 
     /// <summary>
     /// ShowGroup (@0x1412ba830): the rooms of the group in m_rooms. Group 1 is the recommended: the party's level picks the match rooms
