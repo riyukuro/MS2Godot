@@ -2544,7 +2544,7 @@ public partial class LiveSession : Node
 
     void OnFieldBuilt(Field field, ModelBuilder builder)
     {
-        if (entry == null) return;
+        if (entry == null || game == null) return;   // a field with no game connection (the login and select scenes) has no game layers
         triggerField = field;
         fieldBuilder = builder;
         field.InCubeMode = () => CubeCraft.InCubeMode;   // WorldService::GetPlayerHeight's PC::IsInCubeMode

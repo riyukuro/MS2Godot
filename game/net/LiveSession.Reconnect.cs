@@ -85,7 +85,7 @@ public partial class LiveSession
         GD.PushWarning("live: reconnect session ended (kind 3)");
         ReconnectProgressHidden?.Invoke();
         _ = SendRequestQuitAndDisconnect();
-        GameFlow.ReturnToLogin();
+        ReturnToLoginScene();
         string text = Ms2.Ui.DisconnectNotice.FormatSessionEnded(Ms2.Ui.Hud.MessageBoxData.Common);
         if (!string.IsNullOrEmpty(text)) Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(text, 0, null, "");
     }
@@ -114,7 +114,7 @@ public partial class LiveSession
     void ShowDisconnect(int code)
     {
         ReconnectProgressHidden?.Invoke();
-        GameFlow.ReturnToLogin();
+        ReturnToLoginScene();
         string text = Ms2.Ui.DisconnectNotice.FormatDisconnect(code, Ms2.Ui.Hud.MessageBoxData.Common);
         if (!string.IsNullOrEmpty(text)) Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(text, 0, null, "");
     }

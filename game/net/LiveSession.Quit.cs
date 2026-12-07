@@ -43,10 +43,7 @@ public partial class LiveSession
         }
         NoteServer(m.Address?.ToString());
         GD.Print($"live: GameToLogin to {m.Address}:{m.Port}");
-        StopCombatEffects();   // the game scene state goes, and its WorldService's time scale with it; the blink ends on the own PC first
-        LeaveCharacter();
-        ResetCubeService();   // the game scene's services shut down: CubeMapInformationService::OnShutdown @0x1410cef40 -> FUN_1410d0310 (cubemapinformationservice_3.cpp:1107, 5455-5475)
-        PortalAction.Current = null;
+        LeaveGame();
         World.FieldContents.LeaveForLogin(GetTree(), LoginProgressMap);
         ResetReconnect();
         var old = game;
@@ -98,6 +95,39 @@ public partial class LiveSession
         }
         catch (System.OperationCanceledException) when (exit.IsCancellationRequested) { }
         catch (System.Exception e) { GD.PushError($"live: return to character select failed: {e.Message}"); }
+    }
+
+    /// <summary>
+    /// The game state's leave, the same on every way out of it (CSceneStateGame::OnLeave @0x14170bfd0, scenestategame.cpp:1309-1323,
+    /// runs whatever the next scene is): the time scale and blink end on the own PC first, the character goes
+    /// (<see cref="LeaveCharacter"/>), the game scene's services shut down (CubeMapInformationService::OnShutdown @0x1410cef40 ->
+    /// FUN_1410d0310, cubemapinformationservice_3.cpp:1107, 5455-5475) and no portal stays chosen.
+    /// </summary>
+    void LeaveGame()
+    {
+        StopCombatEffects();
+        LeaveCharacter();
+        ResetCubeService();
+        PortalAction.Current = null;
+    }
+
+    /// <summary>
+    /// Scene 0x6200009, the login scene, from the game state without a GameToLogin (WindowService uMsg 0x465, windowservice.cpp:482-553;
+    /// the reconnect's session end, reconnectionmanagercli.cpp:317-325; the name change's quit, scenestategame.cpp:6509-6529; the
+    /// notice's forced quit): the game state's leave (<see cref="LeaveGame"/>), the reconnect reset, the game connection dropped
+    /// and no move cover left up, then the scene switch. The next login starts from no entry, so the login and select scenes'
+    /// fields build no game layers (<see cref="OnFieldBuilt"/>). Every return to the login screen goes through here.
+    /// </summary>
+    public void ReturnToLoginScene()
+    {
+        Migrating = false;
+        LeaveGame();
+        ResetReconnect();
+        var old = game;
+        game = null;
+        old?.Dispose();
+        Ms2.Ui.FieldMoveCover.Lower();
+        GameFlow.ReturnToLogin();
     }
 
     /// <summary>

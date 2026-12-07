@@ -1516,7 +1516,7 @@ public partial class HudScene : Node, IUiStageHost
             ServerStringKey = live.GameProfile.IsGms2 ? Ms2.Formats.Text.Gms2CommonStringIds.Key : Ms2.Formats.Text.CommonStringIds.Key,
             MessageBox = (t, tag) => MessageBoxQueue.ShowMessageBox(t, 0, null, tag),
             SystemSound = Ms2.Ui.UiSound.PlayName,
-            ForcedQuit = () => { live.SendRequestQuitAndDisconnect(); Ms2Godot.Flow.GameFlow.ReturnToLogin(); },
+            ForcedQuit = () => { live.SendRequestQuitAndDisconnect(); live.ReturnToLoginScene(); },
             MaintenanceExit = () => GD.Print("notice: the maintenance exit call is not ported"),   // FUN_140d86260()->vfunc_58(0x289, 0)
         };
     }

@@ -91,7 +91,7 @@ public partial class LiveSession
         }
         GD.Print("live: field CharacterList 7 result 1: the name changed, back to the login scene");
         _ = SendRequestQuitAndDisconnect();
-        Ms2Godot.Flow.GameFlow.ReturnToLogin();
+        ReturnToLoginScene();
         Ms2.Ui.Hud.MessageBoxQueue.ShowCommon(Ms2.Ui.FieldRenameQuit.NoticeStringId, 0, null, Ms2.Ui.FieldRenameQuit.Tag);
     }
 }
