@@ -166,6 +166,24 @@ public class ItemSlotTests
 
     [Test]
     [GameData]
+    public void CategoryFlagSetsTheEquipmentKindName()
+    {
+        // asitemslot.cpp:1366: 0x1000 SetItemCategory(CStringTable::FUN_141812f60(id)) (stringtable.cpp:886), the Meret market
+        // register dialog's 0x1d15: an equipment item's kind in string table 8, the empty common string for any other item
+        var model = NewModel();
+        var gear = Item.Create(model.Tables.Items, 13100313, 0);
+        Assert.That(gear.Data.EquipSubtype, Is.Not.Zero);
+        var name = model.Tables.SlotName(gear.Data.EquipSubtype);
+        Assert.That(name, Is.Not.Empty);
+        Assert.That(Slot(model, gear, 0x1d15)["itemCategory"], Is.EqualTo(name));
+        var stack = Item.Create(model.Tables.Items, 20300327, 0);
+        Assert.That(stack.Data.EquipSubtype, Is.Zero);
+        Assert.That(Slot(model, stack, 0x11 | 0x1000)["itemCategory"], Is.EqualTo(model.Tables.Common(0)));
+        Assert.That(Slot(model, stack, 0x11).ContainsKey("itemCategory"), Is.False);
+    }
+
+    [Test]
+    [GameData]
     public void UnportedFlagsThrow()
     {
         var model = NewModel();
