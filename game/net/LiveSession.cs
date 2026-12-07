@@ -1720,6 +1720,8 @@ public partial class LiveSession : Node
         StopCombatEffects();                  // nor a time scale change
         ResetReconnect();
         mentoring?.ClearRoles();
+        ProfileImageService.CancelRankings();
+        gameRanking?.Clear();
         game?.Dispose(); login?.Dispose();
         if (Instance == this) Instance = null;
         if (WorldIdleTimer.Current == idleTimer) WorldIdleTimer.Current = null;
@@ -1883,6 +1885,9 @@ public partial class LiveSession : Node
             if (configured) (serverHost, serverPort) = (host, (ushort)port);   // ConnectToConfiguredServer: the login address itself
             NoteServer(serverHost);
             if (LiveCheck) GD.Print($"live: server list {list.Servers.Count} server(s), picked {choice.ServerId} channel {choice.Channel} of {choice.Channels.Count}, login at {GameClient.EndpointText(serverHost, serverPort)}");
+            // UIServerListDialog (uiserverlistdialog.cpp:368): CGameRankingCli::Clear on server selection/connect
+            ProfileImageService.CancelRankings();
+            gameRanking?.Clear();
             UseLogin(new TcpTransport());
             var o = await new LoginClient(login) { Ticket = ticket, MachineIdPath = machinePath, Channel = (short)choice.Channel }.LoginAsync(serverHost, serverPort, user + "KR", pass, machine);
             if (!o.Success) { GD.PushWarning($"live: login refused, state {o.Result.State} {o.Result.Message}"); LastLoginRefusal = o.Result; return false; }
@@ -4548,6 +4553,8 @@ public partial class LiveSession : Node
         }
         player = null;
         // reconnectionmanagercli.cpp:322-327 resets the reconnect manager before this send; the leave's ResetReconnect finds no game
+        ProfileImageService.CancelRankings();
+        gameRanking?.Clear();
         game?.Reconnection.Reset();
         var g = game; game = null;
         gameGeneration++;

@@ -370,4 +370,58 @@ public class GameRankingClientTests
         now += 300;
         Assert.That(cli.Query(key, 1, true), Is.Null);
     }
+
+    /// <summary>ClearPersonal and Clear bump generation counters and drop personal in-flight keys so stale replies cannot pollute the next character or server.</summary>
+    [Test]
+    public void ClearAndClearPersonalDropStaleInFlightRepliesAndAllowRetry()
+    {
+        long now = new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        var callbacks = new List<Action<int, byte[]>>();
+        var cli = new GameRankingClient
+        {
+            Now = () => now,
+            ZoneOffset = () => 0,
+            User = () => (1, 100L, 200L),
+            PostWeb = (_, done) => callbacks.Add(done),
+        };
+        int boardCachedCount = 0;
+        cli.BoardCached += _ => boardCachedCount++;
+
+        var myKey = cli.BuildMyRankKey(2, 0, 0, 0);
+        var boardKey = cli.BuildKey(2, 0, 0, 0);
+        Assert.That(cli.Request(cli.NewParam(myKey, targetId: 200L)), Is.True);
+        Assert.That(cli.Request(cli.NewParam(boardKey)), Is.True);
+        Assert.That(callbacks, Has.Count.EqualTo(2));
+
+        // Character leave clears personal cache and personal in-flight keys, and bumps personalGeneration
+        cli.ClearPersonal();
+        Assert.That(cli.Request(cli.NewParam(myKey, targetId: 300L)), Is.True, "new character's personal request must not be blocked by stale inFlight");
+        Assert.That(callbacks, Has.Count.EqualTo(3));
+
+        // Stale reply from Character A's personal request must be ignored
+        byte[] charAReply = GameRankingCodec.Deflate(BuildReply(0x16, 0, "2026-12-06 12:00:00", w => w.Write(42)));
+        callbacks[0](0, charAReply);
+        Assert.That(cli.QueryPrevious(myKey, false), Is.Null);
+        Assert.That(cli.HasPending, Is.False);
+
+        // New reply from Character B succeeds
+        byte[] charBReply = GameRankingCodec.Deflate(BuildReply(0x16, 0, "2026-12-06 12:00:00", w => w.Write(7)));
+        callbacks[2](0, charBReply);
+        Assert.That(cli.QueryPrevious(myKey, false)?.Rank, Is.EqualTo(7));
+        cli.Update();
+
+        // Logout / server switch clears everything and bumps generation; stale board reply from Server A must be ignored
+        cli.Clear();
+        byte[] serverABoard = GameRankingCodec.Deflate(BuildReply(0x18, 0, "2026-12-06 12:00:00", w =>
+        {
+            w.Write(1);
+            w.Write(1); w.Write(101L); WriteWide(w, "ServerAPlayer"); WriteWide(w, "");
+            w.Write(999); w.Write(0); w.Write(0); w.Write(0);
+        }));
+        callbacks[1](0, serverABoard);
+        Assert.That(cli.Query(boardKey, 1, false), Is.Null);
+        Assert.That(cli.HasPending, Is.False);
+        cli.Update();
+        Assert.That(boardCachedCount, Is.EqualTo(0));
+    }
 }

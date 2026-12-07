@@ -92,6 +92,7 @@ public sealed partial class ProfileImageService : Node
     public override void _ExitTree()
     {
         if (instance == this) instance = null;
+        CancelAllRankings();
         lock (EngineCalls.Gate)
         {
             dropped = true;
@@ -277,6 +278,20 @@ public sealed partial class ProfileImageService : Node
         { http.QueueFree(); done(5, ""); }
     }
 
+    readonly HashSet<HttpRequest> rankingRequests = new();
+    int rankingGen;
+
+    /// <summary>Cancels all in-flight ranking POST requests and invalidates pending retry timers (logout, server switch, quit).</summary>
+    public static void CancelRankings() => instance?.CancelAllRankings();
+
+    void CancelAllRankings()
+    {
+        rankingGen++;
+        foreach (var h in rankingRequests)
+            if (IsInstanceValid(h)) { h.CancelRequest(); h.QueueFree(); }
+        rankingRequests.Clear();
+    }
+
     /// <summary>
     /// CSoapClient::RequestGameRanking (@0x141770670, soapclient.cpp:204-221): posts the binary request body off-thread to
     /// m_strPath + "irrq.aspx" up to 3 times, 500 ms apart on failure, delivering (0, compressedReply) on HTTP 200 or
@@ -286,17 +301,21 @@ public sealed partial class ProfileImageService : Node
     {
         var url = Images.RankingUrl;
         if (instance == null || url == null) { done(0xc, null); return false; }
-        instance.PostBinary(url, body, 3, done);
+        instance.PostBinary(url, body, 3, instance.rankingGen, done);
         return true;
     }
 
-    void PostBinary(string url, byte[] body, int tries, Action<int, byte[]> done)
+    void PostBinary(string url, byte[] body, int tries, int gen, Action<int, byte[]> done)
     {
+        if (gen != rankingGen || !IsInsideTree()) return;
         var http = new HttpRequest { Timeout = 20, BodySizeLimit = MaxRankingReplySize, UseThreads = true };
+        rankingRequests.Add(http);
         AddChild(http);
         http.RequestCompleted += (result, code, _, reply) =>
         {
+            rankingRequests.Remove(http);
             http.QueueFree();
+            if (gen != rankingGen || !IsInstanceValid(this) || !IsInsideTree()) return;
             if (result == (long)HttpRequest.Result.Success && code == 200)
             {
                 done(0, reply);
@@ -306,14 +325,14 @@ public sealed partial class ProfileImageService : Node
             {
                 GetTree().CreateTimer(0.5, ignoreTimeScale: true).Timeout += () =>
                 {
-                    if (!IsInstanceValid(this) || !IsInsideTree()) { done(0xc, null); return; }
-                    PostBinary(url, body, tries - 1, done);
+                    if (gen != rankingGen || !IsInstanceValid(this) || !IsInsideTree()) return;
+                    PostBinary(url, body, tries - 1, gen, done);
                 };
                 return;
             }
             done(0xc, null);
         };
         if (http.RequestRaw(url, new[] { "Content-Type: application/octet-stream" }, HttpClient.Method.Post, body) != Error.Ok)
-        { http.QueueFree(); done(0xc, null); }
+        { rankingRequests.Remove(http); http.QueueFree(); done(0xc, null); }
     }
 }

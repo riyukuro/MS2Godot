@@ -1144,6 +1144,8 @@ public sealed class GameRankingClient
     GameRankingResponse pendingRows;
     GameRankingResponse pendingPersonal;
     GameRankingPage pendingSearch;
+    int generation;
+    int personalGeneration;
 
     /// <summary>DAT_1439f4d94 (seconds for personal/daily boards) and DAT_1439f4d98 (minutes for other boards).</summary>
     public int PersonalLifetimeSeconds { get; private set; } = DefaultPersonalSeconds;
@@ -1202,17 +1204,29 @@ public sealed class GameRankingClient
         BoardLifetimeMinutes = answer.BoardMinutes;
     }
 
-    /// <summary>CGameRankingCli::ClearPersonal (@0x140b2ab00, gamerankingcli.cpp:341).</summary>
+    /// <summary>CGameRankingCli::ClearPersonal (@0x140b2ab00, gamerankingcli.cpp:341; UISceneGame::vfunc_49, uiscenegame.cpp:215).</summary>
     public void ClearPersonal()
     {
-        lock (gate) personal.Clear();
+        lock (gate)
+        {
+            personalGeneration++;
+            personal.Clear();
+            pendingPersonal = null;
+            List<GameRankingKey> remove = null;
+            foreach (var k in inFlight.Keys)
+                if (GameRankingKey.IsPersonalType(k.Type)) (remove ??= new()).Add(k);
+            if (remove != null)
+                foreach (var k in remove) inFlight.Remove(k);
+        }
     }
 
-    /// <summary>CGameRankingCli::Clear (@0x140b2c7d0, gamerankingcli.cpp:798).</summary>
+    /// <summary>CGameRankingCli::Clear (@0x140b2c7d0, gamerankingcli.cpp:798; UIServerListDialog, uiserverlistdialog.cpp:368).</summary>
     public void Clear()
     {
         lock (gate)
         {
+            generation++;
+            personalGeneration++;
             inFlight.Clear();
             responses.Clear();
             personal.Clear();
@@ -1405,14 +1419,17 @@ public sealed class GameRankingClient
     {
         if (param == null || ContentShutdown() || !FeatureEnabled(Feature) || PostWeb == null) return false;
         GameRankingParam stored;
+        int gen, pGen;
         lock (gate)
         {
             if (inFlight.ContainsKey(param.Key)) return false;
             stored = param.Clone();
             inFlight[param.Key] = stored;
+            gen = generation;
+            pGen = personalGeneration;
         }
         byte[] body = GameRankingCodec.WriteRequest(stored);
-        PostWeb(body, (result, compressed) => ReceiveWeb(stored, result, compressed));
+        PostWeb(body, (result, compressed) => ReceiveWeb(stored, result, compressed, gen, pGen));
         return true;
     }
 
@@ -1422,8 +1439,24 @@ public sealed class GameRankingClient
     /// </summary>
     public void ReceiveWeb(GameRankingParam param, int result, byte[] compressedReply)
     {
+        int gen, pGen;
+        lock (gate)
+        {
+            gen = generation;
+            pGen = personalGeneration;
+        }
+        ReceiveWeb(param, result, compressedReply, gen, pGen);
+    }
+
+    void ReceiveWeb(GameRankingParam param, int result, byte[] compressedReply, int gen, int pGen)
+    {
         if (param == null) return;
-        lock (gate) inFlight.Remove(param.Key);
+        bool isPersonal = GameRankingKey.IsPersonalType(param.Key.Type);
+        lock (gate)
+        {
+            if (gen != generation || (isPersonal && pGen != personalGeneration)) return;
+            inFlight.Remove(param.Key);
+        }
         if (result != 0) return;
         byte[] raw = GameRankingCodec.Inflate(compressedReply);
         if (raw == null) return;
@@ -1436,6 +1469,7 @@ public sealed class GameRankingClient
             // ReceiveSearch (@0x140b2c340, gamerankingcli.cpp:745-762)
             lock (gate)
             {
+                if (gen != generation) return;
                 var prev = QueryPrevious(param.Key, false);
                 if (prev != null)
                 {
@@ -1450,9 +1484,9 @@ public sealed class GameRankingClient
         }
         else
         {
-            bool isPersonal = GameRankingKey.IsPersonalType(param.Key.Type);
             lock (gate)
             {
+                if (gen != generation || (isPersonal && pGen != personalGeneration)) return;
                 if (isPersonal)
                 {
                     personal[param.Key] = response;
