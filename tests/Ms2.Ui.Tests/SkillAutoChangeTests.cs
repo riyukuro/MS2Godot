@@ -187,4 +187,60 @@ public class SkillAutoChangeTests
         win.AutoChanged = true;
         Assert.That(SkillCast.AutoChangeVetoes(w, run, next, win), Is.False, "m_b11e set");
     }
+
+    // 44 changes to 45, whose jump skill (kinds jump, GetCastSkillId) is 46; the sp costs of 45 and 46 are given
+    static (SlotWorld W, CastWorld C, CastRecord Run) JumpWorld(int sp45, int sp46)
+    {
+        var t = new SkillTables(JobTable.Empty, new SkillDataTable(() => new[]
+        {
+            XDocument.Parse("<ms2>" + Changing(44, 1, 45)
+                + $"<skill id=\"45\"><basic mainType=\"1\"><kinds jump=\"46\"/></basic><level value=\"1\" sp=\"{sp45}\"><motion sequenceName=\"Ground\"/></level></skill>"
+                + $"<skill id=\"46\"><basic mainType=\"1\"/><level value=\"1\" sp=\"{sp46}\"><motion sequenceName=\"Air\"/></level></skill>"
+                + "</ms2>"),
+        }, Levels));
+        var buffs = new AdditionalBuffList((_, _) => new AdditionalLevelData { Level = 1 });
+        buffs.Add(new BuffPacket(BuffPacket.Add, 5, 1, 5, 0, new BuffState(0, 1000, 900, 1, 1, 1), 0));
+        var sw = new SlotWorld
+        {
+            Tables = t, Jobs = new JobSystem(t), Level = 10, Hp = 100, Sp = 100, Ep = 100, Field = new SlotField(),
+            HasEffect = (id, level, count, compare) => buffs.Has(id, level, count, compare),
+        };
+        var lv = t.GetSkillData(44).GetLevelData(1);
+        return (sw, new CastWorld(), new CastRecord { Skill = lv.Skill, Level = lv, CastId = 1 });
+    }
+
+    /// <summary>FUN_1417f0570 calls CreateSkillRecord every poll frame (stateskill.cpp:2186-2198), which goes to the jump
+    /// skill before its check (skillslot.cpp:2148-2163): a refused jump skill stays refused on the retry, with no new record,
+    /// cast id or allocation, even when the asked skill itself would pass.</summary>
+    [Test]
+    public void TheRetryChecksTheJumpSkillARefusedChangeWouldCast()
+    {
+        var (sw, cw, run) = JumpWorld(0, 500);
+        cw.Jumping = true; cw.Rising = true;
+        var poll = new SkillCast.AutoChangePoll();
+        var win = new SkillFollow.Window { AutoChangeOn = true };
+        long ids = 1000; int calls = 0;
+        Func<long> nextId = () => { calls++; return ++ids; };
+        Func<int> tick = () => 1;
+        Assert.That(poll.Get(sw, cw, run, 0, ref win, nextId, tick), Is.Null, "46 costs 500 sp");
+        int first = calls;
+        long bytes = Alloc.Least(() => { for (int i = 0; i < 10; i++) poll.Get(sw, cw, run, 0, ref win, nextId, tick); });
+        Assert.That((calls - first, bytes), Is.EqualTo((0, 0L)), "no cast id and 0 B on the refused retries");
+    }
+
+    /// <summary>The other way: refused on the ground (45 costs 500 sp), the retry in a rising jump casts the jump skill 46
+    /// (0 sp), as CreateSkillRecord does.</summary>
+    [Test]
+    public void TheRetryCastsTheJumpSkillWhenItPasses()
+    {
+        var (sw, cw, run) = JumpWorld(500, 0);
+        var poll = new SkillCast.AutoChangePoll();
+        var win = new SkillFollow.Window { AutoChangeOn = true };
+        long ids = 1000;
+        Func<long> nextId = () => ++ids;
+        Func<int> tick = () => 1;
+        Assert.That(poll.Get(sw, cw, run, 0, ref win, nextId, tick), Is.Null, "45 costs 500 sp");
+        cw.Jumping = true; cw.Rising = true;
+        Assert.That(poll.Get(sw, cw, run, 0, ref win, nextId, tick)?.Skill.Id, Is.EqualTo(46u));
+    }
 }

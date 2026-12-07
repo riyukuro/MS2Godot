@@ -328,11 +328,12 @@ public static class SkillCast
             LastWhy = res.Why;
         }
 
-        /// <summary>Whether the refused request now passes CreateRecord's check (the level row and <see cref="Check"/>, with
-        /// the same request fields bar the cast id and tick, which the check does not read). 0 B.</summary>
+        /// <summary>Whether the refused request now passes CreateRecord's check (the level row, the output and jump skill of
+        /// <see cref="ResolveLevel"/> and <see cref="Check"/>, with the same request fields bar the cast id and tick, which the
+        /// check does not read): FUN_1417f0570 calls CreateSkillRecord every frame (stateskill.cpp:2186-2198). 0 B.</summary>
         bool Retry(SlotWorld w, CastWorld c)
         {
-            var lv = w.Tables.Skills.GetSkillLevelData(skillId, level);
+            var lv = ResolveLevel(w, c, skillId, level, again.HasSequence);
             if (lv == null) return false;
             again.SkillId = skillId; again.Level = level;
             int why = Check(w, c, lv, again);
@@ -435,6 +436,20 @@ public static class SkillCast
         return CreateRecord(w, c, req);
     }
 
+    /// <summary>CreateSkillRecord's level (skillslot.cpp:2146-2163): the request's level row; with m_b38 the output skill
+    /// (FUN_141764be0) and then the jump skill (GetCastSkillId), each at the highest level up to the row's (FUN_14176b7c0);
+    /// null where the client returns no record before its check.</summary>
+    static SkillLevelData ResolveLevel(SlotWorld w, CastWorld c, uint skillId, ushort level, bool hasSequence)
+    {
+        var lv = w.Tables.Skills.GetSkillLevelData(skillId, level);
+        if (lv == null || !hasSequence) return lv;
+        uint bas = w.OutputSkill(lv.Skill.Id);
+        if (bas != lv.Skill.Id && (lv = HighestLevel(w, bas, lv.Level)) == null) return null;
+        uint jump = CastSkillId(c, lv.Skill);
+        if (jump != lv.Skill.Id && (lv = HighestLevel(w, jump, lv.Level)) == null) return null;
+        return lv;
+    }
+
     /// <summary>
     /// CSkillSystem::CreateSkillRecord @0x141765570: the request's level row; a sequence request goes to the active cast's
     /// output skill and the jump skill (GetCastSkillId) at the highest level up to the request's (FUN_14176b7c0); then
@@ -442,15 +457,8 @@ public static class SkillCast
     /// </summary>
     public static Result CreateRecord(SlotWorld w, CastWorld c, CastRequest req)
     {
-        var level = w.Tables.Skills.GetSkillLevelData(req.SkillId, req.Level);
+        var level = ResolveLevel(w, c, req.SkillId, req.Level, req.HasSequence);
         if (level == null) return new(null, 0, null);
-        if (req.HasSequence)
-        {
-            uint bas = w.OutputSkill(level.Skill.Id);
-            if (bas != level.Skill.Id && (level = HighestLevel(w, bas, level.Level)) == null) return new(null, 0, null);
-            uint jump = CastSkillId(c, level.Skill);
-            if (jump != level.Skill.Id && (level = HighestLevel(w, jump, level.Level)) == null) return new(null, 0, null);
-        }
         int why = Check(w, c, level, req);
         if (why != 0) return new(null, why, null);
         req.SkillId = level.Skill.Id;
