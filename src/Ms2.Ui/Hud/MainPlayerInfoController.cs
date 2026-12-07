@@ -56,8 +56,8 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
         if (Host?.Entity != null) Host.Invoke(Host.Entity, "appendMessage", new object[] { message, type });
     }
 
-    object PlayerInfo => Host.Child("m_playerInfo");
-    object Slot => Host.Child("m_slot");
+    object PlayerInfo => Host?.Child("m_playerInfo");
+    object Slot => Host?.Child("m_slot");
 
     /// <summary>OnLoadComplete (uimainplayerinfo.cpp:506).</summary>
     public override void OnLoadComplete()
