@@ -58,6 +58,8 @@ public partial class HudScene
     {
         if (cinematicMovie != null) cinematicMovie.Visible = on;
         if (!on) UnloadCinematicPane();
+        // the client loads the pane as the sub scene is entered, so a caption or voice sent in the same frame as the key mode finds it
+        else if (cinematicPane == null && cinematicLive?.Cinematic is { } cine && uiRoot != null) OpenCinematicPane(cine);
     }
 
     void UnloadCinematicPane()

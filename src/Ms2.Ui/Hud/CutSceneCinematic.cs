@@ -167,6 +167,7 @@ public sealed class CutSceneCinematic
                 break;
             case CinematicPacket.Close:
                 IsShowing = false;
+                Mode = 0;          // a closed cinematic is not replayed when the pane loads later
                 Pane?.Close();
                 break;
             case CinematicPacket.SetSkip k:
@@ -368,7 +369,7 @@ public sealed class CutSceneCinematic
     /// closed (FUN_1419080b0). It posts no skip notify (only SkipCinematic does, :1109-1120), so a telescope's view stays.</summary>
     public void ForceEnd()
     {
-        SendTrigger();
+        if (SkipState is 1 or 2) SendTrigger();    // UICutSceneCinematic::SendTrigger gates on the skip state (uicutscenecinematic.cpp:495-503)
         SetCinematicKeyMode(false);
         IsShowing = false;
         Pane?.Close();
