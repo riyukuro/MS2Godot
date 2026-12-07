@@ -8,6 +8,76 @@ using Ms2.Ui.Items;
 namespace Ms2.Ui.Hud;
 
 /// <summary>
+/// Snapshot of world state checked by UIItemBillBoardDialog::CanInstallBillboard (@0x140c323f0, uiitembillboarddialog.cpp:367-513).
+/// </summary>
+public sealed class BillboardInstallEnv
+{
+    public const float MinSpacing = 230f;
+    public const int FieldSubSceneId = 0x620001d;
+    public const int IdleStateId = 1;
+    /// <summary>The entity models checked within 230 units (uiitembillboarddialog.cpp:492-496, data_rdata_game.cpp:157-161), each the
+    /// net hash of its model name: 0x85359406 the taxi station, 0xc7f9dd65 the ugc banner (WorldService::FUN_141bd0420, MouseInteract.UgcBannerMixin),
+    /// 0x012cd8b5 the portal (worldservice_1.cpp:10506), 0x032767dd the liftable (:6775) and 0xd3b04f05 the breakable (:6760).</summary>
+    public static readonly (uint Tag, string Model)[] RestrictedEntityModels =
+    {
+        (0x85359406u, "MS2TaxiStation"), (0xc7f9dd65u, MouseInteract.UgcBannerMixin), (0x012cd8b5u, "Portal"),
+        (0x032767ddu, "MS2Liftable"), (0xd3b04f05u, "MS2Breakable"),
+    };
+
+    /// <summary>The <see cref="CubeAtCell"/> lookup over the field's cube cells: a cube's m_nState == 1 is CubeType Ground
+    /// (FUN_1408a01e0, CubeCellMap.MapTraits) and its m_nCount is its CubeSalableGroup (cubemapinformationservice_3.cpp:4036-4045),
+    /// so only a salable plot cube refuses; plain ground with walls or props above it does not.</summary>
+    public static Func<(int X, int Y, int Z), (bool Exists, bool GroundSolid, int SalableGroup)> CubeLookup(CubeCellMap cells) =>
+        cells == null ? null : cell => cells.TryCubeAtCell(cell, out var t) ? (true, t.Kind == 1, t.Group) : (false, false, 0);
+
+    /// <summary>The positions of the field entities of a <see cref="RestrictedEntityModels"/> model (WorldService::FUN_141bcfd30 looks them up by tag).</summary>
+    public static List<System.Numerics.Vector3> RestrictedPositionsOf(IEnumerable<Ms2.Formats.World.FieldEntity> entities)
+    {
+        var list = new List<System.Numerics.Vector3>();
+        if (entities == null) return list;
+        foreach (var e in entities)
+            foreach (var (_, model) in RestrictedEntityModels)
+                if (string.Equals(e.ModelName, model, StringComparison.OrdinalIgnoreCase) || e.HasMixin(model))
+                {
+                    var p = e.Position;
+                    list.Add(new System.Numerics.Vector3((float)p.X, (float)p.Y, (float)p.Z));
+                    break;
+                }
+        return list;
+    }
+
+    public bool HasLocalPlayer;
+    public bool HasFieldData;
+    /// <summary>FUN_1409313b0 (unit_14092f420_accountsessionstate.cpp:989): 0 ok, 1 max level too low, 2 adventure level too low, else both.</summary>
+    public int SpammerBlockError;
+    public int MinSpammerLevel;
+    public int MinSpammerAdventureLevel;
+    /// <summary>FUN_140930b10() || !FUN_140930b70() || the field data's massiveEventField == 1 (uiitembillboarddialog.cpp:385-386):
+    /// the field enter's field type != 0, its instance type != 0, or a massive event field.</summary>
+    public bool FieldDisallowsBillboard;
+    /// <summary>PCBase::GetCurStateId() (must be 1 = idle).</summary>
+    public int PlayerStateId = IdleStateId;
+    /// <summary>GFxSceneService::GetSubSceneId() (must be 0x620001d = field).</summary>
+    public int SubSceneId = FieldSubSceneId;
+    /// <summary>CShutdownEventBillboard active (CGameEventValueManager::ShutdownBillboard, FUN_1407d1d00). STILL-OPEN: no host sets it;
+    /// GameEventShutdownBillboard's body is not recovered (commonfiles/gameevent.cpp:409 only declares its create).</summary>
+    public bool BillboardShutdown;
+    /// <summary>Local player position in client MS2 coordinates.</summary>
+    public System.Numerics.Vector3 PlayerPos;
+    /// <summary>Positions of field interact objects (WorldService::GetInteractObjects).</summary>
+    public IEnumerable<System.Numerics.Vector3> InteractPositions;
+    /// <summary>True when any portal box contains the snapped cell center (WorldService::FUN_141bc2c90).</summary>
+    public Func<System.Numerics.Vector3, bool> HasPortalAt;
+    /// <summary>Positions of living, visible friendly NPCs (friendly == 2, state != 2).</summary>
+    public IEnumerable<System.Numerics.Vector3> FriendlyNpcPositions;
+    /// <summary>Cube lookup at cell (x, y, z): Exists, GroundSolid (m_nState == 1), SalableGroup (the cube's +0x50, CubeSalableGroup 0x85ef19e7,
+    /// cubemapinformationservice_3.cpp:4036-4045). Null skips cube check.</summary>
+    public Func<(int X, int Y, int Z), (bool Exists, bool GroundSolid, int SalableGroup)> CubeAtCell;
+    /// <summary>Positions of entities carrying any of <see cref="RestrictedEntityModels"/> (WorldService::FUN_141bcfd30), built by <see cref="RestrictedPositionsOf"/>.</summary>
+    public IEnumerable<System.Numerics.Vector3> RestrictedEntityPositions;
+}
+
+/// <summary>
 /// UIItemBillBoardDialog (client/ms2/uiitembillboarddialog.cpp, 0x140c308c0-0x140c34050; "ItemBillBoardDialog", UI id 0x4f4f, movie
 /// uiitembillboarddialog). One window with two faces: the install form (m_advertiserMovie: a title, a description and a home check, opened
 /// by the item function InstallBillBoard, <see cref="OpenInstall"/>) and the customer's card of an installed billboard
@@ -15,9 +85,6 @@ namespace Ms2.Ui.Hud;
 /// PlayerHost mode 6, <see cref="OnPacket"/>). The ctor registers the handler of recv PlayerHost (0x105) for as long as the dialog object
 /// lives, not for as long as it is open, so a mode 6 opens it from nothing and a mode 7 shows its result notice.
 /// The movie calls nothing but the five shared callbacks: the buttons take click handlers (ASButton::AddClickHandler).
-/// STILL-OPEN: <see cref="CanInstall"/> is the host's part of CanInstallBillboard (@0x140c323f0): the cube grid, interact object, portal
-/// and npc distance tests need the field's cube map, which the port does not hold, so the host checks what it has and skips the rest.
-/// STILL-OPEN: the home button (FUN_1418fd6c0, open a home by id) goes to <see cref="OpenHome"/>, which the host wires.
 /// </summary>
 public sealed class ItemBillboardDialogController : UiController
 {
@@ -75,6 +142,8 @@ public sealed class ItemBillboardDialogController : UiController
     public Func<int, string> JobName;
     /// <summary>The card the open call asked for (m_info).</summary>
     public BillboardInfo Info { get; private set; } = BillboardInfo.Empty;
+    /// <summary>UIItemBillBoardDialog::GetBillboardOwner (interactobject.cpp:1677): owner id while showing a customer card, else 0.</summary>
+    public long ActiveBillboardOwner => !IsClosed && !Installing && customer != null ? Info.Owner : 0;
     /// <summary>m_bInstall: the install form is up.</summary>
     public bool Installing { get; private set; }
     /// <summary>m_nItemUid: the billboard item the form installs.</summary>
@@ -274,6 +343,82 @@ public sealed class ItemBillboardDialogController : UiController
         if (FindItem(data.ItemUid) is not { } item) return true;
         RequestUse(item, data.Args.Count > 0 ? data.Args[0] : "");
         Close();
+        return true;
+    }
+
+    /// <summary>
+    /// UIItemBillBoardDialog::CanInstallBillboard (@0x140c323f0, uiitembillboarddialog.cpp:367-513):
+    /// checks player/field, spammer level &amp; adventure level, field kind, idle state &amp; field sub-scene, shutdown event,
+    /// 230-unit clearance from interact objects, portal box containment, 230-unit clearance from friendly NPC cell centers,
+    /// ground cube (z-1) solidity and 3x3 neighborhood occupancy, and 230-unit clearance from restricted entities.
+    /// Shows the client's system notice and returns false on the first failed gate.
+    /// </summary>
+    public static bool CanInstallBillboard(BillboardInstallEnv env, GameTables tables, Action<string> notice)
+    {
+        if (env == null || !env.HasLocalPlayer || !env.HasFieldData) return false;
+        string Key(string k) => tables?.Common(k) ?? k;
+        bool Fail(string text) { notice?.Invoke(text); return false; }
+
+        if (env.SpammerBlockError != 0)
+        {
+            if (env.SpammerBlockError == 1)
+                return Fail(ClientFormat.Format(Key("s_common_block_for_spamer_not_enough_max_level"), env.MinSpammerLevel));
+            if (env.SpammerBlockError == 2)
+                return Fail(ClientFormat.Format(Key("s_common_block_for_spamer_not_enough_adventure_level"), env.MinSpammerAdventureLevel));
+            return Fail(Key("s_common_block_for_spamer_level_and_adventure_level"));
+        }
+        if (env.FieldDisallowsBillboard)
+            return Fail(Key("s_msg_item_install_bill_board_cant_install"));
+        if (env.PlayerStateId != BillboardInstallEnv.IdleStateId || env.SubSceneId != BillboardInstallEnv.FieldSubSceneId)
+            return Fail(Key("s_msg_item_install_bill_board_invalid_state"));
+        if (env.BillboardShutdown)
+            return Fail(Key("s_banner_billboard_shutdown"));
+
+        // Snap player position to cube cell center (FUN_1408a14c0 -> FUN_1408a03c0 -> FUN_1408a0400 -> FUN_1408a15b0)
+        var cell = CubeCell.Of(env.PlayerPos);
+        var center = new System.Numerics.Vector3(cell.X * CubeCell.Size, cell.Y * CubeCell.Size, cell.Z * CubeCell.Size);
+
+        if (env.InteractPositions != null)
+        {
+            foreach (var pos in env.InteractPositions)
+                if (System.Numerics.Vector3.Distance(pos, center) < BillboardInstallEnv.MinSpacing)
+                    return Fail(Key("s_msg_item_install_bill_board_cant_install"));
+        }
+        if (env.HasPortalAt != null && env.HasPortalAt(center))
+            return Fail(Key("s_msg_item_install_bill_board_cant_install"));
+
+        if (env.FriendlyNpcPositions != null)
+        {
+            foreach (var npcPos in env.FriendlyNpcPositions)
+            {
+                var nc = CubeCell.Of(npcPos);
+                var npcCenter = new System.Numerics.Vector3(nc.X * CubeCell.Size, nc.Y * CubeCell.Size, nc.Z * CubeCell.Size);
+                if (System.Numerics.Vector3.Distance(npcCenter, center) < BillboardInstallEnv.MinSpacing)
+                    return Fail(Key("s_msg_item_install_bill_board_cant_install"));
+            }
+        }
+
+        if (env.CubeAtCell != null)
+        {
+            var below = env.CubeAtCell((cell.X, cell.Y, cell.Z - 1));
+            if (!below.Exists || !below.GroundSolid)
+                return Fail(Key("s_msg_item_install_bill_board_cant_install"));
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                {
+                    var nb = env.CubeAtCell((cell.X + dx, cell.Y + dy, cell.Z - 1));
+                    if (nb.Exists && nb.SalableGroup != 0)   // m_nCount (:483): a salable plot cube
+                        return Fail(Key("s_msg_item_install_bill_board_cant_install"));
+                }
+        }
+
+        if (env.RestrictedEntityPositions != null)
+        {
+            foreach (var entPos in env.RestrictedEntityPositions)
+                if (System.Numerics.Vector3.Distance(entPos, center) < BillboardInstallEnv.MinSpacing)
+                    return Fail(Key("s_msg_item_install_bill_board_cant_install"));
+        }
+
         return true;
     }
 }

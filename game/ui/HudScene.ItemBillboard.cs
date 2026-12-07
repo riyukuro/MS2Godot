@@ -11,8 +11,9 @@ namespace Ms2Godot.Ui;
 /// UIItemBillBoardDialog (0x4f4f, <see cref="ItemBillboardDialogController"/>): the install form the item function InstallBillBoard opens
 /// (@0x140d20690) and the card of an installed billboard the server's PlayerHost mode 6 opens. Its ctor registers the packet handler for the
 /// life of the object, so <see cref="WatchItemBillboard"/> subscribes once while the HUD lives. Live only.
-/// STILL-OPEN: CanInstallBillboard's cube map, interact object, portal and npc distance tests (the port holds no field cube map): only the
-/// tests on what the HUD has run here; the server answers a refused place with the mode 7 failure notice.
+/// <see cref="BuildBillboardInstallEnv"/> gives CanInstallBillboard the field's cube cells, interact objects, portals, friendly npcs and
+/// restricted entities; the server answers a refused place with the mode 7 failure notice. STILL-OPEN: the spammer level gate and the
+/// shutdown event (FUN_1409313b0, FUN_1407d1d00) are not decoded and stay passing.
 /// </summary>
 public partial class HudScene
 {
@@ -29,7 +30,14 @@ public partial class HudScene
         itemBillboardWatched = true;
         Action<ItemBillboardMessage> got = OnItemBillboardPacket;
         live.ItemBillboardReceived += got;
-        unwatchItemBillboard = () => { live.ItemBillboardReceived -= got; itemBillboardWatched = false; };
+        if (live.InteractObjects != null)
+            live.InteractObjects.OpenBillboardOwner = () => ItemBillboardOpen ? itemBillboard.ActiveBillboardOwner : 0;
+        unwatchItemBillboard = () =>
+        {
+            live.ItemBillboardReceived -= got;
+            if (live.InteractObjects != null) live.InteractObjects.OpenBillboardOwner = null;
+            itemBillboardWatched = false;
+        };
     }
 
     ItemBillboardDialogController MakeItemBillboard(Ms2Godot.Net.LiveSession live)
@@ -46,11 +54,49 @@ public partial class HudScene
             RequestUse = (item, arg) => inventory?.FunctionUse(item, arg) ?? false,    // FUN_140a63880
             ProfilePath = (id, name) => Ms2Godot.Net.ProfileImageService.Images.Path(id, name, true),
             LocalTime = t => Ms2.Net.MsTime.LocalTm(t),
-            OpenHome = id => GD.Print($"item billboard: home of {id} is not ported (FUN_1418fd6c0, STILL-OPEN)"),
-            CanInstall = () => hudModel.HasLocalPlayer,
+            // FUN_1418fd6c0 (uicommon.cpp:487): MyPC::SendRequestMoveFieldMode2(0, 0, 0, id, L"")
+            OpenHome = id => { if (hudModel.HasLocalPlayer) live.PortalAction.SendMode2(0, 0, 0, id, ""); },
+            CanInstall = () => ItemBillboardDialogController.CanInstallBillboard(BuildBillboardInstallEnv(live), tables, SystemNoticeText),
         };
         c.Unloaded += () => { itemBillboardMovie?.Host.Unload(); itemBillboardMovie?.QueueFree(); itemBillboardMovie = null; };
         return c;
+    }
+
+    /// <summary>Builds the field snapshot for UIItemBillBoardDialog::CanInstallBillboard (@0x140c323f0, uiitembillboarddialog.cpp:367-513).</summary>
+    BillboardInstallEnv BuildBillboardInstallEnv(Ms2Godot.Net.LiveSession live)
+    {
+        var p = OwnPlayer();
+        var ms2Pos = p != null ? Ms2Godot.World.FieldPortals.ToMs2(p.GlobalPosition) : default;
+        var cells = p?.Cubes?.Cells;
+        int fieldId = live.FieldId ?? 0;
+        var interactPositions = new System.Collections.Generic.List<System.Numerics.Vector3>();
+        if (live.InteractObjects != null)
+            foreach (var o in live.InteractObjects.All)
+                interactPositions.Add(new System.Numerics.Vector3((float)o.Position.X, (float)o.Position.Y, (float)o.Position.Z));
+        var npcPositions = new System.Collections.Generic.List<System.Numerics.Vector3>();
+        foreach (var npc in live.LiveNpcs)
+        {
+            if (npc.Row?.Friendly != 2 || npc.Root == null || !GodotObject.IsInstanceValid(npc.Root)) continue;
+            if (live.NpcDead(npc.ObjectId)) continue;
+            var np = Ms2Godot.World.FieldPortals.ToMs2(npc.Root.GlobalPosition);
+            npcPositions.Add(new System.Numerics.Vector3((float)np.X, (float)np.Y, (float)np.Z));
+        }
+        return new BillboardInstallEnv
+        {
+            HasLocalPlayer = hudModel.HasLocalPlayer && p != null,
+            HasFieldData = fieldId != 0,
+            // FUN_140930b10() || !FUN_140930b70() || massiveEventField == 1 (uiitembillboarddialog.cpp:385-386)
+            FieldDisallowsBillboard = live.CurrentFieldType != 0 || live.CurrentInstanceType != 0 || live.CurrentFieldIsMassiveEvent,
+            PlayerStateId = p?.ClientStateId ?? 0,
+            SubSceneId = MovieLayerHost.Layers.CurrentSubScene,
+            PlayerPos = new System.Numerics.Vector3((float)ms2Pos.X, (float)ms2Pos.Y, (float)ms2Pos.Z),
+            InteractPositions = interactPositions,
+            HasPortalAt = pt => live.Portals != null && System.Linq.Enumerable.Any(live.Portals.At(new Ms2.Formats.Model.Vec3(pt.X, pt.Y, pt.Z))),
+            FriendlyNpcPositions = npcPositions,
+            RestrictedEntityPositions = BillboardInstallEnv.RestrictedPositionsOf(
+                (GetTree().GetFirstNodeInGroup(Ms2Godot.World.FieldContents.Group) as Ms2Godot.World.FieldContents)?.Map?.Entities),
+            CubeAtCell = BillboardInstallEnv.CubeLookup(cells),
+        };
     }
 
     void LoadItemBillboard(ItemBillboardDialogController c)

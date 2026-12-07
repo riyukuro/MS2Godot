@@ -515,6 +515,33 @@ public sealed class FieldBuilder
         return ModelAt(key, pack, entry);
     }
 
+    static readonly string[] ScenegraphArchives = { "Resource/Model/Map", "Resource/Model/Item", "Resource/Model/Effect" };
+
+    /// <summary>
+    /// Resolves a spawned entity's NifAsset URN ("urn:gamebryo-scenegraph:&lt;name&gt;" or "urn:llid:&lt;id&gt;", e.g. a
+    /// field billboard balloon spawned via SSG_INTERACT_ADD mode 9, scenestategame.cpp:6350-6395) to a cached <see cref="ModelEntry"/>.
+    /// </summary>
+    internal ModelEntry ScenegraphModel(string urn)
+    {
+        if (string.IsNullOrEmpty(urn)) return null;
+        if (urn.StartsWith("urn:llid:", StringComparison.OrdinalIgnoreCase)) return Model(urn["urn:llid:".Length..]);
+        string stem = urn.StartsWith("urn:gamebryo-scenegraph:", StringComparison.OrdinalIgnoreCase)
+            ? urn["urn:gamebryo-scenegraph:".Length..] : urn;
+        if (string.IsNullOrEmpty(stem)) return null;
+        string key = "sg:" + stem.ToLowerInvariant();
+        if (models.TryGetValue(key, out var me)) return me;
+        string fileName = stem.EndsWith(".nif", StringComparison.OrdinalIgnoreCase) ? stem : stem + ".nif";
+        foreach (var pack in ScenegraphArchives)
+        {
+            string entry = packs.Exists(pack, fileName.ToLowerInvariant()) ? fileName.ToLowerInvariant()
+                : packs.FindByFileName(pack, System.IO.Path.GetFileName(fileName));
+            if (entry == null) continue;
+            if (Array.IndexOf(builder.TextureArchives, pack) < 0) builder.TextureArchives = [.. builder.TextureArchives, pack];
+            return ModelAt(key, pack, entry);
+        }
+        return null;
+    }
+
     /// <summary>The mesh the field's MultiMeshes draw for a model mesh (ModelBuilder.BuildMesh with the instance colour).</summary>
     internal Mesh BuildFieldMesh(ModelMesh mesh) => builder.BuildMesh(mesh, skin: false, instanceColor: true);
 
