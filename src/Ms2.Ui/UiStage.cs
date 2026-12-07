@@ -163,7 +163,13 @@ public sealed class UiStage : IDropStage
     /// <summary>An AS String field set from a value (coerce_s): null and undefined stay null.</summary>
     static string AsString(object v) => Rt.IsNullish(v) ? null : Rt.ToString(v);
 
-    static object Get(Runtime rt, object o, string name) => o is AsObject ? rt.GetProperty(o, Name.Public(name)) : null;
+    static object Get(Runtime rt, object o, string name)
+    {
+        if (o is not AsObject ao) return null;
+        var nm = Name.Public(name);
+        if (ao.Traits?.Find(nm) != null || ao.IsDynamic) return rt.GetProperty(ao, nm);
+        return ao.GetDynamic(name);
+    }
 
     /// <summary>
     /// Main.onStartDragAlertModel: with a dragged slot, the drag sprite is left out of hit tests
@@ -195,19 +201,63 @@ public sealed class UiStage : IDropStage
     void OnDragEnd(Player player, object e)
     {
         player.DrawnOnTop = null;
-        if (!string.IsNullOrEmpty(dragBindId))
+        string fromBind = dragBindId;
+        dragBindId = "";
+        if (!string.IsNullOrEmpty(fromBind))
         {
             var drop = Get(player.RT, e, "dropTarget");
-            var (rt, obj) = OtherMovieSlotOf(drop) is { } t ? (t.Owner.RT, (object)t.Slot) : (player.RT, drop);
+            var other = OtherMovieSlotOf(drop);
+            var (rt, obj) = other is { } t ? (t.Owner.RT, (object)t.Slot) : (player.RT, drop);
             string binding = null;
             if (Rt.ToBoolean(obj))
             {
                 binding = AsString(Get(rt, obj, "binding"));
                 if (string.IsNullOrEmpty(binding) && obj is AsDisplayObject d && d.Parent != null) binding = AsString(Get(rt, d.Parent, "binding"));
             }
-            NotifyDragSlot.SlotDragEnd(DragSlots, new object[] { dragBindId, binding });
+            NotifyDragSlot.SlotDragEnd(DragSlots, new object[] { fromBind, binding });
+            // In the client all dialogs share main.gfx's stage, so a dialog listening for DragEvent.DRAG_END on its stage
+            // (e.g. PlayInstrumentDialog.onDragEnd -> OnItemDragEnd) hears drops from another dialog (InventoryDialog).
+            if (other is { } target && target.Owner != player)
+                ForwardCrossMovieDragEnd(target.Owner, target.Slot, fromBind);
         }
-        dragBindId = "";
+    }
+
+    const string BaseSlotClass = "scaleform.ms2.controls.BaseSlot";
+    const string DragSourceProxyClass = "ms2.stage.OtherMovieDragSource";
+
+    static void ForwardCrossMovieDragEnd(Player owner, AsDisplayObject dropSlot, string fromBind)
+    {
+        var cls = owner.RT.GetClass(DragEventClass);
+        if (cls == null || owner.Stage == null) return;
+        var dragProxy = MakeDragSourceProxy(owner.RT, fromBind);
+        if (dragProxy == null) return;
+        var ev = cls.Construct("dragEnd", null, dragProxy, dropSlot, null);
+        if (Rt.IsNullish(Get(owner.RT, ev, "dragTarget"))) owner.RT.SetProperty(ev, Name.Public("dragTarget"), dragProxy);
+        if (Rt.IsNullish(Get(owner.RT, ev, "dropTarget"))) owner.RT.SetProperty(ev, Name.Public("dropTarget"), dropSlot);
+        owner.Call(owner.Stage, "dispatchEvent", new object[] { ev });
+    }
+
+    static AsObject MakeDragSourceProxy(Runtime rt, string binding)
+    {
+        if (rt.GetClass(BaseSlotClass) is { } baseCls)
+        {
+            var cls = rt.GetClass(DragSourceProxyClass);
+            if (cls == null)
+            {
+                cls = rt.NewNativeClass(DragSourceProxyClass, baseCls, dynamic: true);
+                cls.Ctor = null;
+                if (rt.GetClass(DragSlotInterface) is { } iface) cls.Interfaces.Add(iface);
+                Runtime.Accessor(cls.InstanceTraits, "binding", self => self is AsObject ao ? ao.GetDynamic("__bind") : "");
+            }
+            var o = cls.Construct();
+            o.SetDynamic("__bind", binding);
+            return o;
+        }
+        var proxyCls = rt.GetClass(SlotProxyClass) ?? MakeProxyClass(rt);
+        if (proxyCls == null) return null;
+        var p = proxyCls.Construct();
+        p.SetDynamic("binding", binding);
+        return p;
     }
 
     /// <summary>

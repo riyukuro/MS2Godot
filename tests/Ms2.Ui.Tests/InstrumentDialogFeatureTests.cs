@@ -120,6 +120,86 @@ public sealed class InstrumentDialogFeatureTests
     }
 
     [Test, GameData]
+    public void CrossMovieDropFromInventoryFillsPlayInstrumentScoreSlot()
+    {
+        var (packs, src) = Data();
+        var table = InstrumentTable.Of(
+            new[] { new InstrumentTable.Instrument(1, 7, 0, 3) },
+            new[] { new InstrumentTable.Category(7, 0, 0, "o4") });
+        var inst = Item.Create(new ItemData { Id = 1, Type = 1 }, 1); inst.Uid = 900;
+        var score = Item.Create(new ItemData { Id = 2, Type = 0xc }, 1); score.Uid = 901;
+        score.Record = new EquipItem { Id = 2, Uid = 901, RemainUses = 5 };
+        var mgr = new InstrumentManager
+        {
+            LocalObjectId = () => 5,
+            FindItem = u => u == 900 ? inst : u == 901 ? score : null,
+            CategoryOfInstrument = table.CategoryOfInstrument,
+        };
+        mgr.SetInstrument(1, 900);
+        mgr.EnterPcState();
+        var c = new PlayInstrumentDialogController
+        {
+            Manager = mgr,
+            Table = table,
+            FindItem = mgr.FindItem,
+            SlotItemUid = key => key == "InventoryDialog.2" ? 901 : 0,
+        };
+        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var (rt, p) = src.Open(c.Movie, x => x.Budget = 40_000_000);
+        var host = new UiHost(p, c, model);
+        Assert.That(host.Load(), Is.True);
+        for (int i = 0; i < 30; i++) p.Tick();
+        host.Set(host.Child("m_tab"), "selectedIndex", 1); p.Call(host.Entity, "onSelectTab", new object[] { 1 });
+        for (int i = 0; i < 5; i++) p.Tick();
+
+        // Open a real second movie (inventory) and drop its slot onto PlayInstrumentDialog's score slot 1 via UiStage
+        var invRt = new Runtime();
+        var invLayout = new System.Text.Json.Nodes.JsonObject
+        {
+            ["movie"] = "inv", ["stage"] = new System.Text.Json.Nodes.JsonObject { ["width"] = 800, ["height"] = 600 },
+            ["symbols"] = new System.Text.Json.Nodes.JsonObject(), ["root"] = new System.Text.Json.Nodes.JsonObject(),
+        };
+        var invP = new Player(invRt, invLayout);
+        var iface = invRt.NewNativeClass(UiStage.DragSlotInterface, null);
+        iface.IsInterface = true;
+        var slotCls = invRt.NewNativeClass("test.Slot", invRt.GetClass("flash.display.Sprite"), dynamic: true);
+        slotCls.Interfaces.Add(iface);
+        var evCls = invRt.NewNativeClass(UiStage.DragEventClass, invRt.GetClass("flash.events.Event"), dynamic: true);
+        invRt.SetProperty(evCls, Name.Public("DRAG_START"), "dragStart");
+        invRt.SetProperty(evCls, Name.Public("DRAG_END"), "dragEnd");
+        var bag = (AsSprite)slotCls.Construct();
+        bag.SetDynamic("binding", "InventoryDialog.2");
+        invP.Stage.addChild(bag);
+        var dragged = (AsSprite)invRt.GetClass("flash.display.Sprite").Construct();
+        invP.Stage.addChild(dragged);
+
+        var scoreSlot1 = (AsDisplayObject)p.Call(host.Child("m_playScorePage"), "getSlot", new object[] { 1 });
+        var b = scoreSlot1.getBounds(p.Stage);
+        double cx = b.x + b.width * 0.5, cy = b.y + b.height * 0.5;
+
+        var stage = new UiStage();
+        stage.Add(invP, () => (0, 0), () => 0);
+        stage.Add(p, () => (cx, cy), () => 1);
+
+        var sEv = (AsObject)evCls.Construct("dragStart", true, true);
+        sEv.SetDynamic("dragTarget", bag);
+        sEv.SetDynamic("dragSprite", dragged);
+        invP.Call(bag, "dispatchEvent", new object[] { sEv });
+
+        var drop = dragged.dropTarget;
+        Assert.That(drop, Is.Not.Null, "UiStage.DropTarget must find scoreSlot1 at its world bounds");
+        var eEv = (AsObject)evCls.Construct("dragEnd", true, true);
+        eEv.SetDynamic("dragTarget", bag);
+        eEv.SetDynamic("dropTarget", drop);
+        eEv.SetDynamic("dragSprite", dragged);
+        invP.Call(bag, "dispatchEvent", new object[] { eEv });
+
+        Assert.That(invRt.Errors, Is.Empty, string.Join("; ", invRt.Errors));
+        Assert.That(rt.Errors, Is.Empty, string.Join("; ", rt.Errors));
+        Assert.That(c.Scores[0]?.Uid, Is.EqualTo(901), "Cross-movie drag from InventoryDialog must fill PlayInstrumentDialog slot 1");
+    }
+
+    [Test, GameData]
     public void PlayInstrumentDialogScansKeyboardKeysOctavesAndResetsAfter5sIdle()
     {
         var (packs, src) = Data();
