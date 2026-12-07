@@ -398,6 +398,9 @@ public partial class TextNode
     const int MinWindowChars = 4000, MinWindowLines = 96;
 
     string engineText;                    // what the label was last given as its text
+
+    /// <summary>The label's text as it was last given (reading Label.Text copies it out of the engine on every call).</summary>
+    internal string EngineText => engineText;
     List<LayoutLine> windowLayout;        // the layout the window was cut from, and its line range [windowLo, windowHi)
     int windowLo, windowHi;
 

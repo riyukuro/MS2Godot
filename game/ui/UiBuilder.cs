@@ -314,6 +314,7 @@ public partial class TextNode : Node2D
         RasterScale = screen / ramp;
         var font = scope.Assets.FontFor((string)Def["fontClass"], Readable, Readable ? cached / ramp : 0);
         ScreenScale = asy;
+        labelText = engineText = scope.Assets.Str((string)Def["initial"] ?? "");
         Label = new Label
         {
             Position = new Vector2(Bounds.Position.X * asx, Bounds.Position.Y * asy),
@@ -322,7 +323,7 @@ public partial class TextNode : Node2D
             VerticalAlignment = VerticalAlignment.Top, ClipText = false, MouseFilter = Control.MouseFilterEnum.Ignore,
             AutowrapMode = (bool)(Def["wordWrap"] ?? false) ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off,
             LabelSettings = new LabelSettings { Font = font, FontSize = (int)ramp, FontColor = UiBuilder.ParseColor((string)Def["color"], Colors.Black) },
-            Scale = new Vector2(RasterScale / asx, RasterScale / asy), Text = scope.Assets.Str((string)Def["initial"] ?? ""),
+            Scale = new Vector2(RasterScale / asx, RasterScale / asy), Text = engineText,
         };
         // label sits in unscaled units: position uses the scaled rect, the node scale cancels the accumulated scale
         // Scaleform puts the first baseline at the text rect top (field less its 2 px gutter) plus the line's font ascent
@@ -647,7 +648,7 @@ public partial class TextNode : Node2D
 
     /// <summary>The label's text, kept here: reading Label.Text copies the whole text out of the engine on every call, and the
     /// layout reads it per call (only <see cref="Text"/> and <see cref="SetHtml"/> set it).</summary>
-    string LabelText => labelText ??= Label.Text;
+    string LabelText => labelText ??= Label.Text;   // set from the initial text in the constructor
     string labelText;
 
     /// <summary>

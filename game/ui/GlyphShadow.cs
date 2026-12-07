@@ -43,7 +43,7 @@ public partial class GlyphShadow : Node2D
         drawn.Clear();
         var label = text.Label;
         var ls = label.LabelSettings;
-        if (ls?.Font == null || string.IsNullOrEmpty(label.Text) || color.A <= 0) return;
+        if (ls?.Font == null || string.IsNullOrEmpty(text.EngineText) || color.A <= 0) return;
         var font = ls.Font;
         var lines = text.ShownLines();
         bool placed = false;
