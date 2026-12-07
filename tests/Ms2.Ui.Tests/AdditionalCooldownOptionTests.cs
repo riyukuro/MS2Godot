@@ -71,4 +71,21 @@ public class AdditionalCooldownOptionTests
         Assert.That(row, Is.Not.Null);
         Assert.That((row.InvokeSkillId, row.InvokeTypes, row.InvokeValues), Is.EqualTo((11100062u, new[] { 1002 }, new[] { 4 })));
     }
+
+    /// <summary>InvokeEffectOption::HasAmount (@0x140267120, unit_140267090_gaugestate.cpp:58-61): an amount counts past
+    /// std::numeric_limits&lt;float&gt;::epsilon() (FLT_EPSILON, 1.1920929e-7), not past the smallest subnormal: a second
+    /// buff with a negative count and an amount of 1e-8 adds nothing.</summary>
+    [Test]
+    public void ASecondOptionNeedsAnAmountPastFltEpsilon()
+    {
+        var lv1 = new AdditionalLevelData { InvokeSkillId = 100, InvokeTypes = new[] { 0x3ea }, InvokeValues = new[] { 5 }, InvokeRates = new[] { 0f } };
+        var lv2 = new AdditionalLevelData { InvokeSkillId = 100, InvokeTypes = new[] { 0x3ea }, InvokeValues = new[] { -2 }, InvokeRates = new[] { 1e-8f } };
+        var lv3 = new AdditionalLevelData { InvokeSkillId = 100, InvokeTypes = new[] { 0x3ea }, InvokeValues = new[] { -1 }, InvokeRates = new[] { 2e-7f } };
+        var list = new AdditionalBuffList((id, _) => id == 1 ? lv1 : id == 2 ? lv2 : id == 3 ? lv3 : null);
+        list.Apply(new BuffPacket(BuffPacket.Add, 1, 1, 1, 0, new BuffState(0, 1000, 1, 1, 1, 1), 0));
+        list.Apply(new BuffPacket(BuffPacket.Add, 1, 2, 1, 0, new BuffState(0, 1000, 2, 1, 1, 1), 0));
+        Assert.That(list.SkillInvokeOption(0x3ea, 100, 0, out _), Is.EqualTo(5), "1e-8 is not past FLT_EPSILON");
+        list.Apply(new BuffPacket(BuffPacket.Add, 1, 3, 1, 0, new BuffState(0, 1000, 3, 1, 1, 1), 0));
+        Assert.That(list.SkillInvokeOption(0x3ea, 100, 0, out _), Is.EqualTo(4), "2e-7 is");
+    }
 }

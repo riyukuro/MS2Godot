@@ -528,6 +528,10 @@ public sealed class AdditionalBuffList
         return rate;
     }
 
+    /// <summary>std::numeric_limits&lt;float&gt;::epsilon() of InvokeEffectOption::HasAmount (@0x140267120,
+    /// unit_140267090_gaugestate.cpp:60), FLT_EPSILON; C#'s float.Epsilon is the smallest subnormal instead.</summary>
+    const float FltEpsilon = 1.1920929e-7f;
+
     /// <summary>
     /// The skill stat option <paramref name="type"/> of <paramref name="skillId"/> (in skill group <paramref name="skillGroupId"/>)
     /// as CEquipment::FUN_1411e1250 / FUN_1411e13e0 (equipment.cpp:751, :770) read it from the stats
@@ -563,7 +567,7 @@ public sealed class AdditionalBuffList
                 int c = (i < lv.InvokeValues.Length ? lv.InvokeValues[i] : 0) * b.OverlapCount;
                 float r = (i < lv.InvokeRates.Length ? lv.InvokeRates[i] : 0f) * b.OverlapCount;
                 if (!set) { count = c; amount = r; set = true; }
-                else if (c > 0 || r > float.Epsilon) { count += c; amount += r; }
+                else if (c > 0 || r > FltEpsilon) { count += c; amount += r; }   // HasCount || HasAmount
             }
         }
         return count;
