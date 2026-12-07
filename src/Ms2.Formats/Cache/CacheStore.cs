@@ -136,10 +136,10 @@ public sealed class CacheStore
         }
     }
 
-    /// <summary>The number of listings <see cref="Write"/> made of folder <paramref name="dir"/> (one per process).</summary>
     /// <summary>Test hook: listed paths compare with the given comparer (a case-insensitive file system), listings made so far forgotten.</summary>
     internal static void UseListedPathComparer(StringComparer c) => Listing.UseComparer(c);
 
+    /// <summary>The number of listings <see cref="Write"/> made of folder <paramref name="dir"/> (one per process).</summary>
     public static int Listings(string dir) => Listing.Made.TryGetValue(Listing.DirKey(dir), out int n) ? n : 0;
 
     /// <summary>
