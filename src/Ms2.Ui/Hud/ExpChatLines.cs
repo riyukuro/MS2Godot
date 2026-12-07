@@ -24,14 +24,17 @@ public static class ExpChatLines
     /// 0x443, 0x444 and 0x445 their s_msg_take_*_exp keys; 3004 and 3007 s_msg_take_exp (0x2bd) with the notice; any other
     /// s_msg_take_exp. Then s_msg_take_event_additional when the packet's flag is set, and s_msg_take_rest_exp when the
     /// rest exp before the packet was above 0.
-    /// STILL-OPEN: the PC cafe suffix s_msg_take_pcbang (0x2c5) of types 0x15 and 0xea61 (FUN_140475e80 of the type, the
-    /// PC's FUN_141658fa0 flags against the client constant at +0x5910) is not ported, as for the meso line.
+    /// Between the two suffixes: the PC cafe text (common string 0x2c5, s_msg_take_pcbang, appended as it is) for types 0x15 and
+    /// 0xea61 (FUN_140475e80 lists them among its types) while the local PC's PC cafe flags (FUN_141658fa0) hold the exp bit (the
+    /// client constant PCBangAdditionalEffectExp, +0x5910; see <see cref="PcBangEffect"/>). The suffix order is event additional,
+    /// PC cafe, rest.
     /// </summary>
     /// <param name="common">GetStringCommon(id).</param>
     /// <param name="commonByKey">GetStringByKey(key).</param>
     /// <param name="fieldName">CStringTable::FUN_141811980(3, GetFieldId()).</param>
+    /// <param name="pcBangExp">The local PC's PC cafe exp flag (<see cref="PcBangEffect.HasExpBonus"/>).</param>
     public static Lines Compose(long amount, int type, bool rested, bool additional, Func<int, string> common,
-        Func<string, string> commonByKey, Func<string> fieldName)
+        Func<string, string> commonByKey, Func<string> fieldName, bool pcBangExp = false)
     {
         string num = AchieveTexts.Group(amount);
         string a, b = "";
@@ -70,15 +73,19 @@ public static class ExpChatLines
                 break;
         }
         if (additional) a += commonByKey("s_msg_take_event_additional");
+        if (pcBangExp && type is 0x15 or 0xea61) a += common(0x2c5);
         if (rested) a += commonByKey("s_msg_take_rest_exp");
         return new Lines(a, b, notify);
     }
 
     /// <summary>
     /// FUN_1413610f0 (@0x1413610f0, :206): s_msg_take_adventure_level_exp of the grouped amount, kind 8.
-    /// STILL-OPEN: the s_msg_take_event_additional suffix while the game rule's GetAdventureLevelBonusExpRate is not 0; the
-    /// AdventureLevelBonusExpRate game event is read past (GameEvent.cs) and not kept, so the suffix never shows.
+    /// While the game rule's GetAdventureLevelBonusExpRate is not 0 (a running AdventureLevelBonusExpRate game event,
+    /// <see cref="DungeonRoomEventValues.AdventureLevelBonusExpRate"/>) s_msg_take_event_additional follows.
     /// </summary>
-    public static string Adventure(long amount, Func<string, string> commonByKey) =>
-        ClientFormat.Format(commonByKey("s_msg_take_adventure_level_exp"), AchieveTexts.Group(amount));
+    public static string Adventure(long amount, Func<string, string> commonByKey, int bonusRate = 0)
+    {
+        string text = ClientFormat.Format(commonByKey("s_msg_take_adventure_level_exp"), AchieveTexts.Group(amount));
+        return bonusRate != 0 ? text + commonByKey("s_msg_take_event_additional") : text;
+    }
 }

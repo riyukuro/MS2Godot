@@ -84,12 +84,15 @@ public class ProfileTests {
         Assert.Throws<KeyNotFoundException>(() => p.Number(Inbound.DataPatch));
         Assert.Throws<KeyNotFoundException>(() => p.Number(Inbound.UserChatItemLink));
         Assert.Throws<KeyNotFoundException>(() => p.Number(Inbound.UserSkinColor));   // STILL-OPEN: the GMS2 number is not recovered
-        Assert.Throws<KeyNotFoundException>(() => p.Number(Inbound.AdventurerBar));   // STILL-OPEN: the GMS2 number is not recovered
+        // the GMS2 client's CSceneStateGame switch (@0x140c0814f) sends 0x33 to @0x140c0927e: an i32 into the global, game menu dialog 0x4e28 refreshed
+        Assert.That(p.Number(Inbound.AdventurerBar), Is.EqualTo((ushort) 0x33));
+        Assert.That(p.Is(0x33, Inbound.AdventurerBar), Is.True);
+        Assert.That(ProtocolProfile.Kms2525.Number(Inbound.AdventurerBar), Is.EqualTo((ushort) 0x32));
         Assert.Throws<KeyNotFoundException>(() => p.Number(Inbound.HomeBlock));   // the GMS2 client's handler switch ends at 0x131
         Assert.Throws<KeyNotFoundException>(() => p.Number(Outbound.PersonalInfoAgreement));
         // every other member is mapped, and the numbers stay unique per direction
         // (the failure message names the members to add a row for in Gms2Opcodes.cs)
-        Assert.That(Enum.GetValues<Inbound>().Where(o => o is not (Inbound.DataPatch or Inbound.UserChatItemLink or Inbound.UserSkinColor or Inbound.AdventurerBar or Inbound.NpcSkillSpread or Inbound.TermTag or Inbound.HomeBlock) && !TryNumber(p, o)).Select(o => "Inbound." + o), Is.Empty, "no GMS2 number for");
+        Assert.That(Enum.GetValues<Inbound>().Where(o => o is not (Inbound.DataPatch or Inbound.UserChatItemLink or Inbound.UserSkinColor or Inbound.NpcSkillSpread or Inbound.TermTag or Inbound.HomeBlock) && !TryNumber(p, o)).Select(o => "Inbound." + o), Is.Empty, "no GMS2 number for");
         Assert.That(Enum.GetValues<Outbound>().Where(o => o is not (Outbound.PersonalInfoAgreement or Outbound.ItemCompare) && !TryNumber(p, o)).Select(o => "Outbound." + o), Is.Empty, "no GMS2 number for");
     }
 

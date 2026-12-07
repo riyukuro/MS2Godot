@@ -225,6 +225,10 @@ public sealed record DungeonEnterTimeLimitEvent(int Id, IReadOnlyList<DungeonEnt
 /// (m_d0) OnStart (:4583) adds to CGameEventValueDungeonHelperBonus and vfunc_6 (:4587) takes off again.</summary>
 public sealed record DungeonHelperBonusEvent(int Id, int Bonus);
 
+/// <summary>One GameEventAdventureLevelBonusExpRate (commonfiles/gameevent.cpp:5876-5895, vfunc_4 @0x1403d1890: the event id, i32 rate in
+/// ten-thousandths): OnStart gives it to CGameRule::SetAdventureLevelBonusExpRate, vfunc_6 takes it back.</summary>
+public sealed record AdventureLevelBonusExpRateEvent(int Id, int Rate);
+
 /// <summary>One GameEventLevelUpPackage (vfunc_4 @0x1403c4350, commonfiles/gameevent.cpp:2577-2582): the event id, the level up
 /// package's number (m_d0, OnStart @0x1403c4260 gives it to CGameRule::SetLevelUpPackage, which keeps it as m_b40) and the
 /// comma separated ids of the package's quests (m_d8; SetLevelUpPackage @0x14047c740 splits it into m_b48). vfunc_6 clears both.</summary>
@@ -584,15 +588,21 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             // (:1952), GuildSkillSale (:3218), GuildPersonalSkillSale (:3264), GuildExp (:3318), GuildFund (:3364),
             // GuildCoin (:3410), UGCMapContractSale (:3648), UGCMapExtensionSale (:3694),
             // PetBattleExp (:4103), PetComposeSale (:4149), StarShop (:4997),
-            // AdventureLevelBonusExpRate (:5876), SalePetCrystal (:6621), ArcadeOpen (:6692, ArcadeOpenContext::Read)
+            // SalePetCrystal (:6621), ArcadeOpen (:6692, ArcadeOpenContext::Read)
             case "LobbyMap": case "CharacterCountRestricted": case "ItemBuff": case "SaleEnchant": case "UGCMapSaleCoupon":
             case "SaleGemStoneUpgrade":
             case "SaleUGCDesign": case "GuildSkillSale": case "GuildPersonalSkillSale": case "GuildExp": case "GuildFund":
             case "GuildCoin": case "UGCMapContractSale": case "UGCMapExtensionSale":
             case "PetBattleExp": case "PetComposeSale": case "StarShop":
-            case "AdventureLevelBonusExpRate": case "SalePetCrystal": case "ArcadeOpen":
+            case "SalePetCrystal": case "ArcadeOpen":
                 r.ReadInt(); r.ReadInt();
                 return true;
+            case "AdventureLevelBonusExpRate":   // :5876-5895 (vfunc_4 @0x1403d1890): id, I rate
+            {
+                int id = r.ReadInt();
+                dungeonRoom?.Add(new AdventureLevelBonusExpRateEvent(id, r.ReadInt()));
+                return true;
+            }
             case "FindDungeonHelperBonus":   // :4599-4603: id, I
             {
                 int id = r.ReadInt();

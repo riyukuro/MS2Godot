@@ -421,6 +421,21 @@ public class GameEventPacketTests
     }
 
     [Test]
+    public void AnAdventureLevelBonusExpRateKeepsItsRate()
+    {
+        // GameEventAdventureLevelBonusExpRate::vfunc_4 (@0x1403d1890, gameevent.cpp:5887-5892): the event id, i32 rate
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(1); w.WriteInt(2);
+            w.WriteUnicodeString("AdventureLevelBonusExpRate"); w.WriteInt(90); w.WriteInt(5000);
+            w.WriteUnicodeString("MasteryReduce"); w.WriteInt(50); w.WriteInt(20000);
+        }));
+        Assert.That(m.Truncated, Is.False);
+        Assert.That(m.DungeonRoomEvents, Is.EqualTo(new object[] { new AdventureLevelBonusExpRateEvent(90, 5000) }));
+        Assert.That(m.MasteryReduceEvents, Is.EqualTo(new[] { new MasteryReduceEvent(50, 20000) }), "the next entry is read after it");
+    }
+
+    [Test]
     public void ADungeonBonusRewardKeepsItsContext()
     {
         // GameEventDungeonBonusReward::vfunc_4 (gameevent.cpp:1019-1030) -> DungeonBonusRewardCtx::Read (gameeventcontext.cpp:775-783):

@@ -19,6 +19,8 @@ namespace Ms2.Ui;
 /// <see cref="EventBoxIds"/> reads the custom drop boxes (FUN_14047b300).</item>
 /// <item>GameEventFindDungeonHelperBonus (gameevent.cpp:4560-4603) adds its bonus to CGameEventValueDungeonHelperBonus (Add @0x140424c80,
 /// gameeventvalue.cpp:814) and vfunc_6 takes it off (Sub @0x140424cd0, :821); GetBonus (@0x140424d20, :828) is the sum.</item>
+/// <item>GameEventAdventureLevelBonusExpRate (gameevent.cpp:5876-5895) sets its rate in CGameRule's rate map (SetAdventureLevelBonusExpRate
+/// @0x140476930) and vfunc_6 takes it back (@0x1404769a0); <see cref="AdventureLevelBonusExpRate"/> is the largest.</item>
 /// </list>
 /// None of the three has a Cli class (client/ms2/gameeventcli.cpp), so nothing refreshes the open window when they change: the panel
 /// reads them on its next refresh, as the client does.
@@ -31,6 +33,7 @@ public sealed class DungeonRoomEventValues
     readonly Dictionary<string, (long Begin, long End)> periods = new();
     readonly Dictionary<int, string> periodTags = new();     // the tag each open period event holds (empty when Add refused it)
     int helperBonus;
+    readonly Dictionary<int, int> adventureRates = new();   // CGameRule m_108: event id -> rate, key 0
     readonly List<DungeonBonusRewardEvent> bonusRewards = new();    // CGameRule m_3b8 / m_3c8 contexts, in event order
 
     /// <summary>CGameRule::GetEventTimeLimitDungeonRanges(dungeonId) (@0x14047a1b0): the room's day-time ranges, in insertion order
@@ -48,6 +51,11 @@ public sealed class DungeonRoomEventValues
 
     /// <summary>CGameEventValueDungeonHelperBonus::GetBonus (@0x140424d20): the sum of the running events' bonuses.</summary>
     public int HelperBonus => helperBonus;
+
+    /// <summary>CGameRule::GetAdventureLevelBonusExpRate (@0x140476ad0): the largest rate of the running
+    /// GameEventAdventureLevelBonusExpRate events (Unk_GameRuleRateMap::Recompute keeps the largest), 0 with none. FUN_1413610f0 appends
+    /// s_msg_take_event_additional to the adventure exp chat line while it is not 0.</summary>
+    public int AdventureLevelBonusExpRate => adventureRates.Count == 0 ? 0 : adventureRates.Values.Max();
 
     /// <summary>CGameRule::FUN_14047b300(dungeonId, group, out) (@0x14047b300, gamerule.cpp:1828-1848): the custom drop boxes of the
     /// bonus reward contexts held for the group (a context joins the group map only with a group type but 0, AddDungeonBonusReward
@@ -108,6 +116,7 @@ public sealed class DungeonRoomEventValues
         DungeonEnterTimeLimitEvent t => t.Id,
         DungeonHelperBonusEvent b => b.Id,
         DungeonBonusRewardEvent d => d.Id,
+        AdventureLevelBonusExpRateEvent a => a.Id,
         _ => 0,
     };
 
@@ -130,6 +139,9 @@ public sealed class DungeonRoomEventValues
             case DungeonBonusRewardEvent d:
                 bonusRewards.Add(d);
                 break;
+            case AdventureLevelBonusExpRateEvent a:
+                adventureRates[a.Id] = a.Rate;     // SetAdventureLevelBonusExpRate (@0x140476930)
+                break;
         }
     }
 
@@ -148,6 +160,9 @@ public sealed class DungeonRoomEventValues
                 break;
             case DungeonBonusRewardEvent d:
                 bonusRewards.Remove(d);
+                break;
+            case AdventureLevelBonusExpRateEvent a:
+                adventureRates.Remove(a.Id);       // RemoveAdventureLevelBonusExpRate (@0x1404769a0)
                 break;
         }
     }

@@ -37,7 +37,9 @@ public partial class HudScene
     void ExpLines(long amount, int type, bool rested, bool additional, int fieldId)
     {
         var t = hudModel.Tables;
-        var l = ExpChatLines.Compose(amount, type, rested, additional, t.Common, key => t.Common(key) ?? "", () => t.StringTableText(3, fieldId));
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        var l = ExpChatLines.Compose(amount, type, rested, additional, t.Common, key => t.Common(key) ?? "", () => t.StringTableText(3, fieldId),
+            PcBangEffect.HasExpBonus(live?.OwnBuffList));
         if (l.Notify) EnsureRewardNotify().ShowExp(amount, 0);
         ChatLog.AddSystemLine(l.Line, ExpChatLines.ExpKind);
         ChatLog.AddSystemLine(l.Second, TalkKind.SystemNotice);
@@ -122,7 +124,8 @@ public partial class HudScene
 
     /// <summary>OnPrestige kind 1 (scenestategame.cpp:8825): FUN_1413610f0's chat line, kind 8.</summary>
     void AdventureExpLine(long gain) =>
-        ChatLog.AddSystemLine(ExpChatLines.Adventure(gain, key => hudModel.Tables.Common(key) ?? ""), ExpChatLines.ExpKind);
+        ChatLog.AddSystemLine(ExpChatLines.Adventure(gain, key => hudModel.Tables.Common(key) ?? "",
+            Ms2Godot.Net.LiveSession.Instance?.DungeonRoomEvents.AdventureLevelBonusExpRate ?? 0), ExpChatLines.ExpKind);
 
     /// <summary>FUN_141938ae0 (uigamemenudialog.cpp:1380-1394) for the adventure level: 0x4f87 and 0x4f67 count the rewards
     /// not claimed up to the PC's adventure level (CountUnclaimedRewards); 0x4f67 adds the open dialog's

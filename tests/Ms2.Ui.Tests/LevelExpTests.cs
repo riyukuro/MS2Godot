@@ -68,8 +68,47 @@ public class LevelExpTests
     }
 
     [Test]
-    public void AdventureExpLine() =>
+    public void AdventureExpLine()
+    {
         Assert.That(ExpChatLines.Adventure(1234567, Key), Is.EqualTo("s_msg_take_adventure_level_exp:1,234,567"));
+        // FUN_1413610f0 :210: a running bonus rate appends s_msg_take_event_additional
+        Assert.That(ExpChatLines.Adventure(1234567, Key, 500), Is.EqualTo("s_msg_take_adventure_level_exp:1,234,567s_msg_take_event_additional:{0}"));
+    }
+
+    [Test]
+    public void PcCafeSuffixIsBetweenTheEventAndTheRestSuffix()
+    {
+        // :188-196: types 0x15 and 0xea61 with the PC cafe exp flag add common string 0x2c5 as it is
+        string Line(int type, bool pcBang) => ExpChatLines.Compose(12345, type, true, true, Common, Key, () => "Field", pcBang).Line;
+        Assert.That(Line(0x15, true), Is.EqualTo("2bd:12,345s_msg_take_event_additional:{0}2c5:{0}s_msg_take_rest_exp:{0}"));
+        Assert.That(Line(0xea61, true), Is.EqualTo("2bd:12,345s_msg_take_event_additional:{0}2c5:{0}s_msg_take_rest_exp:{0}"));
+        Assert.That(Line(0x15, false), Is.EqualTo("2bd:12,345s_msg_take_event_additional:{0}s_msg_take_rest_exp:{0}"), "no flag");
+        Assert.That(Line(0, true), Is.EqualTo("2bd:12,345s_msg_take_event_additional:{0}s_msg_take_rest_exp:{0}"), "another type");
+        Assert.That(Line(0xea62, true), Does.Not.Contain("2c5"));
+    }
+
+    [Test]
+    public void ThePcCafeFlagsFollowTheEffectsSpecialAbilities()
+    {
+        // OnPCBangEffectAdded (additionalcli_2.cpp:1294-1305): effect 100000006 whose level data has special ability 1 (exp) / 2 (meso)
+        AdditionalLevelData Level(uint id, ushort level) => id switch
+        {
+            PcBangEffect.EffectId => new AdditionalLevelData { Level = 1, SpecialAbilities = new Dictionary<int, int> { [1] = 5 } },
+            100000007 => new AdditionalLevelData { Level = 1, SpecialAbilities = new Dictionary<int, int> { [1] = 5, [2] = 5 } },
+            _ => null,
+        };
+        BuffPacket Add(int key, uint id) => new(BuffPacket.Add, 5, key, 5, 0, new BuffState(0, 6000, id, 1, 1, 1), 0);
+        var list = new AdditionalBuffList(Level);
+        Assert.That(PcBangEffect.HasExpBonus(list), Is.False);
+        Assert.That(PcBangEffect.HasExpBonus(null), Is.False);
+        list.Apply(Add(1, 100000007));
+        Assert.That(PcBangEffect.HasExpBonus(list), Is.False, "another effect with the same abilities");
+        list.Apply(Add(2, PcBangEffect.EffectId));
+        Assert.That(PcBangEffect.HasExpBonus(list), Is.True);
+        Assert.That(PcBangEffect.HasMesoBonus(list), Is.False, "no meso ability on the effect");
+        list.Apply(new BuffPacket(BuffPacket.Remove, 5, 2, 5, 0, null, null));
+        Assert.That(PcBangEffect.HasExpBonus(list), Is.False, "OnPCBangEffectRemoved");
+    }
 
     [Test]
     public void SkillPointNoticeFromLevel10UpToTheHigherLimit()

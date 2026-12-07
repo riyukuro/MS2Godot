@@ -54,6 +54,22 @@ public class DungeonRoomEventValuesTests
     }
 
     [Test]
+    public void TheAdventureBonusRateIsTheLargestRunningRate()
+    {
+        // SetAdventureLevelBonusExpRate / RemoveAdventureLevelBonusExpRate (@0x140476930, @0x1404769a0): Unk_GameRuleRateMap keeps the largest
+        var v = new DungeonRoomEventValues();
+        Assert.That(v.AdventureLevelBonusExpRate, Is.EqualTo(0));
+        v.Apply(Events(1, new AdventureLevelBonusExpRateEvent(7, 500), new AdventureLevelBonusExpRateEvent(8, 900)));
+        Assert.That(v.AdventureLevelBonusExpRate, Is.EqualTo(900));
+        v.Apply(Events(3, new AdventureLevelBonusExpRateEvent(8, 100)));
+        Assert.That(v.AdventureLevelBonusExpRate, Is.EqualTo(500));
+        v.Apply(Removed(7));
+        Assert.That(v.AdventureLevelBonusExpRate, Is.EqualTo(100));
+        v.Clear();
+        Assert.That(v.AdventureLevelBonusExpRate, Is.EqualTo(0));
+    }
+
+    [Test]
     public void TheHelperBonusIsTheSumOfTheRunningEvents()
     {
         var v = new DungeonRoomEventValues();

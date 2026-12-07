@@ -4,8 +4,11 @@ namespace Ms2.Net;
 /// The GMS2 opcode numbers (client version 12), keyed by the same Inbound / Outbound members the KMS2 profile uses. Source: the
 /// Maple2 upstream server's SendOp table (server to client, our Inbound) and RecvOp table (client to server, our Outbound),
 /// Maple2.Server.Core/Constants. A member upstream has no row for stays unmapped, so the profile throws KeyNotFoundException for it
-/// exactly as for any unknown op: Inbound.DataPatch, Inbound.UserChatItemLink, Inbound.UserSkinColor, Inbound.AdventurerBar, Inbound.NpcSkillSpread, Inbound.TermTag, Inbound.HomeBlock, Outbound.PersonalInfoAgreement and Outbound.ItemCompare.
+/// exactly as for any unknown op: Inbound.DataPatch, Inbound.UserChatItemLink, Inbound.UserSkinColor, Inbound.NpcSkillSpread, Inbound.TermTag, Inbound.HomeBlock, Outbound.PersonalInfoAgreement and Outbound.ItemCompare.
 /// TermTag and ItemCompare are absent from the GMS2 client itself as well: it has no TermTagManagerCli and no UIItemCreateDialog class.
+/// AdventurerBar is not in upstream's table but the GMS2 client has it: the CSceneStateGame switch (@0x140c0814f, opcode - 9 through the
+/// byte table at RVA 0xc0c340 and the jump table at RVA 0xc0c04c of GMS2_64's maplestory2.exe) sends 0x33 to @0x140c0927e, which reads an i32
+/// into the global at 0x14210e2c0, finds the game menu dialog 0x4e28 and refreshes it (KMS2 OnAdventurerBar, scenestategame.cpp:4082).
 /// HomeBlock has no GMS2 handler: the GMS2 CSceneStateGame switch (0x140c0814f, eax-9 against 0x128) ends at 0x131, so the KMS 0x138
 /// with the +2 shift lands past it and the client drops the packet.
 /// </summary>
@@ -124,6 +127,7 @@ static class Gms2Opcodes {
         [Inbound.Stat] = 0x2F,
         [Inbound.UserBattle] = 0x30,
         [Inbound.Beauty] = 0x32,
+        [Inbound.AdventurerBar] = 0x33,   // CSceneStateGame switch case 0x33 @0x140c0927e (GMS2_64), see the class comment
         [Inbound.RevivalConfirm] = 0x34,
         [Inbound.Revival] = 0x35,
         [Inbound.RevivalCount] = 0x36,
