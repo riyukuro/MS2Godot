@@ -146,7 +146,7 @@ public abstract record PartyMessage(int Mode) {
             case 0x14: return new PartyNotice(r.ReadUnicodeString(), r.ReadUnicodeString(), r.ReadUnicodeString());   // OnPartyNotice @0x14162e5d0
             case 0x15: { var text = StringIdText.Read(r); return new PartyNoticeWithSound(text, r.ReadUnicodeString()); }   // OnPartyNoticeWithSound @0x14162e730
             case 0x1e: { int kind = r.ReadByte(); bool registered = r.ReadBool(); bool announce = r.ReadBool(); return new PartyDungeonMatchRegister(kind, registered, announce, r.ReadByte()); }   // OnPartyDungeonMatchRegister @0x14162ea90
-            case 0x1f: return new PartyDungeonMatchConfirm();                                              // OnPartyDungeonMatchConfirm @0x14162ed60: no body is read
+            case 0x1f: return new PartyDungeonMatchConfirm(profile.IsGms2 ? r.ReadLong() : 0);           // OnPartyDungeonMatchConfirm @0x14162ed60: no body on KMS; GMS2 reads an i64
             case 0x23: return new PartyExpireTimer(r.ReadLong());                                          // FUN_14162ee10 @0x14162ee10
             case 0x25: { long id = r.ReadLong(); string name = r.ReadUnicodeString(); return new PartyChatNotice(id, name, StringIdText.Read(r)); }   // FUN_14162ee70 @0x14162ee70
             case 0x28: return new PartyFindDungeonCooldown(r.ReadInt());                                   // OnPartyFindDungeonCooldown @0x1416302f0
@@ -292,8 +292,12 @@ public sealed record PartyNoticeWithSound(StringIdText Text, string Sound) : Par
 /// <summary>Mode 0x1e, OnPartyDungeonMatchRegister @0x14162ea90 (partymanager.cpp:1318): u8 dungeon group, bool registered, bool announce,
 /// then the search bits (Unk_PartyBits, one u8) that replace the kept ones.</summary>
 public sealed record PartyDungeonMatchRegister(int Group, bool Registered, bool Announce, int SearchBits) : PartyMessage(0x1e);
-/// <summary>Mode 0x1f, OnPartyDungeonMatchConfirm @0x14162ed60 (partymanager.cpp:1342): no body; the client opens the confirm box.</summary>
-public sealed record PartyDungeonMatchConfirm() : PartyMessage(0x1f);
+/// <summary>Mode 0x1f, OnPartyDungeonMatchConfirm @0x14162ed60 (partymanager.cpp:1342): no body; the client opens the confirm box.
+/// The GMS2 client's mode 0x1f (OnParty @0x140b86ae0, the read at 0x140b874e7) reads an i64 first, then opens the same box
+/// (s_party_match_dungeon, the answer 0x140b8d2f0 sends RoomDungeon mode 3 with 0) and hands the value to 0x140340eb0, which keeps it
+/// formatted "%I64u" in a string member of the box (+0x228, not the KMS box's extra at +0x58). STILL-OPEN: what the GMS2 box shows
+/// with it; <see cref="LimitTime"/> is only kept.</summary>
+public sealed record PartyDungeonMatchConfirm(long LimitTime = 0) : PartyMessage(0x1f);
 /// <summary>Mode 0x23, FUN_14162ee10 @0x14162ee10 (partymanager.cpp:1349): i64 that CMyCharacter::SetExpireAndUpdateTimer takes.</summary>
 public sealed record PartyExpireTimer(long Value) : PartyMessage(0x23);
 /// <summary>Mode 0x25, FUN_14162ee70 @0x14162ee70 (partymanager.cpp:1357): i64 sender id, the sender's name, a string-id text; a chat

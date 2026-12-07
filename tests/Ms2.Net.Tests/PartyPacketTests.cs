@@ -183,6 +183,15 @@ public class PartyPacketTests {
     }
 
     [Test]
+    public void TheGms2MatchConfirmReadsItsValue() {
+        // The GMS2 client's OnParty mode 0x1f reads an i64 (vtable +0x20 at 0x140b874e7) before it opens the box.
+        var r = new ByteReader(Body(w => { w.WriteByte(0x1f); w.WriteLong(0x0123456789L); }));
+        Assert.That(PartyMessage.Read(r, ProtocolProfile.Gms2), Is.EqualTo(new PartyDungeonMatchConfirm(0x0123456789L)));
+        Assert.That(r.Available, Is.Zero);
+        Assert.Throws<PacketLayoutException>(() => PartyMessage.Read(new ByteReader(Body(w => w.WriteByte(0x1f))), ProtocolProfile.Gms2));
+    }
+
+    [Test]
     public void TheShortDungeonAndNoticeModesRead() {
         Assert.That(Read(Body(w => { w.WriteByte(0x23); w.WriteLong(0x1234567890L); })), Is.EqualTo(new PartyExpireTimer(0x1234567890L)));
         Assert.That(Read(Body(w => { w.WriteByte(0x28); w.WriteInt(4500); })), Is.EqualTo(new PartyFindDungeonCooldown(4500)));
