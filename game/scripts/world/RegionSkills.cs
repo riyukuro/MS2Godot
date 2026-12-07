@@ -445,6 +445,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
             if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeBeam && (actor == null || !BeamEffect.Makes(all, part, points))) continue;
             if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeVibrate && !CameraShakes.Makes(all, part, owner)) continue;
             if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeChaosLight && (actor == null || part.ChaosLight == null)) continue;
+            if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeTextureOverride && !Ms2.Formats.World.EffectTextureOverride.Makes(part, actor != null)) continue;
             made++;
         }
         if (made == 0 && all.Count > 0) return null;
@@ -496,6 +497,16 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
                 if (ChaosLightEffect.Make(part, actor) is not { } cl) continue;
                 actor.AddChild(cl);
                 if (keep) nodes.Add(cl);
+                if (keep && part.Loop) looping.Add(handle);
+                Spawned++;
+                continue;
+            }
+            if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeTextureOverride)
+            {
+                // the texture on the actor's character meshes (TextureOverrideEffect::vfunc_3 @0x14184b840: none without an owner)
+                if (TextureOverrideEffect.Make(part, actor, builder) is not { } to) continue;
+                actor.AddChild(to);
+                if (keep) nodes.Add(to);
                 if (keep && part.Loop) looping.Add(handle);
                 Spawned++;
                 continue;

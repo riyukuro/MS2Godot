@@ -187,6 +187,10 @@ public sealed class EffectPart
     public EffectScreenMaskParam ScreenMask;
     /// <summary>A status part's category (statuseffectparam.cpp:101-105); null for other parts.</summary>
     public string StatusCategory;
+    /// <summary>A textureoverride part's "texturepath" (TextureOverrideEffectParam::vfunc_1 @0x14184b590,
+    /// textureoverrideeffectparam.cpp:61-65; relative to the resource root, see <see cref="EffectTextureOverride"/>); null for
+    /// other parts.</summary>
+    public string OverrideTexture;
     /// <summary>type="weather" fallType: the sky object WeatherEffect::vfunc_4 hands CEffectService::SetSkyObject
     /// (0 clear, 1 snow, 2 heavy snow, 3 rain, 4 heavy rain, 5 sandstorm, 6 cherry blossom, 7 leaf fall).</summary>
     public int FallType;
@@ -312,6 +316,7 @@ public sealed class EffectTable
                 p.VibrateDampingTime = F((string)e.Attribute("dampingTime"));
             }
             else if (p.TypeId == EffectSkipTable.TypeScreenMasking) p.ScreenMask = EffectScreenMaskParam.Read(e);
+            else if (p.TypeId == EffectSkipTable.TypeTextureOverride) p.OverrideTexture = (string)e.Attribute("texturepath") ?? "";
             else if (p.TypeId == EffectSkipTable.TypeStatus) p.StatusCategory = (string)e.Attribute("category") ?? "";   // CStatusEffectParam::vfunc_1 @0x1418010a0
             if (e.Element("attachInfo") is { } a)
             {

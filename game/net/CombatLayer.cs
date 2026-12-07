@@ -202,6 +202,13 @@ void fragment() {
                 else EffectsNotNif++;
                 continue;
             }
+            if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeTextureOverride)
+            {
+                // the texture on the actor's character meshes (TextureOverrideEffect::vfunc_3 @0x14184b840: none without an owner)
+                if (TextureOverrideEffect.Make(part, actor, mb) is { } to) actor.AddChild(to);
+                else EffectsNotNif++;
+                continue;
+            }
             if (part.Type != "nif" || string.IsNullOrEmpty(part.FilePath)) { EffectsNotNif++; continue; }
             // lodSkipLevel above the effect step: the part is not made (CNifEffect::vfunc_3, nifeffectparam.cpp:768-771)
             if (Ms2.Formats.World.EffectLod.PartSkipped(part.LodSkipLevel, Ms2.Formats.World.EffectLod.Step)) continue;

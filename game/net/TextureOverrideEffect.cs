@@ -1,0 +1,126 @@
+using System.Collections.Generic;
+using Godot;
+using Ms2.Formats.World;
+
+namespace Ms2Godot.Net;
+
+/// <summary>
+/// A textureoverride part on its owner (TextureOverrideEffect, textureoverrideeffectparam.cpp; type 0xf), a child of the actor:
+/// - vfunc_3 @0x14184b840 (:88-112): the owner's nodes (GameObject::vfunc_44, the actor here) and the texture
+///   (<see cref="EffectTextureOverride.Resolve"/>); none without an owner (<see cref="EffectTextureOverride.Makes"/>).
+/// - vfunc_4 @0x14184baa0 / FUN_14184bbb0 (:115-145): at the part's start every character mesh below the owner (the
+///   meshes <see cref="ChaosLayers.Meta"/> marks) shows the texture as its base texture and drops its control map
+///   (TextureLayer kind 2: SetBaseTexture, shader map 0 set to null, textureanimationdata.cpp:599-605): a copy of each
+///   surface's material in a surface override.
+/// - vfunc_7 @0x14184bb80 / FUN_14184bd70 (:148-163): when the part ends or the effect is stopped (the node leaves the
+///   tree) each surface gets back what it had, unless something else replaced the override since; an override the
+///   INSTANCE_PARAMS form took over (a chaos layer or a fade going on after this one) gets the old material in that form.
+/// No per-frame work after the start: the copies are made once.
+/// STILL-OPEN: the client's TextureLayerManager stacks the layers of a property by kind (0 the property's own, 1 a
+/// CTextureAnimation, 2 this), so a face frame or a dye change while the override is on stays under it there; here the
+/// last one to set the surface override shows, and meshes added to the owner after the start (an equip change) get none.
+/// Meshes not in a character material (the walk takes every NiTexturingProperty) are not changed.
+/// </summary>
+public sealed partial class TextureOverrideEffect : Node3D
+{
+    public static int Made;
+    struct Swap { public MeshInstance3D Mesh; public int Surface; public Material Before; public ShaderMaterial Mine; }
+    readonly List<Swap> swaps = new();
+    Node3D owner;
+    Texture2D texture;
+    double wait, left;
+    bool started, stopped;
+
+    /// <summary>vfunc_3: null when the part makes none (no owner, neither looping nor lasting).</summary>
+    public static TextureOverrideEffect Make(EffectPart part, Node3D actor, ModelBuilder builder)
+    {
+        if (!EffectTextureOverride.Makes(part, actor != null)) return null;
+        Texture2D tex = null;
+        if (builder != null && EffectTextureOverride.Resolve(part.OverrideTexture) is { } at) tex = builder.TextureEntry(at.Archive, at.Entry);
+        var fx = new TextureOverrideEffect
+        {
+            Name = "TextureOverride", owner = actor, texture = tex,
+            wait = part.StartDelay, left = part.Loop ? double.PositiveInfinity : part.Duration,
+        };
+        Made++;
+        return fx;
+    }
+
+    /// <summary>The surfaces swapped now (for the checks).</summary>
+    public int Swapped => swaps.Count;
+    public Texture2D Texture => texture;
+
+    public override void _Ready()
+    {
+        if (wait <= 0) Start();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (stopped) return;
+        if (!started)
+        {
+            wait -= delta;
+            if (wait > 0) return;
+            Start();
+        }
+        left -= delta;
+        if (left <= 0) { Stop(); QueueFree(); }
+    }
+
+    public override void _ExitTree() => Stop();
+
+    void Start()
+    {
+        if (started) return;
+        started = true;
+        // a null texture still makes the layers (the client's layer takes a null base texture): the mesh shows no texture
+        if (owner != null && IsInstanceValid(owner)) Walk(owner);
+    }
+
+    void Walk(Node n)
+    {
+        if (n is MeshInstance3D mi && mi.HasMeta(ChaosLayers.Meta) && mi.Mesh != null)
+        {
+            int count = mi.Mesh.GetSurfaceCount();
+            for (int i = 0; i < count; i++)
+            {
+                var before = mi.GetSurfaceOverrideMaterial(i);
+                if ((before ?? mi.Mesh.SurfaceGetMaterial(i)) is not ShaderMaterial src || !ModelBuilder.IsCharacterShader(src.Shader)) continue;
+                var mine = MaterialCopy.Of(src);
+                mine.SetShaderParameter(ShaderParam.HasTex, texture != null);
+                if (texture != null)
+                {
+                    using var v = Variant.From(texture);
+                    mine.SetShaderParameter(ShaderParam.BaseTex, v);
+                }
+                mine.SetShaderParameter(ShaderParam.HasCtrl, false);
+                mi.SetSurfaceOverrideMaterial(i, mine);
+                swaps.Add(new Swap { Mesh = mi, Surface = i, Before = before, Mine = mine });
+            }
+        }
+        int c = n.GetChildCount();
+        for (int i = 0; i < c; i++) Walk(n.GetChild(i));
+    }
+
+    void Stop()
+    {
+        if (stopped) return;
+        stopped = true;
+        // the last first, as the layers came on
+        for (int k = swaps.Count - 1; k >= 0; k--)
+        {
+            var s = swaps[k];
+            if (!IsInstanceValid(s.Mesh)) continue;
+            var now = s.Mesh.GetSurfaceOverrideMaterial(s.Surface);
+            if (now == s.Mine) { s.Mesh.SetSurfaceOverrideMaterial(s.Surface, s.Before); continue; }
+            // the INSTANCE_PARAMS copy of this override (ModelBuilder.UseInstanceParams after the start): the old material in
+            // that form, so the instance values set on the mesh stay declared
+            if (now is ShaderMaterial cur && ModelBuilder.HasInstanceParams(cur.Shader) && !ModelBuilder.HasInstanceParams(s.Mine.Shader)
+                && cur.GetShaderParameter(ShaderParam.HasCtrl).AsBool() == false
+                && (s.Before ?? s.Mesh.Mesh?.SurfaceGetMaterial(s.Surface)) is ShaderMaterial old)
+                s.Mesh.SetSurfaceOverrideMaterial(s.Surface, ModelBuilder.InstanceCopy(old) ?? old);
+        }
+        swaps.Clear();
+    }
+}
