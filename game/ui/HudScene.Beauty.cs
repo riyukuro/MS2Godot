@@ -34,27 +34,42 @@ public partial class HudScene
     void WatchBeauty()
     {
         if (unwatchBeauty != null || Ms2Godot.Net.LiveSession.Instance is not { } live) return;
-        beautyFlow.CreateController = () => CreateBeauty(live);
-        beautyFlow.Show = c =>
+        void EnterBeautyScene(int dialogId)
         {
-            // SendBeauty's SetSubScene(0x620001f) (scenestategame.cpp:8714); the shop's leaving returns to the field's scene
+            // SendBeauty's SetSubScene(0x620001f) (scenestategame.cpp:8714); the dialog's leaving returns to the field's scene
             MovieLayerHost.Layers.EnterSubScene(Ms2.Ui.SubSceneId.BeautyShop);
-            beautyScene.OnMessage("openDialog", 0x4eee);   // SendBeauty's and the talk's "openDialog" to the scene (scenestategame.cpp:8706, uitalkcinematic.cpp:1384)
+            beautyScene.OnMessage("openDialog", dialogId);   // SendBeauty's and the talk's "openDialog" to the scene (scenestategame.cpp:8706, uitalkcinematic.cpp:1384)
+            beautyScene.Enter();   // FUN_141ac8e90 + RestoreFollowCamera + SetBeautyShopCamera (uiscenegame.cpp:538,561,650)
             ShowBeautySceneMovie();   // UISceneEntity::vfunc_48 loads the scene's swf (uisceneentity.cpp:115-122)
             SetCameraEdit(true);   // the scene's open list: 0x4ef2 (uiservice.cpp:782-783)
-            c.Closed += () => { MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop); SetCameraEdit(false); beautyScene.Leave(); CloseBeautySceneMovie(); };   // vfunc_49 @0x141ac8130; FUN_141ada610 closes 0x4ef2 (:1155-1156)
-            ShowBeauty(c);
-        };
-        beautyFlow.Log = m => GD.Print(m);
-        beautyScene.Send = live.SendFunctionCube;
-        beautyScene.DialogExit = () => beautyFlow.Current?.RequestClose();   // UIBeautyShopDialog::OnMessage :651
-        beautyScene.LeaveToField = () =>   // SetSubSceneId(0x620001d): no dialog is open, the scene alone goes back to the field
+        }
+        void LeaveBeautyScene()   // vfunc_49 @0x141ac8130; FUN_141ada610 closes 0x4ef2 (:1155-1156)
         {
             MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop);
             SetCameraEdit(false);
             beautyScene.Leave();
             CloseBeautySceneMovie();
+        }
+        beautyFlow.CreateController = () => CreateBeauty(live);
+        beautyFlow.Show = c =>
+        {
+            EnterBeautyScene(0x4eee);
+            c.Closed += LeaveBeautyScene;
+            ShowBeauty(c);
         };
+        beautyFlow.Log = m => GD.Print(m);
+        beautyScene.Send = live.SendFunctionCube;
+        beautyScene.IsInHome = () => (field ?? FindField(this))?.CameraModeId == Ms2.Formats.World.HomeCameraMode.ModeId;
+        beautyScene.OnEnterPositionAndCamera = (portalId, npcId) => (field ?? FindField(this))?.EnterBeautyShopCamera(portalId, npcId);
+        beautyScene.OnLeavePositionAndCamera = () => (field ?? FindField(this))?.LeaveBeautyShopCamera();
+        beautyScene.DialogExit = () =>
+        {
+            if (beautyFlow.Current != null) beautyFlow.Current.RequestClose();   // UIBeautyShopDialog::OnMessage :651
+            else if (beautyStyleFlow.Current != null) beautyStyleFlow.Current.RequestClose();
+            else if (itemColoringFlow.Current != null) itemColoringFlow.Current.RequestClose();
+            else if (itemEditFlow.Current != null) itemEditFlow.Current.RequestClose();
+        };
+        beautyScene.LeaveToField = LeaveBeautyScene;   // SetSubSceneId(0x620001d): no dialog is open, the scene alone goes back to the field
         beautyFlow.CreateCustomize = () => CreateBeautyCustomize(live);
         beautyFlow.SendOpenRequest = uid => live.SendBeauty(new BeautyOpenRequest(uid));   // SendBeauty (scenestategame.cpp:8714)
         beautyTalk = new BeautyTalkCommand
@@ -64,16 +79,17 @@ public partial class HudScene
             Send = live.SendBeauty, EndTalk = () => live.EndTalk(),   // SendNpcTalkMode0
         };
         void OnRequested(BeautyReq req) => beautyFlow.OpenFor(req);
+        void OnTalkMovePlayer(int portalId, uint npcId) => beautyScene.OnMessage("moveMyPC", portalId, npcId);
         beautyStyleFlow.CreateController = () => CreateBeautyStyle(live);
-        beautyStyleFlow.Show = ShowBeautyStyle;
+        beautyStyleFlow.Show = c => { EnterBeautyScene(0x4f03); c.Closed += LeaveBeautyScene; ShowBeautyStyle(c); };
         beautyStyleFlow.Log = m => GD.Print(m);
         beautyStyleFlow.CreateCustomize = () => CreateBeautyCustomize(live);
         itemColoringFlow.CreateController = () => CreateItemColoring(live);
-        itemColoringFlow.Show = ShowItemColoring;
+        itemColoringFlow.Show = c => { EnterBeautyScene(ItemColoringDialogController.UiId); c.Closed += LeaveBeautyScene; ShowItemColoring(c); };
         itemColoringFlow.Log = m => GD.Print(m);
         itemColoringFlow.CreateCustomize = () => CreateItemColoringCustomize(live);
         itemEditFlow.CreateController = () => CreateItemEdit(live);
-        itemEditFlow.Show = ShowItemEdit;
+        itemEditFlow.Show = c => { EnterBeautyScene(ItemEditDialogController.UiId); c.Closed += LeaveBeautyScene; ShowItemEdit(c); };
         itemEditFlow.Log = m => GD.Print(m);
         itemEditFlow.CreateCustomize = () => CreateBeautyCustomize(live);
         void OnBeautyPacket(byte[] body) => BeautyPacketRouter.Route(body, beautyFlow, beautyStyleFlow, m => GD.Print(m), itemColoringFlow, live.GameProfile, itemEditFlow);
@@ -107,6 +123,7 @@ public partial class HudScene
             beautyFlow.Current?.OnItemEvent();
         }
         live.BeautyRequested += OnRequested;
+        live.TalkMovePlayer += OnTalkMovePlayer;
         live.OwnItemUpdated += OnOwnItem;
         live.OwnSkinColor += OnOwnSkinColor;
         live.Me.OwnItemPutOn += OnOwnPutOn;
@@ -114,11 +131,13 @@ public partial class HudScene
         unwatchBeauty = () =>
         {
             live.BeautyRequested -= OnRequested;
+            live.TalkMovePlayer -= OnTalkMovePlayer;
             live.OwnItemUpdated -= OnOwnItem;
             live.OwnSkinColor -= OnOwnSkinColor;
             live.Me.OwnItemPutOn -= OnOwnPutOn;
             live.BeautyPacketReceived -= OnBeautyPacket;
             beautyFlow.Shutdown();
+            beautyScene.Leave();
             CloseBeautySceneMovie();
             MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop);
             SetCameraEdit(false);

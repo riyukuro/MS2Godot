@@ -55,7 +55,7 @@ public partial class LiveSession
                 {
                     GD.Print($"live: beautyshop close: leave box \"{Ms2.Ui.Hud.MessageBoxQueue.Current()?.Msg}\" answered yes");
                     shot("beautyshop_leavebox.png");
-                    Ms2.Ui.Hud.MessageBoxQueue.Clear(0);
+                    Ms2.Ui.Hud.MessageBoxQueue.Layer?.ProcessKey("enter");
                     await frames(60);
                 }
                 GD.Print($"live: beautyshop close: callback {ok}, {hud.BeautyShopLine()}");

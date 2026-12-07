@@ -1635,6 +1635,9 @@ public partial class LiveSession : Node
     /// the enchant (uiitemenchantdialog.cpp:567, 748) and merge option (uiitemmergeoptiondialog.cpp:1033) talk reports send.</summary>
     public int TalkNpcDataId => TalkNpcRow?.Id ?? 0;
     public void RaiseTalkDialogOpen(string dialog, string argument) => TalkDialogOpen?.Invoke(dialog, argument);
+    /// <summary>NpcTalk mode 3 sub 3 (MovePlayer, uitalkcinematic.cpp:1083-1093): portal id and the talk NPC's object id.</summary>
+    public event Action<int, uint> TalkMovePlayer;
+    public void RaiseTalkMovePlayer(int portalId) => TalkMovePlayer?.Invoke(portalId, (uint)TalkNpcId);
     /// <summary>The party window's and the popup menu's sends (Party 0x2C, RoomDungeon, DungeonReward, Club).</summary>
     public void SendParty(Ms2.Net.Wire.IOutPacket packet) => Send(packet);
 

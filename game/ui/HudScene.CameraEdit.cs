@@ -8,10 +8,7 @@ namespace Ms2Godot.Ui;
 /// UICameraEditDialog in the game scene (0x4ef2, <see cref="CameraEditDialogController"/>): the beauty shop sub scene opens it
 /// (CUIService's open list for scene 0x620001f, uiservice.cpp:782-783) and its leave closes it (FUN_141ada610, :1155-1156).
 /// A right-button drag outside the UI turns the own player; the beauty shop and item edit dialogs gate the press every frame
-/// (SetEnableFlagIfHidden). STILL-OPEN: the close's camera restore (FUN_140ad4ff0 with 40) goes to the current camera mode,
-/// which in the client is the beauty shop's fly-by camera (UISceneGameBeautyShop::SetBeautyShopCamera @0x141ac87b0, mode 4);
-/// that camera is not ported (<see cref="BeautyShopScene"/>), so <see cref="CameraEditDialogController.RestoreCamera"/> stays
-/// unset rather than narrowing the follow camera.
+/// (SetEnableFlagIfHidden), and closing restores the beauty lock/fly-by camera FOV (FUN_140ad4ff0 with 40).
 /// </summary>
 public partial class HudScene
 {
@@ -41,6 +38,7 @@ public partial class HudScene
             TurnTarget = z => OwnPlayer()?.SetRotZ(z),   // vfunc_21 and SetTargetYaw
             MouseOverUi = () => As3View.AnyMouseOverUi(GetViewport()),   // CUIService::FUN_141adbd10
             SetCursor = t => MouseCursorLayer.Cursor?.ChangeType(t),   // GetMouseCursor(6)->ChangeType
+            RestoreCamera = fov => (field ?? FindField(this))?.RestoreBeautyShopCameraFov(fov),   // FUN_140ad4ff0 on lock/fly-by
         };
         var m = cameraEditMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
