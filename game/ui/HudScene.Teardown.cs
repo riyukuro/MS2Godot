@@ -20,6 +20,7 @@ public partial class HudScene
         CloseJobChangeMovie();
         CloseGambleMovie();
         var live = Ms2Godot.Net.LiveSession.Instance;
+        if (live != null) live.SetVisibleUiOf -= ApplySetVisibleUi;
         if (live != null && itemBoxAnswer != null) live.ItemBoxResulted -= itemBoxAnswer;
         itemBoxAnswer = null;
         if (live != null) UnbindTalkDialogs(live);

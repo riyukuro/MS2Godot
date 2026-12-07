@@ -27,17 +27,13 @@ public static class TriggerSweepGaps
         ["room_expire"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
         ["score_board_create"] = "the Maple2 server writes the title as a one-byte string; the client reads it wide (FieldGameScoreBoardCli open, @0x140f9c3a0 uishadowexpeditionbossbar.cpp:107, calls stream slot 8, ReadUnicodeString): a server writer bug",
         ["set_breakable"] = "the moving platforms' move cycle is not ported (another lane's work); the packet reads clean",
-        ["set_pc_rotation"] = "Trigger Ui sub 10 with its move flag (turn and walk) is not ported; the plain turn is",
         ["set_photo_studio"] = "FieldProperty 11 (photo studio) is read and not applied (FieldProperties.Applies)",
-        ["set_visible_ui"] = "Trigger type 0x14 sub 1 (MessengerBrowser, GroupMessengerBrowser) is read and dropped",
         ["shadow_expedition_open_boss_gauge"] = "the Maple2 server writes the title as a one-byte string; the client reads it wide (FieldGameScoreBoardCli open, @0x140f9c3a0 uishadowexpeditionbossbar.cpp:107, calls stream slot 8, ReadUnicodeString): a server writer bug",
         ["weather"] = "FieldProperty 7 (weather) is read and not applied (FieldProperties.Applies; FieldPropertyWeatherCli::vfunc_4, fieldpropertycli.cpp:197)",
         ["wedding_broken"] = "the Maple2 server only logs it: a server gap",
         ["wedding_mutual_agree"] = "the Wedding mode is read and not applied (WeddingManager::OnPacket, scenestategame.cpp:1955) (mode 30)",
         ["wedding_mutual_cancel"] = "the Wedding mode is read and not applied (WeddingManager::OnPacket, scenestategame.cpp:1955) (mode 31)",
         ["wedding_set_user_emotion"] = "the Wedding mode is read and not applied (WeddingManager::OnPacket, scenestategame.cpp:1955) (mode 39)",
-        ["wedding_set_user_look_at"] = "Trigger Ui sub 11 (look at a point, TriggerObjects.Ui.cs:128) is read and not applied",
-        ["wedding_set_user_rotation"] = "Trigger Ui sub 10 with its move flag (turn and walk) is not ported; the plain turn is",
         ["widget_action"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
     };
 

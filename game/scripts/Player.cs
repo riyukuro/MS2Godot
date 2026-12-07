@@ -269,6 +269,21 @@ public partial class Player : CharacterBody3D
     public void TurnToRotZ(float rotZ) => targetYawDeg = rotZ;
 
     /// <summary>
+    /// PCBase::LookAtPoint (@0x14166d2d0, pcbase.cpp:1352-1388; CTriggerService::FUN_1418643c0, triggerservice.cpp:1086-1097):
+    /// faces the player (or active mount) toward <paramref name="targetMs2"/> (MS2 z-up), zeroes horizontal motion tilt
+    /// (vfunc_22(ZERO)), and snaps rotation immediately when <paramref name="immediate"/> is true.
+    /// </summary>
+    public void LookAtPointMs2(System.Numerics.Vector3 targetMs2, bool immediate)
+    {
+        var gp = GlobalPosition;
+        var posMs2 = new System.Numerics.Vector3(gp.X, -gp.Z, gp.Y);
+        if (Ms2.Ui.Guide.TriggerGuide.LookAtYawDeg(posMs2, targetMs2) is not { } yaw) return;
+        ZeroMotion();
+        if (immediate) FaceRotZ(yaw);
+        else TurnToRotZ(yaw);
+    }
+
+    /// <summary>
     /// MyPC::vfunc_22(ZERO) (@0x1415213b0, mypc.cpp:987; UISceneGameCinematicCutScene::vfunc_48, uiscenegame.cpp:778):
     /// zeroes horizontal velocity without clearing an active click-walk destination (so held click-walk resumes after the cutscene).
     /// </summary>

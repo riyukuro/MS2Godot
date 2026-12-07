@@ -362,7 +362,7 @@ public partial class HudScene : Node, IUiStageHost
         StanceBar?.Hide();                  // (uiservice.cpp:898): UIStanceBar::vfunc_3
         KillCount?.Reset();                 // UIKillCount::vfunc_3 (@0x1419df1f0): nothing shown
         GuideEvent?.Hide();                 // UIGuideEvent::vfunc_3 (:877): the tips are dropped with the scene
-        if (Ms2Godot.Net.LiveSession.Instance is { } liveSession) { liveSession.GuidePane = null; liveSession.FindDialogOf = null; liveSession.OpenDialogById = null; liveSession.OpenDialogByName = null; liveSession.SetVisibleUiOf = null; liveSession.DungeonRoomOf = null; liveSession.LimitAchieveName = null; liveSession.LimitEffectName = null; liveSession.DungeonRecords.Rooms = null;
+        if (Ms2Godot.Net.LiveSession.Instance is { } liveSession) { liveSession.GuidePane = null; liveSession.FindDialogOf = null; liveSession.OpenDialogById = null; liveSession.OpenDialogByName = null; liveSession.SetVisibleUiOf -= ApplySetVisibleUi; liveSession.DungeonRoomOf = null; liveSession.LimitAchieveName = null; liveSession.LimitEffectName = null; liveSession.DungeonRecords.Rooms = null;
             liveSession.GuideKeysOf = null; liveSession.GuideKeyDownOf = null; if (liveSession.GuideHud == this) liveSession.GuideHud = null; if (liveSession.TargetBar == TargetBar) liveSession.TargetBar = null; if (liveSession.StanceBar == StanceBar) liveSession.StanceBar = null; if (liveSession.KillCount == KillCount) liveSession.KillCount = null; }
         unwatchNotices?.Invoke();
         unwatchNotices = null;
@@ -1229,7 +1229,8 @@ public partial class HudScene : Node, IUiStageHost
             live.FindDialogOf = guideDialogLookup;      // the guide's dialog conditions over the HUD's dialogs
             live.OpenDialogById = OpenGuideDialogById;
             live.OpenDialogByName = OpenGuideDialogByName;
-            live.SetVisibleUiOf = (state, names) => Ms2.Ui.Hud.TriggerVisibleUi.Apply(state, names, MovieDialog.Live, ChatLog);
+            live.SetVisibleUiOf -= ApplySetVisibleUi;
+            live.SetVisibleUiOf += ApplySetVisibleUi;
             sinks.Own(v => live.OwnSkillStateRunsOf = v, () => live.OwnSkillStateRunsOf, (Func<bool>)OwnSkillStateRuns);      // the guide's state id while the own cast runs (this HUD)
             live.GuideKeysOf = () => hudModel?.Keys;           // the guide's key conditions (this HUD's key table, which HudModel replaces)
             live.GuideKeyDownOf = GuideKeyDown;
@@ -1243,6 +1244,9 @@ public partial class HudScene : Node, IUiStageHost
     }
 
     Func<string, Ms2.Ui.Guide.GuideDialog> guideDialogLookup;     // built once: a guide tick's lookup allocates no delegate
+
+    List<string> ApplySetVisibleUi(int state, string names) =>
+        Ms2.Ui.Hud.TriggerVisibleUi.Apply(state, names, MovieDialog.Live, ChatLog);
 
     /// <summary>
     /// The open-dialog lookup the guide's arrows use (GuideUIById / GuideUIByName, uiguideeventarrow.cpp:629-657) and its
