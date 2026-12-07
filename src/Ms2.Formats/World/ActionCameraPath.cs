@@ -214,35 +214,27 @@ public sealed class ActionCameraPath
         sampler != null ? sampler(Math.Clamp(time, 0f, MaxTime)) : default;
 
     /// <summary>
-    /// NiMatrix3::ToEulerAnglesXYZ negated and converted to degrees (actioncameramode.cpp:74-77, triggeractioncli.cpp:932-934).
+    /// NiMatrix3::ToEulerAnglesXYZ negated and converted to degrees (actioncameramode.cpp:65-68, triggeractioncli.cpp:930-934):
+    /// the client negates the Gamebryo angles once, the same as Ms2.Net.CameraMath.ToEuler.
     /// </summary>
     public static Vector3 MatrixToNegatedEulerDeg(double[] m) => MatrixToNegatedEulerDeg(m.AsSpan());
 
     /// <summary>Zero-allocation span overload of <see cref="MatrixToNegatedEulerDeg(double[])"/>.</summary>
     public static Vector3 MatrixToNegatedEulerDeg(ReadOnlySpan<double> m)
     {
-        double r02 = Math.Clamp(m[2], -1.0, 1.0);
-        double ry = Math.Asin(r02);
-        double rx, rz;
-        if (r02 < 1.0 - 1e-6)
+        // ToEulerAnglesXYZ (Matrix3_Win32.cpp:938-971) gives y = -asin(m02), x = atan2(m12, m22), z = atan2(m01, m00); the
+        // pole cases start within EE_RIGHT_ANGLE_EPSILON (1e-3 rad) of +-90 deg and take x from m10, m11. These are
+        // those angles negated.
+        const double eps = 1e-3;
+        double y = Math.Asin(Math.Clamp(m[2], -1.0, 1.0));
+        double ax, ay, az;
+        if (y < Math.PI / 2 - eps)
         {
-            if (r02 > -1.0 + 1e-6)
-            {
-                rx = Math.Atan2(-m[5], m[8]);
-                rz = Math.Atan2(-m[1], m[0]);
-            }
-            else
-            {
-                rx = Math.Atan2(m[3], m[4]);
-                rz = 0.0;
-            }
+            if (y > -(Math.PI / 2 - eps)) { ax = Math.Atan2(-m[5], m[8]); ay = y; az = Math.Atan2(-m[1], m[0]); }
+            else { ax = -Math.Atan2(m[3], m[4]); ay = -Math.PI / 2; az = 0; }
         }
-        else
-        {
-            rx = -Math.Atan2(m[3], m[4]);
-            rz = 0.0;
-        }
-        return new Vector3(-(float)(rx * RadToDeg), -(float)(ry * RadToDeg), -(float)(rz * RadToDeg));
+        else { ax = Math.Atan2(m[3], m[4]); ay = Math.PI / 2; az = 0; }
+        return new Vector3((float)(ax * RadToDeg), (float)(ay * RadToDeg), (float)(az * RadToDeg));
     }
 
     static float ControllerMaxTime(IReadOnlyList<NifStruct> blocks, int nodeIdx)
@@ -336,11 +328,13 @@ public sealed class ActionCameraPath
 
     static Vec3 ReadVec3(NifStruct v) => new(v.Float("x"), v.Float("y"), v.Float("z"));
 
+    // NiMatrix3::LoadBinary (NiMatrix3.cpp:23-30) streams m_pEntry row by row; nif.xml names those floats m11 m21 m31 m12 m22 m32 m13 m23 m33,
+    // so entry [r][c] is the field named m{c+1}{r+1} (NifModel.XformOf reads the same file order).
     static double[] ReadMat3(NifStruct m) => new double[]
     {
-        m.Float("m11"), m.Float("m12"), m.Float("m13"),
-        m.Float("m21"), m.Float("m22"), m.Float("m23"),
-        m.Float("m31"), m.Float("m32"), m.Float("m33"),
+        m.Float("m11"), m.Float("m21"), m.Float("m31"),
+        m.Float("m12"), m.Float("m22"), m.Float("m32"),
+        m.Float("m13"), m.Float("m23"), m.Float("m33"),
     };
 
     static void QuatToMat(Quat q, Span<double> o)

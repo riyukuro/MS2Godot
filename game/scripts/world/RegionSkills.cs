@@ -446,7 +446,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
             if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeVibrate && !CameraShakes.Makes(all, part, owner)) continue;
             if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeChaosLight && (actor == null || part.ChaosLight == null)) continue;
             if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeTextureOverride && !Ms2.Formats.World.EffectTextureOverride.Makes(part, actor != null)) continue;
-            // a cameraMove part is refused for another PC's effect (CCameraMoveEffectParam::vfunc_7 @0x140afeb90); its camera path is not played
+            // a cameraMove part is refused for another PC's effect (CCameraMoveEffectParam::vfunc_7 @0x140afeb90)
             if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeCameraMove && !Ms2.Formats.World.EffectCameraMoveParam.Makes(part, owner)) continue;
             made++;
         }
@@ -511,6 +511,12 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
                 if (keep) nodes.Add(to);
                 if (keep && part.Loop) looping.Add(handle);
                 Spawned++;
+                continue;
+            }
+            if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeCameraMove)
+            {
+                // the camera nif path on the field camera (CCameraMoveEffect::vfunc_3 @0x140afec50); no node of its own
+                CameraMoveEffect.Play(part, owner);
                 continue;
             }
             if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeSwoosh)

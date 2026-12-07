@@ -106,7 +106,12 @@ public sealed class KillCountController : UiController
         if (Shown == 0) return;
         if (Host?.Entity != null) Host.Invoke(Host.Entity, "hide");
         Shown = 0;
+        HiddenAt = TickMs();
     }
+
+    /// <summary>The tick (<see cref="TickMs"/>) of the last hide of a shown counter, 0 before one: not the client's, kept for
+    /// the checks that read how long after the last kill the counter went away.</summary>
+    public uint HiddenAt { get; private set; }
 
     /// <summary>vfunc_15 (@0x1419df490), every frame: a shown counter whose combo window passed hides.</summary>
     public void Process()

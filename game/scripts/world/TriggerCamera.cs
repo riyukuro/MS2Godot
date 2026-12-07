@@ -122,6 +122,11 @@ public sealed class TriggerCamera
     float actionTime;           // CActionCameraMode::m_fTime
     float actionSavedFov;       // m_effect.m_fFOV restored at the path's end (actioncameramode.cpp:84)
     NpcLocalTarget npcTarget;   // reused ILocalCameraTarget adapter for objectId != 0 (no per-frame alloc)
+    Ms2.Formats.World.ActionCameraPath movePath;   // a cameraMove part's camera nif (m_effect.m_spScene, FUN_140af0e40)
+    Node3D moveParent;          // the camera target's model root the "Camera Effect Root" hangs under
+    Transform3D moveRoot;       // the root's transform on it, ending in the Godot axes of the path's setting
+    float moveStart, moveTime;  // m_fStart as the start delay, and the time since the part started
+    bool moveAllowed = true;    // m_108 (1 at construction, camera.cpp:753): CameraMgr::Update runs the path's frame only with it (:838-839)
 
     sealed class NpcLocalTarget : Ms2.Ui.ILocalCameraTarget
     {
@@ -240,19 +245,33 @@ public sealed class TriggerCamera
     }
 
     /// <summary>
-    /// CameraMgr::FUN_140af1a90 (@0x140af1a90, camera.cpp:1658-1684), stopping the camera effects: the effect state is reset
-    /// (the end interpolation back to 0), the shake queue is emptied and, with a remembered setting, the current mode takes it (fov, near, far, rotation,
-    /// position, ortho).
-    /// STILL-OPEN: the camera path scene and its effect list (none is ported); the follow mode taking the remembered setting
-    /// (only the lock and action modes, which keep their own setting here, do).
+    /// CameraMgr::FUN_140af1a90 (@0x140af1a90, camera.cpp:1658-1684), stopping the camera effects: a cameraMove part's camera
+    /// node is detached and its path dropped (m_pCamera, m_spCameraNode, m_spScene, m_fMaxTime, :1660-1669), the effect
+    /// state is reset (the end interpolation back to 0), the shake queue is emptied and, with a remembered setting, the
+    /// current mode takes it (fov, near, far, rotation, position, ortho). Every stop goes through here: a trigger camera's
+    /// start (triggeractioncli.cpp:882), the action path's end (actioncameramode.cpp:95), a new camera move (:2216-2220),
+    /// the move's end or lost root (:2325, :2373), leaving the field (FUN_140aead90, :866) and the shake list running empty
+    /// (FUN_140af1de0, :1700-1702: <see cref="Ms2.Formats.World.CameraEffects.Emptied"/>, which the field points here).
+    /// STILL-OPEN: the follow mode taking the remembered setting (only the lock and action modes, which keep their own
+    /// setting here, do).
     /// </summary>
     public void StopEffects()
     {
+        movePath = null;
+        moveParent = null;
         Effects.StopEffects();
         Shakes.Clear();
         actionPath = null;
         actionTime = 0f;
         if (Effects.Remembered && mode is Lock or Action) modeSetting = saved;
+    }
+
+    /// <summary>The current mode's vfunc_7 on m_108: the fly-by mode leaves it 1 unless it flew to the action mode
+    /// (CFlyByCameraMode::vfunc_7, flybycameramode.cpp:149), the action mode 1 (CActionCameraMode::vfunc_7, actioncameramode.cpp:44).</summary>
+    void LeaveMode()
+    {
+        if (mode == FlyBy) moveAllowed = flyToMode != Action;
+        else if (mode == Action) moveAllowed = true;
     }
 
     /// <summary>
@@ -265,6 +284,82 @@ public sealed class TriggerCamera
         actionTime = 0f;
         actionSavedFov = Current.Fov;
         if (path != null && path.EndInterpolation >= 0f) Effects.EndInterpolation = path.EndInterpolation;
+    }
+
+    /// <summary>
+    /// CameraMgr::FUN_140af0e40 (@0x140af0e40, camera.cpp:2199-2313), a cameraMove part's start with attachToNode: drops a
+    /// camera effect node already there (FUN_140af1a90, <see cref="StopEffects"/>), then hangs a "Camera Effect Root" with the
+    /// part's translate and rotation (FromEulerAnglesXYZ of degrees, scale 1) under the camera target's model root, the
+    /// path's "Camera01" under it. Without applyNodeTransform the root's local takes the inverse of the parent's world at the
+    /// start first (:2243-2249), so it stays where the part puts it in the world while the parent stands still. The start is
+    /// now + startDelay (:2294). <paramref name="targetModel"/> is the model root in the nif's frame (Z-up, the frame
+    /// EffectNif.ZUp turns). False (nothing starts) for a part without attachToNode (:2251-2262, the effect root with the
+    /// camera axes swapped in FUN_140af1f70, :2340-2360), which no data has.
+    /// STILL-OPEN: the parentNode lookup (GetObjectByName on the target's root, :2233-2235; the one data part names
+    /// "Scene Root", the model root itself) and the SeparateNode the root gets when the part's update bits are not both
+    /// set (:2236-2241; the data part's attachToNode="true" sets both).
+    /// </summary>
+    public bool StartMove(Ms2.Formats.World.EffectCameraMoveParam p, float startDelay, Ms2.Formats.World.ActionCameraPath path, Node3D targetModel)
+    {
+        if (p == null || path == null || !path.HasCamera || !p.AttachToNode || targetModel == null || !targetModel.IsInsideTree()) return false;
+        if (movePath != null) StopEffects();
+        var local = ModelBuilder.ToGodot(new Ms2.Formats.Model.Xform(new Ms2.Formats.Model.Vec3(p.Translate[0], p.Translate[1], p.Translate[2]),
+            Ms2.Formats.Model.DummyWorld.EulerXyz(p.Rotation[0], p.Rotation[1], p.Rotation[2]), 1));
+        moveRoot = p.ApplyNodeTransform ? local : targetModel.GlobalTransform.AffineInverse() * Ui.EffectNif.ZUp * local;
+        moveRoot *= Ui.EffectNif.ZUp.AffineInverse();   // the path's setting (CameraSetting.Transform) is in Godot axes
+        movePath = path;
+        moveParent = targetModel;
+        moveStart = startDelay;
+        moveTime = 0f;
+        return true;
+    }
+
+    /// <summary>A cameraMove part's camera path is running (m_effect.m_spCameraNode with its m_pCamera).</summary>
+    public bool MoveOn => movePath != null;
+
+    /// <summary>m_108: the path's frame runs (CameraMgr::Update, camera.cpp:838-839). The fly-by and action modes turn it
+    /// off while they run (CFlyByCameraMode::vfunc_6, flybycameramode.cpp:112; CActionCameraMode::vfunc_6,
+    /// actioncameramode.cpp:35), so a trigger camera's flight or path is not overwritten. <see cref="MoveFrame"/> then only
+    /// adds up the time (the client's path time is the game clock's, :2330).</summary>
+    public bool MoveAllowed => moveAllowed;
+
+    /// <summary>What <see cref="MoveFrame"/> did: placed the camera, and the path ended (or its root was detached).</summary>
+    [System.Flags] public enum MoveStep { None = 0, Placed = 1, Ended = 2 }
+
+    /// <summary>
+    /// CameraMgr::FUN_140af1f70 (@0x140af1f70, camera.cpp:2318-2379), after the mode's frame (CameraMgr::Update, :838-839):
+    /// with the root detached (its model left the field) the move ends at once. Before the start nothing is placed; then the
+    /// path runs at min(now - start, m_fMaxTime) and the shown camera takes the "Camera01" camera's world transform
+    /// (m_28, :2333-2337), the fov the path's fov controller when it has one. At m_fMaxTime the move ends (:2370-2374).
+    /// An end gives back the fov (vfunc_11 of m_fFOV, the caller's) and clears the camera effects (FUN_140af1a90,
+    /// <see cref="StopEffects"/>). The time is this frame's <paramref name="dt"/> added up (GetGameTime).
+    /// STILL-OPEN: the detached case's SetTarget(local player, 1) (:2326) is not made again here.
+    /// </summary>
+    public MoveStep MoveFrame(float dt, out Transform3D shown, out float? fov)
+    {
+        shown = default;
+        fov = null;
+        if (movePath == null) return MoveStep.None;
+        if (!moveAllowed)
+        {
+            moveTime += dt;
+            return MoveStep.None;
+        }
+        if (!GodotObject.IsInstanceValid(moveParent) || !moveParent.IsInsideTree())
+        {
+            StopEffects();
+            return MoveStep.Ended;
+        }
+        moveTime += dt;
+        if (moveTime < moveStart) return MoveStep.None;
+        float t = MathF.Min(moveTime - moveStart, movePath.MaxTime);
+        var (pos, rot, f) = movePath.Sample(t);
+        var at = new CameraSetting { Position = new Vector3(pos.X, pos.Y, pos.Z), Rotation = new Vector3(rot.X, rot.Y, rot.Z) };
+        shown = moveParent.GlobalTransform * moveRoot * at.Transform();
+        fov = f;
+        if (t < movePath.MaxTime) return MoveStep.Placed;
+        StopEffects();
+        return MoveStep.Placed | MoveStep.Ended;
     }
 
     /// <summary>FUN_140aed720 (camera.h:264): m_setting = setting.</summary>
@@ -299,6 +394,7 @@ public sealed class TriggerCamera
         if ((flyBy || mode == FlyBy) && nMode == BossTarget) return;     // STILL-OPEN: no fly-by into the boss mode (the map camera clears it first)
         if (nMode == LocalTarget && mode == LocalTarget && !starting) return;   // STILL-OPEN: the local mode again with no setup (class summary)
         pendingMode = 0;
+        LeaveMode();
         // the old mode's vfunc_7 (localtargetcameramode.cpp:147-155): a local mode started from the follow one hands it its
         // shown and placed cameras, also when the next mode is another local mode
         if (mode == LocalTarget && local.PreviousType == Target) follow?.TakeShown(local.Shown);
@@ -320,6 +416,7 @@ public sealed class TriggerCamera
             mode = FlyBy;
             flyToMode = nMode;
             flyBy = false;
+            moveAllowed = false;   // CFlyByCameraMode::vfunc_6 (flybycameramode.cpp:112)
             // CFlyByCameraMode::vfunc_6 (flybycameramode.cpp:115-150): a new interpolator over m_flyBy
             interpElapsed = elapsed = 0;
             duration = fly.Duration;
@@ -387,6 +484,7 @@ public sealed class TriggerCamera
         lookCenter = null;
         mode = nMode == Action ? Action : Lock;
         modeSetting = setting;
+        if (mode == Action) moveAllowed = false;   // CActionCameraMode::vfunc_6 (actioncameramode.cpp:35)
     }
 
     /// <summary>CameraMgr::Update (camera.cpp:819-825): a pending mode is set (with bKeep) and the next camera step runs;

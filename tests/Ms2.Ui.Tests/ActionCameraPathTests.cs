@@ -15,21 +15,22 @@ public class ActionCameraPathTests
 {
     static NifStruct Vec3Struct(float x, float y, float z) => new() { ["x"] = x, ["y"] = y, ["z"] = z };
 
+    // a NiMatrix3 as the file holds it: m_pEntry row by row (NiMatrix3.cpp:23-30) under nif.xml's names m11 m21 m31 m12 ...
     static NifStruct Mat3Struct(double[] m) => new()
     {
-        ["m11"] = (float)m[0], ["m12"] = (float)m[1], ["m13"] = (float)m[2],
-        ["m21"] = (float)m[3], ["m22"] = (float)m[4], ["m23"] = (float)m[5],
-        ["m31"] = (float)m[6], ["m32"] = (float)m[7], ["m33"] = (float)m[8],
+        ["m11"] = (float)m[0], ["m21"] = (float)m[1], ["m31"] = (float)m[2],
+        ["m12"] = (float)m[3], ["m22"] = (float)m[4], ["m32"] = (float)m[5],
+        ["m13"] = (float)m[6], ["m23"] = (float)m[7], ["m33"] = (float)m[8],
     };
 
-    static NifFile BuildTestCameraNif(float camYawDeg)
+    static NifFile BuildTestCameraNif(float camYawDeg, double[] camNodeRot = null, double[] niCamRot = null)
     {
         var nif = new NifFile();
         nif.Strings.AddRange(new[] { "Scene Root", "Camera01", "Camera01_Cam" });
 
         double[] eye = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
         double[] camRot = new double[9];
-        CameraMath.FromEuler(0f, 0f, -camYawDeg, camRot);
+        CameraMath.FromEuler(0f, 0f, camYawDeg, camRot);
 
         var root = new NifStruct
         {
@@ -45,7 +46,7 @@ public class ActionCameraPathTests
             Type = "NiNode",
             ["Name"] = 1L,
             ["Translation"] = Vec3Struct(100f, 200f, 300f),
-            ["Rotation"] = Mat3Struct(eye),
+            ["Rotation"] = Mat3Struct(camNodeRot ?? eye),
             ["Scale"] = 1f,
             ["Children"] = new long[] { 2L },
         };
@@ -54,7 +55,7 @@ public class ActionCameraPathTests
             Type = "NiCamera",
             ["Name"] = 2L,
             ["Translation"] = Vec3Struct(5f, 0f, 0f),
-            ["Rotation"] = Mat3Struct(camRot),
+            ["Rotation"] = Mat3Struct(niCamRot ?? camRot),
             ["Scale"] = 1f,
         };
         nif.Blocks.Add(root);
@@ -83,6 +84,40 @@ public class ActionCameraPathTests
     }
 
     [Test]
+    public void StaticParentRotationIsReadInFileOrder()
+    {
+        // Camera01 turned (0, 0, 90), its NiCamera (30, 0, 0): the client's world rotation is the product of the two
+        // m_pEntry matrices, angles (0, 30, 90) (eff_beginner_camera_cast_left/right/rear hold such static rotations).
+        // Read transposed, the product turns the other way about y: (0, -30, 90).
+        double[] node = new double[9], cam = new double[9];
+        CameraMath.FromEuler(0f, 0f, 90f, node);
+        CameraMath.FromEuler(30f, 0f, 0f, cam);
+        var path = ActionCameraPath.FromNif(BuildTestCameraNif(0f, node, cam), new ActionCameraData("test", "test.nif", false, 0f));
+        var rot = path.Sample(0f).RotationDeg;
+        Assert.That(rot.X, Is.EqualTo(0f).Within(1e-2f));
+        Assert.That(rot.Y, Is.EqualTo(30f).Within(1e-2f));
+        Assert.That(rot.Z, Is.EqualTo(90f).Within(1e-2f));
+    }
+
+    [Test]
+    public void MatrixToNegatedEulerDegIsCameraMathToEulerAtAndNearThePoles()
+    {
+        // the pole cases start 1e-3 rad short of +-90 degrees (Matrix3_Win32.cpp:938-971)
+        foreach (float y in new[] { -90f, -89.99f, -89.95f, -89.9f, -45f, 0f, 30f, 89.9f, 89.95f, 89.99f, 90f })
+            foreach (float x in new[] { -120f, -30f, 0f, 60f, 150f })
+                foreach (float z in new[] { -100f, 0f, 20f, 170f })
+                {
+                    double[] m = new double[9];
+                    CameraMath.FromEuler(x, y, z, m);
+                    var got = ActionCameraPath.MatrixToNegatedEulerDeg(m);
+                    var want = CameraMath.ToEuler(m);
+                    Assert.That(got.X, Is.EqualTo(want.X).Within(1e-3f), $"x of ({x}, {y}, {z})");
+                    Assert.That(got.Y, Is.EqualTo(want.Y).Within(1e-3f), $"y of ({x}, {y}, {z})");
+                    Assert.That(got.Z, Is.EqualTo(want.Z).Within(1e-3f), $"z of ({x}, {y}, {z})");
+                }
+    }
+
+    [Test]
     public void SampleAllocatesZeroBytesPerFrame()
     {
         var nif = BuildTestCameraNif(25f);
@@ -102,8 +137,8 @@ public class ActionCameraPathTests
     {
         var angles = new Vector3(15f, -25f, 40f);
         double[] m = new double[9];
-        // FromEuler uses (+a, +b, +c); CActionCameraMode negates ToEulerAnglesXYZ, so verify with (-angles)
-        CameraMath.FromEuler(-angles.X, -angles.Y, -angles.Z, m);
+        // FromEuler is FromEulerAnglesXYZ of the negated angles (cameramode.cpp:339), the inverse of the negated ToEulerAnglesXYZ
+        CameraMath.FromEuler(angles.X, angles.Y, angles.Z, m);
         var got = ActionCameraPath.MatrixToNegatedEulerDeg(m);
         Assert.That(got.X, Is.EqualTo(angles.X).Within(1e-3f));
         Assert.That(got.Y, Is.EqualTo(angles.Y).Within(1e-3f));

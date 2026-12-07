@@ -177,6 +177,7 @@ public class KillCountTests
         r.C.Process();
         for (int i = 0; i < 60; i++) r.H.Player.Tick();
         Assert.That(r.C.Shown, Is.EqualTo(0));
+        Assert.That(r.C.HiddenAt - r.C.Kill.LastKillTick, Is.EqualTo(KillCount.WindowMs), "hidden on the frame the window passed");
         Assert.That(r.Ani, Is.Null, "the movie's hide() played the clip out");
         r.Kill();
         Assert.That(r.C.Kill.Count, Is.EqualTo(1), "the next kill starts a new combo");

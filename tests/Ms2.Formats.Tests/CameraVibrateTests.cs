@@ -140,6 +140,27 @@ public class CameraVibrateTests
     }
 
     [Test]
+    public void TheLastDroppedEffectRunsTheStopPath()
+    {
+        // FUN_140af1de0 (camera.cpp:1698-1702): an effect that ends is dropped, and the list run empty is FUN_140af1a90
+        var q = new CameraEffects();
+        int stops = 0;
+        q.Emptied = () => stops++;
+        q.Add(new CameraVibrate(0, 1, 1, 1, 1, 0), true);
+        q.Add(new CameraVibrate(0, 2, 1, 1, 1, 0), true);
+        var eye = Vector3.Zero;
+        q.Update(1.5, ref eye);
+        Assert.That((q.Count, stops), Is.EqualTo((1, 0)), "one left: no stop");
+        q.Update(2.5, ref eye);
+        Assert.That((q.Count, stops), Is.EqualTo((0, 1)), "the last one dropped: the stop path");
+        q.Update(3, ref eye);
+        Assert.That(stops, Is.EqualTo(1), "an empty list runs nothing");
+        q.Add(new CameraVibrate(0, 1, 1, 1, 1, 0), true);
+        q.Clear();
+        Assert.That(stops, Is.EqualTo(1), "a clear is not the run-empty stop");
+    }
+
+    [Test]
     public void TheEffectsAreQueuedOnlyWhenOn()
     {
         var q = new CameraEffects();
