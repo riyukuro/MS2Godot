@@ -40,7 +40,6 @@ public class PartyDpsController : UiController
     readonly List<PartyMember> ranking = new();
     readonly HashSet<long> seenRankingIds = new();
     ulong? lastTick;                                    // m_tick
-    bool watchingOpened;
     /// <summary>The close has started (the close tween may still run): the frame update asks for it once.</summary>
     public bool Closing { get; private set; }
 
@@ -60,19 +59,6 @@ public class PartyDpsController : UiController
     {
         this.party = party;
         this.records = records;
-        Unloaded += UnwatchPartyOpened;
-    }
-
-    void OnPartyOpened()
-    {
-        if (!IsClosed && !Closing) RebuildRanking();
-    }
-
-    void UnwatchPartyOpened()
-    {
-        if (!watchingOpened) return;
-        watchingOpened = false;
-        party.Opened -= OnPartyOpened;
     }
 
     /// <summary>The record manager's group the meter reads: the party group (1); the chaos meter's is 2.</summary>
@@ -119,11 +105,6 @@ public class PartyDpsController : UiController
         base.OnLoadComplete();
         lastTick = null;
         Closing = false;
-        if (!watchingOpened)
-        {
-            watchingOpened = true;
-            party.Opened += OnPartyOpened;
-        }
         records.StartGroupIfInactive(GroupId);
         OnTextToggle();
         RebuildRanking();

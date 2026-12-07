@@ -74,16 +74,20 @@ public partial class HudScene
         uiRoot.AddChild(m);
     }
 
-    /// <summary>The party book's RemoveMemberAt (partymanager.cpp:962-965): drop a row on removal. CPartyManager::OnPartyInfo
-    /// (:1106-1139) never closes 0x4f23 (only 0x4e45 UIPartyDialog), so PartyBook.Closed must not close ChaosDps and reset
-    /// its selected Mode; real party exit closes it via TickChaosDps -> ShouldClose.</summary>
+    /// <summary>The party book's RemoveMemberAt (partymanager.cpp:962-965) drops a row on removal; Opened rebuilds the
+    /// ranking in place when PartyInfo refreshes the roster. CPartyManager::OnPartyInfo (:1106-1139) never closes
+    /// 0x4f23 (only 0x4e45 UIPartyDialog), so PartyBook.Closed must not close ChaosDps and reset its selected Mode;
+    /// real party exit closes it via TickChaosDps -> ShouldClose. Wired here so HudScene._ExitTree() unsubscribes
+    /// both on field change and logout (uiservice.cpp:1496).</summary>
     void WatchChaosDps()
     {
         if (partyBook == null || unwatchChaosDps != null) return;
         var book = partyBook;
         Action<PartyMember> removed = _ => { if (ChaosDpsOpen) chaosDps.RemoveMemberIfUnderLimit(); };
+        Action opened = () => { if (ChaosDpsOpen) chaosDps.RebuildRanking(); };
         book.MemberRemoved += removed;
-        unwatchChaosDps = () => book.MemberRemoved -= removed;
+        book.Opened += opened;
+        unwatchChaosDps = () => { book.MemberRemoved -= removed; book.Opened -= opened; };
     }
 
     /// <summary>UIChaosDPSDialog::vfunc_72 each frame while it is open.</summary>

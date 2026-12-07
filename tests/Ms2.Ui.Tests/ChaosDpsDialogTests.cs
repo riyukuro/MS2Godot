@@ -179,13 +179,101 @@ public class ChaosDpsDialogTests
         Assert.That((closedFired, openedFired, chaosAsked), Is.EqualTo((true, true, true)));
         Assert.That((c.Closing, c.IsClosed), Is.EqualTo((false, false)), "PartyInfo mode 9 must not close ChaosDps");
         Assert.That(c.Mode, Is.EqualTo(2), "ChaosDps must preserve selected Mode across PartyInfo mode 9");
-        Assert.That(c.Ranking.Count, Is.EqualTo(2), "Opened refreshes ranking in place");
+        c.Update(10_000);
+        c.Update(10_100);
+        Assert.That(c.Ranking.Count, Is.EqualTo(2), "RebuildRanking refreshes ranking in place");
         Assert.That((int)Rt.ToNumber(c.Host.Get(membersClip, "numChildren")), Is.EqualTo(1), "2 members -> 1 top + 1 m_members");
         Assert.That(c.Host.RT.Errors, Is.Empty);
 
-        // HudScene.ChaosDps must not hook PartyBook.Closed (which would close & reload ChaosDps and reset Mode)
+        // HudScene.ChaosDps must wire PartyBook.Opened in WatchChaosDps (unsubscribed in unwatchChaosDps) and never hook Closed
         var root = Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, "..", "..", "..", "..", ".."));
         var hudSrc = File.ReadAllText(Path.Combine(root, "game", "ui", "HudScene.ChaosDps.cs"));
         Assert.That(hudSrc, Does.Not.Contain("book.Closed +="), "HudScene.ChaosDps must not close on PartyBook.Closed");
+        Assert.That(hudSrc, Does.Contain("book.Opened += opened;"), "HudScene.ChaosDps must subscribe PartyBook.Opened in WatchChaosDps");
+        Assert.That(hudSrc, Does.Contain("book.Opened -= opened;"), "HudScene.ChaosDps must unsubscribe PartyBook.Opened in unwatchChaosDps");
+    }
+
+    static int OpenedSubscriberCount(PartyBook book)
+    {
+        var openedField = typeof(PartyBook).GetField("Opened",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.That(openedField, Is.Not.Null);
+        return ((Delegate)openedField!.GetValue(book))?.GetInvocationList().Length ?? 0;
+    }
+
+    /// <summary>
+    /// On field change / logout, HudScene._ExitTree() unloads dialogs without calling Close() or firing Unloaded
+    /// (uiservice.cpp:1496; HudScene.cs:244). ChaosDpsController must not subscribe directly to PartyBook.Opened,
+    /// or LiveSession.Party would retain dead controllers and SWF movies across scene transitions.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void FieldChangeWithoutCloseDoesNotLeakPartyOpenedSubscription()
+    {
+        var e = new Env(members: 4);
+        int before = OpenedSubscriberCount(e.Book);
+
+        var c = Dialog(e);
+        // Simulate HudScene._ExitTree() on field change / dungeon warp / logout:
+        // HudScene does not call c.Close(); MovieDialog._ExitTree() does not fire Unloaded;
+        // even explicit Host.Unload() fires no Unloaded (HudScene.cs:244).
+        c.Host.Unload();
+
+        int after = OpenedSubscriberCount(e.Book);
+        Assert.That(after, Is.EqualTo(before),
+            "PartyDpsController/ChaosDpsController must not retain a PartyBook.Opened subscription after Host.Unload() / scene exit");
+    }
+
+    /// <summary>
+    /// Across a field change (old HudScene unsubscribes WatchChaosDps and unloads without Close; new HudScene reopens
+    /// ChaosDps and re-subscribes WatchChaosDps), a subsequent PartyInfo refreshes the reopened ChaosDps ranking in place
+    /// without invoking the unloaded controller or leaking PartyBook.Opened subscribers.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void ReopenedChaosDpsAfterFieldChangeRebuildsRankingOnPartyInfo()
+    {
+        var e = new Env(members: 4);
+
+        // Scene 1: open dialog and attach WatchChaosDps handler, then leave field without Close()
+        var c1 = Dialog(e);
+        Action opened1 = () => { if (!c1.IsClosed && !c1.Closing) c1.RebuildRanking(); };
+        e.Book.Opened += opened1;
+        Assert.That(c1.Ranking.Count, Is.EqualTo(4));
+
+        e.Book.Opened -= opened1;
+        c1.Host.Unload();
+        Assert.That(OpenedSubscriberCount(e.Book), Is.Zero, "Scene 1 exit must leave zero PartyBook.Opened subscribers");
+
+        // Scene 2: reopen dialog and attach new WatchChaosDps handler
+        var c2 = Dialog(e);
+        Action opened2 = () => { if (!c2.IsClosed && !c2.Closing) c2.RebuildRanking(); };
+        e.Book.Opened += opened2;
+        Assert.That(OpenedSubscriberCount(e.Book), Is.EqualTo(1), "Only Scene 2 watcher should subscribe to PartyBook.Opened");
+        Assert.That(c2.OnCallback("onTextToggle", Array.Empty<object>()), Is.True);
+        Assert.That(c2.Mode, Is.EqualTo(1));
+
+        var two = new[]
+        {
+            new PartyInfoMember(false, new PartyUser { CharacterId = 1, Name = "M1", Level = 70, Job = 10 }),
+            new PartyInfoMember(false, new PartyUser { CharacterId = 2, Name = "M2", Level = 70, Job = 20 }),
+        };
+        e.Book.Apply(new PartyInfo(false, 7, 1, two, false, 0), 1, true);
+
+        Assert.That((c2.Closing, c2.IsClosed), Is.EqualTo((false, false)));
+        Assert.That(c2.Mode, Is.EqualTo(1));
+        Assert.That(c2.Ranking.Select(m => m.CharacterId), Is.EqualTo(new long[] { 1, 2 }), "Reopened ChaosDps must rebuild ranking on PartyInfo");
+        Assert.That((int)Rt.ToNumber(c2.Host.Get(c2.Host.Child("m_members"), "numChildren")), Is.EqualTo(1));
+        Assert.That(c2.OnCallback("onReset", Array.Empty<object>()), Is.True);
+        e.Records.RecordDamage(2, 99, new[] { new Hit(0, -500) });
+        c2.Update(10_000);
+        c2.Update(10_100);
+        Assert.That(c2.Ranking.Select(m => m.CharacterId), Is.EqualTo(new long[] { 2, 1 }), "Reopened ChaosDps must keep ranking new damage after PartyInfo");
+        Assert.That(c2.Host.RT.Errors, Is.Empty);
+        Assert.That(c1.Ranking.Count, Is.EqualTo(4), "Unloaded Scene 1 controller must not be invoked after field change");
+
+        e.Book.Opened -= opened2;
+        c2.Host.Unload();
+        Assert.That(OpenedSubscriberCount(e.Book), Is.Zero);
     }
 }
