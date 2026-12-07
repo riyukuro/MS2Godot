@@ -98,6 +98,27 @@ public class TombTagPassTests
     }
 
     [Test]
+    public void TombHostilityUsesPcRelationForPkExceptionsAndPvpTeams()
+    {
+        var own = new HitCandidate { Id = 1, Kind = HitKind.Pc, PartyId = 10, Team = 0xc9, PvPPoint = true };
+        var pkStranger = new HitCandidate { Id = 2, Kind = HitKind.Pc, PartyId = 0, Team = 0xc9, PvPPoint = true };
+        var pkPartyMate = new HitCandidate { Id = 3, Kind = HitKind.Pc, PartyId = 10, Team = 0xc9, PvPPoint = true };
+        var pkPvpOff = new HitCandidate { Id = 5, Kind = HitKind.Pc, PvpOnOff = true };
+        var pvpEnemy = new HitCandidate { Id = 6, Kind = HitKind.Pc, Team = 0xca, PvPPoint = true };
+        var nonPvp = new HitCandidate { Id = 7, Kind = HitKind.Pc, Team = 1, PvPPoint = false };
+
+        // PK field: stranger is hostile, party member and pvp-off are friendly
+        Assert.That(TombTagPass.IsHostile(own, pkStranger, pkMode: 1), Is.True);
+        Assert.That(TombTagPass.IsHostile(own, pkPartyMate, pkMode: 1), Is.False);
+        Assert.That(TombTagPass.IsHostile(own, pkPvpOff, pkMode: 1), Is.False);
+
+        // Non-PK field: same PvP team is friendly, opposing PvP team is hostile, mismatched PvPPoint is friendly
+        Assert.That(TombTagPass.IsHostile(own, pkStranger, pkMode: 0), Is.False);
+        Assert.That(TombTagPass.IsHostile(own, pvpEnemy, pkMode: 0), Is.True);
+        Assert.That(TombTagPass.IsHostile(own, nonPvp, pkMode: 0), Is.False);
+    }
+
+    [Test]
     public void TheOwnTombABusyTombNoArrowOrAMissSendNothing()
     {
         var hits = new List<TombHit>();

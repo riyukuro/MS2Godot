@@ -1469,4 +1469,38 @@ public class GuildBookTests {
             "s_guild_err_not_enough_guild_fund", "s_guild_err_need_guild_level", "s_guild_err_max_level" }));
         Assert.That(sent, Is.EqualTo(new IOutPacket[] { new GuildNpcUpgradeRequest(1), new GuildNpcUpgradeRequest(1), new GuildNpcUpgradeRequest(1) }));
     }
+
+    [Test]
+    public void GuildArenaMatchedPromptsWhenInformArenaEnabled() {
+        var sent = new List<IOutPacket>(); var notices = new List<string>();
+        var b = Book(sent, notices);
+        int championConfirms = 0;
+        var boxes = new List<Ms2.Ui.Hud.MessageBoxData>();
+        b.ChampionGuildConfirmRequested += () => championConfirms++;
+        b.ArenaJoinBoxRequested += boxes.Add;
+
+        // Option off: notice fires, no prompt
+        b.InformArena = () => false;
+        b.TargetGuildId = 0;
+        b.Apply(new GuildMessage(0x28) { Accepted = true });
+        Assert.That((championConfirms, boxes.Count, notices.Last()), Is.EqualTo((0, 0, "c3bf")));
+
+        // Option on, TargetGuildId == 0: opens ShowChampionGuildConfirm
+        b.InformArena = () => true;
+        b.TargetGuildId = 0;
+        b.Apply(new GuildMessage(0x28) { Accepted = true });
+        Assert.That((championConfirms, boxes.Count), Is.EqualTo((1, 0)));
+
+        // Option on, TargetGuildId != 0: opens timed modaless "guildArenaJoin" box
+        b.TargetGuildId = 42;
+        b.Apply(new GuildMessage(0x28) { Accepted = true });
+        Assert.That(boxes.Count, Is.EqualTo(1));
+        Assert.That(boxes[0].Extra, Is.EqualTo(Ms2.Ui.Hud.MessageBoxController.GuildArenaJoinTag));
+        Assert.That(boxes[0].Msg, Is.EqualTo("c3c1"));
+        Assert.That((boxes[0].Modaless, boxes[0].NoInputBlock, boxes[0].EnterAllowed), Is.EqualTo((true, true, false)));
+
+        // Not matched: no prompt, fail notice
+        b.Apply(new GuildMessage(0x28) { Accepted = false });
+        Assert.That((championConfirms, boxes.Count, notices.Last()), Is.EqualTo((1, 1, "c3c0")));
+    }
 }

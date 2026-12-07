@@ -318,11 +318,82 @@ public sealed partial class MinimapController : UiController
     }
 
     /// <summary>
-    /// RefreshOtherPlayer @0x141a42d50 (uiminimapentity.cpp:3106-3190): UpdateOtherPlayer, and on a state change
-    /// changeEntityData(clip, {frame, layer}), whose returned object is the clip from then on; then shown when the point
-    /// projects.
-    /// STILL-OPEN: the pk-mode, PvP (rank, team, point) and hide-and-seek visibility, and the proxy's m_cc 0x3f hide; no
-    /// field here has them.
+    /// Result of UIMinimapDialog::RefreshOtherPlayer's visibility and frame rules (@0x141a41560, uiminimapentity.cpp:3127-3184):
+    /// <see cref="Frame"/> is "rank" (with <see cref="RankText"/> "1".."3") or "redteam"/"blueteam", or null when unchanged.
+    /// </summary>
+    public readonly record struct OtherPlayerVisibilityResult(bool Visible, string Frame = null, string RankText = null);
+
+    /// <summary>Evaluates another player's minimap visibility and optional PvP frame/rank text per refresh.</summary>
+    public Func<long, int, OtherPlayerVisibilityResult> OtherPlayerVisibility;
+
+    /// <summary>
+    /// UIMinimapDialog::RefreshOtherPlayer (@0x141a41560, uiminimapentity.cpp:3127-3184):
+    /// <list type="bullet">
+    /// <item>PK field (pkMode != 0): visible only for party members (MyPC::FUN_1415278d0).</item>
+    /// <item>Non-PK PvP mode 2 or 5 (one-punch): top 3 ranked players with HasRank show frame "rank" and rank text; others hidden.</item>
+    /// <item>Non-PK PvP mode 3: same PvP point shows frame "redteam" (0xc9) or "blueteam"; others hidden.</item>
+    /// <item>Non-PK PvP mode 1 or 10: visible when not buff-hidden (PCBase::FUN_141674bc0 == 0).</item>
+    /// <item>Non-PK HasPoint: visible on same team (PC::vfunc_116) or when not buff-hidden.</item>
+    /// <item>Non-PK Hide and Seek (own team != 0): visible only for party members.</item>
+    /// <item>Observer proxy (m_cc == 0x3f): always hidden.</item>
+    /// </list>
+    /// </summary>
+    public static OtherPlayerVisibilityResult EvaluateOtherPlayerVisibility(
+        bool hasLocalPlayer, int fieldPkMode, bool isPartyMember, Skills.PvpInfo ownPvp, int ownHideAndSeekTeam,
+        bool hasOtherPc, int otherStateId, Skills.PvpInfo otherPvp, bool otherBuffHidden, int otherRank, bool otherHasRank)
+    {
+        bool visible = true;
+        string frame = null, rankText = null;
+        if (hasLocalPlayer)
+        {
+            if (fieldPkMode != 0)
+            {
+                visible = isPartyMember;
+            }
+            else
+            {
+                if (ownPvp.IsMode2 || ownPvp.IsOnePunchMode)
+                {
+                    if (hasOtherPc)
+                    {
+                        visible = false;
+                        if (otherRank is > 0 and <= 3 && otherHasRank)
+                        {
+                            visible = true;
+                            frame = "rank";
+                            rankText = otherRank switch { 1 => "1", 2 => "2", 3 => "3", _ => null };
+                        }
+                    }
+                }
+                else if (ownPvp.IsMode3)
+                {
+                    if (hasOtherPc)
+                    {
+                        visible = otherPvp.Point == ownPvp.Point;
+                        if (visible) frame = ownPvp.Point == 0xc9 ? "redteam" : "blueteam";
+                    }
+                }
+                else if (ownPvp.IsMode1 || ownPvp.IsMode10)
+                {
+                    if (hasOtherPc) visible = !otherBuffHidden;
+                }
+                else if (ownPvp.HasPoint)
+                {
+                    if (hasOtherPc) visible = otherPvp.PcTeam == ownPvp.PcTeam || !otherBuffHidden;
+                }
+                if (ownHideAndSeekTeam != 0)
+                    visible = isPartyMember;
+            }
+        }
+        if (otherStateId == FieldSightBand.StateObserver)
+            visible = false;
+        return new OtherPlayerVisibilityResult(visible, frame, rankText);
+    }
+
+    /// <summary>
+    /// RefreshOtherPlayer @0x141a41560 (uiminimapentity.cpp:3106-3190): UpdateOtherPlayer, and on a state change
+    /// changeEntityData(clip, {frame, layer}), whose returned object is the clip from then on; then PK/PvP/HideAndSeek/0x3f
+    /// visibility and optional rank/team frame, then shown when the point projects.
     /// </summary>
     void RefreshOtherPlayer(OtherPlayer p)
     {
@@ -334,8 +405,16 @@ public sealed partial class MinimapController : UiController
             if (Host.Invoke("changeEntityData", p.Clip, Host.Obj(("frame", p.State), ("layer", p.Layer))) is not AsObject clip) return;
             p.Clip = clip;
         }
-        p.Visible = ProjectClip(p.Position(), p.Clip);
-        if (!p.Visible) Show(p.Clip, false);
+        var vis = OtherPlayerVisibility != null ? OtherPlayerVisibility(p.CharacterId, p.ObjectId) : new OtherPlayerVisibilityResult(true);
+        bool shown = vis.Visible;
+        if (shown)
+        {
+            if (vis.Frame != null) Host.Invoke(p.Clip, "gotoAndStop", vis.Frame);
+            if (vis.RankText != null && Host.Child("textField", p.Clip) is { } tf) Host.Set(tf, "text", vis.RankText);
+            shown = ProjectClip(p.Position(), p.Clip);
+        }
+        p.Visible = shown;
+        Show(p.Clip, shown);
     }
 
     /// <summary>The local player: world position, GetPlayerHeading (degrees) and dead (GetCurStateId() == 12).</summary>

@@ -81,6 +81,7 @@ public partial class MessageBoxLayer : CanvasLayer
         controller.AnswerRecallUser = a => Ms2Godot.Net.LiveSession.Instance?.AnswerRecallUser(a);
         controller.SendRecallScroll = p => Ms2Godot.Net.LiveSession.Instance?.SendTalk(p);   // HandleRecallscrollconfirmButton
         controller.SendHomeVote = () => Ms2Godot.Net.LiveSession.Instance?.SendTalk(new Ms2.Net.Packets.HomeVoteRequest());   // HandleConfirmCommendButton
+        controller.SendGuildArenaJoin = () => Ms2Godot.Net.LiveSession.Instance?.Guilds.SendPvp(3);   // HandleGuildArenaJoinButton (uimessagebox.cpp:1494)
         controller.SendCancelPvpRequest = () => Ms2Godot.Net.LiveSession.Instance?.SendPvpCancelRequest(   // OnConfirmCancelPvpRequest
             GameTables.Shared(assets.Packs, assets.Language).IndividualArenas, id => MessageBoxQueue.ShowCommon(id, 0, null, ""));
         controller.AnswerCoupleEmotion = (b, e, id) => CoupleEmotionAnswer?.Invoke(b, e, id);

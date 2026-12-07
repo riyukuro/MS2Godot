@@ -61,6 +61,8 @@ public partial class HudScene
         book.StringTableText = t.StringTableText;
         book.Mesos = () => hudModel.HasLocalPlayer ? hudModel.Player.Mesos : 0;
         book.RefuseInvite = () => GameOptions.AccountCommunity.DisableGuildRequest;    // m_refuseGuildInvite, flag 5
+        book.PvpPoint = () => Ms2Godot.Net.LiveSession.Instance?.OwnPvp.HasPoint == true;   // GetPvPInfo()->HasPoint()
+        book.InformArena = () => GameOptions.Etc.InformGuildArenaMatching;   // CGameOption::GetEtc m_promptArenaJoin
         var checker = CommunityChecker();
         book.CheckName = name => checker.CheckGuildName(name, t.GuildNameLengthMin, t.GuildNameLengthMax, out var msg) == 0 ? null : msg ?? "";
         book.CheckGradeName = name => checker.CheckGuildGradeName(name, regionNa: false, out var msg) == 0 ? null : msg ?? "";
@@ -107,8 +109,12 @@ public partial class HudScene
         book.Box += Box;
         book.Sound += Sound;
         void InviteBox(Ms2.Net.Packets.GuildInviteInfo invite) => GuildInviteBox.Show(invite);
+        void ChampionConfirm() => guild?.ShowChampionGuildConfirm();
+        void ArenaJoinBox(MessageBoxData box) => MessageBoxQueue.Show(box);
         book.DialogClose += CloseDialog;
         book.InviteBox += InviteBox;
+        book.ChampionGuildConfirmRequested += ChampionConfirm;
+        book.ArenaJoinBoxRequested += ArenaJoinBox;
         void MenuCount() => gameMenu?.UpdateNotifyCount(0x4e4f);   // UIGameMenuDialog::FUN_1419381c0
         void OwnEffect(int id, int level) => book.OwnEffectAdded(id, level);
         var buffs = ownBuffs;
@@ -117,7 +123,7 @@ public partial class HudScene
         unwatchGuild = () =>
         {
             book.Notice -= Notice; book.ChatLine -= Chat; book.Box -= Box; book.Sound -= Sound; book.DialogClose -= CloseDialog;
-            book.InviteBox -= InviteBox; book.GameMenuGuildRefresh -= MenuCount;
+            book.InviteBox -= InviteBox; book.ChampionGuildConfirmRequested -= ChampionConfirm; book.ArenaJoinBoxRequested -= ArenaJoinBox; book.GameMenuGuildRefresh -= MenuCount;
             if (buffs != null) buffs.OwnEffectAdded -= OwnEffect;
             guildWatched = false;
         };

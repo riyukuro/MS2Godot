@@ -126,6 +126,12 @@ public sealed partial class RemoteLayer
     /// <summary>The PvP info of another player (the live run's view); null when there is no such player.</summary>
     public Ms2.Ui.Skills.PvpInfo? PvpOf(int objectId) => users.TryGetValue(objectId, out var r) ? r.Pvp : null;
 
+    /// <summary>Zero-allocation snapshot for UIMinimapDialog::RefreshOtherPlayer (uiminimapentity.cpp:3127-3184).</summary>
+    public (bool Found, int StateId, Ms2.Ui.Skills.PvpInfo Pvp, bool BuffHidden) MinimapPcInfo(int objectId) =>
+        users.TryGetValue(objectId, out var r)
+            ? (true, r.Pc?.States.Cur ?? 0, r.Pvp, r.Buffs?.IsHidden ?? false)
+            : default;
+
     /// <summary>Another player of the field by name (the live run's view): its object id, root, the own relation and its
     /// name tag colour now; null when there is none.</summary>
     public (int ObjectId, Node3D Root, bool Hostile, Color? TagColor, long Hp)? PcByName(string name)

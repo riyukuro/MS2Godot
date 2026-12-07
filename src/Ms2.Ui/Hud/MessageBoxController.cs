@@ -324,6 +324,11 @@ public sealed class MessageBoxController : UiController
     /// <summary>FUN_140710590 of SendRequestCube's RequestCube 0x19 (the home vote).</summary>
     public Action SendHomeVote;
 
+    /// <summary>s_143af3c48 (uimessagebox.cpp:66): the tag of Guild 0x28's guild arena matched box (guildmanager.cpp:2400).</summary>
+    public const string GuildArenaJoinTag = "guildArenaJoin";
+    /// <summary>CGuildManager::SendPVPMode3: HandleGuildArenaJoinButton's yes (uimessagebox.cpp:1494-1498).</summary>
+    public Action SendGuildArenaJoin;
+
     /// <summary>s_143af3c50 (uimessagebox.cpp:68): the tag of Pvp 11's arena matched box (scenestategame.cpp:5044, DAT_143ae7a08).</summary>
     public const string IndividualArenaJoinTag = "individualArenaJoin";
     /// <summary>CPVPManager::SendCancelRequest: OnConfirmCancelPvpRequest's yes (the arena join).</summary>
@@ -645,6 +650,8 @@ public sealed class MessageBoxController : UiController
             return HandleGuildinviteButton(button);
         if (tag == "requestTradeEx")
             return HandleRequestTradeExButton(button);
+        if (tag == GuildArenaJoinTag)                                      // s_143af3c48 (uimessagebox.cpp:935)
+            return HandleGuildArenaJoinButton(button);
         if (tag == IndividualArenaJoinTag)                                 // s_143af3c50 (uimessagebox.cpp:938-942)
             return OnConfirmCancelPvpRequest(button);
         if (tag == ConfirmCommendTag)                                      // s_143af3c38 (uimessagebox.cpp:923-927)
@@ -711,6 +718,13 @@ public sealed class MessageBoxController : UiController
     bool HandleRecallconfirmButton(int button)
     {
         AnswerRecallUser?.Invoke(button == 0);
+        return true;
+    }
+
+    /// <summary>UIMessageBox::HandleGuildArenaJoinButton @0x1419fc710 (uimessagebox.cpp:1494-1499): yes sends CGuildManager::SendPVPMode3.</summary>
+    bool HandleGuildArenaJoinButton(int button)
+    {
+        if (button == 0) SendGuildArenaJoin?.Invoke();
         return true;
     }
 

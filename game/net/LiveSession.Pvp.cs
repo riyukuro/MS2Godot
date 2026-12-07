@@ -144,6 +144,10 @@ public partial class LiveSession
     public System.Numerics.Vector3? PcClientPositionOfCharacter(long characterId) =>
         remote?.ClientPositionOfCharacter(characterId);
 
+    /// <summary>Zero-allocation snapshot of another field player for UIMinimapDialog::RefreshOtherPlayer.</summary>
+    public (bool Found, int StateId, Ms2.Ui.Skills.PvpInfo Pvp, bool BuffHidden) MinimapPcInfo(int objectId) =>
+        remote?.MinimapPcInfo(objectId) ?? default;
+
     /// <summary>CPVPManager::SendCancelRequest with the own PC's dead flag and the field (the arena join: the arena dialog's join
     /// button and the matched box's yes).</summary>
     public void SendPvpCancelRequest(Ms2.Formats.World.IndividualArenaTable arenas, System.Action<int> showCommonBox) =>

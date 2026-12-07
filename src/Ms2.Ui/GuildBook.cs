@@ -52,9 +52,14 @@ public sealed class GuildBook
     /// <summary>Unk_GuildClientOptions::m_refuseGuildInvite (the community option disableGuildRequest): an invite received
     /// is refused at once.</summary>
     public Func<bool> RefuseInvite = () => false;
-    /// <summary>The local player's GetPvPInfo()->HasPoint(): an invite received is refused at once. STILL-OPEN: the HUD has
-    /// no PvP state yet, so false (as for the party invite).</summary>
+    /// <summary>The local player's GetPvPInfo()->HasPoint(): an invite received is refused at once (guildmanager.cpp).</summary>
     public Func<bool> PvpPoint = () => false;
+    /// <summary>CGameOption::GetEtc()->m_bInformGuildArenaMatching (guildmanager.cpp:2394): whether Guild 0x28 prompts to join.</summary>
+    public Func<bool> InformArena = () => false;
+    /// <summary>CGuildManager::FUN_1413c28e0 (:2397): matched with TargetGuildId == 0 opens UIGuildDialog::ShowChampionGuildConfirm.</summary>
+    public event Action ChampionGuildConfirmRequested;
+    /// <summary>CGuildManager::FUN_1413c28e0 (:2399-2407): matched with TargetGuildId != 0 opens the timed modaless "guildArenaJoin" box.</summary>
+    public event Action<Hud.MessageBoxData> ArenaJoinBoxRequested;
     /// <summary>GetServerTime (seconds).</summary>
     public Func<long> ServerTime = () => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     /// <summary>CGuildXmlData::GetLevelByExp.</summary>
@@ -1427,10 +1432,24 @@ public sealed class GuildBook
             }
             case 0x28:
             {
-                // FUN_1413c28e0 (:2383): the matching sounds (s_strGuildBattleMatchingSuccess / ...Notice / ...Fail, :94-97), then ShowSystemNotice(0x3bf matched / 0x3c0 not, 1, 1). The arena
-                // join prompt (the option m_promptArenaJoin) is STILL-OPEN. No in-guild check.
+                // FUN_1413c28e0 (@0x1413c28e0, guildmanager.cpp:2383-2411): matching sounds, optional join prompt when
+                // m_promptArenaJoin is enabled (ShowChampionGuildConfirm if TargetGuildId == 0, else timed modaless
+                // "guildArenaJoin" box with string 0x3c1 and 30s timer 0x2b8), then ShowSystemNotice(0x3bf/0x3c0, 1, 1).
                 if (m.Accepted) { Sound?.Invoke("guildBattle_MatchingSuccess"); Sound?.Invoke("system_notice_GuildBattleMatching01"); }
                 else Sound?.Invoke("guildBattle_MatchingFail");
+                if (m.Accepted && InformArena())
+                {
+                    if (TargetGuildId == 0) ChampionGuildConfirmRequested?.Invoke();
+                    else
+                    {
+                        var box = Hud.MessageBoxQueue.Create(1, Common(0x3c1), null, Hud.MessageBoxController.GuildArenaJoinTag);
+                        box.SetTimer(0x1e, 1, Common(0x2b8));
+                        box.NoInputBlock = true;
+                        box.Modaless = true;
+                        box.EnterAllowed = false;
+                        ArenaJoinBoxRequested?.Invoke(box);
+                    }
+                }
                 Notice?.Invoke(Common(m.Accepted ? 0x3bf : 0x3c0), 1, true);
                 break;
             }

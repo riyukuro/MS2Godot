@@ -1669,6 +1669,7 @@ public partial class HudScene : Node, IUiStageHost
             Send = live != null ? live.SendMinimapPing : null,
             CharacterName = MinimapPingName,
             Relation = MinimapRelation,
+            OtherPlayerVisibility = MinimapOtherPlayerVisibility,
             SystemSound = key => FieldAudio.Instance?.PlayUi(key),
         };
         WireMinimapDungeons(c);
@@ -1762,6 +1763,27 @@ public partial class HudScene : Node, IUiStageHost
             for (int i = 0; i < members.Count; i++)
                 if (string.Equals(members[i].Name, name, StringComparison.OrdinalIgnoreCase)) return MinimapController.PlayerRelation.Guild;
         return live.Buddies.IsFriend(characterId) ? MinimapController.PlayerRelation.Buddy : MinimapController.PlayerRelation.Normal;
+    }
+
+    /// <summary>UIMinimapDialog::RefreshOtherPlayer's PK, PvP, Hide &amp; Seek, and StateObserver (0x3f) visibility rules (uiminimapentity.cpp:3127-3184).</summary>
+    MinimapController.OtherPlayerVisibilityResult MinimapOtherPlayerVisibility(long characterId, int objectId)
+    {
+        var live = Net.LiveSession.Instance;
+        bool hasLocal = live != null && live.SelfObjectId >= 0;
+        int pkMode = slotField?.PkMode ?? 0;
+        bool isParty = hasLocal && live.Party.PartyId != 0 && live.Party.Find(characterId) != null;
+        var ownPvp = hasLocal ? live.OwnPvp : default;
+        int hsTeam = hasLocal ? (live.OwnHideAndSeek?.Team ?? 0) : 0;
+        var (found, stateId, otherPvp, buffHidden) = live != null ? live.MinimapPcInfo(objectId) : default;
+        int rank = 0;
+        bool hasRank = false;
+        if (hasLocal && found && (ownPvp.IsMode2 || ownPvp.IsOnePunchMode))
+        {
+            rank = live.PvpRanking.RankOf(characterId);
+            if (rank > 0) hasRank = live.PvpRanking.At(rank)?.HasRank == true;
+        }
+        return MinimapController.EvaluateOtherPlayerVisibility(
+            hasLocal, pkMode, isParty, ownPvp, hsTeam, found, stateId, otherPvp, buffHidden, rank, hasRank);
     }
 
     /// <summary>
